@@ -69,7 +69,7 @@ if (stageModels["LlmUrl"] is { Length: > 0 } llmUrl)
     var llm = new OllamaStageReader(
         new HttpClient { BaseAddress = new Uri(llmUrl), Timeout = llmTimeout },
         stageModels["LlmModel"] is { Length: > 0 } llmModel ? llmModel : throw new InvalidOperationException("StageModels:LlmUrl needs StageModels:LlmModel."));
-    // A Case's calls are awaited before its analysis (CaseService); a received page's are made synchronously (PageService).
+    // A Case's and a received page's calls are awaited before their pure reading (CaseService, PageService).
     builder.Services.AddSingleton<IStageReader>(new BudgetedStageReader(llm.Name, llm.Read, llmTimeout, llmBudget, llm.ReadAsync));
 }
 // Each reader of an analysis logs a missing answer (its name, the kind of failure, the time), never the text it was given.
@@ -78,6 +78,7 @@ builder.Services.AddSingleton<Func<IStageReader, IStageReader>>(sp =>
     var (logger, clock) = (sp.GetRequiredService<ILogger<LoggingStageReader>>(), sp.GetRequiredService<TimeProvider>());
     return reader => new LoggingStageReader(reader, logger, clock);
 });
+// The same for each call read ahead; CaseService and PageService both take it.
 builder.Services.AddSingleton(sp => LoggingStageReader.ObserveCalls(sp.GetRequiredService<ILogger<LoggingStageReader>>(), sp.GetRequiredService<TimeProvider>()));
 builder.Services.AddSingleton<CaseService>();
 builder.Services.AddSingleton<IJobStore, JobStore>();

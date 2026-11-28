@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="..\Aml.Core\Aml.Core.csproj" />
+    <InternalsVisibleTo Include="Aml.Tests" />
   </ItemGroup>
 </Project>

@@ -111,9 +111,36 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, IListStore
         var started = Stopwatch.GetTimestamp();
         // The service's clock, not the machine's: a re-analysis on a given day reads the same, and tests can fix the day.
         var asOf = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
-        var readers = await StageReadersAsync(input, asOf, ct).ConfigureAwait(false);
-        var analysis = CaseAnalyzer.Analyze(input, asOf: asOf, stageReaders: readers);
-        if (!writeIfStageAnswerMissing && CaseLifecycle.StageAnswerMissing(analysis)) throw new StageAnswerMissingException();
+        // Without attached news no model is asked.
+        var asksModels = input.NewsByProfileId.Values.Any(n => n.Count > 0);
+        // While the language model's answers are awaited, the news models read the attached news: an explanation of the
+        // recording pass, built on the pool and discarded, fills the memo the real explanation then reads its answers from.
+        var model = newsModel is not null && asksModels && StageReadAhead.Ahead(stageModels).Count > 0 ? new NewsModelMemo(newsModel) : newsModel;
+        Task? warmUp = null;
+        using var stopWarmUp = new CancellationTokenSource();
+        var explained = false;
+        CaseAnalysis analysis;
+        try
+        {
+            var readers = await StageReadAhead.ReadersAsync(stageModels, asksModels, r =>
+            {
+                var recorded = CaseAnalyzer.Analyze(input, asOf: asOf, stageReaders: r);
+                if (model is NewsModelMemo memo)
+                    warmUp = Task.Run(() => { _ = ExplanationBuilder.Build(input, recorded, null, memo.Until(stopWarmUp.Token), asOf); }, CancellationToken.None);
+            }, clock, observeStageReader, observeStageCall, ct).ConfigureAwait(false);
+            analysis = CaseAnalyzer.Analyze(input, asOf: asOf, stageReaders: readers);
+            if (!writeIfStageAnswerMissing && CaseLifecycle.StageAnswerMissing(analysis)) throw new StageAnswerMissingException();
+            explained = true;
+        }
+        finally
+        {
+            // The warm-up never outlives the analysis. An analysis that will not be explained (cancelled, failed, to be
+            // retried for a missing answer) stops it: it asks the models nothing more, and only the call it is in is waited
+            // for. Its exception is not thrown here: the memo keeps a model's, and the real explanation meets it at the
+            // same call, as it would without the warm-up.
+            if (!explained) await stopWarmUp.CancelAsync().ConfigureAwait(false);
+            if (warmUp is not null) await warmUp.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        }
         var execution = CaseLifecycle.Execution(analysis);
         var lineage = AnalysisLineage.Of(input, await ProfileUsesAsync(input, files, ct).ConfigureAwait(false), asOf);
 
@@ -122,7 +149,7 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, IListStore
             var revision = current.CurrentRevision + 1;
             var status = CaseLifecycle.AfterAnalysis(analysis, current.Status);
             var changes = await ChangesSinceEffectiveRevisionAsync(current, analysis, ct).ConfigureAwait(false);
-            var explanation = ExplanationBuilder.Build(input, analysis, changes, newsModel, asOf);
+            var explanation = ExplanationBuilder.Build(input, analysis, changes, model, asOf);
             var quality = AnalysisQuality.Of(explanation.Hits, input.Subject.Findings, analysis.NotEvaluatedProfiles.Count);
             var modelRan = explanation.Hits.Any(h => h.NewsDigest?.Model is not null);
             var record = new AnalysisRecord(current.CaseId, revision, execution, CaseLifecycle.Aggregate(analysis),
@@ -150,39 +177,6 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, IListStore
                 throw new InvalidOperationException($"Case {current.CaseId}: revision {revision} was taken by another analysis {attempt} times");
             current = await store.GetAsync(current.CaseId, ct).ConfigureAwait(false) ?? throw new InvalidOperationException($"Case {current.CaseId} not found");
             if (yieldToConcurrentFirstRevision && current.CurrentRevision > 0) return current;
-        }
-    }
-
-    // A budgeted reader (the language model) gets a fresh budget for this analysis. One that reads asynchronously is asked
-    // here, before the pure analysis and awaited with the caller's token: a first pass of the same analysis records the
-    // questions it asks that reader. They follow from the input alone (StageVote asks every model for every news item,
-    // whatever any answer), so the real pass asks the same ones in the same order and is given the answers read here.
-    private async Task<List<IStageReader>> StageReadersAsync(CaseInput input, DateOnly asOf, CancellationToken ct)
-    {
-        // Without attached news no model is asked, so there is nothing to read ahead and the analysis runs once.
-        var ahead = input.NewsByProfileId.Values.Any(n => n.Count > 0) ? stageModels.OfType<BudgetedStageReader>().Where(b => b.ReadsAsync).ToList() : [];
-        var read = new Dictionary<IStageReader, IStageReader>();
-        if (ahead.Count > 0)
-        {
-            var recorders = ahead.Select(b => new Recorder(b.Name)).ToList();
-            CaseAnalyzer.Analyze(input, asOf: asOf, stageReaders: recorders);
-            foreach (var (reader, recorder) in ahead.Zip(recorders))
-                read[reader] = await reader.ReadAheadAsync(recorder.Questions, clock, observeStageCall, ct).ConfigureAwait(false);
-        }
-        return [.. stageModels.Select(r => read.TryGetValue(r, out var replay) ? replay : Observed(r is BudgetedStageReader b ? b.ForAnalysis(clock) : r))];
-    }
-
-    private IStageReader Observed(IStageReader reader) => observeStageReader is null ? reader : observeStageReader(reader);
-
-    // The first pass's reader: notes each question and gives no answer.
-    private sealed class Recorder(string name) : IStageReader
-    {
-        public List<(string Text, IReadOnlyList<string> Names)> Questions { get; } = [];
-        public string Name => name;
-        public StageAnswer? Read(string text, IReadOnlyList<string> names)
-        {
-            Questions.Add((text, names));
-            return null;
         }
     }
 

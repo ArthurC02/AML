@@ -21,8 +21,11 @@ public sealed record PinnedPages(IReadOnlyDictionary<string, string> Files, IRea
 /// answer while attempts are left; the last attempt stores the outcome (FAILED, or the reading with the missing indicator).
 /// </summary>
 /// <param name="fetch">The page at a canonical URL as text, through the URL guard (Infra WebPages.ReadAsync).</param>
+/// <param name="observeStageReader">As for <see cref="CaseService"/>: wraps each stage reader of one page's reading.</param>
+/// <param name="observeStageCall">As for <see cref="CaseService"/>: wraps each awaited call of a reader read ahead.</param>
 public sealed class PageService(IPageStore store, Func<Uri, CancellationToken, Task<PageFetch>> fetch, TimeProvider clock,
-    INewsModel? newsModel = null, IEnumerable<IStageReader>? stageReaders = null, Func<IStageReader, IStageReader>? observeStageReader = null)
+    INewsModel? newsModel = null, IEnumerable<IStageReader>? stageReaders = null, Func<IStageReader, IStageReader>? observeStageReader = null,
+    Func<string, Func<Task<StageAnswer?>>, CancellationToken, Task<StageAnswer?>>? observeStageCall = null)
 {
     public const string FetchPage = "FETCH_PAGE";
 
@@ -74,10 +77,15 @@ public sealed class PageService(IPageStore store, Func<Uri, CancellationToken, T
     {
         var fetched = await fetch(new Uri(job.Url), ct).ConfigureAwait(false);
         if (fetched.Transient && !lastAttempt) throw new PageFetchRetryException(fetched.Problem!);
-        // A budgeted reader (the language model) gets a fresh budget for this page, as for one analysis of a Case.
-        var readers = stageModels.Select(r => r is BudgetedStageReader b ? b.ForAnalysis(clock) : r)
-            .Select(r => observeStageReader is null ? r : observeStageReader(r)).ToList();
-        var reading = fetched.Text is { } text ? PageReadings.Read(job.PageId, text, newsModel, readers) : null;
+        PageReading? reading = null;
+        if (fetched.Text is { } text)
+        {
+            // Read ahead as for one analysis of a Case; the recording pass and the real one share the news models' results.
+            var model = newsModel is not null && StageReadAhead.Ahead(stageModels).Count > 0 ? new NewsModelMemo(newsModel) : newsModel;
+            var readers = await StageReadAhead.ReadersAsync(stageModels, asksModels: true, r => PageReadings.Read(job.PageId, text, model, r),
+                clock, observeStageReader, observeStageCall, ct).ConfigureAwait(false);
+            reading = PageReadings.Read(job.PageId, text, model, readers);
+        }
         if (reading is not null && !lastAttempt && PageReadings.StageAnswerMissing(reading)) throw new StageAnswerMissingException();
         var stored = await store.GetAsync(job.PageId, ct).ConfigureAwait(false) ?? throw new InvalidOperationException($"Page {job.PageId} is not stored");
         var fetchedAt = clock.GetUtcNow();

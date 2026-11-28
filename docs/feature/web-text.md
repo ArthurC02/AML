@@ -15,7 +15,7 @@
 - **Delay**: it waits between requests to one site, the configured delay (1 s in the API) or the site's `Crawl-delay` (at most a minute) if longer. The `Crawl-delay` holds from the `robots.txt` request on. Times come from the injected `TimeProvider`.
 - **Redirects**: it follows them itself, at most 5. Each hop is a new request, checked against its own site's `robots.txt` and delay.
 - **URL guard**: every request, `robots.txt` and each redirect hop included, first passes `UrlGuard` (its rules: [security and privacy](security-and-privacy.md#external-lookups)). Host names resolve through a function the caller gives (the system DNS in the API, a table in tests), so no test touches the network.
-- It sends one request at a time, with a generic agent name and no contact details.
+- It sends one request at a time to a site (host and port); requests to different sites run side by side. Every request carries a generic agent name and no contact details.
 - It takes only HTML and PDF replies (media type case-insensitive; `application/x-pdf` counts as PDF). It stops reading past 10 MB.
 - It never returns a bare failure: the result is the page or the problem code that stopped it (`ROBOTS_DISALLOWED`, `ROBOTS_UNAVAILABLE`, `URL_NOT_ALLOWED`, `UNSUPPORTED_MEDIA_TYPE`, `TOO_LARGE`, `TOO_MANY_REDIRECTS`, `HTTP_STATUS:<n>`, `UNREACHABLE`), marked transient when asking again later may help.
 

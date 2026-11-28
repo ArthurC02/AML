@@ -101,7 +101,7 @@ A lookup is candidate retrieval: it brings back the public persons who could be 
 |---|---|---|
 | name forms (as written, Traditional, romanized) | always | the key the persons are found by |
 | birth year | yes, the year only | leaves out persons whose stated birth year or age cannot be the customer's |
-| gender | not sent today | a gender difference never concludes `NO_MATCH` inside the bank, so the platform could leave nobody out by it; it is sent once it concludes |
+| gender | not sent today | inside the bank only a list Profile's own gender field concludes `NO_MATCH`; a gender read from a text next to a name does not ([opposite genders](../feature/identity-adjudication.md#opposite-genders)), and every gender the platform holds is read from a text, so it could leave nobody out by it |
 | full date of birth, identifier of any kind (a hash of one too: the identifier space is small enough to reverse), address, phone, email, account, employer, related parties, `subjectRef`, Case id | never | each points at one person, or ties the lookup to a Case |
 
 What the platform may do with the birth year:

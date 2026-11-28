@@ -111,12 +111,15 @@ public static class ScoringRule
         var total = items.Sum(i => i.Points);
         IdentityScore Result(IdentityBand band, string? threshold, IReadOnlyList<string> applied) => new(items, applied, total, band, threshold, p.Version);
 
+        bool Is(EvidenceGroup g, ComparisonStatus s) => e.GetValueOrDefault(g)?.Status == s;
+        var oppositeGenders = Is(EvidenceGroup.Gender, ComparisonStatus.Conflict) || Is(StatedGender, ComparisonStatus.Conflict);
+        // A downgraded GENDER_CONFLICT (an agreeing document) is held at REVIEW, its gender cap listed as on any other pair.
         if (r.HardConflict is { } hard)
             return r.Decision == IdentityDecision.NoMatch
                 ? Result(IdentityBand.NoMatch, hard, [hard])
-                : Result(IdentityBand.Review, null, [hard, .. r.ReasonCodes.Where(c => c == ReasonCodes.SourceQualityDowngrade), HeldPendingValidation]);
+                : Result(IdentityBand.Review, null, [hard, .. r.ReasonCodes.Where(c => c == ReasonCodes.SourceQualityDowngrade), HeldPendingValidation,
+                    .. hard == ReasonCodes.GenderConflict ? new[] { CappedGenderConflict } : []]);
 
-        bool Is(EvidenceGroup g, ComparisonStatus s) => e.GetValueOrDefault(g)?.Status == s;
         var prerequisitesExact = Is(Name, ComparisonStatus.Exact) && Is(EvidenceGroup.Gender, ComparisonStatus.Exact) && Is(Nationality, ComparisonStatus.Exact)
             && !new[] { Document, Employment }.Any(g => IdentityDecisionPolicy.IsUnsettled(e.GetValueOrDefault(g)));
         var (band, threshold) = total >= p.Match ? (IdentityBand.Match, BandMatch)
@@ -135,7 +138,7 @@ public static class ScoringRule
         if (entityRecord) caps.Add((e.GetValueOrDefault(EntityIdentifier)?.IsSupport == true ? IdentityBand.ProbableMatch : IdentityBand.Review, CappedEntityRecord));
         // A DOB conflict is the validated veto above; the document conflict is still pending.
         if (Is(Document, ComparisonStatus.Conflict)) caps.Add((IdentityBand.Review, CappedProfileConflict));
-        if (Is(EvidenceGroup.Gender, ComparisonStatus.Conflict) || Is(StatedGender, ComparisonStatus.Conflict)) caps.Add((IdentityBand.Review, CappedGenderConflict));
+        if (oppositeGenders) caps.Add((IdentityBand.Review, CappedGenderConflict));
         // As stage 3: an agreeing document keeps its band (row 2), the conflict then only listed as its item.
         if (NativeNames.In(e.GetValueOrDefault(Name)) && e.GetValueOrDefault(Document)?.IsSupport != true) caps.Add((IdentityBand.Review, CappedNativeNameConflict));
         // A far birth date the Profile notes state (no item, no weight); never present beside HIGH or UNIQUE support.

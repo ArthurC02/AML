@@ -8,7 +8,7 @@ public static class IdentityDecisionPolicy
 {
     private const int StrongSupportMinimumCount = 2;
 
-    // A DOB conflict never reaches stage 3: the gate closes it (HardConflictGate.Check).
+    // A DOB or Profile gender conflict never reaches stage 3: the gate closes it (HardConflictGate.Check).
     private static readonly EvidenceGroup[] ProfileGroupsWithConflictCode = [EvidenceGroup.Document];
     // What attached news says that conflicts without concluding: the advisory implausible age at a dated document first
     // (a TEMPORAL_ROLE conflict reaching stage 3 is only that: a role-table one stops at the gate), then stated values.
@@ -39,7 +39,6 @@ public static class IdentityDecisionPolicy
         var deathFirst = HardConflictGate.DeathBeforeAccountOpening(s, p, e); // no gate rule fires: checked above
         var (row, decision, code) = Stage3(e, deathFirst);
         var reasons = new List<string> { code };
-        if (e[EvidenceGroup.Gender].Status == ComparisonStatus.Conflict) reasons.Add(ReasonCodes.GenderConflict);
         if (e.GetValueOrDefault(EvidenceGroup.StatedGender)?.Status == ComparisonStatus.Conflict) reasons.Add(ReasonCodes.NewsGenderDifference);
         if (NativeNames.In(e[EvidenceGroup.Name])) reasons.Add(ReasonCodes.NativeNameConflict);
         if (NotesBirthDiffers(e)) reasons.Add(ReasonCodes.NotesBirthDateConflict);
@@ -168,9 +167,10 @@ public static class IdentityDecisionPolicy
         if (ConflictIn(NewsGroupsWithConflictCode) is { } stated)
             return (Stage3Rows.Conflict, IdentityDecision.Review, stated.Detail!);
 
-        // A gender attached news states for the Profile person that differs from the customer's counts as the Profile's own.
-        var oppositeGenders = StatusOf(EvidenceGroup.Gender) == ComparisonStatus.Conflict || e.GetValueOrDefault(EvidenceGroup.StatedGender)?.Status == ComparisonStatus.Conflict;
-        // Chinese-character names that differ under agreeing romanised names rule out rows 3 and 4 as opposite genders do.
+        // Opposite genders in the Profile's own field never reach here (the gate's GENDER_CONFLICT); a gender attached news
+        // states for the Profile person that differs from the customer's rules out rows 3 and 4 without concluding.
+        var oppositeGenders = e.GetValueOrDefault(EvidenceGroup.StatedGender)?.Status == ComparisonStatus.Conflict;
+        // Chinese-character names that differ under agreeing romanised names rule out rows 3 and 4 as a stated gender does.
         // So does a far birth date the Profile notes state for the person, and a death before the account was opened.
         var recordedConflict = NativeNames.In(e.GetValueOrDefault(EvidenceGroup.Name)) || NotesBirthDiffers(e) || deathFirst;
         if (!oppositeGenders && !recordedConflict && supports.Any(v => v.Strength == Strength.High) && supports.Length >= StrongSupportMinimumCount)

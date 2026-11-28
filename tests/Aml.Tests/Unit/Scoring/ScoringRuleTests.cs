@@ -164,6 +164,18 @@ public class ScoringRuleTests
         Assert.Equal(applied, s.Applied);
     }
 
+    // GENDER_CONFLICT (user, 2026-11-28): the veto when concluded; downgraded by an agreeing document, REVIEW with the gender cap listed.
+    [Theory]
+    [InlineData(IdentityDecision.NoMatch, new[] { "GENDER_CONFLICT" }, NoMatch, new[] { "GENDER_CONFLICT" })]
+    [InlineData(IdentityDecision.Review, new[] { "GENDER_CONFLICT", "SOURCE_QUALITY_DOWNGRADE" }, Review,
+        new[] { "GENDER_CONFLICT", "SOURCE_QUALITY_DOWNGRADE", "SCORE_HELD_PENDING_VALIDATION", "SCORE_CAPPED_GENDER_CONFLICT" })]
+    public void A_profile_gender_conflict_vetoes_or_is_held_at_review_with_its_cap(IdentityDecision decision, string[] reasons, IdentityBand band, string[] applied)
+    {
+        var s = ScoringRule.Identity(Pair(["GenderConflict", "DocAgree"], ReasonCodes.GenderConflict, decision, reasons), entityRecord: false);
+        Assert.Equal((40m, band), (s.Total, s.Band));
+        Assert.Equal(applied, s.Applied);
+    }
+
     [Theory]
     [InlineData(ConditionStatus.Hit, ConditionBasis.Flag, "100", "SCORE_CONDITION_BASIS", ConditionStatus.Hit)]
     [InlineData(ConditionStatus.Hit, ConditionBasis.CategoryMapping, "100", "SCORE_CONDITION_BASIS", ConditionStatus.Hit)]

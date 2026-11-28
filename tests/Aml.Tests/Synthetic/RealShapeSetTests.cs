@@ -38,9 +38,12 @@ public class RealShapeSetTests
         string KindOf(PairOutcome o) => o.Truth.Tags.FirstOrDefault(t => t.StartsWith("dated-role:", StringComparison.Ordinal) || t.StartsWith("notes-event:", StringComparison.Ordinal)
             || t.StartsWith("notes-birth:", StringComparison.Ordinal) || t.StartsWith("death-opening:", StringComparison.Ordinal)) ?? "plain";
         static bool Hinted(PairOutcome o) => o.Hit!.Identity.Evidence.GetValueOrDefault(EvidenceGroup.TemporalRole)?.Detail == ReasonCodes.AgeImplausibleAtDocument;
-        // Advisory: every hinted pair is REVIEW on row 1; nothing in the set is concluded NO_MATCH.
+        // Advisory: every hinted pair is REVIEW on row 1; the only NO_MATCHes are 3 plain strangers whose Profile gender is
+        // opposite to the customer's (GENDER_CONFLICT, user 2026-11-28).
         Assert.All(outcomes.Where(Hinted), o => Assert.Equal((IdentityDecision.Review, 1), (o.Hit!.Identity.Decision, o.Hit.Identity.Stage3Row)));
-        Assert.DoesNotContain(outcomes, o => o.Hit!.Identity.Decision == IdentityDecision.NoMatch);
+        var noMatch = outcomes.Where(o => o.Hit!.Identity.Decision == IdentityDecision.NoMatch).ToList();
+        Assert.Equal(3, noMatch.Count);
+        Assert.All(noMatch, o => Assert.Equal((ReasonCodes.GenderConflict, false, "plain"), (o.Hit!.Identity.HardConflict!, o.Truth.SamePerson, KindOf(o))));
         // What-if, for the later decision: the hinted pairs, which a veto would conclude NO_MATCH (all strangers here).
         var byKind = outcomes.GroupBy(KindOf).ToDictionary(g => g.Key, g => (g.Count(), g.Count(Hinted)));
         Assert.DoesNotContain(outcomes, o => o.Truth.SamePerson && Hinted(o));

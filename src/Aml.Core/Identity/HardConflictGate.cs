@@ -10,13 +10,14 @@ namespace Aml.Core.Identity;
 /// Stage 1 hard conflict gate. Only a validated rule closes a pair as NO_MATCH; a pending rule still fires and records its
 /// code, but the pair stays REVIEW. A Profile DOB more than <see cref="EvidenceBuilder.DobToleranceYears"/> years from the
 /// customer's (FULL_DOB_CONFLICT, DOB_CONFLICT), and so is every birth date or age attached news or a received page states
-/// for the person (STATED_DOB_CONFLICT), is validated by the user's decisions of 2026-11-27; DOCUMENT_IDENTITY_CONFLICT is
-/// pending and reaches REVIEW through stage 3 row 1.
+/// for the person (STATED_DOB_CONFLICT), is validated by the user's decisions of 2026-11-27; a gender in the Profile's own
+/// field opposite to the customer's (GENDER_CONFLICT) by the decision of 2026-11-28, with or without a DOB on either side;
+/// DOCUMENT_IDENTITY_CONFLICT is pending and reaches REVIEW through stage 3 row 1.
 /// </summary>
 public static partial class HardConflictGate
 {
     public static readonly IReadOnlySet<string> ValidatedReasonCodes = new HashSet<string>
-        { ReasonCodes.ImpossibleAgeAtReportedEvent, ReasonCodes.FullDobConflict, ReasonCodes.DobConflict, ReasonCodes.StatedDobConflict };
+        { ReasonCodes.ImpossibleAgeAtReportedEvent, ReasonCodes.FullDobConflict, ReasonCodes.DobConflict, ReasonCodes.StatedDobConflict, ReasonCodes.GenderConflict };
 
     // ponytail: minimum plausible age for an attributed adult role; pending business calibration (open question).
     public const int MinimumRoleAge = 14;
@@ -37,13 +38,17 @@ public static partial class HardConflictGate
     /// Source-quality concerns that downgrade a validated hard conflict to REVIEW: Profile values the reader could not parse,
     /// or HIGH or UNIQUE support for the same pair; for a role rule also a dated role without its organization, a role dated to
     /// the year only, or a role the Profile's own DOB makes just as impossible (the role date is suspect); for a DOB conflict
-    /// (<paramref name="rule"/>) scattered Profile DOBs instead, since the role dates say nothing about the birth date.
+    /// (<paramref name="rule"/>) scattered Profile DOBs instead, since the role dates say nothing about the birth date; for
+    /// GENDER_CONFLICT neither, since role dates and birth dates say nothing about the gender field.
     /// ponytail: criteria pending business approval; they only ever make the result more cautious.
     /// </summary>
     public static bool SourceQualityConcern(SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence>? evidence = null, string? rule = null) =>
-        (rule is ReasonCodes.FullDobConflict or ReasonCodes.DobConflict
-            ? EvidenceBuilder.AreScattered(EvidenceBuilder.ProfileDatesOfBirth(p))
-            : p.Roles.Any(r => r.From is { } from && IsSuspectRoleDate(p, r, from)))
+        (rule switch
+        {
+            ReasonCodes.FullDobConflict or ReasonCodes.DobConflict => EvidenceBuilder.AreScattered(EvidenceBuilder.ProfileDatesOfBirth(p)),
+            ReasonCodes.GenderConflict => false,
+            _ => p.Roles.Any(r => r.From is { } from && IsSuspectRoleDate(p, r, from)),
+        })
         || p.Findings.Any(f => f.StartsWith(Findings.Unparseable, StringComparison.Ordinal))
         || (evidence?.Values.Any(e => e.IsSupport && e.Strength >= Strength.High) ?? false);
 
@@ -54,7 +59,8 @@ public static partial class HardConflictGate
 
     /// <summary>
     /// The first rule that fires: death before birth, impossible age, the DOB conflict, impossible role, and the values the
-    /// text <paramref name="news"/> states next to the name, as compared in <paramref name="evidence"/> (<see cref="StatedConflict"/>).
+    /// text <paramref name="news"/> states next to the name, as compared in <paramref name="evidence"/> (<see cref="StatedConflict"/>);
+    /// then opposite genders (<see cref="GenderConflict"/>), the only rule that needs no customer DOB.
     /// </summary>
     public static string? Check(ScreenedSubject s, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence>? evidence = null, NewsItem? news = null) =>
         Check(s, p, evidence, news is null ? [] : [news]);
@@ -67,13 +73,21 @@ public static partial class HardConflictGate
     internal static string? Check(ScreenedSubject s, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence>? evidence, IReadOnlyList<NewsItem> news,
         IReadOnlyList<IReadOnlyList<NewsIdentifier>> stated)
     {
-        if (s.DateOfBirth is not { } dob) return null;
+        if (s.DateOfBirth is not { } dob) return GenderConflict(s, p);
         if (p.DateOfDeath is { } death && Before(death, dob)) return ReasonCodes.DeathBeforeCustomerBirth;
         var role = RoleConflict(dob, p);
         if (role == ReasonCodes.ImpossibleAgeAtReportedEvent) return role;
         return EvidenceBuilder.DateOfBirthEvidence(s, p) is { Direction: Direction.Conflict, Detail: { } dobConflict } ? dobConflict
-            : role ?? StatedConflict(s, dob, p, evidence, news, stated);
+            : role ?? StatedConflict(s, dob, p, evidence, news, stated) ?? GenderConflict(s, p);
     }
+
+    /// <summary>
+    /// GENDER_CONFLICT (user, 2026-11-28): the customer's gender and the Profile's own gender field differ on a Person record.
+    /// Missing on either side is no conflict; a gender stated next to the name in attached news or on a page never concludes
+    /// (STATED_GENDER blocks rows 3 and 4 only). Checked last: a birth-date or role rule that fires keeps its own code.
+    /// </summary>
+    private static string? GenderConflict(ScreenedSubject s, SourceProfile p) =>
+        s.Gender is { } g && p.Gender is { } h && g != h && IdentityDecisionPolicy.IsPersonRecord(p) ? ReasonCodes.GenderConflict : null;
 
     /// <summary>
     /// The Profile notes' time line (<see cref="NotesEvents"/>) read once for a pair where a notes rule can use it: the

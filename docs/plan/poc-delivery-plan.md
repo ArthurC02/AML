@@ -8,7 +8,7 @@ What the PoC must show, what is built, what is measured and on which set, what i
 
 - readers for the bank's `.txt` and `.html` exports, in the real export's layout ([extraction](../feature/extraction-and-normalization.md));
 - candidates folded to one hit per Profile; source conditions per list type; legal stage from attached news by the rules, with the classifier and the language model voting when configured ([three readers](../feature/watchlist-and-adverse-information.md#three-readers));
-- identity by `HardConflictGate` and the stage 3 table ([identity adjudication](../feature/identity-adjudication.md)). Automatic NO_MATCH only on the validated rules: an impossible age at an attributed role, a Profile DOB more than two years from the customer's (`DOB_CONFLICT`, `FULL_DOB_CONFLICT`), and, when the Profile has no DOB, every birth date and dated age the attached text or a received page states next to the name more than two years off (`STATED_DOB_CONFLICT`). An identity NO_MATCH gives NO_HIT for every list type;
+- identity by `HardConflictGate` and the stage 3 table ([identity adjudication](../feature/identity-adjudication.md)). Automatic NO_MATCH only on the validated rules: an impossible age at an attributed role, a Profile DOB more than two years from the customer's (`DOB_CONFLICT`, `FULL_DOB_CONFLICT`), when the Profile has no DOB, every birth date and dated age the attached text or a received page states next to the name more than two years off (`STATED_DOB_CONFLICT`), and the Profile's own gender field opposite to the customer's (`GENDER_CONFLICT`; a gender stated in a text never concludes). Each is downgraded to REVIEW by an agreeing document or other HIGH support. An identity NO_MATCH gives NO_HIT for every list type;
 - the advisory [implausible age at a dated document](../feature/identity-adjudication.md#implausible-age-at-a-dated-document-advisory) (`AGE_IMPLAUSIBLE_AT_DOCUMENT`, REVIEW, never a conclusion), read from an attached item's header date or from the earliest event the Profile's English notes date;
 - a received URL: `POST /api/pages`, the `FETCH_PAGE` job, its persons as candidates of a Case naming it by `pageIds` ([external sources](../feature/external-sources.md#received-url-source-2));
 - the [native-script name conflict](../feature/identity-adjudication.md#native-script-name-conflict) (`NATIVE_NAME_CONFLICT`: romanised names agree, Chinese-character names differ; rules out stage 3 rows 3 and 4, never a conclusion);
@@ -21,7 +21,7 @@ What the PoC must show, what is built, what is measured and on which set, what i
 |---|---|
 | automatic MATCH | the scoring rule decides only once its weights are approved; the candidate condition B′ is measured, not enabled ([adversarial set](#adversarial-synthetic-set)) |
 | automatic NO_MATCH on a document conflict, an impossible role, a death before birth | no real case validates them; the document conflict would close 1 more pair on the [end-to-end set](#synthetic-end-to-end-set), another person |
-| gender veto, an age read through an anonymised form, ID digits | the values are almost never there on real material ([real material](#real-material)) |
+| a veto on a gender stated next to the name, an age read through an anonymised form, ID digits | the values are almost never there on real material ([real material](#real-material)) |
 | reading a company and position beside a named person | the customer record has no employer field to compare it with |
 | grounding search, judgments as a source | specified, not built; their synthetic documents are generated, not run ([external sources](../feature/external-sources.md)) |
 | entity Profiles beyond REVIEW | the entity rules are not validated ([ADR-0008](../adr/0008-validation-and-deferred-capabilities.md)) |
@@ -128,7 +128,7 @@ Measured with the rules only, outside the repository, counts only; not re-run by
 - a company and position beside a named person: 12% of pages overall, 24% of financial-crime reports (not read: the customer record has no employer field);
 - the publication-date forms of two outlets are not read.
 
-**What follows.** The stated-value rule (`STATED_DOB_CONFLICT`) rarely fires on this material. A gender veto, an age through an anonymised form and ID digits are not built. Automatic MATCH is not enabled: the candidate condition (document number, type and issuing country all present and agreeing) gave 0 wrong on the [adversarial set](#adversarial-synthetic-set), and taking a missing country as agreement gave 10 wrong. The advisory age hint is unmeasured on real Cases. No real labelled Cases are available beyond their shape ([real-shape set](#real-shape-synthetic-set)).
+**What follows.** The stated-value rule (`STATED_DOB_CONFLICT`) rarely fires on this material. A veto on a stated gender, an age through an anonymised form and ID digits are not built; the Profile's own gender field concludes (`GENDER_CONFLICT`), but how often a list's gender field is wrong is not measured on real labelled Cases. Automatic MATCH is not enabled: the candidate condition (document number, type and issuing country all present and agreeing) gave 0 wrong on the [adversarial set](#adversarial-synthetic-set), and taking a missing country as agreement gave 10 wrong. The advisory age hint is unmeasured on real Cases. No real labelled Cases are available beyond their shape ([real-shape set](#real-shape-synthetic-set)).
 
 ### Synthetic end-to-end set
 
@@ -197,8 +197,8 @@ Legal stages, equally often: news ALLEGED, INDICTED, CONVICTED, ACQUITTED; press
 | candidate | 359/359 found, one hit per Profile, rows folded |
 | source condition | 350/359 right; 9 UNKNOWN (delisted sanctions, which the spec never makes NOT_HIT); 0 wrong |
 | legal stage | 224/224 right: wanted list 36/36, judgments 26/26, news 73/73, press release 60/60, court release 29/29 |
-| identity | NO_MATCH 118 (all another person: 80 by the DOB conflict, 4 by the role veto (`IMPOSSIBLE_AGE_AT_REPORTED_EVENT` at a PEP role), 34 by a stated age or birth date more than two years off, `STATED_DOB_CONFLICT`: ages 26, birth dates 8; 81 pairs carry a DOB conflict, 53 `DOB_CONFLICT` and 28 `FULL_DOB_CONFLICT`, one of them closed first by the role veto), PROBABLE_MATCH 57 (51 same person), REVIEW 184; no wrong automatic decision |
-| pair result | 118/359 concluded without a reviewer: 113 right, 5 NO_HIT on a delisted sanction of another person whose truth cell is NOT_APPLICABLE |
+| identity | NO_MATCH 126 (all another person: 80 by the DOB conflict, 4 by the role veto (`IMPOSSIBLE_AGE_AT_REPORTED_EVENT` at a PEP role), 34 by a stated age or birth date more than two years off, `STATED_DOB_CONFLICT`: ages 26, birth dates 8; 8 by the Profile's gender opposite to the customer's, `GENDER_CONFLICT` (row 6 without it: 5, row 5: 3); 81 pairs carry a DOB conflict, 53 `DOB_CONFLICT` and 28 `FULL_DOB_CONFLICT`, one of them closed first by the role veto), PROBABLE_MATCH 57 (51 same person), REVIEW 176; no wrong automatic decision |
+| pair result | 126/359 concluded without a reviewer: 121 right, 5 NO_HIT on a delisted sanction of another person whose truth cell is NOT_APPLICABLE |
 
 The court-release template writes no case number, which a real court release opens with (the form `RulingForm` knows a release by), so it is read as a report; news reports write the same sentence without one, and the reader is built for that form ([stage from attached news](../feature/watchlist-and-adverse-information.md#stage-from-attached-news)).
 
@@ -206,13 +206,13 @@ The court-release template writes no case number, which a real court release ope
 
 | Measure | Product (stage 3) | Score band (`score-proposal-0.3`) |
 |---|---|---|
-| decided (no reviewer) | 32.9% (118/359) | 33.7% (121/359) |
+| decided (no reviewer) | 35.1% (126/359) | 35.9% (129/359) |
 | automatic HIT (MATCH), precision | — | 3, 100% |
-| automatic NO_HIT (NO_MATCH), precision | 118, identity 100%; 113 cells right, 5 NO_HIT where the truth's cell is NOT_APPLICABLE (another person on a delisted sanction, the condition UNKNOWN) | the same 118 |
+| automatic NO_HIT (NO_MATCH), precision | 126, identity 100%; 121 cells right, 5 NO_HIT where the truth's cell is NOT_APPLICABLE (another person on a delisted sanction, the condition UNKNOWN) | the same 126 |
 | automatic NOT_APPLICABLE | 0 | 0 |
 | PROBABLE_MATCH (same person) | 57 (51) | 55 (49) |
 
-Automatic NO_HIT of the product per list type, all another person (identity NO_MATCH precision 100% in each): Sanction 23 (18 cells right, 5 delisted), PEP 13, RCA 10, wanted list 7, news 26, press release 21, court ruling 18 (the 34 stated-value conflicts: news 13, press release 13, court 8). Of the strangers, concluded NO_HIT: Sanction 23/31, PEP 13/30, RCA 10/25; of those left in REVIEW, at LOW priority: PEP 15/17, RCA 14/15, Sanction 0/8 (a raised Sanction is HIGH), court 10/13 (3 at NORMAL). Of the customer's pairs at PROBABLE_MATCH: Sanction 10/14, PEP 8/22, RCA 2/13; no customer at NO_MATCH.
+Automatic NO_HIT of the product per list type, all another person (identity NO_MATCH precision 100% in each): Sanction 23 (18 cells right, 5 delisted), PEP 15, RCA 12, wanted list 7, news 28, press release 21, court ruling 20 (the 34 stated-value conflicts: news 13, press release 13, court 8; the 8 gender conflicts: PEP 2, RCA 2, news 2, court 2). Of the strangers, concluded NO_HIT: Sanction 23/31, PEP 15/30, RCA 12/25; of those left in REVIEW, at LOW priority: PEP 14/15, RCA 12/13, Sanction 0/8 (a raised Sanction is HIGH), court 8/11 (3 at NORMAL). Of the customer's pairs at PROBABLE_MATCH: Sanction 10/14, PEP 8/22, RCA 2/13; no customer at NO_MATCH.
 
 Wrong automatic decisions, by kind:
 
@@ -223,35 +223,35 @@ Wrong automatic decisions, by kind:
 | NO_HIT where the truth's cell is NOT_APPLICABLE (another person on a delisted sanction, the condition UNKNOWN; identity right) | 5 | 5 |
 | NO_HIT or NOT_APPLICABLE where the truth is HIT or REVIEW | 0 | 0 |
 
-Where each end result was lost, first stage of the chain that lost it (product); what holds the 241 pairs in REVIEW:
+Where each end result was lost, first stage of the chain that lost it (product); what holds the 233 pairs in REVIEW:
 
 | Lost at | Pairs |
 |---|---|
-| identity REVIEW, row 6: nothing beyond the prerequisites on both sides | 154 |
+| identity REVIEW, row 6: nothing beyond the prerequisites on both sides | 149 |
 | identity PROBABLE_MATCH of the customer: no automatic MATCH in Phase 1 | 49 |
-| identity REVIEW, row 5 partial support | 28 |
+| identity REVIEW, row 5 partial support | 25 |
 | condition UNKNOWN: delisted sanction | 9 (4 in REVIEW; 5 concluded NO_HIT, the wrong cells above) |
 | identity PROBABLE_MATCH of another person | 5 |
 | identity REVIEW, row 1: document conflict | 1 |
 | extraction, candidate | 0 |
 
-Score band: 154 nothing beyond the prerequisites, 27 support below the thresholds, 47 PROBABLE_MATCH of the customer below `T_match`, 9 condition (5 of them concluded NO_HIT on a delisted sanction, see above), 5 PROBABLE_MATCH of another person, 1 held by the pending document rule; 116 right.
+Score band: 149 nothing beyond the prerequisites, 24 support below the thresholds, 47 PROBABLE_MATCH of the customer below `T_match`, 9 condition (5 of them concluded NO_HIT on a delisted sanction, see above), 5 PROBABLE_MATCH of another person, 1 held by the pending document rule; 124 right.
 
-38 pairs carry a stated-age conflict, none of them the customer. The set is missing data first: 154 of 359 pairs carry nothing comparable beyond name, gender and nationality, and no threshold decides them. Second comes the missing automatic MATCH (49 PROBABLE_MATCHes of the customer), third partial support (28).
+38 pairs carry a stated-age conflict, none of them the customer. The set is missing data first: 149 of 359 pairs carry nothing comparable beyond name, gender and nationality, and no threshold decides them. Second comes the missing automatic MATCH (49 PROBABLE_MATCHes of the customer), third partial support (25).
 
 #### Identity: stage 3 table and score band
 
 | Pairs | n | stage 3 NO_MATCH (right) | stage 3 PROBABLE (same) | score MATCH (right) | score NO_MATCH (right) | score PROBABLE (same) |
 |---|---|---|---|---|---|---|
-| all | 359 | 118 (118) | 57 (51) | 3 (3) | 118 (118) | 55 (49) |
+| all | 359 | 126 (126) | 57 (51) | 3 (3) | 126 (126) | 55 (49) |
 | Sanction | 45 | 23 (23) | 12 (10) | 2 (2) | 23 (23) | 10 (8) |
-| PEP | 52 | 13 (13) | 9 (8) | 0 | 13 (13) | 9 (8) |
-| RCA | 38 | 10 (10) | 2 (2) | 0 | 10 (10) | 2 (2) |
+| PEP | 52 | 15 (15) | 9 (8) | 0 | 15 (15) | 9 (8) |
+| RCA | 38 | 12 (12) | 2 (2) | 0 | 12 (12) | 2 (2) |
 | official wanted list | 36 | 7 (7) | 15 (13) | 1 (1) | 7 (7) | 14 (12) |
-| news / press release / court | 73 / 60 / 55 | 26 / 21 / 18 (all right) | 7 (6) / 4 / 8 (all same) | 0 | 26 / 21 / 18 (all right) | 7 (6) / 4 / 9 (all same) |
-| carries 0 groups beyond the prerequisites | 100 | 2 (2) | 0 | 0 | 2 (2) | 0 |
-| carries 1 | 155 | 67 (67) | 24 (19) | 0 | 67 (67) | 25 (20) |
-| carries 2 or more | 104 | 49 (49) | 33 (32) | 3 (3) | 49 (49) | 30 (29) |
+| news / press release / court | 73 / 60 / 55 | 28 / 21 / 20 (all right) | 7 (6) / 4 / 8 (all same) | 0 | 28 / 21 / 20 (all right) | 7 (6) / 4 / 9 (all same) |
+| carries 0 groups beyond the prerequisites | 100 | 5 (5) | 0 | 0 | 5 (5) | 0 |
+| carries 1 | 155 | 70 (70) | 24 (19) | 0 | 70 (70) | 25 (20) |
+| carries 2 or more | 104 | 51 (51) | 33 (32) | 3 (3) | 51 (51) | 30 (29) |
 
 Wrong automatic identity decisions: none, under either (no customer at NO_MATCH, no stranger at MATCH). The near misses, by the items that made them:
 
@@ -268,12 +268,12 @@ Of the 95 strangers' pairs with a DOB on both sides, 14 are born within two year
 | Pairs carrying | n | stage 3 | score, tolerance +8 (proposed) | score, tolerance +25 |
 |---|---|---|---|---|
 | another person, DOB more than two years off | 81 | NO_MATCH 81 | NO_MATCH 81 | NO_MATCH 81 |
-| another person, DOB within tolerance | 10 | PROBABLE_MATCH 4, REVIEW 6 | PROBABLE_MATCH 4, REVIEW 6 | PROBABLE_MATCH 4, REVIEW 6 |
+| another person, DOB within tolerance | 10 | PROBABLE_MATCH 4, NO_MATCH 2 (`GENDER_CONFLICT`), REVIEW 4 | PROBABLE_MATCH 4, NO_MATCH 2, REVIEW 4 | PROBABLE_MATCH 4, NO_MATCH 2, REVIEW 4 |
 | the customer, DOB within tolerance (the one-day typo on a full date) | 1 | REVIEW | REVIEW | REVIEW |
 | the customer, one-day typo on a month-precision Profile DOB | 1 | PROBABLE_MATCH | PROBABLE_MATCH | PROBABLE_MATCH |
 
 - Neither one-day recording error in the customer's Profile DOB is a conflict: one agrees within tolerance (REVIEW, its prerequisites are not all EXACT), the other at month precision.
-- Tolerance +25 instead of +8 changes no band: with all prerequisites EXACT +8 already reaches `T_probable_exact`, and +25 alone reaches neither `T_probable` 30 nor `T_match` 60. So 4 strangers born within two years reach PROBABLE_MATCH under either and none reaches MATCH; the 6 others have a prerequisite that is not EXACT (a near name or gender) and stay REVIEW.
+- Tolerance +25 instead of +8 changes no band: with all prerequisites EXACT +8 already reaches `T_probable_exact`, and +25 alone reaches neither `T_probable` 30 nor `T_match` 60. So 4 strangers born within two years reach PROBABLE_MATCH under either and none reaches MATCH; of the 6 others, 2 carry the Profile's opposite gender and are NO_MATCH by `GENDER_CONFLICT`, and 4 have a prerequisite that is not EXACT (a near name, a missing gender) and stay REVIEW.
 
 Same person by variation (stage 3, REVIEW of all): romanized-only name 6/9, simplified script 8/13, alias 5/8, Hanyu Pinyin 1/1, against 96/147 for every pair of the customer. A renewed passport (3) never met a comparable customer passport at these rates, so the document conflict the spec warns about did not occur (0 same-person document conflicts).
 
@@ -281,14 +281,14 @@ Same person by variation (stage 3, REVIEW of all): romanized-only name 6/9, simp
 
 | Thresholds | Decided | Auto MATCH (precision) | Auto NO_MATCH (precision) | PROBABLE_MATCH (same person) |
 |---|---|---|---|---|
-| proposed: `T_match` 60, `T_probable` 30, `T_probable_exact` 8, `T_no_match` −25 | 121 (33.7%) | 3 (100%) | 118 (100%) | 55 (89.1%) |
-| `T_match` 40 / 50 / 70 | 125 / 121 / 118 | 7 / 3 / 0 (100%) | 118 | 51 / 55 / 58 (88.2 / 89.1 / 89.7%) |
-| `T_probable` 20 / 40 | 121 / 121 | 3 | 118 | 57 (89.5%) / 55 (89.1%) |
-| `T_probable_exact` 15 / 25 | 121 / 121 | 3 | 118 | 28 (100%) / 21 (100%) |
-| `T_no_match` −10 / −40 | 121 / 121 | 3 | 118 | 55 (89.1%) |
-| agreement within tolerance +25 (instead of +8) | 121 | 3 | 118 | 55 (89.1%) |
+| proposed: `T_match` 60, `T_probable` 30, `T_probable_exact` 8, `T_no_match` −25 | 129 (35.9%) | 3 (100%) | 126 (100%) | 55 (89.1%) |
+| `T_match` 40 / 50 / 70 | 133 / 129 / 126 | 7 / 3 / 0 (100%) | 126 | 51 / 55 / 58 (88.2 / 89.1 / 89.7%) |
+| `T_probable` 20 / 40 | 129 / 129 | 3 | 126 | 57 (89.5%) / 55 (89.1%) |
+| `T_probable_exact` 15 / 25 | 129 / 129 | 3 | 126 | 28 (100%) / 21 (100%) |
+| `T_no_match` −10 / −40 | 129 / 129 | 3 | 126 | 55 (89.1%) |
+| agreement within tolerance +25 (instead of +8) | 129 | 3 | 126 | 55 (89.1%) |
 
-The 118 automatic NO_MATCHes are vetoes (the DOB conflict, the role veto and the stated-value conflict), so no threshold moves them. `T_no_match` moves nothing: no negative item left is validated, so every sum below it is held. `T_match` 40 adds 4 automatic MATCHes, all right here only because the generator never gives two persons one document number or one full date by more than the assumed chance. `T_probable_exact` above 8 removes the six strangers raised by a birth year or a birth date within two years, and with them 21 to 28 PROBABLE_MATCHes of the customer.
+The 126 automatic NO_MATCHes are vetoes (the DOB conflict, the role veto, the stated-value conflict and the gender conflict), so no threshold moves them. `T_no_match` moves nothing: no negative item left is validated, so every sum below it is held. `T_match` 40 adds 4 automatic MATCHes, all right here only because the generator never gives two persons one document number or one full date by more than the assumed chance. `T_probable_exact` above 8 removes the six strangers raised by a birth year or a birth date within two years, and with them 21 to 28 PROBABLE_MATCHes of the customer.
 
 #### External sources
 
@@ -375,13 +375,13 @@ Theoretical limit (75 pairs, strangers only; why each is not expected):
 
 Totals, realistic group and end-to-end set (the theoretical group is not in them):
 
-| Rule | realistic: MATCH right / **wrong** | decided, today 10/260 | end-to-end set: right / wrong | decided, today 118/359 |
+| Rule | realistic: MATCH right / **wrong** | decided, today 10/260 | end-to-end set: right / wrong | decided, today 126/359 |
 |---|---|---|---|---|
-| B | 69 / **10** | +79 | 7 / 0 | +7 (125) |
-| B′ | 59 / **0** | +59 | 7 / 0 | +7 (125) |
-| B′∅ | 69 / **10** | +79 | 7 / 0 | +7 (125) |
-| B″-exact | 29 / **0** | +29 | 5 / 0 | +5 (123) |
-| B″-tol | 44 / **0** | +44 | 5 / 0 | +5 (123) |
+| B | 69 / **10** | +79 | 7 / 0 | +7 (133) |
+| B′ | 59 / **0** | +59 | 7 / 0 | +7 (133) |
+| B′∅ | 69 / **10** | +79 | 7 / 0 | +7 (133) |
+| B″-exact | 29 / **0** | +29 | 5 / 0 | +5 (131) |
+| B″-tol | 44 / **0** | +44 | 5 / 0 | +5 (131) |
 
 The 10 wrong under B and B′∅ are another holder of the same passport number with no issuing country on either side: this is why a missing issuing country must not count as agreement.
 
@@ -406,9 +406,9 @@ Every pair a rule concludes is one the product leaves in REVIEW today, so the ad
 - every value written is read: alias, title, birth place, account-opening date, notes labels, residence and deceased flag, each news item's date, publisher and title in file order, the decision and reason with their Profile; no finding, and no trailer text in a news body;
 - the 10 single-item Profiles: stage right 10/10;
 - the 10 two-item Profiles (an indictment and a conviction): stage `UNKNOWN` with `STAGE_NEWS_ITEMS_DIFFER` 10/10, by construction of the [combination](../feature/watchlist-and-adverse-information.md#several-news-items);
-- no customer concluded NO_MATCH.
+- no customer concluded NO_MATCH; 3 of the 20 plain Cases' strangers are NO_MATCH by the Profile's opposite gender (`GENDER_CONFLICT`), the only NO_MATCHes in the set.
 
-Twelve more Cases (`DatedRoleCases`) hold the advisory [implausible age at a dated document](../feature/identity-adjudication.md#implausible-age-at-a-dated-document-advisory), truth by construction: a customer born 2005 to 2008 against a stranger of the very same name and gender in an item dated 2016 to 2018, read there as a sentenced director in a list of four (4), a defendant in a court release (2), a victim (2) or a judge (2); and an adult customer who is the sentenced director (2). Hinted (`AGE_IMPLAUSIBLE_AT_DOCUMENT`, REVIEW on row 1): directors 4/4, defendants 2/2, victims 0/2, judges 0/2, the adult customer 0/2; no pair in the set is concluded NO_MATCH. As a veto it would conclude those 6, all strangers, and no same-person pair.
+Twelve more Cases (`DatedRoleCases`) hold the advisory [implausible age at a dated document](../feature/identity-adjudication.md#implausible-age-at-a-dated-document-advisory), truth by construction: a customer born 2005 to 2008 against a stranger of the very same name and gender in an item dated 2016 to 2018, read there as a sentenced director in a list of four (4), a defendant in a court release (2), a victim (2) or a judge (2); and an adult customer who is the sentenced director (2). Hinted (`AGE_IMPLAUSIBLE_AT_DOCUMENT`, REVIEW on row 1): directors 4/4, defendants 2/2, victims 0/2, judges 0/2, the adult customer 0/2; no pair of these Cases is concluded NO_MATCH. As a veto it would conclude those 6, all strangers, and no same-person pair.
 
 Twelve more Cases (`NotesEventCases`) hold the same hint from the [Profile notes](../feature/extraction-and-normalization.md#profile-notes), truth by construction, one Case each, the Profile of the customer's very name: three strangers, a customer born 2000 to 2009 against a namesake charged when the customer was 3, acting between years before the customer's birth, or convicted when the customer was 10, all hinted (3/3); and nine same-person Cases whose notes hold a year a naive reader would take for the person's event (a father's conviction, a company's founding, the record's update date, the person's birth, a law named by year), or an event at 30 or at 15, or a relative's early event beside the person's later one, or no date: hinted 0/9. What-if, not enabled: a concluding "not yet born at the earliest event" would decide 1 pair NO_MATCH, rightly, and none wrongly; "under 14" 3 rightly, none wrongly. This checks the reader's logic on chosen forms, not a rate.
 

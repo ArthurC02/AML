@@ -335,32 +335,46 @@ public class IdentityEvidenceTests
 
     // Gender conflict.
 
-    [Fact]
-    public void Gender_conflict_rules_out_rows_3_and_4()
+    private static readonly Document NationalId = new("TW_NATIONAL_ID", "A123456789", "TW");
+
+    // User, 2026-11-28: the Profile's own gender opposite to the customer's is a validated hard conflict (NO_MATCH), downgraded
+    // to REVIEW by HIGH or UNIQUE support or an unparseable Profile value; a gender stated next to the name in news never concludes.
+    public static TheoryData<string, ScreenedSubject, SourceProfile, string?, IdentityDecision, string?, int?, string[]> GenderCells() => new()
     {
-        var born = new PartialDate(1980, 5, 20);
-        var r = IdentityDecisionPolicy.Decide(Subject(born) with { Relatives = [new Relative("許雅婷", "配偶")] },
-            Profile(born) with { Gender = Gender.Female, Relationships = [new ProfileRelationship("2", "許雅婷", "Spouse")] });
-        Assert.NotEqual(IdentityDecision.ProbableMatch, r.Decision);
-        Assert.Equal(5, r.Stage3Row);
-        Assert.Contains(ReasonCodes.GenderConflict, r.ReasonCodes);
-        Assert.Equal((Conflict, ReasonCodes.GenderConflict), (r.Evidence[EvidenceGroup.Gender].Status, r.Evidence[EvidenceGroup.Gender].Detail));
+        { "opposite, nothing else", Subject(), Profile() with { Gender = Gender.Female }, null,
+            IdentityDecision.NoMatch, ReasonCodes.GenderConflict, null, [ReasonCodes.GenderConflict] },
+        { "opposite, birth year agrees (LOW)", Subject(), Profile(new PartialDate(1980)) with { Gender = Gender.Female }, null,
+            IdentityDecision.NoMatch, ReasonCodes.GenderConflict, null, [ReasonCodes.GenderConflict] },
+        { "opposite, customer without DOB", Subject() with { DateOfBirth = null }, Profile(new PartialDate(1980)) with { Gender = Gender.Female }, null,
+            IdentityDecision.NoMatch, ReasonCodes.GenderConflict, null, [ReasonCodes.GenderConflict] },
+        { "opposite, suspect role date (no organization)", Subject(), Profile() with { Gender = Gender.Female, Roles = [new ProfileRole("董事", "", new PartialDate(2010, 1))] }, null,
+            IdentityDecision.NoMatch, ReasonCodes.GenderConflict, null, [ReasonCodes.GenderConflict] },
+        { "opposite, agreeing document (UNIQUE)", Subject() with { Document = NationalId }, Profile() with { Gender = Gender.Female, Documents = [NationalId] }, null,
+            IdentityDecision.Review, ReasonCodes.GenderConflict, null, [ReasonCodes.GenderConflict, ReasonCodes.SourceQualityDowngrade] },
+        { "opposite, full DOB agrees (HIGH)", Subject(), Profile(new PartialDate(1980, 5, 20)) with { Gender = Gender.Female }, null,
+            IdentityDecision.Review, ReasonCodes.GenderConflict, null, [ReasonCodes.GenderConflict, ReasonCodes.SourceQualityDowngrade] },
+        { "opposite, unparseable Profile value", Subject(), Profile() with { Gender = Gender.Female, Findings = ["UNPARSEABLE:出生日期"] }, null,
+            IdentityDecision.Review, ReasonCodes.GenderConflict, null, [ReasonCodes.GenderConflict, ReasonCodes.SourceQualityDowngrade] },
+        { "opposite, a birth-date rule fires first", Subject(), Profile(new PartialDate(1970, 1, 1)) with { Gender = Gender.Female }, null,
+            IdentityDecision.NoMatch, ReasonCodes.FullDobConflict, null, [ReasonCodes.FullDobConflict] },
+        { "customer gender missing", Subject() with { Gender = null }, Profile(new PartialDate(1980)) with { Gender = Gender.Female }, null,
+            IdentityDecision.Review, null, 5, [ReasonCodes.PartialSupportOnly, ReasonCodes.NoBilateralDirectIdentifier] },
+        { "Profile gender missing", Subject(), Profile(new PartialDate(1980)) with { Gender = null }, null,
+            IdentityDecision.Review, null, 5, [ReasonCodes.PartialSupportOnly, ReasonCodes.NoBilateralDirectIdentifier] },
+        { "news states the opposite, Profile gender missing", Subject(), Profile(new PartialDate(1980)) with { Gender = null }, "張文華（女）涉嫌詐欺。",
+            IdentityDecision.Review, null, 5, [ReasonCodes.PartialSupportOnly, ReasonCodes.NewsGenderDifference, ReasonCodes.NoBilateralDirectIdentifier] },
+        { "entity record", Subject(), Profile() with { Gender = Gender.Female, RecordType = "Entity" }, null,
+            IdentityDecision.Review, null, null, [ReasonCodes.NonPersonSubjectReview] },
+    };
 
-        var row4 = IdentityDecisionPolicy.Decide(Subject(born, Gender.Female), Profile(new PartialDate(1980)));
-        Assert.Equal(5, row4.Stage3Row); // birth year agrees, but opposite gender: row 5, not row 4
-        Assert.Contains(ReasonCodes.GenderConflict, row4.ReasonCodes);
-    }
-
-    // Row 4 needs gender EXACT; a gender missing on either side is no conflict, but the pair stays at row 5.
     [Theory]
-    [InlineData(null, Gender.Male)]
-    [InlineData(Gender.Male, null)]
-    public void Missing_gender_with_dob_support_is_row_5(Gender? subject, Gender? profile)
+    [MemberData(nameof(GenderCells))]
+    public void A_profile_gender_opposite_to_the_customers_concludes_no_match(string cell, ScreenedSubject s, SourceProfile p, string? news,
+        IdentityDecision decision, string? hard, int? row, string[] reasons)
     {
-        var r = IdentityDecisionPolicy.Decide(Subject() with { Gender = subject }, Profile(new PartialDate(1980)) with { Gender = profile });
-        Assert.Equal((5, IdentityDecision.Review), (r.Stage3Row, r.Decision));
-        Assert.Equal(ReasonCodes.PartialSupportOnly, r.ReasonCodes[0]);
-        Assert.DoesNotContain(ReasonCodes.GenderConflict, r.ReasonCodes);
+        var r = IdentityDecisionPolicy.Decide(s, p, news is null ? null : News(news));
+        Assert.Equal((cell, decision, hard, row), (cell, r.Decision, r.HardConflict, r.Stage3Row));
+        Assert.Equal(reasons, r.ReasonCodes);
     }
 
     // Stated ages and adult-only titles.

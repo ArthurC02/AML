@@ -33,12 +33,12 @@ One combined number was rejected: it would let a strong source condition push id
 |---|---|
 | evidence groups and their `strength` | identity items: points by group and level |
 | hit prerequisites (NAME, GENDER, NATIONALITY) | 0 points (the bank's rule: they carry no weight); all three EXACT is a precondition of the lower PROBABLE_MATCH threshold, as in row 4 |
-| `HardConflictGate`, validated rule (impossible age; a Profile DOB more than two years off, `FULL_DOB_CONFLICT` / `DOB_CONFLICT`; every value attached news or a received page states next to the name more than two years off, no Profile DOB and no HIGH support, `STATED_DOB_CONFLICT`; released 2026-11-27) | veto: NO_MATCH, outside the sum (the DOB conflict adds no item; under the stated-value veto the stated differences stay listed as their items) |
+| `HardConflictGate`, validated rule (impossible age; a Profile DOB more than two years off, `FULL_DOB_CONFLICT` / `DOB_CONFLICT`; every value attached news or a received page states next to the name more than two years off, no Profile DOB and no HIGH support, `STATED_DOB_CONFLICT`; released 2026-11-27; the Profile's own gender field opposite to the customer's, `GENDER_CONFLICT`, released 2026-11-28) | veto: NO_MATCH, outside the sum (the DOB conflict adds no item; under the stated-value veto the stated differences stay listed as their items) |
 | `HardConflictGate`, pending rule; `SOURCE_QUALITY_DOWNGRADE` | the band is REVIEW whatever the sum, listed with the rule's code and `SCORE_HELD_PENDING_VALIDATION`; no points are proposed, so it adds no item (as stage 3, which stops there) |
 | stage 3 row 1 (document conflict) | negative item; held like a pending hard rule |
 | a Profile DOB within two years, not equal (`DOB_AGREES_WITHIN_TOLERANCE`) | support item at the birth-year level |
 | stage 3 rows 2 to 6 | identity bands and review priority |
-| opposite genders (blocks rows 3 and 4) | cap: no PROBABLE_MATCH (`SCORE_CAPPED_GENDER_CONFLICT`) |
+| opposite genders: the Profile's own field is the `GENDER_CONFLICT` veto above (downgraded to REVIEW by an agreeing document); a gender stated next to the name in a text blocks rows 3 and 4 | cap: no PROBABLE_MATCH (`SCORE_CAPPED_GENDER_CONFLICT`), for the stated gender and listed beside a downgraded `GENDER_CONFLICT` |
 | romanised names agree, Chinese-character names differ (`NATIVE_NAME_CONFLICT`, blocks rows 3 and 4) | negative item −15 from a pending signal and a cap at REVIEW (`SCORE_CAPPED_NATIVE_NAME_CONFLICT`), none with an agreeing document (row 2) |
 | a far birth date the Profile notes state (`NOTES_BIRTH_DATE_CONFLICT`, blocks rows 3 and 4) | no item; a cap at REVIEW (`SCORE_CAPPED_NOTES_BIRTH_DATE_CONFLICT`) |
 | a Profile date of death before the customer's account opening (`DEATH_BEFORE_ACCOUNT_OPENING`, blocks rows 3 and 4) | no item; a cap at REVIEW (`SCORE_CAPPED_DEATH_BEFORE_ACCOUNT_OPENING`) |
@@ -68,7 +68,7 @@ Bands, applied in order:
 Caps (proposed), each outside the sum and listed with its code:
 
 - a CONFLICT in the Profile's own DOCUMENT (pending rule) caps the pair at REVIEW (`SCORE_CAPPED_PROFILE_CONFLICT`), so stage 3 row 1 is kept: without it a full DOB, two associations and more could outweigh the −40. A DOB conflict needs no cap: it is the validated veto, and with an agreeing document it is downgraded and held at REVIEW;
-- opposite genders, in the Profile or stated next to the name in the attached news, cap at REVIEW (`SCORE_CAPPED_GENDER_CONFLICT`);
+- opposite genders cap at REVIEW (`SCORE_CAPPED_GENDER_CONFLICT`): a gender stated next to the name in the attached news, or the Profile's own gender whose `GENDER_CONFLICT` veto an agreeing document downgraded (the cap is then listed after `SCORE_HELD_PENDING_VALIDATION`); the Profile's gender alone is the veto;
 - romanised names that agree over complete Chinese-character names that differ ([native-script name conflict](identity-adjudication.md#native-script-name-conflict)) cap at REVIEW (`SCORE_CAPPED_NATIVE_NAME_CONFLICT`), so a full DOB and associations do not lift a homophone past REVIEW; with an agreeing document there is no cap, as stage 3 keeps such a pair on row 2 (the −15 item stays listed, and a document, a full DOB and an association, 65, still reach `T_match`); its −15 item is pending, so a sum that reaches `T_no_match` with it is held at REVIEW;
 - a far birth date the Profile notes state ([birth date stated in the Profile notes](identity-adjudication.md#birth-date-stated-in-the-profile-notes)) caps at REVIEW (`SCORE_CAPPED_NOTES_BIRTH_DATE_CONFLICT`) and gives no item (a weight would be a new unapproved one); it is never present beside HIGH or UNIQUE support;
 - a Profile date of death before the customer's account opening ([death before account opening](identity-adjudication.md#death-before-account-opening)) caps at REVIEW (`SCORE_CAPPED_DEATH_BEFORE_ACCOUNT_OPENING`) and gives no item, for the same reason; it too is never present beside HIGH or UNIQUE support, and it is read from the pair's reason codes (no evidence group carries it);
@@ -79,7 +79,7 @@ A cap is listed only when it lowered the band; the threshold the sum crossed is 
 
 Review priority among REVIEW pairs (not built in the trial calculation): HIGH for a raised Sanction or the PROBABLE_MATCH band (NORMAL when the news disagrees with the Profile, as today), NORMAL for `I > 0`, LOW otherwise.
 
-NO_MATCH comes today from the validated vetoes: impossible age, the DOB conflict (more than two years) and its stated-value form (every age and birth date attached news or a received page states more than two years off). The NO_MATCH band of the sum cannot be reached: every negative item left (the document conflict, a stated difference, the native-script name conflict) comes from a pending rule or is soft by design. It opens only when such a rule is validated and released as a negative item.
+NO_MATCH comes today from the validated vetoes: impossible age, the DOB conflict (more than two years), its stated-value form (every age and birth date attached news or a received page states more than two years off) and the Profile's own gender opposite to the customer's. The NO_MATCH band of the sum cannot be reached: every negative item left (the document conflict, a stated difference, the native-script name conflict) comes from a pending rule or is soft by design. It opens only when such a rule is validated and released as a negative item.
 
 **Arithmetic.** Points and factors are exact decimals (no binary floating point); a product is not rounded; a sum equal to a threshold reaches it (`≥`, and `≤` for `T_no_match`). So 0.6 × 100 = 60 reaches `T_hit` 60.
 
@@ -97,7 +97,6 @@ Off the Golden Cases the rule differs from the stage 3 table where points add up
 
 - **two MEDIUM supports** (for example DOB to the month +15 and an address at house number +15 = 30) reach `T_probable` and give PROBABLE_MATCH; the table gives row 5, REVIEW;
 - **weak items with exact prerequisites**: two LOW items (an address at district +5 and an other identifier +5 = 10), or one agreeing employer (+15), reach `T_probable_exact` 8 without any DOB support and give PROBABLE_MATCH; the table's row 4 needs DOB support, so it gives row 5, REVIEW;
-- **opposite genders with an agreeing document**: the table's row 2 comes before the gender check and gives PROBABLE_MATCH; the gender cap holds the score at REVIEW;
 - **a stated age or birth-date difference** in the attached news that does not conclude (the Profile has an agreeing DOB, or a birth date within two years): the table puts the pair on row 1, REVIEW; the score subtracts 4.8 and the pair can still reach PROBABLE_MATCH (a full DOB +25 and an employer +15 give 35.2).
 
 These differences are what the [validation](#validation) measures; none occurs on the Golden Cases.
@@ -137,15 +136,15 @@ A birth date within two years (`DOB_AGREES_WITHIN_TOLERANCE`) does not stand aga
 
 **B″** adds a second direct field: B′ and a list birth date that agrees with the customer's. **B″-exact**: equal at the list's own precision with no tolerance (the full date, or a year-only value equal to the birth year); a list 1 January (a full date with month 1 and day 1, the likely placeholder) counts as its year only. **B″-tol**: the product's DOB support, two-year tolerance included.
 
-Measured ([adversarial set](../plan/poc-delivery-plan.md#adversarial-synthetic-set): a realistic group of 260 pairs, 115 of them the customer, and a theoretical-limit group of 75 strangers built to probe the rules, not expected in real data; [end-to-end set](../plan/poc-delivery-plan.md#synthetic-end-to-end-set), 359 pairs, 118 decided today). The counts are probes, not frequencies: no figure is a rate.
+Measured ([adversarial set](../plan/poc-delivery-plan.md#adversarial-synthetic-set): a realistic group of 260 pairs, 115 of them the customer, and a theoretical-limit group of 75 strangers built to probe the rules, not expected in real data; [end-to-end set](../plan/poc-delivery-plan.md#synthetic-end-to-end-set), 359 pairs, 126 decided today). The counts are probes, not frequencies: no figure is a rate.
 
 | Rule | realistic: right / wrong MATCH | customers missed (REVIEW) | end-to-end: right / wrong, decided | cannot see (theoretical, MATCH on another person) |
 |---|---|---|---|---|
-| B | 69 / 10 (no issuing country) | 46 | 7 / 0, 125/359 | 50 (number under another type 15, another country 15, recycled 20) |
-| B′ | 59 / 0 | 56 | 7 / 0, 125/359 | 20 (recycled passport: bare record 10, customer's birth year only 10) |
-| B′∅ | 69 / 10 (no issuing country) | 46 | 7 / 0, 125/359 | 20 (recycled) |
-| B″-exact | 29 / 0 | 86 | 5 / 0, 123/359 | 10 (recycled, customer's birth year only) |
-| B″-tol | 44 / 0 | 71 | 5 / 0, 123/359 | 10 (the same) |
+| B | 69 / 10 (no issuing country) | 46 | 7 / 0, 133/359 | 50 (number under another type 15, another country 15, recycled 20) |
+| B′ | 59 / 0 | 56 | 7 / 0, 133/359 | 20 (recycled passport: bare record 10, customer's birth year only 10) |
+| B′∅ | 69 / 10 (no issuing country) | 46 | 7 / 0, 133/359 | 20 (recycled) |
+| B″-exact | 29 / 0 | 86 | 5 / 0, 131/359 | 10 (recycled, customer's birth year only) |
+| B″-tol | 44 / 0 | 71 | 5 / 0, 131/359 | 10 (the same) |
 
 No rule and not the product concludes a customer NO_MATCH. A missed customer stays in REVIEW, which is acceptable; a wrong MATCH or a wrong NO_MATCH is not.
 

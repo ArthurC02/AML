@@ -250,7 +250,8 @@ Gender (`STATED_GENDER`). Read only when the customer has a gender and exactly o
 | News against the customer | Profile's own gender | Evidence | Code |
 |---|---|---|---|
 | same | any | NEUTRAL; shown, never support | `NEWS_GENDER_AGREES` |
-| different | missing or different | CONFLICT: rules out rows 3 and 4 like `GENDER_CONFLICT`, recorded alongside the row's code | `NEWS_GENDER_DIFFERENCE` |
+| different | missing | CONFLICT: rules out rows 3 and 4, recorded alongside the row's code; never concludes | `NEWS_GENDER_DIFFERENCE` |
+| different | different (the Profile's own field differs too) | CONFLICT, as above; the gate's [`GENDER_CONFLICT`](#opposite-genders) on the Profile's field decides the pair | `NEWS_GENDER_DIFFERENCE` |
 | different | same as the customer | NEUTRAL, UNCERTAIN: two sources disagree | `NEWS_GENDER_DIFFERENCE` |
 
 The comparison table has no row for news values: the birth date note and code sit on the 出生日期 row, the gender ones on the 性別 row, and those rows keep the status of the Profile's own field. A conflict from the news (stated age, birth date or gender) is therefore named in the explanation summary's 衝突 list (報導年齡, 新聞所載出生日期, 新聞所載性別).
@@ -309,10 +310,11 @@ Stage 1 of the three-stage policy ([ADR-0001](../adr/0001-identity-adjudication.
 | every Profile DOB more than two years from the customer's, full dates on both sides | `FULL_DOB_CONFLICT` | user's decision 2026-11-27 ([birth-date tolerance](#birth-date-tolerance)); GC-06 not supplied; exercised by unit tests | automatic NO_MATCH |
 | the same at year or month precision | `DOB_CONFLICT` | user's decision 2026-11-27; exercised by AUG-02-02 | automatic NO_MATCH |
 | every birth date and dated age attached news or a received page states next to the name more than two years from the customer's DOB, the Profile without a DOB of its own | `STATED_DOB_CONFLICT` | user's decisions 2026-11-27 ([two-year conflict on stated values](#two-year-conflict-on-stated-values)); exercised by unit tests, AUG-02-04, AUG-02-16 and both synthetic sets | automatic NO_MATCH |
+| the Profile's own gender field opposite to the customer's, on a Person record | `GENDER_CONFLICT` | user's decision 2026-11-28 ([opposite genders](#opposite-genders)); exercised by unit tests and both synthetic sets | automatic NO_MATCH |
 | comparable document-identity conflict | `DOCUMENT_IDENTITY_CONFLICT` | pending (reissued documents unverified); exercised by AUG-11-02 | REVIEW |
 | source-record death preceding customer birth | `DEATH_BEFORE_CUSTOMER_BIRTH` | pending; exercised by AUG-11-06 | REVIEW |
 
-A pending rule still fires and records its reason code; it only cannot close the pair automatically. The gate checks, first rule wins: death before birth, impossible age, the DOB conflict, impossible role, the stated-value conflict. Impossible age and impossible role need a subject DOB to the day: with a year or month only, the age at the role start is not known and neither rule fires. A document conflict reaches REVIEW through stage 3 row 1. The DOB conflict is validated by the user's decision, not by a Golden Case: GC-06 (different persons with full DOBs) is still to come and will check it. Impossible role uses a controlled title list pending approval: directors and supervisors (董事, 董事長, 副董事長, 常務董事, 獨立董事, 監察人, Director, Supervisor) need full legal capacity, adulthood being 20 before 2023-01-01 and 18 since. The whole title must be on the list, so "Director of Marketing" is not a board director. Death before birth needs every date the death value can stand for to precede every date the DOB can stand for. A rule moves to automatic NO_MATCH when its Golden Case is validated and the policy version is released.
+A pending rule still fires and records its reason code; it only cannot close the pair automatically. The gate checks, first rule wins: death before birth, impossible age, the DOB conflict, impossible role, the stated-value conflict, then opposite genders. All but the last need a customer DOB; the gender rule fires with or without a DOB on either side. Impossible age and impossible role need a subject DOB to the day: with a year or month only, the age at the role start is not known and neither rule fires. A document conflict reaches REVIEW through stage 3 row 1. The DOB conflict is validated by the user's decision, not by a Golden Case: GC-06 (different persons with full DOBs) is still to come and will check it. Impossible role uses a controlled title list pending approval: directors and supervisors (董事, 董事長, 副董事長, 常務董事, 獨立董事, 監察人, Director, Supervisor) need full legal capacity, adulthood being 20 before 2023-01-01 and 18 since. The whole title must be on the list, so "Director of Marketing" is not a board director. Death before birth needs every date the death value can stand for to precede every date the DOB can stand for. A rule moves to automatic NO_MATCH when its Golden Case is validated and the policy version is released.
 
 Each rule records its reason code as the pair's `hardConflict`. Source-quality concerns can downgrade a potential hard conflict to REVIEW. `HardConflictGate.SourceQualityConcern` (pending approval) turns a validated rule into REVIEW with `SOURCE_QUALITY_DOWNGRADE` when:
 
@@ -320,6 +322,18 @@ Each rule records its reason code as the pair's `hardConflict`. Source-quality c
 - the same pair has HIGH or UNIQUE support (for a DOB conflict: an agreeing document);
 - for impossible age: the Profile has a dated role without its organization, or a role dated to the year only, or its own DOB makes a role just as impossible, so the role date itself is suspect;
 - for a DOB conflict: the Profile's DOBs are scattered (three or more, or over two years apart).
+
+Only the first two apply to `GENDER_CONFLICT`: a suspect role date or scattered birth dates say nothing about the gender field.
+
+### Opposite genders
+
+By the user's decision of 2026-11-28 a gender difference is a major difference: when the customer's gender and the Profile's own gender field are both present and differ, on a Person record, `GENDER_CONFLICT` closes the pair as NO_MATCH, as a Profile DOB more than two years off does. The evidence is the GENDER prerequisite with CONFLICT and detail `GENDER_CONFLICT`; a gender missing on either side is no conflict, and a Profile holds one gender value. Exceptions:
+
+- HIGH or UNIQUE support for the same pair (an agreeing document, an agreeing full birth date) or an unparseable Profile value downgrades it to REVIEW with `SOURCE_QUALITY_DOWNGRADE`: the same number or full date with opposite genders is more likely a data error. Stage 3 is not reached, so an agreeing document gives REVIEW, not row 2's PROBABLE_MATCH, and the score holds the same pair at REVIEW;
+- only the Profile's own field concludes. A gender attached news or a received page states next to the name (`NEWS_GENDER_DIFFERENCE`, [birth date and gender stated in a source](#birth-date-and-gender-stated-in-a-source)) rules out rows 3 and 4 and never concludes; a page person's Profile has no gender field;
+- a record that is not a Person never reaches the rule: entity records are decided by their registration or IMO number alone.
+
+On the synthetic list set it concludes 8 pairs that were REVIEW (row 6: 5, row 5: 3), all another person; on the real-shape set 3, all strangers; no Golden Case and no adversarial pair moves ([measurement](../plan/poc-delivery-plan.md#synthetic-end-to-end-set)). Residual risk, accepted with the decision and not measured: how often a list's gender field is wrong (a data-entry error, a transliterated name read for the wrong gender) is unknown on real labelled Cases; a wrong field with only LOW or MEDIUM support (a birth year, an address) concludes NO_MATCH on the same person ([open question](../plan/open-questions.md#identity-policy)).
 
 ### Implausible age at a dated document (advisory)
 
@@ -427,7 +441,7 @@ Applied only when no hard conflict fired. The first matching row wins. The table
 |---|---|---|---|
 | 1 | a `CONFLICT` in DOCUMENT; or, without UNIQUE support, the advisory `AGE_IMPLAUSIBLE_AT_DOCUMENT` (TEMPORAL_ROLE), `AGE_DIFFERENCE_AT_REPORT` or a `CONFLICT` in STATED_BIRTH_DATE (a DATE_OF_BIRTH conflict never reaches stage 3: it is the stage 1 rule) | REVIEW | the conflict's code, the first of `DOCUMENT_IDENTITY_CONFLICT`, `AGE_IMPLAUSIBLE_AT_DOCUMENT`, `AGE_DIFFERENCE_AT_REPORT`, `NEWS_BIRTH_DATE_DIFFERENCE` |
 | 2 | UNIQUE support | MATCH when the release policy allows; Phase 1: PROBABLE_MATCH | `UNIQUE_IDENTIFIER_AGREEMENT` |
-| 3 | HIGH support plus at least one other non-prerequisite support, and no `GENDER_CONFLICT`, STATED_GENDER conflict or `NATIVE_NAME_CONFLICT` | PROBABLE_MATCH | `STRONG_SUPPORT_COMBINATION` |
+| 3 | HIGH support plus at least one other non-prerequisite support, and no STATED_GENDER conflict or `NATIVE_NAME_CONFLICT` | PROBABLE_MATCH | `STRONG_SUPPORT_COMBINATION` |
 | 4 | every hit prerequisite is EXACT (name after normalization and disclosed relaxations, without `NATIVE_NAME_CONFLICT`; gender, nationality), DATE_OF_BIRTH is support at the finest precision both sides allow, and no DOCUMENT or EMPLOYMENT value is CONFLICT or UNCERTAIN other than `NOT_COMPARABLE` | PROBABLE_MATCH | `CONSISTENT_AT_AVAILABLE_PRECISION` |
 | 5 | at least one non-prerequisite support | REVIEW | `PARTIAL_SUPPORT_ONLY` |
 | 6 | none | REVIEW | `NO_NON_PREREQUISITE_SUPPORT` |
@@ -437,7 +451,7 @@ Applied only when no hard conflict fired. The first matching row wins. The table
 - Employment is never a conflict (a different employer is not evidence against identity), so it never triggers row 1; an uncertain employment still blocks row 4.
 - A DOB agreement recorded as `PROFILE_MULTIPLE_DOB` is not support, so it does not satisfy row 4.
 - Agreement within tolerance (`DOB_AGREES_WITHIN_TOLERANCE`, LOW) satisfies row 4 like a birth year agreeing, and is a support for row 5; it is never the HIGH support row 3 needs.
-- Opposite genders rule out rows 3 and 4; the pair falls to row 5 or 6 and `GENDER_CONFLICT` is recorded alongside. A gender in attached news that differs from the customer's does the same with `NEWS_GENDER_DIFFERENCE` ([birth date and gender stated in a source](#birth-date-and-gender-stated-in-a-source)).
+- Opposite genders in the Profile's own field never reach stage 3: the gate's [`GENDER_CONFLICT`](#opposite-genders) closes or downgrades them. A gender in attached news that differs from the customer's rules out rows 3 and 4; the pair falls to row 5 or 6 and `NEWS_GENDER_DIFFERENCE` is recorded alongside ([birth date and gender stated in a source](#birth-date-and-gender-stated-in-a-source)).
 - Romanised names that agree over Chinese-character names that differ ([native-script name conflict](#native-script-name-conflict)) rule out rows 3 and 4 the same way, with `NATIVE_NAME_CONFLICT` recorded alongside; with UNIQUE support the pair stays row 2 and the code is recorded beside it. So does a far birth date the Profile notes state ([`NOTES_BIRTH_DATE_CONFLICT`](#birth-date-stated-in-the-profile-notes)), and a Profile date of death before the customer's account opening ([`DEATH_BEFORE_ACCOUNT_OPENING`](#death-before-account-opening)).
 - A document number outranks what news states next to a name: with UNIQUE support, a stated-age or news birth date conflict does not make row 1; the pair is row 2 and the conflict's code is recorded alongside. A conflict in the Profile's own DOCUMENT still comes first.
 - `NO_BILATERAL_DIRECT_IDENTIFIER` is recorded alongside whenever it applies.

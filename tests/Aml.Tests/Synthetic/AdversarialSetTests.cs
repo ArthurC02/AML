@@ -230,6 +230,6 @@ public class AdversarialSetTests
         Assert.Equal(new (int, int)[] { (7, 0), (7, 0), (7, 0), (5, 0), (5, 0) }, AllRules.Select(rule => Totals(existing, rule)));
         Assert.Equal((7, 5, 5), (own.Count, own.Count(r => DocumentMatch.AgreesExactly(r.Outcome.Case.Subject.Dob, r.Outcome.Truth.Fields.Dobs)),
             own.Count(r => r.Outcome.Case.Subject.Dob is { } d && r.Outcome.Truth.Fields.Dobs.Any(x => !d.IsMoreThanYearsApart(x, EvidenceBuilder.DobToleranceYears)))));
-        Assert.Equal((118, "7 7 7 5 5"), (existing.Count(r => SyntheticMeasure.IsAutomatic(r.Outcome.Hit!.PairResult)), string.Join(' ', AllRules.Select(rule => Added(existing, rule)))));
+        Assert.Equal((126, "7 7 7 5 5"), (existing.Count(r => SyntheticMeasure.IsAutomatic(r.Outcome.Hit!.PairResult)), string.Join(' ', AllRules.Select(rule => Added(existing, rule)))));
     }
 }

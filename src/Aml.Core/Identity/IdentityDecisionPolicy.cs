@@ -35,16 +35,23 @@ public static class IdentityDecisionPolicy
             return HardConflictDecision(e, p, hard);
         }
 
-        var (row, decision, code) = Stage3(e);
+        var deathFirst = HardConflictGate.DeathBeforeAccountOpening(s, p, e, news);
+        var (row, decision, code) = Stage3(e, deathFirst);
         var reasons = new List<string> { code };
         if (e[EvidenceGroup.Gender].Status == ComparisonStatus.Conflict) reasons.Add(ReasonCodes.GenderConflict);
         if (e.GetValueOrDefault(EvidenceGroup.StatedGender)?.Status == ComparisonStatus.Conflict) reasons.Add(ReasonCodes.NewsGenderDifference);
         if (NativeNames.In(e[EvidenceGroup.Name])) reasons.Add(ReasonCodes.NativeNameConflict);
+        if (NotesBirthDiffers(e)) reasons.Add(ReasonCodes.NotesBirthDateConflict);
+        if (deathFirst) reasons.Add(ReasonCodes.DeathBeforeAccountOpening);
         if (row == Stage3Rows.UniqueIdentifier)
             reasons.AddRange(NewsGroupsWithConflictCode.Select(g => e.GetValueOrDefault(g)).Where(v => v?.Status == ComparisonStatus.Conflict).Select(v => v!.Detail!));
         if (NoBilateralDirectIdentifier(s, p)) reasons.Add(ReasonCodes.NoBilateralDirectIdentifier);
         return new IdentityResult(e, null, row, decision, reasons);
     }
+
+    /// <summary>The DATE_OF_BIRTH evidence carries NOTES_BIRTH_DATE_CONFLICT (<see cref="HardConflictGate.StatedBirthInNotes"/>).</summary>
+    internal static bool NotesBirthDiffers(IReadOnlyDictionary<EvidenceGroup, Evidence> e) =>
+        e.GetValueOrDefault(EvidenceGroup.DateOfBirth)?.Detail == ReasonCodes.NotesBirthDateConflict;
 
     internal static bool IsPersonRecord(SourceProfile p) => p.RecordType.Equals("Person", StringComparison.OrdinalIgnoreCase);
 
@@ -141,7 +148,9 @@ public static class IdentityDecisionPolicy
         return assumptions;
     }
 
-    private static (int, IdentityDecision, string) Stage3(IReadOnlyDictionary<EvidenceGroup, Evidence> e)
+    /// <param name="deathFirst">DEATH_BEFORE_ACCOUNT_OPENING holds (<see cref="HardConflictGate.DeathBeforeAccountOpening"/>). The
+    /// contrast leaves it false: each of its assumptions is HIGH or UNIQUE support or a conflict, under which it never holds.</param>
+    private static (int, IdentityDecision, string) Stage3(IReadOnlyDictionary<EvidenceGroup, Evidence> e, bool deathFirst = false)
     {
         ComparisonStatus StatusOf(EvidenceGroup g) => e.GetValueOrDefault(g)?.Status ?? ComparisonStatus.ProfileMissing;
         var supports = e.Values.Where(v => v.IsSupport).ToArray();
@@ -161,8 +170,9 @@ public static class IdentityDecisionPolicy
         // A gender attached news states for the Profile person that differs from the customer's counts as the Profile's own.
         var oppositeGenders = StatusOf(EvidenceGroup.Gender) == ComparisonStatus.Conflict || e.GetValueOrDefault(EvidenceGroup.StatedGender)?.Status == ComparisonStatus.Conflict;
         // Chinese-character names that differ under agreeing romanised names rule out rows 3 and 4 as opposite genders do.
-        var nativeNamesDiffer = NativeNames.In(e.GetValueOrDefault(EvidenceGroup.Name));
-        if (!oppositeGenders && !nativeNamesDiffer && supports.Any(v => v.Strength == Strength.High) && supports.Length >= StrongSupportMinimumCount)
+        // So does a far birth date the Profile notes state for the person, and a death before the account was opened.
+        var recordedConflict = NativeNames.In(e.GetValueOrDefault(EvidenceGroup.Name)) || NotesBirthDiffers(e) || deathFirst;
+        if (!oppositeGenders && !recordedConflict && supports.Any(v => v.Strength == Strength.High) && supports.Length >= StrongSupportMinimumCount)
             return (Stage3Rows.StrongSupport, IdentityDecision.ProbableMatch, ReasonCodes.StrongSupportCombination);
 
         var prerequisitesAgree = StatusOf(EvidenceGroup.Name) == ComparisonStatus.Exact
@@ -171,7 +181,7 @@ public static class IdentityDecisionPolicy
         var dobAgrees = e.GetValueOrDefault(EvidenceGroup.DateOfBirth)?.IsSupport == true;
         var docOrEmploymentUnsettled = new[] { EvidenceGroup.Document, EvidenceGroup.Employment }
             .Select(g => e.GetValueOrDefault(g)).Any(IsUnsettled);
-        if (prerequisitesAgree && !oppositeGenders && !nativeNamesDiffer && dobAgrees && !docOrEmploymentUnsettled)
+        if (prerequisitesAgree && !oppositeGenders && !recordedConflict && dobAgrees && !docOrEmploymentUnsettled)
             return (Stage3Rows.ConsistentAtPrecision, IdentityDecision.ProbableMatch, ReasonCodes.ConsistentAtAvailablePrecision);
 
         return supports.Length > 0

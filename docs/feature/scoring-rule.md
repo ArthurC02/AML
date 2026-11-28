@@ -40,6 +40,8 @@ One combined number was rejected: it would let a strong source condition push id
 | stage 3 rows 2 to 6 | identity bands and review priority |
 | opposite genders (blocks rows 3 and 4) | cap: no PROBABLE_MATCH (`SCORE_CAPPED_GENDER_CONFLICT`) |
 | romanised names agree, Chinese-character names differ (`NATIVE_NAME_CONFLICT`, blocks rows 3 and 4) | negative item −15 from a pending signal and a cap at REVIEW (`SCORE_CAPPED_NATIVE_NAME_CONFLICT`), none with an agreeing document (row 2) |
+| a far birth date the Profile notes state (`NOTES_BIRTH_DATE_CONFLICT`, blocks rows 3 and 4) | no item; a cap at REVIEW (`SCORE_CAPPED_NOTES_BIRTH_DATE_CONFLICT`) |
+| a Profile date of death before the customer's account opening (`DEATH_BEFORE_ACCOUNT_OPENING`, blocks rows 3 and 4) | no item; a cap at REVIEW (`SCORE_CAPPED_DEATH_BEFORE_ACCOUNT_OPENING`) |
 | stated age, birth date, gender in a source | items at most MEDIUM, times the source's reliability; a difference is a negative item that never takes the pair below REVIEW (every value more than two years off: the veto above); a page birth date within two years (`PAGE_BIRTH_DATE_WITHIN_TOLERANCE`) is neutral, no item |
 | entity records | items from `ENTITY_IDENTIFIER`; cap at REVIEW until an entity Golden Case |
 | `SourceConditions` (flags, category mapping) | condition items: the basis gives the points |
@@ -68,6 +70,8 @@ Caps (proposed), each outside the sum and listed with its code:
 - a CONFLICT in the Profile's own DOCUMENT (pending rule) caps the pair at REVIEW (`SCORE_CAPPED_PROFILE_CONFLICT`), so stage 3 row 1 is kept: without it a full DOB, two associations and more could outweigh the −40. A DOB conflict needs no cap: it is the validated veto, and with an agreeing document it is downgraded and held at REVIEW;
 - opposite genders, in the Profile or stated next to the name in the attached news, cap at REVIEW (`SCORE_CAPPED_GENDER_CONFLICT`);
 - romanised names that agree over complete Chinese-character names that differ ([native-script name conflict](identity-adjudication.md#native-script-name-conflict)) cap at REVIEW (`SCORE_CAPPED_NATIVE_NAME_CONFLICT`), so a full DOB and associations do not lift a homophone past REVIEW; with an agreeing document there is no cap, as stage 3 keeps such a pair on row 2 (the −15 item stays listed, and a document, a full DOB and an association, 65, still reach `T_match`); its −15 item is pending, so a sum that reaches `T_no_match` with it is held at REVIEW;
+- a far birth date the Profile notes state ([birth date stated in the Profile notes](identity-adjudication.md#birth-date-stated-in-the-profile-notes)) caps at REVIEW (`SCORE_CAPPED_NOTES_BIRTH_DATE_CONFLICT`) and gives no item (a weight would be a new unapproved one); it is never present beside HIGH or UNIQUE support;
+- a Profile date of death before the customer's account opening ([death before account opening](identity-adjudication.md#death-before-account-opening)) caps at REVIEW (`SCORE_CAPPED_DEATH_BEFORE_ACCOUNT_OPENING`) and gives no item, for the same reason; it too is never present beside HIGH or UNIQUE support, and it is read from the pair's reason codes (no evidence group carries it);
 - an entity record caps at PROBABLE_MATCH, and at REVIEW without an agreeing entity identifier (`SCORE_CAPPED_ENTITY_RECORD`);
 - a Profile from an external source caps at PROBABLE_MATCH and cannot reach NO_MATCH by the sum until its Golden Case ([external sources](external-sources.md)); not built: a received page's persons are candidates (`Core/Pages/PageCandidates`), but `ScoringRule` has no such cap.
 
@@ -230,7 +234,7 @@ Not built: while the score is measurement only, no explanation, lineage or `hit_
 - the sum, the band, the threshold it crossed and the policy version with its approval state; the summary's conclusion says the band in words first and the codes after it, as today;
 - `wouldChangeIf` re-runs the sum with one assumed item, as the [contrastive explanation](identity-adjudication.md#contrastive-explanation) does with the table.
 
-The policy version is recorded in lineage; `hit_evidence` gains the points per item, so calibration and monitoring read the items, not the JSON. The `SCORE_*` codes (kind `SCORE`, among them `SCORE_HELD_PENDING_VALIDATION`, `SCORE_CAPPED_PROFILE_CONFLICT`, `SCORE_CAPPED_GENDER_CONFLICT`, `SCORE_CAPPED_NATIVE_NAME_CONFLICT`, `SCORE_CAPPED_ENTITY_RECORD`, `SCORE_CONDITION_STAGE_UNKNOWN`) are in the code catalog; each item otherwise reuses the evidence's own code (`UNIQUE_IDENTIFIER_AGREEMENT`, `FULL_DOB_CONFLICT` …).
+The policy version is recorded in lineage; `hit_evidence` gains the points per item, so calibration and monitoring read the items, not the JSON. The `SCORE_*` codes (kind `SCORE`, among them `SCORE_HELD_PENDING_VALIDATION`, `SCORE_CAPPED_PROFILE_CONFLICT`, `SCORE_CAPPED_GENDER_CONFLICT`, `SCORE_CAPPED_NATIVE_NAME_CONFLICT`, `SCORE_CAPPED_NOTES_BIRTH_DATE_CONFLICT`, `SCORE_CAPPED_DEATH_BEFORE_ACCOUNT_OPENING`, `SCORE_CAPPED_ENTITY_RECORD`, `SCORE_CONDITION_STAGE_UNKNOWN`) are in the code catalog; each item otherwise reuses the evidence's own code (`UNIQUE_IDENTIFIER_AGREEMENT`, `FULL_DOB_CONFLICT` …).
 
 ## Validation
 

@@ -122,6 +122,7 @@ public class NotesAgeTests
     [InlineData("Chang Wen-hua was convicted in 2018.", null)] // 16 at most
     [InlineData("Chang Wen-hua will be tried in 2099.", null)] // a future year is no event
     [InlineData("Chang Wen-hua's father was convicted of fraud in 2005.", null)]
+    [InlineData("His father, Mr. Chang Wen-hua, was convicted in 2005.", null)] // no sentence end after Mr.: the father's sentence whole
     [InlineData("Chang Wen-hua's brother was jailed in 2004; Chang Wen-hua was charged in 2020.", null)] // only the later one is his: 18
     [InlineData("Sample Trading Co. was founded in 2005 by Chang Wen-hua.", null)]
     [InlineData("The record was last updated in 2006 after Chang Wen-hua was charged.", null)]

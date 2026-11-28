@@ -23,8 +23,9 @@ internal static class NotesEventWords
     public static readonly string[] Pronouns = ["he", "she"];
 
     /// <summary>
-    /// Anywhere in the sentence, its subject may be someone else: a relative, an associate or a company (so also "Chen's
-    /// company …", "Sample Ltd was fined"). The sentence is skipped, whatever he / she or name it also holds.
+    /// Anywhere in the sentence, its subject may be someone else: a relative, an associate, a company or a namesake (so also
+    /// "Chen's company …", "Sample Ltd was fined", "another Chen …"). The sentence is skipped, whatever he / she or name it
+    /// also holds, for an event and for the person's own birth date alike.
     /// </summary>
     public static readonly string[] OtherPersons =
     [
@@ -36,6 +37,7 @@ internal static class NotesEventWords
         "girlfriend", "boyfriend", "fiance", "fiancee", "widow", "widower", "family", "relative", "relatives",
         "associate", "associates", "partner", "partners", "accomplice", "accomplices", "co-defendant", "co-defendants",
         "employee", "employees", "aide", "aides", "assistant", "secretary", "bodyguard", "driver",
+        "namesake", "namesakes", "another", "same name", "unrelated", "confused", "mistaken",
     ];
 
     /// <summary>
@@ -56,7 +58,10 @@ internal static class NotesEventWords
     public static readonly string[] Hypotheses =
         ["if", "could", "might", "would", "will", "shall", "likely", "may be", "planned to", "plans to", "planning to", "expected to", "scheduled to", "due to be", "wanted to"];
 
-    /// <summary>A birth: anywhere in the notes the sentence's dates (a bare year too) are birth dates for the guard, never events.</summary>
+    /// <summary>
+    /// A birth: anywhere in the notes the sentence's dates (a bare year too) are birth dates for the guard, never events; in a
+    /// narrative part, right after a whole name form, the Profile person's own (<see cref="NotesEvents"/>).
+    /// </summary>
     public static readonly string[] Births = ["born", "birth", "DOB", "D.O.B."];
 
     /// <summary>Over this many date mentions in the notes, the notes are silent (no narrative dates a person a hundred times).</summary>

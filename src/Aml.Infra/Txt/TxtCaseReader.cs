@@ -275,7 +275,7 @@ public static partial class TxtCaseReader
     private static readonly HashSet<string> CustomerLabels =
     [
         "基本資料", "詳細資料", "客戶號碼", "客戶別名", "性別", "年收入", "稅號/統一編號", "客戶名稱", "出生日期", "證件種類", "國籍 1",
-        "發照地", "本地名稱", "出生地點", "證件號碼", "國籍 2", "客戶類型", "職業", "職位", "職稱",
+        "發照地", "本地名稱", "出生地點", "證件號碼", "國籍 2", "客戶類型", "職業", "職位", "職稱", "開戶日期",
     ];
 
     private const int MinTaxIdLength = 8;
@@ -310,6 +310,7 @@ public static partial class TxtCaseReader
         var addresses = export.Contains(ContactFile) ? ReadOrMalformed(ContactFile, () => ReadContactAddresses(export.Lines(ContactFile), findings)) : [];
 
         var dob = Date("出生日期", Value("出生日期"), findings);
+        var opened = Date("開戶日期", Value("開戶日期"), findings);
 
         return new ScreenedSubject(
             SubjectRole.Customer, null, names, SourceValues.Gender(Value("性別")), dob,
@@ -320,6 +321,7 @@ public static partial class TxtCaseReader
             Aliases = aliases,
             Title = Value("職位") ?? Value("職稱"),
             BirthPlace = Value("出生地點"),
+            AccountOpenedOn = opened,
         };
     }
 

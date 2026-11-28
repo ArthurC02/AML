@@ -293,6 +293,19 @@ public class RealShapeReaderTests
         Assert.DoesNotContain(none.Findings, f => f.Contains("客戶別名", StringComparison.Ordinal) || f.Contains("職稱", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("2015/3/2", "2015-03-02", false)]
+    [InlineData("-", null, false)]
+    [InlineData("開戶很久了", null, true)]
+    public void The_account_opening_date_is_read_and_an_unparseable_one_is_a_finding(string raw, string? expected, bool unparseable)
+    {
+        var s = Read(customer: Customer() + $"開戶日期\n{raw}\n").Subject;
+        Assert.Equal(expected, s.AccountOpenedOn?.ToString());
+        Assert.Equal(unparseable, s.Findings.Contains("UNPARSEABLE:開戶日期"));
+        Assert.Null(Read().Subject.AccountOpenedOn); // no label: missing, and no finding
+        Assert.DoesNotContain(Read().Subject.Findings, f => f.Contains("開戶日期", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void An_alias_is_a_customer_name_form_compared_with_the_profile_names()
     {

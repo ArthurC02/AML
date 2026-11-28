@@ -36,6 +36,14 @@ public static class EvidenceBuilder
         Add(StatedAgeCheck.Check(s, p, news));
         Add(NewsStatedCheck.CheckBirthDate(s, p, news, e[EvidenceGroup.DateOfBirth]));
         Add(NewsStatedCheck.CheckGender(s, p, news));
+        // A far birth date the Profile notes state for the person: a signal on the DATE_OF_BIRTH evidence (still
+        // PROFILE_MISSING, so no rule reads it as a DOB), never a conclusion.
+        if (HardConflictGate.StatedBirthInNotes(s, p, e, news) is { } born)
+            e[EvidenceGroup.DateOfBirth] = e[EvidenceGroup.DateOfBirth] with
+            {
+                Detail = ReasonCodes.NotesBirthDateConflict,
+                Note = $"{NotesHintPrefix}（{born.Location}）記載名單人物出生日期 {born.On}，附註所載出生日期都與客戶出生日期 {s.DateOfBirth} 相差逾 {DobToleranceYears} 年；未自動判定，請覆核",
+            };
         return e;
     }
 

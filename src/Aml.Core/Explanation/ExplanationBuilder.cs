@@ -74,7 +74,8 @@ public static class ExplanationBuilder
             Summary: new ExplanationSummary(
                 InternalData: InternalData(s, subject),
                 ExternalData: ExternalData(h, categories, sources, news),
-                AgreementsAndDifferences: AgreementsAndDifferences(rows, unknown, h.Identity.Evidence, h.PairReasonCodes.Contains(AssessmentPolicy.AttachedNewsDisagreesWithProfile)),
+                AgreementsAndDifferences: AgreementsAndDifferences(rows, unknown, h.Identity.Evidence, h.PairReasonCodes.Contains(AssessmentPolicy.AttachedNewsDisagreesWithProfile),
+                    h.Identity.ReasonCodes.Contains(ReasonCodes.DeathBeforeAccountOpening) ? $"名單記載死亡日期 {p.DateOfDeath}，早於客戶開戶日期 {s.AccountOpenedOn}；已故者不能開戶，可能是另一人，未自動判定，請覆核" : null),
                 KeyEvidenceOrGaps: KeyEvidence(h, support),
                 Conclusion: Conclusion(h)),
             NewsDigest: digests.FirstOrDefault())
@@ -141,12 +142,17 @@ public static class ExplanationBuilder
     private static string? DocumentAgeHint(IReadOnlyDictionary<EvidenceGroup, Evidence> e) =>
         e.GetValueOrDefault(EvidenceGroup.TemporalRole) is { Detail: ReasonCodes.AgeImplausibleAtDocument, Note: { } note } ? note : null;
 
-    private static string AgreementsAndDifferences(List<ComparisonRow> rows, List<string> unknown, IReadOnlyDictionary<EvidenceGroup, Evidence> e, bool newsDisagrees) =>
+    private static string AgreementsAndDifferences(List<ComparisonRow> rows, List<string> unknown, IReadOnlyDictionary<EvidenceGroup, Evidence> e, bool newsDisagrees, string? deathFirst) =>
         (DocumentAgeHint(e) is { } hint ? $"{hint}。" : "")
         + (e.GetValueOrDefault(EvidenceGroup.Name) is { Note: { } native } name && NativeNames.In(name) ? $"{native}（{ReasonCodes.NativeNameConflict}）。" : "")
+        + (IdentityDecisionPolicy.NotesBirthDiffers(e) ? $"{e[EvidenceGroup.DateOfBirth].Note}（{ReasonCodes.NotesBirthDateConflict}）。" : "")
+        + (deathFirst is null ? "" : $"{deathFirst}（{ReasonCodes.DeathBeforeAccountOpening}）。")
         + $"相符：{OrMissing(Join(rows.Where(r => r.Status is ComparisonStatus.Exact or ComparisonStatus.Partial).Select(r => r.Field)), "無")}；"
         + $"衝突：{OrMissing(Join(DocumentAgeHintLabel(DocumentAgeHint(e)).Concat(rows.Where(r => r.Status == ComparisonStatus.Conflict).Select(r => r.Field))
-            .Concat(NewsStated.Where(n => e.GetValueOrDefault(n.Group)?.Status == ComparisonStatus.Conflict).Select(n => n.Label))), "無")}；"
+            .Concat(NewsStated.Where(n => e.GetValueOrDefault(n.Group)?.Status == ComparisonStatus.Conflict).Select(n => n.Label))
+            // The notes' birth date (NOTES_BIRTH_DATE_CONFLICT) is noted on the DOB row, whose status stays PROFILE_MISSING.
+            .Concat(IdentityDecisionPolicy.NotesBirthDiffers(e) ? ["名單附註所載出生日期"] : [])
+            .Concat(deathFirst is null ? [] : ["名單死亡日期與開戶日期"])), "無")}；"
         + $"無法比對：{OrMissing(Join(unknown), "無")}。"
         // The Profile's own field agrees with the customer and the news next to the name says otherwise: said in words,
         // since the rows above show no conflict. Only with the pair's reason code, so the two never part.

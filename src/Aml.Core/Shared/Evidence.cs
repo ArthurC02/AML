@@ -52,6 +52,8 @@ public static class ReasonCodes
     public const string NonPersonSubjectReview = "NON_PERSON_SUBJECT_REVIEW";
     public const string GenderConflict = "GENDER_CONFLICT";
     public const string NativeNameConflict = "NATIVE_NAME_CONFLICT";
+    public const string NotesBirthDateConflict = "NOTES_BIRTH_DATE_CONFLICT";
+    public const string DeathBeforeAccountOpening = "DEATH_BEFORE_ACCOUNT_OPENING";
     public const string SourceQualityDowngrade = "SOURCE_QUALITY_DOWNGRADE";
     public const string EntityIdentifierAgreement = "ENTITY_IDENTIFIER_AGREEMENT";
     public const string EntityIdentifierConflict = "ENTITY_IDENTIFIER_CONFLICT";

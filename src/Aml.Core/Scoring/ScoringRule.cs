@@ -86,6 +86,8 @@ public static class ScoringRule
     public const string CappedProfileConflict = "SCORE_CAPPED_PROFILE_CONFLICT";
     public const string CappedGenderConflict = "SCORE_CAPPED_GENDER_CONFLICT";
     public const string CappedNativeNameConflict = "SCORE_CAPPED_NATIVE_NAME_CONFLICT";
+    public const string CappedNotesBirthDateConflict = "SCORE_CAPPED_NOTES_BIRTH_DATE_CONFLICT";
+    public const string CappedDeathBeforeAccountOpening = "SCORE_CAPPED_DEATH_BEFORE_ACCOUNT_OPENING";
     public const string CappedEntityRecord = "SCORE_CAPPED_ENTITY_RECORD";
     public const string ConditionBasis = "SCORE_CONDITION_BASIS";
     public const string ConditionStage = "SCORE_CONDITION_STAGE";
@@ -136,6 +138,10 @@ public static class ScoringRule
         if (Is(EvidenceGroup.Gender, ComparisonStatus.Conflict) || Is(StatedGender, ComparisonStatus.Conflict)) caps.Add((IdentityBand.Review, CappedGenderConflict));
         // As stage 3: an agreeing document keeps its band (row 2), the conflict then only listed as its item.
         if (NativeNames.In(e.GetValueOrDefault(Name)) && e.GetValueOrDefault(Document)?.IsSupport != true) caps.Add((IdentityBand.Review, CappedNativeNameConflict));
+        // A far birth date the Profile notes state (no item, no weight); never present beside HIGH or UNIQUE support.
+        if (IdentityDecisionPolicy.NotesBirthDiffers(e)) caps.Add((IdentityBand.Review, CappedNotesBirthDateConflict));
+        // A death before the account was opened (no item, no weight); likewise never beside HIGH or UNIQUE support.
+        if (r.ReasonCodes.Contains(ReasonCodes.DeathBeforeAccountOpening)) caps.Add((IdentityBand.Review, CappedDeathBeforeAccountOpening));
         var binding = caps.Where(c => c.Max < band).ToList();
         if (binding.Count > 0) band = binding.Min(c => c.Max);
         applied.AddRange(binding.Select(c => c.Code));

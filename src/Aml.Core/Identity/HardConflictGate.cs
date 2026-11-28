@@ -69,6 +69,42 @@ public static partial class HardConflictGate
             : role ?? StatedConflict(s, dob, p, evidence, news);
     }
 
+    /// <summary>
+    /// The Profile notes' own statement of the person's birth date that gives the recorded, non-concluding
+    /// NOTES_BIRTH_DATE_CONFLICT (user, 2026-11-27: a note until real Cases measure it; no hard conflict): the record is a
+    /// person and no gate rule, validated or pending, fires for the pair; no HIGH or UNIQUE support agrees, and no age or birth date attached news or a page states is
+    /// compatible with the customer's (EXACT or PARTIAL); the Profile has no DOB of its own and a Latin name form; a narrative
+    /// part states a birth date strictly for the person (<see cref="NotesEvents"/>); the notes state no age; every birth date
+    /// any birth sentence of the notes holds, whatever its subject, is more than <see cref="EvidenceBuilder.DobToleranceYears"/>
+    /// years from the customer's (a year by every day it can stand for); and no four-digit number anywhere in the notes is
+    /// within that many years of the customer's birth year (a near date written without a birth word: b. 1980, 1980–). One
+    /// near value anywhere keeps the pair open: it may be the person's. Silent where the notes are (cap, timeout).
+    /// </summary>
+    public static NotesEvents.Event? StatedBirthInNotes(ScreenedSubject s, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence>? evidence, IReadOnlyList<NewsItem> news)
+    {
+        if (s.DateOfBirth is not { } dob || p.DatesOfBirth.Count > 0 || p.Notes is not { } notes || evidence is null
+            || evidence.Values.Any(v => (v.IsSupport && v.Strength >= Strength.High)
+                || (v.Group is EvidenceGroup.StatedAge or EvidenceGroup.StatedBirthDate && v.Status is ComparisonStatus.Exact or ComparisonStatus.Partial))
+            // A pair a gate rule speaks on (validated or pending) carries that rule's code alone; a company record has no birth.
+            || !IdentityDecisionPolicy.IsPersonRecord(p) || Check(s, p, evidence, news) is not null) return null;
+        var latin = p.Names.Where(n => n.Any(char.IsAsciiLetter)).ToList();
+        if (latin.Count == 0 || NotesEvents.Read(notes, latin) is not { PersonBirths.Count: > 0, StatesAge: false } r
+            || r.Years.Any(y => Math.Abs(y - dob.Year) <= EvidenceBuilder.DobToleranceYears)) return null;
+        bool Far(PartialDate d) => dob.IsMoreThanYearsApart(d, EvidenceBuilder.DobToleranceYears);
+        return r.BirthDates.All(Far) && r.PersonBirths.All(b => Far(b.On)) ? r.PersonBirths[0] : null;
+    }
+
+    /// <summary>
+    /// The recorded, non-concluding DEATH_BEFORE_ACCOUNT_OPENING (user, 2026-11-27: a note until real Cases measure it; no
+    /// hard conflict): the screened customer (not a related party) has an account-opening date, the record is a person whose
+    /// date of death precedes it by every day either can stand for (<see cref="Before"/>), no HIGH or UNIQUE support agrees,
+    /// and no gate rule, validated or pending, fires for the pair (DEATH_BEFORE_CUSTOMER_BIRTH then stands alone).
+    /// </summary>
+    public static bool DeathBeforeAccountOpening(ScreenedSubject s, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence> evidence, IReadOnlyList<NewsItem> news) =>
+        s is { Role: SubjectRole.Customer, IsEntity: false, AccountOpenedOn: { } opened } && p.DateOfDeath is { } death && Before(death, opened)
+        && IdentityDecisionPolicy.IsPersonRecord(p) && !evidence.Values.Any(v => v.IsSupport && v.Strength >= Strength.High)
+        && Check(s, p, evidence, news) is null;
+
     /// <summary>The attached item that grounds the hint: its place (from 1), its header date, the role read and the customer's oldest age that day.</summary>
     public sealed record DocumentAge(int Item, PartialDate On, string Role, int MaxAge);
 

@@ -6,39 +6,55 @@ using Aml.Core.Subjects;
 namespace Aml.Core.Identity;
 
 /// <summary>
-/// Dated events of the Profile person read from the vendor's English notes, for the advisory implausible age
+/// Dated events and birth dates of the Profile person read from the vendor's English notes, for the advisory implausible age
 /// (identity-adjudication.md#implausible-age-at-a-dated-document-advisory; extraction-and-normalization.md#profile-notes).
 /// Only the narrative parts are read (<see cref="NotesEventWords.ReadLabels"/>), sentence by sentence. A sentence gives
 /// events when it refers to the Profile person (<see cref="RefersToPerson"/>), names no relative, associate or company
 /// (<see cref="NotesEventWords.OtherPersons"/>) and no other party before its act word
 /// (<see cref="NotesEventWords.OtherSubjects"/>), is no review, negation, hypothesis or birth, names no law or event by year,
 /// and holds an act word (<see cref="NotesEventWords.Acts"/>): each date written in a date context is then an event
-/// (<see cref="DateMention"/>). Birth dates and stated ages are read over the whole notes. When unsure, a sentence is
-/// skipped. Silent (null) over <see cref="NotesEventWords.MaxDates"/> dates or on a pattern timeout.
+/// (<see cref="DateMention"/>). Birth dates and stated ages are read over the whole notes; a birth date the narrative parts
+/// state for the Profile person, read strictly (<see cref="PersonBirth"/>), may give the recorded NOTES_BIRTH_DATE_CONFLICT
+/// (<see cref="HardConflictGate.StatedBirthInNotes"/>). When unsure, a sentence is skipped. Silent (null) over <see cref="NotesEventWords.MaxDates"/> dates or on a pattern timeout.
 /// </summary>
 public static partial class NotesEvents
 {
     /// <summary>An event: its date at the precision written, the act word read, and the sentence's place in the notes.</summary>
     public sealed record Event(PartialDate On, string Act, string Location);
 
-    /// <summary>What the notes say of the person's time line: the events, the birth dates and whether an age is stated anywhere.</summary>
-    public sealed record Reading(IReadOnlyList<Event> Events, IReadOnlyList<PartialDate> BirthDates, bool StatesAge);
+    /// <summary>
+    /// What the notes say of the person's time line: the events, the birth dates in any birth sentence whatever its subject
+    /// (the guard), the birth dates strictly attributed to the Profile person (<see cref="PersonBirth"/>; Act holds the birth
+    /// word read), whether an age is stated anywhere, and every four-digit number of the raw text, date context or not.
+    /// </summary>
+    public sealed record Reading(IReadOnlyList<Event> Events, IReadOnlyList<PartialDate> BirthDates, bool StatesAge, IReadOnlyList<Event> PersonBirths, IReadOnlyList<int> Years);
 
     public static Reading? Read(ProfileNotes notes, IReadOnlyList<string> latinNames)
     {
         var events = new List<Event>();
         var births = new List<PartialDate>();
+        var personBirths = new List<Event>();
         var dates = 0;
         try
         {
             // The guards, over the whole notes whatever the part or subject: they can only silence the hint.
             var statesAge = StatedAge().IsMatch(notes.Raw);
-            foreach (var sentence in notes.Parts.SelectMany(x => Sentences(x.Text)).Where(x => HasAny(x, NotesEventWords.Births)))
-                foreach (Match m in AnyDate().Matches(sentence))
+            foreach (var part in notes.Parts)
+            {
+                var n = 0;
+                foreach (var sentence in Sentences(part.Text))
                 {
-                    if (++dates > NotesEventWords.MaxDates) return null;
-                    births.AddRange(ToDates(m));
+                    n++;
+                    if (!HasAny(sentence, NotesEventWords.Births)) continue;
+                    foreach (Match m in AnyDate().Matches(sentence))
+                    {
+                        if (++dates > NotesEventWords.MaxDates) return null;
+                        births.AddRange(ToDates(m));
+                    }
+                    if (NotesEventWords.ReadLabels.Contains(part.Label) && PersonBirth(sentence, latinNames) is var (word, on))
+                        personBirths.AddRange(on.Select(d => new Event(d, word, $"{notes.Location} {part.Label ?? "附註"} 第 {n} 句")));
                 }
+            }
 
             dates = 0;
             foreach (var part in notes.Parts.Where(x => NotesEventWords.ReadLabels.Contains(x.Label)))
@@ -61,12 +77,65 @@ public static partial class NotesEvents
                     }
                 }
             }
-            return new(events, births, statesAge);
+            var years = Digits().Matches(notes.Raw).Where(m => m.Length == 4).Select(m => int.Parse(m.ValueSpan, provider: CultureInfo.InvariantCulture)).ToList();
+            return new(events, births, statesAge, personBirths, years);
         }
         catch (RegexMatchTimeoutException)
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// A birth sentence that states the Profile person's own birth date, read strictly since it records a conflict
+    /// (identity-adjudication.md#birth-date-stated-in-the-profile-notes): the sentence begins with a whole Latin name form of at least two tokens
+    /// (split at a space or hyphen), after an optional honorific only (Mr, Mrs, Ms, Miss, Dr, Prof), and the birth word
+    /// follows it, joined only by 's, a comma, a bracket or colon, (who) was / is and date of ("Chang Wen-hua, born 1965",
+    /// "Mr. Chang Wen-hua (DOB: 12 March 1965)", "Chang Wen-hua was born on 12 March 1965", "Chang Wen-hua's date of birth
+    /// is 1965-03-12"); the first date right after the word (after on, in, is, was or a colon only) is the birth date. Any
+    /// other word before the name (a different, the other, Lin, Wu …) leaves the sentence unread, whatever it says; so does a
+    /// pronoun or a label alone: the notes' lines are joined into one text, so "DOB: 1950" or "He was born in 1950" may follow
+    /// a relative. The sentence names no relative, associate, company or namesake (<see cref="NotesEventWords.OtherPersons"/>),
+    /// no other party before the birth word, no review, negation or hypothesis.
+    /// </summary>
+    private static (string Word, List<PartialDate> On)? PersonBirth(string sentence, IReadOnlyList<string> latinNames)
+    {
+        if (FirstAt(sentence, NotesEventWords.Births) is not { } birth || HasAny(sentence, NotesEventWords.OtherPersons) || HasAny(sentence, NotesEventWords.Reviews)
+            || HasAny(sentence, NotesEventWords.Negations) || HasAny(sentence, NotesEventWords.Hypotheses)
+            || FirstAt(sentence, NotesEventWords.OtherSubjects) is { At: var other } && other < birth.At) return null;
+        var before = sentence[..birth.At];
+        before = before[..BirthLead().Match(before).Index].TrimStart();
+        before = before[Honorific().Match(before).Length..];
+        if (!latinNames.Any(n => n.Split([' ', '-'], StringSplitOptions.RemoveEmptyEntries).Length >= 2 && before.Equals(n, StringComparison.OrdinalIgnoreCase))) return null;
+        var after = sentence[(birth.At + birth.Word.Length)..];
+        var m = AnyDate().Match(after);
+        return m.Success && DateLead().IsMatch(after[..m.Index]) ? (birth.Word, ToDates(m).ToList()) : null;
+    }
+
+    // What may stand between the name and the birth word: 's, a comma, bracket, colon or dash, (who) was / is, date of.
+    [GeneratedRegex("(?:'s|’s)?\\s*[,(:-]?\\s*(?:(?:who\\s+)?(?:was|is)\\s+)?(?:date\\s+of\\s+)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, NotesEventWords.MatchTimeoutMs)]
+    private static partial Regex BirthLead();
+
+    // What may stand between the birth word and its date: a colon, a dash, a space, on, in, is, was.
+    [GeneratedRegex("^\\s*[:-]?\\s*(?:(?:on|in|is|was)\\s+)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, NotesEventWords.MatchTimeoutMs)]
+    private static partial Regex DateLead();
+
+    // The only words that may stand before the name at the start of a birth sentence.
+    [GeneratedRegex("^(?:(?:Mr|Mrs|Ms|Miss|Dr|Prof)\\.?\\s+)?", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, NotesEventWords.MatchTimeoutMs)]
+    private static partial Regex Honorific();
+
+    // A run of ASCII digits; four of them are a year for the near-year guard, whatever surrounds them.
+    [GeneratedRegex("[0-9]+", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, NotesEventWords.MatchTimeoutMs)]
+    private static partial Regex Digits();
+
+    // A dot after these ends no sentence (Mr. Chang, Chang Jr. was …).
+    private static readonly string[] Abbreviations = ["Mr", "Mrs", "Ms", "Dr", "Prof", "Jr", "Sr", "St"];
+
+    private static bool IsAbbreviationDot(string text, int dot)
+    {
+        var from = dot;
+        while (from > 0 && char.IsLetter(text[from - 1])) from--;
+        return Abbreviations.Contains(text[from..dot], StringComparer.Ordinal);
     }
 
     /// <summary>
@@ -81,7 +150,8 @@ public static partial class NotesEvents
     }
 
     // Sentence ends: ; and a line break always; . ! ? when whitespace and a capital, a quote or a bracket follow
-    // (so "Sample Co. was" stays one sentence, "Co. Ltd" is split, which can only drop a sentence's person reference).
+    // (so "Sample Co. was" stays one sentence, "Co. Ltd" is split, which can only drop a sentence's person reference); never
+    // a dot after an honorific or suffix (Mr, Mrs, Ms, Dr, Prof, Jr, Sr, St), so "His father, Mr. Chang …" stays whole.
     private static IEnumerable<string> Sentences(string text)
     {
         var from = 0;
@@ -89,7 +159,8 @@ public static partial class NotesEvents
         {
             var c = text[i];
             var end = c is ';' or '\n'
-                || (c is '.' or '!' or '?' && i + 2 < text.Length && char.IsWhiteSpace(text[i + 1]) && (char.IsUpper(text[i + 2]) || text[i + 2] is '"' or '('));
+                || (c is '.' or '!' or '?' && i + 2 < text.Length && char.IsWhiteSpace(text[i + 1]) && (char.IsUpper(text[i + 2]) || text[i + 2] is '"' or '(')
+                    && !(c == '.' && IsAbbreviationDot(text, i)));
             if (!end) continue;
             if (i > from) yield return text[from..i];
             from = i + 1;

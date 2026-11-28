@@ -32,5 +32,8 @@ jobs:
       - name: Build
         run: dotnet build Aml.slnx --no-restore -c Release
 
+      - name: Format
+        run: dotnet format Aml.slnx --verify-no-changes --no-restore
+
       - name: Test
         run: dotnet test --solution Aml.slnx --no-build -c Release

@@ -57,6 +57,7 @@ Prefix agent shell commands with `rtk`; use `rtk proxy` for passthrough. `rtk do
 ```bash
 dotnet build Aml.slnx --no-incremental          # must be 0 warnings (TreatWarningsAsErrors)
 dotnet format Aml.slnx --verify-no-changes
+powershell -File harness/verify.ps1             # before a commit: the staged change alone in a temporary worktree (build, format, tests; failing tests rerun once); -Head for the last commit
 dotnet test --solution Aml.slnx                 # whole suite, a few seconds (agents: rtk proxy dotnet test ...)
 tests/Aml.Tests/bin/Debug/net10.0/Aml.Tests.exe -namespace "Aml.Tests.Unit.*"   # inner loop
 AML_UPDATE_SNAPSHOTS=1 dotnet test --solution Aml.slnx   # only after an intended contract/example change; review the diff
@@ -76,3 +77,14 @@ CI (`.github/workflows/ci.yml`) restores with `--locked-mode`, so a package chan
 - **Licences:** no commercially licensed packages; models and training text only under clean licences allowing commercial use (ADR-0015). Embedded third-party data needs an entry in `THIRD-PARTY-NOTICES.md` and `licenses/`.
 - **Personal data:** `samples/` is supplied material, read-only; do not open its files unless the task needs them, and never copy names, ids or quotes from it into code, docs, logs, commit messages or test names. Customer data stays in the Runtime Query half, except the customer's name forms in a grounding-search query (`docs/feature/security-and-privacy.md`, ADR-0012).
 - **Not in Phase 1:** any model's verdict as the identity decision or score, AI match probabilities, automatic MATCH before the scoring rule decides, any UI, OCR, unapproved weights deciding a result (they are tried in measurement only).
+
+## How work is done (any agent: Claude, Codex)
+
+- **One session, one worktree.** A file another session changed and has not committed is theirs: do not edit, stage or commit it, and never `git stash`, `git reset`, `git checkout --` or `git clean` in a shared tree.
+- **Before a commit:** `git add` an explicit file list (never `-A`), run `harness/verify.ps1`, have the change reviewed by an agent that did not write it, and update the docs in the same change. Push only when the user asks.
+- **The session that briefs verifies.** It reads the diff and reruns the checks itself; a subagent's report is not proof. A report says what was verified and how, and what was not.
+- **Roles.** The rules are here; `.claude/agents/` and `.codex/agents/` only name each role and its model.
+  - `writer`: makes one briefed change. Edits only the files the brief names; does not stage, commit or push. Done means build 0 warnings, format clean, full suite. Reports files changed, test totals, deviations from the brief, and what was not done or not checked.
+  - `reviewer`: changes nothing. Tries to break the change; checks that each new test would fail without it and that the docs state the current behaviour. Reports only problems, each with file:line and a concrete failing scenario, most severe first, and says plainly when there are none.
+  - `measurer`: measures; changes no repo file. Its code and results stay outside the repo; invented Cases unless the task names a measured set. Reports the conditions, then counts, timings and hashes only. Stops every process it started.
+- **Clean up** what you started: background processes, containers, temporary worktrees.

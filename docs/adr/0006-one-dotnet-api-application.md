@@ -1,7 +1,7 @@
 # ADR-0006: One .NET API application in four projects
 
 - Status: Accepted, subject to bank technology governance
-- Date: 2026-11-02; updated 2026-11-09 (merged former ADR-0007, 0009, 0013)
+- Date: 2026-11-02; updated 2026-11-09 (merged former ADR-0007, 0009, 0013), 2026-11-28 (the deployment after the PoC is two systems)
 
 ## Context
 
@@ -10,6 +10,7 @@ The system has six business modules but modest volume and one team. Distributed 
 ## Decision
 
 - **One deployable.** The six L2 modules are logical boundaries (folders and namespaces), deployed as one application unless measured capacity or operations justify separation. Only Case and Adjudication Management publishes Case state; other modules return typed results ([write ownership](../feature/system-overview.md#write-ownership)).
+- **Two systems after the PoC** (user, 2026-11-28). Beside the rule above, the two halves are separated by personal data: Runtime Query runs inside the bank, and Data Processing for the public sources runs on a platform in the cloud (GCP Taiwan), reached through one service API ([target architecture](../plan/target-architecture.md)). The PoC stays one deployable; the four projects and their dependency rules hold in both systems.
 - **Stack.** C# on bank-approved .NET LTS (.NET 10 for the PoC), ASP.NET Core, a relational database, Linux containers.
 - **API only.** The PoC delivers an API documented with OpenAPI; no UI is built. Sensitive evidence is returned only by authorized Case endpoints.
 - **Four projects, one-way dependencies:**

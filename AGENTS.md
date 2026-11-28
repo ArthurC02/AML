@@ -44,6 +44,7 @@ Api ──► Services ──► Core
 | Web text (crawler, PDF) | `Infra/Web/`; spec `docs/feature/web-text.md` |
 | A received URL (page in, persons out; a Case naming it by `pageIds`) | `Api/Endpoints/PagesEndpoints.cs`, `Services/PageService.cs`, `Infra/Web/UrlGuard.cs` (SSRF guard on every hop), `Core/Pages/` (`PageUrl`, `PageReadings`, `PageCandidates`: a page person as a candidate, pinned as a Case input file); spec `docs/feature/external-sources.md#received-url-source-2` |
 | External sources (grounding search, judgments; not built) | `docs/feature/external-sources.md` |
+| Where each part runs later (KYC inside the bank, public-data platform in the cloud; a plan) | `docs/plan/target-architecture.md` |
 | Scoring rule (decided, built as measurement only; weights proposed) | `Core/Scoring/ScoringRule.cs` (policy record `ScoringPolicy.Proposed`); spec `docs/feature/scoring-rule.md`; comparison with stage 3 in `GoldenMetricsTests` |
 | Why something is the way it is | `docs/adr/README.md` (index with status) |
 | Terms (Profile, revision, evidence group …) | `docs/feature/glossary.md` |

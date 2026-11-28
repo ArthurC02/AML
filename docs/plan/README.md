@@ -5,6 +5,7 @@ How the PoC is built, validated and accepted.
 | Document | Covers |
 |---|---|
 | [PoC delivery plan](poc-delivery-plan.md) | what is built and not, what waits for a decision, validation dimensions, metrics, the measured figures (Golden Cases, real material, synthetic sets), requirement scorecard, Gates A–D, Phase 1 release controls |
+| [Target architecture](target-architecture.md) | the deployment the system is headed for: the KYC system inside the bank, a public-data platform in the cloud (GCP Taiwan), the three data flows between them, what never leaves the bank, and what the PoC has of it |
 | [Golden cases](golden-cases.md) | Golden Case walkthroughs, regression rules, validation backlog, augmented cases |
 | [Implementation baseline](implementation-baseline.md) | solution structure, implementation notes, third-party data, build settings, packages, technology summary |
 | [Open questions](open-questions.md) | pending bank decisions and answered questions |

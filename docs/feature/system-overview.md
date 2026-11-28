@@ -113,3 +113,5 @@ Phase 1 baseline:
 - one durable job table;
 - OpenTelemetry traces, metrics and structured logs;
 - containerized deployment to approved Kubernetes/OpenShift or server platform.
+
+The deployment planned after it puts the two halves in two places: Runtime Query inside the bank, and Data Processing for the public sources on a platform in the cloud ([target architecture](../plan/target-architecture.md)).

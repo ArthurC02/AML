@@ -77,6 +77,13 @@ Questions that need a bank decision. When one is answered, the answer goes into 
 - **Role words that conclude NOT_HIT on a page.** A victim's or an official's word concludes NOT_HIT, 證人 nothing ([external sources](../feature/external-sources.md#matched-against-the-customer)). Measure the victim words on the labelled development news, since a complainant in one count can be a defendant in another (互告) with no suspect's word before the name.
 - **Anonymised forms on a page.** A form linked to no full name (王男, 王姓男子) and a masked name (王○明) are no candidates. Should they become candidates as `PROFILE_SURNAME` (proposed, [external sources](../feature/external-sources.md#common-path)), or stay out until judgments are read?
 
+## Target architecture
+
+[Target architecture](target-architecture.md): the KYC system inside the bank and a public-data platform in the cloud.
+
+- **External search.** Where does the search service process a query that holds the customer's name, and what does the provider keep?
+- **Lookup of collected data.** The bank's system queries the platform with information from the Case (user, 2026-11-28). A lookup carries the name forms and the birth year, and the platform keeps nothing of it ([the lookup](target-architecture.md#the-flow-a-lookup)). Does BigQuery's query history hold a lookup's parameter values? How many persons does a lookup by a common name return with and without the birth year? Should a gender difference conclude `NO_MATCH`, which is what would let gender be sent too?
+
 ## Technology governance
 
 - Is .NET approved for production support?

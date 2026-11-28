@@ -36,8 +36,7 @@ public sealed class OnnxNewsModel : INewsModel, IDisposable
         if (eventCaptionVersion is not (0 or 1)) throw new InvalidDataException("Unsupported event caption observation version");
         if (eventCaptionVersion != 0 && eventConfig.RootElement.TryGetProperty("aml_event_document_context", out var captionContext) && captionContext.GetBoolean())
             throw new InvalidDataException("Caption observations cannot be combined with the event context head");
-        // Half the cores: measured faster than all of them on a 12-core machine.
-        var options = new SessionOptions { IntraOpNumThreads = Math.Max(1, Environment.ProcessorCount / 2) };
+        var options = OnnxStageClassifier.Options();
         ner = new InferenceSession(Path.Combine(directory, "ner", "model.onnx"), options);
         ev = new InferenceSession(Path.Combine(directory, "ev", "model.onnx"), options);
         tokenizer = new BertWordPiece(Path.Combine(directory, "ner", "vocab.txt"));

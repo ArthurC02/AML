@@ -71,6 +71,25 @@ public class OllamaStageReaderTests
             timeout: TimeSpan.FromMilliseconds(50)));
     }
 
+    /// <summary>Awaited, a call reads and fails as the synchronous one does; the caller's own cancellation is not a timeout.</summary>
+    [Fact]
+    public async Task An_awaited_call_answers_and_fails_as_the_synchronous_one_and_a_cancelled_caller_is_not_a_timeout()
+    {
+        static Task<StageAnswer?> ReadAsync(Func<HttpRequestMessage, CancellationToken, HttpResponseMessage> reply, CancellationToken ct, TimeSpan? limit = null)
+        {
+            var http = new HttpClient(new Server(reply)) { BaseAddress = new Uri("http://ollama.test:11434") };
+            return new OllamaStageReader(http, "gemma4").ReadAsync("檢方今日起訴張文華。", ["張文華"], limit ?? TimeSpan.FromSeconds(120), ct);
+        }
+        var ct = TestContext.Current.CancellationToken;
+
+        Assert.Equal(new StageAnswer(LegalStage.Indicted, "起訴張文華"), await ReadAsync((_, _) => Reply("""{"persons":[{"id":"1","stage":"INDICTED","quote":"起訴張文華"}]}"""), ct));
+        await Assert.ThrowsAsync<InvalidDataException>(() => ReadAsync((_, _) => Reply("not json"), ct));
+        await Assert.ThrowsAsync<HttpRequestException>(() => ReadAsync((_, _) => Reply("", HttpStatusCode.InternalServerError), ct));
+        await Assert.ThrowsAsync<TimeoutException>(() => ReadAsync((_, c) => { c.WaitHandle.WaitOne(TimeSpan.FromSeconds(30)); c.ThrowIfCancellationRequested(); return Reply("{}"); },
+            ct, TimeSpan.FromMilliseconds(50)));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ReadAsync((_, _) => Reply("{}"), new CancellationToken(canceled: true)));
+    }
+
     /// <summary>A call's own limit (what is left of a Case's budget) cuts off a held answer; an answer within it counts.</summary>
     [Fact]
     public void A_call_past_its_own_limit_times_out_and_one_within_it_gives_the_stage()

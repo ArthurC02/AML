@@ -40,10 +40,7 @@ public sealed class OllamaStageReader(HttpClient http, string model) : IStageRea
         try
         {
             using var limit = new CancellationTokenSource(timeout);
-            using var request = new HttpRequestMessage(HttpMethod.Post, "api/chat")
-            {
-                Content = new StringContent(Body(text, names).ToJsonString(), System.Text.Encoding.UTF8, "application/json"),
-            };
+            using var request = Request(text, names);
             using var response = http.Send(request, limit.Token);
             response.EnsureSuccessStatusCode(); // HttpRequestException, as a transport error
             using var reader = new StreamReader(response.Content.ReadAsStream(limit.Token));
@@ -52,8 +49,43 @@ public sealed class OllamaStageReader(HttpClient http, string model) : IStageRea
         catch (OperationCanceledException)
         {
             // No caller token reaches here: a cancellation is the client's Timeout or the call's own limit.
-            throw new TimeoutException("The language model did not answer in time");
+            throw TimedOut();
         }
+        return Parse(reply);
+    }
+
+    /// <summary>As <see cref="Read(string, IReadOnlyList{string}, TimeSpan)"/>, awaited: no thread waits for the model
+    /// (CaseService reads a Case's answers this way before its analysis). The caller's <paramref name="ct"/> reaches the
+    /// call: its cancellation throws <see cref="OperationCanceledException"/>, not a <see cref="TimeoutException"/>.</summary>
+    public async Task<StageAnswer?> ReadAsync(string text, IReadOnlyList<string> names, TimeSpan timeout, CancellationToken ct)
+    {
+        string reply;
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(timeout);
+        try
+        {
+            using var request = Request(text, names);
+            using var response = await http.SendAsync(request, limit.Token).ConfigureAwait(false);
+            response.EnsureSuccessStatusCode();
+            using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(limit.Token).ConfigureAwait(false));
+            reply = await reader.ReadToEndAsync(limit.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw TimedOut();
+        }
+        return Parse(reply);
+    }
+
+    private HttpRequestMessage Request(string text, IReadOnlyList<string> names) => new(HttpMethod.Post, "api/chat")
+    {
+        Content = new StringContent(Body(text, names).ToJsonString(), System.Text.Encoding.UTF8, "application/json"),
+    };
+
+    private static TimeoutException TimedOut() => new("The language model did not answer in time");
+
+    private static StageAnswer Parse(string reply)
+    {
         try
         {
             return Answer(reply);

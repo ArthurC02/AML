@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Aml.Core.Explanation;
 using Aml.Core.Normalization;
 using Aml.Core.Shared;
 using Aml.Core.Subjects;
@@ -59,14 +60,30 @@ public static partial class HardConflictGate
         Check(s, p, evidence, news is null ? [] : [news]);
 
     /// <summary>As <see cref="Check(ScreenedSubject, SourceProfile, IReadOnlyDictionary{EvidenceGroup, Evidence}?, NewsItem?)"/>, the stated values read across every news item of the Profile.</summary>
-    public static string? Check(ScreenedSubject s, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence>? evidence, IReadOnlyList<NewsItem> news)
+    public static string? Check(ScreenedSubject s, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence>? evidence, IReadOnlyList<NewsItem> news) =>
+        Check(s, p, evidence, news, NewsStatedCheck.ReadStated(p, news));
+
+    /// <param name="stated">What each item states next to the names (<see cref="NewsStatedCheck.ReadStated"/>), read once for the pair.</param>
+    internal static string? Check(ScreenedSubject s, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence>? evidence, IReadOnlyList<NewsItem> news,
+        IReadOnlyList<IReadOnlyList<NewsIdentifier>> stated)
     {
         if (s.DateOfBirth is not { } dob) return null;
         if (p.DateOfDeath is { } death && Before(death, dob)) return ReasonCodes.DeathBeforeCustomerBirth;
         var role = RoleConflict(dob, p);
         if (role == ReasonCodes.ImpossibleAgeAtReportedEvent) return role;
         return EvidenceBuilder.DateOfBirthEvidence(s, p) is { Direction: Direction.Conflict, Detail: { } dobConflict } ? dobConflict
-            : role ?? StatedConflict(s, dob, p, evidence, news);
+            : role ?? StatedConflict(s, dob, p, evidence, news, stated);
+    }
+
+    /// <summary>
+    /// The Profile notes' time line (<see cref="NotesEvents"/>) read once for a pair where a notes rule can use it: the
+    /// customer has a DOB, the Profile none of its own, notes and a Latin name form; else null.
+    /// </summary>
+    internal static NotesEvents.Reading? ReadNotes(ScreenedSubject s, SourceProfile p)
+    {
+        if (s.DateOfBirth is null || p.DatesOfBirth.Count > 0 || p.Notes is not { } notes) return null;
+        var latin = p.Names.Where(n => n.Any(char.IsAsciiLetter)).ToList();
+        return latin.Count == 0 ? null : NotesEvents.Read(notes, latin);
     }
 
     /// <summary>
@@ -80,15 +97,15 @@ public static partial class HardConflictGate
     /// within that many years of the customer's birth year (a near date written without a birth word: b. 1980, 1980–). One
     /// near value anywhere keeps the pair open: it may be the person's. Silent where the notes are (cap, timeout).
     /// </summary>
-    public static NotesEvents.Event? StatedBirthInNotes(ScreenedSubject s, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence>? evidence, IReadOnlyList<NewsItem> news)
+    /// <param name="texts">The pair's notes and news, read once (<see cref="PairTexts"/>).</param>
+    internal static NotesEvents.Event? StatedBirthInNotes(ScreenedSubject s, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence>? evidence, IReadOnlyList<NewsItem> news, PairTexts texts)
     {
-        if (s.DateOfBirth is not { } dob || p.DatesOfBirth.Count > 0 || p.Notes is not { } notes || evidence is null
+        if (s.DateOfBirth is not { } dob || p.DatesOfBirth.Count > 0 || p.Notes is null || evidence is null
             || evidence.Values.Any(v => (v.IsSupport && v.Strength >= Strength.High)
                 || (v.Group is EvidenceGroup.StatedAge or EvidenceGroup.StatedBirthDate && v.Status is ComparisonStatus.Exact or ComparisonStatus.Partial))
             // A pair a gate rule speaks on (validated or pending) carries that rule's code alone; a company record has no birth.
-            || !IdentityDecisionPolicy.IsPersonRecord(p) || Check(s, p, evidence, news) is not null) return null;
-        var latin = p.Names.Where(n => n.Any(char.IsAsciiLetter)).ToList();
-        if (latin.Count == 0 || NotesEvents.Read(notes, latin) is not { PersonBirths.Count: > 0, StatesAge: false } r
+            || !IdentityDecisionPolicy.IsPersonRecord(p) || Check(s, p, evidence, news, texts.Stated) is not null) return null;
+        if (texts.Notes is not { PersonBirths.Count: > 0, StatesAge: false } r
             || r.Years.Any(y => Math.Abs(y - dob.Year) <= EvidenceBuilder.DobToleranceYears)) return null;
         bool Far(PartialDate d) => dob.IsMoreThanYearsApart(d, EvidenceBuilder.DobToleranceYears);
         return r.BirthDates.All(Far) && r.PersonBirths.All(b => Far(b.On)) ? r.PersonBirths[0] : null;
@@ -98,12 +115,12 @@ public static partial class HardConflictGate
     /// The recorded, non-concluding DEATH_BEFORE_ACCOUNT_OPENING (user, 2026-11-27: a note until real Cases measure it; no
     /// hard conflict): the screened customer (not a related party) has an account-opening date, the record is a person whose
     /// date of death precedes it by every day either can stand for (<see cref="Before"/>), no HIGH or UNIQUE support agrees,
-    /// and no gate rule, validated or pending, fires for the pair (DEATH_BEFORE_CUSTOMER_BIRTH then stands alone).
+    /// and no gate rule, validated or pending, fires for the pair (DEATH_BEFORE_CUSTOMER_BIRTH then stands alone): the
+    /// caller asks only for a pair it has already found <see cref="Check(ScreenedSubject, SourceProfile, IReadOnlyDictionary{EvidenceGroup, Evidence}?, IReadOnlyList{NewsItem})"/> null for.
     /// </summary>
-    public static bool DeathBeforeAccountOpening(ScreenedSubject s, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence> evidence, IReadOnlyList<NewsItem> news) =>
+    internal static bool DeathBeforeAccountOpening(ScreenedSubject s, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence> evidence) =>
         s is { Role: SubjectRole.Customer, IsEntity: false, AccountOpenedOn: { } opened } && p.DateOfDeath is { } death && Before(death, opened)
-        && IdentityDecisionPolicy.IsPersonRecord(p) && !evidence.Values.Any(v => v.IsSupport && v.Strength >= Strength.High)
-        && Check(s, p, evidence, news) is null;
+        && IdentityDecisionPolicy.IsPersonRecord(p) && !evidence.Values.Any(v => v.IsSupport && v.Strength >= Strength.High);
 
     /// <summary>The attached item that grounds the hint: its place (from 1), its header date, the role read and the customer's oldest age that day.</summary>
     public sealed record DocumentAge(int Item, PartialDate On, string Role, int MaxAge);
@@ -117,7 +134,11 @@ public static partial class HardConflictGate
     /// DOB of its own (the birth-date rules decide), and for an item whose stated age is compatible or stated birth date
     /// agrees with the customer's (the item may be about the customer).
     /// </summary>
-    public static DocumentAge? ImplausibleAgeAtDocument(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news)
+    public static DocumentAge? ImplausibleAgeAtDocument(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news) =>
+        ImplausibleAgeAtDocument(s, p, news, NewsStatedCheck.ReadStated(p, news));
+
+    /// <param name="stated">What each item states next to the names (<see cref="NewsStatedCheck.ReadStated"/>), read once for the pair.</param>
+    internal static DocumentAge? ImplausibleAgeAtDocument(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, IReadOnlyList<IReadOnlyList<NewsIdentifier>> stated)
     {
         if (s.DateOfBirth is not { Precision: DatePrecision.Day } dob || p.DatesOfBirth.Count > 0) return null;
         var names = p.Names.Where(StatedAgeCheck.IsFullForm).ToList();
@@ -126,7 +147,7 @@ public static partial class HardConflictGate
         {
             if (news[i].PublishedOn is not { Precision: DatePrecision.Day } on || MaxAgeAt(dob, on) >= MinimumRoleAge) continue;
             if (StatedAgeCheck.Check(s, p, news[i])?.Status == ComparisonStatus.Exact
-                || NewsStatedCheck.CheckBirthDate(s, p, news[i], null)?.Detail == ReasonCodes.NewsBirthDateAgrees) continue;
+                || NewsStatedCheck.CheckBirthDate(s, p, [stated[i]], null)?.Detail == ReasonCodes.NewsBirthDateAgrees) continue;
             if (RoleAChildCannotHold(news[i].Text, names) is { } role) return new(i + 1, on, role, MaxAgeAt(dob, on));
         }
         return null;
@@ -143,11 +164,13 @@ public static partial class HardConflictGate
     /// an age of the person (its reference date is not read), or a birth date within
     /// <see cref="EvidenceBuilder.DobToleranceYears"/> years of the customer's.
     /// </summary>
-    public static NotesAge? ImplausibleAgeInNotes(ScreenedSubject s, SourceProfile p)
+    public static NotesAge? ImplausibleAgeInNotes(ScreenedSubject s, SourceProfile p) => ImplausibleAgeInNotes(s, p, ReadNotes(s, p));
+
+    /// <param name="notes">The pair's notes, read once (<see cref="ReadNotes"/>).</param>
+    internal static NotesAge? ImplausibleAgeInNotes(ScreenedSubject s, SourceProfile p, NotesEvents.Reading? notes)
     {
-        if (s.DateOfBirth is not { Precision: DatePrecision.Day } dob || p.DatesOfBirth.Count > 0 || p.Notes is not { } notes) return null;
-        var latin = p.Names.Where(n => n.Any(char.IsAsciiLetter)).ToList();
-        if (latin.Count == 0 || NotesEvents.Read(notes, latin) is not { Events.Count: > 0 } r || r.StatesAge
+        if (s.DateOfBirth is not { Precision: DatePrecision.Day } dob || p.DatesOfBirth.Count > 0 || p.Notes is null) return null;
+        if (notes is not { Events.Count: > 0 } r || r.StatesAge
             || r.BirthDates.Any(b => !dob.IsMoreThanYearsApart(b, EvidenceBuilder.DobToleranceYears))) return null;
         var first = r.Events.MinBy(e => MaxAgeAt(dob, e.On))!;
         var age = MaxAgeAt(dob, first.On);
@@ -241,7 +264,8 @@ public static partial class HardConflictGate
     /// reads still blocks, but never concludes. Across several news items the same holds of all their values together: a
     /// compatible age or a near birth date in any item keeps the pair open.
     /// </summary>
-    private static string? StatedConflict(ScreenedSubject s, PartialDate dob, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence>? evidence, IReadOnlyList<NewsItem> news)
+    private static string? StatedConflict(ScreenedSubject s, PartialDate dob, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence>? evidence, IReadOnlyList<NewsItem> news,
+        IReadOnlyList<IReadOnlyList<NewsIdentifier>> stated)
     {
         // An agreeing document (or any HIGH support) outranks what a text states next to a name, as in stage 3 row 2.
         if (evidence is null || p.DatesOfBirth.Count > 0 || evidence.Values.Any(v => v.IsSupport && v.Strength >= Strength.High)) return null;
@@ -249,7 +273,7 @@ public static partial class HardConflictGate
             .OfType<Evidence>().Where(v => v.Status is not (ComparisonStatus.Uncertain or ComparisonStatus.SubjectMissing)).ToList();
         bool FarDates(List<PartialDate> dates) => dates.Count > 0 && dates.TrueForAll(d => dob.IsMoreThanYearsApart(d, EvidenceBuilder.DobToleranceYears));
         // A news birth date is a CONFLICT whenever none agrees; it closes only when every one is more than two years off.
-        bool Far(Evidence v) => v.Status == ComparisonStatus.Conflict && (v.Group != EvidenceGroup.StatedBirthDate || FarDates(NewsStatedCheck.StatedBirthDates(p, news)));
+        bool Far(Evidence v) => v.Status == ComparisonStatus.Conflict && (v.Group != EvidenceGroup.StatedBirthDate || FarDates(NewsStatedCheck.StatedBirthDates(stated)));
         if (compared.Count == 0 || !compared.All(Far)) return null;
 
         var age = StatedAgeCheck.Check(s, p, news, fullFormsOnly: true);

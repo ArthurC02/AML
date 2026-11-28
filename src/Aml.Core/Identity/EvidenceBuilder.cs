@@ -1,9 +1,20 @@
 using System.Globalization;
+using Aml.Core.Explanation;
 using Aml.Core.Normalization;
 using Aml.Core.Shared;
 using Aml.Core.Subjects;
 
 namespace Aml.Core.Identity;
+
+/// <summary>
+/// What one pair reads from its texts, read once and handed to every rule that needs it: what each attached item states
+/// next to the Profile's names (<see cref="NewsStatedCheck.ReadStated"/>) and the Profile notes' time line (<see cref="HardConflictGate.ReadNotes"/>).
+/// </summary>
+internal sealed record PairTexts(IReadOnlyList<IReadOnlyList<NewsIdentifier>> Stated, NotesEvents.Reading? Notes)
+{
+    internal static PairTexts Read(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news) =>
+        new(NewsStatedCheck.ReadStated(p, news), HardConflictGate.ReadNotes(s, p));
+}
 
 public static class EvidenceBuilder
 {
@@ -14,7 +25,11 @@ public static class EvidenceBuilder
     /// the stated age is read in each item at its own report date and combined (<see cref="StatedAgeCheck.Check(ScreenedSubject, SourceProfile, IReadOnlyList{NewsItem}, bool)"/>);
     /// the stated birth dates and genders of all items are taken together, as those of one item are.
     /// </summary>
-    public static IReadOnlyDictionary<EvidenceGroup, Evidence> Build(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news)
+    public static IReadOnlyDictionary<EvidenceGroup, Evidence> Build(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news) =>
+        Build(s, p, news, PairTexts.Read(s, p, news));
+
+    /// <param name="texts">The pair's notes and news, read once (<see cref="PairTexts"/>).</param>
+    internal static IReadOnlyDictionary<EvidenceGroup, Evidence> Build(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, PairTexts texts)
     {
         var e = new Dictionary<EvidenceGroup, Evidence>();
         void Add(Evidence? evidence)
@@ -26,7 +41,7 @@ public static class EvidenceBuilder
         Add(DateOfBirthEvidence(s, p));
         Add(DocumentEvidence(s.Document, p.Documents ?? []));
         Add(OtherIdentifierEvidence(s.ReferenceNumber, p.OtherIdentifiers ?? []));
-        Add(TemporalEvidence(s, p, news));
+        Add(TemporalEvidence(s, p, news, hint: true, texts));
         Add(EmploymentEvidence(s, p));
         Add(RelativeEvidence(EvidenceGroup.Relationship, SubjectRelatives(s, isEntity: false),
             p.Relationships.Where(r => !r.IsEntity).ToList(), Strength.Medium, seniorManagers: s.IsEntity && !p.RecordType.Equals("Person", StringComparison.OrdinalIgnoreCase)));
@@ -34,11 +49,11 @@ public static class EvidenceBuilder
             p.Relationships.Where(r => r.IsEntity && !IsEmployer(r.Relation)).ToList(), Strength.Low));
         Add(AddressEvidence(s, p));
         Add(StatedAgeCheck.Check(s, p, news));
-        Add(NewsStatedCheck.CheckBirthDate(s, p, news, e[EvidenceGroup.DateOfBirth]));
-        Add(NewsStatedCheck.CheckGender(s, p, news));
+        Add(NewsStatedCheck.CheckBirthDate(s, p, texts.Stated, e[EvidenceGroup.DateOfBirth]));
+        Add(NewsStatedCheck.CheckGender(s, p, texts.Stated));
         // A far birth date the Profile notes state for the person: a signal on the DATE_OF_BIRTH evidence (still
         // PROFILE_MISSING, so no rule reads it as a DOB), never a conclusion.
-        if (HardConflictGate.StatedBirthInNotes(s, p, e, news) is { } born)
+        if (HardConflictGate.StatedBirthInNotes(s, p, e, news, texts) is { } born)
             e[EvidenceGroup.DateOfBirth] = e[EvidenceGroup.DateOfBirth] with
             {
                 Detail = ReasonCodes.NotesBirthDateConflict,
@@ -121,7 +136,11 @@ public static class EvidenceBuilder
 
     /// <inheritdoc cref="TemporalEvidence(ScreenedSubject, SourceProfile, NewsItem?)"/>
     /// <param name="hint">False leaves out the advisory AGE_IMPLAUSIBLE_AT_DOCUMENT (a pair a hard conflict decides).</param>
-    public static Evidence? TemporalEvidence(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, bool hint = true)
+    public static Evidence? TemporalEvidence(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, bool hint = true) =>
+        TemporalEvidence(s, p, news, hint, hint ? PairTexts.Read(s, p, news) : null);
+
+    /// <param name="texts">The pair's notes and news, read once (<see cref="PairTexts"/>); needed only with <paramref name="hint"/>.</param>
+    internal static Evidence? TemporalEvidence(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, bool hint, PairTexts? texts)
     {
         const EvidenceGroup g = EvidenceGroup.TemporalRole;
         if (s.DateOfBirth is not { Precision: DatePrecision.Day } dob) return null;
@@ -131,10 +150,10 @@ public static class EvidenceBuilder
             return new(g, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, hard);
         // Advisory: a conflict that never concludes; stage 3 row 1 holds the pair at REVIEW for a reviewer to read it.
         // An attached item's header date first, then the Profile notes' earliest event.
-        if (hint && HardConflictGate.ImplausibleAgeAtDocument(s, p, news) is { } d)
+        if (hint && HardConflictGate.ImplausibleAgeAtDocument(s, p, news, texts!.Stated) is { } d)
             return new(g, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.AgeImplausibleAtDocument,
                 $"第 {d.Item} 則附加新聞（報導日期 {d.On}）稱名單人物為「{d.Role}」，當日客戶最多 {d.MaxAge} 歲；未自動判定，請覆核");
-        if (hint && HardConflictGate.ImplausibleAgeInNotes(s, p) is { } n)
+        if (hint && HardConflictGate.ImplausibleAgeInNotes(s, p, texts!.Notes) is { } n)
             return new(g, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.AgeImplausibleAtDocument,
                 $"{NotesHintPrefix}（{n.Location}）記載名單人物「{n.Act}」於 {n.On}，" + (n.MaxAge < 0 ? "當時客戶尚未出生" : $"當時客戶最多 {n.MaxAge} 歲") + "；未自動判定，請覆核");
         if (events.Count == 0) return null;

@@ -33,7 +33,16 @@ public sealed partial class OnnxStageClassifier : IStageReader, IDisposable
         labels = [.. config.RootElement.GetProperty("labels").EnumerateArray().Select(l => Enum.Parse<LegalStage>(l.GetString()!, ignoreCase: true))];
         maxLength = config.RootElement.GetProperty("max_length").GetInt32();
         tokenizer = new BertWordPiece(Path.Combine(directory, "vocab.txt"));
-        session = new InferenceSession(Path.Combine(directory, "model.onnx"), new SessionOptions { IntraOpNumThreads = Math.Max(1, Environment.ProcessorCount / 2) });
+        session = new InferenceSession(Path.Combine(directory, "model.onnx"), Options());
+    }
+
+    /// Half the cores, and idle model threads sleep instead of spinning: measured on a 12-core machine as the fastest
+    /// setting from one concurrent Case to 32, with the same outputs bit for bit as any other.
+    internal static SessionOptions Options()
+    {
+        var options = new SessionOptions { IntraOpNumThreads = Math.Max(1, Environment.ProcessorCount / 2) };
+        options.AddSessionConfigEntry("session.intra_op.allow_spinning", "0");
+        return options;
     }
 
     public string Name => "classifier";

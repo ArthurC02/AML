@@ -6,12 +6,15 @@ using Aml.Core.Subjects;
 
 namespace Aml.Services;
 
-/// <summary>Sole writer of Case state. Runs AnalyzeCase synchronously.</summary>
+/// <summary>Sole writer of Case state. Awaits the language model's answers, then runs AnalyzeCase synchronously.</summary>
 /// <remarks>ponytail: POST /api/cases analyzes inline; high-volume callers use POST /api/batches.</remarks>
 /// <param name="observeStageReader">Wraps each stage reader of one analysis (after its budget is taken), so the host can log
 /// a missing answer; it must return what the reader returns or rethrow what it throws.</param>
+/// <param name="observeStageCall">The same for each awaited call of a reader read ahead (<see cref="BudgetedStageReader.ReadAheadAsync"/>),
+/// given the reader's name and the call; that reader is then not wrapped by <paramref name="observeStageReader"/>.</param>
 public sealed class CaseService(ICaseStore store, TimeProvider clock, IListStore? lists = null, Func<string, string>? exportText = null,
-    INewsModel? newsModel = null, IEnumerable<IStageReader>? stageReaders = null, Func<IStageReader, IStageReader>? observeStageReader = null)
+    INewsModel? newsModel = null, IEnumerable<IStageReader>? stageReaders = null, Func<IStageReader, IStageReader>? observeStageReader = null,
+    Func<string, Func<Task<StageAnswer?>>, CancellationToken, Task<StageAnswer?>>? observeStageCall = null)
 {
     private readonly IStageReader[] stageModels = [.. stageReaders ?? []];
 
@@ -108,9 +111,7 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, IListStore
         var started = Stopwatch.GetTimestamp();
         // The service's clock, not the machine's: a re-analysis on a given day reads the same, and tests can fix the day.
         var asOf = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
-        // A budgeted reader (the language model) gets a fresh budget for this analysis.
-        var readers = stageModels.Select(r => r is BudgetedStageReader b ? b.ForAnalysis(clock) : r)
-            .Select(r => observeStageReader is null ? r : observeStageReader(r)).ToList();
+        var readers = await StageReadersAsync(input, asOf, ct).ConfigureAwait(false);
         var analysis = CaseAnalyzer.Analyze(input, asOf: asOf, stageReaders: readers);
         if (!writeIfStageAnswerMissing && CaseLifecycle.StageAnswerMissing(analysis)) throw new StageAnswerMissingException();
         var execution = CaseLifecycle.Execution(analysis);
@@ -127,7 +128,8 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, IListStore
             var record = new AnalysisRecord(current.CaseId, revision, execution, CaseLifecycle.Aggregate(analysis),
                 analysis, explanation, lineage with { NewsModelVersion = modelRan ? newsModel!.Version : null }, quality, clock.GetUtcNow());
 
-            // CaseAnalyzer is CPU-bound and ignores the token: a run that overran its deadline is not written.
+            // CaseAnalyzer is CPU-bound and ignores the token (the language model's calls before it take it): a run that overran
+            // its deadline is not written.
             ct.ThrowIfCancellationRequested();
             if (beforeWrite is not null) await beforeWrite().ConfigureAwait(false);
             if (await store.AcceptAnalysisAsync(record, status, files, ct).ConfigureAwait(false))
@@ -148,6 +150,39 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, IListStore
                 throw new InvalidOperationException($"Case {current.CaseId}: revision {revision} was taken by another analysis {attempt} times");
             current = await store.GetAsync(current.CaseId, ct).ConfigureAwait(false) ?? throw new InvalidOperationException($"Case {current.CaseId} not found");
             if (yieldToConcurrentFirstRevision && current.CurrentRevision > 0) return current;
+        }
+    }
+
+    // A budgeted reader (the language model) gets a fresh budget for this analysis. One that reads asynchronously is asked
+    // here, before the pure analysis and awaited with the caller's token: a first pass of the same analysis records the
+    // questions it asks that reader. They follow from the input alone (StageVote asks every model for every news item,
+    // whatever any answer), so the real pass asks the same ones in the same order and is given the answers read here.
+    private async Task<List<IStageReader>> StageReadersAsync(CaseInput input, DateOnly asOf, CancellationToken ct)
+    {
+        // Without attached news no model is asked, so there is nothing to read ahead and the analysis runs once.
+        var ahead = input.NewsByProfileId.Values.Any(n => n.Count > 0) ? stageModels.OfType<BudgetedStageReader>().Where(b => b.ReadsAsync).ToList() : [];
+        var read = new Dictionary<IStageReader, IStageReader>();
+        if (ahead.Count > 0)
+        {
+            var recorders = ahead.Select(b => new Recorder(b.Name)).ToList();
+            CaseAnalyzer.Analyze(input, asOf: asOf, stageReaders: recorders);
+            foreach (var (reader, recorder) in ahead.Zip(recorders))
+                read[reader] = await reader.ReadAheadAsync(recorder.Questions, clock, observeStageCall, ct).ConfigureAwait(false);
+        }
+        return [.. stageModels.Select(r => read.TryGetValue(r, out var replay) ? replay : Observed(r is BudgetedStageReader b ? b.ForAnalysis(clock) : r))];
+    }
+
+    private IStageReader Observed(IStageReader reader) => observeStageReader is null ? reader : observeStageReader(reader);
+
+    // The first pass's reader: notes each question and gives no answer.
+    private sealed class Recorder(string name) : IStageReader
+    {
+        public List<(string Text, IReadOnlyList<string> Names)> Questions { get; } = [];
+        public string Name => name;
+        public StageAnswer? Read(string text, IReadOnlyList<string> names)
+        {
+            Questions.Add((text, names));
+            return null;
         }
     }
 

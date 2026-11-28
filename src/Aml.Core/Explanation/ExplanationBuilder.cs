@@ -19,21 +19,23 @@ public static class ExplanationBuilder
     private const int MaskKeptSuffix = 2;
 
     /// <param name="asOf">The analysis date: with it the age row also says the age on that day; without it only the birth date.</param>
-    public static CaseExplanation Build(CaseInput input, CaseAnalysis analysis, IReadOnlyList<PairChange>? changes = null, INewsModel? newsModel = null, DateOnly? asOf = null) =>
-        new(CaseLifecycle.Aggregate(analysis),
-            analysis.Hits.Select((h, i) => Hit(i + 1, input, h, newsModel, asOf)).ToList(),
+    public static CaseExplanation Build(CaseInput input, CaseAnalysis analysis, IReadOnlyList<PairChange>? changes = null, INewsModel? newsModel = null, DateOnly? asOf = null)
+    {
+        var rowsByProfile = input.Rows.ToLookup(r => ProfileKeys.KeyOf(r.ProfileId));
+        return new(CaseLifecycle.Aggregate(analysis),
+            analysis.Hits.Select((h, i) => Hit(i + 1, input, h, rowsByProfile[h.Profile.ProfileKey].ToList(), newsModel, asOf)).ToList(),
             analysis.NotEvaluatedProfiles,
             input.ImportedDecisions,
             changes);
+    }
 
-    private static HitExplanation Hit(int number, CaseInput input, HitResult h, INewsModel? newsModel, DateOnly? asOf)
+    private static HitExplanation Hit(int number, CaseInput input, HitResult h, List<CandidateRow> candidateRows, INewsModel? newsModel, DateOnly? asOf)
     {
         var s = input.Subject;
         var p = h.Profile;
         var e = h.Identity.Evidence;
         var rows = Comparison(s, p, e, asOf);
         var subject = ScreenedSubjectLabel(s);
-        var candidateRows = input.Rows.Where(r => ProfileKeys.KeyOf(r.ProfileId) == p.ProfileKey).ToList();
         var categories = p.Categories.Select(c => c.Subcategory is null ? c.Category : $"{c.Category} / {c.Subcategory}").ToList();
         var support = e.Values.Where(v => v.IsSupport).ToList();
         var unknown = rows.Where(r => IsUnknown(r.Status)).Select(r => r.Field).ToList();

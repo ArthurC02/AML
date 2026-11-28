@@ -25,10 +25,18 @@ public static partial class NewsStatedCheck
     private static IReadOnlyList<NewsItem> Items(NewsItem? news) => news is null ? [] : [news];
 
     /// <summary>The birth dates every news item of the Profile states next to the name, taken together as one item's are.</summary>
-    public static Evidence? CheckBirthDate(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, Evidence? profileDateOfBirth)
+    public static Evidence? CheckBirthDate(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, Evidence? profileDateOfBirth) =>
+        CheckBirthDate(s, p, ReadStated(p, news), profileDateOfBirth);
+
+    /// <summary>What each news item states next to the Profile person's names (any form, not as whole words), read once per pair and handed to the checks.</summary>
+    internal static IReadOnlyList<IReadOnlyList<NewsIdentifier>> ReadStated(SourceProfile p, IReadOnlyList<NewsItem> news) =>
+        [.. news.Select(n => NewsIdentifiers.Read(n.Text, p.Names))];
+
+    /// <param name="read">What each item states (<see cref="ReadStated"/>).</param>
+    internal static Evidence? CheckBirthDate(ScreenedSubject s, SourceProfile p, IReadOnlyList<IReadOnlyList<NewsIdentifier>> read, Evidence? profileDateOfBirth)
     {
         const EvidenceGroup g = EvidenceGroup.StatedBirthDate;
-        var stated = StatedBirthDates(p, news);
+        var stated = StatedBirthDates(read);
         if (stated.Count == 0) return null;
         var written = string.Join("、", stated);
         if (s.DateOfBirth is not { } dob) return new(g, Direction.Neutral, ComparisonStatus.SubjectMissing, Strength.None, null, $"新聞所載出生日期 {written}");
@@ -62,20 +70,30 @@ public static partial class NewsStatedCheck
     /// The distinct birth dates written next to the Profile person's names, without a coarser one a more precise one covers;
     /// with <paramref name="fullFormsOnly"/>, next to a full name form only (<see cref="StatedAgeCheck.IsFullForm"/>).
     /// </summary>
-    internal static List<PartialDate> StatedBirthDates(SourceProfile p, IReadOnlyList<NewsItem> news, bool fullFormsOnly = false)
+    internal static List<PartialDate> StatedBirthDates(SourceProfile p, IReadOnlyList<NewsItem> news, bool fullFormsOnly = false) =>
+        MostPrecise(Read(p, news, NewsIdentifierKind.BirthDate, fullFormsOnly));
+
+    /// <summary>As <see cref="StatedBirthDates(SourceProfile, IReadOnlyList{NewsItem}, bool)"/>, from what each item states (<see cref="ReadStated"/>).</summary>
+    internal static List<PartialDate> StatedBirthDates(IReadOnlyList<IReadOnlyList<NewsIdentifier>> read) =>
+        MostPrecise(Values(read, NewsIdentifierKind.BirthDate));
+
+    private static List<PartialDate> MostPrecise(IEnumerable<string> texts)
     {
-        var read = Read(p, news, NewsIdentifierKind.BirthDate, fullFormsOnly).Select(Parse).OfType<PartialDate>().Distinct().ToList();
+        var read = texts.Select(Parse).OfType<PartialDate>().Distinct().ToList();
         return read.Where(d => !read.Exists(x => x.Precision > d.Precision && d.AgreesWith(x))).ToList();
     }
 
     public static Evidence? CheckGender(ScreenedSubject s, SourceProfile p, NewsItem? news) => CheckGender(s, p, Items(news));
 
     /// <summary>The genders every news item of the Profile states next to the name, taken together: one gender or no reading.</summary>
-    public static Evidence? CheckGender(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news)
+    public static Evidence? CheckGender(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news) => CheckGender(s, p, ReadStated(p, news));
+
+    /// <param name="read">What each item states (<see cref="ReadStated"/>).</param>
+    internal static Evidence? CheckGender(ScreenedSubject s, SourceProfile p, IReadOnlyList<IReadOnlyList<NewsIdentifier>> read)
     {
         const EvidenceGroup g = EvidenceGroup.StatedGender;
         if (s.Gender is not { } gender) return null;
-        var stated = Read(p, news, NewsIdentifierKind.Gender).Select(t => t[0]).Where(c => c is '男' or '女').Distinct().ToList();
+        var stated = Values(read, NewsIdentifierKind.Gender).Select(t => t[0]).Where(c => c is '男' or '女').Distinct().ToList();
         if (stated.Count != 1) return null; // none, or both next to one written name: no reading
         var note = $"新聞所載性別 {stated[0]}";
         if ((stated[0] == '男' ? Gender.Male : Gender.Female) == gender)
@@ -85,9 +103,11 @@ public static partial class NewsStatedCheck
             : new(g, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.NewsGenderDifference, note);
     }
 
-    private static IEnumerable<string> Read(SourceProfile p, IReadOnlyList<NewsItem> news, NewsIdentifierKind kind, bool fullFormsOnly = false) =>
-        news.SelectMany(n => NewsIdentifiers.Read(n.Text, fullFormsOnly ? p.Names.Where(StatedAgeCheck.IsFullForm) : p.Names, wholeWords: fullFormsOnly))
-            .Where(i => i.Kind == kind && !string.IsNullOrEmpty(i.Text)).Select(i => i.Text!);
+    private static IEnumerable<string> Read(SourceProfile p, IReadOnlyList<NewsItem> news, NewsIdentifierKind kind, bool fullFormsOnly) =>
+        Values(news.Select(n => NewsIdentifiers.Read(n.Text, fullFormsOnly ? p.Names.Where(StatedAgeCheck.IsFullForm) : p.Names, wholeWords: fullFormsOnly)), kind);
+
+    private static IEnumerable<string> Values(IEnumerable<IReadOnlyList<NewsIdentifier>> read, NewsIdentifierKind kind) =>
+        read.SelectMany(r => r).Where(i => i.Kind == kind && !string.IsNullOrEmpty(i.Text)).Select(i => i.Text!);
 
     /// <summary>民國70年1月1日生, 70年1月生, 1981年1月1日出生, 70年次: a year under 1000 is a ROC year, as news and judgments in Taiwan write it.</summary>
     public static PartialDate? Parse(string text)

@@ -19,10 +19,11 @@ public static class IdentityDecisionPolicy
     /// <param name="news">Every news item attached to the Profile; what each states next to the name is read as described in <see cref="EvidenceBuilder.Build(ScreenedSubject, SourceProfile, IReadOnlyList{NewsItem})"/>.</param>
     public static IdentityResult Decide(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news)
     {
-        var e = EvidenceBuilder.Build(s, p, news);
+        var texts = PairTexts.Read(s, p, news);
+        var e = EvidenceBuilder.Build(s, p, news, texts);
         if (!IsPersonRecord(p))
             return EntityDecision(s, p, new Dictionary<EvidenceGroup, Evidence>(e));
-        if (HardConflictGate.Check(s, p, e, news) is { } hard)
+        if (HardConflictGate.Check(s, p, e, news, texts.Stated) is { } hard)
         {
             // A pair another rule decides carries no hint: the hint asks for a review that the hard conflict settles.
             if (e.GetValueOrDefault(EvidenceGroup.TemporalRole)?.Detail == ReasonCodes.AgeImplausibleAtDocument)
@@ -35,7 +36,7 @@ public static class IdentityDecisionPolicy
             return HardConflictDecision(e, p, hard);
         }
 
-        var deathFirst = HardConflictGate.DeathBeforeAccountOpening(s, p, e, news);
+        var deathFirst = HardConflictGate.DeathBeforeAccountOpening(s, p, e); // no gate rule fires: checked above
         var (row, decision, code) = Stage3(e, deathFirst);
         var reasons = new List<string> { code };
         if (e[EvidenceGroup.Gender].Status == ComparisonStatus.Conflict) reasons.Add(ReasonCodes.GenderConflict);

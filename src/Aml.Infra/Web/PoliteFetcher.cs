@@ -14,21 +14,29 @@ public sealed record FetchResult(Fetched? Page, string? Problem = null, bool Tra
 /// Fetches pages the way a well-behaved crawler does (web-text.md): it follows each site's robots.txt, waits between
 /// requests to one site (the site's Crawl-delay if longer), follows redirects itself so every hop is checked against its
 /// own site's robots.txt and delay, takes only HTML and PDF, and stops reading past MaxBytes. Every request, robots.txt
-/// and redirect hops included, passes the <see cref="UrlGuard"/> first. Requests run one at a time.
+/// and redirect hops included, passes the <see cref="UrlGuard"/> first. One request at a time per site, read to its end
+/// before the site's next request starts; different sites do not wait on each other.
 /// A robots.txt that fails (5xx, 429, unreachable, timeout) means the site is not crawled now; it is asked again next time.
 /// </summary>
+/// <remarks>
+/// Lock order: a site's robots gate, then one request gate (that site's or, for a robots.txt redirect, another's); a
+/// request gate is held only around one request and its reply, so no fetch ever holds two request gates.
+/// </remarks>
 public sealed class PoliteFetcher : IDisposable
 {
     public const int MaxBytes = 10 * 1024 * 1024, MaxRedirects = 5;
+
+    // ponytail: soft cap on the sites remembered; past it, sites not in use and past their delay are dropped (their
+    // robots.txt is fetched again). Raise it, or add an idle time limit, if many more distinct sites are fetched.
+    public const int MaxHosts = 1024;
 
     private readonly HttpClient _http;
     private readonly string _agent;
     private readonly TimeSpan _delay;
     private readonly Func<string, CancellationToken, Task<IPAddress[]>> _resolve;
     private readonly TimeProvider _clock;
-    private readonly Dictionary<string, Robots> _robots = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, DateTimeOffset> _next = new(StringComparer.OrdinalIgnoreCase);
-    private readonly SemaphoreSlim _one = new(1, 1);
+    // Every Host field is read and written under this lock, never held across an await.
+    private readonly Dictionary<string, Host> _hosts = new(StringComparer.OrdinalIgnoreCase);
 
     /// <param name="resolve">Host name to addresses: the DNS for the guard (Dns.GetHostAddressesAsync), a table in tests.</param>
     /// <param name="handler">For tests; by default the guard's own handler (<see cref="UrlGuard.Handler"/>).</param>
@@ -39,16 +47,14 @@ public sealed class PoliteFetcher : IDisposable
         (_agent, _delay, _resolve, _clock) = (agent, delay, resolve, clock ?? TimeProvider.System);
     }
 
-    public void Dispose()
-    {
-        _http.Dispose();
-        _one.Dispose();
-    }
+    public void Dispose() => _http.Dispose();
+
+    /// <summary>The sites currently remembered (robots.txt, next request time), for tests of the cap.</summary>
+    internal int HostCount { get { lock (_hosts) return _hosts.Count; } }
 
     /// <summary>The page, or why not: the guard, robots.txt, the reply's status, media type or size, or the redirect limit.</summary>
     public async Task<FetchResult> GetAsync(Uri url, CancellationToken ct = default)
     {
-        await _one.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             for (var hop = 0; hop <= MaxRedirects; hop++)
@@ -57,7 +63,9 @@ public sealed class PoliteFetcher : IDisposable
                 var (robots, robotsProblem) = await RobotsOf(url, ct).ConfigureAwait(false);
                 if (robots is null) return Problem(robotsProblem!);
                 if (!robots.Allows(url.PathAndQuery)) return Problem(PageProblems.RobotsDisallowed);
-                using var reply = await SendAsync(url, robots, ct).ConfigureAwait(false);
+                // This hop's own site; released at the end of the hop, before the next hop's site is entered.
+                using var site = await EnterAsync(url.Authority, robotsGate: false, ct).ConfigureAwait(false);
+                using var reply = await SendAsync(url, site.Host, robots, ct).ConfigureAwait(false);
                 var status = (int)reply.StatusCode;
                 if (status is >= 300 and < 400 && reply.Headers.Location is { } location)
                 {
@@ -82,10 +90,6 @@ public sealed class PoliteFetcher : IDisposable
         {
             return Problem(PageProblems.Unreachable);
         }
-        finally
-        {
-            _one.Release();
-        }
     }
 
     // ROBOTS_UNAVAILABLE and UNREACHABLE may pass; the rest stand.
@@ -93,9 +97,14 @@ public sealed class PoliteFetcher : IDisposable
         new(null, problem, problem is PageProblems.RobotsUnavailable or PageProblems.Unreachable);
 
     // No robots while the site's robots.txt cannot be read; that is not remembered, so the next request asks again.
+    // Concurrent first requests to a site wait on its robots gate, so its robots.txt is fetched once.
     private async Task<(Robots? Robots, string? Problem)> RobotsOf(Uri url, CancellationToken ct)
     {
-        if (_robots.TryGetValue(url.Authority, out var known)) return (known, null);
+        lock (_hosts)
+            if (_hosts.GetValueOrDefault(url.Authority)?.Robots is { } known) return (known, null);
+        using var gate = await EnterAsync(url.Authority, robotsGate: true, ct).ConfigureAwait(false);
+        lock (_hosts)
+            if (gate.Host.Robots is { } known) return (known, null);
         Robots? robots = null;
         try
         {
@@ -104,7 +113,9 @@ public sealed class PoliteFetcher : IDisposable
             for (var hop = 0; hop <= MaxRedirects && robots is null; hop++)
             {
                 if (await UrlGuard.RefusalAsync(at, _resolve, ct).ConfigureAwait(false) is { } refused) return (null, refused);
-                using var reply = await SendAsync(at, Robots.AllowAll, ct).ConfigureAwait(false);
+                // The hop's own site (a robots.txt redirect may lead to another); released before the next hop.
+                using var site = await EnterAsync(at.Authority, robotsGate: false, ct).ConfigureAwait(false);
+                using var reply = await SendAsync(at, site.Host, Robots.AllowAll, ct).ConfigureAwait(false);
                 var status = (int)reply.StatusCode;
                 if (status is >= 300 and < 400 && reply.Headers.Location is { } location && hop < MaxRedirects) { at = new Uri(at, location); continue; }
                 if (reply.IsSuccessStatusCode)
@@ -125,14 +136,20 @@ public sealed class PoliteFetcher : IDisposable
         {
             return (null, PageProblems.RobotsUnavailable);
         }
-        // The site's Crawl-delay holds from the robots.txt request on.
-        if (robots.CrawlDelay is { } d && d > _delay) _next[url.Authority] = _clock.GetUtcNow() + d;
-        return (_robots[url.Authority] = robots, null);
+        lock (_hosts)
+        {
+            // The site's Crawl-delay holds from the robots.txt request on.
+            if (robots.CrawlDelay is { } d && d > _delay) Later(gate.Host, _clock.GetUtcNow() + d);
+            gate.Host.Robots = robots;
+        }
+        return (robots, null);
     }
 
-    private async Task<HttpResponseMessage> SendAsync(Uri url, Robots robots, CancellationToken ct)
+    // Called with the request gate of the url's site held: the wait and the request are that site's only one.
+    private async Task<HttpResponseMessage> SendAsync(Uri url, Host host, Robots robots, CancellationToken ct)
     {
-        var wait = _next.GetValueOrDefault(url.Authority) - _clock.GetUtcNow();
+        TimeSpan wait;
+        lock (_hosts) wait = host.Next - _clock.GetUtcNow();
         if (wait > TimeSpan.Zero) await Task.Delay(wait, _clock, ct).ConfigureAwait(false);
         try
         {
@@ -143,7 +160,68 @@ public sealed class PoliteFetcher : IDisposable
         finally
         {
             var gap = robots.CrawlDelay is { } d && d > _delay ? d : _delay;
-            _next[url.Authority] = _clock.GetUtcNow() + gap;
+            lock (_hosts) Later(host, _clock.GetUtcNow() + gap);
+        }
+    }
+
+    // A site's next request time only moves later (a robots.txt Crawl-delay and a request may set it in either order).
+    private static void Later(Host host, DateTimeOffset next)
+    {
+        if (next > host.Next) host.Next = next;
+    }
+
+    // The site's entry, kept while in use, and one of its two gates entered (WaitAsync observes ct).
+    private async Task<Site> EnterAsync(string authority, bool robotsGate, CancellationToken ct)
+    {
+        Host host;
+        lock (_hosts)
+        {
+            if (!_hosts.TryGetValue(authority, out host!))
+            {
+                if (_hosts.Count >= MaxHosts) Evict();
+                _hosts[authority] = host = new Host();
+            }
+            host.Users++;
+        }
+        var gate = robotsGate ? host.RobotsGate : host.Gate;
+        try
+        {
+            await gate.WaitAsync(ct).ConfigureAwait(false);
+        }
+        catch
+        {
+            lock (_hosts) host.Users--;
+            throw;
+        }
+        return new Site(this, host, gate);
+    }
+
+    // Under the lock: drops the sites no fetch is using or waiting for and whose next request time has passed, so a
+    // dropped site's next request is never closer to its last than the delay.
+    private void Evict()
+    {
+        var now = _clock.GetUtcNow();
+        foreach (var (key, host) in _hosts.ToArray())
+            if (host.Users == 0 && host.Next <= now) _hosts.Remove(key);
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001", Justification = "The gates never create a wait handle; a dropped site's gates are left to the collector.")]
+    private sealed class Host
+    {
+        public readonly SemaphoreSlim Gate = new(1, 1), RobotsGate = new(1, 1);
+        public Robots? Robots;
+        public DateTimeOffset Next;
+        public int Users;
+    }
+
+    private sealed class Site(PoliteFetcher owner, Host host, SemaphoreSlim gate) : IDisposable
+    {
+        public Host Host => host;
+
+        public void Dispose()
+        {
+            gate.Release();
+            lock (owner._hosts) host.Users--;
         }
     }
 

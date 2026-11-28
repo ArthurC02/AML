@@ -29,6 +29,25 @@ public sealed partial class LoggingStageReader(IStageReader inner, ILogger logge
         }
     }
 
+    /// <summary>The same warning for one awaited call of the reader named in the first argument (CaseService reads the
+    /// language model's answers ahead of the analysis, BudgetedStageReader.ReadAheadAsync). A call that fails once the
+    /// caller's token is cancelled is not logged: that analysis is discarded, it has no missing answer.</summary>
+    public static Func<string, Func<Task<StageAnswer?>>, CancellationToken, Task<StageAnswer?>> ObserveCalls(ILogger logger, TimeProvider clock) => async (reader, call, ct) =>
+    {
+        var started = clock.GetTimestamp();
+        try
+        {
+            var answer = await call().ConfigureAwait(false);
+            if (answer is null && !ct.IsCancellationRequested) NoAnswer(logger, reader, "no answer", clock.GetElapsedTime(started).TotalMilliseconds);
+            return answer;
+        }
+        catch (Exception e) when (e is not OutOfMemoryException && !ct.IsCancellationRequested)
+        {
+            NoAnswer(logger, reader, e.GetType().Name, clock.GetElapsedTime(started).TotalMilliseconds);
+            throw;
+        }
+    };
+
     [LoggerMessage(Level = LogLevel.Warning, Message = "Stage reader {Reader} gave no answer ({Failure}) after {ElapsedMs:0} ms")]
     private static partial void NoAnswer(ILogger logger, string reader, string failure, double elapsedMs);
 }

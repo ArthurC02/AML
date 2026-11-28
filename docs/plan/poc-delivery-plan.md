@@ -1,6 +1,6 @@
 # PoC Delivery Plan
 
-What the PoC must show, what is built, what is measured and on which set, what is not built and why, and what waits for an owner decision. This document owns the measured figures; other documents link here.
+What is built, how it is validated and what was measured: the state of the PoC, the Golden Cases and the other validation sets, the measured figures, the delivery gates and release controls, how the service is operated, and the implementation notes the code does not explain. This document owns the measured figures; other documents link here.
 
 ## State
 
@@ -8,7 +8,7 @@ What the PoC must show, what is built, what is measured and on which set, what i
 
 - readers for the bank's `.txt` and `.html` exports, in the real export's layout ([extraction](../feature/extraction-and-normalization.md));
 - candidates folded to one hit per Profile; source conditions per list type; legal stage from attached news by the rules, with the classifier and the language model voting when configured ([three readers](../feature/watchlist-and-adverse-information.md#three-readers));
-- identity by `HardConflictGate` and the stage 3 table ([identity adjudication](../feature/identity-adjudication.md)). Automatic NO_MATCH only on the validated rules: an impossible age at an attributed role, a Profile DOB more than two years from the customer's (`DOB_CONFLICT`, `FULL_DOB_CONFLICT`), when the Profile has no DOB, every birth date and dated age the attached text or a received page states next to the name more than two years off (`STATED_DOB_CONFLICT`), and the Profile's own gender field opposite to the customer's (`GENDER_CONFLICT`; a gender stated in a text never concludes). Each is downgraded to REVIEW by an agreeing document or other HIGH support. An identity NO_MATCH gives NO_HIT for every list type;
+- identity by `HardConflictGate` and the stage 3 table ([identity adjudication](../feature/identity-adjudication.md)): automatic NO_MATCH only on the five validated rules of the [hard conflict gate](../feature/identity-adjudication.md#hard-conflict-gate), with its downgrades; an identity NO_MATCH gives NO_HIT for every list type ([combination matrix](../feature/pipeline-api-and-batch.md#combination-matrix));
 - the advisory [implausible age at a dated document](../feature/identity-adjudication.md#implausible-age-at-a-dated-document-advisory) (`AGE_IMPLAUSIBLE_AT_DOCUMENT`, REVIEW, never a conclusion), read from an attached item's header date or from the earliest event the Profile's English notes date;
 - a received URL: `POST /api/pages`, the `FETCH_PAGE` job, its persons as candidates of a Case naming it by `pageIds` ([external sources](../feature/external-sources.md#received-url-source-2));
 - the [native-script name conflict](../feature/identity-adjudication.md#native-script-name-conflict) (`NATIVE_NAME_CONFLICT`: romanised names agree, Chinese-character names differ; rules out stage 3 rows 3 and 4, never a conclusion);
@@ -24,7 +24,11 @@ What the PoC must show, what is built, what is measured and on which set, what i
 | a veto on a gender stated next to the name, an age read through an anonymised form, ID digits | the values are almost never there on real material ([real material](#real-material)) |
 | reading a company and position beside a named person | the customer record has no employer field to compare it with |
 | grounding search, judgments as a source | specified, not built; their synthetic documents are generated, not run ([external sources](../feature/external-sources.md)) |
-| entity Profiles beyond REVIEW | the entity rules are not validated ([ADR-0008](../adr/0008-validation-and-deferred-capabilities.md)) |
+| a stored source Profile with versions, publisher and kind; risk categories from a page's offences | proposed with the grounding search and judgments ([external sources](../feature/external-sources.md#common-path)) |
+| the domain allowlist for search results | decided, not built; it comes with the grounding search ([external lookups](../feature/system-overview.md#external-lookups)) |
+| the target architecture's two systems (flows A and C, the cloud platform) | a plan; what the PoC has of it: [target architecture](../feature/system-overview.md#what-the-poc-has-of-it) |
+| entity Profiles beyond REVIEW | the entity rules are not validated ([decisions: validation backlog and deferred capabilities](../decisions.md#validation-backlog-and-deferred-capabilities)) |
+| authentication and authorization | the identity provider is pending ([service](#service)) |
 
 **Waiting for an owner decision** (the list of record is [open questions](open-questions.md)):
 
@@ -68,13 +72,298 @@ No target percentage or latency is committed before representative data and bank
 
 Not measured: field extraction correctness and Recall@K on real pages (need HTML samples and labelled extraction), Human Override Rate (no human workflow in the PoC), batch completion, retry recovery and latency (need representative volume; the `aml.*` metrics collect them). The [synthetic end-to-end set](#synthetic-end-to-end-set) measures field extraction on generated exports.
 
+## Requirement scorecard
+
+The system is judged by what it must do for each of its four sources ([external sources](../feature/external-sources.md)): find the right person, exclude the wrong one, get the source condition right, and state the facts right. Each measure runs through the Case output (pair result and explanation), never one component's count. No target is set before the owner agrees one. The figures are in [current evidence](#current-evidence); this table says what data each measure needs and whether it exists.
+
+| # | Source | Measure | Data it needs | Exists |
+|---|---|---|---|---|
+| 1 | Sanction / PEP lists | right person kept: true matches never NO_MATCH, share at MATCH and PROBABLE_MATCH | labelled customer × list pairs, GC-04 (PEP), GC-05 (Sanction) | no: only GC-01 to GC-03, GC-11, GC-12; no Sanction or PEP case. Synthetic: [end-to-end set](#end-results) |
+| 2 | Sanction / PEP lists | wrong person excluded: automatic MATCH precision (no different person at MATCH), NO_MATCH precision, share of different persons at LOW priority | GC-06, GC-07, labelled different-person pairs | no. Synthetic: [adversarial set](#adversarial-synthetic-set), [end-to-end set](#end-results) |
+| 3 | Sanction / PEP lists | condition right: list type and status against the export's flags | exports with the flags set | no: GC-11 and GC-12 have every flag empty. Synthetic (20% with flags): [chain stages](#chain-stages-the-stage-3-table-deciding) |
+| 4 | judgments | right person found: labelled defendants read as persons with name and stage, end to end | annotated judgments | yes (gold labels outside the repo) |
+| 5 | judgments | condition right: unanimous-vote stage precision and coverage on court sets | measured stage sets | yes ([stage model training](model-training.md#stage-readers)). Synthetic: [chain stages](#chain-stages-the-stage-3-table-deciding) |
+| 6 | judgments | wrong person excluded under redacted names: same-surname others not raised above REVIEW LOW / NORMAL | labelled customer × judgment pairs | no. Synthetic (a court text attached to a Profile): [end-to-end set](#end-results); masked judgments generated, not run |
+| 7 | URL page | page read: share of pages whose main text holds every labelled person's sentences | annotated news and press-release pages with their URLs | partly: texts annotated, the fetch path built (`POST /api/pages`) but not measured on them. Synthetic: [received pages](#external-sources), [matched against the customer](#received-url-matched-against-the-customer) |
+| 8 | URL page | facts right: persons, events and stated age, birth date and gender next to a name, against gold | annotated news and press releases | partly: persons and events yes ([news model training](model-training.md#news-models)); what stands beside a name is counted on [real material](#real-material), not labelled per value. Synthetic: [chain stages](#chain-stages-the-stage-3-table-deciding), [received pages](#received-url-matched-against-the-customer) |
+| 9 | URL page | condition right: stage of the matched person; non-suspects raise nothing | measured stage sets, non-suspect persons | yes. Synthetic: [chain stages](#chain-stages-the-stage-3-table-deciding), [received pages](#received-url-matched-against-the-customer) |
+| 10 | grounding search | right person found: share of labelled customers whose known adverse page is among the kept, fetched results | labelled customers with known pages; a search provider | no. Synthetic result sets generated, not run (path not built) |
+| 11 | grounding search | wrong person excluded: same-name others among the results not raised above REVIEW NORMAL | the same, with same-name pages labelled | no. Synthetic same-name results generated, not run |
+| 12 | all | decision reproducible and explained: every validated Golden Case reproduced; every item and veto has a catalog code; a re-score of stored revisions is identical | Golden Cases, stored revisions | data yes; the re-score test is proposed, not built |
+
+## Golden Cases
+
+Fixed, versioned regression scenarios in `samples/golden`, one folder per case with its inputs and `expected.yaml`. GC-11 and GC-12 are anonymized real cases (`.txt` export); GC-01 to GC-03 are synthetic (fictional data built from the scenario) until the real case is supplied. Validated Golden Cases are authoritative: when a policy or spec disagrees with one, the policy is changed. A case's expected result changes only through a new, business-approved case version. The scenarios are design test cases, not legal findings; logs and public documents carry no unnecessary personal identifiers from them.
+
+### Summary
+
+| ID | Scenario | Expected system result | Human outcome (label) |
+|---|---|---|---|
+| GC-01 | Same name, impossible age/role | NO_MATCH | Not matched |
+| GC-02 | Fraud HIT, identity insufficient | REVIEW | Human NO_MATCH |
+| GC-03 | Multilingual strong partial match, active wanted list | PROBABLE_MATCH / REVIEW | Human MATCH |
+| GC-04 | PEP or RCA | Pending | Pending |
+| GC-05 | Sanction | Pending | Pending |
+| GC-06 | Full DOB hard conflict | Pending | Pending |
+| GC-07 | Highly similar but final NO_MATCH | Pending | Pending |
+| GC-08 | Source update reverses result | Pending | Pending |
+| GC-09 | Foreign PEP, non-Taiwanese customer, insufficient data (Article 22 ①) | REVIEW, recommendation ON_LIST | Pending |
+| GC-10 | Same person, adverse news unrelated to ML/TF/PF (Article 22 ②) | recommendation NOT_ON_LIST for that condition | Pending |
+| GC-11 | Taiwanese customer on adverse media, year-only DOB | PROBABLE_MATCH / REVIEW | Human MATCH |
+| GC-12 | Related party with a common name, no comparable identifiers | REVIEW | Human UNRESOLVED; senior approver NOT_ON_LIST |
+
+### GC-01: Same name with impossible age/role
+
+Synthetic: [samples/golden/GC-01](../../samples/golden/GC-01/expected.yaml).
+
+**Conditions.**
+
+- multiple alias rows point to two unique Profiles;
+- name, gender and nationality provide weak-to-medium support;
+- an explicitly attributed adult corporate role occurred when the customer was approximately five to six years old.
+
+**Expected processing.**
+
+- deduplicate by Profile ID;
+- preserve name support once within the NAME group;
+- create `IMPOSSIBLE_AGE_AT_REPORTED_EVENT` from dated role evidence;
+- system result: `NO_MATCH`;
+- source classifications remain independent.
+
+**Regression assertions.**
+
+- must not count alias rows as separate people;
+- must not let several weak agreements offset the hard conflict;
+- must not convert source Financial Crime into customer identity.
+
+### GC-02: Fraud condition HIT, insufficient identity evidence
+
+Synthetic: [samples/golden/GC-02](../../samples/golden/GC-02/expected.yaml).
+
+**Conditions.**
+
+- exact local-language name and same nationality;
+- source keyword explicitly contains Fraud and Tax Evasion;
+- no Profile DOB, document, address, contact or comparable employment identifier;
+- event timing is plausible, not contradictory;
+- legacy case says confirmed non-match without detailed evidence.
+
+**Expected processing.**
+
+- source condition: `conditionType: ADVERSE_MEDIA`, `HIT`, `riskCategories: [FRAUD, TAX_EVASION]`;
+- system identity decision: `REVIEW`;
+- imported decision: `NO_MATCH`, `independentlyVerified=false`;
+- the documented human outcome (NO_MATCH) is a label for measurement; the system result stays REVIEW.
+
+**Regression assertions.**
+
+- Fraud HIT must not force identity MATCH;
+- temporal plausibility must not count as proof;
+- legacy decision must not masquerade as system output.
+
+### GC-03: Multilingual probable match on official wanted list
+
+Synthetic: [samples/golden/GC-03](../../samples/golden/GC-03/expected.yaml).
+
+**Conditions.**
+
+- Vietnamese name with and without diacritics normalizes consistently;
+- gender, nationality and birth year agree;
+- Profile contains year-only DOB;
+- customer resides in Taiwan while the source has a Vietnam address;
+- source is an active official wanted list;
+- legacy/human review confirms a match.
+
+**Expected processing.**
+
+- two name hits deduplicate to one Profile;
+- DOB comparison is `BIRTH_YEAR_MATCH_FULL_DATE_NOT_COMPARABLE`;
+- cross-country addresses form a soft difference, not hard exclusion;
+- system identity result: `PROBABLE_MATCH`, externally `REVIEW`;
+- source condition: `conditionType: OFFICIAL_WANTED_LIST`, `status: HIT`, `legalStage: WANTED`;
+- human decision: `MATCH`;
+- final disposition: `ON_LIST`, based on the human decision.
+
+**Regression assertions.**
+
+- do not treat different current/source addresses as automatic NO_MATCH;
+- do not claim full-date agreement;
+- do not describe wanted status as conviction.
+
+### GC-11: Taiwanese customer on adverse media with year-only DOB
+
+Real case, anonymized: [samples/golden/GC-11](../../samples/golden/GC-11/expected.yaml).
+
+**Conditions.**
+
+- customer: Taiwanese man, a three-character local name and its English romanization, full DOB, national ID, occupation wholesale and retail, address written with the pre-2010 county name and full-width digits;
+- two candidate rows (the name in traditional and in simplified script), both pointing to the same Profile;
+- Profile: Taiwanese man, original-script names with one-character variants of the surname and of a given name, romanizations spelled otherwise than the customer's English name, two birth years (1973 and 1972), no document, no address, category SIP / Financial Crime;
+- attached news: a bank branch manager colluding with a fraud ring; the snippet does not state indictment or judgment;
+- the case already carries legacy manual results (符合, 確認後符合).
+
+**Expected processing.**
+
+- one hit after deduplication;
+- list type ADVERSE_MEDIA by category mapping, `riskCategories: [FINANCIAL_CRIME]`;
+- name, gender and nationality agree as hit prerequisites;
+- DOB: 1973 agrees at YEAR precision; 1972 is recorded as `PROFILE_MULTIPLE_DOB`, not as a conflict;
+- no document, employment or address on the Profile side;
+- stage 3 row 4: `PROBABLE_MATCH`, externally REVIEW, with `NO_BILATERAL_DIRECT_IDENTIFIER`;
+- Article 22 ① not applicable (both Taiwanese); `amlRelevance` stays UNCERTAIN until the reviewer sets it;
+- region relevance and judgment lookup are triggered;
+- legacy results stored as ImportedDecision only;
+- human decision: `MATCH`; final disposition: `ON_LIST`.
+
+**Regression assertions.**
+
+- two rows must not become two hits;
+- legacy 符合 must not become evidence or a SystemDecision;
+- a second Profile birth year must not create a conflict, and a year match must not be reported as a full-date match;
+- the news job title must not be compared with the customer's occupation as structured evidence;
+- fraud must not be treated as unrelated to money laundering.
+
+### GC-12: Related party with a common name and no comparable identifiers
+
+Real case, anonymized; business label 無法判斷: [samples/golden/GC-12](../../samples/golden/GC-12/expected.yaml).
+
+**Conditions.**
+
+- screened subject: the account holder's legal representative (related party), a very common three-character name, full DOB, Taiwanese, no gender field, no document, an ID-shaped reference number, two addresses plus a postal-code-only line;
+- Profile: Taiwanese man of the same name, no DOB, no document, residence country only; related Profiles for an employer company and a wife; categories SIP / Financial Crime and Tax Crime; notes say he ran a nursing home and was indicted with six others;
+- attached news: indictment of seven people; the headline's 18-year sentencing request is for another couple; the subject is named among the others;
+- business outcome: 無法判斷, a grey area where identity cannot be decided; the legacy 理由 text 確認後不符合 is imported only and is not the identity outcome.
+
+**Expected processing.**
+
+- comparisons use the related party's own data; the account holder's data, when supplied, is case context only and changes no identity result;
+- list type ADVERSE_MEDIA, `riskCategories: [FINANCIAL_CRIME, TAX_CRIME]`, `legalStage: INDICTED`;
+- name and nationality agree; gender is SUBJECT_MISSING; nothing else is comparable;
+- stage 3 row 6: `REVIEW` with `NO_NON_PREREQUISITE_SUPPORT` and `NO_BILATERAL_DIRECT_IDENTIFIER`;
+- judgment lookup not required: the article names the person exactly and reports only indictment and sentencing requests;
+- the reviewer cannot resolve identity: `UNRESOLVED` with pending checks (company registry, cross-check platform, asking the customer), Article 22 ③ escalation;
+- the senior approver selects `NOT_ON_LIST` (confirmed by business); identity stays unresolved.
+
+**Regression assertions.**
+
+- the reference number must not become a document;
+- a common-name exact match must add no support;
+- the other couple's sentencing request must not be attributed to the subject;
+- `NOT_ON_LIST` must not be reported as a different person.
+
+### Cross-case regression rules
+
+- retrieval score is never identity probability;
+- aliases do not multiply risk;
+- source HIT and identity decision remain separate;
+- every system decision identifies evidence and decision lineage;
+- incomplete data remains visible.
+
+### Validation backlog
+
+GC-04 to GC-10 ([decisions: validation backlog and deferred capabilities](../decisions.md#validation-backlog-and-deferred-capabilities)); the gate each one blocks is in [delivery gates](#delivery-gates):
+
+- GC-04 PEP/RCA
+- GC-05 Sanction
+- GC-06 full DOB conflict (the rule concludes NO_MATCH more than two years apart; GC-06 checks it, and a different person born within two years shows its cost)
+- GC-07 highly similar final NO_MATCH
+- GC-08 source update result reversal
+- GC-09 Article 22 ① foreign PEP presumption
+- GC-10 Article 22 ② unrelated adverse news
+
+GC-11 and GC-12 are validated with real data and are not part of the backlog.
+
+```yaml
+designStatus: EXTENSION_POINT_RESERVED
+validationStatus: PENDING_REAL_CASE
+releaseImpact: NON_BLOCKING_FOR_POC_PHASE_1
+productionImpact: BLOCKING_FOR_RELEVANT_AUTO_DECISION
+```
+
+These are non-blocking for core Phase 1 development but block claims of validated automatic decisions in their respective areas.
+
+### Augmented cases
+
+Rules without a Golden Case are exercised by augmented cases: one controlled change to a Golden Case, run end to end through the reader and the analyzer ([AugmentedCaseTests](../../tests/Aml.Tests/GoldenCases/AugmentedCaseTests.cs)). The base folder is copied and never modified.
+
+They are not Golden Cases:
+
+- not authoritative: their expected values follow the current policy and change with it;
+- no human label, so they stay out of the [Golden Case results](#golden-case-results);
+- they cannot validate a hard-conflict rule, which becomes an automatic NO_MATCH only on a validated real case or the user's decision ([hard conflict gate](../feature/identity-adjudication.md#hard-conflict-gate));
+- a real case for the same rule replaces the augmented one.
+
+Changes use the samples' dummy values (`A123456789`, `A223456788` failing the checksum on purpose); no real identifier is introduced. Employment and relatives are not in the bank export, so those cases add them to the subject after reading.
+
+| ID | Base | Change | Rule | Expected |
+|---|---|---|---|---|
+| AUG-01-01 | GC-01 | customer DOB 1985 → 1972 (18 when named chairman in 1990) | `IMPOSSIBLE_ROLE_AT_REPORTED_EVENT` | fires, REVIEW (not NO_MATCH); Case IN_REVIEW |
+| AUG-01-02 | GC-01 | customer DOB 1985 → 1977/3/18 (13 as chairman, 14 as general manager) | `MinimumRoleAge` boundary | chairman NO_MATCH; general manager no conflict, row 6 REVIEW; Case IN_REVIEW |
+| AUG-01-03 | GC-01 | customer DOB 1985 → 1960 | plausible age | no hard conflict, row 6 REVIEW on both Profiles |
+| AUG-01-04 | GC-01 | chairman from 1990 (year only) | `SOURCE_QUALITY_DOWNGRADE` | REVIEW; the other Profile stays NO_MATCH |
+| AUG-02-01 | GC-02 | Profile DOB 1975/9 | month-precision DOB agreement | PARTIAL, MEDIUM support, row 4 PROBABLE_MATCH, still no direct identifier |
+| AUG-02-02 | GC-02 | Profile DOB 1980 | `DOB_CONFLICT` (more than two years off at year precision) | stage 1 NO_MATCH, not FULL_DOB_CONFLICT |
+| AUG-02-03 | GC-02 | news states 林美玲（49歲） | stated age compatible | `AGE_COMPATIBLE_AT_REPORT`, neutral, row 6 unchanged |
+| AUG-02-04 | GC-02 | news states 林美玲（30歲） | `AGE_DIFFERENCE_AT_REPORT`, `STATED_DOB_CONFLICT` | stage 1 NO_MATCH: the only stated value is more than two years off and the Profile has no DOB |
+| AUG-02-05 | GC-02 | news 分案偵辦 → 起訴 | legal stage | INDICTED; `amlRelevance` stays UNCERTAIN |
+| AUG-02-06 | GC-02 | keyword Money Laundering added | keyword risk category | `MONEY_LAUNDERING` added to risk categories |
+| AUG-02-07 | GC-02 | SIP subcategory Fraud → Gambling | `UNMAPPED_CATEGORY` | UNKNOWN, `SOURCE_CONDITION_UNKNOWN`, REVIEW; relevance checks stay open |
+| AUG-02-08 | GC-02 | Profile names 林美齡 / Lin Mei-Lin | near name | NAME PARTIAL `NOT_IDENTICAL_AFTER_NORMALIZATION`, row 6 REVIEW |
+| AUG-02-09 | GC-02 | news: 法院一審判處林美玲有期徒刑 | judgment naming the person | legal stage CONVICTED |
+| AUG-02-10 | GC-02 | news: indicted, a co-defendant sentenced | judgment attribution | INDICTED; the co-defendant's sentence is not the subject's |
+| AUG-02-11 | GC-02 | news states 林美玲（四十九歲） | Chinese-numeral stated age | `AGE_COMPATIBLE_AT_REPORT` |
+| AUG-02-12 | GC-02 | customer DOB written 1975年9月2日 | unparseable value | `UNPARSEABLE:出生日期`, DOB SUBJECT_MISSING |
+| AUG-02-13 | GC-02 | category Adverse Media, no keywords, news on drunk driving | Article 22 ② | UNRELATED, set aside, NOT_ON_LIST; identity unchanged |
+| AUG-02-14 | GC-02 | news adds 酒駕 to the fraud report | predicate offence | stays UNCERTAIN |
+| AUG-02-15 | GC-02 | news states 林美玲（女，民國64年9月2日生） | news birth date agrees | `NEWS_BIRTH_DATE_AGREES`, MEDIUM support, row 5 REVIEW (GC-02 is row 6); still no direct identifier |
+| AUG-02-16 | GC-02 | news states a birth date of 民國70年1月1日 | `NEWS_BIRTH_DATE_DIFFERENCE`, `STATED_DOB_CONFLICT` | stage 1 NO_MATCH, NO_HIT (1981-01-01 is more than two years from 1975-09-02, the Profile has no DOB); the explanation summary names 新聞所載出生日期 under 衝突 |
+| AUG-02-17 | GC-02 | Profile DOB 1975/9/2 and the news states the same date | one fact told twice | news NEUTRAL; row 4 PROBABLE_MATCH, not row 3 |
+| AUG-02-18 | GC-02 | Profile DOB 1975/9/2, the news states 民國70年1月1日 | two sources disagree | news NEUTRAL, UNCERTAIN; row 4 unchanged; `ATTACHED_NEWS_DISAGREES_WITH_PROFILE`, priority NORMAL, the summary says 來源不一致 |
+| AUG-02-19 | GC-02 | news states 林美玲（男）, the Profile's gender agrees | two sources disagree | `NEWS_GENDER_DIFFERENCE` shown, NEUTRAL; row 6 unchanged; `ATTACHED_NEWS_DISAGREES_WITH_PROFILE`, priority stays LOW |
+| AUG-02-20 | GC-02 | same national ID on both sides, the news states 民國70年1月1日 | document outranks news | row 2 PROBABLE_MATCH, `NEWS_BIRTH_DATE_DIFFERENCE` alongside |
+| AUG-02-21 | GC-02 | news opens with a judgment's party block: name, gender and birth date on one line, ID number and residence on the next two | party lines | as AUG-02-15: MEDIUM support, row 5; the ID number in the news is not compared (DOCUMENT stays PROFILE_MISSING) |
+| AUG-02-22 | GC-02 | news holds a two-defendant judgment: 提起公訴, then an order sentencing one and acquitting the other | judgment order | the Profile person's own outcome: CONVICTED when the order sentences them, ACQUITTED when it acquits them, whatever it says of the co-defendant |
+| AUG-03-01 | GC-03 | Profile category → Politically Exposed Person (both sides Vietnamese) | Article 22 ① | ON_LIST presumption, identity unchanged |
+| AUG-03-02 | GC-03 | as AUG-03-01, customer nationality removed | Article 22 ① nationality missing | no recommendation, `CONFIRM_NATIONALITY` pending |
+| AUG-03-03 | GC-03 | Profile category → Politically Exposed Person / Former PEP | former PEP | `FORMER_PEP`, ON_LIST presumption kept |
+| AUG-03-04 | GC-03 | as AUG-03-01, customer nationality → Taiwan | Article 22 ① not applicable | nationality conflict, row 5 REVIEW, no recommendation, no `CONFIRM_NATIONALITY` |
+| AUG-03-05 | GC-03 | as AUG-03-01, Profile DOB removed | PEP identity check | `IDENTITY_CHECK` pending |
+| AUG-03-06 | GC-03 | Profile category → Relative or Close Associate | RCA | `RCA_UNCONFIRMED`, REVIEW, no presumption |
+| AUG-03-07 | GC-03 | Profile category → Sanctions Lists, active named measure | sanction measure | Sanction HIT with program and jurisdiction, REVIEW, HIGH priority |
+| AUG-03-08 | GC-03 | as AUG-03-07, measure status Delisted | `SANCTION_MEASURE_NOT_CONFIRMED` | UNKNOWN, `SOURCE_CONDITION_UNKNOWN`, REVIEW |
+| AUG-03-09 | GC-03 | wanted list status Removed | inactive official list | OTHER_OFFICIAL_LIST, legal stage not WANTED |
+| AUG-03-10 | GC-03 | address block country Taiwan → Viet Nam | `FIELD_CONFLICT` | finding recorded; field and text both kept |
+| AUG-03-11 | GC-03 | candidate row PEP flag 是, 黑名單 and 負面新聞 否 | flags first | PEP HIT by FLAG with `FLAG_CATEGORY_CONFLICT`; NO gives NOT_HIT; ① ON_LIST |
+| AUG-03-12 | GC-03 | every flag 否 | explicit NO | all NOT_HIT, NOT_APPLICABLE |
+| AUG-03-13 | GC-03 | PEP flag 待確認 | `FLAG_UNPARSEABLE` | UNKNOWN |
+| AUG-03-14 | GC-03 | 黑名單 flag 是 | blacklist type from source fields | OFFICIAL_WANTED_LIST, WANTED |
+| AUG-03-15 | GC-03 | customer and Profile supplied as HTML pages | HTML reader | same result as the export; raw pages hashed |
+| AUG-03-16 | GC-03 | case table as HTML with flag checkboxes | checkbox flags | PEP HIT by FLAG; unchecked Is RCA? is NO |
+| AUG-11-01 | GC-11 | Profile ID table with the customer's national ID | document agreement | UNIQUE support, row 2 PROBABLE_MATCH |
+| AUG-11-02 | GC-11 | Profile national ID with another number | `DOCUMENT_IDENTITY_CONFLICT` | row 1 REVIEW |
+| AUG-11-03 | GC-11 | Profile passport only | document not comparable | UNCERTAIN `NOT_COMPARABLE`; row 4 PROBABLE_MATCH unchanged (a document of another type or country does not block row 4) |
+| AUG-11-04 | GC-11 | Profile DOB 1973 → 1973/6/12 | full DOB agreement | HIGH support, row 4, direct identifier present |
+| AUG-11-05 | GC-11 | Profile DOB 1973 → 1973/8/1 | `DOB_AGREES_WITHIN_TOLERANCE` (a different full date under two years from the customer's) | LOW support, row 4 PROBABLE_MATCH |
+| AUG-11-06 | GC-11 | Profile deceased, died 1970 | `DEATH_BEFORE_CUSTOMER_BIRTH` | fires, REVIEW, Case IN_REVIEW |
+| AUG-11-07 | GC-11 | Profile address = customer address in current form | structured address | `SAME_ADDRESS_NO_PERIOD`, never support, row 4 unchanged |
+| AUG-11-08 | GC-11 | full DOB plus the same company with overlapping periods | employment support | row 3 PROBABLE_MATCH |
+| AUG-11-09 | GC-11 | an image file and an unrecognised `.txt` holding page source | attachment inventory | `UNSUPPORTED_ATTACHMENT` for both |
+| AUG-11-10 | GC-11 | 客戶檢核處理紀錄 table appended to 案件資訊 | legacy processing record | ImportedDecision only; no extra candidate row |
+| AUG-11-11 | GC-11 | as AUG-11-10, free text after the table | record boundary | `LEGACY_RECORD_BOUNDARY_UNCLEAR` |
+| AUG-11-12 | GC-11 | customer type 法人 with a related-party file (one person, one company), Profile record type Entity naming a director | legal person's senior managers | same name: `ENTITY_SENIOR_MANAGER_AGREEMENT`, row 5 REVIEW, priority NORMAL; another name: `NON_PERSON_SUBJECT_REVIEW`, priority LOW |
+| AUG-12-01 | GC-12 | subject's spouse named as on the Profile | relationship support | MEDIUM support, row 5 REVIEW |
+| AUG-12-02 | GC-12 | subject employer = Profile employer, undated | employment without period | UNCERTAIN, row 6 |
+| AUG-12-03 | GC-12 | Profile record type Entity | `NON_PERSON_SUBJECT_REVIEW` | REVIEW |
+| AUG-12-04 | GC-12 | Profile 其他識別碼 with the related party's reference number | OTHER_IDENTIFIER | LOW support, never DOCUMENT, row 5 REVIEW |
+| AUG-12-05 | GC-12 | none | 2026-10-14 ruling | `ART22_RULING_20261014_MAY_APPLY`, recommendation NONE |
+
 ## Current evidence
 
 Every figure below is pinned by a test (`tests/Aml.Tests/GoldenCases`, `tests/Aml.Tests/Synthetic`) except the [real material](#real-material), which is measured outside the repository on data that stays outside it.
 
 ### Golden Case results
 
-`tests/Aml.Tests/GoldenCases/GoldenMetricsTests` computes these over the Golden Cases in `samples/golden` (GC-01 to GC-03 synthetic, GC-11 and GC-12 anonymized real; six pairs). The comparison-cell rates come from `AnalysisQuality.Of`, the function that computes the data quality stored with every revision. Augmented cases are excluded. Five cases are too few for any rate to mean more than "the rules reproduce the cases".
+`tests/Aml.Tests/GoldenCases/GoldenMetricsTests` computes these over the five [Golden Cases](#golden-cases) (six pairs). The comparison-cell rates come from `AnalysisQuality.Of`, the function that computes the data quality stored with every revision. Augmented cases are excluded. Five cases are too few for any rate to mean more than "the rules reproduce the cases".
 
 | Metric | Value | Note |
 |---|---|---|
@@ -128,7 +417,7 @@ Measured with the rules only, outside the repository, counts only; not re-run by
 - a company and position beside a named person: 12% of pages overall, 24% of financial-crime reports (not read: the customer record has no employer field);
 - the publication-date forms of two outlets are not read.
 
-**What follows.** The stated-value rule (`STATED_DOB_CONFLICT`) rarely fires on this material. A veto on a stated gender, an age through an anonymised form and ID digits are not built; the Profile's own gender field concludes (`GENDER_CONFLICT`), but how often a list's gender field is wrong is not measured on real labelled Cases. Automatic MATCH is not enabled: the candidate condition (document number, type and issuing country all present and agreeing) gave 0 wrong on the [adversarial set](#adversarial-synthetic-set), and taking a missing country as agreement gave 10 wrong. The advisory age hint is unmeasured on real Cases. No real labelled Cases are available beyond their shape ([real-shape set](#real-shape-synthetic-set)).
+**What follows.** The stated-value rule (`STATED_DOB_CONFLICT`) rarely fires on this material, and the vetoes it would need beside it are not built ([state](#state)). Not measured on real labelled Cases: how often a list's own gender field is wrong (`GENDER_CONFLICT` concludes on it), and the advisory age hint. No real labelled Cases are available beyond their shape ([real-shape set](#real-shape-synthetic-set)); automatic MATCH is measured on the [adversarial set](#adversarial-synthetic-set) only.
 
 ### Synthetic end-to-end set
 
@@ -136,7 +425,7 @@ Six golden pairs cannot say how often the system concludes, so the system is als
 
 **What it can and cannot show.** It finds logic holes (a rule that mis-decides a pair that is plainly the same or another person), reader holes (a form the readers do not ingest), and compares thresholds under the stated assumptions. Its precisions are not evidence for release: the chance agreements of strangers and the completeness of records are assumptions, not measured, and real labelled pairs are still needed before any switch gate. The texts are templates written for this set (no sentence copied from a real document), so a reader that reads them proves no more than that it reads these forms.
 
-**Unit of truth.** Each candidate of a Case has: identity (same person or another), the source condition (list type, whether it holds, the legal stage the record tells), and so the expected cell of the combination matrix: NOT_APPLICABLE when the condition does not hold, NO_HIT for another person, HIT for the customer. An automatic end result is right when it equals that cell.
+**Unit of truth.** Each candidate of a Case has: identity (same person or another), the source condition (list type, whether it holds, the legal stage the record tells), and so the expected cell of the [combination matrix](../feature/pipeline-api-and-batch.md#combination-matrix). An automatic end result is right when it equals that cell.
 
 #### Assumptions
 
@@ -197,8 +486,15 @@ Legal stages, equally often: news ALLEGED, INDICTED, CONVICTED, ACQUITTED; press
 | candidate | 359/359 found, one hit per Profile, rows folded |
 | source condition | 350/359 right; 9 UNKNOWN (delisted sanctions, which the spec never makes NOT_HIT); 0 wrong |
 | legal stage | 224/224 right: wanted list 36/36, judgments 26/26, news 73/73, press release 60/60, court release 29/29 |
-| identity | NO_MATCH 126 (all another person: 80 by the DOB conflict, 4 by the role veto (`IMPOSSIBLE_AGE_AT_REPORTED_EVENT` at a PEP role), 34 by a stated age or birth date more than two years off, `STATED_DOB_CONFLICT`: ages 26, birth dates 8; 8 by the Profile's gender opposite to the customer's, `GENDER_CONFLICT` (row 6 without it: 5, row 5: 3); 81 pairs carry a DOB conflict, 53 `DOB_CONFLICT` and 28 `FULL_DOB_CONFLICT`, one of them closed first by the role veto), PROBABLE_MATCH 57 (51 same person), REVIEW 176; no wrong automatic decision |
+| identity | NO_MATCH 126 (all another person, by the vetoes below), PROBABLE_MATCH 57 (51 same person), REVIEW 176; no wrong automatic decision |
 | pair result | 126/359 concluded without a reviewer: 121 right, 5 NO_HIT on a delisted sanction of another person whose truth cell is NOT_APPLICABLE |
+
+The 126 identity NO_MATCHes:
+
+- 80 by the DOB conflict; 81 pairs carry one, 53 `DOB_CONFLICT` and 28 `FULL_DOB_CONFLICT`, one of them closed first by the role veto;
+- 4 by the role veto (`IMPOSSIBLE_AGE_AT_REPORTED_EVENT` at a PEP role);
+- 34 by a stated age or birth date more than two years off, `STATED_DOB_CONFLICT`: ages 26, birth dates 8;
+- 8 by the Profile's gender opposite to the customer's, `GENDER_CONFLICT` (row 6 without it: 5, row 5: 3).
 
 The court-release template writes no case number, which a real court release opens with (the form `RulingForm` knows a release by), so it is read as a report; news reports write the same sentence without one, and the reader is built for that form ([stage from attached news](../feature/watchlist-and-adverse-information.md#stage-from-attached-news)).
 
@@ -320,7 +616,7 @@ For the first 20 Cases' customers, `SyntheticCaseGenerator.External` writes the 
 | right person found: customers as victim or witness a candidate | 8/8 | 8/8 |
 | wrong person excluded: other persons, another name, never a pair | 27/27 (19 not read after 同案的, 8 by name) | 27/27 (by name) |
 | other persons with the customer's very name, a candidate | 25 (24 strangers, 1 page naming the customer twice) | 25 |
-| condition right / stage right | 61/65 / 57/57 (the 4 witnesses `HIT`: 證人 concludes nothing, and the indictment in the witness's own sentence is read for the name; the pair stays `REVIEW`) | 61/65 / 57/57 |
+| condition right / stage right | 61/65 / 57/57 (the 4 witnesses `HIT`, below; the pair stays `REVIEW`) | 61/65 / 57/57 |
 | pairs carrying a comparable stated age | 19/24 age pairs (the 5 undated: `AGE_NOT_COMPARABLE`) | same |
 | pairs decided, all right | 14/65 (the 4 victims `NOT_APPLICABLE`; 10 strangers `NO_HIT` by `STATED_DOB_CONFLICT`) | 14/65 |
 | customers concluded NO_MATCH | 0 | 0 |
@@ -328,13 +624,15 @@ For the first 20 Cases' customers, `SyntheticCaseGenerator.External` writes the 
 
 The [two-year conflict on stated values](../feature/identity-adjudication.md#two-year-conflict-on-stated-values) concludes 10 strangers NO_MATCH (`STATED_DOB_CONFLICT`): the 4 birth dates stated 3 to 15 years from the customer's and the 6 dated ages more than 2 off; none of them a customer.
 
-Of the 51 pairs left in REVIEW, the 4 customers named as witnesses wait on the condition (their condition is `HIT` though the truth is a witness: 證人 concludes nothing, [external sources](../feature/external-sources.md#matched-against-the-customer)). The other 47 wait on identity: a page has no field beside the name, so nothing beyond it is comparable (row 6, `NO_NON_PREREQUISITE_SUPPORT`: customers 28, strangers 15). Birth dates: the customer's own agrees (row 5, `PARTIAL_SUPPORT_ONLY`: 4); a stranger's within a year is neutral (`PAGE_BIRTH_DATE_WITHIN_TOLERANCE`: 4, row 6), where attached news would keep the difference. Ages, at the publication date: the customer's 5 `AGE_COMPATIBLE_AT_REPORT` (no support, row 6), the near strangers' 8 compatible too (within ±2, row 6); the 5 undated pages' ages (customers 3, far strangers 2) are recorded, `AGE_NOT_COMPARABLE`, and conclude nothing. The 15 strangers' row 6: 8 near ages, 4 near birth dates, 2 undated ages, 1 page naming the customer twice. Within two years a page value stays neutral because agreement would be wrong here (measured only): taking a dated age as a birth-year field under the Profile DOB rule, agreement included, makes the 8 near strangers and the 5 customers agree, and the 4 near birth dates would agree too: 12 strangers raised wrongly (within two years, as built into the set). The score band (news factor for both sides) vetoes the same 10 (NO_MATCH) and leaves every other pair in REVIEW (+9 at most, the prerequisites not all EXACT). The news models change no decision: the persons only they read are other persons, excluded by name.
+Of the 51 pairs left in REVIEW, the 4 customers named as witnesses wait on the condition: it is `HIT` though the truth is a witness, because 證人 concludes nothing and the indictment in the witness's own sentence is read for the name ([external sources](../feature/external-sources.md#matched-against-the-customer)). The other 47 wait on identity: a page has no field beside the name, so nothing beyond it is comparable (row 6, `NO_NON_PREREQUISITE_SUPPORT`: customers 28, strangers 15). Birth dates: the customer's own agrees (row 5, `PARTIAL_SUPPORT_ONLY`: 4); a stranger's within a year is neutral (`PAGE_BIRTH_DATE_WITHIN_TOLERANCE`: 4, row 6), where attached news would keep the difference. Ages, at the publication date: the customer's 5 `AGE_COMPATIBLE_AT_REPORT` (no support, row 6), the near strangers' 8 compatible too (within ±2, row 6); the 5 undated pages' ages (customers 3, far strangers 2) are recorded, `AGE_NOT_COMPARABLE`, and conclude nothing. The 15 strangers' row 6: 8 near ages, 4 near birth dates, 2 undated ages, 1 page naming the customer twice.
+
+Why a page value within two years stays neutral (measured only): taking a dated age as a birth-year field under the Profile DOB rule, agreement included, makes the 8 near strangers and the 5 customers agree, and the 4 near birth dates would agree too: 12 strangers raised wrongly (within two years, as built into the set). The score band (news factor for both sides) vetoes the same 10 (NO_MATCH) and leaves every other pair in REVIEW (+9 at most, the prerequisites not all EXACT). The news models change no decision: the persons only they read are other persons, excluded by name.
 
 ### Adversarial synthetic set
 
-A wrong conclusion is very costly, so an automatic MATCH may be proposed only on direct evidence and only after its wrong-MATCH risk is measured on data that holds the failure modes. The [end-to-end set](#synthetic-end-to-end-set) holds none of them: no stranger shares a document number, a type or country mismatch, a placeholder date, a twin or a relative. `SyntheticCaseGenerator.Adversarial` (seed 20261129, its own Cases) builds them: one invented customer and one Sanction Profile (Active, flags empty, the condition holds) per Case, written as the bank's `.txt` export (customer 證件種類, 發照地, 證件號碼, contact address; list 性別, 日期, 國家資料, 地址, 身分證明 with 類型, 號碼, 國家), truth by construction. `AdversarialSetTests` runs them through `TxtCaseReader` and `CaseAnalyzer` and pins every count below; expected values follow from the construction and the stated rules. 335 Cases, 115 of them the customer; every field read right, every pair found, every condition HIT.
+Automatic MATCH may be proposed only once its wrong-MATCH risk is measured on data that holds the failure modes ([scoring rule](../feature/scoring-rule.md#candidate-match-condition-b)). The [end-to-end set](#synthetic-end-to-end-set) holds none of them: no stranger shares a document number, a type or country mismatch, a placeholder date, a twin or a relative. `SyntheticCaseGenerator.Adversarial` (seed 20261129, its own Cases) builds them: one invented customer and one Sanction Profile (Active, flags empty, the condition holds) per Case, written as the bank's `.txt` export (customer 證件種類, 發照地, 證件號碼, contact address; list 性別, 日期, 國家資料, 地址, 身分證明 with 類型, 號碼, 國家), truth by construction. `AdversarialSetTests` runs them through `TxtCaseReader` and `CaseAnalyzer` and pins every count below; expected values follow from the construction and the stated rules. 335 Cases, 115 of them the customer; every field read right, every pair found, every condition HIT.
 
-It measures the candidate MATCH rule **B′** ([scoring rule](../feature/scoring-rule.md#candidate-match-condition-b), measurement only, `DocumentMatch` in the test project): a list document agrees with the customer's in number, type and a known, equal issuing country; the name EXACT (after the product's folding) or the same reading across romanisations; no hard conflict or downgrade; no evidence group in conflict (birth date, gender, nationality, stated values, document); a Person record; nothing `MODEL_READ`. **B** drops the type and country requirement; **B′∅** also accepts a document with no issuing country on either side. **B″** is B′ and a list birth date agreeing with the customer's: **B″-exact** at the list's own precision with no tolerance (full date equal, or a year-only list value equal to the birth year), a list 1 January read as its year only (detected as a full date with month 1 and day 1); **B″-tol** the product's DOB support, `DOB_AGREES_WITHIN_TOLERANCE` (two years) included.
+It measures the candidate MATCH rules B, **B′**, B′∅, **B″-exact** and **B″-tol** as the [scoring rule](../feature/scoring-rule.md#candidate-match-condition-b) defines them (measurement only, `DocumentMatch` in the test project).
 
 The kinds fall in two groups. **Realistic**: what real lists and customer records show. **Theoretical limit**: built to probe the rules, not expected in real data; reported only as what a rule cannot see, never in a wrong-MATCH rate. The values follow the formats as general knowledge describes them, unverified against an official source: a Taiwan national ID is a letter, a gender digit 1 or 2, seven digits and a check digit, issued once for life (every national ID here passes that check; a stranger's near number is another valid ID, a customer's typo on the list fails the check, as an entry error would); a Taiwan passport number is nine digits and a renewal gives a new one; a Japanese passport number is two letters and seven digits. The end-to-end set's national IDs are not check-digit valid; no rule reads the check digit, so nothing it measures depends on it.
 
@@ -429,25 +727,6 @@ It tests reading, not a rate: the forms and counts are chosen. The legal-stage c
 
 PROBABLE_MATCH lost (row 4 to row 5): rightly 8 (the 2 Wade-Giles / Pinyin pairs were PARTIAL, row 5, before), wrongly 4; none gains it, none is NO_MATCH. What-if the signal concluded NO_MATCH (not enabled): where a table covers the forms, 10 right and 0 wrong; where neither does, 0 right and 4 wrong. So the signal cannot conclude before the lists cover the variant pairs real data holds ([open question](open-questions.md#data-and-source)). No golden, augmented or generated synthetic pair changes its result with it.
 
-## Requirement scorecard
-
-The system is judged by what it must do for each of its four sources ([external sources](../feature/external-sources.md)): find the right person, exclude the wrong one, get the source condition right, and state the facts right. Each measure runs through the Case output (pair result and explanation), never one component's count. No target is set before the owner agrees one. The figures are in [current evidence](#current-evidence); this table says what data each measure needs and whether it exists.
-
-| # | Source | Measure | Data it needs | Exists |
-|---|---|---|---|---|
-| 1 | Sanction / PEP lists | right person kept: true matches never NO_MATCH, share at MATCH and PROBABLE_MATCH | labelled customer × list pairs, GC-04 (PEP), GC-05 (Sanction) | no: only GC-01 to GC-03, GC-11, GC-12; no Sanction or PEP case. Synthetic: [end-to-end set](#end-results) |
-| 2 | Sanction / PEP lists | wrong person excluded: automatic MATCH precision (no different person at MATCH), NO_MATCH precision, share of different persons at LOW priority | GC-06, GC-07, labelled different-person pairs | no. Synthetic: [adversarial set](#adversarial-synthetic-set), [end-to-end set](#end-results) |
-| 3 | Sanction / PEP lists | condition right: list type and status against the export's flags | exports with the flags set | no: GC-11 and GC-12 have every flag empty. Synthetic (20% with flags): [chain stages](#chain-stages-the-stage-3-table-deciding) |
-| 4 | judgments | right person found: labelled defendants read as persons with name and stage, end to end | annotated judgments | yes (gold labels outside the repo) |
-| 5 | judgments | condition right: unanimous-vote stage precision and coverage on court sets | measured stage sets | yes ([stage model training](stage-model-training.md)). Synthetic: [chain stages](#chain-stages-the-stage-3-table-deciding) |
-| 6 | judgments | wrong person excluded under redacted names: same-surname others not raised above REVIEW LOW / NORMAL | labelled customer × judgment pairs | no. Synthetic (a court text attached to a Profile): [end-to-end set](#end-results); masked judgments generated, not run |
-| 7 | URL page | page read: share of pages whose main text holds every labelled person's sentences | annotated news and press-release pages with their URLs | partly: texts annotated, the fetch path built (`POST /api/pages`) but not measured on them. Synthetic: [received pages](#external-sources), [matched against the customer](#received-url-matched-against-the-customer) |
-| 8 | URL page | facts right: persons, events and stated age, birth date and gender next to a name, against gold | annotated news and press releases | partly: persons and events yes ([news model training](news-model-training.md)); what stands beside a name is counted on [real material](#real-material), not labelled per value. Synthetic: [chain stages](#chain-stages-the-stage-3-table-deciding), [received pages](#received-url-matched-against-the-customer) |
-| 9 | URL page | condition right: stage of the matched person; non-suspects raise nothing | measured stage sets, non-suspect persons | yes. Synthetic: [chain stages](#chain-stages-the-stage-3-table-deciding), [received pages](#received-url-matched-against-the-customer) |
-| 10 | grounding search | right person found: share of labelled customers whose known adverse page is among the kept, fetched results | labelled customers with known pages; a search provider | no. Synthetic result sets generated, not run (path not built) |
-| 11 | grounding search | wrong person excluded: same-name others among the results not raised above REVIEW NORMAL | the same, with same-name pages labelled | no. Synthetic same-name results generated, not run |
-| 12 | all | decision reproducible and explained: every validated Golden Case reproduced; every item and veto has a catalog code; a re-score of stored revisions is identical | Golden Cases, stored revisions | data yes; the re-score test is proposed, not built |
-
 ## Delivery gates
 
 ### Gate A: Core build
@@ -458,7 +737,7 @@ The system is judged by what it must do for each of its four sources ([external 
 - evidence and decisions;
 - GC-01 to GC-03, GC-11 and GC-12 regression tests.
 
-The build follows the [implementation baseline](implementation-baseline.md). GC-11 and GC-12 are anonymized real cases (`.txt` export); GC-01 to GC-03 are synthetic until the real data is supplied. Closing Gate A also needs the supplied HTML samples, so that the HTML conversion is checked against real pages.
+The build follows the [implementation notes](#implementation-notes). Closing Gate A also needs the supplied HTML samples, so that the HTML conversion is checked against real pages.
 
 ### Gate B: Before integrated PoC acceptance
 
@@ -479,13 +758,188 @@ The build follows the [implementation baseline](implementation-baseline.md). GC-
 - separate validation of automatic MATCH and NO_MATCH;
 - target database (SQL Server or Oracle) passes the repository contract tests;
 - security, privacy, AML, legal/compliance and model-risk approvals;
-- disaster recovery, audit and operations runbooks.
+- disaster recovery, audit and operations runbooks (draft: [operations](#operations)).
 
 ## Phase 1 release controls
 
 - automatic MATCH is allowed for the scoring rule's MATCH band without a veto or cap; it takes effect only when the score becomes the decision (approved weights, the proposed switch gates, a measured and accepted automatic MATCH precision); until then the stage 3 table decides and no MATCH is emitted;
-- automatic NO_MATCH only on the validated rules listed under [State](#state) ([birth-date tolerance](../feature/identity-adjudication.md#birth-date-tolerance)); the document conflict, impossible role and death before birth stay pending;
-- no blanket human review for PEP, Sanction or RCA candidates: an identity NO_MATCH gives NO_HIT for every list type, and the scoring rule's automatic MATCH will apply to every list type once it decides. A wrong automatic NO_MATCH on a sanctioned person is the most expensive error; only the validated rules conclude NO_MATCH, with the gate's downgrades (source quality, strong support beside a conflict), and they are not yet checked on a real Sanction or PEP Golden Case or against placeholder 1 January birth dates;
-- entity Profiles stay REVIEW until the entity rules are validated ([ADR-0008](../adr/0008-validation-and-deferred-capabilities.md));
+- automatic NO_MATCH only on the validated rules of the [hard conflict gate](../feature/identity-adjudication.md#hard-conflict-gate), with its downgrades; the document conflict, impossible role and death before birth stay pending;
+- no blanket human review for PEP, Sanction or RCA candidates ([combination matrix](../feature/pipeline-api-and-batch.md#combination-matrix)); what the validated rules are not yet checked on is [open](open-questions.md#identity-policy);
+- entity Profiles stay REVIEW until the entity rules are validated ([decisions: validation backlog and deferred capabilities](../decisions.md#validation-backlog-and-deferred-capabilities));
 - PROBABLE_MATCH is high-priority REVIEW;
-- source changes create new revisions and do not silently rewrite final results.
+- source changes create new revisions and do not silently rewrite final results;
+- a Golden Case failure blocks the release: the policy changes, not the expectation ([Golden Cases](#golden-cases)).
+
+## Operations
+
+The Gate D draft runbook. It describes the PoC as built; items marked **Pending** wait for bank decisions ([open questions](open-questions.md)).
+
+### Service
+
+| Item | Value |
+|---|---|
+| Process | `Aml.Api` (ASP.NET Core); hosts the REST API and `JobWorker` |
+| Database | SQLite file from `Database:ConnectionString`, in write-ahead-log mode: `<file>-wal` and `<file>-shm` sit next to it while it is in use and belong to it. **Pending:** target database (SQL Server or Oracle) |
+| Schema | The DbUp scripts (`0001_schema.sql`, then the add-only `0002_web_page.sql` and `0003_web_page_published.sql`) run at startup, each once; a failed upgrade, a database of another format or an invalid SQL catalog stops the process |
+| Outbound web | A received URL is fetched from the API process (`FETCH_PAGE`): system DNS, no proxy, ports 80 and 443 to public addresses only (URL guard). The host needs that egress; a deployment behind a proxy needs the guard extended first |
+| Health | `GET /health` returns `Healthy` when the database answers `System.Ping` |
+| Telemetry | OpenTelemetry traces, metrics and logs: ASP.NET Core plus the `Aml` source and meter (`aml.analyses`, `aml.analysis.duration`, `aml.job.attempts`, `aml.workbooks`, `aml.workbook.duration`, `aml.workbook.size`); set `OTEL_EXPORTER_OTLP_ENDPOINT` to export them |
+| Authentication | **Pending:** OIDC identity provider; not wired. Until then, run only on a closed network |
+
+### Routine checks
+
+- `GET /health` every minute; alert after three failures.
+- `aml.job.attempts{outcome="DEAD_LETTER"}` above zero: inspect the batch (below).
+- `aml.analyses{execution_status="Partial"}`: a Profile file was missing; the Case keeps its previous effective result until a complete re-analysis.
+- `aml.analysis.duration` p95 trend. **Pending:** latency target.
+- Job worker warnings in the log: a job that lost its lease, or whose outcome could not be recorded. Repeated warnings point to jobs outrunning `Batch:Lease` or to database errors.
+
+### Batch operations
+
+1. `GET /api/batches/{batchId}`: counts per status and the items not yet succeeded, with attempts and `errorCode` (`?view=full` lists every item, `?status=DEAD_LETTER` one status; follow `nextPageToken` for more). Re-analyses queued by a Profile import are batch jobs too (`REANALYZE_CASE`); their `batchId` is in the import response.
+2. `INVALID_INPUT`: the files are incomplete or not in the export layout. Re-running fails the same way, and a new batch with the same `triggerEventId` and `subjectRef` is reported as a duplicate; create the Case from the fixed files with `POST /api/cases`. The batch item stays `DEAD_LETTER` and is not linked to that Case; a later re-run of the batch fails it again.
+3. `INVALID_PAYLOAD`: the job row has an unknown type, unreadable JSON or a missing field. It is dead-lettered at once; re-running it fails the same way.
+4. `TIMEOUT` or `EXCEPTION:<type>` (for example `EXCEPTION:SqliteException`): fix the cause, then `POST /api/batches/{batchId}/rerun`.
+5. `LEASE_EXPIRED`: a worker stopped mid-job without settling it (killed, crashed, or stopped past `Batch:ShutdownTimeout`). The job returns to the queue after `Batch:RetryDelay` while budget remains; otherwise re-run. Every job running in a process that crashed is charged an attempt, the job that caused the crash and its neighbours alike: a crash repeated `Batch:MaxAttempts` times dead-letters them all, and the re-run brings the innocent ones back. The warning "job(s) whose worker stopped without a word were reclaimed" and `aml.job.attempts{outcome="RECLAIMED"}` count them.
+6. Stopping: the worker cancels running analyses and waits for each job to settle, up to `Batch:ShutdownTimeout` (2.5 min, above `Batch:Timeout`); the log shows "waiting for running jobs" and then "settled in N s". A container's grace period (Kubernetes `terminationGracePeriodSeconds`, 30 s by default) must be longer, or the process is killed first. A job interrupted by a stop goes back to the queue without spending an attempt, at most `Batch:MaxReleases` (5) times; past that each interruption counts, so a job that keeps the host from stopping cleanly dead-letters with `RELEASE_LIMIT` (`aml.job.attempts{outcome="RELEASED"}` counts releases); find why it outlasts a stop, then re-run.
+7. Scale-out: several instances may share one SQLite database only on one host with a local disk (WAL over a network share, NFS, SMB or a shared volume, is unsafe). Group commit is per process, so instances on one file contend for the write lock (`busy_timeout` 5 s) and a write that waits longer fails. More than one host needs a server database; the claim is optimistic, so a job still runs on one worker at a time.
+
+### Looking up a Case
+
+- `GET /api/cases?subjectRef=` or `?triggerEventId=` finds the Case; `GET /api/cases/{caseId}` gives the Case with the full record of its effective revision; `?view=summary` gives its result, conclusion and hits, with links to each hit summary and to the full revision.
+- `GET /api/cases/{caseId}/revisions` shows every revision and which one is effective; a PARTIAL latest revision means a Profile file was missing (`notEvaluatedProfiles` in that revision), and the Case keeps its previous result.
+- `GET /api/cases/{caseId}/revisions/{revision}` is the full record: result, explanation, lineage (input hashes, Profile list versions, rule-set versions) and data quality.
+
+### Audit
+
+- Every analysis revision is kept (`case_analysis`); nothing is overwritten. A late revision never replaces a newer effective one.
+- Each revision stores the full result and the explanation as JSON: evidence, source conditions with basis and policy version, identity decision, reason codes, review priority and the changes from the last effective revision. With it are its lineage (input file hashes, the list version of each Profile, rule-set and application versions, the analysis date) and its data quality counts.
+- Document and reference numbers are masked in the explanation (first 3 and last 2 characters). The input files of every revision are stored (`case_input`) for re-analysis, as are batch job payloads; they hold unmasked personal data, so database access is restricted accordingly.
+- Every captured Profile version is kept with the SHA-256 of its normalized export text (`list_profile`), so an HTML page and its `.txt` export are one version; a changed Profile queues, in the same transaction, a re-analysis job for every Case whose latest input used it, and each job produces a new revision.
+- Imported legacy decisions are kept as `ImportedDecision` and never used as evidence.
+- **Pending:** retention period for revisions and job payloads; who may read the audit view once roles exist.
+
+### Profile imports and re-analysis
+
+- A re-analysis runs on the stored decoded text, so an `ENCODING_FALLBACK` finding of the original upload is not repeated in the new revision.
+- A Case created while an import is running is not queued by that import; it carries its own Profile files.
+
+### Rebuilding the PoC database
+
+When startup refuses the database as another format, delete it as [persistence](../feature/pipeline-api-and-batch.md#structure) says and start again; then re-import the Profiles and re-submit the Cases that are still needed.
+
+### Backup and disaster recovery
+
+- SQLite: back up online with `sqlite3 aml.db ".backup aml-YYYYMMDD.db"`, or copy the file together with its `-wal` and `-shm` files while the service is stopped.
+- Restore: stop the service, replace the file and remove any `-wal` and `-shm` files left from the old one, start. A backup taken under an earlier schema version cannot be restored into this one ([rebuilding](#rebuilding-the-poc-database)).
+- After a restore, RUNNING jobs return to the queue when their lease expires; SUCCEEDED jobs are not repeated, and a repeated item returns the existing Case.
+- **Pending:** RPO and RTO; backup tooling and replication for the target database.
+
+### Release
+
+- CI (`.github/workflows/ci.yml`) runs a locked restore, a Release build with warnings as errors, a format check (`dotnet format --verify-no-changes`), and all tests including the Golden Cases.
+- A Golden Case failure blocks the release ([release controls](#phase-1-release-controls)); the approvals still pending are those of [Gate D](#gate-d-before-production).
+
+## Implementation notes
+
+What the code does not say: the technology choices and their reasons, the rules the compiler does not enforce, how the tests are designed and measured, and the third-party data. The project map is in [AGENTS.md](../../AGENTS.md#projects-and-dependency-rules); the repository is the folder tree, and `Directory.Packages.props` is the package list.
+
+### PoC implementation decisions
+
+Agreed for PoC Phase 1, subject to bank technology governance.
+
+| Topic | Decision | Reason |
+|---|---|---|
+| Runtime | C#, .NET 10 LTS, ASP.NET Core; production on a bank-approved .NET LTS | [application](../decisions.md#application-persistence-and-batch) |
+| Delivery | API + OpenAPI / Swagger UI, no UI; a case workbook (.xlsx) renders the API | [application](../decisions.md#application-persistence-and-batch), [business API](../decisions.md#business-api-data-and-workbook) |
+| Input | supplied `.txt` exports and HTML pages; API or crawler later behind ports | [sources](../decisions.md#sources-and-list-types) |
+| Database | SQLite in the PoC; SQL Server or Oracle for production | [application](../decisions.md#application-persistence-and-batch) |
+| Data access | Dapper + DbUp; SQL in per-provider XML catalogs `Sql.<provider>.xml` | [application](../decisions.md#application-persistence-and-batch) |
+| Retrieval | case-table candidates (CONTROLLED_SET) feed Cases; the list database and index serve the other modes on request | [validation](../decisions.md#validation-backlog-and-deferred-capabilities) |
+| Batch | DB job table + `BackgroundService` | [application](../decisions.md#application-persistence-and-batch) |
+| Structure | modular monolith in four projects: Core / Services / Infra / Api | [application](../decisions.md#application-persistence-and-batch) |
+| Libraries | no commercially licensed packages | [licences](../decisions.md#licences) |
+| Validation | explicit application validation | |
+| Identity and authorization | OpenID Connect / OAuth 2.0 and policy-based authorization once the identity provider is known; not built | |
+| Observability | OpenTelemetry | |
+| Deployment | Linux container on an approved Kubernetes / OpenShift / server platform | |
+| Supply chain | Central Package Management, lock files, package source mapping, NuGet Audit, SBOM, SAST/SCA, container scanning | |
+
+### Solution structure
+
+The projects and their dependency rules are in [AGENTS.md](../../AGENTS.md#projects-and-dependency-rules). What follows from them, or is kept by review rather than by the compiler:
+
+- All decision logic lives in Core as pure code, so Golden Case tests need no database or HTML.
+- Case state has no mutators: `CaseRecord` and `AnalysisRecord` are immutable records, and Case state is written only through the public `ICaseStore` writes (`CreateAsync`, `AcceptAnalysisAsync`). `CaseService` is the only caller of those writes (`BatchService` and `ListService` go through it); review keeps it so, the compiler does not.
+- The job store is `Infra/Jobs/JobStore` behind `Core/Ports/IJobStore`, named "Store" because CA1711 rejects a "Queue" suffix.
+- The explanation is built in Core (`Explanation/ExplanationBuilder`) with each revision and stored beside the result. Its five-part summary is in Traditional Chinese for reviewers. Each hit lists its sources: Profile citations (`PROFILE_RECORD`, with publication and retrieval dates and URL) and attached news (`LEGAL_STAGE` when it set the legal stage of an ADVERSE_MEDIA condition).
+
+### Testing
+
+The purpose of the tests is to find defects. A test that only replays a known example confirms that example; it says little about the cases next to it. The rules for changes (lowest layer, the pyramid ratios, expected values from the feature documents, exact assertions, one `[Theory]` per decision table, `ManualTimeProvider`, contract snapshots) are in [AGENTS.md](../../AGENTS.md#rules-for-changes); this section adds how they are applied.
+
+#### Layers
+
+Many in-process tests of Core rules and the readers, fewer service and repository tests on SQLite, and API tests only for the critical flows: upload and analysis, upload validation, refused requests and unknown ids, batch, health, Profile import with queued re-analysis, retrieval modes and the export-text wiring, the code and schema endpoints, and the contract. An API test covers only what needs the HTTP pipeline or the DI wiring. `TestPyramidTests` counts test methods by namespace (`Aml.Tests.E2E`, `Aml.Tests.Integration`, everything else in process); a `[Theory]` counts as one method however many rows it has.
+
+#### Test design
+
+Test cases are derived with the ISTQB techniques that fit each rule:
+
+| Technique | Where it applies |
+|---|---|
+| Decision table | stage-3 identity rows and the hard-conflict gate with its source-quality downgrade; source conditions (list flags × category × official list); the Article 22 disposition rules; the multi-row flag merge |
+| Boundary values | thresholds tested on, just below and just above: minimum role age at a birthday, scattered DOBs, stated-age tolerance, risk levels, n-gram floors and Top N, the analysis date that ends a PEP role |
+| Equivalence partitions | encodings (UTF-8, UTF-8 and UTF-16 BOM, CP950 fallback), placeholders and dash variants, full-width digits, party types, flag spellings |
+| State transitions | Case revisions (create, concurrent create, accepted, late, failed, re-analysis) and jobs (pending, running, succeeded, retry with backoff, dead letter, lease lost or expired, re-run) |
+| Error guessing | duplicate files in one upload, a corrupt byte, two workers claiming one job, a duplicated Profile key |
+
+Assertions never stop at `NotNull`, `Contains` or a status code when the exact value is known. A test that exposes behaviour contrary to the feature documents is not written to match the code; the behaviour is fixed or the document is changed first.
+
+#### Measuring the tests
+
+- **Mutation testing** measures whether the tests find defects; a surviving mutant is a fault no test detects. Stryker.NET is a local tool (`dotnet-tools.json`, configuration in `stryker-config.json`, Microsoft.Testing.Platform runner); run it on the files a change touches (the command is in [AGENTS.md](../../AGENTS.md#commands)).
+  - `stryker-new-logic.json` mutates `EvidenceBuilder.cs`, `StatedAgeCheck.cs`, `NewsStatedCheck.cs`, `HardConflictGate.cs`, `IdentityDecisionPolicy.cs`, `CaseViews.cs` and `AnalysisQuality.cs`; pass `-m` with one of them per run.
+  - `dotnet stryker -f stryker-screening.json` mutates `SourceConditions.cs`; with `-m "**/Screening/Disposition.cs"` (likewise `Assessment.cs`, `RiskScoring.cs`, and the files of `Screening/Stage/`, e.g. `-m "**/Screening/Stage/RulingRules.cs"`) it runs another Screening file with the same settings.
+  - Use `coverage-analysis: perTest` and one file per run. A static field initializer (a vocabulary array, map or set) is built once per test run, so its mutants can be reported as survivors although a test kills them, and the count varies between runs; `off` and several files in a run make this more frequent. Such a survivor is often false: a word mutated to `""` in a `Contains` vocabulary matches every text, so any negative test catches it. Check it by hand before adding a test.
+  - In the Identity files the survivors are equivalent mutants (`at <= 0` against `at < 0` in `StatedAgeCheck.AgeFromRespectivelyList`; `<` against `<=` in the year and month comparisons of `HardConflictGate.Before`, which run only when the two differ) and static-initializer reports (`HardConflictGate.ValidatedReasonCodes`, `AdultOnlyTitles`).
+  - Its compile errors are mutants the compiler rejects: `Count()` to `Sum()` on a list's `Count` property, `or` to `and` between two constants (a pattern that can never match), and mutants that leave a pattern variable unassigned.
+  - The vstest runner does not run these tests (every mutant survives); keep `mtp`.
+- **Coverage** (`Microsoft.Testing.Extensions.CodeCoverage`, `dotnet test --coverage --coverage-output-format cobertura`) shows which branches never run. It does not show that a wrong result would be noticed, so high coverage with surviving mutants still means missing assertions.
+
+#### Speed and determinism
+
+The whole suite runs in a few seconds; the unit tests alone (about two seconds) are the inner loop while editing Core.
+
+- `TestDatabase` migrates the schema once into a template file and gives every test its own copy, so a test pays for a file copy rather than the migrations.
+- `ApiHost` is one API host per E2E class (`IClassFixture`) on its own database; its job worker polls every 20 ms and only warnings are logged. Each test uses its own trigger and subject ids, so the tests of a class do not depend on each other.
+- Where an API test must wait for the job worker, `Wait.UntilAsync` polls and fails with what it was waiting for; nothing waits on the clock.
+- Test classes are the unit of parallel execution, so a large class is split by topic (revisions, jobs, list import) rather than left to run serially.
+
+### Third-party data
+
+Core embeds three public reference tables (`Normalization/Data/*.txt`: `romanization.txt`, `hans-hant.txt`, `hanzi-pinyin.txt`). Their sources, licences and changes are in [THIRD-PARTY-NOTICES.md](../../THIRD-PARTY-NOTICES.md), and each file's header lines repeat its attribution. That file and the licence texts in `licenses/` are copied into every build output that contains Core and must ship with it.
+
+### Build settings
+
+- `Directory.Packages.props`: Central Package Management; csproj files carry no versions.
+- `Directory.Build.props`: `net10.0`, Nullable, TreatWarningsAsErrors, `AnalysisLevel=latest-recommended`, `RestorePackagesWithLockFile`.
+- `nuget.config`: `packageSourceMapping` to approved feeds only.
+- `global.json`: SDK 10.0.x pinned; `test.runner: Microsoft.Testing.Platform`, which xunit.v3 requires on .NET 10.
+- NuGet Audit and the built-in .NET analyzers are enabled without extra packages.
+
+### Packages
+
+Versions are pinned only in `Directory.Packages.props`; Core and Services have no packages. Choices the list does not explain:
+
+- the news models run on `Microsoft.ML.OnnxRuntime`, not with `Microsoft.ML.Tokenizers`: it drops characters the training tokenizer keeps (○ in 王○○, ⑴), so `BertWordPiece` reproduces that tokenizer;
+- Swashbuckle is used for Swagger UI only; the OpenAPI document comes from `Microsoft.AspNetCore.OpenApi`.
+
+Deferred:
+
+- `Microsoft.AspNetCore.Authentication.JwtBearer` once the identity provider is known;
+- SBOM tooling (CycloneDX or Microsoft.Sbom.Targets) once CI/CD is known;
+- `Microsoft.Data.SqlClient` + `dbup-sqlserver`, or `Oracle.ManagedDataAccess.Core` + `dbup-oracle`, when the target database is chosen;
+- Quartz.NET only if timed triggers are required.
+
+Not used: MediatR, AutoMapper, FluentAssertions ([decisions: licences](../decisions.md#licences)); Serilog (built-in JSON logging plus OpenTelemetry suffices); FluentValidation (explicit validation); EF Core ([decisions: application, persistence and batch](../decisions.md#application-persistence-and-batch)).

@@ -9,7 +9,7 @@ namespace Aml.Infra.Models;
 /// The large language model reader (Gemma 4 through Ollama's /api/chat, watchlist-and-adverse-information.md#three-readers):
 /// one call per document with the fixed prompt (Models/stage-prompt.txt, as measured), the Profile person as person 1 with
 /// the Profile's names, and a JSON schema the answer must follow. Only the news text and the Profile's names are sent
-/// (security-and-privacy.md). A well-formed answer without a known stage for person 1 (an empty persons list included) is the
+/// (system-overview.md#security-and-privacy). A well-formed answer without a known stage for person 1 (an empty persons list included) is the
 /// model's answer UNKNOWN. A failure throws, one exception type per kind: <see cref="TimeoutException"/> (the client's Timeout
 /// or the call's own limit), <see cref="HttpRequestException"/> (an HTTP error status or a transport error),
 /// <see cref="InvalidDataException"/> (a reply that cannot be read). The vote takes a throwing reader as a missing answer:

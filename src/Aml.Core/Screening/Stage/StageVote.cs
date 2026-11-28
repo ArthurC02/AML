@@ -57,7 +57,7 @@ internal static class StageVote
         return (new(stage, basis), disagree, missing, readers);
     }
 
-    // Any failure of a reader is a missing answer; it never blocks the analysis (ADR-0012). No caller token reaches here,
+    // Any failure of a reader is a missing answer; it never blocks the analysis (docs/decisions.md#sources-and-list-types). No caller token reaches here,
     // so a cancellation is the reader's own (a timeout) and is a failure like any other.
     private static StageAnswer? Ask(IStageReader model, string news, IReadOnlyList<string> names)
     {

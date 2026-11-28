@@ -10,7 +10,7 @@ description: Use when running, changing or fine-tuning the language-model stage 
 - Gemma 4 tests (inference jobs) may open Colab without asking. Training (a fine-tune job) needs the user's yes for each run.
 - GPU: L4 for every Gemma 4 job.
 - After every run, read the final `colab sessions` yourself: no `aml` session may be listed. If one is, stop it and check again.
-- Measure through `tools/Aml.StageEval` only, and adopt a change only by the rule in `docs/plan/stage-model-training.md`
+- Measure through `tools/Aml.StageEval` only, and adopt a change only by the rule in `docs/plan/model-training.md#stage-readers`
   (unanimous-vote precision not below the current one on each development set, coverage up where intended; held-back
   sets once, at the end).
 - The prompt is the runtime prompt: changing it means changing `src/Aml.Infra/Models/stage-prompt.txt`, rebuilding
@@ -44,4 +44,4 @@ VM by `run.sh`); the deployed Ollama tag is `gemma4:12b-it-q4_K_M` (pulled on th
 
 - `tools/llm-stage/README.md`: parts, parameters, end-to-end commands, known limits.
 - `tools/colab/README.md`: job contract, runner, exit codes.
-- `docs/plan/stage-model-training.md`: decisions in force and how a change is judged.
+- `docs/plan/model-training.md#stage-readers`: decisions in force and how a change is judged.

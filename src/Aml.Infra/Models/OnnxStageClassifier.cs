@@ -10,7 +10,7 @@ using Microsoft.ML.OnnxRuntime.Tensors;
 namespace Aml.Infra.Models;
 
 /// <summary>
-/// The person-stage classifier (bert-base-chinese fine-tuned on document and person, ADR-0015,
+/// The person-stage classifier (bert-base-chinese fine-tuned on document and person, docs/decisions.md#licences,
 /// watchlist-and-adverse-information.md#three-readers). The folder holds <c>model.onnx</c>, <c>vocab.txt</c> and
 /// <c>labels.json</c> (label order, max_length); the model stays outside the repository. The input is built as the training
 /// code built it (stage-clf prep_stage.py row(), train_stage.py ids()): <c>[CLS] name [SEP] evidence [SEP]</c>, token types

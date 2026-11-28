@@ -2,7 +2,7 @@
 
 The judgments behind the court releases of the court sets, from the Judicial Yuan judgment API. Measured as a stage
 source and **not adopted** (too few releases have a findable judgment, and most of those mask the names):
-[docs/plan/stage-model-training.md](../../docs/plan/stage-model-training.md), "Decisions in force", row "Judgments
+[docs/plan/model-training.md](../../docs/plan/model-training.md#stage-readers), "Decisions in force", row "Judgments
 behind court releases". Kept so the measure can be repeated; `tools/Aml.StageEval judgments=<AML_JUDGMENTS>/docs` reads
 what `fetch.py` saved.
 

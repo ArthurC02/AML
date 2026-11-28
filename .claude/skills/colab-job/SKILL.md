@@ -37,5 +37,5 @@ container is missing or not signed in, stop and ask the user; never sign in for 
 ## References
 
 - `tools/colab/README.md`: job folder contract, runner behaviour, exit codes.
-- `docs/plan/stage-model-training.md`: what to train and measure, and how results are judged.
+- `docs/plan/model-training.md#stage-readers`: what to train and measure, and how results are judged.
 - `tools/stage-model/README.md`: building the classifier data and exporting ONNX.

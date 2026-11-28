@@ -3,7 +3,7 @@
 The language-model stage reader off line: Gemma 4 through Ollama reading each suspect's legal stage on the measured
 sets (one person per call, the runtime prompt), and its QLoRA fine-tune with Unsloth. Jobs run on Colab through
 [tools/colab](../colab/README.md); answers are measured through [tools/Aml.StageEval](../Aml.StageEval/) and judged by
-[stage-model training](../../docs/plan/stage-model-training.md). The runtime reader is `src/Aml.Infra/Models/OllamaStageReader.cs`.
+[stage-model training](../../docs/plan/model-training.md#stage-readers). The runtime reader is `src/Aml.Infra/Models/OllamaStageReader.cs`.
 
 The data holds real names. It stays outside the repo; the scripts print counts and hashes only, and the VM side writes
 counts, document ids, stage names and server status to `log.txt`, never text. Run Python isolated (`python -I -X utf8`).

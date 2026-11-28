@@ -1,6 +1,6 @@
 # Open Questions
 
-Questions that need a bank decision. When one is answered, the answer goes into the record that owns its subject (the ADR, feature spec or Golden Case; a new ADR only for a subject no record covers, [ADR index](../adr/README.md)) and the question leaves this list.
+Questions that need a bank decision. When one is answered, the answer goes into the record that owns its subject (the ADR, feature spec or Golden Case; a new ADR only for a subject no record covers, [ADR index](../decisions.md)) and the question leaves this list.
 
 ## Data and source
 
@@ -33,11 +33,13 @@ Questions that need a bank decision. When one is answered, the answer goes into 
 - Should agreement within the two-year tolerance score more than a birth year (`DOB_AGREES_WITHIN_TOLERANCE`, proposed +8)? On the synthetic set +25 changes no band.
 - **Approve the scoring rule's weights and thresholds** ([proposal table](../feature/scoring-rule.md#proposal-table), `score-proposal-0.3`): identity points (among them the native-script name conflict, −15 and a cap at REVIEW), the PROBABLE_MATCH and NO_MATCH thresholds, source reliability factors (including the factor of a model-read value, proposed 0), condition points and bands, and `T_match` (proposed 60, for example a document and a full DOB). Until approved they are used for trial calculation in measurement only, and the stage 3 table decides.
 - **Automatic MATCH on a document: approve, change or reject the candidate condition [B′](../feature/scoring-rule.md#candidate-match-condition-b)** (same number, type and known issuing country, the name holding, nothing against it), or B″ (B′ and an agreeing list birth date, exact at the list's precision or within two years). On the [adversarial set](poc-delivery-plan.md#adversarial-synthetic-set)'s realistic group B′ concludes 59 customers, B″-exact 29, B″-tol 44, and none a stranger (probes, not a rate). Its theoretical-limit group shows what they cannot see: a passport number held by another person (reuse unverified) on a list record with no birth date beats B′ (10), with the customer's birth year only beats both (10); a same-full-date holder is rarer and not built. To decide: B′, B″-exact, B″-tol, a full birth date required, or automatic MATCH only for document types that are never reissued; and whether a document with no issuing country on either side may ever conclude (taken as agreement, B′∅ also concludes 10 realistic strangers holding the same number, so the measurement says it must not). A missed customer stays in REVIEW under every variant; none concludes a customer NO_MATCH. Real labelled pairs (recycled and reissued documents among them) are still absent, so nothing measured is a precision for release.
+- **May the score alone conclude 符合 (MATCH)?** Direct key evidence concludes first and the score is used only for pairs without it ([order](../feature/scoring-rule.md#purpose)). Whether a pair with no direct key evidence may reach automatic MATCH by the sum (for example a DOB to the month and three MEDIUM groups, [proposal](../feature/scoring-rule.md#proposal-reaching-match-and-no_match-by-the-sum)), or MATCH needs a document or a full DOB, is to decide.
+- **Unverified for Sanction and PEP.** No real Sanction or PEP Golden Case exists, so the validated [hard conflicts](../feature/identity-adjudication.md#hard-conflict-gate) and their downgrades, which stand against the costliest error (a wrong NO_MATCH on a sanctioned person), are not checked on one; nor against a list's 1 January birth dates, which may be placeholders (the question above).
 - What temporal-role rules are approved?
 - Approve the wording of the [contrastive explanation](../feature/identity-adjudication.md#contrastive-explanation) lines (`wouldChangeIf`, such as `若同類證件相符：身分判斷移至第三階段第 2 列 UNIQUE_IDENTIFIER_AGREEMENT`): they name the stage 3 row, decision and code only, never an external result. Changing the wording touches the text only, not the rule.
-- The [stage 3 table](../feature/identity-adjudication.md#stage-3-table) decides until the scoring rule is approved; it reproduces GC-01 to GC-03; row 4 (agreement at available precision, the `T_probable_exact` threshold in the score) may need narrowing once GC-07 exists.
+- The [stage 3 table](../feature/identity-adjudication.md#stage-3-table) decides until the scoring rule is approved; it reproduces GC-01 to GC-03, GC-11 and GC-12; row 4 (agreement at available precision, the `T_probable_exact` threshold in the score) may need narrowing once GC-07 exists.
 - Which evidence groups identify organizations and vessels, and when are they in scope?
-- Is the proposed [case-level precedence](../feature/case-management.md#case-level-result) approved as the ResultPublicationPolicy?
+- Is the proposed [case-level precedence](../feature/pipeline-api-and-batch.md#case-level-result) approved as the ResultPublicationPolicy?
 
 ## PEP and Sanction
 
@@ -49,10 +51,9 @@ Questions that need a bank decision. When one is answered, the answer goes into 
 ## Article 22
 
 - How does the 2026-10-14 ruling (no bilateral direct identifier and match likelihood below 65% → not on list) apply without likelihoods? Options: NOT_ON_LIST recommendation for every REVIEW pair with `NO_BILATERAL_DIRECT_IDENTIFIER`, or only when no non-prerequisite group supports. GC-03 (year-only DOB, human MATCH) must still be reachable.
-- When ① and ② both apply, is per-condition handling (PEP presumption survives an unrelated adverse-news condition) approved? The legacy system let ② override the whole hit.
+- Per-condition handling when ① and ② both apply (the PEP presumption survives an unrelated adverse-news condition) is implemented and pending business approval ([Article 22-2](../feature/watchlist-and-adverse-information.md#article-22-2-adverse-news-unrelated-to-mltfpf)): does the business approve it? The legacy system let ② override the whole hit.
 - For a hit with Sanction or PEP plus unrelated adverse news, does ② set aside only the adverse-news condition?
 - Which channels must be used before "exhausted" (③) may be claimed?
-- Final domain allowlist for lookups and the attached-URL exemption wording.
 - Approve the controlled keyword lists read from attached news: the legal-stage keywords (indictment, dismissal, conviction and acquittal wording, the modal markers such as 最重 and 求刑, and the other-party markers such as 同案), the ② predicate-offence list (洗錢防制法第 3 條), the non-predicate conduct list and the serious-consequence markers (致死, 致重傷, 逃逸) that keep drunk driving or an accident a predicate offence.
 
 ## Case and execution
@@ -64,14 +65,14 @@ Questions that need a bank decision. When one is answered, the answer goes into 
 
 ## External sources
 
-[External sources](../feature/external-sources.md): the sources, their build order and the customer's name in the search are decided ([ADR-0012](../adr/0012-sources-and-web-information.md)).
+[External sources](../feature/external-sources.md): the sources, their build order and the customer's name in the search are decided ([decisions: sources and list types](../decisions.md#sources-and-list-types)).
 
 - **Search provider.** The system runs the search itself, through an official API (the crawler obeys `robots.txt`, and Google's result pages disallow crawling). Google's Custom Search JSON API is closed to new customers and ends on 2027-01-01 (its overview page, read 2026-11-19); Google points to Vertex AI Search, which searches at most 50 named sites, or to a request form for full web search. Which provider can the bank get, and do its terms on keeping queries (they hold the customer's name) pass the bank's review?
 - **Query keywords.** Only name forms and fixed keyword lists go out (an employer or a city is a planned extension, to be supplemented later with its own decision). Approve the keyword lists and `Search:MaxQueries` (proposed 4 queries × 10 results).
 - **Judgments.** Who holds the 司法院資料開放平臺 account; what schedule (daily, monthly with the archives); which courts and kinds (criminal only?); should a new judgment re-screen existing customers, which needs a customer-name index in the Runtime Query half?
-- **Retention.** How long are fetched pages, judgments and search runs kept, and may a page's full text be stored with the Case? When the platform removes a judgment, is it deleted from stored Case inputs too, against append-only revisions?
+- **Retention.** How long are fetched pages, judgments and search runs kept, in the PoC's stores and on the cloud platform of the [target architecture](../feature/system-overview.md#invariants)? When the platform removes a judgment, is it deleted from stored Case inputs too, against append-only revisions?
 - **Freshness.** After how long is a page fetched again for a new Case? Today one day (`PageService.MaxAge`, a constant; the job key holds the date), to become a setting once the bank answers.
-- **Allowlist.** The final domain list for search results (also under [Article 22](#article-22)).
+- **Allowlist.** The final domain list for search results and lookups (decided, not built; with the grounding search, [external lookups](../feature/system-overview.md#external-lookups)), and the wording of the attached-URL exemption.
 - **How often the two-year conflict on stated values closes the same person.** The rule and its residual risks are in [two-year conflict on stated values](../feature/identity-adjudication.md#two-year-conflict-on-stated-values); none is measured, and the synthetic sets hold no such text. How often do they occur on real labelled pages and news, before the rule is relied on?
 - **Page kind and publisher.** Not read: the publisher is the URL's host, the kind is scored as allowlisted news. Read them from the page, or take them from the allowlist entry?
 - **An update-dated page's stated age.** A page dated only by its update date (`UPDATE_DATE`, 103 of the 128 development HTML pages, one template) has no report date, so its stated ages are not compared (`AGE_NOT_COMPARABLE`). Should the labelled update date become a report date once its gap to the publication date is measured on more templates ([measured so far](../feature/external-sources.md#common-path))?
@@ -80,17 +81,18 @@ Questions that need a bank decision. When one is answered, the answer goes into 
 
 ## Target architecture
 
-[Target architecture](target-architecture.md): the KYC system inside the bank and a public-data platform in the cloud.
+[Target architecture](../feature/system-overview.md#deployment): the KYC system inside the bank and a public-data platform in the cloud.
 
 - **External search.** Where does the search service process a query that holds the customer's name, and what does the provider keep?
-- **Lookup of collected data.** The bank's system queries the platform with information from the Case (user, 2026-11-28). A lookup carries the name forms and the birth year, and the platform keeps nothing of it ([the lookup](target-architecture.md#the-flow-a-lookup)). Does BigQuery's query history hold a lookup's parameter values? How many persons does a lookup by a common name return with and without the birth year?
+- **Lookup of collected data.** The bank's system looks collected data up on the platform with fields of the Case. A lookup carries the name forms and the birth year, and the platform keeps nothing of it ([the lookup](../feature/system-overview.md#the-flow-a-lookup)). Does BigQuery's query history hold a lookup's parameter values? How many persons does a lookup by a common name return with and without the birth year?
+
 ## Technology governance
 
 - Is .NET approved for production support?
 - Will production use Microsoft SQL Server or Oracle, and which version?
 - Which container platform, identity provider and CI/CD controls are standard?
 - List data refreshes on a schedule or on an event ([operating architecture](../feature/system-overview.md#operating-architecture)). What schedule, and which source events trigger a refresh and re-analysis?
-- Should index search over the list database ([ADR-0008](../adr/0008-validation-and-deferred-capabilities.md)) feed Cases automatically, and with which Top N?
+- Should index search over the list database ([decisions: validation backlog and deferred capabilities](../decisions.md#validation-backlog-and-deferred-capabilities)) feed Cases automatically, and with which Top N?
 - Calibrate the Fellegi-Sunter weight (m and u per group, by `FellegiSunter.EstimateParameters` over representative pairs, and a threshold by `Calibrate` over labelled ones), which may later replace the scoring rule's identity points; and say whether an AML risk level (`RiskScoring`, graded after the decision, not the scoring rule) is wanted at all.
 - Approve the entity evidence groups (registration number, IMO) with an entity Golden Case.
 - Legal persons' senior managers (the ninth comparison field): does the export of a legal person's own Case carry `客戶-關聯人背景資料.txt` with one `姓名/名稱` block per manager, as the reader assumes? Is a same-named manager on both sides enough to raise review priority from LOW to NORMAL (`ENTITY_SENIOR_MANAGER_AGREEMENT`), or should the post or a second field also agree?

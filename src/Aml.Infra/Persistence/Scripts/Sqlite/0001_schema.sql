@@ -1,4 +1,4 @@
--- Portable DDL (see docs/feature/persistence.md): app-supplied text ids, UTC ISO-8601 text timestamps, enums as text.
+-- Portable DDL (see docs/feature/pipeline-api-and-batch.md#persistence): app-supplied text ids, UTC ISO-8601 text timestamps, enums as text.
 -- The PoC has one schema script: when the schema or the stored JSON format changes, the database is deleted and rebuilt.
 CREATE TABLE aml_case (
     case_id            TEXT    NOT NULL PRIMARY KEY,

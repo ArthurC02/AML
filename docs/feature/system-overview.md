@@ -1,6 +1,6 @@
 # System Overview
 
-> Validated with GC-01 to GC-03, GC-11 and GC-12; seven scenarios remain in the [validation backlog](../plan/golden-cases.md#validation-backlog).
+> Which Golden Cases are validated: [golden cases](../plan/poc-delivery-plan.md#summary); what remains is the [validation backlog](../plan/poc-delivery-plan.md#validation-backlog). What is built: [PoC delivery plan](../plan/poc-delivery-plan.md#state).
 
 ## Objective
 
@@ -17,28 +17,28 @@ Build a traceable identity adjudication flow for customer and related-party scre
 - source-condition HIT, NOT_HIT and UNKNOWN;
 - the explanation of every system decision: evidence, comparison table, reason codes and a summary restating recorded facts;
 - batch execution, retry, idempotency and analysis revision;
-- API with OpenAPI / Swagger UI ([ADR-0006](../adr/0006-one-dotnet-api-application.md)).
+- API with OpenAPI / Swagger UI ([decisions: application, persistence and batch](../decisions.md#application-persistence-and-batch)).
 
 ### Excluded for Phase 1
 
-- unrestricted web search: the grounding search reads only allowlisted pages ([external sources](external-sources.md));
+- unrestricted web search ([grounding search](external-sources.md#grounding-search-source-3));
 - OCR where structured HTML is available;
 - universal news event extraction;
-- automatic identity decisions for organization, vessel and other non-person Profiles: they are retrieved, deduplicated and preserved with their source conditions; entity identifiers (registration number with jurisdiction, IMO number) and a senior manager both sides name can raise review priority, but the external result stays REVIEW until the entity rules are validated with an entity Golden Case;
-- any model's verdict as the identity decision or the score, and AI-assigned match probabilities ([ADR-0001](../adr/0001-identity-adjudication.md));
+- automatic identity decisions for organization, vessel and other non-person Profiles: they are retrieved, deduplicated and kept with their source conditions, and stay REVIEW until the entity rules are validated with an entity Golden Case ([decisions: validation backlog and deferred capabilities](../decisions.md#validation-backlog-and-deferred-capabilities), [evidence groups](identity-adjudication.md#evidence-groups));
+- any model's verdict as the identity decision or the score, and AI-assigned match probabilities ([decisions: identity and identification](../decisions.md#identity-and-identification));
 - photo or face comparison;
-- scoring weights the user has not approved deciding a result: until approval they are tried in measurement only and the stage 3 table decides ([scoring rule](scoring-rule.md#validation));
+- scoring weights the user has not approved deciding a result ([scoring rule](scoring-rule.md#validation));
 - any UI;
-- the human workflow: reviewer and approver roles, human decisions, approvals, final disposition, close and reopen. The system does identification only ([ADR-0004](../adr/0004-identification-only.md)); Golden Case human results are labels for measurement.
+- the human workflow: reviewer and approver roles, human decisions, approvals, final disposition, close and reopen. The system does identification only ([decisions: identity and identification](../decisions.md#identity-and-identification)); Golden Case human results are labels for measurement.
 
 ## Capability exposure policy
 
-- Automatic NO_MATCH: enabled only for validated hard-conflict rules.
-- Automatic MATCH: allowed in the scoring rule's MATCH band without a veto or cap, once the score is the decision; until then none, and a unique-identifier agreement is PROBABLE_MATCH.
+- Automatic NO_MATCH: only from the validated hard-conflict rules, listed once in the [hard conflict gate](identity-adjudication.md#hard-conflict-gate).
+- Automatic MATCH: only in the scoring rule's MATCH band, once the score is the decision; until then none, and a unique-identifier agreement is PROBABLE_MATCH ([decision policy](identity-adjudication.md#decision-policy)).
 - PROBABLE_MATCH: high-priority review only.
-- PEP, Sanction and RCA candidates: no blanket human review (the user's decision of 2026-11-27). The algorithm's conclusion stands for every list type: an identity NO_MATCH gives NO_HIT today, and the scoring rule's automatic MATCH will apply to them too once it decides. The cost is plain: a wrong automatic NO_MATCH on a sanctioned person is the most expensive error the system can make. What guards against it is that NO_MATCH comes only from validated hard conflicts (an impossible age at a reported event; birth dates more than two years apart; opposite genders in the Profile's own field; each with its downgrades), and a raised Sanction condition left in REVIEW is first in line. Unverified: no real Sanction or PEP Golden Case exists, and a list's 1 January birth date may be a placeholder ([identity adjudication](identity-adjudication.md#hard-conflict-gate)).
+- PEP, Sanction and RCA candidates: no blanket human review; the identity decision gives the [combination matrix](pipeline-api-and-batch.md#combination-matrix)'s cell for every list type ([decisions: identity and identification](../decisions.md#identity-and-identification)). A wrong automatic NO_MATCH on a sanctioned person is the most expensive error the system can make; what guards against it and what is not yet shown: [Sanction review priority](watchlist-and-adverse-information.md#review-priority-and-what-is-not-yet-shown), [open questions](../plan/open-questions.md#identity-policy).
 - Decisiveness: the system exists to conclude MATCH or NO_MATCH wherever the evidence allows; REVIEW is the remainder, and the decided rate is the primary measure ([scoring rule](scoring-rule.md#purpose)).
-- Article 22 recommendations: advisory only; the final selection happens outside the system.
+- Article 22 recommendations: advisory only; the final selection happens outside the system ([disposition recommendation](watchlist-and-adverse-information.md)).
 - Source updates: create a new analysis revision; do not overwrite history.
 
 ## What evidence is worth reading
@@ -46,30 +46,261 @@ Build a traceable identity adjudication flow for customer and related-party scre
 The principles every reader, rule and measurement is judged by; the specs apply them.
 
 1. **Public documents serve the match.** News, judgments, agency releases and web pages are read to help decide whether a Case matches. A fact is worth extracting only if it can support MATCH or NO_MATCH and has a counterpart on the customer record; anything else is not built, tuned or measured.
-2. **Two outcomes change a Case today.** The [combination matrix](data-contracts.md#combination-matrix) (`Screening/Assessment.cs`) (`AssessmentPolicy.Combine`) gives NOT_APPLICABLE for a NOT_HIT condition whatever the identity; otherwise an identity NO_MATCH gives NO_HIT, and every other combination is REVIEW. A pair takes the highest result over its conditions (NOT_APPLICABLE < NO_HIT < REVIEW), and NOT_APPLICABLE when it has none. While automatic MATCH is not enabled, support evidence (PROBABLE_MATCH, partial support) changes only review priority and the explanation, and the legal stage only the explanation and, for a page person, a condition's HIT or UNKNOWN, which combine alike.
+2. **Two outcomes change a Case today**: NOT_APPLICABLE and NO_HIT, by the [combination matrix](pipeline-api-and-batch.md#combination-matrix) (`Screening/Assessment.cs`, `AssessmentPolicy.Combine`); every other pair is REVIEW. While automatic MATCH is not enabled, support evidence (PROBABLE_MATCH, partial support) changes only review priority and the explanation, and the legal stage only the explanation and, for a page person, a condition's HIT or UNKNOWN, which combine alike.
 3. **A wrong MATCH or NO_MATCH costs far more than a REVIEW.** A rule concludes only where the evidence is direct or its error risk is measured; the decided rate is judged after that, never in its place.
 4. **Synthetic sets check logic.** Decided rates on the synthetic sets show that the rules do what the specs say; they are not performance figures.
 5. **The real Case shape** (fields, no data). The customer side has a full birth date, gender, document number with its type and issuing country, nationalities, a coded occupation, alias, title, birth place and addresses; no employer name and no relatives. The vendor Profile is in English, often without a birth date, with names, gender, country rows, a relatives table, a category and free-text notes. Attached news has a dated header. The case file carries the bank's recorded decision and reason per candidate row, read as an imported decision and never used as evidence ([extraction](extraction-and-normalization.md#file-layouts), [legacy review records](extraction-and-normalization.md#legacy-review-records)).
-6. **What real documents allow** (the counts: [PoC delivery plan](../plan/poc-delivery-plan.md)). On agency releases and judgments names are mostly masked, and an age or birth date beside a full name is essentially absent, so the stated-value rule ([two-year conflict](identity-adjudication.md#two-year-conflict-on-stated-values)) rarely fires there; a birth date the vendor Profile's own notes state for the person, when the Profile has no birth-date field, is recorded as a conflict (`NOTES_BIRTH_DATE_CONFLICT`) and concludes nothing, as is a Profile date of death before the customer's account-opening date (`DEATH_BEFORE_ACCOUNT_OPENING`). A gender beside the name as a veto, an age read through an anonymised form and visible ID digits are not built: too rare. The Profile's own gender field opposite to the customer's concludes NO_MATCH ([opposite genders](identity-adjudication.md#opposite-genders)). Company and position are frequent in financial-crime media reports, but the customer record has no employer field, so they are not built.
+6. **What real documents allow** (the counts: [real material](../plan/poc-delivery-plan.md#real-material)). On agency releases and judgments names are mostly masked and an age or birth date beside a full name is essentially absent, so the [stated-value rule](identity-adjudication.md#two-year-conflict-on-stated-values) rarely fires there. Readings too rare on real material, or without a counterpart on the customer record (company and position: no employer field), are not built ([state](../plan/poc-delivery-plan.md#state)). The rules that read the Profile's own fields instead: [opposite genders](identity-adjudication.md#opposite-genders), [birth date stated in the Profile notes](identity-adjudication.md#birth-date-stated-in-the-profile-notes), [death before account opening](identity-adjudication.md#death-before-account-opening).
 
 ## Operating architecture
 
-Rules and algorithms decide; the match is decided by a deterministic [scoring rule](scoring-rule.md) once its weights are approved, and never by a model ([ADR-0001](../adr/0001-identity-adjudication.md)). Models only read text upstream: the news models for the reviewer, and two optional stage models whose readings a fixed vote rule combines with the rules' on the legal stage ([three readers](watchlist-and-adverse-information.md#three-readers)). It has two halves split by personal data.
+Rules and algorithms decide; the match is decided by a deterministic [scoring rule](scoring-rule.md) once its weights are approved, and never by a model ([decisions: identity and identification](../decisions.md#identity-and-identification)). Models only read text upstream: the news models for the reviewer, and two optional stage models in the vote on the legal stage ([three readers](watchlist-and-adverse-information.md#three-readers)). It has two halves split by personal data.
 
-- **Data Processing** handles lists and public data (official lists for Sanction/PEP/RCA, public news and court rulings, other public sources). It holds no customer personal data and refreshes on a schedule or on an event.
-- **Runtime Query** analyzes and adjudicates one Case. Customer personal data enters here and stays inside the bank, save the customer's name in a grounding-search query ([security and privacy](security-and-privacy.md#personal-data-boundary)).
+- **Data Processing** handles lists and public data (official lists for Sanction/PEP/RCA, public news and court rulings, other public sources). It holds and uses no customer personal data and refreshes on a schedule or on an event.
+- **Runtime Query** analyzes and adjudicates one Case. Customer personal data enters here and stays inside the bank; what may leave it is listed once in the [personal data boundary](#personal-data-boundary).
 
 | Step | Half | Content | Module and spec | PoC status |
 |---|---|---|---|---|
-| 1 Acquisition and pre-processing | Data Processing | fetch files or data (PDF / HTML / API), clean and convert formats, parse structure (person, event, role, legal status) | Extraction and Data Quality ([extraction](extraction-and-normalization.md#sources-and-refresh)) | `.txt` export reader (strict UTF-8, else CP950 / Big5 with `ENCODING_FALLBACK`); HTML pages converted to the export layout (decoded as a `.txt` is, UTF-16 by byte order mark, else UTF-8, else CP950; the meta charset not followed; form-control values, hidden elements skipped), with labels assumed until HTML samples arrive; no PDF or API adapter for Cases. Web pages and PDFs: `Infra/Web` fetches and reads a received URL (`POST /api/pages`), and a Case names the pages it is screened against by `pageIds`; grounding search and judgments not built ([external sources](external-sources.md)) |
-| 2 Normalization | Data Processing | text (case, full/half width, Traditional/Simplified, romanization), date precision, fields (country, document, address) | Extraction and Data Quality ([extraction](extraction-and-normalization.md#name-normalization)) | built; Simplified to Traditional by the OpenCC one-to-one table plus a controlled variant list; romanization by the MOFA table (Hanyu Pinyin, Wade-Giles, Tongyong) plus controlled passport spellings, and Chinese characters by Unihan readings ([third-party data](../plan/implementation-baseline.md#third-party-data)); countries to ISO 3166-1; ROC years only with an explicit 民國 |
-| 3 List index and Profile | Data Processing | list database of structured Profiles, search index (BM25 / n-gram / alias), Profile deduplication (merge the same person) | Candidate and Identity Adjudication ([identity](identity-adjudication.md#retrieval-modes)) | built ([ADR-0008](../adr/0008-validation-and-deferred-capabilities.md)): `list_profile` versions with the SHA-256 of the export text (an HTML page and its `.txt` export are one version); exact-alias / BM25 / n-gram / reading-key index, the reading key (shared Pinyin) giving cross-script retrieval between Chinese characters and romanizations; merge on a shared comparable document or a recorded link, refused when DOBs or genders contradict; a changed Profile queues `REANALYZE_CASE` jobs for the Cases that used it |
+| 1 Acquisition and pre-processing | Data Processing | fetch files or data (PDF / HTML / API), clean and convert formats, parse structure (person, event, role, legal status) | Extraction and Data Quality ([extraction](extraction-and-normalization.md#sources-and-refresh)) | `.txt` and HTML export readers ([encoding](extraction-and-normalization.md#encoding), [HTML processing](extraction-and-normalization.md#html-processing)); a received URL ([received URL](external-sources.md#received-url-source-2)); the other sources: [state](../plan/poc-delivery-plan.md#state) |
+| 2 Normalization | Data Processing | text (case, full/half width, Traditional/Simplified, romanization), date precision, fields (country, document, address) | Extraction and Data Quality ([extraction](extraction-and-normalization.md#name-normalization)) | built ([name normalization](extraction-and-normalization.md#name-normalization), [date precision](extraction-and-normalization.md#date-precision), [country roles](extraction-and-normalization.md#country-roles)) |
+| 3 List index and Profile | Data Processing | list database of structured Profiles, search index (BM25 / n-gram / alias), Profile deduplication (merge the same person) | Candidate and Identity Adjudication ([identity](identity-adjudication.md#retrieval-modes)) | built ([retrieval modes](identity-adjudication.md#retrieval-modes), [deduplication](identity-adjudication.md#profile-level-deduplication), [Profile import](pipeline-api-and-batch.md#profile-import)) |
 | 4 Case input | Runtime Query | customer data (name, DOB, document, address, occupation, related parties) and case settings (chosen sources, query conditions) | Case and Adjudication Management ([pipeline](pipeline-api-and-batch.md#rest-resources)) | `POST /api/cases` and `/api/batches`; no case settings: every source in the input is used |
-| 5 Candidate retrieval and deduplication | Runtime Query | name search (exact / BM25 / n-gram), Top N candidate list, merge into one Profile, fetch candidate data (named or automatic) | Candidate and Identity Adjudication ([identity](identity-adjudication.md#profile-level-deduplication)) | case table (CONTROLLED_SET) feeds `POST /api/cases`; INDEX_SEARCH (exact alias matches first and never cut, a cut list marked `truncated`), DIRECT_REFERENCE and PREVIOUS_LINK via `GET /api/profiles/search`, `GET /api/profiles/{profileId}` and `GET /api/cases/{caseId}/candidates`; Profile-level deduplication built |
-| 6 Field comparison and evidence | Runtime Query | name (Jaro-Winkler / Levenshtein), DOB (precision / conflict), document (type / issuer / number), address (structured / Jaccard), occupation (job / company), related parties (spouse / parents / related companies) | Candidate and Identity Adjudication ([identity](identity-adjudication.md#comparison-measures)) | all measures built; employment and relatives have no subject-side data in the bank export yet (an occupation alone is not compared with Profile roles) |
+| 5 Candidate retrieval and deduplication | Runtime Query | name search (exact / BM25 / n-gram), Top N candidate list, merge into one Profile, fetch candidate data (named or automatic) | Candidate and Identity Adjudication ([identity](identity-adjudication.md#profile-level-deduplication)) | built: the case table feeds `POST /api/cases`; the other [retrieval modes](identity-adjudication.md#retrieval-modes) on request |
+| 6 Field comparison and evidence | Runtime Query | name (Jaro-Winkler / Levenshtein), DOB (precision / conflict), document (type / issuer / number), address (structured / Jaccard), occupation (job / company), related parties (spouse / parents / related companies) | Candidate and Identity Adjudication ([identity](identity-adjudication.md#comparison-measures)) | built; employment and relatives have no customer-side data yet ([comparison measures](identity-adjudication.md#comparison-measures)) |
 | 7 Hard conflict and identity decision | Runtime Query | hard-conflict rules (DOB / document / event time), combined evidence decision (same person / different person / cannot tell) | Candidate and Identity Adjudication ([identity](identity-adjudication.md#hard-conflict-gate)) | built |
-| 8 Policy rules and recommendation | Runtime Query | Article 22, the 65% ruling, list conditions; system recommendation (on list / not on list / review) | Source Screening and Risk Assessment; DispositionPolicy ([disposition recommendation](review-and-disposition.md)) | list conditions, combination matrix and advisory Article 22 (①②③) built; ② extracts UNRELATED only; the 65% ruling is flagged (`ART22_RULING_20261014_MAY_APPLY`), not applied, while it is an [open question](../plan/open-questions.md#article-22); risk scoring runs only under an approved policy |
+| 8 Policy rules and recommendation | Runtime Query | Article 22, the 65% ruling, list conditions; system recommendation (on list / not on list / review) | Source Screening and Risk Assessment; DispositionPolicy ([disposition recommendation](watchlist-and-adverse-information.md)) | list conditions, combination matrix and advisory Article 22 built; the 65% ruling flagged, not applied ([the ruling](watchlist-and-adverse-information.md#direct-identifiers-and-the-2026-10-14-ruling)); risk scoring only under an approved policy ([risk scoring](watchlist-and-adverse-information.md#risk-scoring)) |
 | 9 Report | Runtime Query | traceable report, formal record | Explanation and Reporting; Case management | Case summary, hit views and revision records built |
+
+## Deployment
+
+Phase 1 baseline:
+
+- one ASP.NET Core application;
+- one relational database: SQLite in the PoC, replaced by Microsoft SQL Server or Oracle ([persistence](pipeline-api-and-batch.md));
+- one durable job table;
+- OpenTelemetry traces, metrics and structured logs;
+- containerized deployment to approved Kubernetes/OpenShift or server platform.
+
+The deployment the system is headed for, decided by the user, puts the two halves in two systems: Runtime Query on-premises inside the bank, and Data Processing for the public sources on a platform in the cloud. It is a plan; [what the PoC has of it](#what-the-poc-has-of-it) says, component by component, what exists. The rules of each part stay in the feature documents; this section says where each part runs and what crosses between the two.
+
+### The split
+
+```text
+ On-premises, inside the bank                     Cloud, GCP Taiwan (asia-east1)
+┌──────────────────────────────┐   news URL /    ┌──────────────────────────────────┐      ┌────────────────────────┐
+│ AML system ──► KYC system    │   approved      │ AML public-data platform         │ ◄─── │ public sources         │
+│  case, customer data,        │   keywords      │  fetch, parse, extract, check,   │      │ judgments, news, web   │
+│  KYC list                    │ ──────────────► │  store public data               │      └────────────────────────┘
+│  list check, identity match, │                 │                                  │ ─ ─► ┌────────────────────────┐
+│  decision, report            │ ◄────────────── │  no customer record, no Case id, │      │ external search        │
+│        │                     │   public data   │  no match result, no report      │ ◄─ ─ │ approved interface     │
+│        ▼                     │   and sources   └──────────────────────────────────┘      └────────────────────────┘
+│ Excel result ──► reviewer    │
+└──────────────────────────────┘
+```
+
+| | On-premises (the bank) | Cloud (GCP Taiwan, asia-east1) |
+|---|---|---|
+| Half | Runtime Query | Data Processing, for the public sources |
+| Holds | Cases, customer and transaction data, the KYC list, the Sanction / PEP list index (`list_profile`), every comparison, decision and report | public documents, the facts read from them, their sources and versions |
+| Never holds | | a customer record, a Case id, a match result, a report or workbook |
+| Decides | whether a list or public person is the customer, the source condition, the result | nothing about a customer; it reads public text into facts with their evidence |
+
+The Sanction / PEP list index is on-premises because the list arrives with the case and the list hit checker runs there. The link between a Case and what the cloud returned for it is kept on-premises only.
+
+### On-premises: the KYC system
+
+The bank's AML system creates a case with the customer's data and the KYC list and hands it to the KYC system, which does everything that needs customer data.
+
+| Component | Responsibility | Feature document |
+|---|---|---|
+| Case reader | finds new cases and reads their content | [extraction](extraction-and-normalization.md), [pipeline](pipeline-api-and-batch.md) |
+| External-data connector | sends a news URL or the approved keywords to the cloud's service API; receives the public data and its sources | [external sources](external-sources.md) |
+| List hit checker | checks the list candidates against the case's customer data: is the list condition met | [watchlist and adverse information](watchlist-and-adverse-information.md), [sanctions](watchlist-and-adverse-information.md), [PEP / RCA](watchlist-and-adverse-information.md) |
+| Customer identity matcher | compares names, aliases and the other fields by algorithm; sorts what agrees, what conflicts and what is missing | [identity adjudication](identity-adjudication.md) |
+| Decision and review gate | combines the two by the approved policy ([scoring rule](scoring-rule.md), combination matrix); evidence that is insufficient or in conflict gives 待審核, never a guess | [scoring rule](scoring-rule.md), [review and disposition](watchlist-and-adverse-information.md) |
+| Result writer | writes the report with its evidence as an Excel workbook, for a person to confirm | [decisions: business API, data and workbook](../decisions.md#business-api-data-and-workbook) |
+
+The result is read by the bank's officers in Taiwan, so the workbook and every reviewer-facing text are in Traditional Chinese. The three results are the identity decision's:
+
+| Shown | Identity decision |
+|---|---|
+| 符合 | `MATCH` |
+| 不符合 | `NO_MATCH` |
+| 待審核 | `REVIEW` |
+
+These three are the only results a reviewer is shown: whatever is concluded neither `MATCH` nor `NO_MATCH`, the internal `PROBABLE_MATCH` included, is 待審核. They are defined by the approved comparison policy; none is a finding of money laundering. A person confirms the result; the system has no disposition of its own ([decisions: identity and identification](../decisions.md#identity-and-identification)).
+
+### Cloud: the AML public-data platform
+
+| Service | Runs on | Responsibility |
+|---|---|---|
+| Service API | Cloud Run | the only door from the bank: link extraction, keyword search, returning results |
+| Search orchestration | Cloud Run | calls the approved search interface with the keywords the bank's system supplied; composing further related strings is a later function, internal to the platform |
+| Public-data processing | Cloud Run / Jobs | the pipeline below, for all three flows |
+| Model inference | Compute Engine (GPU) | Gemma, in the region: reads public text for the extractor, and may be used in the search step (version below) |
+| Public document store | Cloud Storage | original documents, their versions, retention |
+| Public fact store | BigQuery | structured facts, their sources, the extraction version |
+| Scheduler | Cloud Scheduler | starts the timed collection |
+
+No Gemma version is fixed; the 26B model is expected. The GPU is an option GCP offers at its Changhua (彰濱) data centre in Taiwan.
+
+The processing pipeline, one path for every document whatever flow brought it:
+
+| Step | Component | Responsibility |
+|---|---|---|
+| 1 | Document fetcher and parser | fetches a web page or PDF safely ([URL guard](#external-lookups)), cleans the text, keeps the source URL, the time and a content hash ([web text](external-sources.md)) |
+| 2 | Extractor | reads what matters for AML: the persons, organisations and events, each person's legal stage, each with the original text it rests on |
+| 3 | Evidence checker | checks the format and that every quote is in the original text; marks what is missing; keeps what is stated apart from what is inferred |
+| 4 | Output and storage router | by flow, stores or does not store |
+| 5 | Public-data store | removes repeated content; writing the same thing twice adds nothing; records the extraction version |
+| 6 | Response assembler | public data, its sources and the checker's findings, for the bank |
+
+**The models in the extractor.** The legal stage is read as today, by the three readers and their vote ([three readers](watchlist-and-adverse-information.md#three-readers)). The classifier and the small news models are ONNX files that ship with the processing service like code; Gemma is the language model, on the inference service. A model reads text; no model decides whether a person is the customer ([decisions: identity and identification](../decisions.md#identity-and-identification)), and that question is not asked in the cloud at all.
+
+### Three data flows
+
+| | A: timed collection | B: link extraction | C: keyword search |
+|---|---|---|---|
+| Started by | the scheduler | the KYC system sends a news URL | the KYC system sends the approved keywords |
+| Leaves the bank | nothing for the collection; the lookup of what was collected carries the name forms and the birth year | the URL | the keywords, which hold the customer's name |
+| Cloud does | collects documents from the public sources, processes them | fetches the page, processes it | queries the approved search interface, processes the pages found |
+| Stored in the cloud | yes | yes | no |
+| Returned | on a lookup, the stored public data and its sources | the extraction, after it is stored | the results |
+| Source ([external sources](external-sources.md)) | 1, court judgments, and other public sources | 2, a received URL | 3, grounding search |
+
+- **A is collected without the bank and looked up by the bank.** The collection runs on the schedule and knows no customer. The bank's system then makes a lookup on the platform, through the service API, with fields of the Case, and receives the stored public data that fits. The lookup is the second exit of the [personal data boundary](#personal-data-boundary), and the only one where more than the name leaves ([the lookup](#the-flow-a-lookup)).
+- **B returns only what is stored.** The answer to a link extraction is sent after the store succeeded, so the bank never holds a reading the platform cannot show again.
+- **C carries the customer's name.** A search for a customer can only be run with the customer's name, so the keywords, which the bank's system supplies, are the first exit of the [personal data boundary](#personal-data-boundary) ([decisions: sources and list types](../decisions.md#sources-and-list-types), D1; [external lookups](#external-lookups)). The platform uses them for the search and stores nothing of a keyword search, its results included (storing them later would be a new decision): the pages found are processed and returned, not written to the platform's stores and not reused for another search; the snapshot a Case uses is pinned in the Case inside the bank, and the record of the search (`search_run`, as designed in [grounding search](external-sources.md#grounding-search-source-3)) stays with the Case too. The PoC's design of the grounding search, which stores and reuses fetched pages, is the one-application form of this flow.
+- **The search interface is outside the region.** The external search service is an approved web search interface, a third party: where it processes a query and what the provider keeps are reviewed separately, before flow C is used. Only the pages it finds are used, never a generated answer: what is in them is read by the platform's own pipeline and Gemma, in the region, and no model of the provider reads or answers.
+
+### The flow A lookup
+
+A lookup is candidate retrieval: it brings back the public persons who could be the customer. Whether one of them is the customer is decided inside the bank, so the lookup needs what finds them, the name, and nothing that decides. A second field is sent for one reason only: a common name returns many persons who are plainly someone else, and fetching them serves nobody.
+
+| Field of the Case | In a lookup | Why |
+|---|---|---|
+| name forms (as written, Traditional, romanized) | always | the key the persons are found by |
+| birth year | yes, the year only | leaves out persons whose stated birth year or age cannot be the customer's |
+| gender | not sent today | only a list Profile's own gender field concludes `NO_MATCH` (reason below) |
+| everything else the [personal data boundary](#personal-data-boundary) names | never | each points at one person, or ties the lookup to a Case |
+
+Gender is not sent because inside the bank only a list Profile's own gender field concludes `NO_MATCH`; a gender read from a text next to a name does not ([opposite genders](identity-adjudication.md#opposite-genders)), and every gender the platform holds is read from a text, so it could leave nobody out by it.
+
+What the platform may do with the birth year:
+
+- **It leaves out a person only where the bank's own rule would conclude `NO_MATCH` on the same facts**, the [two-year conflict on stated values](identity-adjudication.md#two-year-conflict-on-stated-values), under that rule's own conditions, all of them:
+  - the person is named by a full name form; a masked or anonymised person (王○明, 王姓男子) is always returned;
+  - every stated birth year and age of that person is off, not just one: a stated birth year three or more years from the customer's, a stated age whose possible birth years at the report date are all three or more years away. Two dates in years two apart can be little more than a year apart, so a difference of two years counts as not off;
+  - an age counts only against the page's publication date: not against an update date, and never an age the text gives for an earlier time (時年);
+  - the person has no published identifier fragment, which the bank could still compare;
+  - the birth year comes from a customer whose full date of birth is known; for a customer known by the year only, none is sent.
+- **A person with no stated birth year or age is returned**, and so is one whose age has no report date to count from. Missing is not a conflict.
+- **The answer says how many persons were left out**, so the Case records that the lookup was narrowed and by how much; the bank does not see who they were.
+- The platform compares nothing else and scores nothing: the returned persons carry their stated facts and sources, and the comparison is the bank's.
+
+The narrowing is in the lookup from the start. It applies the conditions of the rule in force inside the bank at year precision, so a person it leaves out is one that rule would have concluded on; a change to that rule changes the narrowing with it. How often that rule is wrong on real labelled pages is not measured yet ([open question](../plan/open-questions.md#external-sources)); a lookup by the name alone, without the birth year, stays possible and returns everyone.
+
+**What the platform keeps of a lookup: nothing.** The parameters travel in the request body, never in the URL, so they stay out of access logs. BigQuery keeps a history of the queries run against it; whether a lookup's parameter values appear there is to be confirmed before the lookup is built, and if they do, lookups are served from a copy without such a history, or that history is handled as data holding customers' names.
+
+**What the fact store holds**, all of it public data, one extraction version per row:
+
+| Table | Holds |
+|---|---|
+| document | source, URL, fetch time, content hash, kind, publication date and where it was read from, version |
+| person, one row per person per document | the name as written and its normalized keys, whether it is masked, the role, the stated age or birth year with its precision, the stated gender, an identifier fragment as published (masked), the area of residence, the occupation |
+| event | the legal stage (unknown, with the missing indicator, where the readers do not agree or one gave no answer), the offence category, the court and case number, the dates |
+| evidence | for each fact, the sentence it rests on and its place in the text |
+
+No lookup, lookup log, customer field or comparison result is stored there.
+
+### Invariants
+
+1. Customer data leaves the bank only as the [personal data boundary](#personal-data-boundary) lists.
+2. The cloud stores public data only. Public data can still be personal data (a news page names people, [web text](external-sources.md#sources-whose-text-may-be-used)), so it needs retention and access rules; how long it is kept is [open](../plan/open-questions.md#external-sources).
+3. Every fact the cloud returns carries its source and the original text it rests on; a fact the checker cannot tie to the text is marked, not dropped silently and not repaired.
+4. A missing reading stays missing from the cloud to the report: no default value stands in for it.
+
+Comparison, the list check, the decision and the report are made on-premises, by rules and algorithms ([the split](#the-split)). Open items of the target deployment: [open questions](../plan/open-questions.md#target-architecture).
+
+### What the PoC has of it
+
+The one place that maps the target's components to today's code.
+
+| Target | In the PoC today |
+|---|---|
+| Two systems joined by a service API | one ASP.NET Core application; the two halves are separated in the code and the data, not in deployment |
+| Flow B | built: `POST /api/pages`, the `FETCH_PAGE` job, the `web_page` record, a Case naming pages by `pageIds` and pinning the snapshot it used ([received URL](external-sources.md#received-url-source-2)) |
+| Flow C | decided, not built ([grounding search](external-sources.md#grounding-search-source-3)) |
+| Flow A | decided for court judgments, not built ([court judgments](external-sources.md#court-judgments-source-1-outline)) |
+| Fetcher and parser | built (`Infra/Web`) |
+| Extractor with the three readers | built; the language model is reached through an Ollama endpoint, and both models are optional |
+| Evidence checker | every field carries its raw value and location, and missing data is a finding; a separate check of quotes against the original text is not built |
+| Cloud Storage, BigQuery, Scheduler | SQLite (`web_page`, one row per page, replaced when a new fetch is stored); a scheduler would only enqueue into the job table ([decisions: application, persistence and batch](../decisions.md#application-persistence-and-batch)) |
+| List check, identity match, decision gate | built, with the list index in the one application (`list_profile`); 符合 is not given today, as no automatic `MATCH` is emitted ([state](../plan/poc-delivery-plan.md#state)) |
+| Excel result with 符合 / 不符合 / 待審核 | the case workbook of one revision is built ([decisions: business API, data and workbook](../decisions.md#business-api-data-and-workbook)); the three labels are not yet its wording |
+| Case reader scanning for new cases | cases arrive by `POST /api/cases` and `POST /api/batches` |
+
+## Security and privacy
+
+### Personal data boundary
+
+This section is the one list of what customer data may leave the bank; other documents link here.
+
+- Data Processing handles list and public data only ([operating architecture](#operating-architecture)). In the target deployment, where it is the cloud platform, the two exits below pass through it on their way, and it stores nothing of either ([three data flows](#three-data-flows)).
+- Runtime Query receives customer and related-party data and keeps it inside the bank. Customer data leaves the bank in two places only ([decisions: sources and list types](../decisions.md#sources-and-list-types)):
+  1. **a keyword search** (the grounding search, D1; flow C): the screened subject's name forms (as written, Traditional, romanized) with fixed keyword lists, to the search service ([external lookups](#external-lookups));
+  2. **a lookup of collected public data** (flow A): the name forms and the customer's birth year, the year only, and only for a customer whose full date of birth is known ([the lookup](#the-flow-a-lookup)).
+
+  Nothing else of the customer leaves: never a full date of birth, an identifier or a hash of one (the identifier space is small enough to reverse), an address, a phone number, an email, an account, an employer, a related party, `subjectRef` or a Case id. A received URL (flow B) and a page fetch carry no customer data. Results stay in the Case store inside the bank. Neither exit is built, so the PoC sends no customer data out ([state](../plan/poc-delivery-plan.md#state)).
+- No external AI service is used in either half. The models that read attached news run inside the bank: the small ONNX models in the process, and the optional large language model ([three readers](watchlist-and-adverse-information.md#three-readers)) on an Ollama endpoint the bank runs (`StageModels:LlmUrl`). A call to it carries only the attached news text and the Profile's names, as person 1 of a fixed prompt; never a customer or related-party field, and nothing the customer side supplied. The endpoint is inside the bank's network; its URL is configuration, so pointing it at an outside host is a deployment decision to refuse. The target deployment moves the reading of public text, with these models, to the cloud platform in Taiwan, where they see public text only ([the models in the extractor](#cloud-the-aml-public-data-platform)).
+
+### External lookups
+
+The system's own external calls ([external sources](external-sources.md)) are a received URL, the grounding search and the judgment sync (status per source: [state](../plan/poc-delivery-plan.md#state)); checks made outside the system for [verification records](watchlist-and-adverse-information.md#verification-records) follow the same rules:
+
+- **URL guard** (built, `Infra/Web/UrlGuard`): a URL the system fetches is untrusted input, and a request it makes on someone's behalf must never reach the bank's own network (SSRF). It runs before every request, each `robots.txt` request and every redirect hop included:
+  - the URL is absolute `http` or `https`, holds no user name or password, uses port 80 or 443 and has at most 2,048 characters (`Core/Pages/PageUrl.Broken`);
+  - every address the host resolves to is public, not just one: no loopback (127/8, `::1`), private (10/8, 172.16/12, 192.168/16), link-local (169.254/16, `fe80::/10`, `fec0::/10`), unique-local (`fc00::/7`), carrier-grade NAT (100.64/10), this-network (0/8), multicast, reserved (240/4) or unspecified (`::`) address, nor 192.0.0/24 or 198.18/15. An IPv4 address inside IPv6 (mapped `::ffff:`, NAT64 `64:ff9b::/96`, 6to4 `2002::/16`) is judged as that IPv4 address; Teredo (`2001::/32`), SIIT (`::ffff:0:0/96`), local-use NAT64 (`64:ff9b:1::/48`), the discard prefix (`100::/64`) and the IPv6 documentation prefixes (`2001:db8::/32`, `3fff::/20`) are refused. The IPv4 documentation ranges (192.0.2/24, 198.51.100/24, 203.0.113/24) count as public: they route nowhere, and the tests' stub site uses one. A host written as a number (`2130706433`, `0x7f000001`, `0177.0.0.1`, `127.1`, `[::ffff:a00:1]`) is the address it denotes;
+  - the production handler resolves the host again when it connects and connects only to those checked addresses, so a name that changes its answer between check and connect (DNS rebinding) is refused too. It uses no proxy, so the check sees the real destination, and keeps no cookies.
+
+  A refusal is the page problem `URL_NOT_ALLOWED` (the page `REFUSED`), and the refused address is never requested. Not built: the bank's own public ranges as non-public addresses (added to `UrlGuard.IsPublic`), and the rules an egress proxy would need. The fetcher's own limits (one request at a time per site, per-site state in memory with a cap) are in [external sources](external-sources.md#common-path).
+
+- **Domain allowlist** (decided, not built; it comes with the grounding search). New sources come only from a maintainer-managed domain allowlist: company registry (MOEA), government sites (Judicial Yuan, FSC, Banking Bureau), mainstream media. No forums, blogs, content farms, aggregators or wikis. A search engine is only an entry point; the cited URL must be on the allowlist, and a result snippet is never evidence.
+- URLs attached to the Profile or case, and a URL received for screening, are recorded as "attached" and exempt from the allowlist (not from the URL checks against internal addresses); that exemption does not mean the full text was read or that the content supports identity. A newly found URL is never marked as attached.
+- Queries use only the name or company name (the customer's under D1; as written, Traditional, romanized) plus fixed keyword lists. Dates of birth, document numbers, addresses, phone numbers, emails, accounts, employers, `subjectRef`, Case ids, ID-like strings and digit runs of four or more never go into a query (adding an employer or a city is a planned extension needing its own decision, [external sources](external-sources.md#grounding-search-source-3)); a blocked query is recorded, not rewritten to get around the block.
+- Only the search service receives a query (in the target deployment, by way of the public-data platform in the cloud); fetching a page sends no customer data. Query texts are stored with the Case (`search_run`), never in general logs.
+- URL present, URL allowed and full text retrieved are recorded separately. A Factiva redirect that does not open is recorded as attached but unread.
+
+**Query and lookup.** A *query* is what the system sends to a search service: name forms and fixed keywords, under the rules above. A *lookup* is the bank's system asking the cloud platform for the public data it collected (flow A), as [the flow A lookup](#the-flow-a-lookup) describes.
+
+### Controls
+
+- least-privilege service and database identities;
+- TLS and approved secret management;
+- OIDC/OAuth 2.0 authentication with policy-based authorization;
+- immutable or tamper-evident audit events;
+- no full document number, address, phone, email, DOB or raw Profile Notes in general application logs;
+- sensitive evidence returned only by authorized Case API endpoints;
+- retention, deletion and access policies aligned with bank compliance requirements.
+
+### Data classification
+
+The JSON Schemas of the stored records ([published schemas](pipeline-api-and-batch.md#published-schemas)) mark personal data with `x-sensitivity`: `PERSONAL` for names, dates of birth and death, addresses and summary text quoting them; `IDENTIFIER` for document, registration and reference numbers, masked or not, and any field that can hold one (the subject and Profile values of a comparison row). The Case, hit and Profile are returned whole by default, identifier values included ([decisions: business API, data and workbook](../decisions.md#business-api-data-and-workbook)). A consumer that passes data on, for example to a model, uses the marks to leave fields out, or asks for `view=summary`: the Case, hit and Profile summaries hold no `IDENTIFIER` field and no compared value, only names ([views](pipeline-api-and-batch.md#views), [retrieval](pipeline-api-and-batch.md#retrieval-and-merges)).
+
+The case workbook leaves the system as a file, so it is the summary by default; `view=full` is asked for explicitly, and every workbook is sent with `Cache-Control: no-store`. Each workbook issued is logged with its Case, revision and view; who downloaded it is known once authentication is wired ([case workbook](pipeline-api-and-batch.md#case-workbook)).
+
+`subjectRef` is the caller's opaque reference for the screened subject and appears in summaries and search URLs, so it must not be a customer, account or document number.
+
+### Stored inputs
+
+- The input files of every revision (`case_input`) and the `ANALYZE_CASE` job payloads are stored unmasked, so a later re-analysis can run on them; database access is restricted accordingly.
+- The list database (`list_profile`) holds list data only: Profile versions with their SHA-256. A Profile import compares that hash with the Profile files in the Cases' stored inputs and queues `REANALYZE_CASE` jobs whose payload carries IDs and a version number, no customer data.
+- A received page (`web_page`) holds public data only: its URL, main text and the persons it names. Its `FETCH_PAGE` payload is the page id and URL; no customer field reaches the page, its job or its reading. The text names people, so it is personal data like gathered text ([web text](external-sources.md#sources-whose-text-may-be-used)); `GET /api/pages/{pageId}` returns the summary, without text or stated values, unless `view=full` is asked for.
+
+### Test data and documentation
+
+Golden Case material records design test scenarios. It is not a legal finding and should not reproduce unnecessary personal identifiers in logs or public documents.
 
 ## Layers
 
@@ -79,7 +310,7 @@ Rules and algorithms decide; the match is decided by a deterministic [scoring ru
 
 ## L2 modules
 
-A modular monolith; the modules are folders and namespaces inside the four projects ([ADR-0006](../adr/0006-one-dotnet-api-application.md)).
+A modular monolith; the modules are folders and namespaces inside the four projects ([decisions: application, persistence and batch](../decisions.md#application-persistence-and-batch)).
 
 ```text
 AML Screening Application
@@ -93,25 +324,64 @@ AML Screening Application
 
 | Module | Responsibilities | Spec |
 |---|---|---|
-| Case and Adjudication Management | create or retrieve Case by trigger idempotency key; accept AnalysisRevision; pin input and policy versions; persist stage outputs; preserve ImportedDecision and SystemDecision; publish an effective result only when completeness and version checks pass | [case management](case-management.md) |
+| Case and Adjudication Management | create or retrieve Case by trigger idempotency key; accept AnalysisRevision; pin input and policy versions; persist stage outputs; preserve ImportedDecision and SystemDecision; publish an effective result only when completeness and version checks pass | [case management](pipeline-api-and-batch.md#case-management) |
 | Batch and Work Management | create BatchJob and BatchItem; control concurrency, timeout, retry and checkpoint; isolate failures; preserve job lineage to Case and AnalysisRevision; prevent repeated aliases from causing repeated Profile work | [pipeline, API and batch](pipeline-api-and-batch.md) |
 | Extraction and Data Quality | parse supported source formats; preserve raw value, normalized value, precision and evidence location; normalize multilingual names, dates, countries, documents and Taiwan addresses; emit MISSING, UNPARSEABLE, AMBIGUOUS and FIELD_CONFLICT without inventing data | [extraction and normalization](extraction-and-normalization.md) |
 | Candidate and Identity Adjudication | generate CandidateHit records; deduplicate into CandidateProfile by Profile key; group correlated evidence; apply temporal/role consistency and hard-conflict policies; produce NO_MATCH, REVIEW or PROBABLE_MATCH | [identity adjudication](identity-adjudication.md) |
-| Source Screening and Risk Assessment | determine list types and source conditions (`SourceConditions`); combine identity and source condition into ScreeningAssessment (`AssessmentPolicy`); evaluate DispositionPolicy (Article 22, advisory); perform AML risk scoring only when an approved policy exists | [sanctions](sanctions-screening.md), [PEP/RCA](pep-rca-screening.md), [watchlist](watchlist-and-adverse-information.md), [disposition recommendation](review-and-disposition.md) |
+| Source Screening and Risk Assessment | determine list types and source conditions (`SourceConditions`); combine identity and source condition into ScreeningAssessment (`AssessmentPolicy`); evaluate DispositionPolicy (Article 22, advisory); perform AML risk scoring only when an approved policy exists | [sanctions](watchlist-and-adverse-information.md), [PEP/RCA](watchlist-and-adverse-information.md), [watchlist](watchlist-and-adverse-information.md), [disposition recommendation](watchlist-and-adverse-information.md) |
 | Explanation and Reporting | assemble facts, inferences, decisions and limitations without re-deciding; display evidence, reason codes, version and completeness; provide the explanation and audit view as API responses | [pipeline, API and batch](pipeline-api-and-batch.md#rest-resources) |
 
 ## Write ownership
 
 Only Case and Adjudication Management publishes Case state. Other modules return typed results. This prevents concurrent modules from overwriting each other.
 
-## Deployment
+## Terms
 
-Phase 1 baseline:
+- **CandidateHit**: one retrieval occurrence from a name or route.
+- **Code catalog**: the meaning of every code the system emits (reason codes, evidence details, findings, problem types), served by `GET /api/codes`; it is the reference for codes, ahead of any list in these documents.
+- **Lineage**: what an analysis revision was computed from: input file hashes, Profile list versions and rule-set versions.
+- **CandidateProfile**: a unique source Profile after hit deduplication.
+- **EvidenceGroup**: correlated evidence for one identity dimension.
+- **HardConflict**: approved, source-supported conflict that can exclude a pair; the rules are listed in the [hard conflict gate](identity-adjudication.md#hard-conflict-gate).
+- **PROBABLE_MATCH**: internal high-priority REVIEW classification.
+- **ImportedDecision**: decision imported from a legacy or external process.
+- **SystemDecision**: automated result of the system's rules, as opposed to an ImportedDecision.
+- **GoldenCase**: fixed, versioned regression scenario.
+- **ValidationBacklog**: pending scenario that restricts related automation but does not block core design.
+- **Screened subject**: the customer or related party actually compared with a Profile; comparisons use only that person's data. Other people in the Case (e.g. the account holder when a related party is hit) are case context only.
+- **Related party (關聯方)**: a person screened together with the customer in a Case. Not the list type RCA.
+- **Hit**: one distinct Profile matched by the customer or a related party; aliases and repeated rows do not add hits.
+- **Hit prerequisite**: NAME, NATIONALITY, GENDER; compared and shown, never counted as support ([hit prerequisites](identity-adjudication.md#hit-prerequisites-and-direct-identifiers)).
+- **Direct identifier**: full DOB or comparable document key, usable only when present on both sides; birth year or age alone does not count ([direct identifiers](identity-adjudication.md#hit-prerequisites-and-direct-identifiers)).
+- **DispositionRecommendation**: Article 22 recommendation, ON_LIST (符合名單) or NOT_ON_LIST (非名單), separate from identity.
+- **VerificationRecord**: a check (employment, region, identity, judgment party, other) with search outcome and conclusion, performed and recorded outside the system; the system lists the triggered checks as pending.
+- **PEP**: politically exposed person. **RCA**: a PEP's relative or close associate. **SIE**: state-owned or state-invested enterprise. **SIP**: Dow Jones Special Interest Person; mapped by subcategory, not SIE.
+- **Predicate offence**: a crime producing proceeds that can be laundered; counts as AML-related.
+- **Delivered judgment (已宣判)**: any instance has ruled, final or not; indictment, procedural rulings and investigation do not count.
+- **Query** and **lookup**: [external lookups](#external-lookups).
 
-- one ASP.NET Core application;
-- one relational database: SQLite in the PoC, replaced by Microsoft SQL Server or Oracle ([persistence](persistence.md));
-- one durable job table;
-- OpenTelemetry traces, metrics and structured logs;
-- containerized deployment to approved Kubernetes/OpenShift or server platform.
+### States
 
-The deployment planned after it puts the two halves in two places: Runtime Query inside the bank, and Data Processing for the public sources on a platform in the cloud ([target architecture](../plan/target-architecture.md)).
+| Kind | Values |
+|---|---|
+| Identity | `NO_MATCH \| REVIEW \| PROBABLE_MATCH`; no MATCH is emitted today ([decision policy](identity-adjudication.md#decision-policy)) |
+| Source condition | `HIT \| NOT_HIT \| UNKNOWN` |
+| List type | `SANCTION \| PEP \| RCA \| SIE \| OFFICIAL_WANTED_LIST \| OTHER_OFFICIAL_LIST \| ADVERSE_MEDIA \| BANK_INTERNAL_LIST \| UNKNOWN` |
+| Comparison | `EXACT \| PARTIAL \| CONFLICT \| UNCERTAIN \| SUBJECT_MISSING \| PROFILE_MISSING` |
+| Source flag | `YES \| NO \| MISSING \| UNPARSEABLE` |
+| AML relevance | `RELATED \| UNRELATED \| UNCERTAIN` |
+| Disposition recommendation | `ON_LIST \| NOT_ON_LIST` |
+| Pair screening | `HIT \| NO_HIT \| REVIEW \| NOT_APPLICABLE \| NOT_EVALUATED` |
+| Value state | `PRESENT \| MISSING \| AMBIGUOUS`; an unreadable value is an `UNPARSEABLE` finding |
+| Execution | `PENDING \| RUNNING \| COMPLETED \| PARTIAL \| FAILED` |
+| Case | `OPEN \| IN_REVIEW \| CLOSED` |
+
+### Policy families
+
+- `IdentityDecisionPolicy`, with `HardConflictGate`: identity decision
+- `SourceConditions`: list-type determination and source conditions for every list type
+- `AssessmentPolicy`: [combination matrix](pipeline-api-and-batch.md#combination-matrix) and review priority
+- `DispositionPolicy`: advisory Article 22 recommendation
+- `RiskPolicy` and `RiskScoring`: AML risk scoring under an approved policy
+
+Identity, source-condition, assessment and disposition outputs carry reason codes; a risk assessment carries its score contributions. Source conditions and risk assessments carry their policy version, and each revision's lineage records the source-condition policy, code catalog, schema and app versions; every code is defined in the [code catalog](#terms).

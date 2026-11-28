@@ -101,7 +101,7 @@ public class PageCandidateTests
     }
 
     [Theory]
-    // The birth date written next to the name is a value stated in a source (ADR-0012): equal agrees (MEDIUM, row 5); a date
+    // The birth date written next to the name is a value stated in a source (docs/decisions.md#sources-and-list-types): equal agrees (MEDIUM, row 5); a date
     // within two years of the customer's (1980-05-20) is neutral (row 6); one more than two years off concludes NO_MATCH
     // (STATED_DOB_CONFLICT, user 2026-11-27), NO_HIT on the raised condition.
     [InlineData("（男，民國69年5月20日生）", "REVIEW", 5, "PARTIAL_SUPPORT_ONLY", "NEWS_BIRTH_DATE_AGREES", "REVIEW")]

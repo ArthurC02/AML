@@ -5,7 +5,7 @@ using Aml.Infra.Web;
 namespace Aml.Tests.Unit.Extraction;
 
 /// <summary>
-/// Politeness is per site (web-text.md#fetching, external-sources.md#common-path): one request at a time to a site, the
+/// Politeness is per site (external-sources.md#fetching, #common-path): one request at a time to a site, the
 /// delay between its requests, its robots.txt fetched once; different sites do not wait on each other. Replies are held
 /// and released by the test; time moves only by <see cref="ManualTimeProvider.Advance"/>.
 /// </summary>

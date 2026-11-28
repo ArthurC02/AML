@@ -5,7 +5,7 @@ description: Measure a change to the legal-stage rules (Core/Screening/Stage), t
 
 # Measure a stage change
 
-Why and what is judged: `docs/plan/stage-model-training.md` (sections "What is judged", "Measured sets and their boundaries", "Decisions in force and their evidence"). Read them first.
+Why and what is judged: `docs/plan/model-training.md#stage-readers` (sections "What is judged", "Measured sets and their boundaries", "Decisions in force and their evidence"). Read them first.
 
 ## Run
 
@@ -36,7 +36,7 @@ Per set: `n` persons; `RULES`, `CLASSIF`, `LLM`, `VOTE` = persons each reader (o
 2. Coverage rises on the sets the change is meant for.
 3. Then the held-back sets (v11, accept5) are computed once, as a check; their counts are reported, not used for a choice.
 
-Removing a rule follows the same measure: it may go when no set's precision falls. Record adopted numbers by updating the table "Decisions in force and their evidence" in `docs/plan/stage-model-training.md` in the same change.
+Removing a rule follows the same measure: it may go when no set's precision falls. Record adopted numbers by updating the table "Decisions in force and their evidence" in `docs/plan/model-training.md#stage-readers` in the same change.
 
 ## Privacy
 

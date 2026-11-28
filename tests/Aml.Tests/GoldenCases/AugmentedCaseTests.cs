@@ -9,7 +9,7 @@ using static Aml.Core.Shared.ComparisonStatus;
 namespace Aml.Tests.GoldenCases;
 
 /// <summary>
-/// Augmented cases (docs/plan/golden-cases.md#augmented-cases): one controlled change to a Golden Case, aimed at a rule
+/// Augmented cases (docs/plan/poc-delivery-plan.md#augmented-cases): one controlled change to a Golden Case, aimed at a rule
 /// no Golden Case covers yet. The base folder is copied, never modified. Augmented cases are not Golden Cases: they are
 /// not authoritative, carry no human label and stay out of the metrics. A real case replaces one when it arrives.
 /// </summary>

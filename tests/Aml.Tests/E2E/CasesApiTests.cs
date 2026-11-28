@@ -301,7 +301,7 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
 
     /// <summary>Settings that cannot work stop the start; the message names the setting. A language model's timeout must stay
     /// below the batch deadline, and so must the budget of all its calls in one analysis, else slow answers time the job out
-    /// instead of dropping the reader (ADR-0012).</summary>
+    /// instead of dropping the reader (docs/decisions.md#sources-and-list-types).</summary>
     [Theory]
     [InlineData("Api:WorkbookConcurrency", "Api:WorkbookConcurrency=0", "Api:WorkbookQueue=64")]
     [InlineData("Api:WorkbookConcurrency", "Api:WorkbookConcurrency=16", "Api:WorkbookQueue=-1")]

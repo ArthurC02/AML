@@ -12,7 +12,7 @@ namespace Aml.Infra.Web;
 public sealed record PageText(string? Title, string Text, PartialDate? PublishedOn = null, PublicationSource PublishedOnSource = PublicationSource.Missing);
 
 /// <summary>
-/// Keeps a web page's main text and drops its menus, headers, footers, share buttons and link lists (web-text.md).
+/// Keeps a web page's main text and drops its menus, headers, footers, share buttons and link lists (external-sources.md#main-text-of-a-web-page).
 /// After Readability (Mozilla) and boilerpipe (Kohlschütter et al. 2010): elements that never hold content are removed,
 /// paragraphs score their parent and grandparent by length and punctuation, the best container less its link share is
 /// the main text, and link lists inside it are dropped. Every element's text and link counts are summed once, bottom up,

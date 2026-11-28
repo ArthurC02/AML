@@ -1,7 +1,7 @@
 # stage-rules
 
 Which legal-stage rules (`src/Aml.Core/Screening/Stage/`) the unanimous vote of rules, classifier and language model
-needs. Why and how a rule change is judged: [docs/plan/stage-model-training.md](../../docs/plan/stage-model-training.md)
+needs. Why and how a rule change is judged: [docs/plan/model-training.md](../../docs/plan/model-training.md#stage-readers)
 ("What is judged") and [why the rules are few](../../docs/feature/watchlist-and-adverse-information.md#stage-from-attached-news).
 The agent skill `prune-rules` walks through it.
 

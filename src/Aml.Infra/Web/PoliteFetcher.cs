@@ -11,7 +11,7 @@ public sealed record Fetched(Uri Url, string MediaType, byte[] Body);
 public sealed record FetchResult(Fetched? Page, string? Problem = null, bool Transient = false);
 
 /// <summary>
-/// Fetches pages the way a well-behaved crawler does (web-text.md): it follows each site's robots.txt, waits between
+/// Fetches pages the way a well-behaved crawler does (external-sources.md#fetching): it follows each site's robots.txt, waits between
 /// requests to one site (the site's Crawl-delay if longer), follows redirects itself so every hop is checked against its
 /// own site's robots.txt and delay, takes only HTML and PDF, and stops reading past MaxBytes. Every request, robots.txt
 /// and redirect hops included, passes the <see cref="UrlGuard"/> first. One request at a time per site, read to its end

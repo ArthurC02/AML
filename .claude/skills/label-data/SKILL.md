@@ -5,7 +5,7 @@ description: Add or recheck gold stage labels of court releases (new acceptance 
 
 # Add or recheck gold labels
 
-Read first: `tools/labels/README.md` (the procedure end to end), `docs/plan/stage-model-training.md` ("Measured sets and their boundaries"), `tools/labels/stage-brief.md`.
+Read first: `tools/labels/README.md` (the procedure end to end), `docs/plan/model-training.md#stage-readers` ("Measured sets and their boundaries"), `tools/labels/stage-brief.md`.
 
 ## Locations
 

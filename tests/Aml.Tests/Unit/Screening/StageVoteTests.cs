@@ -79,7 +79,7 @@ public class StageVoteTests
     }
 
     // A model fails by answering nothing or by throwing (a timeout is a cancellation); either way its answer is missing
-    // (ADR-0012): it is listed without a stage, the stage is UNKNOWN without a basis, and the condition carries the indicator.
+    // (docs/decisions.md#sources-and-list-types): it is listed without a stage, the stage is UNKNOWN without a basis, and the condition carries the indicator.
     // The classifier answers (here differing from the rules), fails too, or is not configured (the llm the only model).
     [Theory]
     [InlineData("null", "fails")]

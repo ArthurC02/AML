@@ -7,7 +7,7 @@ using Aml.Core.Subjects;
 
 namespace Aml.Core.Screening;
 
-/// <summary>Bank list types (ADR-0005). UNKNOWN: an unmapped source category, left for the reviewer.</summary>
+/// <summary>Bank list types (docs/decisions.md#sources-and-list-types). UNKNOWN: an unmapped source category, left for the reviewer.</summary>
 public enum ListType { Sanction, Pep, Rca, Sie, OfficialWantedList, OtherOfficialList, AdverseMedia, BankInternalList, Unknown }
 
 public enum ConditionStatus { Hit, NotHit, Unknown }
@@ -18,7 +18,7 @@ public enum LegalStage { Unknown, Alleged, Indicted, Wanted, Convicted, Acquitte
 
 public enum AmlRelevance { Uncertain, Related, Unrelated }
 
-/// <summary>SourceConditionResult (data-contracts.md). Independent of identity.</summary>
+/// <summary>SourceConditionResult (pipeline-api-and-batch.md#sourceconditionresult). Independent of identity.</summary>
 public sealed record SourceCondition(
     [property: Description("名單類型")] ListType Type,
     [property: Description("條件狀態：HIT、NOT_HIT 或 UNKNOWN")] ConditionStatus Status,
@@ -43,7 +43,7 @@ public sealed record StageReaderResult(
     [property: Description("去除空白後，引文是否出現在新聞原文中；沒有引文時省略")] bool? QuoteInText = null,
     [property: Description("讀的是第幾則附加新聞（依附加新聞順序，從 1 起）；只有一則時省略")] int? Item = null);
 
-/// <summary>List-type determination and source conditions (ADR-0005).</summary>
+/// <summary>List-type determination and source conditions (docs/decisions.md#sources-and-list-types).</summary>
 public static partial class SourceConditions
 {
     public const string PolicyVersion = "source-policy-0.3";

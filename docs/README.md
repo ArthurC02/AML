@@ -1,9 +1,15 @@
 # AML Screening PoC Documentation
 
-Traceable identity adjudication for customer and related-party screening against Sanction, PEP/RCA, official-list and adverse-information Profiles. Start with the [system overview](feature/system-overview.md).
-
-| Folder | Contents |
+| Document | Answers |
 |---|---|
-| [adr/](adr/README.md) | Architecture decision records: why the system is shaped this way |
-| [feature/](feature/README.md) | Feature specifications: what each module does and the data it exchanges |
-| [plan/](plan/README.md) | Delivery plan, golden cases, implementation baseline and open questions |
+| [System overview](feature/system-overview.md) | What the system is for, how a Case flows through it, where each part runs, what personal data may leave, and what the terms mean |
+| [Decisions](decisions.md) | Why the system is shaped this way: the decisions in force, one section per subject |
+| [Identity adjudication](feature/identity-adjudication.md) | How candidates are retrieved and how the system decides whether a candidate is the same person |
+| [Extraction and normalization](feature/extraction-and-normalization.md) | How inputs become fields: names, dates, ages, countries, documents, addresses, missing values and quality findings |
+| [Watchlist and adverse information](feature/watchlist-and-adverse-information.md) | Whether a source condition holds per list type (Sanction, PEP/RCA, official lists, adverse news, legal stage) and what the advisory disposition is |
+| [Scoring rule](feature/scoring-rule.md) | How the deterministic scoring rule scores identity and condition, and the weights proposed for it |
+| [External sources](feature/external-sources.md) | How web pages, PDFs, received URLs, grounding search and judgments become source Profiles |
+| [Pipeline, API and batch](feature/pipeline-api-and-batch.md) | How a Case is analysed, served and batched: REST resources, job table, data contracts, Case versions, persistence |
+| [PoC delivery plan](plan/poc-delivery-plan.md) | What is built, how it is validated and measured, the Golden Cases, the implementation baseline and operations |
+| [Model training](plan/model-training.md) | How the news models and the stage readers are trained and measured, and the open work on them |
+| [Open questions](plan/open-questions.md) | Which decisions wait on the bank, and which questions are answered |

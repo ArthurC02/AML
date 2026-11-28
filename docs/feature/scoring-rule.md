@@ -1,6 +1,6 @@
 # Scoring Rule
 
-> Cross-cutting: Candidate and Identity Adjudication, Source Screening and Risk Assessment. Decided 2026-11-26 ([ADR-0001](../adr/0001-identity-adjudication.md), [ADR-0004](../adr/0004-identification-only.md)). The calculation is built as measurement only (`Core/Scoring/ScoringRule.cs`, policy record `ScoringPolicy.Proposed`): tests compute it beside the stage 3 table; no Case output, API contract or stored revision carries it. Every number below is a **proposal the user has not approved**; it is used for trial calculation only, while the stage 3 table decides ([validation](#validation)).
+> Cross-cutting: Candidate and Identity Adjudication, Source Screening and Risk Assessment ([decisions: identity and identification](../decisions.md#identity-and-identification)). Every number below is a **proposal the user has not approved**, computed by tests beside the stage 3 table (`Core/Scoring/ScoringRule.cs`, `ScoringPolicy.Proposed`) and carried by no Case output, API contract or stored revision ([validation](#validation)); status: [PoC delivery plan](../plan/poc-delivery-plan.md#state).
 
 Once its weights are approved and its gates passed, the scoring rule decides whether a pair matches, up to an automatic MATCH. It is its own spec, not a section of [identity adjudication](identity-adjudication.md), because it scores both questions of a pair (identity and source condition) and the combination of the two, and because its proposal table is the one place the user edits.
 
@@ -8,12 +8,14 @@ Once its weights are approved and its gates passed, the scoring rule decides whe
 
 The rule exists to **conclude**: MATCH or NO_MATCH wherever the evidence allows (user, 2026-11-26: a system that leaves everything to review is conservative but worthless). REVIEW is the remainder the evidence cannot settle, not the default. The primary measure is therefore the **decided rate**, the share of pairs concluded MATCH or NO_MATCH without a reviewer, guarded by Auto-MATCH precision and Auto-NO_MATCH precision; the Review Rate is its complement. No target is set. Decisiveness never overrides the invariants below: a missing value is still no evidence against, and only validated items close a pair. Where pairs stay undecided, the [measurement](../plan/poc-delivery-plan.md#scoring-rule-beside-the-stage-3-table) says whether the rule or the missing data holds them.
 
+**The score assists; direct key evidence concludes first** (the user's decision). A pair is concluded first by direct key evidence: a validated [hard conflict](identity-adjudication.md#hard-conflict-gate) gives NO_MATCH (band 1 below), and a direct-evidence MATCH condition, once approved ([B′ or B″](#candidate-match-condition-b), measured, not enabled), gives MATCH. The sum of items is used only for a pair that no such evidence concludes: it bands it PROBABLE_MATCH or REVIEW, and reaches NO_MATCH only through validated negative items. Whether the sum alone may conclude MATCH for such a pair is [open](../plan/open-questions.md#identity-policy).
+
 ## Invariants
 
 - **Deterministic.** The same inputs under the same scoring-policy version give the same scores, the same bands and the same decision. The algorithm only adds rule items and compares the sums with thresholds.
 - **A sum of rule items.** Each score is the sum of items; each item names its evidence group or condition, its source `[S#]`, the points and a reason code in the [code catalog](pipeline-api-and-batch.md#rest-resources). An item without a catalog code is a bug.
 - **No model decides.** No model output is the decision, a score or an item as such; there is no match probability. A model appears only upstream, as an extractor of fields and facts from text: persons, attributes, events, the legal stage. What it extracts is an input with provenance `MODEL_READ` (and the model named in lineage); the rule decides what it is worth, through a reliability factor in the proposal table. A missing model answer stays missing ([missing data](#missing-data)).
-- **Two questions, two scores.** Identity and source condition are scored separately; no point of one is added to the other ([ADR-0004](../adr/0004-identification-only.md)). A strong condition never makes a person more likely the customer.
+- **Two questions, two scores.** Identity and source condition are scored separately; no point of one is added to the other ([decisions: identity and identification](../decisions.md#identity-and-identification)). A strong condition never makes a person more likely the customer.
 - **Vetoes stay outside the sum.** A veto sets or bounds a band whatever the points; it is listed with its code.
 - **Missing is not evidence against.** A value missing on either side scores 0 and can never move a pair towards NO_MATCH.
 
@@ -23,9 +25,9 @@ The rule exists to **conclude**: MATCH or NO_MATCH wherever the evidence allows 
 |---|---|---|---|
 | identity score `I` | one pair (screened subject × Profile) | NO_MATCH, REVIEW, PROBABLE_MATCH, MATCH (automatic) | the stage 3 table |
 | condition score `C` | one source condition of a Profile | NOT_HIT, UNKNOWN, HIT | the flag / mapping outcome, the stage for external sources |
-| pair result | the two bands | the [combination matrix](data-contracts.md#combination-matrix), unchanged | nothing: the matrix stays |
+| pair result | the two bands | the [combination matrix](pipeline-api-and-batch.md#combination-matrix), unchanged | nothing: the matrix stays |
 
-One combined number was rejected: it would let a strong source condition push identity, the fault ADR-0004 exists to prevent, and a reviewer could not tell which question a point answers.
+One combined number was rejected: it would let a strong source condition push identity, the fault the [identification decision](../decisions.md#identity-and-identification) exists to prevent, and a reviewer could not tell which question a point answers.
 
 ## How today's pieces map
 
@@ -33,12 +35,12 @@ One combined number was rejected: it would let a strong source condition push id
 |---|---|
 | evidence groups and their `strength` | identity items: points by group and level |
 | hit prerequisites (NAME, GENDER, NATIONALITY) | 0 points (the bank's rule: they carry no weight); all three EXACT is a precondition of the lower PROBABLE_MATCH threshold, as in row 4 |
-| `HardConflictGate`, validated rule (impossible age; a Profile DOB more than two years off, `FULL_DOB_CONFLICT` / `DOB_CONFLICT`; every value attached news or a received page states next to the name more than two years off, no Profile DOB and no HIGH support, `STATED_DOB_CONFLICT`; released 2026-11-27; the Profile's own gender field opposite to the customer's, `GENDER_CONFLICT`, released 2026-11-28) | veto: NO_MATCH, outside the sum (the DOB conflict adds no item; under the stated-value veto the stated differences stay listed as their items) |
+| `HardConflictGate`, validated rule (the five in [hard conflict gate](identity-adjudication.md#hard-conflict-gate)) | veto: NO_MATCH, outside the sum (the DOB conflict adds no item; under the stated-value veto the stated differences stay listed as their items) |
 | `HardConflictGate`, pending rule; `SOURCE_QUALITY_DOWNGRADE` | the band is REVIEW whatever the sum, listed with the rule's code and `SCORE_HELD_PENDING_VALIDATION`; no points are proposed, so it adds no item (as stage 3, which stops there) |
 | stage 3 row 1 (document conflict) | negative item; held like a pending hard rule |
 | a Profile DOB within two years, not equal (`DOB_AGREES_WITHIN_TOLERANCE`) | support item at the birth-year level |
 | stage 3 rows 2 to 6 | identity bands and review priority |
-| opposite genders: the Profile's own field is the `GENDER_CONFLICT` veto above (downgraded to REVIEW by an agreeing document); a gender stated next to the name in a text blocks rows 3 and 4 | cap: no PROBABLE_MATCH (`SCORE_CAPPED_GENDER_CONFLICT`), for the stated gender and listed beside a downgraded `GENDER_CONFLICT` |
+| opposite genders: the Profile's own field is the `GENDER_CONFLICT` veto above (downgraded to REVIEW by HIGH or UNIQUE support, such as an agreeing document); a gender stated next to the name in a text blocks rows 3 and 4 | cap: no PROBABLE_MATCH (`SCORE_CAPPED_GENDER_CONFLICT`), for the stated gender and listed beside a downgraded `GENDER_CONFLICT` |
 | romanised names agree, Chinese-character names differ (`NATIVE_NAME_CONFLICT`, blocks rows 3 and 4) | negative item −15 from a pending signal and a cap at REVIEW (`SCORE_CAPPED_NATIVE_NAME_CONFLICT`), none with an agreeing document (row 2) |
 | a far birth date the Profile notes state (`NOTES_BIRTH_DATE_CONFLICT`, blocks rows 3 and 4) | no item; a cap at REVIEW (`SCORE_CAPPED_NOTES_BIRTH_DATE_CONFLICT`) |
 | a Profile date of death before the customer's account opening (`DEATH_BEFORE_ACCOUNT_OPENING`, blocks rows 3 and 4) | no item; a cap at REVIEW (`SCORE_CAPPED_DEATH_BEFORE_ACCOUNT_OPENING`) |
@@ -47,7 +49,7 @@ One combined number was rejected: it would let a strong source condition push id
 | `SourceConditions` (flags, category mapping) | condition items: the basis gives the points |
 | three-reader stage vote | a rule over three readings, upstream of the score; its stage is a condition item ([three readers](watchlist-and-adverse-information.md#three-readers)) |
 | combination matrix | unchanged |
-| list type (Sanction, PEP, RCA) | not part of the rule: automatic MATCH and NO_MATCH apply to every list type (no blanket human review, the user's decision of 2026-11-27; already so for today's NO_MATCH under the stage 3 table) |
+| list type (Sanction, PEP, RCA) | not part of the rule: automatic MATCH and NO_MATCH apply to every list type, as today's NO_MATCH does ([combination matrix](pipeline-api-and-batch.md#combination-matrix)) |
 | review priority | from `I` and a raised Sanction |
 | `RiskScoring` / `RiskPolicy` | not part of the rule: an AML risk level graded after the decision; its list and stage weights may be superseded by the condition items (not decided) |
 | `FellegiSunter` | not part of the rule: a calibration tool; calibrated weights may later replace the identity points as a new policy version |
@@ -60,7 +62,7 @@ One combined number was rejected: it would let a strong source condition push id
 Bands, applied in order:
 
 1. a validated hard conflict → NO_MATCH (veto);
-2. `I ≥ T_match` with no veto or cap → MATCH, concluded without a reviewer (automatic MATCH, allowed by the user 2026-11-26). It takes effect only once the score is the decision ([validation](#validation)); until then it is a measured outcome only, and today's code never emits MATCH. It applies to every list type: nothing holds a Sanction, PEP or RCA pair back from it ([ADR-0001](../adr/0001-identity-adjudication.md)). An automatic MATCH is an identification, not a disposition: the Article 22 recommendation stays advisory ([ADR-0004](../adr/0004-identification-only.md));
+2. `I ≥ T_match` with no veto or cap → MATCH, concluded without a reviewer (automatic MATCH, [decisions: identity and identification](../decisions.md#identity-and-identification)), for a pair no direct key evidence concluded ([purpose](#purpose); whether the sum alone may conclude it is [open](../plan/open-questions.md#identity-policy)). It takes effect only once the score is the decision ([validation](#validation)); not emitted today ([state](../plan/poc-delivery-plan.md#state)). It applies to every list type ([combination matrix](pipeline-api-and-batch.md#combination-matrix)). An automatic MATCH is an identification, not a disposition: the Article 22 recommendation stays advisory ([decisions: identity and identification](../decisions.md#identity-and-identification));
 3. `I ≥ T_probable`, or `I ≥ T_probable_exact` with all three prerequisites EXACT and no DOCUMENT or EMPLOYMENT value CONFLICT or UNCERTAIN (other than `NOT_COMPARABLE`) → PROBABLE_MATCH, unless capped;
 4. `I ≤ T_no_match`, reached only through items whose rules are validated → NO_MATCH; reached otherwise → REVIEW with `SCORE_HELD_PENDING_VALIDATION`;
 5. otherwise REVIEW.
@@ -79,7 +81,7 @@ A cap is listed only when it lowered the band; the threshold the sum crossed is 
 
 Review priority among REVIEW pairs (not built in the trial calculation): HIGH for a raised Sanction or the PROBABLE_MATCH band (NORMAL when the news disagrees with the Profile, as today), NORMAL for `I > 0`, LOW otherwise.
 
-NO_MATCH comes today from the validated vetoes: impossible age, the DOB conflict (more than two years), its stated-value form (every age and birth date attached news or a received page states more than two years off) and the Profile's own gender opposite to the customer's. The NO_MATCH band of the sum cannot be reached: every negative item left (the document conflict, a stated difference, the native-script name conflict) comes from a pending rule or is soft by design. It opens only when such a rule is validated and released as a negative item.
+NO_MATCH comes today from the validated vetoes only ([hard conflict gate](identity-adjudication.md#hard-conflict-gate)). The NO_MATCH band of the sum cannot be reached: every negative item left (the document conflict, a stated difference, the native-script name conflict) comes from a pending rule or is soft by design. It opens only when such a rule is validated and released as a negative item.
 
 **Arithmetic.** Points and factors are exact decimals (no binary floating point); a product is not rounded; a sum equal to a threshold reaches it (`≥`, and `≤` for `T_no_match`). So 0.6 × 100 = 60 reaches `T_hit` 60.
 
@@ -110,7 +112,7 @@ MATCH (`T_match` 60) is reached by these combinations of the table's items, amon
 - a document (+40) with a full DOB (+25) = 65, or with a DOB to the month (+15) and one LOW item (+5) = 60;
 - a document and one association (+15) and an other identifier (+5) = 60;
 - a full DOB (+25) and two associations or an association and an address at house number (+30) and one LOW item (+5) = 60;
-- without any direct identifier: a DOB to the month and three MEDIUM groups (employment, relationship, address at house number, +45) = 60. **To decide:** whether MATCH without a document or a full DOB is acceptable, or MATCH should need one of them.
+- without any direct identifier: a DOB to the month and three MEDIUM groups (employment, relationship, address at house number, +45) = 60. **To decide** ([open question](../plan/open-questions.md#identity-policy)): whether MATCH without a document or a full DOB is acceptable, or MATCH should need one of them.
 
 On today's data these combinations are rare: an address is never support (no validity periods on either side), and the bank supplies no customer employer or relatives, so in practice MATCH needs a Profile document or full DOB.
 
@@ -159,7 +161,7 @@ Open risks, to be decided by the user before B′ or B″ can be approved:
 
 `C` per source condition = basis points × source reliability, plus nothing else. For a list Profile the basis is the flag or category mapping, as today ([list-type determination](watchlist-and-adverse-information.md#list-type-determination)): a condition today's determination makes HIT scores 100 (`SCORE_CONDITION_BASIS`), an unmapped category 40 (`UNMAPPED_CATEGORY`), any other UNKNOWN condition (unparseable flag, flag against category, sanction measure not confirmed) 40 (`SOURCE_CONDITION_UNKNOWN`), a NO flag 0. For a source person read from a page or judgment ([external sources](external-sources.md)) the basis is the person's legal stage as the vote gives it, and the role: a person who is not a suspect (victim, witness, official) has no adverse basis and scores 0.
 
-Bands: `C ≥ T_hit` → HIT; `T_unknown ≤ C < T_hit` → UNKNOWN; below → NOT_HIT. One proposed rule stands outside the sum: a source person's condition whose stage is UNKNOWN, for any reason (the readers disagree, or a reader gave no answer, `STAGE_READER_NO_ANSWER`), is UNKNOWN whatever the source's factor and the role (`SCORE_CONDITION_STAGE_UNKNOWN`); an unknown stage is a missing input and is never scored down to NOT_HIT. AML relevance does not score: Article 22 ② still sets an unrelated condition aside in the [disposition recommendation](review-and-disposition.md).
+Bands: `C ≥ T_hit` → HIT; `T_unknown ≤ C < T_hit` → UNKNOWN; below → NOT_HIT. One proposed rule stands outside the sum: a source person's condition whose stage is UNKNOWN, for any reason (the readers disagree, or a reader gave no answer, `STAGE_READER_NO_ANSWER`), is UNKNOWN whatever the source's factor and the role (`SCORE_CONDITION_STAGE_UNKNOWN`); an unknown stage is a missing input and is never scored down to NOT_HIT. AML relevance does not score: Article 22 ② still sets an unrelated condition aside in the [disposition recommendation](watchlist-and-adverse-information.md).
 
 ## Source reliability
 
@@ -241,5 +243,5 @@ The policy version is recorded in lineage; `hit_evidence` gains the points per i
 - **Synthetic sets** (user, 2026-11-26). The end-to-end, adversarial and real-shape synthetic sets run generated Cases with known truth through the readers, `CaseAnalyzer` and this rule; they find logic holes and compare thresholds under stated assumptions, so their counts are not evidence for release and real labelled pairs are still needed. Figures: [current evidence](../plan/poc-delivery-plan.md#current-evidence).
 - **Switch gates (proposed).** The score replaces the stage 3 table in the analysis only when the user has approved the table above, it reproduces every validated Golden Case, it is not worse than the table on the [scorecard](../plan/poc-delivery-plan.md#requirement-scorecard) on the labelled sets, and the precision of its automatic MATCH has been measured on labelled pairs and accepted by the user.
 - **Pair measures.** Decided rate (MATCH or NO_MATCH without a reviewer) first, guarded by the two precisions below; right person kept (true matches not at NO_MATCH, share at MATCH and PROBABLE_MATCH), automatic MATCH precision (different persons at MATCH), wrong person excluded (different persons at LOW priority or NO_MATCH, never a true match there), per source; NO_MATCH precision stays 100% on every labelled set before any NO_MATCH band opens.
-- **Data.** Golden Cases (GC-01 to GC-03, GC-11, GC-12; no Sanction or PEP case yet), labelled customer × Profile pairs (none yet beyond the Golden Cases), the annotated judgments, press releases and news for the extracted inputs ([news model training](../plan/news-model-training.md), [stage model training](../plan/stage-model-training.md)).
+- **Data.** Golden Cases (GC-01 to GC-03, GC-11, GC-12; no Sanction or PEP case yet), labelled customer × Profile pairs (none yet beyond the Golden Cases), the annotated judgments, press releases and news for the extracted inputs ([news model training](../plan/model-training.md#news-models), [stage model training](../plan/model-training.md#stage-readers)).
 - **Determinism** (proposed, not built). A test re-scores stored revisions and fails on any difference under the same policy version.

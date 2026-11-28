@@ -6,7 +6,7 @@ namespace Aml.Infra.Web;
 
 /// <summary>
 /// The text of a PDF (press releases of the prosecutors' offices are published only as PDF), without the lines repeated
-/// on every page (letterhead, footer) and without page numbers (web-text.md).
+/// on every page (letterhead, footer) and without page numbers (external-sources.md#pdf-text).
 /// ponytail: PdfPig has no time or decompression budget; the fetcher's 10 MB cap is the only bound. Run it in a worker
 /// with a timeout if PDFs from untrusted sites are read in the request path.
 /// </summary>
@@ -46,7 +46,7 @@ public static partial class PdfText
             .SelectMany(page => page.Where((line, i) => !((i == 0 || i == page.Count - 1) && PageNumber().IsMatch(line))));
 
     /// <summary>
-    /// Joins the lines a PDF wraps inside a paragraph (web-text.md#pdf-text). A line runs on into the next when it is full,
+    /// Joins the lines a PDF wraps inside a paragraph (external-sources.md#pdf-text). A line runs on into the next when it is full,
     /// at least 80% of the text's usual line width, does not end a sentence and the next line does not open a list item.
     /// Width counts a Chinese, full-width or CJK-font symbol (○) as two and others as one, since digits and Latin letters
     /// are set half-width. Text whose lines mostly end sentences already is not wrapped and is left as it is. Run it after

@@ -6,7 +6,7 @@ description: Use when changing, retraining or measuring the news models (NER/EV)
 # News models
 
 Pipeline: `tools/news-model/README.md`. What is learned, the gates and the current candidate:
-`docs/plan/news-model-training.md`. Colab runner: `tools/colab/README.md`.
+`docs/plan/model-training.md#news-models`. Colab runner: `tools/colab/README.md`.
 
 ## Rules
 
@@ -53,4 +53,4 @@ Find them on this host first: check the environment variables, the defaults the 
 5. From `AML_TRAIN`: `export_one.py <download>/out/ev <pair>/ev` (must pass its ORT check), assemble the pair with the
    NER, fresh caches for a new event model, then `bash tools/news-model/e2e.sh <tag> <pair>` (prefix with `rtk proxy`).
 6. Decide on the end-to-end counts against the retained pair (same measure, same dev revision); update
-   `docs/plan/news-model-training.md` with conclusions, not a run log.
+   `docs/plan/model-training.md#news-models` with conclusions, not a run log.

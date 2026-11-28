@@ -55,7 +55,7 @@ public class StageReaderCaseTests : ServiceTestBase
         new("llm", (_, _, timeout) => { given.Add(timeout); clock.Advance(timeout); return answers ? new(LegalStage.Convicted) : null; },
             TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(90));
 
-    /// <summary>One budget for every language-model call of one analysis (ADR-0012): timeout 60 s, budget 90 s, three hits.</summary>
+    /// <summary>One budget for every language-model call of one analysis (docs/decisions.md#sources-and-list-types): timeout 60 s, budget 90 s, three hits.</summary>
     [Fact]
     public async Task A_slow_language_model_spends_one_budget_per_analysis_and_the_hits_past_it_go_without_its_answer()
     {
@@ -213,7 +213,7 @@ public class StageReaderCaseTests : ServiceTestBase
         }
     }
 
-    /// <summary>A model is given the attached news and the Profile's names, and no customer field (security-and-privacy.md: customer data stays in the bank).</summary>
+    /// <summary>A model is given the attached news and the Profile's names, and no customer field (system-overview.md#security-and-privacy: customer data stays in the bank).</summary>
     [Fact]
     public async Task A_stage_reader_receives_only_the_news_and_the_profile_names()
     {

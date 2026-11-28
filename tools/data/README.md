@@ -91,7 +91,7 @@ make `verify` report extra files; copy the pair out first if the copy is to stay
 
 ## Base model
 
-The bert-base-chinese weights are not bundled: Apache-2.0 would allow it (ADR-0015), but the model is published under
+The bert-base-chinese weights are not bundled: Apache-2.0 would allow it ([decisions: licences](../../docs/decisions.md#licences)), but the model is published under
 a fixed id, so the bundle carries only its tokenizer files. The scripts expect the weights under
 `AML_TRAIN/models/bert-base-chinese/` (`model.safetensors` beside the bundled `config.json` and `vocab.txt`), and no
 script downloads them there. The copy the models were trained from is Hugging Face `google-bert/bert-base-chinese`

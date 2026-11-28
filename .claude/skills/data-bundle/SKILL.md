@@ -34,7 +34,7 @@ first, it holds the exact commands.
 Nothing here is machine-specific. The sources are the environment variables `AML_DATA`, `AML_TRAIN` and `AML_EVAL`
 (defaults in `tools/stage-model/paths.py`); the destination, the archive names and the NER model folder (for
 `pseudonymise.py --ner`, which needs the venv's numpy and onnxruntime; the bundle's `aml43-pair/ner`) are arguments:
-find them from the user's environment and the docs (`docs/plan/stage-model-training.md`, "Where things live"), or ask.
+find them from the user's environment and the docs (`docs/plan/model-training.md#stage-readers`, "Where things live"), or ask.
 
 ## Steps
 

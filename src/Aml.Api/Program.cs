@@ -46,7 +46,7 @@ db.Upgrade();
 builder.Services.AddSingleton(db);
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<ICaseStore, CaseStore>();
-// The news models are optional: without NewsModels:Directory the digest is read by rules alone (ADR-0015).
+// The news models are optional: without NewsModels:Directory the digest is read by rules alone (docs/decisions.md#licences).
 if (builder.Configuration["NewsModels:Directory"] is { Length: > 0 } modelDirectory)
     builder.Services.AddSingleton<INewsModel>(new OnnxNewsModel(modelDirectory));
 // The stage models are optional too: each one configured votes with the rules on the stage in attached news (StageVote);
@@ -59,7 +59,7 @@ if (stageModels["ClassifierDirectory"] is { Length: > 0 } classifierDirectory)
 if (stageModels["LlmUrl"] is { Length: > 0 } llmUrl)
 {
     // One call's timeout, and the budget of all calls in one analysis of a Case, below the batch deadline: a slow server
-    // costs the Case its language-model answers instead of timing out the job (ADR-0012).
+    // costs the Case its language-model answers instead of timing out the job (docs/decisions.md#sources-and-list-types).
     var llmTimeout = TimeSpan.FromSeconds(stageModels.GetValue<double?>("LlmTimeoutSeconds") ?? 60);
     if (llmTimeout <= TimeSpan.Zero || llmTimeout >= batchOptions.Timeout)
         throw new InvalidOperationException("StageModels:LlmTimeoutSeconds must be above zero and below Batch:Timeout.");

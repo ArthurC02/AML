@@ -2,7 +2,7 @@
 
 How the court-release stage labels are made: the reference stages of the court sets (accept, accept3, accept4, held-back
 accept5), the v17 train rows and the recheck of hard persons. Why the sets are kept apart and how they are used:
-[docs/plan/stage-model-training.md](../../docs/plan/stage-model-training.md) ("Measured sets and their boundaries").
+[docs/plan/model-training.md](../../docs/plan/model-training.md#stage-readers) ("Measured sets and their boundaries").
 The agent skill `label-data` walks through it.
 
 The labels hold real names. They stay outside the repo (`AML_DATA`, `AML_TRAIN` in

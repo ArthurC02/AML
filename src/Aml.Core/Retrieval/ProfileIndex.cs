@@ -11,7 +11,7 @@ public enum RetrievalMode { DirectReference, ControlledSet, IndexSearch, Previou
 
 /// <summary>
 /// One retrieved Profile. The score only ranks candidates for inspection: it is never an identity probability and never
-/// becomes evidence (ADR-0001). <paramref name="Truncated"/> marks a result list that holds fewer Profiles than matched,
+/// becomes evidence (docs/decisions.md#identity-and-identification). <paramref name="Truncated"/> marks a result list that holds fewer Profiles than matched,
 /// or more than asked for because exact alias matches are never cut.
 /// </summary>
 public sealed record RetrievedCandidate(string ProfileId, string ProfileKey, string MatchedName, string Route, double Score, RetrievalMode Mode, bool Truncated = false);

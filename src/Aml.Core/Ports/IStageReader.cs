@@ -8,7 +8,7 @@ public sealed record StageAnswer(LegalStage Stage, string? Quote = null);
 /// <summary>
 /// A model that reads the Profile person's legal stage from attached news, beside the rules: the person-stage classifier
 /// or the large language model. It votes with the rules (<c>StageVote</c>, watchlist-and-adverse-information.md#three-readers).
-/// It is given the news text and the Profile's names only, never a customer field (security-and-privacy.md).
+/// It is given the news text and the Profile's names only, never a customer field (system-overview.md#security-and-privacy).
 /// </summary>
 public interface IStageReader
 {

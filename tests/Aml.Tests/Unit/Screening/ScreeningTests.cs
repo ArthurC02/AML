@@ -67,7 +67,7 @@ public class ScreeningTests
         Assert.Equal(expected, Assert.Single(SourceConditions.Determine(Profile(category, sub), false, null)).PepType);
 
     // Assess on one condition, a row per list type: an identity NO_MATCH gives NO_HIT whatever the list type (no blanket
-    // human review, data-contracts.md#combination-matrix); what stays REVIEW keeps its priority (Sanction raised or PROBABLE_MATCH High).
+    // human review, pipeline-api-and-batch.md#combination-matrix); what stays REVIEW keeps its priority (Sanction raised or PROBABLE_MATCH High).
     [Theory]
     [InlineData(ListType.Sanction, ConditionStatus.Hit, IdentityDecision.NoMatch, ScreeningAssessment.NoHit, null)]
     [InlineData(ListType.Sanction, ConditionStatus.Unknown, IdentityDecision.NoMatch, ScreeningAssessment.NoHit, null)]

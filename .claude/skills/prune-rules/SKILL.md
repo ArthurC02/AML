@@ -5,13 +5,13 @@ description: Try deleting or changing a legal-stage rule (src/Aml.Core/Screening
 
 # Prune or change a stage rule
 
-Read first: `docs/plan/stage-model-training.md` ("What is judged", "Measured sets and their boundaries", "Decisions in force"), `docs/feature/watchlist-and-adverse-information.md` ("Stage from attached news", "Why the rules are few", "Three readers"), `tools/stage-rules/README.md`. The `measure-stage` skill covers reading the evaluator's output.
+Read first: `docs/plan/model-training.md#stage-readers` ("What is judged", "Measured sets and their boundaries", "Decisions in force"), `docs/feature/watchlist-and-adverse-information.md` ("Stage from attached news", "Why the rules are few", "Three readers"), `tools/stage-rules/README.md`. The `measure-stage` skill covers reading the evaluator's output.
 
 ## Locations
 
 Nothing here is machine-specific; find the locations on this host before running anything:
 
-- the language model answers folder to replay (the two positional arguments of `prune.py` and `Aml.StageEval`): the deployed model's cached answers named in `docs/plan/stage-model-training.md`, one `<set>.jsonl` per set;
+- the language model answers folder to replay (the two positional arguments of `prune.py` and `Aml.StageEval`): the deployed model's cached answers named in `docs/plan/model-training.md#stage-readers`, one `<set>.jsonl` per set;
 - `onnx=<dir>`: the deployed classifier folder (`model.onnx`, `vocab.txt`, `labels.json`); `sets=<dir>`: the folder with `report/` and `court/` measured sets; `out=<dir>` (evaluator only): where the per-person rows of the development sets go.
 
 Check the environment variables of `tools/stage-model/paths.py` (`AML_TRAIN`, `AML_DATA`), the paths `Aml.StageEval` prints first, and the READMEs. If a location is missing or the printed paths do not hold what is described, stop and ask the user; never guess and never point the tools at a held-back set's rows.
@@ -26,7 +26,7 @@ A rule may go when, on each of the six development sets (dev, dev2, v9, accept, 
 2. Delete what may go: the rule function and its list entry, its constant in `StageBasis`, its `LEGAL_STAGE_BASIS` entry in `Core/Codes/CodeCatalog.cs`, the count in `tests/Aml.Tests/GoldenCases/CodeCatalogTests.cs`, its rows in `tests/Aml.Tests/Unit/Screening/ScreeningPolicyTests.cs` (`legal_stage_from_news`, `legal_stage_basis_from_news`, the ruling trace) and any test naming its code (e.g. `StageVoteTests`), and patterns and glossary words nothing else uses. Keep or rewrite counter-example rows that still hold.
 3. Build with 0 warnings, `dotnet format --verify-no-changes`, the whole suite (commands in `AGENTS.md`).
 4. Measure the changed checkout with `Aml.StageEval` (its own `out=` folder) and compare with the baseline; then, once and only for the final change, add `--heldback` and record the aggregate counts.
-5. Update the docs in the same change: the code table and "Why the rules are few" in `docs/feature/watchlist-and-adverse-information.md`, the counts in `docs/plan/stage-model-training.md` ("Decisions in force"), and ADR-0012's line on the stage rules with its date line.
+5. Update the docs in the same change: the code table and "Why the rules are few" in `docs/feature/watchlist-and-adverse-information.md`, the counts in `docs/plan/model-training.md#stage-readers` ("Decisions in force"), and the line on the stage rules in `docs/decisions.md#sources-and-list-types`.
 
 ## Privacy
 

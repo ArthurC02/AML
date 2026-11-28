@@ -1,13 +1,13 @@
 # Model training: start here
 
-The entry point for whoever trains or measures the models. It says what the models are for, what a model result can change, how a change is judged, where the data and jobs live and what is already settled. The details belong to [stage model training](stage-model-training.md), [news model training](news-model-training.md), the tool READMEs in `tools/` and the skills in `.claude/skills/`; this page links to them and does not repeat them. What is left to do is in [model training work items](model-training-work-items.md).
+The one place for how the models are trained, measured and accepted. Runtime behaviour belongs to the feature docs linked below; the tools are in `tools/` and the skills in `.claude/skills/`. This page states conclusions and the decisions in force. The run-by-run records (epoch histories, probes, replays and their receipts) are kept with the experiment artifacts outside the repository, under `AML_TRAIN/measurements/` and `AML_TRAIN/downloads/`.
 
 ## What the models are for
 
-Two model families, both optional at run time and both readers only: what they read is an input that a fixed rule weighs, never a decision ([ADR-0001](../adr/0001-identity-adjudication.md), [ADR-0012](../adr/0012-sources-and-web-information.md)).
+Two model families, both optional at run time and both readers only: what they read is an input that a fixed rule weighs, never a decision ([decisions: identity and identification](../decisions.md#identity-and-identification), [decisions: sources and list types](../decisions.md#sources-and-list-types)). No model result is ever the identity decision.
 
 - **Stage readers** read the legal stage of a Profile person in attached news ([three readers](../feature/watchlist-and-adverse-information.md#three-readers)). The person-stage classifier is `bert-base-chinese` with a 7-way head, run as ONNX (`Infra/Models/OnnxStageClassifier.cs`, `StageModels:ClassifierDirectory`). The language model is Gemma 4 12B q4_K_M on Ollama (Ollama tag `gemma4:12b-it-q4_K_M`; `Infra/Models/OllamaStageReader.cs`, `StageModels:LlmUrl` and `LlmModel`, prompt `src/Aml.Infra/Models/stage-prompt.txt`). They vote with the rules (`StageVote`): only a stage all three read alike is given; with one model or none configured the rules' stage stands; a configured model whose answer is missing gives UNKNOWN with `STAGE_READER_NO_ANSWER`, which a batch job retries before writing.
-- **News models** are the NER role tagger and the event classifier, both ONNX, read by `OnnxNewsModel` (`NewsModels:Directory`) through `NewsModelReading` ([news models](../feature/watchlist-and-adverse-information.md#news-models)). They feed the news digest of the explanation, and the persons read on a received page, marked `MODEL_READ` ([received URL](../feature/external-sources.md#received-url-source-2)).
+- **News models** are the NER role tagger and the event classifier, both ONNX, read by `OnnxNewsModel` (`NewsModels:Directory`) through `NewsModelReading` ([news models](../feature/watchlist-and-adverse-information.md#news-models)). They feed the news digest of the explanation, and the persons read on a received page, marked `MODEL_READ` ([received URL](../feature/external-sources.md#received-url-source-2)). Identity, source-condition and disposition decisions do not consume the digest.
 
 ## Read this before training anything
 
@@ -17,9 +17,48 @@ The development material shows what real documents hold ([real material](poc-del
 
 ## How a change is judged
 
-- **Stage:** run the unanimous vote through `SourceConditions.Determine` with `tools/Aml.StageEval` (skill `measure-stage`) and compare its precision and coverage with the [baseline table](stage-model-training.md#decisions-in-force-and-their-evidence). A change is adopted only by [the rule](stage-model-training.md#what-is-judged): no development set's precision falls, and coverage rises on the sets the change is meant for. One reader's own score never decides.
-- **News:** measure end-to-end F1 as defined in [the acceptance gates](news-model-training.md#acceptance-has-three-gates): the goal is above 0.90 on the same NER/event pair, and persons written identically count as one name.
-- **Held-back sets** are used once, at the end, as aggregate counts only, and never to choose between variants. For the stage models they are v11 and accept5. For the news models they are the test split, `data-synth/heldout.jsonl` and `data-court/heldout.jsonl`.
+Decisions of the owner (2026-11-28), stated here once:
+
+- each news gate is passed only **strictly above 0.95**, checked on integer counts as `2TP > 19(FP + FN)`; a rounded 0.95 is not a pass;
+- a news item is right only when its **person, role and event all match**;
+- **Gemma may be used**: a training corpus that is not published does not rule a model out ([licences](#licences)).
+
+How each family is judged:
+
+- **Stage:** the unanimous vote's precision and coverage through `SourceConditions.Determine` with `tools/Aml.StageEval` (skill `measure-stage`), against the [baseline](#decisions-in-force-and-their-evidence), by [the rule](#what-is-judged). One reader's own score never decides.
+- **News:** for ONE model pair, the strict person/role/event F1 is above 0.95 on dev and on dev2, each on its own ([acceptance gates](#acceptance-has-three-gates)). The NER score, the event classifier score and the KYC aggregate are reported separately, beside it.
+- **Held-back sets** are aggregate counts only and never used to choose a model. For the stage models, v11 and accept5 are aggregated only after a change is accepted by precision and coverage on the six development sets. For the news models, the test split, `data-synth/heldout.jsonl` and `data-court/heldout.jsonl` are used once, for a final aggregate check, only after every development acceptance gate passes and the models, thresholds and reader rules are frozen. The current round evaluates dev and dev2 only.
+
+### Goals in force
+
+| Goal | In force | Measured now | Gap |
+|---|---|---|---|
+| **G1 stage** | Only a unanimous vote gives a stage; adopt a change by [the rule](#what-is-judged); cut rules as far as it allows | unanimous precision 0.967–1.000, coverage 52–79 % on the six development sets; every kept rule is needed | coverage, lowest on accept3 (52 %) and v9 (66 %), at no loss of precision. No coverage target is set |
+| **G2 news** | Strict person/role/event F1 strictly above 0.95 on dev and on dev2, each on its own, for one pair; then one final held-back check | NER20 / event43 strict: 0.84112 dev, 0.86070 dev2. Beside it: primary NER 0.912436, primary event 0.797, KYC aggregate 0.8750 / 0.8824, working measure 0.884 / 0.894 | strict F1 short of 0.95 by 0.10888 and 0.08930 (KYC aggregate: 0.0750 and 0.0676) |
+| **G3 Case value** | A model result matters only when it gives a deterministic rule a fact that can support MATCH, NO_MATCH or NOT_HIT and has a counterpart on the customer record | no rule weighs a model result (see below); no real labelled Case exists ([real material](poc-delivery-plan.md#real-material)) | every Case-level claim rests on synthetic sets; no model fact is measured where a rule could use it |
+| **G4 handover** | Every figure is reproducible from the repository plus the data bundle ([data](#data)) | `Aml.StageEval` and `e2e.sh` run from the bundle; aml47's original recipe was recovered; the pre-adoption model suite runs locally | — |
+
+For G3: the news models change no decision on the received-page set ([received URL](poc-delivery-plan.md#received-url-matched-against-the-customer)); which role reading may conclude NOT_HIT is under [can a model role safely clear a suspect?](#kyc-acceptance-on-the-two-development-sets).
+
+The handover reproduction is done: on the restored original, twenty-three dev input/model files matched the bundle manifest and their working copies by SHA-256; the retained news pair reproduced 508/64/69 and 353/40/44 on the written-name measure at 0.40; the stage evaluator reproduced all six unanimous counts. No held-back evaluation was used. The original aml47 job arguments and ONNX export are recorded in the [classifier README](../../tools/stage-model/README.md#train-and-export-on-colab).
+
+### Model-enabled tests before adoption
+
+CI has no models, so these run on the machine holding the candidate artifacts before every adoption. Set the two model folders and run the suite from the checkout. For a classifier candidate, supply its own development rows and the final checkpoint's predictions in the same order. The baseline example uses aml47 and NER20/event43:
+
+```powershell
+$env:AML_STAGE_MODEL = "$env:AML_TRAIN/downloads/aml47/onnx"
+$env:AML_NEWS_MODELS = "$env:AML_TRAIN/measurements/aml43-pair"
+$env:AML_STAGE_PARITY_ROWS = "$env:AML_TRAIN/stage-clf/data/dev.jsonl"
+$env:AML_STAGE_PARITY_PRED = "$env:AML_TRAIN/downloads/aml47/out/pred-dev-e4.jsonl"
+rtk proxy dotnet test --solution Aml.slnx
+```
+
+Check the model-backed cases in `StageReaderCaseTests`, `NewsModelCaseTests`, `SyntheticPageCaseTests`
+and `SyntheticPageTests` actually run and pass. The classifier parity test requires at least 99% agreement
+with its saved predictions. For an adoption involving the live LLM vote, also set `AML_STAGE_LLM_URL`
+and `AML_STAGE_LLM_MODEL` and run the model-backed `SyntheticSetTests`. Record the model identities,
+test counts and any skipped checks with the candidate's evaluation.
 
 ## Data
 
@@ -40,9 +79,9 @@ Labels, texts, measured sets, rows, cached answers and models all live outside t
 
 Set `AML_DATA`, `AML_TRAIN`, `AML_EVAL` and `AML_COLAB_HOME` before running any tool. If they are unset, the tools fall back to the previous owner's machine layout. For the Python environment, run `python -m venv` and then `pip install -r tools/stage-model/requirements.txt` (or `tools/news-model/requirements.txt`; the pins are the same), and point `AML_PY` at that environment's interpreter.
 
-**In the repository**, solution folder `/training/` of `Aml.slnx`: the two measurement tools `tools/Aml.StageEval` and `tools/Aml.NewsEval` (built by CI with the solution), the `colab` container's `tools/colab/Dockerfile`, these plan documents and the tool READMEs.
+**In the repository**, solution folder `/training/` of `Aml.slnx`: the two measurement tools `tools/Aml.StageEval` and `tools/Aml.NewsEval` (built by CI with the solution), the `colab` container's `tools/colab/Dockerfile`, this document and the tool READMEs.
 
-**In the data bundle** (`tools/data`; its password from the data owner): labels, texts, measured sets, rows, the bert-base-chinese tokenizer files, the recorded language-model answers that `Aml.StageEval` replays, the news evaluator's inputs (`aml-eval/`: `dev.jsonl`, `train.jsonl`, `evids-dev.jsonl` when present, `sg-<set>-r17.tsv`), the baseline stage classifier aml47 (`AML_TRAIN/downloads/aml47/onnx/`) and the retained NER / event pair (`AML_TRAIN/measurements/aml43-pair/ner/`, `ev/`; its evaluator caches are rebuilt once with `Aml.NewsEval ... tagcache`). The original alone holds the news-event labelling guideline, checker and prompts (`AML_DATA/labels/tools/`); the pseudonymised copy leaves them out. The models were trained on the real texts and are as sensitive as the data. Restore steps: [tools/data](../../tools/data/README.md#restore-on-another-host).
+**In the data bundle** (`tools/data`; its password from the data owner): labels, texts, measured sets, rows, the bert-base-chinese tokenizer files, the recorded language-model answers that `Aml.StageEval` replays, the news evaluator's inputs (`aml-eval/`: `dev.jsonl`, `train.jsonl`, `evids-dev.jsonl` when present, `sg-<set>-r17.tsv`), the baseline stage classifier aml47 (`AML_TRAIN/downloads/aml47/onnx/`) and the retained NER / event pair (`AML_TRAIN/measurements/aml43-pair/ner/`, `ev/`; its evaluator caches are rebuilt once with `Aml.NewsEval ... tagcache`). The news evaluator's `dev.jsonl` exists only in the bundle ([what is not here](../../tools/news-model/README.md#what-is-not-here)), so a lost bundle loses G2's measure. The original alone holds the news-event labelling guideline, checker and prompts (`AML_DATA/labels/tools/`); the pseudonymised copy leaves them out. The models were trained on the real texts and are as sensitive as the data. Restore steps: [tools/data](../../tools/data/README.md#restore-on-another-host).
 
 **What you must get yourself** (neither in the repository nor in the bundle):
 
@@ -51,9 +90,10 @@ Set `AML_DATA`, `AML_TRAIN`, `AML_EVAL` and `AML_COLAB_HOME` before running any 
 - Ollama with the model tag `gemma4:12b-it-q4_K_M`.
 
 The data is **sensitive personal data**: real names of people in criminal proceedings. Any output, log, commit or report holds counts and hashes only; never copy a name or a quote. To move the data to another machine, use `tools/data` (skill `data-bundle`). It makes an encrypted original and a pseudonymised copy. The data owner is the person who types the 7-Zip password. The pseudonymised copy is **not** name-free and is still sensitive. The real→pseudonym map exists only inside the original, and no one opens or prints it.
-**Labelling** uses `tools/labels` (skill `label-data`) for stage labels, with [`stage-brief.md`](../../tools/labels/stage-brief.md) as the brief of record. The news-event labels follow the guideline of record, `AML_DATA/labels/tools/guideline.md` (outside the repo, with its `check.py`). Labels go through annotate → independent verify → sweep, each step by a different annotator. Fix label errors before any training, and stop a run as soon as a label error turns up. Re-running a site's boilerplate filter changes old texts and breaks label offsets, so back up first.
 
-Some decided news-event rules are easy for a newcomer to get wrong. They are guideline rule 45, summarised in [where the artifacts live](news-model-training.md#where-the-artifacts-and-entry-points-live):
+**Labelling** uses `tools/labels` (skill `label-data`) for stage labels, with [`stage-brief.md`](../../tools/labels/stage-brief.md) as the brief of record. The news-event labels follow the guideline of record, `AML_DATA/labels/tools/guideline.md` (outside the repo, with its `check.py` and review prompts). Labels go through annotate → independent verify → sweep, each step by a different annotator; reports carry anonymous document/party IDs and counts only. Fix label errors before any training, and stop a run as soon as a label error turns up. Re-running a site's boilerplate filter changes old texts and breaks label offsets, so back up first.
+
+Some decided news-event rules are easy for a newcomer to get wrong. They are guideline rule 45, which labels a step only when stated:
 
 - an implied step is not labelled;
 - another case's step is at most a `prior`;
@@ -63,47 +103,435 @@ The court-release stage brief asks a different question: the highest stage the t
 
 ## Where it runs
 
-- **Colab** runs the small models (classifier, NER, event) on a T4 and Gemma 4 on an L4, through `tools/colab` (skill `colab-job`; [README](../../tools/colab/README.md)):
+- **Colab** runs the small models (classifier, NER, event) on a T4 and Gemma 4 on an L4 (24 GB, bf16, about twice the T4's speed for the 12B model), through `tools/colab` (skill `colab-job`; [README](../../tools/colab/README.md): prerequisites, job contract, runner, exit codes):
   - The runner refuses to start when the session already exists, and it must confirm the stop.
   - After every job, check yourself that `colab sessions` lists no `aml` session. An idle VM burns compute units.
   - Every call runs under a timeout.
-  - After the start, confirm that the job really runs on the VM: peek shows `alive=True` and `log.txt` advances, with `nvidia-smi` in the job's log. A start command that returned proves nothing.
+  - After the start, confirm that the job really runs on the VM: peek shows `alive=True` and `log.txt` advances, with `nvidia-smi` in the job's log. A start command that returned proves nothing. A local observation timeout is not evidence that training ended: recheck the same session and its advancing steps rather than starting a replacement job.
+- **Jobs.** Classifier job folder: [tools/stage-model](../../tools/stage-model/README.md#train-and-export-on-colab); language model jobs: `tools/llm-stage/build_job.py` (fine-tuning limits in [tools/llm-stage](../../tools/llm-stage/README.md#known-limits)); news jobs: `tools/news-model/build_job.py`. Run with `colabjob.py package` / `check` and `run_job.sh <name> T4 <download dir>`. A job stages only the permitted inputs, uploads no test-split input and pins the tested environment in `run.sh`. Its data must be byte-identical to the measured rows and share no document with an evaluation set (`build_job.py check` asserts it for the language-model jobs; `prep_stage.py` and `add17.py` for the classifier rows). A new trainer's processes must be named in `--alive` and its results listed for download. The runner watches the job, fetches the results in parts, checks md5 per part and SHA-256 of the join before extracting, then stops the session; run no second watcher or launcher beside it. Derive a new job from an old one by deliberate, diffed edits, never by replacing numbers wholesale. Interrupted snapshots, interim backups and aborted jobs keep distinct receipts and never pass as completed results.
 - **The Colab login belongs to each person.** The new owner signs in with their own Google account inside the container. The stored token is never printed, copied or committed.
 - **Local inference** uses the quantised model on a modest GPU. The product reader and `infer.py` speak Ollama's `/api/chat`, so measure through Ollama. Another local server, such as LM Studio, is good for trying a model by hand only.
 
 ## Licences
 
-Under [ADR-0015](../adr/0015-licences.md), the code, the weights **and** every training corpus must allow commercial use. GPL weights and research-only corpora are out; CKIP was rejected for this reason. Gemma 4 has Apache-2.0 weights but an unpublished corpus, so whether it may be used is an open decision for the bank, and the language model reader stays off unless it is configured. Embedded third-party data is listed in `THIRD-PARTY-NOTICES.md`.
+Under the [licence decision](../decisions.md#licences), the code and the weights must be permissive, and no training corpus may be known to forbid commercial use. GPL weights and research-only corpora are out; CKIP was rejected for this reason. Gemma 4 has Apache-2.0 weights, as `bert-base-chinese` is permissive. The language model reader stays off unless it is configured; a deployment that does not configure it has two readers (the rules' stage stands and a differing classifier only orders review), and G1's baseline would have to be re-measured for that deployment. Commercial media may be measured but not trained on without the bank's licence. A licence review covers both replacement weights and their training corpora; metadata reviews under `AML_TRAIN/candidate-review/` are not approvals. Embedded third-party data is listed in `THIRD-PARTY-NOTICES.md`.
 
 ## Current state
 
-- The baseline measures classifier aml47 (`AML_TRAIN/downloads/aml47/onnx/`) and the replayed answers of Gemma 4 12B q4_K_M (`AML_TRAIN/downloads/answers-20261123/gemma4_12b-it-q4_K_M/`) ([where things live](stage-model-training.md#where-things-live)).
-- The retained news pair is NER20 / event43 (`AML_TRAIN/measurements/aml43-pair/`). The NER gate passes; the event and end-to-end gates do not ([figures](news-model-training.md#current-candidate-choice)).
-- The repository ships no model files. CI configures no model, so the model tests skip (`AML_STAGE_MODEL`, `AML_NEWS_MODELS`).
+- Stage baseline: classifier aml47 and the replayed answers of Gemma 4 12B q4_K_M ([where things live](#where-things-live)).
+- News: the retained pair is NER20 / event43, below the 0.95 gates ([figures](#current-candidate-choice)).
+- The repository ships no model files and sets no `NewsModels:Directory` (without it the digest is read by rules alone). CI configures no model, so the model tests skip (`AML_STAGE_MODEL`, `AML_NEWS_MODELS`).
 
-## Tried and not adopted
+## Stage readers
 
-Do not repeat any of these without a new idea. The evidence is in the owning document.
+### What is judged
 
-| Tried | Why not adopted |
+The legal stage is advisory to the reviewer. With both models configured, a stage requires agreement between the rules, the classifier and the language model (`StageVote.Decide`). A change is judged by two numbers per measured set, both taken through the system's own entry (`SourceConditions.Determine` on an adverse-media Profile with the news attached):
+
+- **precision of the automatic stage**: of the persons the three readers agree on, how many get the reference stage;
+- **coverage**: how many persons get an automatic stage at all (the rest go to a reviewer).
+
+A change to a reader or to the vote is adopted only if, on each of the six development sets, the precision is not below the current one and coverage rises on the sets it is meant for; the held-back sets are then computed once as a check. Removing a stage rule follows the same measure: it may go when no set's precision falls. Each reader's own count is a diagnostic, not the criterion. Rules are kept only where they are needed for this and cheap to keep ([why the rules are few](../feature/watchlist-and-adverse-information.md#stage-from-attached-news)).
+
+### Measured sets and their boundaries
+
+| Set | Kind | Use |
+|---|---|---|
+| dev (185 persons), dev2 (126), v9 (390) | reports, press releases, judgments | development: may be looked at |
+| accept (114), accept3 (172), accept4 (257) | court press releases | development: may be looked at |
+| v11 (362), accept5 (148) | reports; court press releases | held back: aggregate counts only, once at the end of a change; texts and per-person rows never opened |
+
+Train data never shares a document id or a text with any of the eight (each builder asserts it). Reference stages come from the annotated events (`gold.py`, the evaluator's derivation); court sets from two blind labelling passes, keeping the persons both give the same stage (`tools/labels/merge.py`, which refuses a pass with format errors; label rounds `v13` → accept, `v14` → accept3, `v15` → accept4, `v16` → accept5). A recheck of accept3's hardest 27 persons by two further blind passes confirmed 26 and split on 1, so the remaining misses there are the readers', not the labels'.
+
+### Where things live
+
+The evaluator's built-in defaults (`tools/Aml.StageEval/Program.cs`) are one machine's, so on another host pass `sets=`, `onnx=` and `out=`.
+
+| Responsibility | Location |
 |---|---|
-| Fine-tuning Gemma (E4B and 12B, QLoRA on the classifier's train rows) | Each reader improved alone, but the vote's precision fell. Trained on the classifier's labels, the language model fails on the same persons as the classifier, and the readers' independence is what makes unanimity precise. Only an independently labelled set could change this ([stage](stage-model-training.md#decisions-in-force-and-their-evidence)) |
-| Retraining the classifier with non-suspect rows (two ratios, aml58 and aml59) | Fewer wrong stages on non-suspects, but lower suspect precision and coverage ([non-suspects](stage-model-training.md#persons-who-are-not-suspects)) |
-| More data of the same kind (v17 court rows for the classifier; more documents for the news models) | The classifier rose on one set and fell on another and in the vote. For the news models, retraining moves only low-margin cells |
-| A larger Gemma (26B mixture of experts) | No better than the 12B |
-| A revised prompt (the label brief's definitions) | Worse on two development sets |
-| Looking the person up in judgments | Few releases have a findable judgment, and most of those mask the names (`tools/judgments`) |
-| Court press releases as news training rows (event44) | No dev gain: the release errors come from reading and ownership, not from missing rows ([news](news-model-training.md#what-was-tried-and-left-out)) |
+| System-level evaluator | `tools/Aml.StageEval` (`dotnet run -c Release --project tools/Aml.StageEval -- <report answers> <court answers> [--heldback] [onnx=<dir>] [out=<dir>] [judgments=<dir>] [sets=<dir>]`): runs the real ONNX classifier and replays the language model's answers through `SourceConditions.Determine`; prints per set RULES, CLASSIF, LLM, VOTE, SPLIT, DECIDED and RIGHT; per-person rows in `<out>/<set>.tsv` for development sets only. Measured sets: `AML_TRAIN/measurements/` (`report/`, `court/`) |
+| Classifier rows, trainer, scorers, ONNX export | `tools/stage-model/` (`prep_stage.py`, `add17.py` for the v17 court rows, `train_stage.py --save`, `export_onnx.py`, `score*.py`; `selfcheck.py` runs without data); outputs under `AML_STAGE_WORK` |
+| Deployed classifier | `AML_TRAIN/downloads/aml47/onnx/` (`model.onnx`, `vocab.txt`, `labels.json`): `StageModels:ClassifierDirectory` and the evaluator's `onnx=` |
+| Language model jobs | `tools/llm-stage/` (`build_job.py infer\|finetune` and `check`, `sft.py`; the prompt is copied from `Infra/Models/stage-prompt.txt`; skill `gemma-stage`) |
+| Replayed language model answers | `AML_TRAIN/downloads/answers-20261123/gemma4_12b-it-q4_K_M/` (one person per call, the runtime prompt; job aml49's answers, accept's from job56) |
+| Rule pruning | `tools/stage-rules/prune.py`: switches off one rule at a time in a copy of the checkout, runs `Aml.StageEval` and prints per rule the DECIDED/RIGHT deltas and whether it may go (skill `prune-rules`) |
+| Labelling procedure | `tools/labels/` (brief, `choose.py`, `merge.py`, `recheck.py`; skill `label-data`); labels in `AML_DATA/labels/` (court releases `v12`–`v17`, recheck `v14r`) |
+| Moving the data | `tools/data/` (`bundle.py build\|verify\|remove`, `pseudonymise.py`; skill `data-bundle`): one root with the same layout and a `MANIFEST.json` (role train, dev or heldback, SHA-256, counts per set) |
+| Judgment lookup (measured, not adopted) | `tools/judgments/` (`jids.py`; `fetch.py` is run by the account holder, who types the password) |
+| Colab jobs | `tools/colab/`; downloads in `AML_TRAIN/downloads/aml<N>/` |
+
+### Decisions in force and their evidence
+
+The counts below are what `tools/Aml.StageEval` prints with the deployed classifier (aml47), the replayed answers and the rules in force (`stage-glossary-6`). They are the baseline a change is measured against; a change that moves them updates this table in the same commit.
+
+| Set | dev | dev2 | v9 | accept | accept3 | accept4 | v11 (held back) | accept5 (held back) |
+|---|---|---|---|---|---|---|---|---|
+| Unanimous: right / decided | 142/142 | 98/100 | 255/259 | 85/85 | 87/90 | 193/193 | 220/223 | 111/113 |
+| Coverage (decided / persons) | 77 % | 79 % | 66 % | 75 % | 52 % | 75 % | 62 % | 76 % |
+
+| Question | Decision | Evidence (through `SourceConditions.Determine`) |
+|---|---|---|
+| Which vote decides | All three readers must agree when both models are configured; disagreements go to review | unanimous precision 96.7%–100% on the six development sets; with exactly two matching readers the matching stage is right in 68.0%–97.5% (table below) |
+| Stage rules | only those the vote needs; the report forms of `stage-glossary-6` | see the list under this table |
+| The accept set | 114 persons in 40 releases | both blind passes agree on all 114 (a format error in one pass had first left 21 out of the merge); the deployed model's answers for all 114 are job56's |
+| Which classifier | aml47 (bert-base-chinese, job47) | alternatives in [tried and not adopted](#what-was-tried-and-left-out) |
+| Which language model and prompt | Gemma 4 12B q4_K_M, one Profile person per call, the measured prompt (`Infra/Models/stage-prompt.txt`) | alternatives in [tried and not adopted](#what-was-tried-and-left-out) |
+| Runtime Profile names in the prompt | Keep the full Profile name list | adding its romanized form changed 0/42 Gemma answers and 0/42 votes on the real-shape synthetic Cases (see below) |
+| Judgments behind court releases | not used for the stage | see [tried and not adopted](#what-was-tried-and-left-out) |
+
+**Stage rules.** The report forms of `stage-glossary-6` are: a clause ending 宣判 read with the next; a clause opening 同案 that does not name the person is not theirs; 提起公訴 in a text that never names the person is theirs. `tools/stage-rules/prune.py` under the unanimous vote: removing any kept rule lowers a development set's precision, or (the subjectless step) keeps it only by deciding 73 fewer persons on v9; removing the wanted-notice rule lowered none and decided more (dev +1, v9 +4), so it was deleted. The fuller rule set was reduced under the earlier two-of-three vote: of 42 rule units 34 went while that vote stayed above 0.90 on every set (accept3 not below its own baseline). The `stage-glossary-6` report forms were found unread by the [synthetic set](poc-delivery-plan.md#synthetic-end-to-end-set) and move no person on the six development sets: kept for the invented texts they read, not for a measured gain; held-back sets not measured for them.
+
+**Profile names.** With either name list Gemma was correct for 42/42 persons, and the unanimous vote was correct for 12/12 decisions with coverage 12/42 (28.6%). All 12 decisions were convictions. The classifier missed all 20 indictments, and the rules missed six of 18 convictions. None of the four UNKNOWN references received a unanimous stage. The [paired measurement](../../tools/llm-stage/README.md#profile-names-on-the-synthetic-cases) used 32 synthetic Cases, generator digest `8F2C3008CF9B0BB5`, aml47 and model digest `6114515d63c1…`. All 84 calls returned. This fixture measures addition of a romanized name to a written Chinese name.
+
+**Per-reader diagnostics.** Each reader column counts persons whose stage matches the reference (aml47, the archived Gemma answers, the current rules). For **exactly two alike**, take the repeated stage among three present answers (basis `STAGE_VOTE_MAJORITY` in the evaluator's development rows); the printed `SPLIT` column counts three distinct stages. On accept3 one person has a missing LLM answer and is outside both agreement groups.
+
+| Set | Persons | Rules correct | Classifier correct | Gemma correct | Exactly two alike, right / persons |
+|---|---:|---:|---:|---:|---:|
+| dev | 185 | 172 | 171 | 165 | 39/40 |
+| dev2 | 126 | 118 | 106 | 110 | 17/25 |
+| v9 | 390 | 335 | 300 | 355 | 97/121 |
+| accept | 114 | 98 | 94 | 108 | 18/24 |
+| accept3 | 172 | 127 | 116 | 152 | 58/69 |
+| accept4 | 257 | 208 | 230 | 249 | 47/59 |
+
+On accept3 the best individual reader is correct for 152/172 persons; its unanimous subset gives 87 correct stages for 90 decisions. The other 82 persons comprise 69 with exactly two matching stages, 12 with three different stages and one missing answer. Track each group when proposing a coverage change.
+
+**The classifier's training data.** aml47 was trained on 2,586 person rows from 803 documents, traceable to the training file's hash. Source type and reference stage are strongly associated (Cramér’s V 0.625 across three source types and seven stages, or 0.651 with equal weight per document). Its 90 court-release rows from 40 documents contain 77 CONVICTED, 12 UNKNOWN and one WANTED, with zero ACQUITTED, INDICTED, ALLEGED or DISMISSED. Across all sources there are 30 ACQUITTED from 27 documents, 27 DISMISSED from 11 and 12 WANTED from nine. Reweighting cannot supply missing examples of how a court release expresses an acquittal. The tokenizer yields 2,539 distinct training inputs; all 39 repeated groups agree on their label. All six development sets have zero training document IDs or exact encoded inputs in common with train.
+
+**Where the classifier's gap is.** Count persons for whom two readers give the reference stage and the third does not. On accept3 the classifier alone missed 33 of the 58 such persons: it called 16 of the 17 acquitted persons CONVICTED across all five documents with acquittals (in each, an acquittal cue 無罪, 不受理 or 免訴 survived within 32 tokens of a subject marker; eight were cropped), and in aml47 training all five court-release rows passing the same proximity test were labelled CONVICTED. Twelve missed convictions labelled UNKNOWN came from one document. On v9 the classifier alone missed 60 of 97, including 31 INDICTED read as ALLEGED across 11 documents and 14 DISMISSED read as INDICTED across three. On accept4 the rules alone missed 32 of 47, including 27 CONVICTED read as UNKNOWN from only two documents. The next classifier experiment therefore seeks independent training documents with acquittals beside convictions and releases distinguishing allegations, indictments and dismissals, counting distinct documents as well as persons, measured through the unanimous vote on all six development sets.
+
+#### Persons who are not suspects
+
+The measured sets hold suspects only. On the three report development sets the labels also mark 924 persons as not suspects (officials, victims, witnesses, others); the right answer for them is no stage. Measured with the deployed readers (classifier aml47, which never saw a non-suspect in training; Gemma 4 12B with the deployed prompt):
+
+- the rules alone give a stage to 358 (dev 137 of 515, dev2 89 of 105, v9 132 of 304);
+- the classifier gives a stage to 670;
+- rules and classifier give the same stage to 182; asked for those, the language model answers UNKNOWN for 160;
+- all three agree on a wrong stage for 20 (dev 1, dev2 17, v9 2).
+
+All 20 are ALLEGED, none INDICTED or later; by role Official 18, Other 2, Victim 0 of 175, Witness 0 of 20. Two blind label rechecks confirmed all 20 as non-suspects, mostly officials handling the case. So without models about 4 in 10 non-suspects get a stage; with the unanimous vote about 2 in 100, ALLEGED only. The court release sets carry no labels for persons other than defendants and are not measured.
+
+Training the classifier on these persons was measured and not adopted: aml58 (`prep_stage.py --nonsuspects`, one non-suspect row per suspect row, 5,172 train rows) and aml59 (`--nonsuspects --officials 1500`, 6,717 rows), with the same replayed answers (held-back sets not run). Unanimous right/decided:
+
+| Set | aml47 | aml58 | aml59 |
+|---|---|---|---|
+| dev | 142/142 | 146/146 | 146/146 |
+| dev2 | 98/100 | 101/103 | 99/101 |
+| v9 | 255/259 | 243/247 | 231/235 |
+| accept | 85/85 | 84/84 | 82/82 |
+| accept3 | 87/90 | 88/94 | 78/84 |
+| accept4 | 193/193 | 193/194 | 193/194 |
+| non-suspects (924): classifier gives a stage | 670 | 114 | 17 |
+| non-suspects: unanimous wrong stage | 20 | 15 (lower bound: one agreement had no replayed answer) | 1 |
+
+The rows remove the classifier's stages for non-suspects, but unanimous precision falls on v9, accept3 (wrong 3 → 6) and accept4 (0 → 1) for both, and aml59 also decides fewer persons (v9 −24, accept3 −6). A wrong ALLEGED for a non-suspect changes no condition status, matrix result or review priority (an adverse-media condition is HIT whatever its stage, [feature doc](../feature/watchlist-and-adverse-information.md#stage-from-attached-news)), while a wrong suspect stage is the output a reviewer reads, so the trade is not worth it and the same recipe is not to be retried. It would be worth measuring again only if a non-suspect's stage came to change a Case output, such as a stage weight in an approved `RiskPolicy`.
+
+To repeat: a measurement root in the set format (`report/<set>-stage.jsonl`) holding the non-suspect persons with gold no stage (UNKNOWN), the language model's answers for them, then `tools/Aml.StageEval` with `sets=<that root>` (a set without a file is skipped). A wrong automatic stage is DECIDED − RIGHT.
+
+## News models
+
+### The system learns answers to two different questions
+
+The NER model asks **which text spans name people or organisations, and what role each mention has**. The event model asks **which legal events a particular sentence states for the queried entity**. Recognising an event word, finding a name and assigning that event to the right person and case are separate tasks.
+
+```mermaid
+flowchart LR
+    T[Source document] --> N[NER spans and roles]
+    N --> R[Merge forms and choose entity/sentence questions]
+    T --> R
+    R --> E[Event probabilities for each question]
+    E --> A[Aggregate and filter events per entity]
+    N --> A
+    A --> D[Model reading in the news digest]
+```
+
+`OnnxNewsModel` supplies model inference. `NewsModelReading` chooses questions, merges forms and applies the runtime's entity/event rules.
+
+The approved base is `bert-base-chinese`. The NER label map has seven roles: `PER-Suspect`, `PER-Victim`, `PER-Official`, `PER-Other`, `ORG-Suspect`, `ORG-Victim` and `ORG-Other`, as BIO tags plus `O`. Canonical `PER-Witness` labels are merged into `PER-Other` by the training reader; the seven-role checkpoint has no witness output. NER reads overlapping token windows. The retained candidate also learns document-level role biases from predicted mentions of the same source form; a person's overall role does not determine who owns a particular event or whether it belongs to another case. The C# product reader uses BIO decoding with a same-form role vote. An eight-role witness candidate (B/I-PER-Witness after the existing 15 token labels) is packaged and its ONNX transport verified, but not trained.
+
+Count distinct documents, not spans, when reviewing roles: across 1,646 eligible r13 training documents PER-Suspect has 30,491 spans in 818 documents, ORG-Suspect 516 in 66 and ORG-Victim 600 in 82, and one document contributes up to 1,568 PER-Suspect spans. A high overall NER score does not establish reliable rare roles: on fixed dev NER20 found zero of six ORG-Victim spans (five false positives); PER-Other (48 FP, 59 FN) and ORG-Other (43 FP, 50 FN) account for 200 of the 505 errors. Of 43 fixed-dev witness mentions, 40 already have the correct person span.
+
+The event model is a multi-label classifier. Its columns encode event types, certainty variants and `prior`. The ordinary input is `[CLS] form [SEP] marked sentence [SEP]`: crop 460 characters around the form, mark every occurrence of that form with IDs 1 and 2, then keep at most 512 tokens. NER inputs lowercase ASCII with an explicit model flag; ordinary event inputs keep their cased normalization. The two input modes must not be conflated.
+
+#### The question boundary controls what can be learned and found
+
+Training preparation mirrors `NewsModelReading.Asked`: ask about a sentence containing an entity form; also carry one following sentence naming no person to the last-named person when that person is a suspect; and ask every suspect about each sentence that names no suspect (whole-case rows; in a judgment only the defendants listed before 主文). In documents with more than five suspects the label-free whole-case rows are sampled, about three per sentence, so they do not swamp training. The runtime also asks the unnamed suspects about a sentence naming one suspect for a group (等N人), and about any other sentence naming a suspect for investigation and referral only; `prep.py` mirrors both, with only Investigation and Referral active on the latter rows. A gold event outside these questions contributes no event-training row, and it can still be missed by the whole-document reader.
+
+The runtime also merges forms, limits organisation events to applicable procedures and aggregates sentence probabilities per entity. A correct answer on an annotated row therefore does not guarantee a correct document reading: an extra NER entity can create extra questions and false events; a missed entity can prevent a correct event from being asked at all. Count independent positive documents alongside rows before rebalancing.
+
+### Acceptance has three gates
+
+The acceptance gate is the end-to-end row below, passed for the **same selected NER/event pair** on dev and on dev2, each on its own, by the strict rule in [how a change is judged](#how-a-change-is-judged). The primary NER and primary event scores are reported beside it on the fixed dev split under the same strict rule, and so is the [KYC aggregate](#kyc-acceptance-on-the-two-development-sets).
+
+| Gate | Unit being compared with gold | What remains in the denominator |
+|---|---|---|
+| Primary NER | Exact span boundaries **and role**, using the acceptance scorer's greedy decoding | All 3,031 original gold spans in 161 dev documents |
+| Primary event | Label decisions on prepared entity-form/sentence rows | All dev rows the current asking rules produce (8,050 rows, 1,198 gold labels in the fixed comparison input); unsupported gold labels count as FN |
+| End-to-end extraction (the gate) | Exact (document, party ID, document role, typed event including certainty) from the product reader | One fact per annotated participant and distinct tuple; see below |
+
+End to end, an event shared by several persons is scored per person, and case-level procedure steps are scored separately. A wrong owner or role adds a false positive and leaves a missed gold fact, and the 161-document dev and 29-document dev2 are reported separately. The strict score is computed with `tools/news-model/score_role_event.py` on the full product dump. `F1 = 2TP / (2TP + FP + FN)`. Boundary-only NER scores, BIO-constrained diagnostics, training fit and masked-language-model loss answer other questions and cannot replace these gates.
+
+**Use written-name F1 to diagnose name matching.** Day-to-day comparisons score every annotated event of the dev documents and of the second dev set, at the runtime floor of 0.40. The reader's answer is per written name, so two rules decide who a read name is:
+
+- a read name that is a fragment of exactly one annotated person's written form counts as that person;
+- annotated persons whose written form is identical in the same document (two masked names written alike) are one name, and their gold events are the union. Nothing in the name tells them apart, and scoring them apart counts one unavoidable miss and one unavoidable false positive per event. Persons the text does tell apart, for example by a bracketed role after the same surname, stay separate.
+
+These rules are part of the measure, not of the models: compare a number only with numbers scored the same way.
+
+**Thresholds.** The primary event threshold is selected on dev over 0.05–0.95 in 0.025 increments. End-to-end calibration uses the runtime's effective 0.40 floor through 0.95 at the same increments; an outer threshold below the runtime floor cannot recover already-filtered outputs. Recount a probability dump first, then confirm its optimum through the actual .NET evaluator. On event43, even a separate threshold per head over every distinct dev probability, with all gold visible, reaches only 0.82464 native micro F1 (964/176/234 TP/FP/FN); leave-one-document-out calibration over 135 documents gives 0.79192 shared and 0.79444 per head (paired document-bootstrap 95% interval for the change -0.00851 to +0.01287). Improvement beyond this ceiling needs a change of score ordering or inputs. Keep 0.40 as the comparison point.
+
+**Splits.** Train is for optimization, dev for checkpoint and threshold selection, test for final validation. Keep split identities and held-out gold fixed. Add eligible new sources to train only, excluding duplicate and related held-out material. If train labels change, compare both candidates on the same evaluation revision. Earlier test results belong to their historical model/data revisions and do not validate the retained candidates.
+
+#### KYC acceptance on the two development sets
+
+The KYC aggregate is reported beside the gate, not as the gate. Score the same NER/event pair on each fixed set at a fixed probability threshold. A fact is counted once per document, owner, event type and certainty. The two case steps use the document as owner. Score the explicitly named subject's involvement separately from their steps; gold involvement means the annotated Suspect party (including organisations), and a predicted involvement is counted when the Profile-name reader returns Suspect. Each annotated subject is queried using all recorded forms of at least two characters; shared forms connect annotations within a document. This benchmark covers known subjects; unmatched entities on an open-ended page are covered by the written-name comparison.
+
+| Scored fact | Types | Primary TP/FP/FN | Secondary TP/FP/FN |
+|---|---|---:|---:|
+| Subject involvement | Suspect | 178/9/14 | 132/12/20 |
+| Personal outcome | Indictment, NonIndictment, Conviction, Acquittal, Confiscation, Fine, RegulatoryPenalty | 121/26/11 | 58/15/5 |
+| Personal procedure | Search, Questioning, Arrest, Detention, Bail, AssetRestraint, Appeal, WantedNotice, Extradition | 186/47/37 | 170/18/32 |
+| Case procedure | Investigation, Referral; deduplicate across all returned entities in the document | 61/7/2 | 29/0/0 |
+| Prior case | PriorRecord for the named subject; an event annotated as prior contributes only here | 28/6/5 | 5/2/1 |
+| **All facts, NER20/event43 at 0.40** | **KYC aggregate micro-F1** | **574/95/69 = 0.8750** | **394/47/58 = 0.8824** |
+
+Stated, requested, negated and hedged are distinct answers. Event-only TP/FP/FN were 363/78/53 stated, 31/7/2 negated and 2/1/0 requested on primary dev; 244/30/37, 3/1/0 and 15/4/1 on secondary dev. Neither set had a hedged gold fact or prediction, so hedged recall is unmeasured. Use `Aml.NewsEval <pair> dev cached kyc=dev labels=<AML_DATA>/labels min=0.4 cache=<pair>/cache out=<AML_EVAL>` for primary dev; for secondary dev use `train cached kyc=dev2` and `cache=<pair>/cache-dev2` (the evaluator calls its second development document file `train.jsonl`). This baseline used the restored original bundle labels and the corresponding fixed dev documents.
+
+The source audit found related releases, repeated passages and a byte-identical judgment under two IDs. The screened sensitivity split omits 14 primary documents and one secondary document with known exposure risk; at 0.40 the retained pair scores 538/90/67 (0.8727, 147 documents) and 372/40/57 (0.8847, 28 documents). Full-set counts above remain the official baseline (recount `kyc-counts=<file>` against `measurements/wi08-source-screened/sensitivity-splits`). At fixed gold and without regressions, reaching 0.95 on the KYC aggregate requires at least 97 primary and 58 secondary fact corrections; five documents account for 51.8% and 48.6% of errors respectively.
+
+**Can a model role safely clear a suspect?** On annotated Profile subjects, victim precision is 47/49 on primary dev and 11/17 on secondary dev; official precision is 360/377 and 84/84. Returning either role would clear 2 of 192 and 5 of 152 annotated suspects if a rule trusted it unconditionally. Through `PageReadings.Read` for received-page candidates (no gold names given to the reader; unmatched or ambiguous candidates stay in the precision denominator), victim precision was 46/51 and 8/9, official precision 350/385 and 84/84, and trusting either role would wrongly clear 2/192 and 1/152 labelled suspects. These are development documents, not adjudicated bank Cases. Today only a victim's or an official's role word read by the rules concludes `NOT_HIT`; the models' party is not used, and weighing it is a separate change with its own measure, decided by the count of suspects it would clear.
+
+### Current candidate choice
+
+The retained development choice is **NER20 / event43**; its graphs are `AML_TRAIN/measurements/aml43-pair/` (see [where the artifacts live](#where-the-artifacts-and-entry-points-live)). A deployment supplies that directory as `NewsModels:Directory`; the model-gated tests read the one `AML_NEWS_MODELS` names.
+
+| Measure | Selected candidate | TP / FP / FN | Dev F1 | Threshold | Gate |
+|---|---|---|---|---|---|
+| Primary NER | NER20 with ASCII input mode and document-role head, original witness gold | 2,777 / 279 / 254 | 0.912436 | — | Fail |
+| Primary event | event43, ordinary CLS input/output | 963 / 259 / 231 | 0.797185 | 0.40 | Fail |
+| Strict person/role/event, dev documents | NER20 / event43 | 495 / 84 / 103 | 0.84112 | 0.40 | Fail |
+| Strict person/role/event, second dev set | NER20 / event43 | 346 / 58 / 54 | 0.86070 | 0.40 | Fail |
+| Working end to end, dev documents | NER20 / event43 | 508 / 64 / 69 | 0.884247 | 0.40 | Fail |
+| Working end to end, second dev set | NER20 / event43 | 353 / 40 / 44 | 0.893671 | 0.40 | Fail |
+| Working end to end, 40 court releases | NER20 / event43 | 139 / 28 / 77 | 0.725849 | 0.40 | — |
+| Profile person, dev documents (176 persons) | NER20 / event43 | 450 / 106 / 50 | 0.852273 | 0.40 | — |
+| Profile person, second dev set (125 persons) | NER20 / event43 | 294 / 71 / 7 | 0.882883 | 0.40 | — |
+
+The two Profile-person rows measure the reading the way the system uses it: one known person per news item. Each labelled suspect person in turn is the Profile person (all their written forms are the Profile's names; persons sharing a form are one), the reader is run with those names, and only the entities it marks as the Profile's are counted. The legal stage those events imply (the highest of convicted, acquitted, not indicted, indicted, wanted, alleged, none; earlier-case, negated and requested steps left out) agrees with the labels for 161 of 176 persons (0.915) and 122 of 125 (0.976); whether the person has any step at all agrees for 170 (0.966) and 125 (1.000). This view has no gate. It is harsher on precision than the working measure (persons with no labelled event are included: 41 and 16) and it rotates only over labelled suspects, so it says nothing about a Profile person the text mentions as a victim or an official. The legal stage the system gives does not come from the news models: the stage readers vote on it ([stage readers](#stage-readers)).
+
+Notes on the rows:
+
+- The event rows are those of the current asking rules (8,050 dev rows), so they are not comparable with candidates measured on earlier row sets.
+- The strict rows are the gate. The working rows use the written-name measure, not the gate's form. The primary NER row and a replay of NER20 with greedy decoding on the same 161 fixed dev documents (2,791 / 265 / 240, F1 0.91704) are two different measurements; the cause of the difference has not been fully checked. The second dev set is 29 documents never used for training; the working rows are scored on the corrected gold (`review-current/fix`). Thresholds and reader rules were chosen looking at the dev sets, so neither is an untouched estimate; the test split is.
+- In the working rows the reader counts one person written several ways as one entity: a mask written ○, Ｏ or O, an anonymised form (王嫌, 王某) beside the one named person of that surname and role, and a name tagged one character too long. An anonymised form beside another of its surname with no name written for it, and a surname-only form shared by two suspects, stay apart on purpose.
+- The remaining dev errors sit mostly in sentences naming several suspects or one for a group (王○○等N人) and in two long documents (a judgment with twenty suspects, a group case with eight). On the 40 court releases (the set the three court-release readings of the feature doc were designed on) 79 of 92 misses sit in two releases, of 22 and 13 defendants: the first's are of ownership (one sentence naming many persons), the second is a table, one cell a line.
+- **Court tables.** Eight of the 40 releases belong to the final held-out set. On the other 32 raw HTML pages the retained models score 121 TP / 28 FP / 74 FN at 0.40 (precision 0.812, recall 0.621, F1 0.703), against 119 / 28 / 76 (0.810, 0.610, 0.696) on the ordinary text alone: the reader adds a defendant's verbatim disposition row where the court table names the owner. Both recovered convictions come from one table; both general dev readings are unchanged. Rows naming several defendants with distinct dispositions do not establish individual ownership. The 40-release row above predates this change.
+- Of 103/54 strict misses on dev/dev2, 8/3 have the right person and event but the wrong role, 26/16 lack a matched extracted entity, 19/5 have a matched entity but no prediction of that event type in the document, and 50/30 have a matched entity and that type predicted for others. The remaining errors are whose step and which case.
+
+#### Commercial media pilot
+
+Two reviewers and source adjudication established 16 named people, six organizations and 34 document–party–event triples on five articles from three publishers. NER20 / event43 at 0.40 produced the following counts. Every emitted triple enters precision, including predictions without an annotated party.
+
+| Scope | Article body TP / FP / FN | F1 | Archived HTML through the product TP / FP / FN | F1 |
+|---|---:|---:|---:|---:|
+| People | 14 / 7 / 18 | 0.5283 | 14 / 9 / 18 | 0.5091 |
+| Organizations | 0 / 1 / 2 | 0.0000 | 0 / 1 / 2 | 0.0000 |
+| All parties, matching entity kind | 14 / 8 / 20 | 0.5000 | 14 / 10 / 20 | 0.4828 |
+
+On archived HTML the reader found 15 of 16 people, matched 11 with the source role and recovered 14 of the 32 personal event triples. One article describing a four-person family operation accounts for 13 of the 18 missed person events: five belong to a person the tagger missed entirely (supplying the span recovered four; the reader still discarded an arrest score of 0.818 because the passage qualified only for whole-case investigation or referral, `CaseOnly`), and eight to two people tagged as Other (correcting both roles generated the questions, but neither had a named passage scoring at least 0.40, maxima 0.041 and 0.187). Training examples for this failure need separate alias groups, evidence for each participant's role, and relatives who appear only as background. The five articles are a developmental diagnostic; estimating performance across publishers or the 0.95 gate needs separate evidence. The bank has supplied no training licence for these articles. The evaluation-only reference, scorer and receipt are in `AML_TRAIN/measurements/wi10-commercial-media/`.
+
+#### What the retained pair was trained on
+
+event43 is event37 continued one epoch at the same settings on the `data-r8` event rows (173,941 rows, 15,683 of them with at least one label, 20,183 row labels; the rest are the label-free questions the reader asks at run time), with four later label edits in two training documents, plus 539 made-up court-report questions (`data-synth/train-a/b/c.jsonl`) repeated four times: 176,097 rows. job43 took the rows from `data-r11` without its 21,521 `caseonly` rows, which equals `data-r8` with those edits; `tools/news-model/build_job.py` rebuilds it that way and the README gives the hash to check. event37 is the job35 event model (the `data-r8` rows, two epochs from event32) continued one epoch at learning rate 1e-5 with the asked name masked in half the rows. Each job's trained weights are its last-epoch checkpoint, and its `job.json` records the hashes of its inputs. The made-up rows and the court press-release rows (`data-court/train.jsonl`; the eight releases of `heldout.jsonl` are a measure, never trained on) are kept beside the document rows, not merged into them. NER20 is the 2026-11-14 round's rows with the document-role head ([tools/news-model](../../tools/news-model/README.md)).
+
+### Treat a candidate as a complete inference contract
+
+A candidate consists of weights, feature configuration, label maps, tokenizer behavior, learned heads, runtime behavior and its evaluation revision. A weights filename alone does not identify the predictions.
+
+| Boundary | Invariant |
+|---|---|
+| Preparation → training | Preserve row identities, labels, order and split provenance. Use every original primary row, including negatives and rows without auxiliary supervision |
+| Feature mode → inference | Normalization, crop, markers and document-derived observations must agree in Python and .NET. An effective input change needs a compatibly trained checkpoint and measured parity; compare actual IDs rather than treating serialization-only JSON differences as a new tokenizer |
+| Training → evaluation | Explicitly enable training/dropout for optimizer batches; preserve mode across dev evaluation. No dev augmentation. Check real finite gradients and parameter updates |
+| Auxiliary supervision → primary task | Unknown/ambiguous trigger ownership supplies no auxiliary target; it does not turn a primary positive into a negative or remove its row (`unknown_heads` withholds only the unresolved heads from the loss) |
+| Checkpoint → report | Record the selected epoch, epoch-zero baseline and actual final trained weights separately. Selection of epoch zero is not trained improvement |
+| Native → ONNX → .NET | Compare real short/long inputs, padding and boundary cases, outputs and exact tokenizer IDs. Test the complete runtime path, not only a synthetic export |
+| Model → cache | Bind caches to model/config/feature identity. Document-dependent event modes also require the source-document identity; a pair-only key cannot represent them |
+
+The retained event model uses ordinary CLS pooling. Experimental contracts exist for document-context heads, literal caption observations and query-conditioned predicate-token pooling; the runtime support does not make them selected models. Native event inference goes through `event_pooling.event_logits`, which dispatches the saved pooling mode; loading ordinary `BertForSequenceClassification` weights and calling its default forward does not apply an AML-specific decoder. `export_one.py` uses the matching export wrapper; the generic .NET graph runner then executes the exported computation. The ONNX document-role exporter and C# Tag reader derive feature and bias widths from the configured BIO roles. A change to `NewsModelReading.EventThreshold` changes the inference contract and needs actual runtime evaluation.
+
+### From a diagnosis to a reviewable model change
+
+Start with the source and canonical label, then trace the exact runtime question and retained token IDs:
+
+| Question | Evidence to inspect | Consequence for a correction |
+|---|---|---|
+| Is the gold statement correct for this person, event, certainty and case? | Canonical annotation and source-reviewed ownership/scope | Correct confirmed label errors before training; a structural checker alone cannot certify semantics |
+| Does the reader ask the necessary question? | `Asked`/`prep.py` parity and entity matching | Missing questions or entities require preparation/runtime or NER work; an event-loss change cannot create them |
+| Does the model receive the distinguishing information? | Actual cropped IDs, segments, markers, normalization and source context | Repair demonstrated information loss while preserving offsets and label alignment |
+| Does available context belong to the queried person and case? | Clause ownership, quoted statements, current/other-case references and retained context | Event-word detection and a global suspect role are insufficient; verify the relation itself |
+| Does the model fit train but fail on dev? | Full-train and dev counts on their recorded revisions; error groups and case coverage | Investigate generalization and supervision coverage before proposing more epochs or a loss weight |
+| Does a new component actually affect served predictions? | Gradients, zero-effect compatibility, controlled interventions and native/ONNX/.NET parity | Establish implementation correctness separately from semantic improvement |
+
+1. **Validate the source and proposed correction.** Annotate → independent verify → targeted sweep by different annotators; every label file passes `check.py`. Preserve source fingerprints and resolved disagreements. Apply confirmed train corrections before rebuilding.
+2. **Freeze the comparison.** Record starting weights, exact train/dev inputs, label maps, split and code hashes, settings and the intended failure cases. Reproduce the parent's complete dev counts before optimizer creation. When a feature mode changes, measure its untrained initialization separately. Appending rows changes the seeded shuffle, so a single score difference measures the whole training run; a matched control isolates the added rows.
+3. **Exercise the real path.** Check the actual tiny training entry, gradient paths, save/reload, row retention, unsupported-label misses and export/runtime parity. A real-GPU preflight proves finite updates, active training/dropout and unchanged parent/input files. Synthetic learning validates machinery, not task F1.
+4. **Train and preserve artifacts.** Optimize on train and choose on fixed dev. Save per-epoch probabilities with gold/label order, selected and last-trained checkpoints, logs, sources and manifests.
+5. **Decide on measured behavior.** Independently reload and score the selected model; compare identical gold arrays, recovered/lost TP and removed/added FP, with a paired document bootstrap. Export and evaluate the actual .NET reader with an isolated cache, then confirm the dev optimum. Revisit the motivating source errors. Accept a pair only when the end-to-end gate passes on dev and on dev2. Deployment is a separate action.
+
+The next experiment follows from unresolved evidence. A low aggregate score or a stagnant sequence of runs does not, on its own, justify another epoch/learning-rate/loss trial; a proposed correction needs a source-verified failure mechanism and a test that tells repaired behaviour from merely changed confidence.
+
+### Where the artifacts and entry points live
+
+The pipeline that rebuilds the retained pair's data, jobs, ONNX export and scores is in `tools/news-model/` (skill `news-models`); its README says which script reproduces which step and what cannot be rebuilt from today's labels. The other locations are outside the repository. Directories named `models/ner` or `models/ev` are not sufficient evidence of which candidate was selected.
+
+| Responsibility | Location |
+|---|---|
+| Reusable pipeline | `tools/news-model/` (`prep.py`, `build_job.py ev\|ner` (checks the bundle while building it), `export_one.py`, `measure_dev.py`, `gold_merge.py`, `e2e.sh`, `score_role_event.py`) |
+| Source texts | `AML_DATA/judgments/`, `press/`, `news/` |
+| Canonical labels | `AML_DATA/labels/v6/ver`, `v6/npa/fin`, `v7/ver`, `v8/ver`, `v9/ver`, `v11/ver` (train only from v7 on), dev corrections in `review-current/fix`; second dev set `v10/ver` |
+| Annotation guideline/checker | `AML_DATA/labels/tools/guideline.md` (rule 45 in [data](#data)), `check.py` and review prompts |
+| Fixed splits and derived model rows | `AML_TRAIN/data-r8/` (`split.json`, `ner-{train,dev,test}.jsonl`, `ev-{train,dev,test}.jsonl`), `data-r11/`, `data-r12/` (`prep.py` rounds); second dev set `data-dev2/` |
+| Colab staging | `AML_COLAB_HOME`; immutable `job<N>/` bundles |
+| Downloaded weights/logs and verification receipts | `AML_TRAIN/downloads/colab-20261114/` (jobs through 29), `downloads/aml<N>/` (later jobs) |
+| Metrics, diagnostic arrays, isolated runtime pairs, run records | `AML_TRAIN/measurements/` |
+| Immutable executed source snapshots | `AML_TRAIN/snapshots/` |
+| Actual .NET evaluator | `tools/Aml.NewsEval` (built with the solution); its working folder `AML_EVAL` (or `out=`) |
+
+The retained native NER is `downloads/colab-20261114/aml20/ner/extracted/models/ner`; it requires both its encoder and `document-roles.safetensors`. The retained native event model is `downloads/aml43/models/ev`. Their ONNX/config/vocab pair and isolated caches are under `measurements/aml43-pair/`. These paths are relative to `AML_TRAIN`. Older appliers and experiment launchers kept there may rebuild held-out files or read test automatically, so inspect their side effects and pinned inputs before running one.
+
+| Task | Existing entry point and boundary |
+|---|---|
+| Rebuild derived inputs | `prep.py`; preserve fixed splits and use guarded train-only rebuilds for train label revisions |
+| Score native dev models | `measure_dev.py <model> <checkpoint> <out>` (the experimental predicate, caption and document-context modes are not carried over and stop with an error) |
+| Export a checkpoint | `export_one.py <checkpoint> <out>`; verify graphs, config and vocabulary together, including required learned heads |
+| Evaluate the whole reader | Release `Aml.NewsEval.dll <pair> dev cached e2e min=<threshold> cache=<isolated-cache> idsref=<reference> dump=<file>` (modes in [tools/news-model](../../tools/news-model/README.md#the-evaluator-toolsamlnewseval)) |
+| Working end-to-end measure on both dev sets | `bash tools/news-model/e2e.sh <tag> <pair>`: builds the evaluator, scores both dev sets at 0.40 and prints the fragment score and the default measure |
+| Final per-model test | `measure_dev.py <model> <checkpoint> <out> --split test --dev-metrics <passing-record>`; use only after every development gate passes and the pair, thresholds and reader rules are frozen |
+
+Here `<model>` is `ner` or `ev`. Run Python tools from `AML_TRAIN`; the .NET evaluator works in `AML_EVAL` and uses the `dev.jsonl` there, derived from the same fixed dev revision. New end-to-end probability dumps contain numeric fields, anonymous IDs and an empty quote column; unknown entity IDs are hashed per document. Working inference caches still contain private input text and stay outside the repository. Reuse a NER cache only under matching NER/input/role-head identities. Event changes start with a fresh isolated cache; document-dependent modes include the document in their key.
 
 ## Open items the new owner inherits
 
-The goals in force, their measured gap and every open item as a work item (done-when, dependencies, size, owner decisions) are in [model training work items](model-training-work-items.md).
+Sizes: **S** at most a day, **M** at most a week, **L** more. **OWNER** waits on the owner's or the bank's decision, data or account. Owner dependencies (state of 2026-11-27): bank-adjudicated Cases for WI-05/13/14/16 are outstanding, so independent development work continues; WI-11 is reserved for a frozen pair; neither WI-17's trigger (an adopted reader change) nor WI-19's (an approved risk-policy stage weight) is in force; WI-22 has no copy register. Closed items, and where their result lives: WI-01 to WI-03 and WI-20 ([goals](#goals-in-force), [tests](#model-enabled-tests-before-adoption)), WI-06 ([KYC acceptance](#kyc-acceptance-on-the-two-development-sets)), WI-08 ([tried](#what-was-tried-and-left-out)), WI-10 ([media pilot](#commercial-media-pilot)), WI-12 ([clearing a suspect](#kyc-acceptance-on-the-two-development-sets)), WI-15 ([Profile names](#decisions-in-force-and-their-evidence)), WI-21 ([licences](#licences)).
+
+| ID | Work | Goal | Done when | Depends on | Size |
+|---|---|---|---|---|---|
+| WI-04 | Sweep the news gold against guideline rule 45 | G2 | a sweep record beside the labels (annotate → independent verify), `check.py` passes, dev figures re-measured on the swept gold | — | M |
+| WI-05 | **OWNER:** real Cases with the bank's recorded decision and reason per candidate row, as a Case-level measurement set | G3 | the set is in the bundle with a `MANIFEST.json` role; a measurement prints decided rate, wrong conclusions and the counts per model-read fact | the bank's data | L |
+| WI-07 | Reduce wrong ownership in sentences naming several suspects or a group: a run-time step-word finder, or an ownership rule over a fixed form | G2 | strict person/role/event F1 above 0.95 on dev and on dev2 for one pair, on one gold revision | WI-04 | L |
+| WI-09 | Court material: one record per defendant before reading; read the 40 releases through the product's text path | G2 | recall on the 40 releases rises with neither development set falling; the evaluator reads a PDF-sourced release as `WebPages.ReadAsync` does | — | M |
+| WI-11 | One final measurement on the held-back sets, aggregate counts only | G2 | the three held-back figures are in [current candidate choice](#current-candidate-choice), each gate pass or fail | every development gate passed; pair, thresholds and reader rules frozen | S |
+| WI-13 | Measure a model-read accused or company-officer role in place of the closed word lists of the advisory age hint | G3 | wrong and right hints per pair on the real-shape set and on WI-05's Cases are in [the hint's section](../feature/identity-adjudication.md#implausible-age-at-a-dated-document-advisory) | WI-05 | M |
+| WI-14 | On real Cases, measure the rule reading of event dates in the vendor Profile's English notes, and a model-read subject and role in place of its word lists | G3 | on WI-05's Profiles: notes holding a dated event of the Profile person, hints right and wrong against the bank's decisions, and what each concluding variant (not yet born, under 14) would decide, in [the hint's section](../feature/identity-adjudication.md#implausible-age-at-a-dated-document-advisory) | WI-05 | M |
+| WI-16 | Measure whether a combining rule (latest dated item, most advanced stage) beats UNKNOWN for a Profile whose news items read different stages | G1, G3 | a labelled multi-item set measured, result in [several news items](../feature/watchlist-and-adverse-information.md#several-news-items); code changes only if it is right more often | WI-05 | M |
+| WI-17 | Re-run rule pruning after every adopted reader change | G1 | `prune.py` output recorded under [stage rules](#decisions-in-force-and-their-evidence); a rule that may go is deleted with its code, catalog entry, tests and docs | an adopted reader change | S |
+| WI-18 | A stage set labelled independently of the classifier's labels; only then may a language-model fine-tune be tried again | G1 | the set is in the bundle with its labelling record (two blind passes, merged) | OWNER: labelling effort | L |
+| WI-19 | Low priority: non-suspects given a stage by the vote | G1 | only when a non-suspect's stage changes a Case output; court sets would first need non-defendant labels | an approved stage weight | M |
+| WI-22 | **OWNER:** every bundle copy encrypted and in the register; after a document is removed, retrain the models that learned it | G4 | the register lists every copy as encrypted; a removal is followed by a retrained model measured as in [goals](#goals-in-force) | the data owner | S |
+
+**WI-04.** The pre-correction inventory covers 1,878 eligible documents, 9,524 events and 21,513 source passages. Every passage was found in its source; that check cannot establish the actor or case. Two reviews agree that 21 documents have no attributable events: seventeen with two complete source reviews, four whose second pass saw names masked by the existing mention strings and no earlier event answers. Corrections in the gold so far: five links removed in a 68-document review; nine person-level Search links removed and one whole-case Referral added in four training documents (the WI-08 source revision). Duplicate training texts with conflicting label details and a proposed development evidence-span correction are tracked separately from the frozen comparison. Scope and receipts are under `AML_DATA/labels/wi04-rule45-review`; 60 stage-held and eight reserved court sources remain outside the sweep. Full semantic review and remeasurement on one gold revision remain open.
+
+**WI-05.** The case file's per-row decision is read today as an imported decision and never as evidence ([real Case shape](../feature/system-overview.md#what-evidence-is-worth-reading), point 5; [legacy review records](../feature/extraction-and-normalization.md#legacy-review-records)). It is the only source of truth for whether a reading changed a decision rightly; WI-13, WI-14 and WI-16 cannot be measured without it.
+
+**WI-07** is the main G2 gap. Retraining, more documents of the same kind and thresholds move only low-margin cells; ownership was learnable only when the step word's position was given (jobs 38/39 in [tried](#what-was-tried-and-left-out)). Of five source-reviewed errors, all mapped uniquely to the retained input by document, query and sentence; at 0.40 event43 corrects the arrest false positive, still predicts the false indictment (0.986) and misses all three prior records (each below 0.001); four unresolved rows come from two judgments (`measurements/wi07-reviewed-actor-cases.json`). One-epoch candidates packaged and not yet trained, each to be compared with the `ev-indictment-unknown` control (189,426 rows, same event43 start and fixed dev; native 0.80083 at 0.35): `ev-semicolon-rosters` (58 full-context queries from 16 documents, both participant lists visible; a T4 run is authorized), `ev-search-notification-six`, `ev-speaker-queue` (59 Questioning and one prior label in six documents), `ev-object-arrest`, `ev-confiscation-owner`, `ev-procedure-scope`, and `referral-next` (14 Referral-positive case-only questions, 189,440 rows; Referral support 19 rows in ten documents → 33 in fifteen). Their packages and receipts are under `AML_TRAIN/measurements/gemma-owner-pilot/` and `referral-next/`. Compare native dev at the control's operating point and strict person/role/event F1 on both dev sets with the control and with NER20/event43.
+
+**WI-09.** The court-row reading and its figures are under court tables in [current candidate choice](#current-candidate-choice); its real-model suite record (2,207 passed, one live-Ollama test skipped) is `measurements/wi09-court-row/verification.json`. The score for all 40 releases awaits the eight reserved for WI-11.
+
+**WI-13.** The hint becomes a concluding rule only on a measured error rate on real Cases; the word lists are known to be incomplete (`Core/Identity/DocumentAgeWords.cs`; WI-14: `NotesEvents.cs`, `NotesEventWords.cs`). On the real-shape set it is given to 6 pairs, all strangers, which says what it reads, not how often it is wrong.
+
+**WI-18.** The independently labelled, incident-screened corpus has 40 usable person-stage targets across 14 documents (17 convicted, 9 indicted, 9 unknown, 4 acquitted, 1 dismissed); three further releases had no eligible subject. Two subjects of the latest blind round were withheld (deferred prosecution; different dispositions on separate charges): neither has an unambiguous single-stage target under the brief. The earlier warrant disagreement was resolved by attributing it to the coded victim. Before training on it, the frozen aml47 classifier scored 18/23 on the first 23 subjects (single-label micro-F1 0.783; four of nine INDICTED recognised, three called ALLEGED, one DISMISSED, one CONVICTED; all nine UNKNOWN in one release) and 16/17 on the next 17 (one acquitted person read as convicted): 34/40 overall (micro-F1 0.850). The blind records and merged `train-with-outcomes.jsonl` are under `AML_DATA/labels/wi18-independent-stage`; inclusion in a delivered bundle still needs verification. This purposefully selected set is for training; it cannot estimate deployment precision.
+
+**WI-19.** All 20 unanimous wrong stages for non-suspects are ALLEGED, and an adverse-media condition is HIT at any stage, so nothing the matrix or priority acts on changes ([non-suspects](#persons-who-are-not-suspects)).
+
+**Order of work.** WI-04 first; WI-05 as soon as the bank can supply Cases. Then WI-07 and WI-09 for G2, and WI-11 once they are frozen. WI-13, WI-14 and WI-16 only as far as WI-05's Cases show the fact changes decisions. Stage items as capacity allows, WI-17 after any adopted reader change. Enabling automatic MATCH would change the plan: the stage and the support evidence would then change decisions, which raises WI-12 to WI-16 above the news items.
+
+## Tried and not adopted
+
+Do not repeat any of these without a new observation that makes a materially different result possible. Each was measured on the candidate of its time (news: error counts over both dev sets on the working measure, or strict F1 dev/dev2, unless stated).
+
+### What was tried and left out
+
+| Experiment | Question | Result | Decision |
+|---|---|---|---|
+| Fine-tuning Gemma (E4B, 12B; QLoRA on the classifier's train rows) | Better language-model reader? | each alone improved, but its errors join the classifier's and unanimous precision fell (figures below) | not adopted; retry only after WI-18 |
+| Classifier with non-suspect rows (aml58, aml59) | Fewer stages for non-suspects? | yes, but lower suspect precision and coverage ([non-suspects](#persons-who-are-not-suspects)) | not adopted |
+| More court-release rows for the classifier (v17, 249 or 209 rows) | More of the same data? | accept3 alone 112 → 128 / 136, but accept4 230 → 216 / 218 and the vote fell | not adopted |
+| Gemma 26B mixture of experts | Larger model? | accept3 alone 152, the same as the 12B | 12B kept |
+| Prompt with the label brief's INDICTED and UNKNOWN definitions | Better prompt? | dev2 110 → 100, v9 355 → 341 | measured prompt kept |
+| Judgment lookup behind court releases (Judicial Yuan API) | Stage from the judgment? | 56 of 110 releases found; 45 of those mask names, so 92 of 191 persons cannot be found; judgment-first precision 0.81–0.87 | not used |
+| Directed acquittal cue replacing the classifier answer | Fix acquittals? | ACQUITTED F1 0.316 → 0.694, but unanimous precision 860/869 → 869/881 (accept3 87/90 → 96/100) | fails the gate |
+| Frozen-encoder PCA pilot (768, 96, 32 dimensions) | Cheaper representation? | dev micro F1 0.578 / 0.664 / 0.594; no rare stage recovered | no end-to-end gain measured |
+| Made-up rows of a missing text kind (可上訴, dated earlier steps) | Rows of a missing kind? | held-out made-up rows F1 0.761 → 0.864 at 0.30; dev errors 252 against 260 for the same epoch without them (job41) | **retained** in event43 |
+| 40 court press releases as training rows (event44) | Court rows help? | held-out release rows F1 0.742 against 0.727; dev errors 251 against 252; stage agrees for three fewer Profile persons | not retained: errors are reading and ownership |
+| Joining wrapped lines (`PdfText.Unwrap`) | Fix hard-wrapped text? | 40 releases 0.692 against 0.681, dev unchanged; 15 of 18 hard-wrapped judgments are tables | received PDF pages only (`WebPages.ReadAsync`) |
+| Second marker pair on other persons (job36) | Mark the other persons? | 271 against 276 errors, within one run | not retained |
+| `jhu-clsp/mmBERT-base` encoder | Stronger encoder? | 0.872 / 0.881 end to end; 173 errors shared with the CLS line | fails the [licence decision](../decisions.md#licences); no clean-licensed stronger encoder among about twenty surveyed |
+| Whole-case steps in a large case at 0.9; a group sentence's steps for all suspects | Recover group misses? | 26 wrong events for none found; about forty wrong events on the second set | left out |
+| Trigger-word filter; adding a step wherever its word stands | Is the step written? | row F1 0.814 → 0.790; 3,520 wrong answers for 134 right | left out: errors are whose step and which case |
+| Judgment order by rule beyond fine and confiscation; rule events or role words added to the model's; 前科 / 累犯 / 曾因 patterns | Rules beside the model? | worse or nothing more | only fine and confiscation by rule |
+| Probability-weighted role vote | Better role vote? | one more role right in 443 | not worth the code |
+| Threshold per label or per head | Better calibration? | overfitted on dev (test unchanged); ceiling 0.82464 even with gold | one bar, 0.40 |
+| One certainty per type and sentence; events only for some roles or repeated entities | Filter events? | no change or within noise | left out |
+| Carrying context two or more sentences, or via referring words | More context? | no gain, worse at eight sentences | one sentence carried |
+| Whole-case steps for a Profile person without an own event | Recover case steps? | first dev up, second down | left out |
+| 2,000 classifications per article | Larger budget? | no result changed | 1,200 |
+| int8; ONNX BERT fusion; padded event batches; one encoder pass for both models | Faster? | 1.2× with fewer people found; no faster; slower; one pass 23 % faster but lower F1 | left out |
+| Length-grouped training sampler | Less padding? | 76.4% → 45.6% padding in a CPU replay; no GPU run | default sampler until a matched run |
+| NER witness override from character context | Learn witness role? | fixed dev: 0 recovered, 104 correct roles displaced (F1 0.90134) | disabled; needs a learned role |
+| NER left-context role override; repeated-name recovery after anchors | Fix roles by context? | zero repaired, two/three roles lost; dev2 four correct for 13 incorrect | model decisions and baseline decoding kept |
+| Same-form role vote on NER spans | Better NER? | fixed dev 0.92547 → 0.94398 with BIO; product rows and KYC counts unchanged | in the product reader; no product fact gained |
+| Structural event heads (document context, trigger binding, caption, predicate decoder event29, clause rows) | Fix ownership by inputs? | probabilities change; the reviewed actor/case errors stay | ordinary CLS line kept |
+| Ownership pilot, jobs 38/39 | Ownership learnable? | AUC 0.89 / 0.86 with gold step words marked; 0.82 / 0.75 with step type only | needs a step-word finder (WI-07) |
+| Event model fit (event26) | Underfitting? | train F1 0.979608 (`prior` 412/415) while dev `prior` 26/83 | generalisation gap; no loss weighting |
+| Retraining and thresholds | Do errors move? | 256 of event37's 276 errors are its parent's cells | only low-margin cells move |
+| Identical-input contradictions | Is the gap label collisions? | bound 0.998549 (rows) and 0.99875 (heads); 316 of 8,050 dev rows repeat a training input | not the limit |
+| Restated steps in the labels | Systematic label gap? | four changes among 227 rows | not systematic |
+| Case questions for groups and referral (WI-08) | Mirror run-time questions in training? | see below | event43 kept; matched control pending |
+| Masking unresolved indictment labels (`ev-indictment-unknown`) | Ownership by masking? | strict 0.82765/0.85357 against 0.84112/0.86070; native 0.80083 | event43 kept; control for later runs |
+| Resolved petitions as Detention-Requested (`ev-request-outcome`) | Petition history? | native 0.79698 → 0.79473; strict 0.84103 → 0.84274 and 0.86245 → 0.85608; intervals include zero | Requested keeps its undecided meaning |
+| Surname-procedure contrasts (`ev-surname-procedure`) | Same-surname owners? | native 0.79698; strict 0.84103/0.86245; −0.00010 against event43 | event43 kept |
+| Mean of event43 and the one-epoch checkpoint | Ensemble? | 0.80439/0.85745 at 0.45; held-out threshold 0.79482 against 0.79688 | not adopted |
+| Five archived checkpoints: average; oracle selection | Combine checkpoints? | best single 0.80812 (aml60 at 0.375), average 0.80572; oracle 0.85002, document-fold 0.84905 | not adopted; the oracle is a bound |
+| Inverse-frequency document weighting | Balance documents? | arrest probe 0.70698 → 0.65487 | unweighted |
+| Error concentration by document | Where do errors sit? | four documents hold 65.5% of 383 shared fixed-dev errors (45.5% of queries); event43 0.64916 on them, 0.87611 on the other 131 | choose examples by document as well as event |
+| Training contrasts counted by document | Enough independent contrasts? | Arrest 369 pairs in 71 documents, Search 129 in 39, Detention 175 in 35, Bail 49 in 10; one-epoch resolves Search 34/39, Bail 5/10 | independent examples with different recipients and explicit dispositions first |
+| Exact mention matching on multi-party occurrences | Every participant found? | of 988 training occurrences: all in 462, some in 169, none in 357 | owners scored per occurrence |
+| Keeping an absent query name (`--mask-present-only`) | Fewer contradictory inputs? | contradictory cells 528 → 102 (sampled epoch), 559 → 105 (corrected common input); perfect absent-name rows cap fixed-dev F1 at 0.8950; several written forms miss 134/407 present-name positives (one form 24/202) | training separability, not F1; present-name misses tracked separately |
+| Gold spans and roles substituted (oracle) | What could NER fixes gain? | strict 0.82765/0.85357 → 0.84490/0.89114 (one-epoch model) | upper bound only |
+| Surname spans through parenthetical descriptors; age-slot extraction | Separate same-surname people? | span extension dev2 0.86386 → 0.88395, all from one document, which adds five false Search tuples | experiments, not in the reader |
+| Enumerated prefix-sharing names kept apart (`listed-prefix`) | Two names, one a prefix of the other? | three facts recovered, one false Search | scope experiment kept offline |
+| Search cropped to the premises phrase | Owner from the premises? | keeps 0 or 1 of 7 explicit owners | full sentence kept |
+| Gemma 12B owner proposals and whole-document discovery | Gemma as owner or event reader? | owner links 0.84512/0.86527, intervals include zero, cap 0.85282/0.86634; discovery 0.83333/0.86098; event reader 0.672/0.719 | candidates for review only |
+| Ownership rules: separate clauses, preceding sentence, caption roster, shared quote, peer-score transfer | Owner by position? | 0.84014/0.86177; 0.84362/0.85891; 0.83898/0.86070; peer row F1 0.79752 → 0.79572 | whole-quote reader kept |
+| Bypassing the whole-case anchor | Admit high scores? | dev 0.84112 → 0.84557, dev2 0.86386 → 0.85340 (dev2 on that replay's own baseline) | anchor kept |
+| Suppressing an unnamed suspect beside a higher-scored named one | Fewer wrong owners? | 505/62/72 against 508/64/69 | answers kept |
+| Arrest input cut to the target clause; scope markers | Clause scope? | 0.79752 → 0.79017; markers 0.79669 | full sentence kept |
+| Directional-distance arrest probe averaged in | Position feature? | subset 0.86829 → 0.85024 | archived readers kept |
+| ASCII unknown tokens split into letters and digits | Fewer collisions? | 0.79369/0.79783 against 0.79752/0.80083 | trained tokenizer kept |
+| Prior from another sentence (same party, ranked evidence, previous sentence) | Recover prior? | 0.79752 → 0.79282; previous sentence → 0.79424 | disabled; retrieval for proposals only |
+| Overlapping 460-character views | Cropping? | 0.79752 → 0.79802, one document | deployed crop kept |
+| Line continuation for petitions | Pending requests? | 0.79752 → 0.74758 | separate spans |
+| Investigation threshold 0.27; confiscation-context rule; organisation-role vote across aliases | Targeted fixes? | three false dev2 facts for one each; no strict change; dev2 worse | 0.40 and original roles kept |
+| Restoring an arrest roster heading | Roster context? | 0.79752 → 0.80198, all from one document | not adopted until validated on independent bulletins |
+| Ages and birth dates beside names in releases and judgments | Worth building? | none beside a full name among 311 labelled suspects; 1 of 52 on media pages | not built |
+| Gender as a veto, an age through an anonymised form, visible ID digits | Worth building? | gender about 2.3 per 100 suspects; the other two 0 | not built |
+| Company and position beside a named person | Worth building? | frequent in financial-crime reports, but the customer record has no employer field | not built |
+
+**Fine-tuning figures.** QLoRA on 2,795 of the classifier's train rows, measured as Q8_0; which input version that number refers to is still to be verified ([to confirm](#to-confirm)). E4B alone close to the 12B (dev 179, v9 358, accept3 150), but unanimous precision falls on dev2 (0.962), v9 (0.970), accept (0.958), accept4 (0.990). The fine-tuned 12B (job55) alone 180, 108, 360, 88, 146, 244; unanimous right/decided 158/158, 100/104, 250/254, 70/73, 88/91, 193/194: more coverage on dev, but precision falls on dev2 (0.962), accept (0.959) and accept4 (0.995) and v9 is just below (250/254 against 251/255 of the baseline it was measured against). Trained on the classifier's labels, the language model fails on the same persons as the classifier; the readers' independence is what makes unanimity precise.
+
+**WI-08 figures.** Adding 20,480 case questions to the 169,029 reviewed rows (only Investigation and Referral supervised on them; 164 with an active positive label) gave native event F1 0.7893 (start 0.7975), written-name 502/72/75 and 354/43/43 (F1 0.8723/0.8917) and KYC 570/103/73 and 395/47/57 (F1 0.8663/0.8837), against 508/64/69, 353/40/44, 574/95/69 and 394/47/58 for NER20/event43. Investigation FP fell 46 to 23 while FN rose 12 to 24. The matched control is pending (its run stopped on a gold error), so these are changes from the starting model, not a treatment effect.
 
 ## Working rules for an agent doing this work
 
-- A rule reads only a fixed formal form; free-text wording belongs to the models ([why the rules are few](../feature/watchlist-and-adverse-information.md#stage-from-attached-news)).
+- A rule reads only a fixed formal form; free-text wording belongs to the models ([why the rules are few](../feature/watchlist-and-adverse-information.md#why-the-rules-are-few)).
 - A missing model answer stays missing end to end: no fallback label, never imputed.
 - Data first: fix labels before training, and stop on a found error.
-- Measure through the system's own entry points (`Aml.StageEval`, `e2e.sh`). Update the owning document's conclusions in the same change, without a run log.
+- Measure through the system's own entry points (`Aml.StageEval`, `e2e.sh`). Update this document's conclusions in the same change, without a run log.
 - Do not push without the owner's word.
 - Stop background jobs, watchers and Colab sessions when the work ends, and check that none is left.
+
+## To confirm
+
+- **The input behind 2,795.** The Gemma QLoRA fine-tune is recorded as trained on 2,795 of the classifier's train rows; aml47's own training file has 2,586 rows. Which input version 2,795 refers to is still to be verified.
+- **The cause of the NER difference.** The primary NER score 0.912436 (2,777 / 279 / 254) and the greedy-decoding replay 0.91704 (2,791 / 265 / 240) on the same 161 fixed dev documents are different measurements; why they differ has not been fully checked.

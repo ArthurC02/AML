@@ -1,7 +1,7 @@
 # stage-model
 
 The person-stage classifier pipeline: build the rows, train bert-base-chinese on Colab, export ONNX, score against the
-rules and the LLM runs. Why and how it is judged: [docs/plan/stage-model-training.md](../../docs/plan/stage-model-training.md).
+rules and the LLM runs. Why and how it is judged: [docs/plan/model-training.md](../../docs/plan/model-training.md#stage-readers).
 
 The data holds real names. It stays outside the repo; the scripts print counts only. Run Python isolated
 (`python -I -X utf8 ...`).
@@ -25,7 +25,7 @@ document, a Witness with a labelled event, a person with no form in the text. Th
 count (Victim and Other first, Witness and Official drawn with a fixed seed); `--officials N` replaces that cap with
 every Victim, Other and Witness plus a seeded sample of N Officials. The development and court files are unchanged, and
 without the options the output is byte-identical to the rows aml47 was trained on. Both options were measured and are
-not adopted ([non-suspects](../../docs/plan/stage-model-training.md#persons-who-are-not-suspects)).
+not adopted ([non-suspects](../../docs/plan/model-training.md#persons-who-are-not-suspects)).
 
 `paths.py` holds every location (also imported by `tools/labels` and `tools/judgments`), `textutil.py` the three helpers vendored from the label-to-training-data step.
 

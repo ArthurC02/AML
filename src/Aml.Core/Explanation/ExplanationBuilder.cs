@@ -329,7 +329,7 @@ public static class ExplanationBuilder
         return sb.ToString();
     }
 
-    // Advisory only: the final selection happens outside the system (ADR-0004).
+    // Advisory only: the final selection happens outside the system (docs/decisions.md#identity-and-identification).
     private static string Disposition(DispositionRecommendation d) =>
         (d.Recommendation is { } r
             ? $"第 22 條建議：{(r == Recommendation.OnList ? "列為名單對象" : "不列為名單對象")}（{CaseJson.Code(r)}；{Join(d.ReasonCodes.Select(Named))}），僅供參考。"

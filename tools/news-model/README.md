@@ -5,7 +5,7 @@ Start with [docs/plan/model-training.md](../../docs/plan/model-training.md) if y
 The pipeline of the two news models that `OnnxNewsModel` reads from `NewsModels:Directory` (tests: `AML_NEWS_MODELS`):
 the NER role tagger and the event (EV) classifier. It builds the rows from the labels, builds a Colab job, trains,
 exports ONNX and measures native dev and end-to-end F1. What the models learn, the three acceptance gates and the
-current candidate: [docs/plan/news-model-training.md](../../docs/plan/news-model-training.md).
+current candidate: [docs/plan/model-training.md](../../docs/plan/model-training.md#news-models).
 
 The data holds real names. It stays outside the repo; the scripts print counts and hashes only. Run Python isolated
 (`python -I -X utf8 ...`).

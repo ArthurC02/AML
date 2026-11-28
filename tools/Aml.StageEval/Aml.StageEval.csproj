@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- System-level stage measurement (docs/plan/stage-model-training.md): runs the real SourceConditions.Determine with the
+  <!-- System-level stage measurement (docs/plan/model-training.md#stage-readers): runs the real SourceConditions.Determine with the
        ONNX stage classifier and replayed language model answers over the annotated sets. Not shipped; data stays outside the repo. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>

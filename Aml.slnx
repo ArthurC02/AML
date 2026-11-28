@@ -9,10 +9,7 @@
     <Project Path="tests/Aml.Tests/Aml.Tests.csproj" />
   </Folder>
   <Folder Name="/training/">
-    <File Path="docs/plan/model-training-work-items.md" />
     <File Path="docs/plan/model-training.md" />
-    <File Path="docs/plan/news-model-training.md" />
-    <File Path="docs/plan/stage-model-training.md" />
     <File Path="tools/colab/Dockerfile" />
     <File Path="tools/colab/README.md" />
     <File Path="tools/data/README.md" />

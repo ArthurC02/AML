@@ -233,7 +233,7 @@ public class SyntheticSetTests
     }
 
     /// <summary>
-    /// The same set with both stage models voting (ADR-0012). Skipped unless AML_STAGE_MODEL names the classifier's ONNX
+    /// The same set with both stage models voting (docs/decisions.md#sources-and-list-types). Skipped unless AML_STAGE_MODEL names the classifier's ONNX
     /// folder and AML_STAGE_LLM_URL / AML_STAGE_LLM_MODEL a language-model server; the report shows what the vote changes.
     /// </summary>
     [Fact]

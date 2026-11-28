@@ -10,7 +10,7 @@ using Microsoft.ML.OnnxRuntime.Tensors;
 namespace Aml.Infra.Models;
 
 /// <summary>
-/// Runs the exported news models (bert-base-chinese fine-tuned, ADR-0015) with ONNX Runtime. The directory holds
+/// Runs the exported news models (bert-base-chinese fine-tuned, docs/decisions.md#licences) with ONNX Runtime. The directory holds
 /// <c>ner/</c> and <c>ev/</c>, each with <c>model.onnx</c>, <c>config.json</c> and <c>vocab.txt</c>; the models stay outside
 /// the repository. Normalization, tokens, windows and decoding follow the Python training code, so .NET gives the same spans.
 /// </summary>

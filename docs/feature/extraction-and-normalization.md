@@ -6,7 +6,7 @@
 
 Extractors report what the source states. They do not decide identity or screening outcomes. Which facts are worth extracting, and the fields a real Case carries on each side: [what evidence is worth reading](system-overview.md#what-evidence-is-worth-reading).
 
-Source acquisition sits behind replaceable adapters ([ADR-0012](../adr/0012-sources-and-web-information.md)). The PoC reads the bank's `.txt` exports and HTML pages of the same files with `Infra/Txt/TxtCaseReader` and `Infra/Html/HtmlExport` (AngleSharp); normalization rules live in Core (`Aml.Core.Normalization`: `NameComparison`, `Romanization`, `SourceValues`, `TaiwanAddresses`, `ChineseNumerals`).
+Source acquisition sits behind replaceable adapters ([decisions: sources and list types](../decisions.md#sources-and-list-types)). The PoC reads the bank's `.txt` exports and HTML pages of the same files with `Infra/Txt/TxtCaseReader` and `Infra/Html/HtmlExport` (AngleSharp); normalization rules live in Core (`Aml.Core.Normalization`: `NameComparison`, `Romanization`, `SourceValues`, `TaiwanAddresses`, `ChineseNumerals`).
 
 ## Sources and refresh
 
@@ -21,7 +21,7 @@ Steps 1 to 3 of the [operating architecture](system-overview.md#operating-archit
 - Each source gets its own adapter. The PoC has the `.txt` export reader and the HTML conversion below; PDF and API adapters follow when a source needs them.
 - PDF text is read only from the text layer; scanned PDFs need OCR, which is out of scope ([system overview](system-overview.md#excluded-for-phase-1)).
 - Structured parsing extracts person, event, role and legal status, with evidence locations.
-- List data refreshes on a schedule or on an event (a source update). Each refresh keeps the previous snapshot; a changed Profile triggers re-analysis of the Cases that used it, producing a new revision ([case management](case-management.md)). Schedule and triggers are [open](../plan/open-questions.md#technology-governance).
+- List data refreshes on a schedule or on an event (a source update). Each refresh keeps the previous snapshot; a changed Profile triggers re-analysis of the Cases that used it, producing a new revision ([case management](pipeline-api-and-batch.md#case-management)). Schedule and triggers are [open](../plan/open-questions.md#technology-governance).
 
 ## Encoding
 
@@ -135,7 +135,7 @@ Words are matched in any letter case. `NO` is an explicit value, not unknown.
 
 ## Legacy review records
 
-Earlier manual results in the input, such as "是否符合名單", "理由" and the 客戶檢核處理紀錄 section with its table, are extracted as ImportedDecision ([case management](case-management.md#decision-records)) and excluded from every evidence path. In the candidate table they are read per row: the bank's 是否符合名單 cells (全不符合 and 全符合, joined with ` | ` when both hold a value) and 理由, each with the row's Profile ID; a dash is no decision. The exclusion ends where that table ends; if the heading has no table, or text after the table looks like a continuation, a `LEGACY_RECORD_BOUNDARY_UNCLEAR` finding asks the reviewer to confirm. Source flags are not decisions and stay usable.
+Earlier manual results in the input, such as "是否符合名單", "理由" and the 客戶檢核處理紀錄 section with its table, are extracted as ImportedDecision ([case management](pipeline-api-and-batch.md#decision-records)) and excluded from every evidence path. In the candidate table they are read per row: the bank's 是否符合名單 cells (全不符合 and 全符合, joined with ` | ` when both hold a value) and 理由, each with the row's Profile ID; a dash is no decision. The exclusion ends where that table ends; if the heading has no table, or text after the table looks like a continuation, a `LEGACY_RECORD_BOUNDARY_UNCLEAR` finding asks the reviewer to confirm. Source flags are not decisions and stay usable.
 
 ## Name normalization
 
@@ -159,7 +159,7 @@ In the PoC (`NameComparison`, `Romanization`):
 - Name words come from NFKC and a split on any whitespace (including U+3000) and the middle dots · ‧ ・ ･; the order variants move the surname to either end.
 - Simplified/Traditional folding uses the one-to-one entries of the OpenCC character table (`Data/hans-hant.txt`; one-to-many entries are left out) plus a controlled list, which wins. Characters that are distinct surnames (涂/塗, 云/雲, 余/餘, 后/後) are never folded.
 - A native-script (Han) form, for the [native-script name conflict](identity-adjudication.md#native-script-name-conflict), is any name form holding a Chinese character (U+3400 to U+9FFF, or the supplementary ideograph planes U+20000 to U+3FFFF): on the customer side 客戶名稱, 本地名稱 or 客戶別名, on the Profile side any primary name or alias. It is complete when its comparison key holds Han characters only and it is neither masked nor anonymised; a form with kana, hangul or Latin letters beside the characters, an unknown character or a private-use (造字) character is not complete, and its presence silences the check. A form in kana or hangul alone is not a Han form. Characters that may be the same there (fold equal, or joined by the project's hand-curated `Data/possibly-same-characters.txt`, which is not a third-party table) only silence the check; name equality does not use them.
-- Romanization uses the Taiwan consular romanization table (`Data/romanization.txt`: Hanyu Pinyin, Wade-Giles passport form, Tongyong) plus a controlled list of passport spellings (LEE, JENN, JONG, SOONG); Chinese characters are read through the Unihan Mandarin readings (`Data/hanzi-pinyin.txt`) to give Pinyin retrieval keys across scripts. Each data file carries its attribution, source and license in its header lines ([third-party data](../plan/implementation-baseline.md#third-party-data)).
+- Romanization uses the Taiwan consular romanization table (`Data/romanization.txt`: Hanyu Pinyin, Wade-Giles passport form, Tongyong) plus a controlled list of passport spellings (LEE, JENN, JONG, SOONG); Chinese characters are read through the Unihan Mandarin readings (`Data/hanzi-pinyin.txt`) to give Pinyin retrieval keys across scripts. Each data file carries its attribution, source and license in its header lines ([third-party data](../plan/poc-delivery-plan.md#third-party-data)).
 
 Source aliases and generated search variants remain distinguishable.
 
@@ -189,7 +189,7 @@ Only text whose sole meaning is "no data" is missing (`SourceValues.IsPlaceholde
 | lookup not completed (network/system) | verification `UNAVAILABLE` |
 | lookup completed, nothing found | verification `NOT_FOUND`; not proof of a different person |
 
-The first four findings are recorded for the subject's identity fields (names, gender, DOB, nationality, document number) and shown in the explanation. Only the last two causes belong to [verification records](review-and-disposition.md#verification-records). A fact missing from the extracted list does not mean the source lacks it.
+The first four findings are recorded for the subject's identity fields (names, gender, DOB, nationality, document number) and shown in the explanation. Only the last two causes belong to [verification records](watchlist-and-adverse-information.md#verification-records). A fact missing from the extracted list does not mean the source lacks it.
 
 ## Date precision
 

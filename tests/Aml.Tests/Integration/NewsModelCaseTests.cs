@@ -12,7 +12,7 @@ namespace Aml.Tests.Integration;
 
 /// <summary>
 /// The news models and the rest of the system on one Case, end to end through the service and the store
-/// (watchlist-and-adverse-information.md#news-models, ADR-0012). What the system has to give is the decision on one known
+/// (watchlist-and-adverse-information.md#news-models, docs/decisions.md#sources-and-list-types). What the system has to give is the decision on one known
 /// Profile person and its explanation; the models only restate the news beside the rules. So a Case analysed with the
 /// models must differ from the same Case without them in the models' own readout and nothing else.
 /// </summary>

@@ -4,8 +4,8 @@ namespace Aml.Core.Ports;
 public sealed record TaggedSpan(int Start, int Length, string Role);
 
 /// <summary>
-/// The small news models run inside the bank (ADR-0015): a person and organisation tagger and a per-person event classifier.
-/// Their output is kept apart from any decision (ADR-0023).
+/// The small news models run inside the bank (docs/decisions.md#licences): a person and organisation tagger and a per-person event classifier.
+/// Their output is kept apart from any decision (docs/decisions.md#business-api-data-and-workbook).
 /// </summary>
 public interface INewsModel
 {

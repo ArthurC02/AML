@@ -18,7 +18,6 @@ public static class CodeCatalog
     private const string Identity = "docs/feature/identity-adjudication.md";
     private const string Extraction = "docs/feature/extraction-and-normalization.md";
     private const string Watchlist = "docs/feature/watchlist-and-adverse-information.md";
-    private const string Disposition = "docs/feature/review-and-disposition.md";
     private const string Api = "docs/feature/pipeline-api-and-batch.md";
     private const string Scoring = "docs/feature/scoring-rule.md";
 
@@ -86,20 +85,20 @@ public static class CodeCatalog
         ("SCORE", "SCORE_CONDITION_STAGE_UNKNOWN", "法律階段未知，條件 UNKNOWN", "評分規則（試算，未核准）：來源人物的法律階段為 UNKNOWN（讀取者不一致或模型回答缺值），條件依規則為 UNKNOWN，不計分、不會降為 NOT_HIT。", "ScoringRule.SourcePerson", Scoring + "#condition-score"),
         ("SCORE", "SCORE_CONDITION_BAND", "達條件門檻", "評分規則（試算，未核准）：條件分數 ≥ 60 為 HIT，30 以上未滿 60 為 UNKNOWN。", "ScoringRule.Condition", Scoring + "#condition-score"),
 
-        ("PAIR_REASON", "SOURCE_CONDITION_UNKNOWN", "名單條件未知", "名單條件無法確定（UNKNOWN）；身分 NO_MATCH 時為 NO_HIT（各名單類型皆同），否則為 REVIEW。", "AssessmentPolicy.Assess", Watchlist + "#reason-codes"),
+        ("PAIR_REASON", "SOURCE_CONDITION_UNKNOWN", "名單條件未知", "名單條件無法確定（UNKNOWN）；身分 NO_MATCH 時為 NO_HIT（各名單類型皆同），否則為 REVIEW。", "AssessmentPolicy.Assess", Api + "#combination-matrix"),
         ("PAIR_REASON", "ATTACHED_NEWS_DISAGREES_WITH_PROFILE", "附加新聞與名單記錄不一致", "附加新聞在名單人物姓名旁所載的出生日期或性別與客戶不同，而名單本身的欄位與客戶相符：兩個來源互相不一致，新聞可能不是這位名單人物的。身分判斷不變；PROBABLE_MATCH 的複核優先序由 HIGH 降為 NORMAL（Sanction 仍為 HIGH）。", "AssessmentPolicy.Assess", Identity + "#birth-date-and-gender-stated-in-a-source"),
 
-        ("DISPOSITION", "ART22_FOREIGN_PEP_PRESUMPTION", "第 22 條①：外國 PEP 推定", "依第 22 條第 1 款推定；身分判斷不變。", "DispositionPolicy.Recommend", Disposition + "#article-22-1-foreign-pep-presumption"),
-        ("DISPOSITION", "ART22_ADVERSE_UNRELATED", "第 22 條②：負面新聞與洗錢無關", "依第 22 條第 2 款，ADVERSE_MEDIA 條件不採計。", "DispositionPolicy.Recommend", Disposition + "#article-22-2-adverse-news-unrelated-to-mltfpf"),
-        ("DISPOSITION", "ART22_IDENTITY_NO_MATCH", "第 22 條：身分不符", "預設：身分 NO_MATCH，建議 NOT_ON_LIST。", "DispositionPolicy.Recommend", Disposition + "#default"),
-        ("DISPOSITION", "ART22_NOT_DETERMINED", "第 22 條③：無法判定", "依第 22 條第 3 款不給建議，列出待查核事項。", "DispositionPolicy.Recommend", Disposition + "#article-22-3-cannot-be-determined"),
-        ("DISPOSITION", "ART22_RULING_20261014_MAY_APPLY", "2026-10-14 函釋可能適用", "標示函釋可能適用；系統不套用。", "DispositionPolicy.Recommend", Disposition + "#direct-identifiers-and-the-2026-10-14-ruling"),
-        ("PENDING_CHECK", "CONFIRM_NATIONALITY", "確認國籍", "需確認受檢對象國籍。", "DispositionPolicy.Recommend", Disposition + "#verification-records"),
-        ("PENDING_CHECK", "EMPLOYMENT_RELEVANCE", "職業關聯", "需確認職業或雇主與名單內容的關聯。", "DispositionPolicy.Recommend", Disposition + "#verification-records"),
-        ("PENDING_CHECK", "REGION_RELEVANCE", "地區關聯", "需確認地區與名單內容的關聯。", "DispositionPolicy.Recommend", Disposition + "#verification-records"),
-        ("PENDING_CHECK", "IDENTITY_CHECK", "身分查核", "需以其他資料查核是否為同一人。", "DispositionPolicy.Recommend", Disposition + "#verification-records"),
-        ("PENDING_CHECK", "JUDGMENT_PARTY_IDENTITY", "判決當事人身分", "需查核判決書當事人是否為受檢對象。", "DispositionPolicy.Recommend", Disposition + "#verification-records"),
-        ("PENDING_CHECK", "FORMER_PEP_INFLUENCE", "前 PEP 影響力", "需評估卸任 PEP 是否仍有影響力。", "DispositionPolicy.Recommend", Disposition + "#verification-records"),
+        ("DISPOSITION", "ART22_FOREIGN_PEP_PRESUMPTION", "第 22 條①：外國 PEP 推定", "依第 22 條第 1 款推定；身分判斷不變。", "DispositionPolicy.Recommend", Watchlist + "#article-22-1-foreign-pep-presumption"),
+        ("DISPOSITION", "ART22_ADVERSE_UNRELATED", "第 22 條②：負面新聞與洗錢無關", "依第 22 條第 2 款，ADVERSE_MEDIA 條件不採計。", "DispositionPolicy.Recommend", Watchlist + "#article-22-2-adverse-news-unrelated-to-mltfpf"),
+        ("DISPOSITION", "ART22_IDENTITY_NO_MATCH", "第 22 條：身分不符", "預設：身分 NO_MATCH，建議 NOT_ON_LIST。", "DispositionPolicy.Recommend", Watchlist + "#default"),
+        ("DISPOSITION", "ART22_NOT_DETERMINED", "第 22 條③：無法判定", "依第 22 條第 3 款不給建議，列出待查核事項。", "DispositionPolicy.Recommend", Watchlist + "#article-22-3-cannot-be-determined"),
+        ("DISPOSITION", "ART22_RULING_20261014_MAY_APPLY", "2026-10-14 函釋可能適用", "標示函釋可能適用；系統不套用。", "DispositionPolicy.Recommend", Watchlist + "#direct-identifiers-and-the-2026-10-14-ruling"),
+        ("PENDING_CHECK", "CONFIRM_NATIONALITY", "確認國籍", "需確認受檢對象國籍。", "DispositionPolicy.Recommend", Watchlist + "#article-22-1-foreign-pep-presumption"),
+        ("PENDING_CHECK", "EMPLOYMENT_RELEVANCE", "職業關聯", "需確認職業或雇主與名單內容的關聯。", "DispositionPolicy.Recommend", Watchlist + "#verification-records"),
+        ("PENDING_CHECK", "REGION_RELEVANCE", "地區關聯", "需確認地區與名單內容的關聯。", "DispositionPolicy.Recommend", Watchlist + "#verification-records"),
+        ("PENDING_CHECK", "IDENTITY_CHECK", "身分查核", "需以其他資料查核是否為同一人。", "DispositionPolicy.Recommend", Watchlist + "#verification-records"),
+        ("PENDING_CHECK", "JUDGMENT_PARTY_IDENTITY", "判決當事人身分", "需查核判決書當事人是否為受檢對象。", "DispositionPolicy.Recommend", Watchlist + "#verification-records"),
+        ("PENDING_CHECK", "FORMER_PEP_INFLUENCE", "前 PEP 影響力", "需評估卸任 PEP 是否仍有影響力。", "DispositionPolicy.Recommend", Watchlist + "#verification-records"),
 
         ("CONDITION_REASON", "FLAG_UNPARSEABLE", "旗標無法讀取", "名單旗標值無法讀取，條件為 UNKNOWN。", "SourceConditions.Determine", Watchlist + "#reason-codes"),
         ("CONDITION_REASON", "FLAG_CATEGORY_CONFLICT", "旗標與類別矛盾", "旗標與名單類別矛盾；以旗標為準並記錄。", "SourceConditions.Determine", Watchlist + "#reason-codes"),
@@ -108,15 +107,15 @@ public static class CodeCatalog
         ("CONDITION_REASON", SourceConditions.PagePersonNotSuspect, "網頁人物不是嫌疑人", "規則在收到網頁中此人姓名前讀出被害人或公務人員的身分詞（被害人、告訴人、檢察官、法官等），且沒有讀出嫌疑人的身分詞；ADVERSE_MEDIA 條件為 NOT_HIT。證人不算（共同被告作證時也寫作證人，量測所見），依讀出的法律階段決定。新聞模型讀出的身分不採用（量測不可靠）。", "SourceConditions.FromPage", Sources + "#common-path"),
         ("CONDITION_REASON", SourceConditions.PageStageNotRead, "網頁未讀出法律階段", "收到網頁沒有讀出此人的法律階段，也沒有讀出被害人或公務人員的身分詞（證人亦同）；ADVERSE_MEDIA 條件為 UNKNOWN，待複核閱讀網頁。", "SourceConditions.FromPage", Sources + "#common-path"),
         ("CONDITION_REASON", "UNMAPPED_CATEGORY", "未對應的類別", "名單類別沒有對應的名單類型；UNKNOWN，待複核。", "SourceConditions.Determine", Watchlist + "#reason-codes"),
-        ("CONDITION_REASON", "SANCTION_MEASURE_NOT_CONFIRMED", "制裁措施未確認", "制裁名單未確認現行措施；條件為 UNKNOWN。", "SourceConditions.Determine", "docs/feature/sanctions-screening.md#sanction-condition"),
-        ("CONDITION_REASON", "RCA_OUTSIDE_STATUTORY_SCOPE", "RCA 超出法定範圍", "關係不在法定 RCA 範圍內。", "SourceConditions.Determine", "docs/feature/pep-rca-screening.md#rca-relationship-scope"),
+        ("CONDITION_REASON", "SANCTION_MEASURE_NOT_CONFIRMED", "制裁措施未確認", "制裁名單未確認現行措施；條件為 UNKNOWN。", "SourceConditions.Determine", Watchlist + "#sanction-condition"),
+        ("CONDITION_REASON", "RCA_OUTSIDE_STATUTORY_SCOPE", "RCA 超出法定範圍", "關係不在法定 RCA 範圍內。", "SourceConditions.Determine", Watchlist + "#rca-relationship-scope"),
         ("CONDITION_REASON", StageVote.ReadersDisagree, "法律階段讀取者不一致", "有回答的法律階段讀取者讀出的階段不同（只設定一個模型時，階段仍取規則的讀法），或三方未一致（兩方相同或三方各異，階段為 UNKNOWN）；複核人員須自行閱讀新聞判斷階段。各方讀出的階段見 stageReaders。", "StageVote.Decide", Watchlist + "#three-readers"),
         ("CONDITION_REASON", StageVote.ReaderNoAnswer, "法律階段模型回答缺值", "已設定的法律階段模型的回答缺值（錯誤、逾時、本次分析的大型語言模型時間預算已用完，或回答無法解析）；缺值不以其他讀取者或規則補上，階段為 UNKNOWN、無依據，交複核人員判讀。該模型列在 stageReaders 中，沒有階段（與回答 UNKNOWN 不同）。條件為 HIT 或 UNKNOWN 時，批次工作先重試，最後一次嘗試才寫入；NOT_HIT 條件照樣標示，但不重試。", "StageVote.Decide", Watchlist + "#three-readers"),
         ("CONDITION_REASON", SourceConditions.NewsItemsDiffer, "各則附加新聞的法律階段不同", "名單附有多則新聞，各則分別讀出（規則，設定模型時與模型表決）的法律階段不同；不以其中一則為準，階段為 UNKNOWN、無依據，交複核人員判讀。讀不出階段的新聞不算。", "SourceConditions.Determine", Watchlist + "#several-news-items"),
-        ("PEP_TYPE", "PEP_FAMILY", "PEP 家屬", "名單類別表明為 PEP 的家庭成員。", "SourceConditions.PepType", "docs/feature/pep-rca-screening.md#pep-source-attributes"),
-        ("PEP_TYPE", "PEP_CLOSE_ASSOCIATE", "PEP 密切關係人", "名單類別表明為 PEP 的密切關係人。", "SourceConditions.PepType", "docs/feature/pep-rca-screening.md#pep-source-attributes"),
-        ("PEP_TYPE", "RCA_UNCONFIRMED", "RCA 關係未確認", "RCA 名單，但關係類型未說明。", "SourceConditions.PepType", "docs/feature/pep-rca-screening.md#rca-relationship-scope"),
-        ("PEP_TYPE", "FORMER_PEP", "卸任 PEP", "名單子類別標示 Former／Inactive，或 PEP 本人所有記錄的職務都已結束。", "SourceConditions.PepType", "docs/feature/pep-rca-screening.md#former-pep"),
+        ("PEP_TYPE", "PEP_FAMILY", "PEP 家屬", "名單類別表明為 PEP 的家庭成員。", "SourceConditions.PepType", Watchlist + "#peppolicy"),
+        ("PEP_TYPE", "PEP_CLOSE_ASSOCIATE", "PEP 密切關係人", "名單類別表明為 PEP 的密切關係人。", "SourceConditions.PepType", Watchlist + "#peppolicy"),
+        ("PEP_TYPE", "RCA_UNCONFIRMED", "RCA 關係未確認", "RCA 名單，但關係類型未說明。", "SourceConditions.PepType", Watchlist + "#peppolicy"),
+        ("PEP_TYPE", "FORMER_PEP", "卸任 PEP", "名單子類別標示 Former／Inactive，或 PEP 本人所有記錄的職務都已結束。", "SourceConditions.PepType", Watchlist + "#former-pep"),
 
         ("RISK_CATEGORY", "FINANCIAL_CRIME", "金融犯罪", "名單或新聞的風險類別：金融犯罪。", "SourceConditions", Watchlist + "#risk-categories"),
         ("RISK_CATEGORY", "TAX_CRIME", "稅務犯罪", "名單或新聞的風險類別：稅務犯罪。", "SourceConditions", Watchlist + "#risk-categories"),

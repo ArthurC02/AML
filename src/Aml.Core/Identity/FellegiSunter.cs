@@ -10,9 +10,9 @@ public sealed record GroupWeight(EvidenceGroup Group, double M, double U, double
 public sealed record CalibrationWeight(string ModelVersion, double TotalWeight, IReadOnlyList<GroupWeight> Groups);
 
 /// <summary>
-/// Fellegi-Sunter match weight for Gate D calibration (ADR-0001). It does not run in the analysis, so a revision's lineage
-/// does not name it (ADR-0023); calibration recomputes it from the stored revisions (the hit evidence and the Profile). It never changes a decision, is not
-/// part of the identity result or the explanation, and is never shown as a probability (ADR-0001).
+/// Fellegi-Sunter match weight for Gate D calibration (docs/decisions.md#identity-and-identification). It does not run in the analysis, so a revision's lineage
+/// does not name it (docs/decisions.md#business-api-data-and-workbook); calibration recomputes it from the stored revisions (the hit evidence and the Profile). It never changes a decision, is not
+/// part of the identity result or the explanation, and is never shown as a probability (same section).
 /// Agreeing with any one of k Profile DOBs is k times as likely by chance, so the DOB u is multiplied by k.
 /// The hit prerequisites (NAME, GENDER, NATIONALITY) weigh here although they never support a decision: without them the
 /// pattern holds only DOB and DOCUMENT, and EM over it does not converge on list data.

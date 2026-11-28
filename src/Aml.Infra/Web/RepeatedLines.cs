@@ -4,7 +4,7 @@ namespace Aml.Infra.Web;
 
 /// <summary>
 /// Drops lines that repeat across the parts of a whole: a PDF's letterhead and footer across its pages, a site's template
-/// (heading, spokesperson and telephone block, fixed notices) across its documents (web-text.md). Digits are ignored when
+/// (heading, spokesperson and telephone block, fixed notices) across its documents (external-sources.md). Digits are ignored when
 /// lines are compared, so 第 2 頁 and a changing date still match. Linear in the text.
 /// </summary>
 public static partial class RepeatedLines

@@ -41,7 +41,7 @@ public static class CaseLifecycle
     public static ExecutionStatus Execution(CaseAnalysis a) =>
         IsIncomplete(a) ? ExecutionStatus.Partial : ExecutionStatus.Completed;
 
-    /// <summary>Status after a COMPLETED analysis (case-management.md, lifecycle table).</summary>
+    /// <summary>Status after a COMPLETED analysis (pipeline-api-and-batch.md#case-lifecycle).</summary>
     public static CaseStatus AfterAnalysis(CaseAnalysis a, CaseStatus current) => Aggregate(a) switch
     {
         ScreeningAssessment.NotEvaluated => current,

@@ -25,7 +25,7 @@ public sealed record PageUse(
     [property: Description("內文（UTF-8）的 SHA-256：此 revision 所用的內文版本")] string TextHash);
 
 // Records only what ran: the rule sets, and the news models when they read an attached article; a model outside the
-// analysis, such as the Fellegi-Sunter weight, is not (ADR-0023).
+// analysis, such as the Fellegi-Sunter weight, is not (docs/decisions.md#business-api-data-and-workbook).
 public sealed record AnalysisLineage(
     [property: Description("輸入檔與其雜湊")] IReadOnlyList<InputFile> InputFiles,
     [property: Description("分析用到的每一筆名單與其來源版本")] IReadOnlyList<ProfileUse> Profiles,

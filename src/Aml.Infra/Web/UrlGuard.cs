@@ -5,7 +5,7 @@ using Aml.Core.Pages;
 namespace Aml.Infra.Web;
 
 /// <summary>
-/// The URL guard at the fetch boundary (security-and-privacy.md#external-lookups): a received URL is someone else's input,
+/// The URL guard at the fetch boundary (system-overview.md#external-lookups): a received URL is someone else's input,
 /// so before every request, robots.txt and redirect hops included, it must meet <see cref="PageUrl.Broken"/> and its host
 /// must resolve to public addresses only. Every address the name resolves to is checked, not one; the connection itself
 /// goes only to an address checked at connect time (<see cref="Handler"/>), so a name that re-resolves between the check

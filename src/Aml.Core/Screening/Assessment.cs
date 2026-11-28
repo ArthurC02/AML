@@ -10,7 +10,7 @@ public enum ReviewPriority { High, Normal, Low }
 public sealed record PairAssessment(ScreeningAssessment Result, ReviewPriority? Priority, IReadOnlyList<string> ReasonCodes);
 
 /// <summary>
-/// Canonical combination matrix (data-contracts.md, ADR-0004), the same for every list type: an identity NO_MATCH gives
+/// Canonical combination matrix (pipeline-api-and-batch.md#combination-matrix, docs/decisions.md#identity-and-identification), the same for every list type: an identity NO_MATCH gives
 /// NO_HIT on a Sanction, PEP or RCA condition as on any other (no blanket human review, the user's decision of 2026-11-27).
 /// </summary>
 public static class AssessmentPolicy

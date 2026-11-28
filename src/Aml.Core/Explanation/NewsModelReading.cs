@@ -23,7 +23,7 @@ public sealed record NewsModelEntity(
     [property: Description("模型讀出此對象涉及的事件，依機率由高到低")] IReadOnlyList<NewsModelEvent> Events,
     [property: Description("報導緊接此對象的姓名或其他寫法寫出的識別資訊，以規則讀取（同 people 的 identifiers）")] IReadOnlyList<NewsIdentifier> Identifiers);
 
-// What the small models read (ADR-0012, ADR-0015). It restates the news for the reviewer and feeds no decision.
+// What the small models read (docs/decisions.md#sources-and-list-types, #licences). It restates the news for the reviewer and feeds no decision.
 public sealed record NewsModelReadout(
     [property: Description("模型版本：人物模型與事件模型的檔案雜湊")] string Version,
     [property: Description("模型找到的人物與機構；名單人物在前，其餘依出現次數")] IReadOnlyList<NewsModelEntity> Entities);

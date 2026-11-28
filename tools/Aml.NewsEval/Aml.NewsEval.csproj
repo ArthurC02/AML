@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- News-model end-to-end measurement (docs/plan/news-model-training.md): runs OnnxNewsModel and NewsModelReading over
+  <!-- News-model end-to-end measurement (docs/plan/model-training.md#news-models): runs OnnxNewsModel and NewsModelReading over
        the annotated dev documents. Working tool, not shipped; documents, caches and dumps stay in AML_EVAL (or out=). -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>

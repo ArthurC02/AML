@@ -46,8 +46,8 @@ public sealed class OnnxNewsModel : INewsModel, IDisposable
         if (nerConfig.RootElement.TryGetProperty("aml_ner_document_roles", out var global) && global.GetBoolean())
         {
             var roles = nerConfig.RootElement.GetProperty("aml_ner_document_role_labels").EnumerateArray().Select(x => x.GetString()).ToArray();
-            if (tags.Length != 15 || !roles.SequenceEqual(tags.Where(t => t.StartsWith("B-", StringComparison.Ordinal)).Select(t => t[2..]).Prepend("O"))
-                || !Enumerable.Range(0, 7).All(i => tags[2 * i + 1] == "B-" + roles[i + 1] && tags[2 * i + 2] == "I-" + roles[i + 1]))
+            if (roles.Length < 2 || tags.Length != 2 * roles.Length - 1 || tags[0] != "O" || !roles.SequenceEqual(tags.Where(t => t.StartsWith("B-", StringComparison.Ordinal)).Select(t => t[2..]).Prepend("O"))
+                || !Enumerable.Range(0, roles.Length - 1).All(i => tags[2 * i + 1] == "B-" + roles[i + 1] && tags[2 * i + 2] == "I-" + roles[i + 1]))
                 throw new InvalidDataException("Document-role labels differ from the NER tag order");
             hiddenSize = nerConfig.RootElement.GetProperty("hidden_size").GetInt32();
             if (hiddenSize <= 0 || !ner.OutputMetadata.ContainsKey("hidden")) throw new InvalidDataException("Document roles require encoder hidden states");
@@ -120,7 +120,7 @@ public sealed class OnnxNewsModel : INewsModel, IDisposable
                     NamedOnnxValue.CreateFromTensor("features", new DenseTensor<float>(features.Cast<float>().ToArray(), new[] { groups.Count, features.GetLength(1), features.GetLength(2) })),
                     NamedOnnxValue.CreateFromTensor("mask", new DenseTensor<float>(mask.Cast<float>().ToArray(), new[] { groups.Count, mask.GetLength(1) }))]);
                 var values = result[0].AsEnumerable<float>().ToArray();
-                if (values.Length != groups.Count * 8 || values.Any(v => !float.IsFinite(v))) throw new InvalidDataException("Invalid document-role logits");
+                if (values.Length != groups.Count * (1 + tags.Length / 2) || values.Any(v => !float.IsFinite(v))) throw new InvalidDataException("Invalid document-role logits");
                 ApplyRoleBiases(probs, groups, values);
             }
         }
@@ -329,7 +329,8 @@ public sealed class OnnxNewsModel : INewsModel, IDisposable
             .Select(g => g.Select(s => (s.From, s.To)).ToList()).ToList();
         var count = groups.Count == 0 ? 0 : groups.Max(g => g.Count);
         var size = hidden.GetLength(1);
-        var features = new float[groups.Count, count, size + 8];
+        var roleCount = labels.Length / 2;
+        var features = new float[groups.Count, count, size + 1 + roleCount];
         var mask = new float[groups.Count, count];
         for (var g = 0; g < groups.Count; g++)
             for (var m = 0; m < groups[g].Count; m++)
@@ -340,7 +341,7 @@ public sealed class OnnxNewsModel : INewsModel, IDisposable
                 {
                     for (var j = 0; j < size; j++) features[g, m, j] += hidden[i, j] / (b - a);
                     features[g, m, size] += probabilities[i, 0] / (b - a);
-                    for (var j = 0; j < 7; j++) features[g, m, size + j + 1] += (probabilities[i, 2 * j + 1] + probabilities[i, 2 * j + 2]) / (b - a);
+                    for (var j = 0; j < roleCount; j++) features[g, m, size + j + 1] += (probabilities[i, 2 * j + 1] + probabilities[i, 2 * j + 2]) / (b - a);
                 }
             }
         return (groups, features, mask);
@@ -354,7 +355,7 @@ public sealed class OnnxNewsModel : INewsModel, IDisposable
             foreach (var (a, b) in groups[g])
                 for (var i = a; i < b; i++)
                 {
-                    for (var j = 0; j < classes; j++) logits[j] = MathF.Log(Math.Max(probabilities[i, j], 1e-9f)) + biases[g * 8 + (j + 1) / 2];
+                    for (var j = 0; j < classes; j++) logits[j] = MathF.Log(Math.Max(probabilities[i, j], 1e-9f)) + biases[g * (1 + classes / 2) + (j + 1) / 2];
                     var max = logits.Max();
                     var total = logits.Sum(v => MathF.Exp(v - max));
                     for (var j = 0; j < classes; j++) probabilities[i, j] = MathF.Exp(logits[j] - max) / total;

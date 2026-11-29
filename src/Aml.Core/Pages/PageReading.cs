@@ -40,7 +40,7 @@ public enum PublicationSource { Metadata, Text, Missing, UpdateDate }
 
 /// <summary>What a fetch gave: the main text and the publication date it states, or the problem that stopped it and whether asking again later may help.</summary>
 public sealed record PageFetch(string? FinalUrl, string? MediaType, string? ContentHash, string? Title, string? Text, string? Problem = null, bool Transient = false,
-    PartialDate? PublishedOn = null, PublicationSource PublishedOnSource = PublicationSource.Missing);
+    PartialDate? PublishedOn = null, PublicationSource PublishedOnSource = PublicationSource.Missing, IReadOnlyList<DefendantRow>? TableRows = null);
 
 /// <summary>The persons a page names, the events no listed person is the actor of, and the news models' reading (null without them).</summary>
 public sealed record PageReading(IReadOnlyList<PagePerson> Persons, IReadOnlyList<PageEvent> OtherEvents, NewsModelReadout? Model);
@@ -93,9 +93,9 @@ public static class PageReadings
     /// <summary>The earliest year a received page's publication date may have; an earlier one is taken as misread.</summary>
     public const int EarliestPublication = 1990;
 
-    public static PageReading Read(string pageId, string text, INewsModel? model, IReadOnlyList<IStageReader> stageReaders)
+    public static PageReading Read(string pageId, string text, INewsModel? model, IReadOnlyList<IStageReader> stageReaders, IReadOnlyList<DefendantRow>? tableRows = null)
     {
-        var (digest, mentions) = NewsDigests.Read(new NewsItem(pageId, null, "", null, null, text), [], "", model);
+        var (digest, mentions) = NewsDigests.Read(new NewsItem(pageId, null, "", null, null, text), [], "", model, tableRows);
         var persons = new List<PagePerson>();
         PagePerson Person(string name, IReadOnlyList<(int At, int Length)> spans, IReadOnlyList<string> roles, NewsParty? party,
             IReadOnlyList<NewsIdentifier> identifiers, IReadOnlyList<PageEvent> events, PersonReadBy readBy)

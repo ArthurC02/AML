@@ -78,6 +78,49 @@ public class WebTextTests
     }
 
     [Fact]
+    public void Defendant_table_rows_keep_source_offsets_and_leave_ambiguous_sentences_unassigned()
+    {
+        var page = MainText.FromHtml($"<article><p>{Article}</p><table>"
+            + "<tr><th>被告</th><th>宣告罪名</th><th>宣告刑</th></tr>"
+            + "<tr><td>張文華</td><td rowspan='2'>詐欺罪</td><td>有期徒刑四年</td></tr>"
+            + "<tr><td><p>柳映杉</p><p>石聽雨</p></td><td>有期徒刑三年</td></tr>"
+            + "<tr><td><p>江微嵐</p><p>田棲竹</p></td><td>詐欺罪</td><td><p>有期徒刑四年</p><p>有期徒刑七月</p></td></tr></table></article>");
+        var rows = Assert.IsType<List<Aml.Core.Explanation.DefendantRow>>(page.TableRows);
+        Assert.Equal(["張文華", "柳映杉", "石聽雨"], rows.Select(r => r.Name));
+        Assert.Equal(["張文華 詐欺罪 有期徒刑四年", "柳映杉\n石聽雨\n有期徒刑三年", "柳映杉\n石聽雨\n有期徒刑三年"],
+            rows.Select(r => page.Text.Substring(r.At, r.Length)));
+        Assert.Contains("江微嵐", page.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_court_table_body_selected_as_main_text_keeps_its_rows()
+    {
+        const string disposition = "有期徒刑三年，相關量刑理由詳載於本判決之事實與理由欄";
+        var page = MainText.FromHtml($"""
+            <table><tr><th>被告</th><th>宣告罪名</th><th>宣告刑</th></tr>
+            <tr><td>張文華</td><td>詐欺罪</td><td>{disposition}</td></tr>
+            <tr><td>柳映杉</td><td>詐欺罪</td><td>{disposition}</td></tr>
+            <tr><td>石聽雨</td><td>詐欺罪</td><td>{disposition}</td></tr></table>
+            """);
+        Assert.Equal(["張文華", "柳映杉", "石聽雨"], page.TableRows!.Select(r => r.Name));
+    }
+
+    [Fact]
+    public void An_earlier_copy_as_plain_text_does_not_capture_a_physical_table_rows_offset()
+    {
+        const string line = "張文華 詐欺罪 無罪";
+        var page = MainText.FromHtml($"""
+            <article><p>法院公布審理結果，量刑內容與適用罪名詳列於下表。</p>
+            <pre>被告 宣告罪名 宣告刑
+            {line}</pre>
+            <table><tr><th>被告</th><th>宣告罪名</th><th>宣告刑</th></tr>
+            <tr><td>張文華</td><td>詐欺罪</td><td>無罪</td></tr></table></article>
+            """);
+        var row = Assert.Single(page.TableRows!);
+        Assert.Equal((page.Text.LastIndexOf(line, StringComparison.Ordinal), line.Length), (row.At, row.Length));
+    }
+
+    [Fact]
     public void The_title_is_the_main_texts_heading_not_the_sites_logo()
     {
         var html = $"<html><head><title>新聞稿</title></head><body><header><h1><a href='/'>某某地檢署</a></h1></header><div><h1>偵結詐欺案</h1><p>{Article}</p><p>{Article}</p></div></body></html>";

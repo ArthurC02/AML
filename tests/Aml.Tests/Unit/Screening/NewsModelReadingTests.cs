@@ -39,6 +39,62 @@ public class NewsModelReadingTests
         NewsModelReading.Read(text, profile ?? ["王大明"], new FakeNewsModel(roles, events));
 
     [Fact]
+    public void A_physical_disposition_row_is_read_only_for_its_recognised_defendant_and_quoted_verbatim()
+    {
+        const string text = "柳映杉另案到庭。\n張文華\n有期徒刑三年";
+        const string row = "張文華\n有期徒刑三年";
+        var model = new FakeNewsModel(new Dictionary<string, string> { ["張文華"] = "PER-Suspect", ["柳映杉"] = "PER-Suspect" },
+            [("張文華", row, "Conviction", .9f), ("柳映杉", row, "Conviction", .9f)]);
+        int start = text.IndexOf(row, StringComparison.Ordinal);
+        var result = NewsModelReading.Read(text, [], model, [new("張文華", start, row.Length), new("柳映杉", start, row.Length)]);
+        Assert.Equal(row, Assert.Single(result.Entities.Single(e => e.Name == "張文華").Events).Quote);
+        Assert.Empty(result.Entities.Single(e => e.Name == "柳映杉").Events);
+    }
+
+    [Fact]
+    public void A_defendants_row_does_not_supply_an_event_to_a_different_name_merged_by_the_tagger()
+    {
+        const string shortName = "張文華", longName = "張文華霖";
+        const string first = shortName + "\n無罪", second = longName + "\n有期徒刑三年";
+        const string text = first + "\n" + second;
+        var model = new FakeNewsModel(new Dictionary<string, string> { [shortName] = "PER-Suspect", [longName] = "PER-Suspect" },
+            (longName, second, "Conviction", .9f));
+
+        var reading = NewsModelReading.Read(text, [], model, [new(shortName, 0, first.Length), new(longName, first.Length + 1, second.Length)]);
+
+        Assert.Empty(reading.Entities.Single(p => p.Name == shortName).Events);
+    }
+
+    [Fact]
+    public void Table_questions_use_only_the_budget_remaining_after_the_ordinary_reading()
+    {
+        const string last = "張文華遭起訴。", row = "張文華\n有期徒刑";
+        var text = string.Concat(Enumerable.Repeat("張文華。", 1199)) + last + row;
+        var model = new FakeNewsModel(new Dictionary<string, string> { ["張文華"] = "PER-Suspect" },
+            [("張文華", last, "Indictment", .99f), ("張文華", row, "Conviction", .9f)]);
+        var reading = NewsModelReading.Read(text, [], model, [new("張文華", text.Length - row.Length, row.Length)]);
+        Assert.Equal(NewsEventType.Indictment, Assert.Single(Assert.Single(reading.Entities).Events).Type);
+    }
+
+    [Fact]
+    public void Table_questions_require_a_bounded_verbatim_row_and_a_tagged_suspect()
+    {
+        var row = "張文華\n" + new string('甲', 201);
+        var text = "張文華。\n" + row;
+        var model = new FakeNewsModel(new Dictionary<string, string> { ["張文華"] = "PER-Suspect" },
+            [("張文華", row, "Conviction", .9f)]);
+        var reading = NewsModelReading.Read(text, [], model, [new("張文華", text.IndexOf(row, StringComparison.Ordinal), row.Length),
+            new("張文華", -1, 3), new("張文華", text.Length, 5)]);
+        Assert.Empty(Assert.Single(reading.Entities).Events);
+
+        const string victimRow = "石聽雨\n有期徒刑";
+        var victimModel = new FakeNewsModel(new Dictionary<string, string> { ["石聽雨"] = "PER-Victim" },
+            [("石聽雨", victimRow, "Conviction", .9f)]);
+        var victim = NewsModelReading.Read(victimRow, [], victimModel, [new("石聽雨", 0, victimRow.Length)]);
+        Assert.Empty(Assert.Single(victim.Entities).Events);
+    }
+
+    [Fact]
     public void One_character_fragments_and_accounts_are_dropped()
     {
         var r = Read("王大明以人頭戶收款，林也到場。", new() { ["王大明"] = "PER-Suspect", ["人頭戶"] = "ORG-Other", ["林"] = "PER-Other" });

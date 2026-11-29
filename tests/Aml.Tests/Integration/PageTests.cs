@@ -2,12 +2,14 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using Aml.Core.Cases;
+using Aml.Core.Explanation;
 using Aml.Core.Pages;
 using Aml.Core.Ports;
 using Aml.Core.Screening;
 using Aml.Infra.Persistence.Repositories;
 using Aml.Infra.Web;
 using Aml.Services;
+using Aml.Tests.Unit.Screening;
 using Dapper;
 
 namespace Aml.Tests.Integration;
@@ -70,6 +72,29 @@ public sealed class PageTests : ServiceTestBase
 
         var item = Assert.Single((await Worker(pages).GetAsync(queued.BatchId!, ct))!.Items);
         Assert.Equal((JobStatus.Succeeded, (string?)null, (int?)null), (item.Status, item.CaseId, item.AnalysisRevision));
+    }
+
+    [Fact]
+    public async Task A_court_table_row_reaches_the_news_reading_for_the_page()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const string name = "張文華";
+        const string row = name + " 詐欺罪\n有期徒刑三年";
+        Serve(Url, HttpStatusCode.OK, $"""
+            <meta charset="utf-8"><article><p>法院公布審理結果，量刑內容與適用罪名詳列於下表。</p>
+            <table><tr><th>被告</th><th>宣告罪名</th><th>宣告刑</th></tr>
+            <tr><td>{name}</td><td>詐欺罪</td><td><p>有期徒刑三年</p></td></tr></table></article>
+            """);
+        var model = new FakeNewsModel(new Dictionary<string, string> { [name] = "PER-Suspect" }, (name, row, "Conviction", .9f));
+        var pages = new PageService(_pages, (url, token) => WebPages.ReadAsync(_fetcher, url, token), _clock, model);
+        var (queued, _) = await pages.SubmitAsync(Url, ct);
+
+        await pages.FetchAsync(new PageJob(queued.PageId, Url), queued.JobId!, lastAttempt: true, () => Task.CompletedTask, ct);
+
+        var page = (await pages.GetAsync(queued.PageId, ct))!;
+        var person = Assert.Single(page.Model!.Entities);
+        var ev = Assert.Single(person.Events);
+        Assert.Equal((PageStatus.Read, name, NewsEventType.Conviction, row), (page.Status, person.Name, ev.Type, ev.Quote));
     }
 
     [Theory]

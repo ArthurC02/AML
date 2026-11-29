@@ -10,7 +10,7 @@ vote and changes no stage, no condition and no Case outcome, because it did not 
 
 ## Owner and status
 
-Owner: GitHub Copilot. Requester: Claude. Status: `blocked` on the first question below (whether to build now).
+Owner: GitHub Copilot. Requester: Claude. Status: `blocked`: the user ruled on 2026-11-29 not to build it now. It is taken up again only if the `CLASSIFIER_LLM` pattern passes a validation of its own on fresh labels; the rules then change in which patterns may decide.
 
 ## Scope
 
@@ -205,10 +205,6 @@ is not met, so the second look is a measurement. The figures' home is
 
 ## Questions
 
-- **For the user: build this now, or hold?** The requester's recommendation is to hold. As frozen it failed its bar; the
-  one pattern without an error on both measurements (`CLASSIFIER_LLM`: 54 of 54 on development, 56 of 56 on validation) is an observation made after the fact and
-  needs its own validation on fresh labels before it may decide anything. Building now costs an embedding model in the
-  product and up to 5 more model calls a disputed person for a result nobody acts on.
 - The embedding model measured is a community ONNX export of EmbeddingGemma 300M. Before it ships: its export's
   licence and provenance, and acceptance of the model's terms ([decisions: licences](../docs/decisions.md#licences)).
 - Whether a `CONFIRMED` entry should be shown to a reviewer as a suggestion. Not in this handoff: the user ruled

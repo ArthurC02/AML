@@ -13,14 +13,7 @@ public static class WebPages
         PageText read;
         try
         {
-            // A PDF has no metadata read here: its publication date is the date line or dateline at the head of its text.
-            if (page.MediaType == "application/pdf")
-            {
-                var pdf = PdfText.Unwrap(PdfText.FromPdf(page.Body));
-                var (on, source) = PublishedDates.Agreed([], PublishedDates.FromText(pdf), PublishedDates.FromText(pdf, update: true));
-                read = new PageText(null, pdf, on, source);
-            }
-            else read = MainText.FromHtml(page.Body);
+            read = ReadBody(page.Body, page.MediaType);
         }
         catch (FormatException)
         {
@@ -28,7 +21,16 @@ public static class WebPages
         }
         // ponytail: one page at a time, so a site's letterhead (RepeatedLines) is not stripped; it needs the site's other documents.
         return string.IsNullOrWhiteSpace(read.Text) ? Refused(page, PageProblems.NoMainText)
-            : new(page.Url.AbsoluteUri, page.MediaType, Hash(page.Body), read.Title, read.Text, PublishedOn: read.PublishedOn, PublishedOnSource: read.PublishedOnSource);
+            : new(page.Url.AbsoluteUri, page.MediaType, Hash(page.Body), read.Title, read.Text, PublishedOn: read.PublishedOn, PublishedOnSource: read.PublishedOnSource, TableRows: read.TableRows);
+    }
+
+    /// <summary>Extracts text from fetched bytes. Offline evaluation uses the same extraction on archived pages.</summary>
+    public static PageText ReadBody(byte[] body, string mediaType)
+    {
+        if (mediaType != "application/pdf") return MainText.FromHtml(body);
+        var pdf = PdfText.Unwrap(PdfText.FromPdf(body));
+        var (on, source) = PublishedDates.Agreed([], PublishedDates.FromText(pdf), PublishedDates.FromText(pdf, update: true));
+        return new PageText(null, pdf, on, source);
     }
 
     private static PageFetch Refused(Fetched page, string problem) => new(page.Url.AbsoluteUri, page.MediaType, Hash(page.Body), null, null, problem);

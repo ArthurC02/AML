@@ -28,6 +28,9 @@ public sealed record NewsModelReadout(
     [property: Description("模型版本：人物模型與事件模型的檔案雜湊")] string Version,
     [property: Description("模型找到的人物與機構；名單人物在前，其餘依出現次數")] IReadOnlyList<NewsModelEntity> Entities);
 
+/// <summary>A named defendant and the verbatim physical row of a court disposition table.</summary>
+public sealed record DefendantRow(string Name, int At, int Length);
+
 /// <summary>
 /// Reads one news text with the small models and corrects the tagger's known errors by fixed rules
 /// (watchlist-and-adverse-information.md#news-models): one-character fragments and accounts are dropped; a fragment or an
@@ -46,7 +49,7 @@ public static class NewsModelReading
 
     internal sealed record Entity(string Name, IReadOnlyList<string> Forms, string Role, int Mentions);
 
-    public static NewsModelReadout Read(string text, IReadOnlyList<string> profileNames, INewsModel model)
+    public static NewsModelReadout Read(string text, IReadOnlyList<string> profileNames, INewsModel model, IReadOnlyList<DefendantRow>? tableRows = null)
     {
         var tagged = Entities(text, model.Tag(text)).ToList();
         // The Profile person is who the news is read for, and their names are known. When no tagged person has one of
@@ -68,7 +71,9 @@ public static class NewsModelReading
             .OrderByDescending(x => x.Profile).ThenByDescending(x => x.e.Mentions).Take(MaxEntities).ToList();
         var sentences = Sentences(text);
         var release = RulingReading.IsCourtRelease(string.Join('\n', sentences.Take(40)));
-        var asked = Asked(sentences, entities.Select(x => x.e).ToList(), release).Take(MaxClassifications).ToList();
+        var mentioned = entities.Select(x => x.e).ToList();
+        var asked = Asked(sentences, mentioned, release).Take(MaxClassifications).ToList();
+        var table = TableQuestions(text, mentioned, tableRows).Distinct().Take(MaxClassifications - asked.Count).ToList();
         var answers = asked.Count == 0 ? [] : model.Events(text, [.. asked.Select(q => (q.Form!, q.Sentence))]);
         // Over an entity's sentences a label's probability is that at least one says it (noisy-or: 1 − Π(1 − p)); the
         // quote is the sentence most likely to. Measured on the held-out documents: higher F1 than the highest sentence alone.
@@ -78,7 +83,7 @@ public static class NewsModelReading
         // A defendant a judgment lists needs none: the case is theirs. Measured against every annotated event: 0.807 →
         // 0.815 F1 on the dev documents, no change on the second dev set; dropping the condition for every text, or for
         // texts with few suspects, cost the second set 0.02 (events on people only mentioned).
-        var defendants = Defendants(sentences, entities.Select(x => x.e).ToList());
+        var defendants = Defendants(sentences, mentioned);
         var anchored = new List<bool>();
         var many = asked.Where(q => q.Whole && !q.CaseOnly).Select(q => q.Entity).Distinct().Count() > ManySuspects;
         foreach (var whole in new[] { false, true })
@@ -97,6 +102,15 @@ public static class NewsModelReading
         }
         var best = found.Select(d => d.Where(x => 1 - x.Value.None >= EventThreshold)
             .ToDictionary(x => x.Key, x => (P: 1 - x.Value.None, x.Value.Quote))).ToList();
+        if (table.Count > 0)
+        {
+            var read = model.Events(text, [.. table.Select(x => (x.Form, x.Quote))]);
+            // A table row reuses the same words as the ordinary text questions. Keep the stronger reading once.
+            foreach (var (q, labels) in table.Zip(read))
+                foreach (var (label, p) in labels)
+                    if (p >= EventThreshold && Label(label) is { } key && p > best[q.Entity].GetValueOrDefault(key).P)
+                        best[q.Entity][key] = (p, q.Quote);
+        }
         // An appeal filed and dismissed is one event, the dismissal: the filing sentence (被告不服提起上訴) does not say
         // how it ended, so the model answers both. The filed appeal is dropped when the dismissal is at least 0.95 and no
         // less likely than it. Measured end to end (the feature doc): 12 wrong events removed on 40 court press
@@ -106,7 +120,7 @@ public static class NewsModelReading
         foreach (var b in best)
             if (b.TryGetValue((NewsEventType.Appeal, NewsCertainty.Negated), out var dismissed) && b.TryGetValue((NewsEventType.Appeal, NewsCertainty.Stated), out var filed)
                 && dismissed.P >= 0.95 && (release || dismissed.P >= filed.P)) b.Remove((NewsEventType.Appeal, NewsCertainty.Stated));
-        foreach (var (i, steps) in Order(sentences, entities.Select(x => x.e).ToList(), defendants)
+        foreach (var (i, steps) in Order(sentences, mentioned, defendants)
             .Where(x => x.Value.Contains(NewsEventType.Conviction) || x.Value.Contains(NewsEventType.Acquittal)))
             foreach (var step in new[] { NewsEventType.Fine, NewsEventType.Confiscation }.Where(s => !steps.Contains(s)))
                 best[i].Remove((step, NewsCertainty.Stated));
@@ -116,6 +130,21 @@ public static class NewsModelReading
             best[i].OrderByDescending(v => v.Value.P).ThenBy(v => v.Key)
                 .Select(v => new NewsModelEvent(v.Key.Item1, v.Key.Item2, Math.Round(v.Value.P, 2), v.Value.Quote)).ToList(),
             IsOrganisation(x.e.Role) ? [] : NewsIdentifiers.Read(text, x.e.Forms))).ToList());
+    }
+
+    private static IEnumerable<(int Entity, string Form, string Quote)> TableQuestions(string text, List<Entity> entities, IReadOnlyList<DefendantRow>? rows)
+    {
+        foreach (var row in rows ?? [])
+        {
+            if (row.Length is <= 0 or > MaxQuote || row.At < 0 || row.At > text.Length - row.Length) continue;
+            var quote = text.Substring(row.At, row.Length);
+            var owners = Enumerable.Range(0, entities.Count).Where(i => entities[i].Forms.Contains(row.Name)).Take(2).ToArray();
+            // A form merged into a different name does not establish that the row is about that person.
+            if (owners is [var owner] && entities[owner].Role == "PER-Suspect"
+                && CjkText.MaskedForm(entities[owner].Name) == CjkText.MaskedForm(row.Name)
+                && quote.Contains(row.Name, StringComparison.Ordinal))
+                yield return (owner, row.Name, quote);
+        }
     }
 
     // An organisation is investigated, searched, charged, convicted, fined, penalised or has assets restrained or confiscated;

@@ -79,7 +79,7 @@ public static partial class NewsDigests
 
     /// <summary>The digest, and for each of its people in their order every mention's place in the text (at, length).</summary>
     internal static (NewsDigest Digest, IReadOnlyList<IReadOnlyList<(int At, int Length)>> Mentions) Read(NewsItem news, IReadOnlyList<string> profileNames,
-        string sourceRef, INewsModel? model)
+        string sourceRef, INewsModel? model, IReadOnlyList<DefendantRow>? tableRows = null)
     {
         var text = news.Text;
         var names = profileNames.Take(100).Where(n => n.Length > 1).ToList();
@@ -94,7 +94,7 @@ public static partial class NewsDigests
             .ToDictionary(g => g.Key, g => (g.FirstOrDefault(m => !m.Anonymous) ?? g.First()).Name, StringComparer.Ordinal);
         var events = Events(text, blanked, mentions, shownAs, news.PublishedOn);
         return (new NewsDigest(sourceRef, people, events, Summary(news, sourceRef, people, events),
-            model is null ? null : NewsModelReading.Read(text, names, model)), grouped.Select(g => g.Mentions).ToList());
+            model is null ? null : NewsModelReading.Read(text, names, model, tableRows)), grouped.Select(g => g.Mentions).ToList());
     }
 
     // ---- People ------------------------------------------------------------------------------------------------

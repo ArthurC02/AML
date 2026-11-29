@@ -1,0 +1,48 @@
+using AngleSharp.Dom;
+using AngleSharp.Html.Dom;
+using Aml.Core.Explanation;
+
+namespace Aml.Infra.Web;
+
+public static partial class MainText
+{
+    private static List<DefendantRow>? CourtRows(Dictionary<IHtmlTableRowElement, (int At, int Length)> ranges, string text)
+    {
+        List<DefendantRow> result = [];
+        foreach (var table in ranges.Keys.Select(r => r.Closest("table")).OfType<IHtmlTableElement>().Distinct())
+        {
+            var rows = table.Rows.ToList();
+            if (rows.Count < 2) continue;
+            var header = rows[0].Cells.Select(c => string.Concat(c.TextContent.Where(ch => !char.IsWhiteSpace(ch)))).ToArray();
+            if (header.Length is < 3 or > 16 || header[0] != "被告" || !header.Contains("宣告罪名") || !header.Contains("宣告刑")
+                || header.Distinct().Count() != header.Length || rows[0].Cells.Any(c => c.ColumnSpan != 1 || c.RowSpan != 1)
+                || table.QuerySelector("table") is not null) continue;
+
+            int[] occupied = new int[header.Length];
+            List<DefendantRow> confirmed = [];
+            for (var i = 1; i < rows.Count; i++)
+            {
+                var cells = rows[i].Cells.ToList();
+                var free = Enumerable.Range(0, header.Length).Where(c => occupied[c] < i).ToList();
+                // A merged name or a cell spanning distinct fields has no single physical owner and outcome column.
+                if (cells.Count != free.Count || cells.Count == 0 || cells.Any(c => c.ColumnSpan != 1 || c.RowSpan < 1 || c.RowSpan > rows.Count - i))
+                {
+                    confirmed.Clear();
+                    break;
+                }
+                for (var j = 0; j < cells.Count; j++) occupied[free[j]] = i + cells[j].RowSpan - 1;
+                if (free[0] != 0 || cells[0].RowSpan != 1) continue;
+                if (!ranges.TryGetValue(rows[i], out var range) || range.Length is 0 or > 200) continue;
+                var sentenceColumn = free.IndexOf(Array.IndexOf(header, "宣告刑"));
+                if (sentenceColumn < 0 || string.IsNullOrWhiteSpace(cells[sentenceColumn].TextContent)) continue;
+                var names = Lines(cells[0]).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+                if (names.Length > 1 && cells.Skip(1).Any(c => Lines(c).Contains('\n'))) continue;
+                var quote = text.Substring(range.At, range.Length);
+                foreach (var name in names.Where(n => n.Length > 1 && quote.Contains(n, StringComparison.Ordinal)))
+                    confirmed.Add(new DefendantRow(name, range.At, range.Length));
+            }
+            result.AddRange(confirmed);
+        }
+        return result.Count == 0 ? null : result;
+    }
+}

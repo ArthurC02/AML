@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using AngleSharp.Dom;
 using AngleSharp.Html.Dom;
+using Aml.Core.Explanation;
 using Aml.Core.Pages;
 using Aml.Core.Shared;
 using Aml.Infra.Html;
@@ -9,7 +10,8 @@ using Aml.Infra.Html;
 namespace Aml.Infra.Web;
 
 /// <summary>The readable text of a web page: its title, the main text, one paragraph per line, and the publication date it states (<see cref="PublishedDates"/>).</summary>
-public sealed record PageText(string? Title, string Text, PartialDate? PublishedOn = null, PublicationSource PublishedOnSource = PublicationSource.Missing);
+public sealed record PageText(string? Title, string Text, PartialDate? PublishedOn = null, PublicationSource PublishedOnSource = PublicationSource.Missing,
+    IReadOnlyList<DefendantRow>? TableRows = null);
 
 /// <summary>
 /// Keeps a web page's main text and drops its menus, headers, footers, share buttons and link lists (external-sources.md#main-text-of-a-web-page).
@@ -60,10 +62,11 @@ public static partial class MainText
         foreach (var e in main.QuerySelectorAll("ul,ol,div,p,td,table,section,dl").ToList())
             if (counts.TryGetValue(e, out var c) && c.Links > 0 && LinkDensity(c) > 0.5) e.Remove();
         var title = Clean(main.QuerySelector("h1")?.TextContent) ?? Clean(pageH1?.TextContent) ?? Clean(doc.Title);
-        var text = Lines(main);
+        var rowRanges = new Dictionary<IHtmlTableRowElement, (int At, int Length)>();
+        var text = Lines(main, rowRanges);
         var (on, source) = PublishedDates.Agreed(metadata, Both(labelled, PublishedDates.FromText(text)),
             Both(updatedMeta, Both(updatedLabel, PublishedDates.FromText(text, update: true))));
-        return new PageText(title, text, on, source);
+        return new PageText(title, text, on, source, CourtRows(rowRanges, text));
     }
 
     // Either reader gave up (null): MISSING for both.
@@ -141,27 +144,63 @@ public static partial class MainText
 
     // Text with a line break around every block element and at every <br>, a space between table cells; a line break in
     // the source is a space, except in <pre>. Walked with a stack, not recursion.
-    private static string Lines(IElement root)
+    private static string Lines(IElement root, Dictionary<IHtmlTableRowElement, (int At, int Length)>? rowRanges = null)
     {
-        var sb = new StringBuilder();
+        var text = new StringBuilder();
+        var line = new StringBuilder();
+        void EndLine()
+        {
+            if (line.Length == 0) return;
+            if (Clean(line.ToString()) is { } clean) text.Append(clean).Append('\n');
+            line.Clear();
+        }
+
         var stack = new Stack<(INode Node, bool Closing)>();
         stack.Push((root, false));
         while (stack.TryPop(out var item))
         {
-            if (item.Closing) { sb.Append('\n'); continue; }
+            if (item.Closing)
+            {
+                EndLine();
+                if (rowRanges is not null && item.Node is IHtmlTableRowElement row)
+                {
+                    var at = rowRanges[row].At;
+                    rowRanges[row] = (at, Math.Max(0, text.Length - at - 1));
+                }
+                continue;
+            }
             switch (item.Node)
             {
-                case IText t: sb.Append(t.ParentElement?.Closest("pre") is null ? t.Data.Replace('\n', ' ').Replace('\r', ' ') : t.Data); break;
-                case IElement { LocalName: "br" }: sb.Append('\n'); break;
+                case IText t when t.ParentElement?.Closest("pre") is null:
+                    line.Append(t.Data.Replace('\n', ' ').Replace('\r', ' '));
+                    break;
+                case IText t:
+                    var rest = t.Data.AsSpan();
+                    while (rest.IndexOf('\n') is var newline && newline >= 0)
+                    {
+                        line.Append(rest[..newline]);
+                        EndLine();
+                        rest = rest[(newline + 1)..];
+                    }
+                    line.Append(rest);
+                    break;
+                case IElement { LocalName: "br" }: EndLine(); break;
                 case IElement e:
                     var block = Blocks.Contains(e.LocalName);
-                    if (block) { sb.Append('\n'); stack.Push((e, true)); }
-                    else if (e.LocalName is "td" or "th") sb.Append(' ');
+                    if (block)
+                    {
+                        EndLine();
+                        // Record the position in the cleaned text while visiting the actual row.
+                        if (rowRanges is not null && e is IHtmlTableRowElement row) rowRanges.Add(row, (text.Length, 0));
+                        stack.Push((e, true));
+                    }
+                    else if (e.LocalName is "td" or "th") line.Append(' ');
                     for (var i = e.ChildNodes.Length - 1; i >= 0; i--) stack.Push((e.ChildNodes[i], false));
                     break;
             }
         }
-        return string.Join('\n', sb.ToString().Split('\n').Select(Clean).OfType<string>());
+        EndLine();
+        return text.Length == 0 ? "" : text.ToString(0, text.Length - 1);
     }
 
     private static string? Clean(string? s)

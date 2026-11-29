@@ -118,13 +118,16 @@ public sealed class NewsModelTokensTests : IDisposable
         Assert.Equal(["B-PER-Suspect", "I-PER-Suspect", "O"], OnnxNewsModel.Decode(probs, tags));
     }
 
-    [Fact]
-    public void Document_roles_share_source_forms_and_adjust_B_and_I_without_changing_other_tokens()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Document_roles_share_source_forms_and_adjust_B_and_I_without_changing_other_tokens(bool includeWitness)
     {
         string[] roles = ["PER-Suspect", "PER-Victim", "PER-Official", "PER-Other", "ORG-Suspect", "ORG-Victim", "ORG-Other"];
+        if (includeWitness) roles = [.. roles, "PER-Witness"];
         string[] labels = ["O", .. roles.SelectMany(r => new[] { "B-" + r, "I-" + r })];
         var tokens = new List<BertWordPiece.Token> { new(1, 0, 1), new(1, 2, 3), new(1, 4, 5) };
-        var probabilities = new float[3, 15];
+        var probabilities = new float[3, labels.Length];
         probabilities[0, 1] = 0.8f; probabilities[0, 3] = 0.2f;
         probabilities[1, 1] = 0.2f; probabilities[1, 3] = 0.8f;
         probabilities[2, 0] = 1;
@@ -133,11 +136,13 @@ public sealed class NewsModelTokensTests : IDisposable
         Assert.Equal([(0, 1), (1, 2)], groups[0]);
         Assert.Equal(2, features[0, 0, 0]); Assert.Equal(6, features[0, 1, 0]);
         Assert.Equal(0.8f, features[0, 0, 2]); Assert.Equal(0.8f, features[0, 1, 3]);
+        Assert.Equal(roles.Length + 2, features.GetLength(2));
         Assert.Equal(1, mask[0, 0]); Assert.Equal(1, mask[0, 1]);
         var original = (float[,])probabilities.Clone();
-        OnnxNewsModel.ApplyRoleBiases(probabilities, groups, new float[8]);
+        OnnxNewsModel.ApplyRoleBiases(probabilities, groups, new float[roles.Length + 1]);
         Assert.True(Math.Abs(probabilities[0, 1] - original[0, 1]) < 1e-6);
-        float[] bias = [0, 3, 0, 0, 0, 0, 0, 0];
+        float[] bias = new float[roles.Length + 1];
+        bias[1] = 3;
         OnnxNewsModel.ApplyRoleBiases(probabilities, groups, bias);
         Assert.True(probabilities[1, 1] > probabilities[1, 3]);
         Assert.Equal(1, probabilities[2, 0]);

@@ -8,7 +8,10 @@ takes them over, checks them and brings them to main. A third change in the same
 
 ## Owner and status
 
-Owner: GitHub Copilot. Requester: Claude. Status: `ready`.
+Owner: GitHub Copilot. Requester: Claude. Status: `built` (implementation commit
+`53feb2da98b0dd0913cf4a74338a649b24bbefbb`; staged harness: 2,414 passed, 0 failed, 16 skipped of 2,430,
+up nine from 2,421). The three reviewed court-row defects reproduced before the fixes; the new service test
+also failed when row forwarding was removed. The role-count test uses synthetic token tensors, not model files.
 
 ## Scope
 
@@ -27,13 +30,17 @@ May not change: anything under `tools/` (handoff 010 takes those files of the tr
 
 ## Rules
 
-1. **Court table rows** come over as they are in `d6cc4c7`. The rule in force is
+1. **Court table rows** come over from `d6cc4c7` with the three corrections below. The rule in force is
    [court tables](../docs/feature/external-sources.md#main-text-of-a-web-page) (the paragraph "Court tables"): the HTML reader
    records each physical row's character range and the defendant names in it for a table whose first column is 被告
    and whose headers include 宣告罪名 and 宣告刑; the rows travel with the page text to `NewsModelReading`, which asks a
    row as one more event question for a uniquely tagged suspect within the budget left, and keeps the stronger reading.
    With it comes `WebPages.ReadBody(byte[], string)`, the page extraction taken out of `WebPages.Fetch` unchanged so
    that offline measurement reads a stored page the same way (`tools/Aml.NewsEval`, `rawpages=`, handoff 010): keep it.
+   The user approved three corrections to the transfer: take offsets during rendering from the physical row rather
+   than searching the finished page text; include rendered rows when main text starts inside the table; and do not
+   attribute a row to a different canonical name just because the tagger merged the row's name into it.
+   Equivalent spellings of a masked name still count as the same name.
 2. **Role count of the document-role head** comes over as it is: `OnnxNewsModel` takes the number of roles from the
    model's configuration instead of a fixed count, so a seven-role and an eight-role (witness) model both load. The
    retained model has seven roles; nothing else about the reader changes.
@@ -56,6 +63,9 @@ May not change: anything under `tools/` (handoff 010 takes those files of the tr
 | the tests of `d6cc4c7` for rules 1 and 2 (table offsets, ambiguous rows, the budget, the bounds, suspect-only reading; the token theory with 7 and with 8 roles) | pass unchanged |
 | the two theories of rule 3 | absent |
 | a page with one court table read through `PageService` | the rows reach the reading (rule 4) |
+| a valid table whose body is selected as main text | all three rendered disposition rows have metadata |
+| a plain-text copy of the table before the table itself | the offset points to the physical row |
+| separately tagged defendants with prefix names, and a conviction read only in the longer name's row | no conviction is attributed to the shorter name |
 | a test of `aaca568` that covers `Entities` or `Clean` | passes unchanged |
 
 ## Acceptance
@@ -66,4 +76,5 @@ that `Entities` and `Clean` are byte-identical to `aaca568`, and that each kept 
 
 ## Questions
 
-None.
+Resolved: the user authorized fixing the three reproduced court-row problems (recorded at `b548a2e`), keeping
+`Entities` and `Clean` byte-identical to `aaca568`.

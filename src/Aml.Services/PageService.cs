@@ -82,9 +82,9 @@ public sealed class PageService(IPageStore store, Func<Uri, CancellationToken, T
         {
             // Read ahead as for one analysis of a Case; the recording pass and the real one share the news models' results.
             var model = newsModel is not null && StageReadAhead.Ahead(stageModels).Count > 0 ? new NewsModelMemo(newsModel) : newsModel;
-            var readers = await StageReadAhead.ReadersAsync(stageModels, asksModels: true, r => PageReadings.Read(job.PageId, text, model, r),
+            var readers = await StageReadAhead.ReadersAsync(stageModels, asksModels: true, r => PageReadings.Read(job.PageId, text, model, r, fetched.TableRows),
                 clock, observeStageReader, observeStageCall, ct).ConfigureAwait(false);
-            reading = PageReadings.Read(job.PageId, text, model, readers);
+            reading = PageReadings.Read(job.PageId, text, model, readers, fetched.TableRows);
         }
         if (reading is not null && !lastAttempt && PageReadings.StageAnswerMissing(reading)) throw new StageAnswerMissingException();
         var stored = await store.GetAsync(job.PageId, ct).ConfigureAwait(false) ?? throw new InvalidOperationException($"Page {job.PageId} is not stored");

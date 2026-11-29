@@ -25,13 +25,17 @@ internal static class Uploads
     public static bool Accepted(string name) => Path.GetExtension(name).ToLowerInvariant() is ".txt" or ".html" or ".htm";
 
     /// <summary>Every problem of one item, in the shape of a problem's errors[]; empty when the item is usable.</summary>
-    public static List<object> ItemErrors(BatchItemRequest? item)
+    public static List<object> ItemErrors(BatchItemRequest? item) => ValidateItem(item).Errors;
+
+    internal static ItemValidation ValidateItem(BatchItemRequest? item)
     {
-        if (item is null) return [new { parameter = "body" }];
-        var errors = RefErrors(item.SubjectRef, item.TriggerEventId);
-        if (item.Files is not { Count: > 0 }) errors.Add(new { parameter = "files" });
+        if (item is null) return new([new { parameter = "body" }], 0, false);
+        var references = RefErrors(item.SubjectRef, item.TriggerEventId);
+        var errors = new List<object>(references);
+        var hasFiles = item.Files is { Count: > 0 };
+        if (!hasFiles) errors.Add(new { parameter = "files" });
         else errors.AddRange(FileErrors(item.Files.Select(f => (f.Key, f.Value is null ? -1L : Utf8Size(f.Value))).ToList()));
-        return errors;
+        return new ItemValidation(errors, references.Count, hasFiles);
     }
 
     /// <summary>A missing, overlong or control-character subjectRef or triggerEventId; one rule for every intake.</summary>
@@ -115,3 +119,5 @@ internal static class Uploads
     private static Dictionary<string, string> DecodeAll(Dictionary<string, byte[]> bytes) =>
         bytes.ToDictionary(b => b.Key, b => TxtCaseReader.Decode(b.Value, out _));
 }
+
+internal sealed record ItemValidation(List<object> Errors, int ReferenceErrorCount, bool HasFiles);

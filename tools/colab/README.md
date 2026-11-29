@@ -66,7 +66,7 @@ patterns that count as alive besides `run.sh`; `--extra` adds files or folders t
 GPU: small models (BERT-size classifiers) on **T4**; Gemma 4 on **L4**.
 
 ```bash
-bash tools/colab/run_job.sh <name> <T4|L4> <download dir> [stall seconds] [max seconds] [--reuse]   # defaults 2700, 43200
+bash tools/colab/run_job.sh <name> <T4|L4> <download dir> [stall seconds] [max seconds] [--reuse] [--require-file=<path>]   # defaults 2700, 43200
 bash tools/colab/run_job.sh <name> L4 <scratch dir> --dry-run   # prints every docker command, simulated answers, no Colab
 AML_DRY_SIM=existing bash tools/colab/run_job.sh <name> L4 <scratch dir> --dry-run   # session already open: exit 5
 AML_DRY_SIM=nolist bash tools/colab/run_job.sh <name> L4 <scratch dir> --dry-run     # stop not confirmed: exit 7
@@ -86,16 +86,19 @@ a 90-second CLI timeout and 150-second host timeout per attempt. After `STARTED`
 immediately and then every `AML_COLAB_PEEK` seconds (default 180); done, alive and fail are read from peek's
 `PEEK` status line only. The runner stops the session on `fail.txt`, on a dead job, on a stalled log, at the time limit
 or after five failed peeks, downloading what exists first while the VM answers. The download is packed on the VM,
-fetched in parts (md5 per part, sha256 of the join) and extracted to the download dir. An EXIT trap stops the session
-if still open, terminates leftover container-side `colab exec` processes tagged by this runner for this exact session,
+fetched in parts (md5 per part, sha256 of the join) and extracted to the download dir. Completed archives must contain
+`done.txt` and a nonempty `log.txt`. For training, repeat `--require-file=<path>` for the expected checkpoint files
+and training logs. Each path must identify a nonempty regular file inside the downloaded archive. Once the runner sees
+`done=True`, a failed backup is retried after 60 seconds. A second failure (exit 4), or an interrupt during backup
+(exit 130), leaves that VM open for recovery. With no completed backup pending, the EXIT trap stops the owned
+session if still open. In both cases it terminates leftover container-side `colab exec` processes tagged by this runner for this exact session
 and ends with `colab sessions`. A session counts as gone only when `colab sessions` succeeds with its
 normal listing without `[aml<name>]`; when five stop attempts cannot confirm that, the runner prints `SESSION MAY STILL
 BE RUNNING` and exits 7, whatever happened before. After five unanswered starts the session is stopped; run the same command again
 to restart. Exit codes are listed at the top of `run_job.sh`.
 
 A hard kill of the runner (SIGKILL, `kill -9`, Task Manager ending the process tree, the machine going down) skips the EXIT
-trap, so nothing stops the session: stop it by hand (`colab stop -s aml<name>` in the container) and check `colab
-sessions`.
+trap. Check the exact session and recover any outstanding artifacts before stopping it.
 
 ## 4. Confirm
 
@@ -103,5 +106,8 @@ After the start, confirm that the job really runs on the VM, not only that the s
 peeks show `PEEK ... alive=True`, a `LAST` line count that grows, and the job's GPU line (a `run.sh` that runs
 `nvidia-smi` into its log). A job that is not alive and not done is stopped by the runner with the log tails printed.
 
-After every run, verify that the final `colab sessions` listing omits this run's exact session. If it remains listed,
-stop it (`colab stop -s aml<name>` in the container) and check again. Leave other owners' sessions alone.
+If the runner reports an unverified backup, use the matching `pack<name>.py` on the retained VM to obtain the part
+names, MD5 values and joined SHA-256. Download the parts with `colab download -s aml<name>`, verify them, join them
+in numeric order, verify the archive and extract the results and logs. After recovery, stop that exact session
+(`colab stop -s aml<name>` in the container) and verify its absence with `colab sessions`. For a normal completion,
+verify that the runner's final listing omits the session. Leave other owners' sessions alone.

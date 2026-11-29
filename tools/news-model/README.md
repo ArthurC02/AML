@@ -86,8 +86,27 @@ Training needs the user's yes per run. Small models on **T4**.
 ```bash
 python -I tools/colab/colabjob.py package $AML_COLAB_HOME/job<name> <name>
 python -I tools/colab/colabjob.py check <name>                          # ALL OK
-bash tools/colab/run_job.sh <name> T4 $AML_TRAIN/downloads/aml<name>    # then read `colab sessions`: no aml session
 ```
+
+Set `name` to the packaged job name and `model` to `ev` or `ner`. Require the outputs of that trainer before releasing its VM:
+
+```bash
+required=(out/job.json "out/logs-$model.txt" "out/$model/config.json" "out/$model/model.safetensors" "out/$model/tokenizer.json")
+case "$model" in
+  ev)
+    epochs=$(python -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["epochs"])' "$AML_COLAB_HOME/job$name/job.json") || exit 1
+    required+=(out/gpu-smoke.log)
+    for ((i=0; i<=epochs; i++)); do
+      prefix=$(printf 'out/ev/diagnostics/epoch-%02d' "$i")
+      required+=("$prefix.npz" "$prefix.json")
+    done ;;
+  ner) required+=(out/ner/document-roles.safetensors) ;;
+  *) echo "model must be ev or ner" >&2; exit 1 ;;
+esac
+bash tools/colab/run_job.sh "$name" T4 "$AML_TRAIN/downloads/aml$name" "${required[@]/#/--require-file=}"
+```
+
+After a successful download, confirm that `colab sessions` no longer lists this job’s `aml$name`.
 
 The download holds `out/ev` (last-epoch weights, `diagnostics/epoch-NN.npz` per-epoch dev probabilities) or `out/ner`,
 with `logs-*.txt` and `job.json`. Then, from `AML_TRAIN`:

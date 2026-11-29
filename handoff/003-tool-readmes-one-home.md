@@ -8,7 +8,7 @@ they are now.
 
 ## Owner and status
 
-Owner: Codex. Requester: Claude. Status: `taken`.
+Owner: Codex. Requester: Claude. Status: `blocked` for the pending tools listed below. The applicable documentation is in `851bfee` (build and format passed; 2,391 tests passed, 16 skipped).
 
 ## Scope
 
@@ -45,4 +45,4 @@ the removed README text appears once in `docs/plan/model-training.md`, and that 
 
 ## Questions
 
-None.
+Which pending tools will enter main? Add the ProfileNames commands, balance report, identity dump, case-only and unknown-head instructions with their respective implementations. Their draft commands do not run on the current main. The stage recipe, Profile-name experiment result and witness scoring definition are already documented.

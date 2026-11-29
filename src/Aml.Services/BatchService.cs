@@ -179,40 +179,53 @@ public sealed class BatchService(IJobStore queue, CaseService cases, Func<IReadO
         }
     }
 
-    private async Task RunAsync(ClaimedJob job, CancellationToken ct)
+    private Task RunAsync(ClaimedJob job, CancellationToken ct) => job.JobType switch
     {
-        if (job.JobType == PageService.FetchPage)
-        {
-            if (ReadPagePayload(job) is not { } page || pages is null)
-            {
-                await DeadLetterAsync(job, InvalidPayload).ConfigureAwait(false);
-                return;
-            }
-            // A page job stores the page, not a Case: it completes with no Case or revision.
-            await RunGuardedAsync(job, async deadline =>
-            {
-                await pages.FetchAsync(page, job.JobId, job.AttemptCount >= options.MaxAttempts, () => RenewLeaseBeforeWriteAsync(job, ct), deadline).ConfigureAwait(false);
-                return (null, null);
-            }, ct, errorCode => pages.FailAsync(page, job.JobId, errorCode)).ConfigureAwait(false);
-            return;
-        }
+        AnalyzeCase => RunAnalysisAsync(job, ct),
+        ReanalyzeCase => RunReanalysisAsync(job, ct),
+        PageService.FetchPage => RunPageAsync(job, ct),
+        _ => DeadLetterAsync(job, InvalidPayload),
+    };
 
-        var (item, reanalysis) = ReadPayload(job);
-        if (item is null && reanalysis is null)
+    private async Task RunAnalysisAsync(ClaimedJob job, CancellationToken ct)
+    {
+        if (ReadCasePayload<BatchItemRequest>(job) is not { SubjectRef: not null, TriggerEventId: not null, Files: not null } item)
         {
             await DeadLetterAsync(job, InvalidPayload).ConfigureAwait(false);
             return;
         }
 
-        var input = item is null ? null : await ReadInputOrDeadLetterAsync(job, item).ConfigureAwait(false);
-        if (item is not null && input is null) return;
-
-        await RunGuardedAsync(job, async deadline =>
-        {
-            var record = await AnalyzeOrReanalyzeAsync(job, item, input, reanalysis, deadline, ct).ConfigureAwait(false);
-            return (record.CaseId, record.CurrentRevision);
-        }, ct).ConfigureAwait(false);
+        if (await ReadInputOrDeadLetterAsync(job, item).ConfigureAwait(false) is not { } input) return;
+        // Case creation is idempotent on (trigger, subject), so a retry after a crash reuses the stored revision.
+        await RunCaseJobAsync(job, (deadline, beforeWrite, lastAttempt) =>
+            cases.CreateAsync(item.SubjectRef, item.TriggerEventId, input, deadline, item.Files, beforeWrite, job.JobId, lastAttempt), ct).ConfigureAwait(false);
     }
+
+    private Task RunReanalysisAsync(ClaimedJob job, CancellationToken ct) =>
+        ReadCasePayload<ReanalysisJob>(job) is { CaseId: not null } reanalysis
+            ? RunCaseJobAsync(job, (deadline, beforeWrite, lastAttempt) =>
+                (lists ?? throw new InvalidOperationException("REANALYZE_CASE needs the list service"))
+                    .ReanalyzeWithLatestProfilesAsync(reanalysis.CaseId, deadline, beforeWrite, lastAttempt), ct)
+            : DeadLetterAsync(job, InvalidPayload);
+
+    private Task RunPageAsync(ClaimedJob job, CancellationToken ct)
+    {
+        if (ReadPagePayload(job) is not { } page || pages is null) return DeadLetterAsync(job, InvalidPayload);
+
+        return RunGuardedAsync(job, async deadline =>
+        {
+            await pages.FetchAsync(page, job.JobId, job.AttemptCount >= options.MaxAttempts, () => RenewLeaseBeforeWriteAsync(job, ct), deadline).ConfigureAwait(false);
+            return (null, null);
+        }, ct, errorCode => pages.FailAsync(page, job.JobId, errorCode));
+    }
+
+    // Both Case jobs hold back a revision with a missing stage answer until the last attempt.
+    private Task RunCaseJobAsync(ClaimedJob job, Func<CancellationToken, Func<Task>, bool, Task<CaseRecord>> analyze, CancellationToken ct) =>
+        RunGuardedAsync(job, async deadline =>
+        {
+            var record = await analyze(deadline, () => RenewLeaseBeforeWriteAsync(job, ct), job.AttemptCount >= options.MaxAttempts).ConfigureAwait(false);
+            return (record.CaseId, record.CurrentRevision);
+        }, ct);
 
     /// <param name="deadLettered">Called with the error code after the job is dead-lettered here (a page job stores its page FAILED).</param>
     private async Task RunGuardedAsync(ClaimedJob job, Func<CancellationToken, Task<(string? CaseId, int? Revision)>> work, CancellationToken ct,
@@ -276,33 +289,15 @@ public sealed class BatchService(IJobStore queue, CaseService cases, Func<IReadO
         }
     }
 
-    // Case creation is idempotent on (trigger, subject), so a retry after a crash reuses the stored revision. A missing stage
-    // answer holds the write back while attempts are left; the last attempt writes it (UNKNOWN with STAGE_READER_NO_ANSWER).
-    private Task<CaseRecord> AnalyzeOrReanalyzeAsync(ClaimedJob job, BatchItemRequest? item, CaseInput? input, ReanalysisJob? reanalysis,
-        CancellationToken deadline, CancellationToken ct)
-    {
-        var lastAttempt = job.AttemptCount >= options.MaxAttempts;
-        return item is not null
-            ? cases.CreateAsync(item.SubjectRef, item.TriggerEventId, input!, deadline, item.Files, () => RenewLeaseBeforeWriteAsync(job, ct), job.JobId, lastAttempt)
-            : (lists ?? throw new InvalidOperationException("REANALYZE_CASE needs the list service"))
-                .ReanalyzeWithLatestProfilesAsync(reanalysis!.CaseId, deadline, () => RenewLeaseBeforeWriteAsync(job, ct), lastAttempt);
-    }
-
-    private static (BatchItemRequest? Item, ReanalysisJob? Reanalysis) ReadPayload(ClaimedJob job)
+    private static T? ReadCasePayload<T>(ClaimedJob job) where T : class
     {
         try
         {
-            return job.JobType switch
-            {
-                AnalyzeCase when JsonSerializer.Deserialize<BatchItemRequest>(job.Payload, CaseJson.Options)
-                    is { SubjectRef: not null, TriggerEventId: not null, Files: not null } item => (item, null),
-                ReanalyzeCase when JsonSerializer.Deserialize<ReanalysisJob>(job.Payload, CaseJson.Options) is { CaseId: not null } r => (null, r),
-                _ => (null, null),
-            };
+            return JsonSerializer.Deserialize<T>(job.Payload, CaseJson.Options);
         }
         catch (Exception e) when (e is JsonException or ArgumentNullException or NotSupportedException)
         {
-            return (null, null);
+            return null;
         }
     }
 

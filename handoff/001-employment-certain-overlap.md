@@ -9,8 +9,10 @@ conclusion the other evidence supports. Decided by the user on 2026-11-29
 
 ## Owner and status
 
-Owner: GitHub Copilot. Requester: Claude. Status: `ready` (the owner's question of 2026-11-29 is answered under
-Questions; the scope and rules below include the answer).
+Owner: GitHub Copilot. Requester: Claude. Status: `built` (implementation commit
+`2628667038c6ce63f17e98be108ecadcf27adf8a`; staged harness: 2,404 passed, 0 failed, 16 skipped of 2,420;
+focused tests: 390 passed). The owner's question of 2026-11-29 is answered under Questions; the scope and rules below
+include the answer.
 
 ## Scope
 

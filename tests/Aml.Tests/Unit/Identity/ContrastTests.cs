@@ -49,8 +49,8 @@ public class ContrastTests
     [Fact]
     public void Row_3_with_a_full_dob_on_both_sides_lists_only_the_document()
     {
-        var jobs = new[] { new Employment("宏遠投資", "經理", new PartialDate(2015), null) };
-        var p = Profile([Born]) with { Roles = [new ProfileRole("經理", "宏遠投資", new PartialDate(2016))] };
+        var jobs = new[] { new Employment("宏遠投資", "經理", new PartialDate(2015), new PartialDate(2020)) };
+        var p = Profile([Born]) with { Roles = [new ProfileRole("經理", "宏遠投資", new PartialDate(2016), new PartialDate(2019))] };
         Check(3, [DocAgree, DocConflict], Subject(jobs: jobs), p);
     }
 

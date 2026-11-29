@@ -135,9 +135,9 @@ public class AugmentedCaseTests
         var (_, a) = Augment("GC-11",
             [
                 (Profile11, "Date of Birth\t1973", "Date of Birth\t1973/6/12"),
-                Before(Profile11, "狀態:\tActive", "職位:\n編號\t職位\t組織\t起始日期\t結束日期\n1\t董事長\t宏遠投資股份有限公司\t2015/1\t"),
+                Before(Profile11, "狀態:\tActive", "職位:\n編號\t職位\t組織\t起始日期\t結束日期\n1\t董事長\t宏遠投資股份有限公司\t2015/1\t2020/12"),
             ],
-            s => s with { Employments = [new Employment("宏遠投資股份有限公司", "董事長", new PartialDate(2016), null)] });
+            s => s with { Employments = [new Employment("宏遠投資股份有限公司", "董事長", new PartialDate(2016), new PartialDate(2019))] });
         var id = Identity(a);
         Assert.Equal(Strength.Medium, id.Evidence[EvidenceGroup.Employment].Strength);
         Assert.Equal((3, IdentityDecision.ProbableMatch), (id.Stage3Row, id.Decision));

@@ -8,7 +8,10 @@ six jobs (about 15 minutes of an idle L4 each time), and `colab new` twice answe
 
 ## Owner and status
 
-Owner: Codex. Requester: Claude. Status: `built` in `78a6c13` on `codex/news-event-diagnostics`. Independent live L4 acceptance is pending.
+Owner: Codex. Requester: Claude. Status: `built` in `78a6c13` on `codex/news-event-diagnostics`. The requester reran the dry-run cases
+on 2026-11-29 (`tools/colab/test_start_retry.sh`): start-twice exit 0 with 3 starts, start-never exit 2, new-once exit 0,
+new-never exit 1 with no stop, new-unknown exit 1, all as expected. The live L4 acceptance is still pending; it is run
+with the next real inference job.
 
 ## Scope
 

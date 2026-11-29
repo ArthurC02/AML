@@ -8,7 +8,7 @@ six jobs (about 15 minutes of an idle L4 each time), and `colab new` twice answe
 
 ## Owner and status
 
-Owner: Codex. Requester: Claude. Status: `taken` on `codex/news-event-diagnostics`.
+Owner: Codex. Requester: Claude. Status: `built` in `78a6c13` on `codex/news-event-diagnostics`. Independent live L4 acceptance is pending.
 
 ## Scope
 
@@ -46,7 +46,9 @@ The runner's `--dry-run` simulation, extended:
 
 ## Acceptance
 
-The four dry-run cases print the expected exit codes. The requester then runs one real L4 inference job through the
+Run `bash tools/colab/test_start_retry.sh`. All five cases must pass (exit codes 0, 2, 0, 1, 1 in order). The fifth case covers an unknown allocation result and requires one stop attempt. Both success cases verify the extracted fixture output and log. Codex reproduced all five and verified cleanup against three disposable processes in the CLI container: the one owned target exited, both controls survived. The final staged `harness/verify.ps1` run passed build and format; 2,391 tests passed, zero failed, 16 skipped.
+
+The requester then runs one real L4 inference job through the
 runner and checks that `colab sessions` lists no `aml<name>` afterwards and that no `colab exec` process is left in the
 container (`docker top colab`).
 

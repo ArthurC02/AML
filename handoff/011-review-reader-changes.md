@@ -7,7 +7,7 @@ the role count of the news model. The requester accepts 009 on its own and compa
 
 ## Owner and status
 
-Owner: Antigravity. Requester: Claude. Status: `taken`.
+Owner: Antigravity. Requester: Claude. Status: `built` (branch `antigravity/011-review-reader-changes`).
 
 ## Scope
 
@@ -55,7 +55,24 @@ requester, who has by then written down its own findings for 009, checks each of
 
 ## Result
 
-(owner)
+### Findings (owner)
+
+1. **`tests/Aml.Tests/Unit/Extraction/NewsModelTokensTests.cs:121-150` (and `src/Aml.Infra/Models/OnnxNewsModel.cs:344`, `:358`) — `missing test`**
+   - **009 reference:** Rule 2 (role count of the document-role head) and Tests row 1 ("the token theory with 7 and with 8 roles"); Acceptance ("each kept test fails when its part of rule 1 or 2 is reverted").
+   - **Problem and failing scenario:** In `Document_roles_share_source_forms_and_adjust_B_and_I_without_changing_other_tokens(includeWitness: true)`, `probabilities` only puts non-zero weights on indices `0`, `1` (`B-PER-Suspect`), and `3` (`B-PER-Victim`) — never on role 8 (`B-PER-Witness`/`I-PER-Witness`, indices `15`/`16`) — and `RoleGroups` only forms one group (`"甲 甲 乙"`, `groups.Count == 1`, so `g == 0`). Reverting BOTH `OnnxNewsModel.cs:344` (`j < roleCount` back to `j < 7`) and `OnnxNewsModel.cs:358` (`g * (1 + classes / 2)` back to `g * 8`) at `53feb2d` still passes all 29 tests in `NewsModelTokensTests` (reproduced). Concrete failing scenarios not caught by the test:
+     - With an 8-role model (`labels.Length == 17`) and a token having `probabilities[0, 15] = 0.8f` (`B-PER-Witness`), `j < 7` leaves `features[0, 0, size + 8] == 0f` instead of `0.8f`.
+     - With an 8-role model (`classes == 17`) and two mention groups (`"甲 乙"`, `groups.Count == 2`, `biases` length `18`, `biases[9 + 1] = 3f` for group 1's `PER-Suspect` and `biases[8] = 5f` for group 0's `PER-Witness`), `g * 8` makes group `g = 1` read `biases[8 + (j + 1) / 2]` instead of `biases[9 + (j + 1) / 2]`, shifting every role bias of group 1 by one slot (applying group 0's `PER-Witness` bias to group 1's `O`).
+
+### Verification
+
+Checked `git diff aaca568 53feb2d -- src tests` and `git diff d6cc4c7 53feb2d -- src tests` against `5c8cbd5:handoff/009-pending-reader-changes.md` and `docs/feature/external-sources.md` ("Court tables"). Built and tested in a temporary detached worktree at `53feb2d` (removed afterwards; local `global.json` adjusted in that temporary worktree only from `10.0.303` to installed SDK `10.0.301`):
+
+- Scope: exact 12 files of 009 (`8 src/`, `4 tests/`); no `tools/`, `global.json`, or doc changes.
+- `NewsModelReading.Entities` and `Clean`: byte-identical to `aaca568`; the two unadopted theories of rule 3 are absent.
+- Names/quotes in code and tests: invented names only.
+- `dotnet build Aml.slnx --no-incremental`: 0 warnings, 0 errors; `dotnet format Aml.slnx --verify-no-changes`: clean; `dotnet test --solution Aml.slnx --no-build`: total 2430 (+9), passed 2414, failed 0, skipped 16.
+- Mutation check (reverting `OnnxNewsModel.cs:344` to `j < 7` and `:358` to `g * 8` in the temporary checkout): `NewsModelTokensTests` passed 29/29, 0 failed.
+- No `wrong result`, `doc`, or `unrequested change` findings.
 
 ## Questions
 

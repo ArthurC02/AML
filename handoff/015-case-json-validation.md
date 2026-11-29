@@ -6,7 +6,9 @@ Remove duplicate reference and file-presence checks in `CasesEndpoints.ReadJsonA
 
 ## Owner and status
 
-Owner: GitHub Copilot. Requester: Arthur. Status: `taken`.
+Owner: GitHub Copilot. Requester: Arthur. Status: `built` (implementation commit
+`4b461c1bd8353549d19a0876f4c899e61332a193`; staged harness: 2,415 passed, 0 failed, 16 skipped of 2,431,
+up one for the added missing-files case). Independent review reported no findings.
 
 ## Scope
 

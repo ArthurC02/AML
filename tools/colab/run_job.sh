@@ -30,7 +30,34 @@ H=$(unix "${AML_COLAB_HOME:-C:/tmp/colab/home}"); DL=$(unix "$3")
 S=aml$N
 
 if [ $DRY = 0 ]; then
-  cx() { timeout ${2:-900} docker exec -i -e OAUTHLIB_RELAX_TOKEN_SCOPE=1 -w /home/colab colab sh -c "$1 < /dev/null" 2>&1; }
+  runner_id="$$-$(date +%s)-$RANDOM-$RANDOM"
+  cx() { timeout ${2:-900} docker exec -i -e AML_RUNNER_ID="$runner_id" -e OAUTHLIB_RELAX_TOKEN_SCOPE=1 -w /home/colab colab sh -c "$1 < /dev/null" 2>&1; }
+  cleanup_execs() {
+    timeout 30 docker exec -i colab python3 - "$runner_id" "$S" <<'PY'
+import os
+from pathlib import Path
+import signal
+import sys
+
+tag = os.fsencode("AML_RUNNER_ID=" + sys.argv[1])
+target = [b"exec", b"-s", os.fsencode(sys.argv[2])]
+for proc in Path("/proc").glob("[0-9]*"):
+    try:
+        fd = os.pidfd_open(int(proc.name))
+        try:
+            argv = (proc / "cmdline").read_bytes().split(b"\0")
+            # pip's console script normally has its Python interpreter at argv[0].
+            for index in range(min(2, len(argv))):
+                if os.path.basename(argv[index]) == b"colab" and argv[index+1:index+4] == target:
+                    if tag in (proc / "environ").read_bytes().split(b"\0"):
+                        signal.pidfd_send_signal(fd, signal.SIGKILL)
+                    break
+        finally:
+            os.close(fd)
+    except (FileNotFoundError, ProcessLookupError):
+        pass  # exited between enumeration and inspection
+PY
+  }
 else
   # Simulated VM: session state, a peek counter and a two-part fake output archive in a temp folder. The listing has
   # the real forms ("[<session>] <id> | Hardware: ..." per session, else "[colab] No active sessions found on server.");
@@ -39,6 +66,7 @@ else
   tar cf "$D/out.tar" -C "$D/vm" . && split -b 6000 -d "$D/out.tar" "$D/parts/out$N.part."
   [ "$AML_DRY_SIM" = existing ] && touch "$D/open" "$D/new"
   sleep() { :; }
+  cleanup_execs() { echo "DRY: clean this runner's colab exec -s $S processes"; }
   cx() {
     echo "DRY: timeout ${2:-900} docker exec -i -e OAUTHLIB_RELAX_TOKEN_SCOPE=1 -w /home/colab colab sh -c \"$1 < /dev/null\"" >&2
     case "$1" in
@@ -47,10 +75,18 @@ else
         [ -f "$D/open" ] && echo "[$S] gpu-${GPU,,}-s-dry | Hardware: $GPU | Shape: Standard | Variant: GPU"
         [ -f "$D/new" ] && [ ! -f "$D/open" ] && echo "[colab] No active sessions found on server."
         return 0 ;;
-      "colab new "*) touch "$D/open" "$D/new"; echo "[colab] Session READY." ;;
+      "colab new "*)
+        [ "$AML_DRY_SIM" = new-unknown ] && { echo "allocation response interrupted"; return 124; }
+        if [ "$AML_DRY_SIM" = new-never ] || { [ "$AML_DRY_SIM" = new-once ] && [ ! -f "$D/unavailable" ]; }; then
+          touch "$D/unavailable"; echo "Service Unavailable"; return 1
+        fi
+        touch "$D/open" "$D/new"; echo "[colab] Session READY." ;;
       "colab stop "*) rm -f "$D/open"; touch "$D/stopcalled"; echo "[colab] Session terminated." ;;
       "colab upload "*) echo UPOK ;;
-      *"-f start$N.py"*) echo "STARTED job$N" ;;
+      *"-f start$N.py"*)
+        k=$(($(cat "$D/starts" 2> /dev/null || echo 0) + 1)); echo "$k" > "$D/starts"
+        if [ "$AML_DRY_SIM" = start-never ] || { [ "$AML_DRY_SIM" = start-twice ] && [ "$k" -le 2 ]; }; then return 124; fi
+        echo "STARTED job$N" ;;
       # The first peek carries a log line with "done=True fail=True" in it: only the PEEK status line may count.
       *"-f peek$N.py"*) k=$(($(cat "$D/peeks" 2> /dev/null || echo 0) + 1)); echo $k > "$D/peeks"
         if [ $k -lt 2 ]; then printf 'PEEK done=False alive=True fail=False\nstep 1/2\nLAST 1 step 1/2\nepoch 1 note done=True fail=True alive=False\n'
@@ -74,8 +110,11 @@ stop() { echo "STOPPING SESSION: $1"; stopped=1; local n r
     sleep 20
   done
   unconfirmed=1; echo "SESSION MAY STILL BE RUNNING: $S (stop it by hand and check colab sessions)"; return 1; }
-finish() { [ $stopped = 1 ] || stop "runner exited without stopping"; echo "== colab sessions $(date +%H:%M)"; cx "colab sessions" 300
-  [ $DRY = 1 ] && rm -rf "$D"; [ $unconfirmed = 0 ] || { echo "exit 7: session stop not confirmed"; exit 7; }; }
+finish() { local result=$?
+  [ $stopped = 1 ] || stop "runner exited without stopping"
+  if ! cleanup_execs; then echo "could not clean up this runner's colab exec processes" >&2; [ "$result" != 0 ] || result=1; fi
+  echo "== colab sessions $(date +%H:%M)"; cx "colab sessions" 300
+  [ $DRY = 1 ] && rm -rf "$D"; [ $unconfirmed = 0 ] || { echo "exit 7: session stop not confirmed"; exit 7; }; exit "$result"; }
 trap finish EXIT
 trap 'echo interrupted; exit 130' INT TERM HUP
 
@@ -83,15 +122,29 @@ ls "$H"/j$N.part.* > /dev/null 2>&1 || { echo "no parts j$N.part.* in $H (run co
 listed; r=$?
 [ $r = 2 ] && { echo "colab sessions gave no normal listing: not starting"; stopped=1; exit 1; }
 [ $r = 0 ] && [ $REUSE = 0 ] && { echo "session $S is already open: not starting and not stopping it (its old done.txt or out/ could pass as new results); stop it by hand, or pass --reuse"; stopped=1; exit 5; }
-[ $r = 1 ] && cx "colab new -s $S --gpu $GPU" | tail -1
-listed || { stop "no session after colab new"; exit 1; }
+if [ $r = 1 ]; then
+  for n in 1 2 3; do
+    created=$(cx "colab new -s $S --gpu $GPU"); echo "$created" | tail -1
+    listed; r=$?
+    [ $r = 0 ] && break
+    [ $r = 2 ] && { stop "could not confirm session after colab new"; exit 1; }
+    [[ $created == *"Service Unavailable"* ]] || { stop "no session after colab new"; exit 1; }
+    [ $n = 3 ] && { echo "no session after colab new"; stopped=1; exit 1; }
+    sleep 120
+  done
+fi
 for p in $(cd "$H" && ls j$N.part.*); do
   ok=0; for n in 1 2 3 4 5; do cx "colab upload -s $S $p $p > /dev/null 2>&1 && echo UPOK" | grep -q UPOK && { ok=1; break; }; sleep 20; done
   [ $ok = 1 ] || { stop "upload failed $p"; exit 1; }
 done
 echo "uploaded $(date +%H:%M)"
-st=$(cx "colab exec -s $S -f start$N.py --timeout 300" | grep "job$N" | tail -1); echo "$st"
-echo "$st" | grep -qE "STARTED job$N|ALREADY job$N" || { stop "start failed"; exit 2; }
+for n in 1 2 3 4 5; do
+  echo "start attempt $n/5"
+  st=$(cx "colab exec -s $S -f start$N.py --timeout 90" 150 | tr -d '\r' | grep -Ex "(STARTED|ALREADY) job$N" | tail -1)
+  [ -n "$st" ] && { echo "$st"; break; }
+  [ $n = 5 ] && { stop "start failed"; exit 2; }
+  sleep 10
+done
 
 # pack and download in 40 MiB parts (md5 per part, sha256 of the joined archive), extract to the download dir
 fetch() {
@@ -121,7 +174,7 @@ fetch() {
 # done/alive/fail are read from the PEEK status line only (the rest of the output holds log lines and tails).
 t0=$(date +%s); fails=0; last=""; tlast=$t0; out=""; st=""
 for i in $(seq 1 $((MAX / (PEEK > 0 ? PEEK : 1) + 2))); do
-  sleep $PEEK
+  [ "$i" = 1 ] || sleep $PEEK
   now=$(date +%s)
   [ $((now - t0)) -gt $MAX ] && break
   out=$(cx "colab exec -s $S -f peek$N.py --timeout 90" 200); st=$(echo "$out" | grep -m1 "^PEEK done=")

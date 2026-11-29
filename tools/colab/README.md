@@ -72,16 +72,25 @@ AML_DRY_SIM=existing bash tools/colab/run_job.sh <name> L4 <scratch dir> --dry-r
 AML_DRY_SIM=nolist bash tools/colab/run_job.sh <name> L4 <scratch dir> --dry-run     # stop not confirmed: exit 7
 ```
 
+With `--dry-run`, `AML_DRY_SIM=start-twice` times out twice before a successful third start (exit 0);
+`start-never` times out five times and stops the simulated session (exit 2).
+`new-once` simulates one unavailable allocation before success (exit 0);
+`new-never` simulates three unavailable allocations and exits 1 without a stop request.
+
 Session `aml<name>` is opened; if it is already open the runner refuses (exit 5) and leaves it alone, since an old
 `done.txt` or `out/` there could pass as new results (`--reuse` uses it anyway). Sessions are matched by their exact
-`[aml<name>]` field, so `aml1` never matches `aml10`. Parts are uploaded (5 tries each), the job started
-(`STARTED`/`ALREADY`), peeked every `AML_COLAB_PEEK` seconds (default 180); done, alive and fail are read from peek's
+`[aml<name>]` field, so `aml1` never matches `aml10`. When allocation returns `Service Unavailable` and a normal listing
+confirms the session is absent, the runner retries up to three allocation attempts, 120 seconds apart.
+Parts are uploaded (5 tries each). The idempotent start script gets up to five attempts, 10 seconds apart, with
+a 90-second CLI timeout and 150-second host timeout per attempt. After `STARTED` or `ALREADY`, the runner peeks
+immediately and then every `AML_COLAB_PEEK` seconds (default 180); done, alive and fail are read from peek's
 `PEEK` status line only. The runner stops the session on `fail.txt`, on a dead job, on a stalled log, at the time limit
 or after five failed peeks, downloading what exists first while the VM answers. The download is packed on the VM,
 fetched in parts (md5 per part, sha256 of the join) and extracted to the download dir. An EXIT trap stops the session
-if still open and ends with `colab sessions`. A session counts as gone only when `colab sessions` succeeds with its
+if still open, terminates leftover container-side `colab exec` processes tagged by this runner for this exact session,
+and ends with `colab sessions`. A session counts as gone only when `colab sessions` succeeds with its
 normal listing without `[aml<name>]`; when five stop attempts cannot confirm that, the runner prints `SESSION MAY STILL
-BE RUNNING` and exits 7, whatever happened before. A start that hangs or fails is stopped; run the same command again
+BE RUNNING` and exits 7, whatever happened before. After five unanswered starts the session is stopped; run the same command again
 to restart. Exit codes are listed at the top of `run_job.sh`.
 
 A hard kill of the runner (SIGKILL, `kill -9`, Task Manager ending the process tree, the machine going down) skips the EXIT
@@ -94,5 +103,5 @@ After the start, confirm that the job really runs on the VM, not only that the s
 peeks show `PEEK ... alive=True`, a `LAST` line count that grows, and the job's GPU line (a `run.sh` that runs
 `nvidia-smi` into its log). A job that is not alive and not done is stopped by the runner with the log tails printed.
 
-After every run, read the final `colab sessions` lines yourself: it must list no `aml` session. If one is listed, stop
-it (`colab stop -s aml<name>` in the container) and check again.
+After every run, verify that the final `colab sessions` listing omits this run's exact session. If it remains listed,
+stop it (`colab stop -s aml<name>` in the container) and check again. Leave other owners' sessions alone.

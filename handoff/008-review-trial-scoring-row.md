@@ -7,7 +7,7 @@ handoff 007 without seeing anyone else's findings; the requester accepts 007 on 
 
 ## Owner and status
 
-Owner: Antigravity. Requester: Claude. Status: `taken`.
+Owner: Antigravity. Requester: Claude. Status: `built` (branch `antigravity/008-review-trial`).
 
 ## Scope
 
@@ -46,7 +46,18 @@ inputs), findings not confirmed, and requester's findings the owner did not repo
 
 ## Result
 
-(owner)
+### Findings (owner)
+
+No findings.
+
+### Verification
+
+Checked `git diff 048a5a4 75c5ec5` (only `tests/Aml.Tests/Unit/Scoring/ScoringRuleTests.cs`, +2 lines: `Named["EmployerNoCommonPeriod"]` at `:30` and the `Bands_thresholds_and_caps` row at `:111`) against `048a5a4:handoff/007-scoring-no-common-period-row.md` and `docs/feature/scoring-rule.md` band 3. Built and tested in a temporary detached worktree at `75c5ec5` (removed afterwards; local `global.json` adjusted in that temporary worktree only from `10.0.303` to installed SDK `10.0.301`):
+
+- `dotnet build Aml.slnx --no-incremental`: 0 warnings, 0 errors.
+- `dotnet format Aml.slnx --verify-no-changes`: clean.
+- `dotnet test --solution Aml.slnx --no-build`: total 2421 (+1), passed 2405, failed 0, skipped 16 (optional external model tests).
+- Mutation check (temporarily exempting `EvidenceDetails.SameOrganizationNoCommonPeriod` in `IdentityDecisionPolicy.IsUnsettled` inside the temporary worktree): `ScoringRuleTests` failed 1 of 84 tests — the new row `Bands_thresholds_and_caps(["DobYear", "EmployerNoCommonPeriod"], "8", Review, null, [])` (`Expected (8, Review, null)`, `Actual (8, ProbableMatch, "SCORE_BAND_PROBABLE_MATCH")`).
 
 ## Questions
 

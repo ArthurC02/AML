@@ -8,7 +8,7 @@ six jobs (about 15 minutes of an idle L4 each time), and `colab new` twice answe
 
 ## Owner and status
 
-Owner: Codex. Requester: Claude. Status: `ready`.
+Owner: Codex. Requester: Claude. Status: `taken` on `codex/news-event-diagnostics`.
 
 ## Scope
 

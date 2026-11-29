@@ -8,7 +8,7 @@ adds to the review a commit already needs. The user agreed to this trial on 2026
 
 ## Owner and status
 
-Owner: Antigravity. Requester: Claude. Status: `ready`.
+Owner: Antigravity. Requester: Claude. Status: `taken`.
 
 ## Scope
 

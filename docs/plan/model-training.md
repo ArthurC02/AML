@@ -294,7 +294,21 @@ These rules are part of the measure, not of the models: compare a number only wi
 | A, aml43 run history (`1d720141f848dc7a`) | 1,194 | 963 / 259 / 231 | 0.822335 | 0.823832 (961 / 178 / 233) |
 | B, ev-request-outcome (`37b73e56649118f0`) | 1,198 | 965 / 257 / 233 | 0.823132 | 0.824636 (964 / 176 / 234) |
 
-Run `python -X utf8 replay.py` in `AML_TRAIN/measurements/event43-dev-gold-denominator/` to reproduce the counts and input digests. Each examined candidate and its control share a gold revision. Use the per-job mapping in the adjacent `RESULT.md` before comparing results across jobs. Run `python joint_micro_recount.py` there for the joint optimum over distinct scores. This independently reproduces the historical counts on B. The original scorer script has not been located. The labels owner still needs to designate the reference revision.
+Run `python -X utf8 replay.py` in `AML_TRAIN/measurements/event43-dev-gold-denominator/` to reproduce the counts and input digests. Each examined candidate and its control share a gold revision. Use the per-job mapping in the adjacent `RESULT.md` before comparing results across jobs. Run `python joint_micro_recount.py` there for the joint optimum over distinct scores. This independently reproduces the historical counts on B. The original scorer script has not been located.
+
+**Revision B is the reference.** B is the fixed 8,050 rows under the current gold: every one of its rows carries the labels of the latest label build (`data-r13`, 2026-11-26), and A carries those of the build of 2026-11-18 (`data-r10`), 0 rows differing in each case. The six cells are the gold corrections of 2026-11-26, each read against its text under the guideline rulings of that day (checker 0 errors). A is therefore stale; jobs prepared on 2026-11-29 took it from an older job folder. A new job's dev rows hash to `37b73e56649118f0`. The jobs scored on A are recounted on B from their saved probabilities, no rerun (final epoch, 0.40; `lineage2.py` and `recount.py` in `AML_TRAIN/measurements/event43-dev-gold-reference/`):
+
+| Job scored on A | TP / FP / FN on A | TP / FP / FN on B | Micro F1 on B |
+|---|---|---|---:|
+| ev-source01 | 962 / 238 / 232 | 964 / 236 / 234 | 0.8040 |
+| ev-source01-mask | 959 / 246 / 235 | 962 / 243 / 236 | 0.8007 |
+| ev-source01-rebalance | 947 / 244 / 247 | 949 / 242 / 249 | 0.7945 |
+| fine-closing-control | 955 / 259 / 239 | 957 / 257 / 241 | 0.7935 |
+| fine-closing-unknown | 963 / 269 / 231 | 966 / 266 / 232 | 0.7951 |
+| ev-trigger-location | 933 / 247 / 261 | 935 / 245 / 263 | 0.7864 |
+| ev-detention-scope | 956 / 258 / 238 | 958 / 256 / 240 | 0.7944 |
+
+Against event43 at 0.40 on the same revision (0.7972 on A, 0.7975 on B) each of the seven stays on the side it was on, and so does fine-closing-unknown against its control.
 
 **Splits.** Train is for optimization, dev for checkpoint and threshold selection, test for final validation. Keep split identities and held-out gold fixed. Add eligible new sources to train only, excluding duplicate and related held-out material. If train labels change, compare both candidates on the same evaluation revision. Earlier test results belong to their historical model/data revisions and do not validate the retained candidates.
 

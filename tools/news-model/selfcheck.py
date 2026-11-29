@@ -4,6 +4,66 @@ import json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build_job, event_balance, paths, prep
 
+
+def check_event_dev_hash():
+    import hashlib
+    import subprocess
+    import tempfile
+    from pathlib import Path
+
+    with tempfile.TemporaryDirectory() as scratch:
+        root = Path(scratch)
+        start = root / "start"
+        start.mkdir()
+        (start / "config.json").write_text('{"id2label":{"0":"Arrest"}}', encoding="utf-8")
+        (start / "model.safetensors").touch()
+        row = {"doc": "d", "mention": "x", "sentence": "x", "labels": ["Arrest"]}
+        build_job.write(root / "ev-train.jsonl", [row] * 5)
+        build_job.write(root / "ev-dev.jsonl", [row])
+        ref = hashlib.sha256((root / "ev-dev.jsonl").read_bytes()).hexdigest()
+        parent = root / "parent" / "data"
+        parent.mkdir(parents=True)
+        (parent / "ev-train.jsonl").write_bytes((root / "ev-train.jsonl").read_bytes())
+        changed = json.dumps({**row, "labels": []}).encode() + b"\r\n"
+        (parent / "ev-dev.jsonl").write_bytes(changed)
+        other = hashlib.sha256(changed).hexdigest()
+
+        # Run the builder with a synthetic reference and stand in only for its final tokenizer check.
+        driver = """import sys, types
+sys.path.insert(0, sys.argv.pop(1))
+import build_job
+build_job.REFERENCE_DEV_SHA256 = sys.argv.pop(1)
+sys.modules['train_ev'] = types.SimpleNamespace(load=lambda *a, **kw: [([1], 1, ['Arrest'])])
+build_job.main()
+"""
+        def build(name, *options):
+            return subprocess.run([sys.executable, "-I", "-c", driver, str(build_job.HERE), ref,
+                                   "ev", name, "--start", str(start), "--rows", str(root), *options],
+                                  env={**os.environ, "AML_COLAB_HOME": scratch, "AML_TRAIN": scratch},
+                                  capture_output=True, text=True)
+
+        def check_built(name, digest, different):
+            manifest = json.loads((root / ("job" + name) / "job.json").read_bytes())
+            assert manifest["sha256"]["data/ev-dev.jsonl"] == digest
+            assert manifest["dev_rows_differ_from_reference"] is different
+
+        assert build("reference").returncode == 0
+        check_built("reference", ref, False)
+        for expected, options in [(ref, []), ("0" * 64, ["--dev-rows-sha256", "0" * 64])]:
+            failed = build("changed", "--parent", str(parent.parent), *options)
+            assert failed.returncode != 0 and not (root / "jobchanged").exists()
+            assert failed.stdout == "" and failed.stderr.splitlines() == [
+                f"Dev rows SHA-256: expected {expected[:16]}, got {other[:16]}"]
+        assert build("changed", "--parent", str(parent.parent), "--dev-rows-sha256", other).returncode == 0
+        check_built("changed", other, True)
+        # A matching prefix cannot authorize a different round revision.
+        same_prefix = ref[:-1] + ("1" if ref.endswith("0") else "0")
+        assert build("round", "--dev-rows-sha256", same_prefix).returncode != 0
+        assert not (root / "jobround").exists()
+
+
+check_event_dev_hash()
+
 case_rows = [{"doc": "a", "caseonly": True, "labels": ["Arrest", "Referral"]},
              {"doc": "a", "caseonly": True, "labels": ["Investigation"]}]
 balance = event_balance.summarize(case_rows, {"Arrest", "Investigation", "Referral"})["case_only"]

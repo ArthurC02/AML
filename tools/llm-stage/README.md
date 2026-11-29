@@ -5,6 +5,8 @@ sets (one person per call, the runtime prompt), and its QLoRA fine-tune with Uns
 [tools/colab](../colab/README.md); answers are measured through [tools/Aml.StageEval](../Aml.StageEval/) and judged by
 [stage-model training](../../docs/plan/model-training.md#stage-readers). The runtime reader is `src/Aml.Infra/Models/OllamaStageReader.cs`.
 
+For the measured effect of giving Gemma all Profile names, see the [paired synthetic Cases](../../docs/plan/model-training.md#decisions-in-force-and-their-evidence).
+
 The data holds real names. It stays outside the repo; the scripts print counts and hashes only, and the VM side writes
 counts, document ids, stage names and server status to `log.txt`, never text. Run Python isolated (`python -I -X utf8`).
 

@@ -55,14 +55,14 @@ python -I -X utf8 tools/stage-model/add17.py --verdicts --out <work> # data17v/ 
 
 ## Train and export on Colab
 
-The arguments the baseline classifier (aml47) was trained with are not recorded in the repository, and there is no
-classifier job template. Reproducing aml47 therefore needs the previous owner's job folder. A new run uses
-`train_stage.py`'s defaults unless you choose otherwise: `--epochs 4 --lr 3e-5 --batch 16 --accum 1 --max-len 512
---seed 1 --model bert-base-chinese --sets dev,dev2,v9`, no class weights. Make a job folder holding `train_stage.py`, `export_onnx.py` (it
-imports only `train_stage`) and `data/`, with a `run.sh` that follows the
-[tools/colab contract](../colab/README.md#1-make-a-job-folder), installs `onnx` and `onnxruntime` at the versions of
-`requirements.txt` beside Colab's torch, runs `train_stage.py --save hf` (the VM downloads `bert-base-chinese`, so it
-needs internet), then `export_onnx.py hf onnx data dev`, and writes `done.txt` after
-`ONNX_OK`. Package with `--extra onnx --alive train_stage.py` so the ONNX folder
-is downloaded, run on a T4, then measure the downloaded `onnx/` with `tools/Aml.StageEval onnx=<dir>` (skill
-`measure-stage`).
+From the job folder, train on the train split, evaluate on the six development sets and export the final weights.
+
+```bash
+python3 -I train_stage.py --model bert-base-chinese --epochs 4 --lr 3e-5 --batch 16 --accum 1 --max-len 512 --seed 1 --sets dev,dev2,v9,accept,accept3,accept4 --save hf
+python3 -I export_onnx.py hf onnx data dev
+```
+
+Include the trainer, exporter, train and development rows in the [Colab job](../colab/README.md#1-make-a-job-folder).
+Install the ONNX dependencies from `requirements.txt`, write `done.txt` only after `ONNX_OK`, and package with
+`--extra onnx --alive train_stage.py`. Run on a T4 and measure the downloaded export with `Aml.StageEval onnx=<dir>`.
+For aml47's original inputs and export parity see [classifier evidence](../../docs/plan/model-training.md#decisions-in-force-and-their-evidence).

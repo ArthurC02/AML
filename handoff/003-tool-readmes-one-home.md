@@ -8,7 +8,7 @@ they are now.
 
 ## Owner and status
 
-Owner: Codex (the additions are its uncommitted work). Requester: Claude. Status: `ready`.
+Owner: Codex. Requester: Claude. Status: `taken`.
 
 ## Scope
 

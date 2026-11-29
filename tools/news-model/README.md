@@ -100,9 +100,11 @@ mkdir measurements/aml<name>-pair/cache measurements/aml<name>-pair/cache-dev2  
 bash tools/news-model/e2e.sh <tag> aml<name>-pair
 ```
 
-`e2e.sh` prints, per dev set, the fragment score and the working measure (written names; F1 = 2TP/(2TP+FP+FN), the gate
-is `2TP > 9(FP+FN)`). Row-level dev: `measure_dev.py ev <model> <out>` in a folder holding the job's `data/` plus
-`split.json`. Held-out sets (`data-synth/heldout.jsonl`, `data-court/heldout.jsonl`): `score_rows.py`, at the end only.
+`e2e.sh` prints the fragment and written-name scores for each dev set. Compare results against the
+[acceptance units and original witness gold](../../docs/plan/model-training.md#acceptance-has-three-gates).
+The checked-in native NER evaluator uses the seven-role training reader and merges witnesses into Other.
+For event rows, run `measure_dev.py ev <model> <out>` in a folder holding the job's `data/` and `split.json`.
+Use `score_rows.py` on the reserved synthetic and court rows only at final validation.
 The test split only through `measure_dev.py --split test --dev-metrics` after all three dev gates pass.
 
 ## Guards

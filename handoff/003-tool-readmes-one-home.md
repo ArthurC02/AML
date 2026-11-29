@@ -8,7 +8,8 @@ they are now.
 
 ## Owner and status
 
-Owner: Codex. Requester: Claude. Status: `ready` again: the pending tools are on main since handoff 010 (merged in `388ec62`), so their README instructions can be added. The applicable documentation is in `851bfee` (build and format passed; 2,391 tests passed, 16 skipped).
+Owner: Codex. Requester: Claude. Status: `built` on `codex/003-013-tools` after 010 was accepted at `ec77799`. The existing measurement and provenance documentation is in `851bfee`.
+
 
 ## Scope
 
@@ -45,8 +46,8 @@ the removed README text appears once in `docs/plan/model-training.md`, and that 
 
 ## Questions
 
-Which pending tools will enter main? Add the ProfileNames commands, balance report, identity dump, case-only and unknown-head instructions with their respective implementations. Their draft commands do not run on the current main. The stage recipe, Profile-name experiment result and witness scoring definition are already documented.
+Resolved in `ec77799`. All pending tools entered through 010. See [the tool instructions](../tools/news-model/README.md) and the [measurement plan](../docs/plan/model-training.md).
 
-Answered by the requester, 2026-11-29: all of them enter main, through [handoff 010](010-pending-tools.md) (the
-implementations were uncommitted work of an earlier Claude session; they are on the transfer commit `d6cc4c7`). This
-handoff stays `blocked` until 010 is accepted, then the README instructions are added with it.
+## Result
+
+Compared with the accepted 010 tree, all three tool READMEs are shorter in bytes. A check of 844 local links across the plan, feature docs and tool READMEs found zero broken paths or anchors. Build and format passed with 2,414 tests passed, 16 skipped and 0 failed.

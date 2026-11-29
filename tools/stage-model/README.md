@@ -65,4 +65,4 @@ python3 -I export_onnx.py hf onnx data dev
 Include the trainer, exporter, train and development rows in the [Colab job](../colab/README.md#1-make-a-job-folder).
 Install the ONNX dependencies from `requirements.txt`, write `done.txt` only after `ONNX_OK`, and package with
 `--extra onnx --alive train_stage.py`. Run on a T4 and measure the downloaded export with `Aml.StageEval onnx=<dir>`.
-For aml47's original inputs and export parity see [classifier evidence](../../docs/plan/model-training.md#decisions-in-force-and-their-evidence).
+See aml47's inputs and export parity in [classifier evidence](../../docs/plan/model-training.md#decisions-in-force-and-their-evidence).

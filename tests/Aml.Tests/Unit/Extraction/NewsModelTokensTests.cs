@@ -149,6 +149,46 @@ public sealed class NewsModelTokensTests : IDisposable
     }
 
     [Fact]
+    public void An_eighth_document_role_has_its_own_feature()
+    {
+        string[] roles = ["PER-Suspect", "PER-Victim", "PER-Official", "PER-Other", "ORG-Suspect", "ORG-Victim", "ORG-Other", "PER-Witness"];
+        string[] labels = ["O", .. roles.SelectMany(r => new[] { "B-" + r, "I-" + r })];
+        var tokens = new List<BertWordPiece.Token> { new(1, 0, 1) };
+        var probabilities = new float[1, labels.Length];
+        probabilities[0, 0] = 0.2f;
+        probabilities[0, 15] = 0.8f;
+
+        var (_, features, _) = OnnxNewsModel.RoleGroups("A", tokens, probabilities, new float[,] { { 1 } }, labels);
+
+        Assert.Equal(0.8f, features[0, 0, 9]);
+        for (var role = 0; role < roles.Length; role++)
+            Assert.Equal(role == 7 ? 0.8f : 0, features[0, 0, role + 2]);
+    }
+
+    [Fact]
+    public void Eight_role_biases_use_the_full_stride_for_each_mention_group()
+    {
+        string[] roles = ["PER-Suspect", "PER-Victim", "PER-Official", "PER-Other", "ORG-Suspect", "ORG-Victim", "ORG-Other", "PER-Witness"];
+        string[] labels = ["O", .. roles.SelectMany(r => new[] { "B-" + r, "I-" + r })];
+        var tokens = new List<BertWordPiece.Token> { new(1, 0, 1), new(1, 2, 3), new(1, 4, 5) };
+        var probabilities = new float[3, labels.Length];
+        probabilities[0, 0] = 0.4f; probabilities[0, 15] = 0.6f;
+        probabilities[1, 0] = 0.4f; probabilities[1, 1] = 0.6f;
+        probabilities[2, 0] = 1;
+        var (groups, _, _) = OnnxNewsModel.RoleGroups("A B C", tokens, probabilities, new float[,] { { 1 }, { 2 }, { 3 } }, labels);
+        Assert.Equal(2, groups.Count);
+
+        var biases = new float[groups.Count * (roles.Length + 1)];
+        biases[8] = 4;
+        biases[roles.Length + 2] = 4;
+        OnnxNewsModel.ApplyRoleBiases(probabilities, groups, biases);
+
+        Assert.True(probabilities[0, 15] > 0.6f);
+        Assert.True(probabilities[1, 1] > 0.6f);
+        Assert.Equal(1, probabilities[2, 0]);
+    }
+
+    [Fact]
     public void Event_contexts_include_the_prefix_and_all_requested_form_occurrences_without_NER_predictions()
     {
         var tokens = new List<BertWordPiece.Token> { new(1, 0, 1), new(1, 1, 3), new(1, 4, 5), new(1, 6, 7), new(1, 7, 9) };

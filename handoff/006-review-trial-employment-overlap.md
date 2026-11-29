@@ -8,7 +8,7 @@ adds to the review a commit already needs. The user agreed to this trial on 2026
 
 ## Owner and status
 
-Owner: Antigravity. Requester: Claude. Status: `taken`.
+Owner: Antigravity. Requester: Claude. Status: `built` (branch `antigravity/006-review-trial`).
 
 ## Scope
 
@@ -50,7 +50,15 @@ the stated inputs (for `doc`: the doc line and the code line disagree as stated)
 
 ## Result
 
-(owner)
+### Findings (owner)
+
+1. **`tests/Aml.Tests/Unit/Scoring/ScoringRuleTests.cs:106-112` (and `:30`) — `missing test`**
+   - **001 reference:** Tests, Decision table (`ScoringRule` `[Theory]`), row 3: `SAME_ORGANIZATION_NO_COMMON_PERIOD` → `out of the band (as today)`.
+   - **Problem and failing scenario:** `ScoringRuleTests` never constructs or passes `EvidenceDetails.SameOrganizationNoCommonPeriod` (`SAME_ORGANIZATION_NO_COMMON_PERIOD`). Line 30 defines `EmployerUnsettled` with `EvidenceDetails.DifferentOrganization`, and line 111 only tests `["DobYear", "EmployerUnsettled"]`. For an invented pair otherwise fit for row 4 (Name, Gender, Nationality `Exact`; `DateOfBirth` year-only support `DobYear` = +8; no Document; `Employment` = `new(EvidenceGroup.Employment, Direction.Neutral, ComparisonStatus.Uncertain, Strength.None, EvidenceDetails.SameOrganizationNoCommonPeriod)`), a regression that exempts `SAME_ORGANIZATION_NO_COMMON_PERIOD` alongside `SAME_ORGANIZATION_POSSIBLE_PERIOD` (e.g. exempting all `SAME_ORGANIZATION_*` details) makes `ScoringRule.Identity` return `Total = 8, Band = IdentityBand.ProbableMatch, Threshold = "SCORE_BAND_PROBABLE_MATCH"` instead of `Band = IdentityBand.Review, Threshold = null`, while every test in `ScoringRuleTests` still passes.
+
+### Verification
+
+Checked `git diff 71f6d45 2628667` against `2628667:handoff/001-employment-certain-overlap.md` and built/tested in a temporary detached worktree at `2628667` (removed afterwards; local `global.json` adjusted in that temporary worktree only from `10.0.303` to installed SDK `10.0.301`): `dotnet build Aml.slnx --no-incremental` 0 warnings/0 errors; `dotnet format Aml.slnx --verify-no-changes` clean; `dotnet test --solution Aml.slnx --no-build` total 2420, passed 2404, failed 0, skipped 16 (optional external model tests). No `wrong result`, `CodeCatalog`, `doc`, or `unrequested change` findings.
 
 ## Questions
 

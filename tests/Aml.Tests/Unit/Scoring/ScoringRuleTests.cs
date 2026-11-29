@@ -27,6 +27,7 @@ public class ScoringRuleTests
         ["AddrSoft"] = new(EvidenceGroup.Address, Direction.Neutral, Uncertain, Strength.None, EvidenceDetails.SoftDifference),
         ["Employer"] = new(EvidenceGroup.Employment, Direction.Support, Exact, Strength.Medium, EvidenceDetails.SameOrganizationSamePeriod),
         ["EmployerPossible"] = new(EvidenceGroup.Employment, Direction.Neutral, Uncertain, Strength.None, EvidenceDetails.SameOrganizationPossiblePeriod),
+        ["EmployerNoCommonPeriod"] = new(EvidenceGroup.Employment, Direction.Neutral, Uncertain, Strength.None, EvidenceDetails.SameOrganizationNoCommonPeriod),
         ["EmployerUnsettled"] = new(EvidenceGroup.Employment, Direction.Neutral, Uncertain, Strength.None, EvidenceDetails.DifferentOrganization),
         ["Company"] = new(EvidenceGroup.CompanyAssociation, Direction.Support, Exact, Strength.Low),
         ["Relative"] = new(EvidenceGroup.Relationship, Direction.Support, Exact, Strength.Medium),
@@ -107,6 +108,7 @@ public class ScoringRuleTests
     [InlineData(new string[0], "0", Review, null, new string[0])]
     [InlineData(new[] { "DobYear" }, "8", ProbableMatch, "SCORE_BAND_PROBABLE_MATCH", new string[0])]              // T_probable_exact reached on the tie
     [InlineData(new[] { "DobYear", "EmployerPossible" }, "8", ProbableMatch, "SCORE_BAND_PROBABLE_MATCH", new string[0])] // possible period neither scores nor blocks
+    [InlineData(new[] { "DobYear", "EmployerNoCommonPeriod" }, "8", Review, null, new string[0])]
     [InlineData(new[] { "GenderMissing", "DobYear" }, "8", Review, null, new string[0])]                        // prerequisites not all EXACT
     [InlineData(new[] { "DobYear", "EmployerUnsettled" }, "8", Review, null, new string[0])]                    // employment unsettled
     [InlineData(new[] { "DobYear", "DocNotComparable" }, "8", ProbableMatch, "SCORE_BAND_PROBABLE_MATCH", new string[0])] // NOT_COMPARABLE is no block

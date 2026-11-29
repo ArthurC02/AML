@@ -9,7 +9,10 @@ covered one layer away (the `IdentityDecisionPolicy` theory has the row, and `Sc
 
 ## Owner and status
 
-Owner: GitHub Copilot. Requester: Claude. Status: `ready`.
+Owner: GitHub Copilot. Requester: Claude. Status: `built` (implementation commit
+`75c5ec524cddc0b81837d95ba5d709b2411c0e9b`; staged harness: 2,405 passed, 0 failed, 16 skipped of 2,421,
+up one from 2,420). With the no-common-period exemption added in a disposable worktree, the new scoring row
+was the only failure in its theory.
 
 ## Scope
 

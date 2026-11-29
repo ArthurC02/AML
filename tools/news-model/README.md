@@ -1,11 +1,6 @@
 # news-model
 
-Start with [docs/plan/model-training.md](../../docs/plan/model-training.md) if you are new to the model work.
-
-The pipeline of the two news models that `OnnxNewsModel` reads from `NewsModels:Directory` (tests: `AML_NEWS_MODELS`):
-the NER role tagger and the event (EV) classifier. It builds the rows from the labels, builds a Colab job, trains,
-exports ONNX and measures native dev and end-to-end F1. What the models learn, the three acceptance gates and the
-current candidate: [docs/plan/model-training.md](../../docs/plan/model-training.md#news-models).
+Prepare, train, export and measure the NER and event models used by `OnnxNewsModel` (`NewsModels:Directory`, or `AML_NEWS_MODELS` in tests). See the [models and acceptance gates](../../docs/plan/model-training.md#news-models).
 
 The data holds real names. It stays outside the repo; the scripts print counts and hashes only. Run Python isolated
 (`python -I -X utf8 ...`).
@@ -16,6 +11,7 @@ The data holds real names. It stays outside the repo; the scripts print counts a
 |---|---|---|---|
 | `prep.py [--round r12\|r11] [--out DIR] [--train-only]` | labels to rows, mirroring `NewsModelReading.Asked`; the split is fixed (`DIR/split.json` must exist) | label dirs of the round, source texts | `DIR/{ner,ev}-{train,dev,test}.jsonl`, `split.json`; stdout = `stats.txt` |
 | `build_job.py ev\|ner <name> ...` | a job folder for `tools/colab`, checked (label set, parent rows, every row through the job's reader) | a round dir, start model, `--parent` job, `--add` rows | `AML_COLAB_HOME/job<name>/` |
+| `event_balance.py <job>` | counts row and document support and computes pairwise correlations | prepared event job | aggregate JSON on stdout |
 | `train_ev_reviewed.py` (+ `train_ev.py`, `event_pooling.py`, `gpu_smoke_reviewed.py`) | EV: continue a CLS checkpoint, asked name masked in half the rows; per-epoch dev arrays, last epoch kept | job `data/`, `models/` | job `models/ev/` |
 | `train_ner_document.py` (+ `train_ner.py`, `ner_document.py`) | NER: document-role head on a frozen encoder (`train_ner.py` trains the encoder itself) | job `data/`, `models/` | job `models/ner/` |
 | `export_one.py <model dir> <out> [aml_input]` | ONNX opset 17 (+ `document-roles.onnx` for NER), config, vocab; checks ORT against torch | native checkpoint | `<out>/` |
@@ -25,12 +21,9 @@ The data holds real names. It stays outside the repo; the scripts print counts a
 | `gold_merge.py dev\|dev2 <dump> [thr] [fixdir]` | scores an evaluator dump against every labelled event (strict, fragment, written-name measure) | labels, split | stdout |
 | `selfcheck.py` | asserts on `prep`, `build_job`, `paths` helpers with made-up inputs; no data, no GPU | | `selfcheck OK` |
 
-`jobs/ev/` and `jobs/ner/` hold the `run.sh` and `job.json` templates `build_job.py` fills (`@NAME@`, `@EPOCHS@`,
-`@LR@`; job.json gets epochs, lr, initial, sha256 of every file, note). The trainers, `train_ev.py`, `train_ner.py` and
-the scorers load the tokenizer from `models/bert-base-chinese` and rows from `data/` **relative to the working
-directory**: run them in a job folder (Colab) or in `AML_TRAIN` (export, scoring). They are the exact files the
-retained pair's jobs (job43, job20) ran. `measure_dev.py` also needs `data/split.json` in that folder; its experimental event modes
-(query predicates, caption, document context) were not retained and are refused.
+`build_job.py ev --include-case-only` appends unnamed case-only train rows with loss on case-step heads. For partial supervision, list unresolved, active, nonpositive heads in the train row's `unknown_heads`; the builder validates the mask and the reviewed trainer excludes those cells from loss.
+
+Job templates in `jobs/{ev,ner}/` supply `run.sh` and `job.json` with the training settings and file hashes. Run trainers and scorers from the job folder or `AML_TRAIN` so they find `data/` and `models/bert-base-chinese`. Native evaluation also needs `data/split.json` and rejects experimental predicate, caption and document-context modes.
 
 ## Environment
 
@@ -56,8 +49,9 @@ second dev set, default `test`) selects `<split>.jsonl` in that folder unless `d
 path argument (`dump=`, `stageout=`, `rowdump=`, `fpout=`, `fnout=`) and `net-ids.json` are written there, so pass the
 pair and caches as absolute paths. Modes: `e2e` (what `e2e.sh` runs), `profile` (each labelled suspect in turn as the
 Profile person), `stage` (the rules' legal stage against the annotated one; `stageout=sg-<set>-r17.tsv` writes the rows
-`tools/stage-model/score.py` reads), `idents`, `stated`, `frag`, `tagcache`, `ids`, `evids`, `rowdump=`, `bench`, `read`;
-without a mode it reports the tagger and the events per row. `cached` reads tagger spans and event answers through
+`tools/stage-model/score.py` reads), `idents`, `stated`, `frag`, `tagcache`, `ids`, `evids`, `rowdump=`, `bench`, `read`.
+In `e2e` mode, `identities=<file>` writes entity roles, hashed name forms, scoring IDs and event offsets and probabilities as JSONL.
+Without a mode it reports the tagger and the events per row. `cached` reads tagger spans and event answers through
 `cache=<dir>` (`tags-<split>.jsonl`, `evcache-<split>.tsv`; new answers are appended).
 
 ## Rebuild what the retained pair was trained on
@@ -119,9 +113,7 @@ mkdir measurements/aml<name>-pair/cache measurements/aml<name>-pair/cache-dev2  
 bash tools/news-model/e2e.sh <tag> aml<name>-pair
 ```
 
-`e2e.sh` prints the fragment and written-name scores for each dev set. Compare results against the
-[acceptance units and original witness gold](../../docs/plan/model-training.md#acceptance-has-three-gates).
-The native NER evaluator scores the original witness labels for both seven-role and eight-role models.
+`e2e.sh` prints fragment and written-name scores. Native NER scores original witness labels for both seven- and eight-role models under the [acceptance gates](../../docs/plan/model-training.md#acceptance-has-three-gates).
 For event rows, run `measure_dev.py ev <model> <out>` in a folder holding the job's `data/` and `split.json`.
 Use `score_rows.py` on the reserved synthetic and court rows only at final validation.
 The test split only through `measure_dev.py --split test --dev-metrics` after all three dev gates pass.

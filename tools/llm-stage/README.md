@@ -1,14 +1,20 @@
 # llm-stage
 
-The language-model stage reader off line: Gemma 4 through Ollama reading each suspect's legal stage on the measured
-sets (one person per call, the runtime prompt), and its QLoRA fine-tune with Unsloth. Jobs run on Colab through
-[tools/colab](../colab/README.md); answers are measured through [tools/Aml.StageEval](../Aml.StageEval/) and judged by
-[stage-model training](../../docs/plan/model-training.md#stage-readers). The runtime reader is `src/Aml.Infra/Models/OllamaStageReader.cs`.
-
-For the measured effect of giving Gemma all Profile names, see the [paired synthetic Cases](../../docs/plan/model-training.md#decisions-in-force-and-their-evidence).
+Gemma reads one suspect per call through Ollama using the runtime prompt. Run inference or QLoRA fine-tuning on [Colab](../colab/README.md) and measure answers with [Aml.StageEval](../Aml.StageEval/). See the [stage-reader plan](../../docs/plan/model-training.md#stage-readers).
 
 The data holds real names. It stays outside the repo; the scripts print counts and hashes only, and the VM side writes
 counts, document ids, stage names and server status to `log.txt`, never text. Run Python isolated (`python -I -X utf8`).
+
+## Profile names on synthetic Cases
+
+From the repo root, choose an external output directory. The second command needs aml47 (`AML_STAGE_MODEL` or `AML_TRAIN`) and local Ollama serving `gemma4:12b-it-q4_K_M`.
+
+```bash
+dotnet run --file tools/llm-stage/ProfileNames.cs -- prepare <out>
+dotnet run --file tools/llm-stage/ProfileNames.cs -- http://127.0.0.1:11434 <out>
+```
+
+`results.json` holds paired reader outputs, gold stages and vote outcomes. An incomplete call appends its item, arm, model digest and error type to `missing.jsonl`. See the [measured result](../../docs/plan/model-training.md#decisions-in-force-and-their-evidence).
 
 ## Parts
 
@@ -31,12 +37,7 @@ the current prompt, no train text (cut) equal to an evaluation text and no train
 
 ## Prerequisites
 
-- Host: Python 3; `build_job.py`, `common.py` and `selfcheck.py` use the standard library and `tools/stage-model`
-  (`gold`, `paths`), `sft.py` also `prep_stage.py`'s row builder, so `transformers` and the tokenizer in
-  `AML_TRAIN/models/bert-base-chinese` as [tools/stage-model](../stage-model/README.md) needs them. The host packages
-come from `tools/stage-model/requirements.txt` (it pins `transformers` and `tokenizers`; nothing else here is imported
-on the host). `requests`, which `infer.py` imports, is needed on the VM only, where `run.sh` installs it if it is missing. Jobs run through
-  [tools/colab](../colab/README.md) (its prerequisites: the `colab` container signed in with your own account), on an L4.
+- Host: Python 3 and the shared [stage-model](../stage-model/README.md) helpers. For SFT install `tools/stage-model/requirements.txt` and put the tokenizer in `AML_TRAIN/models/bert-base-chinese`. On Colab, use a signed-in L4 container. The VM installs `requests`.
 - The VM side needs internet: `run.sh` downloads Ollama's install script from ollama.com and pulls the model tag. The
   deployed tag is `gemma4:12b-it-q4_K_M` (the default of `build_job.py infer`; `--size e4b` uses `gemma4:e4b-it-q4_K_M`);
   a fine-tune downloads `unsloth/gemma-4-12b-it` or `unsloth/gemma-4-E4B-it`.

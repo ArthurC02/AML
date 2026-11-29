@@ -191,7 +191,9 @@ public static class IdentityDecisionPolicy
     }
 
     internal static bool IsUnsettled(Evidence? v) =>
-        v?.Status is ComparisonStatus.Conflict or ComparisonStatus.Uncertain && v.Detail != EvidenceBuilder.NotComparable;
+        v?.Status is ComparisonStatus.Conflict or ComparisonStatus.Uncertain
+        && v.Detail != EvidenceBuilder.NotComparable
+        && v.Detail != EvidenceDetails.SameOrganizationPossiblePeriod;
 
     private static bool NoBilateralDirectIdentifier(ScreenedSubject s, SourceProfile p) =>
         !BothHaveFullDob(s, p) && !BothHaveComparableDocument(s, p);

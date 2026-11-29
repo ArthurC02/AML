@@ -165,7 +165,8 @@ public static class EvidenceBuilder
     }
 
     /// <summary>
-    /// Same organization counts only when both sides state overlapping periods; without periods it stays UNCERTAIN.
+    /// Same organization supports identity only when both stated periods overlap under every reading of their dates.
+    /// A possible overlap is neutral and does not resolve other employment comparisons.
     /// A different employer is never a conflict (people hold several roles).
     /// </summary>
     public static Evidence EmploymentEvidence(ScreenedSubject s, SourceProfile p)
@@ -179,8 +180,11 @@ public static class EvidenceBuilder
         var sameOrganization = subject.SelectMany(a => profile, (a, b) => (a, b))
             .Where(x => NameComparison.NameKey(x.a.Organization, true) == NameComparison.NameKey(x.b.Organization, true)).ToList();
         if (sameOrganization.Count == 0) return new(g, Direction.Neutral, ComparisonStatus.Uncertain, Strength.None, EvidenceDetails.DifferentOrganization);
-        return sameOrganization.Any(x => PeriodsOverlapByYear(x.a, x.b))
-            ? new(g, Direction.Support, ComparisonStatus.Exact, Strength.Medium, EvidenceDetails.SameOrganizationSamePeriod)
+        var overlaps = sameOrganization.Select(x => ComparePeriods(x.a, x.b)).ToList();
+        if (overlaps.Contains(PeriodOverlap.Certain))
+            return new(g, Direction.Support, ComparisonStatus.Exact, Strength.Medium, EvidenceDetails.SameOrganizationSamePeriod);
+        return overlaps.Contains(PeriodOverlap.Possible)
+            ? new(g, Direction.Neutral, ComparisonStatus.Uncertain, Strength.None, EvidenceDetails.SameOrganizationPossiblePeriod)
             : new(g, Direction.Neutral, ComparisonStatus.Uncertain, Strength.None, EvidenceDetails.SameOrganizationNoCommonPeriod);
     }
 
@@ -197,10 +201,32 @@ public static class EvidenceBuilder
             : new(g, Direction.Neutral, hasOccupation ? ComparisonStatus.ProfileMissing : ComparisonStatus.SubjectMissing);
     }
 
-    private static bool PeriodsOverlapByYear(Employment a, Employment b) =>
-        a.From is { } af && b.From is { } bf && Math.Max(af.Year, bf.Year) <= Math.Min(EndYearOrOpen(a), EndYearOrOpen(b));
+    private enum PeriodOverlap { None, Possible, Certain }
 
-    private static int EndYearOrOpen(Employment e) => e.To?.Year ?? int.MaxValue;
+    private static PeriodOverlap ComparePeriods(Employment a, Employment b)
+    {
+        if (a.From is not { } aFrom || b.From is not { } bFrom) return PeriodOverlap.None;
+
+        var aStart = DateBounds(aFrom);
+        var bStart = DateBounds(bFrom);
+        var aEnd = EndBounds(a.To);
+        var bEnd = EndBounds(b.To);
+        if (aStart.First > aEnd.Last || bStart.First > bEnd.Last) return PeriodOverlap.None;
+
+        if (a.To is not null && b.To is not null
+            && aStart.Last <= bEnd.First && bStart.Last <= aEnd.First)
+            return PeriodOverlap.Certain;
+
+        return aStart.First <= bEnd.Last && bStart.First <= aEnd.Last
+            ? PeriodOverlap.Possible
+            : PeriodOverlap.None;
+    }
+
+    private static (DateOnly First, DateOnly Last) DateBounds(PartialDate date) =>
+        (new(date.Year, date.Month ?? 1, date.Day ?? 1), date.LatestDay);
+
+    private static (DateOnly First, DateOnly Last) EndBounds(PartialDate? date) =>
+        date is { } value ? DateBounds(value) : (DateOnly.MaxValue, DateOnly.MaxValue);
 
     /// <summary>
     /// A relative or related company named on both sides with the same relation and an EXACT name is support.

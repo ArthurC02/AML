@@ -309,10 +309,10 @@ public class NewsStatedCheckTests
     [Fact]
     public void A_medium_support_does_not_keep_a_far_news_age_from_concluding()
     {
-        // Today's behaviour, pinned: only HIGH or UNIQUE support (a full DOB, a document) blocks; an employer agreeing over the
-        // same period is MEDIUM and the far age still concludes.
-        var subject = Subject(Born) with { Employments = [new Employment("宏遠投資股份有限公司", null, new PartialDate(2010), null)] };
-        var profile = Profile() with { Roles = [new ProfileRole("經理", "宏遠投資股份有限公司", new PartialDate(2012, 1, 1))] };
+        // Today's behaviour, pinned: only HIGH or UNIQUE support (a full DOB, a document) blocks; a certainly overlapping
+        // employer period is MEDIUM and the far age still concludes.
+        var subject = Subject(Born) with { Employments = [new Employment("宏遠投資股份有限公司", null, new PartialDate(2010), new PartialDate(2016))] };
+        var profile = Profile() with { Roles = [new ProfileRole("經理", "宏遠投資股份有限公司", new PartialDate(2012, 1, 1), new PartialDate(2015))] };
 
         var r = IdentityDecisionPolicy.Decide(subject, profile, News("張文華（49歲）涉嫌詐欺。") with { PublishedOn = new(2026, 5, 20) });
 

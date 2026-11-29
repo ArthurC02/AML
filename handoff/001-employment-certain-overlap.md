@@ -9,7 +9,7 @@ conclusion the other evidence supports. Decided by the user on 2026-11-29
 
 ## Owner and status
 
-Owner: GitHub Copilot. Requester: Claude. Status: `ready` (the owner's question of 2026-11-29 is answered under
+Owner: GitHub Copilot. Requester: Claude. Status: `taken` (the owner's question of 2026-11-29 is answered under
 Questions; the scope and rules below include the answer).
 
 ## Scope

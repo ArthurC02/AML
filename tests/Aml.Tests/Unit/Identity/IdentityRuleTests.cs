@@ -20,6 +20,8 @@ public class IdentityRuleTests
     private static NewsItem News(string text, PartialDate? on = null) =>
         new("1", "DOC1", "標題", "某報", on ?? new PartialDate(2026, 3, 1), text);
 
+    private static PartialDate? Date(string? value) => value is null ? null : PartialDate.Parse(value);
+
     [Theory]
     [InlineData("鍾仁聲", "鐘仁聲")]
     [InlineData("张家豪", "張家豪")]
@@ -147,16 +149,28 @@ public class IdentityRuleTests
         Assert.Equal([ReasonCodes.FullDobConflict, ReasonCodes.SourceQualityDowngrade], agreeing.ReasonCodes);
     }
 
-    // The Profile role runs 2015–2020; periods are compared by year.
     [Theory]
-    [InlineData(2020, "SAME_ORGANIZATION_SAME_PERIOD")]
-    [InlineData(2021, "SAME_ORGANIZATION_NO_COMMON_PERIOD")]
-    public void Employment_periods_sharing_one_year_overlap(int from, string detail)
+    [InlineData(null, null, null, null, null, 4, IdentityDecision.ProbableMatch, ReasonCodes.ConsistentAtAvailablePrecision)]
+    [InlineData("2015", "2018", "2018", "2021", EvidenceDetails.SameOrganizationPossiblePeriod, 4, IdentityDecision.ProbableMatch, ReasonCodes.ConsistentAtAvailablePrecision)]
+    [InlineData("2021", null, "2016", "2019", EvidenceDetails.SameOrganizationNoCommonPeriod, 5, IdentityDecision.Review, ReasonCodes.PartialSupportOnly)]
+    [InlineData("2015-03-01", "2019-06-30", "2016-01-01", "2018-12-31", EvidenceDetails.SameOrganizationSamePeriod, 3, IdentityDecision.ProbableMatch, ReasonCodes.StrongSupportCombination)]
+    public void Possible_employment_overlap_does_not_block_the_stage_three_conclusion(
+        string? subjectFrom, string? subjectTo, string? profileFrom, string? profileTo, string? detail,
+        int row, IdentityDecision decision, string reason)
     {
+        var roles = profileFrom is null ? [] :
+            new[] { new ProfileRole("經理", "宏遠投資股份有限公司", Date(profileFrom), Date(profileTo)) };
         var profile = Profile("張文華") with
-        { Roles = [new ProfileRole("總經理", "宏遠投資股份有限公司", new PartialDate(2015), new PartialDate(2020))] };
-        var subject = Subject("張文華") with { Employments = [new Employment("宏遠投資股份有限公司", null, new PartialDate(from), null)] };
-        Assert.Equal(detail, EvidenceBuilder.EmploymentEvidence(subject, profile).Detail);
+        {
+            DatesOfBirth = [new PartialDate(1980, 5, 20)],
+            Roles = roles,
+        };
+        var employments = subjectFrom is null ? [] :
+            new[] { new Employment("宏遠投資股份有限公司", null, Date(subjectFrom), Date(subjectTo)) };
+        var result = IdentityDecisionPolicy.Decide(Subject("張文華") with { Employments = employments }, profile);
+
+        Assert.Equal((detail, row, decision, reason),
+            (result.Evidence[EvidenceGroup.Employment].Detail, result.Stage3Row, result.Decision, result.ReasonCodes[0]));
     }
 
     [Fact]
@@ -165,10 +179,10 @@ public class IdentityRuleTests
         var profile = Profile("張文華") with
         {
             DatesOfBirth = [new PartialDate(1980, 5, 20)],
-            Roles = [new ProfileRole("總經理", "宏遠投資股份有限公司", new PartialDate(2015), new PartialDate(2020))],
+            Roles = [new ProfileRole("總經理", "宏遠投資股份有限公司", new PartialDate(2015), new PartialDate(2020, 12))],
         };
         var r = IdentityDecisionPolicy.Decide(Subject("張文華") with
-        { Employments = [new Employment("宏遠投資股份有限公司", "經理", new PartialDate(2018, 3), null)] }, profile);
+        { Employments = [new Employment("宏遠投資股份有限公司", "經理", new PartialDate(2018, 3), new PartialDate(2019))] }, profile);
         Assert.Equal((Exact, Strength.Medium), (r.Evidence[EvidenceGroup.Employment].Status, r.Evidence[EvidenceGroup.Employment].Strength));
         Assert.Equal((3, IdentityDecision.ProbableMatch), (r.Stage3Row, r.Decision));
 

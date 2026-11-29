@@ -174,10 +174,10 @@ public class IdentityBoundaryTests
         {
             Employments = [new Employment("鍾記投資股份有限公司", null, D(2021), null), new Employment("鍾記投資股份有限公司", null, D(2016), null)],
         }, Profile() with { Roles = [new ProfileRole("總經理", "鐘記投資股份有限公司", D(2015), D(2020))] });
-        Assert.Equal("SAME_ORGANIZATION_SAME_PERIOD", employment.Detail); // variant characters fold for organizations, on both sides
+        Assert.Equal(EvidenceDetails.SameOrganizationPossiblePeriod, employment.Detail); // open end is possible, not certain
         var folded = EvidenceBuilder.EmploymentEvidence(Subject() with { Employments = [new Employment("鐘記投資股份有限公司", null, D(2016), null)] },
             Profile() with { Roles = [new ProfileRole("總經理", "鍾記投資股份有限公司", D(2015), D(2020))] });
-        Assert.Equal("SAME_ORGANIZATION_SAME_PERIOD", folded.Detail);
+        Assert.Equal(EvidenceDetails.SameOrganizationPossiblePeriod, folded.Detail);
 
         var subject = Subject() with
         {
@@ -249,15 +249,57 @@ public class IdentityBoundaryTests
     public void The_possible_age_range_covers_every_date_both_values_can_stand_for(int y, int? m, int? d, int ay, int? am, int? ad, string expected) =>
         Assert.Equal(expected, StatedAgeCheck.AgeRange(new PartialDate(y, m, d), new PartialDate(ay, am, ad)));
 
-    // Either side's period can end before the other's starts.
+    private static PartialDate P(string value) => PartialDate.Parse(value)!.Value;
+
     [Theory]
-    [InlineData(2010, 2012, 2015, null, "SAME_ORGANIZATION_NO_COMMON_PERIOD")]
-    [InlineData(2015, null, 2010, 2012, "SAME_ORGANIZATION_NO_COMMON_PERIOD")]
-    [InlineData(2010, 2015, 2015, null, "SAME_ORGANIZATION_SAME_PERIOD")]  // periods compare by year, so the end year itself overlaps
-    public void An_ended_period_overlaps_only_through_its_end_year(int subjectFrom, int? subjectTo, int profileFrom, int? profileTo, string detail) =>
-        Assert.Equal(detail, EvidenceBuilder.EmploymentEvidence(
-            Subject() with { Employments = [new Employment("宏遠投資股份有限公司", null, D(subjectFrom), subjectTo is { } st ? D(st) : null)] },
-            Profile() with { Roles = [new ProfileRole("經理", "宏遠投資股份有限公司", D(profileFrom), profileTo is { } pt ? D(pt) : null)] }).Detail);
+    [InlineData("2015-03-01", "2019-06-30", "2016-01-01", "2018-12-31", null, null, EvidenceDetails.SameOrganizationSamePeriod, Direction.Support, Exact, Strength.Medium)]
+    [InlineData("2015", "2019", "2017", "2021", null, null, EvidenceDetails.SameOrganizationSamePeriod, Direction.Support, Exact, Strength.Medium)]
+    [InlineData("2015", "2018", "2018", "2021", null, null, EvidenceDetails.SameOrganizationPossiblePeriod, Direction.Neutral, Uncertain, Strength.None)]
+    [InlineData("2018-09", "2020-01", "2015", "2018", null, null, EvidenceDetails.SameOrganizationPossiblePeriod, Direction.Neutral, Uncertain, Strength.None)]
+    [InlineData("2018-09", "2020-01", "2015-01", "2018-03", null, null, EvidenceDetails.SameOrganizationNoCommonPeriod, Direction.Neutral, Uncertain, Strength.None)]
+    [InlineData("2018-05-01", "2018-05-01", "2018-05-01", "2018-05-01", null, null, EvidenceDetails.SameOrganizationSamePeriod, Direction.Support, Exact, Strength.Medium)]
+    [InlineData("2018", "2020", "2016", null, null, null, EvidenceDetails.SameOrganizationPossiblePeriod, Direction.Neutral, Uncertain, Strength.None)]
+    [InlineData("2021", null, "2016", "2019", null, null, EvidenceDetails.SameOrganizationNoCommonPeriod, Direction.Neutral, Uncertain, Strength.None)]
+    [InlineData("2018", null, "2016", null, null, null, EvidenceDetails.SameOrganizationPossiblePeriod, Direction.Neutral, Uncertain, Strength.None)]
+    [InlineData(null, "2020", "2016", "2019", null, null, EvidenceDetails.SameOrganizationNoCommonPeriod, Direction.Neutral, Uncertain, Strength.None)]
+    [InlineData("2020", "2018", "2016", "2021", null, null, EvidenceDetails.SameOrganizationNoCommonPeriod, Direction.Neutral, Uncertain, Strength.None)]
+    [InlineData("2015", "2019", "2019", "2021", "2016", "2018", EvidenceDetails.SameOrganizationSamePeriod, Direction.Support, Exact, Strength.Medium)]
+    public void Employment_periods_support_only_when_every_date_reading_overlaps(
+        string? subjectFrom, string? subjectTo, string? profileFrom, string? profileTo,
+        string? secondProfileFrom, string? secondProfileTo, string detail,
+        Direction direction, ComparisonStatus status, Strength strength)
+    {
+        var employment = new Employment("宏遠投資股份有限公司", null,
+            subjectFrom is null ? null : P(subjectFrom), subjectTo is null ? null : P(subjectTo));
+        var roles = new List<ProfileRole>();
+        if (profileFrom is not null)
+            roles.Add(new ProfileRole("經理", "宏遠投資股份有限公司", P(profileFrom), profileTo is null ? null : P(profileTo)));
+        if (secondProfileFrom is not null)
+            roles.Add(new ProfileRole("董事", "宏遠投資股份有限公司", P(secondProfileFrom), secondProfileTo is null ? null : P(secondProfileTo)));
+
+        var evidence = EvidenceBuilder.EmploymentEvidence(Subject() with { Employments = [employment] },
+            Profile() with { Roles = roles });
+
+        Assert.Equal((direction, status, strength, detail), (evidence.Direction, evidence.Status, evidence.Strength, evidence.Detail));
+    }
+
+    [Fact]
+    public void Possible_period_pair_wins_over_a_disjoint_pair()
+    {
+        var evidence = EvidenceBuilder.EmploymentEvidence(
+            Subject() with
+            {
+                Employments =
+                [
+                    new Employment("宏遠投資股份有限公司", null, D(2015), D(2016)),
+                    new Employment("宏遠投資股份有限公司", null, D(2020), D(2021)),
+                ],
+            },
+            Profile() with { Roles = [new ProfileRole("經理", "宏遠投資股份有限公司", D(2016), D(2018))] });
+
+        Assert.Equal((Direction.Neutral, Uncertain, Strength.None, EvidenceDetails.SameOrganizationPossiblePeriod),
+            (evidence.Direction, evidence.Status, evidence.Strength, evidence.Detail));
+    }
 
     [Theory]
     [InlineData("UNPARSEABLE:第 3 列", true)]

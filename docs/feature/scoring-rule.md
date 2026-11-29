@@ -63,7 +63,7 @@ Bands, applied in order:
 
 1. a validated hard conflict → NO_MATCH (veto);
 2. `I ≥ T_match` with no veto or cap → MATCH, concluded without a reviewer (automatic MATCH, [decisions: identity and identification](../decisions.md#identity-and-identification)), for a pair no direct key evidence concluded ([purpose](#purpose); whether the sum alone may conclude it is [open](../plan/open-questions.md#identity-policy)). It takes effect only once the score is the decision ([validation](#validation)); not emitted today ([state](../plan/poc-delivery-plan.md#state)). It applies to every list type ([combination matrix](pipeline-api-and-batch.md#combination-matrix)). An automatic MATCH is an identification, not a disposition: the Article 22 recommendation stays advisory ([decisions: identity and identification](../decisions.md#identity-and-identification));
-3. `I ≥ T_probable`, or `I ≥ T_probable_exact` with all three prerequisites EXACT and no DOCUMENT or EMPLOYMENT value CONFLICT or UNCERTAIN (other than `NOT_COMPARABLE`) → PROBABLE_MATCH, unless capped;
+3. `I ≥ T_probable`, or `I ≥ T_probable_exact` with all three prerequisites EXACT and no DOCUMENT or EMPLOYMENT value CONFLICT or UNCERTAIN (other than `NOT_COMPARABLE` and `SAME_ORGANIZATION_POSSIBLE_PERIOD`) → PROBABLE_MATCH, unless capped;
 4. `I ≤ T_no_match`, reached only through items whose rules are validated → NO_MATCH; reached otherwise → REVIEW with `SCORE_HELD_PENDING_VALIDATION`;
 5. otherwise REVIEW.
 

@@ -67,6 +67,7 @@ public static class EvidenceDetails
     public const string SameIdentifierNatureUnconfirmed = "SAME_IDENTIFIER_NATURE_UNCONFIRMED";
     public const string DifferentOrganization = "DIFFERENT_ORGANIZATION";
     public const string SameOrganizationSamePeriod = "SAME_ORGANIZATION_SAME_PERIOD";
+    public const string SameOrganizationPossiblePeriod = "SAME_ORGANIZATION_POSSIBLE_PERIOD";
     public const string SameOrganizationNoCommonPeriod = "SAME_ORGANIZATION_NO_COMMON_PERIOD";
     // Written with the relation: SAME_NAMED_RELATIVE:SPOUSE.
     public const string SameNamedRelative = "SAME_NAMED_RELATIVE";

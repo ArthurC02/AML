@@ -12,7 +12,7 @@ public sealed record CodeEntry(string Code, string Kind, string Name, string Des
 /// </summary>
 public static class CodeCatalog
 {
-    public const string Version = "codes-17";
+    public const string Version = "codes-18";
 
     private const string Sources = "docs/feature/external-sources.md";
     private const string Identity = "docs/feature/identity-adjudication.md";
@@ -150,7 +150,8 @@ public static class CodeCatalog
         ("EVIDENCE_DETAIL", "SAME_IDENTIFIER_NATURE_UNCONFIRMED", "相同號碼，性質未確認", "雙方有相同的非證件識別碼；性質未確認，僅 LOW 佐證。", "EvidenceBuilder.OtherIdentifierEvidence", Identity + "#evidence-groups"),
         ("EVIDENCE_DETAIL", "DIFFERENT_ORGANIZATION", "不同機構", "雙方任職機構不同；不是衝突。", "EvidenceBuilder.EmploymentEvidence", Identity + "#comparison-rules"),
         ("EVIDENCE_DETAIL", "SAME_ORGANIZATION_SAME_PERIOD", "同機構同期間", "雙方在重疊期間任職同一機構；MEDIUM 佐證。", "EvidenceBuilder.EmploymentEvidence", Identity + "#comparison-rules"),
-        ("EVIDENCE_DETAIL", "SAME_ORGANIZATION_NO_COMMON_PERIOD", "同機構，無共同期間", "同一機構，但缺期間或期間不重疊；不確定。", "EvidenceBuilder.EmploymentEvidence", Identity + "#comparison-rules"),
+        ("EVIDENCE_DETAIL", "SAME_ORGANIZATION_POSSIBLE_PERIOD", "同機構期間可能重疊", "雙方任職同一機構，所載期間可能重疊但無法確定（日期只到年或月，或缺結束日期）；不計分，供審查人員參考。", "EvidenceBuilder.EmploymentEvidence", Identity + "#comparison-rules"),
+        ("EVIDENCE_DETAIL", "SAME_ORGANIZATION_NO_COMMON_PERIOD", "同機構，無共同期間", "同一機構，但缺起始日期或期間確定不重疊；不確定。", "EvidenceBuilder.EmploymentEvidence", Identity + "#comparison-rules"),
         ("EVIDENCE_DETAIL", "SAME_NAMED_RELATIVE", "同名關係人", "雙方記載同名且同關係的關係人（冒號後為關係）；佐證。", "EvidenceBuilder.RelativeEvidence", Identity + "#evidence-groups"),
         ("EVIDENCE_DETAIL", "SAME_NAMED_SENIOR_MANAGER", "同名高階管理人", "法人件：雙方記載同名的高階管理人（職稱用語不必相同）；佐證。", "EvidenceBuilder.RelativeEvidence", Identity + "#evidence-groups"),
         ("EVIDENCE_DETAIL", "SOFT_DIFFERENCE", "地址軟差異", "地址差異只是弱訊號，從不構成衝突；括號內為 Jaccard 相似度。", "EvidenceBuilder.AddressEvidence", Identity + "#comparison-rules"),

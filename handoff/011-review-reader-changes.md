@@ -7,7 +7,7 @@ the role count of the news model. The requester accepts 009 on its own and compa
 
 ## Owner and status
 
-Owner: Antigravity. Requester: Claude. Status: `ready`.
+Owner: Antigravity. Requester: Claude. Status: `taken`.
 
 ## Scope
 

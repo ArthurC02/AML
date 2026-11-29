@@ -271,7 +271,7 @@ The acceptance gate is the end-to-end row below, passed for the **same selected 
 | Gate | Unit being compared with gold | What remains in the denominator |
 |---|---|---|
 | Primary NER | Exact span boundaries **and role**, using the acceptance scorer's greedy decoding | All 3,031 original gold spans in 161 dev documents |
-| Primary event | Label decisions on prepared entity-form/sentence rows | All dev rows the current asking rules produce (8,050 rows, 1,198 gold labels in the fixed comparison input); unsupported gold labels count as FN |
+| Primary event | Label decisions on prepared entity-form/sentence rows | All dev rows the current asking rules produce (8,050 rows, gold support depends on the dev revision below); unsupported gold labels count as FN |
 | End-to-end extraction (the gate) | Exact (document, party ID, document role, typed event including certainty) from the product reader | One fact per annotated participant and distinct tuple; see below |
 
 Under the primary NER definition, an Other prediction on a gold witness at the same boundaries counts as one false positive and one miss.
@@ -285,7 +285,16 @@ End to end, an event shared by several persons is scored per person, and case-le
 
 These rules are part of the measure, not of the models: compare a number only with numbers scored the same way.
 
-**Thresholds.** The primary event threshold is selected on dev over 0.05–0.95 in 0.025 increments. End-to-end calibration uses the runtime's effective 0.40 floor through 0.95 at the same increments; an outer threshold below the runtime floor cannot recover already-filtered outputs. Recount a probability dump first, then confirm its optimum through the actual .NET evaluator. On event43, even a separate threshold per head over every distinct dev probability, with all gold visible, reaches only 0.82464 native micro F1 (964/176/234 TP/FP/FN); leave-one-document-out calibration over 135 documents gives 0.79192 shared and 0.79444 per head (paired document-bootstrap 95% interval for the change -0.00851 to +0.01287). Improvement beyond this ceiling needs a change of score ordering or inputs. Keep 0.40 as the comparison point.
+**Thresholds.** The primary event threshold is selected on dev over 0.05–0.95 in 0.025 increments. End-to-end calibration uses the runtime's effective 0.40 floor through 0.95 at the same increments; an outer threshold below the runtime floor cannot recover already-filtered outputs. Recount a probability dump first, then confirm its optimum through the actual .NET evaluator. On event43, leave-one-document-out calibration over 135 documents gives 0.79192 shared and 0.79444 per head (paired document-bootstrap 95% interval for the change −0.00851 to +0.01287). Keep 0.40 as the comparison point.
+
+**Event43 development gold.** Compare candidates on the same gold revision. Both revisions have the same 8,050 rows, 25 heads and probabilities. Six gold cells differ across five rows in three documents. Revision B adds five positives and removes one. Every gold label has a head. Changing thresholds within either revision preserves its gold support.
+
+| Dev rows (SHA-256 prefix) | Gold positives | TP / FP / FN at 0.40 | Micro F1 after maximizing each head's F1 separately over distinct dev scores | Maximum joint micro F1 with one threshold per head (TP / FP / FN) |
+|---|---:|---|---:|---|
+| A, aml43 run history (`1d720141f848dc7a`) | 1,194 | 963 / 259 / 231 | 0.822335 | 0.823832 (961 / 178 / 233) |
+| B, ev-request-outcome (`37b73e56649118f0`) | 1,198 | 965 / 257 / 233 | 0.823132 | 0.824636 (964 / 176 / 234) |
+
+Run `python -X utf8 replay.py` in `AML_TRAIN/measurements/event43-dev-gold-denominator/` to reproduce the counts and input digests. Each examined candidate and its control share a gold revision. Use the per-job mapping in the adjacent `RESULT.md` before comparing results across jobs. Run `python joint_micro_recount.py` there for the joint optimum over distinct scores. This independently reproduces the historical counts on B. The original scorer script has not been located. The labels owner still needs to designate the reference revision.
 
 **Splits.** Train is for optimization, dev for checkpoint and threshold selection, test for final validation. Keep split identities and held-out gold fixed. Add eligible new sources to train only, excluding duplicate and related held-out material. If train labels change, compare both candidates on the same evaluation revision. Earlier test results belong to their historical model/data revisions and do not validate the retained candidates.
 
@@ -485,7 +494,7 @@ Do not repeat any of these without a new observation that makes a materially dif
 | Trigger-word filter; adding a step wherever its word stands | Is the step written? | row F1 0.814 → 0.790; 3,520 wrong answers for 134 right | left out: errors are whose step and which case |
 | Judgment order by rule beyond fine and confiscation; rule events or role words added to the model's; 前科 / 累犯 / 曾因 patterns | Rules beside the model? | worse or nothing more | only fine and confiscation by rule |
 | Probability-weighted role vote | Better role vote? | one more role right in 443 | not worth the code |
-| Threshold per label or per head | Better calibration? | overfitted on dev (test unchanged); ceiling 0.82464 even with gold | one bar, 0.40 |
+| Threshold per label or per head | Better calibration? | fitted on dev (test unchanged); see the revision-specific event43 replay above | one bar, 0.40 |
 | One certainty per type and sentence; events only for some roles or repeated entities | Filter events? | no change or within noise | left out |
 | Carrying context two or more sentences, or via referring words | More context? | no gain, worse at eight sentences | one sentence carried |
 | Whole-case steps for a Profile person without an own event | Recover case steps? | first dev up, second down | left out |

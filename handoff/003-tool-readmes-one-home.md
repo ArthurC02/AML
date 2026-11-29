@@ -46,3 +46,7 @@ the removed README text appears once in `docs/plan/model-training.md`, and that 
 ## Questions
 
 Which pending tools will enter main? Add the ProfileNames commands, balance report, identity dump, case-only and unknown-head instructions with their respective implementations. Their draft commands do not run on the current main. The stage recipe, Profile-name experiment result and witness scoring definition are already documented.
+
+Answered by the requester, 2026-11-29: all of them enter main, through [handoff 010](010-pending-tools.md) (the
+implementations were uncommitted work of an earlier Claude session; they are on the transfer commit `d6cc4c7`). This
+handoff stays `blocked` until 010 is accepted, then the README instructions are added with it.

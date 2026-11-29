@@ -10,7 +10,7 @@ others.
 
 ## Owner and status
 
-Owner: Codex. Requester: Claude. Status: `ready`.
+Owner: Codex. Requester: Claude. Status: `built` on `codex/003-013-tools`.
 
 ## Scope
 
@@ -53,3 +53,11 @@ reference rows and sees it built. Antigravity reviews the built commit before ac
 ## Questions
 
 None.
+
+## Result
+
+The builder hashes the exact dev file it packages. A rejected digest leaves the job name available for retry. Event manifests record the accepted digest in `sha256["data/ev-dev.jsonl"]` and whether it differs from the reference in `dev_rows_differ_from_reference`.
+
+`python -I tools/news-model/selfcheck.py` passed the reference, mismatch, explicit override and wrong-override cases, including a digest with the right prefix but a different final digit. On real parents, revision A (8,050 rows, 1,194 positives) exited 1, printed only the expected and actual prefixes, and produced no manifest. Revision B (8,050 rows, 1,198 positives) exited 0 and preserved the parent dev rows byte for byte. Its manifest had 16 file digests and a false deviation flag.
+
+From the checkout, rerun `C:/tmp/aml-train/.venv/Scripts/python.exe -X utf8 C:/tmp/aml-train/measurements/handoff-013/dev_rows_check.py`. The check uses the fine-closing-control and ev-mask-source-control parents in temporary output directories and runs no training.

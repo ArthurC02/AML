@@ -63,9 +63,12 @@ python -I -X utf8 tools/news-model/selfcheck.py
 mkdir -p $OUT && cp $AML_TRAIN/data-r11/split.json $OUT/          # the split is fixed
 python -I -X utf8 tools/news-model/prep.py --round r11 --out $OUT > $OUT/stats.txt   # event43's round (r12: + v12)
 python -I -X utf8 tools/news-model/build_job.py ev 43 --start $AML_TRAIN/downloads/aml37/models/ev --rows $AML_TRAIN/data-r11 \
+  --dev-rows-sha256 1d720141f848dc7adce13cc2e227f47b0da1f9d2dcd53f23ab4cf50b6679ec0d \
   --parent $AML_COLAB_HOME/job37 --add $AML_TRAIN/data-synth/train-{a,b,c}.jsonl --repeat 4      # job43: 1 epoch, lr 1e-5
 python -I -X utf8 tools/news-model/build_job.py ner 20 --start <NER19 encoder> --rows <round dir> --parent-counts 2738 395 293
 ```
+
+Event jobs verify the packaged dev rows against the [reference revision](../../docs/plan/model-training.md#news-models), including rows copied from a parent. For a deliberate revision, pass its full digest with `--dev-rows-sha256`. The manifest records the digest in `sha256["data/ev-dev.jsonl"]` and marks a non-reference build with `dev_rows_differ_from_reference`. The job43 recipe pins its historical dev rows.
 
 job43's `data/ev-train.jsonl` must hash `8b886560...` and its dev rows `1d720141...` (job37's, byte for byte). A label
 edit after a round was built changes a rebuild; compare `stats.txt` and the hashes before training on it. NER20's rows

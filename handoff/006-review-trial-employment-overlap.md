@@ -8,7 +8,8 @@ adds to the review a commit already needs. The user agreed to this trial on 2026
 
 ## Owner and status
 
-Owner: Antigravity. Requester: Claude. Status: `built` (branch `antigravity/006-review-trial`).
+Owner: Antigravity. Requester: Claude. Status: `blocked` (built in `3450c4f`; the requester's comparison is under
+Result; the question under Questions is the user's).
 
 ## Scope
 
@@ -60,6 +61,21 @@ the stated inputs (for `doc`: the doc line and the code line disagree as stated)
 
 Checked `git diff 71f6d45 2628667` against `2628667:handoff/001-employment-certain-overlap.md` and built/tested in a temporary detached worktree at `2628667` (removed afterwards; local `global.json` adjusted in that temporary worktree only from `10.0.303` to installed SDK `10.0.301`): `dotnet build Aml.slnx --no-incremental` 0 warnings/0 errors; `dotnet format Aml.slnx --verify-no-changes` clean; `dotnet test --solution Aml.slnx --no-build` total 2420, passed 2404, failed 0, skipped 16 (optional external model tests). No `wrong result`, `CodeCatalog`, `doc`, or `unrequested change` findings.
 
+### Comparison (requester, 2026-11-29)
+
+The requester's own findings were written down before this Result was read. It found no wrong result either, and the
+same missing scoring row.
+
+| Count | Value |
+|---|---|
+| owner's findings confirmed | 1 of 1 (`ScoringRuleTests` has no row with `SAME_ORGANIZATION_NO_COMMON_PERIOD`; the behaviour is covered one layer away by the policy theory, which the finding does not say) |
+| owner's findings not confirmed | 0 |
+| requester's findings the owner did not report | 1 at the edge of rule 2 (two doc lines changed that 001 did not list, both agreeing with the code); 3 outside what rule 2 asks for (a doc row reworded with the same meaning, a duplicate of `PartialDate.EarliestDay`, the built report naming no changed tests) |
+
+The owner followed the handoff: own branch, `taken` then `built`, a temporary worktree removed afterwards, nothing
+changed but this file. It did not ring the requester when built. One change with one finding is too little to judge a
+reviewer by.
+
 ## Questions
 
-None.
+- Open, for the user: Antigravity's role after this trial (`AGENTS.md`, "Who does what" says "on trial").

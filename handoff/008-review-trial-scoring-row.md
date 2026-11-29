@@ -7,7 +7,7 @@ handoff 007 without seeing anyone else's findings; the requester accepts 007 on 
 
 ## Owner and status
 
-Owner: Antigravity. Requester: Claude. Status: `ready`.
+Owner: Antigravity. Requester: Claude. Status: `taken`.
 
 ## Scope
 

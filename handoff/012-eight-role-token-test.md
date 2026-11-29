@@ -9,7 +9,9 @@ two cases that pin it. No eight-role model is trained, so nothing changes for th
 
 ## Owner and status
 
-Owner: GitHub Copilot. Requester: Claude. Status: `ready`.
+Owner: GitHub Copilot. Requester: Claude. Status: `built` (implementation commit
+`0efa292829a8a30ab3c41ca6089ef2a8a6985de2`; staged harness: 2,416 passed, 0 failed, 16 skipped of 2,432,
+up two from 2,430). The two tests each failed under their specified one-line mutation in isolated worktrees.
 
 ## Scope
 

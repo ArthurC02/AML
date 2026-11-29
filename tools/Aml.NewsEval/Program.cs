@@ -19,7 +19,31 @@ if (string.IsNullOrEmpty(work) || !Directory.Exists(work))
 Directory.SetCurrentDirectory(work);
 var cacheRoot = args.FirstOrDefault(a => a.StartsWith("cache="))?[6..] ?? "cache";
 Directory.CreateDirectory(cacheRoot);
+if (args.FirstOrDefault(a => a.StartsWith("kyc=")) is { } requestedKyc)
+{
+    bool primary = requestedKyc == "kyc=dev" && args.Contains("dev") && !args.Contains("train");
+    bool secondary = requestedKyc == "kyc=dev2" && args.Contains("train") && !args.Contains("dev");
+    if (!(primary || secondary) || args.Any(a => a.StartsWith("docs=") || a.StartsWith("rawpages=") || a is "old" or "unwrap"))
+        throw new ArgumentException("KYC measurement requires the complete matching development split");
+}
 var docs = File.ReadLines(args.FirstOrDefault(a => a.StartsWith("docs="))?[5..] ?? (args.Contains("dev") ? "dev.jsonl" : args.Contains("train") ? "train.jsonl" : "test.jsonl")).Select(l => JsonSerializer.Deserialize<Doc>(l, Json.Options)!).ToList();
+if (args.FirstOrDefault(a => a.StartsWith("rawpages=")) is { } pages)
+{
+    if (args.Contains("cached") || args.Contains("unwrap"))
+        throw new ArgumentException("rawpages uses fresh extraction and inference");
+    var folder = pages[9..];
+    string[] extensions = [".html", ".pdf"];
+    docs = docs.Select(d =>
+    {
+        if (Path.GetFileName(d.Name) != d.Name) throw new InvalidDataException("Invalid document id");
+        var files = extensions.Select(ext => Path.Combine(folder, d.Name + ext)).Where(File.Exists).ToList();
+        if (files.Count != 1) throw new InvalidDataException("Expected one archived page per document");
+        var file = files[0];
+        var read = Aml.Infra.Web.WebPages.ReadBody(File.ReadAllBytes(file), file.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) ? "application/pdf" : "text/html");
+        if (string.IsNullOrWhiteSpace(read.Text)) throw new InvalidDataException("Empty archived page");
+        return d with { Text = read.Text, TableRows = read.TableRows };
+    }).ToList();
+}
 if (args.Contains("old")) docs = docs.Where(d => d.Old).ToList();
 if (args.Contains("unwrap")) docs = docs.Select(d => d with { Text = Aml.Infra.Web.PdfText.Unwrap(d.Text) }).ToList();
 var idsReferenceFile = args.FirstOrDefault(a => a.StartsWith("idsref=", StringComparison.Ordinal))?[7..];
@@ -271,6 +295,21 @@ if (args.FirstOrDefault(a => a.StartsWith("rowdump=")) is { } rowdump)
     File.WriteAllLines(rowdump[8..], outRows); Console.WriteLine($"rows {outRows.Count}");
     return;
 }
+if (args.FirstOrDefault(a => a.StartsWith("kyc=")) is { } kyc)
+{
+    try
+    {
+        var kycLabels = args.Single(a => a.StartsWith("labels="))[7..];
+        var min = double.Parse(args.Single(a => a.StartsWith("min="))[4..], System.Globalization.CultureInfo.InvariantCulture);
+        KycScore.Run(docs, cached ?? (INewsModel)model, kyc[4..], kycLabels, min, args.FirstOrDefault(a => a.StartsWith("kyc-counts="))?[11..]);
+    }
+    catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or ArgumentException or InvalidOperationException or KeyNotFoundException or FormatException)
+    {
+        Console.Error.WriteLine($"Cannot score KYC input ({ex.GetType().Name}).");
+        Environment.ExitCode = 1;
+    }
+    return;
+}
 if (args.Contains("profile"))
 {
     // As the system uses the reading: one known person at a time. Each labelled suspect person in turn is the Profile
@@ -293,10 +332,9 @@ if (args.Contains("profile"))
             var ids = group.Select(g => g.Id).ToHashSet();
             var who = d.People.SelectMany(x => x.Mentions.Select(m => (m, x.Id))).GroupBy(x => x.m).ToDictionary(g => g.Key, g => g.First().Id);
             var gold = d.Events.Where(e => ids.Contains(who.GetValueOrDefault(e.Mention, "?"))).SelectMany(e => e.Labels).ToHashSet();
-            var r = NewsModelReading.Read(d.Text, names, cached ?? (Aml.Core.Ports.INewsModel)model);
+            var r = NewsModelReading.Read(d.Text, names, cached ?? (Aml.Core.Ports.INewsModel)model, d.TableRows);
             var mine = r.Entities.Where(en => en.ProfileName).ToList();
-            var pred = mine.SelectMany(en => en.Events.Where(v => v.Probability >= min)).Select(v => v.Type == NewsEventType.PriorRecord ? "prior"
-                : v.Type + (v.Certainty == NewsCertainty.Negated ? "-Negated" : v.Certainty == NewsCertainty.Requested ? "-Requested" : "")).ToHashSet();
+            var pred = mine.SelectMany(en => en.Events.Where(v => v.Probability >= min)).Select(v => EventLabel(v)).ToHashSet();
             n++; if (mine.Count == 0) unfound++; if (gold.Count == 0) goldNone++;
             tp += gold.Intersect(pred).Count(); fp += pred.Except(gold).Count(); fn += gold.Except(pred).Count();
             int a = Stage(gold), b = Stage(pred); if (a == b) sameStage++; else conf[$"{a}->{b}"] = conf.GetValueOrDefault($"{a}->{b}") + 1;
@@ -314,11 +352,13 @@ if (args.Contains("e2e"))
     // End to end, as the system runs: NewsModelReading.Read on the whole text, entities matched to labelled people by
     // their forms, events compared per (document, person, label). Unmatched entities' events are false positives.
     int tp = 0, fp = 0, fn = 0, fpUnlabelled = 0, fnUnfound = 0;
+    var identitiesPath = args.FirstOrDefault(a => a.StartsWith("identities=", StringComparison.Ordinal))?[11..];
+    using var identities = identitiesPath is null ? null : new StreamWriter(identitiesPath);
     var perLabel = new Dictionary<string, int[]>();
     var rows = new List<string>(); var ents = new List<string>(); var fnRows = new List<string>(); var pvs = new List<string>();
     foreach (var d in docs)
     {
-        var r = NewsModelReading.Read(d.Text, [], cached ?? (Aml.Core.Ports.INewsModel)model);
+        var r = NewsModelReading.Read(d.Text, [], cached ?? (Aml.Core.Ports.INewsModel)model, d.TableRows);
         var who = d.People.SelectMany(p => p.Mentions.Select(m => (m, p.Id))).GroupBy(x => x.m).ToDictionary(g => g.Key, g => g.First().Id);
         var gold = new Dictionary<string, HashSet<string>>();
         foreach (var e in d.Events)
@@ -338,11 +378,30 @@ if (args.Contains("e2e"))
         {
             var id = new[] { en.Name }.Concat(en.OtherForms).Select(f => who.GetValueOrDefault(f)).FirstOrDefault(x => x is not null) ?? "x:" + en.Name;
             var min = double.Parse(args.FirstOrDefault(a => a.StartsWith("min="))?[4..] ?? "0.3", System.Globalization.CultureInfo.InvariantCulture);
+            if (identities is not null)
+            {
+                string Key(string form) => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(d.Name + "\0" + form)));
+                identities.WriteLine(JsonSerializer.Serialize(new
+                {
+                    doc = d.Name,
+                    forms = new[] { en.Name }.Concat(en.OtherForms).Select(Key),
+                    role = en.Party.ToString(),
+                    org = en.Organisation,
+                    events = en.Events.Select(e => new
+                    {
+                        step = EventLabel(e),
+                        start = d.Text.IndexOf(e.Quote, StringComparison.Ordinal),
+                        size = e.Quote.Length,
+                        prob = e.Probability
+                    }),
+                    scoreId = id.StartsWith("x:", StringComparison.Ordinal) ? "x:" + Key(id) : id
+                }));
+            }
             ents.Add($"{d.Name}	{(id.StartsWith("x:") ? "x:" + string.Join(",", who.Where(w => w.Key.Contains(en.Name) || en.Name.Contains(w.Key)).Select(w => w.Value + (w.Key.Contains(en.Name) ? "<" : ">") + en.Name.Length).Distinct()) : id)}	{en.Party}	{en.Organisation}	{en.Mentions}	{en.Events.Count}");
             foreach (var v in en.Events)
             {
                 if (args.Contains("kw") && Keywords.TryGetValue(v.Type, out var kw) && !System.Text.RegularExpressions.Regex.IsMatch(v.Quote, kw)) { Dropped++; continue; }
-                var l0 = v.Type == NewsEventType.PriorRecord ? "prior" : v.Type + (v.Certainty == NewsCertainty.Negated ? "-Negated" : v.Certainty == NewsCertainty.Requested ? "-Requested" : "");
+                var l0 = EventLabel(v);
                 prob[(id, l0)] = Math.Max(prob.GetValueOrDefault((id, l0)), v.Probability);
                 {
                     var forms0 = new[] { en.Name }.Concat(en.OtherForms).ToList(); var qt = v.Quote;
@@ -371,8 +430,7 @@ if (args.Contains("e2e"))
                     if (Regex2.IsMatch(s, "偵查起訴|提起公訴|起訴|聲請簡易判決處刑")) set.Add("Indictment");
                 }
             }
-            (pred.TryGetValue(id, out var q) ? q : pred[id] = []).UnionWith(en.Events.Where(v => v.Probability >= min && (!args.Contains("kw") || !Keywords.TryGetValue(v.Type, out var kw2) || System.Text.RegularExpressions.Regex.IsMatch(v.Quote, kw2))).Select(v => v.Type == NewsEventType.PriorRecord ? "prior"
-                : v.Type + (v.Certainty == NewsCertainty.Negated ? "-Negated" : v.Certainty == NewsCertainty.Requested ? "-Requested" : "")));
+            (pred.TryGetValue(id, out var q) ? q : pred[id] = []).UnionWith(en.Events.Where(v => v.Probability >= min && (!args.Contains("kw") || !Keywords.TryGetValue(v.Type, out var kw2) || System.Text.RegularExpressions.Regex.IsMatch(v.Quote, kw2))).Select(v => EventLabel(v)));
         }
         foreach (var k in gold.Keys.Union(pred.Keys))
         {
@@ -427,7 +485,7 @@ if (args.Contains("read"))
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
         model.Tag(d.Text); var tagMs = sw.ElapsedMilliseconds; sw.Restart();
-        var r = NewsModelReading.Read(d.Text, [], model);
+        var r = NewsModelReading.Read(d.Text, [], model, d.TableRows);
         Console.Write($"tag {tagMs} ms; ");
         Console.WriteLine($"{d.Text.Length} chars: {r.Entities.Count} entities, {r.Entities.Sum(e => e.Events.Count)} events, {sw.ElapsedMilliseconds} ms");
     }
@@ -502,6 +560,9 @@ foreach (var (title, thr, useModel, useRules) in new[] { ("model", 0.3f, true, f
     Console.WriteLine($"EVENTS {title} {thr}: P {tp / (double)Math.Max(tp + fp, 1):F2} R {tp / (double)Math.Max(tp + fn, 1):F2} F1 {2.0 * tp / Math.Max(2 * tp + fp + fn, 1):F2}");
     if (args.Contains("perlabel")) foreach (var (l, c) in per.OrderByDescending(x => x.Value[0])) Console.WriteLine($"    {l}: gold {c[0]}, found {c[1]}, extra {c[2]}");
 }
+
+static string EventLabel(NewsModelEvent e) => e.Type == NewsEventType.PriorRecord ? "prior"
+    : e.Certainty == NewsCertainty.Stated ? e.Type.ToString() : $"{e.Type}-{e.Certainty}";
 
 static IEnumerable<(string Name, string Role)> Rules(Doc d)
 {
@@ -585,7 +646,10 @@ static void Report(string title, List<Doc> docs, Func<Doc, IEnumerable<(string N
 record Desc(string Text, string Kind);
 record Person(string Id, string Role, List<string> Mentions, string? Party = null, List<Desc>? Descriptors = null);
 record Ev(string Mention, string Sentence, List<string> Labels);
-record Doc([property: System.Text.Json.Serialization.JsonPropertyName("doc")] string Name, bool Old, string Text, List<int> Ids, List<Person> People, List<Ev> Events);
+record Doc([property: System.Text.Json.Serialization.JsonPropertyName("doc")] string Name, bool Old, string Text, List<int> Ids, List<Person> People, List<Ev> Events)
+{
+    [System.Text.Json.Serialization.JsonIgnore] public IReadOnlyList<DefendantRow>? TableRows { get; init; }
+}
 static class Json
 {
     public static readonly JsonSerializerOptions Options = new() { PropertyNameCaseInsensitive = true };

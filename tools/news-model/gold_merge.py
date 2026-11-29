@@ -16,7 +16,8 @@ else:
     split = {"dev": json.load(open(paths.DEV2 + "split.json"))["dev"]}; dirs = [paths.LABELS + "v10/ver/"]
 path = {}
 for d in dirs:
-    for f in glob.glob(d + "*.json"): path[os.path.basename(f)[:-5]] = f
+    if not os.path.isdir(d): raise FileNotFoundError(d)
+    for f in glob.glob(os.path.join(d, "*.json")): path[os.path.basename(f)[:-5]] = f
 pred = collections.defaultdict(set)
 for l in open(dump, encoding="utf-8"):
     d, k, lab, p, g, _ = l.rstrip("\n").split("\t")
@@ -32,8 +33,10 @@ for mode in ("strict", "fragment", "fragment + persons written identically are o
         cz = (lambda i: canon.get(i, i)) if "identically" in mode else (lambda i: i)
         gold = set()
         for ev in lab.get("events", []):
-            pid = cz((ev["persons"] + ev["orgs"])[0]); gold.add((pid, prep.event_label(ev)))
-            if ev.get("prior"): gold.add((pid, "prior"))
+            for party in ev["persons"] + ev["orgs"]:
+                pid = cz(party)
+                gold.add((pid, prep.event_label(ev)))
+                if ev.get("prior"): gold.add((pid, "prior"))
         got = set()
         if any(k.startswith("x:") for k, _ in pred[doc]): raw = prep.raw_text(doc)
         for k, l in pred[doc]:

@@ -62,9 +62,32 @@ def sentences(text):
         if m.group().strip(): yield m.start(), m.end()
 
 
+def add_whole_questions(rows, suspects, fullname, start, end, sentence, names_suspect):
+    group = names_suspect and bool(GROUP.search(sentence))
+    for person in suspects:
+        rows.setdefault((person, start), {"mention": fullname[person], "span": (start, end), "labels": set(),
+                                          "wide": len(suspects) > 5, "group": group, "caseonly": names_suspect and not group})
+
+
 def event_label(e):
     lab = e["type"] if e["certainty"] == "Stated" else f'{e["type"]}-{e["certainty"]}'
     return lab
+
+
+def label_event_rows(raw, rows, events, stats):
+    for evn in events:
+        if evn["sentence"] not in raw: stats["event sentence not found"] += 1; continue
+        evidence = [(evn["sentence"], evn["trigger"], "event")]
+        for extra in evn.get("also", []):
+            if extra not in raw: stats["also sentence not found"] += 1; continue
+            evidence.append((extra, None, "also"))
+        for pid in dict.fromkeys(evn["persons"] + evn["orgs"]):
+            for sentence, trigger, source in evidence:
+                keys = event_rows(raw, sentence, trigger, pid, rows)
+                if not keys: stats[f"{source} sentence without the party"] += 1
+                for key in keys:
+                    rows[key]["labels"].add(event_label(evn))
+                    if evn.get("prior"): rows[key]["labels"].add("prior")
 
 
 def main(LABEL_DIRS, OUT, only_train=False):
@@ -151,29 +174,9 @@ def main(LABEL_DIRS, OUT, only_train=False):
                     elif last and since < CARRY:
                         since += 1; rows[(last[0], s)] = {"mention": last[1], "span": (s, e), "labels": set()}
                     # NewsModelReading.Asked: a sentence naming no suspect is asked for each suspect, by name (any number of suspects).
-                    grp = any(parties[q]["party"] == "Suspect" for _, _, q, _ in named)  # a sentence naming a suspect for a group is asked for the others too
-                    co = grp and not GROUP.search(sent)  # NewsModelReading.Asked CaseOnly: asked for the suspects the sentence does not name too
-                    if whole:
-                        for q in whole: rows.setdefault((q, s), {"mention": fullname[q], "span": (s, e), "labels": set(), "wide": len(whole) > 5, "group": grp and not co, "caseonly": co})
-                for evn in lab.get("events", []):
-                    pid = (evn["persons"] + evn["orgs"])[0]
-                    if evn["sentence"] not in raw: stats["event sentence not found"] += 1; continue
-                    # the row of the sentence that holds the trigger, else a new row with the party's first mention
-                    keys = event_rows(raw, evn["sentence"], evn["trigger"], pid, rows)
-                    # A sentence that neither names the party nor carries it over gives no row: at run time the model
-                    # never sees that (mention, sentence) pair (a whole-case step, 44o).
-                    if not keys: stats["event sentence without the party"] += 1
-                    for key in keys:
-                        rows[key]["labels"].add(event_label(evn))
-                        if evn.get("prior"): rows[key]["labels"].add("prior")
-                    # v2.4 rule 18: every other sentence stating the same step is a positive row too
-                    for extra in evn.get("also", []):
-                        if extra not in raw: stats["also sentence not found"] += 1; continue
-                        keys2 = event_rows(raw, extra, None, pid, rows)
-                        if not keys2: stats["also sentence without the party"] += 1
-                        for k2 in keys2:
-                            rows[k2]["labels"].add(event_label(evn))
-                            if evn.get("prior"): rows[k2]["labels"].add("prior")
+                    add_whole_questions(rows, whole, fullname, s, e, sent,
+                                        any(parties[q]["party"] == "Suspect" for _, _, q, _ in named))
+                label_event_rows(raw, rows, lab.get("events", []), stats)
                 for (pid, s), r in rows.items():
                     # Large cases: of the rows without a label that only the any-number rule adds, about three per sentence are kept for training.
                     if name == "train" and r.get("wide") and not r["labels"] and __import__("zlib").crc32(f"{doc}|{s}|{pid}".encode()) % len(whole) >= 3: stats["train wide negative rows left out"] += 1; continue

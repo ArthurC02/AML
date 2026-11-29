@@ -11,12 +11,12 @@ HEAD = 'document-roles.safetensors'
 
 
 class DocumentRoles(nn.Module):
-    def __init__(self, hidden_size):
+    def __init__(self, hidden_size, output_size=len(ner.ROLES)+1):
         super().__init__()
-        size = hidden_size+len(ner.ROLES)+1
+        size = hidden_size+output_size
         self.dropout = nn.Dropout(0.1)
         self.attention = nn.Linear(size, 1, bias=False)
-        self.output = nn.Linear(size, len(ner.ROLES)+1)
+        self.output = nn.Linear(size, output_size)
         for parameter in self.parameters():
             nn.init.zeros_(parameter)
 
@@ -40,23 +40,26 @@ class NerExport(nn.Module):
 def load_head(path, device='cpu'):
     config = json.loads((Path(path)/'config.json').read_text(encoding='utf-8'))
     assert config['aml_ner_document_roles'] is True
-    assert config['aml_ner_document_role_labels'] == ['O']+ner.ROLES
-    head = DocumentRoles(config['hidden_size']).to(device)
+    roles = config['aml_ner_document_role_labels']
+    assert roles[0] == 'O' and len(roles) > 1 and len(set(roles)) == len(roles)
+    labels = ['O'] + [prefix+'-'+role for role in roles[1:] for prefix in ('B', 'I')]
+    assert config['label2id'] == {label: i for i, label in enumerate(labels)}
+    head = DocumentRoles(config['hidden_size'], len(roles)).to(device)
     head.load_state_dict(load_file(str(Path(path)/HEAD), device=str(device)))
     return head.eval()
 
 
-def groups(text, offsets, probabilities, hidden):
+def groups(text, offsets, probabilities, hidden, labels=ner.LABELS):
     """No gold labels: use first-pass greedy predicted spans and original, case-preserved source forms."""
     grouped = defaultdict(list)
-    for a, b, _ in sorted(ner.spans([ner.LABELS[i] for i in probabilities.argmax(-1).tolist()])):
+    for a, b, _ in sorted(ner.spans([labels[i] for i in probabilities.argmax(-1).tolist()])):
         grouped[text[offsets[a][0]:offsets[b-1][1]]].append((a, b))
     result = []
     for spans in grouped.values():
         features = []
         for a, b in spans:
             p = probabilities[a:b].mean(0)
-            roles = torch.cat((p[:1], p[1:].reshape(len(ner.ROLES), 2).sum(1)))
+            roles = torch.cat((p[:1], p[1:].reshape(-1, 2).sum(1)))
             features.append(torch.cat((hidden[a:b].mean(0), roles)))
         result.append({'spans': spans, 'features': torch.stack(features)})
     return result
@@ -124,6 +127,7 @@ def extract(model, documents, source):
     """Same windows/batch layout as the primary scorer; only unfinished documents retain full hidden states."""
     model.eval()
     active, output = {}, []
+    labels = [model.config.id2label[i] for i in range(model.config.num_labels)]
     positions = model.config.max_position_embeddings
     batch_size = max(1, 16*512**2//positions**2)
     device = next(model.parameters()).device
@@ -133,7 +137,7 @@ def extract(model, documents, source):
         for j, (d, a, b) in enumerate(chunk):
             if d not in active:
                 n = len(documents[d][0])
-                active[d] = (torch.zeros(n, len(ner.LABELS)), torch.zeros(n, model.config.hidden_size), torch.zeros(n))
+                active[d] = (torch.zeros(n, len(labels)), torch.zeros(n, model.config.hidden_size), torch.zeros(n))
             p, h, count = active[d]
             p[a:b] += probabilities[j, 1:b-a+1]
             h[a:b] += hidden[j, 1:b-a+1]
@@ -146,7 +150,7 @@ def extract(model, documents, source):
             mode = getattr(model.config, 'aml_ner_ascii_lower', False)
             encoded = ner.tok(ner.feature_text(raw['text'], mode), add_special_tokens=False, return_offsets_mapping=True)
             assert encoded['input_ids'] == documents[d][0]
-            grouped = groups(raw['text'], encoded['offset_mapping'], p, h)
+            grouped = groups(raw['text'], encoded['offset_mapping'], p, h, labels)
             assert all(torch.isfinite(g['features']).all() for g in grouped)
             output.append({'doc': raw['doc'], 'probabilities': p, 'labels': torch.tensor(documents[d][1]), 'groups': grouped})
             del active[d]

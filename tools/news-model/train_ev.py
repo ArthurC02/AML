@@ -43,10 +43,15 @@ def pair_ids(m, s, mask_entity=False, others=()):
     return ids, seg
 
 
-def load(split, mask_entity=False):
+def load(split, mask_entity=False, *, reviewed_training=False):
     rows = []
     for line in open(f"data/ev-{split}.jsonl", encoding="utf-8"):
-        r = json.loads(line); ids, seg = pair_ids(r["mention"], r["sentence"], mask_entity, r.get("others", ()))
+        r = json.loads(line)
+        if "unknown_heads" in r and (not reviewed_training or split != "train"):
+            raise ValueError("unknown heads require the reviewed training loss")
+        if split == "train" and r.get("caseonly") and not reviewed_training:
+            raise ValueError("case-only rows require the reviewed training loss")
+        ids, seg = pair_ids(r["mention"], r["sentence"], mask_entity, r.get("others", ()))
         rows.append((ids, seg, r["labels"]))
     return rows
 

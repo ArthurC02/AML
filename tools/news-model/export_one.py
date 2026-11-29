@@ -33,7 +33,7 @@ for actual, expected in zip(got, refs):
     np.testing.assert_allclose(actual, expected, atol=1e-4, rtol=1e-3)
 if document_roles:
     head = load_head(src)
-    features = torch.randn(2, 3, cfg['hidden_size']+8)
+    features = torch.randn(2, 3, cfg['hidden_size']+len(cfg['aml_ner_document_role_labels']))
     mask = torch.tensor([[1., 1., 0.], [1., 1., 1.]])
     torch.onnx.export(head, (features, mask), f'{out}/document-roles.onnx', input_names=['features', 'mask'],
                       output_names=['bias'], dynamo=False, opset_version=17,

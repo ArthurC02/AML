@@ -2,7 +2,17 @@
 usage: python -I selfcheck.py   -> "selfcheck OK" or an AssertionError"""
 import json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import build_job, paths, prep
+import build_job, event_balance, paths, prep
+
+case_rows = [{"doc": "a", "caseonly": True, "labels": ["Arrest", "Referral"]},
+             {"doc": "a", "caseonly": True, "labels": ["Investigation"]}]
+balance = event_balance.summarize(case_rows, {"Arrest", "Investigation", "Referral"})["case_only"]
+assert balance["documents"] == 1 and balance["positive_rows"] == 2 and "Arrest" not in balance["labels"]
+association = {"left": "Investigation", "right": "Referral", "known_rows": 2, "joint_rows": 0, "phi": -1}
+assert balance["associations"] == [association]
+partial = {"doc": "b", "caseonly": True, "labels": ["Referral"], "unknown_heads": ["Investigation"]}
+masked = event_balance.summarize([*case_rows, partial], {"Arrest", "Investigation", "Referral"})["case_only"]
+assert masked["associations"] == [association] and masked["labels"]["Investigation"]["known_rows"] == 2
 
 # prep.normalise: NFKC per character, one to one (a character whose NFKC form is longer stays as it is)
 assert prep.normalise("ＡＢ１２！？；") == "AB12!?;"
@@ -25,6 +35,13 @@ rows = {("P1", 0): {"span": (0, 5)}, ("P1", 10): {"span": (10, 15)}, ("P2", 5): 
 assert prep.event_rows(raw, "甲被起訴。", "起訴", "P1", rows) == {("P1", 0), ("P1", 10)}
 assert prep.event_rows(raw, "甲被起訴。", None, "P2", rows) == set()
 
+# Shared gold applies to each named party, including the prior label, and leaves bystanders alone.
+shared = "A and B appeared."
+rows = {(party, 0): {"span": (0, len(shared)), "labels": set()} for party in ("A", "B", "C")}
+prep.label_event_rows(shared, rows, [{"sentence": shared, "trigger": "appeared", "persons": ["A"], "orgs": ["B"],
+                                      "type": "Questioning", "certainty": "Stated", "prior": True}], {})
+assert [row["labels"] for row in rows.values()] == [{"Questioning", "prior"}, {"Questioning", "prior"}, set()]
+
 # build_job.base_rows: case-only rows out, labels cut to the start model's set, other fields kept
 lines = [json.dumps(r, ensure_ascii=False) for r in (
     {"doc": "d1", "mention": "陳志明", "sentence": "陳志明被起訴。", "labels": ["Indictment", "Unknown"]},
@@ -32,6 +49,17 @@ lines = [json.dumps(r, ensure_ascii=False) for r in (
     {"doc": "d2", "mention": "李小四", "sentence": "李小四被逮捕。", "labels": ["prior"]})]
 got = build_job.base_rows(lines, {"Indictment", "Arrest"})
 assert [r["labels"] for r in got] == [["Indictment"], []] and [r["doc"] for r in got] == ["d1", "d2"]
+assert build_job.base_rows(lines, {"Indictment", "Arrest"}, case_only=True) == [json.loads(lines[1])]
+
+# The paired C# NewsModelReadingTests fixture reads the referral for both people and the seizure only for the group.
+forms = {"P1": "王大明", "P2": "陳小華"}
+for sentence, group in [("警方將王大明等2人移送偵辦。", True), ("警方將王大明移送偵辦。", False)]:
+    direct = {"mention": forms["P1"], "span": (0, len(sentence)), "labels": {"Referral"}}
+    rows = {("P1", 0): direct}
+    prep.add_whole_questions(rows, forms, forms, 0, len(sentence), sentence, True)
+    assert rows[("P1", 0)] is direct and set(rows) == {("P1", 0), ("P2", 0)}
+    other = rows[("P2", 0)]
+    assert other["mention"] == forms["P2"] and other["group"] == group and other["caseonly"] != group
 # build_job.check_added: exactly the four keys, the mention inside the sentence, known labels only
 ok = {"doc": "s1", "mention": "陳志明", "sentence": "陳志明被判有罪。", "labels": ["Conviction"]}
 assert build_job.check_added(dict(ok), {"Conviction"}) == ok
@@ -43,4 +71,64 @@ for bad in ({**ok, "mention": "李小四"}, {**ok, "labels": ["Acquittal"]}, {**
 r11, r12 = paths.ROUND_LABELS["r11"], paths.ROUND_LABELS["r12"]
 assert r12[:-2] == r11[:-1] and r12[-2].endswith("v12/ver/") and r11[-1] == r12[-1] and r11[-1].endswith("review-current/fix/")
 assert paths.round_dir("r11").endswith("data-r11/") and all(d.endswith("/") for d in r12)
+# Packaging preserves the explicit unknowns and rejects ambiguous or unsupervised rows.
+from event_supervision import entity_mask_draws, inspect_supervision
+import random
+random.seed(3)
+unrestricted = entity_mask_draws([1, 0, 2])
+state_after_draws = random.getstate()
+random.seed(3)
+assert entity_mask_draws([1, 0, 2], [True, False, True]) == [False, unrestricted[1], unrestricted[2]]
+assert unrestricted == [True, False, True] and random.getstate() == state_after_draws
+heads = ["Investigation", "Referral", "Search"]
+ordinary = {"doc": "d", "mention": "x", "sentence": "xy", "labels": ["Investigation"], "unknown_heads": ["Search"]}
+partial_case = {**ordinary, "caseonly": True, "unknown_heads": ["Referral"]}
+assert build_job.base_rows([json.dumps(ordinary)], set(heads)) == [ordinary]
+flags, unknown, proof = inspect_supervision([ordinary, partial_case], heads)
+assert flags == [False, True] and unknown == {0: [2], 1: [1]}
+assert proof["rows"] == 2 and proof["cells"] == 2
+assert inspect_supervision([{**ordinary, "doc": "other"}, partial_case], heads)[2] != proof
+for patch in ({"unknown_heads": []}, {"unknown_heads": "Search"}, {"unknown_heads": ["typo"]},
+              {"unknown_heads": ["Search", "Search"]}, {"unknown_heads": ["Investigation"]},
+              {"labels": ["typo"]}, {"labels": [], "unknown_heads": heads},
+              {"caseonly": True}, {"caseonly": True, "labels": [], "unknown_heads": heads[:2]}):
+    try: inspect_supervision([{**ordinary, **patch}], heads)
+    except ValueError: pass
+    else: raise AssertionError("invalid event supervision accepted")
+try: build_job.base_rows([json.dumps(ordinary)], set(heads), training=False)
+except ValueError: pass
+else: raise AssertionError("masked dev input accepted")
+if "--training-loss" in sys.argv:
+    # Optional CPU check from a prepared job directory (train_ev loads the job tokenizer).
+    import torch
+    from train_ev_reviewed import training_loss, verify_supervision
+    from pathlib import Path
+    import hashlib, tempfile
+    with tempfile.TemporaryDirectory() as scratch:
+        f = Path(scratch) / "rows"; f.write_bytes(b"fixture")
+        job = {"unknown_head_supervision": proof, "case_only_train_rows": 1,
+               "sha256": {"data/ev-train.jsonl": hashlib.sha256(f.read_bytes()).hexdigest()}}
+        verify_supervision(job, flags, proof, f)
+        for change in ({"unknown_head_supervision": None}, {"sha256": {}}, {"case_only_train_rows": 0}):
+            try: verify_supervision({**job, **change}, flags, proof, f)
+            except ValueError: pass
+            else: raise AssertionError("mismatched job accepted")
+    logits = torch.zeros((2, 3), requires_grad=True)
+    targets = torch.zeros_like(logits)
+    targets[1, 0] = 1
+    training_loss(logits, targets, torch.tensor([False, True]), torch.tensor([True, True, False])).backward()
+    torch.testing.assert_close(logits.grad, torch.tensor([[.1, .1, .1], [-.1, .1, 0.]]))
+    # Logits on both unknown cells are NaN: BCE must never even evaluate those positions.
+    logits = torch.tensor([[0., 0., float("nan")], [0., float("nan"), 0.]], requires_grad=True)
+    targets = torch.tensor([[1., 0., 0.], [1., 0., 0.]])
+    unknown_cells = torch.tensor([[False, False, True], [False, True, False]])
+    loss = training_loss(logits, targets, torch.tensor(flags), torch.tensor([True, True, False]), unknown_cells)
+    assert torch.isfinite(loss)
+    loss.backward()
+    torch.testing.assert_close(logits.grad, torch.tensor([[-1/6, 1/6, 0.], [-1/6, 0., 0.]]))
+    torch.testing.assert_close(training_loss(logits[:1], targets[:1], None, None, unknown_cells[:1]),
+                               torch.tensor(2.).log())
+    clean = torch.zeros_like(targets)
+    torch.testing.assert_close(training_loss(clean, targets, None, None),
+                               torch.nn.functional.binary_cross_entropy_with_logits(clean, targets))
 print("selfcheck OK")

@@ -6,7 +6,7 @@ from transformers import AutoTokenizer, AutoModelForTokenClassification, get_lin
 
 BASE, OUT = "models/bert-base-chinese", "models/ner"
 ROLES = ["PER-Suspect", "PER-Victim", "PER-Official", "PER-Other", "ORG-Suspect", "ORG-Victim", "ORG-Other"]
-MERGE = {"PER-Witness": "PER-Other"}  # one training span: too rare to learn alone
+MERGE = {"PER-Witness": "PER-Other"}  # Keep the role vocabulary compatible with the existing seven-role checkpoints.
 LABELS = ["O"] + [f"{p}-{r}" for r in ROLES for p in "BI"]
 L2I = {l: i for i, l in enumerate(LABELS)}
 torch.manual_seed(0); random.seed(0); torch.set_num_threads(6)
@@ -18,18 +18,18 @@ def feature_text(text, ascii_lower=False):
     return text.translate(str.maketrans('ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz')) if ascii_lower else text
 
 
-def load(split, ascii_lower=False):
+def load(split, ascii_lower=False, *, label_ids=L2I, merge=MERGE):
     docs = []
     for line in open(f"data/ner-{split}.jsonl", encoding="utf-8"):
         d = json.loads(line)
         enc = tok(feature_text(d["text"], ascii_lower), add_special_tokens=False, return_offsets_mapping=True)
         ids, offs = enc["input_ids"], enc["offset_mapping"]
-        lab = [L2I["O"]] * len(ids)
+        lab = [label_ids["O"]] * len(ids)
         for s, e, l in d["spans"]:
-            l = MERGE.get(l, l); first = True
+            l = merge.get(l, l); first = True
             for i, (a, b) in enumerate(offs):
                 if a >= s and b <= e and b > a:
-                    lab[i] = L2I[("B-" if first else "I-") + l]; first = False
+                    lab[i] = label_ids[("B-" if first else "I-") + l]; first = False
         docs.append((ids, lab))
     return docs
 

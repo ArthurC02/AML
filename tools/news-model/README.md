@@ -121,7 +121,7 @@ bash tools/news-model/e2e.sh <tag> aml<name>-pair
 
 `e2e.sh` prints the fragment and written-name scores for each dev set. Compare results against the
 [acceptance units and original witness gold](../../docs/plan/model-training.md#acceptance-has-three-gates).
-The checked-in native NER evaluator uses the seven-role training reader and merges witnesses into Other.
+The native NER evaluator scores the original witness labels for both seven-role and eight-role models.
 For event rows, run `measure_dev.py ev <model> <out>` in a folder holding the job's `data/` and `split.json`.
 Use `score_rows.py` on the reserved synthetic and court rows only at final validation.
 The test split only through `measure_dev.py --split test --dev-metrics` after all three dev gates pass.

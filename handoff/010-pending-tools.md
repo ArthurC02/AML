@@ -9,7 +9,7 @@ of the pending tools below enter main.
 
 ## Owner and status
 
-Owner: Codex. Requester: Claude. Status: `ready`. It builds on handoff 009's accepted commit, because
+Owner: Codex. Requester: Claude. Status: `built` at `c2fe2dc` on `codex/010-pending-tools` from accepted 009 at `06bb35f`. It builds on handoff 009's accepted commit, because
 `tools/Aml.NewsEval/Program.cs` passes the court table rows and calls `WebPages.ReadBody`, both of which 009 brings to
 `src/`.
 
@@ -68,3 +68,13 @@ acceptance.
 ## Questions
 
 None.
+
+## Result
+
+The r12 train-only replay used the same 1,756 documents and fixed split for both revisions. Both produced 197,963 event rows, with 0 added, 0 removed and 0 relabeled. A rebuild with the final implementation matched both transfer replays. The complete event outputs were byte-identical (SHA-256 `18ae748ffd0c9e51e98086e0ca6b654b9e19dbfceb62bb3e352260a3f43511f9`). None of the 9,415 train events had multiple distinct owners. The synthetic self-check assigns a shared event and its prior label to both named owners and leaves a third party unlabeled. Reproduce the counts from the repository root with `python -X utf8 C:/tmp/aml-train/measurements/handoff-010-rows/replay.py`.
+
+With SDK 10.0.303, `dotnet run --file tools/llm-stage/ProfileNames.cs -- prepare <external-output>` succeeded from a missing script lock file (42 items, 32 cases, 84 arms). Restore generates the lock locally, so the transfer's copy is omitted.
+
+Using the retained NER20/event43 product dumps under `AML_EVAL`, run `python tools/news-model/score_role_event.py dev <AML_EVAL>/e2e-dev1-base43.tsv.pv` and `python tools/news-model/score_role_event.py dev2 <AML_EVAL>/e2e-dev2-base43.tsv.pv`. Dev reproduced 495 TP, 84 FP and 103 FN (F1 0.84112), and dev2 reproduced 346 TP, 58 FP and 54 FN (F1 0.86070). Both the ordinary self-check and its optional CPU training-loss checks passed. The transfer's additional fixture names and sentences already occur in synthetic product tests. The tools suppress source-derived identifiers in diagnostic errors.
+
+Build: SDK 10.0.303, zero warnings and errors, format clean. Full suite: 2,414 passed, 16 skipped, 0 failed. Antigravity reviewed the implementation before commit.

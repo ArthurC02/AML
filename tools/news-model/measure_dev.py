@@ -100,10 +100,15 @@ def ner(path, output, split='dev'):
     config = json.loads((path / 'config.json').read_text(encoding='utf-8'))
     ascii_lower = config.get('aml_ner_ascii_lower', False)
     assert type(ascii_lower) is bool, 'NER ASCII input flag must be boolean'
-    docs = tn.load(split, True) if ascii_lower else tn.load(split)
+    gold_labels = tn.LABELS + ['B-PER-Witness', 'I-PER-Witness']
+    gold_ids = {name: i for i, name in enumerate(gold_labels)}
+    predicted_labels = [config['id2label'][str(i)] for i in range(len(config['id2label']))]
+    if predicted_labels not in (tn.LABELS, gold_labels) or config['label2id'] != {name: i for i, name in enumerate(predicted_labels)}:
+        raise ValueError('Unsupported NER checkpoint label order')
+    docs = tn.load(split, ascii_lower, label_ids=gold_ids, merge={})
     source = [json.loads(line) for line in Path('data/ner-' + split + '.jsonl').read_text(encoding='utf-8').splitlines()]
     model = AutoModelForTokenClassification.from_pretrained(path).to(tn.DEV).eval()
-    assert model.config.label2id == tn.L2I, 'Checkpoint labels do not match the NER scorer'
+    assert model.config.label2id == config['label2id']
     if config.get('aml_ner_document_roles', False):
         import ner_document
         head = ner_document.load_head(path, tn.DEV)
@@ -111,7 +116,7 @@ def ner(path, output, split='dev'):
         sums = [ner_document.apply(record, head) for record in records]
         windows = [torch.ones(len(ids)) for ids, _ in docs]
     else:
-        sums = [torch.zeros(len(ids), len(tn.LABELS)) for ids, _ in docs]
+        sums = [torch.zeros(len(ids), len(predicted_labels)) for ids, _ in docs]
         windows = [torch.zeros(len(ids)) for ids, _ in docs]
         positions = model.config.max_position_embeddings
         for chunk, ids, att, _ in tn.batches(docs, max(1, 16 * 512 ** 2 // positions ** 2), False, positions):
@@ -123,16 +128,16 @@ def ner(path, output, split='dev'):
     tp = fp = fn = tp_boundary = 0
     constrained_counts = [0, 0, 0]
     for row, (_, labels), scores, count in zip(source, docs, sums, windows):
-        gold = tn.spans([tn.LABELS[i] for i in labels])
-        pred = tn.spans([tn.LABELS[i] for i in scores.argmax(-1).tolist()])
-        constrained = tn.spans(decode_bio((scores / count[:, None]).numpy(), tn.LABELS))
+        gold = tn.spans([gold_labels[i] for i in labels])
+        pred = tn.spans([predicted_labels[i] for i in scores.argmax(-1).tolist()])
+        constrained = tn.spans(decode_bio((scores / count[:, None]).numpy(), predicted_labels))
         for i, value in enumerate((len(gold & constrained), len(constrained - gold), len(gold - constrained))):
             constrained_counts[i] += value
         tp += len(gold & pred)
         fp += len(pred - gold)
         fn += len(gold - pred)
         tp_boundary += len({g[:2] for g in gold} & {p[:2] for p in pred})
-        for role in tn.ROLES:
+        for role in (label[2:] for label in gold_labels[1::2]):
             gs, ps = {g for g in gold if g[2] == role}, {p for p in pred if p[2] == role}
             counts = per_role.setdefault(role, [0, 0, 0])
             for i, value in enumerate((len(gs & ps), len(ps - gs), len(gs - ps))):

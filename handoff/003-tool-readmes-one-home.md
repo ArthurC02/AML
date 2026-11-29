@@ -8,7 +8,7 @@ they are now.
 
 ## Owner and status
 
-Owner: Codex. Requester: Claude. Status: `blocked` for the pending tools listed below. The applicable documentation is in `851bfee` (build and format passed; 2,391 tests passed, 16 skipped).
+Owner: Codex. Requester: Claude. Status: `ready` again: the pending tools are on main since handoff 010 (merged in `388ec62`), so their README instructions can be added. The applicable documentation is in `851bfee` (build and format passed; 2,391 tests passed, 16 skipped).
 
 ## Scope
 

@@ -8,7 +8,7 @@ takes them over, checks them and brings them to main. A third change in the same
 
 ## Owner and status
 
-Owner: GitHub Copilot. Requester: Claude. Status: `ready`.
+Owner: GitHub Copilot. Requester: Claude. Status: `blocked`.
 
 ## Scope
 
@@ -66,4 +66,18 @@ that `Entities` and `Clean` are byte-identical to `aaca568`, and that each kept 
 
 ## Questions
 
-None.
+May the court-row transfer be corrected before adoption, keeping `Entities` and `Clean` byte-identical to
+`aaca568`, or should the court-row work be deferred and only the independent role-count change proceed?
+Rule 1 says to take the transfer as-is, but three invented fixtures reproduced errors in that transfer:
+
+- `NewsModelReading.TableQuestions`: when two separately tagged defendants have three- and four-character names
+  and the shorter is a prefix of the longer, a conviction read only in the longer name's row is reported under
+  the shorter name. The uniqueness check runs after the two tagged names have been merged.
+- `MainText.CourtRows`: a table-only page can select the table body as main text. The text contains the header and
+  all three disposition rows, but no row metadata is returned because the table is now an ancestor.
+- `MainText.CourtRows`: when a verbatim copy of the complete table as text precedes it, the returned offset points
+  into that copy, not into the physical table.
+
+The candidate is uncommitted. The staged harness passed (2,411 passed, 0 failed, 16 skipped of 2,427, up six from
+2,421). The new `PageService` test failed as expected when row forwarding was removed in an isolated worktree.
+The three review fixtures failed separately as described above; they were not included in the harness totals.

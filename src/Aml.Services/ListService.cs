@@ -68,19 +68,27 @@ public sealed class ListService(
         var queued = new List<ReanalysisJob>();
         foreach (var (id, content) in accepted)
         {
-            var hash = Hash(content);
-            var affected = used[id].Where(f => f.Hash != hash).Select(f => f.CaseId).Distinct().ToList();
-            List<ReanalysisJob> planned = [];
-            var (current, changed, jobIds) = await lists.CaptureAsync(id, hash, content, clock.GetUtcNow(), version =>
-            {
-                planned = affected.Select(caseId => new ReanalysisJob(Guid.CreateVersion7().ToString(), caseId, id, ProfileKeys.KeyOf(id), version)).ToList();
-                return planned.Select(j => new NewJob(j.JobId, BatchService.ReanalyzeCase, batchId,
-                    $"REANALYZE:{j.CaseId}:{id}:{version}", JsonSerializer.Serialize(j, CaseJson.Options))).ToList();
-            }, ct).ConfigureAwait(false);
-            imported.Add(new ProfileImport(current.ProfileId, ProfileKeys.KeyOf(current.ProfileId), current.Version, changed));
-            queued.AddRange(planned.Where(j => jobIds.Contains(j.JobId)));
+            var capture = await CaptureProfileAsync(id, content, used, batchId, ct).ConfigureAwait(false);
+            imported.Add(capture.Profile);
+            queued.AddRange(capture.Queued);
         }
         return new ImportReport(imported, queued.Count > 0 ? batchId : null, queued, rejected);
+    }
+
+    private async Task<(ProfileImport Profile, IReadOnlyList<ReanalysisJob> Queued)> CaptureProfileAsync(
+        string id, string content, ILookup<string, (string CaseId, string Hash)> used, string batchId, CancellationToken ct)
+    {
+        var hash = Hash(content);
+        var affected = used[id].Where(f => f.Hash != hash).Select(f => f.CaseId).Distinct().ToList();
+        List<ReanalysisJob> planned = [];
+        var (current, changed, jobIds) = await lists.CaptureAsync(id, hash, content, clock.GetUtcNow(), version =>
+        {
+            planned = affected.Select(caseId => new ReanalysisJob(Guid.CreateVersion7().ToString(), caseId, id, ProfileKeys.KeyOf(id), version)).ToList();
+            return planned.Select(j => new NewJob(j.JobId, BatchService.ReanalyzeCase, batchId,
+                $"REANALYZE:{j.CaseId}:{id}:{version}", JsonSerializer.Serialize(j, CaseJson.Options))).ToList();
+        }, ct).ConfigureAwait(false);
+        var imported = new ProfileImport(current.ProfileId, ProfileKeys.KeyOf(current.ProfileId), current.Version, changed);
+        return (imported, planned.Where(j => jobIds.Contains(j.JobId)).ToList());
     }
 
     private (List<(string Id, string Content)> Accepted, List<string> Rejected) SplitImportable(IReadOnlyDictionary<string, string> files)

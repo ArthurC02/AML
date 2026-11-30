@@ -10,7 +10,7 @@ vote and changes no stage, no condition and no Case outcome, because it did not 
 
 ## Owner and status
 
-Owner: GitHub Copilot. Requester: Claude. Status: `blocked`: the user ruled on 2026-11-29 not to build it now. It is taken up again only if the `CLASSIFIER_LLM` pattern passes a validation of its own on fresh labels; the rules then change in which patterns may decide.
+Owner: GitHub Copilot. Requester: Claude. Status: `blocked`: the user ruled on 2026-11-29 not to build it now. It is taken up again only if the `CLASSIFIER_LLM` pattern passes a validation of its own on fresh labels ([protocol](#validation-of-classifier_llm-on-fresh-documents), under way); the rules then change in which patterns may decide.
 
 ## Scope
 
@@ -202,6 +202,41 @@ the 6 (and for all 12 decoys), so after the recheck 88 of 93 (94.6 %), combined 
 By pattern (right / newly decided): `CLASSIFIER_LLM` 56 / 56; `RULES_LLM` 28 / 32; `RULES_CLASSIFIER` 3 / 5. The bar
 is not met, so the second look is a measurement. The figures' home is
 [model-training: what was tried and left out](../docs/plan/model-training.md#what-was-tried-and-left-out).
+
+## Validation of `CLASSIFIER_LLM` on fresh documents
+
+Fixed on 2026-11-30, before any reader ran on the pool. Nothing below changes after that; it is measured once and the
+pool is then spent.
+
+- **Question.** Among persons whose classifier and language model agree and whose rules differ, is the stage the
+  second look lets stand right?
+- **Pool** (`fresh1`): the documents of `AML_TRAIN/measurements/fresh1/manifest.jsonl` (SHA-256 `c75cf63748fef6ee8ee2bbd00fccdfd960b0e240a2635b25d76ff8e9a53225db`):
+  544 documents: 362 court releases, 177 press releases and 5 judgments, 866,355 characters. None is held by a label round, a recheck, a measured or held-back set, or any training or development row of
+  a model; none is text-equal to such a document or shares 20 % or more of its 10-character runs with one.
+- **Persons.** No labels: the persons are the suspects the news models read, as a received page's are
+  ([handoff 014](014-fresh-pool-readers.md)), so the measure covers the persons the product would itself put forward.
+- **Readers.** Rules, classifier and language model as they are at `4742750`; no reader changes until the measure is
+  done. The three stages per person come from handoff 014.
+- **Method.** The second look as frozen on 2026-11-29 (the ten files and hashes of its `FROZEN.md`), run on every
+  `CLASSIFIER_LLM` person whose pair's stage is one of the five it may propose. A person is *newly decided* when the
+  verification lets the stage stand. The requester runs it: the frozen files are experiment code outside the repo. A
+  converter that only reshapes handoff 014's table into the input the frozen files read is the one thing written for
+  it; the ten hashes are checked before and after the run. The embedding runs locally; the language-model calls are one
+  short L4 job, handed to Codex in a handoff of its own.
+- **Labels.** Every newly decided person, mixed with as many persons of a unanimous vote drawn by seed 21 from the same
+  pool, in an order shuffled by seed 21. Two blind passes by models of different families: a Claude model, and Gemini
+  through Antigravity (the user's ruling of 2026-11-30; a handoff of its own). The requester builds the label input and
+  merges the passes. Each pass is given the text and the person's name forms only, never a reader's answer, the vote or
+  which group the person is in, and follows the stage guideline of the label rounds.
+- **Count.** A newly decided person is *right* when both passes give the method's stage. Every other newly decided
+  person, one the passes disagree on included, is read again: by two further blind readers, one of each family, each
+  such person mixed with two unanimous persons of the label set drawn by seed 22; the person is right only when both
+  give the method's stage, and wrong otherwise.
+- **Bar.** At least 60 newly decided persons, and at most 1 of them wrong, whatever their number. Fewer than 60 is a
+  fail: the pool is not extended and the measure is not repeated. The count before the second reading is reported
+  beside the one the bar is judged on.
+- **If it passes**, the user rules whether this pattern may decide; this handoff's rules are then rewritten for it.
+  **If it fails**, the pattern stays undecided and this handoff is closed.
 
 ## Questions
 

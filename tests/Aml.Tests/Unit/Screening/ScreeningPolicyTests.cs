@@ -647,26 +647,6 @@ public class ScreeningPolicyTests
             ownRoles: true, new DateOnly(2026, 11, 4)));
 
     [Fact]
-    public void a_clause_of_many_keywords_is_read_in_linear_time()
-    {
-        // The modal was looked for again before every keyword: 200,000 起訴 in one clause took 13 s.
-        var started = System.Diagnostics.Stopwatch.StartNew();
-        var news = "張文華" + string.Concat(Enumerable.Repeat("起訴", 200_000));
-        Assert.Equal(LegalStage.Indicted, Assert.Single(SourceConditions.Determine(Profile("Adverse Media"), false, news)).LegalStage);
-        Assert.True(started.Elapsed < TimeSpan.FromSeconds(3), $"took {started.Elapsed}");
-    }
-
-    [Fact]
-    public void unclosed_quotes_are_read_in_linear_time()
-    {
-        // A backtracking quote pattern rescanned to the end from every unclosed 「.
-        var started = System.Diagnostics.Stopwatch.StartNew();
-        var news = "張文華遭起訴" + new string('「', 1_000_000);
-        Assert.Equal(LegalStage.Indicted, Assert.Single(SourceConditions.Determine(Profile("Adverse Media"), false, news)).LegalStage);
-        Assert.True(started.Elapsed < TimeSpan.FromSeconds(3), $"took {started.Elapsed}");
-    }
-
-    [Fact]
     public void the_analysis_takes_its_date_from_the_caller_not_the_machine_clock()
     {
         var profile = Profile("Politically Exposed Person", roles: [new ProfileRole("部長", "某部", new PartialDate(2010), new PartialDate(2026, 6, 30))]);

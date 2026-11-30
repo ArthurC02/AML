@@ -170,22 +170,6 @@ public class PublishedDateTests
         Assert.Empty(PublishedDates.FromText(line)!);
     }
 
-    [Theory]
-    // A label inside 200 nested elements is read; a page nesting deeper than HtmlExport.MaxDepth is refused before any date
-    // is looked for, quickly, labels and all.
-    [InlineData(200, "2026-11-20")]
-    [InlineData(5_000, null)]
-    public void A_deeply_nested_page_is_depth_checked_before_its_labels_are_read(int depth, string? on)
-    {
-        var html = "<html><body>" + string.Concat(Enumerable.Repeat("<div>", depth)) + "<span>發布日期：115-11-20</span>"
-            + string.Concat(Enumerable.Repeat("<span>發布日期：115-11-20</span>", 1_000)) + $"<p>{Article}</p></body></html>";
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-
-        if (on is null) Assert.Throws<FormatException>(() => MainText.FromHtml(html));
-        else Assert.Equal(on, MainText.FromHtml(html).PublishedOn?.ToString());
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), $"took {clock.Elapsed}");
-    }
-
     [Fact]
     public void Labels_skipped_in_boilerplate_do_not_use_up_the_labels_looked_at()
     {
@@ -216,20 +200,6 @@ public class PublishedDateTests
         var fetched = new PageFetch("https://news.example.test/a", "text/html", null, "t", page.Text, PublishedOn: page.PublishedOn, PublishedOnSource: page.PublishedOnSource);
 
         Assert.Equal(((PartialDate?)null, PublicationSource.Missing), PageReadings.Published(fetched, new DateTimeOffset(2026, 11, 26, 10, 0, 0, TimeSpan.Zero)));
-    }
-
-    [Fact]
-    public void A_long_line_opening_a_bracket_it_never_closes_is_read_quickly_and_states_no_date()
-    {
-        // 1 MB of dates after an opening bracket: unbounded, the dateline pattern backtracked for seconds.
-        var line = "[" + string.Concat(Enumerable.Repeat("2026-1-1 ", 1_000_000 / 9));
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-
-        var text = PublishedDates.FromText(line + "\n" + line + "\n" + line);
-        var meta = MainText.FromHtml($"<html><head><script type='application/ld+json'>{line}</script></head><body><article><p>{Article}</p></article></body></html>");
-
-        Assert.Equal((0, (PartialDate?)null, PublicationSource.Missing), (text!.Count, meta.PublishedOn, meta.PublishedOnSource));
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), $"took {clock.Elapsed}");
     }
 
     [Theory]

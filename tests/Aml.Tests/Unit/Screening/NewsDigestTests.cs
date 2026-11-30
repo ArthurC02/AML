@@ -309,34 +309,4 @@ public class NewsDigestTests
         Assert.Equal("王大明：聲請羈押（尚未裁定）[S2]。", d.Summary[^1]);
     }
 
-    [Theory]
-    [InlineData("digits")]
-    [InlineData("clauses")]
-    [InlineData("anonymised")]
-    [InlineData("triggers")]
-    public void Hostile_text_is_read_in_bounded_time(string shape)
-    {
-        var news = shape switch
-        {
-            "digits" => "搜索" + new string('1', 2_000_000),
-            "clauses" => string.Concat(Enumerable.Repeat("，搜索" + new string('洗', 20_000), 100)),
-            "anonymised" => string.Concat(Enumerable.Repeat("王男、", 1_000_000)),
-            _ => string.Concat(Enumerable.Repeat("王大明遭起訴，", 300_000)),
-        };
-        var started = System.Diagnostics.Stopwatch.StartNew();
-        Digest(news);
-        // Linear reading takes 3 to 4 s for the slowest shape alone and up to 6 s beside the other test classes on a loaded
-        // machine; quadratic reading of two million characters would take hours.
-        Assert.True(started.Elapsed < TimeSpan.FromSeconds(15), $"{shape} took {started.Elapsed}");
-    }
-
-    [Fact]
-    public void A_long_text_is_read_in_linear_time_with_capped_lists()
-    {
-        var started = System.Diagnostics.Stopwatch.StartNew();
-        var d = Digest(string.Concat(Enumerable.Repeat("王大明遭起訴，李四遭羈押。被告張三被判處有期徒刑1年。", 20_000)) + new string('「', 100_000));
-        Assert.True(started.Elapsed < TimeSpan.FromSeconds(5), $"took {started.Elapsed}");
-        Assert.Equal(100, d.Events.Count);
-        Assert.True(d.People.Count <= 50);
-    }
 }

@@ -7,7 +7,7 @@ rule, one of them through the requester's mistake. Put the four back as they wer
 
 ## Owner and status
 
-Owner: GitHub Copilot. Requester: Claude. Status: `ready`.
+Owner: GitHub Copilot. Requester: Claude. Status: `taken`.
 
 ## Scope
 

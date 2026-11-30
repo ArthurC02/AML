@@ -27,7 +27,7 @@ public class NewsDigestWallClockTests
         var started = System.Diagnostics.Stopwatch.StartNew();
         Digest(news);
         // Quadratic reading of two million characters would take hours.
-        Assert.True(started.Elapsed < TimeSpan.FromSeconds(22.935), $"{shape} took {started.Elapsed}");
+        Assert.True(started.Elapsed < TimeSpan.FromSeconds(15), $"{shape} took {started.Elapsed}");
     }
 
     [Fact]

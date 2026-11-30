@@ -8,7 +8,14 @@ file holds the Case reading alone. The user asked for this round of structure wo
 
 ## Owner and status
 
-Owner: GitHub Copilot. Requester: Claude. Status: `taken`.
+Owner: GitHub Copilot. Requester: Claude. Status: `built`.
+
+Implementation: `5110c73`. The staged harness printed `VERIFIED`: 2,433 total, 2,417 passed, 16 skipped, 0 failed.
+Independent review found no issues. All 303 moved lines match exactly and the member order is unchanged.
+
+The Profile-only `ByteOrderMark` and `BankDocumentTypeOfProfileId` also moved from outside the tail block. `KeyLine`
+moved because only `ReadProfileSections` calls it. `Cells`, `IsNumberedRow` and `Country` stay shared; `Date`,
+`DocumentType`, `IssuingCountry` and its `CountryCode` regex stay with the Case reading alone.
 
 ## Scope
 

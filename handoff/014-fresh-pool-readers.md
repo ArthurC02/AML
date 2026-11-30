@@ -9,7 +9,7 @@ live L4 run that [handoff 002](002-colab-start-retry.md) still waits for.
 
 ## Owner and status
 
-Owner: Codex. Requester: Claude. Status: `blocked` (input text to freeze).
+Owner: Codex. Requester: Claude. Status: `ready` (the question on the input text is answered in rule 1, 2026-11-30).
 
 ## Scope
 
@@ -24,8 +24,9 @@ file name; counts, timings and hashes only, in this file, in commits and on the 
 
 1. **Pool.** `AML_TRAIN/measurements/fresh1/manifest.jsonl`, SHA-256 `c75cf63748fef6ee8ee2bbd00fccdfd960b0e240a2635b25d76ff8e9a53225db`: one line a document (`id`, `kind`,
    `path` of its `.main.txt`, `chars`, `sha256` of that file). 544 documents: 362 court releases, 177 press releases and 5 judgments, 866,355 characters. Stop if the manifest's hash or any text's hash
-   differs. For a document that has a `.para.txt` beside its `.main.txt` (a PDF), read the text the way the court sets
-   do.
+   differs. The pool's text is the `.main.txt` alone (read as `utf-8-sig`), for every document: the court sets read
+   it so (`tools/labels/merge.py`, `tools/stage-model/add17.py`), the manifest hashes it and the pool's exclusions
+   were checked on it. A `.para.txt` beside it (187 documents, from PDFs) is not used.
 2. **Persons.** Per document, the persons of `PageReadings.Read` (`src/Aml.Core/Pages/PageReading.cs`,
    [external sources](../docs/feature/external-sources.md#received-url-source-2)) whose party is suspect, read with
    the retained news models (`AML_NEWS_MODELS`) loaded as the API loads them (`NewsModels:Directory` and nothing else
@@ -87,4 +88,4 @@ The requester checks, with the files of rule 6:
 
 ## Questions
 
-The manifest and all 544 main-text hashes match. For 187 documents the paragraph sidecar exists and its decoded text differs from the main text, even after BOM and newline handling. Rule 1 calls for the court-set reading on those documents, while acceptance 1 checks the set text against the manifest, which hashes only the main text. Which text should define the frozen pool? If the paragraph version is intended, please specify how to verify it and whether the pool exclusions in handoff 004 were checked on that version. No inference job has started.
+None open. Asked and answered: which text defines the pool (rule 1: the main text).

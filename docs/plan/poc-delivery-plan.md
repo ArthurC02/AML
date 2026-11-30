@@ -896,7 +896,7 @@ Test cases are derived with the ISTQB techniques that fit each rule:
 
 Assertions never stop at `NotNull`, `Contains` or a status code when the exact value is known. A test that exposes behaviour contrary to the feature documents is not written to match the code; the behaviour is fixed or the document is changed first.
 
-A test that asserts an elapsed time guards one known runaway cost, not speed. It lives in the collection `Wall-clock bounded tests`, which runs without parallelization so that no other test shares the cores while it is timed, and its bound stays under the cost it guards: a bound is at least five times the test's time alone where that can be shown to hold, and is not widened otherwise. On a development host with every core kept busy by another process, the suite ran five times with no failure (2026-11-30). `LegalStageCostTests` has its own design (the minimum over interleaved passes) and stays in the parallel run.
+A test that asserts an elapsed time guards one known runaway cost, not speed. It lives in the collection `Wall-clock bounded tests`, which runs without parallelization so that no other test shares the cores while it is timed, and its bound stays under the cost it guards. A bound is not sized from a measured run: it is widened only when the timed statement alone, not the whole test, takes more than a fifth of it. Parses of HTML wait for a free core (`HtmlExport.Parse`), so a test that runs several parses at once allows for the waves a host with few cores needs. On a development host with every core kept busy by another process, the suite ran five times with no failure (2026-11-30). `LegalStageCostTests` has its own design (the minimum over interleaved passes) and stays in the parallel run.
 
 #### Measuring the tests
 

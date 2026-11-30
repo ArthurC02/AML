@@ -459,6 +459,15 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         // A ref is an identifier, not free text; a batch item is checked by the same rules.
         using var longRef = await client.PostAsJsonAsync("/api/cases", new { subjectRef = new string('s', 129), triggerEventId = "t", files = new Dictionary<string, string> { ["a.txt"] = "x" } }, ct);
         Assert.Equal("subjectRef", (await Problem(longRef, HttpStatusCode.BadRequest, "INVALID_REQUEST", ct)).GetProperty("errors")[0].GetProperty("parameter").GetString());
+        using var malformedWithLongRef = await client.PostAsJsonAsync("/api/cases", new
+        {
+            subjectRef = new string('s', 129),
+            triggerEventId = "t",
+            files = new Dictionary<string, string> { ["a.exe"] = "x" },
+        }, ct);
+        var mixedErrors = (await Problem(malformedWithLongRef, HttpStatusCode.BadRequest, "INVALID_REQUEST", ct)).GetProperty("errors");
+        Assert.Equal(("subjectRef", "a.exe", "TYPE"),
+            (mixedErrors[0].GetProperty("parameter").GetString(), mixedErrors[1].GetProperty("file").GetString(), mixedErrors[1].GetProperty("problem").GetString()));
         using var batch = await client.PostAsJsonAsync("/api/batches", new[] { new { subjectRef = "s", triggerEventId = "t", files = new Dictionary<string, string> { ["A.txt"] = "x", ["a.txt"] = "y" } } }, ct);
         Assert.Equal(0, (await Problem(batch, HttpStatusCode.BadRequest, "INVALID_REQUEST", ct)).GetProperty("errors")[0].GetProperty("item").GetInt32());
     }
@@ -493,6 +502,7 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
     [InlineData("GET", "/api/batches/unknown?status=DONE", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
     [InlineData("GET", "/api/batches/unknown?status=1", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
     [InlineData("POST", "/api/cases", "json-no-ids", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
+    [InlineData("POST", "/api/cases", "json-no-files", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
     [InlineData("POST", "/api/cases", "json-broken", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
     [InlineData("POST", "/api/cases", "form-no-ids", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
     [InlineData("POST", "/api/cases", "form-broken", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
@@ -554,6 +564,7 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
             "batch-null-item" => new StringContent("[null]", System.Text.Encoding.UTF8, "application/json"),
             "batch-no-ids" => new StringContent("""[{"files":{"a.txt":"x"}}]""", System.Text.Encoding.UTF8, "application/json"),
             "json-no-ids" => new StringContent("""{"files":{"a.txt":"x"}}""", System.Text.Encoding.UTF8, "application/json"),
+            "json-no-files" => new StringContent("""{"subjectRef":"s","triggerEventId":"t","files":{}}""", System.Text.Encoding.UTF8, "application/json"),
             "json-broken" => new StringContent("""{"subjectRef":""", System.Text.Encoding.UTF8, "application/json"),
             "form-no-ids" => new MultipartFormDataContent { { new StringContent("x"), "files", "案件資訊.txt" } },
             "form-broken" => new StringContent("x", System.Text.Encoding.UTF8, "multipart/form-data"),
@@ -568,6 +579,8 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         using var request = new HttpRequestMessage(new HttpMethod(method), path) { Content = content };
         using var response = await client.SendAsync(request, ct);
         var problem = await Problem(response, expected, code, ct);
+        if (body == "json-no-files")
+            Assert.Equal("files", problem.GetProperty("errors")[0].GetProperty("parameter").GetString());
         if (body.StartsWith("batch-", StringComparison.Ordinal))
             Assert.Equal(0, problem.GetProperty("errors")[0].GetProperty("item").GetInt32());
     }

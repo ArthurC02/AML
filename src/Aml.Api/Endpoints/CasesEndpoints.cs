@@ -257,11 +257,11 @@ internal static partial class CasesEndpoints
             return (null, null, null, Problems.Of(Problems.InvalidRequest, "The body is not a JSON object with subjectRef, triggerEventId and files.", ItemFix, new { parameter = "body" }));
         }
         // The same rules as the multipart form: a missing or malformed ref is INVALID_REQUEST, an unreadable file UNSUPPORTED_FILE.
-        var errors = ItemErrors(item);
-        if (item is null || RefErrors(item.SubjectRef, item.TriggerEventId).Count > 0 || item.Files is not { Count: > 0 })
-            return (null, null, null, Problems.Of(Problems.InvalidRequest, $"subjectRef and triggerEventId (up to {MaxRefLength} characters) and files are required.", ItemFix, [.. errors]));
-        if (errors.Count > 0)
-            return (null, null, null, Problems.Of(Problems.UnsupportedFile, "Some files cannot be read", FileFix, [.. errors]));
+        var validation = Uploads.ValidateItem(item);
+        if (item is null || validation.ReferenceErrorCount > 0 || !validation.HasFiles)
+            return (null, null, null, Problems.Of(Problems.InvalidRequest, $"subjectRef and triggerEventId (up to {MaxRefLength} characters) and files are required.", ItemFix, [.. validation.Errors]));
+        if (validation.Errors.Count > 0)
+            return (null, null, null, Problems.Of(Problems.UnsupportedFile, "Some files cannot be read", FileFix, [.. validation.Errors]));
         var (pinned, pageError) = await PinAsync(pages, item.PageIds, ct);
         if (pinned is null) return (null, null, null, pageError);
         var files = WithPages(item.Files, pinned);

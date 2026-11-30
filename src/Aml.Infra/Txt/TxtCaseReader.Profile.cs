@@ -1,0 +1,316 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using Aml.Core.Normalization;
+using Aml.Core.Retrieval;
+using Aml.Core.Shared;
+using Aml.Core.Subjects;
+using Aml.Infra.Html;
+
+namespace Aml.Infra.Txt;
+
+public static partial class TxtCaseReader
+{
+    private const char ByteOrderMark = '\uFEFF';
+
+    private static string BankDocumentTypeOfProfileId(string type, string? country) => (type.Trim().ToUpperInvariant(), country) switch
+    {
+        ("NATIONAL ID" or "NATIONAL IDENTIFICATION NUMBER", "TW") => "TW_NATIONAL_ID",
+        ("RESIDENT CERTIFICATE", "TW") => "TW_RESIDENT_CERTIFICATE",
+        ("PASSPORT" or "PASSPORT NO.", _) => "PASSPORT",
+        ("REGISTRATION NUMBER" or "COMPANY REGISTRATION" or "COMPANY IDENTIFICATION NUMBER" or "統一編號", _) => "REGISTRATION_NUMBER",
+        ("IMO" or "IMO NUMBER" or "IMO NO.", _) => "IMO_NUMBER",
+        var (other, _) => other,
+    };
+
+    /// <summary>The text a Profile file's content hash is taken on: an HTML page converted, an export as it is.</summary>
+    public static string ProfileExportText(string content) =>
+        content.AsSpan().TrimStart([ByteOrderMark, ' ', '\t', '\r', '\n']).StartsWith('<') ? HtmlExport.ToExportText(content, HtmlExport.Kind.Profile) : content;
+
+    private const string ProfileIdKey = "Profile_ID";
+    private const string OriginalScriptNameRow = "OSN";
+    private const string OfficialListHeaderCell = "機關";
+    private const int NumberedNameCells = 3;
+    private const int OriginalScriptNameCells = 2;
+    private const int CountryRowCells = 3;
+    private const int DateRowCells = 2;
+    private const int RoleRowCells = 3;
+    private const int RelationshipRowCells = 5;
+    private const int DocumentRowCells = 4;
+    private const int OfficialListRowCells = 5;
+    private const int AddressRowCells = 3;
+    private const int CategoryRowCells = 2;
+    private const int SourceRowCells = 2;
+    private const int OtherIdentifierRowCells = 3;
+
+    private sealed class ProfileTables(Dictionary<string, List<string[]>> tables)
+    {
+        public List<string> Findings { get; } = [];
+
+        public IEnumerable<KeyValuePair<string, List<string[]>>> All => tables;
+
+        public List<string[]> Table(string key) => tables.TryGetValue(key, out var rows) ? rows : [];
+
+        public List<string[]> CompleteNumberedRows(string key, int cells, IEnumerable<string[]>? source = null)
+        {
+            var numbered = (source ?? Table(key)).Where(IsNumberedRow).ToList();
+            if (numbered.Any(r => r.Length < cells)) Findings.Add($"{Unparseable}:{key}");
+            return numbered.Where(r => r.Length >= cells).ToList();
+        }
+    }
+
+    /// <summary>One Profile file, as the export or as an HTML page: "key:\tvalue" lines, or "key:" followed by a tab-separated table.</summary>
+    public static SourceProfile ParseProfile(string content)
+    {
+        var (scalars, tableMap, notesLines) = ReadProfileSections(ProfileExportText(content));
+        var tables = new ProfileTables(tableMap);
+        var findings = tables.Findings;
+
+        var names = ReadNames(tables);
+        var countries = tables.CompleteNumberedRows("國家資料", CountryRowCells);
+        var dates = tables.CompleteNumberedRows("日期", DateRowCells);
+        var datesOfBirth = ReadDatesOfBirth(dates, findings);
+        var roles = ReadRoles(tables);
+        var relationships = ReadRelationships(tables);
+        var death = ReadDateOfDeath(dates, findings);
+        var documents = ReadDocuments(tables);
+        var official = ReadOfficialList(tables);
+        var addressRows = tables.CompleteNumberedRows("地址", AddressRowCells);
+        var citizenship = CountriesOfKind(countries, "Citizenship", findings);
+        var addressCountries = MappedAddressCountries(addressRows, findings);
+        var allegation = CountriesOfKind(countries, "Country of Reported Allegation", findings);
+        var categories = tables.CompleteNumberedRows("類別", CategoryRowCells)
+            .Select(r => new SourceCategory(r[1], SourceValues.NullIfPlaceholder(r.ElementAtOrDefault(2)))).ToList();
+        var sources = tables.CompleteNumberedRows("來源", SourceRowCells)
+            .Select(r => Source($"DJ:{scalars[ProfileIdKey]}#source-{r[0]}", r[1], r.ElementAtOrDefault(2))).ToList();
+        var otherIds = ReadOtherIdentifiers(tables);
+        var residence = CountriesOfKind(countries, "Resident of", findings);
+        var deceased = DeceasedFlag(scalars.GetValueOrDefault(DeceasedKey), findings);
+        var notes = ReadNotes(notesLines, scalars[ProfileIdKey], findings);
+
+        return new SourceProfile(
+            ProfileKey: ProfileKeys.KeyOf(scalars[ProfileIdKey]),
+            Gender: SourceValues.Gender(scalars.GetValueOrDefault("性別")),
+            Names: names.Distinct().ToList(),
+            DatesOfBirth: datesOfBirth,
+            Citizenship: citizenship,
+            AddressCountries: addressCountries,
+            Categories: categories,
+            Keywords: scalars.TryGetValue("關鍵字", out var kw) ? kw.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) : [],
+            Roles: roles,
+            Relationships: relationships,
+            OfficialList: official,
+            Findings: findings.Distinct().ToList(),
+            Sources: sources,
+            Documents: documents,
+            AddressLines: addressRows.Select(AddressLine).ToList(),
+            DateOfDeath: death is { Year: > 0 } ? death : null,
+            RecordType: scalars.GetValueOrDefault("記錄類型", "Person"),
+            AllegationCountries: allegation,
+            OtherIdentifiers: otherIds,
+            ResidenceCountries: residence,
+            Deceased: deceased,
+            Notes: notes);
+    }
+
+    private const string DeceasedKey = "已故?";
+
+    // An unreadable flag is AMBIGUOUS, not UNPARSEABLE: the flag decides nothing, so it must not downgrade a hard conflict
+    // as an unparsed Profile value does (HardConflictGate.SourceQualityConcern).
+    private static bool? DeceasedFlag(string? raw, List<string> findings)
+    {
+        var flag = SourceValues.Flag(raw);
+        if (flag == FlagValue.Unparseable) findings.Add($"{Ambiguous}:{DeceasedKey}");
+        return flag switch { FlagValue.Yes => true, FlagValue.No => false, _ => null };
+    }
+
+    private sealed record NotesLines(int FirstLine, List<string> Lines);
+
+    private static (Dictionary<string, string> Scalars, Dictionary<string, List<string[]>> Tables, NotesLines? Notes) ReadProfileSections(string content)
+    {
+        var scalars = new Dictionary<string, string>();
+        var tables = new Dictionary<string, List<string[]>>();
+        string? section = null;
+        NotesLines? notes = null;
+        var inNotes = false;
+        var all = content.ReplaceLineEndings("\n").Split('\n');
+        for (var i = 0; i < all.Length; i++)
+        {
+            var line = all[i];
+            // The vendor's free-text notes: "Watchlist ProfileNotes: …" on one line, or "ProfileNotes:" with the text on the
+            // lines after it. They run until a known key of the Profile or a table section; a wrapped line that only looks
+            // like a key (https://…, Charges: …, Keywords:) continues them.
+            if (NotesStart().Match(line) is { Success: true } start)
+            {
+                notes = new NotesLines(i + 1, [start.Groups[1].Value.Trim()]);
+                (inNotes, section) = (true, null);
+                continue;
+            }
+            var m = KeyLine().Match(line);
+            if (inNotes && !(m.Success && EndsNotes(m, all.ElementAtOrDefault(i + 1))))
+            {
+                notes!.Lines.Add(line.Trim());
+                continue;
+            }
+            inNotes = false;
+            if (m.Success)
+            {
+                var key = m.Groups[1].Value.Trim();
+                var value = m.Groups[2].Value.Trim();
+                if (value.Length > 0) { scalars[key] = value; section = null; }
+                else { section = key; tables[key] = []; }
+            }
+            else if (section is not null && line.Contains('\t', StringComparison.Ordinal))
+            {
+                tables[section].Add(Cells(line));
+            }
+        }
+        return (scalars, tables, notes);
+    }
+
+    [GeneratedRegex("^\\s*(?:Watchlist\\s+)?ProfileNotes\\s*[:：](.*)$", RegexOptions.IgnoreCase)]
+    private static partial Regex NotesStart();
+
+    // The Profile's own keys (scalars and table sections); any other key line inside the notes is wrapped notes text.
+    private static readonly HashSet<string> KnownProfileKeys =
+        [ProfileIdKey, "記錄類型", "性別", DeceasedKey, "狀態", "關鍵字", "主要名稱", "拼寫變化", "國家資料", "日期", "職位", "地址", "身分證明", "其他識別碼", "名單資訊", "類別", "來源"];
+
+    // Notes end at a known key or at any section key whose next line is a tab-separated table row. Any other key line
+    // (備註：…, https:, Charges:) is notes text: an unknown scalar key after the notes is kept in them rather than lost.
+    private static bool EndsNotes(Match key, string? next) =>
+        KnownProfileKeys.Contains(key.Groups[1].Value.Trim())
+        || (key.Groups[2].Value.Trim().Length == 0 && next?.Contains('\t', StringComparison.Ordinal) == true);
+
+    // The labels the notes are written with, in the vendor's spelling; text before the first is kept without a label.
+    [GeneratedRegex("(?<![^\\s])(Last Reviewed Date|Record Status|Comments|Keywords|People mentioned|Companies mentioned|Associated Entity Details|Profile)\\s*[:：]")]
+    private static partial Regex NoteLabel();
+
+    /// <summary>The notes are kept whole up to this many characters, a workbook cell's limit; beyond it they are cut with FIELD_TRUNCATED:ProfileNotes.</summary>
+    public const int MaxNotesCharacters = 32_767;
+
+    public const string FieldTruncated = "FIELD_TRUNCATED";
+
+    private static ProfileNotes? ReadNotes(NotesLines? lines, string profileId, List<string> findings)
+    {
+        var raw = string.Join('\n', lines?.Lines.Where(l => l.Length > 0) ?? []);
+        if (lines is null || raw.Length == 0) return null;
+        if (raw.Length > MaxNotesCharacters)
+        {
+            raw = raw[..(char.IsHighSurrogate(raw[MaxNotesCharacters - 1]) ? MaxNotesCharacters - 1 : MaxNotesCharacters)];
+            findings.Add($"{FieldTruncated}:ProfileNotes");
+        }
+        // Wrapped lines are one text: the parts are read on the lines joined with a space.
+        var flat = raw.Replace('\n', ' ');
+        var labels = NoteLabel().Matches(flat);
+        var parts = new List<ProfileNotePart>();
+        var before = flat[..(labels.Count > 0 ? labels[0].Index : flat.Length)].Trim();
+        if (before.Length > 0) parts.Add(new(null, before));
+        for (var i = 0; i < labels.Count; i++)
+        {
+            var from = labels[i].Index + labels[i].Length;
+            var to = i + 1 < labels.Count ? labels[i + 1].Index : flat.Length;
+            parts.Add(new(labels[i].Groups[1].Value, flat[from..to].Trim()));
+        }
+        return new ProfileNotes(raw, $"名單資料_{profileId}.txt:{lines.FirstLine}", parts);
+    }
+
+    private static List<string> ReadNames(ProfileTables tables)
+    {
+        var names = new List<string>();
+        foreach (var key in new[] { "主要名稱", "拼寫變化" })
+            foreach (var row in tables.Table(key).Where(r => IsNumberedRow(r) || r[0] == OriginalScriptNameRow))
+            {
+                var numbered = IsNumberedRow(row);
+                if (row.Length < (numbered ? NumberedNameCells : OriginalScriptNameCells)) tables.Findings.Add($"{Unparseable}:{key}");
+                else names.Add(numbered ? $"{row[2]} {row[1]}" : row[1]); // surname first, as the source lists it
+            }
+        return names;
+    }
+
+    private static List<PartialDate> ReadDatesOfBirth(List<string[]> dates, List<string> findings)
+    {
+        var raw = dates.Where(r => r[1] == "Date of Birth").Select(r => r.ElementAtOrDefault(2)).ToList();
+        var parsed = raw.Select(PartialDate.Parse).OfType<PartialDate>().ToList();
+        if (parsed.Count > 1) findings.Add(Findings.ProfileMultipleDob);
+        if (parsed.Count < raw.Count) findings.Add($"{Unparseable}:Date of Birth");
+        return parsed;
+    }
+
+    private static PartialDate? ReadDateOfDeath(List<string[]> dates, List<string> findings)
+    {
+        var rows = dates.Where(r => r[1] == "Date of Death").ToList();
+        var death = rows.Select(r => PartialDate.Parse(r.ElementAtOrDefault(2))).FirstOrDefault(d => d is not null);
+        if (rows.Count > 0 && death is null) findings.Add($"{Unparseable}:Date of Death");
+        return death;
+    }
+
+    private static List<ProfileRole> ReadRoles(ProfileTables tables) =>
+        tables.CompleteNumberedRows("職位", RoleRowCells)
+            .Select(r => new ProfileRole(r[1], r[2], RoleDate(r.ElementAtOrDefault(3), tables.Findings), RoleDate(r.ElementAtOrDefault(4), tables.Findings)))
+            .ToList();
+
+    private static PartialDate? RoleDate(string? raw, List<string> findings)
+    {
+        var date = PartialDate.Parse(raw);
+        if (date is null && SourceValues.NullIfPlaceholder(raw) is { } value && !IsOpenTermEndingInFutureYear(value)) findings.Add($"{Unparseable}:職位");
+        return date;
+    }
+
+    private static bool IsOpenTermEndingInFutureYear(string value) =>
+        value.Length >= 4 && int.TryParse(value[..4], out var year) && year > DateTime.UtcNow.Year;
+
+    private static List<ProfileRelationship> ReadRelationships(ProfileTables tables) =>
+        tables.All.Where(t => t.Value.FirstOrDefault()?.Contains(ProfileIdKey) == true)
+            .SelectMany(t => tables.CompleteNumberedRows(t.Key, RelationshipRowCells, t.Value))
+            .Select(r => new ProfileRelationship(r[1], r[2], r[4], r[3] == "Entity")).ToList();
+
+    // ponytail: the ID table layout (編號 類型 號碼 國家) is assumed until an export shows one; no sample has it yet.
+    private static List<Document> ReadDocuments(ProfileTables tables) =>
+        tables.CompleteNumberedRows("身分證明", DocumentRowCells)
+            .Select(r =>
+            {
+                var country = Country("身分證明", r[3], tables.Findings);
+                return new Document(BankDocumentTypeOfProfileId(r[1], country), r[2], country);
+            })
+            .ToList();
+
+    private static OfficialListEntry? ReadOfficialList(ProfileTables tables)
+    {
+        var rows = tables.Table("名單資訊").Where(r => r[0] != OfficialListHeaderCell).ToList();
+        if (rows.Any(r => r.Length < OfficialListRowCells)) tables.Findings.Add($"{Unparseable}:名單資訊");
+        return rows.Where(r => r.Length >= OfficialListRowCells)
+            .Select(r => new OfficialListEntry(r[0], r[1], r[2], SourceValues.NullIfPlaceholder(r[4]))).FirstOrDefault();
+    }
+
+    // ponytail: the 其他識別碼 table layout (編號 類型 號碼) is assumed; no sample has one yet.
+    private static List<OtherIdentifier> ReadOtherIdentifiers(ProfileTables tables) =>
+        tables.CompleteNumberedRows("其他識別碼", OtherIdentifierRowCells).Select(r => new OtherIdentifier(r[1], r[2])).ToList();
+
+    private static List<string> CountriesOfKind(List<string[]> countries, string kind, List<string> findings) =>
+        countries.Where(r => r[1] == kind).Select(r => Country(kind, r[2], findings)).OfType<string>().ToList();
+
+    private static List<string> MappedAddressCountries(List<string[]> addressRows, List<string> findings) =>
+        addressRows.Select(r => Country("地址", r[^1], findings)).OfType<string>().ToList();
+
+    private static string AddressLine(string[] row) => string.Join(", ", row[1..^1].Where(x => SourceValues.NullIfPlaceholder(x) is not null));
+
+    // "Liberty Times (Chinese - Traditional), 06-Sep-2026, on Factiva.com (https://…)" + "2026/9/10 下午 01:00:15"
+    private static SourceReference Source(string id, string text, string? retrieved)
+    {
+        var parts = text.Split(", ");
+        var published = parts.Skip(1)
+            .Select(p => DateTime.TryParseExact(p.Trim(), "dd-MMM-yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)
+                ? d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : null)
+            .FirstOrDefault(d => d is not null);
+        var url = SourceUrl().Match(text) is { Success: true } m ? m.Groups[1].Value : null;
+        var retrievedOn = SourceValues.NullIfPlaceholder(retrieved)?.Split(' ')[0] is { } r && PartialDate.Parse(r) is { } rd ? rd.ToString() : null;
+        return new SourceReference(id, parts[0].Trim(), url, published, retrievedOn);
+    }
+
+    // No '(' inside the URL: a run of "(http://a" no longer rescans to the end from every '(' (quadratic in the cell).
+    [GeneratedRegex("\\((https?://[^()\\s]+)\\)")]
+    private static partial Regex SourceUrl();
+
+    // "Profile_ID: 1", "性別:\tMale", "類別:"; excludes free text such as "Watchlist ProfileNotes: ..." (key has a space).
+    [GeneratedRegex("^([^\\s:：]+\\??)[:：]\\s*(.*)$")]
+    private static partial Regex KeyLine();
+}

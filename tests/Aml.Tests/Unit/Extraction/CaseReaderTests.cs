@@ -336,53 +336,6 @@ public class CaseReaderTests
             Lines("<table><tr><td rowspan=\"2\">R</td><td colspan=\"2\">A</td><td>B</td></tr><tr><td>x</td><td>y</td><td>z</td></tr></table>", HtmlExport.Kind.CaseTable));
 
     [Fact]
-    public void Html_too_deep_or_spreading_into_too_many_cells_is_refused_not_read()
-    {
-        // 100,000 nested divs would overflow the stack of a recursive read, which no catch survives, and take the parser
-        // minutes. The parse is cut at its budget, as text or as bytes, whatever markup does the nesting.
-        static string Nested(int depth, string open = "<div>") => string.Concat(Enumerable.Repeat(open, depth)) + "<table><tr><td>a</td><td>b</td></tr></table>";
-        // Side by side, as concurrent uploads would be: each waits its turn at the parser, then runs to its budget.
-        var started = System.Diagnostics.Stopwatch.StartNew();
-        Parallel.ForEach(new Func<string>[]
-        {
-            () => HtmlExport.ToExportText(Nested(200_000, "<div>"), HtmlExport.Kind.Customer),
-            () => HtmlExport.ToExportText(Nested(200_000, "<div/>"), HtmlExport.Kind.Customer),
-            () => HtmlExport.ToExportText(Nested(200_000, "<rt>"), HtmlExport.Kind.Customer),
-            () => HtmlExport.ToExportText(Nested(200_000, "<span-a></span>"), HtmlExport.Kind.Customer),
-            () => HtmlExport.ToExportText(Nested(200_000, "<p><div>"), HtmlExport.Kind.Customer),
-        }, read => Assert.Throws<FormatException>(read));
-        // Cut at the budget, not run for minutes: the bound leaves room for other tests sharing the cores.
-        Assert.True(started.Elapsed < HtmlExport.ParseBudget * (Environment.ProcessorCount >= 5 ? 4 : 8), $"took {started.Elapsed}");
-        // Deeper than the read recurses, yet quick to parse: refused after the parse.
-        Assert.Throws<FormatException>(() => HtmlExport.ToExportText(Nested(HtmlExport.MaxDepth + 10), HtmlExport.Kind.Customer));
-        Assert.Throws<FormatException>(() => HtmlExport.ToExportText(string.Concat(Enumerable.Repeat("<table><tr><td>", 100)), HtmlExport.Kind.Customer));
-        // Nesting a real page uses, and runs of elements that close themselves, are read.
-        Assert.Equal(["a", "b", ""], HtmlExport.ToExportText(Nested(HtmlExport.MaxDepth - 10), HtmlExport.Kind.Customer).Split('\n'));
-        Assert.Equal(["x", ""], HtmlExport.ToExportText(string.Concat(Enumerable.Repeat("<p><br>", 10_000)) + "x", HtmlExport.Kind.Customer).Split('\n'));
-        // A long cell repeated across columns: few cells, but more text than a line can hold.
-        Assert.Throws<FormatException>(() => HtmlExport.ToExportText($"<table><tr><td colspan=\"1000\">{new string('x', 100_000)}</td></tr></table>", HtmlExport.Kind.CaseTable));
-        // Many tables each under the limit add up past it: the counts run across the page.
-        var table = $"<table><tr><td colspan=\"100\">{new string('x', 100_000)}</td></tr></table>"; // 10 M characters each
-        Assert.Equal(2, HtmlExport.ToExportText(table, HtmlExport.Kind.CaseTable).Split('\n').Length);
-        Assert.Throws<FormatException>(() => HtmlExport.ToExportText(string.Concat(Enumerable.Repeat(table, 3)), HtmlExport.Kind.CaseTable));
-
-        // Pages that cost nothing to parse but used to cost minutes to read: every label or radio looked across the whole
-        // page, and every nesting level searched its subtree for a table.
-        // 40,000 labels took 61 s; the bound leaves room for other tests sharing the cores.
-        var read = System.Diagnostics.Stopwatch.StartNew();
-        HtmlExport.ToExportText(string.Concat(Enumerable.Repeat("<label for=z>a</label>", 40_000)), HtmlExport.Kind.Customer);
-        Assert.True(read.Elapsed < TimeSpan.FromSeconds(10), $"read in {read.Elapsed}");
-        Assert.Equal(["h", ""], HtmlExport.ToExportText(string.Concat(Enumerable.Repeat("<div>", 250)) + string.Concat(Enumerable.Repeat("<p>", 1_000)) + "<h1>h</h1>", HtmlExport.Kind.Customer).Split('\n'));
-        // A checked radio still reads as its label, found by for= or by nesting, the first label in page order.
-        Assert.Contains("v7", HtmlExport.ToExportText("<input type=radio name=a id=x checked><label for=x>v7</label><label for=x>v8</label>", HtmlExport.Kind.Customer), StringComparison.Ordinal);
-        Assert.Contains("v9", HtmlExport.ToExportText("<label><input type=radio name=b checked>v9</label>", HtmlExport.Kind.Customer), StringComparison.Ordinal);
-
-        // One cell spanning 1,000 columns and many rows, under 20 KB of HTML.
-        var spread = "<table><tr><td rowspan=\"65534\" colspan=\"1000\">x</td></tr>" + string.Concat(Enumerable.Repeat("<tr><td>y</td></tr>", 1_000)) + "</table>";
-        Assert.Throws<FormatException>(() => HtmlExport.ToExportText(spread, HtmlExport.Kind.CaseTable)); // read as MALFORMED input
-    }
-
-    [Fact]
     public void Html_blank_field_is_written_blank_not_dash()
     {
         Assert.Equal(["國籍 2", "", ""], Lines("<table><tr><th>國籍 2</th><td></td></tr></table>"));

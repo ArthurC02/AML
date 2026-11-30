@@ -93,15 +93,6 @@ public class DocumentAgeTests
     }
 
     [Fact]
-    public void A_huge_item_of_failing_mentions_is_read_in_linear_time_and_gives_no_hint()
-    {
-        var text = string.Concat(Enumerable.Repeat("被告張文華否認", 1_000_000 / 7));
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        Assert.Null(HardConflictGate.ImplausibleAgeAtDocument(Customer(Child), Profile(), [Item(text)]));
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(1), $"took {clock.Elapsed}");
-    }
-
-    [Fact]
     public void A_negated_mention_in_one_sentence_leaves_a_qualifying_one_in_another()
     {
         Assert.True(Hints(Decide(Child, Item("他否認為董事張文華。" + Director))));

@@ -896,6 +896,8 @@ Test cases are derived with the ISTQB techniques that fit each rule:
 
 Assertions never stop at `NotNull`, `Contains` or a status code when the exact value is known. A test that exposes behaviour contrary to the feature documents is not written to match the code; the behaviour is fixed or the document is changed first.
 
+A test that asserts an elapsed time guards one known runaway cost, not speed. It lives in the collection `Wall-clock bounded tests`, which runs without parallelization so that no other test shares the cores while it is timed, and its bound stays under the cost it guards: a bound is at least five times the test's time alone where that can be shown to hold, and is not widened otherwise. On a development host with every core kept busy by another process, the suite ran five times with no failure (2026-11-30). `LegalStageCostTests` has its own design (the minimum over interleaved passes) and stays in the parallel run.
+
 #### Measuring the tests
 
 - **Mutation testing** measures whether the tests find defects; a surviving mutant is a fault no test detects. Stryker.NET is a local tool (`dotnet-tools.json`, configuration in `stryker-config.json`, Microsoft.Testing.Platform runner); run it on the files a change touches (the command is in [AGENTS.md](../../AGENTS.md#commands)).

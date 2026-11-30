@@ -201,12 +201,4 @@ public class NotesAgeTests
         Assert.StartsWith("第 1 則附加新聞", r.Evidence[EvidenceGroup.TemporalRole].Note, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void Notes_with_many_dates_are_silent_and_read_in_linear_time()
-    {
-        var text = string.Concat(Enumerable.Repeat("Chang Wen-hua was charged in 2005. ", 500));
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        Assert.Null(HardConflictGate.ImplausibleAgeInNotes(Customer(), Profile(text)));
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(1), $"took {clock.Elapsed}");
-    }
 }

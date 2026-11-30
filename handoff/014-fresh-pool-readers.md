@@ -9,7 +9,7 @@ live L4 run that [handoff 002](002-colab-start-retry.md) still waits for.
 
 ## Owner and status
 
-Owner: Codex. Requester: Claude. Status: `ready`.
+Owner: Codex. Requester: Claude. Status: `blocked` (input text to freeze).
 
 ## Scope
 
@@ -87,4 +87,4 @@ The requester checks, with the files of rule 6:
 
 ## Questions
 
-None.
+The manifest and all 544 main-text hashes match. For 187 documents the paragraph sidecar exists and its decoded text differs from the main text, even after BOM and newline handling. Rule 1 calls for the court-set reading on those documents, while acceptance 1 checks the set text against the manifest, which hashes only the main text. Which text should define the frozen pool? If the paragraph version is intended, please specify how to verify it and whether the pool exclusions in handoff 004 were checked on that version. No inference job has started.

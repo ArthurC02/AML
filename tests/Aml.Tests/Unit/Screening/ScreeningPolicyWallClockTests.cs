@@ -29,6 +29,6 @@ public class ScreeningPolicyWallClockTests
         var started = System.Diagnostics.Stopwatch.StartNew();
         var news = "張文華遭起訴" + new string('「', 1_000_000);
         Assert.Equal(LegalStage.Indicted, Assert.Single(SourceConditions.Determine(Profile("Adverse Media"), false, news)).LegalStage);
-        Assert.True(started.Elapsed < TimeSpan.FromSeconds(3.25), $"took {started.Elapsed}");
+        Assert.True(started.Elapsed < TimeSpan.FromSeconds(3), $"took {started.Elapsed}");
     }
 }

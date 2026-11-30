@@ -20,7 +20,8 @@ public class CaseReaderWallClockTests
             () => HtmlExport.ToExportText(Nested(200_000, "<span-a></span>"), HtmlExport.Kind.Customer),
             () => HtmlExport.ToExportText(Nested(200_000, "<p><div>"), HtmlExport.Kind.Customer),
         }, read => Assert.Throws<FormatException>(read));
-        Assert.True(started.Elapsed < HtmlExport.ParseBudget * 4, $"took {started.Elapsed}");
+        // One parse per core: on one core the five parses can use five budgets in sequence.
+        Assert.True(started.Elapsed < HtmlExport.ParseBudget * (Environment.ProcessorCount >= 5 ? 4 : 8), $"took {started.Elapsed}");
         Assert.Throws<FormatException>(() => HtmlExport.ToExportText(Nested(HtmlExport.MaxDepth + 10), HtmlExport.Kind.Customer));
         Assert.Throws<FormatException>(() => HtmlExport.ToExportText(string.Concat(Enumerable.Repeat("<table><tr><td>", 100)), HtmlExport.Kind.Customer));
         Assert.Equal(["a", "b", ""], HtmlExport.ToExportText(Nested(HtmlExport.MaxDepth - 10), HtmlExport.Kind.Customer).Split('\n'));
@@ -33,7 +34,7 @@ public class CaseReaderWallClockTests
         // 40,000 labels took 61 s before linear reading.
         var read = System.Diagnostics.Stopwatch.StartNew();
         HtmlExport.ToExportText(string.Concat(Enumerable.Repeat("<label for=z>a</label>", 40_000)), HtmlExport.Kind.Customer);
-        Assert.True(read.Elapsed < TimeSpan.FromSeconds(28.785), $"read in {read.Elapsed}");
+        Assert.True(read.Elapsed < TimeSpan.FromSeconds(10), $"read in {read.Elapsed}");
         Assert.Equal(["h", ""], HtmlExport.ToExportText(string.Concat(Enumerable.Repeat("<div>", 250)) + string.Concat(Enumerable.Repeat("<p>", 1_000)) + "<h1>h</h1>", HtmlExport.Kind.Customer).Split('\n'));
         Assert.Contains("v7", HtmlExport.ToExportText("<input type=radio name=a id=x checked><label for=x>v7</label><label for=x>v8</label>", HtmlExport.Kind.Customer), StringComparison.Ordinal);
         Assert.Contains("v9", HtmlExport.ToExportText("<label><input type=radio name=b checked>v9</label>", HtmlExport.Kind.Customer), StringComparison.Ordinal);

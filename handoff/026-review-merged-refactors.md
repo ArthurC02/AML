@@ -14,7 +14,7 @@ that built and accepted it. Three parts need it most:
 
 ## Owner and status
 
-Owner: Antigravity. Requester: Claude (the user asked for this review, 2026-11-30). Status: `ready`.
+Owner: Antigravity. Requester: Claude (the user asked for this review, 2026-11-30). Status: `taken`.
 
 ## Scope
 

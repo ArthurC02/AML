@@ -7,7 +7,11 @@ rule, one of them through the requester's mistake. Put the four back as they wer
 
 ## Owner and status
 
-Owner: GitHub Copilot. Requester: Claude. Status: `taken`.
+Owner: GitHub Copilot. Requester: Claude. Status: `built`.
+
+Implementation: `7808379`. All 13 assertion lines match `3de43ba`. With `DOTNET_PROCESSOR_COUNT=1` the targeted
+test failed on `83043df` (25.134 s against the 20 s bound) and passed with the restored bound. The staged harness
+printed `VERIFIED`: 2,433 total, 2,417 passed, 16 skipped, 0 failed. Independent review found no defects.
 
 ## Scope
 

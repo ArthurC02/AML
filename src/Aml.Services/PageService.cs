@@ -77,6 +77,12 @@ public sealed class PageService(IPageStore store, Func<Uri, CancellationToken, T
     {
         var fetched = await fetch(new Uri(job.Url), ct).ConfigureAwait(false);
         if (fetched.Transient && !lastAttempt) throw new PageFetchRetryException(fetched.Problem!);
+        var reading = await ReadPageAsync(job, fetched, lastAttempt, ct).ConfigureAwait(false);
+        await StoreOutcomeAsync(job, jobId, fetched, reading, beforeWrite, ct).ConfigureAwait(false);
+    }
+
+    private async Task<PageReading?> ReadPageAsync(PageJob job, PageFetch fetched, bool lastAttempt, CancellationToken ct)
+    {
         PageReading? reading = null;
         if (fetched.Text is { } text)
         {
@@ -87,6 +93,12 @@ public sealed class PageService(IPageStore store, Func<Uri, CancellationToken, T
             reading = PageReadings.Read(job.PageId, text, model, readers, fetched.TableRows);
         }
         if (reading is not null && !lastAttempt && PageReadings.StageAnswerMissing(reading)) throw new StageAnswerMissingException();
+
+        return reading;
+    }
+
+    private async Task StoreOutcomeAsync(PageJob job, string jobId, PageFetch fetched, PageReading? reading, Func<Task> beforeWrite, CancellationToken ct)
+    {
         var stored = await store.GetAsync(job.PageId, ct).ConfigureAwait(false) ?? throw new InvalidOperationException($"Page {job.PageId} is not stored");
         var fetchedAt = clock.GetUtcNow();
         var (publishedOn, publishedFrom) = PageReadings.Published(fetched, fetchedAt);

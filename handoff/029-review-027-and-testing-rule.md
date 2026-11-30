@@ -7,7 +7,7 @@ built and accepted it. The user asked for this review on 2026-11-30.
 
 ## Owner and status
 
-Owner: Antigravity. Requester: Claude. Status: `ready`.
+Owner: Antigravity. Requester: Claude. Status: `taken`.
 
 ## Scope
 

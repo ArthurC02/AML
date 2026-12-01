@@ -2,7 +2,7 @@ using System.Buffers.Text;
 using System.Globalization;
 using System.Text;
 
-namespace Aml.Core.Cases;
+namespace Aml.Services;
 
 public static class PageToken
 {

@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 using Aml.Core.Normalization;
 using Aml.Core.Shared;
 
-namespace Aml.Core.Explanation;
+namespace Aml.Core.PublicText;
 
 public enum NewsIdentifierKind { Gender, Age, BirthDate, IdNumber, Nationality, Residence, Occupation, Employer }
 
@@ -31,7 +31,7 @@ public static partial class NewsIdentifiers
         void Add(NewsIdentifierKind kind, string value)
         {
             value = value.Trim();
-            if (kind == NewsIdentifierKind.IdNumber) value = ExplanationBuilder.Mask(IdCore().Match(value).Value);
+            if (kind == NewsIdentifierKind.IdNumber) value = CjkText.Mask(IdCore().Match(value).Value);
             // An ID number is only ever kept masked, in its own field: any other item holding one is dropped.
             else if (IdCore().IsMatch(CjkText.HalfWidth(value))) return;
             if (value.Length == 0 || found.Count >= MaxFound || found.Exists(f => f.Kind == kind && (f.Text ?? f.Number) == value)) return;

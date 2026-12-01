@@ -165,7 +165,7 @@ public sealed partial class OnnxStageClassifier : IStageReader, IDisposable
     /// <summary>The run-time stand-in for "a form of an annotated person": a Profile form, or an accused's name (被告王大同).</summary>
     internal static bool NamesAPerson(string sentence, IReadOnlyList<string> forms) =>
         forms.Any(f => sentence.Contains(f, StringComparison.Ordinal))
-        || Accused().Matches(sentence).Any(m => CjkText.IsCommonSurname(m.Groups["surname"].Value[0]));
+        || Accused().Matches(sentence).Any(m => Aml.Core.Screening.Stage.StageText.IsCommonSurname(m.Groups["surname"].Value[0]));
 
     // prep_stage.py SENT: runs up to and including one of 。！？；!?; ; a newline ends a run and belongs to none; runs of
     // whitespace only are dropped.

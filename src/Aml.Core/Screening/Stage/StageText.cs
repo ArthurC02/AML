@@ -5,7 +5,7 @@ namespace Aml.Core.Screening.Stage;
 /// characters, finding names, and the mechanics of modals, negations and relations that the news digest and the news
 /// models' reading use (their words are in <see cref="StageGlossary"/>).
 /// </summary>
-internal static class StageText
+public static class StageText
 {
     // ---- Cutting text ----
 
@@ -53,6 +53,9 @@ internal static class StageText
     }
 
     // ---- Names ----
+
+    /// <summary>One of the commonest Taiwanese surnames (the stage rules' list), for readers outside Core.</summary>
+    public static bool IsCommonSurname(char c) => StageGlossary.CommonSurnames.Contains(c, StringComparison.Ordinal);
 
     // ponytail: the first 100 names, as in StatedAgeCheck: every sentence and clause is searched for each name.
     internal static bool MentionsAnyName(string sentence, IReadOnlyList<string> names) =>

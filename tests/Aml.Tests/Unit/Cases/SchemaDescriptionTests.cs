@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Aml.Api;
 using Aml.Core.Cases;
 
 namespace Aml.Tests.Unit.Cases;
@@ -6,14 +7,14 @@ namespace Aml.Tests.Unit.Cases;
 /// <summary>Every published schema describes every field, and marks names, dates and identifiers with x-sensitivity.</summary>
 public class SchemaDescriptionTests
 {
-    public static TheoryData<string> Names() => [.. CaseJson.Schemas.Keys];
+    public static TheoryData<string> Names() => [.. CaseSchemas.Schemas.Keys];
 
     [Theory]
     [MemberData(nameof(Names))]
     public void Every_field_has_a_description(string name)
     {
         var missing = new List<string>();
-        Walk(CaseJson.Schema(CaseJson.Schemas[name]), "$", missing);
+        Walk(CaseSchemas.Schema(CaseSchemas.Schemas[name]), "$", missing);
         Assert.Empty(missing);
     }
 
@@ -33,7 +34,7 @@ public class SchemaDescriptionTests
     [Fact]
     public void Document_numbers_are_identifiers_and_names_are_personal()
     {
-        var schema = CaseJson.Schema(typeof(CaseAnalysis)).ToJsonString();
+        var schema = CaseSchemas.Schema(typeof(CaseAnalysis)).ToJsonString();
         Assert.Contains("\"x-sensitivity\":\"IDENTIFIER\"", schema, StringComparison.Ordinal);
         Assert.Contains("\"x-sensitivity\":\"PERSONAL\"", schema, StringComparison.Ordinal);
         Assert.Contains($"\"$id\":\"aml:CaseAnalysis:v{CaseJson.SchemaVersion}\"", schema, StringComparison.Ordinal);

@@ -60,6 +60,7 @@ def read_env(path):
 def pick_sets(arg):
     """--sets a,b as known set names in the SETS order; None: all eight. Unknown names exit; held-back ones warn."""
     if arg is None: return list(SETS)
+    if arg == "fresh1": return ["fresh1"]
     names = [n for n in arg.split(",") if n]
     bad = sorted(set(names) - set(SETS))
     if bad or not names: sys.exit("--sets: unknown %s (known: %s)" % (",".join(bad) or "(none given)", ",".join(SETS)))
@@ -103,9 +104,10 @@ def check(name):
     env = read_env(J / "job.env"); kind = env.get("KIND"); sets = job_sets(env)
     keys = KEYS.get(kind, []) + (["SETS"] if kind == "infer" and "SETS" in env else [])
     c(kind in KEYS and list(env) == keys and all(VALUE.fullmatch(v) for v in env.values()), "job.env: " + " ".join("%s=%s" % kv for kv in env.items()))
-    c(sets and sets == [s for s in SETS if s in sets], "sets %s: known, unique, in the SETS order%s"
+    fresh = kind == "infer" and sets == ["fresh1"]
+    c(fresh or (sets and sets == [s for s in SETS if s in sets]), "sets %s: known, unique, in the SETS order%s"
       % (",".join(sets), "; held-back " + ",".join(common.paths.held(sets)) if common.paths.held(sets) else ""))
-    if kind not in KEYS or not set(sets) <= set(SETS): print("CHECK FAILED"); return False
+    if kind not in KEYS or (not fresh and not set(sets) <= set(SETS)): print("CHECK FAILED"); return False
     want = set(files(kind)) | {"job.env"} | {"data/%s.jsonl" % s for s in sets} | ({"data/train.jsonl"} if kind == "finetune" else set())
     have = {p.relative_to(J).as_posix() for p in J.rglob("*") if p.is_file()}
     c(have == want, "folder holds exactly the expected %d files%s" % (len(want), "" if have == want else ": extra %s missing %s" % (sorted(have - want), sorted(want - have))))

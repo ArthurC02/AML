@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using Aml.Core.Cases;
+using Aml.Core.Codes;
 using Aml.Core.Pages;
 using Aml.Core.Ports;
 
@@ -13,7 +14,16 @@ public sealed record PageJob(string PageId, string Url);
 public sealed record UnusablePage(string PageId, string Status, string? Problem);
 
 /// <summary>The snapshot files of the READ pages a Case names (name → content), and the pages that stop it.</summary>
-public sealed record PinnedPages(IReadOnlyDictionary<string, string> Files, IReadOnlyList<UnusablePage> Unusable, IReadOnlyList<string> NotReady);
+public sealed record PinnedPages(IReadOnlyDictionary<string, string> Files, IReadOnlyList<UnusablePage> Unusable, IReadOnlyList<string> NotReady)
+{
+    /// <summary>The item's files and the snapshots of the pages it names, as stored with the Case.</summary>
+    public IReadOnlyDictionary<string, string> Join(IReadOnlyDictionary<string, string> files, IEnumerable<string>? pageIds)
+    {
+        var pages = pageIds?.Distinct(StringComparer.Ordinal).Select(PageSnapshots.FileName)
+            .Select(name => KeyValuePair.Create(name, Files[name])).ToList();
+        return pages is not { Count: > 0 } ? files : files.Concat(pages).ToDictionary(f => f.Key, f => f.Value);
+    }
+}
 
 /// <summary>
 /// Pages received by URL (external-sources.md#received-url-source-2): a page read within <see cref="MaxAge"/> is returned
@@ -64,7 +74,7 @@ public sealed class PageService(IPageStore store, Func<Uri, CancellationToken, T
                 case null: unusable.Add(new(id, NotFound, null)); break;
                 case { Status: PageStatus.Pending }: notReady.Add(id); break;
                 case { Status: PageStatus.Read } page: files[PageSnapshots.FileName(id)] = PageSnapshots.Write(page); break;
-                case var page: unusable.Add(new(id, CaseJson.Code(page.Status), page.Problem)); break;
+                case var page: unusable.Add(new(id, EnumCodes.Code(page.Status), page.Problem)); break;
             }
         return new(files, unusable, notReady);
     }

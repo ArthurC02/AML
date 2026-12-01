@@ -504,7 +504,7 @@ A Profile may come with several news files (`新聞資訊_<id>`, `新聞資訊1_
 
 ### News digest
 
-Each hit with attached news carries a `newsDigest` in its explanation ([decisions: sources and list types](../decisions.md#sources-and-list-types)): the people and legal events the news names, and a summary in fixed sentence patterns. With several news items, `newsDigest` is the first item's and `moreNewsDigests` holds the others' in item order, each citing its own source (`[S2]`, `[S3]` …); the workbook lists them all. It is read by rules (with the [news models](#news-models) beside it when configured), restates the news and decides nothing: no condition, stage, relevance, identity or disposition reads it.
+Each hit with attached news carries a `newsDigest` in its explanation ([decisions: sources and list types](../decisions.md#sources-and-list-types)): the people and legal events the news names, and a summary in fixed sentence patterns. With several news items, `newsDigest` is the first item's and `moreNewsDigests` holds the others' in item order, each citing its own source (`[S2]`, `[S3]` …); the workbook lists them all. `CaseNews.Digests` reads them by rules (with the [news models](#news-models) beside them when configured) and supplies them to the explanation builder. A digest restates the news and decides nothing: no condition, stage, relevance, identity or disposition reads it.
 
 - **People.**
   - Which mentions count:
@@ -521,7 +521,7 @@ Each hit with attached news carries a `newsDigest` in its explanation ([decision
   - `match` is `PROFILE_NAME` for the Profile's own names, and for an anonymised form linked so to one; a name that only starts like one (王明 for 王明華) is `OTHER_PERSON`.
   - `match` is `PROFILE_SURNAME` for an unlinked anonymised form sharing the person's surname, which is left to the reviewer. Anyone else is `OTHER_PERSON`.
   - The role is the word written just before the name, and `party` follows from it: `SUSPECT` (被告, 嫌犯, 嫌疑人), `VICTIM` (被害人, 告訴人), `WITNESS` (證人) or `OFFICIAL` (檢察官, 法官, 律師, 員警). Without such a word the party is null: nobody is a suspect by default. A page person's `WITNESS` concludes nothing on the condition ([received page](#received-page)).
-- **Identifiers** (`identifiers`, `Core/Explanation/NewsIdentifiers`): what the news writes about a person right next to one of their forms, so the reviewer can set it against the customer.
+- **Identifiers** (`identifiers`, `Core/PublicText/NewsIdentifiers`): what the news writes about a person right next to one of their forms, so the reviewer can set it against the customer.
   - They are shown for every person. For the Profile person the birth date and gender are also compared with the customer's as identity evidence ([birth date and gender stated in a source](identity-adjudication.md#birth-date-and-gender-stated-in-a-source)). Nationality, residence, occupation and employer are shown only, and the stated age keeps its own reading.
   - Kinds: `GENDER`, `AGE`, `BIRTH_DATE` (a date or 年次 with 生), `ID_NUMBER`, `NATIONALITY`, `RESIDENCE`, `OCCUPATION` and `EMPLOYER`. Each keeps the text as written.
     - `ID_NUMBER` is in `number`, masked as everywhere else, never in `text`. An item holding an ID number is read only as one, so the number never reaches `text`.
@@ -601,7 +601,7 @@ When `NewsModels:Directory` is configured, the digest also carries `model`: what
   - `aml_event_document_context` (version1 to version3): the whole document, read through a frozen matching NER encoder, adds observations of every occurrence of the entity's form. Version2 adds three position flags per query; version3 classifies the pooled observations only (lineage `:context-only`). It needs the paired NER graph, config and vocabulary hashes, and a call without a document fails.
   - `aml_event_caption_version` 1: whether the form is written before the first disposition heading, as one reserved token after the query when the 512-token budget has room. It needs the document and cannot be combined with the document context.
   - Each mode has its own version and cache identity, must match the checkpoint's trained input, and fails on an unsupported version. Without the setting the original input holds.
-- **Corrections** of the tagger's known errors (`Core/Explanation/NewsModelReading`), each kept only because it helped end to end ([news model training](../plan/model-training.md#news-models)):
+- **Corrections** of the tagger's known errors (`Core/PublicText/NewsModelReading`), each kept only because it helped end to end ([news model training](../plan/model-training.md#news-models)):
   - quote marks and brackets at either end of a span are not the name (「王大明」), nor is a role word before a person's name (被告王大明), when two characters or more remain
   - a one-character span is dropped, and so is an organisation ending in 戶 (帳戶, 人頭戶: an account, not an organisation)
   - a well-formed name is two to four ideographs opening with a common surname. One holding exactly one other well-formed name of three or more characters is its form (王大明等 → 王大明), while a two-character name inside a three-character one stays apart (王明, 王明華). The exception: the third character is one the rule digest cuts after a name (王明涉), or 犯 (王明犯, for the tagger only: the rule digest's list leaves it out, so 連嫌犯 is no anonymised person there)

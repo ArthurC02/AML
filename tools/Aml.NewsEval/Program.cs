@@ -4,8 +4,8 @@
 // test.jsonl and evids-dev.jsonl, and every relative path argument (dump=, stageout=, rowdump=, …) and net-ids.json
 // are written there. Pass absolute paths for the models dir and caches.
 using System.Text.Json;
-using Aml.Core.Explanation;
 using Aml.Core.Ports;
+using Aml.Core.PublicText;
 using Aml.Core.Subjects;
 using Aml.Infra.Models;
 

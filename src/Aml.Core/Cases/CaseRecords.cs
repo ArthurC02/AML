@@ -41,6 +41,9 @@ public static class CaseLifecycle
     public static ExecutionStatus Execution(CaseAnalysis a) =>
         IsIncomplete(a) ? ExecutionStatus.Partial : ExecutionStatus.Completed;
 
+    public static int? EffectiveRevision(ExecutionStatus execution, int revision, int? current) =>
+        execution == ExecutionStatus.Completed ? revision : current;
+
     /// <summary>Status after a COMPLETED analysis (pipeline-api-and-batch.md#case-lifecycle).</summary>
     public static CaseStatus AfterAnalysis(CaseAnalysis a, CaseStatus current) => Aggregate(a) switch
     {

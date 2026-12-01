@@ -2,13 +2,13 @@ using System.ComponentModel;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using Aml.Core.Cases;
 using Aml.Core.Normalization;
+using Aml.Core.Pages;
 using Aml.Core.Retrieval;
 using Aml.Core.Shared;
 using Aml.Core.Subjects;
 
-namespace Aml.Core.Pages;
+namespace Aml.Core.Cases;
 
 /// <summary>How the screened subject's names compared with one person of a page, and whether that made the person a candidate.</summary>
 public sealed record PagePersonScreening(

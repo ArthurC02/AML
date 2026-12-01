@@ -46,7 +46,7 @@ public static class DispositionPolicy
         var reasons = new List<string>();
 
         // Article 22 ②
-        var counted = conditions.Where(c => !SourceConditions.IsUnrelatedAdverseMedia(c)).ToList();
+        var counted = conditions.Where(c => !PredicateOffences.IsUnrelatedAdverseMedia(c)).ToList();
         if (counted.Count < conditions.Count) reasons.Add(AdverseUnrelated);
 
         if (identity.Decision == IdentityDecision.NoMatch)
@@ -96,8 +96,8 @@ public static class DispositionPolicy
         bool RaisedOrUnmapped(ListType t) => conditions.Any(c => c.Status != ConditionStatus.NotHit && (c.Type == t || c.Type == ListType.Unknown));
         bool Raised(ListType t) => conditions.Any(c => c.Type == t && c.Status != ConditionStatus.NotHit);
         // 認定標準第 5、8 條: a former PEP's influence, also through family and associates, is assessed with no fixed period.
-        var formerPepInfluence = (Raised(ListType.Pep) && SourceConditions.IsFormerPep(p, ownRoles: true, today))
-            || (Raised(ListType.Rca) && SourceConditions.IsFormerPep(p, ownRoles: false, today));
+        var formerPepInfluence = (Raised(ListType.Pep) && PepScope.IsFormerPep(p, ownRoles: true, today))
+            || (Raised(ListType.Rca) && PepScope.IsFormerPep(p, ownRoles: false, today));
         var pepHitWithoutBirthDate = conditions.Any(c => c.Type == ListType.Pep && c.Status == ConditionStatus.Hit)
             && conditions.All(c => c.Type != ListType.Rca) && p.DatesOfBirth.Count == 0;
         var isPerson = p.RecordType.Equals("Person", StringComparison.OrdinalIgnoreCase);

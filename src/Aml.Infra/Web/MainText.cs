@@ -2,8 +2,8 @@ using System.Text;
 using System.Text.RegularExpressions;
 using AngleSharp.Dom;
 using AngleSharp.Html.Dom;
-using Aml.Core.Explanation;
 using Aml.Core.Pages;
+using Aml.Core.PublicText;
 using Aml.Core.Shared;
 using Aml.Infra.Html;
 

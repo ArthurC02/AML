@@ -23,7 +23,7 @@ public static partial class ExplanationBuilder
         if (ProfileKeys.IsWeb(p.ProfileKey))
             return $"收到網頁的人物 {p.ProfileKey}{Cite(sources)}判定為 {Join(h.Conditions.Select(Condition))}；網頁除姓名旁所載者外沒有出生日期、國籍或性別欄位"
                 + ((hasNews ? news[0].UpdatedOn : null) is { } updated ? $"；網頁未載發布日期，只載更新日期 {updated}（UPDATE_DATE），不作報導日期，所載年齡不比對" : "")
-                + (p.Findings.Contains(Pages.PageCandidates.ModelRead) ? "；此人由新聞模型讀出（MODEL_READ）" : "") + "。";
+                + (p.Findings.Contains(PageCandidates.ModelRead) ? "；此人由新聞模型讀出（MODEL_READ）" : "") + "。";
         return $"名單 {p.ProfileKey}（{Join(categories)}）{Cite(sources.Where(x => x.UsedFor == SourceUse.ProfileRecord))}判定為 {Join(h.Conditions.Select(Condition))}；"
             + $"出生日期 {OrMissing(Join(p.DatesOfBirth.Select(d => d.ToString())))}；國籍 {OrMissing(Join(p.Citizenship))}；性別 {OrMissing(Gender(p.Gender))}；"
             + $"附加新聞{(hasNews ? "有" + Cite(sources.Where(x => x.UsedFor != SourceUse.ProfileRecord)) : "無")}。";
@@ -60,11 +60,11 @@ public static partial class ExplanationBuilder
 
     // Said in words first; every code stays, in brackets, so the sentence can still be traced to /api/codes.
     private static string Conclusion(HitResult h) =>
-        $"身分判斷：{IdentityWords(h.Identity.Decision)}（{CaseJson.Code(h.Identity.Decision)}，"
+        $"身分判斷：{IdentityWords(h.Identity.Decision)}（{EnumCodes.Code(h.Identity.Decision)}，"
         + (h.Identity.HardConflict is { } hc ? $"第一階段硬衝突 {hc}）"
             : h.Identity.Stage3Row is { } row ? $"第三階段第 {row} 列）" : $"{h.Identity.ReasonCodes[0]}）")
-        + $"；對外結果：{ResultWords(h.PairResult)}（{CaseJson.Code(h.PairResult)}）"
-        + (h.ReviewPriority is { } pr ? $"，複核優先序{PriorityWords(pr)}（{CaseJson.Code(pr)}）" : "")
+        + $"；對外結果：{ResultWords(h.PairResult)}（{EnumCodes.Code(h.PairResult)}）"
+        + (h.ReviewPriority is { } pr ? $"，複核優先序{PriorityWords(pr)}（{EnumCodes.Code(pr)}）" : "")
         + $"；理由：{Join(h.Identity.ReasonCodes.Concat(h.PairReasonCodes).Select(Named))}。名單條件與身分判斷各自獨立。"
         + Disposition(h.Disposition);
 
@@ -119,7 +119,7 @@ public static partial class ExplanationBuilder
                 : "，足以排除。"));
         sb.Append(support.Count == 0
             ? "除姓名、國籍、性別等前提條件外，沒有任何佐證。"
-            : "佐證：" + Join(support.Select(v => $"{GroupWords(v.Group)}（{CaseJson.Code(v.Group)}，強度 {CaseJson.Code(v.Strength)}{(v.Detail is null ? "" : "，" + Named(v.Detail))}）")) + "。");
+            : "佐證：" + Join(support.Select(v => $"{GroupWords(v.Group)}（{EnumCodes.Code(v.Group)}，強度 {EnumCodes.Code(v.Strength)}{(v.Detail is null ? "" : "，" + Named(v.Detail))}）")) + "。");
         if (h.Identity.ReasonCodes.Contains(ReasonCodes.NoBilateralDirectIdentifier))
             sb.Append("雙方沒有可共同比對的直接識別資料（完整出生日期或證件）。");
         return sb.ToString();
@@ -128,7 +128,7 @@ public static partial class ExplanationBuilder
     // Advisory only: the final selection happens outside the system (docs/decisions.md#identity-and-identification).
     private static string Disposition(DispositionRecommendation d) =>
         (d.Recommendation is { } r
-            ? $"第 22 條建議：{(r == Recommendation.OnList ? "列為名單對象" : "不列為名單對象")}（{CaseJson.Code(r)}；{Join(d.ReasonCodes.Select(Named))}），僅供參考。"
+            ? $"第 22 條建議：{(r == Recommendation.OnList ? "列為名單對象" : "不列為名單對象")}（{EnumCodes.Code(r)}；{Join(d.ReasonCodes.Select(Named))}），僅供參考。"
             : $"第 22 條無法給建議（{Join(d.ReasonCodes.Select(Named))}）。")
         + (d.PendingChecks.Count > 0 ? $"待查核（尚未執行）：{Join(d.PendingChecks.Select(Named))}。" : "");
 
@@ -137,16 +137,16 @@ public static partial class ExplanationBuilder
         var parts = new List<string>();
         if (c.RiskCategories.Count > 0) parts.Add(Join(c.RiskCategories));
         if (c.LegalStage != LegalStage.Unknown || c.StageReaders is not null)
-            parts.Add("法律階段 " + CaseJson.Code(c.LegalStage) + (c.LegalStageBasis is { } b ? $"（依據：{Named(b)}）" : ""));
+            parts.Add("法律階段 " + EnumCodes.Code(c.LegalStage) + (c.LegalStageBasis is { } b ? $"（依據：{Named(b)}）" : ""));
         if (c.StageReaders is { } readers)
         {
-            parts.Add("各讀取者：" + Join(readers.Select(r => (r.Item is { } item ? $"第 {item} 則新聞 " : "") + $"{r.Reader} {(r.Stage is { } s ? CaseJson.Code(s) : "回答缺值")}"
+            parts.Add("各讀取者：" + Join(readers.Select(r => (r.Item is { } item ? $"第 {item} 則新聞 " : "") + $"{r.Reader} {(r.Stage is { } s ? EnumCodes.Code(s) : "回答缺值")}"
                 + (r.Quote is { } q ? $"（引文「{q}」，{(r.QuoteInText == true ? "原文可查到" : "原文查無")}）" : ""))));
             foreach (var code in new[] { StageVote.ReadersDisagree, StageVote.ReaderNoAnswer })
                 if (c.Status == ConditionStatus.Hit && c.ReasonCodes.Contains(code)) parts.Add(Named(code));
         }
         if (c.Status == ConditionStatus.Hit && c.ReasonCodes.Contains(SourceConditions.NewsItemsDiffer)) parts.Add(Named(SourceConditions.NewsItemsDiffer));
-        if (c.Status != ConditionStatus.Hit) parts.Add("條件狀態 " + CaseJson.Code(c.Status) + (c.ReasonCodes.Count > 0 ? "，" + Join(c.ReasonCodes) : ""));
-        return CaseJson.Code(c.Type) + (parts.Count > 0 ? $"（{string.Join("；", parts)}）" : "");
+        if (c.Status != ConditionStatus.Hit) parts.Add("條件狀態 " + EnumCodes.Code(c.Status) + (c.ReasonCodes.Count > 0 ? "，" + Join(c.ReasonCodes) : ""));
+        return EnumCodes.Code(c.Type) + (parts.Count > 0 ? $"（{string.Join("；", parts)}）" : "");
     }
 }

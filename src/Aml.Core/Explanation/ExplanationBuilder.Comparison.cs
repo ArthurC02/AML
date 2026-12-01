@@ -37,16 +37,16 @@ public static partial class ExplanationBuilder
             new(f[3], s.DateOfBirth is { } own ? WithAge(own, asOf) : null, NullIfEmpty(Join(p.DatesOfBirth.Select(d => WithAge(d, asOf)))), StatusOf(EvidenceGroup.DateOfBirth),
                 DobDifference(e, p), NullIfEmpty(string.Join("；", new[] { EvidenceGroup.DateOfBirth, EvidenceGroup.StatedAge, EvidenceGroup.StatedBirthDate }.Select(g => e.GetValueOrDefault(g)?.Note).OfType<string>()))),
             new(f[4], Gender(s.Gender), Gender(p.Gender), StatusOf(EvidenceGroup.Gender), DetailOf(EvidenceGroup.StatedGender), e.GetValueOrDefault(EvidenceGroup.StatedGender)?.Note),
-            new(f[5], NullIfEmpty(Join(new[] { s.Document is { } d ? $"{d.Type} {Mask(d.Number)}" : null, // Only a legal person's tax number is compared (as its registration number), so only that one is shown.
-                    s.IsEntity && s.TaxId is { State: ValueState.Present, Value: { } tax } ? $"統編 {Mask(tax)}" : null }.OfType<string>())),
-                NullIfEmpty(Join((p.Documents ?? []).Select(x => $"{x.Type} {Mask(x.Number)}"))), StatusOf(identifier), DetailOf(identifier)),
+            new(f[5], NullIfEmpty(Join(new[] { s.Document is { } d ? $"{d.Type} {CjkText.Mask(d.Number)}" : null, // Only a legal person's tax number is compared (as its registration number), so only that one is shown.
+                    s.IsEntity && s.TaxId is { State: ValueState.Present, Value: { } tax } ? $"統編 {CjkText.Mask(tax)}" : null }.OfType<string>())),
+                NullIfEmpty(Join((p.Documents ?? []).Select(x => $"{x.Type} {CjkText.Mask(x.Number)}"))), StatusOf(identifier), DetailOf(identifier)),
             new(f[6], NullIfEmpty(Join(SubjectAddresses(s))), NullIfEmpty(Join(ProfileAddresses(p))),
                 StatusOf(EvidenceGroup.Address), DetailOf(EvidenceGroup.Address)),
             new(f[7], NullIfEmpty(Join(SubjectOccupations(s))), NullIfEmpty(Join(ProfileRoles(p))),
                 StatusOf(EvidenceGroup.Employment), DetailOf(EvidenceGroup.Employment)),
             // Reference numbers, relatives, related companies and (for a legal person) its senior managers.
-            new(f[8], NullIfEmpty(Join(new[] { s.ReferenceNumber is { } r ? $"參考號碼 {Mask(r)}" : null }.OfType<string>().Concat((s.Relatives ?? []).Select(x => $"{x.Relation} {x.Name}")))),
-                NullIfEmpty(Join((p.OtherIdentifiers ?? []).Select(x => $"{x.Label} {Mask(x.Number)}").Concat(related.Take(RelatedShownInRow).Select(x => $"{x.Relation} {x.Name}"))
+            new(f[8], NullIfEmpty(Join(new[] { s.ReferenceNumber is { } r ? $"參考號碼 {CjkText.Mask(r)}" : null }.OfType<string>().Concat((s.Relatives ?? []).Select(x => $"{x.Relation} {x.Name}")))),
+                NullIfEmpty(Join((p.OtherIdentifiers ?? []).Select(x => $"{x.Label} {CjkText.Mask(x.Number)}").Concat(related.Take(RelatedShownInRow).Select(x => $"{x.Relation} {x.Name}"))
                     .Concat(related.Count > RelatedShownInRow ? [$"共 {related.Count} 筆"] : []))),
                 other.Count == 0 ? ComparisonStatus.SubjectMissing : other.Select(x => x.Status).MinBy(x => Array.IndexOf(MostTellingFirst, x)),
                 NullIfEmpty(string.Join("；", new[] { s.ReferenceNumber is null ? null : EvidenceDetails.NotADocument }.Concat(other.Select(x => x.Detail)).OfType<string>().Distinct()))),

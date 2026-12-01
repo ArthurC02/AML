@@ -1,6 +1,6 @@
 using AngleSharp.Dom;
 using AngleSharp.Html.Dom;
-using Aml.Core.Explanation;
+using Aml.Core.PublicText;
 
 namespace Aml.Infra.Web;
 

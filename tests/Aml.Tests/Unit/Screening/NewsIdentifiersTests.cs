@@ -1,4 +1,4 @@
-using Aml.Core.Explanation;
+using Aml.Core.PublicText;
 
 namespace Aml.Tests.Unit.Screening;
 

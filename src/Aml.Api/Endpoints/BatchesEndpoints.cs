@@ -1,4 +1,4 @@
-using Aml.Core.Cases;
+using Aml.Core.Codes;
 using Aml.Core.Ports;
 using Aml.Services;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -22,8 +22,7 @@ internal static class BatchesEndpoints
             // The pages are pinned now: each job carries the version it was submitted with, as a Case's input does.
             var pinned = await pages.PinAsync(items.SelectMany(i => i.PageIds ?? []), ct);
             if (Problems.Pages(pinned) is { } pageProblem) return pageProblem;
-            items = [.. items.Select(i => i.PageIds is not { Count: > 0 } ? i
-                : i with { Files = CasesEndpoints.WithPages(i.Files, i.PageIds.Distinct(StringComparer.Ordinal).ToDictionary(Aml.Core.Pages.PageSnapshots.FileName, id => pinned.Files[Aml.Core.Pages.PageSnapshots.FileName(id)])) })];
+            items = [.. items.Select(i => i with { Files = pinned.Join(i.Files, i.PageIds) })];
             var submitted = await service.SubmitAsync(items, ct);
             return TypedResults.Accepted($"/api/batches/{submitted.BatchId}", submitted);
         })
@@ -40,7 +39,7 @@ internal static class BatchesEndpoints
             JobStatus? only = null;
             if (status is not null)
             {
-                if (!CaseJson.TryParseCode<JobStatus>(status, out var parsed))
+                if (!EnumCodes.TryParseCode<JobStatus>(status, out var parsed))
                     return Problems.Of(Problems.InvalidRequest, $"Unknown status '{status}'.", "Send status=PENDING, RUNNING, SUCCEEDED or DEAD_LETTER.", new { parameter = "status" });
                 only = parsed;
             }

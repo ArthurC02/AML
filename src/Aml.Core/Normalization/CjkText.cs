@@ -8,9 +8,6 @@ public static class CjkText
 
     public static bool IsCjk(char c) => c is >= CjkExtensionAStart and <= CjkUnifiedIdeographsEnd;
 
-    /// <summary>One of the commonest Taiwanese surnames (the stage rules' list), for readers outside Core.</summary>
-    public static bool IsCommonSurname(char c) => Screening.Stage.StageGlossary.CommonSurnames.Contains(c, StringComparison.Ordinal);
-
     private const char CjkExtensionAStart = '㐀';
     private const char CjkUnifiedIdeographsEnd = '鿿';
 
@@ -33,6 +30,14 @@ public static class CjkText
         || (name.Any(IsCjk) && name.Any(IsNameMask) && name.All(c => IsCjk(c) || IsNameMask(c)));
 
     private static bool IsNameMask(char c) => IsMask(c) || c is '＊' or '*' or 'Ｘ' or 'X';
+
+    private const int MaskKeptPrefix = 3;
+    private const int MaskKeptSuffix = 2;
+
+    public static string Mask(string value) =>
+        value.Length <= MaskKeptPrefix + MaskKeptSuffix
+            ? new string('*', value.Length)
+            : value[..MaskKeptPrefix] + new string('*', value.Length - MaskKeptPrefix - MaskKeptSuffix) + value[^MaskKeptSuffix..];
 
     public static string HalfWidth(string s)
     {

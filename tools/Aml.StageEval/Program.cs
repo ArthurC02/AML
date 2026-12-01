@@ -4,11 +4,12 @@
 //        [judgments=<dir>] [sets=<dir with report/ and court/>]
 using System.Text.Json;
 using Aml.Core.Screening;
-using Aml.Core.Subjects;
 using Aml.Infra.Models;
 using Aml.StageEval;
 
 Console.OutputEncoding = System.Text.Encoding.UTF8;
+if (args.FirstOrDefault() is "fresh-set" or "fresh-readers")
+    return FreshPool.Run(args);
 string Arg(string k, string d) => args.FirstOrDefault(a => a.StartsWith(k + "=", StringComparison.Ordinal))?[(k.Length + 1)..] ?? d;
 string[] keys = ["onnx", "out", "judgments", "sets"];
 // An option is --name or key=value (key letters only); anything else is a positional path.
@@ -76,9 +77,7 @@ foreach (var (name, file, answersDir, held) in sets)
         foreach (var p in d.People.Where(p => p.Role.StartsWith("PER-", StringComparison.Ordinal) && p.Party == "Suspect"))
         {
             var gold = ReferenceStage.Of(d.Events.Where(e => p.Mentions.Contains(e.Mention) && !e.Labels.Contains("prior")).SelectMany(e => e.Labels));
-            var two = p.Mentions.Where(m => m.EnumerateRunes().Count() >= 2).ToList();
-            var names = two.Count > 0 ? two : p.Mentions.ToList();
-            var profile = new SourceProfile("DJ:1", null, names, [], ["TW"], [], [new SourceCategory("Adverse Media", null)], [], [], [], null, [], []);
+            var profile = MeasurementProfile.For(p.Mentions);
             llm.Key = (d.Name, p.Id);
             var c = SourceConditions.Determine(profile, false, d.Text, stageReaders: [classifier, llm]).Single();
             var readers = c.StageReaders ?? [];

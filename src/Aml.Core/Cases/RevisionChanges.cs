@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using Aml.Core.Codes;
 using Aml.Core.Identity;
 using Aml.Core.Screening;
 using Aml.Core.Retrieval;
@@ -32,13 +33,13 @@ public static class RevisionChanges
         foreach (var (key, now) in after)
         {
             PairChange Change(PairChangeKind kind, string? from, string? to) => new(ProfileKeys.IdOf(key), key, kind, from, to);
-            if (!before.TryGetValue(key, out var was)) { changes.Add(Change(PairChangeKind.Added, null, CaseJson.Code(now.PairResult))); continue; }
-            if (was.PairResult != now.PairResult) changes.Add(Change(PairChangeKind.ResultChanged, CaseJson.Code(was.PairResult), CaseJson.Code(now.PairResult)));
-            if (was.IdentityDecision != now.IdentityDecision) changes.Add(Change(PairChangeKind.IdentityChanged, CaseJson.Code(was.IdentityDecision), CaseJson.Code(now.IdentityDecision)));
+            if (!before.TryGetValue(key, out var was)) { changes.Add(Change(PairChangeKind.Added, null, EnumCodes.Code(now.PairResult))); continue; }
+            if (was.PairResult != now.PairResult) changes.Add(Change(PairChangeKind.ResultChanged, EnumCodes.Code(was.PairResult), EnumCodes.Code(now.PairResult)));
+            if (was.IdentityDecision != now.IdentityDecision) changes.Add(Change(PairChangeKind.IdentityChanged, EnumCodes.Code(was.IdentityDecision), EnumCodes.Code(now.IdentityDecision)));
             if (!was.ReasonCodes.SequenceEqual(now.ReasonCodes)) changes.Add(Change(PairChangeKind.ReasonsChanged, string.Join(",", was.ReasonCodes), string.Join(",", now.ReasonCodes)));
         }
         foreach (var (key, was) in before)
-            if (!after.ContainsKey(key)) changes.Add(new(ProfileKeys.IdOf(key), key, PairChangeKind.Removed, CaseJson.Code(was.PairResult), null));
+            if (!after.ContainsKey(key)) changes.Add(new(ProfileKeys.IdOf(key), key, PairChangeKind.Removed, EnumCodes.Code(was.PairResult), null));
         return changes;
     }
 }

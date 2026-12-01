@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using Aml.Core.Cases;
+using Aml.Core.Codes;
 using Aml.Core.Identity;
 using Aml.Core.Pages;
 using Aml.Core.Ports;
@@ -53,7 +54,7 @@ public class SyntheticPageCaseTests
             var reading = PageReadings.Read(pageId, fetched.Text, model, []);
             var fetchedAt = new DateTimeOffset(AsOf.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
             var (publishedOn, publishedFrom) = PageReadings.Published(fetched, fetchedAt);
-            Count($"publication date {CaseJson.Code(publishedFrom)}" + (publishedOn == f.PublishedOn ? "" : $", truth {f.PublishedOn?.ToString() ?? "none"}"));
+            Count($"publication date {EnumCodes.Code(publishedFrom)}" + (publishedOn == f.PublishedOn ? "" : $", truth {f.PublishedOn?.ToString() ?? "none"}"));
             var record = new PageRecord(pageId, canonical!, PageStatus.Read, default, null, null, null, fetched.FinalUrl, fetched.MediaType, fetched.Title,
                 fetchedAt, fetched.ContentHash, fetched.Text, reading.Persons, reading.OtherEvents, reading.Model, publishedOn, publishedFrom);
             var input = TxtCaseReader.ReadFiles(new Dictionary<string, string>(cases[f.CustomerCase].Files) { [PageSnapshots.FileName(pageId)] = PageSnapshots.Write(record) });
@@ -85,7 +86,7 @@ public class SyntheticPageCaseTests
                 var c = hit.Conditions.Single();
                 var conditionRight = t.Suspect ? c.Status == ConditionStatus.Hit : c.Status == ConditionStatus.NotHit;
                 if (conditionRight) Count("condition right");
-                if (t.Suspect && c.Status == ConditionStatus.Hit) Count(c.LegalStage == t.Stage ? "stage right" : $"stage {CaseJson.Code(c.LegalStage)} for {CaseJson.Code(t.Stage)}");
+                if (t.Suspect && c.Status == ConditionStatus.Hit) Count(c.LegalStage == t.Stage ? "stage right" : $"stage {EnumCodes.Code(c.LegalStage)} for {EnumCodes.Code(t.Stage)}");
                 if (hit.Identity.Evidence.TryGetValue(EvidenceGroup.StatedAge, out var age)) Count($"stated age: {who} {age.Detail}");
                 if (hit.Identity.Evidence.TryGetValue(EvidenceGroup.StatedBirthDate, out var birth)) Count($"stated birth date: {who} {birth.Detail}");
                 // Measurement only: the age taken as a birth-year field (either year it allows at the publication date), under the
@@ -94,22 +95,22 @@ public class SyntheticPageCaseTests
                 {
                     var asField = hit.Profile with { DatesOfBirth = [new PartialDate(at.Year - stated - 1), new PartialDate(at.Year - stated)] };
                     var ageIf = IdentityDecisionPolicy.Decide(input.Subject, asField, PageCandidates.News(record, read));
-                    Count($"what-if stated age as a birth-year field: {who} {CaseJson.Code(hit.Identity.Decision)} → {CaseJson.Code(ageIf.Decision)}, DOB {CaseJson.Code(ageIf.Evidence[EvidenceGroup.DateOfBirth].Direction)}");
+                    Count($"what-if stated age as a birth-year field: {who} {EnumCodes.Code(hit.Identity.Decision)} → {EnumCodes.Code(ageIf.Decision)}, DOB {EnumCodes.Code(ageIf.Evidence[EvidenceGroup.DateOfBirth].Direction)}");
                 }
                 // Measurement only: the scoring rule with the page's kind (a received news page, the news factor) for its values.
                 var band = ScoringRule.Identity(hit.Identity, entityRecord: false, record: SourceKind.AllowlistedNews, text: SourceKind.AllowlistedNews).Band;
-                Count($"score band: {who} {CaseJson.Code(band)}");
+                Count($"score band: {who} {EnumCodes.Code(band)}");
 
                 var result = hit.PairResult;
                 if (result == ScreeningAssessment.Review)
                 {
-                    Lose(!conditionRight ? $"{who}: condition {CaseJson.Code(c.Status)}"
-                        : $"{who}: identity {CaseJson.Code(hit.Identity.Decision)}, row {hit.Identity.Stage3Row}: {hit.Identity.ReasonCodes[0]}");
+                    Lose(!conditionRight ? $"{who}: condition {EnumCodes.Code(c.Status)}"
+                        : $"{who}: identity {EnumCodes.Code(hit.Identity.Decision)}, row {hit.Identity.Stage3Row}: {hit.Identity.ReasonCodes[0]}");
                     continue;
                 }
                 Count("pairs decided");
-                if (result == t.Expected) Count($"decided right: {CaseJson.Code(result)}");
-                else Lose($"wrong automatic {CaseJson.Code(result)}: {who}, truth {CaseJson.Code(t.Expected)}");
+                if (result == t.Expected) Count($"decided right: {EnumCodes.Code(result)}");
+                else Lose($"wrong automatic {EnumCodes.Code(result)}: {who}, truth {EnumCodes.Code(t.Expected)}");
             }
         }
         TestContext.Current.TestOutputHelper?.WriteLine(string.Join("\n", counts.OrderBy(x => x.Key, StringComparer.Ordinal).Select(x => $"{x.Key}: {x.Value}"))

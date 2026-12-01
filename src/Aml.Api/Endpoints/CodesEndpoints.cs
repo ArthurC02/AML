@@ -22,15 +22,15 @@ internal static class CodesEndpoints
             .WithName("getCode")
             .WithTags(Tags.ReferenceData);
 
-        app.MapGet("/api/schemas", () => TypedResults.Ok(new SchemaList(CaseJson.SchemaVersion, [.. CaseJson.Schemas.Keys])))
+        app.MapGet("/api/schemas", () => TypedResults.Ok(new SchemaList(CaseJson.SchemaVersion, [.. CaseSchemas.Schemas.Keys])))
             .WithSummary("Names of the published JSON Schemas and the schema version")
             .WithDescription("The schema names of the stored records and views, and the current schemaVersion.")
             .WithName("listSchemas")
             .WithTags(Tags.ReferenceData);
 
         app.MapGet("/api/schemas/{name}", Results<ContentHttpResult, NotFound> (string name) =>
-                CaseJson.Schemas.TryGetValue(name, out var type)
-                    ? TypedResults.Content(CaseJson.Schema(type).ToJsonString(), "application/schema+json")
+                CaseSchemas.Schemas.TryGetValue(name, out var type)
+                    ? TypedResults.Content(CaseSchemas.Schema(type).ToJsonString(), "application/schema+json")
                     : TypedResults.NotFound())
             .WithSummary("JSON Schema of a stored record: field descriptions, and x-sensitivity (PERSONAL, IDENTIFIER) on personal data")
             .WithDescription("Validates or interprets a stored record or a view. x-sensitivity (personal data) is published only here, for the schemas GET /api/schemas names.")

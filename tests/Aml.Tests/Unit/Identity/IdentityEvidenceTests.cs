@@ -1,5 +1,6 @@
 using Aml.Core.Cases;
 using Aml.Core.Identity;
+using Aml.Core.Scoring;
 using Aml.Core.Shared;
 using Aml.Core.Subjects;
 using Aml.Infra.Txt;

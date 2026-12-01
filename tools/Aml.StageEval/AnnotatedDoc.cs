@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Aml.Core.Subjects;
 
 namespace Aml.StageEval;
 
@@ -12,6 +13,16 @@ internal sealed record Doc([property: JsonPropertyName("doc")] string Name, stri
 internal sealed record Person(string Id, string Role, List<string> Mentions, string? Party = null);
 
 internal sealed record Ev(string Mention, List<string> Labels);
+
+internal static class MeasurementProfile
+{
+    public static SourceProfile For(IReadOnlyList<string> forms)
+    {
+        var longer = forms.Where(m => m.EnumerateRunes().Count() >= 2).ToList();
+        return new SourceProfile("DJ:1", null, longer.Count > 0 ? longer : forms, [], ["TW"], [],
+            [new SourceCategory("Adverse Media", null)], [], [], [], null, [], []);
+    }
+}
 
 internal static class ReferenceStage
 {

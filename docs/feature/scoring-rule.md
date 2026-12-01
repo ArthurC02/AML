@@ -52,7 +52,7 @@ One combined number was rejected: it would let a strong source condition push id
 | list type (Sanction, PEP, RCA) | not part of the rule: automatic MATCH and NO_MATCH apply to every list type, as today's NO_MATCH does ([combination matrix](pipeline-api-and-batch.md#combination-matrix)) |
 | review priority | from `I` and a raised Sanction |
 | `RiskScoring` / `RiskPolicy` | not part of the rule: an AML risk level graded after the decision; its list and stage weights may be superseded by the condition items (not decided) |
-| `FellegiSunter` | not part of the rule: a calibration tool; calibrated weights may later replace the identity points as a new policy version |
+| [`FellegiSunter`](../../src/Aml.Core/Scoring/FellegiSunter.cs) | not part of the rule: a calibration tool; calibrated weights may later replace the identity points as a new policy version |
 | retrieval score (BM25, n-gram, RRF) | not scored: ranks candidates only |
 
 ## Identity score
@@ -75,7 +75,7 @@ Caps (proposed), each outside the sum and listed with its code:
 - a far birth date the Profile notes state ([birth date stated in the Profile notes](identity-adjudication.md#birth-date-stated-in-the-profile-notes)) caps at REVIEW (`SCORE_CAPPED_NOTES_BIRTH_DATE_CONFLICT`) and gives no item (a weight would be a new unapproved one); it is never present beside HIGH or UNIQUE support;
 - a Profile date of death before the customer's account opening ([death before account opening](identity-adjudication.md#death-before-account-opening)) caps at REVIEW (`SCORE_CAPPED_DEATH_BEFORE_ACCOUNT_OPENING`) and gives no item, for the same reason; it too is never present beside HIGH or UNIQUE support, and it is read from the pair's reason codes (no evidence group carries it);
 - an entity record caps at PROBABLE_MATCH, and at REVIEW without an agreeing entity identifier (`SCORE_CAPPED_ENTITY_RECORD`);
-- a Profile from an external source caps at PROBABLE_MATCH and cannot reach NO_MATCH by the sum until its Golden Case ([external sources](external-sources.md)); not built: a received page's persons are candidates (`Core/Pages/PageCandidates`), but `ScoringRule` has no such cap.
+- a Profile from an external source caps at PROBABLE_MATCH and cannot reach NO_MATCH by the sum until its Golden Case ([external sources](external-sources.md)); not built: a received page's persons are candidates (`Core/Cases/PageCandidates`), but `ScoringRule` has no such cap.
 
 A cap is listed only when it lowered the band; the threshold the sum crossed is kept beside it.
 

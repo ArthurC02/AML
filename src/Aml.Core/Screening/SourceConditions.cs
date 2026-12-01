@@ -1,90 +1,15 @@
-using System.ComponentModel;
-using System.Text.RegularExpressions;
-using Aml.Core.Normalization;
 using Aml.Core.Ports;
 using Aml.Core.Screening.Stage;
 using Aml.Core.Subjects;
 
 namespace Aml.Core.Screening;
 
-/// <summary>Bank list types (docs/decisions.md#sources-and-list-types). UNKNOWN: an unmapped source category, left for the reviewer.</summary>
-public enum ListType { Sanction, Pep, Rca, Sie, OfficialWantedList, OtherOfficialList, AdverseMedia, BankInternalList, Unknown }
-
-public enum ConditionStatus { Hit, NotHit, Unknown }
-
-public enum ConditionBasis { Flag, CategoryMapping, Unmapped, PageReading }
-
-public enum LegalStage { Unknown, Alleged, Indicted, Wanted, Convicted, Acquitted, Dismissed }
-
-public enum AmlRelevance { Uncertain, Related, Unrelated }
-
-/// <summary>SourceConditionResult (pipeline-api-and-batch.md#sourceconditionresult). Independent of identity.</summary>
-public sealed record SourceCondition(
-    [property: Description("名單類型")] ListType Type,
-    [property: Description("條件狀態：HIT、NOT_HIT 或 UNKNOWN")] ConditionStatus Status,
-    [property: Description("依據：旗標、類別對應或未對應")] ConditionBasis Basis,
-    [property: Description("風險類別，見 /api/codes")] IReadOnlyList<string> RiskCategories,
-    [property: Description("法律階段")] LegalStage LegalStage,
-    [property: Description("與洗錢資恐的關聯")] AmlRelevance? AmlRelevance,
-    [property: Description("名單條件規則版本")] string PolicyVersion,
-    [property: Description("條件的理由碼")] IReadOnlyList<string> ReasonCodes,
-    [property: Description("PEP 子類型，見 /api/codes")] string? PepType = null,
-    [property: Description("制裁計畫")] string? Program = null,
-    [property: Description("管轄地")] string? Jurisdiction = null,
-    [property: Description("法律階段的依據規則，見 /api/codes")] string? LegalStageBasis = null,
-    [property: Description("各讀取者讀出的法律階段：規則與每個設定的法律階段模型（回答缺值者無階段）；未設定模型時省略")] IReadOnlyList<StageReaderResult>? StageReaders = null);
-
-/// <summary>What one reader of the attached news read as the Profile person's legal stage (watchlist-and-adverse-information.md#three-readers).</summary>
-public sealed record StageReaderResult(
-    [property: Description("讀取者：rules（規則）、classifier（階段分類模型）或 llm（大型語言模型）")] string Reader,
-    [property: Description("此讀取者讀出的法律階段；模型回答缺值時省略（STAGE_READER_NO_ANSWER），與回答 UNKNOWN 不同")] LegalStage? Stage,
-    [property: Description("規則的依據，見 /api/codes；僅 rules 有")] string? Basis = null,
-    [property: Description("模型引用的原文；沒有引文時省略")] string? Quote = null,
-    [property: Description("去除空白後，引文是否出現在新聞原文中；沒有引文時省略")] bool? QuoteInText = null,
-    [property: Description("讀的是第幾則附加新聞（依附加新聞順序，從 1 起）；只有一則時省略")] int? Item = null);
-
 /// <summary>List-type determination and source conditions (docs/decisions.md#sources-and-list-types).</summary>
-public static partial class SourceConditions
+public static class SourceConditions
 {
     public const string PolicyVersion = "source-policy-0.3";
     public const string SanctionMeasureNotConfirmed = "SANCTION_MEASURE_NOT_CONFIRMED";
     public const string UnmappedCategory = "UNMAPPED_CATEGORY";
-
-    private const string PepCategory = "Politically Exposed";
-    private const string RcaCategory = "Relative or Close Associate";
-    private const string SipCategory = "Special Interest Person";
-
-    private static readonly Dictionary<string, string> SipRiskCategories = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["Financial Crime"] = "FINANCIAL_CRIME",
-        ["Tax Crime"] = "TAX_CRIME",
-        ["Trafficking"] = "TRAFFICKING",
-        ["Human Trafficking"] = "HUMAN_TRAFFICKING",
-        ["Narcotics"] = "DRUG_TRAFFICKING",
-        ["Drug Trafficking"] = "DRUG_TRAFFICKING",
-        ["Organised Crime"] = "ORGANISED_CRIME",
-        ["Terror"] = "TERRORISM",
-        ["Terrorism"] = "TERRORISM",
-        ["Corruption"] = "CORRUPTION",
-        ["Bribery & Corruption"] = "BRIBERY",
-        ["Money Laundering"] = "MONEY_LAUNDERING",
-        ["Fraud"] = "FRAUD",
-        ["War Crimes"] = "WAR_CRIMES",
-        ["Cybercrime"] = "CYBERCRIME",
-        ["Environmental Crime"] = "ENVIRONMENTAL_CRIME",
-        ["Corporate Crime"] = "CORPORATE_CRIME",
-    };
-
-    private static readonly Dictionary<string, string> KeywordRiskCategories = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["Fraud"] = "FRAUD",
-        ["Tax Evasion"] = "TAX_EVASION",
-        ["Bribery"] = "BRIBERY",
-        ["Corruption"] = "CORRUPTION",
-        ["Forgery"] = "FORGERY",
-        ["Breach of Trust"] = "BREACH_OF_TRUST",
-        ["Money Laundering"] = "MONEY_LAUNDERING",
-    };
 
     public const string FlagUnparseable = "FLAG_UNPARSEABLE";
     public const string FlagCategoryConflict = "FLAG_CATEGORY_CONFLICT";
@@ -115,13 +40,13 @@ public static partial class SourceConditions
     {
         var today = asOf ?? DateOnly.FromDateTime(DateTime.UtcNow);
         flags ??= ListFlags.None;
-        var mapped = profile.Categories.Select(MapCategory).Distinct().ToList();
+        var mapped = profile.Categories.Select(ListCategories.MapCategory).Distinct().ToList();
         var decided = new List<Decision>();
         if (!flags.AllMissing) DecideFromFlags(decided, profile, mapped, flags);
         DecideFromUnflaggedCategories(decided, mapped, flags);
         DecideRca(decided, mapped, flags, isRca);
         var conflict = !flags.AllMissing && FlagsContradictCategories(decided, mapped);
-        var risks = AdverseMediaRiskCategories(profile);
+        var risks = ListCategories.AdverseMediaRiskCategories(profile);
         return decided.Select(d => Condition(d, profile, risks, news, conflict, today, stageReaders ?? [])).ToList();
     }
 
@@ -195,8 +120,8 @@ public static partial class SourceConditions
             ListType.Sanction => Sanction(profile),
             ListType.Pep or ListType.Rca => Hit(t) with
             {
-                PepType = PepType(profile, t, today),
-                ReasonCodes = OutsideStatutoryScope(profile) ? [RcaOutsideStatutoryScope] : [],
+                PepType = PepScope.PepType(profile, t, today),
+                ReasonCodes = PepScope.OutsideStatutoryScope(profile) ? [RcaOutsideStatutoryScope] : [],
             },
             ListType.Unknown => new SourceCondition(t, ConditionStatus.Unknown, ConditionBasis.Unmapped, [], LegalStage.Unknown, null, PolicyVersion, []),
             _ => Hit(t),
@@ -207,7 +132,7 @@ public static partial class SourceConditions
         var c = Hit(ListType.AdverseMedia) with
         {
             RiskCategories = risks,
-            AmlRelevance = Relevance(risks, news.Count == 0 ? null : string.Join("\n\n", news), profile),
+            AmlRelevance = PredicateOffences.Relevance(risks, news.Count == 0 ? null : string.Join("\n\n", news), profile),
         };
         if (news.Count == 0) return c;
         var ((stage, basis), codes, readers) = NewsStage(news, profile.Names, stageReaders);
@@ -264,7 +189,7 @@ public static partial class SourceConditions
     public static IReadOnlyList<SourceCondition> FromPage(Pages.PagePerson person, SourceProfile profile, string text)
     {
         var rulesReadNonSuspect = person.ReadBy == Pages.PersonReadBy.RuleRead
-            && person.Party is Explanation.NewsParty.Victim or Explanation.NewsParty.Official;
+            && person.Party is PublicText.NewsParty.Victim or PublicText.NewsParty.Official;
         var status = rulesReadNonSuspect ? ConditionStatus.NotHit : person.Stage == LegalStage.Unknown ? ConditionStatus.Unknown : ConditionStatus.Hit;
         var codes = person.StageReasonCodes.Append(status switch
         {
@@ -274,23 +199,10 @@ public static partial class SourceConditions
         }).OfType<string>().ToList();
         return
         [
-            new(ListType.AdverseMedia, status, ConditionBasis.PageReading, [], person.Stage, Relevance([], text, profile), PolicyVersion, codes,
+            new(ListType.AdverseMedia, status, ConditionBasis.PageReading, [], person.Stage, PredicateOffences.Relevance([], text, profile), PolicyVersion, codes,
                 LegalStageBasis: person.StageBasis, StageReaders: person.StageReaders),
         ];
     }
-
-    private static List<string> AdverseMediaRiskCategories(SourceProfile profile) =>
-        SipCrimeRisks(profile).Concat(KeywordRisks(profile)).Distinct().ToList();
-
-    private static IEnumerable<string> SipCrimeRisks(SourceProfile profile)
-    {
-        foreach (var c in profile.Categories)
-            if (MapCategory(c) == ListType.AdverseMedia && c.Subcategory is { } sub && SipRiskCategories.TryGetValue(sub, out var r))
-                yield return r;
-    }
-
-    private static IEnumerable<string> KeywordRisks(SourceProfile profile) =>
-        profile.Keywords.Select(k => KeywordRiskCategories.GetValueOrDefault(k)).OfType<string>();
 
     private static ListType BlacklistType(SourceProfile p, IReadOnlyList<ListType> mapped) =>
         p.OfficialList?.List.Contains("Sanction", StringComparison.OrdinalIgnoreCase) == true || mapped.Contains(ListType.Sanction) ? ListType.Sanction
@@ -307,115 +219,6 @@ public static partial class SourceConditions
             : Hit(ListType.Sanction) with { Status = ConditionStatus.Unknown, ReasonCodes = [SanctionMeasureNotConfirmed] };
 
     private static bool ConfirmsSanctionMeasure(OfficialListEntry e) => IsActive(e) && !IsActiveWantedList(e);
-
-    // ponytail: PEP subtypes read from the category's subcategory text; the approved source fields arrive with GC-04.
-    private static string? PepType(SourceProfile p, ListType type, DateOnly today)
-    {
-        bool Says(params string[] words) => Subcategories(p, type).Any(s => words.Any(w => s.Contains(w, StringComparison.OrdinalIgnoreCase)));
-        if (!OutsideStatutoryScope(p) && Says("Family", "Relative", "Spouse", "Child", "Parent", "Sibling")) return PepFamily;
-        if (Says("Associate")) return PepCloseAssociate;
-        if (type == ListType.Rca) return RcaUnconfirmed;
-        return IsFormerPep(p, ownRoles: true, today) ? FormerPep : null;
-    }
-
-    private static IEnumerable<string> Subcategories(SourceProfile p, ListType type)
-    {
-        var prefix = type == ListType.Pep ? PepCategory : RcaCategory;
-        return p.Categories.Where(c => c.Category.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)).Select(c => c.Subcategory).OfType<string>();
-    }
-
-    private static IEnumerable<string> PepAndRcaSubcategories(SourceProfile p) =>
-        Subcategories(p, ListType.Pep).Concat(Subcategories(p, ListType.Rca));
-
-    /// <summary>
-    /// A PEP who has left office (認定標準第 5 條): a Former or Inactive subcategory or, for the PEP's own Profile, every
-    /// role ended; an RCA's own roles say nothing about the PEP's office. Still a HIT; lasting influence is the
-    /// FORMER_PEP_INFLUENCE pending check, with no fixed cooling-off period.
-    /// </summary>
-    // ponytail: "every role ended" reads all roles, not only public functions; approved PEP role fields arrive with GC-04.
-    public static bool IsFormerPep(SourceProfile p, bool ownRoles, DateOnly asOf) =>
-        HasFormerSubcategory(p) || (ownRoles && AllRolesEndedBefore(p, asOf));
-
-    private static bool HasFormerSubcategory(SourceProfile p) =>
-        PepAndRcaSubcategories(p).Any(s => s.Contains("Former", StringComparison.OrdinalIgnoreCase) || s.Contains("Inactive", StringComparison.OrdinalIgnoreCase));
-
-    private static bool AllRolesEndedBefore(SourceProfile p, DateOnly today) =>
-        p.Roles.Count > 0 && p.Roles.All(r => r.To is { } to && to.LatestDay < today);
-
-    // ponytail: relation words in the subcategory text. 認定標準第 6 條 family: first-degree relatives by blood or marriage,
-    // siblings, spouse or cohabiting partner, and the spouse's siblings. A named relation beyond that (cousin, uncle,
-    // grandchild …) is outside the statutory scope; an unnamed "Family Member" / "Relative" is not judged here.
-    private static readonly string[] OutsideScopeRelations =
-        ["Cousin", "Uncle", "Aunt", "Nephew", "Niece", "Grand", "堂兄", "堂弟", "堂姊", "堂姐", "堂妹", "表兄", "表弟", "表姊", "表姐", "表妹", "表親",
-        "叔", "伯父", "伯母", "姑", "舅", "姨", "姪", "甥", "祖父", "祖母", "孫"];
-
-    private static bool OutsideStatutoryScope(SourceProfile p) =>
-        PepAndRcaSubcategories(p).Any(s => OutsideScopeRelations.Any(w => s.Contains(w, StringComparison.OrdinalIgnoreCase)));
-
-    // ponytail: controlled conduct lists. Only UNRELATED is extracted, and only when the source states both a conduct that
-    // is no predicate offence and a jurisdiction; RELATED is left to the reviewer, as GC-02 and GC-11 keep UNCERTAIN.
-    // Predicate offences follow 洗錢防制法第 3 條 (minimum sentence of six months or more, plus the listed statutes).
-    private static readonly string[] PredicateConduct =
-    [
-        "詐欺", "詐騙", "詐貸", "詐取", "洗錢", "逃漏稅", "逃稅", "貪污", "賄賂", "收賄", "行賄", "背信", "侵占", "毒品", "販毒", "走私",
-        "人口販運", "組織犯罪", "恐怖", "內線交易", "操縱股價", "地下匯兌", "吸金", "銀行法", "不實發票", "假發票", "偽造",
-        "殺人", "強盜", "搶奪", "擄人勒贖", "恐嚇取財", "竊盜", "槍砲", "妨害性自主", "強制性交", "證券交易法", "證交法", "智慧財產",
-        "著作權", "商標",
-        "fraud", "laundering", "bribery", "corruption", "trafficking", "tax evasion", "murder", "robbery", "kidnap", "extortion",
-        "theft", "firearm", "sexual assault", "securities",
-    ];
-
-    // 刑法 185-3 II, 185-4: these consequences carry six months or more, so they are predicate offences whatever the conduct.
-    private static readonly string[] SeriousConsequence = ["致死", "致人於死", "致重傷", "逃逸", "hit-and-run", "death"];
-
-    private static readonly string[] NonPredicateConduct =
-    [
-        "酒駕", "酒後駕車", "交通事故", "過失傷害", "傷害罪", "妨害名譽", "誹謗", "公然侮辱", "性騷擾", "家暴",
-        "drunk driving", "defamation", "traffic accident",
-    ];
-
-    /// <summary>Article 22 ② input: UNRELATED needs a jurisdiction and non-predicate conduct by the named Profile person.</summary>
-    private static AmlRelevance Relevance(IReadOnlyList<string> risks, string? news, SourceProfile p)
-    {
-        var hasPredicateRiskCategory = risks.Count > 0;
-        if (news is null || hasPredicateRiskCategory) return AmlRelevance.Uncertain;
-        var statesJurisdiction = (p.AllegationCountries ?? []).Count > 0 || Dateline().IsMatch(news);
-        var mentionsPredicateOffence = PredicateConduct.Concat(SeriousConsequence).Any(w => news.Contains(w, StringComparison.OrdinalIgnoreCase));
-        var personNamedInNonPredicateConduct = CjkText.Sentences(news).Where(s => StageText.MentionsAnyName(s, p.Names))
-            .Any(s => NonPredicateConduct.Any(w => s.Contains(w, StringComparison.OrdinalIgnoreCase)));
-        return statesJurisdiction && personNamedInNonPredicateConduct && !mentionsPredicateOffence ? AmlRelevance.Unrelated : AmlRelevance.Uncertain;
-    }
-
-    /// <summary>An ADVERSE_MEDIA condition about conduct unrelated to money laundering (Article 22 ②): it is set aside.</summary>
-    internal static bool IsUnrelatedAdverseMedia(SourceCondition c) => c.Type == ListType.AdverseMedia && c.AmlRelevance == AmlRelevance.Unrelated;
-
-    // "〔記者丙／台北報導〕", "（中央社台北6日電）": the report states where it happened.
-    [GeneratedRegex("／\\p{IsCJKUnifiedIdeographs}{2,4}報導|中央社\\p{IsCJKUnifiedIdeographs}{2,4}\\d{1,2}日電")]
-    private static partial Regex Dateline();
-
-    private static ListType MapCategory(SourceCategory c)
-    {
-        var cat = c.Category;
-        if (cat.StartsWith(SipCategory, StringComparison.OrdinalIgnoreCase)) return SipListType(c.Subcategory);
-        if (cat.StartsWith(PepCategory, StringComparison.OrdinalIgnoreCase)) return ListType.Pep;
-        if (cat.StartsWith(RcaCategory, StringComparison.OrdinalIgnoreCase)) return ListType.Rca;
-        if (cat.StartsWith("Sanction", StringComparison.OrdinalIgnoreCase)) return ListType.Sanction;
-        if (cat.StartsWith("State Owned", StringComparison.OrdinalIgnoreCase) || cat.StartsWith("State Invested", StringComparison.OrdinalIgnoreCase)) return ListType.Sie;
-        if (cat.StartsWith("Adverse Media", StringComparison.OrdinalIgnoreCase)) return ListType.AdverseMedia;
-        if (NamesOfficialList(cat)) return ListType.OtherOfficialList;
-        return ListType.Unknown;
-    }
-
-    private static ListType SipListType(string? subcategory) => subcategory switch
-    {
-        null => ListType.Unknown,
-        var s when NamesOfficialList(s) => ListType.OtherOfficialList,
-        var s when SipRiskCategories.ContainsKey(s) => ListType.AdverseMedia,
-        _ => ListType.Unknown,
-    };
-
-    private static bool NamesOfficialList(string s) =>
-        s.Contains("Official List", StringComparison.OrdinalIgnoreCase) || s.Contains("Exclusion List", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsActive(OfficialListEntry e) => e.Status.Equals("Active", StringComparison.OrdinalIgnoreCase);
 

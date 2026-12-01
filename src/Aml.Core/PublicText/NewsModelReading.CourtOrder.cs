@@ -1,6 +1,6 @@
 using Aml.Core.Screening.Stage;
 
-namespace Aml.Core.Explanation;
+namespace Aml.Core.PublicText;
 
 public static partial class NewsModelReading
 {

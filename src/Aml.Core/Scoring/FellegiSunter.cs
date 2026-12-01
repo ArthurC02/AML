@@ -1,8 +1,9 @@
+using Aml.Core.Identity;
 using Aml.Core.Normalization;
 using Aml.Core.Shared;
 using Aml.Core.Subjects;
 
-namespace Aml.Core.Identity;
+namespace Aml.Core.Scoring;
 
 /// <summary>One group's Fellegi-Sunter weight: log2(m/u) on agreement, log2((1−m)/(1−u)) on disagreement.</summary>
 public sealed record GroupWeight(EvidenceGroup Group, double M, double U, double Weight);

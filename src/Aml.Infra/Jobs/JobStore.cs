@@ -3,7 +3,7 @@ using Aml.Core.Ports;
 using Aml.Infra.Persistence;
 using Dapper;
 using Microsoft.Data.Sqlite;
-using static Aml.Core.Cases.CaseJson;
+using static Aml.Core.Codes.EnumCodes;
 using static Aml.Infra.Persistence.SqliteValues;
 
 namespace Aml.Infra.Jobs;

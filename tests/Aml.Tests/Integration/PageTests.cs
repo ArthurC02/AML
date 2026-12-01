@@ -2,9 +2,10 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using Aml.Core.Cases;
-using Aml.Core.Explanation;
+using Aml.Core.Codes;
 using Aml.Core.Pages;
 using Aml.Core.Ports;
+using Aml.Core.PublicText;
 using Aml.Core.Screening;
 using Aml.Infra.Persistence.Repositories;
 using Aml.Infra.Web;
@@ -114,7 +115,7 @@ public sealed class PageTests : ServiceTestBase
         Assert.Equal(1, await Worker(pages).RunOnceAsync(ct));
 
         var page = (await pages.GetAsync(queued.PageId, ct))!;
-        Assert.Equal((on, (PublicationSource?)CaseJson.ParseCode<PublicationSource>(source), T0), (page.PublishedOn?.ToString(), page.PublishedOnSource, page.FetchedAt));
+        Assert.Equal((on, (PublicationSource?)EnumCodes.ParseCode<PublicationSource>(source), T0), (page.PublishedOn?.ToString(), page.PublishedOnSource, page.FetchedAt));
     }
 
     [Fact]

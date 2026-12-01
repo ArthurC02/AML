@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Aml.Core.Cases;
+using Aml.Core.Codes;
 using Aml.Core.Pages;
 using Aml.Core.Ports;
 using Aml.Core.Shared;
@@ -27,10 +28,10 @@ public sealed class PageStore(SqliteDatabase db) : IPageStore
         var row = await c.QuerySingleOrDefaultAsync<Row>(new CommandDefinition(db.Sql["Extraction.GetPage"], new { pageId }, tx, cancellationToken: ct)).ConfigureAwait(false);
         if (row is null) return null;
         var reading = row.ReadingJson is null ? null : JsonSerializer.Deserialize<PageReading>(row.ReadingJson, CaseJson.Options);
-        return new PageRecord(row.PageId, row.CanonicalUrl, CaseJson.ParseCode<PageStatus>(row.Status), ParseTime(row.RequestedAt), row.JobId, row.BatchId,
+        return new PageRecord(row.PageId, row.CanonicalUrl, EnumCodes.ParseCode<PageStatus>(row.Status), ParseTime(row.RequestedAt), row.JobId, row.BatchId,
             row.Problem, row.FinalUrl, row.MediaType, row.Title, row.FetchedAt is null ? null : ParseTime(row.FetchedAt), row.ContentHash, row.MainText,
             reading?.Persons, reading?.OtherEvents, reading?.Model, PartialDate.Parse(row.PublishedOn),
-            row.PublishedOnSource is null ? null : CaseJson.ParseCode<PublicationSource>(row.PublishedOnSource));
+            row.PublishedOnSource is null ? null : EnumCodes.ParseCode<PublicationSource>(row.PublishedOnSource));
     }
 
     // Transactional outbox, as a Profile capture: the page's state and its job commit together, or neither does.
@@ -51,7 +52,7 @@ public sealed class PageStore(SqliteDatabase db) : IPageStore
         {
             pageId = page.PageId,
             jobId = page.JobId,
-            status = CaseJson.Code(page.Status),
+            status = EnumCodes.Code(page.Status),
             problem = page.Problem,
             finalUrl = page.FinalUrl,
             mediaType = page.MediaType,
@@ -60,7 +61,7 @@ public sealed class PageStore(SqliteDatabase db) : IPageStore
             contentHash = page.ContentHash,
             mainText = page.Text,
             publishedOn = page.PublishedOn?.ToString(),
-            publishedOnSource = page.PublishedOnSource is { } source ? CaseJson.Code(source) : null,
+            publishedOnSource = page.PublishedOnSource is { } source ? EnumCodes.Code(source) : null,
             readingJson = page.Persons is null ? null : JsonSerializer.Serialize(new PageReading(page.Persons, page.OtherEvents ?? [], page.Model), CaseJson.Options),
         }, tx, cancellationToken: ct)).ConfigureAwait(false) == 1, ct);
 }

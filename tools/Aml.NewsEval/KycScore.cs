@@ -1,6 +1,6 @@
 using System.Text.Json;
-using Aml.Core.Explanation;
 using Aml.Core.Ports;
+using Aml.Core.PublicText;
 
 internal static class KycScore
 {

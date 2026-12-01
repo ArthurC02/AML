@@ -28,6 +28,7 @@ for bad in ["$(x)", "a;b", "a'b", "", "a  b"]:
 
 # --sets: SETS order, unknown names refused, held-back ones only with a warning line; job.env SETS read back
 assert build_job.pick_sets(None) == common.SETS and build_job.pick_sets("accept") == ["accept"]
+assert build_job.pick_sets("fresh1") == ["fresh1"] and "fresh1" not in common.SETS
 for bad in ["acept", "accept,x", ",", ""]:
     try: build_job.pick_sets(bad); raise AssertionError("accepted " + repr(bad))
     except SystemExit: pass
@@ -60,6 +61,7 @@ try:
     answers += [json.dumps({"persons": [{"id": "P1", "stage": "INDICTED", "quote": "張文華 經起訴"}, {"id": "P9", "stage": "CONVICTED", "quote": ""}]}),
                 json.dumps({"persons": [{"id": "P2", "stage": "GUILTY", "quote": ""}]})]
     r = infer.read_doc("m", d)
+    assert infer.chat_requests == 2
     assert len(sent) == 2 and sent[0]["messages"][0]["content"] == common.user_turn(prompt, "P1", ["張文華", "文華"], d["text"]) == "人：P1：張文華、文華\n文：" + d["text"] + "\n"
     assert sent[0]["think"] is False and sent[0]["options"]["temperature"] == 0 and sent[0]["format"]["required"] == ["persons"]
     assert r["error"] is None and not r["cut"]
@@ -69,6 +71,11 @@ try:
     sent.clear(); answers.append("not json")
     r = infer.read_doc("m", {"doc": "d2", "text": long, "persons": [{"id": "1", "forms": ["張文華"]}]})
     assert r["cut"] and r["error"] == "JSONDecodeError" and r["persons"][0]["stage"] == "MISSING"  # the error names no text
+    assert infer.chat_requests == 3
+    infer.SETS = ["fresh1"]
+    answers.append("bad first response")
+    failed = infer.read_doc("m", d)
+    assert failed["calls"] == 1 and all(p["stage"] == "MISSING" for p in failed["persons"])
     assert sent[0]["messages"][0]["content"] == common.user_turn(prompt, "1", ["張文華"], common.cut(long))  # = sft.py's user turn
 finally:
     os.chdir(cwd); shutil.rmtree(tmp); del os.environ["SETS"]

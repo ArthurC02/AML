@@ -5,7 +5,7 @@ using Aml.Core.Screening;
 using Aml.Core.Screening.Stage;
 using Aml.Core.Shared;
 
-namespace Aml.Core.Explanation;
+namespace Aml.Core.PublicText;
 
 public sealed record NewsModelEvent(
     [property: Description("事件類型，見 /api/codes")] NewsEventType Type,

@@ -1,0 +1,119 @@
+using System.Text.Json;
+using Aml.Core.Cases;
+using Aml.Core.Explanation;
+using Aml.Core.Pages;
+using Aml.Core.Ports;
+using Aml.Core.PublicText;
+using Aml.Core.Screening;
+using Aml.Core.Subjects;
+
+namespace Aml.Tests.Unit.Cases;
+
+public sealed class CaseNewsTests
+{
+    private const string Name = "Morgan Vale";
+    private const string First = "Morgan Vale was investigated.";
+    private const string Second = "Morgan Vale was indicted.";
+    private const string Third = "Morgan Vale was acquitted.";
+
+    [Fact]
+    public void Digests_follow_hit_and_item_order_and_use_the_explanations_source_references()
+    {
+        var (input, analysis) = CaseWithNews();
+
+        var digests = CaseNews.Digests(input, analysis);
+        var hits = ExplanationBuilder.Build(input, analysis, digests: digests).Hits;
+
+        Assert.Equal([2, 0], digests.Select(d => d.Count));
+        Assert.Equal(["S3", "S4"], digests[0].Select(d => d.SourceRef));
+        Assert.Equal([("S1", "P1"), ("S2", "P2"), ("S3", "N1"), ("S4", "N2"), ("S5", "DJ:9#notes")],
+            hits[0].Sources.Select(s => (s.Ref, s.Id)));
+        Assert.Equal(["S3", "S4"], hits[0].AllNewsDigests.Select(d => d.SourceRef));
+        Assert.Empty(hits[1].AllNewsDigests);
+    }
+
+    [Fact]
+    public void Rules_only_fallback_and_supplied_rules_only_digests_write_identical_explanations()
+    {
+        var (input, analysis) = CaseWithNews();
+
+        var fallback = ExplanationBuilder.Build(input, analysis, digests: null);
+        var supplied = ExplanationBuilder.Build(input, analysis, digests: CaseNews.Digests(input, analysis));
+
+        Assert.Equal(JsonSerializer.Serialize(fallback, CaseJson.Options), JsonSerializer.Serialize(supplied, CaseJson.Options));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Build_rejects_too_few_or_too_many_hit_lists(bool extra)
+    {
+        var (input, analysis) = CaseWithNews();
+        var digests = CaseNews.Digests(input, analysis);
+        IReadOnlyList<IReadOnlyList<NewsDigest>> wrongCount = extra ? [.. digests, []] : [digests[0]];
+
+        Assert.Throws<ArgumentException>("digests", () => ExplanationBuilder.Build(input, analysis, digests: wrongCount));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Build_rejects_too_few_or_too_many_digests_for_a_hit(bool extra)
+    {
+        var (input, analysis) = CaseWithNews();
+        var digests = CaseNews.Digests(input, analysis);
+        IReadOnlyList<IReadOnlyList<NewsDigest>> wrongCount = extra ? [[.. digests[0], digests[0][0]], []] : [[digests[0][0]], []];
+
+        Assert.Throws<ArgumentException>("digests", () => ExplanationBuilder.Build(input, analysis, digests: wrongCount));
+    }
+
+    [Fact]
+    public void The_model_reads_each_item_once_in_hit_order_and_the_builder_uses_its_digests()
+    {
+        var (input, analysis) = CaseWithNews(includePage: true);
+        var model = new CountingModel();
+
+        var digests = CaseNews.Digests(input, analysis, model);
+        var explanation = ExplanationBuilder.Build(input, analysis, digests: digests);
+
+        Assert.Equal([First, Second, Third], model.Texts);
+        Assert.Equal([("DJ:9", 2), ("DJ:1", 0), ("WEB:test-1", 1)], explanation.Hits.Select(h => (h.ProfileKey, h.AllNewsDigests.Count())));
+        Assert.All(explanation.Hits.SelectMany(h => h.AllNewsDigests), d => Assert.Equal(model.Version, d.Model?.Version));
+    }
+
+    private static (CaseInput Input, CaseAnalysis Analysis) CaseWithNews(bool includePage = false)
+    {
+        var subject = new ScreenedSubject(SubjectRole.Customer, null, [Name], null, null, [], null, null, null, null, [], []);
+        var profile = new SourceProfile("DJ:9", null, [Name], [], [], [], [], [], [], [], null, [],
+            [new("P1", "Profile source 1", null, null, null), new("P2", "Profile source 2", null, null, null)],
+            Notes: new("No additional facts.", "profile:1", []));
+        var news = new Dictionary<string, IReadOnlyList<NewsItem>>
+        {
+            ["9"] = [new("9", "N1", "First", "Test publisher", null, First), new("9", "N2", "Second", "Test publisher", null, Second)]
+        };
+        var input = new CaseInput(subject, [new(Name, "9", null, false), new(Name, "1", null, false)],
+            new Dictionary<string, SourceProfile> { ["1"] = profile with { ProfileKey = "DJ:1", Sources = [], Notes = null }, ["9"] = profile },
+            news, [], Pages: includePage ? [Page()] : null);
+        return (input, CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 11, 27)));
+    }
+
+    private static PageRecord Page() =>
+        new("test", "https://example.test/article", PageStatus.Read, DateTimeOffset.UnixEpoch, null, null, Text: Third,
+            Persons: [new("WEB:test-1", Name, [Name], [], null, [], [], null, [], null, LegalStage.Unknown, null, null, [], [], PersonReadBy.RuleRead)]);
+
+    private sealed class CountingModel : INewsModel
+    {
+        public string Version => "counting";
+
+        public List<string> Texts { get; } = [];
+
+        public IReadOnlyList<TaggedSpan> Tag(string text)
+        {
+            Texts.Add(text);
+            return [];
+        }
+
+        public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(IReadOnlyList<(string Mention, string Sentence)> pairs) =>
+            throw new InvalidOperationException("No event questions without a tagged entity.");
+    }
+}

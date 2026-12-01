@@ -1,3 +1,4 @@
+using Aml.Core.Codes;
 using Aml.Core.Pages;
 using Aml.Core.Shared;
 using Aml.Infra.Web;
@@ -85,7 +86,7 @@ public class PublishedDateTests
         string head, string lead, string? on, string source)
     {
         var page = Read(head, lead);
-        Assert.Equal((on, source), (page.PublishedOn?.ToString(), Aml.Core.Cases.CaseJson.Code(page.PublishedOnSource)));
+        Assert.Equal((on, source), (page.PublishedOn?.ToString(), EnumCodes.Code(page.PublishedOnSource)));
     }
 
     [Theory]
@@ -125,7 +126,7 @@ public class PublishedDateTests
     {
         var page = MainText.FromHtml($"<html><head><title>詐欺案</title></head><body>{outside}<article><h1>詐欺案起訴</h1><p>{Article}</p></article></body></html>");
 
-        Assert.Equal((on, source), (page.PublishedOn?.ToString(), Aml.Core.Cases.CaseJson.Code(page.PublishedOnSource)));
+        Assert.Equal((on, source), (page.PublishedOn?.ToString(), EnumCodes.Code(page.PublishedOnSource)));
     }
 
     [Theory]
@@ -159,7 +160,7 @@ public class PublishedDateTests
     {
         var (date, from) = PublishedDates.Agreed([], PublishedDates.FromText(text), PublishedDates.FromText(text, update: true));
 
-        Assert.Equal((on, source), (date?.ToString(), Aml.Core.Cases.CaseJson.Code(from)));
+        Assert.Equal((on, source), (date?.ToString(), EnumCodes.Code(from)));
     }
 
     [Fact]
@@ -214,10 +215,10 @@ public class PublishedDateTests
     public void A_publication_date_after_the_fetch_is_missing_and_the_fetch_time_is_never_the_date(string? read, string from, string? on, string source)
     {
         var fetched = new PageFetch("https://news.example.test/a", "text/html", null, "t", "x", PublishedOn: PartialDate.Parse(read),
-            PublishedOnSource: Aml.Core.Cases.CaseJson.ParseCode<PublicationSource>(from));
+            PublishedOnSource: EnumCodes.ParseCode<PublicationSource>(from));
 
         var (date, kind) = PageReadings.Published(fetched, new DateTimeOffset(2026, 11, 26, 10, 0, 0, TimeSpan.Zero));
 
-        Assert.Equal((on, source), (date?.ToString(), Aml.Core.Cases.CaseJson.Code(kind)));
+        Assert.Equal((on, source), (date?.ToString(), EnumCodes.Code(kind)));
     }
 }

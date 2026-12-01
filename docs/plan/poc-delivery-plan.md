@@ -874,6 +874,33 @@ The projects and their dependency rules are in [AGENTS.md](../../AGENTS.md#proje
 - The job store is `Infra/Jobs/JobStore` behind `Core/Ports/IJobStore`, named "Store" because CA1711 rejects a "Queue" suffix.
 - The explanation is built in Core (`Explanation/ExplanationBuilder`) with each revision and stored beside the result. Its five-part summary is in Traditional Chinese for reviewers. Each hit lists its sources: Profile citations (`PROFILE_RECORD`, with publication and retrieval dates and URL) and attached news (`LEGAL_STAGE` when it set the legal stage of an ADVERSE_MEDIA condition).
 
+### Domain structure
+
+Status: steps 1 and 2 done, steps 3 and 4 partly done (handoffs 033, 035, 038, 043, 044: `Aml.Core.PublicText`; a page's candidates in `Cases`; the news of a Case read by `Cases/CaseNews`, the explanation given the digests; `EnumCodes`, `CaseSchemas` and `PageToken` in their owning namespaces; direction test `CoreDirectionTests` with 23 rows), and of steps 5 and 7: the store calls Core for the quality rates and the effective revision (039), the calibration code sits beside the scoring rule (040); and of step 4 what the callers allow (044: enum codes in `Codes`, schema export in the API, the page cursor in Services; `CaseJson.Options`, `PageSnapshots`, the summary links and `ProfileFiles` stay, since their callers span projects that may not reference one another). The direction test checks references, not import lines, in 23 rows (043). The rest planned. The earlier file splits cut by size: six static classes now span sixteen
+partial files and no boundary changed. An independent analysis of `src/` at `393f0e1` (handoff 032, result in commit
+`4e0f796`; twelve of its eighteen findings rechecked against the code, all held) names what works against a
+structure by domain. The plan below is the order in which it is put right. No step changes behaviour, a code or a
+contract; each is one handoff, judged by the full suite, the contract snapshots and a direction test.
+
+What is left alone, as the model for the rest: the four projects and their dependency rule, `Screening/Stage` (words,
+patterns, form reading, meaning, entry points, each in its own file), the screening policies, `Scoring`,
+`Retrieval`, `Infra/Web`, `Infra/Models`. Pure static functions stay where a rule takes several inputs; the aim is
+that each folder is one area of responsibility with one direction of dependency, not objects for their own sake.
+
+| Step | What moves | Why |
+|---|---|---|
+| 1 | Reading public text (news digest extraction, identifiers in news, model readout) leaves `Explanation` for its own namespace, the digest summary with it (the reader fills it), and keeps using the stage wording of `Screening/Stage`. A test fixes the allowed direction between Core namespaces and is tightened by each later step | `Identity`, `Pages` and `Infra/Web` need to read public text, not build Case explanations |
+| 2 | `Pages` splits into reading a page (public half) and screening a customer against it (Case half) | one folder holds both halves and imports ten of the other twelve namespaces |
+| 3 | `ExplanationBuilder` takes digests and identity display facts already computed; it runs no model and repeats no comparison | the specification says explanation assembles without deciding again |
+| 4 | Enum codes move to `Aml.Core.Codes.EnumCodes`, schema export to `Aml.Api.CaseSchemas`, and page cursors to `Aml.Services.PageToken`. `CaseJson.Options` and `SchemaVersion` stay for the shared stored and served format; REST links, snapshot and export file names are not moved in this cut | Core need not know transport details that only outer layers use |
+| 5 | Storage and endpoints: the durability hint becomes explicit on the port, `CaseStore` stops repeating Core formulas, Case input assembly and workbook export move from the endpoints to Services | rules repeated outside Core |
+| 6 | Source conditions are split by concern: `SourceConditionTypes` holds the data, `ListCategories` maps vendor categories, `PepScope` reads statutory scope, `PredicateOffences` reads AML relevance, and `SourceConditions` decides (047). The text extraction inside `Identity` is still to be laid out by concern | keep the words and readers apart from the decision, as in `Screening/Stage` |
+| 7 | The remaining cycles between Core namespaces are broken; single-record rules move onto the record that owns the data; the clock is passed in everywhere | direction enforced by the test of step 1 |
+
+Open, for the user: the documents and the code name several concepts differently (`AnalysisRevision` and
+`AnalysisRecord`, `CandidateProfile` and `SourceProfile`, `BatchJob` and `NewJob`). Renaming a type that the JSON
+Schemas export changes the public contract; aligning the documents does not.
+
 ### Testing
 
 The purpose of the tests is to find defects. A test that only replays a known example confirms that example; it says little about the cases next to it. The rules for changes (lowest layer, the pyramid ratios, expected values from the feature documents, exact assertions, one `[Theory]` per decision table, `ManualTimeProvider`, contract snapshots) are in [AGENTS.md](../../AGENTS.md#rules-for-changes); this section adds how they are applied.

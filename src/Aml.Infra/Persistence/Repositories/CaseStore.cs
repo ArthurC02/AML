@@ -8,7 +8,7 @@ using Aml.Core.Retrieval;
 using Aml.Core.Screening;
 using Dapper;
 using Microsoft.Data.Sqlite;
-using static Aml.Core.Cases.CaseJson;
+using static Aml.Core.Codes.EnumCodes;
 using static Aml.Infra.Persistence.SqliteValues;
 
 namespace Aml.Infra.Persistence.Repositories;
@@ -102,7 +102,7 @@ public sealed class CaseStore(SqliteDatabase db) : ICaseStore
             await c.ExecuteAsync(new CommandDefinition(db.Sql["Case.InsertInput"],
                 new { caseId = analysis.CaseId, revision = analysis.Revision, filesJson = JsonSerializer.Serialize(files), now }, tx, cancellationToken: ct)).ConfigureAwait(false);
 
-        var effectiveOnlyIfCompleted = analysis.ExecutionStatus == ExecutionStatus.Completed ? analysis.Revision : (int?)null;
+        var effectiveOnlyIfCompleted = CaseLifecycle.EffectiveRevision(analysis.ExecutionStatus, analysis.Revision, current: null);
         var moved = await c.ExecuteAsync(new CommandDefinition(db.Sql["Case.AcceptAnalysis"], new
         {
             caseId = analysis.CaseId,
@@ -133,12 +133,9 @@ public sealed class CaseStore(SqliteDatabase db) : ICaseStore
             ParseTime(row.CreatedAt));
     }
 
-    private static AnalysisQuality ToQuality(QualityRow quality)
-    {
-        double? Rate(long cells) => quality.ComparisonCells == 0 ? null : (double)cells / quality.ComparisonCells;
-        return new AnalysisQuality((int)quality.Hits, (int)quality.ComparisonCells, (int)quality.MissingCells, (int)quality.UncertainCells, (int)quality.ConflictCells,
-            Rate(quality.MissingCells), Rate(quality.UncertainCells), Rate(quality.ConflictCells), (int)quality.NotEvaluated, Read<Dictionary<string, int>>(quality.FindingsJson));
-    }
+    private static AnalysisQuality ToQuality(QualityRow quality) =>
+        AnalysisQuality.FromCounts((int)quality.Hits, (int)quality.ComparisonCells, (int)quality.MissingCells, (int)quality.UncertainCells, (int)quality.ConflictCells,
+            (int)quality.NotEvaluated, Read<Dictionary<string, int>>(quality.FindingsJson));
 
     public async Task<IReadOnlyList<RevisionLine>> RevisionsAsync(string caseId, CancellationToken ct)
     {

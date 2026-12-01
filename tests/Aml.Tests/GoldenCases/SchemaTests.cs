@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Aml.Api;
 using Aml.Core.Cases;
 using Aml.Core.Explanation;
 using Aml.Infra.Txt;
@@ -22,7 +23,7 @@ public class SchemaTests
         foreach (var (value, type) in new (object, Type)[] { (analysis, typeof(CaseAnalysis)), (explanation, typeof(CaseExplanation)) })
         {
             var json = JsonSerializer.Serialize(value, type, CaseJson.Options);
-            Assert.Empty(SchemaCheck.Errors(CaseJson.Schema(type), JsonNode.Parse(json), "$"));
+            Assert.Empty(SchemaCheck.Errors(CaseSchemas.Schema(type), JsonNode.Parse(json), "$"));
             Assert.Equal(json, JsonSerializer.Serialize(JsonSerializer.Deserialize(json, type, CaseJson.Options), type, CaseJson.Options));
         }
     }

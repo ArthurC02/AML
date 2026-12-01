@@ -1,9 +1,10 @@
 using Aml.Core.Cases;
 using Aml.Core.Codes;
 using Aml.Core.Explanation;
+using Aml.Core.PublicText;
 using Aml.Core.Screening;
 using Aml.Core.Shared;
-using static Aml.Core.Cases.CaseJson;
+using static Aml.Core.Codes.EnumCodes;
 
 namespace Aml.Infra.Excel;
 

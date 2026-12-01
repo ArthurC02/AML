@@ -1,4 +1,5 @@
 using Aml.Core.Cases;
+using Aml.Core.Codes;
 using Aml.Core.Pages;
 using Aml.Core.Retrieval;
 using Aml.Core.Screening;
@@ -65,7 +66,7 @@ public sealed class PageCaseTests : ServiceTestBase
         {
             var r = Revision(n);
             var hit = r.Result.Hits.Single(h => ProfileKeys.IsWeb(h.Profile.ProfileKey));
-            return (hit.Profile.ProfileKey, CaseJson.Code(hit.Conditions[0].LegalStage), CaseJson.Code(hit.PairResult), Assert.Single(r.Lineage!.Pages!).TextHash);
+            return (hit.Profile.ProfileKey, EnumCodes.Code(hit.Conditions[0].LegalStage), EnumCodes.Code(hit.PairResult), Assert.Single(r.Lineage!.Pages!).TextHash);
         }
         Assert.Equal(($"WEB:{page.PageId}-1", "INDICTED", "REVIEW", PageSnapshots.TextHash(first)), PageHit(1));
         Assert.Equal([(Customer, true), ("張文華", false)], Assert.Single(Revision(1).Result.Pages!).Persons.Select(p => (p.Name, p.Candidate)));

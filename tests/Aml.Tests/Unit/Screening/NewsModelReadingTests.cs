@@ -1,4 +1,4 @@
-using Aml.Core.Explanation;
+using Aml.Core.PublicText;
 using Aml.Core.Subjects;
 
 namespace Aml.Tests.Unit.Screening;
@@ -110,7 +110,7 @@ public class NewsModelReadingTests
         var e = Assert.Single(r.Entities);
         Assert.Equal(("王大明", 3), (e.Name, e.Mentions));
         Assert.Equal(["大明", "王大明等"], e.OtherForms.Order(StringComparer.Ordinal));
-        Assert.Equal(Core.Explanation.NewsParty.Suspect, e.Party); // two suspect mentions outvote one other
+        Assert.Equal(NewsParty.Suspect, e.Party); // two suspect mentions outvote one other
     }
 
     [Fact]
@@ -226,7 +226,7 @@ public class NewsModelReadingTests
             new() { ["大明公司"] = "ORG-Suspect", ["大明營造"] = "ORG-Other", ["大明"] = "ORG-Other", ["王大明"] = "PER-Suspect" });
 
         Assert.Equal([("王大明", false), ("大明公司", true), ("大明營造", true), ("大明", true)], r.Entities.Select(e => (e.Name, e.Organisation)));
-        Assert.Equal(Core.Explanation.NewsParty.Suspect, r.Entities[1].Party);
+        Assert.Equal(NewsParty.Suspect, r.Entities[1].Party);
     }
 
     [Fact]

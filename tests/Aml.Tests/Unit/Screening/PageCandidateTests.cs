@@ -1,7 +1,9 @@
 using Aml.Core.Cases;
+using Aml.Core.Codes;
 using Aml.Core.Explanation;
 using Aml.Core.Identity;
 using Aml.Core.Pages;
+using Aml.Core.PublicText;
 using Aml.Core.Retrieval;
 using Aml.Core.Screening;
 using Aml.Core.Screening.Stage;
@@ -55,7 +57,7 @@ public class PageCandidateTests
         var person = Assert.Single(PageCandidates.Screen(Subject(subject), page).Persons);
 
         Assert.Equal(($"WEB:{PageId}-1", written[0], status, detail, RetrievalMode.SourcePage, candidate),
-            (person.ProfileKey, person.Name, CaseJson.Code(person.NameStatus), person.NameDetail, person.Mode, person.Candidate));
+            (person.ProfileKey, person.Name, EnumCodes.Code(person.NameStatus), person.NameDetail, person.Mode, person.Candidate));
     }
 
     [Fact]
@@ -73,7 +75,7 @@ public class PageCandidateTests
         Assert.Equal(($"{PageId}-1", PageId, "詐欺案起訴", "news.example.test", (PartialDate?)null, page.Text, Url, "2026-11-20"),
             (news.ProfileId, news.DocumentId, news.Title, news.Publisher, news.PublishedOn, news.Text, news.Url, news.RetrievedOn));
         // The finding is the person's own readBy code, so it reads the same in the catalog.
-        Assert.Equal(PageCandidates.ModelRead, CaseJson.Code(PersonReadBy.ModelRead));
+        Assert.Equal(PageCandidates.ModelRead, EnumCodes.Code(PersonReadBy.ModelRead));
     }
 
     [Theory]
@@ -97,7 +99,7 @@ public class PageCandidateTests
         var c = Assert.Single(SourceConditions.FromPage(person, PageCandidates.Profile(person), "王大明涉嫌詐欺。"));
 
         Assert.Equal((ListType.AdverseMedia, status, ConditionBasis.PageReading, stage, person.StageBasis, codes),
-            (c.Type, CaseJson.Code(c.Status), c.Basis, c.LegalStage, c.LegalStageBasis, string.Join(",", c.ReasonCodes)));
+            (c.Type, EnumCodes.Code(c.Status), c.Basis, c.LegalStage, c.LegalStageBasis, string.Join(",", c.ReasonCodes)));
     }
 
     [Theory]
@@ -116,12 +118,12 @@ public class PageCandidateTests
         var a = CaseAnalyzer.Analyze(Input(page), asOf: new DateOnly(2026, 11, 27));
 
         var hit = Assert.Single(a.Hits);
-        Assert.Equal(($"WEB:{PageId}-1", 0, decision, row, reason), (hit.Profile.ProfileKey, hit.CandidateRows, CaseJson.Code(hit.Identity.Decision), hit.Identity.Stage3Row, hit.Identity.ReasonCodes[0]));
-        Assert.Equal(("EXACT", "PROFILE_MISSING", "PROFILE_MISSING"), (CaseJson.Code(hit.Identity.Evidence[EvidenceGroup.Name].Status),
-            CaseJson.Code(hit.Identity.Evidence[EvidenceGroup.Gender].Status), CaseJson.Code(hit.Identity.Evidence[EvidenceGroup.Nationality].Status)));
+        Assert.Equal(($"WEB:{PageId}-1", 0, decision, row, reason), (hit.Profile.ProfileKey, hit.CandidateRows, EnumCodes.Code(hit.Identity.Decision), hit.Identity.Stage3Row, hit.Identity.ReasonCodes[0]));
+        Assert.Equal(("EXACT", "PROFILE_MISSING", "PROFILE_MISSING"), (EnumCodes.Code(hit.Identity.Evidence[EvidenceGroup.Name].Status),
+            EnumCodes.Code(hit.Identity.Evidence[EvidenceGroup.Gender].Status), EnumCodes.Code(hit.Identity.Evidence[EvidenceGroup.Nationality].Status)));
         Assert.Equal(statedCode, hit.Identity.Evidence.Values.FirstOrDefault(e => e.Group is EvidenceGroup.StatedBirthDate or EvidenceGroup.StatedGender)?.Detail);
         var c = Assert.Single(hit.Conditions);
-        Assert.Equal((ListType.AdverseMedia, ConditionStatus.Hit, LegalStage.Indicted, result), (c.Type, c.Status, c.LegalStage, CaseJson.Code(hit.PairResult)));
+        Assert.Equal((ListType.AdverseMedia, ConditionStatus.Hit, LegalStage.Indicted, result), (c.Type, c.Status, c.LegalStage, EnumCodes.Code(hit.PairResult)));
         // Every person of the page is recorded, the one whose name does not correspond too.
         Assert.Equal([("王大明", true), ("李小華", false)], Assert.Single(a.Pages!).Persons.Select(p => (p.Name, p.Candidate)));
         CodeCatalogTests.AssertKnown(Input(page), a);

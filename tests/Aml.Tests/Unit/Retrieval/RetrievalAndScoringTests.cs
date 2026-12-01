@@ -2,6 +2,7 @@ using Aml.Core.Cases;
 using Aml.Core.Identity;
 using Aml.Core.Normalization;
 using Aml.Core.Retrieval;
+using Aml.Core.Scoring;
 using Aml.Core.Screening;
 using Aml.Core.Shared;
 using Aml.Core.Subjects;

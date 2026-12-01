@@ -118,7 +118,7 @@ public static class CaseViews
     private static string Conclusion(CaseRecord c, AnalysisRecord effective, IReadOnlyList<HitExplanation> hits, bool newerRevisionIncomplete)
     {
         var toReview = hits.Count(h => h.PairResult is ScreeningAssessment.Hit or ScreeningAssessment.Review);
-        return $"案件結果 {CaseJson.Code(effective.CaseResult)}（revision {effective.Revision}）：{hits.Count} 個 hit，{toReview} 個需複核"
+        return $"案件結果 {EnumCodes.Code(effective.CaseResult)}（revision {effective.Revision}）：{hits.Count} 個 hit，{toReview} 個需複核"
             + (newerRevisionIncomplete ? $"；revision {c.CurrentRevision} 未完成，未取代此結果" : "");
     }
 

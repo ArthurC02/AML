@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Aml.Api;
 using Aml.Core.Cases;
 using Aml.Core.Ports;
 using Aml.Core.Screening;
@@ -198,7 +199,7 @@ public class StageReaderCaseTests : ServiceTestBase
         Assert.Contains("各讀取者：rules INDICTED、classifier CONVICTED、llm CONVICTED", Assert.Single(voted.Explanation!.Hits).Summary.ExternalData, StringComparison.Ordinal);
         // The stored record still meets its published schema.
         var json = JsonSerializer.Serialize(voted.Result, CaseJson.Options);
-        Assert.Empty(GoldenCases.SchemaCheck.Errors(CaseJson.Schema(typeof(CaseAnalysis)), JsonNode.Parse(json), "$"));
+        Assert.Empty(GoldenCases.SchemaCheck.Errors(CaseSchemas.Schema(typeof(CaseAnalysis)), JsonNode.Parse(json), "$"));
     }
 
     private sealed class Recording : IStageReader

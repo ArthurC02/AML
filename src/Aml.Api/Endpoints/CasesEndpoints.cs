@@ -264,13 +264,9 @@ internal static partial class CasesEndpoints
             return (null, null, null, Problems.Of(Problems.UnsupportedFile, "Some files cannot be read", FileFix, [.. validation.Errors]));
         var (pinned, pageError) = await PinAsync(pages, item.PageIds, ct);
         if (pinned is null) return (null, null, null, pageError);
-        var files = WithPages(item.Files, pinned);
+        var files = new PinnedPages(pinned, [], []).Join(item.Files, item.PageIds);
         return (item with { Files = files }, TxtCaseReader.ReadFiles(files), files, null);
     }
-
-    /// <summary>The item's files and the snapshot files of its pages, as stored with the Case.</summary>
-    public static IReadOnlyDictionary<string, string> WithPages(IReadOnlyDictionary<string, string> files, IReadOnlyDictionary<string, string> pages) =>
-        pages.Count == 0 ? files : files.Concat(pages).ToDictionary(f => f.Key, f => f.Value);
 
     private static JsonHttpResult<T> View<T>(T value, int status = StatusCodes.Status200OK) => TypedResults.Json(value, CaseJson.Options, statusCode: status);
 }

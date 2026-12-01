@@ -48,4 +48,6 @@ def data_line(d):
 
 
 def eval_bytes(s):
+    if s == "fresh1":
+        return (pathlib.Path(paths.TRAIN) / "measurements/fresh1/fresh1.jsonl").read_bytes()
     return "".join(data_line(json.loads(l)) for l in open(source(s), encoding="utf-8")).encode("utf-8")

@@ -113,8 +113,8 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, IListStore
         var asOf = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
         // Without attached news no model is asked.
         var asksModels = input.NewsByProfileId.Values.Any(n => n.Count > 0);
-        // While the language model's answers are awaited, the news models read the attached news: an explanation of the
-        // recording pass, built on the pool and discarded, fills the memo the real explanation then reads its answers from.
+        // While the language model's answers are awaited, reading the recording pass's news on the pool fills the memo
+        // for the digests used by the real explanation.
         var model = newsModel is not null && asksModels && StageReadAhead.Ahead(stageModels).Count > 0 ? new NewsModelMemo(newsModel) : newsModel;
         Task? warmUp = null;
         using var stopWarmUp = new CancellationTokenSource();
@@ -126,7 +126,7 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, IListStore
             {
                 var recorded = CaseAnalyzer.Analyze(input, asOf: asOf, stageReaders: r);
                 if (model is NewsModelMemo memo)
-                    warmUp = Task.Run(() => { _ = ExplanationBuilder.Build(input, recorded, null, memo.Until(stopWarmUp.Token), asOf); }, CancellationToken.None);
+                    warmUp = Task.Run(() => { _ = CaseNews.Digests(input, recorded, memo.Until(stopWarmUp.Token)); }, CancellationToken.None);
             }, clock, observeStageReader, observeStageCall, ct).ConfigureAwait(false);
             analysis = CaseAnalyzer.Analyze(input, asOf: asOf, stageReaders: readers);
             if (!writeIfStageAnswerMissing && CaseLifecycle.StageAnswerMissing(analysis)) throw new StageAnswerMissingException();
@@ -149,7 +149,8 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, IListStore
             var revision = current.CurrentRevision + 1;
             var status = CaseLifecycle.AfterAnalysis(analysis, current.Status);
             var changes = await ChangesSinceEffectiveRevisionAsync(current, analysis, ct).ConfigureAwait(false);
-            var explanation = ExplanationBuilder.Build(input, analysis, changes, model, asOf);
+            var digests = CaseNews.Digests(input, analysis, model);
+            var explanation = ExplanationBuilder.Build(input, analysis, changes, digests, asOf);
             var quality = AnalysisQuality.Of(explanation.Hits, input.Subject.Findings, analysis.NotEvaluatedProfiles.Count);
             var modelRan = explanation.Hits.Any(h => h.NewsDigest?.Model is not null);
             var record = new AnalysisRecord(current.CaseId, revision, execution, CaseLifecycle.Aggregate(analysis),
@@ -168,7 +169,7 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, IListStore
                 return current with
                 {
                     CurrentRevision = revision,
-                    EffectiveRevision = execution == ExecutionStatus.Completed ? revision : current.EffectiveRevision,
+                    EffectiveRevision = CaseLifecycle.EffectiveRevision(execution, revision, current.EffectiveRevision),
                     Status = status,
                     UpdatedAt = record.CreatedAt,
                 };

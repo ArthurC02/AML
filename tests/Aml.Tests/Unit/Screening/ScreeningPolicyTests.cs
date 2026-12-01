@@ -642,7 +642,7 @@ public class ScreeningPolicyTests
     [InlineData(2026, 11, 3, true)]
     [InlineData(2026, 11, 4, false)]
     public void a_role_has_ended_only_when_its_end_date_lies_before_the_analysis_date(int year, int? month, int? day, bool former) =>
-        Assert.Equal(former, SourceConditions.IsFormerPep(
+        Assert.Equal(former, PepScope.IsFormerPep(
             Profile("Politically Exposed Person", roles: [new ProfileRole("部長", "某部", new PartialDate(2010), new PartialDate(year, month, day))]),
             ownRoles: true, new DateOnly(2026, 11, 4)));
 
@@ -661,7 +661,7 @@ public class ScreeningPolicyTests
     public void a_pep_with_one_ended_and_one_current_role_is_not_former()
     {
         var asOf = new DateOnly(2026, 11, 4);
-        bool Former(params PartialDate?[] ends) => SourceConditions.IsFormerPep(
+        bool Former(params PartialDate?[] ends) => PepScope.IsFormerPep(
             Profile("Politically Exposed Person", roles: ends.Select(to => new ProfileRole("部長", "某部", new PartialDate(2010), to)).ToList()), ownRoles: true, asOf);
 
         Assert.False(Former(new PartialDate(2014), null));

@@ -1,7 +1,7 @@
 using Aml.Core.Cases;
 using Aml.Core.Codes;
 using Aml.Core.Identity;
-using Aml.Core.Ports;
+using Aml.Core.PublicText;
 using Aml.Core.Retrieval;
 using Aml.Core.Screening;
 using Aml.Core.Shared;
@@ -12,36 +12,37 @@ namespace Aml.Core.Explanation;
 /// <summary>Builds the reviewer and audit view (pipeline-api-and-batch.md, explanation contents).</summary>
 public static partial class ExplanationBuilder
 {
-    private const int MaskKeptPrefix = 3;
-    private const int MaskKeptSuffix = 2;
-
     /// <param name="asOf">The analysis date: with it the age row also says the age on that day; without it only the birth date.</param>
-    public static CaseExplanation Build(CaseInput input, CaseAnalysis analysis, IReadOnlyList<PairChange>? changes = null, INewsModel? newsModel = null, DateOnly? asOf = null)
+    public static CaseExplanation Build(CaseInput input, CaseAnalysis analysis, IReadOnlyList<PairChange>? changes = null,
+        IReadOnlyList<IReadOnlyList<NewsDigest>>? digests = null, DateOnly? asOf = null)
     {
+        digests ??= CaseNews.Digests(input, analysis);
+        if (digests.Count != analysis.Hits.Count)
+            throw new ArgumentException("Expected one digest list per hit.", nameof(digests));
+
         var rowsByProfile = input.Rows.ToLookup(r => ProfileKeys.KeyOf(r.ProfileId));
         return new(CaseLifecycle.Aggregate(analysis),
-            analysis.Hits.Select((h, i) => Hit(i + 1, input, h, rowsByProfile[h.Profile.ProfileKey].ToList(), newsModel, asOf)).ToList(),
+            analysis.Hits.Select((h, i) => Hit(i + 1, input, h, rowsByProfile[h.Profile.ProfileKey].ToList(), digests[i], asOf)).ToList(),
             analysis.NotEvaluatedProfiles,
             input.ImportedDecisions,
             changes);
     }
 
-    private static HitExplanation Hit(int number, CaseInput input, HitResult h, List<CandidateRow> candidateRows, INewsModel? newsModel, DateOnly? asOf)
+    private static HitExplanation Hit(int number, CaseInput input, HitResult h, List<CandidateRow> candidateRows, IReadOnlyList<NewsDigest> digests, DateOnly? asOf)
     {
         var s = input.Subject;
         var p = h.Profile;
+        var news = CaseNews.Of(input, p);
+        if (digests.Count != news.Count)
+            throw new ArgumentException($"Expected one digest per news item of hit {number}.", nameof(digests));
+
         var e = h.Identity.Evidence;
         var rows = Comparison(s, p, e, asOf);
         var subject = ScreenedSubjectLabel(s);
         var categories = p.Categories.Select(c => c.Subcategory is null ? c.Category : $"{c.Category} / {c.Subcategory}").ToList();
         var support = e.Values.Where(v => v.IsSupport).ToList();
         var unknown = rows.Where(r => IsUnknown(r.Status)).Select(r => r.Field).ToList();
-        IReadOnlyList<NewsItem> news = Pages.PageCandidates.Find(input, p.ProfileKey) is var (page, person) ? [Pages.PageCandidates.News(page, person)]
-            : input.NewsByProfileId.GetValueOrDefault(ProfileKeys.IdOf(p.ProfileKey)) ?? [];
         var sources = Sources(p, news, h.Conditions);
-        // One digest per news item, each citing its own source; the news sources follow the Profile's own, in item order.
-        var newsRefs = sources.Where(x => x.UsedFor != SourceUse.ProfileRecord).Select(x => x.Ref).ToList();
-        var digests = news.Select((n, i) => NewsDigests.Build(n, p.Names, newsRefs[i], newsModel)!).ToList();
 
         return new HitExplanation(
             HitNumber: number,
@@ -77,9 +78,9 @@ public static partial class ExplanationBuilder
                     h.Identity.ReasonCodes.Contains(ReasonCodes.DeathBeforeAccountOpening) ? $"名單記載死亡日期 {p.DateOfDeath}，早於客戶開戶日期 {s.AccountOpenedOn}；已故者不能開戶，可能是另一人，未自動判定，請覆核" : null),
                 KeyEvidenceOrGaps: KeyEvidence(h, support),
                 Conclusion: Conclusion(h)),
-            NewsDigest: digests.FirstOrDefault())
+            NewsDigest: digests.Count > 0 ? digests[0] : null)
         {
-            MoreNewsDigests = digests.Count > 1 ? digests[1..] : null,
+            MoreNewsDigests = digests.Count > 1 ? digests.Skip(1).ToList() : null,
         };
     }
 
@@ -105,18 +106,13 @@ public static partial class ExplanationBuilder
     {
         var sources = p.Sources.Select((x, i) => new ExplanationSource($"S{i + 1}", x.Id, x.Name, x.Url, x.PublishedOn, x.RetrievedOn, SourceUse.ProfileRecord, true)).ToList();
         foreach (var (n, i) in news.Select((n, i) => (n, i)))
-            sources.Add(new ExplanationSource($"S{sources.Count + 1}", n.DocumentId ?? (i == 0 ? $"{p.ProfileKey}#news" : $"{p.ProfileKey}#news-{i + 1}"),
+            sources.Add(new ExplanationSource(CaseNews.SourceRef(p, i), n.DocumentId ?? (i == 0 ? $"{p.ProfileKey}#news" : $"{p.ProfileKey}#news-{i + 1}"),
                 $"{n.Publisher}：{n.Title}", n.Url, n.PublishedOn?.ToString(), n.RetrievedOn,
                 conditions.Any(c => c.Type == ListType.AdverseMedia) ? SourceUse.LegalStage : SourceUse.Context, true));
         if (p.Notes is not null)
             sources.Add(new ExplanationSource($"S{sources.Count + 1}", $"{p.ProfileKey}#notes", "Watchlist ProfileNotes", null, null, null, SourceUse.ProfileRecord, true));
         return sources;
     }
-
-    public static string Mask(string value) =>
-        value.Length <= MaskKeptPrefix + MaskKeptSuffix
-            ? new string('*', value.Length)
-            : value[..MaskKeptPrefix] + new string('*', value.Length - MaskKeptPrefix - MaskKeptSuffix) + value[^MaskKeptSuffix..];
 
     private static string? Gender(Gender? g) => g switch { Shared.Gender.Male => "男", Shared.Gender.Female => "女", _ => null };
 

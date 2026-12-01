@@ -21,12 +21,19 @@ public sealed record AnalysisQuality(
     {
         var cells = hits.SelectMany(h => h.Comparison).ToList();
         int Count(params ComparisonStatus[] s) => cells.Count(c => s.Contains(c.Status));
-        double? Rate(int n) => cells.Count == 0 ? null : (double)n / cells.Count;
         var missing = Count(ComparisonStatus.SubjectMissing, ComparisonStatus.ProfileMissing);
         var uncertain = Count(ComparisonStatus.Uncertain);
         var conflict = Count(ComparisonStatus.Conflict);
         var findings = CountHitsPerFindingKey(FindingsPerHit(hits, subjectFindings));
-        return new(hits.Count, cells.Count, missing, uncertain, conflict, Rate(missing), Rate(uncertain), Rate(conflict), notEvaluated, findings);
+        return FromCounts(hits.Count, cells.Count, missing, uncertain, conflict, notEvaluated, findings);
+    }
+
+    public static AnalysisQuality FromCounts(int hits, int comparisonCells, int missingCells, int uncertainCells, int conflictCells,
+        int notEvaluatedProfiles, IReadOnlyDictionary<string, int> findingCounts)
+    {
+        double? Rate(int cells) => comparisonCells == 0 ? null : (double)cells / comparisonCells;
+        return new(hits, comparisonCells, missingCells, uncertainCells, conflictCells,
+            Rate(missingCells), Rate(uncertainCells), Rate(conflictCells), notEvaluatedProfiles, findingCounts);
     }
 
     private static IEnumerable<IReadOnlyList<string>> FindingsPerHit(IReadOnlyList<HitExplanation> hits, IEnumerable<string> subjectFindings) =>

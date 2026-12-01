@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
-using Aml.Core.Explanation;
 using Aml.Core.Normalization;
+using Aml.Core.PublicText;
 using Aml.Core.Retrieval;
 using Aml.Core.Shared;
 using Aml.Core.Subjects;

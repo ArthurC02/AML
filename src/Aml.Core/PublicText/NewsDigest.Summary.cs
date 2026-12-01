@@ -1,7 +1,7 @@
 using Aml.Core.Subjects;
-using static Aml.Core.Cases.CaseJson;
+using static Aml.Core.Codes.EnumCodes;
 
-namespace Aml.Core.Explanation;
+namespace Aml.Core.PublicText;
 
 public static partial class NewsDigests
 {

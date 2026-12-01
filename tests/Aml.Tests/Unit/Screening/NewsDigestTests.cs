@@ -1,4 +1,4 @@
-using Aml.Core.Explanation;
+using Aml.Core.PublicText;
 using Aml.Core.Shared;
 using Aml.Core.Subjects;
 

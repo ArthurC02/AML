@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Aml.Core.Cases;
+using Aml.Core.Codes;
 using Aml.Core.Pages;
 using Aml.Core.Ports;
 using Aml.Core.Screening;
@@ -74,7 +75,7 @@ public sealed class StageReadAheadPageTests : ServiceTestBase
         Assert.Equal(inlineCalls.Sync, aheadCalls.Awaited);
         Assert.Equal("60", aheadCalls.Awaited[0].Split(':')[^1]); // one person, asked once
         var person = Assert.Single(page.Persons!);
-        Assert.Equal((stage, code), (CaseJson.Code(person.Stage), Assert.Single(person.StageReasonCodes)));
+        Assert.Equal((stage, code), (EnumCodes.Code(person.Stage), Assert.Single(person.StageReasonCodes)));
     }
 
     [Fact]

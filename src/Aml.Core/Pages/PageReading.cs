@@ -1,6 +1,6 @@
-using Aml.Core.Explanation;
 using Aml.Core.Identity;
 using Aml.Core.Ports;
+using Aml.Core.PublicText;
 using Aml.Core.Screening;
 using Aml.Core.Screening.Stage;
 using Aml.Core.Shared;

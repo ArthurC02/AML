@@ -5,6 +5,27 @@ Gemma reads one suspect per call through Ollama using the runtime prompt. Run in
 The data holds real names. It stays outside the repo; the scripts print counts and hashes only, and the VM side writes
 counts, document ids, stage names and server status to `log.txt`, never text. Run Python isolated (`python -I -X utf8`).
 
+## Fresh documents without reference stages
+
+Build the suspect set with the retained news models, supplying the expected SHA-256 of the manifest. The manifest
+lists each main-text file's path, id and SHA-256. All inputs are checked before the models run. The output directory
+receives `fresh1.jsonl` and `no_person.txt`. Use a new output path for a rerun.
+
+```powershell
+dotnet run -c Release --project tools/Aml.StageEval -- fresh-set $manifest $manifestHash $newsModels $pool
+python -I -X utf8 tools/llm-stage/build_job.py infer $job --sets fresh1
+python -I -X utf8 tools/llm-stage/build_job.py check $job
+```
+
+For this job, `$pool` is `AML_TRAIN/measurements/fresh1`. Package and run on L4 as for other inference jobs. Supply
+the downloaded model answer JSONL directly to the evaluator. It emits one TSV row per suspect and writes a missing
+answer as `MISSING`. The fresh set is opt-in and is excluded from the default measured sets and fine-tuning.
+
+```powershell
+dotnet run -c Release --project tools/Aml.StageEval -- fresh-readers "$pool/fresh1.jsonl" $answers $stageModel $newTsv
+python -I -X utf8 tools/Aml.StageEval/selfcheck.py tools/Aml.StageEval/bin/Release/net10.0/Aml.StageEval.dll $newsModels $stageModel
+```
+
 ## Profile names on synthetic Cases
 
 From the repo root, choose an external output directory. The second command needs aml47 (`AML_STAGE_MODEL` or `AML_TRAIN`) and local Ollama serving `gemma4:12b-it-q4_K_M`.

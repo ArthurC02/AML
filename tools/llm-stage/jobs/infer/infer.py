@@ -11,7 +11,7 @@ import requests
 URL = "http://127.0.0.1:11434"
 ALL = ["dev", "dev2", "v9", "accept", "accept3", "accept4", "v11", "accept5"]
 SETS = os.environ.get("SETS", " ".join(ALL)).split()
-assert SETS and set(SETS) <= set(ALL), "SETS: names from %s" % " ".join(ALL)
+assert SETS == ["fresh1"] or (SETS and set(SETS) <= set(ALL)), "invalid inference set selection"
 STAGES = ["CONVICTED", "ACQUITTED", "DISMISSED", "INDICTED", "WANTED", "ALLEGED", "UNKNOWN"]
 OPTIONS = {"temperature": 0, "seed": 1, "num_ctx": 24576, "num_predict": 4096}
 CHUNK = 1
@@ -23,6 +23,7 @@ SCHEMA = {"type": "object", "required": ["persons"], "properties": {"persons": {
 PROMPT = open("prompt.txt", encoding="utf-8").read()
 assert "{{PERSONS}}" in PROMPT and "{{TEXT}}" in PROMPT
 think = {"send": True, "known": False}  # whether to send think:false; known once the server has answered a call
+chat_requests = 0
 WS = re.compile(r"\s+")
 
 
@@ -42,12 +43,15 @@ def server_error(r):
 
 
 def chat(model, prompt):
+    global chat_requests
     body = {"model": model, "messages": [{"role": "user", "content": prompt}], "stream": False, "format": SCHEMA, "options": OPTIONS}
     if think["send"]: body["think"] = False
+    chat_requests += 1
     r = requests.post(URL + "/api/chat", json=body, timeout=1800)
     if r.status_code != 200 and "think" in body and not think["known"]:
-        first = "%d %s" % (r.status_code, server_error(r))
+        first = str(r.status_code) if SETS == ["fresh1"] else "%d %s" % (r.status_code, server_error(r))
         del body["think"]
+        chat_requests += 1
         r = requests.post(URL + "/api/chat", json=body, timeout=1800)
         if r.status_code == 200:
             think.update(send=False, known=True); log("think: the server rejected think:false (%s); sent without it from now on" % first)
@@ -61,6 +65,7 @@ def squash(s): return WS.sub("", s)
 
 
 def read_doc(model, d):
+    previous_requests = chat_requests
     text, cut = d["text"], len(d["text"]) > LONG
     if cut: text = text[:HEAD] + CUT_MARK + text[-TAIL:]
     groups = [d["persons"][k:k + CHUNK] for k in range(0, len(d["persons"]), CHUNK)]
@@ -81,6 +86,7 @@ def read_doc(model, d):
     except Exception as e:  # recorded per document; the message never carries document text
         rec["error"] = type(e).__name__ + (": " + str(e)[:200] if isinstance(e, (RuntimeError, requests.RequestException)) else "")
     rec["seconds"] = round(time.time() - t0, 1)
+    if SETS == ["fresh1"]: rec["calls"] = chat_requests - previous_requests
     whole = squash(d["text"])
     for i in ids:
         stage, quote = got.get(i, ("MISSING", ""))
@@ -119,9 +125,13 @@ def run_model(model, data):
                     out.write(json.dumps(r, ensure_ascii=False) + "\n"); out.flush(); os.fsync(out.fileno())
                     have[d["doc"]] = r; done += 1
                     log("step %d/%d %s %s %.0fs" % (done, total, model, s, r["seconds"]))
-                    if r["error"]: log("error %s %s" % (d["doc"], r["error"][:120]))
+                    if r["error"]:
+                        if s == "fresh1": log("error at document %d" % done)
+                        else: log("error %s %s" % (d["doc"], r["error"][:120]))
                     errors_in_row = errors_in_row + 1 if r["error"] else 0
-                    if errors_in_row >= 5: fail("%s: 5 documents in a row failed, last %s" % (model, r["error"][:120]), 2)
+                    if errors_in_row >= 5:
+                        detail = "" if s == "fresh1" else ", last " + r["error"][:120]
+                        fail("%s: 5 documents in a row failed%s" % (model, detail), 2)
                     if r["tokens"]: win.append(r["tokens"])
                     if len(win) == 20:
                         g = sum(t["eval_count"] or 0 for t in win) / max(1e-9, sum(t["eval_duration"] or 0 for t in win) / 1e9)
@@ -135,6 +145,7 @@ def run_model(model, data):
                         for m in requests.get(URL + "/api/ps", timeout=30).json().get("models", []):
                             log("ps %s size %.1f GB in vram %.1f GB context %s" % (m.get("name"), m.get("size", 0) / 1e9, m.get("size_vram", 0) / 1e9, m.get("context_length")))
                     except Exception as e: log("ps failed " + type(e).__name__)
+    if SETS == ["fresh1"]: log("chat requests %d" % sum(r["calls"] for r in have.values()))
     log("MODEL_DONE " + model)
     try: requests.post(URL + "/api/generate", json={"model": model, "keep_alive": 0}, timeout=120)  # free the GPU for the next model
     except Exception as e: log("unload failed " + type(e).__name__)

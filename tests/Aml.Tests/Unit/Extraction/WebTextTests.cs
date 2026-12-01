@@ -85,7 +85,7 @@ public class WebTextTests
             + "<tr><td>張文華</td><td rowspan='2'>詐欺罪</td><td>有期徒刑四年</td></tr>"
             + "<tr><td><p>柳映杉</p><p>石聽雨</p></td><td>有期徒刑三年</td></tr>"
             + "<tr><td><p>江微嵐</p><p>田棲竹</p></td><td>詐欺罪</td><td><p>有期徒刑四年</p><p>有期徒刑七月</p></td></tr></table></article>");
-        var rows = Assert.IsType<List<Aml.Core.Explanation.DefendantRow>>(page.TableRows);
+        var rows = Assert.IsType<List<Aml.Core.PublicText.DefendantRow>>(page.TableRows);
         Assert.Equal(["張文華", "柳映杉", "石聽雨"], rows.Select(r => r.Name));
         Assert.Equal(["張文華 詐欺罪 有期徒刑四年", "柳映杉\n石聽雨\n有期徒刑三年", "柳映杉\n石聽雨\n有期徒刑三年"],
             rows.Select(r => page.Text.Substring(r.At, r.Length)));

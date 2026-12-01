@@ -42,7 +42,7 @@ public static class RiskScoring
 
     private static bool IsScored(SourceCondition c) =>
         (c.Status == ConditionStatus.Hit || (c.Status == ConditionStatus.Unknown && c.Type is ListType.Sanction or ListType.Pep))
-        && !SourceConditions.IsUnrelatedAdverseMedia(c);
+        && !PredicateOffences.IsUnrelatedAdverseMedia(c);
 
     private static IEnumerable<(string Name, int Points)> Contributions(SourceCondition c, RiskPolicy policy)
     {

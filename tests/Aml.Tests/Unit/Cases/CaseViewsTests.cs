@@ -6,6 +6,7 @@ using Aml.Core.Identity;
 using Aml.Core.Screening;
 using Aml.Core.Shared;
 using Aml.Infra.Txt;
+using Aml.Services;
 using Aml.Tests.GoldenCases;
 
 namespace Aml.Tests.Unit.Cases;

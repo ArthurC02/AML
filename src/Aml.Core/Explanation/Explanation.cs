@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using Aml.Core.Cases;
 using Aml.Core.Identity;
+using Aml.Core.PublicText;
 using Aml.Core.Screening;
 using Aml.Core.Shared;
 using Aml.Core.Subjects;

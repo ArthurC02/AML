@@ -48,6 +48,23 @@ public class CaseViewsTests
     }
 
     [Fact]
+    public void A_hit_pair_comes_before_every_review_pair_and_is_never_omitted()
+    {
+        var hit = Gc03.Value.Hit;
+        var hits = Enumerable.Range(1, 11)
+            .Select(n => n == 11
+                ? hit with { HitNumber = n, PairResult = ScreeningAssessment.Hit, ReviewPriority = null, IdentityDecision = IdentityDecision.Match }
+                : hit with { HitNumber = n, PairResult = ScreeningAssessment.Review, ReviewPriority = n % 2 == 1 ? ReviewPriority.High : ReviewPriority.Low })
+            .ToList();
+
+        var s = CaseViews.Summary(Case(1, 1), Revision(1, hits));
+
+        Assert.Equal([11, 1, 3, 5, 7, 9, 2, 4, 6, 8], s.Hits!.Select(l => l.HitNumber));
+        Assert.Equal((ScreeningAssessment.Hit, IdentityDecision.Match), (s.Hits![0].PairResult, s.Hits![0].IdentityDecision));
+        Assert.Equal(1, s.Omitted);
+    }
+
+    [Fact]
     public void Without_an_effective_revision_the_result_is_null_and_the_latest_revision_is_linked()
     {
         var partial = CaseViews.Summary(Case(2, null), null);

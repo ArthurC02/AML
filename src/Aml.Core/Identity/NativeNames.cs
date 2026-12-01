@@ -1,5 +1,6 @@
 using System.Text;
 using Aml.Core.Normalization;
+using Aml.Core.PublicText;
 using Aml.Core.Shared;
 
 namespace Aml.Core.Identity;
@@ -78,7 +79,7 @@ public static class NativeNames
 
     // A form of any other script or with an unrenderable, masked or anonymised character is not a full native name.
     private static bool IsComplete(string name) =>
-        !StatedAgeCheck.NamesNobody(name) && NameComparison.NameKey(name).EnumerateRunes().All(IsHan);
+        !StatedAges.NamesNobody(name) && NameComparison.NameKey(name).EnumerateRunes().All(IsHan);
 
     private const int SupplementaryIdeographsStart = 0x20000;
     private const int SupplementaryIdeographsEnd = 0x3FFFF;

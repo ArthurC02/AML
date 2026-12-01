@@ -1,5 +1,7 @@
 using Aml.Core.Identity;
+using Aml.Core.Cases;
 using Aml.Core.Normalization;
+using Aml.Core.PublicText;
 using Aml.Core.Shared;
 using Aml.Core.Subjects;
 using static Aml.Core.Shared.ComparisonStatus;
@@ -113,13 +115,151 @@ public class IdentityRuleTests
     private static readonly Document NationalId = new("TW_NATIONAL_ID", "A123456789");
 
     [Fact]
-    public void Same_document_key_is_unique_support_row_2()
+    public void Same_document_key_and_name_decide_before_the_stage_three_table()
     {
         var r = IdentityDecisionPolicy.Decide(Subject("張文華") with { Document = NationalId },
             Profile("張文華") with { Documents = [new("TW_NATIONAL_ID", "a123456789", "TW")] });
         Assert.Equal(Strength.Unique, r.Evidence[EvidenceGroup.Document].Strength);
-        Assert.Equal((2, IdentityDecision.ProbableMatch), (r.Stage3Row, r.Decision));
-        Assert.Equal([ReasonCodes.UniqueIdentifierAgreement], r.ReasonCodes); // a bilateral document is a direct identifier
+        Assert.Equal(((int?)null, IdentityDecision.Match), (r.Stage3Row, r.Decision));
+        Assert.Equal(["DIRECT_DOCUMENT_MATCH", ReasonCodes.UniqueIdentifierAgreement], r.ReasonCodes);
+    }
+
+    [Theory]
+    [InlineData("subject document absent", IdentityDecision.Review, Stage3Rows.NoSupport)]
+    [InlineData("list document absent", IdentityDecision.Review, Stage3Rows.NoSupport)]
+    [InlineData("number differs", IdentityDecision.Review, Stage3Rows.Conflict)]
+    [InlineData("type differs", IdentityDecision.Review, Stage3Rows.NoSupport)]
+    [InlineData("subject issuing country absent", IdentityDecision.Review, Stage3Rows.NoSupport)]
+    [InlineData("list issuing country absent", IdentityDecision.Review, Stage3Rows.NoSupport)]
+    [InlineData("both issuing countries absent", IdentityDecision.Review, Stage3Rows.NoSupport)]
+    [InlineData("issuing country differs", IdentityDecision.Review, Stage3Rows.NoSupport)]
+    [InlineData("name disagrees", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier)]
+    [InlineData("native name differs", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier)]
+    [InlineData("evidence conflicts", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier)]
+    [InlineData("pending hard conflict", IdentityDecision.Review, null, ReasonCodes.DeathBeforeCustomerBirth)]
+    [InlineData("downgraded hard conflict", IdentityDecision.Review, null, ReasonCodes.FullDobConflict, ReasonCodes.SourceQualityDowngrade)]
+    [InlineData("not a Person record", IdentityDecision.Review, null)]
+    [InlineData("model-read person", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier)]
+    [InlineData("entity subject", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier)]
+    [InlineData("number masked on one side", IdentityDecision.Review, Stage3Rows.Conflict)]
+    [InlineData("number masked on both sides", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier)]
+    [InlineData("number masked with another mark on both sides", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier)]
+    [InlineData("number masked with another mark beside the shorter number", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier)]
+    [InlineData("number one repeated character", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier)]
+    [InlineData("number shorter than four", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier)]
+    [InlineData("type null on both sides", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier)]
+    [InlineData("type blank on both sides", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier)]
+    [InlineData("issuing country blank on both sides", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier)]
+    [InlineData("death before account opening", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier, null, ReasonCodes.DeathBeforeAccountOpening)]
+    [InlineData("notes state a far birth date", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier, null, ReasonCodes.NotesBirthDateConflict)]
+    [InlineData("news birth date differs from an agreeing Profile DOB", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier, null, ReasonCodes.NewsBirthDateDifference)]
+    [InlineData("news gender differs from an agreeing Profile gender", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier, null, ReasonCodes.NewsGenderDifference)]
+    [InlineData("stated age differs", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier, null, ReasonCodes.AgeDifferenceAtReport)]
+    [InlineData("a Direction.Conflict group: news gender without a Profile gender", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier, null, ReasonCodes.NewsGenderDifference)]
+    public void A_blocked_direct_match_keeps_the_old_identity_decision(string blocker, IdentityDecision decision, int? row,
+        string? hardConflict = null, string? additionalReason = null)
+    {
+        var doc = new Document("PASSPORT", "P00123456", "TW");
+        var s = Subject("張文華") with { Names = ["張文華", "Chang Wen-Hua"], Document = doc };
+        var p = Profile("張文華", "Chang Wen-Hua") with { Documents = [doc] };
+        Assert.Equal(IdentityDecision.Match, IdentityDecisionPolicy.Decide(s, p).Decision);
+        var withDob = p with { DatesOfBirth = [new PartialDate(1980, 5, 20)] };
+
+        (s, p) = blocker switch
+        {
+            "number masked on one side" => (s, p with { Documents = [doc with { Number = "P00***456" }] }),
+            "number masked on both sides" => (s with { Document = doc with { Number = "P00***456" } }, p with { Documents = [doc with { Number = "P00???456" }] }),
+            "number masked with another mark on both sides" => (s with { Document = doc with { Number = "P00●●●456" } }, p with { Documents = [doc with { Number = "P00###456" }] }),
+            "number masked with another mark beside the shorter number" => (s with { Document = doc with { Number = "P00456" } }, p with { Documents = [doc with { Number = "P00×××456" }] }),
+            "number one repeated character" => (s with { Document = doc with { Number = "111111111" } }, p with { Documents = [doc with { Number = "111111111" }] }),
+            "number shorter than four" => (s with { Document = doc with { Number = "P01" } }, p with { Documents = [doc with { Number = "P01" }] }),
+            "type null on both sides" => (s with { Document = doc with { Type = null } }, p with { Documents = [doc with { Type = null }] }),
+            "type blank on both sides" => (s with { Document = doc with { Type = " " } }, p with { Documents = [doc with { Type = " " }] }),
+            "issuing country blank on both sides" => (s with { Document = doc with { IssuingCountry = "" } }, p with { Documents = [doc with { IssuingCountry = "" }] }),
+            "death before account opening" => (s with { AccountOpenedOn = new PartialDate(2020, 1, 1) }, p with { DateOfDeath = new PartialDate(2010, 1, 1) }),
+            "notes state a far birth date" => (s, p with { Notes = new ProfileNotes("Profile: Chang Wen-Hua was born in 1950.", "名單資料_1.txt:1", [new ProfileNotePart("Profile", "Chang Wen-Hua was born in 1950.")]) }),
+            "news birth date differs from an agreeing Profile DOB" => (s, withDob),
+            "news gender differs from an agreeing Profile gender" => (s, p),
+            "stated age differs" => (s, withDob),
+            "a Direction.Conflict group: news gender without a Profile gender" => (s, p with { Gender = null }),
+            "subject document absent" => (s with { Document = null }, p),
+            "list document absent" => (s, p with { Documents = [] }),
+            "number differs" => (s, p with { Documents = [doc with { Number = "P00654321" }] }),
+            "type differs" => (s, p with { Documents = [NationalId with { Number = doc.Number }] }),
+            "subject issuing country absent" => (s with { Document = doc with { IssuingCountry = null } }, p),
+            "list issuing country absent" => (s, p with { Documents = [doc with { IssuingCountry = null }] }),
+            "both issuing countries absent" => (s with { Document = doc with { IssuingCountry = null } }, p with { Documents = [doc with { IssuingCountry = null }] }),
+            "issuing country differs" => (s, p with { Documents = [doc with { IssuingCountry = "JP" }] }),
+            "name disagrees" => (s, p with { Names = ["林美玲"] }),
+            "native name differs" => (s, p with { Names = ["章文華", "Chang Wen-Hua"] }),
+            "evidence conflicts" => (s, p with { Citizenship = ["JP"] }),
+            "pending hard conflict" => (s, p with { DateOfDeath = new PartialDate(1970) }),
+            "downgraded hard conflict" => (s, p with { DatesOfBirth = [new PartialDate(1975, 5, 20)] }),
+            "not a Person record" => (s, p with { RecordType = "Company" }),
+            "model-read person" => (s, p with { Findings = [PageCandidates.ModelRead] }),
+            "entity subject" => (s with { PartyType = "法人" }, p),
+            _ => throw new ArgumentOutOfRangeException(nameof(blocker), blocker, null),
+        };
+        IReadOnlyList<NewsItem> news = blocker switch
+        {
+            "news birth date differs from an agreeing Profile DOB" => [News("張文華（1950年3月12日生）")],
+            "news gender differs from an agreeing Profile gender" or "a Direction.Conflict group: news gender without a Profile gender" => [News("張文華（女）")],
+            "stated age differs" => [News("張文華（70歲）")],
+            _ => [],
+        };
+        var identity = IdentityDecisionPolicy.Decide(s, p, news);
+        Assert.Equal((decision, row, hardConflict), (identity.Decision, identity.Stage3Row, identity.HardConflict));
+        if (additionalReason is not null) Assert.Contains(additionalReason, identity.ReasonCodes);
+        if (blocker.StartsWith("a Direction.Conflict group", StringComparison.Ordinal))
+            Assert.Contains(identity.Evidence.Values, v => v.Direction == Direction.Conflict);
+        Assert.DoesNotContain("DIRECT_DOCUMENT_MATCH", identity.ReasonCodes);
+    }
+
+    // The requester's reading (handoff 060, returned rule 3): none of these is strong evidence against the pair.
+    [Theory]
+    [InlineData("romanisation variant")]
+    [InlineData("several Profile birth dates, one agrees")]
+    [InlineData("several Profile documents, one agrees")]
+    [InlineData("an unparseable Profile field")]
+    [InlineData("a stated age that cannot be compared")]
+    [InlineData("a check digit in brackets on one side")]
+    public void A_direct_match_holds_beside(string what)
+    {
+        var doc = new Document("PASSPORT", "P00123456", "TW");
+        var s = Subject("張文華") with { Names = ["張文華", "Chang Wen-Hua"], Document = doc };
+        var p = Profile("張文華", "Chang Wen-Hua") with { Documents = [doc] };
+        IReadOnlyList<NewsItem> news = [];
+        (s, p, news) = what switch
+        {
+            "romanisation variant" => (s, p with { Names = ["Zhang Wenhua"] }, news),
+            "several Profile birth dates, one agrees" => (s, p with { DatesOfBirth = [new PartialDate(1980, 5, 20), new PartialDate(1955, 1, 1)] }, news),
+            "several Profile documents, one agrees" => (s, p with { Documents = [doc, doc with { Number = "P00654321" }] }, news),
+            "an unparseable Profile field" => (s, p with { Findings = ["UNPARSEABLE:Date of Birth"] }, news),
+            "a stated age that cannot be compared" => (s with { DateOfBirth = new PartialDate(1980) }, p, [News("張文華（70歲）")]),
+            "a check digit in brackets on one side" => (s with { Document = doc with { Number = "P0012345(6)" } }, p, news),
+            _ => throw new ArgumentOutOfRangeException(nameof(what), what, null),
+        };
+        var identity = IdentityDecisionPolicy.Decide(s, p, news);
+        (EvidenceGroup Group, string? Detail)? marker = what switch
+        {
+            "romanisation variant" => (EvidenceGroup.Name, Findings.RomanizationVariant),
+            "several Profile birth dates, one agrees" => (EvidenceGroup.DateOfBirth, Findings.ProfileMultipleDob),
+            "a stated age that cannot be compared" => (EvidenceGroup.StatedAge, ReasonCodes.AgeNotComparable),
+            _ => null,
+        };
+        if (marker is { } m) Assert.Equal(m.Detail, identity.Evidence[m.Group].Detail);
+        Assert.Equal(IdentityDecision.Match, identity.Decision);
+        Assert.Equal(["DIRECT_DOCUMENT_MATCH", ReasonCodes.UniqueIdentifierAgreement], identity.ReasonCodes);
+    }
+
+    [Fact]
+    public void The_direct_document_predicate_rejects_source_quality_downgrade_on_its_own()
+    {
+        var s = Subject("張文華") with { Document = NationalId };
+        var p = Profile("張文華") with { Documents = [NationalId] };
+        var evidence = EvidenceBuilder.Build(s, p);
+        Assert.True(DirectDocumentMatch.Matches(s, p, evidence, hardConflict: null, reasonCodes: []));
+        Assert.False(DirectDocumentMatch.Matches(s, p, evidence, hardConflict: null, reasonCodes: [ReasonCodes.SourceQualityDowngrade]));
     }
 
     [Fact]
@@ -284,13 +424,13 @@ public class IdentityRuleTests
     [InlineData("負責人張文華今年46歲。", 46)]
     [InlineData("47歲的張文華遭起訴", 47)]
     public void Stated_age_is_read_next_to_the_name(string text, int expected) =>
-        Assert.Equal(expected, StatedAgeCheck.FindStatedAge(text, ["張文華"]));
+        Assert.Equal(expected, StatedAges.FindStatedAge(text, ["張文華"]));
 
     [Fact]
     public void Stated_age_of_someone_else_or_in_another_sentence_is_ignored()
     {
-        Assert.Null(StatedAgeCheck.FindStatedAge("王姓男子（52歲）與張文華合作", ["張文華"]));
-        Assert.Null(StatedAgeCheck.FindStatedAge("張文華遭起訴。另一名被告45歲。", ["張文華"]));
+        Assert.Null(StatedAges.FindStatedAge("王姓男子（52歲）與張文華合作", ["張文華"]));
+        Assert.Null(StatedAges.FindStatedAge("張文華遭起訴。另一名被告45歲。", ["張文華"]));
     }
 
     [Fact]

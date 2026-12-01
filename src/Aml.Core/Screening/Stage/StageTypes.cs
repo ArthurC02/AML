@@ -25,6 +25,8 @@ internal static class StageBasis
     internal const string VoteUnanimous = "STAGE_VOTE_UNANIMOUS";
     internal const string VoteMajority = "STAGE_VOTE_MAJORITY";
     internal const string VoteSplit = "STAGE_VOTE_SPLIT";
+
+    internal const string SecondLookConfirmed = "STAGE_SECOND_LOOK_CONFIRMED";
 }
 
 /// <summary>
@@ -33,6 +35,8 @@ internal static class StageBasis
 /// UNKNOWN, or any vote short of unanimity).
 /// </summary>
 internal readonly record struct StageReading(LegalStage Stage, string? Basis);
+
+internal readonly record struct StageVoteResult(StageReading Reading, bool Disagree, bool NoAnswer, IReadOnlyList<StageReaderResult> Readers);
 
 /// <summary>
 /// What a ruling says of the person: whether the text is a judgment or release; the person's stage by it (null: it does

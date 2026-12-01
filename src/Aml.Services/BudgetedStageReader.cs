@@ -1,4 +1,6 @@
 using Aml.Core.Ports;
+using Aml.Core.Screening;
+using Aml.Core.Screening.Stage;
 
 namespace Aml.Services;
 
@@ -14,7 +16,7 @@ namespace Aml.Services;
 /// <param name="read">One call of the model, cut off after the given time; throws when it cannot answer.</param>
 /// <param name="readAsync">The same call awaited, with the caller's token; null: the model is only read synchronously.</param>
 public sealed class BudgetedStageReader(string name, Func<string, IReadOnlyList<string>, TimeSpan, StageAnswer?> read, TimeSpan timeout, TimeSpan budget,
-    Func<string, IReadOnlyList<string>, TimeSpan, CancellationToken, Task<StageAnswer?>>? readAsync = null)
+    Func<string, IReadOnlyList<string>, TimeSpan, CancellationToken, Task<StageAnswer?>>? readAsync = null, StageSecondLookModel? secondLook = null)
     : IStageReader
 {
     /// <summary>Less than this left of the budget is not worth a call.</summary>
@@ -24,6 +26,8 @@ public sealed class BudgetedStageReader(string name, Func<string, IReadOnlyList<
 
     /// <summary>Whether <see cref="ReadAheadAsync"/> can await the model's calls.</summary>
     public bool ReadsAsync => readAsync is not null;
+
+    internal bool Revisits => ReadsAsync && secondLook is not null;
 
     /// <summary>Outside an analysis: one call with its own timeout, no budget.</summary>
     public StageAnswer? Read(string text, IReadOnlyList<string> names) => read(text, names, timeout);
@@ -40,14 +44,18 @@ public sealed class BudgetedStageReader(string name, Func<string, IReadOnlyList<
     /// <param name="observe">Wraps each call, given the reader's name and <paramref name="ct"/> (the host logs a missing
     /// answer); it must return what the call returns or rethrow.</param>
     public async Task<IStageReader> ReadAheadAsync(IReadOnlyList<(string Text, IReadOnlyList<string> Names)> questions, TimeProvider clock,
+        Func<string, Func<Task<StageAnswer?>>, CancellationToken, Task<StageAnswer?>>? observe, CancellationToken ct) =>
+        (await ReadAheadSessionAsync(questions, clock, observe, ct).ConfigureAwait(false)).Answers.Replay();
+
+    internal async Task<ReadAheadSession> ReadAheadSessionAsync(IReadOnlyList<(string Text, IReadOnlyList<string> Names)> questions, TimeProvider clock,
         Func<string, Func<Task<StageAnswer?>>, CancellationToken, Task<StageAnswer?>>? observe, CancellationToken ct)
     {
         var spending = new Spending(name, read, timeout, budget, clock);
-        var answers = new Dictionary<Question, Queue<StageAnswer?>>();
+        var answers = new StageAnswers(name);
         foreach (var (text, names) in questions)
         {
             ct.ThrowIfCancellationRequested();
-            Task<StageAnswer?> Call() => spending.ReadAsync(text, names, readAsync!, ct);
+            Task<StageAnswer?> Call() => spending.CallAsync((limit, token) => readAsync!(text, names, limit, token), ct);
             StageAnswer? answer;
             try
             {
@@ -59,12 +67,22 @@ public sealed class BudgetedStageReader(string name, Func<string, IReadOnlyList<
             {
                 answer = null;
             }
-            var key = Question.Of(text, names);
-            if (!answers.TryGetValue(key, out var queue)) answers[key] = queue = new();
-            queue.Enqueue(answer);
+            answers.Add(text, names, answer);
         }
-        return new Replay(name, answers);
+        return new(answers, secondLook is null ? null : RevisitAsync);
+
+        async Task<StageReaderResult> RevisitAsync(SecondLookRequest request, CancellationToken token)
+        {
+            var model = secondLook!;
+            var started = clock.GetTimestamp();
+            var result = await SecondLook.ReadAsync(request, new BudgetCheckedEmbedding(model.Embedding, spending.EnsureTime),
+                (question, caller) => spending.CallAsync((limit, linked) => model.Read(question, limit, linked), caller), token,
+                e => model.ObserveFailure?.Invoke(e, clock.GetElapsedTime(started))).ConfigureAwait(false);
+            return result.Entry;
+        }
     }
+
+    internal sealed record ReadAheadSession(StageAnswers Answers, Func<SecondLookRequest, CancellationToken, Task<StageReaderResult>>? Revisit);
 
     private sealed class Spending(string name, Func<string, IReadOnlyList<string>, TimeSpan, StageAnswer?> read, TimeSpan timeout, TimeSpan budget,
         TimeProvider clock) : IStageReader
@@ -87,14 +105,14 @@ public sealed class BudgetedStageReader(string name, Func<string, IReadOnlyList<
             }
         }
 
-        public async Task<StageAnswer?> ReadAsync(string text, IReadOnlyList<string> names,
-            Func<string, IReadOnlyList<string>, TimeSpan, CancellationToken, Task<StageAnswer?>> readAsync, CancellationToken ct)
+        public async Task<T> CallAsync<T>(Func<TimeSpan, CancellationToken, Task<T>> call, CancellationToken ct)
         {
+            ct.ThrowIfCancellationRequested();
             var limit = Limit();
             var started = clock.GetTimestamp();
             try
             {
-                return await readAsync(text, names, limit, ct).ConfigureAwait(false);
+                return await call(limit, ct).ConfigureAwait(false);
             }
             finally
             {
@@ -107,10 +125,38 @@ public sealed class BudgetedStageReader(string name, Func<string, IReadOnlyList<
             var left = budget - _spent;
             return left < MinCall ? throw new StageBudgetSpentException() : left < timeout ? left : timeout;
         }
+
+        public void EnsureTime() => _ = Limit();
     }
 
+    private sealed class BudgetCheckedEmbedding(IStageEmbedding embedding, Action ensureTime) : IStageEmbedding
+    {
+        public IReadOnlyList<float[]> Embed(IReadOnlyList<string> inputs, CancellationToken ct)
+        {
+            ensureTime();
+            return embedding.Embed(inputs, ct);
+        }
+    }
+}
+
+public sealed record StageSecondLookModel(IStageEmbedding Embedding, Func<SecondLookQuestion, TimeSpan, CancellationToken, Task<SecondLookReply?>> Read,
+    Action<Exception, TimeSpan>? ObserveFailure = null);
+
+internal sealed class StageAnswers(string name)
+{
+    private readonly Dictionary<Question, List<StageAnswer?>> _answers = [];
+
+    public void Add(string text, IReadOnlyList<string> names, StageAnswer? answer)
+    {
+        var key = Question.Of(text, names);
+        if (!_answers.TryGetValue(key, out var list)) _answers[key] = list = [];
+        list.Add(answer);
+    }
+
+    public IStageReader Replay() => new ReplayReader(name, _answers.ToDictionary(kv => kv.Key, kv => new Queue<StageAnswer?>(kv.Value)));
+
     // The answers read ahead, each given once to the question it was read for.
-    private sealed class Replay(string name, Dictionary<Question, Queue<StageAnswer?>> answers) : IStageReader
+    private sealed class ReplayReader(string name, Dictionary<Question, Queue<StageAnswer?>> answers) : IStageReader
     {
         public string Name => name;
 

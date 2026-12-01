@@ -92,7 +92,7 @@ public static class SyntheticMeasure
         var id = hit.Identity;
         if (score is null)
         {
-            if (id.Decision == IdentityDecision.ProbableMatch) return t.SamePerson ? "identity: PROBABLE_MATCH, no automatic MATCH in Phase 1" : "identity: PROBABLE_MATCH for another person";
+            if (id.Decision == IdentityDecision.ProbableMatch) return t.SamePerson ? "identity: PROBABLE_MATCH, direct document match not established" : "identity: PROBABLE_MATCH for another person";
             return "identity: REVIEW, " + Stage3Reason(id);
         }
         if (score.Band == IdentityBand.ProbableMatch) return t.SamePerson ? "identity: PROBABLE_MATCH, below T_match" : "identity: PROBABLE_MATCH for another person";

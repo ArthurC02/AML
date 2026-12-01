@@ -572,10 +572,9 @@
                         {
                           "field": "DOCUMENT",
                           "assumption": "AGREE",
-                          "stage3Row": 2,
-                          "decision": "PROBABLE_MATCH",
-                          "reasonCode": "UNIQUE_IDENTIFIER_AGREEMENT",
-                          "text": "若同類證件相符：身分判斷移至第三階段第 2 列 UNIQUE_IDENTIFIER_AGREEMENT"
+                          "decision": "MATCH",
+                          "reasonCode": "DIRECT_DOCUMENT_MATCH",
+                          "text": "若同類證件相符：身分判斷為證件直接相符 DIRECT_DOCUMENT_MATCH（MATCH）"
                         },
                         {
                           "field": "DOCUMENT",
@@ -2822,7 +2821,7 @@
             "items": {
               "$ref": "#/components/schemas/EvidenceLine"
             },
-            "description": "決定性證據，最多 3 筆：第三階段第 2～5 列為依強度排序的支持，其他情況為細節代碼列在理由碼中的衝突，依理由碼順序"
+            "description": "決定性證據，最多 3 筆：直接證件相符為證件；第三階段第 2～5 列為依強度排序的支持；其他情況為細節代碼列在理由碼中的衝突，依理由碼順序"
           },
           "evidenceNote": {
             "type": [
@@ -2851,7 +2850,8 @@
         "enum": [
           "NO_MATCH",
           "REVIEW",
-          "PROBABLE_MATCH"
+          "PROBABLE_MATCH",
+          "MATCH"
         ]
       },
       "IdentityResult": {
@@ -2883,7 +2883,7 @@
               "integer",
               "string"
             ],
-            "description": "第三階段決策表列號（1～6）；硬衝突或非自然人規則時可能為 null",
+            "description": "第三階段決策表列號（1～6）；直接證件相符、硬衝突或非自然人規則時可能為 null",
             "format": "int32"
           },
           "decision": {
@@ -5232,7 +5232,7 @@
         "properties": {
           "reader": {
             "type": "string",
-            "description": "讀取者：rules（規則）、classifier（階段分類模型）或 llm（大型語言模型）"
+            "description": "讀取者：rules（規則）、classifier（階段分類模型）、llm（大型語言模型）或 second-look（第二次判讀）"
           },
           "stage": {
             "oneOf": [
@@ -5275,6 +5275,20 @@
             ],
             "description": "讀的是第幾則附加新聞（依附加新聞順序，從 1 起）；只有一則時省略",
             "format": "int32"
+          },
+          "pattern": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "第二次判讀適用的不一致類型；僅 second-look 有，見 /api/codes"
+          },
+          "outcome": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "第二次判讀的原文查核結果；僅 second-look 有，見 /api/codes"
           }
         }
       },
@@ -5312,7 +5326,7 @@
               "integer",
               "string"
             ],
-            "description": "假設成立時的第三階段列號；完整出生日期衝突是第一階段硬衝突，為 null",
+            "description": "假設成立時的第三階段列號；完整出生日期衝突是第一階段硬衝突、證件直接相符（MATCH）不經第三階段，皆為 null",
             "format": "int32"
           },
           "decision": {

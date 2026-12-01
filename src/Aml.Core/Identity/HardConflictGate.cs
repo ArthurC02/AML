@@ -55,7 +55,7 @@ public static partial class HardConflictGate
     private static bool IsSuspectRoleDate(SourceProfile p, ProfileRole role, PartialDate from) =>
         string.IsNullOrWhiteSpace(role.Organization)
         || from.Precision == DatePrecision.Year
-        || p.DatesOfBirth.Any(d => MaxAgeAt(d, from) < MinimumRoleAge);
+        || p.DatesOfBirth.Any(d => d.MaxAgeAt(from) < MinimumRoleAge);
 
     /// <summary>
     /// The first rule that fires: death before birth, impossible age, the DOB conflict, impossible role, and the values the
@@ -112,10 +112,11 @@ public static partial class HardConflictGate
     /// near value anywhere keeps the pair open: it may be the person's. Silent where the notes are (cap, timeout).
     /// </summary>
     /// <param name="texts">The pair's notes and news, read once (<see cref="PairTexts"/>).</param>
-    internal static NotesEvents.Event? StatedBirthInNotes(ScreenedSubject s, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence>? evidence, IReadOnlyList<NewsItem> news, PairTexts texts)
+    /// <param name="whateverSupport">Read it whatever HIGH or UNIQUE support agrees (the direct document match's counter-evidence).</param>
+    internal static NotesEvents.Event? StatedBirthInNotes(ScreenedSubject s, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence>? evidence, IReadOnlyList<NewsItem> news, PairTexts texts, bool whateverSupport = false)
     {
         if (s.DateOfBirth is not { } dob || p.DatesOfBirth.Count > 0 || p.Notes is null || evidence is null
-            || evidence.Values.Any(v => (v.IsSupport && v.Strength >= Strength.High)
+            || evidence.Values.Any(v => (!whateverSupport && v.IsSupport && v.Strength >= Strength.High)
                 || (v.Group is EvidenceGroup.StatedAge or EvidenceGroup.StatedBirthDate && v.Status is ComparisonStatus.Exact or ComparisonStatus.Partial))
             // A pair a gate rule speaks on (validated or pending) carries that rule's code alone; a company record has no birth.
             || !IdentityDecisionPolicy.IsPersonRecord(p) || Check(s, p, evidence, news, texts.Stated) is not null) return null;
@@ -132,9 +133,9 @@ public static partial class HardConflictGate
     /// and no gate rule, validated or pending, fires for the pair (DEATH_BEFORE_CUSTOMER_BIRTH then stands alone): the
     /// caller asks only for a pair it has already found <see cref="Check(ScreenedSubject, SourceProfile, IReadOnlyDictionary{EvidenceGroup, Evidence}?, IReadOnlyList{NewsItem})"/> null for.
     /// </summary>
-    internal static bool DeathBeforeAccountOpening(ScreenedSubject s, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence> evidence) =>
+    internal static bool DeathBeforeAccountOpening(ScreenedSubject s, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence> evidence, bool whateverSupport = false) =>
         s is { Role: SubjectRole.Customer, IsEntity: false, AccountOpenedOn: { } opened } && p.DateOfDeath is { } death && Before(death, opened)
-        && IdentityDecisionPolicy.IsPersonRecord(p) && !evidence.Values.Any(v => v.IsSupport && v.Strength >= Strength.High);
+        && IdentityDecisionPolicy.IsPersonRecord(p) && (whateverSupport || !evidence.Values.Any(v => v.IsSupport && v.Strength >= Strength.High));
 
     /// <summary>The attached item that grounds the hint: its place (from 1), its header date, the role read and the customer's oldest age that day.</summary>
     public sealed record DocumentAge(int Item, PartialDate On, string Role, int MaxAge);
@@ -159,10 +160,10 @@ public static partial class HardConflictGate
         if (names.Count == 0) return null;
         for (var i = 0; i < news.Count; i++)
         {
-            if (news[i].PublishedOn is not { Precision: DatePrecision.Day } on || MaxAgeAt(dob, on) >= MinimumRoleAge) continue;
+            if (news[i].PublishedOn is not { Precision: DatePrecision.Day } on || dob.MaxAgeAt(on) >= MinimumRoleAge) continue;
             if (StatedAgeCheck.Check(s, p, news[i])?.Status == ComparisonStatus.Exact
                 || NewsStatedCheck.CheckBirthDate(s, p, [stated[i]], null)?.Detail == ReasonCodes.NewsBirthDateAgrees) continue;
-            if (RoleAChildCannotHold(news[i].Text, names) is { } role) return new(i + 1, on, role, MaxAgeAt(dob, on));
+            if (RoleAChildCannotHold(news[i].Text, names) is { } role) return new(i + 1, on, role, dob.MaxAgeAt(on));
         }
         return null;
     }
@@ -186,8 +187,8 @@ public static partial class HardConflictGate
         if (s.DateOfBirth is not { Precision: DatePrecision.Day } dob || p.DatesOfBirth.Count > 0 || p.Notes is null) return null;
         if (notes is not { Events.Count: > 0 } r || r.StatesAge
             || r.BirthDates.Any(b => !dob.IsMoreThanYearsApart(b, EvidenceBuilder.DobToleranceYears))) return null;
-        var first = r.Events.MinBy(e => MaxAgeAt(dob, e.On))!;
-        var age = MaxAgeAt(dob, first.On);
+        var first = r.Events.MinBy(e => dob.MaxAgeAt(e.On))!;
+        var age = dob.MaxAgeAt(first.On);
         return age < MinimumRoleAge ? new(first.On, first.Act, age, first.Location) : null;
     }
 
@@ -301,8 +302,8 @@ public static partial class HardConflictGate
     {
         if (dob.Precision != DatePrecision.Day) return null;
         var roleStarts = p.Roles.Where(r => r.From is not null).Select(r => (Role: r, From: r.From!.Value)).ToList();
-        if (roleStarts.Any(x => MaxAgeAt(dob, x.From) < MinimumRoleAge)) return ReasonCodes.ImpossibleAgeAtReportedEvent;
-        if (roleStarts.Any(x => AdultOnlyTitles.Contains(x.Role.Title.Trim()) && MaxAgeAt(dob, x.From) < AdultAgeIn(x.From.Year)))
+        if (roleStarts.Any(x => dob.MaxAgeAt(x.From) < MinimumRoleAge)) return ReasonCodes.ImpossibleAgeAtReportedEvent;
+        if (roleStarts.Any(x => AdultOnlyTitles.Contains(x.Role.Title.Trim()) && dob.MaxAgeAt(x.From) < AdultAgeIn(x.From.Year)))
             return ReasonCodes.ImpossibleRoleAtReportedEvent;
         return null;
     }
@@ -316,23 +317,6 @@ public static partial class HardConflictGate
         : a.Month != b.Month ? a.Month < b.Month
         : a.Day < b.Day;
 
-    /// <summary>Oldest the person can have been at a possibly imprecise time point.</summary>
-    public static int MaxAgeAt(PartialDate dob, PartialDate at)
-    {
-        var age = at.Year - dob.Year;
-        return BirthdaySurelyStillToCome(dob, at) ? age - 1 : age;
-    }
-
-    /// <summary>Youngest the person can have been at a possibly imprecise time point.</summary>
-    public static int MinAgeAt(PartialDate dob, PartialDate at)
-    {
-        var age = at.Year - dob.Year;
-        return BirthdaySurelyCome(dob, at) ? age : age - 1;
-    }
-
-    private static bool BirthdaySurelyStillToCome(PartialDate dob, PartialDate at) =>
-        at.Month < dob.Month || (at.Month == dob.Month && at.Day < dob.Day);
-
-    private static bool BirthdaySurelyCome(PartialDate dob, PartialDate at) =>
-        at.Month > dob.Month || (at.Month == dob.Month && at.Day >= dob.Day);
+    /// <inheritdoc cref="PartialDate.MaxAgeAt"/>
+    public static int MaxAgeAt(PartialDate dob, PartialDate at) => dob.MaxAgeAt(at);
 }

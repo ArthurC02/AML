@@ -31,3 +31,12 @@
   - Readings are toneless Hanyu Pinyin, with ü written as V.
   - The file is grouped by reading.
   - Only the CJK Unified Ideographs block and Extensions A and B are kept.
+
+## EmbeddingGemma (optional, not bundled)
+
+- **Model:** Google DeepMind's [`google/embeddinggemma-300m`](https://huggingface.co/google/embeddinggemma-300m), FP32 [ONNX export for Transformers.js](https://huggingface.co/onnx-community/embeddinggemma-300m-ONNX/tree/5090578d9565bb06545b4552f76e6bc2c93e4a66).
+- **License:** [Gemma Terms of Use](https://ai.google.dev/gemma/terms), as stated on the export's model card.
+- **Measured files (SHA-256):**
+  - `onnx/model.onnx`: `ea91fd315a7c152d427d231746f0f811a1ac93beaba656abfdf2b24e091265e4`
+  - `onnx/model.onnx_data`: `ef835ae565d8695236652475903078e8ed794c7c35faf1164d78ec3238e8a88d`
+  - `tokenizer.json`: `4dda02faaf32bc91031dc8c88457ac272b00c1016cc679757d1c441b248b9c47`

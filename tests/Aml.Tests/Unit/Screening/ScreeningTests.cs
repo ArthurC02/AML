@@ -26,9 +26,12 @@ public class ScreeningTests
     [InlineData(ConditionStatus.Hit, IdentityDecision.NoMatch, ScreeningAssessment.NoHit)]
     [InlineData(ConditionStatus.Hit, IdentityDecision.Review, ScreeningAssessment.Review)]
     [InlineData(ConditionStatus.Hit, IdentityDecision.ProbableMatch, ScreeningAssessment.Review)]
+    [InlineData(ConditionStatus.Hit, IdentityDecision.Match, ScreeningAssessment.Hit)]
     [InlineData(ConditionStatus.NotHit, IdentityDecision.ProbableMatch, ScreeningAssessment.NotApplicable)]
+    [InlineData(ConditionStatus.NotHit, IdentityDecision.Match, ScreeningAssessment.NotApplicable)]
     [InlineData(ConditionStatus.Unknown, IdentityDecision.Review, ScreeningAssessment.Review)]
     [InlineData(ConditionStatus.Unknown, IdentityDecision.NoMatch, ScreeningAssessment.NoHit)]
+    [InlineData(ConditionStatus.Unknown, IdentityDecision.Match, ScreeningAssessment.Review)]
     public void Combination_matrix(ConditionStatus status, IdentityDecision identity, ScreeningAssessment expected) =>
         Assert.Equal(expected, AssessmentPolicy.Combine(status, identity));
 
@@ -88,6 +91,9 @@ public class ScreeningTests
     [InlineData(ListType.Pep, ConditionStatus.Hit, IdentityDecision.Review, ScreeningAssessment.Review, ReviewPriority.Low)]
     [InlineData(ListType.Rca, ConditionStatus.Unknown, IdentityDecision.Review, ScreeningAssessment.Review, ReviewPriority.Low)]
     [InlineData(ListType.AdverseMedia, ConditionStatus.Hit, IdentityDecision.ProbableMatch, ScreeningAssessment.Review, ReviewPriority.High)]
+    [InlineData(ListType.Pep, ConditionStatus.Hit, IdentityDecision.Match, ScreeningAssessment.Hit, null)]
+    [InlineData(ListType.Pep, ConditionStatus.NotHit, IdentityDecision.Match, ScreeningAssessment.NotApplicable, null)]
+    [InlineData(ListType.Pep, ConditionStatus.Unknown, IdentityDecision.Match, ScreeningAssessment.Review, ReviewPriority.High)]
     public void Pair_result_per_list_type(ListType type, ConditionStatus status, IdentityDecision decision, ScreeningAssessment result, ReviewPriority? priority)
     {
         var condition = new SourceCondition(type, status, ConditionBasis.CategoryMapping, [], LegalStage.Unknown, null, SourceConditions.PolicyVersion, []);

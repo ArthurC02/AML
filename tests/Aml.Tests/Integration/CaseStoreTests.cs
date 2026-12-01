@@ -30,6 +30,7 @@ public sealed class CaseStoreTests : IDisposable
 
     [Theory]
     [InlineData(0)] // an earlier release, before the format was recorded
+    [InlineData(11)] // the last version without the MATCH decision
     [InlineData(CaseJson.SchemaVersion + 1)]
     public void A_database_of_another_format_is_refused_and_this_format_upgrades_again(int other)
     {

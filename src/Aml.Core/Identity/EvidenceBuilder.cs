@@ -46,7 +46,7 @@ public static class EvidenceBuilder
         Add(RelativeEvidence(EvidenceGroup.Relationship, SubjectRelatives(s, isEntity: false),
             p.Relationships.Where(r => !r.IsEntity).ToList(), Strength.Medium, seniorManagers: s.IsEntity && !p.RecordType.Equals("Person", StringComparison.OrdinalIgnoreCase)));
         Add(RelativeEvidence(EvidenceGroup.CompanyAssociation, SubjectRelatives(s, isEntity: true),
-            p.Relationships.Where(r => r.IsEntity && !IsEmployer(r.Relation)).ToList(), Strength.Low));
+            p.Relationships.Where(r => r.IsEntity && !r.IsEmployer()).ToList(), Strength.Low));
         Add(AddressEvidence(s, p));
         Add(StatedAgeCheck.Check(s, p, news));
         Add(NewsStatedCheck.CheckBirthDate(s, p, texts.Stated, e[EvidenceGroup.DateOfBirth]));
@@ -54,13 +54,16 @@ public static class EvidenceBuilder
         // A far birth date the Profile notes state for the person: a signal on the DATE_OF_BIRTH evidence (still
         // PROFILE_MISSING, so no rule reads it as a DOB), never a conclusion.
         if (HardConflictGate.StatedBirthInNotes(s, p, e, news, texts) is { } born)
-            e[EvidenceGroup.DateOfBirth] = e[EvidenceGroup.DateOfBirth] with
-            {
-                Detail = ReasonCodes.NotesBirthDateConflict,
-                Note = $"{NotesHintPrefix}（{born.Location}）記載名單人物出生日期 {born.On}，附註所載出生日期都與客戶出生日期 {s.DateOfBirth} 相差逾 {DobToleranceYears} 年；未自動判定，請覆核",
-            };
+            e[EvidenceGroup.DateOfBirth] = WithNotesBirth(e[EvidenceGroup.DateOfBirth], s, born);
         return e;
     }
+
+    /// <summary>The DATE_OF_BIRTH evidence with NOTES_BIRTH_DATE_CONFLICT and the note naming where the notes state the far birth date.</summary>
+    internal static Evidence WithNotesBirth(Evidence dob, ScreenedSubject s, NotesEvents.Event born) => dob with
+    {
+        Detail = ReasonCodes.NotesBirthDateConflict,
+        Note = $"{NotesHintPrefix}（{born.Location}）記載名單人物出生日期 {born.On}，附註所載出生日期都與客戶出生日期 {s.DateOfBirth} 相差逾 {DobToleranceYears} 年；未自動判定，請覆核",
+    };
 
     private static IEnumerable<Evidence> HitPrerequisites(ScreenedSubject s, SourceProfile p)
     {
@@ -96,8 +99,6 @@ public static class EvidenceBuilder
     public static bool AreComparable(Document a, Document b) =>
         a.Type == b.Type && (a.Type == "IMO_NUMBER" || a.Country is not null && a.Country == b.Country);
 
-    internal static string DocumentNumber(string n) => NameComparison.NameKey(CjkText.HalfWidth(n));
-
     /// <summary>Comparable documents with equal numbers are unique support, different ones a conflict.</summary>
     public static Evidence DocumentEvidence(Document? subject, IReadOnlyList<Document> profile)
     {
@@ -106,7 +107,7 @@ public static class EvidenceBuilder
         if (profile.Count == 0) return new(g, Direction.Neutral, ComparisonStatus.ProfileMissing);
         var comparable = profile.Where(d => AreComparable(d, subject)).ToList();
         if (comparable.Count == 0) return new(g, Direction.Neutral, ComparisonStatus.Uncertain, Strength.None, NotComparable);
-        return comparable.Any(d => DocumentNumber(d.Number) == DocumentNumber(subject.Number))
+        return comparable.Any(d => DocumentNumbers.Key(d.Number) == DocumentNumbers.Key(subject.Number))
             ? new(g, Direction.Support, ComparisonStatus.Exact, Strength.Unique)
             : new(g, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.DocumentIdentityConflict);
     }
@@ -120,7 +121,7 @@ public static class EvidenceBuilder
         const EvidenceGroup g = EvidenceGroup.OtherIdentifier;
         if (subject is null) return profile.Count > 0 ? new(g, Direction.Neutral, ComparisonStatus.SubjectMissing) : null;
         if (profile.Count == 0) return new(g, Direction.Neutral, ComparisonStatus.ProfileMissing);
-        return profile.Any(x => DocumentNumber(x.Number) == DocumentNumber(subject))
+        return profile.Any(x => DocumentNumbers.Key(x.Number) == DocumentNumbers.Key(subject))
             ? new(g, Direction.Support, ComparisonStatus.Exact, Strength.Low, EvidenceDetails.SameIdentifierNatureUnconfirmed)
             : new(g, Direction.Neutral, ComparisonStatus.Uncertain);
     }
@@ -157,7 +158,7 @@ public static class EvidenceBuilder
             return new(g, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.AgeImplausibleAtDocument,
                 $"{NotesHintPrefix}（{n.Location}）記載名單人物「{n.Act}」於 {n.On}，" + (n.MaxAge < 0 ? "當時客戶尚未出生" : $"當時客戶最多 {n.MaxAge} 歲") + "；未自動判定，請覆核");
         if (events.Count == 0) return null;
-        var youngest = events.Min(d => HardConflictGate.MaxAgeAt(dob, d));
+        var youngest = events.Min(d => dob.MaxAgeAt(d));
         var note = $"最早事件時最多 {youngest} 歲";
         return youngest >= HardConflictGate.MinimumRoleAge
             ? new(g, Direction.Neutral, ComparisonStatus.Exact, Strength.None, ReasonCodes.TemporallyPlausible, note)
@@ -190,7 +191,7 @@ public static class EvidenceBuilder
 
     private static List<Employment> ProfileEmployments(SourceProfile p) =>
         p.Roles.Select(r => new Employment(r.Organization, r.Title, r.From, r.To))
-            .Concat(p.Relationships.Where(r => IsEmployer(r.Relation)).Select(r => new Employment(r.Name, null, null, null)))
+            .Concat(p.Relationships.Where(r => r.IsEmployer()).Select(r => new Employment(r.Name, null, null, null)))
             .ToList();
 
     private static Evidence EmploymentWithoutSubjectEmployer(bool hasOccupation, bool profileHasEmployment)
@@ -246,8 +247,6 @@ public static class EvidenceBuilder
             : new(g, Direction.Support, ComparisonStatus.Exact, strength,
                 seniorManagers ? EvidenceDetails.SameNamedSeniorManager : $"{EvidenceDetails.SameNamedRelative}:{CanonicalRelation(same.Relation)}");
     }
-
-    internal static bool IsEmployer(string relation) => relation.Equals("Employer", StringComparison.OrdinalIgnoreCase);
 
     // ponytail: relation names seen in DJ exports and bank data; extend as new labels appear.
     private static string CanonicalRelation(string raw) => raw.Trim().ToUpperInvariant() switch

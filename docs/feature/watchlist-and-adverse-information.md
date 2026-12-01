@@ -421,11 +421,23 @@ The rules above are one of up to three readers of the stage. Two models may read
 | two of the three the same | UNKNOWN (two alike are not enough) | `STAGE_VOTE_MAJORITY` | `STAGE_READERS_DISAGREE` |
 | all three different | UNKNOWN | `STAGE_VOTE_SPLIT` | `STAGE_READERS_DISAGREE` |
 
-**Why only unanimity decides.** The stage is advisory, so what counts is how often an automatic stage is wrong and how much is left to read. Measured through `SourceConditions.Determine`, a unanimous stage is the reference stage for nearly every person on every measured set, held-back sets included; a stage two give alike is wrong far too often, and no reader reaches 0.90 alone on the hardest court releases. So the three agree for about half to four in five of the persons, depending on the set; the rest are UNKNOWN with each reader's stage shown ([evidence](../plan/model-training.md#decisions-in-force-and-their-evidence)).
+**Why two votes alone are not enough.** Measured through `SourceConditions.Determine`, a unanimous stage is the reference stage for nearly every person on every measured set, held-back sets included; a stage two give alike is wrong far too often, and no reader reaches 0.90 alone on the hardest court releases ([evidence](../plan/model-training.md#decisions-in-force-and-their-evidence)).
+
+**Second look after the vote.** With both stage models and `StageModels:EmbeddingDirectory` configured, `StageModels:SecondLook` defaults to `true`. The directory holds the measured [EmbeddingGemma export](../../THIRD-PARTY-NOTICES.md#embeddinggemma-optional-not-bundled). A second look is allowed only when both models answer with the same WANTED, INDICTED, DISMISSED, CONVICTED or ACQUITTED stage and the rules answer differently (`CLASSIFIER_LLM`). Blank name forms are ignored; there must be a remaining name form and none may contain a line break. The other kinds of disagreement and unanimous votes are untouched.
+
+The second look asks one factual question for the models' stage and, after a grounded yes, one for the rules' stage if it has a fact. Each uses a retrieved passage (up to 1,500 characters, ranked by sentence-neighborhood embeddings), tries a non-overlapping passage once only after `not_stated`, and requires quotes for yes and no. The retry excludes all sentences selected for the first passage, even those cut from the displayed text, without changing how their neighbors are ranked. A yes must be grounded near a name at the quote's first occurrence in that passage.
+
+The models' stage is proposed only if its fact is yes and the rules' fact is no, not stated or absent. Verification uses the winning round's quote and anchors on the first occurrence in the original text of its longest matching part. The measured window walks four sentence ends on each side and crops to at most 1,400 Unicode characters. The verification reply on the Ollama wire uses `subject`, `status`, and `quote`. The stage stands only if the final answer confirms the person and the event with a quote grounded within that window. This fixed rule, not the model's verdict, decides.
+
+`stageReaders` then includes `second-look`, the pattern, the verification quote when present and `outcome`: `CONFIRMED`, `NOT_CONFIRMED` or `NO_ANSWER`. Only `CONFIRMED` gives a stage with basis and reason `STAGE_SECOND_LOOK_CONFIRMED`. The initial disagreement is always retained; an answered but unconfirmed second look leaves the vote in force and is shown as unconfirmed, not missing. A readable Ollama envelope with content that fails the reply schema is unconfirmed. An unreadable envelope, failed call or spent budget adds `STAGE_READER_NO_ANSWER` and follows the same retry rule as a missing stage answer. Received pages store the same result with the person; a Case uses it as pinned without asking again.
+
+For several attached items, no second look runs if any first vote reads a stage or has a missing answer. Otherwise it runs for eligible items in order; each entry has its `item`. The existing merge below applies to the resulting item stages and missing answers, so conflicting confirmations or any missing reply leave the aggregate UNKNOWN. The confirmation reason appears only when the second look gave the aggregate stage.
+
+The embedding parity test takes the measured export and the house examples in `AML_SECOND_LOOK_EMBED_PARITY`. Live parity is opt-in on each development set with `AML_SECOND_LOOK_PARITY_ROWS` and the in-bank language-model settings. Its JSONL rows have `text`, `names`, `rules`, `classifier`, `llm`, `proposed` and `standing` (a stage not produced by the second look is `null`). Both tests are skipped without their inputs.
 
 **What the condition shows.**
 
-- `STAGE_READERS_DISAGREE` tells the reviewer to read the stage in the news. It changes neither the condition's status nor the pair's result (an ADVERSE_MEDIA condition is a HIT whatever its stage).
+- `STAGE_READERS_DISAGREE` records the original disagreement. If the stage is still UNKNOWN, the reviewer reads it in the news. The code itself changes neither the condition's status nor the pair's result.
 - With a vote basis, the stage may be UNKNOWN and still carry a basis.
 - Whenever a model is configured, the condition carries `stageReaders`: the rules and each configured model (order rules, classifier, llm), each with its stage, the rules with their own basis, the language model with its quote and `quoteInText` (whether the quote, whitespace removed, is in the news text, whitespace removed). A missing answer is listed without a stage, an UNKNOWN answer with `UNKNOWN`; a model not configured is not listed.
 - The explanation shows it beside the stage: `法律階段 UNKNOWN（依據：兩方相同（STAGE_VOTE_MAJORITY））；各讀取者：rules INDICTED、classifier CONVICTED、llm CONVICTED（引文「…」，原文可查到）`.
@@ -441,7 +453,7 @@ The rules above are one of up to three readers of the stage. Two models may read
   - `StageBudgetSpentException`: the model not asked, the Case's budget spent (below);
   - the ONNX runtime's own exception for the classifier.
 - A reply that follows the schema but has no entry for person 1, an empty `persons` included, is an answer (UNKNOWN), not a failure.
-- A missing answer is never imputed. The stage is UNKNOWN without a basis, with `STAGE_READER_NO_ANSWER` (and `STAGE_READERS_DISAGREE` when the readers that answered differ); the reader is in `stageReaders` without a stage (explanation: `llm 回答缺值`, and the code's name). UNKNOWN with the indicator means "an answer is missing", without it "the readers disagreed or read no stage". No stage is decided while the indicator is present.
+- A missing answer is never imputed. The stage is UNKNOWN with `STAGE_READER_NO_ANSWER` (and `STAGE_READERS_DISAGREE` when the readers that answered differ). A missing first answer gives no basis; a failed second look on a single item retains the first vote's basis. The reader is in `stageReaders` without a stage. UNKNOWN with the indicator means "an answer is missing", without it "the readers disagreed or read no stage". No stage is decided while the indicator is present.
 - Only the legal stage changes; status, combination matrix and identity are untouched. A failure never blocks the analysis.
 - A batch job retries before writing when the condition is raised (HIT or UNKNOWN) ([pipeline](pipeline-api-and-batch.md#durable-batch-execution)); a NOT_HIT condition keeps the indicator but is not retried, its stage being one no reviewer acts on. The synchronous API writes at once and the caller can re-analyse.
 - The host logs each missing answer as one warning (`Aml.Api.LoggingStageReader`, wrapped by `CaseService` and `PageService` around each reader and, via `LoggingStageReader.ObserveCalls`, each awaited language-model call). It holds the reader's name, the failure kind (the exception's type name; `no answer` for a null without a reason) and the elapsed milliseconds; never the news text, the names or an exception message, which may quote the reply or the request. It is not counted as a metric.
@@ -470,6 +482,7 @@ One part differs from the measured run. There, one call per annotated suspect li
 - **Read ahead.** For a Case (create, re-analysis, batch jobs) `CaseService` makes the calls before the analysis and awaits them, so no thread waits on the model; the Core and `IStageReader` stay synchronous.
   - A first pass with a recording reader notes the questions (a Case without attached news asks none and skips it). They follow from the input alone (every model is asked for every news item, whatever any answer), so the real pass asks the same ones in the same order and reads the answers already read (`BudgetedStageReader.ReadAheadAsync`, `OllamaStageReader.ReadAsync`).
   - Each call is made once, in that order, under the timeout and budget below. A question not read ahead is a missing answer, never a call.
+  - When enabled, the recording pass also notes each group of votes. The service awaits the second look after the first answers are in (at most five calls per eligible item), spending the same remaining budget. The pure analysis replays both without calling a model.
   - The caller's token (the request, or the job's deadline linked with the host stopping) reaches each call; on cancellation no further call starts and the analysis ends unwritten.
 - **News models in parallel.** While a Case's language-model answers are awaited (attached news, a news model and a language model read ahead), the news models read its attached news on another thread. The explanation is given those same answers (each tagging and event result computed once), so the stored revision is the same; a failing news model fails the Case at the same call, and that reading ends before the Case is written or its call ends. An analysis that will not be explained (cancelled, failed, or left for a retry because an answer is missing) asks the news models nothing more, and ends once the model call in progress returns.
 - A received page (`PageService`, one `FETCH_PAGE` job) is read ahead the same way, with a fresh budget per page and the job's token; its two passes of `PageReadings.Read` share one run of the news models.
@@ -698,7 +711,7 @@ Article 22 covers message scanning (AML SWIFT/RTGS) and name screening of indivi
 |---|---|
 | Individual initial check: name, nationality, DOB | NAME, NATIONALITY, DATE_OF_BIRTH groups; all three always compared |
 | Legal person / group initial check: name and responsible person's name | non-person Profile; REVIEW in Phase 1 ([system overview](system-overview.md#excluded-for-phase-1)); never compared with a natural person's nationality and DOB |
-| On list: every item the same | identity MATCH ([scoring rule](scoring-rule.md)); none today, so the pair stays REVIEW ([default](#default)) |
+| On list: every item the same | identity MATCH ([scoring rule](scoring-rule.md)); the advice rows for MATCH are not active yet, so the pair gets no recommendation ([default](#default)) |
 | On list: non-Taiwanese subject hits a foreign PEP and data is insufficient | rule ① |
 | Not on list: every item different | identity NO_MATCH ([hard conflicts](identity-adjudication.md#hard-conflict-gate)), otherwise REVIEW |
 | Not on list: adverse news unrelated to ML/TF/PF | rule ② |
@@ -717,7 +730,7 @@ Article 22 covers message scanning (AML SWIFT/RTGS) and name screening of indivi
 - identity NO_MATCH → NOT_ON_LIST, reason code `ART22_IDENTITY_NO_MATCH`;
 - otherwise no automatic recommendation; the pair stays REVIEW.
 
-No MATCH is emitted until the scoring rule decides ([state](../plan/poc-delivery-plan.md#state)), so today the two MATCH rows never apply: a PROBABLE_MATCH pair that ① and ② do not resolve gets no recommendation.
+A MATCH is emitted on direct document evidence since handoff 060; whether the two MATCH rows then apply is open for the user ([open questions](../plan/open-questions.md)), and until it is ruled they do not: a MATCH or PROBABLE_MATCH pair that ① and ② do not resolve gets no recommendation.
 
 #### Article 22-1: foreign PEP presumption
 

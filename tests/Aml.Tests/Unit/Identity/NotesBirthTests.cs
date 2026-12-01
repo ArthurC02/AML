@@ -116,13 +116,16 @@ public class NotesBirthTests
     }
 
     [Fact]
-    public void Guards_a_profile_birth_date_an_agreeing_document_and_a_missing_customer_birth_date()
+    public void Guards_a_profile_birth_date_and_a_missing_customer_birth_date_and_blocks_an_agreeing_document()
     {
         const string text = "Chang Wen-hua was born in 1950.";
         Assert.False(Signals(IdentityDecisionPolicy.Decide(Customer(), Profile(text) with { DatesOfBirth = [new PartialDate(1980)] }, [])));
         var id = new Document("TW_NATIONAL_ID", "A123456789", "TW");
         var agreeing = IdentityDecisionPolicy.Decide(Customer(id), Profile(text) with { Documents = [id] }, []);
-        Assert.Equal((IdentityDecision.ProbableMatch, 2, false), (agreeing.Decision, agreeing.Stage3Row, Signals(agreeing)));
+        // The agreeing document keeps the pair on row 2, but the far notes birth date is strong evidence against the direct
+        // match: it blocks it and is shown on the DOB evidence as without support.
+        Assert.Equal((IdentityDecision.ProbableMatch, (int?)Stage3Rows.UniqueIdentifier, true), (agreeing.Decision, agreeing.Stage3Row, Signals(agreeing)));
+        Assert.Equal(ReasonCodes.NotesBirthDateConflict, agreeing.Evidence[EvidenceGroup.DateOfBirth].Detail);
         Assert.False(Signals(IdentityDecisionPolicy.Decide(Customer() with { DateOfBirth = null }, Profile(text), [])));
     }
 

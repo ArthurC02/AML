@@ -1,4 +1,6 @@
 using Aml.Core.Ports;
+using Aml.Core.Screening;
+using Aml.Core.Screening.Stage;
 
 namespace Aml.Services;
 
@@ -7,7 +9,8 @@ namespace Aml.Services;
 /// model) gets a fresh budget for that reading. One that reads asynchronously is asked before it, awaited with the caller's
 /// token: a first pass of the same reading records the questions it asks that reader. They follow from the input alone
 /// (StageVote asks every model for every item, whatever any answer), so the real pass asks the same ones in the same order
-/// and is given the answers read here.
+/// and is given the answers read here. With the second look configured, the same pass records the groups of votes; once
+/// their first answers are in, it plans and awaits the follow-up using that reader's remaining budget.
 /// </summary>
 internal static class StageReadAhead
 {
@@ -18,16 +21,36 @@ internal static class StageReadAhead
         Func<string, Func<Task<StageAnswer?>>, CancellationToken, Task<StageAnswer?>>? observeStageCall, CancellationToken ct)
     {
         var ahead = asksModels ? Ahead(stageModels) : [];
-        var read = new Dictionary<IStageReader, IStageReader>();
-        if (ahead.Count > 0)
+        if (ahead.Count == 0) return [.. stageModels.Select(ForReading)];
+
+        var llm = stageModels.Count == 2 && stageModels.Any(r => r.Name == "classifier")
+            ? ahead.Find(r => r.Name == "llm" && r.Revisits) : null;
+        var grouped = llm is null ? null : new GroupRecorder(llm.Name);
+        var captured = llm is null ? ahead.Cast<IStageReader>() : stageModels;
+        var recorders = captured.Select(reader => (Reader: reader, Recorder: reader == llm ? grouped! : new Recorder(reader.Name))).ToArray();
+        pass([.. recorders.Select(r => r.Recorder)]);
+
+        var read = new Dictionary<IStageReader, BudgetedStageReader.ReadAheadSession>();
+        foreach (var (reader, recorder) in recorders)
         {
-            var recorders = ahead.Select(b => new Recorder(b.Name)).ToList();
-            pass(recorders);
-            foreach (var (reader, recorder) in ahead.Zip(recorders))
-                read[reader] = await reader.ReadAheadAsync(recorder.Questions, clock, observeStageCall, ct).ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
+            read[reader] = reader is BudgetedStageReader { ReadsAsync: true } asyncReader
+                ? await asyncReader.ReadAheadSessionAsync(recorder.Questions, clock, observeStageCall, ct).ConfigureAwait(false)
+                : new(ReadSynchronous(ForReading(reader), recorder.Questions, ct), null);
         }
-        return [.. stageModels.Select(r => read.TryGetValue(r, out var replay) ? replay
-            : Observed(r is BudgetedStageReader b ? b.ForAnalysis(clock) : r, observeStageReader))];
+
+        var replay = stageModels.Select(r => read.TryGetValue(r, out var session) ? session.Answers.Replay() : ForReading(r)).ToList();
+        if (llm is not null && grouped is not null)
+        {
+            var index = replay.FindIndex(r => r.Name == llm.Name);
+            var classifier = read.Single(kv => kv.Key.Name == "classifier").Value.Answers.Replay();
+            var completed = await RevisitAsync(grouped.Groups, classifier, read[llm], ct).ConfigureAwait(false);
+            replay[index] = new ReplayedSecondLook(replay[index], completed);
+        }
+        return replay;
+
+        IStageReader ForReading(IStageReader reader) =>
+            Observed(reader is BudgetedStageReader b ? b.ForAnalysis(clock) : reader, observeStageReader);
     }
 
     /// <summary>The readers read ahead when the reading asks the models.</summary>
@@ -36,8 +59,55 @@ internal static class StageReadAhead
 
     private static IStageReader Observed(IStageReader reader, Func<IStageReader, IStageReader>? observe) => observe is null ? reader : observe(reader);
 
+    private static StageAnswers ReadSynchronous(IStageReader reader, IReadOnlyList<(string Text, IReadOnlyList<string> Names)> questions, CancellationToken ct)
+    {
+        var answers = new StageAnswers(reader.Name);
+        foreach (var (text, names) in questions)
+        {
+            ct.ThrowIfCancellationRequested();
+            StageAnswer? answer;
+            try
+            {
+                answer = reader.Read(text, names);
+            }
+#pragma warning disable CA1031 // As the vote: a model failure is a missing answer, not an analysis failure.
+            catch (Exception e) when (e is not OutOfMemoryException && !ct.IsCancellationRequested)
+#pragma warning restore CA1031
+            {
+                answer = null;
+            }
+            answers.Add(text, names, answer);
+        }
+        return answers;
+    }
+
+    private static async Task<Queue<CompletedGroup>> RevisitAsync(IReadOnlyList<Group> groups, IStageReader classifier,
+        BudgetedStageReader.ReadAheadSession llm, CancellationToken ct)
+    {
+        var languageModel = llm.Answers.Replay();
+        var revisit = llm.Revisit ?? throw new InvalidOperationException("The budgeted reader cannot answer a second look.");
+        var completed = new Queue<CompletedGroup>();
+        foreach (var group in groups)
+        {
+            ct.ThrowIfCancellationRequested();
+            var voted = group.Items.Select(item => item with
+            {
+                Classifier = classifier.Read(item.Text, group.Names)?.Stage,
+                LanguageModel = languageModel.Read(item.Text, group.Names)?.Stage,
+            }).ToArray();
+            var plan = SecondLook.Plan(voted, group.Names);
+            var answers = new StageReaderResult?[plan.Count];
+            for (var i = 0; i < plan.Count; i++)
+                if (plan[i] is { } request)
+                    answers[i] = await revisit(request, ct).ConfigureAwait(false);
+            completed.Enqueue(new(voted, group.Names, answers));
+        }
+        ct.ThrowIfCancellationRequested();
+        return completed;
+    }
+
     // The first pass's reader: notes each question and gives no answer.
-    private sealed class Recorder(string name) : IStageReader
+    private class Recorder(string name) : IStageReader
     {
         public List<(string Text, IReadOnlyList<string> Names)> Questions { get; } = [];
         public string Name => name;
@@ -46,5 +116,31 @@ internal static class StageReadAhead
             Questions.Add((text, names));
             return null;
         }
+    }
+
+    private sealed record Group(IReadOnlyList<SecondLookItem> Items, IReadOnlyList<string> Names);
+
+    private sealed record CompletedGroup(IReadOnlyList<SecondLookItem> Items, IReadOnlyList<string> Names, IReadOnlyList<StageReaderResult?> Answers);
+
+    private sealed class GroupRecorder(string name) : Recorder(name), IStageSecondLook
+    {
+        public List<Group> Groups { get; } = [];
+
+        public IReadOnlyList<StageReaderResult?> Revisit(IReadOnlyList<SecondLookItem> items, IReadOnlyList<string> names)
+        {
+            Groups.Add(new(items, names));
+            return new StageReaderResult?[items.Count];
+        }
+    }
+
+    private sealed class ReplayedSecondLook(IStageReader reader, Queue<CompletedGroup> groups) : IStageSecondLook
+    {
+        public string Name => reader.Name;
+
+        public StageAnswer? Read(string text, IReadOnlyList<string> names) => reader.Read(text, names);
+
+        public IReadOnlyList<StageReaderResult?> Revisit(IReadOnlyList<SecondLookItem> items, IReadOnlyList<string> names) =>
+            groups.TryDequeue(out var group) && items.SequenceEqual(group.Items) && names.SequenceEqual(group.Names, StringComparer.Ordinal)
+                ? group.Answers : throw new InvalidOperationException("The analysis did not replay the same group of stage votes.");
     }
 }

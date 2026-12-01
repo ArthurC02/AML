@@ -1,7 +1,8 @@
-using Aml.Core.Cases;
+using Aml.Core.Identity;
 using Aml.Core.Pages;
 using Aml.Core.Screening;
 using Aml.Core.Screening.Stage;
+using Aml.Core.Shared;
 
 namespace Aml.Core.Codes;
 
@@ -13,7 +14,7 @@ public sealed record CodeEntry(string Code, string Kind, string Name, string Des
 /// </summary>
 public static class CodeCatalog
 {
-    public const string Version = "codes-18";
+    public const string Version = "codes-20";
 
     private const string Sources = "docs/feature/external-sources.md";
     private const string Identity = "docs/feature/identity-adjudication.md";
@@ -44,7 +45,8 @@ public static class CodeCatalog
         ("IDENTITY_REASON", "SOURCE_QUALITY_DOWNGRADE", "來源品質降級", "已驗證的硬衝突因來源品質疑慮而維持 REVIEW。", "HardConflictGate.SourceQualityConcern", Identity + "#hard-conflict-gate"),
         ("IDENTITY_REASON", "NON_PERSON_SUBJECT_REVIEW", "非自然人記錄待複核", "名單是組織、船舶等非自然人記錄，沒有可比對的實體識別碼，或受檢對象是自然人；REVIEW。", "IdentityDecisionPolicy.EntityDecision", Identity + "#reason-code-registry"),
         ("IDENTITY_REASON", "NO_BILATERAL_DIRECT_IDENTIFIER", "雙方沒有共同直接識別資料", "雙方沒有同時具備完整出生日期或可比對的證件。", "IdentityDecisionPolicy.Decide", Identity + "#hit-prerequisites-and-direct-identifiers"),
-        ("IDENTITY_REASON", "UNIQUE_IDENTIFIER_AGREEMENT", "唯一識別碼相符", "同類型、同發證國的證件號碼相同；第三階段第 2 列，PROBABLE_MATCH，對外仍為 REVIEW。", "IdentityDecisionPolicy.Stage3", Identity + "#stage-3-table"),
+        ("IDENTITY_REASON", DirectDocumentMatch.Reason, "證件直接相符", "名單證件與客戶證件的號碼、類型、發證國家皆相符，姓名相符，且無反面證據", "DirectDocumentMatch.Matches", Identity + "#direct-document-match"),
+        ("IDENTITY_REASON", "UNIQUE_IDENTIFIER_AGREEMENT", "唯一識別碼相符", "同類型、同發證國的證件號碼相同；直接證件相符時佐證 MATCH，否則第三階段第 2 列為 PROBABLE_MATCH。", "IdentityDecisionPolicy.Decide", Identity + "#stage-3-table"),
         ("IDENTITY_REASON", "STRONG_SUPPORT_COMBINATION", "強佐證組合", "完整出生日期相符，另有至少一項非前提佐證；第三階段第 3 列。", "IdentityDecisionPolicy.Stage3", Identity + "#stage-3-table"),
         ("IDENTITY_REASON", "CONSISTENT_AT_AVAILABLE_PRECISION", "在可得精度內一致", "前提條件相符，出生日期在資料可得精度內相符，證件與職業沒有未決差異；第三階段第 4 列。", "IdentityDecisionPolicy.Stage3", Identity + "#stage-3-table"),
         ("IDENTITY_REASON", "PARTIAL_SUPPORT_ONLY", "僅部分佐證", "有佐證，但未達 PROBABLE_MATCH 的組合；第三階段第 5 列。", "IdentityDecisionPolicy.Stage3", Identity + "#stage-3-table"),
@@ -57,8 +59,8 @@ public static class CodeCatalog
         ("IDENTITY_REASON", "NEWS_BIRTH_DATE_AMBIGUOUS", "新聞所載出生日期分歧", "同一寫法的姓名旁有分散的出生日期，其中之一與受檢對象相符；不是佐證。", "NewsStatedCheck.CheckBirthDate", Identity + "#birth-date-and-gender-stated-in-a-source"),
         ("IDENTITY_REASON", "PAGE_BIRTH_DATE_WITHIN_TOLERANCE", "網頁所載出生日期在兩年內", "收到網頁在此人姓名旁所載的出生日期與受檢對象不同，但有一個相差未逾 2 年；中性：不是佐證，也不是衝突（使用者 2026-11-27）。", "NewsStatedCheck.CheckBirthDate", Identity + "#birth-date-and-gender-stated-in-a-source"),
         ("IDENTITY_REASON", "NEWS_GENDER_AGREES", "新聞所載性別相符", "新聞在名單人物姓名旁所載的性別與受檢對象相同；只顯示，不是佐證。", "NewsStatedCheck.CheckGender", Identity + "#birth-date-and-gender-stated-in-a-source"),
-        ("IDENTITY_REASON", "NOTES_BIRTH_DATE_CONFLICT", "名單附註出生日期不符", "名單本身沒有出生日期，名單英文附註在以名單人物完整姓名開頭的句子載明出生日期，且附註中所有出生日期與年份都與受檢對象相差超過 2 年、未載年齡，也沒有高強度佐證或相容的新聞所載值：可能是另一人。記在出生日期證據上；排除第三階段第 3、4 列，不是硬衝突，不自動判定 NO_MATCH（使用者 2026-11-27 決定：在實際案件量測前只作提示）。", "EvidenceBuilder.Build", Identity + "#birth-date-stated-in-the-profile-notes"),
-        ("IDENTITY_REASON", "DEATH_BEFORE_ACCOUNT_OPENING", "死亡日期早於開戶日期", "受檢對象是客戶且有開戶日期，名單是自然人記錄，名單死亡日期可代表的每一天都早於開戶日期可代表的每一天（缺月或日的部分不排序），沒有高強度佐證，也沒有第一階段規則（已驗證或待驗證）成立：已故者不可能開戶，可能是另一人。排除第三階段第 3、4 列，不是硬衝突，不自動判定 NO_MATCH（使用者 2026-11-27 決定：在實際案件量測前只作提示）。", "IdentityDecisionPolicy.Decide", Identity + "#death-before-account-opening"),
+        ("IDENTITY_REASON", "NOTES_BIRTH_DATE_CONFLICT", "名單附註出生日期不符", "名單本身沒有出生日期，名單英文附註在以名單人物完整姓名開頭的句子載明出生日期，且附註中所有出生日期與年份都與受檢對象相差超過 2 年、未載年齡，也沒有高強度佐證或相容的新聞所載值：可能是另一人。記在出生日期證據上；排除第三階段第 3、4 列，不是硬衝突，不自動判定 NO_MATCH（使用者 2026-11-27 決定：在實際案件量測前只作提示）。同類證件相符時不論佐證強度仍會讀取，作為阻止證件直接相符的反面證據。", "EvidenceBuilder.Build", Identity + "#birth-date-stated-in-the-profile-notes"),
+        ("IDENTITY_REASON", "DEATH_BEFORE_ACCOUNT_OPENING", "死亡日期早於開戶日期", "受檢對象是客戶且有開戶日期，名單是自然人記錄，名單死亡日期可代表的每一天都早於開戶日期可代表的每一天（缺月或日的部分不排序），沒有高強度佐證，也沒有第一階段規則（已驗證或待驗證）成立：已故者不可能開戶，可能是另一人。排除第三階段第 3、4 列，不是硬衝突，不自動判定 NO_MATCH（使用者 2026-11-27 決定：在實際案件量測前只作提示）。同類證件相符時不論佐證強度仍會讀取，作為阻止證件直接相符的反面證據。", "IdentityDecisionPolicy.Decide", Identity + "#death-before-account-opening"),
         ("IDENTITY_REASON", "NATIVE_NAME_CONFLICT", "中文姓名不同", "羅馬拼音姓名相符，但雙方完整的中文姓名（可能同字的繁簡與異體字、順序、空白與間隔號放寬後）都不同：同音不同字可能是另一人。記在姓名證據上；排除第三階段第 3、4 列，不是硬衝突，不自動判定 NO_MATCH。", "EvidenceBuilder.Build", Identity + "#native-script-name-conflict"),
         ("IDENTITY_REASON", "NEWS_GENDER_DIFFERENCE", "新聞所載性別不符", "新聞在名單人物姓名旁所載的性別與受檢對象不同；排除第三階段第 3、4 列。名單本身的性別相符時只顯示。", "NewsStatedCheck.CheckGender", Identity + "#birth-date-and-gender-stated-in-a-source"),
         ("IDENTITY_REASON", "ENTITY_IDENTIFIER_AGREEMENT", "實體識別碼相符", "非自然人記錄：雙方登記號碼或 IMO 號碼相同。", "IdentityDecisionPolicy.EntityDecision", Identity + "#reason-code-registry"),
@@ -71,7 +73,7 @@ public static class CodeCatalog
         ("SCORE", "SCORE_ADDRESS", "地址相符", "評分規則（試算，未核准）：同一期間的地址相符，到門牌 +15、到區 +5；目前證據沒有地址期間，不會出現。", "ScoringRule.Identity", Scoring + "#proposal-table"),
         ("SCORE", "SCORE_ASSOCIATION", "任職或關係相符", "評分規則（試算，未核准）：任職、關聯公司或明確的關係人在雙方相符，每個證據群組 +15。", "ScoringRule.Identity", Scoring + "#proposal-table"),
         ("SCORE", "SCORE_OTHER_IDENTIFIER", "其他識別碼相符", "評分規則（試算，未核准）：非證件的識別碼號碼相同，+5。", "ScoringRule.Identity", Scoring + "#proposal-table"),
-        ("SCORE", "SCORE_BAND_MATCH", "達自動 MATCH 門檻", "評分規則（試算，未核准）：身分分數 ≥ 60 且沒有否決或上限；評分成為決策前只是量測結果，系統不會輸出 MATCH。", "ScoringRule.Identity", Scoring + "#identity-score"),
+        ("SCORE", "SCORE_BAND_MATCH", "達自動 MATCH 門檻", "評分規則（試算，未核准）：身分分數 ≥ 60 且沒有否決或上限；只供量測，不據此判定 MATCH。", "ScoringRule.Identity", Scoring + "#identity-score"),
         ("SCORE", "SCORE_BAND_PROBABLE_MATCH", "達 PROBABLE_MATCH 門檻", "評分規則（試算，未核准）：身分分數 ≥ 30，或三項前提條件皆 EXACT 且證件、任職沒有未決差異時 ≥ 8。", "ScoringRule.Identity", Scoring + "#identity-score"),
         ("SCORE", "SCORE_BAND_NO_MATCH", "達 NO_MATCH 門檻", "評分規則（試算，未核准）：身分分數 ≤ -25，且所有負分項目都來自已驗證規則。", "ScoringRule.Identity", Scoring + "#identity-score"),
         ("SCORE", "SCORE_HELD_PENDING_VALIDATION", "規則待驗證，維持 REVIEW", "評分規則（試算，未核准）：待驗證的硬衝突、經來源品質降級的硬衝突，或只靠待驗證的負分項目達到 NO_MATCH 門檻時，維持 REVIEW。", "ScoringRule.Identity", Scoring + "#identity-score"),
@@ -110,8 +112,8 @@ public static class CodeCatalog
         ("CONDITION_REASON", "UNMAPPED_CATEGORY", "未對應的類別", "名單類別沒有對應的名單類型；UNKNOWN，待複核。", "SourceConditions.Determine", Watchlist + "#reason-codes"),
         ("CONDITION_REASON", "SANCTION_MEASURE_NOT_CONFIRMED", "制裁措施未確認", "制裁名單未確認現行措施；條件為 UNKNOWN。", "SourceConditions.Determine", Watchlist + "#sanction-condition"),
         ("CONDITION_REASON", "RCA_OUTSIDE_STATUTORY_SCOPE", "RCA 超出法定範圍", "關係不在法定 RCA 範圍內。", "SourceConditions.Determine", Watchlist + "#rca-relationship-scope"),
-        ("CONDITION_REASON", StageVote.ReadersDisagree, "法律階段讀取者不一致", "有回答的法律階段讀取者讀出的階段不同（只設定一個模型時，階段仍取規則的讀法），或三方未一致（兩方相同或三方各異，階段為 UNKNOWN）；複核人員須自行閱讀新聞判斷階段。各方讀出的階段見 stageReaders。", "StageVote.Decide", Watchlist + "#three-readers"),
-        ("CONDITION_REASON", StageVote.ReaderNoAnswer, "法律階段模型回答缺值", "已設定的法律階段模型的回答缺值（錯誤、逾時、本次分析的大型語言模型時間預算已用完，或回答無法解析）；缺值不以其他讀取者或規則補上，階段為 UNKNOWN、無依據，交複核人員判讀。該模型列在 stageReaders 中，沒有階段（與回答 UNKNOWN 不同）。條件為 HIT 或 UNKNOWN 時，批次工作先重試，最後一次嘗試才寫入；NOT_HIT 條件照樣標示，但不重試。", "StageVote.Decide", Watchlist + "#three-readers"),
+        ("CONDITION_REASON", StageVote.ReadersDisagree, "法律階段讀取者不一致", "有回答的法律階段讀取者讀出的階段不同。只設定一個模型時取規則的階段；設定兩個模型時，未經第二次判讀確認的不一致，須自行閱讀新聞判斷階段。各方讀出的階段見 stageReaders。", "StageVote.Decide", Watchlist + "#three-readers"),
+        ("CONDITION_REASON", StageVote.ReaderNoAnswer, "法律階段模型回答缺值", "初次投票的模型回答缺值，或第二次判讀的呼叫失敗、逾時或時間用盡。缺值不以其他讀取者或規則補上，階段為 UNKNOWN；單則新聞的第二次判讀缺值保留原投票依據。缺值者列在 stageReaders 中，沒有階段（與回答 UNKNOWN 不同）。條件為 HIT 或 UNKNOWN 時，批次工作先重試，最後一次嘗試才寫入；NOT_HIT 條件照樣標示，但不重試。", "StageVote.Decide", Watchlist + "#three-readers"),
         ("CONDITION_REASON", SourceConditions.NewsItemsDiffer, "各則附加新聞的法律階段不同", "名單附有多則新聞，各則分別讀出（規則，設定模型時與模型表決）的法律階段不同；不以其中一則為準，階段為 UNKNOWN、無依據，交複核人員判讀。讀不出階段的新聞不算。", "SourceConditions.Determine", Watchlist + "#several-news-items"),
         ("PEP_TYPE", "PEP_FAMILY", "PEP 家屬", "名單類別表明為 PEP 的家庭成員。", "SourceConditions.PepType", Watchlist + "#peppolicy"),
         ("PEP_TYPE", "PEP_CLOSE_ASSOCIATE", "PEP 密切關係人", "名單類別表明為 PEP 的密切關係人。", "SourceConditions.PepType", Watchlist + "#peppolicy"),
@@ -160,7 +162,7 @@ public static class CodeCatalog
         ("EVIDENCE_DETAIL", "NOT_IDENTICAL_AFTER_NORMALIZATION", "正規化後仍不同", "姓名正規化後不完全相同；括號內為相似度。", "NameComparison.CompareNames", Identity + "#name-comparison"),
         ("EVIDENCE_DETAIL", "NAME_ORDER_VARIANT", "姓名順序不同", "姓氏位置移動後姓名相同。", "NameComparison.CompareNames", Identity + "#name-comparison"),
         ("EVIDENCE_DETAIL", "DIACRITIC_VARIANT", "變音符號差異", "去除變音符號後姓名相同。", "NameComparison.CompareNames", Identity + "#name-comparison"),
-        ("EVIDENCE_DETAIL", PageCandidates.RedactedName, "姓名已遮蔽", "收到網頁中此人的姓名寫法都含遮蔽字元（王○明）；不比對，不是候選人。", "PageCandidates.Screen", Sources + "#redacted-names"),
+        ("EVIDENCE_DETAIL", EvidenceDetails.RedactedName, "姓名已遮蔽", "收到網頁中此人的姓名寫法都含遮蔽字元（王○明）；不比對，不是候選人。", "PageCandidates.Screen", Sources + "#redacted-names"),
         ("EVIDENCE_DETAIL", "NOT_COMPARABLE_CROSS_SCRIPT", "跨文字無法比對", "雙方姓名沒有共同的文字系統。", "NameComparison.CompareNames", Identity + "#name-comparison"),
         ("EVIDENCE_DETAIL", "VARIANT_CHARACTERS", "異體字", "受控異體字轉換後姓名相同。", "NameComparison.CompareNames", Identity + "#name-comparison"),
         ("EVIDENCE_DETAIL", "ROMANIZATION_VARIANT", "拼音系統差異", "羅馬拼音在不同拼音系統下讀音相同。", "NameComparison.CompareNames", Identity + "#name-comparison"),
@@ -222,7 +224,8 @@ public static class CodeCatalog
         ("LIST_TYPE", "OTHER_OFFICIAL_LIST", "其他官方名單", "其他官方名單；由 OfficialListPolicy 細分。", "SourceConditions.Determine", Watchlist + "#list-types"),
         ("LIST_TYPE", "ADVERSE_MEDIA", "負面新聞", "負面新聞類名單。", "SourceConditions.Determine", Watchlist + "#list-types"),
         ("LIST_TYPE", "BANK_INTERNAL_LIST", "銀行內部名單", "銀行自建的內部名單（尚無來源欄位標示，不產生）。", "SourceConditions.Determine", Watchlist + "#list-types"),
-        ("CONDITION_STATUS", "HIT", "條件成立／命中", "名單條件成立；作為 pairResult 或 caseResult 時為命中（Phase 1 不產生）。", "SourceConditions.Determine", Watchlist + "#list-type-determination"),
+        ("CONDITION_STATUS", "HIT", "條件成立／命中", "名單條件成立；作為 pairResult 時表示條件成立且身分為 MATCH，作為 caseResult 時表示案件命中。", "AssessmentPolicy.Combine", Api + "#combination-matrix"),
+        ("IDENTITY_DECISION", "MATCH", "是同一人", "直接證件證據確認受檢對象與名單人物是同一人；不表示已處置。", "IdentityDecisionPolicy.Decide", Identity + "#direct-document-match"),
         ("CONDITION_STATUS", "NOT_HIT", "條件不成立", "名單條件不成立。", "SourceConditions.Determine", Watchlist + "#list-type-determination"),
         ("CONDITION_STATUS", "UNKNOWN", "未知", "名單類型、條件狀態或法律階段無法確定（listType、status、legalStage 共用此代碼）。", "SourceConditions.Determine", Watchlist + "#list-type-determination"),
         ("CONDITION_BASIS", "FLAG", "依旗標", "條件由名單旗標決定。", "SourceConditions.Determine", Watchlist + "#list-type-determination"),
@@ -247,6 +250,11 @@ public static class CodeCatalog
         ("LEGAL_STAGE_BASIS", StageBasis.VoteUnanimous, "三方一致", "規則、階段分類模型與大型語言模型讀出相同的法律階段，因此取該階段。", "StageVote.Decide", Watchlist + "#three-readers"),
         ("LEGAL_STAGE_BASIS", StageBasis.VoteMajority, "兩方相同", "規則、階段分類模型與大型語言模型中只有兩方讀出相同的法律階段，不足以自動判定，因此階段為 UNKNOWN，並以 STAGE_READERS_DISAGREE 交人工判讀；各方讀出的階段見 stageReaders。", "StageVote.Decide", Watchlist + "#three-readers"),
         ("LEGAL_STAGE_BASIS", StageBasis.VoteSplit, "三方各異", "規則、階段分類模型與大型語言模型讀出的法律階段各不相同，因此階段為 UNKNOWN，並以 STAGE_READERS_DISAGREE 交人工判讀。", "StageVote.Decide", Watchlist + "#three-readers"),
+        ("LEGAL_STAGE_BASIS", StageBasis.SecondLookConfirmed, "第二次判讀確認", "分類模型與語言模型的法律階段相同、規則不同時，以逐項事實提問並回到原文查核；查核確認此人與該程序步驟，法律階段採兩個模型相同的結果。", "SecondLook", Watchlist + "#three-readers"),
+        ("STAGE_SECOND_LOOK_OUTCOME", SecondLook.Confirmed, "查核成立", "原文查核確認此人與該程序步驟。", "SecondLook", Watchlist + "#three-readers"),
+        ("STAGE_SECOND_LOOK_OUTCOME", SecondLook.NotConfirmed, "查核未成立", "提問或查核未能確認，法律階段維持投票結果。", "SecondLook", Watchlist + "#three-readers"),
+        ("STAGE_SECOND_LOOK_OUTCOME", SecondLook.NoAnswer, "回答缺值", "模型呼叫失敗或時間用盡。", "SecondLook", Watchlist + "#three-readers"),
+        ("STAGE_SECOND_LOOK_PATTERN", SecondLook.Pattern, "分類模型與語言模型相同、規則不同", "分類模型與語言模型讀出的法律階段相同，規則讀出另一個階段。", "SecondLook", Watchlist + "#three-readers"),
         ("NEWS_EVENT", "INVESTIGATION", "偵辦或調查", "報導寫到偵辦、偵查、調查或立案。", "NewsDigests.Build", Watchlist + "#news-digest"),
         ("NEWS_EVENT", "SEARCH", "搜索", "報導寫到搜索或搜查。", "NewsDigests.Build", Watchlist + "#news-digest"),
         ("NEWS_EVENT", "QUESTIONING", "約談", "報導寫到約談、傳喚、訊問、複訊或到案說明。", "NewsDigests.Build", Watchlist + "#news-digest"),

@@ -1,4 +1,5 @@
 using Aml.Core.Normalization;
+using Aml.Core.PublicText;
 using Aml.Core.Shared;
 
 namespace Aml.Tests.Unit.Names;
@@ -35,8 +36,8 @@ public class NameComparisonWallClockTests
         var aliases = Enumerable.Range(0, 10_000).Select(i => $"Alias{i}").ToList();
         var article = string.Concat(Enumerable.Repeat("(x。", 10_000));
         var started = System.Diagnostics.Stopwatch.StartNew();
-        Assert.Null(Aml.Core.Identity.StatedAgeCheck.FindStatedAge(article, aliases));
+        Assert.Null(StatedAges.FindStatedAge(article, aliases));
         Assert.True(started.Elapsed < TimeSpan.FromSeconds(5), $"stated age took {started.Elapsed}");
-        Assert.Equal(45, Aml.Core.Identity.StatedAgeCheck.FindStatedAge("Alias7, aged 45", aliases));
+        Assert.Equal(45, StatedAges.FindStatedAge("Alias7, aged 45", aliases));
     }
 }

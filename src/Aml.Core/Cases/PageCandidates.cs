@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Aml.Core.Identity;
 using Aml.Core.Normalization;
 using Aml.Core.Pages;
 using Aml.Core.Retrieval;
@@ -33,10 +34,8 @@ public sealed record PageScreening(
 /// </summary>
 public static class PageCandidates
 {
-    public const string RedactedName = "REDACTED_NAME";
-
     /// <summary>Profile finding of a person only the news models found: the name was read by a model, not by the rules.</summary>
-    public const string ModelRead = "MODEL_READ";
+    public const string ModelRead = DirectDocumentMatch.ModelReadProfile;
 
     // Masking characters of published judgments and some reports (王○明): the name key drops them, so 王○明 would read as 王明.
     private static readonly char[] MaskCharacters = ['○', '◯'];
@@ -47,7 +46,7 @@ public static class PageCandidates
     private static PagePersonScreening Screen(ScreenedSubject subject, PagePerson p)
     {
         var names = Names(p);
-        var (status, detail) = names.Count == 0 ? (ComparisonStatus.ProfileMissing, RedactedName) : NameComparison.CompareNames(subject.Names, names);
+        var (status, detail) = names.Count == 0 ? (ComparisonStatus.ProfileMissing, EvidenceDetails.RedactedName) : NameComparison.CompareNames(subject.Names, names);
         return new(p.ProfileKey, p.Name, p.ReadBy, status, detail, RetrievalMode.SourcePage, status == ComparisonStatus.Exact);
     }
 

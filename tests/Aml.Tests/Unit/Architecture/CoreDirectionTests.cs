@@ -25,6 +25,29 @@ public class CoreDirectionTests
         + @"\bnamespace\s+(?<name>@?[\p{L}_]\w*(?:\s*\.\s*@?[\p{L}_]\w*)*)\s*(?<end>[;{])|[{}]");
     private static readonly HashSet<(string File, string Text)> AllowedRelativeReferences = [];
 
+    private const string IdentifierCharacters = @"\w\p{Nl}\p{Cf}";
+    private const string Identifier = $@"@?(?:[{IdentifierCharacters}]|\\(?:u[0-9A-Fa-f]{{4}}|U[0-9A-Fa-f]{{8}}))+";
+    private const string KeywordStart = $@"(?<![{IdentifierCharacters}@])";
+    private const string KeywordEnd = $@"(?![{IdentifierCharacters}\\])";
+    private static readonly Regex LayoutToken = new(@"(?<![^\r\n])[^\S\r\n]*#[^\S\r\n]*(?<branch>if|elif|else|endif)?\b[^\r\n]*|"
+        + $@"{KeywordStart}(?<keyword>namespace|using){KeywordEnd}|[{{}}()[\]]");
+    private static readonly Regex FileScopedCoreNamespace = new($@"\Gnamespace\s*{Qualified("Aml.Core")}(?:\s*\.\s*{Identifier})*\s*;");
+
+    [Fact]
+    public void Core_files_have_one_file_scoped_namespace_and_no_imports_inside_it()
+    {
+        var repo = RepositoryRoot();
+        var core = new DirectoryInfo(Path.Combine(repo, "src", "Aml.Core"));
+        var violations = new List<string>();
+        foreach (var file in CoreFiles(core))
+        {
+            var code = MaskNonCode(File.ReadAllText(file.FullName));
+            if (CoreLayoutViolation(code) is { } violation)
+                violations.Add($"{Path.GetRelativePath(repo, file.FullName)}: {violation}");
+        }
+        Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations));
+    }
+
     [Theory]
     [InlineData("PublicText", "Explanation")]
     [InlineData("PublicText", "Pages")]
@@ -40,35 +63,39 @@ public class CoreDirectionTests
     [InlineData("Normalization", "Screening")]
     [InlineData("Normalization", "Cases")]
     [InlineData("Normalization", "Pages")]
+    [InlineData("Normalization", "Retrieval")]
+    [InlineData("Normalization", "Scoring")]
+    [InlineData("Normalization", "Ports")]
     [InlineData("Identity", "Explanation")]
     [InlineData("Identity", "Scoring")]
     [InlineData("Pages", "Cases")]
+    [InlineData("Pages", "Identity")]
     [InlineData("Pages", "Retrieval")]
     [InlineData("Pages", "Explanation")]
     [InlineData("Pages", "Scoring")]
+    [InlineData("Pages", "Subjects")]
     [InlineData("Explanation", "Ports")]
     [InlineData("Codes", "Explanation")]
     [InlineData("Codes", "PublicText")]
+    [InlineData("Codes", "Cases")]
+    [InlineData("Shared", "Normalization")]
+    [InlineData("Retrieval", "Identity")]
     public void Core_namespaces_do_not_reference_forbidden_dependencies(string source, string forbidden)
     {
-        var root = new DirectoryInfo(AppContext.BaseDirectory);
-        while (root is not null && !File.Exists(Path.Combine(root.FullName, "Aml.slnx"))) root = root.Parent;
-        var repo = root?.FullName ?? throw new DirectoryNotFoundException("Cannot locate Aml.slnx.");
+        var repo = RepositoryRoot();
         string RelativePath(string file) => Path.GetRelativePath(repo, file).Replace(Path.DirectorySeparatorChar, '/');
         var core = new DirectoryInfo(Path.Combine(repo, "src", "Aml.Core"));
-        var files = core.EnumerateFiles("*.cs").Concat(core.EnumerateDirectories().Where(d => d.Name is not ("bin" or "obj"))
-            .SelectMany(d => d.EnumerateFiles("*.cs", SearchOption.AllDirectories)));
         var absolute = $@"(?:\bglobal\s*::\s*)?{Qualified($"Aml.Core.{forbidden}")}";
         const string import = @"\busing\s+(?:(?:static|unsafe)\s+)*(?:@?\w+\s*=\s*)?";
         const string member = @"\s*\.(?:\s*@?[\p{L}_]\w*)?";
         var references = new Regex($@"(?<global>\bglobal\s+)?{import}{absolute}(?:\s*;|{member})|{absolute}{member}|"
             + $@"(?<relative>(?<![\p{{L}}\p{{Nd}}_.@]){Qualified(forbidden)}{member})");
         var violations = new List<string>();
-        foreach (var file in files)
+        foreach (var file in CoreFiles(core))
         {
             var text = File.ReadAllText(file.FullName);
             var escapes = new List<(int At, int Extra)>();
-            var code = NonCode.Replace(text, m => Regex.Replace(m.Value, @"[^\r\n]+", part => new string(' ', part.Length)));
+            var code = MaskNonCode(text);
             code = UnicodeEscape.Replace(code, m =>
             {
                 var c = (char)Convert.ToInt32(m.Groups[1].Value, 16);
@@ -97,6 +124,60 @@ public class CoreDirectionTests
                 if (item.Attribute("Include")?.Value.Split(';', StringSplitOptions.TrimEntries).Any(name => Regex.IsMatch(name, @"^(?:global::)?Aml\.Core\.")) == true)
                     violations.Add($"{RelativePath(project)}:{((IXmlLineInfo)item).LineNumber}: {item.ToString(SaveOptions.DisableFormatting)}");
         Assert.True(violations.Count == 0, $"Aml.Core.{source} may not reference Aml.Core.{forbidden}:{Environment.NewLine}{string.Join(Environment.NewLine, violations)}");
+    }
+
+    private static string RepositoryRoot()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "Aml.slnx"))) root = root.Parent;
+        return root?.FullName ?? throw new DirectoryNotFoundException("Cannot locate Aml.slnx.");
+    }
+
+    private static IEnumerable<FileInfo> CoreFiles(DirectoryInfo core) =>
+        core.EnumerateFiles("*.cs").Concat(core.EnumerateDirectories().Where(d => d.Name is not ("bin" or "obj"))
+            .SelectMany(d => d.EnumerateFiles("*.cs", SearchOption.AllDirectories)));
+
+    private static string MaskNonCode(string text) =>
+        NonCode.Replace(text, m => Regex.Replace(m.Value, @"[^\r\n]+", part => new string(' ', part.Length)));
+
+    private static string? CoreLayoutViolation(string code)
+    {
+        const string namespaceError = "expected exactly one file-scoped Aml.Core namespace.";
+        var seenNamespace = false;
+        var depth = 0;
+        // Check each branch from the same depth and preserve the shallowest path after the join.
+        var branches = new Stack<(int Start, int Min, bool HasElse)>();
+        foreach (Match token in LayoutToken.Matches(code))
+        {
+            var branch = token.Groups["branch"].Value;
+            if (branch == "if") { branches.Push((depth, int.MaxValue, false)); continue; }
+            if (branch is "elif" or "else")
+            {
+                var previous = branches.Pop();
+                branches.Push((previous.Start, Math.Min(previous.Min, depth), branch == "else"));
+                depth = previous.Start;
+                continue;
+            }
+            if (branch == "endif")
+            {
+                var previous = branches.Pop();
+                depth = Math.Min(depth, previous.Min);
+                if (!previous.HasElse) depth = Math.Min(depth, previous.Start);
+                continue;
+            }
+            if (token.Value is "{" or "(" or "[") { depth++; continue; }
+            if (token.Value is "}" or ")" or "]") { depth--; continue; }
+            if (depth != 0) continue;
+            var keyword = token.Groups["keyword"].Value;
+            if (keyword == "namespace")
+            {
+                if (seenNamespace || !FileScopedCoreNamespace.IsMatch(code, token.Index)) return namespaceError;
+                seenNamespace = true;
+            }
+            // Inside a member body, using can be a resource statement; at file scope it is an import.
+            if (keyword == "using" && seenNamespace) return "using directives must precede the namespace.";
+        }
+        return seenNamespace ? null : namespaceError;
     }
 
     private static bool BelongsTo(string code, string target)

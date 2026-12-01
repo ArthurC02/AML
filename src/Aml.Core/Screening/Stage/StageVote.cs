@@ -40,7 +40,7 @@ internal static class StageVote
 
     /// <summary>Asks every model, then votes; each reader's stage (and quote) is kept for the explanation, and a model whose
     /// answer is missing is listed without a stage.</summary>
-    internal static (StageReading Reading, bool Disagree, bool NoAnswer, IReadOnlyList<StageReaderResult> Readers) Read(
+    internal static StageVoteResult Read(
         StageReading rules, string news, IReadOnlyList<string> names, IReadOnlyList<IStageReader> models)
     {
         var squashed = Squash(news);
@@ -54,7 +54,7 @@ internal static class StageVote
             else
                 readers.Add(new(model.Name, null));
         var (stage, basis, disagree, missing) = Decide(rules, [.. readers.Skip(1).Select(r => r.Stage)]);
-        return (new(stage, basis), disagree, missing, readers);
+        return new(new(stage, basis), disagree, missing, readers);
     }
 
     // Any failure of a reader is a missing answer; it never blocks the analysis (docs/decisions.md#sources-and-list-types). No caller token reaches here,

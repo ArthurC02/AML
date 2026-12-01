@@ -24,7 +24,7 @@ public sealed class OllamaStageReader(HttpClient http, string model) : IStageRea
     internal const string CutMark = "\n（中間省略）\n";
     private const string PersonId = "1";
 
-    internal static readonly string Prompt = LoadPrompt();
+    internal static readonly string Prompt = LoadPrompt("stage-prompt.txt");
 
     private static readonly string[] Stages = ["CONVICTED", "ACQUITTED", "DISMISSED", "INDICTED", "WANTED", "ALLEGED", "UNKNOWN"];
 
@@ -86,15 +86,32 @@ public sealed class OllamaStageReader(HttpClient http, string model) : IStageRea
 
     private static StageAnswer Parse(string reply)
     {
+        var content = ReadMessageContent(reply);
         try
         {
-            return Answer(reply);
+            return Answer(content);
         }
         catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException)
         {
-            throw new InvalidDataException("The language model's reply cannot be read"); // no inner exception: it may quote the reply
+            throw UnreadableReply();
         }
     }
+
+    internal static string ReadMessageContent(string reply)
+    {
+        try
+        {
+            using var outer = JsonDocument.Parse(reply);
+            return outer.RootElement.GetProperty("message").GetProperty("content").GetString() ?? throw UnreadableReply();
+        }
+        catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException)
+        {
+            throw UnreadableReply();
+        }
+    }
+
+    // The underlying exception may quote the reply.
+    private static InvalidDataException UnreadableReply() => new("The language model's reply cannot be read");
 
     /// <summary>The request body: model, prompt, no streaming, the answer's JSON schema, deterministic options, no thinking.</summary>
     internal JsonObject Body(string text, IReadOnlyList<string> names)
@@ -102,16 +119,18 @@ public sealed class OllamaStageReader(HttpClient http, string model) : IStageRea
         if (text.Length > LongText) text = text[..Head] + CutMark + text[^Tail..];
         var persons = PersonId + "：" + string.Join("、", names.Where(n => n.Length > 0).Distinct(StringComparer.Ordinal));
         var prompt = Prompt.Replace("{{PERSONS}}", persons, StringComparison.Ordinal).Replace("{{TEXT}}", text, StringComparison.Ordinal);
-        return new JsonObject
-        {
-            ["model"] = model,
-            ["messages"] = new JsonArray(new JsonObject { ["role"] = "user", ["content"] = prompt }),
-            ["stream"] = false,
-            ["format"] = Schema(),
-            ["options"] = new JsonObject { ["temperature"] = 0, ["seed"] = 1, ["num_ctx"] = 24576, ["num_predict"] = 4096 },
-            ["think"] = false,
-        };
+        return ChatBody(model, prompt, Schema());
     }
+
+    internal static JsonObject ChatBody(string model, string prompt, JsonObject schema) => new()
+    {
+        ["model"] = model,
+        ["messages"] = new JsonArray(new JsonObject { ["role"] = "user", ["content"] = prompt }),
+        ["stream"] = false,
+        ["format"] = schema,
+        ["options"] = new JsonObject { ["temperature"] = 0, ["seed"] = 1, ["num_ctx"] = 24576, ["num_predict"] = 4096 },
+        ["think"] = false,
+    };
 
     private static JsonObject Schema() => new()
     {
@@ -141,10 +160,8 @@ public sealed class OllamaStageReader(HttpClient http, string model) : IStageRea
     // A reply that follows the schema but holds no entry for person 1 (an empty list included) is the model's answer that it
     // read no stage: UNKNOWN. A reply that does not parse, lacks persons, or gives person 1 only a stage outside the schema
     // cannot be read (InvalidDataException), and so is missing.
-    private static StageAnswer Answer(string reply)
+    private static StageAnswer Answer(string content)
     {
-        using var outer = JsonDocument.Parse(reply);
-        var content = outer.RootElement.GetProperty("message").GetProperty("content").GetString() ?? "";
         using var inner = JsonDocument.Parse(content);
         var unreadable = false;
         foreach (var person in inner.RootElement.GetProperty("persons").EnumerateArray())
@@ -159,10 +176,10 @@ public sealed class OllamaStageReader(HttpClient http, string model) : IStageRea
         return unreadable ? throw new InvalidOperationException("No known stage for person 1") : new(LegalStage.Unknown);
     }
 
-    private static string LoadPrompt()
+    internal static string LoadPrompt(string file)
     {
-        using var stream = typeof(OllamaStageReader).Assembly.GetManifestResourceStream("Models.stage-prompt.txt")
-            ?? throw new InvalidOperationException("Embedded resource Models.stage-prompt.txt is missing");
+        using var stream = typeof(OllamaStageReader).Assembly.GetManifestResourceStream("Models." + file)
+            ?? throw new InvalidOperationException($"Embedded resource Models.{file} is missing");
         using var reader = new StreamReader(stream);
         return reader.ReadToEnd().Replace("\r\n", "\n", StringComparison.Ordinal); // a checkout with CRLF line ends still sends the measured prompt
     }

@@ -258,7 +258,7 @@ The comparison table has no row for news values: the birth date note and code si
 
 **When the two sources disagree** (the NEUTRAL, UNCERTAIN rows above: the Profile's own birth date or gender agrees with the customer and the news next to the name says otherwise), the identity decision stands on the Profile's fields, but the reviewer is told, since the rows show no conflict and the attached news may be another person's:
 
-- the pair carries `ATTACHED_NEWS_DISAGREES_WITH_PROFILE` in `pairReasonCodes` (whenever its result is REVIEW);
+- the pair carries `ATTACHED_NEWS_DISAGREES_WITH_PROFILE` in `pairReasonCodes`, whatever its result;
 - the summary's 相符／衝突／無法比對 sentence ends with 來源不一致：新聞所載出生日期（、新聞所載性別）與名單記錄不同，附加新聞可能不是這位名單人物的。;
 - a PROBABLE_MATCH is reviewed at NORMAL priority instead of HIGH: what the news says of the person (and the legal stage read from it) is in doubt, the match with the Profile is not. A raised Sanction condition keeps HIGH.
 
@@ -382,6 +382,8 @@ A vendor Profile often has no birth-date field while its English notes state the
 
 The DATE_OF_BIRTH evidence keeps its status (PROFILE_MISSING) and direction, so no DOB rule reads it; its detail is the code and its note names the place and the date read, for example 「名單附註（名單資料_7900001.txt:14 Profile 第 1 句）記載名單人物出生日期 1950-03-12，附註所載出生日期都與客戶出生日期 1980-05-20 相差逾 2 年；未自動判定，請覆核」. In [stage 3](#stage-3-table) it rules out rows 3 and 4 as `NATIVE_NAME_CONFLICT` does, with the code among the reason codes. Neither row is reachable beside it (row 4 needs the Profile's own DOB, row 3 HIGH support, which silences it), so the pair is REVIEW on row 1 (with the [advisory age hint](#implausible-age-at-a-dated-document-advisory), which can show beside it), 5 or 6. The explanation opens the 相符／衝突 sentence with the note and the code and names the conflict 名單附註所載出生日期; the 出生日期 row shows the code and the note. The [score](scoring-rule.md#identity-score) gives it no item and a cap at REVIEW (`SCORE_CAPPED_NOTES_BIRTH_DATE_CONFLICT`). An agreeing notes date adds nothing.
 
+Beside an agreeing document the rule is also read whatever HIGH or UNIQUE support agrees, as [strong counter-evidence](#direct-document-match) to the direct match. When it blocks it, the pair stays on row 2 (PROBABLE_MATCH) with the code among its reason codes, and the DATE_OF_BIRTH evidence carries the code and the note as above, so the explanation and the score cap read it the same way.
+
 On the real-shape synthetic set it is recorded for 4 of 4 strangers and none of 10 same-person traps; a NO_MATCH on it would decide 4 rightly and none wrongly ([measurement](../plan/poc-delivery-plan.md#real-shape-synthetic-set)), a logic check on chosen forms. Ways it can be wrong, were it a veto (not measured on real data): a vendor Profile that merges namesakes, where the far date is the other one's and the customer's own is not written; a wrong year in the narrative; a sentence about someone else that begins with the person's full name and names the other party only in words the lists do not know. Whether it may conclude is an [open question](../plan/open-questions.md#data-and-source).
 
 ### Death before account opening
@@ -394,25 +396,35 @@ A person who died before the customer opened the account cannot be that customer
 
 The Profile's deceased flag (已故?) without a date of death gives nothing: there is no date to order. No evidence group carries it; it is a reason code of the pair. In [stage 3](#stage-3-table) it rules out rows 3 and 4, so a pair that would be PROBABLE_MATCH on row 4 (a Profile DOB agreeing to the month) is REVIEW on row 5. The explanation opens the 相符／衝突 sentence with both dates and the code, for example 「名單記載死亡日期 2010-06-01，早於客戶開戶日期 2015-03-02；已故者不能開戶，可能是另一人，未自動判定，請覆核（DEATH_BEFORE_ACCOUNT_OPENING）。」, and names the conflict 名單死亡日期與開戶日期. The [score](scoring-rule.md#identity-score) gives it no item and a cap at REVIEW (`SCORE_CAPPED_DEATH_BEFORE_ACCOUNT_OPENING`).
 
+Beside an agreeing document it is also read whatever HIGH or UNIQUE support agrees, as [strong counter-evidence](#direct-document-match) to the direct match. When it blocks it, the pair stays on row 2 (PROBABLE_MATCH) with the code among its reason codes, explained and capped as above.
+
 On the real-shape synthetic set it is recorded for 2 of 2 strangers and none of 3 same-person traps; a NO_MATCH on it would decide 2 rightly and none wrongly ([measurement](../plan/poc-delivery-plan.md#real-shape-synthetic-set)), a logic check on chosen forms. Ways it can be wrong, were it a veto (not measured on real data): an account-opening date a system migration rewrote, or an account re-opened or inherited under the same customer number; a wrong date of death on the Profile. Whether it may conclude is an [open question](../plan/open-questions.md#data-and-source).
 
 ## Decision policy
 
 ```text
-Confirmed hard conflict
-    → NO_MATCH
+Hard conflict gate
+    → NO_MATCH if validated without a downgrade; otherwise REVIEW
 
-Approved unique or sufficiently strong combination, no hard conflict
-    → MATCH once the scoring rule decides; today PROBABLE_MATCH / external REVIEW
+Approved direct document match, no hard conflict
+    → MATCH
 
-Multiple strong supports but no unique identifier
+Stage 3: other unique or sufficiently strong support
     → PROBABLE_MATCH / external REVIEW
 
 Insufficient or conflicting evidence
     → REVIEW
 ```
 
-The identity decision is NO_MATCH, REVIEW or PROBABLE_MATCH; PROBABLE_MATCH is internal ([decisions: identity and identification](../decisions.md#identity-and-identification)), and no MATCH is emitted today ([state](../plan/poc-delivery-plan.md#state)). Direct key evidence concludes first and a score is used only for the pairs it leaves ([order](scoring-rule.md#purpose)). The [scoring rule](scoring-rule.md) replaces the stage 3 table below once its weights are approved and its gates pass; until then the table decides and no score is part of a result. The identity decision gives the [combination matrix](pipeline-api-and-batch.md#combination-matrix)'s cell whatever the list type. The validated rules above and their downgrades are what stand against a wrong NO_MATCH, the costliest error ([decisions: identity and identification](../decisions.md#identity-and-identification)); what they are not yet checked on is [open](../plan/open-questions.md#identity-policy). `FellegiSunter.Score` computes a calibration weight for Gate D only ([calibration weight](#calibration-weight)); the analysis does not run it, and it is outside the result and the explanation. The calibration tools are in place and are not wired to any decision: `FellegiSunter.Pattern` turns a pair's evidence into an agreement pattern, `EstimateParameters` estimates m, u per group and the match share from unlabelled patterns by expectation-maximization under conditional independence, `Weight` scores a pattern with the estimate, and `Calibrate` picks the highest weight threshold that keeps a required recall on labelled pairs, with the precision it gives.
+The identity decision is MATCH, NO_MATCH, REVIEW or internal PROBABLE_MATCH ([decisions: identity and identification](../decisions.md#identity-and-identification)). Direct key evidence concludes first; the [scoring rule](scoring-rule.md) would replace the stage 3 table for the remaining pairs once its weights are approved and its gates pass. Until then no score is part of a result. The identity decision gives the [combination matrix](pipeline-api-and-batch.md#combination-matrix)'s cell whatever the list type. The validated rules above and their downgrades are what stand against a wrong NO_MATCH, the costliest error; what they are not yet checked on is [open](../plan/open-questions.md#identity-policy). `FellegiSunter.Score` computes a calibration weight for Gate D only ([calibration weight](#calibration-weight)); the analysis does not run it, and it is outside the result and the explanation. The calibration tools are not wired to any decision: `FellegiSunter.Pattern` turns a pair's evidence into an agreement pattern, `EstimateParameters` estimates m, u per group and the match share from unlabelled patterns by expectation-maximization under conditional independence, `Weight` scores a pattern with the estimate, and `Calibrate` picks the highest weight threshold that keeps a required recall on labelled pairs, with the precision it gives.
+
+### Direct document match
+
+After the hard-conflict gate, `IdentityDecisionPolicy` applies the approved [B′ predicate](scoring-rule.md#candidate-match-condition-b) to a natural-person subject and a Person Profile. It identifies the same person as MATCH with `DIRECT_DOCUMENT_MATCH` and `UNIQUE_IDENTIFIER_AGREEMENT`, without a stage 3 row. The explanation names the agreement in document number, type and issuing country. MATCH settles identity, not disposition; Article 22 stays advisory. If B′ does not apply, the stage 3 table is unchanged.
+
+- **A document agrees** only when both numbers are document numbers and equal after `DocumentNumbers.Key`, neither is masked, and type and issuing country are stated (nonblank) on both sides and equal. A document number is the rule `ProfileMerge` also uses (`DocumentNumbers.ComparableKey`): not a placeholder, at least 4 characters after the key, not one repeated character. A masked number (`DocumentNumbers.HasMask`: any mark other than a letter, a digit, white space, a dash, `.`, `/` or a bracket, such as `*`, `?`, `●`, `#`, `×` or U+FFFD) is never an agreement for the direct match.
+- **Strong counter-evidence blocks MATCH**, whatever the document's strength: `DEATH_BEFORE_ACCOUNT_OPENING`, `NOTES_BIRTH_DATE_CONFLICT` (both read here whatever the support of the agreeing fields), `NEWS_BIRTH_DATE_DIFFERENCE`, `NEWS_GENDER_DIFFERENCE` and `AGE_DIFFERENCE_AT_REPORT`, or any conflicting evidence group. The pair keeps the decision it would have without the direct match (stage 3) and carries the finding among its reason codes.
+- **Not counter-evidence:** a romanisation variant, several Profile DOBs of which one agrees (`PROFILE_MULTIPLE_DOB`), several Profile documents of which one agrees, an unparseable Profile field and a stated age that cannot be compared (`AGE_NOT_COMPARABLE`); the pair stays MATCH.
 
 ### Support strength
 
@@ -435,12 +447,12 @@ Age compatibility and temporal plausibility have no strength: they are not suppo
 
 ### Stage 3 table
 
-Applied only when no hard conflict fired. The first matching row wins. The table must reproduce every validated [Golden Case](../plan/poc-delivery-plan.md#golden-cases); a row that breaks one is wrong, not the case.
+Applied when no hard conflict fired and direct document evidence did not conclude MATCH. The first matching row wins. The table must reproduce every validated [Golden Case](../plan/poc-delivery-plan.md#golden-cases); a row that breaks one is wrong, not the case.
 
 | # | Condition | Decision | Reason code |
 |---|---|---|---|
 | 1 | a `CONFLICT` in DOCUMENT; or, without UNIQUE support, the advisory `AGE_IMPLAUSIBLE_AT_DOCUMENT` (TEMPORAL_ROLE), `AGE_DIFFERENCE_AT_REPORT` or a `CONFLICT` in STATED_BIRTH_DATE (a DATE_OF_BIRTH conflict never reaches stage 3: it is the stage 1 rule) | REVIEW | the conflict's code, the first of `DOCUMENT_IDENTITY_CONFLICT`, `AGE_IMPLAUSIBLE_AT_DOCUMENT`, `AGE_DIFFERENCE_AT_REPORT`, `NEWS_BIRTH_DATE_DIFFERENCE` |
-| 2 | UNIQUE support | MATCH when the release policy allows; Phase 1: PROBABLE_MATCH | `UNIQUE_IDENTIFIER_AGREEMENT` |
+| 2 | UNIQUE support | PROBABLE_MATCH | `UNIQUE_IDENTIFIER_AGREEMENT` |
 | 3 | HIGH support plus at least one other non-prerequisite support, and no STATED_GENDER conflict or `NATIVE_NAME_CONFLICT` | PROBABLE_MATCH | `STRONG_SUPPORT_COMBINATION` |
 | 4 | every hit prerequisite is EXACT (name after normalization and disclosed relaxations, without `NATIVE_NAME_CONFLICT`; gender, nationality), DATE_OF_BIRTH is support at the finest precision both sides allow, and no DOCUMENT or EMPLOYMENT value is CONFLICT or UNCERTAIN other than `NOT_COMPARABLE` and `SAME_ORGANIZATION_POSSIBLE_PERIOD` | PROBABLE_MATCH | `CONSISTENT_AT_AVAILABLE_PRECISION` |
 | 5 | at least one non-prerequisite support | REVIEW | `PARTIAL_SUPPORT_ONLY` |
@@ -545,7 +557,7 @@ Every code a decision or explanation emits is in the code catalog, served by `GE
 
 ### Contrastive explanation
 
-`IdentityDecisionPolicy.Contrast` answers "what would change the decision": for a document of the same type and issuing country, and for a full DOB, each not yet comparable on both sides, it assumes agreement and conflict in turn and re-runs the [stage 3 table](#stage-3-table) with every other piece of evidence fixed. A full DOB more than two years off is the stage 1 rule: it is listed as `FULL_DOB_CONFLICT` with decision NO_MATCH and no row (`stage3Row` null; 若完整出生日期相差逾 2 年：身分判斷為第一階段硬衝突 FULL_DOB_CONFLICT), without re-checking the source-quality downgrade. An outcome on the current row is left out. For GC-03 (row 4): a document that agrees moves the pair to row 2 `UNIQUE_IDENTIFIER_AGREEMENT`, one that conflicts to row 1 `DOCUMENT_IDENTITY_CONFLICT`, and a full DOB more than two years off gives the stage 1 `FULL_DOB_CONFLICT`; a full DOB that agrees keeps row 4 and is not listed.
+`IdentityDecisionPolicy.Contrast` answers "what would change the decision": for a document of the same type and issuing country, and for a full DOB, each not yet comparable on both sides, it assumes agreement and conflict in turn and re-runs the [stage 3 table](#stage-3-table) with every other piece of evidence fixed. A full DOB more than two years off is the stage 1 rule: it is listed as `FULL_DOB_CONFLICT` with decision NO_MATCH and no row (`stage3Row` null; 若完整出生日期相差逾 2 年：身分判斷為第一階段硬衝突 FULL_DOB_CONFLICT), without re-checking the source-quality downgrade. An outcome on the current row is left out. A document that agrees is a [direct document match](#direct-document-match) where it would hold (decision MATCH, `DIRECT_DOCUMENT_MATCH`, no row; 若同類證件相符：身分判斷為證件直接相符 DIRECT_DOCUMENT_MATCH（MATCH）), and row 2 `UNIQUE_IDENTIFIER_AGREEMENT` where it would not (an entity, a model-read person, a name that does not hold, or counter-evidence). For GC-03 (row 4): a document that agrees gives the direct match, one that conflicts moves the pair to row 1 `DOCUMENT_IDENTITY_CONFLICT`, and a full DOB more than two years off gives the stage 1 `FULL_DOB_CONFLICT`; a full DOB that agrees keeps row 4 and is not listed.
 
 - It is empty for non-Person records, a pair with a hard conflict, rows 1 and 2, and a Profile whose DOBs are scattered (`PROFILE_MULTIPLE_DOB`).
 - It names the row, the identity decision and the code only, never the external result: Phase 1 shows every PROBABLE_MATCH as REVIEW.

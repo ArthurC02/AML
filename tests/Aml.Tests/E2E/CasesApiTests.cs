@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Aml.Tests.GoldenCases;
+using Aml.Tests.Synthetic;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -52,6 +54,72 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         var again = await repeated.Content.ReadFromJsonAsync<JsonElement>(ct);
         Assert.Equal(caseId, again.GetProperty("caseId").GetString());
         Assert.Equal(1, again.GetProperty("currentRevision").GetInt32());
+    }
+
+    [Fact]
+    public async Task Punctuation_only_document_numbers_do_not_trigger_an_automatic_match()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var client = api.CreateClient();
+        var probe = SyntheticCaseGenerator.Adversarial().First(c => c.Candidates[0].Tags.Contains("adv:C_NO_LIST_DOB"));
+        var number = probe.Subject.DocumentNumber!;
+        var files = probe.Files.ToDictionary(f => f.Key,
+            f => f.Value.Replace($"證件號碼\n{number}\n", "證件號碼\n///\n", StringComparison.Ordinal)
+                .Replace($"\t{number}\t", "\t...\t", StringComparison.Ordinal));
+        Assert.Single(files.Values, v => v.Contains("證件號碼\n///\n", StringComparison.Ordinal));
+        Assert.Single(files.Values, v => v.Contains("\t...\t", StringComparison.Ordinal));
+        using var created = await client.PostAsJsonAsync("/api/cases", new { subjectRef = "empty-document-key", triggerEventId = "empty-document-key", files }, ct);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+
+        var summary = await created.Content.ReadFromJsonAsync<JsonElement>(ct);
+        var caseId = Str(summary, "caseId");
+        var revision = await client.GetFromJsonAsync<JsonElement>($"/api/cases/{caseId}/revisions/1", ct);
+        var hit = Assert.Single(revision.GetProperty("result").GetProperty("hits").EnumerateArray());
+        Assert.Equal(("PROBABLE_MATCH", "REVIEW"), (Str(hit.GetProperty("identity"), "decision"), Str(hit, "pairResult")));
+    }
+
+    [Fact]
+    public async Task A_direct_match_is_stored_and_published_as_a_hit_in_the_views_and_workbook()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var client = api.CreateClient();
+        var files = SyntheticCaseGenerator.Adversarial().First(c => c.Candidates[0].Tags.Contains("adv:C_NO_LIST_DOB")).Files;
+        using var created = await client.PostAsJsonAsync("/api/cases", new { subjectRef = "direct-match", triggerEventId = "direct-match", files }, ct);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+
+        var summary = await created.Content.ReadFromJsonAsync<JsonElement>(ct);
+        var caseId = Str(summary, "caseId");
+        Assert.Equal(("HIT", "IN_REVIEW"), (Str(summary, "result"), Str(summary, "status")));
+        var revision = await client.GetFromJsonAsync<JsonElement>($"/api/cases/{caseId}/revisions/1", ct);
+        var result = revision.GetProperty("result");
+        var hit = Assert.Single(result.GetProperty("hits").EnumerateArray());
+        var identity = hit.GetProperty("identity");
+        Assert.Equal(("MATCH", "HIT", 12), (Str(identity, "decision"), Str(hit, "pairResult"), result.GetProperty("schemaVersion").GetInt32()));
+        Assert.False(identity.TryGetProperty("stage3Row", out _));
+        Assert.False(hit.TryGetProperty("reviewPriority", out _));
+        Assert.Equal(["DIRECT_DOCUMENT_MATCH", "UNIQUE_IDENTIFIER_AGREEMENT"], Strings(identity, "reasonCodes"));
+        var quality = revision.GetProperty("quality");
+        Assert.Equal((1, 9), (quality.GetProperty("hits").GetInt32(), quality.GetProperty("comparisonCells").GetInt32()));
+
+        var explained = Assert.Single(revision.GetProperty("explanation").GetProperty("hits").EnumerateArray());
+        var disposition = explained.GetProperty("disposition");
+        Assert.True(disposition.GetProperty("advisory").GetBoolean());
+        Assert.False(disposition.TryGetProperty("recommendation", out _));
+        Assert.Equal(["ART22_NOT_DETERMINED"], Strings(disposition, "reasonCodes"));
+        var conclusion = Str(explained.GetProperty("summary"), "conclusion");
+        Assert.Contains("是同一人（MATCH），名單與受檢對象的證件號碼、類型及發證國相符", conclusion, StringComparison.Ordinal);
+        Assert.Contains("系統判定身分，由人員決定處置。", conclusion, StringComparison.Ordinal);
+        var view = await client.GetFromJsonAsync<JsonElement>($"/api/cases/{caseId}/hits/1?view=summary", ct);
+        var evidence = Assert.Single(view.GetProperty("decisiveEvidence").EnumerateArray());
+        Assert.Equal(("DOCUMENT", "EXACT", "UNIQUE"), (Str(evidence, "group"), Str(evidence, "status"), Str(evidence, "strength")));
+
+        var workbook = WorkbookTests.Read(await client.GetByteArrayAsync($"/api/cases/{caseId}/workbook", ct));
+        var rows = workbook.Single(sheet => sheet.Name == "命中").Rows;
+        var exported = Assert.Single(rows.Skip(1));
+        Assert.Equal("MATCH", exported[Array.IndexOf(rows[0], "身分判斷")]);
+        Assert.Equal("HIT", exported[Array.IndexOf(rows[0], "對外結果")]);
+        var reasons = workbook.Single(sheet => sheet.Name == "代碼").Rows;
+        Assert.Contains(reasons, row => row[0] == "DIRECT_DOCUMENT_MATCH");
     }
 
     /// <summary>
@@ -164,7 +232,7 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.False(hit.TryGetProperty("comparison", out _));
         // identity-adjudication.md#contrastive-explanation, GC-03 on row 4: a full DOB that agrees keeps row 4 and is not listed;
         // one more than two years off is the stage 1 rule, without a row.
-        Assert.Equal([("DOCUMENT", "AGREE", (int?)2, "UNIQUE_IDENTIFIER_AGREEMENT"), ("DOCUMENT", "CONFLICT", 1, "DOCUMENT_IDENTITY_CONFLICT"), ("DATE_OF_BIRTH", "CONFLICT", null, "FULL_DOB_CONFLICT")],
+        Assert.Equal([("DOCUMENT", "AGREE", (int?)null, "DIRECT_DOCUMENT_MATCH"), ("DOCUMENT", "CONFLICT", 1, "DOCUMENT_IDENTITY_CONFLICT"), ("DATE_OF_BIRTH", "CONFLICT", null, "FULL_DOB_CONFLICT")],
             hit.GetProperty("wouldChangeIf").EnumerateArray().Select(w => (Str(w, "field"), Str(w, "assumption"),
                 w.TryGetProperty("stage3Row", out var row) && row.ValueKind == JsonValueKind.Number ? row.GetInt32() : (int?)null, Str(w, "reasonCode"))));
         var detail = await client.GetFromJsonAsync<JsonElement>(hit.GetProperty("detail").GetString(), ct);

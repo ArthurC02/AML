@@ -1,5 +1,5 @@
 {
-  "$id": "aml:CaseAnalysis:v10",
+  "$id": "aml:CaseAnalysis:v12",
   "type": [
     "object",
     "null"
@@ -775,7 +775,7 @@
                     ],
                     "properties": {
                       "reader": {
-                        "description": "讀取者：rules（規則）、classifier（階段分類模型）或 llm（大型語言模型）",
+                        "description": "讀取者：rules（規則）、classifier（階段分類模型）、llm（大型語言模型）或 second-look（第二次判讀）",
                         "type": "string"
                       },
                       "stage": {
@@ -823,6 +823,22 @@
                           "null"
                         ],
                         "pattern": "^-?(?:0|[1-9]\\d*)$",
+                        "default": null
+                      },
+                      "pattern": {
+                        "description": "第二次判讀適用的不一致類型；僅 second-look 有，見 /api/codes",
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "default": null
+                      },
+                      "outcome": {
+                        "description": "第二次判讀的原文查核結果；僅 second-look 有，見 /api/codes",
+                        "type": [
+                          "string",
+                          "null"
+                        ],
                         "default": null
                       }
                     },
@@ -945,7 +961,7 @@
                 ]
               },
               "stage3Row": {
-                "description": "第三階段決策表列號（1～6）；硬衝突或非自然人規則時可能為 null",
+                "description": "第三階段決策表列號（1～6）；直接證件相符、硬衝突或非自然人規則時可能為 null",
                 "type": [
                   "string",
                   "integer",
@@ -958,7 +974,8 @@
                 "enum": [
                   "NO_MATCH",
                   "REVIEW",
-                  "PROBABLE_MATCH"
+                  "PROBABLE_MATCH",
+                  "MATCH"
                 ]
               },
               "reasonCodes": {

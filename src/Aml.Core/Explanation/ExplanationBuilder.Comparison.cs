@@ -1,4 +1,3 @@
-using Aml.Core.Cases;
 using Aml.Core.Identity;
 using Aml.Core.Normalization;
 using Aml.Core.Retrieval;
@@ -26,7 +25,7 @@ public static partial class ExplanationBuilder
         // An entity record is compared on its registration or IMO number, a person on the identity document.
         var identifier = e.ContainsKey(EvidenceGroup.EntityIdentifier) ? EvidenceGroup.EntityIdentifier : EvidenceGroup.Document;
         var other = OtherGroups.Select(g => e.GetValueOrDefault(g)).OfType<Evidence>().ToList();
-        var related = p.Relationships.Where(r => !EvidenceBuilder.IsEmployer(r.Relation)).ToList();
+        var related = p.Relationships.Where(r => !r.IsEmployer()).ToList();
 
         return
         [
@@ -67,7 +66,7 @@ public static partial class ExplanationBuilder
     {
         if (asOf is not { } day) return dob.ToString();
         var at = new PartialDate(day.Year, day.Month, day.Day);
-        var (min, max) = (HardConflictGate.MinAgeAt(dob, at), HardConflictGate.MaxAgeAt(dob, at));
+        var (min, max) = (dob.MinAgeAt(at), dob.MaxAgeAt(at));
         // A birth date in the analysis year or later gives no age worth showing.
         return min < 0 ? dob.ToString() : $"{dob}（{(min == max ? $"{max}" : $"{min}～{max}")} 歲）";
     }
@@ -87,7 +86,7 @@ public static partial class ExplanationBuilder
 
     private static IEnumerable<string> ProfileRoles(SourceProfile p) =>
         p.Roles.Select(r => Position(r.Title, r.Organization, r.From))
-            .Concat(p.Relationships.Where(r => EvidenceBuilder.IsEmployer(r.Relation)).Select(r => $"受僱於 {r.Name}"));
+            .Concat(p.Relationships.Where(r => r.IsEmployer()).Select(r => $"受僱於 {r.Name}"));
 
     private static string Position(string? title, string organization, PartialDate? from) =>
         $"{title}，{organization}" + (from is { } f ? $"（{f} 起）" : "");

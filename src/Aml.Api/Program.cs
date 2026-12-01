@@ -66,11 +66,26 @@ if (stageModels["LlmUrl"] is { Length: > 0 } llmUrl)
     var llmBudget = TimeSpan.FromSeconds(stageModels.GetValue<double?>("LlmBudgetSeconds") ?? 90);
     if (llmBudget < llmTimeout || llmBudget >= batchOptions.Timeout)
         throw new InvalidOperationException("StageModels:LlmBudgetSeconds must be at least StageModels:LlmTimeoutSeconds and below Batch:Timeout.");
-    var llm = new OllamaStageReader(
-        new HttpClient { BaseAddress = new Uri(llmUrl), Timeout = llmTimeout },
-        stageModels["LlmModel"] is { Length: > 0 } llmModel ? llmModel : throw new InvalidOperationException("StageModels:LlmUrl needs StageModels:LlmModel."));
+    var llmModel = stageModels["LlmModel"] is { Length: > 0 } tag ? tag : throw new InvalidOperationException("StageModels:LlmUrl needs StageModels:LlmModel.");
+    var http = new HttpClient { BaseAddress = new Uri(llmUrl), Timeout = llmTimeout };
+    var llm = new OllamaStageReader(http, llmModel);
     // A Case's and a received page's calls are awaited before their pure reading (CaseService, PageService).
-    builder.Services.AddSingleton<IStageReader>(new BudgetedStageReader(llm.Name, llm.Read, llmTimeout, llmBudget, llm.ReadAsync));
+    if (stageModels.GetValue<bool?>("SecondLook") != false && stageModels["ClassifierDirectory"] is { Length: > 0 }
+        && stageModels["EmbeddingDirectory"] is { Length: > 0 } embeddingDirectory)
+    {
+        builder.Services.AddSingleton<IStageEmbedding>(_ => new OnnxStageEmbedding(embeddingDirectory));
+        var followUp = new OllamaSecondLookReader(http, llmModel);
+        var log = LoggerMessage.Define<string, string, double>(LogLevel.Warning, new EventId(0, "SecondLookNoAnswer"),
+            "Stage reader {Reader} gave no answer ({Failure}) after {ElapsedMs:0} ms");
+        builder.Services.AddSingleton<IStageReader>(sp =>
+        {
+            var logger = sp.GetRequiredService<ILogger<LoggingStageReader>>();
+            var model = new StageSecondLookModel(sp.GetRequiredService<IStageEmbedding>(), followUp.ReadAsync,
+                (e, elapsed) => log(logger, "second-look", e.GetType().Name, elapsed.TotalMilliseconds, null));
+            return new BudgetedStageReader(llm.Name, llm.Read, llmTimeout, llmBudget, llm.ReadAsync, model);
+        });
+    }
+    else builder.Services.AddSingleton<IStageReader>(new BudgetedStageReader(llm.Name, llm.Read, llmTimeout, llmBudget, llm.ReadAsync));
 }
 // Each reader of an analysis logs a missing answer (its name, the kind of failure, the time), never the text it was given.
 builder.Services.AddSingleton<Func<IStageReader, IStageReader>>(sp =>

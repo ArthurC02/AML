@@ -1,5 +1,5 @@
 {
-  "$id": "aml:HitSummary:v10",
+  "$id": "aml:HitSummary:v12",
   "type": [
     "object",
     "null"
@@ -62,7 +62,8 @@
       "enum": [
         "NO_MATCH",
         "REVIEW",
-        "PROBABLE_MATCH"
+        "PROBABLE_MATCH",
+        "MATCH"
       ]
     },
     "hardConflict": {
@@ -114,7 +115,7 @@
       }
     },
     "decisiveEvidence": {
-      "description": "決定性證據，最多 3 筆：第三階段第 2～5 列為依強度排序的支持，其他情況為細節代碼列在理由碼中的衝突，依理由碼順序",
+      "description": "決定性證據，最多 3 筆：直接證件相符為證件；第三階段第 2～5 列為依強度排序的支持；其他情況為細節代碼列在理由碼中的衝突，依理由碼順序",
       "type": [
         "array",
         "null"
@@ -228,7 +229,7 @@
             ]
           },
           "stage3Row": {
-            "description": "假設成立時的第三階段列號；完整出生日期衝突是第一階段硬衝突，為 null",
+            "description": "假設成立時的第三階段列號；完整出生日期衝突是第一階段硬衝突、證件直接相符（MATCH）不經第三階段，皆為 null",
             "type": [
               "string",
               "integer",
@@ -241,7 +242,8 @@
             "enum": [
               "NO_MATCH",
               "REVIEW",
-              "PROBABLE_MATCH"
+              "PROBABLE_MATCH",
+              "MATCH"
             ]
           },
           "reasonCode": {

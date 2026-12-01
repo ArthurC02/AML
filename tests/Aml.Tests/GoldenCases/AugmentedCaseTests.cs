@@ -57,13 +57,14 @@ public class AugmentedCaseTests
     // GC-11: customer born 1973/6/12, TW national ID A123456789; Profile has year-only DOBs 1973 and 1972, no document.
 
     [Fact]
-    public void AUG_11_01_same_national_id_on_the_profile_is_unique_support_row_2()
+    public void AUG_11_01_same_national_id_and_name_give_match_and_hit()
     {
         var (_, a) = Augment("GC-11", [Before(Profile11, "狀態:\tActive", "身分證明:\n編號\t類型\t號碼\t國家\n1\tNational ID\tA123456789\tTaiwan")]);
         var id = Identity(a);
         Assert.Equal((Exact, Strength.Unique), (id.Evidence[EvidenceGroup.Document].Status, id.Evidence[EvidenceGroup.Document].Strength));
-        Assert.Equal((2, IdentityDecision.ProbableMatch), (id.Stage3Row, id.Decision));
-        Assert.DoesNotContain(ReasonCodes.NoBilateralDirectIdentifier, id.ReasonCodes);
+        Assert.Equal(((int?)null, IdentityDecision.Match), (id.Stage3Row, id.Decision));
+        Assert.Equal(["DIRECT_DOCUMENT_MATCH", ReasonCodes.UniqueIdentifierAgreement], id.ReasonCodes);
+        Assert.Equal(ScreeningAssessment.Hit, CaseLifecycle.Aggregate(a));
     }
 
     [Fact]

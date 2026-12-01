@@ -152,29 +152,28 @@ public static class SourceConditions
         IReadOnlyList<string> news, IReadOnlyList<string> names, IReadOnlyList<IStageReader> stageReaders)
     {
         var several = news.Count > 1;
-        var items = news.Select((text, i) =>
+        var items = news.Select(text =>
         {
             var rules = LegalStageReading.FromNews(text, names);
-            if (stageReaders.Count == 0) return new ItemStage(rules, false, false, []);
-            var (reading, disagree, noAnswer, readers) = StageVote.Read(rules, text, names, stageReaders);
-            return new ItemStage(reading, disagree, noAnswer, several ? [.. readers.Select(r => r with { Item = i + 1 })] : readers);
-        }).ToList();
-        var noAnswerAnywhere = items.Exists(x => x.NoAnswer);
+            return stageReaders.Count == 0 ? new StageVoteResult(rules, false, false, []) : StageVote.Read(rules, text, names, stageReaders);
+        }).ToArray();
+        SecondLook.Apply(items, news, names, stageReaders);
+        var noAnswerAnywhere = items.Any(x => x.NoAnswer);
         var known = items.Where(x => x.Reading.Stage != LegalStage.Unknown).ToList();
         var differ = known.Select(x => x.Reading.Stage).Distinct().Count() > 1;
-        var reading = noAnswerAnywhere || differ ? new StageReading(LegalStage.Unknown, null)
+        var reading = several && (noAnswerAnywhere || differ) ? new StageReading(LegalStage.Unknown, null)
             : known.Count > 0 ? known[^1].Reading
             : items[^1].Reading;
         var codes = new[]
         {
-            items.Exists(x => x.Disagree) ? StageVote.ReadersDisagree : null,
+            items.Any(x => x.Disagree) ? StageVote.ReadersDisagree : null,
             noAnswerAnywhere ? StageVote.ReaderNoAnswer : null,
             differ ? NewsItemsDiffer : null,
+            reading.Basis == StageBasis.SecondLookConfirmed ? StageBasis.SecondLookConfirmed : null,
         }.OfType<string>().ToList();
-        return (reading, codes, stageReaders.Count == 0 ? null : [.. items.SelectMany(x => x.Readers)]);
+        return (reading, codes, stageReaders.Count == 0 ? null
+            : [.. items.SelectMany((x, i) => several ? x.Readers.Select(r => r with { Item = i + 1 }) : x.Readers)]);
     }
-
-    private sealed record ItemStage(StageReading Reading, bool Disagree, bool NoAnswer, IReadOnlyList<StageReaderResult> Readers);
 
     public const string PagePersonNotSuspect = "PAGE_PERSON_NOT_SUSPECT";
     public const string PageStageNotRead = "PAGE_STAGE_NOT_READ";

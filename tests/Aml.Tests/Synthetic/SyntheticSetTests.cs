@@ -47,11 +47,11 @@ public class SyntheticSetTests
         Assert.Equal((350, 9), (hits.Count(x => x.ConditionRight), hits.Count(x => x.Hit!.Conditions.Any(c => c.Type == ListType.Sanction && c.Status == ConditionStatus.Unknown))));
         Assert.Equal((224, 224), (hits.Count(x => x.StageRight == true), hits.Count(x => x.StageRight is not null)));
 
-        // End: the product decides 126 (121 right; 5 NO_HIT on a delisted sanction of another person, whose truth cell is
+        // End: the product decides 133 (128 right; 5 NO_HIT on a delisted sanction of another person, whose truth cell is
         // NOT_APPLICABLE); the score band decides 129. Of them 34 by a stated age or birth date in the attached text more than
         // two years off (STATED_DOB_CONFLICT, user 2026-11-27) and 8 by the Profile's gender opposite to the customer's
         // (GENDER_CONFLICT, user 2026-11-28; were REVIEW, row 6: 5, row 5: 3), none the same person.
-        Assert.Equal((126, 121), (o.Count(x => SyntheticMeasure.IsAutomatic(x.Hit?.PairResult)), o.Count(x => x.Loss.StartsWith("right", StringComparison.Ordinal))));
+        Assert.Equal((133, 128), (o.Count(x => SyntheticMeasure.IsAutomatic(x.Hit?.PairResult)), o.Count(x => x.Loss.StartsWith("right", StringComparison.Ordinal))));
         Assert.Equal((34, 0), (hits.Count(x => x.Hit!.Identity.HardConflict == ReasonCodes.StatedDobConflict),
             hits.Count(x => x.Hit!.Identity.HardConflict == ReasonCodes.StatedDobConflict && x.Truth.SamePerson)));
         Assert.Equal((8, 8, 0), (hits.Count(x => x.Hit!.Identity.HardConflict == ReasonCodes.GenderConflict),
@@ -59,7 +59,7 @@ public class SyntheticSetTests
             hits.Count(x => x.Hit!.Identity.HardConflict == ReasonCodes.GenderConflict && x.Truth.SamePerson)));
         Assert.Equal(new Dictionary<RecordKind, int> { [RecordKind.News] = 13, [RecordKind.PressRelease] = 13, [RecordKind.CourtRuling] = 8 },
             hits.Where(x => x.Hit!.Identity.HardConflict == ReasonCodes.StatedDobConflict).GroupBy(x => x.Truth.Kind).ToDictionary(g => g.Key, g => g.Count()));
-        Assert.Equal(233, o.Count(x => x.Hit?.PairResult == ScreeningAssessment.Review));
+        Assert.Equal(226, o.Count(x => x.Hit?.PairResult == ScreeningAssessment.Review));
         // Court strangers (scorecard row 6): 20 concluded NO_HIT, the rest in REVIEW at LOW 8, NORMAL 3.
         Assert.Equal((20, 8, 3), (hits.Count(x => x.Truth.Kind == RecordKind.CourtRuling && !x.Truth.SamePerson && x.Hit!.PairResult == ScreeningAssessment.NoHit),
             hits.Count(x => x.Truth.Kind == RecordKind.CourtRuling && !x.Truth.SamePerson && x.Hit!.ReviewPriority == ReviewPriority.Low),
@@ -67,7 +67,7 @@ public class SyntheticSetTests
         // Sanction, PEP and RCA pairs close like any other list type: their NO_HIT pairs are all another person, and no NO_HIT is the same person.
         int NoHit(RecordKind k) => o.Count(x => x.Truth.Kind == k && x.Hit?.PairResult == ScreeningAssessment.NoHit && !x.Truth.SamePerson);
         Assert.Equal((23, 15, 12, 0), (NoHit(RecordKind.Sanction), NoHit(RecordKind.Pep), NoHit(RecordKind.Rca), o.Count(x => x.Hit?.PairResult == ScreeningAssessment.NoHit && x.Truth.SamePerson)));
-        Assert.Equal((126, 126, 57, 51), (Id(IdentityDecision.NoMatch), Id(IdentityDecision.NoMatch, false), Id(IdentityDecision.ProbableMatch), Id(IdentityDecision.ProbableMatch, true)));
+        Assert.Equal((126, 126, 50, 44), (Id(IdentityDecision.NoMatch), Id(IdentityDecision.NoMatch, false), Id(IdentityDecision.ProbableMatch), Id(IdentityDecision.ProbableMatch, true)));
         Assert.Equal((3, 3, 126, 126, 55, 49), (Band(IdentityBand.Match), Band(IdentityBand.Match, true), Band(IdentityBand.NoMatch), Band(IdentityBand.NoMatch, false),
             Band(IdentityBand.ProbableMatch), Band(IdentityBand.ProbableMatch, true)));
         Assert.Equal((129, 124), (o.Count(x => SyntheticMeasure.IsAutomatic(x.ScoreResult)), o.Count(x => x.ScoreLoss.StartsWith("right", StringComparison.Ordinal))));
@@ -115,7 +115,8 @@ public class SyntheticSetTests
             ["identity: REVIEW, row 6 no support beyond the prerequisites"] = 149,
             // 34 of them by STATED_DOB_CONFLICT (were row 1: AGE_DIFFERENCE_AT_REPORT 26, NEWS_BIRTH_DATE_DIFFERENCE 8), 8 by GENDER_CONFLICT (were row 6: 5, row 5: 3)
             ["right: NoHit"] = 121,
-            ["identity: PROBABLE_MATCH, no automatic MATCH in Phase 1"] = 49,
+            ["right: Hit"] = 7,
+            ["identity: PROBABLE_MATCH, direct document match not established"] = 42,
             ["identity: REVIEW, row 5 partial support"] = 25,
             ["WRONG condition: Sanction Unknown, truth does not hold"] = 5,
             ["identity: PROBABLE_MATCH for another person"] = 5,
@@ -139,8 +140,8 @@ public class SyntheticSetTests
     }
 
     /// <summary>
-    /// The plan's identity table, per row: n; stage 3 NO_MATCH (right), PROBABLE_MATCH (same person); score MATCH (right),
-    /// NO_MATCH (right), PROBABLE_MATCH (same person).
+    /// The plan's pre-B′ identity table, per row: n; NO_MATCH (right), PROBABLE_MATCH (same person); score MATCH (right),
+    /// NO_MATCH (right), PROBABLE_MATCH (same person). The seven direct matches previously took stage 3 row 2.
     /// </summary>
     [Fact]
     public void Identity_per_kind_as_the_plan_states()
@@ -149,7 +150,8 @@ public class SyntheticSetTests
         (int, int, int, int, int, int, int, int, int, int, int) Row(IEnumerable<PairOutcome> rows)
         {
             var x = rows.ToList();
-            int S3(IdentityDecision d, bool? same) => x.Count(p => p.Hit!.Identity.Decision == d && (same is null || p.Truth.SamePerson == same));
+            int S3(IdentityDecision d, bool? same) => x.Count(p => (p.Hit!.Identity.Decision == d
+                || d == IdentityDecision.ProbableMatch && p.Hit.Identity.Decision == IdentityDecision.Match) && (same is null || p.Truth.SamePerson == same));
             int Sc(IdentityBand b, bool? same) => x.Count(p => p.Score!.Band == b && (same is null || p.Truth.SamePerson == same));
             return (x.Count, S3(IdentityDecision.NoMatch, null), S3(IdentityDecision.NoMatch, false), S3(IdentityDecision.ProbableMatch, null), S3(IdentityDecision.ProbableMatch, true),
                 Sc(IdentityBand.Match, null), Sc(IdentityBand.Match, true), Sc(IdentityBand.NoMatch, null), Sc(IdentityBand.NoMatch, false), Sc(IdentityBand.ProbableMatch, null), Sc(IdentityBand.ProbableMatch, true));

@@ -141,9 +141,9 @@ public static class ScoringRule
         if (oppositeGenders) caps.Add((IdentityBand.Review, CappedGenderConflict));
         // As stage 3: an agreeing document keeps its band (row 2), the conflict then only listed as its item.
         if (NativeNames.In(e.GetValueOrDefault(Name)) && e.GetValueOrDefault(Document)?.IsSupport != true) caps.Add((IdentityBand.Review, CappedNativeNameConflict));
-        // A far birth date the Profile notes state (no item, no weight); never present beside HIGH or UNIQUE support.
+        // A far birth date the Profile notes state (no item, no weight); beside HIGH or UNIQUE support only where it blocks the direct document match.
         if (IdentityDecisionPolicy.NotesBirthDiffers(e)) caps.Add((IdentityBand.Review, CappedNotesBirthDateConflict));
-        // A death before the account was opened (no item, no weight); likewise never beside HIGH or UNIQUE support.
+        // A death before the account was opened (no item, no weight); likewise.
         if (r.ReasonCodes.Contains(ReasonCodes.DeathBeforeAccountOpening)) caps.Add((IdentityBand.Review, CappedDeathBeforeAccountOpening));
         var binding = caps.Where(c => c.Max < band).ToList();
         if (binding.Count > 0) band = binding.Min(c => c.Max);

@@ -60,12 +60,15 @@ public static partial class ExplanationBuilder
 
     // Said in words first; every code stays, in brackets, so the sentence can still be traced to /api/codes.
     private static string Conclusion(HitResult h) =>
-        $"身分判斷：{IdentityWords(h.Identity.Decision)}（{EnumCodes.Code(h.Identity.Decision)}，"
-        + (h.Identity.HardConflict is { } hc ? $"第一階段硬衝突 {hc}）"
-            : h.Identity.Stage3Row is { } row ? $"第三階段第 {row} 列）" : $"{h.Identity.ReasonCodes[0]}）")
+        (h.Identity.Decision == IdentityDecision.Match
+            ? "身分判斷：是同一人（MATCH），名單與受檢對象的證件號碼、類型及發證國相符"
+            : $"身分判斷：{IdentityWords(h.Identity.Decision)}（{EnumCodes.Code(h.Identity.Decision)}，"
+                + (h.Identity.HardConflict is { } hc ? $"第一階段硬衝突 {hc}）"
+                    : h.Identity.Stage3Row is { } row ? $"第三階段第 {row} 列）" : $"{h.Identity.ReasonCodes[0]}）"))
         + $"；對外結果：{ResultWords(h.PairResult)}（{EnumCodes.Code(h.PairResult)}）"
         + (h.ReviewPriority is { } pr ? $"，複核優先序{PriorityWords(pr)}（{EnumCodes.Code(pr)}）" : "")
         + $"；理由：{Join(h.Identity.ReasonCodes.Concat(h.PairReasonCodes).Select(Named))}。名單條件與身分判斷各自獨立。"
+        + (h.Identity.Decision == IdentityDecision.Match ? "系統判定身分，由人員決定處置。" : "")
         + Disposition(h.Disposition);
 
     /// <summary>A code with its catalog name in front: 在可得精度內一致（CONSISTENT_AT_AVAILABLE_PRECISION).</summary>
@@ -73,6 +76,7 @@ public static partial class ExplanationBuilder
 
     private static string IdentityWords(IdentityDecision d) => d switch
     {
+        IdentityDecision.Match => "是同一人",
         IdentityDecision.ProbableMatch => "很可能是同一人",
         IdentityDecision.NoMatch => "不是同一人",
         _ => "無法確定是否同一人",
@@ -140,7 +144,8 @@ public static partial class ExplanationBuilder
             parts.Add("法律階段 " + EnumCodes.Code(c.LegalStage) + (c.LegalStageBasis is { } b ? $"（依據：{Named(b)}）" : ""));
         if (c.StageReaders is { } readers)
         {
-            parts.Add("各讀取者：" + Join(readers.Select(r => (r.Item is { } item ? $"第 {item} 則新聞 " : "") + $"{r.Reader} {(r.Stage is { } s ? EnumCodes.Code(s) : "回答缺值")}"
+            parts.Add("各讀取者：" + Join(readers.Select(r => (r.Item is { } item ? $"第 {item} 則新聞 " : "")
+                + $"{r.Reader} {(r.Stage is { } s ? EnumCodes.Code(s) : r.Outcome is { } outcome ? Named(outcome) : "回答缺值")}"
                 + (r.Quote is { } q ? $"（引文「{q}」，{(r.QuoteInText == true ? "原文可查到" : "原文查無")}）" : ""))));
             foreach (var code in new[] { StageVote.ReadersDisagree, StageVote.ReaderNoAnswer })
                 if (c.Status == ConditionStatus.Hit && c.ReasonCodes.Contains(code)) parts.Add(Named(code));

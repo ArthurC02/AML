@@ -30,7 +30,7 @@ public static class SyntheticReport
             Line(string.Create(CultureInfo.InvariantCulture, $"Comparison cells, {label}: missing {q.MissingRate:P0}, ambiguous {q.UncertainRate:P0}, conflict {q.ConflictRate:P0} ({q.ComparisonCells} cells)"));
         }
 
-        Line("\nChain stages (stage 3 table deciding)");
+        Line("\nChain stages (product identity policy)");
         var hits = o.Where(x => x.Hit is not null).ToList();
         var fieldChecked = o.Count;
         Line($"| ingest | {Pct(cases.Count - o.Where(x => x.Loss.StartsWith("extraction: Case not ingested", StringComparison.Ordinal)).Select(x => x.Case.Id).Distinct().Count(), cases.Count)} Cases read |");
@@ -39,11 +39,11 @@ public static class SyntheticReport
         Line($"| condition | {Pct(hits.Count(x => x.ConditionRight), hits.Count)} list type and status right; undecided {hits.Count(x => !x.ConditionRight && Status(x) == ConditionStatus.Unknown)}, wrong {hits.Count(x => !x.ConditionRight && Status(x) != ConditionStatus.Unknown)} |");
         var staged = hits.Where(x => x.StageRight is not null).ToList();
         Line($"| legal stage | {Pct(staged.Count(x => x.StageRight == true), staged.Count)} right |");
-        Line($"| identity | right automatic {hits.Count(x => x.Hit!.Identity.Decision == IdentityDecision.NoMatch && !x.Truth.SamePerson)}, wrong automatic {hits.Count(x => x.Hit!.Identity.Decision == IdentityDecision.NoMatch && x.Truth.SamePerson)}, PROBABLE_MATCH {hits.Count(x => x.Hit!.Identity.Decision == IdentityDecision.ProbableMatch)} (same person {hits.Count(x => x.Hit!.Identity.Decision == IdentityDecision.ProbableMatch && x.Truth.SamePerson)}), REVIEW {hits.Count(x => x.Hit!.Identity.Decision == IdentityDecision.Review)} |");
+        Line($"| identity | MATCH {hits.Count(x => x.Hit!.Identity.Decision == IdentityDecision.Match)} (same person {hits.Count(x => x.Hit!.Identity.Decision == IdentityDecision.Match && x.Truth.SamePerson)}), NO_MATCH {hits.Count(x => x.Hit!.Identity.Decision == IdentityDecision.NoMatch)} (different person {hits.Count(x => x.Hit!.Identity.Decision == IdentityDecision.NoMatch && !x.Truth.SamePerson)}), PROBABLE_MATCH {hits.Count(x => x.Hit!.Identity.Decision == IdentityDecision.ProbableMatch)} (same person {hits.Count(x => x.Hit!.Identity.Decision == IdentityDecision.ProbableMatch && x.Truth.SamePerson)}), REVIEW {hits.Count(x => x.Hit!.Identity.Decision == IdentityDecision.Review)} |");
         Line($"| pair result | right automatic {o.Count(x => x.Loss.StartsWith("right", StringComparison.Ordinal))}, wrong automatic {o.Count(x => x.Loss.StartsWith("WRONG", StringComparison.Ordinal))}, REVIEW {o.Count(x => x.Hit?.PairResult == ScreeningAssessment.Review)} |");
 
         Line("\nEnd results");
-        Line("| measure | product (stage 3) | score band |");
+        Line("| measure | product | score band |");
         Line($"| decided (no reviewer) | {Pct(o.Count(x => SyntheticMeasure.IsAutomatic(x.Hit?.PairResult)), o.Count)} | {Pct(o.Count(x => SyntheticMeasure.IsAutomatic(x.ScoreResult)), o.Count)} |");
         Line($"| right of those | {Pct(o.Count(x => x.Loss.StartsWith("right", StringComparison.Ordinal)), o.Count(x => SyntheticMeasure.IsAutomatic(x.Hit?.PairResult)))} | {Pct(o.Count(x => x.ScoreLoss.StartsWith("right", StringComparison.Ordinal)), o.Count(x => SyntheticMeasure.IsAutomatic(x.ScoreResult)))} |");
         foreach (var r in new[] { ScreeningAssessment.Hit, ScreeningAssessment.NoHit, ScreeningAssessment.NotApplicable })
@@ -72,14 +72,14 @@ public static class SyntheticReport
             .OrderBy(g => g.Key, StringComparer.Ordinal))
             Line($"| {g.Key} | {g.Count()} |");
 
-        Line("\nIdentity: stage 3 table vs score band");
+        Line("\nIdentity: product vs score band");
         Identity(Line, "all", hits);
         foreach (var k in Enum.GetValues<RecordKind>()) Identity(Line, k.ToString(), [.. hits.Where(x => x.Truth.Kind == k)]);
         foreach (var d in new[] { "0", "1", "2+" }) Identity(Line, "data carried " + d, [.. hits.Where(x => x.DataCarried == d)]);
 
         Line("\nWrong automatic identity decisions by kind (items, applied)");
-        foreach (var g in hits.Where(x => WrongIdentity(x.Hit!.Identity.Decision == IdentityDecision.NoMatch ? IdentityBand.NoMatch : IdentityBand.Review, x.Truth))
-            .GroupBy(x => $"stage 3 {x.Truth.Kind}: {Items(x.Score!)}")) Line($"| {g.Key} | {g.Count()} |");
+        foreach (var g in hits.Where(x => x.Hit!.Identity.Decision == (x.Truth.SamePerson ? IdentityDecision.NoMatch : IdentityDecision.Match))
+            .GroupBy(x => $"product {x.Hit!.Identity.Decision} {x.Truth.Kind}: {Items(x.Score!)}")) Line($"| {g.Key} | {g.Count()} |");
         foreach (var g in hits.Where(x => WrongIdentity(x.Score!.Band, x.Truth)).GroupBy(x => $"score {x.Score!.Band} {x.Truth.Kind}: {Items(x.Score!)} [{string.Join(",", x.Truth.Tags)}]")
             .OrderBy(g => g.Key, StringComparer.Ordinal)) Line($"| {g.Key} | {g.Count()} |");
 
@@ -159,9 +159,9 @@ public static class SyntheticReport
     private static void Identity(Action<string> line, string label, List<PairOutcome> x)
     {
         if (x.Count == 0) return;
-        int S3(IdentityDecision d, bool? same = null) => x.Count(p => p.Hit!.Identity.Decision == d && (same is null || p.Truth.SamePerson == same));
+        int Id(IdentityDecision d, bool? same = null) => x.Count(p => p.Hit!.Identity.Decision == d && (same is null || p.Truth.SamePerson == same));
         int Sc(IdentityBand b, bool? same = null) => x.Count(p => p.Score!.Band == b && (same is null || p.Truth.SamePerson == same));
-        line($"| {label} | {x.Count} | stage 3: decided {Pct(S3(IdentityDecision.NoMatch), x.Count)}, NO_MATCH right {Pct(S3(IdentityDecision.NoMatch, false), S3(IdentityDecision.NoMatch))}, PROBABLE {S3(IdentityDecision.ProbableMatch)} (same {S3(IdentityDecision.ProbableMatch, true)}), REVIEW {S3(IdentityDecision.Review)} "
+        line($"| {label} | {x.Count} | product: decided {Pct(Id(IdentityDecision.Match) + Id(IdentityDecision.NoMatch), x.Count)}, MATCH right {Pct(Id(IdentityDecision.Match, true), Id(IdentityDecision.Match))}, NO_MATCH right {Pct(Id(IdentityDecision.NoMatch, false), Id(IdentityDecision.NoMatch))}, PROBABLE {Id(IdentityDecision.ProbableMatch)} (same {Id(IdentityDecision.ProbableMatch, true)}), REVIEW {Id(IdentityDecision.Review)} "
             + $"| score: decided {Pct(Sc(IdentityBand.Match) + Sc(IdentityBand.NoMatch), x.Count)}, MATCH right {Pct(Sc(IdentityBand.Match, true), Sc(IdentityBand.Match))}, NO_MATCH right {Pct(Sc(IdentityBand.NoMatch, false), Sc(IdentityBand.NoMatch))}, PROBABLE {Sc(IdentityBand.ProbableMatch)} (same {Sc(IdentityBand.ProbableMatch, true)}), REVIEW {Sc(IdentityBand.Review)} |");
     }
 }

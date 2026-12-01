@@ -1,9 +1,10 @@
+using Aml.Core.Normalization;
 using Aml.Core.Shared;
 using Aml.Core.Subjects;
 
 namespace Aml.Core.Identity;
 
-/// <summary>Identity decision: entity records, then stage 1 hard conflicts, then the stage 3 table (<see cref="Stage3Rows"/>).</summary>
+/// <summary>Identity decision: entity records, then hard conflicts, direct document agreement, and the stage 3 table.</summary>
 public static class IdentityDecisionPolicy
 {
     private const int StrongSupportMinimumCount = 2;
@@ -36,6 +37,15 @@ public static class IdentityDecisionPolicy
             return HardConflictDecision(e, p, hard);
         }
 
+        List<string> blockedBy = [];
+        if (!s.IsEntity && DirectDocumentMatch.Holds(s, p, e, hardConflict: null, reasonCodes: []))
+        {
+            // Strong counter-evidence the rules record without a conflict status keeps the pair on stage 3, said in its codes.
+            blockedBy = DirectDocumentMatch.Against(e, DirectDocumentMatch.RecordedWhateverSupport(s, p, e, news, texts));
+            if (blockedBy.Count == 0)
+                return new IdentityResult(e, null, null, IdentityDecision.Match, [DirectDocumentMatch.Reason, ReasonCodes.UniqueIdentifierAgreement]);
+        }
+
         var deathFirst = HardConflictGate.DeathBeforeAccountOpening(s, p, e); // no gate rule fires: checked above
         var (row, decision, code) = Stage3(e, deathFirst);
         var reasons = new List<string> { code };
@@ -45,6 +55,11 @@ public static class IdentityDecisionPolicy
         if (deathFirst) reasons.Add(ReasonCodes.DeathBeforeAccountOpening);
         if (row == Stage3Rows.UniqueIdentifier)
             reasons.AddRange(NewsGroupsWithConflictCode.Select(g => e.GetValueOrDefault(g)).Where(v => v?.Status == ComparisonStatus.Conflict).Select(v => v!.Detail!));
+        reasons.AddRange(blockedBy.Where(c => !reasons.Contains(c)));
+        if (reasons.Contains(ReasonCodes.NotesBirthDateConflict) && !NotesBirthDiffers(e)
+            && HardConflictGate.StatedBirthInNotes(s, p, e, news, texts, whateverSupport: true) is { } born)
+            // The blocking notes birth date is shown where the rule shows it without support, after stage 3 has decided.
+            e = new Dictionary<EvidenceGroup, Evidence>(e) { [EvidenceGroup.DateOfBirth] = EvidenceBuilder.WithNotesBirth(e[EvidenceGroup.DateOfBirth], s, born) };
         if (NoBilateralDirectIdentifier(s, p)) reasons.Add(ReasonCodes.NoBilateralDirectIdentifier);
         return new IdentityResult(e, null, row, decision, reasons);
     }
@@ -84,7 +99,7 @@ public static class IdentityDecisionPolicy
                 ? new IdentityResult(e, null, Stage3Rows.PartialSupport, IdentityDecision.Review, [ReasonCodes.EntitySeniorManagerAgreement])
                 : new IdentityResult(e, null, null, IdentityDecision.Review, [ReasonCodes.NonPersonSubjectReview]);
         }
-        if (comparable.Any(x => EvidenceBuilder.DocumentNumber(x.a.Number) == EvidenceBuilder.DocumentNumber(x.b.Number)))
+        if (comparable.Any(x => DocumentNumbers.Key(x.a.Number) == DocumentNumbers.Key(x.b.Number)))
         {
             e[g] = new(g, Direction.Support, ComparisonStatus.Exact, Strength.Unique);
             return new IdentityResult(e, null, Stage3Rows.UniqueIdentifier, IdentityDecision.ProbableMatch, [ReasonCodes.EntityIdentifierAgreement]);
@@ -103,12 +118,14 @@ public static class IdentityDecisionPolicy
 
     /// <summary>
     /// Contrastive explanation: the same document type and a full DOB, each assumed to agree and to conflict, re-run through
-    /// stage 3 only (a full DOB would also reach the stage 1 checks, which are not re-run). Outcomes on the current row are
-    /// left out. Empty outside rows 3 to 6 (which also leaves out hard conflicts and non-Person records) and for Profiles
-    /// with scattered DOBs. On rows 3 to 6 a document is never comparable (agreeing is row 2, conflicting row 1), and a full
-    /// DOB is comparable only when it agrees.
+    /// stage 3 only (a full DOB would also reach the stage 1 checks, which are not re-run). An agreeing document under which
+    /// the direct document match would hold (<see cref="DirectDocumentMatch"/>) is that MATCH instead of a row. Outcomes on
+    /// the current row are left out. Empty outside rows 3 to 6 (which also leaves out hard conflicts and non-Person records)
+    /// and for Profiles with scattered DOBs. On rows 3 to 6 a document is never comparable (agreeing is row 2 or the direct
+    /// match, conflicting row 1), and a full DOB is comparable only when it agrees.
     /// </summary>
-    public static IReadOnlyList<WouldChangeIf> Contrast(IdentityResult r)
+    /// <param name="news">Every news item attached to the Profile, as given to <see cref="Decide(ScreenedSubject, SourceProfile, IReadOnlyList{NewsItem})"/>.</param>
+    public static IReadOnlyList<WouldChangeIf> Contrast(IdentityResult r, ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news)
     {
         if (r.Stage3Row is not (Stage3Rows.StrongSupport or Stage3Rows.ConsistentAtPrecision or Stage3Rows.PartialSupport or Stage3Rows.NoSupport)) return [];
         if (r.Evidence.ContainsKey(EvidenceGroup.EntityIdentifier)) return [];
@@ -125,12 +142,23 @@ public static class IdentityDecisionPolicy
                 continue;
             }
             var e = new Dictionary<EvidenceGroup, Evidence>(r.Evidence) { [evidence.Group] = evidence };
+            if (evidence is { Group: EvidenceGroup.Document, Direction: Direction.Support } && DirectMatchWould(r, s, p, news, e))
+            {
+                result.Add(new(evidence.Group, assumption, null, IdentityDecision.Match, DirectDocumentMatch.Reason,
+                    $"若{label}：身分判斷為證件直接相符 {DirectDocumentMatch.Reason}（MATCH）"));
+                continue;
+            }
             var (row, decision, code) = Stage3(e);
             if (row != r.Stage3Row)
                 result.Add(new(evidence.Group, assumption, row, decision, code, $"若{label}：身分判斷移至第三階段第 {row} 列 {code}"));
         }
         return result;
     }
+
+    /// <summary>The direct document match on the pair's evidence with an agreeing document assumed: everything but the document itself.</summary>
+    private static bool DirectMatchWould(IdentityResult r, ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, IReadOnlyDictionary<EvidenceGroup, Evidence> e) =>
+        !s.IsEntity && DirectDocumentMatch.NameHolds(e) && DirectDocumentMatch.NothingAgainst(p, e, r.HardConflict, r.ReasonCodes)
+        && DirectDocumentMatch.Against(e, r.ReasonCodes.Concat(DirectDocumentMatch.RecordedWhateverSupport(s, p, e, news, PairTexts.Read(s, p, news)))).Count == 0;
 
     private static List<(Evidence Evidence, Assumption Assumption, string Label)> Assumptions(Evidence? dob)
     {

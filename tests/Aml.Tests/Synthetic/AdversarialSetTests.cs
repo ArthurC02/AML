@@ -1,5 +1,6 @@
 using Aml.Core.Cases;
 using Aml.Core.Identity;
+using Aml.Core.Normalization;
 using Aml.Core.Screening;
 using Aml.Core.Shared;
 using Aml.Core.Subjects;
@@ -15,44 +16,32 @@ namespace Aml.Tests.Synthetic;
 public enum DocumentRule { B, BPrime, BPrimeOrNoCountry, BDoublePrimeExact, BDoublePrimeTolerance }
 
 /// <summary>
-/// Candidate automatic MATCH conditions B and B′ (scoring-rule.md#candidate-match-condition-b), measurement only: no
-/// production caller. A pair would MATCH when a list document agrees with the customer's under the rule, the name
-/// prerequisite holds (EXACT after the product's folding, or the same reading across romanisations), and nothing stands
-/// against it: no hard conflict or downgrade, no evidence group in conflict (birth date, gender, nationality, stated values,
-/// document), a Person record, no MODEL_READ person.
+/// The approved B′ condition and its measurement-only alternatives (scoring-rule.md#candidate-match-condition-b).
 /// </summary>
 public static class DocumentMatch
 {
     public static bool Matches(DocumentRule rule, ScreenedSubject subject, HitResult hit) =>
-        subject.Document is { } doc && (hit.Profile.Documents ?? []).Any(d => Agrees(rule, doc, d)) && NameHolds(hit.Identity) && NothingAgainst(hit)
-        && rule switch
+        rule switch
         {
-            DocumentRule.BDoublePrimeExact => AgreesExactly(subject.DateOfBirth, hit.Profile.DatesOfBirth),
-            DocumentRule.BDoublePrimeTolerance => hit.Identity.Evidence[EvidenceGroup.DateOfBirth].IsSupport,
-            _ => true,
+            DocumentRule.B or DocumentRule.BPrimeOrNoCountry => subject.Document is { } doc
+                && (hit.Profile.Documents ?? []).Any(d => DocumentNumbers.Key(doc.Number) == DocumentNumbers.Key(d.Number)
+                    && (rule == DocumentRule.B || doc.Type == d.Type && doc.Country == d.Country))
+                && DirectDocumentMatch.NameHolds(hit.Identity.Evidence)
+                && DirectDocumentMatch.NothingAgainst(hit.Profile, hit.Identity.Evidence, hit.Identity.HardConflict, hit.Identity.ReasonCodes),
+            DocumentRule.BPrime => BPrime(subject, hit),
+            DocumentRule.BDoublePrimeExact => BPrime(subject, hit) && AgreesExactly(subject.DateOfBirth, hit.Profile.DatesOfBirth),
+            DocumentRule.BDoublePrimeTolerance => BPrime(subject, hit) && hit.Identity.Evidence[EvidenceGroup.DateOfBirth].IsSupport,
+            _ => throw new ArgumentOutOfRangeException(nameof(rule), rule, null),
         };
 
-    private static bool Agrees(DocumentRule rule, Document s, Document p) =>
-        EvidenceBuilder.DocumentNumber(s.Number) == EvidenceBuilder.DocumentNumber(p.Number) && rule switch
-        {
-            DocumentRule.B => true,
-            DocumentRule.BPrimeOrNoCountry => s.Type == p.Type && s.Country == p.Country,
-            _ => s.Type == p.Type && s.Country is not null && s.Country == p.Country,
-        };
+    private static bool BPrime(ScreenedSubject subject, HitResult hit) =>
+        DirectDocumentMatch.Matches(subject, hit.Profile, hit.Identity.Evidence, hit.Identity.HardConflict, hit.Identity.ReasonCodes);
 
     /// <summary>A list birth date equal to the customer's at the list's own precision, no tolerance; a list 1 January (a likely placeholder) is read as its year only.</summary>
     public static bool AgreesExactly(PartialDate? customer, IReadOnlyList<PartialDate> list) =>
         customer is { } c && list.Any(d => (d is { Precision: DatePrecision.Day, Month: 1, Day: 1 } ? new PartialDate(d.Year) : d) is var x
             && x.Year == c.Year && (x.Month is null || x.Month == c.Month) && (x.Day is null || x.Day == c.Day));
 
-    private static bool NameHolds(IdentityResult id) =>
-        id.Evidence[EvidenceGroup.Name] is { Status: ComparisonStatus.Exact } or { Status: ComparisonStatus.Partial, Detail: Findings.RomanizationVariant };
-
-    private static bool NothingAgainst(HitResult hit) =>
-        hit.Identity.HardConflict is null && !hit.Identity.ReasonCodes.Contains(ReasonCodes.SourceQualityDowngrade)
-        && IdentityDecisionPolicy.IsPersonRecord(hit.Profile) && !hit.Profile.Findings.Contains(PageCandidates.ModelRead)
-        && !NativeNames.In(hit.Identity.Evidence[EvidenceGroup.Name])
-        && hit.Identity.Evidence.Values.All(v => v.Status != ComparisonStatus.Conflict && v.Direction != Direction.Conflict);
 }
 
 /// <summary>
@@ -125,7 +114,7 @@ public class AdversarialSetTests
         const string Consistent = ReasonCodes.ConsistentAtAvailablePrecision, Unique = ReasonCodes.UniqueIdentifierAgreement,
             None = ReasonCodes.NoNonPrerequisiteSupport, Partial = ReasonCodes.PartialSupportOnly, DocConflict = ReasonCodes.DocumentIdentityConflict,
             Downgraded = ReasonCodes.FullDobConflict + "+" + ReasonCodes.SourceQualityDowngrade;
-        var (p, r, n) = (IdentityDecision.ProbableMatch, IdentityDecision.Review, IdentityDecision.NoMatch);
+        var (m, p, r, n) = (IdentityDecision.Match, IdentityDecision.ProbableMatch, IdentityDecision.Review, IdentityDecision.NoMatch);
         Assert.Equal(new Dictionary<(string, IdentityDecision, string), int>
         {
             [("SAME_NAME_FULL_DOB", p, Consistent)] = 15,
@@ -137,8 +126,8 @@ public class AdversarialSetTests
             [("NUMBER_ONE_OFF", r, DocConflict)] = 15,
             [("NUMBER_TRANSPOSED", r, DocConflict)] = 15,
             [("RECYCLED_WITH_DOB_GENDER", r, Downgraded)] = 10,
-            [("RECYCLED_BARE", p, Unique)] = 10,
-            [("RECYCLED_SAME_YEAR", p, Unique)] = 10,
+            [("RECYCLED_BARE", m, DirectDocumentMatch.Reason)] = 10,
+            [("RECYCLED_SAME_YEAR", m, DirectDocumentMatch.Reason)] = 10,
             [("RELATIVE_FAR", n, ReasonCodes.FullDobConflict)] = 10,
             [("RELATIVE_NEAR", r, Partial)] = 10,
             [("TWIN", r, Partial)] = 15,
@@ -146,21 +135,22 @@ public class AdversarialSetTests
             [("SAME_NAME_ADDRESS", r, None)] = 10,
             [("NUMBER_NO_COUNTRY", r, None)] = 10,
             [("C_NUMBER_TYPO", r, DocConflict)] = 15,
-            [("C_NAME_FORM", p, Unique)] = 15,
-            [("C_NO_LIST_DOB", p, Unique)] = 15,
-            [("C_LIST_DOB_YEAR", p, Unique)] = 15,
+            [("C_NAME_FORM", m, DirectDocumentMatch.Reason)] = 14,
+            [("C_NAME_FORM", p, Unique)] = 1,
+            [("C_NO_LIST_DOB", m, DirectDocumentMatch.Reason)] = 15,
+            [("C_LIST_DOB_YEAR", m, DirectDocumentMatch.Reason)] = 15,
             [("C_PASSPORT_RENEWED", r, DocConflict)] = 15,
-            [("C_DOB_WITHIN_TWO", p, Unique)] = 15,
+            [("C_DOB_WITHIN_TWO", m, DirectDocumentMatch.Reason)] = 15,
             [("C_DOB_BEYOND_TWO", r, Downgraded)] = 15,
             [("C_NUMBER_NO_COUNTRY", p, Consistent)] = 10,
         }, Rows.Value.GroupBy(x => (x.Kind, x.Outcome.Hit!.Identity.Decision, Code(x.Outcome.Hit.Identity))).ToDictionary(g => g.Key, g => g.Count()));
 
-        // No wrong conclusion today: the customer is never NO_MATCH; the only NO_MATCH is the relatives born 3+ years apart.
+        // The customer is never NO_MATCH; the only NO_MATCH is the relatives born 3+ years apart.
         var hits = Rows.Value.Select(x => x.Outcome).ToList();
         Assert.Equal((0, 10), (hits.Count(x => x.Truth.SamePerson && x.Hit!.Identity.Decision == n), hits.Count(x => x.Hit!.PairResult == ScreeningAssessment.NoHit)));
         // PROBABLE_MATCH (REVIEW HIGH outside) for strangers: realistic, same name with an agreeing or tolerated birth date (60);
-        // theoretical, same name, birth date and address (15) and the recycled passport bare (10) or with the same birth year (10).
-        Assert.Equal((60, 35), (Rows.Value.Count(x => x.Realistic && !x.Same && x.Outcome.Hit!.Identity.Decision == p),
+        // theoretical, same name, birth date and address (15); the recycled passports are the known B′ limit.
+        Assert.Equal((60, 15), (Rows.Value.Count(x => x.Realistic && !x.Same && x.Outcome.Hit!.Identity.Decision == p),
             Rows.Value.Count(x => !x.Realistic && x.Outcome.Hit!.Identity.Decision == p)));
         // The name forms: Wade-Giles alone reads EXACT, Pinyin alone the same reading, simplified alone EXACT with
         // VARIANT_CHARACTERS, except 1 of 5: 杰 for 傑 is not in the folded variant list, so that name is only similar (PARTIAL).
@@ -202,13 +192,9 @@ public class AdversarialSetTests
 
     private static (int Right, int Wrong) Totals(List<Row> rows, DocumentRule rule) => (rows.Count(r => r.Same && r.Matches(rule)), rows.Count(r => !r.Same && r.Matches(rule)));
 
-    // Pairs a rule would conclude that the product leaves undecided today (its decided pairs are HIT, NO_HIT or NOT_APPLICABLE).
-    private static int Added(List<Row> rows, DocumentRule rule) => rows.Count(r => r.Matches(rule) && !SyntheticMeasure.IsAutomatic(r.Outcome.Hit!.PairResult));
-
     /// <summary>
-    /// MATCH right / wrong per rule, and the pairs each adds to today's decided ones, on the realistic group and on the
-    /// end-to-end set (seed 20261126). The theoretical-limit group is reported apart, as what the rules cannot see: its
-    /// MATCHes are never counted into a wrong-MATCH rate.
+    /// MATCH right / wrong per rule on the realistic group and end-to-end set (seed 20261126).
+    /// The theoretical-limit group is reported apart; its MATCHes are never counted into a wrong-MATCH rate.
     /// </summary>
     [Fact]
     public void Totals_on_both_sets()
@@ -217,7 +203,6 @@ public class AdversarialSetTests
         // The 10 wrong under B and B′∅: another holder of the same passport number, no issuing country on either side; why a
         // missing country must not count as agreement.
         Assert.Equal(new (int, int)[] { (69, 10), (59, 0), (69, 10), (29, 0), (44, 0) }, AllRules.Select(rule => Totals(realistic, rule)));
-        Assert.Equal((10, "79 59 79 29 44"), (realistic.Count(r => SyntheticMeasure.IsAutomatic(r.Outcome.Hit!.PairResult)), string.Join(' ', AllRules.Select(rule => Added(realistic, rule)))));
         var limit = Rows.Value.Where(r => !r.Realistic).ToList();
         Assert.Equal(new (int, int)[] { (0, 50), (0, 20), (0, 20), (0, 10), (0, 10) }, AllRules.Select(rule => Totals(limit, rule)));
 
@@ -229,6 +214,25 @@ public class AdversarialSetTests
         Assert.Equal(new (int, int)[] { (7, 0), (7, 0), (7, 0), (5, 0), (5, 0) }, AllRules.Select(rule => Totals(existing, rule)));
         Assert.Equal((7, 5, 5), (own.Count, own.Count(r => DocumentMatch.AgreesExactly(r.Outcome.Case.Subject.Dob, r.Outcome.Truth.Fields.Dobs)),
             own.Count(r => r.Outcome.Case.Subject.Dob is { } d && r.Outcome.Truth.Fields.Dobs.Any(x => !d.IsMoreThanYearsApart(x, EvidenceBuilder.DobToleranceYears)))));
-        Assert.Equal((126, "7 7 7 5 5"), (existing.Count(r => SyntheticMeasure.IsAutomatic(r.Outcome.Hit!.PairResult)), string.Join(' ', AllRules.Select(rule => Added(existing, rule)))));
+    }
+
+    [Fact]
+    public void The_product_matches_the_59_realistic_customers_and_the_20_reissued_number_strangers_at_the_known_limit()
+    {
+        Assert.All(Rows.Value, row => Assert.Equal(row.Matches(DocumentRule.BPrime), row.Outcome.Hit!.Identity.Decision == IdentityDecision.Match));
+        var matches = Rows.Value.Where(r => r.Outcome.Hit!.Identity.Decision == IdentityDecision.Match).ToList();
+        Assert.Equal((59, 0), (matches.Count(r => r.Realistic && r.Same), matches.Count(r => r.Realistic && !r.Same)));
+        Assert.Equal(new Dictionary<string, int> { ["RECYCLED_BARE"] = 10, ["RECYCLED_SAME_YEAR"] = 10 },
+            matches.Where(r => !r.Realistic && !r.Same).GroupBy(r => r.Kind).ToDictionary(g => g.Key, g => g.Count()));
+    }
+
+    [Fact]
+    public void The_product_decides_133_of_359_end_to_end_pairs_with_seven_correct_matches()
+    {
+        var (_, outcomes) = SyntheticSetTests.Set.Value;
+        var matches = outcomes.Where(o => o.Hit?.Identity.Decision == IdentityDecision.Match).ToList();
+        Assert.Equal((359, 7, 0, 133), (outcomes.Count, matches.Count(o => o.Truth.SamePerson), matches.Count(o => !o.Truth.SamePerson),
+            outcomes.Count(o => SyntheticMeasure.IsAutomatic(o.Hit?.PairResult))));
+        Assert.All(matches, o => Assert.Equal(ScreeningAssessment.Hit, o.Hit!.PairResult));
     }
 }

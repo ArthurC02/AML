@@ -1,4 +1,5 @@
 using Aml.Core.Identity;
+using Aml.Core.PublicText;
 using Aml.Core.Scoring;
 using Aml.Core.Shared;
 using Aml.Core.Subjects;
@@ -29,7 +30,7 @@ public class NewsStatedCheckTests
     [InlineData("1980年5月20日出生", 1980, 5, 20)]
     [InlineData("民國６９年５月２０日生", 1980, 5, 20)]
     public void Reads_a_birth_date_as_news_writes_it(string text, int year, int? month, int? day) =>
-        Assert.Equal(new PartialDate(year, month, day), NewsStatedCheck.Parse(text));
+        Assert.Equal(new PartialDate(year, month, day), NewsBirthDates.Parse(text));
 
     [Theory]
     [InlineData("69年13月生")]
@@ -37,7 +38,7 @@ public class NewsStatedCheckTests
     [InlineData("5年生")]
     [InlineData("٦٩年次")] // digits of another script
     [InlineData("民國69年5月20日")]
-    public void A_text_that_is_no_birth_date_reads_as_nothing(string text) => Assert.Null(NewsStatedCheck.Parse(text));
+    public void A_text_that_is_no_birth_date_reads_as_nothing(string text) => Assert.Null(NewsBirthDates.Parse(text));
 
     // News text, the Profile's own birth year-month-day (0 = none) → the news birth date evidence and the stage 3 row.
     [Theory]
@@ -264,7 +265,7 @@ public class NewsStatedCheckTests
     [InlineData("林俊男", true)] // a real name ending in 男 is not an anonymised form
     [InlineData("王勝男", true)]
     [InlineData("Xavier Ono", true)]
-    public void A_full_form_names_somebody(string name, bool full) => Assert.Equal(full, StatedAgeCheck.IsFullForm(name));
+    public void A_full_form_names_somebody(string name, bool full) => Assert.Equal(full, StatedAges.IsFullForm(name));
 
     // List Profiles, the customer born 1980-05-20, the news dated 2026-05-20: what keeps a far value from concluding.
     [Fact]

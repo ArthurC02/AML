@@ -8,6 +8,8 @@ using Aml.Infra.Models;
 using Aml.StageEval;
 
 Console.OutputEncoding = System.Text.Encoding.UTF8;
+if (args.FirstOrDefault() == "second-look-replay")
+    return await SecondLookReplay.RunAsync(args);
 if (args.FirstOrDefault() is "fresh-set" or "fresh-readers")
     return FreshPool.Run(args);
 string Arg(string k, string d) => args.FirstOrDefault(a => a.StartsWith(k + "=", StringComparison.Ordinal))?[(k.Length + 1)..] ?? d;

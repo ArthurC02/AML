@@ -75,6 +75,7 @@ public static class EvidenceDetails
     public const string SoftDifference = "SOFT_DIFFERENCE";
     public const string SameAddressNoPeriod = "SAME_ADDRESS_NO_PERIOD";
     public const string NotIdenticalAfterNormalization = "NOT_IDENTICAL_AFTER_NORMALIZATION";
+    public const string RedactedName = "REDACTED_NAME";
 }
 
 public static class Findings

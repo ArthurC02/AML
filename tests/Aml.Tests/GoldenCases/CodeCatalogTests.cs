@@ -35,9 +35,17 @@ public class CodeCatalogTests
     {
         var rules = typeof(StageBasis).GetFields(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)
             .Where(f => f.IsLiteral).Select(f => (string)f.GetRawConstantValue()!).Order().ToList();
-        Assert.Equal(10, rules.Count);
+        Assert.Equal(11, rules.Count);
         Assert.Equal(rules, CodeCatalog.All.Values.Where(e => e.Kind == "LEGAL_STAGE_BASIS").Select(e => e.Code).Order());
     }
+
+    [Theory]
+    [InlineData("CLASSIFIER_LLM", "STAGE_SECOND_LOOK_PATTERN")]
+    [InlineData("CONFIRMED", "STAGE_SECOND_LOOK_OUTCOME")]
+    [InlineData("NOT_CONFIRMED", "STAGE_SECOND_LOOK_OUTCOME")]
+    [InlineData("NO_ANSWER", "STAGE_SECOND_LOOK_OUTCOME")]
+    public void The_second_look_records_catalogued_patterns_and_outcomes(string code, string kind) =>
+        Assert.Equal(kind, CodeCatalog.Find(code)?.Kind);
 
     internal static void AssertKnown(CaseInput input, CaseAnalysis a)
     {

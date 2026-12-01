@@ -76,7 +76,14 @@ public static partial class NewsDigests
     internal static (NewsDigest Digest, IReadOnlyList<IReadOnlyList<(int At, int Length)>> Mentions) Read(NewsItem news, IReadOnlyList<string> profileNames,
         string sourceRef, INewsModel? model, IReadOnlyList<DefendantRow>? tableRows = null)
     {
-        var text = news.Text;
+        var (people, events, readout, mentions) = Read(news.Text, profileNames, model, tableRows, news.PublishedOn);
+        return (new NewsDigest(sourceRef, people, events, Summary(news, sourceRef, people, events), readout), mentions);
+    }
+
+    internal static (List<NewsPerson> People, List<NewsEvent> Events, NewsModelReadout? Model,
+        IReadOnlyList<IReadOnlyList<(int At, int Length)>> Mentions) Read(string text, IReadOnlyList<string> profileNames,
+        INewsModel? model, IReadOnlyList<DefendantRow>? tableRows = null, PartialDate? publishedOn = null)
+    {
         var names = profileNames.Take(100).Where(n => n.Length > 1).ToList();
         var surnames = names.Where(n => CjkText.IsCjk(n[0])).Select(Surname).ToHashSet(StringComparer.Ordinal);
         var mentions = Mentions(text, names, surnames);
@@ -87,9 +94,8 @@ public static partial class NewsDigests
         // An event names its person as the people list does: by the first full name, else the first form.
         var shownAs = mentions.GroupBy(m => m.Key, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => (g.FirstOrDefault(m => !m.Anonymous) ?? g.First()).Name, StringComparer.Ordinal);
-        var events = Events(text, blanked, mentions, shownAs, news.PublishedOn);
-        return (new NewsDigest(sourceRef, people, events, Summary(news, sourceRef, people, events),
-            model is null ? null : NewsModelReading.Read(text, names, model, tableRows)), grouped.Select(g => g.Mentions).ToList());
+        var events = Events(text, blanked, mentions, shownAs, publishedOn);
+        return (people, events, model is null ? null : NewsModelReading.Read(text, names, model, tableRows), grouped.Select(g => g.Mentions).ToList());
     }
 
 }

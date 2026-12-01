@@ -237,7 +237,7 @@ The one place that maps the target's components to today's code.
 | Extractor with the three readers | built; the language model is reached through an Ollama endpoint, and both models are optional |
 | Evidence checker | every field carries its raw value and location, and missing data is a finding; a separate check of quotes against the original text is not built |
 | Cloud Storage, BigQuery, Scheduler | SQLite (`web_page`, one row per page, replaced when a new fetch is stored); a scheduler would only enqueue into the job table ([decisions: application, persistence and batch](../decisions.md#application-persistence-and-batch)) |
-| List check, identity match, decision gate | built, with the list index in the one application (`list_profile`); 符合 is not given today, as no automatic `MATCH` is emitted ([state](../plan/poc-delivery-plan.md#state)) |
+| List check, identity match, decision gate | built, with the list index in the one application (`list_profile`); 符合 is given on direct document evidence ([direct document match](identity-adjudication.md#decision-policy)); the score does not decide yet |
 | Excel result with 符合 / 不符合 / 待審核 | the case workbook of one revision is built ([decisions: business API, data and workbook](../decisions.md#business-api-data-and-workbook)); the three labels are not yet its wording |
 | Case reader scanning for new cases | cases arrive by `POST /api/cases` and `POST /api/batches` |
 
@@ -364,7 +364,7 @@ Only Case and Adjudication Management publishes Case state. Other modules return
 
 | Kind | Values |
 |---|---|
-| Identity | `NO_MATCH \| REVIEW \| PROBABLE_MATCH`; no MATCH is emitted today ([decision policy](identity-adjudication.md#decision-policy)) |
+| Identity | `NO_MATCH \| REVIEW \| PROBABLE_MATCH \| MATCH`; MATCH on direct document evidence only ([decision policy](identity-adjudication.md#decision-policy)) |
 | Source condition | `HIT \| NOT_HIT \| UNKNOWN` |
 | List type | `SANCTION \| PEP \| RCA \| SIE \| OFFICIAL_WANTED_LIST \| OTHER_OFFICIAL_LIST \| ADVERSE_MEDIA \| BANK_INTERNAL_LIST \| UNKNOWN` |
 | Comparison | `EXACT \| PARTIAL \| CONFLICT \| UNCERTAIN \| SUBJECT_MISSING \| PROFILE_MISSING` |

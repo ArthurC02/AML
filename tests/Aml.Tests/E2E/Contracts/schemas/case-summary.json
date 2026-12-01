@@ -1,5 +1,5 @@
 {
-  "$id": "aml:CaseSummary:v10",
+  "$id": "aml:CaseSummary:v12",
   "type": [
     "object",
     "null"
@@ -129,7 +129,8 @@
             "enum": [
               "NO_MATCH",
               "REVIEW",
-              "PROBABLE_MATCH"
+              "PROBABLE_MATCH",
+              "MATCH"
             ]
           },
           "link": {

@@ -1,4 +1,5 @@
 using Aml.Core.Identity;
+using Aml.Core.PublicText;
 using Aml.Core.Shared;
 using Aml.Core.Subjects;
 using static Aml.Core.Shared.ComparisonStatus;
@@ -223,9 +224,9 @@ public class IdentityBoundaryTests
     [Fact]
     public void Stated_ages_pair_up_only_when_every_name_has_one()
     {
-        Assert.Null(StatedAgeCheck.FindStatedAge("張文華、林美玲分別為45歲", ["張文華"]));
-        Assert.Null(StatedAgeCheck.FindStatedAge("某人45歲", ["", "張文華"])); // an empty name matches nothing
-        Assert.Null(StatedAgeCheck.FindStatedAge("張文華、林美玲分別為45歲、三四歲", ["張文華"])); // one age unreadable
+        Assert.Null(StatedAges.FindStatedAge("張文華、林美玲分別為45歲", ["張文華"]));
+        Assert.Null(StatedAges.FindStatedAge("某人45歲", ["", "張文華"])); // an empty name matches nothing
+        Assert.Null(StatedAges.FindStatedAge("張文華、林美玲分別為45歲、三四歲", ["張文華"])); // one age unreadable
 
         var news = new NewsItem("1", "DOC1", "標題", "某報", D(2026, 3, 1), "張文華、林美玲分別為45歲、40歲");
         var age = StatedAgeCheck.Check(Subject(), Profile(), news);

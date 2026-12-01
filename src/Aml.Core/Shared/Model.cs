@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using System.Globalization;
-using Aml.Core.Normalization;
 
 namespace Aml.Core.Shared;
 
@@ -42,7 +41,7 @@ public readonly record struct PartialDate(
     }
 
     private static string HalfWidthDateWithoutTime(string s) =>
-        CjkText.HalfWidth(s.Trim()).Replace('／', '/').Replace('－', '-').Split([' ', '\t', 'T'], 2)[0];
+        TextWidth.HalfWidthDigits(s.Trim()).Replace('／', '/').Replace('－', '-').Split([' ', '\t', 'T'], 2)[0];
 
     private static string[] RocDateParts(string date) =>
         date[RocEraMarker.Length..].TrimEnd('日').Split(['年', '月'], StringSplitOptions.RemoveEmptyEntries);
@@ -71,6 +70,26 @@ public readonly record struct PartialDate(
         Year == other.Year
         && (Month is null || other.Month is null || Month == other.Month)
         && (Day is null || other.Day is null || Day == other.Day);
+
+    /// <summary>Oldest the person born on this date can have been at a possibly imprecise time point.</summary>
+    public int MaxAgeAt(PartialDate at)
+    {
+        var age = at.Year - Year;
+        return BirthdaySurelyStillToCome(at) ? age - 1 : age;
+    }
+
+    /// <summary>Youngest the person born on this date can have been at a possibly imprecise time point.</summary>
+    public int MinAgeAt(PartialDate at)
+    {
+        var age = at.Year - Year;
+        return BirthdaySurelyCome(at) ? age : age - 1;
+    }
+
+    private bool BirthdaySurelyStillToCome(PartialDate at) =>
+        at.Month < Month || (at.Month == Month && at.Day < Day);
+
+    private bool BirthdaySurelyCome(PartialDate at) =>
+        at.Month > Month || (at.Month == Month && at.Day >= Day);
 
     /// <summary>
     /// True only when every day this value can stand for is more than <paramref name="years"/> calendar years from every day

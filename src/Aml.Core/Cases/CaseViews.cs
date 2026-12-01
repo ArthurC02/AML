@@ -59,7 +59,7 @@ public sealed record HitSummary(
     [property: Description("此組合的對外結果")] ScreeningAssessment PairResult,
     [property: Description("複核優先序")] ReviewPriority? ReviewPriority,
     [property: Description("身分判斷的理由碼，見 /api/codes")] IReadOnlyList<string>? ReasonCodes,
-    [property: Description("決定性證據，最多 3 筆：第三階段第 2～5 列為依強度排序的支持，其他情況為細節代碼列在理由碼中的衝突，依理由碼順序")] IReadOnlyList<EvidenceLine>? DecisiveEvidence,
+    [property: Description("決定性證據，最多 3 筆：直接證件相符為證件；第三階段第 2～5 列為依強度排序的支持；其他情況為細節代碼列在理由碼中的衝突，依理由碼順序")] IReadOnlyList<EvidenceLine>? DecisiveEvidence,
     [property: Description("第三階段第 6 列且沒有衝突時的說明")] string? EvidenceNote,
     [property: Description("對比式解釋，見 hit 明細")] IReadOnlyList<WouldChangeIf>? WouldChangeIf,
     [property: Description("hit 明細的連結")] string Detail);
@@ -110,8 +110,9 @@ public static class CaseViews
             null, null, null, neverAnalyzed ? null : RevisionLink(c.CaseId, c.CurrentRevision), RevisionsLink(c.CaseId));
     }
 
+    // A HIT pair first: it is never left out while a REVIEW or lower pair is shown.
     private static List<HitLine> HitLinesByPriority(string caseId, int revision, IReadOnlyList<HitExplanation> hits) =>
-        hits.OrderBy(h => h.ReviewPriority ?? (ReviewPriority)int.MaxValue).ThenBy(h => h.HitNumber)
+        hits.OrderBy(h => h.PairResult != ScreeningAssessment.Hit).ThenBy(h => h.ReviewPriority ?? (ReviewPriority)int.MaxValue).ThenBy(h => h.HitNumber)
             .Select(h => new HitLine(h.HitNumber, ProfileKeys.IdOf(h.ProfileKey), h.ProfileKey, h.ProfileName, h.PairResult, h.ReviewPriority, h.IdentityDecision, HitLink(caseId, h.HitNumber, revision)))
             .ToList();
 
@@ -134,7 +135,8 @@ public static class CaseViews
 
     // A hard conflict, or a non-Person record without comparable entity identifiers, leaves no stage 3 row; a rule with no evidence of its own (death before birth) yields none.
     private static List<EvidenceLine> DecisiveEvidence(HitExplanation h) =>
-        Stage3Rows.IsDecidedBySupport(h.Stage3Row) ? StrongestSupport(h) : ConflictsInReasonCodeOrder(h);
+        h.IdentityDecision == IdentityDecision.Match ? h.Support.Where(e => e.Group == EvidenceGroup.Document).Select(Line).ToList()
+        : Stage3Rows.IsDecidedBySupport(h.Stage3Row) ? StrongestSupport(h) : ConflictsInReasonCodeOrder(h);
 
     private static List<EvidenceLine> StrongestSupport(HitExplanation h) =>
         h.Support.OrderByDescending(e => e.Strength).Take(MaxEvidence).Select(Line).ToList();

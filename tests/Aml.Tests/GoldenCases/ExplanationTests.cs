@@ -164,13 +164,13 @@ public class ExplanationTests
         // A full DOB that agrees keeps row 4, so it is not listed; one more than two years off is the stage 1 rule (no row).
         Assert.Equal(
             [
-                (EvidenceGroup.Document, Assumption.Agree, (int?)2, ReasonCodes.UniqueIdentifierAgreement),
+                (EvidenceGroup.Document, Assumption.Agree, (int?)null, "DIRECT_DOCUMENT_MATCH"),
                 (EvidenceGroup.Document, Assumption.Conflict, 1, ReasonCodes.DocumentIdentityConflict),
                 (EvidenceGroup.DateOfBirth, Assumption.Conflict, null, ReasonCodes.FullDobConflict),
             ],
             h.WouldChangeIf.Select(w => (w.Field, w.Assumption, w.Stage3Row, w.ReasonCode)));
         Assert.Equal("若完整出生日期相差逾 2 年：身分判斷為第一階段硬衝突 FULL_DOB_CONFLICT", h.WouldChangeIf[2].Text);
-        Assert.Equal("若同類證件相符：身分判斷移至第三階段第 2 列 UNIQUE_IDENTIFIER_AGREEMENT", h.WouldChangeIf[0].Text);
+        Assert.Equal("若同類證件相符：身分判斷為證件直接相符 DIRECT_DOCUMENT_MATCH（MATCH）", h.WouldChangeIf[0].Text);
         Assert.All(h.WouldChangeIf, w => Assert.DoesNotContain("REVIEW", w.Text, StringComparison.Ordinal));
     }
 

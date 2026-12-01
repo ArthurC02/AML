@@ -1,4 +1,4 @@
-using System.Text;
+using Aml.Core.Shared;
 
 namespace Aml.Core.Normalization;
 
@@ -39,10 +39,5 @@ public static class CjkText
             ? new string('*', value.Length)
             : value[..MaskKeptPrefix] + new string('*', value.Length - MaskKeptPrefix - MaskKeptSuffix) + value[^MaskKeptSuffix..];
 
-    public static string HalfWidth(string s)
-    {
-        var sb = new StringBuilder(s.Length);
-        foreach (var c in s) sb.Append(c is >= '０' and <= '９' ? (char)(c - '０' + '0') : c);
-        return sb.ToString();
-    }
+    public static string HalfWidth(string s) => TextWidth.HalfWidthDigits(s);
 }

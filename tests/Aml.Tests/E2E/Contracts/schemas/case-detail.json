@@ -1,5 +1,5 @@
 {
-  "$id": "aml:CaseDetail:v10",
+  "$id": "aml:CaseDetail:v12",
   "type": [
     "object",
     "null"
@@ -880,7 +880,7 @@
                             ],
                             "properties": {
                               "reader": {
-                                "description": "讀取者：rules（規則）、classifier（階段分類模型）或 llm（大型語言模型）",
+                                "description": "讀取者：rules（規則）、classifier（階段分類模型）、llm（大型語言模型）或 second-look（第二次判讀）",
                                 "type": "string"
                               },
                               "stage": {
@@ -928,6 +928,22 @@
                                   "null"
                                 ],
                                 "pattern": "^-?(?:0|[1-9]\\d*)$",
+                                "default": null
+                              },
+                              "pattern": {
+                                "description": "第二次判讀適用的不一致類型；僅 second-look 有，見 /api/codes",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "default": null
+                              },
+                              "outcome": {
+                                "description": "第二次判讀的原文查核結果；僅 second-look 有，見 /api/codes",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
                                 "default": null
                               }
                             },
@@ -1050,7 +1066,7 @@
                         ]
                       },
                       "stage3Row": {
-                        "description": "第三階段決策表列號（1～6）；硬衝突或非自然人規則時可能為 null",
+                        "description": "第三階段決策表列號（1～6）；直接證件相符、硬衝突或非自然人規則時可能為 null",
                         "type": [
                           "string",
                           "integer",
@@ -1063,7 +1079,8 @@
                         "enum": [
                           "NO_MATCH",
                           "REVIEW",
-                          "PROBABLE_MATCH"
+                          "PROBABLE_MATCH",
+                          "MATCH"
                         ]
                       },
                       "reasonCodes": {
@@ -1641,7 +1658,7 @@
                           ]
                         },
                         "stage3Row": {
-                          "description": "假設成立時的第三階段列號；完整出生日期衝突是第一階段硬衝突，為 null",
+                          "description": "假設成立時的第三階段列號；完整出生日期衝突是第一階段硬衝突、證件直接相符（MATCH）不經第三階段，皆為 null",
                           "type": [
                             "string",
                             "integer",
@@ -1654,7 +1671,8 @@
                           "enum": [
                             "NO_MATCH",
                             "REVIEW",
-                            "PROBABLE_MATCH"
+                            "PROBABLE_MATCH",
+                            "MATCH"
                           ]
                         },
                         "reasonCode": {
@@ -1680,7 +1698,8 @@
                     "enum": [
                       "NO_MATCH",
                       "REVIEW",
-                      "PROBABLE_MATCH"
+                      "PROBABLE_MATCH",
+                      "MATCH"
                     ]
                   },
                   "pairResult": {

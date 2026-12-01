@@ -1,10 +1,8 @@
-using Aml.Core.Identity;
 using Aml.Core.Ports;
 using Aml.Core.PublicText;
 using Aml.Core.Screening;
 using Aml.Core.Screening.Stage;
 using Aml.Core.Shared;
-using Aml.Core.Subjects;
 
 namespace Aml.Core.Pages;
 
@@ -83,7 +81,7 @@ public sealed record PageEvent(NewsEvent Event, int? At);
 /// <summary>
 /// Reads a page's text as the Case path reads attached news (external-sources.md#common-path): the news digest's rules
 /// find every person and event, the news models (when configured) add the persons the rules miss (MODEL_READ), the stated
-/// age by <see cref="StatedAgeCheck"/>, birth dates and gender from the identifiers next to a name, and each person's legal
+/// age by <see cref="StatedAges"/>, birth dates and gender from the identifiers next to a name, and each person's legal
 /// stage by the rules, voted with the stage models when any are configured. Nothing is decided here.
 /// </summary>
 public static class PageReadings
@@ -95,7 +93,7 @@ public static class PageReadings
 
     public static PageReading Read(string pageId, string text, INewsModel? model, IReadOnlyList<IStageReader> stageReaders, IReadOnlyList<DefendantRow>? tableRows = null)
     {
-        var (digest, mentions) = NewsDigests.Read(new NewsItem(pageId, null, "", null, null, text), [], "", model, tableRows);
+        var (people, digestEvents, readout, mentions) = NewsDigests.Read(text, [], model, tableRows);
         var persons = new List<PagePerson>();
         PagePerson Person(string name, IReadOnlyList<(int At, int Length)> spans, IReadOnlyList<string> roles, NewsParty? party,
             IReadOnlyList<NewsIdentifier> identifiers, IReadOnlyList<PageEvent> events, PersonReadBy readBy)
@@ -104,20 +102,20 @@ public static class PageReadings
             var (stage, basis, readers, codes) = Stage(text, forms, stageReaders);
             return new PagePerson($"WEB:{pageId}-{persons.Count + 1}", name, forms, roles, party, [.. spans.Select(m => new PageMention(m.At, m.Length))],
                 [.. identifiers.Select(id => new PageIdentifier(id.Kind, id.Text, id.Number, Locate(text, id.Text, spans)))],
-                StatedAgeCheck.FindStatedAge(text, forms),
-                [.. Stated(identifiers, NewsIdentifierKind.BirthDate).Select(NewsStatedCheck.Parse).OfType<PartialDate>().Distinct()],
+                StatedAges.FindStatedAge(text, forms),
+                [.. Stated(identifiers, NewsIdentifierKind.BirthDate).Select(NewsBirthDates.Parse).OfType<PartialDate>().Distinct()],
                 Stated(identifiers, NewsIdentifierKind.Gender).Select(t => t[0]).Where(c => c is '男' or '女').Distinct().ToList() is [var g] ? (g == '男' ? Gender.Male : Gender.Female) : null,
                 stage, basis, readers, codes, events, readBy);
         }
-        foreach (var (p, spans) in digest.People.Zip(mentions))
-            persons.Add(Person(p.Name, spans, p.Roles, p.Party, p.Identifiers, [.. digest.Events.Where(e => e.Actor == p.Name).Select(e => Located(text, e))], PersonReadBy.RuleRead));
+        foreach (var (p, spans) in people.Zip(mentions))
+            persons.Add(Person(p.Name, spans, p.Roles, p.Party, p.Identifiers, [.. digestEvents.Where(e => e.Actor == p.Name).Select(e => Located(text, e))], PersonReadBy.RuleRead));
         // A person the models found and the rules did not (no mention of theirs touches a rule person's) is a person of the
         // page too, read by the models: its forms where written, its party as the model reads it, no role word, and its
         // events in the models' reading; its stated values and stage are read by the rules as for any person.
         // Entities with longer forms claim their places first, so a short name written inside another entity's longer name
         // (陳明 in 陳明華) is skipped there rather than taking that place and dropping the other person; persons keep the models' order.
         var taken = mentions.SelectMany(s => s).ToList();
-        var entities = (digest.Model?.Entities ?? []).Where(e => !e.Organisation).ToList();
+        var entities = (readout?.Entities ?? []).Where(e => !e.Organisation).ToList();
         var spansOf = new List<(int At, int Length)>[entities.Count];
         var modelTaken = new List<(int At, int Length)>();
         foreach (var i in Enumerable.Range(0, entities.Count).OrderByDescending(i => entities[i].OtherForms.Append(entities[i].Name).Max(f => f.Length)))
@@ -126,7 +124,7 @@ public static class PageReadings
             if (spansOf[i].Count > 0)
                 persons.Add(Person(entities[i].Name, spansOf[i], [], entities[i].Party, entities[i].Identifiers, [], PersonReadBy.ModelRead));
         var named = persons.Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
-        return new PageReading(persons, [.. digest.Events.Where(e => e.Actor is null || !named.Contains(e.Actor)).Select(e => Located(text, e))], digest.Model);
+        return new PageReading(persons, [.. digestEvents.Where(e => e.Actor is null || !named.Contains(e.Actor)).Select(e => Located(text, e))], readout);
     }
 
     // Every place a form is written, longest form first, none overlapping another, a place another model entity took
@@ -177,8 +175,11 @@ public static class PageReadings
     {
         var rules = LegalStageReading.FromNews(text, forms);
         if (models.Count == 0) return (rules.Stage, rules.Basis, null, []);
-        var ((stage, basis), disagree, noAnswer, readers) = StageVote.Read(rules, text, forms, models);
-        return (stage, basis, readers, [.. new[] { disagree ? StageVote.ReadersDisagree : null, noAnswer ? StageVote.ReaderNoAnswer : null }.OfType<string>()]);
+        StageVoteResult[] votes = [StageVote.Read(rules, text, forms, models)];
+        SecondLook.Apply(votes, [text], forms, models);
+        var ((stage, basis), disagree, noAnswer, readers) = votes[0];
+        return (stage, basis, readers, [.. new[] { disagree ? StageVote.ReadersDisagree : null, noAnswer ? StageVote.ReaderNoAnswer : null,
+            basis == StageBasis.SecondLookConfirmed ? StageBasis.SecondLookConfirmed : null }.OfType<string>()]);
     }
 
     private static IEnumerable<string> Stated(IReadOnlyList<NewsIdentifier> identifiers, NewsIdentifierKind kind) =>

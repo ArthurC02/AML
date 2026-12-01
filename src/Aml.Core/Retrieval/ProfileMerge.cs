@@ -1,4 +1,3 @@
-using Aml.Core.Identity;
 using Aml.Core.Normalization;
 using Aml.Core.Shared;
 using Aml.Core.Subjects;
@@ -28,9 +27,9 @@ public static class ProfileMerge
     public const string SourceLink = "RECORDED_SOURCE_LINK";
     public const string OversizedGroup = "OVERSIZED_GROUP";
 
-    // ponytail: group size and number length limits are judgement calls; revisit with real list volumes.
+    // ponytail: group size and number length limits are judgement calls; revisit with real list volumes
+    // (the number length limit: DocumentNumbers.MinComparableLength).
     private const int MaxGroupSize = 10;
-    private const int MinDocumentLength = 4;
 
     // ponytail: relation labels that record "this is the same person" in the exports seen so far; extend with new sources.
     private static readonly HashSet<string> SameAs = new(StringComparer.OrdinalIgnoreCase) { "Same As", "Duplicate", "Duplicate Of", "Alias Profile", "同一人" };
@@ -110,12 +109,8 @@ public static class ProfileMerge
     private static string? DocumentKey(Document d)
     {
         var (type, country) = (SourceValues.NullIfPlaceholder(d.Type), SourceValues.NullIfPlaceholderCountry(d.Country));
-        if (type is null || country is null || SourceValues.IsPlaceholder(d.Number)) return null;
-        var number = EvidenceBuilder.DocumentNumber(d.Number);
-        return IsTooShortOrRepeated(number) ? null : $"{type}|{country}|{number}";
+        return type is null || country is null || DocumentNumbers.ComparableKey(d.Number) is not { } number ? null : $"{type}|{country}|{number}";
     }
-
-    private static bool IsTooShortOrRepeated(string number) => number.Length < MinDocumentLength || number.Distinct().Count() == 1;
 
     private static string? Conflict(SourceProfile x, SourceProfile y) =>
         x.Gender is { } g && y.Gender is { } h && g != h ? ReasonCodes.GenderConflict

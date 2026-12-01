@@ -1,5 +1,6 @@
 using Aml.Core.Identity;
 using Aml.Core.Normalization;
+using Aml.Core.PublicText;
 using Aml.Core.Shared;
 using Aml.Core.Subjects;
 
@@ -34,7 +35,7 @@ public class ExtractionRuleTests
     [InlineData("王大同、張文華分別為44歲、45歲", 45)]
     [InlineData("張文華與王大同分別44、45歲", 44)]
     public void Stated_ages_in_every_counted_form(string text, int expected) =>
-        Assert.Equal(expected, StatedAgeCheck.FindStatedAge(text, ["張文華", "Chang Wen-Hua"]));
+        Assert.Equal(expected, StatedAges.FindStatedAge(text, ["張文華", "Chang Wen-Hua"]));
 
     [Theory]
     [InlineData("張文華七八十歲")]           // approximation
@@ -44,7 +45,7 @@ public class ExtractionRuleTests
     [InlineData("王大同、李四分別為44歲、45歲")]  // the Profile person is not among them
     [InlineData("李小四（男，45歲）與張文華涉詐欺")] // another person's bracket
     public void Approximations_thresholds_and_other_people_are_not_stated_ages(string text) =>
-        Assert.Null(StatedAgeCheck.FindStatedAge(text, ["張文華"]));
+        Assert.Null(StatedAges.FindStatedAge(text, ["張文華"]));
 
     [Theory]
     [InlineData("未提供")]

@@ -197,14 +197,15 @@ public class ScreeningBoundaryTests
         Assert.Equal(priority, AssessmentPolicy.Assess([Condition(ListType.AdverseMedia)], Identity(decision, row)).Priority);
 
     // Attached news that states another birth date or gender than the Profile's own (which agrees with the customer):
-    // the pair says so; a PROBABLE_MATCH waits at NORMAL, a raised Sanction keeps HIGH, a pair that is no REVIEW says nothing.
+    // the pair says so whatever its result; a PROBABLE_MATCH waits at NORMAL, a raised Sanction keeps HIGH.
     [Theory]
     [InlineData(ListType.AdverseMedia, IdentityDecision.ProbableMatch, 4, ReviewPriority.Normal, true)]
     [InlineData(ListType.Sanction, IdentityDecision.ProbableMatch, 4, ReviewPriority.High, true)]
     [InlineData(ListType.AdverseMedia, IdentityDecision.Review, 5, ReviewPriority.Normal, true)]
     [InlineData(ListType.AdverseMedia, IdentityDecision.Review, 6, ReviewPriority.Low, true)]
-    [InlineData(ListType.AdverseMedia, IdentityDecision.NoMatch, 6, null, false)]
-    public void News_that_disagrees_with_the_profile_is_told_and_lowers_a_probable_match(ListType type, IdentityDecision decision, int row, ReviewPriority? priority, bool told)
+    [InlineData(ListType.AdverseMedia, IdentityDecision.NoMatch, 6, null, true)]
+    [InlineData(ListType.AdverseMedia, IdentityDecision.Match, null, null, true)]
+    public void News_that_disagrees_with_the_profile_is_told_and_lowers_a_probable_match(ListType type, IdentityDecision decision, int? row, ReviewPriority? priority, bool told)
     {
         var evidence = new Dictionary<EvidenceGroup, Evidence>
         {

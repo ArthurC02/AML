@@ -27,10 +27,9 @@
     {
       "field": "DOCUMENT",
       "assumption": "AGREE",
-      "stage3Row": 2,
-      "decision": "PROBABLE_MATCH",
-      "reasonCode": "UNIQUE_IDENTIFIER_AGREEMENT",
-      "text": "若同類證件相符：身分判斷移至第三階段第 2 列 UNIQUE_IDENTIFIER_AGREEMENT"
+      "decision": "MATCH",
+      "reasonCode": "DIRECT_DOCUMENT_MATCH",
+      "text": "若同類證件相符：身分判斷為證件直接相符 DIRECT_DOCUMENT_MATCH（MATCH）"
     },
     {
       "field": "DOCUMENT",

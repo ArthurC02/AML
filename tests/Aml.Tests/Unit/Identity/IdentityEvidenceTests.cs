@@ -1,5 +1,6 @@
 using Aml.Core.Cases;
 using Aml.Core.Identity;
+using Aml.Core.PublicText;
 using Aml.Core.Scoring;
 using Aml.Core.Shared;
 using Aml.Core.Subjects;
@@ -386,7 +387,7 @@ public class IdentityEvidenceTests
         var r = IdentityDecisionPolicy.Decide(Subject(), Profile(), News("張文華時年30歲時涉嫌詐欺。"));
         Assert.Equal((Uncertain, ReasonCodes.AgeNotComparable), (r.Evidence[EvidenceGroup.StatedAge].Status, r.Evidence[EvidenceGroup.StatedAge].Detail));
         Assert.DoesNotContain(ReasonCodes.AgeDifferenceAtReport, r.ReasonCodes);
-        Assert.Equal(30, StatedAgeCheck.FindStatedAge("張文華時年30歲時涉嫌詐欺。", ["張文華"]));
+        Assert.Equal(30, StatedAges.FindStatedAge("張文華時年30歲時涉嫌詐欺。", ["張文華"]));
     }
 
     [Fact]

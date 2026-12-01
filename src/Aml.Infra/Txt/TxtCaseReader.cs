@@ -117,7 +117,7 @@ public static partial class TxtCaseReader
     public const string UnsupportedAttachment = CaseExport.UnsupportedAttachment;
     public const string LegacyRecordBoundaryUnclear = "LEGACY_RECORD_BOUNDARY_UNCLEAR";
     public const string Unparseable = Findings.Unparseable;
-    public const string FieldConflict = "FIELD_CONFLICT";
+    public const string FieldConflict = Findings.FieldConflict;
     public const string Ambiguous = Findings.Ambiguous;
     public const string EncodingFallback = CaseExport.EncodingFallback;
     public const string FieldAbsent = "FIELD_ABSENT";
@@ -133,21 +133,28 @@ public static partial class TxtCaseReader
     private static readonly string[] RelatedPartyFields = ["姓名/名稱", "性別", "出生日期", "國籍", "證件號碼"];
 
     private static IEnumerable<string> MissingFieldFindings(IEnumerable<(string Field, bool Present, string? Raw)> fields) =>
-        fields.Where(f => !f.Present || (IsCountryField(f.Field) ? SourceValues.NullIfPlaceholderCountry(f.Raw) : SourceValues.NullIfPlaceholder(f.Raw)) is null).Select(f =>
+        fields.Where(f => !f.Present || SourceValues.NullIfPlaceholder(f.Raw) is null).Select(f =>
             !f.Present ? $"{FieldAbsent}:{f.Field}"
             : string.IsNullOrWhiteSpace(f.Raw) ? $"{FieldBlank}:{f.Field}"
             : SourceValues.IsDash(f.Raw!) ? $"{PlaceholderDash}:{f.Field}"
             : $"{PlaceholderText}:{f.Field}");
 
     // A country field reads a country code before placeholders: NA there is Namibia, not "not available".
-    private static bool IsCountryField(string field) =>
-        field is "國籍" or "國籍 1" or "國籍 2" or "發照地" || field.EndsWith(CountryHeadingSuffix, StringComparison.Ordinal);
-
     private static PartialDate? Date(string field, string? raw, List<string> findings)
     {
         var d = PartialDate.Parse(raw);
         if (d is null && raw is not null) findings.Add($"{Unparseable}:{field}");
         return d;
+    }
+
+    // A name field's value that is not a name (NameComparison.IsName: digits only, a document number's form) is missing,
+    // with UNPARSEABLE and the field; a placeholder is already gone, with its own finding. A label before a name or two names
+    // in one cell are kept as written.
+    private static string? Name(string field, string? value, List<string> findings)
+    {
+        if (value is null || NameComparison.IsName(value)) return value;
+        findings.Add($"{Unparseable}:{field}");
+        return null;
     }
 
     private sealed record SubjectRow(string Category, string? ReferenceNumber, string? ListMatch);
@@ -261,6 +268,9 @@ public static partial class TxtCaseReader
         "發照地", "本地名稱", "出生地點", "證件號碼", "國籍 2", "客戶類型", "職業", "職位", "職稱", "開戶日期",
     ];
 
+    private static readonly string[] OptionalCustomerFields = ["客戶別名", "國籍 2", "證件種類", "發照地"];
+    private static readonly string[] OptionalRelatedPartyFields = ["證件種類", "發照地"];
+
     private const int MinTaxIdLength = 8;
 
     // Customer files: label line followed by value line; a blank value shows as the next label.
@@ -277,12 +287,13 @@ public static partial class TxtCaseReader
         string? Value(string label) => SourceValues.NullIfPlaceholder(RawValue(label));
 
         var findings = MissingFieldFindings(CustomerFields.Select(f => (f, Array.IndexOf(background, f) >= 0, RawValue(f)))).ToList();
+        findings.AddRange(MissingFieldFindings(OptionalCustomerFields
+            .Where(f => Array.IndexOf(background, f) >= 0).Select(f => (f, true, RawValue(f)))));
         // 客戶別名 is a name form of the customer, compared with the Profile's names like the others; "-" is no alias.
-        var aliases = new[] { Value("客戶別名") }.OfType<string>().ToList();
-        var names = new[] { Value("本地名稱"), Value("客戶名稱") }.OfType<string>().Concat(aliases).Distinct().ToList();
-        // Country fields take the raw value: Country reads a code before treating the text as a placeholder.
-        var nationalities = new[] { Country("國籍 1", RawValue("國籍 1"), findings), Country("國籍 2", RawValue("國籍 2"), findings) }.OfType<string>().ToList();
-        var docNumber = Value("證件號碼");
+        var aliases = new[] { Name("客戶別名", Value("客戶別名"), findings) }.OfType<string>().ToList();
+        var names = new[] { Name("本地名稱", Value("本地名稱"), findings), Name("客戶名稱", Value("客戶名稱"), findings) }.OfType<string>().Concat(aliases).Distinct().ToList();
+        var nationalities = ReadCountries("國籍 1", RawValue("國籍 1"), findings)
+            .Concat(ReadCountries("國籍 2", RawValue("國籍 2"), findings)).Distinct().ToList();
         var taxId = Value("稅號/統一編號") switch
         {
             null => null,
@@ -296,8 +307,8 @@ public static partial class TxtCaseReader
         var opened = Date("開戶日期", Value("開戶日期"), findings);
 
         return new ScreenedSubject(
-            SubjectRole.Customer, null, names, SourceValues.Gender(Value("性別")), dob,
-            nationalities, docNumber is null ? null : new Document(DocumentType(Value("證件種類")), docNumber, IssuingCountry(RawValue("發照地"), findings)),
+            SubjectRole.Customer, null, names, ReadGender(RawValue("性別"), findings), dob,
+            nationalities, ReadDocument(DocumentType(Value("證件種類")), RawValue("證件號碼"), RawValue("發照地"), "發照地", findings),
             null, taxId, Occupation(Value("職業")), Dedupe(addresses, out var dup), AddressFindings(addresses, dup, findings), PartyType: Value("客戶類型"))
         {
             Relatives = export.Contains(RelatedPartyFile) ? ReadOrMalformed(RelatedPartyFile, () => RelatedPeople(export.Lines(RelatedPartyFile))) : null,
@@ -352,7 +363,7 @@ public static partial class TxtCaseReader
         var blockEnd = nextHeading < 0 ? contact.Length : nextHeading;
         var afterAddress = heading + 3;
         var countryLabel = Array.FindIndex(contact, afterAddress, blockEnd - afterAddress, l => l == "國家");
-        return countryLabel >= 0 && countryLabel + 1 < contact.Length ? SourceValues.NullIfPlaceholderCountry(contact[countryLabel + 1]) : null;
+        return countryLabel >= 0 && countryLabel + 1 < contact.Length ? SourceValues.NullIfPlaceholder(contact[countryLabel + 1]) : null;
     }
 
     private static List<string> AddressFindings(List<Address> addresses, bool duplicated, List<string> findings)
@@ -370,6 +381,7 @@ public static partial class TxtCaseReader
         string? Value(string key) => SourceValues.NullIfPlaceholder(RawValue(key));
 
         var findings = MissingFieldFindings(RelatedPartyFields.Select(k => (k, firstByKey.ContainsKey(k), RawValue(k)))).ToList();
+        findings.AddRange(MissingFieldFindings(OptionalRelatedPartyFields.Where(firstByKey.ContainsKey).Select(f => (f, true, RawValue(f)))));
         var addresses = fields
             .Where(f => f.Value is not null && AddressKey().IsMatch(f.Key))
             .Select(f =>
@@ -378,14 +390,13 @@ public static partial class TxtCaseReader
                 return MakeAddress(role, f.Value!, RawValue(role + CountryHeadingSuffix), findings);
             })
             .ToList();
-        var docNumber = Value("證件號碼");
         var dob = Date("出生日期", Value("出生日期"), findings);
 
         return new ScreenedSubject(
-            SubjectRole.RelatedParty, relationship, new[] { Value("姓名/名稱") }.OfType<string>().ToList(),
-            SourceValues.Gender(Value("性別")), dob,
-            new[] { Country("國籍", RawValue("國籍"), findings) }.OfType<string>().ToList(),
-            docNumber is null ? null : new Document(DocumentType(Value("證件種類")), docNumber, IssuingCountry(RawValue("發照地"), findings)),
+            SubjectRole.RelatedParty, relationship, new[] { Name("姓名/名稱", Value("姓名/名稱"), findings) }.OfType<string>().ToList(),
+            ReadGender(RawValue("性別"), findings), dob,
+            ReadCountries("國籍", RawValue("國籍"), findings),
+            ReadDocument(DocumentType(Value("證件種類")), RawValue("證件號碼"), RawValue("發照地"), "發照地", findings),
             referenceNumber ?? Value("參考號碼"), null, null, Dedupe(addresses, out var dup), AddressFindings(addresses, dup, findings), PartyType: Value("類型"));
     }
 
@@ -418,10 +429,27 @@ public static partial class TxtCaseReader
 
     private static string? Country(string field, string? raw, List<string> findings)
     {
-        if (SourceValues.NullIfPlaceholderCountry(raw) is not { } value) return null;
-        var code = SourceValues.Country(value);
-        if (code is null) findings.Add($"{Ambiguous}:{field}");
-        return code;
+        var (codes, ambiguous) = ReadCountryCell(field, raw, findings, single: true);
+        return !ambiguous && codes is [var code] ? code : null;
+    }
+
+    private static IReadOnlyList<string> ReadCountries(string field, string? raw, List<string> findings) =>
+        ReadCountryCell(field, raw, findings).Codes;
+
+    private static (IReadOnlyList<string> Codes, bool Ambiguous) ReadCountryCell(string field, string? raw, List<string> findings, bool single = false)
+    {
+        var (codes, ambiguous) = SourceValues.CountryValues(raw);
+        ambiguous |= single && codes.Count > 1;
+        if (ambiguous) findings.Add($"{Ambiguous}:{field}");
+        else if (codes.Count == 0 && SourceValues.NullIfPlaceholder(raw) is not null) findings.Add($"{PlaceholderText}:{field}");
+        return (codes, ambiguous);
+    }
+
+    private static Gender? ReadGender(string? raw, List<string> findings)
+    {
+        var value = SourceValues.Gender(raw);
+        if (value is null && SourceValues.NullIfPlaceholder(raw) is not null) findings.Add($"{Unparseable}:性別");
+        return value;
     }
 
     [GeneratedRegex("^\\d{0,6}\\s?(?:[台臺]北|新北|桃園|[台臺]中|[台臺]南|高雄|基隆|新竹|嘉義)市|^\\d{0,6}\\s?(?:新竹|苗栗|彰化|南投|雲林|嘉義|屏東|宜蘭|花蓮|[台臺]東|澎湖|金門|連江)縣")]
@@ -442,12 +470,18 @@ public static partial class TxtCaseReader
         _ => raw,
     };
 
-    // "國家: [TW] Taiwan" → TW
-    private static string? IssuingCountry(string? raw, List<string> findings) =>
-        raw is not null && CountryCode().Match(raw) is { Success: true } m ? m.Groups[1].Value : Country("發照地", raw, findings);
+    private static Document? ReadDocument(string? type, string? rawNumber, string? rawCountry, string countryField, List<string> findings)
+    {
+        var (countries, ambiguous) = ReadCountryCell(countryField, rawCountry, findings, single: true);
+        return ReadDocument(type, rawNumber, !ambiguous && countries is [var code] ? code : null, ambiguous, findings);
+    }
 
-    [GeneratedRegex(@"\[([A-Z]{2})\]")]
-    private static partial Regex CountryCode();
+    private static Document? ReadDocument(string? type, string? rawNumber, string? country, bool ambiguous, List<string> findings)
+    {
+        if (SourceValues.NullIfPlaceholder(rawNumber) is not { } number) return null;
+        if (DocumentNumbers.ComparableKey(number, type) is null) findings.Add($"{Unparseable}:證件號碼");
+        return new Document(type, number, country) { IssuingCountryAmbiguous = ambiguous };
+    }
 
     private static string? Occupation(string? raw) => raw is null ? null : TrailingCode().Replace(raw, "");
 

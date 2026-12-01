@@ -75,7 +75,7 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         var caseId = Str(summary, "caseId");
         var revision = await client.GetFromJsonAsync<JsonElement>($"/api/cases/{caseId}/revisions/1", ct);
         var hit = Assert.Single(revision.GetProperty("result").GetProperty("hits").EnumerateArray());
-        Assert.Equal(("PROBABLE_MATCH", "REVIEW"), (Str(hit.GetProperty("identity"), "decision"), Str(hit, "pairResult")));
+        Assert.Equal(("REVIEW", "REVIEW"), (Str(hit.GetProperty("identity"), "decision"), Str(hit, "pairResult")));
     }
 
     [Fact]

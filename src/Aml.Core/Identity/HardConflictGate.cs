@@ -12,12 +12,15 @@ namespace Aml.Core.Identity;
 /// customer's (FULL_DOB_CONFLICT, DOB_CONFLICT), and so is every birth date or age attached news or a received page states
 /// for the person (STATED_DOB_CONFLICT), is validated by the user's decisions of 2026-11-27; a gender in the Profile's own
 /// field opposite to the customer's (GENDER_CONFLICT) by the decision of 2026-11-28, with or without a DOB on either side;
-/// DOCUMENT_IDENTITY_CONFLICT is pending and reaches REVIEW through stage 3 row 1.
+/// a date of death more than two years before the customer's birth (DEATH_BEFORE_CUSTOMER_BIRTH) and two materially different national IDs
+/// (NATIONAL_ID_CONFLICT) by the decision of 2026-12-01. Any other DOCUMENT_IDENTITY_CONFLICT is pending and reaches
+/// REVIEW through stage 3 row 1.
 /// </summary>
 public static partial class HardConflictGate
 {
     public static readonly IReadOnlySet<string> ValidatedReasonCodes = new HashSet<string>
-        { ReasonCodes.ImpossibleAgeAtReportedEvent, ReasonCodes.FullDobConflict, ReasonCodes.DobConflict, ReasonCodes.StatedDobConflict, ReasonCodes.GenderConflict };
+        { ReasonCodes.ImpossibleAgeAtReportedEvent, ReasonCodes.FullDobConflict, ReasonCodes.DobConflict, ReasonCodes.StatedDobConflict, ReasonCodes.GenderConflict,
+          ReasonCodes.DeathBeforeCustomerBirth, ReasonCodes.NationalIdConflict };
 
     // ponytail: minimum plausible age for an attributed adult role; pending business calibration (open question).
     public const int MinimumRoleAge = 14;
@@ -38,66 +41,130 @@ public static partial class HardConflictGate
     /// Source-quality concerns that downgrade a validated hard conflict to REVIEW: Profile values the reader could not parse,
     /// or HIGH or UNIQUE support for the same pair; for a role rule also a dated role without its organization, a role dated to
     /// the year only, or a role the Profile's own DOB makes just as impossible (the role date is suspect); for a DOB conflict
-    /// (<paramref name="rule"/>) scattered Profile DOBs instead, since the role dates say nothing about the birth date; for
-    /// GENDER_CONFLICT neither, since role dates and birth dates say nothing about the gender field.
+    /// (<paramref name="rule"/>) scattered Profile DOBs instead, since the role dates say nothing about the birth date.
+    /// The death-before-birth rule also yields to scattered Profile DOBs or a Profile marked not deceased.
+    /// For every rule also a suspect date of the Profile's: a date of death the Profile's own DOB
+    /// makes impossible (it precedes a Profile birth date) or dates of death that differ (AMBIGUOUS:Date of Death). A date after
+    /// the analysis date (DATE_AFTER_ANALYSIS_DATE) is missing and no concern: it neither concludes nor blocks.
     /// ponytail: criteria pending business approval; they only ever make the result more cautious.
     /// </summary>
     public static bool SourceQualityConcern(SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence>? evidence = null, string? rule = null) =>
         (rule switch
         {
             ReasonCodes.FullDobConflict or ReasonCodes.DobConflict => EvidenceBuilder.AreScattered(EvidenceBuilder.ProfileDatesOfBirth(p)),
-            ReasonCodes.GenderConflict => false,
+            ReasonCodes.DeathBeforeCustomerBirth => DeathFlagContradictsDate(p) || EvidenceBuilder.AreScattered(EvidenceBuilder.ProfileDatesOfBirth(p)),
+            ReasonCodes.GenderConflict or ReasonCodes.NationalIdConflict => false,
             _ => p.Roles.Any(r => r.From is { } from && IsSuspectRoleDate(p, r, from)),
         })
-        || p.Findings.Any(f => f.StartsWith(Findings.Unparseable, StringComparison.Ordinal))
+        || SuspectDeathDate(p)
+        || p.Findings.Any(f => f.StartsWith(Findings.Unparseable, StringComparison.Ordinal) && !SourceValues.IsAbsentValueFinding(f))
         || (evidence?.Values.Any(e => e.IsSupport && e.Strength >= Strength.High) ?? false);
 
+    internal static bool SuspectDeathChronology(SourceProfile p) =>
+        p.DateOfDeath is { } death && p.DatesOfBirth.Any(b => Before(death, b));
+
+    internal static bool SuspectDeathDate(SourceProfile p) =>
+        SuspectDeathChronology(p) || p.Findings.Contains($"{Findings.Ambiguous}:{Findings.DateOfDeathField}");
+
+    internal static bool DeathFlagContradictsDate(SourceProfile p) => p.Deceased == false && p.DateOfDeath is not null;
+
     private static bool IsSuspectRoleDate(SourceProfile p, ProfileRole role, PartialDate from) =>
-        string.IsNullOrWhiteSpace(role.Organization)
+        !SourceValues.IsOrganization(role.Organization)
         || from.Precision == DatePrecision.Year
         || p.DatesOfBirth.Any(d => d.MaxAgeAt(from) < MinimumRoleAge);
 
     /// <summary>
     /// The first rule that fires: death before birth, impossible age, the DOB conflict, impossible role, and the values the
     /// text <paramref name="news"/> states next to the name, as compared in <paramref name="evidence"/> (<see cref="StatedConflict"/>);
-    /// then opposite genders (<see cref="GenderConflict"/>), the only rule that needs no customer DOB.
+    /// then opposite genders (<see cref="GenderConflict"/>) and materially different national IDs.
+    /// The last two rules do not need a customer DOB.
     /// </summary>
     public static string? Check(ScreenedSubject s, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence>? evidence = null, NewsItem? news = null) =>
         Check(s, p, evidence, news is null ? [] : [news]);
 
     /// <summary>As <see cref="Check(ScreenedSubject, SourceProfile, IReadOnlyDictionary{EvidenceGroup, Evidence}?, NewsItem?)"/>, the stated values read across every news item of the Profile.</summary>
     public static string? Check(ScreenedSubject s, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence>? evidence, IReadOnlyList<NewsItem> news) =>
-        Check(s, p, evidence, news, NewsStatedCheck.ReadStated(p, news));
+        Check(s, p, evidence, news, NewsStatedCheck.ReadStated(p, news), CompareNationalIds(s, p));
 
-    /// <param name="stated">What each item states next to the names (<see cref="NewsStatedCheck.ReadStated"/>), read once for the pair.</param>
     internal static string? Check(ScreenedSubject s, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence>? evidence, IReadOnlyList<NewsItem> news,
-        IReadOnlyList<IReadOnlyList<NewsIdentifier>> stated)
+        IReadOnlyList<IReadOnlyList<NewsIdentifier>> stated, NationalIds ids, DateOnly? asOf = null)
     {
-        if (s.DateOfBirth is not { } dob) return GenderConflict(s, p);
-        if (p.DateOfDeath is { } death && Before(death, dob)) return ReasonCodes.DeathBeforeCustomerBirth;
+        var idConflict = ids.Conflict ? ReasonCodes.NationalIdConflict : null;
+        if (s.DateOfBirth is not { } dob) return GenderConflict(s, p) ?? idConflict;
+        if (!s.IsEntity && IdentityDecisionPolicy.IsPersonRecord(p) && p.DateOfDeath is { } death
+            && Before(death, dob) && death.IsMoreThanYearsApart(dob, EvidenceBuilder.DobToleranceYears))
+            return ReasonCodes.DeathBeforeCustomerBirth;
         var role = RoleConflict(dob, p);
         if (role == ReasonCodes.ImpossibleAgeAtReportedEvent) return role;
         return EvidenceBuilder.DateOfBirthEvidence(s, p) is { Direction: Direction.Conflict, Detail: { } dobConflict } ? dobConflict
-            : role ?? StatedConflict(s, dob, p, evidence, news, stated) ?? GenderConflict(s, p);
+            : role ?? StatedConflict(s, dob, p, evidence, news, stated, asOf) ?? GenderConflict(s, p)
+            ?? idConflict;
     }
+
+    private const string Taiwan = "TW";
+    private const int MinimumDifferentIdCharacters = 3;
+
+    internal readonly record struct NationalIds(bool SharesNumber, bool Conflict, bool Suspect);
+
+    internal static NationalIds CompareNationalIds(ScreenedSubject s, SourceProfile p)
+    {
+        if (s.IsEntity || !IdentityDecisionPolicy.IsPersonRecord(p)) return default;
+        var own = s.Document is { } doc ? NationalIdKey(doc) : null;
+        var keys = ProfileNationalIdKeys(p);
+        var suspect = own is not null && ContradictsGender(own, s.Gender)
+            || keys.Exists(key => key is not null && ContradictsGender(key, p.Gender))
+            || keys.OfType<string>().Distinct().Skip(1).Any();
+        if (own is null) return new(false, false, suspect);
+        var shares = ProfileContainsNumber(p, own);
+        var conflict = !shares && keys.Count > 0 && keys.TrueForAll(key => key is not null && FarApart(own, key));
+        return new(shares, conflict, suspect);
+    }
+
+    /// <summary>
+    /// The contrast assumes one valid Taiwan ID at least three positions away, consistent with the Profile gender.
+    /// A matching key elsewhere is checked by the caller.
+    /// </summary>
+    internal static bool NationalIdConflictWouldApply(ScreenedSubject s, SourceProfile p) =>
+        !s.IsEntity && IdentityDecisionPolicy.IsPersonRecord(p) && s.Document is { } own && NationalIdKey(own) is not null
+        && !(p.Documents ?? []).Any(IsNationalIdType);
+
+    private static List<string?> ProfileNationalIdKeys(SourceProfile p) =>
+        (p.Documents ?? []).Where(IsNationalIdType).Select(NationalIdKey).ToList();
+
+    // A hit on the loose identifier key only cancels the conflict; it never becomes document support.
+    private static bool ProfileContainsNumber(SourceProfile p, string own) =>
+        (p.Documents ?? []).Any(d => DocumentNumbers.Key(d.Number) == own)
+        || (p.OtherIdentifiers ?? []).Any(id => DocumentNumbers.Key(id.Number) == own);
+
+    private static bool ContradictsGender(string key, Gender? gender) =>
+        (key[1], gender) is ('1', Gender.Female) or ('2', Gender.Male);
+
+    private static bool FarApart(string own, string other) =>
+        own.Zip(other, (a, b) => a != b).Count(different => different) >= MinimumDifferentIdCharacters;
+
+    private static bool IsNationalIdType(Document d) => DocumentNumbers.TypeKey(d.Type) == DocumentNumbers.NationalIdType;
+
+    private static string? NationalIdKey(Document d) =>
+        IsNationalIdType(d) && d.ComparedCountry() == Taiwan ? DocumentNumbers.ComparableKey(d.Number, d.Type) : null;
 
     /// <summary>
     /// GENDER_CONFLICT (user, 2026-11-28): the customer's gender and the Profile's own gender field differ on a Person record.
     /// Missing on either side is no conflict; a gender stated next to the name in attached news or on a page never concludes
-    /// (STATED_GENDER blocks rows 3 and 4 only). Checked last: a birth-date or role rule that fires keeps its own code.
+    /// (STATED_GENDER blocks rows 3 and 4 only). Checked after date and role rules, before the national-ID rule.
     /// </summary>
     private static string? GenderConflict(ScreenedSubject s, SourceProfile p) =>
-        s.Gender is { } g && p.Gender is { } h && g != h && IdentityDecisionPolicy.IsPersonRecord(p) ? ReasonCodes.GenderConflict : null;
+        SourceValues.ComparedGender(s.Gender) is { } g && SourceValues.ComparedGender(p.Gender) is { } h
+        && g != h && IdentityDecisionPolicy.IsPersonRecord(p) ? ReasonCodes.GenderConflict : null;
 
     /// <summary>
     /// The Profile notes' time line (<see cref="NotesEvents"/>) read once for a pair where a notes rule can use it: the
     /// customer has a DOB, the Profile none of its own, notes and a Latin name form; else null.
     /// </summary>
-    internal static NotesEvents.Reading? ReadNotes(ScreenedSubject s, SourceProfile p)
+    internal static NotesEvents.Reading? ReadNotes(ScreenedSubject s, SourceProfile p, DateOnly? asOf = null)
     {
         if (s.DateOfBirth is null || p.DatesOfBirth.Count > 0 || p.Notes is not { } notes) return null;
         var latin = p.Names.Where(n => n.Any(char.IsAsciiLetter)).ToList();
-        return latin.Count == 0 ? null : NotesEvents.Read(notes, latin);
+        return latin.Count == 0 ? null : NotesEvents.Read(notes, latin, asOf);
     }
 
     /// <summary>
@@ -119,7 +186,7 @@ public static partial class HardConflictGate
             || evidence.Values.Any(v => (!whateverSupport && v.IsSupport && v.Strength >= Strength.High)
                 || (v.Group is EvidenceGroup.StatedAge or EvidenceGroup.StatedBirthDate && v.Status is ComparisonStatus.Exact or ComparisonStatus.Partial))
             // A pair a gate rule speaks on (validated or pending) carries that rule's code alone; a company record has no birth.
-            || !IdentityDecisionPolicy.IsPersonRecord(p) || Check(s, p, evidence, news, texts.Stated) is not null) return null;
+            || !IdentityDecisionPolicy.IsPersonRecord(p) || Check(s, p, evidence, news, texts.Stated, CompareNationalIds(s, p)) is not null) return null;
         if (texts.Notes is not { PersonBirths.Count: > 0, StatesAge: false } r
             || r.Years.Any(y => Math.Abs(y - dob.Year) <= EvidenceBuilder.DobToleranceYears)) return null;
         bool Far(PartialDate d) => dob.IsMoreThanYearsApart(d, EvidenceBuilder.DobToleranceYears);
@@ -280,7 +347,7 @@ public static partial class HardConflictGate
     /// compatible age or a near birth date in any item keeps the pair open.
     /// </summary>
     private static string? StatedConflict(ScreenedSubject s, PartialDate dob, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence>? evidence, IReadOnlyList<NewsItem> news,
-        IReadOnlyList<IReadOnlyList<NewsIdentifier>> stated)
+        IReadOnlyList<IReadOnlyList<NewsIdentifier>> stated, DateOnly? asOf)
     {
         // An agreeing document (or any HIGH support) outranks what a text states next to a name, as in stage 3 row 2.
         if (evidence is null || p.DatesOfBirth.Count > 0 || evidence.Values.Any(v => v.IsSupport && v.Strength >= Strength.High)) return null;
@@ -293,7 +360,7 @@ public static partial class HardConflictGate
 
         var age = StatedAgeCheck.Check(s, p, news, fullFormsOnly: true);
         if (age?.Status == ComparisonStatus.Exact) return null; // compatible, read next to a full form
-        return age?.Status == ComparisonStatus.Conflict || FarDates(NewsStatedCheck.StatedBirthDates(p, news, fullFormsOnly: true))
+        return age?.Status == ComparisonStatus.Conflict || FarDates(NewsStatedCheck.StatedBirthDates(p, news, fullFormsOnly: true, asOf: asOf))
             ? ReasonCodes.StatedDobConflict : null;
     }
 

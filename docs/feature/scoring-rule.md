@@ -120,7 +120,7 @@ NO_MATCH by the sum needs a negative item from a validated rule. The DOB conflic
 
 | Item | Points | Alone reaches `T_no_match` −25 | Needs before release |
 |---|---|---|---|
-| `DOCUMENT_IDENTITY_CONFLICT` (same type and country, different number) | −40 | yes | a Golden Case; a rule for documents that are reissued with a new number (a passport), which a national ID is not |
+| `DOCUMENT_IDENTITY_CONFLICT` (same type and country, different number) | −40 | yes | a Golden Case; a rule for documents that are reissued with a new number (a passport). When the [hard conflict gate](identity-adjudication.md#hard-conflict-gate) concludes `NATIONAL_ID_CONFLICT`, the veto decides; the −40 document item is still listed beside it. |
 | stated age or birth-date difference that does not conclude | −8 × reliability | no (at most −8) | stays a soft conflict by design; more than two years off, it is the `STATED_DOB_CONFLICT` veto |
 | `NATIVE_NAME_CONFLICT` (romanised names agree, Chinese-character names differ) | −15 | no | a measured wrong-signal rate on real Cases, with the variant pairs the fold table misses ([open question](../plan/open-questions.md#data-and-source)) |
 
@@ -142,11 +142,11 @@ Measured ([adversarial set](../plan/poc-delivery-plan.md#adversarial-synthetic-s
 
 | Rule | realistic: right / wrong MATCH | customers missed (REVIEW) | end-to-end: right / wrong, decided | cannot see (theoretical, MATCH on another person) |
 |---|---|---|---|---|
-| B | 69 / 10 (no issuing country) | 46 | 7 / 0, 133/359 | 50 (number under another type 15, another country 15, recycled 20) |
-| B′ | 59 / 0 | 56 | 7 / 0, 133/359 | 20 (recycled passport: bare record 10, customer's birth year only 10) |
-| B′∅ | 69 / 10 (no issuing country) | 46 | 7 / 0, 133/359 | 20 (recycled) |
-| B″-exact | 29 / 0 | 86 | 5 / 0, 131/359 | 10 (recycled, customer's birth year only) |
-| B″-tol | 44 / 0 | 71 | 5 / 0, 131/359 | 10 (the same) |
+| B | 70 / 10 (no issuing country) | 45 | 7 / 0, 133/359 | 50 (number under another type 15, another country 15, recycled 20) |
+| B′ | 60 / 0 | 55 | 7 / 0, 133/359 | 20 (recycled passport: bare record 10, customer's birth year only 10) |
+| B′∅ | 70 / 10 (no issuing country) | 45 | 7 / 0, 133/359 | 20 (recycled) |
+| B″-exact | 30 / 0 | 85 | 5 / 0, 131/359 | 10 (recycled, customer's birth year only) |
+| B″-tol | 45 / 0 | 70 | 5 / 0, 131/359 | 10 (the same) |
 
 The product never concludes NO_MATCH on a customer in these sets. A customer missed by a document rule remains in REVIEW.
 
@@ -154,12 +154,31 @@ Measured limits and open validation questions:
 
 - **Recycled or reissued numbers** (theoretical limit accepted for B′: reuse of a Taiwan passport number by another person is unverified, a national ID is issued once for life). A list record carrying only the name and the same document is the customer on every field it carries: B′ concludes MATCH on all 10 such strangers, B″ on none (it needs a list birth date). A holder of the same gender and birth year on a year-only record still beats B″ (10 of 10 wrong under both sub-variants). A holder with the same full birth date is not generated: the same failure would be invisible to any rule over these fields.
 - **Missing issuing country.** Both sides without a country: B′ and B″ leave the pair to REVIEW; B′∅ (and B) MATCH the customer 10 and another holder of the same number 10, a realistic case, which is why a missing country must not count as agreement.
-- **Missed customers.** A mistyped (15) or renewed (15) list number, a list birth date more than two years off (15, the document wins today: the DOB conflict is downgraded to REVIEW) and a simplified name the variant list does not fold (1, 杰 for 傑) give no MATCH under any rule, no issuing country (10) none under B′ or B″; B″ also misses the customer with no list birth date (15), and B″-exact the one whose list date is within two years but not equal (15).
+- **Missed customers.** A mistyped (15) or renewed (15) list number and a list birth date more than two years off (15, the document wins today: the DOB conflict is downgraded to REVIEW) give no MATCH under any rule, no issuing country (10) none under B′ or B″; B″ also misses the customer with no list birth date (15), and B″-exact the one whose list date is within two years but not equal (15).
 - **Data.** The kinds and counts are built, not sampled: no rate here is a precision for release. Real labelled pairs, with recycled and reissued documents among them, are still absent.
 
 ### Name and full birth date without a document: measured, not opened
 
 Asked on 2026-12-01 whether a pair may be concluded MATCH on the name prerequisite, one list birth date equal to the customer's to the day (not a 1 January), and nothing against it, with or without gender and nationality also agreeing. On the end-to-end set the four variants give 19, 17, 19 and 17 right and none wrong; on the adversarial set each gives 10 right and 30 wrong, the 30 being the two kinds built as another person of the same name and full birth date. Gender and nationality remove none of them: no field of the two records separates such a person from the customer. Whether to conclude is therefore a question of how often that person exists, which no synthetic count answers and which grows with how common the name is (a rough estimate under uniform births over sixty years: about 1 pair in 20 wrong for a name a thousand people bear, 1 in 200 for a hundred, 1 in 2,000 for ten). The pair stays PROBABLE_MATCH at HIGH priority. It can be reopened with a measure of name frequency or with real adjudicated pairs.
+
+
+## Identity evidence beside a name in public text: counted, not built on
+
+A list record holding only a name is the largest undecided group. What a judgment or news text states beside the
+name was counted on the development sets (handoff 066; `tools/Aml.StageEval identity-evidence`; 2,168 labelled
+person-in-document units from 35 judgments and 297 news documents, not a population-weighted sample):
+
+| Stated beside the name | All units | Name not masked (1,409) |
+|---|---:|---:|
+| Age or birth date (what can conclude NO_MATCH today) | 4.3 % | 0.6 % (9) |
+| Gender word | 6.0 % | 1.5 % |
+| Identity number, full or masked | 0 | 0 |
+| Employer or title | 31.2 % (understated: 16 of 22 missed in a 30-unit reading) | 39.6 % |
+
+Age, birth date and gender appear almost only where the name is masked (84 of the 93 age-or-birth units), and a
+masked name cannot be matched to a customer. In judgments they are near absent (2 of 599). So public text gives a
+name-only pair no evidence that concludes: those pairs stay REVIEW, and no reader is built for this. An employer
+or title is common but only supports; it conflicts with nothing a customer record holds reliably.
 
 ## Condition score
 

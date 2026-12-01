@@ -154,10 +154,11 @@ Processing includes:
 
 In the PoC (`NameComparison`, `Romanization`):
 
-- The comparison key is built per Unicode code point, so characters outside the Basic Multilingual Plane count as one character. After NFKC, diacritics and case are folded and spaces and punctuation removed; letters, digits and private-use (造字) characters are kept. A character the source could not render (`?`, `*`, U+FFFD) is kept as an unknown character, and a key holding one is never EXACT.
+- The comparison key is built per Unicode code point, so characters outside the Basic Multilingual Plane count as one character. After NFKC, diacritics and case are folded and spaces and punctuation removed; letters, digits and private-use (造字) characters are kept. A character the source could not render or chose to hide is an unknown character, and a name holding one is never EXACT, not even against itself: `?`, `*` (and ？ ＊), U+FFFD, the masks ○ ◯ ● ×, and O, o, X or x (Ｏ ｏ Ｘ ｘ after NFKC), alone or in a run, standing next to a CJK character on one side with no Latin letter on the other (張O華, 張o華, 張XX華, 陳XX, 林OO, 張文華X, X文華); elsewhere they are letters (Oscar Xu, O'Connor, and a Latin word written beside the characters: 王大明Oscar, 張文華Xu, Max王大明). Repeated identical characters (張張張) are read as written. Only the equality test reads ○ ◯ ● × and the letter masks so; the retrieval keys and document-number keys do not.
+- `NameComparison.IsName` is the one validity check of a name field, used by the readers and by every name comparison: a value is not a name when the whole value is a placeholder ([missing values](#missing-values)), digits only (00000000, 1980/05/20) or has the form of a document number (one token, hyphens aside, of one or two ASCII letters, six or more digits, then at most one check letter or a bracketed check character: A123456789, P00123456, S1234567A, A123456(A)). Numbered romanisation (Ou1Yang2Wen2Hua2Ming2) and a placeholder word beside another name part (Na Wen-Hua, Hans Null) are names. Such a value is missing: the readers drop it with a finding, and the comparison ignores it, so a pair of them is `SUBJECT_MISSING` or `PROFILE_MISSING`, never EXACT. A label before a name (姓名：張文華) and two names in one cell (張文華 / 林美玲) are kept as written.
 - A masked name, as published judgments and press releases write a de-identified person (王○○, 王○明), is one name however the mask is written: in a name holding an ideograph and nothing else but ○, 〇, ◯, Ｏ or O, each of those is written ○ (`CjkText.MaskedForm`: 王ＯＯ and 王OO give 王○○, 王〇明 gives 王○明; 王大明, JOHN O, ○○ and 王O明A are unchanged). The news models' reading uses it to keep one person one entity ([news models](watchlist-and-adverse-information.md#news-models)).
 - Name words come from NFKC and a split on any whitespace (including U+3000) and the middle dots · ‧ ・ ･; the order variants move the surname to either end.
-- Simplified/Traditional folding uses the one-to-one entries of the OpenCC character table (`Data/hans-hant.txt`; one-to-many entries are left out) plus a controlled list, which wins. Characters that are distinct surnames (涂/塗, 云/雲, 余/餘, 后/後) are never folded.
+- Simplified/Traditional folding uses the one-to-one entries of the OpenCC character table (`Data/hans-hant.txt`; one-to-many entries are left out) plus a controlled list, which wins; a table entry that reaches a character of the controlled list goes on to its target (为 → 為, 麺 → 麵). The controlled list joins, besides 鍾/鐘/钟, the variant forms 傑/杰, 啟/啓/启, 眾/衆/众, 涂/凃, 真/眞, 衛/衞, 青/靑, 清/淸, 為/爲, 高/髙, 寶/寳, 柏/栢, 妍/姸, 嫻/嫺, 敘/敍, 珍/珎, 裏/裡, 麵/麪, 匯/滙, 產/産, 教/敎, 線/綫, 妙/玅, 柳/栁, 勳/勛, 坤/堃, 廣/广, 萬/万, 黨/党 and 須/须. Characters that are distinct surnames (涂/塗, 云/雲, 余/餘, 后/後) are never folded, nor are pairs that are also names or words of their own: 哲/喆, 梁/樑, 凌/淩, 岡/崗, 著/着, 妝/粧.
 - A native-script (Han) form, for the [native-script name conflict](identity-adjudication.md#native-script-name-conflict), is any name form holding a Chinese character (U+3400 to U+9FFF, or the supplementary ideograph planes U+20000 to U+3FFFF): on the customer side 客戶名稱, 本地名稱 or 客戶別名, on the Profile side any primary name or alias. It is complete when its comparison key holds Han characters only and it is neither masked nor anonymised; a form with kana, hangul or Latin letters beside the characters, an unknown character or a private-use (造字) character is not complete, and its presence silences the check. A form in kana or hangul alone is not a Han form. Characters that may be the same there (fold equal, or joined by the project's hand-curated `Data/possibly-same-characters.txt`, which is not a third-party table) only silence the check; name equality does not use them.
 - Romanization uses the Taiwan consular romanization table (`Data/romanization.txt`: Hanyu Pinyin, Wade-Giles passport form, Tongyong) plus a controlled list of passport spellings (LEE, JENN, JONG, SOONG); Chinese characters are read through the Unihan Mandarin readings (`Data/hanzi-pinyin.txt`) to give Pinyin retrieval keys across scripts. Each data file carries its attribution, source and license in its header lines ([third-party data](../plan/poc-delivery-plan.md#third-party-data)).
 
@@ -174,7 +175,15 @@ Names keep their source characters and script:
 
 A value that cannot be a valid form of its field, such as a single letter in a tax-ID field, is `AMBIGUOUS`, neither a value nor missing.
 
-Only text whose sole meaning is "no data" is missing (`SourceValues.IsPlaceholder`, whole value only): 未提供、未記載、不詳、無、N/A、NA、n.a.、none、null and the dashes -、–、—、－. Text with extra content, such as 「未提供（居住國臺灣）」, is a value. 無錫市, 無業 and 無國籍 are real values.
+Only text whose sole meaning is "no data" is missing (`SourceValues.IsPlaceholder`, whole value only): 未提供、未記載、不詳、無、N/A、NA、n.a.、none、null、unknown, not available, the dashes -、--、–、—、－, and the sentinel values `0`, `00000000`, `1900-01-01`, `0001-01-01` and `9999-12-31`. Text with extra content, such as 「未提供（居住國臺灣）」, is a value. 無錫市, 無業 and 無國籍 are real values.
+
+Per field kind, one validity check decides whether a value is real, and every comparison of that field uses it; a value that fails it is missing, never agreeing, conflicting, supporting or blocking:
+
+- a name: `NameComparison.IsName` ([name normalization](#name-normalization)). A Profile name row whose parts are all placeholders is dropped with `PLACEHOLDER_DASH:<table>` (dashes only) or `PLACEHOLDER_TEXT:<table>`; otherwise a placeholder part is no part of the name (`1 Yu-lan N/A` reads Yu-lan), except NA, Null and None, which beside another part are name words (`1 Wen-Hua Na` reads Na Wen-Hua) and alone no name; any other non-name is dropped with `UNPARSEABLE:<table>` (主要名稱, 拼寫變化). A customer or related-party name field (本地名稱, 客戶名稱, 客戶別名, 姓名/名稱) holding a non-name is dropped with `UNPARSEABLE:<field>`; a placeholder has its placeholder finding;
+- an organisation: `SourceValues.IsOrganization`, not a placeholder. A Profile role (職位) whose organisation is a placeholder is read with no organisation; it is a role without its organisation in the [role-date check](identity-adjudication.md#hard-conflict-gate) and no employer in the employment comparison;
+- a date: `PartialDate.IsRealDate` ([date precision](#date-precision));
+- an age: 1 to 120 with its unit ([ages in source text](#ages-in-source-text));
+- gender: 男, 男性, M and MALE read as male; 女, 女性, F and FEMALE read as female, ignoring letter case and width. A non-placeholder that is not one of these is missing with `UNPARSEABLE:性別`.
 
 "No data" has these distinct causes, kept apart:
 
@@ -197,16 +206,21 @@ The first four findings are recorded for the subject's identity fields (names, g
 YEAR | MONTH | DAY | UNKNOWN
 ```
 
-Never convert a year-only value such as `1991` to `1991-01-01`. Preserve multiple source dates. A date that cannot be parsed is `UNPARSEABLE:<field>` (customer and related-party 出生日期, Profile Date of Birth and Date of Death), never a guessed value; an unparseable role start or end date is left empty with `UNPARSEABLE:職位`, except that an end date in a future year is an open term and records nothing.
+Never convert a year-only value such as `1991` to `1991-01-01`. Preserve multiple source dates. A date that cannot be parsed is `UNPARSEABLE:<field>` (customer and related-party 出生日期, Profile Date of Birth and Date of Death), never a guessed value; an unparseable role start or end date is left empty with `UNPARSEABLE:職位`.
 
-Dates are read by `PartialDate.Parse`:
+Dates are read by `PartialDate.Parse` (one date) and `PartialDate.ParseAll` (every date in a cell):
 
-- accepted forms: `1973`, `1972/4`, `1990-07`, `1992/4/10`, and `民國62年6月12日` (an explicit 民國 year is converted by adding 1911); full-width digits and separators (`１９７３／６／１２`) read as half-width;
-- a trailing time (`2026/9/10 下午 01:00:15`, `…T10:00`) is dropped;
-- a month or day of `00` lowers the precision (`1990/00/00` is YEAR, `1990/07/00` is MONTH); a day with a `00` month is unparseable;
-- the year must lie between 1800 and the current year, the month between 1 and 12, and the day within its month;
-- a bare two- or three-digit year, such as a ROC year without 民國 (`62/6/12`), is never guessed and is `UNPARSEABLE`;
-- a year after the current one is rejected, so a future date of birth is `UNPARSEABLE` and a role whose end date lies in the future reads as open.
+- accepted forms: `1973`, `1972/4`, `1990-07`, `1992/4/10`, `1980.05.20`, `19800520`, `1980年5月20日`, `12 March 1950`, `March 12, 1950` (full English month names only), and `民國62年6月12日`, `民國62年6月`, `民國62年` or `民國 62 年 6 月 12 日` (an explicit 民國 year is converted by adding 1911; 民國 needs 年, a month needs 月 and a day 日, so `民國69`, `民國69年5` and `民國69年5月20` are `UNPARSEABLE`, as is `1980年5月20`); a three-digit year with a leading zero written as three parts with `/` (`069/05/20`) is a ROC year, and no other form of it (`069-05`, `010.05`, `069/05`) is read; full-width digits and separators (`１９７３／６／１２`) read as half-width;
+- a time after the date (`2026/9/10 下午 01:00:15`, `…T10:00:00+08:00`) is dropped; any other remainder (`(est.)`, `?`, a loose number after `民國69年`) or a label before the date (`DOB: …`) makes the cell `UNPARSEABLE`;
+- a cell with two different dates holds two values: a Profile Date of Birth cell gives two birth dates (`PROFILE_MULTIPLE_DOB`), a Date of Death cell counts as two dates of death; for a single-valued field (customer 出生日期, 開戶日期, role start or end) the cell is `UNPARSEABLE`. The same date written twice in one cell is one date;
+- a month or day of `00` lowers the precision only in the numeric form with `-` or `/` and three parts (`1990/00/00` is YEAR, `1990-07-00` is MONTH); a day with a `00` month is unparseable. A 0 month or day in any other form (`1980.05.00`, `19800500`, `0 March 1950`, `1980年5月0日`, `民國69年0月0日`) is `UNPARSEABLE`;
+- not a date, and so `UNPARSEABLE`: a placeholder (`1900-01-01`, also written `1900-00-00`, `1900-01-00`, `1900-01` or `1900`; `1899-12-30`, `1899-12-31`, also written `1899-12`, `1899-12-00`, `1899-00-00` or `1899`; `0001-01-01`, `9999-12-31`), a year outside 1800–9998, ROC year 0 (`民國0年1月1日`, `民國00年00月00日`), a month outside 1–12 or a day that does not exist in its month. `1970-01-01` and every other 1970 date are real dates;
+- a bare two- or three-digit year without a leading zero, such as a ROC year without 民國 (`62/6/12`, `69/05/20`, `105/05/20`), is never guessed and is `UNPARSEABLE`;
+- the wall clock is never read: a date after today reads as written, and the analysis date bounds it in identity adjudication ([real dates](identity-adjudication.md#real-dates)).
+
+A `PartialDate` cannot be built with a year outside 1–9999, a month outside 1–12, a day that does not exist or a day without a month. `PartialDate.IsRealDate(asOf)` is the one validity check of a date: no placeholder, a year in 1800–9998, and, given the analysis date, its earliest day not after it. A publication date must also not be before `PageReadings.EarliestPublication` (1990), on a page and in a news file alike (`IsRealPublicationDate`); otherwise the news item has no publication date.
+
+Several eligible Date of Death values that agree give one date; differing real dates give none, with `AMBIGUOUS:Date of Death`, a suspect death date ([hard conflict gate](identity-adjudication.md#hard-conflict-gate)), also when one of them is after the analysis date. Only a placeholder beside a real date is no second date.
 
 Multi-valued and time-varying fields (several birth years, past offices, old and new addresses) keep every value with its time point and source.
 
@@ -214,9 +228,9 @@ Multi-valued and time-varying fields (several birth years, past offices, old and
 
 An age is extracted only when stated explicitly for a named person:
 
-- counted: Arabic or Chinese numerals (四十四歲、廿二歲, `ChineseNumerals.Parse`), bracketed numbers (張文華（44歲）, `(44)`), also after a gender in the bracket (張文華（男，44歲）), English forms next to a romanized name (Chang Wen-Hua, 44; aged 44; 44-year-old); 足歲、周歲、週歲 mean 歲;
-- not counted: approximations or ranges (七八十歲、20 多歲), age thresholds (未滿 18 歲), statistics (被害人平均年齡 65 歲);
-- the age belongs to the person the sentence grammatically refers to, never by default to the Profile subject; 「甲、乙分別為 44 歲、45 歲」 yields one age per person in order, and nothing when the numbers of names and ages differ;
+- counted: Arabic or Chinese numerals with their unit (四十四歲、廿二歲、44岁, `ChineseNumerals.Parse`), in brackets (張文華（44歲）), also after a gender in the bracket (張文華（男，44歲）), English forms next to a romanized name (Chang Wen-Hua, aged 44; the 44-year-old Chang Wen-Hua; Chang Wen-Hua, 44 years old); 足歲、周歲、週歲 mean 歲;
+- not counted: a number without its unit, such as a bare bracket after a name (張文華(1), Chang Wen-Hua (45)): it may be a count or a note; an age outside 1 to 120 (0歲, 121歲, 999歲); approximations or ranges (七八十歲、20 多歲), age thresholds (未滿 18 歲), statistics (被害人平均年齡 65 歲);
+- the age belongs to the person the sentence grammatically refers to, never by default to the Profile subject; 「甲、乙分別為 44 歲、45 歲」 yields one age per person in order, and nothing when the numbers of names and ages differ or no age in the list carries 歲;
 - the stated age is preserved unchanged; names keep their source spelling.
 
 Comparison rules are in [identity adjudication](identity-adjudication.md#age-stated-in-a-source).
@@ -237,7 +251,9 @@ Repeatedly seeing the same country in several roles does not create independent 
 
 Nationality comes only from nationality-labelled fields (nationality, citizenship). Allegation and residence countries are not nationality. Only values that map unambiguously to a country or code are normalized; anything else is `AMBIGUOUS`.
 
-In the PoC, `SourceValues.Country` maps a value to an ISO 3166-1 alpha-2 code after NFKC (full-width letters and brackets) and whitespace collapsing. It accepts the alpha-2 or alpha-3 code (upper case only, so the words "No" or "in" are not codes), the ISO English short name, a controlled list of common English and Chinese names, and the Taiwan aliases (台灣, 臺灣, 中華民國, ROC, Republic of China, Chinese Taipei …). Names that fit more than one country, such as 韓國 or Korea, are not mapped. A value that does not map produces `AMBIGUOUS:<field>` (e.g. `AMBIGUOUS:國籍 1`, `AMBIGUOUS:Citizenship`) and is left out of comparison; placeholders stay missing. A country code is read before the placeholder check, so `NA` in a country field is Namibia, not "not available".
+`SourceValues.CountryValues` reads a raw cell, as the text readers get it. It identifies ISO 3166-1 alpha-2 codes in upper case only (after width folding: `ＴＷ` is TW, but `jp`, `in`, `id`, `it`, `is`, `at`, `my` and `mr` are words, not countries), alpha-3 codes, ISO English short names, and controlled English and Chinese names (including 台灣, 臺灣, 中華民國, ROC, Republic of China and Chinese Taipei); codes of three letters and names ignore case, width and extra whitespace. Brackets must hold a known ISO code (in any case: `[na] Namibia`); a bracketed code followed by a different country's name (`[TW] Japan`) is ambiguous. In a raw cell bare `NA` is a placeholder, not Namibia, and bare `NO` is ambiguous, not Norway; their names or explicit bracketed codes disambiguate them. The whole cell is looked up first (`Korea, Republic of`); then it is split on `;`, `/`, `、` and `，`, and a piece is split on `,` only when every resulting part is a country or a placeholder and one is a country (`Taiwan, Japan`; `Taiwan, N/A` is Taiwan); a multi-valued cell gives one value for each named country, and an issuing country needs one. Unresolved values such as `Korea` or `[XX]` produce `AMBIGUOUS:<field>` and do not enter comparison.
+
+The readers store the resolved ISO alpha-2 code, or nothing; an issuing country read as ambiguous is marked `issuingCountryAmbiguous` (kept through JSON), and then a `TW_` document type does not imply Taiwan. On a typed record (a document's issuing country, a nationality, a citizenship, as a reader stores it, as built directly, or after a JSON round trip) an exact upper-case ISO alpha-2 code is that country: `NO` is Norway, `NA` Namibia (`SourceValues.TypedCountries`); any other value is read as a raw cell.
 
 ## Documents
 
@@ -248,6 +264,10 @@ documentType + issuingCountry/authority + documentNumber
 ```
 
 Customer number, tax number, Profile ID and identity-document number must never be merged because their strings happen to match. Reference numbers and other non-document labels go to `OTHER_IDENTIFIER` with their original label; on the Profile side they come from the `其他識別碼` table (layout assumed: 編號, 類型, 號碼). Profile documents come from a `身分證明` table (layout assumed: 編號, 類型, 號碼, 國家); no sample carries either table yet ([open questions](../plan/open-questions.md#identity-policy)).
+
+For comparison, a number is one token of at least four ASCII letters or digits after width conversion and removal of separators, with an optional check character, a letter or a digit, in brackets (`A123456(A)`, `A123456(0)`). Not document numbers: a date written with separators (`1980-05-20`, `1980/05/20`, `1980.05.20`, `1980-05`, `069/05/20`; eight bare digits such as `19850615` are a number), a label (anything followed by `:` or `：`; the word `ID`, `NO`, `NO.`, `PASSPORT`, `DOC`, `DOCUMENT`, `NUMBER`, `DOB`, `證號` or `號碼` followed by white space: `ID A123456789`; `PASSPORT`, `DOC`, `DOCUMENT`, `NUMBER` or `DOB` followed by `-` or `.`: `PASSPORT-P00123456`; `NO.` followed by a digit: `NO.1234567`; `AB 1234567`, `HK 123456`, `NO-1234567` and `ID-1234567` are numbers), two numbers, a letter with a diacritic, a single repeated character, masking marks, and a run of three or more of the same `X` or `O` in either case or width (`XXX`, `ooo`; a mixed run such as `AXOX12345` is a number). `TW_NATIONAL_ID` also requires the Taiwan format and check digit. The reader records an invalid number with `UNPARSEABLE:證件號碼`; the number is missing for comparison even when its written form is retained. The type must not be a placeholder, and an entity document type cannot identify a natural person. Compare trimmed, case-insensitive types and resolved issuing countries.
+
+A non-value on either side is marked `SUBJECT_MISSING` or `PROFILE_MISSING` on the comparison, with the input finding in the explanation. Two valid documents of different types or issuing countries are `NOT_COMPARABLE`, not missing.
 
 ## Taiwan address normalization
 
@@ -269,7 +289,9 @@ An address's country comes from its own block's country field (永久地址(國�
 ## Quality findings
 
 - missing field;
-- malformed date;
+- malformed date, a placeholder date or a day that does not exist (`UNPARSEABLE:<field>`);
+- date after the analysis date (`DATE_AFTER_ANALYSIS_DATE:<field>`, recorded in identity adjudication);
+- Profile dates of death that differ (`AMBIGUOUS:Date of Death`);
 - unknown code, or a country that maps to no country unambiguously (`AMBIGUOUS:<field>`);
 - file not in UTF-8, read as CP950 (`ENCODING_FALLBACK:<file>`);
 - unreadable candidate row or header (`UNPARSEABLE:candidate_row:<line>`, `UNPARSEABLE:candidate_header`);

@@ -8,6 +8,8 @@ using Aml.Infra.Models;
 using Aml.StageEval;
 
 Console.OutputEncoding = System.Text.Encoding.UTF8;
+if (args.FirstOrDefault() == "identity-evidence")
+    return IdentityEvidenceCount.Run(args);
 if (args.FirstOrDefault() == "second-look-replay")
     return await SecondLookReplay.RunAsync(args);
 if (args.FirstOrDefault() is "fresh-set" or "fresh-readers")

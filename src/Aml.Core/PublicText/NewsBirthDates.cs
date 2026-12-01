@@ -14,10 +14,10 @@ internal static partial class NewsBirthDates
     {
         var m = BirthText().Match(CjkText.HalfWidth(text));
         if (!m.Success) return null;
-        var parts = new[] { m.Groups["y"], m.Groups["m"], m.Groups["d"] }.Where(x => x.Success).Select(x => x.Value).ToArray();
-        return int.Parse(parts[0], CultureInfo.InvariantCulture) < FirstGregorianYear
-            ? PartialDate.Parse($"民國{parts[0]}年{string.Join("月", parts[1..])}")
-            : PartialDate.Parse(string.Join("/", parts));
+        var (y, mo, d) = (m.Groups["y"], m.Groups["m"], m.Groups["d"]);
+        // Read in its CJK form, so a 0 month or day is unparseable in both eras.
+        var date = $"{y.Value}年" + (mo.Success ? $"{mo.Value}月" : "") + (d.Success ? $"{d.Value}日" : "");
+        return PartialDate.Parse(int.Parse(y.Value, CultureInfo.InvariantCulture) < FirstGregorianYear ? "民國" + date : date);
     }
 
     // [0-9], not \d: \d also takes digits of other scripts, which int.Parse refuses.

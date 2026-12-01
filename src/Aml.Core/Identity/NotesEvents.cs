@@ -29,7 +29,9 @@ public static partial class NotesEvents
     /// </summary>
     public sealed record Reading(IReadOnlyList<Event> Events, IReadOnlyList<PartialDate> BirthDates, bool StatesAge, IReadOnlyList<Event> PersonBirths, IReadOnlyList<int> Years);
 
-    public static Reading? Read(ProfileNotes notes, IReadOnlyList<string> latinNames)
+    /// <param name="asOf">The analysis date: a date after it is no event nor birth date (<see cref="PartialDate.IsRealDate"/>);
+    /// without it no future bound applies.</param>
+    public static Reading? Read(ProfileNotes notes, IReadOnlyList<string> latinNames, DateOnly? asOf = null)
     {
         var events = new List<Event>();
         var births = new List<PartialDate>();
@@ -78,7 +80,8 @@ public static partial class NotesEvents
                 }
             }
             var years = Digits().Matches(notes.Raw).Where(m => m.Length == 4).Select(m => int.Parse(m.ValueSpan, provider: CultureInfo.InvariantCulture)).ToList();
-            return new(events, births, statesAge, personBirths, years);
+            return new([.. events.Where(e => e.On.IsRealDate(asOf))], [.. births.Where(b => b.IsRealDate(asOf))], statesAge,
+                [.. personBirths.Where(e => e.On.IsRealDate(asOf))], years);
         }
         catch (RegexMatchTimeoutException)
         {
@@ -196,7 +199,7 @@ public static partial class NotesEvents
         int? month = m.Groups["m"].Success ? Array.IndexOf(Months, m.Groups["m"].Value[..3].ToUpperInvariant()) + 1
             : m.Groups["n"].Success ? int.Parse(m.Groups["n"].ValueSpan, provider: CultureInfo.InvariantCulture) : null;
         int? day = m.Groups["d"].Success ? int.Parse(m.Groups["d"].ValueSpan, provider: CultureInfo.InvariantCulture) : null;
-        // The date parser checks the calendar and refuses a year after the current one (a future date is no event).
+        // The date parser checks the calendar; a date after the analysis date is dropped where the notes are read (Read).
         foreach (var g in YearGroups.Where(g => m.Groups[g].Success))
         {
             var year = m.Groups[g].Value;

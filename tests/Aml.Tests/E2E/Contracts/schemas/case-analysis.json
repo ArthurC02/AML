@@ -62,7 +62,8 @@
                         "integer",
                         "null"
                       ],
-                      "pattern": "^-?(?:0|[1-9]\\d*)$"
+                      "pattern": "^-?(?:0|[1-9]\\d*)$",
+                      "default": null
                     },
                     "day": {
                       "description": "日；只知道年或年月時為 null",
@@ -71,7 +72,8 @@
                         "integer",
                         "null"
                       ],
-                      "pattern": "^-?(?:0|[1-9]\\d*)$"
+                      "pattern": "^-?(?:0|[1-9]\\d*)$",
+                      "default": null
                     },
                     "precision": {
                       "description": "精度：YEAR、MONTH 或 DAY",
@@ -86,7 +88,10 @@
                       "type": "string",
                       "format": "date"
                     }
-                  }
+                  },
+                  "required": [
+                    "year"
+                  ]
                 },
                 "x-sensitivity": "PERSONAL"
               },
@@ -185,7 +190,8 @@
                             "integer",
                             "null"
                           ],
-                          "pattern": "^-?(?:0|[1-9]\\d*)$"
+                          "pattern": "^-?(?:0|[1-9]\\d*)$",
+                          "default": null
                         },
                         "day": {
                           "description": "日；只知道年或年月時為 null",
@@ -194,7 +200,8 @@
                             "integer",
                             "null"
                           ],
-                          "pattern": "^-?(?:0|[1-9]\\d*)$"
+                          "pattern": "^-?(?:0|[1-9]\\d*)$",
+                          "default": null
                         },
                         "precision": {
                           "description": "精度：YEAR、MONTH 或 DAY",
@@ -209,7 +216,10 @@
                           "type": "string",
                           "format": "date"
                         }
-                      }
+                      },
+                      "required": [
+                        "year"
+                      ]
                     },
                     "to": {
                       "description": "結束日期",
@@ -233,7 +243,8 @@
                             "integer",
                             "null"
                           ],
-                          "pattern": "^-?(?:0|[1-9]\\d*)$"
+                          "pattern": "^-?(?:0|[1-9]\\d*)$",
+                          "default": null
                         },
                         "day": {
                           "description": "日；只知道年或年月時為 null",
@@ -242,7 +253,8 @@
                             "integer",
                             "null"
                           ],
-                          "pattern": "^-?(?:0|[1-9]\\d*)$"
+                          "pattern": "^-?(?:0|[1-9]\\d*)$",
+                          "default": null
                         },
                         "precision": {
                           "description": "精度：YEAR、MONTH 或 DAY",
@@ -258,6 +270,9 @@
                           "format": "date"
                         }
                       },
+                      "required": [
+                        "year"
+                      ],
                       "default": null
                     }
                   },
@@ -422,6 +437,10 @@
                       ],
                       "default": null
                     },
+                    "issuingCountryAmbiguous": {
+                      "description": "發證國無法明確判讀（AMBIGUOUS）；此時不由證件類型推定 TW",
+                      "type": "boolean"
+                    },
                     "country": {
                       "description": "發證國；台灣證件類型隱含 TW",
                       "type": [
@@ -473,7 +492,8 @@
                       "integer",
                       "null"
                     ],
-                    "pattern": "^-?(?:0|[1-9]\\d*)$"
+                    "pattern": "^-?(?:0|[1-9]\\d*)$",
+                    "default": null
                   },
                   "day": {
                     "description": "日；只知道年或年月時為 null",
@@ -482,7 +502,8 @@
                       "integer",
                       "null"
                     ],
-                    "pattern": "^-?(?:0|[1-9]\\d*)$"
+                    "pattern": "^-?(?:0|[1-9]\\d*)$",
+                    "default": null
                   },
                   "precision": {
                     "description": "精度：YEAR、MONTH 或 DAY",
@@ -498,6 +519,9 @@
                     "format": "date"
                   }
                 },
+                "required": [
+                  "year"
+                ],
                 "default": null,
                 "x-sensitivity": "PERSONAL"
               },
@@ -981,6 +1005,19 @@
               "reasonCodes": {
                 "description": "身分判斷的理由碼，第一個是決定的理由",
                 "type": "array",
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "findings": {
+                "description": "比對前視為缺漏的日期（不是真實日期，或晚於分析日）的 finding；沒有時為 null",
+                "type": [
+                  "array",
+                  "null"
+                ],
                 "items": {
                   "type": [
                     "string",

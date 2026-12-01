@@ -42,16 +42,16 @@ public class NativeNameSetTests
         new("list form in kana", true, true, "山田花子/Yamada Hanako", "Yamada Hanako/ヤマダハナコ"),
         new("customer alias equals the list form", true, true, "張文華/Chang Wen-Hua/章文華", "Chang Wen-Hua/章文華"),
         new("two against three characters", true, true, "張文華/Chang Wen-Hua", "Chang Wen-Hua/張華"),
+        new("controlled variant 杰/傑", true, true, "張文傑/Chang Wen-Chieh", "Chang Wen-Chieh/張文杰"),
+        new("controlled variant 启 folds to 啟", true, true, "李啟明/Li Chi-Ming", "Li Chi-Ming/李启明"),
+        new("controlled variant 堃/坤", true, true, "李坤宏/Li Kun-Hung", "Li Kun-Hung/李堃宏"),
+        new("controlled variant 珎/珍", true, true, "王美珍/Wang Mei-Chen", "Wang Mei-Chen/王美珎"),
+        new("controlled variant 敍/敘", true, true, "林敘德/Lin Hsu-Te", "Lin Hsu-Te/林敍德"),
         // The same person, forms equality does not join but the possibly-same list does: silent.
-        new("variant 杰/傑", true, true, "張文傑/Chang Wen-Chieh", "Chang Wen-Chieh/張文杰"),
-        new("simplified 启 folds to 啓, not 啟", true, true, "李啟明/Li Chi-Ming", "Li Chi-Ming/李启明"),
         new("Japanese shinjitai 沢/澤", true, true, "林澤民/Lin Tse-Min", "Lin Tse-Min/林沢民"),
         new("Japanese shinjitai 広/廣", true, true, "廣田一郎/Hirota Ichiro", "Hirota Ichiro/広田一郎"),
-        // The same person, variants in neither table: the signal is wrong (the residual risk).
+        // The same person, a variant in neither table (喆/哲 is kept apart on purpose): the signal is wrong (the residual risk).
         new("variant 喆/哲 in neither table", true, false, "張文哲/Chang Wen-Che", "Chang Wen-Che/張文喆"),
-        new("variant 堃/坤 in neither table", true, false, "李坤宏/Li Kun-Hung", "Li Kun-Hung/李堃宏"),
-        new("variant 珎/珍 in neither table", true, false, "王美珍/Wang Mei-Chen", "Wang Mei-Chen/王美珎"),
-        new("variant 敍/敘 in neither table", true, false, "林敘德/Lin Hsu-Te", "Lin Hsu-Te/林敍德"),
     ];
 
     private static IdentityResult Decide(IEnumerable<string> customer, IEnumerable<string> profile) =>
@@ -72,9 +72,9 @@ public class NativeNameSetTests
     [Fact]
     public void Signals_per_probe()
     {
-        // Every different person is signalled; of the same person only the four pairs neither table joins.
+        // Every different person is signalled; of the same person only the one pair neither table joins.
         Assert.Equal(Probes.Select(x => x.Same ? !x.Folded : true), Probes.Select(x => Run(x).Signal));
-        Assert.Equal((10, 4, 27), (Probes.Count(x => !x.Same), Probes.Count(x => x.Same && !x.Folded), Probes.Count(x => x.Folded)));
+        Assert.Equal((10, 1, 30), (Probes.Count(x => !x.Same), Probes.Count(x => x.Same && !x.Folded), Probes.Count(x => x.Folded)));
     }
 
     [Fact]
@@ -82,12 +82,12 @@ public class NativeNameSetTests
     {
         var runs = Probes.Select(x => (x, r: Run(x))).ToList();
         // Lost PROBABLE_MATCH (row 4 → row 5): rightly the 8 strangers whose romanised names are EXACT (the 2 Wade-Giles /
-        // Pinyin pairs were PARTIAL, row 5, already), wrongly the 4 same-person pairs neither table joins.
-        Assert.Equal((8, 4), (runs.Count(t => !t.x.Same && t.r.ProbableBefore && !t.r.ProbableNow), runs.Count(t => t.x.Same && t.r.ProbableBefore && !t.r.ProbableNow)));
+        // Pinyin pairs were PARTIAL, row 5, already), wrongly the 1 same-person pair neither table joins.
+        Assert.Equal((8, 1), (runs.Count(t => !t.x.Same && t.r.ProbableBefore && !t.r.ProbableNow), runs.Count(t => t.x.Same && t.r.ProbableBefore && !t.r.ProbableNow)));
         // Nothing else moves: no pair gains PROBABLE_MATCH, and nothing is NO_MATCH.
         Assert.Equal(0, runs.Count(t => !t.r.ProbableBefore && t.r.ProbableNow));
-        // What-if the signal concluded NO_MATCH, right / wrong: where a table covers the forms 10 / 0, where neither does 0 / 4.
+        // What-if the signal concluded NO_MATCH, right / wrong: where a table covers the forms 10 / 0, where neither does 0 / 1.
         int Count(bool folded, bool same) => runs.Count(t => t.r.Signal && t.x.Folded == folded && t.x.Same == same);
-        Assert.Equal(((10, 0), (0, 4)), ((Count(true, false), Count(true, true)), (Count(false, false), Count(false, true))));
+        Assert.Equal(((10, 0), (0, 1)), ((Count(true, false), Count(true, true)), (Count(false, false), Count(false, true))));
     }
 }

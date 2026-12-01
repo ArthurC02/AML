@@ -90,12 +90,15 @@ public class AdversarialSetTests
     {
         var rows = Rows.Value;
         var customerIds = rows.Select(r => r.Subject.Document).Where(d => d?.Type == "TW_NATIONAL_ID").Select(d => d!.Number).ToList();
-        Assert.Equal((240, 240), (customerIds.Count, customerIds.Count(SyntheticCaseGenerator.IsValidNationalId)));
+        Assert.Equal((240, 240), (customerIds.Count, customerIds.Count(DocumentNumbers.IsTaiwanNationalId)));
         string ListId(Row r) => r.Outcome.Hit!.Profile.Documents!.Single().Number;
         var others = rows.Where(r => r.Kind is "NUMBER_ONE_OFF" or "NUMBER_TRANSPOSED").ToList();
-        Assert.Equal((30, 30), (others.Count(r => SyntheticCaseGenerator.IsValidNationalId(ListId(r))), others.Count(r => ListId(r) != r.Subject.Document!.Number)));
-        Assert.Equal(0, rows.Where(r => r.Kind == "C_NUMBER_TYPO").Count(r => SyntheticCaseGenerator.IsValidNationalId(ListId(r))));
-        Assert.True(SyntheticCaseGenerator.IsValidNationalId("A123456789"));
+        Assert.Equal((30, 30), (others.Count(r => DocumentNumbers.IsTaiwanNationalId(ListId(r))), others.Count(r => ListId(r) != r.Subject.Document!.Number)));
+        int Differences(Row row) => ListId(row).Zip(row.Subject.Document!.Number).Count(pair => pair.First != pair.Second);
+        Assert.All(others.Where(r => r.Kind == "NUMBER_ONE_OFF"), row => Assert.InRange(Differences(row), 1, 2));
+        Assert.All(others.Where(r => r.Kind == "NUMBER_TRANSPOSED"), row => Assert.Equal(3, Differences(row)));
+        Assert.Equal(0, rows.Where(r => r.Kind == "C_NUMBER_TYPO").Count(r => DocumentNumbers.IsTaiwanNationalId(ListId(r))));
+        Assert.True(DocumentNumbers.IsTaiwanNationalId("A123456789"));
     }
 
     /// <summary>Every pair is read with every checked field right and found as one hit.</summary>
@@ -111,7 +114,7 @@ public class AdversarialSetTests
     [Fact]
     public void Product_today_per_kind()
     {
-        const string Consistent = ReasonCodes.ConsistentAtAvailablePrecision, Unique = ReasonCodes.UniqueIdentifierAgreement,
+        const string Consistent = ReasonCodes.ConsistentAtAvailablePrecision,
             None = ReasonCodes.NoNonPrerequisiteSupport, Partial = ReasonCodes.PartialSupportOnly, DocConflict = ReasonCodes.DocumentIdentityConflict,
             Downgraded = ReasonCodes.FullDobConflict + "+" + ReasonCodes.SourceQualityDowngrade;
         var (m, p, r, n) = (IdentityDecision.Match, IdentityDecision.ProbableMatch, IdentityDecision.Review, IdentityDecision.NoMatch);
@@ -124,7 +127,8 @@ public class AdversarialSetTests
             [("NUMBER_OTHER_TYPE", r, None)] = 15,
             [("NUMBER_OTHER_COUNTRY", r, None)] = 15,
             [("NUMBER_ONE_OFF", r, DocConflict)] = 15,
-            [("NUMBER_TRANSPOSED", r, DocConflict)] = 15,
+            // These are not plain swaps: the generator recomputes the check digit as well.
+            [("NUMBER_TRANSPOSED", n, ReasonCodes.NationalIdConflict)] = 15,
             [("RECYCLED_WITH_DOB_GENDER", r, Downgraded)] = 10,
             [("RECYCLED_BARE", m, DirectDocumentMatch.Reason)] = 10,
             [("RECYCLED_SAME_YEAR", m, DirectDocumentMatch.Reason)] = 10,
@@ -134,9 +138,8 @@ public class AdversarialSetTests
             [("SAME_NAME_DOB_ADDRESS", p, Consistent)] = 15,
             [("SAME_NAME_ADDRESS", r, None)] = 10,
             [("NUMBER_NO_COUNTRY", r, None)] = 10,
-            [("C_NUMBER_TYPO", r, DocConflict)] = 15,
-            [("C_NAME_FORM", m, DirectDocumentMatch.Reason)] = 14,
-            [("C_NAME_FORM", p, Unique)] = 1,
+            [("C_NUMBER_TYPO", p, Consistent)] = 15,
+            [("C_NAME_FORM", m, DirectDocumentMatch.Reason)] = 15,
             [("C_NO_LIST_DOB", m, DirectDocumentMatch.Reason)] = 15,
             [("C_LIST_DOB_YEAR", m, DirectDocumentMatch.Reason)] = 15,
             [("C_PASSPORT_RENEWED", r, DocConflict)] = 15,
@@ -145,21 +148,23 @@ public class AdversarialSetTests
             [("C_NUMBER_NO_COUNTRY", p, Consistent)] = 10,
         }, Rows.Value.GroupBy(x => (x.Kind, x.Outcome.Hit!.Identity.Decision, Code(x.Outcome.Hit.Identity))).ToDictionary(g => g.Key, g => g.Count()));
 
-        // The customer is never NO_MATCH; the only NO_MATCH is the relatives born 3+ years apart.
+        // The customer is never NO_MATCH. The one-off IDs stay in REVIEW; the three-position changes and
+        // the relatives born 3+ years apart are NO_MATCH.
         var hits = Rows.Value.Select(x => x.Outcome).ToList();
-        Assert.Equal((0, 10), (hits.Count(x => x.Truth.SamePerson && x.Hit!.Identity.Decision == n), hits.Count(x => x.Hit!.PairResult == ScreeningAssessment.NoHit)));
+        Assert.Equal(0, Rows.Value.Count(x => x.Kind == "C_NUMBER_TYPO" && x.Outcome.Hit!.Identity.Decision == n));
+        Assert.Equal((0, 25, 105), (hits.Count(x => x.Truth.SamePerson && x.Hit!.Identity.Decision == n),
+            hits.Count(x => x.Hit!.PairResult == ScreeningAssessment.NoHit), hits.Count(x => SyntheticMeasure.IsAutomatic(x.Hit?.PairResult))));
         // PROBABLE_MATCH (REVIEW HIGH outside) for strangers: realistic, same name with an agreeing or tolerated birth date (60);
         // theoretical, same name, birth date and address (15); the recycled passports are the known B′ limit.
         Assert.Equal((60, 15), (Rows.Value.Count(x => x.Realistic && !x.Same && x.Outcome.Hit!.Identity.Decision == p),
             Rows.Value.Count(x => !x.Realistic && x.Outcome.Hit!.Identity.Decision == p)));
         // The name forms: Wade-Giles alone reads EXACT, Pinyin alone the same reading, simplified alone EXACT with
-        // VARIANT_CHARACTERS, except 1 of 5: 杰 for 傑 is not in the folded variant list, so that name is only similar (PARTIAL).
+        // VARIANT_CHARACTERS, 杰 for 傑 included: the pair is in the folded variant list.
         Assert.Equal(new Dictionary<(string, ComparisonStatus, bool), int>
         {
             [("name:wade-giles-only", ComparisonStatus.Exact, false)] = 5,
             [("name:pinyin-only", ComparisonStatus.Partial, false)] = 5,
-            [("name:simplified-only", ComparisonStatus.Exact, true)] = 4,
-            [("name:simplified-only", ComparisonStatus.Partial, false)] = 1,
+            [("name:simplified-only", ComparisonStatus.Exact, true)] = 5,
         }, hits.Where(x => x.Truth.Tags[0] == "adv:C_NAME_FORM").Select(x => (x.Truth.Tags[1], x.Hit!.Identity.Evidence[EvidenceGroup.Name]))
             .GroupBy(x => (x.Item1, x.Item2.Status, x.Item2.Detail == Findings.VariantCharacters)).ToDictionary(g => g.Key, g => g.Count()));
         Assert.Equal(5, hits.Count(x => x.Truth.Tags.Contains("name:pinyin-only") && x.Hit!.Identity.Evidence[EvidenceGroup.Name].Detail == Findings.RomanizationVariant));
@@ -181,7 +186,7 @@ public class AdversarialSetTests
             ["RECYCLED_BARE"] = [10, 10, 10, 0, 0],
             ["RECYCLED_SAME_YEAR"] = [10, 10, 10, 10, 10],
             ["NUMBER_NO_COUNTRY"] = [10, 0, 10, 0, 0],
-            ["C_NAME_FORM"] = [14, 14, 14, 14, 14], // the 杰 name fails the name prerequisite
+            ["C_NAME_FORM"] = [15, 15, 15, 15, 15],
             ["C_NO_LIST_DOB"] = [15, 15, 15, 0, 0],
             ["C_LIST_DOB_YEAR"] = [15, 15, 15, 15, 15],
             ["C_DOB_WITHIN_TWO"] = [15, 15, 15, 0, 15],
@@ -202,7 +207,7 @@ public class AdversarialSetTests
         var realistic = Rows.Value.Where(r => r.Realistic).ToList();
         // The 10 wrong under B and B′∅: another holder of the same passport number, no issuing country on either side; why a
         // missing country must not count as agreement.
-        Assert.Equal(new (int, int)[] { (69, 10), (59, 0), (69, 10), (29, 0), (44, 0) }, AllRules.Select(rule => Totals(realistic, rule)));
+        Assert.Equal(new (int, int)[] { (70, 10), (60, 0), (70, 10), (30, 0), (45, 0) }, AllRules.Select(rule => Totals(realistic, rule)));
         var limit = Rows.Value.Where(r => !r.Realistic).ToList();
         Assert.Equal(new (int, int)[] { (0, 50), (0, 20), (0, 20), (0, 10), (0, 10) }, AllRules.Select(rule => Totals(limit, rule)));
 
@@ -217,11 +222,11 @@ public class AdversarialSetTests
     }
 
     [Fact]
-    public void The_product_matches_the_59_realistic_customers_and_the_20_reissued_number_strangers_at_the_known_limit()
+    public void The_product_matches_the_60_realistic_customers_and_the_20_reissued_number_strangers_at_the_known_limit()
     {
         Assert.All(Rows.Value, row => Assert.Equal(row.Matches(DocumentRule.BPrime), row.Outcome.Hit!.Identity.Decision == IdentityDecision.Match));
         var matches = Rows.Value.Where(r => r.Outcome.Hit!.Identity.Decision == IdentityDecision.Match).ToList();
-        Assert.Equal((59, 0), (matches.Count(r => r.Realistic && r.Same), matches.Count(r => r.Realistic && !r.Same)));
+        Assert.Equal((60, 0), (matches.Count(r => r.Realistic && r.Same), matches.Count(r => r.Realistic && !r.Same)));
         Assert.Equal(new Dictionary<string, int> { ["RECYCLED_BARE"] = 10, ["RECYCLED_SAME_YEAR"] = 10 },
             matches.Where(r => !r.Realistic && !r.Same).GroupBy(r => r.Kind).ToDictionary(g => g.Key, g => g.Count()));
     }

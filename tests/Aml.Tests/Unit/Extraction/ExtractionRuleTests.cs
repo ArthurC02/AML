@@ -31,11 +31,27 @@ public class ExtractionRuleTests
     [InlineData("張文華現年45周歲", 45)]
     [InlineData("Chang Wen-Hua, aged 45, was indicted", 45)]
     [InlineData("the 45-year-old Chang Wen-Hua", 45)]
-    [InlineData("Chang Wen-Hua (45) was indicted", 45)]
+    [InlineData("Chang Wen-Hua, 45 years old, was indicted", 45)]
+    [InlineData("张文华（45岁）涉嫌诈骗", 45)]
+    [InlineData("張文華（1歲）", 1)]
+    [InlineData("張文華（120歲）", 120)]
     [InlineData("王大同、張文華分別為44歲、45歲", 45)]
     [InlineData("張文華與王大同分別44、45歲", 44)]
     public void Stated_ages_in_every_counted_form(string text, int expected) =>
-        Assert.Equal(expected, StatedAges.FindStatedAge(text, ["張文華", "Chang Wen-Hua"]));
+        Assert.Equal(expected, StatedAges.FindStatedAge(text, ["張文華", "张文华", "Chang Wen-Hua"]));
+
+    [Theory]                                // an age needs its unit and lies from 1 to 120; anything else is no age
+    [InlineData("被告張文華(1)涉嫌詐欺遭起訴。")]  // a bare number after a name: a count or a note, not an age
+    [InlineData("被告張文華(0)涉嫌詐欺遭起訴。")]
+    [InlineData("被告張文華(999)涉嫌詐欺遭起訴。")]
+    [InlineData("Chang Wen-Hua (45) was indicted")]
+    [InlineData("張文華（0歲）涉嫌詐欺")]           // below 1
+    [InlineData("張文華（121歲）涉嫌詐欺")]         // above 120
+    [InlineData("張文華（200歲）涉嫌詐欺")]
+    [InlineData("張文華（999歲）涉嫌詐欺")]
+    [InlineData("王大同、張文華分別為44、45")]       // a respectively list without a unit
+    public void Numbers_that_are_not_ages_are_no_stated_age(string text) =>
+        Assert.Null(StatedAges.FindStatedAge(text, ["張文華", "Chang Wen-Hua"]));
 
     [Theory]
     [InlineData("張文華七八十歲")]           // approximation
@@ -110,14 +126,48 @@ public class ExtractionRuleTests
     [InlineData("無國籍")]
     public void Text_with_content_is_a_value(string text) => Assert.Equal(text, SourceValues.NullIfPlaceholder(text));
 
-    [Fact]
-    public void In_a_country_field_NA_is_Namibia_and_other_placeholders_stay_missing()
+    [Theory]
+    [InlineData(" NA ", "", false)]
+    [InlineData("ＮＡ", "", false)]
+    [InlineData("N/A", "", false)]
+    [InlineData("國家: [NA] Not Available", "", false)]
+    [InlineData("NO", "", true)]
+    [InlineData("國家: [XX] Unknown", "", true)]
+    [InlineData("[na] Namibia", "NA", false)]
+    [InlineData("國家：[ＮＯ] Norway", "NO", false)]
+    [InlineData("國籍：日本", "JP", false)]
+    [InlineData("Taiwan, Japan", "TW|JP", false)]
+    [InlineData("ＴＷ／ＪＰ", "TW|JP", false)]
+    [InlineData("台灣, 日本", "TW|JP", false)]
+    // h068 (review 067 problem 4): alpha-2 codes are upper case only; names and alpha-3 ignore case and width.
+    [InlineData("jp", "", true)]
+    [InlineData("in", "", true)]
+    [InlineData("id", "", true)]
+    [InlineData("it", "", true)]
+    [InlineData("is", "", true)]
+    [InlineData("at", "", true)]
+    [InlineData("my", "", true)]
+    [InlineData("mr", "", true)]
+    [InlineData("ＴＷ／ｊｐ", "TW", true)]
+    [InlineData("ｊｐｎ", "JP", false)]
+    [InlineData("japan", "JP", false)]
+    // The whole cell first; a piece is split on a comma only when every part is a country.
+    [InlineData("Korea, Republic of", "KR", false)]
+    [InlineData("Taiwan; Korea, Republic of", "TW|KR", false)]
+    [InlineData("Taiwan，Japan", "TW|JP", false)]
+    [InlineData("Taiwan、Japan", "TW|JP", false)]
+    [InlineData("Taiwan, Atlantis", "", true)]
+    [InlineData("Taiwan, NA", "TW", false)]
+    [InlineData("Taiwan, -", "TW", false)]
+    [InlineData("Taiwan, N/A", "TW", false)]
+    [InlineData("Taiwan, Japan, N/A", "TW|JP", false)]
+    // A bracketed code followed by a different country name is ambiguous.
+    [InlineData("[TW] Japan", "", true)]
+    [InlineData("[TW] Taiwan", "TW", false)]
+    public void Country_cells_keep_only_resolved_values(string raw, string expected, bool ambiguous)
     {
-        Assert.Equal("NA", SourceValues.NullIfPlaceholderCountry(" NA "));
-        Assert.Equal("NA", SourceValues.Country(SourceValues.NullIfPlaceholderCountry("NA")!));
-        Assert.Null(SourceValues.NullIfPlaceholderCountry("N/A"));
-        Assert.Null(SourceValues.NullIfPlaceholderCountry("-"));
-        Assert.Null(SourceValues.NullIfPlaceholder("NA")); // elsewhere NA is still a placeholder
+        var (codes, unclear) = SourceValues.CountryValues(raw);
+        Assert.Equal((expected, ambiguous), (string.Join("|", codes), unclear));
     }
 
     [Theory]

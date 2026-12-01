@@ -102,6 +102,7 @@ public static class SyntheticMeasure
 
     private static string Stage3Reason(IdentityResult id) => id.HardConflict is { } hard
             ? HardConflictGate.ValidatedReasonCodes.Contains(hard) ? $"hard conflict {hard} downgraded (source quality)" : $"pending hard conflict {hard}"
+        : id.Stage3Row is null && id.ReasonCodes.Contains(ReasonCodes.SourceQualityDowngrade) ? "source quality downgrade"
         : id.Stage3Row switch
         {
             Stage3Rows.Conflict => "row 1 conflict " + id.ReasonCodes[0],

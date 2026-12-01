@@ -125,6 +125,178 @@ public class IdentityRuleTests
     }
 
     [Theory]
+    [InlineData("PASSPORT", "A123XXXX89", "A123xxxx89")]
+    [InlineData("PASSPORT", "A123ＯＯＯＯ89", "A123OOOO89")]
+    [InlineData("PASSPORT", "UNKNOWN", "UNKNOWN")]
+    [InlineData("PASSPORT", "1980-05-20", "1980-05-20")]
+    [InlineData("PASSPORT", "1900-01-01", "1900-01-01")]
+    [InlineData("PASSPORT", "ID A123456789", "ID A123456789")]
+    [InlineData("PASSPORT", "ID: A123456789", "ID: A123456789")]
+    [InlineData("PASSPORT", "A123456789 / B987654321", "A123456789 / B987654321")]
+    [InlineData("PASSPORT", "É12345678", "E12345678")]
+    [InlineData("PASSPORT", "****", "????")]
+    [InlineData("PASSPORT", "A123○○○○89", "A123○○○○89")]
+    [InlineData("PASSPORT", "///", "...")]
+    [InlineData("PASSPORT", "00000000", "00000000")]
+    [InlineData("PASSPORT", "ID - P00123456", "ID - P00123456")]
+    // h068 (review 067 problem 5): a run of three of the same X or O in any case or width, a date with separators, a label
+    // word followed by white space.
+    [InlineData("PASSPORT", "Pooo12345", "PＯＯＯ12345")]
+    [InlineData("PASSPORT", "PAXXX1234", "PAxxx1234")]
+    [InlineData("PASSPORT", "1980/05/20", "1980/05/20")]
+    [InlineData("PASSPORT", "1980.05.20", "1980.05.20")]
+    [InlineData("PASSPORT", "1980-05", "1980-05")]
+    [InlineData("PASSPORT", "069/05/20", "069/05/20")]
+    [InlineData("PASSPORT", "NO. 1234567", "NO. 1234567")]
+    [InlineData("PASSPORT", "NO 1234567", "NO 1234567")]
+    [InlineData("PASSPORT", "PASSPORT P00123456", "PASSPORT P00123456")]
+    [InlineData("PASSPORT", "DOB 19800520", "DOB 19800520")]
+    // h068 review: other label words before a space, unmistakable ones before - or ., NO. before a digit.
+    [InlineData("PASSPORT", "DOC P00123456", "DOC P00123456")]
+    [InlineData("PASSPORT", "DOCUMENT P00123456", "DOCUMENT P00123456")]
+    [InlineData("PASSPORT", "NUMBER P00123456", "NUMBER P00123456")]
+    [InlineData("PASSPORT", "PASSPORT-P00123456", "PASSPORT-P00123456")]
+    [InlineData("PASSPORT", "DOC-P00123456", "DOC-P00123456")]
+    [InlineData("PASSPORT", "DOCUMENT-P00123456", "DOCUMENT-P00123456")]
+    [InlineData("PASSPORT", "NUMBER.P00123456", "NUMBER.P00123456")]
+    [InlineData("PASSPORT", "DOB-19800520", "DOB-19800520")]
+    [InlineData("PASSPORT", "NO.1234567", "NO.1234567")]
+    [InlineData("PASSPORT", "P00123456-P00987654", "P00123456-P00987654")]
+    [InlineData("PASSPORT", "N/A", "NULL")]
+    [InlineData("TW_NATIONAL_ID", "A123456788", "A123456788")]
+    public void Invalid_document_numbers_neither_match_nor_downgrade_a_real_dob_conflict(string type, string number, string candidate)
+    {
+        var s = Subject("張文華") with { Document = new(type, number, "TW") };
+        var p = Profile("張文華") with { Documents = [new(type, candidate, "TW")] };
+        var identity = IdentityDecisionPolicy.Decide(s, p);
+        Assert.False(EvidenceBuilder.AreComparable(s.Document, p.Documents[0]));
+        Assert.Equal((SubjectMissing, Strength.None, IdentityDecision.Review),
+            (identity.Evidence[EvidenceGroup.Document].Status, identity.Evidence[EvidenceGroup.Document].Strength, identity.Decision));
+        var conflict = IdentityDecisionPolicy.Decide(s, p with { DatesOfBirth = [new PartialDate(1950, 3, 12)] });
+        Assert.Equal(IdentityDecision.NoMatch, conflict.Decision);
+        Assert.Equal([ReasonCodes.FullDobConflict], conflict.ReasonCodes);
+    }
+
+    // A Profile finding that only says a value is absent (a gender or document number that is not a value) is no source
+    // quality concern: beside a validated hard conflict the pair stays NO_MATCH (h068, review 067 problem 8). Control: an
+    // unparseable Profile birth date downgrades it.
+    [Theory]
+    [InlineData("UNPARSEABLE:性別", IdentityDecision.NoMatch)]
+    [InlineData("UNPARSEABLE:證件號碼", IdentityDecision.NoMatch)]
+    [InlineData("UNPARSEABLE:Date of Birth", IdentityDecision.Review)]
+    public void An_absent_value_finding_does_not_downgrade_a_validated_hard_conflict(string finding, IdentityDecision decision)
+    {
+        var identity = IdentityDecisionPolicy.Decide(Subject("張文華", new PartialDate(1980, 5, 20)),
+            Profile("張文華") with { DatesOfBirth = [new PartialDate(1950, 3, 12)], Findings = [finding] });
+        Assert.Equal((decision, ReasonCodes.FullDobConflict), (identity.Decision, identity.HardConflict));
+    }
+
+    // 1970-01-01 is a real date (h064 ruling 2): a customer born on it against a Profile born 1995 is a full DOB conflict.
+    [Fact]
+    public void A_customer_born_on_1_january_1970_is_compared_as_a_real_date()
+    {
+        var identity = IdentityDecisionPolicy.Decide(Subject("張文華", PartialDate.Parse("1970-01-01")),
+            Profile("張文華") with { DatesOfBirth = [new PartialDate(1995, 5, 20)] });
+        Assert.Equal((IdentityDecision.NoMatch, ReasonCodes.FullDobConflict), (identity.Decision, identity.HardConflict));
+    }
+
+    // A real document number is kept (h068, review 067 problem 5): the same number on both sides is a direct document match.
+    [Theory]
+    [InlineData("A123456(A)")]       // a check letter in brackets
+    [InlineData("A123456(0)")]
+    [InlineData("AB 1234567")]       // a two-letter series and a space
+    [InlineData("HK 123456")]
+    [InlineData("NO-1234567")]
+    [InlineData("ID-1234567")]
+    [InlineData("ID-P00123456")]
+    [InlineData("AXOX12345")]        // a mixed run of X and O is no mask
+    [InlineData("19850615")]         // eight bare digits are a number
+    public void Real_document_numbers_are_kept(string number)
+    {
+        var doc = new Document("PASSPORT", number, "TW");
+        var identity = IdentityDecisionPolicy.Decide(Subject("張文華") with { Document = doc }, Profile("張文華") with { Documents = [doc] });
+        Assert.Equal((Exact, IdentityDecision.Match), (identity.Evidence[EvidenceGroup.Document].Status, identity.Decision));
+    }
+
+    [Theory]
+    [InlineData("UNKNOWN", "TW")]
+    [InlineData("N/A", "TW")]
+    [InlineData("-", "TW")]
+    [InlineData("無", "TW")]
+    [InlineData("REGISTRATION_NUMBER", "TW")]
+    [InlineData("PASSPORT", "N/A")]
+    [InlineData("PASSPORT", "UNKNOWN")]
+    [InlineData("PASSPORT", "-")]
+    [InlineData("PASSPORT", "XX")]
+    [InlineData("PASSPORT", "no")]   // lower-case alpha-2 is no code
+    [InlineData("PASSPORT", "in")]
+    [InlineData("PASSPORT", "[TW] Japan")]   // a code and a different country name
+    public void Unstated_or_inapplicable_document_metadata_does_not_agree(string type, string country)
+    {
+        var doc = new Document(type, "P00123456", country);
+        var identity = IdentityDecisionPolicy.Decide(Subject("張文華") with { Document = doc }, Profile("張文華") with { Documents = [doc] });
+        Assert.Equal((Strength.None, IdentityDecision.Review), (identity.Evidence[EvidenceGroup.Document].Strength, identity.Decision));
+    }
+
+    [Theory]
+    [InlineData("P00123456", Exact, IdentityDecision.Match)]
+    [InlineData("P00654321", Conflict, IdentityDecision.Review)]
+    public void Real_document_metadata_is_compared_trimmed_and_without_regard_to_case(string number, ComparisonStatus status, IdentityDecision decision)
+    {
+        var s = Subject("張文華") with { Document = new("PASSPORT", "Ｐ００１２３４５６", "TW") };
+        var p = Profile("張文華") with { Documents = [new(" passport ", number, " TW ")] };
+        var identity = IdentityDecisionPolicy.Decide(s, p);
+        Assert.Equal((status, decision), (identity.Evidence[EvidenceGroup.Document].Status, identity.Decision));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("N/A")]
+    [InlineData("UNKNOWN")]
+    [InlineData("na")]   // lower-case alpha-2 is no code
+    [InlineData("in")]
+    public void Direct_record_country_non_values_are_missing_not_agreement(string raw)
+    {
+        var identity = IdentityDecisionPolicy.Decide(Subject("張文華") with { Nationalities = [raw] }, Profile("張文華") with { Citizenship = [raw] });
+        Assert.Equal(SubjectMissing, identity.Evidence[EvidenceGroup.Nationality].Status);
+    }
+
+    // On a typed record an exact upper-case ISO alpha-2 code is that country (h068, review 067 problem 4): NO is Norway, NA
+    // Namibia, for a document's issuing country and for nationality, also after a CaseJson round trip.
+    [Theory]
+    [InlineData("NO", "NO", Exact, IdentityDecision.Match)]
+    [InlineData("NA", "NA", Exact, IdentityDecision.Match)]
+    [InlineData("NO", "NA", Conflict, IdentityDecision.Review)]
+    public void A_typed_alpha_2_code_is_its_country(string subjectCountry, string profileCountry, ComparisonStatus nationality, IdentityDecision decision)
+    {
+        var s = Subject("張文華") with { Nationalities = [subjectCountry], Document = new("PASSPORT", "P00123456", subjectCountry) };
+        var p = Profile("張文華") with { Citizenship = [profileCountry], Documents = [new("PASSPORT", "P00123456", profileCountry)] };
+        foreach (var (subject, profile) in new[] { (s, p), (RoundTrip(s), RoundTrip(p)) })
+        {
+            var identity = IdentityDecisionPolicy.Decide(subject, profile);
+            Assert.Equal((nationality, decision), (identity.Evidence[EvidenceGroup.Nationality].Status, identity.Decision));
+        }
+    }
+
+    // An issuing country read as ambiguous is no country, and a TW_ type does not make it Taiwan, also after a round trip.
+    [Fact]
+    public void An_ambiguous_issuing_country_stays_ambiguous_through_a_round_trip()
+    {
+        var s = Subject("張文華") with { Document = new("TW_NATIONAL_ID", "A123456789") { IssuingCountryAmbiguous = true } };
+        var p = Profile("張文華") with { Documents = [new("TW_NATIONAL_ID", "A123456789", "TW")] };
+        foreach (var subject in new[] { s, RoundTrip(s) })
+        {
+            Assert.True(subject.Document!.IssuingCountryAmbiguous);
+            var identity = IdentityDecisionPolicy.Decide(subject, p);
+            Assert.Equal((SubjectMissing, IdentityDecision.Review), (identity.Evidence[EvidenceGroup.Document].Status, identity.Decision));
+        }
+        Assert.False(RoundTrip(s with { Document = new("TW_NATIONAL_ID", "A123456789") }).Document!.IssuingCountryAmbiguous);
+    }
+
+    private static T RoundTrip<T>(T value) =>
+        System.Text.Json.JsonSerializer.Deserialize<T>(System.Text.Json.JsonSerializer.Serialize(value, CaseJson.Options), CaseJson.Options)!;
+
+    [Theory]
     [InlineData("subject document absent", IdentityDecision.Review, Stage3Rows.NoSupport)]
     [InlineData("list document absent", IdentityDecision.Review, Stage3Rows.NoSupport)]
     [InlineData("number differs", IdentityDecision.Review, Stage3Rows.Conflict)]
@@ -136,27 +308,30 @@ public class IdentityRuleTests
     [InlineData("name disagrees", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier)]
     [InlineData("native name differs", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier)]
     [InlineData("evidence conflicts", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier)]
-    [InlineData("pending hard conflict", IdentityDecision.Review, null, ReasonCodes.DeathBeforeCustomerBirth)]
+    [InlineData("pending impossible role", IdentityDecision.Review, null, ReasonCodes.ImpossibleRoleAtReportedEvent)]
+    [InlineData("validated hard conflict downgraded by the agreeing document", IdentityDecision.Review, null, ReasonCodes.DeathBeforeCustomerBirth, ReasonCodes.SourceQualityDowngrade)]
+    [InlineData("not deceased with death within tolerance", IdentityDecision.Review, null, null, ReasonCodes.SourceQualityDowngrade)]
+    [InlineData("contradictory Profile national IDs beside an agreeing passport", IdentityDecision.Review, null, null, ReasonCodes.SourceQualityDowngrade)]
     [InlineData("downgraded hard conflict", IdentityDecision.Review, null, ReasonCodes.FullDobConflict, ReasonCodes.SourceQualityDowngrade)]
     [InlineData("not a Person record", IdentityDecision.Review, null)]
     [InlineData("model-read person", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier)]
     [InlineData("entity subject", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier)]
-    [InlineData("number masked on one side", IdentityDecision.Review, Stage3Rows.Conflict)]
-    [InlineData("number masked on both sides", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier)]
-    [InlineData("number masked with another mark on both sides", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier)]
-    [InlineData("number masked with another mark beside the shorter number", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier)]
-    [InlineData("number one repeated character", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier)]
-    [InlineData("number shorter than four", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier)]
-    [InlineData("type null on both sides", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier)]
-    [InlineData("type blank on both sides", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier)]
-    [InlineData("issuing country blank on both sides", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier)]
+    [InlineData("number masked on one side", IdentityDecision.Review, Stage3Rows.NoSupport)]
+    [InlineData("number masked on both sides", IdentityDecision.Review, Stage3Rows.NoSupport)]
+    [InlineData("number masked with another mark on both sides", IdentityDecision.Review, Stage3Rows.NoSupport)]
+    [InlineData("number masked with another mark beside the shorter number", IdentityDecision.Review, Stage3Rows.NoSupport)]
+    [InlineData("number one repeated character", IdentityDecision.Review, Stage3Rows.NoSupport)]
+    [InlineData("number shorter than four", IdentityDecision.Review, Stage3Rows.NoSupport)]
+    [InlineData("type null on both sides", IdentityDecision.Review, Stage3Rows.NoSupport)]
+    [InlineData("type blank on both sides", IdentityDecision.Review, Stage3Rows.NoSupport)]
+    [InlineData("issuing country blank on both sides", IdentityDecision.Review, Stage3Rows.NoSupport)]
     [InlineData("death before account opening", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier, null, ReasonCodes.DeathBeforeAccountOpening)]
     [InlineData("notes state a far birth date", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier, null, ReasonCodes.NotesBirthDateConflict)]
     [InlineData("news birth date differs from an agreeing Profile DOB", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier, null, ReasonCodes.NewsBirthDateDifference)]
     [InlineData("news gender differs from an agreeing Profile gender", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier, null, ReasonCodes.NewsGenderDifference)]
     [InlineData("stated age differs", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier, null, ReasonCodes.AgeDifferenceAtReport)]
     [InlineData("a Direction.Conflict group: news gender without a Profile gender", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier, null, ReasonCodes.NewsGenderDifference)]
-    public void A_blocked_direct_match_keeps_the_old_identity_decision(string blocker, IdentityDecision decision, int? row,
+    public void A_blocked_direct_match_uses_the_remaining_identity_evidence(string blocker, IdentityDecision decision, int? row,
         string? hardConflict = null, string? additionalReason = null)
     {
         var doc = new Document("PASSPORT", "P00123456", "TW");
@@ -193,7 +368,10 @@ public class IdentityRuleTests
             "name disagrees" => (s, p with { Names = ["林美玲"] }),
             "native name differs" => (s, p with { Names = ["章文華", "Chang Wen-Hua"] }),
             "evidence conflicts" => (s, p with { Citizenship = ["JP"] }),
-            "pending hard conflict" => (s, p with { DateOfDeath = new PartialDate(1970) }),
+            "pending impossible role" => (s, p with { Roles = [new ProfileRole("董事", "宏遠投資股份有限公司", new PartialDate(1997, 1))] }),
+            "validated hard conflict downgraded by the agreeing document" => (s, p with { DateOfDeath = new PartialDate(1970) }),
+            "not deceased with death within tolerance" => (s, p with { DateOfDeath = new PartialDate(1979, 1, 1), Deceased = false }),
+            "contradictory Profile national IDs beside an agreeing passport" => (s, p with { Documents = [doc, NationalId, NationalId with { Number = "A124556788" }] }),
             "downgraded hard conflict" => (s, p with { DatesOfBirth = [new PartialDate(1975, 5, 20)] }),
             "not a Person record" => (s, p with { RecordType = "Company" }),
             "model-read person" => (s, p with { Findings = [PageCandidates.ModelRead] }),
@@ -265,8 +443,8 @@ public class IdentityRuleTests
     [Fact]
     public void Different_number_for_the_same_key_is_a_conflict_and_other_documents_are_not_comparable()
     {
-        var conflict = IdentityDecisionPolicy.Decide(Subject("張文華") with { Document = NationalId },
-            Profile("張文華") with { Documents = [new("TW_NATIONAL_ID", "A223456788", "TW")] });
+        var conflict = IdentityDecisionPolicy.Decide(Subject("張文華") with { Document = new("PASSPORT", "P00123456", "TW") },
+            Profile("張文華") with { Documents = [new("PASSPORT", "P00654321", "TW")] });
         Assert.Equal((1, IdentityDecision.Review), (conflict.Stage3Row, conflict.Decision));
         Assert.Equal(ReasonCodes.DocumentIdentityConflict, conflict.ReasonCodes[0]);
 
@@ -278,8 +456,8 @@ public class IdentityRuleTests
     [Fact]
     public void A_dob_conflict_closes_the_pair_in_stage_1_before_a_document_conflict_reaches_row_1()
     {
-        var r = IdentityDecisionPolicy.Decide(Subject("張文華") with { Document = NationalId }, Profile("張文華") with
-        { DatesOfBirth = [new PartialDate(1982, 5, 21)], Documents = [new("TW_NATIONAL_ID", "A223456788", "TW")] });
+        var r = IdentityDecisionPolicy.Decide(Subject("張文華") with { Document = new("PASSPORT", "P00123456", "TW") }, Profile("張文華") with
+        { DatesOfBirth = [new PartialDate(1982, 5, 21)], Documents = [new("PASSPORT", "P00654321", "TW")] });
         Assert.Equal(((int?)null, IdentityDecision.NoMatch, ReasonCodes.FullDobConflict), (r.Stage3Row, r.Decision, r.HardConflict));
 
         // An agreeing document is UNIQUE support: the same DOB conflict is kept in REVIEW (SOURCE_QUALITY_DOWNGRADE).
@@ -402,13 +580,180 @@ public class IdentityRuleTests
         var role = IdentityDecisionPolicy.Decide(Subject("張文華"), Profile("張文華") with
         { Roles = [new ProfileRole("董事", "宏遠投資股份有限公司", new PartialDate(1997, 1))] });
         Assert.Equal((ReasonCodes.ImpossibleRoleAtReportedEvent, IdentityDecision.Review), (role.HardConflict, role.Decision));
-
-        var death = IdentityDecisionPolicy.Decide(Subject("張文華"), Profile("張文華") with { DateOfDeath = new PartialDate(1979) });
-        Assert.Equal((ReasonCodes.DeathBeforeCustomerBirth, IdentityDecision.Review), (death.HardConflict, death.Decision));
-
-        var sameYear = IdentityDecisionPolicy.Decide(Subject("張文華"), Profile("張文華") with { DateOfDeath = new PartialDate(1980) });
-        Assert.Null(sameYear.HardConflict); // precision too coarse to say death came first
         Assert.True(HardConflictGate.Before(new PartialDate(1980, 4), new PartialDate(1980, 5, 20)));
+    }
+
+    // The customer is born 1980-05-20. TW_NATIONAL_ID implies Taiwan when the country is absent.
+    [Theory]
+    [InlineData("death 1970, customer born 1980", IdentityDecision.NoMatch, ReasonCodes.DeathBeforeCustomerBirth, null)]
+    [InlineData("death exactly two years before birth", IdentityDecision.Review, null, Stage3Rows.NoSupport)]
+    [InlineData("death two years and one day before birth", IdentityDecision.NoMatch, ReasonCodes.DeathBeforeCustomerBirth, null)]
+    [InlineData("death year and birth year one apart", IdentityDecision.Review, null, Stage3Rows.NoSupport)]
+    [InlineData("death year and birth year two apart", IdentityDecision.Review, null, Stage3Rows.NoSupport)]
+    [InlineData("death year and birth year three apart", IdentityDecision.NoMatch, ReasonCodes.DeathBeforeCustomerBirth, null)]
+    [InlineData("death in the birth year, year only", IdentityDecision.Review, null, Stage3Rows.NoSupport)]
+    [InlineData("death in the birth month, day missing", IdentityDecision.Review, null, Stage3Rows.NoSupport)]
+    [InlineData("death before account opening, after birth", IdentityDecision.Review, null, Stage3Rows.NoSupport)]
+    [InlineData("death before birth, entity subject", IdentityDecision.Review, null, Stage3Rows.NoSupport)]
+    [InlineData("death before birth, unparseable Profile value", IdentityDecision.Review, ReasonCodes.DeathBeforeCustomerBirth, null)]
+    [InlineData("death before the Profile's own birth date", IdentityDecision.Review, ReasonCodes.DeathBeforeCustomerBirth, null)]
+    [InlineData("death before birth, Profile marked not deceased", IdentityDecision.Review, ReasonCodes.DeathBeforeCustomerBirth, null)]
+    [InlineData("death before birth, scattered Profile DOBs", IdentityDecision.Review, ReasonCodes.DeathBeforeCustomerBirth, null)]
+    [InlineData("customer born in the death year, year only", IdentityDecision.Review, null, Stage3Rows.NoSupport)]
+    [InlineData("national IDs differ", IdentityDecision.NoMatch, ReasonCodes.NationalIdConflict, null)]
+    [InlineData("national IDs differ, no customer DOB", IdentityDecision.NoMatch, ReasonCodes.NationalIdConflict, null)]
+    [InlineData("national IDs differ, full DOB agrees", IdentityDecision.Review, ReasonCodes.NationalIdConflict, null)]
+    [InlineData("national IDs differ, DOB conflicts first", IdentityDecision.NoMatch, ReasonCodes.DobConflict, null)]
+    [InlineData("Profile national ID masked", IdentityDecision.Review, null, Stage3Rows.NoSupport)]
+    [InlineData("masked Profile national ID beside a different one", IdentityDecision.Review, null, Stage3Rows.Conflict)]
+    [InlineData("customer national ID masked", IdentityDecision.Review, null, Stage3Rows.NoSupport)]
+    [InlineData("Profile national ID a placeholder", IdentityDecision.Review, null, Stage3Rows.NoSupport)]
+    [InlineData("national IDs shorter than four", IdentityDecision.Review, null, Stage3Rows.NoSupport)]
+    [InlineData("Profile national ID one repeated character", IdentityDecision.Review, null, Stage3Rows.NoSupport)]
+    [InlineData("passport numbers differ", IdentityDecision.Review, null, Stage3Rows.Conflict)]
+    [InlineData("national IDs differ, customer country missing", IdentityDecision.NoMatch, ReasonCodes.NationalIdConflict, null)]
+    [InlineData("national IDs differ, Profile country missing", IdentityDecision.NoMatch, ReasonCodes.NationalIdConflict, null)]
+    [InlineData("customer national ID stated another country", IdentityDecision.Review, null, Stage3Rows.NoSupport)]
+    [InlineData("Profile national ID stated another country", IdentityDecision.Review, null, Stage3Rows.NoSupport)]
+    [InlineData("customer national ID wrong check digit", IdentityDecision.Review, null, Stage3Rows.NoSupport)]
+    [InlineData("Profile national ID wrong check digit", IdentityDecision.Review, null, Stage3Rows.NoSupport)]
+    [InlineData("mistyped Profile national ID beside a different valid one", IdentityDecision.Review, null, Stage3Rows.Conflict)]
+    [InlineData("national IDs differ, entity subject", IdentityDecision.Review, null, Stage3Rows.Conflict)]
+    public void Death_before_birth_and_a_different_national_id_conclude_no_match(string variant, IdentityDecision decision, string? hardConflict, int? row)
+    {
+        var id = new Document("TW_NATIONAL_ID", "A123456789", "TW");
+        var other = id with { Number = "A124556788" }; // valid, exactly three different positions
+        var s = Subject("張文華");
+        var p = Profile("張文華");
+        (s, p) = variant switch
+        {
+            "death 1970, customer born 1980" => (s, p with { DateOfDeath = new PartialDate(1970) }),
+            "death exactly two years before birth" => (s, p with { DateOfDeath = new PartialDate(1978, 5, 20) }),
+            "death two years and one day before birth" => (s, p with { DateOfDeath = new PartialDate(1978, 5, 19) }),
+            "death year and birth year one apart" => (s with { DateOfBirth = new PartialDate(1980) }, p with { DateOfDeath = new PartialDate(1979) }),
+            "death year and birth year two apart" => (s with { DateOfBirth = new PartialDate(1980) }, p with { DateOfDeath = new PartialDate(1978) }),
+            "death year and birth year three apart" => (s with { DateOfBirth = new PartialDate(1980) }, p with { DateOfDeath = new PartialDate(1977) }),
+            "death in the birth year, year only" => (s, p with { DateOfDeath = new PartialDate(1980) }),
+            "death in the birth month, day missing" => (s, p with { DateOfDeath = new PartialDate(1980, 5) }),
+            "death before account opening, after birth" => (s with { AccountOpenedOn = new PartialDate(2020, 1, 1) }, p with { DateOfDeath = new PartialDate(2010, 1, 1) }),
+            "death before birth, entity subject" => (s with { PartyType = "法人" }, p with { DateOfDeath = new PartialDate(1970) }),
+            "death before birth, unparseable Profile value" => (s, p with { DateOfDeath = new PartialDate(1970), Findings = [Findings.Unparseable + ":Date of Birth"] }),
+            "death before the Profile's own birth date" => (s, p with { DateOfDeath = new PartialDate(1970), DatesOfBirth = [new PartialDate(1980)] }),
+            "death before birth, Profile marked not deceased" => (s, p with { DateOfDeath = new PartialDate(1970), Deceased = false }),
+            "death before birth, scattered Profile DOBs" => (s, p with { DateOfDeath = new PartialDate(1970), DatesOfBirth = [new PartialDate(1950), new PartialDate(1960)] }),
+            "customer born in the death year, year only" => (s with { DateOfBirth = new PartialDate(1980) }, p with { DateOfDeath = new PartialDate(1980, 3, 1) }),
+            "national IDs differ" => (s with { Document = id }, p with { Documents = [other] }),
+            "national IDs differ, no customer DOB" => (s with { Document = id, DateOfBirth = null }, p with { Documents = [other] }),
+            "national IDs differ, full DOB agrees" => (s with { Document = id }, p with { Documents = [other], DatesOfBirth = [new PartialDate(1980, 5, 20)] }),
+            "national IDs differ, DOB conflicts first" => (s with { Document = id }, p with { Documents = [other], DatesOfBirth = [new PartialDate(1960)] }),
+            "Profile national ID masked" => (s with { Document = id }, p with { Documents = [id with { Number = "A123***89" }] }),
+            "masked Profile national ID beside a different one" => (s with { Document = id }, p with { Documents = [other, id with { Number = "A123***89" }] }),
+            "customer national ID masked" => (s with { Document = id with { Number = "A123***89" } }, p with { Documents = [other] }),
+            "Profile national ID a placeholder" => (s with { Document = id }, p with { Documents = [id with { Number = "N/A" }] }),
+            "national IDs shorter than four" => (s with { Document = id with { Number = "A12" } }, p with { Documents = [id with { Number = "B23" }] }),
+            "Profile national ID one repeated character" => (s with { Document = id }, p with { Documents = [id with { Number = "111111111" }] }),
+            "passport numbers differ" => (s with { Document = new Document("PASSPORT", "P00123456", "TW") }, p with { Documents = [new Document("PASSPORT", "P00654321", "TW")] }),
+            "national IDs differ, customer country missing" => (s with { Document = id with { IssuingCountry = null } }, p with { Documents = [other] }),
+            "national IDs differ, Profile country missing" => (s with { Document = id }, p with { Documents = [other with { IssuingCountry = null }] }),
+            "customer national ID stated another country" => (s with { Document = id with { IssuingCountry = "JP" } }, p with { Documents = [other] }),
+            "Profile national ID stated another country" => (s with { Document = id }, p with { Documents = [other with { IssuingCountry = "JP" }] }),
+            "customer national ID wrong check digit" => (s with { Document = id with { Number = "A123456788" } }, p with { Documents = [other] }),
+            "Profile national ID wrong check digit" => (s with { Document = id }, p with { Documents = [id with { Number = "A123456788" }] }),
+            "mistyped Profile national ID beside a different valid one" => (s with { Document = id }, p with { Documents = [other, id with { Number = "A123456788" }] }),
+            "national IDs differ, entity subject" => (s with { Document = id, PartyType = "法人" }, p with { Documents = [other] }),
+            _ => throw new ArgumentOutOfRangeException(nameof(variant), variant, null),
+        };
+        var r = IdentityDecisionPolicy.Decide(s, p);
+        Assert.Equal((decision, hardConflict, row), (r.Decision, r.HardConflict, r.Stage3Row));
+        var downgraded = variant is "national IDs differ, full DOB agrees" or "death before birth, unparseable Profile value" or
+            "death before the Profile's own birth date" or "death before birth, Profile marked not deceased" or "death before birth, scattered Profile DOBs";
+        if (hardConflict is not null) Assert.Equal(downgraded ? [hardConflict, ReasonCodes.SourceQualityDowngrade] : [hardConflict], r.ReasonCodes);
+        if (hardConflict == ReasonCodes.NationalIdConflict)
+            Assert.Equal((Direction.Conflict, ReasonCodes.NationalIdConflict), (r.Evidence[EvidenceGroup.Document].Direction, r.Evidence[EvidenceGroup.Document].Detail));
+        if (row == Stage3Rows.Conflict) Assert.Equal(ReasonCodes.DocumentIdentityConflict, r.ReasonCodes[0]);
+        Assert.DoesNotContain(r.ReasonCodes, c => c == ReasonCodes.DocumentIdentityConflict && hardConflict == ReasonCodes.NationalIdConflict);
+    }
+
+    [Theory]
+    [InlineData("A123656789")]
+    [InlineData("A128456789")]
+    [InlineData("A123406789")]
+    [InlineData("A123456289")]
+    [InlineData("M123456789")]
+    [InlineData("A123456798")]
+    [InlineData("A129456783")]
+    [InlineData("B123456780")]
+    public void Valid_national_IDs_with_one_or_two_differences_stay_a_pending_document_conflict(string other)
+    {
+        Assert.True(DocumentNumbers.IsTaiwanNationalId(other));
+        var result = IdentityDecisionPolicy.Decide(Subject("張文華") with { Document = NationalId },
+            Profile("張文華") with { Documents = [NationalId with { Number = other }] });
+        Assert.Equal((IdentityDecision.Review, null, Stage3Rows.Conflict), (result.Decision, result.HardConflict, result.Stage3Row));
+        Assert.Equal([ReasonCodes.DocumentIdentityConflict], result.ReasonCodes);
+    }
+
+    [Theory]
+    [InlineData(false, "B123456780", "Ａ１２３４５６７８９")]
+    [InlineData(true, "B123456780", "Ａ１２３４５６７８９")]
+    [InlineData(false, "A124556788", "a123456789.")]
+    [InlineData(true, "A124556788", "a123456789.")]
+    public void Customer_national_ID_in_another_Profile_field_prevents_a_conflict_but_is_not_document_support(bool inOtherIdentifiers, string other, string alternateKey)
+    {
+        var profile = Profile("張文華") with { Documents = [NationalId with { Number = other }] };
+        profile = inOtherIdentifiers
+            ? profile with { OtherIdentifiers = [new("National ID", alternateKey)] }
+            : profile with { Documents = [.. profile.Documents!, new("ID CARD", alternateKey, "TW")] };
+        var subject = Subject("張文華") with { Document = NationalId };
+        var result = IdentityDecisionPolicy.Decide(subject, profile);
+        Assert.Equal((IdentityDecision.Review, null, Stage3Rows.NoSupport), (result.Decision, result.HardConflict, result.Stage3Row));
+        Assert.Equal((Uncertain, Direction.Neutral, Strength.None),
+            (result.Evidence[EvidenceGroup.Document].Status, result.Evidence[EvidenceGroup.Document].Direction, result.Evidence[EvidenceGroup.Document].Strength));
+        Assert.DoesNotContain(IdentityDecisionPolicy.Contrast(result, subject, profile, []),
+            c => c is { Field: EvidenceGroup.Document, Assumption: Assumption.Conflict });
+    }
+
+    [Theory]
+    [InlineData("two distinct far Profile IDs", ReasonCodes.NationalIdConflict, null)]
+    [InlineData("two distinct close Profile IDs", null, Stage3Rows.Conflict)]
+    [InlineData("two Profile IDs, one equal", null, null)]
+    [InlineData("Profile gender digit disagrees", ReasonCodes.NationalIdConflict, null)]
+    [InlineData("Profile gender digit disagrees on a close ID", null, Stage3Rows.Conflict)]
+    [InlineData("customer gender digit disagrees", ReasonCodes.NationalIdConflict, null)]
+    [InlineData("customer gender digit disagrees, Profile has no ID", null, null)]
+    public void Contradictory_national_ID_data_is_held_for_review(string variant, string? hard, int? row)
+    {
+        var subject = Subject("張文華") with { Document = NationalId };
+        var profile = Profile("張文華");
+        var far = NationalId with { Number = "A124556788" };
+        (subject, profile) = variant switch
+        {
+            "two distinct far Profile IDs" => (subject, profile with { Documents = [far, NationalId with { Number = "C156456782" }] }),
+            "two distinct close Profile IDs" => (subject, profile with { Documents = [NationalId with { Number = "B123456780" }, NationalId with { Number = "C123456781" }] }),
+            "two Profile IDs, one equal" => (subject, profile with { Documents = [far, NationalId] }),
+            "Profile gender digit disagrees" => (subject, profile with { Documents = [NationalId with { Number = "A224456785" }] }),
+            "Profile gender digit disagrees on a close ID" => (subject, profile with { Documents = [NationalId with { Number = "A223456781" }] }),
+            "customer gender digit disagrees" => (subject with { Document = NationalId with { Number = "A224456785" } }, profile with { Documents = [NationalId] }),
+            "customer gender digit disagrees, Profile has no ID" => (subject with { Document = NationalId with { Number = "A224456785" } }, profile),
+            _ => throw new ArgumentOutOfRangeException(nameof(variant), variant, null),
+        };
+        var result = IdentityDecisionPolicy.Decide(subject, profile);
+        Assert.Equal((IdentityDecision.Review, hard, row), (result.Decision, result.HardConflict, result.Stage3Row));
+        Assert.Equal(hard is not null ? [hard, ReasonCodes.SourceQualityDowngrade]
+            : row is not null ? [ReasonCodes.DocumentIdentityConflict, ReasonCodes.SourceQualityDowngrade]
+            : new[] { ReasonCodes.SourceQualityDowngrade }, result.ReasonCodes);
+    }
+
+    [Theory]
+    [InlineData("A124556788#")]
+    [InlineData("AC12345678")]
+    [InlineData("A800000014")]
+    [InlineData("A900000016")]
+    public void Mask_stripped_by_the_loose_key_or_non_citizen_number_is_missing_as_a_national_ID(string number)
+    {
+        var profile = Profile("張文華") with { Documents = [NationalId with { Number = number }] };
+        var result = IdentityDecisionPolicy.Decide(Subject("張文華") with { Document = NationalId }, profile);
+        Assert.Equal((IdentityDecision.Review, null, ProfileMissing),
+            (result.Decision, result.HardConflict, result.Evidence[EvidenceGroup.Document].Status));
     }
 
     [Fact]
@@ -476,5 +821,138 @@ public class IdentityRuleTests
         var r = IdentityDecisionPolicy.Decide(Subject("張文華", new PartialDate(1980)), Profile("張文華"), News("張文華（60歲）涉嫌詐欺。"));
         Assert.Equal(Uncertain, r.Evidence[EvidenceGroup.StatedAge].Status);
         Assert.Equal(6, r.Stage3Row);
+    }
+
+    // A date that is not a real date is missing with a finding: it never agrees, conflicts, supports or blocks. Each row: a
+    // pair whose only identifying date is the one named, decided at 2026-12-01 → decision, hard conflict, reasons, findings.
+    [Theory]
+    [InlineData("customer dob 1900-01-01", "Review", "", "NO_NON_PREREQUISITE_SUPPORT,NO_BILATERAL_DIRECT_IDENTIFIER", "")]
+    [InlineData("customer dob 1900", "Review", "", "NO_NON_PREREQUISITE_SUPPORT,NO_BILATERAL_DIRECT_IDENTIFIER", "")]
+    [InlineData("customer dob 2026-12-31", "Review", "", "NO_NON_PREREQUISITE_SUPPORT,NO_BILATERAL_DIRECT_IDENTIFIER", "DATE_AFTER_ANALYSIS_DATE:dateOfBirth")]
+    [InlineData("profile dob 1900-01-01", "Review", "", "NO_NON_PREREQUISITE_SUPPORT,NO_BILATERAL_DIRECT_IDENTIFIER", "")]
+    [InlineData("profile dob 1899-12-30", "Review", "", "NO_NON_PREREQUISITE_SUPPORT,NO_BILATERAL_DIRECT_IDENTIFIER", "")]
+    [InlineData("profile dob 1900-00-00", "Review", "", "NO_NON_PREREQUISITE_SUPPORT,NO_BILATERAL_DIRECT_IDENTIFIER", "")]
+    [InlineData("profile dob 民國0年1月1日", "Review", "", "NO_NON_PREREQUISITE_SUPPORT,NO_BILATERAL_DIRECT_IDENTIFIER", "")]
+    [InlineData("profile dob 1950-01-01 (est.)", "Review", "", "NO_NON_PREREQUISITE_SUPPORT,NO_BILATERAL_DIRECT_IDENTIFIER", "")]
+    [InlineData("profile dob 2026-12-31", "Review", "", "NO_NON_PREREQUISITE_SUPPORT,NO_BILATERAL_DIRECT_IDENTIFIER", "DATE_AFTER_ANALYSIS_DATE:datesOfBirth")]
+    [InlineData("built dob 9999-12-31", "Review", "", "NO_NON_PREREQUISITE_SUPPORT,NO_BILATERAL_DIRECT_IDENTIFIER", "UNPARSEABLE:datesOfBirth")]
+    [InlineData("built dob 0001-01-01", "Review", "", "NO_NON_PREREQUISITE_SUPPORT,NO_BILATERAL_DIRECT_IDENTIFIER", "UNPARSEABLE:datesOfBirth")]
+    [InlineData("built dob 2099-01-01", "Review", "", "NO_NON_PREREQUISITE_SUPPORT,NO_BILATERAL_DIRECT_IDENTIFIER", "DATE_AFTER_ANALYSIS_DATE:datesOfBirth")]
+    [InlineData("role from 1900/01/01", "Review", "", "NO_NON_PREREQUISITE_SUPPORT,NO_BILATERAL_DIRECT_IDENTIFIER", "")]
+    [InlineData("role from 1985/01/01 2010/01/01", "Review", "", "NO_NON_PREREQUISITE_SUPPORT,NO_BILATERAL_DIRECT_IDENTIFIER", "")]
+    [InlineData("news on 1900-01-01", "Review", "", "NO_NON_PREREQUISITE_SUPPORT,NO_BILATERAL_DIRECT_IDENTIFIER", "UNPARSEABLE:publishedOn")]
+    [InlineData("death on 1900-01-01", "Review", "", "NO_NON_PREREQUISITE_SUPPORT,NO_BILATERAL_DIRECT_IDENTIFIER", "UNPARSEABLE:dateOfDeath")]
+    [InlineData("death on 2099-01-01", "Review", "", "NO_NON_PREREQUISITE_SUPPORT,NO_BILATERAL_DIRECT_IDENTIFIER", "DATE_AFTER_ANALYSIS_DATE:dateOfDeath")]
+    [InlineData("account opened 2026-12-31", "Review", "", "NO_NON_PREREQUISITE_SUPPORT,NO_BILATERAL_DIRECT_IDENTIFIER", "DATE_AFTER_ANALYSIS_DATE:accountOpenedOn")]
+    [InlineData("account opened 2026-11-30", "Review", "", "NO_NON_PREREQUISITE_SUPPORT,DEATH_BEFORE_ACCOUNT_OPENING,NO_BILATERAL_DIRECT_IDENTIFIER", "")]   // control: a real opening date
+    // Ruling 6 and 17: a Profile birth date after its own death, or dates of death that differ, make the source suspect.
+    [InlineData("dob after death", "Review", "FULL_DOB_CONFLICT", "FULL_DOB_CONFLICT,SOURCE_QUALITY_DOWNGRADE", "FIELD_CONFLICT:Date of Death")]
+    [InlineData("deaths differ", "Review", "FULL_DOB_CONFLICT", "FULL_DOB_CONFLICT,SOURCE_QUALITY_DOWNGRADE", "")]
+    public void A_date_that_is_not_a_date_is_missing_with_a_finding(string pair, string decision, string conflict, string reasons, string findings)
+    {
+        var born = new PartialDate(1980, 5, 20);
+        var value = pair[(pair.IndexOf(' ', pair.IndexOf(' ') + 1) + 1)..];
+        var s = pair.StartsWith("customer", StringComparison.Ordinal)
+            ? new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], Gender.Male, PartialDate.Parse(value), ["TW"], null, null, null, null, [], [])
+            : Subject("張文華", born);
+        var p = Profile("張文華");
+        var news = new List<NewsItem>();
+        switch (pair)
+        {
+            case var _ when pair.StartsWith("profile dob", StringComparison.Ordinal):
+                p = p with { DatesOfBirth = PartialDate.ParseAll(value) ?? [] };
+                break;
+            case "built dob 9999-12-31": p = p with { DatesOfBirth = [new PartialDate(9999, 12, 31)] }; break;
+            case "built dob 0001-01-01": p = p with { DatesOfBirth = [new PartialDate(1, 1, 1)] }; break;
+            case "built dob 2099-01-01": p = p with { DatesOfBirth = [new PartialDate(2099, 1, 1)] }; break;
+            case var _ when pair.StartsWith("role from", StringComparison.Ordinal):
+                p = p with { Roles = [new ProfileRole("Director", "Sample Corp", PartialDate.Parse(value))] };
+                break;
+            case "news on 1900-01-01": news.Add(News("張文華（45歲）涉嫌詐欺。", new PartialDate(1900, 1, 1))); break;
+            case "death on 1900-01-01": p = p with { DateOfDeath = new PartialDate(1900, 1, 1) }; break;
+            case "death on 2099-01-01": p = p with { DateOfDeath = new PartialDate(2099, 1, 1) }; break;
+            case "account opened 2026-12-31" or "account opened 2026-11-30":
+                s = s with { AccountOpenedOn = PartialDate.Parse(value) };
+                p = p with { DateOfDeath = new PartialDate(2026, 11, 15) };
+                break;
+            case "dob after death": p = p with { DatesOfBirth = [new PartialDate(2020, 1, 1)], DateOfDeath = new PartialDate(1990, 1, 1) }; break;
+            case "deaths differ": p = p with { DatesOfBirth = [new PartialDate(1950, 1, 1)], Findings = ["AMBIGUOUS:Date of Death"] }; break;
+        }
+        var r = IdentityDecisionPolicy.Decide(s, p, news, new DateOnly(2026, 12, 1));
+        Assert.Equal((decision, conflict, reasons, findings),
+            (r.Decision.ToString(), r.HardConflict?.ToString() ?? "", string.Join(",", r.ReasonCodes), string.Join(",", r.Findings ?? [])));
+    }
+
+    [Fact]
+    public void The_profiles_death_before_its_own_birth_keeps_even_an_agreeing_document_in_review()
+    {
+        var doc = new Document("PASSPORT", "P00123456", "TW");
+        var r = IdentityDecisionPolicy.Decide(Subject("張文華") with { Document = doc },
+            Profile("張文華") with { Documents = [doc], DatesOfBirth = [new(1981, 5, 20)], DateOfDeath = new(1980, 12, 1) });
+        Assert.Equal(IdentityDecision.Review, r.Decision);
+        Assert.Equal([ReasonCodes.SourceQualityDowngrade], r.ReasonCodes);
+        Assert.Equal(["FIELD_CONFLICT:Date of Death"], r.Findings);
+    }
+
+    // Names that are not values (h064 ruling 8, inventory finding 8), beside an agreeing passport: a masked name is never
+    // EXACT and a non-name is missing, so the name prerequisite of a document MATCH fails; the document alone concludes
+    // nothing, and nothing is NO_MATCH.
+    [Theory]
+    [InlineData("張華", "張○華", Partial)]
+    [InlineData("張華", "張◯華", Partial)]
+    [InlineData("張華", "張●華", Partial)]
+    [InlineData("張○華", "張○○華", Partial)]
+    [InlineData("張Ｏ華", "張O華", Partial)]
+    [InlineData("張X華", "張x華", Partial)]
+    [InlineData("Chang○ Wen-Hua", "Chang Wen-Hua", Partial)]
+    [InlineData("UNKNOWN", "UNKNOWN", SubjectMissing)]
+    [InlineData("00000000", "00000000", SubjectMissing)]
+    [InlineData("N/A", "N/A", SubjectMissing)]
+    [InlineData("NULL", "NULL", SubjectMissing)]
+    [InlineData("A123456789", "A123456789", SubjectMissing)]
+    public void A_name_that_is_not_a_value_never_lets_an_agreeing_document_match(string subject, string profile, ComparisonStatus status)
+    {
+        var doc = new Document("PASSPORT", "P00123456", "TW");
+        var r = IdentityDecisionPolicy.Decide(Subject(subject) with { Document = doc }, Profile(profile) with { Documents = [doc] });
+
+        Assert.Equal(status, r.Evidence[EvidenceGroup.Name].Status);
+        Assert.NotEqual(IdentityDecision.Match, r.Decision);
+        Assert.NotEqual(IdentityDecision.NoMatch, r.Decision);
+    }
+
+    // A role whose organisation is a placeholder (h064 ruling 7, inventory finding 7): a role without its organisation is a
+    // suspect role date, so the impossible age it gives is downgraded to REVIEW, never NO_MATCH. A named organisation keeps
+    // the hard conflict.
+    [Theory]
+    [InlineData("-", IdentityDecision.Review, true)]
+    [InlineData("N/A", IdentityDecision.Review, true)]
+    [InlineData("無", IdentityDecision.Review, true)]
+    [InlineData("不詳", IdentityDecision.Review, true)]
+    [InlineData("", IdentityDecision.Review, true)]
+    [InlineData("Sample Trading Co.", IdentityDecision.NoMatch, false)]
+    public void A_placeholder_organisation_makes_the_role_date_suspect(string organization, IdentityDecision decision, bool downgraded)
+    {
+        var p = Profile("張文華", "Chang Wen-Hua") with { Roles = [new ProfileRole("Director", organization, new PartialDate(1990, 1, 1))] };
+
+        var r = IdentityDecisionPolicy.Decide(Subject("張文華"), p);
+
+        Assert.Equal((ReasonCodes.ImpossibleAgeAtReportedEvent, decision, downgraded),
+            (r.HardConflict, r.Decision, r.ReasonCodes.Contains(ReasonCodes.SourceQualityDowngrade)));
+    }
+
+    // A placeholder organisation is no employer: it never agrees (SAME_ORGANIZATION) with another placeholder.
+    [Theory]
+    [InlineData("-", "-", SubjectMissing)]
+    [InlineData("N/A", "N/A", SubjectMissing)]
+    [InlineData("N/A", "Sample Trading Co.", SubjectMissing)]
+    [InlineData("Sample Trading Co.", "無", ProfileMissing)]
+    [InlineData("Sample Trading Co.", "Sample Trading Co.", Exact)]
+    public void A_placeholder_organisation_is_no_employer(string customer, string profile, ComparisonStatus status)
+    {
+        var period = new PartialDate(2010, 1, 1);
+        var s = Subject("張文華") with { Employments = [new Employment(customer, "Director", period, period)] };
+        var p = Profile("張文華") with { Roles = [new ProfileRole("Director", profile, period, period)] };
+
+        Assert.Equal(status, EvidenceBuilder.EmploymentEvidence(s, p).Status);
     }
 }

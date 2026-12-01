@@ -68,12 +68,13 @@ public class AugmentedCaseTests
     }
 
     [Fact]
-    public void AUG_11_02_different_national_id_is_a_document_conflict_row_1()
+    public void AUG_11_02_national_ids_three_positions_apart_conclude_no_match()
     {
-        var (_, a) = Augment("GC-11", [Before(Profile11, "狀態:\tActive", "身分證明:\n編號\t類型\t號碼\t國家\n1\tNational ID\tA223456788\tTaiwan")]);
-        var id = Identity(a);
-        Assert.Equal((1, IdentityDecision.Review), (id.Stage3Row, id.Decision));
-        Assert.Equal(ReasonCodes.DocumentIdentityConflict, id.ReasonCodes[0]);
+        var (_, a) = Augment("GC-11", [Before(Profile11, "狀態:\tActive", "身分證明:\n編號\t類型\t號碼\t國家\n1\tNational ID\tA124556788\tTaiwan")]);
+        var hit = a.Hits.Single(h => h.Profile.ProfileKey == "DJ:90000011");
+        Assert.Equal((ReasonCodes.NationalIdConflict, IdentityDecision.NoMatch, ScreeningAssessment.NoHit), (hit.Identity.HardConflict, hit.Identity.Decision, hit.PairResult));
+        Assert.Equal([ReasonCodes.NationalIdConflict], hit.Identity.ReasonCodes);
+        Assert.Equal(ReasonCodes.NationalIdConflict, hit.Identity.Evidence[EvidenceGroup.Document].Detail);
     }
 
     [Fact]
@@ -108,15 +109,17 @@ public class AugmentedCaseTests
     }
 
     [Fact]
-    public void AUG_11_06_death_before_customer_birth_fires_but_stays_review()
+    public void AUG_11_06_death_before_the_profiles_own_birth_is_downgraded_to_review()
     {
+        // The Profile dies (1970) before its own birth years (1972, 1973): the date of death is suspect, so the validated rule is held at REVIEW.
         var (input, a) = Augment("GC-11",
         [
             (Profile11, "已故?:\tFalse", "已故?:\tTrue"),
             (Profile11, "2\tDate of Birth\t1972", "2\tDate of Birth\t1972\n3\tDate of Death\t1970"),
         ]);
-        var id = Identity(a);
-        Assert.Equal((ReasonCodes.DeathBeforeCustomerBirth, IdentityDecision.Review), (id.HardConflict, id.Decision));
+        var hit = a.Hits.Single(h => h.Profile.ProfileKey == "DJ:90000011");
+        Assert.Equal((ReasonCodes.DeathBeforeCustomerBirth, IdentityDecision.Review), (hit.Identity.HardConflict, hit.Identity.Decision));
+        Assert.Equal([ReasonCodes.DeathBeforeCustomerBirth, ReasonCodes.SourceQualityDowngrade], hit.Identity.ReasonCodes);
         Assert.Equal(CaseStatus.InReview, CaseLifecycle.AfterAnalysis(a, CaseStatus.Open));
         Assert.Equal(new PartialDate(1970), input.Profiles["90000011"].DateOfDeath);
     }
@@ -395,7 +398,7 @@ public class AugmentedCaseTests
     [Fact]
     public void AUG_02_12_unparseable_customer_dob_is_disclosed()
     {
-        var (input, a) = Augment("GC-02", [("客戶-背景資料.txt", "1975/9/2", "1975年9月2日")]);
+        var (input, a) = Augment("GC-02", [("客戶-背景資料.txt", "1975/9/2", "1975/9/2 (est.)")]);
         Assert.Contains("UNPARSEABLE:出生日期", input.Subject.Findings);
         Assert.Equal(ComparisonStatus.SubjectMissing, Hit21(a).Identity.Evidence[EvidenceGroup.DateOfBirth].Status);
     }
@@ -474,9 +477,10 @@ public class AugmentedCaseTests
     [Fact]
     public void AUG_02_20_the_same_national_id_outranks_a_news_birth_date_that_differs()
     {
+        const string nationalId = "A223456781"; // valid number with a gender digit consistent with the fixture
         var (_, a) = Augment("GC-02",
-            [Before(Profile21, "狀態:\tActive", "身分證明:\n編號\t類型\t號碼\t國家\n1\tNational ID\tA123456789\tTaiwan"), Stated("女，民國70年1月1日生")],
-            subject: s => s with { Document = new Document("TW_NATIONAL_ID", "A123456789", "TW") });
+            [Before(Profile21, "狀態:\tActive", $"身分證明:\n編號\t類型\t號碼\t國家\n1\tNational ID\t{nationalId}\tTaiwan"), Stated("女，民國70年1月1日生")],
+            subject: s => s with { Document = new Document("TW_NATIONAL_ID", nationalId, "TW") });
         var id = Hit21(a).Identity;
         Assert.Equal((2, IdentityDecision.ProbableMatch), (id.Stage3Row, id.Decision));
         Assert.Equal([ReasonCodes.UniqueIdentifierAgreement, ReasonCodes.NewsBirthDateDifference], id.ReasonCodes);
@@ -491,7 +495,7 @@ public class AugmentedCaseTests
         var birth = id.Evidence[EvidenceGroup.StatedBirthDate];
         Assert.Equal((Direction.Support, Exact, Strength.Medium, ReasonCodes.NewsBirthDateAgrees), (birth.Direction, birth.Status, birth.Strength, birth.Detail));
         Assert.Equal(ReasonCodes.NewsGenderAgrees, id.Evidence[EvidenceGroup.StatedGender].Detail);
-        Assert.Equal(ProfileMissing, id.Evidence[EvidenceGroup.Document].Status); // as GC-02: an ID number in news is shown masked, never compared
+        Assert.Equal(SubjectMissing, id.Evidence[EvidenceGroup.Document].Status); // as GC-02; the number in news is never compared
         Assert.Equal((5, IdentityDecision.Review), (id.Stage3Row, id.Decision));
     }
 

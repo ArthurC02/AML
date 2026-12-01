@@ -185,7 +185,7 @@ public class NotesBirthTests
     public void A_pair_a_gate_rule_speaks_on_carries_that_rules_code_alone()
     {
         // The Profile person died before the customer was born: the gate's (pending) rule fires, and the notes add nothing.
-        var r = IdentityDecisionPolicy.Decide(Customer(), Profile("Chang Wen-hua was born in 1950.") with { DateOfDeath = new PartialDate(1970, 1, 1) }, []);
+        var r = IdentityDecisionPolicy.Decide(Customer(), Profile("Chang Wen-hua was born in 1950.") with { DateOfDeath = new PartialDate(1970, 1, 2) }, []);
         Assert.Contains(ReasonCodes.DeathBeforeCustomerBirth, r.ReasonCodes);
         Assert.False(Signals(r));
         Assert.Null(r.Evidence[EvidenceGroup.DateOfBirth].Detail);

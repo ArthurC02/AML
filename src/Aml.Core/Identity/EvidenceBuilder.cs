@@ -12,8 +12,8 @@ namespace Aml.Core.Identity;
 /// </summary>
 internal sealed record PairTexts(IReadOnlyList<IReadOnlyList<NewsIdentifier>> Stated, NotesEvents.Reading? Notes)
 {
-    internal static PairTexts Read(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news) =>
-        new(NewsStatedCheck.ReadStated(p, news), HardConflictGate.ReadNotes(s, p));
+    internal static PairTexts Read(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, DateOnly? asOf = null, List<string>? findings = null) =>
+        new(NewsStatedCheck.ReadStated(p, news, asOf, findings), HardConflictGate.ReadNotes(s, p, asOf));
 }
 
 public static class EvidenceBuilder
@@ -25,11 +25,16 @@ public static class EvidenceBuilder
     /// the stated age is read in each item at its own report date and combined (<see cref="StatedAgeCheck.Check(ScreenedSubject, SourceProfile, IReadOnlyList{NewsItem}, bool)"/>);
     /// the stated birth dates and genders of all items are taken together, as those of one item are.
     /// </summary>
-    public static IReadOnlyDictionary<EvidenceGroup, Evidence> Build(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news) =>
-        Build(s, p, news, PairTexts.Read(s, p, news));
+    public static IReadOnlyDictionary<EvidenceGroup, Evidence> Build(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news)
+    {
+        var real = RealDates.Keep(s, p, news, asOf: null);
+        return Build(real.Subject, real.Profile, real.News, PairTexts.Read(real.Subject, real.Profile, real.News),
+            HardConflictGate.CompareNationalIds(real.Subject, real.Profile));
+    }
 
     /// <param name="texts">The pair's notes and news, read once (<see cref="PairTexts"/>).</param>
-    internal static IReadOnlyDictionary<EvidenceGroup, Evidence> Build(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, PairTexts texts)
+    internal static IReadOnlyDictionary<EvidenceGroup, Evidence> Build(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news,
+        PairTexts texts, HardConflictGate.NationalIds ids, List<string>? findings = null)
     {
         var e = new Dictionary<EvidenceGroup, Evidence>();
         void Add(Evidence? evidence)
@@ -39,7 +44,10 @@ public static class EvidenceBuilder
 
         foreach (var prerequisite in HitPrerequisites(s, p)) Add(prerequisite);
         Add(DateOfBirthEvidence(s, p));
-        Add(DocumentEvidence(s.Document, p.Documents ?? []));
+        var document = DocumentEvidence(s.Document, p.Documents ?? [], person: !s.IsEntity || IdentityDecisionPolicy.IsPersonRecord(p));
+        Add(document.Status != ComparisonStatus.Conflict ? document
+            : ids.SharesNumber ? new Evidence(EvidenceGroup.Document, Direction.Neutral, ComparisonStatus.Uncertain)
+            : ids.Conflict ? document with { Detail = ReasonCodes.NationalIdConflict } : document);
         Add(OtherIdentifierEvidence(s.ReferenceNumber, p.OtherIdentifiers ?? []));
         Add(TemporalEvidence(s, p, news, hint: true, texts));
         Add(EmploymentEvidence(s, p));
@@ -48,7 +56,7 @@ public static class EvidenceBuilder
         Add(RelativeEvidence(EvidenceGroup.CompanyAssociation, SubjectRelatives(s, isEntity: true),
             p.Relationships.Where(r => r.IsEntity && !r.IsEmployer()).ToList(), Strength.Low));
         Add(AddressEvidence(s, p));
-        Add(StatedAgeCheck.Check(s, p, news));
+        Add(StatedAgeCheck.Check(s, p, news, fullFormsOnly: false, findings));
         Add(NewsStatedCheck.CheckBirthDate(s, p, texts.Stated, e[EvidenceGroup.DateOfBirth]));
         Add(NewsStatedCheck.CheckGender(s, p, texts.Stated));
         // A far birth date the Profile notes state for the person: a signal on the DATE_OF_BIRTH evidence (still
@@ -68,8 +76,11 @@ public static class EvidenceBuilder
     private static IEnumerable<Evidence> HitPrerequisites(ScreenedSubject s, SourceProfile p)
     {
         var (nameStatus, nameDetail) = NameComparison.CompareNames(s.Names, p.Names);
-        var gender = Compare(s.Gender is null, p.Gender is null, () => s.Gender == p.Gender);
-        var nationality = Compare(s.Nationalities.Count == 0, p.Citizenship.Count == 0, () => s.Nationalities.Intersect(p.Citizenship).Any());
+        var (subjectGender, profileGender) = (SourceValues.ComparedGender(s.Gender), SourceValues.ComparedGender(p.Gender));
+        var gender = Compare(subjectGender is null, profileGender is null, () => subjectGender == profileGender);
+        var subjectCountries = ComparedCountries(s.Nationalities);
+        var profileCountries = ComparedCountries(p.Citizenship);
+        var nationality = Compare(subjectCountries.Count == 0, profileCountries.Count == 0, () => subjectCountries.Overlaps(profileCountries));
         // The romanised names agree, the Chinese-character names differ: a signal beside the status, never a conflict status.
         var native = NativeNames.Find(s.Names, p.Names, nameStatus, nameDetail);
         return
@@ -82,6 +93,9 @@ public static class EvidenceBuilder
             Prerequisite(EvidenceGroup.Nationality, nationality),
         ];
     }
+
+    private static HashSet<string> ComparedCountries(IEnumerable<string> values) =>
+        values.SelectMany(SourceValues.TypedCountries).ToHashSet(StringComparer.Ordinal);
 
     private static Evidence Prerequisite(EvidenceGroup g, ComparisonStatus status, string? detail = null) =>
         new(g, Direction.Prerequisite, status, Strength.None, detail);
@@ -96,18 +110,23 @@ public static class EvidenceBuilder
     /// Two documents say something about identity only for the same type and a known, equal issuing country; an IMO number
     /// identifies a vessel whatever its flag. The person, entity and direct-identifier rules all use this one test.
     /// </summary>
-    public static bool AreComparable(Document a, Document b) =>
-        a.Type == b.Type && (a.Type == "IMO_NUMBER" || a.Country is not null && a.Country == b.Country);
+    public static bool AreComparable(Document a, Document b) => AreComparable(a, b, person: false);
+
+    internal static bool AreComparable(Document a, Document b, bool person) =>
+        DocumentNumbers.SameKind(a, b, person)
+        && DocumentNumbers.ComparableNumber(a, person) is not null && DocumentNumbers.ComparableNumber(b, person) is not null;
 
     /// <summary>Comparable documents with equal numbers are unique support, different ones a conflict.</summary>
-    public static Evidence DocumentEvidence(Document? subject, IReadOnlyList<Document> profile)
+    public static Evidence DocumentEvidence(Document? subject, IReadOnlyList<Document> profile, bool person = true)
     {
         const EvidenceGroup g = EvidenceGroup.Document;
-        if (subject is null) return new(g, Direction.Neutral, ComparisonStatus.SubjectMissing);
-        if (profile.Count == 0) return new(g, Direction.Neutral, ComparisonStatus.ProfileMissing);
-        var comparable = profile.Where(d => AreComparable(d, subject)).ToList();
+        if (subject is null || DocumentNumbers.ComparableNumber(subject, person) is not { } key)
+            return new(g, Direction.Neutral, ComparisonStatus.SubjectMissing);
+        var identified = profile.Select(d => (Document: d, Key: DocumentNumbers.ComparableNumber(d, person))).Where(d => d.Key is not null).ToList();
+        if (identified.Count == 0) return new(g, Direction.Neutral, ComparisonStatus.ProfileMissing);
+        var comparable = identified.Where(d => DocumentNumbers.SameKind(subject, d.Document, person)).ToList();
         if (comparable.Count == 0) return new(g, Direction.Neutral, ComparisonStatus.Uncertain, Strength.None, NotComparable);
-        return comparable.Any(d => DocumentNumbers.Key(d.Number) == DocumentNumbers.Key(subject.Number))
+        return comparable.Any(d => d.Key == key)
             ? new(g, Direction.Support, ComparisonStatus.Exact, Strength.Unique)
             : new(g, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.DocumentIdentityConflict);
     }
@@ -168,13 +187,14 @@ public static class EvidenceBuilder
     /// <summary>
     /// Same organization supports identity only when both stated periods overlap under every reading of their dates.
     /// A possible overlap is neutral and does not resolve other employment comparisons.
-    /// A different employer is never a conflict (people hold several roles).
+    /// A different employer is never a conflict (people hold several roles). An organisation that is a placeholder
+    /// (<see cref="SourceValues.IsOrganization"/>) is no employer on either side: it neither agrees nor differs.
     /// </summary>
     public static Evidence EmploymentEvidence(ScreenedSubject s, SourceProfile p)
     {
         const EvidenceGroup g = EvidenceGroup.Employment;
-        var profile = ProfileEmployments(p);
-        var subject = s.Employments ?? [];
+        var profile = ProfileEmployments(p).Where(e => SourceValues.IsOrganization(e.Organization)).ToList();
+        var subject = (s.Employments ?? []).Where(e => SourceValues.IsOrganization(e.Organization)).ToList();
         if (subject.Count == 0) return EmploymentWithoutSubjectEmployer(hasOccupation: s.Occupation is not null, profileHasEmployment: profile.Count > 0);
         if (profile.Count == 0) return new(g, Direction.Neutral, ComparisonStatus.ProfileMissing);
 
@@ -339,7 +359,7 @@ public static class EvidenceBuilder
     private const int ScatteredDobSpanYears = 2;
 
     internal static bool AreScattered(IReadOnlyList<PartialDate> dobs) =>
-        dobs.Count >= ScatteredDobCount || dobs.Max(d => d.Year) - dobs.Min(d => d.Year) > ScatteredDobSpanYears;
+        dobs.Count >= ScatteredDobCount || dobs.Count > 1 && dobs.Max(d => d.Year) - dobs.Min(d => d.Year) > ScatteredDobSpanYears;
 
     private static Strength SupportStrength(DatePrecision agreedPrecision) => agreedPrecision switch
     {

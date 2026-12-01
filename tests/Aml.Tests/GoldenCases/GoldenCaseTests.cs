@@ -74,7 +74,7 @@ public class GoldenCaseTests
         AssertEvidence(id, EvidenceGroup.Gender, Exact);
         AssertEvidence(id, EvidenceGroup.Nationality, Exact);
         AssertEvidence(id, EvidenceGroup.DateOfBirth, ProfileMissing);
-        AssertEvidence(id, EvidenceGroup.Document, ProfileMissing);
+        AssertEvidence(id, EvidenceGroup.Document, SubjectMissing); // the subject number fails the Taiwan check digit
         AssertEvidence(id, EvidenceGroup.Employment, ProfileMissing);
         AssertEvidence(id, EvidenceGroup.Address, ProfileMissing);
         // temporal: TEMPORALLY_PLAUSIBLE (aged 49 at the 2025 report); compatible, never support.

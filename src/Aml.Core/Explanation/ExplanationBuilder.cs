@@ -37,7 +37,8 @@ public static partial class ExplanationBuilder
             throw new ArgumentException($"Expected one digest per news item of hit {number}.", nameof(digests));
 
         var e = h.Identity.Evidence;
-        var rows = Comparison(s, p, e, asOf);
+        var real = RealDates.Keep(s, p, news, asOf);
+        var rows = Comparison(real.Subject, real.Profile, e, asOf);
         var subject = ScreenedSubjectLabel(s);
         var categories = p.Categories.Select(c => c.Subcategory is null ? c.Category : $"{c.Category} / {c.Subcategory}").ToList();
         var support = e.Values.Where(v => v.IsSupport).ToList();
@@ -62,20 +63,20 @@ public static partial class ExplanationBuilder
             UnknownFields: unknown,
             HardConflict: h.Identity.HardConflict,
             Stage3Row: h.Identity.Stage3Row,
-            WouldChangeIf: IdentityDecisionPolicy.Contrast(h.Identity, s, p, news),
+            WouldChangeIf: IdentityDecisionPolicy.Contrast(h.Identity, s, p, news, asOf),
             IdentityDecision: h.Identity.Decision,
             PairResult: h.PairResult,
             ReviewPriority: h.ReviewPriority,
             PairReasonCodes: h.PairReasonCodes,
             Disposition: h.Disposition,
             ReasonCodes: h.Identity.ReasonCodes,
-            DataQualityFindings: DataQualityFindings(s, p),
+            DataQualityFindings: DataQualityFindings(real.Subject, real.Profile, h.Identity),
             Sources: sources,
             Summary: new ExplanationSummary(
-                InternalData: InternalData(s, subject),
-                ExternalData: ExternalData(h, categories, sources, news),
+                InternalData: InternalData(real.Subject, subject),
+                ExternalData: ExternalData(h with { Profile = real.Profile }, categories, sources, news),
                 AgreementsAndDifferences: AgreementsAndDifferences(rows, unknown, h.Identity.Evidence, h.PairReasonCodes.Contains(AssessmentPolicy.AttachedNewsDisagreesWithProfile),
-                    h.Identity.ReasonCodes.Contains(ReasonCodes.DeathBeforeAccountOpening) ? $"名單記載死亡日期 {p.DateOfDeath}，早於客戶開戶日期 {s.AccountOpenedOn}；已故者不能開戶，可能是另一人，未自動判定，請覆核" : null),
+                    h.Identity.ReasonCodes.Contains(ReasonCodes.DeathBeforeAccountOpening) ? $"名單記載死亡日期 {real.Profile.DateOfDeath}，早於客戶開戶日期 {real.Subject.AccountOpenedOn}；已故者不能開戶，可能是另一人，未自動判定，請覆核" : null),
                 KeyEvidenceOrGaps: KeyEvidence(h, support),
                 Conclusion: Conclusion(h)),
             NewsDigest: digests.Count > 0 ? digests[0] : null)
@@ -93,8 +94,8 @@ public static partial class ExplanationBuilder
     private static bool IsUnknown(ComparisonStatus status) =>
         status is ComparisonStatus.SubjectMissing or ComparisonStatus.ProfileMissing or ComparisonStatus.Uncertain;
 
-    private static List<string> DataQualityFindings(ScreenedSubject s, SourceProfile p) =>
-        s.Findings.Concat(s.Addresses.Select(a => a.Detail).OfType<string>()).Concat(p.Findings).Distinct().ToList();
+    private static List<string> DataQualityFindings(ScreenedSubject s, SourceProfile p, IdentityResult identity) =>
+        s.Findings.Concat(s.Addresses.Select(a => a.Detail).OfType<string>()).Concat(p.Findings).Concat(identity.Findings ?? []).Distinct().ToList();
 
     private static List<RelatedParty> RelatedParties(ScreenedSubject s, SourceProfile p) =>
         (s.Relatives ?? []).Select(r => new RelatedParty("SUBJECT", r.Name, r.Relation, r.IsEntity))

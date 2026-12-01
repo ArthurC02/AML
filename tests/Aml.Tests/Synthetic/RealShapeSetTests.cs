@@ -19,16 +19,13 @@ public class RealShapeSetTests
         var cases = Set.Value;
         Assert.Equal(SyntheticCaseGenerator.Digest([.. cases.Select(c => c.Case)]), SyntheticCaseGenerator.Digest([.. SyntheticCaseGenerator.RealShape().Select(c => c.Case)]));
         Assert.Equal((63, 10, 34), (cases.Count, cases.Count(c => c.News.Count == 2), cases.Count(c => c.Case.Candidates[0].SamePerson)));
-        Assert.Equal("5272754F5131C4A4", SyntheticCaseGenerator.Digest([.. cases.Select(c => c.Case)]));
-        // The Cases before the death-opening ones keep their digest.
-        Assert.Equal("DB11066B5F7E1AEB", SyntheticCaseGenerator.Digest([.. cases.Take(SyntheticCaseGenerator.RealShapeCount + SyntheticCaseGenerator.DatedRoleCases.Length
-            + SyntheticCaseGenerator.NotesEventCases.Length + SyntheticCaseGenerator.NotesBirthCases.Length).Select(c => c.Case)]));
-        // The Cases before the notes-birth ones keep their digest.
-        Assert.Equal("F15748E64F39BB5B", SyntheticCaseGenerator.Digest([.. cases.Take(SyntheticCaseGenerator.RealShapeCount + SyntheticCaseGenerator.DatedRoleCases.Length + SyntheticCaseGenerator.NotesEventCases.Length).Select(c => c.Case)]));
-        // The plain and dated-role Cases keep their digest: the notes-event Cases come after them.
-        Assert.Equal("8F2C3008CF9B0BB5", SyntheticCaseGenerator.Digest([.. cases.Take(SyntheticCaseGenerator.RealShapeCount + SyntheticCaseGenerator.DatedRoleCases.Length).Select(c => c.Case)]));
-        // The first 20 have their own digest, independent of the dated-role Cases after them.
-        Assert.Equal("1F854D1C0FEF1703", SyntheticCaseGenerator.Digest([.. cases.Take(SyntheticCaseGenerator.RealShapeCount).Select(c => c.Case)]));
+        Assert.Equal("DB26B20B27CD83BA", SyntheticCaseGenerator.Digest([.. cases.Select(c => c.Case)]));
+        var plain = SyntheticCaseGenerator.RealShapeCount;
+        var dated = plain + SyntheticCaseGenerator.DatedRoleCases.Length;
+        var notes = dated + SyntheticCaseGenerator.NotesEventCases.Length;
+        var births = notes + SyntheticCaseGenerator.NotesBirthCases.Length;
+        Assert.Equal(["446BEF82D4AC8967", "2B48293059CBFC3D", "DA879D7B18251C4D", "21DF4B2BCB63875A"],
+            new[] { plain, dated, notes, births }.Select(n => SyntheticCaseGenerator.Digest([.. cases.Take(n).Select(c => c.Case)])));
     }
 
     [Fact]
@@ -155,7 +152,9 @@ public class RealShapeSetTests
             var s = input.Subject;
             Assert.Equal(c.Alias is null ? [] : [c.Alias], s.Aliases);
             Assert.Equal((c.Title, c.BirthPlace, c.Opened), (s.Title, s.BirthPlace, s.AccountOpenedOn));
-            Assert.Empty(s.Findings); // no UNSUPPORTED_ATTACHMENT: every numbered news file is read
+            Assert.Equal(c.Alias is null
+                ? ["PLACEHOLDER_DASH:客戶別名", "PLACEHOLDER_DASH:國籍 2", "PLACEHOLDER_DASH:發照地"]
+                : ["PLACEHOLDER_DASH:國籍 2", "PLACEHOLDER_DASH:發照地"], s.Findings);
 
             var t = c.Case.Candidates[0];
             var p = input.Profiles[t.ProfileId];

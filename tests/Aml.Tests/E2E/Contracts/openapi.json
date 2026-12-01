@@ -2153,6 +2153,10 @@
             ],
             "description": "發證國（ISO 3166-1 alpha-2）"
           },
+          "issuingCountryAmbiguous": {
+            "type": "boolean",
+            "description": "發證國無法明確判讀（AMBIGUOUS）；此時不由證件類型推定 TW"
+          },
           "country": {
             "type": [
               "null",
@@ -2896,6 +2900,16 @@
               "type": "string"
             },
             "description": "身分判斷的理由碼，第一個是決定的理由"
+          },
+          "findings": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "比對前視為缺漏的日期（不是真實日期，或晚於分析日）的 finding；沒有時為 null"
           }
         }
       },
@@ -4167,6 +4181,9 @@
         ]
       },
       "PartialDate": {
+        "required": [
+          "year"
+        ],
         "type": "object",
         "properties": {
           "year": {
@@ -5326,7 +5343,7 @@
               "integer",
               "string"
             ],
-            "description": "假設成立時的第三階段列號；完整出生日期衝突是第一階段硬衝突、證件直接相符（MATCH）不經第三階段，皆為 null",
+            "description": "假設成立時的第三階段列號；完整出生日期衝突與身分證字號不符是第一階段硬衝突、證件直接相符（MATCH）不經第三階段，皆為 null",
             "format": "int32"
           },
           "decision": {

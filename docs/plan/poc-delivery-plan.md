@@ -8,7 +8,7 @@ What is built, how it is validated and what was measured: the state of the PoC, 
 
 - readers for the bank's `.txt` and `.html` exports, in the real export's layout ([extraction](../feature/extraction-and-normalization.md));
 - candidates folded to one hit per Profile; source conditions per list type; legal stage from attached news by the rules, with the classifier and the language model voting when configured ([three readers](../feature/watchlist-and-adverse-information.md#three-readers));
-- identity by `HardConflictGate` and the stage 3 table ([identity adjudication](../feature/identity-adjudication.md)): automatic NO_MATCH only on the five validated rules of the [hard conflict gate](../feature/identity-adjudication.md#hard-conflict-gate), with its downgrades; an identity NO_MATCH gives NO_HIT for every list type ([combination matrix](../feature/pipeline-api-and-batch.md#combination-matrix));
+- identity by `HardConflictGate` and the stage 3 table ([identity adjudication](../feature/identity-adjudication.md)): automatic NO_MATCH only on the validated rules of the [hard conflict gate](../feature/identity-adjudication.md#hard-conflict-gate), with its downgrades; an identity NO_MATCH gives NO_HIT for every list type ([combination matrix](../feature/pipeline-api-and-batch.md#combination-matrix));
 - the advisory [implausible age at a dated document](../feature/identity-adjudication.md#implausible-age-at-a-dated-document-advisory) (`AGE_IMPLAUSIBLE_AT_DOCUMENT`, REVIEW, never a conclusion), read from an attached item's header date or from the earliest event the Profile's English notes date;
 - a received URL: `POST /api/pages`, the `FETCH_PAGE` job, its persons as candidates of a Case naming it by `pageIds` ([external sources](../feature/external-sources.md#received-url-source-2));
 - the [native-script name conflict](../feature/identity-adjudication.md#native-script-name-conflict) (`NATIVE_NAME_CONFLICT`: romanised names agree, Chinese-character names differ; rules out stage 3 rows 3 and 4, never a conclusion);
@@ -20,7 +20,7 @@ What is built, how it is validated and what was measured: the state of the PoC, 
 | Item | Why |
 |---|---|
 | automatic MATCH | the scoring rule decides only once its weights are approved; the candidate condition B′ is measured, not enabled ([adversarial set](#adversarial-synthetic-set)) |
-| automatic NO_MATCH on a document conflict, an impossible role, a death before birth | no real case validates them; the document conflict would close 1 more pair on the [end-to-end set](#synthetic-end-to-end-set), another person |
+| automatic NO_MATCH on a document conflict other than two national identity numbers, an impossible role | no real case validates them |
 | a veto on a gender stated next to the name, an age read through an anonymised form, ID digits | the values are almost never there on real material ([real material](#real-material)) |
 | reading a company and position beside a named person | the customer record has no employer field to compare it with |
 | grounding search, judgments as a source | specified, not built; their synthetic documents are generated, not run ([external sources](../feature/external-sources.md)) |
@@ -340,7 +340,7 @@ Changes use the samples' dummy values (`A123456789`, `A223456788` failing the ch
 | AUG-03-15 | GC-03 | customer and Profile supplied as HTML pages | HTML reader | same result as the export; raw pages hashed |
 | AUG-03-16 | GC-03 | case table as HTML with flag checkboxes | checkbox flags | PEP HIT by FLAG; unchecked Is RCA? is NO |
 | AUG-11-01 | GC-11 | Profile ID table with the customer's national ID | document agreement | UNIQUE support, row 2 PROBABLE_MATCH |
-| AUG-11-02 | GC-11 | Profile national ID with another number | `DOCUMENT_IDENTITY_CONFLICT` | row 1 REVIEW |
+| AUG-11-02 | GC-11 | Profile national ID with another number | `NATIONAL_ID_CONFLICT` | stage 1 NO_MATCH |
 | AUG-11-03 | GC-11 | Profile passport only | document not comparable | UNCERTAIN `NOT_COMPARABLE`; row 4 PROBABLE_MATCH unchanged (a document of another type or country does not block row 4) |
 | AUG-11-04 | GC-11 | Profile DOB 1973 → 1973/6/12 | full DOB agreement | HIGH support, row 4, direct identifier present |
 | AUG-11-05 | GC-11 | Profile DOB 1973 → 1973/8/1 | `DOB_AGREES_WITHIN_TOLERANCE` (a different full date under two years from the customer's) | LOW support, row 4 PROBABLE_MATCH |
@@ -370,7 +370,7 @@ Every figure below is pinned by a test (`tests/Aml.Tests/GoldenCases`, `tests/Am
 | Decided rate | 33% (2/6) | both GC-01 pairs, NO_MATCH by the validated veto; no MATCH |
 | Duplicate Hit Rate | 0% | 9 candidate rows fold into 6 hits, one per Profile |
 | Auto-NO_MATCH Precision | 100% (2/2) | both GC-01 pairs |
-| Auto-MATCH Precision | n/a on real pairs | MATCH is emitted on direct document evidence (handoff 060): synthetic probes 59 right and 0 wrong on the realistic adversarial group, 7 of 7 on the end-to-end set; no real labelled pair yet. The score's MATCH band is still gated ([scoring rule](../feature/scoring-rule.md#validation)) |
+| Auto-MATCH Precision | n/a on real pairs | MATCH is emitted on direct document evidence (handoff 060): synthetic probes 60 right and 0 wrong on the realistic adversarial group, 7 of 7 on the end-to-end set; no real labelled pair yet. The score's MATCH band is still gated ([scoring rule](../feature/scoring-rule.md#validation)) |
 | Review Rate | 67% (4/6) | |
 | Probable-Match Yield | 100% (2/2) | GC-03, GC-11 |
 | Evidence Completeness | 100% | 9 comparison rows per pair |
@@ -645,18 +645,18 @@ Realistic (260 pairs: 115 customers, 145 strangers):
 | same name, list 1 January of the customer's year (placeholder) | 15 | stranger | PROBABLE_MATCH, row 4 (`DOB_AGREES_WITHIN_TOLERANCE`) | 0 | 0 | 0 | 0 | 0 |
 | same name, 1 January of the same year on both sides | 15 | stranger | PROBABLE_MATCH, row 4 | 0 | 0 | 0 | 0 | 0 |
 | same name, another valid national ID one body digit off | 15 | stranger | REVIEW, row 1 `DOCUMENT_IDENTITY_CONFLICT` | 0 | 0 | 0 | 0 | 0 |
-| same name, another valid national ID, two adjacent body digits swapped | 15 | stranger | REVIEW, row 1 | 0 | 0 | 0 | 0 | 0 |
+| same name, another valid national ID, two adjacent body digits swapped | 15 | stranger | NO_MATCH, `NATIONAL_ID_CONFLICT` (three positions differ: the generator recomputes the check digit) | 0 | 0 | 0 | 0 | 0 |
 | relative: same surname, gender, address, one given character, born 3+ years apart | 10 | stranger | NO_MATCH, `FULL_DOB_CONFLICT` | 0 | 0 | 0 | 0 | 0 |
 | relative, born one calendar year apart | 10 | stranger | REVIEW, row 5 | 0 | 0 | 0 | 0 | 0 |
 | twin: same surname, gender, address, birth date, one given character | 15 | stranger | REVIEW, row 5 | 0 | 0 | 0 | 0 | 0 |
 | same name and address, no list birth date | 10 | stranger | REVIEW, row 6 | 0 | 0 | 0 | 0 | 0 |
 | same passport number held by another person, no issuing country either side (lists often omit it; a nine-digit number can collide across issuers) | 10 | stranger | REVIEW, row 6 (not comparable) | **10 wrong** | 0 | **10 wrong** | 0 | 0 |
-| national ID typo on the list failing the check digit (one digit 8, swap 7), birth date agrees | 15 | customer | REVIEW, row 1 | 0 | 0 | 0 | 0 | 0 |
-| same national ID, list name Wade-Giles only / Pinyin only / simplified only (5 each) | 15 | customer | PROBABLE_MATCH, row 2 | 14 | 14 | 14 | 14 | 14 |
-| same national ID, no list birth date | 15 | customer | PROBABLE_MATCH, row 2 | 15 | 15 | 15 | 0 | 0 |
-| same national ID, list birth year only | 15 | customer | PROBABLE_MATCH, row 2 | 15 | 15 | 15 | 15 | 15 |
+| national ID typo on the list failing the check digit (one digit 8, swap 7), birth date agrees | 15 | customer | PROBABLE_MATCH, row 4 (the failing number is missing) | 0 | 0 | 0 | 0 | 0 |
+| same national ID, list name Wade-Giles only / Pinyin only / simplified only (5 each) | 15 | customer | MATCH, `DIRECT_DOCUMENT_MATCH` | 15 | 15 | 15 | 15 | 15 |
+| same national ID, no list birth date | 15 | customer | MATCH, `DIRECT_DOCUMENT_MATCH` | 15 | 15 | 15 | 0 | 0 |
+| same national ID, list birth year only | 15 | customer | MATCH, `DIRECT_DOCUMENT_MATCH` | 15 | 15 | 15 | 15 | 15 |
 | renewed passport (list holds the old number), birth date agrees | 15 | customer | REVIEW, row 1 | 0 | 0 | 0 | 0 | 0 |
-| same national ID, list birth date one year (8) or 1–5 days (7) off | 15 | customer | PROBABLE_MATCH, row 2 | 15 | 15 | 15 | 0 | 15 |
+| same national ID, list birth date one year (8) or 1–5 days (7) off | 15 | customer | MATCH, `DIRECT_DOCUMENT_MATCH` | 15 | 15 | 15 | 0 | 15 |
 | same national ID, list birth date 3–15 years off | 15 | customer | REVIEW, `FULL_DOB_CONFLICT` downgraded | 0 | 0 | 0 | 0 | 0 |
 | same passport, no issuing country either side, birth date agrees | 10 | customer | PROBABLE_MATCH, row 4 | 10 | 0 | 10 | 0 | 0 |
 
@@ -667,31 +667,31 @@ Theoretical limit (75 pairs, strangers only; why each is not expected):
 | customer's passport number as a list Taiwan national ID | 15 | impossible by format: nine digits against a letter and nine digits | REVIEW, row 6 (not comparable) | 15 | 0 | 0 | 0 | 0 |
 | same passport number as a Japanese passport, no list citizenship | 15 | impossible by format (a Japanese passport is two letters and seven digits); a collision with a nine-digit foreign format is unverified | REVIEW, row 6 | 15 | 0 | 0 | 0 | 0 |
 | recycled passport (same type, country, number, another person), list birth date 3–15 years off, opposite gender | 10 | reuse of a Taiwan passport number is unverified | REVIEW, `FULL_DOB_CONFLICT` downgraded | 0 | 0 | 0 | 0 | 0 |
-| recycled passport, list without birth date or gender | 10 | the same | PROBABLE_MATCH, row 2 | 10 | 10 | 10 | 0 | 0 |
-| recycled passport, same gender, list gives the customer's birth year only | 10 | the same | PROBABLE_MATCH, row 2 | 10 | 10 | 10 | 10 | 10 |
+| recycled passport, list without birth date or gender | 10 | the same | MATCH, `DIRECT_DOCUMENT_MATCH` (wrong, the known B′ limit) | 10 | 10 | 10 | 0 | 0 |
+| recycled passport, same gender, list gives the customer's birth year only | 10 | the same | MATCH, `DIRECT_DOCUMENT_MATCH` (wrong, the known B′ limit) | 10 | 10 | 10 | 10 | 10 |
 | same name, gender, birth date and address, another person, no list document | 15 | not expected: twins are not given one name | PROBABLE_MATCH, row 4 | 0 | 0 | 0 | 0 | 0 |
 
 Totals, realistic group and end-to-end set (the theoretical group is not in them):
 
-| Rule | realistic: MATCH right / **wrong** | decided, today 10/260 | end-to-end set: right / wrong | decided, today 126/359 |
+| Rule | realistic: MATCH right / **wrong** | realistic decided with this rule (product today, B′: 85/260) | end-to-end set: right / wrong | end-to-end decided with this rule (product today, B′: 133/359) |
 |---|---|---|---|---|
-| B | 69 / **10** | +79 | 7 / 0 | +7 (133) |
-| B′ | 59 / **0** | +59 | 7 / 0 | +7 (133) |
-| B′∅ | 69 / **10** | +79 | 7 / 0 | +7 (133) |
-| B″-exact | 29 / **0** | +29 | 5 / 0 | +5 (131) |
-| B″-tol | 44 / **0** | +44 | 5 / 0 | +5 (131) |
+| B | 70 / **10** | 105 | 7 / 0 | 133 |
+| B′ | 60 / **0** | 85 | 7 / 0 | 133 |
+| B′∅ | 70 / **10** | 105 | 7 / 0 | 133 |
+| B″-exact | 30 / **0** | 55 | 5 / 0 | 131 |
+| B″-tol | 45 / **0** | 70 | 5 / 0 | 131 |
 
 The 10 wrong under B and B′∅ are another holder of the same passport number with no issuing country on either side: this is why a missing issuing country must not count as agreement.
 
 What the rules cannot see (theoretical group, MATCH on another person): B 50, B′ 20, B′∅ 20, B″-exact 10, B″-tol 10.
 
-Every pair a rule concludes is one the product leaves in REVIEW today, so the added count is its MATCH count. On the end-to-end set B, B′ and B′∅ conclude exactly the 7 customers whose list record holds their own document, B″ the 5 of them whose list birth date also agrees (the 2 others have none); both counts are checked against the generator's truth. No rule concludes a NO_MATCH, so none adds a wrong NO_MATCH.
+The decided count is the product's 25 realistic NO_MATCHes (below) plus the rule's MATCHes, as if the rule replaced B′; no rule concludes MATCH on a pair the product concludes NO_MATCH. Without a document rule the product decides 126 of the 359 end-to-end pairs. On the end-to-end set B, B′ and B′∅ conclude exactly the 7 customers whose list record holds their own document, B″ the 5 of them whose list birth date also agrees (the 2 others have none); both counts are checked against the generator's truth. No rule concludes a NO_MATCH, so none adds a wrong NO_MATCH.
 
-**The product today** concludes no customer NO_MATCH (0 of 115); its only conclusions are the 10 relatives born 3+ years apart (NO_MATCH, right). It raises 60 realistic strangers to PROBABLE_MATCH (REVIEW outside): same name with an agreeing or tolerated birth date (row 4); in the theoretical group 35 more (same name, birth date and address 15, row 4; the recycled passport bare or with the same birth year 20, row 2). A list birth date more than two years from the customer's with an agreeing document: the document wins, the validated DOB conflict is downgraded to REVIEW (`SOURCE_QUALITY_DOWNGRADE`), for the customer (15) and the recycled-passport stranger (10) alike. The Pinyin-only name reads the same reading (`ROMANIZATION_VARIANT`) 5/5, the simplified-only name EXACT with `VARIANT_CHARACTERS` 4/5: the fifth writes 杰 for 傑, which the controlled variant list does not fold, so the name is only similar (PARTIAL) and every rule misses that customer (the product still PROBABLE_MATCH by the document).
+**The product today** (B′ in force, `DIRECT_DOCUMENT_MATCH`) concludes no customer NO_MATCH (0 of 115). It decides 105 of the 335 pairs: NO_MATCH on the 10 relatives born 3+ years apart (`FULL_DOB_CONFLICT`) and the 15 strangers whose valid national ID differs in three positions (`NATIONAL_ID_CONFLICT`), all right; MATCH on 60 realistic customers (right) and on the 20 recycled-passport strangers of the theoretical group (wrong, the known B′ limit). It raises 60 realistic strangers to PROBABLE_MATCH (REVIEW outside): same name with an agreeing or tolerated birth date (row 4); in the theoretical group 15 more (same name, birth date and address, row 4). The customer whose list number fails the check digit is PROBABLE_MATCH by name and birth date (row 4): the failing number is missing. A list birth date more than two years from the customer's with an agreeing document: the document wins, the validated DOB conflict is downgraded to REVIEW (`SOURCE_QUALITY_DOWNGRADE`), for the customer (15) and the recycled-passport stranger (10) alike. The Pinyin-only name reads the same reading (`ROMANIZATION_VARIANT`) 5/5, the simplified-only name EXACT with `VARIANT_CHARACTERS` 5/5 (杰 for 傑 included: the pair is in the controlled variant list).
 
 **What the rules cannot see** (theoretical group). On the realistic group B′ and B″ conclude no wrong MATCH: none of its strangers' list records carries the customer's document with its type and country (none is built and none is expected; an assumption, true here by construction only). A recycled number on a list record whose only fields are the name and the same document (type, country, number) is the customer on every field the record carries: B′ concludes MATCH on all 10; B″ requires a list birth date and so leaves them to REVIEW. With a birth date and gender on the list (3–15 years off, opposite gender) every rule excludes them. What still beats B″ is a recycled number whose holder shares the customer's gender and birth year on a year-only list record: B″-exact and B″-tol conclude MATCH on all 10, as the record agrees with the customer on everything it carries. A recycled number whose holder shares the full birth date is not generated: it is the same failure (the record agrees on everything), only rarer, about one in 365 of the same-year holders if birth days are uniform, so the residual is small but not zero and no rule over these fields can remove it. A document with no issuing country on either side is undecidable between the customer and a foreign holder of the same number (B′∅ concludes the 10 customers and the 10 other holders, both realistic); B′ and B″ leave it to REVIEW. A number under another type or issuer matches only under plain B (30, theoretical); B′'s type and country requirement removes them, and the exact collisions built here cannot occur by format.
 
-**What each misses among the customers** (a missed MATCH stays in REVIEW, acceptable; none of the 115 is concluded NO_MATCH by any rule or by the product): B′ misses 56 (typo 15, renewed 15, birth date 3+ years off 15, no country 10, the 杰 name 1); B″-tol misses those and the 15 without a list birth date, 71; B″-exact also the 15 within two years, 86.
+**What each misses among the customers** (a missed MATCH stays in REVIEW, acceptable; none of the 115 is concluded NO_MATCH by any rule or by the product): B′ misses 55 (typo 15, renewed 15, birth date 3+ years off 15, no country 10); B″-tol misses those and the 15 without a list birth date, 70; B″-exact also the 15 within two years, 85.
 
 **Fields.** Every field B′ and B″ need is read today (birth date on both sides; a 1 January list date is detected by its month and day, there is no placeholder marker in the export): document type and issuing country on both sides (customer 證件種類 and 發照地, a Taiwan type implying TW; list 身分證明 類型 and 國家). Not carried: a customer employer, relatives or dated addresses (no such field in the customer export; an address is never support), so those kinds are not built. The list's 身分證明 layout is still assumed, no supplied export has one.
 
@@ -763,7 +763,7 @@ The build follows the [implementation notes](#implementation-notes). Closing Gat
 ## Phase 1 release controls
 
 - automatic MATCH is allowed for the scoring rule's MATCH band without a veto or cap; it takes effect only when the score becomes the decision (approved weights, the proposed switch gates, a measured and accepted automatic MATCH precision); until then the stage 3 table decides and no MATCH is emitted;
-- automatic NO_MATCH only on the validated rules of the [hard conflict gate](../feature/identity-adjudication.md#hard-conflict-gate), with its downgrades; the document conflict, impossible role and death before birth stay pending;
+- automatic NO_MATCH only on the validated rules of the [hard conflict gate](../feature/identity-adjudication.md#hard-conflict-gate), with its downgrades; a document conflict other than two national identity numbers and the impossible role stay pending;
 - no blanket human review for PEP, Sanction or RCA candidates ([combination matrix](../feature/pipeline-api-and-batch.md#combination-matrix)); what the validated rules are not yet checked on is [open](open-questions.md#identity-policy);
 - entity Profiles stay REVIEW until the entity rules are validated ([decisions: validation backlog and deferred capabilities](../decisions.md#validation-backlog-and-deferred-capabilities));
 - PROBABLE_MATCH is high-priority REVIEW;

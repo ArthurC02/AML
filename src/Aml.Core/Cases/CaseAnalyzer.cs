@@ -67,7 +67,7 @@ public static class CaseAnalyzer
     private static HitResult Pair(ScreenedSubject subject, SourceProfile profile, int rows, IReadOnlyList<SourceCondition> conditions, IReadOnlyList<NewsItem> news,
         RiskPolicy? risk, DateOnly today)
     {
-        var identity = IdentityDecisionPolicy.Decide(subject, profile, news);
+        var identity = IdentityDecisionPolicy.Decide(subject, profile, news, today);
         var pair = AssessmentPolicy.Assess(conditions, identity);
         var disposition = DispositionPolicy.Recommend(subject, profile, conditions, identity, news.Count > 0, today);
         return new HitResult(profile, rows, conditions, identity, pair.Result, pair.Priority, pair.ReasonCodes, disposition,

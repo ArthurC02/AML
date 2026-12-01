@@ -26,7 +26,7 @@ public class SyntheticSetTests
         var (cases, _) = Set.Value;
         var again = SyntheticCaseGenerator.Generate();
         Assert.Equal(SyntheticCaseGenerator.Digest(cases), SyntheticCaseGenerator.Digest(again));
-        Assert.Equal("E2E885CCF63BA82A", SyntheticCaseGenerator.Digest(cases));
+        Assert.Equal("949B09804DD0330E", SyntheticCaseGenerator.Digest(cases));
         var candidates = cases.SelectMany(c => c.Candidates).ToList();
         Assert.Equal((300, 58, 359, 147), (cases.Count, cases.Count(c => c.Html), candidates.Count, candidates.Count(t => t.SamePerson)));
         Assert.Equal(100, SyntheticCaseGenerator.External(cases).Count);
@@ -52,6 +52,10 @@ public class SyntheticSetTests
         // two years off (STATED_DOB_CONFLICT, user 2026-11-27) and 8 by the Profile's gender opposite to the customer's
         // (GENDER_CONFLICT, user 2026-11-28; were REVIEW, row 6: 5, row 5: 3), none the same person.
         Assert.Equal((133, 128), (o.Count(x => SyntheticMeasure.IsAutomatic(x.Hit?.PairResult)), o.Count(x => x.Loss.StartsWith("right", StringComparison.Ordinal))));
+        var differentIds = Assert.Single(hits, x => x.Hit!.Identity.HardConflict == ReasonCodes.NationalIdConflict);
+        Assert.Equal((RecordKind.WantedList, false, ScreeningAssessment.Review, "2+"),
+            (differentIds.Truth.Kind, differentIds.Truth.SamePerson, differentIds.Hit!.PairResult, differentIds.DataCarried));
+        Assert.Equal([ReasonCodes.NationalIdConflict, ReasonCodes.SourceQualityDowngrade], differentIds.Hit.Identity.ReasonCodes);
         Assert.Equal((34, 0), (hits.Count(x => x.Hit!.Identity.HardConflict == ReasonCodes.StatedDobConflict),
             hits.Count(x => x.Hit!.Identity.HardConflict == ReasonCodes.StatedDobConflict && x.Truth.SamePerson)));
         Assert.Equal((8, 8, 0), (hits.Count(x => x.Hit!.Identity.HardConflict == ReasonCodes.GenderConflict),
@@ -74,7 +78,7 @@ public class SyntheticSetTests
 
         // Held at REVIEW only because the document conflict rule is pending: what releasing it would close.
         var held = hits.Where(x => x.Score!.Applied.Contains(ScoringRule.HeldPendingValidation) && x.Score.Total <= ScoringPolicy.Proposed.NoMatch && x.Hit!.Identity.HardConflict is null).ToList();
-        Assert.Equal((1, 0), (held.Count, held.Count(x => x.Truth.SamePerson)));
+        Assert.Empty(held);
 
         // Stated next to the name: an age after the gender in one bracket is read as one alone is; no stated age of the customer differs.
         var ageAfterGender = hits.Where(x => x.Truth.Tags.Contains("text:age") && x.Truth.Tags.Contains("text:gender") && !x.Truth.Tags.Contains("text:masked-name")).ToList();
@@ -112,16 +116,17 @@ public class SyntheticSetTests
         var o = Set.Value.Outcomes;
         Assert.Equal(new Dictionary<string, int>
         {
-            ["identity: REVIEW, row 6 no support beyond the prerequisites"] = 149,
+            ["identity: REVIEW, row 6 no support beyond the prerequisites"] = 148,
+            ["identity: REVIEW, source quality downgrade"] = 1,
             // 34 of them by STATED_DOB_CONFLICT (were row 1: AGE_DIFFERENCE_AT_REPORT 26, NEWS_BIRTH_DATE_DIFFERENCE 8), 8 by GENDER_CONFLICT (were row 6: 5, row 5: 3)
             ["right: NoHit"] = 121,
+            ["identity: REVIEW, hard conflict NATIONAL_ID_CONFLICT downgraded (source quality)"] = 1,
             ["right: Hit"] = 7,
             ["identity: PROBABLE_MATCH, direct document match not established"] = 42,
             ["identity: REVIEW, row 5 partial support"] = 25,
             ["WRONG condition: Sanction Unknown, truth does not hold"] = 5,
             ["identity: PROBABLE_MATCH for another person"] = 5,
             ["condition: Sanction Unknown, truth does not hold"] = 4,
-            ["identity: REVIEW, row 1 conflict DOCUMENT_IDENTITY_CONFLICT"] = 1,
         }, o.GroupBy(x => x.Loss).ToDictionary(g => g.Key, g => g.Count()));
         // In both, the 5 WRONG cells are delisted sanctions of another person: identity rightly NO_MATCH, so NO_HIT where the
         // truth's cell is NOT_APPLICABLE (the condition UNKNOWN, never NOT_HIT); no reviewer would act on either.
@@ -129,13 +134,13 @@ public class SyntheticSetTests
         {
             ["identity: REVIEW, no item beyond the prerequisites"] = 149,
             ["right: NoHit"] = 121,
+            ["identity: REVIEW, held or capped (NATIONAL_ID_CONFLICT, SOURCE_QUALITY_DOWNGRADE, SCORE_HELD_PENDING_VALIDATION)"] = 1,
             ["identity: REVIEW, support below the thresholds"] = 24,
             ["identity: PROBABLE_MATCH, below T_match"] = 47,
             ["WRONG condition: Sanction Unknown, truth does not hold"] = 5,
             ["identity: PROBABLE_MATCH for another person"] = 5,
             ["condition: Sanction Unknown, truth does not hold"] = 4,
             ["right: Hit"] = 3,
-            ["identity: REVIEW, held or capped (SCORE_HELD_PENDING_VALIDATION)"] = 1,
         }, o.GroupBy(x => x.ScoreLoss).ToDictionary(g => g.Key, g => g.Count()));
     }
 

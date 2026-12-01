@@ -1,3 +1,4 @@
+using Aml.Core.Normalization;
 using Aml.Core.Screening;
 using Aml.Core.Shared;
 
@@ -49,22 +50,7 @@ public sealed partial class SyntheticCaseGenerator
         new("C_NUMBER_NO_COUNTRY", true, 10, true, "the customer: same passport number, no issuing country on either side; birth date agrees"),
     ];
 
-    // Letter codes of the Taiwan national ID, 10 to 35 in this order.
-    private const string IdLetters = "ABCDEFGHJKLMNPQRSTUVXYWZIO";
-
-    private static char IdCheckDigit(string id)
-    {
-        var code = IdLetters.IndexOf(id[0], StringComparison.Ordinal) + 10;
-        var sum = code / 10 + code % 10 * 9;
-        for (var i = 1; i <= 8; i++) sum += (id[i] - '0') * (9 - i);
-        return (char)('0' + (10 - sum % 10) % 10);
-    }
-
-    /// <summary>A Taiwan national ID of valid form: letter, gender digit 1 or 2, seven digits, check digit.</summary>
-    public static bool IsValidNationalId(string id) =>
-        id.Length == 10 && IdLetters.Contains(id[0], StringComparison.Ordinal) && id[1] is '1' or '2' && id[2..].All(char.IsAsciiDigit) && IdCheckDigit(id) == id[9];
-
-    private static string WithCheckDigit(string id) => id[..9] + IdCheckDigit(id);
+    private static string WithCheckDigit(string id) => id[..9] + DocumentNumbers.TaiwanNationalIdCheckDigit(id);
 
     /// <summary>The adversarial Cases, kind by kind in <see cref="AdversarialKinds"/> order, one candidate each.</summary>
     public static IReadOnlyList<SyntheticCase> Adversarial()
@@ -87,8 +73,6 @@ public sealed partial class SyntheticCaseGenerator
             || kind.Code == "C_NAME_FORM" && (form < 2 && Spelled(c.PinyinSurname + c.PinyinGiven) == Spelled(c.RomanSurname + c.RomanGiven) || form == 2 && c.Hans == c.Hant))
             c = NewPerson();
         if (kind.Code == "JAN1_BOTH_SIDES") c = c with { Dob = new PartialDate(c.Dob.Year, 1, 1) };
-        c = c with { NationalId = WithCheckDigit(c.NationalId) };
-
         var nationalId = ("身分證統一編號", c.NationalId, "-");
         var passport = ("護照", c.Passport, "[TW] Taiwan");
         var doc = nationalId;
@@ -124,7 +108,7 @@ public sealed partial class SyntheticCaseGenerator
                 tags.Add(i % 2 == 0 ? "typo:one-off" : "typo:transposed");
                 // An entry error: the list number fails the check digit (a typo giving another valid ID is the stranger kind).
                 var typo = c.NationalId;
-                while (IsValidNationalId(typo)) typo = i % 2 == 0 ? OneOff(c.NationalId, 2, 9) : Transposed(c.NationalId, 2, 9);
+                while (DocumentNumbers.IsTaiwanNationalId(typo)) typo = i % 2 == 0 ? OneOff(c.NationalId, 2, 9) : Transposed(c.NationalId, 2, 9);
                 list = list with { Dobs = [c.Dob], Documents = [("National ID", typo, "Taiwan")] };
                 break;
             case "C_NAME_FORM":

@@ -52,9 +52,10 @@ public static partial class TxtCaseReader
         var docId = docIndex >= 0 ? NewsDocument().Match(lines[docIndex]).Groups[1].Value : null;
         if (dateIndex < 0) return new NewsItem(profileId, docId, title, null, null, string.Join('\n', lines));
 
-        // Through the date parser, which half-widths full-width digits and refuses 13月 or 2月30日: an impossible date is no date.
+        // Through the date parser, which half-widths full-width digits and refuses 13月 or 2月30日: an impossible date is no date;
+        // nor is a placeholder or a date before the earliest publication year a received page may have.
         var g = NewsDate().Match(lines[dateIndex]).Groups;
-        var published = PartialDate.Parse($"{g[1].Value}/{g[2].Value}/{g[3].Value}");
+        var published = Publication(PartialDate.Parse($"{g[1].Value}/{g[2].Value}/{g[3].Value}"));
         var start = Math.Min(dateIndex + 2, lines.Length); // a file cut after its date line has no body
         bool At(int i, Regex r) => i < lines.Length && r.IsMatch(lines[i]);
         if (At(start, SourceCodeLine()) && At(start + 1, LanguageLine())) start++; // the source code is known by its place
@@ -98,8 +99,10 @@ public static partial class TxtCaseReader
     private static PartialDate? ReleaseDateOf(Match m)
     {
         var (y, mo, d) = (m.Groups["y"].Value, m.Groups["m"].Value, m.Groups["d"].Value);
-        return PartialDate.Parse(y.Length == 4 ? $"{y}/{mo}/{d}" : $"民國{y}年{mo}月{d}日");
+        return Publication(PartialDate.Parse(y.Length == 4 ? $"{y}/{mo}/{d}" : $"民國{y}年{mo}月{d}日"));
     }
+
+    private static PartialDate? Publication(PartialDate? date) => date is { } d && d.IsRealPublicationDate() ? d : null;
 
     private static string Body(string title, string[] body) =>
         string.Join('\n', new[] { title }.Concat(body).Where(l => l.Length > 0));

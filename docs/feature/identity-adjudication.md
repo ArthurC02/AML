@@ -103,6 +103,14 @@ Direct identifiers are a full date of birth (DAY precision) and a comparable doc
 - When the Profile lists several DOB values, the best agreeing value is used at its own precision; the other values are source ambiguity, not a conflict. A conflict needs every Profile value to be more than two years from the customer's ([birth-date tolerance](#birth-date-tolerance)).
 - Agreeing with one of many or scattered Profile DOBs (three or more values, or a span over two years; placeholder cut-off pending calibration) is no rare coincidence: it is recorded as `PROFILE_MULTIPLE_DOB`, neutral and never support.
 
+### Real dates
+
+A date that is not a real date is missing, with a finding: it never agrees, conflicts, supports or blocks. `IdentityDecisionPolicy.Decide(subject, profile, news, asOf)` checks every date first (`RealDates.Keep`), with the one validity check `PartialDate.IsRealDate(asOf)` ([date precision](extraction-and-normalization.md#date-precision)); the case analysis passes its analysis date as `asOf`, and without it no date is after the analysis date. The dates checked are the customer's DOB, account opening and employment dates, the Profile's DOBs, date of death and role dates, and the news publication date (`IsRealPublicationDate`). Dates read from the Profile notes are checked the same way.
+
+- A placeholder date, a year outside 1800–9998 or a publication date before 1990 is left out with `UNPARSEABLE:<field>` (`dateOfBirth`, `accountOpenedOn`, `employments`, `datesOfBirth`, `dateOfDeath`, `roles`, `publishedOn`), recorded on its own side's findings.
+- A date after the analysis date (its first possible day later than `asOf`) is left out with `DATE_AFTER_ANALYSIS_DATE:<field>`, including a future end of a role or an employment.
+- The pair's identity result and explanation carry these findings. A `DATE_AFTER_ANALYSIS_DATE` finding is not a [source-quality concern](#hard-conflict-gate).
+
 ### Birth-date tolerance
 
 The customer's DOB against the Profile's own DOB field (list data), by `EvidenceBuilder.DateOfBirthEvidence`, with one policy value, `EvidenceBuilder.DobToleranceYears` = 2. It reads the user's decisions of 2026-11-27: 「生日兩年內都可以接受」 and 「兩年以內可以判定符合」, so a difference of more than two years concludes "different person" and one of two years or less is a birth-date agreement.
@@ -118,7 +126,7 @@ The boundary, in calendar terms. Each value stands for the days it can mean: a f
 
 - full dates: 1980-05-20 and 1982-05-20 are within (exactly two years), 1982-05-21 is a conflict; 2000-02-29 and 2002-02-28 are within, 2002-03-01 is a conflict;
 - coarser values are compared at the coarser precision, and a difference that may be two years or less is never a conflict: years 1980 and 1982 are within, 1980 and 1983 a conflict; 1980-05 and 1982-05 within, 1982-06 a conflict; 1980-05-20 against the year 1982 within, against 1983 a conflict;
-- 民國 dates are read as their AD year first (民國69年 = 1980).
+- 民國 dates are read as their AD year first (民國69年 = 1980); ROC year 0 is no year.
 
 Where it applies, and where not:
 
@@ -130,7 +138,7 @@ Its cost, stated plainly:
 
 - a different person with the same name born within two years of the customer is read as a birth-date agreement: with name, gender and nationality EXACT that is PROBABLE_MATCH (row 4), as a shared birth year is; on the synthetic set 10 strangers' pairs carry it and 4 of them reach PROBABLE_MATCH ([measurement](../plan/poc-delivery-plan.md#synthetic-end-to-end-set));
 - a Profile DOB entered more than two years wrong concludes NO_MATCH for the right person, without a reviewer. A one-day or a one-year recording error is within tolerance, so it is not a conflict;
-- a placeholder day on the list (1 January for a year-only value) is compared as a full date; no placeholder check exists.
+- a placeholder day on the list (1 January for a year-only value) is compared as a full date; only the placeholder dates listed in [date precision](extraction-and-normalization.md#date-precision) (such as 1900-01-01; 1970-01-01 is a real date) are left out ([real dates](#real-dates)).
 
 ## Comparison measures
 
@@ -140,9 +148,9 @@ Per evidence group (step 6 of the [operating architecture](system-overview.md#op
 |---|---|---|
 | NAME | exact after normalization, with disclosed relaxations; romanization variants and Jaro-Winkler / Levenshtein as `PARTIAL` features inside the group | yes; see [name comparison](#name-comparison) |
 | DATE_OF_BIRTH | precision-aware comparison, two-year tolerance and conflict check | yes; agreement within two years is `DOB_AGREES_WITHIN_TOLERANCE`, more than two years the hard conflict ([birth-date tolerance](#birth-date-tolerance)); scattered Profile DOBs give `PROFILE_MULTIPLE_DOB` ([comparison rules](#comparison-rules)) |
-| DOCUMENT | type + issuing country/authority + number | yes: same key and number is `UNIQUE` support (row 2), same key with a different number is `DOCUMENT_IDENTITY_CONFLICT` (row 1); a document of another type or country is UNCERTAIN `NOT_COMPARABLE`, which does not block row 4; no sample Profile carries a document yet |
+| DOCUMENT | type + issuing country/authority + number | yes: same key and number is `UNIQUE` support (row 2), same key with a different number is `DOCUMENT_IDENTITY_CONFLICT` (row 1), except as specified by the [national-ID rule](#hard-conflict-gate); a document of another type or country is UNCERTAIN `NOT_COMPARABLE`, which does not block row 4; no sample Profile carries a document yet |
 | ADDRESS | structured Taiwan address fields; token Jaccard for unstructured text | yes: city to floor key (old names and full-width digits folded), else Jaccard over words and CJK bigrams; always UNCERTAIN (`SAME_ADDRESS_NO_PERIOD` or `SOFT_DIFFERENCE`), since neither source gives validity periods |
-| EMPLOYMENT | occupation and employer company, same period only | yes: same organization with periods that overlap under every reading of the dates as written (each needs a start and an end) is `MEDIUM` support; an overlap that is only possible (dates to the year or month that touch, or an end missing) is UNCERTAIN `SAME_ORGANIZATION_POSSIBLE_PERIOD`; periods apart, or a start missing (a period that ends before it starts under every reading counts as a start missing), `SAME_ORGANIZATION_NO_COMMON_PERIOD`; a different employer is UNCERTAIN `DIFFERENT_ORGANIZATION`, never a conflict. A possible overlap is shown but does not support, score or block a conclusion. The bank export has an occupation category only, so subject employments are not yet extracted: an occupation category against Profile roles is `NOT_COMPARABLE` (subject employer missing), which does not block row 4 |
+| EMPLOYMENT | occupation and employer company, same period only | yes: same organization with periods that overlap under every reading of the dates as written (each needs a start and an end) is `MEDIUM` support; an overlap that is only possible (dates to the year or month that touch, or an end missing) is UNCERTAIN `SAME_ORGANIZATION_POSSIBLE_PERIOD`; periods apart, or a start missing (a period that ends before it starts under every reading counts as a start missing), `SAME_ORGANIZATION_NO_COMMON_PERIOD`; a different employer is UNCERTAIN `DIFFERENT_ORGANIZATION`, never a conflict. An organisation that is a placeholder (`SourceValues.IsOrganization`) is no employer on either side: it neither agrees nor differs. A possible overlap is shown but does not support, score or block a conclusion. The bank export has an occupation category only, so subject employments are not yet extracted: an occupation category against Profile roles is `NOT_COMPARABLE` (subject employer missing), which does not block row 4 |
 | STATED_BIRTH_DATE / STATED_GENDER | the birth date and gender attached news writes next to the Profile person's name, against the customer's | yes; see [birth date and gender stated in a source](#birth-date-and-gender-stated-in-a-source) |
 | OTHER_IDENTIFIER | labelled number equality | yes: the same number on both sides is `LOW` support with `SAME_IDENTIFIER_NATURE_UNCONFIRMED`; a different number is UNCERTAIN, never a conflict |
 | TEMPORAL_ROLE | age at every dated role start and the report date | yes: `TEMPORALLY_PLAUSIBLE` (neutral, never support) when every age reaches `MinimumRoleAge`; the hard-conflict code when the gate fires |
@@ -152,7 +160,7 @@ Similarity values only grade `PARTIAL` within a group (placeholder thresholds, p
 
 ### Name comparison
 
-`NameComparison.CompareNames` compares every subject name with every Profile name (aliases included). Comparison keys apply NFKC, fold case, drop spaces and punctuation, and keep letters, digits and private-use (造字) characters per code point, so a supplementary-plane character is one character. A character the source could not render (?, ＊, U+FFFD) stays in the key as an unknown character; a key holding one is never EXACT.
+`NameComparison.CompareNames` compares every subject name with every Profile name (aliases included). A value that is not a name (`NameComparison.IsName`: a placeholder, digits only, a document number's form; [missing values](extraction-and-normalization.md#missing-values)) is left out first: with none left on a side the NAME is `SUBJECT_MISSING` or `PROFILE_MISSING`, never EXACT. Comparison keys apply NFKC, fold case, drop spaces and punctuation, and keep letters, digits and private-use (造字) characters per code point, so a supplementary-plane character is one character. A character the source could not render or chose to hide stays in the key as an unknown character: ?, ＊, U+FFFD, the masks ○ ◯ ● ×, and Ｏ, O, X or x standing between two CJK characters (張○華, 張O華). A key holding one is never EXACT, not even against the same masked form, so a masked name never meets the name prerequisite of a [direct document match](#direct-document-match).
 
 A name is EXACT when a subject key equals a Profile key, trying the fewest relaxations first (each alone, then combined). Each relaxation used is disclosed as a finding in the NAME detail:
 
@@ -161,7 +169,7 @@ A name is EXACT when a subject key equals a Profile key, trying the fewest relax
 | none: same characters in source order | none |
 | surname moved to the other end (given-first vs surname-first) | `NAME_ORDER_VARIANT` |
 | diacritics folded (Nguyễn = Nguyen) | `DIACRITIC_VARIANT` |
-| controlled variant characters folded (鍾/鐘/钟, simplified → traditional); distinct surnames such as 涂/塗 or 余/餘 never fold | `VARIANT_CHARACTERS` |
+| controlled variant characters folded (鍾/鐘/钟, 傑/杰, 啟/啓/启 … [the list](extraction-and-normalization.md#name-normalization), simplified → traditional); distinct surnames such as 涂/塗 or 余/餘 never fold | `VARIANT_CHARACTERS` |
 
 Otherwise the name is `PARTIAL`:
 
@@ -190,11 +198,11 @@ The NAME evidence keeps its status and direction (EXACT or PARTIAL, PREREQUISITE
 
 Known ways the signal is wrong (each a same person left to REVIEW, not concluded):
 
-- a variant pair neither the fold table nor the possibly-same list holds (for example 喆/哲, 堃/坤, 珎/珍, 敍/敘);
+- a variant pair neither the fold table nor the possibly-same list holds (for example 喆/哲, kept apart from name equality on purpose);
 - a vendor native form of another reading or of an alias the bank does not hold, or a vendor that lists another person's characters under a shared romanisation;
 - a data-entry error in one character on either side.
 
-The other way round, the list silences a different person whose characters differ only by a listed pair (余 against 餘 are two surnames). On invented probes all ten different persons are signalled, and four of twenty-one same-person pairs, exactly the four variants in neither table above ([measurement](../plan/poc-delivery-plan.md#native-script-name-probes)). Whether the signal may conclude NO_MATCH is an [open question](../plan/open-questions.md#data-and-source).
+The other way round, the list silences a different person whose characters differ only by a listed pair (余 against 餘 are two surnames). On invented probes all ten different persons are signalled, and one of twenty-one same-person pairs, exactly the variant in neither table above ([measurement](../plan/poc-delivery-plan.md#native-script-name-probes)). Whether the signal may conclude NO_MATCH is an [open question](../plan/open-questions.md#data-and-source).
 
 ## Attribution
 
@@ -222,6 +230,7 @@ Applies only to an age explicitly stated for a named person in a bounded source 
 - Without a full subject DOB or a report date the result is `AGE_NOT_COMPARABLE`. The report date of attached news is its published date; of a received page, the publication date the page states (`publishedOn`, [external sources](external-sources.md#common-path)), so a page without one gives `AGE_NOT_COMPARABLE`, never a comparison at the fetch date. A page dated only by its update date (`publishedOnSource` `UPDATE_DATE`) has no report date either: `AGE_NOT_COMPARABLE`, so an update-dated age never concludes `STATED_DOB_CONFLICT`: an update date can lie up to a year after the publication date, which makes a stated age look too young, toward a wrong conflict (measured in [external sources](external-sources.md#common-path)). The date is shown in the explanation, marked as an update date.
 - An age stated with 時年 is the age when the reported event happened, whose date the text does not give; it is never compared with the report date and gives `AGE_NOT_COMPARABLE`. The marker counts in either order: after the name (張文華時年45歲) or before the age that precedes the name (時年45歲的張文華).
 - Phase 1 reads the age only when it is adjacent to the Profile person's name in the same sentence of attached news (e.g. 張文華（45歲）, 張文華（男，45歲）, 45歲的張文華).
+- A number that is not an age is missing: an age needs its unit (歲, 岁, aged, year-old, years old) and lies from 1 to 120. A bare bracket after a name (張文華(1), Chang Wen-Hua (45)) or 0歲, 121歲, 999歲 is no stated age: no STATED_AGE evidence, never `AGE_DIFFERENCE_AT_REPORT` or `STATED_DOB_CONFLICT`.
 - This ±2 tolerance is the stated age's own; the Profile's DOB field has its [two-year tolerance](#birth-date-tolerance), in calendar days, not in ages.
 
 ### Birth date and gender stated in a source
@@ -230,7 +239,7 @@ Attached news and judgments often write a person's birth date and gender right n
 
 The news is not an approved Profile field, and the value belongs to the Profile person only because it stands next to the name. So it weighs less than the Profile's own field ([decisions: sources and list types](../decisions.md#sources-and-list-types)); it concludes only on the different-person side, by the [two-year conflict](#two-year-conflict-on-stated-values).
 
-Birth date (`STATED_BIRTH_DATE`). A year under 1000 is a ROC year (民國70年1月1日生, 70年次); precision is kept as written.
+Birth date (`STATED_BIRTH_DATE`). A year under 1000 is a ROC year (民國70年1月1日生, 70年次), with or without 民國; ROC year 0 (`00年1月1日生`, `00年次`) is no year; precision is kept as written.
 
 | News against the customer | Profile's own DATE_OF_BIRTH | Evidence | Code |
 |---|---|---|---|
@@ -301,7 +310,7 @@ By the user's decisions of 2026-11-27, the two-year rule of the [birth-date tole
 
 ## Hard conflict gate
 
-Stage 1 of the three-stage policy ([decisions: identity and identification](../decisions.md#identity-and-identification)). This section is the one list of the rules that may close a pair as different persons. The validated rules, and the only sources of an automatic NO_MATCH, are the five rows below marked automatic NO_MATCH (`HardConflictGate.ValidatedReasonCodes`): `IMPOSSIBLE_AGE_AT_REPORTED_EVENT`, `FULL_DOB_CONFLICT`, `DOB_CONFLICT`, `STATED_DOB_CONFLICT` and `GENDER_CONFLICT`. Any of them is held at REVIEW by the source-quality downgrade below, which HIGH or UNIQUE support for the same pair triggers. Other documents link here and do not restate the list.
+Stage 1 of the three-stage policy ([decisions: identity and identification](../decisions.md#identity-and-identification)). This section is the one list of the rules that may close a pair as different persons. The validated rules, and the only sources of an automatic NO_MATCH, are the seven rows below marked automatic NO_MATCH (`HardConflictGate.ValidatedReasonCodes`): `IMPOSSIBLE_AGE_AT_REPORTED_EVENT`, `FULL_DOB_CONFLICT`, `DOB_CONFLICT`, `STATED_DOB_CONFLICT`, `GENDER_CONFLICT`, `DEATH_BEFORE_CUSTOMER_BIRTH` and `NATIONAL_ID_CONFLICT`. Any of them is held at REVIEW by the source-quality downgrade below, which HIGH or UNIQUE support for the same pair triggers. Other documents link here and do not restate the list.
 
 | Rule | Reason code | Validation | Phase 1 effect |
 |---|---|---|---|
@@ -311,19 +320,27 @@ Stage 1 of the three-stage policy ([decisions: identity and identification](../d
 | the same at year or month precision | `DOB_CONFLICT` | user's decision 2026-11-27; exercised by AUG-02-02 | automatic NO_MATCH |
 | every birth date and dated age attached news or a received page states next to the name more than two years from the customer's DOB, the Profile without a DOB of its own | `STATED_DOB_CONFLICT` | user's decisions 2026-11-27 ([two-year conflict on stated values](#two-year-conflict-on-stated-values)); exercised by unit tests, AUG-02-04, AUG-02-16 and both synthetic sets | automatic NO_MATCH |
 | the Profile's own gender field opposite to the customer's, on a Person record | `GENDER_CONFLICT` | user's decision 2026-11-28 ([opposite genders](#opposite-genders)); exercised by unit tests and both synthetic sets | automatic NO_MATCH |
-| comparable document-identity conflict | `DOCUMENT_IDENTITY_CONFLICT` | pending (reissued documents unverified); exercised by AUG-11-02 | REVIEW |
-| source-record death preceding customer birth | `DEATH_BEFORE_CUSTOMER_BIRTH` | pending; exercised by AUG-11-06 | REVIEW |
+| both sides a person with a `TW_NATIONAL_ID`; every number of that type is a valid Taiwan national ID and every Profile number differs from the customer's in at least three of the ten positions; the customer's number is absent from all Profile document numbers and other identifiers | `NATIONAL_ID_CONFLICT` | user's decision 2026-12-01; exercised by unit tests and AUG-11-02 | automatic NO_MATCH |
+| any other comparable document-identity conflict (same type and country, different real numbers) | `DOCUMENT_IDENTITY_CONFLICT` | pending (reissued documents unverified); exercised by unit tests | REVIEW |
+| the Profile's latest possible death day is more than two calendar years before the customer's earliest possible birth day, both sides a person | `DEATH_BEFORE_CUSTOMER_BIRTH` | user's decision 2026-12-01; exercised by unit tests and AUG-11-06 | automatic NO_MATCH |
 
-A pending rule still fires and records its reason code; it only cannot close the pair automatically. The gate checks, first rule wins: death before birth, impossible age, the DOB conflict, impossible role, the stated-value conflict, then opposite genders. All but the last need a customer DOB; the gender rule fires with or without a DOB on either side. Impossible age and impossible role need a subject DOB to the day: with a year or month only, the age at the role start is not known and neither rule fires. A document conflict reaches REVIEW through stage 3 row 1. The DOB conflict is validated by the user's decision, not by a Golden Case: GC-06 (different persons with full DOBs) is still to come and will check it. Impossible role uses a controlled title list pending approval: directors and supervisors (董事, 董事長, 副董事長, 常務董事, 獨立董事, 監察人, Director, Supervisor) need full legal capacity, adulthood being 20 before 2023-01-01 and 18 since. The whole title must be on the list, so "Director of Marketing" is not a board director. Death before birth needs every date the death value can stand for to precede every date the DOB can stand for. A rule moves to automatic NO_MATCH when its Golden Case is validated or the user decides it, and the policy version is released.
+A pending rule still fires and records its reason code; it only cannot close the pair automatically. The gate checks, first rule wins: death before birth, impossible age, the DOB conflict, impossible role, the stated-value conflict, opposite genders, then the national-ID conflict. The last two do not need a DOB. Neither the death rule nor the national-ID rule applies to an entity on either side. A rule moves to automatic NO_MATCH when its Golden Case is validated or the user decides it, and the policy version is released.
+
+The death rule uses the same calendar and precision boundary as the [birth-date tolerance](#birth-date-tolerance): exactly two years does not suffice, and two year-only values need a gap of at least three years. Impossible age and impossible role need a subject DOB to the day. Impossible role uses a controlled title list pending approval: directors and supervisors (董事, 董事長, 副董事長, 常務董事, 獨立董事, 監察人, Director, Supervisor) need full legal capacity, adulthood being 20 before 2023-01-01 and 18 since. The whole title must be on the list, so "Director of Marketing" is not a board director. The DOB conflict is validated by the user's decision, not by a Golden Case; GC-06 is still to come.
+
+`TW_NATIONAL_ID` implies Taiwan when 發照地 is absent, as in the [direct document match](#direct-document-match); a stated country other than TW keeps the pair out of the rule. A valid number has the right format and check digit and no mask. The check digit catches most typing errors, not all. A number that fails is missing; a valid different number only one or two positions away remains `DOCUMENT_IDENTITY_CONFLICT`, REVIEW at stage 3 row 1. A match on the loose identifier key anywhere on the Profile cancels the document conflict without turning another document type or another identifier into UNIQUE support. When the gate records `NATIONAL_ID_CONFLICT`, it is the DOCUMENT detail instead of `DOCUMENT_IDENTITY_CONFLICT`.
 
 Each rule records its reason code as the pair's `hardConflict`. Source-quality concerns can downgrade a potential hard conflict to REVIEW. `HardConflictGate.SourceQualityConcern` (pending approval) turns a validated rule into REVIEW with `SOURCE_QUALITY_DOWNGRADE` when:
 
-- the Profile has values the reader could not parse;
+- the Profile has data the reader could not parse, except a gender or document number explicitly identified as a non-value;
 - the same pair has HIGH or UNIQUE support (for a DOB conflict: an agreeing document);
-- for impossible age: the Profile has a dated role without its organization, or a role dated to the year only, or its own DOB makes a role just as impossible, so the role date itself is suspect;
-- for a DOB conflict: the Profile's DOBs are scattered (three or more, or over two years apart).
+- for impossible age: the Profile has a dated role without its organization (none, or a placeholder such as - or N/A: `SourceValues.IsOrganization`), or a role dated to the year only, or its own DOB makes a role just as impossible, so the role date itself is suspect;
+- for a DOB conflict or death before birth: the Profile's DOBs are scattered (three or more, or a span of more than two birth years);
+- for death before birth: the Profile is marked not deceased despite holding the death date;
+- for national IDs: the Profile holds two distinct valid Taiwan national IDs, or a valid national ID's gender digit contradicts its holder's stated gender on either side;
+- for every rule: a Profile date is suspect, either a date of death the Profile's own birth date makes impossible (`FIELD_CONFLICT:Date of Death`) or two or more real dates of death that differ, even when one is after the analysis date (`AMBIGUOUS:Date of Death`). This also keeps a pair with an agreeing document at REVIEW.
 
-Only the first two apply to `GENDER_CONFLICT`: a suspect role date or scattered birth dates say nothing about the gender field.
+When no hard conflict fires, contradictory national-ID data or a death date contradicted by the deceased flag still holds a person pair at REVIEW, even if they have an agreeing document or the date is within tolerance. Role-date concerns and scattered birth dates do not downgrade `NATIONAL_ID_CONFLICT` or `GENDER_CONFLICT`; an agreeing full DOB does. A date after the analysis date is missing, not suspect: alone it downgrades nothing (a second, differing date of death beside it does).
 
 ### Opposite genders
 
@@ -422,7 +439,7 @@ The identity decision is MATCH, NO_MATCH, REVIEW or internal PROBABLE_MATCH ([de
 
 After the hard-conflict gate, `IdentityDecisionPolicy` applies the approved [B′ predicate](scoring-rule.md#candidate-match-condition-b) to a natural-person subject and a Person Profile. It identifies the same person as MATCH with `DIRECT_DOCUMENT_MATCH` and `UNIQUE_IDENTIFIER_AGREEMENT`, without a stage 3 row. The explanation names the agreement in document number, type and issuing country. MATCH settles identity, not disposition; Article 22 stays advisory. If B′ does not apply, the stage 3 table is unchanged.
 
-- **A document agrees** only when both numbers are document numbers and equal after `DocumentNumbers.Key`, neither is masked, and type and issuing country are stated (nonblank) on both sides and equal. A document number is the rule `ProfileMerge` also uses (`DocumentNumbers.ComparableKey`): not a placeholder, at least 4 characters after the key, not one repeated character. A masked number (`DocumentNumbers.HasMask`: any mark other than a letter, a digit, white space, a dash, `.`, `/` or a bracket, such as `*`, `?`, `●`, `#`, `×` or U+FFFD) is never an agreement for the direct match.
+- **A document agrees** only when [both documents are valid](extraction-and-normalization.md#documents) and their number, type and issuing country agree. The direct match and the DOCUMENT evidence share the same checks. A masked, mistyped or other invalid number gives neither UNIQUE support nor a document conflict.
 - **Strong counter-evidence blocks MATCH**, whatever the document's strength: `DEATH_BEFORE_ACCOUNT_OPENING`, `NOTES_BIRTH_DATE_CONFLICT` (both read here whatever the support of the agreeing fields), `NEWS_BIRTH_DATE_DIFFERENCE`, `NEWS_GENDER_DIFFERENCE` and `AGE_DIFFERENCE_AT_REPORT`, or any conflicting evidence group. The pair keeps the decision it would have without the direct match (stage 3) and carries the finding among its reason codes.
 - **Not counter-evidence:** a romanisation variant, several Profile DOBs of which one agrees (`PROFILE_MULTIPLE_DOB`), several Profile documents of which one agrees, an unparseable Profile field and a stated age that cannot be compared (`AGE_NOT_COMPARABLE`); the pair stays MATCH.
 
@@ -557,7 +574,9 @@ Every code a decision or explanation emits is in the code catalog, served by `GE
 
 ### Contrastive explanation
 
-`IdentityDecisionPolicy.Contrast` answers "what would change the decision": for a document of the same type and issuing country, and for a full DOB, each not yet comparable on both sides, it assumes agreement and conflict in turn and re-runs the [stage 3 table](#stage-3-table) with every other piece of evidence fixed. A full DOB more than two years off is the stage 1 rule: it is listed as `FULL_DOB_CONFLICT` with decision NO_MATCH and no row (`stage3Row` null; 若完整出生日期相差逾 2 年：身分判斷為第一階段硬衝突 FULL_DOB_CONFLICT), without re-checking the source-quality downgrade. An outcome on the current row is left out. A document that agrees is a [direct document match](#direct-document-match) where it would hold (decision MATCH, `DIRECT_DOCUMENT_MATCH`, no row; 若同類證件相符：身分判斷為證件直接相符 DIRECT_DOCUMENT_MATCH（MATCH）), and row 2 `UNIQUE_IDENTIFIER_AGREEMENT` where it would not (an entity, a model-read person, a name that does not hold, or counter-evidence). For GC-03 (row 4): a document that agrees gives the direct match, one that conflicts moves the pair to row 1 `DOCUMENT_IDENTITY_CONFLICT`, and a full DOB more than two years off gives the stage 1 `FULL_DOB_CONFLICT`; a full DOB that agrees keeps row 4 and is not listed.
+`IdentityDecisionPolicy.Contrast` answers "what would change the decision": it assumes agreement and conflict for a document of the same type and issuing country, or for a full DOB, and re-runs the [stage 3 table](#stage-3-table) with other evidence fixed. A full DOB more than two years off is listed as the stage 1 `FULL_DOB_CONFLICT` (NO_MATCH, no row), without re-checking the source-quality downgrade. If the customer has a valid Taiwan national ID and the Profile has no `TW_NATIONAL_ID` and no matching key elsewhere, the document-conflict contrast assumes a valid Profile ID at least three positions away whose gender digit does not contradict the Profile. It lists `NATIONAL_ID_CONFLICT` with NO_MATCH, or REVIEW when the [source-quality downgrade](#hard-conflict-gate) applies. If the customer's ID already appears elsewhere on the Profile, a conflicting document is not listed.
+
+An outcome on the current row is left out. An agreeing document gives a [direct document match](#direct-document-match) where it would hold, REVIEW if it would make the national-ID data suspect, or row 2 `UNIQUE_IDENTIFIER_AGREEMENT` otherwise. For GC-03 (row 4), document agreement gives the direct match, document conflict moves the pair to row 1, and a full DOB more than two years off gives the stage 1 `FULL_DOB_CONFLICT`. A full DOB that agrees keeps row 4 and is not listed.
 
 - It is empty for non-Person records, a pair with a hard conflict, rows 1 and 2, and a Profile whose DOBs are scattered (`PROFILE_MULTIPLE_DOB`).
 - It names the row, the identity decision and the code only, never the external result: Phase 1 shows every PROBABLE_MATCH as REVIEW.

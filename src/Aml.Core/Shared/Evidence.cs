@@ -29,6 +29,7 @@ public static class ReasonCodes
     public const string FullDobConflict = "FULL_DOB_CONFLICT";
     public const string DobConflict = "DOB_CONFLICT";
     public const string DocumentIdentityConflict = "DOCUMENT_IDENTITY_CONFLICT";
+    public const string NationalIdConflict = "NATIONAL_ID_CONFLICT";
     public const string UniqueIdentifierAgreement = "UNIQUE_IDENTIFIER_AGREEMENT";
     public const string StrongSupportCombination = "STRONG_SUPPORT_COMBINATION";
     public const string ConsistentAtAvailablePrecision = "CONSISTENT_AT_AVAILABLE_PRECISION";
@@ -88,6 +89,12 @@ public static class Findings
     public const string RomanizationVariant = "ROMANIZATION_VARIANT";
     // Written with the field: UNPARSEABLE:<field>.
     public const string Unparseable = "UNPARSEABLE";
-    // Written with the field: AMBIGUOUS:<field>. A country value that maps to no single country; left out of comparison.
+    public const string FieldConflict = "FIELD_CONFLICT";
+    // Written with the field: AMBIGUOUS:<field>. A country value that maps to no single country, or dates of death that
+    // differ; left out of comparison.
     public const string Ambiguous = "AMBIGUOUS";
+    // Written with the field: DATE_AFTER_ANALYSIS_DATE:<field>. A date after the analysis date is no date; left out of comparison.
+    public const string DateAfterAnalysisDate = "DATE_AFTER_ANALYSIS_DATE";
+    // The Profile's date of death field, as the export labels it (UNPARSEABLE:Date of Death, AMBIGUOUS:Date of Death).
+    public const string DateOfDeathField = "Date of Death";
 }

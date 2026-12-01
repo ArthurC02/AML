@@ -53,6 +53,86 @@ public class NameComparisonTests
         Assert.Equal("黃?明", NameComparison.NameKey("黃＊明"));
     }
 
+    // A name holding a mask (○ ◯ ● ＊ * ? ？ × U+FFFD, or O X x standing between two CJK characters) holds an unknown
+    // character: never EXACT, so never a name prerequisite (h064 ruling 8, inventory finding 8). A value that is not a name
+    // (a placeholder, digits only, a document number's form) is missing on its side.
+    [Theory]
+    [InlineData("張華", "張○華", Partial)]
+    [InlineData("張華", "張◯華", Partial)]
+    [InlineData("張華", "張●華", Partial)]
+    [InlineData("張文華", "張×華", Partial)]
+    [InlineData("張○華", "張○○華", Partial)]
+    [InlineData("張○華", "張○華", Partial)]
+    [InlineData("張Ｏ華", "張O華", Partial)]
+    [InlineData("張X華", "張x華", Partial)]
+    [InlineData("張XX華", "張XX華", Partial)]
+    [InlineData("UNKNOWN", "UNKNOWN", SubjectMissing)]
+    [InlineData("00000000", "00000000", SubjectMissing)]
+    [InlineData("N/A", "N/A", SubjectMissing)]
+    [InlineData("NULL", "NULL", SubjectMissing)]
+    [InlineData("A123456789", "A123456789", SubjectMissing)]
+    [InlineData("張文華", "UNKNOWN", ProfileMissing)]
+    [InlineData("張文華", "A123456789", ProfileMissing)]
+    // h068 (review 067 problem 3): o and ｏ, and a run of O/X next to a CJK character on one side only, are masks.
+    [InlineData("張o華", "張ｏ華", Partial)]
+    [InlineData("張ｘ華", "張x華", Partial)]
+    [InlineData("陳XX", "陳xx", Partial)]
+    [InlineData("林OO", "林ＯＯ", Partial)]
+    [InlineData("張文華X", "張文華X", Partial)]
+    [InlineData("X文華", "X文華", Partial)]
+    // Not masks: O and X are letters in a Latin-only name, and a short code is not a document number. Repeated identical
+    // CJK characters are left as written.
+    [InlineData("Oscar Xu", "OSCAR XU", Exact)]
+    [InlineData("O'Connor", "O'CONNOR", Exact)]
+    [InlineData("AB12", "AB12", Exact)]
+    [InlineData("張張張", "張張張", Exact)]
+    // A Latin word written beside the characters is no mask (h068 review).
+    [InlineData("王大明Oscar", "王大明Oscar", Exact)]
+    [InlineData("Alex張文華", "Alex張文華", Exact)]
+    [InlineData("張文華Xu", "張文華Xu", Exact)]
+    [InlineData("Max王大明", "Max王大明", Exact)]
+    [InlineData("林美玲Olivia", "林美玲Olivia", Exact)]
+    public void A_masked_name_is_never_exact_and_a_value_that_is_not_a_name_is_missing(string subject, string profile, ComparisonStatus status) =>
+        Assert.Equal(status, Compare(subject, profile).Status);
+
+    [Theory]
+    [InlineData("張文華", true)]
+    [InlineData("Chang Wen-hua", true)]
+    [InlineData("張○華", true)]                 // a masked name is a name, with an unknown character
+    [InlineData("AB12", true)]
+    [InlineData("", false)]
+    [InlineData("-", false)]
+    [InlineData("N/A", false)]
+    [InlineData("無", false)]
+    [InlineData("UNKNOWN", false)]
+    [InlineData("NULL", false)]
+    [InlineData("00000000", false)]
+    [InlineData("1980/05/20", false)]
+    [InlineData("A123456789", false)]
+    [InlineData("P00123456", false)]
+    [InlineData("AB-123456", false)]
+    // h068 (review 067 problem 6): a document number's form is one or two letters and six or more digits, nothing else;
+    // the placeholder test is the whole name's.
+    [InlineData("A-12345", true)]
+    [InlineData("ABC123456", true)]
+    [InlineData("Ou1Yang2Wen2Hua2Ming2", true)]
+    [InlineData("Chang1Wen2Hua2", true)]
+    [InlineData("Na Wen-Hua", true)]
+    [InlineData("Hans Null", true)]
+    [InlineData("Na", false)]
+    [InlineData("None", false)]
+    [InlineData("S1234567A", false)]
+    [InlineData("A123456(A)", false)]
+    [InlineData("A1234567(0)", false)]
+    [InlineData("A123456AB", true)]
+    public void Is_name_is_the_one_validity_check_of_a_name(string value, bool isName) =>
+        Assert.Equal(isName, NameComparison.IsName(value));
+
+    // The retrieval and document-number keys keep their own reading of ○ and of O between ideographs.
+    [Fact]
+    public void Masks_are_read_only_by_the_equality_test() =>
+        Assert.Equal(("張華", "張O華"), (NameComparison.NameKey("張○華"), NameComparison.NameKey("張O華")));
+
     [Theory]                                // diacritic folding
     [InlineData("Nguyễn Văn Hùng", "Nguyễn Văn Hưng")]
     [InlineData("José", "Jose")]
@@ -74,7 +154,7 @@ public class NameComparisonTests
 
     [Fact]                                  // a name with no letters gives an empty key, which matches nothing
     public void Names_without_letters_are_never_exact() =>
-        Assert.Equal((Partial, NameComparison.NotComparableCrossScript), Compare("-", "·"));
+        Assert.Equal((Partial, NameComparison.NotComparableCrossScript), Compare("、", "·"));
 
     [Theory]                                // name order
     [InlineData("WEN-HUA　CHANG", "CHANG WEN-HUA")]
@@ -111,6 +191,62 @@ public class NameComparisonTests
         Assert.Equal(Partial, Compare("余志明", "餘志明").Status);
         Assert.Equal(Partial, Compare("涂志明", "塗志明").Status);
     }
+
+    // The controlled variants (h064, inventory rule 5): each pair folds, both ways, with VARIANT_CHARACTERS.
+    [Theory]
+    [InlineData("傑", "杰")]
+    [InlineData("啟", "啓")]
+    [InlineData("啟", "启")]
+    [InlineData("啓", "启")]
+    [InlineData("眾", "衆")]
+    [InlineData("眾", "众")]
+    [InlineData("衆", "众")]
+    [InlineData("涂", "凃")]
+    [InlineData("真", "眞")]
+    [InlineData("衛", "衞")]
+    [InlineData("青", "靑")]
+    [InlineData("清", "淸")]
+    [InlineData("為", "爲")]
+    [InlineData("高", "髙")]
+    [InlineData("寶", "寳")]
+    [InlineData("柏", "栢")]
+    [InlineData("妍", "姸")]
+    [InlineData("嫻", "嫺")]
+    [InlineData("敘", "敍")]
+    [InlineData("珍", "珎")]
+    [InlineData("裏", "裡")]
+    [InlineData("麵", "麪")]
+    [InlineData("匯", "滙")]
+    [InlineData("產", "産")]
+    [InlineData("教", "敎")]
+    [InlineData("線", "綫")]
+    [InlineData("妙", "玅")]
+    [InlineData("柳", "栁")]
+    [InlineData("勳", "勛")]
+    [InlineData("坤", "堃")]
+    [InlineData("广", "廣")]
+    [InlineData("万", "萬")]
+    [InlineData("党", "黨")]
+    [InlineData("须", "須")]
+    [InlineData("为", "為")]                      // the table's simplified form reaches the same character
+    [InlineData("麺", "麵")]
+    public void Controlled_variant_pairs_fold_both_ways(string a, string b)
+    {
+        Assert.Equal((Exact, Findings.VariantCharacters), Compare($"林{a}明", $"林{b}明"));
+        Assert.Equal((Exact, Findings.VariantCharacters), Compare($"林{b}明", $"林{a}明"));
+    }
+
+    // Kept apart: characters also written as names of their own (哲/喆, 梁/樑, 凌/淩, 岡/崗, 著/着, 妝/粧), and the surname 涂/塗.
+    [Theory]
+    [InlineData("哲", "喆")]
+    [InlineData("梁", "樑")]
+    [InlineData("凌", "淩")]
+    [InlineData("岡", "崗")]
+    [InlineData("著", "着")]
+    [InlineData("妝", "粧")]
+    [InlineData("凃", "塗")]
+    public void Characters_kept_apart_do_not_fold(string a, string b) =>
+        Assert.Equal(Partial, Compare($"林{a}明", $"林{b}明").Status);
 
     [Fact]                                  // similarity
     public void Cross_script_names_are_not_compared()

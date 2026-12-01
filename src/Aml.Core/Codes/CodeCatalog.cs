@@ -14,7 +14,7 @@ public sealed record CodeEntry(string Code, string Kind, string Name, string Des
 /// </summary>
 public static class CodeCatalog
 {
-    public const string Version = "codes-20";
+    public const string Version = "codes-21";
 
     private const string Sources = "docs/feature/external-sources.md";
     private const string Identity = "docs/feature/identity-adjudication.md";
@@ -35,14 +35,15 @@ public static class CodeCatalog
         ("IDENTITY_REASON", "AGE_IMPLAUSIBLE_AT_DOCUMENT", "文件日期時年齡不合理（提示）", "名單無自己的出生日期，而受檢對象（出生日期到日）在下列日期最多未滿 14 歲或尚未出生：附加新聞或網頁表頭日期（到日）當天，且該則中名單人物的完整姓名正前方寫著被告、嫌犯等或公司負責人、董事等兒童不可能有的身分（未成年、監護、民事、繼承、冒用、否認等線索即不提示）；或名單英文附註中名單人物最早的事件年份或日期（同一句寫著 charged、indicted、convicted 等行為；主詞可能是親屬、同夥或公司，或為審查、出生、否定、假設、以年份命名的法律的句子不讀；附註寫有年齡或相近出生年即不提示）。只是提示，不自動排除：規則以封閉詞表讀自然語言，詞表已知不完整，也未在附銀行判定的真實 Case 上量測錯誤率。第三階段第 1 列，需人工複核；由其他硬衝突判定的 pair 不帶此提示。", "EvidenceBuilder.TemporalEvidence", Identity + "#implausible-age-at-a-dated-document-advisory"),
         ("IDENTITY_REASON", "IMPOSSIBLE_ROLE_AT_REPORTED_EVENT", "事件時職務不可能", "受檢對象在職務起始時未達該職務的法定年齡；規則待驗證，維持 REVIEW。", "HardConflictGate.Check", Identity + "#hard-conflict-gate"),
         ("IDENTITY_REASON", "FULL_DOB_CONFLICT", "完整出生日期相差逾兩年", "雙方都有完整出生日期，名單所有出生日期都與受檢對象相差超過 2 年；使用者 2026-11-27 決定放行的硬衝突，排除身分（NO_MATCH），各名單類型皆同，除非來源品質降級（SOURCE_QUALITY_DOWNGRADE）。", "HardConflictGate.Check", Identity + "#hard-conflict-gate"),
-        ("IDENTITY_REASON", "DOCUMENT_IDENTITY_CONFLICT", "同類證件不符", "同類型、同發證國的證件號碼不同；第三階段第 1 列，REVIEW。", "EvidenceBuilder.DocumentEvidence", Identity + "#stage-3-table"),
-        ("IDENTITY_REASON", "DEATH_BEFORE_CUSTOMER_BIRTH", "名單人物死於受檢對象出生前", "名單記載的死亡日期早於受檢對象出生；規則待驗證，維持 REVIEW。", "HardConflictGate.Check", Identity + "#hard-conflict-gate"),
+        ("IDENTITY_REASON", "DOCUMENT_IDENTITY_CONFLICT", "同類證件不符", "同類型、同發證國的有效證件號碼不同；第三階段第 1 列，REVIEW，包含只有一或兩個位置不同的有效台灣身分證字號。符合 NATIONAL_ID_CONFLICT 條件時改報該碼。", "EvidenceBuilder.DocumentEvidence", Identity + "#stage-3-table"),
+        ("IDENTITY_REASON", "NATIONAL_ID_CONFLICT", "身分證字號不符", "雙方皆為人物，客戶及名單每個 TW_NATIONAL_ID 都是有效台灣身分證字號（類型即為台灣，載明他國者不適用），逐字比對，每個名單字號都與客戶的字號至少有三個位置不同，且名單任何證件或其他識別碼均無客戶字號。格式或檢查碼不符的字號視為缺值。排除身分（NO_MATCH），各名單類型皆同；名單有兩個不同的有效身分證字號、任一方的性別碼與其性別欄位矛盾，或其他來源品質疑慮時，維持 REVIEW（SOURCE_QUALITY_DOWNGRADE）。", "HardConflictGate.Check", Identity + "#hard-conflict-gate"),
+        ("IDENTITY_REASON", "DEATH_BEFORE_CUSTOMER_BIRTH", "名單人物死於受檢對象出生前", "依雙方日期精度，名單人物的最晚可能死亡日仍早於受檢對象的最早可能出生日逾兩年。排除身分（NO_MATCH），各名單類型皆同；名單標示未死亡、出生日期分散或其他來源品質疑慮時，維持 REVIEW（SOURCE_QUALITY_DOWNGRADE）。", "HardConflictGate.Check", Identity + "#hard-conflict-gate"),
         ("IDENTITY_REASON", "DOB_CONFLICT", "出生日期相差逾兩年", "名單所有出生日期都與受檢對象相差超過 2 年（以較粗的精度比，可能不逾 2 年就不算），且雙方沒有共同的完整日期；使用者 2026-11-27 決定放行的硬衝突，排除身分（NO_MATCH），各名單類型皆同，除非來源品質降級。名單合併時另指沒有任何相符的出生日期，合併被拒絕。", "HardConflictGate.Check", Identity + "#hard-conflict-gate"),
         ("IDENTITY_REASON", "STATED_DOB_CONFLICT", "所載出生日期或年齡相差逾兩年", "附加新聞或收到網頁在此人姓名旁所載、可比對的出生日期與年齡（依報導或發布日期推算的出生區間）都與受檢對象的出生日期相差超過 2 年，且名單本身沒有出生日期；使用者 2026-11-27 決定放行的硬衝突，排除身分（NO_MATCH），除非來源品質降級。相差未逾 2 年、缺日期或無法比對的值，或名單本身的出生日期相符時，不會排除。", "HardConflictGate.Check", Identity + "#hard-conflict-gate"),
         ("IDENTITY_REASON", "BIRTH_YEAR_MATCH_FULL_DATE_NOT_COMPARABLE", "出生年相符，完整日期無法比對", "出生年相同，但至少一方只有年份。", "EvidenceBuilder.Build", Identity + "#reason-code-registry"),
         ("IDENTITY_REASON", "DOB_AGREES_WITHIN_TOLERANCE", "出生日期在兩年容許內相符", "名單出生日期與受檢對象不同，但相差未逾 2 年；依出生日期容許規則（使用者 2026-11-27）視為相符，是最弱的出生日期佐證（LOW，與只相符到年同級），說明寫出相差多少。", "EvidenceBuilder.DateOfBirthEvidence", Identity + "#birth-date-tolerance"),
         ("IDENTITY_REASON", "GENDER_CONFLICT", "性別不符", "客戶性別與名單本身的性別欄位不同（雙方都有性別，且為人物記錄）；使用者 2026-11-28 決定放行的硬衝突，排除身分（NO_MATCH），各名單類型皆同，除非來源品質降級（SOURCE_QUALITY_DOWNGRADE，例如同類證件相符），此時維持 REVIEW。新聞所載性別不同另見 NEWS_GENDER_DIFFERENCE，不會排除。也用於拒絕性別矛盾的名單合併。", "HardConflictGate.Check", Identity + "#hard-conflict-gate"),
-        ("IDENTITY_REASON", "SOURCE_QUALITY_DOWNGRADE", "來源品質降級", "已驗證的硬衝突因來源品質疑慮而維持 REVIEW。", "HardConflictGate.SourceQualityConcern", Identity + "#hard-conflict-gate"),
+        ("IDENTITY_REASON", "SOURCE_QUALITY_DOWNGRADE", "來源品質降級", "因來源品質疑慮而維持 REVIEW；已驗證的硬衝突不自動排除，名單死亡日期或身分證資料有疑慮時，證件相符也不自動認定。", "HardConflictGate.SourceQualityConcern", Identity + "#hard-conflict-gate"),
         ("IDENTITY_REASON", "NON_PERSON_SUBJECT_REVIEW", "非自然人記錄待複核", "名單是組織、船舶等非自然人記錄，沒有可比對的實體識別碼，或受檢對象是自然人；REVIEW。", "IdentityDecisionPolicy.EntityDecision", Identity + "#reason-code-registry"),
         ("IDENTITY_REASON", "NO_BILATERAL_DIRECT_IDENTIFIER", "雙方沒有共同直接識別資料", "雙方沒有同時具備完整出生日期或可比對的證件。", "IdentityDecisionPolicy.Decide", Identity + "#hit-prerequisites-and-direct-identifiers"),
         ("IDENTITY_REASON", DirectDocumentMatch.Reason, "證件直接相符", "名單證件與客戶證件的號碼、類型、發證國家皆相符，姓名相符，且無反面證據", "DirectDocumentMatch.Matches", Identity + "#direct-document-match"),
@@ -174,8 +175,9 @@ public static class CodeCatalog
         ("DATA_QUALITY", "UNSUPPORTED_ATTACHMENT", "不支援的附件", "附件格式不支援，未讀取。", "TxtCaseReader", Extraction + "#quality-findings"),
         ("DATA_QUALITY", "LEGACY_RECORD_BOUNDARY_UNCLEAR", "舊處理紀錄邊界不清", "舊系統處理紀錄的分段無法確定。", "TxtCaseReader", Extraction + "#legacy-review-records"),
         ("DATA_QUALITY", "UNPARSEABLE", "無法解析", "表格列或標題無法讀取（冒號後為位置）。", "TxtCaseReader", Extraction + "#quality-findings"),
-        ("DATA_QUALITY", "FIELD_CONFLICT", "欄位矛盾", "國家欄位與地址內容矛盾。", "TxtCaseReader", Extraction + "#quality-findings"),
-        ("DATA_QUALITY", "AMBIGUOUS", "值不明確", "國家值無法唯一對應到國家，或名單的已故?旗標無法讀取，不參與比對（冒號後為欄位）。", "TxtCaseReader", Extraction + "#country-roles"),
+        ("DATA_QUALITY", "FIELD_CONFLICT", "欄位矛盾", "國家欄位與地址內容矛盾，或名單的死亡日期早於其出生日期。", "TxtCaseReader / IdentityDecisionPolicy", Extraction + "#quality-findings"),
+        ("DATA_QUALITY", "AMBIGUOUS", "值不明確", "國家值無法唯一對應到國家、名單的已故?旗標無法讀取，或名單的死亡日期有不同的值，不參與比對（冒號後為欄位）。", "TxtCaseReader", Extraction + "#country-roles"),
+        ("DATA_QUALITY", "DATE_AFTER_ANALYSIS_DATE", "日期晚於分析日", "日期晚於分析日，不是真實日期，視為缺漏、不參與比對（冒號後為欄位）。", "IdentityDecisionPolicy.Decide", Extraction + "#date-precision"),
         ("DATA_QUALITY", "FIELD_TRUNCATED", "欄位超過長度上限", "文字欄位超過長度上限（名單附註 32,767 字，即工作表一格的上限），只保留前段（冒號後為欄位）；完整原文仍在案件輸入檔中。", "TxtCaseReader", Extraction + "#profile-notes"),
         ("DATA_QUALITY", "ENCODING_FALLBACK", "編碼改用 CP950", "檔案不是 UTF-8，改以 CP950（Big5）讀取（冒號後為檔名）。", "TxtCaseReader.Decode", Extraction + "#encoding"),
         ("DATA_QUALITY", "FIELD_ABSENT", "欄位不存在", "身分比對用的欄位不在檔案中（冒號後為欄位）。", "TxtCaseReader", Extraction + "#missing-values"),

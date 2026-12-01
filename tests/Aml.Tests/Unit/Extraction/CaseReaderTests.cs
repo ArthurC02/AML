@@ -403,6 +403,9 @@ public class CaseReaderTests
     [InlineData("２０２６年５月７日", 2026, 5, 7)] // full-width digits are read, not a MALFORMED case
     [InlineData("2026年13月7日", null, null, null)] // an impossible date is no date
     [InlineData("2026年2月30日", null, null, null)]
+    [InlineData("1900年1月1日", null, null, null)] // a placeholder is no date
+    [InlineData("1989年12月31日", null, null, null)] // before the earliest publication year a page may have
+    [InlineData("1990年1月1日", 1990, 1, 1)]
     public void News_date_goes_through_the_date_parser(string date, int? year, int? month, int? day)
     {
         var input = Read("GC-11", [("新聞資訊_90000011.txt", "2026 年 5 月 7 日", date)]);
@@ -444,16 +447,22 @@ public class CaseReaderTests
         Assert.Contains(input.Subject.Addresses, a => a.Raw == "32556桃園市龍潭區 中興里１鄰中興路８８巷１２號");
     }
 
-    [Fact]
-    public void NA_in_a_bank_side_country_field_is_Namibia_not_a_placeholder()
+    [Theory]
+    [InlineData("NA", "", "PLACEHOLDER_TEXT")]
+    [InlineData("NO", "", "AMBIGUOUS")]
+    [InlineData("N/A", "", "PLACEHOLDER_TEXT")]
+    [InlineData("Namibia", "NA", null)]
+    [InlineData("[no] Norway", "NO", null)]
+    [InlineData("Taiwan, Japan", "TW|JP", null)]
+    public void Country_cells_use_the_same_rules_for_the_customer_and_related_party(string raw, string expected, string? finding)
     {
-        var customer = Read("GC-11", [(Customer, "國籍 1\nTaiwan", "國籍 1\nNA")]);
-        Assert.Contains("NA", customer.Subject.Nationalities);
-        Assert.DoesNotContain(customer.Subject.Findings, f => f.EndsWith(":國籍 1", StringComparison.Ordinal));
-
-        var related = Read("GC-12", [("客戶-關聯人背景資料.txt", "國籍 ：\nTaiwan", "國籍 ：\nNA")]);
-        Assert.Equal(["NA"], related.Subject.Nationalities);
-        Assert.Empty(Read("GC-12", [("客戶-關聯人背景資料.txt", "國籍 ：\nTaiwan", "國籍 ：\nN/A")]).Subject.Nationalities);
+        var customer = Read("GC-11", [(Customer, "國籍 1\nTaiwan", $"國籍 1\n{raw}")]);
+        var related = Read("GC-12", [("客戶-關聯人背景資料.txt", "國籍 ：\nTaiwan", $"國籍 ：\n{raw}")]);
+        foreach (var (subject, field) in new[] { (customer.Subject, "國籍 1"), (related.Subject, "國籍") })
+        {
+            Assert.Equal(expected, string.Join("|", subject.Nationalities));
+            Assert.Equal(finding is null ? [] : [$"{finding}:{field}"], subject.Findings.Where(f => f.EndsWith($":{field}", StringComparison.Ordinal)));
+        }
     }
 
     [Theory]                                // a single letter is AMBIGUOUS; a TW tax number has 8 digits
@@ -510,15 +519,52 @@ public class CaseReaderTests
     }
 
     [Fact]
-    public void An_unreadable_role_date_is_unparseable_and_a_future_end_is_an_open_term()
+    public void An_unreadable_role_date_is_unparseable_and_a_future_end_is_read_as_written()
     {
         var text = File.ReadAllText(Path.Combine(GoldenCaseTests.Folder("GC-01"), "名單資料_90000001.txt"));
         var bad = TxtCaseReader.ParseProfile(text.Replace("\t1990/7\t1995/12", "\t1990/13\t1995/12", StringComparison.Ordinal));
         Assert.Contains("UNPARSEABLE:職位", bad.Findings);
 
-        var future = TxtCaseReader.ParseProfile(text.Replace("\t1990/7\t1995/12", $"\t1990/7\t{DateTime.UtcNow.Year + 2}/12", StringComparison.Ordinal));
+        // The reader does not read the clock: the end is kept, and identity reads an end after the analysis date as an open term.
+        var future = TxtCaseReader.ParseProfile(text.Replace("\t1990/7\t1995/12", "\t1990/7\t2099/12", StringComparison.Ordinal));
         Assert.DoesNotContain("UNPARSEABLE:職位", future.Findings);
-        Assert.Null(future.Roles[0].To);
+        Assert.Equal(new PartialDate(2099, 12), future.Roles[0].To);
+    }
+
+    // A Profile's 日期 table, one row per cell ("|" between rows), of an invented person.
+    private static readonly string[] ProfileHead = ["Profile_ID:\t1", "記錄類型:\tPerson", "主要名稱:", "編號\t名字\t姓", "1\tWen-hua\tChang", "日期:", "編號\t類型\t日期"];
+
+    private static SourceProfile ProfileWithDates(string kind, string cells) =>
+        TxtCaseReader.ParseProfile(string.Concat(ProfileHead
+            .Concat(cells.Split('|').Select((cell, i) => $"{i + 1}\t{kind}\t{cell}")).Select(l => l + "\n")));
+
+    // A Profile birth or death date cell: the dates read and the date findings. Two dates in a cell are two values; any other
+    // remainder, a placeholder or ROC year 0 is unparseable; dates of death that differ leave none, AMBIGUOUS.
+    [Theory]
+    [InlineData("Date of Birth", "1980-05-20", "1980-05-20", "")]
+    [InlineData("Date of Birth", "1950-01-01 1980-05-20", "1950-01-01,1980-05-20", "PROFILE_MULTIPLE_DOB")]
+    [InlineData("Date of Birth", "1980/05/20 / 1950/01/01", "1980-05-20,1950-01-01", "PROFILE_MULTIPLE_DOB")]
+    [InlineData("Date of Birth", "1950-01-01 (est.)", "", "UNPARSEABLE:Date of Birth")]
+    [InlineData("Date of Birth", "1950-01-01 ?", "", "UNPARSEABLE:Date of Birth")]
+    [InlineData("Date of Birth", "1900-01-01", "", "UNPARSEABLE:Date of Birth")]
+    [InlineData("Date of Birth", "1900-00-00", "", "UNPARSEABLE:Date of Birth")]
+    [InlineData("Date of Birth", "1970-01-01", "1970-01-01", "")]   // a real date (h064 ruling 2)
+    [InlineData("Date of Birth", "1899-12-00", "", "UNPARSEABLE:Date of Birth")]
+    [InlineData("Date of Birth", "1980-05-20 1980-05-20", "1980-05-20", "")]   // the same date twice is one date
+    [InlineData("Date of Birth", "民國0年1月1日", "", "UNPARSEABLE:Date of Birth")]
+    [InlineData("Date of Birth", "民國 69 年 5 月 20 日", "1980-05-20", "")]
+    [InlineData("Date of Birth", "2026-12-31", "2026-12-31", "")]   // the analysis date bounds it in identity
+    [InlineData("Date of Death", "1990-01-01", "1990-01-01", "")]
+    [InlineData("Date of Death", "1990-01-01|1990-01-01", "1990-01-01", "")]
+    [InlineData("Date of Death", "1990-01-01|1995-03-04", "", "AMBIGUOUS:Date of Death")]
+    [InlineData("Date of Death", "1990-01-01 1995-03-04", "", "AMBIGUOUS:Date of Death")]
+    [InlineData("Date of Death", "1900-01-01", "", "UNPARSEABLE:Date of Death")]
+    [InlineData("Date of Death", "1990-01-01|1899-12-30", "1990-01-01", "UNPARSEABLE:Date of Death")]
+    public void A_profile_date_cell_reads_as_its_dates(string kind, string cells, string dates, string findings)
+    {
+        var p = ProfileWithDates(kind, cells);
+        var read = kind == "Date of Birth" ? p.DatesOfBirth : p.DateOfDeath is { } death ? [death] : [];
+        Assert.Equal((dates, findings), (string.Join(",", read), string.Join(",", p.Findings.Where(f => f.Contains("Date of", StringComparison.Ordinal) || f == Findings.ProfileMultipleDob))));
     }
 
     [Fact]

@@ -70,9 +70,44 @@ public class ContrastTests
         Assert.Equal((2, IdentityDecision.ProbableMatch, ReasonCodes.UniqueIdentifierAgreement), (agree.Stage3Row, agree.Decision, agree.ReasonCode));
     }
 
+    // The stage 1 contrast explicitly assumes a valid Profile ID at least three positions away.
+    [Theory]
+    [InlineData("valid, country not stated, row 6", "A123456789", false, 6, IdentityDecision.NoMatch, ReasonCodes.NationalIdConflict, false)]
+    [InlineData("valid, agreeing full DOB (row 3) downgrades it", "A123456789", true, 3, IdentityDecision.Review, ReasonCodes.NationalIdConflict, false)]
+    [InlineData("wrong check digit", "A123456788", false, 6, IdentityDecision.Review, ReasonCodes.DocumentIdentityConflict, false)]
+    [InlineData("valid, the Profile already holds a national ID stated another country", "A123456789", false, 6, IdentityDecision.Review, ReasonCodes.DocumentIdentityConflict, true)]
+    public void A_conflicting_national_id_is_the_stage_1_rule_where_it_would_apply(string why, string number, bool fullDob,
+        int row, IdentityDecision decision, string code, bool profileIdOtherCountry)
+    {
+        var jobs = new[] { new Employment("宏遠投資", "經理", new PartialDate(2015), new PartialDate(2020)) };
+        var s = Subject(document: new("TW_NATIONAL_ID", number), jobs: fullDob ? jobs : null);
+        var p = Profile(fullDob ? [Born] : null);
+        if (fullDob) p = p with { Roles = [new ProfileRole("經理", "宏遠投資", new PartialDate(2016), new PartialDate(2019))] };
+        if (profileIdOtherCountry) p = p with { Documents = [new("TW_NATIONAL_ID", "B123456780", "JP")] };
+        var r = IdentityDecisionPolicy.Decide(s, p);
+        Assert.Equal(row, r.Stage3Row);
+        var conflict = Assert.Single(IdentityDecisionPolicy.Contrast(r, s, p, []), c => c is { Field: EvidenceGroup.Document, Assumption: Assumption.Conflict });
+        Assert.Equal((code == ReasonCodes.NationalIdConflict ? null : 1, decision, code), (conflict.Stage3Row, conflict.Decision, conflict.ReasonCode));
+        Assert.Equal(code != ReasonCodes.NationalIdConflict ? $"若同類證件不符：身分判斷移至第三階段第 1 列 {ReasonCodes.DocumentIdentityConflict}"
+            : decision == IdentityDecision.NoMatch ? $"若有效身分證字號至少三個字元不同且與名單性別不矛盾：身分判斷為第一階段硬衝突 {ReasonCodes.NationalIdConflict}"
+            : $"若有效身分證字號至少三個字元不同且與名單性別不矛盾：第一階段硬衝突 {ReasonCodes.NationalIdConflict}，因來源品質降級仍需覆核", conflict.Text);
+        Assert.NotEmpty(why);
+    }
+
+    [Fact]
+    public void Hypothetical_national_ID_agreement_does_not_conclude_if_the_gender_digit_would_contradict_the_Profile()
+    {
+        var s = Subject(document: new("TW_NATIONAL_ID", "A224456785")) with { Gender = null };
+        var p = Profile();
+        var result = IdentityDecisionPolicy.Decide(s, p);
+        Assert.Equal(6, result.Stage3Row);
+        var agree = Assert.Single(IdentityDecisionPolicy.Contrast(result, s, p, []), c => c is { Field: EvidenceGroup.Document, Assumption: Assumption.Agree });
+        Assert.Equal((null, IdentityDecision.Review, ReasonCodes.SourceQualityDowngrade), (agree.Stage3Row, agree.Decision, agree.ReasonCode));
+    }
+
     public static TheoryData<string, ScreenedSubject, SourceProfile> Empty() => new()
     {
-        { "row 1", Subject(), Profile([new(1970, 1, 1)]) },
+        { "row 1", Subject(), Profile([new(1970, 1, 2)]) },
         { "row 2", Subject(document: new("TW_ID", "A123456789")), Profile() with { Documents = [new("TW_ID", "A123456789")] } },
         { "hard conflict", Subject(new PartialDate(2000, 3, 1)), Profile() with { Roles = [new ProfileRole("經理", "宏遠投資", new PartialDate(2010, 1, 5))] } },
         { "opposite genders", Subject(), Profile([new(1980)], Gender.Female) }, // GENDER_CONFLICT closes it at stage 1

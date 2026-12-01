@@ -112,12 +112,14 @@ public class IdentityBoundaryTests
     [Fact]
     public void Documents_are_comparable_for_the_same_type_and_a_known_equal_country_and_imo_whatever_the_flag()
     {
-        Assert.True(EvidenceBuilder.AreComparable(new("PASSPORT", "1", "TW"), new("PASSPORT", "2", "TW")));
-        Assert.False(EvidenceBuilder.AreComparable(new("PASSPORT", "1", "TW"), new("PASSPORT", "1", "JP")));
-        Assert.False(EvidenceBuilder.AreComparable(new("PASSPORT", "1"), new("PASSPORT", "1")));
-        Assert.False(EvidenceBuilder.AreComparable(new("PASSPORT", "1", "TW"), new("PASSPORT", "1")));
-        Assert.False(EvidenceBuilder.AreComparable(new("PASSPORT", "1", "TW"), new("TW_NATIONAL_ID", "1", "TW")));
-        Assert.True(EvidenceBuilder.AreComparable(new("IMO_NUMBER", "1", "PA"), new("IMO_NUMBER", "1")));
+        var passport = new Document("PASSPORT", "P00123456", "TW");
+        Assert.True(EvidenceBuilder.AreComparable(passport, new(" passport ", "P00654321", " TW ")));
+        Assert.False(EvidenceBuilder.AreComparable(passport, new("PASSPORT", "P00654321", "tw")));   // lower-case alpha-2 is no code
+        Assert.False(EvidenceBuilder.AreComparable(passport, passport with { IssuingCountry = "JP" }));
+        Assert.False(EvidenceBuilder.AreComparable(passport with { IssuingCountry = null }, passport with { IssuingCountry = null }));
+        Assert.False(EvidenceBuilder.AreComparable(passport, passport with { IssuingCountry = null }));
+        Assert.False(EvidenceBuilder.AreComparable(passport, new("TW_NATIONAL_ID", "A123456789", "TW")));
+        Assert.True(EvidenceBuilder.AreComparable(new("IMO_NUMBER", "9123456", "PA"), new("IMO_NUMBER", "9123456")));
     }
 
     [Fact]
@@ -127,9 +129,9 @@ public class IdentityBoundaryTests
         Assert.Equal(ProfileMissing, r.Evidence[EvidenceGroup.Document].Status);
         Assert.Contains(ReasonCodes.NoBilateralDirectIdentifier, r.ReasonCodes);
 
-        // A comparable document on both sides is a direct identifier, whatever its number; another type is not.
-        var conflict = IdentityDecisionPolicy.Decide(Subject() with { Document = new("TW_NATIONAL_ID", "A123456789") },
-            Profile() with { Documents = [new("TW_NATIONAL_ID", "A223456788")] });
+        // A comparable document on both sides is a direct identifier even when the real numbers differ.
+        var conflict = IdentityDecisionPolicy.Decide(Subject() with { Document = new("PASSPORT", "P00123456", "TW") },
+            Profile() with { Documents = [new("PASSPORT", "P00654321", "TW")] });
         Assert.Equal((1, ReasonCodes.DocumentIdentityConflict), (conflict.Stage3Row, conflict.ReasonCodes[0]));
         Assert.DoesNotContain(ReasonCodes.NoBilateralDirectIdentifier, conflict.ReasonCodes);
         var passport = IdentityDecisionPolicy.Decide(Subject() with { Document = new("TW_NATIONAL_ID", "A123456789") },
@@ -161,7 +163,7 @@ public class IdentityBoundaryTests
     [Fact]
     public void Several_values_count_when_any_one_agrees()
     {
-        var document = EvidenceBuilder.DocumentEvidence(new("PASSPORT", "P1", "TW"), [new("PASSPORT", "P9", "TW"), new("PASSPORT", "P1", "TW")]);
+        var document = EvidenceBuilder.DocumentEvidence(new("PASSPORT", "P001", "TW"), [new("PASSPORT", "P009", "TW"), new("PASSPORT", "P001", "TW")]);
         Assert.Equal((Exact, Strength.Unique), (document.Status, document.Strength));
 
         var relative = EvidenceBuilder.RelativeEvidence(EvidenceGroup.Relationship, [new Relative("許雅婷", "妻")],

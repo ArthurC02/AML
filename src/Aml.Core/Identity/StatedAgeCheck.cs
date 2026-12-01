@@ -19,17 +19,24 @@ public static class StatedAgeCheck
     /// the first age found does: a compatible age when any item gives one (the pair stays open, a far age elsewhere is in
     /// the note), else a difference when any item gives one, else not comparable. Every item's note is kept.
     /// </summary>
-    public static Evidence? Check(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, bool fullFormsOnly = false)
+    public static Evidence? Check(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, bool fullFormsOnly = false) =>
+        Check(s, p, news, fullFormsOnly, findings: null);
+
+    internal static Evidence? Check(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, bool fullFormsOnly, List<string>? findings)
     {
-        var read = news.Select(n => Check(s, p, n, fullFormsOnly)).OfType<Evidence>().ToList();
+        Action? invalidAge = findings is null ? null : () => findings.Add($"{Findings.Unparseable}:statedAge");
+        var read = news.Select(n => Check(s, p, n, fullFormsOnly, invalidAge)).OfType<Evidence>().ToList();
         if (read.Count <= 1) return read.FirstOrDefault();
         var stands = read.FirstOrDefault(e => e.Status == ComparisonStatus.Exact) ?? read.FirstOrDefault(e => e.Status == ComparisonStatus.Conflict) ?? read[0];
         return stands with { Note = string.Join("；", read.Select(e => e.Note).OfType<string>()) };
     }
 
-    public static Evidence? Check(ScreenedSubject s, SourceProfile p, NewsItem? news, bool fullFormsOnly = false)
+    public static Evidence? Check(ScreenedSubject s, SourceProfile p, NewsItem? news, bool fullFormsOnly = false) =>
+        Check(s, p, news, fullFormsOnly, invalidAge: null);
+
+    private static Evidence? Check(ScreenedSubject s, SourceProfile p, NewsItem? news, bool fullFormsOnly, Action? invalidAge)
     {
-        if (news is null || StatedAges.Find(news.Text, p.Names, fullFormsOnly) is not var (stated, statedAtEventTime))
+        if (news is null || StatedAges.Find(news.Text, p.Names, fullFormsOnly, invalidAge) is not var (stated, statedAtEventTime))
             return null;
         if (statedAtEventTime)
             return NotComparable($"報導年齡 {stated} 歲（時年，事件當時）；事件日期未知，不與報導日期比較");

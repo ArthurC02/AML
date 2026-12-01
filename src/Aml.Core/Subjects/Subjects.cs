@@ -1,4 +1,6 @@
 using System.ComponentModel;
+using System.Text.Json.Serialization;
+using Aml.Core.Normalization;
 using Aml.Core.Shared;
 
 namespace Aml.Core.Subjects;
@@ -19,8 +21,22 @@ public sealed record Document(
     private const string TaiwanTypePrefix = "TW_";
     private const string Taiwan = "TW";
 
+    // Export readers store the resolved ISO code or nothing; a record built directly may still hold raw text, read as a
+    // typed value (SourceValues.TypedCountry: an exact upper-case alpha-2 code is that country).
+    // An ambiguous issuing country is kept through a JSON round trip, so a TW_ type never implies Taiwan for it.
+    [Description("發證國無法明確判讀（AMBIGUOUS）；此時不由證件類型推定 TW")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IssuingCountryAmbiguous { get; init; }
+
     [property: Description("發證國；台灣證件類型隱含 TW")]
-    public string? Country => IssuingCountry ?? (Type?.StartsWith(TaiwanTypePrefix, StringComparison.Ordinal) == true ? Taiwan : null);
+    public string? Country => IssuingCountry ?? CountryFromType;
+
+    internal string? ComparedCountry() => IssuingCountryAmbiguous ? null
+        : IssuingCountry is { } raw && (Countries.IsAlpha2(raw.Trim()) || SourceValues.NullIfPlaceholder(raw) is not null)
+            ? SourceValues.TypedCountry(raw) : CountryFromType;
+
+    private string? CountryFromType =>
+        Type?.TrimStart().StartsWith(TaiwanTypePrefix, StringComparison.OrdinalIgnoreCase) == true ? Taiwan : null;
 }
 
 public sealed record Employment(string Organization, string? Title, PartialDate? From, PartialDate? To);
@@ -115,7 +131,11 @@ public sealed record SourceProfile(
     [property: Description("指控相關國家")] IReadOnlyList<string>? AllegationCountries = null,
     [property: Description("居住國家（Resident of）；不是國籍，不參與比對")] IReadOnlyList<string>? ResidenceCountries = null,
     [property: Description("名單記載是否已故（已故?）；未記載或無法讀取時為 null")] bool? Deceased = null,
-    [property: Description("名單的英文附註（Watchlist ProfileNotes），依原文保存並依標籤分段；只讀其中名單人物事件的日期，作身分的年齡提示（AGE_IMPLAUSIBLE_AT_DOCUMENT），以及為名單人物所載的出生日期，作記錄的衝突（NOTES_BIRTH_DATE_CONFLICT）；兩者都不自動判定，其餘不參與判斷。沒有附註時為 null")] ProfileNotes? Notes = null);
+    [property: Description("名單的英文附註（Watchlist ProfileNotes），依原文保存並依標籤分段；只讀其中名單人物事件的日期，作身分的年齡提示（AGE_IMPLAUSIBLE_AT_DOCUMENT），以及為名單人物所載的出生日期，作記錄的衝突（NOTES_BIRTH_DATE_CONFLICT）；兩者都不自動判定，其餘不參與判斷。沒有附註時為 null")] ProfileNotes? Notes = null)
+{
+    [JsonIgnore]
+    public IReadOnlyList<PartialDate>? DeathDateCandidates { get; init; }
+}
 
 public sealed record ProfileNotes(
     [property: Description("附註原文")][property: Sensitivity(Sensitivity.Personal)] string Raw,

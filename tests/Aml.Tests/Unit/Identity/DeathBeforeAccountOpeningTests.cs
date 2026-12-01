@@ -47,10 +47,10 @@ public class DeathBeforeAccountOpeningTests
     }
 
     [Fact]
-    public void A_death_before_the_customers_birth_stands_alone()
+    public void A_death_before_the_customers_birth_stands_alone_and_concludes()
     {
-        var r = IdentityDecisionPolicy.Decide(Customer(Opened), Profile(new PartialDate(1970, 1, 1)), []);
-        Assert.Equal((IdentityDecision.Review, ReasonCodes.DeathBeforeCustomerBirth), (r.Decision, r.HardConflict));
+        var r = IdentityDecisionPolicy.Decide(Customer(Opened), Profile(new PartialDate(1970, 1, 2)), []);
+        Assert.Equal((IdentityDecision.NoMatch, ReasonCodes.DeathBeforeCustomerBirth), (r.Decision, r.HardConflict));
         Assert.Equal([ReasonCodes.DeathBeforeCustomerBirth], r.ReasonCodes);
     }
 

@@ -12,7 +12,7 @@ public static partial class TxtCaseReader
 {
     private const char ByteOrderMark = '\uFEFF';
 
-    private static string BankDocumentTypeOfProfileId(string type, string? country) => (type.Trim().ToUpperInvariant(), country) switch
+    private static string? BankDocumentTypeOfProfileId(string type, string? country) => (SourceValues.NullIfPlaceholder(type)?.ToUpperInvariant(), country) switch
     {
         ("NATIONAL ID" or "NATIONAL IDENTIFICATION NUMBER", "TW") => "TW_NATIONAL_ID",
         ("RESIDENT CERTIFICATE", "TW") => "TW_RESIDENT_CERTIFICATE",
@@ -71,7 +71,7 @@ public static partial class TxtCaseReader
         var datesOfBirth = ReadDatesOfBirth(dates, findings);
         var roles = ReadRoles(tables);
         var relationships = ReadRelationships(tables);
-        var death = ReadDateOfDeath(dates, findings);
+        var deathDates = ReadDeathDates(dates, findings);
         var documents = ReadDocuments(tables);
         var official = ReadOfficialList(tables);
         var addressRows = tables.CompleteNumberedRows("地址", AddressRowCells);
@@ -86,10 +86,12 @@ public static partial class TxtCaseReader
         var residence = CountriesOfKind(countries, "Resident of", findings);
         var deceased = DeceasedFlag(scalars.GetValueOrDefault(DeceasedKey), findings);
         var notes = ReadNotes(notesLines, scalars[ProfileIdKey], findings);
+        var gender = ReadGender(scalars.GetValueOrDefault("性別"), findings);
+        if (scalars.TryGetValue("性別", out var genderCell)) findings.AddRange(MissingFieldFindings([("性別", true, genderCell)]));
 
         return new SourceProfile(
             ProfileKey: ProfileKeys.KeyOf(scalars[ProfileIdKey]),
-            Gender: SourceValues.Gender(scalars.GetValueOrDefault("性別")),
+            Gender: gender,
             Names: names.Distinct().ToList(),
             DatesOfBirth: datesOfBirth,
             Citizenship: citizenship,
@@ -103,13 +105,16 @@ public static partial class TxtCaseReader
             Sources: sources,
             Documents: documents,
             AddressLines: addressRows.Select(AddressLine).ToList(),
-            DateOfDeath: death is { Year: > 0 } ? death : null,
+            DateOfDeath: deathDates is [var death] ? death : null,
             RecordType: scalars.GetValueOrDefault("記錄類型", "Person"),
             AllegationCountries: allegation,
             OtherIdentifiers: otherIds,
             ResidenceCountries: residence,
             Deceased: deceased,
-            Notes: notes);
+            Notes: notes)
+        {
+            DeathDateCandidates = deathDates.Count > 1 ? deathDates : null,
+        };
     }
 
     private const string DeceasedKey = "已故?";
@@ -213,6 +218,9 @@ public static partial class TxtCaseReader
         return new ProfileNotes(raw, $"名單資料_{profileId}.txt:{lines.FirstLine}", parts);
     }
 
+    // A name row that is not a name (every part a placeholder; NameComparison.IsName: digits only, a document number's
+    // form) is no name: dropped, with PLACEHOLDER_DASH / PLACEHOLDER_TEXT or UNPARSEABLE and the table. A label before a
+    // name or two names in one cell are kept as written.
     private static List<string> ReadNames(ProfileTables tables)
     {
         var names = new List<string>();
@@ -220,43 +228,57 @@ public static partial class TxtCaseReader
             foreach (var row in tables.Table(key).Where(r => IsNumberedRow(r) || r[0] == OriginalScriptNameRow))
             {
                 var numbered = IsNumberedRow(row);
-                if (row.Length < (numbered ? NumberedNameCells : OriginalScriptNameCells)) tables.Findings.Add($"{Unparseable}:{key}");
-                else names.Add(numbered ? $"{row[2]} {row[1]}" : row[1]); // surname first, as the source lists it
+                if (row.Length < (numbered ? NumberedNameCells : OriginalScriptNameCells))
+                {
+                    tables.Findings.Add($"{Unparseable}:{key}");
+                    continue;
+                }
+                // Surname first, as the source lists it. A placeholder part (N/A, -, 無, UNKNOWN) is no part of the name;
+                // NA, Null or None beside another part is a name word, kept; a row of placeholders only is no name.
+                string[] parts = numbered ? [row[2], row[1]] : [row[1]];
+                var name = parts.All(p => SourceValues.NullIfPlaceholder(p) is null) ? ""
+                    : string.Join(' ', parts.Where(p => SourceValues.NullIfPlaceholder(p) is not null || SourceValues.IsPlaceholderNameWord(p)).Select(p => p.Trim()));
+                if (NameComparison.IsName(name)) names.Add(name);
+                else tables.Findings.Add(name.Length > 0 ? $"{Unparseable}:{key}"
+                    : parts.All(SourceValues.IsDash) ? $"{PlaceholderDash}:{key}" : $"{PlaceholderText}:{key}");
             }
         return names;
     }
 
     private static List<PartialDate> ReadDatesOfBirth(List<string[]> dates, List<string> findings)
     {
-        var raw = dates.Where(r => r[1] == "Date of Birth").Select(r => r.ElementAtOrDefault(2)).ToList();
-        var parsed = raw.Select(PartialDate.Parse).OfType<PartialDate>().ToList();
+        // A cell may hold several dates ("1980/05/20 / 1950/01/01"): each is a birth date of its own.
+        var cells = dates.Where(r => r[1] == "Date of Birth").Select(r => PartialDate.ParseAll(r.ElementAtOrDefault(2))).ToList();
+        var parsed = cells.OfType<IReadOnlyList<PartialDate>>().SelectMany(d => d).ToList();
         if (parsed.Count > 1) findings.Add(Findings.ProfileMultipleDob);
-        if (parsed.Count < raw.Count) findings.Add($"{Unparseable}:Date of Birth");
+        if (cells.Any(d => d is null)) findings.Add($"{Unparseable}:Date of Birth");
         return parsed;
     }
 
-    private static PartialDate? ReadDateOfDeath(List<string[]> dates, List<string> findings)
+    private static List<PartialDate> ReadDeathDates(List<string[]> dates, List<string> findings)
     {
-        var rows = dates.Where(r => r[1] == "Date of Death").ToList();
-        var death = rows.Select(r => PartialDate.Parse(r.ElementAtOrDefault(2))).FirstOrDefault(d => d is not null);
-        if (rows.Count > 0 && death is null) findings.Add($"{Unparseable}:Date of Death");
-        return death;
+        var cells = dates.Where(r => r[1] == Findings.DateOfDeathField).Select(r => PartialDate.ParseAll(r.ElementAtOrDefault(2))).ToList();
+        if (cells.Any(d => d is null)) findings.Add($"{Unparseable}:{Findings.DateOfDeathField}");
+        var deaths = cells.OfType<IReadOnlyList<PartialDate>>().SelectMany(d => d).Distinct().ToList();
+        if (deaths.Count > 1) findings.Add($"{Ambiguous}:{Findings.DateOfDeathField}");
+        return deaths;
     }
 
+    // A placeholder organisation (-, N/A) is a role without its organisation: kept empty (SourceValues.IsOrganization).
     private static List<ProfileRole> ReadRoles(ProfileTables tables) =>
-        tables.CompleteNumberedRows("職位", RoleRowCells)
-            .Select(r => new ProfileRole(r[1], r[2], RoleDate(r.ElementAtOrDefault(3), tables.Findings), RoleDate(r.ElementAtOrDefault(4), tables.Findings)))
-            .ToList();
+        tables.CompleteNumberedRows("職位", RoleRowCells).Select(r =>
+        {
+            tables.Findings.AddRange(MissingFieldFindings([("職位.機構", true, r[2])]));
+            return new ProfileRole(r[1], SourceValues.NullIfPlaceholder(r[2]) ?? "",
+                RoleDate(r.ElementAtOrDefault(3), tables.Findings), RoleDate(r.ElementAtOrDefault(4), tables.Findings));
+        }).ToList();
 
     private static PartialDate? RoleDate(string? raw, List<string> findings)
     {
         var date = PartialDate.Parse(raw);
-        if (date is null && SourceValues.NullIfPlaceholder(raw) is { } value && !IsOpenTermEndingInFutureYear(value)) findings.Add($"{Unparseable}:職位");
+        if (date is null && SourceValues.NullIfPlaceholder(raw) is not null) findings.Add($"{Unparseable}:職位");
         return date;
     }
-
-    private static bool IsOpenTermEndingInFutureYear(string value) =>
-        value.Length >= 4 && int.TryParse(value[..4], out var year) && year > DateTime.UtcNow.Year;
 
     private static List<ProfileRelationship> ReadRelationships(ProfileTables tables) =>
         tables.All.Where(t => t.Value.FirstOrDefault()?.Contains(ProfileIdKey) == true)
@@ -268,10 +290,12 @@ public static partial class TxtCaseReader
         tables.CompleteNumberedRows("身分證明", DocumentRowCells)
             .Select(r =>
             {
-                var country = Country("身分證明", r[3], tables.Findings);
-                return new Document(BankDocumentTypeOfProfileId(r[1], country), r[2], country);
+                var (countries, ambiguous) = ReadCountryCell("發照地", r[3], tables.Findings, single: true);
+                var country = !ambiguous && countries is [var code] ? code : null;
+                tables.Findings.AddRange(MissingFieldFindings([("證件號碼", true, r[2]), ("證件種類", true, r[1]), ("發照地", true, r[3])]));
+                return ReadDocument(BankDocumentTypeOfProfileId(r[1], country), r[2], country, ambiguous, tables.Findings);
             })
-            .ToList();
+            .OfType<Document>().ToList();
 
     private static OfficialListEntry? ReadOfficialList(ProfileTables tables)
     {
@@ -286,7 +310,11 @@ public static partial class TxtCaseReader
         tables.CompleteNumberedRows("其他識別碼", OtherIdentifierRowCells).Select(r => new OtherIdentifier(r[1], r[2])).ToList();
 
     private static List<string> CountriesOfKind(List<string[]> countries, string kind, List<string> findings) =>
-        countries.Where(r => r[1] == kind).Select(r => Country(kind, r[2], findings)).OfType<string>().ToList();
+        countries.Where(r => r[1] == kind).SelectMany(r =>
+        {
+            findings.AddRange(MissingFieldFindings([(kind, true, r[2])]));
+            return ReadCountries(kind, r[2], findings);
+        }).Distinct().ToList();
 
     private static List<string> MappedAddressCountries(List<string[]> addressRows, List<string> findings) =>
         addressRows.Select(r => Country("地址", r[^1], findings)).OfType<string>().ToList();

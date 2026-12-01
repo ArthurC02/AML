@@ -170,6 +170,8 @@ public class RealShapeReaderTests
     [Theory]
     [InlineData("公告日：2017.05.09", 2017, 5, 9)] // a four-digit year is Gregorian
     [InlineData("公 告 日：106.13.09", null, null, null)] // an impossible date is no date
+    [InlineData("公 告 日：00.01.01", null, null, null)] // ROC year 0 is no year
+    [InlineData("公 告 日：78.05.09", null, null, null)] // 1989: before the earliest publication year
     public void A_release_date_is_read_only_in_its_labelled_place(string line, int? year, int? month, int? day)
     {
         var n = Assert.Single(Read(news: new() { [$"新聞資訊_{Pid}.txt"] = Release.Replace("公 告 日：106.05.09", line, StringComparison.Ordinal) }).NewsByProfileId[Pid]);
@@ -290,7 +292,8 @@ public class RealShapeReaderTests
         Assert.Empty(none.Aliases);
         Assert.Equal((null, null), (none.Title, none.BirthPlace));
         Assert.Equal([Hant, "CHUNG YU LAN"], none.Names);
-        Assert.DoesNotContain(none.Findings, f => f.Contains("客戶別名", StringComparison.Ordinal) || f.Contains("職稱", StringComparison.Ordinal));
+        Assert.Contains("PLACEHOLDER_DASH:客戶別名", none.Findings);
+        Assert.DoesNotContain(none.Findings, f => f.Contains("職稱", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -327,6 +330,74 @@ public class RealShapeReaderTests
         Assert.Equal(CaseAnalyzer.Analyze(Read()).Hits[0].Identity.Evidence[EvidenceGroup.Employment], a.Hits[0].Identity.Evidence[EvidenceGroup.Employment]);
     }
 
+    [Theory]
+    [InlineData("FEMALE", Gender.Female, null)]
+    [InlineData("female", Gender.Female, null)]
+    [InlineData("F", Gender.Female, null)]
+    [InlineData("女性", Gender.Female, null)]
+    [InlineData("MALE", Gender.Male, null)]
+    [InlineData("M", Gender.Male, null)]
+    [InlineData("男性", Gender.Male, null)]
+    [InlineData("Ｍａｌｅ", Gender.Male, null)]
+    [InlineData("2", null, "UNPARSEABLE:性別")]
+    [InlineData("先生", null, "UNPARSEABLE:性別")]
+    [InlineData("N/A", null, "PLACEHOLDER_TEXT:性別")]
+    public void Profile_gender_is_normalized_or_missing_with_a_finding(string raw, Gender? gender, string? finding)
+    {
+        var input = Read(Profile().Replace("性別:\tFemale", $"性別:\t{raw}", StringComparison.Ordinal));
+        var profile = input.Profiles[Pid];
+        Assert.Equal(gender, profile.Gender);
+        Assert.Equal(finding is null ? [] : [finding], profile.Findings.Where(f => f.EndsWith(":性別", StringComparison.Ordinal)));
+        var identity = IdentityDecisionPolicy.Decide(input.Subject, profile);
+        Assert.Equal(gender == Gender.Male ? ReasonCodes.GenderConflict : null, identity.HardConflict);
+    }
+
+    [Theory]
+    [InlineData("NA", "NA", null, IdentityDecision.Review, "PLACEHOLDER_TEXT:發照地")]
+    [InlineData("國家: [NA] Not Available", "NA", null, IdentityDecision.Review, "PLACEHOLDER_TEXT:發照地")]
+    [InlineData("NO", "NO", null, IdentityDecision.Review, "AMBIGUOUS:發照地")]
+    [InlineData("國家: [XX] Unknown", "Taiwan", null, IdentityDecision.Review, "AMBIGUOUS:發照地")]
+    [InlineData("[na] Namibia", "Namibia", "NA", IdentityDecision.Match, null)]
+    [InlineData("[NO] Norway", "Norway", "NO", IdentityDecision.Match, null)]
+    public void Issuing_country_must_be_resolved_before_document_agreement(string bankValue, string listValue, string? country,
+        IdentityDecision decision, string? finding)
+    {
+        var customer = Customer().Replace("身分證統一編號", "護照", StringComparison.Ordinal)
+            .Replace("A223456788", "P00123456", StringComparison.Ordinal)
+            .Replace("[TW] Taiwan", bankValue, StringComparison.Ordinal);
+        var input = Read(Profile() + $"身分證明:\n編號\t類型\t號碼\t國家\n1\tPassport\tP00123456\t{listValue}\n", customer);
+        Assert.Equal(country, input.Subject.Document!.Country);
+        Assert.Equal(finding is null ? [] : [finding], input.Subject.Findings.Where(f => f.EndsWith(":發照地", StringComparison.Ordinal)));
+        var identity = IdentityDecisionPolicy.Decide(input.Subject, input.Profiles[Pid]);
+        Assert.Equal(decision, identity.Decision);
+        Assert.Equal(country is null ? ComparisonStatus.SubjectMissing : ComparisonStatus.Exact, identity.Evidence[EvidenceGroup.Document].Status);
+    }
+
+    [Fact]
+    public void The_explanation_discloses_a_date_excluded_at_analysis_time()
+    {
+        var input = Read(Profile() + "日期:\n編號\t類型\t日期\n1\tDate of Birth\t2026-12-31\n");
+        var asOf = new DateOnly(2026, 12, 1);
+        var analysis = CaseAnalyzer.Analyze(input, asOf: asOf);
+        var hit = Assert.Single(analysis.Hits);
+        Assert.Equal(ComparisonStatus.ProfileMissing, hit.Identity.Evidence[EvidenceGroup.DateOfBirth].Status);
+        var explanation = Assert.Single(ExplanationBuilder.Build(input, analysis, asOf: asOf).Hits);
+        Assert.Contains("DATE_AFTER_ANALYSIS_DATE:datesOfBirth", explanation.DataQualityFindings);
+        Assert.Null(Assert.Single(explanation.Comparison, row => row.Field == "年齡（出生日期）").ProfileValue);
+        Assert.DoesNotContain("2026-12-31", explanation.Summary.ExternalData, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Two_differing_death_rows_are_a_suspect_date_even_when_one_is_after_the_analysis_date()
+    {
+        var input = Read(Profile(deceased: "True") + "日期:\n編號\t類型\t日期\n1\tDate of Death\t1950-01-01\n2\tDate of Death\t2026-12-31\n");
+        var hit = Assert.Single(CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 12, 1)).Hits);
+        Assert.Equal(IdentityDecision.Review, hit.Identity.Decision);
+        Assert.Contains(ReasonCodes.SourceQualityDowngrade, hit.Identity.ReasonCodes);
+        Assert.Equal(["DATE_AFTER_ANALYSIS_DATE:dateOfDeath"], hit.Identity.Findings);
+        Assert.Contains("AMBIGUOUS:Date of Death", input.Profiles[Pid].Findings);
+    }
+
     // ---- The bank's own decision per candidate row ----
 
     [Fact]
@@ -336,5 +407,67 @@ public class RealShapeReaderTests
         Assert.Equal([("是否符合名單", "未符合", Pid), ("理由", "年齡不符", Pid)], input.ImportedDecisions.Select(d => (d.Field, d.Value, d.ProfileId!)));
         Assert.All(input.Rows, r => Assert.Equal(("未符合", "年齡不符"), (r.LegacyDecision!, r.LegacyReason!)));
         Assert.All(input.ImportedDecisions, d => Assert.False(d.IndependentlyVerified));
+    }
+
+    // ---- Name and role cells that are not values (h064 rulings 7 and 8, inventory findings 7, 8 and 18) ----
+
+    // The Profile's name rows in place of "1 Yu-lan Chung" and the OSN row → the names read and the findings.
+    [Theory]
+    [InlineData("1\tN/A\tN/A\nOSN\t" + Hant, Hant, "PLACEHOLDER_TEXT:主要名稱")]
+    [InlineData("1\t-\t-\nOSN\t" + Hant, Hant, "PLACEHOLDER_DASH:主要名稱")]
+    [InlineData("1\tYu-lan\tChung\nOSN\t無", "Chung Yu-lan", "PLACEHOLDER_TEXT:主要名稱")]
+    [InlineData("1\tUNKNOWN\tUNKNOWN\nOSN\t" + Hant, Hant, "PLACEHOLDER_TEXT:主要名稱")]
+    [InlineData("1\t00000000\t-\nOSN\t" + Hant, Hant, "PLACEHOLDER_TEXT:主要名稱")]
+    [InlineData("1\tYu-lan\tChung\nOSN\tA123456789", "Chung Yu-lan", "UNPARSEABLE:主要名稱")]
+    // A placeholder part is no part of the name; NA, Null and None beside another part are name words (h068), alone no name.
+    [InlineData("1\tYu-lan\tN/A\nOSN\t" + Hant, "Yu-lan|" + Hant, "")]
+    [InlineData("1\tYu-lan\t-\nOSN\t" + Hant, "Yu-lan|" + Hant, "")]
+    [InlineData("1\t無\tChung\nOSN\t" + Hant, "Chung|" + Hant, "")]
+    [InlineData("1\tUNKNOWN\tChung\nOSN\t" + Hant, "Chung|" + Hant, "")]
+    [InlineData("1\tWen-Hua\tNa\nOSN\t" + Hant, "Na Wen-Hua|" + Hant, "")]
+    [InlineData("1\tWen-Hua\tNA\nOSN\t" + Hant, "NA Wen-Hua|" + Hant, "")]
+    [InlineData("1\tHans\tNull\nOSN\t" + Hant, "Null Hans|" + Hant, "")]
+    [InlineData("1\tNone\tChang\nOSN\t" + Hant, "Chang None|" + Hant, "")]
+    [InlineData("1\tNone\tNull\nOSN\t" + Hant, Hant, "PLACEHOLDER_TEXT:主要名稱")]
+    [InlineData("1\tYu-lan\tChung\nOSN\tNa", "Chung Yu-lan", "PLACEHOLDER_TEXT:主要名稱")]
+    [InlineData("1\tYu-lan\tChung\nOSN\tNULL", "Chung Yu-lan", "PLACEHOLDER_TEXT:主要名稱")]
+    [InlineData("1\tYu-lan\tChung\nOSN\tOu1Yang2Wen2Hua2Ming2", "Chung Yu-lan|Ou1Yang2Wen2Hua2Ming2", "")]
+    // Left as written: a label before a name, two names in one cell (finding 18).
+    [InlineData("1\tYu-lan\tChung\nOSN\t姓名：" + Hant, "Chung Yu-lan|姓名：" + Hant, "")]
+    [InlineData("1\tYu-lan\tChung\nOSN\t" + Hant + " / 林美玲", "Chung Yu-lan|" + Hant + " / 林美玲", "")]
+    public void A_profile_name_cell_that_is_not_a_name_is_dropped_with_a_finding(string rows, string names, string finding)
+    {
+        var p = Read(Profile().Replace($"1\tYu-lan\tChung\nOSN\t{Hant}", rows, StringComparison.Ordinal)).Profiles[Pid];
+        Assert.Equal((names, finding), (string.Join('|', p.Names), string.Join(',', p.Findings)));
+    }
+
+    // The customer's 客戶別名 and 本地名稱 → the names read and the name findings.
+    [Theory]
+    [InlineData("UNKNOWN", Hant, Hant + "|CHUNG YU LAN", "PLACEHOLDER_TEXT:客戶別名")]
+    [InlineData("LAN LAN", "UNKNOWN", "CHUNG YU LAN|LAN LAN", "PLACEHOLDER_TEXT:本地名稱")]
+    [InlineData("00000000", Hant, Hant + "|CHUNG YU LAN", "PLACEHOLDER_TEXT:客戶別名")]
+    [InlineData("LAN LAN", "A123456789", "CHUNG YU LAN|LAN LAN", "UNPARSEABLE:本地名稱")]
+    [InlineData("姓名：" + Hant, Hant, Hant + "|CHUNG YU LAN|姓名：" + Hant, "")]
+    [InlineData(Hant + " / 林美玲", Hant, Hant + "|CHUNG YU LAN|" + Hant + " / 林美玲", "")]
+    public void A_customer_name_that_is_not_a_name_is_dropped_with_a_finding(string alias, string local, string names, string finding)
+    {
+        var customer = Customer(alias).Replace($"本地名稱\n{Hant}", $"本地名稱\n{local}", StringComparison.Ordinal);
+        var s = Read(customer: customer).Subject;
+        Assert.Equal((names, finding), (string.Join('|', s.Names), string.Join(',', s.Findings.Where(f => f.Contains("名稱", StringComparison.Ordinal) || f.Contains("別名", StringComparison.Ordinal)))));
+    }
+
+    // A role row's organisation that is a placeholder is a role without its organisation.
+    [Theory]
+    [InlineData("-", "", "PLACEHOLDER_DASH:職位.機構")]
+    [InlineData("N/A", "", "PLACEHOLDER_TEXT:職位.機構")]
+    [InlineData("無", "", "PLACEHOLDER_TEXT:職位.機構")]
+    [InlineData("Sample Land Co.", "Sample Land Co.", null)]
+    public void A_placeholder_role_organisation_is_read_as_none(string cell, string organization, string? finding)
+    {
+        var profile = Profile().Replace("類別:", $"職位:\n編號\t職稱\t機構\t起\t迄\n1\tDirector\t{cell}\t1990/01/01\t-\n類別:", StringComparison.Ordinal);
+        var parsed = Read(profile).Profiles[Pid];
+        var role = Assert.Single(parsed.Roles);
+        Assert.Equal(("Director", organization, new PartialDate(1990, 1, 1), (PartialDate?)null), (role.Title, role.Organization, role.From, role.To));
+        Assert.Equal(finding is null ? [] : [finding], parsed.Findings.Where(f => f.EndsWith(":職位.機構", StringComparison.Ordinal)));
     }
 }

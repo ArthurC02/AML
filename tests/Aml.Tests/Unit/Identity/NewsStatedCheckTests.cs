@@ -29,6 +29,7 @@ public class NewsStatedCheckTests
     [InlineData("69年次", 1980, null, null)]
     [InlineData("1980年5月20日出生", 1980, 5, 20)]
     [InlineData("民國６９年５月２０日生", 1980, 5, 20)]
+    [InlineData("80年5月20日生", 1991, 5, 20)]   // a two-digit year without 民國 is a ROC year here
     public void Reads_a_birth_date_as_news_writes_it(string text, int year, int? month, int? day) =>
         Assert.Equal(new PartialDate(year, month, day), NewsBirthDates.Parse(text));
 
@@ -38,7 +39,24 @@ public class NewsStatedCheckTests
     [InlineData("5年生")]
     [InlineData("٦٩年次")] // digits of another script
     [InlineData("民國69年5月20日")]
+    [InlineData("00年1月1日生")]   // ROC year 0 is no year (ruling 3)
+    [InlineData("00年次")]
+    [InlineData("民國0年1月1日生")]
+    [InlineData("1980年5月00日生")]   // a 0 day or month in either era
+    [InlineData("1980年00月00日生")]
+    [InlineData("民國69年5月00日生")]
     public void A_text_that_is_no_birth_date_reads_as_nothing(string text) => Assert.Null(NewsBirthDates.Parse(text));
+
+    [Theory]
+    [InlineData("2026年12月31日生", "DATE_AFTER_ANALYSIS_DATE:statedBirthDate")]
+    [InlineData("1900年1月1日生", "UNPARSEABLE:statedBirthDate")]
+    public void A_news_non_date_is_not_compared_and_leaves_a_finding(string date, string finding)
+    {
+        var r = IdentityDecisionPolicy.Decide(Subject(Born), Profile(), News($"張文華（{date}）涉嫌詐欺。"), new DateOnly(2026, 12, 1));
+        Assert.Equal(IdentityDecision.Review, r.Decision);
+        Assert.False(r.Evidence.ContainsKey(EvidenceGroup.StatedBirthDate));
+        Assert.Equal([finding], r.Findings);
+    }
 
     // News text, the Profile's own birth year-month-day (0 = none) → the news birth date evidence and the stage 3 row.
     [Theory]
@@ -79,7 +97,7 @@ public class NewsStatedCheckTests
     public void A_profile_dob_more_than_two_years_off_closes_the_pair_whatever_the_news_states()
     {
         // The news date agrees and is still support, but the Profile's own field decides: the validated DOB conflict.
-        var r = IdentityDecisionPolicy.Decide(Subject(Born), Profile(Gender.Male, new PartialDate(1970, 1, 1)), News("張文華（男，民國69年5月20日生）涉嫌詐欺。"));
+        var r = IdentityDecisionPolicy.Decide(Subject(Born), Profile(Gender.Male, new PartialDate(1970, 1, 2)), News("張文華（男，民國69年5月20日生）涉嫌詐欺。"));
         var e = r.Evidence[EvidenceGroup.StatedBirthDate];
         Assert.Equal((Direction.Support, Exact, Strength.Medium, ReasonCodes.NewsBirthDateAgrees), (e.Direction, e.Status, e.Strength, e.Detail));
         Assert.Equal((ReasonCodes.FullDobConflict, (int?)null, IdentityDecision.NoMatch), (r.HardConflict, r.Stage3Row, r.Decision));
@@ -123,6 +141,26 @@ public class NewsStatedCheckTests
         Assert.DoesNotContain(r.Evidence.Values, e => e.IsSupport && e.Group is EvidenceGroup.StatedAge or EvidenceGroup.StatedBirthDate);
         var score = ScoringRule.Identity(r, entityRecord: false, record: SourceKind.AllowlistedNews, text: SourceKind.AllowlistedNews);
         Assert.Equal(band, score.Band);
+    }
+
+    // Numbers that are not ages (h064 ruling 1): a bare number after the name, or an age outside 1 to 120, is no stated age.
+    // The page then holds no comparable value: nothing concludes, never NO_MATCH (row 6). Published 2026-01-10, the
+    // customer is 45.
+    [Theory]
+    [InlineData("被告張文華(1)涉嫌詐欺遭起訴。")]
+    [InlineData("被告張文華(0)涉嫌詐欺遭起訴。")]
+    [InlineData("被告張文華(999)涉嫌詐欺遭起訴。")]
+    [InlineData("張文華（0歲）涉嫌詐欺。")]
+    [InlineData("張文華（200歲）涉嫌詐欺。")]
+    [InlineData("張文華（999歲）涉嫌詐欺。")]
+    [InlineData("張文華（1000歲）涉嫌詐欺。")]
+    public void A_number_that_is_not_an_age_is_missing_and_concludes_nothing(string text)
+    {
+        var r = IdentityDecisionPolicy.Decide(Subject(Born), PageProfile, News(text) with { PublishedOn = new PartialDate(2026, 1, 10) });
+
+        Assert.False(r.Evidence.ContainsKey(EvidenceGroup.StatedAge));
+        Assert.Equal(((string?)null, IdentityDecision.Review, (int?)6), (r.HardConflict, r.Decision, r.Stage3Row));
+        Assert.Equal(text.Contains('歲') ? ["UNPARSEABLE:statedAge"] : [], r.Findings ?? []);
     }
 
     // A customer born 2000-02-29, whose date plus two years is 2002-02-28 (PartialDate.IsMoreThanYearsApart): exactly two
@@ -229,6 +267,7 @@ public class NewsStatedCheckTests
     // An anonymised or masked form fits anyone of that surname: what it reads stays evidence, as a short alias's does.
     [InlineData("陳大華|林姓男子", "林姓男子（30歲）涉嫌詐欺。", null, 1)]
     [InlineData("陳大華|歐陽○明", "歐陽○明（30歲）涉嫌詐欺。", null, 1)]
+    [InlineData("張文●華", "張文●華（20歲）涉嫌詐欺。", null, 1)]
     // A four-character name of a compound surname is a full form.
     [InlineData("歐陽志明", "歐陽志明（30歲）涉嫌詐欺。", ReasonCodes.StatedDobConflict, null)]
     public void Only_a_value_read_next_to_a_full_name_form_concludes(string names, string text, string? hard, int? row)

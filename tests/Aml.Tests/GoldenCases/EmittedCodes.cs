@@ -14,7 +14,7 @@ internal static class EmittedCodes
                 h.Identity.ReasonCodes.Concat(h.PairReasonCodes).Concat(h.Disposition.ReasonCodes).Concat(h.Disposition.PendingChecks)
                 .Concat(h.Identity.Evidence.Values.Select(v => v.Detail).OfType<string>())
                 .Concat(h.Conditions.SelectMany(c => c.ReasonCodes.Concat(c.RiskCategories).Concat(new[] { c.PepType, c.LegalStageBasis }.OfType<string>())))
-                .Concat(h.Profile.Findings).Concat(new[] { h.Identity.HardConflict }.OfType<string>()))
+                .Concat(h.Profile.Findings).Concat(h.Identity.Findings ?? []).Concat(new[] { h.Identity.HardConflict }.OfType<string>()))
             .Concat(e.Hits.SelectMany(h => h.DataQualityFindings
                 .Concat(h.Comparison.Select(r => r.Difference).OfType<string>().SelectMany(d => d.Split('；')))
                 .Concat(h.Sources.Select(s => s.UsedFor)).Concat(h.WouldChangeIf.Select(w => w.ReasonCode))))

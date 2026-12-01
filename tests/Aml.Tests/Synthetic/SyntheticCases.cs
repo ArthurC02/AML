@@ -240,7 +240,8 @@ public sealed partial class SyntheticCaseGenerator
             var place = r.Next(Places.Length);
             var p = new Person(r.Next(Surnames.Length), given, gender, RandomDob(r.Next(1955, 1999)), place, r.Next(Places[place].Districts.Length),
                 Pick(Roads), r.Next(1, 300), $"{Places[place].Letter}{(gender == Gender.Male ? 1 : 2)}{r.Next(10_000_000, 99_999_999)}", $"3{r.Next(10_000_000, 99_999_999)}");
-            if (!Reserved.Contains(p.Hant)) return p;
+            if (!Reserved.Contains(p.Hant))
+                return p with { NationalId = WithCheckDigit(p.NationalId) };
         }
     }
 

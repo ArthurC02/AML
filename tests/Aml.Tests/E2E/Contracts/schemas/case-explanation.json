@@ -562,7 +562,7 @@
                   ]
                 },
                 "stage3Row": {
-                  "description": "假設成立時的第三階段列號；完整出生日期衝突是第一階段硬衝突、證件直接相符（MATCH）不經第三階段，皆為 null",
+                  "description": "假設成立時的第三階段列號；完整出生日期衝突與身分證字號不符是第一階段硬衝突、證件直接相符（MATCH）不經第三階段，皆為 null",
                   "type": [
                     "string",
                     "integer",
@@ -1006,7 +1006,8 @@
                             "integer",
                             "null"
                           ],
-                          "pattern": "^-?(?:0|[1-9]\\d*)$"
+                          "pattern": "^-?(?:0|[1-9]\\d*)$",
+                          "default": null
                         },
                         "day": {
                           "description": "日；只知道年或年月時為 null",
@@ -1015,7 +1016,8 @@
                             "integer",
                             "null"
                           ],
-                          "pattern": "^-?(?:0|[1-9]\\d*)$"
+                          "pattern": "^-?(?:0|[1-9]\\d*)$",
+                          "default": null
                         },
                         "precision": {
                           "description": "精度：YEAR、MONTH 或 DAY",
@@ -1030,7 +1032,10 @@
                           "type": "string",
                           "format": "date"
                         }
-                      }
+                      },
+                      "required": [
+                        "year"
+                      ]
                     },
                     "agency": {
                       "description": "機關：地檢署、法院、調查局、金管會等",

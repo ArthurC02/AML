@@ -47,11 +47,9 @@ internal static class DirectDocumentMatch
     }
 
     private static bool Agrees(Document s, Document p) =>
-        DocumentNumbers.ComparableKey(s.Number) is { } key && key == DocumentNumbers.ComparableKey(p.Number)
-        && !DocumentNumbers.HasMask(s.Number!) && !DocumentNumbers.HasMask(p.Number!)
-        && Stated(s.Type) && s.Type == p.Type && Stated(s.Country) && s.Country == p.Country;
-
-    private static bool Stated(string? value) => !string.IsNullOrWhiteSpace(value);
+        DocumentNumbers.SameKind(s, p, person: true)
+        && DocumentNumbers.ComparableNumber(s, person: true) is { } key
+        && key == DocumentNumbers.ComparableNumber(p, person: true);
 
     internal static bool NameHolds(IReadOnlyDictionary<EvidenceGroup, Evidence> evidence) =>
         evidence[EvidenceGroup.Name] is { Status: ComparisonStatus.Exact } or { Status: ComparisonStatus.Partial, Detail: Findings.RomanizationVariant };

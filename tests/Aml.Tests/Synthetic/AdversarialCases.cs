@@ -108,7 +108,7 @@ public sealed partial class SyntheticCaseGenerator
                 tags.Add(i % 2 == 0 ? "typo:one-off" : "typo:transposed");
                 // An entry error: the list number fails the check digit (a typo giving another valid ID is the stranger kind).
                 var typo = c.NationalId;
-                while (DocumentNumbers.IsTaiwanNationalId(typo)) typo = i % 2 == 0 ? OneOff(c.NationalId, 2, 9) : Transposed(c.NationalId, 2, 9);
+                while (TaiwanIds.IsNationalId(typo)) typo = i % 2 == 0 ? OneOff(c.NationalId, 2, 9) : Transposed(c.NationalId, 2, 9);
                 list = list with { Dobs = [c.Dob], Documents = [("National ID", typo, "Taiwan")] };
                 break;
             case "C_NAME_FORM":

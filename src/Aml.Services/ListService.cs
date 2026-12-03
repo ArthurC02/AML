@@ -48,10 +48,12 @@ public sealed record ImportReport(IReadOnlyList<ProfileImport> Profiles, string?
 /// List database and retrieval (operating architecture steps 3 and 5); customer data stays in the Cases. A changed Profile's
 /// new version and the REANALYZE_CASE jobs of the Cases that used it are written in one transaction; history is never overwritten.
 /// </summary>
+/// <param name="unreadable">Whether what <paramref name="parseProfile"/> threw says the content is no readable Profile (an import
+/// rejects that file); anything else it throws is a fault and is not caught.</param>
 public sealed class ListService(
     IListStore lists, ICaseStore caseStore, CaseService cases,
-    Func<string, SourceProfile> parseProfile, Func<IReadOnlyDictionary<string, string>, CaseInput> readCase, TimeProvider clock,
-    Func<string, string>? exportText = null)
+    Func<string, SourceProfile> parseProfile, UnreadableInput unreadable, Func<IReadOnlyDictionary<string, string>, CaseInput> readCase, TimeProvider clock,
+    ProfileExportText? exportText = null)
 {
     // ponytail: the texts of the whole list are kept with the index so a search pins the version it searched; a store
     // read of one version's texts by id is the upgrade when list volumes make this too large.
@@ -227,19 +229,18 @@ public sealed class ListService(
     private static IEnumerable<KeyValuePair<string, string>> FilesOf(IReadOnlyDictionary<string, string> files, string profileId) =>
         files.Where(f => ProfileFiles.IdOf(f.Key) == profileId);
 
-#pragma warning disable CA1031 // content the Profile reader cannot read is rejected, whatever the reader threw
+    // Content the Profile reader cannot read is rejected; a fault of the reader is not hidden as a rejected file.
     private bool Describes(string profileId, string content)
     {
         try
         {
             return parseProfile(content).ProfileKey == ProfileKeys.KeyOf(profileId);
         }
-        catch (Exception)
+        catch (Exception e) when (unreadable(e))
         {
             return false;
         }
     }
-#pragma warning restore CA1031
 
     private string Hash(string content) => ProfileFiles.Hash(content, exportText);
 }

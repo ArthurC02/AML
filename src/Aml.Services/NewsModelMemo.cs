@@ -24,11 +24,8 @@ internal sealed class NewsModelMemo(INewsModel inner) : INewsModel
     public IReadOnlyList<TaggedSpan> Tag(string text) =>
         _tags.GetOrAdd(text, t => new(() => inner.Tag(t), LazyThreadSafetyMode.ExecutionAndPublication)).Value;
 
-    public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(IReadOnlyList<(string Mention, string Sentence)> pairs) =>
-        Cached("1", pairs, () => inner.Events(pairs));
-
     public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(string text, IReadOnlyList<(string Mention, string Sentence)> pairs) =>
-        Cached($"2{text.Length}:{text}", pairs, () => inner.Events(text, pairs));
+        Cached($"{text.Length}:{text}", pairs, () => inner.Events(text, pairs));
 
     /// <summary>This memo for a reader that stops asking once the token is cancelled. The check is made before the memo is
     /// asked, so a cancellation is never kept as an answer.</summary>
@@ -38,7 +35,6 @@ internal sealed class NewsModelMemo(INewsModel inner) : INewsModel
     {
         public string Version => memo.Version;
         public IReadOnlyList<TaggedSpan> Tag(string text) { stop.ThrowIfCancellationRequested(); return memo.Tag(text); }
-        public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(IReadOnlyList<(string Mention, string Sentence)> pairs) { stop.ThrowIfCancellationRequested(); return memo.Events(pairs); }
         public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(string text, IReadOnlyList<(string Mention, string Sentence)> pairs) { stop.ThrowIfCancellationRequested(); return memo.Events(text, pairs); }
     }
 

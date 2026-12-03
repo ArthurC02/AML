@@ -1,4 +1,5 @@
 using Aml.Core.Ports;
+using Aml.Services;
 
 namespace Aml.Api;
 
@@ -30,9 +31,9 @@ public sealed partial class LoggingStageReader(IStageReader inner, ILogger logge
     }
 
     /// <summary>The same warning for one awaited call of the reader named in the first argument (CaseService reads the
-    /// language model's answers ahead of the analysis, BudgetedStageReader.ReadAheadAsync). A call that fails once the
+    /// language model's answers ahead of the analysis, BudgetedStageReader.ReadAheadSessionAsync). A call that fails once the
     /// caller's token is cancelled is not logged: that analysis is discarded, it has no missing answer.</summary>
-    public static Func<string, Func<Task<StageAnswer?>>, CancellationToken, Task<StageAnswer?>> ObserveCalls(ILogger logger, TimeProvider clock) => async (reader, call, ct) =>
+    public static StageCallObserver ObserveCalls(ILogger logger, TimeProvider clock) => async (reader, call, ct) =>
     {
         var started = clock.GetTimestamp();
         try

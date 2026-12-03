@@ -221,7 +221,7 @@ public class ScreeningBoundaryTests
     private static DispositionRecommendation Recommend(SourceProfile p, string[] nationality, params SourceCondition[] conditions) =>
         DispositionPolicy.Recommend(
             new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], Gender.Male, new PartialDate(1980, 5, 20), nationality, null, null, null, null, [], []),
-            p, conditions, Identity(), hasNews: false);
+            p, conditions, Identity(), hasNews: false, TestDates.AsOf);
 
     private static readonly SourceCondition UnmappedUnknown = Condition(ListType.Unknown, Unknown, ConditionBasis.Unmapped, SourceConditions.UnmappedCategory);
 
@@ -242,7 +242,7 @@ public class ScreeningBoundaryTests
     public void An_ambiguous_finding_on_the_other_field_leaves_nationality_classified() =>
         Assert.Equal(Recommendation.OnList, DispositionPolicy.Recommend(
             new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], null, null, ["VN"], null, null, null, null, [], ["AMBIGUOUS:Citizenship"]),
-            Profile() with { Findings = ["AMBIGUOUS:國籍"] }, [Condition(ListType.Pep)], Identity(), hasNews: false).Recommendation);
+            Profile() with { Findings = ["AMBIGUOUS:國籍"] }, [Condition(ListType.Pep)], Identity(), hasNews: false, TestDates.AsOf).Recommendation);
 
     [Fact]
     public void A_nationality_value_that_is_not_a_code_needs_confirming()

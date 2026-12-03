@@ -23,14 +23,3 @@ internal static class MeasurementProfile
             [new SourceCategory("Adverse Media", null)], [], [], [], null, [], []);
     }
 }
-
-internal static class ReferenceStage
-{
-    /// <summary>Aml.NewsEval <c>stage</c> mode (gold.py stage()): highest step of the person's non-prior labels, '-' labels ignored.</summary>
-    public static string Of(IEnumerable<string> labels)
-    {
-        var l = labels.Where(x => !x.Contains('-', StringComparison.Ordinal) && x != "prior").ToHashSet();
-        return l.Contains("Conviction") ? "Convicted" : l.Contains("Acquittal") ? "Acquitted" : l.Contains("NonIndictment") ? "Dismissed"
-            : l.Contains("Indictment") ? "Indicted" : l.Contains("WantedNotice") ? "Wanted" : l.Count > 0 ? "Alleged" : "Unknown";
-    }
-}

@@ -170,8 +170,7 @@ internal static class FsThresholds
             if (guarded > previousGuarded) exposedCases++;
             if (wrong > previousWrong) wrongCases++;
         }
-        static double? Bound(int errors, int n) => n == 0 ? null : CaseLoad.ErrorUpper95(errors, n);
-        return new(features, guarded, wrong, Bound(wrong, guarded), exposedCases, wrongCases, Bound(wrongCases, exposedCases));
+        return new(features, guarded, wrong, Metrics.ErrorUpper95(wrong, guarded), exposedCases, wrongCases, Metrics.ErrorUpper95(wrongCases, exposedCases));
     }
 
     private static bool Pass(FsExposure exposure, double limit) => exposure.Upper95 <= limit && exposure.CaseUpper95 <= limit;
@@ -241,7 +240,11 @@ internal static class FsThresholds
             var truth = c.Pairs.Max(Truth);
             string? Describe(Func<FsPair, IdentityResult> identity)
             {
-                var answers = c.Pairs.Select(p => identity(p) is var id ? (Pair: p, Identity: id, Answer: Answer(p.SourceRead, id.Decision)) : default).ToArray();
+                var answers = c.Pairs.Select(p =>
+                {
+                    var id = identity(p);
+                    return (Pair: p, Identity: id, Answer: Answer(p.SourceRead, id.Decision));
+                }).ToArray();
                 var answer = answers.Max(a => a.Answer);
                 if (answer == truth || answer == ScreeningAssessment.Review || truth == ScreeningAssessment.Review) return null;
                 // A wrong NO HIT: the same person whose source holds; a wrong HIT: a pair answered HIT that should not be.
@@ -284,8 +287,8 @@ internal static class FsThresholds
     internal static void SelfCheck()
     {
         CheckWrongCaseVeto();
-        if (CaseLoad.ErrorUpper95(0, 298) <= .01 || CaseLoad.ErrorUpper95(0, 299) > .01 ||
-            CaseLoad.ErrorUpper95(0, 597) <= .005 || CaseLoad.ErrorUpper95(0, 598) > .005)
+        if (Metrics.ErrorUpper95(0, 298) <= .01 || Metrics.ErrorUpper95(0, 299) > .01 ||
+            Metrics.ErrorUpper95(0, 597) <= .005 || Metrics.ErrorUpper95(0, 598) > .005)
             throw new InvalidDataException("The exact one-sided bound must reject insufficient exposure.");
         var different = new Pair(1, false, ConditionStatus.Hit, ScreeningAssessment.Review, ScreeningAssessment.NoHit, -4, true, false, true, false);
         var same = different with { IdentityTruth = 0, Truth = ScreeningAssessment.Hit, Weight = -2 };

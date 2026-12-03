@@ -70,7 +70,7 @@ public sealed class NewsModelWarmUpTests : ServiceTestBase
             }
         }
 
-        public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(IReadOnlyList<(string Mention, string Sentence)> pairs)
+        public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(string text, IReadOnlyList<(string Mention, string Sentence)> pairs)
         {
             Asked.AddOrUpdate("E" + string.Join('|', pairs), 1, (_, n) => n + 1);
             return [.. pairs.Select(_ => (IReadOnlyDictionary<string, float>)new Dictionary<string, float> { ["Indictment"] = 0.9f })];

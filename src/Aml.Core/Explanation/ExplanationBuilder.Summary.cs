@@ -3,7 +3,6 @@ using System.Text;
 using Aml.Core.Cases;
 using Aml.Core.Codes;
 using Aml.Core.Identity;
-using Aml.Core.Normalization;
 using Aml.Core.Retrieval;
 using Aml.Core.Screening;
 using Aml.Core.Screening.Stage;
@@ -24,7 +23,7 @@ public static partial class ExplanationBuilder
         if (ProfileKeys.IsWeb(p.ProfileKey))
             return $"收到網頁的人物 {p.ProfileKey}{Cite(sources)}判定為 {Join(h.Conditions.Select(Condition))}；網頁除姓名旁所載者外沒有出生日期、國籍或性別欄位"
                 + ((hasNews ? news[0].UpdatedOn : null) is { } updated ? $"；網頁未載發布日期，只載更新日期 {updated}（UPDATE_DATE），不作報導日期，所載年齡不比對" : "")
-                + (p.Findings.Contains(PageCandidates.ModelRead) ? "；此人由新聞模型讀出（MODEL_READ）" : "") + "。";
+                + (p.Findings.Contains(Findings.ModelRead) ? $"；此人由新聞模型讀出（{Findings.ModelRead}）" : "") + "。";
         return $"名單 {p.ProfileKey}（{Join(categories)}）{Cite(sources.Where(x => x.UsedFor == SourceUse.ProfileRecord))}判定為 {Join(h.Conditions.Select(Condition))}；"
             + $"出生日期 {OrMissing(Join(p.DatesOfBirth.Select(d => d.ToString())))}；國籍 {OrMissing(Join(p.Citizenship))}；性別 {OrMissing(Gender(p.Gender))}；"
             + $"附加新聞{(hasNews ? "有" + Cite(sources.Where(x => x.UsedFor != SourceUse.ProfileRecord)) : "無")}。";
@@ -32,7 +31,7 @@ public static partial class ExplanationBuilder
 
     // What attached news states next to the name has no row of its own: a conflict there is named in the summary.
     private static readonly (EvidenceGroup Group, string Label)[] NewsStated =
-        [(EvidenceGroup.StatedAge, "報導年齡"), (EvidenceGroup.StatedBirthDate, "新聞所載出生日期"), (EvidenceGroup.StatedGender, "新聞所載性別")];
+        [.. new[] { EvidenceGroup.StatedAge, EvidenceGroup.StatedBirthDate, EvidenceGroup.StatedGender }.Select(g => (g, GroupWords(g)))];
 
     private static string AgreementsAndDifferences(List<ComparisonRow> rows, List<string> unknown, IReadOnlyDictionary<EvidenceGroup, Evidence> e, bool newsDisagrees, string? deathFirst,
         bool commonName = false)
@@ -82,11 +81,14 @@ public static partial class ExplanationBuilder
     // Said in words first; every code stays, in brackets, so the sentence can still be traced to /api/codes.
     private static string Conclusion(HitResult h) =>
         (h.Identity.Decision == IdentityDecision.Match
-            ? h.Identity.ReasonCodes is [ReasonCodes.FsWeightMatch, ..]
-                ? $"身分判斷：是同一人（MATCH），比對權重達門檻，有高強度佐證且沒有反面證據（{ReasonCodes.FsWeightMatch}）"
-            : DirectNameBirthMatch.Decided(h.Identity.ReasonCodes)
-                ? $"身分判斷：是同一人（MATCH），名單與受檢對象的姓名、完整出生日期、性別及國籍相符，且姓名在該國不常見（{h.Identity.Evidence.GetValueOrDefault(EvidenceGroup.Name)?.Note}）"
-                : "身分判斷：是同一人（MATCH），名單與受檢對象的證件號碼、類型及發證國相符"
+            ? (h.Identity.ReasonCodes is [var first, ..] ? first : null) switch
+            {
+                ReasonCodes.FsWeightMatch => $"身分判斷：是同一人（MATCH），比對權重達門檻，有高強度佐證且沒有反面證據（{ReasonCodes.FsWeightMatch}）",
+                DirectNameBirthMatch.Reason =>
+                    $"身分判斷：是同一人（MATCH），名單與受檢對象的姓名、完整出生日期、性別及國籍相符，且姓名在該國不常見（{h.Identity.Evidence.GetValueOrDefault(EvidenceGroup.Name)?.Note}）",
+                DirectDocumentMatch.Reason => "身分判斷：是同一人（MATCH），名單與受檢對象的證件號碼、類型及發證國相符",
+                var code => throw new InvalidOperationException($"No MATCH rule is named {code}."),
+            }
             : $"身分判斷：{IdentityWords(h.Identity.Decision)}（{EnumCodes.Code(h.Identity.Decision)}，"
                 + (h.Identity.HardConflict is { } hc ? $"第一階段硬衝突 {hc}）"
                     : h.Identity.ReasonCodes is [ReasonCodes.FsWeightNoMatch, ..] ? $"比對權重 {ReasonCodes.FsWeightNoMatch}）"
@@ -133,7 +135,8 @@ public static partial class ExplanationBuilder
         EvidenceGroup.TemporalRole => "時序",
         EvidenceGroup.EntityIdentifier => "登記號碼",
         EvidenceGroup.StatedBirthDate => "新聞所載出生日期",
-        _ => "新聞所載性別",
+        EvidenceGroup.StatedGender => "新聞所載性別",
+        _ => EnumCodes.Code(g),
     };
 
     private static string PriorityWords(ReviewPriority p) => p switch { ReviewPriority.High => "高", ReviewPriority.Normal => "一般", _ => "低" };
@@ -142,14 +145,15 @@ public static partial class ExplanationBuilder
 
     /// <summary>
     /// The weight's conclusion as a reader checks it: for NO_MATCH each informative negative group, for MATCH each agreeing
-    /// group, with its level and weight (and where the name's u came from), the total against the threshold, the parameter version.
+    /// group, with its level and weight (and where the name's u came from, or the level whose parameters it borrows), the
+    /// total against the threshold, the parameter version.
     /// </summary>
     private static string? WeightConclusion(IdentityResult r, FellegiSunterParameters weights)
     {
         if (r.MatchWeight is not { } w || r.ReasonCodes.Count == 0) return null;
         static string Bits(double x) => x.ToString("0.00", CultureInfo.InvariantCulture);
         string Term(MatchWeightTerm t) => (EnumCodes.TryParseCode<EvidenceGroup>(t.Level.Split(':')[0], out var g) ? GroupWords(g) : t.Level)
-            + $"（{t.Level}，{Bits(t.Weight)}{(t.USource is { } source ? $"，u 取自 {source}" : "")}）";
+            + $"（{t.Level}，{Bits(t.Weight)}{(t.USource is { } source ? $"，u 取自 {source}" : "")}{(t.ParametersFrom is { } from ? $"，沿用 {from} 的參數" : "")}）";
         var tail = $"（參數版本 {w.ParameterVersion}）；權重是各項 log2(m/u) 的總和，不是機率。";
         return r.ReasonCodes[0] switch
         {

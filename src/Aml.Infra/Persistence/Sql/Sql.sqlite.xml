@@ -426,8 +426,4 @@
       ]]></sql>
     </statement>
   </module>
-  <module name="Identity"/>
-  <module name="Screening"/>
-  <module name="Explanation"/>
-
 </sqlCatalog>

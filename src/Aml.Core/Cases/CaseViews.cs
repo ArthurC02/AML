@@ -135,11 +135,20 @@ public static class CaseViews
 
     // A hard conflict, or a non-Person record without comparable entity identifiers, leaves no stage 3 row; a rule with no evidence of its own (death before birth) yields none.
     private static List<EvidenceLine> DecisiveEvidence(HitExplanation h) =>
-        // The match weight's MATCH rests on its supports: the strongest, as a stage 3 row decided by support.
-        h.IdentityDecision == IdentityDecision.Match && h.ReasonCodes is [ReasonCodes.FsWeightMatch, ..] ? StrongestSupport(h)
-        : h.IdentityDecision == IdentityDecision.Match
-            ? h.Support.Where(e => e.Group == (DirectNameBirthMatch.Decided(h.ReasonCodes) ? EvidenceGroup.DateOfBirth : EvidenceGroup.Document)).Select(Line).ToList()
+        h.IdentityDecision == IdentityDecision.Match
+            ? (h.ReasonCodes is [var first, ..] ? first : null) switch
+            {
+                // The match weight's MATCH rests on its supports: the strongest, as a stage 3 row decided by support.
+                ReasonCodes.FsWeightMatch => StrongestSupport(h),
+                DirectNameBirthMatch.Reason => SupportIn(h, EvidenceGroup.DateOfBirth),
+                DirectDocumentMatch.Reason => SupportIn(h, EvidenceGroup.Document),
+                // This view also reads revisions stored by older builds, whose first code may be in another form (a code with
+                // its note attached): no decisive lines then, rather than a guess at the rule; the reason codes still show it.
+                _ => [],
+            }
         : Stage3Rows.IsDecidedBySupport(h.Stage3Row) ? StrongestSupport(h) : ConflictsInReasonCodeOrder(h);
+
+    private static List<EvidenceLine> SupportIn(HitExplanation h, EvidenceGroup g) => h.Support.Where(e => e.Group == g).Select(Line).ToList();
 
     private static List<EvidenceLine> StrongestSupport(HitExplanation h) =>
         h.Support.OrderByDescending(e => e.Strength).Take(MaxEvidence).Select(Line).ToList();

@@ -20,7 +20,7 @@ public class ScreeningTests
 
     private static HitResult Analyze(SourceProfile p, bool isRca = false) =>
         CaseAnalyzer.Analyze(new CaseInput(Subject(), [new CandidateRow("張文華", "1", null, isRca)],
-            new Dictionary<string, SourceProfile> { ["1"] = p }, new Dictionary<string, IReadOnlyList<NewsItem>>(), [])).Hits[0];
+            new Dictionary<string, SourceProfile> { ["1"] = p }, new Dictionary<string, IReadOnlyList<NewsItem>>(), []), TestDates.AsOf).Hits[0];
 
     [Theory]
     [InlineData(ConditionStatus.Hit, IdentityDecision.NoMatch, ScreeningAssessment.NoHit)]
@@ -139,7 +139,7 @@ public class ScreeningTests
     {
         var input = new CaseInput(Subject(), [new CandidateRow("張文華", "1", null, false), new CandidateRow("張文華", "2", null, false)],
             new Dictionary<string, SourceProfile> { ["1"] = Profile("Special Interest Person (SIP)", "Fraud") }, new Dictionary<string, IReadOnlyList<NewsItem>>(), []);
-        var a = CaseAnalyzer.Analyze(input);
+        var a = CaseAnalyzer.Analyze(input, TestDates.AsOf);
 
         Assert.Equal(["DJ:2"], a.NotEvaluatedProfiles);
         Assert.Equal(ScreeningAssessment.NotEvaluated, CaseLifecycle.Aggregate(a));
@@ -154,12 +154,12 @@ public class ScreeningTests
 
         var pepNo = new ListFlags(FlagValue.No, FlagValue.Missing, FlagValue.Missing);
         var notApplicable = CaseAnalyzer.Analyze(new CaseInput(Subject(), [new CandidateRow("張文華", "1", null, false, pepNo)],
-            new Dictionary<string, SourceProfile> { ["1"] = Profile("Politically Exposed Person") }, new Dictionary<string, IReadOnlyList<NewsItem>>(), []));
+            new Dictionary<string, SourceProfile> { ["1"] = Profile("Politically Exposed Person") }, new Dictionary<string, IReadOnlyList<NewsItem>>(), []), TestDates.AsOf);
         Assert.Equal(ScreeningAssessment.NotApplicable, CaseLifecycle.Aggregate(notApplicable));
         Assert.Equal(CaseStatus.Closed, CaseLifecycle.AfterAnalysis(notApplicable, CaseStatus.InReview));
 
         var review = CaseAnalyzer.Analyze(new CaseInput(Subject(), [new CandidateRow("張文華", "1", null, false)],
-            new Dictionary<string, SourceProfile> { ["1"] = Profile("Special Interest Person (SIP)", "Fraud") }, new Dictionary<string, IReadOnlyList<NewsItem>>(), []));
+            new Dictionary<string, SourceProfile> { ["1"] = Profile("Special Interest Person (SIP)", "Fraud") }, new Dictionary<string, IReadOnlyList<NewsItem>>(), []), TestDates.AsOf);
         Assert.Equal(CaseStatus.InReview, CaseLifecycle.AfterAnalysis(review, CaseStatus.Open));
     }
 
@@ -192,7 +192,7 @@ public class ScreeningTests
         var subject = Subject() with { Nationalities = subjectNationality };
         var profile = Profile("Politically Exposed Person") with { Citizenship = profileCitizenship };
         var identity = new IdentityResult(new Dictionary<EvidenceGroup, Evidence>(), null, 6, decision, []);
-        return DispositionPolicy.Recommend(subject, profile, conditions, identity, hasNews: false);
+        return DispositionPolicy.Recommend(subject, profile, conditions, identity, hasNews: false, TestDates.AsOf);
     }
 
     private static SourceCondition Condition(ListType type, AmlRelevance? relevance = null) =>

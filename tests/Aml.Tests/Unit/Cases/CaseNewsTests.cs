@@ -113,7 +113,7 @@ public sealed class CaseNewsTests
             return [];
         }
 
-        public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(IReadOnlyList<(string Mention, string Sentence)> pairs) =>
+        public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(string text, IReadOnlyList<(string Mention, string Sentence)> pairs) =>
             throw new InvalidOperationException("No event questions without a tagged entity.");
     }
 }

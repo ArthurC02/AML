@@ -13,7 +13,7 @@ using Microsoft.Extensions.Logging;
 namespace Aml.Tests.Integration;
 
 /// <summary>
-/// A Case's language-model calls awaited before its pure analysis (CaseService, BudgetedStageReader.ReadAheadAsync,
+/// A Case's language-model calls awaited before its pure analysis (CaseService, BudgetedStageReader.ReadAheadSessionAsync,
 /// watchlist-and-adverse-information.md#three-readers): the stored analysis, the calls and the host's warnings are those of
 /// the same model read synchronously inside the analysis.
 /// </summary>

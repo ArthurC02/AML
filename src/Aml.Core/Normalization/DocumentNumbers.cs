@@ -88,12 +88,6 @@ public static partial class DocumentNumbers
     // Letter codes of the Taiwan national ID, 10 to 35 in this order.
     private const string NationalIdLetters = "ABCDEFGHJKLMNPQRSTUVXYWZIO";
 
-    /// <summary>
-    /// The number's key has the form of a Taiwan national ID (a letter, gender digit 1 or 2, seven digits) and its check digit.
-    /// The check digit catches most typing errors, but some substitutions and swaps pass.
-    /// </summary>
-    internal static bool IsTaiwanNationalId(string? n) => ComparableKey(n, NationalIdType) is not null;
-
     private static bool HasTaiwanNationalIdCheckDigit(string id) =>
         id.Length == 10 && NationalIdLetters.Contains(id[0], StringComparison.Ordinal) && id[1] is '1' or '2'
         && id[2..].All(char.IsAsciiDigit) && TaiwanNationalIdCheckDigit(id) == id[9];

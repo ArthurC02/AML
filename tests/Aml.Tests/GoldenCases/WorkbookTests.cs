@@ -16,7 +16,7 @@ public class WorkbookTests
     {
         public string Version => "ner:test ev:test";
         public IReadOnlyList<Core.Ports.TaggedSpan> Tag(string text) => text.Length >= 3 ? [new(0, 3, "PER-Suspect")] : [];
-        public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(IReadOnlyList<(string Mention, string Sentence)> pairs) =>
+        public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(string text, IReadOnlyList<(string Mention, string Sentence)> pairs) =>
             [.. pairs.Select(_ => new Dictionary<string, float> { ["Indictment"] = 0.5f })];
     }
 

@@ -7,6 +7,8 @@ news evaluator's inputs (root `aml-eval`, from `AML_EVAL`), the baseline stage c
 (`aml-train/measurements/aml43-pair/ner/` and `ev/`, what `AML_NEWS_MODELS` points to; without its caches). The
 bert-base-chinese weights are not in it, only its tokenizer files (see [base model](#base-model)).
 
+Run `pseudonymise.py` from a checkout. It imports the [offset-preserving label text normalizer](../label_text.py) and reads the product’s stage glossary.
+
 **The data is sensitive personal data**: real names of people in criminal proceedings. The scripts print counts and
 hashes only. The original bundle exists unencrypted only while it is being packed; the pseudonymised copy is still
 personal data. An NER sample of 120 texts of the pseudonymised copy still found person spans in 24 (an upper bound: NER

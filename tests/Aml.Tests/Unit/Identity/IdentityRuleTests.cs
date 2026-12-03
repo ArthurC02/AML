@@ -139,7 +139,7 @@ public class IdentityRuleTests
     [InlineData("PASSPORT", "///", "...")]
     [InlineData("PASSPORT", "00000000", "00000000")]
     [InlineData("PASSPORT", "ID - P00123456", "ID - P00123456")]
-    // h068 (review 067 problem 5): a run of three of the same X or O in any case or width, a date with separators, a label
+    // A run of three of the same X or O in any case or width, a date with separators, a label
     // word followed by white space.
     [InlineData("PASSPORT", "Pooo12345", "PＯＯＯ12345")]
     [InlineData("PASSPORT", "PAXXX1234", "PAxxx1234")]
@@ -151,7 +151,7 @@ public class IdentityRuleTests
     [InlineData("PASSPORT", "NO 1234567", "NO 1234567")]
     [InlineData("PASSPORT", "PASSPORT P00123456", "PASSPORT P00123456")]
     [InlineData("PASSPORT", "DOB 19800520", "DOB 19800520")]
-    // h068 review: other label words before a space, unmistakable ones before - or ., NO. before a digit.
+    // Other label words before a space, unmistakable ones before - or ., NO. before a digit.
     [InlineData("PASSPORT", "DOC P00123456", "DOC P00123456")]
     [InlineData("PASSPORT", "DOCUMENT P00123456", "DOCUMENT P00123456")]
     [InlineData("PASSPORT", "NUMBER P00123456", "NUMBER P00123456")]
@@ -178,7 +178,7 @@ public class IdentityRuleTests
     }
 
     // A Profile finding that only says a value is absent (a gender or document number that is not a value) is no source
-    // quality concern: beside a validated hard conflict the pair stays NO_MATCH (h068, review 067 problem 8). Control: an
+    // quality concern: beside a validated hard conflict the pair stays NO_MATCH. Control: an
     // unparseable Profile birth date downgrades it.
     [Theory]
     [InlineData("UNPARSEABLE:性別", IdentityDecision.NoMatch)]
@@ -191,7 +191,7 @@ public class IdentityRuleTests
         Assert.Equal((decision, ReasonCodes.FullDobConflict), (identity.Decision, identity.HardConflict));
     }
 
-    // 1970-01-01 is a real date (h064 ruling 2): a customer born on it against a Profile born 1995 is a full DOB conflict.
+    // 1970-01-01 is a real date: a customer born on it against a Profile born 1995 is a full DOB conflict.
     [Fact]
     public void A_customer_born_on_1_january_1970_is_compared_as_a_real_date()
     {
@@ -200,7 +200,7 @@ public class IdentityRuleTests
         Assert.Equal((IdentityDecision.NoMatch, ReasonCodes.FullDobConflict), (identity.Decision, identity.HardConflict));
     }
 
-    // A real document number is kept (h068, review 067 problem 5): the same number on both sides is a direct document match.
+    // A real document number is kept: the same number on both sides is a direct document match.
     [Theory]
     [InlineData("A123456(A)")]       // a check letter in brackets
     [InlineData("A123456(0)")]
@@ -261,7 +261,7 @@ public class IdentityRuleTests
         Assert.Equal(SubjectMissing, identity.Evidence[EvidenceGroup.Nationality].Status);
     }
 
-    // On a typed record an exact upper-case ISO alpha-2 code is that country (h068, review 067 problem 4): NO is Norway, NA
+    // On a typed record an exact upper-case ISO alpha-2 code is that country: NO is Norway, NA
     // Namibia, for a document's issuing country and for nationality, also after a CaseJson round trip.
     [Theory]
     [InlineData("NO", "NO", Exact, IdentityDecision.Match)]
@@ -374,7 +374,7 @@ public class IdentityRuleTests
             "contradictory Profile national IDs beside an agreeing passport" => (s, p with { Documents = [doc, NationalId, NationalId with { Number = "A124556788" }] }),
             "downgraded hard conflict" => (s, p with { DatesOfBirth = [new PartialDate(1975, 5, 20)] }),
             "not a Person record" => (s, p with { RecordType = "Company" }),
-            "model-read person" => (s, p with { Findings = [PageCandidates.ModelRead] }),
+            "model-read person" => (s, p with { Findings = [Findings.ModelRead] }),
             "entity subject" => (s with { PartyType = "法人" }, p),
             _ => throw new ArgumentOutOfRangeException(nameof(blocker), blocker, null),
         };
@@ -407,7 +407,7 @@ public class IdentityRuleTests
         Assert.Equal([ReasonCodes.UniqueIdentifierAgreement, ReasonCodes.DobCalendarYearPattern], identity.ReasonCodes);
     }
 
-    // The requester's reading (handoff 060, returned rule 3): none of these is strong evidence against the pair.
+    // None of these is strong evidence against the pair.
     [Theory]
     [InlineData("romanisation variant")]
     [InlineData("several Profile birth dates, one agrees")]
@@ -450,8 +450,8 @@ public class IdentityRuleTests
         var s = Subject("張文華") with { Document = NationalId };
         var p = Profile("張文華") with { Documents = [NationalId] };
         var evidence = EvidenceBuilder.Build(s, p);
-        Assert.True(DirectDocumentMatch.Matches(s, p, evidence, hardConflict: null, reasonCodes: []));
-        Assert.False(DirectDocumentMatch.Matches(s, p, evidence, hardConflict: null, reasonCodes: [ReasonCodes.SourceQualityDowngrade]));
+        Assert.True(DirectDocumentMatch.Holds(p, evidence, hardConflict: null, reasonCodes: []) && DirectDocumentMatch.Against(evidence, []).Count == 0);
+        Assert.False(DirectDocumentMatch.Holds(p, evidence, hardConflict: null, reasonCodes: [ReasonCodes.SourceQualityDowngrade]));
     }
 
     [Fact]
@@ -699,7 +699,7 @@ public class IdentityRuleTests
     [InlineData("B123456780")]
     public void Valid_national_IDs_with_one_or_two_differences_stay_a_pending_document_conflict(string other)
     {
-        Assert.True(DocumentNumbers.IsTaiwanNationalId(other));
+        Assert.True(TaiwanIds.IsNationalId(other));
         var result = IdentityDecisionPolicy.Decide(Subject("張文華") with { Document = NationalId },
             Profile("張文華") with { Documents = [NationalId with { Number = other }] });
         Assert.Equal((IdentityDecision.Review, null, Stage3Rows.Conflict), (result.Decision, result.HardConflict, result.Stage3Row));
@@ -908,7 +908,7 @@ public class IdentityRuleTests
         Assert.Equal(["FIELD_CONFLICT:Date of Death"], r.Findings);
     }
 
-    // Names that are not values (h064 ruling 8, inventory finding 8), beside an agreeing passport: a masked name is never
+    // Names that are not values, beside an agreeing passport: a masked name is never
     // EXACT and a non-name is missing, so the name prerequisite of a document MATCH fails; the document alone concludes
     // nothing, and nothing is NO_MATCH.
     [Theory]
@@ -934,7 +934,7 @@ public class IdentityRuleTests
         Assert.NotEqual(IdentityDecision.NoMatch, r.Decision);
     }
 
-    // A role whose organisation is a placeholder (h064 ruling 7, inventory finding 7): a role without its organisation is a
+    // A role whose organisation is a placeholder: a role without its organisation is a
     // suspect role date, so the impossible age it gives is downgraded to REVIEW, never NO_MATCH. A named organisation keeps
     // the hard conflict.
     [Theory]
@@ -954,7 +954,7 @@ public class IdentityRuleTests
             (r.HardConflict, r.Decision, r.ReasonCodes.Contains(ReasonCodes.SourceQualityDowngrade)));
     }
 
-    // A placeholder organisation is no employer: it never agrees (SAME_ORGANIZATION) with another placeholder.
+    // A placeholder organisation is no employer: it never agrees (SAME_ORGANIZATION_*) with another placeholder.
     [Theory]
     [InlineData("-", "-", SubjectMissing)]
     [InlineData("N/A", "N/A", SubjectMissing)]

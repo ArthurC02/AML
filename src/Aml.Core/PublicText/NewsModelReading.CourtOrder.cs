@@ -1,5 +1,3 @@
-using Aml.Core.Screening.Stage;
-
 namespace Aml.Core.PublicText;
 
 public static partial class NewsModelReading

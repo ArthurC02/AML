@@ -39,7 +39,7 @@ public class AugmentedCaseTests
             }
             var input = TxtCaseReader.Read(dir.FullName);
             if (subject is not null) input = input with { Subject = subject(input.Subject) };
-            var analysis = CaseAnalyzer.Analyze(input);
+            var analysis = CaseAnalyzer.Analyze(input, TestDates.AsOf);
             CodeCatalogTests.AssertKnown(input, analysis);
             return (input, analysis);
         }
@@ -100,7 +100,7 @@ public class AugmentedCaseTests
     [Fact]
     public void AUG_11_05_a_different_full_dob_within_two_years_is_agreement_within_tolerance()
     {
-        // Before the tolerance (2026-11-27) this was FULL_DOB_CONFLICT on row 1; the dates are under two years apart.
+        // The dates are under two years apart: within the tolerance (user, 2026-11-27), not FULL_DOB_CONFLICT.
         var (_, a) = Augment("GC-11", [(Profile11, "Date of Birth\t1973", "Date of Birth\t1973/8/1")]);
         var id = Identity(a);
         Assert.Equal((4, IdentityDecision.ProbableMatch), (id.Stage3Row, id.Decision));
@@ -302,7 +302,7 @@ public class AugmentedCaseTests
     [Fact]
     public void AUG_02_02_year_only_dob_conflict_is_dob_conflict_not_full_dob_conflict()
     {
-        // More than two years off at year precision: the validated DOB conflict (2026-11-27), stage 1 NO_MATCH; before, row 1 REVIEW.
+        // More than two years off at year precision: the validated DOB conflict (2026-11-27), stage 1 NO_MATCH.
         var (_, a) = Augment("GC-02", [Before(Profile21, "狀態:\tActive", "日期:\n編號\t類型\t日期\n1\tDate of Birth\t1980")]);
         var id = Hit21(a).Identity;
         Assert.Equal(((int?)null, IdentityDecision.NoMatch, ReasonCodes.DobConflict), (id.Stage3Row, id.Decision, id.HardConflict));

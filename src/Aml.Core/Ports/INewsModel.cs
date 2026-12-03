@@ -16,11 +16,9 @@ public interface INewsModel
     IReadOnlyList<TaggedSpan> Tag(string text);
 
     /// <summary>
-    /// For each (mention, sentence) pair, in order: each event label (such as <c>Indictment</c> or <c>Detention-Negated</c>)
-    /// with the probability that the sentence says it of the mention.
+    /// For each (mention, sentence) pair of the source document <paramref name="text"/>, in order: each event label (such as
+    /// <c>Indictment</c> or <c>Detention-Negated</c>) with the probability that the sentence says it of the mention. A model
+    /// without document context ignores <paramref name="text"/>.
     /// </summary>
-    IReadOnlyList<IReadOnlyDictionary<string, float>> Events(IReadOnlyList<(string Mention, string Sentence)> pairs);
-
-    /// <summary>Classifies the pairs with their source document when the model uses document context.</summary>
-    IReadOnlyList<IReadOnlyDictionary<string, float>> Events(string text, IReadOnlyList<(string Mention, string Sentence)> pairs) => Events(pairs);
+    IReadOnlyList<IReadOnlyDictionary<string, float>> Events(string text, IReadOnlyList<(string Mention, string Sentence)> pairs);
 }

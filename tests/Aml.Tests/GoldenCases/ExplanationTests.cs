@@ -15,7 +15,7 @@ public class ExplanationTests
     private static HitExplanation Hit(string gc, int index = 0)
     {
         var input = TxtCaseReader.Read(GoldenCaseTests.Folder(gc));
-        return ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input)).Hits[index];
+        return ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, TestDates.AsOf)).Hits[index];
     }
 
     private static readonly string[] FixedOrder = ["中文姓名", "英文姓名", "國籍／所在地國家", "年齡（出生日期）", "性別", "證件號碼／統編", "地址", "職業／任職機構", "其他可識別身分資訊"];
@@ -135,7 +135,7 @@ public class ExplanationTests
             [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [new ProfileRole("董事", "某公司", new PartialDate(1998, 1))], [], null, [], []);
         var input = new CaseInput(subject, [new CandidateRow("張文華", "1", null, false)], new Dictionary<string, SourceProfile> { ["1"] = profile },
             new Dictionary<string, IReadOnlyList<NewsItem>>(), []);
-        var h = Assert.Single(ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input)).Hits);
+        var h = Assert.Single(ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, TestDates.AsOf)).Hits);
 
         Assert.Equal((ReasonCodes.ImpossibleRoleAtReportedEvent, IdentityDecision.Review), (h.HardConflict, h.IdentityDecision));
         Assert.Equal("硬衝突 IMPOSSIBLE_ROLE_AT_REPORTED_EVENT，規則尚待驗證，不自動排除。除姓名、國籍、性別等前提條件外，沒有任何佐證。", h.Summary.KeyEvidenceOrGaps);
@@ -194,10 +194,30 @@ public class ExplanationTests
             [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
         var input = new CaseInput(subject, [new CandidateRow("張文華", "1", null, false)], new Dictionary<string, SourceProfile> { ["1"] = profile },
             new Dictionary<string, IReadOnlyList<NewsItem>> { ["1"] = [new("1", "DOC1", "標題", "某報", new PartialDate(2026, 3, 1), "張文華（45歲）涉案。")] }, []);
-        var dob = Row(Assert.Single(ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input)).Hits), "年齡（出生日期）");
+        var dob = Row(Assert.Single(ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, TestDates.AsOf)).Hits), "年齡（出生日期）");
 
         Assert.Equal($"{ReasonCodes.BirthYearMatchFullDateNotComparable}；{ReasonCodes.AgeCompatibleAtReport}", dob.Difference);
         Assert.Contains("推算 45 歲", dob.Note, StringComparison.Ordinal);
+    }
+
+    // The reader's PROFILE_MULTIPLE_DOB (two or more dates) is always a data-quality finding; the birth-date row shows it
+    // only when the dates are scattered (three or more, or more than two years apart), where agreeing with one is source
+    // ambiguity. Two dates a year apart are not scattered: the row agrees to the day.
+    [Theory]
+    [InlineData(1981, null, null)]
+    [InlineData(1981, 1982, Findings.ProfileMultipleDob)]
+    public void Only_scattered_profile_birth_dates_show_the_finding_on_the_birth_date_row(int second, int? third, string? difference)
+    {
+        var subject = new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], Gender.Male, new PartialDate(1980, 5, 20), ["TW"], null, null, null, null, [], []);
+        PartialDate[] dates = [new(1980, 5, 20), new(second, 5, 20), .. third is { } t ? new[] { new PartialDate(t, 5, 20) } : []];
+        var profile = new SourceProfile("DJ:1", Gender.Male, ["張文華"], dates, ["TW"], [],
+            [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [Findings.ProfileMultipleDob], []);
+        var input = new CaseInput(subject, [new CandidateRow("張文華", "1", null, false)], new Dictionary<string, SourceProfile> { ["1"] = profile },
+            new Dictionary<string, IReadOnlyList<NewsItem>>(), []);
+        var h = Assert.Single(ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, TestDates.AsOf)).Hits);
+
+        Assert.Equal((Exact, difference), (Row(h, "年齡（出生日期）").Status, Row(h, "年齡（出生日期）").Difference));
+        Assert.Contains(Findings.ProfileMultipleDob, h.DataQualityFindings);
     }
 
     // The bank's nine comparison fields: location country next to nationality, the age on the analysis day, the tax number
@@ -212,7 +232,7 @@ public class ExplanationTests
             [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [new ProfileRelationship("2", "許雅婷", "Wife")], null, [], []);
         var input = new CaseInput(subject, [new CandidateRow("張文華", "1", null, false)], new Dictionary<string, SourceProfile> { ["1"] = profile },
             new Dictionary<string, IReadOnlyList<NewsItem>>(), []);
-        var h = Assert.Single(ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input), asOf: new DateOnly(2026, 5, 19)).Hits);
+        var h = Assert.Single(ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, TestDates.AsOf), asOf: new DateOnly(2026, 5, 19)).Hits);
 
         var country = Row(h, "國籍／所在地國家");
         Assert.Equal(("TW；所在地 TW", "TW；所在地 US", Exact, "所在地國家不同"), (country.SubjectValue, country.ProfileValue, country.Status, country.Note));
@@ -235,7 +255,7 @@ public class ExplanationTests
             [], [], [new ProfileRelationship("2", "張文華", "Director")], null, [], [], RecordType: "Entity");
         var input = new CaseInput(company, [new CandidateRow("宏遠投資股份有限公司", "1", null, false)], new Dictionary<string, SourceProfile> { ["1"] = record },
             new Dictionary<string, IReadOnlyList<NewsItem>>(), []);
-        var analysis = CaseAnalyzer.Analyze(input);
+        var analysis = CaseAnalyzer.Analyze(input, TestDates.AsOf);
         var h = Assert.Single(ExplanationBuilder.Build(input, analysis).Hits);
 
         Assert.Equal((IdentityDecision.Review, 5, Aml.Core.Screening.ReviewPriority.Normal), (h.IdentityDecision, h.Stage3Row, h.ReviewPriority));

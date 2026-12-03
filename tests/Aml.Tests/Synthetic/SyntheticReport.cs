@@ -120,8 +120,12 @@ public static class SyntheticReport
             Line($"| {label} | {Pct(s.Count(x => x.Score.Band is IdentityBand.Match or IdentityBand.NoMatch), s.Count)} | {Pct(s.Count(x => x.Score.Band == IdentityBand.Match && x.Truth.SamePerson), s.Count(x => x.Score.Band == IdentityBand.Match))} | {Pct(s.Count(x => x.Score.Band == IdentityBand.NoMatch && !x.Truth.SamePerson), s.Count(x => x.Score.Band == IdentityBand.NoMatch))} | {Pct(s.Count(x => x.Score.Band == IdentityBand.ProbableMatch && x.Truth.SamePerson), s.Count(x => x.Score.Band == IdentityBand.ProbableMatch))} |");
         }
 
-        Line("\nGenerated, not run (path not built)");
-        foreach (var g in external.GroupBy(x => x.Scenario)) Line($"| {g.Key} | {g.Count()} documents, {g.Sum(x => x.Persons.Count)} persons, customer named in {g.Count(x => x.Persons.Any(p => p.IsCustomer))} |");
+        foreach (var run in new[] { true, false })
+        {
+            Line(run ? "\nReceived pages (run: SyntheticPageTests, SyntheticPageCaseTests)" : "\nGenerated, not run (path not built)");
+            foreach (var g in external.Where(x => (x.Scenario == "RECEIVED_URL") == run).GroupBy(x => x.Scenario))
+                Line($"| {g.Key} | {g.Count()} documents, {g.Sum(x => x.Persons.Count)} persons, customer named in {g.Count(x => x.Persons.Any(p => p.IsCustomer))} |");
+        }
         return sb.ToString();
     }
 

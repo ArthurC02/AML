@@ -32,16 +32,13 @@
     </xs:unique>
   </xs:element>
 
-  <!-- System + one per L2 module (docs/feature/system-overview.md#l2-modules). -->
+  <!-- System + one per L2 module that stores data (docs/feature/system-overview.md#l2-modules). -->
   <xs:simpleType name="ModuleName">
     <xs:restriction base="xs:string">
       <xs:enumeration value="System"/>
       <xs:enumeration value="Case"/>
       <xs:enumeration value="Batch"/>
       <xs:enumeration value="Extraction"/>
-      <xs:enumeration value="Identity"/>
-      <xs:enumeration value="Screening"/>
-      <xs:enumeration value="Explanation"/>
     </xs:restriction>
   </xs:simpleType>
 

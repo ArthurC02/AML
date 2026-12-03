@@ -14,7 +14,7 @@ public sealed record CodeEntry(string Code, string Kind, string Name, string Des
 /// </summary>
 public static class CodeCatalog
 {
-    public const string Version = "codes-30";
+    public const string Version = "codes-31";
 
     private const string Sources = "docs/feature/external-sources.md";
     private const string Identity = "docs/feature/identity-adjudication.md";
@@ -47,7 +47,7 @@ public static class CodeCatalog
         ("IDENTITY_REASON", "SOURCE_QUALITY_DOWNGRADE", "來源品質降級", "因來源品質疑慮而維持 REVIEW；已驗證的硬衝突不自動排除，名單死亡日期或身分證資料有疑慮時，證件相符也不自動認定。", "HardConflictGate.SourceQualityConcern", Identity + "#hard-conflict-gate"),
         ("IDENTITY_REASON", "NON_PERSON_SUBJECT_REVIEW", "非自然人記錄待複核", "名單是組織、船舶等非自然人記錄，沒有可比對的實體識別碼，或受檢對象是自然人；REVIEW。", "IdentityDecisionPolicy.EntityDecision", Identity + "#reason-code-registry"),
         ("IDENTITY_REASON", "NO_BILATERAL_DIRECT_IDENTIFIER", "雙方沒有共同直接識別資料", "雙方沒有同時具備完整出生日期或可比對的證件。", "IdentityDecisionPolicy.Decide", Identity + "#hit-prerequisites-and-direct-identifiers"),
-        ("IDENTITY_REASON", DirectDocumentMatch.Reason, "證件直接相符", "名單證件與客戶證件的號碼、類型、發證國家皆相符，姓名相符，且無反面證據", "DirectDocumentMatch.Matches", Identity + "#direct-document-match"),
+        ("IDENTITY_REASON", DirectDocumentMatch.Reason, "證件直接相符", "名單證件與客戶證件的號碼、類型、發證國家皆相符，姓名相符，且無反面證據", "DirectDocumentMatch.Holds / DirectDocumentMatch.Against", Identity + "#direct-document-match"),
         ("IDENTITY_REASON", DirectNameBirthMatch.Reason, "姓名與出生日期直接相符", "沒有相符證件的自然人：雙方姓名依該國姓名設定符合資格且相同，名單提供的出生日期只有一個且為完整日期，與客戶相同，雙方都無出生日期或國籍無法判讀的紀錄，雙方性別相同，客戶唯一國籍有姓名統計（目前只有 TW）且名單國籍包含該國，姓名在該國不常見（依該國姓名統計估計同名同姓不逾設定上限，TW 預設 100 人），且無阻止證件直接相符的反面證據或證件不符；MATCH（使用者 2026-12-02）。代碼不帶細節；姓名證據的附註列出決定的姓與名讀法、所用人數、估計值（四捨五入到一位小數後比較）與生效的上限。", "DirectNameBirthMatch.Read", Identity + "#direct-name-and-birth-match"),
         ("IDENTITY_REASON", DirectNameBirthMatch.CommonName, "常見姓名，不直接認定", "姓名、完整出生日期、性別與有姓名統計的國籍（目前只有 TW）都相符，但姓名在該國常見（全名在同性別常見姓名表內，或估計同名同姓逾設定上限，或姓名無法分出姓與名而無法估計），不以姓名與出生日期直接認定 MATCH，身分判斷照其他規則；姓名證據的附註列出決定的讀法與所用人數。", "DirectNameBirthMatch.Read", Identity + "#direct-name-and-birth-match"),
         ("IDENTITY_REASON", "UNIQUE_IDENTIFIER_AGREEMENT", "唯一識別碼相符", "同類型、同發證國的證件號碼相同；直接證件相符時佐證 MATCH，否則第三階段第 2 列為 PROBABLE_MATCH。", "IdentityDecisionPolicy.Decide", Identity + "#stage-3-table"),
@@ -63,12 +63,12 @@ public static class CodeCatalog
         ("IDENTITY_REASON", "NEWS_BIRTH_DATE_AMBIGUOUS", "新聞所載出生日期分歧", "同一寫法的姓名旁有分散的出生日期，其中之一與受檢對象相符；不是佐證。", "NewsStatedCheck.CheckBirthDate", Identity + "#birth-date-and-gender-stated-in-a-source"),
         ("IDENTITY_REASON", "PAGE_BIRTH_DATE_WITHIN_TOLERANCE", "網頁所載出生日期在兩年內", "收到網頁在此人姓名旁所載的出生日期與受檢對象不同，但有一個相差未逾 2 年；中性：不是佐證，也不是衝突（使用者 2026-11-27）。", "NewsStatedCheck.CheckBirthDate", Identity + "#birth-date-and-gender-stated-in-a-source"),
         ("IDENTITY_REASON", "NEWS_GENDER_AGREES", "新聞所載性別相符", "新聞在名單人物姓名旁所載的性別與受檢對象相同；只顯示，不是佐證。", "NewsStatedCheck.CheckGender", Identity + "#birth-date-and-gender-stated-in-a-source"),
-        ("IDENTITY_REASON", "NOTES_BIRTH_DATE_CONFLICT", "名單附註出生日期不符", "名單本身沒有出生日期，名單英文附註在以名單人物完整姓名開頭的句子載明出生日期，且附註中所有出生日期與年份都與受檢對象相差超過 2 年、未載年齡，也沒有高強度佐證或相容的新聞所載值，且沒有其他硬衝突規則成立：名單所載為另一人。使用者 2026-12-03 決定放行的硬衝突（硬衝突閘門的最後一條規則），排除身分（NO_MATCH），各名單類型皆同，除非來源品質降級（SOURCE_QUALITY_DOWNGRADE），此時維持 REVIEW。記在出生日期證據上。同類證件相符等高強度佐證時不排除，仍會讀取，只作為阻止證件直接相符的反面證據（第三階段第 2 列）。", "HardConflictGate.StatedBirthInNotes", Identity + "#birth-date-stated-in-the-profile-notes"),
+        ("IDENTITY_REASON", "NOTES_BIRTH_DATE_CONFLICT", "名單附註出生日期不符", "名單本身沒有出生日期，名單英文附註在以名單人物完整姓名開頭的句子載明出生日期，且附註中所有出生日期與年份都與受檢對象相差超過 2 年、未載年齡，也沒有相容的新聞所載值，且沒有其他硬衝突規則成立。覆核提示，不自動判定：記在出生日期證據上並列為理由碼，身分依其餘證據判斷（通常 REVIEW），並作為阻止證件直接相符的反面證據（第三階段第 2 列）。2026-12-03 曾決定此碼排除身分，三次獨立審查都構造出被排除的同一人，2026-12-04 撤回。", "HardConflictGate.NotesBirthFacts", Identity + "#birth-date-stated-in-the-profile-notes"),
         ("IDENTITY_REASON", "DEATH_BEFORE_ACCOUNT_OPENING", "死亡日期早於開戶日期", "受檢對象是客戶且有開戶日期，名單是自然人記錄，名單死亡日期可代表的每一天都早於開戶日期可代表的每一天（缺月或日的部分不排序），沒有高強度佐證，也沒有第一階段規則（已驗證或待驗證）成立：已故者不可能開戶，可能是另一人。排除第三階段第 3、4 列，不是硬衝突，不自動判定 NO_MATCH（使用者 2026-11-27 決定：在實際案件量測前只作提示）。同類證件相符時不論佐證強度仍會讀取，作為阻止證件直接相符的反面證據。", "IdentityDecisionPolicy.Decide", Identity + "#death-before-account-opening"),
         ("IDENTITY_REASON", "NATIVE_NAME_CONFLICT", "中文姓名不同", "羅馬拼音姓名相符，但雙方完整的中文姓名（可能同字的繁簡與異體字、順序、空白與間隔號放寬後）都不同：同音不同字可能是另一人。記在姓名證據上；排除第三階段第 3、4 列，不是硬衝突，不自動判定 NO_MATCH。", "EvidenceBuilder.Build", Identity + "#native-script-name-conflict"),
         ("IDENTITY_REASON", "NEWS_GENDER_DIFFERENCE", "新聞所載性別不符", "新聞在名單人物姓名旁所載的性別與受檢對象不同；排除第三階段第 3、4 列。名單本身的性別相符時只顯示。", "NewsStatedCheck.CheckGender", Identity + "#birth-date-and-gender-stated-in-a-source"),
-        ("IDENTITY_REASON", ReasonCodes.FsWeightNoMatch, "比對權重判定不是同一人", "自然人受檢對象對人物記錄，沒有第一階段規則或直接相符成立時（第三階段）：參數集設有下限門檻，比對權重（Fellegi-Sunter，各證據群組一項 log2(m/u) 的總和，不是機率）不高於門檻，至少兩個（參數集設定）證據群組各自的權重不高於不利門檻（預設 -1），沒有 MEDIUM 以上的佐證，沒有來源品質疑慮（含可疑的身分證字號），名單出生日期也不是紀年換算樣態或分散；排除身分（NO_MATCH，使用者 2026-12-03）。參數由合成案件訓練，版本記在沿革。預設參數集沒有門檻，不會出現此碼。", "IdentityDecisionPolicy.Decide", Identity + "#calibration-weight"),
-        ("IDENTITY_REASON", ReasonCodes.FsWeightMatch, "比對權重判定是同一人", "自然人受檢對象對人物記錄，沒有第一階段規則或直接相符成立時（第三階段）：參數集設有上限門檻，比對權重（各證據群組一項 log2(m/u) 的總和，不是機率；姓名相同時 u 取自客戶國籍的姓名統計，沒有統計時取參數集）不低於門檻，至少一項非前提的佐證達 HIGH 或 UNIQUE（完整出生日期、證件或其他高強度佐證；姓名、性別、國籍不足以判定），且沒有任何反面證據：沒有衝突、沒有阻止證件直接相符的反面證據、沒有中文姓名不同、沒有權重不高於不利門檻的項目、沒有來源品質疑慮或可疑的身分證字號，名單出生日期也不是紀年換算樣態或分散；判定是同一人（MATCH，使用者 2026-12-03），不經第三階段列號。預設參數集沒有門檻，不會出現此碼。", "IdentityDecisionPolicy.Decide", Identity + "#calibration-weight"),
+        ("IDENTITY_REASON", ReasonCodes.FsWeightNoMatch, "比對權重判定不是同一人", "自然人受檢對象對人物記錄，沒有第一階段規則或直接相符成立時（第三階段）：參數集設有下限門檻（必須低於 0），比對權重（Fellegi-Sunter，各證據群組一項 log2(m/u) 的總和，不是機率）不高於門檻，至少參數集所定個數（不少於兩個）的證據群組各自的權重不高於參數集的不利門檻（必須低於 0），沒有達參數集所定強度（預設 MEDIUM，至多 HIGH）以上的佐證，沒有來源品質疑慮（含可疑的身分證字號），名單出生日期也不是紀年換算樣態或分散；排除身分（NO_MATCH，使用者 2026-12-03）。門檻、個數與強度取自生效中的參數集（Identity:FellegiSunterParameters，預設為內建、由合成案件訓練的 fs-synthetic-2），版本記在沿革；各參數的允許範圍見規格的參數表。預設參數集沒有門檻，不會出現此碼。", "IdentityDecisionPolicy.Decide", Identity + "#calibration-weight"),
+        ("IDENTITY_REASON", ReasonCodes.FsWeightMatch, "比對權重判定是同一人", "自然人受檢對象對人物記錄，沒有第一階段規則或直接相符成立時（第三階段）：參數集設有上限門檻（必須高於 0），比對權重（各證據群組一項 log2(m/u) 的總和，不是機率；姓名相同時 u 預設取自客戶國籍的姓名統計，沒有統計時取參數集）不低於門檻，至少一項佐證在參數集列為具區辨力的證據群組（預設為前提條件與新聞所載值以外的所有群組；姓名、性別、國籍與新聞所載值永遠不在其中）且達參數集所定強度（預設 HIGH，只能是 HIGH 或 UNIQUE：完整出生日期、證件或其他高強度佐證），且沒有任何反面證據：沒有衝突、沒有阻止證件直接相符的反面證據、沒有中文姓名不同、沒有權重不高於參數集不利門檻（必須低於 0）的項目、沒有來源品質疑慮或可疑的身分證字號，名單出生日期也不是紀年換算樣態或分散；判定是同一人（MATCH，使用者 2026-12-03），不經第三階段列號。門檻、群組與強度取自生效中的參數集（Identity:FellegiSunterParameters，預設為內建、由合成案件訓練的 fs-synthetic-2），版本記在沿革；各參數的允許範圍見規格的參數表。預設參數集沒有門檻，不會出現此碼。", "IdentityDecisionPolicy.Decide", Identity + "#calibration-weight"),
         ("IDENTITY_REASON", "ENTITY_IDENTIFIER_AGREEMENT", "實體識別碼相符", "非自然人記錄：雙方登記號碼或 IMO 號碼相同。", "IdentityDecisionPolicy.EntityDecision", Identity + "#reason-code-registry"),
         ("IDENTITY_REASON", "ENTITY_IDENTIFIER_CONFLICT", "實體識別碼不符", "非自然人記錄：同一種識別碼號碼不同。", "IdentityDecisionPolicy.EntityDecision", Identity + "#reason-code-registry"),
         ("IDENTITY_REASON", "ENTITY_SENIOR_MANAGER_AGREEMENT", "高階管理人同名", "非自然人記錄：沒有可比對的實體識別碼，但雙方記載同名的高階管理人；部分佐證，REVIEW。", "IdentityDecisionPolicy.EntityDecision", Identity + "#reason-code-registry"),
@@ -85,7 +85,7 @@ public static class CodeCatalog
         ("SCORE", "SCORE_HELD_PENDING_VALIDATION", "規則待驗證，維持 REVIEW", "評分規則（試算，未核准）：待驗證的硬衝突、經來源品質降級的硬衝突，或只靠待驗證的負分項目達到 NO_MATCH 門檻時，維持 REVIEW。", "ScoringRule.Identity", Scoring + "#identity-score"),
         ("SCORE", "SCORE_CAPPED_PROFILE_CONFLICT", "名單欄位衝突上限", "評分規則（試算，未核准）：名單本身的證件與客戶衝突（待驗證規則），最高 REVIEW（保留第三階段第 1 列）；出生日期衝突是已驗證的否決，不在此列。", "ScoringRule.Identity", Scoring + "#identity-score"),
         ("SCORE", "SCORE_CAPPED_GENDER_CONFLICT", "性別不符上限", "評分規則（試算，未核准）：附加新聞所載性別與客戶不同，或名單性別不符（GENDER_CONFLICT）因來源品質降級而未排除時，最高 REVIEW。", "ScoringRule.Identity", Scoring + "#identity-score"),
-        ("SCORE", "SCORE_CAPPED_NOTES_BIRTH_DATE_CONFLICT", "名單附註出生日期不符上限", "評分規則（試算，未核准）：名單英文附註為名單人物所載的出生日期與受檢對象相差超過 2 年（NOTES_BIRTH_DATE_CONFLICT，不計分）而未排除身分（高強度佐證相符，或來源品質降級），最高 REVIEW；排除身分時是否決，不設上限。", "ScoringRule.Identity", Scoring + "#identity-score"),
+        ("SCORE", "SCORE_CAPPED_NOTES_BIRTH_DATE_CONFLICT", "名單附註出生日期不符上限", "評分規則（試算，未核准）：名單英文附註為名單人物所載的出生日期與受檢對象相差超過 2 年（NOTES_BIRTH_DATE_CONFLICT，不計分，覆核提示），最高 REVIEW。", "ScoringRule.Identity", Scoring + "#identity-score"),
         ("SCORE", "SCORE_CAPPED_DEATH_BEFORE_ACCOUNT_OPENING", "死亡日期早於開戶日期上限", "評分規則（試算，未核准）：名單死亡日期早於客戶開戶日期（DEATH_BEFORE_ACCOUNT_OPENING，不計分），最高 REVIEW。", "ScoringRule.Identity", Scoring + "#identity-score"),
         ("SCORE", "SCORE_CAPPED_DOB_CALENDAR_YEAR_PATTERN", "出生年恰差紀年換算年數上限", "評分規則（試算，未核准）：名單完整出生日期與受檢對象月日相同、出生年恰相差 11 年（DOB_CALENDAR_YEAR_PATTERN，不計分），只是不確定、不是相符，最高 REVIEW。", "ScoringRule.Identity", Scoring + "#identity-score"),
         ("SCORE", "SCORE_CAPPED_NATIVE_NAME_CONFLICT", "中文姓名不同上限", "評分規則（試算，未核准）：羅馬拼音姓名相符而中文姓名不同（NATIVE_NAME_CONFLICT，-15），最高 REVIEW；證件相符時不設上限（同第三階段第 2 列）。", "ScoringRule.Identity", Scoring + "#identity-score"),
@@ -148,9 +148,9 @@ public static class CodeCatalog
         ("RISK_CATEGORY", "MARKET_ABUSE", "內線交易或操縱市場", "新聞罪名的風險類別：內線交易、操縱股價、違反證券或期貨交易法。", "NewsDigests.Build", Watchlist + "#risk-categories"),
         ("RISK_CATEGORY", "SMUGGLING", "走私", "新聞罪名的風險類別：走私。", "NewsDigests.Build", Watchlist + "#risk-categories"),
         ("RISK_CATEGORY", "ARMS_TRAFFICKING", "槍砲", "新聞罪名的風險類別：違反槍砲彈藥刀械管制條例。", "NewsDigests.Build", Watchlist + "#risk-categories"),
-        ("RISK_CATEGORY", "VIOLENT_CRIME", "暴力犯罪", "新聞罪名的風險類別：殺人、強盜、擄人勒贖、妨害自由。", "NewsDigests.Build", Watchlist + "#risk-categories"),
+        ("RISK_CATEGORY", "VIOLENT_CRIME", "暴力犯罪", "新聞罪名的風險類別：殺人、強盜、擄人勒贖。", "NewsDigests.Build", Watchlist + "#risk-categories"),
         ("RISK_CATEGORY", "THEFT", "竊盜或搶奪", "新聞罪名的風險類別：竊盜、搶奪、贓物。", "NewsDigests.Build", Watchlist + "#risk-categories"),
-        ("RISK_CATEGORY", "EXTORTION", "恐嚇取財", "新聞罪名的風險類別：恐嚇、勒索。", "NewsDigests.Build", Watchlist + "#risk-categories"),
+        ("RISK_CATEGORY", "EXTORTION", "恐嚇取財", "新聞罪名的風險類別：恐嚇取財、勒索。", "NewsDigests.Build", Watchlist + "#risk-categories"),
         ("RISK_CATEGORY", "COUNTERFEITING", "偽造貨幣或仿冒", "新聞罪名的風險類別：偽造貨幣、仿冒或侵害智慧財產。", "NewsDigests.Build", Watchlist + "#risk-categories"),
         ("RISK_CATEGORY", "SEXUAL_OFFENCE", "性犯罪", "新聞罪名的風險類別：妨害性自主、性剝削。", "NewsDigests.Build", Watchlist + "#risk-categories"),
 

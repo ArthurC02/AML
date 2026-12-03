@@ -15,7 +15,6 @@ public sealed partial class Robots
     public const int MaxBytes = 512 * 1024;
 
     public static readonly Robots AllowAll = new([], null);
-    public static readonly Robots DisallowAll = new([new Rule("/", Allow: false)], null);
 
     private sealed record Rule(string Path, bool Allow)
     {

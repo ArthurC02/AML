@@ -1,6 +1,4 @@
-using Aml.Core.Identity;
 using Aml.Core.Normalization;
-using Aml.Core.Retrieval;
 using Aml.Core.Screening;
 using Aml.Core.Shared;
 using Aml.Core.Subjects;
@@ -10,7 +8,7 @@ namespace Aml.Core.Explanation;
 public static partial class ExplanationBuilder
 {
     /// <summary>The nine comparison fields of the bank's screening specification, in its order.</summary>
-    public static readonly IReadOnlyList<string> ComparisonFields =
+    internal static readonly IReadOnlyList<string> ComparisonFields =
         ["中文姓名", "英文姓名", "國籍／所在地國家", "年齡（出生日期）", "性別", "證件號碼／統編", "地址", "職業／任職機構", "其他可識別身分資訊"];
 
     // The full list of related people is in RelatedParties; the row names the first few.
@@ -34,7 +32,7 @@ public static partial class ExplanationBuilder
             new(f[2], WithLocation(s.Nationalities, subjectCountries), WithLocation(p.Citizenship, p.AddressCountries), StatusOf(EvidenceGroup.Nationality), null,
                 subjectCountries.Count == 0 || p.AddressCountries.Count == 0 ? null : subjectCountries.Intersect(p.AddressCountries).Any() ? "所在地國家相符" : "所在地國家不同"),
             new(f[3], s.DateOfBirth is { } own ? WithAge(own, asOf) : null, NullIfEmpty(Join(p.DatesOfBirth.Select(d => WithAge(d, asOf)))), StatusOf(EvidenceGroup.DateOfBirth),
-                DobDifference(e, p), NullIfEmpty(string.Join("；", new[] { EvidenceGroup.DateOfBirth, EvidenceGroup.StatedAge, EvidenceGroup.StatedBirthDate }.Select(g => e.GetValueOrDefault(g)?.Note).OfType<string>()))),
+                DobDifference(e), NullIfEmpty(string.Join("；", new[] { EvidenceGroup.DateOfBirth, EvidenceGroup.StatedAge, EvidenceGroup.StatedBirthDate }.Select(g => e.GetValueOrDefault(g)?.Note).OfType<string>()))),
             new(f[4], Gender(s.Gender), Gender(p.Gender), StatusOf(EvidenceGroup.Gender), DetailOf(EvidenceGroup.StatedGender), e.GetValueOrDefault(EvidenceGroup.StatedGender)?.Note),
             new(f[5], NullIfEmpty(Join(new[] { s.Document is { } d ? $"{d.Type} {CjkText.Mask(d.Number)}" : null, // Only a legal person's tax number is compared (as its registration number), so only that one is shown.
                     s.IsEntity && s.TaxId is { State: ValueState.Present, Value: { } tax } ? $"統編 {CjkText.Mask(tax)}" : null }.OfType<string>())),
@@ -92,11 +90,12 @@ public static partial class ExplanationBuilder
         $"{title}，{organization}" + (from is { } f ? $"（{f} 起）" : "");
 
     // The table's "DOB or age" row: the DOB code, then the code of any age stated in news; the age itself is the row's Note.
-    private static string? DobDifference(IReadOnlyDictionary<EvidenceGroup, Evidence> e, SourceProfile p)
+    // The Profile's reader finding PROFILE_MULTIPLE_DOB (any two dates) is a data-quality finding, not this row's: the row
+    // carries it only where the evidence does (scattered dates).
+    private static string? DobDifference(IReadOnlyDictionary<EvidenceGroup, Evidence> e)
     {
         var parts = new List<string>();
         if (e.TryGetValue(EvidenceGroup.DateOfBirth, out var dob) && dob.Detail is not null) parts.Add(dob.Detail);
-        else if (p.Findings.Contains(Findings.ProfileMultipleDob)) parts.Add(Findings.ProfileMultipleDob);
         if (e.TryGetValue(EvidenceGroup.StatedAge, out var age) && age.Detail is not null) parts.Add(age.Detail);
         if (e.TryGetValue(EvidenceGroup.StatedBirthDate, out var stated) && stated.Detail is not null) parts.Add(stated.Detail);
         return parts.Count == 0 ? null : string.Join("；", parts);

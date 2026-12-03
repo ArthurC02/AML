@@ -14,8 +14,10 @@ namespace Aml.Core.Identity;
 /// (<see cref="NotesEventWords.OtherSubjects"/>), is no review, negation, hypothesis or birth, names no law or event by year,
 /// and holds an act word (<see cref="NotesEventWords.Acts"/>): each date written in a date context is then an event
 /// (<see cref="DateMention"/>). Birth dates and stated ages are read over the whole notes; a birth date the narrative parts
-/// state for the Profile person, read strictly (<see cref="PersonBirth"/>), may give the recorded NOTES_BIRTH_DATE_CONFLICT
-/// (<see cref="HardConflictGate.StatedBirthInNotes"/>). When unsure, a sentence is skipped. Silent (null) over <see cref="NotesEventWords.MaxDates"/> dates or on a pattern timeout.
+/// state for the Profile person, read strictly (<see cref="PersonBirth"/>), may give the review note NOTES_BIRTH_DATE_CONFLICT
+/// (<see cref="HardConflictGate.NotesBirthFacts"/>). When unsure, a sentence is skipped. Over
+/// <see cref="NotesEventWords.MaxDates"/> date mentions (birth and event together) no event, the birth dates still read;
+/// silent (null) on a pattern timeout.
 /// </summary>
 public static partial class NotesEvents
 {
@@ -41,16 +43,19 @@ public static partial class NotesEvents
         {
             // The guards, over the whole notes whatever the part or subject: they can only silence the hint.
             var statesAge = StatedAge().IsMatch(notes.Raw);
-            foreach (var part in notes.Parts)
+            // Births are read generously, since they only block the direct match: a line break as a space (a wrapped line)
+            // and as a sentence end (a new line), the union of both; the date count only once.
+            foreach (var (part, lineEnds) in notes.Parts.SelectMany(p => new[] { (p, false), (p, true) }))
             {
                 var n = 0;
-                foreach (var sentence in Sentences(part.Text))
+                foreach (var sentence in Sentences(part.Text, lineEnds))
                 {
                     n++;
                     if (!HasAny(sentence, NotesEventWords.Births)) continue;
+                    // Over the maximum the birth dates are still read: they only block the direct match, the cautious side.
                     foreach (Match m in AnyDate().Matches(sentence))
                     {
-                        if (++dates > NotesEventWords.MaxDates) return null;
+                        if (!lineEnds) dates++;
                         births.AddRange(ToDates(m));
                     }
                     if (NotesEventWords.ReadLabels.Contains(part.Label) && PersonBirth(sentence, latinNames) is var (word, on))
@@ -58,29 +63,27 @@ public static partial class NotesEvents
                 }
             }
 
-            dates = 0;
+            // The count goes on: birth and event mentions together make the maximum.
             foreach (var part in notes.Parts.Where(x => NotesEventWords.ReadLabels.Contains(x.Label)))
             {
                 var n = 0;
                 foreach (var sentence in Sentences(part.Text))
                 {
                     n++;
-                    if (!RefersToPerson(sentence, latinNames) || HasAny(sentence, NotesEventWords.OtherPersons) || HasAny(sentence, NotesEventWords.Reviews)
-                        || HasAny(sentence, NotesEventWords.Negations) || HasAny(sentence, NotesEventWords.Hypotheses) || HasAny(sentence, NotesEventWords.Births)
-                        || NamedByYear().IsMatch(sentence)) continue;
-                    if (FirstAt(sentence, NotesEventWords.Acts) is not { } act) continue;
-                    // Another party standing before the act word may be its subject (a victim said he was defrauded).
-                    if (FirstAt(sentence, NotesEventWords.OtherSubjects) is { } other && other.At < act.At) continue;
+                    if (EventAct(sentence, latinNames) is not { } act) continue;
                     foreach (Match m in DateMention().Matches(sentence))
                     {
-                        if (++dates > NotesEventWords.MaxDates) return null;
+                        dates++;
                         if (NotADate().IsMatch(sentence.AsSpan(m.Index + m.Length))) continue;
                         foreach (var on in ToDates(m)) events.Add(new(on, act.Word, $"{notes.Location} {part.Label ?? "附註"} 第 {n} 句"));
                     }
                 }
             }
             var years = Digits().Matches(notes.Raw).Where(m => m.Length == 4).Select(m => int.Parse(m.ValueSpan, provider: CultureInfo.InvariantCulture)).ToList();
-            return new([.. events.Where(e => e.On.IsRealDate(asOf))], [.. births.Where(b => b.IsRealDate(asOf))], statesAge,
+            // Over the maximum no narrative dates a person so often: no event (no hint); the birth facts stay, as
+            // counter-evidence to the direct match.
+            var over = dates > NotesEventWords.MaxDates;
+            return new(over ? [] : [.. events.Where(e => e.On.IsRealDate(asOf))], [.. births.Where(b => b.IsRealDate(asOf))], statesAge,
                 [.. personBirths.Where(e => e.On.IsRealDate(asOf))], years);
         }
         catch (RegexMatchTimeoutException)
@@ -113,6 +116,21 @@ public static partial class NotesEvents
         var after = sentence[(birth.At + birth.Word.Length)..];
         var m = AnyDate().Match(after);
         return m.Success && DateLead().IsMatch(after[..m.Index]) ? (birth.Word, ToDates(m).ToList()) : null;
+    }
+
+    /// <summary>
+    /// The sentence gives events (<see cref="Read"/>): it refers to the Profile person, names no relative, associate or
+    /// company, no review, negation, hypothesis or birth and no law or event by year, holds an act word, and no other party
+    /// stands before that word. The act word read, or null.
+    /// </summary>
+    private static (string Word, int At)? EventAct(string sentence, IReadOnlyList<string> latinNames)
+    {
+        if (!RefersToPerson(sentence, latinNames) || HasAny(sentence, NotesEventWords.OtherPersons) || HasAny(sentence, NotesEventWords.Reviews)
+            || HasAny(sentence, NotesEventWords.Negations) || HasAny(sentence, NotesEventWords.Hypotheses) || HasAny(sentence, NotesEventWords.Births)
+            || NamedByYear().IsMatch(sentence)) return null;
+        if (FirstAt(sentence, NotesEventWords.Acts) is not { } act) return null;
+        // Another party standing before the act word may be its subject (a victim said he was defrauded).
+        return FirstAt(sentence, NotesEventWords.OtherSubjects) is { } other && other.At < act.At ? null : act;
     }
 
     // What may stand between the name and the birth word: 's, a comma, bracket, colon or dash, (who) was / is, date of.
@@ -152,16 +170,16 @@ public static partial class NotesEvents
         return tokens.Any(t => Whole(sentence, t, StringComparison.OrdinalIgnoreCase).Any(at => char.IsUpper(sentence[at])));
     }
 
-    // Sentence ends: ; and a line break always; . ! ? when whitespace and a capital, a quote or a bracket follow
+    // Sentence ends: ; always; a line break only when lineEnds (else a space: wrapped lines are one text); . ! ? when whitespace and a capital, a quote or a bracket follow
     // (so "Sample Co. was" stays one sentence, "Co. Ltd" is split, which can only drop a sentence's person reference); never
     // a dot after an honorific or suffix (Mr, Mrs, Ms, Dr, Prof, Jr, Sr, St), so "His father, Mr. Chang …" stays whole.
-    private static IEnumerable<string> Sentences(string text)
+    private static IEnumerable<string> Sentences(string text, bool lineEnds = false)
     {
         var from = 0;
         for (var i = 0; i < text.Length; i++)
         {
             var c = text[i];
-            var end = c is ';' or '\n'
+            var end = c is ';' || (lineEnds && c == '\n')
                 || (c is '.' or '!' or '?' && i + 2 < text.Length && char.IsWhiteSpace(text[i + 1]) && (char.IsUpper(text[i + 2]) || text[i + 2] is '"' or '(')
                     && !(c == '.' && IsAbbreviationDot(text, i)));
             if (!end) continue;

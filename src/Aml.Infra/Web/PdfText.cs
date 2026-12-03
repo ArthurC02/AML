@@ -50,7 +50,7 @@ public static partial class PdfText
     /// at least 80% of the text's usual line width, does not end a sentence and the next line does not open a list item.
     /// Width counts a Chinese, full-width or CJK-font symbol (○) as two and others as one, since digits and Latin letters
     /// are set half-width. Text whose lines mostly end sentences already is not wrapped and is left as it is. Run it after
-    /// site templates are removed, which compare whole lines.
+    /// repeated lines are removed (<see cref="WithoutRunningLines"/>), which compares whole lines.
     /// </summary>
     public static string Unwrap(string text)
     {

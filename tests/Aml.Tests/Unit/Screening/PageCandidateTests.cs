@@ -67,7 +67,7 @@ public class PageCandidateTests
         var person = Person("王大明", ["王男", "王大明", "王○明"], readBy: PersonReadBy.ModelRead);
 
         var profile = PageCandidates.Profile(person);
-        Assert.Equal(($"WEB:{PageId}-1", "王大明,王男", "Person", PageCandidates.ModelRead),
+        Assert.Equal(($"WEB:{PageId}-1", "王大明,王男", "Person", Findings.ModelRead),
             (profile.ProfileKey, string.Join(",", profile.Names), profile.RecordType, string.Join(",", profile.Findings)));
         Assert.True(profile.Gender is null && profile.DatesOfBirth.Count == 0 && profile.Citizenship.Count == 0 && profile.Categories.Count == 0 && profile.Sources.Count == 0);
 
@@ -75,7 +75,7 @@ public class PageCandidateTests
         Assert.Equal(($"{PageId}-1", PageId, "詐欺案起訴", "news.example.test", (PartialDate?)null, page.Text, Url, "2026-11-20"),
             (news.ProfileId, news.DocumentId, news.Title, news.Publisher, news.PublishedOn, news.Text, news.Url, news.RetrievedOn));
         // The finding is the person's own readBy code, so it reads the same in the catalog.
-        Assert.Equal(PageCandidates.ModelRead, EnumCodes.Code(PersonReadBy.ModelRead));
+        Assert.Equal(Findings.ModelRead, EnumCodes.Code(PersonReadBy.ModelRead));
     }
 
     [Theory]

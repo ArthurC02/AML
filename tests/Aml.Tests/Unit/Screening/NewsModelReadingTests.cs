@@ -25,7 +25,6 @@ public class NewsModelReadingTests
         public string? Document { get; private set; }
         public int Pairs { get; private set; }
         public IReadOnlyList<Aml.Core.Ports.TaggedSpan> Tag(string text) => [new(0, 4, "ORG-Suspect")];
-        public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(IReadOnlyList<(string Mention, string Sentence)> pairs) => throw new InvalidOperationException("Document was omitted");
         public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(string text, IReadOnlyList<(string Mention, string Sentence)> pairs)
         {
             Document = text;

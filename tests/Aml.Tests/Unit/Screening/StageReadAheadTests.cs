@@ -7,7 +7,7 @@ using Aml.Services;
 
 namespace Aml.Tests.Unit.Screening;
 
-/// <summary>The language model's answers read ahead of an analysis (BudgetedStageReader.ReadAheadAsync).</summary>
+/// <summary>The language model's answers read ahead of an analysis (BudgetedStageReader.ReadAheadSessionAsync).</summary>
 public class StageReadAheadTests
 {
     private const string News = "臺北地檢署今日依詐欺罪嫌起訴張文華。";
@@ -39,7 +39,7 @@ public class StageReadAheadTests
         var llm = new BudgetedStageReader("llm", ollama.Read, TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(90), ollama.ReadAsync);
         var ct = TestContext.Current.CancellationToken;
 
-        var pending = Enumerable.Range(0, 64).Select(_ => llm.ReadAheadAsync([(News, ["張文華"])], TimeProvider.System, null, ct)).ToList();
+        var pending = Enumerable.Range(0, 64).Select(_ => ReadAheadAsync(llm, [(News, ["張文華"])], TimeProvider.System, null, ct)).ToList();
 
         Assert.Equal((64, 0), (server.Waiting, pending.Count(t => t.IsCompleted)));
         gate.SetResult();
@@ -59,7 +59,7 @@ public class StageReadAheadTests
         }
         var llm = new BudgetedStageReader("llm", (_, _, _) => throw new InvalidOperationException("not called"), TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(90), ReadAsync);
 
-        var reader = await llm.ReadAheadAsync([(News, ["張文華"])], TimeProvider.System, null, TestContext.Current.CancellationToken);
+        var reader = await ReadAheadAsync(llm, [(News, ["張文華"])], TimeProvider.System, null, TestContext.Current.CancellationToken);
 
         Assert.Equal("llm", reader.Name);
         Assert.Null(reader.Read(News + "另案。", ["張文華"]));
@@ -79,10 +79,14 @@ public class StageReadAheadTests
         var llm = new BudgetedStageReader("llm", (_, _, _) => null, TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(90), ReadAsync);
         (string, IReadOnlyList<string>)[] questions = [(News, ["張\u001f文華"]), (News, ["張", "文華"]), (News, ["張文", "華"])];
 
-        var reader = await llm.ReadAheadAsync(questions, TimeProvider.System, null, TestContext.Current.CancellationToken);
+        var reader = await ReadAheadAsync(llm, questions, TimeProvider.System, null, TestContext.Current.CancellationToken);
 
         Assert.Equal(new StageAnswer(LegalStage.Convicted, "張文|華"), reader.Read(News, ["張文", "華"]));
         Assert.Equal(new StageAnswer(LegalStage.Convicted, "張|文華"), reader.Read(News, ["張", "文華"]));
         Assert.Equal(new StageAnswer(LegalStage.Indicted, "張\u001f文華"), reader.Read(News, ["張\u001f文華"]));
     }
+
+    private static async Task<IStageReader> ReadAheadAsync(BudgetedStageReader llm, IReadOnlyList<(string Text, IReadOnlyList<string> Names)> questions,
+        TimeProvider clock, StageCallObserver? observe, CancellationToken ct) =>
+        (await llm.ReadAheadSessionAsync(questions, clock, observe, ct)).Answers.Replay();
 }

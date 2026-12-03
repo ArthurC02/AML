@@ -40,9 +40,9 @@ public static class DispositionPolicy
     private enum Nationality { Taiwan, Foreign, Unknown }
 
     public static DispositionRecommendation Recommend(ScreenedSubject s, SourceProfile p, IReadOnlyList<SourceCondition> conditions,
-        IdentityResult identity, bool hasNews, DateOnly? asOf = null)
+        IdentityResult identity, bool hasNews, DateOnly asOf)
     {
-        var pending = PendingChecks(p, conditions, hasNews, asOf ?? DateOnly.FromDateTime(DateTime.UtcNow));
+        var pending = PendingChecks(p, conditions, hasNews, asOf);
         var reasons = new List<string>();
 
         // Article 22 ②
@@ -100,7 +100,7 @@ public static class DispositionPolicy
             || (Raised(ListType.Rca) && PepScope.IsFormerPep(p, ownRoles: false, today));
         var pepHitWithoutBirthDate = conditions.Any(c => c.Type == ListType.Pep && c.Status == ConditionStatus.Hit)
             && conditions.All(c => c.Type != ListType.Rca) && p.DatesOfBirth.Count == 0;
-        var isPerson = p.RecordType.Equals("Person", StringComparison.OrdinalIgnoreCase);
+        var isPerson = p.IsPersonRecord;
 
         var checks = new List<string>();
         if (RaisedOrUnmapped(ListType.Pep)) checks.Add(EmploymentRelevance);

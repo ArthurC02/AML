@@ -25,7 +25,7 @@ internal static partial class CaseLoad
             }
             var missed = rows.Where(x => x.IdentityTruth == 0 && x.Source.Truth == ConditionStatus.Hit).ToArray();
             if (missed.Any(x => x.Source.List == "Sanction")) wrongNoSanction++;
-            foreach (var code in missed.Select(x => x.Identity != IdentityDecision.NoMatch ? "source-reading" : x.Route.PreviousRule).Distinct())
+            foreach (var code in missed.Select(x => x.Identity != IdentityDecision.NoMatch ? "source-reading" : x.Route.Identity.ReasonCodes[0]).Distinct())
                 Increment(wrongNoReasons, code);
         }
 
@@ -33,16 +33,15 @@ internal static partial class CaseLoad
         {
             Burdens.Sort();
             int? Quantile(double p) => Burdens.Count == 0 ? null : Burdens[(int)Math.Ceiling(p * Burdens.Count) - 1];
-            double? Bound(int wrong, int correct) => wrong + correct == 0 ? null : ErrorUpper95(wrong, wrong + correct);
             return new
             {
                 wrongNoHit = WrongNo,
-                wrongNoUpper95 = Bound(WrongNo, RightNo),
+                wrongNoUpper95 = Metrics.ErrorUpper95(WrongNo, WrongNo + RightNo),
                 Cases,
                 RightNo,
                 RightHit,
                 WrongHit,
-                wrongHitUpper95 = Bound(WrongHit, RightHit),
+                wrongHitUpper95 = Metrics.ErrorUpper95(WrongHit, WrongHit + RightHit),
                 Review,
                 UnknownTruthHit,
                 UnknownTruthNo,
@@ -89,42 +88,4 @@ internal static partial class CaseLoad
         return (identityRepaired == truth, sourceRepaired == truth) switch
         { (true, false) => "identity", (false, true) => "source", (true, true) => "either-repair", _ => "joint-repair" };
     }
-    // The one-sided exact limit solves P_p(X <= errors) = .05. At p >= errors/n
-    // the terms decrease from errors toward zero; sum their ratios to avoid underflow.
-    internal static double ErrorUpper95(long errors, long n)
-    {
-        if (errors == n) return 1;
-        if (errors == 0) return -double.ExpM1(Math.Log(.05) / n);
-        double logChoose = LogFactorial(n) - LogFactorial(errors) - LogFactorial(n - errors);
-        double low = (double)errors / n, high = 1;
-        for (int i = 0; i < 48; ++i)
-        {
-            double p = (low + high) / 2, odds = (1 - p) / p;
-            double sum = 1, term = 1;
-            for (long k = errors; k > 0; --k)
-            {
-                term *= k * odds / (n - k + 1);
-                sum += term;
-                if (term <= 1e-15 * sum) break;
-            }
-            double logCdf = logChoose + errors * Math.Log(p) + (n - errors) * double.LogP1(-p) + Math.Log(sum);
-            if (logCdf > Math.Log(.05)) low = p;
-            else high = p;
-        }
-        return high;
-    }
-
-    private static double LogFactorial(long n)
-    {
-        if (n < 32)
-        {
-            double sum = 0;
-            for (int i = 2; i <= n; ++i) sum += Math.Log(i);
-            return sum;
-        }
-        double x = n, inv = 1 / x;
-        return (x + .5) * Math.Log(x) - x + .5 * Math.Log(2 * Math.PI)
-            + inv * (1.0 / 12 - inv * inv * (1.0 / 360 - inv * inv / 1260));
-    }
-
 }

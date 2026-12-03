@@ -50,7 +50,7 @@ public sealed record BatchOptions
 
 /// <summary>At most MaxWorkers jobs in flight; a finished job frees its slot for the next one at once.</summary>
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001", Justification = "The slot semaphore holds no handle and must outlive a drain that overruns the host's shutdown timeout.")]
-public sealed class BatchService(IJobStore queue, CaseService cases, Func<IReadOnlyDictionary<string, string>, CaseInput> read, BatchOptions options, TimeProvider clock,
+public sealed class BatchService(IJobStore queue, CaseService cases, CaseFilesReader read, BatchOptions options, TimeProvider clock,
     ListService? lists = null, PageService? pages = null)
 {
     public const string AnalyzeCase = "ANALYZE_CASE";
@@ -269,26 +269,37 @@ public sealed class BatchService(IJobStore queue, CaseService cases, Func<IReadO
         catch (Exception e)
 #pragma warning restore CA1031
         {
-            var code = e is OperationCanceledException ? Timeout : ExceptionCode(e);
-            var lastAttempt = job.AttemptCount >= options.MaxAttempts;
-            await FailAsync(job, code, lastAttempt).ConfigureAwait(false);
-            if (lastAttempt && deadLettered is not null) await deadLettered(code).ConfigureAwait(false);
+            await FailedAsync(job, e, deadLettered).ConfigureAwait(false);
         }
     }
 
+    // An attempt that threw: TIMEOUT or EXCEPTION:<type>, retried while attempts are left, else dead-lettered.
+    private async Task FailedAsync(ClaimedJob job, Exception e, Func<string, Task>? deadLettered = null)
+    {
+        var code = e is OperationCanceledException ? Timeout : ExceptionCode(e);
+        var lastAttempt = job.AttemptCount >= options.MaxAttempts;
+        await FailAsync(job, code, lastAttempt).ConfigureAwait(false);
+        if (lastAttempt && deadLettered is not null) await deadLettered(code).ConfigureAwait(false);
+    }
+
+    // Unusable files (the reader returns null) dead-letter at once as INVALID_INPUT: retrying the same files cannot help.
+    // Anything the reader throws is a fault of the reader, not of the files: the attempt fails as any other does.
     private async Task<CaseInput?> ReadInputOrDeadLetterAsync(ClaimedJob job, BatchItemRequest item)
     {
+        CaseInput? input;
         try
         {
-            return read(item.Files) ?? throw new InvalidDataException("The reader returned no input");
+            input = read(item.Files);
         }
-#pragma warning disable CA1031 // any reader failure means the files are unusable; retrying the same files cannot help
-        catch (Exception)
+#pragma warning disable CA1031 // failure isolation, as in RunGuardedAsync
+        catch (Exception e)
 #pragma warning restore CA1031
         {
-            await DeadLetterAsync(job, InvalidInput).ConfigureAwait(false);
+            await FailedAsync(job, e).ConfigureAwait(false);
             return null;
         }
+        if (input is null) await DeadLetterAsync(job, InvalidInput).ConfigureAwait(false);
+        return input;
     }
 
     private static T? ReadCasePayload<T>(ClaimedJob job) where T : class

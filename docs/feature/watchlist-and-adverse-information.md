@@ -10,7 +10,6 @@ This document covers:
 - the source condition of each list type: Sanction, PEP/RCA, official lists and adverse news (including court rulings);
 - the legal stage read from attached news, and its three readers;
 - the news digest and the news models;
-- risk scoring;
 - the advisory Article 22 recommendation and the verification records.
 
 Identity is decided separately ([identity adjudication](identity-adjudication.md)). Identity and source condition meet only in the [combination matrix](pipeline-api-and-batch.md#combination-matrix). Fraud is one risk category among others, and list types follow the bank's vocabulary ([decisions: sources and list types](../decisions.md#sources-and-list-types)).
@@ -145,7 +144,7 @@ SEXUAL_OFFENCE
 OTHER
 ```
 
-A source Profile can carry multiple categories. MARKET_ABUSE through SEXUAL_OFFENCE are given only to offences read by the [news digest](#news-digest). They follow the FATF designated categories of offences and the predicate offences of 洗錢防制法 第 3 條, and no source condition or risk score reads them.
+A source Profile can carry multiple categories. MARKET_ABUSE through SEXUAL_OFFENCE are given only to offences read by the [news digest](#news-digest). They follow the FATF designated categories of offences and the predicate offences of 洗錢防制法 第 3 條, and no source condition reads them.
 
 ## Policy responsibilities
 
@@ -221,7 +220,7 @@ Being a former PEP does not change the condition status. The remaining influence
 
 認定標準 Article 6 limits PEP family members to first-degree relatives by blood or marriage, siblings, a spouse or cohabiting partner, and the spouse's siblings.
 
-A PEP or RCA subcategory naming a relation beyond that gives the PEP and RCA conditions reason code `RCA_OUTSIDE_STATUTORY_SCOPE` and no `PEP_FAMILY` type. Such relations: cousin, uncle, aunt, nephew, niece, grandparent or grandchild, and the Chinese terms 堂/表 relatives, 叔, 伯父, 伯母, 姑, 舅, 姨, 姪, 甥, 祖父母, 孫.
+A PEP or RCA subcategory naming a relation beyond that gives the PEP and RCA conditions reason code `RCA_OUTSIDE_STATUTORY_SCOPE` and no `PEP_FAMILY` type. Such relations: cousin, uncle, aunt, nephew, niece, grandparent or grandchild, and the Chinese terms 堂/表 relatives, 叔, 伯父, 伯母, 姑, 舅, 姨, 姪, 甥, 祖父母, 孫, matched inside longer text (舅母, 堂叔, 姑婆 …). The forms that name, or can name, the spouse's sibling (小叔, 小姑, 大姑, 小舅, 大舅, 小姨, 大姨, so also 小舅子, 大姨子 …) are removed from the subcategory text first, unless 媽, 母, 父, 丈, 公 or 婆 follows (大舅媽, 大姑丈 stay flagged): 認定標準第 6 條 covers the spouse's siblings, and a form that can also name a parent's sibling (大舅, 大姑) is not judged out of scope. Any other out-of-scope term in the same text still flags it.
 
 - The condition status is unchanged; whether the relationship still warrants treatment is the reviewer's call.
 - An unnamed "Family Member" or "Relative" is not judged.
@@ -242,7 +241,7 @@ Sets `amlRelevance` to `UNCERTAIN` (the default), or to `UNRELATED`, which drive
 - no predicate conduct and no serious-consequence marker anywhere in the news;
 - no SIP crime category or risk keyword on the Profile, since each of them is a predicate offence.
 
-Predicate conduct follows 洗錢防制法 (Money Laundering Control Act) Article 3: offences with a minimum sentence of six months or more, plus the listed statutes. The controlled list covers fraud, money laundering, tax evasion, corruption and bribery, breach of trust, embezzlement, drugs, smuggling, human trafficking, organised crime, terrorism, insider trading and market manipulation, underground remittance, illegal deposit-taking and the Banking Act, false invoices, forgery, homicide, robbery, snatching, kidnapping for ransom, extortion, theft, firearms, sexual offences, the Securities and Exchange Act and intellectual-property offences (copyright, trademark).
+Predicate conduct follows 洗錢防制法 (Money Laundering Control Act) Article 3: offences with a minimum sentence of six months or more, plus the listed statutes. The controlled list covers fraud, money laundering, tax evasion, corruption and bribery, breach of trust, embezzlement, drugs, smuggling, human trafficking, organised crime, terrorism, insider trading and market manipulation, underground remittance, illegal deposit-taking and the Banking Act, false invoices, forgery, homicide, robbery, snatching, kidnapping for ransom and kidnapping, aggravated deprivation of liberty (刑法 302-1) and abuse, extortion of property (恐嚇取財, 恐嚇得利, 勒索), theft, firearms, sexual offences, the Securities and Exchange Act and intellectual-property offences (copyright, trademark). It shares one table with the [news digest](#news-digest): every offence word the digest maps to a risk category is predicate conduct (`NewsDigests.OffenceWords`), so a text whose digest reads, say, a CORRUPTION event for 圖利 is never UNRELATED; the list adds wider and English forms the digest does not read as offences (詐取, 恐怖, 加重妨害自由, 加重剝奪, 擄人, 凌虐, 銀行法, 不實發票, 偽造, 槍砲, 證交法, 著作權, 商標, fraud …). 恐嚇 followed in the same sentence, within 20 characters, by a property word (財, 款, 錢, 得利, 金, 元, 贖) is extortion of property (刑法 346) and so predicate conduct: 恐嚇取款, 恐嚇被害人交付財物, 以恐嚇手段取財. An offence word without a category (公共危險, 賭博, 傷害, 恐嚇, 妨害自由) is no predicate conduct otherwise: plain 恐嚇 (刑法 305) and 妨害自由 (刑法 302, 304) carry no six-month minimum and no listed statute, unlike the aggravated form (刑法 302-1), kidnapping and extortion of property. Words are matched inside longer text, so a short list of everyday words that hold an offence word but name no offence (企圖利用, 意圖利用, 自行車手, 賽車手, 情緒勒索, 道德綁架) is blanked out before both the digest and this list match: 企圖利用媒體 is no 圖利, 自行車手 no 車手.
 
 The serious-consequence markers (致死, 致人於死, 致重傷, 逃逸, hit-and-run, death) cover drunk driving or an accident that kills, gravely injures or is followed by flight (刑法 185-3 II, 185-4). Those carry a minimum sentence of six months or more and so are predicate offences whatever the conduct word.
 
@@ -365,7 +364,7 @@ Both readings are decision lists: a text read once into a context value, then an
 - A clause that opens with 同案 and does not name the person speaks of a co-defendant. From it to the next clause of its sentence naming the person, no stage keyword is theirs: 法院判處張文華有期徒刑一年，同案的李小四則獲判無罪 is CONVICTED; 檢方起訴張文華。同案被告李小四則獲不起訴處分。 is INDICTED. A 同案 clause that names the person is theirs (同案被告李小四、張文華均獲不起訴處分). Not covered: a co-defendant written inside the person's clause or after another opening (張文華與同案被告李小四共同…, 共犯李小四則…), read as any other clause.
 - Nothing else is blanked out or set aside. Quoted and reported speech, a fraudster's story, bracketed asides, a relative, a victim or witness, and another person's clause not so opened are read as the rest of the text (known limits the vote covers). So a Profile person who is only the victim, or only a relative, of someone the text says was indicted reads INDICTED by the rules alone: 檢方已起訴王大明。被害人李小四表示遭騙。 and 李小四的丈夫王大明遭檢方起訴。 both read INDICTED for 李小四.
   - Only the stage models can stop that over-reading, by a vote that is not unanimous ([three readers](#three-readers)); with the rules alone or one model it stands ([how often](../plan/model-training.md#persons-who-are-not-suspects)).
-  - Such a stage is a statement for the reviewer. An adverse-media condition is HIT whatever its stage, so condition status, pair result and review priority are unchanged; only `legalStage` / `legalStageBasis`, the 法律階段 line and the stored hit's stage change. It would weigh only under a `RiskPolicy` with a stage weight, of which none ships ([risk scoring](#risk-scoring)).
+  - Such a stage is a statement for the reviewer. An adverse-media condition is HIT whatever its stage, so condition status, pair result and review priority are unchanged; only `legalStage` / `legalStageBasis`, the 法律階段 line and the stored hit's stage change.
 - DISMISSED and INDICTED count in any clause outside a judgment's bystander: a subjectless 檢方已起訴 or a collective 起訴七人 (GC-12) is the person's.
   - DISMISSED: 不起訴, 緩起訴, 撤回起訴, 撤回公訴, 不予起訴, 免予起訴; never INDICTED.
   - INDICTED: 起訴, not right after 不, 緩, 撤回 or 予, and not 起訴罪名 / 起訴法條; 聲請簡易判決處刑, the summary form.
@@ -480,7 +479,7 @@ One part differs from the measured run. There, one call per annotated suspect li
 
 - The classifier runs one ONNX pass of at most 512 tokens per Profile person and document, inside the analysis. The language model takes seconds to minutes on the bank's server, one call per news item of each hit.
 - **Read ahead.** For a Case (create, re-analysis, batch jobs) `CaseService` makes the calls before the analysis and awaits them, so no thread waits on the model; the Core and `IStageReader` stay synchronous.
-  - A first pass with a recording reader notes the questions (a Case without attached news asks none and skips it). They follow from the input alone (every model is asked for every news item, whatever any answer), so the real pass asks the same ones in the same order and reads the answers already read (`BudgetedStageReader.ReadAheadAsync`, `OllamaStageReader.ReadAsync`).
+  - A first pass with a recording reader notes the questions (a Case without attached news asks none and skips it). They follow from the input alone (every model is asked for every news item, whatever any answer), so the real pass asks the same ones in the same order and reads the answers already read (`BudgetedStageReader.ReadAheadSessionAsync`, `OllamaStageReader.ReadAsync`).
   - Each call is made once, in that order, under the timeout and budget below. A question not read ahead is a missing answer, never a call.
   - When enabled, the recording pass also notes each group of votes. The service awaits the second look after the first answers are in (at most five calls per eligible item), spending the same remaining budget. The pure analysis replays both without calling a model.
   - The caller's token (the request, or the job's deadline linked with the host stopping) reaches each call; on cancellation no further call starts and the analysis ends unwritten.
@@ -574,7 +573,7 @@ Each hit with attached news carries a `newsDigest` in its explanation ([decision
   - Otherwise the actor is null, and the summary says 未指明對象.
 - **Slots.**
   - The date comes from the event's own clause, as written, and `dateValue` resolves it against the publication date (TimeML's document time, as HeidelTime does for news):
-    - 2026年5月6日 as written; 民國 and two or three digit years add 1911 (113年 → 2024)
+    - 2026年5月6日 as written; 民國 and two or three digit years add 1911 (113年 → 2024). A year more than one after the publication year (without one, the analysis date's year; for a received page, its fetch date's) is taken as misread and stays null; with neither the year is taken as written. A year no date can hold (above 9999, as 民國9999年) stays null on every path. The machine's clock is never read.
     - 5月6日, 6日 and 昨（6）日 take the latest such day that exists, not after publication (6日 published on 5 May is 6 April; 31日 published on 1 March is 31 January; 2月29日 is the last leap year's)
     - a term is not a date: 有期徒刑3年6月, 拘役30日, 羈押2月 and 求處10年6月 give none
     - 昨天, 今天, 前天, 去年, 今年, 上月 and 本月 count from the publication date
@@ -583,7 +582,7 @@ Each hit with attached news carries a `newsDigest` in its explanation ([decision
   - The penalty (徒刑, 拘役, 緩刑, 併科罰金, 易科罰金, 褫奪公權) is read for convictions only. The requested penalty (求刑, 求處) is read for indictments only, as the term asked, also when it is asked of each defendant (具體求刑8年 and 求刑各8年 both give 8年). A sentencing request is never a sentence, so 求處有期徒刑10年 is left out of the penalty.
   - 可上訴, 得上訴, 可提起上訴 and 得抗告 say a ruling can still be appealed and give no appeal event; 不得上訴 stays a `NEGATED` appeal.
   - `final` is set for a stated judgment or non-indictment whose sentence says 判決確定, 定讞, 全案確定 or 確定在案, and not 可上訴, 未定讞 or 未確定.
-  - The offences found are mapped to risk categories (`offenceCategories`), after the FATF designated categories and 洗錢防制法 第 3 條: 內線交易 → MARKET_ABUSE, 地下匯兌 → FINANCIAL_CRIME, 背信 → BREACH_OF_TRUST, and so on; 公共危險, 賭博 and 傷害 have none.
+  - The offences found are mapped to risk categories (`offenceCategories`), after the FATF designated categories and 洗錢防制法 第 3 條: 內線交易 → MARKET_ABUSE, 地下匯兌 → FINANCIAL_CRIME, 背信 → BREACH_OF_TRUST, 恐嚇取財 → EXTORTION, and so on; 公共危險, 賭博, 傷害, 恐嚇 and 妨害自由 have none.
   - Each event keeps its sentence as the quote, at most 200 characters.
 - **Summary.** The lines are:
   1. the report (publisher, date, title)
@@ -680,15 +679,6 @@ When news content is used:
 - Pair results follow the canonical [combination matrix](pipeline-api-and-batch.md#combination-matrix), including UNKNOWN and NOT_EVALUATED, for every list type.
 - Only identity MATCH plus source HIT produces pair-level HIT.
 - The same IdentityComparison is reused across PEP, Sanction and other classifications when customer version, Profile version and identity policy version are identical.
-
-## Risk scoring
-
-`RiskScoring` runs downstream of identity and never feeds back into it ([decisions: validation backlog and deferred capabilities](../decisions.md#validation-backlog-and-deferred-capabilities)). It needs a bank-approved `RiskPolicy`; none ships, so by default no pair is scored. A pair whose identity is NO_MATCH is not scored. Otherwise:
-
-- HIT conditions are scored; an UNKNOWN Sanction or PEP condition scores as a HIT, other UNKNOWN conditions score nothing;
-- an ADVERSE_MEDIA condition set aside by Article 22 ② (`amlRelevance: UNRELATED`) scores nothing;
-- each scored condition adds its list weight (`list:<type>`) and the weight of each of its risk categories; the legal-stage weight (`stage:<stage>`) applies to ADVERSE_MEDIA conditions only;
-- any scored Sanction condition makes the level High whatever the weights; otherwise the policy thresholds decide High, Medium or Low.
 
 ## Disposition recommendation
 

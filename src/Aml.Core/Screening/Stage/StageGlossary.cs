@@ -114,7 +114,7 @@ internal static class StageGlossary
     // ---- Negation and modality (the news digest) ----
 
     /// <summary>
-    /// In the news digest only (the stage reading no longer applies it), a negation or question right before a keyword (past
+    /// In the news digest only (the stage reading does not apply it), a negation or question right before a keyword (past
     /// a passive) makes it no event: 尚未起訴, 沒有被起訴, 是否起訴. A word that is no negation would lose real events.
     /// </summary>
     internal const string NegationWords = "未|沒有|沒|不會|無|是否";
@@ -254,7 +254,7 @@ internal static class StageGlossary
 
     // ---- Limits ----
 
-    /// <summary>The names of a Profile that are searched for, as in StatedAgeCheck: every sentence and clause is searched for each.</summary>
+    /// <summary>The names of a Profile that are searched for, as in StatedAges: every sentence and clause is searched for each.</summary>
     internal const int MaxNames = 100;
 
     /// <summary>The defendants of a release's opening that are read: an opening names a handful.</summary>

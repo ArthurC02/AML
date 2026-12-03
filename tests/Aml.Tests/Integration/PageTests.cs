@@ -118,6 +118,25 @@ public sealed class PageTests : ServiceTestBase
         Assert.Equal((on, (PublicationSource?)EnumCodes.ParseCode<PublicationSource>(source), T0), (page.PublishedOn?.ToString(), page.PublishedOnSource, page.FetchedAt));
     }
 
+    // A relative date resolves against the publication date (watchlist-and-adverse-information.md#news-digest, slots), as in
+    // the digest of a Case that reads the page; an update date is no report date, and without one it stays null.
+    [Theory]
+    [InlineData("<meta property='article:published_time' content='2026-11-03T08:00:00+08:00'>", "2026-11-02")]
+    [InlineData("<meta property='article:modified_time' content='2026-11-02'>", null)]
+    [InlineData("", null)]
+    public async Task A_relative_date_in_a_stored_page_event_resolves_against_the_page_s_publication_date(string head, string? dateValue)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        Serve(Url, HttpStatusCode.OK, $"<html><head>{head}</head><body><article><p>被告王大明昨日遭臺北地檢署提起公訴。</p></article></body></html>");
+        var pages = Pages();
+        var (queued, _) = await pages.SubmitAsync(Url, ct);
+
+        Assert.Equal(1, await Worker(pages).RunOnceAsync(ct));
+
+        var e = Assert.Single(Assert.Single((await pages.GetAsync(queued.PageId, ct))!.Persons!).Events).Event;
+        Assert.Equal((NewsEventType.Indictment, "昨日", dateValue), (e.Type, e.Date, e.DateValue?.ToString()));
+    }
+
     [Fact]
     public async Task A_fresh_page_is_reused_a_page_queued_today_is_not_queued_twice_and_a_stale_one_is_fetched_again()
     {

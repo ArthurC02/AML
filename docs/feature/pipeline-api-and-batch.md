@@ -517,11 +517,11 @@ Jobs are claimed optimistically ([job claim](#job-claim)).
 **Error codes** (`errorCode` of a job):
 
 - `INVALID_PAYLOAD`: unknown job type, bad JSON or a missing field; dead-lettered at once, without retry.
-- `INVALID_INPUT`: the files are unusable; dead-lettered at once, without retry. The fixed files go to `POST /api/cases`, since the idempotency key refuses a second batch item.
+- `INVALID_INPUT`: the files are unusable (the case reader's `CaseInputException`); dead-lettered at once, without retry. The fixed files go to `POST /api/cases`, since the idempotency key refuses a second batch item. Unusable means a `CaseInputException`, which the case reader also makes of the failures a layout mismatch causes: `TxtCaseReader.ReadFiles` reads its parts through `CaseInputException.ReadOrMalformed`, which turns `IndexOutOfRangeException`, `KeyNotFoundException`, `InvalidOperationException`, `FormatException`, `ArgumentException` (and its subtypes), `IOException` and `JsonException` into a MALFORMED one. Only an exception outside that set is a fault of the reader, not unusable input: `EXCEPTION:<type>`, retried. A Profile import uses the same set (`CaseInputException.IsUnreadable`, beside `ReadOrMalformed` in `Infra/Txt/CaseInputException.cs`): a file whose reading throws one of them, or a `CaseInputException`, is rejected; any other failure of the reader fails the import.
 - `TIMEOUT`: past the deadline.
 - `STAGE_NO_ANSWER`: a missing stage answer before the last attempt; never dead-letters.
 - `HTTP_STATUS:<n>`, `ROBOTS_UNAVAILABLE`, `UNREACHABLE`: a transient page problem for a `FETCH_PAGE` before its last attempt; the last attempt stores the page `FAILED` instead, so it never dead-letters.
-- `EXCEPTION:<type>`: an unexpected exception.
+- `EXCEPTION:<type>`: an unexpected exception, retried while attempts are left.
 - `LEASE_EXPIRED`: an abandoned job.
 - `RELEASE_LIMIT`: a job interrupted by host stops more than `Batch:MaxReleases` times.
 
@@ -669,7 +669,7 @@ Aml.Infra/Persistence/Sql/
 
 Schema rules (`Sql.xsd`):
 
-- modules: `System`, `Case`, `Batch`, `Extraction`, `Identity`, `Screening`, `Explanation`; each at most once;
+- modules: `System`, `Case`, `Batch`, `Extraction` (the modules that store data); each at most once;
 - statement id format `Module.PascalName`, unique within the file;
 - `kind`: `Select | Insert | Update | Delete | Pragma`;
 - every statement has `description` and `sql`; SQL is wrapped in CDATA.

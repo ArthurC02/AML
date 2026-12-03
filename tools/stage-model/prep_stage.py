@@ -23,8 +23,9 @@ Input (run-time computable from the text and the person's forms only)
              budget, then the LAST pieces that fit the rest (the end often carries the outcome).
 """
 import argparse, collections, glob, hashlib, json, os, random, re, sys
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import paths, textutil, gold
+here = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [here, os.path.dirname(here)]
+import paths, label_text, gold
 from train_stage import enc
 
 R12, REPORT = paths.R12, paths.REPORT
@@ -43,7 +44,7 @@ def kind(doc, text):
 
 def spans(text, forms):
     """Non-overlapping occurrences of the forms, longest first."""
-    c = sorted(((s, e) for f in forms if len(f) >= 2 for s, e in textutil.occurrences(text, f)), key=lambda x: (x[0] - x[1], x[0]))
+    c = sorted(((s, e) for f in forms if len(f) >= 2 for s, e in label_text.occurrences(text, f)), key=lambda x: (x[0] - x[1], x[0]))
     taken, out = set(), []
     for s, e in c:
         if not taken & set(range(s, e)): taken |= set(range(s, e)); out.append((s, e))
@@ -115,12 +116,12 @@ def train_docs(exclude):
         if r["doc"] not in ids: continue
         lab = json.load(open(max(files[r["doc"]])[1], encoding="utf-8-sig"))
         people = [{"id": p["id"], "role": ("PER-" if k == "persons" else "ORG-") + ("Other" if p["party"] == "Witness" else p["party"]), "party": p["party"],
-                   "mentions": [textutil.normalise(m) for m in p["mentions"]]} for k in ("persons", "orgs") for p in lab.get(k, [])]
+                   "mentions": [label_text.normalise(m) for m in p["mentions"]]} for k in ("persons", "orgs") for p in lab.get(k, [])]
         events = list(ev[r["doc"]])
         first = {p["id"]: p["mentions"][0] for p in people if p["mentions"]}
         for e in lab.get("events", []):
             for pid in e.get("persons", []):
-                if pid in first: events.append({"mention": first[pid], "sentence": e.get("sentence") or "", "labels": [textutil.event_label(e)] + (["prior"] if e.get("prior") else [])})
+                if pid in first: events.append({"mention": first[pid], "sentence": e.get("sentence") or "", "labels": [label_text.event_label(e)] + (["prior"] if e.get("prior") else [])})
         yield {"doc": r["doc"], "text": r["text"], "people": people, "events": events}
 
 

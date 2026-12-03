@@ -17,8 +17,8 @@ internal static class StageReadAhead
     /// <param name="asksModels">False: the reading asks no model (no news), so nothing is read ahead and it runs once.</param>
     /// <param name="pass">Runs the pure reading once with the given readers (the recording pass).</param>
     public static async Task<List<IStageReader>> ReadersAsync(IReadOnlyList<IStageReader> stageModels, bool asksModels, Action<IReadOnlyList<IStageReader>> pass,
-        TimeProvider clock, Func<IStageReader, IStageReader>? observeStageReader,
-        Func<string, Func<Task<StageAnswer?>>, CancellationToken, Task<StageAnswer?>>? observeStageCall, CancellationToken ct)
+        TimeProvider clock, StageReaderObserver? observeStageReader,
+        StageCallObserver? observeStageCall, CancellationToken ct)
     {
         var ahead = asksModels ? Ahead(stageModels) : [];
         if (ahead.Count == 0) return [.. stageModels.Select(ForReading)];
@@ -57,7 +57,7 @@ internal static class StageReadAhead
     public static List<BudgetedStageReader> Ahead(IReadOnlyList<IStageReader> stageModels) =>
         [.. stageModels.OfType<BudgetedStageReader>().Where(b => b.ReadsAsync)];
 
-    private static IStageReader Observed(IStageReader reader, Func<IStageReader, IStageReader>? observe) => observe is null ? reader : observe(reader);
+    private static IStageReader Observed(IStageReader reader, StageReaderObserver? observe) => observe is null ? reader : observe(reader);
 
     private static StageAnswers ReadSynchronous(IStageReader reader, IReadOnlyList<(string Text, IReadOnlyList<string> Names)> questions, CancellationToken ct)
     {

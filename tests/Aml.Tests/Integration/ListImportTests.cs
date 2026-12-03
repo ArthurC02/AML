@@ -1,7 +1,5 @@
-using System.Text.Json;
 using Aml.Core.Cases;
 using Aml.Core.Ports;
-using Aml.Core.Retrieval;
 using Aml.Core.Screening;
 using Aml.Infra.Html;
 using Aml.Infra.Jobs;
@@ -9,7 +7,6 @@ using Aml.Infra.Persistence;
 using Aml.Infra.Persistence.Repositories;
 using Aml.Infra.Txt;
 using Aml.Services;
-using Dapper;
 using Microsoft.Data.Sqlite;
 
 namespace Aml.Tests.Integration;
@@ -56,6 +53,21 @@ public sealed class ListImportTests : ServiceTestBase
 
         Assert.Equal((1, false), (html.Profiles[0].Version, html.Profiles[0].Changed));
         Assert.Single(await _listService.HistoryAsync("123", ct));
+    }
+
+    // A file the Profile reader cannot read (CaseInputException.IsUnreadable) is rejected; a reader that fails otherwise has a
+    // bug, and the import fails instead of hiding it as a rejected file.
+    [Fact]
+    public async Task An_unreadable_profile_file_is_rejected_and_a_reader_fault_is_not_hidden_as_one()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var unreadable = await _listService.ImportAsync(new Dictionary<string, string> { ["名單資料_123.txt"] = "Gender:\tMale\n" }, ct);
+        Assert.Equal(["名單資料_123.txt"], unreadable.Rejected);
+        Assert.Empty(unreadable.Profiles);
+
+        var faulty = new ListService(_lists, _cases, _caseService, _ => throw new NotSupportedException("reader bug"), CaseInputException.IsUnreadable,
+            TxtCaseReader.ReadFiles, TimeProvider.System);
+        await Assert.ThrowsAsync<NotSupportedException>(() => faulty.ImportAsync(new Dictionary<string, string> { ["名單資料_123.txt"] = ProfileTxt }, ct));
     }
 
     [Fact]

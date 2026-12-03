@@ -18,14 +18,14 @@ internal sealed record PairTexts(IReadOnlyList<IReadOnlyList<NewsIdentifier>> St
 
 public static class EvidenceBuilder
 {
-    public static IReadOnlyDictionary<EvidenceGroup, Evidence> Build(ScreenedSubject s, SourceProfile p, NewsItem? news = null) => Build(s, p, news is null ? [] : [news]);
+    internal static IReadOnlyDictionary<EvidenceGroup, Evidence> Build(ScreenedSubject s, SourceProfile p, NewsItem? news = null) => Build(s, p, news is null ? [] : [news]);
 
     /// <summary>
     /// With several news items: every item's report date is an event (<see cref="TemporalEvidence(ScreenedSubject, SourceProfile, IReadOnlyList{NewsItem}, bool)"/>);
     /// the stated age is read in each item at its own report date and combined (<see cref="StatedAgeCheck.Check(ScreenedSubject, SourceProfile, IReadOnlyList{NewsItem}, bool)"/>);
     /// the stated birth dates and genders of all items are taken together, as those of one item are.
     /// </summary>
-    public static IReadOnlyDictionary<EvidenceGroup, Evidence> Build(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news)
+    internal static IReadOnlyDictionary<EvidenceGroup, Evidence> Build(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news)
     {
         var real = RealDates.Keep(s, p, news, asOf: null);
         return Build(real.Subject, real.Profile, real.News, PairTexts.Read(real.Subject, real.Profile, real.News),
@@ -44,7 +44,7 @@ public static class EvidenceBuilder
 
         foreach (var prerequisite in HitPrerequisites(s, p)) Add(prerequisite);
         Add(DateOfBirthEvidence(s, p));
-        var document = DocumentEvidence(s.Document, p.Documents ?? [], person: !s.IsEntity || IdentityDecisionPolicy.IsPersonRecord(p));
+        var document = DocumentEvidence(s.Document, p.Documents ?? [], person: !s.IsEntity || p.IsPersonRecord);
         Add(document.Status != ComparisonStatus.Conflict ? document
             : ids.SharesNumber ? new Evidence(EvidenceGroup.Document, Direction.Neutral, ComparisonStatus.Uncertain)
             : ids.Conflict ? document with { Detail = ReasonCodes.NationalIdConflict } : document);
@@ -52,33 +52,23 @@ public static class EvidenceBuilder
         Add(TemporalEvidence(s, p, news, hint: true, texts));
         Add(EmploymentEvidence(s, p));
         Add(RelativeEvidence(EvidenceGroup.Relationship, SubjectRelatives(s, isEntity: false),
-            p.Relationships.Where(r => !r.IsEntity).ToList(), Strength.Medium, seniorManagers: s.IsEntity && !IdentityDecisionPolicy.IsPersonRecord(p)));
+            p.Relationships.Where(r => !r.IsEntity).ToList(), Strength.Medium, seniorManagers: s.IsEntity && !p.IsPersonRecord));
         Add(RelativeEvidence(EvidenceGroup.CompanyAssociation, SubjectRelatives(s, isEntity: true),
             p.Relationships.Where(r => r.IsEntity && !r.IsEmployer()).ToList(), Strength.Low));
         Add(AddressEvidence(s, p));
         Add(StatedAgeCheck.Check(s, p, news, fullFormsOnly: false, findings));
         Add(NewsStatedCheck.CheckBirthDate(s, p, texts.Stated, e[EvidenceGroup.DateOfBirth]));
         Add(NewsStatedCheck.CheckGender(s, p, texts.Stated));
-        // A far birth date the Profile notes state for the person: carried on the DATE_OF_BIRTH evidence (still
-        // PROFILE_MISSING, so no rule reads it as a DOB); the gate reads it there as its last rule. Notes cut at the reader's
-        // limit may hold a near value in the tail: they never conclude (the direct document match still reads them).
-        if (!HardConflictGate.HasStrongSupport(e) && !p.Findings.Contains(Findings.NotesTruncated)
-            && HardConflictGate.StatedBirthInNotes(s, p, e, news, texts) is { } born)
-            e[EvidenceGroup.DateOfBirth] = WithNotesBirth(e[EvidenceGroup.DateOfBirth], s, born);
+        // A far birth date the Profile notes state is a review note: IdentityDecisionPolicy writes it on the DATE_OF_BIRTH evidence.
         return e;
     }
 
-    private const string NotesBirthOpen = "；未自動判定，請覆核";
-
-    /// <summary>The DATE_OF_BIRTH evidence with NOTES_BIRTH_DATE_CONFLICT and the note naming where the notes state the far birth date.</summary>
+    /// <summary>The DATE_OF_BIRTH evidence with NOTES_BIRTH_DATE_CONFLICT and the review note naming where the notes state the far birth date.</summary>
     internal static Evidence WithNotesBirth(Evidence dob, ScreenedSubject s, NotesEvents.Event born) => dob with
     {
         Detail = ReasonCodes.NotesBirthDateConflict,
-        Note = $"{NotesHintPrefix}（{born.Location}）記載名單人物出生日期 {born.On}，附註所載出生日期都與客戶出生日期 {s.DateOfBirth} 相差逾 {DobToleranceYears} 年{NotesBirthOpen}",
+        Note = $"{NotesHintPrefix}（{born.Location}）記載名單人物出生日期 {born.On}，附註所載出生日期都與客戶出生日期 {s.DateOfBirth} 相差逾 {DobToleranceYears} 年；未自動判定，請覆核",
     };
-
-    /// <summary>The same evidence once the rule concludes: the note ends with the conclusion instead of the request to review.</summary>
-    internal static Evidence NotesBirthConcluded(Evidence dob) => dob with { Note = dob.Note![..^NotesBirthOpen.Length] + "；判定不是同一人（NO_MATCH）" };
 
     private static IEnumerable<Evidence> HitPrerequisites(ScreenedSubject s, SourceProfile p)
     {
@@ -156,7 +146,7 @@ public static class EvidenceBuilder
     /// Age at every dated event (role start, report date) against the approved role constraints. Plausible is recorded as
     /// TEMPORALLY_PLAUSIBLE and is never support; an impossible age or role carries the hard-conflict code.
     /// </summary>
-    public static Evidence? TemporalEvidence(ScreenedSubject s, SourceProfile p, NewsItem? news) => TemporalEvidence(s, p, news is null ? [] : [news]);
+    internal static Evidence? TemporalEvidence(ScreenedSubject s, SourceProfile p, NewsItem? news) => TemporalEvidence(s, p, news is null ? [] : [news]);
 
     /// <summary>The opening of the advisory hint's note when the Profile notes ground it (the explanation names that source).</summary>
     public const string NotesHintPrefix = "名單附註";
@@ -376,6 +366,9 @@ public static class EvidenceBuilder
     internal static bool AreScattered(IReadOnlyList<PartialDate> dobs) =>
         dobs.Count >= IdentityParameters.ScatteredDobCount
         || dobs.Count > 1 && dobs.Max(d => d.Year) - dobs.Min(d => d.Year) > IdentityParameters.ScatteredDobSpanYears;
+
+    /// <summary>The Profile's own birth dates (<see cref="ProfileDatesOfBirth"/>) are scattered: source ambiguity, never support.</summary>
+    internal static bool ProfileDatesScattered(SourceProfile p) => AreScattered(ProfileDatesOfBirth(p));
 
     private static Strength SupportStrength(DatePrecision agreedPrecision) => agreedPrecision switch
     {

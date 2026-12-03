@@ -143,10 +143,12 @@ public static partial class TxtCaseReader
             var line = all[i];
             // The vendor's free-text notes: "Watchlist ProfileNotes: …" on one line, or "ProfileNotes:" with the text on the
             // lines after it. They run until a known key of the Profile or a table section; a wrapped line that only looks
-            // like a key (https://…, Charges: …, Keywords:) continues them.
+            // like a key (https://…, Charges: …, Keywords:) continues them. A second notes heading continues the same notes:
+            // nothing written under either is dropped.
             if (NotesStart().Match(line) is { Success: true } start)
             {
-                notes = new NotesLines(i + 1, [start.Groups[1].Value.Trim()]);
+                if (notes is null) notes = new NotesLines(i + 1, [start.Groups[1].Value.Trim()]);
+                else notes.Lines.Add(start.Groups[1].Value.Trim());
                 (inNotes, section) = (true, null);
                 continue;
             }
@@ -179,8 +181,8 @@ public static partial class TxtCaseReader
     private static readonly HashSet<string> KnownProfileKeys =
         [ProfileIdKey, "記錄類型", "性別", DeceasedKey, "狀態", "關鍵字", "主要名稱", "拼寫變化", "國家資料", "日期", "職位", "地址", "身分證明", "其他識別碼", "名單資訊", "類別", "來源"];
 
-    // Notes end at a known key or at any section key whose next line is a tab-separated table row. Any other key line
-    // (備註：…, https:, Charges:) is notes text: an unknown scalar key after the notes is kept in them rather than lost.
+    // Notes end at a known key or at any section key whose next line is a tab-separated table row (a table is not notes
+    // text). Any other key line (備註：…, https:, Charges:) is notes text: an unknown scalar key after the notes is kept in them.
     private static bool EndsNotes(Match key, string? next) =>
         KnownProfileKeys.Contains(key.Groups[1].Value.Trim())
         || (key.Groups[2].Value.Trim().Length == 0 && next?.Contains('\t', StringComparison.Ordinal) == true);
@@ -332,7 +334,7 @@ public static partial class TxtCaseReader
         return new SourceReference(id, parts[0].Trim(), url, published, retrievedOn);
     }
 
-    // No '(' inside the URL: a run of "(http://a" no longer rescans to the end from every '(' (quadratic in the cell).
+    // No '(' inside the URL: a run of "(http://a" does not rescan to the end from every '(' (quadratic in the cell).
     [GeneratedRegex("\\((https?://[^()\\s]+)\\)")]
     private static partial Regex SourceUrl();
 

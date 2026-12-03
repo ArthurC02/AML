@@ -62,7 +62,7 @@ public class CodeCatalogTests
     public void Golden_case_codes_are_in_the_catalog(string gc)
     {
         var input = TxtCaseReader.Read(GoldenCaseTests.Folder(gc));
-        AssertKnown(input, CaseAnalyzer.Analyze(input));
+        AssertKnown(input, CaseAnalyzer.Analyze(input, TestDates.AsOf));
     }
 
     [Fact]

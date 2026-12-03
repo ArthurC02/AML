@@ -3,9 +3,8 @@ using System.Text.RegularExpressions;
 namespace Aml.Infra.Web;
 
 /// <summary>
-/// Drops lines that repeat across the parts of a whole: a PDF's letterhead and footer across its pages, a site's template
-/// (heading, spokesperson and telephone block, fixed notices) across its documents (external-sources.md). Digits are ignored when
-/// lines are compared, so 第 2 頁 and a changing date still match. Linear in the text.
+/// Drops lines that repeat across the parts of a whole: a PDF's letterhead and footer across its pages (external-sources.md).
+/// Digits are ignored when lines are compared, so 第 2 頁 and a changing date still match. Linear in the text.
 /// </summary>
 public static partial class RepeatedLines
 {
@@ -17,10 +16,6 @@ public static partial class RepeatedLines
             .GroupBy(s => s, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
         return lines.Select(part => part.Where(l => inParts[Shape(l)] < minParts).ToList()).ToList();
     }
-
-    /// <summary>A site's documents without its template: lines found in at least 3 documents and a fifth of them.</summary>
-    public static List<string> WithoutSiteTemplate(IReadOnlyList<string> documents) =>
-        Strip(documents, Math.Max(3, (documents.Count + 4) / 5)).Select(d => string.Join('\n', d)).ToList();
 
     private static string Shape(string line) => Digits().Replace(line, "#");
 

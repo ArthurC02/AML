@@ -1,15 +1,11 @@
-using System.Text.Json;
 using Aml.Core.Cases;
-using Aml.Core.Ports;
 using Aml.Core.Retrieval;
 using Aml.Core.Screening;
-using Aml.Infra.Html;
 using Aml.Infra.Jobs;
 using Aml.Infra.Persistence;
 using Aml.Infra.Persistence.Repositories;
 using Aml.Infra.Txt;
 using Aml.Services;
-using Dapper;
 using Microsoft.Data.Sqlite;
 
 namespace Aml.Tests.Integration;
@@ -35,7 +31,7 @@ public abstract class ServiceTestBase : IDisposable
         _lists = new ListStore(_db);
         _jobs = new JobStore(_db);
         _caseService = new CaseService(_cases, TimeProvider.System, _lists, TxtCaseReader.ProfileExportText);
-        _listService = new ListService(_lists, _cases, _caseService, TxtCaseReader.ParseProfile, TxtCaseReader.ReadFiles, TimeProvider.System, TxtCaseReader.ProfileExportText);
+        _listService = new ListService(_lists, _cases, _caseService, TxtCaseReader.ParseProfile, CaseInputException.IsUnreadable, TxtCaseReader.ReadFiles, TimeProvider.System, TxtCaseReader.ProfileExportText);
     }
 
     public void Dispose()

@@ -19,7 +19,7 @@ public class CaseViewsTests
     private static readonly Lazy<(CaseAnalysis Analysis, HitExplanation Hit)> Gc03 = new(() =>
     {
         var input = TxtCaseReader.Read(GoldenCaseTests.Folder("GC-03"));
-        var analysis = CaseAnalyzer.Analyze(input);
+        var analysis = CaseAnalyzer.Analyze(input, TestDates.AsOf);
         return (analysis, ExplanationBuilder.Build(input, analysis).Hits[0]);
     });
 
@@ -156,6 +156,23 @@ public class CaseViewsTests
         var entity = CaseViews.Hit("c1", 1, hit with { Stage3Row = null, Support = [Address], Conflicts = [], ReasonCodes = [ReasonCodes.NonPersonSubjectReview] });
         Assert.Null(entity.DecisiveEvidence);
         Assert.Equal([ReasonCodes.NonPersonSubjectReview], entity.ReasonCodes!);
+    }
+
+    // A revision stored by an older build may name its MATCH rule in another form (here the code with a note attached):
+    // the view still answers, with no decisive lines and the codes as stored.
+    [Fact]
+    public void A_stored_match_whose_first_code_names_no_current_rule_still_gives_a_view()
+    {
+        const string stored = "DIRECT_NAME_BIRTH_MATCH：姓名不常見";
+        var h = CaseViews.Hit("c1", 1, Gc03.Value.Hit with
+        {
+            IdentityDecision = IdentityDecision.Match,
+            Stage3Row = null,
+            Support = [E(EvidenceGroup.DateOfBirth, Strength.High)],
+            Conflicts = [],
+            ReasonCodes = [stored],
+        });
+        Assert.Equal((IdentityDecision.Match, (IReadOnlyList<EvidenceLine>?)null, stored), (h.IdentityDecision, h.DecisiveEvidence, Assert.Single(h.ReasonCodes!)));
     }
 
     [Fact]

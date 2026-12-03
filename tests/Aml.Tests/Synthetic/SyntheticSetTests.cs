@@ -1,5 +1,4 @@
 using Aml.Core.Identity;
-using Aml.Core.Ports;
 using Aml.Core.Scoring;
 using Aml.Core.Screening;
 using Aml.Core.Shared;
@@ -50,7 +49,7 @@ public class SyntheticSetTests
         // End: the product decides 133 (128 right; 5 NO_HIT on a delisted sanction of another person, whose truth cell is
         // NOT_APPLICABLE); the score band decides 129. Of them 34 by a stated age or birth date in the attached text more than
         // two years off (STATED_DOB_CONFLICT, user 2026-11-27) and 8 by the Profile's gender opposite to the customer's
-        // (GENDER_CONFLICT, user 2026-11-28; were REVIEW, row 6: 5, row 5: 3), none the same person.
+        // (GENDER_CONFLICT, user 2026-11-28), none the same person.
         Assert.Equal((133, 128), (o.Count(x => SyntheticMeasure.IsAutomatic(x.Hit?.PairResult)), o.Count(x => x.Loss.StartsWith("right", StringComparison.Ordinal))));
         var differentIds = Assert.Single(hits, x => x.Hit!.Identity.HardConflict == ReasonCodes.NationalIdConflict);
         Assert.Equal((RecordKind.WantedList, false, ScreeningAssessment.Review, "2+"),
@@ -118,7 +117,7 @@ public class SyntheticSetTests
         {
             ["identity: REVIEW, row 6 no support beyond the prerequisites"] = 148,
             ["identity: REVIEW, source quality downgrade"] = 1,
-            // 34 of them by STATED_DOB_CONFLICT (were row 1: AGE_DIFFERENCE_AT_REPORT 26, NEWS_BIRTH_DATE_DIFFERENCE 8), 8 by GENDER_CONFLICT (were row 6: 5, row 5: 3)
+            // 34 of them by STATED_DOB_CONFLICT, 8 by GENDER_CONFLICT
             ["right: NoHit"] = 121,
             ["identity: REVIEW, hard conflict NATIONAL_ID_CONFLICT downgraded (source quality)"] = 1,
             ["right: Hit"] = 7,
@@ -146,7 +145,7 @@ public class SyntheticSetTests
 
     /// <summary>
     /// The plan's pre-B′ identity table, per row: n; NO_MATCH (right), PROBABLE_MATCH (same person); score MATCH (right),
-    /// NO_MATCH (right), PROBABLE_MATCH (same person). The seven direct matches previously took stage 3 row 2.
+    /// NO_MATCH (right), PROBABLE_MATCH (same person).
     /// </summary>
     [Fact]
     public void Identity_per_kind_as_the_plan_states()

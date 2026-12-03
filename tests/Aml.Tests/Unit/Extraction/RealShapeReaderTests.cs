@@ -102,6 +102,16 @@ public class RealShapeReaderTests
     // An unknown Chinese key line and the lines after it stay in the notes: nothing is lost.
     [InlineData("Watchlist ProfileNotes: Comments: first part\n備註：後續敘述\n仍是敘述第三行\nKeywords: fraud", "Comments: first part\n備註：後續敘述\n仍是敘述第三行\nKeywords: fraud")]
     [InlineData("Watchlist ProfileNotes: Profile: Chung Yu-lan was charged.\n最後審查日期：2026-01-01\n狀態:\tActive", "Profile: Chung Yu-lan was charged.\n最後審查日期：2026-01-01")]
+    // A repeated notes heading continues the notes, under either spelling (third review, 2026-12-04).
+    [InlineData("Watchlist ProfileNotes: Comments: The year in the legacy note was rescinded. His passport gives 20 May 1975.\nWatchlist ProfileNotes: Profile: Chung Yu-lan was born in 1950.",
+        "Comments: The year in the legacy note was rescinded. His passport gives 20 May 1975.\nProfile: Chung Yu-lan was born in 1950.")]
+    [InlineData("Watchlist ProfileNotes: Profile: His passport gives 20 May 1975.\nProfileNotes: Profile: Chung Yu-lan was born in 1950.",
+        "Profile: His passport gives 20 May 1975.\nProfile: Chung Yu-lan was born in 1950.")]
+    [InlineData("Watchlist ProfileNotes: Profile: Chung Yu-lan was born in 1975.\nWatchlist ProfileNotes: Profile: Chung Yu-lan was born in 1950.",
+        "Profile: Chung Yu-lan was born in 1975.\nProfile: Chung Yu-lan was born in 1950.")]
+    // A section key followed by a tabbed row is a table, not notes text: it ends the notes (a known limit, the notes not marked cut).
+    [InlineData("Watchlist ProfileNotes: Profile: Chung Yu-lan was born in 1950.\nErratum:\nField\tRecorded\tCorrect\nDOB\t1950\t1975",
+        "Profile: Chung Yu-lan was born in 1950.")]
     public void A_wrapped_line_that_looks_like_a_key_continues_the_notes(string notes, string raw)
     {
         Assert.Equal(raw, Read(Profile(notes)).Profiles[Pid].Notes!.Raw);
@@ -126,7 +136,7 @@ public class RealShapeReaderTests
     public void Notes_are_a_source_of_the_explanation_and_a_profile_without_them_has_none()
     {
         var input = Read();
-        var h = Assert.Single(ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input)).Hits);
+        var h = Assert.Single(ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, TestDates.AsOf)).Hits);
         Assert.Equal(($"DJ:{Pid}#notes", "PROFILE_RECORD"), (Assert.Single(h.Sources).Id, h.Sources[0].UsedFor));
         Assert.Null(Read(Profile(notes: "")).Profiles[Pid].Notes);
     }
@@ -315,8 +325,8 @@ public class RealShapeReaderTests
         // The Profile's only names differ from 本地名稱 and 客戶名稱; the alias is one of them: the name prerequisite is EXACT
         // with it and PARTIAL without. Nothing else changes: an alias is not support.
         var profile = Profile().Replace($"OSN\t{Hant}", "OSN\t鍾小蘭", StringComparison.Ordinal).Replace("1\tYu-lan\tChung", "1\tLAN\tLAN", StringComparison.Ordinal);
-        var with = CaseAnalyzer.Analyze(Read(profile)).Hits[0].Identity;
-        var without = CaseAnalyzer.Analyze(Read(profile, Customer(alias: "-"))).Hits[0].Identity;
+        var with = CaseAnalyzer.Analyze(Read(profile), TestDates.AsOf).Hits[0].Identity;
+        var without = CaseAnalyzer.Analyze(Read(profile, Customer(alias: "-")), TestDates.AsOf).Hits[0].Identity;
         Assert.Equal((ComparisonStatus.Exact, ComparisonStatus.Partial), (with.Evidence[EvidenceGroup.Name].Status, without.Evidence[EvidenceGroup.Name].Status));
         Assert.DoesNotContain(with.Evidence.Values, v => v.IsSupport);
     }
@@ -325,9 +335,9 @@ public class RealShapeReaderTests
     public void A_title_is_shown_with_the_occupation_and_compared_with_nothing()
     {
         var input = Read(customer: Customer(title: "董事"));
-        var a = CaseAnalyzer.Analyze(input);
+        var a = CaseAnalyzer.Analyze(input, TestDates.AsOf);
         Assert.Equal("學生、職稱 董事", ExplanationBuilder.Build(input, a).Hits[0].Comparison.Single(r => r.Field == "職業／任職機構").SubjectValue);
-        Assert.Equal(CaseAnalyzer.Analyze(Read()).Hits[0].Identity.Evidence[EvidenceGroup.Employment], a.Hits[0].Identity.Evidence[EvidenceGroup.Employment]);
+        Assert.Equal(CaseAnalyzer.Analyze(Read(), TestDates.AsOf).Hits[0].Identity.Evidence[EvidenceGroup.Employment], a.Hits[0].Identity.Evidence[EvidenceGroup.Employment]);
     }
 
     [Theory]
@@ -409,7 +419,7 @@ public class RealShapeReaderTests
         Assert.All(input.ImportedDecisions, d => Assert.False(d.IndependentlyVerified));
     }
 
-    // ---- Name and role cells that are not values (h064 rulings 7 and 8, inventory findings 7, 8 and 18) ----
+    // ---- Name and role cells that are not values ----
 
     // The Profile's name rows in place of "1 Yu-lan Chung" and the OSN row → the names read and the findings.
     [Theory]
@@ -419,7 +429,7 @@ public class RealShapeReaderTests
     [InlineData("1\tUNKNOWN\tUNKNOWN\nOSN\t" + Hant, Hant, "PLACEHOLDER_TEXT:主要名稱")]
     [InlineData("1\t00000000\t-\nOSN\t" + Hant, Hant, "PLACEHOLDER_TEXT:主要名稱")]
     [InlineData("1\tYu-lan\tChung\nOSN\tA123456789", "Chung Yu-lan", "UNPARSEABLE:主要名稱")]
-    // A placeholder part is no part of the name; NA, Null and None beside another part are name words (h068), alone no name.
+    // A placeholder part is no part of the name; NA, Null and None beside another part are name words, alone no name.
     [InlineData("1\tYu-lan\tN/A\nOSN\t" + Hant, "Yu-lan|" + Hant, "")]
     [InlineData("1\tYu-lan\t-\nOSN\t" + Hant, "Yu-lan|" + Hant, "")]
     [InlineData("1\t無\tChung\nOSN\t" + Hant, "Chung|" + Hant, "")]

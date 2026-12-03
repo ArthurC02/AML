@@ -20,8 +20,6 @@ internal sealed class AliasProfiles
         if (_profileOf.Any(p => p < 0 || p >= profileCount)) throw new ArgumentOutOfRangeException(nameof(profileOf));
     }
 
-    public int AliasCount => _profileOf.Length;
-
     public int ProfileCount { get; }
 
     public int ProfileOf(int alias) => _profileOf[alias];

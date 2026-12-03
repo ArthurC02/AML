@@ -169,7 +169,7 @@ public sealed class ListSearchCaseTests : ServiceTestBase
     private (HookedListStore Store, ListService Service) Hooked()
     {
         var store = new HookedListStore(_lists);
-        return (store, new ListService(store, _cases, _caseService, TxtCaseReader.ParseProfile, TxtCaseReader.ReadFiles, TimeProvider.System, TxtCaseReader.ProfileExportText));
+        return (store, new ListService(store, _cases, _caseService, TxtCaseReader.ParseProfile, CaseInputException.IsUnreadable, TxtCaseReader.ReadFiles, TimeProvider.System, TxtCaseReader.ProfileExportText));
     }
 
     /// <summary>The snapshot's version is the store's, and every candidate and pinned text is that version's.</summary>

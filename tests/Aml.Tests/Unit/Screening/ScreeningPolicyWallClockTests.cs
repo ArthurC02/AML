@@ -1,6 +1,4 @@
-using Aml.Core.Cases;
 using Aml.Core.Screening;
-using Aml.Core.Screening.Stage;
 using Aml.Core.Shared;
 using Aml.Core.Subjects;
 

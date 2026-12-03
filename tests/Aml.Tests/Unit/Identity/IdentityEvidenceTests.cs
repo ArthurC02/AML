@@ -53,7 +53,7 @@ public class IdentityEvidenceTests
     [InlineData("69/05/20")]
     [InlineData("DOB: 1980-05-20")]
     [InlineData("Mar 12, 1950")]
-    // A leading-zero ROC year is three parts with / only; a ROC year of 100 or more needs 民國 (h068, review 067 problem 1).
+    // A leading-zero ROC year is three parts with / only; a ROC year of 100 or more needs 民國.
     [InlineData("010.05")]
     [InlineData("069-05")]
     [InlineData("069/05")]
@@ -108,7 +108,7 @@ public class IdentityEvidenceTests
     [InlineData("1980-05-20T10:00:00+08:00", "1980-05-20", DatePrecision.Day)]
     [InlineData("2026/9/10 下午 01:00:15", "2026-09-10", DatePrecision.Day)]
     [InlineData("2026-12-31", "2026-12-31", DatePrecision.Day)]
-    // 1970-01-01 and every 1970 date are real (h064 ruling 2); a zero-padded 00 with - or / lowers the precision.
+    // 1970-01-01 and every 1970 date are real; a zero-padded 00 with - or / lowers the precision.
     [InlineData("1970-01-01", "1970-01-01", DatePrecision.Day)]
     [InlineData("1970-00-00", "1970", DatePrecision.Year)]
     [InlineData("1980-05-00", "1980-05", DatePrecision.Month)]
@@ -267,7 +267,7 @@ public class IdentityEvidenceTests
         var start = new PartialDate(2014, 3, day);
         var r = IdentityDecisionPolicy.Decide(Subject(new PartialDate(2000, 3, 15)),
             Profile() with { Roles = [new ProfileRole("總經理", "宏遠投資股份有限公司", start)] });
-        Assert.Equal(impossible ? 13 : 14, HardConflictGate.MaxAgeAt(new PartialDate(2000, 3, 15), start));
+        Assert.Equal(impossible ? 13 : 14, new PartialDate(2000, 3, 15).MaxAgeAt(start));
         if (impossible)
         {
             Assert.Equal((ReasonCodes.ImpossibleAgeAtReportedEvent, IdentityDecision.NoMatch), (r.HardConflict, r.Decision));
@@ -284,7 +284,7 @@ public class IdentityEvidenceTests
     [Fact]
     public void GC_01_stays_no_match()
     {
-        var a = CaseAnalyzer.Analyze(TxtCaseReader.Read(GoldenCases.GoldenCaseTests.Folder("GC-01")));
+        var a = CaseAnalyzer.Analyze(TxtCaseReader.Read(GoldenCases.GoldenCaseTests.Folder("GC-01")), TestDates.AsOf);
         Assert.All(a.Hits, h => Assert.Equal(IdentityDecision.NoMatch, h.Identity.Decision));
         Assert.All(a.Hits, h => Assert.DoesNotContain(ReasonCodes.SourceQualityDowngrade, h.Identity.ReasonCodes));
     }
@@ -387,7 +387,7 @@ public class IdentityEvidenceTests
             EvidenceBuilder.DateOfBirthEvidence(Subject(new PartialDate(1981, 3, 5)), Profile([.. profile.Split(',').Select(d => PartialDate.Parse(d)!.Value)])).Note);
     }
 
-    // Review 096 scenarios: the pattern is in the reason codes and the summary, a far birth date stated in news beside it does
+    // The pattern is in the reason codes and the summary, a far birth date stated in news beside it does
     // not conclude, the score is capped at REVIEW, and scattered Profile DOBs give no contrast.
     [Fact]
     public void The_calendar_pattern_is_a_reason_code_and_its_note_leads_the_summary()
@@ -533,7 +533,7 @@ public class IdentityEvidenceTests
     [Fact]
     public void Fellegi_sunter_dob_u_is_multiplied_by_the_number_of_profile_dobs()
     {
-        var hit = CaseAnalyzer.Analyze(TxtCaseReader.Read(GoldenCases.GoldenCaseTests.Folder("GC-11"))).Hits[0];
+        var hit = CaseAnalyzer.Analyze(TxtCaseReader.Read(GoldenCases.GoldenCaseTests.Folder("GC-11")), TestDates.AsOf).Hits[0];
         var dob = Assert.Single(hit.Identity.MatchWeight!.Terms, t => t.Level == "DATE_OF_BIRTH:YEAR"); // 1973 and 1972
         Assert.Equal(Math.Log2(0.41332212649716327 / (0.02150308707685757 * 2)), dob.Weight, 9); // fs-synthetic-2 DOB YEAR, u times two Profile DOBs: 3.265
     }
@@ -544,7 +544,7 @@ public class IdentityEvidenceTests
     public void Occupation_without_employer_is_not_comparable_and_keeps_gc_11_at_row_4()
     {
         var input = TxtCaseReader.Read(GoldenCases.GoldenCaseTests.Folder("GC-11"));
-        var hit = CaseAnalyzer.Analyze(input).Hits[0];
+        var hit = CaseAnalyzer.Analyze(input, TestDates.AsOf).Hits[0];
         Assert.NotNull(input.Subject.Occupation);
         var profile = hit.Profile with { Roles = [new ProfileRole("業務經理", "和平商業銀行", new PartialDate(2020))] };
         var r = IdentityDecisionPolicy.Decide(input.Subject, profile);

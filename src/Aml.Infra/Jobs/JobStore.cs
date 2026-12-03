@@ -22,9 +22,6 @@ public sealed class JobStore(SqliteDatabase db) : IJobStore
         public long Items { get; set; }
     }
 
-    public Task<bool> EnqueueAsync(string jobId, string jobType, string batchId, string idempotencyKey, string payload, DateTimeOffset now, CancellationToken ct) =>
-        db.WriteAsync((c, tx) => TryEnqueueAsync(db, c, tx, new NewJob(jobId, jobType, batchId, idempotencyKey, payload), FormatTime(now), ct), ct);
-
     public Task<IReadOnlyList<string>> EnqueueAsync(IReadOnlyList<NewJob> jobs, DateTimeOffset now, CancellationToken ct) =>
         db.WriteAsync<IReadOnlyList<string>>(async (c, tx) =>
         {

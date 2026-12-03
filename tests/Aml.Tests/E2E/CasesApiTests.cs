@@ -94,7 +94,7 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         var result = revision.GetProperty("result");
         var hit = Assert.Single(result.GetProperty("hits").EnumerateArray());
         var identity = hit.GetProperty("identity");
-        Assert.Equal(("MATCH", "HIT", 12), (Str(identity, "decision"), Str(hit, "pairResult"), result.GetProperty("schemaVersion").GetInt32()));
+        Assert.Equal(("MATCH", "HIT", 13), (Str(identity, "decision"), Str(hit, "pairResult"), result.GetProperty("schemaVersion").GetInt32()));
         Assert.False(identity.TryGetProperty("stage3Row", out _));
         Assert.False(hit.TryGetProperty("reviewPriority", out _));
         Assert.Equal(["DIRECT_DOCUMENT_MATCH", "UNIQUE_IDENTIFIER_AGREEMENT"], Strings(identity, "reasonCodes"));

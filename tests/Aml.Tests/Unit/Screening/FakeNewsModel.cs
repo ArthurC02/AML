@@ -22,7 +22,7 @@ internal sealed class FakeNewsModel(IReadOnlyDictionary<string, string> roles, p
         return kept;
     }
 
-    public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(IReadOnlyList<(string Mention, string Sentence)> pairs)
+    public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(string text, IReadOnlyList<(string Mention, string Sentence)> pairs)
     {
         Classifications += pairs.Count;
         return pairs.Select(p => (IReadOnlyDictionary<string, float>)events

@@ -1,13 +1,11 @@
 using System.Reflection;
 using Aml.Core.Ports;
-using Aml.Core.Subjects;
 using Aml.Infra.Jobs;
 using Aml.Infra.Persistence;
 using Aml.Infra.Persistence.Repositories;
 using Aml.Infra.Txt;
 using Aml.Services;
 using Dapper;
-using Microsoft.Data.Sqlite;
 
 namespace Aml.Tests.Integration;
 
@@ -130,7 +128,7 @@ public sealed class BatchTests : IDisposable
     {
         var ct = TestContext.Current.CancellationToken;
         var cases = new CaseService(new CaseStore(_db), TimeProvider.System);
-        var batch = new BatchService(_jobs, cases, _ => throw new InvalidOperationException("unusable"), new BatchOptions(), TimeProvider.System);
+        var batch = new BatchService(_jobs, cases, _ => null, new BatchOptions(), TimeProvider.System); // unusable files
 
         var b = await batch.SubmitAsync([Item("a.txt")], ct);
         Assert.Equal(1, await batch.RunOnceAsync(ct));
@@ -150,6 +148,26 @@ public sealed class BatchTests : IDisposable
         Assert.Equal((true, 1), (inserted, created.CurrentRevision));
     }
 
+    // pipeline-api-and-batch.md: only unusable input (the reader's CaseInputException, null here) is INVALID_INPUT. A reader
+    // that fails with a type outside the layout-mismatch set has a bug: the attempt fails as EXCEPTION:<type> and is
+    // retried, then dead-lettered under that code.
+    [Fact]
+    public async Task A_reader_that_throws_is_retried_as_an_exception_not_dead_lettered_as_invalid_input()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var batch = new BatchService(_jobs, new CaseService(new CaseStore(_db), TimeProvider.System), _ => throw new NotSupportedException("reader bug"),
+            new BatchOptions { MaxAttempts = 2, RetryDelay = TimeSpan.Zero }, TimeProvider.System);
+        var b = await batch.SubmitAsync([Item("a.txt")], ct);
+
+        Assert.Equal(1, await batch.RunOnceAsync(ct));
+        var first = Assert.Single((await batch.GetAsync(b.BatchId, ct))!.Items);
+        Assert.Equal((JobStatus.Pending, "EXCEPTION:NotSupportedException", 1), (first.Status, first.ErrorCode, first.AttemptCount));
+
+        Assert.Equal(1, await batch.RunOnceAsync(ct));
+        var last = Assert.Single((await batch.GetAsync(b.BatchId, ct))!.Items);
+        Assert.Equal((JobStatus.DeadLetter, "EXCEPTION:NotSupportedException", 2), (last.Status, last.ErrorCode, last.AttemptCount));
+    }
+
     [Fact]
     public async Task Claimed_jobs_run_at_the_same_time_up_to_MaxWorkers()
     {
@@ -160,7 +178,7 @@ public sealed class BatchTests : IDisposable
         var gate = (GatedFail)(object)store;
         gate.Inner = _jobs;
         var clock = new ManualTimeProvider(T0);
-        var batch = new BatchService(store, new CaseService(new CaseStore(_db), clock), _ => throw new InvalidOperationException("stop here"),
+        var batch = new BatchService(store, new CaseService(new CaseStore(_db), clock), _ => null,
             new BatchOptions { MaxWorkers = 4 }, clock);
         var submitted = await batch.SubmitAsync([.. Enumerable.Range(1, 4).Select(i => new BatchItemRequest("s1", $"e{i}", new Dictionary<string, string>()))], ct);
 

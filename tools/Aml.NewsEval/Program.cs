@@ -8,6 +8,7 @@ using Aml.Core.Ports;
 using Aml.Core.PublicText;
 using Aml.Core.Subjects;
 using Aml.Infra.Models;
+using Aml.StageEval;
 
 Console.OutputEncoding = System.Text.Encoding.UTF8;
 const string usage = "Aml.NewsEval <models dir> [dev|train|test] [e2e|profile|stage|idents|stated|frag|tagcache|ids|evids|bench|read|tagger] [key=value ...]";
@@ -109,12 +110,6 @@ if (args.Contains("stage"))
 {
     // The rules' ADVERSE_MEDIA legal stage for each annotated suspect taken as the Profile person, against the stage the
     // annotated events of that person imply (prior records, negated and requested steps left out). Counts only.
-    static string Gold(IEnumerable<string> labels)
-    {
-        var l = labels.Where(x => !x.Contains('-') && x != "prior").ToHashSet();
-        return l.Contains("Conviction") ? "Convicted" : l.Contains("Acquittal") ? "Acquitted" : l.Contains("NonIndictment") ? "Dismissed"
-            : l.Contains("Indictment") ? "Indicted" : l.Contains("WantedNotice") ? "Wanted" : l.Count > 0 ? "Alleged" : "Unknown";
-    }
     static string Diag(string text, IEnumerable<string> ms)
     {
         var lines = text.Split((char)10); var o = Array.FindIndex(lines, l => string.Concat(l.Where(ch => !char.IsWhiteSpace(ch))) == "主文");
@@ -135,7 +130,7 @@ if (args.Contains("stage"))
         foreach (var p in d.People.Where(p => p.Role.StartsWith("PER-") && p.Party == "Suspect"))
         {
             var mine = d.Events.Where(e => p.Mentions.Contains(e.Mention)).ToList();
-            var gold = Gold(mine.Where(e => !e.Labels.Contains("prior")).SelectMany(e => e.Labels));
+            var gold = ReferenceStage.Of(mine.Where(e => !e.Labels.Contains("prior")).SelectMany(e => e.Labels));
             var profile = new SourceProfile("DJ:1", null, p.Mentions.ToList(), [], ["TW"], [], [new SourceCategory("Adverse Media", null)], [], [], [], null, [], []);
             var condition = Aml.Core.Screening.SourceConditions.Determine(profile, false, d.Text).Single();
             var rule = condition.LegalStage.ToString(); var basis = condition.LegalStageBasis ?? "(none)";
@@ -318,7 +313,6 @@ if (args.Contains("profile"))
     // person (all their written forms are the Profile's names); only the entities the reader marks ProfileName count.
     // Persons sharing a written form are one. Events per (document, person, label), and the legal stage they imply.
     var min = double.Parse(args.FirstOrDefault(a => a.StartsWith("min="))?[4..] ?? "0.3", System.Globalization.CultureInfo.InvariantCulture);
-    static int Stage(IEnumerable<string> ls) => ls.Where(l => l != "prior" && !l.Contains('-')).Select(l => l switch { "Conviction" => 6, "Acquittal" => 5, "NonIndictment" => 4, "Indictment" => 3, "WantedNotice" => 2, _ => 1 }).DefaultIfEmpty(0).Max();
     int tp = 0, fp = 0, fn = 0, n = 0, sameStage = 0, unfound = 0, anyBoth = 0, goldNone = 0; var conf = new Dictionary<string, int>(); var rows = new List<string>();
     foreach (var d in docs)
     {
@@ -339,7 +333,7 @@ if (args.Contains("profile"))
             var pred = mine.SelectMany(en => en.Events.Where(v => v.Probability >= min)).Select(v => EventLabel(v)).ToHashSet();
             n++; if (mine.Count == 0) unfound++; if (gold.Count == 0) goldNone++;
             tp += gold.Intersect(pred).Count(); fp += pred.Except(gold).Count(); fn += gold.Except(pred).Count();
-            int a = Stage(gold), b = Stage(pred); if (a == b) sameStage++; else conf[$"{a}->{b}"] = conf.GetValueOrDefault($"{a}->{b}") + 1;
+            int a = ReferenceStage.Rank(gold), b = ReferenceStage.Rank(pred); if (a == b) sameStage++; else conf[$"{a}->{b}"] = conf.GetValueOrDefault($"{a}->{b}") + 1;
             if ((a > 0) == (b > 0)) anyBoth++;
             rows.Add($"{d.Name}\t{p.Id}\t{mine.Count}\t{a}\t{b}\t{string.Join(",", gold.Order())}\t{string.Join(",", pred.Order())}");
         }
@@ -477,8 +471,6 @@ Report("MODEL drop 1-char", docs, d => tagged[d.Name].Where(s => s.Length > 1).S
 Report("MODEL join+drop", docs, d => Clean(tagged[d.Name]).Select(s => (d.Text.Substring(s.Start, s.Length), s.Role)));
 Errors(docs, d => tagged[d.Name].Where(s => s.Length > 1).Select(s => (d.Text.Substring(s.Start, s.Length), s.Role)));
 Report("MERGED no rule roles", docs, d => Merged(d.Text, tagged[d.Name]));
-var rulePeople = docs.ToDictionary(d => d.Name, d => NewsDigests.Build(new NewsItem("p", null, "", null, null, d.Text), [], "S1")!.People);
-// Report("MERGED + rule roles", docs, d => Merged(d.Text, tagged[d.Name]));
 Errors(docs, d => Merged(d.Text, tagged[d.Name]));
 if (args.Contains("tagger")) return;
 Report("RULES", docs, d => Rules(d));
@@ -486,19 +478,12 @@ Report("RULES", docs, d => Rules(d));
 // 3. Events per (document, person, label).
 var owner = docs.SelectMany(d => d.People.SelectMany(p => p.Mentions.Select(m => (d.Name, m, p.Id)))).GroupBy(x => (x.Name, x.m)).ToDictionary(g => g.Key, g => g.First().Id);
 var probs = docs.SelectMany(d => d.Events.Select(e => (d.Name, e, p: model.Events([(e.Mention, e.Sentence)])[0]))).ToList();
-var ruleEvents = new Dictionary<(string, string), HashSet<string>>();
-foreach (var d in docs)
-    foreach (var e in NewsDigests.Build(new NewsItem("p", null, "", null, null, d.Text), [], "S1")!.Events)
-    {
-        if (e.Actor is null || e.Certainty == NewsCertainty.Hedged) continue;
-        var label = e.Type + e.Certainty switch { NewsCertainty.Negated => "-Negated", NewsCertainty.Requested => "-Requested", _ => "" };
-        var key = (d.Name, owner.GetValueOrDefault((d.Name, e.Actor), e.Actor)!);
-        (ruleEvents.TryGetValue(key, out var r) ? r : ruleEvents[key] = []).Add(label);
-    }
-var labels = probs.SelectMany(x => x.p.Keys).ToHashSet();
-var priorCue = new System.Text.RegularExpressions.Regex(args.FirstOrDefault(a => a.StartsWith("prior="))?[6..] ?? "前科|累犯|曾因");
-foreach (var thr0 in new[] { 0.3 })
+// A prior cue no longer contributes to the model-only metric. Keep validating explicit patterns for CLI compatibility.
+if (args.FirstOrDefault(a => a.StartsWith("prior=")) is { } priorOption)
+    _ = new System.Text.RegularExpressions.Regex(priorOption[6..]);
+
 {
+    const double threshold = 0.3;
     var none = new Dictionary<(string, string), Dictionary<string, double>>(); var goldN = new Dictionary<(string, string), HashSet<string>>();
     foreach (var (doc, e, p) in probs)
     {
@@ -510,23 +495,21 @@ foreach (var thr0 in new[] { 0.3 })
     int tp = 0, fp = 0, fn = 0;
     foreach (var k in goldN.Keys)
     {
-        var g = goldN[k]; var q = none[k].Where(x => 1 - x.Value >= thr0).Select(x => x.Key).ToHashSet();
+        var g = goldN[k]; var q = none[k].Where(x => 1 - x.Value >= threshold).Select(x => x.Key).ToHashSet();
         tp += q.Intersect(g).Count(); fp += q.Except(g).Count(); fn += g.Except(q).Count();
     }
-    Console.WriteLine($"EVENTS noisy-or {thr0}: P {tp / (double)Math.Max(tp + fp, 1):F3} R {tp / (double)Math.Max(tp + fn, 1):F3} F1 {2.0 * tp / Math.Max(2 * tp + fp + fn, 1):F3}");
+    Console.WriteLine($"EVENTS noisy-or {threshold}: P {tp / (double)Math.Max(tp + fp, 1):F3} R {tp / (double)Math.Max(tp + fn, 1):F3} F1 {2.0 * tp / Math.Max(2 * tp + fp + fn, 1):F3}");
 }
-foreach (var (title, thr, useModel, useRules) in new[] { ("model", 0.3f, true, false) })
 {
+    const float threshold = 0.3f;
     var gold = new Dictionary<(string, string), HashSet<string>>(); var pred = new Dictionary<(string, string), HashSet<string>>();
     foreach (var (doc, e, p) in probs)
     {
         var key = (doc, owner.GetValueOrDefault((doc, e.Mention), e.Mention)!);
         (gold.TryGetValue(key, out var g) ? g : gold[key] = []).UnionWith(e.Labels.Where(p.ContainsKey));
         if (!pred.ContainsKey(key)) pred[key] = [];
-        if (useModel) pred[key].UnionWith(p.Where(x => x.Value > thr).Select(x => x.Key));
-        if (title == "model+prior" && priorCue.IsMatch(e.Sentence)) pred[key].Add("prior");
+        pred[key].UnionWith(p.Where(x => x.Value > threshold).Select(x => x.Key));
     }
-    if (useRules) foreach (var (k, ls) in ruleEvents) (pred.TryGetValue(k, out var q) ? q : pred[k] = []).UnionWith(ls.Where(labels.Contains));
     int tp = 0, fp = 0, fn = 0;
     var per = new Dictionary<string, int[]>();
     foreach (var k in gold.Keys.Union(pred.Keys))
@@ -535,7 +518,7 @@ foreach (var (title, thr, useModel, useRules) in new[] { ("model", 0.3f, true, f
         tp += q.Intersect(g).Count(); fp += q.Except(g).Count(); fn += g.Except(q).Count();
         foreach (var l in g.Union(q)) { var c = per.TryGetValue(l, out var a) ? a : per[l] = new int[3]; if (g.Contains(l)) c[0]++; if (g.Contains(l) && q.Contains(l)) c[1]++; if (q.Contains(l) && !g.Contains(l)) c[2]++; }
     }
-    Console.WriteLine($"EVENTS {title} {thr}: P {tp / (double)Math.Max(tp + fp, 1):F2} R {tp / (double)Math.Max(tp + fn, 1):F2} F1 {2.0 * tp / Math.Max(2 * tp + fp + fn, 1):F2}");
+    Console.WriteLine($"EVENTS model {threshold}: P {tp / (double)Math.Max(tp + fp, 1):F2} R {tp / (double)Math.Max(tp + fn, 1):F2} F1 {2.0 * tp / Math.Max(2 * tp + fp + fn, 1):F2}");
     if (args.Contains("perlabel")) foreach (var (l, c) in per.OrderByDescending(x => x.Value[0])) Console.WriteLine($"    {l}: gold {c[0]}, found {c[1]}, extra {c[2]}");
 }
 

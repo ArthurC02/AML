@@ -104,4 +104,6 @@ public static class Findings
     public const string FieldTruncated = "FIELD_TRUNCATED";
     // The Profile notes cut at the reader's limit: what the cut tail says is not read.
     public const string NotesTruncated = FieldTruncated + ":ProfileNotes";
+    // A page person only the news models read: the name forms are the model's reading, never identity evidence.
+    public const string ModelRead = "MODEL_READ";
 }

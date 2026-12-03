@@ -1,8 +1,6 @@
 using Aml.Core.Cases;
 using Aml.Core.Identity;
-using Aml.Core.Normalization;
 using Aml.Core.Retrieval;
-using Aml.Core.Scoring;
 using Aml.Core.Screening;
 using Aml.Core.Shared;
 using Aml.Core.Subjects;
@@ -10,7 +8,7 @@ using Aml.Infra.Txt;
 
 namespace Aml.Tests.Unit.Retrieval;
 
-/// <summary>List index, Profile merging, the Fellegi-Sunter calibration weight, risk scoring and entity evidence.</summary>
+/// <summary>List index, Profile merging, the Fellegi-Sunter calibration weight and entity evidence.</summary>
 public class RetrievalAndScoringTests
 {
     private static SourceProfile Profile(string key, string[] names, IReadOnlyList<Document>? docs = null,
@@ -83,7 +81,7 @@ public class RetrievalAndScoringTests
     [Fact]
     public void Fellegi_sunter_weights_follow_the_trained_default_set_and_weigh_prerequisites()
     {
-        var gc11 = CaseAnalyzer.Analyze(TxtCaseReader.Read(GoldenCases.GoldenCaseTests.Folder("GC-11"))).Hits[0].Identity;
+        var gc11 = CaseAnalyzer.Analyze(TxtCaseReader.Read(GoldenCases.GoldenCaseTests.Folder("GC-11")), TestDates.AsOf).Hits[0].Identity;
         var weight = gc11.MatchWeight!;
         // name, gender and nationality EXACT, a year-precision DOB: nothing else weighs
         Assert.Equal(["NAME:EXACT", "GENDER:EXACT", "NATIONALITY:EXACT", "DATE_OF_BIRTH:YEAR"], weight.Terms.Select(t => t.Level));
@@ -102,46 +100,6 @@ public class RetrievalAndScoringTests
     }
 
     private static ScreenedSubject Customer() => new(SubjectRole.Customer, null, ["Chang Wen-hua"], null, null, [], null, null, null, null, [], []);
-
-    [Fact]
-    public void A_pattern_keeps_support_conflict_and_compared_prerequisites_and_leaves_every_other_group_out()
-    {
-        var pattern = FellegiSunter.Pattern(new Dictionary<EvidenceGroup, Evidence>
-        {
-            [EvidenceGroup.Name] = new(EvidenceGroup.Name, Direction.Prerequisite, ComparisonStatus.Exact),
-            [EvidenceGroup.Gender] = new(EvidenceGroup.Gender, Direction.Prerequisite, ComparisonStatus.SubjectMissing),
-            [EvidenceGroup.DateOfBirth] = new(EvidenceGroup.DateOfBirth, Direction.Support, ComparisonStatus.Exact, Strength.High),
-            [EvidenceGroup.Document] = new(EvidenceGroup.Document, Direction.Conflict, ComparisonStatus.Conflict),
-            [EvidenceGroup.Address] = new(EvidenceGroup.Address, Direction.Neutral, ComparisonStatus.Uncertain),
-        });
-        Assert.Equal([(EvidenceGroup.Name, true), (EvidenceGroup.DateOfBirth, true), (EvidenceGroup.Document, false)], pattern.OrderBy(x => x.Key).Select(x => (x.Key, x.Value)));
-    }
-
-    // The binary pattern the EM estimate reads: a prerequisite agrees when EXACT, disagrees when compared otherwise.
-    [Theory]
-    [InlineData(EvidenceGroup.Name, ComparisonStatus.Exact, null, true)]
-    [InlineData(EvidenceGroup.Name, ComparisonStatus.Partial, Findings.RomanizationVariant, false)]
-    [InlineData(EvidenceGroup.Name, ComparisonStatus.Partial, EvidenceDetails.NotIdenticalAfterNormalization, false)]
-    [InlineData(EvidenceGroup.Name, ComparisonStatus.Partial, NameComparison.NotComparableCrossScript, null)]
-    [InlineData(EvidenceGroup.Name, ComparisonStatus.SubjectMissing, null, null)]
-    [InlineData(EvidenceGroup.Gender, ComparisonStatus.Exact, null, true)]
-    [InlineData(EvidenceGroup.Gender, ComparisonStatus.Conflict, ReasonCodes.GenderConflict, false)]
-    [InlineData(EvidenceGroup.Gender, ComparisonStatus.ProfileMissing, null, null)]
-    [InlineData(EvidenceGroup.Nationality, ComparisonStatus.Exact, null, true)]
-    [InlineData(EvidenceGroup.Nationality, ComparisonStatus.Conflict, null, false)]
-    [InlineData(EvidenceGroup.Nationality, ComparisonStatus.SubjectMissing, null, null)]
-    public void A_prerequisite_agrees_when_exact_disagrees_when_compared_otherwise_and_is_left_out_when_not_compared(
-        EvidenceGroup group, ComparisonStatus status, string? detail, bool? agrees)
-    {
-        var evidence = new Dictionary<EvidenceGroup, Evidence> { [group] = new(group, Direction.Prerequisite, status, Strength.None, detail) };
-        var pattern = FellegiSunter.Pattern(evidence);
-        if (agrees is not { } a)
-        {
-            Assert.Empty(pattern);
-            return;
-        }
-        Assert.Equal(a, pattern[group]);
-    }
 
     [Fact]
     public void A_score_sums_the_weights_of_every_group_compared()
@@ -166,115 +124,6 @@ public class RetrievalAndScoringTests
         Assert.Equal(-4.434, score.Total, 3);
     }
 
-    // Five groups, name included, drawn from known m, u and a match share of 0.1; EM recovers them from either start.
-    [Fact]
-    public void Em_over_five_groups_recovers_m_and_u_and_reaches_one_answer_from_two_starts()
-    {
-        var truth = new (EvidenceGroup Group, double M, double U)[]
-        {
-            (EvidenceGroup.Name, 0.8, 0.01), (EvidenceGroup.Gender, 0.95, 0.5), (EvidenceGroup.Nationality, 0.9, 0.1),
-            (EvidenceGroup.DateOfBirth, 0.9, 0.05), (EvidenceGroup.Document, 0.95, 0.01),
-        };
-        var random = new Random(20261120);
-        var patterns = Enumerable.Range(0, 5000).Select(i =>
-        {
-            var match = i % 10 == 0;
-            var p = new Dictionary<EvidenceGroup, bool>();
-            foreach (var (g, m, u) in truth)
-                if (g != EvidenceGroup.Document || random.NextDouble() < 0.5) // a document is on both sides for half the pairs
-                    p[g] = random.NextDouble() < (match ? m : u);
-            return (IReadOnlyDictionary<EvidenceGroup, bool>)p;
-        }).ToList();
-
-        var low = FellegiSunter.EstimateParameters(patterns, matchShare: 0.05);
-        var high = FellegiSunter.EstimateParameters(patterns, matchShare: 0.3);
-
-        // Tolerance: about three sampling standard errors (500 matches, 4,500 non-matches).
-        foreach (var estimate in new[] { low, high })
-        {
-            Assert.InRange(estimate.Iterations, 1, 199); // converged before the cap
-            Assert.Equal(0.1, estimate.MatchShare, 0.02);
-            foreach (var (g, m, u) in truth)
-            {
-                var e = Assert.Single(estimate.Groups, x => x.Group == g);
-                Assert.Equal(m, e.M, 0.06);
-                Assert.Equal(u, e.U, 0.025);
-            }
-        }
-        Assert.Equal(low.MatchShare, high.MatchShare, 1e-6);
-        foreach (var (l, h) in low.Groups.Zip(high.Groups))
-        {
-            Assert.Equal(l.Group, h.Group);
-            Assert.Equal(l.M, h.M, 1e-6);
-            Assert.Equal(l.U, h.U, 1e-6);
-        }
-    }
-
-    // Synthetic pairs drawn from known m, u and match share; EM recovers them without labels.
-    [Fact]
-    public void Em_recovers_m_u_and_the_match_share_from_unlabelled_patterns()
-    {
-        var truth = new (EvidenceGroup Group, double M, double U)[]
-            { (EvidenceGroup.DateOfBirth, 0.95, 0.02), (EvidenceGroup.Document, 0.9, 0.01), (EvidenceGroup.Employment, 0.7, 0.1) };
-        var random = new Random(42);
-        var patterns = Enumerable.Range(0, 4000).Select(i =>
-        {
-            var match = i % 10 == 0; // a share of 0.1
-            var p = new Dictionary<EvidenceGroup, bool>();
-            foreach (var (g, m, u) in truth)
-                if (g != EvidenceGroup.Document || random.NextDouble() < 0.5) // a document is on both sides for half the pairs
-                    p[g] = random.NextDouble() < (match ? m : u);
-            return (IReadOnlyDictionary<EvidenceGroup, bool>)p;
-        }).ToList();
-
-        var estimate = FellegiSunter.EstimateParameters(patterns);
-
-        Assert.Equal(0.1, estimate.MatchShare, 0.02);
-        foreach (var (g, m, u) in truth)
-        {
-            var e = Assert.Single(estimate.Groups, x => x.Group == g);
-            Assert.Equal(m, e.M, 0.06);
-            Assert.Equal(u, e.U, 0.02);
-        }
-        Assert.InRange(estimate.Iterations, 1, 199); // converged before the cap
-        Assert.True(FellegiSunter.Weight(truth.ToDictionary(t => t.Group, _ => true), estimate) > 0);
-        Assert.True(FellegiSunter.Weight(truth.ToDictionary(t => t.Group, _ => false), estimate) < 0);
-    }
-
-    [Fact]
-    public void Em_rejects_a_match_share_outside_zero_and_one()
-    {
-        Assert.Throws<ArgumentOutOfRangeException>(() => FellegiSunter.EstimateParameters([], matchShare: 0));
-        Assert.Throws<ArgumentOutOfRangeException>(() => FellegiSunter.EstimateParameters([], matchShare: 1));
-        Assert.Equal((0, 0.1, 0), (FellegiSunter.EstimateParameters([]).Groups.Count, FellegiSunter.EstimateParameters([]).MatchShare, FellegiSunter.EstimateParameters([]).Iterations));
-    }
-
-    [Fact]
-    public void A_group_without_parameters_weighs_nothing()
-    {
-        var estimate = new Estimate([new GroupParameters(EvidenceGroup.DateOfBirth, 0.9, 0.1)], 0.1, 1);
-        Assert.Equal(Math.Log2(9), FellegiSunter.Weight(new Dictionary<EvidenceGroup, bool> { [EvidenceGroup.DateOfBirth] = true, [EvidenceGroup.Address] = true }, estimate), 9);
-        Assert.Equal(Math.Log2(0.1 / 0.9), FellegiSunter.Weight(new Dictionary<EvidenceGroup, bool> { [EvidenceGroup.DateOfBirth] = false }, estimate), 9);
-    }
-
-    [Theory]
-    [InlineData(1.0, 2, 1.0, 0.75)]       // every match kept: the lowest match weight
-    [InlineData(0.6, 3, 2.0 / 3, 2.0 / 3)] // two of three matches
-    [InlineData(0.33, 5, 1.0 / 3, 1.0)]
-    public void The_threshold_is_the_highest_weight_that_keeps_the_recall(double minRecall, double weight, double recall, double precision)
-    {
-        var t = FellegiSunter.Calibrate([(5, true), (3, true), (1, false), (4, false), (2, true)], minRecall)!;
-        Assert.Equal((weight, recall, precision), (t.Weight, t.Recall, t.Precision));
-    }
-
-    [Fact]
-    public void Calibration_needs_a_labelled_match_and_a_recall_in_zero_to_one()
-    {
-        Assert.Null(FellegiSunter.Calibrate([(1, false)]));
-        Assert.Throws<ArgumentOutOfRangeException>(() => FellegiSunter.Calibrate([(1, true)], 0));
-        Assert.Throws<ArgumentOutOfRangeException>(() => FellegiSunter.Calibrate([(1, true)], 1.01));
-    }
-
     [Fact]
     public void Recall_at_k_counts_the_queries_whose_profile_is_in_the_first_k()
     {
@@ -283,26 +132,6 @@ public class RetrievalAndScoringTests
         Assert.Equal(1.0, Index.RecallAtK([("張文華先生", "2"), ("張文華先生", "3")], 2));
         Assert.Equal(0, Index.RecallAtK([], 5));
         Assert.Throws<ArgumentOutOfRangeException>(() => Index.RecallAtK([], 0));
-    }
-
-    private static readonly RiskPolicy SamplePolicy = new("risk-sample-unapproved", Approved: true,
-        new Dictionary<ListType, int> { [ListType.AdverseMedia] = 10, [ListType.Sanction] = 50 },
-        new Dictionary<string, int> { ["FRAUD"] = 5, ["TAX_EVASION"] = 5 },
-        new Dictionary<LegalStage, int> { [LegalStage.Indicted] = 10 },
-        MediumFrom: 15, HighFrom: 40);
-
-    [Fact]
-    public void Risk_is_scored_only_under_an_approved_policy_and_never_after_no_match()
-    {
-        var gc02 = TxtCaseReader.Read(GoldenCases.GoldenCaseTests.Folder("GC-02"));
-        Assert.Null(CaseAnalyzer.Analyze(gc02).Hits[0].Risk);                                   // no policy
-        Assert.Null(CaseAnalyzer.Analyze(gc02, SamplePolicy with { Approved = false }).Hits[0].Risk);
-
-        var risk = CaseAnalyzer.Analyze(gc02, SamplePolicy).Hits[0].Risk!;
-        Assert.Equal((20, RiskLevel.Medium), (risk.Score, risk.Level)); // ADVERSE_MEDIA 10 + FRAUD 5 + TAX_EVASION 5; ALLEGED adds nothing
-
-        var gc01 = CaseAnalyzer.Analyze(TxtCaseReader.Read(GoldenCases.GoldenCaseTests.Folder("GC-01")), SamplePolicy);
-        Assert.All(gc01.Hits, h => Assert.Null(h.Risk)); // identity NO_MATCH
     }
 
     private static ScreenedSubject Company(string taxId) =>

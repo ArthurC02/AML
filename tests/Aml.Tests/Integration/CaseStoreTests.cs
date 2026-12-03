@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Aml.Core.Cases;
 using Aml.Core.Screening;
-using Aml.Infra.Persistence;
 using Aml.Infra.Persistence.Repositories;
 using Dapper;
 using Microsoft.Data.Sqlite;

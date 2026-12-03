@@ -183,7 +183,7 @@ public class PublishedDateTests
     [Fact]
     public void A_paragraph_right_under_the_body_is_read_as_the_main_text()
     {
-        // The grandparent of a paragraph under <body> is <html>, which has no counts: MainText.Best once threw here.
+        // The grandparent of a paragraph under <body> is <html>, which has no counts: MainText.Best must not throw on it.
         var page = MainText.FromHtml($"<html><body><p>{Article}</p></body></html>");
 
         Assert.Equal(Article, page.Text);

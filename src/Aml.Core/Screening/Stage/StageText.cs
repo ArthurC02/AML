@@ -57,7 +57,7 @@ public static class StageText
     /// <summary>One of the commonest Taiwanese surnames (the stage rules' list), for readers outside Core.</summary>
     public static bool IsCommonSurname(char c) => StageGlossary.CommonSurnames.Contains(c, StringComparison.Ordinal);
 
-    // ponytail: the first 100 names, as in StatedAgeCheck: every sentence and clause is searched for each name.
+    // ponytail: the first 100 names, as in StatedAges: every sentence and clause is searched for each name.
     internal static bool MentionsAnyName(string sentence, IReadOnlyList<string> names) =>
         names.Take(StageGlossary.MaxNames).Any(n => n.Length > 1 && sentence.Contains(n, StringComparison.OrdinalIgnoreCase));
 

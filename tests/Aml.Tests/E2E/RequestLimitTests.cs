@@ -1,7 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using Microsoft.AspNetCore.Hosting;
 
 namespace Aml.Tests.E2E;
 
@@ -15,8 +14,10 @@ public sealed class RequestLimitTests
     {
         var ct = TestContext.Current.CancellationToken;
         await using var host = new ApiHost();
-        await using var api = host.WithWebHostBuilder(b => b.UseSetting("Api:MaxRequestBytes", "1024"));
-        api.UseKestrel(0);
+        // A dynamic port by the urls setting: UseKestrel(0) on this derived factory still bound Kestrel's default
+        // localhost:5000, which a concurrent run (or any other process) may hold.
+        await using var api = host.WithWebHostBuilder(b => b.UseSetting("Api:MaxRequestBytes", "1024").UseSetting("urls", "http://127.0.0.1:0"));
+        api.UseKestrel();
         api.StartServer();
         using var client = api.CreateClient();
 

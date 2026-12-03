@@ -225,11 +225,6 @@ public sealed record FellegiSunterParameters
 /// </summary>
 public static class FellegiSunter
 {
-    private const double InitialM = 0.9;
-    private const double InitialU = 0.1;
-    private const double ProbabilityMargin = 1e-6;
-    private const double RoundingSlack = 1e-9;
-
     private static readonly string[] SupportStrengths = ["SUPPORT_LOW", "SUPPORT_MEDIUM", "SUPPORT_HIGH", "SUPPORT_UNIQUE"];
 
     private static readonly EvidenceGroup[] SupportGroups =
@@ -289,8 +284,8 @@ public static class FellegiSunter
 
     /// <summary>
     /// The share of the population carrying the agreeing name, from the customer's nationality's name statistics: the
-    /// estimated namesakes (at least one) over the population the tables count, for the most common agreeing name, with
-    /// its source NAME_STATISTICS:&lt;country&gt;. Null where the direct name and birth match's statistics do not apply (the
+    /// largest namesake estimate among the agreeing names (at least one) over the population the tables count, with its
+    /// source NAME_STATISTICS:&lt;country&gt;. Null where the direct name and birth match's statistics do not apply (the
     /// customer's one nationality has none or the Profile lacks it, no agreeing name of the counted form, no gender, a name
     /// that cannot be read). The match weight uses it as NAME:EXACT's u.
     /// </summary>
@@ -345,7 +340,8 @@ public static class FellegiSunter
         var level = e.Group switch
         {
             EvidenceGroup.Name => NameLevel(e, nameDistance, (parameters ?? FellegiSunterParameters.Default).NearNameEditDistance),
-            EvidenceGroup.Gender or EvidenceGroup.Nationality => Agrees(e) switch { true => "EXACT", false => "DIFFERENT", _ => null },
+            // Prerequisites compared as EXACT or CONFLICT; missing on either side gives no term.
+            EvidenceGroup.Gender or EvidenceGroup.Nationality => e.Status switch { ComparisonStatus.Exact => "EXACT", ComparisonStatus.Conflict => "DIFFERENT", _ => null },
             // A DOB conflict is the gate's, and calendar-pattern or scattered DOBs are uncertain: no term.
             EvidenceGroup.DateOfBirth when e.IsSupport => e.Detail == ReasonCodes.DobAgreesWithinTolerance ? "WITHIN_TOLERANCE"
                 : e.Strength switch { Strength.High => "DAY", Strength.Medium => "MONTH", Strength.Low => "YEAR", _ => null },
@@ -369,121 +365,4 @@ public static class FellegiSunter
 
     // A difference of logs, not the log of a quotient: finite for every m and u in (0, 1), the smallest subnormal included.
     private static double AgreementWeight(double m, double u) => Math.Log2(m) - Math.Log2(u);
-
-    private static double DisagreementWeight(double m, double u) => Math.Log2((1 - m) / (1 - u));
-
-    /// <summary>
-    /// One pair's binary agreement pattern, for the EM estimate below. Support agrees, conflict disagrees. A hit prerequisite
-    /// agrees when EXACT and disagrees when CONFLICT or PARTIAL (a PARTIAL name across scripts was not compared).
-    /// Everything else, missing on either side included, is left out.
-    /// ponytail: binary agreement; the levels above are what the analysis weighs, estimate them once a tool does.
-    /// </summary>
-    public static IReadOnlyDictionary<EvidenceGroup, bool> Pattern(IReadOnlyDictionary<EvidenceGroup, Evidence> evidence) =>
-        evidence.Values.Select(e => (e.Group, Agrees: Agrees(e))).Where(x => x.Agrees is not null)
-            .ToDictionary(x => x.Group, x => x.Agrees!.Value);
-
-    private static bool? Agrees(Evidence e) => e.Direction switch
-    {
-        Direction.Support => true,
-        Direction.Conflict => false,
-        Direction.Prerequisite => e.Status switch
-        {
-            ComparisonStatus.Exact => true,
-            ComparisonStatus.Conflict => false,
-            ComparisonStatus.Partial when e.Detail != NameComparison.NotComparableCrossScript => false,
-            _ => null,
-        },
-        _ => null,
-    };
-
-    /// <summary>
-    /// Expectation-maximization over unlabelled agreement patterns (Fellegi-Sunter with conditional independence; a group
-    /// missing from a pattern is left out of that pair's likelihood). Returns m and u per group and the match share.
-    /// ponytail: one latent class, no interactions between groups; fit a log-linear model if groups prove dependent.
-    /// </summary>
-    public static Estimate EstimateParameters(IReadOnlyList<IReadOnlyDictionary<EvidenceGroup, bool>> patterns,
-        double matchShare = 0.1, int maxIterations = 200, double tolerance = 1e-9)
-    {
-        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(matchShare, 0);
-        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(matchShare, 1);
-        if (patterns.Count == 0) return new Estimate([], matchShare, 0);
-        var groups = patterns.SelectMany(p => p.Keys).Distinct().Order().ToList();
-        var m = groups.ToDictionary(g => g, _ => InitialM);
-        var u = groups.ToDictionary(g => g, _ => InitialU);
-        var share = matchShare;
-        var iterations = 0;
-        for (; iterations < maxIterations; iterations++)
-        {
-            var posteriors = MatchPosteriors(patterns, m, u, share);
-            var change = Math.Abs(posteriors.Average() - share);
-            share = KeepLogFinite(posteriors.Average());
-            foreach (var g in groups)
-            {
-                var (newM, newU) = Reestimate(g, patterns, posteriors, m[g], u[g]);
-                change = Math.Max(change, Math.Max(Math.Abs(newM - m[g]), Math.Abs(newU - u[g])));
-                (m[g], u[g]) = (newM, newU);
-            }
-            if (change < tolerance) { iterations++; break; }
-        }
-        return new Estimate(groups.Select(g => new GroupParameters(g, m[g], u[g])).ToList(), share, iterations);
-    }
-
-    private static List<double> MatchPosteriors(IReadOnlyList<IReadOnlyDictionary<EvidenceGroup, bool>> patterns,
-        Dictionary<EvidenceGroup, double> m, Dictionary<EvidenceGroup, double> u, double share) =>
-        patterns.Select(x =>
-        {
-            double logMatch = Math.Log(share), logNonMatch = Math.Log(1 - share);
-            foreach (var (g, agrees) in x)
-            {
-                logMatch += Math.Log(agrees ? m[g] : 1 - m[g]);
-                logNonMatch += Math.Log(agrees ? u[g] : 1 - u[g]);
-            }
-            return 1 / (1 + Math.Exp(logNonMatch - logMatch));
-        }).ToList();
-
-    private static (double M, double U) Reestimate(EvidenceGroup g, IReadOnlyList<IReadOnlyDictionary<EvidenceGroup, bool>> patterns,
-        List<double> posteriors, double previousM, double previousU)
-    {
-        double matchAgree = 0, matchSeen = 0, nonMatchAgree = 0, nonMatchSeen = 0;
-        for (var i = 0; i < patterns.Count; i++)
-            if (patterns[i].TryGetValue(g, out var agrees))
-            {
-                matchSeen += posteriors[i];
-                nonMatchSeen += 1 - posteriors[i];
-                if (agrees) { matchAgree += posteriors[i]; nonMatchAgree += 1 - posteriors[i]; }
-            }
-        return (KeepLogFinite(matchSeen > 0 ? matchAgree / matchSeen : previousM),
-            KeepLogFinite(nonMatchSeen > 0 ? nonMatchAgree / nonMatchSeen : previousU));
-    }
-
-    private static double KeepLogFinite(double probability) => Math.Clamp(probability, ProbabilityMargin, 1 - ProbabilityMargin);
-
-    /// <summary>Total weight of a pattern under estimated parameters; a group without parameters weighs nothing.</summary>
-    public static double Weight(IReadOnlyDictionary<EvidenceGroup, bool> pattern, Estimate estimate) =>
-        pattern.Sum(x => estimate.Groups.FirstOrDefault(g => g.Group == x.Key) is { } g
-            ? x.Value ? AgreementWeight(g.M, g.U) : DisagreementWeight(g.M, g.U)
-            : 0);
-
-    /// <summary>
-    /// The highest weight threshold that keeps at least <paramref name="minRecall"/> of the labelled matches at or above it,
-    /// with the recall and precision it gives on the labelled pairs. Null without a labelled match.
-    /// </summary>
-    public static Threshold? Calibrate(IReadOnlyList<(double Weight, bool IsMatch)> labelled, double minRecall = 1.0)
-    {
-        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(minRecall, 0);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(minRecall, 1);
-        var matches = labelled.Where(x => x.IsMatch).Select(x => x.Weight).OrderDescending().ToList();
-        if (matches.Count == 0) return null;
-        var matchesToKeep = (int)Math.Ceiling(minRecall * matches.Count - RoundingSlack);
-        var threshold = matches[matchesToKeep - 1];
-        var above = labelled.Where(x => x.Weight >= threshold).ToList();
-        return new Threshold(threshold, (double)matches.Count(w => w >= threshold) / matches.Count, (double)above.Count(x => x.IsMatch) / above.Count);
-    }
 }
-
-public sealed record GroupParameters(EvidenceGroup Group, double M, double U);
-
-/// <summary>EM result: m and u per group, the estimated match share and the iterations run.</summary>
-public sealed record Estimate(IReadOnlyList<GroupParameters> Groups, double MatchShare, int Iterations);
-
-public sealed record Threshold(double Weight, double Recall, double Precision);

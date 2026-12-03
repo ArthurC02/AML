@@ -185,17 +185,6 @@ public class WebTextTests
         Assert.Equal("標題\n內文", PdfText.Unwrap("標題\n內文"));
     }
 
-    [Fact]
-    public void A_sites_template_lines_are_dropped_and_its_documents_kept()
-    {
-        var docs = Enumerable.Range(1, 10).Select(i =>
-            $"臺灣某某地方檢察署新聞稿\n發稿日期：115年11月{i}日\n聯絡電話：02-1234-5678\n這是第{"一二三四五六七八九十"[i - 1]}則新聞的內文。\n另一行內文{new string('甲', i)}").ToList();
-        var stripped = RepeatedLines.WithoutSiteTemplate(docs);
-        Assert.Equal("這是第三則新聞的內文。\n另一行內文甲甲甲", stripped[2]);
-        // Two documents sharing a line are not a template.
-        Assert.Equal(["共同一行\n甲", "共同一行\n乙"], RepeatedLines.WithoutSiteTemplate(["共同一行\n甲", "共同一行\n乙"]));
-    }
-
     [Theory]
     [InlineData("/private/a", false)]
     [InlineData("/private/public/a", true)]

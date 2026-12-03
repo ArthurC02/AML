@@ -52,7 +52,7 @@ public class CaseReaderTests
     private static string Text(string gc, string file) => File.ReadAllText(Path.Combine(GoldenCaseTests.Folder(gc), file)).ReplaceLineEndings("\n");
 
     private static ComparisonRow Nationality(CaseInput input) =>
-        ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input)).Hits[0].Comparison.Single(r => r.Field == "國籍／所在地國家");
+        ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, TestDates.AsOf)).Hits[0].Comparison.Single(r => r.Field == "國籍／所在地國家");
 
     // Countries.
 
@@ -120,7 +120,7 @@ public class CaseReaderTests
     {
         var input = Read("GC-11", [(Case, Gc11Row1, Gc11Row1.Replace("90000011", "９０００００１１", StringComparison.Ordinal))]);
         Assert.All(input.Rows, r => Assert.Equal("90000011", r.ProfileId));
-        Assert.Empty(CaseAnalyzer.Analyze(input).NotEvaluatedProfiles);
+        Assert.Empty(CaseAnalyzer.Analyze(input, TestDates.AsOf).NotEvaluatedProfiles);
     }
 
     [Fact]
@@ -357,7 +357,7 @@ public class CaseReaderTests
         var p = input.Profiles["90000011"];
         Assert.Contains("UNPARSEABLE:Date of Death", p.Findings);
         Assert.Null(p.DateOfDeath);
-        Assert.Single(CaseAnalyzer.Analyze(input).Hits);
+        Assert.Single(CaseAnalyzer.Analyze(input, TestDates.AsOf).Hits);
 
         var shortCountry = Read("GC-11", [(Profile11, "3\tResident of\tTaiwan", "3\tResident of")]).Profiles["90000011"];
         Assert.Contains("UNPARSEABLE:國家資料", shortCountry.Findings);
@@ -550,7 +550,7 @@ public class CaseReaderTests
     [InlineData("Date of Birth", "1950-01-01 ?", "", "UNPARSEABLE:Date of Birth")]
     [InlineData("Date of Birth", "1900-01-01", "", "UNPARSEABLE:Date of Birth")]
     [InlineData("Date of Birth", "1900-00-00", "", "UNPARSEABLE:Date of Birth")]
-    [InlineData("Date of Birth", "1970-01-01", "1970-01-01", "")]   // a real date (h064 ruling 2)
+    [InlineData("Date of Birth", "1970-01-01", "1970-01-01", "")]   // a real date
     [InlineData("Date of Birth", "1899-12-00", "", "UNPARSEABLE:Date of Birth")]
     [InlineData("Date of Birth", "1980-05-20 1980-05-20", "1980-05-20", "")]   // the same date twice is one date
     [InlineData("Date of Birth", "民國0年1月1日", "", "UNPARSEABLE:Date of Birth")]

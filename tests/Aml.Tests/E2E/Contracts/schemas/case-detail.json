@@ -1,5 +1,5 @@
 {
-  "$id": "aml:CaseDetail:v12",
+  "$id": "aml:CaseDetail:v13",
   "type": [
     "object",
     "null"
@@ -701,7 +701,7 @@
                         "default": null
                       },
                       "notes": {
-                        "description": "名單的英文附註（Watchlist ProfileNotes），依原文保存並依標籤分段；只讀其中名單人物事件的日期，作身分的年齡提示（AGE_IMPLAUSIBLE_AT_DOCUMENT，不自動判定），以及為名單人物所載的出生日期，作硬衝突（NOTES_BIRTH_DATE_CONFLICT，相差逾 2 年時排除身分）；其餘不參與判斷。沒有附註時為 null",
+                        "description": "名單的英文附註（Watchlist ProfileNotes），依原文保存並依標籤分段；只讀其中名單人物事件的日期，作身分的年齡提示（AGE_IMPLAUSIBLE_AT_DOCUMENT，不自動判定），以及為名單人物所載的出生日期，作覆核提示（NOTES_BIRTH_DATE_CONFLICT，相差逾 2 年時提示並阻止證件直接相符，不自動判定）；其餘不參與判斷。沒有附註時為 null",
                         "type": [
                           "object",
                           "null"
@@ -1303,52 +1303,6 @@
                       "reasonCodes",
                       "pendingChecks"
                     ]
-                  },
-                  "risk": {
-                    "description": "AML 風險評分；沒有核准的政策時為 null",
-                    "type": [
-                      "object",
-                      "null"
-                    ],
-                    "properties": {
-                      "policyVersion": {
-                        "description": "風險政策版本",
-                        "type": "string"
-                      },
-                      "score": {
-                        "description": "分數",
-                        "type": [
-                          "string",
-                          "integer"
-                        ],
-                        "pattern": "^-?(?:0|[1-9]\\d*)$"
-                      },
-                      "level": {
-                        "description": "風險等級",
-                        "enum": [
-                          "LOW",
-                          "MEDIUM",
-                          "HIGH"
-                        ]
-                      },
-                      "contributions": {
-                        "description": "分數組成",
-                        "type": "array",
-                        "items": {
-                          "type": [
-                            "string",
-                            "null"
-                          ]
-                        }
-                      }
-                    },
-                    "required": [
-                      "policyVersion",
-                      "score",
-                      "level",
-                      "contributions"
-                    ],
-                    "default": null
                   }
                 },
                 "required": [

@@ -10,10 +10,12 @@ Outputs (DIR):
   ner-<split>.jsonl     {"doc","text","spans":[[start,end,label],...]}  person/org mentions with their role
   ev-<split>.jsonl      {"doc","mention","sentence","labels":[...]}     one row per (person, sentence)
 """
-import argparse, glob, json, os, random, re, sys, unicodedata
+import argparse, glob, json, os, random, re, sys
 from collections import Counter
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+here = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [here, os.path.dirname(here)]
+from label_text import event_label, normalise, occurrences
 
 # Each round is split on its own, so adding a round leaves the earlier splits (and their test set) unchanged.
 ROUNDS = [("v3", "v4"), ("v5",)]
@@ -26,22 +28,6 @@ def raw_text(doc):
     if doc.startswith("npa-"): return open(paths.NEWS + doc + ".main.txt", encoding="utf-8-sig").read()
     p = paths.PR + doc + ".para.txt"
     return open(p if os.path.exists(p) else paths.PR + doc + ".main.txt", encoding="utf-8-sig").read()
-
-
-def normalise(s):
-    """NFKC per character, kept one to one so offsets stay valid (CJK compatibility ideographs, full-width forms)."""
-    out = []
-    for c in s:
-        n = unicodedata.normalize("NFKC", c)
-        out.append(n if len(n) == 1 else c)
-    return "".join(out)
-
-
-def occurrences(text, s):
-    i = text.find(s)
-    while i >= 0 and s:
-        yield i, i + len(s)
-        i = text.find(s, i + 1)
 
 
 def event_rows(raw, sentence, trigger, pid, rows):
@@ -67,11 +53,6 @@ def add_whole_questions(rows, suspects, fullname, start, end, sentence, names_su
     for person in suspects:
         rows.setdefault((person, start), {"mention": fullname[person], "span": (start, end), "labels": set(),
                                           "wide": len(suspects) > 5, "group": group, "caseonly": names_suspect and not group})
-
-
-def event_label(e):
-    lab = e["type"] if e["certainty"] == "Stated" else f'{e["type"]}-{e["certainty"]}'
-    return lab
 
 
 def label_event_rows(raw, rows, events, stats):

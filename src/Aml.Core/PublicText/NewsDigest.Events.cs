@@ -13,7 +13,9 @@ public static partial class NewsDigests
 
     // Linear in the text: each sentence's and clause's slots are read once, each trigger finds its actor by a binary search
     // over the mentions (sorted by place), and at most MaxTriggers keywords are looked at in all.
-    private static List<NewsEvent> Events(string text, string blanked, List<Mention> mentions, Dictionary<string, string> shownAs, PartialDate? published)
+    /// <param name="latestYear">The latest year a written date may have (see <see cref="ResolveDate"/>).</param>
+    private static List<NewsEvent> Events(string text, string blanked, List<Mention> mentions, Dictionary<string, string> shownAs, PartialDate? published,
+        int? latestYear)
     {
         var events = new List<NewsEvent>();
         var triggers = 0;
@@ -38,8 +40,8 @@ public static partial class NewsDigests
                 if (found.Count == 0) continue;
                 var modalEnd = StageText.FirstModalEnd(clause);
                 var pronoun = Pronoun().IsMatch(clause);
-                var clauseSlots = Slots.Of(Head(text.Substring(c, cl)), published, withOffences: false);
-                sentenceSlots ??= Slots.Of(Head(sentence), published, withOffences: true);
+                var clauseSlots = Slots.Of(Head(text.Substring(c, cl)), published, latestYear, withOffences: false);
+                sentenceSlots ??= Slots.Of(Head(sentence), published, latestYear, withOffences: true);
                 var end = 0;
                 foreach (var (type, m) in found)
                 {
@@ -211,14 +213,14 @@ public static partial class NewsDigests
     private sealed record Slots(string? Date, PartialDate? DateValue, string? Agency, string? Amount, string? Penalty, string? RequestedPenalty,
         bool Final, IReadOnlyList<string> Offences, IReadOnlyList<string> Categories)
     {
-        public static Slots Of(string text, PartialDate? published, bool withOffences)
+        public static Slots Of(string text, PartialDate? published, int? latestYear, bool withOffences)
         {
             var date = DatePattern().Matches(text).Take(MaxDates).FirstOrDefault(m => !IsTerm(text, m))?.Value;
             // 求處有期徒刑10年 is the prosecutor's request, not the sentence.
             var sentenced = RequestedPenaltyPattern().Replace(text, m => new string('　', m.Length));
             var penalties = PenaltyPattern().Matches(sentenced).Take(5).Select(Years).Distinct(StringComparer.Ordinal).ToList();
             var offences = withOffences ? NewsDigests.Offences(text) : [];
-            return new(date, ResolveDate(date, published), Value(AgencyPattern().Match(text)), Value(AmountPattern().Match(text)),
+            return new(date, ResolveDate(date, published, latestYear), Value(AgencyPattern().Match(text)), Value(AmountPattern().Match(text)),
                 penalties.Count > 0 ? string.Join("，", penalties) : null,
                 RequestedPenaltyPattern().Match(text) is { Success: true } r ? Years(r) : null,
                 FinalPattern().IsMatch(text) && !NotFinalPattern().IsMatch(text),
@@ -246,6 +248,7 @@ public static partial class NewsDigests
     // Longest first, and a shorter word inside a longer one found (吸金 in 違法吸金) is not counted again.
     private static List<(string Word, string? Category)> Offences(string sentence)
     {
+        sentence = WithoutInnocentCompounds(sentence);
         var found = new List<(int At, string Word, string? Category)>();
         var covered = new bool[sentence.Length];
         foreach (var (word, category) in OffenceWords)
@@ -258,9 +261,21 @@ public static partial class NewsDigests
         return found.OrderBy(f => f.At).Take(MaxOffences).Select(f => (f.Word, f.Category)).ToList();
     }
 
+    // Everyday words that hold an offence word but are no offence (圖利 in 企圖利用, 車手 in 自行車手). Both readers of
+    // OffenceWords match it on the text with these blanked out, same length, so places in the text stay where they were.
+    private static readonly string[] InnocentCompounds = ["企圖利用", "意圖利用", "自行車手", "賽車手", "情緒勒索", "道德綁架"];
+
+    internal static string WithoutInnocentCompounds(string text)
+    {
+        foreach (var phrase in InnocentCompounds)
+            if (text.Contains(phrase, StringComparison.Ordinal)) text = text.Replace(phrase, new string('　', phrase.Length), StringComparison.Ordinal);
+        return text;
+    }
+
     // Offence words and the risk category each falls in: the FATF designated categories of offences and the predicate
-    // offences of 洗錢防制法第 3 條, as RISK_CATEGORY codes; null for an offence that is no predicate by itself.
-    private static readonly (string Word, string? Category)[] OffenceWords = new (string, string?)[]
+    // offences of 洗錢防制法第 3 條, as RISK_CATEGORY codes; null for an offence that is no predicate by itself. Article 22 ②
+    // reads its predicate offences from the same table (PredicateOffences), so a digest event and the relevance agree.
+    internal static readonly (string Word, string? Category)[] OffenceWords = new (string, string?)[]
     {
         ("違反證券交易法", "MARKET_ABUSE"), ("違反期貨交易法", "MARKET_ABUSE"), ("操縱股價", "MARKET_ABUSE"), ("內線交易", "MARKET_ABUSE"), ("炒股", "MARKET_ABUSE"),
         ("違反洗錢防制法", "MONEY_LAUNDERING"), ("洗錢", "MONEY_LAUNDERING"),
@@ -276,26 +291,28 @@ public static partial class NewsDigests
         ("走私", "SMUGGLING"), ("人口販運", "HUMAN_TRAFFICKING"), ("偷渡", "HUMAN_TRAFFICKING"), ("組織犯罪", "ORGANISED_CRIME"),
         ("資恐", "TERRORISM"), ("恐怖攻擊", "TERRORISM"), ("恐怖組織", "TERRORISM"),
         ("違反槍砲", "ARMS_TRAFFICKING"), ("槍械", "ARMS_TRAFFICKING"),
-        ("擄人勒贖", "VIOLENT_CRIME"), ("妨害自由", "VIOLENT_CRIME"), ("綁架", "VIOLENT_CRIME"), ("殺人", "VIOLENT_CRIME"), ("強盜", "VIOLENT_CRIME"),
-        ("竊盜", "THEFT"), ("搶奪", "THEFT"), ("贓物", "THEFT"), ("恐嚇", "EXTORTION"), ("勒索", "EXTORTION"),
+        ("擄人勒贖", "VIOLENT_CRIME"), ("綁架", "VIOLENT_CRIME"), ("殺人", "VIOLENT_CRIME"), ("強盜", "VIOLENT_CRIME"),
+        ("竊盜", "THEFT"), ("搶奪", "THEFT"), ("贓物", "THEFT"), ("恐嚇取財", "EXTORTION"), ("恐嚇得利", "EXTORTION"), ("勒索", "EXTORTION"),
         ("妨害性自主", "SEXUAL_OFFENCE"), ("性剝削", "SEXUAL_OFFENCE"),
         ("盜採", "ENVIRONMENTAL_CRIME"), ("非法傾倒", "ENVIRONMENTAL_CRIME"), ("違反公司法", "CORPORATE_CRIME"),
-        ("公共危險", null), ("賭博", null), ("傷害", null),
+        ("公共危險", null), ("賭博", null), ("傷害", null), ("恐嚇", null), ("妨害自由", null),
     }.OrderByDescending(w => w.Item1.Length).ToArray();
 
     // The date written, resolved against the publication date (TimeML's document creation time; HeidelTime's news
     // strategy): 民國 and two or three digit years add 1911; 昨（6）日, 6日 and 5月6日 take the latest such day not after
     // publication; 昨天, 前天, 去年, 上月 count back from it. 日前 and 上週 name no day and stay unresolved.
-    private static PartialDate? ResolveDate(string? raw, PartialDate? published)
+    // A written year more than one after latestYear (the publication year, else the analysis date's) is taken as misread.
+    // With neither there is nothing to bound it by, so the year is taken as written: the wall clock would make the same
+    // text read differently by the day it is run.
+    private static PartialDate? ResolveDate(string? raw, PartialDate? published, int? latestYear)
     {
         if (raw is null) return null;
         var t = CjkText.HalfWidth(raw).Replace('（', '(').Replace('）', ')');
         if (AbsoluteDate().Match(t) is { Success: true } a)
         {
             var year = Number(a.Groups["y"]);
-            var latest = published?.Year ?? DateTime.UtcNow.Year;
             if (a.Groups["roc"].Success || year < 1000) year += 1911;
-            return year <= latest + 1 ? Day(year, Number(a.Groups["m"]), a.Groups["d"].Success ? Number(a.Groups["d"]) : null) : null;
+            return latestYear is not { } latest || year <= latest + 1 ? Day(year, Number(a.Groups["m"]), a.Groups["d"].Success ? Number(a.Groups["d"]) : null) : null;
         }
         if (published is not { } p) return null;
         if (MonthDay().Match(t) is { Success: true } md)
@@ -336,8 +353,9 @@ public static partial class NewsDigests
 
         static int Number(Group g) => int.Parse(g.Value, NumberStyles.None, CultureInfo.InvariantCulture);
 
+        // A year a date cannot hold (民國9999年 is 11910) is no date.
         static PartialDate? Day(int year, int month, int? day) =>
-            month is < 1 or > 12 || year < 1800 ? null
+            month is < 1 or > 12 || year is < 1800 or > 9999 ? null
             : day is null ? new PartialDate(year, month)
             : day >= 1 && day <= DateTime.DaysInMonth(year, month) ? new PartialDate(year, month, day) : null;
     }

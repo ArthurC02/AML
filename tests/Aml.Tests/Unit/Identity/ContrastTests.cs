@@ -1,4 +1,3 @@
-using Aml.Core.Cases;
 using Aml.Core.Identity;
 using Aml.Core.Shared;
 using Aml.Core.Subjects;
@@ -62,7 +61,7 @@ public class ContrastTests
     public void An_agreeing_document_is_row_2_where_the_direct_match_would_not_hold(string why)
     {
         var (s, p) = why == "model-read person"
-            ? (Subject(), Profile() with { Findings = [PageCandidates.ModelRead] })
+            ? (Subject(), Profile() with { Findings = [Findings.ModelRead] })
             : (Subject() with { AccountOpenedOn = new PartialDate(2020, 1, 1) }, Profile() with { DateOfDeath = new PartialDate(2010, 1, 1) });
         var r = IdentityDecisionPolicy.Decide(s, p);
         Assert.Equal(6, r.Stage3Row);

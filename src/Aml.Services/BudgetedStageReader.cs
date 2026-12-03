@@ -8,7 +8,7 @@ namespace Aml.Services;
 /// A stage reader whose calls take a timeout (the language model), with one budget for all its calls in one analysis of a
 /// Case or one reading of a received page (watchlist-and-adverse-information.md#three-readers, docs/decisions.md#sources-and-list-types). <see cref="StageReadAhead"/>
 /// (for CaseService and PageService) takes <see cref="ForAnalysis"/> at the start of each analysis or page reading, or, with
-/// <paramref name="readAsync"/>, <see cref="ReadAheadAsync"/> before it; there a call gets the
+/// <paramref name="readAsync"/>, <see cref="ReadAheadSessionAsync"/> before it; there a call gets the
 /// timeout or what is left of the budget, whichever is less, and with less than <see cref="MinCall"/> left the model is not
 /// asked: it throws <see cref="StageBudgetSpentException"/>, which the vote takes as a missing answer (STAGE_READER_NO_ANSWER)
 /// and the host logs by its type name. So a slow model costs a Case its answers, never its revision.
@@ -24,7 +24,7 @@ public sealed class BudgetedStageReader(string name, Func<string, IReadOnlyList<
 
     public string Name => name;
 
-    /// <summary>Whether <see cref="ReadAheadAsync"/> can await the model's calls.</summary>
+    /// <summary>Whether <see cref="ReadAheadSessionAsync"/> can await the model's calls.</summary>
     public bool ReadsAsync => readAsync is not null;
 
     internal bool Revisits => ReadsAsync && secondLook is not null;
@@ -37,18 +37,14 @@ public sealed class BudgetedStageReader(string name, Func<string, IReadOnlyList<
 
     /// <summary>
     /// Asks the model each of one analysis's <paramref name="questions"/>, in order and awaited, under the budget and limits
-    /// of <see cref="ForAnalysis"/>, and returns the reader that analysis reads: it gives each question the answer read here,
-    /// once; a failure, or a question not asked here, is a missing answer (null), never a call. A cancelled
-    /// <paramref name="ct"/> throws and no further call starts.
+    /// of <see cref="ForAnalysis"/>. The session's answers (<c>Answers.Replay()</c>) are the reader that analysis reads: it
+    /// gives each question the answer read here, once; a failure, or a question not asked here, is a missing answer (null),
+    /// never a call. A cancelled <paramref name="ct"/> throws and no further call starts.
     /// </summary>
     /// <param name="observe">Wraps each call, given the reader's name and <paramref name="ct"/> (the host logs a missing
     /// answer); it must return what the call returns or rethrow.</param>
-    public async Task<IStageReader> ReadAheadAsync(IReadOnlyList<(string Text, IReadOnlyList<string> Names)> questions, TimeProvider clock,
-        Func<string, Func<Task<StageAnswer?>>, CancellationToken, Task<StageAnswer?>>? observe, CancellationToken ct) =>
-        (await ReadAheadSessionAsync(questions, clock, observe, ct).ConfigureAwait(false)).Answers.Replay();
-
     internal async Task<ReadAheadSession> ReadAheadSessionAsync(IReadOnlyList<(string Text, IReadOnlyList<string> Names)> questions, TimeProvider clock,
-        Func<string, Func<Task<StageAnswer?>>, CancellationToken, Task<StageAnswer?>>? observe, CancellationToken ct)
+        StageCallObserver? observe, CancellationToken ct)
     {
         var spending = new Spending(name, read, timeout, budget, clock);
         var answers = new StageAnswers(name);

@@ -24,7 +24,7 @@ public class GoldenCaseTests
     private static (CaseInput Input, CaseAnalysis Analysis) Run(string gc)
     {
         var input = TxtCaseReader.Read(Folder(gc));
-        return (input, CaseAnalyzer.Analyze(input));
+        return (input, CaseAnalyzer.Analyze(input, TestDates.AsOf));
     }
 
     private static void AssertEvidence(IdentityResult r, EvidenceGroup g, ComparisonStatus expected) =>
@@ -53,8 +53,8 @@ public class GoldenCaseTests
             Assert.Equal(["FINANCIAL_CRIME"], c.RiskCategories);
         }
         var dob = input.Subject.DateOfBirth!.Value;
-        Assert.Equal(5, HardConflictGate.MaxAgeAt(dob, new PartialDate(1990, 7)));
-        Assert.Equal(6, HardConflictGate.MaxAgeAt(dob, new PartialDate(1991, 3)));
+        Assert.Equal(5, dob.MaxAgeAt(new PartialDate(1990, 7)));
+        Assert.Equal(6, dob.MaxAgeAt(new PartialDate(1991, 3)));
     }
 
     [Fact]

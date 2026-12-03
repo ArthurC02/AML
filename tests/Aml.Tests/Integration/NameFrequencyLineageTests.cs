@@ -66,7 +66,7 @@ public sealed class NameFrequencyLineageTests : ServiceTestBase
     {
         var ct = TestContext.Current.CancellationToken;
         var old = await _caseService.CreateAsync("s", "evt-old", Input(), ct);
-        // The database as scripts 0001 to 0003 leave it: without the column and without 0004 in the journal.
+        // The database without script 0004: without its column and without 0004 in the journal.
         await using (var db = await _db.OpenAsync(ct))
         {
             await db.ExecuteAsync("ALTER TABLE analysis_lineage DROP COLUMN name_frequency_json");

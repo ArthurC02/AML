@@ -143,7 +143,7 @@ public class NewsStatedCheckTests
         Assert.Equal(band, score.Band);
     }
 
-    // Numbers that are not ages (h064 ruling 1): a bare number after the name, or an age outside 1 to 120, is no stated age.
+    // Numbers that are not ages: a bare number after the name, or an age outside 1 to 120, is no stated age.
     // The page then holds no comparable value: nothing concludes, never NO_MATCH (row 6). Published 2026-01-10, the
     // customer is 45.
     [Theory]

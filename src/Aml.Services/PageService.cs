@@ -4,6 +4,7 @@ using Aml.Core.Cases;
 using Aml.Core.Codes;
 using Aml.Core.Pages;
 using Aml.Core.Ports;
+using Aml.Core.Shared;
 
 namespace Aml.Services;
 
@@ -34,8 +35,8 @@ public sealed record PinnedPages(IReadOnlyDictionary<string, string> Files, IRea
 /// <param name="observeStageReader">As for <see cref="CaseService"/>: wraps each stage reader of one page's reading.</param>
 /// <param name="observeStageCall">As for <see cref="CaseService"/>: wraps each awaited call of a reader read ahead.</param>
 public sealed class PageService(IPageStore store, Func<Uri, CancellationToken, Task<PageFetch>> fetch, TimeProvider clock,
-    INewsModel? newsModel = null, IEnumerable<IStageReader>? stageReaders = null, Func<IStageReader, IStageReader>? observeStageReader = null,
-    Func<string, Func<Task<StageAnswer?>>, CancellationToken, Task<StageAnswer?>>? observeStageCall = null)
+    INewsModel? newsModel = null, IEnumerable<IStageReader>? stageReaders = null, StageReaderObserver? observeStageReader = null,
+    StageCallObserver? observeStageCall = null)
 {
     public const string FetchPage = "FETCH_PAGE";
 
@@ -87,31 +88,39 @@ public sealed class PageService(IPageStore store, Func<Uri, CancellationToken, T
     {
         var fetched = await fetch(new Uri(job.Url), ct).ConfigureAwait(false);
         if (fetched.Transient && !lastAttempt) throw new PageFetchRetryException(fetched.Problem!);
-        var reading = await ReadPageAsync(job, fetched, lastAttempt, ct).ConfigureAwait(false);
-        await StoreOutcomeAsync(job, jobId, fetched, reading, beforeWrite, ct).ConfigureAwait(false);
+        var fetchedAt = clock.GetUtcNow();
+        var published = PageReadings.Published(fetched, fetchedAt);
+        var reading = await ReadPageAsync(job, fetched, fetchedAt, published, lastAttempt, ct).ConfigureAwait(false);
+        await StoreOutcomeAsync(job, jobId, fetched, fetchedAt, published, reading, beforeWrite, ct).ConfigureAwait(false);
     }
 
-    private async Task<PageReading?> ReadPageAsync(PageJob job, PageFetch fetched, bool lastAttempt, CancellationToken ct)
+    private async Task<PageReading?> ReadPageAsync(PageJob job, PageFetch fetched, DateTimeOffset fetchedAt, (PartialDate? On, PublicationSource Source) published,
+        bool lastAttempt, CancellationToken ct)
     {
         PageReading? reading = null;
         if (fetched.Text is { } text)
         {
+            // Relative dates resolve against the report date, as when a Case reads the page (PageCandidates.News): an update
+            // date is no report date. Without one, the fetch date bounds a written year.
+            var reportDate = published.Source == PublicationSource.UpdateDate ? null : published.On;
+            var fetchedOn = DateOnly.FromDateTime(fetchedAt.UtcDateTime);
             // Read ahead as for one analysis of a Case; the recording pass and the real one share the news models' results.
             var model = NewsModelMemo.ForReading(newsModel, stageModels, asksModels: true);
-            var readers = await StageReadAhead.ReadersAsync(stageModels, asksModels: true, r => PageReadings.Read(job.PageId, text, model, r, fetched.TableRows),
+            var readers = await StageReadAhead.ReadersAsync(stageModels, asksModels: true,
+                r => PageReadings.Read(job.PageId, text, model, r, fetched.TableRows, reportDate, fetchedOn),
                 clock, observeStageReader, observeStageCall, ct).ConfigureAwait(false);
-            reading = PageReadings.Read(job.PageId, text, model, readers, fetched.TableRows);
+            reading = PageReadings.Read(job.PageId, text, model, readers, fetched.TableRows, reportDate, fetchedOn);
         }
         if (reading is not null && !lastAttempt && PageReadings.StageAnswerMissing(reading)) throw new StageAnswerMissingException();
 
         return reading;
     }
 
-    private async Task StoreOutcomeAsync(PageJob job, string jobId, PageFetch fetched, PageReading? reading, Func<Task> beforeWrite, CancellationToken ct)
+    private async Task StoreOutcomeAsync(PageJob job, string jobId, PageFetch fetched, DateTimeOffset fetchedAt, (PartialDate? On, PublicationSource Source) published,
+        PageReading? reading, Func<Task> beforeWrite, CancellationToken ct)
     {
         var stored = await store.GetAsync(job.PageId, ct).ConfigureAwait(false) ?? throw new InvalidOperationException($"Page {job.PageId} is not stored");
-        var fetchedAt = clock.GetUtcNow();
-        var (publishedOn, publishedFrom) = PageReadings.Published(fetched, fetchedAt);
+        var (publishedOn, publishedFrom) = published;
         var outcome = stored with
         {
             JobId = jobId,

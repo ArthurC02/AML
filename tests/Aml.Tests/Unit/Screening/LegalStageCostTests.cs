@@ -9,7 +9,7 @@ namespace Aml.Tests.Unit.Screening;
 /// below a generous per-character budget. A guard against a new rule quietly making the reading much slower.
 /// </summary>
 /// <remarks>
-/// Timed with a <see cref="Stopwatch"/>, as <c>NewsDigestTests.Hostile_text_is_read_in_bounded_time</c> is: this is a
+/// Timed with a <see cref="Stopwatch"/>, as <c>NewsDigestWallClockTests.Hostile_text_is_read_in_bounded_time</c> is: this is a
 /// performance bound, not business time, so <c>ManualTimeProvider</c> does not apply. Each reading's time is its minimum over
 /// <see cref="Repetitions"/> passes after <see cref="WarmUps"/> warm-up passes: load can only add time, so the minimum is
 /// the figure it inflates least, and the minimum of a reading of a few milliseconds is less exposed than that of a pass.

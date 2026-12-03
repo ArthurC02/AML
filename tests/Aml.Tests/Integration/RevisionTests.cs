@@ -1,6 +1,4 @@
-using System.Text.Json;
 using Aml.Core.Cases;
-using Aml.Core.Ports;
 using Aml.Core.Retrieval;
 using Aml.Core.Screening;
 using Aml.Infra.Html;
@@ -8,7 +6,6 @@ using Aml.Infra.Jobs;
 using Aml.Infra.Persistence;
 using Aml.Infra.Persistence.Repositories;
 using Aml.Infra.Txt;
-using Aml.Services;
 using Dapper;
 using Microsoft.Data.Sqlite;
 

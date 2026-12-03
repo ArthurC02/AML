@@ -152,7 +152,7 @@ public class StageReaderCaseTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(T0);
         var service = new CaseService(_cases, clock, _lists, TxtCaseReader.ProfileExportText, stageReaders: [new Recording()]);
-        var list = new ListService(_lists, _cases, service, TxtCaseReader.ParseProfile, TxtCaseReader.ReadFiles, clock, TxtCaseReader.ProfileExportText);
+        var list = new ListService(_lists, _cases, service, TxtCaseReader.ParseProfile, CaseInputException.IsUnreadable, TxtCaseReader.ReadFiles, clock, TxtCaseReader.ProfileExportText);
         var files = CaseFiles();
         var c = await service.CreateAsync("s-reanalyse", "e-reanalyse", TxtCaseReader.ReadFiles(files), ct, files); // the API writes at once
         var updated = files[ProfileName].Replace("Date of Birth\t1973", "Date of Birth\t1973/6/12", StringComparison.Ordinal);

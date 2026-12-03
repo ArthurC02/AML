@@ -23,7 +23,7 @@ internal static partial class LayerScreen
         Action<FunnelQuery, IReadOnlyList<LayerPair>> consume, CancellationToken token)
     {
         var config = Parameters.Read(cfg);
-        var date = pop.PublicationDate ?? new DateOnly(2026, 11, 26);
+        var date = pop.AnalysisDate;
         var aliases = new Dictionary<string, int>(StringComparer.Ordinal);
         var forms = new List<Form>();
         var postingsByForm = new List<List<int>>();
@@ -115,22 +115,22 @@ internal static partial class LayerScreen
             var own = ownIds[qi].Select(i => forms[i]).ToArray();
             var dob = Valid(s.DateOfBirth, date);
             var members = new Dictionary<int, Member>();
-            Member Get(int pi)
+            Member Include(int pi)
             {
                 if (!members.TryGetValue(pi, out var member)) members.Add(pi, member = new());
                 return member;
             }
             var docs = IdentityDecisionPolicy.SearchDocuments(s);
             foreach (var d in docs)
-                foreach (var hit in baseline.ByDocument(d)) Get(byKey[hit.ProfileKey]).Passes |= 1;
+                foreach (var hit in baseline.ByDocument(d)) Include(byKey[hit.ProfileKey]).DocumentHit = true;
             foreach (var f in own)
                 foreach (var k in RouteKeys(f))
-                    foreach (var pi in names[k]) Get(pi).Passes |= 2;
+                    foreach (var pi in names[k]) Include(pi);
             if (dob is { Day: not null } full)
             {
                 var tokens = own.SelectMany(f => f.Tokens).ToHashSet(StringComparer.Ordinal);
                 foreach (var pi in dates[full])
-                    if (profileForms[pi].Any(id => forms[id].Tokens.Any(tokens.Contains))) Get(pi).Passes |= 4;
+                    if (profileForms[pi].Any(id => forms[id].Tokens.Any(tokens.Contains))) Include(pi);
             }
             var counts = ArrayPool<int>.Shared.Rent(forms.Count);
             try
@@ -153,7 +153,7 @@ internal static partial class LayerScreen
                             var p = pop.Profiles[pi];
                             if (s.Gender.HasValue && p.Gender.HasValue && s.Gender != p.Gender) continue;
                             if (dob.HasValue && births[pi].Length > 0 && births[pi].All(d => d.IsMoreThanYearsApart(dob.Value, config.Years))) continue;
-                            Get(pi).Passes |= 8;
+                            Include(pi);
                         }
                     }
                     touched.Clear();
@@ -162,18 +162,18 @@ internal static partial class LayerScreen
             finally { ArrayPool<int>.Shared.Return(counts); }
             if (dob.HasValue)
                 foreach (var k in own.SelectMany(f => f.Surnames).Distinct())
-                    foreach (var pi in surnames[(dob.Value.Year, k)]) Get(pi).Passes |= 16;
+                    foreach (var pi in surnames[(dob.Value.Year, k)]) Include(pi);
             foreach (var (pi, m) in members) m.Grade = Grade(own, profileForms[pi].Select(i => forms[i]).ToArray(), config);
             var rank = 0;
-            foreach (var (pi, m) in members.OrderByDescending(kv => (kv.Value.Passes & 1) != 0).ThenByDescending(kv => kv.Value.Grade)
+            foreach (var (pi, m) in members.OrderByDescending(kv => kv.Value.DocumentHit).ThenByDescending(kv => kv.Value.Grade)
                 .ThenBy(kv => keys[kv.Key]).ThenBy(kv => pop.Profiles[kv.Key].ProfileKey, StringComparer.Ordinal)) m.Rank = ++rank;
-            foreach (var hit in baseline.Candidates(s.Names, docs)) Get(byKey[hit.ProfileKey]).Baselines = 1;
+            foreach (var hit in baseline.Candidates(s.Names, docs)) Include(byKey[hit.ProfileKey]).BaselineCandidate = true;
             var result = new List<LayerPair>(members.Count);
             foreach (var (pi, m) in members)
             {
                 token.ThrowIfCancellationRequested();
                 bool exact = m.Grade == 5;
-                if (!exact && m.Baselines == 0 && (m.Rank == 0 || m.Rank > config.Cap)) continue;
+                if (!exact && !m.BaselineCandidate && (m.Rank == 0 || m.Rank > config.Cap)) continue;
                 var p = pop.Profiles[pi];
                 var grade = StrictName(own, profileForms[pi].Select(id => forms[id]).ToArray(), config);
                 // Only exact names and one near name can be attached to the corrected Case.

@@ -37,12 +37,13 @@ texts that no pseudonym covers (unlabelled people), as counts: the cue detector 
 deployed NER model (ONNX, read only) over a seeded sample of --sample texts (first 3,000 characters each; the whole
 corpus would take hours on a CPU).
 """
-import argparse, collections, hashlib, hmac, json, os, pathlib, random, re, secrets, sys, unicodedata
+import argparse, collections, hashlib, hmac, json, pathlib, random, re, secrets, sys
 
 sys.dont_write_bytecode = True
 HERE = pathlib.Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
+sys.path[:0] = [str(HERE), str(HERE.parent)]
 import bundle  # noqa: E402
+from label_text import normalise  # noqa: E402
 
 REPO = HERE.parents[1]
 GLOSSARY = REPO / "src" / "Aml.Core" / "Screening" / "Stage" / "StageGlossary.cs"
@@ -68,11 +69,6 @@ LATIN_STOP = {"mr", "mrs", "ms", "dr", "jr", "sr", "ltd", "co", "inc", "the", "a
               "dismissed", "convicted", "acquitted", "missing", "true", "false", "null", "http", "https", "www", "com", "gov"}
 CJK = re.compile(r"[㐀-䶿一-鿿豈-﫿]")
 TEXT_SUFFIXES = {".txt", ".json", ".jsonl", ".tsv", ".md", ".csv"}
-
-
-def normalise(s):
-    """As tools/stage-model/textutil.normalise: NFKC per character, one to one."""
-    return "".join(n if len(n := unicodedata.normalize("NFKC", c)) == 1 else c for c in s)
 
 
 def trie_regex(words):
@@ -105,7 +101,7 @@ def person_forms(x, out, parent=None):
         for v in x: person_forms(v, out, parent)
 
 
-def inventory(root, files):
+def inventory(files):
     """Person entries (lists of forms) from every data file of the bundle."""
     entries = []
     for p in files:
@@ -431,7 +427,7 @@ def main():
     m = json.load(open(root / "MANIFEST.json", encoding="utf-8"))
     if m.get("pseudonymised"): sys.exit("the source is already pseudonymised")
     files = [root / f["path"] for f in m["files"]]
-    entries = inventory(root, files); print("inventory: person entries %d" % len(entries))
+    entries = inventory(files); print("inventory: person entries %d" % len(entries))
     ner = Ner(x.ner) if x.ner else None
     vf = root / "aml-train/models/bert-base-chinese/vocab.txt"
     vocab = set(vf.read_text(encoding="utf-8").split("\n")) if vf.exists() else set()

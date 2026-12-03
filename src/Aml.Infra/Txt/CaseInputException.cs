@@ -29,9 +29,16 @@ public sealed class CaseInputException : Exception
         {
             return read();
         }
-        catch (Exception e) when (e is IndexOutOfRangeException or KeyNotFoundException or InvalidOperationException or FormatException or ArgumentException or IOException or System.Text.Json.JsonException)
+        catch (Exception e) when (IsLayoutMismatch(e))
         {
             throw new CaseInputException(file, null, Malformed, $"{file} is not in the export layout.", e);
         }
     }
+
+    /// <summary>Whether a reader's exception says its input is unreadable: this type, or a failure a layout mismatch causes
+    /// in a reader that does not wrap it (<see cref="TxtCaseReader.ParseProfile"/>).</summary>
+    public static bool IsUnreadable(Exception e) => e is CaseInputException || IsLayoutMismatch(e);
+
+    private static bool IsLayoutMismatch(Exception e) =>
+        e is IndexOutOfRangeException or KeyNotFoundException or InvalidOperationException or FormatException or ArgumentException or IOException or System.Text.Json.JsonException;
 }

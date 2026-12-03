@@ -78,7 +78,7 @@ public sealed class SecondLookCaseTests : ServiceTestBase
         }, summary, StringComparison.Ordinal);
 
         var baselineReaders = new IStageReader[] { new Reader("classifier", _ => Convicted), new Reader("llm", _ => Convicted) };
-        var baselineAnalysis = CaseAnalyzer.Analyze(verifies ? Input(Convicts) : input, stageReaders: baselineReaders);
+        var baselineAnalysis = CaseAnalyzer.Analyze(verifies ? Input(Convicts) : input, TestDates.AsOf, stageReaders: baselineReaders);
         var baseline = Assert.Single(baselineAnalysis.Hits);
         Assert.Equal(verifies ? StageBasis.VoteUnanimous : StageBasis.VoteMajority, Assert.Single(baseline.Conditions).LegalStageBasis);
         Assert.Equal((baseline.Conditions[0].Status, baseline.PairResult, CaseLifecycle.Aggregate(baselineAnalysis)),

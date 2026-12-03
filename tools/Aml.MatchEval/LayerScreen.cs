@@ -7,11 +7,7 @@ using Aml.Core.Shared;
 
 namespace Aml.MatchEval;
 
-internal sealed record LayerPair(string Key, int Rank, StrictGrade Strict, bool ExactName, bool NameDiffers, IdentityResult Identity)
-{
-    internal string Today => Identity.Decision switch { IdentityDecision.Match => "MATCH", IdentityDecision.NoMatch => "NO_MATCH", _ => "REVIEW" };
-    internal string PreviousRule => Today == "REVIEW" ? "" : Identity.ReasonCodes[0];
-}
+internal sealed record LayerPair(string Key, int Rank, StrictGrade Strict, bool ExactName, bool NameDiffers, IdentityResult Identity);
 
 internal static partial class LayerScreen
 {
@@ -87,6 +83,7 @@ internal static partial class LayerScreen
 
     private sealed class Member
     {
-        public int Passes, Baselines, Rank, Grade;
+        public bool DocumentHit, BaselineCandidate;
+        public int Rank, Grade;
     }
 }

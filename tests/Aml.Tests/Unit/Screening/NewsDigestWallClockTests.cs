@@ -1,5 +1,4 @@
 using Aml.Core.PublicText;
-using Aml.Core.Shared;
 using Aml.Core.Subjects;
 
 namespace Aml.Tests.Unit.Screening;

@@ -152,7 +152,7 @@ public class StageVoteTests
         var a = Core.Cases.CaseAnalyzer.Analyze(new CaseInput(subject,
             [new CandidateRow("張文華", "1", null, false, new ListFlags(FlagValue.Missing, FlagValue.Missing, adverseNews))],
             new Dictionary<string, SourceProfile> { ["1"] = Person }, new Dictionary<string, IReadOnlyList<NewsItem>> { ["1"] = [new("1", null, "t", null, null, News)] }, []),
-            stageReaders: [reader]);
+            TestDates.AsOf, stageReaders: [reader]);
 
         var c = Assert.Single(Assert.Single(a.Hits).Conditions);
         Assert.Equal((status, Unknown, 1), (c.Status, c.LegalStage, reader.Calls));

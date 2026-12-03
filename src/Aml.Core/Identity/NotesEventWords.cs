@@ -64,7 +64,7 @@ internal static class NotesEventWords
     /// </summary>
     public static readonly string[] Births = ["born", "birth", "DOB", "D.O.B."];
 
-    /// <summary>Over this many date mentions in the notes, the notes are silent (no narrative dates a person a hundred times).</summary>
+    /// <summary>Over this many date mentions in the notes, no event (no narrative dates a person a hundred times); the birth dates still block the direct match.</summary>
     public const int MaxDates = 100;
 
     /// <summary>A pattern match that takes longer is abandoned and the notes are silent, as the web readers do.</summary>

@@ -154,7 +154,7 @@ public class ProfileIndexTests
     [InlineData("黃明", "黃𥕢明")]
     public void One_differing_character_in_a_short_chinese_name_still_reaches_the_ngram_floor(string query, string alias)
     {
-        Assert.True(ProfileIndex.NGramScore(query, alias) >= ProfileIndex.NGramFloorCjk);
+        Assert.True(RetrievalMeasures.NGramScore(query, alias) >= ProfileIndex.NGramFloorCjk);
         var index = new ProfileIndex([Profile("1", [alias]), Profile("2", ["林美玲"])]);
         Assert.Equal("DJ:1", Assert.Single(index.Search(query)).ProfileKey);
     }
@@ -464,7 +464,7 @@ public class ProfileIndexTests
     [InlineData("Vandermoulijx", 10.0 / 26, false)]
     public void A_latin_alias_on_the_ngram_floor_is_retrieved_and_one_below_is_not(string alias, double dice, bool retrieved)
     {
-        Assert.Equal(dice, ProfileIndex.NGramScore("Vandersteenko", alias), 12);
+        Assert.Equal(dice, RetrievalMeasures.NGramScore("Vandersteenko", alias), 12);
         var hits = new ProfileIndex([Profile("1", [alias])]).Search("Vandersteenko");
         var expected = retrieved ? new[] { ("DJ:1", ProfileIndex.NGram) } : [];
         Assert.Equal(expected, hits.Select(h => (h.ProfileKey, h.Route)));
@@ -476,7 +476,7 @@ public class ProfileIndexTests
     [InlineData("歐陽春星大海藍天水", 0.2, 1.0 / 61)]
     public void An_ngram_score_exactly_on_the_cjk_floor_counts_as_a_route(string alias, double dice, double fused)
     {
-        Assert.Equal(dice, ProfileIndex.NGramScore("歐陽明月清風白雲山", alias));
+        Assert.Equal(dice, RetrievalMeasures.NGramScore("歐陽明月清風白雲山", alias));
         var hit = Assert.Single(new ProfileIndex([Profile("1", [alias])]).Search("歐陽明月清風白雲山"));
         Assert.Equal(fused, hit.Score);
     }

@@ -44,7 +44,7 @@ public class IdentityBoundaryTests
     [InlineData(2014, 5, 19, 13)]
     [InlineData(2014, 5, 20, 14)]
     public void Max_age_at_counts_the_birthday_only_when_it_can_have_passed(int y, int? m, int? d, int age) =>
-        Assert.Equal(age, HardConflictGate.MaxAgeAt(D(2000, 5, 20), D(y, m, d)));
+        Assert.Equal(age, D(2000, 5, 20).MaxAgeAt(D(y, m, d)));
 
     [Theory]
     [InlineData(19, true)]

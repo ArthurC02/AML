@@ -1,10 +1,11 @@
+using System.Text.RegularExpressions;
 using Aml.Core.Subjects;
 using static Aml.Core.Screening.SourceConditions;
 
 namespace Aml.Core.Screening;
 
 /// <summary>Which PEP and RCA subtypes are in statutory scope and when the PEP is a former one.</summary>
-public static class PepScope
+public static partial class PepScope
 {
     // ponytail: PEP subtypes read from the category's subcategory text; the approved source fields arrive with GC-04.
     internal static string? PepType(SourceProfile p, ListType type, DateOnly today)
@@ -47,6 +48,12 @@ public static class PepScope
         ["Cousin", "Uncle", "Aunt", "Nephew", "Niece", "Grand", "堂兄", "堂弟", "堂姊", "堂姐", "堂妹", "表兄", "表弟", "表姊", "表姐", "表妹", "表親",
         "叔", "伯父", "伯母", "姑", "舅", "姨", "姪", "甥", "祖父", "祖母", "孫"];
 
+    // 認定標準第 6 條 covers the spouse's siblings; a form that can also name a parent's sibling (大舅, 大姑) is not judged out of
+    // scope, unless a following 媽, 母, 父, 丈, 公 or 婆 makes it one (大舅媽, 大姑丈).
+    [GeneratedRegex("(?:小叔|小姑|大姑|小舅|大舅|小姨|大姨)(?![媽母父丈公婆])")]
+    private static partial Regex SpouseSiblingForm();
+
     internal static bool OutsideStatutoryScope(SourceProfile p) =>
-        PepAndRcaSubcategories(p).Any(s => OutsideScopeRelations.Any(w => s.Contains(w, StringComparison.OrdinalIgnoreCase)));
+        PepAndRcaSubcategories(p).Select(s => SpouseSiblingForm().Replace(s, " "))
+            .Any(s => OutsideScopeRelations.Any(w => s.Contains(w, StringComparison.OrdinalIgnoreCase)));
 }

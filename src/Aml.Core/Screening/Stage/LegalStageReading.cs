@@ -12,7 +12,7 @@ namespace Aml.Core.Screening.Stage;
 /// (watchlist-and-adverse-information.md, Stage from attached news). Replace with approved legal-stage extraction when
 /// judgment wording appears in a Golden Case.
 /// - A judgment (conviction, acquittal) and 提起公訴 count only in a sentence naming the Profile person: co-defendants'
-///   sentences are not theirs (GC-12).
+///   sentences are not theirs (GC-12). A text that never names the person is about them as a whole: its 提起公訴 counts.
 /// - A dismissal or indictment counts in such a sentence, or in any other outside a judgment's bystander: a subjectless 檢方已起訴 or a collective
 ///   起訴七人 (GC-12) is the person's. 不起訴, 緩起訴, 撤回起訴 and 撤回公訴 are DISMISSED, never INDICTED.
 /// - Someone a judgment names who is not its defendant gets a stage only from the clause naming them.

@@ -1,5 +1,4 @@
 using Aml.Core.Cases;
-using Aml.Core.Codes;
 using Aml.Core.Identity;
 using Aml.Core.NameStatistics;
 using Aml.Core.PublicText;
@@ -20,7 +19,7 @@ public static partial class ExplanationBuilder
         IReadOnlyList<IReadOnlyList<NewsDigest>>? digests = null, DateOnly? asOf = null, NameFrequencyPolicy? nameFrequency = null, FellegiSunterParameters? matchWeight = null)
     {
         var weights = matchWeight ?? FellegiSunterParameters.Default;
-        digests ??= CaseNews.Digests(input, analysis);
+        digests ??= CaseNews.Digests(input, analysis, asOf: asOf);
         if (digests.Count != analysis.Hits.Count)
             throw new ArgumentException("Expected one digest list per hit.", nameof(digests));
 

@@ -1,19 +1,20 @@
-"""Self-check of textutil and of gold.stage / person_stage on made-up inputs. Needs no data, model or GPU.
+"""Self-check of label_text and of gold.stage / person_stage on made-up inputs. Needs no data, model or GPU.
 usage: python -I selfcheck.py   -> "selfcheck OK" or an AssertionError"""
 import os, sys
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import gold, textutil
+here = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [here, os.path.dirname(here)]
+import gold, label_text
 
-# textutil.normalise: NFKC per character, one to one (a character whose NFKC form is longer stays as it is)
-assert textutil.normalise("ＡＢ１２！？；") == "AB12!?;"
-assert textutil.normalise("㍿") == "㍿" and len(textutil.normalise("張文華㍿")) == 4
-# textutil.occurrences: every start, overlaps included; an empty needle yields nothing
-assert list(textutil.occurrences("張文華與張文華", "張文華")) == [(0, 3), (4, 7)]
-assert list(textutil.occurrences("aaa", "aa")) == [(0, 2), (1, 3)]
-assert list(textutil.occurrences("abc", "")) == [] and list(textutil.occurrences("abc", "x")) == []
-# textutil.event_label: type, with "-certainty" unless Stated
-assert textutil.event_label({"type": "Conviction", "certainty": "Stated"}) == "Conviction"
-assert textutil.event_label({"type": "Conviction", "certainty": "Negated"}) == "Conviction-Negated"
+# label_text.normalise: NFKC per character, one to one (a character whose NFKC form is longer stays as it is)
+assert label_text.normalise("ＡＢ１２！？；") == "AB12!?;"
+assert label_text.normalise("㍿") == "㍿" and len(label_text.normalise("張文華㍿")) == 4
+# label_text.occurrences: every start, overlaps included; an empty needle yields nothing
+assert list(label_text.occurrences("張文華與張文華", "張文華")) == [(0, 3), (4, 7)]
+assert list(label_text.occurrences("aaa", "aa")) == [(0, 2), (1, 3)]
+assert list(label_text.occurrences("abc", "")) == [] and list(label_text.occurrences("abc", "x")) == []
+# label_text.event_label: type, with "-certainty" unless Stated
+assert label_text.event_label({"type": "Conviction", "certainty": "Stated"}) == "Conviction"
+assert label_text.event_label({"type": "Conviction", "certainty": "Negated"}) == "Conviction-Negated"
 
 # gold.stage: dashed labels and "prior" ignored, the highest step wins, any other label is ALLEGED
 assert gold.stage([]) == "UNKNOWN" and gold.stage(["prior"]) == "UNKNOWN" and gold.stage(["Indictment-Requested"]) == "UNKNOWN"

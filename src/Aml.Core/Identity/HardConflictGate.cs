@@ -12,15 +12,15 @@ namespace Aml.Core.Identity;
 /// for the person (STATED_DOB_CONFLICT), is validated by the user's decisions of 2026-11-27; a gender in the Profile's own
 /// field opposite to the customer's (GENDER_CONFLICT) by the decision of 2026-11-28, with or without a DOB on either side;
 /// a date of death more than two years before the customer's birth (DEATH_BEFORE_CUSTOMER_BIRTH) and two materially
-/// different national IDs (NATIONAL_ID_CONFLICT) by the decision of 2026-12-01; a far birth date the Profile notes state for the person
-/// (NOTES_BIRTH_DATE_CONFLICT, <see cref="StatedBirthInNotes"/>, the last gate rule) by the decision of 2026-12-03. Any
-/// other DOCUMENT_IDENTITY_CONFLICT is pending and reaches REVIEW through stage 3 row 1.
+/// different national IDs (NATIONAL_ID_CONFLICT) by the decision of 2026-12-01. Any other DOCUMENT_IDENTITY_CONFLICT is
+/// pending and reaches REVIEW through stage 3 row 1. A far birth date the Profile notes state (<see cref="NotesBirthFacts"/>)
+/// is no gate rule: a review note and a block on the direct matches.
 /// </summary>
 public static partial class HardConflictGate
 {
     public static readonly IReadOnlySet<string> ValidatedReasonCodes = new HashSet<string>
         { ReasonCodes.ImpossibleAgeAtReportedEvent, ReasonCodes.FullDobConflict, ReasonCodes.DobConflict, ReasonCodes.StatedDobConflict, ReasonCodes.GenderConflict,
-          ReasonCodes.DeathBeforeCustomerBirth, ReasonCodes.NationalIdConflict, ReasonCodes.NotesBirthDateConflict };
+          ReasonCodes.DeathBeforeCustomerBirth, ReasonCodes.NationalIdConflict };
 
     /// <summary>Minimum plausible age for an attributed adult role (<see cref="IdentityParameters.MinimumRoleAge"/>).</summary>
     public const int MinimumRoleAge = IdentityParameters.MinimumRoleAge;
@@ -36,9 +36,7 @@ public static partial class HardConflictGate
     /// organization, a role dated to the year only, or a role the Profile's own DOB makes just as impossible;</item>
     /// <item>a DOB conflict: scattered Profile DOBs instead, since the role dates say nothing about the birth date;</item>
     /// <item>death before birth: scattered Profile DOBs or a Profile marked not deceased;</item>
-    /// <item>national IDs: <paramref name="suspectNationalIds"/>; opposite genders: nothing more;</item>
-    /// <item>the notes' birth date: what holds a pair no rule decides at REVIEW, a Profile marked not deceased or
-    /// <paramref name="suspectNationalIds"/>.</item>
+    /// <item>national IDs: <paramref name="suspectNationalIds"/>; opposite genders: nothing more.</item>
     /// </list>
     /// ponytail: criteria pending business approval; they only ever make the result more cautious.
     /// </summary>
@@ -47,12 +45,11 @@ public static partial class HardConflictGate
         bool suspectNationalIds = false) =>
         (rule switch
         {
-            ReasonCodes.FullDobConflict or ReasonCodes.DobConflict => EvidenceBuilder.AreScattered(EvidenceBuilder.ProfileDatesOfBirth(p)),
-            ReasonCodes.DeathBeforeCustomerBirth => DeathFlagContradictsDate(p) || EvidenceBuilder.AreScattered(EvidenceBuilder.ProfileDatesOfBirth(p)),
+            ReasonCodes.FullDobConflict or ReasonCodes.DobConflict => EvidenceBuilder.ProfileDatesScattered(p),
+            ReasonCodes.DeathBeforeCustomerBirth => DeathFlagContradictsDate(p) || EvidenceBuilder.ProfileDatesScattered(p),
             // Rules that read no role date and no Profile DOB: only the concerns every rule shares, and suspect national IDs.
             ReasonCodes.GenderConflict => false,
             ReasonCodes.NationalIdConflict => suspectNationalIds,
-            ReasonCodes.NotesBirthDateConflict => suspectNationalIds || DeathFlagContradictsDate(p),
             null or ReasonCodes.ImpossibleAgeAtReportedEvent or ReasonCodes.StatedDobConflict => SuspectRoleDate(p),
             // A pending rule never reaches here (IdentityDecisionPolicy holds it at REVIEW first): the same role-date concern.
             _ => SuspectRoleDate(p),
@@ -93,14 +90,14 @@ public static partial class HardConflictGate
     /// then opposite genders (<see cref="GenderConflict"/>) and materially different national IDs.
     /// The last two rules do not need a customer DOB.
     /// </summary>
-    public static string? Check(ScreenedSubject s, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence>? evidence = null, NewsItem? news = null) =>
+    internal static string? Check(ScreenedSubject s, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence>? evidence = null, NewsItem? news = null) =>
         Check(s, p, evidence, news is null ? [] : [news]);
 
     /// <summary>
     /// As <see cref="Check(ScreenedSubject, SourceProfile, IReadOnlyDictionary{EvidenceGroup, Evidence}?, NewsItem?)"/>, the
     /// stated values read across every news item of the Profile.
     /// </summary>
-    public static string? Check(ScreenedSubject s, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence>? evidence, IReadOnlyList<NewsItem> news) =>
+    internal static string? Check(ScreenedSubject s, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence>? evidence, IReadOnlyList<NewsItem> news) =>
         Check(s, p, evidence, news, NewsStatedCheck.ReadStated(p, news), CompareNationalIds(s, p));
 
     internal static string? Check(ScreenedSubject s, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence>? evidence, IReadOnlyList<NewsItem> news,
@@ -108,7 +105,7 @@ public static partial class HardConflictGate
     {
         var idConflict = ids.Conflict ? ReasonCodes.NationalIdConflict : null;
         if (s.DateOfBirth is not { } dob) return GenderConflict(s, p) ?? idConflict;
-        if (!s.IsEntity && IdentityDecisionPolicy.IsPersonRecord(p) && p.DateOfDeath is { } death
+        if (!s.IsEntity && p.IsPersonRecord && p.DateOfDeath is { } death
             && Before(death, dob) && death.IsMoreThanYearsApart(dob, EvidenceBuilder.DobToleranceYears))
             return ReasonCodes.DeathBeforeCustomerBirth;
         var role = RoleConflict(dob, p);
@@ -125,7 +122,7 @@ public static partial class HardConflictGate
     /// </summary>
     private static string? GenderConflict(ScreenedSubject s, SourceProfile p) =>
         SourceValues.ComparedGender(s.Gender) is { } g && SourceValues.ComparedGender(p.Gender) is { } h
-        && g != h && IdentityDecisionPolicy.IsPersonRecord(p) ? ReasonCodes.GenderConflict : null;
+        && g != h && p.IsPersonRecord ? ReasonCodes.GenderConflict : null;
 
     /// <summary>
     /// The Profile notes' time line (<see cref="NotesEvents"/>) read once for a pair where a notes rule can use it: the
@@ -146,21 +143,25 @@ public static partial class HardConflictGate
     /// birth date any birth sentence of the notes holds, whatever its subject, is more than
     /// <see cref="EvidenceBuilder.DobToleranceYears"/> years from the customer's (a year by every day it can stand for); and no
     /// four-digit number anywhere in the notes is within that many years of the customer's birth year (a near date written
-    /// without a birth word: b. 1980, 1980–). One near value anywhere keeps the pair open: it may be the person's. Silent
-    /// where the notes are (cap, timeout). The rule records the code, the last gate rule (user, 2026-12-03: it concludes
-    /// NO_MATCH unless <see cref="SourceQualityConcern"/> downgrades it), only without <see cref="HasStrongSupport"/> and on
-    /// notes the reader did not cut (FIELD_TRUNCATED:ProfileNotes, whose unread tail may hold a near value); the direct
-    /// document match reads these facts whatever the support and the cut, as counter-evidence that blocks it.
+    /// without a birth word: b. 1980, 1980–). One near value anywhere keeps the pair open: it may be the person's. Silent on
+    /// a pattern timeout. The code concludes nothing (withdrawn 2026-12-04): it is a review note on the DATE_OF_BIRTH
+    /// evidence and a reason code, and the direct matches read it as counter-evidence that blocks them.
     /// </summary>
     /// <param name="texts">The pair's notes and news, read once (<see cref="PairTexts"/>).</param>
+    /// <param name="asOf">The analysis date the gate runs with: "no other gate rule fires" is the gate's own check, which drops a news birth date after it.</param>
     internal static NotesEvents.Event? StatedBirthInNotes(ScreenedSubject s, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence> evidence,
-        IReadOnlyList<NewsItem> news, PairTexts texts)
+        IReadOnlyList<NewsItem> news, PairTexts texts, DateOnly? asOf) =>
+        // A pair a gate rule speaks on (validated or pending) carries that rule's code alone.
+        NotesBirthFacts(s, p, evidence, texts) is { } born && Check(s, p, evidence, news, texts.Stated, CompareNationalIds(s, p), asOf) is null ? born : null;
+
+    /// <summary>The facts of <see cref="StatedBirthInNotes"/> but the gate's own check, for a caller that has run the gate and found no rule.</summary>
+    internal static NotesEvents.Event? NotesBirthFacts(ScreenedSubject s, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence> evidence, PairTexts texts)
     {
+        // A company record has no birth.
         if (s.DateOfBirth is not { } dob || p.DatesOfBirth.Count > 0 || p.Notes is null
             || evidence.Values.Any(v => v.Group is EvidenceGroup.StatedAge or EvidenceGroup.StatedBirthDate
                 && v.Status is ComparisonStatus.Exact or ComparisonStatus.Partial)
-            // A pair a gate rule speaks on (validated or pending) carries that rule's code alone; a company record has no birth.
-            || !IdentityDecisionPolicy.IsPersonRecord(p) || Check(s, p, evidence, news, texts.Stated, CompareNationalIds(s, p)) is not null) return null;
+            || !p.IsPersonRecord) return null;
         if (texts.Notes is not { PersonBirths.Count: > 0, StatesAge: false } r
             || r.Years.Any(y => Math.Abs(y - dob.Year) <= EvidenceBuilder.DobToleranceYears)) return null;
         bool Far(PartialDate d) => dob.IsMoreThanYearsApart(d, EvidenceBuilder.DobToleranceYears);
@@ -177,7 +178,7 @@ public static partial class HardConflictGate
     /// </summary>
     internal static bool DeathBeforeAccountOpening(ScreenedSubject s, SourceProfile p) =>
         s is { Role: SubjectRole.Customer, IsEntity: false, AccountOpenedOn: { } opened } && p.DateOfDeath is { } death && Before(death, opened)
-        && IdentityDecisionPolicy.IsPersonRecord(p);
+        && p.IsPersonRecord;
 
     /// <summary>
     /// The birth dates and the age at the report date that attached news or a received page states next to the name (user,
@@ -229,7 +230,4 @@ public static partial class HardConflictGate
         a.Year != b.Year ? a.Year < b.Year
         : a.Month != b.Month ? a.Month < b.Month
         : a.Day < b.Day;
-
-    /// <inheritdoc cref="PartialDate.MaxAgeAt"/>
-    public static int MaxAgeAt(PartialDate dob, PartialDate at) => dob.MaxAgeAt(at);
 }

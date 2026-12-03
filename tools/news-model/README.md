@@ -2,6 +2,8 @@
 
 Prepare, train, export and measure the NER and event models used by `OnnxNewsModel` (`NewsModels:Directory`, or `AML_NEWS_MODELS` in tests). See the [models and acceptance gates](../../docs/plan/model-training.md#news-models).
 
+Run `prep.py` from the repository layout so it can import the [shared label text helpers](../label_text.py). The packaged Colab trainers consume the resulting rows.
+
 The data holds real names. It stays outside the repo; the scripts print counts and hashes only. Run Python isolated
 (`python -I -X utf8 ...`).
 
@@ -142,9 +144,8 @@ NER20 / event43; its frozen inputs (paths relative to `AML_TRAIN`) hash:
 
 The runtime side of the contract is guarded by `tests/Aml.Tests/Unit/Extraction/NewsModelTokensTests.cs` (tokens,
 offsets, role adjustment) and `tests/Aml.Tests/Unit/Screening/NewsModelReadingTests.cs` (context, anchor and caption
-behaviour, the same document forwarded). `INewsModel` has a document-aware overload beside the pair-only one: the
-source text is an inference input for models that use document context, not a decision input, and pair-only models
-keep their behaviour.
+behaviour, the same document forwarded). `INewsModel.Events` always takes the source text with the pairs: it
+is an inference input for models that use document context, not a decision input, and pair-only models ignore it.
 
 ## What is not here
 

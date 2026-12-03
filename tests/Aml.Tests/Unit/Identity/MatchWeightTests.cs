@@ -623,6 +623,21 @@ public class MatchWeightTests
             (agree.Stage3Row, agree.Decision, agree.ReasonCode, agree.Text));
     }
 
+    // As given: NAME:EXACT 6 and NATIONALITY:DIFFERENT −6 make 0, row 6 (the Profile holds no document). A conflicting
+    // document is assumed: DOCUMENT:DIFFERENT log2(0.0125/0.8) = −6 makes −6, at the threshold, with two informative
+    // negatives and no support. The weight's NO_MATCH (stage 3 row 1 by the document conflict) is said as the weight's.
+    [Fact]
+    public void The_contrast_with_a_conflicting_document_says_the_weight_no_match_decide_would_give()
+    {
+        var set = Set with { Levels = new Dictionary<string, FellegiSunterLevel>(Set.Levels) { ["DOCUMENT:DIFFERENT"] = new(0.0125, 0.8) } };
+        var (s, p) = (Customer() with { Document = new Document("PASSPORT", "P1234567", "TW") }, ListPerson("Chang Wen-hua", "JP"));
+        var r = IdentityDecisionPolicy.Decide(s, p, [], AsOf, matchWeight: set);
+        Assert.Equal((IdentityDecision.Review, (int?)6, 0.0), (r.Decision, r.Stage3Row, r.MatchWeight!.Total));
+        var conflict = Assert.Single(IdentityDecisionPolicy.Contrast(r, s, p, [], AsOf, matchWeight: set), c => c is { Field: EvidenceGroup.Document, Assumption: Assumption.Conflict });
+        Assert.Equal(((int?)1, IdentityDecision.NoMatch, ReasonCodes.FsWeightNoMatch, $"若同類證件不符：身分判斷依比對權重為不是同一人 {ReasonCodes.FsWeightNoMatch}（NO_MATCH）"),
+            (conflict.Stage3Row, conflict.Decision, conflict.ReasonCode, conflict.Text));
+    }
+
     // Name 6, gender 2, nationality 2, full birth date 6: 16, under the MATCH threshold 17. The news restating the gender
     // or the age would make it 18 if counted; the pair stays at row 4.
     [Theory]
@@ -699,9 +714,37 @@ public class MatchWeightTests
         GoldenCases.CodeCatalogTests.AssertKnown(input, analysis);
         Assert.Equal(("IDENTITY_REASON", "IDENTITY_REASON"),
             (CodeCatalog.Find(ReasonCodes.FsWeightNoMatch)?.Kind, CodeCatalog.Find(ReasonCodes.FsWeightMatch)?.Kind));
+        // The guards' levels are the set's: each text names the set in force and its default, and states no default as fixed.
+        foreach (var code in new[] { ReasonCodes.FsWeightNoMatch, ReasonCodes.FsWeightMatch })
+        {
+            var text = CodeCatalog.Find(code)!.Description;
+            Assert.Contains("取自生效中的參數集（Identity:FellegiSunterParameters，預設為內建、由合成案件訓練的 fs-synthetic-2）", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("預設 -1", text, StringComparison.Ordinal);
+            Assert.Contains("不利門檻（必須低於 0）", text, StringComparison.Ordinal);
+            Assert.EndsWith("各參數的允許範圍見規格的參數表。預設參數集沒有門檻，不會出現此碼。", text, StringComparison.Ordinal);
+        }
+        Assert.Contains("下限門檻（必須低於 0）", CodeCatalog.Find(ReasonCodes.FsWeightNoMatch)!.Description, StringComparison.Ordinal);
+        Assert.Contains("上限門檻（必須高於 0）", CodeCatalog.Find(ReasonCodes.FsWeightMatch)!.Description, StringComparison.Ordinal);
+        Assert.Contains("至少一項佐證在參數集列為具區辨力的證據群組（預設為前提條件與新聞所載值以外的所有群組", CodeCatalog.Find(ReasonCodes.FsWeightMatch)!.Description, StringComparison.Ordinal);
 
         Assert.Equal(("fs-test-1", "fs-synthetic-2"),
             (AnalysisLineage.Of(input, [], AsOf, matchWeight: Set).MatchWeightParameters, AnalysisLineage.Of(input, [], AsOf).MatchWeightParameters));
         Assert.Equal(CaseStatus.Closed, CaseLifecycle.AfterAnalysis(analysis, CaseStatus.Open));
+    }
+
+    // A set without NAME:PARTIAL_FAR whose NAME:PARTIAL_NEAR weighs log2(0.1/0.8) = −3: the far name borrows it, and the
+    // explanation names the level it borrows from; the total and the threshold are as above.
+    [Fact]
+    public void A_borrowed_term_says_whose_parameters_it_takes()
+    {
+        var levels = new Dictionary<string, FellegiSunterLevel>(Set.Levels) { ["NAME:PARTIAL_NEAR"] = new(0.1, 0.8) };
+        levels.Remove("NAME:PARTIAL_FAR");
+        var set = (Set with { Version = "fs-test-borrow", Levels = levels }).Validated();
+        var input = ConcludingCase();
+        var analysis = CaseAnalyzer.Analyze(input, asOf: AsOf, matchWeight: set);
+
+        var hit = Assert.Single(ExplanationBuilder.Build(input, analysis, asOf: AsOf, matchWeight: set).Hits);
+        Assert.StartsWith("比對權重判定不是同一人（FS_WEIGHT_NO_MATCH）：不利的證據為姓名（NAME:PARTIAL_FAR，-3.00，沿用 NAME:PARTIAL_NEAR 的參數）、國籍（NATIONALITY:DIFFERENT，-6.00）；"
+            + "總權重 -9.00，不高於門檻 -6.00（參數版本 fs-test-borrow）；", hit.Summary.KeyEvidenceOrGaps, StringComparison.Ordinal);
     }
 }

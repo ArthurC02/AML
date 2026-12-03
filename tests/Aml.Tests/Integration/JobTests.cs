@@ -1,16 +1,12 @@
-using System.Text.Json;
 using Aml.Core.Cases;
 using Aml.Core.Ports;
-using Aml.Core.Retrieval;
 using Aml.Core.Screening;
-using Aml.Infra.Html;
 using Aml.Infra.Jobs;
 using Aml.Infra.Persistence;
 using Aml.Infra.Persistence.Repositories;
 using Aml.Infra.Txt;
 using Aml.Services;
 using Dapper;
-using Microsoft.Data.Sqlite;
 
 namespace Aml.Tests.Integration;
 
@@ -312,8 +308,6 @@ public sealed class JobTests : ServiceTestBase
     private sealed class LeaseLostQueue(IJobStore inner) : IJobStore
     {
         public Task<bool> RenewLeaseAsync(string jobId, string leaseOwner, DateTimeOffset leaseExpiry, CancellationToken ct) => Task.FromResult(false);
-        public Task<bool> EnqueueAsync(string jobId, string jobType, string batchId, string idempotencyKey, string payload, DateTimeOffset now, CancellationToken ct) =>
-            inner.EnqueueAsync(jobId, jobType, batchId, idempotencyKey, payload, now, ct);
         public Task<IReadOnlyList<string>> EnqueueAsync(IReadOnlyList<NewJob> jobs, DateTimeOffset now, CancellationToken ct) => inner.EnqueueAsync(jobs, now, ct);
         public Task<IReadOnlyList<ClaimedJob>> ClaimAsync(string leaseOwner, int take, DateTimeOffset now, DateTimeOffset leaseExpiry, CancellationToken ct) =>
             inner.ClaimAsync(leaseOwner, take, now, leaseExpiry, ct);

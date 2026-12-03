@@ -335,7 +335,7 @@ public static partial class NameComparison
         ['凤'] = '鳳',
         ['兰'] = '蘭',
         ['颖'] = '穎',
-        // Taiwanese name variants (handoff 064): the old, Kangxi or Hong Kong form and the simplified one fold to the Taiwan
+        // Taiwanese name variants: the old, Kangxi or Hong Kong form and the simplified one fold to the Taiwan
         // standard form, both directions through the shared target. Kept apart on purpose: 哲/喆, 梁/樑, 凌/淩, 岡/崗, 著/着,
         // 妝/粧 (distinct characters in names), and 涂/塗 (DistinctSurnamesNeverFolded).
         ['杰'] = '傑',

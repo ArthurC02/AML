@@ -551,6 +551,9 @@ Handoff 110, built by an Opus writer in place of `aml-codex` and reproduced by t
 generated Cases now carry a gender, an age or a birth date stated in attached news and birth years and dated acts
 in Profile notes, written for the Profile's own person at stated rates, with three settings of the error rate
 (0.5 %, 2 %, 5 %); over 99 % of the news sentences and 94 % of the notes birth years are read back by the product.
+The notes read-back was counted by the gate's conclusion (`NOTES_BIRTH_DATE_CONFLICT` as a hard conflict), which the
+rule no longer gives since 2026-12-04, so that count cannot be reproduced as written until the tool counts the review
+note instead.
 
 - 12 of 46 levels get a weight; the five new ones are the stated levels (an age agreeing +3.6 bits, differing
   −3.7; a birth date differing −3.3; a gender agreeing +0.6, differing −2.3).

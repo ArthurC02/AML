@@ -16,9 +16,9 @@ The data holds real names. It stays outside the repo; the scripts print counts o
 | `gold.py verify [court] [out=<dir>]` | agreement of the reference port with `tools/Aml.StageEval`'s reference column (`ReferenceStage.Of`, the same derivation), every suspect and every row; the held-back v11 and accept5 are skipped. Run the current evaluator first (its header ends in the `judgment` column; rows from an older evaluator fail the header check on purpose, so re-run it); `out=` is its `out=` folder | development sets, `<out>/<set>.tsv` | stdout |
 | `score.py <pred> <sg.tsv>` | classifier against the rules on the same persons | | stdout |
 | `score_one.py <out dir> [--heldback]` | one-person LLM answers against the reference and earlier all-person runs, development sets only; `--heldback` adds the held-back v11 (and accept5), aggregate counts only, once the design is fixed | downloaded Colab output | stdout |
-| `selfcheck.py` | asserts on `textutil` and `gold` with made-up inputs; no data, no GPU | | `selfcheck OK` |
+| `selfcheck.py` | asserts on `label_text` and `gold` with made-up inputs; no data, no GPU | | `selfcheck OK` |
 
-`paths.py` holds every location (also imported by `tools/labels`), `textutil.py` the three helpers vendored from the label-to-training-data step.
+`paths.py` holds every location (also imported by `tools/labels`) and [label_text.py](../label_text.py) holds the label-text helpers used by both the stage and news pipelines.
 
 ## Environment
 

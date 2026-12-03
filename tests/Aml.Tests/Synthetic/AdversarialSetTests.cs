@@ -28,14 +28,15 @@ public static class DocumentMatch
                     && (rule == DocumentRule.B || doc.Type == d.Type && doc.Country == d.Country))
                 && DirectDocumentMatch.NameHolds(hit.Identity.Evidence)
                 && DirectDocumentMatch.NothingAgainst(hit.Profile, hit.Identity.Evidence, hit.Identity.HardConflict, hit.Identity.ReasonCodes),
-            DocumentRule.BPrime => BPrime(subject, hit),
-            DocumentRule.BDoublePrimeExact => BPrime(subject, hit) && AgreesExactly(subject.DateOfBirth, hit.Profile.DatesOfBirth),
-            DocumentRule.BDoublePrimeTolerance => BPrime(subject, hit) && hit.Identity.Evidence[EvidenceGroup.DateOfBirth].IsSupport,
+            DocumentRule.BPrime => BPrime(hit),
+            DocumentRule.BDoublePrimeExact => BPrime(hit) && AgreesExactly(subject.DateOfBirth, hit.Profile.DatesOfBirth),
+            DocumentRule.BDoublePrimeTolerance => BPrime(hit) && hit.Identity.Evidence[EvidenceGroup.DateOfBirth].IsSupport,
             _ => throw new ArgumentOutOfRangeException(nameof(rule), rule, null),
         };
 
-    private static bool BPrime(ScreenedSubject subject, HitResult hit) =>
-        DirectDocumentMatch.Matches(subject, hit.Profile, hit.Identity.Evidence, hit.Identity.HardConflict, hit.Identity.ReasonCodes);
+    private static bool BPrime(HitResult hit) =>
+        DirectDocumentMatch.Holds(hit.Profile, hit.Identity.Evidence, hit.Identity.HardConflict, hit.Identity.ReasonCodes)
+        && DirectDocumentMatch.Against(hit.Identity.Evidence, hit.Identity.ReasonCodes).Count == 0;
 
     /// <summary>A list birth date equal to the customer's at the list's own precision, no tolerance; a list 1 January (a likely placeholder) is read as its year only.</summary>
     public static bool AgreesExactly(PartialDate? customer, IReadOnlyList<PartialDate> list) =>
@@ -90,15 +91,15 @@ public class AdversarialSetTests
     {
         var rows = Rows.Value;
         var customerIds = rows.Select(r => r.Subject.Document).Where(d => d?.Type == "TW_NATIONAL_ID").Select(d => d!.Number).ToList();
-        Assert.Equal((240, 240), (customerIds.Count, customerIds.Count(DocumentNumbers.IsTaiwanNationalId)));
+        Assert.Equal((240, 240), (customerIds.Count, customerIds.Count(TaiwanIds.IsNationalId)));
         string ListId(Row r) => r.Outcome.Hit!.Profile.Documents!.Single().Number;
         var others = rows.Where(r => r.Kind is "NUMBER_ONE_OFF" or "NUMBER_TRANSPOSED").ToList();
-        Assert.Equal((30, 30), (others.Count(r => DocumentNumbers.IsTaiwanNationalId(ListId(r))), others.Count(r => ListId(r) != r.Subject.Document!.Number)));
+        Assert.Equal((30, 30), (others.Count(r => TaiwanIds.IsNationalId(ListId(r))), others.Count(r => ListId(r) != r.Subject.Document!.Number)));
         int Differences(Row row) => ListId(row).Zip(row.Subject.Document!.Number).Count(pair => pair.First != pair.Second);
         Assert.All(others.Where(r => r.Kind == "NUMBER_ONE_OFF"), row => Assert.InRange(Differences(row), 1, 2));
         Assert.All(others.Where(r => r.Kind == "NUMBER_TRANSPOSED"), row => Assert.Equal(3, Differences(row)));
-        Assert.Equal(0, rows.Where(r => r.Kind == "C_NUMBER_TYPO").Count(r => DocumentNumbers.IsTaiwanNationalId(ListId(r))));
-        Assert.True(DocumentNumbers.IsTaiwanNationalId("A123456789"));
+        Assert.Equal(0, rows.Where(r => r.Kind == "C_NUMBER_TYPO").Count(r => TaiwanIds.IsNationalId(ListId(r))));
+        Assert.True(TaiwanIds.IsNationalId("A123456789"));
     }
 
     /// <summary>Every pair is read with every checked field right and found as one hit.</summary>

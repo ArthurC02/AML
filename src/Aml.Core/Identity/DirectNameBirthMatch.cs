@@ -44,7 +44,9 @@ internal static class DirectNameBirthMatch
             || IdentityDecisionPolicy.IsUnsettled(e.GetValueOrDefault(EvidenceGroup.Document))
             || DirectDocumentMatch.Against(e, recorded).Count > 0) return null;
 
-        // The most common of the agreeing names decides; one that cannot be estimated is common.
+        // The most common of the agreeing names decides; one that cannot be estimated is common. A name in the full-name table
+        // counts as the most common, so this verdict never calls such a name uncommon. NameEstimateOf chooses differently on
+        // purpose (the largest estimate, for the weight's u): each is the cautious choice for its use.
         var source = $"依 {country.Profile.Country} 姓名統計，";
         var estimates = agreeing.Select(n => NameFrequency.Estimate(n, s.Gender, country)).ToList();
         if (estimates.Any(x => x is null)) return new(false, source + "姓名無法分出姓與名，無法估計");
@@ -53,8 +55,11 @@ internal static class DirectNameBirthMatch
     }
 
     /// <summary>
-    /// The estimate this rule reads, without its birth-date, gender and counter-evidence conditions: the most common of the
-    /// agreeing names the customer's one nationality's statistics describe, with that country; null when no statistics apply
+    /// The estimate the match weight reads, without this rule's birth-date, gender and counter-evidence conditions: the largest
+    /// namesake estimate among the agreeing names the customer's one nationality's statistics describe (a name in the full-name
+    /// table at its own estimate), with that country, so the exact-name term is never larger than the commonest agreeing name
+    /// allows. <see cref="Read"/> chooses differently on purpose (a full-table name counts as the most common, for the
+    /// verdict): each is the cautious choice for its use. Null when no statistics apply
     /// (no such nationality, no agreeing name of the counted form, or a name that cannot be estimated). The match weight
     /// reads it as the name's u (<see cref="FellegiSunter.NameFrequencyU"/>).
     /// </summary>

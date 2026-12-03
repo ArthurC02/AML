@@ -252,6 +252,21 @@ public class NewsDigestTests
         Assert.Equal(date, Assert.Single(d.Events).DateValue?.ToString());
     }
 
+    // Without a publication date a written year more than one after the analysis date's is taken as misread; without
+    // either it is taken as written. Never the machine's clock: 2031 lies years from the year this runs in. A year no date
+    // can hold (民國9999年 is 11910) is no date on any path.
+    [Theory]
+    [InlineData("2030年5月6日", "2031-06-01", "2030-05-06")]
+    [InlineData("2030年5月6日", "2028-06-01", null)]
+    [InlineData("2030年5月6日", null, "2030-05-06")]
+    [InlineData("民國9999年1月1日", null, null)]
+    public void Without_a_publication_date_a_written_year_is_bounded_by_the_analysis_date(string written, string? asOf, string? date)
+    {
+        var d = NewsDigests.Build(new NewsItem("1", "d1", "測試新聞", "某報", null, $"王大明於{written}遭起訴。"), ["王大明"], "S2",
+            asOf: asOf is null ? null : DateOnly.Parse(asOf, System.Globalization.CultureInfo.InvariantCulture))!;
+        Assert.Equal(date, Assert.Single(d.Events).DateValue?.ToString());
+    }
+
     [Theory]
     [InlineData(2025, 3, 1, "王大明昨（28）日遭起訴。", "2025-02-28")]
     [InlineData(2025, 3, 1, "王大明於31日遭起訴。", "2025-01-31")]
@@ -291,11 +306,32 @@ public class NewsDigestTests
         Assert.Equal("有期徒刑8年", Assert.Single(Digest("檢方求處有期徒刑10年，法院判處王大明有期徒刑8年。").Events, e => e.Type == NewsEventType.Conviction).Penalty);
     }
 
+    // An everyday word holding an offence word is no offence (圖利 in 企圖利用, 車手 in 自行車手); the offence itself still is.
+    [Theory]
+    [InlineData("王大明企圖利用媒體散布謠言，遭起訴妨害名譽。", "")]
+    [InlineData("王大明酒駕撞倒自行車手，遭起訴。", "")]
+    [InlineData("王大明涉嫌圖利罪遭起訴。", "CORRUPTION")]
+    [InlineData("王大明擔任詐騙集團車手遭起訴。", "FRAUD")]
+    public void An_everyday_word_holding_an_offence_word_gives_no_offence(string news, string categories) =>
+        Assert.Equal(categories, string.Join(",", Assert.Single(Digest(news).Events).OffenceCategories));
+
+    // 恐嚇 and 妨害自由 are offences with no risk category (no predicate offence); 恐嚇取財 and 恐嚇得利 are EXTORTION, read once.
+    [Theory]
+    [InlineData("王大明涉嫌恐嚇取財遭起訴。", "恐嚇取財", "EXTORTION")]
+    [InlineData("王大明涉嫌恐嚇得利遭起訴。", "恐嚇得利", "EXTORTION")]
+    [InlineData("王大明涉嫌恐嚇鄰居遭起訴。", "恐嚇", "")]
+    [InlineData("王大明涉嫌妨害自由遭起訴。", "妨害自由", "")]
+    public void Threat_and_restraint_carry_no_category_extortion_of_property_does(string news, string offences, string categories)
+    {
+        var e = Assert.Single(Digest(news).Events);
+        Assert.Equal((offences, categories), (string.Join(",", e.Offences), string.Join(",", e.OffenceCategories)));
+    }
+
     [Fact]
     public void Every_offence_category_is_in_the_catalog()
     {
         string[] words = ["違反證券交易法", "洗錢", "詐欺", "違反銀行法", "逃漏稅", "偽造文書", "偽鈔", "背信", "貪污", "收賄", "販毒", "走私", "人口販運",
-            "組織犯罪", "資恐", "槍械", "殺人", "竊盜", "恐嚇", "妨害性自主", "盜採", "違反公司法"];
+            "組織犯罪", "資恐", "槍械", "殺人", "竊盜", "恐嚇取財", "妨害性自主", "盜採", "違反公司法"];
         var d = Digest(string.Concat(words.Select(w => $"王大明涉嫌{w}遭起訴。")));
         var categories = d.Events.SelectMany(e => e.OffenceCategories).ToList();
         Assert.Equal(words.Length, categories.Count);

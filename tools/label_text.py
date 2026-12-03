@@ -1,4 +1,4 @@
-"""The three helpers of prep.py that the stage-model scripts use, behaviour unchanged."""
+"""Text helpers shared by news and stage label preparation and by data pseudonymisation."""
 import unicodedata
 
 
@@ -19,5 +19,4 @@ def occurrences(text, s):
 
 
 def event_label(e):
-    lab = e["type"] if e["certainty"] == "Stated" else f'{e["type"]}-{e["certainty"]}'
-    return lab
+    return e["type"] if e["certainty"] == "Stated" else f'{e["type"]}-{e["certainty"]}'

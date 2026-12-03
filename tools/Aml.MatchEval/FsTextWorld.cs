@@ -78,7 +78,7 @@ internal static class FsTextWorld
         var first = new DateOnly(table["firstYear"]!.GetValue<int>(), 1, 1);
         var last = new DateOnly(table["lastYear"]!.GetValue<int>(), 12, 31);
         double femaleChance = table["femaleChance"]!.GetValue<double>();
-        var asOf = pop.PublicationDate ?? new DateOnly(2026, 11, 26);
+        var asOf = pop.AnalysisDate;
         var rng = new Random(seed ^ 0x110);
         var news = pop.News?.ToDictionary(x => x.Key, x => x.Value, StringComparer.Ordinal) ?? [];
         var profiles = new List<SourceProfile>(pop.Profiles.Count);

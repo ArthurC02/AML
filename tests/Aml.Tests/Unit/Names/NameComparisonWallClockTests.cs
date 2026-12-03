@@ -1,6 +1,5 @@
 using Aml.Core.Normalization;
 using Aml.Core.PublicText;
-using Aml.Core.Shared;
 
 namespace Aml.Tests.Unit.Names;
 

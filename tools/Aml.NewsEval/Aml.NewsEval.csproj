@@ -8,6 +8,7 @@
     <NoWarn>$(NoWarn);CA1310;CA1852;CA1866</NoWarn>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Aml.StageEval/ReferenceStage.cs" Link="ReferenceStage.cs" />
     <ProjectReference Include="..\..\src\Aml.Core\Aml.Core.csproj" />
     <ProjectReference Include="..\..\src\Aml.Infra\Aml.Infra.csproj" />
   </ItemGroup>

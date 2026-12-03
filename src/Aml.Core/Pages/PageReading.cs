@@ -91,9 +91,13 @@ public static class PageReadings
     /// <summary>The earliest year a received page's publication date may have; an earlier one is taken as misread.</summary>
     public const int EarliestPublication = 1990;
 
-    public static PageReading Read(string pageId, string text, INewsModel? model, IReadOnlyList<IStageReader> stageReaders, IReadOnlyList<DefendantRow>? tableRows = null)
+    /// <param name="publishedOn">The page's report date (<see cref="Published"/>, null for an update date or none): relative
+    /// dates in its events resolve against it, as in the digest of a Case that reads the page.</param>
+    /// <param name="asOf">The fetch date: bounds a written year when the page has no report date.</param>
+    public static PageReading Read(string pageId, string text, INewsModel? model, IReadOnlyList<IStageReader> stageReaders, IReadOnlyList<DefendantRow>? tableRows = null,
+        PartialDate? publishedOn = null, DateOnly? asOf = null)
     {
-        var (people, digestEvents, readout, mentions) = NewsDigests.Read(text, [], model, tableRows);
+        var (people, digestEvents, readout, mentions) = NewsDigests.Read(text, [], model, tableRows, publishedOn, asOf);
         var persons = new List<PagePerson>();
         PagePerson Person(string name, IReadOnlyList<(int At, int Length)> spans, IReadOnlyList<string> roles, NewsParty? party,
             IReadOnlyList<NewsIdentifier> identifiers, IReadOnlyList<PageEvent> events, PersonReadBy readBy)

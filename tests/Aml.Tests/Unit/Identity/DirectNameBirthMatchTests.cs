@@ -140,7 +140,7 @@ public class DirectNameBirthMatchTests
             "an uncertain document" => (s with { Document = NationalId },
                 p with { Documents = [NationalId with { Number = "A124556788" }], OtherIdentifiers = [new OtherIdentifier("Ref", NationalId.Number)] }),
             "death before account opening" => (s with { AccountOpenedOn = new PartialDate(2015, 3, 2) }, p with { DateOfDeath = new PartialDate(2010, 6, 1) }),
-            "model-read Profile" => (s, p with { Findings = [PageCandidates.ModelRead] }),
+            "model-read Profile" => (s, p with { Findings = [Findings.ModelRead] }),
             "contradictory Profile national IDs" => (s, p with { Documents = [NationalId, NationalId with { Number = "A124556788" }] }),
             "documents differ" => (s with { Document = Passport }, p with { Documents = [Passport with { Number = "P00654321" }] }),
             "legal-person customer" => (s with { PartyType = "法人" }, p),

@@ -18,7 +18,7 @@ public static partial class ProfileFiles
         ProfileFile().Match(Path.GetFileName(fileName)) is { Success: true } m ? m.Groups[1].Value : null;
 
     /// <summary>CRLF and LF copies, or the .txt and .html of the same Profile, hash as one version.</summary>
-    public static string Hash(string content, Func<string, string>? exportText)
+    public static string Hash(string content, ProfileExportText? exportText)
     {
         var text = (exportText ?? (s => s))(content.TrimStart(ByteOrderMark)).TrimStart(ByteOrderMark);
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(WithLfAndNoTrailingBlanks(text))));

@@ -33,11 +33,11 @@ public class GoldenMetricsTests
         foreach (var (gc, truth) in SamePerson)
         {
             var input = TxtCaseReader.Read(GoldenCaseTests.Folder(gc));
-            var a = CaseAnalyzer.Analyze(input);
+            var a = CaseAnalyzer.Analyze(input, TestDates.AsOf);
             var e = ExplanationBuilder.Build(input, a);
             rows += input.Rows.Count;
             pairs.AddRange(a.Hits.Zip(e.Hits, (h, x) => (gc, h, x, truth)));
-            if (RevisionChanges.Compare(RevisionChanges.Snapshot(a), RevisionChanges.Snapshot(CaseAnalyzer.Analyze(input))).Count == 0) stableCases++;
+            if (RevisionChanges.Compare(RevisionChanges.Snapshot(a), RevisionChanges.Snapshot(CaseAnalyzer.Analyze(input, TestDates.AsOf))).Count == 0) stableCases++;
         }
 
         var autoNoMatch = pairs.Where(p => p.Hit.PairResult == ScreeningAssessment.NoHit).ToList();
@@ -76,8 +76,8 @@ public class GoldenMetricsTests
     }
 
     private static List<(string Gc, HitResult Hit, IdentityScore Score)> ScoredPairs() =>
-        SamePerson.Keys.SelectMany(gc => CaseAnalyzer.Analyze(TxtCaseReader.Read(GoldenCaseTests.Folder(gc))).Hits
-            .Select(h => (gc, h, ScoringRule.Identity(h.Identity, !IdentityDecisionPolicy.IsPersonRecord(h.Profile))))).ToList();
+        SamePerson.Keys.SelectMany(gc => CaseAnalyzer.Analyze(TxtCaseReader.Read(GoldenCaseTests.Folder(gc)), TestDates.AsOf).Hits
+            .Select(h => (gc, h, ScoringRule.Identity(h.Identity, !h.Profile.IsPersonRecord)))).ToList();
 
     /// <summary>The golden-case lines of docs/feature/scoring-rule.md#identity-score: the score band beside the stage 3 decision.</summary>
     [Theory]
@@ -164,7 +164,7 @@ public class GoldenMetricsTests
     public void GC03_quality_counts_cells_by_status_and_findings_by_code()
     {
         var input = TxtCaseReader.Read(GoldenCaseTests.Folder("GC-03"));
-        var a = CaseAnalyzer.Analyze(input);
+        var a = CaseAnalyzer.Analyze(input, TestDates.AsOf);
         var q = AnalysisQuality.Of(ExplanationBuilder.Build(input, a).Hits, input.Subject.Findings, a.NotEvaluatedProfiles.Count);
 
         // Nine rows: four with a side missing, the address UNCERTAIN, no conflict; one placeholder dash in the customer data.

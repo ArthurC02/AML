@@ -7,11 +7,10 @@ using Aml.Core.Screening.Stage;
 using Aml.Core.Shared;
 using Aml.Core.Subjects;
 using Aml.Infra.Txt;
-using Aml.Services;
 
 namespace Aml.Tests.Unit.Screening;
 
-/// <summary>Flags and categories, legal stage and ② relevance from news, Article 22 ①, review priority, risk scoring, former PEP and RCA scope.</summary>
+/// <summary>Flags and categories, legal stage and ② relevance from news, Article 22 ①, review priority, former PEP and RCA scope.</summary>
 public class ScreeningPolicyTests
 {
     private static ScreenedSubject Subject(params string[] nationality) =>
@@ -25,7 +24,7 @@ public class ScreeningPolicyTests
 
     private static HitResult Analyze(SourceProfile p, ListFlags? flags = null, bool isRca = false, ScreenedSubject? subject = null, DateOnly? asOf = null) =>
         CaseAnalyzer.Analyze(new CaseInput(subject ?? Subject(), [new CandidateRow("張文華", "1", null, isRca, flags)],
-            new Dictionary<string, SourceProfile> { ["1"] = p }, new Dictionary<string, IReadOnlyList<NewsItem>>(), []), asOf: asOf).Hits[0];
+            new Dictionary<string, SourceProfile> { ["1"] = p }, new Dictionary<string, IReadOnlyList<NewsItem>>(), []), asOf ?? TestDates.AsOf).Hits[0];
 
     private static ListFlags Flags(FlagValue pep = FlagValue.Missing, FlagValue blacklist = FlagValue.Missing, FlagValue adverse = FlagValue.Missing) =>
         new(pep, blacklist, adverse);
@@ -452,7 +451,7 @@ public class ScreeningPolicyTests
     [Fact]
     public void gc_12_stays_indicted()
     {
-        var a = CaseAnalyzer.Analyze(TxtCaseReader.Read(GoldenCases.GoldenCaseTests.Folder("GC-12")));
+        var a = CaseAnalyzer.Analyze(TxtCaseReader.Read(GoldenCases.GoldenCaseTests.Folder("GC-12")), TestDates.AsOf);
         Assert.Equal(LegalStage.Indicted, Assert.Single(a.Hits).Conditions.Single(c => c.Type == ListType.AdverseMedia).LegalStage);
     }
 
@@ -465,7 +464,20 @@ public class ScreeningPolicyTests
     [InlineData("〔記者丙／台北報導〕張文華遭警方約談。同車友人王大同酒駕被捕。", AmlRelevance.Uncertain)] // someone else's conduct
     [InlineData("〔記者丙／台北報導〕張文華酒駕，並涉竊盜。", AmlRelevance.Uncertain)]
     [InlineData("〔記者丙／台北報導〕張文華酒駕，另涉違反證券交易法。", AmlRelevance.Uncertain)]
+    [InlineData("〔記者丙／台北報導〕張文華酒駕，另涉圖利。", AmlRelevance.Uncertain)]           // the digest's CORRUPTION word, one table
+    [InlineData("〔記者丙／台北報導〕張文華涉嫌圖利罪，另涉酒駕。", AmlRelevance.Uncertain)]
+    [InlineData("〔記者丙／台北報導〕張文華企圖利用媒體散布謠言，涉妨害名譽。", AmlRelevance.Unrelated)] // 圖利 inside 企圖利用 is no offence
+    [InlineData("〔記者丙／台北報導〕張文華酒駕撞倒自行車手。", AmlRelevance.Unrelated)]          // nor 車手 inside 自行車手
     [InlineData("〔記者丙／台北報導〕張文華肇事。", AmlRelevance.Uncertain)]                       // 肇事 alone states no conduct
+    [InlineData("〔記者丙／台北報導〕張文華酒駕，並恐嚇路人。", AmlRelevance.Unrelated)]           // 恐嚇 is no predicate offence
+    [InlineData("〔記者丙／台北報導〕張文華酒駕，並涉恐嚇取財。", AmlRelevance.Uncertain)]         // 恐嚇取財 is
+    [InlineData("〔記者丙／台北報導〕張文華酒駕，並涉恐嚇得利。", AmlRelevance.Uncertain)]         // 刑法 346 II
+    [InlineData("〔記者丙／台北報導〕張文華酒駕，並恐嚇被害人交付財物。", AmlRelevance.Uncertain)] // 恐嚇 with property
+    [InlineData("〔記者丙／台北報導〕張文華酒駕，並涉恐嚇取款。", AmlRelevance.Uncertain)]
+    [InlineData("〔記者丙／台北報導〕張文華酒駕，並以恐嚇手段取財。", AmlRelevance.Uncertain)]
+    [InlineData("〔記者丙／台北報導〕張文華酒駕，並涉妨害自由。", AmlRelevance.Unrelated)]         // 刑法 302, 304
+    [InlineData("〔記者丙／台北報導〕張文華酒駕後涉加重妨害自由。", AmlRelevance.Uncertain)]       // 刑法 302-1
+    [InlineData("〔記者丙／台北報導〕張文華酒駕，並擄人涉妨害自由。", AmlRelevance.Uncertain)]     // kidnapping
     public void relevance_from_news(string news, AmlRelevance expected) =>
         Assert.Equal(expected, Assert.Single(SourceConditions.Determine(Profile("Adverse Media"), false, news)).AmlRelevance);
 
@@ -486,8 +498,8 @@ public class ScreeningPolicyTests
         var pepNo = Condition(ListType.Pep, ConditionStatus.NotHit, basis: ConditionBasis.Flag);
         var s = Subject("VN");
         var p = Profile("Special Interest Person (SIP)", citizenship: "VN");
-        Assert.DoesNotContain(DispositionPolicy.ForeignPepPresumption, DispositionPolicy.Recommend(s, p, [unmapped, pepNo], Identity(), false).ReasonCodes);
-        Assert.Equal(Recommendation.OnList, DispositionPolicy.Recommend(s, p, [unmapped], Identity(), false).Recommendation);
+        Assert.DoesNotContain(DispositionPolicy.ForeignPepPresumption, DispositionPolicy.Recommend(s, p, [unmapped, pepNo], Identity(), false, TestDates.AsOf).ReasonCodes);
+        Assert.Equal(Recommendation.OnList, DispositionPolicy.Recommend(s, p, [unmapped], Identity(), false, TestDates.AsOf).Recommendation);
     }
 
     // ② sets aside the unrelated adverse media only: NOT_ON_LIST needs every remaining condition NOT_HIT.
@@ -496,11 +508,11 @@ public class ScreeningPolicyTests
     public void article_22_2_gives_no_recommendation_while_an_unknown_sanction_remains()
     {
         var unrelated = Condition(ListType.AdverseMedia, relevance: AmlRelevance.Unrelated);
-        var unknown = DispositionPolicy.Recommend(Subject(), Profile("Sanctions Lists"), [unrelated, Condition(ListType.Sanction, ConditionStatus.Unknown)], Identity(), false);
+        var unknown = DispositionPolicy.Recommend(Subject(), Profile("Sanctions Lists"), [unrelated, Condition(ListType.Sanction, ConditionStatus.Unknown)], Identity(), false, TestDates.AsOf);
         Assert.Null(unknown.Recommendation);
         Assert.Equal([DispositionPolicy.AdverseUnrelated, DispositionPolicy.NotDetermined], unknown.ReasonCodes);
 
-        var notHit = DispositionPolicy.Recommend(Subject(), Profile("Sanctions Lists"), [unrelated, Condition(ListType.Sanction, ConditionStatus.NotHit)], Identity(), false);
+        var notHit = DispositionPolicy.Recommend(Subject(), Profile("Sanctions Lists"), [unrelated, Condition(ListType.Sanction, ConditionStatus.NotHit)], Identity(), false, TestDates.AsOf);
         Assert.Equal(Recommendation.NotOnList, notHit.Recommendation);
         Assert.Equal([DispositionPolicy.AdverseUnrelated], notHit.ReasonCodes);
     }
@@ -518,7 +530,7 @@ public class ScreeningPolicyTests
     {
         var profile = Profile("Politically Exposed Person") with { DatesOfBirth = dob ? [new PartialDate(1980, 5, 20)] : [], RecordType = recordType };
         var conditions = types.Split(',').Select(t => Condition(Enum.Parse<ListType>(t))).ToList();
-        Assert.Equal(expected, string.Join(",", DispositionPolicy.Recommend(Subject(), profile, conditions, Identity(), news).PendingChecks));
+        Assert.Equal(expected, string.Join(",", DispositionPolicy.Recommend(Subject(), profile, conditions, Identity(), news, TestDates.AsOf).PendingChecks));
     }
 
     // a NOT_HIT PEP adds nothing beside a closed pair; a NOT_HIT Sanction does not raise the review priority.
@@ -538,73 +550,6 @@ public class ScreeningPolicyTests
         Assert.Equal((ScreeningAssessment.Review, ReviewPriority.Low), (pair.Result, pair.Priority));
         var unknown = AssessmentPolicy.Assess([Condition(ListType.Sanction, ConditionStatus.Unknown)], Identity());
         Assert.Equal(ReviewPriority.High, unknown.Priority);
-    }
-
-    // monotone risk scoring.
-
-    private static readonly RiskPolicy Policy = new("risk-test", Approved: true,
-        new Dictionary<ListType, int> { [ListType.AdverseMedia] = 10, [ListType.Sanction] = 50, [ListType.Pep] = 20 },
-        new Dictionary<string, int>(),
-        new Dictionary<LegalStage, int> { [LegalStage.Indicted] = 10, [LegalStage.Wanted] = 10 },
-        MediumFrom: 15, HighFrom: 100);
-
-    private static RiskAssessment Score(params SourceCondition[] c) => RiskScoring.Assess(c, Identity(), Policy)!;
-
-    [Fact]
-    public void unknown_sanction_or_pep_scores_no_lower_than_hit()
-    {
-        Assert.Equal(Score(Condition(ListType.Sanction)).Score, Score(Condition(ListType.Sanction, ConditionStatus.Unknown)).Score);
-        Assert.Equal(Score(Condition(ListType.Pep)).Score, Score(Condition(ListType.Pep, ConditionStatus.Unknown)).Score);
-    }
-
-    [Fact]
-    public void legal_stage_weighs_on_adverse_media_only()
-    {
-        Assert.Equal(0, Score(Condition(ListType.OfficialWantedList, stage: LegalStage.Wanted)).Score); // WANTED is weighted, but not here
-        Assert.Equal(20, Score(Condition(ListType.AdverseMedia, stage: LegalStage.Indicted)).Score);
-    }
-
-    [Fact]
-    public void condition_set_aside_by_article_22_2_scores_nothing()
-    {
-        Assert.Equal(0, Score(Condition(ListType.AdverseMedia, stage: LegalStage.Indicted, relevance: AmlRelevance.Unrelated)).Score);
-    }
-
-    [Fact]
-    public void contributions_carry_list_and_stage_prefixes()
-    {
-        Assert.Equal(["list:AdverseMedia+10", "stage:Indicted+10"], Score(Condition(ListType.AdverseMedia, stage: LegalStage.Indicted)).Contributions);
-    }
-
-    [Fact]
-    public void unknown_condition_other_than_sanction_or_pep_scores_nothing()
-    {
-        var risk = Score(Condition(ListType.AdverseMedia, ConditionStatus.Unknown, LegalStage.Indicted));
-        Assert.Equal((0, RiskLevel.Low), (risk.Score, risk.Level));
-        Assert.Empty(risk.Contributions);
-    }
-
-    // MediumFrom 15, HighFrom 40: each threshold is reached at its own value.
-    [Theory]
-    [InlineData(14, RiskLevel.Low)]
-    [InlineData(15, RiskLevel.Medium)]
-    [InlineData(16, RiskLevel.Medium)]
-    [InlineData(39, RiskLevel.Medium)]
-    [InlineData(40, RiskLevel.High)]
-    [InlineData(41, RiskLevel.High)]
-    public void risk_level_turns_at_medium_from_and_high_from(int points, RiskLevel expected)
-    {
-        var policy = Policy with { ListWeights = new Dictionary<ListType, int> { [ListType.AdverseMedia] = points }, HighFrom = 40 };
-        var risk = RiskScoring.Assess([Condition(ListType.AdverseMedia)], Identity(), policy)!;
-        Assert.Equal((points, expected), (risk.Score, risk.Level));
-    }
-
-    [Fact]
-    public void any_raised_sanction_is_high()
-    {
-        Assert.Equal(RiskLevel.High, Score(Condition(ListType.Sanction)).Level);                         // 50 < HighFrom 100
-        Assert.Equal(RiskLevel.High, Score(Condition(ListType.Sanction, ConditionStatus.Unknown)).Level);
-        Assert.Equal(RiskLevel.Low, Score(Condition(ListType.Sanction, ConditionStatus.NotHit)).Level);
     }
 
     // former PEP.
@@ -674,12 +619,34 @@ public class ScreeningPolicyTests
     [Theory]
     [InlineData("Cousin")]
     [InlineData("堂兄弟")]
+    [InlineData("叔叔")]
+    [InlineData("姑媽")]
+    [InlineData("舅母")]
+    [InlineData("堂叔")]
+    [InlineData("表姨")]
+    [InlineData("姑婆")]
+    [InlineData("小叔, 表舅")] // an exempt form beside an out-of-scope one
+    [InlineData("大舅媽")]     // 媽, 母, 父, 丈, 公, 婆 after the form name a parent's generation
+    [InlineData("大姑丈")]
     public void relation_outside_the_statutory_family_is_flagged_and_still_hit(string sub)
     {
         var rca = Assert.Single(Analyze(Profile("Relative or Close Associate (RCA)", sub)).Conditions);
         Assert.Equal(ConditionStatus.Hit, rca.Status);
         Assert.NotEqual("PEP_FAMILY", rca.PepType);
         Assert.Contains(SourceConditions.RcaOutsideStatutoryScope, rca.ReasonCodes);
+    }
+
+    // the spouse's siblings are statutory family.
+    [Theory]
+    [InlineData("小叔")]
+    [InlineData("小姑")]
+    [InlineData("大舅子")]
+    [InlineData("小姨子")]
+    public void spouse_sibling_is_in_the_statutory_family(string sub)
+    {
+        var rca = Assert.Single(Analyze(Profile("Relative or Close Associate (RCA)", sub)).Conditions);
+        Assert.Equal(ConditionStatus.Hit, rca.Status);
+        Assert.DoesNotContain(SourceConditions.RcaOutsideStatutoryScope, rca.ReasonCodes);
     }
 
     [Fact]
@@ -696,7 +663,7 @@ public class ScreeningPolicyTests
     public void every_disposition_in_the_analysis_json_is_advisory()
     {
         var input = TxtCaseReader.Read(GoldenCases.GoldenCaseTests.Folder("GC-01"));
-        var analysis = CaseAnalyzer.Analyze(input);
+        var analysis = CaseAnalyzer.Analyze(input, TestDates.AsOf);
         foreach (var json in new[] { JsonSerializer.Serialize(analysis, CaseJson.Options), JsonSerializer.Serialize(ExplanationBuilder.Build(input, analysis), CaseJson.Options) })
         {
             var dispositions = JsonDocument.Parse(json).RootElement.GetProperty("hits").EnumerateArray().Select(h => h.GetProperty("disposition")).ToList();
@@ -736,8 +703,8 @@ public class ScreeningPolicyTests
     {
         var pep = Condition(ListType.Pep);
         var profile = Profile("Politically Exposed Person", citizenship: "VN");
-        Assert.Equal(Recommendation.OnList, DispositionPolicy.Recommend(Subject("VN"), profile, [pep], Identity(), false).Recommendation);
-        var ambiguous = DispositionPolicy.Recommend(Subject("VN") with { Findings = ["AMBIGUOUS:國籍 2"] }, profile, [pep], Identity(), false);
+        Assert.Equal(Recommendation.OnList, DispositionPolicy.Recommend(Subject("VN"), profile, [pep], Identity(), false, TestDates.AsOf).Recommendation);
+        var ambiguous = DispositionPolicy.Recommend(Subject("VN") with { Findings = ["AMBIGUOUS:國籍 2"] }, profile, [pep], Identity(), false, TestDates.AsOf);
         Assert.DoesNotContain(DispositionPolicy.ForeignPepPresumption, ambiguous.ReasonCodes);
     }
 }

@@ -9,12 +9,12 @@ public sealed class NewsModelMemoTests
     private sealed class Model : INewsModel
     {
         public int Tags { get; private set; }
-        public int Events1 { get; private set; }
+        public int EventCalls { get; private set; }
         public string Version => "test";
         public IReadOnlyList<TaggedSpan> Tag(string text) { Tags++; return [new(0, 3, "PER-Suspect")]; }
-        public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(IReadOnlyList<(string Mention, string Sentence)> pairs)
+        public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(string text, IReadOnlyList<(string Mention, string Sentence)> pairs)
         {
-            Events1++;
+            EventCalls++;
             return [.. pairs.Select(_ => (IReadOnlyDictionary<string, float>)new Dictionary<string, float> { ["Indictment"] = 0.9f })];
         }
     }
@@ -31,13 +31,12 @@ public sealed class NewsModelMemoTests
         var stopped = memo.Until(stop.Token);
 
         Assert.Throws<OperationCanceledException>(() => stopped.Tag("張文華遭起訴。"));
-        Assert.Throws<OperationCanceledException>(() => stopped.Events(Pairs));
         Assert.Throws<OperationCanceledException>(() => stopped.Events("張文華遭起訴。", Pairs));
-        Assert.Equal((0, 0), (model.Tags, model.Events1));
+        Assert.Equal((0, 0), (model.Tags, model.EventCalls));
 
         Assert.Equal(new TaggedSpan(0, 3, "PER-Suspect"), Assert.Single(memo.Tag("張文華遭起訴。")));
-        Assert.Equal(0.9f, Assert.Single(memo.Events(Pairs))["Indictment"]);
-        Assert.Equal((1, 1), (model.Tags, model.Events1));
+        Assert.Equal(0.9f, Assert.Single(memo.Events("張文華遭起訴。", Pairs))["Indictment"]);
+        Assert.Equal((1, 1), (model.Tags, model.EventCalls));
     }
 
     [Fact]
@@ -48,10 +47,10 @@ public sealed class NewsModelMemoTests
         var reader = memo.Until(CancellationToken.None);
 
         Assert.Same(reader.Tag("張文華遭起訴。"), memo.Tag("張文華遭起訴。"));
-        Assert.Same(reader.Events(Pairs), memo.Events(Pairs));
         Assert.Same(reader.Events("張文華遭起訴。", Pairs), memo.Events("張文華遭起訴。", Pairs));
+        Assert.Same(reader.Events("張文華遭起訴。另案。", Pairs), memo.Events("張文華遭起訴。另案。", Pairs));
         Assert.Equal("test", reader.Version);
-        // The pairs alone and the pairs with their text are two questions; the default text overload asks the first.
-        Assert.Equal((1, 2), (model.Tags, model.Events1));
+        // The same pairs from another text are another question.
+        Assert.Equal((1, 2), (model.Tags, model.EventCalls));
     }
 }

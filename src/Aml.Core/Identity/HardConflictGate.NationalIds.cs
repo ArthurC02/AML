@@ -11,7 +11,7 @@ public static partial class HardConflictGate
 
     internal static NationalIds CompareNationalIds(ScreenedSubject s, SourceProfile p)
     {
-        if (s.IsEntity || !IdentityDecisionPolicy.IsPersonRecord(p)) return default;
+        if (s.IsEntity || !p.IsPersonRecord) return default;
         var own = s.Document is { } doc ? NationalIdKey(doc) : null;
         var keys = ProfileNationalIdKeys(p);
         var suspect = own is not null && ContradictsGender(own, s.Gender)
@@ -28,7 +28,7 @@ public static partial class HardConflictGate
     /// A matching key elsewhere is checked by the caller.
     /// </summary>
     internal static bool NationalIdConflictWouldApply(ScreenedSubject s, SourceProfile p) =>
-        !s.IsEntity && IdentityDecisionPolicy.IsPersonRecord(p) && s.Document is { } own && NationalIdKey(own) is not null
+        !s.IsEntity && p.IsPersonRecord && s.Document is { } own && NationalIdKey(own) is not null
         && !(p.Documents ?? []).Any(IsNationalIdType);
 
     private static List<string?> ProfileNationalIdKeys(SourceProfile p) =>

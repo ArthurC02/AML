@@ -101,7 +101,7 @@ public static partial class MainText
             if (e.ParentElement is { } parent)
             {
                 scores[parent] = scores.GetValueOrDefault(parent) + score;
-                // Not above the body: <html> has no counts (a paragraph right under <body> once failed the page here).
+                // Not above the body: <html> has no counts.
                 if (parent.ParentElement is { } grand && counts.ContainsKey(grand)) scores[grand] = scores.GetValueOrDefault(grand) + score / 2.0;
             }
         }

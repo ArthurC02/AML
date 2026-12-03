@@ -2,7 +2,6 @@ using System.ComponentModel;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using Aml.Core.Identity;
 using Aml.Core.Normalization;
 using Aml.Core.Pages;
 using Aml.Core.Retrieval;
@@ -34,9 +33,6 @@ public sealed record PageScreening(
 /// </summary>
 public static class PageCandidates
 {
-    /// <summary>Profile finding of a person only the news models found: the name was read by a model, not by the rules.</summary>
-    public const string ModelRead = DirectDocumentMatch.ModelReadProfile;
-
     // Masking characters of published judgments and some reports (王○明): the name key drops them, so 王○明 would read as 王明.
     private static readonly char[] MaskCharacters = ['○', '◯'];
 
@@ -53,7 +49,7 @@ public static class PageCandidates
     /// <summary>The person as a source record: its unmasked written names, the full name first; nothing else is a field of the page.</summary>
     public static SourceProfile Profile(PagePerson p) =>
         new(p.ProfileKey, Gender: null, Names(p), DatesOfBirth: [], Citizenship: [], AddressCountries: [], Categories: [], Keywords: [], Roles: [],
-            Relationships: [], OfficialList: null, Findings: p.ReadBy == PersonReadBy.ModelRead ? [ModelRead] : [], Sources: []);
+            Relationships: [], OfficialList: null, Findings: p.ReadBy == PersonReadBy.ModelRead ? [Findings.ModelRead] : [], Sources: []);
 
     /// <summary>
     /// The page as the person's attached text: its URL, title, host, the publication date the page states as the report date

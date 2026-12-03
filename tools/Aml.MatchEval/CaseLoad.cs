@@ -13,8 +13,8 @@ internal static partial class CaseLoad
     private sealed record Source(string List, ConditionStatus Truth, ConditionStatus Read);
     private sealed record Row(LayerPair Route, int IdentityTruth, Source Source)
     {
-        internal IdentityDecision Identity => Route.Today switch
-        { "MATCH" => IdentityDecision.Match, "NO_MATCH" => IdentityDecision.NoMatch, _ => IdentityDecision.Review };
+        internal IdentityDecision Identity => Route.Identity.Decision switch
+        { IdentityDecision.Match or IdentityDecision.NoMatch => Route.Identity.Decision, _ => IdentityDecision.Review };
         internal Verdict Assessment => Result(Source.Read, Identity);
         internal Verdict Truth => IdentityTruth == 1 || Source.Truth == ConditionStatus.NotHit ? Verdict.NoHit :
             IdentityTruth == 0 && Source.Truth == ConditionStatus.Hit ? Verdict.Hit : Verdict.Review;
@@ -56,7 +56,7 @@ internal static partial class CaseLoad
         foreach (var original in populations)
         {
             var rng = new Random(seed ^ 0x713a);
-            var date = original.PublicationDate ?? new DateOnly(2026, 11, 26);
+            var date = original.AnalysisDate;
             var roleRandom = new Random(seed ^ 0x9202);
             var items = new List<SourceProfile>(original.Profiles.Count);
             var news = original.News?.ToDictionary(x => x.Key, x => x.Value) ?? [];
@@ -154,9 +154,9 @@ internal static partial class CaseLoad
                     {
                         var open = selected.Where(r => r.Assessment == Verdict.Review).ToArray();
                         var first = open[0].Route;
-                        cause = selected.All(r => r.Route.Today != "REVIEW") ? "1-source-unknown" :
+                        cause = selected.All(r => r.Identity != IdentityDecision.Review) ? "1-source-unknown" :
                             open.Length > 1 ? "2-multiple-open" :
-                            first.Today == "MATCH" ? "7-other/source-unknown/" + string.Join("+", first.Identity.ReasonCodes.Order(StringComparer.Ordinal)) :
+                            first.Identity.Decision == IdentityDecision.Match ? "7-other/source-unknown/" + string.Join("+", first.Identity.ReasonCodes.Order(StringComparer.Ordinal)) :
                             ReviewCause(q.Subject, lookup[first.Key], first, date);
                     }
                     foreach (var group in new[] { "all", q.Edge ? "rare" : "ordinary" })

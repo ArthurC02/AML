@@ -139,7 +139,7 @@ public class ExtractionRuleTests
     [InlineData("Taiwan, Japan", "TW|JP", false)]
     [InlineData("ＴＷ／ＪＰ", "TW|JP", false)]
     [InlineData("台灣, 日本", "TW|JP", false)]
-    // h068 (review 067 problem 4): alpha-2 codes are upper case only; names and alpha-3 ignore case and width.
+    // Alpha-2 codes are upper case only; names and alpha-3 ignore case and width.
     [InlineData("jp", "", true)]
     [InlineData("in", "", true)]
     [InlineData("id", "", true)]

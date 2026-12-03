@@ -120,8 +120,7 @@ public static class ScoringRule
             return r.Decision == IdentityDecision.NoMatch
                 ? Result(IdentityBand.NoMatch, hard, [hard])
                 : Result(IdentityBand.Review, null, [hard, .. r.ReasonCodes.Where(c => c == ReasonCodes.SourceQualityDowngrade), HeldPendingValidation,
-                    .. hard == ReasonCodes.GenderConflict ? new[] { CappedGenderConflict } : [],
-                    .. hard == ReasonCodes.NotesBirthDateConflict ? new[] { CappedNotesBirthDateConflict } : []]);
+                    .. hard == ReasonCodes.GenderConflict ? new[] { CappedGenderConflict } : []]);
         // The match weight's guarded conclusions stand like a validated hard conflict: the sum never contradicts them.
         if (r.ReasonCodes is [ReasonCodes.FsWeightNoMatch, ..])
             return Result(IdentityBand.NoMatch, ReasonCodes.FsWeightNoMatch, [ReasonCodes.FsWeightNoMatch]);
@@ -148,8 +147,7 @@ public static class ScoringRule
         if (oppositeGenders) caps.Add((IdentityBand.Review, CappedGenderConflict));
         // As stage 3: an agreeing document keeps its band (row 2), the conflict then only listed as its item.
         if (NativeNames.In(e.GetValueOrDefault(Name)) && e.GetValueOrDefault(Document)?.IsSupport != true) caps.Add((IdentityBand.Review, CappedNativeNameConflict));
-        // A far birth date the Profile notes state that does not conclude (no item, no weight): beside HIGH or UNIQUE support,
-        // where it only blocks the direct document match. Concluding, it is the veto above; downgraded, it is listed there.
+        // A far birth date the Profile notes state (no item, no weight): a review note, never concluding.
         if (IdentityDecisionPolicy.NotesBirthDiffers(e)) caps.Add((IdentityBand.Review, CappedNotesBirthDateConflict));
         // A death before the account was opened (no item, no weight); likewise.
         if (r.ReasonCodes.Contains(ReasonCodes.DeathBeforeAccountOpening)) caps.Add((IdentityBand.Review, CappedDeathBeforeAccountOpening));

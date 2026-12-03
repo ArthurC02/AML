@@ -79,6 +79,45 @@ internal static class Metrics
         return new(positives, negatives, Math.Round(wins / positives / negatives, 4), points);
     }
 
+    // The one-sided exact limit solves P_p(X <= errors) = .05. At p >= errors/n
+    // the terms decrease from errors toward zero; sum their ratios to avoid underflow.
+    internal static double? ErrorUpper95(long errors, long n)
+    {
+        if (n == 0) return null;
+        if (errors == n) return 1;
+        if (errors == 0) return -double.ExpM1(Math.Log(.05) / n);
+        double logChoose = LogFactorial(n) - LogFactorial(errors) - LogFactorial(n - errors);
+        double low = (double)errors / n, high = 1;
+        for (int i = 0; i < 48; ++i)
+        {
+            double p = (low + high) / 2, odds = (1 - p) / p;
+            double sum = 1, term = 1;
+            for (long k = errors; k > 0; --k)
+            {
+                term *= k * odds / (n - k + 1);
+                sum += term;
+                if (term <= 1e-15 * sum) break;
+            }
+            double logCdf = logChoose + errors * Math.Log(p) + (n - errors) * double.LogP1(-p) + Math.Log(sum);
+            if (logCdf > Math.Log(.05)) low = p;
+            else high = p;
+        }
+        return high;
+    }
+
+    private static double LogFactorial(long n)
+    {
+        if (n < 32)
+        {
+            double sum = 0;
+            for (int i = 2; i <= n; ++i) sum += Math.Log(i);
+            return sum;
+        }
+        double x = n, inv = 1 / x;
+        return (x + .5) * Math.Log(x) - x + .5 * Math.Log(2 * Math.PI)
+            + inv * (1.0 / 12 - inv * inv * (1.0 / 360 - inv * inv / 1260));
+    }
+
     internal static void SelfCheck()
     {
         if (Curve([(1, true), (1, false)]).Auc != 0.5m || Curve([(2, true), (1, false)]).Auc != 1m

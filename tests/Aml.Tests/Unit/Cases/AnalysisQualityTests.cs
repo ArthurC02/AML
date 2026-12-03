@@ -45,7 +45,7 @@ public class AnalysisQualityTests
     public void Each_finding_key_counts_once_per_hit()
     {
         var input = TxtCaseReader.Read(GoldenCaseTests.Folder("GC-11"));
-        var golden = ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input)).Hits[0];
+        var golden = ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, TestDates.AsOf)).Hits[0];
         var hit = golden with { DataQualityFindings = ["ENCODING_FALLBACK:a.txt", "ENCODING_FALLBACK:b.txt", "PLACEHOLDER_DASH"] };
 
         var q = AnalysisQuality.Of([hit, hit], ["SUBJECT_ONLY"], notEvaluated: 0);

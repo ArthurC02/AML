@@ -13,7 +13,7 @@ using Aml.Tests.Unit.Screening;
 namespace Aml.Tests.Integration;
 
 /// <summary>
-/// A received page's language-model calls awaited before its pure reading (PageService, BudgetedStageReader.ReadAheadAsync,
+/// A received page's language-model calls awaited before its pure reading (PageService, BudgetedStageReader.ReadAheadSessionAsync,
 /// watchlist-and-adverse-information.md#three-readers): the stored page and the calls are those of the same model read
 /// synchronously inside the reading, and the news models run once for both passes.
 /// </summary>
@@ -27,7 +27,7 @@ public sealed class StageReadAheadPageTests : ServiceTestBase
     public StageReadAheadPageTests() => _pages = new PageStore(_db);
 
     private PageService Pages(TimeProvider clock, INewsModel? newsModel,
-        Func<string, Func<Task<StageAnswer?>>, CancellationToken, Task<StageAnswer?>>? observeStageCall, params IStageReader[] stageReaders) =>
+        StageCallObserver? observeStageCall, params IStageReader[] stageReaders) =>
         new(_pages, (url, _) => Task.FromResult(new PageFetch(url.AbsoluteUri, "text/html", null, null, Text)), clock, newsModel, stageReaders,
             observeStageCall: observeStageCall);
 
@@ -188,7 +188,7 @@ public sealed class StageReadAheadPageTests : ServiceTestBase
             Tags++;
             return [];
         }
-        public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(IReadOnlyList<(string Mention, string Sentence)> pairs) =>
+        public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(string text, IReadOnlyList<(string Mention, string Sentence)> pairs) =>
             [.. pairs.Select(_ => (IReadOnlyDictionary<string, float>)new Dictionary<string, float>())];
     }
 

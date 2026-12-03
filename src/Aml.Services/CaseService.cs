@@ -12,13 +12,13 @@ namespace Aml.Services;
 /// <remarks>ponytail: POST /api/cases analyzes inline; high-volume callers use POST /api/batches.</remarks>
 /// <param name="observeStageReader">Wraps each stage reader of one analysis (after its budget is taken), so the host can log
 /// a missing answer; it must return what the reader returns or rethrow what it throws.</param>
-/// <param name="observeStageCall">The same for each awaited call of a reader read ahead (<see cref="BudgetedStageReader.ReadAheadAsync"/>),
+/// <param name="observeStageCall">The same for each awaited call of a reader read ahead (<see cref="BudgetedStageReader.ReadAheadSessionAsync"/>),
 /// given the reader's name and the call; that reader is then not wrapped by <paramref name="observeStageReader"/>.</param>
 /// <param name="nameFrequency">The countries with name statistics and their configured numbers (NameFrequency:*); the defaults when null.</param>
 /// <param name="matchWeight">The match weight's parameter set (Identity:FellegiSunterParameters); the default set when null.</param>
-public sealed class CaseService(ICaseStore store, TimeProvider clock, IListStore? lists = null, Func<string, string>? exportText = null,
-    INewsModel? newsModel = null, IEnumerable<IStageReader>? stageReaders = null, Func<IStageReader, IStageReader>? observeStageReader = null,
-    Func<string, Func<Task<StageAnswer?>>, CancellationToken, Task<StageAnswer?>>? observeStageCall = null, NameFrequencyPolicy? nameFrequency = null,
+public sealed class CaseService(ICaseStore store, TimeProvider clock, IListStore? lists = null, ProfileExportText? exportText = null,
+    INewsModel? newsModel = null, IEnumerable<IStageReader>? stageReaders = null, StageReaderObserver? observeStageReader = null,
+    StageCallObserver? observeStageCall = null, NameFrequencyPolicy? nameFrequency = null,
     FellegiSunterParameters? matchWeight = null)
 {
     private readonly IStageReader[] stageModels = [.. stageReaders ?? []];
@@ -131,7 +131,7 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, IListStore
             {
                 var recorded = CaseAnalyzer.Analyze(input, asOf: asOf, stageReaders: r, nameFrequency: nameFrequency, matchWeight: matchWeight);
                 if (model is NewsModelMemo memo)
-                    warmUp = Task.Run(() => { _ = CaseNews.Digests(input, recorded, memo.Until(stopWarmUp.Token)); }, CancellationToken.None);
+                    warmUp = Task.Run(() => { _ = CaseNews.Digests(input, recorded, memo.Until(stopWarmUp.Token), asOf); }, CancellationToken.None);
             }, clock, observeStageReader, observeStageCall, ct).ConfigureAwait(false);
             analysis = CaseAnalyzer.Analyze(input, asOf: asOf, stageReaders: readers, nameFrequency: nameFrequency, matchWeight: matchWeight);
             if (!writeIfStageAnswerMissing && CaseLifecycle.StageAnswerMissing(analysis)) throw new StageAnswerMissingException();
@@ -154,7 +154,7 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, IListStore
             var revision = current.CurrentRevision + 1;
             var status = CaseLifecycle.AfterAnalysis(analysis, current.Status);
             var changes = await ChangesSinceEffectiveRevisionAsync(current, analysis, ct).ConfigureAwait(false);
-            var digests = CaseNews.Digests(input, analysis, model);
+            var digests = CaseNews.Digests(input, analysis, model, asOf);
             var explanation = ExplanationBuilder.Build(input, analysis, changes, digests, asOf, nameFrequency, matchWeight);
             var quality = AnalysisQuality.Of(explanation.Hits, input.Subject.Findings, analysis.NotEvaluatedProfiles.Count);
             var modelRan = explanation.Hits.Any(h => h.NewsDigest?.Model is not null);

@@ -21,7 +21,7 @@ public class NameComparisonTests
         Assert.Equal("張文華WANG", NameComparison.NameKey("張文華 Wang"));
     }
 
-    // Name words split on char.IsWhiteSpace, which replaced a regex \s split: the two must agree on every UTF-16 code unit.
+    // Name words split on char.IsWhiteSpace, which must agree with a regex \s split on every UTF-16 code unit.
     [Fact]
     public void Name_words_split_on_the_same_white_space_as_regex()
     {
@@ -54,7 +54,7 @@ public class NameComparisonTests
     }
 
     // A name holding a mask (○ ◯ ● ＊ * ? ？ × U+FFFD, or O X x standing between two CJK characters) holds an unknown
-    // character: never EXACT, so never a name prerequisite (h064 ruling 8, inventory finding 8). A value that is not a name
+    // character: never EXACT, so never a name prerequisite. A value that is not a name
     // (a placeholder, digits only, a document number's form) is missing on its side.
     [Theory]
     [InlineData("張華", "張○華", Partial)]
@@ -73,7 +73,7 @@ public class NameComparisonTests
     [InlineData("A123456789", "A123456789", SubjectMissing)]
     [InlineData("張文華", "UNKNOWN", ProfileMissing)]
     [InlineData("張文華", "A123456789", ProfileMissing)]
-    // h068 (review 067 problem 3): o and ｏ, and a run of O/X next to a CJK character on one side only, are masks.
+    // o and ｏ, and a run of O/X next to a CJK character on one side only, are masks.
     [InlineData("張o華", "張ｏ華", Partial)]
     [InlineData("張ｘ華", "張x華", Partial)]
     [InlineData("陳XX", "陳xx", Partial)]
@@ -86,7 +86,7 @@ public class NameComparisonTests
     [InlineData("O'Connor", "O'CONNOR", Exact)]
     [InlineData("AB12", "AB12", Exact)]
     [InlineData("張張張", "張張張", Exact)]
-    // A Latin word written beside the characters is no mask (h068 review).
+    // A Latin word written beside the characters is no mask.
     [InlineData("王大明Oscar", "王大明Oscar", Exact)]
     [InlineData("Alex張文華", "Alex張文華", Exact)]
     [InlineData("張文華Xu", "張文華Xu", Exact)]
@@ -111,7 +111,7 @@ public class NameComparisonTests
     [InlineData("A123456789", false)]
     [InlineData("P00123456", false)]
     [InlineData("AB-123456", false)]
-    // h068 (review 067 problem 6): a document number's form is one or two letters and six or more digits, nothing else;
+    // A document number's form is one or two letters and six or more digits, nothing else;
     // the placeholder test is the whole name's.
     [InlineData("A-12345", true)]
     [InlineData("ABC123456", true)]
@@ -192,7 +192,7 @@ public class NameComparisonTests
         Assert.Equal(Partial, Compare("涂志明", "塗志明").Status);
     }
 
-    // The controlled variants (h064, inventory rule 5): each pair folds, both ways, with VARIANT_CHARACTERS.
+    // The controlled variants: each pair folds, both ways, with VARIANT_CHARACTERS.
     [Theory]
     [InlineData("傑", "杰")]
     [InlineData("啟", "啓")]

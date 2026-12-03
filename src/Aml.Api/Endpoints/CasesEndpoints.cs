@@ -155,7 +155,7 @@ internal static partial class CasesEndpoints
 
         var workbookLog = app.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("Aml.Api.Workbook");
         cases.MapGet("/{caseId}/workbook", async Task<Results<FileContentHttpResult, NotFound, ProblemHttpResult>> (
-            string caseId, string? view, int? revision, HttpResponse response, CaseService service, CancellationToken ct) =>
+            string caseId, string? view, int? revision, CaseService service, CancellationToken ct) =>
         {
             if (view is not (null or "summary" or "full"))
                 return Problems.Of(Problems.InvalidRequest, $"Unknown view '{view}'.", "Send view=summary or view=full.", new { parameter = "view" });
@@ -170,8 +170,6 @@ internal static partial class CasesEndpoints
             activity?.SetTag("aml.case_id", c.CaseId); // only an id that exists, never a probed one
             using var bytes = new MemoryStream();
             CaseWorkbook.Write(bytes, c, a, withIdentifierValues: view == "full");
-            response.Headers.CacheControl = "no-store";
-            response.Headers.XContentTypeOptions = "nosniff";
             // A workbook is a copy outside the system: record which Case, revision and view left, never its content.
             WorkbookIssued(workbookLog, caseId, rev, shown);
             KeyValuePair<string, object?> tag = new("view", shown);

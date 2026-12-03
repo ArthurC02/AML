@@ -7,7 +7,6 @@ using Aml.Core.Codes;
 using Aml.Core.Pages;
 using Aml.Core.Ports;
 using Aml.Core.Subjects;
-using Aml.Infra.Html;
 using Aml.Infra.Jobs;
 using Aml.Infra.Models;
 using Aml.Infra.Persistence;
@@ -57,23 +56,36 @@ builder.Services.AddSingleton(MatchWeightConfiguration.Read(builder.Configuratio
 // none configured, the rules alone give it.
 builder.Services.AddStageModels(builder.Configuration, batchOptions);
 // Each reader of an analysis logs a missing answer (its name, the kind of failure, the time), never the text it was given.
-builder.Services.AddSingleton<Func<IStageReader, IStageReader>>(sp =>
+builder.Services.AddSingleton<StageReaderObserver>(sp =>
 {
     var (logger, clock) = (sp.GetRequiredService<ILogger<LoggingStageReader>>(), sp.GetRequiredService<TimeProvider>());
     return reader => new LoggingStageReader(reader, logger, clock);
 });
 // The same for each call read ahead; CaseService and PageService both take it.
-builder.Services.AddSingleton(sp => LoggingStageReader.ObserveCalls(sp.GetRequiredService<ILogger<LoggingStageReader>>(), sp.GetRequiredService<TimeProvider>()));
+builder.Services.AddSingleton<StageCallObserver>(sp => LoggingStageReader.ObserveCalls(sp.GetRequiredService<ILogger<LoggingStageReader>>(), sp.GetRequiredService<TimeProvider>()));
 builder.Services.AddSingleton<CaseService>();
 builder.Services.AddSingleton<IJobStore, JobStore>();
 builder.Services.AddSingleton(batchOptions);
 // Long enough for running jobs to settle (JobWorker drains them); the host's default of 30 s is shorter than one job's deadline.
 builder.Services.Configure<HostOptions>(o => o.ShutdownTimeout = batchOptions.ShutdownTimeout);
 builder.Services.AddSingleton<Func<IReadOnlyDictionary<string, string>, CaseInput>>(TxtCaseReader.ReadFiles);
+// A batch item's unusable files are INVALID_INPUT; any other exception of the reader is a fault and is retried.
+builder.Services.AddSingleton<CaseFilesReader>(files =>
+{
+    try
+    {
+        return TxtCaseReader.ReadFiles(files);
+    }
+    catch (CaseInputException)
+    {
+        return null;
+    }
+});
 builder.Services.AddSingleton<BatchService>();
 builder.Services.AddSingleton<IListStore, ListStore>();
 builder.Services.AddSingleton<Func<string, SourceProfile>>(TxtCaseReader.ParseProfile);
-builder.Services.AddSingleton<Func<string, string>>(TxtCaseReader.ProfileExportText);
+builder.Services.AddSingleton<UnreadableInput>(CaseInputException.IsUnreadable);
+builder.Services.AddSingleton<ProfileExportText>(TxtCaseReader.ProfileExportText);
 builder.Services.AddSingleton<ListService>();
 // Pages received by URL: fetched politely through the URL guard, which resolves every host with the system DNS.
 builder.Services.AddSingleton<IPageStore, PageStore>();

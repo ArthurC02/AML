@@ -69,16 +69,17 @@ public static partial class NewsDigests
 
     private sealed record Mention(int At, int Length, string Key, string Name, NewsMatch Match, string? Role, bool Anonymous = false);
 
-    public static NewsDigest? Build(NewsItem? news, IReadOnlyList<string> profileNames, string sourceRef, INewsModel? model = null)
+    /// <param name="asOf">The analysis date: bounds a written year when the news item has no publication date.</param>
+    public static NewsDigest? Build(NewsItem? news, IReadOnlyList<string> profileNames, string sourceRef, INewsModel? model = null, DateOnly? asOf = null)
     {
         if (news is null) return null;
-        var (people, events, readout, _) = Read(news.Text, profileNames, model, publishedOn: news.PublishedOn);
+        var (people, events, readout, _) = Read(news.Text, profileNames, model, publishedOn: news.PublishedOn, asOf: asOf);
         return new NewsDigest(sourceRef, people, events, Summary(news, sourceRef, people, events), readout);
     }
 
     internal static (List<NewsPerson> People, List<NewsEvent> Events, NewsModelReadout? Model,
         IReadOnlyList<IReadOnlyList<(int At, int Length)>> Mentions) Read(string text, IReadOnlyList<string> profileNames,
-        INewsModel? model, IReadOnlyList<DefendantRow>? tableRows = null, PartialDate? publishedOn = null)
+        INewsModel? model, IReadOnlyList<DefendantRow>? tableRows = null, PartialDate? publishedOn = null, DateOnly? asOf = null)
     {
         var names = profileNames.Take(100).Where(n => n.Length > 1).ToList();
         var surnames = names.Where(n => CjkText.IsCjk(n[0])).Select(Surname).ToHashSet(StringComparer.Ordinal);
@@ -90,7 +91,7 @@ public static partial class NewsDigests
         // An event names its person as the people list does: by the first full name, else the first form.
         var shownAs = mentions.GroupBy(m => m.Key, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => (g.FirstOrDefault(m => !m.Anonymous) ?? g.First()).Name, StringComparer.Ordinal);
-        var events = Events(text, blanked, mentions, shownAs, publishedOn);
+        var events = Events(text, blanked, mentions, shownAs, publishedOn, publishedOn?.Year ?? asOf?.Year);
         return (people, events, model is null ? null : NewsModelReading.Read(text, names, model, tableRows), grouped.Select(g => g.Mentions).ToList());
     }
 

@@ -17,7 +17,7 @@ public class SchemaTests
     public void Result_and_explanation_validate_against_their_schema_and_round_trip(string gc)
     {
         var input = TxtCaseReader.Read(GoldenCaseTests.Folder(gc));
-        var analysis = CaseAnalyzer.Analyze(input);
+        var analysis = CaseAnalyzer.Analyze(input, TestDates.AsOf);
         var explanation = ExplanationBuilder.Build(input, analysis);
 
         foreach (var (value, type) in new (object, Type)[] { (analysis, typeof(CaseAnalysis)), (explanation, typeof(CaseExplanation)) })

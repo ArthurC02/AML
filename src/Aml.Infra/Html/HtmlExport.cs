@@ -117,7 +117,7 @@ public static partial class HtmlExport
                     var control = (label.HtmlFor is { Length: > 0 } f && byId.GetValueOrDefault(f) is { } target && IsLabelable(target) ? target : null)
                         ?? label.QuerySelector("input");
                     _controlOf[label] = control;
-                    if (control is not null) _labelOf.TryAdd(control, label); // the first label in page order, as before
+                    if (control is not null) _labelOf.TryAdd(control, label); // the first label in page order
                 }
             }
         }

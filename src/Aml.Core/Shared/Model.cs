@@ -228,7 +228,7 @@ public readonly partial record struct PartialDate(int Year, int? Month = null, i
         return LaterByMoreThan(LatestDay, other.EarliestDay) || LaterByMoreThan(other.LatestDay, EarliestDay);
     }
 
-    private DateOnly EarliestDay => new(Year, Month ?? 1, Day ?? 1);
+    internal DateOnly EarliestDay => new(Year, Month ?? 1, Day ?? 1);
 
     public override string ToString() => Precision switch
     {

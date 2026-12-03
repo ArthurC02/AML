@@ -15,23 +15,25 @@ public static partial class ExplanationBuilder
 {
     /// <param name="asOf">The analysis date: with it the age row also says the age on that day; without it only the birth date.</param>
     /// <param name="nameFrequency">As the analysis ran with (the contrast re-asks the direct name and birth match); the defaults when null.</param>
+    /// <param name="matchWeight">As the analysis ran with (the contrast and the weight's threshold); the default set when null.</param>
     public static CaseExplanation Build(CaseInput input, CaseAnalysis analysis, IReadOnlyList<PairChange>? changes = null,
-        IReadOnlyList<IReadOnlyList<NewsDigest>>? digests = null, DateOnly? asOf = null, NameFrequencyPolicy? nameFrequency = null)
+        IReadOnlyList<IReadOnlyList<NewsDigest>>? digests = null, DateOnly? asOf = null, NameFrequencyPolicy? nameFrequency = null, FellegiSunterParameters? matchWeight = null)
     {
+        var weights = matchWeight ?? FellegiSunterParameters.Default;
         digests ??= CaseNews.Digests(input, analysis);
         if (digests.Count != analysis.Hits.Count)
             throw new ArgumentException("Expected one digest list per hit.", nameof(digests));
 
         var rowsByProfile = input.Rows.ToLookup(r => ProfileKeys.KeyOf(r.ProfileId));
         return new(CaseLifecycle.Aggregate(analysis),
-            analysis.Hits.Select((h, i) => Hit(i + 1, input, h, rowsByProfile[h.Profile.ProfileKey].ToList(), digests[i], asOf, nameFrequency)).ToList(),
+            analysis.Hits.Select((h, i) => Hit(i + 1, input, h, rowsByProfile[h.Profile.ProfileKey].ToList(), digests[i], asOf, nameFrequency, weights)).ToList(),
             analysis.NotEvaluatedProfiles,
             input.ImportedDecisions,
             changes);
     }
 
     private static HitExplanation Hit(int number, CaseInput input, HitResult h, List<CandidateRow> candidateRows, IReadOnlyList<NewsDigest> digests, DateOnly? asOf,
-        NameFrequencyPolicy? nameFrequency)
+        NameFrequencyPolicy? nameFrequency, FellegiSunterParameters weights)
     {
         var s = input.Subject;
         var p = h.Profile;
@@ -66,7 +68,7 @@ public static partial class ExplanationBuilder
             UnknownFields: unknown,
             HardConflict: h.Identity.HardConflict,
             Stage3Row: h.Identity.Stage3Row,
-            WouldChangeIf: IdentityDecisionPolicy.Contrast(h.Identity, s, p, news, asOf, nameFrequency),
+            WouldChangeIf: IdentityDecisionPolicy.Contrast(h.Identity, s, p, news, asOf, nameFrequency, weights),
             IdentityDecision: h.Identity.Decision,
             PairResult: h.PairResult,
             ReviewPriority: h.ReviewPriority,
@@ -79,15 +81,20 @@ public static partial class ExplanationBuilder
                 InternalData: InternalData(real.Subject, subject),
                 ExternalData: ExternalData(h with { Profile = real.Profile }, categories, sources, news),
                 AgreementsAndDifferences: AgreementsAndDifferences(rows, unknown, h.Identity.Evidence, h.PairReasonCodes.Contains(AssessmentPolicy.AttachedNewsDisagreesWithProfile),
-                    h.Identity.ReasonCodes.Contains(ReasonCodes.DeathBeforeAccountOpening) ? $"名單記載死亡日期 {real.Profile.DateOfDeath}，早於客戶開戶日期 {real.Subject.AccountOpenedOn}；已故者不能開戶，可能是另一人，未自動判定，請覆核" : null,
-                    h.Identity.ReasonCodes.Contains(DirectNameBirthMatch.CommonName)),
-                KeyEvidenceOrGaps: KeyEvidence(h, support),
+                    DeathBeforeAccountOpening(h.Identity, real), h.Identity.ReasonCodes.Contains(DirectNameBirthMatch.CommonName)),
+                KeyEvidenceOrGaps: KeyEvidence(h, support, weights),
                 Conclusion: Conclusion(h)),
             NewsDigest: digests.Count > 0 ? digests[0] : null)
         {
             MoreNewsDigests = digests.Count > 1 ? digests.Skip(1).ToList() : null,
         };
     }
+
+    /// <summary>The DEATH_BEFORE_ACCOUNT_OPENING sentence, when the pair carries that code; else null.</summary>
+    private static string? DeathBeforeAccountOpening(IdentityResult identity, RealDates.Pair real) =>
+        identity.ReasonCodes.Contains(ReasonCodes.DeathBeforeAccountOpening)
+            ? $"名單記載死亡日期 {real.Profile.DateOfDeath}，早於客戶開戶日期 {real.Subject.AccountOpenedOn}；已故者不能開戶，可能是另一人，未自動判定，請覆核"
+            : null;
 
     private static string ScreenedSubjectLabel(ScreenedSubject s)
     {

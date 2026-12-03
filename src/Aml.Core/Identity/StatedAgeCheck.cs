@@ -12,13 +12,13 @@ namespace Aml.Core.Identity;
 /// </summary>
 public static class StatedAgeCheck
 {
-    /// <param name="fullFormsOnly">Read only next to a <see cref="IsFullForm"/> name, a Latin one as a whole word: what a
-    /// stated value must be read next to before it may conclude (HardConflictGate).</param>
     /// <summary>
     /// Several news items: each is read at its own report date, then one reading stands for them all, as within one item
     /// the first age found does: a compatible age when any item gives one (the pair stays open, a far age elsewhere is in
     /// the note), else a difference when any item gives one, else not comparable. Every item's note is kept.
     /// </summary>
+    /// <param name="fullFormsOnly">Read only next to a <see cref="StatedAges.IsFullForm"/> name, a Latin one as a whole word: what a
+    /// stated value must be read next to before it may conclude (HardConflictGate).</param>
     public static Evidence? Check(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, bool fullFormsOnly = false) =>
         Check(s, p, news, fullFormsOnly, findings: null);
 
@@ -77,6 +77,4 @@ public static class StatedAgeCheck
         var min = Math.Max(0, dob.MinAgeAt(at));
         return min == max ? $"{max} 歲" : $"{min}～{max} 歲";
     }
-
-    internal static bool IsFullForm(string name) => StatedAges.IsFullForm(name);
 }

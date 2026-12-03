@@ -195,6 +195,14 @@
         ]
       },
       "default": null
+    },
+    "matchWeightParameters": {
+      "description": "比對權重（Fellegi-Sunter）參數集版本（Identity:FellegiSunterParameters）；此欄位加入前的 revision 為 null",
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
     }
   },
   "required": [

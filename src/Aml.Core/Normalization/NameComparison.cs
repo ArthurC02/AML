@@ -232,13 +232,23 @@ public static partial class NameComparison
         return false;
     }
 
+    /// <summary>
+    /// The lowest Levenshtein distance between the two sides' name keys that share a script, the number the PARTIAL detail
+    /// discloses (<see cref="CompareNames"/>); null when a side has no name or no pair shares a script.
+    /// </summary>
+    public static int? LowestEditDistance(IEnumerable<string> subject, IEnumerable<string> profile) =>
+        ComparablePairs([.. subject.Where(IsName)], [.. profile.Where(IsName)]) is { Count: > 0 } pairs ? pairs.Min(x => Similarity.Levenshtein(x.a, x.b)) : null;
+
+    private static List<(string a, string b, bool Cjk)> ComparablePairs(List<string> s, List<string> p) =>
+        (from a in s.SelectMany(n => NameKeys(n, true))
+         from b in p.SelectMany(n => NameKeys(n, true))
+         let script = SharedScript(a, b)
+         where script is not null
+         select (a, b, script == Script.Cjk)).ToList();
+
     private static string SimilarityDetail(List<string> s, List<string> p)
     {
-        var pairs = (from a in s.SelectMany(n => NameKeys(n, true))
-                     from b in p.SelectMany(n => NameKeys(n, true))
-                     let script = SharedScript(a, b)
-                     where script is not null
-                     select (a, b, Cjk: script == Script.Cjk)).ToList();
+        var pairs = ComparablePairs(s, p);
         if (pairs.Count == 0) return NotComparableCrossScript;
         var best = pairs.MaxBy(x => Similarity.JaroWinkler(x.a, x.b));
         var jw = Similarity.JaroWinkler(best.a, best.b);

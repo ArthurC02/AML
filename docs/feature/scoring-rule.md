@@ -53,7 +53,7 @@ One combined number was rejected: it would let a strong source condition push id
 | list type (Sanction, PEP, RCA) | not part of the rule: automatic MATCH and NO_MATCH apply to every list type, as today's NO_MATCH does ([combination matrix](pipeline-api-and-batch.md#combination-matrix)) |
 | review priority | from `I` and a raised Sanction |
 | `RiskScoring` / `RiskPolicy` | not part of the rule: an AML risk level graded after the decision; its list and stage weights may be superseded by the condition items (not decided) |
-| [`FellegiSunter`](../../src/Aml.Core/Scoring/FellegiSunter.cs) | not part of the rule: a calibration tool; calibrated weights may later replace the identity points as a new policy version |
+| [`FellegiSunter`](../../src/Aml.Core/Identity/FellegiSunter.cs) | not part of the rule: the match weight, a separate stage 3 rule in the identity result ([calibration weight](identity-adjudication.md#calibration-weight)); its `FS_WEIGHT_NO_MATCH` and `FS_WEIGHT_MATCH` give the NO_MATCH and MATCH bands as a validated hard conflict does, so the score never contradicts them |
 | retrieval score (BM25, n-gram, RRF) | not scored: ranks candidates only |
 
 ## Identity score

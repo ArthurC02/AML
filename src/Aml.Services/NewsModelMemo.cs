@@ -16,6 +16,11 @@ internal sealed class NewsModelMemo(INewsModel inner) : INewsModel
 
     public string Version => inner.Version;
 
+    /// <summary>A memo of <paramref name="model"/> when the reading runs twice (it asks the models and a reader is read
+    /// ahead, <see cref="StageReadAhead"/>); otherwise the model itself.</summary>
+    public static INewsModel? ForReading(INewsModel? model, IReadOnlyList<IStageReader> stageModels, bool asksModels) =>
+        model is not null && asksModels && StageReadAhead.Ahead(stageModels).Count > 0 ? new NewsModelMemo(model) : model;
+
     public IReadOnlyList<TaggedSpan> Tag(string text) =>
         _tags.GetOrAdd(text, t => new(() => inner.Tag(t), LazyThreadSafetyMode.ExecutionAndPublication)).Value;
 

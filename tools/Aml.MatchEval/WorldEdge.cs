@@ -40,8 +40,8 @@ internal static class WorldEdge
                 Dobs = bank.Dobs,
                 HanStyle = bank.HanStyle,
                 Gender = bank.Gender,
+                PersonFemale = bank.PersonFemale,
                 Countries = bank.Countries,
-                Person = other.Person! with { Female = bank.Person!.Female, Country = bank.Person.Country }
             };
         }
 
@@ -97,7 +97,7 @@ internal static class WorldEdge
                 var number = WorldOrdinary.NationalId(rng, female);
                 var national = TaiwanDocument(bank, number);
                 if (kind == "duplicate-national-id")
-                    return new(national, [TaiwanDocument(OtherPerson() with { Gender = bank.Gender }, number)], [false]);
+                    return new(national, [TaiwanDocument(OtherPerson() with { Gender = bank.Gender, PersonFemale = bank.PersonFemale }, number)], [false]);
                 string second;
                 do { second = WorldOrdinary.NationalId(rng, female); } while (number == second);
                 return new(national, [TaiwanDocument(record, second)], [true]);
@@ -105,7 +105,7 @@ internal static class WorldEdge
                 return new(bank, [documented, record with { Dobs = [ShiftDate(365)] }], [true, true]);
             case "merged-profile":
                 var donor = OtherPerson();
-                return new(bank, [record with { Names = [name, donor.Names[0]], Person = null, HanStyle = bank.HanStyle && donor.HanStyle, Dobs = donor.Dobs, DocNumber = donor.DocNumber,
+                return new(bank, [record with { Names = [name, donor.Names[0]], HanStyle = bank.HanStyle && donor.HanStyle, Dobs = donor.Dobs, DocNumber = donor.DocNumber,
                     DocCountry = donor.DocCountry, DocType = donor.DocType, Countries = donor.Countries }], [null]);
             case "born-after-death":
                 return new(bank, [record with { Death = ShiftDate(-1) }], [true]);
@@ -199,7 +199,6 @@ internal static class WorldEdge
                 {
                     Names = [population == null ? "Rilam Miro" : "Rilam " + name], Dobs = [ShiftDate(1)],
                     Countries = ["Taiwan"], DocType = "Passport", DocCountry = "TW", DocNumber = passport,
-                    Person = record.Person! with { Country = "Taiwan", DocType = "Passport", DocCountry = "Taiwan", DocNumber = passport }
                 }], [true]);
             case "competing-profiles":
                 var other = OtherPerson() with { Names = [name], PersonBirth = bank.PersonBirth, HanStyle = bank.HanStyle, Dobs = bank.Dobs, DocNumber = null };
@@ -216,6 +215,5 @@ internal static class WorldEdge
             DocCountry = "TW",
             DocType = "National ID",
             DocNumber = number,
-            Person = new(person.Gender == "Female", "Taiwan", "National ID", number, "Taiwan")
         };
 }

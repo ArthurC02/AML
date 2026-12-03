@@ -7,12 +7,11 @@
     <IsTestProject>false</IsTestProject>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../../src/Aml.Core/PublicText/NewsBirthDates.cs" Link="PublicText/NewsBirthDates.cs" />
     <Compile Include="../../src/Aml.Core/Retrieval/NameTerms.cs" Link="Retrieval/NameTerms.cs" />
-    <None Update="score-context.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Update="third-parameters.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Update="second-parameters.json" CopyToOutputDirectory="PreserveNewest" />
-    <None Update="layer-parameters.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="fs-synthetic-1.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="fs-synthetic-2.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="fs-text-world.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="case-parameters.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="world-table.json" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../tests/Aml.Tests/Aml.Tests.csproj" />
   </ItemGroup>

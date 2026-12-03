@@ -60,6 +60,8 @@ public static class ReasonCodes
     public const string EntityIdentifierAgreement = "ENTITY_IDENTIFIER_AGREEMENT";
     public const string EntityIdentifierConflict = "ENTITY_IDENTIFIER_CONFLICT";
     public const string EntitySeniorManagerAgreement = "ENTITY_SENIOR_MANAGER_AGREEMENT";
+    public const string FsWeightNoMatch = "FS_WEIGHT_NO_MATCH";
+    public const string FsWeightMatch = "FS_WEIGHT_MATCH";
 }
 
 public static class EvidenceDetails

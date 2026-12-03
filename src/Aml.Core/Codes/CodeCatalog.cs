@@ -14,7 +14,7 @@ public sealed record CodeEntry(string Code, string Kind, string Name, string Des
 /// </summary>
 public static class CodeCatalog
 {
-    public const string Version = "codes-29";
+    public const string Version = "codes-30";
 
     private const string Sources = "docs/feature/external-sources.md";
     private const string Identity = "docs/feature/identity-adjudication.md";
@@ -67,6 +67,8 @@ public static class CodeCatalog
         ("IDENTITY_REASON", "DEATH_BEFORE_ACCOUNT_OPENING", "死亡日期早於開戶日期", "受檢對象是客戶且有開戶日期，名單是自然人記錄，名單死亡日期可代表的每一天都早於開戶日期可代表的每一天（缺月或日的部分不排序），沒有高強度佐證，也沒有第一階段規則（已驗證或待驗證）成立：已故者不可能開戶，可能是另一人。排除第三階段第 3、4 列，不是硬衝突，不自動判定 NO_MATCH（使用者 2026-11-27 決定：在實際案件量測前只作提示）。同類證件相符時不論佐證強度仍會讀取，作為阻止證件直接相符的反面證據。", "IdentityDecisionPolicy.Decide", Identity + "#death-before-account-opening"),
         ("IDENTITY_REASON", "NATIVE_NAME_CONFLICT", "中文姓名不同", "羅馬拼音姓名相符，但雙方完整的中文姓名（可能同字的繁簡與異體字、順序、空白與間隔號放寬後）都不同：同音不同字可能是另一人。記在姓名證據上；排除第三階段第 3、4 列，不是硬衝突，不自動判定 NO_MATCH。", "EvidenceBuilder.Build", Identity + "#native-script-name-conflict"),
         ("IDENTITY_REASON", "NEWS_GENDER_DIFFERENCE", "新聞所載性別不符", "新聞在名單人物姓名旁所載的性別與受檢對象不同；排除第三階段第 3、4 列。名單本身的性別相符時只顯示。", "NewsStatedCheck.CheckGender", Identity + "#birth-date-and-gender-stated-in-a-source"),
+        ("IDENTITY_REASON", ReasonCodes.FsWeightNoMatch, "比對權重判定不是同一人", "自然人受檢對象對人物記錄，沒有第一階段規則或直接相符成立時（第三階段）：參數集設有下限門檻，比對權重（Fellegi-Sunter，各證據群組一項 log2(m/u) 的總和，不是機率）不高於門檻，至少兩個（參數集設定）證據群組各自的權重不高於不利門檻（預設 -1），沒有 MEDIUM 以上的佐證，沒有來源品質疑慮（含可疑的身分證字號），名單出生日期也不是紀年換算樣態或分散；排除身分（NO_MATCH，使用者 2026-12-03）。參數由合成案件訓練，版本記在沿革。預設參數集沒有門檻，不會出現此碼。", "IdentityDecisionPolicy.Decide", Identity + "#calibration-weight"),
+        ("IDENTITY_REASON", ReasonCodes.FsWeightMatch, "比對權重判定是同一人", "自然人受檢對象對人物記錄，沒有第一階段規則或直接相符成立時（第三階段）：參數集設有上限門檻，比對權重（各證據群組一項 log2(m/u) 的總和，不是機率；姓名相同時 u 取自客戶國籍的姓名統計，沒有統計時取參數集）不低於門檻，至少一項非前提的佐證達 HIGH 或 UNIQUE（完整出生日期、證件或其他高強度佐證；姓名、性別、國籍不足以判定），且沒有任何反面證據：沒有衝突、沒有阻止證件直接相符的反面證據、沒有中文姓名不同、沒有權重不高於不利門檻的項目、沒有來源品質疑慮或可疑的身分證字號，名單出生日期也不是紀年換算樣態或分散；判定是同一人（MATCH，使用者 2026-12-03），不經第三階段列號。預設參數集沒有門檻，不會出現此碼。", "IdentityDecisionPolicy.Decide", Identity + "#calibration-weight"),
         ("IDENTITY_REASON", "ENTITY_IDENTIFIER_AGREEMENT", "實體識別碼相符", "非自然人記錄：雙方登記號碼或 IMO 號碼相同。", "IdentityDecisionPolicy.EntityDecision", Identity + "#reason-code-registry"),
         ("IDENTITY_REASON", "ENTITY_IDENTIFIER_CONFLICT", "實體識別碼不符", "非自然人記錄：同一種識別碼號碼不同。", "IdentityDecisionPolicy.EntityDecision", Identity + "#reason-code-registry"),
         ("IDENTITY_REASON", "ENTITY_SENIOR_MANAGER_AGREEMENT", "高階管理人同名", "非自然人記錄：沒有可比對的實體識別碼，但雙方記載同名的高階管理人；部分佐證，REVIEW。", "IdentityDecisionPolicy.EntityDecision", Identity + "#reason-code-registry"),

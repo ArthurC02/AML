@@ -30,4 +30,7 @@ public sealed record IdentityResult(
 {
     [Description("比對前視為缺漏的日期（不是真實日期，或晚於分析日）的 finding；沒有時為 null")]
     public IReadOnlyList<string>? Findings { get; init; }
+
+    [Description("比對權重（Fellegi-Sunter）：每個比對到的證據群組一項 log2(m/u)，總和不是機率；自然人受檢對象對人物記錄才有，其他為 null")]
+    public MatchWeight? MatchWeight { get; init; }
 }

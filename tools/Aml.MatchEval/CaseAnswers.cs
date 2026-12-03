@@ -5,175 +5,126 @@ namespace Aml.MatchEval;
 
 internal static partial class CaseLoad
 {
-    private sealed record Arm(string Name, double Lower = 0, double Upper = 0);
-    private sealed class ArmCounts
+    private sealed class Table
     {
-        internal readonly Table Table = new();
-        internal string Scope = "";
-        public int NewlyRightNo { get; set; }
-        public int NewlyWrongNo { get; set; }
-        public int NewlyUnknownNo { get; set; }
-        public int CandidateMatch { get; set; }
-        public int CandidateReject { get; set; }
-    }
-
-    private static Verdict Truth(Candidate c) => c.Row.Score.Truth == 1 || c.Row.Source.Truth == ConditionStatus.NotHit ? Verdict.NoHit :
-        c.Row.Score.Truth == 0 && c.Row.Source.Truth == ConditionStatus.Hit ? Verdict.Hit : Verdict.Review;
-    private static Verdict Assess(Candidate c, string label) => Result(c.Row.Source.Read, label switch
-    { "MATCH" => IdentityDecision.Match, "NO_MATCH" => IdentityDecision.NoMatch, _ => IdentityDecision.Review });
-    private static void Increment(Dictionary<string, int> counts, string key) => counts[key] = counts.GetValueOrDefault(key) + 1;
-
-    private static object AssessArms(Prediction[] predictions, Dictionary<string, Reliability> tails, Reliability[] bins,
-        Dictionary<string, Reliability> localTails, bool calibrated, bool world, Reliability[] localBins, bool audit)
-    {
-        List<Arm> arms = [new("today"), new("narrow")];
-        foreach (double lo in LowerCuts.Prepend(0d))
-            foreach (double hi in UpperCuts.Prepend(0d))
-                if (hi + lo > 0) arms.Add(new($"narrow/L{Key(lo)}/U{Key(hi)}", lo, hi));
-        Dictionary<string, ArmCounts> counts = [];
-        Dictionary<string, int> patternPairs = [], causes = [], ceiling = [], wrong = [], patterns = [], newlyAnsweredKinds = [];
-        foreach (var p in PatternNames)
-            foreach (string t in new[] { "NoHit", "Hit", "Review" }) patterns[p + "/" + t] = 0;
-        foreach (var prediction in predictions)
+        public int Cases, RightHit, WrongHit, RightNo, WrongNo, Review, UnknownTruthHit, UnknownTruthNo, SourceOnly;
+        public readonly List<int> Burdens = [];
+        private int wrongHitSource, mixedWrongHit, wrongNoSanction;
+        private readonly Dictionary<string, int> wrongNoReasons = [];
+        private void RecordError(Verdict answer, Row[] rows)
         {
-            var c = prediction.Case;
-            var rows = c.Rows;
-            foreach (var row in rows)
-                foreach (var pattern in row.PresentPatterns) Increment(patternPairs, pattern + "/" + row.Row.Route.Today);
-            var labels = new Dictionary<string, string[]>();
-            foreach (var arm in arms)
+            if (answer == Verdict.Hit)
             {
-                bool reject = arm.Lower > 0 && tails["lower/" + Key(arm.Lower)].Supported;
-                bool match = arm.Upper > 0 && tails["upper/" + Key(arm.Upper)].Supported;
-                labels[arm.Name] = rows.Select((r, i) =>
+                var contributing = rows.Where(x => x.Assessment == Verdict.Hit).Select(x => x.IdentityTruth).ToArray();
+                if (contributing.Contains(0))
                 {
-                    if (arm.Name == "today") return r.Row.Route.Today;
-                    if (r.Narrow != "REVIEW") return r.Narrow;
-                    double prob = prediction.Probabilities[i];
-                    if (!bins[Math.Min(9, (int)(prob * 10))].Supported) return "REVIEW";
-                    if (reject && prob < arm.Lower) return "NO_MATCH";
-                    if (match && Guard(r) && (1 - prob) / prob < arm.Upper) return "MATCH";
-                    return "REVIEW";
-                }).ToArray();
+                    wrongHitSource++;
+                    if (contributing.Contains(1)) mixedWrongHit++;
+                }
+                return;
             }
+            var missed = rows.Where(x => x.IdentityTruth == 0 && x.Source.Truth == ConditionStatus.Hit).ToArray();
+            if (missed.Any(x => x.Source.List == "Sanction")) wrongNoSanction++;
+            foreach (var code in missed.Select(x => x.Identity != IdentityDecision.NoMatch ? "source-reading" : x.Route.PreviousRule).Distinct())
+                Increment(wrongNoReasons, code);
+        }
 
-            foreach (var list in rows.Select(r => r.Row.Source.List).Distinct().Append("overall"))
+        internal object Report()
+        {
+            Burdens.Sort();
+            int? Quantile(double p) => Burdens.Count == 0 ? null : Burdens[(int)Math.Ceiling(p * Burdens.Count) - 1];
+            double? Bound(int wrong, int correct) => wrong + correct == 0 ? null : ErrorUpper95(wrong, wrong + correct);
+            return new
             {
-                var which = Enumerable.Range(0, rows.Length).Where(i => list == "overall" || rows[i].Row.Source.List == list).ToArray();
-                var truth = which.Select(i => Truth(rows[i])).DefaultIfEmpty().Max();
-                Verdict Fold(string[] ids) => which.Select(i => Assess(rows[i], ids[i])).DefaultIfEmpty().Max();
-                var today = Fold(labels["today"]);
-                var narrow = Fold(labels["narrow"]);
-                if (list == "overall" && today == Verdict.NoHit)
-                {
-                    foreach (var pattern in which.SelectMany(i => rows[i].SinglePattern.Keys).Distinct())
-                    {
-                        var one = rows.Select(r => r.SinglePattern.GetValueOrDefault(pattern, r.Row.Route.Today)).ToArray();
-                        if (Fold(one) != today) Increment(patterns, pattern + "/" + truth);
-                    }
-                }
-                foreach (string group in new[] { "all", c.Rare ? "rare" : "ordinary" })
-                {
-                    string scope = group + "/" + list;
-                    foreach (var upper in UpperCuts)
-                    {
-                        string key = scope + "/" + Key(upper);
-                        bool possible = truth == Verdict.NoHit && which.Length > 0 && which.All(i => rows[i].Differs) ||
-                            truth == Verdict.Hit && which.Any(i => Truth(rows[i]) == Verdict.Hit && ((rows[i].Row.Score.Protect & 1) != 0 ||
-                                rows[i].Agrees && Guard(rows[i]) && (1 - prediction.Probabilities[i]) / prediction.Probabilities[i] < upper));
-                        ceiling.TryAdd(key, 0);
-                        if (possible) Increment(ceiling, key);
-                    }
-                    if (today == Verdict.Review)
-                    {
-                        var open = which.Where(i => Assess(rows[i], labels["today"][i]) == Verdict.Review).ToArray();
-                        string cause = which.All(i => labels["today"][i] != "REVIEW") ? "1-source-unknown" :
-                            open.Length > 1 ? "2-multiple-open" : labels["today"][open[0]] == "MATCH" ? "7-other/source-unknown/" + rows[open[0]].Codes : rows[open[0]].Cause;
-                        Increment(causes, scope + "/" + truth + "/" + cause);
-                    }
-                    foreach (var arm in arms)
-                    {
-                        var ids = labels[arm.Name];
-                        var key = arm.Name + "/" + scope;
-                        var bucket = Bucket(counts, key);
-                        bucket.Scope = scope;
-                        var t = bucket.Table;
-                        var outcome = Fold(ids);
-                        t.Cases++;
-                        if (audit && Wrong(outcome, truth)) t.RecordError(outcome, which.Select(i => (rows[i].Row, Assess(rows[i], ids[i]), ids[i])));
-                        if (outcome == Verdict.Review)
-                        {
-                            t.Review++;
-                            var open = which.Where(i => Assess(rows[i], ids[i]) == Verdict.Review).ToArray();
-                            t.Burdens.Add(open.Length);
-                            if (open.All(i => ids[i] == "MATCH" && rows[i].Row.Source.Read == ConditionStatus.Unknown)) t.SourceOnly++;
-                        }
-                        else if (truth == Verdict.Review) { if (outcome == Verdict.Hit) t.UnknownTruthHit++; else t.UnknownTruthNo++; }
-                        else if (outcome == Verdict.Hit) { if (truth == outcome) t.RightHit++; else t.WrongHit++; }
-                        else if (truth == outcome) t.RightNo++; else t.WrongNo++;
-                        if (arm.Lower + arm.Upper > 0)
-                        {
-                            bucket.CandidateMatch += which.Count(i => rows[i].Narrow == "REVIEW" && ids[i] == "MATCH");
-                            bucket.CandidateReject += which.Count(i => rows[i].Narrow == "REVIEW" && ids[i] == "NO_MATCH");
-                            if (narrow == Verdict.Review && outcome == Verdict.NoHit)
-                            {
-                                if (truth == Verdict.NoHit) bucket.NewlyRightNo++;
-                                else if (truth == Verdict.Hit) bucket.NewlyWrongNo++;
-                                else bucket.NewlyUnknownNo++;
-                                if (group == "all") Increment(newlyAnsweredKinds, arm.Name + "/" + list + "/" + c.Kind + "/" + truth);
-                            }
-                        }
-                        if (group != "all" || outcome == truth || outcome == Verdict.Review || truth == Verdict.Review) continue;
-                        Verdict Correct(bool identity)
-                        {
-                            return which.Select(i =>
-                            {
-                                var r = rows[i];
-                                string id = identity ? r.Row.Score.Truth switch { 0 => "MATCH", 1 => "NO_MATCH", _ => "REVIEW" } : ids[i];
-                                return Result(identity ? r.Row.Source.Read : r.Row.Source.Truth,
-                                    id switch { "MATCH" => IdentityDecision.Match, "NO_MATCH" => IdentityDecision.NoMatch, _ => IdentityDecision.Review });
-                            }).DefaultIfEmpty().Max();
-                        }
-                        string why = (Correct(true) == truth, Correct(false) == truth) switch
-                        { (true, false) => "identity", (false, true) => "source", (true, true) => "either-repair", _ => "joint-repair" };
-                        Increment(wrong, arm.Name + "/" + list + "/" + outcome + "/" + why + "/" + c.Kind);
-                    }
-                }
+                wrongNoHit = WrongNo,
+                wrongNoUpper95 = Bound(WrongNo, RightNo),
+                Cases,
+                RightNo,
+                RightHit,
+                WrongHit,
+                wrongHitUpper95 = Bound(WrongHit, RightHit),
+                Review,
+                UnknownTruthHit,
+                UnknownTruthNo,
+                SourceOnly,
+                answeredShare = Cases == 0 ? (double?)null : (double)(Cases - Review) / Cases,
+                reviewCandidatesMedian = Burdens.Count == 0 ? (double?)null : (Burdens[(Burdens.Count - 1) / 2] + Burdens[Burdens.Count / 2]) / 2d,
+                reviewCandidatesP95 = Quantile(.95),
+                wrongHitIdentity = WrongHit - wrongHitSource,
+                wrongHitSource,
+                mixedWrongHit,
+                wrongNoSanction,
+                wrongNoOther = WrongNo - wrongNoSanction,
+                wrongNoReasons
+            };
+        }
+
+        internal void Record(Row[] rows, Verdict assessment, Verdict truth)
+        {
+            Cases++;
+            if (Wrong(assessment, truth)) RecordError(assessment, rows);
+            switch (assessment)
+            {
+                case Verdict.Review:
+                    Review++;
+                    var pending = rows.Where(r => r.Assessment == Verdict.Review).ToArray();
+                    Burdens.Add(pending.Length);
+                    if (pending.All(r => r.Identity == IdentityDecision.Match && r.Source.Read == ConditionStatus.Unknown)) SourceOnly++;
+                    break;
+                case Verdict.NoHit when truth == Verdict.Review: UnknownTruthNo++; break;
+                case Verdict.Hit when truth == Verdict.Review: UnknownTruthHit++; break;
+                case Verdict.NoHit when truth == Verdict.NoHit: RightNo++; break;
+                case Verdict.Hit when truth == Verdict.Hit: RightHit++; break;
+                case Verdict.NoHit: WrongNo++; break;
+                case Verdict.Hit: WrongHit++; break;
             }
         }
-        int Answered(string arm) => counts[arm + "/all/overall"].Table.Cases - counts[arm + "/all/overall"].Table.Review;
-        int? Sanction(string arm) => counts.GetValueOrDefault(arm + "/all/Sanction")?.Table.WrongNo;
-        int Ordinary(string arm) => counts.GetValueOrDefault(arm + "/ordinary/overall")?.Table.WrongHit ?? 0;
-        bool Supported(string tail) => tails[tail].Supported && localTails[tail].Supported;
-        var checks = arms.ToDictionary(a => a.Name, a => new
-        {
-            moreAnswered = Answered(a.Name) > Answered("today"),
-            sanctionWrongNoChange = Sanction(a.Name) - Sanction("today"),
-            ordinaryWrongHitChange = Ordinary(a.Name) - Ordinary("today"),
-            cutsSupportedOnWorld = world && (a.Lower == 0 || Supported("lower/" + Key(a.Lower)) && bins[0].Supported && localBins[0].Supported) &&
-                (a.Upper == 0 || Supported("upper/" + Key(a.Upper)) && bins[9].Supported && localBins[9].Supported),
-            calibrationEstablished = calibrated
-        });
-        return new
-        {
-            checks,
-            causes,
-            patternPairs,
-            ceiling,
-            patterns,
-            wrong,
-            newlyAnsweredKinds,
-            arms = counts.ToDictionary(k => k.Key, k => new
-            {
-                cases = k.Value.Table.Report(audit),
-                ceilingAtPointOne = ceiling[k.Value.Scope + "/0.1"],
-                ceilingAtPointZeroOne = ceiling[k.Value.Scope + "/0.01"],
-                k.Value.NewlyRightNo,
-                k.Value.NewlyWrongNo,
-                k.Value.NewlyUnknownNo,
-                k.Value.CandidateMatch,
-                k.Value.CandidateReject
-            })
-        };
     }
+
+    private static string Repair(Row[] rows, Verdict truth)
+    {
+        var identityRepaired = rows.Max(r => Result(r.Source.Read, r.IdentityTruth switch
+        { 0 => IdentityDecision.Match, 1 => IdentityDecision.NoMatch, _ => IdentityDecision.Review }));
+        var sourceRepaired = rows.Max(r => Result(r.Source.Truth, r.Identity));
+        return (identityRepaired == truth, sourceRepaired == truth) switch
+        { (true, false) => "identity", (false, true) => "source", (true, true) => "either-repair", _ => "joint-repair" };
+    }
+    // The one-sided exact limit solves P_p(X <= errors) = .05. At p >= errors/n
+    // the terms decrease from errors toward zero; sum their ratios to avoid underflow.
+    internal static double ErrorUpper95(long errors, long n)
+    {
+        if (errors == n) return 1;
+        if (errors == 0) return -double.ExpM1(Math.Log(.05) / n);
+        double logChoose = LogFactorial(n) - LogFactorial(errors) - LogFactorial(n - errors);
+        double low = (double)errors / n, high = 1;
+        for (int i = 0; i < 48; ++i)
+        {
+            double p = (low + high) / 2, odds = (1 - p) / p;
+            double sum = 1, term = 1;
+            for (long k = errors; k > 0; --k)
+            {
+                term *= k * odds / (n - k + 1);
+                sum += term;
+                if (term <= 1e-15 * sum) break;
+            }
+            double logCdf = logChoose + errors * Math.Log(p) + (n - errors) * double.LogP1(-p) + Math.Log(sum);
+            if (logCdf > Math.Log(.05)) low = p;
+            else high = p;
+        }
+        return high;
+    }
+
+    private static double LogFactorial(long n)
+    {
+        if (n < 32)
+        {
+            double sum = 0;
+            for (int i = 2; i <= n; ++i) sum += Math.Log(i);
+            return sum;
+        }
+        double x = n, inv = 1 / x;
+        return (x + .5) * Math.Log(x) - x + .5 * Math.Log(2 * Math.PI)
+            + inv * (1.0 / 12 - inv * inv * (1.0 / 360 - inv * inv / 1260));
+    }
+
 }

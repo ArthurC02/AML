@@ -96,7 +96,8 @@ public static class ScoringRule
     public const string ConditionBand = "SCORE_CONDITION_BAND";
 
     /// <summary>
-    /// Identity score of one pair. A validated hard conflict is the veto (the pipeline's NO_MATCH); a pending or downgraded
+    /// Identity score of one pair. A validated hard conflict, or the match weight's NO_MATCH (FS_WEIGHT_NO_MATCH), is the veto (the pipeline's NO_MATCH),
+    /// and the match weight's MATCH (FS_WEIGHT_MATCH) gives the MATCH band; a pending or downgraded
     /// one holds the pair at REVIEW whatever the sum. <paramref name="entityRecord"/>: the Profile is not a Person record.
     /// </summary>
     /// <param name="record">The kind of source the record's own fields come from: a list (1.0), or the page or judgment a
@@ -121,9 +122,13 @@ public static class ScoringRule
                 : Result(IdentityBand.Review, null, [hard, .. r.ReasonCodes.Where(c => c == ReasonCodes.SourceQualityDowngrade), HeldPendingValidation,
                     .. hard == ReasonCodes.GenderConflict ? new[] { CappedGenderConflict } : [],
                     .. hard == ReasonCodes.NotesBirthDateConflict ? new[] { CappedNotesBirthDateConflict } : []]);
+        // The match weight's guarded conclusions stand like a validated hard conflict: the sum never contradicts them.
+        if (r.ReasonCodes is [ReasonCodes.FsWeightNoMatch, ..])
+            return Result(IdentityBand.NoMatch, ReasonCodes.FsWeightNoMatch, [ReasonCodes.FsWeightNoMatch]);
+        if (r.ReasonCodes is [ReasonCodes.FsWeightMatch, ..])
+            return Result(IdentityBand.Match, ReasonCodes.FsWeightMatch, [ReasonCodes.FsWeightMatch]);
 
-        var prerequisitesExact = Is(Name, ComparisonStatus.Exact) && Is(EvidenceGroup.Gender, ComparisonStatus.Exact) && Is(Nationality, ComparisonStatus.Exact)
-            && !new[] { Document, Employment }.Any(g => IdentityDecisionPolicy.IsUnsettled(e.GetValueOrDefault(g)));
+        var prerequisitesExact = IdentityDecisionPolicy.PrerequisitesSettled(e);
         var (band, threshold) = total >= p.Match ? (IdentityBand.Match, BandMatch)
             : total >= p.Probable || (prerequisitesExact && total >= p.ProbableExact) ? (IdentityBand.ProbableMatch, BandProbableMatch)
             : total <= p.NoMatch ? (IdentityBand.NoMatch, BandNoMatch)

@@ -113,10 +113,6 @@ public static partial class SourceValues
     public static string? NullIfPlaceholder(string? s) =>
         string.IsNullOrWhiteSpace(s) || IsPlaceholder(s) ? null : s.Trim();
 
-    /// <summary>Preserves a country code already resolved by the reader, even when the code is a raw-field placeholder.</summary>
-    public static string? NullIfPlaceholderCountry(string? s) =>
-        s is not null && Countries.Lookup(s) is not null ? s.Trim() : NullIfPlaceholder(s);
-
     /// <summary>
     /// The one validity check of an organisation (a role's, an employer's): a placeholder or blank is no organisation, so a
     /// role holding one is a role without its organisation and two of them never agree.

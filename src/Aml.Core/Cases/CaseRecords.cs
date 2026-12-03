@@ -49,7 +49,7 @@ public static class CaseLifecycle
     {
         ScreeningAssessment.NotEvaluated => current,
         ScreeningAssessment.Hit or ScreeningAssessment.Review => CaseStatus.InReview,
-        _ when EveryNoHitExcludedByValidatedHardConflict(a) => CaseStatus.Closed,
+        _ when EveryNoHitExcludedByARule(a) => CaseStatus.Closed,
         _ => CaseStatus.InReview,
     };
 
@@ -63,7 +63,9 @@ public static class CaseLifecycle
 
     private static bool IsIncomplete(CaseAnalysis a) => a.NotEvaluatedProfiles.Count > 0;
 
-    private static bool EveryNoHitExcludedByValidatedHardConflict(CaseAnalysis a) =>
+    // A validated hard conflict, or the match weight's guarded NO_MATCH (FS_WEIGHT_NO_MATCH), excludes the person.
+    private static bool EveryNoHitExcludedByARule(CaseAnalysis a) =>
         a.Hits.Where(h => h.PairResult == ScreeningAssessment.NoHit)
-            .All(h => h.Identity.Decision == IdentityDecision.NoMatch && HardConflictGate.ValidatedReasonCodes.Contains(h.Identity.HardConflict ?? ""));
+            .All(h => h.Identity.Decision == IdentityDecision.NoMatch
+                && (HardConflictGate.ValidatedReasonCodes.Contains(h.Identity.HardConflict ?? "") || h.Identity.ReasonCodes is [Shared.ReasonCodes.FsWeightNoMatch, ..]));
 }

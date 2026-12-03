@@ -8,6 +8,8 @@ public static partial class DocumentNumbers
 {
     internal const int MinComparableLength = 4;
     internal const string NationalIdType = "TW_NATIONAL_ID";
+    internal const string ImoNumberType = "IMO_NUMBER";
+    internal const string RegistrationNumberType = "REGISTRATION_NUMBER";
 
     internal static string Key(string n) => NameComparison.NameKey(CjkText.HalfWidth(n));
 
@@ -20,7 +22,7 @@ public static partial class DocumentNumbers
         var value = new string(raw.Select(c => c is >= '\uFF01' and <= '\uFF5E' ? (char)(c - 0xFEE0) : c).ToArray());
         var canonicalType = TypeKey(type);
         // The vessel standard writes its seven digits with an optional IMO prefix.
-        if (canonicalType == "IMO_NUMBER" && value.StartsWith("IMO", StringComparison.OrdinalIgnoreCase)) value = value[3..].TrimStart();
+        if (canonicalType == ImoNumberType && value.StartsWith("IMO", StringComparison.OrdinalIgnoreCase)) value = value[3..].TrimStart();
         // A date written with separators (1980-05-20, 1980.05.20, 1980-05, 069/05/20, 12 March 1950); bare digits
         // (19850615) are a number.
         if (DateLike().IsMatch(value) || (!value.All(char.IsAsciiDigit) && PartialDate.Parse(value) is { Precision: not DatePrecision.Year }))
@@ -34,10 +36,10 @@ public static partial class DocumentNumbers
 
     internal static string? TypeKey(string? type) => SourceValues.NullIfPlaceholder(type)?.ToUpperInvariant();
 
-    internal static bool IsEntityType(string? type) => TypeKey(type) is "REGISTRATION_NUMBER" or "IMO_NUMBER";
+    internal static bool IsEntityType(string? type) => TypeKey(type) is RegistrationNumberType or ImoNumberType;
 
     internal static string? ComparableNumber(Document d, bool person) =>
-        TypeKey(d.Type) is not { } type || person && IsEntityType(type) || type != "IMO_NUMBER" && d.ComparedCountry() is null
+        TypeKey(d.Type) is not { } type || person && IsEntityType(type) || type != ImoNumberType && d.ComparedCountry() is null
             ? null : ComparableKey(d.Number, type);
 
     /// <summary>
@@ -47,11 +49,11 @@ public static partial class DocumentNumbers
     /// </summary>
     internal static string? ComparableDocumentKey(Document d, bool person) =>
         ComparableNumber(d, person) is { } number && TypeKey(d.Type) is { } type
-            ? $"{type}|{(type == "IMO_NUMBER" ? "" : d.ComparedCountry())}|{number}" : null;
+            ? $"{type}|{(type == ImoNumberType ? "" : d.ComparedCountry())}|{number}" : null;
 
     internal static bool SameKind(Document a, Document b, bool person) =>
         TypeKey(a.Type) is { } type && type == TypeKey(b.Type) && (!person || !IsEntityType(type))
-        && (type == "IMO_NUMBER" || a.ComparedCountry() is { } country && country == b.ComparedCountry());
+        && (type == ImoNumberType || a.ComparedCountry() is { } country && country == b.ComparedCountry());
 
     [GeneratedRegex(@"^(?:[0-9]{2,4}[-./][0-9]{1,2}[-./][0-9]{1,2}|[0-9]{4}[-./][0-9]{1,2})$")]
     private static partial Regex DateLike();

@@ -374,7 +374,7 @@ public class IdentityEvidenceTests
         {
             Assert.Null(r.HardConflict);
             Assert.Equal(6, r.Stage3Row); // no DOB support: nothing else is compared
-            Assert.DoesNotContain(FellegiSunter.Score(r.Evidence).Groups, g => g.Group == EvidenceGroup.DateOfBirth);
+            Assert.DoesNotContain(r.MatchWeight!.Terms, t => t.Level.StartsWith("DATE_OF_BIRTH:", StringComparison.Ordinal));
         }
     }
 
@@ -478,7 +478,7 @@ public class IdentityEvidenceTests
 
         var span = IdentityDecisionPolicy.Decide(Subject(new PartialDate(1965, 4, 1)), Profile(new PartialDate(1960), new PartialDate(1965)));
         Assert.Equal((6, IdentityDecision.Review), (span.Stage3Row, span.Decision)); // two values, but over two years apart
-        Assert.DoesNotContain(FellegiSunter.Score(span.Evidence).Groups, g => g.Group == EvidenceGroup.DateOfBirth);
+        Assert.DoesNotContain(span.MatchWeight!.Terms, t => t.Level.StartsWith("DATE_OF_BIRTH:", StringComparison.Ordinal));
     }
 
     // Subject born 1980-05-20; name, gender and nationality agree, so a supporting birth year reaches row 4.
@@ -498,41 +498,44 @@ public class IdentityEvidenceTests
     }
 
     [Fact]
-    public void Fellegi_sunter_full_dob_agreement_weighs_m_over_one_in_13700()
+    public void Fellegi_sunter_full_dob_agreement_weighs_the_trained_m_over_u()
     {
         var evidence = new Dictionary<EvidenceGroup, Evidence>
         {
             [EvidenceGroup.DateOfBirth] = new(EvidenceGroup.DateOfBirth, Direction.Support, Exact, Strength.High),
         };
-        Assert.Equal(Math.Log2(0.91 * 13_700), Assert.Single(FellegiSunter.Score(evidence).Groups).Weight, 6); // DOB m 0.91, HIGH u 1/13,700
+        var term = Assert.Single(FellegiSunter.Weigh(evidence, Subject(), Profile(new PartialDate(1980, 5, 20))).Terms);
+        Assert.Equal("DATE_OF_BIRTH:DAY", term.Level);
+        Assert.Equal(Math.Log2(0.3263290607270435 / 0.003619331488183947), term.Weight, 9); // fs-synthetic-2 DOB DAY: 6.494
     }
 
+    // A DOB conflict is the gate's (FULL_DOB_CONFLICT, DOB_CONFLICT): it never reaches the weight's decision, so it gives no term.
     [Fact]
-    public void Fellegi_sunter_dob_conflict_weighs_one_minus_m_over_one_minus_the_high_u()
+    public void Fellegi_sunter_gives_a_dob_conflict_no_term()
     {
         var evidence = new Dictionary<EvidenceGroup, Evidence>
         {
             [EvidenceGroup.DateOfBirth] = new(EvidenceGroup.DateOfBirth, Direction.Conflict, ComparisonStatus.Conflict, Strength.High),
         };
-        Assert.Equal(Math.Log2((1 - 0.91) / (1 - 1.0 / 13_700)), Assert.Single(FellegiSunter.Score(evidence).Groups).Weight, 6); // about -3.47
+        Assert.Empty(FellegiSunter.Weigh(evidence, Subject(), Profile(new PartialDate(1960, 1, 1))).Terms);
     }
 
     [Fact]
-    public void Fellegi_sunter_gives_no_weight_to_a_prerequisite_of_a_group_it_has_no_u_for()
+    public void Fellegi_sunter_gives_no_term_to_a_dob_that_is_not_support()
     {
         var evidence = new Dictionary<EvidenceGroup, Evidence>
         {
             [EvidenceGroup.DateOfBirth] = new(EvidenceGroup.DateOfBirth, Direction.Prerequisite, Exact, Strength.None),
         };
-        Assert.Empty(FellegiSunter.Score(evidence).Groups);
+        Assert.Empty(FellegiSunter.Weigh(evidence, Subject(), Profile()).Terms);
     }
 
     [Fact]
     public void Fellegi_sunter_dob_u_is_multiplied_by_the_number_of_profile_dobs()
     {
         var hit = CaseAnalyzer.Analyze(TxtCaseReader.Read(GoldenCases.GoldenCaseTests.Folder("GC-11"))).Hits[0];
-        var dob = Assert.Single(FellegiSunter.Score(hit.Identity.Evidence, hit.Profile).Groups, g => g.Group == EvidenceGroup.DateOfBirth); // 1973 and 1972
-        Assert.Equal(Math.Log2(0.91 * 50 / 2), dob.Weight, 6); // DOB m 0.91, LOW u 1/50 times two Profile DOBs
+        var dob = Assert.Single(hit.Identity.MatchWeight!.Terms, t => t.Level == "DATE_OF_BIRTH:YEAR"); // 1973 and 1972
+        Assert.Equal(Math.Log2(0.41332212649716327 / (0.02150308707685757 * 2)), dob.Weight, 9); // fs-synthetic-2 DOB YEAR, u times two Profile DOBs: 3.265
     }
 
     // Employment and document comparability.

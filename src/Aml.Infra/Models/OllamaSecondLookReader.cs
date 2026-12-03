@@ -1,5 +1,4 @@
 using System.Diagnostics.CodeAnalysis;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -14,26 +13,9 @@ public sealed partial class OllamaSecondLookReader(HttpClient http, string model
     internal static readonly string VerifyPrompt = OllamaStageReader.LoadPrompt("second-look-verify-prompt.txt");
     private static readonly string[] Answers = ["yes", "no", "not_stated"], Subjects = ["yes", "other_person", "no"], Statuses = ["happened", "not_happened"];
 
-    public async Task<SecondLookReply?> ReadAsync(SecondLookQuestion question, TimeSpan timeout, CancellationToken ct)
-    {
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        limit.CancelAfter(timeout);
-        try
-        {
-            using var request = new HttpRequestMessage(HttpMethod.Post, "api/chat")
-            {
-                Content = new StringContent(Body(question).ToJsonString(), Encoding.UTF8, "application/json"),
-            };
-            using var response = await http.SendAsync(request, limit.Token).ConfigureAwait(false);
-            response.EnsureSuccessStatusCode();
-            var reply = await response.Content.ReadAsStringAsync(limit.Token).ConfigureAwait(false);
-            return Parse(reply, question.Verify);
-        }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-        {
-            throw new TimeoutException("The language model did not answer the second look in time");
-        }
-    }
+    public async Task<SecondLookReply?> ReadAsync(SecondLookQuestion question, TimeSpan timeout, CancellationToken ct) =>
+        Parse(await OllamaStageReader.PostChatAsync(http, Body(question), timeout,
+            "The language model did not answer the second look in time", ct).ConfigureAwait(false), question.Verify);
 
     internal JsonObject Body(SecondLookQuestion question)
     {

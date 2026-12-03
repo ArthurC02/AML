@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using Aml.Core.Cases;
 using Aml.Core.Codes;
@@ -33,42 +34,62 @@ public static partial class ExplanationBuilder
     private static readonly (EvidenceGroup Group, string Label)[] NewsStated =
         [(EvidenceGroup.StatedAge, "報導年齡"), (EvidenceGroup.StatedBirthDate, "新聞所載出生日期"), (EvidenceGroup.StatedGender, "新聞所載性別")];
 
-    // The advisory implausible age at a dated document is said first, in full, and leads the conflicts: it is the one thing
-    // the reviewer must read, since nothing concluded on it.
-    private static string[] DocumentAgeHintLabel(string? hint) =>
-        hint is null ? [] : [hint.StartsWith(EvidenceBuilder.NotesHintPrefix, StringComparison.Ordinal) ? "名單附註事件時的年齡" : "附加新聞日期時的年齡"];
-
-    private static string? DocumentAgeHint(IReadOnlyDictionary<EvidenceGroup, Evidence> e) =>
-        e.GetValueOrDefault(EvidenceGroup.TemporalRole) is { Detail: ReasonCodes.AgeImplausibleAtDocument, Note: { } note } ? note : null;
-
     private static string AgreementsAndDifferences(List<ComparisonRow> rows, List<string> unknown, IReadOnlyDictionary<EvidenceGroup, Evidence> e, bool newsDisagrees, string? deathFirst,
-        bool commonName = false) =>
-        (DocumentAgeHint(e) is { } hint ? $"{hint}。" : "")
-        + (e.GetValueOrDefault(EvidenceGroup.Name) is { Note: { } native } name && NativeNames.In(name) ? $"{native}（{ReasonCodes.NativeNameConflict}）。" : "")
-        + (IdentityDecisionPolicy.NotesBirthDiffers(e) ? $"{e[EvidenceGroup.DateOfBirth].Note}（{ReasonCodes.NotesBirthDateConflict}）。" : "")
-        + (IdentityDecisionPolicy.CalendarYearPattern(e) ? $"{e[EvidenceGroup.DateOfBirth].Note}（{ReasonCodes.DobCalendarYearPattern}）。" : "")
-        + (deathFirst is null ? "" : $"{deathFirst}（{ReasonCodes.DeathBeforeAccountOpening}）。")
-        + (commonName && e.GetValueOrDefault(EvidenceGroup.Name)?.Note is { } numbers ? $"姓名常見，不以姓名與出生日期直接認定：{numbers}（{DirectNameBirthMatch.CommonName}）。" : "")
-        + $"相符：{OrMissing(Join(rows.Where(r => r.Status is ComparisonStatus.Exact or ComparisonStatus.Partial).Select(r => r.Field)), "無")}；"
-        + $"衝突：{OrMissing(Join(DocumentAgeHintLabel(DocumentAgeHint(e)).Concat(rows.Where(r => r.Status == ComparisonStatus.Conflict).Select(r => r.Field))
-            .Concat(NewsStated.Where(n => e.GetValueOrDefault(n.Group)?.Status == ComparisonStatus.Conflict).Select(n => n.Label))
-            // The notes' birth date (NOTES_BIRTH_DATE_CONFLICT) is noted on the DOB row, whose status stays PROFILE_MISSING.
-            .Concat(IdentityDecisionPolicy.NotesBirthDiffers(e) ? ["名單附註所載出生日期"] : [])
-            .Concat(deathFirst is null ? [] : ["名單死亡日期與開戶日期"])), "無")}；"
-        + $"無法比對：{OrMissing(Join(unknown), "無")}。"
+        bool commonName = false)
+    {
+        // The signals said in full, each with its code, before the lists; the conflicts some of them also lead or join.
+        var said = new List<string>();
+        var conflicts = new List<string>();
+        // The advisory implausible age at a dated document is said first, in full, and leads the conflicts: it is the one
+        // thing the reviewer must read, since nothing concluded on it.
+        if (e.GetValueOrDefault(EvidenceGroup.TemporalRole) is { Detail: ReasonCodes.AgeImplausibleAtDocument, Note: { } hint })
+        {
+            said.Add(hint);
+            conflicts.Add(hint.StartsWith(EvidenceBuilder.NotesHintPrefix, StringComparison.Ordinal) ? "名單附註事件時的年齡" : "附加新聞日期時的年齡");
+        }
+        conflicts.AddRange(rows.Where(r => r.Status == ComparisonStatus.Conflict).Select(r => r.Field));
+        conflicts.AddRange(NewsStated.Where(n => e.GetValueOrDefault(n.Group)?.Status == ComparisonStatus.Conflict).Select(n => n.Label));
+        if (e.GetValueOrDefault(EvidenceGroup.Name) is { Note: { } native } name && NativeNames.In(name))
+            said.Add($"{native}（{ReasonCodes.NativeNameConflict}）");
+        if (IdentityDecisionPolicy.NotesBirthDiffers(e))
+        {
+            said.Add($"{e[EvidenceGroup.DateOfBirth].Note}（{ReasonCodes.NotesBirthDateConflict}）");
+            // Noted on the DOB row, whose status stays PROFILE_MISSING.
+            conflicts.Add("名單附註所載出生日期");
+        }
+        if (IdentityDecisionPolicy.CalendarYearPattern(e))
+            said.Add($"{e[EvidenceGroup.DateOfBirth].Note}（{ReasonCodes.DobCalendarYearPattern}）");
+        if (deathFirst is not null)
+        {
+            said.Add($"{deathFirst}（{ReasonCodes.DeathBeforeAccountOpening}）");
+            conflicts.Add("名單死亡日期與開戶日期");
+        }
+        if (commonName && e.GetValueOrDefault(EvidenceGroup.Name)?.Note is { } numbers)
+            said.Add($"姓名常見，不以姓名與出生日期直接認定：{numbers}（{DirectNameBirthMatch.CommonName}）");
+
         // The Profile's own field agrees with the customer and the news next to the name says otherwise: said in words,
         // since the rows above show no conflict. Only with the pair's reason code, so the two never part.
-        + (!newsDisagrees ? "" : Join(NewsStated.Where(n => e.GetValueOrDefault(n.Group) is { Status: ComparisonStatus.Uncertain, Detail: ReasonCodes.NewsBirthDateDifference or ReasonCodes.NewsGenderDifference })
-            .Select(n => n.Label)) is { Length: > 0 } disagreeing ? $"來源不一致：{disagreeing}與名單記錄不同，附加新聞可能不是這位名單人物的。" : "");
+        var disagreeing = !newsDisagrees ? "" : Join(NewsStated
+            .Where(n => e.GetValueOrDefault(n.Group) is { Status: ComparisonStatus.Uncertain, Detail: ReasonCodes.NewsBirthDateDifference or ReasonCodes.NewsGenderDifference })
+            .Select(n => n.Label));
+        return string.Concat(said.Select(x => x + "。"))
+            + $"相符：{OrMissing(Join(rows.Where(r => r.Status is ComparisonStatus.Exact or ComparisonStatus.Partial).Select(r => r.Field)), "無")}；"
+            + $"衝突：{OrMissing(Join(conflicts), "無")}；"
+            + $"無法比對：{OrMissing(Join(unknown), "無")}。"
+            + (disagreeing.Length > 0 ? $"來源不一致：{disagreeing}與名單記錄不同，附加新聞可能不是這位名單人物的。" : "");
+    }
 
     // Said in words first; every code stays, in brackets, so the sentence can still be traced to /api/codes.
     private static string Conclusion(HitResult h) =>
         (h.Identity.Decision == IdentityDecision.Match
-            ? DirectNameBirthMatch.Decided(h.Identity.ReasonCodes)
+            ? h.Identity.ReasonCodes is [ReasonCodes.FsWeightMatch, ..]
+                ? $"身分判斷：是同一人（MATCH），比對權重達門檻，有高強度佐證且沒有反面證據（{ReasonCodes.FsWeightMatch}）"
+            : DirectNameBirthMatch.Decided(h.Identity.ReasonCodes)
                 ? $"身分判斷：是同一人（MATCH），名單與受檢對象的姓名、完整出生日期、性別及國籍相符，且姓名在該國不常見（{h.Identity.Evidence.GetValueOrDefault(EvidenceGroup.Name)?.Note}）"
                 : "身分判斷：是同一人（MATCH），名單與受檢對象的證件號碼、類型及發證國相符"
             : $"身分判斷：{IdentityWords(h.Identity.Decision)}（{EnumCodes.Code(h.Identity.Decision)}，"
                 + (h.Identity.HardConflict is { } hc ? $"第一階段硬衝突 {hc}）"
+                    : h.Identity.ReasonCodes is [ReasonCodes.FsWeightNoMatch, ..] ? $"比對權重 {ReasonCodes.FsWeightNoMatch}）"
                     : h.Identity.Stage3Row is { } row ? $"第三階段第 {row} 列）" : $"{h.Identity.ReasonCodes[0]}）"))
         + $"；對外結果：{ResultWords(h.PairResult)}（{EnumCodes.Code(h.PairResult)}）"
         + (h.ReviewPriority is { } pr ? $"，複核優先序{PriorityWords(pr)}（{EnumCodes.Code(pr)}）" : "")
@@ -119,9 +140,31 @@ public static partial class ExplanationBuilder
 
     private static string Cite(IEnumerable<ExplanationSource> sources) => string.Concat(sources.Select(x => $"[{x.Ref}]"));
 
-    private static string KeyEvidence(HitResult h, List<Evidence> support)
+    /// <summary>
+    /// The weight's conclusion as a reader checks it: for NO_MATCH each informative negative group, for MATCH each agreeing
+    /// group, with its level and weight (and where the name's u came from), the total against the threshold, the parameter version.
+    /// </summary>
+    private static string? WeightConclusion(IdentityResult r, FellegiSunterParameters weights)
+    {
+        if (r.MatchWeight is not { } w || r.ReasonCodes.Count == 0) return null;
+        static string Bits(double x) => x.ToString("0.00", CultureInfo.InvariantCulture);
+        string Term(MatchWeightTerm t) => (EnumCodes.TryParseCode<EvidenceGroup>(t.Level.Split(':')[0], out var g) ? GroupWords(g) : t.Level)
+            + $"（{t.Level}，{Bits(t.Weight)}{(t.USource is { } source ? $"，u 取自 {source}" : "")}）";
+        var tail = $"（參數版本 {w.ParameterVersion}）；權重是各項 log2(m/u) 的總和，不是機率。";
+        return r.ReasonCodes[0] switch
+        {
+            ReasonCodes.FsWeightNoMatch => $"比對權重判定不是同一人（{ReasonCodes.FsWeightNoMatch}）：不利的證據為{Join(w.Terms.Where(t => t.Weight <= weights.InformativeNegativeWeight).Select(Term))}；"
+                + $"總權重 {Bits(w.Total)}" + (weights.NoMatchAtOrBelow is { } low ? $"，不高於門檻 {Bits(low)}" : "") + tail,
+            ReasonCodes.FsWeightMatch => $"比對權重判定是同一人（{ReasonCodes.FsWeightMatch}）：相符的證據為{Join(w.Terms.Where(t => t.Weight > 0).Select(Term))}；"
+                + $"總權重 {Bits(w.Total)}" + (weights.MatchAtOrAbove is { } high ? $"，不低於門檻 {Bits(high)}" : "") + tail,
+            _ => null,
+        };
+    }
+
+    private static string KeyEvidence(HitResult h, List<Evidence> support, FellegiSunterParameters weights)
     {
         var sb = new StringBuilder();
+        sb.Append(WeightConclusion(h.Identity, weights));
         if (h.Identity.HardConflict is { } hc)
             sb.Append("硬衝突 " + hc + (!HardConflictGate.ValidatedReasonCodes.Contains(hc) ? "，規則尚待驗證，不自動排除。"
                 : h.Identity.ReasonCodes.Contains(ReasonCodes.SourceQualityDowngrade) ? "，但來源品質有疑慮（SOURCE_QUALITY_DOWNGRADE），維持人工複核，不自動排除。"

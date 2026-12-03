@@ -13,23 +13,20 @@ namespace Aml.MatchEval;
 internal static class PopulationWorld
 {
     internal static FunnelPopulation Build(int cases, int profiles, int seed, string density, string? tablePath,
-        JsonElement config, double dependence) => Build(cases, profiles, seed, density, tablePath, config, dependence, out _);
-
-    internal static FunnelPopulation Build(int cases, int profiles, int seed, string density, string? tablePath,
-        JsonElement config, double dependence, out object? audit, bool caseStudy = false, Func<string, Gender?, double?>? scoreShare = null, bool corrected = false)
+        JsonElement config, Func<string, Gender?, double?> scoreShare, out object? audit)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(cases);
         ArgumentOutOfRangeException.ThrowIfNegative(profiles);
         var table = FunnelData.LoadTable(tablePath);
-        if (config.TryGetProperty("residences", out var residences)) table["residences"] = JsonNode.Parse(residences.GetRawText());
+        table["residences"] = JsonNode.Parse(config.GetProperty("residences").GetRawText());
         var sampler = density switch
         {
-            "population" => new Sampler(table, config.GetProperty("populationCohort").GetProperty("tailSurnameCount").GetInt32(), dependence, corrected),
+            "population" => new Sampler(table, config.GetProperty("tailSurnameCount").GetInt32()),
             "crowded" => null,
             _ => throw new ArgumentException("density must be population or crowded.")
         };
-        var result = FunnelData.Generate(cases, profiles, seed, table, sampler, additional: sampler is not null, independentBackground: config.TryGetProperty("residences", out _), caseStudy: caseStudy, corrected: corrected);
-        audit = scoreShare == null ? null : sampler?.Audit(result, profiles, scoreShare, config.GetProperty("formula").GetProperty("referenceNameFrequency").GetDouble());
+        var result = FunnelData.Generate(cases, profiles, seed, table, sampler);
+        audit = sampler?.Audit(result, profiles, scoreShare, config.GetProperty("referenceNameFrequency").GetDouble());
         return result;
     }
 
@@ -78,11 +75,9 @@ internal static class PopulationWorld
         private readonly (string Name, bool Female, int End)[] fullRows;
         private readonly int population, surnameListed, maleListed, femaleListed, tailGivenCount;
 
-        internal Sampler(JsonObject table, int tailSurnames, double dependence, bool corrected = false)
+        internal Sampler(JsonObject table, int tailSurnames)
         {
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(tailSurnames);
-            if (!double.IsFinite(dependence) || dependence < 1 || dependence > NameFrequencySettings.MaxDependenceFactor)
-                throw new ArgumentOutOfRangeException(nameof(dependence));
             var styles = table["nameStyles"]!.AsObject();
             hanShare = styles["han"]!.GetValue<double>() / styles.Sum(p => p.Value!.GetValue<double>());
             var profile = NameFrequencyProfiles.Taiwan;
@@ -125,8 +120,8 @@ internal static class PopulationWorld
             var givenTail = pairs.Where(n => !male.ContainsKey(n) && !female.ContainsKey(n)).ToArray();
             tailGivenCount = givenTail.Length;
             family = Complete(familyHead, tails, population);
-            maleGiven = Complete(male, givenTail, population - femaleN, corrected);
-            femaleGiven = Complete(female, givenTail, femaleN, corrected);
+            maleGiven = Complete(male, givenTail, population - femaleN, true);
+            femaleGiven = Complete(female, givenTail, femaleN, true);
             var full = rows.Where(r => r[0] == "FULL").ToArray();
             published = Counts(full);
             int cumulative = 0;
@@ -277,7 +272,7 @@ internal static class PopulationWorld
         }
     }
 
-    internal static SourceProfile Background(WorldFields f, int index, BackgroundTemplate template, Dictionary<string, IReadOnlyList<NewsItem>> news, bool addressCountry = false)
+    internal static SourceProfile Background(WorldFields f, int index, BackgroundTemplate template, Dictionary<string, IReadOnlyList<NewsItem>> news)
     {
         static PartialDate Dob(string date) => new(int.Parse(date.AsSpan(0, 4), CultureInfo.InvariantCulture),
             date.Length >= 7 ? int.Parse(date.AsSpan(5, 2), CultureInfo.InvariantCulture) : null,
@@ -305,7 +300,7 @@ internal static class PopulationWorld
         };
         return new(key,
             f.Gender switch { "Male" => Gender.Male, "Female" => Gender.Female, _ => null }, f.Names,
-            Array.ConvertAll(f.Dobs, Dob), Array.ConvertAll(f.Countries, Country), WorldExport.HasTaiwanAddress(addressCountry, f.Address) ? ["TW"] : [], template.Profile.Categories, [],
+            Array.ConvertAll(f.Dobs, Dob), Array.ConvertAll(f.Countries, Country), WorldExport.HasTaiwanAddress(f.Address) ? ["TW"] : [], template.Profile.Categories, [],
             f.Employer is null && f.Title is null ? [] : [new(f.Title ?? "-", f.Employer ?? "", null)],
             [], template.Profile.OfficialList, findings, [], docs, f.Address is null ? [] : [f.Address],
             OtherIdentifiers: [], AllegationCountries: [], ResidenceCountries: [], Notes: notes);

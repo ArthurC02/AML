@@ -13,6 +13,36 @@
       <description>Health check round-trip.</description>
       <sql><![CDATA[SELECT 1]]></sql>
     </statement>
+
+    <statement id="System.OpenConnection" kind="Pragma">
+      <description>Settings of every opened connection: foreign keys enforced, wait for a lock, a savepoint's sub-journal in memory.</description>
+      <sql><![CDATA[PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA temp_store = MEMORY;]]></sql>
+    </statement>
+
+    <statement id="System.SyncFull" kind="Pragma">
+      <description>A write batch holding a durable write: commit with a sync of the log.</description>
+      <sql><![CDATA[PRAGMA synchronous = FULL;]]></sql>
+    </statement>
+
+    <statement id="System.SyncNormal" kind="Pragma">
+      <description>A write batch of replayable writes only: commit without a sync of the log.</description>
+      <sql><![CDATA[PRAGMA synchronous = NORMAL;]]></sql>
+    </statement>
+
+    <statement id="System.FormatVersion" kind="Pragma">
+      <description>The database format the schema script recorded.</description>
+      <sql><![CDATA[PRAGMA user_version;]]></sql>
+    </statement>
+
+    <statement id="System.TableCount" kind="Select">
+      <description>Number of tables: zero for a new database.</description>
+      <sql><![CDATA[SELECT count(*) FROM sqlite_master WHERE type = 'table';]]></sql>
+    </statement>
+
+    <statement id="System.WriteAheadLog" kind="Pragma">
+      <description>Readers do not wait for the writer; stored in the file.</description>
+      <sql><![CDATA[PRAGMA journal_mode = WAL;]]></sql>
+    </statement>
   </module>
 
   <module name="Case">
@@ -103,8 +133,9 @@
       <description>What one revision was computed from.</description>
       <sql><![CDATA[
         INSERT INTO analysis_lineage (case_id, revision, schema_version, source_policy_version, code_catalog_version,
-                                      app_version, as_of, input_files_json, profiles_json, news_model_version, pages_json, name_frequency_json)
-        VALUES (@caseId, @revision, @schemaVersion, @sourcePolicyVersion, @codeCatalogVersion, @appVersion, @asOf, @inputFilesJson, @profilesJson, @newsModelVersion, @pagesJson, @nameFrequencyJson)
+                                      app_version, as_of, input_files_json, profiles_json, news_model_version, pages_json, name_frequency_json, match_weight_parameters)
+        VALUES (@caseId, @revision, @schemaVersion, @sourcePolicyVersion, @codeCatalogVersion, @appVersion, @asOf, @inputFilesJson, @profilesJson, @newsModelVersion, @pagesJson, @nameFrequencyJson,
+                @matchWeightParameters)
       ]]></sql>
     </statement>
 
@@ -112,7 +143,7 @@
       <description>Lineage of one revision.</description>
       <sql><![CDATA[
         SELECT l.input_files_json, l.profiles_json, l.source_policy_version, l.code_catalog_version, l.schema_version, l.app_version, l.as_of,
-               l.news_model_version, l.pages_json, l.name_frequency_json
+               l.news_model_version, l.pages_json, l.name_frequency_json, l.match_weight_parameters
         FROM analysis_lineage l
         WHERE l.case_id = @caseId AND l.revision = @revision
       ]]></sql>

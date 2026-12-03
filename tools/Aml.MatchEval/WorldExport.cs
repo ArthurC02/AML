@@ -1,16 +1,11 @@
 using System.Globalization;
 using System.Text;
-using Aml.Core.Cases;
-using Aml.Core.Scoring;
-using Aml.Infra.Txt;
 
 namespace Aml.MatchEval;
 
 internal static class WorldExport
 {
-    private static readonly DateOnly AsOf = new(2026, 11, 26);
-
-    internal static Dictionary<string, string> Files(WorldCase c, string list, int profileOffset = 0, bool addressCountry = false)
+    internal static Dictionary<string, string> Files(WorldCase c, string list, int profileOffset = 0)
     {
         if (c.Profiles.Length == 0 || c.Profiles.Length != c.Truth.Length)
             throw new InvalidDataException("Expected one truth value per Profile.");
@@ -32,7 +27,7 @@ internal static class WorldExport
             var profile = c.Profiles[i];
             var name = profile.Names.FirstOrDefault() ?? "-";
             table.Append(CultureInfo.InvariantCulture, $"{i + 1}\t{name}\t-\tDJ PRIMARY\t{id}\t-\t-\t-\t{(list == "RCA" ? "是" : "不是")}\t-\t-\t-\n");
-            files.Add($"名單資料_{id}.txt", ProfileRecord(profile, id, list, addressCountry));
+            files.Add($"名單資料_{id}.txt", ProfileRecord(profile, id, list));
             if (list is "Court" or "News")
             {
                 var title = list == "Court" ? "刑事判決" : "案件報導";
@@ -44,8 +39,8 @@ internal static class WorldExport
         return files;
     }
 
-    internal static bool HasTaiwanAddress(bool enabled, string? address) =>
-        enabled && address != null && Aml.Core.Normalization.TaiwanAddresses.Key(address) != null;
+    internal static bool HasTaiwanAddress(string? address) =>
+        address != null && Aml.Core.Normalization.TaiwanAddresses.Key(address) != null;
 
     private static string BankRecord(WorldFields f)
     {
@@ -63,7 +58,7 @@ internal static class WorldExport
         return "基本資料\n" + string.Concat(fields.Select(x => $"{x.Key}\n{x.Value ?? "-"}\n"));
     }
 
-    private static string ProfileRecord(WorldFields f, string id, string list, bool addressCountry)
+    private static string ProfileRecord(WorldFields f, string id, string list)
     {
         var category = list switch
         {
@@ -100,7 +95,7 @@ internal static class WorldExport
         if (f.DocNumber is not null || f.DocType is not null)
             rows.AddRange(["身分證明:", "編號\t類型\t號碼\t國家", $"1\t{f.DocType ?? "-"}\t{f.DocNumber ?? "-"}\t{f.DocCountry ?? "-"}"]);
         if (f.Address is { } address)
-            rows.AddRange(["地址:", "編號\t地址\t城市\t國家", $"1\t{address}\t-\t{(HasTaiwanAddress(addressCountry, address) ? "Taiwan" : "-")}"]);
+            rows.AddRange(["地址:", "編號\t地址\t城市\t國家", $"1\t{address}\t-\t{(HasTaiwanAddress(address) ? "Taiwan" : "-")}"]);
         if (f.Employer is not null || f.Title is not null)
             rows.AddRange(["職位:", "編號\t職位\t組織\t起始日期\t結束日期", $"1\t{f.Title ?? "-"}\t{f.Employer ?? "-"}\t-\t-"]);
         if (list == "Sanction")
@@ -108,25 +103,5 @@ internal static class WorldExport
         if (list is not ("News" or "Court") && f.Narrative is { } narrative)
             rows.Add($"Watchlist ProfileNotes: Profile: {narrative}");
         return string.Join('\n', rows) + "\n";
-    }
-
-    internal static Observation[] Evaluate(Dictionary<string, string> files)
-    {
-        var input = TxtCaseReader.ReadFiles(files);
-        var analysis = CaseAnalyzer.Analyze(input, asOf: AsOf);
-        if (analysis.NotEvaluatedProfiles.Count > 0 || analysis.Hits.Count != input.Profiles.Count ||
-            input.Profiles.Count != files.Keys.Count(k => k.StartsWith("名單資料_", StringComparison.Ordinal)))
-            throw new InvalidDataException("Incomplete synthetic Case.");
-        // Sequential zero-padded file IDs recover construction order independently of the product's hit order.
-        return analysis.Hits.OrderBy(h => h.Profile.ProfileKey, StringComparer.Ordinal).Select(hit =>
-        {
-            var key = hit.Profile.ProfileKey;
-            var id = Aml.Core.Retrieval.ProfileKeys.IdOf(key);
-            var textSource = input.NewsByProfileId.TryGetValue(id, out var items) && items.Any(n => n.Publisher == "合成地方法院")
-                ? SourceKind.CourtJudgment : SourceKind.AllowlistedNews;
-            var score = ScoringRule.Identity(hit.Identity, !string.Equals(hit.Profile.RecordType, "Person", StringComparison.OrdinalIgnoreCase),
-                ScoringPolicy.Proposed, text: textSource);
-            return Decide.Observe(hit, null, score.Total);
-        }).ToArray();
     }
 }

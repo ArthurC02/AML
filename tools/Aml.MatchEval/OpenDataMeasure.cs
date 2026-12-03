@@ -101,7 +101,7 @@ internal static partial class OpenData
         return WithSnapshotAsync<IReadOnlyList<FunnelPopulation>>(source, work, output, false, (data, hash, date, _) =>
             Queries(data, targets, seed, token).GroupBy(q => q.HeldOut).Select(group => new FunnelPopulation(
                 data.People.Select(p => group.Key ? HoldOut(p.Profile) : p.Profile).ToArray(),
-                group.Select(q => new FunnelQuery(q.Subject, q.Kind, source == "tw-cec" ? "Election" : "Sanction", false,
+                group.Select(q => new FunnelQuery(q.Subject, q.Kind, false,
                     new Dictionary<string, bool?> { [q.Target.ProfileKey] = q.Same })).ToArray(), SourceHash: hash, PublicationDate: date)).ToArray(), token);
     }
 

@@ -7,13 +7,15 @@ namespace Aml.Core.Screening.Stage;
 /// <summary>After the vote: only the measured classifier/LLM split can be resolved by grounded facts and verification.</summary>
 public static partial class SecondLook
 {
-    internal const string Reader = "second-look";
     internal const string Pattern = "CLASSIFIER_LLM";
     internal const string Confirmed = "CONFIRMED";
     internal const string NotConfirmed = "NOT_CONFIRMED";
     internal const string NoAnswer = "NO_ANSWER";
-    internal const string Classifier = "classifier";
-    internal const string LanguageModel = "llm";
+    private const string Classifier = StageReaderNames.Classifier;
+    private const string LanguageModel = StageReaderNames.LanguageModel;
+
+    /// <summary>Whether the configured models are the pair the second look resolves: two, the classifier among them.</summary>
+    public static bool Applies(IReadOnlyList<IStageReader> models) => models.Count == 2 && models.Any(m => m.Name == Classifier);
 
     /// <summary>Plan questions only after all of the person's first votes are in, preserving any already decided stage.</summary>
     public static IReadOnlyList<SecondLookRequest?> Plan(IReadOnlyList<SecondLookItem> items, IReadOnlyList<string> names)
@@ -32,8 +34,7 @@ public static partial class SecondLook
 
     internal static void Apply(StageVoteResult[] votes, IReadOnlyList<string> texts, IReadOnlyList<string> names, IReadOnlyList<IStageReader> models)
     {
-        if (models.Count != 2 || !models.Any(m => m.Name == Classifier)
-            || models.SingleOrDefault(m => m.Name == LanguageModel) is not IStageSecondLook replay) return;
+        if (!Applies(models) || models.SingleOrDefault(m => m.Name == LanguageModel) is not IStageSecondLook replay) return;
         var items = votes.Select((v, i) => new SecondLookItem(texts[i], v.Readers[0].Stage!.Value,
             v.Readers.Single(r => r.Reader == Classifier).Stage, v.Readers.Single(r => r.Reader == LanguageModel).Stage)).ToArray();
         var results = replay.Revisit(items, names);
@@ -93,7 +94,7 @@ public static partial class SecondLook
     }
 
     private static StageReaderResult Result(string outcome, LegalStage? stage = null, string? quote = null, bool? grounded = null) =>
-        new(Reader, stage, Quote: quote, QuoteInText: grounded, Pattern: Pattern, Outcome: outcome);
+        new(StageReaderNames.SecondLook, stage, Quote: quote, QuoteInText: grounded, Pattern: Pattern, Outcome: outcome);
 
     private readonly record struct FactValue(string Answer, string? Quote = null);
 
@@ -155,8 +156,8 @@ public static partial class SecondLook
             }
             var ranked = choices.Select((i, j) => (Index: i, Score: Dot(_embeddings[inputs[j]], _embeddings[question])))
                 .OrderByDescending(x => x.Score).Select(x => x.Index).ToArray();
-            var near = ranked.Where(i => neighbours[i].Any(HasName)).Take(6).ToArray();
-            var selected = near.Length >= 2 ? near : ranked.Take(6).ToArray();
+            var near = ranked.Where(i => neighbours[i].Any(HasName)).Take(SecondLookGlossary.TopPassages).ToArray();
+            var selected = near.Length >= SecondLookGlossary.MinNearName ? near : ranked.Take(SecondLookGlossary.TopPassages).ToArray();
             for (var keep = selected.Length; keep > 0; keep--)
             {
                 var included = selected.Take(keep).SelectMany(i => neighbours[i]).Where(i => !exclude.Contains(i)).Distinct().Order().ToArray();
@@ -173,7 +174,7 @@ public static partial class SecondLook
                     previous = i;
                 }
                 var joined = passage.ToString();
-                var end = Advance(joined, 0, 1500);
+                var end = Advance(joined, 0, SecondLookGlossary.MaxPassageChars);
                 if (end < joined.Length && keep > 1) continue;
                 return new(joined[..end], [.. included]);
             }
@@ -202,7 +203,7 @@ public static partial class SecondLook
             var left = start;
             var right = last;
             var final = Retreat(text, text.Length);
-            for (var i = 0; i < 4; i++)
+            for (var i = 0; i < SecondLookGlossary.ContextSentences; i++)
             {
                 while (left > 0 && !IsContextEnd(text[left - 1])) left--;
                 if (left > 0) left--;
@@ -210,12 +211,12 @@ public static partial class SecondLook
                 if (right < final) right++;
             }
             var context = text[Trim(text, left, Advance(text, right, 1))];
-            if (Advance(context, 0, 1400) == context.Length) return context;
+            if (Advance(context, 0, SecondLookGlossary.MaxContextChars) == context.Length) return context;
 
             // The frozen crop offsets the stripped window using the midpoint in the unstripped text.
             var center = CodePointCount(text.AsSpan(left, start - left)) + CodePointCount(text.AsSpan(start, last - start)) / 2;
-            var from = Advance(context, 0, Math.Max(0, center - 700));
-            return context[from..Advance(context, from, 1400)];
+            var from = Advance(context, 0, Math.Max(0, center - SecondLookGlossary.ContextCentre));
+            return context[from..Advance(context, from, SecondLookGlossary.MaxContextChars)];
         }
         return "";
     }

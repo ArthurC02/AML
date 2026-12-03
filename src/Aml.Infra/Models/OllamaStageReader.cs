@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aml.Core.Ports;
 using Aml.Core.Screening;
+using Aml.Core.Screening.Stage;
 
 namespace Aml.Infra.Models;
 
@@ -28,7 +29,7 @@ public sealed class OllamaStageReader(HttpClient http, string model) : IStageRea
 
     private static readonly string[] Stages = ["CONVICTED", "ACQUITTED", "DISMISSED", "INDICTED", "WANTED", "ALLEGED", "UNKNOWN"];
 
-    public string Name => "llm";
+    public string Name => StageReaderNames.LanguageModel;
 
     public StageAnswer? Read(string text, IReadOnlyList<string> names) => Read(text, names, Timeout.InfiniteTimeSpan);
 
@@ -57,32 +58,40 @@ public sealed class OllamaStageReader(HttpClient http, string model) : IStageRea
     /// <summary>As <see cref="Read(string, IReadOnlyList{string}, TimeSpan)"/>, awaited: no thread waits for the model
     /// (CaseService reads a Case's answers this way before its analysis). The caller's <paramref name="ct"/> reaches the
     /// call: its cancellation throws <see cref="OperationCanceledException"/>, not a <see cref="TimeoutException"/>.</summary>
-    public async Task<StageAnswer?> ReadAsync(string text, IReadOnlyList<string> names, TimeSpan timeout, CancellationToken ct)
+    public async Task<StageAnswer?> ReadAsync(string text, IReadOnlyList<string> names, TimeSpan timeout, CancellationToken ct) =>
+        Parse(await PostChatAsync(http, Body(text, names), timeout, TimeoutMessage, ct).ConfigureAwait(false));
+
+    /// <summary>One awaited call of /api/chat with <paramref name="body"/>, cut off after <paramref name="timeout"/>: the reply's
+    /// text. The limit (or the client's Timeout) throws a <see cref="TimeoutException"/> with <paramref name="timeoutMessage"/>;
+    /// the caller's <paramref name="ct"/> throws <see cref="OperationCanceledException"/>.</summary>
+    internal static async Task<string> PostChatAsync(HttpClient http, JsonObject body, TimeSpan timeout, string timeoutMessage, CancellationToken ct)
     {
-        string reply;
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limit.CancelAfter(timeout);
         try
         {
-            using var request = Request(text, names);
+            using var request = ChatRequest(body);
             using var response = await http.SendAsync(request, limit.Token).ConfigureAwait(false);
             response.EnsureSuccessStatusCode();
             using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(limit.Token).ConfigureAwait(false));
-            reply = await reader.ReadToEndAsync(limit.Token).ConfigureAwait(false);
+            return await reader.ReadToEndAsync(limit.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            throw TimedOut();
+            throw new TimeoutException(timeoutMessage);
         }
-        return Parse(reply);
     }
 
-    private HttpRequestMessage Request(string text, IReadOnlyList<string> names) => new(HttpMethod.Post, "api/chat")
+    private HttpRequestMessage Request(string text, IReadOnlyList<string> names) => ChatRequest(Body(text, names));
+
+    private static HttpRequestMessage ChatRequest(JsonObject body) => new(HttpMethod.Post, "api/chat")
     {
-        Content = new StringContent(Body(text, names).ToJsonString(), System.Text.Encoding.UTF8, "application/json"),
+        Content = new StringContent(body.ToJsonString(), System.Text.Encoding.UTF8, "application/json"),
     };
 
-    private static TimeoutException TimedOut() => new("The language model did not answer in time");
+    private const string TimeoutMessage = "The language model did not answer in time";
+
+    private static TimeoutException TimedOut() => new(TimeoutMessage);
 
     private static StageAnswer Parse(string reply)
     {

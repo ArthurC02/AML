@@ -23,28 +23,26 @@ internal static class DirectNameBirthMatch
         internal static SuppliedBirth Of(ScreenedSubject s, SourceProfile p) => new(s.DateOfBirth, p.DatesOfBirth);
     }
 
-    /// <summary>MATCH or a common name, with the code (bare) and the numbers used, in words, for the NAME evidence's note.</summary>
-    internal sealed record Outcome(bool Match, string Note)
-    {
-        public string Code => Match ? Reason : CommonName;
-    }
+    /// <summary>MATCH or a common name (<see cref="Reason"/> or <see cref="CommonName"/>, bare), with the numbers used, in words, for the NAME evidence's note.</summary>
+    internal sealed record Outcome(bool Match, string Note);
 
     // Every name a reader or RealDates gives a birth-date field in a finding (UNPARSEABLE:出生日期, DATE_AFTER_ANALYSIS_DATE:datesOfBirth …).
-    private static readonly string[] BirthDateFields = ["出生日期", "dateOfBirth", "Date of Birth", "datesOfBirth"];
+    private static readonly string[] BirthDateFields = ["出生日期", RealDates.CustomerBirthField, "Date of Birth", RealDates.ProfileBirthField];
     // The fields a country value is read from: the customer's 國籍 1, 國籍 2 …, the Profile's Citizenship.
     private const string CustomerNationalityField = "國籍";
     private const string ProfileCitizenshipField = "Citizenship";
 
     /// <summary>Null when the rule does not apply; otherwise MATCH or not (a common name).</summary>
+    /// <param name="recorded">The pair's <see cref="DirectDocumentMatch.RecordedWhateverSupport"/>, read once.</param>
     internal static Outcome? Read(ScreenedSubject s, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence> e,
-        IReadOnlyList<NewsItem> news, PairTexts texts, NameFrequencyPolicy names, SuppliedBirth supplied)
+        IReadOnlyList<string> recorded, NameFrequencyPolicy names, SuppliedBirth supplied)
     {
         if (s.IsEntity || !BirthAgrees(s, p, supplied) || e[EvidenceGroup.Gender].Status != ComparisonStatus.Exact || Country(s, p, names) is not { } country) return null;
         var agreeing = AgreeingNames(s, p, country.Profile);
         if (agreeing.Count == 0) return null;
         if (!DirectDocumentMatch.NothingAgainst(p, e, hardConflict: null, reasonCodes: [])
             || IdentityDecisionPolicy.IsUnsettled(e.GetValueOrDefault(EvidenceGroup.Document))
-            || DirectDocumentMatch.Against(e, DirectDocumentMatch.RecordedWhateverSupport(s, p, e, news, texts)).Count > 0) return null;
+            || DirectDocumentMatch.Against(e, recorded).Count > 0) return null;
 
         // The most common of the agreeing names decides; one that cannot be estimated is common.
         var source = $"依 {country.Profile.Country} 姓名統計，";
@@ -52,6 +50,19 @@ internal static class DirectNameBirthMatch
         if (estimates.Any(x => x is null)) return new(false, source + "姓名無法分出姓與名，無法估計");
         var worst = estimates.OfType<NameEstimate>().MaxBy(x => x.FullTableName is null ? x.Namesakes : double.MaxValue)!;
         return new(!worst.Common, source + worst.Detail());
+    }
+
+    /// <summary>
+    /// The estimate this rule reads, without its birth-date, gender and counter-evidence conditions: the most common of the
+    /// agreeing names the customer's one nationality's statistics describe, with that country; null when no statistics apply
+    /// (no such nationality, no agreeing name of the counted form, or a name that cannot be estimated). The match weight
+    /// reads it as the name's u (<see cref="FellegiSunter.NameFrequencyU"/>).
+    /// </summary>
+    internal static (NameEstimate Estimate, NameFrequencyCountry Country)? NameEstimateOf(ScreenedSubject s, SourceProfile p, NameFrequencyPolicy names)
+    {
+        if (s.IsEntity || Country(s, p, names) is not { } country) return null;
+        var estimates = AgreeingNames(s, p, country.Profile).Select(n => NameFrequency.Estimate(n, s.Gender, country)).ToList();
+        return estimates.Count == 0 || estimates.Any(x => x is null) ? null : (estimates.OfType<NameEstimate>().MaxBy(x => x.Namesakes)!, country);
     }
 
     /// <summary>This rule decided the pair's MATCH (its code comes first).</summary>
@@ -63,7 +74,8 @@ internal static class DirectNameBirthMatch
     /// </summary>
     private static bool BirthAgrees(ScreenedSubject s, SourceProfile p, SuppliedBirth supplied) =>
         s.DateOfBirth is { Precision: DatePrecision.Day } dob && supplied.Customer == dob
-        && supplied.Profile.Distinct().ToList() is [{ Precision: DatePrecision.Day } only] && only == dob && p.DatesOfBirth.Distinct().ToList() is [var kept] && kept == dob
+        && supplied.Profile.Distinct().ToList() is [{ Precision: DatePrecision.Day } only] && only == dob
+        && p.DatesOfBirth.Distinct().ToList() is [var kept] && kept == dob
         && !s.Findings.Concat(p.Findings).Any(f => BirthDateFields.Contains(FieldOf(f)));
 
     private static string FieldOf(string finding) => finding.IndexOf(':', StringComparison.Ordinal) is var at and >= 0 ? finding[(at + 1)..] : "";

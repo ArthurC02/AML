@@ -38,12 +38,14 @@ public static class CaseAnalyzer
     /// that stores the analysis passes its own clock's date.</param>
     /// <param name="stageReaders">The configured stage models that vote with the rules on the stage in attached news; none: the rules alone.</param>
     /// <param name="nameFrequency">The countries with name statistics and their configured numbers (the direct name and birth match); the defaults when null.</param>
+    /// <param name="matchWeight">The match weight's parameter set (Identity:FellegiSunterParameters); the default set when null.</param>
     public static CaseAnalysis Analyze(CaseInput input, RiskPolicy? risk = null, DateOnly? asOf = null, IReadOnlyList<IStageReader>? stageReaders = null,
-        NameFrequencyPolicy? nameFrequency = null)
+        NameFrequencyPolicy? nameFrequency = null, FellegiSunterParameters? matchWeight = null)
     {
         var today = asOf ?? DateOnly.FromDateTime(DateTime.UtcNow);
+        var rules = new IdentityRules(nameFrequency, matchWeight);
         var rowsByProfile = input.Rows.GroupBy(r => r.ProfileId).ToList();
-        var hits = rowsByProfile.Where(g => input.Profiles.ContainsKey(g.Key)).Select(g => Hit(input, g.Key, [.. g], risk, today, stageReaders, nameFrequency)).ToList();
+        var hits = rowsByProfile.Where(g => input.Profiles.ContainsKey(g.Key)).Select(g => Hit(input, g.Key, [.. g], risk, today, stageReaders, rules)).ToList();
         var notEvaluated = rowsByProfile.Where(g => !input.Profiles.ContainsKey(g.Key)).Select(g => ProfileKeys.KeyOf(g.Key)).ToList();
         // The list search's candidates (INDEX_SEARCH): one in the table is that table hit; any other is a hit of its own, up to
         // the limit; one without its Profile file, or past the limit, is not evaluated, never dropped.
@@ -52,38 +54,41 @@ public static class CaseAnalyzer
         foreach (var (candidate, at) in (retrieved ?? []).Select((c, i) => (c, i)).Where(x => !inTable.Contains(x.c.ProfileId)))
         {
             if (at < ListSearch.MaxCandidates && input.Profiles.ContainsKey(candidate.ProfileId))
-                hits.Add(Hit(input, candidate.ProfileId, [], risk, today, stageReaders, nameFrequency));
+                hits.Add(Hit(input, candidate.ProfileId, [], risk, today, stageReaders, rules));
             else notEvaluated.Add(candidate.ProfileKey);
         }
         // A received page's persons, screened by name (SOURCE_PAGE): each candidate is a hit, read from the pinned page.
         var pages = input.Pages?.Select(p => PageCandidates.Screen(input.Subject, p)).ToList();
         foreach (var (page, screened) in (input.Pages ?? []).Zip(pages ?? []))
-            hits.AddRange(page.Persons!.Zip(screened.Persons).Where(x => x.Second.Candidate).Select(x => PageHit(input, page, x.First, risk, today, nameFrequency)));
+            hits.AddRange(page.Persons!.Zip(screened.Persons).Where(x => x.Second.Candidate).Select(x => PageHit(input, page, x.First, risk, today, rules)));
         return new CaseAnalysis(hits, notEvaluated, input.ImportedDecisions, pages, retrieved);
     }
 
+    // The configured numbers the identity decision reads, passed together.
+    private sealed record IdentityRules(NameFrequencyPolicy? NameFrequency, FellegiSunterParameters? MatchWeight);
+
     /// <param name="rows">The Profile's candidate table rows; none for a Profile only the list search found (not RCA, no list flags).</param>
     private static HitResult Hit(CaseInput input, string profileId, IReadOnlyList<CandidateRow> rows, RiskPolicy? risk, DateOnly today, IReadOnlyList<IStageReader>? stageReaders,
-        NameFrequencyPolicy? nameFrequency)
+        IdentityRules rules)
     {
         var profile = input.Profiles[profileId];
         var news = input.NewsByProfileId.GetValueOrDefault(profileId) ?? [];
         var conditions = SourceConditions.DetermineWithNews(profile, rows.Any(r => r.IsRca), [.. news.Select(n => n.Text)],
             ListFlags.Merge(rows.Select(r => r.Flags ?? ListFlags.None)), today, stageReaders);
-        return Pair(input.Subject, profile, rows.Count, conditions, news, risk, today, nameFrequency);
+        return Pair(input.Subject, profile, rows.Count, conditions, news, risk, today, rules);
     }
 
     // The stage was read and voted when the page was read; it is taken from the pinned page, so the models are not asked again.
-    private static HitResult PageHit(CaseInput input, PageRecord page, PagePerson person, RiskPolicy? risk, DateOnly today, NameFrequencyPolicy? nameFrequency)
+    private static HitResult PageHit(CaseInput input, PageRecord page, PagePerson person, RiskPolicy? risk, DateOnly today, IdentityRules rules)
     {
         var profile = PageCandidates.Profile(person);
-        return Pair(input.Subject, profile, 0, SourceConditions.FromPage(person, profile, page.Text!), [PageCandidates.News(page, person)], risk, today, nameFrequency);
+        return Pair(input.Subject, profile, 0, SourceConditions.FromPage(person, profile, page.Text!), [PageCandidates.News(page, person)], risk, today, rules);
     }
 
     private static HitResult Pair(ScreenedSubject subject, SourceProfile profile, int rows, IReadOnlyList<SourceCondition> conditions, IReadOnlyList<NewsItem> news,
-        RiskPolicy? risk, DateOnly today, NameFrequencyPolicy? nameFrequency)
+        RiskPolicy? risk, DateOnly today, IdentityRules rules)
     {
-        var identity = IdentityDecisionPolicy.Decide(subject, profile, news, today, nameFrequency);
+        var identity = IdentityDecisionPolicy.Decide(subject, profile, news, today, rules.NameFrequency, rules.MatchWeight);
         var pair = AssessmentPolicy.Assess(conditions, identity);
         var disposition = DispositionPolicy.Recommend(subject, profile, conditions, identity, news.Count > 0, today);
         return new HitResult(profile, rows, conditions, identity, pair.Result, pair.Priority, pair.ReasonCodes, disposition,

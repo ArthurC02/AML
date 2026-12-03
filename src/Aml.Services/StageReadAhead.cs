@@ -23,8 +23,8 @@ internal static class StageReadAhead
         var ahead = asksModels ? Ahead(stageModels) : [];
         if (ahead.Count == 0) return [.. stageModels.Select(ForReading)];
 
-        var llm = stageModels.Count == 2 && stageModels.Any(r => r.Name == "classifier")
-            ? ahead.Find(r => r.Name == "llm" && r.Revisits) : null;
+        var llm = SecondLook.Applies(stageModels)
+            ? ahead.Find(r => r.Name == StageReaderNames.LanguageModel && r.Revisits) : null;
         var grouped = llm is null ? null : new GroupRecorder(llm.Name);
         var captured = llm is null ? ahead.Cast<IStageReader>() : stageModels;
         var recorders = captured.Select(reader => (Reader: reader, Recorder: reader == llm ? grouped! : new Recorder(reader.Name))).ToArray();
@@ -43,7 +43,7 @@ internal static class StageReadAhead
         if (llm is not null && grouped is not null)
         {
             var index = replay.FindIndex(r => r.Name == llm.Name);
-            var classifier = read.Single(kv => kv.Key.Name == "classifier").Value.Answers.Replay();
+            var classifier = read.Single(kv => kv.Key.Name == StageReaderNames.Classifier).Value.Answers.Replay();
             var completed = await RevisitAsync(grouped.Groups, classifier, read[llm], ct).ConfigureAwait(false);
             replay[index] = new ReplayedSecondLook(replay[index], completed);
         }

@@ -159,12 +159,12 @@ internal static class Uploads
             new { parameter = "searchList", problem = "MALFORMED" });
     }
 
-    /// <summary>The snapshot files of the named pages, or the problem when one is not READ (PAGE_UNUSABLE, PAGE_NOT_READY).</summary>
-    public static async Task<(IReadOnlyDictionary<string, string>? Files, ProblemHttpResult? Error)> PinAsync(PageService pages, IReadOnlyCollection<string>? pageIds, CancellationToken ct)
+    /// <summary>The named pages pinned, or the problem when one is not READ (PAGE_UNUSABLE, PAGE_NOT_READY).</summary>
+    public static async Task<(PinnedPages? Pinned, ProblemHttpResult? Error)> PinAsync(PageService pages, IReadOnlyCollection<string>? pageIds, CancellationToken ct)
     {
-        if (pageIds is not { Count: > 0 }) return (new Dictionary<string, string>(), null);
+        if (pageIds is not { Count: > 0 }) return (new PinnedPages(new Dictionary<string, string>(), [], []), null);
         var pinned = await pages.PinAsync(pageIds, ct);
-        return Problems.Pages(pinned) is { } problem ? (null, problem) : (pinned.Files, null);
+        return Problems.Pages(pinned) is { } problem ? (null, problem) : (pinned, null);
     }
 
     private static Dictionary<string, string> DecodeAll(Dictionary<string, byte[]> bytes) =>

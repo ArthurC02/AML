@@ -169,7 +169,7 @@ internal static class WorldOrdinary
         return new()
         {
             PersonBirth = born,
-            Person = new(female, name.Country, type, number, type == "Resident Certificate" ? "Taiwan" : name.Country),
+            PersonFemale = female,
             HanStyle = name.Han,
             Names = Two(name.Main, name.Alternative),
             Dobs = [Date(born)],
@@ -337,8 +337,8 @@ internal static class WorldOrdinary
                     profile = profile with { Names = [relativeName], HanStyle = person.HanStyle, Address = person.Address, PersonBirth = relativeBirth, Dobs = [Date(relativeBirth)] };
                     break;
                 case "name-only-unresolved":
-                    bank = new() { Names = [original], HanStyle = person.HanStyle, PersonBirth = person.PersonBirth, Person = person.Person };
-                    profile = new() { Names = [original], HanStyle = person.HanStyle, PersonBirth = person.PersonBirth, Person = person.Person };
+                    bank = new() { Names = [original], HanStyle = person.HanStyle, PersonBirth = person.PersonBirth };
+                    profile = new() { Names = [original], HanStyle = person.HanStyle, PersonBirth = person.PersonBirth };
                     break;
                 case "dropped-character":
                     // A two-character name loses its second glyph; a longer one loses a given-name glyph.
@@ -406,7 +406,7 @@ internal static class WorldOrdinary
                     if (profile.DocNumber == bank.DocNumber)
                     {
                         string replacementNumber = ChangeLast(bank.DocNumber!);
-                        profile = profile with { DocNumber = replacementNumber, Person = profile.Person! with { DocNumber = replacementNumber } };
+                        profile = profile with { DocNumber = replacementNumber };
                     }
                     break;
                 case "document-check-digit":
@@ -417,7 +417,6 @@ internal static class WorldOrdinary
                         DocType = "National ID",
                         DocCountry = "Taiwan",
                         DocNumber = ChangeLast(id),
-                        Person = profile.Person! with { DocType = "National ID", DocCountry = "Taiwan", DocNumber = id }
                     };
                     break;
                 case "different-document-types":
@@ -464,7 +463,6 @@ internal static class WorldOrdinary
             DocType = "Passport",
             DocCountry = country,
             DocNumber = number,
-            Person = p.Person! with { DocType = "Passport", DocCountry = country, DocNumber = number }
         };
     }
 }

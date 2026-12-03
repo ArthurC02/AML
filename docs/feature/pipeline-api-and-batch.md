@@ -12,7 +12,7 @@ Case status follows the latest analysis; no person moves a Case ([decisions: ide
 |---|---|
 | OPEN | created; no analysis accepted yet, or the latest revision is incomplete |
 | IN_REVIEW | published result contains at least one REVIEW or HIT pair |
-| CLOSED | published result has no REVIEW or HIT pair, and every NO_HIT relies on a validated automatic rule ([hard conflict gate](identity-adjudication.md#hard-conflict-gate)) |
+| CLOSED | published result has no REVIEW or HIT pair, and every NO_HIT relies on a validated automatic rule ([hard conflict gate](identity-adjudication.md#hard-conflict-gate)) or the match weight's guarded NO_MATCH (`FS_WEIGHT_NO_MATCH`, [calibration weight](identity-adjudication.md#calibration-weight)) |
 
 A new analysis revision recomputes the status. Every change records the analysis revision it is based on.
 
@@ -303,9 +303,15 @@ hardConflict: null        # stage 1 code, e.g. IMPOSSIBLE_AGE_AT_REPORTED_EVENT
 stage3Row: 4              # 1 to 6; null for direct MATCH, hard conflicts and some non-Person records
 decision: NO_MATCH | REVIEW | PROBABLE_MATCH | MATCH
 reasonCodes: []           # the first is the deciding reason
+matchWeight:              # person subject against a Person record only, else null; never a probability
+  parameterVersion: fs-synthetic-2   # the set in force: the embedded default or Identity:FellegiSunterParameters
+  total: 1.48             # bits: the sum of the terms
+  terms: [{ level: NAME:EXACT, m: 0.784, u: 0.281, weight: 1.48, uSource: null }]   # one a compared group; m, u null: unweighted
 ```
 
-An identity MATCH is a [direct document match](identity-adjudication.md#direct-document-match), not a disposition. The explanation restates the decision with its support, conflicts and unknown fields ([explainability](identity-adjudication.md#explainability)).
+`Identity:FellegiSunterParameters` names a JSON file that replaces the default parameter set at startup; the file may be partial (each field it leaves out takes the default's value, a `levels` object replaces the whole table), and one that is not a valid set stops the start ([calibration weight](identity-adjudication.md#calibration-weight)).
+
+An identity MATCH is an identification by a [direct document match](identity-adjudication.md#direct-document-match), a [direct name and birth match](identity-adjudication.md#direct-name-and-birth-match) or the [match weight](identity-adjudication.md#calibration-weight) under its guards, not a disposition. The explanation restates the decision with its support, conflicts and unknown fields ([explainability](identity-adjudication.md#explainability)).
 
 ### SourceConditionResult
 
@@ -406,7 +412,7 @@ The summary only restates recorded facts; it adds none. Its conclusion and key-e
 
 Each revision is stored with:
 
-- **lineage**: every input file with its SHA-256; every Profile the analysis used, with the list database version holding the same content (`LIST_DATABASE`) or `CASE_FILES` when it came from the Case's files only, and its content hash; the versions of the source policy, the code catalog, the stored schema (`CaseJson.SchemaVersion`, the format the database holds, [structure](#structure)) and the application; the analysis date (`as_of`, UTC) the time-dependent rules ran on; the news model version when the [news models](watchlist-and-adverse-information.md#news-models) read an article (`news_model_version`, else null); and each received page used with its URL, fetch time, body hash and text hash (`pages_json`, else null); and, for each country with name statistics, the statistics file and the two numbers of the [common-name guard](identity-adjudication.md#direct-name-and-birth-match) in force, the factor and the whole-number limit, each within the range the start checks (`name_frequency_json`; null on a revision stored before it), so a decision made under other numbers can be told apart;
+- **lineage**: every input file with its SHA-256; every Profile the analysis used, with the list database version holding the same content (`LIST_DATABASE`) or `CASE_FILES` when it came from the Case's files only, and its content hash; the versions of the source policy, the code catalog, the stored schema (`CaseJson.SchemaVersion`, the format the database holds, [structure](#structure)) and the application; the analysis date (`as_of`, UTC) the time-dependent rules ran on; the news model version when the [news models](watchlist-and-adverse-information.md#news-models) read an article (`news_model_version`, else null); and each received page used with its URL, fetch time, body hash and text hash (`pages_json`, else null); and, for each country with name statistics, the statistics file and the two numbers of the [common-name guard](identity-adjudication.md#direct-name-and-birth-match) in force, the factor and the whole-number limit, each within the range the start checks (`name_frequency_json`; null on a revision stored before it), so a decision made under other numbers can be told apart; and the version of the [match weight](identity-adjudication.md#calibration-weight)'s parameter set in force (`match_weight_parameters`, script 0005; null on a revision stored before it);
 - **quality**: comparison cells in total and by missing, uncertain and conflict, with their rates; Profiles not evaluated; data quality findings counted by code, once per hit. The Golden metrics compute their cell rates with the same function (`AnalysisQuality.Of`).
 
 ## Case workbook
@@ -640,7 +646,7 @@ In the job table the payload, which holds the case files, is the last column. SQ
 
 ### SQL catalog
 
-All DML lives in XML catalogs, one complete file per provider; the file name selects the provider ([decisions: application, persistence and batch](../decisions.md#application-persistence-and-batch)):
+All DML, and the connection settings (`PRAGMA`), lives in XML catalogs, one complete file per provider; the file name selects the provider ([decisions: application, persistence and batch](../decisions.md#application-persistence-and-batch)):
 
 ```text
 Aml.Infra/Persistence/Sql/
@@ -665,7 +671,7 @@ Schema rules (`Sql.xsd`):
 
 - modules: `System`, `Case`, `Batch`, `Extraction`, `Identity`, `Screening`, `Explanation`; each at most once;
 - statement id format `Module.PascalName`, unique within the file;
-- `kind`: `Select | Insert | Update | Delete`;
+- `kind`: `Select | Insert | Update | Delete | Pragma`;
 - every statement has `description` and `sql`; SQL is wrapped in CDATA.
 
 Startup checks in `SqlCatalog` (beyond XSD 1.0):

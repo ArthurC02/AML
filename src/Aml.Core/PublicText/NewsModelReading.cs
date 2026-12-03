@@ -44,6 +44,8 @@ public static partial class NewsModelReading
     // (two errors fewer: five wrong events removed, three right ones lost).
     public const double EventThreshold = 0.4;
     private const int MaxEntities = 50, MaxClassifications = 1200, MaxQuote = 200;
+    // A court's release is told by its opening: this many sentences.
+    private const int ReleaseHeadSentences = 40;
     private static readonly char[] SentenceEnds = ['。', '！', '？', '；', '!', '?', ';', '\n'];
 
     internal sealed record Entity(string Name, IReadOnlyList<string> Forms, string Role, int Mentions);
@@ -69,7 +71,7 @@ public static partial class NewsModelReading
             .Select(e => (e, Profile: e.Forms.Any(f => profileNames.Contains(f, StringComparer.OrdinalIgnoreCase))))
             .OrderByDescending(x => x.Profile).ThenByDescending(x => x.e.Mentions).Take(MaxEntities).ToList();
         var sentences = Sentences(text);
-        var release = RulingReading.IsCourtRelease(string.Join('\n', sentences.Take(40)));
+        var release = IsRelease(sentences);
         var mentioned = entities.Select(x => x.e).ToList();
         var asked = Asked(sentences, mentioned, release).Take(MaxClassifications).ToList();
         var table = TableQuestions(text, mentioned, tableRows).Distinct().Take(MaxClassifications - asked.Count).ToList();
@@ -82,7 +84,7 @@ public static partial class NewsModelReading
         // A defendant a judgment lists needs none: the case is theirs. Measured against every annotated event: 0.807 →
         // 0.815 F1 on the dev documents, no change on the second dev set; dropping the condition for every text, or for
         // texts with few suspects, cost the second set 0.02 (events on people only mentioned).
-        var defendants = Defendants(sentences, mentioned);
+        var defendants = Defendants(sentences, mentioned, release);
         var anchored = new List<bool>();
         var many = asked.Where(q => q.Whole && !q.CaseOnly).Select(q => q.Entity).Distinct().Count() > ManySuspects;
         foreach (var whole in new[] { false, true })
@@ -190,6 +192,8 @@ public static partial class NewsModelReading
     // dev set and the 40 court releases unchanged.
     private static readonly System.Text.RegularExpressions.Regex ClosingFormula = new("(?:判決|裁定)如主文[。．.]?$");
 
+    private static bool IsRelease(List<string> sentences) => RulingReading.IsCourtRelease(string.Join('\n', sentences.Take(ReleaseHeadSentences)));
+
     // The classifications to run, in this order (the limit cuts the last): each sentence holding a form of an entity, with
     // the form written there, and each of the next CarryOver sentences naming nobody, for the person named last (a judgment
     // goes on about 被告 without the name; in a court's release, for every suspect named, by name); then each sentence, for
@@ -203,7 +207,7 @@ public static partial class NewsModelReading
         var open = false;
         var suspects = Enumerable.Range(0, entities.Count).Where(i => entities[i].Role == "PER-Suspect").ToList();
         var unnamed = new List<(int Entity, string Form, string Sentence, bool Whole, bool CaseOnly)>();
-        if (Defendants(sentences, entities) is { Count: > 0 } defendants) suspects = defendants;
+        if (Defendants(sentences, entities, release) is { Count: > 0 } defendants) suspects = defendants;
         foreach (var s in sentences)
         {
             if (ClosingFormula.IsMatch(s)) continue;

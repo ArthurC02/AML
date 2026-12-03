@@ -12,6 +12,10 @@ namespace Aml.Core.Identity;
 /// </summary>
 internal static class RealDates
 {
+    /// <summary>The field names the birth dates' findings carry (DATE_AFTER_ANALYSIS_DATE:datesOfBirth …).</summary>
+    internal const string CustomerBirthField = "dateOfBirth";
+    internal const string ProfileBirthField = "datesOfBirth";
+
     internal sealed record Pair(ScreenedSubject Subject, SourceProfile Profile, IReadOnlyList<NewsItem> News, IReadOnlyList<string> Findings);
 
     internal static Pair Keep(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, DateOnly? asOf)
@@ -35,7 +39,7 @@ internal static class RealDates
 
         var subject = s with
         {
-            DateOfBirth = Real(s.DateOfBirth, "dateOfBirth", subjectFindings),
+            DateOfBirth = Real(s.DateOfBirth, CustomerBirthField, subjectFindings),
             AccountOpenedOn = Real(s.AccountOpenedOn, "accountOpenedOn", subjectFindings),
             Employments = s.Employments is null ? null : [.. s.Employments.Select(e => e with { From = Real(e.From, "employments", subjectFindings), To = Real(e.To, "employments", subjectFindings) })],
         };
@@ -45,7 +49,7 @@ internal static class RealDates
         var differingDeaths = p.DeathDateCandidates?.Where(d => d.IsRealDate()).Distinct().Count() > 1;
         var profile = p with
         {
-            DatesOfBirth = [.. p.DatesOfBirth.Select(d => Real(d, "datesOfBirth", profileFindings)).OfType<PartialDate>()],
+            DatesOfBirth = [.. p.DatesOfBirth.Select(d => Real(d, ProfileBirthField, profileFindings)).OfType<PartialDate>()],
             DateOfDeath = deaths is null ? Real(p.DateOfDeath, "dateOfDeath", profileFindings) : deaths is [var death] && !differingDeaths ? death : null,
             Findings = deaths is not null && !differingDeaths
                 ? [.. p.Findings.Where(f => f != $"{Findings.Ambiguous}:{Findings.DateOfDeathField}")]

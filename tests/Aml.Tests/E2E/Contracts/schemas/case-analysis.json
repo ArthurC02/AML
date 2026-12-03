@@ -1024,6 +1024,102 @@
                     "null"
                   ]
                 }
+              },
+              "matchWeight": {
+                "description": "比對權重（Fellegi-Sunter）：每個比對到的證據群組一項 log2(m/u)，總和不是機率；自然人受檢對象對人物記錄才有，其他為 null",
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "parameterVersion": {
+                    "description": "參數集版本",
+                    "type": "string"
+                  },
+                  "total": {
+                    "description": "各項權重的總和（bit）；不是機率",
+                    "type": [
+                      "string",
+                      "number"
+                    ],
+                    "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$"
+                  },
+                  "terms": {
+                    "description": "每個比對到的證據群組一項，依證據群組順序；重述同一事實的項目列出但不計",
+                    "type": "array",
+                    "items": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "level": {
+                          "description": "證據群組與層級（GROUP:LEVEL）",
+                          "type": "string"
+                        },
+                        "m": {
+                          "description": "同一人在此層級的比例（m）；參數集未給此層級時為 null，權重 0（未計權重）",
+                          "type": [
+                            "string",
+                            "number",
+                            "null"
+                          ],
+                          "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$"
+                        },
+                        "u": {
+                          "description": "不同人在此層級的比例（u）；出生日期層級已乘以名單出生日期個數；未計權重時為 null",
+                          "type": [
+                            "string",
+                            "number",
+                            "null"
+                          ],
+                          "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$"
+                        },
+                        "weight": {
+                          "description": "權重 log2(m/u)，單位 bit；未計權重時為 0",
+                          "type": [
+                            "string",
+                            "number"
+                          ],
+                          "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$"
+                        },
+                        "uSource": {
+                          "description": "u 的來源：姓名相同（NAME:EXACT）而客戶國籍有姓名統計時為 NAME_STATISTICS:<國家>（該姓名在人口中的比例）；取自參數集時為 null",
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "default": null
+                        },
+                        "restates": {
+                          "description": "此項重述同一事實已比對的群組（例如新聞所載性別重述 GENDER），不計權重（0）；其他為 null",
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "default": null
+                        },
+                        "parametersFrom": {
+                          "description": "參數集未給此層級而借用的層級：NAME:PARTIAL_FAR 借用 NAME:PARTIAL_NEAR 的 m 與 u（較遠的姓名不會比較近的姓名更不利於排除）；其他為 null",
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "default": null
+                        }
+                      },
+                      "required": [
+                        "level",
+                        "weight"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "parameterVersion",
+                  "total",
+                  "terms"
+                ]
               }
             },
             "required": [

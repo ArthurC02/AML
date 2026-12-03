@@ -132,7 +132,7 @@ public sealed class ListService(
     private static void ReplaceEveryFileOfProfileWithListVersion(Dictionary<string, string> updated, IReadOnlyDictionary<string, string> input, string profileId, string listVersion)
     {
         foreach (var f in FilesOf(input, profileId)) updated.Remove(f.Key);
-        updated[$"名單資料_{profileId}.txt"] = listVersion;
+        updated[ProfileFiles.FileName(profileId)] = listVersion;
     }
 
     public async Task<IReadOnlyList<ListProfileRecord>> HistoryAsync(string profileId, CancellationToken ct) =>
@@ -156,7 +156,7 @@ public sealed class ListService(
         var files = new Dictionary<string, string>(StringComparer.Ordinal) { [ListSearch.FileName] = ListSearch.Write(ListSearch.Of(version, candidates)) };
         foreach (var c in candidates.Take(ListSearch.MaxCandidates).Where(c => !sent.Contains(c.ProfileId)))
             if (texts.TryGetValue(c.ProfileId, out var text))
-                files[$"名單資料_{c.ProfileId}.txt"] = text;
+                files[ProfileFiles.FileName(c.ProfileId)] = text;
         return files;
     }
 

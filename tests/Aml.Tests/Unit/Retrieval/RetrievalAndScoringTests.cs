@@ -81,20 +81,27 @@ public class RetrievalAndScoringTests
     }
 
     [Fact]
-    public void Fellegi_sunter_calibration_weights_follow_the_placeholder_table_and_weigh_prerequisites()
+    public void Fellegi_sunter_weights_follow_the_trained_default_set_and_weigh_prerequisites()
     {
         var gc11 = CaseAnalyzer.Analyze(TxtCaseReader.Read(GoldenCases.GoldenCaseTests.Folder("GC-11"))).Hits[0].Identity;
-        var weight = FellegiSunter.Score(gc11.Evidence);
+        var weight = gc11.MatchWeight!;
         // name, gender and nationality EXACT, a year-precision DOB: nothing else weighs
-        Assert.Equal([EvidenceGroup.Name, EvidenceGroup.Gender, EvidenceGroup.Nationality, EvidenceGroup.DateOfBirth], weight.Groups.Select(g => g.Group).Order());
-        Assert.Equal(Math.Log2(0.91 * 50), Assert.Single(weight.Groups, g => g.Group == EvidenceGroup.DateOfBirth).Weight, 6); // DOB m 0.91, LOW u 1/50
+        Assert.Equal(["NAME:EXACT", "GENDER:EXACT", "NATIONALITY:EXACT", "DATE_OF_BIRTH:YEAR"], weight.Terms.Select(t => t.Level));
+        Assert.Equal("fs-synthetic-2", weight.ParameterVersion);
+        // The trained set has no NATIONALITY:EXACT: listed unweighted.
+        var nationality = Assert.Single(weight.Terms, t => t.Level == "NATIONALITY:EXACT");
+        Assert.Equal((null, 0.0), (nationality.M, nationality.Weight));
+        // fs-synthetic-2 DOB YEAR m 0.41332212649716327, u 0.02150308707685757 times two Profile DOBs: 3.265
+        Assert.Equal(Math.Log2(0.41332212649716327 / (0.02150308707685757 * 2)), Assert.Single(weight.Terms, t => t.Level == "DATE_OF_BIRTH:YEAR").Weight, 9);
 
-        var conflict = FellegiSunter.Score(new Dictionary<EvidenceGroup, Evidence>
+        var conflict = FellegiSunter.Weigh(new Dictionary<EvidenceGroup, Evidence>
         {
             [EvidenceGroup.Document] = new(EvidenceGroup.Document, Direction.Conflict, ComparisonStatus.Conflict),
-        });
-        Assert.True(conflict.TotalWeight < 0);
+        }, Customer(), Profile("1", ["Chang Wen-hua"]));
+        Assert.True(conflict.Total < 0);
     }
+
+    private static ScreenedSubject Customer() => new(SubjectRole.Customer, null, ["Chang Wen-hua"], null, null, [], null, null, null, null, [], []);
 
     [Fact]
     public void A_pattern_keeps_support_conflict_and_compared_prerequisites_and_leaves_every_other_group_out()
@@ -110,36 +117,30 @@ public class RetrievalAndScoringTests
         Assert.Equal([(EvidenceGroup.Name, true), (EvidenceGroup.DateOfBirth, true), (EvidenceGroup.Document, false)], pattern.OrderBy(x => x.Key).Select(x => (x.Key, x.Value)));
     }
 
-    // Placeholder m and u (FellegiSunter, identity-adjudication.md#calibration-weight): NAME 0.76 and 1/4,200,
-    // GENDER 0.99 and 0.5, NATIONALITY 0.99 and 0.1. Agreement weighs log2(m/u), disagreement log2((1−m)/(1−u)).
+    // The binary pattern the EM estimate reads: a prerequisite agrees when EXACT, disagrees when compared otherwise.
     [Theory]
-    [InlineData(EvidenceGroup.Name, ComparisonStatus.Exact, null, true, 0.76, 1.0 / 4_200)]
-    [InlineData(EvidenceGroup.Name, ComparisonStatus.Partial, Findings.RomanizationVariant, false, 0.76, 1.0 / 4_200)]
-    [InlineData(EvidenceGroup.Name, ComparisonStatus.Partial, EvidenceDetails.NotIdenticalAfterNormalization, false, 0.76, 1.0 / 4_200)]
-    [InlineData(EvidenceGroup.Name, ComparisonStatus.Partial, NameComparison.NotComparableCrossScript, null, 0, 0)]
-    [InlineData(EvidenceGroup.Name, ComparisonStatus.SubjectMissing, null, null, 0, 0)]
-    [InlineData(EvidenceGroup.Gender, ComparisonStatus.Exact, null, true, 0.99, 0.5)]
-    [InlineData(EvidenceGroup.Gender, ComparisonStatus.Conflict, ReasonCodes.GenderConflict, false, 0.99, 0.5)]
-    [InlineData(EvidenceGroup.Gender, ComparisonStatus.ProfileMissing, null, null, 0, 0)]
-    [InlineData(EvidenceGroup.Nationality, ComparisonStatus.Exact, null, true, 0.99, 0.1)]
-    [InlineData(EvidenceGroup.Nationality, ComparisonStatus.Conflict, null, false, 0.99, 0.1)]
-    [InlineData(EvidenceGroup.Nationality, ComparisonStatus.SubjectMissing, null, null, 0, 0)]
+    [InlineData(EvidenceGroup.Name, ComparisonStatus.Exact, null, true)]
+    [InlineData(EvidenceGroup.Name, ComparisonStatus.Partial, Findings.RomanizationVariant, false)]
+    [InlineData(EvidenceGroup.Name, ComparisonStatus.Partial, EvidenceDetails.NotIdenticalAfterNormalization, false)]
+    [InlineData(EvidenceGroup.Name, ComparisonStatus.Partial, NameComparison.NotComparableCrossScript, null)]
+    [InlineData(EvidenceGroup.Name, ComparisonStatus.SubjectMissing, null, null)]
+    [InlineData(EvidenceGroup.Gender, ComparisonStatus.Exact, null, true)]
+    [InlineData(EvidenceGroup.Gender, ComparisonStatus.Conflict, ReasonCodes.GenderConflict, false)]
+    [InlineData(EvidenceGroup.Gender, ComparisonStatus.ProfileMissing, null, null)]
+    [InlineData(EvidenceGroup.Nationality, ComparisonStatus.Exact, null, true)]
+    [InlineData(EvidenceGroup.Nationality, ComparisonStatus.Conflict, null, false)]
+    [InlineData(EvidenceGroup.Nationality, ComparisonStatus.SubjectMissing, null, null)]
     public void A_prerequisite_agrees_when_exact_disagrees_when_compared_otherwise_and_is_left_out_when_not_compared(
-        EvidenceGroup group, ComparisonStatus status, string? detail, bool? agrees, double m, double u)
+        EvidenceGroup group, ComparisonStatus status, string? detail, bool? agrees)
     {
         var evidence = new Dictionary<EvidenceGroup, Evidence> { [group] = new(group, Direction.Prerequisite, status, Strength.None, detail) };
         var pattern = FellegiSunter.Pattern(evidence);
-        var weights = FellegiSunter.Score(evidence).Groups;
         if (agrees is not { } a)
         {
             Assert.Empty(pattern);
-            Assert.Empty(weights);
             return;
         }
         Assert.Equal(a, pattern[group]);
-        var w = Assert.Single(weights);
-        Assert.Equal((group, m, u), (w.Group, w.M, w.U));
-        Assert.Equal(a ? Math.Log2(m / u) : Math.Log2((1 - m) / (1 - u)), w.Weight, 12);
     }
 
     [Fact]
@@ -154,16 +155,15 @@ public class RetrievalAndScoringTests
             [EvidenceGroup.Document] = new(EvidenceGroup.Document, Direction.Conflict, ComparisonStatus.Conflict),
             [EvidenceGroup.Address] = new(EvidenceGroup.Address, Direction.Neutral, ComparisonStatus.Uncertain),
         };
+        // The default set is the trained fs-synthetic-2: NATIONALITY:EXACT and DATE_OF_BIRTH:MONTH are not in it (0).
         var expected =
-            Math.Log2(0.76 / (1.0 / 4_200))     // NAME agrees: 11.640
-            + Math.Log2(0.01 / 0.5)             // GENDER disagrees: −5.644
-            + Math.Log2(0.99 / 0.1)             // NATIONALITY agrees: 3.307
-            + Math.Log2(0.91 / (1.0 / 440))     // DOB agrees at MONTH precision (MEDIUM, u 1/440): 8.645
-            + Math.Log2(0.04 / (1 - 1e-7));     // DOCUMENT disagrees (m 0.96, u 1e-7): −4.644
-        var score = FellegiSunter.Score(evidence);
-        Assert.Equal(5, score.Groups.Count);
-        Assert.Equal(expected, score.TotalWeight, 9);
-        Assert.Equal(13.305, score.TotalWeight, 3);
+            Math.Log2(0.7840165721761884 / 0.2805881848580983)        // NAME:EXACT: 1.482
+            + Math.Log2(0.004346926102256262 / 0.13647381178206344)   // GENDER:DIFFERENT: −4.972
+            + Math.Log2(0.5174506828528073 / 0.9956803455723542);     // DOCUMENT:DIFFERENT: −0.944
+        var score = FellegiSunter.Weigh(evidence, Customer(), Profile("1", ["Chang Wen-hua"]));
+        Assert.Equal(5, score.Terms.Count);
+        Assert.Equal(expected, score.Total, 9);
+        Assert.Equal(-4.434, score.Total, 3);
     }
 
     // Five groups, name included, drawn from known m, u and a match share of 0.1; EM recovers them from either start.

@@ -52,17 +52,15 @@ public static class NewsStatedCheck
         // The Profile's own birth date and the news tell the same fact: when the Profile's agrees, the news adds no second
         // support, and its difference is a disagreement between two sources, not with the customer.
         var profileAgrees = profileDateOfBirth?.IsSupport == true;
-        var agreeing = stated.Where(dob.AgreesWith).OrderByDescending(d => d.Precision).ToList();
         // A received page's date within two years of the customer's is neutral: neither agreement nor a difference (user,
         // 2026-11-27); attached news keeps its difference. Every date further off is the difference HardConflictGate closes
         // as STATED_DOB_CONFLICT.
-        if (agreeing.Count == 0)
+        if (EvidenceBuilder.AgreedPrecision(dob, stated) is not { } precision)
             return profileAgrees
                 ? new(g, Direction.Neutral, ComparisonStatus.Uncertain, Strength.None, ReasonCodes.NewsBirthDateDifference, note)
                 : ProfileKeys.IsWeb(p.ProfileKey) && stated.Exists(d => !dob.IsMoreThanYearsApart(d, EvidenceBuilder.DobToleranceYears))
                 ? new(g, Direction.Neutral, ComparisonStatus.Partial, Strength.None, ReasonCodes.PageBirthDateWithinTolerance, note)
                 : new(g, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.NewsBirthDateDifference, note);
-        var precision = (DatePrecision)Math.Min((int)dob.Precision, (int)agreeing[0].Precision);
         var status = precision == DatePrecision.Day ? ComparisonStatus.Exact : ComparisonStatus.Partial;
         // Scattered dates next to one name are several people written the same way (masked names): agreeing with one of
         // them is not support, as with a Profile's scattered birth dates.
@@ -80,15 +78,12 @@ public static class NewsStatedCheck
     internal static List<PartialDate> StatedBirthDates(SourceProfile p, IReadOnlyList<NewsItem> news, bool fullFormsOnly = false, DateOnly? asOf = null) =>
         MostPrecise(Read(p, news, NewsIdentifierKind.BirthDate, fullFormsOnly), asOf);
 
-    /// <summary>As <see cref="StatedBirthDates(SourceProfile, IReadOnlyList{NewsItem}, bool)"/>, from what each item states (<see cref="ReadStated"/>).</summary>
+    /// <summary>As <see cref="StatedBirthDates(SourceProfile, IReadOnlyList{NewsItem}, bool, DateOnly?)"/>, from what each item states (<see cref="ReadStated"/>).</summary>
     internal static List<PartialDate> StatedBirthDates(IReadOnlyList<IReadOnlyList<NewsIdentifier>> read) =>
         MostPrecise(Values(read, NewsIdentifierKind.BirthDate));
 
-    private static List<PartialDate> MostPrecise(IEnumerable<string> texts, DateOnly? asOf = null)
-    {
-        var read = texts.Select(NewsBirthDates.Parse).OfType<PartialDate>().Where(d => d.IsRealDate(asOf)).Distinct().ToList();
-        return read.Where(d => !read.Exists(x => x.Precision > d.Precision && d.AgreesWith(x))).ToList();
-    }
+    private static List<PartialDate> MostPrecise(IEnumerable<string> texts, DateOnly? asOf = null) =>
+        EvidenceBuilder.WithoutCovered(texts.Select(NewsBirthDates.Parse).OfType<PartialDate>().Where(d => d.IsRealDate(asOf)));
 
     public static Evidence? CheckGender(ScreenedSubject s, SourceProfile p, NewsItem? news) => CheckGender(s, p, Items(news));
 

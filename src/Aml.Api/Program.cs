@@ -1,11 +1,9 @@
-using System.Globalization;
 using System.Net;
 using Aml.Api;
 using Aml.Api.Endpoints;
 using Aml.Api.Workers;
 using Aml.Core.Cases;
 using Aml.Core.Codes;
-using Aml.Core.NameStatistics;
 using Aml.Core.Pages;
 using Aml.Core.Ports;
 using Aml.Core.Subjects;
@@ -51,78 +49,13 @@ builder.Services.AddSingleton<ICaseStore, CaseStore>();
 // The news models are optional: without NewsModels:Directory the digest is read by rules alone (docs/decisions.md#licences).
 if (builder.Configuration["NewsModels:Directory"] is { Length: > 0 } modelDirectory)
     builder.Services.AddSingleton<INewsModel>(new OnnxNewsModel(modelDirectory));
-// The stage models are optional too: each one configured votes with the rules on the stage in attached news (StageVote);
-// none configured, the rules alone give it.
 var batchOptions = builder.Configuration.GetSection("Batch").Get<BatchOptions>() ?? new BatchOptions();
 batchOptions.Validate();
-// The common-name guard's two numbers per country with name statistics (docs/feature/identity-adjudication.md#direct-name-and-birth-match):
-// NameFrequency:<CC>:DependenceFactor, a number in 1..1000, and NameFrequency:<CC>:MaxNamesakes, a whole number in
-// 1..1000000, the profile's defaults when absent; the country code in any case (tw is TW). Anything else under
-// NameFrequency is refused, so a mistyped key cannot leave the defaults silently in force: a country without a name
-// statistics profile, another key under a country, or a value where a section belongs.
-var nameFrequency = NameFrequencyPolicy.Default;
-var nameFrequencySection = builder.Configuration.GetSection("NameFrequency");
-if (nameFrequencySection.Value is { Length: > 0 } scalar)
-    throw new InvalidOperationException($"NameFrequency must hold one section per country (NameFrequency:<CC>:DependenceFactor, NameFrequency:<CC>:MaxNamesakes), not the value '{scalar}'.");
-foreach (var country in nameFrequencySection.GetChildren())
-{
-    var known = nameFrequency.For(country.Key) ?? throw new InvalidOperationException(
-        $"NameFrequency:{country.Key} has no name statistics profile; countries with one: {string.Join(", ", nameFrequency.Countries.Select(c => c.Profile.Country))}.");
-    string[] keys = [nameof(NameFrequencySettings.DependenceFactor), nameof(NameFrequencySettings.MaxNamesakes)];
-    if (country.Value is { Length: > 0 } value)
-        throw new InvalidOperationException($"NameFrequency:{country.Key} must hold {string.Join(" and ", keys)}, not the value '{value}'.");
-    if (country.GetChildren().FirstOrDefault(k => !keys.Contains(k.Key, StringComparer.OrdinalIgnoreCase)) is { } unknown)
-        throw new InvalidOperationException($"NameFrequency:{country.Key}:{unknown.Key} is not a setting; the settings are {string.Join(" and ", keys)}.");
-    // A number is one value: an array, an object (an empty one too) or a sub-key (NameFrequency__TW__MaxNamesakes__value)
-    // holds no value of its own and would leave the number unread.
-    if (country.GetChildren().FirstOrDefault(k => k.Value is null || k.GetChildren().Any()) is { } nested)
-        throw new InvalidOperationException($"NameFrequency:{country.Key}:{nested.Key} must be one number, not a section.");
-    // Both numbers read alike: invariant culture, digits only (a decimal point for DependenceFactor), no sign, spaces or exponent.
-    var factor = country[keys[0]] is not { } rawFactor ? known.Settings.DependenceFactor
-        : double.TryParse(rawFactor, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var f)
-            && f is >= NameFrequencySettings.MinDependenceFactor and <= NameFrequencySettings.MaxDependenceFactor ? f
-        : throw new InvalidOperationException($"NameFrequency:{country.Key}:{keys[0]} must be a number in 1..1000, not '{rawFactor}'.");
-    var limit = country[keys[1]] is not { } rawLimit ? known.Settings.MaxNamesakes
-        : int.TryParse(rawLimit, NumberStyles.None, CultureInfo.InvariantCulture, out var m)
-            && m is >= NameFrequencySettings.MinMaxNamesakes and <= NameFrequencySettings.MaxMaxNamesakes ? m
-        : throw new InvalidOperationException($"NameFrequency:{country.Key}:{keys[1]} must be a whole number in 1..1000000, not '{rawLimit}'.");
-    nameFrequency = nameFrequency.With(country.Key, new NameFrequencySettings(factor, limit));
-}
-builder.Services.AddSingleton(nameFrequency);
-var stageModels = builder.Configuration.GetSection("StageModels");
-if (stageModels["ClassifierDirectory"] is { Length: > 0 } classifierDirectory)
-    builder.Services.AddSingleton<IStageReader>(new OnnxStageClassifier(classifierDirectory));
-if (stageModels["LlmUrl"] is { Length: > 0 } llmUrl)
-{
-    // One call's timeout, and the budget of all calls in one analysis of a Case, below the batch deadline: a slow server
-    // costs the Case its language-model answers instead of timing out the job (docs/decisions.md#sources-and-list-types).
-    var llmTimeout = TimeSpan.FromSeconds(stageModels.GetValue<double?>("LlmTimeoutSeconds") ?? 60);
-    if (llmTimeout <= TimeSpan.Zero || llmTimeout >= batchOptions.Timeout)
-        throw new InvalidOperationException("StageModels:LlmTimeoutSeconds must be above zero and below Batch:Timeout.");
-    var llmBudget = TimeSpan.FromSeconds(stageModels.GetValue<double?>("LlmBudgetSeconds") ?? 90);
-    if (llmBudget < llmTimeout || llmBudget >= batchOptions.Timeout)
-        throw new InvalidOperationException("StageModels:LlmBudgetSeconds must be at least StageModels:LlmTimeoutSeconds and below Batch:Timeout.");
-    var llmModel = stageModels["LlmModel"] is { Length: > 0 } tag ? tag : throw new InvalidOperationException("StageModels:LlmUrl needs StageModels:LlmModel.");
-    var http = new HttpClient { BaseAddress = new Uri(llmUrl), Timeout = llmTimeout };
-    var llm = new OllamaStageReader(http, llmModel);
-    // A Case's and a received page's calls are awaited before their pure reading (CaseService, PageService).
-    if (stageModels.GetValue<bool?>("SecondLook") != false && stageModels["ClassifierDirectory"] is { Length: > 0 }
-        && stageModels["EmbeddingDirectory"] is { Length: > 0 } embeddingDirectory)
-    {
-        builder.Services.AddSingleton<IStageEmbedding>(_ => new OnnxStageEmbedding(embeddingDirectory));
-        var followUp = new OllamaSecondLookReader(http, llmModel);
-        var log = LoggerMessage.Define<string, string, double>(LogLevel.Warning, new EventId(0, "SecondLookNoAnswer"),
-            "Stage reader {Reader} gave no answer ({Failure}) after {ElapsedMs:0} ms");
-        builder.Services.AddSingleton<IStageReader>(sp =>
-        {
-            var logger = sp.GetRequiredService<ILogger<LoggingStageReader>>();
-            var model = new StageSecondLookModel(sp.GetRequiredService<IStageEmbedding>(), followUp.ReadAsync,
-                (e, elapsed) => log(logger, "second-look", e.GetType().Name, elapsed.TotalMilliseconds, null));
-            return new BudgetedStageReader(llm.Name, llm.Read, llmTimeout, llmBudget, llm.ReadAsync, model);
-        });
-    }
-    else builder.Services.AddSingleton<IStageReader>(new BudgetedStageReader(llm.Name, llm.Read, llmTimeout, llmBudget, llm.ReadAsync));
-}
+builder.Services.AddSingleton(NameFrequencyConfiguration.Read(builder.Configuration));
+builder.Services.AddSingleton(MatchWeightConfiguration.Read(builder.Configuration));
+// The stage models are optional too: each one configured votes with the rules on the stage in attached news (StageVote);
+// none configured, the rules alone give it.
+builder.Services.AddStageModels(builder.Configuration, batchOptions);
 // Each reader of an analysis logs a missing answer (its name, the kind of failure, the time), never the text it was given.
 builder.Services.AddSingleton<Func<IStageReader, IStageReader>>(sp =>
 {

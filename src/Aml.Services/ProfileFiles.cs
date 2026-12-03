@@ -11,6 +11,9 @@ public static partial class ProfileFiles
     [GeneratedRegex(@"^名單資料_(\d+)\.(txt|html?)$", RegexOptions.IgnoreCase)]
     private static partial Regex ProfileFile();
 
+    /// <summary>The .txt file name of the Profile <paramref name="id"/>, as <see cref="IdOf"/> reads it.</summary>
+    public static string FileName(string id) => $"名單資料_{id}.txt";
+
     public static string? IdOf(string fileName) =>
         ProfileFile().Match(Path.GetFileName(fileName)) is { Success: true } m ? m.Groups[1].Value : null;
 

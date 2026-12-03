@@ -17,8 +17,6 @@ namespace Aml.Core.Screening.Stage;
 /// </summary>
 internal static class StageVote
 {
-    internal const string Rules = "rules";
-
     /// <summary>Condition reason code: the readers do not agree on the stage, so a reviewer reads it.</summary>
     internal const string ReadersDisagree = "STAGE_READERS_DISAGREE";
 
@@ -44,7 +42,7 @@ internal static class StageVote
         StageReading rules, string news, IReadOnlyList<string> names, IReadOnlyList<IStageReader> models)
     {
         var squashed = Squash(news);
-        var readers = new List<StageReaderResult> { new(Rules, rules.Stage, rules.Basis) };
+        var readers = new List<StageReaderResult> { new(StageReaderNames.Rules, rules.Stage, rules.Basis) };
         foreach (var model in models)
             if (Ask(model, news, names) is { } answer)
             {

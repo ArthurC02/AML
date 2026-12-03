@@ -763,7 +763,7 @@
         "tags": [
           "Cases"
         ],
-        "summary": "One revision (the effective one, or ?revision=) as an Excel workbook of nine sheets: 說明, 命中, 比對, 證據, 來源, 新聞人物, 新聞事件, 變更 and 代碼",
+        "summary": "One revision (the effective one, or ?revision=) as an Excel workbook of eleven sheets: 說明, 命中, 比對, 證據, 來源, 新聞人物, 新聞事件, 模型人物, 模型事件, 變更 and 代碼",
         "description": "Each sheet is one table with a frozen, filterable header; the hit number joins them. The workbook restates the stored revision and adds nothing. view=summary (default) holds no identifier values, compared values or source titles and, of personal data, only the Profile's main name; view=full adds them, as GET /api/cases/{caseId}/revisions/{revision}. Text is never a formula. The response is not cached (Cache-Control: no-store). Workbooks are built a few at a time (Api:WorkbookConcurrency, default 16, with Api:WorkbookQueue, default 64, waiting); past that the answer is 429 with Retry-After.",
         "operationId": "getCaseWorkbook",
         "parameters": [
@@ -1331,6 +1331,13 @@
               "$ref": "#/components/schemas/NameFrequencyUse"
             },
             "description": "姓名與出生日期直接相符所用的各國姓名統計與當時生效的設定值；此欄位加入前的 revision 為 null"
+          },
+          "matchWeightParameters": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "比對權重（Fellegi-Sunter）參數集版本（Identity:FellegiSunterParameters）；此欄位加入前的 revision 為 null"
           }
         }
       },
@@ -2865,7 +2872,7 @@
             "items": {
               "$ref": "#/components/schemas/EvidenceLine"
             },
-            "description": "決定性證據，最多 3 筆：直接證件相符為證件；姓名與出生日期直接相符為出生日期；第三階段第 2～5 列為依強度排序的支持；其他情況為細節代碼列在理由碼中的衝突，依理由碼順序"
+            "description": "決定性證據，最多 3 筆：直接證件相符為證件；姓名與出生日期直接相符為出生日期；比對權重判定是同一人與第三階段第 2～5 列為依強度排序的支持；其他情況為細節代碼列在理由碼中的衝突，依理由碼順序"
           },
           "evidenceNote": {
             "type": [
@@ -2950,6 +2957,17 @@
               "type": "string"
             },
             "description": "比對前視為缺漏的日期（不是真實日期，或晚於分析日）的 finding；沒有時為 null"
+          },
+          "matchWeight": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "比對權重（Fellegi-Sunter）：每個比對到的證據群組一項 log2(m/u)，總和不是機率；自然人受檢對象對人物記錄才有，其他為 null",
+                "$ref": "#/components/schemas/MatchWeight"
+              }
+            ]
           }
         }
       },
@@ -3135,6 +3153,99 @@
           "BANK_INTERNAL_LIST",
           "UNKNOWN"
         ]
+      },
+      "MatchWeight": {
+        "required": [
+          "parameterVersion",
+          "total",
+          "terms"
+        ],
+        "type": "object",
+        "properties": {
+          "parameterVersion": {
+            "type": "string",
+            "description": "參數集版本"
+          },
+          "total": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "各項權重的總和（bit）；不是機率",
+            "format": "double"
+          },
+          "terms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MatchWeightTerm"
+            },
+            "description": "每個比對到的證據群組一項，依證據群組順序；重述同一事實的項目列出但不計"
+          }
+        }
+      },
+      "MatchWeightTerm": {
+        "required": [
+          "level",
+          "weight"
+        ],
+        "type": "object",
+        "properties": {
+          "level": {
+            "type": "string",
+            "description": "證據群組與層級（GROUP:LEVEL）"
+          },
+          "m": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "description": "同一人在此層級的比例（m）；參數集未給此層級時為 null，權重 0（未計權重）",
+            "format": "double"
+          },
+          "u": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "description": "不同人在此層級的比例（u）；出生日期層級已乘以名單出生日期個數；未計權重時為 null",
+            "format": "double"
+          },
+          "weight": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "權重 log2(m/u)，單位 bit；未計權重時為 0",
+            "format": "double"
+          },
+          "uSource": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "u 的來源：姓名相同（NAME:EXACT）而客戶國籍有姓名統計時為 NAME_STATISTICS:<國家>（該姓名在人口中的比例）；取自參數集時為 null"
+          },
+          "restates": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "此項重述同一事實已比對的群組（例如新聞所載性別重述 GENDER），不計權重（0）；其他為 null"
+          },
+          "parametersFrom": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "參數集未給此層級而借用的層級：NAME:PARTIAL_FAR 借用 NAME:PARTIAL_NEAR 的 m 與 u（較遠的姓名不會比較近的姓名更不利於排除）；其他為 null"
+          }
+        }
       },
       "MergedProfile": {
         "required": [

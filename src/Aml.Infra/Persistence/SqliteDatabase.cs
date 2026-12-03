@@ -34,7 +34,7 @@ public sealed class SqliteDatabase
         await c.OpenAsync(ct).ConfigureAwait(false);
         // temp_store = MEMORY: a write's savepoint keeps a sub-journal of the pages it changes; past 64 KiB SQLite otherwise
         // spills it to a temporary file. It holds no durable data and is freed when the write's savepoint is released.
-        await c.ExecuteAsync("PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA temp_store = MEMORY;").ConfigureAwait(false);
+        await c.ExecuteAsync(Sql["System.OpenConnection"]).ConfigureAwait(false);
         return c;
     }
 
@@ -86,7 +86,7 @@ public sealed class SqliteDatabase
         {
             await using var c = await OpenAsync(CancellationToken.None).ConfigureAwait(false);
             // Set on every batch: a pooled connection keeps the value of its last batch.
-            await c.ExecuteAsync(batch.Any(w => w.Durable) ? "PRAGMA synchronous = FULL;" : "PRAGMA synchronous = NORMAL;").ConfigureAwait(false);
+            await c.ExecuteAsync(Sql[batch.Any(w => w.Durable) ? "System.SyncFull" : "System.SyncNormal"]).ConfigureAwait(false);
             await using var tx = (SqliteTransaction)await c.BeginTransactionAsync(CancellationToken.None).ConfigureAwait(false);
             for (var i = 0; i < batch.Count; i++)
             {
@@ -145,8 +145,8 @@ public sealed class SqliteDatabase
     {
         using var existing = new SqliteConnection(_connectionString);
         existing.Open();
-        var version = existing.ExecuteScalar<long>("PRAGMA user_version;");
-        var used = existing.ExecuteScalar<long>("SELECT count(*) FROM sqlite_master WHERE type = 'table';") > 0;
+        var version = existing.ExecuteScalar<long>(Sql["System.FormatVersion"]);
+        var used = existing.ExecuteScalar<long>(Sql["System.TableCount"]) > 0;
         if (used && version != CaseJson.SchemaVersion)
             throw new InvalidOperationException(
                 $"The database holds format {version}; this release reads only format {CaseJson.SchemaVersion}. Delete the database file with its -wal and -shm files and restart.");
@@ -157,6 +157,6 @@ public sealed class SqliteDatabase
     {
         using var c = new SqliteConnection(_connectionString);
         c.Open();
-        c.Execute("PRAGMA journal_mode = WAL;");
+        c.Execute(Sql["System.WriteAheadLog"]);
     }
 }

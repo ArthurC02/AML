@@ -97,7 +97,7 @@ public sealed class PageService(IPageStore store, Func<Uri, CancellationToken, T
         if (fetched.Text is { } text)
         {
             // Read ahead as for one analysis of a Case; the recording pass and the real one share the news models' results.
-            var model = newsModel is not null && StageReadAhead.Ahead(stageModels).Count > 0 ? new NewsModelMemo(newsModel) : newsModel;
+            var model = NewsModelMemo.ForReading(newsModel, stageModels, asksModels: true);
             var readers = await StageReadAhead.ReadersAsync(stageModels, asksModels: true, r => PageReadings.Read(job.PageId, text, model, r, fetched.TableRows),
                 clock, observeStageReader, observeStageCall, ct).ConfigureAwait(false);
             reading = PageReadings.Read(job.PageId, text, model, readers, fetched.TableRows);

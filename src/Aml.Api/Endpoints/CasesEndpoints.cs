@@ -56,7 +56,7 @@ internal static partial class CasesEndpoints
             if (SearchListField(form, out var searchList) is { } searchError) return searchError;
             var (pinned, pageError) = await PinAsync(pages, [.. form["pageIds"].OfType<string>()], ct);
             if (pinned is null) return pageError!;
-            var (input, contents, error) = await ReadUploadAsync(files, pinned, searchList ? lists : null, ct);
+            var (input, contents, error) = await ReadUploadAsync(files, pinned.Files, searchList ? lists : null, ct);
             if (input is null) return error!;
             var c = await service.ReanalyzeAsync(caseId, input, ct, contents);
             return c is null ? TypedResults.NotFound() : View((await service.GetSummaryAsync(c.CaseId, ct))!);
@@ -194,7 +194,7 @@ internal static partial class CasesEndpoints
             };
             return Task.CompletedTask;
         })
-        .WithSummary("One revision (the effective one, or ?revision=) as an Excel workbook of nine sheets: 說明, 命中, 比對, 證據, 來源, 新聞人物, 新聞事件, 變更 and 代碼")
+        .WithSummary("One revision (the effective one, or ?revision=) as an Excel workbook of eleven sheets: 說明, 命中, 比對, 證據, 來源, 新聞人物, 新聞事件, 模型人物, 模型事件, 變更 and 代碼")
         .WithDescription("Each sheet is one table with a frozen, filterable header; the hit number joins them. The workbook restates the stored revision and adds nothing. view=summary (default) holds no identifier values, compared values or source titles and, of personal data, only the Profile's main name; view=full adds them, as GET /api/cases/{caseId}/revisions/{revision}. Text is never a formula. The response is not cached (Cache-Control: no-store). Workbooks are built a few at a time (Api:WorkbookConcurrency, default 16, with Api:WorkbookQueue, default 64, waiting); past that the answer is 429 with Retry-After.")
         .WithName("getCaseWorkbook")
         .WithTags(Tags.Cases);
@@ -242,7 +242,7 @@ internal static partial class CasesEndpoints
         var pageIds = form["pageIds"].OfType<string>().ToList();
         var (pinned, pageError) = await PinAsync(pages, pageIds, ct);
         if (pinned is null) return (null, null, null, pageError);
-        var (input, contents, error) = await ReadUploadAsync(form.Files, pinned, searchList ? lists : null, ct);
+        var (input, contents, error) = await ReadUploadAsync(form.Files, pinned.Files, searchList ? lists : null, ct);
         return (new BatchItemRequest(subjectRef, triggerEventId, contents ?? [], pageIds, searchList), input, contents, error);
     }
 
@@ -268,7 +268,7 @@ internal static partial class CasesEndpoints
             return (null, null, null, Problems.Of(Problems.UnsupportedFile, "Some files cannot be read", FileFix, [.. validation.Errors]));
         var (pinned, pageError) = await PinAsync(pages, item.PageIds, ct);
         if (pinned is null) return (null, null, null, pageError);
-        var files = new PinnedPages(pinned, [], []).Join(item.Files, item.PageIds);
+        var files = pinned.Join(item.Files, item.PageIds);
         var (all, input) = item.SearchList ? await SearchListAsync(files, lists, ct) : (files, TxtCaseReader.ReadFiles(files));
         return (item with { Files = all }, input, all, null);
     }

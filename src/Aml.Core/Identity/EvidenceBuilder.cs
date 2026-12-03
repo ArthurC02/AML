@@ -21,7 +21,7 @@ public static class EvidenceBuilder
     public static IReadOnlyDictionary<EvidenceGroup, Evidence> Build(ScreenedSubject s, SourceProfile p, NewsItem? news = null) => Build(s, p, news is null ? [] : [news]);
 
     /// <summary>
-    /// With several news items: every item's report date is an event (<see cref="TemporalEvidence(ScreenedSubject, SourceProfile, IReadOnlyList{NewsItem})"/>);
+    /// With several news items: every item's report date is an event (<see cref="TemporalEvidence(ScreenedSubject, SourceProfile, IReadOnlyList{NewsItem}, bool)"/>);
     /// the stated age is read in each item at its own report date and combined (<see cref="StatedAgeCheck.Check(ScreenedSubject, SourceProfile, IReadOnlyList{NewsItem}, bool)"/>);
     /// the stated birth dates and genders of all items are taken together, as those of one item are.
     /// </summary>
@@ -52,7 +52,7 @@ public static class EvidenceBuilder
         Add(TemporalEvidence(s, p, news, hint: true, texts));
         Add(EmploymentEvidence(s, p));
         Add(RelativeEvidence(EvidenceGroup.Relationship, SubjectRelatives(s, isEntity: false),
-            p.Relationships.Where(r => !r.IsEntity).ToList(), Strength.Medium, seniorManagers: s.IsEntity && !p.RecordType.Equals("Person", StringComparison.OrdinalIgnoreCase)));
+            p.Relationships.Where(r => !r.IsEntity).ToList(), Strength.Medium, seniorManagers: s.IsEntity && !IdentityDecisionPolicy.IsPersonRecord(p)));
         Add(RelativeEvidence(EvidenceGroup.CompanyAssociation, SubjectRelatives(s, isEntity: true),
             p.Relationships.Where(r => r.IsEntity && !r.IsEmployer()).ToList(), Strength.Low));
         Add(AddressEvidence(s, p));
@@ -60,8 +60,10 @@ public static class EvidenceBuilder
         Add(NewsStatedCheck.CheckBirthDate(s, p, texts.Stated, e[EvidenceGroup.DateOfBirth]));
         Add(NewsStatedCheck.CheckGender(s, p, texts.Stated));
         // A far birth date the Profile notes state for the person: carried on the DATE_OF_BIRTH evidence (still
-        // PROFILE_MISSING, so no rule reads it as a DOB); the gate reads it there as its last rule.
-        if (HardConflictGate.StatedBirthInNotes(s, p, e, news, texts) is { } born)
+        // PROFILE_MISSING, so no rule reads it as a DOB); the gate reads it there as its last rule. Notes cut at the reader's
+        // limit may hold a near value in the tail: they never conclude (the direct document match still reads them).
+        if (!HardConflictGate.HasStrongSupport(e) && !p.Findings.Contains(Findings.NotesTruncated)
+            && HardConflictGate.StatedBirthInNotes(s, p, e, news, texts) is { } born)
             e[EvidenceGroup.DateOfBirth] = WithNotesBirth(e[EvidenceGroup.DateOfBirth], s, born);
         return e;
     }
@@ -91,7 +93,7 @@ public static class EvidenceBuilder
         return
         [
             native is var (c, n)
-                ? new(EvidenceGroup.Name, Direction.Prerequisite, nameStatus, Strength.None, nameDetail is null ? NativeNames.Conflict : $"{nameDetail}；{NativeNames.Conflict}",
+                ? new(EvidenceGroup.Name, Direction.Prerequisite, nameStatus, Strength.None, nameDetail is null ? ReasonCodes.NativeNameConflict : $"{nameDetail}；{ReasonCodes.NativeNameConflict}",
                     $"羅馬拼音姓名相同，但中文姓名不同：客戶姓名「{c}」、名單 {p.ProfileKey} 姓名「{n}」；同音不同字可能是另一人，未自動判定，請覆核")
                 : Prerequisite(EvidenceGroup.Name, nameStatus, nameDetail),
             Prerequisite(EvidenceGroup.Gender, gender, gender == ComparisonStatus.Conflict ? ReasonCodes.GenderConflict : null),
@@ -249,7 +251,7 @@ public static class EvidenceBuilder
     }
 
     private static (DateOnly First, DateOnly Last) DateBounds(PartialDate date) =>
-        (new(date.Year, date.Month ?? 1, date.Day ?? 1), date.LatestDay);
+        (date.EarliestDay, date.LatestDay);
 
     private static (DateOnly First, DateOnly Last) EndBounds(PartialDate? date) =>
         date is { } value ? DateBounds(value) : (DateOnly.MaxValue, DateOnly.MaxValue);
@@ -308,18 +310,14 @@ public static class EvidenceBuilder
             string.Create(CultureInfo.InvariantCulture, $"{EvidenceDetails.SoftDifference}（Jaccard {jaccard:0.00}，{similarity}）"));
     }
 
-    /// <summary>
-    /// Birth dates more than this many calendar years apart are a conflict (FULL_DOB_CONFLICT / DOB_CONFLICT, a validated
-    /// hard conflict); closer but not equal at the known precision is agreement within tolerance (user, 2026-11-27).
-    /// </summary>
-    public const int DobToleranceYears = 2;
+    /// <inheritdoc cref="IdentityParameters.DobToleranceYears"/>
+    public const int DobToleranceYears = IdentityParameters.DobToleranceYears;
 
     /// <summary>
     /// Full birth dates exactly this many years apart with the same month and day are no conflict (DOB_CALENDAR_YEAR_PATTERN,
-    /// neutral): a two-digit Minguo year read as a Western 19yy year (民國 70 = 1981 read as 1970) (user, 2026-12-03).
+    /// neutral): a two-digit Minguo year read as a Western 19yy year (<see cref="TaiwanIdentity.MinguoYearOffset"/>) (user, 2026-12-03).
     /// </summary>
-    // ponytail: Taiwan's Minguo two-digit misreading only; other eras (Japanese ones) and per-country settings when another country profile is added.
-    public static readonly IReadOnlyList<int> CalendarYearOffsets = [11];
+    public static readonly IReadOnlyList<int> CalendarYearOffsets = [TaiwanIdentity.MinguoYearOffset];
 
     /// <summary>
     /// The customer's DOB against the Profile's own DOBs: an agreeing value at its precision is support at that level; else a
@@ -334,9 +332,8 @@ public static class EvidenceBuilder
         var dobs = ProfileDatesOfBirth(p);
         if (dobs.Count == 0) return new(g, Direction.Neutral, ComparisonStatus.ProfileMissing);
 
-        var agreeing = dobs.Where(dob.AgreesWith).OrderByDescending(d => d.Precision).ToList();
-        if (agreeing.Count == 0) return WithinToleranceEvidence(dob, dobs) ?? CalendarYearPatternEvidence(dob, dobs) ?? DobConflictEvidence(dob, dobs);
-        var precision = (DatePrecision)Math.Min((int)dob.Precision, (int)agreeing[0].Precision);
+        if (AgreedPrecision(dob, dobs) is not { } precision)
+            return WithinToleranceEvidence(dob, dobs) ?? CalendarYearPatternEvidence(dob, dobs) ?? DobConflictEvidence(dob, dobs);
         var status = precision == DatePrecision.Day ? ComparisonStatus.Exact : ComparisonStatus.Partial;
         // Scattered DOBs are source ambiguity: agreeing with one of them is never support (never stage 3 row 4).
         if (AreScattered(dobs))
@@ -376,12 +373,9 @@ public static class EvidenceBuilder
             bothFullDates ? ReasonCodes.FullDobConflict : ReasonCodes.DobConflict);
     }
 
-    // ponytail: 3 values or a span over 2 years is a placeholder cut-off pending calibration.
-    private const int ScatteredDobCount = 3;
-    private const int ScatteredDobSpanYears = 2;
-
     internal static bool AreScattered(IReadOnlyList<PartialDate> dobs) =>
-        dobs.Count >= ScatteredDobCount || dobs.Count > 1 && dobs.Max(d => d.Year) - dobs.Min(d => d.Year) > ScatteredDobSpanYears;
+        dobs.Count >= IdentityParameters.ScatteredDobCount
+        || dobs.Count > 1 && dobs.Max(d => d.Year) - dobs.Min(d => d.Year) > IdentityParameters.ScatteredDobSpanYears;
 
     private static Strength SupportStrength(DatePrecision agreedPrecision) => agreedPrecision switch
     {
@@ -391,8 +385,21 @@ public static class EvidenceBuilder
     };
 
     /// <summary>The Profile's distinct DOBs without a coarser value a more precise one already covers (1970 next to 1970-05-01).</summary>
-    public static IReadOnlyList<PartialDate> ProfileDatesOfBirth(SourceProfile p) =>
-        p.DatesOfBirth.Distinct().Where(d => !p.DatesOfBirth.Any(x => x.Precision > d.Precision && d.AgreesWith(x))).ToList();
+    public static IReadOnlyList<PartialDate> ProfileDatesOfBirth(SourceProfile p) => WithoutCovered(p.DatesOfBirth);
+
+    /// <summary>The distinct dates without a coarser one a more precise one covers (1970 next to 1970-05-01).</summary>
+    internal static List<PartialDate> WithoutCovered(IEnumerable<PartialDate> dates)
+    {
+        var distinct = dates.Distinct().ToList();
+        return distinct.Where(d => !distinct.Exists(x => x.Precision > d.Precision && d.AgreesWith(x))).ToList();
+    }
+
+    /// <summary>The precision the customer's DOB agrees at with the most precise agreeing date (the coarser of the two); null when none agrees.</summary>
+    internal static DatePrecision? AgreedPrecision(PartialDate dob, IEnumerable<PartialDate> dates)
+    {
+        var agreeing = dates.Where(dob.AgreesWith).ToList();
+        return agreeing.Count == 0 ? null : (DatePrecision)Math.Min((int)dob.Precision, (int)agreeing.Max(d => d.Precision));
+    }
 
     private static ComparisonStatus Compare(bool subjectMissing, bool profileMissing, Func<bool> agrees) =>
         subjectMissing ? ComparisonStatus.SubjectMissing

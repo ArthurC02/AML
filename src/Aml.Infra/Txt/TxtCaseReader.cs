@@ -49,7 +49,7 @@ public static partial class TxtCaseReader
     /// <summary>A missing Profile file is not a problem here: that candidate is NOT_EVALUATED.</summary>
     public static (string File, string Problem)? RequiredFileProblem(IReadOnlyCollection<string> names, string? subjectCategory)
     {
-        var caseFiles = names.Count(n => n.StartsWith(CaseInfoPrefix, StringComparison.Ordinal) && n.EndsWith(".txt", StringComparison.Ordinal));
+        var caseFiles = names.Count(IsCaseInfoFile);
         if (caseFiles != 1) return (CaseInfoFile, caseFiles == 0 ? CaseInputException.Missing : CaseInputException.Duplicate);
         if (subjectCategory is null) return null;
         var subjectFile = SubjectFileOf(subjectCategory);
@@ -150,19 +150,17 @@ public static partial class TxtCaseReader
     }
 
     public const string UnsupportedAttachment = CaseExport.UnsupportedAttachment;
-    public const string LegacyRecordBoundaryUnclear = "LEGACY_RECORD_BOUNDARY_UNCLEAR";
-    public const string Unparseable = Findings.Unparseable;
-    public const string FieldConflict = Findings.FieldConflict;
-    public const string Ambiguous = Findings.Ambiguous;
-    public const string EncodingFallback = CaseExport.EncodingFallback;
-    public const string FieldAbsent = "FIELD_ABSENT";
-    public const string FieldBlank = "FIELD_BLANK";
+    private const string LegacyRecordBoundaryUnclear = "LEGACY_RECORD_BOUNDARY_UNCLEAR";
+    private const string Unparseable = Findings.Unparseable;
+    private const string FieldConflict = Findings.FieldConflict;
+    private const string Ambiguous = Findings.Ambiguous;
+    private const string FieldAbsent = "FIELD_ABSENT";
+    private const string FieldBlank = "FIELD_BLANK";
     public const string PlaceholderDash = "PLACEHOLDER_DASH";
-    public const string PlaceholderText = "PLACEHOLDER_TEXT";
-    public const string Malformed = "MALFORMED";
+    private const string PlaceholderText = "PLACEHOLDER_TEXT";
+    private const string Malformed = "MALFORMED";
     private const string ProcessingRecord = "客戶檢核處理紀錄";
     private const string ListMatchField = "是否符合名單";
-
 
     private static readonly string[] CustomerFields = ["本地名稱", "客戶名稱", "性別", "出生日期", "國籍 1", "證件號碼"];
     private static readonly string[] RelatedPartyFields = ["姓名/名稱", "性別", "出生日期", "國籍", "證件號碼"];
@@ -174,7 +172,6 @@ public static partial class TxtCaseReader
             : SourceValues.IsDash(f.Raw!) ? $"{PlaceholderDash}:{f.Field}"
             : $"{PlaceholderText}:{f.Field}");
 
-    // A country field reads a country code before placeholders: NA there is Namibia, not "not available".
     private static PartialDate? Date(string field, string? raw, List<string> findings)
     {
         var d = PartialDate.Parse(raw);
@@ -471,6 +468,7 @@ public static partial class TxtCaseReader
     private static IReadOnlyList<string> ReadCountries(string field, string? raw, List<string> findings) =>
         ReadCountryCell(field, raw, findings).Codes;
 
+    // A country field reads a country code before placeholders: NA there is Namibia, not "not available".
     private static (IReadOnlyList<string> Codes, bool Ambiguous) ReadCountryCell(string field, string? raw, List<string> findings, bool single = false)
     {
         var (codes, ambiguous) = SourceValues.CountryValues(raw);

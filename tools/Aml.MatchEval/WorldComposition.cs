@@ -5,8 +5,9 @@ namespace Aml.MatchEval;
 internal sealed record WorldFields
 {
     [System.Text.Json.Serialization.JsonIgnore] internal DateOnly? PersonBirth { get; init; }
-    [System.Text.Json.Serialization.JsonIgnore] internal GeneratedPerson? Person { get; init; }
     [System.Text.Json.Serialization.JsonIgnore] internal bool HanStyle { get; init; }
+    // The latent person's gender, kept when a list or the bank drops the field (fs-train text world).
+    [System.Text.Json.Serialization.JsonIgnore] internal bool? PersonFemale { get; init; }
     public string[] Names { get; init; } = [];
     public string[] Dobs { get; init; } = [];
     public string[] Countries { get; init; } = [];

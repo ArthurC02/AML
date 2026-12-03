@@ -1,0 +1,38 @@
+{
+  "version": "fs-synthetic-1",
+  "levels": {
+    "DATE_OF_BIRTH:DAY": {
+      "m": 0.3263290607270435,
+      "u": 0.003619331488183947
+    },
+    "DATE_OF_BIRTH:YEAR": {
+      "m": 0.41332212649716327,
+      "u": 0.02150308707685757
+    },
+    "DOCUMENT:DIFFERENT": {
+      "m": 0.5174506828528073,
+      "u": 0.9956803455723542
+    },
+    "GENDER:DIFFERENT": {
+      "m": 0.004346926102256262,
+      "u": 0.13647381178206344
+    },
+    "GENDER:EXACT": {
+      "m": 0.9954460774166839,
+      "u": 0.8634208030350933
+    },
+    "NAME:EXACT": {
+      "m": 0.7840165721761884,
+      "u": 0.2805881848580983
+    },
+    "NAME:PARTIAL_NEAR": {
+      "m": 0.13508504143044048,
+      "u": 0.6879447826459745
+    }
+  },
+  "noMatchAtOrBelow": null,
+  "matchAtOrAbove": null,
+  "nameFrequencyAsU": true,
+  "minimumNegativeGroups": 2,
+  "informativeNegativeWeight": -1
+}

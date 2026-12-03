@@ -60,8 +60,8 @@ internal static class DocumentAgeWords
     /// <summary>Directly before the qualifying word, that mention does not qualify (非董事張文華).</summary>
     public const char NegationBeforeRole = '非';
 
-    /// <summary>A stated age under this anywhere in the item makes it silent (N 歲, 年僅 N), as does 未滿 N 歲.</summary>
-    public const int MinorAge = 18;
+    /// <inheritdoc cref="IdentityParameters.MinorAge"/>
+    public const int MinorAge = IdentityParameters.MinorAge;
 
     /// <summary>Sentence ends for the sentence cues.</summary>
     public static readonly System.Buffers.SearchValues<char> SentenceEnds = System.Buffers.SearchValues.Create("。！？；!?;\n");

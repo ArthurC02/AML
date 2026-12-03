@@ -50,4 +50,8 @@ public sealed partial class LoggingStageReader(IStageReader inner, ILogger logge
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Stage reader {Reader} gave no answer ({Failure}) after {ElapsedMs:0} ms")]
     private static partial void NoAnswer(ILogger logger, string reader, string failure, double elapsedMs);
+
+    /// <summary>The same warning for a failed second look (StageSecondLookModel), under its own event name.</summary>
+    [LoggerMessage(EventId = 0, EventName = "SecondLookNoAnswer", Level = LogLevel.Warning, Message = "Stage reader {Reader} gave no answer ({Failure}) after {ElapsedMs:0} ms")]
+    internal static partial void SecondLookNoAnswer(ILogger logger, string reader, string failure, double elapsedMs);
 }

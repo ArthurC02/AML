@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using Aml.Core.Normalization;
 using Aml.Core.Ports;
 using Aml.Core.Screening;
+using Aml.Core.Screening.Stage;
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
 
@@ -45,7 +46,7 @@ public sealed partial class OnnxStageClassifier : IStageReader, IDisposable
         return options;
     }
 
-    public string Name => "classifier";
+    public string Name => StageReaderNames.Classifier;
 
     /// <summary>Every run gives a label; only a failure is missing, and it throws (OnnxRuntimeException, InvalidDataException):
     /// the vote takes it as a missing answer, UNKNOWN with STAGE_READER_NO_ANSWER, and the host logs its type name.</summary>

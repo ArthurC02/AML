@@ -84,7 +84,7 @@ candidates a Case: the exact tier fills the top of the ranking and a name writte
 list Top 10 finds 1,108 of 1,114 against 584 today.
 
 **The five-pass union finds what can be found, at a cost the test world exaggerates** (`layers`,
-[results](../../tools/Aml.MatchEval/LAYERS-RESULTS.md)). Uncapped it keeps 99.70 % of the findable same persons;
+[results](https://github.com/ArthurC02/AML/blob/8285036/tools/Aml.MatchEval/LAYERS-RESULTS.md)). Uncapped it keeps 99.70 % of the findable same persons;
 capped at 50 candidates 83.78 %; the name grade then removes 7.4 % of the different persons. On the OFAC list the
 capped union keeps 99.73 % with a 95th percentile of 36. In the world a customer meets about 30 Profiles of its own
 name; on the OFAC list 0.5. With 23.4 million people and a list of 50,000, a name held by N people would have about
@@ -127,7 +127,7 @@ evidence, not a conclusion) and corrected in the product with its outcome.
 ## The second experiment: a list as dense as a population gives it
 
 The list is a sample of a virtual population of 23.4 million with the name frequencies of the official statistics
-(`second`, [results](../../tools/Aml.MatchEval/SECOND-RESULTS.md)). A customer then meets 1.2 Profiles of its own name
+(`second`, [results](https://github.com/ArthurC02/AML/blob/8285036/tools/Aml.MatchEval/SECOND-RESULTS.md)). A customer then meets 1.2 Profiles of its own name
 in a list of 50,000 (0.4 on the OFAC list, 26 in the first world), which confirms the first world's crowd as an
 artefact.
 
@@ -192,7 +192,7 @@ the official list as well; the counts themselves wait for a corrected world and 
 Method corrected after the first verification (addresses and titles read as evidence, error-rate worlds keeping the
 population's name frequencies, a separate world with shifted frequencies, frequencies estimated without the pair
 itself, calibration only where every pair has a label); `third`,
-[results](../../tools/Aml.MatchEval/THIRD-RESULTS.md). Not independently verified, and run on the population world whose
+[results](https://github.com/ArthurC02/AML/blob/8285036/tools/Aml.MatchEval/THIRD-RESULTS.md). Not independently verified, and run on the population world whose
 faults are listed above.
 
 Today's direct rules stay, except that a full birth date conflict and a differing identity number are evidence with
@@ -229,7 +229,7 @@ formula D. Regression seed, list of 50,000, 10,000 Cases:
 ## The fourth experiment: the name layer and the review load of a list search
 
 On the same population world, with its faults, and by pairs (`fourth`,
-[results](../../tools/Aml.MatchEval/REVIEW-LOAD.md)); not verified independently. A name layer that keeps only the
+[results](https://github.com/ArthurC02/AML/blob/8285036/tools/Aml.MatchEval/REVIEW-LOAD.md)); not verified independently. A name layer that keeps only the
 customer's name written with one error, or a weaker resemblance with the same birth date, keeps 5,226 of the 5,256
 findable same persons and removes 57 % of the different persons a list search brings; the review load of that search
 stays at 18.0 pairs a Case. Requiring the same name for a MATCH by score (a near name can only reach REVIEW) ends the
@@ -243,7 +243,7 @@ Handoffs 087 and 086 (reproduced by the requester, **not yet verified independen
 corrected population world, each one customer with the Profiles a bank would attach (92 % hold one to three), answered
 per list type by folding the product's own assessments: `HIT` when a candidate's assessment is a hit, `NO HIT` when
 every candidate is concluded not the person or not meeting the condition, otherwise `REVIEW`. Reproduction and every
-table: [Case measurements](../../tools/Aml.MatchEval/CASE-MEASUREMENT.md).
+table: [Case measurements](https://github.com/ArthurC02/AML/blob/8285036/tools/Aml.MatchEval/CASE-MEASUREMENT.md).
 
 | Configuration | Wrong NO HIT | Wrong HIT | Right NO HIT | Right HIT | REVIEW | Cases answered |
 |---|---:|---:|---:|---:|---:|---:|
@@ -296,7 +296,7 @@ Handoff 092 corrects the Cases and reruns the fifth to seventh experiments on th
 ## The sixth experiment: why a Case stays REVIEW
 
 Handoff 088 (reproduced by the requester, not yet verified independently; tables in
-[answers on attached Cases](../../tools/Aml.MatchEval/CASE-ANSWERS.md)). No arm answered one Case more than the
+[answers on attached Cases](https://github.com/ArthurC02/AML/blob/8285036/tools/Aml.MatchEval/CASE-ANSWERS.md)). No arm answered one Case more than the
 product today on any world: the clerical patterns touched no conclusion (the generated calendar error is eleven
 years, outside a 1911 or 1912 exception; the 18 wrong `NO HIT` on Sanction remain), and no lower cut concluded.
 What it does give:
@@ -326,7 +326,7 @@ Handoff 090 gives the world a bank's share of hits and the context a reader uses
 ## The seventh experiment: a bank's mix of Cases, a NO_MATCH on accumulated evidence
 
 Handoff 090 (reproduced by the requester, not yet verified independently; tables in
-[bank-mix Case results](../../tools/Aml.MatchEval/BANK-MIX.md)). The share of Cases that are truly a hit is a
+[bank-mix Case results](https://github.com/ArthurC02/AML/blob/8285036/tools/Aml.MatchEval/BANK-MIX.md)). The share of Cases that are truly a hit is a
 parameter (1 %, 5 %, 20 %), the Profiles carry the context a reader uses (country, role and period, title), and a
 `NO_MATCH` may be concluded on accumulated evidence (the user's ruling of 2026-12-02). At 5 %, 2,115 Cases:
 
@@ -349,7 +349,7 @@ parameter (1 %, 5 %, 20 %), the Profiles carry the context a reader uses (countr
 ## The eighth experiment: evidence rates that can carry a cut
 
 Handoff 091 (reproduced by the requester, not yet verified independently; tables in
-[sharp evidence](../../tools/Aml.MatchEval/SHARP-EVIDENCE.md)). The rate of each evidence level is estimated on
+[sharp evidence](https://github.com/ArthurC02/AML/blob/8285036/tools/Aml.MatchEval/SHARP-EVIDENCE.md)). The rate of each evidence level is estimated on
 large samples of same persons and of strangers, apart from the share of hits; a birth year exactly 11 off with the
 same month and day (a Republic-era year read as a Western one) is evidence, not a conflict. 2,115 Cases:
 
@@ -378,7 +378,7 @@ same month and day (a Republic-era year read as a Western one) is evidence, not 
 ### The Cases corrected (handoff 092)
 
 The faults verification 089 found are corrected (reproduced by the requester; tables in
-[corrected Case world](../../tools/Aml.MatchEval/CASE-WORLD-CORRECTIONS.md)): candidates are attached by name under
+[corrected Case world](https://github.com/ArthurC02/AML/blob/8285036/tools/Aml.MatchEval/CASE-WORLD-CORRECTIONS.md)): candidates are attached by name under
 a stated screening rule, the customer's own Profile like a stranger's; a role's dates follow its holder's birth
 date; the truth of a source condition is the rule in force; the tail of given names is repaired. On the corrected
 Cases every earlier count moves, and none of the earlier magnitudes stands:
@@ -421,8 +421,8 @@ Handoff 095 corrects the scorer and the generator, then measures the same eviden
 ## The ninth experiment: the corrected evidence model, and points beside it
 
 Handoff 095 (reproduced by the requester, **not yet verified independently**; tables in
-[score items](../../tools/Aml.MatchEval/SCORE-ITEMS.md), generator assumptions in
-[score context](../../tools/Aml.MatchEval/SCORE-CONTEXT.md)). The faults of verification 093 are corrected: every
+[score items](https://github.com/ArthurC02/AML/blob/8285036/tools/Aml.MatchEval/SCORE-ITEMS.md), generator assumptions in
+[score context](https://github.com/ArthurC02/AML/blob/8285036/tools/Aml.MatchEval/SCORE-CONTEXT.md)). The faults of verification 093 are corrected: every
 evidence level keeps its own rate, an agreeing value never counts against, each Profile describes its own person,
 and the safe-side test is an exact test pooled over six seeds. On the corrected Cases, held-out cohort at a 5 %
 share of hits, 3,267 Cases, the product with the calendar pattern in force:
@@ -447,7 +447,7 @@ share of hits, 3,267 Cases, the product with the calendar pattern in force:
 ## The tenth experiment: the model written as a scorecard
 
 Handoff 098 (reproduced by the requester's verification of the build only, **not verified independently**; tables
-in [scorecard](../../tools/Aml.MatchEval/SCORECARD.md)). Every evidence level of the model becomes an item whose
+in [scorecard](https://github.com/ArthurC02/AML/blob/8285036/tools/Aml.MatchEval/SCORECARD.md)). Every evidence level of the model becomes an item whose
 points are its log ratio on the scale that gives a full birth date +25, and the band is the cut. Written so, the
 card answers what the model answers: at a 1 % cut it leaves 1,803 of 3,267 Cases in `REVIEW` against the model's
 1,780 and the product's 2,432 (23 Cases lost to rounding), with no wrong `NO HIT` on that cohort. Measured points
@@ -464,7 +464,7 @@ the card short and honours the rule's zeros, and measures what that costs.
 ## The eleventh experiment: a card short enough to approve
 
 Handoff 100 (build verified by the requester, **not verified independently**; tables in
-[approval card](../../tools/Aml.MatchEval/APPROVAL-CARD.md)). Eleven items in fives, one band (−10; −20 for a
+[approval card](https://github.com/ArthurC02/AML/blob/8285036/tools/Aml.MatchEval/APPROVAL-CARD.md)). Eleven items in fives, one band (−10; −20 for a
 Sanction Case), at least two independent differences, no conclusion beside MEDIUM or stronger support; an address,
 employer or location difference and a birth date within two years score 0 as the scoring rule says. Six fresh
 seeds at a 5 % share of hits, 19,751 Cases:
@@ -519,6 +519,56 @@ So the generated Cases do not show that accumulated differences conclude safely:
 consistent and that such evidence, where a list or its text carries it, would decide many Cases. Whether a real
 same person shows two such differences is not measured and cannot be on these worlds. The synthetic experiments
 end here (user, 2026-12-03).
+
+## The Fellegi-Sunter weight in the product, and its first trained set
+
+The user ruled on 2026-12-03 that parameters trained on generated Cases may be applied in the product and tuned
+over time ([decisions](../decisions.md#identity-and-identification)). The mechanism is in the product
+([calibration weight](../feature/identity-adjudication.md#calibration-weight)): the weight is part of every
+person pair's identity result, and a parameter set with thresholds concludes `NO_MATCH` or `MATCH` at stage 3
+under guards. The default set is the second trained set below, with no thresholds.
+
+The first trained set (handoff 109, reproduced by the requester;
+[results](../../tools/Aml.MatchEval/FS-SYNTHETIC-1.md), command `fs-train`) takes its observations from the
+product's own identity result on the corrected Case world, three seeds each for training, calibration and test:
+
+- 7 of 46 levels get a weight (an exact name, a near name, gender agreeing and differing, a birth date to the
+  day and to the year, a different document number). The others were seen fewer than five times on a side or
+  came out with the sign against their meaning (nationality, a birth date within tolerance).
+- **Both thresholds stay unset.** No same person reached the `NO_MATCH` guard on calibration or test (two
+  informative negative facts), and one and four strangers reached the `MATCH` guard; a zero over that exposure
+  bounds nothing (299 exposed pairs are needed for 1 %).
+- So the trained set concludes nothing: on 9,246 held-out Cases at a 5 % share of hits, 7,434 stay in `REVIEW`
+  with it and without it.
+- The generated world carries almost none of the text the product reads beside the fields (a gender or an age
+  stated in news, a birth date in Profile notes): the trainer injected none. That is why the guards are not
+  reached; the next set is trained on a world that carries such text at stated rates.
+
+### The second trained set, on a world that carries the text the product reads
+
+Handoff 110, built by an Opus writer in place of `aml-codex` and reproduced by the requester
+([results](../../tools/Aml.MatchEval/FS-SYNTHETIC-2.md), `fs-train ... version=2 text=fs-text-world.json`). The
+generated Cases now carry a gender, an age or a birth date stated in attached news and birth years and dated acts
+in Profile notes, written for the Profile's own person at stated rates, with three settings of the error rate
+(0.5 %, 2 %, 5 %); over 99 % of the news sentences and 94 % of the notes birth years are read back by the product.
+
+- 12 of 46 levels get a weight; the five new ones are the stated levels (an age agreeing +3.6 bits, differing
+  −3.7; a birth date differing −3.3; a gender agreeing +0.6, differing −2.3).
+- **Both thresholds stay unset at every setting.** At the 5 % error rate 5 same persons reach the `NO_MATCH`
+  guard on other lists and none on Sanction (299 and 598 are needed); 1 and 4 strangers reach the `MATCH` guard.
+  About sixty times as many Cases would be needed. The set decides nothing, on this world or on the first.
+- With the text, the product's existing rules decide more: `REVIEW` falls from 7,434 to 5,639 of 9,246 Cases at
+  a 5 % share of hits. At the 5 % error rate 4 of the newly decided are wrong `NO HIT` by `STATED_DOB_CONFLICT`
+  (an attached item about a namesake, or a year off by ten): the cost of that rule under this assumption, 15 at a
+  20 % share.
+
+So generated Cases at honest rates cannot bound a threshold for the weight: a cut would be a policy choice, not
+a measured one. The user chose on 2026-12-03 to make this second set the product's default with no thresholds,
+its numbers and policy lists parameters ([decisions](../decisions.md#identity-and-identification),
+[calibration weight](../feature/identity-adjudication.md#calibration-weight)).
+
+The wrong `NO HIT` of the product itself in these cohorts (2 and 3 Cases at 5 % and 20 %) are the constructed
+case of a person whose registered gender was amended, closed by `GENDER_CONFLICT`: the accepted cost of that rule.
 
 ## Open
 

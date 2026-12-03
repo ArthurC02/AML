@@ -1,5 +1,4 @@
 using System.Buffers;
-using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -11,18 +10,6 @@ using Aml.Core.Subjects;
 
 namespace Aml.MatchEval;
 
-internal static class SecondScreen
-{
-    internal static void Run(FunnelPopulation pop, JsonElement cfg, Action<FunnelQuery, IReadOnlyList<LayerPair>, double[]> consume, CancellationToken token) =>
-        LayerScreen.RunSecond(pop, cfg, consume, token);
-
-    internal static bool HasNameOrDocument(FunnelQuery query, SourceProfile profile, JsonElement cfg) =>
-        LayerScreen.HasNameOrDocument(query, profile, cfg);
-
-    internal static string ExplainMiss(FunnelQuery query, SourceProfile profile, JsonElement cfg, DateOnly? asOf = null) =>
-        LayerScreen.ExplainSecondMiss(query, profile, cfg, asOf ?? new DateOnly(2026, 11, 26));
-}
-
 internal static partial class LayerScreen
 {
     private static IEnumerable<(bool Reading, string Key)> RouteKeys(Form form) => form.Exact.Select(k => (false, k))
@@ -33,7 +20,7 @@ internal static partial class LayerScreen
     // Post only keys a query can ask for. The postings hold ordinal positions; per-query intersections use
     // pooled counters. A Profile contributes one row however many of its aliases the five passes reach.
     internal static void RunSecond(FunnelPopulation pop, JsonElement cfg,
-        Action<FunnelQuery, IReadOnlyList<LayerPair>, double[]> consume, CancellationToken token, bool strict = false, bool caseStudy = false, bool observable = false)
+        Action<FunnelQuery, IReadOnlyList<LayerPair>> consume, CancellationToken token)
     {
         var config = Parameters.Read(cfg);
         var date = pop.PublicationDate ?? new DateOnly(2026, 11, 26);
@@ -123,7 +110,6 @@ internal static partial class LayerScreen
             .WithDegreeOfParallelism(Math.Min(4, Environment.ProcessorCount)).WithCancellation(token).WithMergeOptions(ParallelMergeOptions.NotBuffered);
         foreach (var row in cases.Select(qi =>
         {
-            var start = Stopwatch.GetTimestamp();
             var q = pop.Queries[qi];
             var s = q.Subject;
             var own = ownIds[qi].Select(i => forms[i]).ToArray();
@@ -177,76 +163,26 @@ internal static partial class LayerScreen
             if (dob.HasValue)
                 foreach (var k in own.SelectMany(f => f.Surnames).Distinct())
                     foreach (var pi in surnames[(dob.Value.Year, k)]) Get(pi).Passes |= 16;
-            var l1 = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
-            start = Stopwatch.GetTimestamp();
-            foreach (var (pi, m) in members) m.Name = Grade(own, profileForms[pi].Select(i => forms[i]).ToArray(), config);
+            foreach (var (pi, m) in members) m.Grade = Grade(own, profileForms[pi].Select(i => forms[i]).ToArray(), config);
             var rank = 0;
-            foreach (var (pi, m) in members.OrderByDescending(kv => (kv.Value.Passes & 1) != 0).ThenByDescending(kv => kv.Value.Name.Grade)
+            foreach (var (pi, m) in members.OrderByDescending(kv => (kv.Value.Passes & 1) != 0).ThenByDescending(kv => kv.Value.Grade)
                 .ThenBy(kv => keys[kv.Key]).ThenBy(kv => pop.Profiles[kv.Key].ProfileKey, StringComparer.Ordinal)) m.Rank = ++rank;
-            var l2 = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
             foreach (var hit in baseline.Candidates(s.Names, docs)) Get(byKey[hit.ProfileKey]).Baselines = 1;
-            if (caseStudy && !observable)
-                foreach (var key in q.Own.Keys)
-                {
-                    int pi = byKey[key];
-                    var member = Get(pi);
-                    if (member.Rank == 0) member.Name = Grade(own, profileForms[pi].Select(i => forms[i]).ToArray(), config);
-                }
             var result = new List<LayerPair>(members.Count);
-            double l3 = 0, strictMs = 0;
             foreach (var (pi, m) in members)
             {
                 token.ThrowIfCancellationRequested();
+                bool exact = m.Grade == 5;
+                if (!exact && m.Baselines == 0 && (m.Rank == 0 || m.Rank > config.Cap)) continue;
                 var p = pop.Profiles[pi];
-                var doc = (m.Passes & 1) != 0;
-                var retained = m.Rank > 0 && m.Rank <= config.Cap && (strict || doc || m.Name.Grade > 0);
-                if (caseStudy && ((!observable && q.Own.ContainsKey(p.ProfileKey)) || m.Baselines != 0 || m.Name.Grade == 5)) retained = true;
-                if (!retained && m.Baselines == 0)
-                {
-                    result.Add(new(p.ProfileKey, m.Passes, 0, m.Name.Grade, doc, m.Rank, "", "REVIEW", 0, [], "", "", false, "",
-                        ExactName: m.Name.Grade == 5));
-                    continue;
-                }
-                var evaluationStart = strict && retained ? Stopwatch.GetTimestamp() : 0;
-                bool split = retained && m.Name.Grade >= 4 && profileForms[pi].Length > 1 &&
-                    profileForms[pi].Any(id => Grade([forms[aliases[m.Name.B]]], [forms[id]], config).Grade == 0);
-                var evaluated = Evaluate(s, p, pop.News?.GetValueOrDefault(p.ProfileKey) ?? [], date, m, retained, out var ms, second: true, splitNames: split);
-                if (strict && retained)
-                {
-                    var clock = Stopwatch.GetTimestamp();
-                    var grade = StrictName(own, profileForms[pi].Select(id => forms[id]).ToArray(), config, out var fragment, out var crossScript);
-                    evaluated = evaluated with
-                    {
-                        Strict = grade,
-                        CrossScript = crossScript,
-                        EvaluationMs = Stopwatch.GetElapsedTime(evaluationStart, clock).TotalMilliseconds,
-                        DayFragment = fragment && dob is { Day: not null } fullDay && births[pi].Contains(fullDay)
-                    };
-                    strictMs += Stopwatch.GetElapsedTime(clock).TotalMilliseconds;
-                }
-                result.Add(evaluated);
-                if (retained) l3 += ms;
+                var grade = StrictName(own, profileForms[pi].Select(id => forms[id]).ToArray(), config);
+                // Only exact names and one near name can be attached to the corrected Case.
+                if (!exact && grade is not (StrictGrade.OneError or StrictGrade.SameReading)) continue;
+                var identity = IdentityDecisionPolicy.Decide(s, p, pop.News?.GetValueOrDefault(p.ProfileKey) ?? [], date);
+                bool nameDiffers = (m.Grade is 0 or 2) && own.Length > 0 && profileForms[pi].Length > 0;
+                result.Add(new(p.ProfileKey, m.Rank, grade, exact, nameDiffers, identity));
             }
-            return (q, result, times: new[] { l1, l2, l3, strictMs });
-        })) consume(row.q, row.result, row.times);
-    }
-
-    internal static string ExplainSecondMiss(FunnelQuery q, SourceProfile p, JsonElement cfg, DateOnly date)
-    {
-        var config = Parameters.Read(cfg);
-        var s = q.Subject;
-        var a = Forms(s.Names, config);
-        var b = Forms(p.Names, config);
-        bool sharedToken = a.SelectMany(f => f.Tokens).Intersect(b.SelectMany(f => f.Tokens)).Any();
-        var dob = Valid(s.DateOfBirth, date);
-        var births = p.DatesOfBirth.Where(d => d.IsRealDate(date)).ToArray();
-        bool sharedYear = dob.HasValue && births.Any(d => d.Year == dob.Value.Year);
-        var day = dob is { Day: not null } d && births.Contains(d);
-        var gender = s.Gender.HasValue && p.Gender.HasValue && s.Gender != p.Gender;
-        var far = dob.HasValue && births.Length > 0 && births.All(d => d.IsMoreThanYearsApart(dob.Value, config.Years));
-        var close = a.Any(x => b.Any(y => Dice(x, y) >= config.Floor));
-        return string.Join('/', "no-document-or-name-key", day ? sharedToken ? "day-token-present" : "day-no-token" : "no-shared-full-day",
-            gender ? "gender-incompatible" : far ? "birth-incompatible" : close ? "dice-met" : "dice-below-floor",
-            sharedYear ? "year-no-surname-key" : "no-shared-year");
+            return (q, result);
+        })) consume(row.q, row.result);
     }
 }

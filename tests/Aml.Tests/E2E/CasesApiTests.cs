@@ -403,6 +403,8 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
     [InlineData("NameFrequency:TW:DependenceFactor", "NameFrequency:TW:DependenceFactor=+5")]
     [InlineData("NameFrequency:TW:DependenceFactor", "NameFrequency:TW:DependenceFactor= 5 ")]
     [InlineData("NameFrequency:TW:MaxNamesakes", "NameFrequency:TW:MaxNamesakes=+40")]
+    // The match weight's parameter file must be readable.
+    [InlineData("Identity:FellegiSunterParameters: the file 'no-such-fs-parameters.json' cannot be read", "Identity:FellegiSunterParameters=no-such-fs-parameters.json")]
     public void A_setting_that_cannot_work_stops_the_start(string named, params string[] settings)
     {
         using var broken = api.WithWebHostBuilder(b =>
@@ -445,6 +447,59 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.EndsWith(numbers, identity.GetProperty("evidence").GetProperty("NAME").GetProperty("note").GetString(), StringComparison.Ordinal);
         var used = Assert.Single(revision.GetProperty("lineage").GetProperty("nameFrequency").EnumerateArray());
         Assert.Equal(("TW", storedFactor, stored), (used.GetProperty("country").GetString(), used.GetProperty("dependenceFactor").GetDouble(), used.GetProperty("maxNamesakes").GetInt32()));
+    }
+
+    /// <summary>
+    /// The match weight's parameter file (identity-adjudication.md#calibration-weight): a valid set replaces the default and
+    /// is named on the pair's weight and in the stored lineage; a file without levels keeps the default (trained) table; an
+    /// invalid one stops the start with what is wrong. Without a file the trained default fs-synthetic-2 is in force.
+    /// </summary>
+    [Theory]
+    [InlineData("""{"version":"fs-api-test","levels":{"NAME:EXACT":{"m":0.8,"u":0.0125}}}""", null, "fs-api-test", 0.8)]
+    [InlineData("""{"version":"fs-api-partial","noMatchAtOrBelow":-30}""", null, "fs-api-partial", 0.7840165721761884)]
+    [InlineData(null, null, "fs-synthetic-2", 0.7840165721761884)]
+    [InlineData("""{"levels":{}}""", "The Fellegi-Sunter parameter set has no version.", null, 0)]
+    [InlineData("""{"version":"fs-synthetic-2","matchAtOrAbove":12}""", "the version 'fs-synthetic-2' is the embedded default's; a supplied set needs a version of its own.", null, 0)]
+    [InlineData("""{"version":"v","levels":null}""", "The Fellegi-Sunter parameter set has no levels: 'levels' is null; give an object of GROUP:LEVEL to { m, u }.", null, 0)]
+    public async Task The_configured_match_weight_parameters_reach_the_weight_and_the_lineage(string? json, string? error, string? version, double nameM)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var path = Path.GetTempFileName();
+        try
+        {
+            await File.WriteAllTextAsync(path, json ?? "", ct);
+            await using var host = api.WithWebHostBuilder(b =>
+            {
+                if (json is not null) b.UseSetting("Identity:FellegiSunterParameters", path);
+            });
+            if (error is not null)
+            {
+                var message = Assert.Throws<InvalidOperationException>(() => host.CreateClient()).Message;
+                Assert.Equal($"Identity:FellegiSunterParameters ('{path}'): {error}", message);
+                return;
+            }
+            using var client = host.CreateClient();
+            var form = new MultipartFormDataContent();
+            foreach (var (name, text) in NameBirthCase())
+                form.Add(new StringContent(text), "files", name);
+            form.Add(new StringContent("subject-match-weight"), "subjectRef");
+            form.Add(new StringContent($"evt-match-weight-{version}"), "triggerEventId");
+            using var created = await client.PostAsync("/api/cases", form, ct);
+            Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+            var caseId = (await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("caseId").GetString();
+            var revision = await client.GetFromJsonAsync<JsonElement>($"/api/cases/{caseId}/revisions/1", ct);
+            var weight = revision.GetProperty("result").GetProperty("hits")[0].GetProperty("identity").GetProperty("matchWeight");
+            Assert.Equal((version, version),
+                (weight.GetProperty("parameterVersion").GetString(), revision.GetProperty("lineage").GetProperty("matchWeightParameters").GetString()));
+            // 阮彥澄, TW on both sides: NAME:EXACT's u is the name's share of the population (43.2 of 23,373,283); m is the set's.
+            var term = weight.GetProperty("terms").EnumerateArray().Single(t => t.GetProperty("level").GetString() == "NAME:EXACT");
+            Assert.Equal(("NAME_STATISTICS:TW", 43.2 / 23_373_283, nameM),
+                (term.GetProperty("uSource").GetString(), term.GetProperty("u").GetDouble(), term.GetProperty("m").GetDouble()));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     private static Dictionary<string, string> NameBirthCase() => new()

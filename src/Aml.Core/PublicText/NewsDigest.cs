@@ -69,15 +69,11 @@ public static partial class NewsDigests
 
     private sealed record Mention(int At, int Length, string Key, string Name, NewsMatch Match, string? Role, bool Anonymous = false);
 
-    public static NewsDigest? Build(NewsItem? news, IReadOnlyList<string> profileNames, string sourceRef, INewsModel? model = null) =>
-        news is null ? null : Read(news, profileNames, sourceRef, model).Digest;
-
-    /// <summary>The digest, and for each of its people in their order every mention's place in the text (at, length).</summary>
-    internal static (NewsDigest Digest, IReadOnlyList<IReadOnlyList<(int At, int Length)>> Mentions) Read(NewsItem news, IReadOnlyList<string> profileNames,
-        string sourceRef, INewsModel? model, IReadOnlyList<DefendantRow>? tableRows = null)
+    public static NewsDigest? Build(NewsItem? news, IReadOnlyList<string> profileNames, string sourceRef, INewsModel? model = null)
     {
-        var (people, events, readout, mentions) = Read(news.Text, profileNames, model, tableRows, news.PublishedOn);
-        return (new NewsDigest(sourceRef, people, events, Summary(news, sourceRef, people, events), readout), mentions);
+        if (news is null) return null;
+        var (people, events, readout, _) = Read(news.Text, profileNames, model, publishedOn: news.PublishedOn);
+        return new NewsDigest(sourceRef, people, events, Summary(news, sourceRef, people, events), readout);
     }
 
     internal static (List<NewsPerson> People, List<NewsEvent> Events, NewsModelReadout? Model,

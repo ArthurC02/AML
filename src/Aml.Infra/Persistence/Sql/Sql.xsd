@@ -2,7 +2,8 @@
 <!--
   Schema for the AML SQL catalogs: Sql.<provider>.xml, one file per database
   (Sql.sqlite.xml now; Sql.sqlserver.xml / Sql.oracle.xml when those land).
-  The file name selects the provider. DML only; DDL lives in DbUp scripts.
+  The file name selects the provider. DML and connection settings (kind Pragma)
+  only; DDL lives in DbUp scripts.
   Rules not expressible in XSD 1.0 are enforced by SqlCatalog at startup:
     - statement id must start with "<module name>.";
     - every Sql.*.xml must define the same set of statement ids.
@@ -31,7 +32,7 @@
     </xs:unique>
   </xs:element>
 
-  <!-- System + one per L2 module (docs/02 §2). -->
+  <!-- System + one per L2 module (docs/feature/system-overview.md#l2-modules). -->
   <xs:simpleType name="ModuleName">
     <xs:restriction base="xs:string">
       <xs:enumeration value="System"/>
@@ -64,6 +65,7 @@
       <xs:enumeration value="Insert"/>
       <xs:enumeration value="Update"/>
       <xs:enumeration value="Delete"/>
+      <xs:enumeration value="Pragma"/>
     </xs:restriction>
   </xs:simpleType>
 

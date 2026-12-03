@@ -9,10 +9,11 @@ public static partial class NewsModelReading
     // A court's press release of its ruling has no such list: its defendants are the suspects it writes as 被告 and the
     // name somewhere (never 同案被告 or 另案被告, who are tried elsewhere). The principal offender or a co-actor it names
     // without 被告 is not who its 被告 sentences are about.
-    private static List<int> Defendants(List<string> sentences, List<Entity> entities)
+    /// <param name="release">Whether the text is a court's release (<see cref="IsRelease"/>).</param>
+    private static List<int> Defendants(List<string> sentences, List<Entity> entities, bool release)
     {
         var order = sentences.FindIndex(s => string.Concat(s.Where(c => !char.IsWhiteSpace(c))) == "主文");
-        if (order < 0 && RulingReading.IsCourtRelease(string.Join('\n', sentences.Take(40))))
+        if (order < 0 && release)
         {
             static bool AsDefendant(string s, string form)
             {

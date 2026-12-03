@@ -1,5 +1,5 @@
 using System.Text.Json;
-using System.Text.Json.Nodes;
+using Aml.Core.Identity;
 using Aml.Core.Screening;
 using Aml.Core.Shared;
 using Aml.Core.Subjects;
@@ -8,14 +8,6 @@ namespace Aml.MatchEval;
 
 internal static partial class CaseLoad
 {
-    private static JsonObject Extend(object value, object fields)
-    {
-        var result = JsonSerializer.SerializeToNode(value, JsonSerializerOptions.Web)!.AsObject();
-        foreach (var entry in JsonSerializer.SerializeToNode(fields, JsonSerializerOptions.Web)!.AsObject())
-            result.Add(entry.Key, entry.Value?.DeepClone());
-        return result;
-    }
-
     private static bool Wrong(Verdict outcome, Verdict truth) => outcome != truth && outcome != Verdict.Review && truth != Verdict.Review;
 
     // Oracle from the documented source conditions for these fixtures, independent of the product reader.
@@ -25,19 +17,6 @@ internal static partial class CaseLoad
         "Sanction" when scenario != ConditionStatus.Hit => ConditionStatus.Unknown,
         _ => scenario
     };
-
-    internal static void CheckReference(JsonElement cfg, ScreenedSubject subject, SourceProfile profile)
-    {
-        subject = subject with { Nationalities = ["TW"] };
-        var stated = profile with { Citizenship = ["TW"] };
-        var sample = new FunnelPopulation([stated, profile with { Citizenship = [] }], [new(subject, "fixture", "PEP", false, new Dictionary<string, bool?>())]);
-        var frequencies = new Layers.Frequencies(sample, cfg, (_, _) => throw new InvalidDataException("Ineligible style reached the Han estimator."),
-            populationNames: true, corrected: true);
-        var pair = new LayerPair("fixture", 0, 0, 5, false, 1, "", "REVIEW", 0, ["exact"], "fixture", "fixture", false, "REVIEW");
-        var measured = frequencies.Read(subject, stated, pair, null, true, false, false);
-        if (measured.NationalityFrequency != 1 || measured.HanRoute)
-            throw new InvalidDataException("Nationality observation denominator or Han applicability changed.");
-    }
 
     private static void CheckCaseWorld()
     {
@@ -55,6 +34,17 @@ internal static partial class CaseLoad
             SourceTruth("PEP", ConditionStatus.NotHit) != ConditionStatus.Hit || SourceTruth("Court", ConditionStatus.Unknown) != ConditionStatus.Hit ||
             SourceTruth("Sanction", ConditionStatus.NotHit) != ConditionStatus.Unknown || SourceTruth("RCA", ConditionStatus.NotHit) != ConditionStatus.NotHit)
             throw new InvalidDataException("Incorrect Case world fixture.");
+        var calendar = new CalendarExposure();
+        PartialDate[] dates = [new(1991, 3, 7), new(1991, 3, 7), new(1980, 7, 3), new(1991)];
+        calendar.Add(new PartialDate(1980, 3, 7), dates, 1, date);
+        calendar.Add(null, dates, 1, date);
+        var report = JsonSerializer.SerializeToElement(calendar.Report());
+        var strangers = report.GetProperty("stranger");
+        if (strangers.GetProperty("Pairs").GetInt32() != 2 || strangers.GetProperty("ComparablePairs").GetInt32() != 1 ||
+            strangers.GetProperty("FullDateComparisons").GetInt32() != 2 || strangers.GetProperty("PairsWithPattern").GetInt32() != 1 ||
+            strangers.GetProperty("ComparisonsWithPattern").GetInt32() != 1 ||
+            report.GetProperty("theoreticalRatePerFullDateComparison").GetDouble() is < .000071 or > .000073)
+            throw new InvalidDataException("Calendar exposure counts or reference rate changed.");
     }
 
     private static ProfileRole[] AdultRole(DateOnly? birth, DateOnly asOf, bool former, Random rng)
@@ -66,5 +56,67 @@ internal static partial class CaseLoad
         PartialDate ToPartial(DateOnly d) => new(d.Year, d.Month, d.Day);
         var end = former ? ToPartial(DateOnly.FromDayNumber(rng.Next(start.DayNumber, latest.DayNumber + 1))) : (PartialDate?)null;
         return [new("Minister", "Synthetic Ministry", ToPartial(start), end)];
+    }
+
+    private static bool CalendarGap(PartialDate a, PartialDate b) =>
+        a.Month == b.Month && a.Day == b.Day && Math.Abs(a.Year - b.Year) == 11;
+
+    private sealed class CalendarExposure
+    {
+        private readonly int firstYear, lastYear;
+        internal CalendarExposure(string? worldTable = null)
+        {
+            var table = FunnelData.LoadTable(worldTable);
+            firstYear = table["firstYear"]!.GetValue<int>();
+            lastYear = table["lastYear"]!.GetValue<int>();
+        }
+
+        private sealed class Counts
+        {
+            public long Pairs { get; set; }
+            public long ComparablePairs { get; set; }
+            public long PairsWithPattern { get; set; }
+            public long FullDateComparisons { get; set; }
+            public long ComparisonsWithPattern { get; set; }
+        }
+
+        private readonly Counts same = new(), stranger = new(), unknown = new();
+
+        internal void Add(PartialDate? birth, IReadOnlyList<PartialDate> dates, int truth, DateOnly asOf)
+        {
+            var count = truth switch { 0 => same, 1 => stranger, _ => unknown };
+            count.Pairs++;
+            if (birth is not { Day: not null } a || !a.IsRealDate(asOf)) return;
+            bool comparable = false, hasPattern = false;
+            foreach (var b in dates.Distinct())
+            {
+                if (b.Day is null || !b.IsRealDate(asOf)) continue;
+                comparable = true;
+                count.FullDateComparisons++;
+                if (!CalendarGap(a, b)) continue;
+                hasPattern = true;
+                count.ComparisonsWithPattern++;
+            }
+            if (comparable) count.ComparablePairs++;
+            if (hasPattern) count.PairsWithPattern++;
+        }
+
+        internal object Report()
+        {
+            long span = new DateOnly(lastYear, 12, 31).DayNumber - new DateOnly(firstYear, 1, 1).DayNumber + 1L;
+            long matching = 0;
+            foreach (int offset in EvidenceBuilder.CalendarYearOffsets)
+                for (int y = firstYear; y + offset <= lastYear; y++)
+                    matching += 2L * (DateTime.IsLeapYear(y) && DateTime.IsLeapYear(y + offset) ? 366 : 365);
+            return new
+            {
+                same,
+                stranger,
+                unknown,
+                firstYear,
+                lastYear,
+                theoreticalRatePerFullDateComparison = matching / (double)(span * span)
+            };
+        }
     }
 }

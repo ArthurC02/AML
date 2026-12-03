@@ -12,8 +12,6 @@ namespace Aml.Core.Identity;
 /// </summary>
 public static class NativeNames
 {
-    public const string Conflict = ReasonCodes.NativeNameConflict;
-
     /// <summary>
     /// The first customer and Profile Han forms of equal length that differ, when all of these hold: the names agree by
     /// romanisation (<paramref name="nameStatus"/> EXACT, or PARTIAL ROMANIZATION_VARIANT); both sides have a Han form; every
@@ -73,7 +71,7 @@ public static class NativeNames
     }
 
     /// <summary>The NAME evidence carries the conflict (its detail lists the code beside any relaxation finding).</summary>
-    public static bool In(Evidence? name) => name?.Detail?.Split('；').Contains(Conflict) == true;
+    public static bool In(Evidence? name) => name?.Detail?.Split('；').Contains(ReasonCodes.NativeNameConflict) == true;
 
     private static bool HasHan(string name) => NameComparison.NameKey(name).EnumerateRunes().Any(IsHan);
 

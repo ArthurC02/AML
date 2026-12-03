@@ -4,6 +4,20 @@ internal sealed record StageFact(string FirstQuery, string SecondQuery, string Q
 
 internal static class SecondLookGlossary
 {
+    // The measured retrieval and verification sizes; lengths count code points.
+    /// <summary>Sentences retrieved for one question, the best ranked first.</summary>
+    public const int TopPassages = 6;
+    /// <summary>Retrieved sentences near a name needed to keep only those; with fewer, the best ranked of all are kept.</summary>
+    public const int MinNearName = 2;
+    /// <summary>A passage's length cap.</summary>
+    public const int MaxPassageChars = 1500;
+    /// <summary>Sentences the verification context widens by on each side of the quote.</summary>
+    public const int ContextSentences = 4;
+    /// <summary>The verification context's length cap; a longer one is cropped around the quote's midpoint.</summary>
+    public const int MaxContextChars = 1400;
+    /// <summary>Where the quote's midpoint sits in a cropped context.</summary>
+    public const int ContextCentre = 700;
+
     public static StageFact? Fact(LegalStage stage) => stage switch
     {
         LegalStage.Wanted => new("{n} 遭通緝、通緝在案", "檢察官發布通緝 {n} 逃亡未到案",

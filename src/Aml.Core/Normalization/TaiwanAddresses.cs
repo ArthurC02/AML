@@ -24,7 +24,7 @@ public static partial class TaiwanAddresses
     private static string CurrentCityAndDistrict(Match oldCounty) =>
         MergedCounties[oldCounty.Groups["county"].Value.Replace('台', '臺')] + oldCounty.Groups["town"].Value + "區";
 
-    /// <summary>Version of the administrative-division mapping, recorded with HISTORICAL_ADMIN_DIVISION.</summary>
+    /// <summary>Version of the administrative-division mapping (<see cref="MergedCounties"/>). HISTORICAL_ADMIN_DIVISION is recorded without it: the version is named here for reference only.</summary>
     public const string AdminDivisionTable = "tw-admin-2014-12-25";
 
     // Counties merged into special municipalities: 2010-12-25 (新北, 臺中, 臺南, 高雄) and 2014-12-25 (桃園).

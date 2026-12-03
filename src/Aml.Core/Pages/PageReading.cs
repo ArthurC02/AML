@@ -99,7 +99,8 @@ public static class PageReadings
             IReadOnlyList<NewsIdentifier> identifiers, IReadOnlyList<PageEvent> events, PersonReadBy readBy)
         {
             var forms = spans.Select(m => text.Substring(m.At, m.Length)).Distinct(StringComparer.Ordinal).ToList();
-            var (stage, basis, readers, codes) = Stage(text, forms, stageReaders);
+            // The same reading the source condition gives attached news, with the person's forms as the names.
+            var ((stage, basis), codes, readers) = SourceConditions.NewsStage([text], forms, stageReaders);
             return new PagePerson($"WEB:{pageId}-{persons.Count + 1}", name, forms, roles, party, [.. spans.Select(m => new PageMention(m.At, m.Length))],
                 [.. identifiers.Select(id => new PageIdentifier(id.Kind, id.Text, id.Number, Locate(text, id.Text, spans)))],
                 StatedAges.FindStatedAge(text, forms),
@@ -169,18 +170,6 @@ public static class PageReadings
         OtherEvents = page.OtherEvents is null ? null : [],
         Persons = page.Persons?.Select(p => p with { Identifiers = [], StatedAge = null, StatedBirthDates = [], StatedGender = null, StageReaders = null, Events = [] }).ToList(),
     };
-
-    // The same reading the source condition gives attached news (SourceConditions.AdverseMedia), with the person's forms as the names.
-    private static (LegalStage, string?, IReadOnlyList<StageReaderResult>?, IReadOnlyList<string>) Stage(string text, IReadOnlyList<string> forms, IReadOnlyList<IStageReader> models)
-    {
-        var rules = LegalStageReading.FromNews(text, forms);
-        if (models.Count == 0) return (rules.Stage, rules.Basis, null, []);
-        StageVoteResult[] votes = [StageVote.Read(rules, text, forms, models)];
-        SecondLook.Apply(votes, [text], forms, models);
-        var ((stage, basis), disagree, noAnswer, readers) = votes[0];
-        return (stage, basis, readers, [.. new[] { disagree ? StageVote.ReadersDisagree : null, noAnswer ? StageVote.ReaderNoAnswer : null,
-            basis == StageBasis.SecondLookConfirmed ? StageBasis.SecondLookConfirmed : null }.OfType<string>()]);
-    }
 
     private static IEnumerable<string> Stated(IReadOnlyList<NewsIdentifier> identifiers, NewsIdentifierKind kind) =>
         identifiers.Where(i => i.Kind == kind && !string.IsNullOrEmpty(i.Text)).Select(i => i.Text!);

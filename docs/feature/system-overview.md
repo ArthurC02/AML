@@ -27,14 +27,14 @@ Build a traceable identity adjudication flow for customer and related-party scre
 - automatic identity decisions for organization, vessel and other non-person Profiles: they are retrieved, deduplicated and kept with their source conditions, and stay REVIEW until the entity rules are validated with an entity Golden Case ([decisions: validation backlog and deferred capabilities](../decisions.md#validation-backlog-and-deferred-capabilities), [evidence groups](identity-adjudication.md#evidence-groups));
 - any model's verdict as the identity decision or the score, and AI-assigned match probabilities ([decisions: identity and identification](../decisions.md#identity-and-identification));
 - photo or face comparison;
-- scoring weights the user has not approved deciding a result ([scoring rule](scoring-rule.md#validation));
+- scoring weights the user has not approved deciding a result ([scoring rule](scoring-rule.md#validation)); the match weight's parameter set is the one set the user ruled may decide, under its guards ([calibration weight](identity-adjudication.md#calibration-weight));
 - any UI;
 - the human workflow: reviewer and approver roles, human decisions, approvals, final disposition, close and reopen. The system does identification only ([decisions: identity and identification](../decisions.md#identity-and-identification)); Golden Case human results are labels for measurement.
 
 ## Capability exposure policy
 
-- Automatic NO_MATCH: only from the validated hard-conflict rules, listed once in the [hard conflict gate](identity-adjudication.md#hard-conflict-gate).
-- Automatic MATCH: only in the scoring rule's MATCH band, once the score is the decision; until then none, and a unique-identifier agreement is PROBABLE_MATCH ([decision policy](identity-adjudication.md#decision-policy)).
+- Automatic NO_MATCH: from the validated hard-conflict rules, listed once in the [hard conflict gate](identity-adjudication.md#hard-conflict-gate), and from the match weight under its guards once its parameter set has a lower threshold ([calibration weight](identity-adjudication.md#calibration-weight)).
+- Automatic MATCH: from the direct document match and the direct name and birth match, and from the match weight under its guards once its parameter set has an upper threshold; the scoring rule's MATCH band only once the score is the decision. A unique-identifier agreement that none of these concludes is PROBABLE_MATCH ([decision policy](identity-adjudication.md#decision-policy)).
 - PROBABLE_MATCH: high-priority review only.
 - PEP, Sanction and RCA candidates: no blanket human review; the identity decision gives the [combination matrix](pipeline-api-and-batch.md#combination-matrix)'s cell for every list type ([decisions: identity and identification](../decisions.md#identity-and-identification)). A wrong automatic NO_MATCH on a sanctioned person is the most expensive error the system can make; what guards against it and what is not yet shown: [Sanction review priority](watchlist-and-adverse-information.md#review-priority-and-what-is-not-yet-shown), [open questions](../plan/open-questions.md#identity-policy).
 - Decisiveness: the system exists to conclude MATCH or NO_MATCH wherever the evidence allows; REVIEW is the remainder, and the decided rate is the primary measure ([scoring rule](scoring-rule.md#purpose)).

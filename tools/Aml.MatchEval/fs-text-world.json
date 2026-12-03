@@ -1,0 +1,34 @@
+{
+  "presence": {
+    "newsGender": {
+      "rates": { "News": 0.3, "Court": 0.6 },
+      "reason": "A report names the gender beside a named person in a minority of items; a judgment header names it for most defendants."
+    },
+    "newsAge": {
+      "rates": { "News": 0.35, "Court": 0.05 },
+      "reason": "News states an age beside the name more often than a birth date; judgments give a birth date instead."
+    },
+    "newsBirthDate": {
+      "rates": { "News": 0.05, "Court": 0.6 },
+      "reason": "A judgment header gives the defendant's birth date (ROC calendar); news rarely does. One item states an age or a birth date, never both."
+    },
+    "notesBirthYear": {
+      "rates": { "Sanction": 0.1, "PEP": 0.05, "RCA": 0.05 },
+      "reason": "English notes sometimes restate the birth year in the narrative; read only where the Profile carries notes and a Latin name form."
+    },
+    "notesEvent": {
+      "rates": { "Sanction": 0.3, "PEP": 0.05, "RCA": 0.05 },
+      "reason": "Sanction notes often date the designation or a fine; PEP and RCA notes rarely date an act. The year lies in the person's adult life."
+    }
+  },
+  "errors": {
+    "kinds": {
+      "wrongGenderWord": "The gender word written for the person is the other one.",
+      "misattributedItem": "The item or notes sentence is about another person of the same name: that person's gender, age, birth date or event year.",
+      "wrongYear": "One digit of the stated year slips: plus or minus 1 or plus or minus 10 years, equally likely (an age shifts the same way)."
+    },
+    "settings": { "low": 0.005, "middle": 0.02, "high": 0.05 },
+    "settingsReason": "Each error kind applies independently to every generated text unit, same persons and strangers alike, at the setting's rate.",
+    "deliver": "high"
+  }
+}

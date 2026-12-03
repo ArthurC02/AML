@@ -36,15 +36,15 @@ internal static class DirectDocumentMatch
         [.. reasonCodes.Concat(evidence.Values.Select(v => v.Detail).OfType<string>()).Where(StrongCounterEvidence.Contains).Distinct()];
 
     /// <summary>
-    /// DEATH_BEFORE_ACCOUNT_OPENING and NOTES_BIRTH_DATE_CONFLICT as their rules read them whatever support agrees (the
-    /// rules record them only without HIGH or UNIQUE support); the caller has found no gate rule for the pair.
+    /// DEATH_BEFORE_ACCOUNT_OPENING and NOTES_BIRTH_DATE_CONFLICT where their facts hold
+    /// (<see cref="HardConflictGate.DeathBeforeAccountOpening"/>, <see cref="HardConflictGate.StatedBirthInNotes"/>), whatever
+    /// support agrees (the rules record them only without HIGH or UNIQUE support); the caller has found no gate rule for the pair.
     /// </summary>
-    internal static List<string> RecordedWhateverSupport(ScreenedSubject s, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence> e,
-        IReadOnlyList<NewsItem> news, PairTexts texts)
+    internal static List<string> RecordedWhateverSupport(bool deathBeforeAccountOpening, NotesEvents.Event? notesBirth)
     {
         var codes = new List<string>();
-        if (HardConflictGate.DeathBeforeAccountOpening(s, p, e, whateverSupport: true)) codes.Add(ReasonCodes.DeathBeforeAccountOpening);
-        if (HardConflictGate.StatedBirthInNotes(s, p, e, news, texts, whateverSupport: true) is not null) codes.Add(ReasonCodes.NotesBirthDateConflict);
+        if (deathBeforeAccountOpening) codes.Add(ReasonCodes.DeathBeforeAccountOpening);
+        if (notesBirth is not null) codes.Add(ReasonCodes.NotesBirthDateConflict);
         return codes;
     }
 

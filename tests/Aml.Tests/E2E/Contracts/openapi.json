@@ -124,7 +124,7 @@
           "Cases"
         ],
         "summary": "Create a Case from the export files and run the first analysis; 201 when created, 200 when it already existed",
-        "description": "Send multipart form fields subjectRef, triggerEventId and files (案件資訊*.txt, 名單資料_<id>.txt, the customer or related-party files and any 新聞資訊_<id>.txt or 新聞資訊<n>_<id>.txt, or the same pages as HTML), or JSON {subjectRef, triggerEventId, files: {name: text}} as one batch item. pageIds (a repeated form field, or a JSON array) names received pages (POST /api/pages) to screen the subject against as well: each person on a page whose name is EXACT against the subject's becomes a hit with profileKey WEB:<pageId>-<n> (retrieval mode SOURCE_PAGE); every person is listed in the revision's pages, candidate or not. The page version used is kept with the Case's input, so a re-analysis reads the same text. A page still PENDING is PAGE_NOT_READY (409); an unknown, REFUSED or FAILED page is PAGE_UNUSABLE (400). The Case information and subject files stay required. One Case per alert (trigger event and subject): repeating the same triggerEventId and subjectRef returns the existing Case with 200. Returns the Case summary with links to its hits and its full revision. Example: GC-03 gives result REVIEW with one hit, DJ:90000031, identityDecision PROBABLE_MATCH.",
+        "description": "Send multipart form fields subjectRef, triggerEventId and files (案件資訊*.txt, 名單資料_<id>.txt, the customer or related-party files and any 新聞資訊_<id>.txt or 新聞資訊<n>_<id>.txt, or the same pages as HTML), or JSON {subjectRef, triggerEventId, files: {name: text}} as one batch item. pageIds (a repeated form field, or a JSON array) names received pages (POST /api/pages) to screen the subject against as well: each person on a page whose name is EXACT against the subject's becomes a hit with profileKey WEB:<pageId>-<n> (retrieval mode SOURCE_PAGE); every person is listed in the revision's pages, candidate or not. The page version used is kept with the Case's input, so a re-analysis reads the same text. A page still PENDING is PAGE_NOT_READY (409); an unknown, REFUSED or FAILED page is PAGE_UNUSABLE (400). searchList=true (a form field, or a JSON boolean) also searches the list database for the subject: every Profile holding the subject's document, or with an alias whose name key or whole-name reading equals one of the subject's names, becomes a hit (retrieval mode INDEX_SEARCH), at most 100, the rest listed as not evaluated; the candidates found and each one's Profile text are kept with the Case's input (名單搜尋.json, 名單資料_<id>.txt; the bank's file of a candidate-table row wins; a Profile or news file for a Profile outside the table is INPUT_UNREADABLE, NOT_IN_CASE_TABLE), so a re-analysis screens the same candidates. A 名單資料_<id> file whose body declares another Profile_ID is INPUT_UNREADABLE, PROFILE_ID_MISMATCH. With searchList, a list still being imported answers 503 LIST_CHANGING with Retry-After; the same request can be sent again. The Case information and subject files stay required. One Case per alert (trigger event and subject): repeating the same triggerEventId and subjectRef returns the existing Case with 200. Returns the Case summary with links to its hits and its full revision. Example: GC-03 gives result REVIEW with one hit, DJ:90000031, identityDecision PROBABLE_MATCH.",
         "operationId": "createCase",
         "requestBody": {
           "content": {
@@ -158,6 +158,12 @@
                     "items": {
                       "type": "string"
                     }
+                  },
+                  "searchList": {
+                    "type": [
+                      "null",
+                      "boolean"
+                    ]
                   }
                 }
               }
@@ -191,6 +197,10 @@
                     "items": {
                       "type": "string"
                     }
+                  },
+                  "searchList": {
+                    "type": "boolean",
+                    "default": false
                   }
                 }
               }
@@ -335,7 +345,7 @@
           "Cases"
         ],
         "summary": "Run a new analysis revision with updated input files; returns the Case summary",
-        "description": "Send the full set of export files again, as multipart, as for POST /api/cases, when the bank files of an existing Case changed, with pageIds again for every received page the revision is to use: a page is read as it is stored now, so a page fetched again since the last revision is used only here. A changed list Profile needs no call: POST /api/profiles/import queues that re-analysis, which keeps the pages of the latest input as they were. A revision that is not complete does not replace the effective result.",
+        "description": "Send the full set of export files again, as multipart, as for POST /api/cases, when the bank files of an existing Case changed, with pageIds again for every received page the revision is to use: a page is read as it is stored now, so a page fetched again since the last revision is used only here. searchList=true searches the list database again as it is now, as for POST /api/cases; without it the revision has no list search; a list still being imported answers 503 LIST_CHANGING with Retry-After. A changed list Profile needs no call: POST /api/profiles/import queues that re-analysis, which keeps the pages and the list search of the latest input as they were. A revision that is not complete does not replace the effective result.",
         "operationId": "reanalyzeCase",
         "parameters": [
           {
@@ -371,6 +381,12 @@
                     "items": {
                       "type": "string"
                     }
+                  },
+                  "searchList": {
+                    "type": [
+                      "null",
+                      "boolean"
+                    ]
                   }
                 }
               }
@@ -607,7 +623,7 @@
         "tags": [
           "Cases"
         ],
-        "summary": "A Case's candidate Profiles: source=table (CONTROLLED_SET, its own candidate table, the default) or source=previous (PREVIOUS_LINK, the Profiles of its latest input)",
+        "summary": "A Case's candidate Profiles: source=table (CONTROLLED_SET, its own candidate table, the default), source=previous (PREVIOUS_LINK, the Profiles of its latest input) or source=search (INDEX_SEARCH, the list search kept with its latest input; empty when it asked for none)",
         "description": "The Profiles a Case was screened against. truncated marks a list cut by top.",
         "operationId": "listCaseCandidates",
         "parameters": [
@@ -803,7 +819,7 @@
           "Batches"
         ],
         "summary": "Queue many Cases for analysis",
-        "description": "Each item has subjectRef, triggerEventId and files (file name → text content) and optional pageIds, the same inputs as POST /api/cases; each named page is taken as stored at submission (PAGE_NOT_READY 409 while one is PENDING, PAGE_UNUSABLE 400 for an unknown, REFUSED or FAILED one, for the whole batch). Items already queued under the same triggerEventId and subjectRef are listed as duplicates and not queued again. Returns 202 with batchId; progress is at GET /api/batches/{batchId}.",
+        "description": "Each item has subjectRef, triggerEventId and files (file name → text content) and optional pageIds and searchList, the same inputs as POST /api/cases; the list search runs at submission, and each named page is taken as stored at submission (PAGE_NOT_READY 409 while one is PENDING, PAGE_UNUSABLE 400 for an unknown, REFUSED or FAILED one, for the whole batch). A searchList item carrying a 名單資料_<id> or 新聞資訊_<id> file whose id is no row of its candidate table refuses the whole batch with 400 INPUT_UNREADABLE (NOT_IN_CASE_TABLE); a list still being imported answers 503 LIST_CHANGING with Retry-After. Items already queued under the same triggerEventId and subjectRef are listed as duplicates and not queued again. Returns 202 with batchId; progress is at GET /api/batches/{batchId}.",
         "operationId": "submitBatch",
         "requestBody": {
           "content": {
@@ -981,7 +997,7 @@
           "Profiles"
         ],
         "summary": "Search the list database by name (INDEX_SEARCH)",
-        "description": "Counted by Profile, not alias row; exact alias matches come first and are never cut. The score ranks candidates only; it is never an identity probability.",
+        "description": "Counted by Profile, not alias row; exact alias matches come first, then whole-name reading matches, and neither is cut. The score ranks candidates only; it is never an identity probability. A list still being imported answers 503 LIST_CHANGING with Retry-After.",
         "operationId": "searchProfiles",
         "parameters": [
           {
@@ -1305,6 +1321,16 @@
               "$ref": "#/components/schemas/PageUse"
             },
             "description": "分析所用的收到網頁與其內文版本；網頁固定在案件輸入檔中，重新分析讀同一版本；沒有網頁時省略"
+          },
+          "nameFrequency": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/NameFrequencyUse"
+            },
+            "description": "姓名與出生日期直接相符所用的各國姓名統計與當時生效的設定值；此欄位加入前的 revision 為 null"
           }
         }
       },
@@ -1528,6 +1554,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "searchList": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -1638,7 +1668,7 @@
             "items": {
               "type": "string"
             },
-            "description": "缺名單資料而無法評估的名單鍵；有任何一筆時 revision 不完整"
+            "description": "缺名單資料，或名單搜尋超過 100 筆上限，而無法評估的名單鍵；有任何一筆時 revision 不完整"
           },
           "importedDecisions": {
             "type": "array",
@@ -1656,6 +1686,16 @@
               "$ref": "#/components/schemas/PageScreening"
             },
             "description": "分析所用的收到網頁：每頁每個人與受檢對象姓名的比對，候選人與非候選人都列出；沒有網頁時省略"
+          },
+          "retrieved": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RetrievedProfile"
+            },
+            "description": "名單搜尋（searchList）找到的候選名單與途徑；案件未要求搜尋時省略"
           },
           "schemaVersion": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
@@ -1721,7 +1761,7 @@
             "items": {
               "type": "string"
             },
-            "description": "缺名單資料而無法評估的名單鍵"
+            "description": "缺名單資料，或名單搜尋超過 100 筆上限，而無法評估的名單鍵"
           },
           "importedDecisions": {
             "type": "array",
@@ -1942,7 +1982,7 @@
             "items": {
               "type": "string"
             },
-            "description": "缺名單資料而無法評估的名單鍵"
+            "description": "缺名單資料，或名單搜尋超過 100 筆上限，而無法評估的名單鍵"
           },
           "revision": {
             "type": [
@@ -2663,7 +2703,7 @@
               "integer",
               "string"
             ],
-            "description": "疑似名單表中合併為此 hit 的列數；收到網頁的人物（WEB:）為 0",
+            "description": "疑似名單表中合併為此 hit 的列數；收到網頁的人物（WEB:）與只由名單搜尋找到的名單為 0",
             "format": "int32"
           },
           "conditions": {
@@ -2825,7 +2865,7 @@
             "items": {
               "$ref": "#/components/schemas/EvidenceLine"
             },
-            "description": "決定性證據，最多 3 筆：直接證件相符為證件；第三階段第 2～5 列為依強度排序的支持；其他情況為細節代碼列在理由碼中的衝突，依理由碼順序"
+            "description": "決定性證據，最多 3 筆：直接證件相符為證件；姓名與出生日期直接相符為出生日期；第三階段第 2～5 列為依強度排序的支持；其他情況為細節代碼列在理由碼中的衝突，依理由碼順序"
           },
           "evidenceNote": {
             "type": [
@@ -3189,6 +3229,43 @@
             "items": {
               "$ref": "#/components/schemas/MergeEdge"
             }
+          }
+        }
+      },
+      "NameFrequencyUse": {
+        "required": [
+          "country",
+          "source",
+          "dependenceFactor",
+          "maxNamesakes"
+        ],
+        "type": "object",
+        "properties": {
+          "country": {
+            "type": "string",
+            "description": "國家（ISO 3166-1 alpha-2）"
+          },
+          "source": {
+            "type": "string",
+            "description": "姓名統計資料檔"
+          },
+          "dependenceFactor": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "姓與名不獨立的倍數（NameFrequency:<國家>:DependenceFactor）",
+            "format": "double"
+          },
+          "maxNamesakes": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "估計同名同姓人數上限（整數），超過即為常見姓名（NameFrequency:<國家>:MaxNamesakes）",
+            "format": "int32"
           }
         }
       },
@@ -4758,6 +4835,37 @@
           }
         }
       },
+      "RetrievedProfile": {
+        "required": [
+          "profileId",
+          "profileKey",
+          "matchedName",
+          "route"
+        ],
+        "type": "object",
+        "properties": {
+          "profileId": {
+            "type": "string",
+            "description": "名單編號（不含 DJ: 前綴）"
+          },
+          "profileKey": {
+            "type": "string",
+            "description": "名單鍵（DJ:<名單編號>）"
+          },
+          "matchedName": {
+            "type": "string",
+            "description": "找到此名單的姓名（DOCUMENT 時為名單的第一個姓名）"
+          },
+          "route": {
+            "type": "string",
+            "description": "找到的途徑：DOCUMENT（同一可比對證件）、EXACT_ALIAS（姓名鍵相同）或 READING（整個姓名讀音相同）"
+          },
+          "mode": {
+            "description": "檢索方式：INDEX_SEARCH（系統搜尋名單資料庫）",
+            "$ref": "#/components/schemas/RetrievalMode"
+          }
+        }
+      },
       "ReviewPriority": {
         "enum": [
           "HIGH",
@@ -5196,7 +5304,7 @@
                 "type": "null"
               },
               {
-                "description": "名單的英文附註（Watchlist ProfileNotes），依原文保存並依標籤分段；只讀其中名單人物事件的日期，作身分的年齡提示（AGE_IMPLAUSIBLE_AT_DOCUMENT），以及為名單人物所載的出生日期，作記錄的衝突（NOTES_BIRTH_DATE_CONFLICT）；兩者都不自動判定，其餘不參與判斷。沒有附註時為 null",
+                "description": "名單的英文附註（Watchlist ProfileNotes），依原文保存並依標籤分段；只讀其中名單人物事件的日期，作身分的年齡提示（AGE_IMPLAUSIBLE_AT_DOCUMENT，不自動判定），以及為名單人物所載的出生日期，作硬衝突（NOTES_BIRTH_DATE_CONFLICT，相差逾 2 年時排除身分）；其餘不參與判斷。沒有附註時為 null",
                 "$ref": "#/components/schemas/ProfileNotes"
               }
             ]
@@ -5343,7 +5451,7 @@
               "integer",
               "string"
             ],
-            "description": "假設成立時的第三階段列號；完整出生日期衝突與身分證字號不符是第一階段硬衝突、證件直接相符（MATCH）不經第三階段，皆為 null",
+            "description": "假設成立時的第三階段列號；完整出生日期衝突與身分證字號不符是第一階段硬衝突、證件直接相符與姓名與出生日期直接相符（MATCH）不經第三階段，皆為 null",
             "format": "int32"
           },
           "decision": {

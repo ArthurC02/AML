@@ -1,0 +1,757 @@
+{
+  "metricOrder": [
+    "trueMatches",
+    "wrongMatches",
+    "wrongNoMatches",
+    "reviewsPerCase",
+    "083CeilingDenominator",
+    "083AttainableMatches"
+  ],
+  "models": {
+    "third": {
+      "experiment": "third",
+      "mode": "fit",
+      "parameterSha256": "6f08000ad371913552710b50031b9d8159916d2f61f62fc91b3a0ac80a86d85c/920a66ff4b7b6d1b8caa2276710b98de9467c718ac7d6279c8e72af49c6f7719",
+      "dependence": 5,
+      "seed": 20261202,
+      "density": "population",
+      "cases": 10000,
+      "requestedProfiles": 50000,
+      "selectedFloors": [0.01, 0.01]
+    },
+    "fourth": {
+      "experiment": "fourth",
+      "mode": "fit",
+      "parameterSha256": "6f08000ad371913552710b50031b9d8159916d2f61f62fc91b3a0ac80a86d85c/920a66ff4b7b6d1b8caa2276710b98de9467c718ac7d6279c8e72af49c6f7719",
+      "dependence": 5,
+      "seed": 20261202,
+      "density": "population",
+      "cases": 10000,
+      "requestedProfiles": 50000,
+      "lowerFloor": 0.001,
+      "selected": "one",
+      "selectedUpper": 0.01
+    }
+  },
+  "worlds": {
+    "reg": {
+      "third/0.1": {
+        "corrected": [1136, 6, 10, 16.3335, 5222, 1800],
+        "wrongMatchByKind": {
+          "same-name-stranger": 3,
+          "twins-near-name": 1,
+          "namesakes-same-birthday": 2
+        },
+        "change": [-105, -9, 10, -1.5735, 9, 0],
+        "wrongMatchChangeByKind": {
+          "namesakes-same-birthday": -1,
+          "same-name-stranger": 3,
+          "twins-near-name": -11
+        }
+      },
+      "third/0.01": {
+        "corrected": [760, 0, 10, 16.3717, 5222, 1257],
+        "wrongMatchByKind": {},
+        "change": [-78, -13, 10, -1.5758, 9, -29],
+        "wrongMatchChangeByKind": {
+          "namesakes-same-birthday": -1,
+          "twins-near-name": -12
+        }
+      },
+      "fourth/0.1": {
+        "corrected": [970, 5, 6, 16.3713],
+        "wrongMatchByKind": {
+          "same-name-stranger": 3,
+          "namesakes-same-birthday": 2
+        },
+        "change": [-29, 2, 6, -1.5528],
+        "wrongMatchChangeByKind": {
+          "namesakes-same-birthday": -1,
+          "same-name-stranger": 3
+        }
+      },
+      "fourth/0.01": {
+        "corrected": [665, 0, 6, 16.4023],
+        "wrongMatchByKind": {},
+        "change": [-26, -1, 6, -1.5528],
+        "wrongMatchChangeByKind": {
+          "namesakes-same-birthday": -1
+        }
+      }
+    },
+    "small": {
+      "third/0.1": {
+        "corrected": [1136, 5, 10, 8.2508, 5225, 1800],
+        "wrongMatchByKind": {
+          "same-name-stranger": 2,
+          "twins-near-name": 1,
+          "namesakes-same-birthday": 2
+        },
+        "change": [-107, -9, -2, 1.7157, -5, -3],
+        "wrongMatchChangeByKind": {
+          "same-name-stranger": 2,
+          "twins-near-name": -11
+        }
+      },
+      "third/0.01": {
+        "corrected": [760, 0, 10, 8.2889, 5225, 1257],
+        "wrongMatchByKind": {},
+        "change": [-80, -13, -2, 1.7134, -5, -32],
+        "wrongMatchChangeByKind": {
+          "namesakes-same-birthday": -1,
+          "twins-near-name": -12
+        }
+      },
+      "fourth/0.1": {
+        "corrected": [970, 4, 8, 8.3085],
+        "wrongMatchByKind": {
+          "same-name-stranger": 2,
+          "namesakes-same-birthday": 2
+        },
+        "change": [-29, 2, 8, 1.6931],
+        "wrongMatchChangeByKind": {
+          "same-name-stranger": 2
+        }
+      },
+      "fourth/0.01": {
+        "corrected": [665, 0, 8, 8.3394],
+        "wrongMatchByKind": {},
+        "change": [-26, -1, 8, 1.6931],
+        "wrongMatchChangeByKind": {
+          "namesakes-same-birthday": -1
+        }
+      }
+    },
+    "large": {
+      "third/0.1": {
+        "corrected": [1123, 5, 6, 33.7275, 5047, 1761],
+        "wrongMatchByKind": {
+          "same-name-stranger": 2,
+          "twins-near-name": 1,
+          "namesakes-same-birthday": 2
+        },
+        "change": [-89, -12, 6, -5.3538, 134, 29],
+        "wrongMatchChangeByKind": {
+          "dropped-character": -1,
+          "dual-nationality": -1,
+          "renewed-document": -1,
+          "same-name-stranger": 2,
+          "twins-near-name": -11
+        }
+      },
+      "third/0.01": {
+        "corrected": [752, 0, 6, 33.7651, 5047, 1242],
+        "wrongMatchByKind": {},
+        "change": [-66, -14, 6, -5.3559, 134, -7],
+        "wrongMatchChangeByKind": {
+          "dropped-character": -1,
+          "namesakes-same-birthday": -1,
+          "twins-near-name": -12
+        }
+      },
+      "fourth/0.1": {
+        "corrected": [969, 4, 6, 33.6948],
+        "wrongMatchByKind": {
+          "same-name-stranger": 2,
+          "namesakes-same-birthday": 2
+        },
+        "change": [-27, 1, 6, -5.3557],
+        "wrongMatchChangeByKind": {
+          "dropped-character": -1,
+          "same-name-stranger": 2
+        }
+      },
+      "fourth/0.01": {
+        "corrected": [665, 0, 6, 33.7256],
+        "wrongMatchByKind": {},
+        "change": [-25, -2, 6, -5.3556],
+        "wrongMatchChangeByKind": {
+          "dropped-character": -1,
+          "namesakes-same-birthday": -1
+        }
+      }
+    },
+    "fresh": {
+      "third/0.1": {
+        "corrected": [1155, 13, 7, 16.0809, 5216, 1835],
+        "wrongMatchByKind": {
+          "same-name-stranger": 1,
+          "namesakes-same-birthday": 4,
+          "twins-near-name": 4,
+          "competing-profiles": 2,
+          "merged-profile": 2
+        },
+        "change": [-116, -1, 7, -2.1176, 1, 6],
+        "wrongMatchChangeByKind": {
+          "competing-profiles": 2,
+          "merged-profile": 2,
+          "namesakes-same-birthday": 3,
+          "twins-near-name": -8
+        }
+      },
+      "third/0.01": {
+        "corrected": [777, 8, 7, 16.1192, 5216, 1288],
+        "wrongMatchByKind": {
+          "namesakes-same-birthday": 3,
+          "twins-near-name": 2,
+          "competing-profiles": 2,
+          "merged-profile": 1
+        },
+        "change": [-77, -5, 7, -2.1211, 1, 14],
+        "wrongMatchChangeByKind": {
+          "competing-profiles": 2,
+          "merged-profile": 1,
+          "namesakes-same-birthday": 2,
+          "twins-near-name": -10
+        }
+      },
+      "fourth/0.1": {
+        "corrected": [974, 9, 5, 16.1082],
+        "wrongMatchByKind": {
+          "same-name-stranger": 1,
+          "namesakes-same-birthday": 4,
+          "competing-profiles": 2,
+          "merged-profile": 2
+        },
+        "change": [-76, 7, 5, -2.1086],
+        "wrongMatchChangeByKind": {
+          "competing-profiles": 2,
+          "merged-profile": 2,
+          "namesakes-same-birthday": 3
+        }
+      },
+      "fourth/0.01": {
+        "corrected": [674, 6, 5, 16.1385],
+        "wrongMatchByKind": {
+          "namesakes-same-birthday": 3,
+          "competing-profiles": 2,
+          "merged-profile": 1
+        },
+        "change": [-41, 5, 5, -2.1119],
+        "wrongMatchChangeByKind": {
+          "competing-profiles": 2,
+          "merged-profile": 1,
+          "namesakes-same-birthday": 2
+        }
+      }
+    },
+    "double": {
+      "third/0.1": {
+        "corrected": [1047, 8, 7, 16.5007, 5219, 2037],
+        "wrongMatchByKind": {
+          "same-name-stranger": 1,
+          "namesakes-same-birthday": 3,
+          "twins-near-name": 3,
+          "competing-profiles": 1
+        },
+        "change": [-165, -5, 7, -1.1782, 14, 85],
+        "wrongMatchChangeByKind": {
+          "competing-profiles": 1,
+          "namesakes-same-birthday": 3,
+          "twins-near-name": -9
+        }
+      },
+      "third/0.01": {
+        "corrected": [670, 3, 7, 16.5389, 5219, 1374],
+        "wrongMatchByKind": {
+          "twins-near-name": 2,
+          "competing-profiles": 1
+        },
+        "change": [-154, -9, 7, -1.1789, 14, 5],
+        "wrongMatchChangeByKind": {
+          "competing-profiles": 1,
+          "twins-near-name": -10
+        }
+      },
+      "fourth/0.1": {
+        "corrected": [744, 5, 7, 16.5372],
+        "wrongMatchByKind": {
+          "same-name-stranger": 1,
+          "namesakes-same-birthday": 3,
+          "competing-profiles": 1
+        },
+        "change": [-131, 4, 7, -1.1659],
+        "wrongMatchChangeByKind": {
+          "competing-profiles": 1,
+          "namesakes-same-birthday": 3
+        }
+      },
+      "fourth/0.01": {
+        "corrected": [504, 1, 7, 16.5616],
+        "wrongMatchByKind": {
+          "competing-profiles": 1
+        },
+        "change": [-139, 1, 7, -1.1648],
+        "wrongMatchChangeByKind": {
+          "competing-profiles": 1
+        }
+      }
+    },
+    "half": {
+      "third/0.1": {
+        "corrected": [1213, 11, 7, 15.9264, 5224, 1749],
+        "wrongMatchByKind": {
+          "same-name-stranger": 2,
+          "twins-near-name": 6,
+          "competing-profiles": 3
+        },
+        "change": [-65, -3, 7, -2.2818, -2, 7],
+        "wrongMatchChangeByKind": {
+          "competing-profiles": 3,
+          "merged-profile": -1,
+          "namesakes-same-birthday": -1,
+          "same-name-stranger": 2,
+          "twins-near-name": -6
+        }
+      },
+      "third/0.01": {
+        "corrected": [816, 7, 7, 15.9665, 5224, 1229],
+        "wrongMatchByKind": {
+          "twins-near-name": 4,
+          "competing-profiles": 3
+        },
+        "change": [-23, -7, 7, -2.2856, -2, 11],
+        "wrongMatchChangeByKind": {
+          "competing-profiles": 3,
+          "merged-profile": -1,
+          "namesakes-same-birthday": -1,
+          "twins-near-name": -8
+        }
+      },
+      "fourth/0.1": {
+        "corrected": [1099, 5, 6, 15.9442],
+        "wrongMatchByKind": {
+          "same-name-stranger": 2,
+          "competing-profiles": 3
+        },
+        "change": [-8, 3, 6, -2.2765],
+        "wrongMatchChangeByKind": {
+          "competing-profiles": 3,
+          "merged-profile": -1,
+          "namesakes-same-birthday": -1,
+          "same-name-stranger": 2
+        }
+      },
+      "fourth/0.01": {
+        "corrected": [756, 3, 6, 15.9787],
+        "wrongMatchByKind": {
+          "competing-profiles": 3
+        },
+        "change": [13, 1, 6, -2.2784],
+        "wrongMatchChangeByKind": {
+          "competing-profiles": 3,
+          "merged-profile": -1,
+          "namesakes-same-birthday": -1
+        }
+      }
+    },
+    "shift": {
+      "third/0.1": {
+        "corrected": [1280, 7, 10, 16.151, 5222, 1990],
+        "wrongMatchByKind": {
+          "same-name-stranger": 1,
+          "dual-nationality": 1,
+          "roc-conversion": 1,
+          "twins-near-name": 2,
+          "competing-profiles": 1,
+          "merged-profile": 1
+        },
+        "change": [-76, -14, 10, -0.1373, -4, 77],
+        "wrongMatchChangeByKind": {
+          "competing-profiles": 1,
+          "dropped-character": -2,
+          "dual-nationality": 1,
+          "family-household": -1,
+          "merged-profile": 1,
+          "namesakes-same-birthday": -1,
+          "near-name-stranger": -2,
+          "roc-conversion": 1,
+          "same-name-stranger": -1,
+          "twins-near-name": -10,
+          "variant-character": -1
+        }
+      },
+      "third/0.01": {
+        "corrected": [908, 2, 10, 16.1887, 5222, 1549],
+        "wrongMatchByKind": {
+          "twins-near-name": 1,
+          "competing-profiles": 1
+        },
+        "change": [-2, -10, 10, -0.1451, -4, 166],
+        "wrongMatchChangeByKind": {
+          "competing-profiles": 1,
+          "twins-near-name": -11
+        }
+      },
+      "fourth/0.1": {
+        "corrected": [1086, 3, 7, 16.1877],
+        "wrongMatchByKind": {
+          "same-name-stranger": 1,
+          "competing-profiles": 1,
+          "merged-profile": 1
+        },
+        "change": [-7, -1, 7, -0.1186],
+        "wrongMatchChangeByKind": {
+          "competing-profiles": 1,
+          "merged-profile": 1,
+          "namesakes-same-birthday": -1,
+          "near-name-stranger": -1,
+          "same-name-stranger": -1
+        }
+      },
+      "fourth/0.01": {
+        "corrected": [806, 1, 7, 16.2159],
+        "wrongMatchByKind": {
+          "competing-profiles": 1
+        },
+        "change": [48, 1, 7, -0.1243],
+        "wrongMatchChangeByKind": {
+          "competing-profiles": 1
+        }
+      }
+    },
+    "crowded": {
+      "third/0.1": {
+        "corrected": [1148, 50, 0, 42.6508, 4383, 1733],
+        "wrongMatchByKind": {
+          "same-name-stranger": 15,
+          "same-record": 6,
+          "near-name-stranger": 1,
+          "name-order": 1,
+          "birth-year-only": 2,
+          "former-name-only": 2,
+          "gender-missing": 2,
+          "address-move": 5,
+          "nationality-change": 1,
+          "dual-nationality": 1,
+          "day-month-swap": 1,
+          "twins-near-name": 12,
+          "namesakes-same-birthday": 1
+        },
+        "change": [101, 34, 0, -0.0096, 0, 237],
+        "wrongMatchChangeByKind": {
+          "address-move": 5,
+          "birth-year-only": 2,
+          "day-month-swap": 1,
+          "dual-nationality": 1,
+          "former-name-only": 2,
+          "gender-missing": 2,
+          "name-order": 1,
+          "nationality-change": 1,
+          "near-name-stranger": -1,
+          "same-name-stranger": 15,
+          "same-record": 6,
+          "shape-typo": -1
+        }
+      },
+      "third/0.01": {
+        "corrected": [810, 19, 0, 42.6877, 4383, 1231],
+        "wrongMatchByKind": {
+          "same-name-stranger": 4,
+          "same-record": 1,
+          "birth-year-only": 1,
+          "address-move": 1,
+          "twins-near-name": 12
+        },
+        "change": [84, 7, 0, -0.0052, 0, 139],
+        "wrongMatchChangeByKind": {
+          "address-move": 1,
+          "birth-year-only": 1,
+          "same-name-stranger": 4,
+          "same-record": 1
+        }
+      },
+      "fourth/0.1": {
+        "corrected": [994, 37, 0, 42.6215],
+        "wrongMatchByKind": {
+          "same-name-stranger": 15,
+          "same-record": 6,
+          "name-order": 1,
+          "birth-year-only": 2,
+          "former-name-only": 2,
+          "gender-missing": 2,
+          "address-move": 5,
+          "nationality-change": 1,
+          "dual-nationality": 1,
+          "day-month-swap": 1,
+          "namesakes-same-birthday": 1
+        },
+        "change": [129, 36, 0, -0.0167],
+        "wrongMatchChangeByKind": {
+          "address-move": 5,
+          "birth-year-only": 2,
+          "day-month-swap": 1,
+          "dual-nationality": 1,
+          "former-name-only": 2,
+          "gender-missing": 2,
+          "name-order": 1,
+          "nationality-change": 1,
+          "same-name-stranger": 15,
+          "same-record": 6
+        }
+      },
+      "fourth/0.01": {
+        "corrected": [713, 7, 0, 42.6526],
+        "wrongMatchByKind": {
+          "same-name-stranger": 4,
+          "same-record": 1,
+          "birth-year-only": 1,
+          "address-move": 1
+        },
+        "change": [96, 7, 0, -0.0105],
+        "wrongMatchChangeByKind": {
+          "address-move": 1,
+          "birth-year-only": 1,
+          "same-name-stranger": 4,
+          "same-record": 1
+        }
+      }
+    },
+    "ofac": {
+      "third/0.1": {
+        "corrected": [182, 0, 0, 0.723744292237443, 939, 182],
+        "wrongMatchByKind": {},
+        "change": [-161, 0, -4, 0.191781, 0, -161],
+        "wrongMatchChangeByKind": {}
+      },
+      "third/0.01": {
+        "corrected": [182, 0, 0, 0.723744292237443, 939, 182],
+        "wrongMatchByKind": {},
+        "change": [0, 0, -4, 0.069254, 0, 0],
+        "wrongMatchChangeByKind": {}
+      },
+      "fourth/0.1": {
+        "corrected": [182, 0, 10, 0.7945205479452054],
+        "wrongMatchByKind": {},
+        "change": [-10, 0, -4, 0.018265],
+        "wrongMatchChangeByKind": {}
+      },
+      "fourth/0.01": {
+        "corrected": [182, 0, 10, 0.7945205479452054],
+        "wrongMatchByKind": {},
+        "change": [0, 0, -4, 0.010654],
+        "wrongMatchChangeByKind": {}
+      }
+    },
+    "tw-cec": {
+      "third/0.1": {
+        "corrected": [288, 0, 0, 1.6468965517241378, 422, 397],
+        "wrongMatchByKind": {}
+      },
+      "third/0.01": {
+        "corrected": [37, 0, 0, 1.993103448275862, 422, 186],
+        "wrongMatchByKind": {}
+      },
+      "fourth/0.1": {
+        "corrected": [100, 0, 0, 2.0965517241379312],
+        "wrongMatchByKind": {}
+      },
+      "fourth/0.01": {
+        "corrected": [37, 0, 0, 2.183448275862069],
+        "wrongMatchByKind": {}
+      }
+    }
+  },
+  "publishedAndExpectedHoldersByRank": [
+    [1, 5744, 5744.0],
+    [2, 4401, 4401],
+    [3, 4021, 4021],
+    [4, 3747, 3747.0],
+    [5, 3524, 3524.0],
+    [6, 3491, 3491],
+    [7, 3235, 3235],
+    [8, 3121, 3121.0],
+    [9, 3103, 3103],
+    [10, 2921, 2921],
+    [11, 2903, 2903.0],
+    [12, 2890, 2890],
+    [13, 2801, 2801],
+    [14, 2751, 2751],
+    [15, 2687, 2687],
+    [16, 2632, 2632],
+    [17, 2514, 2514],
+    [18, 2493, 2493],
+    [19, 2469, 2469],
+    [20, 2383, 2383],
+    [21, 2375, 2375],
+    [22, 2353, 2353],
+    [23, 2336, 2336],
+    [24, 2278, 2278],
+    [25, 2252, 2252],
+    [26, 2249, 2249],
+    [27, 2196, 2196],
+    [28, 2175, 2175],
+    [29, 2150, 2150],
+    [30, 2140, 2140],
+    [31, 2134, 2134],
+    [32, 2120, 2120],
+    [33, 2107, 2107],
+    [34, 2097, 2097],
+    [35, 2078, 2078],
+    [36, 2048, 2048],
+    [37, 2047, 2047],
+    [38, 2040, 2040],
+    [39, 2006, 2006.0],
+    [40, 1991, 1991],
+    [41, 1988, 1988],
+    [42, 1971, 1971.0],
+    [43, 1955, 1955.0],
+    [44, 1937, 1937],
+    [45, 1933, 1933],
+    [46, 1890, 1890.0],
+    [47, 1882, 1882.0],
+    [48, 1879, 1879],
+    [49, 1877, 1877],
+    [50, 1825, 1825],
+    [51, 1809, 1809],
+    [52, 1807, 1807],
+    [53, 1805, 1805],
+    [54, 1782, 1782],
+    [55, 1775, 1775],
+    [56, 1773, 1773.0],
+    [57, 1763, 1763],
+    [58, 1740, 1740],
+    [59, 1739, 1739],
+    [60, 1723, 1723.0],
+    [61, 1710, 1710],
+    [62, 1694, 1694],
+    [63, 1689, 1689],
+    [64, 1686, 1686],
+    [65, 1685, 1685],
+    [66, 1683, 1683],
+    [67, 1678, 1678],
+    [68, 1678, 1678],
+    [69, 1675, 1675],
+    [70, 1662, 1662],
+    [71, 1653, 1653.0],
+    [72, 1651, 1651],
+    [73, 1647, 1647],
+    [74, 1643, 1643],
+    [75, 1641, 1641.0],
+    [76, 1630, 1630.0],
+    [77, 1628, 1628],
+    [78, 1590, 1590],
+    [79, 1583, 1583.0],
+    [80, 1579, 1579.0],
+    [81, 1578, 1578],
+    [82, 1575, 1575],
+    [83, 1573, 1573],
+    [84, 1567, 1567],
+    [85, 1556, 1556.0],
+    [86, 1552, 1552.0],
+    [87, 1544, 1544],
+    [88, 1535, 1535],
+    [89, 1529, 1529.0],
+    [90, 1529, 1529.0],
+    [91, 1513, 1513],
+    [92, 1505, 1505],
+    [93, 1503, 1503],
+    [94, 1499, 1499],
+    [95, 1486, 1486.0],
+    [96, 1474, 1474],
+    [97, 1461, 1461],
+    [98, 1461, 1461],
+    [99, 1459, 1459.0],
+    [100, 1453, 1453],
+    [101, 1452, 1452.0],
+    [102, 1438, 1438],
+    [103, 1426, 1426],
+    [104, 1424, 1424],
+    [105, 1424, 1424],
+    [106, 1422, 1422],
+    [107, 1418, 1418],
+    [108, 1417, 1417],
+    [109, 1411, 1411],
+    [110, 1400, 1400],
+    [111, 1398, 1398],
+    [112, 1393, 1393],
+    [113, 1390, 1390],
+    [114, 1388, 1388],
+    [115, 1388, 1388],
+    [116, 1387, 1387],
+    [117, 1378, 1378],
+    [118, 1370, 1370],
+    [119, 1364, 1364],
+    [120, 1360, 1360],
+    [121, 1359, 1359],
+    [122, 1356, 1356],
+    [123, 1352, 1352],
+    [124, 1347, 1347],
+    [125, 1344, 1344],
+    [126, 1342, 1342],
+    [127, 1336, 1336],
+    [128, 1333, 1333],
+    [129, 1330, 1330],
+    [130, 1325, 1325],
+    [131, 1325, 1325],
+    [132, 1322, 1322],
+    [133, 1322, 1322],
+    [134, 1306, 1306],
+    [135, 1295, 1295],
+    [136, 1294, 1294],
+    [137, 1287, 1287],
+    [138, 1266, 1266],
+    [139, 1266, 1266],
+    [140, 1266, 1266],
+    [141, 1262, 1262],
+    [142, 1261, 1261],
+    [143, 1257, 1257],
+    [144, 1255, 1255],
+    [145, 1246, 1246],
+    [146, 1227, 1227],
+    [147, 1223, 1223],
+    [148, 1213, 1213],
+    [149, 1213, 1213],
+    [150, 1209, 1209],
+    [151, 1207, 1207],
+    [152, 1194, 1194],
+    [153, 1187, 1187],
+    [154, 1186, 1186],
+    [155, 1185, 1185],
+    [156, 1185, 1185],
+    [157, 1173, 1173],
+    [158, 1158, 1158],
+    [159, 1130, 1130],
+    [160, 1121, 1121],
+    [161, 1121, 1121],
+    [162, 1115, 1115],
+    [163, 1109, 1109],
+    [164, 1107, 1107],
+    [165, 1088, 1088],
+    [166, 1077, 1077],
+    [167, 1075, 1075],
+    [168, 1066, 1066],
+    [169, 1058, 1058],
+    [170, 1048, 1048],
+    [171, 1040, 1040],
+    [172, 1037, 1037],
+    [173, 1018, 1018],
+    [174, 1011, 1011],
+    [175, 1009, 1009],
+    [176, 1006, 1006],
+    [177, 1005, 1005.0],
+    [178, 1004, 1004],
+    [179, 998, 998],
+    [180, 996, 996],
+    [181, 994, 994],
+    [182, 989, 989],
+    [183, 985, 985],
+    [184, 975, 975],
+    [185, 969, 969],
+    [186, 959, 959],
+    [187, 952, 952],
+    [188, 951, 951],
+    [189, 945, 945.0],
+    [190, 945, 945.0],
+    [191, 934, 934],
+    [192, 931, 931.0],
+    [193, 930, 930],
+    [194, 928, 928],
+    [195, 920, 920],
+    [196, 913, 913],
+    [197, 910, 910.0],
+    [198, 909, 909],
+    [199, 908, 908.0],
+    [200, 908, 908.0]
+  ]
+}

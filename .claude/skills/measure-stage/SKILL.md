@@ -12,14 +12,14 @@ Why and what is judged: `docs/plan/model-training.md#stage-readers` (sections "W
 From the repo root (prefix shell commands as AGENTS.md says, e.g. `rtk proxy` where the host has rtk):
 
 ```bash
-dotnet run -c Release --project tools/Aml.StageEval -- <answers> <answers> out=<new folder for this change>
+dotnet run -c Release --project tools/Aml.StageEval -- <answers> out=<new folder for this change>
 ```
 
-- Locations differ per host; find them before running. `<answers>` is the folder of the deployed language model's cached answers (one `<set>.jsonl` per measured set; the doc's "Where things live" names which model and job produced them). `sets=` is the folder with the measured sets (`report/`, `court/`), `onnx=` the deployed classifier (`model.onnx`, `vocab.txt`, `labels.json`). The built-in defaults are one machine's; on another host pass all three, from the environment, the user's notes or by asking. If you cannot find them, stop and ask; never measure against guessed or partial data.
-- The tool prints the paths it uses first and exits 2 on a missing folder or file; check the printed paths before reading the table.
-- Arguments: `<answers for report sets> <answers for court sets> [--heldback] [onnx=<classifier dir>] [out=<dir>] [judgments=<dir>] [sets=<dir with report/ and court/>]`.
+- Locations differ per host; find them before running. `<answers>` is the folder of the deployed language model's cached answers (one `<set>.jsonl` per measured set; the doc's "Where things live" names which model and job produced them). `sets=` is the folder with the measured sets (`report/`, `court/`), `onnx=` the deployed classifier (`model.onnx`, `vocab.txt`, `labels.json`). Defaults use AML_TRAIN for sets and AML_STAGE_MODEL for the classifier. Pass explicit paths to override them. If you cannot find them, stop and ask; never measure against guessed or partial data.
+- Check the configured locations before running. Missing inputs return exit 2.
+- Arguments: `<answers for report sets> [answers for court sets] [--heldback] [onnx=<classifier dir>] [out=<dir>] [sets=<dir with report/ and court/>]`.
 - Measure the baseline and the change with the same answers, classifier and sets; write each to its own `out=` folder.
-- A new classifier: `onnx=<its dir>`. A new language model or prompt: its answers folder as the two positional arguments.
+- A new classifier: `onnx=<its dir>`. A new language model or prompt: pass its answers folder once when both sources use it.
 - Persons who are not suspects (officials, victims, witnesses): a separate measurement root in the same set format, holding those persons with reference stage UNKNOWN, and the language model's answers for them; pass it as `sets=`. A set without a file is skipped, so a root may hold only the report sets. Every decided person who is not RIGHT got a wrong automatic stage; the baseline is in the doc's "Persons who are not suspects".
 - Held-back check, only once the change is final and its development numbers pass: add `--heldback`. Never run it to choose between variants.
 

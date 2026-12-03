@@ -1,3 +1,4 @@
+using Aml.Core.Normalization;
 using Aml.Core.Retrieval;
 using Aml.Core.Shared;
 using Aml.Core.Subjects;
@@ -84,6 +85,25 @@ public class ProfileIndexTests
         Assert.Equal([ProfileMerge.OversizedGroup], eleven.Findings);
     }
 
+    // The merge key is the direct document match's comparison (identity-adjudication.md#profile-level-deduplication).
+    public static readonly TheoryData<string, Document, Document, string?> MergeKeys = new()
+    {
+        { "invalid Taiwan check digit", new("TW_NATIONAL_ID", "A123456780", "TW"), new("TW_NATIONAL_ID", "A123456780", "TW"), null },
+        { "ambiguous issuing country", new("PASSPORT", "P12345678", "TW") { IssuingCountryAmbiguous = true }, new("PASSPORT", "P12345678", "TW") { IssuingCountryAmbiguous = true }, null },
+        { "unrecognised jurisdiction", new("PASSPORT", "P12345678", "BVI"), new("PASSPORT", "P12345678", "BVI"), null },
+        { "type case and country spelling", new("passport", "P12345678", "Taiwan"), new("PASSPORT", "P12345678", "TW"), "PASSPORT|TW|P12345678" },
+        { "IMO number across flags", new("IMO_NUMBER", "IMO 9123456", "PA"), new("IMO_NUMBER", "9123456", "LR"), "IMO_NUMBER||9123456" },
+    };
+
+    [Theory]
+    [MemberData(nameof(MergeKeys))]
+    public void Profiles_merge_on_a_document_exactly_when_the_direct_document_match_compares_them_equal(string kind, Document a, Document b, string? key)
+    {
+        var groups = ProfileMerge.Resolve([Profile("1", ["甲"], docs: [a]), Profile("2", ["乙"], docs: [b])]).Groups;
+        Assert.Equal(key, groups.SingleOrDefault()?.Edges.Single().DocumentKey);
+        Assert.False(string.IsNullOrEmpty(kind));
+    }
+
     // ---- tiers and fusion ----
 
     [Fact]
@@ -168,16 +188,268 @@ public class ProfileIndexTests
     }
 
     [Fact]
-    public void Exact_and_ngram_hits_rank_above_a_profile_reached_only_by_reading_key()
+    public void A_profile_reached_by_reading_key_ranks_between_the_exact_tier_and_the_fused_rest()
     {
-        // The romanized alias reaches the query only through its reading key; the exact alias keeps its own tier on top.
         var index = new ProfileIndex([Profile("E", ["張文華"]), Profile("G", ["張文民"]), Profile("R", ["Chang Wen-Hua"])]);
-        // 張文民 is reached by BM25 and n-gram, each at rank 1, and fuses to 2 / (60 + 1); the reading key alone gives 1 / (60 + 1).
+        // 張文民 is reached by BM25 and n-gram, each at rank 1, and fuses to 2 / (60 + 1); the reading tier scores 1.
         var hits = index.Search("張文華");
         Assert.Equal(
-            [("DJ:E", ProfileIndex.ExactAlias, 1.0), ("DJ:G", ProfileIndex.Bm25, 2.0 / 61), ("DJ:R", ProfileIndex.Reading, 1.0 / 61)],
+            [("DJ:E", ProfileIndex.ExactAlias, 1.0), ("DJ:R", ProfileIndex.Reading, 1.0), ("DJ:G", ProfileIndex.Bm25, 2.0 / 61)],
             hits.Select(h => (h.ProfileKey, h.Route, h.Score)));
     }
+
+    // Thirty-two Profiles sharing the surname 張 / Chang with the house example, in both scripts, none reading the same.
+    private static IEnumerable<SourceProfile> SameSurnameCrowd()
+    {
+        string[] chinese = ["文成", "文強", "文民", "文德", "文明", "文宏", "偉華", "振華", "建華", "中華", "國華", "明華", "家豪", "志明", "建宏", "美玲"];
+        string[] latin = ["Wen-cheng", "Wen-chiang", "Wen-min", "Wen-te", "Wen-ming", "Wen-hung", "Wei-hua", "Chen-hua", "Chien-hua",
+            "Chung-hua", "Kuo-hua", "Ming-hua", "Chia-hao", "Chih-ming", "Chien-hung", "Mei-ling"];
+        return chinese.Select((g, i) => Profile($"C{i:D2}", ["張" + g])).Concat(latin.Select((g, i) => Profile($"L{i:D2}", ["Chang " + g])));
+    }
+
+    [Theory]
+    [InlineData("張文華", "Chang Wen-hua")] // Chinese query, list holds only the Wade-Giles name
+    [InlineData("Chang Wen-hua", "張文華")] // Wade-Giles query, list holds only the Chinese name
+    [InlineData("Zhang Wenhua", "Chang Wen-hua")] // Hanyu query, Wade-Giles list name: the name keys differ, so READING
+    public void A_whole_name_reading_match_comes_before_every_same_surname_name_however_crowded(string query, string listName)
+    {
+        var index = new ProfileIndex(SameSurnameCrowd().Append(Profile("T", [listName])));
+        var hits = index.Search(query, top: 3);
+        Assert.Equal(3, hits.Count);
+        Assert.Equal(("DJ:T", ProfileIndex.Reading, listName, 1.0), (hits[0].ProfileKey, hits[0].Route, hits[0].MatchedName, hits[0].Score));
+        Assert.All(hits.Skip(1), h => Assert.Contains(h.Route, new[] { ProfileIndex.Bm25, ProfileIndex.NGram }));
+        Assert.All(hits, h => Assert.True(h.Truncated));
+    }
+
+    [Fact]
+    public void A_profile_with_an_exact_and_a_reading_alias_appears_once_as_exact()
+    {
+        var hit = Assert.Single(new ProfileIndex([Profile("1", ["張文華", "Chang Wen-hua"])]).Search("張文華"));
+        Assert.Equal(("DJ:1", ProfileIndex.ExactAlias, "張文華"), (hit.ProfileKey, hit.Route, hit.MatchedName));
+    }
+
+    [Fact]
+    public void The_reading_tier_is_never_cut_by_top()
+    {
+        string[] homophones = ["Chang Wen-hua", "張文樺", "張聞華", "章文華", "漳文華"];
+        var index = new ProfileIndex(homophones.Select((n, i) => Profile($"{i}", [n])).Append(Profile("X", ["張文成"])));
+
+        var cut = index.Search("張文華", top: 2);
+        Assert.Equal(homophones.Order(StringComparer.Ordinal), cut.Select(h => h.MatchedName));
+        Assert.All(cut, h => Assert.Equal((ProfileIndex.Reading, true), (h.Route, h.Truncated)));
+
+        var all = index.Search("張文華", top: 10);
+        Assert.Equal(6, all.Count);
+        Assert.Equal(("DJ:X", ProfileIndex.Bm25), (all[5].ProfileKey, all[5].Route));
+        Assert.All(all, h => Assert.False(h.Truncated));
+    }
+
+    [Fact]
+    public void Several_name_forms_search_as_one_with_each_profile_once()
+    {
+        var index = new ProfileIndex(
+        [
+            Profile("A", ["David Chang"]), Profile("B", ["Chang Wen-hua"]), Profile("C", ["張文華", "David Chang"]),
+            Profile("D", ["Chang Wen-hua", "David Chang"]),
+        ]);
+        var hits = index.Search(["張文華", "DAVID CHANG"]);
+        Assert.Equal(
+            [("DJ:A", ProfileIndex.ExactAlias, "David Chang"), ("DJ:C", ProfileIndex.ExactAlias, "David Chang"),
+             ("DJ:D", ProfileIndex.ExactAlias, "David Chang"), ("DJ:B", ProfileIndex.Reading, "Chang Wen-hua")],
+            hits.Select(h => (h.ProfileKey, h.Route, h.MatchedName)));
+    }
+
+    [Fact]
+    public void Blank_name_forms_are_ignored_and_one_name_searches_as_the_single_name_overload()
+    {
+        var index = new ProfileIndex(SameSurnameCrowd().Append(Profile("T", ["Chang Wen-hua"])));
+        Assert.Empty(index.Search(["", "  ", "---"]));
+        Assert.Equal(index.Search("張文華", 5), index.Search(["", "張文華"], 5));
+    }
+
+    [Fact]
+    public void A_name_without_reading_keys_still_returns_its_exact_and_fused_results()
+    {
+        const string unread = "張華"; // a bank-defined character has no reading
+        Assert.Empty(Aml.Core.Normalization.Romanization.ReadingKeys(unread));
+        var hits = new ProfileIndex([Profile("X", [unread]), Profile("Y", ["張明"])]).Search(unread);
+        Assert.Equal([("DJ:X", ProfileIndex.ExactAlias), ("DJ:Y", ProfileIndex.Bm25)], hits.Select(h => (h.ProfileKey, h.Route)));
+    }
+
+    // ---- a Case's candidates ----
+
+    private static ProfileIndex CandidateIndex() => new(
+    [
+        Profile("D", ["Chang Wen-hua"], docs: [Id]), // by document and by reading: once, as DOCUMENT
+        Profile("G", ["張文民"], docs: [Id]), // one character off: a candidate only by its document
+        Profile("E", ["張文華"]),
+        Profile("R", ["章文華"]), // same reading, other characters: a Han homophone, kept for recall
+        Profile("F", ["張文成"]), // one character off, no document: fused only, never a candidate
+    ]);
+
+    [Fact]
+    public void A_cases_candidates_are_the_document_then_exact_then_reading_matches_each_once_and_never_the_fused_rest()
+    {
+        var hits = CandidateIndex().Candidates(["張文華"], [new Document("TW_NATIONAL_ID", "A123456789")]);
+        Assert.Equal(
+            [("DJ:D", ProfileIndex.Document, "Chang Wen-hua"), ("DJ:G", ProfileIndex.Document, "張文民"), ("DJ:E", ProfileIndex.ExactAlias, "張文華"),
+             ("DJ:R", ProfileIndex.Reading, "章文華")],
+            hits.Select(h => (h.ProfileKey, h.Route, h.MatchedName)));
+        Assert.All(hits, h => Assert.Equal((RetrievalMode.IndexSearch, false, 1.0), (h.Mode, h.Truncated, h.Score)));
+    }
+
+    [Fact]
+    public void Without_a_document_a_cases_candidates_are_the_name_tiers_over_all_its_names()
+    {
+        var hits = CandidateIndex().Candidates(["張文華", "  "], []);
+        Assert.Equal(
+            [("DJ:E", ProfileIndex.ExactAlias), ("DJ:D", ProfileIndex.Reading), ("DJ:R", ProfileIndex.Reading)],
+            hits.Select(h => (h.ProfileKey, h.Route)));
+        Assert.Empty(CandidateIndex().Candidates([], []));
+    }
+
+    // Every name the comparison rates EXACT or ROMANIZATION_VARIANT is a candidate (identity-adjudication.md#the-list-search-of-a-case).
+    [Theory]
+    [InlineData("Maria Jose Garcia Lopez", "Garcia Lopez, Maria Jose", ProfileIndex.ExactAlias)] // name order of four words
+    [InlineData("WENHUACHANG", "Chang Wen-hua", ProfileIndex.ExactAlias)] // one token: EXACT with the surname moved on the list side
+    [InlineData("朱志傑", "Chih-Chieh Chu", ProfileIndex.Reading)] // both word orders kept past 16 keys
+    [InlineData("Qu Quan Zhuan", "Chuan Chuan Chu", ProfileIndex.Reading)] // 4 × 4 × 4 readings
+    [InlineData("SHAN HUOZHUO", "單和著", ProfileIndex.Reading)] // a polyphone-rich Chinese name
+    public void A_name_the_comparison_accepts_is_a_candidate(string searched, string listed, string route)
+    {
+        var hit = Assert.Single(new ProfileIndex([Profile("1", [listed]), Profile("2", ["林美玲"])]).Candidates([searched], []));
+        Assert.Equal(("DJ:1", route), (hit.ProfileKey, hit.Route));
+    }
+
+    [Theory]
+    [InlineData("Maria Jose Garcia Lopez", "Garcia Lopez, Maria Jose")]
+    [InlineData("WENHUACHANG", "Chang Wen-hua")]
+    [InlineData("Qu Quan Zhuan", "Chuan Chuan Chu")]
+    [InlineData("Zhang Wenhua", "Chang Wen-hua")]
+    [InlineData("Chih-Chieh Chu", "Zhu Zhijie")]
+    public void Each_accepted_pair_of_the_rows_is_exact_or_a_romanization_variant_by_the_comparison(string searched, string listed)
+    {
+        var (status, detail) = NameComparison.CompareNames([searched], [listed]);
+        Assert.True(status == ComparisonStatus.Exact || (status, detail) == (ComparisonStatus.Partial, Findings.RomanizationVariant), $"{status} {detail}");
+        Assert.Single(new ProfileIndex([Profile("1", [listed])]).Candidates([searched], []));
+    }
+
+    // Across scripts the comparison never accepts a pair, so the search owes it nothing there (the reading tier is extra).
+    [Theory]
+    [InlineData("Chi-Wei Chang", "張池偉")]
+    [InlineData("WENHUACHANG", "張文華")]
+    public void A_romanized_name_against_chinese_characters_is_not_comparable_by_the_comparison(string searched, string listed) =>
+        Assert.Equal((ComparisonStatus.Partial, NameComparison.NotComparableCrossScript), NameComparison.CompareNames([searched], [listed]));
+
+    [Theory]
+    [InlineData("張○華")]
+    [InlineData("張?華")]
+    [InlineData("張O華")]
+    public void A_masked_name_enters_neither_tier_on_either_side(string masked)
+    {
+        var index = new ProfileIndex([Profile("1", ["張文華"]), Profile("2", ["張華"]), Profile("3", [masked])]);
+        Assert.Empty(index.Candidates([masked], []));
+        Assert.DoesNotContain(index.Candidates(["張華"], []), h => h.ProfileKey == "DJ:3");
+        Assert.DoesNotContain(index.Search(masked), h => h.Route is ProfileIndex.ExactAlias or ProfileIndex.Reading);
+    }
+
+    [Theory]
+    [InlineData("Chang Wen○", "Zhang Wen")]
+    [InlineData("Zhang Wen", "Chang Wen○")]
+    public void A_masked_latin_name_has_no_reading_match_on_either_side(string searched, string listed)
+    {
+        var index = new ProfileIndex([Profile("1", [listed])]);
+        Assert.DoesNotContain(index.Search(searched), h => h.Route is ProfileIndex.ExactAlias or ProfileIndex.Reading);
+        Assert.Empty(index.Candidates([searched], []));
+    }
+
+    // Masks are read on the letters as written: an accented O or X beside an ideograph is a letter, not a mask.
+    [Theory]
+    [InlineData("張Ó華")]
+    [InlineData("陳Ô")]
+    [InlineData("林Ö")]
+    [InlineData("王Õ文")]
+    [InlineData("李Ō明")]
+    public void A_name_with_an_accented_mask_letter_beside_an_ideograph_is_exact_to_itself_and_a_candidate(string name)
+    {
+        Assert.Equal(ComparisonStatus.Exact, NameComparison.CompareNames([name], [name]).Status);
+        Assert.NotEmpty(NameComparison.ExactKeys(name));
+        var hit = Assert.Single(new ProfileIndex([Profile("1", [name])]).Candidates([name], []));
+        Assert.Equal(("DJ:1", ProfileIndex.ExactAlias), (hit.ProfileKey, hit.Route));
+    }
+
+    // Han characters that read the same are a candidate the comparison does not accept: a homophone written for the right character.
+    [Fact]
+    public void A_han_homophone_the_comparison_rejects_is_still_a_candidate()
+    {
+        Assert.Equal(ComparisonStatus.Partial, NameComparison.CompareNames(["張文華"], ["章文華"]).Status);
+        var hit = Assert.Single(new ProfileIndex([Profile("1", ["章文華"])]).Candidates(["張文華"], []));
+        Assert.Equal(("DJ:1", ProfileIndex.Reading), (hit.ProfileKey, hit.Route));
+    }
+
+    // A Latin reading the comparison does not accept is no candidate: one syllable, or four words in another rotation.
+    [Theory]
+    [InlineData("LEE", "LI")]
+    [InlineData("LEE WEN CHEN PAO", "CHEN BAO LI WEN")]
+    public void A_shared_reading_the_comparison_rejects_is_no_candidate(string searched, string listed)
+    {
+        var (status, detail) = NameComparison.CompareNames([searched], [listed]);
+        Assert.Equal(ComparisonStatus.Partial, status);
+        Assert.NotEqual(Findings.RomanizationVariant, detail);
+        Assert.Empty(new ProfileIndex([Profile("1", [listed])]).Candidates([searched], []));
+    }
+
+    [Theory]
+    [InlineData("N/A")]
+    [InlineData("UNKNOWN")]
+    [InlineData("12345678")]
+    [InlineData("A123456789")]
+    public void A_value_that_is_no_name_is_neither_indexed_nor_searched(string value)
+    {
+        var index = new ProfileIndex([Profile("1", [value]), Profile("2", ["張文華"])]);
+        Assert.Empty(index.Search(value));
+        Assert.Empty(index.Candidates([value], []));
+    }
+
+    [Fact]
+    public void A_registration_number_finds_the_entity_holding_it()
+    {
+        var entity = Profile("9", ["福爾摩沙貿易有限公司"], null, docs: [new Document("REGISTRATION_NUMBER", "12345678", "TW")]);
+        var hit = Assert.Single(new ProfileIndex([entity]).Candidates(["Formosa Trading Co."], [new Document("REGISTRATION_NUMBER", "12345678", "TW")]));
+        Assert.Equal(("DJ:9", ProfileIndex.Document), (hit.ProfileKey, hit.Route));
+    }
+
+    // ---- document route ----
+
+    private static readonly Document Passport = new("PASSPORT", "P12345678", "TW");
+
+    private static ProfileIndex DocumentIndex() => new(
+    [
+        Profile("P", ["Chang Wen-hua", "張文華"], docs: [Passport]),
+        Profile("B", ["張文華"], docs: [Id]),
+        Profile("A", ["Chang Wen-hua"], docs: [Id, new("PASSPORT", "-", "TW")]),
+        Profile("S", ["張文成"], docs: [new("PASSPORT", "A12", "TW")]),
+    ]);
+
+    [Fact]
+    public void A_document_finds_the_profile_holding_the_same_type_country_and_number()
+    {
+        var hit = Assert.Single(DocumentIndex().ByDocument(Passport));
+        Assert.Equal(new RetrievedCandidate("P", "DJ:P", "Chang Wen-hua", ProfileIndex.Document, 1, RetrievalMode.IndexSearch), hit);
+    }
+
+    [Fact]
+    public void A_taiwan_id_without_issuing_country_finds_every_profile_holding_it_in_profile_key_order() =>
+        Assert.Equal(["DJ:A", "DJ:B"], DocumentIndex().ByDocument(new("TW_NATIONAL_ID", "A123456789")).Select(h => h.ProfileKey));
+
+    [Theory]
+    [InlineData("ARC", "P12345678", "TW")] // same number, other type
+    [InlineData("PASSPORT", "P12345678", "US")] // same number, other issuing country
+    [InlineData("PASSPORT", "-", "TW")] // placeholder
+    [InlineData("PASSPORT", "A12", "TW")] // too short
+    [InlineData("PASSPORT", "P12345678", null)] // no issuing country
+    public void A_document_of_another_kind_or_without_a_comparable_number_finds_nothing(string type, string number, string? country) =>
+        Assert.Empty(DocumentIndex().ByDocument(new Document(type, number, country)));
 
     [Fact]
     public void Each_profile_is_ranked_by_its_closest_alias()

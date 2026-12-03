@@ -562,7 +562,7 @@
                   ]
                 },
                 "stage3Row": {
-                  "description": "假設成立時的第三階段列號；完整出生日期衝突與身分證字號不符是第一階段硬衝突、證件直接相符（MATCH）不經第三階段，皆為 null",
+                  "description": "假設成立時的第三階段列號；完整出生日期衝突與身分證字號不符是第一階段硬衝突、證件直接相符與姓名與出生日期直接相符（MATCH）不經第三階段，皆為 null",
                   "type": [
                     "string",
                     "integer",
@@ -1350,7 +1350,7 @@
       }
     },
     "notEvaluatedProfiles": {
-      "description": "缺名單資料而無法評估的名單鍵",
+      "description": "缺名單資料，或名單搜尋超過 100 筆上限，而無法評估的名單鍵",
       "type": "array",
       "items": {
         "type": [

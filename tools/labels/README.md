@@ -37,9 +37,7 @@ Each script has `--selfcheck` (made-up input, no data).
 4. **Development or held back.** A new set is measured once unseen; it stays held back (aggregate counts only, texts and
    per-person rows never opened, never relabelled from model errors) until a newer round is chosen, then may become a
    development set. Now held back: v11 (reports) and accept5 (v16).
-5. **Train-only rounds** (v17): `tools/stage-model/add17.py` builds classifier rows from the agreed persons and drops any
-   document that shares an id, a text or 10-gram overlap of 0.2 or more with any evaluation document.
-6. **Recheck hard persons** of a development set, after a measurement: `recheck.py pick accept3 <Aml.StageEval out>
+5. **Recheck hard persons** of a development set, after a measurement: `recheck.py pick accept3 <Aml.StageEval out>
    labels/<round>r` lists the persons where at least two of the three readers miss the reference (`persons.tsv`: doc,
    person, forms); two blind passes with `recheck-brief.md` write `a.tsv` and `b.tsv`; `recheck.py compare accept3
    labels/<round>r` counts confirmed (both give the reference), label error (both give the same other stage: correct
@@ -51,5 +49,5 @@ Each script has `--selfcheck` (made-up input, no data).
 | Round | Made | Rebuilt here |
 |---|---|---|
 | v13 -> accept, v14 -> accept3, v15 -> accept4, v16 -> accept5 | two blind passes, `merge.py` (then `measurements/court/accept*.py`) | `merge.py` output byte-identical to the four set files |
-| v17 (train) | two blind passes, `add17.py` | `add17.py` and `add17.py --verdicts` byte-identical to `data17/` and `data17v/`; `merge.py v17` agrees on 250 persons, 249 after `add17.py` drops one overlapping document |
+| v17 (train) | two blind passes | 250 agreed persons before excluding an overlapping document |
 | v14r (recheck of accept3) | 27 persons, two blind passes | `compare`: 26 confirmed, 1 split, as recorded; `pick` on today's rows finds 24 of the 27 (the other 3 were chosen because two language models both missed them, which the evaluator's rows do not hold) and 1 more |

@@ -62,18 +62,16 @@ test counts and any skipped checks with the candidate's evaluation.
 
 ## Data
 
-Labels, texts, measured sets, rows, cached answers and models all live outside the repository. The tools find them through these environment variables (defaults in `tools/stage-model/paths.py`, `tools/news-model/paths.py`, `tools/llm-stage/common.py`):
+Labels, texts, measured sets, rows, cached answers and models all live outside the repository. The tools find them through these environment variables (shared workspace defaults in `tools/aml_paths.py`):
 
 | Variable | Points to |
 |---|---|
 | `AML_DATA` | labelled material: `labels/` (rounds), source texts `judgments/`, `press/`, `news/`, court releases `court/raw/` |
 | `AML_TRAIN` | training workspace: data rounds `data-r*/`, `data-dev2/`, `data-synth/`, `data-court/`, measured sets `measurements/{report,court}/`, `models/bert-base-chinese/`, Colab `downloads/`, Python venv |
-| `AML_STAGE_WORK` | classifier rows `data/`, `data17/`, `data17v/` (default `AML_TRAIN/stage-clf`) |
-| `AML_LLM_WORK` | the language model's fine-tune examples (default `AML_TRAIN/gemma-ft`) |
+| `AML_STAGE_WORK` | classifier rows `data/` (default `AML_TRAIN/stage-clf`) |
 | `AML_COLAB_HOME` | Colab job folders and packages, mounted at `/home/colab` in the `colab` container |
-| `AML_EVAL` | the working folder of the news evaluator `tools/Aml.NewsEval`: its documents in, its rows out (`e2e.sh`, `score.py`, `score_gemma.py`) |
+| `AML_EVAL` | the working folder of the news evaluator `tools/Aml.NewsEval`: its documents in, its rows out (`e2e.sh`, `score.py`) |
 | `AML_STAGE_EVAL_OUT` | `tools/Aml.StageEval`'s `out=` folder, read by `gold.py verify` |
-| `AML_JUDGMENTS` | `tools/judgments` lookups |
 | `AML_PY` | the Python interpreter `e2e.sh` runs (by default the venv's interpreter under `AML_TRAIN/.venv`) |
 | `AML_STAGE_MODEL`, `AML_NEWS_MODELS` | model folders for the opt-in model tests |
 
@@ -108,7 +106,7 @@ The court-release stage brief asks a different question: the highest stage the t
   - After every job, check yourself that `colab sessions` lists no `aml` session. An idle VM burns compute units.
   - Every call runs under a timeout.
   - After the start, confirm that the job really runs on the VM: peek shows `alive=True` and `log.txt` advances, with `nvidia-smi` in the job's log. A start command that returned proves nothing. A local observation timeout is not evidence that training ended: recheck the same session and its advancing steps rather than starting a replacement job.
-- **Jobs.** Classifier job folder: [tools/stage-model](../../tools/stage-model/README.md#train-and-export-on-colab); language model jobs: `tools/llm-stage/build_job.py` (fine-tuning limits in [tools/llm-stage](../../tools/llm-stage/README.md#known-limits)); news jobs: `tools/news-model/build_job.py`. Run with `colabjob.py package` / `check` and `run_job.sh <name> T4 <download dir>`. A job stages only the permitted inputs, uploads no test-split input and pins the tested environment in `run.sh`. Its data must be byte-identical to the measured rows and share no document with an evaluation set (`build_job.py check` asserts it for the language-model jobs; `prep_stage.py` and `add17.py` for the classifier rows). A new trainer's processes must be named in `--alive` and its results listed for download. The runner watches the job, fetches the results in parts, checks md5 per part and SHA-256 of the join before extracting, then stops the session; run no second watcher or launcher beside it. Derive a new job from an old one by deliberate, diffed edits, never by replacing numbers wholesale. Interrupted snapshots, interim backups and aborted jobs keep distinct receipts and never pass as completed results.
+- **Jobs.** Classifier job folder: [tools/stage-model](../../tools/stage-model/README.md#train-and-export-on-colab); language model jobs: `tools/llm-stage/build_job.py`; news jobs: `tools/news-model/build_job.py`. Run with `colabjob.py package` / `check` and `run_job.sh <name> T4 <download dir>`. A job stages only the permitted inputs, uploads no test-split input and pins the tested environment in `run.sh`. The language-model job checks its inputs against the measured rows during the build. The classifier row builder checks that training and evaluation share no document. A new trainer's processes must be named in `--alive` and its results listed for download. The runner watches the job, fetches the results in parts, checks md5 per part and SHA-256 of the join before extracting, then stops the session; run no second watcher or launcher beside it. Derive a new job from an old one by deliberate, diffed edits, never by replacing numbers wholesale. Interrupted snapshots, interim backups and aborted jobs keep distinct receipts and never pass as completed results.
 - **The Colab login belongs to each person.** The new owner signs in with their own Google account inside the container. The stored token is never printed, copied or committed.
 - **Local inference** uses the quantised model on a modest GPU. The product reader and `infer.py` speak Ollama's `/api/chat`, so measure through Ollama. Another local server, such as LM Studio, is good for trying a model by hand only.
 
@@ -154,15 +152,14 @@ The evaluator's built-in defaults (`tools/Aml.StageEval/Program.cs`) are one mac
 
 | Responsibility | Location |
 |---|---|
-| System-level evaluator | `tools/Aml.StageEval` (`dotnet run -c Release --project tools/Aml.StageEval -- <report answers> <court answers> [--heldback] [onnx=<dir>] [out=<dir>] [judgments=<dir>] [sets=<dir>]`): runs the real ONNX classifier and replays the language model's answers through `SourceConditions.Determine`; prints per set RULES, CLASSIF, LLM, VOTE, SPLIT, DECIDED and RIGHT; per-person rows in `<out>/<set>.tsv` for development sets only. Measured sets: `AML_TRAIN/measurements/` (`report/`, `court/`) |
-| Classifier rows, trainer, scorers, ONNX export | `tools/stage-model/` (`prep_stage.py`, `add17.py` for the v17 court rows, `train_stage.py --save`, `export_onnx.py`, `score*.py`; `selfcheck.py` runs without data); outputs under `AML_STAGE_WORK` |
+| System-level evaluator | `tools/Aml.StageEval` (`dotnet run -c Release --project tools/Aml.StageEval -- <report answers> [court answers] [--heldback] [onnx=<dir>] [out=<dir>] [sets=<dir>]`): runs the real ONNX classifier and replays the language model's answers through `SourceConditions.Determine`; prints per set RULES, CLASSIF, LLM, VOTE, SPLIT, DECIDED and RIGHT; per-person rows in `<out>/<set>.tsv` for development sets only. Measured sets: `AML_TRAIN/measurements/` (`report/`, `court/`) |
+| Classifier rows, trainer, scorers, ONNX export | `tools/stage-model/` (`prep_stage.py`, `train_stage.py --save`, `export_onnx.py`, `score*.py`; `selfcheck.py` runs without data); outputs under `AML_STAGE_WORK` |
 | Deployed classifier | `AML_TRAIN/downloads/aml47/onnx/` (`model.onnx`, `vocab.txt`, `labels.json`): `StageModels:ClassifierDirectory` and the evaluator's `onnx=` |
-| Language model jobs | `tools/llm-stage/` (`build_job.py infer\|finetune` and `check`, `sft.py`; the prompt is copied from `Infra/Models/stage-prompt.txt`; skill `gemma-stage`) |
+| Language model jobs | `tools/llm-stage/` (`build_job.py infer` builds and validates an inference job; `check` rechecks an existing job; the prompt is copied from `Infra/Models/stage-prompt.txt`; skill `gemma-stage`) |
 | Replayed language model answers | `AML_TRAIN/downloads/answers-20261123/gemma4_12b-it-q4_K_M/` (one person per call, the runtime prompt; job aml49's answers, accept's from job56) |
 | Rule pruning | `tools/stage-rules/prune.py`: switches off one rule at a time in a copy of the checkout, runs `Aml.StageEval` and prints per rule the DECIDED/RIGHT deltas and whether it may go (skill `prune-rules`) |
 | Labelling procedure | `tools/labels/` (brief, `choose.py`, `merge.py`, `recheck.py`; skill `label-data`); labels in `AML_DATA/labels/` (court releases `v12`–`v17`, recheck `v14r`) |
 | Moving the data | `tools/data/` (`bundle.py build\|verify\|remove`, `pseudonymise.py`; skill `data-bundle`): one root with the same layout and a `MANIFEST.json` (role train, dev or heldback, SHA-256, counts per set) |
-| Judgment lookup (measured, not adopted) | `tools/judgments/` (`jids.py`; `fetch.py` is run by the account holder, who types the password) |
 | Colab jobs | `tools/colab/`; downloads in `AML_TRAIN/downloads/aml<N>/` |
 
 ### Decisions in force and their evidence
@@ -216,7 +213,7 @@ The measured sets hold suspects only. On the three report development sets the l
 
 All 20 are ALLEGED, none INDICTED or later; by role Official 18, Other 2, Victim 0 of 175, Witness 0 of 20. Two blind label rechecks confirmed all 20 as non-suspects, mostly officials handling the case. So without models about 4 in 10 non-suspects get a stage; with the unanimous vote about 2 in 100, ALLEGED only. The court release sets carry no labels for persons other than defendants and are not measured.
 
-Training the classifier on these persons was measured and not adopted: aml58 (`prep_stage.py --nonsuspects`, one non-suspect row per suspect row, 5,172 train rows) and aml59 (`--nonsuspects --officials 1500`, 6,717 rows), with the same replayed answers (held-back sets not run). Unanimous right/decided:
+Training the classifier on these persons was measured and not adopted: aml58 (one non-suspect row per suspect row, 5,172 train rows) and aml59 (1,500 officials, 6,717 rows), with the same replayed answers (held-back sets not run). Unanimous right/decided:
 
 | Set | aml47 | aml58 | aml59 |
 |---|---|---|---|

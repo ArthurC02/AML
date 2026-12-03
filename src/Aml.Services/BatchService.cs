@@ -6,7 +6,9 @@ using Aml.Core.Subjects;
 namespace Aml.Services;
 
 /// <param name="PageIds">Received pages (POST /api/pages) to screen the subject against as well; each must be READ.</param>
-public sealed record BatchItemRequest(string SubjectRef, string TriggerEventId, IReadOnlyDictionary<string, string> Files, IReadOnlyList<string>? PageIds = null);
+/// <param name="SearchList">Also search the list database for the subject's candidates (by document, exact name and reading), pinned at submission.</param>
+public sealed record BatchItemRequest(string SubjectRef, string TriggerEventId, IReadOnlyDictionary<string, string> Files, IReadOnlyList<string>? PageIds = null,
+    bool SearchList = false);
 
 public sealed record BatchSubmitted(string BatchId, int Queued, IReadOnlyList<string> Duplicates);
 

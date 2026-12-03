@@ -78,14 +78,10 @@ public static class NativeNames
     private static bool HasHan(string name) => NameComparison.NameKey(name).EnumerateRunes().Any(IsHan);
 
     // A form of any other script or with an unrenderable, masked or anonymised character is not a full native name.
-    private static bool IsComplete(string name) =>
+    internal static bool IsComplete(string name) =>
         !StatedAges.NamesNobody(name) && NameComparison.NameKey(name).EnumerateRunes().All(IsHan);
 
-    private const int SupplementaryIdeographsStart = 0x20000;
-    private const int SupplementaryIdeographsEnd = 0x3FFFF;
-
-    private static bool IsHan(Rune r) =>
-        r.IsBmp ? CjkText.IsCjk((char)r.Value) : r.Value is >= SupplementaryIdeographsStart and <= SupplementaryIdeographsEnd;
+    private static bool IsHan(Rune r) => CjkText.IsHanIdeograph(r);
 
     private static int Length(string name) => NameComparison.NameKey(name).EnumerateRunes().Count();
 

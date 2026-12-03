@@ -149,6 +149,52 @@
         ]
       },
       "default": null
+    },
+    "nameFrequency": {
+      "description": "姓名與出生日期直接相符所用的各國姓名統計與當時生效的設定值；此欄位加入前的 revision 為 null",
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "country": {
+            "description": "國家（ISO 3166-1 alpha-2）",
+            "type": "string"
+          },
+          "source": {
+            "description": "姓名統計資料檔",
+            "type": "string"
+          },
+          "dependenceFactor": {
+            "description": "姓與名不獨立的倍數（NameFrequency:<國家>:DependenceFactor）",
+            "type": [
+              "string",
+              "number"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$"
+          },
+          "maxNamesakes": {
+            "description": "估計同名同姓人數上限（整數），超過即為常見姓名（NameFrequency:<國家>:MaxNamesakes）",
+            "type": [
+              "string",
+              "integer"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          }
+        },
+        "required": [
+          "country",
+          "source",
+          "dependenceFactor",
+          "maxNamesakes"
+        ]
+      },
+      "default": null
     }
   },
   "required": [

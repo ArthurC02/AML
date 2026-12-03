@@ -82,7 +82,7 @@ public sealed record ExplanationSource(
 public sealed record CaseExplanation(
     [property: Description("案件層級結果")] ScreeningAssessment CaseResult,
     [property: Description("每組受檢對象與名單的解釋")] IReadOnlyList<HitExplanation> Hits,
-    [property: Description("缺名單資料而無法評估的名單鍵")] IReadOnlyList<string> NotEvaluatedProfiles,
+    [property: Description("缺名單資料，或名單搜尋超過 100 筆上限，而無法評估的名單鍵")] IReadOnlyList<string> NotEvaluatedProfiles,
     [property: Description("自輸入檔讀入的舊決定，從不成為系統判斷")] IReadOnlyList<ImportedDecision> ImportedDecisions,
     [property: Description("與前一個生效 revision 的差異；第一次分析為 null")] IReadOnlyList<PairChange>? ChangesFromPreviousRevision)
 {

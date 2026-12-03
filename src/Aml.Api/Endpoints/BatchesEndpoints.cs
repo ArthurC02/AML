@@ -11,7 +11,7 @@ internal static class BatchesEndpoints
     {
         var batches = app.MapGroup("/api/batches");
 
-        batches.MapPost("/", async Task<Results<Accepted<BatchSubmitted>, ProblemHttpResult>> (BatchItemRequest[] items, BatchService service, PageService pages, CancellationToken ct) =>
+        batches.MapPost("/", async Task<Results<Accepted<BatchSubmitted>, ProblemHttpResult>> (BatchItemRequest[] items, BatchService service, PageService pages, ListService lists, CancellationToken ct) =>
         {
             var fix = $"Give every item subjectRef, triggerEventId and files: file name → text of a .txt, .html or .htm file up to {Uploads.MaxSizeText}.";
             if (items.Length == 0) return Problems.Of(Problems.InvalidRequest, "No items", fix, new { parameter = "body" });
@@ -23,11 +23,14 @@ internal static class BatchesEndpoints
             var pinned = await pages.PinAsync(items.SelectMany(i => i.PageIds ?? []), ct);
             if (Problems.Pages(pinned) is { } pageProblem) return pageProblem;
             items = [.. items.Select(i => i with { Files = pinned.Join(i.Files, i.PageIds) })];
+            // The list search too: an item asking for it carries the candidates found at submission.
+            for (var i = 0; i < items.Length; i++)
+                if (items[i].SearchList && await Uploads.SearchedFilesAsync(items[i].Files, lists, ct) is { } searched) items[i] = items[i] with { Files = searched };
             var submitted = await service.SubmitAsync(items, ct);
             return TypedResults.Accepted($"/api/batches/{submitted.BatchId}", submitted);
         })
         .WithSummary("Queue many Cases for analysis")
-        .WithDescription("Each item has subjectRef, triggerEventId and files (file name → text content) and optional pageIds, the same inputs as POST /api/cases; each named page is taken as stored at submission (PAGE_NOT_READY 409 while one is PENDING, PAGE_UNUSABLE 400 for an unknown, REFUSED or FAILED one, for the whole batch). Items already queued under the same triggerEventId and subjectRef are listed as duplicates and not queued again. Returns 202 with batchId; progress is at GET /api/batches/{batchId}.")
+        .WithDescription("Each item has subjectRef, triggerEventId and files (file name → text content) and optional pageIds and searchList, the same inputs as POST /api/cases; the list search runs at submission, and each named page is taken as stored at submission (PAGE_NOT_READY 409 while one is PENDING, PAGE_UNUSABLE 400 for an unknown, REFUSED or FAILED one, for the whole batch). A searchList item carrying a 名單資料_<id> or 新聞資訊_<id> file whose id is no row of its candidate table refuses the whole batch with 400 INPUT_UNREADABLE (NOT_IN_CASE_TABLE); a list still being imported answers 503 LIST_CHANGING with Retry-After. Items already queued under the same triggerEventId and subjectRef are listed as duplicates and not queued again. Returns 202 with batchId; progress is at GET /api/batches/{batchId}.")
         .WithName("submitBatch")
         .WithTags(Tags.Batches);
 

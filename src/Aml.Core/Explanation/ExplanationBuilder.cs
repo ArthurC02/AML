@@ -1,6 +1,7 @@
 using Aml.Core.Cases;
 using Aml.Core.Codes;
 using Aml.Core.Identity;
+using Aml.Core.NameStatistics;
 using Aml.Core.PublicText;
 using Aml.Core.Retrieval;
 using Aml.Core.Screening;
@@ -13,8 +14,9 @@ namespace Aml.Core.Explanation;
 public static partial class ExplanationBuilder
 {
     /// <param name="asOf">The analysis date: with it the age row also says the age on that day; without it only the birth date.</param>
+    /// <param name="nameFrequency">As the analysis ran with (the contrast re-asks the direct name and birth match); the defaults when null.</param>
     public static CaseExplanation Build(CaseInput input, CaseAnalysis analysis, IReadOnlyList<PairChange>? changes = null,
-        IReadOnlyList<IReadOnlyList<NewsDigest>>? digests = null, DateOnly? asOf = null)
+        IReadOnlyList<IReadOnlyList<NewsDigest>>? digests = null, DateOnly? asOf = null, NameFrequencyPolicy? nameFrequency = null)
     {
         digests ??= CaseNews.Digests(input, analysis);
         if (digests.Count != analysis.Hits.Count)
@@ -22,13 +24,14 @@ public static partial class ExplanationBuilder
 
         var rowsByProfile = input.Rows.ToLookup(r => ProfileKeys.KeyOf(r.ProfileId));
         return new(CaseLifecycle.Aggregate(analysis),
-            analysis.Hits.Select((h, i) => Hit(i + 1, input, h, rowsByProfile[h.Profile.ProfileKey].ToList(), digests[i], asOf)).ToList(),
+            analysis.Hits.Select((h, i) => Hit(i + 1, input, h, rowsByProfile[h.Profile.ProfileKey].ToList(), digests[i], asOf, nameFrequency)).ToList(),
             analysis.NotEvaluatedProfiles,
             input.ImportedDecisions,
             changes);
     }
 
-    private static HitExplanation Hit(int number, CaseInput input, HitResult h, List<CandidateRow> candidateRows, IReadOnlyList<NewsDigest> digests, DateOnly? asOf)
+    private static HitExplanation Hit(int number, CaseInput input, HitResult h, List<CandidateRow> candidateRows, IReadOnlyList<NewsDigest> digests, DateOnly? asOf,
+        NameFrequencyPolicy? nameFrequency)
     {
         var s = input.Subject;
         var p = h.Profile;
@@ -63,7 +66,7 @@ public static partial class ExplanationBuilder
             UnknownFields: unknown,
             HardConflict: h.Identity.HardConflict,
             Stage3Row: h.Identity.Stage3Row,
-            WouldChangeIf: IdentityDecisionPolicy.Contrast(h.Identity, s, p, news, asOf),
+            WouldChangeIf: IdentityDecisionPolicy.Contrast(h.Identity, s, p, news, asOf, nameFrequency),
             IdentityDecision: h.Identity.Decision,
             PairResult: h.PairResult,
             ReviewPriority: h.ReviewPriority,
@@ -76,7 +79,8 @@ public static partial class ExplanationBuilder
                 InternalData: InternalData(real.Subject, subject),
                 ExternalData: ExternalData(h with { Profile = real.Profile }, categories, sources, news),
                 AgreementsAndDifferences: AgreementsAndDifferences(rows, unknown, h.Identity.Evidence, h.PairReasonCodes.Contains(AssessmentPolicy.AttachedNewsDisagreesWithProfile),
-                    h.Identity.ReasonCodes.Contains(ReasonCodes.DeathBeforeAccountOpening) ? $"名單記載死亡日期 {real.Profile.DateOfDeath}，早於客戶開戶日期 {real.Subject.AccountOpenedOn}；已故者不能開戶，可能是另一人，未自動判定，請覆核" : null),
+                    h.Identity.ReasonCodes.Contains(ReasonCodes.DeathBeforeAccountOpening) ? $"名單記載死亡日期 {real.Profile.DateOfDeath}，早於客戶開戶日期 {real.Subject.AccountOpenedOn}；已故者不能開戶，可能是另一人，未自動判定，請覆核" : null,
+                    h.Identity.ReasonCodes.Contains(DirectNameBirthMatch.CommonName)),
                 KeyEvidenceOrGaps: KeyEvidence(h, support),
                 Conclusion: Conclusion(h)),
             NewsDigest: digests.Count > 0 ? digests[0] : null)

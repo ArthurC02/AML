@@ -55,6 +55,9 @@ def score(s, one_path, all_path):
 
 
 def main():
+    if sys.argv[1:] == ["--help"]:
+        print(__doc__)
+        sys.exit(0)
     args = [a for a in sys.argv[1:] if a != "--heldback"]
     if len(args) != 1: sys.exit(__doc__)
     root, heldback = args[0], "--heldback" in sys.argv

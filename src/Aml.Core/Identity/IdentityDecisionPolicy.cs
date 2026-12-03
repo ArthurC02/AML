@@ -1,10 +1,11 @@
+using Aml.Core.NameStatistics;
 using Aml.Core.Normalization;
 using Aml.Core.Shared;
 using Aml.Core.Subjects;
 
 namespace Aml.Core.Identity;
 
-/// <summary>Identity decision: entity records, then hard conflicts, direct document agreement, and the stage 3 table.</summary>
+/// <summary>Identity decision: entity records, then hard conflicts, direct document agreement, direct name and birth agreement, and the stage 3 table.</summary>
 public static class IdentityDecisionPolicy
 {
     private const int StrongSupportMinimumCount = 2;
@@ -20,23 +21,26 @@ public static class IdentityDecisionPolicy
 
     /// <param name="news">Every news item attached to the Profile; what each states next to the name is read as described in <see cref="EvidenceBuilder.Build(ScreenedSubject, SourceProfile, IReadOnlyList{NewsItem})"/>.</param>
     /// <param name="asOf">The analysis date: a date after it is missing (<see cref="RealDates"/>); without it no future bound applies.</param>
-    public static IdentityResult Decide(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, DateOnly? asOf = null)
+    /// <param name="nameFrequency">The countries with name statistics and their numbers (<see cref="DirectNameBirthMatch"/>); <see cref="NameFrequencyPolicy.Default"/> when null.</param>
+    public static IdentityResult Decide(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, DateOnly? asOf = null, NameFrequencyPolicy? nameFrequency = null)
     {
         var real = RealDates.Keep(s, p, news, asOf);
         var findings = real.Findings.ToList();
         if (HardConflictGate.SuspectDeathChronology(real.Profile)) findings.Add($"{Findings.FieldConflict}:{Findings.DateOfDeathField}");
         var texts = PairTexts.Read(real.Subject, real.Profile, real.News, asOf, findings);
-        var result = Decide(real.Subject, real.Profile, real.News, texts, asOf, findings);
+        var result = Decide(real.Subject, real.Profile, real.News, texts, asOf, findings, nameFrequency ?? NameFrequencyPolicy.Default, DirectNameBirthMatch.SuppliedBirth.Of(s, p));
         return findings.Count == 0 ? result : result with { Findings = findings.Distinct().ToList() };
     }
 
-    private static IdentityResult Decide(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, PairTexts texts, DateOnly? asOf, List<string> findings)
+    private static IdentityResult Decide(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, PairTexts texts, DateOnly? asOf, List<string> findings,
+        NameFrequencyPolicy nameFrequency, DirectNameBirthMatch.SuppliedBirth supplied)
     {
         var ids = HardConflictGate.CompareNationalIds(s, p);
         var e = EvidenceBuilder.Build(s, p, news, texts, ids, findings);
         if (!IsPersonRecord(p))
             return EntityDecision(s, p, new Dictionary<EvidenceGroup, Evidence>(e));
-        if (HardConflictGate.Check(s, p, e, news, texts.Stated, ids, asOf) is { } hard)
+        // The notes' far birth date is the last gate rule: the evidence carries it only where no other gate rule fires.
+        if ((HardConflictGate.Check(s, p, e, news, texts.Stated, ids, asOf) ?? (NotesBirthDiffers(e) ? ReasonCodes.NotesBirthDateConflict : null)) is { } hard)
         {
             // A pair another rule decides carries no hint: the hint asks for a review that the hard conflict settles.
             if (e.GetValueOrDefault(EvidenceGroup.TemporalRole)?.Detail == ReasonCodes.AgeImplausibleAtDocument)
@@ -64,22 +68,31 @@ public static class IdentityDecisionPolicy
                 return new IdentityResult(e, null, null, IdentityDecision.Match, [DirectDocumentMatch.Reason, ReasonCodes.UniqueIdentifierAgreement]);
         }
 
+        // Without a document: the name, the one full birth date, gender and a nationality with name statistics, for a name not common there.
+        var nameBirth = DirectNameBirthMatch.Read(s, p, e, news, texts, nameFrequency, supplied);
+        // The numbers it used are the NAME evidence's note, as a native-name conflict's words are; the reason code stays bare.
+        if (nameBirth is not null) e = new Dictionary<EvidenceGroup, Evidence>(e) { [EvidenceGroup.Name] = e[EvidenceGroup.Name] with { Note = nameBirth.Note } };
+        if (nameBirth is { Match: true })
+            return new IdentityResult(e, null, null, IdentityDecision.Match, [DirectNameBirthMatch.Reason]);
+
         var deathFirst = HardConflictGate.DeathBeforeAccountOpening(s, p, e); // no gate rule fires: checked above
         var (row, decision, code) = Stage3(e, deathFirst);
         var reasons = new List<string> { code };
         if (ids.Suspect) reasons.Add(ReasonCodes.SourceQualityDowngrade);
         if (e.GetValueOrDefault(EvidenceGroup.StatedGender)?.Status == ComparisonStatus.Conflict) reasons.Add(ReasonCodes.NewsGenderDifference);
         if (NativeNames.In(e[EvidenceGroup.Name])) reasons.Add(ReasonCodes.NativeNameConflict);
-        if (NotesBirthDiffers(e)) reasons.Add(ReasonCodes.NotesBirthDateConflict);
+        if (CalendarYearPattern(e)) reasons.Add(ReasonCodes.DobCalendarYearPattern);
         if (deathFirst) reasons.Add(ReasonCodes.DeathBeforeAccountOpening);
         if (row == Stage3Rows.UniqueIdentifier)
             reasons.AddRange(NewsGroupsWithConflictCode.Select(g => e.GetValueOrDefault(g)).Where(v => v?.Status == ComparisonStatus.Conflict).Select(v => v!.Detail!));
         reasons.AddRange(blockedBy.Where(c => !reasons.Contains(c)));
-        if (reasons.Contains(ReasonCodes.NotesBirthDateConflict) && !NotesBirthDiffers(e)
+        if (reasons.Contains(ReasonCodes.NotesBirthDateConflict)
             && HardConflictGate.StatedBirthInNotes(s, p, e, news, texts, whateverSupport: true) is { } born)
-            // The blocking notes birth date is shown where the rule shows it without support, after stage 3 has decided.
+            // The blocking notes birth date (beside HIGH or UNIQUE support, never concluding) is shown where the rule shows
+            // it without support, after stage 3 has decided.
             e = new Dictionary<EvidenceGroup, Evidence>(e) { [EvidenceGroup.DateOfBirth] = EvidenceBuilder.WithNotesBirth(e[EvidenceGroup.DateOfBirth], s, born) };
         if (NoBilateralDirectIdentifier(s, p)) reasons.Add(ReasonCodes.NoBilateralDirectIdentifier);
+        if (nameBirth is { Match: false }) reasons.Add(DirectNameBirthMatch.CommonName);
         return new IdentityResult(e, null, row, decision, reasons);
     }
 
@@ -87,14 +100,22 @@ public static class IdentityDecisionPolicy
     internal static bool NotesBirthDiffers(IReadOnlyDictionary<EvidenceGroup, Evidence> e) =>
         e.GetValueOrDefault(EvidenceGroup.DateOfBirth)?.Detail == ReasonCodes.NotesBirthDateConflict;
 
+    /// <summary>The DATE_OF_BIRTH evidence carries DOB_CALENDAR_YEAR_PATTERN (EvidenceBuilder.DateOfBirthEvidence).</summary>
+    internal static bool CalendarYearPattern(IReadOnlyDictionary<EvidenceGroup, Evidence> e) =>
+        e.GetValueOrDefault(EvidenceGroup.DateOfBirth)?.Detail == ReasonCodes.DobCalendarYearPattern;
+
     internal static bool IsPersonRecord(SourceProfile p) => p.RecordType.Equals("Person", StringComparison.OrdinalIgnoreCase);
 
     private static IdentityResult HardConflictDecision(IReadOnlyDictionary<EvidenceGroup, Evidence> e, SourceProfile p, string hard, bool suspectNationalIds)
     {
         if (!HardConflictGate.ValidatedReasonCodes.Contains(hard)) return new IdentityResult(e, hard, null, IdentityDecision.Review, [hard]);
-        return (hard == ReasonCodes.NationalIdConflict && suspectNationalIds) || HardConflictGate.SourceQualityConcern(p, e, hard)
-            ? new IdentityResult(e, hard, null, IdentityDecision.Review, [hard, ReasonCodes.SourceQualityDowngrade])
-            : new IdentityResult(e, hard, null, IdentityDecision.NoMatch, [hard]);
+        // Suspect national IDs hold the notes' birth date too, as they hold a pair no gate rule decides.
+        if ((hard is ReasonCodes.NationalIdConflict or ReasonCodes.NotesBirthDateConflict && suspectNationalIds) || HardConflictGate.SourceQualityConcern(p, e, hard))
+            return new IdentityResult(e, hard, null, IdentityDecision.Review, [hard, ReasonCodes.SourceQualityDowngrade]);
+        // The notes' birth date concludes: its note says so in place of the request to review.
+        var concluded = hard != ReasonCodes.NotesBirthDateConflict ? e
+            : new Dictionary<EvidenceGroup, Evidence>(e) { [EvidenceGroup.DateOfBirth] = EvidenceBuilder.NotesBirthConcluded(e[EvidenceGroup.DateOfBirth]) };
+        return new IdentityResult(concluded, hard, null, IdentityDecision.NoMatch, [hard]);
     }
 
     /// <summary>
@@ -127,17 +148,26 @@ public static class IdentityDecisionPolicy
         return new IdentityResult(e, null, Stage3Rows.Conflict, IdentityDecision.Review, [ReasonCodes.EntityIdentifierConflict]);
     }
 
-    private static List<Document> SubjectEntityIdentifiers(ScreenedSubject s)
-    {
-        var taxRegistration = s.TaxId is { State: ValueState.Present, Value: { } tax } ? new Document("REGISTRATION_NUMBER", tax, "TW") : null;
-        return new[] { s.Document, taxRegistration }.OfType<Document>().Where(IsEntityIdentifier).ToList();
-    }
+    private static List<Document> SubjectEntityIdentifiers(ScreenedSubject s) =>
+        new[] { s.Document, TaxRegistration(s) }.OfType<Document>().Where(IsEntityIdentifier).ToList();
+
+    private static Document? TaxRegistration(ScreenedSubject s) =>
+        s.TaxId is { State: ValueState.Present, Value: { } tax } ? new Document("REGISTRATION_NUMBER", tax, "TW") : null;
+
+    /// <summary>
+    /// The documents the list search looks the subject up by (identity-adjudication.md#the-list-search-of-a-case): its
+    /// document and, for a legal person, its tax registration number read as the entity decision reads it (REGISTRATION_NUMBER, TW).
+    /// </summary>
+    public static IReadOnlyList<Document> SearchDocuments(ScreenedSubject s) =>
+        [.. new[] { s.Document, s.IsEntity ? TaxRegistration(s) : null }.OfType<Document>()];
 
     private static bool IsEntityIdentifier(Document d) => DocumentNumbers.IsEntityType(d.Type);
 
     /// <summary>
-    /// Contrastive explanation: the same document type and a full DOB, each assumed to agree and to conflict, re-run through
-    /// stage 3 only (a full DOB would also reach the stage 1 checks, which are not re-run). An agreeing document under which
+    /// Contrastive explanation: the same document type and a full DOB, each assumed to agree and to conflict. An agreeing
+    /// full DOB re-runs the whole decision (<see cref="Decide(ScreenedSubject, SourceProfile, IReadOnlyList{NewsItem}, DateOnly?, NameFrequencyPolicy?)"/>,
+    /// stage 1 checks and both direct matches included) on the pair given that date (<see cref="AssumedBirth"/>); a
+    /// conflicting one is the stage 1 rule; a document assumption re-runs stage 3 only. An agreeing document under which
     /// the direct document match would hold (<see cref="DirectDocumentMatch"/>) is that MATCH instead of a row; a conflicting
     /// one beside a valid customer national ID assumes a valid number differing by at least three positions and
     /// consistent with the Profile gender, where the gate would consider NATIONAL_ID_CONFLICT. A number already
@@ -145,16 +175,21 @@ public static class IdentityDecisionPolicy
     /// (which also leaves out hard conflicts and non-Person records) and for Profiles with scattered DOBs.
     /// </summary>
     /// <param name="news">Every news item attached to the Profile, as given to <see cref="Decide(ScreenedSubject, SourceProfile, IReadOnlyList{NewsItem})"/>.</param>
-    public static IReadOnlyList<WouldChangeIf> Contrast(IdentityResult r, ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, DateOnly? asOf = null)
+    /// <param name="nameFrequency">As given to <see cref="Decide(ScreenedSubject, SourceProfile, IReadOnlyList{NewsItem}, DateOnly?, NameFrequencyPolicy?)"/>.</param>
+    public static IReadOnlyList<WouldChangeIf> Contrast(IdentityResult r, ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, DateOnly? asOf = null,
+        NameFrequencyPolicy? nameFrequency = null)
     {
         if (r.Stage3Row is not (Stage3Rows.StrongSupport or Stage3Rows.ConsistentAtPrecision or Stage3Rows.PartialSupport or Stage3Rows.NoSupport)) return [];
         if (r.Evidence.ContainsKey(EvidenceGroup.EntityIdentifier)) return [];
         var dob = r.Evidence.GetValueOrDefault(EvidenceGroup.DateOfBirth);
         if (dob?.Detail == Findings.ProfileMultipleDob) return [];
 
+        var original = (Subject: s, Profile: p);
         var real = RealDates.Keep(s, p, news, asOf);
         s = real.Subject;
         p = real.Profile;
+        // Scattered DOBs give no contrast also when one fits the calendar pattern (its code then stands for the DOB evidence).
+        if (EvidenceBuilder.AreScattered(EvidenceBuilder.ProfileDatesOfBirth(p))) return [];
         var ids = HardConflictGate.CompareNationalIds(s, p);
         var result = new List<WouldChangeIf>();
         foreach (var (evidence, assumption, label) in Assumptions(dob))
@@ -194,12 +229,50 @@ public static class IdentityDecisionPolicy
                     continue;
                 }
             }
+            // An agreeing full birth date is what Decide gives once the date is supplied: the whole decision is re-run on the
+            // pair with that date, stage 1 checks and both direct matches included, and reported only when it differs.
+            if (evidence is { Group: EvidenceGroup.DateOfBirth, Direction: Direction.Support })
+            {
+                var (customer, profile) = AssumedBirth(original.Subject, original.Profile);
+                var would = Decide(customer, profile, news, asOf, nameFrequency);
+                if ((would.Decision, would.Stage3Row) != (r.Decision, r.Stage3Row))
+                    result.Add(new(evidence.Group, assumption, would.Stage3Row, would.Decision, would.ReasonCodes[0], Describe(label, would)));
+                continue;
+            }
             var (row, decision, code) = Stage3(e);
             if (row != r.Stage3Row)
                 result.Add(new(evidence.Group, assumption, row, decision, code, $"若{label}：身分判斷移至第三階段第 {row} 列 {code}"));
         }
         return result;
     }
+
+    // Stands in for a birth date neither side holds in full: the first of the year (and month) one side gives, else any
+    // real date, since the assumption is that both agree.
+    private static readonly PartialDate AnyFullBirthDate = new(1970, 1, 1);
+
+    /// <summary>
+    /// The pair as supplied, with an agreeing full birth date: a customer with a full date gives it to the Profile (which
+    /// then holds that date alone); else the customer is given the Profile's one full date, the Profile's other dates
+    /// kept; else both are given a stand-in.
+    /// </summary>
+    private static (ScreenedSubject Customer, SourceProfile Profile) AssumedBirth(ScreenedSubject s, SourceProfile p)
+    {
+        if (s.DateOfBirth is { Precision: DatePrecision.Day } own) return (s, p with { DatesOfBirth = [own] });
+        if (p.DatesOfBirth.Where(d => d.Precision == DatePrecision.Day).Distinct().ToList() is [var one]) return (s with { DateOfBirth = one }, p);
+        var stand = (s.DateOfBirth ?? (p.DatesOfBirth.Count > 0 ? p.DatesOfBirth[0] : null)) is { Year: var y } partial && y > 0
+            ? new PartialDate(y, partial.Month ?? 1, 1) : AnyFullBirthDate;
+        return (s with { DateOfBirth = stand }, p with { DatesOfBirth = [stand] });
+    }
+
+    private static string Describe(string label, IdentityResult would) => would switch
+    {
+        { Decision: IdentityDecision.Match } when DirectNameBirthMatch.Decided(would.ReasonCodes) =>
+            $"若{label}：身分判斷為姓名與出生日期直接相符 {DirectNameBirthMatch.Reason}（MATCH）",
+        { Decision: IdentityDecision.Match } => $"若{label}：身分判斷為證件直接相符 {would.ReasonCodes[0]}（MATCH）",
+        { Stage3Row: { } row } => $"若{label}：身分判斷移至第三階段第 {row} 列 {would.ReasonCodes[0]}",
+        { HardConflict: { } hard, Decision: IdentityDecision.NoMatch } => $"若{label}：身分判斷為第一階段硬衝突 {hard}",
+        _ => $"若{label}：仍需覆核 {would.ReasonCodes[0]}",
+    };
 
     /// <summary>The direct document match on the pair's evidence with an agreeing document assumed: everything but the document itself.</summary>
     private static bool DirectMatchWould(IdentityResult r, ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, IReadOnlyDictionary<EvidenceGroup, Evidence> e, DateOnly? asOf) =>
@@ -245,8 +318,8 @@ public static class IdentityDecisionPolicy
         // states for the Profile person that differs from the customer's rules out rows 3 and 4 without concluding.
         var oppositeGenders = e.GetValueOrDefault(EvidenceGroup.StatedGender)?.Status == ComparisonStatus.Conflict;
         // Chinese-character names that differ under agreeing romanised names rule out rows 3 and 4 as a stated gender does.
-        // So does a far birth date the Profile notes state for the person, and a death before the account was opened.
-        var recordedConflict = NativeNames.In(e.GetValueOrDefault(EvidenceGroup.Name)) || NotesBirthDiffers(e) || deathFirst;
+        // So does a death before the account was opened. (A far birth date the Profile notes state is a gate rule.)
+        var recordedConflict = NativeNames.In(e.GetValueOrDefault(EvidenceGroup.Name)) || deathFirst;
         if (!oppositeGenders && !recordedConflict && supports.Any(v => v.Strength == Strength.High) && supports.Length >= StrongSupportMinimumCount)
             return (Stage3Rows.StrongSupport, IdentityDecision.ProbableMatch, ReasonCodes.StrongSupportCombination);
 

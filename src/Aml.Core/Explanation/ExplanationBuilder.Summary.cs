@@ -41,11 +41,14 @@ public static partial class ExplanationBuilder
     private static string? DocumentAgeHint(IReadOnlyDictionary<EvidenceGroup, Evidence> e) =>
         e.GetValueOrDefault(EvidenceGroup.TemporalRole) is { Detail: ReasonCodes.AgeImplausibleAtDocument, Note: { } note } ? note : null;
 
-    private static string AgreementsAndDifferences(List<ComparisonRow> rows, List<string> unknown, IReadOnlyDictionary<EvidenceGroup, Evidence> e, bool newsDisagrees, string? deathFirst) =>
+    private static string AgreementsAndDifferences(List<ComparisonRow> rows, List<string> unknown, IReadOnlyDictionary<EvidenceGroup, Evidence> e, bool newsDisagrees, string? deathFirst,
+        bool commonName = false) =>
         (DocumentAgeHint(e) is { } hint ? $"{hint}。" : "")
         + (e.GetValueOrDefault(EvidenceGroup.Name) is { Note: { } native } name && NativeNames.In(name) ? $"{native}（{ReasonCodes.NativeNameConflict}）。" : "")
         + (IdentityDecisionPolicy.NotesBirthDiffers(e) ? $"{e[EvidenceGroup.DateOfBirth].Note}（{ReasonCodes.NotesBirthDateConflict}）。" : "")
+        + (IdentityDecisionPolicy.CalendarYearPattern(e) ? $"{e[EvidenceGroup.DateOfBirth].Note}（{ReasonCodes.DobCalendarYearPattern}）。" : "")
         + (deathFirst is null ? "" : $"{deathFirst}（{ReasonCodes.DeathBeforeAccountOpening}）。")
+        + (commonName && e.GetValueOrDefault(EvidenceGroup.Name)?.Note is { } numbers ? $"姓名常見，不以姓名與出生日期直接認定：{numbers}（{DirectNameBirthMatch.CommonName}）。" : "")
         + $"相符：{OrMissing(Join(rows.Where(r => r.Status is ComparisonStatus.Exact or ComparisonStatus.Partial).Select(r => r.Field)), "無")}；"
         + $"衝突：{OrMissing(Join(DocumentAgeHintLabel(DocumentAgeHint(e)).Concat(rows.Where(r => r.Status == ComparisonStatus.Conflict).Select(r => r.Field))
             .Concat(NewsStated.Where(n => e.GetValueOrDefault(n.Group)?.Status == ComparisonStatus.Conflict).Select(n => n.Label))
@@ -61,7 +64,9 @@ public static partial class ExplanationBuilder
     // Said in words first; every code stays, in brackets, so the sentence can still be traced to /api/codes.
     private static string Conclusion(HitResult h) =>
         (h.Identity.Decision == IdentityDecision.Match
-            ? "身分判斷：是同一人（MATCH），名單與受檢對象的證件號碼、類型及發證國相符"
+            ? DirectNameBirthMatch.Decided(h.Identity.ReasonCodes)
+                ? $"身分判斷：是同一人（MATCH），名單與受檢對象的姓名、完整出生日期、性別及國籍相符，且姓名在該國不常見（{h.Identity.Evidence.GetValueOrDefault(EvidenceGroup.Name)?.Note}）"
+                : "身分判斷：是同一人（MATCH），名單與受檢對象的證件號碼、類型及發證國相符"
             : $"身分判斷：{IdentityWords(h.Identity.Decision)}（{EnumCodes.Code(h.Identity.Decision)}，"
                 + (h.Identity.HardConflict is { } hc ? $"第一階段硬衝突 {hc}）"
                     : h.Identity.Stage3Row is { } row ? $"第三階段第 {row} 列）" : $"{h.Identity.ReasonCodes[0]}）"))

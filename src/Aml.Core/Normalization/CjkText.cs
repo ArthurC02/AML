@@ -1,3 +1,4 @@
+using System.Text;
 using Aml.Core.Shared;
 
 namespace Aml.Core.Normalization;
@@ -10,6 +11,14 @@ public static class CjkText
 
     private const char CjkExtensionAStart = '㐀';
     private const char CjkUnifiedIdeographsEnd = '鿿';
+
+    /// <summary>
+    /// A Han ideograph, as a name holds one: CJK Unified Ideographs and Extension A, the compatibility ideographs (some of
+    /// which, such as 﨑 U+FA11, stay themselves under NFKC) and the supplementary ideographic planes (Extensions B onwards).
+    /// The symbol blocks beside them (Yijing hexagrams U+4DC0..4DFF, radicals, strokes) are not.
+    /// </summary>
+    public static bool IsHanIdeograph(Rune r) =>
+        r.Value is >= 0x3400 and <= 0x4DBF or >= 0x4E00 and <= 0x9FFF or >= 0xF900 and <= 0xFAFF or >= 0x20000 and <= 0x3FFFF;
 
     /// <summary>
     /// A masked name (王○○, 王Ｏ明) with every masking character written ○: sources write the mask as ○, 〇, ◯, Ｏ or O.

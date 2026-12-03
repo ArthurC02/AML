@@ -10,6 +10,24 @@ using Aml.Core.Subjects;
 using Aml.Infra.Models;
 
 Console.OutputEncoding = System.Text.Encoding.UTF8;
+const string usage = "Aml.NewsEval <models dir> [dev|train|test] [e2e|profile|stage|idents|stated|frag|tagcache|ids|evids|bench|read|tagger] [key=value ...]";
+if (args is ["--help"] or ["-h"])
+{
+    Console.WriteLine(usage);
+    return;
+}
+if (args.Length == 0 || args.Skip(1).Any(a => a.Split('=', 2) switch
+    {
+        [var flag] => flag is not ("dev" or "train" or "test" or "old" or "unwrap" or "cached" or "e2e" or "profile"
+            or "stage" or "idents" or "stated" or "frag" or "tagcache" or "ids" or "evids" or "bench" or "read" or "tagger" or "perlabel"),
+        [var key, _] => key is not ("out" or "cache" or "docs" or "rawpages" or "idsref" or "stageout" or "fpout" or "fnout"
+            or "rowdump" or "kyc" or "labels" or "min" or "kyc-counts" or "dump" or "identities" or "prior"),
+        _ => true
+    }))
+{
+    Console.Error.WriteLine(usage);
+    Environment.Exit(64);
+}
 var work = args.FirstOrDefault(a => a.StartsWith("out=", StringComparison.Ordinal))?[4..] ?? Environment.GetEnvironmentVariable("AML_EVAL");
 if (string.IsNullOrEmpty(work) || !Directory.Exists(work))
 {
@@ -159,19 +177,18 @@ if (args.Contains("idents"))
     static bool Same(string a, string b) => a.Contains(b, StringComparison.Ordinal) || b.Contains(a, StringComparison.Ordinal);
     foreach (var only in new[] { "all", "Suspect" })
     {
-        var c = new SortedDictionary<string, int[]>(); var wrong = new Dictionary<(string, string), int>();
+        var c = new SortedDictionary<string, int[]>();
         int[] Of(string k) => c.TryGetValue(k, out var v) ? v : c[k] = new int[3];
         foreach (var d in docs)
             foreach (var p in d.People.Where(p => p.Role.StartsWith("PER-") && (only == "all" || p.Party == only)))
             {
                 var got = NewsIdentifiers.Read(d.Text, p.Mentions).Select(i => (Kind: K(i.Kind), Text: i.Text ?? i.Number!)).ToList();
                 var gold = (p.Descriptors ?? []).Select(x => (x.Kind, x.Text)).Distinct().ToList();
-                foreach (var g in got) { var ok = gold.Any(x => x.Kind == g.Kind && Same(x.Text, g.Text)); Of(g.Kind)[ok ? 0 : 1]++; if (!ok && only == "all" && args.FirstOrDefault(a => a.StartsWith("fpout=")) is { } fpo) File.AppendAllText(fpo[6..], $"{d.Name}\t{p.Id}\t{g.Kind}\t{g.Text}\n"); if (!ok) wrong[(g.Kind, g.Text)] = wrong.GetValueOrDefault((g.Kind, g.Text)) + 1; }
+                foreach (var g in got) { var ok = gold.Any(x => x.Kind == g.Kind && Same(x.Text, g.Text)); Of(g.Kind)[ok ? 0 : 1]++; if (!ok && only == "all" && args.FirstOrDefault(a => a.StartsWith("fpout=")) is { } fpo) File.AppendAllText(fpo[6..], $"{d.Name}\t{p.Id}\t{g.Kind}\t{g.Text}\n"); }
                 foreach (var x in gold) if (!got.Any(g => g.Kind == x.Kind && Same(x.Text, g.Text))) { Of(x.Kind)[2]++; if (only == "all" && args.FirstOrDefault(a => a.StartsWith("fnout=")) is { } fo) File.AppendAllText(fo[6..], $"{d.Name}\t{p.Id}\t{x.Kind}\t{gold.IndexOf(x)}\n"); }
             }
         Console.WriteLine($"IDENTIFIERS ({only} people): P {c.Values.Sum(v => v[0]) / (double)Math.Max(1, c.Values.Sum(v => v[0] + v[1])):F3} R {c.Values.Sum(v => v[0]) / (double)Math.Max(1, c.Values.Sum(v => v[0] + v[2])):F3}");
         foreach (var (k, v) in c) Console.WriteLine($"    {k}: tp {v[0]} fp {v[1]} fn {v[2]}");
-        if (args.Contains("wrong")) foreach (var ((k, t), n) in wrong.Where(w => w.Value >= 2).OrderByDescending(w => w.Value).Take(40)) Console.WriteLine($"      wrong {n} {k} {t}");
     }
     return;
 }
@@ -200,27 +217,12 @@ if (args.Contains("frag"))
             if (rel.Count == 0) { Count($"{kind} unmatched, overlaps no annotated person"); continue; }
             var p0 = rel[0];
             var shape = e.Forms.Any(f => p0.Mentions.Any(g => g.Contains(f))) ? "inside a mention" : "holds a mention";
-            if (args.Contains("detail"))
-            {
-                var f0 = e.Name; var g0 = p0.Mentions.Where(g => g.Contains(f0) || f0.Contains(g)).OrderBy(g => g.Length).First();
-                var where = g0.Contains(f0) ? (g0.StartsWith(f0) ? "prefix" : g0.EndsWith(f0) ? "suffix" : "middle") : (f0.StartsWith(g0) ? "mention+extra after" : f0.EndsWith(g0) ? "extra before+mention" : "around");
-                var wf = f0.Length is >= 2 and <= 4 && f0.All(Aml.Core.Normalization.CjkText.IsCjk) && ((string)typeof(Aml.Core.Screening.SourceConditions).Assembly.GetType("Aml.Core.Screening.Stage.StageGlossary")!.GetMember("CommonSurnames", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public).Select(m => m is System.Reflection.FieldInfo fi ? fi.GetValue(null) : ((System.Reflection.PropertyInfo)m).GetValue(null)).First()!).Contains(f0[0]);
-                // Do the fragment's tagged spans all lie inside a text occurrence of a longer form of another entity?
-                var mySpans = spans.Where(sp => e.Forms.Contains(d.Text.Substring(sp.Start, sp.Length))).ToList();
-                var longer = ents.Where(o => o.Name != e.Name).SelectMany(o => o.Forms).Where(o => o.Length > f0.Length && o.Contains(f0)).ToList();
-                bool Inside(Aml.Core.Ports.TaggedSpan sp) => longer.Any(o => { for (var a = Math.Max(0, sp.Start - o.Length); a <= sp.Start; a++) if (a + o.Length <= d.Text.Length && a + o.Length >= sp.Start + sp.Length && string.CompareOrdinal(d.Text, a, o, 0, o.Length) == 0) return true; return false; });
-                var inside = mySpans.Count > 0 && mySpans.All(Inside) ? "all spans inside a longer entity form" : longer.Count > 0 ? "some spans standalone, a longer entity form exists" : "no longer entity form";
-                static string M(string x) => new(x.Select(ch => Aml.Core.Normalization.CjkText.IsCjk(ch) ? 'X' : char.IsDigit(ch) ? '9' : char.IsLetter(ch) ? 'A' : ch).ToArray());
-                if (args.Contains("shapes")) { Count($"   shape: {kind} entity [{M(f0)}] vs mention [{M(g0)}]"); continue; }
-                Count($"   detail: {kind} {shape}, {where}, len {f0.Length} vs mention {g0.Length}, {(wf ? "well-formed" : "not well-formed")}, {inside}");
-            }
             Count($"{kind} unmatched, {shape} of {(rel.Count == 1 ? "one" : "several")} person(s); that person {(matchedIds.Contains(p0.Id) ? "IS" : "is NOT")} matched by another entity; gold role {p0.Role[..3]}");
         }
     }
     foreach (var (k, n) in c) Console.WriteLine($"{n,5} {k}");
     return;
 }
-if (args.Contains("droprole")) typeof(NewsModelReading).GetProperty("BareRoleMerge", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.SetValue(null, false);
 using var model = new OnnxNewsModel(args[0]);
 CachedModel? cached = null;
 if (args.Contains("cached"))
@@ -365,16 +367,7 @@ if (args.Contains("e2e"))
             (gold.TryGetValue(who.GetValueOrDefault(e.Mention, "?" + e.Mention), out var g) ? g : gold[who.GetValueOrDefault(e.Mention, "?" + e.Mention)] = []).UnionWith(e.Labels);
         var pred = new Dictionary<string, HashSet<string>>();
         var prob = new Dictionary<(string Id, string Label), double>();
-        var filter = args.FirstOrDefault(a => a.StartsWith("filter="))?[7..];
-        static bool OrgType(NewsEventType t) => t is NewsEventType.Investigation or NewsEventType.Search or NewsEventType.Indictment
-            or NewsEventType.RegulatoryPenalty or NewsEventType.AssetRestraint or NewsEventType.Confiscation or NewsEventType.Fine or NewsEventType.Conviction;
-        foreach (var en in r.Entities.Select(en => args.Contains("orgtypes") && en.Organisation ? en with { Events = en.Events.Where(v => OrgType(v.Type)).ToList() } : en).Where(en => filter switch
-        {
-            "suspect" => en.Party == NewsParty.Suspect,
-            "notofficial" => en.Party != NewsParty.Official,
-            "mentions2" => en.Mentions >= 2,
-            _ => true,
-        }))
+        foreach (var en in r.Entities)
         {
             var id = new[] { en.Name }.Concat(en.OtherForms).Select(f => who.GetValueOrDefault(f)).FirstOrDefault(x => x is not null) ?? "x:" + en.Name;
             var min = double.Parse(args.FirstOrDefault(a => a.StartsWith("min="))?[4..] ?? "0.3", System.Globalization.CultureInfo.InvariantCulture);
@@ -400,13 +393,12 @@ if (args.Contains("e2e"))
             ents.Add($"{d.Name}	{(id.StartsWith("x:") ? "x:" + string.Join(",", who.Where(w => w.Key.Contains(en.Name) || en.Name.Contains(w.Key)).Select(w => w.Value + (w.Key.Contains(en.Name) ? "<" : ">") + en.Name.Length).Distinct()) : id)}	{en.Party}	{en.Organisation}	{en.Mentions}	{en.Events.Count}");
             foreach (var v in en.Events)
             {
-                if (args.Contains("kw") && Keywords.TryGetValue(v.Type, out var kw) && !System.Text.RegularExpressions.Regex.IsMatch(v.Quote, kw)) { Dropped++; continue; }
                 var l0 = EventLabel(v);
                 prob[(id, l0)] = Math.Max(prob.GetValueOrDefault((id, l0)), v.Probability);
                 {
                     var forms0 = new[] { en.Name }.Concat(en.OtherForms).ToList(); var qt = v.Quote;
                     bool Same(string gs) => gs.Contains(qt) || qt.Contains(gs.Trim()) || (qt.Length >= 200 && gs.Trim().StartsWith(qt));
-                    var hid = id.StartsWith("x:", StringComparison.Ordinal) ? "x:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(d.Name + " " + id))) : id;
+                    var hid = id.StartsWith("x:", StringComparison.Ordinal) ? "x:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(d.Name + "\0" + id))) : id;
                     var gl = d.Events.Where(e => e.Labels.Contains(l0)).ToList();
                     pvs.Add(string.Join("	", d.Name, hid, l0, v.Probability.ToString(System.Globalization.CultureInfo.InvariantCulture), forms0.Any(qt.Contains) ? 1 : 0, qt.Length,
                         r.Entities.Count(x => !x.Organisation && x.Party == NewsParty.Suspect && new[] { x.Name }.Concat(x.OtherForms).Any(qt.Contains)),
@@ -416,21 +408,7 @@ if (args.Contains("e2e"))
                         d.Events.Any(e => Same(e.Sentence)) ? 1 : 0, r.Entities.Count(x => !x.Organisation && x.Party == NewsParty.Suspect), en.Party, d.Text.IndexOf(qt, StringComparison.Ordinal)));
                 }
             }
-            if (args.Contains("boiler") && !en.Organisation && en.Party == NewsParty.Suspect)
-            {
-                // Judgment boilerplate (案經…移送…偵查起訴) names no one or the defendants: it is each named suspect's, else every suspect's.
-                var forms = new[] { en.Name }.Concat(en.OtherForms).ToList();
-                var suspects = r.Entities.Where(x => !x.Organisation && x.Party == NewsParty.Suspect).Select(x => new[] { x.Name }.Concat(x.OtherForms).ToList()).ToList();
-                foreach (var s in NewsModelReadingSentences(d.Text).Where(s => Boiler.IsMatch(s)))
-                {
-                    var named = suspects.Where(f => f.Any(x => s.Contains(x))).ToList();
-                    if ((named.Count > 0 || args.Contains("named")) && !forms.Any(x => s.Contains(x))) continue;
-                    var set = pred.TryGetValue(id, out var q0) ? q0 : pred[id] = [];
-                    if (Regex2.IsMatch(s, "移送|函送|報告|告發")) set.Add("Referral");
-                    if (Regex2.IsMatch(s, "偵查起訴|提起公訴|起訴|聲請簡易判決處刑")) set.Add("Indictment");
-                }
-            }
-            (pred.TryGetValue(id, out var q) ? q : pred[id] = []).UnionWith(en.Events.Where(v => v.Probability >= min && (!args.Contains("kw") || !Keywords.TryGetValue(v.Type, out var kw2) || System.Text.RegularExpressions.Regex.IsMatch(v.Quote, kw2))).Select(v => EventLabel(v)));
+            (pred.TryGetValue(id, out var q) ? q : pred[id] = []).UnionWith(en.Events.Where(v => v.Probability >= min).Select(v => EventLabel(v)));
         }
         foreach (var k in gold.Keys.Union(pred.Keys))
         {
@@ -460,7 +438,7 @@ if (args.Contains("e2e"))
             }
         }
     }
-    Console.WriteLine($"dropped {Dropped}"); Console.WriteLine($"E2E EVENTS: P {tp / (double)Math.Max(tp + fp, 1):F3} R {tp / (double)Math.Max(tp + fn, 1):F3} F1 {2.0 * tp / Math.Max(2 * tp + fp + fn, 1):F3} (tp {tp} fp {fp}, of which on unlabelled names {fpUnlabelled}; fn {fn}, of which the person has no entity {fnUnfound})");
+    Console.WriteLine($"E2E EVENTS: P {tp / (double)Math.Max(tp + fp, 1):F3} R {tp / (double)Math.Max(tp + fn, 1):F3} F1 {2.0 * tp / Math.Max(2 * tp + fp + fn, 1):F3} (tp {tp} fp {fp}, of which on unlabelled names {fpUnlabelled}; fn {fn}, of which the person has no entity {fnUnfound})");
     if (args.FirstOrDefault(a => a.StartsWith("dump=")) is { } dump) { File.WriteAllLines(dump[5..], rows); File.WriteAllLines(dump[5..] + ".ent", ents); File.WriteAllLines(dump[5..] + ".pv", pvs); File.WriteAllLines(dump[5..] + ".fn", fnRows); }
     if (args.Contains("perlabel")) foreach (var (l, c) in perLabel.OrderByDescending(x => x.Value[1] + x.Value[2])) Console.WriteLine($"    {l}: tp {c[0]} fp {c[1]} fn {c[2]}");
     return;
@@ -722,35 +700,5 @@ sealed class CachedModel(OnnxNewsModel inner, Dictionary<string, string> docOfTe
 
 static partial class Program
 {
-    internal static int Dropped;
-    // Evidence words per event type (fixed lists, not tuned): a model event is kept only when its best sentence holds one.
-    internal static readonly Dictionary<NewsEventType, string> Keywords = new()
-    {
-        [NewsEventType.Indictment] = "起訴|公訴|簡易判決處刑",
-        [NewsEventType.Referral] = "移送|函送|移請",
-        [NewsEventType.Investigation] = "偵辦|偵查|調查|偵訊|追查|查緝|專案|搜索|指揮",
-        [NewsEventType.Arrest] = "逮捕|拘提|拘捕|緝獲|查獲|到案|落網|現行犯",
-        [NewsEventType.Detention] = "羈押|收押|押",
-        [NewsEventType.Questioning] = "訊問|詢問|約談|到案說明|複訊|訊後",
-        [NewsEventType.Conviction] = "判處|判刑|判決|有罪|定讞|處有期徒刑|處拘役|宣判|應執行|犯.{0,20}罪",
-        [NewsEventType.Search] = "搜索|搜查|搜出",
-        [NewsEventType.Confiscation] = "沒收|追徵",
-        [NewsEventType.AssetRestraint] = "扣押|凍結|查扣|警示",
-        [NewsEventType.PriorRecord] = "前科|累犯|曾因|曾犯|曾經|前案",
-        [NewsEventType.Bail] = "交保|具保|停止羈押|釋放|請回|限制住居|限制出境|責付",
-        [NewsEventType.Appeal] = "上訴|抗告|更審|再審|更一審|二審",
-        [NewsEventType.Acquittal] = "無罪",
-        [NewsEventType.NonIndictment] = "不起訴|緩起訴",
-        [NewsEventType.Fine] = "罰金",
-        [NewsEventType.RegulatoryPenalty] = "罰鍰|裁罰|停止買賣|處分|糾正|警告",
-        [NewsEventType.WantedNotice] = "通緝",
-        [NewsEventType.Extradition] = "引渡|遣返|遣送",
-    };
-}
-
-static partial class Program
-{
-    internal static readonly System.Text.RegularExpressions.Regex Boiler = new("案經.{0,80}(移送|函送|報告|告發|告訴).{0,80}(偵查起訴|提起公訴|聲請簡易判決處刑|起訴)");
     internal static List<string> NewsModelReadingSentences(string t) => (List<string>)typeof(NewsModelReading).GetMethod("Sentences", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.Invoke(null, [t])!;
 }
-static class Regex2 { public static bool IsMatch(string s, string p) => System.Text.RegularExpressions.Regex.IsMatch(s, p); }

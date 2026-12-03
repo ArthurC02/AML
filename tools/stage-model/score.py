@@ -4,6 +4,9 @@ sg-*.tsv lists exactly the suspects where the rules' stage differed from the ref
 person absent from it had the rules right. Columns used: doc, person id, reference, rule stage."""
 import collections, json, sys
 
+if sys.argv[1:] == ["--help"]:
+    print(__doc__)
+    sys.exit(0)
 pred = [json.loads(l) for l in open(sys.argv[1], encoding="utf-8")]
 wrong = {}
 for l in open(sys.argv[2], encoding="utf-8"):

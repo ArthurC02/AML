@@ -11,7 +11,7 @@
 # Every docker/colab call runs under timeout. Once done is observed the EXIT trap retains the session
 # until its archive has been verified and extracted. The trap ends with `colab sessions`. A session
 # counts as gone only when `colab sessions` succeeds with its normal listing and that listing lacks [aml<name>].
-# AML_COLAB_HOME: the host folder mounted at /home/colab in the `colab` container (default C:/tmp/colab/home).
+# AML_COLAB_HOME: the host folder mounted at /home/colab in the `colab` container (default colab/home under the OS temp directory).
 # Exit codes: 0 done, 1 no parts, no session listing, no session or upload failed, 2 start failed or job died,
 # 3 fail.txt, 4 fetch failed, 5 session aml<name> already open (left untouched; --reuse to use it), 6 peeks failed,
 # 7 session stop not confirmed: SESSION MAY STILL BE RUNNING (replaces any other code), 8 time limit, 9 stall,
@@ -35,7 +35,7 @@ N=$1; GPU=$2; STALL=${4:-2700}; MAX=${5:-43200}; PEEK=${AML_COLAB_PEEK:-180}
 case $GPU in T4|L4) ;; *) echo "gpu must be T4 or L4"; exit 64;; esac
 [[ "$STALL$MAX$PEEK" =~ ^[0-9]+$ ]] || { echo "stall, max and AML_COLAB_PEEK are seconds"; exit 64; }
 unix() { cygpath -u "$1" 2> /dev/null || echo "$1"; }  # tar reads C:/... as host:path
-H=$(unix "${AML_COLAB_HOME:-C:/tmp/colab/home}"); DL=$(unix "$3")
+H=$(unix "${AML_COLAB_HOME:-$(python -c 'import tempfile; print(tempfile.gettempdir(), end="")')/colab/home}"); DL=$(unix "$3")
 S=aml$N
 
 if [ $DRY = 0 ]; then

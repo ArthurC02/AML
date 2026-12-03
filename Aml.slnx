@@ -13,12 +13,12 @@
     <File Path="tools/colab/Dockerfile" />
     <File Path="tools/colab/README.md" />
     <File Path="tools/data/README.md" />
-    <File Path="tools/judgments/README.md" />
     <File Path="tools/labels/README.md" />
     <File Path="tools/llm-stage/README.md" />
     <File Path="tools/news-model/README.md" />
     <File Path="tools/stage-model/README.md" />
     <File Path="tools/stage-rules/README.md" />
+    <Project Path="tools/Aml.MatchEval/Aml.MatchEval.csproj" />
     <Project Path="tools/Aml.NewsEval/Aml.NewsEval.csproj" />
     <Project Path="tools/Aml.StageEval/Aml.StageEval.csproj" />
   </Folder>

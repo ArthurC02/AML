@@ -255,7 +255,9 @@ public class CaseReaderTests
         var files = Directory.GetFiles(GoldenCaseTests.Folder("GC-11")).ToDictionary(f => Path.GetFileName(f), File.ReadAllBytes);
         var profileFile = files.Keys.First(k => k.StartsWith("名單資料_", StringComparison.Ordinal));
         var id = profileFile["名單資料_".Length..^".txt".Length];
-        files["名單資料_A" + id + ".txt"] = files[profileFile];
+        // The file declares the Profile its name gives (a Profile_ID other than the file's is an input error).
+        files["名單資料_A" + id + ".txt"] = Encoding.UTF8.GetBytes(System.Text.RegularExpressions.Regex.Replace(
+            Encoding.UTF8.GetString(files[profileFile]), @"(Profile_ID:\s*)" + id, "${1}A" + id));
         files.Remove(profileFile);
         var caseFile = files.Keys.Single(k => k.StartsWith("案件資訊", StringComparison.Ordinal));
         files[caseFile] = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(files[caseFile]).Replace("\t" + id, "\tA" + id, StringComparison.Ordinal));

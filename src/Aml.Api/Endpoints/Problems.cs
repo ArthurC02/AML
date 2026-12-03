@@ -17,6 +17,12 @@ internal static class Problems
     public const string InternalError = "INTERNAL_ERROR";
     public const string PageNotReady = "PAGE_NOT_READY";
     public const string PageUnusable = "PAGE_UNUSABLE";
+    public const string ListChangingCode = "LIST_CHANGING";
+
+    /// <summary>LIST_CHANGING (503, Retry-After set by the caller): the list database changed on every read of the list search.</summary>
+    public static ProblemHttpResult ListChanging() =>
+        Of(StatusCodes.Status503ServiceUnavailable, ListChangingCode, "The list database is being imported and changed on every read of the list search.",
+            "Send the same request again after the seconds in Retry-After; the request need not change.", new { problem = ListChangingCode });
 
     public static string Type(string code) => $"/api/codes/{code}";
 
@@ -81,6 +87,10 @@ internal static class Problems
             $"Upload {e.File}: every Case needs exactly one 案件資訊*.txt and the subject's own file (客戶-背景資料.txt or 客戶-關聯人背景資料.txt).", Error(e)),
         CaseInputException.Duplicate => Of(InputIncomplete, e.Message,
             $"Send exactly one file that reads as {e.File}; remove the others.", Error(e)),
+        TxtCaseReader.ProfileIdMismatch => Of(InputUnreadable, e.Message,
+            $"Send {e.File} under the name of the Profile_ID its body declares, or the file of the Profile its name gives.", Error(e)),
+        TxtCaseReader.NotInCaseTable => Of(InputUnreadable, e.Message,
+            $"Remove {e.File}: with searchList only the Profiles of the candidate table take files from the request; a Profile the search finds is read from the list database.", Error(e)),
         _ => Of(InputUnreadable, e.Message, $"Send {e.File} as exported, in the .txt layout or as the HTML page.", Error(e)),
     };
 

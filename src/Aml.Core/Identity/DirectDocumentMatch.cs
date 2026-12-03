@@ -17,6 +17,8 @@ internal static class DirectDocumentMatch
     [
         ReasonCodes.DeathBeforeAccountOpening, ReasonCodes.NotesBirthDateConflict, ReasonCodes.NewsBirthDateDifference,
         ReasonCodes.NewsGenderDifference, ReasonCodes.AgeDifferenceAtReport,
+        // A full birth date 11 years off on the same day is uncertain, not agreement: a recycled number's only brake (user, 2026-12-03).
+        ReasonCodes.DobCalendarYearPattern,
     ];
 
     public static bool Matches(ScreenedSubject subject, SourceProfile profile, IReadOnlyDictionary<EvidenceGroup, Evidence> evidence,

@@ -11,15 +11,16 @@ public enum RetrievalMode { DirectReference, ControlledSet, IndexSearch, Previou
 /// <summary>
 /// One retrieved Profile. The score only ranks candidates for inspection: it is never an identity probability and never
 /// becomes evidence (docs/decisions.md#identity-and-identification). <paramref name="Truncated"/> marks a result list that holds fewer Profiles than matched,
-/// or more than asked for because exact alias matches are never cut.
+/// or more than asked for because exact alias and reading matches are never cut.
 /// </summary>
 public sealed record RetrievedCandidate(string ProfileId, string ProfileKey, string MatchedName, string Route, double Score, RetrievalMode Mode, bool Truncated = false);
 
 /// <summary>
-/// Search index over Profile names and aliases. Exact alias matches (after normalization and controlled variants) form
-/// their own tier, listed first and never cut. The other routes (word BM25, character n-gram Dice, shared Pinyin reading
-/// key) each rank Profiles and are fused by reciprocal rank. A shared reading key links Chinese characters to their
-/// romanizations (and one romanization system to another): it is a retrieval route only, never an exact match. Results are counted by Profile, never by alias row.
+/// Search index over Profile names and aliases, and over Profiles' comparable document keys. Exact alias matches (after
+/// normalization and controlled variants) form the first tier; aliases sharing a whole-name Pinyin reading key with the
+/// query form the second (the whole name reads the same: Chinese characters and their romanizations, one romanization
+/// system and another; a retrieval tier only, never an exact match). Neither tier is cut. Word BM25 and character n-gram
+/// Dice each rank the remaining Profiles and are fused by reciprocal rank. Results are counted by Profile, never by alias row.
 /// </summary>
 public sealed class ProfileIndex
 {
@@ -27,6 +28,7 @@ public sealed class ProfileIndex
     public const string Bm25 = "BM25";
     public const string NGram = "NGRAM";
     public const string Reading = "READING";
+    public const string Document = "DOCUMENT";
 
     // ponytail: the n-gram floors are starting values; tune from Recall@K on labelled data.
     // Lower for Chinese, so a two- or three-character name with one differing character still passes.
@@ -38,13 +40,13 @@ public sealed class ProfileIndex
     private const int MinAliasesForParallelScoring = 4096;
 
     // Fusion order: on equal rank the earlier route names the match.
-    private static readonly string[] RouteNames = [Bm25, NGram, Reading];
+    private static readonly string[] RouteNames = [Bm25, NGram];
 
-    private sealed record AliasTerms(string ProfileKey, string Name, string Key, bool Cjk, string[] Tokens, string[] Grams, string[] ReadingKeys);
+    private sealed record AliasTerms(string ProfileKey, string Name, string Key, bool Cjk, string[] Tokens, string[] Grams, string[] ReadingKeys, string[] ExactKeys);
 
-    // An alias's terms as numbers from the route's postings: tokens in name order with repeats (term frequency), grams and
-    // reading keys distinct (sets).
-    private sealed record Alias(string ProfileKey, string Name, string Key, bool Cjk, int[] TokenIds, int[] GramIds, int[] ReadingIds)
+    // An alias's terms as numbers from the route's postings: tokens in name order with repeats (term frequency), grams
+    // distinct (a set). Reading keys are only posted: the reading tier needs no score.
+    private sealed record Alias(string ProfileKey, string Name, string Key, bool Cjk, int[] TokenIds, int[] GramIds)
     {
         public ulong GramSignature { get; } = TermOverlap.Signature(GramIds);
     }
@@ -60,11 +62,14 @@ public sealed class ProfileIndex
     private readonly TermPostings _tokens;
     private readonly TermPostings _grams;
     private readonly TermPostings _readings;
+    // Profiles (key and first name) by comparable document key, ordered by Profile key.
+    private readonly FrozenDictionary<string, (string ProfileKey, string Name)[]> _profilesByDocumentKey;
 
     /// <param name="profiles">A ProfileKey given twice keeps its last Profile only, aliases and term counts included.</param>
     public ProfileIndex(IEnumerable<SourceProfile> profiles)
     {
-        var terms = profiles.GroupBy(p => p.ProfileKey, StringComparer.Ordinal).Select(g => g.Last())
+        var unique = profiles.GroupBy(p => p.ProfileKey, StringComparer.Ordinal).Select(g => g.Last()).ToList();
+        var terms = unique
             .SelectMany(p => p.Names.Distinct().Select(name => (p.ProfileKey, Name: name)))
             .AsParallel().AsOrdered()
             .Select(x => TermsOf(x.ProfileKey, x.Name))
@@ -72,21 +77,30 @@ public sealed class ProfileIndex
             .ToArray();
         _tokens = new TermPostings([.. terms.Select(t => t.Tokens)], out var tokenIds);
         _grams = new TermPostings([.. terms.Select(t => t.Grams)], out var gramIds);
-        _readings = new TermPostings([.. terms.Select(t => t.ReadingKeys)], out var readingIds);
-        _aliases = [.. terms.Select((t, i) => new Alias(t.ProfileKey, t.Name, t.Key, t.Cjk, tokenIds[i], gramIds[i], readingIds[i]))];
+        _readings = new TermPostings([.. terms.Select(t => t.ReadingKeys)], out _);
+        _aliases = [.. terms.Select((t, i) => new Alias(t.ProfileKey, t.Name, t.Key, t.Cjk, tokenIds[i], gramIds[i]))];
         var (profileOf, profileCount) = ProfileNumbers(_aliases);
         _aliasProfiles = new AliasProfiles(profileOf, profileCount, NameOrder(_aliases));
-        _aliasPositionsByKey = Postings(_aliases, a => [a.Key]);
+        _aliasPositionsByKey = Postings(_aliases, at => terms[at].ExactKeys);
         _bm25 = new Bm25Scorer(_tokens, _aliases.Length, AverageTokenCount(cjk: false), AverageTokenCount(cjk: true));
+        _profilesByDocumentKey = unique
+            .SelectMany(p => (p.Documents ?? []).Select(d => (Key: DocumentNumbers.ComparableDocumentKey(d, person: false), p.ProfileKey, Name: p.Names.Count > 0 ? p.Names[0] : "")))
+            .Where(x => x.Key is not null).Distinct()
+            .GroupBy(x => x.Key!, StringComparer.Ordinal)
+            .ToFrozenDictionary(g => g.Key, g => g.Select(x => (x.ProfileKey, x.Name)).OrderBy(x => x.ProfileKey, StringComparer.Ordinal).ToArray(), StringComparer.Ordinal);
     }
 
     private static AliasTerms? TermsOf(string profileKey, string name)
     {
         var key = NameTerms.Key(name);
-        var punctuationOnly = key.Length == 0;
+        var punctuationOnly = key.Length == 0 || !NameComparison.IsName(name);
         return punctuationOnly ? null
-            : new AliasTerms(profileKey, name, key, NameTerms.IsCjk(key), NameTerms.Tokens(name), [.. NameTerms.Grams(key)], [.. NameTerms.ReadingKeys(name)]);
+            : new AliasTerms(profileKey, name, key, NameTerms.IsCjk(key), NameTerms.Tokens(name), [.. NameTerms.Grams(key)], [.. TierReadingKeys(name)],
+                [.. NameComparison.ExactKeys(name).Distinct(StringComparer.Ordinal)]);
     }
+
+    /// <summary>A name's whole-name reading keys for the reading tier; none for a masked name, which the name comparison never reads.</summary>
+    private static HashSet<string> TierReadingKeys(string name) => NameComparison.HasMask(name) ? [] : NameTerms.ReadingKeys(name);
 
     private static (int[] ProfileOf, int Count) ProfileNumbers(Alias[] aliases)
     {
@@ -107,11 +121,11 @@ public sealed class ProfileIndex
     private double AverageTokenCount(bool cjk) =>
         _aliases.Where(a => a.Cjk == cjk).Select(a => (double)a.TokenIds.Length).DefaultIfEmpty(1).Average();
 
-    private static FrozenDictionary<string, int[]> Postings(Alias[] aliases, Func<Alias, IEnumerable<string>> terms)
+    private static FrozenDictionary<string, int[]> Postings(Alias[] aliases, Func<int, IEnumerable<string>> terms)
     {
         var postings = new Dictionary<string, List<int>>(StringComparer.Ordinal);
         for (var at = 0; at < aliases.Length; at++)
-            foreach (var t in terms(aliases[at]))
+            foreach (var t in terms(at))
             {
                 if (!postings.TryGetValue(t, out var list)) postings[t] = list = [];
                 list.Add(at);
@@ -120,66 +134,153 @@ public sealed class ProfileIndex
     }
 
     /// <summary>
-    /// Every exact alias match first (never cut, ordered by alias text), then the remaining Profiles by reciprocal rank
-    /// fusion of the scored routes, up to <paramref name="top"/> in total. An empty normalized query returns nothing.
+    /// Every exact alias match first, then every reading match (neither tier cut, each ordered by alias text), then the
+    /// remaining Profiles by reciprocal rank fusion of BM25 and NGRAM, up to <paramref name="top"/> in total. An empty
+    /// normalized query returns nothing.
     /// </summary>
     public IReadOnlyList<RetrievedCandidate> Search(string name, int top = 10)
     {
         ArgumentNullException.ThrowIfNull(name);
-        ArgumentOutOfRangeException.ThrowIfNegative(top);
-        var keys = NameComparison.NameKeys(name, true).Where(k => k.Length > 0).ToHashSet(StringComparer.Ordinal);
-        if (keys.Count == 0) return [];
+        return Search([name], top);
+    }
 
-        var exactAliases = keys.SelectMany(k => _aliasPositionsByKey.GetValueOrDefault(k) ?? []).ToArray();
-        var exact = ExactAliasTier(exactAliases);
-        var exactProfiles = exactAliases.Select(_aliasProfiles.ProfileOf).ToHashSet();
-        var (rest, fusedCount) = TopFusedProfiles(name, exactProfiles, Math.Max(0, top - exact.Count));
-        var truncated = exact.Count + fusedCount > top;
-        return exact.Concat(rest)
+    /// <summary>
+    /// <see cref="Search(string, int)"/> over several forms of one name: the exact and reading tiers are the union over the
+    /// names (a Profile once, exact before reading); the fused rest is ranked per name and merged by each Profile's best fused
+    /// score. Names with an empty normalized key are ignored; none left returns nothing.
+    /// </summary>
+    public IReadOnlyList<RetrievedCandidate> Search(IReadOnlyCollection<string> names, int top = 10)
+    {
+        ArgumentNullException.ThrowIfNull(names);
+        ArgumentOutOfRangeException.ThrowIfNegative(top);
+        var (queries, exact, reading, tiered) = Tiers(names, confirmReadings: false);
+        if (queries.Count == 0) return [];
+
+        var take = Math.Max(0, top - exact.Count - reading.Count);
+        var fusedProfiles = new HashSet<int>();
+        var rest = queries.SelectMany(q => TopFusedProfiles(q, tiered, take, fusedProfiles))
+            .GroupBy(f => _aliasProfiles.ProfileOf(f.Alias))
+            .Select(g => g.OrderByDescending(f => f.Score).ThenBy(f => _aliases[f.Alias].Name, StringComparer.Ordinal).First())
+            .OrderByDescending(f => f.Score).ThenBy(f => _aliases[f.Alias].Name, StringComparer.Ordinal)
+            .ThenBy(f => _aliases[f.Alias].ProfileKey, StringComparer.Ordinal)
+            .Take(take).Select(Candidate).ToList();
+        var truncated = exact.Count + reading.Count + fusedProfiles.Count > top;
+        return exact.Concat(reading).Concat(rest)
             .Select(c => truncated ? c with { Truncated = true } : c)
             .ToList();
     }
 
-    private List<RetrievedCandidate> ExactAliasTier(int[] positions) =>
+    /// <summary>
+    /// The names with a non-empty key, the exact and reading tiers over all of them, and the Profile numbers of both tiers.
+    /// The exact tier is the name comparison's EXACT (<see cref="NameComparison.ExactKeys"/>, the same keys on both sides);
+    /// a masked name enters neither tier.
+    /// </summary>
+    private (List<string> Queries, List<RetrievedCandidate> Exact, List<RetrievedCandidate> Reading, HashSet<int> Tiered) Tiers(IReadOnlyCollection<string> names, bool confirmReadings)
+    {
+        var queries = names.OfType<string>().Distinct(StringComparer.Ordinal).Where(n => NameTerms.Key(n).Length > 0 && NameComparison.IsName(n)).ToList();
+        var exactAliases = queries.SelectMany(NameComparison.ExactKeys).Distinct(StringComparer.Ordinal)
+            .SelectMany(k => _aliasPositionsByKey.GetValueOrDefault(k) ?? []).Distinct().ToArray();
+        var tiered = exactAliases.Select(_aliasProfiles.ProfileOf).ToHashSet();
+        var readingAliases = ReadingAliases(queries, tiered, confirmReadings);
+        tiered.UnionWith(readingAliases.Select(_aliasProfiles.ProfileOf));
+        return (queries, Tier(exactAliases, ExactAlias), Tier(readingAliases, Reading), tiered);
+    }
+
+    /// <summary>
+    /// The Profiles a Case is screened against when it asks for the list search (identity-adjudication.md#retrieval-modes):
+    /// those holding one of the documents' comparable keys (DOCUMENT), then the exact alias tier, then the reading tier over
+    /// all the names; one row a Profile, the first route winning, each route ordered by matched name then Profile key. The
+    /// fused BM25 and NGRAM results are never candidates. No Top N.
+    /// </summary>
+    public IReadOnlyList<RetrievedCandidate> Candidates(IReadOnlyCollection<string> names, IReadOnlyCollection<Subjects.Document> documents)
+    {
+        ArgumentNullException.ThrowIfNull(names);
+        ArgumentNullException.ThrowIfNull(documents);
+        var byDocument = documents.SelectMany(ByDocument).DistinctBy(c => c.ProfileKey, StringComparer.Ordinal)
+            .OrderBy(c => c.MatchedName, StringComparer.Ordinal).ThenBy(c => c.ProfileKey, StringComparer.Ordinal).ToList();
+        var found = byDocument.Select(c => c.ProfileKey).ToHashSet(StringComparer.Ordinal);
+        var (_, exact, reading, _) = Tiers(names, confirmReadings: true);
+        return [.. byDocument, .. exact.Concat(reading).Where(c => !found.Contains(c.ProfileKey))];
+    }
+
+    /// <summary>
+    /// The Profiles holding <paramref name="document"/>'s comparable key (same type, issuing country and number, as the
+    /// direct document match compares them), ordered by Profile key. A document that gives no key returns nothing.
+    /// </summary>
+    public IReadOnlyList<RetrievedCandidate> ByDocument(Subjects.Document document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        return DocumentNumbers.ComparableDocumentKey(document, person: false) is { } key && _profilesByDocumentKey.TryGetValue(key, out var holders)
+            ? [.. holders.Select(h => new RetrievedCandidate(ProfileKeys.IdOf(h.ProfileKey), h.ProfileKey, h.Name, Document, 1, RetrievalMode.IndexSearch))]
+            : [];
+    }
+
+    /// <summary>
+    /// Aliases sharing a whole-name reading key with any of the names, of Profiles outside <paramref name="excluded"/>. With
+    /// <paramref name="confirm"/> (a Case's candidates), a pair is kept when the name comparison finds it EXACT or
+    /// ROMANIZATION_VARIANT, when it is across scripts (which the comparison does not compare), or when both names are Han
+    /// characters (a homophone written for the right character, kept for recall); a Latin pair the comparison rejects is not.
+    /// </summary>
+    private int[] ReadingAliases(IEnumerable<string> names, HashSet<int> excluded, bool confirm)
+    {
+        var found = new HashSet<int>();
+        foreach (var name in names)
+            foreach (var id in _readings.KnownIds(TierReadingKeys(name)))
+                foreach (var at in _readings.AliasesWith(id))
+                    if (!excluded.Contains(_aliasProfiles.ProfileOf(at)) && !found.Contains(at) && (!confirm || (_aliases[at].Cjk && NameTerms.IsCjk(NameTerms.Key(name))) || ComparisonAccepts(name, _aliases[at].Name)))
+                        found.Add(at);
+        return [.. found];
+    }
+
+    private static bool ComparisonAccepts(string name, string alias) => NameComparison.CompareNames([name], [alias]) switch
+    {
+        (ComparisonStatus.Exact, _) => true,
+        (ComparisonStatus.Partial, NameComparison.NotComparableCrossScript or Findings.RomanizationVariant) => true,
+        _ => false,
+    };
+
+    /// <summary>One row per Profile (its alias with the smallest text), ordered by alias text then Profile key.</summary>
+    private List<RetrievedCandidate> Tier(int[] positions, string route) =>
         positions.Select(at => _aliases[at])
             .GroupBy(a => a.ProfileKey)
             .Select(g => g.MinBy(a => a.Name, StringComparer.Ordinal)!)
             .OrderBy(a => a.Name, StringComparer.Ordinal).ThenBy(a => a.ProfileKey, StringComparer.Ordinal)
-            .Select(a => new RetrievedCandidate(ProfileKeys.IdOf(a.ProfileKey), a.ProfileKey, a.Name, ExactAlias, 1, RetrievalMode.IndexSearch))
+            .Select(a => new RetrievedCandidate(ProfileKeys.IdOf(a.ProfileKey), a.ProfileKey, a.Name, route, 1, RetrievalMode.IndexSearch))
             .ToList();
 
-    /// <summary>The <paramref name="take"/> best Profiles by reciprocal rank fusion of the routes, and how many Profiles any route ranked.</summary>
-    private (List<RetrievedCandidate> Top, int FusedCount) TopFusedProfiles(string name, HashSet<int> exactProfiles, int take)
+    /// <summary>
+    /// The <paramref name="take"/> best Profiles outside <paramref name="tiered"/> by reciprocal rank fusion of the routes;
+    /// every Profile any route ranked is added to <paramref name="fusedProfiles"/>.
+    /// </summary>
+    private List<FusedProfile> TopFusedProfiles(string name, HashSet<int> tiered, int take, HashSet<int> fusedProfiles)
     {
         using var query = new Query(this, name);
         using var reached = new PooledArray<int>(_aliases.Length);
-        var reachedCount = CollectReached(query, exactProfiles, reached);
+        var reachedCount = CollectReached(query, tiered, reached);
         var parallel = reachedCount >= MinAliasesForParallelScoring;
 
         using var bm25 = new PooledArray<double>(reachedCount);
         using var nGram = new PooledArray<double>(reachedCount);
-        using var reading = new PooledArray<double>(reachedCount);
         // Every score is a pure function of the query and one immutable alias, so aliases score in parallel into their own slots.
         ForEachIndex(reachedCount, parallel, i =>
         {
             var a = _aliases[reached[i]];
             bm25[i] = query.Bm25.Score(a.TokenIds, a.Cjk);
             nGram[i] = NGramDice(query, a);
-            reading[i] = TermOverlap.SharedCount(query.IsReading.Span, a.ReadingIds);
         });
 
         using var bm25Ranked = new PooledArray<int>(_aliasProfiles.ProfileCount);
         using var nGramRanked = new PooledArray<int>(_aliasProfiles.ProfileCount);
-        using var readingRanked = new PooledArray<int>(_aliasProfiles.ProfileCount);
         (PooledArray<double> Scores, double Floor, PooledArray<int> Ranked)[] routes =
-            [(bm25, 0, bm25Ranked), (nGram, query.NGramFloor, nGramRanked), (reading, 0, readingRanked)];
+            [(bm25, 0, bm25Ranked), (nGram, query.NGramFloor, nGramRanked)];
         var rankedCount = new int[routes.Length];
         ForEachIndex(routes.Length, parallel, r =>
             rankedCount[r] = _aliasProfiles.BestAliasPerProfile(reached, reachedCount, routes[r].Scores, routes[r].Floor, routes[r].Ranked.Span));
 
         using var fusion = new ReciprocalRankFusion(_aliasProfiles);
         for (var r = 0; r < routes.Length; r++) fusion.AddRanking(routes[r].Ranked.Span[..rankedCount[r]], route: r);
-        return (fusion.Best(take).Select(Candidate).ToList(), fusion.Count);
+        foreach (var p in fusion.Profiles) fusedProfiles.Add(p);
+        return fusion.Best(take);
     }
 
     /// <summary>
@@ -205,9 +306,7 @@ public sealed class ProfileIndex
         public int[] GramIds { get; }
         public int GramCount { get; }
         public ulong GramSignature { get; }
-        public int[] ReadingIds { get; }
         public PooledArray<bool> IsGram { get; }
-        public PooledArray<bool> IsReading { get; }
         public double NGramFloor { get; }
 
         public Query(ProfileIndex index, string name)
@@ -219,9 +318,7 @@ public sealed class ProfileIndex
             GramIds = index._grams.KnownIds(grams);
             GramCount = grams.Count;
             GramSignature = TermOverlap.Signature(GramIds);
-            ReadingIds = index._readings.KnownIds(NameTerms.ReadingKeys(name));
             IsGram = Flags(index._grams.TermCount, GramIds);
-            IsReading = Flags(index._readings.TermCount, ReadingIds);
             NGramFloor = NameTerms.IsCjk(key) ? NGramFloorCjk : NGramFloorLatin;
         }
 
@@ -232,11 +329,7 @@ public sealed class ProfileIndex
             return flags;
         }
 
-        public void Dispose()
-        {
-            IsGram.Dispose();
-            IsReading.Dispose();
-        }
+        public void Dispose() => IsGram.Dispose();
     }
 
     private RetrievedCandidate Candidate(FusedProfile fused)
@@ -245,21 +338,20 @@ public sealed class ProfileIndex
         return new RetrievedCandidate(ProfileKeys.IdOf(a.ProfileKey), a.ProfileKey, a.Name, RouteNames[fused.Route], fused.Score, RetrievalMode.IndexSearch);
     }
 
-    /// <summary>Distinct aliases posted under any query term, outside the exact tier, written to the front of <paramref name="reached"/>.</summary>
-    private int CollectReached(Query query, HashSet<int> exactProfiles, PooledArray<int> reached)
+    /// <summary>Distinct aliases posted under any query word or gram, outside the tiers, written to the front of <paramref name="reached"/>.</summary>
+    private int CollectReached(Query query, HashSet<int> tiered, PooledArray<int> reached)
     {
         using var seen = new PooledArray<bool>(_aliases.Length, clear: true);
         var count = 0;
         Collect(_tokens, query.TokenIds, seen.Span, reached.Span, ref count);
         Collect(_grams, query.GramIds, seen.Span, reached.Span, ref count);
-        Collect(_readings, query.ReadingIds, seen.Span, reached.Span, ref count);
         return count;
 
         void Collect(TermPostings postings, IReadOnlyList<int> ids, Span<bool> seenAt, Span<int> reachedAt, ref int count)
         {
             foreach (var id in ids)
                 foreach (var at in postings.AliasesWith(id))
-                    if (!seenAt[at] && !exactProfiles.Contains(_aliasProfiles.ProfileOf(at)))
+                    if (!seenAt[at] && !tiered.Contains(_aliasProfiles.ProfileOf(at)))
                     {
                         seenAt[at] = true;
                         reachedAt[count++] = at;
@@ -275,7 +367,7 @@ public sealed class ProfileIndex
 
     /// <summary>
     /// Recall@K over labelled queries: the share whose expected Profile is among the first <paramref name="k"/> candidates
-    /// <see cref="Search"/> returns for the name. The exact alias tier counts toward K like any other candidate.
+    /// <see cref="Search(string, int)"/> returns for the name. The tiers count toward K like any other candidate.
     /// </summary>
     public double RecallAtK(IReadOnlyList<(string Name, string ExpectedProfileId)> queries, int k)
     {

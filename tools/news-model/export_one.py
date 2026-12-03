@@ -1,13 +1,19 @@
 """Exports one token/sequence-classification model dir to <out>/model.onnx with its config and vocab; checks ORT against torch.
 Usage: export_one.py <model dir> <out dir> [aml_input]"""
-import json, os, shutil, sys
+import argparse, json, os, shutil, sys
 from pathlib import Path
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("source")
+parser.add_argument("out")
+parser.add_argument("aml_input", nargs="?")
+options = parser.parse_args()
+
 import numpy as np, onnxruntime as ort, torch
 from transformers import AutoTokenizer, AutoModelForSequenceClassification, AutoModelForTokenClassification
 sys.path.insert(0, str(Path(__file__).parent))
 from event_pooling import EventExport
 from ner_document import NerExport, load_head
-src, out = sys.argv[1], sys.argv[2]; os.makedirs(out, exist_ok=True)
+src, out = options.source, options.out; os.makedirs(out, exist_ok=True)
 cfg = json.load(open(f"{src}/config.json", encoding="utf-8"))
 ner = any('TokenClassification' in name for name in cfg.get('architectures', []))
 cls = AutoModelForTokenClassification if ner else AutoModelForSequenceClassification
@@ -40,7 +46,7 @@ if document_roles:
                       dynamic_axes={'features': {0: 'groups', 1: 'mentions'}, 'mask': {0: 'groups', 1: 'mentions'}, 'bias': {0: 'groups'}})
     actual = ort.InferenceSession(f'{out}/document-roles.onnx').run(None, {'features': features.numpy(), 'mask': mask.numpy()})[0]
     np.testing.assert_allclose(actual, head(features, mask).detach().numpy(), atol=1e-5, rtol=1e-4)
-if len(sys.argv) > 3: cfg["aml_input"] = sys.argv[3]
+if options.aml_input is not None: cfg["aml_input"] = options.aml_input
 json.dump(cfg, open(f"{out}/config.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
 vocab = f"{src}/vocab.txt"
 shutil.copy(vocab if os.path.exists(vocab) else "models/bert-base-chinese/vocab.txt", f"{out}/vocab.txt")

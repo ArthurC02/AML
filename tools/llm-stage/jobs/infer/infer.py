@@ -4,8 +4,11 @@ The sets: environment SETS (space-separated, from job.env via run.sh), all eight
 One /api/chat call per (document, person), the prompt listing that person only (stream false, JSON-schema format, temperature 0, seed 1). Output per model:
 out/<model made filename-safe>/<set>.jsonl, one line per document, appended and flushed; a restart skips documents already
 written. Before each model's full run the first 3 documents of the first set are checked (the sanity pass): 2 or more without parseable
-JSON holding every listed id -> fail.txt, exit 3. log.txt carries counts, document ids, stage names and server status only."""
+JSON holding every listed id -> fail.txt, exit 3. log.txt carries aggregate counts and server status only."""
 import json, os, re, sys, time
+if sys.argv[1:] == ["--help"]:
+    print(__doc__)
+    sys.exit(0)
 import requests
 
 URL = "http://127.0.0.1:11434"
@@ -14,7 +17,6 @@ SETS = os.environ.get("SETS", " ".join(ALL)).split()
 assert SETS == ["fresh1"] or (SETS and set(SETS) <= set(ALL)), "invalid inference set selection"
 STAGES = ["CONVICTED", "ACQUITTED", "DISMISSED", "INDICTED", "WANTED", "ALLEGED", "UNKNOWN"]
 OPTIONS = {"temperature": 0, "seed": 1, "num_ctx": 24576, "num_predict": 4096}
-CHUNK = 1
 LONG, HEAD, TAIL = 16000, 10000, 6000
 CUT_MARK = "\n（中間省略）\n"
 SCHEMA = {"type": "object", "required": ["persons"], "properties": {"persons": {"type": "array", "items": {
@@ -49,7 +51,7 @@ def chat(model, prompt):
     chat_requests += 1
     r = requests.post(URL + "/api/chat", json=body, timeout=1800)
     if r.status_code != 200 and "think" in body and not think["known"]:
-        first = str(r.status_code) if SETS == ["fresh1"] else "%d %s" % (r.status_code, server_error(r))
+        first = str(r.status_code)
         del body["think"]
         chat_requests += 1
         r = requests.post(URL + "/api/chat", json=body, timeout=1800)
@@ -68,21 +70,19 @@ def read_doc(model, d):
     previous_requests = chat_requests
     text, cut = d["text"], len(d["text"]) > LONG
     if cut: text = text[:HEAD] + CUT_MARK + text[-TAIL:]
-    groups = [d["persons"][k:k + CHUNK] for k in range(0, len(d["persons"]), CHUNK)]
     ids = [p["id"] for p in d["persons"]]
     rec = {"doc": d["doc"], "cut": cut, "seconds": 0.0, "persons": [], "error": None, "tokens": None}
     t0 = time.time(); got = {}
     try:
-        for group in groups:  # at most CHUNK persons per call: an answer for 80 persons outruns num_predict
-            persons = "\n".join("%s：%s" % (p["id"], "、".join(p["forms"])) for p in group)
+        for person in d["persons"]:
+            persons = "%s：%s" % (person["id"], "、".join(person["forms"]))
             prompt = PROMPT.replace("{{PERSONS}}", persons).replace("{{TEXT}}", text)
             res = chat(model, prompt)
             rec["tokens"] = {k: res.get(k) for k in ("prompt_eval_count", "prompt_eval_duration", "eval_count", "eval_duration", "done_reason")}
             ans = json.loads(res["message"]["content"])
-            mine = {q["id"] for q in group}
             for e in ans["persons"]:
                 i = str(e.get("id", ""))
-                if i in mine and i not in got and e.get("stage") in STAGES: got[i] = (e["stage"], str(e.get("quote", "")))
+                if i == person["id"] and i not in got and e.get("stage") in STAGES: got[i] = (e["stage"], str(e.get("quote", "")))
     except Exception as e:  # recorded per document; the message never carries document text
         rec["error"] = type(e).__name__ + (": " + str(e)[:200] if isinstance(e, (RuntimeError, requests.RequestException)) else "")
     rec["seconds"] = round(time.time() - t0, 1)
@@ -126,12 +126,10 @@ def run_model(model, data):
                     have[d["doc"]] = r; done += 1
                     log("step %d/%d %s %s %.0fs" % (done, total, model, s, r["seconds"]))
                     if r["error"]:
-                        if s == "fresh1": log("error at document %d" % done)
-                        else: log("error %s %s" % (d["doc"], r["error"][:120]))
+                        log("error at document %d" % done)
                     errors_in_row = errors_in_row + 1 if r["error"] else 0
                     if errors_in_row >= 5:
-                        detail = "" if s == "fresh1" else ", last " + r["error"][:120]
-                        fail("%s: 5 documents in a row failed%s" % (model, detail), 2)
+                        fail("%s: 5 documents in a row failed" % model, 2)
                     if r["tokens"]: win.append(r["tokens"])
                     if len(win) == 20:
                         g = sum(t["eval_count"] or 0 for t in win) / max(1e-9, sum(t["eval_duration"] or 0 for t in win) / 1e9)

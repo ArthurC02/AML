@@ -9,13 +9,14 @@ public enum Assumption { Agree, Conflict }
 
 /// <summary>
 /// What the identity decision would be if one direct identifier became comparable on both sides: a stage 3 row, for a
-/// conflicting full DOB or a different valid national ID the stage 1 rule where the gate would close it, or for an agreeing document the direct document
-/// match. It names the row or rule and code only, never the external result, and holds every other piece of evidence fixed.
+/// conflicting full DOB or a different valid national ID the stage 1 rule where the gate would close it, for an agreeing document the direct document
+/// match, or for an agreeing full DOB the direct name and birth match. It names the row or rule and code only, never the external
+/// result, and holds every other piece of evidence fixed.
 /// </summary>
 public sealed record WouldChangeIf(
     [property: Description("假設的項目：DOCUMENT 或 DATE_OF_BIRTH")] EvidenceGroup Field,
     [property: Description("假設相符（AGREE）或衝突（CONFLICT）")] Assumption Assumption,
-    [property: Description("假設成立時的第三階段列號；完整出生日期衝突與身分證字號不符是第一階段硬衝突、證件直接相符（MATCH）不經第三階段，皆為 null")] int? Stage3Row,
+    [property: Description("假設成立時的第三階段列號；完整出生日期衝突與身分證字號不符是第一階段硬衝突、證件直接相符與姓名與出生日期直接相符（MATCH）不經第三階段，皆為 null")] int? Stage3Row,
     [property: Description("假設成立時的身分判斷（不是對外結果）")] IdentityDecision Decision,
     [property: Description("假設成立時的理由碼")] string ReasonCode,
     [property: Description("中文說明")] string Text);

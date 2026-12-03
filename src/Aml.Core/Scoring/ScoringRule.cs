@@ -88,6 +88,7 @@ public static class ScoringRule
     public const string CappedNativeNameConflict = "SCORE_CAPPED_NATIVE_NAME_CONFLICT";
     public const string CappedNotesBirthDateConflict = "SCORE_CAPPED_NOTES_BIRTH_DATE_CONFLICT";
     public const string CappedDeathBeforeAccountOpening = "SCORE_CAPPED_DEATH_BEFORE_ACCOUNT_OPENING";
+    public const string CappedDobCalendarYearPattern = "SCORE_CAPPED_DOB_CALENDAR_YEAR_PATTERN";
     public const string CappedEntityRecord = "SCORE_CAPPED_ENTITY_RECORD";
     public const string ConditionBasis = "SCORE_CONDITION_BASIS";
     public const string ConditionStage = "SCORE_CONDITION_STAGE";
@@ -118,7 +119,8 @@ public static class ScoringRule
             return r.Decision == IdentityDecision.NoMatch
                 ? Result(IdentityBand.NoMatch, hard, [hard])
                 : Result(IdentityBand.Review, null, [hard, .. r.ReasonCodes.Where(c => c == ReasonCodes.SourceQualityDowngrade), HeldPendingValidation,
-                    .. hard == ReasonCodes.GenderConflict ? new[] { CappedGenderConflict } : []]);
+                    .. hard == ReasonCodes.GenderConflict ? new[] { CappedGenderConflict } : [],
+                    .. hard == ReasonCodes.NotesBirthDateConflict ? new[] { CappedNotesBirthDateConflict } : []]);
 
         var prerequisitesExact = Is(Name, ComparisonStatus.Exact) && Is(EvidenceGroup.Gender, ComparisonStatus.Exact) && Is(Nationality, ComparisonStatus.Exact)
             && !new[] { Document, Employment }.Any(g => IdentityDecisionPolicy.IsUnsettled(e.GetValueOrDefault(g)));
@@ -141,10 +143,13 @@ public static class ScoringRule
         if (oppositeGenders) caps.Add((IdentityBand.Review, CappedGenderConflict));
         // As stage 3: an agreeing document keeps its band (row 2), the conflict then only listed as its item.
         if (NativeNames.In(e.GetValueOrDefault(Name)) && e.GetValueOrDefault(Document)?.IsSupport != true) caps.Add((IdentityBand.Review, CappedNativeNameConflict));
-        // A far birth date the Profile notes state (no item, no weight); beside HIGH or UNIQUE support only where it blocks the direct document match.
+        // A far birth date the Profile notes state that does not conclude (no item, no weight): beside HIGH or UNIQUE support,
+        // where it only blocks the direct document match. Concluding, it is the veto above; downgraded, it is listed there.
         if (IdentityDecisionPolicy.NotesBirthDiffers(e)) caps.Add((IdentityBand.Review, CappedNotesBirthDateConflict));
         // A death before the account was opened (no item, no weight); likewise.
         if (r.ReasonCodes.Contains(ReasonCodes.DeathBeforeAccountOpening)) caps.Add((IdentityBand.Review, CappedDeathBeforeAccountOpening));
+        // A Profile DOB fitting the calendar pattern (neutral, no item): uncertain, not agreement; it blocks the direct document match too.
+        if (IdentityDecisionPolicy.CalendarYearPattern(e)) caps.Add((IdentityBand.Review, CappedDobCalendarYearPattern));
         var binding = caps.Where(c => c.Max < band).ToList();
         if (binding.Count > 0) band = binding.Min(c => c.Max);
         applied.AddRange(binding.Select(c => c.Code));

@@ -17,8 +17,9 @@ The data holds real names. It stays outside the repo; the scripts print counts a
 | `export_one.py <model dir> <out> [aml_input]` | ONNX opset 17 (+ `document-roles.onnx` for NER), config, vocab; checks ORT against torch | native checkpoint | `<out>/` |
 | `measure_dev.py ner\|ev <model dir> <out> [--split test --dev-metrics F]` | primary NER / event gate on native weights; test only behind a passing dev record | `data/`, `models/bert-base-chinese` of the cwd | `<out>/<model>-<split>-metrics.json` |
 | `score_rows.py <model dir> <rows.jsonl> [thr]` | row-level F1 of an event model on a rows file (made-up or held-out rows) | | stdout |
-| `e2e.sh <tag> [pair]` | the working end-to-end measure on both dev sets at 0.40 (builds and runs `tools/Aml.NewsEval`) | documents in `AML_EVAL`, the pair | dumps in `AML_EVAL`, stdout |
+| `e2e.sh <tag> [pair]` | the strict and working end-to-end measures on both dev sets at 0.40 (builds and runs `tools/Aml.NewsEval`) | documents in `AML_EVAL`, the pair | dumps in `AML_EVAL`, stdout |
 | `gold_merge.py dev\|dev2 <dump> [thr] [fixdir]` | scores an evaluator dump against every labelled event (strict, fragment, written-name measure) | labels, split | stdout |
+| `score_role_event.py dev\|dev2 <dump.pv>` | strict person/role/event F1 at 0.40; called by `e2e.sh` | evaluator probability dump and gold | stdout |
 | `selfcheck.py` | asserts on `prep`, `build_job`, `paths` helpers with made-up inputs; no data, no GPU | | `selfcheck OK` |
 
 `build_job.py ev --include-case-only` appends unnamed case-only train rows with loss on case-step heads. For partial supervision, list unresolved, active, nonpositive heads in the train row's `unknown_heads`; the builder validates the mask and the reviewed trainer excludes those cells from loss.
@@ -27,13 +28,13 @@ Job templates in `jobs/{ev,ner}/` supply `run.sh` and `job.json` with the traini
 
 ## Environment
 
-| Variable | Default | Holds |
-|---|---|---|
-| `AML_DATA` | `C:/tmp/aml-data` | `labels/` (v6 ... v12, `review-current/fix`, v10 = second dev set), `judgments/`, `press/`, `news/` |
-| `AML_TRAIN` | `C:/tmp/aml-train` | `data-r11/`, `data-r12/`, `data-dev2/`, `data-synth/`, `models/bert-base-chinese/`, `downloads/`, `measurements/`, `.venv/` |
-| `AML_COLAB_HOME` | `C:/tmp/colab/home` | job folders and packages (mounted at `/home/colab` in the colab container) |
-| `AML_EVAL` | `C:/tmp/aml-eval-r4` | the working folder of `tools/Aml.NewsEval`, outside the repo: its documents (`dev.jsonl`, `train.jsonl`, `evids-dev.jsonl`) and the dumps it writes |
-| `AML_PY` | `AML_TRAIN/.venv/Scripts/python.exe` | interpreter `e2e.sh` uses |
+| Variable | Holds |
+|---|---|
+| `AML_DATA` | `labels/` (v6 ... v12, `review-current/fix`, v10 = second dev set), `judgments/`, `press/`, `news/` |
+| `AML_TRAIN` | `data-r11/`, `data-r12/`, `data-dev2/`, `data-synth/`, `models/bert-base-chinese/`, `downloads/`, `measurements/`, `.venv/` |
+| `AML_COLAB_HOME` | job folders and packages (mounted at `/home/colab` in the colab container) |
+| `AML_EVAL` | the working folder of `tools/Aml.NewsEval`, outside the repo: its documents (`dev.jsonl`, `train.jsonl`, `evids-dev.jsonl`) and the dumps it writes |
+| `AML_PY` | interpreter used by `e2e.sh` (default `AML_TRAIN/.venv/Scripts/python.exe`) |
 
 Packages: `requirements.txt` (pinned), installed in the venv `AML_PY` points to. Jobs run through
 [tools/colab](../colab/README.md) (its prerequisites: the `colab` container signed in with your own account), on a T4.
@@ -47,11 +48,11 @@ repository's `OnnxNewsModel` and `NewsModelReading` over annotated documents and
 folder is `out=<dir>`, else `AML_EVAL`, outside the repo; it refuses to start without one. The split (`dev`, `train` = the
 second dev set, default `test`) selects `<split>.jsonl` in that folder unless `docs=<file>` is given; every relative
 path argument (`dump=`, `stageout=`, `rowdump=`, `fpout=`, `fnout=`) and `net-ids.json` are written there, so pass the
-pair and caches as absolute paths. Modes: `e2e` (what `e2e.sh` runs), `profile` (each labelled suspect in turn as the
+pair and caches as absolute paths. Run `--help` for the console syntax. Modes include `e2e` (what `e2e.sh` runs), `profile` (each labelled suspect in turn as the
 Profile person), `stage` (the rules' legal stage against the annotated one; `stageout=sg-<set>-r17.tsv` writes the rows
 `tools/stage-model/score.py` reads), `idents`, `stated`, `frag`, `tagcache`, `ids`, `evids`, `rowdump=`, `bench`, `read`.
 In `e2e` mode, `identities=<file>` writes entity roles, hashed name forms, scoring IDs and event offsets and probabilities as JSONL.
-Without a mode it reports the tagger and the events per row. `cached` reads tagger spans and event answers through
+Use `kyc=dev` or `kyc=dev2` with `labels=<dir>` and `min=<threshold>` for the separate KYC measure. Without a mode it reports the tagger and the events per row. `cached` reads tagger spans and event answers through
 `cache=<dir>` (`tags-<split>.jsonl`, `evcache-<split>.tsv`; new answers are appended).
 
 ## Rebuild what the retained pair was trained on
@@ -106,17 +107,16 @@ bash tools/colab/run_job.sh "$name" T4 "$AML_TRAIN/downloads/aml$name" "${requir
 After a successful download, confirm that `colab sessions` no longer lists this job’s `aml$name`.
 
 The download holds `out/ev` (last-epoch weights, `diagnostics/epoch-NN.npz` per-epoch dev probabilities) or `out/ner`,
-with `logs-*.txt` and `job.json`. Then, from `AML_TRAIN`:
+with `logs-*.txt` and `job.json`. From the repository root, set `pair` to the new pair directory and `download` to the downloaded job directory:
 
 ```bash
-python -I -X utf8 tools/news-model/export_one.py downloads/aml<name>/out/ev measurements/aml<name>-pair/ev
-cp -r measurements/aml43-pair/ner measurements/aml<name>-pair/ner     # or export a new NER the same way
-mkdir measurements/aml<name>-pair/cache measurements/aml<name>-pair/cache-dev2   # fresh caches for a new event model
-#   (a NER-only cache tags-*.jsonl may be reused only under the same NER, input mode and role head)
-bash tools/news-model/e2e.sh <tag> aml<name>-pair
+exporter="$PWD/tools/news-model/export_one.py"
+(cd "$AML_TRAIN" && python -I -X utf8 "$exporter" "$download/out/ev" "$pair/ev")
+cp -r "$AML_TRAIN/measurements/aml43-pair/ner" "$pair/ner"     # or export a new NER the same way
+bash tools/news-model/e2e.sh "$tag" "$pair"
 ```
 
-`e2e.sh` prints fragment and written-name scores. Native NER scores original witness labels for both seven- and eight-role models under the [acceptance gates](../../docs/plan/model-training.md#acceptance-has-three-gates).
+`e2e.sh` prints strict person/role/event, fragment and written-name scores for both splits. Native NER scores original witness labels for both seven- and eight-role models under the [acceptance gates](../../docs/plan/model-training.md#acceptance-has-three-gates).
 For event rows, run `measure_dev.py ev <model> <out>` in a folder holding the job's `data/` and `split.json`.
 Use `score_rows.py` on the reserved synthetic and court rows only at final validation.
 The test split only through `measure_dev.py --split test --dev-metrics` after all three dev gates pass.

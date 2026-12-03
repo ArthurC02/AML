@@ -3,8 +3,8 @@ import argparse
 import json
 from pathlib import Path
 
-import paths
-from prep import event_label
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 
 def counts(gold, predicted):
@@ -20,6 +20,8 @@ def main():
     parser.add_argument('split', choices=['dev', 'dev2'])
     parser.add_argument('dump', type=Path)
     args = parser.parse_args()
+    import paths
+    from prep import event_label
     if args.split == 'dev':
         folder = Path(paths.round_dir(paths.ROUND))
         sources = ['v6/ver', 'v6/npa/fin', 'v7/ver', 'review-current/fix']

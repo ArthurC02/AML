@@ -1,6 +1,8 @@
+using System.Collections.Frozen;
 using System.ComponentModel;
 using System.Text.Json;
 using Aml.Core.Cases;
+using Aml.Core.Identity;
 using Aml.Core.Ports;
 using Aml.Core.Retrieval;
 using Aml.Core.Shared;
@@ -36,7 +38,7 @@ public sealed record ProfileSummary(
         v.Profile.Roles, v.Profile.OfficialList, v.Profile.Findings, $"/api/profiles/{v.ProfileId}?version={v.Version}&view=full");
 }
 
-public enum CandidateSource { CaseTable, LatestInputProfileFiles }
+public enum CandidateSource { CaseTable, LatestInputProfileFiles, ListSearch }
 
 public sealed record ReanalysisJob(string JobId, string CaseId, string ProfileId, string ProfileKey, int Version);
 
@@ -51,7 +53,9 @@ public sealed class ListService(
     Func<string, SourceProfile> parseProfile, Func<IReadOnlyDictionary<string, string>, CaseInput> readCase, TimeProvider clock,
     Func<string, string>? exportText = null)
 {
-    private sealed record CachedIndex(long Version, ProfileIndex Index);
+    // ponytail: the texts of the whole list are kept with the index so a search pins the version it searched; a store
+    // read of one version's texts by id is the upgrade when list volumes make this too large.
+    private sealed record CachedIndex(long Version, ProfileIndex Index, FrozenDictionary<string, string> Texts);
 
     private CachedIndex? _index;
 
@@ -135,7 +139,26 @@ public sealed class ListService(
         await lists.HistoryAsync(ProfileKeys.IdOf(profileId), ct).ConfigureAwait(false);
 
     public async Task<IReadOnlyList<RetrievedCandidate>> SearchAsync(string name, int top, CancellationToken ct) =>
-        (await IndexForCurrentListVersionAsync(ct).ConfigureAwait(false)).Search(name, top);
+        (await IndexForCurrentListVersionAsync(ct).ConfigureAwait(false)).Index.Search(name, top);
+
+    /// <summary>
+    /// The files a Case asking for the list search adds to its input (identity-adjudication.md#retrieval-modes): the snapshot
+    /// of the candidates the current list database gives for the subject (<see cref="ListSearch"/>), and the latest stored
+    /// text of each evaluated candidate whose Profile file the caller did not send (a file the caller sent wins). Searched
+    /// in process over the local list database; nothing leaves.
+    /// </summary>
+    /// <remarks>The version stamped, the index searched and every text pinned come from one list version (<see cref="CachedIndex"/>).</remarks>
+    public async Task<IReadOnlyDictionary<string, string>> SearchFilesAsync(ScreenedSubject subject, IEnumerable<string> sentFileNames, CancellationToken ct)
+    {
+        var (version, index, texts) = await IndexForCurrentListVersionAsync(ct).ConfigureAwait(false);
+        var candidates = index.Candidates(subject.Names, IdentityDecisionPolicy.SearchDocuments(subject));
+        var sent = sentFileNames.Select(ProfileFiles.IdOf).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        var files = new Dictionary<string, string>(StringComparer.Ordinal) { [ListSearch.FileName] = ListSearch.Write(ListSearch.Of(version, candidates)) };
+        foreach (var c in candidates.Take(ListSearch.MaxCandidates).Where(c => !sent.Contains(c.ProfileId)))
+            if (texts.TryGetValue(c.ProfileId, out var text))
+                files[$"名單資料_{c.ProfileId}.txt"] = text;
+        return files;
+    }
 
     public async Task<ProfileView?> GetProfileAsync(string profileId, int? version, CancellationToken ct)
     {
@@ -148,25 +171,44 @@ public sealed class ListService(
     {
         var input = await caseStore.LatestInputAsync(caseId, ct).ConfigureAwait(false);
         if (input is null) return null;
-        var all = source == CandidateSource.LatestInputProfileFiles
-            ? input.Keys.Select(ProfileFiles.IdOf).OfType<string>().Distinct()
-                .Select(p => new RetrievedCandidate(p, ProfileKeys.KeyOf(p), "", "PREVIOUS_CASE_INPUT", 1, RetrievalMode.PreviousLink)).ToList()
-            : readCase(input).Rows.GroupBy(r => r.ProfileId)
-                .Select(g => new RetrievedCandidate(g.Key, ProfileKeys.KeyOf(g.Key), g.First().MatchedName, "CASE_TABLE", 1, RetrievalMode.ControlledSet)).ToList();
+        var all = source switch
+        {
+            CandidateSource.LatestInputProfileFiles => input.Keys.Select(ProfileFiles.IdOf).OfType<string>().Distinct()
+                .Select(p => new RetrievedCandidate(p, ProfileKeys.KeyOf(p), "", "PREVIOUS_CASE_INPUT", 1, RetrievalMode.PreviousLink)).ToList(),
+            CandidateSource.ListSearch => (readCase(input).Retrieved?.Candidates ?? [])
+                .Select(c => new RetrievedCandidate(c.ProfileId, c.ProfileKey, c.MatchedName, c.Route, 1, c.Mode)).ToList(),
+            _ => readCase(input).Rows.GroupBy(r => r.ProfileId)
+                .Select(g => new RetrievedCandidate(g.Key, ProfileKeys.KeyOf(g.Key), g.First().MatchedName, "CASE_TABLE", 1, RetrievalMode.ControlledSet)).ToList(),
+        };
         return all.Take(top).Select(c => c with { Truncated = all.Count > top }).ToList();
     }
 
     public async Task<MergeResult> MergesAsync(CancellationToken ct) =>
         ProfileMerge.Resolve(ParseInListOrder(await lists.LatestAsync(ct).ConfigureAwait(false)));
 
-    private async Task<ProfileIndex> IndexForCurrentListVersionAsync(CancellationToken ct)
+    /// <summary>
+    /// The index of one list version with that version's Profile texts. The version is read before and after the Profiles:
+    /// a capture in between means the Profiles may be of a later version, so they are read again, never cached under the
+    /// earlier label. A list still changing after <see cref="SnapshotAttempts"/> reads fails with <see cref="ListChangingException"/>.
+    /// </summary>
+    private async Task<CachedIndex> IndexForCurrentListVersionAsync(CancellationToken ct)
     {
-        var version = await lists.VersionAsync(ct).ConfigureAwait(false);
-        if (_index is { } cached && cached.Version == version) return cached.Index;
-        var index = new ProfileIndex(ParseInListOrder(await lists.LatestAsync(ct).ConfigureAwait(false)));
-        _index = new CachedIndex(version, index);
-        return index;
+        for (var attempt = 0; attempt < SnapshotAttempts; attempt++)
+        {
+            var version = await lists.VersionAsync(ct).ConfigureAwait(false);
+            if (_index is { } cached && cached.Version == version) return cached;
+            var records = await lists.LatestAsync(ct).ConfigureAwait(false);
+            if (await lists.VersionAsync(ct).ConfigureAwait(false) != version) continue;
+            var index = new CachedIndex(version, new ProfileIndex(ParseInListOrder(records)),
+                records.ToFrozenDictionary(r => r.ProfileId, r => r.SourceText, StringComparer.Ordinal));
+            _index = index;
+            return index;
+        }
+        throw new ListChangingException($"The list database changed during each of {SnapshotAttempts} reads; retry the request.");
     }
+
+    // ponytail: three reads of a quiet list is a judgement call; an import storm longer than that fails the request (retry later).
+    private const int SnapshotAttempts = 3;
 
     // Parsing is a pure function of the stored text, so the list parses in parallel. On a failure it parses again in order,
     // so the first failing record surfaces as itself, the same one every time.
@@ -200,4 +242,14 @@ public sealed class ListService(
 #pragma warning restore CA1031
 
     private string Hash(string content) => ProfileFiles.Hash(content, exportText);
+}
+
+/// <summary>The list database kept changing while it was read, so no consistent version could be searched; retry later.</summary>
+public sealed class ListChangingException : Exception
+{
+    public ListChangingException() : base("The list database kept changing while it was read.") { }
+
+    public ListChangingException(string message) : base(message) { }
+
+    public ListChangingException(string message, Exception inner) : base(message, inner) { }
 }

@@ -86,7 +86,7 @@ public static class ProfileMerge
             edges.Add(edge);
         }
 
-        var profilesByDocumentKey = list.SelectMany(p => (p.Documents ?? []).Select(d => (Key: DocumentKey(d), p.ProfileKey)))
+        var profilesByDocumentKey = list.SelectMany(p => (p.Documents ?? []).Select(d => (Key: DocumentNumbers.ComparableDocumentKey(d, person: false), p.ProfileKey)))
             .Where(x => x.Key is not null).Distinct().GroupBy(x => x.Key!);
         foreach (var g in profilesByDocumentKey)
             foreach (var other in g.Skip(1)) Union(g.First().ProfileKey, other.ProfileKey, SharedDocument, g.Key);
@@ -100,16 +100,6 @@ public static class ProfileMerge
             .Select(m => new MergedProfile(m.Select(ProfileKeys.IdOf).ToList(), m, edges.Where(e => m.Contains(e.A)).ToList(), m.Count > MaxGroupSize ? [OversizedGroup] : []))
             .ToList();
         return new MergeResult(groups, rejected);
-    }
-
-    /// <summary>
-    /// Comparable document key, or null when the number is blank, a placeholder, shorter than four characters or one
-    /// repeated character, or the type or issuing country is unknown.
-    /// </summary>
-    private static string? DocumentKey(Document d)
-    {
-        var (type, country) = (SourceValues.NullIfPlaceholder(d.Type), SourceValues.NullIfPlaceholderCountry(d.Country));
-        return type is null || country is null || DocumentNumbers.ComparableKey(d.Number) is not { } number ? null : $"{type}|{country}|{number}";
     }
 
     private static string? Conflict(SourceProfile x, SourceProfile y) =>

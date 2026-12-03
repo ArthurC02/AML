@@ -1,6 +1,6 @@
 # Third-party notices
 
-`Aml.Core` embeds three public reference tables as resources (`src/Aml.Core/Normalization/Data/`). This file and the `licenses/` folder go with every copy of the source and every build that contains `Aml.Core`.
+`Aml.Core` embeds four public reference tables as resources (`src/Aml.Core/Normalization/Data/`). This file and the `licenses/` folder go with every copy of the source and every build that contains `Aml.Core`.
 
 ## 外交部領事事務局 護照外文姓名拼音對照表
 
@@ -12,6 +12,16 @@
   - Hanyu ü is written as V.
   - Where the table lists alternatives, they are kept.
 - **Not an endorsement:** the Bureau of Consular Affairs has not reviewed or endorsed this software.
+
+## 內政部戶政司 全國姓名統計分析
+
+- **File:** `tw-name-statistics.txt`.
+- **Attribution:** 內政部戶政司《全國姓名統計分析》(2023-10,資料基準日 2023-06-30)。此開放資料依政府資料開放授權條款－第1版 (Open Government Data License, version 1.0) 進行公眾釋出，使用者於遵守本條款各項規定之前提下，得利用之。政府資料開放授權條款:https://data.gov.tw/license
+- **Source:** https://www.ris.gov.tw/app/portal/133 and the published book https://www.ris.gov.tw/documents/data/5/2/112namestat.pdf, released under the Open Government Data License, version 1.0 (OGDL-Taiwan-1.0), attribution required.
+- **Changes:**
+  - Only the published top-100 tables are kept: surnames, two-character given names per gender, one-character given names per gender, and full names per gender.
+  - They are reformatted into one row per name with four columns: kind, gender, name, holders.
+- **Not an endorsement:** the Ministry of the Interior has not reviewed or endorsed this software.
 
 ## OpenCC
 
@@ -40,3 +50,7 @@
   - `onnx/model.onnx`: `ea91fd315a7c152d427d231746f0f811a1ac93beaba656abfdf2b24e091265e4`
   - `onnx/model.onnx_data`: `ef835ae565d8695236652475903078e8ed794c7c35faf1164d78ec3238e8a88d`
   - `tokenizer.json`: `4dda02faaf32bc91031dc8c88457ac272b00c1016cc679757d1c441b248b9c47`
+
+## Unicode Security Mechanisms
+
+The experimental third name screen uses twelve CJK character mappings from [Unicode 16.0.0 confusables.txt](https://www.unicode.org/Public/security/16.0.0/confusables.txt). Copyright © Unicode, Inc. See [Unicode License v3](licenses/Unicode-3.0.txt).

@@ -348,6 +348,112 @@ public class IdentityEvidenceTests
             EvidenceBuilder.DateOfBirthEvidence(Subject(), Profile(new PartialDate(1982))).Note);
     }
 
+    // Calendar-year pattern (identity-adjudication.md#birth-date-tolerance, user 2026-12-03): full dates exactly 11 years
+    // apart on the same month and day are neutral DOB_CALENDAR_YEAR_PATTERN, REVIEW; anything else far off stays the conflict.
+    [Theory]
+    [InlineData("1981/3/5", new[] { "1970/3/5" }, Direction.Neutral, Uncertain, "DOB_CALENDAR_YEAR_PATTERN", IdentityDecision.Review)]
+    [InlineData("1970/3/5", new[] { "1981/3/5" }, Direction.Neutral, Uncertain, "DOB_CALENDAR_YEAR_PATTERN", IdentityDecision.Review)]   // either direction
+    [InlineData("1981/3/5", new[] { "1970/3/6" }, Direction.Conflict, Conflict, "FULL_DOB_CONFLICT", IdentityDecision.NoMatch)]           // day differs
+    [InlineData("1981/3/5", new[] { "1971/3/5" }, Direction.Conflict, Conflict, "FULL_DOB_CONFLICT", IdentityDecision.NoMatch)]           // 10 years
+    [InlineData("1981/3/5", new[] { "1969/3/5" }, Direction.Conflict, Conflict, "FULL_DOB_CONFLICT", IdentityDecision.NoMatch)]           // 12 years
+    [InlineData("1981/3/5", new[] { "1970/3" }, Direction.Conflict, Conflict, "DOB_CONFLICT", IdentityDecision.NoMatch)]                  // year-month
+    [InlineData("1981/3/5", new[] { "1970" }, Direction.Conflict, Conflict, "DOB_CONFLICT", IdentityDecision.NoMatch)]                    // year only
+    [InlineData("1981/3", new[] { "1970/3/5" }, Direction.Conflict, Conflict, "DOB_CONFLICT", IdentityDecision.NoMatch)]                  // customer partial
+    [InlineData("1981/3/5", new[] { "1950/1/1", "1970/3/5" }, Direction.Neutral, Uncertain, "DOB_CALENDAR_YEAR_PATTERN", IdentityDecision.Review)] // the pattern wins
+    public void Full_dates_exactly_eleven_years_apart_on_the_same_day_are_a_calendar_pattern_not_a_conflict(string subject, string[] profile,
+        Direction direction, ComparisonStatus status, string detail, IdentityDecision decision)
+    {
+        var s = Subject() with { DateOfBirth = PartialDate.Parse(subject) };
+        var p = Profile([.. profile.Select(d => PartialDate.Parse(d)!.Value)]);
+        var e = EvidenceBuilder.DateOfBirthEvidence(s, p);
+        Assert.Equal((direction, status, Strength.None, detail), (e.Direction, e.Status, e.Strength, e.Detail));
+        var r = IdentityDecisionPolicy.Decide(s, p);
+        Assert.Equal(decision, r.Decision);
+        Assert.False(r.Evidence[EvidenceGroup.DateOfBirth].IsSupport);
+        if (direction == Direction.Neutral)
+        {
+            Assert.Null(r.HardConflict);
+            Assert.Equal(6, r.Stage3Row); // no DOB support: nothing else is compared
+            Assert.DoesNotContain(FellegiSunter.Score(r.Evidence).Groups, g => g.Group == EvidenceGroup.DateOfBirth);
+        }
+    }
+
+    [Theory]
+    [InlineData("1970/3/5")]
+    [InlineData("1992/3/5,1970/3/5")] // two dates fit: the earliest year names the note, whatever the order
+    public void The_calendar_pattern_note_names_both_dates_and_the_years_apart(string profile)
+    {
+        Assert.Equal("客戶 1981-03-05、名單 1970-03-05，出生年恰相差 11 年而月日相同，符合紀年換算錯誤（民國紀年誤植）的樣態；未自動判定，請覆核",
+            EvidenceBuilder.DateOfBirthEvidence(Subject(new PartialDate(1981, 3, 5)), Profile([.. profile.Split(',').Select(d => PartialDate.Parse(d)!.Value)])).Note);
+    }
+
+    // Review 096 scenarios: the pattern is in the reason codes and the summary, a far birth date stated in news beside it does
+    // not conclude, the score is capped at REVIEW, and scattered Profile DOBs give no contrast.
+    [Fact]
+    public void The_calendar_pattern_is_a_reason_code_and_its_note_leads_the_summary()
+    {
+        var s = Subject(new PartialDate(1981, 3, 5));
+        var p = Profile(new PartialDate(1970, 3, 5));
+        var r = IdentityDecisionPolicy.Decide(s, p);
+        Assert.Equal((IdentityDecision.Review, (int?)6), (r.Decision, r.Stage3Row));
+        Assert.Equal([ReasonCodes.NoNonPrerequisiteSupport, ReasonCodes.DobCalendarYearPattern], r.ReasonCodes);
+
+        var input = new CaseInput(s, [new CandidateRow("張文華", "1", null, false)], new Dictionary<string, SourceProfile> { ["1"] = p },
+            new Dictionary<string, IReadOnlyList<NewsItem>>(), []);
+        var h = Assert.Single(Aml.Core.Explanation.ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 12, 3))).Hits);
+        Assert.StartsWith("客戶 1981-03-05、名單 1970-03-05，出生年恰相差 11 年而月日相同，符合紀年換算錯誤（民國紀年誤植）的樣態；未自動判定，請覆核（DOB_CALENDAR_YEAR_PATTERN）。相符：",
+            h.Summary.AgreementsAndDifferences, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_far_birth_date_stated_in_news_beside_the_calendar_pattern_does_not_conclude()
+    {
+        // STATED_DOB_CONFLICT needs a Profile without a DOB of its own; the pattern is one, so the news difference is row 1.
+        var r = IdentityDecisionPolicy.Decide(Subject(new PartialDate(1981, 3, 5)), Profile(new PartialDate(1970, 3, 5)), [News("張文華（1950年1月1日生）")]);
+        Assert.Equal((IdentityDecision.Review, (int?)1, (string?)null), (r.Decision, r.Stage3Row, r.HardConflict));
+        Assert.Equal([ReasonCodes.NewsBirthDateDifference, ReasonCodes.DobCalendarYearPattern], r.ReasonCodes);
+    }
+
+    [Fact]
+    public void The_calendar_pattern_caps_the_score_at_review()
+    {
+        var doc = new Document("PASSPORT", "P00123456", "TW");
+        var s = Subject(new PartialDate(1981, 3, 5)) with
+        {
+            Document = doc,
+            ReferenceNumber = "REF-1",
+            Employments = [new Employment("宏遠投資股份有限公司", null, new PartialDate(2020), new PartialDate(2024))],
+        };
+        var p = Profile(new PartialDate(1970, 3, 5)) with
+        {
+            Documents = [doc],
+            OtherIdentifiers = [new OtherIdentifier("Reference", "REF-1")],
+            Roles = [new ProfileRole("董事", "宏遠投資股份有限公司", new PartialDate(2020), new PartialDate(2024))],
+        };
+        var r = IdentityDecisionPolicy.Decide(s, p);
+        Assert.Equal((IdentityDecision.ProbableMatch, (int?)Stage3Rows.UniqueIdentifier), (r.Decision, r.Stage3Row));
+        var score = ScoringRule.Identity(r, entityRecord: false);
+        Assert.Equal((60m, IdentityBand.Review), (score.Total, score.Band));
+        Assert.Equal([ScoringRule.CappedDobCalendarYearPattern], score.Applied);
+    }
+
+    [Fact]
+    public void Scattered_profile_dobs_with_one_fitting_the_calendar_pattern_give_no_contrast()
+    {
+        var s = Subject(new PartialDate(1981, 3, 5));
+        var p = Profile(new PartialDate(1950, 1, 1), new PartialDate(1970, 3, 5));
+        var r = IdentityDecisionPolicy.Decide(s, p);
+        Assert.Equal(ReasonCodes.DobCalendarYearPattern, r.Evidence[EvidenceGroup.DateOfBirth].Detail);
+        Assert.Empty(IdentityDecisionPolicy.Contrast(r, s, p, []));
+    }
+
+    [Fact]
+    public void The_calendar_pattern_leaves_a_gender_conflict_concluding()
+    {
+        var r = IdentityDecisionPolicy.Decide(Subject(new PartialDate(1981, 3, 5), Gender.Female), Profile(new PartialDate(1970, 3, 5)));
+        Assert.Equal((ReasonCodes.GenderConflict, IdentityDecision.NoMatch), (r.HardConflict, r.Decision));
+    }
+
     [Theory]
     [InlineData(new[] { "1970/1/2", "1975/1/1" }, IdentityDecision.Review)]     // scattered Profile DOBs (over 2 years apart): downgraded
     [InlineData(new[] { "1970/1/2" }, IdentityDecision.NoMatch)]

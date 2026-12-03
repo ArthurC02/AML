@@ -59,19 +59,24 @@ public static class EvidenceBuilder
         Add(StatedAgeCheck.Check(s, p, news, fullFormsOnly: false, findings));
         Add(NewsStatedCheck.CheckBirthDate(s, p, texts.Stated, e[EvidenceGroup.DateOfBirth]));
         Add(NewsStatedCheck.CheckGender(s, p, texts.Stated));
-        // A far birth date the Profile notes state for the person: a signal on the DATE_OF_BIRTH evidence (still
-        // PROFILE_MISSING, so no rule reads it as a DOB), never a conclusion.
+        // A far birth date the Profile notes state for the person: carried on the DATE_OF_BIRTH evidence (still
+        // PROFILE_MISSING, so no rule reads it as a DOB); the gate reads it there as its last rule.
         if (HardConflictGate.StatedBirthInNotes(s, p, e, news, texts) is { } born)
             e[EvidenceGroup.DateOfBirth] = WithNotesBirth(e[EvidenceGroup.DateOfBirth], s, born);
         return e;
     }
 
+    private const string NotesBirthOpen = "；未自動判定，請覆核";
+
     /// <summary>The DATE_OF_BIRTH evidence with NOTES_BIRTH_DATE_CONFLICT and the note naming where the notes state the far birth date.</summary>
     internal static Evidence WithNotesBirth(Evidence dob, ScreenedSubject s, NotesEvents.Event born) => dob with
     {
         Detail = ReasonCodes.NotesBirthDateConflict,
-        Note = $"{NotesHintPrefix}（{born.Location}）記載名單人物出生日期 {born.On}，附註所載出生日期都與客戶出生日期 {s.DateOfBirth} 相差逾 {DobToleranceYears} 年；未自動判定，請覆核",
+        Note = $"{NotesHintPrefix}（{born.Location}）記載名單人物出生日期 {born.On}，附註所載出生日期都與客戶出生日期 {s.DateOfBirth} 相差逾 {DobToleranceYears} 年{NotesBirthOpen}",
     };
+
+    /// <summary>The same evidence once the rule concludes: the note ends with the conclusion instead of the request to review.</summary>
+    internal static Evidence NotesBirthConcluded(Evidence dob) => dob with { Note = dob.Note![..^NotesBirthOpen.Length] + "；判定不是同一人（NO_MATCH）" };
 
     private static IEnumerable<Evidence> HitPrerequisites(ScreenedSubject s, SourceProfile p)
     {
@@ -94,7 +99,7 @@ public static class EvidenceBuilder
         ];
     }
 
-    private static HashSet<string> ComparedCountries(IEnumerable<string> values) =>
+    internal static HashSet<string> ComparedCountries(IEnumerable<string> values) =>
         values.SelectMany(SourceValues.TypedCountries).ToHashSet(StringComparer.Ordinal);
 
     private static Evidence Prerequisite(EvidenceGroup g, ComparisonStatus status, string? detail = null) =>
@@ -310,9 +315,17 @@ public static class EvidenceBuilder
     public const int DobToleranceYears = 2;
 
     /// <summary>
+    /// Full birth dates exactly this many years apart with the same month and day are no conflict (DOB_CALENDAR_YEAR_PATTERN,
+    /// neutral): a two-digit Minguo year read as a Western 19yy year (民國 70 = 1981 read as 1970) (user, 2026-12-03).
+    /// </summary>
+    // ponytail: Taiwan's Minguo two-digit misreading only; other eras (Japanese ones) and per-country settings when another country profile is added.
+    public static readonly IReadOnlyList<int> CalendarYearOffsets = [11];
+
+    /// <summary>
     /// The customer's DOB against the Profile's own DOBs: an agreeing value at its precision is support at that level; else a
-    /// value within <see cref="DobToleranceYears"/> is LOW support DOB_AGREES_WITHIN_TOLERANCE; else every value is more than
-    /// the tolerance apart, a conflict.
+    /// value within <see cref="DobToleranceYears"/> is LOW support DOB_AGREES_WITHIN_TOLERANCE; else a full value
+    /// <see cref="CalendarYearOffsets"/> apart on the same month and day is neutral DOB_CALENDAR_YEAR_PATTERN; else every value
+    /// is more than the tolerance apart, a conflict.
     /// </summary>
     public static Evidence DateOfBirthEvidence(ScreenedSubject s, SourceProfile p)
     {
@@ -322,7 +335,7 @@ public static class EvidenceBuilder
         if (dobs.Count == 0) return new(g, Direction.Neutral, ComparisonStatus.ProfileMissing);
 
         var agreeing = dobs.Where(dob.AgreesWith).OrderByDescending(d => d.Precision).ToList();
-        if (agreeing.Count == 0) return WithinToleranceEvidence(dob, dobs) ?? DobConflictEvidence(dob, dobs);
+        if (agreeing.Count == 0) return WithinToleranceEvidence(dob, dobs) ?? CalendarYearPatternEvidence(dob, dobs) ?? DobConflictEvidence(dob, dobs);
         var precision = (DatePrecision)Math.Min((int)dob.Precision, (int)agreeing[0].Precision);
         var status = precision == DatePrecision.Day ? ComparisonStatus.Exact : ComparisonStatus.Partial;
         // Scattered DOBs are source ambiguity: agreeing with one of them is never support (never stage 3 row 4).
@@ -345,6 +358,15 @@ public static class EvidenceBuilder
             : $"出生年相差 {Math.Abs(dob.Year - d.Year)} 年";
         return new(EvidenceGroup.DateOfBirth, Direction.Support, ComparisonStatus.Partial, Strength.Low, ReasonCodes.DobAgreesWithinTolerance,
             $"客戶 {dob}、名單 {d}，{apart}，未逾 {DobToleranceYears} 年，依出生日期容許規則視為相符");
+    }
+
+    // Full dates on both sides, same month and day, years exactly a calendar offset apart: neutral, never support, no conflict.
+    private static Evidence? CalendarYearPatternEvidence(PartialDate dob, IReadOnlyList<PartialDate> profileDobs)
+    {
+        if (dob.Precision != DatePrecision.Day || profileDobs.Where(d => d.Precision == DatePrecision.Day && d.Month == dob.Month && d.Day == dob.Day
+            && CalendarYearOffsets.Contains(Math.Abs(d.Year - dob.Year))).OrderBy(d => d.Year).ToList() is not [var d, ..]) return null; // the earliest names the note
+        return new(EvidenceGroup.DateOfBirth, Direction.Neutral, ComparisonStatus.Uncertain, Strength.None, ReasonCodes.DobCalendarYearPattern,
+            $"客戶 {dob}、名單 {d}，出生年恰相差 {Math.Abs(d.Year - dob.Year)} 年而月日相同，符合紀年換算錯誤（民國紀年誤植）的樣態；未自動判定，請覆核");
     }
 
     private static Evidence DobConflictEvidence(PartialDate dob, IReadOnlyList<PartialDate> profileDobs)

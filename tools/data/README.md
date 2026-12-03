@@ -47,10 +47,10 @@ The user encrypts, in their own terminal (7-Zip, AES-256, encrypted file names; 
 the password, so it never appears on a command line or in a history):
 
 ```bat
-"C:\Program Files\7-Zip\7z.exe" a -t7z -mhe=on -p aml-original.7z <work>\original
-"C:\Program Files\7-Zip\7z.exe" a -t7z -mhe=on -p aml-pseudonymised.7z <work>\pseudonymised
-"C:\Program Files\7-Zip\7z.exe" t -p aml-original.7z
-"C:\Program Files\7-Zip\7z.exe" t -p aml-pseudonymised.7z
+7z a -t7z -mhe=on -p aml-original.7z <work>\original
+7z a -t7z -mhe=on -p aml-pseudonymised.7z <work>\pseudonymised
+7z t -p aml-original.7z
+7z t -p aml-pseudonymised.7z
 ```
 
 `7z t` must end with `Everything is Ok` (it asks for the password: with `-mhe=on` even the listing is encrypted). Then
@@ -61,7 +61,7 @@ archive.
 ## Restore on another host
 
 ```bat
-"C:\Program Files\7-Zip\7z.exe" x -p -o<dir> aml-original.7z
+7z x -p -o<dir> aml-original.7z
 python -I -X utf8 tools/data/bundle.py verify <dir>\original
 robocopy <dir>\original\aml-eval <eval work dir> /E
 set AML_DATA=<dir>\original\aml-data
@@ -73,21 +73,13 @@ set AML_NEWS_MODELS=<dir>\original\aml-train\measurements\aml43-pair
 
 The news evaluator writes its dumps, `net-ids.json` and caches into `AML_EVAL`, so `AML_EVAL` is a copy of `aml-eval`
 outside the bundle (inside it, `verify` would report the dumps as extra files). The tools then run unchanged
-(`AML_STAGE_WORK`, `AML_LLM_WORK`, `AML_COLAB_HOME`, `AML_JUDGMENTS`, `AML_STAGE_EVAL_OUT` point outputs elsewhere).
+(`AML_STAGE_WORK`, `AML_COLAB_HOME`, `AML_STAGE_EVAL_OUT` point outputs elsewhere).
 `tools/Aml.StageEval` takes `sets=<AML_TRAIN>\measurements`, the answer folder
-`<AML_TRAIN>\downloads\answers-20261123\gemma4_12b-it-q4_K_M` (twice) and `onnx=<AML_TRAIN>\downloads\aml47\onnx`.
-Add the base model's weights ([base model](#base-model)). The news pair travels without its evaluator caches
-(`cache/`, `cache-dev2/`: tagger spans and event answers keyed by mention and sentence); before the first
-`tools/news-model/e2e.sh`, rebuild them from the pair once, from `AML_EVAL` (`dotnet tools/Aml.NewsEval/bin/Release/net10.0/Aml.NewsEval.dll`
-after one `e2e.sh` build, or `dotnet run --project tools/Aml.NewsEval -c Release --`):
-
-```bash
-dotnet <Aml.NewsEval.dll> <AML_TRAIN>/measurements/aml43-pair dev tagcache cache=<AML_TRAIN>/measurements/aml43-pair/cache
-dotnet <Aml.NewsEval.dll> <AML_TRAIN>/measurements/aml43-pair train tagcache cache=<AML_TRAIN>/measurements/aml43-pair/cache-dev2
-```
-
-(the event answers are recomputed and memoised on the first `e2e.sh` run). These writes land inside the bundle and
-make `verify` report extra files; copy the pair out first if the copy is to stay verifiable. Record the copy in the register.
+`<AML_TRAIN>\downloads\answers-20261123\gemma4_12b-it-q4_K_M` and `onnx=<AML_TRAIN>\downloads\aml47\onnx`.
+Add the base model's weights ([base model](#base-model)). The news pair travels without evaluator caches. Copy the pair to a working directory and run
+`bash tools/news-model/e2e.sh <tag> <working pair>`. The wrapper builds missing development tag rows and the
+evaluator memoises event answers under the working pair. Record the working copy in the register so the original
+bundle remains verifiable.
 
 ## Base model
 
@@ -109,7 +101,7 @@ decrypt each archive, `bundle.py remove <doc id> <root>`, `bundle.py verify <roo
 unencrypted folder, note the removal in the register.
 
 `court/list.jsonl` rows carry no document id (only `date`, `no`, `title`, `url`), and no tool derives the id from `no`
-(court document ids are sequential; `jids.py` joins a list row to its document through the `url` of the document's
+(court document ids are sequential; the source index joins a list row to its document through the `url` of the document's
 `court/raw/index.jsonl` row). So `bundle.py remove` keeps that row: before running it, delete by hand the
 `court/list.jsonl` line whose `url` equals the `url` of the document's index row (the remove then rebuilds the
 manifest over the edited file), in every copy and in the working data. The working data under `AML_DATA` / `AML_TRAIN` needs the same
@@ -125,9 +117,8 @@ document and edit them by hand).
 ## Completeness
 
 The closure is checked by rebuilding every tool output twice, once from the working locations and once with
-`AML_DATA` / `AML_TRAIN` on the bundle (outputs to a scratch `AML_STAGE_WORK`, `AML_LLM_WORK`, `AML_COLAB_HOME`,
-`AML_JUDGMENTS`): `prep_stage.py`, `add17.py` (and `--verdicts`), `sft.py`, `build_job.py infer|finetune` and `check`,
-`prep.py --round r12` and `r11`, `merge.py` v13 to v17, `jids.py`, `Aml.StageEval` (`sets=` and the answers from the
+`AML_DATA` / `AML_TRAIN` on the bundle (outputs to a scratch `AML_STAGE_WORK`, `AML_COLAB_HOME`): `prep_stage.py`, the inference job builder and `check`,
+`prep.py --round r12` and `r11`, `merge.py` v13 to v17, `Aml.StageEval` (`sets=` and the answers from the
 bundle, `onnx=` the deployed classifier), `gold.py verify`, `recheck.py pick`; every output must be sha-identical and the
 Python runs, traced with an audit hook, must open nothing outside the bundle. When a tool starts reading a new file, add
 it to `CLOSURE` and repeat. For the pseudonymised copy the same rebuilds must run with the same row counts, labels and
@@ -153,5 +144,4 @@ the models are the originals' (trained on real names), and the guideline and pro
   `.para.txt` the tools read, backups of superseded data (any path containing `.bak-`).
 - Everything else in `AML_EVAL`: the evaluator's result dumps (`e2e-*.tsv`, `*.err.json` ...), its scratch scripts and
   caches; only `dev.jsonl`, `train.jsonl`, `evids-dev.jsonl` (when present) and `sg-<set>-r17.tsv` travel.
-- `AML_JUDGMENTS` (`jids.jsonl`: `tools/judgments/jids.py` rebuilds it from the bundle; fetched judgments are not kept).
 - Models never enter git.

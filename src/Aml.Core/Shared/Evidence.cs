@@ -38,6 +38,7 @@ public static class ReasonCodes
     public const string NoBilateralDirectIdentifier = "NO_BILATERAL_DIRECT_IDENTIFIER";
     public const string BirthYearMatchFullDateNotComparable = "BIRTH_YEAR_MATCH_FULL_DATE_NOT_COMPARABLE";
     public const string DobAgreesWithinTolerance = "DOB_AGREES_WITHIN_TOLERANCE";
+    public const string DobCalendarYearPattern = "DOB_CALENDAR_YEAR_PATTERN";
     public const string AgeCompatibleAtReport = "AGE_COMPATIBLE_AT_REPORT";
     public const string AgeDifferenceAtReport = "AGE_DIFFERENCE_AT_REPORT";
     public const string AgeNotComparable = "AGE_NOT_COMPARABLE";
@@ -97,4 +98,8 @@ public static class Findings
     public const string DateAfterAnalysisDate = "DATE_AFTER_ANALYSIS_DATE";
     // The Profile's date of death field, as the export labels it (UNPARSEABLE:Date of Death, AMBIGUOUS:Date of Death).
     public const string DateOfDeathField = "Date of Death";
+    // Written with the field: FIELD_TRUNCATED:<field>. A text field cut at the reader's limit; only its first part is kept.
+    public const string FieldTruncated = "FIELD_TRUNCATED";
+    // The Profile notes cut at the reader's limit: what the cut tail says is not read.
+    public const string NotesTruncated = FieldTruncated + ":ProfileNotes";
 }

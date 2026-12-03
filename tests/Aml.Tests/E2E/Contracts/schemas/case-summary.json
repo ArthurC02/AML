@@ -158,7 +158,7 @@
       "pattern": "^-?(?:0|[1-9]\\d*)$"
     },
     "notEvaluatedProfiles": {
-      "description": "缺名單資料而無法評估的名單鍵",
+      "description": "缺名單資料，或名單搜尋超過 100 筆上限，而無法評估的名單鍵",
       "type": [
         "array",
         "null"

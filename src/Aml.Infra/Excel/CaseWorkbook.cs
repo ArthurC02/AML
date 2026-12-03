@@ -181,6 +181,9 @@ public static partial class CaseWorkbook
             rows.Add(Item("沿革", "應用程式版本", l.AppVersion));
             rows.Add(Item("沿革", "分析基準日", l.AsOf.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
             if (l.NewsModelVersion is { } model) rows.Add(Item("沿革", "新聞模型版本", model));
+            // Named by its statistics file, not by the country code: a country code is also a customer's value, kept out of the default view.
+            rows.AddRange((l.NameFrequency ?? []).Select(n => Item("沿革", $"姓名統計 {n.Source}",
+                string.Create(CultureInfo.InvariantCulture, $"倍數 {n.DependenceFactor}，同名同姓上限 {n.MaxNamesakes}"))));
         }
         if (r.Quality is { } q)
         {

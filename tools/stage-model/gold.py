@@ -69,6 +69,9 @@ def verify(court=False, out=None):
 
 if __name__ == "__main__":
     assert stage(["Indictment", "Conviction-Negated"]) == "INDICTED" and stage(["prior"]) == "UNKNOWN" and stage(["Search"]) == "ALLEGED"
+    if sys.argv[1:] == ["--help"]:
+        print(__doc__)
+        sys.exit(0)
     opt = [a for a in sys.argv[1:] if a.startswith("out=")]
     args = [a for a in sys.argv[1:] if a not in opt]
     if args in (["verify"], ["verify", "court"]): sys.exit(0 if verify(court=args[1:] == ["court"], out=opt[0][4:] if opt else None) else 1)

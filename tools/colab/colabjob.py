@@ -3,7 +3,7 @@
 usage: colabjob.py package <job dir> <name> [--extra a,b] [--alive REGEX] [--milestones REGEX]
        colabjob.py check <name>
 
-package: <job dir> must hold run.sh (LF line ends). Writes into AML_COLAB_HOME (default C:/tmp/colab/home, the folder
+package: <job dir> must hold run.sh (LF line ends). Writes into AML_COLAB_HOME (default colab/home under the OS temp directory, the folder
   mounted at /home/colab in the colab container):
     job<name>.tgz          the folder as job<name>/ (unpacked to /content/job<name> on the VM)
     j<name>.part.NN        the archive in 40 MiB parts (the upload limit)
@@ -14,17 +14,26 @@ package: <job dir> must hold run.sh (LF line ends). Writes into AML_COLAB_HOME (
 check: sha in start<name>.py = sha of job<name>.tgz = sha of the joined parts; job<name>/run.sh in the archive has no
   CR and passes bash -n; the three scripts compile. Exit 1 on any failure.
 """
-import argparse, hashlib, os, pathlib, re, subprocess, sys, tarfile
+import argparse, hashlib, os, pathlib, re, shutil, subprocess, sys, tarfile
 
-HOME = pathlib.Path(os.environ.get("AML_COLAB_HOME", "C:/tmp/colab/home"))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+from aml_paths import env_dir
+
+HOME = pathlib.Path(env_dir("AML_COLAB_HOME", "colab/home"))
 TMPL = pathlib.Path(__file__).resolve().parent
 PART = 40 * 1024 * 1024
 MILESTONES = r"DONE|FAIL |ONNX_|epoch |saved |versions "
 
 
 def bash():
-    git = "C:/Program Files/Git/bin/bash.exe"  # on Windows a bare "bash" may be WSL's
-    return os.environ.get("BASH") or (git if os.path.exists(git) else "bash")
+    if os.environ.get("BASH"):
+        return os.environ["BASH"]
+    if os.name == "nt" and (git := shutil.which("git")):
+        for parent in pathlib.Path(git).resolve().parents:
+            candidate = parent / "bin" / "bash.exe"
+            if candidate.is_file():
+                return str(candidate)
+    return "bash"
 
 
 def fill(tmpl, **kw):

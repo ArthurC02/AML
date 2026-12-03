@@ -14,7 +14,7 @@ public sealed record CodeEntry(string Code, string Kind, string Name, string Des
 /// </summary>
 public static class CodeCatalog
 {
-    public const string Version = "codes-21";
+    public const string Version = "codes-29";
 
     private const string Sources = "docs/feature/external-sources.md";
     private const string Identity = "docs/feature/identity-adjudication.md";
@@ -42,11 +42,14 @@ public static class CodeCatalog
         ("IDENTITY_REASON", "STATED_DOB_CONFLICT", "所載出生日期或年齡相差逾兩年", "附加新聞或收到網頁在此人姓名旁所載、可比對的出生日期與年齡（依報導或發布日期推算的出生區間）都與受檢對象的出生日期相差超過 2 年，且名單本身沒有出生日期；使用者 2026-11-27 決定放行的硬衝突，排除身分（NO_MATCH），除非來源品質降級。相差未逾 2 年、缺日期或無法比對的值，或名單本身的出生日期相符時，不會排除。", "HardConflictGate.Check", Identity + "#hard-conflict-gate"),
         ("IDENTITY_REASON", "BIRTH_YEAR_MATCH_FULL_DATE_NOT_COMPARABLE", "出生年相符，完整日期無法比對", "出生年相同，但至少一方只有年份。", "EvidenceBuilder.Build", Identity + "#reason-code-registry"),
         ("IDENTITY_REASON", "DOB_AGREES_WITHIN_TOLERANCE", "出生日期在兩年容許內相符", "名單出生日期與受檢對象不同，但相差未逾 2 年；依出生日期容許規則（使用者 2026-11-27）視為相符，是最弱的出生日期佐證（LOW，與只相符到年同級），說明寫出相差多少。", "EvidenceBuilder.DateOfBirthEvidence", Identity + "#birth-date-tolerance"),
+        ("IDENTITY_REASON", "DOB_CALENDAR_YEAR_PATTERN", "出生年恰差紀年換算年數", "雙方都有完整出生日期，名單出生日期與受檢對象月日相同、出生年恰相差 11 年，符合民國兩位數年份誤當西元 19xx 年的誤植樣態；依使用者 2026-12-03 決定不算出生日期衝突，也不是佐證（中性），維持 REVIEW，說明寫出雙方日期與相差年數。", "EvidenceBuilder.DateOfBirthEvidence", Identity + "#birth-date-tolerance"),
         ("IDENTITY_REASON", "GENDER_CONFLICT", "性別不符", "客戶性別與名單本身的性別欄位不同（雙方都有性別，且為人物記錄）；使用者 2026-11-28 決定放行的硬衝突，排除身分（NO_MATCH），各名單類型皆同，除非來源品質降級（SOURCE_QUALITY_DOWNGRADE，例如同類證件相符），此時維持 REVIEW。新聞所載性別不同另見 NEWS_GENDER_DIFFERENCE，不會排除。也用於拒絕性別矛盾的名單合併。", "HardConflictGate.Check", Identity + "#hard-conflict-gate"),
         ("IDENTITY_REASON", "SOURCE_QUALITY_DOWNGRADE", "來源品質降級", "因來源品質疑慮而維持 REVIEW；已驗證的硬衝突不自動排除，名單死亡日期或身分證資料有疑慮時，證件相符也不自動認定。", "HardConflictGate.SourceQualityConcern", Identity + "#hard-conflict-gate"),
         ("IDENTITY_REASON", "NON_PERSON_SUBJECT_REVIEW", "非自然人記錄待複核", "名單是組織、船舶等非自然人記錄，沒有可比對的實體識別碼，或受檢對象是自然人；REVIEW。", "IdentityDecisionPolicy.EntityDecision", Identity + "#reason-code-registry"),
         ("IDENTITY_REASON", "NO_BILATERAL_DIRECT_IDENTIFIER", "雙方沒有共同直接識別資料", "雙方沒有同時具備完整出生日期或可比對的證件。", "IdentityDecisionPolicy.Decide", Identity + "#hit-prerequisites-and-direct-identifiers"),
         ("IDENTITY_REASON", DirectDocumentMatch.Reason, "證件直接相符", "名單證件與客戶證件的號碼、類型、發證國家皆相符，姓名相符，且無反面證據", "DirectDocumentMatch.Matches", Identity + "#direct-document-match"),
+        ("IDENTITY_REASON", DirectNameBirthMatch.Reason, "姓名與出生日期直接相符", "沒有相符證件的自然人：雙方姓名依該國姓名設定符合資格且相同，名單提供的出生日期只有一個且為完整日期，與客戶相同，雙方都無出生日期或國籍無法判讀的紀錄，雙方性別相同，客戶唯一國籍有姓名統計（目前只有 TW）且名單國籍包含該國，姓名在該國不常見（依該國姓名統計估計同名同姓不逾設定上限，TW 預設 100 人），且無阻止證件直接相符的反面證據或證件不符；MATCH（使用者 2026-12-02）。代碼不帶細節；姓名證據的附註列出決定的姓與名讀法、所用人數、估計值（四捨五入到一位小數後比較）與生效的上限。", "DirectNameBirthMatch.Read", Identity + "#direct-name-and-birth-match"),
+        ("IDENTITY_REASON", DirectNameBirthMatch.CommonName, "常見姓名，不直接認定", "姓名、完整出生日期、性別與有姓名統計的國籍（目前只有 TW）都相符，但姓名在該國常見（全名在同性別常見姓名表內，或估計同名同姓逾設定上限，或姓名無法分出姓與名而無法估計），不以姓名與出生日期直接認定 MATCH，身分判斷照其他規則；姓名證據的附註列出決定的讀法與所用人數。", "DirectNameBirthMatch.Read", Identity + "#direct-name-and-birth-match"),
         ("IDENTITY_REASON", "UNIQUE_IDENTIFIER_AGREEMENT", "唯一識別碼相符", "同類型、同發證國的證件號碼相同；直接證件相符時佐證 MATCH，否則第三階段第 2 列為 PROBABLE_MATCH。", "IdentityDecisionPolicy.Decide", Identity + "#stage-3-table"),
         ("IDENTITY_REASON", "STRONG_SUPPORT_COMBINATION", "強佐證組合", "完整出生日期相符，另有至少一項非前提佐證；第三階段第 3 列。", "IdentityDecisionPolicy.Stage3", Identity + "#stage-3-table"),
         ("IDENTITY_REASON", "CONSISTENT_AT_AVAILABLE_PRECISION", "在可得精度內一致", "前提條件相符，出生日期在資料可得精度內相符，證件與職業沒有未決差異；第三階段第 4 列。", "IdentityDecisionPolicy.Stage3", Identity + "#stage-3-table"),
@@ -60,7 +63,7 @@ public static class CodeCatalog
         ("IDENTITY_REASON", "NEWS_BIRTH_DATE_AMBIGUOUS", "新聞所載出生日期分歧", "同一寫法的姓名旁有分散的出生日期，其中之一與受檢對象相符；不是佐證。", "NewsStatedCheck.CheckBirthDate", Identity + "#birth-date-and-gender-stated-in-a-source"),
         ("IDENTITY_REASON", "PAGE_BIRTH_DATE_WITHIN_TOLERANCE", "網頁所載出生日期在兩年內", "收到網頁在此人姓名旁所載的出生日期與受檢對象不同，但有一個相差未逾 2 年；中性：不是佐證，也不是衝突（使用者 2026-11-27）。", "NewsStatedCheck.CheckBirthDate", Identity + "#birth-date-and-gender-stated-in-a-source"),
         ("IDENTITY_REASON", "NEWS_GENDER_AGREES", "新聞所載性別相符", "新聞在名單人物姓名旁所載的性別與受檢對象相同；只顯示，不是佐證。", "NewsStatedCheck.CheckGender", Identity + "#birth-date-and-gender-stated-in-a-source"),
-        ("IDENTITY_REASON", "NOTES_BIRTH_DATE_CONFLICT", "名單附註出生日期不符", "名單本身沒有出生日期，名單英文附註在以名單人物完整姓名開頭的句子載明出生日期，且附註中所有出生日期與年份都與受檢對象相差超過 2 年、未載年齡，也沒有高強度佐證或相容的新聞所載值：可能是另一人。記在出生日期證據上；排除第三階段第 3、4 列，不是硬衝突，不自動判定 NO_MATCH（使用者 2026-11-27 決定：在實際案件量測前只作提示）。同類證件相符時不論佐證強度仍會讀取，作為阻止證件直接相符的反面證據。", "EvidenceBuilder.Build", Identity + "#birth-date-stated-in-the-profile-notes"),
+        ("IDENTITY_REASON", "NOTES_BIRTH_DATE_CONFLICT", "名單附註出生日期不符", "名單本身沒有出生日期，名單英文附註在以名單人物完整姓名開頭的句子載明出生日期，且附註中所有出生日期與年份都與受檢對象相差超過 2 年、未載年齡，也沒有高強度佐證或相容的新聞所載值，且沒有其他硬衝突規則成立：名單所載為另一人。使用者 2026-12-03 決定放行的硬衝突（硬衝突閘門的最後一條規則），排除身分（NO_MATCH），各名單類型皆同，除非來源品質降級（SOURCE_QUALITY_DOWNGRADE），此時維持 REVIEW。記在出生日期證據上。同類證件相符等高強度佐證時不排除，仍會讀取，只作為阻止證件直接相符的反面證據（第三階段第 2 列）。", "HardConflictGate.StatedBirthInNotes", Identity + "#birth-date-stated-in-the-profile-notes"),
         ("IDENTITY_REASON", "DEATH_BEFORE_ACCOUNT_OPENING", "死亡日期早於開戶日期", "受檢對象是客戶且有開戶日期，名單是自然人記錄，名單死亡日期可代表的每一天都早於開戶日期可代表的每一天（缺月或日的部分不排序），沒有高強度佐證，也沒有第一階段規則（已驗證或待驗證）成立：已故者不可能開戶，可能是另一人。排除第三階段第 3、4 列，不是硬衝突，不自動判定 NO_MATCH（使用者 2026-11-27 決定：在實際案件量測前只作提示）。同類證件相符時不論佐證強度仍會讀取，作為阻止證件直接相符的反面證據。", "IdentityDecisionPolicy.Decide", Identity + "#death-before-account-opening"),
         ("IDENTITY_REASON", "NATIVE_NAME_CONFLICT", "中文姓名不同", "羅馬拼音姓名相符，但雙方完整的中文姓名（可能同字的繁簡與異體字、順序、空白與間隔號放寬後）都不同：同音不同字可能是另一人。記在姓名證據上；排除第三階段第 3、4 列，不是硬衝突，不自動判定 NO_MATCH。", "EvidenceBuilder.Build", Identity + "#native-script-name-conflict"),
         ("IDENTITY_REASON", "NEWS_GENDER_DIFFERENCE", "新聞所載性別不符", "新聞在名單人物姓名旁所載的性別與受檢對象不同；排除第三階段第 3、4 列。名單本身的性別相符時只顯示。", "NewsStatedCheck.CheckGender", Identity + "#birth-date-and-gender-stated-in-a-source"),
@@ -80,8 +83,9 @@ public static class CodeCatalog
         ("SCORE", "SCORE_HELD_PENDING_VALIDATION", "規則待驗證，維持 REVIEW", "評分規則（試算，未核准）：待驗證的硬衝突、經來源品質降級的硬衝突，或只靠待驗證的負分項目達到 NO_MATCH 門檻時，維持 REVIEW。", "ScoringRule.Identity", Scoring + "#identity-score"),
         ("SCORE", "SCORE_CAPPED_PROFILE_CONFLICT", "名單欄位衝突上限", "評分規則（試算，未核准）：名單本身的證件與客戶衝突（待驗證規則），最高 REVIEW（保留第三階段第 1 列）；出生日期衝突是已驗證的否決，不在此列。", "ScoringRule.Identity", Scoring + "#identity-score"),
         ("SCORE", "SCORE_CAPPED_GENDER_CONFLICT", "性別不符上限", "評分規則（試算，未核准）：附加新聞所載性別與客戶不同，或名單性別不符（GENDER_CONFLICT）因來源品質降級而未排除時，最高 REVIEW。", "ScoringRule.Identity", Scoring + "#identity-score"),
-        ("SCORE", "SCORE_CAPPED_NOTES_BIRTH_DATE_CONFLICT", "名單附註出生日期不符上限", "評分規則（試算，未核准）：名單英文附註為名單人物所載的出生日期與受檢對象相差超過 2 年（NOTES_BIRTH_DATE_CONFLICT，不計分），最高 REVIEW。", "ScoringRule.Identity", Scoring + "#identity-score"),
+        ("SCORE", "SCORE_CAPPED_NOTES_BIRTH_DATE_CONFLICT", "名單附註出生日期不符上限", "評分規則（試算，未核准）：名單英文附註為名單人物所載的出生日期與受檢對象相差超過 2 年（NOTES_BIRTH_DATE_CONFLICT，不計分）而未排除身分（高強度佐證相符，或來源品質降級），最高 REVIEW；排除身分時是否決，不設上限。", "ScoringRule.Identity", Scoring + "#identity-score"),
         ("SCORE", "SCORE_CAPPED_DEATH_BEFORE_ACCOUNT_OPENING", "死亡日期早於開戶日期上限", "評分規則（試算，未核准）：名單死亡日期早於客戶開戶日期（DEATH_BEFORE_ACCOUNT_OPENING，不計分），最高 REVIEW。", "ScoringRule.Identity", Scoring + "#identity-score"),
+        ("SCORE", "SCORE_CAPPED_DOB_CALENDAR_YEAR_PATTERN", "出生年恰差紀年換算年數上限", "評分規則（試算，未核准）：名單完整出生日期與受檢對象月日相同、出生年恰相差 11 年（DOB_CALENDAR_YEAR_PATTERN，不計分），只是不確定、不是相符，最高 REVIEW。", "ScoringRule.Identity", Scoring + "#identity-score"),
         ("SCORE", "SCORE_CAPPED_NATIVE_NAME_CONFLICT", "中文姓名不同上限", "評分規則（試算，未核准）：羅馬拼音姓名相符而中文姓名不同（NATIVE_NAME_CONFLICT，-15），最高 REVIEW；證件相符時不設上限（同第三階段第 2 列）。", "ScoringRule.Identity", Scoring + "#identity-score"),
         ("SCORE", "SCORE_CAPPED_ENTITY_RECORD", "非自然人記錄上限", "評分規則（試算，未核准）：非自然人記錄最高 PROBABLE_MATCH，沒有相符的實體識別碼時最高 REVIEW，直到有實體 Golden Case。", "ScoringRule.Identity", Scoring + "#identity-score"),
         ("SCORE", "SCORE_CONDITION_BASIS", "名單條件依據分數", "評分規則（試算，未核准）：名單條件依旗標或類別對應為 HIT 時 100、NOT_HIT 時 0，乘來源可信度。", "ScoringRule.Condition", Scoring + "#condition-score"),
@@ -217,6 +221,7 @@ public static class CodeCatalog
         ("PROBLEM", "HTTP_ERROR", "HTTP 錯誤", "其他 4xx，例如方法不允許；依 status 處理。", "Api", Api + "#errors"),
         ("PROBLEM", "INTERNAL_ERROR", "系統錯誤", "未預期的錯誤；不需修改請求，稍後重試或通報。", "Api", Api + "#errors"),
         ("PROBLEM", "PAGE_NOT_READY", "網頁尚未讀取", "pageIds 指名的網頁仍為 PENDING（409）；等 GET /api/pages/{pageId} 為 READ 後重送。", "PageService.PinAsync", Sources + "#received-url-source-2"),
+        ("PROBLEM", "LIST_CHANGING", "名單匯入中", "名單資料庫正在匯入，名單搜尋每次讀取都遇到變動（503，附 Retry-After）；不需修改請求，稍後重送。", "ListService.SearchFilesAsync", Identity + "#the-list-search-of-a-case"),
         ("PROBLEM", "PAGE_UNUSABLE", "網頁無法使用", "pageIds 指名的網頁不存在，或為 REFUSED、FAILED（400）；errors[] 列出每個網頁與其問題。", "PageService.PinAsync", Sources + "#received-url-source-2"),
         ("LIST_TYPE", "SANCTION", "制裁", "制裁名單。", "SourceConditions.Determine", Watchlist + "#list-types"),
         ("LIST_TYPE", "PEP", "重要政治性職務人士", "PEP 名單。", "SourceConditions.Determine", Watchlist + "#list-types"),
@@ -317,5 +322,7 @@ public static class CodeCatalog
         ("INPUT_PROBLEM", "DUPLICATE", "重複", "同一份必要檔案出現兩次，或兩個檔案讀成同一名稱。", "TxtCaseReader", Api + "#errors"),
         ("INPUT_PROBLEM", "MISSING_SECTION", "缺少區段", "案件資訊沒有「疑似符合的名單資料」區段。", "TxtCaseReader.ReadCaseTable", Api + "#errors"),
         ("INPUT_PROBLEM", "MISSING_COLUMN", "缺少欄位", "疑似符合的名單資料缺少必要欄位。", "TxtCaseReader.ReadCaseTable", Api + "#errors"),
+        ("INPUT_PROBLEM", "PROFILE_ID_MISMATCH", "名單編號不符", "名單資料_<id> 檔內宣告的 Profile_ID 不是檔名的 id。", "TxtCaseReader.ReadFiles", Api + "#errors"),
+        ("INPUT_PROBLEM", "NOT_IN_CASE_TABLE", "不在疑似名單表", "要求名單搜尋（searchList）時，請求送來的名單或新聞檔屬於疑似名單表以外的名單。", "TxtCaseReader.RequireFilesOfTableRows", Identity + "#the-list-search-of-a-case"),
     }.ToDictionary(e => e.Code, e => new CodeEntry(e.Code, e.Kind, e.Name, e.Description, e.Rule, e.Doc), StringComparer.Ordinal);
 }

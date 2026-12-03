@@ -1,0 +1,425 @@
+{
+  "ordinary": {
+    "same-record": 1350,
+    "same-name-stranger": 1900,
+    "family-household": 800,
+    "near-name-stranger": 1100,
+    "name-only-unresolved": 650,
+    "homophone": 180,
+    "shape-typo": 130,
+    "keyboard-neighbour": 110,
+    "dropped-character": 150,
+    "added-character": 95,
+    "simplified-script": 260,
+    "variant-character": 110,
+    "romanisation": 270,
+    "name-order": 210,
+    "former-name-only": 170,
+    "married-prefix": 125,
+    "legal-name-change": 80,
+    "roc-conversion": 90,
+    "day-month-swap": 100,
+    "birth-digit": 100,
+    "birth-year-only": 460,
+    "renewed-document": 155,
+    "document-check-digit": 90,
+    "different-document-types": 140,
+    "nationality-change": 75,
+    "dual-nationality": 180,
+    "gender-missing": 160,
+    "address-move": 260
+  },
+  "edge": {
+    "twins-near-name": 1,
+    "namesakes-same-birthday": 1,
+    "duplicate-national-id": 1,
+    "two-valid-ids": 1,
+    "duplicate-list-conflict": 1,
+    "merged-profile": 1,
+    "born-after-death": 1,
+    "future-birth": 1,
+    "centenarian": 1,
+    "gender-amended": 1,
+    "court-birth-correction": 1,
+    "reported-dead": 1,
+    "person-company-name": 1,
+    "company-person-name": 1,
+    "single-character": 1,
+    "fifteen-characters": 1,
+    "supplementary-character": 1,
+    "unknown-word": 1,
+    "mask-like-name": 1,
+    "name-digit": 1,
+    "name-middle-dot": 1,
+    "fullwidth-latin": 1,
+    "cyrillic-lookalike": 1,
+    "greek-lookalike": 1,
+    "right-to-left": 1,
+    "mojibake": 1,
+    "id-in-name": 1,
+    "name-in-address": 1,
+    "swapped-name-columns": 1,
+    "two-people-name": 1,
+    "sentinel-1900": 1,
+    "sentinel-9999": 1,
+    "invalid-leap-date": 1,
+    "lunar-birth": 1,
+    "age-as-date": 1,
+    "byte-truncated": 1,
+    "unrelated-aliases": 1,
+    "deliberate-evader": 1,
+    "competing-profiles": 1
+  },
+  "lists": {
+    "Sanction": 12,
+    "PEP": 20,
+    "RCA": 13,
+    "News": 36,
+    "Court": 19
+  },
+  "nameStyles": {
+    "han": 82,
+    "compound-han": 1,
+    "married-han": 1,
+    "indigenous-han": 1,
+    "indigenous-latin": 1,
+    "vietnamese": 5,
+    "japanese": 3,
+    "indonesian": 3,
+    "western": 3
+  },
+  "surnameWeights": {
+    "陳": 115,
+    "林": 83,
+    "黃": 67,
+    "張": 57,
+    "李": 53,
+    "王": 43,
+    "吳": 41,
+    "劉": 33,
+    "蔡": 29,
+    "楊": 27,
+    "許": 22,
+    "鄭": 20,
+    "謝": 18,
+    "洪": 17,
+    "郭": 16,
+    "邱": 15,
+    "曾": 15,
+    "廖": 13,
+    "賴": 13,
+    "徐": 12,
+    "周": 11,
+    "葉": 10,
+    "蘇": 9,
+    "莊": 8,
+    "呂": 7,
+    "江": 6,
+    "何": 5,
+    "蕭": 4,
+    "羅": 3,
+    "高": 3,
+    "潘": 2,
+    "簡": 2,
+    "朱": 1,
+    "彭": 1,
+    "游": 1,
+    "詹": 1,
+    "沈": 1
+  },
+  "givenWeights": {
+    "志": 23,
+    "明": 20,
+    "文": 18,
+    "華": 17,
+    "美": 14,
+    "玲": 12,
+    "秀": 11,
+    "英": 10,
+    "家": 10,
+    "嘉": 8,
+    "彥": 7,
+    "柏": 7,
+    "翔": 6,
+    "欣": 6,
+    "心": 5,
+    "玉": 5,
+    "瑜": 4,
+    "慧": 4,
+    "敏": 3,
+    "靜": 3,
+    "宗": 3,
+    "憲": 2,
+    "軒": 2,
+    "哲": 2,
+    "政": 1,
+    "達": 1,
+    "勇": 1,
+    "凱": 1,
+    "振": 1,
+    "昌": 1,
+    "正": 1,
+    "蓉": 1,
+    "琪": 1
+  },
+  "romanSystem": {
+    "pinyin": 40,
+    "wade-giles": 30,
+    "tongyong": 20,
+    "mixed": 10
+  },
+  "passportSeparator": {
+    "-": 50,
+    " ": 38,
+    "": 12
+  },
+  "oneGivenChance": 0.07,
+  "femaleChance": 0.5,
+  "firstYear": 1943,
+  "lastYear": 2005,
+  "otherCitizenship": "Canada",
+  "documentWeights": {
+    "Taiwan": {
+      "National ID": 85,
+      "Passport": 15
+    },
+    "other": {
+      "Resident Certificate": 70,
+      "Passport": 30
+    }
+  },
+  "bankPresence": {
+    "gender": 0.92,
+    "dob": 0.95,
+    "country": 0.9,
+    "doc": 0.88,
+    "address": 0.82,
+    "employer": 0.43,
+    "title": 0.3,
+    "alias": 0.46
+  },
+  "listPresence": {
+    "Sanction": {
+      "gender": 0.83,
+      "day": 0.64,
+      "month": 0.15,
+      "year": 0.09,
+      "extraDate": 0.12,
+      "country": 0.58,
+      "doc": 0.22,
+      "address": 0.75,
+      "januaryPlaceholder": 0.12,
+      "employer": 0.42,
+      "title": 0.23,
+      "secondCitizenship": 0.35,
+      "alias": 0.72,
+      "narrative": 0.7
+    },
+    "PEP": {
+      "gender": 0.8,
+      "day": 0.38,
+      "month": 0.12,
+      "year": 0.08,
+      "extraDate": 0.05,
+      "country": 0.64,
+      "doc": 0.02,
+      "address": 0.2,
+      "januaryPlaceholder": 0.04,
+      "employer": 0.9,
+      "title": 0.89,
+      "secondCitizenship": 0.55,
+      "alias": 0.65,
+      "narrative": 0.65
+    },
+    "RCA": {
+      "gender": 0.6,
+      "day": 0.28,
+      "month": 0.1,
+      "year": 0.07,
+      "extraDate": 0.03,
+      "country": 0.44,
+      "doc": 0.01,
+      "address": 0.2,
+      "januaryPlaceholder": 0.03,
+      "employer": 0.22,
+      "title": 0.16,
+      "secondCitizenship": 0.35,
+      "alias": 0.43,
+      "narrative": 0.63
+    },
+    "News": {
+      "gender": 0.46,
+      "day": 0.08,
+      "month": 0.03,
+      "year": 0.22,
+      "extraDate": 0.01,
+      "country": 0.2,
+      "doc": 0.01,
+      "address": 0.09,
+      "januaryPlaceholder": 0.01,
+      "employer": 0.36,
+      "title": 0.39,
+      "secondCitizenship": 0.17,
+      "alias": 0.27,
+      "narrative": 0.97
+    },
+    "Court": {
+      "gender": 0.53,
+      "day": 0.1,
+      "month": 0.06,
+      "year": 0.16,
+      "extraDate": 0.015,
+      "country": 0.26,
+      "doc": 0.025,
+      "address": 0.18,
+      "januaryPlaceholder": 0.01,
+      "employer": 0.27,
+      "title": 0.22,
+      "secondCitizenship": 0.14,
+      "alias": 0.26,
+      "narrative": 0.99
+    }
+  },
+  "residences": [
+    "北岸市榆園路",
+    "南溪市新舟路",
+    "東林市碧杉街",
+    "西江市春桐路"
+  ],
+  "employers": [
+    "青岬材料",
+    "墨丘設計",
+    "禾澗運輸",
+    "杉舟機械"
+  ],
+  "titles": [
+    "會計",
+    "經理",
+    "研究員",
+    "技師",
+    "主任"
+  ],
+  "narratives": {
+    "Sanction": "列入本次限制措施名冊。",
+    "PEP": "曾任公職，任期資料待考。",
+    "RCA": "名冊記載為官員親屬。",
+    "News": "報導提及當事人接受調查。",
+    "Court": "本院受理案件，裁判書列明當事人。"
+  },
+  "otherNames": {
+    "indigenous-han": [
+      [
+        "拉罕",
+        "伊娜"
+      ],
+      [
+        "達瓦",
+        "烏嵐"
+      ]
+    ],
+    "indigenous-latin": [
+      [
+        "Keli",
+        "Tala"
+      ],
+      [
+        "Rumat",
+        "Pali"
+      ]
+    ],
+    "vietnamese": [
+      [
+        "Nguyễn",
+        "Trần",
+        "Phạm",
+        "Lê"
+      ],
+      [
+        "Hải Minh",
+        "Ngọc Anh",
+        "Bảo An",
+        "Thanh Vân"
+      ]
+    ],
+    "japanese": [
+      [
+        "青野|Aono",
+        "水谷|Mizutani",
+        "星川|Hoshikawa"
+      ],
+      [
+        "空良|Sora",
+        "春樹|Haruki",
+        "美月|Mizuki"
+      ]
+    ],
+    "indonesian": [
+      [
+        ""
+      ],
+      [
+        "Ratri",
+        "Santosa",
+        "Aruna",
+        "Bayu",
+        "Sekar"
+      ]
+    ],
+    "western": [
+      [
+        "Marlow",
+        "Fenwick",
+        "Vale",
+        "Alder"
+      ],
+      [
+        "Rowan",
+        "Avery",
+        "Morgan",
+        "Rory"
+      ]
+    ]
+  },
+  "countries": {
+    "han": "Taiwan",
+    "compound-han": "Taiwan",
+    "married-han": "Taiwan",
+    "indigenous-han": "Taiwan",
+    "indigenous-latin": "Taiwan",
+    "vietnamese": "Vietnam",
+    "japanese": "Japan",
+    "indonesian": "Indonesia",
+    "western": "United States"
+  },
+  "compoundSurnames": [
+    "歐陽|Ouyang",
+    "司徒|Situ",
+    "上官|Shangguan"
+  ],
+  "corrections": {
+    "homophone": [
+      "明|銘",
+      "欣|心",
+      "家|嘉"
+    ],
+    "shape-typo": [
+      "晴|睛",
+      "未|末",
+      "祐|佑"
+    ],
+    "keyboard-neighbour": [
+      "明|寧",
+      "玲|寧"
+    ],
+    "simplified-script": [
+      "華|华",
+      "榮|荣",
+      "誠|诚"
+    ],
+    "variant-character": [
+      "峰|峯",
+      "台|臺",
+      "群|羣"
+    ]
+  }
+}

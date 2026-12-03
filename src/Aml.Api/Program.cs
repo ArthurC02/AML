@@ -1,9 +1,11 @@
+using System.Globalization;
 using System.Net;
 using Aml.Api;
 using Aml.Api.Endpoints;
 using Aml.Api.Workers;
 using Aml.Core.Cases;
 using Aml.Core.Codes;
+using Aml.Core.NameStatistics;
 using Aml.Core.Pages;
 using Aml.Core.Ports;
 using Aml.Core.Subjects;
@@ -53,6 +55,40 @@ if (builder.Configuration["NewsModels:Directory"] is { Length: > 0 } modelDirect
 // none configured, the rules alone give it.
 var batchOptions = builder.Configuration.GetSection("Batch").Get<BatchOptions>() ?? new BatchOptions();
 batchOptions.Validate();
+// The common-name guard's two numbers per country with name statistics (docs/feature/identity-adjudication.md#direct-name-and-birth-match):
+// NameFrequency:<CC>:DependenceFactor, a number in 1..1000, and NameFrequency:<CC>:MaxNamesakes, a whole number in
+// 1..1000000, the profile's defaults when absent; the country code in any case (tw is TW). Anything else under
+// NameFrequency is refused, so a mistyped key cannot leave the defaults silently in force: a country without a name
+// statistics profile, another key under a country, or a value where a section belongs.
+var nameFrequency = NameFrequencyPolicy.Default;
+var nameFrequencySection = builder.Configuration.GetSection("NameFrequency");
+if (nameFrequencySection.Value is { Length: > 0 } scalar)
+    throw new InvalidOperationException($"NameFrequency must hold one section per country (NameFrequency:<CC>:DependenceFactor, NameFrequency:<CC>:MaxNamesakes), not the value '{scalar}'.");
+foreach (var country in nameFrequencySection.GetChildren())
+{
+    var known = nameFrequency.For(country.Key) ?? throw new InvalidOperationException(
+        $"NameFrequency:{country.Key} has no name statistics profile; countries with one: {string.Join(", ", nameFrequency.Countries.Select(c => c.Profile.Country))}.");
+    string[] keys = [nameof(NameFrequencySettings.DependenceFactor), nameof(NameFrequencySettings.MaxNamesakes)];
+    if (country.Value is { Length: > 0 } value)
+        throw new InvalidOperationException($"NameFrequency:{country.Key} must hold {string.Join(" and ", keys)}, not the value '{value}'.");
+    if (country.GetChildren().FirstOrDefault(k => !keys.Contains(k.Key, StringComparer.OrdinalIgnoreCase)) is { } unknown)
+        throw new InvalidOperationException($"NameFrequency:{country.Key}:{unknown.Key} is not a setting; the settings are {string.Join(" and ", keys)}.");
+    // A number is one value: an array, an object (an empty one too) or a sub-key (NameFrequency__TW__MaxNamesakes__value)
+    // holds no value of its own and would leave the number unread.
+    if (country.GetChildren().FirstOrDefault(k => k.Value is null || k.GetChildren().Any()) is { } nested)
+        throw new InvalidOperationException($"NameFrequency:{country.Key}:{nested.Key} must be one number, not a section.");
+    // Both numbers read alike: invariant culture, digits only (a decimal point for DependenceFactor), no sign, spaces or exponent.
+    var factor = country[keys[0]] is not { } rawFactor ? known.Settings.DependenceFactor
+        : double.TryParse(rawFactor, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var f)
+            && f is >= NameFrequencySettings.MinDependenceFactor and <= NameFrequencySettings.MaxDependenceFactor ? f
+        : throw new InvalidOperationException($"NameFrequency:{country.Key}:{keys[0]} must be a number in 1..1000, not '{rawFactor}'.");
+    var limit = country[keys[1]] is not { } rawLimit ? known.Settings.MaxNamesakes
+        : int.TryParse(rawLimit, NumberStyles.None, CultureInfo.InvariantCulture, out var m)
+            && m is >= NameFrequencySettings.MinMaxNamesakes and <= NameFrequencySettings.MaxMaxNamesakes ? m
+        : throw new InvalidOperationException($"NameFrequency:{country.Key}:{keys[1]} must be a whole number in 1..1000000, not '{rawLimit}'.");
+    nameFrequency = nameFrequency.With(country.Key, new NameFrequencySettings(factor, limit));
+}
+builder.Services.AddSingleton(nameFrequency);
 var stageModels = builder.Configuration.GetSection("StageModels");
 if (stageModels["ClassifierDirectory"] is { Length: > 0 } classifierDirectory)
     builder.Services.AddSingleton<IStageReader>(new OnnxStageClassifier(classifierDirectory));
@@ -139,6 +175,7 @@ builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = ctx =>
     }
 });
 builder.Services.AddExceptionHandler<CaseInputProblemHandler>();
+builder.Services.AddExceptionHandler<ListChangingProblemHandler>();
 // Workbooks are built a few at a time and the rest wait in a short queue; past it the answer is 429. Per instance, not per user:
 // a per-user limit needs authentication.
 builder.Services.AddRateLimiter(o =>

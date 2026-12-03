@@ -62,6 +62,8 @@ public class WorkbookTests
         Assert.Equal(hits.Sum(h => h.NewsDigest?.Model?.Entities.Count ?? 0), sheets["模型人物"].Count - 1);
         Assert.Equal(hits.Sum(h => h.NewsDigest?.Model?.Entities.Sum(e => e.Events.Count) ?? 0), sheets["模型事件"].Count - 1);
         Assert.Equal(["類別", "項目", "值"], sheets["說明"][0]);
+        // The name statistics and the numbers in force, as the lineage records them.
+        Assert.Contains(sheets["說明"], row => row.SequenceEqual(["沿革", "姓名統計 tw-name-statistics.txt", "倍數 5，同名同姓上限 100"]));
         Assert.Equal(hits.Count, sheets["命中"].Count - 1);
         Assert.Equal(hits.Sum(h => h.Comparison.Count), sheets["比對"].Count - 1);
         Assert.Equal(hits.Sum(h => h.Support.Count + h.Conflicts.Count), sheets["證據"].Count - 1);

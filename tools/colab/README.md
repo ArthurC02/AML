@@ -8,7 +8,7 @@ Prerequisites:
 - Host: `bash` (Git Bash on Windows), `docker`, `timeout`, `tar`, `split`, `md5sum`, `sha256sum`, Python 3 (standard
   library only for `colabjob.py`).
 - A running Docker container named exactly `colab` with Google's Colab command-line tool (`google-colab-cli`) on its
-  path as `colab`, and `AML_COLAB_HOME` (default `C:/tmp/colab/home`) mounted at `/home/colab`; the runner calls
+  path as `colab`, and `AML_COLAB_HOME` (default `colab/home` under the OS temporary directory) mounted at `/home/colab`; the runner calls
   `docker exec -w /home/colab colab sh -c "colab ..."`. The image is `tools/colab/Dockerfile` (Python slim,
   `google-colab-cli`, a file keyring under `HOME=/home/colab`); build it and keep the container running with:
 

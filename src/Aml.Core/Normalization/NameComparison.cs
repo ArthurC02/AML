@@ -64,6 +64,8 @@ public static partial class NameComparison
     private static string Key(string name, bool fold, bool keepDiacritics, bool masks)
     {
         var d = Nfkc(name);
+        // Masks are read on the characters as written, before a fold could turn Ô beside an ideograph into the mask letter O.
+        if (masks) d = MarkMasks(d);
         if (!keepDiacritics && !IsNormalizationInvariant(d)) d = FoldDiacritics(d);
         // Each rune (one or two chars) becomes at most one rune of at most two chars: twice the length always fits.
         var capacity = d.Length * 2;
@@ -75,7 +77,7 @@ public static partial class NameComparison
             for (var i = 0; i < d.Length;)
             {
                 Rune.DecodeFromUtf16(d.AsSpan(i), out var r, out var used);
-                if (IsUnrenderable(r) || (masks && (IsMask(r) || IsLetterMaskBetweenIdeographs(d, i)))) key[length++] = UnknownCharacter;
+                if (IsUnrenderable(r)) key[length++] = UnknownCharacter;
                 else if (IsKeyCharacter(r, keepDiacritics))
                     length += (fold && CjkVariants.TryGetValue(r.Value, out var v) ? new Rune(v) : Rune.ToUpperInvariant(r)).EncodeToUtf16(key[length..]);
                 i += used;
@@ -86,6 +88,20 @@ public static partial class NameComparison
         {
             if (rented is not null) ArrayPool<char>.Shared.Return(rented);
         }
+    }
+
+    /// <summary>The name with each mask (<see cref="IsMask"/>, <see cref="IsLetterMaskBetweenIdeographs"/>) written as the unknown character.</summary>
+    private static string MarkMasks(string d)
+    {
+        var marked = new StringBuilder(d.Length);
+        for (var i = 0; i < d.Length;)
+        {
+            Rune.DecodeFromUtf16(d.AsSpan(i), out var r, out var used);
+            if (IsMask(r) || IsLetterMaskBetweenIdeographs(d, i)) marked.Append(UnknownCharacter);
+            else marked.Append(d, i, used);
+            i += used;
+        }
+        return marked.ToString();
     }
 
     // đ has no canonical decomposition.
@@ -157,6 +173,14 @@ public static partial class NameComparison
 
     /// <summary>Keys for a name in source order and with the surname moved to either end (given-first vs surname-first).</summary>
     public static IEnumerable<string> NameKeys(string name, bool foldVariants = false) => Keys(name, foldVariants, false, reorder: true, masks: false);
+
+    /// <summary>
+    /// The keys under which two names are EXACT (<see cref="CompareNames"/>) at its widest relaxation: variants folded,
+    /// diacritics stripped, surname moved to either end. Two names share one exactly when the comparison finds them EXACT
+    /// (each narrower relaxation implies this one). A key holding a mask or unknown character is left out, so a masked name has none.
+    /// </summary>
+    public static IEnumerable<string> ExactKeys(string name) =>
+        Keys(name, fold: true, keepDiacritics: false, reorder: true, masks: true).Where(k => k.Length > 0 && !k.Contains(UnknownCharacter, StringComparison.Ordinal));
 
     private static IEnumerable<string> Keys(string name, bool fold, bool keepDiacritics, bool reorder, bool masks)
     {

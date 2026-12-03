@@ -192,8 +192,6 @@ public static partial class TxtCaseReader
     /// <summary>The notes are kept whole up to this many characters, a workbook cell's limit; beyond it they are cut with FIELD_TRUNCATED:ProfileNotes.</summary>
     public const int MaxNotesCharacters = 32_767;
 
-    public const string FieldTruncated = "FIELD_TRUNCATED";
-
     private static ProfileNotes? ReadNotes(NotesLines? lines, string profileId, List<string> findings)
     {
         var raw = string.Join('\n', lines?.Lines.Where(l => l.Length > 0) ?? []);
@@ -201,7 +199,7 @@ public static partial class TxtCaseReader
         if (raw.Length > MaxNotesCharacters)
         {
             raw = raw[..(char.IsHighSurrogate(raw[MaxNotesCharacters - 1]) ? MaxNotesCharacters - 1 : MaxNotesCharacters)];
-            findings.Add($"{FieldTruncated}:ProfileNotes");
+            findings.Add(Findings.NotesTruncated);
         }
         // Wrapped lines are one text: the parts are read on the lines joined with a space.
         var flat = raw.Replace('\n', ' ');

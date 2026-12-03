@@ -36,11 +36,16 @@ public class RealShapeSetTests
             || t.StartsWith("notes-birth:", StringComparison.Ordinal) || t.StartsWith("death-opening:", StringComparison.Ordinal)) ?? "plain";
         static bool Hinted(PairOutcome o) => o.Hit!.Identity.Evidence.GetValueOrDefault(EvidenceGroup.TemporalRole)?.Detail == ReasonCodes.AgeImplausibleAtDocument;
         // Advisory: every hinted pair is REVIEW on row 1; the only NO_MATCHes are 3 plain strangers whose Profile gender is
-        // opposite to the customer's (GENDER_CONFLICT, user 2026-11-28).
+        // opposite to the customer's (GENDER_CONFLICT, user 2026-11-28) and the 4 strangers whose notes state their own far
+        // birth date (NOTES_BIRTH_DATE_CONFLICT, user 2026-12-03).
         Assert.All(outcomes.Where(Hinted), o => Assert.Equal((IdentityDecision.Review, 1), (o.Hit!.Identity.Decision, o.Hit.Identity.Stage3Row)));
         var noMatch = outcomes.Where(o => o.Hit!.Identity.Decision == IdentityDecision.NoMatch).ToList();
-        Assert.Equal(3, noMatch.Count);
-        Assert.All(noMatch, o => Assert.Equal((ReasonCodes.GenderConflict, false, "plain"), (o.Hit!.Identity.HardConflict!, o.Truth.SamePerson, KindOf(o))));
+        Assert.Equal(7, noMatch.Count);
+        Assert.Equal(
+            [(ReasonCodes.GenderConflict, false, "plain"), (ReasonCodes.GenderConflict, false, "plain"), (ReasonCodes.GenderConflict, false, "plain"),
+             (ReasonCodes.NotesBirthDateConflict, false, "notes-birth:BornLater"), (ReasonCodes.NotesBirthDateConflict, false, "notes-birth:FarFullDate"),
+             (ReasonCodes.NotesBirthDateConflict, false, "notes-birth:FarYear"), (ReasonCodes.NotesBirthDateConflict, false, "notes-birth:LabelForm")],
+            noMatch.Select(o => (o.Hit!.Identity.HardConflict!, o.Truth.SamePerson, KindOf(o))).OrderBy(x => x.Item1, StringComparer.Ordinal).ThenBy(x => x.Item3, StringComparer.Ordinal));
         // What-if, for the later decision: the hinted pairs, which a veto would conclude NO_MATCH (all strangers here).
         var byKind = outcomes.GroupBy(KindOf).ToDictionary(g => g.Key, g => (g.Count(), g.Count(Hinted)));
         Assert.DoesNotContain(outcomes, o => o.Truth.SamePerson && Hinted(o));
@@ -93,21 +98,21 @@ public class RealShapeSetTests
     }
 
     [Fact]
-    public void A_birth_date_the_notes_state_for_the_person_signals_strangers_and_no_same_person_trap()
+    public void A_birth_date_the_notes_state_for_the_person_concludes_for_strangers_and_no_same_person_trap()
     {
         var outcomes = SyntheticMeasure.Run([.. Set.Value.Select(c => c.Case)], SyntheticAssumptions.Default.AsOf)
             .Where(o => o.Truth.Tags.Any(t => t.StartsWith("notes-birth:", StringComparison.Ordinal))).ToList();
         static bool Signalled(PairOutcome o) => o.Hit!.Identity.ReasonCodes.Contains(ReasonCodes.NotesBirthDateConflict);
-        // Recorded, never concluded: every pair is REVIEW without a hard conflict.
-        Assert.All(outcomes, o => Assert.Equal((IdentityDecision.Review, (string?)null), (o.Hit!.Identity.Decision, o.Hit.Identity.HardConflict)));
-        // Strangers whose notes state their own far birth date (full date, year, label form, a later date): signalled 4/4.
+        // Strangers whose notes state their own far birth date (full date, year, label form, a later date): NO_MATCH on the
+        // hard conflict, 4/4.
+        Assert.All(outcomes.Where(o => !o.Truth.SamePerson), o => Assert.Equal((IdentityDecision.NoMatch, ReasonCodes.NotesBirthDateConflict),
+            (o.Hit!.Identity.Decision, o.Hit.Identity.HardConflict)));
         // Same-person traps (the customer's own date, a relative's, one only a label or a pronoun ties, a namesake's, a year
         // within tolerance, a far date beside the customer's own, "A different …", a father "Mr. …", a longer name ending
-        // with the form): signalled 0/10.
-        Assert.Equal(((4, 4), (0, 10)), ((outcomes.Count(o => !o.Truth.SamePerson && Signalled(o)), outcomes.Count(o => !o.Truth.SamePerson)),
-            (outcomes.Count(o => o.Truth.SamePerson && Signalled(o)), outcomes.Count(o => o.Truth.SamePerson))));
-        // What-if, not enabled: a NO_MATCH on the signal would decide right / wrong.
-        Assert.Equal((4, 0), (outcomes.Count(o => Signalled(o) && !o.Truth.SamePerson), outcomes.Count(o => Signalled(o) && o.Truth.SamePerson)));
+        // with the form): REVIEW without a hard conflict and without the code, 10/10.
+        Assert.All(outcomes.Where(o => o.Truth.SamePerson), o => Assert.Equal((IdentityDecision.Review, (string?)null, false),
+            (o.Hit!.Identity.Decision, o.Hit.Identity.HardConflict, Signalled(o))));
+        Assert.Equal((4, 10), (outcomes.Count(o => !o.Truth.SamePerson), outcomes.Count(o => o.Truth.SamePerson)));
     }
 
     [Fact]
@@ -188,7 +193,7 @@ public class RealShapeSetTests
         });
         Assert.Equal(10, two.Count);
 
-        // Nothing in the new fields concludes: no pair of the same person is NO_MATCH.
+        // What the new fields conclude never closes the same person: no pair of the same person is NO_MATCH.
         Assert.DoesNotContain(outcomes, o => o.Truth.SamePerson && o.Hit!.Identity.Decision == IdentityDecision.NoMatch);
     }
 }

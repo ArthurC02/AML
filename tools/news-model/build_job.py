@@ -20,7 +20,6 @@ from collections import Counter
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import paths
 from event_supervision import inspect_supervision
 
 CODE = {"ev": ["train_ev.py", "train_ev_reviewed.py", "event_supervision.py", "event_pooling.py", "gpu_smoke_reviewed.py"],
@@ -97,6 +96,7 @@ def main():
     a.add_argument("--dev-rows-sha256", type=str.lower, help="event dev rows SHA-256 for a deliberate revision")
     a.add_argument("--note", default="")
     x = a.parse_args()
+    import paths
     m = x.model
     if x.dev_rows_sha256 is not None and (m != "ev" or not re.fullmatch(r"[0-9a-f]{64}", x.dev_rows_sha256)):
         a.error("--dev-rows-sha256 requires ev and a 64-digit hexadecimal hash")

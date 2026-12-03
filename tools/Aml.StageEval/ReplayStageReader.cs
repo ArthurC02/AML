@@ -18,7 +18,7 @@ internal sealed class ReplayStageReader : IStageReader
 
     public ReplayStageReader(string file)
     {
-        if (!File.Exists(file)) { Console.Error.WriteLine($"no Gemma file {file}: llm absent"); return; }
+        if (!File.Exists(file)) { Console.Error.WriteLine("missing answers file: llm absent"); return; }
         foreach (var line in File.ReadLines(file))
         {
             using var row = JsonDocument.Parse(line);

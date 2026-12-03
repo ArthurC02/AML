@@ -20,18 +20,25 @@ public static partial class TxtCaseReader
     public static CaseInput ReadFiles(IReadOnlyDictionary<string, string> files) =>
         ReadFiles(files.ToDictionary(f => f.Key, f => Encoding.UTF8.GetBytes(f.Value)));
 
-    /// <summary>The export files, and the received pages a Case was given (<see cref="PageSnapshots"/>, never a client's upload).</summary>
+    /// <summary>
+    /// The export files, and the received pages (<see cref="PageSnapshots"/>) and list search (<see cref="ListSearch"/>) a
+    /// Case was given, never a client's upload.
+    /// </summary>
     public static CaseInput ReadFiles(IReadOnlyDictionary<string, byte[]> files)
     {
         var pages = files.Where(f => PageSnapshots.IsFile(f.Key)).OrderBy(f => f.Key, StringComparer.Ordinal).ToList();
-        var input = ReadExport(CaseExport.Of(files.Where(f => !PageSnapshots.IsFile(f.Key)).Select(f => (Path.GetFileName(f.Key), f.Value))));
-        if (pages.Count == 0) return input;
+        var search = files.Where(f => ListSearch.IsFile(f.Key)).ToList();
+        var retrieved = search.Count == 0 ? null : ReadOrMalformed(ListSearch.FileName, () => ListSearch.Read(Encoding.UTF8.GetString(search[0].Value)));
+        var input = ReadExport(CaseExport.Of(files.Where(f => !PageSnapshots.IsFile(f.Key) && !ListSearch.IsFile(f.Key)).Select(f => (Path.GetFileName(f.Key), f.Value))),
+            retrieved?.Candidates.Select(c => c.ProfileId) ?? []);
+        if (pages.Count == 0 && search.Count == 0) return input;
         var hashes = new Dictionary<string, string>(input.SourceHashes!);
-        foreach (var (name, bytes) in pages) hashes[Path.GetFileName(name)] = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
+        foreach (var (name, bytes) in pages.Concat(search)) hashes[Path.GetFileName(name)] = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
         return input with
         {
             SourceHashes = hashes,
-            Pages = [.. pages.Select(p => ReadOrMalformed(Path.GetFileName(p.Key), () => PageSnapshots.Read(Encoding.UTF8.GetString(p.Value))))],
+            Pages = pages.Count == 0 ? null : [.. pages.Select(p => ReadOrMalformed(Path.GetFileName(p.Key), () => PageSnapshots.Read(Encoding.UTF8.GetString(p.Value))))],
+            Retrieved = retrieved,
         };
     }
 
@@ -62,7 +69,8 @@ public static partial class TxtCaseReader
     /// <summary>A file's text: strict UTF-8 without a leading byte order mark, else Big5 with <paramref name="fallback"/> set.</summary>
     public static string Decode(byte[] bytes, out bool fallback) => CaseExport.Decode(bytes, out fallback);
 
-    private static CaseInput ReadExport(CaseExport export)
+    /// <param name="retrievedProfileIds">The list search's candidates: their Profile and news files are read like a table row's.</param>
+    private static CaseInput ReadExport(CaseExport export, IEnumerable<string>? retrievedProfileIds = null)
     {
         Require(export, null);
         var caseFile = export.Names.Single(IsCaseInfoFile);
@@ -73,8 +81,8 @@ public static partial class TxtCaseReader
         var caseLevelFindingsShownOnEveryHit = caseFindings.Concat(export.Findings).Concat(export.UnsupportedAttachments());
         subject = subject with { Findings = [.. subject.Findings, .. caseLevelFindingsShownOnEveryHit] };
 
-        var profileIds = rows.Select(r => r.ProfileId).Distinct().ToList();
-        var profiles = ReadPerProfileFilesPresent(export, profileIds, "名單資料", (_, file) => ParseProfile(export.Text(file)));
+        var profileIds = rows.Select(r => r.ProfileId).Concat(retrievedProfileIds ?? []).Distinct().ToList();
+        var profiles = ReadPerProfileFilesPresent(export, profileIds, "名單資料", (id, file) => OfItsFile(id, file, ParseProfile(export.Text(file))));
         var read = profileIds
             .Select(id => (id, Items: NewsFilesOf(export, id).Select(file => (File: file, Item: ReadOrMalformed(file, () => ReadNews(id, export.Lines(file))))).ToList()))
             .Where(x => x.Items.Count > 0)
@@ -86,6 +94,33 @@ public static partial class TxtCaseReader
         if (unreadHeaders.Count > 0) subject = subject with { Findings = [.. subject.Findings, .. unreadHeaders] };
         return new CaseInput(subject, rows, profiles, news, ImportedDecisions(subjectRow, rows, records)) { SourceHashes = export.SourceHashes };
     }
+
+    public const string ProfileIdMismatch = "PROFILE_ID_MISMATCH";
+    public const string NotInCaseTable = "NOT_IN_CASE_TABLE";
+
+    /// <summary>A Profile file describes the Profile its name gives (full-width digits read as half-width): one whose body declares another Profile_ID is an input error.</summary>
+    private static SourceProfile OfItsFile(string profileId, string file, SourceProfile profile) =>
+        Core.Retrieval.ProfileKeys.KeyOf(CjkText.HalfWidth(profile.ProfileKey)) == Core.Retrieval.ProfileKeys.KeyOf(CjkText.HalfWidth(profileId))
+            ? profile with { ProfileKey = Core.Retrieval.ProfileKeys.KeyOf(profileId) }
+            : throw new CaseInputException(file, null, ProfileIdMismatch,
+                $"{file} declares Profile_ID {Core.Retrieval.ProfileKeys.IdOf(profile.ProfileKey)}, not {profileId}.");
+
+    /// <summary>
+    /// The list search's guard on a request's files (identity-adjudication.md#the-list-search-of-a-case): with searchList, a
+    /// Profile or news file (名單資料_&lt;id&gt;, 新聞資訊_&lt;id&gt;, 新聞資訊&lt;n&gt;_&lt;id&gt;) is accepted only for a row of the
+    /// candidate table, so the text of a Profile only the search found always comes from the list database.
+    /// </summary>
+    public static void RequireFilesOfTableRows(CaseInput input, IEnumerable<string> requestFileNames)
+    {
+        var rows = input.Rows.Select(r => r.ProfileId).ToHashSet(StringComparer.Ordinal);
+        foreach (var name in requestFileNames.Select(Path.GetFileName).OfType<string>().Order(StringComparer.Ordinal))
+            if (ProfileOrNewsFileName().Match(name) is { Success: true } m && !rows.Contains(m.Groups[1].Value))
+                throw new CaseInputException(name, null, NotInCaseTable,
+                    $"{name} is for Profile {m.Groups[1].Value}, which is no row of the candidate table; with searchList a Profile found only by the search is read from the list database.");
+    }
+
+    [GeneratedRegex(@"^(?:名單資料|新聞資訊\d{0,6})_(\d+)\.(?:txt|html?)$", RegexOptions.IgnoreCase)]
+    private static partial Regex ProfileOrNewsFileName();
 
     private static bool IsCaseInfoFile(string name) => name.StartsWith(CaseInfoPrefix, StringComparison.Ordinal) && name.EndsWith(".txt", StringComparison.Ordinal);
 

@@ -21,6 +21,7 @@ public class ScoringRuleTests
         ["DobYear"] = new(EvidenceGroup.DateOfBirth, Direction.Support, Partial, Strength.Low, ReasonCodes.BirthYearMatchFullDateNotComparable),
         ["DobTolerance"] = new(EvidenceGroup.DateOfBirth, Direction.Support, Partial, Strength.Low, ReasonCodes.DobAgreesWithinTolerance),
         ["DobFullConflict"] = new(EvidenceGroup.DateOfBirth, Direction.Conflict, Conflict, Strength.None, ReasonCodes.FullDobConflict),
+        ["DobCalendarPattern"] = new(EvidenceGroup.DateOfBirth, Direction.Neutral, Uncertain, Strength.None, ReasonCodes.DobCalendarYearPattern),
         ["DobConflict"] = new(EvidenceGroup.DateOfBirth, Direction.Conflict, Conflict, Strength.None, ReasonCodes.DobConflict),
         ["AddrHouse"] = new(EvidenceGroup.Address, Direction.Support, Exact, Strength.Medium),
         ["AddrDistrict"] = new(EvidenceGroup.Address, Direction.Support, Partial, Strength.Low),
@@ -86,6 +87,7 @@ public class ScoringRuleTests
     [InlineData("DobTolerance", "DOB_AGREES_WITHIN_TOLERANCE", "8")]       // as a birth year agreeing
     [InlineData("DobFullConflict", null, "0")]                            // the validated veto, outside the sum
     [InlineData("DobConflict", null, "0")]
+    [InlineData("DobCalendarPattern", null, "0")]                         // neutral: neither support nor the veto
     [InlineData("DocConflict", "DOCUMENT_IDENTITY_CONFLICT", "-40")]
     [InlineData("AgeDiff", "AGE_DIFFERENCE_AT_REPORT", "-4.8")]          // −8 × news 0.6
     [InlineData("NewsDobDiff", "NEWS_BIRTH_DATE_DIFFERENCE", "-4.8")]

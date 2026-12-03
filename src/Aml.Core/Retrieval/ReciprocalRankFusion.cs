@@ -24,6 +24,9 @@ internal sealed class ReciprocalRankFusion : IDisposable
     /// <summary>How many Profiles any route ranked.</summary>
     public int Count { get; private set; }
 
+    /// <summary>The Profile numbers any route ranked, in the order first ranked.</summary>
+    public ReadOnlySpan<int> Profiles => _present.Span[..Count];
+
     public ReciprocalRankFusion(AliasProfiles aliasProfiles)
     {
         _aliasProfiles = aliasProfiles;

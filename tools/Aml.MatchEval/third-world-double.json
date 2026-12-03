@@ -1,0 +1,32 @@
+{
+  "ordinary": {
+    "same-record": 195,
+    "same-name-stranger": 1900,
+    "family-household": 800,
+    "near-name-stranger": 1100,
+    "name-only-unresolved": 650,
+    "homophone": 360,
+    "shape-typo": 260,
+    "keyboard-neighbour": 220,
+    "dropped-character": 300,
+    "added-character": 190,
+    "simplified-script": 260,
+    "variant-character": 220,
+    "romanisation": 270,
+    "name-order": 210,
+    "former-name-only": 170,
+    "married-prefix": 125,
+    "legal-name-change": 80,
+    "roc-conversion": 180,
+    "day-month-swap": 200,
+    "birth-digit": 200,
+    "birth-year-only": 460,
+    "renewed-document": 155,
+    "document-check-digit": 180,
+    "different-document-types": 140,
+    "nationality-change": 75,
+    "dual-nationality": 180,
+    "gender-missing": 160,
+    "address-move": 260
+  }
+}

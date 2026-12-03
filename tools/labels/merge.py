@@ -9,7 +9,7 @@ exit 1 on a pass folder holding no jy-*.json (a mistyped round).
 
 usage: merge.py <round> <out.jsonl> [--fin] [--force]   e.g. merge.py v14 <AML_TRAIN>/measurements/court/accept3.jsonl
        merge.py check <round>/<pass>                    e.g. merge.py check v17/a
-Rounds so far: v13 -> accept, v14 -> accept3, v15 -> accept4, v16 -> accept5 (held back); v17 is train data (add17.py).
+Rounds so far: v13 -> accept, v14 -> accept3, v15 -> accept4, v16 -> accept5 (held back); v17 is train data.
 """
 import collections, glob, json, os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "stage-model"))

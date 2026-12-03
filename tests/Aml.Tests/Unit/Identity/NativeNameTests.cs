@@ -86,7 +86,7 @@ public class NativeNameTests
     [InlineData("row4", "章文華", 5, IdentityDecision.Review, new[] { "PARTIAL_SUPPORT_ONLY", "NATIVE_NAME_CONFLICT", "NO_BILATERAL_DIRECT_IDENTIFIER" })]
     [InlineData("row4", "張文華", 4, IdentityDecision.ProbableMatch, new[] { "CONSISTENT_AT_AVAILABLE_PRECISION", "NO_BILATERAL_DIRECT_IDENTIFIER" })]
     [InlineData("row3", "章文華", 5, IdentityDecision.Review, new[] { "PARTIAL_SUPPORT_ONLY", "NATIVE_NAME_CONFLICT" })]
-    [InlineData("row3", "張文華", 3, IdentityDecision.ProbableMatch, new[] { "STRONG_SUPPORT_COMBINATION" })]
+    [InlineData("row3", "張文華", 3, IdentityDecision.ProbableMatch, new[] { "STRONG_SUPPORT_COMBINATION", "COMMON_NAME_NO_DIRECT_MATCH" })]
     [InlineData("row2", "章文華", 2, IdentityDecision.ProbableMatch, new[] { "UNIQUE_IDENTIFIER_AGREEMENT", "NATIVE_NAME_CONFLICT" })]
     [InlineData("row6", "章文華", 6, IdentityDecision.Review, new[] { "NO_NON_PREREQUISITE_SUPPORT", "NATIVE_NAME_CONFLICT", "NO_BILATERAL_DIRECT_IDENTIFIER" })]
     public void Stage_3_with_the_conflict(string shape, string profileNative, int row, IdentityDecision decision, string[] reasons)

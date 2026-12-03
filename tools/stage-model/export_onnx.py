@@ -6,6 +6,9 @@ max length, input layout). Check: the first 20 rows of <data>/<set>.jsonl, encod
 batch through PyTorch (fp32, CPU) and ONNX Runtime (CPU): max |logit diff| < 1e-3 and the same argmax on every row,
 else exit 1. Prints counts and numbers only; last line "ONNX_OK ..." on success."""
 import json, os, sys
+if sys.argv[1:] == ["--help"]:
+    print(__doc__)
+    sys.exit(0)
 import numpy as np
 import torch
 from transformers import AutoTokenizer, AutoModelForSequenceClassification

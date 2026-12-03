@@ -380,6 +380,29 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
     [InlineData("StageModels:LlmBudgetSeconds", "StageModels:LlmUrl=http://127.0.0.1:9/", "StageModels:LlmModel=m", "StageModels:LlmBudgetSeconds=0")]
     [InlineData("StageModels:LlmBudgetSeconds", "StageModels:LlmUrl=http://127.0.0.1:9/", "StageModels:LlmModel=m", "StageModels:LlmBudgetSeconds=30")]
     [InlineData("StageModels:LlmBudgetSeconds", "StageModels:LlmUrl=http://127.0.0.1:9/", "StageModels:LlmModel=m", "StageModels:LlmBudgetSeconds=120")]
+    // The common-name guard's two numbers, in their ranges, for a country that has name statistics, and nothing else under NameFrequency.
+    [InlineData("NameFrequency:TW:DependenceFactor must be a number in 1..1000", "NameFrequency:TW:DependenceFactor=0")]
+    [InlineData("NameFrequency:TW:DependenceFactor", "NameFrequency:TW:DependenceFactor=abc")]
+    [InlineData("NameFrequency:TW:DependenceFactor", "NameFrequency:TW:DependenceFactor=1e308")]
+    [InlineData("NameFrequency:TW:MaxNamesakes must be a whole number in 1..1000000", "NameFrequency:TW:MaxNamesakes=-100")]
+    [InlineData("NameFrequency:TW:MaxNamesakes", "NameFrequency:TW:MaxNamesakes=40.5")]
+    [InlineData("NameFrequency:TW:MaxNamesakes", "NameFrequency:TW:MaxNamesakes=1000001")]
+    [InlineData("NameFrequency:tw:MaxNamesakes", "NameFrequency:tw:MaxNamesakes=0")]
+    [InlineData("NameFrequency:JP", "NameFrequency:JP:MaxNamesakes=100")]
+    [InlineData("NameFrequency:TW:MaxNamesake is not a setting", "NameFrequency:TW:MaxNamesake=40")]
+    [InlineData("NameFrequency:TW must hold", "NameFrequency:TW=40")]
+    [InlineData("NameFrequency must hold", "NameFrequency=40")]
+    // A number is one value: an array (…:0), an object (…:Limit) or an environment sub-key (NameFrequency__TW__…__value) is refused.
+    [InlineData("NameFrequency:TW:DependenceFactor must be one number", "NameFrequency:TW:DependenceFactor:0=10")]
+    [InlineData("NameFrequency:TW:DependenceFactor must be one number", "NameFrequency:TW:DependenceFactor:Factor=10")]
+    [InlineData("NameFrequency:TW:DependenceFactor must be one number", "NameFrequency:TW:DependenceFactor:value=10")]
+    [InlineData("NameFrequency:TW:MaxNamesakes must be one number", "NameFrequency:TW:MaxNamesakes:0=40")]
+    [InlineData("NameFrequency:TW:MaxNamesakes must be one number", "NameFrequency:TW:MaxNamesakes:Limit=40")]
+    [InlineData("NameFrequency:TW:MaxNamesakes must be one number", "NameFrequency:TW:MaxNamesakes:value=40")]
+    // Both numbers read alike: no sign, no spaces.
+    [InlineData("NameFrequency:TW:DependenceFactor", "NameFrequency:TW:DependenceFactor=+5")]
+    [InlineData("NameFrequency:TW:DependenceFactor", "NameFrequency:TW:DependenceFactor= 5 ")]
+    [InlineData("NameFrequency:TW:MaxNamesakes", "NameFrequency:TW:MaxNamesakes=+40")]
     public void A_setting_that_cannot_work_stops_the_start(string named, params string[] settings)
     {
         using var broken = api.WithWebHostBuilder(b =>
@@ -388,6 +411,60 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         });
         Assert.Contains(named, Assert.Throws<InvalidOperationException>(() => broken.CreateClient()).Message, StringComparison.Ordinal);
     }
+
+    /// <summary>
+    /// The configured limit reaches the decision and the lineage through the API (identity-adjudication.md#direct-name-and-birth-match).
+    /// Invented person: 阮彥澄, male, born 1980-05-20, Taiwanese on both sides, 43.2 estimated namesakes.
+    /// </summary>
+    [Theory]
+    [InlineData(null, null, "MATCH", "估計同名同姓 43.2 人，上限 100", 5.0, 100)]
+    [InlineData(null, "40", "PROBABLE_MATCH", "估計同名同姓 43.2 人，上限 40", 5.0, 40)]
+    // A factor of 2 instead of 5: 2 × 49,289 × 4,094 / 23,373,283 = 17.3.
+    [InlineData("2", null, "MATCH", "估計同名同姓 17.3 人，上限 100", 2.0, 100)]
+    public async Task The_configured_common_name_limit_decides_and_is_in_the_lineage(string? factor, string? limit, string decision, string numbers, double storedFactor, int stored)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var host = api.WithWebHostBuilder(b =>
+        {
+            if (factor is not null) b.UseSetting("NameFrequency:TW:DependenceFactor", factor);
+            if (limit is not null) b.UseSetting("NameFrequency:tw:MaxNamesakes", limit);
+        });
+        using var client = host.CreateClient();
+        var form = new MultipartFormDataContent();
+        foreach (var (name, text) in NameBirthCase())
+            form.Add(new StringContent(text), "files", name);
+        form.Add(new StringContent("subject-name-birth"), "subjectRef");
+        form.Add(new StringContent($"evt-name-birth-{factor}-{limit}"), "triggerEventId");
+
+        using var created = await client.PostAsync("/api/cases", form, ct);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var caseId = (await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("caseId").GetString();
+        var revision = await client.GetFromJsonAsync<JsonElement>($"/api/cases/{caseId}/revisions/1", ct);
+        var identity = revision.GetProperty("result").GetProperty("hits")[0].GetProperty("identity");
+        Assert.Equal(decision, identity.GetProperty("decision").GetString());
+        Assert.EndsWith(numbers, identity.GetProperty("evidence").GetProperty("NAME").GetProperty("note").GetString(), StringComparison.Ordinal);
+        var used = Assert.Single(revision.GetProperty("lineage").GetProperty("nameFrequency").EnumerateArray());
+        Assert.Equal(("TW", storedFactor, stored), (used.GetProperty("country").GetString(), used.GetProperty("dependenceFactor").GetDouble(), used.GetProperty("maxNamesakes").GetInt32()));
+    }
+
+    private static Dictionary<string, string> NameBirthCase() => new()
+    {
+        ["客戶-背景資料.txt"] = string.Join('\n',
+            "基本資料", "客戶號碼", "C1234567", "客戶別名", "-", "性別", "男", "客戶名稱", "Juan Yen-Cheng", "出生日期", "1980/5/20",
+            "證件種類", "身分證統一編號", "國籍 1", "Taiwan", "發照地", "-", "本地名稱", "阮彥澄", "出生地點", "-", "證件號碼", "A123456789", "國籍 2", "-",
+            "詳細資料", "客戶類型", "個人", "職業", "服務業(7)", "職稱", "", "稅號/統一編號", "-", "年收入", "0") + "\n",
+        ["案件資訊.txt"] = "編號\t被偵測到的名字\t資料類別\t關聯方參考號碼\t資料來源\t是否符合名單？\n"
+            + "1\t阮彥澄\t客戶\t-\t客戶名稱\t-\n\n疑似符合的名單資料\n"
+            + "編號\t姓名/名稱\t相似度分數\tSDN禁制類別\t名單資料編號\t是否符合名單？\t理由\tIs RCA?\tName Property\n"
+            + "全不符合\t全符合\tPEP\t黑名單\t負面新聞\n"
+            + "1\t阮彥澄\t100\tDJ PRIMARY\t90000071\t-\t-\t-\t不是\t\t\t\n",
+        ["名單資料_90000071.txt"] = string.Join('\n',
+            "Profile_ID:\t90000071", "記錄類型:\tPerson", "性別:\tMale", "已故?:\tFalse", "狀態:\tActive",
+            "主要名稱:", "編號\t名字\t姓", "1\tYen-Cheng\tJuan", "OSN\t阮彥澄",
+            "國家資料:", "編號\t類型\t國家", "1\tCitizenship\tTaiwan",
+            "日期:", "編號\t類型\t日期", "1\tDate of Birth\t1980/5/20",
+            "類別:", "編號\t描述1\t描述2", "1\tSpecial Interest Person (SIP)\tFraud") + "\n",
+    };
 
     /// <summary>A Case store whose GetAsync says it was entered, then waits until <see cref="Open"/> is set.</summary>
     public class Gated : System.Reflection.DispatchProxy

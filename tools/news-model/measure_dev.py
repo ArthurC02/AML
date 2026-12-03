@@ -6,13 +6,20 @@ import json
 from pathlib import Path
 import sys
 
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('model', choices=('ner', 'ev'))
+parser.add_argument('directory', type=Path)
+parser.add_argument('output', type=Path)
+parser.add_argument('--split', choices=('dev', 'test'), default='dev')
+parser.add_argument('--dev-metrics', type=Path)
+if __name__ == '__main__' and '--self-test' not in sys.argv:
+    options = parser.parse_args()
+
 import numpy as np
 import torch
 from transformers import AutoModelForSequenceClassification, AutoModelForTokenClassification
 
 sys.path.insert(0, str(Path(__file__).parent))
-import train_ev as te
-import train_ner as tn
 
 
 def metrics(tp, fp, fn):
@@ -33,7 +40,7 @@ def evaluation_sources(model, directory, split):
     sources = {'model_sha256': directory / 'model.safetensors', 'config_sha256': directory / 'config.json',
             split + '_data_sha256': Path('data') / (model + '-' + split + '.jsonl'),
             'split_sha256': Path('data/split.json'), 'scorer_sha256': Path(__file__),
-            'reader_sha256': Path(tn.__file__ if model == 'ner' else te.__file__),
+            'reader_sha256': Path(__file__).with_name('train_ner.py' if model == 'ner' else 'train_ev.py'),
             'tokenizer_sha256': Path('models/bert-base-chinese/tokenizer.json'),
             'tokenizer_config_sha256': Path('models/bert-base-chinese/tokenizer_config.json'),
             'vocab_sha256': Path('models/bert-base-chinese/vocab.txt')}
@@ -41,7 +48,7 @@ def evaluation_sources(model, directory, split):
         sources['pooling_reader_sha256'] = Path(__file__).with_name('event_pooling.py')
         config = json.loads((directory/'config.json').read_text())
         # The experimental event modes (query predicates, caption observation, document context) were not retained;
-        # their readers stay in the training workspace (C:/tmp/aml-train measure_dev.py).
+        # their readers stay in the training workspace.
         if config.get('aml_pooling') == 'query-predicates-v1' or config.get('aml_event_caption_version', 0) or config.get('aml_event_document_context', False):
             raise ValueError('Unsupported experimental event mode')
     elif json.loads((directory/'config.json').read_text()).get('aml_ner_document_roles', False):
@@ -97,6 +104,7 @@ def decode_bio(probabilities, labels):
 
 @torch.no_grad()
 def ner(path, output, split='dev'):
+    import train_ner as tn
     config = json.loads((path / 'config.json').read_text(encoding='utf-8'))
     ascii_lower = config.get('aml_ner_ascii_lower', False)
     assert type(ascii_lower) is bool, 'NER ASCII input flag must be boolean'
@@ -163,6 +171,7 @@ def ner(path, output, split='dev'):
 
 @torch.no_grad()
 def event(path, output, split='dev', fixed_threshold=None):
+    import train_ev as te
     if split == 'test' and fixed_threshold is None:
         raise ValueError('Test evaluation needs a frozen dev threshold')
     rows = te.load(split)
@@ -186,14 +195,7 @@ def event(path, output, split='dev', fixed_threshold=None):
             'threshold_selection': 'frozen_dev_threshold' if fixed_threshold is not None else 'dev_grid_search'}
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument('model', choices=('ner', 'ev'))
-    parser.add_argument('directory', type=Path)
-    parser.add_argument('output', type=Path)
-    parser.add_argument('--split', choices=('dev', 'test'), default='dev')
-    parser.add_argument('--dev-metrics', type=Path)
-    args = parser.parse_args()
+def main(args):
     if (args.split == 'test') != (args.dev_metrics is not None):
         parser.error('--split test requires --dev-metrics; dev runs do not take that argument')
     dev_fingerprints = None
@@ -241,4 +243,4 @@ if __name__ == '__main__':
         assert decode_bio([[.05, .30, .01, .25, .39], [.01, .02, .1, .02, .85]], ['O', 'B-A', 'I-A', 'B-B', 'I-B']) == ['B-B', 'I-B']
         print('F1 boundary, invalid BIO starts, and global BIO path checks passed')
     else:
-        main()
+        main(options)

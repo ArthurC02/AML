@@ -129,7 +129,9 @@ public class AdversarialSetTests
             [("NUMBER_ONE_OFF", r, DocConflict)] = 15,
             // These are not plain swaps: the generator recomputes the check digit as well.
             [("NUMBER_TRANSPOSED", n, ReasonCodes.NationalIdConflict)] = 15,
-            [("RECYCLED_WITH_DOB_GENDER", r, Downgraded)] = 10,
+            [("RECYCLED_WITH_DOB_GENDER", r, Downgraded)] = 9,
+            // One list birth date is 11 years off on the same day (DOB_CALENDAR_YEAR_PATTERN, no conflict): the opposite gender decides.
+            [("RECYCLED_WITH_DOB_GENDER", r, ReasonCodes.GenderConflict + "+" + ReasonCodes.SourceQualityDowngrade)] = 1,
             [("RECYCLED_BARE", m, DirectDocumentMatch.Reason)] = 10,
             [("RECYCLED_SAME_YEAR", m, DirectDocumentMatch.Reason)] = 10,
             [("RELATIVE_FAR", n, ReasonCodes.FullDobConflict)] = 10,

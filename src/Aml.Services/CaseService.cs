@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Aml.Core.Cases;
 using Aml.Core.Explanation;
+using Aml.Core.NameStatistics;
 using Aml.Core.Ports;
 using Aml.Core.Subjects;
 
@@ -12,9 +13,10 @@ namespace Aml.Services;
 /// a missing answer; it must return what the reader returns or rethrow what it throws.</param>
 /// <param name="observeStageCall">The same for each awaited call of a reader read ahead (<see cref="BudgetedStageReader.ReadAheadAsync"/>),
 /// given the reader's name and the call; that reader is then not wrapped by <paramref name="observeStageReader"/>.</param>
+/// <param name="nameFrequency">The countries with name statistics and their configured numbers (NameFrequency:*); the defaults when null.</param>
 public sealed class CaseService(ICaseStore store, TimeProvider clock, IListStore? lists = null, Func<string, string>? exportText = null,
     INewsModel? newsModel = null, IEnumerable<IStageReader>? stageReaders = null, Func<IStageReader, IStageReader>? observeStageReader = null,
-    Func<string, Func<Task<StageAnswer?>>, CancellationToken, Task<StageAnswer?>>? observeStageCall = null)
+    Func<string, Func<Task<StageAnswer?>>, CancellationToken, Task<StageAnswer?>>? observeStageCall = null, NameFrequencyPolicy? nameFrequency = null)
 {
     private readonly IStageReader[] stageModels = [.. stageReaders ?? []];
 
@@ -124,11 +126,11 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, IListStore
         {
             var readers = await StageReadAhead.ReadersAsync(stageModels, asksModels, r =>
             {
-                var recorded = CaseAnalyzer.Analyze(input, asOf: asOf, stageReaders: r);
+                var recorded = CaseAnalyzer.Analyze(input, asOf: asOf, stageReaders: r, nameFrequency: nameFrequency);
                 if (model is NewsModelMemo memo)
                     warmUp = Task.Run(() => { _ = CaseNews.Digests(input, recorded, memo.Until(stopWarmUp.Token)); }, CancellationToken.None);
             }, clock, observeStageReader, observeStageCall, ct).ConfigureAwait(false);
-            analysis = CaseAnalyzer.Analyze(input, asOf: asOf, stageReaders: readers);
+            analysis = CaseAnalyzer.Analyze(input, asOf: asOf, stageReaders: readers, nameFrequency: nameFrequency);
             if (!writeIfStageAnswerMissing && CaseLifecycle.StageAnswerMissing(analysis)) throw new StageAnswerMissingException();
             explained = true;
         }
@@ -142,7 +144,7 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, IListStore
             if (warmUp is not null) await warmUp.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
         var execution = CaseLifecycle.Execution(analysis);
-        var lineage = AnalysisLineage.Of(input, await ProfileUsesAsync(input, files, ct).ConfigureAwait(false), asOf);
+        var lineage = AnalysisLineage.Of(input, await ProfileUsesAsync(input, files, ct).ConfigureAwait(false), asOf, nameFrequency);
 
         for (var attempt = 1; ; attempt++)
         {
@@ -150,7 +152,7 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, IListStore
             var status = CaseLifecycle.AfterAnalysis(analysis, current.Status);
             var changes = await ChangesSinceEffectiveRevisionAsync(current, analysis, ct).ConfigureAwait(false);
             var digests = CaseNews.Digests(input, analysis, model);
-            var explanation = ExplanationBuilder.Build(input, analysis, changes, digests, asOf);
+            var explanation = ExplanationBuilder.Build(input, analysis, changes, digests, asOf, nameFrequency);
             var quality = AnalysisQuality.Of(explanation.Hits, input.Subject.Findings, analysis.NotEvaluatedProfiles.Count);
             var modelRan = explanation.Hits.Any(h => h.NewsDigest?.Model is not null);
             var record = new AnalysisRecord(current.CaseId, revision, execution, CaseLifecycle.Aggregate(analysis),

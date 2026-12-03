@@ -13,14 +13,15 @@ namespace Aml.Core.Identity;
 /// for the person (STATED_DOB_CONFLICT), is validated by the user's decisions of 2026-11-27; a gender in the Profile's own
 /// field opposite to the customer's (GENDER_CONFLICT) by the decision of 2026-11-28, with or without a DOB on either side;
 /// a date of death more than two years before the customer's birth (DEATH_BEFORE_CUSTOMER_BIRTH) and two materially different national IDs
-/// (NATIONAL_ID_CONFLICT) by the decision of 2026-12-01. Any other DOCUMENT_IDENTITY_CONFLICT is pending and reaches
-/// REVIEW through stage 3 row 1.
+/// (NATIONAL_ID_CONFLICT) by the decision of 2026-12-01; a far birth date the Profile notes state for the person
+/// (NOTES_BIRTH_DATE_CONFLICT, <see cref="StatedBirthInNotes"/>, the last gate rule) by the decision of 2026-12-03. Any
+/// other DOCUMENT_IDENTITY_CONFLICT is pending and reaches REVIEW through stage 3 row 1.
 /// </summary>
 public static partial class HardConflictGate
 {
     public static readonly IReadOnlySet<string> ValidatedReasonCodes = new HashSet<string>
         { ReasonCodes.ImpossibleAgeAtReportedEvent, ReasonCodes.FullDobConflict, ReasonCodes.DobConflict, ReasonCodes.StatedDobConflict, ReasonCodes.GenderConflict,
-          ReasonCodes.DeathBeforeCustomerBirth, ReasonCodes.NationalIdConflict };
+          ReasonCodes.DeathBeforeCustomerBirth, ReasonCodes.NationalIdConflict, ReasonCodes.NotesBirthDateConflict };
 
     // ponytail: minimum plausible age for an attributed adult role; pending business calibration (open question).
     public const int MinimumRoleAge = 14;
@@ -53,7 +54,10 @@ public static partial class HardConflictGate
         {
             ReasonCodes.FullDobConflict or ReasonCodes.DobConflict => EvidenceBuilder.AreScattered(EvidenceBuilder.ProfileDatesOfBirth(p)),
             ReasonCodes.DeathBeforeCustomerBirth => DeathFlagContradictsDate(p) || EvidenceBuilder.AreScattered(EvidenceBuilder.ProfileDatesOfBirth(p)),
+            // Rules that read no role date and no Profile DOB: only the concerns every rule shares.
             ReasonCodes.GenderConflict or ReasonCodes.NationalIdConflict => false,
+            // The last rule yields to what holds a pair no rule decides at REVIEW (with suspect national IDs, IdentityDecisionPolicy).
+            ReasonCodes.NotesBirthDateConflict => DeathFlagContradictsDate(p),
             _ => p.Roles.Any(r => r.From is { } from && IsSuspectRoleDate(p, r, from)),
         })
         || SuspectDeathDate(p)
@@ -168,21 +172,26 @@ public static partial class HardConflictGate
     }
 
     /// <summary>
-    /// The Profile notes' own statement of the person's birth date that gives the recorded, non-concluding
-    /// NOTES_BIRTH_DATE_CONFLICT (user, 2026-11-27: a note until real Cases measure it; no hard conflict): the record is a
+    /// The Profile notes' own statement of the person's birth date that gives NOTES_BIRTH_DATE_CONFLICT, the last gate rule
+    /// (user, 2026-12-03: it concludes NO_MATCH unless <see cref="SourceQualityConcern"/> downgrades it; read
+    /// <paramref name="whateverSupport"/>, it only blocks the direct document match): the record is a
     /// person and no gate rule, validated or pending, fires for the pair; no HIGH or UNIQUE support agrees, and no age or birth date attached news or a page states is
     /// compatible with the customer's (EXACT or PARTIAL); the Profile has no DOB of its own and a Latin name form; a narrative
     /// part states a birth date strictly for the person (<see cref="NotesEvents"/>); the notes state no age; every birth date
     /// any birth sentence of the notes holds, whatever its subject, is more than <see cref="EvidenceBuilder.DobToleranceYears"/>
     /// years from the customer's (a year by every day it can stand for); and no four-digit number anywhere in the notes is
     /// within that many years of the customer's birth year (a near date written without a birth word: b. 1980, 1980–). One
-    /// near value anywhere keeps the pair open: it may be the person's. Silent where the notes are (cap, timeout).
+    /// near value anywhere keeps the pair open: it may be the person's. Silent where the notes are (cap, timeout). On notes
+    /// the reader cut (FIELD_TRUNCATED:ProfileNotes), whose unread tail may hold such a value, silent as a conclusion only:
+    /// read <paramref name="whateverSupport"/> it still blocks the direct document match.
     /// </summary>
     /// <param name="texts">The pair's notes and news, read once (<see cref="PairTexts"/>).</param>
     /// <param name="whateverSupport">Read it whatever HIGH or UNIQUE support agrees (the direct document match's counter-evidence).</param>
     internal static NotesEvents.Event? StatedBirthInNotes(ScreenedSubject s, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence>? evidence, IReadOnlyList<NewsItem> news, PairTexts texts, bool whateverSupport = false)
     {
+        // Notes cut at the reader's limit may hold a near value in the tail: they never conclude, but still block a direct match.
         if (s.DateOfBirth is not { } dob || p.DatesOfBirth.Count > 0 || p.Notes is null || evidence is null
+            || (!whateverSupport && p.Findings.Contains(Findings.NotesTruncated))
             || evidence.Values.Any(v => (!whateverSupport && v.IsSupport && v.Strength >= Strength.High)
                 || (v.Group is EvidenceGroup.StatedAge or EvidenceGroup.StatedBirthDate && v.Status is ComparisonStatus.Exact or ComparisonStatus.Partial))
             // A pair a gate rule speaks on (validated or pending) carries that rule's code alone; a company record has no birth.
@@ -340,7 +349,8 @@ public static partial class HardConflictGate
     /// <see cref="EvidenceBuilder.DobToleranceYears"/> years from the customer's DOB (an age by the births it allows,
     /// <see cref="StatedAgeCheck"/>), STATED_DOB_CONFLICT. A value within two years, or one not comparable (no report date, an
     /// age at the event, no full customer DOB for an age), never closes. Nor does it when the Profile has a DOB of its own
-    /// (reaching here, that DOB agrees with the customer's, and the news may be about someone else), or when HIGH or UNIQUE
+    /// (reaching here, that DOB agrees with the customer's, within tolerance, or fits the calendar pattern
+    /// DOB_CALENDAR_YEAR_PATTERN; the news may be about someone else), or when HIGH or UNIQUE
     /// support agrees (a document outranks the text). The far value must also be read next to a full name form
     /// (<see cref="StatedAgeCheck.IsFullForm"/>): a short alias may stand inside another person's name; what such an alias
     /// reads still blocks, but never concludes. Across several news items the same holds of all their values together: a

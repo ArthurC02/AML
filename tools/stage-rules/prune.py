@@ -102,6 +102,9 @@ def selfcheck():
 
 
 def main(argv):
+    if sys.argv[1:] == ["--help"]:
+        print(__doc__)
+        sys.exit(0)
     if argv == ["--selfcheck"]: return selfcheck()
     only = next((a[5:].split(",") for a in argv if a.startswith("only=")), None)
     args = [a for a in argv if not a.startswith("only=")]

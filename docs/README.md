@@ -11,5 +11,6 @@
 | [External sources](feature/external-sources.md) | How web pages, PDFs, received URLs, grounding search and judgments become source Profiles |
 | [Pipeline, API and batch](feature/pipeline-api-and-batch.md) | How a Case is analysed, served and batched: REST resources, job table, data contracts, Case versions, persistence |
 | [PoC delivery plan](plan/poc-delivery-plan.md) | What is built, how it is validated and measured, the Golden Cases, the implementation baseline and operations |
+| [Screening funnel](plan/funnel-experiments.md) | The funnel under experiment (wide screening, then accumulated evidence concludes): its layers and gates, the scoring formulas compared, what the measurements established, what is open |
 | [Model training](plan/model-training.md) | How the news models and the stage readers are trained and measured, and the open work on them |
 | [Open questions](plan/open-questions.md) | Which decisions wait on the bank, and which questions are answered |

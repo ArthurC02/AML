@@ -596,7 +596,7 @@
                 "default": null
               },
               "notes": {
-                "description": "名單的英文附註（Watchlist ProfileNotes），依原文保存並依標籤分段；只讀其中名單人物事件的日期，作身分的年齡提示（AGE_IMPLAUSIBLE_AT_DOCUMENT），以及為名單人物所載的出生日期，作記錄的衝突（NOTES_BIRTH_DATE_CONFLICT）；兩者都不自動判定，其餘不參與判斷。沒有附註時為 null",
+                "description": "名單的英文附註（Watchlist ProfileNotes），依原文保存並依標籤分段；只讀其中名單人物事件的日期，作身分的年齡提示（AGE_IMPLAUSIBLE_AT_DOCUMENT，不自動判定），以及為名單人物所載的出生日期，作硬衝突（NOTES_BIRTH_DATE_CONFLICT，相差逾 2 年時排除身分）；其餘不參與判斷。沒有附註時為 null",
                 "type": [
                   "object",
                   "null"
@@ -662,7 +662,7 @@
             ]
           },
           "candidateRows": {
-            "description": "疑似名單表中合併為此 hit 的列數；收到網頁的人物（WEB:）為 0",
+            "description": "疑似名單表中合併為此 hit 的列數；收到網頁的人物（WEB:）與只由名單搜尋找到的名單為 0",
             "type": [
               "string",
               "integer"
@@ -1162,7 +1162,7 @@
       }
     },
     "notEvaluatedProfiles": {
-      "description": "缺名單資料而無法評估的名單鍵；有任何一筆時 revision 不完整",
+      "description": "缺名單資料，或名單搜尋超過 100 筆上限，而無法評估的名單鍵；有任何一筆時 revision 不完整",
       "type": "array",
       "items": {
         "type": [
@@ -1297,6 +1297,56 @@
         "required": [
           "pageId",
           "persons"
+        ]
+      },
+      "default": null
+    },
+    "retrieved": {
+      "description": "名單搜尋（searchList）找到的候選名單與途徑；案件未要求搜尋時省略",
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "profileId": {
+            "description": "名單編號（不含 DJ: 前綴）",
+            "type": "string"
+          },
+          "profileKey": {
+            "description": "名單鍵（DJ:<名單編號>）",
+            "type": "string"
+          },
+          "matchedName": {
+            "description": "找到此名單的姓名（DOCUMENT 時為名單的第一個姓名）",
+            "type": "string",
+            "x-sensitivity": "PERSONAL"
+          },
+          "route": {
+            "description": "找到的途徑：DOCUMENT（同一可比對證件）、EXACT_ALIAS（姓名鍵相同）或 READING（整個姓名讀音相同）",
+            "type": "string"
+          },
+          "mode": {
+            "description": "檢索方式：INDEX_SEARCH（系統搜尋名單資料庫）",
+            "enum": [
+              "DIRECT_REFERENCE",
+              "CONTROLLED_SET",
+              "INDEX_SEARCH",
+              "PREVIOUS_LINK",
+              "SOURCE_PAGE"
+            ],
+            "default": "INDEX_SEARCH"
+          }
+        },
+        "required": [
+          "profileId",
+          "profileKey",
+          "matchedName",
+          "route"
         ]
       },
       "default": null

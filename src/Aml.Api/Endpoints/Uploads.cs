@@ -99,13 +99,64 @@ internal static class Uploads
     }
 
     /// <param name="pages">The snapshot files of the pages the request names (<see cref="PageService.PinAsync"/>), read with the upload.</param>
+    /// <param name="search">The list database when the request asks for the list search (searchList); its files are added after the subject is read.</param>
     public static async Task<(CaseInput? Input, Dictionary<string, string>? Contents, ProblemHttpResult? Error)> ReadUploadAsync(IFormFileCollection files,
-        IReadOnlyDictionary<string, string> pages, CancellationToken ct)
+        IReadOnlyDictionary<string, string> pages, ListService? search, CancellationToken ct)
     {
         var (bytes, error) = await ReadBytesAsync(files, ct);
         if (bytes is null) return (null, null, error);
         foreach (var (name, text) in pages) bytes[name] = Encoding.UTF8.GetBytes(text);
-        return (TxtCaseReader.ReadFiles(bytes), DecodeAll(bytes), null);
+        var input = TxtCaseReader.ReadFiles(bytes);
+        if (search is not null)
+        {
+            TxtCaseReader.RequireFilesOfTableRows(input, bytes.Keys);
+            foreach (var (name, text) in await search.SearchFilesAsync(input.Subject, bytes.Keys, ct)) bytes[name] = Encoding.UTF8.GetBytes(text);
+            input = TxtCaseReader.ReadFiles(bytes);
+        }
+        return (input, DecodeAll(bytes), null);
+    }
+
+    /// <summary>The item's files with the list search's files added when it asks for the search (searchList), read once more.</summary>
+    public static Task<(IReadOnlyDictionary<string, string> Files, CaseInput Input)> SearchListAsync(IReadOnlyDictionary<string, string> files, ListService lists, CancellationToken ct) =>
+        SearchListAsync(files, TxtCaseReader.ReadFiles(files), lists, ct);
+
+    private static async Task<(IReadOnlyDictionary<string, string> Files, CaseInput Input)> SearchListAsync(IReadOnlyDictionary<string, string> files, CaseInput input,
+        ListService lists, CancellationToken ct)
+    {
+        TxtCaseReader.RequireFilesOfTableRows(input, files.Keys);
+        var added = await lists.SearchFilesAsync(input.Subject, files.Keys, ct);
+        var all = files.Concat(added.Where(a => !files.ContainsKey(a.Key))).ToDictionary(f => f.Key, f => f.Value);
+        return (all, TxtCaseReader.ReadFiles(all));
+    }
+
+    /// <summary>
+    /// A batch item's files with the list search's added, or null when the files cannot be read: that item then fails as
+    /// INVALID_INPUT when its job runs, as without the search. A readable item sending a file the search refuses
+    /// (<see cref="TxtCaseReader.RequireFilesOfTableRows"/>) throws, refusing the whole batch.
+    /// </summary>
+    public static async Task<IReadOnlyDictionary<string, string>?> SearchedFilesAsync(IReadOnlyDictionary<string, string> files, ListService lists, CancellationToken ct)
+    {
+        CaseInput input;
+        try
+        {
+            input = TxtCaseReader.ReadFiles(files);
+        }
+        catch (CaseInputException)
+        {
+            return null;
+        }
+        return (await SearchListAsync(files, input, lists, ct)).Files;
+    }
+
+    /// <summary>The searchList form field: absent or empty is false; anything but true or false is INVALID_REQUEST.</summary>
+    public static ProblemHttpResult? SearchListField(IFormCollection form, out bool searchList)
+    {
+        searchList = false;
+        var values = form["searchList"];
+        if (values.Count == 0 || (values.Count == 1 && string.IsNullOrEmpty(values[0]))) return null;
+        if (values.Count == 1 && bool.TryParse(values[0], out searchList)) return null;
+        return Problems.Of(Problems.InvalidRequest, "searchList must be true or false, once.", "Send searchList=true to search the list database for candidates, or leave it out.",
+            new { parameter = "searchList", problem = "MALFORMED" });
     }
 
     /// <summary>The snapshot files of the named pages, or the problem when one is not READ (PAGE_UNUSABLE, PAGE_NOT_READY).</summary>

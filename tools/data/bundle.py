@@ -8,7 +8,7 @@ usage: bundle.py build <dest>          copy the closure into <dest>/aml-data, am
 
 Sources: AML_DATA, AML_TRAIN and AML_EVAL (tools/stage-model/paths.py); a host that sets them to <dest>/aml-data,
 <dest>/aml-train and a working copy of <dest>/aml-eval runs the tools unchanged. The closure is CLOSURE below: what
-tools/stage-model, llm-stage, news-model, labels, judgments, Aml.StageEval and Aml.NewsEval read (traced and rebuilt
+tools/stage-model, llm-stage, news-model, labels, Aml.StageEval and Aml.NewsEval read (traced and rebuilt
 sha-identical, see tools/data/README.md). Held-back sets are in the bundle (StageEval --heldback, score_rows.py at the
 end) and marked heldback in the manifest: aggregate counts only. ORIGINAL_ONLY files (the labelling guideline, checker
 and prompts) never enter the pseudonymised copy; MODELS folders enter it byte for byte.
@@ -36,8 +36,8 @@ def is_held(name):
 # (root, folder, file pattern relative to the folder). Only these folders are walked.
 CLOSURE = [
     ("aml-data", "labels", r"(?!tools/)(?!.*__pycache__/).*\.(json|jsonl|tsv|md|txt)"),  # every round, review and pass
-    ("aml-data", "court/raw", r"[^/.]+\.(main|para)\.txt|index\.jsonl"),                # court releases (add17, merge, jids)
-    ("aml-data", "court", r"list\.jsonl"),                                              # jids.py
+    ("aml-data", "court/raw", r"[^/.]+\.(main|para)\.txt|index\.jsonl"),                # court release labels
+    ("aml-data", "court", r"list\.jsonl"),                                              # historical release index
     ("aml-data", "judgments", r"[^/.]+\.main\.txt"),                                    # news-model prep.py raw_text
     ("aml-data", "press", r"[^/.]+\.(main|para)\.txt"),
     ("aml-data", "news", r"[^/.]+\.main\.txt"),
@@ -50,7 +50,7 @@ CLOSURE = [
     ("aml-train", "measurements/court", r"[^/]+\.jsonl"),
     ("aml-train", "measurements/ner-ascii-validation", r"token-ids-dev\.jsonl"),         # news-model e2e.sh idsref=
     ("aml-train", "stage-clf", r"data(17v?)?/[^/]+\.(jsonl|txt)"),                     # classifier rows
-    ("aml-train", "gemma-ft", r"data/train\.jsonl"),                                    # sft.py output
+    ("aml-train", "gemma-ft", r"data/train\.jsonl"),                                    # archived training rows
     ("aml-train", "downloads", r"aml[^/]+/out/[^/]+/" + SETS8 + r"\.jsonl|aml56/out/.+|answers-20261123/.+"),  # language-model answers (the evaluator's: answers-20261123)
     ("aml-train", "snapshots/before-review24-corrections-20261114", r"data/[^/]+\.(jsonl|json)"),  # NER20's rows
     ("aml-train", "models/bert-base-chinese", r"(config|tokenizer|tokenizer_config|special_tokens_map)\.json|vocab\.txt"),

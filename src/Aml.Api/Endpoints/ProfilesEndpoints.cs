@@ -35,7 +35,7 @@ internal static class ProfilesEndpoints
             return TypedResults.Ok(await service.SearchAsync(name, top ?? DefaultTop, ct));
         })
         .WithSummary("Search the list database by name (INDEX_SEARCH)")
-        .WithDescription("Counted by Profile, not alias row; exact alias matches come first and are never cut. The score ranks candidates only; it is never an identity probability.")
+        .WithDescription("Counted by Profile, not alias row; exact alias matches come first, then whole-name reading matches, and neither is cut. The score ranks candidates only; it is never an identity probability. A list still being imported answers 503 LIST_CHANGING with Retry-After.")
         .WithName("searchProfiles")
         .WithTags(Tags.Profiles);
 

@@ -17,7 +17,7 @@ Nothing here is machine-specific; find the locations on this host first: `AML_DA
 - **Blind passes.** Each pass is a separate labelling agent per batch, given only the brief, its document ids and the folders named in its assignment. It never sees the other pass, other label folders, model answers, evaluator rows or the reference stage. A recheck pass sees the texts and its person list only.
 - **Agreement keeps.** A person enters a set only when both passes give the same stage; disagreements are counted, not resolved by you. Adjudication, if the user asks for it, goes into a `fin/` folder built with `merge.py --fin`.
 - **Held-back sets stay blind.** Never relabel or recheck a held-back set (now v11 and accept5) from model errors, never open its texts or per-person rows; aggregate counts only. A new round is measured once unseen before anyone looks at it.
-- **Disjoint from train.** New rounds come from documents no round or set holds (`choose.py` excludes them); train rows drop any document overlapping an evaluation document (`tools/stage-model/add17.py`). Never move a document between train and evaluation.
+- **Disjoint from train.** New rounds come from documents no round or set holds (`choose.py` excludes them); train rows drop any document overlapping an evaluation document. Never move a document between train and evaluation.
 - A rebuilt set changes every baseline measured on it: rebuild only with the user's yes, then re-measure (`measure-stage`) and update the docs' counts in the same change.
 
 ## Steps

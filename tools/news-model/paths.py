@@ -1,24 +1,15 @@
-"""Every data location of the news-model scripts. Set the environment variables to move them; the defaults are the
-paths on the machine the scripts were written on. Directory values end in '/' (the scripts concatenate file names).
+"""Host paths for the news-model tools. Directory values have a trailing slash."""
+import sys
+from pathlib import Path
 
-  AML_DATA        labelled material (labels/, judgments/, press/, news/)            default C:/tmp/aml-data
-  AML_TRAIN       training workspace (data-r*/, data-dev2/, data-synth/, models/,
-                  downloads/, measurements/)                                         default C:/tmp/aml-train
-  AML_EVAL        tools/Aml.NewsEval's working folder outside the repo: its documents
-                  in, dumps out (e2e.sh)                                             default C:/tmp/aml-eval-r4
-  AML_COLAB_HOME  where build_job.py writes job<name>/ (tools/colab reads it there) default C:/tmp/colab/home
-"""
-import os
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from aml_paths import env_dir
 
 
-def _dir(var, default):
-    return os.environ.get(var, default).replace("\\", "/").rstrip("/") + "/"
-
-
-DATA = _dir("AML_DATA", "C:/tmp/aml-data")
-TRAIN = _dir("AML_TRAIN", "C:/tmp/aml-train")
-EVAL = _dir("AML_EVAL", "C:/tmp/aml-eval-r4")
-COLAB_HOME = _dir("AML_COLAB_HOME", "C:/tmp/colab/home")
+DATA = env_dir("AML_DATA", "aml-data")
+TRAIN = env_dir("AML_TRAIN", "aml-train")
+EVAL = env_dir("AML_EVAL", "aml-eval-r4")
+COLAB_HOME = env_dir("AML_COLAB_HOME", "colab/home")
 
 LABELS = DATA + "labels/"
 JD, PR, NEWS = DATA + "judgments/", DATA + "press/", DATA + "news/"   # <doc>.main.txt (press: .para.txt first)

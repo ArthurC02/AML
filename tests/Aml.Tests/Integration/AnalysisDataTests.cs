@@ -39,6 +39,8 @@ public sealed class AnalysisDataTests : ServiceTestBase
         string[] Codes(int n, string kind) => reasons.Where(r => r.HitNumber == n && r.ReasonKind == kind).Select(r => r.ReasonCode).ToArray();
 
         Assert.Equal(result.Hits.Count, hits.Count);
+        // A stored reason code is a bare catalog code, so SQL finds it by equality: no detail in brackets.
+        Assert.All(reasons, r => Assert.DoesNotContain(r.ReasonCode, c => c is '(' or '（'));
         Assert.Equal(legalStages, string.Join(",", hits.Select(h => h.LegalStage)));
         foreach (var (h, i) in result.Hits.Select((h, i) => (h, i + 1)))
         {

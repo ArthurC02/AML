@@ -29,16 +29,22 @@ public static class Romanization
     /// <summary>
     /// Hanyu Pinyin keys (upper case, no separators, ü as V) for retrieval across scripts: a Chinese name by the readings
     /// of its characters, a romanized name by its syllables' Pinyin readings in each word order. Polyphones expand, at most
-    /// <see cref="MaxReadingKeys"/> keys. Empty when a character has no reading or a word does not segment.
+    /// <see cref="MaxReadingKeys"/> keys per word order, so every word order is kept. Empty when a character has no reading
+    /// or a word does not segment.
     /// </summary>
     public static IReadOnlyList<string> ReadingKeys(string name)
     {
         var n = NameComparison.Nfkc(name);
         if (HasHanzi(n)) return HanziReadingKeys(n);
-        return SyllableReadingsPerWordOrder(name)?.SelectMany(o => Product(Array.ConvertAll(o, r => r.InOrder))).Distinct().Take(MaxReadingKeys).ToList() ?? [];
+        return SyllableReadingsPerWordOrder(name)?.SelectMany(o => Product(Array.ConvertAll(o, r => r.InOrder)).Take(MaxReadingKeys)).Distinct().ToList() ?? [];
     }
 
-    public const int MaxReadingKeys = 16;
+    // ponytail: a fixed cap keeps the index small; a name past it may miss a reading match (identity-adjudication.md#retrieval-modes).
+    /// <summary>
+    /// Reading keys kept per word order (and per Chinese name): three syllables of four readings each (4 × 4 × 4) fit whole.
+    /// A name with more combinations keeps the first ones, the last syllable varying fastest.
+    /// </summary>
+    public const int MaxReadingKeys = 64;
 
     // An ASCII name holds no Chinese character, so the common romanized name skips the per-character lookup.
     private static bool HasHanzi(string name)

@@ -10,11 +10,10 @@ Outputs (DIR):
   ner-<split>.jsonl     {"doc","text","spans":[[start,end,label],...]}  person/org mentions with their role
   ev-<split>.jsonl      {"doc","mention","sentence","labels":[...]}     one row per (person, sentence)
 """
-import glob, json, os, random, re, sys, unicodedata
+import argparse, glob, json, os, random, re, sys, unicodedata
 from collections import Counter
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import paths
 
 # Each round is split on its own, so adding a round leaves the earlier splits (and their test set) unchanged.
 ROUNDS = [("v3", "v4"), ("v5",)]
@@ -22,6 +21,7 @@ CARRY = 1  # NewsModelReading.CarryOver
 
 
 def raw_text(doc):
+    import paths
     if doc.startswith("jd-"): return open(paths.JD + doc + ".main.txt", encoding="utf-8-sig").read()
     if doc.startswith("npa-"): return open(paths.NEWS + doc + ".main.txt", encoding="utf-8-sig").read()
     p = paths.PR + doc + ".para.txt"
@@ -91,6 +91,7 @@ def label_event_rows(raw, rows, events, stats):
 
 
 def main(LABEL_DIRS, OUT, only_train=False):
+    import paths
     L = paths.LABELS
     EXCLUDED = set(json.load(open(L + "v6/npa/excluded.json", encoding="utf-8"))["docs"])
     DUPS = {d for v in ("v4", "v5") for d in json.load(open(L + f"{v}/duplicates.json"))}
@@ -190,8 +191,15 @@ def main(LABEL_DIRS, OUT, only_train=False):
 
 
 if __name__ == "__main__":
-    a = sys.argv[1:]
-    rnd = a[a.index("--round") + 1] if "--round" in a else paths.ROUND
-    out = a[a.index("--out") + 1].replace("\\", "/").rstrip("/") + "/" if "--out" in a else paths.round_dir(rnd)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--round")
+    parser.add_argument("--out")
+    parser.add_argument("--train-only", action="store_true")
+    args = parser.parse_args()
+    import paths
+    rnd = args.round or paths.ROUND
+    if rnd not in paths.ROUND_LABELS:
+        parser.error("unknown label round")
+    out = args.out.replace("\\", "/").rstrip("/") + "/" if args.out else paths.round_dir(rnd)
     assert os.path.exists(out + "split.json"), "the split is fixed: copy split.json into " + out + " first"
-    main(paths.ROUND_LABELS[rnd], out, "--train-only" in a)
+    main(paths.ROUND_LABELS[rnd], out, args.train_only)

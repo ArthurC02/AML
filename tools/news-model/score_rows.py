@@ -1,14 +1,20 @@
 """Row-level scores of an event model on a rows file. Prints counts only, never text.
 Usage: python -I score_rows.py <model dir> <rows.jsonl> [threshold]"""
-import json, sys, re
+import argparse, json, sys, re
 from collections import Counter
 from pathlib import Path
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("model")
+parser.add_argument("rows")
+parser.add_argument("threshold", type=float, nargs="?", default=0.3)
+options = parser.parse_args()
+
 import torch
 from transformers import AutoModelForSequenceClassification
 sys.path.insert(0, str(Path(__file__).parent))
 import train_ev as T
 from event_pooling import event_logits
-mdir, f = sys.argv[1], sys.argv[2]; thr = float(sys.argv[3]) if len(sys.argv) > 3 else 0.3
+mdir, f, thr = options.model, options.rows, options.threshold
 model = AutoModelForSequenceClassification.from_pretrained(mdir).eval()
 labels = [model.config.id2label[i] for i in range(model.config.num_labels)]
 rows = [json.loads(l) for l in open(f, encoding='utf-8')]

@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Reflection;
 using Aml.Core.Codes;
 using Aml.Core.Identity;
+using Aml.Core.NameStatistics;
 using Aml.Core.Screening;
 using Aml.Core.Subjects;
 
@@ -24,6 +25,17 @@ public sealed record PageUse(
     [property: Description("回應內容的 SHA-256")] string? ContentHash,
     [property: Description("內文（UTF-8）的 SHA-256：此 revision 所用的內文版本")] string TextHash);
 
+public sealed record NameFrequencyUse(
+    [property: Description("國家（ISO 3166-1 alpha-2）")] string Country,
+    [property: Description("姓名統計資料檔")] string Source,
+    [property: Description("姓與名不獨立的倍數（NameFrequency:<國家>:DependenceFactor）")] double DependenceFactor,
+    [property: Description("估計同名同姓人數上限（整數），超過即為常見姓名（NameFrequency:<國家>:MaxNamesakes）")] int MaxNamesakes)
+{
+    public static List<NameFrequencyUse> Of(NameFrequencyPolicy policy) =>
+        [.. policy.Countries.OrderBy(c => c.Profile.Country, StringComparer.Ordinal)
+            .Select(c => new NameFrequencyUse(c.Profile.Country, c.Profile.Source, c.Settings.DependenceFactor, c.Settings.MaxNamesakes))];
+}
+
 // Records only what ran: the rule sets, and the news models when they read an attached article; a model outside the
 // analysis, such as the Fellegi-Sunter weight, is not (docs/decisions.md#business-api-data-and-workbook).
 public sealed record AnalysisLineage(
@@ -35,7 +47,8 @@ public sealed record AnalysisLineage(
     [property: Description("應用程式版本（組件 informational version）")] string AppVersion,
     [property: Description("分析基準日（UTC 日期）：PEP 職務是否都已結束以此日判斷")] DateOnly AsOf,
     [property: Description("讀了附加新聞的新聞模型版本；未設定模型或沒有命中附有新聞時為 null")] string? NewsModelVersion = null,
-    [property: Description("分析所用的收到網頁與其內文版本；網頁固定在案件輸入檔中，重新分析讀同一版本；沒有網頁時省略")] IReadOnlyList<PageUse>? Pages = null)
+    [property: Description("分析所用的收到網頁與其內文版本；網頁固定在案件輸入檔中，重新分析讀同一版本；沒有網頁時省略")] IReadOnlyList<PageUse>? Pages = null,
+    [property: Description("姓名與出生日期直接相符所用的各國姓名統計與當時生效的設定值；此欄位加入前的 revision 為 null")] IReadOnlyList<NameFrequencyUse>? NameFrequency = null)
 {
     public const string ListDatabase = "LIST_DATABASE";
     public const string CaseFiles = "CASE_FILES";
@@ -43,9 +56,11 @@ public sealed record AnalysisLineage(
     public static string CurrentAppVersion { get; } =
         typeof(AnalysisLineage).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown";
 
-    public static AnalysisLineage Of(CaseInput input, IReadOnlyList<ProfileUse> profiles, DateOnly asOf) => new(
+    /// <param name="nameFrequency">The name statistics and numbers the analysis ran with; the defaults when null.</param>
+    public static AnalysisLineage Of(CaseInput input, IReadOnlyList<ProfileUse> profiles, DateOnly asOf, NameFrequencyPolicy? nameFrequency = null) => new(
         InputFilesByName(input), profiles, SourceConditions.PolicyVersion, CodeCatalog.Version, CaseJson.SchemaVersion, CurrentAppVersion, asOf,
-        Pages: input.Pages?.Select(p => new PageUse(p.PageId, p.Url, p.FetchedAt, p.ContentHash, PageSnapshots.TextHash(p.Text!))).ToList());
+        Pages: input.Pages?.Select(p => new PageUse(p.PageId, p.Url, p.FetchedAt, p.ContentHash, PageSnapshots.TextHash(p.Text!))).ToList(),
+        NameFrequency: NameFrequencyUse.Of(nameFrequency ?? NameFrequencyPolicy.Default));
 
     private static List<InputFile> InputFilesByName(CaseInput input) =>
         (input.SourceHashes ?? new Dictionary<string, string>()).OrderBy(f => f.Key, StringComparer.Ordinal).Select(f => new InputFile(f.Key, f.Value)).ToList();

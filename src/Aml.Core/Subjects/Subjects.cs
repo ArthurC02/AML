@@ -131,7 +131,7 @@ public sealed record SourceProfile(
     [property: Description("指控相關國家")] IReadOnlyList<string>? AllegationCountries = null,
     [property: Description("居住國家（Resident of）；不是國籍，不參與比對")] IReadOnlyList<string>? ResidenceCountries = null,
     [property: Description("名單記載是否已故（已故?）；未記載或無法讀取時為 null")] bool? Deceased = null,
-    [property: Description("名單的英文附註（Watchlist ProfileNotes），依原文保存並依標籤分段；只讀其中名單人物事件的日期，作身分的年齡提示（AGE_IMPLAUSIBLE_AT_DOCUMENT），以及為名單人物所載的出生日期，作記錄的衝突（NOTES_BIRTH_DATE_CONFLICT）；兩者都不自動判定，其餘不參與判斷。沒有附註時為 null")] ProfileNotes? Notes = null)
+    [property: Description("名單的英文附註（Watchlist ProfileNotes），依原文保存並依標籤分段；只讀其中名單人物事件的日期，作身分的年齡提示（AGE_IMPLAUSIBLE_AT_DOCUMENT，不自動判定），以及為名單人物所載的出生日期，作硬衝突（NOTES_BIRTH_DATE_CONFLICT，相差逾 2 年時排除身分）；其餘不參與判斷。沒有附註時為 null")] ProfileNotes? Notes = null)
 {
     [JsonIgnore]
     public IReadOnlyList<PartialDate>? DeathDateCandidates { get; init; }
@@ -191,6 +191,7 @@ public sealed record ImportedDecision(
     [property: Description("疑似名單表中此列的名單編號；整案的舊決定為 null")] string? ProfileId = null);
 
 /// <param name="NewsByProfileId">Every attached news item of a Profile, in file order (新聞資訊_, then 新聞資訊1_, 新聞資訊2_ …).</param>
+/// <param name="Retrieved">The list search the Case asked for, as pinned with its input (<see cref="Aml.Core.Cases.ListSearch"/>); null when it asked for none.</param>
 public sealed record CaseInput(
     ScreenedSubject Subject,
     IReadOnlyList<CandidateRow> Rows,
@@ -198,4 +199,5 @@ public sealed record CaseInput(
     IReadOnlyDictionary<string, IReadOnlyList<NewsItem>> NewsByProfileId,
     IReadOnlyList<ImportedDecision> ImportedDecisions,
     IReadOnlyDictionary<string, string>? SourceHashes = null,
-    IReadOnlyList<Aml.Core.Pages.PageRecord>? Pages = null);
+    IReadOnlyList<Aml.Core.Pages.PageRecord>? Pages = null,
+    Aml.Core.Cases.ListSearchSnapshot? Retrieved = null);

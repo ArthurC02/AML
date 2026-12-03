@@ -5,11 +5,16 @@ Usage: gold_merge.py dev|dev2 <dump.tsv> [threshold] [fixdir]
   dev:  the 161 dev documents of the round's split.json, labels v6/ver, v6/npa/fin, v7/ver (+ fixdir, the dev corrections)
   dev2: the second dev set (data-dev2/split.json), labels v10/ver
 (The former measurements/audit-e2e31/full_gold_merge.py and measurements/select10/full_gold2_merge.py.)"""
-import collections, glob, hashlib, json, os, sys
+import argparse, collections, glob, hashlib, json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import paths, prep
-which, dump = sys.argv[1], sys.argv[2]; thr = float(sys.argv[3]) if len(sys.argv) > 3 else 0.3; fixdir = sys.argv[4] if len(sys.argv) > 4 else None
-assert which in ("dev", "dev2"), "first argument: dev or dev2"
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("split", choices=("dev", "dev2"))
+parser.add_argument("dump")
+parser.add_argument("threshold", type=float, nargs="?", default=0.3)
+parser.add_argument("fixdir", nargs="?")
+options = parser.parse_args()
+which, dump, thr, fixdir = options.split, options.dump, options.threshold, options.fixdir
 if which == "dev":
     split = json.load(open(paths.round_dir(paths.ROUND) + "split.json")); dirs = [paths.LABELS + d for d in ("v6/ver/", "v6/npa/fin/", "v7/ver/")] + ([fixdir] if fixdir else [])
 else:

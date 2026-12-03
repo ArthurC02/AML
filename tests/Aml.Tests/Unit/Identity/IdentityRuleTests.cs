@@ -393,6 +393,20 @@ public class IdentityRuleTests
         Assert.DoesNotContain("DIRECT_DOCUMENT_MATCH", identity.ReasonCodes);
     }
 
+    // A Profile birth date 11 years off on the same day (DOB_CALENDAR_YEAR_PATTERN) is uncertain, not agreement: it blocks the
+    // direct document match as strong counter-evidence (user, 2026-12-03); the agreeing passport leaves row 2, REVIEW HIGH outside.
+    [Fact]
+    public void A_calendar_pattern_birth_date_blocks_the_direct_document_match()
+    {
+        var doc = new Document("PASSPORT", "P00123456", "TW");
+        var s = Subject("張文華") with { Names = ["張文華", "Chang Wen-Hua"], Document = doc };
+        var p = Profile("張文華", "Chang Wen-Hua") with { Documents = [doc], DatesOfBirth = [new PartialDate(1969, 5, 20)] };
+        var identity = IdentityDecisionPolicy.Decide(s, p);
+        Assert.Equal((IdentityDecision.ProbableMatch, (int?)Stage3Rows.UniqueIdentifier, (string?)null),
+            (identity.Decision, identity.Stage3Row, identity.HardConflict));
+        Assert.Equal([ReasonCodes.UniqueIdentifierAgreement, ReasonCodes.DobCalendarYearPattern], identity.ReasonCodes);
+    }
+
     // The requester's reading (handoff 060, returned rule 3): none of these is strong evidence against the pair.
     [Theory]
     [InlineData("romanisation variant")]

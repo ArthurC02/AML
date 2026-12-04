@@ -77,11 +77,14 @@ public readonly partial record struct PartialDate(int Year, int? Month = null, i
         && !IsSentinel
         && (asOf is not { } today || EarliestDay <= today);
 
+    /// <summary>The earliest year a publication date (a received page's or a news file's) may have; an earlier one is taken as misread.</summary>
+    public const int EarliestPublication = 1990;
+
     /// <summary>
-    /// A real publication date: <see cref="IsRealDate"/> and not before <see cref="Pages.PageReadings.EarliestPublication"/>,
+    /// A real publication date: <see cref="IsRealDate"/> and not before <see cref="EarliestPublication"/>,
     /// the bound a received page's date has; an earlier one is taken as misread.
     /// </summary>
-    public bool IsRealPublicationDate(DateOnly? asOf = null) => Year >= Pages.PageReadings.EarliestPublication && IsRealDate(asOf);
+    public bool IsRealPublicationDate(DateOnly? asOf = null) => Year >= EarliestPublication && IsRealDate(asOf);
 
     /// <summary>
     /// Reads one date: 1973, 1972/4, 1990-07, 1992/4/10, 1980.05.20, 19800520, 1980年5月20日, 民國62年6月12日 (spaces

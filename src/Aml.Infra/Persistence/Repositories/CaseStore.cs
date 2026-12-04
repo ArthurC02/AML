@@ -1,14 +1,16 @@
 using System.Globalization;
 using System.Text.Json;
+using Aml.Core.Assessment;
 using Aml.Core.Cases;
+using Aml.Core.CaseState;
 using Aml.Core.Codes;
 using Aml.Core.Explanation;
 using Aml.Core.Ports;
 using Aml.Core.Retrieval;
-using Aml.Core.Screening;
+using Aml.Core.Screening.Stage;
 using Dapper;
 using Microsoft.Data.Sqlite;
-using static Aml.Core.Codes.EnumCodes;
+using static Aml.Core.Shared.EnumCodes;
 using static Aml.Infra.Persistence.SqliteValues;
 
 namespace Aml.Infra.Persistence.Repositories;

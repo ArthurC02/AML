@@ -2,9 +2,8 @@ using System.Text.Json;
 using Aml.Core.Cases;
 using Aml.Core.Explanation;
 using Aml.Core.Pages;
-using Aml.Core.Ports;
 using Aml.Core.PublicText;
-using Aml.Core.Screening;
+using Aml.Core.Screening.Stage;
 using Aml.Core.Subjects;
 
 namespace Aml.Tests.Unit.Cases;

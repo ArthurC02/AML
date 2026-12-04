@@ -1,6 +1,8 @@
 using System.Text;
+using Aml.Core.Assessment;
 using Aml.Core.Scoring;
 using Aml.Core.Screening;
+using Aml.Core.Screening.Stage;
 using Aml.Core.Shared;
 
 namespace Aml.Tests.Synthetic;

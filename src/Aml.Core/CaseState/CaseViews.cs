@@ -1,4 +1,6 @@
 using System.ComponentModel;
+using Aml.Core.Assessment;
+using Aml.Core.Cases;
 using Aml.Core.Codes;
 using Aml.Core.Explanation;
 using Aml.Core.Identity;
@@ -6,7 +8,7 @@ using Aml.Core.Retrieval;
 using Aml.Core.Screening;
 using Aml.Core.Shared;
 
-namespace Aml.Core.Cases;
+namespace Aml.Core.CaseState;
 
 public sealed record HitLine(
     [property: Description("hit 編號")] int HitNumber,

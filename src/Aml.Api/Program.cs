@@ -6,6 +6,7 @@ using Aml.Core.Cases;
 using Aml.Core.Codes;
 using Aml.Core.Pages;
 using Aml.Core.Ports;
+using Aml.Core.PublicText;
 using Aml.Core.Subjects;
 using Aml.Infra.Jobs;
 using Aml.Infra.Models;

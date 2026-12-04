@@ -1,6 +1,6 @@
 using System.Globalization;
-using Aml.Core.Identity;
 using Aml.Core.Normalization;
+using Aml.Core.PublicText;
 
 namespace Aml.Core.NameStatistics;
 
@@ -83,7 +83,7 @@ public static class NameFrequencyProfiles
     /// characters, so a longer one counts as its bound).
     /// </summary>
     public static readonly NameFrequencyProfile Taiwan = new("TW",
-        Qualifies: n => NameComparison.IsName(n) && n.Trim().EnumerateRunes().All(CjkText.IsHanIdeograph) && NativeNames.IsComplete(n) && NameTables.Key(n).Length > 0,
+        Qualifies: n => NameComparison.IsName(n) && n.Trim().EnumerateRunes().All(CjkText.IsHanIdeograph) && StatedAges.IsCompleteNativeName(n) && NameTables.Key(n).Length > 0,
         Agree: (a, b) => string.Equals(NameTables.Key(a), NameTables.Key(b), StringComparison.Ordinal),
         Readings: TaiwanReadings,
         Join: (surname, given) => surname + given,

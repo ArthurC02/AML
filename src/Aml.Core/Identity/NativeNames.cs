@@ -26,7 +26,7 @@ public static class NativeNames
         if (nameStatus != ComparisonStatus.Exact && nameDetail != Findings.RomanizationVariant) return null;
         var s = subject.Where(HasHan).ToList();
         var p = profile.Where(HasHan).ToList();
-        if (s.Count == 0 || p.Count == 0 || !s.All(IsComplete) || !p.All(IsComplete)) return null;
+        if (s.Count == 0 || p.Count == 0 || !s.All(StatedAges.IsCompleteNativeName) || !p.All(StatedAges.IsCompleteNativeName)) return null;
         if (s.Any(a => p.Any(b => MayBeSame(a, b) || OneApart(a, b)))) return null;
         return s.SelectMany(a => p.Where(b => Length(a) == Length(b)), (a, b) => ((string, string)?)(a, b)).FirstOrDefault();
     }
@@ -74,10 +74,6 @@ public static class NativeNames
     public static bool In(Evidence? name) => name?.Detail?.Split('；').Contains(ReasonCodes.NativeNameConflict) == true;
 
     private static bool HasHan(string name) => NameComparison.NameKey(name).EnumerateRunes().Any(IsHan);
-
-    // A form of any other script or with an unrenderable, masked or anonymised character is not a full native name.
-    internal static bool IsComplete(string name) =>
-        !StatedAges.NamesNobody(name) && NameComparison.NameKey(name).EnumerateRunes().All(IsHan);
 
     private static bool IsHan(Rune r) => CjkText.IsHanIdeograph(r);
 

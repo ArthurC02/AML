@@ -1,5 +1,3 @@
-using Aml.Core.Ports;
-
 namespace Aml.Core.Screening.Stage;
 
 /// <summary>

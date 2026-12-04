@@ -2,6 +2,7 @@ using System.Collections.Frozen;
 using System.ComponentModel;
 using System.Text.Json;
 using Aml.Core.Cases;
+using Aml.Core.CaseState;
 using Aml.Core.Identity;
 using Aml.Core.Ports;
 using Aml.Core.Retrieval;

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Aml.Core.Assessment;
 using Aml.Core.Cases;
 using Aml.Core.Codes;
 using Aml.Core.Identity;
@@ -202,7 +203,7 @@ public static partial class ExplanationBuilder
             foreach (var code in new[] { StageVote.ReadersDisagree, StageVote.ReaderNoAnswer })
                 if (c.Status == ConditionStatus.Hit && c.ReasonCodes.Contains(code)) parts.Add(Named(code));
         }
-        if (c.Status == ConditionStatus.Hit && c.ReasonCodes.Contains(SourceConditions.NewsItemsDiffer)) parts.Add(Named(SourceConditions.NewsItemsDiffer));
+        if (c.Status == ConditionStatus.Hit && c.ReasonCodes.Contains(NewsStages.NewsItemsDiffer)) parts.Add(Named(NewsStages.NewsItemsDiffer));
         if (c.Status != ConditionStatus.Hit) parts.Add("條件狀態 " + EnumCodes.Code(c.Status) + (c.ReasonCodes.Count > 0 ? "，" + Join(c.ReasonCodes) : ""));
         return EnumCodes.Code(c.Type) + (parts.Count > 0 ? $"（{string.Join("；", parts)}）" : "");
     }

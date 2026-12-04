@@ -1,4 +1,5 @@
 using Aml.Core.Cases;
+using Aml.Core.CaseState;
 using Aml.Core.Codes;
 using Aml.Core.Explanation;
 using Aml.Core.Identity;

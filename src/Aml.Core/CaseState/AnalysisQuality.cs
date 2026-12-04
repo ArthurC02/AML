@@ -3,7 +3,7 @@ using Aml.Core.Codes;
 using Aml.Core.Explanation;
 using Aml.Core.Shared;
 
-namespace Aml.Core.Cases;
+namespace Aml.Core.CaseState;
 
 public sealed record AnalysisQuality(
     [property: Description("hit 數")] int Hits,

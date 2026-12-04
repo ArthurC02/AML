@@ -1,7 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Aml.Core.Ports;
-using Aml.Core.Screening;
 using Aml.Core.Screening.Stage;
 
 namespace Aml.Infra.Models;

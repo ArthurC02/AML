@@ -1,7 +1,6 @@
 using System.Net;
 using Aml.Core.Cases;
 using Aml.Core.Ports;
-using Aml.Core.Screening;
 using Aml.Core.Screening.Stage;
 using Aml.Core.Shared;
 using Aml.Core.Subjects;
@@ -14,7 +13,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using static Aml.Core.Screening.LegalStage;
+using static Aml.Core.Screening.Stage.LegalStage;
 
 namespace Aml.Tests.Integration;
 
@@ -177,7 +176,7 @@ public sealed class SecondLookCaseTests : ServiceTestBase
     [InlineData("decided", Indicted, StageBasis.VoteUnanimous, 0, new[] { StageVote.ReadersDisagree })]
     [InlineData("missing-first-vote", Unknown, null, 0, new[] { StageVote.ReadersDisagree, StageVote.ReaderNoAnswer })]
     [InlineData("same", Convicted, StageBasis.SecondLookConfirmed, 4, new[] { StageVote.ReadersDisagree, StageBasis.SecondLookConfirmed })]
-    [InlineData("different", Unknown, null, 4, new[] { StageVote.ReadersDisagree, SourceConditions.NewsItemsDiffer })]
+    [InlineData("different", Unknown, null, 4, new[] { StageVote.ReadersDisagree, NewsStages.NewsItemsDiffer })]
     [InlineData("failed", Unknown, null, 3, new[] { StageVote.ReadersDisagree, StageVote.ReaderNoAnswer })]
     public async Task Several_items_are_revisited_in_order_only_without_an_existing_stage_or_missing_first_answer(
         string scenario, LegalStage stage, string? basis, int calls, string[] codes)

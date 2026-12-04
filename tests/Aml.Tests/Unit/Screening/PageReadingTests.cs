@@ -1,7 +1,6 @@
 using Aml.Core.Pages;
-using Aml.Core.Ports;
 using Aml.Core.PublicText;
-using Aml.Core.Screening;
+using Aml.Core.Screening.Stage;
 using Aml.Core.Shared;
 
 namespace Aml.Tests.Unit.Screening;

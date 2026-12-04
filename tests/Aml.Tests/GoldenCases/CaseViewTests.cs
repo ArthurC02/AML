@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using Aml.Core.Cases;
+using Aml.Core.CaseState;
 using Aml.Core.Explanation;
 using Aml.Core.Shared;
 using Aml.Infra.Txt;
@@ -13,7 +14,7 @@ public class CaseViewTests
 {
     private static readonly DateTimeOffset T0 = new(2026, 11, 4, 0, 0, 0, TimeSpan.Zero);
 
-    internal static (CaseRecord Case, AnalysisRecord Revision) Stored(string gc, Core.Ports.INewsModel? newsModel = null)
+    internal static (CaseRecord Case, AnalysisRecord Revision) Stored(string gc, Core.PublicText.INewsModel? newsModel = null)
     {
         var input = TxtCaseReader.Read(GoldenCaseTests.Folder(gc));
         var analysis = CaseAnalyzer.Analyze(input, TestDates.AsOf);

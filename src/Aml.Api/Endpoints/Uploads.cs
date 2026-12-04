@@ -1,5 +1,5 @@
 using System.Text;
-using Aml.Core.Subjects;
+using Aml.Core.Cases;
 using Aml.Infra.Txt;
 using Aml.Services;
 using Microsoft.AspNetCore.Http.HttpResults;

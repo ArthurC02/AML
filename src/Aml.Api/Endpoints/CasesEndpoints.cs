@@ -1,4 +1,5 @@
 using Aml.Core.Cases;
+using Aml.Core.CaseState;
 using Aml.Core.Explanation;
 using Aml.Services;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -6,7 +7,6 @@ using System.Diagnostics;
 using System.Text.Json;
 using Microsoft.OpenApi;
 using Aml.Core.Retrieval;
-using Aml.Core.Subjects;
 using Aml.Infra.Excel;
 using Aml.Infra.Txt;
 using static Aml.Api.Endpoints.Uploads;

@@ -1,5 +1,7 @@
 using System.Text.Json;
+using Aml.Core.Assessment;
 using Aml.Core.Identity;
+using Aml.Core.Normalization;
 using Aml.Core.Screening;
 using Aml.Core.Shared;
 using Aml.Core.Subjects;

@@ -1,13 +1,26 @@
 using System.ComponentModel;
+using Aml.Core.Assessment;
 using Aml.Core.Identity;
 using Aml.Core.NameStatistics;
 using Aml.Core.Pages;
-using Aml.Core.Ports;
 using Aml.Core.Retrieval;
 using Aml.Core.Screening;
+using Aml.Core.Screening.Stage;
 using Aml.Core.Subjects;
 
 namespace Aml.Core.Cases;
+
+/// <param name="NewsByProfileId">Every attached news item of a Profile, in file order (新聞資訊_, then 新聞資訊1_, 新聞資訊2_ …).</param>
+/// <param name="Retrieved">The list search the Case asked for, as pinned with its input (<see cref="ListSearch"/>); null when it asked for none.</param>
+public sealed record CaseInput(
+    ScreenedSubject Subject,
+    IReadOnlyList<CandidateRow> Rows,
+    IReadOnlyDictionary<string, SourceProfile> Profiles,
+    IReadOnlyDictionary<string, IReadOnlyList<NewsItem>> NewsByProfileId,
+    IReadOnlyList<ImportedDecision> ImportedDecisions,
+    IReadOnlyDictionary<string, string>? SourceHashes = null,
+    IReadOnlyList<PageRecord>? Pages = null,
+    ListSearchSnapshot? Retrieved = null);
 
 public sealed record HitResult(
     [property: Description("名單（讀入時的結構化內容）")] SourceProfile Profile,

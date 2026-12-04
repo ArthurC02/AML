@@ -1,8 +1,8 @@
 using System.ComponentModel;
-using Aml.Core.Codes;
+using Aml.Core.Assessment;
 using Aml.Core.Identity;
-using Aml.Core.Screening;
 using Aml.Core.Retrieval;
+using Aml.Core.Shared;
 
 namespace Aml.Core.Cases;
 

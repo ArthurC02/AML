@@ -2,7 +2,7 @@ using Aml.Core.Codes;
 using Aml.Core.Explanation;
 using Aml.Core.PublicText;
 using Aml.Core.Shared;
-using static Aml.Core.Codes.EnumCodes;
+using static Aml.Core.Shared.EnumCodes;
 
 namespace Aml.Infra.Excel;
 

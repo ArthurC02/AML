@@ -1,8 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Aml.Core.Ports;
-using Aml.Core.Screening;
+using Aml.Core.Screening.Stage;
 using Aml.Infra.Models;
 
 namespace Aml.Tests.Unit.Extraction;

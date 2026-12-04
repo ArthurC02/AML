@@ -1,4 +1,4 @@
-namespace Aml.Core.Ports;
+namespace Aml.Core.Screening.Stage;
 
 /// <summary>Unit-normalised vectors, in input order, using the measured stage retrieval encoder.</summary>
 public interface IStageEmbedding

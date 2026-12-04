@@ -177,7 +177,7 @@ rejected[]          file names not imported
 
 ## Views
 
-A Case, a hit and a Profile are returned whole by default; `view=summary` returns a summary, which leaves detail out and never adds any (`Core/Cases/CaseViews`, pure functions over the stored revision):
+A Case, a hit and a Profile are returned whole by default; `view=summary` returns a summary, which leaves detail out and never adds any (`Core/CaseState/CaseViews`, pure functions over the stored revision):
 
 - **Case** (`GET /api/cases/{caseId}`, `view=full` by default): the Case record (ids, status, current and effective revision, times), the full record of its effective revision (`effective`, left out when there is none) and the link to its revision list.
 - **Case summary** (`view=summary`, also returned by `POST /api/cases` and `POST …/analyses`): the Case's ids and status, the effective revision and its time, the case result, a conclusion sentence (`案件結果 <case result>（revision <n>）：<hits> 個 hit，<k> 個需複核`, k the hits whose pair result is REVIEW or HIT, followed by `；revision <m> 未完成，未取代此結果` when a newer revision is not complete) and one line per hit (Profile ID, key and name, pair result, review priority, identity decision, and a link to that hit's summary in the same revision). Hits whose pair result is HIT come first, then the rest by review priority, then hit number; at most 10 are listed and the rest counted in `omitted`, so a HIT is never omitted while a non-HIT line is listed. Without an effective revision there is no result, the conclusion says why and `revision` links the latest one (none before the first analysis). `newerRevisionIncomplete` marks a newer revision that is not complete and so did not replace the result.

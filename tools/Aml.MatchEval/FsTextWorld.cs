@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text.Json;
-using Aml.Core.Codes;
 using Aml.Core.Identity;
 using Aml.Core.Shared;
 using Aml.Core.Subjects;
@@ -164,7 +163,7 @@ internal static class FsTextWorld
                             sentences.Add(sentence);
                             var tally = Count("notesBirthYear", misattributed, false, wrong);
                             var result = Decide(Subject(p, null, new PartialDate(year + 5, 6, 15)), Alone(p, sentence), [], asOf);
-                            if (result.HardConflict == ReasonCodes.NotesBirthDateConflict) tally.Read++;
+                            if (result.ReasonCodes.Contains(ReasonCodes.NotesBirthDateConflict)) tally.Read++;
                         }
                     }
                 }
@@ -238,6 +237,7 @@ internal static class FsTextWorld
     internal static object GuardCombinations(IReadOnlyList<FsCase> cases, FellegiSunterParameters set, CancellationToken token)
     {
         SortedDictionary<string, int> same = new(StringComparer.Ordinal), strangers = new(StringComparer.Ordinal);
+        SortedDictionary<string, int> sameByList = new(StringComparer.Ordinal);
         foreach (var c in cases)
         {
             token.ThrowIfCancellationRequested();
@@ -248,6 +248,7 @@ internal static class FsTextWorld
                     var low = IdentityDecisionPolicy.Decide(c.Subject, p.Profile, p.News, c.Date,
                         matchWeight: set with { NoMatchAtOrBelow = double.MaxValue, MatchAtOrAbove = null });
                     if (!low.ReasonCodes.Contains(ReasonCodes.FsWeightNoMatch)) continue;
+                    sameByList[p.List] = sameByList.GetValueOrDefault(p.List) + 1;
                     var key = (p.List == "Sanction" ? "Sanction: " : "other: ") + string.Join(" + ",
                         low.MatchWeight!.Terms.Where(t => t.Weight <= set.InformativeNegativeWeight).Select(t => t.Level).Order(StringComparer.Ordinal));
                     same[key] = same.GetValueOrDefault(key) + 1;
@@ -263,7 +264,7 @@ internal static class FsTextWorld
                 }
             }
         }
-        return new { samePersonsAtNoMatchGuard = same, strangersAtMatchGuard = strangers };
+        return new { samePersonsAtNoMatchGuard = same, sameByList, strangersAtMatchGuard = strangers };
     }
 
     /// <summary>Pairs of the same Cases whose source reading differs once the text is added (the text should leave it alone).</summary>

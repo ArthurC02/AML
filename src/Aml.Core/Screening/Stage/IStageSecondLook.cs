@@ -1,6 +1,4 @@
-using Aml.Core.Screening;
-
-namespace Aml.Core.Ports;
+namespace Aml.Core.Screening.Stage;
 
 /// <summary>A stage reader that also carries the recorded second look for an ordered group of votes.
 /// A null entry means the item was not asked. The pure reading does not call the language model through this port.</summary>

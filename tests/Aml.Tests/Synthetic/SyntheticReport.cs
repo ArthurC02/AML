@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Aml.Core.Assessment;
 using Aml.Core.Identity;
 using Aml.Core.Scoring;
 using Aml.Core.Screening;

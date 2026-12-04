@@ -1,4 +1,5 @@
 using Aml.Core.Cases;
+using Aml.Core.CaseState;
 using Aml.Infra.Txt;
 using Aml.Services;
 

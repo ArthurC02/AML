@@ -2,7 +2,6 @@ using Aml.Core.Cases;
 using Aml.Core.Explanation;
 using Aml.Core.Identity;
 using Aml.Core.Shared;
-using Aml.Core.Subjects;
 using Aml.Infra.Txt;
 
 namespace Aml.Tests.Unit.Extraction;

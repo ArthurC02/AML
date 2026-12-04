@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Aml.Core.Screening;
 using Aml.Core.Screening.Stage;
 using Aml.Infra.Models;
 

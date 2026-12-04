@@ -1,6 +1,8 @@
+using Aml.Core.Assessment;
 using Aml.Core.Cases;
-using Aml.Core.Codes;
+using Aml.Core.CaseState;
 using Aml.Core.Pages;
+using Aml.Core.Shared;
 using Aml.Core.Retrieval;
 using Aml.Core.Screening;
 using Aml.Infra.Persistence.Repositories;

@@ -1,4 +1,4 @@
-using Aml.Core.Ports;
+using Aml.Core.Screening.Stage;
 
 namespace Aml.Services;
 
@@ -18,7 +18,7 @@ public delegate string ProfileExportText(string content);
 
 /// <summary>A batch item's files as Case input (Infra TxtCaseReader.ReadFiles); null when they are not usable input (the
 /// reader's CaseInputException), which dead-letters the item as INVALID_INPUT. Anything else it throws is a fault.</summary>
-public delegate Aml.Core.Subjects.CaseInput? CaseFilesReader(IReadOnlyDictionary<string, string> files);
+public delegate Aml.Core.Cases.CaseInput? CaseFilesReader(IReadOnlyDictionary<string, string> files);
 
 /// <summary>Whether an exception the Profile reader threw says the content is no readable Profile (Infra's
 /// CaseInputException), not a fault of the reader.</summary>

@@ -498,7 +498,7 @@ One part differs from the measured run. There, one call per annotated suspect li
 
 #### Several news items
 
-A Profile may come with several news files (`新聞資訊_<id>`, `新聞資訊1_<id>`, `新聞資訊2_<id>` …, read in that order: [extraction](extraction-and-normalization.md#file-layouts)). Each item is read as one text is read above: the rules, and with models configured the vote, each model asked once per item. Then the items are set side by side (`SourceConditions.NewsStage`):
+A Profile may come with several news files (`新聞資訊_<id>`, `新聞資訊1_<id>`, `新聞資訊2_<id>` …, read in that order: [extraction](extraction-and-normalization.md#file-layouts)). Each item is read as one text is read above: the rules, and with models configured the vote, each model asked once per item. Then the items are set side by side (`Screening/Stage/NewsStages.Read`):
 
 | Items | Stage | `legalStageBasis` | Condition reason |
 |---|---|---|---|
@@ -711,7 +711,7 @@ Article 22 covers message scanning (AML SWIFT/RTGS) and name screening of indivi
 
 ### DispositionPolicy
 
-`Screening/DispositionPolicy` is evaluated per pair after the source-condition policies. Its inputs are the IdentityComparison and the SourceConditionResults of one pair. Its result (`recommendation`, reason codes, pending checks) is on every hit and in the explanation's conclusion. Every recommendation carries `advisory: true`, so machine-readable output states that it is for reference only.
+`Assessment/DispositionPolicy` is evaluated per pair after the source-condition policies. Its inputs are the IdentityComparison and the SourceConditionResults of one pair. Its result (`recommendation`, reason codes, pending checks) is on every hit and in the explanation's conclusion. Every recommendation carries `advisory: true`, so machine-readable output states that it is for reference only.
 
 #### Default
 

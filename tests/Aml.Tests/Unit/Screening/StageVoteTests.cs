@@ -1,8 +1,9 @@
-using Aml.Core.Ports;
+using Aml.Core.Cases;
+using Aml.Core.Normalization;
 using Aml.Core.Screening;
 using Aml.Core.Screening.Stage;
 using Aml.Core.Subjects;
-using static Aml.Core.Screening.LegalStage;
+using static Aml.Core.Screening.Stage.LegalStage;
 
 namespace Aml.Tests.Unit.Screening;
 

@@ -2,7 +2,7 @@
 
 The second set is trained on a world that also carries the text the product reads beside the fields: a gender, an age or a birth date stated beside the name in attached news, a birth year and a dated act in English Profile notes. Training retained 12 of 46 levels, five more than [the first set](FS-SYNTHETIC-1.md): five stated levels (`STATED_AGE:AGREES`, `STATED_AGE:DIFFERENT`, `STATED_BIRTH_DATE:DIFFERENT`, `STATED_GENDER:AGREES`, `STATED_GENDER:DIFFERENT`). Both decision thresholds stay disabled at every error setting. At the high setting, 5 same persons per cohort reached the `NO_MATCH` guard on other lists and none on Sanction, against the 299 and 598 the bounds need. 1 stranger on calibration and 4 on test reached the `MATCH` guard, against 299. The set therefore decides nothing: by the Case it gives exactly the product default's answers, on the text world and on the 109 world.
 
-Reproduce the set with the [text-world command](README.md#the-text-world). One run trains all three error settings in about 4 minutes (252 s measured). It writes the high setting's set. The SHA-256 of `fs-synthetic-2.json` is `209c59ba04063effab7ecf09b797601b97e98735e26ad25725759e50a8dd70b9`, and two runs gave the same bytes. The file was regenerated once the parameter set gained its policy fields (handoff 111): its levels, m, u and thresholds are the first release's to the digit (`a2dc9da9…`), and only the written policy fields, each at its default, were added.
+The [text-world command](README.md#the-text-world) trains all three error settings and writes the high setting's parameter set. The SHA-256 of `fs-synthetic-2.json` is `209c59ba04063effab7ecf09b797601b97e98735e26ad25725759e50a8dd70b9`.
 
 ## The text world
 
@@ -20,7 +20,7 @@ In this world only News and Court Profiles have an attached item, and only Sanct
 
 Three error kinds apply independently to each generated item or notes sentence, same persons and strangers alike, at the setting's rate: a wrong gender word; an item or notes sentence about another person of the same name (that person's birth date drawn uniformly over the world's birth-year range, its gender female at the world's female share); a one-digit slip in the stated year (±1 or ±10, an age shifted the same way). The settings are low 0.5%, middle 2% and high 5%: not measured rates, but three settings an order of magnitude apart (handoff 110's example values) so that the report shows how the thresholds move with the assumption. The delivered set is the high setting's, the cautious one: the more often a same person's text differs, the less a difference counts against a pair. All three draw the same presence and error numbers, so they differ only in which draws fall under the rate. One assumption of the underlying world bears on the gender levels: the stranger who shares the customer's national ID number (`duplicate-national-id`) is generated with the customer's gender, so the gender never tells them apart.
 
-Each generated sentence is read back through the product on a probe pair: the Profile without its own gender, birth dates, roles and documents, against a customer holding exactly what the sentence states. It counts as read when the expected level appears in `MatchWeight.Terms` (`STATED_GENDER:AGREES`, `STATED_AGE:AGREES`, `STATED_BIRTH_DATE:AGREES`, `TEMPORAL_ROLE:AGE_IMPLAUSIBLE` for a customer born after the event) or, for a notes birth year, when `NOTES_BIRTH_DATE_CONFLICT` decides a customer born five years later. The counts below cover all nine seeds of the high setting. The other settings write the same text apart from the errors and give the same read rates to within 0.5 percentage points.
+Each generated sentence is tested on a probe pair. The probe removes the Profile’s structured gender, birth dates, roles and documents. For news text the customer agrees with the written value. For a notes event the customer was born after the event. These probes count a read when the corresponding level appears in `MatchWeight.Terms` (`STATED_GENDER:AGREES`, `STATED_AGE:AGREES`, `STATED_BIRTH_DATE:AGREES` or `TEMPORAL_ROLE:AGE_IMPLAUSIBLE`). For a notes birth year the customer was born five years later. The probe counts the read when the pair’s reason codes include `NOTES_BIRTH_DATE_CONFLICT`, the review note on its birth-date evidence. The counts below cover all nine seeds at the high error setting.
 
 | Kind | Generated | Misattributed | Wrong gender word | Wrong year | Read back | Read rate | Not written, no Latin name |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -32,7 +32,7 @@ Each generated sentence is read back through the product on a probe pair: the Pr
 
 61,491 of 157,579 generated Profiles carry added text. On the test seeds, adding the text changed the source reading of none of 27,215 compared pairs.
 
-The product's own rules decide what can reach the weight. A stated value beside a structured value of the same fact restates it and gives no term. A far stated birth date or age with no Profile birth date is the gate's `STATED_DOB_CONFLICT`. A far notes birth year is the gate's `NOTES_BIRTH_DATE_CONFLICT`, and a notes birth year gives no weight term in any case. A structured gender or birth-date conflict is a gate rule. So a same person can reach the `NO_MATCH` guard only with two informative negative terms that no gate rule closes first and no support of at least MEDIUM strength.
+The product's own rules decide what can reach the weight. A stated value beside a structured value of the same fact restates it and gives no term. A far stated birth date or age with no Profile birth date is the gate's `STATED_DOB_CONFLICT`. A far notes birth year adds the review note `NOTES_BIRTH_DATE_CONFLICT` to the birth-date evidence and blocks a direct document match. The notes year contributes no weight term and cannot clear the pair on its own. A structured gender or birth-date conflict is a gate rule. So a same person can reach the `NO_MATCH` guard only with two informative negative terms that no gate rule closes first and no support of at least MEDIUM strength.
 
 ## Threshold evidence per error setting
 
@@ -65,7 +65,7 @@ False `NO_MATCH` exposure starts with same-person pairs with at least 2 terms at
 | middle | 2% | 12 of 46 | — / — | — / — | — / — |
 | high (delivered) | 5% | 12 of 46 | — / — | — / — | — / — |
 
-The cuts do not move with the error assumption, because no setting supplies the exposure to bound one. Same-person exposure grows with the error rate (0, 1, 5 pairs per cohort on other lists). Every exposed same person combines a typed-near name with a stated difference:
+The cuts do not move with the error assumption, because no setting supplies the exposure to bound one. Same-person exposure grows with the error rate (0 at low, 1 News pair at middle, and 4 Court pairs plus 1 News pair at high in each cohort). Every exposed same person combines a typed-near name with a stated difference:
 
 | Setting | Cohort | Same persons at the NO_MATCH guard (negative terms) | Strangers at the MATCH guard (HIGH support / world kind) |
 |---|---|---|---|

@@ -1,9 +1,10 @@
 using System.ComponentModel;
 using Aml.Core.Identity;
+using Aml.Core.Screening;
 using Aml.Core.Shared;
 using Aml.Core.Subjects;
 
-namespace Aml.Core.Screening;
+namespace Aml.Core.Assessment;
 
 public enum Recommendation { OnList, NotOnList }
 

@@ -1,4 +1,4 @@
-namespace Aml.Core.Ports;
+namespace Aml.Core.PublicText;
 
 /// <summary>A name the tagger found: character offsets into the text and a role such as <c>PER-Suspect</c> or <c>ORG-Other</c>.</summary>
 public sealed record TaggedSpan(int Start, int Length, string Role);

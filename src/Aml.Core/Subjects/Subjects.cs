@@ -162,9 +162,6 @@ public sealed record SourceReference(
 public sealed record NewsItem(string ProfileId, string? DocumentId, string Title, string? Publisher, PartialDate? PublishedOn, string Text,
     string? Url = null, string? RetrievedOn = null, PartialDate? UpdatedOn = null);
 
-/// <summary>A source flag exactly as read (extraction-and-normalization.md#source-flags). NO is a value, not unknown.</summary>
-public enum FlagValue { Missing, Yes, No, Unparseable }
-
 // Is RCA? is kept as read, so a NO can be told from a blank, but it is not one of the three list flags.
 public sealed record ListFlags(FlagValue Pep, FlagValue Blacklist, FlagValue AdverseNews, FlagValue Rca = FlagValue.Missing)
 {
@@ -192,15 +189,3 @@ public sealed record ImportedDecision(
     [property: Description("原文內容")][property: Sensitivity(Sensitivity.Personal)] string Value,
     [property: Description("是否經獨立驗證；舊決定永遠不是系統判斷")] bool IndependentlyVerified = false,
     [property: Description("疑似名單表中此列的名單編號；整案的舊決定為 null")] string? ProfileId = null);
-
-/// <param name="NewsByProfileId">Every attached news item of a Profile, in file order (新聞資訊_, then 新聞資訊1_, 新聞資訊2_ …).</param>
-/// <param name="Retrieved">The list search the Case asked for, as pinned with its input (<see cref="Aml.Core.Cases.ListSearch"/>); null when it asked for none.</param>
-public sealed record CaseInput(
-    ScreenedSubject Subject,
-    IReadOnlyList<CandidateRow> Rows,
-    IReadOnlyDictionary<string, SourceProfile> Profiles,
-    IReadOnlyDictionary<string, IReadOnlyList<NewsItem>> NewsByProfileId,
-    IReadOnlyList<ImportedDecision> ImportedDecisions,
-    IReadOnlyDictionary<string, string>? SourceHashes = null,
-    IReadOnlyList<Aml.Core.Pages.PageRecord>? Pages = null,
-    Aml.Core.Cases.ListSearchSnapshot? Retrieved = null);

@@ -1,9 +1,10 @@
 using System.Globalization;
 using Aml.Core.Cases;
+using Aml.Core.CaseState;
 using Aml.Core.Codes;
 using Aml.Core.Explanation;
 using Aml.Core.Screening;
-using static Aml.Core.Codes.EnumCodes;
+using static Aml.Core.Shared.EnumCodes;
 
 namespace Aml.Infra.Excel;
 

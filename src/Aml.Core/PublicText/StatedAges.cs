@@ -38,6 +38,10 @@ internal static partial class StatedAges
         NameComparison.HasMask(name) || CjkText.IsMasked(name) || NewsDigests.AnonymisedSurname(name) is not null
         || name.IndexOf('姓', StringComparison.Ordinal) == NewsDigests.Surname(name).Length;
 
+    // A form of any other script or with an unrenderable, masked or anonymised character is not a full native name.
+    internal static bool IsCompleteNativeName(string name) =>
+        !NamesNobody(name) && NameComparison.NameKey(name).EnumerateRunes().All(CjkText.IsHanIdeograph);
+
     /// <summary>A name written with any CJK character: matched where it appears, since CJK text has no word boundaries.</summary>
     private static bool IsCjkName(string name) => name.Any(CjkText.IsCjk);
 

@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using Aml.Core.Assessment;
 using Aml.Core.Cases;
 using Aml.Core.Identity;
 using Aml.Core.PublicText;

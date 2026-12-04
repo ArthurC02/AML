@@ -1,8 +1,6 @@
 using System.Text.Json;
 using Aml.Api;
 using Aml.Core.Cases;
-using Aml.Core.Ports;
-using Aml.Core.Screening;
 using Aml.Core.Screening.Stage;
 using Aml.Core.Subjects;
 using Aml.Infra.Models;

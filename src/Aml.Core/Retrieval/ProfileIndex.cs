@@ -84,7 +84,7 @@ public sealed class ProfileIndex
         _aliasPositionsByKey = Postings(_aliases, at => terms[at].ExactKeys);
         _bm25 = new Bm25Scorer(_tokens, _aliases.Length, AverageTokenCount(cjk: false), AverageTokenCount(cjk: true));
         _profilesByDocumentKey = unique
-            .SelectMany(p => (p.Documents ?? []).Select(d => (Key: DocumentNumbers.ComparableDocumentKey(d, person: false), p.ProfileKey, Name: p.Names.Count > 0 ? p.Names[0] : "")))
+            .SelectMany(p => (p.Documents ?? []).Select(d => (Key: DocumentKeys.ComparableDocumentKey(d, person: false), p.ProfileKey, Name: p.Names.Count > 0 ? p.Names[0] : "")))
             .Where(x => x.Key is not null).Distinct()
             .GroupBy(x => x.Key!, StringComparer.Ordinal)
             .ToFrozenDictionary(g => g.Key, g => g.Select(x => (x.ProfileKey, x.Name)).OrderBy(x => x.ProfileKey, StringComparer.Ordinal).ToArray(), StringComparer.Ordinal);
@@ -210,7 +210,7 @@ public sealed class ProfileIndex
     public IReadOnlyList<RetrievedCandidate> ByDocument(Subjects.Document document)
     {
         ArgumentNullException.ThrowIfNull(document);
-        return DocumentNumbers.ComparableDocumentKey(document, person: false) is { } key && _profilesByDocumentKey.TryGetValue(key, out var holders)
+        return DocumentKeys.ComparableDocumentKey(document, person: false) is { } key && _profilesByDocumentKey.TryGetValue(key, out var holders)
             ? [.. holders.Select(h => new RetrievedCandidate(ProfileKeys.IdOf(h.ProfileKey), h.ProfileKey, h.Name, Document, 1, RetrievalMode.IndexSearch))]
             : [];
     }

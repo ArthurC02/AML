@@ -4,7 +4,6 @@ using Aml.Core.Codes;
 using Aml.Core.Identity;
 using Aml.Core.NameStatistics;
 using Aml.Core.Screening;
-using Aml.Core.Subjects;
 
 namespace Aml.Core.Cases;
 

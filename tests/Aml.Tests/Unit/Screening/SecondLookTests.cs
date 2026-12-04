@@ -1,7 +1,5 @@
-using Aml.Core.Ports;
-using Aml.Core.Screening;
 using Aml.Core.Screening.Stage;
-using static Aml.Core.Screening.LegalStage;
+using static Aml.Core.Screening.Stage.LegalStage;
 
 namespace Aml.Tests.Unit.Screening;
 

@@ -1,3 +1,4 @@
+using Aml.Core.Cases;
 using Aml.Core.Retrieval;
 using Aml.Core.Subjects;
 using Aml.Infra.Txt;

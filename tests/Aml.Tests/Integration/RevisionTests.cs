@@ -1,4 +1,5 @@
 using Aml.Core.Cases;
+using Aml.Core.CaseState;
 using Aml.Core.Retrieval;
 using Aml.Core.Screening;
 using Aml.Infra.Html;

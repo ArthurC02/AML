@@ -121,7 +121,7 @@ public static class CodeCatalog
         ("CONDITION_REASON", "RCA_OUTSIDE_STATUTORY_SCOPE", "RCA 超出法定範圍", "關係不在法定 RCA 範圍內。", "SourceConditions.Determine", Watchlist + "#rca-relationship-scope"),
         ("CONDITION_REASON", StageVote.ReadersDisagree, "法律階段讀取者不一致", "有回答的法律階段讀取者讀出的階段不同。只設定一個模型時取規則的階段；設定兩個模型時，未經第二次判讀確認的不一致，須自行閱讀新聞判斷階段。各方讀出的階段見 stageReaders。", "StageVote.Decide", Watchlist + "#three-readers"),
         ("CONDITION_REASON", StageVote.ReaderNoAnswer, "法律階段模型回答缺值", "初次投票的模型回答缺值，或第二次判讀的呼叫失敗、逾時或時間用盡。缺值不以其他讀取者或規則補上，階段為 UNKNOWN；單則新聞的第二次判讀缺值保留原投票依據。缺值者列在 stageReaders 中，沒有階段（與回答 UNKNOWN 不同）。條件為 HIT 或 UNKNOWN 時，批次工作先重試，最後一次嘗試才寫入；NOT_HIT 條件照樣標示，但不重試。", "StageVote.Decide", Watchlist + "#three-readers"),
-        ("CONDITION_REASON", SourceConditions.NewsItemsDiffer, "各則附加新聞的法律階段不同", "名單附有多則新聞，各則分別讀出（規則，設定模型時與模型表決）的法律階段不同；不以其中一則為準，階段為 UNKNOWN、無依據，交複核人員判讀。讀不出階段的新聞不算。", "SourceConditions.Determine", Watchlist + "#several-news-items"),
+        ("CONDITION_REASON", NewsStages.NewsItemsDiffer, "各則附加新聞的法律階段不同", "名單附有多則新聞，各則分別讀出（規則，設定模型時與模型表決）的法律階段不同；不以其中一則為準，階段為 UNKNOWN、無依據，交複核人員判讀。讀不出階段的新聞不算。", "SourceConditions.Determine", Watchlist + "#several-news-items"),
         ("PEP_TYPE", "PEP_FAMILY", "PEP 家屬", "名單類別表明為 PEP 的家庭成員。", "SourceConditions.PepType", Watchlist + "#peppolicy"),
         ("PEP_TYPE", "PEP_CLOSE_ASSOCIATE", "PEP 密切關係人", "名單類別表明為 PEP 的密切關係人。", "SourceConditions.PepType", Watchlist + "#peppolicy"),
         ("PEP_TYPE", "RCA_UNCONFIRMED", "RCA 關係未確認", "RCA 名單，但關係類型未說明。", "SourceConditions.PepType", Watchlist + "#peppolicy"),

@@ -1,6 +1,4 @@
-using Aml.Core.Ports;
 using Aml.Core.PublicText;
-using Aml.Core.Screening;
 using Aml.Core.Screening.Stage;
 using Aml.Core.Shared;
 
@@ -88,9 +86,6 @@ public static class PageReadings
 {
     private const int MaxOccurrences = 1000;
 
-    /// <summary>The earliest year a received page's publication date may have; an earlier one is taken as misread.</summary>
-    public const int EarliestPublication = 1990;
-
     /// <param name="publishedOn">The page's report date (<see cref="Published"/>, null for an update date or none): relative
     /// dates in its events resolve against it, as in the digest of a Case that reads the page.</param>
     /// <param name="asOf">The fetch date: bounds a written year when the page has no report date.</param>
@@ -104,7 +99,7 @@ public static class PageReadings
         {
             var forms = spans.Select(m => text.Substring(m.At, m.Length)).Distinct(StringComparer.Ordinal).ToList();
             // The same reading the source condition gives attached news, with the person's forms as the names.
-            var ((stage, basis), codes, readers) = SourceConditions.NewsStage([text], forms, stageReaders);
+            var ((stage, basis), codes, readers) = NewsStages.Read([text], forms, stageReaders);
             return new PagePerson($"WEB:{pageId}-{persons.Count + 1}", name, forms, roles, party, [.. spans.Select(m => new PageMention(m.At, m.Length))],
                 [.. identifiers.Select(id => new PageIdentifier(id.Kind, id.Text, id.Number, Locate(text, id.Text, spans)))],
                 StatedAges.FindStatedAge(text, forms),
@@ -152,14 +147,14 @@ public static class PageReadings
     }
 
     /// <summary>
-    /// The publication date a fetch read, kept only when it is not after the fetch nor before <see cref="EarliestPublication"/>:
+    /// The publication date a fetch read, kept only when it is not after the fetch nor before <see cref="PartialDate.EarliestPublication"/>:
     /// either is invalid, so MISSING (a misread old date would shift every stated age). The fetch time only bounds it; it is
     /// never the date. The bound is the latest calendar date anywhere at the fetch instant (UTC+14), so a page dated in its
     /// own time zone ahead of UTC is not refused.
     /// </summary>
     public static (PartialDate? On, PublicationSource Source) Published(PageFetch fetched, DateTimeOffset fetchedAt) =>
         fetched is { PublishedOn: { } on, PublishedOnSource: not PublicationSource.Missing }
-        && on.Year >= EarliestPublication
+        && on.Year >= PartialDate.EarliestPublication
         && new DateOnly(on.Year, on.Month ?? 1, on.Day ?? 1) <= DateOnly.FromDateTime(fetchedAt.UtcDateTime.AddHours(14))
             ? (on, fetched.PublishedOnSource) : (null, PublicationSource.Missing);
 

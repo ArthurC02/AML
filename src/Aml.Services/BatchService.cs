@@ -1,7 +1,7 @@
 using System.Text.Json;
 using Aml.Core.Cases;
+using Aml.Core.CaseState;
 using Aml.Core.Ports;
-using Aml.Core.Subjects;
 
 namespace Aml.Services;
 

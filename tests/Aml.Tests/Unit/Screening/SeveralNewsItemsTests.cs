@@ -1,7 +1,6 @@
 using Aml.Core.Cases;
 using Aml.Core.Explanation;
 using Aml.Core.Identity;
-using Aml.Core.Ports;
 using Aml.Core.Screening;
 using Aml.Core.Screening.Stage;
 using Aml.Core.Shared;
@@ -108,7 +107,7 @@ public class SeveralNewsItemsTests
     [InlineData(new[] { NoStage, Indicts }, LegalStage.Indicted, new string[0])] // an item that reads no stage says nothing
     [InlineData(new[] { Indicts, NoStage }, LegalStage.Indicted, new string[0])]
     [InlineData(new[] { NoStage, NoStage }, LegalStage.Unknown, new string[0])]
-    [InlineData(new[] { Indicts, Convicts }, LegalStage.Unknown, new[] { SourceConditions.NewsItemsDiffer })] // never one item over another
+    [InlineData(new[] { Indicts, Convicts }, LegalStage.Unknown, new[] { NewsStages.NewsItemsDiffer })] // never one item over another
     public void Items_that_read_a_stage_must_read_the_same(string[] news, LegalStage stage, string[] codes)
     {
         var c = Adverse(news);

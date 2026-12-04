@@ -1,5 +1,6 @@
 using Aml.Core.Identity;
 using Aml.Core.Screening;
+using Aml.Core.Screening.Stage;
 using Aml.Core.Shared;
 using Aml.Infra.Txt;
 
@@ -186,7 +187,7 @@ public class RealShapeSetTests
         {
             var c = Assert.Single(o.Hit!.Conditions, x => x.Type == ListType.AdverseMedia);
             Assert.Equal(LegalStage.Unknown, c.LegalStage);
-            Assert.Contains(SourceConditions.NewsItemsDiffer, c.ReasonCodes);
+            Assert.Contains(NewsStages.NewsItemsDiffer, c.ReasonCodes);
         });
         Assert.Equal(10, two.Count);
 

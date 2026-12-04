@@ -3,7 +3,7 @@ using System.Reflection;
 using System.Text.Json.Nodes;
 using System.Text.Json.Schema;
 using Aml.Core.Cases;
-using Aml.Core.Codes;
+using Aml.Core.CaseState;
 using Aml.Core.Explanation;
 using Aml.Core.Shared;
 

@@ -1,5 +1,5 @@
 using Aml.Api;
-using Aml.Core.Ports;
+using Aml.Core.Screening.Stage;
 using Aml.Services;
 using Microsoft.Extensions.Logging;
 
@@ -61,7 +61,7 @@ public class LoggingStageReaderTests
         var cancelled = new CancellationToken(canceled: true);
         Task<StageAnswer?> Late() { clock.Advance(TimeSpan.FromMilliseconds(1500)); return Task.FromException<StageAnswer?>(new TimeoutException()); }
 
-        Assert.Equal(new StageAnswer(Core.Screening.LegalStage.Indicted), await observe("llm", () => Task.FromResult<StageAnswer?>(new(Core.Screening.LegalStage.Indicted)), ct));
+        Assert.Equal(new StageAnswer(LegalStage.Indicted), await observe("llm", () => Task.FromResult<StageAnswer?>(new(LegalStage.Indicted)), ct));
         Assert.Null(await observe("llm", () => { clock.Advance(TimeSpan.FromMilliseconds(1500)); return Task.FromResult<StageAnswer?>(null); }, ct));
         await Assert.ThrowsAsync<TimeoutException>(() => observe("llm", Late, ct));
         await Assert.ThrowsAsync<HttpRequestException>(() => observe("llm", () => Task.FromException<StageAnswer?>(new HttpRequestException()), ct));

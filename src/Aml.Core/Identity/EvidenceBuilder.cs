@@ -110,18 +110,18 @@ public static class EvidenceBuilder
     public static bool AreComparable(Document a, Document b) => AreComparable(a, b, person: false);
 
     internal static bool AreComparable(Document a, Document b, bool person) =>
-        DocumentNumbers.SameKind(a, b, person)
-        && DocumentNumbers.ComparableNumber(a, person) is not null && DocumentNumbers.ComparableNumber(b, person) is not null;
+        DocumentKeys.SameKind(a, b, person)
+        && DocumentKeys.ComparableNumber(a, person) is not null && DocumentKeys.ComparableNumber(b, person) is not null;
 
     /// <summary>Comparable documents with equal numbers are unique support, different ones a conflict.</summary>
     public static Evidence DocumentEvidence(Document? subject, IReadOnlyList<Document> profile, bool person = true)
     {
         const EvidenceGroup g = EvidenceGroup.Document;
-        if (subject is null || DocumentNumbers.ComparableNumber(subject, person) is not { } key)
+        if (subject is null || DocumentKeys.ComparableNumber(subject, person) is not { } key)
             return new(g, Direction.Neutral, ComparisonStatus.SubjectMissing);
-        var identified = profile.Select(d => (Document: d, Key: DocumentNumbers.ComparableNumber(d, person))).Where(d => d.Key is not null).ToList();
+        var identified = profile.Select(d => (Document: d, Key: DocumentKeys.ComparableNumber(d, person))).Where(d => d.Key is not null).ToList();
         if (identified.Count == 0) return new(g, Direction.Neutral, ComparisonStatus.ProfileMissing);
-        var comparable = identified.Where(d => DocumentNumbers.SameKind(subject, d.Document, person)).ToList();
+        var comparable = identified.Where(d => DocumentKeys.SameKind(subject, d.Document, person)).ToList();
         if (comparable.Count == 0) return new(g, Direction.Neutral, ComparisonStatus.Uncertain, Strength.None, NotComparable);
         return comparable.Any(d => d.Key == key)
             ? new(g, Direction.Support, ComparisonStatus.Exact, Strength.Unique)

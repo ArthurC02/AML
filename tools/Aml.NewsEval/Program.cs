@@ -4,7 +4,6 @@
 // test.jsonl and evids-dev.jsonl, and every relative path argument (dump=, stageout=, rowdump=, …) and net-ids.json
 // are written there. Pass absolute paths for the models dir and caches.
 using System.Text.Json;
-using Aml.Core.Ports;
 using Aml.Core.PublicText;
 using Aml.Core.Subjects;
 using Aml.Infra.Models;
@@ -136,7 +135,7 @@ if (args.Contains("stage"))
             var rule = condition.LegalStage.ToString(); var basis = condition.LegalStageBasis ?? "(none)";
             c[(gold, rule)] = c.GetValueOrDefault((gold, rule)) + 1;
             var bc = basisCounts.GetValueOrDefault(basis); basisCounts[basis] = (bc.N + 1, bc.Correct + (gold == rule ? 1 : 0));
-            var said = ((IEnumerable<(string Code, Aml.Core.Screening.LegalStage? Stage)>)trace.Invoke(null, [d.Text, (IReadOnlyList<string>)profile.Names])!).ToList();
+            var said = ((IEnumerable<(string Code, Aml.Core.Screening.Stage.LegalStage? Stage)>)trace.Invoke(null, [d.Text, (IReadOnlyList<string>)profile.Names])!).ToList();
             foreach (var (code, _) in said) if (!readerOrder.Contains(code)) readerOrder.Add(code);
             var speaking = said.Where(x => x.Stage is not null).ToList();
             foreach (var (code, stage) in speaking) { var rc = readerCounts.GetValueOrDefault(code); readerCounts[code] = (rc.N + 1, rc.Agrees + (stage.ToString() == gold ? 1 : 0)); }
@@ -198,7 +197,7 @@ if (args.Contains("frag"))
     void Count(string k) => c[k] = c.GetValueOrDefault(k) + 1;
     foreach (var d in docs)
     {
-        var spans = cache[d.Name].Spans.Select(s => new Aml.Core.Ports.TaggedSpan(s[0], s[1], cache[d.Name].Roles[s[2]])).ToList();
+        var spans = cache[d.Name].Spans.Select(s => new Aml.Core.PublicText.TaggedSpan(s[0], s[1], cache[d.Name].Roles[s[2]])).ToList();
         var ents = ((System.Collections.IEnumerable)entitiesOf.Invoke(null, [d.Text, spans])!).Cast<object>()
             .Select(e => (Name: (string)e.GetType().GetProperty("Name")!.GetValue(e)!, Forms: (IReadOnlyList<string>)e.GetType().GetProperty("Forms")!.GetValue(e)!, Role: (string)e.GetType().GetProperty("Role")!.GetValue(e)!)).ToList();
         var who = d.People.SelectMany(p => p.Mentions.Select(m => (m, p))).GroupBy(x => x.m).ToDictionary(g => g.Key, g => g.First().p);
@@ -284,7 +283,7 @@ if (args.FirstOrDefault(a => a.StartsWith("rowdump=")) is { } rowdump)
         {
             var first = who.Where(w => isPerson.Contains(w.Value) && e.Sentence.Contains(w.Key)).GroupBy(w => w.Value).Select(g => (g.Key, At: g.Min(w => e.Sentence.IndexOf(w.Key, StringComparison.Ordinal)))).OrderBy(x => x.At).ToList();
             var rank = first.FindIndex(x => x.Key == who[e.Mention]);
-            var pr = ((Aml.Core.Ports.INewsModel?)cached ?? model).Events(d.Text, [(e.Mention, e.Sentence)])[0];
+            var pr = ((Aml.Core.PublicText.INewsModel?)cached ?? model).Events(d.Text, [(e.Mention, e.Sentence)])[0];
             foreach (var l in e.Labels)
                 outRows.Add($"{d.Name}	{who[e.Mention]}	{l}	{pr.Where(x => x.Key == l).Select(x => (double)x.Value).DefaultIfEmpty(-1).Max().ToString("F3", System.Globalization.CultureInfo.InvariantCulture)}	{first.Count}	{rank}	{e.Sentence.Length}	{e.Sentence.IndexOf(e.Mention, StringComparison.Ordinal)}");
         }
@@ -328,7 +327,7 @@ if (args.Contains("profile"))
             var ids = group.Select(g => g.Id).ToHashSet();
             var who = d.People.SelectMany(x => x.Mentions.Select(m => (m, x.Id))).GroupBy(x => x.m).ToDictionary(g => g.Key, g => g.First().Id);
             var gold = d.Events.Where(e => ids.Contains(who.GetValueOrDefault(e.Mention, "?"))).SelectMany(e => e.Labels).ToHashSet();
-            var r = NewsModelReading.Read(d.Text, names, cached ?? (Aml.Core.Ports.INewsModel)model, d.TableRows);
+            var r = NewsModelReading.Read(d.Text, names, cached ?? (Aml.Core.PublicText.INewsModel)model, d.TableRows);
             var mine = r.Entities.Where(en => en.ProfileName).ToList();
             var pred = mine.SelectMany(en => en.Events.Where(v => v.Probability >= min)).Select(v => EventLabel(v)).ToHashSet();
             n++; if (mine.Count == 0) unfound++; if (gold.Count == 0) goldNone++;
@@ -354,7 +353,7 @@ if (args.Contains("e2e"))
     var rows = new List<string>(); var ents = new List<string>(); var fnRows = new List<string>(); var pvs = new List<string>();
     foreach (var d in docs)
     {
-        var r = NewsModelReading.Read(d.Text, [], cached ?? (Aml.Core.Ports.INewsModel)model, d.TableRows);
+        var r = NewsModelReading.Read(d.Text, [], cached ?? (Aml.Core.PublicText.INewsModel)model, d.TableRows);
         var who = d.People.SelectMany(p => p.Mentions.Select(m => (m, p.Id))).GroupBy(x => x.m).ToDictionary(g => g.Key, g => g.First().Id);
         var gold = new Dictionary<string, HashSet<string>>();
         foreach (var e in d.Events)
@@ -419,7 +418,7 @@ if (args.Contains("e2e"))
                 double best = -1; var split = "none";
                 foreach (var e in namedRows)
                 {
-                    var pr = ((Aml.Core.Ports.INewsModel?)cached ?? model).Events(d.Text, [(e.Mention, e.Sentence)])[0];
+                    var pr = ((Aml.Core.PublicText.INewsModel?)cached ?? model).Events(d.Text, [(e.Mention, e.Sentence)])[0];
                     var pv = pr.Where(x => x.Key == l).Select(x => (double)x.Value).DefaultIfEmpty(0).Max();
                     if (pv > best) { best = pv; split = sents.Contains(e.Sentence.Trim()) ? "same" : sents.Any(x => x.Contains(e.Sentence.Trim())) ? "reader-longer" : sents.Any(x => x.Length > 3 && e.Sentence.Contains(x)) ? "reader-shorter" : "other"; }
                 }
@@ -465,7 +464,7 @@ if (args.Contains("read"))
 }
 
 // 2. People: model, rules, merged.
-var tagged = docs.ToDictionary(d => d.Name, d => (cached ?? (Aml.Core.Ports.INewsModel)model).Tag(d.Text));
+var tagged = docs.ToDictionary(d => d.Name, d => (cached ?? (Aml.Core.PublicText.INewsModel)model).Tag(d.Text));
 Report("MODEL raw", docs, d => tagged[d.Name].Select(s => (d.Text.Substring(s.Start, s.Length), s.Role)));
 Report("MODEL drop 1-char", docs, d => tagged[d.Name].Where(s => s.Length > 1).Select(s => (d.Text.Substring(s.Start, s.Length), s.Role)));
 Report("MODEL join+drop", docs, d => Clean(tagged[d.Name]).Select(s => (d.Text.Substring(s.Start, s.Length), s.Role)));
@@ -632,7 +631,7 @@ static partial class Program
 
 record TagCache(string Doc, List<string> Roles, List<int[]> Spans);
 
-sealed class CachedModel(OnnxNewsModel inner, Dictionary<string, string> docOfText, string tags, string events) : Aml.Core.Ports.INewsModel
+sealed class CachedModel(OnnxNewsModel inner, Dictionary<string, string> docOfText, string tags, string events) : Aml.Core.PublicText.INewsModel
 {
     // Tagger spans from tagcache; event answers memoised on disk by (mention, sentence), so a rerun asks only new pairs.
     private readonly Dictionary<string, TagCache> tagged = File.ReadLines(tags).Select(l => JsonSerializer.Deserialize<TagCache>(l, Json.Options)!).ToDictionary(t => t.Doc);
@@ -640,10 +639,10 @@ sealed class CachedModel(OnnxNewsModel inner, Dictionary<string, string> docOfTe
         ? File.ReadLines(events).Select(l => l.Split('\t')).ToDictionary(x => x[0] + "\u0001" + x[1], x => JsonSerializer.Deserialize<Dictionary<string, float>>(x[2])!)
         : [];
     public string Version => inner.Version;
-    public IReadOnlyList<Aml.Core.Ports.TaggedSpan> Tag(string text)
+    public IReadOnlyList<Aml.Core.PublicText.TaggedSpan> Tag(string text)
     {
         var t = tagged[docOfText[text]];
-        return t.Spans.Select(s => new Aml.Core.Ports.TaggedSpan(s[0], s[1], t.Roles[s[2]])).ToList();
+        return t.Spans.Select(s => new Aml.Core.PublicText.TaggedSpan(s[0], s[1], t.Roles[s[2]])).ToList();
     }
     public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(IReadOnlyList<(string Mention, string Sentence)> pairs)
     {

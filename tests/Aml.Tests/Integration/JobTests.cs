@@ -1,6 +1,6 @@
 using Aml.Core.Cases;
 using Aml.Core.Ports;
-using Aml.Core.Screening;
+using Aml.Core.Screening.Stage;
 using Aml.Infra.Jobs;
 using Aml.Infra.Persistence;
 using Aml.Infra.Persistence.Repositories;
@@ -243,7 +243,7 @@ public sealed class JobTests : ServiceTestBase
     {
         var ct = TestContext.Current.CancellationToken;
         using var stopping = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        Aml.Core.Subjects.CaseInput ReadThenStop(IReadOnlyDictionary<string, string> files)
+        Aml.Core.Cases.CaseInput ReadThenStop(IReadOnlyDictionary<string, string> files)
         {
             var input = TxtCaseReader.ReadFiles(files);
             stopping.Cancel(); // the host stops while the job runs

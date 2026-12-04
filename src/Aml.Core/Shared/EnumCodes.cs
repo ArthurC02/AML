@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace Aml.Core.Codes;
+namespace Aml.Core.Shared;
 
 public static class EnumCodes
 {

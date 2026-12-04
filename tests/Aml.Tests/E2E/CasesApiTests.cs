@@ -531,11 +531,11 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         protected override object? Invoke(System.Reflection.MethodInfo? targetMethod, object?[]? args) =>
             targetMethod!.Name == nameof(Core.Ports.ICaseStore.GetAsync) ? HeldAsync(targetMethod, args) : targetMethod.Invoke(Inner, args);
 
-        private async Task<Core.Cases.CaseRecord?> HeldAsync(System.Reflection.MethodInfo targetMethod, object?[]? args)
+        private async Task<Core.CaseState.CaseRecord?> HeldAsync(System.Reflection.MethodInfo targetMethod, object?[]? args)
         {
             Entered.TrySetResult();
             await Open.Task;
-            return await (Task<Core.Cases.CaseRecord?>)targetMethod.Invoke(Inner, args)!;
+            return await (Task<Core.CaseState.CaseRecord?>)targetMethod.Invoke(Inner, args)!;
         }
     }
 

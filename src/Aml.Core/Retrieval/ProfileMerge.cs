@@ -1,4 +1,3 @@
-using Aml.Core.Normalization;
 using Aml.Core.Shared;
 using Aml.Core.Subjects;
 
@@ -86,7 +85,7 @@ public static class ProfileMerge
             edges.Add(edge);
         }
 
-        var profilesByDocumentKey = list.SelectMany(p => (p.Documents ?? []).Select(d => (Key: DocumentNumbers.ComparableDocumentKey(d, person: false), p.ProfileKey)))
+        var profilesByDocumentKey = list.SelectMany(p => (p.Documents ?? []).Select(d => (Key: DocumentKeys.ComparableDocumentKey(d, person: false), p.ProfileKey)))
             .Where(x => x.Key is not null).Distinct().GroupBy(x => x.Key!);
         foreach (var g in profilesByDocumentKey)
             foreach (var other in g.Skip(1)) Union(g.First().ProfileKey, other.ProfileKey, SharedDocument, g.Key);

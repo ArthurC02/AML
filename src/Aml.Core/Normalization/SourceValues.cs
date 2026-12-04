@@ -4,17 +4,20 @@ using Aml.Core.Shared;
 
 namespace Aml.Core.Normalization;
 
+/// <summary>A source flag exactly as read (extraction-and-normalization.md#source-flags). NO is a value, not unknown.</summary>
+public enum FlagValue { Missing, Yes, No, Unparseable }
+
 public static partial class SourceValues
 {
     /// <summary>A PEP / 黑名單 / 負面新聞 / Is RCA? cell (extraction-and-normalization.md#source-flags).</summary>
-    public static Subjects.FlagValue Flag(string? raw) => raw?.Trim() switch
+    public static FlagValue Flag(string? raw) => raw?.Trim() switch
     {
-        null or "" => Subjects.FlagValue.Missing,
-        var v when IsDash(v) => Subjects.FlagValue.Missing,
-        var v when FlagMissing.Contains(v) => Subjects.FlagValue.Missing,
-        var v when FlagYes.Contains(v) => Subjects.FlagValue.Yes,
-        var v when FlagNo.Contains(v) => Subjects.FlagValue.No,
-        _ => Subjects.FlagValue.Unparseable,
+        null or "" => FlagValue.Missing,
+        var v when IsDash(v) => FlagValue.Missing,
+        var v when FlagMissing.Contains(v) => FlagValue.Missing,
+        var v when FlagYes.Contains(v) => FlagValue.Yes,
+        var v when FlagNo.Contains(v) => FlagValue.No,
+        _ => FlagValue.Unparseable,
     };
 
     private static readonly HashSet<string> FlagYes = new(StringComparer.OrdinalIgnoreCase) { "是", "✓", "✔", "☑", "V", "Y", "Yes", "TRUE", "1", "checked", "on" };

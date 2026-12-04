@@ -1,6 +1,4 @@
-using Aml.Core.Screening;
-
-namespace Aml.Core.Ports;
+namespace Aml.Core.Screening.Stage;
 
 /// <summary>What a stage reader read: the Profile person's stage, and the text it quotes for it (null when it quotes none).</summary>
 public sealed record StageAnswer(LegalStage Stage, string? Quote = null);

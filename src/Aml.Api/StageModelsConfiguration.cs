@@ -1,4 +1,3 @@
-using Aml.Core.Ports;
 using Aml.Core.Screening.Stage;
 using Aml.Infra.Models;
 using Aml.Services;

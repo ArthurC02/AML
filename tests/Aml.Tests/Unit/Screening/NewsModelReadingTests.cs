@@ -19,12 +19,12 @@ public class NewsModelReadingTests
         Assert.Equal(1, model.Pairs);
     }
 
-    private sealed class DocumentAwareModel : Aml.Core.Ports.INewsModel
+    private sealed class DocumentAwareModel : INewsModel
     {
         public string Version => "test";
         public string? Document { get; private set; }
         public int Pairs { get; private set; }
-        public IReadOnlyList<Aml.Core.Ports.TaggedSpan> Tag(string text) => [new(0, 4, "ORG-Suspect")];
+        public IReadOnlyList<TaggedSpan> Tag(string text) => [new(0, 4, "ORG-Suspect")];
         public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(string text, IReadOnlyList<(string Mention, string Sentence)> pairs)
         {
             Document = text;

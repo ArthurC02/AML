@@ -12,15 +12,15 @@ public class WorkbookTests
     private static readonly XNamespace R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
     // Tags the first three characters of a news text as a suspect and reads one indictment wherever they are written.
-    private sealed class FirstWordsModel : Core.Ports.INewsModel
+    private sealed class FirstWordsModel : Core.PublicText.INewsModel
     {
         public string Version => "ner:test ev:test";
-        public IReadOnlyList<Core.Ports.TaggedSpan> Tag(string text) => text.Length >= 3 ? [new(0, 3, "PER-Suspect")] : [];
+        public IReadOnlyList<Core.PublicText.TaggedSpan> Tag(string text) => text.Length >= 3 ? [new(0, 3, "PER-Suspect")] : [];
         public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(string text, IReadOnlyList<(string Mention, string Sentence)> pairs) =>
             [.. pairs.Select(_ => new Dictionary<string, float> { ["Indictment"] = 0.5f })];
     }
 
-    private static byte[] Bytes(string gc, bool full, Core.Ports.INewsModel? model = null)
+    private static byte[] Bytes(string gc, bool full, Core.PublicText.INewsModel? model = null)
     {
         var (c, rev) = CaseViewTests.Stored(gc, model);
         using var output = new MemoryStream();

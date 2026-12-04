@@ -1,6 +1,6 @@
 using Aml.Core.Cases;
 using Aml.Core.Codes;
-using Aml.Core.Screening;
+using Aml.Core.Screening.Stage;
 using Aml.Infra.Txt;
 using Dapper;
 

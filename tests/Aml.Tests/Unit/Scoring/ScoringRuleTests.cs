@@ -2,6 +2,7 @@ using System.Globalization;
 using Aml.Core.Identity;
 using Aml.Core.Scoring;
 using Aml.Core.Screening;
+using Aml.Core.Screening.Stage;
 using Aml.Core.Shared;
 using static Aml.Core.Scoring.IdentityBand;
 using static Aml.Core.Shared.ComparisonStatus;

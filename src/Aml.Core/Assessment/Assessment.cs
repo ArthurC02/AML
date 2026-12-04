@@ -1,6 +1,7 @@
 using Aml.Core.Identity;
+using Aml.Core.Screening;
 
-namespace Aml.Core.Screening;
+namespace Aml.Core.Assessment;
 
 /// <summary>Declaration order is the case-level precedence, lowest first.</summary>
 public enum ScreeningAssessment { NotApplicable, NoHit, Review, Hit, NotEvaluated }

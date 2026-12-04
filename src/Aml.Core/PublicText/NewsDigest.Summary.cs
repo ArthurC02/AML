@@ -1,5 +1,5 @@
 using Aml.Core.Subjects;
-using static Aml.Core.Codes.EnumCodes;
+using static Aml.Core.Shared.EnumCodes;
 
 namespace Aml.Core.PublicText;
 

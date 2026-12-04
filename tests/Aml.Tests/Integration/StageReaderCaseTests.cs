@@ -1,7 +1,9 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aml.Api;
+using Aml.Core.Assessment;
 using Aml.Core.Cases;
+using Aml.Core.CaseState;
 using Aml.Core.Ports;
 using Aml.Core.Screening;
 using Aml.Core.Screening.Stage;
@@ -35,7 +37,7 @@ public class StageReaderCaseTests : ServiceTestBase
     }
 
     // GC-02's indicted Case with its one adverse hit three times, under three Profile ids, each with the news attached.
-    private static Core.Subjects.CaseInput ThreeHits()
+    private static Core.Cases.CaseInput ThreeHits()
     {
         var files = GoldenCaseFiles.Read("GC-02");
         const string News = "新聞資訊_90000021.txt";

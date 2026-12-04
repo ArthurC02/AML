@@ -1,4 +1,5 @@
 using Aml.Core.Cases;
+using Aml.Core.CaseState;
 
 namespace Aml.Core.Ports;
 

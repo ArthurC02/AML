@@ -1,8 +1,7 @@
 using System.Text.Json;
-using Aml.Core.Cases;
-using Aml.Core.Ports;
+using Aml.Core.CaseState;
 using Aml.Core.PublicText;
-using Aml.Core.Screening;
+using Aml.Core.Screening.Stage;
 using Aml.Infra.Models;
 using Aml.Infra.Txt;
 using Aml.Services;
@@ -69,7 +68,7 @@ public class NewsModelCaseTests : ServiceTestBase
     };
 
     /// <summary>GC-02's Case with one of <see cref="Texts"/> as its attached news.</summary>
-    internal static (Dictionary<string, string> Files, Core.Subjects.CaseInput Input) CaseWith(string key)
+    internal static (Dictionary<string, string> Files, Core.Cases.CaseInput Input) CaseWith(string key)
     {
         var files = IndictedCase();
         var read = TxtCaseReader.ReadFiles(files);

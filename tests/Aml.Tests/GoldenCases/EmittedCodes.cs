@@ -1,5 +1,4 @@
 using Aml.Core.Cases;
-using Aml.Core.Subjects;
 using Aml.Core.Explanation;
 
 namespace Aml.Tests.GoldenCases;

@@ -217,7 +217,7 @@ Dates are read by `PartialDate.Parse` (one date) and `PartialDate.ParseAll` (eve
 - a bare two- or three-digit year without a leading zero, such as a ROC year without 民國 (`62/6/12`, `69/05/20`, `105/05/20`), is never guessed and is `UNPARSEABLE`;
 - the wall clock is never read: a date after today reads as written, and the analysis date bounds it in identity adjudication ([real dates](identity-adjudication.md#real-dates)).
 
-A `PartialDate` cannot be built with a year outside 1–9999, a month outside 1–12, a day that does not exist or a day without a month. `PartialDate.IsRealDate(asOf)` is the one validity check of a date: no placeholder, a year in 1800–9998, and, given the analysis date, its earliest day not after it. A publication date must also not be before `PageReadings.EarliestPublication` (1990), on a page and in a news file alike (`IsRealPublicationDate`); otherwise the news item has no publication date.
+A `PartialDate` cannot be built with a year outside 1–9999, a month outside 1–12, a day that does not exist or a day without a month. `PartialDate.IsRealDate(asOf)` is the one validity check of a date: no placeholder, a year in 1800–9998, and, given the analysis date, its earliest day not after it. A publication date must also not be before `PartialDate.EarliestPublication` (1990), on a page and in a news file alike (`IsRealPublicationDate`); otherwise the news item has no publication date.
 
 Several eligible Date of Death values that agree give one date; differing real dates give none, with `AMBIGUOUS:Date of Death`, a suspect death date ([hard conflict gate](identity-adjudication.md#hard-conflict-gate)), also when one of them is after the analysis date. Only a placeholder beside a real date is no second date.
 

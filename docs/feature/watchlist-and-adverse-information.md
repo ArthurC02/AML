@@ -692,7 +692,7 @@ Article 22 covers message scanning (AML SWIFT/RTGS) and name screening of indivi
 |---|---|
 | Individual initial check: name, nationality, DOB | NAME, NATIONALITY, DATE_OF_BIRTH groups; all three always compared |
 | Legal person / group initial check: name and responsible person's name | non-person Profile; REVIEW in Phase 1 ([system overview](system-overview.md#excluded-for-phase-1)); never compared with a natural person's nationality and DOB |
-| On list: every item the same | identity MATCH ([decision policy](identity-adjudication.md#decision-policy): direct document match, direct name and birth match, or the guarded match weight); the advice rows for MATCH are not active yet, so the pair gets no recommendation ([default](#default)) |
+| On list: every item the same | identity MATCH ([decision policy](identity-adjudication.md#decision-policy): direct document match, direct name and birth match, or the guarded match weight), then the MATCH rows of the [default](#default) |
 | On list: non-Taiwanese subject hits a foreign PEP and data is insufficient | rule ① |
 | Not on list: every item different | identity NO_MATCH ([hard conflicts](identity-adjudication.md#hard-conflict-gate), or the guarded [match weight](identity-adjudication.md#calibration-weight) once it has a lower threshold), otherwise REVIEW |
 | Not on list: adverse news unrelated to ML/TF/PF | rule ② |
@@ -706,12 +706,14 @@ Article 22 covers message scanning (AML SWIFT/RTGS) and name screening of indivi
 
 #### Default
 
-- identity MATCH with at least one remaining HIT condition → ON_LIST;
-- identity MATCH with no HIT condition left (all NOT_HIT or set aside) → NOT_ON_LIST;
-- identity NO_MATCH → NOT_ON_LIST, reason code `ART22_IDENTITY_NO_MATCH`;
-- otherwise no automatic recommendation; the pair stays REVIEW.
+"Remaining" conditions are those [②](#article-22-2-adverse-news-unrelated-to-mltfpf) does not set aside; when it sets one aside, `ART22_ADVERSE_UNRELATED` comes first in the reason codes.
 
-A MATCH is emitted on direct document evidence since handoff 060; whether the two MATCH rows then apply is open for the user ([open questions](../plan/open-questions.md)), and until it is ruled they do not: a MATCH or PROBABLE_MATCH pair that ① and ② do not resolve gets no recommendation.
+- identity NO_MATCH → NOT_ON_LIST, reason code `ART22_IDENTITY_NO_MATCH`;
+- identity MATCH with at least one remaining HIT condition → ON_LIST, reason code `ART22_IDENTITY_MATCH`;
+- identity MATCH on a Profile with at least one condition, and every remaining condition NOT_HIT (also when none remains, e.g. the only HIT was set aside by ②) → NOT_ON_LIST, reason code `ART22_NO_CONDITION_HIT`;
+- identity MATCH with no HIT and at least one remaining UNKNOWN condition, or on a Profile with no condition at all (nothing was decided; missing is not NOT_HIT) → no recommendation, [③](#article-22-3-cannot-be-determined).
+
+A MATCH never takes ① and never gets `CONFIRM_NATIONALITY` or `ART22_RULING_20261014_MAY_APPLY`; its other pending checks are as for any pair. A PROBABLE_MATCH or REVIEW pair that ① and ② do not resolve gets no recommendation (③).
 
 #### Article 22-1: foreign PEP presumption
 
@@ -719,7 +721,7 @@ Preconditions, all required:
 
 - both the screened subject and the Profile are confirmed non-Taiwanese, using nationality-labelled fields only (nationality, citizenship); residence and allegation countries do not count;
 - the Profile has a PEP condition that is HIT or UNKNOWN, or an UNKNOWN condition whose category could not be mapped (`UNMAPPED_CATEGORY`) and might be PEP. An unmapped category does not count when the PEP flag is NO, and an undecided 黑名單 type (`BLACKLIST_TYPE_UNDECIDED`) never counts;
-- identity is REVIEW or PROBABLE_MATCH.
+- identity is REVIEW or PROBABLE_MATCH. ① is a presumption for insufficient data: a MATCH takes the [default](#default) rows instead.
 
 | Subject \ Profile nationality | Taiwan | Non-Taiwan | Missing or ambiguous |
 |---|---|---|---|
@@ -743,7 +745,7 @@ Preconditions, all required:
 
 #### Article 22-3: cannot be determined
 
-- A REVIEW pair that no rule above resolves gets no recommendation, reason code `ART22_NOT_DETERMINED`.
+- A REVIEW or PROBABLE_MATCH pair that no rule above resolves, or a MATCH pair with no HIT and an UNKNOWN condition or on a Profile with no condition at all, gets no recommendation, reason code `ART22_NOT_DETERMINED`.
 - The explanation lists the checks still pending, following the [verification-record](#verification-records) triggers plus `CONFIRM_NATIONALITY` from ①, and never reports a pending check as done.
 
 ### Direct identifiers and the 2026-10-14 ruling

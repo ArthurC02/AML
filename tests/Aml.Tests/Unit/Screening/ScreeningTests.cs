@@ -245,6 +245,46 @@ public class ScreeningTests
         Assert.Equal([DispositionPolicy.NotDetermined], uncertain.ReasonCodes);
     }
 
+    // Conditions as "Type/Status[/Relevance]"; nationality "" is missing.
+    [Theory]
+    [InlineData(IdentityDecision.Match, "VN", "VN", new[] { "Pep/Hit" }, Recommendation.OnList, new[] { "ART22_IDENTITY_MATCH" })]
+    [InlineData(IdentityDecision.Match, "", "", new[] { "Pep/Hit" }, Recommendation.OnList, new[] { "ART22_IDENTITY_MATCH" })]
+    [InlineData(IdentityDecision.Match, "TW", "TW", new[] { "Sanction/Hit", "AdverseMedia/Hit/Unrelated" }, Recommendation.OnList, new[] { "ART22_ADVERSE_UNRELATED", "ART22_IDENTITY_MATCH" })]
+    [InlineData(IdentityDecision.Match, "TW", "TW", new[] { "AdverseMedia/Hit/Unrelated" }, Recommendation.NotOnList, new[] { "ART22_ADVERSE_UNRELATED", "ART22_NO_CONDITION_HIT" })]
+    [InlineData(IdentityDecision.Match, "TW", "TW", new[] { "Pep/NotHit", "AdverseMedia/NotHit" }, Recommendation.NotOnList, new[] { "ART22_NO_CONDITION_HIT" })]
+    [InlineData(IdentityDecision.Match, "VN", "VN", new[] { "Pep/Unknown" }, null, new[] { "ART22_NOT_DETERMINED" })]
+    [InlineData(IdentityDecision.Match, "TW", "TW", new string[0], null, new[] { "ART22_NOT_DETERMINED" })]
+    [InlineData(IdentityDecision.Match, "TW", "TW", new[] { "Sanction/Hit", "Pep/Unknown" }, Recommendation.OnList, new[] { "ART22_IDENTITY_MATCH" })]
+    [InlineData(IdentityDecision.ProbableMatch, "VN", "VN", new[] { "Pep/Hit" }, Recommendation.OnList, new[] { "ART22_FOREIGN_PEP_PRESUMPTION" })]
+    [InlineData(IdentityDecision.Review, "VN", "VN", new[] { "Pep/Hit" }, Recommendation.OnList, new[] { "ART22_FOREIGN_PEP_PRESUMPTION" })]
+    [InlineData(IdentityDecision.ProbableMatch, "TW", "TW", new[] { "Sanction/Hit" }, null, new[] { "ART22_NOT_DETERMINED" })]
+    public void Article_22_default_rows_by_identity(IdentityDecision decision, string subject, string profile, string[] conditions,
+        Recommendation? expected, string[] reasons)
+    {
+        static SourceCondition Parse(string c)
+        {
+            var p = c.Split('/');
+            return Condition(Enum.Parse<ListType>(p[0]), p.Length > 2 ? Enum.Parse<AmlRelevance>(p[2]) : null) with { Status = Enum.Parse<ConditionStatus>(p[1]) };
+        }
+        string[] Nationality(string code) => code.Length == 0 ? [] : [code];
+
+        var d = Recommend(Nationality(subject), Nationality(profile), decision, [.. conditions.Select(Parse)]);
+        Assert.Equal(expected, d.Recommendation);
+        Assert.Equal(reasons, d.ReasonCodes);
+        Assert.DoesNotContain(DispositionPolicy.ConfirmNationality, d.PendingChecks);
+    }
+
+    [Theory]
+    [InlineData(IdentityDecision.Match, new[] { "ART22_NOT_DETERMINED" })]
+    [InlineData(IdentityDecision.ProbableMatch, new[] { "ART22_RULING_20261014_MAY_APPLY", "ART22_NOT_DETERMINED" })]
+    public void The_2026_10_14_ruling_flag_is_never_on_a_match(IdentityDecision decision, string[] reasons)
+    {
+        var identity = new IdentityResult(new Dictionary<EvidenceGroup, Evidence>(), null, Stage3Rows.NoSupport, decision, [ReasonCodes.NoBilateralDirectIdentifier]);
+        var d = DispositionPolicy.Recommend(Subject() with { Nationalities = ["TW"] }, Profile("Sanctions Lists"),
+            [Condition(ListType.Sanction) with { Status = ConditionStatus.Unknown }], identity, hasNews: false, TestDates.AsOf);
+        Assert.Equal(reasons, d.ReasonCodes);
+    }
+
     [Fact]
     public void Identity_no_match_is_not_on_list_and_review_alone_gets_no_recommendation()
     {

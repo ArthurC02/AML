@@ -26,6 +26,8 @@ public static class DispositionPolicy
     public const string ForeignPepPresumption = "ART22_FOREIGN_PEP_PRESUMPTION";
     public const string AdverseUnrelated = "ART22_ADVERSE_UNRELATED";
     public const string IdentityNoMatch = "ART22_IDENTITY_NO_MATCH";
+    public const string IdentityMatch = "ART22_IDENTITY_MATCH";
+    public const string NoConditionHit = "ART22_NO_CONDITION_HIT";
     public const string NotDetermined = "ART22_NOT_DETERMINED";
     public const string Ruling20261014MayApply = "ART22_RULING_20261014_MAY_APPLY";
 
@@ -52,6 +54,12 @@ public static class DispositionPolicy
 
         if (identity.Decision == IdentityDecision.NoMatch)
             return new(Recommendation.NotOnList, [.. reasons, IdentityNoMatch], pending);
+
+        // Default rows for a MATCH; ① is a presumption for insufficient data and never applies to one.
+        if (identity.Decision == IdentityDecision.Match)
+            return counted.Any(c => c.Status == ConditionStatus.Hit) ? new(Recommendation.OnList, [.. reasons, IdentityMatch], pending)
+                : conditions.Count > 0 && counted.All(c => c.Status == ConditionStatus.NotHit) ? new(Recommendation.NotOnList, [.. reasons, NoConditionHit], pending)
+                : new(null, [.. reasons, NotDetermined], pending);
 
         // Article 22 ①, on nationality-labelled fields only.
         if (RaisesPossiblePep(conditions, counted))

@@ -101,6 +101,8 @@ public static class CodeCatalog
         ("DISPOSITION", "ART22_FOREIGN_PEP_PRESUMPTION", "第 22 條①：外國 PEP 推定", "依第 22 條第 1 款推定；身分判斷不變。", "DispositionPolicy.Recommend", Watchlist + "#article-22-1-foreign-pep-presumption"),
         ("DISPOSITION", "ART22_ADVERSE_UNRELATED", "第 22 條②：負面新聞與洗錢無關", "依第 22 條第 2 款，ADVERSE_MEDIA 條件不採計。", "DispositionPolicy.Recommend", Watchlist + "#article-22-2-adverse-news-unrelated-to-mltfpf"),
         ("DISPOSITION", "ART22_IDENTITY_NO_MATCH", "第 22 條：身分不符", "預設：身分 NO_MATCH，建議 NOT_ON_LIST。", "DispositionPolicy.Recommend", Watchlist + "#default"),
+        ("DISPOSITION", "ART22_IDENTITY_MATCH", "第 22 條：身分相符且條件成立", "預設：身分 MATCH 且至少一項採計條件為 HIT，建議 ON_LIST；不套用第 22 條第 1 款。", "DispositionPolicy.Recommend", Watchlist + "#default"),
+        ("DISPOSITION", "ART22_NO_CONDITION_HIT", "第 22 條：身分相符但無採計條件成立", "預設：身分 MATCH 且每項採計條件皆為 NOT_HIT，建議 NOT_ON_LIST；名單完全沒有條件時不給建議。", "DispositionPolicy.Recommend", Watchlist + "#default"),
         ("DISPOSITION", "ART22_NOT_DETERMINED", "第 22 條③：無法判定", "依第 22 條第 3 款不給建議，列出待查核事項。", "DispositionPolicy.Recommend", Watchlist + "#article-22-3-cannot-be-determined"),
         ("DISPOSITION", "ART22_RULING_20261014_MAY_APPLY", "2026-10-14 函釋可能適用", "標示函釋可能適用；系統不套用。", "DispositionPolicy.Recommend", Watchlist + "#direct-identifiers-and-the-2026-10-14-ruling"),
         ("PENDING_CHECK", "CONFIRM_NATIONALITY", "確認國籍", "需確認受檢對象國籍。", "DispositionPolicy.Recommend", Watchlist + "#article-22-1-foreign-pep-presumption"),

@@ -104,8 +104,8 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         var explained = Assert.Single(revision.GetProperty("explanation").GetProperty("hits").EnumerateArray());
         var disposition = explained.GetProperty("disposition");
         Assert.True(disposition.GetProperty("advisory").GetBoolean());
-        Assert.False(disposition.TryGetProperty("recommendation", out _));
-        Assert.Equal(["ART22_NOT_DETERMINED"], Strings(disposition, "reasonCodes"));
+        Assert.Equal("ON_LIST", Str(disposition, "recommendation"));
+        Assert.Equal(["ART22_IDENTITY_MATCH"], Strings(disposition, "reasonCodes"));
         var conclusion = Str(explained.GetProperty("summary"), "conclusion");
         Assert.Contains("是同一人（MATCH），名單與受檢對象的證件號碼、類型及發證國相符", conclusion, StringComparison.Ordinal);
         Assert.Contains("系統判定身分，由人員決定處置。", conclusion, StringComparison.Ordinal);

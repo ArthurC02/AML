@@ -26,7 +26,7 @@ public sealed class CaseStoreTests : IDisposable
         new(Guid.CreateVersion7().ToString(), "subject-1", trigger, CaseStatus.Open, 0, null, T0, T0);
 
     private static AnalysisRecord Analysis(string caseId, int revision) =>
-        new(caseId, revision, ExecutionStatus.Completed, ScreeningAssessment.Review, new CaseAnalysis([], [], []), null, null, null, T0.AddMinutes(revision));
+        new(caseId, revision, ScreeningAssessment.Review, new CaseAnalysis([], [], []), null, null, null, T0.AddMinutes(revision));
 
     [Theory]
     [InlineData(0)] // an earlier release, before the format was recorded
@@ -87,7 +87,7 @@ public sealed class CaseStoreTests : IDisposable
         var quality = new AnalysisQuality(1, 9, 3, 1, 0, 3 / 9.0, 1 / 9.0, 0, 0, new Dictionary<string, int> { ["F"] = 2 });
         var stored = Analysis(c.CaseId, 1) with { Lineage = lineage, Quality = quality };
         Assert.True(await _store.AcceptAnalysisAsync(stored, CaseStatus.InReview, null, ct));
-        Assert.True(await _store.AcceptAnalysisAsync(Analysis(c.CaseId, 2) with { ExecutionStatus = ExecutionStatus.Partial }, CaseStatus.InReview, null, ct));
+        Assert.True(await _store.AcceptAnalysisAsync(Analysis(c.CaseId, 2) with { CaseResult = ScreeningAssessment.NotEvaluated }, CaseStatus.InReview, null, ct));
 
         var loaded = (await _store.GetAnalysisAsync(c.CaseId, 1, ct))!;
         Assert.Equal(JsonSerializer.Serialize(stored, CaseJson.Options), JsonSerializer.Serialize(loaded, CaseJson.Options));

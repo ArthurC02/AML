@@ -158,7 +158,6 @@ public static partial class CaseWorkbook
             Item("案件", "案件狀態", Code(c.Status)),
             Item("案件", "revision", r.Revision),
             Item("案件", "生效 revision", c.EffectiveRevision),
-            Item("案件", "執行狀態", Code(r.ExecutionStatus)),
             Item("案件", "分析時間（UTC）", r.CreatedAt),
             Item("案件", "案件結果", Code(r.CaseResult)),
             // The case conclusion speaks of the effective revision; another revision only says which one is effective.

@@ -13,7 +13,7 @@ Build a traceable identity adjudication flow for customer and related-party scre
 - structured HTML or controlled source documents (PoC input: the supplied `.txt` exports and HTML pages);
 - multilingual names, partial dates, nationality, document and address evidence;
 - candidate retrieval and Profile-level deduplication;
-- identity decisions NO_MATCH, REVIEW and internal PROBABLE_MATCH; automatic MATCH in the [scoring rule](scoring-rule.md)'s MATCH band once the score decides (decided, not in effect);
+- identity decisions NO_MATCH, REVIEW and internal PROBABLE_MATCH; automatic MATCH on [direct document evidence](identity-adjudication.md#direct-document-match), on an [uncommon name with its full birth date](identity-adjudication.md#direct-name-and-birth-match) and by the guarded [match weight](identity-adjudication.md#calibration-weight) once its parameter set has thresholds (the embedded set has none); the [scoring rule](scoring-rule.md)'s score is measured only;
 - source-condition HIT, NOT_HIT and UNKNOWN;
 - the explanation of every system decision: evidence, comparison table, reason codes and a summary restating recorded facts;
 - batch execution, retry, idempotency and analysis revision;
@@ -46,7 +46,7 @@ Build a traceable identity adjudication flow for customer and related-party scre
 The principles every reader, rule and measurement is judged by; the specs apply them.
 
 1. **Public documents serve the match.** News, judgments, agency releases and web pages are read to help decide whether a Case matches. A fact is worth extracting only if it can support MATCH or NO_MATCH and has a counterpart on the customer record; anything else is not built, tuned or measured.
-2. **Two outcomes change a Case today**: NOT_APPLICABLE and NO_HIT, by the [combination matrix](pipeline-api-and-batch.md#combination-matrix) (`Assessment/Assessment.cs`, `AssessmentPolicy.Combine`); every other pair is REVIEW. While automatic MATCH is not enabled, support evidence (PROBABLE_MATCH, partial support) changes only review priority and the explanation, and the legal stage only the explanation and, for a page person, a condition's HIT or UNKNOWN, which combine alike.
+2. **Three outcomes change a Case today**: NOT_APPLICABLE, NO_HIT and HIT, by the [combination matrix](pipeline-api-and-batch.md#combination-matrix) (`Assessment/Assessment.cs`, `AssessmentPolicy.Combine`); HIT needs an automatic MATCH ([direct document match](identity-adjudication.md#direct-document-match), [direct name and birth match](identity-adjudication.md#direct-name-and-birth-match), or the match weight once it has thresholds) on a HIT condition, and every other pair is REVIEW. Support evidence short of MATCH (PROBABLE_MATCH, partial support) changes only review priority and the explanation, and the legal stage only the explanation and, for a page person, a condition's HIT or UNKNOWN, which combine alike unless the identity is MATCH.
 3. **A wrong MATCH or NO_MATCH costs far more than a REVIEW.** A rule concludes only where the evidence is direct or its error risk is measured; the decided rate is judged after that, never in its place.
 4. **Synthetic sets check logic.** Decided rates on the synthetic sets show that the rules do what the specs say; they are not performance figures.
 5. **The real Case shape** (fields, no data). The customer side has a full birth date, gender, document number with its type and issuing country, nationalities, a coded occupation, alias, title, birth place and addresses; no employer name and no relatives. The vendor Profile is in English, often without a birth date, with names, gender, country rows, a relatives table, a category and free-text notes. Attached news has a dated header. The case file carries the bank's recorded decision and reason per candidate row, read as an imported decision and never used as evidence ([extraction](extraction-and-normalization.md#file-layouts), [legacy review records](extraction-and-normalization.md#legacy-review-records)).
@@ -237,7 +237,7 @@ The one place that maps the target's components to today's code.
 | Extractor with the three readers | built; the language model is reached through an Ollama endpoint, and both models are optional |
 | Evidence checker | every field carries its raw value and location, and missing data is a finding; a separate check of quotes against the original text is not built |
 | Cloud Storage, BigQuery, Scheduler | SQLite (`web_page`, one row per page, replaced when a new fetch is stored); a scheduler would only enqueue into the job table ([decisions: application, persistence and batch](../decisions.md#application-persistence-and-batch)) |
-| List check, identity match, decision gate | built, with the list index in the one application (`list_profile`); 符合 is given on direct document evidence ([direct document match](identity-adjudication.md#decision-policy)); the score does not decide yet |
+| List check, identity match, decision gate | built, with the list index in the one application (`list_profile`); 符合 is given on direct document evidence ([direct document match](identity-adjudication.md#direct-document-match)), on an uncommon name with its full birth date ([direct name and birth match](identity-adjudication.md#direct-name-and-birth-match)) and by the guarded match weight once its parameter set has thresholds; the score does not decide yet |
 | Excel result with 符合 / 不符合 / 待審核 | the case workbook of one revision is built ([decisions: business API, data and workbook](../decisions.md#business-api-data-and-workbook)); the three labels are not yet its wording |
 | Case reader scanning for new cases | cases arrive by `POST /api/cases` and `POST /api/batches` |
 
@@ -327,7 +327,7 @@ AML Screening Application
 | Case and Adjudication Management | create or retrieve Case by trigger idempotency key; accept AnalysisRevision; pin input and policy versions; persist stage outputs; preserve ImportedDecision and SystemDecision; publish an effective result only when completeness and version checks pass | [case management](pipeline-api-and-batch.md#case-management) |
 | Batch and Work Management | create BatchJob and BatchItem; control concurrency, timeout, retry and checkpoint; isolate failures; preserve job lineage to Case and AnalysisRevision; prevent repeated aliases from causing repeated Profile work | [pipeline, API and batch](pipeline-api-and-batch.md) |
 | Extraction and Data Quality | parse supported source formats; preserve raw value, normalized value, precision and evidence location; normalize multilingual names, dates, countries, documents and Taiwan addresses; emit MISSING, UNPARSEABLE, AMBIGUOUS and FIELD_CONFLICT without inventing data | [extraction and normalization](extraction-and-normalization.md) |
-| Candidate and Identity Adjudication | generate CandidateHit records; deduplicate into CandidateProfile by Profile key; group correlated evidence; apply temporal/role consistency and hard-conflict policies; produce NO_MATCH, REVIEW or PROBABLE_MATCH | [identity adjudication](identity-adjudication.md) |
+| Candidate and Identity Adjudication | generate CandidateHit records; deduplicate into CandidateProfile by Profile key; group correlated evidence; apply temporal/role consistency and hard-conflict policies; produce NO_MATCH, REVIEW, PROBABLE_MATCH or MATCH (direct document match, direct name and birth match, guarded match weight) | [identity adjudication](identity-adjudication.md) |
 | Source Screening and Risk Assessment | determine list types and source conditions (`SourceConditions`); combine identity and source condition into ScreeningAssessment (`AssessmentPolicy`); evaluate DispositionPolicy (Article 22, advisory) | [sanctions](watchlist-and-adverse-information.md), [PEP/RCA](watchlist-and-adverse-information.md), [watchlist](watchlist-and-adverse-information.md), [disposition recommendation](watchlist-and-adverse-information.md) |
 | Explanation and Reporting | assemble facts, inferences, decisions and limitations without re-deciding; display evidence, reason codes, version and completeness; provide the explanation and audit view as API responses | [pipeline, API and batch](pipeline-api-and-batch.md#rest-resources) |
 
@@ -364,16 +364,15 @@ Only Case and Adjudication Management publishes Case state. Other modules return
 
 | Kind | Values |
 |---|---|
-| Identity | `NO_MATCH \| REVIEW \| PROBABLE_MATCH \| MATCH`; MATCH on direct document evidence only ([decision policy](identity-adjudication.md#decision-policy)) |
+| Identity | `NO_MATCH \| REVIEW \| PROBABLE_MATCH \| MATCH`; MATCH on direct document evidence, an uncommon name with its full birth date, or the guarded match weight once its parameter set has thresholds ([decision policy](identity-adjudication.md#decision-policy)) |
 | Source condition | `HIT \| NOT_HIT \| UNKNOWN` |
 | List type | `SANCTION \| PEP \| RCA \| SIE \| OFFICIAL_WANTED_LIST \| OTHER_OFFICIAL_LIST \| ADVERSE_MEDIA \| BANK_INTERNAL_LIST \| UNKNOWN` |
 | Comparison | `EXACT \| PARTIAL \| CONFLICT \| UNCERTAIN \| SUBJECT_MISSING \| PROFILE_MISSING` |
 | Source flag | `YES \| NO \| MISSING \| UNPARSEABLE` |
 | AML relevance | `RELATED \| UNRELATED \| UNCERTAIN` |
 | Disposition recommendation | `ON_LIST \| NOT_ON_LIST` |
-| Pair screening | `HIT \| NO_HIT \| REVIEW \| NOT_APPLICABLE \| NOT_EVALUATED` |
+| Pair screening | `HIT \| NO_HIT \| REVIEW \| NOT_APPLICABLE \| NOT_EVALUATED`; a Case result `NOT_EVALUATED` marks an incomplete analysis, which never becomes the effective revision ([case-level result](pipeline-api-and-batch.md#case-level-result)); queued, running and failed work is the job's status ([job statuses](pipeline-api-and-batch.md#durable-batch-execution)) |
 | Value state | `PRESENT \| MISSING \| AMBIGUOUS`; an unreadable value is an `UNPARSEABLE` finding |
-| Execution | `PENDING \| RUNNING \| COMPLETED \| PARTIAL \| FAILED` |
 | Case | `OPEN \| IN_REVIEW \| CLOSED` |
 
 ### Policy families

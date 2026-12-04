@@ -20,7 +20,7 @@ public sealed class CaseStore(SqliteDatabase db) : ICaseStore
     private sealed record CaseRow(string CaseId, string SubjectRef, string TriggerEventId, string CaseStatus,
         long CurrentRevision, long? EffectiveRevision, string CreatedAt, string UpdatedAt);
 
-    private sealed record AnalysisRow(string CaseId, long Revision, string ExecutionStatus, string CaseResult, string ResultJson, string? ExplanationJson, string CreatedAt);
+    private sealed record AnalysisRow(string CaseId, long Revision, string CaseResult, string ResultJson, string? ExplanationJson, string CreatedAt);
 
     private sealed record LineageRow(string InputFilesJson, string ProfilesJson, string SourcePolicyVersion, string CodeCatalogVersion, long SchemaVersion, string AppVersion, string AsOf,
         string? NewsModelVersion, string? PagesJson, string? NameFrequencyJson, string? MatchWeightParameters);
@@ -30,7 +30,6 @@ public sealed class CaseStore(SqliteDatabase db) : ICaseStore
     {
         public long Revision { get; set; }
         public string CreatedAt { get; set; } = "";
-        public string ExecutionStatus { get; set; } = "";
         public string CaseResult { get; set; } = "";
         public bool Effective { get; set; }
         public long? Changes { get; set; }
@@ -84,7 +83,6 @@ public sealed class CaseStore(SqliteDatabase db) : ICaseStore
             {
                 caseId = analysis.CaseId,
                 revision = analysis.Revision,
-                executionStatus = Code(analysis.ExecutionStatus),
                 caseResult = Code(analysis.CaseResult),
                 resultJson = JsonSerializer.Serialize(analysis.Result, CaseJson.Options),
                 explanationJson = analysis.Explanation is null ? null : JsonSerializer.Serialize(analysis.Explanation, CaseJson.Options),
@@ -104,7 +102,7 @@ public sealed class CaseStore(SqliteDatabase db) : ICaseStore
             await c.ExecuteAsync(new CommandDefinition(db.Sql["Case.InsertInput"],
                 new { caseId = analysis.CaseId, revision = analysis.Revision, filesJson = JsonSerializer.Serialize(files), now }, tx, cancellationToken: ct)).ConfigureAwait(false);
 
-        var effectiveOnlyIfCompleted = CaseLifecycle.EffectiveRevision(analysis.ExecutionStatus, analysis.Revision, current: null);
+        var effectiveOnlyIfCompleted = CaseLifecycle.EffectiveRevision(analysis.CaseResult, analysis.Revision, current: null);
         var moved = await c.ExecuteAsync(new CommandDefinition(db.Sql["Case.AcceptAnalysis"], new
         {
             caseId = analysis.CaseId,
@@ -125,7 +123,7 @@ public sealed class CaseStore(SqliteDatabase db) : ICaseStore
         if (row is null) return null;
         var lineage = await c.QuerySingleOrDefaultAsync<LineageRow>(new CommandDefinition(db.Sql["Case.GetLineage"], args, cancellationToken: ct)).ConfigureAwait(false);
         var quality = await c.QuerySingleOrDefaultAsync<QualityRow>(new CommandDefinition(db.Sql["Case.GetQuality"], args, cancellationToken: ct)).ConfigureAwait(false);
-        return new AnalysisRecord(row.CaseId, (int)row.Revision, ParseCode<ExecutionStatus>(row.ExecutionStatus), ParseCode<ScreeningAssessment>(row.CaseResult),
+        return new AnalysisRecord(row.CaseId, (int)row.Revision, ParseCode<ScreeningAssessment>(row.CaseResult),
             Read<CaseAnalysis>(row.ResultJson), row.ExplanationJson is null ? null : Read<CaseExplanation>(row.ExplanationJson),
             lineage is null ? null : new AnalysisLineage(Read<List<InputFile>>(lineage.InputFilesJson), Read<List<ProfileUse>>(lineage.ProfilesJson),
                 lineage.SourcePolicyVersion, lineage.CodeCatalogVersion, (int)lineage.SchemaVersion, lineage.AppVersion,
@@ -144,8 +142,7 @@ public sealed class CaseStore(SqliteDatabase db) : ICaseStore
     {
         await using var c = await db.OpenAsync(ct).ConfigureAwait(false);
         var rows = await c.QueryAsync<RevisionRow>(new CommandDefinition(db.Sql["Case.Revisions"], new { caseId }, cancellationToken: ct)).ConfigureAwait(false);
-        return rows.Select(r => new RevisionLine((int)r.Revision, ParseTime(r.CreatedAt), ParseCode<ExecutionStatus>(r.ExecutionStatus),
-            ParseCode<ScreeningAssessment>(r.CaseResult), r.Effective, (int?)r.Changes)).ToList();
+        return rows.Select(r => new RevisionLine((int)r.Revision, ParseTime(r.CreatedAt), ParseCode<ScreeningAssessment>(r.CaseResult), r.Effective, (int?)r.Changes)).ToList();
     }
 
     // ponytail: "@x IS NULL OR" filters keep one statement; split per filter if the planner skips the indexes at volume.

@@ -680,7 +680,7 @@
         "tags": [
           "Cases"
         ],
-        "summary": "Every analysis revision: time, execution status, result, whether it is effective and how many changes it made",
+        "summary": "Every analysis revision: time, result, whether it is effective and how many changes it made",
         "description": "The analysis history of a Case and which revision is effective.",
         "operationId": "listRevisions",
         "parameters": [
@@ -1455,7 +1455,6 @@
         "required": [
           "caseId",
           "revision",
-          "executionStatus",
           "caseResult",
           "result",
           "createdAt"
@@ -1474,10 +1473,6 @@
             ],
             "description": "revision 編號",
             "format": "int32"
-          },
-          "executionStatus": {
-            "description": "執行狀態；PARTIAL 不會成為生效 revision",
-            "$ref": "#/components/schemas/ExecutionStatus"
           },
           "caseResult": {
             "description": "案件層級結果",
@@ -2304,15 +2299,6 @@
             "description": "細節代碼，見 /api/codes"
           }
         }
-      },
-      "ExecutionStatus": {
-        "enum": [
-          "PENDING",
-          "RUNNING",
-          "COMPLETED",
-          "PARTIAL",
-          "FAILED"
-        ]
       },
       "ExplanationSource": {
         "required": [
@@ -4978,7 +4964,6 @@
         "required": [
           "revision",
           "createdAt",
-          "executionStatus",
           "caseResult",
           "effective"
         ],
@@ -4997,10 +4982,6 @@
             "type": "string",
             "description": "分析時間",
             "format": "date-time"
-          },
-          "executionStatus": {
-            "description": "執行狀態",
-            "$ref": "#/components/schemas/ExecutionStatus"
           },
           "caseResult": {
             "description": "案件層級結果",

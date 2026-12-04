@@ -31,7 +31,7 @@ public class CaseViewsTests
     {
         var (analysis, _) = Gc03.Value;
         var explanation = new CaseExplanation(ScreeningAssessment.Review, hits, [], [], null);
-        return new AnalysisRecord("c1", number, ExecutionStatus.Completed, ScreeningAssessment.Review, analysis, explanation, null, null, T0);
+        return new AnalysisRecord("c1", number, ScreeningAssessment.Review, analysis, explanation, null, null, T0);
     }
 
     [Fact]

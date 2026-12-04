@@ -1,5 +1,5 @@
 {
-  "$id": "aml:RevisionLine:v13",
+  "$id": "aml:RevisionLine:v14",
   "type": [
     "object",
     "null"
@@ -17,16 +17,6 @@
       "description": "分析時間",
       "type": "string",
       "format": "date-time"
-    },
-    "executionStatus": {
-      "description": "執行狀態",
-      "enum": [
-        "PENDING",
-        "RUNNING",
-        "COMPLETED",
-        "PARTIAL",
-        "FAILED"
-      ]
     },
     "caseResult": {
       "description": "案件層級結果",
@@ -55,7 +45,6 @@
   "required": [
     "revision",
     "createdAt",
-    "executionStatus",
     "caseResult",
     "effective"
   ]

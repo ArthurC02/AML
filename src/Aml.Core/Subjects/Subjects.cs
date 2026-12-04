@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using Aml.Core.Normalization;
 using Aml.Core.Shared;
 
@@ -44,7 +45,7 @@ public sealed record Employment(string Organization, string? Title, PartialDate?
 public sealed record Relative(string Name, string Relation, bool IsEntity = false);
 
 // Only this customer's or related party's own data is compared with a Profile.
-public sealed record ScreenedSubject(
+public sealed partial record ScreenedSubject(
     SubjectRole Role,
     string? Relationship,
     IReadOnlyList<string> Names,
@@ -76,12 +77,65 @@ public sealed record ScreenedSubject(
     /// <summary>The customer's account-opening date (開戶日期); only ordered against the Profile's date of death (DEATH_BEFORE_ACCOUNT_OPENING).</summary>
     public PartialDate? AccountOpenedOn { get; init; }
 
-    public static bool IsNaturalPersonType(string partyType) =>
-        NaturalPersonWords.Any(w => partyType.Contains(w, StringComparison.Ordinal))
-        || NaturalPersonLabels.Contains(partyType.Trim(), StringComparer.OrdinalIgnoreCase);
+    /// <summary>
+    /// A natural person's type, read by a closed vocabulary since no list of legal-person words is complete: blank, or after
+    /// NFKC (full width to half width) and lower case, with the separators of <see cref="PartyTypeSeparators"/>, the value
+    /// holds a natural-person word (<see cref="NaturalCjkWords"/>, <see cref="NaturalLatinWords"/>) and nothing but those and
+    /// the allowed words around them (<see cref="AllowedCjkWords"/>, <see cref="AllowedLatinWords"/>, non only before
+    /// resident). Anything else (非 alone, 法人, 工作室, Corporation, Non, a digit, a symbol, an unknown word) makes it a legal
+    /// person or group: reading a legal person as a
+    /// natural one is the costly error, the other costs a REVIEW.
+    /// </summary>
+    public static bool IsNaturalPersonType(string partyType)
+    {
+        if (string.IsNullOrWhiteSpace(partyType)) return true;
+        var natural = false;
+        var tokens = PartyTypeSeparators().Split(partyType.Normalize(System.Text.NormalizationForm.FormKC).ToLowerInvariant())
+            .SelectMany(piece => LatinOrOther().Matches(piece).Select(m => m.Value)).ToList();
+        for (var i = 0; i < tokens.Count; i++)
+        {
+            var t = tokens[i];
+            if (char.IsAsciiLetter(t[0]))
+            {
+                if (NaturalLatinWords.Contains(t)) natural = true;
+                // non only as non-resident: Non-individual, Non Person are no natural person.
+                else if (!AllowedLatinWords.Contains(t) && !(t == "non" && i + 1 < tokens.Count && tokens[i + 1] == "resident")) return false;
+            }
+            else if (CjkWords(t) is { } holdsNatural) natural |= holdsNatural;
+            else return false;
+        }
+        return natural;
+    }
 
-    private static readonly string[] NaturalPersonWords = ["個", "自然人"];
-    private static readonly string[] NaturalPersonLabels = ["Person", "Individual", "Natural Person"];
+    // A run of CJK text split wholly into allowed words: null when it cannot be; else whether one is a natural-person word.
+    private static bool? CjkWords(string run)
+    {
+        // best[i]: the text from i splits wholly (null if not), and whether a natural-person word is among the words.
+        var best = new bool?[run.Length + 1];
+        best[run.Length] = false;
+        for (var i = run.Length - 1; i >= 0; i--)
+            foreach (var w in NaturalCjkWords.Concat(AllowedCjkWords))
+                if (i + w.Length <= run.Length && string.CompareOrdinal(run, i, w, 0, w.Length) == 0 && best[i + w.Length] is { } rest)
+                    best[i] = (best[i] ?? false) || rest || NaturalCjkWords.Contains(w);
+        return best[0];
+    }
+
+    private static readonly string[] NaturalCjkWords = ["個人", "个人", "自然人"];
+    private static readonly string[] AllowedCjkWords =
+        ["本國", "本国", "外國", "外国", "境內", "境内", "境外", "國內", "国内", "國外", "国外", "居民", "非居民", "外籍", "本籍", "本行", "居住", "高資產",
+        "一般", "戶", "户", "客戶", "客户", "帳戶", "账户"];
+    private static readonly HashSet<string> NaturalLatinWords = ["person", "individual"];
+    private static readonly HashSet<string> AllowedLatinWords =
+        ["natural", "private", "personal", "retail", "domestic", "foreign", "local", "resident", "customer", "client", "account", "sole", "kyc", "a", "an", "the"];
+
+    // The only separators: whitespace, brackets, commas, slashes, colons, full stops and hyphens. Any other character (a
+    // symbol such as ¬ or ≠) must be part of an allowed word, so it makes the value no natural person.
+    [GeneratedRegex(@"[\s()（）\[\]【】,，、/／:：.\-]+", RegexOptions.CultureInvariant)]
+    private static partial Regex PartyTypeSeparators();
+
+    // A run of ASCII letters, or a run of anything else (CJK, digits, symbols), within one separated piece.
+    [GeneratedRegex(@"[a-z]+|[^a-z]+", RegexOptions.CultureInvariant)]
+    private static partial Regex LatinOrOther();
 }
 
 public sealed record SourceCategory([property: Description("名單類別")] string Category, [property: Description("名單子類別")] string? Subcategory);

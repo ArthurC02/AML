@@ -626,6 +626,12 @@ public class ScreeningPolicyTests
     [InlineData("舅母")]
     [InlineData("堂叔")]
     [InlineData("表姨")]
+    [InlineData("堂哥")]
+    [InlineData("表哥")]
+    [InlineData("堂嫂")]
+    [InlineData("表嫂")]
+    [InlineData("堂伯")]
+    [InlineData("表伯")]
     [InlineData("姑婆")]
     [InlineData("小叔, 表舅")] // an exempt form beside an out-of-scope one
     [InlineData("大舅媽")]     // 媽, 母, 父, 丈, 公, 婆 after the form name a parent's generation

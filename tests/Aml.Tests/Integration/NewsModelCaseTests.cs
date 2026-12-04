@@ -149,7 +149,6 @@ public class NewsModelCaseTests : ServiceTestBase
     /// <summary>Everything a consumer can act on, with the models' own readout taken out.</summary>
     private static string WithoutTheReadout(AnalysisRecord r) => JsonSerializer.Serialize(new
     {
-        r.ExecutionStatus,
         r.CaseResult,
         r.Result,
         r.Quality,

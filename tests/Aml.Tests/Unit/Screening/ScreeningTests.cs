@@ -138,7 +138,7 @@ public class ScreeningTests
     }
 
     [Fact]
-    public void Missing_profile_makes_the_revision_not_evaluated_and_partial()
+    public void Missing_profile_makes_the_revision_not_evaluated()
     {
         var input = new CaseInput(Subject(), [new CandidateRow("張文華", "1", null, false), new CandidateRow("張文華", "2", null, false)],
             new Dictionary<string, SourceProfile> { ["1"] = Profile("Special Interest Person (SIP)", "Fraud") }, new Dictionary<string, IReadOnlyList<NewsItem>>(), []);
@@ -146,7 +146,6 @@ public class ScreeningTests
 
         Assert.Equal(["DJ:2"], a.NotEvaluatedProfiles);
         Assert.Equal(ScreeningAssessment.NotEvaluated, CaseLifecycle.Aggregate(a));
-        Assert.Equal(ExecutionStatus.Partial, CaseLifecycle.Execution(a));
         Assert.Equal(CaseStatus.Open, CaseLifecycle.AfterAnalysis(a, CaseStatus.Open));
     }
 

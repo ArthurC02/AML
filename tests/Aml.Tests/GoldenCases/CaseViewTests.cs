@@ -19,9 +19,9 @@ public class CaseViewTests
         var input = TxtCaseReader.Read(GoldenCaseTests.Folder(gc));
         var analysis = CaseAnalyzer.Analyze(input, TestDates.AsOf);
         var explanation = ExplanationBuilder.Build(input, analysis, digests: CaseNews.Digests(input, analysis, newsModel));
-        var revision = new AnalysisRecord("c1", 1, CaseLifecycle.Execution(analysis), CaseLifecycle.Aggregate(analysis), analysis, explanation,
+        var revision = new AnalysisRecord("c1", 1, CaseLifecycle.Aggregate(analysis), analysis, explanation,
             AnalysisLineage.Of(input, [], DateOnly.FromDateTime(T0.UtcDateTime)), AnalysisQuality.Of(explanation.Hits, input.Subject.Findings, analysis.NotEvaluatedProfiles.Count), T0);
-        var effective = revision.ExecutionStatus == ExecutionStatus.Completed ? 1 : (int?)null;
+        var effective = CaseLifecycle.EffectiveRevision(revision.CaseResult, 1, current: null);
         return (new CaseRecord("c1", "s1", "e1", CaseLifecycle.AfterAnalysis(analysis, CaseStatus.Open), 1, effective, T0, T0), revision);
     }
 

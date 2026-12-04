@@ -6,7 +6,7 @@ namespace Aml.Core.Cases;
 public static class CaseJson
 {
     // Bumped on every schema change; the PoC database is then rebuilt, since old formats are never read.
-    public const int SchemaVersion = 13;
+    public const int SchemaVersion = 14;
 
     public static readonly JsonSerializerOptions Options = Create();
 

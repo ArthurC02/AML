@@ -35,14 +35,14 @@ One combined number was rejected: it would let a strong source condition push id
 |---|---|
 | evidence groups and their `strength` | identity items: points by group and level |
 | hit prerequisites (NAME, GENDER, NATIONALITY) | 0 points (the bank's rule: they carry no weight); all three EXACT is a precondition of the lower PROBABLE_MATCH threshold, as in row 4 |
-| `HardConflictGate`, validated rule (the five in [hard conflict gate](identity-adjudication.md#hard-conflict-gate)) | veto: NO_MATCH, outside the sum (the DOB conflict adds no item; under the stated-value veto the stated differences stay listed as their items) |
+| `HardConflictGate`, validated rule (the seven in [hard conflict gate](identity-adjudication.md#hard-conflict-gate)) | veto: NO_MATCH, outside the sum (the DOB conflict adds no item; under the stated-value veto the stated differences stay listed as their items) |
 | `HardConflictGate`, pending rule; `SOURCE_QUALITY_DOWNGRADE` | the band is REVIEW whatever the sum, listed with the rule's code and `SCORE_HELD_PENDING_VALIDATION`; no points are proposed, so it adds no item (as stage 3, which stops there) |
 | stage 3 row 1 (document conflict) | negative item; held like a pending hard rule |
 | a Profile DOB within two years, not equal (`DOB_AGREES_WITHIN_TOLERANCE`) | support item at the birth-year level |
 | stage 3 rows 2 to 6 | identity bands and review priority |
 | opposite genders: the Profile's own field is the `GENDER_CONFLICT` veto above (downgraded to REVIEW by HIGH or UNIQUE support, such as an agreeing document); a gender stated next to the name in a text blocks rows 3 and 4 | cap: no PROBABLE_MATCH (`SCORE_CAPPED_GENDER_CONFLICT`), for the stated gender and listed beside a downgraded `GENDER_CONFLICT` |
 | romanised names agree, Chinese-character names differ (`NATIVE_NAME_CONFLICT`, blocks rows 3 and 4) | negative item −15 from a pending signal and a cap at REVIEW (`SCORE_CAPPED_NATIVE_NAME_CONFLICT`), none with an agreeing document (row 2) |
-| a far birth date the Profile notes state: the review note `NOTES_BIRTH_DATE_CONFLICT`, which concludes nothing; beside HIGH or UNIQUE support it blocks the direct document match (row 2) | no item; a cap at REVIEW (`SCORE_CAPPED_NOTES_BIRTH_DATE_CONFLICT`) |
+| a far birth date the Profile notes state: the review note `NOTES_BIRTH_DATE_CONFLICT`, which concludes nothing; beside HIGH or UNIQUE support it blocks every automatic MATCH (row 2) | no item; a cap at REVIEW (`SCORE_CAPPED_NOTES_BIRTH_DATE_CONFLICT`) |
 | a Profile date of death before the customer's account opening (`DEATH_BEFORE_ACCOUNT_OPENING`, blocks rows 3 and 4) | no item; a cap at REVIEW (`SCORE_CAPPED_DEATH_BEFORE_ACCOUNT_OPENING`) |
 | a Profile full DOB exactly 11 years from the customer's on the same month and day (`DOB_CALENDAR_YEAR_PATTERN`, neutral, blocks the direct document match) | no item; a cap at REVIEW (`SCORE_CAPPED_DOB_CALENDAR_YEAR_PATTERN`) |
 | stated age, birth date, gender in a source | items at most MEDIUM, times the source's reliability; a difference is a negative item that never takes the pair below REVIEW (every value more than two years off: the veto above); a page birth date within two years (`PAGE_BIRTH_DATE_WITHIN_TOLERANCE`) is neutral, no item |
@@ -131,7 +131,7 @@ Each validated item is released as its own policy version; agreeing evidence in 
 
 **B′ is approved and in force.** It is the direct-evidence condition (`Core/Identity/DirectDocumentMatch`), not a score. After the hard-conflict gate, it gives MATCH only when
 
-- a list document agrees with the customer's in normalized number, document type and issuing country, the number a document number on both sides (`DocumentNumbers.ComparableKey`: not a placeholder, at least 4 characters, not one repeated character) and masked on neither (`DocumentNumbers.HasMask`) and type and country stated on both sides (a Taiwan type implies TW);
+- a list document agrees with the customer's in normalized number, document type and issuing country, the number a document number on both sides (`DocumentNumbers.ComparableKey`: not a placeholder, at least 4 characters, not one repeated character, and not masked: masking marks and a run of three or more X or O give no key) and type and country stated on both sides (a Taiwan type implies TW);
 - the name prerequisite holds: EXACT after the product's folding, or the same reading across romanisations (`ROMANIZATION_VARIANT`);
 - nothing stands against it: no hard conflict, validated or pending, and no `SOURCE_QUALITY_DOWNGRADE`; no evidence group with conflict status or direction; no `NATIVE_NAME_CONFLICT`; a Person record; no `MODEL_READ` person. An entity subject is not eligible. Nor any strong counter-evidence, read whatever the document's strength: `DEATH_BEFORE_ACCOUNT_OPENING`, `NOTES_BIRTH_DATE_CONFLICT`, `NEWS_BIRTH_DATE_DIFFERENCE`, `NEWS_GENDER_DIFFERENCE`, `AGE_DIFFERENCE_AT_REPORT`, `DOB_CALENDAR_YEAR_PATTERN` ([direct document match](identity-adjudication.md#direct-document-match)). The measured counts below hold with these checks.
 

@@ -17,7 +17,6 @@ CREATE INDEX ix_case_subject ON aml_case (subject_ref);
 CREATE TABLE case_analysis (
     case_id          TEXT    NOT NULL,
     revision         INTEGER NOT NULL,
-    execution_status TEXT    NOT NULL,
     case_result      TEXT    NOT NULL,
     result_json      TEXT    NOT NULL,
     explanation_json TEXT    NULL,
@@ -151,4 +150,4 @@ CREATE TABLE list_profile (
 );
 
 -- The format of this file; must equal CaseJson.SchemaVersion (checked at startup and by CaseStoreTests).
-PRAGMA user_version = 13;
+PRAGMA user_version = 14;

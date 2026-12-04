@@ -1,3 +1,4 @@
+using Aml.Core.Assessment;
 using Aml.Core.Cases;
 using Aml.Core.CaseState;
 using Aml.Core.Retrieval;
@@ -66,8 +67,8 @@ public sealed class RevisionTests : ServiceTestBase
     {
         var ct = TestContext.Current.CancellationToken;
         var c = await _cases.CreateAsync(new CaseRecord("case-p1b", "s", "e", CaseStatus.Open, 0, null, T0, T0), ct);
-        Assert.True(await _cases.AcceptAnalysisAsync(Failed(c.CaseId, 1), CaseStatus.Open, new Dictionary<string, string> { ["a"] = "first" }, ct));
-        Assert.False(await _cases.AcceptAnalysisAsync(Failed(c.CaseId, 1), CaseStatus.Open, new Dictionary<string, string> { ["a"] = "second" }, ct));
+        Assert.True(await _cases.AcceptAnalysisAsync(Partial(c.CaseId, 1), CaseStatus.Open, new Dictionary<string, string> { ["a"] = "first" }, ct));
+        Assert.False(await _cases.AcceptAnalysisAsync(Partial(c.CaseId, 1), CaseStatus.Open, new Dictionary<string, string> { ["a"] = "second" }, ct));
         Assert.Equal("first", (await _cases.LatestInputAsync(c.CaseId, ct))!["a"]);
     }
 
@@ -80,7 +81,7 @@ public sealed class RevisionTests : ServiceTestBase
             await conn.ExecuteAsync("CREATE TRIGGER fail_input BEFORE INSERT ON case_input BEGIN SELECT RAISE(ABORT, 'injected'); END;");
 
         await Assert.ThrowsAsync<SqliteException>(() =>
-            _cases.AcceptAnalysisAsync(Failed(c.CaseId, 1), CaseStatus.Open, new Dictionary<string, string> { ["a"] = "x" }, ct));
+            _cases.AcceptAnalysisAsync(Partial(c.CaseId, 1), CaseStatus.Open, new Dictionary<string, string> { ["a"] = "x" }, ct));
 
         Assert.Null(await _cases.GetAnalysisAsync(c.CaseId, 1, ct));
         Assert.Equal(0, (await _cases.GetAsync(c.CaseId, ct))!.CurrentRevision);
@@ -94,13 +95,13 @@ public sealed class RevisionTests : ServiceTestBase
     }
 
     [Fact]
-    public async Task Reanalysis_after_a_failed_revision_compares_with_the_effective_one()
+    public async Task Reanalysis_after_a_partial_revision_compares_with_the_effective_one()
     {
         var ct = TestContext.Current.CancellationToken;
         var files = CaseFiles();
         var input = TxtCaseReader.ReadFiles(files);
         var c = await _caseService.CreateAsync("subject-11", "event-11", input, ct, files);
-        Assert.True(await _cases.AcceptAnalysisAsync(Failed(c.CaseId, 2), CaseStatus.InReview, files, ct));
+        Assert.True(await _cases.AcceptAnalysisAsync(Partial(c.CaseId, 2), CaseStatus.InReview, files, ct));
 
         var after = await _caseService.ReanalyzeAsync(c.CaseId, input, ct, files);
 
@@ -110,12 +111,12 @@ public sealed class RevisionTests : ServiceTestBase
     }
 
     [Fact]
-    public async Task Reanalysis_when_the_only_previous_revision_failed_does_not_throw()
+    public async Task Reanalysis_when_the_only_previous_revision_is_partial_does_not_throw()
     {
         var ct = TestContext.Current.CancellationToken;
         var files = CaseFiles();
         var c = await _cases.CreateAsync(new CaseRecord("case-p7", "s", "e", CaseStatus.Open, 0, null, T0, T0), ct);
-        Assert.True(await _cases.AcceptAnalysisAsync(Failed(c.CaseId, 1), CaseStatus.Open, files, ct));
+        Assert.True(await _cases.AcceptAnalysisAsync(Partial(c.CaseId, 1), CaseStatus.Open, files, ct));
 
         var after = await _caseService.ReanalyzeAsync(c.CaseId, TxtCaseReader.ReadFiles(files), ct, files);
         Assert.Equal(2, after!.CurrentRevision);
@@ -134,7 +135,7 @@ public sealed class RevisionTests : ServiceTestBase
         Assert.Equal((2, 1), (after!.CurrentRevision, after.EffectiveRevision));
         var stored = (await _cases.GetAsync(c.CaseId, ct))!;
         Assert.Equal((2, 1), (stored.CurrentRevision, stored.EffectiveRevision));
-        Assert.Equal(ExecutionStatus.Partial, (await _cases.GetAnalysisAsync(c.CaseId, 2, ct))!.ExecutionStatus);
+        Assert.Equal(ScreeningAssessment.NotEvaluated, (await _cases.GetAnalysisAsync(c.CaseId, 2, ct))!.CaseResult);
     }
 
     [Fact]

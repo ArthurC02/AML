@@ -69,7 +69,6 @@ public sealed record HitSummary(
 public sealed record RevisionLine(
     [property: Description("revision 編號")] int Revision,
     [property: Description("分析時間")] DateTimeOffset CreatedAt,
-    [property: Description("執行狀態")] ExecutionStatus ExecutionStatus,
     [property: Description("案件層級結果")] ScreeningAssessment CaseResult,
     [property: Description("是否為生效 revision")] bool Effective,
     [property: Description("與前一個生效 revision 的變更數；第一次分析或沒有解釋的 revision 為 null")] int? Changes);

@@ -5,7 +5,10 @@ product**; nothing here changes a Case. This document holds the design being tes
 established, and what is still open. The rules in force are in
 [identity adjudication](../feature/identity-adjudication.md); the points measured so far in
 [scoring rule](../feature/scoring-rule.md). The tool is `tools/Aml.MatchEval`
-([README](../../tools/Aml.MatchEval/README.md)); every number below is reproduced by a command named there.
+([README](../../tools/Aml.MatchEval/README.md)). The match-weight training rounds ([FS-SYNTHETIC-1](../../tools/Aml.MatchEval/FS-SYNTHETIC-1.md),
+[FS-SYNTHETIC-2](../../tools/Aml.MatchEval/FS-SYNTHETIC-2.md)) reproduce with today's commands named there; the
+earlier experiments, whose reports are linked at Git revision `8285036`, reproduce only at that revision, as the
+README says.
 
 ## The unit is the Case
 
@@ -551,9 +554,8 @@ Handoff 110, built by an Opus writer in place of `aml-codex` and reproduced by t
 generated Cases now carry a gender, an age or a birth date stated in attached news and birth years and dated acts
 in Profile notes, written for the Profile's own person at stated rates, with three settings of the error rate
 (0.5 %, 2 %, 5 %); over 99 % of the news sentences and 94 % of the notes birth years are read back by the product.
-The notes read-back was counted by the gate's conclusion (`NOTES_BIRTH_DATE_CONFLICT` as a hard conflict), which the
-rule no longer gives since 2026-12-04, so that count cannot be reproduced as written until the tool counts the review
-note instead.
+The notes read-back is counted by the review note's reason code (`NOTES_BIRTH_DATE_CONFLICT` among the pair's
+codes) and reproduces with the same command; the trained parameter set is unchanged by that count.
 
 - 12 of 46 levels get a weight; the five new ones are the stated levels (an age agreeing +3.6 bits, differing
   −3.7; a birth date differing −3.3; a gender agreeing +0.6, differing −2.3).

@@ -140,7 +140,7 @@ internal static partial class CasesEndpoints
         cases.MapGet("/{caseId}/revisions", async Task<Results<JsonHttpResult<IReadOnlyList<RevisionLine>>, NotFound>> (string caseId, CaseService service, CancellationToken ct) =>
             await service.GetRevisionsAsync(caseId, ct) is { } list ? View(list) : TypedResults.NotFound())
         .Produces<IReadOnlyList<RevisionLine>>()
-        .WithSummary("Every analysis revision: time, execution status, result, whether it is effective and how many changes it made")
+        .WithSummary("Every analysis revision: time, result, whether it is effective and how many changes it made")
         .WithDescription("The analysis history of a Case and which revision is effective.")
         .WithName("listRevisions")
         .WithTags(Tags.Cases);

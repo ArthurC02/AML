@@ -1,3 +1,4 @@
+using Aml.Core.Assessment;
 using Aml.Core.Cases;
 using Aml.Core.Retrieval;
 using Aml.Core.Shared;
@@ -32,7 +33,7 @@ public class ListSearchAnalysisTests
         Assert.Equal([("DJ:1", 2), ("DJ:2", 0)], a.Hits.Select(h => (h.Profile.ProfileKey, h.CandidateRows)));
         Assert.Equal(["DJ:3"], a.NotEvaluatedProfiles);
         Assert.Equal(input.Retrieved!.Candidates, a.Retrieved);
-        Assert.Equal(ExecutionStatus.Partial, CaseLifecycle.Execution(a));
+        Assert.Equal(ScreeningAssessment.NotEvaluated, CaseLifecycle.Aggregate(a));
     }
 
     [Fact]

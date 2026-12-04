@@ -50,12 +50,12 @@ Each candidate row carries four source flags: PEP, 黑名單 (blacklist), 負面
   - an active wanted list gives OFFICIAL_WANTED_LIST;
   - any other official-list entry or category gives OTHER_OFFICIAL_LIST;
   - if they do not decide it, the type is UNKNOWN with `BLACKLIST_TYPE_UNDECIDED` and goes to review.
-- 黑名單 `NO` → NOT_HIT, except that it never clears a Sanction category: that SANCTION condition is UNKNOWN with `FLAG_CATEGORY_CONFLICT`.
-- `Is RCA? = YES` → RCA HIT with `IS_RCA_FLAG`, whatever the other flags or the category say.
+- 黑名單 `NO` → NOT_HIT, except that it never clears a Sanction category: that SANCTION condition is UNKNOWN with `FLAG_CATEGORY_CONFLICT`. When nothing decides the type, the NOT_HIT condition has type UNKNOWN (basis FLAG). An active wanted-list entry makes it an OFFICIAL_WANTED_LIST condition that is NOT_HIT and still carries the legal stage WANTED.
+- `Is RCA? = YES` → RCA HIT, whatever the other flags say: with `IS_RCA_FLAG` (basis FLAG) when no RCA category is mapped; with an RCA category the category's HIT stands (basis CATEGORY_MAPPING) and `IS_RCA_FLAG` is not added.
 - `Is RCA? = NO` never clears an RCA category: that RCA condition is UNKNOWN with `FLAG_CATEGORY_CONFLICT`. Without an RCA category it adds nothing.
 - Otherwise a flag that contradicts the category wins. The flag is never overwritten, and the conflict is recorded: when any of the PEP, 黑名單 or 負面新聞 flags has a value and a mapped category is left without a HIT condition, every condition of the Profile carries `FLAG_CATEGORY_CONFLICT`.
 
-The flags are read per candidate row (`SourceValues.Flag`, [source flags](extraction-and-normalization.md#source-flags)) and merged per Profile: YES wins over UNPARSEABLE, which wins over NO. UNPARSEABLE gives an UNKNOWN condition with `FLAG_UNPARSEABLE`. `Is RCA?` is not one of the three list flags (PEP, 黑名單, 負面新聞).
+The flags are read per candidate row (`SourceValues.Flag`, [source flags](extraction-and-normalization.md#source-flags)) and merged per Profile: YES wins over UNPARSEABLE, which wins over NO. UNPARSEABLE gives an UNKNOWN condition with `FLAG_UNPARSEABLE`. `Is RCA?` is not one of the three list flags (PEP, 黑名單, 負面新聞): an unparseable `Is RCA?` adds nothing, no RCA condition of its own and no `FLAG_UNPARSEABLE`, and an RCA category keeps its HIT.
 
 The column order is assumed until the bank confirms it ([open questions](../plan/open-questions.md#data-and-source)): … 理由, Is RCA?, Name Property, PEP, 黑名單, 負面新聞. The samples stop at Is RCA?, so their PEP, 黑名單 and 負面新聞 flags are MISSING and the category mapping below applies.
 
@@ -111,6 +111,7 @@ AML relevance is read from the page's text as for attached news; risk categories
 | `STAGE_READERS_DISAGREE` | the readers that answered read different stages; a reviewer reads the stage in the news ([three readers](#three-readers)) |
 | `STAGE_READER_NO_ANSWER` | the missing-answer indicator: a configured stage model's answer is missing; stage UNKNOWN without a basis ([three readers](#three-readers)) |
 | `STAGE_NEWS_ITEMS_DIFFER` | the Profile's news items read different stages; stage UNKNOWN without a basis ([several news items](#several-news-items)) |
+| `STAGE_SECOND_LOOK_CONFIRMED` | the second look confirmed the stage the two stage models agreed on against the rules ([three readers](#three-readers)) |
 
 ## Risk categories
 
@@ -141,7 +142,6 @@ THEFT
 EXTORTION
 COUNTERFEITING
 SEXUAL_OFFENCE
-OTHER
 ```
 
 A source Profile can carry multiple categories. MARKET_ABUSE through SEXUAL_OFFENCE are given only to offences read by the [news digest](#news-digest). They follow the FATF designated categories of offences and the predicate offences of 洗錢防制法 第 3 條, and no source condition reads them.
@@ -159,19 +159,9 @@ The [list-type determination](#list-type-determination) decides whether a Profil
 - UNKNOWN with `FLAG_CATEGORY_CONFLICT` when the category is Sanction but 黑名單 = NO: the flag never clears a Sanction category.
 - NOT_HIT only when 黑名單 = NO and the Profile has no Sanction category.
 
-A generic `Active` Profile status is not automatically an active sanction measure. The Sanction source model preserves:
+A generic `Active` Profile status is not automatically an active sanction measure. The status is set by `SourceConditions.Sanction`, inside `SourceConditions.Shape`, from the Profile's official-list entry (`OfficialListEntry`), which holds the issuing authority, the list name, its status and the alleged offence. The condition (`SourceCondition`) carries the list name as `program` and the authority as `jurisdiction`. Not built: a list or measure identifier, the subject type, effective dates, addition, change, removal and expiry facts, the source version and evidence of the measure, `effectiveStatus` and `evidenceRefs`.
 
-- issuing authority and jurisdiction;
-- sanctions program;
-- list or measure identifier;
-- subject type: person, organization, vessel or other;
-- status and effective dates;
-- addition, change, removal and expiry facts;
-- source version and evidence.
-
-The SanctionPolicy output shape also names `effectiveStatus` (UNKNOWN) and `evidenceRefs`; the record does not carry them yet.
-
-### PepPolicy
+### PEP and RCA condition
 
 PEP status is not a criminal finding. Identity, PEP classification and later customer-risk treatment stay separate.
 
@@ -183,13 +173,13 @@ The policy maps only approved source fields and values. SIP, Financial Crime, RC
 - `Is RCA? = NO` never clears an RCA category (UNKNOWN with `FLAG_CATEGORY_CONFLICT`);
 - a bank-internal list, an internal PEP list included, is unmapped until the export marks it ([category mapping](#category-mapping)).
 
-The condition (`type` PEP or RCA) carries `pepType`. It is read from the PEP or RCA category's subcategory text, a heuristic until GC-04 validates the approved PEP role and relationship fields:
+The condition (`type` PEP or RCA) carries `pepType` (`PepScope.PepType`). It is read from the PEP or RCA category's subcategory text, a heuristic until GC-04 validates the approved PEP role and relationship fields:
 
 | pepType | When |
 |---|---|
 | `PEP_FAMILY` | the subcategory names a family relation (Family, Relative, Spouse, Child, Parent, Sibling) and no relation outside the [statutory scope](#rca-relationship-scope) |
 | `PEP_CLOSE_ASSOCIATE` | the subcategory names an associate |
-| `RCA_UNCONFIRMED` | any other RCA condition |
+| `RCA_UNCONFIRMED` | any other RCA condition, a family relation outside the statutory scope included |
 | `FORMER_PEP` | a PEP condition on a [former PEP](#former-pep) |
 | none | a current PEP's own Profile; the conceptual category `PEP_SELF` is not assigned |
 
@@ -220,19 +210,19 @@ Being a former PEP does not change the condition status. The remaining influence
 
 認定標準 Article 6 limits PEP family members to first-degree relatives by blood or marriage, siblings, a spouse or cohabiting partner, and the spouse's siblings.
 
-A PEP or RCA subcategory naming a relation beyond that gives the PEP and RCA conditions reason code `RCA_OUTSIDE_STATUTORY_SCOPE` and no `PEP_FAMILY` type. Such relations: cousin, uncle, aunt, nephew, niece, grandparent or grandchild, and the Chinese terms 堂/表 relatives, 叔, 伯父, 伯母, 姑, 舅, 姨, 姪, 甥, 祖父母, 孫, matched inside longer text (舅母, 堂叔, 姑婆 …). The forms that name, or can name, the spouse's sibling (小叔, 小姑, 大姑, 小舅, 大舅, 小姨, 大姨, so also 小舅子, 大姨子 …) are removed from the subcategory text first, unless 媽, 母, 父, 丈, 公 or 婆 follows (大舅媽, 大姑丈 stay flagged): 認定標準第 6 條 covers the spouse's siblings, and a form that can also name a parent's sibling (大舅, 大姑) is not judged out of scope. Any other out-of-scope term in the same text still flags it.
+A PEP or RCA subcategory naming a relation beyond that gives the PEP and RCA conditions reason code `RCA_OUTSIDE_STATUTORY_SCOPE` and no `PEP_FAMILY` type. Such relations: cousin, uncle, aunt, nephew, niece, grandparent or grandchild, and the Chinese terms for 堂/表 relatives (堂兄, 堂弟, 堂姊, 堂姐, 堂妹, 堂哥, 堂嫂, 堂伯, 表兄, 表弟, 表姊, 表姐, 表妹, 表哥, 表嫂, 表伯, 表親; 堂 or 表 alone is not read, since 代表 holds it), 叔, 伯父, 伯母, 姑, 舅, 姨, 姪, 甥, 祖父母, 孫, matched inside longer text (舅母, 堂叔, 姑婆 …). The forms that name, or can name, the spouse's sibling (小叔, 小姑, 大姑, 小舅, 大舅, 小姨, 大姨, so also 小舅子, 大姨子 …) are removed from the subcategory text first, unless 媽, 母, 父, 丈, 公 or 婆 follows (大舅媽, 大姑丈 stay flagged): 認定標準第 6 條 covers the spouse's siblings, and a form that can also name a parent's sibling (大舅, 大姑) is not judged out of scope. Any other out-of-scope term in the same text still flags it.
 
 - The condition status is unchanged; whether the relationship still warrants treatment is the reviewer's call.
 - An unnamed "Family Member" or "Relative" is not judged.
 - The relation words are a heuristic until approved relationship fields are validated by GC-04.
 
-### OfficialListPolicy
+### Official list condition
 
-Reads authority, list type, list status, decision number/date and alleged offence from approved fields. An official list whose approved fields state an active wanted or arrest list becomes `OFFICIAL_WANTED_LIST` with `legalStage: WANTED` (GC-03); any other official list stays `OTHER_OFFICIAL_LIST`.
+`SourceConditions.Shape` reads the Profile's official-list entry (authority, list name, status, alleged offence; a decision number or date is not read). An entry whose status is `Active` and whose list name holds `Wanted` (any case) or 通緝 becomes `OFFICIAL_WANTED_LIST` with `legalStage: WANTED` and basis `STAGE_OFFICIAL_WANTED_LIST` (GC-03); any other official list stays `OTHER_OFFICIAL_LIST`.
 
-### AdverseInformationPolicy
+### AML relevance of adverse news
 
-Reads approved source classifications and keywords. `Financial Crime` does not automatically mean `Fraud`.
+`PredicateOffences.Relevance` reads approved source classifications and keywords. `Financial Crime` does not automatically mean `Fraud`.
 
 Sets `amlRelevance` to `UNCERTAIN` (the default), or to `UNRELATED`, which drives [Article 22 ②](#article-22-2-adverse-news-unrelated-to-mltfpf). RELATED is never extracted: it is the reviewer's judgement (GC-02 and GC-11 stay UNCERTAIN). UNRELATED is a keyword heuristic on controlled conduct lists, pending an approved extraction validated by a Golden Case. It requires all of:
 
@@ -249,8 +239,8 @@ The serious-consequence markers (致死, 致人於死, 致重傷, 逃逸, hit-an
 
 - Sanction, PEP and RCA pairs use the [combination matrix](pipeline-api-and-batch.md#combination-matrix) as any other list type does; nothing holds them for human review by their list type.
 - A Sanction pair that stays in REVIEW (identity REVIEW or PROBABLE_MATCH) has review priority High whenever its Sanction condition is HIT or UNKNOWN; a NOT_HIT Sanction condition does not raise it.
-- A wrong automatic NO_MATCH on a sanctioned person is the most expensive error the system can make ([decisions: identity and identification](../decisions.md#identity-and-identification)). NO_MATCH comes only from the validated [hard conflicts](identity-adjudication.md#hard-conflict-gate), with the gate's downgrades.
-- Not yet shown: GC-05 (Sanction acceptance) and GC-04 (PEP acceptance) are not validated, so a NO_HIT on these list types rests on the hard-conflict rules alone. What the rules are not checked on is [open](../plan/open-questions.md#identity-policy).
+- A wrong automatic NO_MATCH on a sanctioned person is the most expensive error the system can make ([decisions: identity and identification](../decisions.md#identity-and-identification)). NO_MATCH comes only from the validated [hard conflicts](identity-adjudication.md#hard-conflict-gate), with the gate's downgrades, and from the guarded [match weight](identity-adjudication.md#calibration-weight) once its parameter set has a lower threshold (the embedded set has none).
+- Not yet shown: GC-05 (Sanction acceptance) and GC-04 (PEP acceptance) are not validated, so a NO_HIT on these list types rests on the hard-conflict rules alone (and, with a lower threshold, on the match weight's guards). What the rules are not checked on is [open](../plan/open-questions.md#identity-policy).
 - A foreign PEP hit on a non-Taiwanese subject may receive the [Article 22 ① presumption](#article-22-1-foreign-pep-presumption); the identity decision is unchanged.
 - The pending checks a PEP or RCA condition triggers are listed under [verification records](#verification-records).
 
@@ -303,18 +293,19 @@ Both readings are decision lists: a text read once into a context value, then an
 |---|---|
 | `STAGE_ORDER_UNDER_HEADING` | a sentence of the order, under its heading, whose subject is the person (CONVICTED or ACQUITTED) |
 | `STAGE_RELEASE_WHOLE_TEXT` | a release whose order says nothing of the person, read whole in the order's form |
-| `STAGE_PROCEEDS_CONFISCATED` | the order confiscates the person's proceeds of crime (CONVICTED) |
+| `STAGE_PROCEEDS_CONFISCATED` | a court's release whose order, under its heading, confiscates the person's proceeds of crime (CONVICTED); not read in a judgment |
 | `STAGE_SENTENCED_BY_ROW_NUMBER` | a sentence of the order covering the person's row number (CONVICTED) |
 | `STAGE_KEYWORD` | a stage keyword in a clause of a report, the last in the clause |
 | `STAGE_UNDER_INVESTIGATION` | 偵辦 / 調查 with the person under suspicion, or in a text that never writes their name, and no stage read (ALLEGED) |
 | `STAGE_OFFICIAL_WANTED_LIST` | not news: an active official wanted list (WANTED) |
 | `STAGE_VOTE_UNANIMOUS`, `STAGE_VOTE_MAJORITY`, `STAGE_VOTE_SPLIT` | not a rule: the vote of the rules and the two stage models ([three readers](#three-readers)) |
+| `STAGE_SECOND_LOOK_CONFIRMED` | not a rule: when the two stage models agree against the rules, the second look confirmed the models' stage in the text ([three readers](#three-readers)) |
 
 **A new form**, of a ruling or of a report, is one of four changes, in rising cost: a word of the glossary, a pattern of an existing rule, a guard, or a new rule with its place in its list and its code in `StageBasis` and the catalog. Each comes with rows of the `legal_stage_from_news` theory (a new rule also with one of `legal_stage_basis_from_news`), counter-examples included, and is measured on the labelled sets before and after.
 
 **A judgment's order.**
 
-- When the text has a 主文 line, the lines from it to the 事實 / 理由 heading are the order. A numbered heading (一、犯罪事實) ends the order too; without any heading 40 lines are read at most.
+- When the text has a 主文 line, the lines from it to the 事實 / 理由 heading are the order. A numbered heading (一、犯罪事實) ends the order too; the order is read for 40 lines at most, heading or not (a court's release under its heading: 400).
 - What the order says of the Profile person is the stage: a sentence (處有期徒刑, 拘役, 罰金, 無期徒刑, 死刑, 免刑) in any part is CONVICTED, else 無罪 is ACQUITTED.
 - Only a sentence where the person is the subject counts: from the clause their name opens (alone or in a list of names: 林美玲、王大明均無罪) to the end of that sentence. So these are never theirs:
   - a co-defendant's sentence or acquittal in a sentence of its own (林美玲處有期徒刑一年。王大明無罪。);
@@ -587,7 +578,7 @@ Each hit with attached news carries a `newsDigest` in its explanation ([decision
 - **Summary.** The lines are:
   1. the report (publisher, date, title)
   2. the people with their roles
-  3. one line per person listing their events, one per event type and certainty (a person past the people cap included), in date order when every one is dated, else as reported. Each is written as date (resolved when it can be), agency, event, then offences, amount, penalty, requested penalty, finality and a source other than the report itself. Non-stated events are marked, and a request reads 聲請…（尚未裁定）
+  3. one line per person listing their events, one per event type and certainty and at most 8 (a person past the people cap included), in date order when every one is dated, else as reported. Each is written as date (resolved when it can be), agency, event, then offences, amount, penalty, requested penalty, finality and a source other than the report itself. Non-stated events are marked, and a request reads 聲請…（尚未裁定）
   4. a last line for events with no person, or 「報導中未讀到偵查、起訴、判決等事件」 when there are none
   The report line and every event line cite the news source `[S#]`. Every phrase is a slot of a cited sentence; nothing is reworded or added.
 - **Limits** (known, kept on the safe side of reading less):
@@ -701,9 +692,9 @@ Article 22 covers message scanning (AML SWIFT/RTGS) and name screening of indivi
 |---|---|
 | Individual initial check: name, nationality, DOB | NAME, NATIONALITY, DATE_OF_BIRTH groups; all three always compared |
 | Legal person / group initial check: name and responsible person's name | non-person Profile; REVIEW in Phase 1 ([system overview](system-overview.md#excluded-for-phase-1)); never compared with a natural person's nationality and DOB |
-| On list: every item the same | identity MATCH ([scoring rule](scoring-rule.md)); the advice rows for MATCH are not active yet, so the pair gets no recommendation ([default](#default)) |
+| On list: every item the same | identity MATCH ([decision policy](identity-adjudication.md#decision-policy): direct document match, direct name and birth match, or the guarded match weight); the advice rows for MATCH are not active yet, so the pair gets no recommendation ([default](#default)) |
 | On list: non-Taiwanese subject hits a foreign PEP and data is insufficient | rule ① |
-| Not on list: every item different | identity NO_MATCH ([hard conflicts](identity-adjudication.md#hard-conflict-gate)), otherwise REVIEW |
+| Not on list: every item different | identity NO_MATCH ([hard conflicts](identity-adjudication.md#hard-conflict-gate), or the guarded [match weight](identity-adjudication.md#calibration-weight) once it has a lower threshold), otherwise REVIEW |
 | Not on list: adverse news unrelated to ML/TF/PF | rule ② |
 | Cannot be determined | rule ③ |
 
@@ -745,7 +736,7 @@ Preconditions, all required:
 #### Article 22-2: adverse news unrelated to ML/TF/PF
 
 - `amlRelevance` on an `ADVERSE_MEDIA` condition is `RELATED | UNRELATED | UNCERTAIN`, judged from the concrete conduct and jurisdiction, never from offence keywords alone. A predicate offence counts as RELATED even if the source does not mention money laundering.
-- The system extracts only UNCERTAIN (the default) and UNRELATED, by the heuristic of the [AdverseInformationPolicy](#adverseinformationpolicy).
+- The system extracts only UNCERTAIN (the default) and UNRELATED, by the heuristic of [AML relevance of adverse news](#aml-relevance-of-adverse-news).
 - UNRELATED sets aside that `ADVERSE_MEDIA` condition only, reason code `ART22_ADVERSE_UNRELATED`. If every other condition is NOT_HIT, the recommendation is NOT_ON_LIST; PEP, Sanction or other conditions on the same Profile still apply. This per-condition handling is implemented and pending business approval ([open question](../plan/open-questions.md#article-22)).
 - The relevance judgement says nothing about identity.
 - ② is exercised by [AUG-02-13](../plan/poc-delivery-plan.md#augmented-cases); GC-10 is in the validation backlog.
@@ -771,7 +762,7 @@ Verification records describe checks that confirm or weaken identity, plus the f
 | `FORMER_PEP_INFLUENCE` | PEP condition HIT or UNKNOWN on a [former PEP](#former-pep)'s own Profile, or RCA condition HIT or UNKNOWN whose subcategory marks the PEP as former | risk-based assessment of remaining influence (認定標準 Articles 5 and 8); no fixed period |
 | `REGION_RELEVANCE` | ADVERSE_MEDIA condition HIT or UNKNOWN | RELEVANT / NOT_RELEVANT / UNDETERMINED / NOT_APPLICABLE |
 | `IDENTITY_CHECK` | PEP condition HIT, no RCA condition, Profile has no date of birth (a check against a published birth year or age) | CONSISTENT / INCONSISTENT / UNCONFIRMED / NOT_APPLICABLE |
-| `JUDGMENT_PARTY_IDENTITY` | natural-person Profile with attached news or an ADVERSE_MEDIA condition | ESTABLISHED / NOT_ESTABLISHED / UNCONFIRMED / NOT_MENTIONED / NOT_APPLICABLE |
+| `JUDGMENT_PARTY_IDENTITY` | Person record with attached news, or with an ADVERSE_MEDIA condition HIT or UNKNOWN | ESTABLISHED / NOT_ESTABLISHED / UNCONFIRMED / NOT_MENTIONED / NOT_APPLICABLE |
 | `OTHER` | any other check actually performed | VERIFIED / UNCONFIRMED / NOT_APPLICABLE |
 
 A check that is not triggered is not listed; an unmapped list type leaves the trigger open. A performed check is reported with method, date, source, findings, attribution, comparison and reasoning, under these rules:

@@ -1,5 +1,5 @@
 {
-  "$id": "aml:CaseDetail:v13",
+  "$id": "aml:CaseDetail:v14",
   "type": [
     "object",
     "null"
@@ -85,16 +85,6 @@
             "integer"
           ],
           "pattern": "^-?(?:0|[1-9]\\d*)$"
-        },
-        "executionStatus": {
-          "description": "執行狀態；PARTIAL 不會成為生效 revision",
-          "enum": [
-            "PENDING",
-            "RUNNING",
-            "COMPLETED",
-            "PARTIAL",
-            "FAILED"
-          ]
         },
         "caseResult": {
           "description": "案件層級結果",
@@ -2985,7 +2975,6 @@
       "required": [
         "caseId",
         "revision",
-        "executionStatus",
         "caseResult",
         "result",
         "createdAt"

@@ -400,7 +400,7 @@ public static class IdentityDecisionPolicy
         var oppositeGenders = e.GetValueOrDefault(EvidenceGroup.StatedGender)?.Status == ComparisonStatus.Conflict;
         // Chinese-character names that differ under agreeing romanised names rule out rows 3 and 4 as a stated gender does.
         // So does a death before the account was opened. (A far birth date the Profile notes state rules out no row: it is a
-        // review note that blocks only the direct document match.)
+        // review note that blocks only the automatic MATCH: both direct matches and the match weight's.)
         var recordedConflict = NativeNames.In(e.GetValueOrDefault(EvidenceGroup.Name)) || deathFirst;
         if (!oppositeGenders && !recordedConflict && supports.Any(v => v.Strength == Strength.High) && supports.Length >= IdentityParameters.StrongSupportMinimumCount)
             return (Stage3Rows.StrongSupport, IdentityDecision.ProbableMatch, ReasonCodes.StrongSupportCombination);

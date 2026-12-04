@@ -47,6 +47,6 @@ public abstract class ServiceTestBase : IDisposable
     protected BatchService Batch(BatchOptions? options = null) =>
         new(_jobs, _caseService, TxtCaseReader.ReadFiles, options ?? new BatchOptions(), TimeProvider.System, _listService);
 
-    protected static AnalysisRecord Failed(string caseId, int revision) =>
-        new(caseId, revision, ExecutionStatus.Failed, ScreeningAssessment.NotEvaluated, new CaseAnalysis([], [], []), null, null, null, T0);
+    protected static AnalysisRecord Partial(string caseId, int revision) =>
+        new(caseId, revision, ScreeningAssessment.NotEvaluated, new CaseAnalysis([], [], []), null, null, null, T0);
 }

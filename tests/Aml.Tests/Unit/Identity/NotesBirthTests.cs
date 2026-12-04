@@ -206,6 +206,139 @@ public class NotesBirthTests
     }
 
     [Theory]
+    [InlineData("Profile: Record updated\nChang Wen-hua was born in 1950.")] // a new line before the birth sentence ends the sentence before it
+    [InlineData("Profile: Chang Wen-hua was born\nin 1950.")]                // a wrapped birth sentence is one sentence
+    [InlineData("Profile: Previous entry\nChang Wen-hua was born\nin 1950.")] // a new line, then a wrapped one: each break read its own way
+    [InlineData("Profile: Chang\tWen-hua was born in 1950.")]                // a tab between the name's tokens is a space
+    [InlineData("Profile: Chang　Wen-hua was born in 1950.")]            // so is an ideographic space
+    [InlineData("Profile: Chang  Wen-hua was born in 1950.")]      // and a run of no-break spaces
+    // The accepted cost of the generous reading: a new line may also split an appositive from its subject, so the father's
+    // birth date is read as the person's. It only holds the pair from an automatic MATCH.
+    [InlineData("Profile: His father,\nChang Wen-hua, was born in 1950.")]
+    // A statement that opens a line, wraps and ends at a line break without a full stop, before the next statement.
+    [InlineData("Profile: His father was a teacher\nChang Wen-hua was born\nin 1950\nHis mother was a nurse.")]
+    [InlineData("Profile: 前文。Chang Wen-hua was born in 1950。")]          // CJK punctuation ends an English sentence
+    [InlineData("Profile: Record updated\r\nChang Wen-hua was born in 1950.")] // CRLF line ends are line breaks
+    [InlineData("Profile: Previous entry\vChang Wen-hua was born in 1950.")]  // so is a vertical tab inside a line
+    [InlineData("Profile: Chang Wen-hua was born in 19{2060}50.")]            // a word joiner (U+2060) occupies no space: still 1950
+    [InlineData("Profile: Chang Wen{2060}-hua was born in 1950.")]            // nor inside the name
+    [InlineData("Profile: Chang Wen-hua was born in 19{E0020}50.")]           // nor a format character outside the BMP (a tag space)
+    public void A_line_break_in_a_txt_export_is_read_both_ways_for_the_birth(string notes)
+    {
+        var r = DecideWithId(TxtProfile(Chars(notes)));
+        Assert.Equal((IdentityDecision.ProbableMatch, (string?)null), (r.Decision, r.HardConflict));
+        Assert.Equal([ReasonCodes.UniqueIdentifierAgreement, ReasonCodes.NotesBirthDateConflict], r.ReasonCodes);
+    }
+
+    [Theory]
+    // {XXXX} stands for the character U+XXXX, so the invisible ones can be read here.
+    [InlineData("a {200B} b", "a b")]                        // a zero-width space inside a run of spaces: still one space
+    [InlineData("張{200B}文華", "張文華")]                    // between two CJK characters it joins them, as written
+    [InlineData("Ch{200B}ang", "Chang")]                      // and between two Latin letters
+    [InlineData("Cafe{0301} 葛{FE00}", "Cafe{0301} 葛{FE00}")] // a combining mark and a variation selector (Mn) survive
+    [InlineData("{FEFF}a{00AD}b{200E}", "ab")]                // a BOM, a soft hyphen and a bidi mark are deleted
+    [InlineData("a{2028}b{2029}c{000C}d{0085}e{000B}f", "a\nb\nc\nd\ne\nf")] // the other line separators are line breaks
+    [InlineData("19{E0020}50", "1950")]                       // a format character outside the BMP is deleted too
+    [InlineData("{20000} 葛{E0100}", "{20000} 葛{E0100}")]     // a supplementary ideograph and variation selector (Mn) survive whole
+    public void Characters_that_occupy_no_space_are_deleted_from_the_notes(string text, string compact) =>
+        Assert.Equal(Chars(compact), TxtCaseReader.CompactNotes(Chars(text)));
+
+    // {XXXX} or {XXXXX} stands for the character at that code point.
+    private static string Chars(string s) =>
+        System.Text.RegularExpressions.Regex.Replace(s, "\\{([0-9A-F]{4,5})\\}", m => char.ConvertFromUtf32(Convert.ToInt32(m.Groups[1].Value, 16)));
+
+    [Fact]
+    public void Padding_inside_a_statement_costs_nothing_against_the_look_ahead()
+    {
+        // The reader makes the 280 spaces one, so the date stays within the look-ahead of the line start.
+        var r = DecideWithId(TxtProfile("Profile: Prior entry\nChang Wen-hua" + new string(' ', 280) + "was born\nin 1950."));
+        Assert.Equal([ReasonCodes.UniqueIdentifierAgreement, ReasonCodes.NotesBirthDateConflict], r.ReasonCodes);
+    }
+
+    [Fact]
+    public void An_invalid_date_is_never_read_as_a_year_at_the_look_ahead_bound()
+    {
+        // 31 February is no date; padded so that a 300-character window from the line start would end right after 1950.
+        const string lead = "Chang Wen-hua was born in ";
+        var r = DecideWithId(TxtProfile("Profile: Prior\n" + lead + new string(' ', 296 - lead.Length) + "1950-02-31."));
+        Assert.Equal((IdentityDecision.Match, (string?)null), (r.Decision, r.HardConflict));
+    }
+
+    [Theory]
+    // With a break before the name the statement opens a line, so it must block; none may conclude NO_MATCH.
+    [InlineData(new[] { "Previous entry", "Chang", "Wen-hua", "was", "born", "in", "1950." }, 0, 32)]
+    [InlineData(new[] { "Prior entry", "Second entry", "Chang", "Wen-hua", "was", "born", "on", "12", "March", "1950." }, 1, 256)]
+    public void Every_layout_of_a_birth_statement_on_a_new_line_is_read(string[] words, int beforeName, int expected)
+    {
+        // Every placement of a space or a line break at the boundaries between the blocks.
+        var (blocked, noMatch) = (0, 0);
+        for (var mask = 0; mask < 1 << (words.Length - 1); mask++)
+        {
+            var text = words[0];
+            for (var b = 0; b < words.Length - 1; b++) text += (((mask >> b) & 1) == 1 ? "\n" : " ") + words[b + 1];
+            var r = DecideWithId(TxtProfile("Profile: " + text));
+            if (((mask >> beforeName) & 1) == 1 && r.Decision == IdentityDecision.ProbableMatch
+                && r.ReasonCodes.SequenceEqual([ReasonCodes.UniqueIdentifierAgreement, ReasonCodes.NotesBirthDateConflict]))
+                blocked++;
+            if (r.Decision == IdentityDecision.NoMatch) noMatch++;
+        }
+        Assert.Equal((expected, 0), (blocked, noMatch));
+    }
+
+    [Fact]
+    public void Blank_lines_and_padding_do_not_count_against_the_notes_cap()
+    {
+        // 30,000 characters of text and about 10,000 of padding inside the lines (spaces, tabs, ideographic spaces) and blank
+        // lines: the stored notes hold the text, uncut.
+        var half = string.Concat(Enumerable.Repeat("Sample text. ", 11)) + "Sample";
+        var line = half + new string(' ', 33) + new string('\t', 33) + new string('　', 33) + half;
+        var padded = string.Join("\n\n", Enumerable.Repeat(line, 101));
+        Assert.InRange(padded.Length, 40_000, 41_000);
+        var p = TxtProfile("Profile: " + padded);
+        Assert.DoesNotContain(Findings.NotesTruncated, p.Findings);
+        Assert.DoesNotContain("  ", p.Notes!.Raw, StringComparison.Ordinal);
+        // 40,000 characters of text are still cut.
+        Assert.Contains(Findings.NotesTruncated, TxtProfile("Profile: " + string.Concat(Enumerable.Repeat("Sample text. ", 3077))).Findings);
+    }
+
+    [Fact]
+    public void A_part_is_mapped_after_its_label_not_inside_it()
+    {
+        // The first part's text repeats its own label: its line breaks come from the text after the label.
+        var notes = TxtProfile("Last Reviewed Date: Last\nReviewed Date\nProfile: Chang Wen-hua was born in 1950.").Notes!;
+        Assert.Equal(["Last\nReviewed Date", "Chang Wen-hua was born in 1950."], NotesEvents.WithLineBreaks(notes));
+    }
+
+    [Fact]
+    public void An_event_sentence_wrapped_in_a_txt_export_is_still_one_event()
+    {
+        // The customer born 2002-06-15 is 2 at the latest at an event of 12 March 2005: the advisory age hint reads the wrapped sentence.
+        var age = HardConflictGate.ImplausibleAgeInNotes(Customer(dob: new PartialDate(2002, 6, 15)), TxtProfile("Profile: Chang Wen-hua was charged\non 12 March 2005."));
+        Assert.Equal(2, age?.MaxAge);
+    }
+
+    [Theory]
+    // The events read the compacted notes too: before it, the tab, the zero-width space and the soft hyphen hid the date and
+    // the two spaces cut it to March 2005. The customer is 4 at the latest; the agreeing document no longer gives MATCH.
+    [InlineData("Profile: Chang Wen-hua was charged on 12\tMarch\t2005 with fraud.", 2000, 4)]
+    [InlineData("Profile: Chang Wen-hua was charged on 12 March 20{200B}05 with fraud.", 2000, 4)]
+    [InlineData("Profile: Chang Wen-hua was charged on 12 Ma{00AD}rch 2005 with fraud.", 2000, 4)]
+    [InlineData("Profile: Chang Wen-hua was charged on 12  March 2005 with fraud.", 2000, 4)]
+    // Not yet born at the event: still the advisory hint, never NO_MATCH (IMPOSSIBLE_AGE_AT_REPORTED_EVENT reads only the
+    // Profile's dated roles, not the notes).
+    [InlineData("Profile: Chang Wen-hua was charged on 12\tMarch\t2005 with fraud.", 2010, -6)]
+    public void Events_read_the_compacted_notes(string notes, int bornYear, int maxAge)
+    {
+        var customer = Customer(Id, new PartialDate(bornYear, 6, 15));
+        var p = TxtProfile(Chars(notes));
+        var age = HardConflictGate.ImplausibleAgeInNotes(customer, p);
+        Assert.Equal((new PartialDate(2005, 3, 12), maxAge), (age?.On, age?.MaxAge));
+        var r = IdentityDecisionPolicy.Decide(customer, p with { Documents = [Id] }, []);
+        Assert.Equal((IdentityDecision.ProbableMatch, (int?)Stage3Rows.UniqueIdentifier, (string?)null), (r.Decision, r.Stage3Row, r.HardConflict));
+        Assert.Equal([ReasonCodes.UniqueIdentifierAgreement, ReasonCodes.AgeImplausibleAtDocument], r.ReasonCodes);
+    }
+
+    [Theory]
     // An unknown table section after the notes ends them (a table is not notes text), so its words do not silence the birth.
     [InlineData("關係人:\n編號\t姓名\t關係\n1\tChang Da-wei\tSon")]
     [InlineData("相關資料:\n編號\t項目\t日期\n1\tUpdate\t1981-01-01")]

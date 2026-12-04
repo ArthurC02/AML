@@ -11,7 +11,7 @@ public static class AmlTelemetry
 
     private static readonly Meter Meter = new(Name);
 
-    /// <summary>Analysis revisions, tagged with case result and execution status.</summary>
+    /// <summary>Analysis revisions, tagged with case result (NotEvaluated: incomplete).</summary>
     public static readonly Counter<long> Analyses = Meter.CreateCounter<long>("aml.analyses");
 
     /// <summary>Batch job attempts, tagged with outcome (SUCCEEDED, RETRY, DEAD_LETTER, RELEASED on shutdown) and error code.</summary>

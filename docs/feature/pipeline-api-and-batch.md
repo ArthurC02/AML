@@ -10,21 +10,13 @@ Case status follows the latest analysis; no person moves a Case ([decisions: ide
 
 | Status | When |
 |---|---|
-| OPEN | created; no analysis accepted yet, or the latest revision is incomplete |
+| OPEN | created; no analysis accepted yet |
 | IN_REVIEW | published result contains at least one REVIEW or HIT pair |
 | CLOSED | published result has no REVIEW or HIT pair, and every NO_HIT relies on a validated automatic rule ([hard conflict gate](identity-adjudication.md#hard-conflict-gate)) or the match weight's guarded NO_MATCH (`FS_WEIGHT_NO_MATCH`, [calibration weight](identity-adjudication.md#calibration-weight)) |
 
-A new analysis revision recomputes the status. Every change records the analysis revision it is based on.
+A new analysis revision recomputes the status; an incomplete one (Case result NOT_EVALUATED) leaves it as it was (`CaseLifecycle.AfterAnalysis`). Every change records the analysis revision it is based on.
 
-### Execution status
-
-Execution status is separate from Case status:
-
-```text
-PENDING | RUNNING | COMPLETED | PARTIAL | FAILED
-```
-
-A COMPLETED analysis can still produce REVIEW.
+A revision has no execution status of its own. It is written once, when its analysis has finished, so it is complete or incomplete, and its Case result says which: NOT_EVALUATED exactly when the analysis is incomplete (`CaseLifecycle.IsComplete`, [case-level result](#case-level-result)). Queued, running and failed work is the job's status, and an analysis that fails stores no revision ([durable batch execution](#durable-batch-execution)). A complete analysis can still produce REVIEW.
 
 ### Version model
 
@@ -32,20 +24,20 @@ Case state is append-only, and `CaseService` is its only writer.
 
 - `currentAnalysisRevision`: latest accepted analysis.
 - `effectiveResultRevision`: latest published result. A revision is published automatically when it is complete ([case-level result](#case-level-result)): step 14 of the [flow](#analyzecase-flow) publishes when the version and completeness checks pass. Publication has no endpoint.
-- Changed customer data, source Profile, scope or policy creates a new revision.
+- A new revision comes from an analysis request (create, re-analysis, a batch item) or a changed source Profile (`REANALYZE_CASE`, [re-analysis after a Profile change](#re-analysis-after-a-profile-change)). A change of customer data, scope or policy version starts nothing by itself (not built); it takes a re-analysis request.
 - A revision is the Case's current revision + 1, allocated optimistically: the primary key of `case_analysis` rejects a number another analysis already took. The repository then stores nothing and returns false; `CaseService` re-reads the Case, recomputes the number, status and changes, and tries again, at most `CaseService.MaxRevisionAttempts` (3) times before failing.
 - Each revision is stored together with the input files it was run on, in one transaction ([atomic writes](#atomic-writes)).
-- The changes listed in a revision are compared against the last effective revision, never a PARTIAL or FAILED one.
+- The changes listed in a revision are compared against the last effective revision, never an incomplete one.
 
 ### Idempotency and late results
 
 Keys:
 
 - Case creation: triggerEventId + subjectRef.
-- Stage result: caseId + revision + stage + subject/profile + input/policy versions.
+- Batch item: `ANALYZE_CASE` + triggerEventId + subjectRef (the job's idempotency key).
 - Candidate Profile: source namespace + Profile ID.
 
-A technical retry with identical inputs and policies reuses the revision. Repeating a create with the same trigger and subject returns the existing Case; two creates running at the same time store one first revision, and a Case left at revision 0 by an interrupted create gets its first analysis when the create is repeated.
+Only a create and a batch item are idempotent: a re-analysis request with identical inputs and policies makes a new revision (a stage-result key is not built). Repeating a create with the same trigger and subject returns the existing Case; two creates running at the same time store one first revision, and a Case left at revision 0 by an interrupted create gets its first analysis when the create is repeated.
 
 Late results are retained in their original revision and cannot overwrite or republish over a newer effective result: `Case.AcceptAnalysis` moves the Case only while `current_revision < @revision`.
 
@@ -59,16 +51,15 @@ A Case aggregates every pair result in its analysis revision by precedence:
 NOT_EVALUATED > HIT > REVIEW > NO_HIT > NOT_APPLICABLE
 ```
 
-- Any NOT_EVALUATED pair, or execution status PARTIAL or FAILED, makes the revision incomplete: it is persisted but not published as the effective result.
+- Any NOT_EVALUATED pair makes the revision incomplete, its Case result NOT_EVALUATED: it is persisted but not published as the effective result. No other path gives a Case result NOT_EVALUATED (no pair result is ever NOT_EVALUATED), so the result alone says whether a revision is complete.
 - HIT and REVIEW pairs are listed individually; aggregation never hides a pair.
-- A Case with zero CandidateProfiles after a COMPLETED retrieval is NO_HIT; the retrieval scope is not recorded ([explainability](identity-adjudication.md#explainability)).
+- A Case with zero CandidateProfiles after a completed retrieval is NO_HIT; the retrieval scope is not recorded ([explainability](identity-adjudication.md#explainability)).
 
 ### Triggers
 
-- customer or related-party data change;
-- watchlist/source Profile addition, change, removal or correction;
-- policy-version change;
-- authorized manual re-analysis.
+- watchlist/source Profile addition, change, removal or correction (a list import queues `REANALYZE_CASE`);
+- authorized manual re-analysis (`POST /api/cases/{caseId}/analyses`);
+- customer or related-party data change, policy-version change: not built (a re-analysis request carries them).
 
 All triggers are events; timed triggers are an [open question](../plan/open-questions.md#technology-governance).
 
@@ -109,7 +100,7 @@ When a Profile import captures a new version, every Case whose latest stored inp
 
 | Service (Aml.Services) | Serves | Calls |
 |---|---|---|
-| CaseService | `/api/cases` | the readers (Extraction and Data Quality), `CaseAnalyzer` (Candidate and Identity Adjudication, Source Screening and Risk Assessment), `Explanation` (Explanation and Reporting) |
+| CaseService | `/api/cases`, on a `CaseInput` read before it (the endpoints, `BatchService` and `ListService` call the readers, Extraction and Data Quality) | `CaseAnalyzer` (Candidate and Identity Adjudication, Source Screening and Risk Assessment), `Explanation` (Explanation and Reporting) |
 | BatchService | `/api/batches` | CaseService and ListService, through the job table (Batch and Work Management) |
 | ListService | `/api/profiles`, `/api/cases/{caseId}/candidates`; the `searchList` of `/api/cases` and `/api/batches` | the list database, `ProfileIndex` and `ProfileMerge`; queues and runs the re-analysis of Cases whose Profile changed; finds a Case's candidates and gives the files that pin them (`SearchFilesAsync`) |
 | PageService | `/api/pages`; the `pageIds` of `/api/cases` and `/api/batches` | the page store; queues `FETCH_PAGE` and runs it: the fetch through the URL guard (`Infra/Web`), `PageReadings` (the news digest, stage reading and vote); pins a `READ` page as a Case input file (`PinAsync`) ([external sources](external-sources.md#matched-against-the-customer)) |
@@ -155,7 +146,7 @@ Every operation in the OpenAPI document (`/openapi/v1.json`) has a unique `opera
 
 ### Profile import
 
-`POST /api/profiles/import` takes `名單資料_<id>.txt` or `.html` files (file pattern matched in any case), decoded as Case files are (UTF-16 by its byte order mark, else strict UTF-8, else CP950), and returns:
+`POST /api/profiles/import` takes `名單資料_<id>.txt`, `.html` or `.htm` files (file pattern matched in any case), decoded as Case files are (UTF-16 by its byte order mark, else strict UTF-8, else CP950), and returns:
 
 ```text
 profiles[]          profileId, profileKey, version, changed
@@ -183,7 +174,7 @@ A Case, a hit and a Profile are returned whole by default; `view=summary` return
 - **Case summary** (`view=summary`, also returned by `POST /api/cases` and `POST …/analyses`): the Case's ids and status, the effective revision and its time, the case result, a conclusion sentence (`案件結果 <case result>（revision <n>）：<hits> 個 hit，<k> 個需複核`, k the hits whose pair result is REVIEW or HIT, followed by `；revision <m> 未完成，未取代此結果` when a newer revision is not complete) and one line per hit (Profile ID, key and name, pair result, review priority, identity decision, and a link to that hit's summary in the same revision). Hits whose pair result is HIT come first, then the rest by review priority, then hit number; at most 10 are listed and the rest counted in `omitted`, so a HIT is never omitted while a non-HIT line is listed. Without an effective revision there is no result, the conclusion says why and `revision` links the latest one (none before the first analysis). `newerRevisionIncomplete` marks a newer revision that is not complete and so did not replace the result.
 - **Hit** (`GET …/hits/{hit}`, `view=detail` by default): the full hit explanation ([explanation contents](#explanation-contents)).
 - **Hit summary** (`view=summary`): the Profile, the source condition types that are HIT, the identity decision with its hard conflict or stage 3 row and its reason codes, the pair result and priority, up to 3 decisive pieces of evidence and `wouldChangeIf`. A direct document MATCH lists DOCUMENT as decisive evidence; a [direct name and birth MATCH](identity-adjudication.md#direct-name-and-birth-match) lists DATE_OF_BIRTH. Stage 3 rows 2 to 5 list the strongest support; otherwise the view lists conflicts whose code appears in the hit's reason codes, in reason-code order, so the deciding conflict comes first. A rule with no evidence of its own, such as a death before the subject's birth, lists none. On row 6 without conflicts the note 「僅前提條件相符」 stands in. The reason codes name the rule, such as a hard conflict downgraded to REVIEW for source quality (`SOURCE_QUALITY_DOWNGRADE`). Evidence is listed by group, status, strength and code, without the compared values; `detail` links the full hit.
-- **Revision** (`GET …/revisions/{revision}`): the full record of one revision: result, explanation, lineage and data quality. Nothing is left out of it, unlike the summaries. `GET …/revisions` lists every revision with its time, execution status, case result, whether it is effective and how many changes it made against the previous effective revision (none for the first analysis or a revision without an explanation).
+- **Revision** (`GET …/revisions/{revision}`): the full record of one revision: result, explanation, lineage and data quality. Nothing is left out of it, unlike the summaries. `GET …/revisions` lists every revision with its time, case result, whether it is effective and how many changes it made against the previous effective revision (none for the first analysis or a revision without an explanation).
 
 The hit views read the effective revision unless `?revision=` names another; any other `view` is `INVALID_REQUEST`. The full views hold identifier values; the summaries hold no field marked `IDENTIFIER` and, of the `PERSONAL` fields, only names ([data classification](system-overview.md#data-classification)). Views and revision records leave out null fields; the Case and hit summaries also leave out empty lists.
 
@@ -199,7 +190,7 @@ Every 4xx and 5xx response is an RFC 9457 problem (`application/problem+json`): 
 
 | Code | Status | When |
 |---|---|---|
-| `INVALID_REQUEST` | 400 | a parameter or body the endpoint cannot use: a page URL that cannot be fetched (`errors[]` gives the `rule` it breaks, [received URL](external-sources.md#received-url-source-2)), no files, a `subjectRef` or `triggerEventId` missing, repeated, over 128 characters, with spaces at either end or holding control or format characters, a batch item that breaks any rule of `POST /api/cases`, its file rules included (`errors[]` holds `{item, error}`: the item's index and the error `POST /api/cases` would give), an unknown candidate source or view, a search without a name or filter, a `top` or page size out of range or not a number, a page token this API did not issue; `errors[]` lists the batch items by index or names the parameter, except for a value of the wrong type or a body that is not JSON, which the framework reports as above |
+| `INVALID_REQUEST` | 400 | a parameter or body the endpoint cannot use: a page URL that cannot be fetched (`errors[]` gives the `rule` it breaks, [received URL](external-sources.md#received-url-source-2)), no files, a `subjectRef` or `triggerEventId` missing, repeated, over 128 characters, with spaces at either end or holding control or format characters, a batch item that breaks any rule of `POST /api/cases`, its file rules included (`errors[]` holds `{item, error}`: the item's index and the error `POST /api/cases` would give), an unknown candidate source or view, a Profile search without `name`, a Case search without `subjectRef` or `triggerEventId`, a `top` or page size out of range or not a number, a page token this API did not issue; `errors[]` lists the batch items by index or names the parameter, except for a value of the wrong type or a body that is not JSON, which the framework reports as above |
 | `UNSUPPORTED_FILE` | 400 | a file that is not `.txt`, `.html` or `.htm`, or over 5 MB, or two files that read as one name (letter case is ignored), or a name that is not plain (a folder, a control character or one of `\ / : * ? " < > \|`, the same rule on every OS), as multipart or JSON; a multipart client's folder is dropped first and never echoed back. `errors[]` gives each file, cut to 100 characters, with its size and `problem` (`TYPE`, `SIZE`, `NAME`, `DUPLICATE`, `MISSING`) |
 | `INPUT_INCOMPLETE` | 400 | a required input file is missing or not unique: exactly one `案件資訊*.txt`, and the subject's own file (`客戶-背景資料.txt` for a customer, `客戶-關聯人背景資料.txt` for a related party) |
 | `INPUT_UNREADABLE` | 400 | a file that is not in the export layout; `errors[]` gives `file`, `table` and `problem` (`MISSING_SECTION`, `MISSING_COLUMN`, `MALFORMED`); also a `名單資料_<id>` file whose body declares another Profile_ID (`PROFILE_ID_MISMATCH`), and with `searchList` a Profile or news file for a Profile that is no row of the candidate table (`NOT_IN_CASE_TABLE`, [the list search of a Case](identity-adjudication.md#the-list-search-of-a-case)) |
@@ -210,7 +201,7 @@ Every 4xx and 5xx response is an RFC 9457 problem (`application/problem+json`): 
 | `LIST_CHANGING` | 503 | a list search (`GET /api/profiles/search`, or `searchList` on `POST /api/cases`, `POST /api/cases/{caseId}/analyses` or `POST /api/batches`, where it refuses the whole batch) found the list database changing on each of three reads, as while a Profile import runs; `Retry-After: 1`; fix: send the same request again after it ([the list search of a Case](identity-adjudication.md#the-list-search-of-a-case)) |
 | `INTERNAL_ERROR` | 5xx | an unexpected failure (not a list being imported, which is `LIST_CHANGING`) |
 
-A missing Profile file is not an input problem: that candidate is `NOT_EVALUATED` and the revision `PARTIAL`. The required-file check runs in the case reader (`TxtCaseReader.RequiredFileProblem`), which reports every unusable input as `CaseInputException`; the endpoints turn it into a problem, and a batch job into `INVALID_INPUT`.
+A missing Profile file is not an input problem: that candidate is `NOT_EVALUATED` and so is the revision's Case result (incomplete). The required-file check runs in the case reader (`TxtCaseReader.RequiredFileProblem`), which reports every unusable input as `CaseInputException`; the endpoints turn it into a problem, and a batch job into `INVALID_INPUT`.
 
 Uploads accept `.txt`, `.html` and `.htm` files (extension in any case) up to 5 MB each: a multipart file by its own bytes, a file sent as JSON text (a batch item or a JSON `POST /api/cases`) by its UTF-8 encoding, so the same CP950 export counts larger as JSON. A JSON item that is null, lacks `subjectRef` or `triggerEventId`, has a file name with a path or characters not allowed in a file name, or has a null file content is refused, as is a form that repeats `subjectRef` or `triggerEventId`. Multipart uploads are read as raw bytes, and every file, an HTML page included, is decoded by the same rule ([encoding](extraction-and-normalization.md#encoding)): UTF-16 when a UTF-16 byte order mark says so, else strict UTF-8 (BOM dropped), else CP950 (Big5) with an `ENCODING_FALLBACK:<file>` finding; a page's meta charset is not followed. A page fetched for a received URL is decoded otherwise ([web text](external-sources.md#main-text-of-a-web-page)). The reader records each file's SHA-256 as its source hash on the case input (`SourceHashes`): of the uploaded bytes for an upload, of the UTF-8 encoding of the text for JSON input and for the re-analyses a Profile import queues (`REANALYZE_CASE`, run on the stored text); `POST …/analyses` is multipart and hashes the uploaded bytes. The hashes are stored in the revision's lineage ([lineage and quality](#lineage-and-quality)). Each revision stores its input files as decoded text for re-analysis.
 
@@ -421,7 +412,7 @@ Each revision is stored with:
 
 | Sheet | Rows |
 |---|---|
-| 說明 | the Case (ids, status, revision, execution status, analysis time in UTC, case result, conclusion, changes), lineage (input file hashes, Profile versions, rule versions, the news model version when the models ran, each country's name statistics with its two numbers), quality counts and rates, and a data dictionary naming the field and meaning of every column |
+| 說明 | the Case (ids, status, revision, analysis time in UTC, case result, conclusion, changes), lineage (input file hashes, Profile versions, rule versions, the news model version when the models ran, each country's name statistics with its two numbers), quality counts and rates, and a data dictionary naming the field and meaning of every column |
 | 命中 | one per hit: Profile, list categories, HIT conditions, identity decision, stage 3 row, hard conflict, reason codes, pair result, review priority, Article 22 recommendation, findings, unknown fields, `wouldChangeIf`, the summary sentences and the news summary (full view only) |
 | 比對 | one per comparison row: field, status and difference |
 | 證據 | one per support and conflict item: group, direction, status, strength and detail |
@@ -480,7 +471,7 @@ Jobs are claimed optimistically ([job claim](#job-claim)).
 | bounded workers | at most `Batch:MaxWorkers` (32) jobs running; an empty queue is polled every `Batch:PollInterval` (2 s) |
 | timeout | `Batch:Timeout` (2 min) per job; past it the job writes no revision and fails with `TIMEOUT` |
 | host shutdown | the worker waits up to `Batch:ShutdownTimeout` (2.5 min) for every job to settle; an interrupted job goes back to `PENDING` |
-| lease | renewed just before the revision is written; a job that lost its lease stops without writing ([job claim](#job-claim)) |
+| lease | `Batch:Lease` (5 min) from the claim; renewed just before the revision is written; a job that lost its lease stops without writing ([job claim](#job-claim)) |
 | retry budget | `Batch:MaxAttempts` (3); backoff `Batch:RetryDelay` (10 s), doubling per attempt |
 | missing stage answer | before the last attempt: no revision, fails with `STAGE_NO_ANSWER`, retried; the last attempt writes the revision and succeeds |
 | idempotency key | unique across the job table; a repeated `ANALYZE_CASE` is reported as a duplicate, a repeated `REANALYZE` is skipped in the outbox |
@@ -517,7 +508,7 @@ Jobs are claimed optimistically ([job claim](#job-claim)).
 **Error codes** (`errorCode` of a job):
 
 - `INVALID_PAYLOAD`: unknown job type, bad JSON or a missing field; dead-lettered at once, without retry.
-- `INVALID_INPUT`: the files are unusable (the case reader's `CaseInputException`); dead-lettered at once, without retry. The fixed files go to `POST /api/cases`, since the idempotency key refuses a second batch item. Unusable means a `CaseInputException`, which the case reader also makes of the failures a layout mismatch causes: `TxtCaseReader.ReadFiles` reads its parts through `CaseInputException.ReadOrMalformed`, which turns `IndexOutOfRangeException`, `KeyNotFoundException`, `InvalidOperationException`, `FormatException`, `ArgumentException` (and its subtypes), `IOException` and `JsonException` into a MALFORMED one. Only an exception outside that set is a fault of the reader, not unusable input: `EXCEPTION:<type>`, retried. A Profile import uses the same set (`CaseInputException.IsUnreadable`, beside `ReadOrMalformed` in `Infra/Txt/CaseInputException.cs`): a file whose reading throws one of them, or a `CaseInputException`, is rejected; any other failure of the reader fails the import.
+- `INVALID_INPUT`: the files are unusable (the case reader's `CaseInputException`); dead-lettered at once, without retry. The fixed files go to `POST /api/cases`, since the idempotency key refuses a second batch item. Unusable means a `CaseInputException`, which the case reader also makes of the failures a layout mismatch causes: `TxtCaseReader.ReadFiles` reads its parts through `CaseInputException.ReadOrMalformed`, which turns `IndexOutOfRangeException`, `KeyNotFoundException`, `InvalidOperationException`, `FormatException`, `ArgumentException` (and its subtypes), `IOException` and `JsonException` into a MALFORMED one. Only an exception outside that set is a fault of the reader, not unusable input: `EXCEPTION:<type>`, retried. A Profile import uses the same set (`CaseInputException.IsUnreadable`, beside `ReadOrMalformed` in `Infra/Txt/CaseInputException.cs`): a file whose reading throws one of them, or a `CaseInputException`, is rejected; any other failure of the reader fails the import. `INVALID_INPUT` is for `ANALYZE_CASE` only: a `REANALYZE_CASE` whose stored input, with its Profiles replaced, no longer reads fails as `EXCEPTION:CaseInputException`, retried while attempts are left and then dead-lettered, and writes no revision.
 - `TIMEOUT`: past the deadline.
 - `STAGE_NO_ANSWER`: a missing stage answer before the last attempt; never dead-letters.
 - `HTTP_STATUS:<n>`, `ROBOTS_UNAVAILABLE`, `UNREACHABLE`: a transient page problem for a `FETCH_PAGE` before its last attempt; the last attempt stores the page `FAILED` instead, so it never dead-letters.
@@ -557,7 +548,7 @@ Aml.Infra/Persistence/
 ├── SqlCatalog.cs             # loads Sql.<provider>.xml
 ├── Repositories/             # CaseStore, ListStore, PageStore (JobStore lives in Aml.Infra/Jobs)
 ├── Sql/                      # Sql.xsd, Sql.sqlite.xml
-└── Scripts/Sqlite/           # DbUp DDL: 0001_schema.sql, 0002_web_page.sql, 0003_web_page_published.sql
+└── Scripts/Sqlite/           # DbUp DDL: 0001_schema.sql, then add-only 0002 to 0005
 ```
 
 When a second provider is chosen, the provider-specific parts of `SqliteDatabase` move behind `IDbConnectionFactory` and an `ISqlDialect` (parameter prefix rewrite, unique-violation detection).
@@ -576,7 +567,7 @@ When a second provider is chosen, the provider-specific parts of `SqliteDatabase
 
 `web_page` holds the canonical URL, status (`PENDING`, `READ`, `REFUSED`, `FAILED`) and problem, the `FETCH_PAGE` job and batch it is queued under, and its latest fetch: final URL, media type, title, time, body SHA-256, main text, the publication date at its precision and its source `METADATA`, `TEXT`, `UPDATE_DATE` or `MISSING` (both NULL until read), and the reading as JSON ([external sources](external-sources.md#received-url-source-2)). A fetch overwrites the previous one. The long columns are last, as in `job`.
 
-The schema is `0001_schema.sql` plus add-only scripts, each a new table or a new nullable column (`0002_web_page.sql`, `0003_web_page_published.sql`), run in name order. The PoC database is disposable ([decisions: business API, data and workbook](../decisions.md#business-api-data-and-workbook)): when an existing column or the stored JSON format changes, `CaseJson.SchemaVersion` is raised and `0001` with it. `0001` records the format as `PRAGMA user_version`, and startup refuses an existing database whose version is not `CaseJson.SchemaVersion`. An older development database is not migrated: stop the service, delete the database file with its `-wal` and `-shm` files, and start; the schema is created afresh. A script that only adds a table or a nullable column (read as null on rows stored before it) leaves the format as it is, and DbUp applies it to an existing database at startup. Old formats are never read; a stored record that does not read as its type fails. Before a production database exists, an ADR switches every change to add-only migrations starting from this schema.
+The schema is `0001_schema.sql` plus add-only scripts, each a new table or a new nullable column (`0002_web_page.sql`, `0003_web_page_published.sql`, `0004_lineage_name_frequency.sql`, `0005_lineage_match_weight.sql`), run in name order. The PoC database is disposable ([decisions: business API, data and workbook](../decisions.md#business-api-data-and-workbook)): when an existing column or the stored JSON format changes, `CaseJson.SchemaVersion` is raised and `0001` with it. `0001` records the format as `PRAGMA user_version` (14 today), and startup refuses an existing database whose version is not `CaseJson.SchemaVersion`, so a development database of an earlier format must be rebuilt as below. An older development database is not migrated: stop the service, delete the database file with its `-wal` and `-shm` files, and start; the schema is created afresh. A script that only adds a table or a nullable column (read as null on rows stored before it) leaves the format as it is, and DbUp applies it to an existing database at startup. Old formats are never read; a stored record that does not read as its type fails. Before a production database exists, an ADR switches every change to add-only migrations starting from this schema.
 
 The JSON in `case_analysis` is the full record; the fact tables are an index of it for calibration and monitoring queries, written in the same transaction, so they never disagree with it.
 

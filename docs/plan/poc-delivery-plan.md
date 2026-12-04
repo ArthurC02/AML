@@ -8,7 +8,7 @@ What is built, how it is validated and what was measured: the state of the PoC, 
 
 - readers for the bank's `.txt` and `.html` exports, in the real export's layout ([extraction](../feature/extraction-and-normalization.md));
 - candidates folded to one hit per Profile; source conditions per list type; legal stage from attached news by the rules, with the classifier and the language model voting when configured ([three readers](../feature/watchlist-and-adverse-information.md#three-readers));
-- identity by `HardConflictGate` and the stage 3 table ([identity adjudication](../feature/identity-adjudication.md)): automatic NO_MATCH only on the validated rules of the [hard conflict gate](../feature/identity-adjudication.md#hard-conflict-gate), with its downgrades; an identity NO_MATCH gives NO_HIT for every list type ([combination matrix](../feature/pipeline-api-and-batch.md#combination-matrix));
+- identity by `HardConflictGate`, the direct matches, the stage 3 table and the match weight ([identity adjudication](../feature/identity-adjudication.md)): automatic MATCH on [direct document evidence](../feature/identity-adjudication.md#direct-document-match), on an [uncommon name with its full birth date](../feature/identity-adjudication.md#direct-name-and-birth-match), and by the guarded [match weight](../feature/identity-adjudication.md#calibration-weight) once its parameter set has thresholds (the embedded set has none); automatic NO_MATCH on the validated rules of the [hard conflict gate](../feature/identity-adjudication.md#hard-conflict-gate), with its downgrades, and by the match weight under the same condition; an identity NO_MATCH gives NO_HIT for every list type ([combination matrix](../feature/pipeline-api-and-batch.md#combination-matrix));
 - the advisory [implausible age at a dated document](../feature/identity-adjudication.md#implausible-age-at-a-dated-document-advisory) (`AGE_IMPLAUSIBLE_AT_DOCUMENT`, REVIEW, never a conclusion), read from an attached item's header date or from the earliest event the Profile's English notes date;
 - a received URL: `POST /api/pages`, the `FETCH_PAGE` job, its persons as candidates of a Case naming it by `pageIds` ([external sources](../feature/external-sources.md#received-url-source-2));
 - the [native-script name conflict](../feature/identity-adjudication.md#native-script-name-conflict) (`NATIVE_NAME_CONFLICT`: romanised names agree, Chinese-character names differ; rules out stage 3 rows 3 and 4, never a conclusion);
@@ -19,7 +19,7 @@ What is built, how it is validated and what was measured: the state of the PoC, 
 
 | Item | Why |
 |---|---|
-| automatic MATCH | the scoring rule decides only once its weights are approved; the candidate condition B′ is measured, not enabled ([adversarial set](#adversarial-synthetic-set)) |
+| automatic MATCH by the scoring rule's score | the scoring rule decides only once its weights are approved (B′ itself is built as the direct document match) ([adversarial set](#adversarial-synthetic-set)) |
 | automatic NO_MATCH on a document conflict other than two national identity numbers, an impossible role | no real case validates them |
 | a veto on a gender stated next to the name, an age read through an anonymised form, ID digits | the values are almost never there on real material ([real material](#real-material)) |
 | reading a company and position beside a named person | the customer record has no employer field to compare it with |
@@ -32,7 +32,7 @@ What is built, how it is validated and what was measured: the state of the PoC, 
 
 **Waiting for an owner decision** (the list of record is [open questions](open-questions.md)):
 
-- approving the scoring rule's weights, and with them automatic MATCH (B′ or B″ as the candidate condition);
+- approving the scoring rule's weights, and with them automatic MATCH by the score; setting the match weight's thresholds;
 - releasing the document conflict as a veto;
 - the advisory age hint as a veto: on the [real-shape set](#real-shape-synthetic-set) it would conclude 6 pairs, all strangers; it is unmeasured on real Cases;
 - `T_probable_exact` 8: a birth year, or a birth date within two years, with exact prerequisites raises same-name strangers to PROBABLE_MATCH (6 on the end-to-end set: 2 by the year, 4 by the tolerance), as stage 3 row 4 does; raise it, or require more than the year, if the bank finds that rate realistic;
@@ -768,8 +768,8 @@ The build follows the [implementation notes](#implementation-notes). Closing Gat
 
 ## Phase 1 release controls
 
-- automatic MATCH is allowed for the scoring rule's MATCH band without a veto or cap; it takes effect only when the score becomes the decision (approved weights, the proposed switch gates, a measured and accepted automatic MATCH precision); until then the stage 3 table decides and no MATCH is emitted;
-- automatic NO_MATCH only on the validated rules of the [hard conflict gate](../feature/identity-adjudication.md#hard-conflict-gate), with its downgrades; a document conflict other than two national identity numbers and the impossible role stay pending;
+- automatic MATCH on [direct document evidence](../feature/identity-adjudication.md#direct-document-match), on an [uncommon name with its full birth date](../feature/identity-adjudication.md#direct-name-and-birth-match), and by the guarded [match weight](../feature/identity-adjudication.md#calibration-weight) once its parameter set has thresholds; for the scoring rule's MATCH band without a veto or cap it takes effect only when the score becomes the decision (approved weights, the proposed switch gates, a measured and accepted automatic MATCH precision);
+- automatic NO_MATCH on the validated rules of the [hard conflict gate](../feature/identity-adjudication.md#hard-conflict-gate), with its downgrades, and by the guarded match weight once it has a lower threshold; a document conflict other than two national identity numbers and the impossible role stay pending;
 - no blanket human review for PEP, Sanction or RCA candidates ([combination matrix](../feature/pipeline-api-and-batch.md#combination-matrix)); what the validated rules are not yet checked on is [open](open-questions.md#identity-policy);
 - entity Profiles stay REVIEW until the entity rules are validated ([decisions: validation backlog and deferred capabilities](../decisions.md#validation-backlog-and-deferred-capabilities));
 - PROBABLE_MATCH is high-priority REVIEW;
@@ -786,7 +786,7 @@ The Gate D draft runbook. It describes the PoC as built; items marked **Pending*
 |---|---|
 | Process | `Aml.Api` (ASP.NET Core); hosts the REST API and `JobWorker` |
 | Database | SQLite file from `Database:ConnectionString`, in write-ahead-log mode: `<file>-wal` and `<file>-shm` sit next to it while it is in use and belong to it. **Pending:** target database (SQL Server or Oracle) |
-| Schema | The DbUp scripts (`0001_schema.sql`, then the add-only `0002_web_page.sql` and `0003_web_page_published.sql`) run at startup, each once; a failed upgrade, a database of another format or an invalid SQL catalog stops the process |
+| Schema | The DbUp scripts (`0001_schema.sql`, then the add-only `0002_web_page.sql`, `0003_web_page_published.sql`, `0004_lineage_name_frequency.sql` and `0005_lineage_match_weight.sql`) run at startup, each once; a failed upgrade, a database of another format or an invalid SQL catalog stops the process |
 | Outbound web | A received URL is fetched from the API process (`FETCH_PAGE`): system DNS, no proxy, ports 80 and 443 to public addresses only (URL guard). The host needs that egress; a deployment behind a proxy needs the guard extended first |
 | Health | `GET /health` returns `Healthy` when the database answers `System.Ping` |
 | Telemetry | OpenTelemetry traces, metrics and logs: ASP.NET Core plus the `Aml` source and meter (`aml.analyses`, `aml.analysis.duration`, `aml.job.attempts`, `aml.workbooks`, `aml.workbook.duration`, `aml.workbook.size`); set `OTEL_EXPORTER_OTLP_ENDPOINT` to export them |
@@ -796,7 +796,7 @@ The Gate D draft runbook. It describes the PoC as built; items marked **Pending*
 
 - `GET /health` every minute; alert after three failures.
 - `aml.job.attempts{outcome="DEAD_LETTER"}` above zero: inspect the batch (below).
-- `aml.analyses{execution_status="Partial"}`: a Profile file was missing; the Case keeps its previous effective result until a complete re-analysis.
+- `aml.analyses{case_result="NotEvaluated"}`: a Profile file was missing; the Case keeps its previous effective result until a complete re-analysis.
 - `aml.analysis.duration` p95 trend. **Pending:** latency target.
 - Job worker warnings in the log: a job that lost its lease, or whose outcome could not be recorded. Repeated warnings point to jobs outrunning `Batch:Lease` or to database errors.
 
@@ -813,7 +813,7 @@ The Gate D draft runbook. It describes the PoC as built; items marked **Pending*
 ### Looking up a Case
 
 - `GET /api/cases?subjectRef=` or `?triggerEventId=` finds the Case; `GET /api/cases/{caseId}` gives the Case with the full record of its effective revision; `?view=summary` gives its result, conclusion and hits, with links to each hit summary and to the full revision.
-- `GET /api/cases/{caseId}/revisions` shows every revision and which one is effective; a PARTIAL latest revision means a Profile file was missing (`notEvaluatedProfiles` in that revision), and the Case keeps its previous result.
+- `GET /api/cases/{caseId}/revisions` shows every revision and which one is effective; a latest revision with the Case result NOT_EVALUATED means a Profile file was missing (`notEvaluatedProfiles` in that revision), and the Case keeps its previous result.
 - `GET /api/cases/{caseId}/revisions/{revision}` is the full record: result, explanation, lineage (input hashes, Profile list versions, rule-set versions) and data quality.
 
 ### Audit
@@ -908,7 +908,7 @@ A model port lives with the domain that calls it (`Screening.Stage`, `PublicText
 
 ### Domain structure
 
-Status: steps 1 and 2 done, steps 3 and 4 partly done (handoffs 033, 035, 038, 043, 044: `Aml.Core.PublicText`; a page's candidates in `Cases`; the news of a Case read by `Cases/CaseNews`, the explanation given the digests; `EnumCodes`, `CaseSchemas` and `PageToken` in their owning namespaces), and of steps 5 and 7: the store calls Core for the quality rates and the effective revision (039), the calibration code sits beside the scoring rule (040); and of step 4 what the callers allow (044: enum codes in `Codes`, schema export in the API, the page cursor in Services; `CaseJson.Options`, `PageSnapshots`, the summary links and `ProfileFiles` stay, since their callers span projects that may not reference one another). In step 3, the explanation gets ages from `PartialDate` and the employer test from `ProfileRelationship` (055). In step 6, `PublicText` now reads stated ages and birth dates; `Identity` compares them and `Pages` no longer depends on `Identity` (053). Step 7 breaks the dependencies from `Codes` to `Cases`, `Shared` to `Normalization`, and `Retrieval` to `Identity` (052), and `Pages` now gives the digest reader text without depending on `Subjects` (055). Step 7's namespace cycles are all cut (123; enum codes now in `Shared`): `CoreDirectionTests` checks references, not just imports, against the [namespace order](#namespace-order) and three stricter pairs. The rest planned. The earlier file splits cut by size: six static classes now span sixteen
+Status: steps 1 and 2 done, steps 3 and 4 partly done (handoffs 033, 035, 038, 043, 044: `Aml.Core.PublicText`; a page's candidates in `Cases`; the news of a Case read by `Cases/CaseNews`, the explanation given the digests; `EnumCodes`, `CaseSchemas` and `PageToken` in their owning namespaces), and of steps 5 and 7: the store calls Core for the quality rates and the effective revision (039), the calibration code sits beside the scoring rule (040); and of step 4 what the callers allow (044: enum codes in `Codes`, since 123 in `Shared`; schema export in the API, the page cursor in Services; `CaseJson.Options`, `PageSnapshots`, the summary links and `ProfileFiles` stay, since their callers span projects that may not reference one another). In step 3, the explanation gets ages from `PartialDate` and the employer test from `ProfileRelationship` (055). In step 6, `PublicText` now reads stated ages and birth dates; `Identity` compares them and `Pages` no longer depends on `Identity` (053). Step 7 breaks the dependencies from `Codes` to `Cases`, `Shared` to `Normalization`, and `Retrieval` to `Identity` (052), and `Pages` now gives the digest reader text without depending on `Subjects` (055). Step 7's namespace cycles are all cut (123; enum codes now in `Shared`): `CoreDirectionTests` checks references, not just imports, against the [namespace order](#namespace-order) and three stricter pairs. The rest planned. The earlier file splits cut by size: six static classes now span sixteen
 partial files and no boundary changed. An independent analysis of `src/` at `393f0e1` (handoff 032, result in commit
 `4e0f796`; twelve of its eighteen findings rechecked against the code, all held) names what works against a
 structure by domain. The plan below is the order in which it is put right. No step changes behaviour, a code or a
@@ -929,7 +929,7 @@ that each folder is one area of responsibility with one direction of dependency,
 | 6 | Source conditions are split by concern: `SourceConditionTypes` holds the data, `ListCategories` maps vendor categories, `PepScope` reads statutory scope, `PredicateOffences` reads AML relevance, and `SourceConditions` decides (047). The text extraction inside `Identity` is still to be laid out by concern | keep the words and readers apart from the decision, as in `Screening/Stage` |
 | 7 | The remaining cycles between Core namespaces are broken; single-record rules move onto the record that owns the data; the clock is passed in everywhere | direction enforced by the test of step 1 |
 
-What is left of steps 3, 6 and 7 was inventoried with every caller (handoff 049, result in commit `748c603`; eight entries rechecked against the code, all held). Eleven pairs of Core namespaces referenced each other then; five were cut by handoffs 052, 053 and 055, an independent review finding no changed result (handoff 057), and the rest by handoff 123, which put the namespaces in the [order](#namespace-order) the direction test now enforces. No namespace cycle remains. The clock is read in six places in Core, none reached from `src/` without a date; tests and four tools still rely on the default.
+What is left of steps 3, 6 and 7 was inventoried with every caller (handoff 049, result in commit `748c603`; eight entries rechecked against the code, all held). Eleven pairs of Core namespaces referenced each other then; five were cut by handoffs 052, 053 and 055, an independent review finding no changed result (handoff 057), and the rest by handoff 123, which put the namespaces in the [order](#namespace-order) the direction test now enforces. No namespace cycle remains. The clock is read in one place in Core, `SourceConditions.DetermineWithNews` when no `asOf` is given; no caller in `src/` omits it (`CaseAnalyzer` passes the analysis date), while tests and three tools (`Aml.NewsEval`, `Aml.StageEval`, `tools/llm-stage`) rely on the default.
 
 Open, for the user: the documents and the code name several concepts differently (`AnalysisRevision` and
 `AnalysisRecord`, `CandidateProfile` and `SourceProfile`, `BatchJob` and `NewJob`). Renaming a type that the JSON
@@ -981,7 +981,7 @@ The whole suite runs in a few seconds; the unit tests alone (about two seconds) 
 
 ### Third-party data
 
-Core embeds three public reference tables (`Normalization/Data/*.txt`: `romanization.txt`, `hans-hant.txt`, `hanzi-pinyin.txt`). Their sources, licences and changes are in [THIRD-PARTY-NOTICES.md](../../THIRD-PARTY-NOTICES.md), and each file's header lines repeat its attribution. That file and the licence texts in `licenses/` are copied into every build output that contains Core and must ship with it.
+Core embeds every `Normalization/Data/*.txt` and `Identity/Data/*.json` file (`Aml.Core.csproj`): four public reference tables (`romanization.txt`, `hans-hant.txt`, `hanzi-pinyin.txt`, `tw-name-statistics.txt`), the project's own `possibly-same-characters.txt` (hand-curated, not third-party) and the match weight's default parameter set `fs-synthetic-2.json`. The public tables' sources, licences and changes are in [THIRD-PARTY-NOTICES.md](../../THIRD-PARTY-NOTICES.md), and each file's header lines repeat its attribution. That file and the licence texts in `licenses/` are copied into every build output that contains Core and must ship with it.
 
 ### Build settings
 

@@ -1,3 +1,4 @@
+using Aml.Core.Assessment;
 using Aml.Core.Cases;
 using Aml.Core.CaseState;
 using Aml.Infra.Txt;
@@ -16,7 +17,7 @@ public sealed class CaseReadTests : ServiceTestBase
         var input = TxtCaseReader.ReadFiles(files);
         var c = await _caseService.CreateAsync("s", "e", input, ct, files);
         await _caseService.ReanalyzeAsync(c.CaseId, input, ct, files);
-        Assert.True(await _cases.AcceptAnalysisAsync(Failed(c.CaseId, 3), CaseStatus.InReview, null, ct));
+        Assert.True(await _cases.AcceptAnalysisAsync(Partial(c.CaseId, 3), CaseStatus.InReview, null, ct));
         var second = (await _cases.GetAnalysisAsync(c.CaseId, 2, ct))!;
         PairChange change = new("1", "DJ:1", PairChangeKind.ResultChanged, "REVIEW", "HIT");
         Assert.True(await _cases.AcceptAnalysisAsync(second with { Revision = 4, Explanation = second.Explanation! with { ChangesFromPreviousRevision = [change, change] } },
@@ -27,7 +28,7 @@ public sealed class CaseReadTests : ServiceTestBase
         Assert.Equal([1, 2, 3, 4], list.Select(r => r.Revision));
         Assert.Equal([false, false, false, true], list.Select(r => r.Effective));
         Assert.Equal([null, 0, null, 2], list.Select(r => r.Changes));
-        Assert.Equal(ExecutionStatus.Failed, list[2].ExecutionStatus);
+        Assert.Equal(ScreeningAssessment.NotEvaluated, list[2].CaseResult);
         Assert.Null(await _caseService.GetRevisionsAsync("no-such-case", ct));
     }
 

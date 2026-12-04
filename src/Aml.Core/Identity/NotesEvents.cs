@@ -43,24 +43,48 @@ public static partial class NotesEvents
         {
             // The guards, over the whole notes whatever the part or subject: they can only silence the hint.
             var statesAge = StatedAge().IsMatch(notes.Raw);
-            // Births are read generously, since they only block the direct match: a line break as a space (a wrapped line)
-            // and as a sentence end (a new line), the union of both; the date count only once.
-            foreach (var (part, lineEnds) in notes.Parts.SelectMany(p => new[] { (p, false), (p, true) }))
+            // Births are read generously, since they only block an automatic MATCH; each line break may be a space (a wrapped
+            // line) or a sentence end (a new line): read with every break a space, with every break an end, and from each line
+            // start the first sentence of the rest and of the text up to each of the next MaxWrappedLines line breaks, breaks as
+            // spaces (a statement that opens a line, wraps and may end at a break), the union of all; the date count only on
+            // the first reading. A sentence's place is that of the first reading's sentence it starts in. 。！？； end a birth
+            // sentence too (English notes written with CJK punctuation); events keep their own sentence ends.
+            var lined = WithLineBreaks(notes);
+            for (var i = 0; i < notes.Parts.Count; i++)
             {
-                var n = 0;
-                foreach (var sentence in Sentences(part.Text, lineEnds))
+                var (part, text) = (notes.Parts[i], lined[i]);
+                // Every reading reads a piece of the part, so a part (or a line start's window) with no birth word anywhere
+                // in it can give none: skipping it changes nothing but the cost.
+                if (!MayHoldBirth(part.Text) && !MayHoldBirth(text)) continue;
+                var spans = SentenceSpans(part.Text, cjkEnds: true).ToList();
+                foreach (var (from, sentence) in spans) ReadBirth(part, spans, from, sentence, counted: true);
+                foreach (var (from, sentence) in SentenceSpans(text, lineEnds: true, cjkEnds: true)) ReadBirth(part, spans, from, sentence, counted: false);
+                List<int> starts = [0];
+                for (var at = text.IndexOf('\n', StringComparison.Ordinal); at >= 0; at = text.IndexOf('\n', at + 1)) starts.Add(at + 1);
+                for (var l = 0; l < starts.Count; l++)
                 {
-                    n++;
-                    if (!HasAny(sentence, NotesEventWords.Births)) continue;
-                    // Over the maximum the birth dates are still read: they only block the direct match, the cautious side.
-                    foreach (Match m in AnyDate().Matches(sentence))
-                    {
-                        if (!lineEnds) dates++;
-                        births.AddRange(ToDates(m));
-                    }
-                    if (NotesEventWords.ReadLabels.Contains(part.Label) && PersonBirth(sentence, latinNames) is var (word, on))
-                        personBirths.AddRange(on.Select(d => new Event(d, word, $"{notes.Location} {part.Label ?? "附註"} 第 {n} 句")));
+                    if (!MayHoldBirth(text.AsSpan(starts[l], Math.Min(MaxLineStartLookAhead, text.Length - starts[l])))) continue;
+                    // The ends: each of the next MaxWrappedLines lines' end, and the end of the part.
+                    var ends = Enumerable.Range(l, Math.Min(MaxWrappedLines, starts.Count - l)).Select(j => j + 1 < starts.Count ? starts[j + 1] - 1 : text.Length)
+                        .Append(text.Length).Distinct();
+                    foreach (var end in ends)
+                        if (SentenceSpans(LookAhead(text, starts[l], end), cjkEnds: true).FirstOrDefault() is (_, { } first))
+                            ReadBirth(part, spans, starts[l], first, counted: false);
                 }
+            }
+
+            void ReadBirth(ProfileNotePart part, List<(int From, string Text)> spans, int at, string sentence, bool counted)
+            {
+                if (!HasAny(sentence, NotesEventWords.Births)) return;
+                // Over the maximum the birth dates are still read: they only block an automatic MATCH, the cautious side.
+                foreach (Match m in AnyDate().Matches(sentence))
+                {
+                    if (counted) dates++;
+                    births.AddRange(ToDates(m));
+                }
+                var n = Math.Max(1, spans.Count(s => s.From <= at));
+                if (NotesEventWords.ReadLabels.Contains(part.Label) && PersonBirth(sentence, latinNames) is var (word, on))
+                    personBirths.AddRange(on.Select(d => new Event(d, word, $"{notes.Location} {part.Label ?? "附註"} 第 {n} 句")));
             }
 
             // The count goes on: birth and event mentions together make the maximum.
@@ -84,12 +108,33 @@ public static partial class NotesEvents
             // counter-evidence to the direct match.
             var over = dates > NotesEventWords.MaxDates;
             return new(over ? [] : [.. events.Where(e => e.On.IsRealDate(asOf))], [.. births.Where(b => b.IsRealDate(asOf))], statesAge,
-                [.. personBirths.Where(e => e.On.IsRealDate(asOf))], years);
+                [.. personBirths.Where(e => e.On.IsRealDate(asOf)).Distinct()], years);
         }
         catch (RegexMatchTimeoutException)
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// Each part's text with its line breaks: the reader joins wrapped lines with a space (<see cref="ProfileNotePart.Text"/>,
+    /// stored as read), so the breaks are taken back from <see cref="ProfileNotes.Raw"/>, which that joined text matches
+    /// character for character. Each part is looked for after its label, so a text that repeats its own label
+    /// (Last Reviewed Date: Last Reviewed Date) maps to the text, not the label. A part not found in the raw notes (built by
+    /// hand) is kept as it is.
+    /// </summary>
+    internal static string[] WithLineBreaks(ProfileNotes notes)
+    {
+        var flat = notes.Raw.Replace('\n', ' ');
+        var from = 0;
+        return [.. notes.Parts.Select(p =>
+        {
+            if (p.Label is { } label && flat.IndexOf(label, from, StringComparison.Ordinal) is var l and >= 0) from = l + label.Length;
+            var at = flat.IndexOf(p.Text, from, StringComparison.Ordinal);
+            if (at < 0) return p.Text;
+            from = at + p.Text.Length;
+            return notes.Raw.Substring(at, p.Text.Length);
+        })];
     }
 
     /// <summary>
@@ -102,7 +147,8 @@ public static partial class NotesEvents
     /// other word before the name (a different, the other, Lin, Wu …) leaves the sentence unread, whatever it says; so does a
     /// pronoun or a label alone: the notes' lines are joined into one text, so "DOB: 1950" or "He was born in 1950" may follow
     /// a relative. The sentence names no relative, associate, company or namesake (<see cref="NotesEventWords.OtherPersons"/>),
-    /// no other party before the birth word, no review, negation or hypothesis.
+    /// no other party before the birth word, no review, negation or hypothesis. The reader has made every whitespace run one
+    /// space (a tab, an ideographic or no-break space inside the name included).
     /// </summary>
     private static (string Word, List<PartialDate> On)? PersonBirth(string sentence, IReadOnlyList<string> latinNames)
     {
@@ -173,23 +219,54 @@ public static partial class NotesEvents
     // Sentence ends: ; always; a line break only when lineEnds (else a space: wrapped lines are one text); . ! ? when whitespace and a capital, a quote or a bracket follow
     // (so "Sample Co. was" stays one sentence, "Co. Ltd" is split, which can only drop a sentence's person reference); never
     // a dot after an honorific or suffix (Mr, Mrs, Ms, Dr, Prof, Jr, Sr, St), so "His father, Mr. Chang …" stays whole.
-    private static IEnumerable<string> Sentences(string text, bool lineEnds = false)
+    private static IEnumerable<string> Sentences(string text, bool lineEnds = false) => SentenceSpans(text, lineEnds).Select(s => s.Text);
+
+    // The sentences with where each starts in the text; with cjkEnds 。！？； end a sentence too.
+    private static IEnumerable<(int From, string Text)> SentenceSpans(string text, bool lineEnds = false, bool cjkEnds = false)
     {
         var from = 0;
         for (var i = 0; i < text.Length; i++)
         {
             var c = text[i];
-            var end = c is ';' || (lineEnds && c == '\n')
+            var end = c is ';' || (lineEnds && c == '\n') || (cjkEnds && c is '。' or '！' or '？' or '；')
                 || (c is '.' or '!' or '?' && i + 2 < text.Length && char.IsWhiteSpace(text[i + 1]) && (char.IsUpper(text[i + 2]) || text[i + 2] is '"' or '(')
                     && !(c == '.' && IsAbbreviationDot(text, i)));
             if (!end) continue;
-            if (i > from) yield return text[from..i];
+            if (i > from) yield return (from, text[from..i]);
             from = i + 1;
         }
-        if (from < text.Length) yield return text[from..];
+        if (from < text.Length) yield return (from, text[from..]);
+    }
+
+    /// <summary>How far after a line start the birth reading looks for the first sentence that opens there (characters, after
+    /// whitespace runs are collapsed).</summary>
+    private const int MaxLineStartLookAhead = 300;
+
+    /// <summary>The most lines a birth statement that opens a line and ends at a line break is read over.</summary>
+    private const int MaxWrappedLines = 4;
+
+    /// <summary>
+    /// text[from..to] with its line breaks as spaces, at most <see cref="MaxLineStartLookAhead"/> characters (the reader has
+    /// already made every whitespace run one space or one line break); a token the bound would cut is left out whole, so no
+    /// partial date or word is read.
+    /// </summary>
+    private static string LookAhead(string text, int from, int to)
+    {
+        var end = Math.Min(to, from + MaxLineStartLookAhead);
+        if (end < to && !char.IsWhiteSpace(text[end]) && text.LastIndexOfAny([' ', '\n'], end - 1, end - from) is var space)
+            end = space < from ? from : space;
+        return text[from..end].Replace('\n', ' ');
     }
 
     private static bool HasAny(string sentence, string[] words) => FirstAt(sentence, words) is not null;
+
+    // A birth word anywhere in the text, whole or not: what every birth reading needs first (no birth word holds a space).
+    private static bool MayHoldBirth(ReadOnlySpan<char> text)
+    {
+        foreach (var w in NotesEventWords.Births)
+            if (text.Contains(w, StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
+    }
 
     // The earliest place a listed word or phrase stands whole (no letter or digit on either side), ignoring case.
     private static (string Word, int At)? FirstAt(string sentence, string[] words)

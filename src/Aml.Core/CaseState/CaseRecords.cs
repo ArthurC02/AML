@@ -18,7 +18,6 @@ public sealed record CaseRecord(
 public sealed record AnalysisRecord(
     [property: Description("案件編號")] string CaseId,
     [property: Description("revision 編號")] int Revision,
-    [property: Description("執行狀態；PARTIAL 不會成為生效 revision")] ExecutionStatus ExecutionStatus,
     [property: Description("案件層級結果")] ScreeningAssessment CaseResult,
     [property: Description("分析結果")] CaseAnalysis Result,
     [property: Description("解釋")] CaseExplanation? Explanation,

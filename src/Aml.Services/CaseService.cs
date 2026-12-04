@@ -148,7 +148,6 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, IListStore
             if (!explained) await stopWarmUp.CancelAsync().ConfigureAwait(false);
             if (warmUp is not null) await warmUp.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
-        var execution = CaseLifecycle.Execution(analysis);
         var lineage = AnalysisLineage.Of(input, await ProfileUsesAsync(input, files, ct).ConfigureAwait(false), asOf, nameFrequency, matchWeight);
 
         for (var attempt = 1; ; attempt++)
@@ -160,7 +159,7 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, IListStore
             var explanation = ExplanationBuilder.Build(input, analysis, changes, digests, asOf, nameFrequency, matchWeight);
             var quality = AnalysisQuality.Of(explanation.Hits, input.Subject.Findings, analysis.NotEvaluatedProfiles.Count);
             var modelRan = explanation.Hits.Any(h => h.NewsDigest?.Model is not null);
-            var record = new AnalysisRecord(current.CaseId, revision, execution, CaseLifecycle.Aggregate(analysis),
+            var record = new AnalysisRecord(current.CaseId, revision, CaseLifecycle.Aggregate(analysis),
                 analysis, explanation, lineage with { NewsModelVersion = modelRan ? newsModel!.Version : null }, quality, clock.GetUtcNow());
 
             // CaseAnalyzer is CPU-bound and ignores the token (the language model's calls before it take it): a run that overran
@@ -170,13 +169,13 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, IListStore
             if (await store.AcceptAnalysisAsync(record, status, files, ct).ConfigureAwait(false))
             {
                 AmlTelemetry.AnalysisDuration.Record(Stopwatch.GetElapsedTime(started).TotalMilliseconds);
-                AmlTelemetry.Analyses.Add(1, new("case_result", record.CaseResult.ToString()), new("execution_status", execution.ToString()));
+                AmlTelemetry.Analyses.Add(1, new KeyValuePair<string, object?>("case_result", record.CaseResult.ToString()));
                 activity?.SetTag("aml.revision", revision);
                 activity?.SetTag("aml.case_result", record.CaseResult.ToString());
                 return current with
                 {
                     CurrentRevision = revision,
-                    EffectiveRevision = CaseLifecycle.EffectiveRevision(execution, revision, current.EffectiveRevision),
+                    EffectiveRevision = CaseLifecycle.EffectiveRevision(record.CaseResult, revision, current.EffectiveRevision),
                     Status = status,
                     UpdatedAt = record.CreatedAt,
                 };

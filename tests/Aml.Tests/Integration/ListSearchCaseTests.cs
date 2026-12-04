@@ -47,7 +47,7 @@ public sealed class ListSearchCaseTests : ServiceTestBase
         Assert.Equal(("DJ:701", 0, IdentityDecision.Match), (hit.Profile.ProfileKey, hit.CandidateRows, hit.Identity.Decision));
         Assert.Contains(DirectDocumentMatch.Reason, hit.Identity.ReasonCodes);
         Assert.Equal([("DJ:701", ProfileIndex.Document, RetrievalMode.IndexSearch)], a.Result.Retrieved!.Select(r => (r.ProfileKey, r.Route, r.Mode)));
-        Assert.Equal(ExecutionStatus.Completed, a.ExecutionStatus);
+        Assert.Equal(ScreeningAssessment.Hit, a.CaseResult);
     }
 
     [Fact]
@@ -72,7 +72,7 @@ public sealed class ListSearchCaseTests : ServiceTestBase
         var a = await LatestAsync(c.CaseId);
         Assert.Empty(a.Result.Hits);
         Assert.Empty(a.Result.Retrieved!);
-        Assert.Equal((ExecutionStatus.Completed, ScreeningAssessment.NoHit), (a.ExecutionStatus, a.CaseResult));
+        Assert.Equal(ScreeningAssessment.NoHit, a.CaseResult);
     }
 
     [Fact]

@@ -45,7 +45,7 @@ public static partial class PepScope
     // siblings, spouse or cohabiting partner, and the spouse's siblings. A named relation beyond that (cousin, uncle,
     // grandchild …) is outside the statutory scope; an unnamed "Family Member" / "Relative" is not judged here.
     private static readonly string[] OutsideScopeRelations =
-        ["Cousin", "Uncle", "Aunt", "Nephew", "Niece", "Grand", "堂兄", "堂弟", "堂姊", "堂姐", "堂妹", "表兄", "表弟", "表姊", "表姐", "表妹", "表親",
+        ["Cousin", "Uncle", "Aunt", "Nephew", "Niece", "Grand", "堂兄", "堂弟", "堂姊", "堂姐", "堂妹", "堂哥", "堂嫂", "堂伯", "表兄", "表弟", "表姊", "表姐", "表妹", "表哥", "表嫂", "表伯", "表親",
         "叔", "伯父", "伯母", "姑", "舅", "姨", "姪", "甥", "祖父", "祖母", "孫"];
 
     // 認定標準第 6 條 covers the spouse's siblings; a form that can also name a parent's sibling (大舅, 大姑) is not judged out of

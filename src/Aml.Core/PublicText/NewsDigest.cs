@@ -72,26 +72,31 @@ public static partial class NewsDigests
     public static NewsDigest? Build(NewsItem? news, IReadOnlyList<string> profileNames, string sourceRef, INewsModel? model = null, DateOnly? asOf = null)
     {
         if (news is null) return null;
-        var (people, events, readout, _) = Read(news.Text, profileNames, model, publishedOn: news.PublishedOn, asOf: asOf);
+        var (people, events, _, readout, _) = Read(news.Text, profileNames, model, publishedOn: news.PublishedOn, asOf: asOf);
         return new NewsDigest(sourceRef, people, events, Summary(news, sourceRef, people, events), readout);
     }
 
-    internal static (List<NewsPerson> People, List<NewsEvent> Events, NewsModelReadout? Model,
+    /// <returns>The people, the events with the place of each event's quote in the text (<c>EventsAt</c>, in the events'
+    /// order, so two equal quotes keep their own places), the models' reading and each person's mentions.</returns>
+    internal static (List<NewsPerson> People, List<NewsEvent> Events, IReadOnlyList<int> EventsAt, NewsModelReadout? Model,
         IReadOnlyList<IReadOnlyList<(int At, int Length)>> Mentions) Read(string text, IReadOnlyList<string> profileNames,
         INewsModel? model, IReadOnlyList<DefendantRow>? tableRows = null, PartialDate? publishedOn = null, DateOnly? asOf = null)
     {
-        var names = profileNames.Take(100).Where(n => n.Length > 1).ToList();
+        // The text and the names in their reading fold, so a direct caller reads as the Case does.
+        text = TextFolding.ForReading(text);
+        var names = profileNames.Take(100).Where(n => n.Length > 1).Select(TextFolding.ForReading).ToList();
         var surnames = names.Where(n => CjkText.IsCjk(n[0])).Select(Surname).ToHashSet(StringComparer.Ordinal);
         var mentions = Mentions(text, names, surnames);
         // Quoted speech is a claim: no event is read inside it (as for the legal stage), but names are.
-        var blanked = StagePatterns.Quoted().Replace(text, m => new string('　', m.Length));
+        var blanked = StagePatterns.Quoted().Replace(text, m => TextSpacing.Blank(m.Length));
         var grouped = People(text, mentions);
         var people = grouped.Select(g => g.Person).ToList();
         // An event names its person as the people list does: by the first full name, else the first form.
         var shownAs = mentions.GroupBy(m => m.Key, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => (g.FirstOrDefault(m => !m.Anonymous) ?? g.First()).Name, StringComparer.Ordinal);
-        var events = Events(text, blanked, mentions, shownAs, publishedOn, publishedOn?.Year ?? asOf?.Year);
-        return (people, events, model is null ? null : NewsModelReading.Read(text, names, model, tableRows), grouped.Select(g => g.Mentions).ToList());
+        var eventsAt = new List<int>();
+        var events = Events(text, blanked, mentions, shownAs, publishedOn, publishedOn?.Year ?? asOf?.Year, eventsAt);
+        return (people, events, eventsAt, model is null ? null : NewsModelReading.Read(text, names, model, tableRows), grouped.Select(g => g.Mentions).ToList());
     }
 
 }

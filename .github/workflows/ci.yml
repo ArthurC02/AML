@@ -37,3 +37,24 @@ jobs:
 
       - name: Test
         run: dotnet test --solution Aml.slnx --no-build -c Release
+
+  deploy-definitions:
+    # The infrastructure definitions (deploy/cloud, deploy/onprem), checked offline: nothing is applied.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: opentofu/setup-opentofu@v1
+        with:
+          tofu_version: 1.9.0
+          tofu_wrapper: false
+
+      - name: OpenTofu format
+        run: tofu fmt -check -recursive deploy/cloud
+
+      - name: OpenTofu validate
+        run: tofu -chdir=deploy/cloud init -backend=false -input=false && tofu -chdir=deploy/cloud validate
+
+      - name: Kustomize render
+        run: kubectl kustomize deploy/onprem > /dev/null

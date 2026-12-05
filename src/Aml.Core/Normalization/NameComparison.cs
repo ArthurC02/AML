@@ -25,7 +25,7 @@ public static partial class NameComparison
     public static bool IsName(string? value)
     {
         if (string.IsNullOrWhiteSpace(value) || SourceValues.IsPlaceholder(value)) return false;
-        var n = Nfkc(value).Trim();
+        var n = TextFolding.Nfkc(value).Trim();
         var bare = new string([.. n.Where(c => !char.IsWhiteSpace(c) && c is not ('-' or '/' or '.'))]);
         if (bare.Length == 0 || bare.All(char.IsDigit)) return false;
         return !DocumentNumberForm().IsMatch(n.Replace("-", "", StringComparison.Ordinal));
@@ -43,30 +43,15 @@ public static partial class NameComparison
 
     private const int MaxStackallocChars = 512;
 
-    /// <summary>
-    /// NFKC, skipped for a name made only of ASCII and CJK Unified Ideographs (U+4E00 to U+9FFF): none of those decompose or
-    /// compose under any normalization form, so the name is already normalized, and Normalize would still copy it.
-    /// </summary>
-    internal static string Nfkc(string s) => IsNormalizationInvariant(s) ? s : s.Normalize(NormalizationForm.FormKC);
-
-    private const char CjkUnifiedStart = '一';
-    private const char CjkUnifiedEnd = '鿿';
-
-    private static bool IsNormalizationInvariant(string s)
-    {
-        foreach (var c in s)
-            if (!char.IsAscii(c) && c is < CjkUnifiedStart or > CjkUnifiedEnd) return false;
-        return true;
-    }
-
     /// <param name="masks">Also read the masks of a name (<see cref="IsMask"/>, <see cref="IsLetterMaskBetweenIdeographs"/>) as
-    /// unknown characters: the equality test does; retrieval, document numbers and the other keys keep their own reading.</param>
+    /// unknown characters: the equality test, <see cref="ExactKeys"/> and <see cref="HasMask"/> do; <see cref="NameKey"/> and
+    /// <see cref="NameKeys"/> (retrieval tokens and n-grams, document numbers) drop a mask symbol and keep a letter mask as a letter.</param>
     private static string Key(string name, bool fold, bool keepDiacritics, bool masks)
     {
-        var d = Nfkc(name);
+        var d = TextFolding.Nfkc(name);
         // Masks are read on the characters as written, before a fold could turn Ô beside an ideograph into the mask letter O.
         if (masks) d = MarkMasks(d);
-        if (!keepDiacritics && !IsNormalizationInvariant(d)) d = FoldDiacritics(d);
+        if (!keepDiacritics && !TextFolding.IsNormalizationInvariant(d)) d = FoldDiacritics(d);
         // Each rune (one or two chars) becomes at most one rune of at most two chars: twice the length always fits.
         var capacity = d.Length * 2;
         char[]? rented = null;
@@ -77,7 +62,7 @@ public static partial class NameComparison
             for (var i = 0; i < d.Length;)
             {
                 Rune.DecodeFromUtf16(d.AsSpan(i), out var r, out var used);
-                if (IsUnrenderable(r)) key[length++] = UnknownCharacter;
+                if (TextCharacters.IsUnrenderable(r)) key[length++] = UnknownCharacter;
                 else if (IsKeyCharacter(r, keepDiacritics))
                     length += (fold && CjkVariants.TryGetValue(r.Value, out var v) ? new Rune(v) : Rune.ToUpperInvariant(r)).EncodeToUtf16(key[length..]);
                 i += used;
@@ -104,15 +89,17 @@ public static partial class NameComparison
         return marked.ToString();
     }
 
-    // đ has no canonical decomposition.
-    private static string FoldDiacritics(string s) => s.Replace('đ', 'd').Replace('Đ', 'D').Normalize(NormalizationForm.FormD);
+    // đ has no canonical decomposition. A kana voicing mark (ゴ is コ + U+3099, パ is ハ + U+309A) is no accent: it makes
+    // another sound, so the kana is composed again and keeps it.
+    private static string FoldDiacritics(string s) =>
+        KanaWithVoicingMark().Replace(TextFolding.Nfd(s.Replace('đ', 'd').Replace('Đ', 'D')), m => TextFolding.Nfc(m.Value));
 
-    internal static bool IsUnrenderable(Rune r) => r.Value is UnknownCharacter or '*' or ReplacementCharacter;
+    // Kana and the iteration marks ゝ ヽ (ゞ is ゝ + U+3099, ヾ is ヽ + U+3099).
+    [GeneratedRegex("[ぁ-ゖゝァ-ヺヽ][゙゚]")]
+    private static partial Regex KanaWithVoicingMark();
 
-    /// <summary>A mark a source writes for a hidden character of a name: ○ ◯ ● ×. Like ? and * (？ and ＊ after NFKC), it is an unknown character.</summary>
-    private static bool IsMask(Rune r) => r.Value is '○' or '◯' or '●' or '×';
-
-    private const int ReplacementCharacter = 0xFFFD;
+    /// <summary>A mark a source writes for a hidden character of a name (<see cref="TextCharacters.IsMaskSymbol"/>). Like ? and * (？ and ＊ after NFKC), it is an unknown character.</summary>
+    private static bool IsMask(Rune r) => r.IsBmp && TextCharacters.IsMaskSymbol((char)r.Value);
 
     /// <summary>
     /// O, o, X or x (Ｏ ｏ Ｘ ｘ after NFKC) in a run of them standing next to an ideograph on one side and no Latin letter on
@@ -121,29 +108,24 @@ public static partial class NameComparison
     /// </summary>
     private static bool IsLetterMaskBetweenIdeographs(string s, int at)
     {
-        if (!IsLetterMask(s[at])) return false;
+        if (!TextCharacters.IsLetterMask(s[at])) return false;
         var before = at - 1;
-        while (before >= 0 && IsLetterMask(s[before])) before--;
+        while (before >= 0 && TextCharacters.IsLetterMask(s[before])) before--;
         var after = at + 1;
-        while (after < s.Length && IsLetterMask(s[after])) after++;
+        while (after < s.Length && TextCharacters.IsLetterMask(s[after])) after++;
         var (cjkBefore, cjkAfter) = (before >= 0 && IsIdeographOrMaskAt(s, before, backward: true), after < s.Length && IsIdeographOrMaskAt(s, after, backward: false));
         var (latinBefore, latinAfter) = (before >= 0 && IsLatinLetter(s[before]), after < s.Length && IsLatinLetter(s[after]));
         return (cjkBefore && !latinAfter) || (cjkAfter && !latinBefore);
     }
 
-    private static bool IsLetterMask(char c) => c is 'O' or 'o' or 'X' or 'x';
-
     // Basic Latin to Latin Extended-B, and Latin Extended Additional.
     private static bool IsLatinLetter(char c) => char.IsLetter(c) && (c < 'ɐ' || c is >= 'Ḁ' and <= 'ỿ');
-
-    private const int CjkExtensionBStart = 0x20000;
-    private const int CjkExtensionsEnd = 0x3FFFF;
 
     private static bool IsIdeographOrMaskAt(string s, int at, bool backward)
     {
         var start = backward && at > 0 && char.IsLowSurrogate(s[at]) && char.IsHighSurrogate(s[at - 1]) ? at - 1 : at;
         Rune.DecodeFromUtf16(s.AsSpan(start), out var r, out _);
-        return (r.IsBmp && CjkText.IsCjk((char)r.Value)) || r.Value is >= CjkExtensionBStart and <= CjkExtensionsEnd || IsUnrenderable(r) || IsMask(r);
+        return TextCharacters.IsCjkOrSupplementaryIdeograph(r) || TextCharacters.IsUnrenderable(r) || IsMask(r);
     }
 
     private static bool IsKeyCharacter(Rune r, bool keepDiacritics) =>
@@ -153,12 +135,12 @@ public static partial class NameComparison
     /// <summary>The name's words: runs of characters between white space (as char.IsWhiteSpace, the same set as regex \s) and middle dots.</summary>
     internal static string[] NameTokens(string name)
     {
-        var n = Nfkc(name);
+        var n = TextFolding.Nfkc(name);
         var tokens = new List<string>();
         var start = -1;
         for (var i = 0; i <= n.Length; i++)
         {
-            var separator = i == n.Length || IsNameSeparator(n[i]);
+            var separator = i == n.Length || TextCharacters.IsNameSeparator(n[i]);
             if (!separator && start < 0) start = i;
             else if (separator && start >= 0)
             {
@@ -168,8 +150,6 @@ public static partial class NameComparison
         }
         return [.. tokens];
     }
-
-    private static bool IsNameSeparator(char c) => char.IsWhiteSpace(c) || c is '·' or '‧' or '・' or '･';
 
     /// <summary>Keys for a name in source order and with the surname moved to either end (given-first vs surname-first).</summary>
     public static IEnumerable<string> NameKeys(string name, bool foldVariants = false) => Keys(name, foldVariants, false, reorder: true, masks: false);

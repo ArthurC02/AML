@@ -1,5 +1,6 @@
 using System.Text;
 using Aml.Core.Normalization;
+using Aml.Core.Shared;
 
 namespace Aml.Core.Retrieval;
 
@@ -29,7 +30,7 @@ internal static class NameTerms
         return [.. tokens];
     }
 
-    private static readonly char[] WordSeparators = [' ', '-', ',', '.', '·'];
+    private static readonly char[] WordSeparators = TextCharacters.NameTermSeparators.ToCharArray();
 
     /// <summary>
     /// Code point n-grams of the key between start and end marks, plus single characters for a short Chinese name. Each gram
@@ -56,17 +57,5 @@ internal static class NameTerms
 
     public static HashSet<string> ReadingKeys(string name) => Romanization.ReadingKeys(name).ToHashSet(StringComparer.Ordinal);
 
-    public static bool IsCjk(string key) => key.EnumerateRunes().Any(IsCjk);
-
-    private const int CjkExtensionAStart = 0x3400;
-    private const int CjkUnifiedEnd = 0x9FFF;
-    private const int PrivateUseStart = 0xE000;
-    private const int CjkCompatibilityEnd = 0xFAFF;
-    private const int CjkExtensionBStart = 0x20000;
-    private const int CjkExtensionsEnd = 0x323AF;
-
-    // The private use area holds 造字, bank-defined characters for names.
-    private static bool IsCjk(Rune r) => r.Value is >= CjkExtensionAStart and <= CjkUnifiedEnd
-        or >= PrivateUseStart and <= CjkCompatibilityEnd
-        or >= CjkExtensionBStart and <= CjkExtensionsEnd;
+    public static bool IsCjk(string key) => key.EnumerateRunes().Any(TextCharacters.IsNameTermIdeograph);
 }

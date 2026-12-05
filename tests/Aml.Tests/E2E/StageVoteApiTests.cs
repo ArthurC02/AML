@@ -34,7 +34,7 @@ public sealed class StageVoteApiTests(ApiHost api) : IClassFixture<ApiHost>
     private sealed class StageReaderLog : ILoggerProvider, ILogger
     {
         public ConcurrentQueue<(LogLevel Level, string? Reader, string? Failure)> Entries { get; } = new();
-        public ILogger CreateLogger(string categoryName) => categoryName == typeof(Api.LoggingStageReader).FullName ? this : NullLogger.Instance;
+        public ILogger CreateLogger(string categoryName) => categoryName == typeof(Hosting.LoggingStageReader).FullName ? this : NullLogger.Instance;
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
         public bool IsEnabled(LogLevel logLevel) => true;
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)

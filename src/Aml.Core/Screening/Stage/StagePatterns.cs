@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Aml.Core.Shared;
 
 namespace Aml.Core.Screening.Stage;
 
@@ -29,7 +30,7 @@ internal static partial class StagePatterns
     // A report also words a sentence as 判 with the penalty itself: 判張文華有期徒刑三年, 遭判無期徒刑, 重判十五年, 判1年6月.
     // Between 判 and the penalty only 決 / 處 and a name (他, 她, or two to four characters) fit; 審判 (but 一審判他五年,
     // 原審判…), 裁判, 談判, 誤判, 判斷, 判決前, 宣判時間 … are other words, and 判賠 names no penalty.
-    [GeneratedRegex(StageGlossary.ConvictionWords + @"|(?<!(?<![一二三更初原])審|[裁談批評誤研預])判(?>[決處]?)(?![前後時斷期])(?:[他她]|\p{IsCJKUnifiedIdeographs}{2,4}?)??(?:" + StageGlossary.Penalties + "|[0-9０-９一二三四五六七八九十兩]+(?:" + StageGlossary.TermUnits + "))")]
+    [GeneratedRegex(StageGlossary.ConvictionWords + @"|(?<!(?<![一二三更初原])審|[裁談批評誤研預])判(?>[決處]?)(?![前後時斷期])(?:[他她]|\p{IsCJKUnifiedIdeographs}{2,4}?)??(?:" + StageGlossary.Penalties + "|[0-9一二三四五六七八九十兩]+(?:" + StageGlossary.TermUnits + "))")]
     internal static partial Regex Conviction();
 
     // 定讞 (the news digest).
@@ -48,7 +49,8 @@ internal static partial class StagePatterns
     [GeneratedRegex("[的之](?:[妻夫女父母兄弟姊姐妹哥岳媳婿姪甥胞兒孫叔伯舅姑嬸]|子(?!公司)|" + StageGlossary.RelationWords + ")")]
     internal static partial Regex Relation();
 
-    [GeneratedRegex("(?<![平同相對])等共?[0-9０-９一二兩三四五六七八九十百餘多數]*(?:" + StageGlossary.GroupCounters + ")")]
+    // Every reader of these patterns reads the reading fold of its text: a digit is ASCII.
+    [GeneratedRegex("(?<![平同相對])等共?[0-9一二兩三四五六七八九十百餘多數]*(?:" + StageGlossary.GroupCounters + ")")]
     internal static partial Regex Group();
 
     [GeneratedRegex(StageGlossary.SuspicionWords)]
@@ -81,12 +83,13 @@ internal static partial class StagePatterns
     internal static partial Regex WrappedLine();
 
     // A table cell on its own line (被告, 張文華, 宣告刑): at most six characters and no punctuation. It does not run on.
-    [GeneratedRegex(@"^[\p{IsCJKUnifiedIdeographs}○A-Za-z0-9]{1,6}$")]
+    [GeneratedRegex(@"^[\p{IsCJKUnifiedIdeographs}" + TextCharacters.StageNameMasks + "A-Za-z0-9]{1,6}$")]
     internal static partial Regex TableCell();
 
     // ---- A ruling's parties ----
 
-    [GeneratedRegex("^(?:" + StageGlossary.DefendantLinePrefixes + ")*被告")]
+    // Non-backtracking: 上訴人即 is also 上訴人 + 即, so a long run of it before no 被告 was tried in every split (2^n).
+    [GeneratedRegex("^(?:" + StageGlossary.DefendantLinePrefixes + ")*被告", RegexOptions.NonBacktracking)]
     internal static partial Regex DefendantLine();
 
     [GeneratedRegex("^(?:(?:" + StageGlossary.CounselKinds + ")?辯護人|" + StageGlossary.OtherPartyHeads + "|(?:" + StageGlossary.AgentKinds + ")?代理人|" + StageGlossary.OtherPartyRoles + ")")]
@@ -104,7 +107,8 @@ internal static partial class StagePatterns
     // names of a list (a published judgment may write them 甲○○ or A05).
     // A release also writes the ruling in running text: 判決主文：「王大明犯…, 判決被告王大明…, 經本院認被告王大明犯….
     // 於114年6月9日判決①被告王大明…；②被告李小四…, 另王大明部分改判無罪.
-    [GeneratedRegex(@"^\s*[另及]?(?:[一二三四五六七八九十]+、|[㈠-㈩]、?|[①-⑳]|[（(][一二三四五六七八九十0-9]+[）)]|[0-9]{1,2}(?:[.．、]|(?=\s)))?\s*(?:(?:於[^，,。]{0,14}日)?經?(?:" + StageGlossary.CourtBenches + ")?(?:(?:" + StageGlossary.OrderRulingVerbs + @")(?:主文)?[:：]?[「『]?[①-⑳]?|認))?與?(?:(?:上訴人即)?被告)?(?:(?:[\p{IsCJKUnifiedIdeographs}○A-Za-z0-9]{2,4}|[A-Za-z][A-Za-z .\-]{1,40})[、及與]\s*)*$")]
+    // Non-backtracking: 及 and 與 are ideographs, so a name run and its separator split a run of them in every way (2^n). That engine takes no lookaround, so an item number 1 takes its space itself.
+    [GeneratedRegex(@"^\s*[另及]?(?:[一二三四五六七八九十]+、|[㈠-㈩]、?|[①-⑳]|[（(][一二三四五六七八九十0-9]+[）)]|[0-9]{1,2}(?:[.．、]|\s))?\s*(?:(?:於[^，,。]{0,14}日)?經?(?:" + StageGlossary.CourtBenches + ")?(?:(?:" + StageGlossary.OrderRulingVerbs + @")(?:主文)?[:：]?[「『]?[①-⑳]?|認))?與?(?:(?:上訴人即)?被告)?(?:(?:[\p{IsCJKUnifiedIdeographs}" + TextCharacters.StageNameMasks + @"A-Za-z0-9]{2,4}|[A-Za-z][A-Za-z .\-]{1,40})[、及與]\s*)*$", RegexOptions.NonBacktracking)]
     internal static partial Regex OrderSubject();
 
     // ---- Guards: what looks like a ruling's outcome and is not ----

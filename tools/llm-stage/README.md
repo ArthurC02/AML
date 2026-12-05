@@ -5,6 +5,10 @@ Gemma reads one suspect per call through Ollama using the runtime prompt. Run in
 The data holds real names. It stays outside the repo; the scripts print counts and hashes only, and the VM side writes
 counts, timings and server status to `log.txt`, never text. Run Python in isolated mode (`python -I -X utf8`).
 
+The job keeps the exported input bytes for hash verification. At inference it applies the product’s reading fold
+to the article and the listed name forms before rendering the prompt. It stores the returned quote verbatim and
+checks its folded spelling against the folded article when setting `quote_ok`.
+
 ## Fresh documents without reference stages
 
 Build the suspect set with the retained news models, supplying the expected SHA-256 of the manifest. The manifest

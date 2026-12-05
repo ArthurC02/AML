@@ -5,40 +5,33 @@ namespace Aml.Core.Normalization;
 
 public static class CjkText
 {
-    public static string[] Sentences(string text) => text.Split('。', '！', '？', '\n', '；');
+    private static readonly char[] SentenceEnds = TextCharacters.CjkSentenceOrLineEnds.ToCharArray();
 
-    public static bool IsCjk(char c) => c is >= CjkExtensionAStart and <= CjkUnifiedIdeographsEnd;
+    /// <summary>The text cut at <see cref="TextCharacters.CjkSentenceOrLineEnds"/>.</summary>
+    public static string[] Sentences(string text) => text.Split(SentenceEnds);
 
-    private const char CjkExtensionAStart = '㐀';
-    private const char CjkUnifiedIdeographsEnd = '鿿';
+    /// <inheritdoc cref="TextCharacters.IsCjk"/>
+    public static bool IsCjk(char c) => TextCharacters.IsCjk(c);
 
-    /// <summary>
-    /// A Han ideograph, as a name holds one: CJK Unified Ideographs and Extension A, the compatibility ideographs (some of
-    /// which, such as 﨑 U+FA11, stay themselves under NFKC) and the supplementary ideographic planes (Extensions B onwards).
-    /// The symbol blocks beside them (Yijing hexagrams U+4DC0..4DFF, radicals, strokes) are not.
-    /// </summary>
-    public static bool IsHanIdeograph(Rune r) =>
-        r.Value is >= 0x3400 and <= 0x4DBF or >= 0x4E00 and <= 0x9FFF or >= 0xF900 and <= 0xFAFF or >= 0x20000 and <= 0x3FFFF;
+    /// <inheritdoc cref="TextCharacters.IsHanIdeograph"/>
+    public static bool IsHanIdeograph(Rune r) => TextCharacters.IsHanIdeograph(r);
 
     /// <summary>
-    /// A masked name (王○○, 王Ｏ明) with every masking character written ○: sources write the mask as ○, 〇, ◯, Ｏ or O.
-    /// A name is masked when it holds an ideograph and every other character is one of those; any other name is returned as is.
+    /// A masked name (王○○, 王Ｏ明) with every masking character written ○: sources write the mask as one of
+    /// <see cref="TextCharacters.IsMaskedFormMask"/>. A name is masked when it holds an ideograph and every other character is
+    /// one of those; any other name is returned as is.
     /// </summary>
     public static string MaskedForm(string name) =>
-        name.Any(IsCjk) && name.Any(IsMask) && name.All(c => IsCjk(c) || IsMask(c))
-            ? string.Concat(name.Select(c => IsMask(c) ? '○' : c)) : name;
-
-    private static bool IsMask(char c) => c is '○' or '〇' or '◯' or 'Ｏ' or 'O';
+        name.Any(IsCjk) && name.Any(TextCharacters.IsMaskedFormMask) && name.All(c => IsCjk(c) || TextCharacters.IsMaskedFormMask(c))
+            ? string.Concat(name.Select(c => TextCharacters.IsMaskedFormMask(c) ? TextCharacters.MaskedFormMask : c)) : name;
 
     /// <summary>
-    /// A name that hides who it is: one holding 某 (王某某), or an ideograph name whose other characters are all masks,
-    /// those of <see cref="MaskedForm"/> or ＊, *, Ｘ, X (王○明, 王**, 王XX). A Latin name is never masked.
+    /// A name that hides who it is: one holding 某 (王某某), or an ideograph name whose other characters are all masks
+    /// (<see cref="TextCharacters.IsHiddenNameMask"/>: 王○明, 王**, 王XX). A Latin name is never masked.
     /// </summary>
     public static bool IsMasked(string name) =>
         name.Contains('某', StringComparison.Ordinal)
-        || (name.Any(IsCjk) && name.Any(IsNameMask) && name.All(c => IsCjk(c) || IsNameMask(c)));
-
-    private static bool IsNameMask(char c) => IsMask(c) || c is '＊' or '*' or 'Ｘ' or 'X';
+        || (name.Any(IsCjk) && name.Any(TextCharacters.IsHiddenNameMask) && name.All(c => IsCjk(c) || TextCharacters.IsHiddenNameMask(c)));
 
     private const int MaskKeptPrefix = 3;
     private const int MaskKeptSuffix = 2;
@@ -48,5 +41,6 @@ public static class CjkText
             ? new string('*', value.Length)
             : value[..MaskKeptPrefix] + new string('*', value.Length - MaskKeptPrefix - MaskKeptSuffix) + value[^MaskKeptSuffix..];
 
-    public static string HalfWidth(string s) => TextWidth.HalfWidthDigits(s);
+    /// <inheritdoc cref="TextFolding.HalfWidthDigits"/>
+    public static string HalfWidth(string s) => TextFolding.HalfWidthDigits(s);
 }

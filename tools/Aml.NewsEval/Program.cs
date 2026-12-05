@@ -6,6 +6,7 @@
 using System.Text.Json;
 using Aml.Core.PublicText;
 using Aml.Core.Subjects;
+using Aml.Core.Shared;
 using Aml.Infra.Models;
 using Aml.StageEval;
 
@@ -64,6 +65,7 @@ if (args.FirstOrDefault(a => a.StartsWith("rawpages=")) is { } pages)
 }
 if (args.Contains("old")) docs = docs.Where(d => d.Old).ToList();
 if (args.Contains("unwrap")) docs = docs.Select(d => d with { Text = Aml.Infra.Web.PdfText.Unwrap(d.Text) }).ToList();
+docs = docs.Select(d => d.ForReading()).ToList();
 var idsReferenceFile = args.FirstOrDefault(a => a.StartsWith("idsref=", StringComparison.Ordinal))?[7..];
 var idsReference = idsReferenceFile is null ? null : File.ReadLines(idsReferenceFile).Select(line =>
 {
@@ -84,7 +86,7 @@ if (args.Contains("stated"))
     foreach (var d in docs)
         foreach (var p in d.People.Where(p => p.Role.StartsWith("PER-") && p.Party == "Suspect"))
         {
-            var profile = new SourceProfile("DJ:1", null, p.Mentions.ToList(), [], ["TW"], [], [], [], [], [], null, [], []);
+            var profile = new SourceProfile("DJ:1", null, p.Forms.ToList(), [], ["TW"], [], [], [], [], [], null, [], []);
             var news = new NewsItem("1", null, "", null, null, d.Text);
             string Show(Aml.Core.Shared.Evidence? e) => e is null ? "no reading" : $"{e.Direction} {e.Detail ?? e.Status.ToString()} {e.Strength}";
             var births = (p.Descriptors ?? []).Where(x => x.Kind == "BIRTH_DATE").Select(x => Aml.Core.Identity.NewsStatedCheck.Parse(x.Text)).OfType<Aml.Core.Shared.PartialDate>().OrderByDescending(x => x.Precision).ToList();
@@ -130,7 +132,7 @@ if (args.Contains("stage"))
         {
             var mine = d.Events.Where(e => p.Mentions.Contains(e.Mention)).ToList();
             var gold = ReferenceStage.Of(mine.Where(e => !e.Labels.Contains("prior")).SelectMany(e => e.Labels));
-            var profile = new SourceProfile("DJ:1", null, p.Mentions.ToList(), [], ["TW"], [], [new SourceCategory("Adverse Media", null)], [], [], [], null, [], []);
+            var profile = new SourceProfile("DJ:1", null, p.Forms.ToList(), [], ["TW"], [], [new SourceCategory("Adverse Media", null)], [], [], [], null, [], []);
             var condition = Aml.Core.Screening.SourceConditions.Determine(profile, false, d.Text).Single();
             var rule = condition.LegalStage.ToString(); var basis = condition.LegalStageBasis ?? "(none)";
             c[(gold, rule)] = c.GetValueOrDefault((gold, rule)) + 1;
@@ -148,7 +150,7 @@ if (args.Contains("stage"))
                         conflicts[key] = conflicts.GetValueOrDefault(key) + 1; anyConflict = true;
                     }
             if (anyConflict) conflictPersons++;
-            if (outFile is not null && gold != rule) File.AppendAllText(outFile, $"{d.Name}\t{p.Id}\t{gold}\t{rule}\t{(d.Text.Contains("主文") || d.Text.Contains("主　文") ? "has-order-word" : "no-order-word")}\t{Diag(d.Text, p.Mentions)}\tevents={mine.Count}\tlabels={string.Join("|", mine.SelectMany(e => e.Labels).Distinct().Order())}\tmentions={string.Join(",", p.Mentions.Select(m => m.Length))}\tforms={string.Join("|", p.Mentions)}\tbasis={basis}\n");
+            if (outFile is not null && gold != rule) File.AppendAllText(outFile, $"{d.Name}\t{p.Id}\t{gold}\t{rule}\t{(d.Text.Contains("主文") || d.Text.Contains("主　文") ? "has-order-word" : "no-order-word")}\t{Diag(d.Text, p.Forms)}\tevents={mine.Count}\tlabels={string.Join("|", mine.SelectMany(e => e.Labels).Distinct().Order())}\tmentions={string.Join(",", p.Mentions.Select(m => m.Length))}\tforms={string.Join("|", p.Mentions)}\tbasis={basis}\n");
         }
     var total = c.Values.Sum(); var agree = c.Where(k => k.Key.Item1 == k.Key.Item2).Sum(k => k.Value);
     Console.WriteLine($"STAGE suspects {total}, same {agree} ({agree / (double)Math.Max(1, total):F3})");
@@ -176,7 +178,7 @@ if (args.Contains("idents"))
         foreach (var d in docs)
             foreach (var p in d.People.Where(p => p.Role.StartsWith("PER-") && (only == "all" || p.Party == only)))
             {
-                var got = NewsIdentifiers.Read(d.Text, p.Mentions).Select(i => (Kind: K(i.Kind), Text: i.Text ?? i.Number!)).ToList();
+                var got = NewsIdentifiers.Read(d.Text, p.Forms).Select(i => (Kind: K(i.Kind), Text: i.Text ?? i.Number!)).ToList();
                 var gold = (p.Descriptors ?? []).Select(x => (x.Kind, x.Text)).Distinct().ToList();
                 foreach (var g in got) { var ok = gold.Any(x => x.Kind == g.Kind && Same(x.Text, g.Text)); Of(g.Kind)[ok ? 0 : 1]++; if (!ok && only == "all" && args.FirstOrDefault(a => a.StartsWith("fpout=")) is { } fpo) File.AppendAllText(fpo[6..], $"{d.Name}\t{p.Id}\t{g.Kind}\t{g.Text}\n"); }
                 foreach (var x in gold) if (!got.Any(g => g.Kind == x.Kind && Same(x.Text, g.Text))) { Of(x.Kind)[2]++; if (only == "all" && args.FirstOrDefault(a => a.StartsWith("fnout=")) is { } fo) File.AppendAllText(fo[6..], $"{d.Name}\t{p.Id}\t{x.Kind}\t{gold.IndexOf(x)}\n"); }
@@ -200,17 +202,16 @@ if (args.Contains("frag"))
         var spans = cache[d.Name].Spans.Select(s => new Aml.Core.PublicText.TaggedSpan(s[0], s[1], cache[d.Name].Roles[s[2]])).ToList();
         var ents = ((System.Collections.IEnumerable)entitiesOf.Invoke(null, [d.Text, spans])!).Cast<object>()
             .Select(e => (Name: (string)e.GetType().GetProperty("Name")!.GetValue(e)!, Forms: (IReadOnlyList<string>)e.GetType().GetProperty("Forms")!.GetValue(e)!, Role: (string)e.GetType().GetProperty("Role")!.GetValue(e)!)).ToList();
-        var who = d.People.SelectMany(p => p.Mentions.Select(m => (m, p))).GroupBy(x => x.m).ToDictionary(g => g.Key, g => g.First().p);
-        var matched = ents.Select(e => e.Forms.Select(f => who.GetValueOrDefault(f)).FirstOrDefault(x => x is not null)).ToList();
-        var matchedIds = matched.OfType<Person>().Select(p => p.Id).ToHashSet();
+        var matched = ents.Select(e => e.Forms.Select(f => d.FormOwners.GetValueOrDefault(f)).FirstOrDefault(x => x is not null)).ToList();
+        var matchedIds = matched.OfType<string>().ToHashSet();
         foreach (var (e, m) in ents.Zip(matched))
         {
             var kind = e.Role.StartsWith("ORG-") ? "ORG" : "PER";
             if (m is not null) { Count($"{kind} matched"); continue; }
-            var rel = d.People.Where(p => p.Mentions.Any(g => e.Forms.Any(f => f.Contains(g) || g.Contains(f)))).ToList();
+            var rel = d.People.Where(p => p.Forms.Any(g => e.Forms.Any(f => f.Contains(g) || g.Contains(f)))).ToList();
             if (rel.Count == 0) { Count($"{kind} unmatched, overlaps no annotated person"); continue; }
             var p0 = rel[0];
-            var shape = e.Forms.Any(f => p0.Mentions.Any(g => g.Contains(f))) ? "inside a mention" : "holds a mention";
+            var shape = e.Forms.Any(f => p0.Forms.Any(g => g.Contains(f))) ? "inside a mention" : "holds a mention";
             Count($"{kind} unmatched, {shape} of {(rel.Count == 1 ? "one" : "several")} person(s); that person {(matchedIds.Contains(p0.Id) ? "IS" : "is NOT")} matched by another entity; gold role {p0.Role[..3]}");
         }
     }
@@ -218,12 +219,13 @@ if (args.Contains("frag"))
     return;
 }
 using var model = new OnnxNewsModel(args[0]);
-CachedModel? cached = null;
+CachedOutputs? cached = null;
 if (args.Contains("cached"))
 {
     var sp = args.Contains("dev") ? "dev" : args.Contains("train") ? "train" : "test";
-    cached = new CachedModel(model, docs.ToDictionary(d => d.Text, d => d.Name), Path.Combine(cacheRoot, $"tags-{sp}.jsonl"), Path.Combine(cacheRoot, $"evcache-{sp}.tsv"));
+    cached = new CachedOutputs(model, docs, Path.Combine(cacheRoot, $"tags-{sp}.jsonl"), Path.Combine(cacheRoot, $"evcache-{sp}.tsv"));
 }
+INewsModel ModelFor(Doc doc) => cached?.For(doc) ?? (INewsModel)model;
 if (args.Contains("tagcache"))
 {
     var split0 = args.Contains("dev") ? "dev" : args.Contains("train") ? "train" : "test";
@@ -279,13 +281,13 @@ if (args.FirstOrDefault(a => a.StartsWith("rowdump=")) is { } rowdump)
     {
         var who = d.People.SelectMany(p => p.Mentions.Select(m => (m, p.Id))).GroupBy(x => x.m).ToDictionary(g => g.Key, g => g.First().Id);
         var isPerson = d.People.Where(p => p.Id.StartsWith("P")).Select(p => p.Id).ToHashSet();
-        foreach (var e in d.Events.Where(e => e.Sentence.Contains(e.Mention) && who.ContainsKey(e.Mention)))
+        foreach (var e in d.Events.Where(e => e.Sentence.Contains(e.Form) && who.ContainsKey(e.Mention)))
         {
-            var first = who.Where(w => isPerson.Contains(w.Value) && e.Sentence.Contains(w.Key)).GroupBy(w => w.Value).Select(g => (g.Key, At: g.Min(w => e.Sentence.IndexOf(w.Key, StringComparison.Ordinal)))).OrderBy(x => x.At).ToList();
+            var first = d.FormOwners.Where(w => isPerson.Contains(w.Value) && e.Sentence.Contains(w.Key)).GroupBy(w => w.Value).Select(g => (g.Key, At: g.Min(w => e.Sentence.IndexOf(w.Key, StringComparison.Ordinal)))).OrderBy(x => x.At).ToList();
             var rank = first.FindIndex(x => x.Key == who[e.Mention]);
-            var pr = ((Aml.Core.PublicText.INewsModel?)cached ?? model).Events(d.Text, [(e.Mention, e.Sentence)])[0];
+            var pr = ModelFor(d).Events(d.Text, [(e.Form, e.Sentence)])[0];
             foreach (var l in e.Labels)
-                outRows.Add($"{d.Name}	{who[e.Mention]}	{l}	{pr.Where(x => x.Key == l).Select(x => (double)x.Value).DefaultIfEmpty(-1).Max().ToString("F3", System.Globalization.CultureInfo.InvariantCulture)}	{first.Count}	{rank}	{e.Sentence.Length}	{e.Sentence.IndexOf(e.Mention, StringComparison.Ordinal)}");
+                outRows.Add($"{d.Name}	{who[e.Mention]}	{l}	{pr.Where(x => x.Key == l).Select(x => (double)x.Value).DefaultIfEmpty(-1).Max().ToString("F3", System.Globalization.CultureInfo.InvariantCulture)}	{first.Count}	{rank}	{e.Sentence.Length}	{e.Sentence.IndexOf(e.Form, StringComparison.Ordinal)}");
         }
     }
     File.WriteAllLines(rowdump[8..], outRows); Console.WriteLine($"rows {outRows.Count}");
@@ -297,7 +299,7 @@ if (args.FirstOrDefault(a => a.StartsWith("kyc=")) is { } kyc)
     {
         var kycLabels = args.Single(a => a.StartsWith("labels="))[7..];
         var min = double.Parse(args.Single(a => a.StartsWith("min="))[4..], System.Globalization.CultureInfo.InvariantCulture);
-        KycScore.Run(docs, cached ?? (INewsModel)model, kyc[4..], kycLabels, min, args.FirstOrDefault(a => a.StartsWith("kyc-counts="))?[11..]);
+        KycScore.Run(docs, ModelFor, kyc[4..], kycLabels, min, args.FirstOrDefault(a => a.StartsWith("kyc-counts="))?[11..]);
     }
     catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or ArgumentException or InvalidOperationException or KeyNotFoundException or FormatException)
     {
@@ -322,12 +324,12 @@ if (args.Contains("profile"))
             var group = new List<Person> { p };
             for (var grew = true; grew;) { grew = false; foreach (var q in d.People.Where(q => q.Role.StartsWith("PER-") && !group.Contains(q) && group.Any(g => g.Mentions.Intersect(q.Mentions).Any()))) { group.Add(q); grew = true; } }
             foreach (var g in group) done.Add(g.Id);
-            var names = group.SelectMany(g => g.Mentions).Where(m => m.Length > 1).Distinct().ToList();
+            var names = group.SelectMany(g => g.Forms).Where(m => m.Length > 1).Distinct().ToList();
             if (!names.Any(m => d.Text.Contains(m))) continue;
             var ids = group.Select(g => g.Id).ToHashSet();
             var who = d.People.SelectMany(x => x.Mentions.Select(m => (m, x.Id))).GroupBy(x => x.m).ToDictionary(g => g.Key, g => g.First().Id);
             var gold = d.Events.Where(e => ids.Contains(who.GetValueOrDefault(e.Mention, "?"))).SelectMany(e => e.Labels).ToHashSet();
-            var r = NewsModelReading.Read(d.Text, names, cached ?? (Aml.Core.PublicText.INewsModel)model, d.TableRows);
+            var r = NewsModelReading.Read(d.Text, names, ModelFor(d), d.TableRows);
             var mine = r.Entities.Where(en => en.ProfileName).ToList();
             var pred = mine.SelectMany(en => en.Events.Where(v => v.Probability >= min)).Select(v => EventLabel(v)).ToHashSet();
             n++; if (mine.Count == 0) unfound++; if (gold.Count == 0) goldNone++;
@@ -353,7 +355,7 @@ if (args.Contains("e2e"))
     var rows = new List<string>(); var ents = new List<string>(); var fnRows = new List<string>(); var pvs = new List<string>();
     foreach (var d in docs)
     {
-        var r = NewsModelReading.Read(d.Text, [], cached ?? (Aml.Core.PublicText.INewsModel)model, d.TableRows);
+        var r = NewsModelReading.Read(d.Text, [], ModelFor(d), d.TableRows);
         var who = d.People.SelectMany(p => p.Mentions.Select(m => (m, p.Id))).GroupBy(x => x.m).ToDictionary(g => g.Key, g => g.First().Id);
         var gold = new Dictionary<string, HashSet<string>>();
         foreach (var e in d.Events)
@@ -362,7 +364,7 @@ if (args.Contains("e2e"))
         var prob = new Dictionary<(string Id, string Label), double>();
         foreach (var en in r.Entities)
         {
-            var id = new[] { en.Name }.Concat(en.OtherForms).Select(f => who.GetValueOrDefault(f)).FirstOrDefault(x => x is not null) ?? "x:" + en.Name;
+            var id = new[] { en.Name }.Concat(en.OtherForms).Select(f => d.FormOwners.GetValueOrDefault(f)).FirstOrDefault(x => x is not null) ?? "x:" + en.Name;
             var min = double.Parse(args.FirstOrDefault(a => a.StartsWith("min="))?[4..] ?? "0.3", System.Globalization.CultureInfo.InvariantCulture);
             if (identities is not null)
             {
@@ -383,7 +385,7 @@ if (args.Contains("e2e"))
                     scoreId = id.StartsWith("x:", StringComparison.Ordinal) ? "x:" + Key(id) : id
                 }));
             }
-            ents.Add($"{d.Name}	{(id.StartsWith("x:") ? "x:" + string.Join(",", who.Where(w => w.Key.Contains(en.Name) || en.Name.Contains(w.Key)).Select(w => w.Value + (w.Key.Contains(en.Name) ? "<" : ">") + en.Name.Length).Distinct()) : id)}	{en.Party}	{en.Organisation}	{en.Mentions}	{en.Events.Count}");
+            ents.Add($"{d.Name}	{(id.StartsWith("x:") ? "x:" + string.Join(",", d.FormOwners.Where(w => w.Key.Contains(en.Name) || en.Name.Contains(w.Key)).Select(w => w.Value + (w.Key.Contains(en.Name) ? "<" : ">") + en.Name.Length).Distinct()) : id)}	{en.Party}	{en.Organisation}	{en.Mentions}	{en.Events.Count}");
             foreach (var v in en.Events)
             {
                 var l0 = EventLabel(v);
@@ -414,11 +416,11 @@ if (args.Contains("e2e"))
             {
                 var sents = NewsModelReadingSentences(d.Text).ToList();
                 var mine = d.Events.Where(e => who.GetValueOrDefault(e.Mention) == k && e.Labels.Contains(l)).ToList();
-                var namedRows = mine.Where(e => e.Sentence.Contains(e.Mention)).ToList();
+                var namedRows = mine.Where(e => e.Sentence.Contains(e.Form)).ToList();
                 double best = -1; var split = "none";
                 foreach (var e in namedRows)
                 {
-                    var pr = ((Aml.Core.PublicText.INewsModel?)cached ?? model).Events(d.Text, [(e.Mention, e.Sentence)])[0];
+                    var pr = ModelFor(d).Events(d.Text, [(e.Form, e.Sentence)])[0];
                     var pv = pr.Where(x => x.Key == l).Select(x => (double)x.Value).DefaultIfEmpty(0).Max();
                     if (pv > best) { best = pv; split = sents.Contains(e.Sentence.Trim()) ? "same" : sents.Any(x => x.Contains(e.Sentence.Trim())) ? "reader-longer" : sents.Any(x => x.Length > 3 && e.Sentence.Contains(x)) ? "reader-shorter" : "other"; }
                 }
@@ -438,7 +440,7 @@ if (args.Contains("e2e"))
 }
 if (args.Contains("bench"))
 {
-    var pairs = docs.Take(3).SelectMany(d => d.Events.Select(e => (e.Mention, e.Sentence))).Take(64).ToList();
+    var pairs = docs.Take(3).SelectMany(d => d.Events.Select(e => (e.Form, e.Sentence))).Take(64).ToList();
     model.Events(pairs.Take(2).ToList());
     for (var round = 0; round < 3; round++)
     {
@@ -464,7 +466,7 @@ if (args.Contains("read"))
 }
 
 // 2. People: model, rules, merged.
-var tagged = docs.ToDictionary(d => d.Name, d => (cached ?? (Aml.Core.PublicText.INewsModel)model).Tag(d.Text));
+var tagged = docs.ToDictionary(d => d.Name, d => ModelFor(d).Tag(d.Text));
 Report("MODEL raw", docs, d => tagged[d.Name].Select(s => (d.Text.Substring(s.Start, s.Length), s.Role)));
 Report("MODEL drop 1-char", docs, d => tagged[d.Name].Where(s => s.Length > 1).Select(s => (d.Text.Substring(s.Start, s.Length), s.Role)));
 Report("MODEL join+drop", docs, d => Clean(tagged[d.Name]).Select(s => (d.Text.Substring(s.Start, s.Length), s.Role)));
@@ -476,7 +478,7 @@ Report("RULES", docs, d => Rules(d));
 
 // 3. Events per (document, person, label).
 var owner = docs.SelectMany(d => d.People.SelectMany(p => p.Mentions.Select(m => (d.Name, m, p.Id)))).GroupBy(x => (x.Name, x.m)).ToDictionary(g => g.Key, g => g.First().Id);
-var probs = docs.SelectMany(d => d.Events.Select(e => (d.Name, e, p: model.Events([(e.Mention, e.Sentence)])[0]))).ToList();
+var probs = docs.SelectMany(d => d.Events.Select(e => (d.Name, e, p: model.Events([(e.Form, e.Sentence)])[0]))).ToList();
 // A prior cue no longer contributes to the model-only metric. Keep validating explicit patterns for CLI compatibility.
 if (args.FirstOrDefault(a => a.StartsWith("prior=")) is { } priorOption)
     _ = new System.Text.RegularExpressions.Regex(priorOption[6..]);
@@ -559,16 +561,17 @@ static void Errors(List<Doc> docs, Func<Doc, IEnumerable<(string Name, string Ro
     foreach (var d in docs)
     {
         var pred = read(d).GroupBy(x => x.Name).ToDictionary(g => g.Key, g => g.GroupBy(x => x.Role).OrderByDescending(r => r.Count()).First().Key);
-        var all = d.People.SelectMany(p => p.Mentions.Select(m => (m, p.Role))).ToList();
+        var all = d.People.SelectMany(p => p.Forms.Select(m => (m, p.Role))).ToList();
         foreach (var p in d.People)
         {
-            var hit = pred.Keys.Where(p.Mentions.Contains).ToList();
+            var hit = pred.Keys.Where(k => d.FormOwners.ContainsKey(k) && p.Forms.Contains(k)).ToList();
             if (hit.Count == 0) { Add($"missed {p.Role}"); continue; }
             var got = hit.GroupBy(h => pred[h]).OrderByDescending(g => g.Count()).First().Key;
             if (got != p.Role) Add($"role {p.Role} -> {got}");
         }
-        foreach (var (name, role) in pred.Where(x => !all.Any(a => a.m == x.Key)))
+        foreach (var (name, role) in pred.Where(x => !d.FormOwners.ContainsKey(x.Key)))
         {
+            if (all.Any(a => a.m == name)) { Add($"extra ambiguous {role}"); continue; }
             var longer = all.Where(a => name.Contains(a.m)).ToList(); var shorter = all.Where(a => a.m.Contains(name)).ToList();
             var shape = name.Contains('姓') ? "X姓" : name.Any(c => c == '某' || c == '○' || c == 'O') ? "masked" : name.Length switch { 2 => "len2", 3 => "len3", 4 => "len4", _ => "len5+" };
             if (longer.Count > 0) Add($"extra too long (+{name.Length - longer.Max(a => a.m.Length)}) {role[..3]}");
@@ -591,7 +594,7 @@ static void Report(string title, List<Doc> docs, Func<Doc, IEnumerable<(string N
         {
             var c = perRole.TryGetValue(p.Role, out var a) ? a : perRole[p.Role] = new int[3];
             gold++; c[0]++;
-            var hit = pred.Keys.Where(p.Mentions.Contains).ToList();
+            var hit = pred.Keys.Where(k => d.FormOwners.ContainsKey(k) && p.Forms.Contains(k)).ToList();
             if (hit.Count == 0) { missed++; continue; }
             used.UnionWith(hit); found++; c[1]++;
             var got = hit.GroupBy(h => pred[h]).OrderByDescending(g => g.Count()).First().Key;
@@ -603,11 +606,43 @@ static void Report(string title, List<Doc> docs, Func<Doc, IEnumerable<(string N
     foreach (var (r, c) in perRole.OrderBy(x => x.Key)) Console.WriteLine($"  {r}: found {c[1]}/{c[0]}, role right {c[2]}/{c[1]}");
 }
 
-record Desc(string Text, string Kind);
-record Person(string Id, string Role, List<string> Mentions, string? Party = null, List<Desc>? Descriptors = null);
-record Ev(string Mention, string Sentence, List<string> Labels);
+record Desc(string Text, string Kind)
+{
+    public string Text { get; init; } = TextFolding.ForReading(Text);
+}
+record Person(string Id, string Role, List<string> Mentions, string? Party = null, List<Desc>? Descriptors = null)
+{
+    public List<string> Forms { get; } = Mentions.Select(TextFolding.ForReading).ToList();
+}
+record Ev(string Mention, string Sentence, List<string> Labels)
+{
+    public string Form { get; } = TextFolding.ForReading(Mention);
+    public string Sentence { get; init; } = TextFolding.ForReading(Sentence);
+}
 record Doc([property: System.Text.Json.Serialization.JsonPropertyName("doc")] string Name, bool Old, string Text, List<int> Ids, List<Person> People, List<Ev> Events)
 {
+    // Exact annotation spellings still own the gold events. A folded prediction can identify a gold
+    // owner only if the fold did not collapse different written forms belonging to different ids.
+    public Dictionary<string, string> FormOwners { get; } = (People ?? [])
+        .SelectMany(p => p.Mentions.Select(m => (Mention: m, p.Id)))
+        .DistinctBy(x => x.Mention)
+        .GroupBy(x => TextFolding.ForReading(x.Mention))
+        .Where(g => g.Select(x => x.Id).Distinct().Count() == 1)
+        .ToDictionary(g => g.Key, g => g.First().Id);
+
+    public string? OriginalText { get; init; }
+
+    public Doc ForReading()
+    {
+        var folded = TextFolding.ForReading(Text);
+        return this with
+        {
+            Text = folded,
+            OriginalText = ReferenceEquals(folded, Text) ? null : Text,
+            TableRows = TableRows?.Select(r => r with { Name = TextFolding.ForReading(r.Name) }).ToList()
+        };
+    }
+
     [System.Text.Json.Serialization.JsonIgnore] public IReadOnlyList<DefendantRow>? TableRows { get; init; }
 }
 static class Json
@@ -631,52 +666,86 @@ static partial class Program
 
 record TagCache(string Doc, List<string> Roles, List<int[]> Spans);
 
-sealed class CachedModel(OnnxNewsModel inner, Dictionary<string, string> docOfText, string tags, string events) : Aml.Core.PublicText.INewsModel
+sealed class CachedOutputs(OnnxNewsModel inner, List<Doc> docs, string tags, string events)
 {
-    // Tagger spans from tagcache; event answers memoised on disk by (mention, sentence), so a rerun asks only new pairs.
-    private readonly Dictionary<string, TagCache> tagged = File.ReadLines(tags).Select(l => JsonSerializer.Deserialize<TagCache>(l, Json.Options)!).ToDictionary(t => t.Doc);
-    private readonly Dictionary<string, Dictionary<string, float>> memo = File.Exists(events)
-        ? File.ReadLines(events).Select(l => l.Split('\t')).ToDictionary(x => x[0] + "\u0001" + x[1], x => JsonSerializer.Deserialize<Dictionary<string, float>>(x[2])!)
-        : [];
-    public string Version => inner.Version;
-    public IReadOnlyList<Aml.Core.PublicText.TaggedSpan> Tag(string text)
+    private readonly Dictionary<string, TagCache> tagged = File.ReadLines(tags)
+        .Select(l => JsonSerializer.Deserialize<TagCache>(l, Json.Options)!).ToDictionary(t => t.Doc);
+    private readonly Dictionary<string, Dictionary<string, float>> memo = LoadEvents(events, inner, docs);
+
+    private static Dictionary<string, Dictionary<string, float>> LoadEvents(string path, OnnxNewsModel model, List<Doc> docs)
     {
-        var t = tagged[docOfText[text]];
-        return t.Spans.Select(s => new Aml.Core.PublicText.TaggedSpan(s[0], s[1], t.Roles[s[2]])).ToList();
-    }
-    public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(IReadOnlyList<(string Mention, string Sentence)> pairs)
-    {
-        var missing = pairs.Where(p => !memo.ContainsKey(p.Mention + "\u0001" + p.Sentence)).Distinct().ToList();
-        if (missing.Count > 0)
+        var answers = new Dictionary<string, Dictionary<string, float>>();
+        if (!File.Exists(path)) return answers;
+        var prefixes = new Dictionary<string, string>();
+        if (model.RequiresDocumentContext)
+            foreach (var doc in docs.Where(d => d.OriginalText is not null))
+                prefixes[Prefix(model.Version, doc.OriginalText!)] = Prefix(model.Version, doc.Text);
+
+        var canonical = new HashSet<string>();
+        var conflicts = new HashSet<string>();
+        foreach (var line in File.ReadLines(path))
         {
-            var got = inner.Events(missing);
-            using var w = File.AppendText(events);
-            foreach (var (p, a) in missing.Zip(got))
+            var fields = line.Split('\t');
+            // A contextual entry starts with an ASCII hash and a separator; folding preserves both.
+            var key = TextFolding.ForReading(fields[0]) + "\u0001" + TextFolding.ForReading(fields[1]);
+            var separator = key.IndexOf('\u0002');
+            if (separator >= 0 && prefixes.TryGetValue(key[..(separator + 1)], out var foldedPrefix))
+                key = foldedPrefix + key[(separator + 1)..];
+            var isCanonical = key == fields[0] + "\u0001" + fields[1];
+            if (!isCanonical && (canonical.Contains(key) || conflicts.Contains(key))) continue;
+            var value = JsonSerializer.Deserialize<Dictionary<string, float>>(fields[2])!;
+            if (isCanonical) canonical.Add(key);
+            else if (answers.TryGetValue(key, out var previous) &&
+                (previous.Count != value.Count || previous.Except(value).Any()))
             {
-                var d = a.ToDictionary(x => x.Key, x => x.Value);
-                memo[p.Mention + "\u0001" + p.Sentence] = d;
-                w.WriteLine($"{p.Mention.Replace('\t', ' ').Replace('\n', ' ')}\t{p.Sentence.Replace('\t', ' ').Replace('\n', ' ')}\t{JsonSerializer.Serialize(d)}");
+                // Conflicting legacy spellings cannot supply a single answer. Infer the folded pair on demand.
+                answers.Remove(key);
+                conflicts.Add(key);
+                continue;
             }
+            answers[key] = value;
         }
-        return pairs.Select(p => (IReadOnlyDictionary<string, float>)memo[p.Mention + "\u0001" + p.Sentence]).ToList();
+        return answers;
     }
-    public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(string text, IReadOnlyList<(string Mention, string Sentence)> pairs)
+
+    private static string Prefix(string version, string text) =>
+        Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(version + "\u0002" + text))) + "\u0002";
+
+    public INewsModel For(Doc doc) => new DocumentModel(this, doc);
+
+    private sealed class DocumentModel(CachedOutputs cache, Doc doc) : INewsModel
     {
-        if (!inner.RequiresDocumentContext) return Events(pairs);
-        var prefix = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(inner.Version + "\u0002" + text))) + "\u0002";
-        var missing = pairs.Where(p => !memo.ContainsKey(prefix + p.Mention + "\u0001" + p.Sentence)).Distinct().ToList();
+        public string Version => cache.Version;
+
+        public IReadOnlyList<TaggedSpan> Tag(string text)
+        {
+            var t = cache.tagged[doc.Name];
+            return t.Spans.Select(s => new TaggedSpan(s[0], s[1], t.Roles[s[2]])).ToList();
+        }
+
+        public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(string text, IReadOnlyList<(string Mention, string Sentence)> pairs)
+            => cache.Events(text, pairs);
+    }
+
+    private string Version => inner.Version;
+
+    private List<IReadOnlyDictionary<string, float>> Events(string text, IReadOnlyList<(string Mention, string Sentence)> pairs)
+    {
+        var prefix = inner.RequiresDocumentContext ? Prefix(inner.Version, text) : "";
+        string Key((string Mention, string Sentence) p) => prefix + p.Mention + "\u0001" + p.Sentence;
+        var missing = pairs.Where(p => !memo.ContainsKey(Key(p))).Distinct().ToList();
         if (missing.Count > 0)
         {
             var got = inner.Events(text, missing);
             using var writer = File.AppendText(events);
-            foreach (var (pair, answer) in missing.Zip(got))
+            foreach (var (p, answer) in missing.Zip(got))
             {
                 var copy = answer.ToDictionary(x => x.Key, x => x.Value);
-                memo[prefix + pair.Mention + "\u0001" + pair.Sentence] = copy;
-                writer.WriteLine($"{prefix}{pair.Mention.Replace('\t', ' ').Replace('\n', ' ')}\t{pair.Sentence.Replace('\t', ' ').Replace('\n', ' ')}\t{JsonSerializer.Serialize(copy)}");
+                memo[Key(p)] = copy;
+                writer.WriteLine($"{prefix}{p.Mention.Replace('\t', ' ').Replace('\n', ' ')}\t{p.Sentence.Replace('\t', ' ').Replace('\n', ' ')}\t{JsonSerializer.Serialize(copy)}");
             }
         }
-        return pairs.Select(p => (IReadOnlyDictionary<string, float>)memo[prefix + p.Mention + "\u0001" + p.Sentence]).ToList();
+        return pairs.Select(p => (IReadOnlyDictionary<string, float>)memo[Key(p)]).ToList();
     }
 }
 

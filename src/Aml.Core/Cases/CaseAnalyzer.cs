@@ -51,49 +51,107 @@ public static class CaseAnalyzer
     /// <param name="nameFrequency">The countries with name statistics and their configured numbers (the direct name and birth match); the defaults when null.</param>
     /// <param name="matchWeight">The match weight's parameter set (Identity:FellegiSunterParameters); the default set when null.</param>
     public static CaseAnalysis Analyze(CaseInput input, DateOnly asOf, IReadOnlyList<IStageReader>? stageReaders = null,
-        NameFrequencyPolicy? nameFrequency = null, FellegiSunterParameters? matchWeight = null)
+        NameFrequencyPolicy? nameFrequency = null, FellegiSunterParameters? matchWeight = null) =>
+        Analyze(input, asOf, new NewsReadings(stageReaders, null), new IdentityRules(nameFrequency, matchWeight));
+
+    /// <summary>
+    /// As <see cref="Analyze(CaseInput, DateOnly, IReadOnlyList{IStageReader}?, NameFrequencyPolicy?, FellegiSunterParameters?)"/>,
+    /// from the stage reading of each Profile's attached news made elsewhere (<see cref="NewsStageReading.Read"/>): no stage
+    /// reader is asked.
+    /// </summary>
+    /// <param name="stageReadings">The reading of each Profile with attached news and an ADVERSE_MEDIA condition, by Profile id
+    /// (the only ones that use it; any other reading is ignored); that each was read from that Profile's items and names is
+    /// trusted, not checked.</param>
+    /// <exception cref="ArgumentException">A Profile with attached news decides an ADVERSE_MEDIA condition and has no reading.</exception>
+    public static CaseAnalysis Analyze(CaseInput input, DateOnly asOf, IReadOnlyDictionary<string, NewsStageReading> stageReadings,
+        NameFrequencyPolicy? nameFrequency = null, FellegiSunterParameters? matchWeight = null) =>
+        Analyze(input, asOf, new NewsReadings(null, stageReadings), new IdentityRules(nameFrequency, matchWeight));
+
+    /// <summary>
+    /// The stage readings the analysis of <paramref name="input"/> takes, one request per list Profile with attached news and
+    /// an ADVERSE_MEDIA condition (<see cref="SourceConditions.TakesNewsReading"/>), in the order the analysis reads them: the
+    /// table's Profiles, then the list search's other candidates. A received page's persons are not asked: their stage is
+    /// stored with the page. The same Profile is read once: one request per Profile id, where it first occurs, and every hit
+    /// of that Profile (a candidate the list search gives twice) takes that one reading, so the keys are distinct.
+    /// </summary>
+    public static IReadOnlyList<NewsStageRequest> StageReadingRequests(CaseInput input) =>
+        [.. ListHits(input).Hits.DistinctBy(h => h.ProfileId, StringComparer.Ordinal).Select(h => (h.ProfileId, Profile: input.Profiles[h.ProfileId], News: input.NewsByProfileId.GetValueOrDefault(h.ProfileId) ?? [], h.Rows))
+            .Where(h => h.News.Count > 0 && SourceConditions.TakesNewsReading(h.Profile, IsRca(h.Rows), Flags(h.Rows)))
+            .Select(h => new NewsStageRequest(h.ProfileId, [.. h.News.Select(n => n.Text)], h.Profile.Names))];
+
+    /// <summary>The Profile of each hit the analysis of <paramref name="input"/> makes, in hit order, without deciding anything.</summary>
+    public static IReadOnlyList<SourceProfile> HitProfiles(CaseInput input) =>
+        [.. ListHits(input).Hits.Select(h => input.Profiles[h.ProfileId]), .. PageHits(input, Screen(input)).Select(x => PageCandidates.Profile(x.Person))];
+
+    private static CaseAnalysis Analyze(CaseInput input, DateOnly asOf, NewsReadings readings, IdentityRules rules)
     {
         var today = asOf;
-        var rules = new IdentityRules(nameFrequency, matchWeight);
+        var (listed, notEvaluated) = ListHits(input);
+        var hits = listed.Select(h => Hit(input, h.ProfileId, h.Rows, today, readings, rules)).ToList();
+        var pages = Screen(input);
+        hits.AddRange(PageHits(input, pages).Select(x => PageHit(input, x.Page, x.Person, today, rules)));
+        return new CaseAnalysis(hits, notEvaluated, input.ImportedDecisions, pages, input.Retrieved?.Candidates);
+    }
+
+    // The list Profiles that are hits, in hit order, and the keys of those not evaluated.
+    private static (List<(string ProfileId, IReadOnlyList<CandidateRow> Rows)> Hits, List<string> NotEvaluated) ListHits(CaseInput input)
+    {
         var rowsByProfile = input.Rows.GroupBy(r => r.ProfileId).ToList();
-        var hits = rowsByProfile.Where(g => input.Profiles.ContainsKey(g.Key)).Select(g => Hit(input, g.Key, [.. g], today, stageReaders, rules)).ToList();
+        var hits = rowsByProfile.Where(g => input.Profiles.ContainsKey(g.Key)).Select(g => (g.Key, (IReadOnlyList<CandidateRow>)[.. g])).ToList();
         var notEvaluated = rowsByProfile.Where(g => !input.Profiles.ContainsKey(g.Key)).Select(g => ProfileKeys.KeyOf(g.Key)).ToList();
         // The list search's candidates (INDEX_SEARCH): one in the table is that table hit; any other is a hit of its own, up to
         // the limit; one without its Profile file, or past the limit, is not evaluated, never dropped.
         var inTable = rowsByProfile.Select(g => g.Key).ToHashSet(StringComparer.Ordinal);
-        var retrieved = input.Retrieved?.Candidates;
-        foreach (var (candidate, at) in (retrieved ?? []).Select((c, i) => (c, i)).Where(x => !inTable.Contains(x.c.ProfileId)))
+        foreach (var (candidate, at) in (input.Retrieved?.Candidates ?? []).Select((c, i) => (c, i)).Where(x => !inTable.Contains(x.c.ProfileId)))
         {
             if (at < ListSearch.MaxCandidates && input.Profiles.ContainsKey(candidate.ProfileId))
-                hits.Add(Hit(input, candidate.ProfileId, [], today, stageReaders, rules));
+                hits.Add((candidate.ProfileId, []));
             else notEvaluated.Add(candidate.ProfileKey);
         }
-        // A received page's persons, screened by name (SOURCE_PAGE): each candidate is a hit, read from the pinned page.
-        var pages = input.Pages?.Select(p => PageCandidates.Screen(input.Subject, p)).ToList();
-        foreach (var (page, screened) in (input.Pages ?? []).Zip(pages ?? []))
-            hits.AddRange(page.Persons!.Zip(screened.Persons).Where(x => x.Second.Candidate).Select(x => PageHit(input, page, x.First, today, rules)));
-        return new CaseAnalysis(hits, notEvaluated, input.ImportedDecisions, pages, retrieved);
+        return (hits, notEvaluated);
     }
+
+    // A received page's persons, screened by name (SOURCE_PAGE): each candidate is a hit, read from the pinned page.
+    private static List<PageScreening>? Screen(CaseInput input) => input.Pages?.Select(p => PageCandidates.Screen(input.Subject, p)).ToList();
+
+    private static IEnumerable<(PageRecord Page, PagePerson Person)> PageHits(CaseInput input, List<PageScreening>? pages) =>
+        (input.Pages ?? []).Zip(pages ?? []).SelectMany(x => x.First.Persons!.Zip(x.Second.Persons).Where(p => p.Second.Candidate).Select(p => (x.First, p.First)));
+
+    private static bool IsRca(IReadOnlyList<CandidateRow> rows) => rows.Any(r => r.IsRca);
+
+    private static ListFlags Flags(IReadOnlyList<CandidateRow> rows) => ListFlags.Merge(rows.Select(r => r.Flags ?? ListFlags.None));
 
     // The configured numbers the identity decision reads, passed together.
     private sealed record IdentityRules(NameFrequencyPolicy? NameFrequency, FellegiSunterParameters? MatchWeight);
 
+    // Where the attached news' stage readings come from: read here with these stage readers, or made elsewhere (by Profile id).
+    private sealed record NewsReadings(IReadOnlyList<IStageReader>? StageReaders, IReadOnlyDictionary<string, NewsStageReading>? Made);
+
     /// <param name="rows">The Profile's candidate table rows; none for a Profile only the list search found (not RCA, no list flags).</param>
-    private static HitResult Hit(CaseInput input, string profileId, IReadOnlyList<CandidateRow> rows, DateOnly today, IReadOnlyList<IStageReader>? stageReaders,
+    private static HitResult Hit(CaseInput input, string profileId, IReadOnlyList<CandidateRow> rows, DateOnly today, NewsReadings stageReadings,
         IdentityRules rules)
     {
         var profile = input.Profiles[profileId];
         var news = input.NewsByProfileId.GetValueOrDefault(profileId) ?? [];
-        var conditions = SourceConditions.DetermineWithNews(profile, rows.Any(r => r.IsRca), [.. news.Select(n => n.Text)],
-            ListFlags.Merge(rows.Select(r => r.Flags ?? ListFlags.None)), today, stageReaders);
+        var (isRca, flags) = (IsRca(rows), Flags(rows));
+        var reading = stageReadings.Made?.GetValueOrDefault(profileId);
+        var conditions = stageReadings.Made is null
+            ? SourceConditions.DetermineWithNews(profile, isRca, [.. news.Select(n => n.Text)], flags, today, stageReadings.StageReaders)
+            : SourceConditions.DetermineFromReading(profile, isRca, news.Count == 0 ? null : reading, flags, today);
+        // A reading is used only by an ADVERSE_MEDIA condition: required there, and only there.
+        if (stageReadings.Made is not null && news.Count > 0 && reading is null && conditions.Any(c => c.Type == ListType.AdverseMedia))
+            throw new ArgumentException($"A stage reading is needed for the attached news of {profile.ProfileKey}, which has an ADVERSE_MEDIA condition.", nameof(stageReadings));
         return Pair(input.Subject, profile, rows.Count, conditions, news, today, rules);
     }
 
     // The stage was read and voted when the page was read; it is taken from the pinned page, so the models are not asked again.
+    // The page text's relevance facts are read here, the one text read of the source condition at Case time: the stored page
+    // person does not carry them.
     private static HitResult PageHit(CaseInput input, PageRecord page, PagePerson person, DateOnly today, IdentityRules rules)
     {
         var profile = PageCandidates.Profile(person);
-        return Pair(input.Subject, profile, 0, SourceConditions.FromPage(person, profile, page.Text!), [PageCandidates.News(page, person)], today, rules);
+        var news = PageCandidates.News(page, person);
+        return Pair(input.Subject, profile, 0, SourceConditions.FromPage(person, profile, AmlRelevanceStated.Read(news.Text, profile.Names)), [news], today, rules);
     }
 
     private static HitResult Pair(ScreenedSubject subject, SourceProfile profile, int rows, IReadOnlyList<SourceCondition> conditions, IReadOnlyList<NewsItem> news,

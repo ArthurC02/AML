@@ -26,6 +26,9 @@ public sealed class PoliteFetcher : IDisposable
 {
     public const int MaxBytes = 10 * 1024 * 1024, MaxRedirects = 5;
 
+    /// <summary>One request from sending it to the end of its body (a site's wait before it not counted), on the injected clock.</summary>
+    public static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(30);
+
     // ponytail: soft cap on the sites remembered; past it, sites not in use and past their delay are dropped (their
     // robots.txt is fetched again). Raise it, or add an idle time limit, if many more distinct sites are fetched.
     public const int MaxHosts = 1024;
@@ -43,7 +46,8 @@ public sealed class PoliteFetcher : IDisposable
     public PoliteFetcher(string agent, TimeSpan delay, Func<string, CancellationToken, Task<IPAddress[]>> resolve, HttpMessageHandler? handler = null,
         TimeProvider? clock = null)
     {
-        _http = new HttpClient(handler ?? UrlGuard.Handler(resolve)) { Timeout = TimeSpan.FromSeconds(30) };
+        // The time limit is RequestTimeout per request, body included; HttpClient's own would end at the headers.
+        _http = new HttpClient(handler ?? UrlGuard.Handler(resolve)) { Timeout = Timeout.InfiniteTimeSpan };
         (_agent, _delay, _resolve, _clock) = (agent, delay, resolve, clock ?? TimeProvider.System);
     }
 
@@ -65,7 +69,10 @@ public sealed class PoliteFetcher : IDisposable
                 if (!robots.Allows(url.PathAndQuery)) return Problem(PageProblems.RobotsDisallowed);
                 // This hop's own site; released at the end of the hop, before the next hop's site is entered.
                 using var site = await EnterAsync(url.Authority, robotsGate: false, ct).ConfigureAwait(false);
-                using var reply = await SendAsync(url, site.Host, robots, ct).ConfigureAwait(false);
+                await WaitTurnAsync(site.Host, ct).ConfigureAwait(false);
+                using var limit = new CancellationTokenSource(RequestTimeout, _clock);
+                using var request = CancellationTokenSource.CreateLinkedTokenSource(ct, limit.Token);
+                using var reply = await SendAsync(url, site.Host, robots, request.Token).ConfigureAwait(false);
                 var status = (int)reply.StatusCode;
                 if (status is >= 300 and < 400 && reply.Headers.Location is { } location)
                 {
@@ -77,7 +84,7 @@ public sealed class PoliteFetcher : IDisposable
                 if (type == "application/x-pdf") type = "application/pdf";
                 if (type is not ("text/html" or "application/xhtml+xml" or "application/pdf")) return Problem(PageProblems.UnsupportedMediaType);
                 if (reply.Content.Headers.ContentLength > MaxBytes) return Problem(PageProblems.TooLarge);
-                var body = await ReadAtMost(reply, MaxBytes, ct).ConfigureAwait(false);
+                var body = await ReadAtMost(reply, MaxBytes, request.Token).ConfigureAwait(false);
                 return body is null ? Problem(PageProblems.TooLarge) : new(new Fetched(url, type, body));
             }
             return Problem(PageProblems.TooManyRedirects);
@@ -86,7 +93,8 @@ public sealed class PoliteFetcher : IDisposable
         {
             return Problem(PageProblems.UrlNotAllowed);
         }
-        catch (Exception e) when (e is HttpRequestException or IOException or SocketException || e is TaskCanceledException && !ct.IsCancellationRequested)
+        // A cancellation the caller did not ask for is the request's time limit: a connection that timed out.
+        catch (Exception e) when (e is HttpRequestException or IOException or SocketException || e is OperationCanceledException && !ct.IsCancellationRequested)
         {
             return Problem(PageProblems.Unreachable);
         }
@@ -115,12 +123,15 @@ public sealed class PoliteFetcher : IDisposable
                 if (await UrlGuard.RefusalAsync(at, _resolve, ct).ConfigureAwait(false) is { } refused) return (null, refused);
                 // The hop's own site (a robots.txt redirect may lead to another); released before the next hop.
                 using var site = await EnterAsync(at.Authority, robotsGate: false, ct).ConfigureAwait(false);
-                using var reply = await SendAsync(at, site.Host, Robots.AllowAll, ct).ConfigureAwait(false);
+                await WaitTurnAsync(site.Host, ct).ConfigureAwait(false);
+                using var limit = new CancellationTokenSource(RequestTimeout, _clock);
+                using var request = CancellationTokenSource.CreateLinkedTokenSource(ct, limit.Token);
+                using var reply = await SendAsync(at, site.Host, Robots.AllowAll, request.Token).ConfigureAwait(false);
                 var status = (int)reply.StatusCode;
                 if (status is >= 300 and < 400 && reply.Headers.Location is { } location && hop < MaxRedirects) { at = new Uri(at, location); continue; }
                 if (reply.IsSuccessStatusCode)
                 {
-                    var text = await ReadAtMost(reply, Robots.MaxBytes, ct, truncate: true).ConfigureAwait(false);
+                    var text = await ReadAtMost(reply, Robots.MaxBytes, request.Token, truncate: true).ConfigureAwait(false);
                     robots = Robots.Parse(System.Text.Encoding.UTF8.GetString(text!), _agent);
                 }
                 else if (status is >= 300 and < 500 and not 429) robots = Robots.AllowAll;
@@ -132,7 +143,7 @@ public sealed class PoliteFetcher : IDisposable
         {
             return (null, PageProblems.UrlNotAllowed);
         }
-        catch (Exception e) when (e is HttpRequestException or IOException or SocketException || e is TaskCanceledException && !ct.IsCancellationRequested)
+        catch (Exception e) when (e is HttpRequestException or IOException or SocketException || e is OperationCanceledException && !ct.IsCancellationRequested)
         {
             return (null, PageProblems.RobotsUnavailable);
         }
@@ -145,12 +156,16 @@ public sealed class PoliteFetcher : IDisposable
         return (robots, null);
     }
 
-    // Called with the request gate of the url's site held: the wait and the request are that site's only one.
-    private async Task<HttpResponseMessage> SendAsync(Uri url, Host host, Robots robots, CancellationToken ct)
+    // Both called with the request gate of the url's site held: the wait and the request are that site's only one.
+    private async Task WaitTurnAsync(Host host, CancellationToken ct)
     {
         TimeSpan wait;
         lock (_hosts) wait = host.Next - _clock.GetUtcNow();
         if (wait > TimeSpan.Zero) await Task.Delay(wait, _clock, ct).ConfigureAwait(false);
+    }
+
+    private async Task<HttpResponseMessage> SendAsync(Uri url, Host host, Robots robots, CancellationToken ct)
+    {
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, url) { Version = HttpVersion.Version11 };

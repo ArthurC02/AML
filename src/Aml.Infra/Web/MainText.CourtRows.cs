@@ -1,6 +1,7 @@
 using AngleSharp.Dom;
 using AngleSharp.Html.Dom;
 using Aml.Core.PublicText;
+using Aml.Core.Shared;
 
 namespace Aml.Infra.Web;
 
@@ -13,7 +14,7 @@ public static partial class MainText
         {
             var rows = table.Rows.ToList();
             if (rows.Count < 2) continue;
-            var header = rows[0].Cells.Select(c => string.Concat(c.TextContent.Where(ch => !char.IsWhiteSpace(ch)))).ToArray();
+            var header = rows[0].Cells.Select(c => TextSpacing.RemoveWhiteSpace(c.TextContent)).ToArray();
             if (header.Length is < 3 or > 16 || header[0] != "被告" || !header.Contains("宣告罪名") || !header.Contains("宣告刑")
                 || header.Distinct().Count() != header.Length || rows[0].Cells.Any(c => c.ColumnSpan != 1 || c.RowSpan != 1)
                 || table.QuerySelector("table") is not null) continue;

@@ -3,6 +3,7 @@ using Aml.Core.Cases;
 using Aml.Core.Explanation;
 using Aml.Core.Identity;
 using Aml.Core.Pages;
+using Aml.Core.PublicText;
 using Aml.Core.Scoring;
 using Aml.Core.Shared;
 using Aml.Core.Subjects;
@@ -89,7 +90,7 @@ public class DocumentAgeTests
     [InlineData("本院審理第1234號被告張文華詐欺案件。", "被告")] // a case number before 被告 is not a word that holds it
     public void Officer_compounds_listed_explicitly_still_qualify(string text, string role)
     {
-        Assert.Equal(role, HardConflictGate.RoleAChildCannotHold(text, ["張文華"]));
+        Assert.Equal(role, NewsStated.RoleAChildCannotHold(text, ["張文華"]));
     }
 
     [Fact]
@@ -123,6 +124,7 @@ public class DocumentAgeTests
     [InlineData("鄰居張文華說，該公司老闆昨遭起訴。")] // another person's indictment later in the sentence
     [InlineData("被害人張文華遭恐嚇，張嫌被警方逮捕。")] // the alias 張嫌 lends no role to the victim
     [InlineData("被告張文華宏涉嫌詐欺。")] // a four-character name holding the full name
+    [InlineData("被告張文華𡘙涉嫌詐欺。")] // the same with a supplementary-plane ideograph
     [InlineData("張文華國小校長遭起訴。")] // a school's name
     [InlineData("臺北地方法院今天依業務侵占罪判處張文華有期徒刑一年。")] // no word before the name: no event path
     [InlineData("法官張文華另案審理；被告張文華詐欺案今日宣判。")] // any disqualifying mention blocks the item
@@ -132,6 +134,7 @@ public class DocumentAgeTests
     [InlineData("未成年被告張文華涉嫌詐欺。")]
     [InlineData("國中生嫌犯張文華被捕。")]
     [InlineData("12歲嫌犯張文華被捕。")]
+    [InlineData("１２歲嫌犯張文華被捕。")] // full-width digits read as half-width
     [InlineData("被告張文華（少年）涉嫌詐欺。")]
     [InlineData("被告張文華，少年法庭審理。")]
     [InlineData("被告張文華，國小學生。")]
@@ -206,7 +209,7 @@ public class DocumentAgeTests
 
     // ---- A received page: its publication date counts, an update date never ----
 
-    private const string PageId = "0123456789abcdef";
+    private const string PageId = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
     private static PageRecord Page(PartialDate on, PublicationSource source)
     {

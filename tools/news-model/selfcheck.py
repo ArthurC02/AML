@@ -64,6 +64,51 @@ build_job.main()
 
 check_event_dev_hash()
 
+
+def check_gold_reading_fold():
+    """A Core fragment hash, raw source and raw/folded annotations meet at the same written name."""
+    import hashlib
+    import subprocess
+    import tempfile
+    from pathlib import Path
+
+    with tempfile.TemporaryDirectory() as scratch:
+        root = Path(scratch)
+        labels = root / "labels/v10/ver"
+        press = root / "press"
+        split = root / "data-dev2"
+        for directory in (labels, press, split):
+            directory.mkdir(parents=True)
+        docs = ["one", "two", "alias", "identical"]
+        (split / "split.json").write_text(json.dumps({"dev": docs}))
+        raw = "\uff21\uf900\uff0c\ufa6c"
+        folded = "A\u8c48\uff0c\ufa6c"  # punctuation and an ideograph mapping outside the BMP stay
+        rows = []
+        for doc in docs:
+            (press / (doc + ".main.txt")).write_text(raw + "x", encoding="utf8")
+            people = [{"id": "p1", "mentions": [raw + "x"]}]
+            if doc != "one":
+                people.append({"id": "p2", "mentions": [(raw if doc == "identical" else folded) + "x"]})
+            event = {"persons": [p["id"] for p in people], "orgs": [], "type": "Arrest", "certainty": "Stated"}
+            (labels / (doc + ".json")).write_text(json.dumps({"persons": people, "events": [event]}))
+            digest = hashlib.sha256((doc + "\0x:" + folded).encode()).hexdigest()
+            party = "p2" if doc in ("alias", "identical") else "x:" + digest
+            rows.append(f"{doc}\t{party}\tArrest\t1\t0\t\n")
+        dump = root / "pred.tsv"
+        dump.write_text("".join(rows))
+        script = Path(__file__).with_name("gold_merge.py")
+        result = subprocess.run([sys.executable, "-I", "-X", "utf8", script, "dev2", dump],
+                                env=dict(os.environ, AML_DATA=scratch, AML_TRAIN=scratch),
+                                check=True, capture_output=True, text=True)
+        lines = result.stdout.splitlines()
+        for line, counts in zip(lines[:3], [(2, 2, 5), (3, 1, 4), (3, 1, 3)], strict=True):
+            tp, fp, fn = counts
+            assert line.endswith(f"(tp {tp} fp {fp} of which unlabelled names {fp}, fn {fn})"), line
+        assert len(lines) == 4
+
+
+check_gold_reading_fold()
+
 case_rows = [{"doc": "a", "caseonly": True, "labels": ["Arrest", "Referral"]},
              {"doc": "a", "caseonly": True, "labels": ["Investigation"]}]
 balance = event_balance.summarize(case_rows, {"Arrest", "Investigation", "Referral"})["case_only"]

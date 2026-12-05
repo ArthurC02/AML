@@ -133,7 +133,7 @@ public sealed class StageReadAheadPageTests : ServiceTestBase
 
         var page = await Fetch(pages, true, ct);
         var person = Assert.Single(page.Persons!);
-        var condition = Assert.Single(SourceConditions.FromPage(person, PageCandidates.Profile(person), page.Text!));
+        var condition = Assert.Single(SourceConditions.FromPage(person, PageCandidates.Profile(person), AmlRelevanceStated.Read(page.Text!, PageCandidates.Profile(person).Names)));
 
         Assert.Equal([false, true], follows);
         Assert.Equal(1, firstCalls);

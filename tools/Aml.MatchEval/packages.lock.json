@@ -536,17 +536,26 @@
       "aml.api": {
         "type": "Project",
         "dependencies": {
+          "Aml.Hosting": "[1.0.0, )",
           "Aml.Infra": "[1.0.0, )",
           "Aml.Services": "[1.0.0, )",
           "Microsoft.AspNetCore.OpenApi": "[10.0.14, )",
-          "OpenTelemetry.Exporter.OpenTelemetryProtocol": "[1.20.1, )",
-          "OpenTelemetry.Extensions.Hosting": "[1.20.1, )",
-          "OpenTelemetry.Instrumentation.AspNetCore": "[1.20.1, )",
           "Swashbuckle.AspNetCore.SwaggerUI": "[10.3.1, )"
         }
       },
       "aml.core": {
         "type": "Project"
+      },
+      "aml.hosting": {
+        "type": "Project",
+        "dependencies": {
+          "Aml.Infra": "[1.0.0, )",
+          "Aml.Services": "[1.0.0, )",
+          "Microsoft.AspNetCore.OpenApi": "[10.0.14, )",
+          "OpenTelemetry.Exporter.OpenTelemetryProtocol": "[1.20.1, )",
+          "OpenTelemetry.Extensions.Hosting": "[1.20.1, )",
+          "OpenTelemetry.Instrumentation.AspNetCore": "[1.20.1, )"
+        }
       },
       "aml.infra": {
         "type": "Project",
@@ -561,6 +570,12 @@
           "dbup-sqlite": "[6.0.4, )"
         }
       },
+      "aml.platform": {
+        "type": "Project",
+        "dependencies": {
+          "Aml.Hosting": "[1.0.0, )"
+        }
+      },
       "aml.services": {
         "type": "Project",
         "dependencies": {
@@ -573,6 +588,7 @@
           "Aml.Api": "[1.0.0, )",
           "Aml.Core": "[1.0.0, )",
           "Aml.Infra": "[1.0.0, )",
+          "Aml.Platform": "[1.0.0, )",
           "Microsoft.AspNetCore.Mvc.Testing": "[10.0.14, )",
           "Microsoft.NET.Test.Sdk": "[18.11.0, )",
           "Microsoft.Testing.Extensions.CodeCoverage": "[18.12.0, )",

@@ -51,6 +51,7 @@ sys.modules["requests"] = types.SimpleNamespace(post=post, get=None, RequestExce
 tmp = tempfile.mkdtemp(); cwd = os.getcwd()
 try:
     shutil.copyfile(build_job.JOBS / "infer" / "infer.py", pathlib.Path(tmp) / "infer.py")
+    shutil.copyfile(build_job.FILES["reading_fold.py"], pathlib.Path(tmp) / "reading_fold.py")
     pathlib.Path(tmp, "prompt.txt").write_text(prompt, encoding="utf-8")
     os.chdir(tmp); sys.path.insert(0, tmp)
     import infer
@@ -75,6 +76,31 @@ try:
     failed = infer.read_doc("m", d)
     assert failed["calls"] == 1 and all(p["stage"] == "MISSING" for p in failed["persons"])
     assert sent[0]["messages"][0]["content"] == "人：1：張文華\n文：" + long[:10000] + "\n（中間省略）\n" + long[-6000:] + "\n"
+
+    original = "\uff21\uf9e1"
+    folded = "A\u674e"
+    d = {"doc": "fold", "text": original + "。", "persons": [{"id": "P1", "forms": [original, folded]}]}
+    answer = "\uff21 \u674e"
+    answers.append(json.dumps({"persons": [{"id": "P1", "stage": "UNKNOWN", "quote": answer}]}))
+    r = infer.read_doc("m", d)
+    assert sent[-1]["messages"][0]["content"] == f"人：P1：{folded}\n文：{folded}。\n"
+    assert r["persons"] == [{"id": "P1", "stage": "UNKNOWN", "quote": answer, "quote_ok": True}]
+
+    build_job.HOME = pathlib.Path(tmp)
+    build_job.paths.TRAIN = tmp
+    source = pathlib.Path(tmp, "measurements/fresh1/fresh1.jsonl")
+    source.parent.mkdir(parents=True)
+    source.write_bytes((json.dumps(d, ensure_ascii=False) + "\n").encode())
+    with contextlib.redirect_stdout(io.StringIO()):
+        build_job.build("fold", {"KIND": "infer", "MODELS": "m", "SETS": "fresh1"})
+    job = pathlib.Path(tmp, "jobfold")
+    assert (job / "data/fresh1.jsonl").read_bytes() == source.read_bytes()
+    helper = job / "reading_fold.py"
+    assert helper.read_bytes() == build_job.FILES[helper.name].read_bytes()
+    helper.unlink()
+    with contextlib.redirect_stdout(out := io.StringIO()):
+        assert not build_job.check("fold")
+    assert "missing ['reading_fold.py']" in out.getvalue()
 finally:
     os.chdir(cwd); shutil.rmtree(tmp); del os.environ["SETS"]
 print("selfcheck OK")

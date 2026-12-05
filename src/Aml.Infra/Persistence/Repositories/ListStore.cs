@@ -50,6 +50,14 @@ public sealed class ListStore(SqliteDatabase db) : IListStore
         return (await c.QueryAsync<Row>(new CommandDefinition(db.Sql["Extraction.ProfileHistory"], new { profileId }, cancellationToken: ct)).ConfigureAwait(false)).Select(Map).ToList();
     }
 
+    public async Task<IReadOnlyList<ListContentVersion>> ContentVersionsAsync(IReadOnlyCollection<string> profileIds, CancellationToken ct)
+    {
+        await using var c = await db.OpenAsync(ct).ConfigureAwait(false);
+        var rows = await c.QueryAsync<(string ProfileId, string ContentHash, long Version)>(
+            new CommandDefinition(db.Sql["Extraction.ProfileContentVersions"], new { profileIds }, cancellationToken: ct)).ConfigureAwait(false);
+        return rows.Select(r => new ListContentVersion(r.ProfileId, r.ContentHash, (int)r.Version)).ToList();
+    }
+
     public async Task<long> VersionAsync(CancellationToken ct)
     {
         await using var c = await db.OpenAsync(ct).ConfigureAwait(false);

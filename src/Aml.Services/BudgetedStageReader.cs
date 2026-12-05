@@ -5,7 +5,7 @@ namespace Aml.Services;
 /// <summary>
 /// A stage reader whose calls take a timeout (the language model), with one budget for all its calls in one analysis of a
 /// Case or one reading of a received page (watchlist-and-adverse-information.md#three-readers, docs/decisions.md#sources-and-list-types). <see cref="StageReadAhead"/>
-/// (for CaseService and PageService) takes <see cref="ForAnalysis"/> at the start of each analysis or page reading, or, with
+/// (for InProcessNewsStageReadings and PageService) takes <see cref="ForAnalysis"/> at the start of each analysis or page reading, or, with
 /// <paramref name="readAsync"/>, <see cref="ReadAheadSessionAsync"/> before it; there a call gets the
 /// timeout or what is left of the budget, whichever is less, and with less than <see cref="MinCall"/> left the model is not
 /// asked: it throws <see cref="StageBudgetSpentException"/>, which the vote takes as a missing answer (STAGE_READER_NO_ANSWER)

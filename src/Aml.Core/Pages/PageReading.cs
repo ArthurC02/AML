@@ -73,7 +73,7 @@ public sealed record PageMention(int At, int Length);
 /// <summary>An identifier written next to the name (an ID number masked), and the offset of its text nearest a mention; null when none is found.</summary>
 public sealed record PageIdentifier(NewsIdentifierKind Kind, string? Text, string? Number, int? At);
 
-/// <summary>An event of the news digest and the offset of its sentence (null when not found).</summary>
+/// <summary>An event of the news digest and the offset of its quoted sentence, as the digest read it (null in a record stored without one).</summary>
 public sealed record PageEvent(NewsEvent Event, int? At);
 
 /// <summary>
@@ -92,7 +92,11 @@ public static class PageReadings
     public static PageReading Read(string pageId, string text, INewsModel? model, IReadOnlyList<IStageReader> stageReaders, IReadOnlyList<DefendantRow>? tableRows = null,
         PartialDate? publishedOn = null, DateOnly? asOf = null)
     {
-        var (people, digestEvents, readout, mentions) = NewsDigests.Read(text, [], model, tableRows, publishedOn, asOf);
+        // The rules read the reading fold of the page text; it keeps length, so every offset here is one into the stored text.
+        text = TextFolding.ForReading(text);
+        var (people, digestEvents, eventsAt, readout, mentions) = NewsDigests.Read(text, [], model, tableRows, publishedOn, asOf);
+        // Each event at the place the digest read it: two equal quotes (equal once folded, or written alike) keep their own places.
+        var located = digestEvents.Select((e, i) => new PageEvent(e, eventsAt[i])).ToList();
         var persons = new List<PagePerson>();
         PagePerson Person(string name, IReadOnlyList<(int At, int Length)> spans, IReadOnlyList<string> roles, NewsParty? party,
             IReadOnlyList<NewsIdentifier> identifiers, IReadOnlyList<PageEvent> events, PersonReadBy readBy)
@@ -108,7 +112,7 @@ public static class PageReadings
                 stage, basis, readers, codes, events, readBy);
         }
         foreach (var (p, spans) in people.Zip(mentions))
-            persons.Add(Person(p.Name, spans, p.Roles, p.Party, p.Identifiers, [.. digestEvents.Where(e => e.Actor == p.Name).Select(e => Located(text, e))], PersonReadBy.RuleRead));
+            persons.Add(Person(p.Name, spans, p.Roles, p.Party, p.Identifiers, [.. located.Where(e => e.Event.Actor == p.Name)], PersonReadBy.RuleRead));
         // A person the models found and the rules did not (no mention of theirs touches a rule person's) is a person of the
         // page too, read by the models: its forms where written, its party as the model reads it, no role word, and its
         // events in the models' reading; its stated values and stage are read by the rules as for any person.
@@ -124,7 +128,7 @@ public static class PageReadings
             if (spansOf[i].Count > 0)
                 persons.Add(Person(entities[i].Name, spansOf[i], [], entities[i].Party, entities[i].Identifiers, [], PersonReadBy.ModelRead));
         var named = persons.Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
-        return new PageReading(persons, [.. digestEvents.Where(e => e.Actor is null || !named.Contains(e.Actor)).Select(e => Located(text, e))], readout);
+        return new PageReading(persons, [.. located.Where(e => e.Event.Actor is null || !named.Contains(e.Event.Actor))], readout);
     }
 
     // Every place a form is written, longest form first, none overlapping another, a place another model entity took
@@ -185,7 +189,4 @@ public static class PageReadings
                 if (Math.Abs(at - m.At) < best.Distance) best = (at, Math.Abs(at - m.At));
         return best.At;
     }
-
-    private static PageEvent Located(string text, NewsEvent e) =>
-        new(e, text.IndexOf(e.Quote.TrimEnd('…'), StringComparison.Ordinal) is var at and >= 0 ? at : null);
 }

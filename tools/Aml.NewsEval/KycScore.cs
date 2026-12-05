@@ -18,9 +18,12 @@ internal static class KycScore
         return new(group, group == "case" ? "" : owner, type + "/" + certainty);
     }
 
-    private sealed record Owner(string Id, HashSet<string> Parties, HashSet<string> Names);
+    private sealed record Owner(string Id, HashSet<string> Parties, HashSet<string> Names)
+    {
+        public HashSet<string> Forms { get; } = Names.Select(Aml.Core.Shared.TextFolding.ForReading).ToHashSet();
+    }
 
-    public static void Run(List<Doc> docs, INewsModel model, string split, string labelRoot, double threshold, string? countsFile)
+    public static void Run(List<Doc> docs, Func<Doc, INewsModel> modelFor, string split, string labelRoot, double threshold, string? countsFile)
     {
         string[] directories = split switch
         {
@@ -42,6 +45,7 @@ internal static class KycScore
         List<string>? documentCounts = countsFile is null ? null : [];
         foreach (var doc in docs)
         {
+            var model = modelFor(doc);
             var file = directories.Select(dir => Path.Combine(labelRoot, dir, doc.Name + ".json")).Last(File.Exists);
             using var json = JsonDocument.Parse(File.ReadAllText(file));
             var labels = json.RootElement;
@@ -76,7 +80,7 @@ internal static class KycScore
                 bool suspect = owner.Parties.Contains("Suspect");
                 if (suspect) { gold.Add(involvement); suspectCount++; }
                 if (owner.Parties.Count > 1) ambiguousRoles++;
-                var matching = owner.Names.Count == 0 ? [] : NewsModelReading.Read(doc.Text, owner.Names.Order(StringComparer.Ordinal).ToList(), model).Entities.Where(e => e.ProfileName).ToList();
+                var matching = owner.Forms.Count == 0 ? [] : NewsModelReading.Read(doc.Text, owner.Forms.Order(StringComparer.Ordinal).ToList(), model).Entities.Where(e => e.ProfileName).ToList();
                 var predicted = matching.Select(e => e.Party?.ToString()).ToHashSet();
                 foreach (var role in new[] { "Victim", "Official" })
                 {
@@ -103,7 +107,7 @@ internal static class KycScore
             foreach (var candidate in page.Persons)
             {
                 var forms = candidate.Forms.Append(candidate.Name).ToHashSet();
-                var linked = owners.Values.Distinct().Where(o => o.Names.Overlaps(forms)).ToArray();
+                var linked = owners.Values.Distinct().Where(o => o.Forms.Overlaps(forms)).ToArray();
                 var id = linked.Length == 1 ? linked[0].Id : candidate.ProfileKey;
                 foreach (var entity in pageEntities.Where(e => forms.Contains(e.Name) || forms.Overlaps(e.OtherForms)))
                     if (entity.Party is NewsParty.Victim or NewsParty.Official) readRoles.Add((id, entity.Party.ToString()!));

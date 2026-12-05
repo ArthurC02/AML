@@ -1,3 +1,5 @@
+using Aml.Core.Shared;
+
 namespace Aml.Core.Screening.Stage;
 
 /// <summary>
@@ -39,13 +41,14 @@ internal static class StageVote
     internal static StageVoteResult Read(
         StageReading rules, string news, IReadOnlyList<string> names, IReadOnlyList<IStageReader> models)
     {
-        var squashed = Squash(news);
+        // A model may quote either form of a full-width letter or a compatibility ideograph: both sides are read folded.
+        var squashed = TextSpacing.RemoveWhiteSpace(TextFolding.ForReading(news));
         var readers = new List<StageReaderResult> { new(StageReaderNames.Rules, rules.Stage, rules.Basis) };
         foreach (var model in models)
             if (Ask(model, news, names) is { } answer)
             {
                 var quote = string.IsNullOrEmpty(answer.Quote) ? null : answer.Quote;
-                readers.Add(new(model.Name, answer.Stage, Quote: quote, QuoteInText: quote is null ? null : Squash(quote) is { Length: > 0 } q && squashed.Contains(q, StringComparison.Ordinal)));
+                readers.Add(new(model.Name, answer.Stage, Quote: quote, QuoteInText: quote is null ? null : TextSpacing.RemoveWhiteSpace(TextFolding.ForReading(quote)) is { Length: > 0 } q && squashed.Contains(q, StringComparison.Ordinal)));
             }
             else
                 readers.Add(new(model.Name, null));
@@ -68,6 +71,4 @@ internal static class StageVote
             return null;
         }
     }
-
-    private static string Squash(string s) => string.Concat(s.Where(c => !char.IsWhiteSpace(c)));
 }

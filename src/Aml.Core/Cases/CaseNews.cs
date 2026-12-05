@@ -11,14 +11,16 @@ public static class CaseNews
         : input.NewsByProfileId.GetValueOrDefault(ProfileKeys.IdOf(profile.ProfileKey)) ?? [];
 
     /// <param name="asOf">The analysis date: bounds a written year in a news item without a publication date.</param>
-    public static IReadOnlyList<IReadOnlyList<NewsDigest>> Digests(CaseInput input, CaseAnalysis analysis, INewsModel? model = null, DateOnly? asOf = null)
+    public static IReadOnlyList<IReadOnlyList<NewsDigest>> Digests(CaseInput input, CaseAnalysis analysis, INewsModel? model = null, DateOnly? asOf = null) =>
+        Digests(input, [.. analysis.Hits.Select(h => h.Profile)], model, asOf);
+
+    /// <summary>As the analysis's digests, for the hits' Profiles alone (<see cref="CaseAnalyzer.HitProfiles"/>): a digest
+    /// does not depend on the hit's decision.</summary>
+    public static IReadOnlyList<IReadOnlyList<NewsDigest>> Digests(CaseInput input, IReadOnlyList<SourceProfile> profiles, INewsModel? model = null, DateOnly? asOf = null)
     {
-        var digests = new List<IReadOnlyList<NewsDigest>>(analysis.Hits.Count);
-        foreach (var hit in analysis.Hits)
-        {
-            var profile = hit.Profile;
+        var digests = new List<IReadOnlyList<NewsDigest>>(profiles.Count);
+        foreach (var profile in profiles)
             digests.Add(Of(input, profile).Select((item, i) => NewsDigests.Build(item, profile.Names, SourceRef(profile, i), model, asOf)!).ToList());
-        }
         return digests;
     }
 

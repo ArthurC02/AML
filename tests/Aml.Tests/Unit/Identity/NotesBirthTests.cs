@@ -75,6 +75,10 @@ public class NotesBirthTests
     [InlineData("Chang Wen-hua was reportedly born in 1950.", false)] // a word between the name and the birth word
     [InlineData("Chang Wen-hua was born in Taipei in 1950.", false)]  // a place between the birth word and the date
     [InlineData("Chang Wen-hua was born on 12st March 1950.", true)]  // a wrong ordinal suffix is still that date
+    // A day in full-width digits or those of another script is no digit (no failure either): the date that remains (March
+    // 1950) does not follow the birth word directly, so the sentence is not read.
+    [InlineData("Chang Wen-hua was born on １２ March 1950.", false)]
+    [InlineData("Chang Wen-hua was born on ١٢ March 1950.", false)]
     [InlineData("His uncle ran a farm. He was born in 1930.", false)] // a pronoun alone
     [InlineData("Spouse: Lin Mei-ling. DOB: 1950.", false)]           // a label alone
     [InlineData("Another Chang Wen-hua, born 1950, was convicted in 2001.", false)] // a namesake
@@ -241,7 +245,7 @@ public class NotesBirthTests
     [InlineData("19{E0020}50", "1950")]                       // a format character outside the BMP is deleted too
     [InlineData("{20000} 葛{E0100}", "{20000} 葛{E0100}")]     // a supplementary ideograph and variation selector (Mn) survive whole
     public void Characters_that_occupy_no_space_are_deleted_from_the_notes(string text, string compact) =>
-        Assert.Equal(Chars(compact), TxtCaseReader.CompactNotes(Chars(text)));
+        Assert.Equal(Chars(compact), Aml.Core.Shared.TextSpacing.CompactNotes(Chars(text)));
 
     // {XXXX} or {XXXXX} stands for the character at that code point.
     private static string Chars(string s) =>

@@ -13,7 +13,8 @@ JOBS = HERE / "jobs"
 # infer.py's order: the six development sets, then the held-back v11 and accept5 (computed, never looked at)
 SETS = ["dev", "dev2", "v9", "accept", "accept3", "accept4", "v11", "accept5"]
 
-FILES = {"run.sh": JOBS / "infer" / "run.sh", "infer.py": JOBS / "infer" / "infer.py", "prompt.txt": PROMPT_FILE}
+FILES = {"run.sh": JOBS / "infer" / "run.sh", "infer.py": JOBS / "infer" / "infer.py",
+         "reading_fold.py": REPO / "tools" / "reading_fold.py", "prompt.txt": PROMPT_FILE}
 LONG = 16000  # truncation threshold in the runtime prompt
 VALUE = re.compile(r"[A-Za-z0-9._:/-]+( [A-Za-z0-9._:/-]+)*")  # nothing the shell would expand
 sha = lambda b: hashlib.sha256(b).hexdigest()
@@ -98,6 +99,8 @@ def check(name):
     want = set(FILES) | {"job.env"} | {"data/%s.jsonl" % s for s in sets}
     have = {p.relative_to(J).as_posix() for p in J.rglob("*") if p.is_file()}
     c(have == want, "folder holds exactly the expected %d files%s" % (len(want), "" if have == want else ": extra %s missing %s" % (sorted(have - want), sorted(want - have))))
+    if want - have:
+        print("CHECK FAILED"); return False
     for f, s in FILES.items():
         b = (J / f).read_bytes(); c(b == s.read_bytes(), "%s byte-identical to %s, sha256 %s" % (f, s.relative_to(REPO).as_posix(), sha(b)))
     run = (J / "run.sh").read_bytes(); p = subprocess.run([bash(), "-n"], input=run, capture_output=True)

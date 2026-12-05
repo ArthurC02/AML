@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using AngleSharp.Dom;
 using AngleSharp.Html.Dom;
 using AngleSharp.Html.Parser;
+using Aml.Core.Shared;
 
 namespace Aml.Infra.Html;
 
@@ -157,9 +158,9 @@ public static partial class HtmlExport
                             Pair(Value(dt), dt.NextElementSibling is { LocalName: "dd" } dd ? Value(dd) : "");
                         break;
                     case IElement e:
-                        _lines.AddRange(VisibleText(e).Split('\n').Select(Clean).Where(l => l.Length > 0));
+                        _lines.AddRange(VisibleText(e).Split('\n').Select(TextSpacing.CollapseWhiteSpace).Where(l => l.Length > 0));
                         break;
-                    case IText t when Clean(t.Text) is { Length: > 0 } text:
+                    case IText t when TextSpacing.CollapseWhiteSpace(t.Text) is { Length: > 0 } text:
                         _lines.Add(text);
                         break;
                 }
@@ -232,7 +233,7 @@ public static partial class HtmlExport
             return grid;
         }
 
-        private string Value(IElement cell) => Clean(VisibleText(cell));
+        private string Value(IElement cell) => TextSpacing.CollapseWhiteSpace(VisibleText(cell));
 
         private string VisibleText(IElement element)
         {
@@ -263,7 +264,7 @@ public static partial class HtmlExport
                     sb.Append(' ').Append(input.Value).Append(' ');
                     return;
                 case IHtmlSelectElement select:
-                    sb.Append(' ').Append(string.Join(", ", select.Options.Where(o => o.IsSelected).Select(o => Clean(o.Text)))).Append(' ');
+                    sb.Append(' ').Append(string.Join(", ", select.Options.Where(o => o.IsSelected).Select(o => TextSpacing.CollapseWhiteSpace(o.Text)))).Append(' ');
                     return;
                 case IHtmlTextAreaElement area:
                     sb.Append(' ').Append(area.Value).Append(' ');
@@ -296,16 +297,4 @@ public static partial class HtmlExport
 
     [GeneratedRegex(@"display\s*:\s*none|visibility\s*:\s*hidden", RegexOptions.IgnoreCase)]
     private static partial Regex HiddenStyle();
-
-    private static string Clean(string s)
-    {
-        var sb = new StringBuilder(s.Length);
-        var space = false;
-        foreach (var ch in s.Trim())
-        {
-            if (char.IsWhiteSpace(ch)) { if (!space) sb.Append(' '); space = true; }
-            else { sb.Append(ch); space = false; }
-        }
-        return sb.ToString();
-    }
 }

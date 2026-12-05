@@ -170,6 +170,38 @@ public static class GoldenCaseFiles
         Directory.GetFiles(GoldenCases.GoldenCaseTests.Folder(gc), "*.txt").ToDictionary(p => Path.GetFileName(p), File.ReadAllText);
 }
 
+/// <summary>
+/// The measurements of one Aml counter made in the flow that created this (its execution context, which Task.Run and
+/// awaits carry; a TestServer carries it only with PreserveExecutionContext). A MeterListener hears every test running in
+/// the process, so each one keeps only the measurements whose caller's flow holds it: tests running at the same time never
+/// count each other's.
+/// </summary>
+public sealed class FlowMeasurements : IDisposable
+{
+    private static readonly AsyncLocal<FlowMeasurements[]?> Current = new();
+    private readonly System.Diagnostics.Metrics.MeterListener _listener = new();
+    private readonly System.Collections.Concurrent.ConcurrentQueue<(long Value, Dictionary<string, object?> Tags)> _seen = new();
+
+    public FlowMeasurements(string instrument)
+    {
+        Current.Value = [.. Current.Value ?? [], this]; // set in a constructor, a synchronous call: it stays in the caller's flow
+        _listener.InstrumentPublished = (i, l) => { if (i.Meter.Name == Services.AmlTelemetry.Name && i.Name == instrument) l.EnableMeasurementEvents(i); };
+        _listener.SetMeasurementEventCallback<long>((_, value, tags, _) =>
+        {
+            if (Current.Value?.Contains(this) != true) return;
+            var copy = new Dictionary<string, object?>();
+            foreach (var t in tags) copy[t.Key] = t.Value;
+            _seen.Enqueue((value, copy));
+        });
+        _listener.Start();
+    }
+
+    /// <summary>Each measurement: its value and its tags, in the order made.</summary>
+    public IReadOnlyList<(long Value, Dictionary<string, object?> Tags)> Seen => [.. _seen];
+
+    public void Dispose() => _listener.Dispose();
+}
+
 public static class Wait
 {
     /// <summary>Polls until <paramref name="done"/> holds; fails with <paramref name="what"/> instead of timing out silently.</summary>

@@ -1,6 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Aml.Tests.E2E;
 
@@ -14,9 +17,11 @@ public sealed class RequestLimitTests
     {
         var ct = TestContext.Current.CancellationToken;
         await using var host = new ApiHost();
+        var log = new PlatformApiTests.EveryLog();
         // A dynamic port by the urls setting: UseKestrel(0) on this derived factory still bound Kestrel's default
         // localhost:5000, which a concurrent run (or any other process) may hold.
-        await using var api = host.WithWebHostBuilder(b => b.UseSetting("Api:MaxRequestBytes", "1024").UseSetting("urls", "http://127.0.0.1:0"));
+        await using var api = host.WithWebHostBuilder(b => b.UseSetting("Api:MaxRequestBytes", "1024").UseSetting("urls", "http://127.0.0.1:0")
+            .ConfigureTestServices(s => s.AddSingleton<ILoggerProvider>(log)));
         api.UseKestrel();
         api.StartServer();
         using var client = api.CreateClient();
@@ -41,5 +46,7 @@ public sealed class RequestLimitTests
         // Problems.Fix(413); Problems is internal to the API.
         Assert.Equal("Send fewer or smaller files per request: the request body is over the server's limit (Api:MaxRequestBytes).",
             problem.GetProperty("fix").GetString());
+        // The client's oversize request is no server error: nothing logged at Error, no stack trace (HostSetup.UseProblemAnswers).
+        Assert.DoesNotContain(log.Entries, e => e.StartsWith("Error", StringComparison.Ordinal) || e.Contains("BadHttpRequestException", StringComparison.Ordinal));
     }
 }

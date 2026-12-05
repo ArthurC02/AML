@@ -1,9 +1,13 @@
 using Aml.Services;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
-namespace Aml.Api.Workers;
+namespace Aml.Hosting;
 
-/// <summary>Keeps up to MaxWorkers jobs running: a finished job's slot is refilled at once; an empty queue is polled.</summary>
-internal sealed partial class JobWorker(BatchService batches, ILogger<JobWorker> log) : BackgroundService
+/// <summary>Keeps up to MaxWorkers jobs running: a finished job's slot is refilled at once; an empty queue is polled. Both
+/// hosts run it over their own job table: the bank host its Case jobs (and FETCH_PAGE in the one-application mode), the
+/// platform FETCH_PAGE only (BatchService runs the job types its host has the services for).</summary>
+public sealed partial class JobWorker(BatchService batches, ILogger<JobWorker> log) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

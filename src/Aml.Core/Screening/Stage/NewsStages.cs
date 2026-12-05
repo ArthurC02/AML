@@ -11,6 +11,7 @@ public static class NewsStages
     /// nothing; when every item that reads one reads the same, that stage stands (with the basis of the last such item);
     /// when they differ, UNKNOWN with STAGE_NEWS_ITEMS_DIFFER, for a reviewer to read. A missing model answer in any item
     /// is UNKNOWN with STAGE_READER_NO_ANSWER whatever the others read, never their stage. One item: that item's vote, readers without an item number.
+    /// The texts and the names come in their reading fold (TextFolding.ForReading): both callers fold them once.
     /// </summary>
     internal static (StageReading Reading, IReadOnlyList<string> Codes, IReadOnlyList<StageReaderResult>? Readers) Read(
         IReadOnlyList<string> news, IReadOnlyList<string> names, IReadOnlyList<IStageReader> stageReaders)

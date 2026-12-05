@@ -10,6 +10,8 @@ if sys.argv[1:] == ["--help"]:
     print(__doc__)
     sys.exit(0)
 import requests
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # run.sh uses python -I
+from reading_fold import for_reading
 
 URL = "http://127.0.0.1:11434"
 ALL = ["dev", "dev2", "v9", "accept", "accept3", "accept4", "v11", "accept5"]
@@ -68,14 +70,17 @@ def squash(s): return WS.sub("", s)
 
 def read_doc(model, d):
     previous_requests = chat_requests
-    text, cut = d["text"], len(d["text"]) > LONG
+    text = for_reading(d["text"])
+    whole = squash(text)
+    cut = len(text) > LONG
     if cut: text = text[:HEAD] + CUT_MARK + text[-TAIL:]
     ids = [p["id"] for p in d["persons"]]
     rec = {"doc": d["doc"], "cut": cut, "seconds": 0.0, "persons": [], "error": None, "tokens": None}
     t0 = time.time(); got = {}
     try:
         for person in d["persons"]:
-            persons = "%s：%s" % (person["id"], "、".join(person["forms"]))
+            forms = dict.fromkeys(for_reading(f) for f in person["forms"] if f)
+            persons = "%s：%s" % (person["id"], "、".join(forms))
             prompt = PROMPT.replace("{{PERSONS}}", persons).replace("{{TEXT}}", text)
             res = chat(model, prompt)
             rec["tokens"] = {k: res.get(k) for k in ("prompt_eval_count", "prompt_eval_duration", "eval_count", "eval_duration", "done_reason")}
@@ -87,10 +92,9 @@ def read_doc(model, d):
         rec["error"] = type(e).__name__ + (": " + str(e)[:200] if isinstance(e, (RuntimeError, requests.RequestException)) else "")
     rec["seconds"] = round(time.time() - t0, 1)
     if SETS == ["fresh1"]: rec["calls"] = chat_requests - previous_requests
-    whole = squash(d["text"])
     for i in ids:
         stage, quote = got.get(i, ("MISSING", ""))
-        q = squash(quote)
+        q = squash(for_reading(quote))
         rec["persons"].append({"id": i, "stage": stage, "quote": quote, "quote_ok": bool(q) and q in whole})
     return rec
 

@@ -166,6 +166,27 @@ public class PoliteFetcherSiteTests
         Assert.Equal(["https://a.example.test/robots.txt", "https://a.example.test/after"], web.Requested);
     }
 
+    // The request's time limit covers its body: a body that drips (a page's, or a robots.txt's while the site's robots
+    // gate is held) ends at the limit as a connection that timed out, not at the job's deadline.
+    [Theory]
+    [InlineData("/page", "UNREACHABLE")]
+    [InlineData("/robots.txt", "ROBOTS_UNAVAILABLE")]
+    public async Task A_body_that_drips_past_the_request_limit_ends_as_timed_out(string drippingPath, string problem)
+    {
+        var clock = new Clock(new ManualTimeProvider(T0));
+        var body = new DrippingBody();
+        using var fetcher = new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), new DripWeb(drippingPath, body), clock);
+        var got = fetcher.GetAsync(new Uri("https://a.example.test/page"), Ct);
+        await body.Reading.Task.WaitAsync(Hang, Ct);
+
+        clock.Advance(PoliteFetcher.RequestTimeout - TimeSpan.FromTicks(1));
+        Assert.False(got.IsCompleted);
+        clock.Advance(TimeSpan.FromTicks(1));
+
+        var result = await got.WaitAsync(Hang, Ct);
+        Assert.Equal(((Fetched?)null, (string?)problem, true), (result.Page, result.Problem, result.Transient));
+    }
+
     [Fact]
     public async Task Concurrent_first_requests_to_a_site_fetch_its_robots_txt_once()
     {
@@ -243,7 +264,8 @@ public class PoliteFetcherSiteTests
             _held.GetOrAdd(url, _ => new(TaskCreationOptions.RunContinuationsAsynchronously));
     }
 
-    /// <summary>The manual clock, counting the timers made on it, so a test knows a delay is being waited out.</summary>
+    /// <summary>The manual clock, counting the delay timers made on it (not a request's time limit), so a test knows a
+    /// delay is being waited out.</summary>
     private sealed class Clock(ManualTimeProvider inner) : TimeProvider
     {
         public SemaphoreSlim Timers { get; } = new(0);
@@ -256,8 +278,46 @@ public class PoliteFetcherSiteTests
         public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
         {
             var timer = inner.CreateTimer(callback, state, dueTime, period);
-            Timers.Release();
+            if (dueTime != PoliteFetcher.RequestTimeout) Timers.Release();
             return timer;
+        }
+    }
+
+    /// <summary>A body that sends nothing and never ends: it waits until its read is cancelled.</summary>
+    private sealed class DrippingBody : Stream
+    {
+        public TaskCompletionSource Reading { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            Reading.TrySetResult();
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return 0;
+        }
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    /// <summary>robots.txt missing and every page a short HTML reply, except the path given, whose body drips.</summary>
+    private sealed class DripWeb(string drippingPath, DrippingBody body) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            var robots = path == "/robots.txt";
+            HttpContent content = path == drippingPath ? new StreamContent(body) : new StringContent(robots ? "" : "<p>x</p>");
+            content.Headers.ContentType = new(robots ? "text/plain" : "text/html");
+            var status = robots && path != drippingPath ? HttpStatusCode.NotFound : HttpStatusCode.OK;
+            return Task.FromResult(new HttpResponseMessage(status) { RequestMessage = request, Content = content });
         }
     }
 }

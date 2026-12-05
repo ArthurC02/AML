@@ -1,0 +1,65 @@
+# What the bank host may talk to, enforced by the cluster (docs/feature/system-overview.md#infrastructure-definitions).
+# It limits destinations, not content: what is sent to an allowed destination is the code's rule (personal data boundary).
+
+# Nothing in or out of the namespace unless a policy below allows it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: aml-bank
+spec:
+  podSelector:
+    matchLabels:
+      app: aml-bank
+  policyTypes: [Ingress, Egress]
+  ingress:
+    # The API only from namespaces the bank labels as callers.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              aml.bank/caller: "true"
+      ports:
+        - port: 8080
+          protocol: TCP
+  egress:
+    # DNS.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    # The public-data platform. To be filled by the bank's network team: the address the platform is reached at (the
+    # Private Service Connect endpoint, or the bank's egress proxy). 192.0.2.1/32 is a documentation address, a placeholder.
+    # A standard NetworkPolicy matches addresses, not host names; matching the platform by name needs the CNI's own FQDN
+    # policy or an egress gateway, not built here.
+    - to:
+        - ipBlock:
+            cidr: 192.0.2.1/32
+      ports:
+        - port: 443
+          protocol: TCP
+    # The telemetry collector inside the cluster (labels to be filled to match the bank's collector).
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability
+          podSelector:
+            matchLabels:
+              app: otel-collector
+      ports:
+        - port: 4317
+          protocol: TCP

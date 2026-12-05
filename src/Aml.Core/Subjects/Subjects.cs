@@ -90,7 +90,7 @@ public sealed partial record ScreenedSubject(
     {
         if (string.IsNullOrWhiteSpace(partyType)) return true;
         var natural = false;
-        var tokens = PartyTypeSeparators().Split(partyType.Normalize(System.Text.NormalizationForm.FormKC).ToLowerInvariant())
+        var tokens = PartyTypeSeparators().Split(TextFolding.Nfkc(partyType).ToLowerInvariant())
             .SelectMany(piece => LatinOrOther().Matches(piece).Select(m => m.Value)).ToList();
         for (var i = 0; i < tokens.Count; i++)
         {

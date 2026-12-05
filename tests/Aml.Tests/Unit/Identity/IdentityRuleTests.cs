@@ -330,6 +330,8 @@ public class IdentityRuleTests
     [InlineData("news birth date differs from an agreeing Profile DOB", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier, null, ReasonCodes.NewsBirthDateDifference)]
     [InlineData("news gender differs from an agreeing Profile gender", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier, null, ReasonCodes.NewsGenderDifference)]
     [InlineData("stated age differs", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier, null, ReasonCodes.AgeDifferenceAtReport)]
+    [InlineData("stated age in full-width digits differs", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier, null, ReasonCodes.AgeDifferenceAtReport)]
+    [InlineData("uncertain stated age differs", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier, null, ReasonCodes.AgeDifferenceAtReport)]
     [InlineData("a Direction.Conflict group: news gender without a Profile gender", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier, null, ReasonCodes.NewsGenderDifference)]
     public void A_blocked_direct_match_uses_the_remaining_identity_evidence(string blocker, IdentityDecision decision, int? row,
         string? hardConflict = null, string? additionalReason = null)
@@ -355,7 +357,8 @@ public class IdentityRuleTests
             "notes state a far birth date" => (s, p with { Notes = new ProfileNotes("Profile: Chang Wen-Hua was born in 1950.", "名單資料_1.txt:1", [new ProfileNotePart("Profile", "Chang Wen-Hua was born in 1950.")]) }),
             "news birth date differs from an agreeing Profile DOB" => (s, withDob),
             "news gender differs from an agreeing Profile gender" => (s, p),
-            "stated age differs" => (s, withDob),
+            "stated age differs" or "stated age in full-width digits differs" => (s, withDob),
+            "uncertain stated age differs" => (s with { DateOfBirth = new PartialDate(1996, 3, 1) }, p),
             "a Direction.Conflict group: news gender without a Profile gender" => (s, p with { Gender = null }),
             "subject document absent" => (s with { Document = null }, p),
             "list document absent" => (s, p with { Documents = [] }),
@@ -383,6 +386,8 @@ public class IdentityRuleTests
             "news birth date differs from an agreeing Profile DOB" => [News("張文華（1950年3月12日生）")],
             "news gender differs from an agreeing Profile gender" or "a Direction.Conflict group: news gender without a Profile gender" => [News("張文華（女）")],
             "stated age differs" => [News("張文華（70歲）")],
+            "stated age in full-width digits differs" => [News("張文華（７０歲）")],
+            "uncertain stated age differs" => [News("45歲的張文華表示不服判決。")],
             _ => [],
         };
         var identity = IdentityDecisionPolicy.Decide(s, p, news);
@@ -874,6 +879,172 @@ public class IdentityRuleTests
         var r = IdentityDecisionPolicy.Decide(Subject("張文華"), profile, News("張文華（48歲）涉嫌詐欺。"));
         Assert.Equal((ComparisonStatus.Conflict, ReasonCodes.AgeDifferenceAtReport), (r.Evidence[EvidenceGroup.StatedAge].Status, r.Evidence[EvidenceGroup.StatedAge].Detail));
         Assert.Equal((hard, row, decision), (r.HardConflict, r.Stage3Row, r.Decision));
+    }
+
+    // No Profile DOB. Every age read in every item counts, in any order: a far one, certain or not, is the conflict of row 1;
+    // a compatible one anywhere, certain or not, keeps the pair open; STATED_DOB_CONFLICT needs a certain far age and no
+    // compatible one. An age before a name that is not a whole mention (張文華明, 張文華表示) is uncertain. Full-width digits
+    // read as half-width. Customer DOB, every item's publication date, news items (| between items) → stated age detail
+    // (null: none), hard conflict, row, decision.
+    [Theory]
+    [InlineData("1980-05-20", "2026-03-01", "張文華（４５歲）涉嫌詐欺。|張文華（30歲）否認。", ReasonCodes.AgeDifferenceAtReport, null, 1, IdentityDecision.Review)]
+    [InlineData("1980-05-20", "2026-03-01", "張文華（３０歲）涉嫌詐欺。", ReasonCodes.AgeDifferenceAtReport, ReasonCodes.StatedDobConflict, null, IdentityDecision.NoMatch)]
+    [InlineData("1980-05-20", "2025-06-01", "45歲的張文華表示不知情。|張文華（30歲）否認。", ReasonCodes.AgeDifferenceAtReport, null, 1, IdentityDecision.Review)]
+    [InlineData("1960-01-01", "2026-03-01", "主嫌張文華與25歲的張文華明遭起訴。", ReasonCodes.AgeDifferenceAtReport, null, 1, IdentityDecision.Review)]
+    [InlineData("1960-01-01", "2026-03-01", "25歲的張文華表示不知情。", ReasonCodes.AgeDifferenceAtReport, null, 1, IdentityDecision.Review)]
+    [InlineData("1960-01-01", "2026-03-01", "25歲的張文華遭起訴。", ReasonCodes.AgeDifferenceAtReport, ReasonCodes.StatedDobConflict, null, IdentityDecision.NoMatch)]
+    [InlineData("1965-06-01", "2026-03-01", "主嫌張文華與25歲的張文華明遭起訴。張文華（60歲）稱不知情。", ReasonCodes.AgeDifferenceAtReport, null, 1, IdentityDecision.Review)]
+    [InlineData("1965-06-01", "2026-03-01", "張文華（60歲）稱不知情。主嫌張文華與25歲的張文華明遭起訴。", ReasonCodes.AgeDifferenceAtReport, null, 1, IdentityDecision.Review)]
+    [InlineData("1960-01-01", "2026-03-01", "主嫌張文華與25歲的張文華明遭起訴。張文華（25歲）稱不知情。", ReasonCodes.AgeDifferenceAtReport, ReasonCodes.StatedDobConflict, null, IdentityDecision.NoMatch)]
+    [InlineData("1980-05-20", "2026-03-01", "25歲的張文華明。張文華（30歲）。", ReasonCodes.AgeDifferenceAtReport, ReasonCodes.StatedDobConflict, null, IdentityDecision.NoMatch)]
+    // A digit run mixing scripts (3 and U+0665) is no age: nothing to compare, nothing concludes.
+    [InlineData("1980-05-20", "2026-03-01", "王大同、張文華分別為44歲、3٥歲。", null, null, 6, IdentityDecision.Review)]
+    // The English age-before-name form is uncertain when the name continues: it blocks, never concludes.
+    [InlineData("1980-05-20", "2026-03-01", "25-year-old 張文華明。", ReasonCodes.AgeDifferenceAtReport, null, 1, IdentityDecision.Review)]
+    [InlineData("1980-05-20", "2026-03-01", "25-year-old 張文華遭起訴。", ReasonCodes.AgeDifferenceAtReport, ReasonCodes.StatedDobConflict, null, IdentityDecision.NoMatch)]
+    public void Stated_ages_across_items_and_name_boundaries(string dob, string on, string items, string? age, string? hard, int? row, IdentityDecision decision)
+    {
+        var r = IdentityDecisionPolicy.Decide(Subject("張文華", PartialDate.Parse(dob)), Profile("張文華"), [.. items.Split('|').Select(t => News(t, PartialDate.Parse(on)))]);
+        Assert.Equal(age, r.Evidence.GetValueOrDefault(EvidenceGroup.StatedAge)?.Detail);
+        Assert.Equal((hard, row, decision), (r.HardConflict, r.Stage3Row, r.Decision));
+        Assert.DoesNotContain($"{Findings.Unparseable}:statedAge", r.Findings ?? []);
+    }
+
+    // The review cases of change 131: customer 張文華 born 1980-05-20, one item dated 2026-03-01 (the customer is 45), no
+    // Profile DOB; decided without a document and with the same valid national ID on both sides. The outcome does not
+    // depend on the order of the ages nor of the Profile's name forms. Names (| between forms), text (VS: U+FE00, SD: the
+    // last digit U+1D7DD) → decision without, with the document.
+    [Theory]
+    [InlineData("張文華", "45歲的張文華明。歐陽張文華（30歲）。", IdentityDecision.Review, IdentityDecision.ProbableMatch)]                // a
+    [InlineData("張文華", "25歲的張文華明。歐陽張文華（45歲）。", IdentityDecision.Review, IdentityDecision.ProbableMatch)]                // b
+    [InlineData("張文華", "45歲的張文華明。王大同、歐陽張文華分別為44歲、25歲。", IdentityDecision.Review, IdentityDecision.ProbableMatch)]  // c: 歐陽張文華's 25 is uncertain: it blocks
+    [InlineData("張文華", "45歲的張文華明。25歲的張文華VS明。", IdentityDecision.Review, IdentityDecision.ProbableMatch)]                   // d
+    [InlineData("張文華", "45歲的張文華明。王大同、張文華分別為44歲、3SD歲。", IdentityDecision.Review, IdentityDecision.Match)]             // e
+    [InlineData("張文華|李小明", "李小明（45歲），張文華（30歲）。", IdentityDecision.Review, IdentityDecision.ProbableMatch)]              // f
+    [InlineData("李小明|張文華", "李小明（45歲），張文華（30歲）。", IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("張文華", "25歲的張文華明。張文華（45歲）。", IdentityDecision.Review, IdentityDecision.ProbableMatch)]                    // an uncertain far age blocks
+    [InlineData("張文華", "45歲的張文華明。張文華（30歲）。", IdentityDecision.Review, IdentityDecision.ProbableMatch)]                    // an uncertain compatible age holds open
+    // Whole on the left: the start, a role word or a safe preceder; another ideograph before the name makes the age uncertain.
+    [InlineData("張文華", "張文華（時年30歲）。歐陽張文華（30歲）。", IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("張文華", "歐陽張文華（30歲）。", IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("張文華", "被告張文華（30歲）。", IdentityDecision.NoMatch, IdentityDecision.ProbableMatch)]
+    [InlineData("張文華", "張文華（30歲）。", IdentityDecision.NoMatch, IdentityDecision.ProbableMatch)]
+    [InlineData("張文華", "與張文華（30歲）。", IdentityDecision.NoMatch, IdentityDecision.ProbableMatch)]
+    [InlineData("張文華", "據報張文華、王大同分別為30歲、40歲。", IdentityDecision.NoMatch, IdentityDecision.ProbableMatch)]
+    // Every 分別 statement of a sentence, in either order and whatever separates them.
+    [InlineData("張文華", "王大同、張文華分別為44歲、30歲. 王大同、張文華分別為44歲、45歲.", IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("張文華", "王大同、張文華分別為44歲、45歲. 王大同、張文華分別為44歲、30歲.", IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("張文華", "王大同、張文華分別為44歲、30歲, 王大同、張文華分別為44歲、45歲", IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("張文華", "王大同、張文華分別為44歲、45歲, 王大同、張文華分別為44歲、30歲", IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    // Two ages around one mention: both are read.
+    [InlineData("張文華", "30歲的張文華（45歲）。", IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("張文華", "45歲的張文華（30歲）。", IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    // A stated birth date takes the same left-side rule (1995 and 民國84 are far from 1980): next to a mention that is not
+    // whole it blocks and never concludes, in every form the reader takes (bracket, comma, space).
+    [InlineData("張文華", "歐陽張文華（1995年3月1日生）涉嫌詐欺。", IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("張文華", "歐陽張文華，民國84年3月1日出生。", IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("張文華", "歐陽張文華 1995年生 涉嫌詐欺。", IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("張文華", "被告張文華（1995年3月1日生）涉嫌詐欺。", IdentityDecision.NoMatch, IdentityDecision.ProbableMatch)]
+    [InlineData("張文華", "張文華，民國84年3月1日出生。", IdentityDecision.NoMatch, IdentityDecision.ProbableMatch)]
+    [InlineData("張文華", "張文華 1995年生 涉嫌詐欺。", IdentityDecision.NoMatch, IdentityDecision.ProbableMatch)]
+    // A compatible value of either kind, certain or not, holds a far value of either kind open.
+    [InlineData("張文華", "歐陽張文華（45歲）。被告張文華（1995年3月1日生）。", IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("張文華", "被告張文華（30歲）。被告張文華，民國69年出生。", IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    // A name form and the text meet through the reading fold: an alias written with a compatibility ideograph (李 as U+F9E1)
+    // or in full-width letters on either side still states the far age, which blocks the direct MATCH.
+    [InlineData("張文華|李小明", "\U0000F9E1小明（30歲）。", IdentityDecision.NoMatch, IdentityDecision.ProbableMatch)]
+    [InlineData("張文華|\U0000F9E1小明", "李小明（30歲）。", IdentityDecision.NoMatch, IdentityDecision.ProbableMatch)]
+    [InlineData("張文華|Chang Wen-hua", "Ｃｈａｎｇ Ｗｅｎ-ｈｕａ, aged 30, was indicted.", IdentityDecision.NoMatch, IdentityDecision.ProbableMatch)]
+    public void Stated_ages_decide_the_same_whatever_their_order(string names, string text, IdentityDecision without, IdentityDecision with)
+    {
+        text = text.Replace("VS", char.ConvertFromUtf32(0xFE00), StringComparison.Ordinal).Replace("SD", char.ConvertFromUtf32(0x1D7DD), StringComparison.Ordinal);
+        var p = Profile(names.Split('|'));
+        var s = Subject("張文華", new PartialDate(1980, 5, 20));
+        IReadOnlyList<NewsItem> news = [News(text, new PartialDate(2026, 3, 1))];
+        Assert.Equal(without, IdentityDecisionPolicy.Decide(s, p, news).Decision);
+        Assert.Equal(with, IdentityDecisionPolicy.Decide(s with { Document = NationalId }, p with { Documents = [new("TW_NATIONAL_ID", "A123456789", "TW")] }, news).Decision);
+    }
+
+    // More name forms than the age search covers (100): which forms are searched depends on their order, so the ages never
+    // conclude; they still block. 101 forms, 李小明 (whose compatible 45 would hold the pair open) second or last.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(100)]
+    public void With_more_name_forms_than_the_search_covers_ages_never_conclude(int at)
+    {
+        var names = new List<string> { "張文華" };
+        names.AddRange(Enumerable.Range(0, 99).Select(i => $"甲乙{i:D2}"));
+        names.Insert(at, "李小明");
+        var s = Subject("張文華", new PartialDate(1980, 5, 20));
+        IReadOnlyList<NewsItem> news = [News("張文華（30歲）。李小明（45歲）。", new PartialDate(2026, 3, 1))];
+        Assert.Equal(101, names.Count);
+        Assert.Equal(IdentityDecision.Review, IdentityDecisionPolicy.Decide(s, Profile([.. names]), news).Decision);
+        Assert.Equal(IdentityDecision.ProbableMatch,
+            IdentityDecisionPolicy.Decide(s with { Document = NationalId }, Profile([.. names]) with { Documents = [new("TW_NATIONAL_ID", "A123456789", "TW")] }, news).Decision);
+    }
+
+    // The birth-date reader searches 20 name forms: with 21, a far birth date or age never concludes, as 李小明's compatible
+    // 1980 may stand unread next to a form beyond them; it still blocks.
+    [Theory]
+    [InlineData("張文華（1995年3月1日生）。李小明（1980年生）。")]
+    [InlineData("張文華（30歲）。李小明（1980年生）。")]
+    public void With_more_name_forms_than_the_birth_date_search_covers_nothing_concludes(string text)
+    {
+        var names = new List<string> { "張文華" };
+        names.AddRange(Enumerable.Range(0, 19).Select(i => $"甲乙{(char)('丙' + i)}")); // full forms, so every reader reads them
+        names.Add("李小明");
+        var s = Subject("張文華", new PartialDate(1980, 5, 20));
+        IReadOnlyList<NewsItem> news = [News(text, new PartialDate(2026, 3, 1))];
+        Assert.Equal(21, names.Count);
+        Assert.Equal(IdentityDecision.Review, IdentityDecisionPolicy.Decide(s, Profile([.. names]), news).Decision);
+        Assert.Equal(IdentityDecision.ProbableMatch,
+            IdentityDecisionPolicy.Decide(s with { Document = NationalId }, Profile([.. names]) with { Documents = [new("TW_NATIONAL_ID", "A123456789", "TW")] }, news).Decision);
+    }
+
+    // A name that may continue past the mention: a surname (但) or a given-name end (為) before it, a name separator (·, ‧)
+    // or a hyphen on either side. The value is uncertain: it blocks, never concludes. The customer bears the Profile's name,
+    // born 1980-05-20; the item is dated 2026-03-01 (30 and 1995 are far). Name, text → decision without, with the document.
+    [Theory]
+    [InlineData("馬太郎", "姓名：但馬太郎（30歲）。", IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("張文華", "王有為張文華（30歲）。", IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("張文華", "姓名：阿里·張文華（1995年生）。", IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("張文華", "姓名：阿里‧張文華（30歲）。", IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("張文華", "阿里-張文華（30歲）。", IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("張文華", "30歲的張文華·阿里。", IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("張文華", "30歲的張文華-阿里。", IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    // Whole mentions still conclude.
+    [InlineData("馬太郎", "姓名：馬太郎（30歲）。", IdentityDecision.NoMatch, IdentityDecision.ProbableMatch)]
+    [InlineData("張文華", "被告張文華（30歲）。", IdentityDecision.NoMatch, IdentityDecision.ProbableMatch)]
+    [InlineData("張文華", "姓名：張文華（1995年生）。", IdentityDecision.NoMatch, IdentityDecision.ProbableMatch)]
+    public void A_name_that_may_continue_past_the_mention_never_concludes(string name, string text, IdentityDecision without, IdentityDecision with)
+    {
+        var p = Profile(name);
+        var s = Subject(name, new PartialDate(1980, 5, 20));
+        IReadOnlyList<NewsItem> news = [News(text, new PartialDate(2026, 3, 1))];
+        Assert.Equal(without, IdentityDecisionPolicy.Decide(s, p, news).Decision);
+        Assert.Equal(with, IdentityDecisionPolicy.Decide(s with { Document = NationalId }, p with { Documents = [new("TW_NATIONAL_ID", "A123456789", "TW")] }, news).Decision);
+    }
+
+    // A reader that stops at a bound may leave a compatible value unread, so nothing concludes; a far value read still
+    // blocks. (a) 201 mentions of the name in one item, beyond the 200 the identifier reader reads per form; (b) 21 birth
+    // dates, beyond the 20 identifiers it keeps. The compatible 1980 last, then first. Customer 張文華 born 1980-05-20;
+    // case → decision without, with the document (a scattered set of news dates is neutral, so (b) with 1980 read is MATCH).
+    [Theory]
+    [InlineData("a", false, IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("a", true, IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("b", false, IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("b", true, IdentityDecision.Review, IdentityDecision.Match)]
+    public void A_read_stopped_at_a_bound_never_concludes(string bound, bool compatibleFirst, IdentityDecision without, IdentityDecision with)
+    {
+        List<string> far = bound == "a"
+            ? ["張文華（30歲）。", .. Enumerable.Repeat("張文華。", 199)]
+            : [.. Enumerable.Range(1950, 20).Select(y => $"張文華（{y}年生）。")];
+        List<string> parts = compatibleFirst ? ["張文華（1980年生）。", .. far] : [.. far, "張文華（1980年生）。"];
+        var p = Profile("張文華");
+        var s = Subject("張文華", new PartialDate(1980, 5, 20));
+        IReadOnlyList<NewsItem> news = [News(string.Concat(parts), new PartialDate(2026, 3, 1))];
+        Assert.Equal(without, IdentityDecisionPolicy.Decide(s, p, news).Decision);
+        Assert.Equal(with, IdentityDecisionPolicy.Decide(s with { Document = NationalId }, p with { Documents = [new("TW_NATIONAL_ID", "A123456789", "TW")] }, news).Decision);
     }
 
     [Fact]

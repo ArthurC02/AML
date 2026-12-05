@@ -45,12 +45,15 @@ public static partial class NewsModelReading
     private const int MaxEntities = 50, MaxClassifications = 1200, MaxQuote = 200;
     // A court's release is told by its opening: this many sentences.
     private const int ReleaseHeadSentences = 40;
-    private static readonly char[] SentenceEnds = ['。', '！', '？', '；', '!', '?', ';', '\n'];
+    private static readonly char[] SentenceEnds = TextCharacters.SentenceOrLineEnds.ToCharArray();
 
     internal sealed record Entity(string Name, IReadOnlyList<string> Forms, string Role, int Mentions);
 
     public static NewsModelReadout Read(string text, IReadOnlyList<string> profileNames, INewsModel model, IReadOnlyList<DefendantRow>? tableRows = null)
     {
+        // The text and the names in their reading fold, so a direct caller reads as the Case does.
+        text = TextFolding.ForReading(text);
+        profileNames = [.. profileNames.Select(TextFolding.ForReading)];
         var tagged = Entities(text, model.Tag(text)).ToList();
         // The Profile person is who the news is read for, and their names are known. When no tagged person has one of
         // them as a form, but exactly one has a form that holds or is held by a Profile name written in the text (the
@@ -138,12 +141,14 @@ public static partial class NewsModelReading
         {
             if (row.Length is <= 0 or > MaxQuote || row.At < 0 || row.At > text.Length - row.Length) continue;
             var quote = text.Substring(row.At, row.Length);
-            var owners = Enumerable.Range(0, entities.Count).Where(i => entities[i].Forms.Contains(row.Name)).Take(2).ToArray();
+            // The row's name, read from the page outside this text, in the text's reading fold (the range keeps its place).
+            var name = TextFolding.ForReading(row.Name);
+            var owners = Enumerable.Range(0, entities.Count).Where(i => entities[i].Forms.Contains(name)).Take(2).ToArray();
             // A form merged into a different name does not establish that the row is about that person.
             if (owners is [var owner] && entities[owner].Role == "PER-Suspect"
-                && CjkText.MaskedForm(entities[owner].Name) == CjkText.MaskedForm(row.Name)
-                && quote.Contains(row.Name, StringComparison.Ordinal))
-                yield return (owner, row.Name, quote);
+                && CjkText.MaskedForm(entities[owner].Name) == CjkText.MaskedForm(name)
+                && quote.Contains(name, StringComparison.Ordinal))
+                yield return (owner, name, quote);
         }
     }
 

@@ -50,6 +50,19 @@ public class NewsModelReadingTests
         Assert.Empty(result.Entities.Single(e => e.Name == "柳映杉").Events);
     }
 
+    // A row's name comes from the page's table, not from the text: it is read in the text's reading fold, so a name written
+    // there with a compatibility ideograph (李 U+F9E1) is the folded text's 李小明, and its row is still asked.
+    [Fact]
+    public void A_disposition_row_named_with_a_compatibility_ideograph_is_read_in_the_reading_fold()
+    {
+        const string text = "柳映杉另案到庭。\n\U0000F9E1小明\n有期徒刑三年";
+        const string row = "\U0000F9E1小明\n有期徒刑三年";
+        var model = new FakeNewsModel(new Dictionary<string, string> { ["李小明"] = "PER-Suspect" }, [("李小明", "李小明\n有期徒刑三年", "Conviction", .9f)]);
+        var result = NewsModelReading.Read(text, [], model, [new("\U0000F9E1小明", text.IndexOf(row, StringComparison.Ordinal), row.Length)]);
+        var e = Assert.Single(Assert.Single(result.Entities, x => x.Name == "李小明").Events);
+        Assert.Equal((NewsEventType.Conviction, "李小明\n有期徒刑三年"), (e.Type, e.Quote));
+    }
+
     [Fact]
     public void A_defendants_row_does_not_supply_an_event_to_a_different_name_merged_by_the_tagger()
     {
@@ -158,7 +171,7 @@ public class NewsModelReadingTests
 
         var e = Assert.Single(r.Entities);
         Assert.Equal(("王○○", 3), (e.Name, e.Mentions));
-        Assert.Equal(["王OO", "王ＯＯ"], e.OtherForms.Order(StringComparer.Ordinal));
+        Assert.Equal(["王OO"], e.OtherForms); // the text is read in its reading fold: 王ＯＯ is 王OO
 
         var halfWidthFirst = Assert.Single(Read("王OO遭起訴，王○○交保。", new() { ["王OO"] = "PER-Suspect", ["王○○"] = "PER-Suspect" }, profile: []).Entities);
         Assert.Equal(("王○○", 2), (halfWidthFirst.Name, halfWidthFirst.Mentions));
@@ -168,13 +181,13 @@ public class NewsModelReadingTests
     [Fact]
     public void A_fragment_of_one_mask_spelling_an_other_spelling_and_an_anonymised_form_are_one_person()
     {
-        // 王○ goes to 王○○, which goes to 王ＯＯ only afterwards: the fragment follows it there.
-        var r = Read("王ＯＯ遭起訴，王○○交保，王○否認，王嫌坦承。",
-            new() { ["王ＯＯ"] = "PER-Suspect", ["王○○"] = "PER-Suspect", ["王○"] = "PER-Suspect", ["王嫌"] = "PER-Suspect" }, profile: []);
+        // 王○ goes to 王○○, which goes to 王OO only afterwards: the fragment follows it there.
+        var r = Read("王OO遭起訴，王○○交保，王○否認，王嫌坦承。",
+            new() { ["王OO"] = "PER-Suspect", ["王○○"] = "PER-Suspect", ["王○"] = "PER-Suspect", ["王嫌"] = "PER-Suspect" }, profile: []);
 
         var e = Assert.Single(r.Entities);
         Assert.Equal(("王○○", 4), (e.Name, e.Mentions));
-        Assert.Equal(["王ＯＯ", "王○", "王嫌"], e.OtherForms);
+        Assert.Equal(["王OO", "王○", "王嫌"], e.OtherForms);
     }
 
     [Fact]

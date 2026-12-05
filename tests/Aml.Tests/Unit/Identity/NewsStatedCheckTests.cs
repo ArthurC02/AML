@@ -261,9 +261,9 @@ public class NewsStatedCheckTests
     [InlineData("陳大華|Wen-Hua Chang", "Wen-Hua Chang, aged 30, was charged.", ReasonCodes.StatedDobConflict, null)]
     // The short alias reads a compatible age, the full name a far birth date: the near value still blocks.
     [InlineData("陳大華|志明", "林志明（46歲）涉嫌詐欺。陳大華（男，民國50年1月1日生）遭通緝。", null, 1)]
-    // Known limitation, pinned: a three-character name inside another person's four-character name (歐陽大華) still
-    // concludes. A fix must change this row deliberately.
-    [InlineData("陽大華", "歐陽大華（30歲）涉嫌詐欺。", ReasonCodes.StatedDobConflict, null)]
+    // A three-character name inside another person's four-character name (歐陽大華): not whole on the left, so its age is
+    // uncertain; it blocks (row 1) and never concludes (change 131 replaced the known limitation that concluded here).
+    [InlineData("陽大華", "歐陽大華（30歲）涉嫌詐欺。", null, 1)]
     // An anonymised or masked form fits anyone of that surname: what it reads stays evidence, as a short alias's does.
     [InlineData("陳大華|林姓男子", "林姓男子（30歲）涉嫌詐欺。", null, 1)]
     [InlineData("陳大華|歐陽○明", "歐陽○明（30歲）涉嫌詐欺。", null, 1)]

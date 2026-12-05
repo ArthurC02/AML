@@ -1,0 +1,98 @@
+# The non-secret settings (docs/feature/pipeline-api-and-batch.md#platform-settings). The two URLs are placeholders.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: aml-bank
+data:
+  Platform__Url: https://platform.example.invalid                              # to be filled: the platform's URL (deploy/cloud output platform_url)
+  Platform__TimeoutSeconds: "120"                                               # the default, Batch:Timeout
+  Database__ConnectionString: Data Source=/data/aml.db
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector.observability.svc:4317    # to be filled: the cluster's collector
+---
+# The Case database. SQLite is one file on this volume: one replica, never two.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: aml-bank-data
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 10Gi               # to be measured
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: aml-bank
+spec:
+  replicas: 1                     # SQLite: one file, one writer
+  strategy:
+    type: Recreate                # the old pod lets go of the file before the new one opens it
+  selector:
+    matchLabels:
+      app: aml-bank
+  template:
+    metadata:
+      labels:
+        app: aml-bank
+    spec:
+      automountServiceAccountToken: false
+      securityContext:            # as deploy/compose.yaml: non-root, read-only, no capabilities
+        runAsNonRoot: true
+        runAsUser: 1654           # the .NET image's APP_UID
+        runAsGroup: 1654
+        fsGroup: 1654             # so the volume is writable by it
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: bank
+          image: aml-bank
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: aml-bank
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 30
+          resources:              # to be measured
+            requests:
+              cpu: 500m
+              memory: 1Gi
+            limits:
+              memory: 2Gi
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: aml-bank-data
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: aml-bank
+spec:
+  selector:
+    app: aml-bank
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

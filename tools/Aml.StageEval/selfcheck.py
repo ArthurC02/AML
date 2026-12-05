@@ -1,4 +1,4 @@
-"""Exercise fresh-set and fresh-readers on invented inputs with the deployed models."""
+"""Check identity-evidence and the fresh pool commands on invented inputs."""
 import hashlib
 import json
 import pathlib
@@ -14,6 +14,14 @@ def main(dll, news, classifier):
 
     with tempfile.TemporaryDirectory() as temp:
         root = pathlib.Path(temp)
+        identity = root / "identity.jsonl"
+        identity.write_text(json.dumps({
+            "doc": "fold", "text": "\uF9E1\uFF21女士出席。李B先生到庭。",
+            "people": [{"id": "1", "mentions": ["李A"]}, {"id": "2", "mentions": ["\uF9E1\uFF22"]}],
+        }), encoding="utf-8")
+        counts = root / "identity.tsv"
+        run("identity-evidence", f"news={identity}", f"out={counts}")
+        assert "news\tall\tgender\t2\t2\t1.000000" in counts.read_text().splitlines()
         manifest = root / "manifest.jsonl"
         rows = []
         for doc, text in [

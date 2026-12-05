@@ -39,12 +39,87 @@ public class ScreeningBoundaryTests
     public void A_flag_and_its_own_category_give_one_condition() =>
         Assert.Single(Determine(Profile(Pep), Flags(pep: FlagValue.Yes)));
 
+    // No flag speaks for an unmapped category: it keeps its own UNKNOWN condition whatever 黑名單 says of the undecided type.
+    [Theory]
+    [InlineData(FlagValue.No, NotHit, "")]
+    [InlineData(FlagValue.Yes, Unknown, SourceConditions.BlacklistTypeUndecided)]
+    [InlineData(FlagValue.Unparseable, Unknown, SourceConditions.FlagUnparseable)]
+    public void An_unmapped_category_keeps_its_unknown_condition_beside_the_blacklist_flag(FlagValue blacklist, ConditionStatus flagStatus, string flagCode) =>
+        Assert.Equal([(ListType.Unknown, flagStatus, ConditionBasis.Flag, flagCode), (ListType.Unknown, Unknown, ConditionBasis.Unmapped, SourceConditions.UnmappedCategory)],
+            Determine(Profile(Unmapped), Flags(blacklist: blacklist)).Select(c => (c.Type, c.Status, c.Basis, string.Join(",", c.ReasonCodes))));
+
     [Fact]
-    public void Blacklist_yes_with_an_undecided_type_is_one_unknown_condition()
+    public void A_match_on_an_unmapped_category_with_blacklist_no_is_not_cleared()
     {
-        var c = Assert.Single(Determine(Profile(Unmapped), Flags(blacklist: FlagValue.Yes)));
-        Assert.Equal((ListType.Unknown, Unknown), (c.Type, c.Status));
-        Assert.Equal([SourceConditions.BlacklistTypeUndecided], c.ReasonCodes);
+        var conditions = Determine(Profile(Unmapped), Flags(blacklist: FlagValue.No));
+        var d = DispositionPolicy.Recommend(
+            new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], Gender.Male, new PartialDate(1980, 5, 20), ["VN"], null, null, null, null, [], []),
+            Profile(Unmapped), conditions, Identity(IdentityDecision.Match), hasNews: false, TestDates.AsOf);
+        Assert.Null(d.Recommendation);
+        Assert.Equal([DispositionPolicy.NotDetermined], d.ReasonCodes);
+    }
+
+    [Fact]
+    public void An_unmapped_category_beside_blacklist_yes_still_counts_as_possible_pep()
+    {
+        var d = Recommend(Profile(Unmapped), ["VN"], [.. Determine(Profile(Unmapped), Flags(blacklist: FlagValue.Yes))]);
+        Assert.Equal(Recommendation.OnList, d.Recommendation);
+        Assert.Equal([DispositionPolicy.ForeignPepPresumption], d.ReasonCodes);
+    }
+
+    // 黑名單 = NO clears an entry naming a sanction only when its status says it is no longer in force; any other status,
+    // blank included, holds the SANCTION condition at UNKNOWN. Only a status read as Active confirms the measure.
+    private const string NotConfirmedAndConflict = SourceConditions.SanctionMeasureNotConfirmed + "," + SourceConditions.FlagCategoryConflict;
+
+    [Theory]
+    [InlineData("SDN Sanctions List", "Active", Unknown, SourceConditions.FlagCategoryConflict)]
+    [InlineData("聯合國安理會制裁名單", "Active", Unknown, SourceConditions.FlagCategoryConflict)]
+    [InlineData("specially designated nationals", "ACTIVE", Unknown, SourceConditions.FlagCategoryConflict)]
+    [InlineData("SDN Sanctions List", "ACTIVE ", Unknown, SourceConditions.FlagCategoryConflict)]
+    [InlineData("SDN Sanctions List", "", Unknown, NotConfirmedAndConflict)]
+    [InlineData("SDN Sanctions List", "Listed", Unknown, NotConfirmedAndConflict)]
+    [InlineData("SDN Sanctions List", "Current", Unknown, NotConfirmedAndConflict)]
+    [InlineData("SDN Sanctions List", "有效", Unknown, NotConfirmedAndConflict)]
+    [InlineData("SDN Sanctions List", "Delisted", NotHit, SourceConditions.SanctionMeasureNotConfirmed)]
+    [InlineData("SDN Sanctions List", " delisted ", NotHit, SourceConditions.SanctionMeasureNotConfirmed)]
+    [InlineData("SDN Sanctions List", "Inactive", NotHit, SourceConditions.SanctionMeasureNotConfirmed)]
+    [InlineData("SDN Sanctions List", "Removed", NotHit, SourceConditions.SanctionMeasureNotConfirmed)]
+    [InlineData("SDN Sanctions List", "Expired", NotHit, SourceConditions.SanctionMeasureNotConfirmed)]
+    [InlineData("SDN Sanctions List", "Revoked", NotHit, SourceConditions.SanctionMeasureNotConfirmed)]
+    [InlineData("聯合國安理會制裁名單", "已除名", NotHit, SourceConditions.SanctionMeasureNotConfirmed)]
+    [InlineData("聯合國安理會制裁名單", "解除", NotHit, SourceConditions.SanctionMeasureNotConfirmed)]
+    public void Blacklist_no_clears_a_sanction_entry_only_when_its_status_says_it_is_no_longer_in_force(string list, string status, ConditionStatus expected, string codes)
+    {
+        var c = Assert.Single(Determine(Profile() with { OfficialList = new("OFAC", list, status, null) }, Flags(blacklist: FlagValue.No)));
+        Assert.Equal((ListType.Sanction, expected, codes), (c.Type, c.Status, string.Join(",", c.ReasonCodes)));
+    }
+
+    [Theory]
+    [InlineData("ACTIVE ", Hit)]
+    [InlineData(" active", Hit)]
+    [InlineData("Listed", Unknown)]
+    public void A_sanction_measure_is_confirmed_by_an_active_status_read_trimmed(string status, ConditionStatus expected)
+    {
+        var c = Assert.Single(Determine(Profile() with { OfficialList = new("OFAC", "SDN Sanctions List", status, null) }, Flags(blacklist: FlagValue.Yes)));
+        Assert.Equal((ListType.Sanction, expected), (c.Type, c.Status));
+    }
+
+    // An official-list entry whose status is present and not Active does not make OTHER_OFFICIAL_LIST a HIT.
+    [Theory]
+    [InlineData("Delisted", FlagValue.Missing, Unknown, SourceConditions.OfficialListEntryNotActive)]
+    [InlineData("Inactive", FlagValue.Missing, Unknown, SourceConditions.OfficialListEntryNotActive)]
+    [InlineData("Inactive", FlagValue.Yes, Unknown, SourceConditions.OfficialListEntryNotActive)]
+    [InlineData("Delisted", FlagValue.No, NotHit, SourceConditions.OfficialListEntryNotActive + "," + SourceConditions.FlagCategoryConflict)] // the flag against its category
+    [InlineData("Active", FlagValue.Missing, Hit, "")]
+    [InlineData("ACTIVE ", FlagValue.Missing, Hit, "")]
+    [InlineData("", FlagValue.Missing, Hit, "")]
+    [InlineData("  ", FlagValue.Missing, Hit, "")]
+    [InlineData(null, FlagValue.Missing, Hit, "")]
+    public void An_official_list_entry_that_is_not_active_is_unknown(string? status, FlagValue blacklist, ConditionStatus expected, string code)
+    {
+        var p = Profile(new SourceCategory("Official List", null)) with { OfficialList = status is null ? null : new("MJIB", "Debarment", status, null) };
+        var c = Assert.Single(Determine(p, Flags(blacklist: blacklist)));
+        Assert.Equal((ListType.OtherOfficialList, expected, code), (c.Type, c.Status, string.Join(",", c.ReasonCodes)));
     }
 
     [Fact]

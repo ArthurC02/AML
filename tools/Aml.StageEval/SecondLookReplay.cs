@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Aml.Core.Screening.Stage;
+using Aml.Core.Shared;
 using Aml.Infra.Models;
 
 namespace Aml.StageEval;
@@ -118,6 +119,7 @@ internal static class SecondLookReplay
         var questions = 0;
         var rounds = new Dictionary<string, int>(StringComparer.Ordinal);
         var differences = new List<Difference>();
+        var calls = person.Asked.Select(c => c with { Passage = TextFolding.ForReading(c.Passage) }).ToArray();
         var plan = SecondLook.Plan([new(person.Text, person.B, person.A, person.A)], person.Forms).Single();
         Exception? failure = null;
         var (proposal, entry) = plan is null ? default
@@ -132,8 +134,10 @@ internal static class SecondLookReplay
             var kind = q.Verify ? "verify" : "fact";
             int? round = null;
             if (!q.Verify) round = rounds[q.Question] = rounds.GetValueOrDefault(q.Question) + 1;
-            var candidates = person.Asked.Where(c => c.Fact != "role" && c.Kind == kind && c.Question == q.Question);
-            var match = candidates.FirstOrDefault(c => c.Passage == q.Passage);
+            var candidates = calls.Where(c => c.Fact != "role" && c.Kind == kind && c.Question == q.Question);
+            // Core plans its passages from folded text; recordings may predate that change.
+            var match = candidates.FirstOrDefault(c => c.Passage == q.Passage && c.Round == round)
+                ?? candidates.FirstOrDefault(c => c.Passage == q.Passage);
             if (match is null)
             {
                 var expected = candidates.FirstOrDefault(c => c.Round == round)?.Passage;
@@ -170,6 +174,16 @@ internal static class SecondLookReplay
             LegalStage.Wanted, LegalStage.Wanted, [fact, verify]);
         var embedding = new FlatEmbedding();
         var exact = await ReplayAsync(person, embedding);
+        const string original = "\uF9E1\uFF21遭通緝。";
+        var folded = await ReplayAsync(person with
+        {
+            Text = original,
+            Forms = ["李A"],
+            Asked = [
+                fact with { Round = 2, Answer = "no", Passage = "李A遭通緝。", Quote = original },
+                fact with { Passage = original, Quote = original }, verify with { Passage = original, Quote = original },
+            ],
+        }, embedding);
         var changed = await ReplayAsync(person with { Asked = [fact, verify with { Passage = text + " " }] }, embedding);
         var wrong = await ReplayAsync(person with { Asked = [fact with { Question = "other" }, fact with { Kind = "verify" }] }, embedding);
         var skipped = await ReplayAsync(person with { A = LegalStage.Unknown }, embedding);
@@ -181,6 +195,7 @@ internal static class SecondLookReplay
                 fact with { Round = 2, Passage = "!" + secondPassage }],
         }, embedding);
         if (exact is not { Questions: 2, Differences.Count: 0, ActualProposed: LegalStage.Wanted, ActualStanding: LegalStage.Wanted } ||
+            folded is not { Questions: 2, Differences.Count: 0, ActualProposed: LegalStage.Wanted, ActualStanding: LegalStage.Wanted } ||
             changed is not { Questions: 2, ActualProposed: LegalStage.Wanted, ActualStanding: null } ||
             !changed.Differences.SequenceEqual([new Difference("verify", null, text.Length + 1, text.Length, text.Length)]) ||
             wrong is not { Questions: 1, ActualProposed: null, ActualStanding: null } ||

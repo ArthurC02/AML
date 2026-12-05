@@ -34,7 +34,7 @@ public sealed record PageScreening(
 public static class PageCandidates
 {
     // Masking characters of published judgments and some reports (王○明): the name key drops them, so 王○明 would read as 王明.
-    private static readonly char[] MaskCharacters = ['○', '◯'];
+    private static readonly char[] MaskCharacters = TextCharacters.PageNameMasks.ToCharArray();
 
     public static PageScreening Screen(ScreenedSubject subject, PageRecord page) =>
         new(page.PageId, [.. (page.Persons ?? []).Select(p => Screen(subject, p))]);
@@ -61,7 +61,7 @@ public static class PageCandidates
     {
         var update = page.PublishedOnSource == PublicationSource.UpdateDate;
         return new(ProfileKeys.IdOf(p.ProfileKey), page.PageId, page.Title ?? "", Uri.TryCreate(page.Url, UriKind.Absolute, out var u) ? u.Host : null,
-            update ? null : page.PublishedOn, page.Text ?? "", page.Url,
+            update ? null : page.PublishedOn, TextFolding.ForReading(page.Text ?? ""), page.Url,
             page.FetchedAt?.UtcDateTime.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), update ? page.PublishedOn : null);
     }
 
@@ -89,7 +89,9 @@ public static class PageSnapshots
     public static bool IsFile(string name) =>
         Path.GetFileName(name) is var n && n.StartsWith(Prefix, StringComparison.Ordinal) && n.EndsWith(Extension, StringComparison.OrdinalIgnoreCase);
 
-    public static string Write(PageRecord page) => JsonSerializer.Serialize(page, CaseJson.Options);
+    /// <summary>The page as read, without the job that fetched it (its ids mean something only on the host that ran it), so
+    /// the same reading pins the same file whichever host read it.</summary>
+    public static string Write(PageRecord page) => JsonSerializer.Serialize(page with { JobId = null, BatchId = null }, CaseJson.Options);
 
     public static PageRecord Read(string json) =>
         JsonSerializer.Deserialize<PageRecord>(json, CaseJson.Options) is { Status: PageStatus.Read, Text: not null } page

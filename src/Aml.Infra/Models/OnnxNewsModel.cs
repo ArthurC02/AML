@@ -1,9 +1,9 @@
 using System.Globalization;
 using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Aml.Core.PublicText;
+using Aml.Core.Shared;
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
 
@@ -269,20 +269,8 @@ public sealed class OnnxNewsModel : INewsModel, IDisposable
 
     internal List<BertWordPiece.Token> Tokens(string text) => tokenizer.Encode(Normalize(text, nerAsciiLower));
 
-    /// <summary>NFKC per character where it stays one character, so offsets stay valid (as the training data was prepared).</summary>
-    internal static string Normalize(string text, bool asciiLower = false)
-    {
-        var b = new StringBuilder(text.Length);
-        foreach (var rune in text.EnumerateRunes())
-        {
-            var s = rune.ToString();
-            var n = s.Normalize(NormalizationForm.FormKC);
-            var value = n.Length == s.Length ? n : s;
-            if (asciiLower && value.Length == 1 && value[0] is >= 'A' and <= 'Z') b.Append((char)(value[0] + ('a' - 'A')));
-            else b.Append(value);
-        }
-        return b.ToString();
-    }
+    /// <inheritdoc cref="TextFolding.NfkcKeepingLength"/>
+    internal static string Normalize(string text, bool asciiLower = false) => TextFolding.NfkcKeepingLength(text, asciiLower);
 
     internal static IEnumerable<(int Start, int End)> Windows(int n)
     {

@@ -17,5 +17,7 @@
     <ProjectReference Include="..\..\src\Aml.Core\Aml.Core.csproj" />
     <ProjectReference Include="..\..\src\Aml.Infra\Aml.Infra.csproj" />
     <ProjectReference Include="..\..\src\Aml.Api\Aml.Api.csproj" />
+    <!-- Its Program is named platform::Program, beside the bank host's Program. -->
+    <ProjectReference Include="..\..\src\Aml.Platform\Aml.Platform.csproj" Aliases="platform" />
   </ItemGroup>
 </Project>

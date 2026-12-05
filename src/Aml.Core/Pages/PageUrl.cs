@@ -40,8 +40,11 @@ public static class PageUrl
         return $"{url.Scheme}://{host}{(url.IsDefaultPort ? "" : ":" + url.Port)}{url.AbsolutePath}{(query.Length > 0 ? "?" + query : "")}";
     }
 
-    /// <summary>The first 16 hex digits of the canonical URL's SHA-256: the page id, and its persons' WEB: key.</summary>
-    public static string PageId(string canonical) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)))[..16];
+    /// <summary>The canonical URL's whole SHA-256 as 64 lower-case hex digits: the page id, and its persons' WEB: key.</summary>
+    public static string PageId(string canonical) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));
+
+    /// <summary>Whether <paramref name="text"/> has the shape of a page id: 64 lower-case hex digits, nothing else.</summary>
+    public static bool IsPageId(string? text) => text is { Length: 64 } && text.All(char.IsAsciiHexDigitLower);
 }
 
 /// <summary>Why a page was not read (the page's <c>problem</c>; kind PAGE_PROBLEM in /api/codes).</summary>

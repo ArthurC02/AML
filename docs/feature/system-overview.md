@@ -75,7 +75,7 @@ Rules and algorithms decide; the match is decided by a deterministic [scoring ru
 
 Phase 1 baseline:
 
-- one ASP.NET Core application;
+- the bank's ASP.NET Core host (`Aml.Api`), which alone holds Cases and decides; by default it also reads attached news and fetches received pages itself, as one application, and with `Platform:Url` set takes both from the public-data platform's host (`Aml.Platform`: `readText`, which keeps nothing of a request, and `readUrl` / `getDocument`, which keep the received page, public data; [platform contract](platform-contract.md));
 - one relational database: SQLite in the PoC, replaced by Microsoft SQL Server or Oracle ([persistence](pipeline-api-and-batch.md));
 - one durable job table;
 - OpenTelemetry traces, metrics and structured logs;
@@ -203,16 +203,7 @@ The narrowing is in the lookup from the start. It applies the conditions of the 
 
 **What the platform keeps of a lookup: nothing.** The parameters travel in the request body, never in the URL, so they stay out of access logs. BigQuery keeps a history of the queries run against it; whether a lookup's parameter values appear there is to be confirmed before the lookup is built, and if they do, lookups are served from a copy without such a history, or that history is handled as data holding customers' names.
 
-**What the fact store holds**, all of it public data, one extraction version per row:
-
-| Table | Holds |
-|---|---|
-| document | source, URL, fetch time, content hash, kind, publication date and where it was read from, version |
-| person, one row per person per document | the name as written and its normalized keys, whether it is masked, the role, the stated age or birth year with its precision, the stated gender, an identifier fragment as published (masked), the area of residence, the occupation |
-| event | the legal stage (unknown, with the missing indicator, where the readers do not agree or one gave no answer), the offence category, the court and case number, the dates |
-| evidence | for each fact, the sentence it rests on and its place in the text |
-
-No lookup, lookup log, customer field or comparison result is stored there.
+**What the fact store holds** is public data only, one extraction version per row, and no lookup, lookup log, customer field or comparison result: [the fact store](platform-contract.md#the-fact-store-bigquery). The operations the bank calls, their keys and the shape of an answer: [platform contract](platform-contract.md).
 
 ### Invariants
 
@@ -229,8 +220,8 @@ The one place that maps the target's components to today's code.
 
 | Target | In the PoC today |
 |---|---|
-| Two systems joined by a service API | one ASP.NET Core application; the two halves are separated in the code and the data, not in deployment |
-| Flow B | built: `POST /api/pages`, the `FETCH_PAGE` job, the `web_page` record, a Case naming pages by `pageIds` and pinning the snapshot it used ([received URL](external-sources.md#received-url-source-2)) |
+| Two systems joined by a service API | two hosts: the bank's `Aml.Api` and the platform's `Aml.Platform`, which serves `readText`, `readUrl` and `getDocument` ([platform contract](platform-contract.md)); with `Platform:Url` set the bank host takes a Case's stage readings and its received pages from it, unset (the default) it reads them itself as one application. The news digest of attached news still runs on the bank host. Each host has a container image (`deploy/Dockerfile`, targets `bank` and `platform`: the unprivileged user, the lock files' packages, a build context that admits `src/` and the licence notices only, so no supplied data can enter an image), and `deploy/compose.yaml` runs the two on one machine joined only by `Platform:Url`, both on a read-only file system with one volume each for its database: the bank host's holds its Cases, lists and jobs, the platform's only the received pages and their fetch jobs. Nothing is deployed to a cloud or a cluster yet; the definitions for both sides are written, never applied ([infrastructure definitions](#infrastructure-definitions)) |
+| Flow B | built: `POST /api/pages`, the `FETCH_PAGE` job, the `web_page` record, a Case naming pages by `pageIds` and pinning the snapshot it used ([received URL](external-sources.md#received-url-source-2)); the fetch, the reading and the record run on the bank host in the one-application mode and on the platform with `Platform:Url` set, the bank pinning what it got in either ([where the page lives](external-sources.md#where-the-page-lives)) |
 | Flow C | decided, not built ([grounding search](external-sources.md#grounding-search-source-3)) |
 | Flow A | decided for court judgments, not built ([court judgments](external-sources.md#court-judgments-source-1-outline)) |
 | Fetcher and parser | built (`Infra/Web`) |
@@ -240,6 +231,28 @@ The one place that maps the target's components to today's code.
 | List check, identity match, decision gate | built, with the list index in the one application (`list_profile`); 符合 is given on direct document evidence ([direct document match](identity-adjudication.md#direct-document-match)), on an uncommon name with its full birth date ([direct name and birth match](identity-adjudication.md#direct-name-and-birth-match)) and by the guarded match weight once its parameter set has thresholds; the score does not decide yet |
 | Excel result with 符合 / 不符合 / 待審核 | the case workbook of one revision is built ([decisions: business API, data and workbook](../decisions.md#business-api-data-and-workbook)); the three labels are not yet its wording |
 | Case reader scanning for new cases | cases arrive by `POST /api/cases` and `POST /api/batches` |
+
+### Infrastructure definitions
+
+`deploy/` holds the definitions of the split as code. **None of it has run against a real environment**: CI checks the syntax only (`tofu fmt`, `tofu validate`, `kubectl kustomize`), no cloud account or cluster is created by this repository, and no key is handled. Who applies them, and when, is the user's decision. How to validate and apply: [`deploy/README.md`](../../deploy/README.md).
+
+| Folder | Defines |
+|---|---|
+| `deploy/cloud/` (OpenTofu, `asia-east1`) | the platform as one Cloud Run service from the `platform` image, with its own service account and no key; the Artifact Registry repository; egress through Direct VPC egress and Cloud NAT on one reserved address; a Cloud Storage bucket for document text; the BigQuery dataset with the six tables of the [fact store](platform-contract.md#the-fact-store-bigquery) |
+| `deploy/onprem/` (Kustomize) | the bank host as one Deployment, with its Case database on a persistent volume, its settings in a ConfigMap and the compose file's security context; its network policy |
+| `deploy/observability/alerts.yaml` | Prometheus alerting rules on the metrics the hosts emit today |
+
+What the definitions do not yet carry, because the code or the contract does not:
+
+- **The platform loses its pages on restart.** It keeps the received pages and their `FETCH_PAGE` jobs in a SQLite file ([operating it](platform-contract.md#operating-it)), and Cloud Run's file system is in memory, so a restart, a scale-in or a new revision empties it. The service therefore runs as exactly one instance, always on, and no disk or database is added to hide this: it ends when the code writes pages to Cloud Storage and BigQuery.
+- **The fact-store tables have no columns.** The contract names each table's columns but no column's type, and BigQuery cannot define a column, a partition or a cluster without one, so the six tables are created empty until the contract states the types. The bucket and the tables are not written by any code yet.
+- **The bank cannot yet call the platform as defined.** Only the bank side's identity may invoke the service (no public access), but the bank's client sends no identity token today ([identity of the caller](platform-contract.md#operating-it), not built).
+- **The platform's ingress is internal only**: it is reachable from its VPC and from networks joined to it, never from the internet. The bank's connection to it (Interconnect or VPN, with a Private Service Connect endpoint) is not chosen and not defined here.
+- **No retention rule** on the bucket: how long public data is kept is [open](../plan/open-questions.md#external-sources).
+
+**What each side's network rule enforces.** On-premises, the namespace denies all traffic by default; the bank host may send only to DNS, to the platform's address and to the telemetry collector inside the cluster, and is reached only from namespaces the bank labels as callers. This makes "customer data leaves only as the [personal data boundary](#personal-data-boundary) lists" a rule the cluster enforces on destinations, not only one the code keeps: a defect or a changed setting cannot reach another host. It limits where data goes, not what is sent: what the bank host puts in a request to the platform, or in the telemetry it exports (which today carries Case ids in request paths, [what does not cross](platform-contract.md#what-does-not-cross)), is still the code's rule. A standard network policy matches addresses, not host names: the platform's address is a placeholder for the bank's network team, and matching by name needs the cluster's own FQDN policy or an egress gateway. In the cloud, the platform's page fetches leave from one reserved address, so a site, or the bank, can tell them apart.
+
+**Alerts.** Each of the four alerts the deployment needs rests on a metric of its whole signal ([telemetry](../plan/poc-delivery-plan.md#service)): the platform's unavailability on the bank host's `503 PLATFORM_UNAVAILABLE` answers (`aml.platform.unavailable`) plus the batch attempts failing with it (`aml.job.attempts`); jobs reaching `DEAD_LETTER`, whichever way (`aml.job.attempts`); the share of stage reader calls without an answer, per host and reader (`aml.stage.reader.calls`; the second look after the vote is not in it); and the share of Case analyses over 10 s (`aml.analysis.duration`; the default buckets end there). The platform's health is not probed. The rules' expressions are not checked by any tool here, and every threshold is a placeholder, to be measured.
 
 ## Security and privacy
 
@@ -252,8 +265,10 @@ This section is the one list of what customer data may leave the bank; other doc
   1. **a keyword search** (the grounding search, D1; flow C): the screened subject's name forms (as written, Traditional, romanized) with fixed keyword lists, to the search service ([external lookups](#external-lookups));
   2. **a lookup of collected public data** (flow A): the name forms and the customer's birth year, the year only, and only for a customer whose full date of birth is known ([the lookup](#the-flow-a-lookup)).
 
+  Beside these two, list data that came with a Case leaves in one place (user, 2026-12-05; [decisions: application, persistence and batch](../decisions.md#application-persistence-and-batch)): **the news attached to a candidate Profile, with that Profile's names**, sent to the platform to be read there. It is the list vendor's public text and the list's names, no customer field; but a candidate is in the Case because its name is like the customer's, so the request shows the platform which list persons the bank is looking at, as a keyword search shows the name. The platform stores nothing of such a request that ties it to a Case. Not built: today the attached news is read inside the bank.
+
   Nothing else of the customer leaves: never a full date of birth, an identifier or a hash of one (the identifier space is small enough to reverse), an address, a phone number, an email, an account, an employer, a related party, `subjectRef` or a Case id. A received URL (flow B) and a page fetch carry no customer data. Results stay in the Case store inside the bank. Neither exit is built, so the PoC sends no customer data out ([state](../plan/poc-delivery-plan.md#state)).
-- No external AI service is used in either half. The models that read attached news run inside the bank: the small ONNX models in the process, and the optional large language model ([three readers](watchlist-and-adverse-information.md#three-readers)) on an Ollama endpoint the bank runs (`StageModels:LlmUrl`). A call to it carries only the attached news text and the Profile's names, as person 1 of a fixed prompt; never a customer or related-party field, and nothing the customer side supplied. The endpoint is inside the bank's network; its URL is configuration, so pointing it at an outside host is a deployment decision to refuse. The target deployment moves the reading of public text, with these models, to the cloud platform in Taiwan, where they see public text only ([the models in the extractor](#cloud-the-aml-public-data-platform)).
+- No external AI service is used today, in either half; that is the state of the PoC, not a ruling. Whether the platform, which reads public text only, may call a hosted model of an outside provider is open (user, 2026-12-05: a measurement with one is planned first): what such a call would carry is public text and list persons' names, never a customer field, and what has to be settled is where the provider processes and keeps it, as for the search interface, a pinned model version in the lineage, and what happens when it gives no answer. The models that read attached news run inside the bank: the small ONNX models in the process, and the optional large language model ([three readers](watchlist-and-adverse-information.md#three-readers)) on an Ollama endpoint the bank runs (`StageModels:LlmUrl`). A call to it carries only the attached news text and the Profile's names, as person 1 of a fixed prompt; never a customer or related-party field, and nothing the customer side supplied. The endpoint is inside the bank's network; its URL is configuration, so pointing it at an outside host is a deployment decision to refuse. The target deployment moves the reading of public text, with these models, to the cloud platform in Taiwan, where they see public text only ([the models in the extractor](#cloud-the-aml-public-data-platform)).
 
 ### External lookups
 
@@ -310,7 +325,7 @@ Golden Case material records design test scenarios. It is not a legal finding an
 
 ## L2 modules
 
-A modular monolith; the modules are folders and namespaces inside the four projects ([decisions: application, persistence and batch](../decisions.md#application-persistence-and-batch)).
+A modular monolith; the modules are folders and namespaces inside the four projects Core, Services, Infra and Api ([decisions: application, persistence and batch](../decisions.md#application-persistence-and-batch)). Beside them, `Aml.Platform` is the platform's host and `Aml.Hosting` the composition both hosts share; neither holds a module ([projects](../../AGENTS.md#projects-and-dependency-rules)).
 
 ```text
 AML Screening Application

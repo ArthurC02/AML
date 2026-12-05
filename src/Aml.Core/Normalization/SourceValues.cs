@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.RegularExpressions;
 using Aml.Core.Shared;
 
@@ -35,7 +34,7 @@ public static partial class SourceValues
     public static (IReadOnlyList<string> Codes, bool Ambiguous) CountryValues(string? raw)
     {
         if (NullIfPlaceholder(raw) is not { } value) return ([], false);
-        value = CountryLabel().Replace(value.Replace('，', ';').Normalize(NormalizationForm.FormKC), "").Trim();
+        value = CountryLabel().Replace(TextFolding.Nfkc(value.Replace('，', ';')), "").Trim();
         // N/A is one placeholder, not two pieces split on /.
         value = NotAvailable().Replace(value, "NA");
         if (NullIfPlaceholder(value) is null) return ([], false);
@@ -101,7 +100,7 @@ public static partial class SourceValues
     [GeneratedRegex(@"^\[([A-Za-z]{2,3})\]\s*([^,\u3001;/]*)$")]
     private static partial Regex BracketedCountry();
 
-    public static Gender? Gender(string? raw) => NullIfPlaceholder(raw)?.Normalize(NormalizationForm.FormKC).ToUpperInvariant() switch
+    public static Gender? Gender(string? raw) => (NullIfPlaceholder(raw) is { } value ? TextFolding.Nfkc(value) : null)?.ToUpperInvariant() switch
     {
         "男" or "男性" or "M" or "MALE" => Shared.Gender.Male,
         "女" or "女性" or "F" or "FEMALE" => Shared.Gender.Female,
@@ -125,13 +124,13 @@ public static partial class SourceValues
     /// <summary>
     /// Text whose sole meaning is "no data". Only the whole value counts: 「未提供（居住國臺灣）」, 無錫市, 無業 and 無國籍 are values.
     /// </summary>
-    public static bool IsPlaceholder(string s) => Placeholders.Contains(s.Normalize(NormalizationForm.FormKC).Trim());
+    public static bool IsPlaceholder(string s) => Placeholders.Contains(TextFolding.Nfkc(s).Trim());
 
     public static bool IsDash(string s) => s.Trim() is "-" or "–" or "—" or "－";
 
     /// <summary>A placeholder that is also a plausible name word (NA, Null, None): a name part beside another part, no name alone.</summary>
     public static bool IsPlaceholderNameWord(string s) =>
-        s.Normalize(NormalizationForm.FormKC).Trim().ToUpperInvariant() is "NA" or "NULL" or "NONE";
+        TextFolding.Nfkc(s).Trim().ToUpperInvariant() is "NA" or "NULL" or "NONE";
 
     private static readonly HashSet<string> Placeholders = new(StringComparer.OrdinalIgnoreCase)
     {

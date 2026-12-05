@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Aml.Core.Normalization;
+using Aml.Core.Retrieval;
 using Aml.Core.Shared;
 using Aml.Core.Subjects;
 
@@ -9,17 +10,15 @@ namespace Aml.Infra.Txt;
 public static partial class TxtCaseReader
 {
     // 新聞資訊_<id>.txt first, then 新聞資訊1_<id>.txt, 新聞資訊2_<id>.txt … by number: one Profile's news items in a stable order.
+    // Names as ProfileFileNames reads them (full-width digits as half-width; the number is at most six ASCII digits).
     private static List<string> NewsFilesOf(CaseExport export, string profileId) =>
         export.Names
-            .Select(n => (Name: n, Match: NewsFileName().Match(n)))
-            .Where(x => x.Match.Success && x.Match.Groups[2].Value == profileId)
-            .OrderBy(x => x.Match.Groups[1].Value.Length == 0 ? -1 : int.Parse(x.Match.Groups[1].Value, CultureInfo.InvariantCulture))
+            .Select(n => (Name: n, File: ProfileFileNames.Parse(n)))
+            .Where(x => x.File is { IsNews: true } f && f.ProfileId == profileId)
+            .OrderBy(x => x.File!.NewsNumber!.Length == 0 ? -1 : int.Parse(x.File.NewsNumber, CultureInfo.InvariantCulture))
             .ThenBy(x => x.Name, StringComparer.Ordinal)
             .Select(x => x.Name)
             .ToList();
-
-    [GeneratedRegex("^新聞資訊(\\d{0,6})_(\\d+)\\.txt$", RegexOptions.IgnoreCase)]
-    private static partial Regex NewsFileName();
 
     private const int MaxProviderLine = 60;
 
@@ -36,7 +35,9 @@ public static partial class TxtCaseReader
         // The media date line is read in the header block only, so a body line that is just a date never becomes the
         // header date; the court shape only when that block has none, so a "公告日：…" line in an article's body cannot flip it.
         var dateIndex = Array.FindIndex(lines, 0, Math.Min(lines.Length, MediaHeaderLines), l => NewsDate().IsMatch(l));
-        return (dateIndex < 0 ? ReadCourtRelease(profileId, lines) : null) ?? ReadArticle(profileId, lines, dateIndex);
+        var item = (dateIndex < 0 ? ReadCourtRelease(profileId, lines) : null) ?? ReadArticle(profileId, lines, dateIndex);
+        // The text the rules read is the reading fold of the text (extraction-and-normalization.md#text-cleaning); it keeps length.
+        return item with { Text = TextFolding.ForReading(item.Text) };
     }
 
     // Media article: id line, section, headline, author, "522 字", "2017 年 5 月 9 日" (or "2017年5月9日"), publication,

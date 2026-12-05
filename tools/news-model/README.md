@@ -54,6 +54,13 @@ pair and caches as absolute paths. Run `--help` for the console syntax. Modes in
 Profile person), `stage` (the rules' legal stage against the annotated one; `stageout=sg-<set>-r17.tsv` writes the rows
 `tools/stage-model/score.py` reads), `idents`, `stated`, `frag`, `tagcache`, `ids`, `evids`, `rowdump=`, `bench`, `read`.
 In `e2e` mode, `identities=<file>` writes entity roles, hashed name forms, scoring IDs and event offsets and probabilities as JSONL.
+The evaluator compares Core names, identifier values and quotes in the product’s length-preserving reading fold.
+Annotation IDs and exact gold event ownership stay as supplied. Cached tag spans are selected by document ID;
+legacy event entries are matched by folded mention and sentence. The fragment scorer folds archived text before
+looking up a predicted name hash. Quote offsets still index the source’s UTF-16 text. To check cached lookup,
+quote locations, descriptor scoring and KYC roles on invented documents, run
+`python -I -X utf8 tools/Aml.NewsEval/selfcheck.py <Release Aml.NewsEval.dll> <aml43-pair>`.
+
 Use `kyc=dev` or `kyc=dev2` with `labels=<dir>` and `min=<threshold>` for the separate KYC measure. Without a mode it reports the tagger and the events per row. `cached` reads tagger spans and event answers through
 `cache=<dir>` (`tags-<split>.jsonl`, `evcache-<split>.tsv`; new answers are appended).
 

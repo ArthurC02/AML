@@ -1,0 +1,29 @@
+# Both hosts on one machine, joined as in the split: the bank host reaches the platform only through Platform:Url.
+#   docker compose -f deploy/compose.yaml up --build
+# The bank API is on http://127.0.0.1:8080; the platform is not published to the host.
+services:
+  platform:
+    build: { context: .., dockerfile: deploy/Dockerfile, target: platform }
+    volumes: [platform-data:/data]  # the received pages and their jobs: public data, nothing of a readText request
+    read_only: true            # everything else
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [split]          # not internal: the platform fetches the received URLs from the internet
+  bank:
+    build: { context: .., dockerfile: deploy/Dockerfile, target: bank }
+    environment:
+      Platform__Url: http://platform:8080
+    volumes: [bank-data:/data]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ports: ["127.0.0.1:8080:8080"]
+    depends_on: [platform]
+    networks: [split]
+volumes:
+  bank-data:
+  platform-data:
+networks:
+  split:

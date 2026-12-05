@@ -21,7 +21,4 @@ internal static class IdentityParameters
 
     /// <summary>Stage 3 row 3 (strong support) needs HIGH support among at least this many supporting groups.</summary>
     public const int StrongSupportMinimumCount = 2;
-
-    /// <summary>A stated age under this anywhere in the item makes the advisory age hint silent (N 歲, 年僅 N), as does 未滿 N 歲.</summary>
-    public const int MinorAge = 18;
 }

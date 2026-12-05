@@ -209,7 +209,7 @@ public static partial class PublishedDates
         var sb = new StringBuilder();
         foreach (var t in e.GetDescendants().OfType<IText>())
             if (sb.Append(t.Data).Length > MaxLine * 2) return null;
-        var s = WhiteSpace().Replace(sb.ToString(), " ").Trim();
+        var s = TextSpacing.CollapseWhiteSpace(sb.ToString());
         return s.Length > MaxLine ? null : s;
     }
 
@@ -280,7 +280,4 @@ public static partial class PublishedDates
 
     [GeneratedRegex(NotAfterCjk + UpdateWord + @"\s?[:：]", RegexOptions.None, MatchTimeoutMs)]
     private static partial Regex UpdateLabel();
-
-    [GeneratedRegex(@"\s+", RegexOptions.None, MatchTimeoutMs)]
-    private static partial Regex WhiteSpace();
 }

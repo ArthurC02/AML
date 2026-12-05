@@ -193,18 +193,19 @@ public static partial class ExplanationBuilder
     {
         var parts = new List<string>();
         if (c.RiskCategories.Count > 0) parts.Add(Join(c.RiskCategories));
-        if (c.LegalStage != LegalStage.Unknown || c.StageReaders is not null)
+        var stageShown = c.LegalStage != LegalStage.Unknown || c.StageReaders is not null;
+        if (stageShown)
             parts.Add("法律階段 " + EnumCodes.Code(c.LegalStage) + (c.LegalStageBasis is { } b ? $"（依據：{Named(b)}）" : ""));
         if (c.StageReaders is { } readers)
         {
             parts.Add("各讀取者：" + Join(readers.Select(r => (r.Item is { } item ? $"第 {item} 則新聞 " : "")
                 + $"{r.Reader} {(r.Stage is { } s ? EnumCodes.Code(s) : r.Outcome is { } outcome ? Named(outcome) : "回答缺值")}"
                 + (r.Quote is { } q ? $"（引文「{q}」，{(r.QuoteInText == true ? "原文可查到" : "原文查無")}）" : ""))));
-            foreach (var code in new[] { StageVote.ReadersDisagree, StageVote.ReaderNoAnswer })
-                if (c.Status == ConditionStatus.Hit && c.ReasonCodes.Contains(code)) parts.Add(Named(code));
         }
-        if (c.Status == ConditionStatus.Hit && c.ReasonCodes.Contains(NewsStages.NewsItemsDiffer)) parts.Add(Named(NewsStages.NewsItemsDiffer));
-        if (c.Status != ConditionStatus.Hit) parts.Add("條件狀態 " + EnumCodes.Code(c.Status) + (c.ReasonCodes.Count > 0 ? "，" + Join(c.ReasonCodes) : ""));
+        // Every reason code, by its catalog name: nothing is left out. A code already named as the stage basis is not repeated.
+        var codes = c.ReasonCodes.Where(code => !(stageShown && code == c.LegalStageBasis)).Select(Named).ToList();
+        if (c.Status != ConditionStatus.Hit) parts.Add("條件狀態 " + EnumCodes.Code(c.Status) + (codes.Count > 0 ? "，" + Join(codes) : ""));
+        else parts.AddRange(codes);
         return EnumCodes.Code(c.Type) + (parts.Count > 0 ? $"（{string.Join("；", parts)}）" : "");
     }
 }

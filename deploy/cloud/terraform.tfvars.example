@@ -1,0 +1,4 @@
+# Copy to terraform.tfvars (ignored by git) and fill in. Placeholders only.
+project_id     = "your-project-id"
+platform_image = "asia-east1-docker.pkg.dev/your-project-id/aml/platform:your-tag"
+bank_invoker   = "serviceAccount:your-bank-caller@your-project-id.iam.gserviceaccount.com"

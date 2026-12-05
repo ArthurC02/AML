@@ -49,6 +49,78 @@ public class NewsIdentifiersTests
         Assert.Equal(expected, string.Join("|", found));
     }
 
+    // A mask written Ｏ is read in either width: the reading fold writes it O, and the ID-number and address masks take O
+    // (at a masked position only: O is also the first letter of an ID number). Each row reads what it read before the fold.
+    [Theory]
+    [InlineData("被告王大明（A1234ＯＯＯ78）涉嫌詐欺。", "ID_NUMBER:A12*****78")]
+    [InlineData("被告王大明（A1234OOO78）涉嫌詐欺。", "ID_NUMBER:A12*****78")]
+    [InlineData("被告王大明（Ａ１２３ＯＯＯＯ７８）涉嫌詐欺。", "ID_NUMBER:A12*****78")]
+    [InlineData("被告王大明（A12345ＯＯＯ78）涉嫌詐欺。", "")]
+    [InlineData("被告王大明（O123456789）涉嫌詐欺。", "ID_NUMBER:O12*****89")]    // O as the first letter: an ordinary ID number
+    [InlineData("被告王大明（住臺北市中山區ＯＯ路）涉嫌詐欺。", "RESIDENCE:住臺北市中山區OO路")]
+    [InlineData("被告王大明（住臺北市中山區OO路）涉嫌詐欺。", "RESIDENCE:住臺北市中山區OO路")]
+    [InlineData("被告王大明（居住OOO Ltd）涉嫌詐欺。", "")]                     // a Latin word is no masked place
+    [InlineData("警方至王大明位於臺北市中山區ＯＯ路之住處搜索。", "RESIDENCE:臺北市中山區OO路")]
+    public void A_mask_letter_is_read_in_either_width(string text, string expected) =>
+        Assert.Equal(expected, string.Join("|", NewsIdentifiers.Read(text, ["王大明"]).Select(i => $"{Code(i.Kind)}:{i.Text ?? i.Number}")));
+
+    // A name form is searched as its reading fold, the form of the read text: the Profile's 李 written as the compatibility
+    // ideograph U+F9E1, or its letters full-width, meets the text's 李 and ASCII letters.
+    [Theory]
+    [InlineData("李小四（男，45歲）涉嫌詐欺。", "\U0000F9E1小四", "GENDER:男|AGE:45歲")]
+    [InlineData("Chang Wen-hua（男，45歲）涉嫌詐欺。", "Ｃｈａｎｇ Ｗｅｎ-ｈｕａ", "GENDER:男|AGE:45歲")]
+    public void A_name_form_is_searched_in_its_reading_fold(string text, string form, string expected) =>
+        Assert.Equal(expected, string.Join("|", NewsIdentifiers.Read(text, [form]).Select(i => $"{Code(i.Kind)}:{i.Text ?? i.Number}")));
+
+    // Read only at whole mentions: every birth-date form stands after the name behind a bracket, a comma or a space, so the
+    // left side is the open one (StatedAges.IsWholeOnLeft). Text → what is read with, without the flag.
+    [Theory]
+    [InlineData("歐陽張文華（1995年3月1日生）涉嫌詐欺。", "", "BIRTH_DATE:1995年3月1日生")]
+    [InlineData("歐陽張文華，民國84年3月1日出生。", "", "BIRTH_DATE:民國84年3月1日出生")]
+    [InlineData("歐陽張文華 1995年生 涉嫌詐欺。", "", "BIRTH_DATE:1995年生")]
+    [InlineData("歐陽張文華，84年次。", "", "BIRTH_DATE:84年次")]
+    [InlineData("被告張文華（1995年3月1日生）涉嫌詐欺。", "BIRTH_DATE:1995年3月1日生", "BIRTH_DATE:1995年3月1日生")]
+    [InlineData("張文華，民國84年3月1日出生。", "BIRTH_DATE:民國84年3月1日出生", "BIRTH_DATE:民國84年3月1日出生")]
+    [InlineData("與張文華 1995年生 涉嫌詐欺。", "BIRTH_DATE:1995年生", "BIRTH_DATE:1995年生")]
+    [InlineData("１張文華，84年次。", "BIRTH_DATE:84年次", "BIRTH_DATE:84年次")] // a digit, full width or not, before an ideograph name
+    [InlineData("歐陽張文華（1995年3月1日生）。張文華（1996年生）。", "BIRTH_DATE:1996年生", "BIRTH_DATE:1995年3月1日生|BIRTH_DATE:1996年生")]
+    public void Whole_mentions_only_skips_a_name_that_may_end_another(string text, string with, string without)
+    {
+        string Found(bool whole) => string.Join("|", NewsIdentifiers.Read(text, ["張文華"], wholeMentions: whole).Select(i => $"{Code(i.Kind)}:{i.Text}"));
+
+        Assert.Equal((with, without), (Found(true), Found(false)));
+    }
+
+    // Every bound that may leave something next to a name unread reports it. Case → whether the read was bounded.
+    [Theory]
+    [InlineData("complete", false)]
+    [InlineData("forms", true)]        // 21 forms, 20 read
+    [InlineData("occurrences", true)]  // 201 occurrences, 200 read
+    [InlineData("found", true)]        // a 21st identifier
+    [InlineData("bracket", true)]      // 13 bracket items, 12 read
+    [InlineData("comma", true)]        // 7 comma items, all identifiers, 6 read
+    [InlineData("window", true)]       // a bracket left open past the 200-character window
+    [InlineData("commaEnds", false)]   // a comma list ended by another clause is read whole
+    public void Reports_a_read_a_bound_stopped(string bound, bool expected)
+    {
+        (string Text, string[] Forms) c = bound switch
+        {
+            "complete" => ("張文華（男，1995年生）。", ["張文華"]),
+            "forms" => ("張文華（男）。", ["張文華", .. Enumerable.Range(0, 20).Select(i => $"甲乙{(char)('丙' + i)}")]),
+            "occurrences" => (string.Concat(Enumerable.Repeat("張文華。", 201)), ["張文華"]),
+            "found" => (string.Concat(Enumerable.Range(1950, 21).Select(y => $"張文華（{y}年生）。")), ["張文華"]),
+            "bracket" => ($"張文華（{string.Join("，", Enumerable.Repeat("男", 13))}）。", ["張文華"]),
+            "comma" => ($"張文華，{string.Join("，", Enumerable.Repeat("男", 7))}。", ["張文華"]),
+            "window" => ($"張文華（男{new string('甲', 250)}", ["張文華"]),
+            _ => ("張文華，男，涉嫌詐欺，1995年生。", ["張文華"]),
+        };
+        var bounded = false;
+
+        NewsIdentifiers.Read(c.Text, c.Forms, bounded: () => bounded = true);
+
+        Assert.Equal(expected, bounded);
+    }
+
     [Fact]
     public void A_one_character_form_is_not_read()
     {

@@ -23,7 +23,7 @@ namespace Aml.Tests.Unit.Screening;
 /// </summary>
 public class PageCandidateTests
 {
-    private const string PageId = "0123456789abcdef";
+    private const string PageId = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
     private const string Url = "https://news.example.test/a/1";
 
     private static ScreenedSubject Subject(string name = "王大明") =>
@@ -78,6 +78,16 @@ public class PageCandidateTests
         Assert.Equal(Findings.ModelRead, EnumCodes.Code(PersonReadBy.ModelRead));
     }
 
+    // The page's text as attached text is its reading fold (the rules read it so); the stored page keeps the text as fetched.
+    [Fact]
+    public void A_page_as_attached_text_is_its_reading_fold_and_the_stored_page_is_unchanged()
+    {
+        const string stored = "被告\U0000F9E1小明（Ａ１）涉嫌詐欺。";
+        var page = Page(stored);
+        var news = PageCandidates.News(page, Assert.Single(page.Persons!));
+        Assert.Equal(("被告李小明（A1）涉嫌詐欺。", stored), (news.Text, page.Text));
+    }
+
     [Theory]
     [InlineData(PersonReadBy.RuleRead, NewsParty.Suspect, LegalStage.Alleged, "", "HIT", "")]
     [InlineData(PersonReadBy.RuleRead, null, LegalStage.Indicted, "", "HIT", "")]
@@ -96,7 +106,7 @@ public class PageCandidateTests
     {
         var person = Person("王大明", ["王大明"], party, stage, readBy, stageCodes.Length == 0 ? [] : [stageCodes]);
 
-        var c = Assert.Single(SourceConditions.FromPage(person, PageCandidates.Profile(person), "王大明涉嫌詐欺。"));
+        var c = Assert.Single(SourceConditions.FromPage(person, PageCandidates.Profile(person), AmlRelevanceStated.Read("王大明涉嫌詐欺。", PageCandidates.Profile(person).Names)));
 
         Assert.Equal((ListType.AdverseMedia, status, ConditionBasis.PageReading, stage, person.StageBasis, codes),
             (c.Type, EnumCodes.Code(c.Status), c.Basis, c.LegalStage, c.LegalStageBasis, string.Join(",", c.ReasonCodes)));
@@ -248,8 +258,8 @@ public class PageCandidateTests
     [InlineData("DJ:123", "123", "DJ:123")]
     [InlineData("dj:123", "123", "DJ:123")]
     [InlineData("123", "123", "DJ:123")]
-    [InlineData("WEB:0123456789abcdef-2", "0123456789abcdef-2", "WEB:0123456789abcdef-2")]
-    [InlineData("web:0123456789abcdef-2", "0123456789abcdef-2", "WEB:0123456789abcdef-2")]
+    [InlineData("WEB:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef-2", "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef-2", "WEB:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef-2")]
+    [InlineData("web:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef-2", "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef-2", "WEB:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef-2")]
     public void A_web_key_keeps_its_namespace_where_a_list_key_takes_DJ(string value, string id, string key) =>
         Assert.Equal((id, key), (ProfileKeys.IdOf(value), ProfileKeys.KeyOf(value)));
 

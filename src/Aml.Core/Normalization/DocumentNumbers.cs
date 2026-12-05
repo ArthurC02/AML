@@ -10,6 +10,11 @@ public static partial class DocumentNumbers
     internal const string ImoNumberType = "IMO_NUMBER";
     internal const string RegistrationNumberType = "REGISTRATION_NUMBER";
 
+    /// <summary>
+    /// The loose key of any written number: full-width digits folded, then <see cref="NameComparison.NameKey"/> (NFKC, letters and
+    /// digits kept upper-cased, spaces and punctuation dropped). It applies none of <see cref="ComparableKey"/>'s checks: an other identifier's equality and the
+    /// number that cancels a national ID conflict.
+    /// </summary>
     internal static string Key(string n) => NameComparison.NameKey(CjkText.HalfWidth(n));
 
     /// <summary>
@@ -18,7 +23,7 @@ public static partial class DocumentNumbers
     public static string? ComparableKey(string? n, string? type = null)
     {
         if (SourceValues.NullIfPlaceholder(n) is not { } raw) return null;
-        var value = new string(raw.Select(c => c is >= '\uFF01' and <= '\uFF5E' ? (char)(c - 0xFEE0) : c).ToArray());
+        var value = TextFolding.HalfWidthAscii(raw);
         var canonicalType = TypeKey(type);
         // The vessel standard writes its seven digits with an optional IMO prefix.
         if (canonicalType == ImoNumberType && value.StartsWith("IMO", StringComparison.OrdinalIgnoreCase)) value = value[3..].TrimStart();

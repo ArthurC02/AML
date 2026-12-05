@@ -33,8 +33,9 @@ public class SeveralNewsItemsTests
     {
         var r = IdentityDecisionPolicy.Decide(Customer, Profile, [Item("張文華（46歲）涉嫌詐欺。"), Item("張文華（70歲）涉嫌詐欺。")]);
 
+        // The far age still stands against the pair (it blocks every automatic MATCH); the compatible one keeps it from closing.
         var age = r.Evidence[EvidenceGroup.StatedAge];
-        Assert.Equal((Exact, ReasonCodes.AgeCompatibleAtReport), (age.Status, age.Detail));
+        Assert.Equal((Conflict, ReasonCodes.AgeDifferenceAtReport), (age.Status, age.Detail));
         Assert.Equal("報導年齡 46 歲；依報導日期 2026-05-20 推算 46 歲；報導年齡 70 歲；依報導日期 2026-05-20 推算 46 歲", age.Note);
         Assert.Null(r.HardConflict);
         Assert.Equal(IdentityDecision.Review, r.Decision);

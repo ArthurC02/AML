@@ -1,5 +1,6 @@
 using System.Collections.Frozen;
 using System.Text;
+using Aml.Core.Shared;
 
 namespace Aml.Core.Normalization;
 
@@ -34,7 +35,7 @@ public static class Romanization
     /// </summary>
     public static IReadOnlyList<string> ReadingKeys(string name)
     {
-        var n = NameComparison.Nfkc(name);
+        var n = TextFolding.Nfkc(name);
         if (HasHanzi(n)) return HanziReadingKeys(n);
         return SyllableReadingsPerWordOrder(name)?.SelectMany(o => Product(Array.ConvertAll(o, r => r.InOrder)).Take(MaxReadingKeys)).Distinct().ToList() ?? [];
     }
@@ -65,7 +66,7 @@ public static class Romanization
     }
 
     private static bool IsUnreadUnknownOrOtherScript(Rune r) =>
-        NameComparison.IsUnrenderable(r) || (!Rune.IsWhiteSpace(r) && !Rune.IsPunctuation(r));
+        TextCharacters.IsUnrenderable(r) || (!Rune.IsWhiteSpace(r) && !Rune.IsPunctuation(r));
 
     // Every pick of one reading per set, the last set varying fastest, each key concatenated once.
     private static IEnumerable<string> Product(IReadOnlyList<string[]> options)

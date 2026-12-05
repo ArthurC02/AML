@@ -34,17 +34,23 @@ public interface IJobStore
     Task<bool> FailAsync(string jobId, string leaseOwner, bool deadLetter, string errorCode, DateTimeOffset nextAttemptAt, DateTimeOffset now, CancellationToken ct);
 
     /// <summary>
-    /// Back to PENDING now (host stopping), giving the interrupted attempt back for the first <paramref name="maxReleases"/>
-    /// releases of the job; past them, DEAD_LETTER (RELEASE_LIMIT) once <paramref name="maxAttempts"/> are spent. False when the
-    /// caller no longer owns the lease.
+    /// Back to PENDING at <paramref name="nextAttemptAt"/> with the attempt given back: the job's work was overtaken by newer
+    /// state, not failed, so it never dead-letters from here. False when the caller no longer owns the lease.
     /// </summary>
-    Task<bool> ReleaseAsync(string jobId, string leaseOwner, int maxReleases, int maxAttempts, DateTimeOffset now, CancellationToken ct);
+    Task<bool> DeferAsync(string jobId, string leaseOwner, string errorCode, DateTimeOffset nextAttemptAt, CancellationToken ct);
+
+    /// <summary>
+    /// Back to PENDING now (host stopping), giving the interrupted attempt back for the first <paramref name="maxReleases"/>
+    /// releases of the job; past them, DEAD_LETTER (RELEASE_LIMIT) once <paramref name="maxAttempts"/> are spent. Returns the
+    /// job's new status (Pending or DeadLetter); null when the caller no longer owns the lease.
+    /// </summary>
+    Task<JobStatus?> ReleaseAsync(string jobId, string leaseOwner, int maxReleases, int maxAttempts, DateTimeOffset now, CancellationToken ct);
 
     /// <summary>
     /// Returns RUNNING jobs with an expired lease to the queue, due at <paramref name="retryAt"/>, or dead-letters them when
-    /// the retry budget is spent.
+    /// the retry budget is spent (LEASE_EXPIRED either way). Returns how many went back to the queue and how many were dead-lettered.
     /// </summary>
-    Task<int> ReclaimExpiredAsync(int maxAttempts, DateTimeOffset now, DateTimeOffset retryAt, CancellationToken ct);
+    Task<(int Reclaimed, int DeadLettered)> ReclaimExpiredAsync(int maxAttempts, DateTimeOffset now, DateTimeOffset retryAt, CancellationToken ct);
 
     /// <summary>Null statuses means all; ordered by (created at, id), starting after <paramref name="after"/>.</summary>
     Task<IReadOnlyList<JobItem>> ListItemsAsync(string batchId, CancellationToken ct,

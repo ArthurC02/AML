@@ -1,3 +1,4 @@
+using Aml.Core.Pages;
 using Aml.Core.Ports;
 using Aml.Core.Shared;
 using Aml.Services;
@@ -11,7 +12,7 @@ internal static class BatchesEndpoints
     {
         var batches = app.MapGroup("/api/batches");
 
-        batches.MapPost("/", async Task<Results<Accepted<BatchSubmitted>, ProblemHttpResult>> (BatchItemRequest[] items, BatchService service, PageService pages, ListService lists, CancellationToken ct) =>
+        batches.MapPost("/", async Task<Results<Accepted<BatchSubmitted>, ProblemHttpResult>> (BatchItemRequest[] items, BatchService service, IReceivedPages pages, ListService lists, CancellationToken ct) =>
         {
             var fix = $"Give every item subjectRef, triggerEventId and files: file name → text of a .txt, .html or .htm file up to {Uploads.MaxSizeText}.";
             if (items.Length == 0) return Problems.Of(Problems.InvalidRequest, "No items", fix, new { parameter = "body" });
@@ -19,7 +20,8 @@ internal static class BatchesEndpoints
             var invalid = items.SelectMany((item, index) => Uploads.ItemErrors(item).Select(error => new { item = index, error })).ToArray();
             if (invalid.Length > 0)
                 return Problems.Of(Problems.InvalidRequest, $"Every item needs subjectRef and triggerEventId (up to {Uploads.MaxRefLength} characters) and readable files", fix, invalid);
-            // The pages are pinned now: each job carries the version it was submitted with, as a Case's input does.
+            // The pages are pinned now: each job carries the version it was submitted with, as a Case's input does. A platform
+            // that cannot answer for them (Platform:Url) refuses the whole batch with 503 PLATFORM_UNAVAILABLE, nothing queued.
             var pinned = await pages.PinAsync(items.SelectMany(i => i.PageIds ?? []), ct);
             if (Problems.Pages(pinned) is { } pageProblem) return pageProblem;
             items = [.. items.Select(i => i with { Files = pinned.Join(i.Files, i.PageIds) })];
@@ -30,7 +32,7 @@ internal static class BatchesEndpoints
             return TypedResults.Accepted($"/api/batches/{submitted.BatchId}", submitted);
         })
         .WithSummary("Queue many Cases for analysis")
-        .WithDescription("Each item has subjectRef, triggerEventId and files (file name → text content) and optional pageIds and searchList, the same inputs as POST /api/cases; the list search runs at submission, and each named page is taken as stored at submission (PAGE_NOT_READY 409 while one is PENDING, PAGE_UNUSABLE 400 for an unknown, REFUSED or FAILED one, for the whole batch). A searchList item carrying a 名單資料_<id> or 新聞資訊_<id> file whose id is no row of its candidate table refuses the whole batch with 400 INPUT_UNREADABLE (NOT_IN_CASE_TABLE); a list still being imported answers 503 LIST_CHANGING with Retry-After. Items already queued under the same triggerEventId and subjectRef are listed as duplicates and not queued again. Returns 202 with batchId; progress is at GET /api/batches/{batchId}.")
+        .WithDescription("Each item has subjectRef, triggerEventId and files (file name → text content) and optional pageIds and searchList, the same inputs as POST /api/cases; the list search runs at submission, and each named page is taken as stored at submission (PAGE_NOT_READY 409 while one is PENDING, PAGE_UNUSABLE 400 for an unknown, REFUSED or FAILED one, and with Platform:Url set 503 PLATFORM_UNAVAILABLE when the public-data platform cannot answer for them, each for the whole batch). A searchList item carrying a 名單資料_<id> or 新聞資訊_<id> file whose id is no row of its candidate table refuses the whole batch with 400 INPUT_UNREADABLE (NOT_IN_CASE_TABLE); a list still being imported answers 503 LIST_CHANGING with Retry-After. Items already queued under the same triggerEventId and subjectRef are listed as duplicates and not queued again. Returns 202 with batchId; progress is at GET /api/batches/{batchId}.")
         .WithName("submitBatch")
         .WithTags(Tags.Batches);
 

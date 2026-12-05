@@ -10,6 +10,7 @@ public static class SourceConditions
     public const string PolicyVersion = "source-policy-0.3";
     public const string SanctionMeasureNotConfirmed = "SANCTION_MEASURE_NOT_CONFIRMED";
     public const string UnmappedCategory = "UNMAPPED_CATEGORY";
+    public const string OfficialListEntryNotActive = "OFFICIAL_LIST_ENTRY_NOT_ACTIVE";
 
     public const string FlagUnparseable = "FLAG_UNPARSEABLE";
     public const string FlagCategoryConflict = "FLAG_CATEGORY_CONFLICT";
@@ -34,37 +35,72 @@ public static class SourceConditions
         IReadOnlyList<IStageReader>? stageReaders = null) =>
         DetermineWithNews(profile, isRca, news is null ? [] : [news], flags, asOf, stageReaders);
 
-    /// <summary>As <see cref="Determine"/>, with every news item attached to the Profile (<see cref="NewsStages.Read"/>).</summary>
+    /// <summary>
+    /// As <see cref="Determine"/>, with every news item attached to the Profile: the items are read into their stage reading
+    /// (<see cref="NewsStageReading.Read"/>) only when an ADVERSE_MEDIA condition takes it, so the models are asked only then.
+    /// </summary>
     public static IReadOnlyList<SourceCondition> DetermineWithNews(SourceProfile profile, bool isRca, IReadOnlyList<string> news, ListFlags? flags = null,
         DateOnly? asOf = null, IReadOnlyList<IStageReader>? stageReaders = null)
     {
-        var today = asOf ?? DateOnly.FromDateTime(DateTime.UtcNow);
         flags ??= ListFlags.None;
+        var (decided, conflict) = Decide(profile, isRca, flags);
+        var reading = TakesReading(decided) ? NewsStageReading.Read(news, profile.Names, stageReaders ?? []) : null;
+        return Conditions(decided, conflict, profile, reading, asOf);
+    }
+
+    /// <summary>Whether the Profile's attached news is read into its stage reading: only for an ADVERSE_MEDIA condition,
+    /// decided from the flags and categories before any news is read.</summary>
+    public static bool TakesNewsReading(SourceProfile profile, bool isRca, ListFlags? flags = null) =>
+        TakesReading(Decide(profile, isRca, flags ?? ListFlags.None).Decided);
+
+    private static bool TakesReading(List<Decision> decided) => decided.Any(d => d.Type == ListType.AdverseMedia);
+
+    /// <summary>
+    /// As <see cref="DetermineWithNews"/>, from the stage reading of the Profile's attached news made elsewhere (null: no
+    /// news): no text is read and no model asked here. That it was read for the Profile's names is trusted, not checked.
+    /// </summary>
+    public static IReadOnlyList<SourceCondition> DetermineFromReading(SourceProfile profile, bool isRca, NewsStageReading? reading, ListFlags? flags = null,
+        DateOnly? asOf = null)
+    {
+        var (decided, conflict) = Decide(profile, isRca, flags ?? ListFlags.None);
+        return Conditions(decided, conflict, profile, reading, asOf);
+    }
+
+    private static (List<Decision> Decided, bool Conflict) Decide(SourceProfile profile, bool isRca, ListFlags flags)
+    {
         var mapped = profile.Categories.Select(ListCategories.MapCategory).Distinct().ToList();
         var decided = new List<Decision>();
         if (!flags.AllMissing) DecideFromFlags(decided, profile, mapped, flags);
         DecideFromUnflaggedCategories(decided, mapped, flags);
         DecideRca(decided, mapped, flags, isRca);
-        var conflict = !flags.AllMissing && FlagsContradictCategories(decided, mapped);
-        var risks = ListCategories.AdverseMediaRiskCategories(profile);
-        return decided.Select(d => Condition(d, profile, risks, news, conflict, today, stageReaders ?? [])).ToList();
+        return (decided, !flags.AllMissing && FlagsContradictCategories(decided, mapped));
     }
 
-    // 黑名單 = NO never clears a Sanction category: that condition is UNKNOWN for review.
+    private static List<SourceCondition> Conditions(List<Decision> decided, bool conflict, SourceProfile profile, NewsStageReading? reading, DateOnly? asOf)
+    {
+        var today = asOf ?? DateOnly.FromDateTime(DateTime.UtcNow);
+        var risks = ListCategories.AdverseMediaRiskCategories(profile);
+        return [.. decided.Select(d => Condition(d, profile, risks, reading, conflict, today))];
+    }
+
+    // 黑名單 = NO never clears a Sanction category, nor an entry naming a sanction unless its status says it is no longer in
+    // force: that condition is UNKNOWN for review.
     private static void DecideFromFlags(List<Decision> decided, SourceProfile profile, List<ListType> mapped, ListFlags flags)
     {
         var blacklist = BlacklistType(profile, mapped);
         FromFlag(decided, ListType.Pep, flags.Pep, null);
-        if (mapped.Contains(ListType.Sanction) && flags.Blacklist == FlagValue.No)
+        var sanctionEntryInForce = profile.OfficialList is { } e && NamesSanction(e) && !NoLongerInForce(e);
+        if ((mapped.Contains(ListType.Sanction) || sanctionEntryInForce) && flags.Blacklist == FlagValue.No)
             decided.Add(new(ListType.Sanction, ConditionStatus.Unknown, ConditionBasis.Flag, FlagCategoryConflict));
         else
             FromFlag(decided, blacklist, flags.Blacklist, blacklist == ListType.Unknown ? BlacklistTypeUndecided : null);
         FromFlag(decided, ListType.AdverseMedia, flags.AdverseNews, null);
     }
 
+    // No flag speaks for an unmapped category: it keeps its own UNKNOWN condition beside a 黑名單 decision of undecided type.
     private static void DecideFromUnflaggedCategories(List<Decision> decided, List<ListType> mapped, ListFlags flags)
     {
-        foreach (var t in mapped.Where(t => FlagFor(t, flags) == FlagValue.Missing && !decided.Any(d => d.Type == t)
+        foreach (var t in mapped.Where(t => FlagFor(t, flags) == FlagValue.Missing && (t == ListType.Unknown || !decided.Any(d => d.Type == t))
                      && !(t == ListType.Rca && flags.Rca == FlagValue.No)))
             decided.Add(t == ListType.Unknown
                 ? new(t, ConditionStatus.Unknown, ConditionBasis.Unmapped, UnmappedCategory)
@@ -82,10 +118,9 @@ public static class SourceConditions
     private static bool FlagsContradictCategories(List<Decision> decided, List<ListType> mapped) =>
         mapped.Any(t => t is not ListType.Unknown && !decided.Any(d => d.Status == ConditionStatus.Hit && d.Type == t));
 
-    private static SourceCondition Condition(Decision d, SourceProfile profile, IReadOnlyList<string> risks, IReadOnlyList<string> news, bool conflict, DateOnly today,
-        IReadOnlyList<IStageReader> stageReaders)
+    private static SourceCondition Condition(Decision d, SourceProfile profile, IReadOnlyList<string> risks, NewsStageReading? reading, bool conflict, DateOnly today)
     {
-        var c = Shape(d.Type, profile, risks, news, today, stageReaders);
+        var c = Shape(d.Type, profile, risks, reading, today);
         if (d.Status != ConditionStatus.Hit) c = c with { Status = d.Status };
         var codes = c.ReasonCodes.Concat(new[] { d.Code, conflict ? FlagCategoryConflict : null }.OfType<string>()).Distinct().ToList();
         return c with { Basis = d.Basis, ReasonCodes = codes };
@@ -111,32 +146,28 @@ public static class SourceConditions
         _ => FlagValue.Missing,
     };
 
-    private static SourceCondition Shape(ListType t, SourceProfile profile, IReadOnlyList<string> risks, IReadOnlyList<string> news, DateOnly today,
-        IReadOnlyList<IStageReader> stageReaders) => t switch
-        {
-            ListType.AdverseMedia => AdverseMedia(profile, risks, news, stageReaders),
-            ListType.OtherOfficialList when IsActiveWantedList(profile.OfficialList) =>
-                Hit(ListType.OfficialWantedList) with { LegalStage = LegalStage.Wanted, LegalStageBasis = StageBasis.OfficialWantedList },
-            ListType.Sanction => Sanction(profile),
-            ListType.Pep or ListType.Rca => Hit(t) with
-            {
-                PepType = PepScope.PepType(profile, t, today),
-                ReasonCodes = PepScope.OutsideStatutoryScope(profile) ? [RcaOutsideStatutoryScope] : [],
-            },
-            ListType.Unknown => new SourceCondition(t, ConditionStatus.Unknown, ConditionBasis.Unmapped, [], LegalStage.Unknown, null, PolicyVersion, []),
-            _ => Hit(t),
-        };
-
-    private static SourceCondition AdverseMedia(SourceProfile profile, IReadOnlyList<string> risks, IReadOnlyList<string> news, IReadOnlyList<IStageReader> stageReaders)
+    private static SourceCondition Shape(ListType t, SourceProfile profile, IReadOnlyList<string> risks, NewsStageReading? reading, DateOnly today) => t switch
     {
-        var c = Hit(ListType.AdverseMedia) with
+        ListType.AdverseMedia => AdverseMedia(profile, risks, reading),
+        ListType.OtherOfficialList when IsActiveWantedList(profile.OfficialList) =>
+            Hit(ListType.OfficialWantedList) with { LegalStage = LegalStage.Wanted, LegalStageBasis = StageBasis.OfficialWantedList },
+        ListType.Sanction => Sanction(profile),
+        ListType.OtherOfficialList when profile.OfficialList is { } e && !string.IsNullOrWhiteSpace(e.Status) && !IsActive(e) =>
+            Hit(t) with { Status = ConditionStatus.Unknown, ReasonCodes = [OfficialListEntryNotActive] },
+        ListType.Pep or ListType.Rca => Hit(t) with
         {
-            RiskCategories = risks,
-            AmlRelevance = PredicateOffences.Relevance(risks, news.Count == 0 ? null : string.Join("\n\n", news), profile),
-        };
-        if (news.Count == 0) return c;
-        var ((stage, basis), codes, readers) = NewsStages.Read(news, profile.Names, stageReaders);
-        return c with { LegalStage = stage, LegalStageBasis = basis, StageReaders = readers, ReasonCodes = codes };
+            PepType = PepScope.PepType(profile, t, today),
+            ReasonCodes = PepScope.OutsideStatutoryScope(profile) ? [RcaOutsideStatutoryScope] : [],
+        },
+        ListType.Unknown => new SourceCondition(t, ConditionStatus.Unknown, ConditionBasis.Unmapped, [], LegalStage.Unknown, null, PolicyVersion, []),
+        _ => Hit(t),
+    };
+
+    private static SourceCondition AdverseMedia(SourceProfile profile, IReadOnlyList<string> risks, NewsStageReading? reading)
+    {
+        var c = Hit(ListType.AdverseMedia) with { RiskCategories = risks, AmlRelevance = PredicateOffences.Relevance(risks, reading?.Relevance, profile) };
+        return reading is null ? c
+            : c with { LegalStage = reading.Stage, LegalStageBasis = reading.Basis, StageReaders = reading.StageReaders, ReasonCodes = reading.ReasonCodes };
     }
 
     public const string PagePersonNotSuspect = "PAGE_PERSON_NOT_SUSPECT";
@@ -147,9 +178,10 @@ public static class SourceConditions
     /// stage the page reading already gave that person (the rules, voted with the stage models when they were configured),
     /// never read again here. A victim's or an official's role word the rules read next to the name (被害人, 告訴人, 檢察官 …) is
     /// NOT_HIT; 證人 is not, since a co-defendant testifying is written 證人 (measured). The news models' party is not used (a
-    /// model's role is not measured). Otherwise a stage gives HIT and no stage UNKNOWN.
+    /// model's role is not measured). Otherwise a stage gives HIT and no stage UNKNOWN. The AML relevance is weighed from the
+    /// page text's relevance facts (<paramref name="stated"/>), read where the text is at hand.
     /// </summary>
-    public static IReadOnlyList<SourceCondition> FromPage(Pages.PagePerson person, SourceProfile profile, string text)
+    public static IReadOnlyList<SourceCondition> FromPage(Pages.PagePerson person, SourceProfile profile, AmlRelevanceStated stated)
     {
         var rulesReadNonSuspect = person.ReadBy == Pages.PersonReadBy.RuleRead
             && person.Party is PublicText.NewsParty.Victim or PublicText.NewsParty.Official;
@@ -162,13 +194,13 @@ public static class SourceConditions
         }).OfType<string>().ToList();
         return
         [
-            new(ListType.AdverseMedia, status, ConditionBasis.PageReading, [], person.Stage, PredicateOffences.Relevance([], text, profile), PolicyVersion, codes,
+            new(ListType.AdverseMedia, status, ConditionBasis.PageReading, [], person.Stage, PredicateOffences.Relevance([], stated, profile), PolicyVersion, codes,
                 LegalStageBasis: person.StageBasis, StageReaders: person.StageReaders),
         ];
     }
 
     private static ListType BlacklistType(SourceProfile p, IReadOnlyList<ListType> mapped) =>
-        p.OfficialList?.List.Contains("Sanction", StringComparison.OrdinalIgnoreCase) == true || mapped.Contains(ListType.Sanction) ? ListType.Sanction
+        p.OfficialList is { } e && NamesSanction(e) || mapped.Contains(ListType.Sanction) ? ListType.Sanction
         : mapped.Contains(ListType.OtherOfficialList) || p.OfficialList is not null ? ListType.OtherOfficialList
         : ListType.Unknown;
 
@@ -183,7 +215,17 @@ public static class SourceConditions
 
     private static bool ConfirmsSanctionMeasure(OfficialListEntry e) => IsActive(e) && !IsActiveWantedList(e);
 
-    private static bool IsActive(OfficialListEntry e) => e.Status.Equals("Active", StringComparison.OrdinalIgnoreCase);
+    // OFAC's Specially Designated Nationals list, and 制裁 as Taiwan's own lists write it.
+    private static bool NamesSanction(OfficialListEntry e) =>
+        e.List.Contains("Sanction", StringComparison.OrdinalIgnoreCase) || e.List.Contains("Specially Designated", StringComparison.OrdinalIgnoreCase)
+        || e.List.Contains("制裁", StringComparison.Ordinal);
+
+    private static bool IsActive(OfficialListEntry e) => e.Status.Trim().Equals("Active", StringComparison.OrdinalIgnoreCase);
+
+    // The statuses that positively say an entry is no longer in force; any other, blank included, may still be.
+    private static readonly string[] NotInForceStatuses = ["Delisted", "Inactive", "Removed", "Expired", "Revoked", "已除名", "解除"];
+
+    private static bool NoLongerInForce(OfficialListEntry e) => NotInForceStatuses.Contains(e.Status.Trim(), StringComparer.OrdinalIgnoreCase);
 
     private static bool IsActiveWantedList(OfficialListEntry? e) =>
         e is not null && IsActive(e)

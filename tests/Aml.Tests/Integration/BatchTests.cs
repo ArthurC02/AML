@@ -44,13 +44,13 @@ public sealed class BatchTests : IDisposable
         await _jobs.EnqueueAsync("j1", "T", "b1", "k1", "{}", T0, ct);
         await _jobs.ClaimAsync("dead-worker", 1, T0, T0.AddMinutes(1), ct);
 
-        Assert.Equal(1, await _jobs.ReclaimExpiredAsync(maxAttempts: 2, T0.AddMinutes(2), retryAt: T0.AddMinutes(2.5), ct));
+        Assert.Equal((1, 0), await _jobs.ReclaimExpiredAsync(maxAttempts: 2, T0.AddMinutes(2), retryAt: T0.AddMinutes(2.5), ct));
         Assert.Equal(JobStatus.Pending, (await _jobs.ListItemsAsync("b1", ct))[0].Status);
 
         // Not claimable before its retry delay: a job that took its worker down does not take down the next one at once.
         Assert.Empty(await _jobs.ClaimAsync("next-worker", 1, T0.AddMinutes(2.4), T0.AddMinutes(3), ct));
         await _jobs.ClaimAsync("dead-worker", 1, T0.AddMinutes(2.5), T0.AddMinutes(3), ct); // attempt 2 of 2
-        await _jobs.ReclaimExpiredAsync(maxAttempts: 2, T0.AddMinutes(4), T0.AddMinutes(4), ct);
+        Assert.Equal((0, 1), await _jobs.ReclaimExpiredAsync(maxAttempts: 2, T0.AddMinutes(4), T0.AddMinutes(4), ct));
         var item = (await _jobs.ListItemsAsync("b1", ct))[0];
         Assert.Equal((JobStatus.DeadLetter, BatchService.LeaseExpired), (item.Status, item.ErrorCode));
 

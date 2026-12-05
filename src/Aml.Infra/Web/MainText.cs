@@ -206,7 +206,7 @@ public static partial class MainText
     private static string? Clean(string? s)
     {
         if (s is null) return null;
-        var t = Spaces().Replace(s.Replace(' ', ' '), " ").Trim();
+        var t = TextSpacing.CollapseLineSpaces(s);
         return t.Length == 0 ? null : t;
     }
 
@@ -228,7 +228,4 @@ public static partial class MainText
 
     [GeneratedRegex(@"[\s_\-]+")]
     private static partial Regex Tokens();
-
-    [GeneratedRegex(@"[ \t\r\f\v]+")]
-    private static partial Regex Spaces();
 }

@@ -101,10 +101,13 @@ public sealed class PageCaseTests : ServiceTestBase
         var refused = await FetchAsync("", ct);
         var (pending, _) = await _pageService.SubmitAsync("https://news.example.test/b/8", ct);
 
-        var pinned = await _pageService.PinAsync(["0000000000000000", refused.PageId, pending.PageId], ct);
+        var unknown = new string('0', 64);
+        // The refused page's id in the earlier 16-digit form is not its id: not found, though the page is stored.
+        var pinned = await _pageService.PinAsync([unknown, refused.PageId, pending.PageId, refused.PageId[..16]], ct);
 
         Assert.Empty(pinned.Files);
-        Assert.Equal([new UnusablePage("0000000000000000", "NOT_FOUND", null), new UnusablePage(refused.PageId, "REFUSED", PageProblems.RobotsDisallowed)], pinned.Unusable);
+        Assert.Equal([new UnusablePage(unknown, "NOT_FOUND", null), new UnusablePage(refused.PageId, "REFUSED", PageProblems.RobotsDisallowed),
+            new UnusablePage(refused.PageId[..16], "NOT_FOUND", null)], pinned.Unusable);
         Assert.Equal([pending.PageId], pinned.NotReady);
     }
 

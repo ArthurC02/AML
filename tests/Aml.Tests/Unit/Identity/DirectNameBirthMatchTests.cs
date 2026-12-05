@@ -90,6 +90,8 @@ public class DirectNameBirthMatchTests
     [InlineData("news birth date differs", IdentityDecision.ProbableMatch, 4, null, "CONSISTENT_AT_AVAILABLE_PRECISION")]
     [InlineData("news gender differs", IdentityDecision.ProbableMatch, 4, null, "CONSISTENT_AT_AVAILABLE_PRECISION")]
     [InlineData("stated age differs", IdentityDecision.Review, 1, null, "AGE_DIFFERENCE_AT_REPORT")]
+    [InlineData("stated age in full-width digits differs", IdentityDecision.Review, 1, null, "AGE_DIFFERENCE_AT_REPORT")]
+    [InlineData("uncertain stated age differs", IdentityDecision.Review, 1, null, "AGE_DIFFERENCE_AT_REPORT")]
     [InlineData("model-read Profile", IdentityDecision.ProbableMatch, 4, null, "CONSISTENT_AT_AVAILABLE_PRECISION")]
     [InlineData("contradictory Profile national IDs", IdentityDecision.Review, null, null, "SOURCE_QUALITY_DOWNGRADE")]
     [InlineData("documents differ", IdentityDecision.Review, 1, null, "DOCUMENT_IDENTITY_CONFLICT")]
@@ -100,7 +102,7 @@ public class DirectNameBirthMatchTests
         var (s, p) = (Customer(), Profile());
         (s, p) = cell switch
         {
-            "all hold" or "news birth date differs" or "news gender differs" or "stated age differs" => (s, p),
+            "all hold" or "news birth date differs" or "news gender differs" or "stated age differs" or "stated age in full-width digits differs" or "uncertain stated age differs" => (s, p),
             "romanised names only" => (s with { Names = [Roman] }, p with { Names = [Roman] }),
             "Han names PARTIAL" => (s with { Names = [Han] }, p with { Names = ["阮彥誠"] }),
             "masked Profile name" => (s with { Names = [Han] }, p with { Names = ["阮○澄"] }),
@@ -153,6 +155,8 @@ public class DirectNameBirthMatchTests
             "news birth date differs" => [News($"{Han}（1950年3月12日生）")],
             "news gender differs" => [News($"{Han}（女）")],
             "stated age differs" => [News($"{Han}（70歲）")],
+            "stated age in full-width digits differs" => [News($"被告{Han}（７２歲）涉嫌洗錢") with { PublishedOn = new PartialDate(2025, 6, 1) }],
+            "uncertain stated age differs" => [News($"72歲的{Han}表示不服判決") with { PublishedOn = new PartialDate(2025, 6, 1) }],
             _ => [],
         };
         var r = IdentityDecisionPolicy.Decide(s, p, news, AsOf);

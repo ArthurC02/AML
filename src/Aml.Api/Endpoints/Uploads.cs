@@ -1,5 +1,6 @@
 using System.Text;
 using Aml.Core.Cases;
+using Aml.Core.Pages;
 using Aml.Infra.Txt;
 using Aml.Services;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -10,7 +11,7 @@ internal static class Uploads
 {
     private const int BytesPerMegabyte = 1024 * 1024;
 
-    public const int MaxBytes = 5 * BytesPerMegabyte;
+    public const int MaxBytes = Aml.Hosting.HostSetup.MaxFileBytes;
 
     public static readonly string MaxSizeText = $"{MaxBytes / BytesPerMegabyte} MB";
 
@@ -98,7 +99,7 @@ internal static class Uploads
         return (bytes is null ? null : DecodeAll(bytes), error);
     }
 
-    /// <param name="pages">The snapshot files of the pages the request names (<see cref="PageService.PinAsync"/>), read with the upload.</param>
+    /// <param name="pages">The snapshot files of the pages the request names (<see cref="PagePinning.PinAsync"/>), read with the upload.</param>
     /// <param name="search">The list database when the request asks for the list search (searchList); its files are added after the subject is read.</param>
     public static async Task<(CaseInput? Input, Dictionary<string, string>? Contents, ProblemHttpResult? Error)> ReadUploadAsync(IFormFileCollection files,
         IReadOnlyDictionary<string, string> pages, ListService? search, CancellationToken ct)
@@ -160,7 +161,7 @@ internal static class Uploads
     }
 
     /// <summary>The named pages pinned, or the problem when one is not READ (PAGE_UNUSABLE, PAGE_NOT_READY).</summary>
-    public static async Task<(PinnedPages? Pinned, ProblemHttpResult? Error)> PinAsync(PageService pages, IReadOnlyCollection<string>? pageIds, CancellationToken ct)
+    public static async Task<(PinnedPages? Pinned, ProblemHttpResult? Error)> PinAsync(IReceivedPages pages, IReadOnlyCollection<string>? pageIds, CancellationToken ct)
     {
         if (pageIds is not { Count: > 0 }) return (new PinnedPages(new Dictionary<string, string>(), [], []), null);
         var pinned = await pages.PinAsync(pageIds, ct);

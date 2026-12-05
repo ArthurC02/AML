@@ -28,6 +28,28 @@ public sealed class JobTests : ServiceTestBase
         Assert.Equal((JobStatus.DeadLetter, BatchService.InvalidPayload, 1), (item.Status, item.ErrorCode, item.AttemptCount));
     }
 
+    // A page of a batch's items reads them in (created_at, job_id) order from ix_job_batch_order: no sort of the whole batch.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_page_of_batch_items_is_read_in_index_order_without_sorting(bool allStatuses)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var c = await _db.OpenAsync(ct);
+        var plan = (await c.QueryAsync<(long Id, long Parent, long NotUsed, string Detail)>("EXPLAIN QUERY PLAN " + _db.Sql["Batch.ListItems"], new
+        {
+            batchId = "b1",
+            allStatuses,
+            statuses = Statuses,
+            afterAt = "2026-11-04T00:00:00.0000000+00:00",
+            afterId = "j1",
+            limit = 50,
+        })).Select(r => r.Detail).ToList();
+        Assert.Equal(["SEARCH job USING INDEX ix_job_batch_order (batch_id=?)"], plan);
+    }
+
+    private static readonly string[] Statuses = ["PENDING", "FAILED"];
+
     [Fact]
     public async Task An_analysis_past_its_deadline_is_not_written()
     {
@@ -176,9 +198,9 @@ public sealed class JobTests : ServiceTestBase
         Assert.False(await _jobs.RenewLeaseAsync("j1", "b", T0.AddMinutes(5), ct));
         Assert.False(await _jobs.CompleteAsync("j1", "b", "c", 1, T0, ct));
         Assert.False(await _jobs.FailAsync("j1", "b", true, "X", T0, T0, ct));
-        Assert.False(await _jobs.ReleaseAsync("j1", "b", 5, 3, T0, ct));
+        Assert.Null(await _jobs.ReleaseAsync("j1", "b", 5, 3, T0, ct));
         Assert.True(await _jobs.RenewLeaseAsync("j1", "a", T0.AddMinutes(5), ct));
-        Assert.Equal(0, await _jobs.ReclaimExpiredAsync(3, T0.AddMinutes(2), T0.AddMinutes(2), ct)); // renewed past the original expiry
+        Assert.Equal((0, 0), await _jobs.ReclaimExpiredAsync(3, T0.AddMinutes(2), T0.AddMinutes(2), ct)); // renewed past the original expiry
     }
 
     [Fact]
@@ -189,8 +211,9 @@ public sealed class JobTests : ServiceTestBase
         async Task<(int, JobStatus, string?)> ClaimAndRelease()
         {
             Assert.Single(await _jobs.ClaimAsync("a", 1, T0, T0.AddMinutes(1), ct));
-            Assert.True(await _jobs.ReleaseAsync("j1", "a", maxReleases: 2, maxAttempts: 3, T0, ct));
+            var released = await _jobs.ReleaseAsync("j1", "a", maxReleases: 2, maxAttempts: 3, T0, ct);
             var item = Assert.Single(await _jobs.ListItemsAsync("b1", ct));
+            Assert.Equal(item.Status, released); // the status it reports is the one it stored
             return (item.AttemptCount, item.Status, item.ErrorCode);
         }
         var outcomes = new List<(int, JobStatus, string?)>();
@@ -211,7 +234,7 @@ public sealed class JobTests : ServiceTestBase
         await _jobs.ClaimAsync("a", 1, T0, T0.AddMinutes(1), ct);
         Assert.True(await _jobs.CompleteAsync("j1", "a", "c", 1, T0, ct));
         Assert.False(await _jobs.FailAsync("j1", "a", true, "X", T0, T0, ct));
-        Assert.False(await _jobs.ReleaseAsync("j1", "a", 5, 3, T0, ct));
+        Assert.Null(await _jobs.ReleaseAsync("j1", "a", 5, 3, T0, ct));
         Assert.Equal((JobStatus.Succeeded, "c"), Assert.Single(await _jobs.ListItemsAsync("b1", ct)) is var i ? (i.Status, i.CaseId) : default);
     }
 
@@ -266,6 +289,56 @@ public sealed class JobTests : ServiceTestBase
         Assert.Equal((JobStatus.Succeeded, 1), Assert.Single(await _jobs.ListItemsAsync(b.BatchId, ct)) is var done ? (done.Status, done.AttemptCount) : default);
     }
 
+    // aml.job.attempts as the worker counts a job the store dead-letters itself: once, as DEAD_LETTER with the store's error
+    // code; a job it only puts back is RECLAIMED or RELEASED, with no error code. FlowMeasurements keeps the measurements of
+    // this test's flow only (the worker's job tasks inherit it), so other tests' jobs are never counted here.
+
+    [Theory]
+    [InlineData(1, "DEAD_LETTER", BatchService.LeaseExpired)] // attempt 1 of 1 spent
+    [InlineData(2, "RECLAIMED", null)]
+    public async Task A_lease_reclaimed_past_its_attempts_is_counted_once_as_a_dead_letter(int maxAttempts, string outcome, string? errorCode)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await _jobs.EnqueueAsync("j1", "T", "b1", "k1", "{}", T0, ct);
+        Assert.Single(await _jobs.ClaimAsync("dead-worker", 1, T0, T0.AddMinutes(1), ct));
+        var clock = new ManualTimeProvider(T0.AddMinutes(2)); // the lease has expired
+        var batch = new BatchService(_jobs, _caseService, TxtCaseReader.ReadFiles, new BatchOptions { MaxAttempts = maxAttempts }, clock);
+        using var attempts = new FlowMeasurements("aml.job.attempts");
+
+        Assert.Equal(0, await batch.RunOnceAsync(ct)); // a reclaimed job waits its retry delay
+        Assert.Equal(0, await batch.RunOnceAsync(ct)); // and nothing is counted twice
+
+        Assert.Equal([(1L, outcome, errorCode)], attempts.Seen.Select(m => (m.Value, (string)m.Tags["outcome"]!, (string?)m.Tags.GetValueOrDefault("error_code"))));
+        var item = Assert.Single(await _jobs.ListItemsAsync("b1", ct));
+        Assert.Equal(maxAttempts == 1 ? JobStatus.DeadLetter : JobStatus.Pending, item.Status);
+    }
+
+    [Theory]
+    [InlineData(0, "DEAD_LETTER", BatchService.ReleaseLimit)] // no release given back, attempt 1 of 1 spent
+    [InlineData(5, "RELEASED", null)]
+    public async Task A_job_released_past_the_limit_is_counted_once_as_a_dead_letter(int maxReleases, string outcome, string? errorCode)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var stopping = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        Aml.Core.Cases.CaseInput ReadThenStop(IReadOnlyDictionary<string, string> files)
+        {
+            var input = TxtCaseReader.ReadFiles(files);
+            stopping.Cancel(); // the host stops while the job runs
+            return input;
+        }
+        var batch = new BatchService(_jobs, _caseService, ReadThenStop, new BatchOptions { MaxAttempts = 1, MaxReleases = maxReleases },
+            new ManualTimeProvider(T0), _listService);
+        var b = await batch.SubmitAsync([new BatchItemRequest("subject-14", "event-14", CaseFiles())], ct);
+        using var attempts = new FlowMeasurements("aml.job.attempts");
+
+        Assert.Equal(1, await batch.RunOnceAsync(stopping.Token));
+        await batch.DrainAsync(ct);
+
+        Assert.Equal([(1L, outcome, errorCode)], attempts.Seen.Select(m => (m.Value, (string)m.Tags["outcome"]!, (string?)m.Tags.GetValueOrDefault("error_code"))));
+        var item = Assert.Single(await _jobs.ListItemsAsync(b.BatchId, ct));
+        Assert.Equal((maxReleases == 0 ? JobStatus.DeadLetter : JobStatus.Pending, errorCode), (item.Status, item.ErrorCode));
+    }
+
     [Fact]
     public async Task A_job_another_worker_claimed_after_the_list_was_read_is_not_claimed_again()
     {
@@ -315,8 +388,10 @@ public sealed class JobTests : ServiceTestBase
             inner.CompleteAsync(jobId, leaseOwner, caseId, revision, now, ct);
         public Task<bool> FailAsync(string jobId, string leaseOwner, bool deadLetter, string errorCode, DateTimeOffset nextAttemptAt, DateTimeOffset now, CancellationToken ct) =>
             inner.FailAsync(jobId, leaseOwner, deadLetter, errorCode, nextAttemptAt, now, ct);
-        public Task<bool> ReleaseAsync(string jobId, string leaseOwner, int maxReleases, int maxAttempts, DateTimeOffset now, CancellationToken ct) => inner.ReleaseAsync(jobId, leaseOwner, maxReleases, maxAttempts, now, ct);
-        public Task<int> ReclaimExpiredAsync(int maxAttempts, DateTimeOffset now, DateTimeOffset retryAt, CancellationToken ct) => inner.ReclaimExpiredAsync(maxAttempts, now, retryAt, ct);
+        public Task<bool> DeferAsync(string jobId, string leaseOwner, string errorCode, DateTimeOffset nextAttemptAt, CancellationToken ct) =>
+            inner.DeferAsync(jobId, leaseOwner, errorCode, nextAttemptAt, ct);
+        public Task<JobStatus?> ReleaseAsync(string jobId, string leaseOwner, int maxReleases, int maxAttempts, DateTimeOffset now, CancellationToken ct) => inner.ReleaseAsync(jobId, leaseOwner, maxReleases, maxAttempts, now, ct);
+        public Task<(int Reclaimed, int DeadLettered)> ReclaimExpiredAsync(int maxAttempts, DateTimeOffset now, DateTimeOffset retryAt, CancellationToken ct) => inner.ReclaimExpiredAsync(maxAttempts, now, retryAt, ct);
         public Task<IReadOnlyList<JobItem>> ListItemsAsync(string batchId, CancellationToken ct,
             IReadOnlyCollection<JobStatus>? statuses = null, (DateTimeOffset At, string Id)? after = null, int limit = int.MaxValue) =>
             inner.ListItemsAsync(batchId, ct, statuses, after, limit);

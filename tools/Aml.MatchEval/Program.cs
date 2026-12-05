@@ -4,7 +4,7 @@ using System.Text.Json;
 using Aml.MatchEval;
 
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
-const string usage = "Aml.MatchEval decide|search|fuzzy|case|opendata|case-load|case-answers|fs-train|selfcheck [key=value ...] [out=<directory>]";
+const string usage = "Aml.MatchEval decide|search|fuzzy|case|bank-agreement|opendata|case-load|case-answers|fs-train|selfcheck [key=value ...] [out=<directory>]";
 if (args is [] or ["--help"])
 {
     Console.WriteLine(usage);
@@ -24,6 +24,7 @@ try
         "search" => ["profiles", "targets", "top", "seed"],
         "fuzzy" => ["top", "seed", "set"],
         "case" => ["dir", "asOf"],
+        "bank-agreement" => ["dir", "asOf", "nameFrequency", "parameters"],
         "selfcheck" => [],
         "opendata" => ["source", "targets", "keep", "work", "seed"],
         _ => throw new FormatException("Invalid command or option.")
@@ -41,6 +42,7 @@ try
     switch (command)
     {
         case "selfcheck":
+            BankAgreementCheck.Run();
             FsFit.SelfCheck();
             FsThresholds.SelfCheck();
             FsTextWorld.SelfCheck();
@@ -51,6 +53,10 @@ try
             Decide.SelfCheck();
             result = new { passed = true };
             break;
+        case "bank-agreement":
+            Console.OutputEncoding = new System.Text.UTF8Encoding(false);
+            BankAgreement.Write(options, cancel.Token);
+            return 0;
         case "fs-train":
             result = await FsTrain.RunAsync(options, cancel.Token);
             break;

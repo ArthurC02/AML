@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 using System.Text.RegularExpressions;
 using Aml.Core.Normalization;
 using Aml.Core.Retrieval;
@@ -195,40 +194,11 @@ public static partial class TxtCaseReader
     /// <summary>The notes are kept whole up to this many characters, a workbook cell's limit; beyond it they are cut with FIELD_TRUNCATED:ProfileNotes.</summary>
     public const int MaxNotesCharacters = 32_767;
 
-    /// <summary>
-    /// The notes without wasted whitespace, before the cap, so blank lines, indentation and padding cost nothing against it:
-    /// every run of whitespace or control characters (spaces, tabs, ideographic and no-break spaces) becomes one space, or one
-    /// line break when the run holds a line separator (LF, VT, FF, NEL, LS, PS: the file's lines are already split at LF and
-    /// the others but VT, which reaches here inside a line); the ends are trimmed. A character that occupies no space
-    /// (category Cf, in any plane: zero-width space, joiners, word joiner, BOM, soft hyphen, bidi marks) is deleted, so the token it sits in
-    /// stays whole (a word joiner inside 1950 still leaves 1950). One line break is kept because it is the only sign that a new statement may start (the
-    /// birth reading's line starts read it).
-    /// </summary>
-    internal static string CompactNotes(string text)
-    {
-        var sb = new StringBuilder(text.Length);
-        var (inRun, lineBreak) = (false, false);
-        foreach (var r in text.EnumerateRunes())
-        {
-            if (Rune.GetUnicodeCategory(r) == UnicodeCategory.Format) continue;
-            if (Rune.IsWhiteSpace(r) || Rune.IsControl(r))
-            {
-                (inRun, lineBreak) = (true, lineBreak || IsLineSeparator(r.Value));
-                continue;
-            }
-            if (inRun && sb.Length > 0) sb.Append(lineBreak ? '\n' : ' ');
-            (inRun, lineBreak) = (false, false);
-            sb.Append(r);
-        }
-        return sb.ToString();
-    }
-
-    // LF, VT, FF, NEL, and the Unicode line and paragraph separators (U+2028, U+2029).
-    private static bool IsLineSeparator(int c) => c is 0x0A or 0x0B or 0x0C or 0x85 or 0x2028 or 0x2029;
-
+    // The notes are compacted (TextSpacing.CompactNotes) before the cap, so blank lines, indentation and padding cost nothing
+    // against it.
     private static ProfileNotes? ReadNotes(NotesLines? lines, string profileId, List<string> findings)
     {
-        var raw = CompactNotes(string.Join('\n', lines?.Lines ?? []));
+        var raw = TextSpacing.CompactNotes(string.Join('\n', lines?.Lines ?? []));
         if (lines is null || raw.Length == 0) return null;
         if (raw.Length > MaxNotesCharacters)
         {

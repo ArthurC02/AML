@@ -1,6 +1,8 @@
 using Aml.Core.Cases;
 using Aml.Core.Explanation;
 using Aml.Core.Identity;
+using Aml.Core.Screening;
+using Aml.Core.Screening.Stage;
 using Aml.Core.Shared;
 using Aml.Infra.Txt;
 
@@ -165,6 +167,70 @@ public class RealShapeReaderTests
         Assert.Equal(["RELEASE", "ARTICLE", "RELEASE", "ARTICLE"], input.NewsByProfileId[Pid].Select(n => n.Publisher == "臺灣高等法院" ? "RELEASE" : "ARTICLE"));
         Assert.DoesNotContain(input.Subject.Findings, f => f.StartsWith("UNSUPPORTED_ATTACHMENT", StringComparison.Ordinal));
     }
+
+    // The text the rules read is the reading fold of the news text (extraction-and-normalization.md#text-cleaning): full-width
+    // letters and digits as ASCII, a compatibility ideograph (不 U+F967) as its unified one, punctuation as written; a leading
+    // byte order mark is no character of it.
+    [Fact]
+    public void A_news_text_is_its_reading_fold_and_a_byte_order_mark_is_dropped()
+    {
+        var input = Read(news: new() { [$"新聞資訊_{Pid}.txt"] = "\U0000FEFF檢察官對Ｃｈｕｎｇ Ｙｕ－ｌａｎ（５２歲）為\U0000F967起訴處分。\n" });
+        Assert.Equal("檢察官對Chung Yu－lan（52歲）為不起訴處分。", Assert.Single(input.NewsByProfileId[Pid]).Text);
+    }
+
+    // The stage of a Case: the name in the news and in the Profile meet in one form, whichever is written full-width or with
+    // a compatibility ideograph (蘭 U+F91F), and 不起訴 written with the compatibility 不 (U+F967) is no indictment. A
+    // judgment counts only in a clause naming the person: named, the acquittal is theirs; unnamed, neither ruling is.
+    [Theory]
+    [InlineData(Hant, OtherConvicted + "鍾語\U0000F91F獲判無罪。", LegalStage.Acquitted)]
+    [InlineData("鍾語\U0000F91F", OtherConvicted + Hant + "獲判無罪。", LegalStage.Acquitted)]
+    [InlineData("鍾語\U0000F91F", OtherConvicted + "鍾語\U0000F91F獲判無罪。", LegalStage.Acquitted)]
+    [InlineData("Chang Wen－hua", OtherConvicted + "Ｃｈａｎｇ Ｗｅｎ－ｈｕａ獲判無罪。", LegalStage.Acquitted)]
+    [InlineData("Ｃｈａｎｇ Ｗｅｎ－ｈｕａ", OtherConvicted + "Chang Wen－hua獲判無罪。", LegalStage.Acquitted)]
+    [InlineData("Ｃｈａｎｇ Ｗｅｎ－ｈｕａ", OtherConvicted + "Ｃｈａｎｇ Ｗｅｎ－ｈｕａ獲判無罪。", LegalStage.Acquitted)]
+    [InlineData("王大同", OtherConvicted + Hant + "獲判無罪。", LegalStage.Unknown)]
+    [InlineData(Hant, "檢察官對" + Hant + "為\U0000F967起訴處分。", LegalStage.Dismissed)]
+    public void The_stage_is_read_whatever_form_the_name_or_the_keyword_is_written_in(string osn, string text, LegalStage expected)
+    {
+        var input = Read(Profile().Replace($"OSN\t{Hant}", $"OSN\t{osn}", StringComparison.Ordinal), news: new() { [$"新聞資訊_{Pid}.txt"] = text + "\n" });
+        var hit = Assert.Single(CaseAnalyzer.Analyze(input, TestDates.AsOf).Hits);
+        Assert.Equal(expected, Assert.Single(hit.Conditions, c => c.Type == ListType.AdverseMedia).LegalStage);
+    }
+
+    private const string OtherConvicted = "王小華遭判處有期徒刑一年，";
+
+    // Full-width digits in a news file name are read as half-width: the item number orders, the Profile id attaches.
+    [Fact]
+    public void Full_width_digits_in_a_news_file_name_are_read_as_half_width()
+    {
+        var input = Read(news: new() { [$"新聞資訊１_{Pid}.txt"] = Article, [$"新聞資訊_{InDigits(Pid, '０')}.txt"] = Release });
+        Assert.Equal(["RELEASE", "ARTICLE"], input.NewsByProfileId[Pid].Select(n => n.Publisher == "臺灣高等法院" ? "RELEASE" : "ARTICLE"));
+    }
+
+    [Fact]
+    public void Full_width_digits_in_a_profile_file_name_are_read_as_half_width()
+    {
+        var input = TxtCaseReader.ReadFiles(new Dictionary<string, string>
+        {
+            ["客戶-背景資料.txt"] = Customer(),
+            ["案件資訊.txt"] = CaseTable,
+            [$"名單資料_{InDigits(Pid, '０')}.txt"] = Profile(),
+        });
+        Assert.Equal("DJ:" + Pid, input.Profiles[Pid].ProfileKey);
+        Assert.DoesNotContain(input.Subject.Findings, f => f.StartsWith("UNSUPPORTED_ATTACHMENT", StringComparison.Ordinal));
+    }
+
+    // Digits of another script make no per-Profile file name: the file is reported as an attachment, not silently skipped.
+    [Fact]
+    public void A_news_file_named_with_other_script_digits_is_reported_as_an_unsupported_attachment()
+    {
+        var name = $"新聞資訊_{InDigits(Pid, '٠')}.txt"; // Arabic-Indic
+        var input = Read(news: new() { [name] = Release });
+        Assert.False(input.NewsByProfileId.ContainsKey(Pid));
+        Assert.Contains($"UNSUPPORTED_ATTACHMENT:{name}", input.Subject.Findings);
+    }
+
+    private static string InDigits(string asciiDigits, char zero) => string.Concat(asciiDigits.Select(c => (char)(c - '0' + zero)));
 
     [Fact]
     public void A_court_press_release_header_gives_date_issuing_unit_and_title()

@@ -27,8 +27,38 @@ public sealed record PinnedPages(IReadOnlyDictionary<string, string> Files, IRea
     }
 }
 
+/// <summary>The pinning of the pages a Case names, over whichever host keeps them (<see cref="IReceivedPages"/>).</summary>
+public static class PagePinning
+{
+    private const string NotFound = "NOT_FOUND";
+
+    /// <summary>
+    /// The pages a Case names, each READ page as its snapshot file for the Case's input (the version the revision uses).
+    /// A page unknown, REFUSED or FAILED is unusable; one still PENDING is not ready. Nothing of the Case reaches the page's host.
+    /// </summary>
+    public static async Task<PinnedPages> PinAsync(this IReceivedPages pages, IEnumerable<string> pageIds, CancellationToken ct)
+    {
+        var files = new Dictionary<string, string>(StringComparer.Ordinal);
+        var unusable = new List<UnusablePage>();
+        var notReady = new List<string>();
+        // Every distinct page read as one operation: from the platform, one call a page under one overall bound (PlatformDocuments).
+        var ids = pageIds.Distinct(StringComparer.Ordinal).ToList();
+        var read = await pages.GetAllAsync(ids, ct).ConfigureAwait(false);
+        foreach (var (id, stored) in ids.Zip(read))
+            switch (stored)
+            {
+                case null: unusable.Add(new(id, NotFound, null)); break;
+                case { Status: PageStatus.Pending }: notReady.Add(id); break;
+                case { Status: PageStatus.Read } page: files[PageSnapshots.FileName(id)] = PageSnapshots.Write(page); break;
+                case var page: unusable.Add(new(id, EnumCodes.Code(page.Status), page.Problem)); break;
+            }
+        return new(files, unusable, notReady);
+    }
+}
+
 /// <summary>
-/// Pages received by URL (external-sources.md#received-url-source-2): a page read within <see cref="MaxAge"/> is returned
+/// Pages received by URL (external-sources.md#received-url-source-2), the in-process <see cref="IReceivedPages"/>: the
+/// one-application bank host's, and the platform's behind readUrl and getDocument: a page read within <see cref="MaxAge"/> is returned
 /// as stored; otherwise a FETCH_PAGE job fetches and reads it. The job retries a transient problem and a missing stage
 /// answer while attempts are left; the last attempt stores the outcome (FAILED, or the reading with the missing indicator).
 /// </summary>
@@ -37,7 +67,7 @@ public sealed record PinnedPages(IReadOnlyDictionary<string, string> Files, IRea
 /// <param name="observeStageCall">As for <see cref="CaseService"/>: wraps each awaited call of a reader read ahead.</param>
 public sealed class PageService(IPageStore store, Func<Uri, CancellationToken, Task<PageFetch>> fetch, TimeProvider clock,
     INewsModel? newsModel = null, IEnumerable<IStageReader>? stageReaders = null, StageReaderObserver? observeStageReader = null,
-    StageCallObserver? observeStageCall = null)
+    StageCallObserver? observeStageCall = null) : IReceivedPages
 {
     public const string FetchPage = "FETCH_PAGE";
 
@@ -46,7 +76,8 @@ public sealed class PageService(IPageStore store, Func<Uri, CancellationToken, T
 
     private readonly IStageReader[] stageModels = [.. stageReaders ?? []];
 
-    /// <summary>The page as stored when its outcome is fresh (Queued false); else the page queued, or already queued today, for a fetch.</summary>
+    /// <summary>The page as stored when its outcome is fresh (Queued false); else the page queued, or already queued today, for a
+    /// fetch (Queued true while it is PENDING).</summary>
     public async Task<(PageRecord Page, bool Queued)> SubmitAsync(string canonicalUrl, CancellationToken ct)
     {
         var pageId = PageUrl.PageId(canonicalUrl);
@@ -56,32 +87,22 @@ public sealed class PageService(IPageStore store, Func<Uri, CancellationToken, T
         var day = now.UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         var job = new NewJob(Guid.CreateVersion7().ToString(), FetchPage, Guid.CreateVersion7().ToString(), $"{FetchPage}:{pageId}:{day}",
             JsonSerializer.Serialize(new PageJob(pageId, canonicalUrl), CaseJson.Options));
-        return (await store.QueueAsync(new PageRecord(pageId, canonicalUrl, PageStatus.Pending, now, job.JobId, job.BatchId), job, ct).ConfigureAwait(false), true);
+        // The day's job may have been queued and run since the read above: the store then returns the page as that job left it,
+        // and a page no longer PENDING is answered as stored, not as queued.
+        var page = await store.QueueAsync(new PageRecord(pageId, canonicalUrl, PageStatus.Pending, now, job.JobId, job.BatchId), job, ct).ConfigureAwait(false);
+        return (page, page.Status == PageStatus.Pending);
     }
 
-    public Task<PageRecord?> GetAsync(string pageId, CancellationToken ct) => store.GetAsync(pageId, ct);
+    /// <summary>The page, or null: an id that is not a page id's shape (<see cref="PageUrl.IsPageId"/>) names no page, whatever is stored.</summary>
+    public Task<PageRecord?> GetAsync(string pageId, CancellationToken ct) =>
+        PageUrl.IsPageId(pageId) ? store.GetAsync(pageId, ct) : Task.FromResult<PageRecord?>(null);
 
-    /// <summary>
-    /// The pages a Case names, each READ page as its snapshot file for the Case's input (the version the revision uses).
-    /// A page unknown, REFUSED or FAILED is unusable; one still PENDING is not ready. Nothing of the Case reaches the page record.
-    /// </summary>
-    public async Task<PinnedPages> PinAsync(IEnumerable<string> pageIds, CancellationToken ct)
+    public async Task<IReadOnlyList<PageRecord?>> GetAllAsync(IReadOnlyList<string> pageIds, CancellationToken ct)
     {
-        var files = new Dictionary<string, string>(StringComparer.Ordinal);
-        var unusable = new List<UnusablePage>();
-        var notReady = new List<string>();
-        foreach (var id in pageIds.Distinct(StringComparer.Ordinal))
-            switch (await store.GetAsync(id, ct).ConfigureAwait(false))
-            {
-                case null: unusable.Add(new(id, NotFound, null)); break;
-                case { Status: PageStatus.Pending }: notReady.Add(id); break;
-                case { Status: PageStatus.Read } page: files[PageSnapshots.FileName(id)] = PageSnapshots.Write(page); break;
-                case var page: unusable.Add(new(id, EnumCodes.Code(page.Status), page.Problem)); break;
-            }
-        return new(files, unusable, notReady);
+        var pages = new List<PageRecord?>(pageIds.Count);
+        foreach (var id in pageIds) pages.Add(await GetAsync(id, ct).ConfigureAwait(false));
+        return pages;
     }
-
-    private const string NotFound = "NOT_FOUND";
 
     /// <summary>Runs one FETCH_PAGE job: fetch, read, store. Throws <see cref="PageFetchRetryException"/> or
     /// <see cref="StageAnswerMissingException"/> to be retried, unless this is the last attempt.</summary>

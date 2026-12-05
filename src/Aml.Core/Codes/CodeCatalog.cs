@@ -14,7 +14,7 @@ public sealed record CodeEntry(string Code, string Kind, string Name, string Des
 /// </summary>
 public static class CodeCatalog
 {
-    public const string Version = "codes-31";
+    public const string Version = "codes-33";
 
     private const string Sources = "docs/feature/external-sources.md";
     private const string Identity = "docs/feature/identity-adjudication.md";
@@ -113,12 +113,13 @@ public static class CodeCatalog
         ("PENDING_CHECK", "FORMER_PEP_INFLUENCE", "前 PEP 影響力", "需評估卸任 PEP 是否仍有影響力。", "DispositionPolicy.Recommend", Watchlist + "#verification-records"),
 
         ("CONDITION_REASON", "FLAG_UNPARSEABLE", "旗標無法讀取", "名單旗標值無法讀取，條件為 UNKNOWN。", "SourceConditions.Determine", Watchlist + "#reason-codes"),
-        ("CONDITION_REASON", "FLAG_CATEGORY_CONFLICT", "旗標與類別矛盾", "旗標與名單類別矛盾；以旗標為準並記錄。", "SourceConditions.Determine", Watchlist + "#reason-codes"),
+        ("CONDITION_REASON", "FLAG_CATEGORY_CONFLICT", "旗標與類別矛盾", "旗標與名單類別矛盾並記錄。一般以旗標為準；但黑名單＝NO 不排除制裁類別，也不排除載明制裁、且狀態未表明已失效（如 Delisted、已除名）的官方名單紀錄；Is RCA? = NO 不排除 RCA 類別，這些條件為 UNKNOWN，待複核。", "SourceConditions.Determine", Watchlist + "#reason-codes"),
         ("CONDITION_REASON", "BLACKLIST_TYPE_UNDECIDED", "黑名單類型未定", "黑名單＝YES，但來源欄位無法決定名單類型。", "SourceConditions.Determine", Watchlist + "#reason-codes"),
         ("CONDITION_REASON", "IS_RCA_FLAG", "RCA 旗標", "RCA 條件來自 Is RCA? = YES。", "SourceConditions.Determine", Watchlist + "#reason-codes"),
         ("CONDITION_REASON", SourceConditions.PagePersonNotSuspect, "網頁人物不是嫌疑人", "規則在收到網頁中此人姓名前讀出被害人或公務人員的身分詞（被害人、告訴人、檢察官、法官等），且沒有讀出嫌疑人的身分詞；ADVERSE_MEDIA 條件為 NOT_HIT。證人不算（共同被告作證時也寫作證人，量測所見），依讀出的法律階段決定。新聞模型讀出的身分不採用（量測不可靠）。", "SourceConditions.FromPage", Sources + "#common-path"),
         ("CONDITION_REASON", SourceConditions.PageStageNotRead, "網頁未讀出法律階段", "收到網頁沒有讀出此人的法律階段，也沒有讀出被害人或公務人員的身分詞（證人亦同）；ADVERSE_MEDIA 條件為 UNKNOWN，待複核閱讀網頁。", "SourceConditions.FromPage", Sources + "#common-path"),
         ("CONDITION_REASON", "UNMAPPED_CATEGORY", "未對應的類別", "名單類別沒有對應的名單類型；UNKNOWN，待複核。", "SourceConditions.Determine", Watchlist + "#reason-codes"),
+        ("CONDITION_REASON", SourceConditions.OfficialListEntryNotActive, "官方名單紀錄非有效", "官方名單紀錄載有狀態且不是 Active（例如已除名）；OTHER_OFFICIAL_LIST 條件不因此為 HIT：依類別或黑名單＝YES 時為 UNKNOWN，待複核；黑名單＝NO 時為 NOT_HIT，仍標示此碼。", "SourceConditions.Determine", Watchlist + "#reason-codes"),
         ("CONDITION_REASON", "SANCTION_MEASURE_NOT_CONFIRMED", "制裁措施未確認", "制裁名單未確認現行措施；條件為 UNKNOWN。", "SourceConditions.Determine", Watchlist + "#sanction-condition"),
         ("CONDITION_REASON", "RCA_OUTSIDE_STATUTORY_SCOPE", "RCA 超出法定範圍", "關係不在法定 RCA 範圍內。", "SourceConditions.Determine", Watchlist + "#rca-relationship-scope"),
         ("CONDITION_REASON", StageVote.ReadersDisagree, "法律階段讀取者不一致", "有回答的法律階段讀取者讀出的階段不同。只設定一個模型時取規則的階段；設定兩個模型時，未經第二次判讀確認的不一致，須自行閱讀新聞判斷階段。各方讀出的階段見 stageReaders。", "StageVote.Decide", Watchlist + "#three-readers"),
@@ -224,9 +225,10 @@ public static class CodeCatalog
         ("PROBLEM", "NOT_FOUND", "找不到", "案件、revision、批次、名單、網頁或路徑不存在。", "Api", Api + "#errors"),
         ("PROBLEM", "HTTP_ERROR", "HTTP 錯誤", "其他 4xx，例如方法不允許；依 status 處理。", "Api", Api + "#errors"),
         ("PROBLEM", "INTERNAL_ERROR", "系統錯誤", "未預期的錯誤；不需修改請求，稍後重試或通報。", "Api", Api + "#errors"),
-        ("PROBLEM", "PAGE_NOT_READY", "網頁尚未讀取", "pageIds 指名的網頁仍為 PENDING（409）；等 GET /api/pages/{pageId} 為 READ 後重送。", "PageService.PinAsync", Sources + "#received-url-source-2"),
+        ("PROBLEM", "PAGE_NOT_READY", "網頁尚未讀取", "pageIds 指名的網頁仍為 PENDING（409）；等 GET /api/pages/{pageId} 為 READ 後重送。", "PagePinning.PinAsync", Sources + "#received-url-source-2"),
+        ("PROBLEM", "PLATFORM_UNAVAILABLE", "公開資料平台無法使用", "設定 Platform:Url 時，讀取附加新聞法律階段並保存收到網頁的公開資料平台連不上、逾時（Platform:TimeoutSeconds）、回應 5xx、408、429，或回應 200 卻不是 JSON（503）；未分析，不寫入 revision。POST /api/pages、GET /api/pages/{pageId}，以及以 pageIds 指名網頁的 Case 或批次送出（整批拒絕）亦以此回應。不需修改請求，稍後重送。批次工作以此為 errorCode，依重試預算重試，預算用盡後進入 DEAD_LETTER；但 Platform:TimeoutSeconds 為預設值（等於 Batch:Timeout）時，平台無回應的批次嘗試由工作自身期限先結束，記為 TIMEOUT，逾時的 PLATFORM_UNAVAILABLE 只見於同步的 POST /api/cases，或 Platform:TimeoutSeconds 短於工作剩餘時間時。", "PlatformNewsStageReadings", Api + "#errors"),
         ("PROBLEM", "LIST_CHANGING", "名單匯入中", "名單資料庫正在匯入，名單搜尋每次讀取都遇到變動（503，附 Retry-After）；不需修改請求，稍後重送。", "ListService.SearchFilesAsync", Identity + "#the-list-search-of-a-case"),
-        ("PROBLEM", "PAGE_UNUSABLE", "網頁無法使用", "pageIds 指名的網頁不存在，或為 REFUSED、FAILED（400）；errors[] 列出每個網頁與其問題。", "PageService.PinAsync", Sources + "#received-url-source-2"),
+        ("PROBLEM", "PAGE_UNUSABLE", "網頁無法使用", "pageIds 指名的網頁不存在，或為 REFUSED、FAILED（400）；errors[] 列出每個網頁與其問題。", "PagePinning.PinAsync", Sources + "#received-url-source-2"),
         ("LIST_TYPE", "SANCTION", "制裁", "制裁名單。", "SourceConditions.Determine", Watchlist + "#list-types"),
         ("LIST_TYPE", "PEP", "重要政治性職務人士", "PEP 名單。", "SourceConditions.Determine", Watchlist + "#list-types"),
         ("LIST_TYPE", "RCA", "PEP 之家屬或密切關係人", "RCA：PEP 的家屬或密切關係人。", "SourceConditions.Determine", Watchlist + "#list-types"),
@@ -303,8 +305,10 @@ public static class CodeCatalog
         ("NEWS_MATCH", "OTHER_PERSON", "其他人", "報導中的其他人物。", "NewsDigests.Build", Watchlist + "#news-digest"),
         ("JOB_ERROR", "INVALID_INPUT", "輸入不可用", "批次項目的檔案不完整或不是匯出版面；重跑會同樣失敗，同一 triggerEventId 與 subjectRef 再送批次也只會列為重複。修正檔案後以 POST /api/cases 建立。", "BatchService", Api + "#durable-batch-execution"),
         ("JOB_ERROR", "INVALID_PAYLOAD", "工作內容無法讀取", "未知的工作類型、無法解析的 JSON 或缺欄位；立即進入 DEAD_LETTER，重跑會同樣失敗。", "BatchService", Api + "#durable-batch-execution"),
+        ("JOB_ERROR", "JOB_NOT_ON_THIS_HOST", "此主機不執行此工作類型", "主機沒有執行此工作類型的服務：設定 Platform:Url 的銀行主機不執行 FETCH_PAGE（切換前留在工作表中的網頁工作，網頁改由平台讀取），平台主機只執行 FETCH_PAGE；立即進入 DEAD_LETTER，在此主機重跑會同樣失敗。以 POST /api/pages 重新送出網址。", "BatchService", Api + "#durable-batch-execution"),
         ("JOB_ERROR", "TIMEOUT", "逾時", "工作超過 Batch:Timeout，不寫入 revision；依重試預算重試。", "BatchService", Api + "#durable-batch-execution"),
         ("JOB_ERROR", "STAGE_NO_ANSWER","法律階段模型回答缺值", "已設定的法律階段模型在 HIT 或 UNKNOWN 條件上有回答缺值（STAGE_READER_NO_ANSWER），不寫入 revision；依重試預算重試。最後一次嘗試照常寫入（該 hit 階段為 UNKNOWN 並帶 STAGE_READER_NO_ANSWER），工作成功，不進入 DEAD_LETTER。", "BatchService", Api + "#durable-batch-execution"),
+        ("JOB_ERROR", "INPUT_SUPERSEDED", "輸入已被較新 revision 取代", "REANALYZE_CASE 寫入前，另一個分析已寫入較新的 revision（可能帶較新的輸入），本次不寫入 revision；退避後以最新輸入重跑，本次不計入嘗試，不進入 DEAD_LETTER。", "BatchService", Api + "#durable-batch-execution"),
         ("JOB_ERROR", "EXCEPTION", "未預期的例外", "EXCEPTION:<例外型別>，例如資料庫錯誤；依重試預算重試，預算用盡後修正原因再以 rerun 重跑。", "BatchService", Api + "#durable-batch-execution"),
         ("JOB_ERROR", "LEASE_EXPIRED", "租約逾期", "工作者中途停止，租約到期後工作回到佇列；預算用盡則進入 DEAD_LETTER。", "JobStore.ReclaimExpiredAsync", Api + "#durable-batch-execution"),
         ("JOB_ERROR", "RELEASE_LIMIT", "停機中斷過多", "主機停機時中斷超過 Batch:MaxReleases 次後，每次中斷都計入嘗試；預算用盡則進入 DEAD_LETTER。確認工作為何拖住停機後再以 rerun 重跑。", "JobStore.ReleaseAsync", Api + "#durable-batch-execution"),

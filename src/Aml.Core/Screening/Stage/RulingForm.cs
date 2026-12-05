@@ -1,3 +1,5 @@
+using Aml.Core.Shared;
+
 namespace Aml.Core.Screening.Stage;
 
 /// <summary>
@@ -12,22 +14,24 @@ internal static class RulingForm
     private const string ItemNumerals = "一二三四五六七八九十", SeriesNumerals = "壹貳參叁肆伍陸柒捌玖拾";
 
     /// <summary>The text is a court's press release of its ruling: it has a release's heading for the order, or opens in the court's own voice.</summary>
+    // Read in the text's reading fold, as Parse reads it, so both give one answer.
     internal static bool IsCourtRelease(string news) =>
-        news.Split('\n').Take(StageGlossary.MaxOrderLines).Select(StageText.Compact).ToList() is var lines && !lines.Contains(StageGlossary.OrderHeadingWord)
+        TextFolding.ForReading(news).Split('\n').Take(StageGlossary.MaxOrderLines).Select(StageText.Compact).ToList() is var lines && !lines.Contains(StageGlossary.OrderHeadingWord)
         && (lines.Exists(l => StagePatterns.OrderHeading().IsMatch(l)) || StagePatterns.CourtRelease().IsMatch(string.Concat(lines.Take(StageGlossary.MaxOpeningLines))));
 
     // ---- The text, read once ----
 
     internal static RulingText? Parse(string news, IReadOnlyList<string> names)
     {
-        var lines = StageText.HalfWidth(news).Replace("\r", "", StringComparison.Ordinal).Split('\n');
+        // The text and the names in their reading fold: a name may be written full-width (Ａ０５ is A05).
+        var lines = TextFolding.ForReading(news).Replace("\r", "", StringComparison.Ordinal).Split('\n');
         var start = Array.FindIndex(lines, l => StagePatterns.OrderHeading().IsMatch(StageText.Compact(l)));
         // A court's press release of its ruling has no party lines and gives the outcome under a heading of its own
         // (壹、判決主文：, 主文要旨, 壹、判決結論:) or in running text. It is known by such a heading, or by an opening in the
         // court's own voice: the court, the case number, and that it ruled (本院114年度訴字第1號被告…案件，於今日宣判).
         var release = start < 0 ? StagePatterns.CourtRelease().IsMatch(StageText.Compact(string.Join('\n', lines.Take(StageGlossary.MaxOpeningLines)))) : StageText.Compact(lines[start]) != StageGlossary.OrderHeadingWord;
         if (start < 0 && !release) return null;
-        var own = names.Take(StageGlossary.MaxNames).Where(n => n.Length > 1).Select(StageText.HalfWidth).ToList();
+        var own = names.Take(StageGlossary.MaxNames).Where(n => n.Length > 1).Select(TextFolding.ForReading).ToList();
         // The header lists defendants on a 被告 line and on the lines after it, up to the next party's line (辯護人, 上列 …).
         var listed = 0;
         var defendantLines = 0;

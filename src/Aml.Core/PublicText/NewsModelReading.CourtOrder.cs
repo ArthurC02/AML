@@ -1,3 +1,5 @@
+using Aml.Core.Shared;
+
 namespace Aml.Core.PublicText;
 
 public static partial class NewsModelReading
@@ -10,7 +12,7 @@ public static partial class NewsModelReading
     /// <param name="release">Whether the text is a court's release (<see cref="IsRelease"/>).</param>
     private static List<int> Defendants(List<string> sentences, List<Entity> entities, bool release)
     {
-        var order = sentences.FindIndex(s => string.Concat(s.Where(c => !char.IsWhiteSpace(c))) == "主文");
+        var order = sentences.FindIndex(s => TextSpacing.RemoveWhiteSpace(s) == "主文");
         if (order < 0 && release)
         {
             static bool AsDefendant(string s, string form)
@@ -45,9 +47,8 @@ public static partial class NewsModelReading
     private static Dictionary<int, HashSet<NewsEventType>> Order(List<string> sentences, List<Entity> entities, List<int> defendants)
     {
         var stated = new Dictionary<int, HashSet<NewsEventType>>();
-        static string Compact(string s) => string.Concat(s.Where(c => !char.IsWhiteSpace(c)));
-        var start = sentences.FindIndex(s => Compact(s) == "主文");
-        var end = start < 0 ? -1 : sentences.FindIndex(start + 1, s => OrderEnd.IsMatch(Compact(s)));
+        var start = sentences.FindIndex(s => TextSpacing.RemoveWhiteSpace(s) == "主文");
+        var end = start < 0 ? -1 : sentences.FindIndex(start + 1, s => OrderEnd.IsMatch(TextSpacing.RemoveWhiteSpace(s)));
         List<int> last = [];
         for (var k = start + 1; k < end; k++)
         {

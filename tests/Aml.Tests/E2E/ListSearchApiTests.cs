@@ -160,10 +160,14 @@ public sealed class ListSearchApiTests(ApiHost api) : IClassFixture<ApiHost>
     {
         var ct = TestContext.Current.CancellationToken;
         var logs = new ErrorLogs();
+        // The server runs each request in this test's flow, so FlowMeasurements hears this test's answers only.
         await using var changing = api.WithWebHostBuilder(b => b
             .ConfigureTestServices(s => s.AddSingleton<ILoggerProvider>(logs).AddSingleton<Core.Ports.IListStore>(sp =>
-                new AlwaysChangingStore(ActivatorUtilities.CreateInstance<Infra.Persistence.Repositories.ListStore>(sp)))));
+                new AlwaysChangingStore(ActivatorUtilities.CreateInstance<Infra.Persistence.Repositories.ListStore>(sp)))
+                .Configure<Microsoft.AspNetCore.TestHost.TestServerOptions>(o => o.PreserveExecutionContext = true)));
         using var http = changing.CreateClient();
+        using var platformUnavailable = new FlowMeasurements("aml.platform.unavailable");
+        using var analyses = new FlowMeasurements("aml.analyses");
         var files = Case("林志豪");
         using var created = await http.PostAsJsonAsync("/api/cases", new { subjectRef = "s-changing", triggerEventId = "e-plain", files }, ct);
         var caseId = await CaseIdAsync(created, ct);
@@ -182,6 +186,10 @@ public sealed class ListSearchApiTests(ApiHost api) : IClassFixture<ApiHost>
         using (var r = await http.PostAsJsonAsync("/api/batches", new[] { new { subjectRef = "s-changing", triggerEventId = "e-batch", files, searchList = true } }, ct))
             await Unavailable(r);
         Assert.Empty(logs.Errors);
+        // A 503 LIST_CHANGING is not the platform's: not counted as PLATFORM_UNAVAILABLE. The one analysis stored above is
+        // heard, so this test's requests do reach the listener.
+        Assert.Empty(platformUnavailable.Seen);
+        Assert.Single(analyses.Seen);
     }
 
     /// <summary>The real list store whose version moves on every read, as during a long import.</summary>
@@ -197,6 +205,9 @@ public sealed class ListSearchApiTests(ApiHost api) : IClassFixture<ApiHost>
         public Task<IReadOnlyList<Core.Ports.ListProfileRecord>> LatestAsync(CancellationToken ct) => inner.LatestAsync(ct);
 
         public Task<IReadOnlyList<Core.Ports.ListProfileRecord>> HistoryAsync(string profileId, CancellationToken ct) => inner.HistoryAsync(profileId, ct);
+
+        public Task<IReadOnlyList<Core.Ports.ListContentVersion>> ContentVersionsAsync(IReadOnlyCollection<string> profileIds, CancellationToken ct) =>
+            inner.ContentVersionsAsync(profileIds, ct);
 
         public Task<long> VersionAsync(CancellationToken ct) => Task.FromResult(Interlocked.Increment(ref _version));
     }

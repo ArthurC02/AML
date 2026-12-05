@@ -113,9 +113,29 @@ public class PageFetchTests
     {
         Assert.Equal((canonical, null), PageUrl.Read(url));
         var id = PageUrl.PageId(canonical);
-        Assert.Matches("^[0-9a-f]{16}$", id);
+        Assert.Matches("^[0-9a-f]{64}$", id);
         Assert.Equal(id, PageUrl.PageId(PageUrl.Read(canonical).Canonical!));
     }
+
+    // Expected: SHA-256 of the canonical URL's UTF-8 bytes, computed outside the code (printf '%s' <url> | sha256sum).
+    [Fact]
+    public void The_page_id_is_the_whole_sha256_of_the_canonical_url_in_lower_case_hex()
+    {
+        var (canonical, _) = PageUrl.Read("HTTPS://News.Example.test/case/7?utm_source=feed#top");
+        Assert.Equal(("https://news.example.test/case/7", "0a19321d829332193f4b2fdf8349753a4411e557bea94406edafde4397f92cbf"), (canonical, PageUrl.PageId(canonical!)));
+    }
+
+    [Theory]
+    [InlineData("0a19321d829332193f4b2fdf8349753a4411e557bea94406edafde4397f92cbf", true)]
+    [InlineData("0000000000000000000000000000000000000000000000000000000000000000", true)]
+    [InlineData("0a19321d82933219", false)] // the earlier 16-digit form
+    [InlineData("0a19321d829332193f4b2fdf8349753a4411e557bea94406edafde4397f92cb", false)] // 63
+    [InlineData("0a19321d829332193f4b2fdf8349753a4411e557bea94406edafde4397f92cbf0", false)] // 65
+    [InlineData("0A19321D829332193F4B2FDF8349753A4411E557BEA94406EDAFDE4397F92CBF", false)]
+    [InlineData("0a19321d829332193f4b2fdf8349753a4411e557bea94406edafde4397f92cbg", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void A_page_id_is_exactly_64_lower_case_hex_digits(string? text, bool isPageId) => Assert.Equal(isPageId, PageUrl.IsPageId(text));
 
     [Theory]
     [InlineData(null, "no URL")]

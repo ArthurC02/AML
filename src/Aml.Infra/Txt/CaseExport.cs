@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using Aml.Core.Retrieval;
 using Aml.Infra.Html;
 
 namespace Aml.Infra.Txt;
@@ -56,7 +57,7 @@ internal sealed partial class CaseExport
 
     private void Add(string name, byte[] content)
     {
-        var known = KnownFile().IsMatch(ExportName(name));
+        var known = IsKnown(ExportName(name));
         var target = known ? ExportName(name) : name;
         if (Contains(target))
             throw new CaseInputException(target, null, CaseInputException.Duplicate, $"Two input files read as {target}");
@@ -121,15 +122,23 @@ internal sealed partial class CaseExport
             .Order(StringComparer.OrdinalIgnoreCase)
             .Select(name => $"{UnsupportedAttachment}:{name}");
 
-    [GeneratedRegex("^(案件資訊.*|名單資料_\\d+|新聞資訊\\d*_\\d+|客戶-背景資料|客戶-聯絡資料|客戶-關聯人背景資料)\\.txt$")]
+    // Per-Profile files (名單資料_<id>, 新聞資訊<n>_<id>) are known through ProfileFileNames, under their half-width name.
+    [GeneratedRegex("^(案件資訊.*|客戶-背景資料|客戶-聯絡資料|客戶-關聯人背景資料)\\.txt$")]
     private static partial Regex KnownFile();
+
+    private static bool IsKnown(string exportName) => KnownFile().IsMatch(exportName) || ProfileFileNames.Parse(exportName) is not null;
 
     private static bool IsHtmlName(string path) => Path.GetExtension(path).ToLowerInvariant() is ".html" or ".htm";
 
-    private static string ExportName(string path) =>
-        IsHtmlName(path) || Path.GetExtension(path).Equals(".txt", StringComparison.OrdinalIgnoreCase)
+    // A per-Profile file's export name has half-width digits (名單資料_１２３.html → 名單資料_123.txt), so every reader finds
+    // it under one name, and a half-width and a full-width copy of one file are a duplicate.
+    private static string ExportName(string path)
+    {
+        var name = IsHtmlName(path) || Path.GetExtension(path).Equals(".txt", StringComparison.OrdinalIgnoreCase)
             ? Path.GetFileNameWithoutExtension(path) + ".txt"
             : Path.GetFileName(path);
+        return ProfileFileNames.Parse(name)?.TxtName ?? name;
+    }
 
     private static bool LooksLikeMarkup(string text) =>
         text.AsSpan(0, Math.Min(text.Length, MarkupSniffChars)).TrimStart([ByteOrderMark, ' ', '\r', '\n', '\t']).StartsWith('<');

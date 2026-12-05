@@ -2,7 +2,9 @@
   <Folder Name="/src/">
     <Project Path="src/Aml.Api/Aml.Api.csproj" />
     <Project Path="src/Aml.Core/Aml.Core.csproj" />
+    <Project Path="src/Aml.Hosting/Aml.Hosting.csproj" />
     <Project Path="src/Aml.Infra/Aml.Infra.csproj" />
+    <Project Path="src/Aml.Platform/Aml.Platform.csproj" />
     <Project Path="src/Aml.Services/Aml.Services.csproj" />
   </Folder>
   <Folder Name="/tests/">

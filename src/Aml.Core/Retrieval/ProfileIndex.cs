@@ -96,11 +96,19 @@ public sealed class ProfileIndex
         var punctuationOnly = key.Length == 0 || !NameComparison.IsName(name);
         return punctuationOnly ? null
             : new AliasTerms(profileKey, name, key, NameTerms.IsCjk(key), NameTerms.Tokens(name), [.. NameTerms.Grams(key)], [.. TierReadingKeys(name)],
-                [.. NameComparison.ExactKeys(name).Distinct(StringComparer.Ordinal)]);
+                [.. TierExactKeys(name).Distinct(StringComparer.Ordinal)]);
     }
 
     /// <summary>A name's whole-name reading keys for the reading tier; none for a masked name, which the name comparison never reads.</summary>
-    private static HashSet<string> TierReadingKeys(string name) => NameComparison.HasMask(name) ? [] : NameTerms.ReadingKeys(name);
+    private static HashSet<string> TierReadingKeys(string name) => NameComparison.HasMask(ZeroAsPunctuation(name)) ? [] : NameTerms.ReadingKeys(name);
+
+    /// <summary>The name comparison's exact keys (<see cref="NameComparison.ExactKeys"/>), with 〇 read as punctuation.</summary>
+    private static IEnumerable<string> TierExactKeys(string name) => NameComparison.ExactKeys(ZeroAsPunctuation(name));
+
+    // 〇 masks a name character for the identity comparison, but is also the numeral zero (臺北一〇一): the tiers keep reading it
+    // as a character the key drops, as before it was a mask, so no candidate is lost by it. '-' is read exactly so (no letter,
+    // no ideograph, no separator).
+    private static string ZeroAsPunctuation(string name) => name.Replace('〇', '-');
 
     private static (int[] ProfileOf, int Count) ProfileNumbers(Alias[] aliases)
     {
@@ -172,13 +180,13 @@ public sealed class ProfileIndex
 
     /// <summary>
     /// The names with a non-empty key, the exact and reading tiers over all of them, and the Profile numbers of both tiers.
-    /// The exact tier is the name comparison's EXACT (<see cref="NameComparison.ExactKeys"/>, the same keys on both sides);
-    /// a masked name enters neither tier.
+    /// The exact tier is the name comparison's EXACT (<see cref="NameComparison.ExactKeys"/>, the same keys on both sides, 〇
+    /// read as punctuation: <see cref="ZeroAsPunctuation"/>); a masked name enters neither tier.
     /// </summary>
     private (List<string> Queries, List<RetrievedCandidate> Exact, List<RetrievedCandidate> Reading, HashSet<int> Tiered) Tiers(IReadOnlyCollection<string> names, bool confirmReadings)
     {
         var queries = names.OfType<string>().Distinct(StringComparer.Ordinal).Where(n => NameTerms.Key(n).Length > 0 && NameComparison.IsName(n)).ToList();
-        var exactAliases = queries.SelectMany(NameComparison.ExactKeys).Distinct(StringComparer.Ordinal)
+        var exactAliases = queries.SelectMany(TierExactKeys).Distinct(StringComparer.Ordinal)
             .SelectMany(k => _aliasPositionsByKey.GetValueOrDefault(k) ?? []).Distinct().ToArray();
         var tiered = exactAliases.Select(_aliasProfiles.ProfileOf).ToHashSet();
         var readingAliases = ReadingAliases(queries, tiered, confirmReadings);

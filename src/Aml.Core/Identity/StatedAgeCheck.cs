@@ -13,31 +13,58 @@ namespace Aml.Core.Identity;
 public static class StatedAgeCheck
 {
     /// <summary>
-    /// Several news items: each is read at its own report date, then one reading stands for them all, as within one item
-    /// the first age found does: a compatible age when any item gives one (the pair stays open, a far age elsewhere is in
-    /// the note), else a difference when any item gives one, else not comparable. Every item's note is kept.
+    /// Every age read next to any of the Profile's names in every item (<see cref="NewsStated.Ages"/>), each at its item's
+    /// report date, as one reading whatever their order: a difference when any age is far (it blocks every automatic MATCH),
+    /// else compatible when any is, else not comparable. Every distinct note is kept. Whether the pair may close is
+    /// <see cref="Concludes"/>.
     /// </summary>
-    /// <param name="fullFormsOnly">Read only next to a <see cref="StatedAges.IsFullForm"/> name, a Latin one as a whole word: what a
-    /// stated value must be read next to before it may conclude (HardConflictGate).</param>
+    /// <param name="fullFormsOnly">Read only next to a <see cref="StatedAges.IsFullForm"/> name, a Latin one as a whole word.</param>
     public static Evidence? Check(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, bool fullFormsOnly = false) =>
-        Check(s, p, news, fullFormsOnly, findings: null);
+        Check(s, news, PairTexts.ReadNews(p, news), fullFormsOnly);
 
-    internal static Evidence? Check(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, bool fullFormsOnly, List<string>? findings)
+    /// <summary>As <see cref="Check(ScreenedSubject, SourceProfile, IReadOnlyList{NewsItem}, bool)"/> next to any name form, from each item's stated reading.</summary>
+    /// <param name="stated">Each item's stated reading (<see cref="NewsStated"/>), in the order of <paramref name="news"/>.</param>
+    /// <param name="findings">Gets <c>UNPARSEABLE:statedAge</c> once for every age that could not be read (<see cref="NewsStated.InvalidAges"/>).</param>
+    internal static Evidence? Check(ScreenedSubject s, IReadOnlyList<NewsItem> news, IReadOnlyList<NewsStated> stated, List<string>? findings)
     {
-        Action? invalidAge = findings is null ? null : () => findings.Add($"{Findings.Unparseable}:statedAge");
-        var read = news.Select(n => Check(s, p, n, fullFormsOnly, invalidAge)).OfType<Evidence>().ToList();
-        if (read.Count <= 1) return read.FirstOrDefault();
-        var stands = read.FirstOrDefault(e => e.Status == ComparisonStatus.Exact) ?? read.FirstOrDefault(e => e.Status == ComparisonStatus.Conflict) ?? read[0];
-        return stands with { Note = string.Join("；", read.Select(e => e.Note).OfType<string>()) };
+        if (findings is not null)
+            foreach (var r in stated)
+                for (var k = 0; k < r.InvalidAges; k++) findings.Add($"{Findings.Unparseable}:statedAge");
+        return Check(s, news, stated, fullFormsOnly: false);
+    }
+
+    private static Evidence? Check(ScreenedSubject s, IReadOnlyList<NewsItem> news, IReadOnlyList<NewsStated> stated, bool fullFormsOnly)
+    {
+        var read = Compared(s, news, stated, fullFormsOnly).Select(a => a.Evidence).ToList();
+        if (read.Count == 0) return null;
+        var stands = read.FirstOrDefault(e => e.Status == ComparisonStatus.Conflict) ?? read.FirstOrDefault(e => e.Status == ComparisonStatus.Exact) ?? read[0];
+        var notes = read.Select(e => e.Note).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
+        return notes.Count <= 1 ? stands : stands with { Note = string.Join("；", notes) };
     }
 
     public static Evidence? Check(ScreenedSubject s, SourceProfile p, NewsItem? news, bool fullFormsOnly = false) =>
-        Check(s, p, news, fullFormsOnly, invalidAge: null);
+        news is null ? null : Check(s, p, [news], fullFormsOnly);
 
-    private static Evidence? Check(ScreenedSubject s, SourceProfile p, NewsItem? news, bool fullFormsOnly, Action? invalidAge)
+    /// <summary>Some age read in the items, certain or not, next to any name form, is compatible: the pair stays open.</summary>
+    internal static bool HoldsOpen(ScreenedSubject s, IReadOnlyList<NewsItem> news, IReadOnlyList<NewsStated> stated) =>
+        Compared(s, news, stated, fullFormsOnly: false).Any(a => a.Evidence.Status == ComparisonStatus.Exact);
+
+    /// <summary>
+    /// The stated ages may close the pair (STATED_DOB_CONFLICT, HardConflictGate): a certain age read next to a full name
+    /// form is far, and no age read anywhere, certain or not, next to any form, is compatible. An uncertain age (next to a
+    /// name that is not a whole mention) blocks and holds open, but never closes; nor do the ages of a Profile with more name
+    /// forms than the search covers (<see cref="StatedAges.SearchesEveryName"/>).
+    /// </summary>
+    internal static bool Concludes(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, IReadOnlyList<NewsStated> stated) =>
+        StatedAges.SearchesEveryName(p.Names) && !HoldsOpen(s, news, stated)
+        && Compared(s, news, stated, fullFormsOnly: true).Any(a => !a.Uncertain && a.Evidence.Status == ComparisonStatus.Conflict);
+
+    // Every age of each item's reading (next to a full name form with fullFormsOnly), compared at that item's report date.
+    private static IEnumerable<(Evidence Evidence, bool Uncertain)> Compared(ScreenedSubject s, IReadOnlyList<NewsItem> news, IReadOnlyList<NewsStated> stated, bool fullFormsOnly) =>
+        news.SelectMany((n, i) => (fullFormsOnly ? stated[i].FullFormAges : stated[i].Ages).Select(a => (Compare(s, n, a.Age, a.StatedAtEventTime), a.Uncertain)));
+
+    private static Evidence Compare(ScreenedSubject s, NewsItem news, int stated, bool statedAtEventTime)
     {
-        if (news is null || StatedAges.Find(news.Text, p.Names, fullFormsOnly, invalidAge) is not var (stated, statedAtEventTime))
-            return null;
         if (statedAtEventTime)
             return NotComparable($"報導年齡 {stated} 歲（時年，事件當時）；事件日期未知，不與報導日期比較");
         if (s.DateOfBirth is not { Precision: DatePrecision.Day } dob || news.PublishedOn is not { Precision: DatePrecision.Day } at)

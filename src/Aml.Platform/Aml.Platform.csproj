@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!-- The public-data platform's host (platform-contract.md): reads public text with the models; holds no Case and no customer. -->
+  <ItemGroup>
+    <ProjectReference Include="..\Aml.Hosting\Aml.Hosting.csproj" />
+  </ItemGroup>
+</Project>

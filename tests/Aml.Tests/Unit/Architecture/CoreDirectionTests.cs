@@ -16,7 +16,8 @@ public class CoreDirectionTests
     private const string Hole = """ \{ (?: [^{}()[\]"'@/:] | @(?!") | /(?![/*]) | :: | (?(nested):|:(?:\\.|""|[^{}"\\])*(?=\})) """
         + """ | (?<nested>[{(\[]) | (?<-nested>[})\]]) | """ + Comments + "|" + Raw + "|" + Quoted + "|" + Verbatim
         + "|" + Character + """ )* (?(nested)(?!)) \} """;
-    private static readonly Regex NonCode = new(Comments + "|" + Raw
+    // Comments and literals of C# source; TextCleaningGuardTests reads its char literals.
+    internal static readonly Regex NonCode = new(Comments + "|" + Raw
         + """ | (?:\$@|@\$)"(?: "" | \{\{ | [^"{] | """ + Hole + """ )*" """
         + """ | \$"(?: \\. | \{\{ | [^"{\\\r\n] | """ + Hole + """ )*" | """ + Verbatim + "|" + Quoted + "|" + Character,
         RegexOptions.IgnorePatternWhitespace);
@@ -177,7 +178,7 @@ public class CoreDirectionTests
                     yield return $"{Path.GetRelativePath(repo, project).Replace(Path.DirectorySeparatorChar, '/')}:{((IXmlLineInfo)item).LineNumber}: {item.ToString(SaveOptions.DisableFormatting)}";
     }
 
-    private static string RepositoryRoot()
+    internal static string RepositoryRoot()
     {
         var root = new DirectoryInfo(AppContext.BaseDirectory);
         while (root is not null && !File.Exists(Path.Combine(root.FullName, "Aml.slnx"))) root = root.Parent;
@@ -188,7 +189,7 @@ public class CoreDirectionTests
         core.EnumerateFiles("*.cs").Concat(core.EnumerateDirectories().Where(d => d.Name is not ("bin" or "obj"))
             .SelectMany(d => d.EnumerateFiles("*.cs", SearchOption.AllDirectories)));
 
-    private static string MaskNonCode(string text) =>
+    internal static string MaskNonCode(string text) =>
         NonCode.Replace(text, m => Regex.Replace(m.Value, @"[^\r\n]+", part => new string(' ', part.Length)));
 
     private static string? CoreLayoutViolation(string code)

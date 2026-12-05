@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Aml.Core.Shared;
 
 namespace Aml.StageEval;
 
@@ -55,7 +56,8 @@ internal static class IdentityEvidenceCount
                     var doc = JsonSerializer.Deserialize<LabelledDocument>(line, Doc.Options);
                     if (doc is not { Text: not null, People: not null } || string.IsNullOrEmpty(doc.Doc))
                         throw new InvalidDataException();
-                    var kind = source == "mixed" ? DocumentKind(doc.Text) : source;
+                    var text = TextFolding.ForReading(doc.Text);
+                    var kind = source == "mixed" ? DocumentKind(text) : source;
                     foreach (var person in doc.People)
                     {
                         if (person?.Role?.StartsWith("ORG-", StringComparison.Ordinal) == true) continue;
@@ -63,7 +65,7 @@ internal static class IdentityEvidenceCount
                             person.Role is not null && !person.Role.StartsWith("PER-", StringComparison.Ordinal) ||
                             string.IsNullOrEmpty(person.Id) || !keys.Add((doc.Doc, person.Id)))
                             throw new InvalidDataException();
-                        units.Add(new(kind, TextIdentityEvidence.Read(doc.Text, person.Mentions)));
+                        units.Add(new(kind, TextIdentityEvidence.Read(text, [.. person.Mentions.Select(TextFolding.ForReading)])));
                     }
                 }
             }

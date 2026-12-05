@@ -48,6 +48,33 @@ public sealed class PageTests : ServiceTestBase
     private BatchService Worker(PageService pages, int maxAttempts = 3) =>
         new(_jobs, _caseService, Aml.Infra.Txt.TxtCaseReader.ReadFiles, new BatchOptions { MaxAttempts = maxAttempts, RetryDelay = TimeSpan.Zero }, _clock, _listService, pages);
 
+    // Each host runs the job types it has the services for (pipeline-api-and-batch.md#durable-batch-execution): a FETCH_PAGE
+    // job left on the bank host after the switch to Platform:Url (no page service), and a Case job on the platform (no Case
+    // service), are dead-lettered at once, not run.
+    [Fact]
+    public async Task A_job_type_the_host_has_no_service_for_is_dead_lettered_as_JOB_NOT_ON_THIS_HOST()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var options = new BatchOptions { RetryDelay = TimeSpan.Zero };
+        var (queued, _) = await Pages().SubmitAsync(Url, ct);
+        var bankInPlatformMode = new BatchService(_jobs, _caseService, Aml.Infra.Txt.TxtCaseReader.ReadFiles, options, _clock, _listService, pages: null);
+        Assert.Equal(1, await bankInPlatformMode.RunOnceAsync(ct));
+
+        var platform = new BatchService(_jobs, cases: null, read: null, options, _clock, pages: Pages());
+        var submitted = await platform.SubmitAsync([new BatchItemRequest("s-1", "e-1", CaseFiles())], ct);
+        Assert.Equal(1, await platform.RunOnceAsync(ct));
+
+        foreach (var batchId in new[] { queued.BatchId!, submitted.BatchId })
+        {
+            var batch = (await platform.GetAsync(batchId, ct))!;
+            Assert.Equal((0, 0, 0, 1), (batch.Pending, batch.Running, batch.Succeeded, batch.DeadLetter));
+            var item = Assert.Single(batch.Items);
+            Assert.Equal((JobStatus.DeadLetter, "JOB_NOT_ON_THIS_HOST", 1, (string?)null), (item.Status, item.ErrorCode, item.AttemptCount, item.CaseId));
+        }
+        Assert.Empty(_stub.Requested);
+        Assert.Empty(await _cases.SearchAsync("s-1", "e-1", null, 10, ct));
+    }
+
     [Fact]
     public async Task A_received_url_is_queued_with_its_job_then_read_and_stored_with_its_persons()
     {
@@ -135,6 +162,41 @@ public sealed class PageTests : ServiceTestBase
 
         var e = Assert.Single(Assert.Single((await pages.GetAsync(queued.PageId, ct))!.Persons!).Events).Event;
         Assert.Equal((NewsEventType.Indictment, "昨日", dateValue), (e.Type, e.Date, e.DateValue?.ToString()));
+    }
+
+    [Fact]
+    public async Task Two_submits_of_one_url_at_once_queue_one_job()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var pages = Pages();
+
+        var both = await Task.WhenAll(Task.Run(() => pages.SubmitAsync(Url, ct), ct), Task.Run(() => pages.SubmitAsync(Url, ct), ct));
+
+        Assert.Equal([(PageStatus.Pending, true), (PageStatus.Pending, true)], both.Select(s => (s.Page.Status, s.Queued)));
+        Assert.Equal(both[0].Page.JobId, both[1].Page.JobId);
+        await using var c = await _db.OpenAsync(ct);
+        Assert.Equal(1, await c.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM job WHERE job_type = 'FETCH_PAGE'"));
+    }
+
+    // A REFUSED or FAILED outcome is kept as a READ one is: within a day the page is answered as stored, not queued again.
+    [Theory]
+    [InlineData(false, PageStatus.Failed)]
+    [InlineData(true, PageStatus.Refused)]
+    public async Task A_page_refused_or_failed_within_a_day_is_answered_as_stored(bool refused, PageStatus outcome)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        if (refused) _web[Url] = (HttpStatusCode.Found, "location:http://169.254.169.254/latest/meta-data/", []);
+        else Serve(Url, HttpStatusCode.ServiceUnavailable, "");
+        var pages = Pages();
+        await pages.SubmitAsync(Url, ct);
+        await Worker(pages, maxAttempts: 1).RunOnceAsync(ct);
+        _clock.Advance(PageService.MaxAge - TimeSpan.FromSeconds(1));
+
+        var again = await pages.SubmitAsync(Url, ct);
+
+        Assert.Equal((outcome, false), (again.Page.Status, again.Queued));
+        await using var c = await _db.OpenAsync(ct);
+        Assert.Equal(1, await c.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM job WHERE job_type = 'FETCH_PAGE'"));
     }
 
     [Fact]

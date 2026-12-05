@@ -117,8 +117,14 @@ public sealed class ListService(
             .Where(f => f.ProfileId is not null && profileIds.Contains(f.ProfileId))
             .ToLookup(f => f.ProfileId!, f => (f.CaseId, Hash: Hash(f.Value)), StringComparer.Ordinal);
 
+    /// <summary>
+    /// Re-analyzes the Case's latest stored input with its Profiles at their current list versions. The Case is read before
+    /// its input, so a revision written after that read may carry newer input: then nothing is written and
+    /// <see cref="CaseInputSupersededException"/> is thrown, and the job runs again on the new latest input.
+    /// </summary>
     public async Task<CaseRecord> ReanalyzeWithLatestProfilesAsync(string caseId, CancellationToken ct, Func<Task>? beforeWrite = null, bool writeIfStageAnswerMissing = true)
     {
+        var basis = await caseStore.GetAsync(caseId, ct).ConfigureAwait(false) ?? throw new KeyNotFoundException($"Case {caseId} not found");
         var input = await caseStore.LatestInputAsync(caseId, ct).ConfigureAwait(false)
             ?? throw new KeyNotFoundException($"Case {caseId} has no stored input");
         var updated = new Dictionary<string, string>(input);
@@ -126,10 +132,8 @@ public sealed class ListService(
             if (await lists.GetAsync(id, ct).ConfigureAwait(false) is { } latest && FilesOf(input, id).Any(f => Hash(f.Value) != latest.ContentHash))
                 ReplaceEveryFileOfProfileWithListVersion(updated, input, id, latest.SourceText);
         var inputAlreadyMatchesListDatabase = updated.Count == input.Count && updated.All(f => input.TryGetValue(f.Key, out var v) && v == f.Value);
-        if (inputAlreadyMatchesListDatabase)
-            return await caseStore.GetAsync(caseId, ct).ConfigureAwait(false) ?? throw new KeyNotFoundException($"Case {caseId} not found");
-        return await cases.ReanalyzeAsync(caseId, readCase(updated), ct, updated, beforeWrite, writeIfStageAnswerMissing).ConfigureAwait(false)
-            ?? throw new KeyNotFoundException($"Case {caseId} not found");
+        if (inputAlreadyMatchesListDatabase) return basis;
+        return await cases.ReanalyzeOnAsync(basis, readCase(updated), ct, updated, beforeWrite, writeIfStageAnswerMissing).ConfigureAwait(false);
     }
 
     private static void ReplaceEveryFileOfProfileWithListVersion(Dictionary<string, string> updated, IReadOnlyDictionary<string, string> input, string profileId, string listVersion)

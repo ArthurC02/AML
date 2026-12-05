@@ -121,6 +121,18 @@ public sealed class SecondLookTests
         Assert.Equal(proposed, entry.Stage);
     }
 
+    // A quote and its text are compared through the reading fold: either may hold a full-width letter or digit or a
+    // compatibility ideograph (李 U+F9E1) where the other holds the folded form. The quote is kept as written.
+    [Theory]
+    [InlineData("張文華出席Ａ１活動。中間記錄。", "張文華出席A1活動。")]
+    [InlineData("張文華出席A1活動。中間記錄。", "張文華出席Ａ１活動。")]
+    [InlineData("張文華出席李家活動。中間記錄。", "張文華出席\U0000F9E1家活動。")]
+    public async Task A_quote_in_either_form_of_the_reading_fold_is_grounded(string text, string quote)
+    {
+        var (proposed, entry) = await Read(text, Unknown, (question, _) => question.Verify ? Verified(quote) : Fact("yes", quote));
+        Assert.Equal((Convicted, (LegalStage?)Convicted, "CONFIRMED", quote, (bool?)true), (proposed, entry.Stage, entry.Outcome, entry.Quote, entry.QuoteInText));
+    }
+
     [Fact]
     public async Task A_no_for_the_competing_fact_needs_a_grounded_quote_but_not_a_name()
     {

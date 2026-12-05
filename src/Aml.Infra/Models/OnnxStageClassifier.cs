@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Aml.Core.Screening.Stage;
+using Aml.Core.Shared;
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
 
@@ -174,14 +175,12 @@ public sealed partial class OnnxStageClassifier : IStageReader, IDisposable
         {
             if (text[i] == '\n') { i++; continue; }
             var start = i;
-            while (i < text.Length && text[i] != '\n' && !IsSentenceEnd(text[i])) i++;
-            if (i < text.Length && IsSentenceEnd(text[i])) i++;
+            while (i < text.Length && text[i] != '\n' && !TextCharacters.IsSentenceEnd(text[i])) i++;
+            if (i < text.Length && TextCharacters.IsSentenceEnd(text[i])) i++;
             if (!string.IsNullOrWhiteSpace(text[start..i])) sentences.Add((start, i));
         }
         return sentences;
     }
-
-    private static bool IsSentenceEnd(char c) => c is '。' or '！' or '？' or '；' or '!' or '?' or ';';
 
     // prep_stage.py spans(): every occurrence of every form, longest first then leftmost, kept when it overlaps none kept.
     private static List<(int Start, int End)> Marks(string text, IReadOnlyList<string> forms)

@@ -114,13 +114,10 @@ public static partial class TxtCaseReader
     {
         var rows = input.Rows.Select(r => r.ProfileId).ToHashSet(StringComparer.Ordinal);
         foreach (var name in requestFileNames.Select(Path.GetFileName).OfType<string>().Order(StringComparer.Ordinal))
-            if (ProfileOrNewsFileName().Match(name) is { Success: true } m && !rows.Contains(m.Groups[1].Value))
+            if (Core.Retrieval.ProfileFileNames.Parse(name) is { } file && !rows.Contains(file.ProfileId))
                 throw new CaseInputException(name, null, NotInCaseTable,
-                    $"{name} is for Profile {m.Groups[1].Value}, which is no row of the candidate table; with searchList a Profile found only by the search is read from the list database.");
+                    $"{name} is for Profile {file.ProfileId}, which is no row of the candidate table; with searchList a Profile found only by the search is read from the list database.");
     }
-
-    [GeneratedRegex(@"^(?:名單資料|新聞資訊\d{0,6})_(\d+)\.(?:txt|html?)$", RegexOptions.IgnoreCase)]
-    private static partial Regex ProfileOrNewsFileName();
 
     private static bool IsCaseInfoFile(string name) => name.StartsWith(CaseInfoPrefix, StringComparison.Ordinal) && name.EndsWith(".txt", StringComparison.Ordinal);
 

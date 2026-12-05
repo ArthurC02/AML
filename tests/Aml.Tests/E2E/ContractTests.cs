@@ -50,16 +50,23 @@ public sealed class ContractTests(ApiHost api) : IClassFixture<ApiHost>
         foreach (var name in names)
             snapshots[$"schemas/{name}.json"] = JsonNode.Parse(await client.GetStringAsync($"/api/schemas/{name}", ct))!;
 
+        await AssertSnapshotsAsync(Folder(), snapshots, ct);
+    }
+
+    /// <summary>Each document equals its snapshot file under <paramref name="folder"/>, and no other snapshot is there;
+    /// AML_UPDATE_SNAPSHOTS=1 rewrites them instead.</summary>
+    internal static async Task AssertSnapshotsAsync(string folder, Dictionary<string, JsonNode> snapshots, CancellationToken ct)
+    {
         var update = Environment.GetEnvironmentVariable("AML_UPDATE_SNAPSHOTS") == "1";
         Assert.False(update && Environment.GetEnvironmentVariable("CI") is not null, "AML_UPDATE_SNAPSHOTS is for local runs only.");
-        var stale = Directory.Exists(Folder())
-            ? Directory.GetFiles(Folder(), "*.json", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(Folder(), f).Replace('\\', '/')).Except(snapshots.Keys).ToList()
+        var stale = Directory.Exists(folder)
+            ? Directory.GetFiles(folder, "*.json", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(folder, f).Replace('\\', '/')).Except(snapshots.Keys).ToList()
             : [];
-        if (update) stale.ForEach(f => File.Delete(Path.Combine(Folder(), f)));
+        if (update) stale.ForEach(f => File.Delete(Path.Combine(folder, f)));
         else Assert.True(stale.Count == 0, $"Snapshots with no published contract: {string.Join(", ", stale)}; run with AML_UPDATE_SNAPSHOTS=1.");
         foreach (var (file, node) in snapshots)
         {
-            var path = Path.Combine(Folder(), file);
+            var path = Path.Combine(folder, file);
             var actual = node.ToJsonString(Indented).ReplaceLineEndings("\n") + "\n";
             if (update)
             {

@@ -139,6 +139,19 @@ public class StageVoteTests
         Assert.Equal(new StageReaderResult("llm", Indicted), Adverse(News, new Reader("llm", new(Indicted, ""))).StageReaders![1]);
     }
 
+    // A model may quote a full-width letter or digit or a compatibility ideograph in either form: the quote and the text are
+    // compared through the reading fold (李 U+F9E1 is the compatibility form of 李); the quote is kept as the model wrote it.
+    [Theory]
+    [InlineData("檢方今日起訴Chang Wen-hua。", "起訴Ｃｈａｎｇ Ｗｅｎ-ｈｕａ")]
+    [InlineData("檢方今日起訴Ｃｈａｎｇ Ｗｅｎ-ｈｕａ。", "起訴Chang Wen-hua")]
+    [InlineData("檢方今日起訴李小明。", "起訴\U0000F9E1小明")]
+    [InlineData("檢方今日起訴\U0000F9E1小明。", "起訴李小明")]
+    public void A_quote_in_either_form_of_the_reading_fold_is_in_the_text(string news, string quote)
+    {
+        var llm = Assert.Single(Adverse(news, new Reader("llm", new(Indicted, quote))).StageReaders!, r => r.Reader == "llm");
+        Assert.Equal((quote, (bool?)true), (llm.Quote, llm.QuoteInText));
+    }
+
     // The 負面新聞 flag sets the adverse-media condition's status; the model is asked whatever it is, and a missing answer is
     // marked on the condition every time. Only a raised condition (HIT or UNKNOWN) makes a batch job retry: a NOT_HIT
     // condition's stage is one no reviewer acts on (pipeline-api-and-batch.md#durable-batch-execution).

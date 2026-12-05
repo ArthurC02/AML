@@ -10,11 +10,22 @@ public class PageReadingTests
 {
     private const string Text = "被告王大明（男，45歲）涉嫌詐欺，遭臺北地檢署提起公訴。\n證人李小華昨日到庭作證。";
 
+    // Each event keeps the place the digest read it at: two statements whose quotes are equal, once folded (Ａ１ and A1) or as
+    // written, are two places, each sentence's start (the first is 27 characters long).
+    [Theory]
+    [InlineData("被告王大明（編號Ａ１）涉嫌詐欺，遭臺北地檢署提起公訴。", "被告王大明（編號A1）涉嫌詐欺，遭臺北地檢署提起公訴。")]
+    [InlineData("被告王大明（編號A1）涉嫌詐欺，遭臺北地檢署提起公訴。", "被告王大明（編號A1）涉嫌詐欺，遭臺北地檢署提起公訴。")]
+    public void Two_events_with_equal_quotes_keep_their_own_places(string first, string second)
+    {
+        var person = Assert.Single(PageReadings.Read("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", first + second, null, []).Persons);
+        Assert.Equal([(NewsEventType.Indictment, (int?)0), (NewsEventType.Indictment, (int?)27)], person.Events.Select(e => (e.Event.Type, e.At)));
+    }
+
     [Fact]
     public void Every_person_the_page_names_is_read_with_the_places_of_the_name_and_of_what_is_stated_next_to_it()
     {
-        var reading = PageReadings.Read("0123456789abcdef", Text, null, []);
-        Assert.Equal(["WEB:0123456789abcdef-1", "WEB:0123456789abcdef-2"], reading.Persons.Select(p => p.ProfileKey));
+        var reading = PageReadings.Read("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", Text, null, []);
+        Assert.Equal(["WEB:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef-1", "WEB:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef-2"], reading.Persons.Select(p => p.ProfileKey));
         var (wang, li) = (reading.Persons[0], reading.Persons[1]);
 
         Assert.Equal(("王大明", "王大明", "被告", NewsParty.Suspect), (wang.Name, string.Join(",", wang.Forms), string.Join(",", wang.Roles), wang.Party));
@@ -30,6 +41,20 @@ public class PageReadingTests
         Assert.Equal((null, null), (li.StatedAge, li.StatedGender));
         Assert.Empty(li.Events);
         Assert.Empty(reading.OtherEvents);
+    }
+
+    // The rules read the reading fold of the page text: 李 written as the compatibility ideograph U+F9E1 is 李, a full-width
+    // digit a digit. The fold keeps length, so each place points at the same characters of the text as stored.
+    [Fact]
+    public void A_page_is_read_through_the_reading_fold_and_every_place_points_into_the_stored_text()
+    {
+        const string stored = "被告\U0000F9E1小明（男，４５歲）涉嫌詐欺，遭臺北地檢署提起公訴。";
+        var person = Assert.Single(PageReadings.Read("p", stored, null, []).Persons);
+        Assert.Equal(("李小明", "李小明", 45, LegalStage.Indicted), (person.Name, string.Join(",", person.Forms), person.StatedAge, person.Stage));
+        Assert.Equal([new PageMention(2, 3)], person.Mentions);
+        Assert.Equal("\U0000F9E1小明", stored.Substring(person.Mentions[0].At, person.Mentions[0].Length));
+        Assert.Equal([new PageIdentifier(NewsIdentifierKind.Gender, "男", null, 6), new PageIdentifier(NewsIdentifierKind.Age, "45歲", null, 8)], person.Identifiers);
+        Assert.Equal("４５歲", stored.Substring(8, 3));
     }
 
     [Fact]

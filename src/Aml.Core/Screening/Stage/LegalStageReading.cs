@@ -1,3 +1,5 @@
+using Aml.Core.Shared;
+
 namespace Aml.Core.Screening.Stage;
 
 /// <summary>
@@ -23,6 +25,9 @@ internal static class LegalStageReading
     internal static StageReading FromNews(string? news, IReadOnlyList<string> names)
     {
         if (news is null) return new(LegalStage.Unknown, null);
+        // The text and the names in their reading fold: a direct caller reads as the Case does.
+        news = TextFolding.ForReading(news);
+        names = [.. names.Select(TextFolding.ForReading)];
         var stage = LegalStage.Unknown;
         string? basis = null; // the code of the transition that last set the stage
         var ruling = RulingReading.Read(news, names);

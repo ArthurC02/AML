@@ -1,6 +1,6 @@
 # Measure identity decisions and list retrieval
 
-From the repo root, run `dotnet run -c Release --project tools/Aml.MatchEval -- <command>`. These commands call the product and print aggregate measurements. Add `out=<directory>` to save the same report in `<command>.json`, including ROC points. Elapsed time is printed separately so repeat runs have comparable file hashes. Use a private directory outside the checkout for measurement artifacts.
+From the repo root, run `dotnet run -c Release --project tools/Aml.MatchEval -- <command>`. These commands call the product and print aggregate measurements. The bank command writes a counts-only TSV. For other commands, add `out=<directory>` to save the same report in `<command>.json`, including ROC points. Elapsed time is printed separately so repeat runs have comparable file hashes. Use a private directory outside the checkout for measurement artifacts.
 
 | Command | Inputs and interpretation |
 |---|---|
@@ -8,6 +8,7 @@ From the repo root, run `dotnet run -c Release --project tools/Aml.MatchEval -- 
 | `search [profiles=20000] [targets=400] [top=10] [seed=20261202]` | Compare top-N Search recall with the exact and reading routes used to admit a candidate to a Case. Each row identifies its perturbation and namesake density. |
 | `fuzzy [set=all] [top=5,10,20] [seed=N]` | In each set, compare today's candidate routes with the union that also admits top-N fused search results. Report candidate counts and added pairs with their actual product decisions. |
 | `case dir=<folder> [asOf=yyyy-MM-dd]` | Supply a product text export folder, or a directory whose children are separate exports. For each export an optional truth.json contains an object mapping each evaluated Profile key to true (same) or false (different). Missing truth permits decision counts only. The default date is the synthetic reference date, 2026-11-26. |
+| `bank-agreement dir=<folder> out=<directory> [asOf=yyyy-MM-dd] [nameFrequency=<JSON>] [parameters=<JSON>]` | Compare the product with the bank's imported candidate decisions. See the offline instructions below. |
 | `opendata source=<source> [targets=N] [seed=N] [work=<directory>] [keep]` | Measure retrieval and identity on official public records with constructed truth. See [sources, permissions and download lifecycle](README-opendata.md). |
 | `case-load` | Measure the current product’s decisions on supplied Cases in the corrected world, including input and calendar counts. |
 | `case-answers` | Compare the current Case verdict with the constructed truth, by list and overall. |
@@ -16,6 +17,22 @@ From the repo root, run `dotnet run -c Release --project tools/Aml.MatchEval -- 
 **Reading the report.** Matrix rows are the known same-person and different-person pairs. MATCH and NO_MATCH are automatic identity decisions; REVIEW includes the internal probable-match level. Precision and recall use only decided pairs, so read them alongside the decided rate and the two error counts. A REVIEW reason is the first product identity reason code. A false MATCH and a false NO_MATCH are both shown even when the rest of the row is correct.
 
 The two ROC curves rank all labelled pairs by the proposed scoring policy's identity score and by the three ordered decision levels. Higher values rank toward MATCH. Equal ranks count half. The first ROC point has no threshold and represents accepting no pair. One-class AUC and rates with empty denominators are undefined (JSON null). Neither ranking changes a Case. The base revision has no approved name-frequency policy parameters.
+
+## Count agreement inside the bank
+
+Publish on a build machine, copy the entire output folder to the bank's Windows x64 machine, then run the second command there. The executable includes the runtime and reads only local inputs. Run `Aml.MatchEval.exe selfcheck` to exercise the invented export and check for identifying values in the report.
+
+```powershell
+dotnet publish tools/Aml.MatchEval -c Release -r win-x64 --self-contained true -o C:\delivery\bank-tool
+C:\delivery\bank-tool\Aml.MatchEval.exe bank-agreement dir=C:\bank\exports out=C:\bank\counts asOf=2026-12-05
+```
+
+Supply one text-export folder or a directory whose immediate children are Case folders. The default analysis date is today on the bank machine. The optional `nameFrequency` file holds the API's `NameFrequency` JSON section, and `parameters` accepts the API's versioned Fellegi–Sunter parameter file. Both default to the product's embedded settings. The analysis uses rules only. Keep the output directory outside the input tree. The console and `bank-agreement.tsv` use UTF-8 and contain the same sorted aggregate counts. A completed run replaces the previous report.
+
+* **Pairs.** Each evaluated Profile counts once per Case. Duplicate rows with agreeing labels count once. Pairs with no recognized label or conflicting labels are counted separately. All four identity decisions appear in the matrix. The decided-rate denominator is all labelled pairs; the two agreement denominators are automatic MATCH and NO_MATCH respectively. Divide the reported numerator by its denominator; zero exposure leaves a rate undefined. Bank reason text maps to distinct listed categories per pair; a reason can contribute to multiple categories.
+* **Evidence.** Reason codes are counted once per pair. Evidence tables distinguish absent groups. A weight bin is its lower whole-bit boundary, including for negative weights. Score bins have width ten. Complete MATCH and NO_MATCH guard eligibility is measured by opening each numeric threshold separately through the product using the same subject, news, date and parameters. The weight bins, guard bins and threshold curves group pairs by the identity decision with both weight thresholds disabled. To evaluate a proposed cut, add the REVIEW and PROBABLE_MATCH rows at that edge. The MATCH and NO_MATCH rows show the pairs that other rules already settle. The threshold curve counts conclusions, conclusions opposite to the bank, and blocked pairs at each observed integer edge. Both inequalities include equality. The full curve is exploratory: the product accepts a positive MATCH threshold and a negative NO_MATCH threshold. The term table splits each weight by evidence group, level and bank label.
+* **Cases.** `case/all` compares the product Case answer with the bank: any positive row means positive; all rows must be explicitly negative for a negative answer. Otherwise the answer is unknown. `case/<family>` stratifies that whole-Case result by represented family. `case-by-family` compares the applicable conditions and bank rows within each family. A positive on a row spanning multiple families cannot identify which family matched. The candidate histogram includes unevaluated Profiles.
+* **Reading health.** `files/read` means bytes successfully read, even if the resulting Case was malformed. Unreadable Cases contribute an exception type and no analytical counts. Container-level files and reserved page/list-search snapshots are skipped; symbolic links are not followed. An inaccessible or linked Case file prevents a partial Case being analysed. Findings use fixed field labels and collapse arbitrary suffixes. Profile field shares use present / (present + absent) among evaluated Profiles. Native names are names containing Han characters. Customer-nationality counts use one observation per Case whose screened subject is a customer.
 
 ## Current Case measurements
 

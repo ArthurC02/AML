@@ -1,32 +1,19 @@
-using System.Net;
 using Aml.Api;
 using Aml.Api.Endpoints;
-using Aml.Api.Workers;
 using Aml.Core.Cases;
-using Aml.Core.Codes;
-using Aml.Core.Pages;
 using Aml.Core.Ports;
-using Aml.Core.PublicText;
+using Aml.Core.Screening;
 using Aml.Core.Subjects;
-using Aml.Infra.Jobs;
-using Aml.Infra.Models;
-using Aml.Infra.Persistence;
+using Aml.Hosting;
 using Aml.Infra.Persistence.Repositories;
 using Aml.Infra.Txt;
-using Aml.Infra.Web;
 using Aml.Services;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
-using OpenTelemetry;
-using OpenTelemetry.Metrics;
-using OpenTelemetry.Resources;
-using OpenTelemetry.Trace;
-
-// A batch carries many files as JSON text (CJK escapes to 6 bytes a character), so the body limit is above Kestrel's 30 MB default.
-const long DefaultMaxRequestBytes = 100L * 1024 * 1024;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = builder.Configuration.GetValue<long?>("Api:MaxRequestBytes") ?? DefaultMaxRequestBytes);
+// The request size limit (Api:MaxRequestBytes), the hosting log filter, the OpenAPI document, problems and telemetry.
+builder.AddHostDefaults("aml-api");
 var workbookConcurrency = builder.Configuration.GetValue<int?>("Api:WorkbookConcurrency") ?? 16;
 var workbookQueue = builder.Configuration.GetValue<int?>("Api:WorkbookQueue") ?? 64;
 // Checked at the start, before the database is touched, not on the first workbook request: a limit that cannot work
@@ -34,41 +21,33 @@ var workbookQueue = builder.Configuration.GetValue<int?>("Api:WorkbookQueue") ??
 if (workbookConcurrency < 1 || workbookQueue < 0)
     throw new InvalidOperationException("Api:WorkbookConcurrency must be at least 1 and Api:WorkbookQueue at least 0.");
 
-// The hosting "Request starting/finished" lines carry the full URL, and a query (subjectRef=, a searched name) is personal
-// data: they are kept out of the default log level. Configuration (Logging:LogLevel) still overrides this.
-builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
 // An upload file up to the accepted size stays in memory: a temp file on disk would hold customer data in plain text and
 // outlive a crash. A larger file is still buffered to disk until it is refused.
 builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(o => o.MemoryBufferThreshold = Uploads.MaxBytes);
 
-var db = new SqliteDatabase(builder.Configuration["Database:ConnectionString"] ?? "Data Source=aml.db");
-db.Upgrade();
-builder.Services.AddSingleton(db);
+builder.Services.AddDatabase(builder.Configuration, "aml.db");
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<ICaseStore, CaseStore>();
-// The news models are optional: without NewsModels:Directory the digest is read by rules alone (docs/decisions.md#licences).
-if (builder.Configuration["NewsModels:Directory"] is { Length: > 0 } modelDirectory)
-    builder.Services.AddSingleton<INewsModel>(new OnnxNewsModel(modelDirectory));
+builder.Services.AddNewsModel(builder.Configuration);
 var batchOptions = builder.Configuration.GetSection("Batch").Get<BatchOptions>() ?? new BatchOptions();
 batchOptions.Validate();
 builder.Services.AddSingleton(NameFrequencyConfiguration.Read(builder.Configuration));
 builder.Services.AddSingleton(MatchWeightConfiguration.Read(builder.Configuration));
-// The stage models are optional too: each one configured votes with the rules on the stage in attached news (StageVote);
-// none configured, the rules alone give it.
-builder.Services.AddStageModels(builder.Configuration, batchOptions);
-// Each reader of an analysis logs a missing answer (its name, the kind of failure, the time), never the text it was given.
-builder.Services.AddSingleton<StageReaderObserver>(sp =>
+// A Case's stage readings and the received pages: from the public-data platform when Platform:Url is set
+// (platform-contract.md), which then fetches, reads and keeps the pages, and this host composes no stage model, reads no
+// StageModels:* setting and keeps no page; else read here with the stage models, and the pages fetched, read and kept in this
+// host's database by its own FETCH_PAGE jobs (the one-application mode). CaseService, given the readings, uses no stage model
+// itself. The news model above stays in either mode: the digest of attached news runs here.
+if (!builder.Services.AddPlatformReadings(builder.Configuration, batchOptions))
 {
-    var (logger, clock) = (sp.GetRequiredService<ILogger<LoggingStageReader>>(), sp.GetRequiredService<TimeProvider>());
-    return reader => new LoggingStageReader(reader, logger, clock);
-});
-// The same for each call read ahead; CaseService and PageService both take it.
-builder.Services.AddSingleton<StageCallObserver>(sp => LoggingStageReader.ObserveCalls(sp.GetRequiredService<ILogger<LoggingStageReader>>(), sp.GetRequiredService<TimeProvider>()));
+    // The stage models are optional too: each one configured votes with the rules on the stage in attached news (StageVote);
+    // none configured, the rules alone give it.
+    builder.Services.AddStageModels(builder.Configuration, batchOptions);
+    builder.Services.AddSingleton<INewsStageReadings, InProcessNewsStageReadings>();
+    builder.Services.AddPageReading();
+}
 builder.Services.AddSingleton<CaseService>();
-builder.Services.AddSingleton<IJobStore, JobStore>();
-builder.Services.AddSingleton(batchOptions);
-// Long enough for running jobs to settle (JobWorker drains them); the host's default of 30 s is shorter than one job's deadline.
-builder.Services.Configure<HostOptions>(o => o.ShutdownTimeout = batchOptions.ShutdownTimeout);
+builder.Services.AddJobWorker(batchOptions);
 builder.Services.AddSingleton<Func<IReadOnlyDictionary<string, string>, CaseInput>>(TxtCaseReader.ReadFiles);
 // A batch item's unusable files are INVALID_INPUT; any other exception of the reader is a fault and is retried.
 builder.Services.AddSingleton<CaseFilesReader>(files =>
@@ -88,40 +67,9 @@ builder.Services.AddSingleton<Func<string, SourceProfile>>(TxtCaseReader.ParsePr
 builder.Services.AddSingleton<UnreadableInput>(CaseInputException.IsUnreadable);
 builder.Services.AddSingleton<ProfileExportText>(TxtCaseReader.ProfileExportText);
 builder.Services.AddSingleton<ListService>();
-// Pages received by URL: fetched politely through the URL guard, which resolves every host with the system DNS.
-builder.Services.AddSingleton<IPageStore, PageStore>();
-builder.Services.AddSingleton(_ => new PoliteFetcher("Mozilla/5.0 (compatible; AmlPoC-research/0.1)", TimeSpan.FromSeconds(1), Dns.GetHostAddressesAsync));
-builder.Services.AddSingleton<Func<Uri, CancellationToken, Task<PageFetch>>>(sp =>
-{
-    var fetcher = sp.GetRequiredService<PoliteFetcher>();
-    return (url, ct) => WebPages.ReadAsync(fetcher, url, ct);
-});
-builder.Services.AddSingleton<PageService>();
-builder.Services.AddHostedService<JobWorker>();
-// A null field is left out of the views and revision records (CaseJson), so a property whose C# type can be null is never required.
-builder.Services.AddOpenApi(o => o.AddSchemaTransformer((schema, ctx, ct) =>
-{
-    foreach (var property in ctx.JsonTypeInfo.Properties)
-        if (property.IsGetNullable) schema.Required?.Remove(property.Name);
-    // An enum component is shared: a parameter default of whichever record reached it first is not the enum's default.
-    if (ctx.JsonTypeInfo.Type.IsEnum) schema.Default = null;
-    return Task.CompletedTask;
-}));
-builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = ctx =>
-{
-    var writtenByFramework = ctx.ProblemDetails.Type is null || ctx.ProblemDetails.Type.StartsWith("https://", StringComparison.Ordinal);
-    if (writtenByFramework)
-    {
-        var status = ctx.ProblemDetails.Status ?? ctx.HttpContext.Response.StatusCode;
-        var code = Problems.CodeOf(status);
-        (ctx.ProblemDetails.Type, ctx.ProblemDetails.Title) = (Problems.Type(code), Problems.Title(code));
-        ctx.ProblemDetails.Detail ??= CodeCatalog.Find(code)?.Description;
-        ctx.ProblemDetails.Extensions.TryAdd("errors", new[] { new { method = ctx.HttpContext.Request.Method, path = ctx.HttpContext.Request.Path.Value } });
-        ctx.ProblemDetails.Extensions.TryAdd("fix", Problems.Fix(status));
-    }
-});
 builder.Services.AddExceptionHandler<CaseInputProblemHandler>();
 builder.Services.AddExceptionHandler<ListChangingProblemHandler>();
+builder.Services.AddExceptionHandler<PlatformUnavailableProblemHandler>();
 // Workbooks are built a few at a time and the rest wait in a short queue; past it the answer is 429. Per instance, not per user:
 // a per-user limit needs authentication.
 builder.Services.AddRateLimiter(o =>
@@ -140,21 +88,6 @@ builder.Services.AddRateLimiter(o =>
     });
 });
 
-builder.Services.AddHealthChecks().AddAsyncCheck("database", async ct =>
-{
-    await using var c = await db.OpenAsync(ct);
-    await using var cmd = c.CreateCommand();
-    cmd.CommandText = db.Sql["System.Ping"];
-    await cmd.ExecuteScalarAsync(ct);
-    return HealthCheckResult.Healthy();
-});
-
-var otel = builder.Services.AddOpenTelemetry()
-    .ConfigureResource(r => r.AddService("aml-api"))
-    .WithTracing(t => t.AddAspNetCoreInstrumentation().AddSource(AmlTelemetry.Name))
-    .WithMetrics(m => m.AddAspNetCoreInstrumentation().AddMeter(AmlTelemetry.Name))
-    .WithLogging();
-if (!string.IsNullOrEmpty(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"])) otel.UseOtlpExporter();
 builder.Services.ConfigureHttpJsonOptions(o =>
 {
     foreach (var c in CaseJson.Options.Converters) o.SerializerOptions.Converters.Add(c);
@@ -174,8 +107,7 @@ app.Use((context, next) =>
         });
     return next(context);
 });
-app.UseExceptionHandler(new ExceptionHandlerOptions { StatusCodeSelector = e => e is BadHttpRequestException b ? b.StatusCode : StatusCodes.Status500InternalServerError });
-app.UseStatusCodePages();
+app.UseProblemAnswers();
 app.UseRateLimiter(); // after UseStatusCodePages, so a 429 gets a problem body
 app.MapHealthChecks("/health");
 app.MapOpenApi();

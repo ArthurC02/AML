@@ -1,5 +1,5 @@
-using Aml.Api;
 using Aml.Core.Screening.Stage;
+using Aml.Hosting;
 using Aml.Services;
 using Microsoft.Extensions.Logging;
 
@@ -70,6 +70,35 @@ public class LoggingStageReaderTests
 
         Assert.Equal([(LogLevel.Warning, "Stage reader llm gave no answer (no answer) after 1500 ms"), (LogLevel.Warning, "Stage reader llm gave no answer (TimeoutException) after 1500 ms"),
             (LogLevel.Warning, "Stage reader llm gave no answer (HttpRequestException) after 0 ms")], log.Entries);
+    }
+
+    private sealed class Answering(string name) : IStageReader
+    {
+        public string Name => name;
+        public StageAnswer? Read(string text, IReadOnlyList<string> names) => new(LegalStage.Indicted);
+    }
+
+    /// <summary>Every call is counted in aml.stage.reader.calls by reader and outcome only: ANSWERED, or the failure the
+    /// warning names; a call whose caller was cancelled is not counted. Measurements of this test's flow only (FlowMeasurements).</summary>
+    [Fact]
+    public async Task Each_call_is_counted_by_reader_and_outcome_and_nothing_else()
+    {
+        var clock = new ManualTimeProvider(DateTimeOffset.UnixEpoch);
+        var log = new Capturing();
+        var ct = TestContext.Current.CancellationToken;
+        using var calls = new FlowMeasurements("aml.stage.reader.calls");
+
+        Assert.NotNull(new LoggingStageReader(new Answering("classifier"), log, clock).Read(News, ["張文華"]));
+        Assert.Throws<InvalidOperationException>(() => new LoggingStageReader(new Failing(clock, throws: true), log, clock).Read(News, ["張文華"]));
+        var observe = LoggingStageReader.ObserveCalls(log, clock);
+        await observe("llm", () => Task.FromResult<StageAnswer?>(new(LegalStage.Indicted)), ct);
+        await observe("llm", () => Task.FromResult<StageAnswer?>(null), ct);
+        await observe("llm", () => Task.FromResult<StageAnswer?>(null), new CancellationToken(canceled: true));
+
+        Assert.Equal([
+            (1L, "classifier", "ANSWERED"), (1L, "llm", "InvalidOperationException"), (1L, "llm", "ANSWERED"), (1L, "llm", "no answer")],
+            calls.Seen.Select(m => (m.Value, (string)m.Tags["reader"]!, (string)m.Tags["outcome"]!)));
+        Assert.All(calls.Seen, m => Assert.Equal(["outcome", "reader"], m.Tags.Keys.Order(StringComparer.Ordinal)));
     }
 
     /// <summary>A spent budget is told apart from the model's own failures (TimeoutException, HttpRequestException,

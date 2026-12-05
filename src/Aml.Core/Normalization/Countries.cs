@@ -1,4 +1,4 @@
-using System.Text;
+using Aml.Core.Shared;
 
 namespace Aml.Core.Normalization;
 
@@ -379,6 +379,5 @@ internal static class Countries
     /// <summary>An exact upper-case ISO alpha-2 code, as a typed record stores it (NO is Norway, NA Namibia).</summary>
     internal static bool IsAlpha2(string value) => Codes.Contains(value);
 
-    private static string Key(string raw) =>
-        string.Join(' ', raw.Normalize(NormalizationForm.FormKC).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+    private static string Key(string raw) => TextSpacing.CollapseWhiteSpace(TextFolding.Nfkc(raw));
 }

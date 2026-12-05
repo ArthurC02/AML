@@ -159,6 +159,17 @@ public class ProfileIndexTests
         Assert.Equal("DJ:1", Assert.Single(index.Search(query)).ProfileKey);
     }
 
+    // 〇 is a mask for the identity comparison, but retrieval reads it as before (the numeral zero, dropped from the key): a
+    // name holding it keeps its exact-tier key, so the list search still reaches it.
+    [Fact]
+    public void A_name_with_the_ideographic_zero_stays_in_the_exact_tier()
+    {
+        var index = new ProfileIndex([Profile("1", ["臺北一〇一投資"]), Profile("2", ["林美玲"])]);
+        var hit = Assert.Single(index.Candidates(["臺北一〇一投資"], []));
+        Assert.Equal(("DJ:1", ProfileIndex.ExactAlias), (hit.ProfileKey, hit.Route));
+        Assert.Equal(ComparisonStatus.Partial, NameComparison.CompareNames(["臺北一〇一投資"], ["臺北一〇一投資"]).Status);
+    }
+
     // ---- deterministic order ----
 
     [Fact]

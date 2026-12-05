@@ -25,19 +25,30 @@ public static partial class NewsIdentifiers
 
     /// <param name="wholeWords">A form without CJK characters is read only where it stands as a whole word (not 'Ming' in
     /// 'Chih-Ming'); a CJK form is always read where it appears.</param>
-    public static IReadOnlyList<NewsIdentifier> Read(string text, IEnumerable<string> forms, bool wholeWords = false)
+    /// <param name="wholeMentions">A form is read only where it is a whole mention (<see cref="StatedAges.IsWholeMention"/>),
+    /// not where it may end another person's name (歐陽張文華): for a value that may conclude.</param>
+    /// <param name="bounded">Called when a bound stops the read, so something next to a name may go unread: more forms than
+    /// <c>MaxForms</c>, an occurrence beyond <c>MaxPerForm</c> or after <c>MaxFound</c> items, more bracket or comma items
+    /// than are read, or a bracket or a list the <c>MaxAfter</c> window cuts.</param>
+    public static IReadOnlyList<NewsIdentifier> Read(string text, IEnumerable<string> forms, bool wholeWords = false, bool wholeMentions = false, Action? bounded = null)
     {
+        // The text and the forms in their reading fold, so a direct caller reads as the Case does; every value below is
+        // cut from this text, so its digits are already ASCII.
+        text = TextFolding.ForReading(text);
         var found = new List<NewsIdentifier>();
         void Add(NewsIdentifierKind kind, string value)
         {
             value = value.Trim();
             if (kind == NewsIdentifierKind.IdNumber) value = CjkText.Mask(IdCore().Match(value).Value);
             // An ID number is only ever kept masked, in its own field: any other item holding one is dropped.
-            else if (IdCore().IsMatch(CjkText.HalfWidth(value))) return;
-            if (value.Length == 0 || found.Count >= MaxFound || found.Exists(f => f.Kind == kind && (f.Text ?? f.Number) == value)) return;
+            else if (IdCore().IsMatch(value)) return;
+            if (value.Length == 0 || found.Exists(f => f.Kind == kind && (f.Text ?? f.Number) == value)) return;
+            if (found.Count >= MaxFound) { bounded?.Invoke(); return; }
             found.Add(kind == NewsIdentifierKind.IdNumber ? new(kind, null, value) : new(kind, value));
         }
-        foreach (var form in forms.Where(f => f.Length >= 2).Distinct(StringComparer.Ordinal).Take(MaxForms))
+        var distinct = forms.Where(f => f.Length >= 2).Select(TextFolding.ForReading).Distinct(StringComparer.Ordinal).ToList();
+        if (distinct.Count > MaxForms) bounded?.Invoke();
+        foreach (var form in distinct.Take(MaxForms))
         {
             if (text.Contains(form, StringComparison.Ordinal) && AnonymisedGender().Match(form) is { Success: true } g) Add(NewsIdentifierKind.Gender, g.Groups["g"].Value);
             var at = 0;
@@ -45,11 +56,14 @@ public static partial class NewsIdentifiers
             for (var n = 0; n < MaxPerForm && found.Count < MaxFound && (at = text.IndexOf(form, at, StringComparison.Ordinal)) >= 0; n++, at += form.Length)
             {
                 if (asWord && (InWord(text, at - 1) || InWord(text, at + form.Length))) continue;
-                After(text, at + form.Length, Add);
+                if (wholeMentions && !StatedAges.IsWholeMention(text, at, at + form.Length)) continue;
+                After(text, at + form.Length, Add, bounded);
                 PartyLines(text, at + form.Length, Add);
                 Before(text[Math.Max(0, at - MaxBefore)..at], Add);
                 Engaged(text, at + form.Length, Add);
             }
+            // The loop stopped at MaxPerForm or MaxFound with an occurrence left unread.
+            if (at >= 0 && text.IndexOf(form, at, StringComparison.Ordinal) >= 0) bounded?.Invoke();
         }
         return found;
     }
@@ -57,11 +71,12 @@ public static partial class NewsIdentifiers
     private static bool InWord(string text, int i) =>
         i >= 0 && i < text.Length && (char.IsLetterOrDigit(text[i]) || text[i] is '-' or '\'' or '’' || char.GetUnicodeCategory(text[i]) == System.Globalization.UnicodeCategory.NonSpacingMark);
 
-    private static void After(string text, int end, Action<NewsIdentifierKind, string> add)
+    private static void After(string text, int end, Action<NewsIdentifierKind, string> add, Action? bounded)
     {
+        var cut = text.Length - end > MaxAfter;
         var rest = text.AsSpan(end, Math.Min(MaxAfter, text.Length - end)).ToString();
         var spaced = rest.Length > 0 && char.IsWhiteSpace(rest[0]) && rest[0] != '\n';
-        rest = rest.TrimStart(' ', '　', '\t');
+        rest = rest.TrimStart(InlineSpaces);
         if (rest.Length == 0) return;
         if (rest[0] is '（' or '(')
         {
@@ -69,8 +84,12 @@ public static partial class NewsIdentifiers
             // or the sentence's, within MaxAfter characters.
             var close = rest.IndexOfAny(['）', ')'], 1);
             var inside = rest[1..(close < 0 ? rest.Length : close)];
-            if (inside.AsSpan().IndexOfAny(SentenceEnds) is var stop and >= 0) inside = inside[..stop];
-            foreach (var item in inside.Split(ItemSeparators).Take(MaxBracketItems))
+            var stop = inside.AsSpan().IndexOfAny(SentenceEnds);
+            if (stop >= 0) inside = inside[..stop];
+            else if (close < 0 && cut) bounded?.Invoke();
+            var items = inside.Split(ItemSeparators);
+            if (items.Length > MaxBracketItems) bounded?.Invoke();
+            foreach (var item in items.Take(MaxBracketItems))
                 if (Kind(item) is { } k) add(k, item);
             return;
         }
@@ -79,12 +98,16 @@ public static partial class NewsIdentifiers
             // Only items that are identifiers by themselves (王大明，男，45歲，涉嫌… or 王大明 男 45歲): the first other clause
             // ends the list, and so does a bracket.
             var list = rest[0] is '，' or ',' ? rest[1..] : rest;
-            if (list.AsSpan().IndexOfAny(ListEnds) is var stop and >= 0) list = list[..stop];
-            foreach (var item in list.Split(ListSeparators, StringSplitOptions.RemoveEmptyEntries).Take(MaxCommaItems))
+            var stop = list.AsSpan().IndexOfAny(ListEnds);
+            if (stop >= 0) list = list[..stop];
+            var items = list.Split(ListSeparators, StringSplitOptions.RemoveEmptyEntries);
+            foreach (var item in items.Take(MaxCommaItems))
             {
-                if (Kind(item) is not { } k || k is NewsIdentifierKind.Occupation or NewsIdentifierKind.Employer) break;
+                if (Kind(item) is not { } k || k is NewsIdentifierKind.Occupation or NewsIdentifierKind.Employer) return;
                 add(k, item);
             }
+            // Every item read was an identifier: one beyond MaxCommaItems, or past the window, may be one too.
+            if (items.Length > MaxCommaItems || (stop < 0 && cut)) bounded?.Invoke();
             return;
         }
         if (AgeRightAfter().Match(rest) is { Success: true } a) add(NewsIdentifierKind.Age, a.Groups["a"].Value);
@@ -132,7 +155,7 @@ public static partial class NewsIdentifiers
     private static void Before(string before, Action<NewsIdentifierKind, string> add)
     {
         var cut = before.AsSpan().LastIndexOfAny(ClauseBreaks);
-        var run = string.Concat(before[(cut + 1)..].Where(c => !char.IsWhiteSpace(c))).TrimEnd('的');
+        var run = TextSpacing.RemoveWhiteSpace(before[(cut + 1)..]).TrimEnd('的');
         for (var i = 0; i < MaxPeel && run.Length > 0; i++)
         {
             Match m;
@@ -149,7 +172,7 @@ public static partial class NewsIdentifiers
     // One bracket or comma item: 男, 45歲, 民國70年1月1日生, 70年次, A123456789, 越南籍, 住臺中市, 某公司負責人, 司機.
     private static NewsIdentifierKind? Kind(string item)
     {
-        var h = CjkText.HalfWidth(item.Trim());
+        var h = item.Trim(); // cut from the folded text: its digits are ASCII
         if (h.Length == 0) return null;
         if (GenderItem().IsMatch(h)) return NewsIdentifierKind.Gender;
         if (AgeItem().IsMatch(h)) return NewsIdentifierKind.Age;
@@ -161,14 +184,15 @@ public static partial class NewsIdentifiers
         return h.Length <= 12 && (Occupations.Any(o => h.EndsWith(o, StringComparison.Ordinal)) || TradeItem().IsMatch(h)) ? NewsIdentifierKind.Occupation : null;
     }
 
-    private static readonly SearchValues<char> SentenceEnds = SearchValues.Create("。！？；\n");
-    private static readonly SearchValues<char> PartyLineEnds = SearchValues.Create(" 　\t（(，,。；");
+    private static readonly SearchValues<char> SentenceEnds = SearchValues.Create(TextCharacters.CjkSentenceOrLineEnds);
+    private static readonly SearchValues<char> PartyLineEnds = SearchValues.Create(TextCharacters.InlineSpaces + "（(，,。；");
     private const int MaxPartyLines = 3, MaxPartyLine = 60;
-    private static readonly SearchValues<char> EngagedEnds = SearchValues.Create("。！？；\n，,");
-    private static readonly SearchValues<char> ListEnds = SearchValues.Create("。！？；\n（(");
+    private static readonly SearchValues<char> EngagedEnds = SearchValues.Create(TextCharacters.CjkSentenceOrLineEnds + "，,");
+    private static readonly SearchValues<char> ListEnds = SearchValues.Create(TextCharacters.CjkSentenceOrLineEnds + "（(");
     private static readonly char[] ItemSeparators = ['，', ',', '、', '；', ';', '/', '／'];
-    private static readonly char[] ListSeparators = ['，', ',', ' ', '　', '\t'];
-    private static readonly SearchValues<char> ClauseBreaks = SearchValues.Create("。！？；\n，,、「」『』（）()：:");
+    private static readonly char[] InlineSpaces = TextCharacters.InlineSpaces.ToCharArray();
+    private static readonly char[] ListSeparators = ['，', ',', .. InlineSpaces];
+    private static readonly SearchValues<char> ClauseBreaks = SearchValues.Create(TextCharacters.CjkSentenceOrLineEnds + "，,、「」『』（）()：:");
 
     // Not party words (被告, 被害人, 證人): those are roles, read by the digest.
     private static readonly string[] Occupations =
@@ -237,10 +261,10 @@ public static partial class NewsIdentifiers
     [GeneratedRegex(@"^(?:民國)?\s?\d{2,4}\s?年(?:\s?\d{1,2}\s?月(?:\s?\d{1,2}\s?日)?)?\s?出?生$|^\d{2,3}\s?年次$")]
     private static partial Regex BirthItem();
 
-    [GeneratedRegex(@"^(?:(?:國民)?身分證(?:統一編號|字號|號碼)?\s?[:：]?\s?)?[A-ZＡ-Ｚ][12*＊○Ｏ][\d*＊○Ｏ]{8}號?$")]
+    [GeneratedRegex(@"^(?:(?:國民)?身分證(?:統一編號|字號|號碼)?\s?[:：]?\s?)?[A-ZＡ-Ｚ][12" + TextCharacters.IdNumberMasks + @"][\d" + TextCharacters.IdNumberMasks + "]{8}號?$")]
     private static partial Regex IdItem();
 
-    [GeneratedRegex(@"[A-ZＡ-Ｚ][12１２*＊○Ｏ][\d０-９*＊○Ｏ]{8}")]
+    [GeneratedRegex(@"[A-ZＡ-Ｚ][12１２" + TextCharacters.IdNumberMasks + @"][\d０-９" + TextCharacters.IdNumberMasks + "]{8}")]
     private static partial Regex IdCore();
 
     [GeneratedRegex(@"^\p{IsCJKUnifiedIdeographs}{1,8}籍(?:人士|男子|女子|勞工|移工|配偶|人)?$")]
@@ -248,14 +272,14 @@ public static partial class NewsIdentifiers
 
     // An address or a place opens with a city or county: 住臺中市西區民生路1號, 設籍桃園市, 高雄市 (not 住院治療, 前往臺北市).
     // A published judgment masks parts of it (住屏東縣○○鄉○○路0號).
-    [GeneratedRegex($@"^(?:住|居住|住居|設籍|戶籍)?(?:在|於)?(?:{Places})[\p{{IsCJKUnifiedIdeographs}}\d○Ｏ〇之\-]{{0,30}}$")]
+    [GeneratedRegex($@"^(?:住|居住|住居|設籍|戶籍)?(?:在|於)?(?:{Places})[\p{{IsCJKUnifiedIdeographs}}\d{TextCharacters.AddressMasks}之\-]{{0,30}}$")]
     private static partial Regex ResidenceItem();
 
     [GeneratedRegex("^(?:住|居|設籍|戶籍)")]
     private static partial Regex HomeWord();
 
     // 王大明位於臺中市西區民生路1號之住處: the place, when a home is what stands there (not 位於…之公司).
-    [GeneratedRegex($@"^(?:位於|位在)(?<p>(?:{Places})[\p{{IsCJKUnifiedIdeographs}}\d０-９○Ｏ〇之\-]{{0,30}}?)(?:之|的)?(?:住處|住所|居所|住居所|租屋處|戶籍地)")]
+    [GeneratedRegex($@"^(?:位於|位在)(?<p>(?:{Places})[\p{{IsCJKUnifiedIdeographs}}\d０-９{TextCharacters.AddressMasks}之\-]{{0,30}}?)(?:之|的)?(?:住處|住所|居所|住居所|租屋處|戶籍地)")]
     private static partial Regex HomeAt();
 
     // 位於臺中市之公司及住處 names two places, the first not a home.

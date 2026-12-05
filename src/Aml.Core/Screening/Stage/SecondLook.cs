@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using Aml.Core.Shared;
 
 namespace Aml.Core.Screening.Stage;
 
@@ -21,13 +22,13 @@ public static partial class SecondLook
     {
         var plan = new SecondLookRequest?[items.Count];
         var forms = NonBlankForms(names);
-        if (forms.Length == 0 || forms.Any(n => n.Any(IsLineBreak))) return plan;
+        if (forms.Length == 0 || forms.Any(n => n.Any(TextCharacters.IsLineBreak))) return plan;
         var votes = items.Select(i => StageVote.Decide(new(i.Rules, null), [i.Classifier, i.LanguageModel])).ToArray();
         if (votes.Any(v => v.Missing || v.Stage != LegalStage.Unknown)) return plan;
 
         for (var i = 0; i < items.Count; i++)
             if (items[i] is { Classifier: { } a } item && item.LanguageModel == a && item.Rules != a && SecondLookGlossary.Fact(a) is not null)
-                plan[i] = new(item.Text, forms, a, item.Rules);
+                plan[i] = new(TextFolding.ForReading(item.Text), forms, a, item.Rules); // text and forms in their reading fold
         return plan;
     }
 
@@ -58,10 +59,11 @@ public static partial class SecondLook
         var fact = SecondLookGlossary.Fact(request.Proposed) ?? throw new ArgumentException("The proposed stage has no fact.", nameof(request));
         var forms = NonBlankForms(request.Names);
         if (forms.Length == 0) return (null, Result(NotConfirmed));
+        var text = TextFolding.ForReading(request.Text); // with the forms, in their reading fold: a direct caller reads as the Case does
         LegalStage? proposed = null;
         try
         {
-            var passages = new Passages(request.Text, forms, embedding);
+            var passages = new Passages(text, forms, embedding);
             var names = string.Join('、', forms);
             var first = await ReadFact(fact, passages, names, ask, ct).ConfigureAwait(false);
             if (first is not { Answer: "yes", Quote: { } factQuote }) return (null, Result(NotConfirmed));
@@ -71,14 +73,14 @@ public static partial class SecondLook
                 return (null, Result(NotConfirmed));
 
             proposed = request.Proposed;
-            var context = VerificationContext(request.Text, factQuote);
+            var context = VerificationContext(text, factQuote);
             ct.ThrowIfCancellationRequested();
             var verified = await ask(new(names, fact.Verification, context, Verify: true), ct).ConfigureAwait(false);
             if (verified is not SecondLookReply.Verification { Subject: "yes" or "other_person" or "no", Happened: "happened" or "not_happened" } reply)
                 return (proposed, Result(NotConfirmed));
             var quote = string.IsNullOrWhiteSpace(reply.Quote) ? null : reply.Quote;
             var grounded = quote is not null && Grounded(quote, context);
-            bool? inArticle = quote is null ? null : grounded || Grounded(quote, request.Text);
+            bool? inArticle = quote is null ? null : grounded || Grounded(quote, text);
             return (proposed, reply is { Subject: "yes", Happened: "happened" } && grounded
                 ? Result(Confirmed, request.Proposed, quote, inArticle)
                 : Result(NotConfirmed, quote: quote, grounded: inArticle));
@@ -191,7 +193,7 @@ public static partial class SecondLook
 
     private static string VerificationContext(string text, string quote)
     {
-        var (compact, offsets) = CompactWithOffsets(text);
+        var (compact, offsets) = TextSpacing.RemoveWhiteSpaceAndInformationSeparatorsWithOffsets(TextFolding.ForReading(text));
         foreach (var part in Parts(quote).OrderByDescending(p => CodePointCount(p)))
         {
             var key = Compact(part);
@@ -204,9 +206,9 @@ public static partial class SecondLook
             var final = Retreat(text, text.Length);
             for (var i = 0; i < SecondLookGlossary.ContextSentences; i++)
             {
-                while (left > 0 && !IsContextEnd(text[left - 1])) left--;
+                while (left > 0 && !TextCharacters.IsSentenceOrLineEnd(text[left - 1])) left--;
                 if (left > 0) left--;
-                while (right < final && !IsContextEnd(text[right])) right++;
+                while (right < final && !TextCharacters.IsSentenceOrLineEnd(text[right])) right++;
                 if (right < final) right++;
             }
             var context = text[Trim(text, left, Advance(text, right, 1))];
@@ -232,7 +234,7 @@ public static partial class SecondLook
             return keys.All(k => content.Contains(k, StringComparison.Ordinal));
         }
 
-        var (compact, offsets) = CompactWithOffsets(text);
+        var (compact, offsets) = TextSpacing.RemoveWhiteSpaceAndInformationSeparatorsWithOffsets(TextFolding.ForReading(text));
         var byName = false;
         foreach (var key in keys)
         {
@@ -263,50 +265,34 @@ public static partial class SecondLook
         return names.Any(n => span.Contains(Compact(n), StringComparison.Ordinal));
     }
 
-    private static string[] Parts(string quote) => [.. Ellipsis().Split(quote).Where(p => p.Any(c => !IsWhitespace(c)))];
+    private static string[] Parts(string quote) => [.. Ellipsis().Split(quote).Where(p => p.Any(c => !TextCharacters.IsWhiteSpaceOrInformationSeparator(c)))];
 
-    private static string Compact(string text) => string.Concat(text.Where(c => !IsWhitespace(c)));
+    // The forms as searched in read text.
+    private static string[] NonBlankForms(IReadOnlyList<string> names) =>
+        [.. names.Where(n => n.Any(c => !TextCharacters.IsWhiteSpaceOrInformationSeparator(c))).Select(TextFolding.ForReading)];
 
-    private static string[] NonBlankForms(IReadOnlyList<string> names) => [.. names.Where(n => n.Any(c => !IsWhitespace(c)))];
-
-    private static (string Text, List<int> Offsets) CompactWithOffsets(string text)
-    {
-        var compact = new StringBuilder(text.Length);
-        var offsets = new List<int>(text.Length);
-        for (var i = 0; i < text.Length; i++)
-            if (!IsWhitespace(text[i]))
-            {
-                compact.Append(text[i]);
-                offsets.Add(i);
-            }
-        return (compact.ToString(), offsets);
-    }
+    // A quote and the text it is grounded in are compared through the reading fold: a model may quote either form.
+    private static string Compact(string s) => TextSpacing.RemoveWhiteSpaceAndInformationSeparators(TextFolding.ForReading(s));
 
     private static IEnumerable<Range> Sentences(string text)
     {
         var start = 0;
         for (var i = 0; i <= text.Length; i++)
         {
-            if (i < text.Length && !IsLineBreak(text[i]) && text[i] is not ('。' or '！' or '？' or '；' or '!' or '?' or ';')) continue;
-            var end = i < text.Length && !IsLineBreak(text[i]) ? i + 1 : i;
+            if (i < text.Length && !TextCharacters.IsLineBreak(text[i]) && !TextCharacters.IsSentenceEnd(text[i])) continue;
+            var end = i < text.Length && !TextCharacters.IsLineBreak(text[i]) ? i + 1 : i;
             var piece = Trim(text, start, end);
             if (piece.End.Value > piece.Start.Value) yield return piece;
             start = i + 1;
         }
     }
 
-    private static bool IsLineBreak(char c) => c is '\r' or '\n' or '\v' or '\f' or '\u0085' or '\u2028' or '\u2029';
-
-    private static bool IsContextEnd(char c) => c is '。' or '！' or '？' or '；' or '!' or '?' or ';' or '\n';
-
-    private static bool IsPassageEnd(char c) => IsContextEnd(c) || c == '…';
-
-    private static bool IsWhitespace(char c) => char.IsWhiteSpace(c) || c is >= '\u001c' and <= '\u001f';
+    private static bool IsPassageEnd(char c) => TextCharacters.IsSentenceOrLineEnd(c) || c == '…';
 
     private static Range Trim(string text, int start, int end)
     {
-        while (start < end && IsWhitespace(text[start])) start++;
-        while (end > start && IsWhitespace(text[end - 1])) end--;
+        while (start < end && TextCharacters.IsWhiteSpaceOrInformationSeparator(text[start])) start++;
+        while (end > start && TextCharacters.IsWhiteSpaceOrInformationSeparator(text[end - 1])) end--;
         return start..end;
     }
 

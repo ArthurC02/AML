@@ -49,6 +49,11 @@ public sealed class PagesApiTests(ApiHost api) : IClassFixture<ApiHost>
         var again = await client.PostAsJsonAsync("/api/pages", new { url = "https://news.example.test/case/7" }, ct);
         Assert.Equal((HttpStatusCode.OK, "READ"), (again.StatusCode, (string?)JsonNode.Parse(await again.Content.ReadAsStringAsync(ct))!["status"]));
         Assert.Equal(2, stub.Requested.Count);
+
+        // The page id is the whole SHA-256 of the canonical URL (printf '%s' https://news.example.test/case/7 | sha256sum);
+        // its first 16 digits, the earlier form, name no page.
+        Assert.Equal("0a19321d829332193f4b2fdf8349753a4411e557bea94406edafde4397f92cbf", pageId);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/pages/{pageId[..16]}", ct)).StatusCode);
     }
 
     [Theory]
@@ -66,7 +71,7 @@ public sealed class PagesApiTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var problem = JsonNode.Parse(await response.Content.ReadAsStringAsync(ct))!;
         Assert.Equal(("/api/codes/INVALID_REQUEST", "url", rule), ((string)problem["type"]!, (string)problem["errors"]![0]!["parameter"]!, (string)problem["errors"]![0]!["rule"]!));
-        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/pages/0000000000000000", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/pages/{new string('0', 64)}", ct)).StatusCode);
         Assert.Empty(stub.Requested);
     }
 
@@ -122,10 +127,15 @@ public sealed class PagesApiTests(ApiHost api) : IClassFixture<ApiHost>
         var batched = JsonNode.Parse(await client.GetStringAsync($"/api/cases/{(string)job["caseId"]!}", ct))!["effective"]!["result"]!["hits"]!.AsArray();
         Assert.Contains(batched, h => (string?)h!["profile"]!["profileKey"] == $"WEB:{pageId}-1");
 
-        var unknown = await client.PostAsJsonAsync("/api/cases", Item("e-2", "0000000000000000"), ct);
-        Assert.Equal(HttpStatusCode.BadRequest, unknown.StatusCode);
-        var unusable = JsonNode.Parse(await unknown.Content.ReadAsStringAsync(ct))!;
-        Assert.Equal(("/api/codes/PAGE_UNUSABLE", "NOT_FOUND"), ((string)unusable["type"]!, (string)unusable["errors"]![0]!["status"]!));
+        // An unknown page id, and the page's own id in the earlier 16-digit form, are pages not found.
+        foreach (var unknownId in new[] { new string('0', 64), pageId[..16] })
+        {
+            var unknown = await client.PostAsJsonAsync("/api/cases", Item("e-2", unknownId), ct);
+            Assert.Equal(HttpStatusCode.BadRequest, unknown.StatusCode);
+            var unusable = JsonNode.Parse(await unknown.Content.ReadAsStringAsync(ct))!;
+            Assert.Equal(("/api/codes/PAGE_UNUSABLE", unknownId, "NOT_FOUND"),
+                ((string)unusable["type"]!, (string)unusable["errors"]![0]!["pageId"]!, (string)unusable["errors"]![0]!["status"]!));
+        }
     }
 
     // Every host of this class fetches from the stub: the shared host's own worker, with the system DNS, is never started.

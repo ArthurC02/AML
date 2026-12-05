@@ -60,6 +60,8 @@ public class NameComparisonTests
     [InlineData("張華", "張○華", Partial)]
     [InlineData("張華", "張◯華", Partial)]
     [InlineData("張華", "張●華", Partial)]
+    [InlineData("張華", "張〇華", Partial)]       // 〇 U+3007, also the numeral zero, is a mask in a name
+    [InlineData("張〇華", "張〇華", Partial)]
     [InlineData("張文華", "張×華", Partial)]
     [InlineData("張○華", "張○○華", Partial)]
     [InlineData("張○華", "張○華", Partial)]
@@ -141,6 +143,28 @@ public class NameComparisonTests
         Assert.Equal((Exact, NameComparison.DiacriticVariant), Compare(subject, profile));
         Assert.Equal((Exact, (string?)null), Compare(subject, subject));
     }
+
+    // A kana voicing mark (U+3099, U+309A) makes another sound: no accent, never folded. Written decomposed or composed it
+    // is one character.
+    [Theory]
+    [InlineData("ゴウダ", "コウダ", Partial, null)]
+    [InlineData("パク", "ハク", Partial, null)]
+    [InlineData("みすゞ", "みすゝ", Partial, null)]   // the voiced iteration marks ゞ ヾ keep their mark too
+    [InlineData("ミスヾ", "ミスヽ", Partial, null)]
+    [InlineData("ゴウダ", "ゴウダ", Exact, null)]
+    [InlineData("ゴウダ", "ゴウダ", Exact, null)]
+    [InlineData("ゴウダ Nguyễn", "ゴウダ Nguyen", Exact, NameComparison.DiacriticVariant)]
+    public void Kana_voicing_marks_are_not_accents(string subject, string profile, ComparisonStatus status, string? detail)
+    {
+        var r = Compare(subject, profile);
+        Assert.Equal(status, r.Status);
+        if (status == Exact) Assert.Equal(detail, r.Detail);
+        Assert.Equal(status == Exact, NameComparison.ExactKeys(subject).Intersect(NameComparison.ExactKeys(profile)).Any());
+    }
+
+    [Fact]
+    public void A_folded_key_keeps_the_voiced_kana_composed() =>
+        Assert.Equal(("ゴウダ", "パク"), (NameComparison.NameKey("ゴウダ"), NameComparison.NameKey("パク")));
 
     [Theory]                                // Đ has no Unicode decomposition, so it folds explicitly
     [InlineData("Đặng Văn Đức", "Dang Van Duc")]
@@ -286,6 +310,8 @@ public class NameComparisonTests
     [InlineData("王OO", "王○○")]
     [InlineData("王〇明", "王○明")]
     [InlineData("王◯明", "王○明")]
+    [InlineData("王●明", "王○明")]
+    [InlineData("王×明", "王○明")]
     [InlineData("王大明", "王大明")]
     [InlineData("JOHN O", "JOHN O")]
     [InlineData("○○", "○○")]

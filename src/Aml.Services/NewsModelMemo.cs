@@ -5,8 +5,8 @@ using Aml.Core.Screening.Stage;
 namespace Aml.Services;
 
 /// <summary>
-/// The news models for one analysis of a Case, asked from two threads (the warm-up while the language model is awaited, then
-/// the real explanation), or for the two passes of one received page's reading: each answer is computed once, by text (and
+/// The news models for one analysis of a Case (the explanation's repeated questions on one text, a retried write, and the
+/// warm-up on another thread while the stage readings are awaited), or for the two passes of one received page's reading: each answer is computed once, by text (and
 /// pairs), ordinal. An answer that throws throws the same exception
 /// to every caller, as the model would at that call.
 /// </summary>

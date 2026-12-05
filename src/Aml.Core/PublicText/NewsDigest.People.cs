@@ -169,7 +169,7 @@ public static partial class NewsDigests
 
     private static readonly SearchValues<char> AfterNameChars = SearchValues.Create(AfterName);
 
-    private static readonly SearchValues<char> Dots = SearchValues.Create("·．・‧•");
+    private static readonly SearchValues<char> Dots = SearchValues.Create(Shared.TextCharacters.NewsNameDots);
 
     // 王嫌 is a suspect, 王董 a chairman: the anonymised form carries its role.
     private static string? AnonymousRole(string kind) => kind switch
@@ -207,6 +207,14 @@ public static partial class NewsDigests
         "監察人", "被害人", "告訴人", "業務員", "被告", "嫌犯", "犯嫌", "法官", "律師", "董事", "會計", "立委", "議員", "市長", "縣長",
         "鄉長", "里長", "部長", "局長", "處長", "署長", "院長", "主任", "警員", "員警", "警官", "證人", "理專", "經理", "主管",
     ];
+
+    /// <summary>The text ends with one of the role words the digest reads before a name (<see cref="Roles"/>).</summary>
+    internal static bool EndsWithRoleWord(ReadOnlySpan<char> text)
+    {
+        foreach (var role in Roles)
+            if (text.EndsWith(role, StringComparison.Ordinal)) return true;
+        return false;
+    }
 
     private static readonly HashSet<string> SuspectRoles = new(["被告", "共同被告", "嫌犯", "犯嫌", "嫌疑人"], StringComparer.Ordinal);
     private static readonly HashSet<string> VictimRoles = new(["被害人", "告訴人"], StringComparer.Ordinal);

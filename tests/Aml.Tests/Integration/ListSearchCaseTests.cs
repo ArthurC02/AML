@@ -160,6 +160,9 @@ public sealed class ListSearchCaseTests : ServiceTestBase
 
         public Task<IReadOnlyList<Aml.Core.Ports.ListProfileRecord>> HistoryAsync(string profileId, CancellationToken ct) => inner.HistoryAsync(profileId, ct);
 
+        public Task<IReadOnlyList<Aml.Core.Ports.ListContentVersion>> ContentVersionsAsync(IReadOnlyCollection<string> profileIds, CancellationToken ct) =>
+            inner.ContentVersionsAsync(profileIds, ct);
+
         public async Task<long> VersionAsync(CancellationToken ct)
         {
             if (BeforeVersion is { } hook) await hook(++_versionReads);

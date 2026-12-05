@@ -1,5 +1,6 @@
 using Aml.Core.NameStatistics;
 using Aml.Core.Normalization;
+using Aml.Core.PublicText;
 using Aml.Core.Shared;
 using Aml.Core.Subjects;
 
@@ -22,12 +23,25 @@ public static class IdentityDecisionPolicy
     /// <param name="nameFrequency">The countries with name statistics and their numbers (<see cref="DirectNameBirthMatch"/>); <see cref="NameFrequencyPolicy.Default"/> when null.</param>
     /// <param name="matchWeight">The match weight's parameter set (<see cref="FellegiSunter"/>); <see cref="FellegiSunterParameters.Default"/> when null.</param>
     public static IdentityResult Decide(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, DateOnly? asOf = null, NameFrequencyPolicy? nameFrequency = null,
-        FellegiSunterParameters? matchWeight = null)
+        FellegiSunterParameters? matchWeight = null) =>
+        Decide(s, p, news, PairTexts.ReadNews(p, news), asOf, nameFrequency, matchWeight);
+
+    /// <summary>
+    /// As <see cref="Decide(ScreenedSubject, SourceProfile, IReadOnlyList{NewsItem}, DateOnly?, NameFrequencyPolicy?, FellegiSunterParameters?)"/>,
+    /// from each item's stated reading made elsewhere: the items' texts are not read, their dates are.
+    /// </summary>
+    /// <param name="stated">Each item's stated reading (<see cref="NewsStated"/>), in the order of <paramref name="news"/>, one
+    /// per item; that each was read for <paramref name="p"/>'s names is trusted, not checked.</param>
+    /// <exception cref="ArgumentException">The readings are not one per item.</exception>
+    internal static IdentityResult Decide(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, IReadOnlyList<NewsStated> stated, DateOnly? asOf = null,
+        NameFrequencyPolicy? nameFrequency = null, FellegiSunterParameters? matchWeight = null)
     {
+        if (stated.Count != news.Count)
+            throw new ArgumentException($"One stated reading per news item is needed: {stated.Count} readings for {news.Count} items.", nameof(stated));
         var real = RealDates.Keep(s, p, news, asOf);
         var findings = real.Findings.ToList();
         if (HardConflictGate.SuspectDeathChronology(real.Profile)) findings.Add($"{Findings.FieldConflict}:{Findings.DateOfDeathField}");
-        var texts = PairTexts.Read(real.Subject, real.Profile, real.News, asOf, findings);
+        var texts = PairTexts.Of(stated, HardConflictGate.ReadNotes(real.Subject, real.Profile, asOf), asOf, findings);
         var weights = matchWeight ?? FellegiSunterParameters.Default;
         var result = Decide(real.Subject, real.Profile, real.News, texts, asOf, findings, nameFrequency ?? NameFrequencyPolicy.Default, DirectNameBirthMatch.SuppliedBirth.Of(s, p), weights);
         // Every person subject against a Person record carries its weight, whatever decided the pair.
@@ -46,7 +60,7 @@ public static class IdentityDecisionPolicy
         // The gate, run once. Where no rule fires, a far birth date the notes state (HardConflictGate.NotesBirthFacts) is a
         // review note, never a conclusion: shown on the DATE_OF_BIRTH evidence (still PROFILE_MISSING, so no rule reads it as
         // a DOB) and among the reason codes, and it blocks both direct matches.
-        var gate = HardConflictGate.Check(s, p, e, news, texts.Stated, ids, asOf);
+        var gate = HardConflictGate.Check(s, p, e, news, texts, ids, asOf);
         if (gate is { } hard)
             return HardConflictDecision(WithoutAgeHint(s, p, news, e), p, hard, ids.Suspect);
         var notesBirth = HardConflictGate.NotesBirthFacts(s, p, e, texts);
@@ -240,6 +254,8 @@ public static class IdentityDecisionPolicy
         // Scattered DOBs give no contrast also when one fits the calendar pattern (its code then stands for the DOB evidence).
         if (EvidenceBuilder.ProfileDatesScattered(p)) return [];
         var ids = HardConflictGate.CompareNationalIds(s, p);
+        // The pair's texts do not change with an assumption: read once, and only if an assumption needs them.
+        var texts = new Lazy<PairTexts>(() => PairTexts.Read(s, p, real.News, asOf), isThreadSafe: false);
         var result = new List<WouldChangeIf>();
         foreach (var (evidence, assumption, label) in Assumptions(dob))
         {
@@ -271,7 +287,7 @@ public static class IdentityDecisionPolicy
                         $"若{label}：因來源品質降級仍需覆核 {ReasonCodes.SourceQualityDowngrade}"));
                     continue;
                 }
-                if (DirectMatchWould(r, s, p, real.News, e, asOf))
+                if (DirectMatchWould(r, s, p, real.News, e, texts, asOf))
                 {
                     result.Add(new(evidence.Group, assumption, null, IdentityDecision.Match, DirectDocumentMatch.Reason,
                         Describe(label, IdentityDecision.Match, null, DirectDocumentMatch.Reason)));
@@ -292,7 +308,7 @@ public static class IdentityDecisionPolicy
             var weights = matchWeight ?? FellegiSunterParameters.Default;
             var weight = s.IsEntity ? null : FellegiSunter.Weigh(e, s, p, weights, nameFrequency);
             // The same order as stage 3: the weight's MATCH, then its NO_MATCH, then the row.
-            if (weight is not null && WeightConcludesMatch(weight, e, p, ids.Suspect, weights, CodesWithRecorded(r, s, p, real.News, e, asOf)))
+            if (weight is not null && WeightConcludesMatch(weight, e, p, ids.Suspect, weights, CodesWithRecorded(r, s, p, real.News, e, texts, asOf)))
             {
                 result.Add(new(evidence.Group, assumption, null, IdentityDecision.Match, ReasonCodes.FsWeightMatch,
                     Describe(label, IdentityDecision.Match, null, ReasonCodes.FsWeightMatch)));
@@ -351,15 +367,16 @@ public static class IdentityDecisionPolicy
     };
 
     /// <summary>The direct document match on the pair's evidence with an agreeing document assumed: everything but the document itself.</summary>
-    private static bool DirectMatchWould(IdentityResult r, ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, IReadOnlyDictionary<EvidenceGroup, Evidence> e, DateOnly? asOf) =>
+    private static bool DirectMatchWould(IdentityResult r, ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, IReadOnlyDictionary<EvidenceGroup, Evidence> e,
+        Lazy<PairTexts> texts, DateOnly? asOf) =>
         !s.IsEntity && DirectDocumentMatch.NameHolds(e) && DirectDocumentMatch.NothingAgainst(p, e, r.HardConflict, r.ReasonCodes)
-        && DirectDocumentMatch.Against(e, CodesWithRecorded(r, s, p, news, e, asOf)).Count == 0;
+        && DirectDocumentMatch.Against(e, CodesWithRecorded(r, s, p, news, e, texts, asOf)).Count == 0;
 
     // The pair's reason codes and the facts recorded whatever the support, as stage 3 hands them to the direct document match and the weight's MATCH.
     private static IReadOnlyList<string> CodesWithRecorded(IdentityResult r, ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news,
-        IReadOnlyDictionary<EvidenceGroup, Evidence> e, DateOnly? asOf) =>
+        IReadOnlyDictionary<EvidenceGroup, Evidence> e, Lazy<PairTexts> texts, DateOnly? asOf) =>
         [.. r.ReasonCodes, .. DirectDocumentMatch.RecordedWhateverSupport(HardConflictGate.DeathBeforeAccountOpening(s, p),
-            HardConflictGate.StatedBirthInNotes(s, p, e, news, PairTexts.Read(s, p, news, asOf), asOf))];
+            HardConflictGate.StatedBirthInNotes(s, p, e, news, texts.Value, asOf))];
 
     private static List<(Evidence Evidence, Assumption Assumption, string Label)> Assumptions(Evidence? dob)
     {

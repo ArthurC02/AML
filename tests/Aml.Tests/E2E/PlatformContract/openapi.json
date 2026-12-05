@@ -1,0 +1,1085 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "Aml.Platform | v1",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/v1/readings": {
+      "post": {
+        "tags": [
+          "Readings"
+        ],
+        "summary": "Read the stage of the news attached to list Profiles: one reading per item, in the items' order",
+        "description": "Each item is one list Profile's attached news texts, in file order, and the Profile's names; nothing else is sent: no key, no Profile, no Case, nothing of a customer. The answer gives one stage reading per item, in the items' order (the caller matches by position), with schemaVersion 1: the stage, its basis, the condition reason codes (STAGE_READERS_DISAGREE, STAGE_READER_NO_ANSWER, STAGE_NEWS_ITEMS_DIFFER, STAGE_SECOND_LOOK_CONFIRMED), each stage reader's result when models are configured, and the Article 22 relevance facts. The items of one request are read as one analysis: the language model's single time budget is spent across them and its questions are asked in item order. Answered synchronously; nothing of the request is kept, logged or traced. No items, an item without a text, without its names, with a blank name or with a text over 5,242,880 characters is INVALID_REQUEST, errors[] naming the item by index; a body that is not readable JSON is INVALID_REQUEST with a fixed detail that quotes nothing of it, and a body that is not application/json is HTTP_ERROR (415).",
+        "operationId": "readText",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadTextRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadTextResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/documents": {
+      "post": {
+        "tags": [
+          "Documents"
+        ],
+        "summary": "Receive a URL: the page as stored when fetched within a day, else queue its fetch",
+        "description": "The URL is canonicalised (lower-case host, no default port, no fragment, no utm_* parameter); pageId is its whole SHA-256 as 64 lower-case hex digits. A page whose outcome (READ, REFUSED or FAILED) was fetched within a day is 200 with it in full. Otherwise 202 with Location /v1/documents/{pageId} and the page PENDING: a FETCH_PAGE job here fetches it through the URL guard (every request and redirect hop must resolve to public addresses only, port 80 or 443, no credentials), follows robots.txt, reads the main text and keeps the page and its reading; a URL is fetched at most once a day. The answer is {schemaVersion: 1, document}: the page record as stored, without the job's ids. A URL that is not absolute http(s), holds a user name or password, uses another port or is over 2,048 characters is INVALID_REQUEST naming the rule, never the URL; a body that is not readable JSON is INVALID_REQUEST with a fixed detail, and a body that is not application/json is HTTP_ERROR (415).",
+        "operationId": "readUrl",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadUrlRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentResponse"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/documents/{pageId}": {
+      "get": {
+        "tags": [
+          "Documents"
+        ],
+        "summary": "A received page in full: status, text, persons, stated values, events and readers",
+        "description": "The page as stored, {schemaVersion: 1, document}: PENDING while its job runs, then READ with its text and the persons it names (each with profileKey WEB:<pageId>-<n>, forms, roles, party, mentions, identifiers, stated age, birth dates and gender, legal stage with its basis and each stage reader, events), or REFUSED or FAILED with its problem (a PAGE_PROBLEM code). Without the job's ids. A pageId that is not 64 lower-case hex digits, or no page, is 404. Nothing is compared with anyone here.",
+        "operationId": "getDocument",
+        "parameters": [
+          {
+            "name": "pageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AmlRelevanceStated": {
+        "required": [
+          "datelineStatesJurisdiction",
+          "mentionsPredicateOffence",
+          "namedInNonPredicateConduct"
+        ],
+        "type": "object",
+        "properties": {
+          "datelineStatesJurisdiction": {
+            "type": "boolean"
+          },
+          "mentionsPredicateOffence": {
+            "type": "boolean"
+          },
+          "namedInNonPredicateConduct": {
+            "type": "boolean"
+          }
+        }
+      },
+      "DatePrecision": {
+        "enum": [
+          "YEAR",
+          "MONTH",
+          "DAY"
+        ]
+      },
+      "DocumentResponse": {
+        "required": [
+          "schemaVersion",
+          "document"
+        ],
+        "type": "object",
+        "properties": {
+          "schemaVersion": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "document": {
+            "$ref": "#/components/schemas/PageRecord"
+          }
+        }
+      },
+      "Gender": {
+        "enum": [
+          "MALE",
+          "FEMALE",
+          null
+        ]
+      },
+      "LegalStage": {
+        "enum": [
+          "UNKNOWN",
+          "ALLEGED",
+          "INDICTED",
+          "WANTED",
+          "CONVICTED",
+          "ACQUITTED",
+          "DISMISSED"
+        ]
+      },
+      "NewsCertainty": {
+        "enum": [
+          "STATED",
+          "NEGATED",
+          "HEDGED",
+          "REQUESTED"
+        ]
+      },
+      "NewsEvent": {
+        "required": [
+          "type",
+          "certainty",
+          "source",
+          "offences",
+          "offenceCategories",
+          "final",
+          "quote"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "description": "事件類型，見 /api/codes",
+            "$ref": "#/components/schemas/NewsEventType"
+          },
+          "certainty": {
+            "description": "STATED：報導陳述；NEGATED：否定或遭駁回；HEDGED：推測、條件或疑問；REQUESTED：已聲請、尚未裁定",
+            "$ref": "#/components/schemas/NewsCertainty"
+          },
+          "source": {
+            "description": "說法來源：MEDIA（報導本身）、INVESTIGATORS（檢警調）、COURT（法院）、DEFENCE（被告方）、UNNAMED_SOURCE（不具名消息）",
+            "$ref": "#/components/schemas/NewsSource"
+          },
+          "actor": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "事件當事人；報導未指明時為 null"
+          },
+          "actorMatch": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "當事人與名單人物的關係；未指明當事人時為 null",
+                "$ref": "#/components/schemas/NewsMatch"
+              }
+            ]
+          },
+          "date": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "日期原文"
+          },
+          "dateValue": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "以發布日期換算的日期（民國年、相對日期）；無法換算時為 null",
+                "$ref": "#/components/schemas/PartialDate"
+              }
+            ]
+          },
+          "agency": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "機關：地檢署、法院、調查局、金管會等"
+          },
+          "offences": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "同句提到的罪名或違法類型"
+          },
+          "offenceCategories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "罪名對應的風險類別（RISK_CATEGORY，依 FATF 指定犯罪類別與洗錢防制法前置犯罪）"
+          },
+          "amount": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "金額原文"
+          },
+          "penalty": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "刑度原文（徒刑、緩刑、併科罰金、易科罰金、褫奪公權），只用於判決有罪"
+          },
+          "requestedPenalty": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "檢方求刑原文，只用於起訴"
+          },
+          "final": {
+            "type": "boolean",
+            "description": "報導寫明判決確定或定讞"
+          },
+          "quote": {
+            "type": "string",
+            "description": "事件所在句子的原文，最多 200 字"
+          }
+        }
+      },
+      "NewsEventType": {
+        "enum": [
+          "INVESTIGATION",
+          "SEARCH",
+          "QUESTIONING",
+          "ARREST",
+          "REFERRAL",
+          "DETENTION",
+          "BAIL",
+          "ASSET_RESTRAINT",
+          "INDICTMENT",
+          "NON_INDICTMENT",
+          "CONVICTION",
+          "ACQUITTAL",
+          "APPEAL",
+          "CONFISCATION",
+          "FINE",
+          "REGULATORY_PENALTY",
+          "WANTED_NOTICE",
+          "EXTRADITION",
+          "PRIOR_RECORD"
+        ]
+      },
+      "NewsIdentifier": {
+        "required": [
+          "kind"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "description": "GENDER（性別）、AGE（年齡）、BIRTH_DATE（出生日期或年次）、ID_NUMBER（身分證字號，已遮罩）、NATIONALITY（國籍）、RESIDENCE（住居地或籍貫）、OCCUPATION（職業或職稱）、EMPLOYER（任職機構）",
+            "$ref": "#/components/schemas/NewsIdentifierKind"
+          },
+          "text": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "報導原文；身分證字號時為 null，見 number"
+          },
+          "number": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "身分證字號，已遮罩；其他種類時為 null"
+          }
+        }
+      },
+      "NewsIdentifierKind": {
+        "enum": [
+          "GENDER",
+          "AGE",
+          "BIRTH_DATE",
+          "ID_NUMBER",
+          "NATIONALITY",
+          "RESIDENCE",
+          "OCCUPATION",
+          "EMPLOYER"
+        ]
+      },
+      "NewsMatch": {
+        "enum": [
+          "PROFILE_NAME",
+          "PROFILE_SURNAME",
+          "OTHER_PERSON",
+          null
+        ]
+      },
+      "NewsModelEntity": {
+        "required": [
+          "name",
+          "otherForms",
+          "organisation",
+          "profileName",
+          "mentions",
+          "events",
+          "identifiers"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "姓名或機構名；同一對象有多種寫法時取完整姓名"
+          },
+          "otherForms": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "同一對象在報導中的其他寫法（如只寫名、名字後接「等」）"
+          },
+          "organisation": {
+            "type": "boolean",
+            "description": "true：機構；false：個人"
+          },
+          "party": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "模型判斷的身分：SUSPECT、VICTIM、OFFICIAL；其他或看不出時為 null",
+                "$ref": "#/components/schemas/NewsParty"
+              }
+            ]
+          },
+          "profileName": {
+            "type": "boolean",
+            "description": "姓名或其他寫法與名單人物的姓名相同"
+          },
+          "mentions": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "出現次數",
+            "format": "int32"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewsModelEvent"
+            },
+            "description": "模型讀出此對象涉及的事件，依機率由高到低"
+          },
+          "identifiers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewsIdentifier"
+            },
+            "description": "報導緊接此對象的姓名或其他寫法寫出的識別資訊，以規則讀取（同 people 的 identifiers）"
+          }
+        }
+      },
+      "NewsModelEvent": {
+        "required": [
+          "type",
+          "certainty",
+          "probability",
+          "quote"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "description": "事件類型，見 /api/codes",
+            "$ref": "#/components/schemas/NewsEventType"
+          },
+          "certainty": {
+            "description": "STATED、NEGATED 或 REQUESTED（模型不讀 HEDGED）",
+            "$ref": "#/components/schemas/NewsCertainty"
+          },
+          "probability": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "至少一句說了此事件的模型機率（各句合併：1 − Π(1 − p)，取兩位小數）；列出的事件都至少 0.4",
+            "format": "double"
+          },
+          "quote": {
+            "type": "string",
+            "description": "單句機率最高的句子原文，最多 200 字"
+          }
+        }
+      },
+      "NewsModelReadout": {
+        "required": [
+          "version",
+          "entities"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string",
+            "description": "模型版本：人物模型與事件模型的檔案雜湊"
+          },
+          "entities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewsModelEntity"
+            },
+            "description": "模型找到的人物與機構；名單人物在前，其餘依出現次數"
+          }
+        }
+      },
+      "NewsParty": {
+        "enum": [
+          "SUSPECT",
+          "VICTIM",
+          "WITNESS",
+          "OFFICIAL",
+          null
+        ]
+      },
+      "NewsSource": {
+        "enum": [
+          "MEDIA",
+          "INVESTIGATORS",
+          "COURT",
+          "DEFENCE",
+          "UNNAMED_SOURCE"
+        ]
+      },
+      "NewsStageReading": {
+        "required": [
+          "stage",
+          "reasonCodes",
+          "relevance"
+        ],
+        "type": "object",
+        "properties": {
+          "stage": {
+            "$ref": "#/components/schemas/LegalStage"
+          },
+          "basis": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reasonCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "stageReaders": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/StageReaderResult"
+            }
+          },
+          "relevance": {
+            "$ref": "#/components/schemas/AmlRelevanceStated"
+          }
+        }
+      },
+      "PageEvent": {
+        "required": [
+          "event"
+        ],
+        "type": "object",
+        "properties": {
+          "event": {
+            "$ref": "#/components/schemas/NewsEvent"
+          },
+          "at": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "PageIdentifier": {
+        "required": [
+          "kind"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/NewsIdentifierKind"
+          },
+          "text": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "number": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "at": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "PageMention": {
+        "required": [
+          "at",
+          "length"
+        ],
+        "type": "object",
+        "properties": {
+          "at": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "length": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "PagePerson": {
+        "required": [
+          "profileKey",
+          "name",
+          "forms",
+          "roles",
+          "mentions",
+          "identifiers",
+          "statedBirthDates",
+          "stage",
+          "stageReasonCodes",
+          "events",
+          "readBy"
+        ],
+        "type": "object",
+        "properties": {
+          "profileKey": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "forms": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "party": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/NewsParty"
+              }
+            ]
+          },
+          "mentions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PageMention"
+            }
+          },
+          "identifiers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PageIdentifier"
+            }
+          },
+          "statedAge": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "statedBirthDates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartialDate"
+            }
+          },
+          "statedGender": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Gender"
+              }
+            ]
+          },
+          "stage": {
+            "$ref": "#/components/schemas/LegalStage"
+          },
+          "stageBasis": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "stageReaders": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/StageReaderResult"
+            }
+          },
+          "stageReasonCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PageEvent"
+            }
+          },
+          "readBy": {
+            "$ref": "#/components/schemas/PersonReadBy"
+          }
+        }
+      },
+      "PageRecord": {
+        "required": [
+          "pageId",
+          "url",
+          "status",
+          "requestedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "pageId": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PageStatus"
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "jobId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "batchId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "problem": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "finalUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "mediaType": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "fetchedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "contentHash": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "text": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "persons": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PagePerson"
+            }
+          },
+          "otherEvents": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PageEvent"
+            }
+          },
+          "model": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/NewsModelReadout"
+              }
+            ]
+          },
+          "publishedOn": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartialDate"
+              }
+            ]
+          },
+          "publishedOnSource": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PublicationSource"
+              }
+            ]
+          }
+        }
+      },
+      "PageStatus": {
+        "enum": [
+          "PENDING",
+          "READ",
+          "REFUSED",
+          "FAILED"
+        ]
+      },
+      "PartialDate": {
+        "required": [
+          "year"
+        ],
+        "type": "object",
+        "properties": {
+          "year": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "年",
+            "format": "int32"
+          },
+          "month": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "description": "月；只知道年時為 null",
+            "format": "int32"
+          },
+          "day": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "description": "日；只知道年或年月時為 null",
+            "format": "int32"
+          },
+          "precision": {
+            "description": "精度：YEAR、MONTH 或 DAY",
+            "$ref": "#/components/schemas/DatePrecision"
+          },
+          "latestDay": {
+            "type": "string",
+            "description": "此日期可能代表的最晚一天",
+            "format": "date"
+          }
+        }
+      },
+      "PersonReadBy": {
+        "enum": [
+          "RULE_READ",
+          "MODEL_READ"
+        ]
+      },
+      "PublicationSource": {
+        "enum": [
+          "METADATA",
+          "TEXT",
+          "MISSING",
+          "UPDATE_DATE",
+          null
+        ]
+      },
+      "ReadTextItem": {
+        "type": "object",
+        "properties": {
+          "texts": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "names": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ReadTextRequest": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ReadTextItem"
+            }
+          }
+        }
+      },
+      "ReadTextResponse": {
+        "required": [
+          "schemaVersion",
+          "readings"
+        ],
+        "type": "object",
+        "properties": {
+          "schemaVersion": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "readings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewsStageReading"
+            }
+          }
+        }
+      },
+      "ReadUrlRequest": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "StageReaderResult": {
+        "required": [
+          "reader"
+        ],
+        "type": "object",
+        "properties": {
+          "reader": {
+            "type": "string",
+            "description": "讀取者：rules（規則）、classifier（階段分類模型）、llm（大型語言模型）或 second-look（第二次判讀）"
+          },
+          "stage": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "此讀取者讀出的法律階段；模型回答缺值時省略（STAGE_READER_NO_ANSWER），與回答 UNKNOWN 不同",
+                "$ref": "#/components/schemas/LegalStage"
+              }
+            ]
+          },
+          "basis": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "規則的依據，見 /api/codes；僅 rules 有"
+          },
+          "quote": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "模型引用的原文；沒有引文時省略"
+          },
+          "quoteInText": {
+            "type": [
+              "null",
+              "boolean"
+            ],
+            "description": "去除空白後，引文是否出現在新聞原文中；沒有引文時省略"
+          },
+          "item": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "description": "讀的是第幾則附加新聞（依附加新聞順序，從 1 起）；只有一則時省略",
+            "format": "int32"
+          },
+          "pattern": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "第二次判讀適用的不一致類型；僅 second-look 有，見 /api/codes"
+          },
+          "outcome": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "第二次判讀的原文查核結果；僅 second-look 有，見 /api/codes"
+          }
+        }
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "Readings"
+    },
+    {
+      "name": "Documents"
+    }
+  ]
+}

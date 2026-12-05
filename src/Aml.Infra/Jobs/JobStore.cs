@@ -77,8 +77,8 @@ public sealed class JobStore(SqliteDatabase db) : IJobStore
     public Task<bool> CompleteAsync(string jobId, string leaseOwner, string? caseId, int? revision, DateTimeOffset now, CancellationToken ct) =>
         ChangesOneAsync("Batch.Complete", new { jobId, leaseOwner, caseId, revision, now = FormatTime(now) }, ct);
 
-    public Task<bool> ReleaseAsync(string jobId, string leaseOwner, int maxReleases, int maxAttempts, DateTimeOffset now, CancellationToken ct) =>
-        ChangesOneAsync("Batch.Release", new { jobId, leaseOwner, maxReleases, maxAttempts, now = FormatTime(now) }, ct);
+    public async Task<JobStatus?> ReleaseAsync(string jobId, string leaseOwner, int maxReleases, int maxAttempts, DateTimeOffset now, CancellationToken ct) =>
+        (await StatusesAsync("Batch.Release", new { jobId, leaseOwner, maxReleases, maxAttempts, now = FormatTime(now) }, ct).ConfigureAwait(false)) is [var status] ? status : null;
 
     public Task<bool> FailAsync(string jobId, string leaseOwner, bool deadLetter, string errorCode, DateTimeOffset nextAttemptAt, DateTimeOffset now, CancellationToken ct) =>
         ChangesOneAsync("Batch.Fail", new
@@ -91,8 +91,20 @@ public sealed class JobStore(SqliteDatabase db) : IJobStore
             completedAt = deadLetter ? FormatTime(now) : null,
         }, ct);
 
-    public Task<int> ReclaimExpiredAsync(int maxAttempts, DateTimeOffset now, DateTimeOffset retryAt, CancellationToken ct) =>
-        ExecuteAsync("Batch.ReclaimExpired", new { maxAttempts, now = FormatTime(now), retryAt = FormatTime(retryAt) }, ct);
+    public Task<bool> DeferAsync(string jobId, string leaseOwner, string errorCode, DateTimeOffset nextAttemptAt, CancellationToken ct) =>
+        ChangesOneAsync("Batch.Defer", new { jobId, leaseOwner, errorCode, nextAttemptAt = FormatTime(nextAttemptAt) }, ct);
+
+    public async Task<(int Reclaimed, int DeadLettered)> ReclaimExpiredAsync(int maxAttempts, DateTimeOffset now, DateTimeOffset retryAt, CancellationToken ct)
+    {
+        var statuses = await StatusesAsync("Batch.ReclaimExpired", new { maxAttempts, now = FormatTime(now), retryAt = FormatTime(retryAt) }, ct).ConfigureAwait(false);
+        var deadLettered = statuses.Count(s => s == JobStatus.DeadLetter);
+        return (statuses.Count - deadLettered, deadLettered);
+    }
+
+    // The new status of each job an UPDATE ... RETURNING status changed.
+    private Task<List<JobStatus>> StatusesAsync(string sql, object args, CancellationToken ct) =>
+        db.WriteAsync(async (c, tx) => (await c.QueryAsync<string>(new CommandDefinition(db.Sql[sql], args, tx, cancellationToken: ct)).ConfigureAwait(false))
+            .Select(ParseCode<JobStatus>).ToList(), ct);
 
     private async Task<bool> ChangesOneAsync(string sql, object args, CancellationToken ct) => await ExecuteAsync(sql, args, ct).ConfigureAwait(false) == 1;
 

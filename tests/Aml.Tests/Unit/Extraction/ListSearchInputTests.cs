@@ -29,6 +29,7 @@ public class ListSearchInputTests
     [InlineData("新聞資訊_702.txt", "新聞資訊_702.txt")]
     [InlineData("新聞資訊2_702.txt", "新聞資訊2_702.txt")]
     [InlineData("export/名單資料_702.txt", "名單資料_702.txt")]
+    [InlineData("名單資料_７０２.txt", "名單資料_７０２.txt")]
     public void With_the_search_a_file_for_a_profile_outside_the_table_is_refused(string name, string refused)
     {
         var input = TxtCaseReader.ReadFiles(Case("張文華", tableRows: ["701"]));
@@ -49,6 +50,6 @@ public class ListSearchInputTests
     public void With_the_search_files_of_table_rows_and_the_other_export_files_pass()
     {
         var input = TxtCaseReader.ReadFiles(Case("張文華", tableRows: ["701"]));
-        TxtCaseReader.RequireFilesOfTableRows(input, ["案件資訊.txt", "客戶-背景資料.txt", FileName("701"), "新聞資訊_701.txt", "新聞資訊1_701.html", "網頁_ab.json"]);
+        TxtCaseReader.RequireFilesOfTableRows(input, ["案件資訊.txt", "客戶-背景資料.txt", FileName("701"), "新聞資訊_701.txt", "新聞資訊1_701.html", "新聞資訊2_７０１.txt", "網頁_ab.json"]);
     }
 }

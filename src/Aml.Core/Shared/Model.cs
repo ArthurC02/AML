@@ -106,7 +106,7 @@ public readonly partial record struct PartialDate(int Year, int? Month = null, i
     public static IReadOnlyList<PartialDate>? ParseAll(string? s)
     {
         if (string.IsNullOrWhiteSpace(s)) return null;
-        var text = HalfWidth(TextWidth.HalfWidthDigits(s)).Trim();
+        var text = TextFolding.HalfWidthAsciiAndSpace(s).Trim();
         var dates = new List<PartialDate>();
         var at = 0;
         while (true)
@@ -121,9 +121,6 @@ public readonly partial record struct PartialDate(int Year, int? Month = null, i
             else if (!char.IsWhiteSpace(text[at - 1])) return null;
         }
     }
-
-    private static string HalfWidth(string s) =>
-        string.Concat(s.Select(c => c is >= '\uFF01' and <= '\uFF5E' ? (char)(c - 0xFEE0) : c == '\u3000' ? ' ' : c));
 
     private static PartialDate? Read(Match m)
     {

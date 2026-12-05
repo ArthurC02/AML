@@ -8,6 +8,9 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../src/Aml.Core/Retrieval/NameTerms.cs" Link="Retrieval/NameTerms.cs" />
+    <Compile Include="../../src/Aml.Api/NameFrequencyConfiguration.cs" Link="Configuration/NameFrequencyConfiguration.cs" />
+    <Compile Include="../../src/Aml.Api/MatchWeightConfiguration.cs" Link="Configuration/MatchWeightConfiguration.cs" />
+    <Using Include="Microsoft.Extensions.Configuration" />
     <None Update="fs-synthetic-1.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="fs-synthetic-2.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="fs-text-world.json" CopyToOutputDirectory="PreserveNewest" />

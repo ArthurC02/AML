@@ -34,6 +34,16 @@ public class NewsDigestTests
         ], d.Summary);
     }
 
+    // The Profile's name is searched as its reading fold: 李 written as the compatibility ideograph U+F9E1 meets the text's 李.
+    [Fact]
+    public void A_profile_name_with_a_compatibility_ideograph_is_found_in_the_text()
+    {
+        var d = Digest("李小四涉嫌詐欺，李小四遭起訴。", "\U0000F9E1小四");
+        Assert.Equal(("李小四", NewsMatch.ProfileName, 2), (Assert.Single(d.People).Name, d.People[0].Match, d.People[0].Mentions));
+        var indictment = Assert.Single(d.Events, e => e.Type == NewsEventType.Indictment);
+        Assert.Equal(("李小四", NewsMatch.ProfileName), (indictment.Actor, indictment.ActorMatch));
+    }
+
     [Fact]
     public void An_event_of_another_named_person_is_theirs()
     {
@@ -241,6 +251,9 @@ public class NewsDigestTests
     [InlineData("王大明於12日遭起訴。", "2026-04-12")]
     [InlineData("王大明於12月3日遭起訴。", "2025-12-03")]
     [InlineData("王大明於113年5月6日遭起訴。", "2024-05-06")]
+    [InlineData("王大明於１１３年５月６日遭起訴。", "2024-05-06")] // full-width digits read as half-width
+    [InlineData("王大明於١١٣年٥月٦日遭起訴。", null)]             // digits of another script are no date
+    [InlineData("王大明於٦日遭起訴。", null)]
     [InlineData("王大明去年遭起訴。", "2025")]
     [InlineData("王大明日前遭起訴。", null)]
     [InlineData("王大明判處有期徒刑3年6月。", null)]

@@ -228,7 +228,7 @@ public static partial class NotesEvents
         for (var i = 0; i < text.Length; i++)
         {
             var c = text[i];
-            var end = c is ';' || (lineEnds && c == '\n') || (cjkEnds && c is '。' or '！' or '？' or '；')
+            var end = c is ';' || (lineEnds && c == '\n') || (cjkEnds && TextCharacters.IsCjkSentenceEnd(c))
                 || (c is '.' or '!' or '?' && i + 2 < text.Length && char.IsWhiteSpace(text[i + 1]) && (char.IsUpper(text[i + 2]) || text[i + 2] is '"' or '(')
                     && !(c == '.' && IsAbbreviationDot(text, i)));
             if (!end) continue;
@@ -308,10 +308,11 @@ public static partial class NotesEvents
     private static readonly string[] Months = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 
     private const string Month = "(?<m>jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?";
-    private const string Year = "(?<y>(?:19|20)\\d{2})";
-    private const string Year2 = "(?<y2>(?:19|20)\\d{2})";
-    private const string FullDates = "(?<d>\\d{1,2})(?:st|nd|rd|th)?[ -]" + Month + "[ ,-]{1,3}" + Year + "|" + Month + " (?<d>\\d{1,2})(?:st|nd|rd|th)?,? " + Year
-        + "|" + Month + ",? " + Year + "|" + Year + "[-/](?<n>\\d{1,2})[-/](?<d>\\d{1,2})";
+    // [0-9], not \d: \d also takes full-width digits and those of other scripts, which int.Parse refuses (an exception).
+    private const string Year = "(?<y>(?:19|20)[0-9]{2})";
+    private const string Year2 = "(?<y2>(?:19|20)[0-9]{2})";
+    private const string FullDates = "(?<d>[0-9]{1,2})(?:st|nd|rd|th)?[ -]" + Month + "[ ,-]{1,3}" + Year + "|" + Month + " (?<d>[0-9]{1,2})(?:st|nd|rd|th)?,? " + Year
+        + "|" + Month + ",? " + Year + "|" + Year + "[-/](?<n>[0-9]{1,2})[-/](?<d>[0-9]{1,2})";
 
     /// <summary>
     /// A date in a date context, the only way a number becomes a year: a full date (12 March 2005, 12-Mar-2005, March 12,

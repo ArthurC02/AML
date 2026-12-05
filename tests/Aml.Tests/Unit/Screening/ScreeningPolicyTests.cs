@@ -77,7 +77,9 @@ public class ScreeningPolicyTests
     [InlineData(FlagValue.Missing, FlagValue.Yes, false, "Relative or Close Associate (RCA)", "Spouse", "EU Sanctions Regime", "Sanction:Hit,Rca:Hit")]
     [InlineData(FlagValue.Missing, FlagValue.Yes, false, "Politically Exposed Person", null, null, "Unknown:Unknown,Pep:Hit")]
     [InlineData(FlagValue.Missing, FlagValue.No, false, "Sanctions Lists", null, null, "Sanction:Unknown")]
-    [InlineData(FlagValue.Missing, FlagValue.No, false, "Special Interest Person (SIP)", "Fraud", "UN Sanctions List", "Sanction:NotHit,AdverseMedia:Hit")]
+    [InlineData(FlagValue.Missing, FlagValue.No, false, "Special Interest Person (SIP)", "Fraud", "UN Sanctions List", "Sanction:Unknown,AdverseMedia:Hit")]
+    [InlineData(FlagValue.Missing, FlagValue.Yes, false, "Politically Exposed Person", null, "資恐制裁名單", "Sanction:Hit,Pep:Hit")]
+    [InlineData(FlagValue.Missing, FlagValue.Yes, false, "Politically Exposed Person", null, "Specially Designated Nationals", "Sanction:Hit,Pep:Hit")]
     [InlineData(FlagValue.Missing, FlagValue.No, false, "Politically Exposed Person", null, null, "Unknown:NotHit,Pep:Hit")]
     [InlineData(FlagValue.Missing, FlagValue.Unparseable, false, "Sanctions Lists", null, "SDN List", "Sanction:Unknown")]
     [InlineData(FlagValue.Missing, FlagValue.Unparseable, false, "Relative or Close Associate (RCA)", "Spouse", null, "Unknown:Unknown,Rca:Hit")]
@@ -397,6 +399,20 @@ public class ScreeningPolicyTests
         Assert.Equal(reading.Stage == LegalStage.Unknown, reading.Basis is null);
     }
 
+    // The stage readers search the Profile's names as their reading fold, the form of read text (the news reader folds the
+    // text): a name written full-width or with a compatibility ideograph (李 U+F9E1) in the Profile meets the text's form.
+    // The sentence naming the person is theirs (INDICTED); unnamed, the last stage of the text would be (DISMISSED).
+    [Theory]
+    [InlineData("Ｃｈａｎｇ Ｗｅｎ－ｈｕａ", "Chang Wen－hua", LegalStage.Acquitted)]
+    [InlineData("\U0000F9E1小明", "李小明", LegalStage.Acquitted)]
+    [InlineData("王大同", "李小明", LegalStage.Unknown)]
+    public void the_stage_readers_search_the_profile_names_as_read_text(string profileName, string written, LegalStage expected)
+    {
+        var profile = Profile("Adverse Media") with { Names = [profileName] };
+        var c = Assert.Single(SourceConditions.Determine(profile, false, $"王小華遭判處有期徒刑一年，{written}獲判無罪。"));
+        Assert.Equal(expected, c.LegalStage);
+    }
+
     // The rule that gave the stage (watchlist-and-adverse-information.md#stage-from-attached-news): every rule at least once.
     [Theory]
     [InlineData(OrderedJudgment, LegalStage.Convicted, StageBasis.OrderUnderHeading)]
@@ -480,8 +496,59 @@ public class ScreeningPolicyTests
     [InlineData("〔記者丙／台北報導〕張文華酒駕，並涉妨害自由。", AmlRelevance.Unrelated)]         // 刑法 302, 304
     [InlineData("〔記者丙／台北報導〕張文華酒駕後涉加重妨害自由。", AmlRelevance.Uncertain)]       // 刑法 302-1
     [InlineData("〔記者丙／台北報導〕張文華酒駕，並擄人涉妨害自由。", AmlRelevance.Uncertain)]     // kidnapping
+    [InlineData("〔記者丙／台北報導〕張文華酒駕，並涉強制猥褻。", AmlRelevance.Uncertain)]         // 刑法 224, six months or more
+    [InlineData("〔記者丙／台北報導〕張文華犯重傷害罪。", AmlRelevance.Uncertain)]                 // 刑法 278, though it holds 傷害罪
+    [InlineData("〔記者丙／台北報導〕張文華酒駕，另犯重傷罪。", AmlRelevance.Uncertain)]
+    [InlineData("〔記者丙／台北報導〕張文華酒駕後縱火。", AmlRelevance.Uncertain)]                 // 刑法 173-175
+    [InlineData("〔記者丙／台北報導〕張文華酒駕後放火。", AmlRelevance.Uncertain)]
+    [InlineData("〔記者丙／台北報導〕張文華 drunk driving crash killed a pedestrian.", AmlRelevance.Uncertain)]
+    [InlineData("〔記者丙／台北報導〕張文華 drunk driving kills a pedestrian.", AmlRelevance.Uncertain)]
+    [InlineData("〔記者丙／台北報導〕張文華 drunk driving and rape.", AmlRelevance.Uncertain)]
+    [InlineData("〔記者丙／台北報導〕張文華 drunk driving and arson.", AmlRelevance.Uncertain)]
+    [InlineData("〔記者丙／台北報導〕張文華 drunk driving.", AmlRelevance.Unrelated)]              // the English rows' base
+    [InlineData("〔記者丙／台北報導〕張文華酒駕撞死機車騎士。", AmlRelevance.Uncertain)]           // death: 刑法 185-3 II
+    [InlineData("〔記者丙／台北報導〕張文華酒駕撞斃行人。", AmlRelevance.Uncertain)]
+    [InlineData("〔記者丙／台北報導〕張文華酒駕輾斃行人。", AmlRelevance.Uncertain)]
+    [InlineData("〔記者丙／台北報導〕張文華酒駕，行人送醫後身亡。", AmlRelevance.Uncertain)]
+    [InlineData("〔記者丙／台北報導〕張文華酒駕，行人當場喪命。", AmlRelevance.Uncertain)]
+    [InlineData("〔記者丙／台北報導〕張文華酒駕後性侵女乘客。", AmlRelevance.Uncertain)]           // 刑法 221
+    [InlineData("〔記者丙／台北報導〕張文華 drunk driving; his skills were noted.", AmlRelevance.Unrelated)] // no kills inside skills
+    [InlineData("〔記者丙／台北報導〕張文華, a skilled driver, drunk driving.", AmlRelevance.Unrelated)]
+    [InlineData("〔記者丙／台北報導〕張文華 drunk driving, the car scraped a wall.", AmlRelevance.Unrelated)]
+    [InlineData("〔記者丙／台北報導〕張文華 drunk driving on Carson Street.", AmlRelevance.Unrelated)]
+    [InlineData("〔記者丙／台北報導〕張文華 drunk driving, later kidnapped a pedestrian.", AmlRelevance.Uncertain)] // an English word may run on
+    [InlineData("〔記者丙／台北報導〕張文華drunk driving, Killed a pedestrian.", AmlRelevance.Uncertain)]           // after a CJK name, any case
     public void relevance_from_news(string news, AmlRelevance expected) =>
         Assert.Equal(expected, Assert.Single(SourceConditions.Determine(Profile("Adverse Media"), false, news)).AmlRelevance);
+
+    // The summary names every reason code of every condition, HIT or not, from the code catalog.
+    [Theory]
+    [InlineData(false, "判定為 PEP（條件狀態 NOT_HIT，RCA 超出法定範圍（RCA_OUTSIDE_STATUTORY_SCOPE）、旗標與類別矛盾（FLAG_CATEGORY_CONFLICT））、RCA（RCA 超出法定範圍（RCA_OUTSIDE_STATUTORY_SCOPE）；旗標與類別矛盾（FLAG_CATEGORY_CONFLICT））；")]
+    [InlineData(true, "判定為 PEP、RCA（RCA 旗標（IS_RCA_FLAG））；")]
+    public void the_summary_names_every_reason_code_of_every_condition(bool isRca, string expected)
+    {
+        var p = isRca ? Profile("Politically Exposed Person")
+            : Profile("Politically Exposed Person") with { Categories = [new("Politically Exposed Person", null), new("Relative or Close Associate (RCA)", "Cousin")] };
+        var input = new CaseInput(Subject(), [new CandidateRow("張文華", "1", null, isRca, Flags(pep: isRca ? FlagValue.Yes : FlagValue.No))],
+            new Dictionary<string, SourceProfile> { ["1"] = p }, new Dictionary<string, IReadOnlyList<NewsItem>>(), []);
+        Assert.Contains(expected, ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, TestDates.AsOf)).Hits[0].Summary.ExternalData, StringComparison.Ordinal);
+    }
+
+    // A stage the second look confirmed is its basis and also a reason code: the summary names it once.
+    [Fact]
+    public void the_summary_names_a_reason_code_that_is_the_stage_basis_once()
+    {
+        var input = new CaseInput(Subject(), [new CandidateRow("張文華", "1", null, false, null)],
+            new Dictionary<string, SourceProfile> { ["1"] = Profile("Adverse Media") }, new Dictionary<string, IReadOnlyList<NewsItem>>(), []);
+        var a = CaseAnalyzer.Analyze(input, TestDates.AsOf);
+        var confirmed = Condition(ListType.AdverseMedia, stage: LegalStage.Convicted, codes: [StageVote.ReadersDisagree, StageBasis.SecondLookConfirmed]) with
+        {
+            LegalStageBasis = StageBasis.SecondLookConfirmed,
+        };
+        var text = ExplanationBuilder.Build(input, a with { Hits = [a.Hits[0] with { Conditions = [confirmed] }] }).Hits[0].Summary.ExternalData;
+        Assert.Contains("判定為 ADVERSE_MEDIA（法律階段 CONVICTED（依據：第二次判讀確認（STAGE_SECOND_LOOK_CONFIRMED））；法律階段讀取者不一致（STAGE_READERS_DISAGREE））；",
+            text, StringComparison.Ordinal);
+    }
 
     // ① counts an UNKNOWN only for an unmapped category with no PEP flag NO.
 

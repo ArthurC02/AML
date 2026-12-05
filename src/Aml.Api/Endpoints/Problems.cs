@@ -1,58 +1,37 @@
-using Aml.Core.Codes;
+using Aml.Hosting;
 using Aml.Infra.Txt;
 using Aml.Services;
 using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace Aml.Api.Endpoints;
 
-/// <summary>RFC 9457 problem responses; every problem has a detail, errors[] (what is wrong where) and fix (what to send instead).</summary>
+/// <summary>RFC 9457 problem responses (the shared part in <see cref="ProblemResponses"/>); every problem has a detail, errors[] (what is wrong where) and fix (what to send instead).</summary>
 internal static class Problems
 {
-    public const string InvalidRequest = "INVALID_REQUEST";
+    public const string InvalidRequest = ProblemResponses.InvalidRequest;
     public const string UnsupportedFile = "UNSUPPORTED_FILE";
     public const string InputIncomplete = "INPUT_INCOMPLETE";
     public const string InputUnreadable = "INPUT_UNREADABLE";
-    public const string NotFound = "NOT_FOUND";
-    public const string HttpError = "HTTP_ERROR";
-    public const string InternalError = "INTERNAL_ERROR";
     public const string PageNotReady = "PAGE_NOT_READY";
     public const string PageUnusable = "PAGE_UNUSABLE";
     public const string ListChangingCode = "LIST_CHANGING";
+    public const string PlatformUnavailableCode = "PLATFORM_UNAVAILABLE";
 
     /// <summary>LIST_CHANGING (503, Retry-After set by the caller): the list database changed on every read of the list search.</summary>
     public static ProblemHttpResult ListChanging() =>
         Of(StatusCodes.Status503ServiceUnavailable, ListChangingCode, "The list database is being imported and changed on every read of the list search.",
             "Send the same request again after the seconds in Retry-After; the request need not change.", new { problem = ListChangingCode });
 
-    public static string Type(string code) => $"/api/codes/{code}";
+    /// <summary>PLATFORM_UNAVAILABLE (503): the public-data platform, which reads the attached news and keeps the received pages, could not be reached in time.</summary>
+    public static ProblemHttpResult PlatformUnavailable() =>
+        Of(StatusCodes.Status503ServiceUnavailable, PlatformUnavailableCode,
+            "The public-data platform that reads the attached news and keeps the received pages could not be reached or did not answer in time; this host analysed and queued nothing.",
+            "Send the same request again later; the request need not change.", new { problem = PlatformUnavailableCode });
 
-    public static string CodeOf(int status) => status switch
-    {
-        StatusCodes.Status400BadRequest => InvalidRequest,
-        StatusCodes.Status404NotFound => NotFound,
-        >= 500 => InternalError,
-        _ => HttpError,
-    };
-
-    public static string Title(string code) => CodeCatalog.All[code].Name;
-
-    public static string Fix(int status) => status switch
-    {
-        StatusCodes.Status400BadRequest => "Send the parameters and body the operation declares in /openapi/v1.json, with values of the declared types.",
-        StatusCodes.Status404NotFound => "Check the route in /openapi/v1.json and the id, taken unchanged from the response that created or listed the resource.",
-        StatusCodes.Status408RequestTimeout => "Send the whole request body without pausing; the server stops waiting for a body that arrives too slowly.",
-        StatusCodes.Status429TooManyRequests => "Retry after the seconds in Retry-After: the server builds only a few workbooks at a time (Api:WorkbookConcurrency, Api:WorkbookQueue).",
-        StatusCodes.Status413PayloadTooLarge => "Send fewer or smaller files per request: the request body is over the server's limit (Api:MaxRequestBytes).",
-        >= 500 => "Retry later; if it persists, report the traceId of this response.",
-        _ => "Use the method and content type the operation declares in /openapi/v1.json.",
-    };
-
-    public static ProblemHttpResult Of(string code, string detail, string fix, params object[] errors) =>
-        Of(StatusCodes.Status400BadRequest, code, detail, fix, errors);
+    public static ProblemHttpResult Of(string code, string detail, string fix, params object[] errors) => ProblemResponses.Of(code, detail, fix, errors);
 
     public static ProblemHttpResult Of(int status, string code, string detail, string fix, params object[] errors) =>
-        TypedResults.Problem(detail, type: Type(code), title: Title(code), statusCode: status,
-            extensions: new Dictionary<string, object?> { ["errors"] = errors, ["fix"] = fix });
+        ProblemResponses.Of(status, code, detail, fix, errors);
 
     /// <summary>PAGE_UNUSABLE (400) when a named page is unknown, REFUSED or FAILED; else PAGE_NOT_READY (409) when one is PENDING; null when every page is READ.</summary>
     public static ProblemHttpResult? Pages(Aml.Services.PinnedPages pinned) =>

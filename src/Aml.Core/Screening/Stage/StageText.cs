@@ -1,3 +1,5 @@
+using Aml.Core.Shared;
+
 namespace Aml.Core.Screening.Stage;
 
 /// <summary>
@@ -9,7 +11,7 @@ public static class StageText
 {
     // ---- Cutting text ----
 
-    internal static readonly char[] SentenceEnds = ['。', '！', '？', '\n', '；'], ClauseEnds = ['，', ','];
+    internal static readonly char[] SentenceEnds = TextCharacters.CjkSentenceOrLineEnds.ToCharArray(), ClauseEnds = ['，', ','];
 
     // The (start, length) of each piece of text[from..from+length] between separators, as string.Split cuts it.
     internal static IEnumerable<(int Start, int Length)> Spans(string text, int from, int length, char[] separators)
@@ -29,10 +31,7 @@ public static class StageText
 
     // ---- Characters ----
 
-    internal static string Compact(string s) => string.Concat(s.Where(c => !char.IsWhiteSpace(c)));
-
-    // Full-width letters and digits are read as half-width ones: a name may be written either way (Ａ０５, A05).
-    internal static string HalfWidth(string s) => string.Concat(s.Select(c => c is (>= 'Ａ' and <= 'Ｚ') or (>= 'ａ' and <= 'ｚ') or (>= '０' and <= '９') ? (char)(c - 0xFEE0) : c));
+    internal static string Compact(string s) => TextSpacing.RemoveWhiteSpace(s);
 
     // ---- Words ----
 

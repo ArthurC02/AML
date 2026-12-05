@@ -1,15 +1,29 @@
 using Aml.Core.Screening.Stage;
 using Aml.Infra.Models;
 using Aml.Services;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
-namespace Aml.Api;
+namespace Aml.Hosting;
 
 /// <summary>The stage models under StageModels (watchlist-and-adverse-information.md#three-readers): the classifier, the
-/// language model through Ollama, and the second look after the vote.</summary>
-internal static class StageModelsConfiguration
+/// language model through Ollama, and the second look after the vote; and the observers that log a missing answer. Both
+/// hosts compose them alike: the bank host for a Case's readings and a received page in the one-application mode, the
+/// platform for <c>readText</c> and the pages of <c>readUrl</c>.</summary>
+public static class StageModelsConfiguration
 {
     public static void AddStageModels(this IServiceCollection services, IConfiguration configuration, BatchOptions batchOptions)
     {
+        // Each reader of an analysis logs a missing answer (its name, the kind of failure, the time), never the text it was given.
+        services.AddSingleton<StageReaderObserver>(sp =>
+        {
+            var (logger, clock) = (sp.GetRequiredService<ILogger<LoggingStageReader>>(), sp.GetRequiredService<TimeProvider>());
+            return reader => new LoggingStageReader(reader, logger, clock);
+        });
+        // The same for each call read ahead. Both observers are taken by InProcessNewsStageReadings (a Case's readings) and PageService.
+        services.AddSingleton<StageCallObserver>(sp => LoggingStageReader.ObserveCalls(sp.GetRequiredService<ILogger<LoggingStageReader>>(), sp.GetRequiredService<TimeProvider>()));
+
         var stageModels = configuration.GetSection("StageModels");
         if (stageModels["ClassifierDirectory"] is { Length: > 0 } classifierDirectory)
             services.AddSingleton<IStageReader>(new OnnxStageClassifier(classifierDirectory));
@@ -26,7 +40,7 @@ internal static class StageModelsConfiguration
         var llmModel = stageModels["LlmModel"] is { Length: > 0 } tag ? tag : throw new InvalidOperationException("StageModels:LlmUrl needs StageModels:LlmModel.");
         var http = new HttpClient { BaseAddress = new Uri(llmUrl), Timeout = llmTimeout };
         var llm = new OllamaStageReader(http, llmModel);
-        // A Case's and a received page's calls are awaited before their pure reading (CaseService, PageService).
+        // A Case's and a received page's calls are awaited before their pure reading (InProcessNewsStageReadings, PageService).
         OllamaSecondLookReader? followUp = null;
         if (stageModels.GetValue<bool?>("SecondLook") != false && stageModels["ClassifierDirectory"] is { Length: > 0 }
             && stageModels["EmbeddingDirectory"] is { Length: > 0 } embeddingDirectory)

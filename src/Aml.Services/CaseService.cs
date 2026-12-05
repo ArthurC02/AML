@@ -6,24 +6,31 @@ using Aml.Core.NameStatistics;
 using Aml.Core.Ports;
 using Aml.Core.Identity;
 using Aml.Core.PublicText;
+using Aml.Core.Screening;
 using Aml.Core.Screening.Stage;
 
 namespace Aml.Services;
 
-/// <summary>Sole writer of Case state. Awaits the language model's answers, then runs AnalyzeCase synchronously.</summary>
+/// <summary>Sole writer of Case state. Awaits the stage readings of the attached news (<see cref="INewsStageReadings"/>),
+/// then runs AnalyzeCase synchronously.</summary>
 /// <remarks>ponytail: POST /api/cases analyzes inline; high-volume callers use POST /api/batches.</remarks>
+/// <param name="stageReaders">The stage readers of the in-process readings (<see cref="InProcessNewsStageReadings"/>)
+/// when <paramref name="stageReadings"/> is null; otherwise not used, nor are the two observers.</param>
 /// <param name="observeStageReader">Wraps each stage reader of one analysis (after its budget is taken), so the host can log
 /// a missing answer; it must return what the reader returns or rethrow what it throws.</param>
 /// <param name="observeStageCall">The same for each awaited call of a reader read ahead (<see cref="BudgetedStageReader.ReadAheadSessionAsync"/>),
 /// given the reader's name and the call; that reader is then not wrapped by <paramref name="observeStageReader"/>.</param>
 /// <param name="nameFrequency">The countries with name statistics and their configured numbers (NameFrequency:*); the defaults when null.</param>
 /// <param name="matchWeight">The match weight's parameter set (Identity:FellegiSunterParameters); the default set when null.</param>
+/// <param name="stageReadings">Where the stage readings come from; the in-process readings of <paramref name="stageReaders"/> when null.</param>
 public sealed class CaseService(ICaseStore store, TimeProvider clock, IListStore? lists = null, ProfileExportText? exportText = null,
     INewsModel? newsModel = null, IEnumerable<IStageReader>? stageReaders = null, StageReaderObserver? observeStageReader = null,
     StageCallObserver? observeStageCall = null, NameFrequencyPolicy? nameFrequency = null,
-    FellegiSunterParameters? matchWeight = null)
+    FellegiSunterParameters? matchWeight = null, INewsStageReadings? stageReadings = null)
 {
-    private readonly IStageReader[] stageModels = [.. stageReaders ?? []];
+    private readonly INewsStageReadings readings = stageReadings ?? new InProcessNewsStageReadings(stageReaders ?? [], clock, observeStageReader, observeStageCall);
+
+    private static readonly IReadOnlyDictionary<string, NewsStageReading> NoReadings = new Dictionary<string, NewsStageReading>();
 
     public const int MaxRevisionAttempts = 3;
 
@@ -57,6 +64,15 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, IListStore
         var existing = await store.GetAsync(caseId, ct).ConfigureAwait(false);
         return existing is null ? null : await AnalyzeAsync(existing, input, files, beforeWrite, writeIfStageAnswerMissing, ct).ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// A re-analysis of input read no earlier than <paramref name="basis"/> (a queued REANALYZE_CASE). Its revision is
+    /// <paramref name="basis"/>'s current one + 1: when another analysis took that number, its input may be newer, so nothing
+    /// is written and <see cref="CaseInputSupersededException"/> is thrown instead of retrying on the older input.
+    /// </summary>
+    public Task<CaseRecord> ReanalyzeOnAsync(CaseRecord basis, CaseInput input, CancellationToken ct,
+        IReadOnlyDictionary<string, string>? files = null, Func<Task>? beforeWrite = null, bool writeIfStageAnswerMissing = true) =>
+        AnalyzeAsync(basis, input, files, beforeWrite, writeIfStageAnswerMissing, ct, supersededOnConflict: true);
 
     public Task<CaseRecord?> GetAsync(string caseId, CancellationToken ct) => store.GetAsync(caseId, ct);
 
@@ -96,46 +112,52 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, IListStore
 
     private async Task<IReadOnlyList<ProfileUse>> ProfileUsesAsync(CaseInput input, IReadOnlyDictionary<string, string>? files, CancellationToken ct)
     {
-        var uses = new List<ProfileUse>();
-        foreach (var id in input.Profiles.Keys.Order(StringComparer.Ordinal))
+        var hashes = input.Profiles.Keys.Order(StringComparer.Ordinal).Select(id =>
         {
             var content = files?.FirstOrDefault(f => ProfileFiles.IdOf(f.Key) == id).Value;
-            var hash = content is null ? null : ProfileFiles.Hash(content, exportText);
-            var listVersionWithSameContent = hash is null || lists is null ? null
-                : (await lists.HistoryAsync(id, ct).ConfigureAwait(false)).LastOrDefault(v => v.ContentHash == hash);
-            uses.Add(listVersionWithSameContent is null
-                ? new ProfileUse(id, AnalysisLineage.CaseFiles, null, hash)
-                : new ProfileUse(id, AnalysisLineage.ListDatabase, listVersionWithSameContent.Version, hash));
-        }
-        return uses;
+            return (Id: id, Hash: content is null ? null : ProfileFiles.Hash(content, exportText));
+        }).ToList();
+        var withFiles = hashes.Where(h => h.Hash is not null).Select(h => h.Id).ToList();
+        // One query for the whole Case: the latest list version holding each content, without the texts.
+        var listVersions = lists is null || withFiles.Count == 0 ? []
+            : (await lists.ContentVersionsAsync(withFiles, ct).ConfigureAwait(false)).ToDictionary(v => (v.ProfileId, v.ContentHash), v => v.Version);
+        return hashes.Select(h => h.Hash is not null && listVersions.TryGetValue((h.Id, h.Hash), out var version)
+            ? new ProfileUse(h.Id, AnalysisLineage.ListDatabase, version, h.Hash)
+            : new ProfileUse(h.Id, AnalysisLineage.CaseFiles, null, h.Hash)).ToList();
     }
 
     private async Task<CaseRecord> AnalyzeAsync(CaseRecord current, CaseInput input, IReadOnlyDictionary<string, string>? files, Func<Task>? beforeWrite,
-        bool writeIfStageAnswerMissing, CancellationToken ct, bool yieldToConcurrentFirstRevision = false)
+        bool writeIfStageAnswerMissing, CancellationToken ct, bool yieldToConcurrentFirstRevision = false, bool supersededOnConflict = false)
     {
         using var activity = AmlTelemetry.Source.StartActivity("AnalyzeCase");
         activity?.SetTag("aml.case_id", current.CaseId);
         var started = Stopwatch.GetTimestamp();
         // The service's clock, not the machine's: a re-analysis on a given day reads the same, and tests can fix the day.
         var asOf = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
-        // Without attached news no model is asked.
-        var asksModels = input.NewsByProfileId.Values.Any(n => n.Count > 0);
-        // While the language model's answers are awaited, reading the recording pass's news on the pool fills the memo
-        // for the digests used by the real explanation.
-        var model = NewsModelMemo.ForReading(newsModel, stageModels, asksModels);
+        // Without a request (no attached news an ADVERSE_MEDIA condition reads) nothing is asked.
+        var requests = CaseAnalyzer.StageReadingRequests(input);
+        // One memo per analysis whenever a news model is configured: the explanation's repeated questions on one text, the
+        // warm-up and a retried write each meet the answer computed once (a model's exception included, at the same call).
+        var memo = newsModel is null ? null : new NewsModelMemo(newsModel);
+        INewsModel? model = memo;
         Task? warmUp = null;
         using var stopWarmUp = new CancellationTokenSource();
         var explained = false;
         CaseAnalysis analysis;
         try
         {
-            var readers = await StageReadAhead.ReadersAsync(stageModels, asksModels, r =>
+            IReadOnlyDictionary<string, NewsStageReading> made = NoReadings;
+            if (requests.Count > 0)
             {
-                var recorded = CaseAnalyzer.Analyze(input, asOf: asOf, stageReaders: r, nameFrequency: nameFrequency, matchWeight: matchWeight);
-                if (model is NewsModelMemo memo)
-                    warmUp = Task.Run(() => { _ = CaseNews.Digests(input, recorded, memo.Until(stopWarmUp.Token), asOf); }, CancellationToken.None);
-            }, clock, observeStageReader, observeStageCall, ct).ConfigureAwait(false);
-            analysis = CaseAnalyzer.Analyze(input, asOf: asOf, stageReaders: readers, nameFrequency: nameFrequency, matchWeight: matchWeight);
+                var pending = readings.ReadAsync(requests, ct);
+                // While the readings are awaited (a reader read ahead, the platform), the news models read the hits' news
+                // on the pool into a memo for the digests of the real explanation. The hits' Profiles follow from the input
+                // alone (a digest does not depend on the decision), so no analysis runs for them.
+                if (memo is not null && !pending.IsCompleted)
+                    warmUp = Task.Run(() => { _ = CaseNews.Digests(input, CaseAnalyzer.HitProfiles(input), memo.Until(stopWarmUp.Token), asOf); }, CancellationToken.None);
+                made = await pending.ConfigureAwait(false);
+            }
+            analysis = CaseAnalyzer.Analyze(input, asOf, made, nameFrequency, matchWeight);
             if (!writeIfStageAnswerMissing && CaseLifecycle.StageAnswerMissing(analysis)) throw new StageAnswerMissingException();
             explained = true;
         }
@@ -180,6 +202,8 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, IListStore
                     UpdatedAt = record.CreatedAt,
                 };
             }
+            if (supersededOnConflict)
+                throw new CaseInputSupersededException($"Case {current.CaseId}: revision {revision} was written by another analysis; this re-analysis's input may be older and was not written");
             if (attempt == MaxRevisionAttempts)
                 throw new InvalidOperationException($"Case {current.CaseId}: revision {revision} was taken by another analysis {attempt} times");
             current = await store.GetAsync(current.CaseId, ct).ConfigureAwait(false) ?? throw new InvalidOperationException($"Case {current.CaseId} not found");
@@ -191,6 +215,17 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, IListStore
         current.EffectiveRevision is { } effective
             ? RevisionChanges.Compare(await SnapshotAsync(current.CaseId, effective, ct).ConfigureAwait(false), RevisionChanges.Snapshot(analysis))
             : null;
+}
+
+/// <summary>A re-analysis not written because another analysis took its revision number first and may hold newer input;
+/// the REANALYZE_CASE job is deferred (INPUT_SUPERSEDED, its attempt given back) and runs again on the latest input.</summary>
+public sealed class CaseInputSupersededException : Exception
+{
+    public CaseInputSupersededException() : base("Another analysis took this re-analysis's revision; its input may be older and was not written") { }
+
+    public CaseInputSupersededException(string message) : base(message) { }
+
+    public CaseInputSupersededException(string message, Exception inner) : base(message, inner) { }
 }
 
 /// <summary>An analysis held back unwritten because a configured stage model's answer is missing (STAGE_READER_NO_ANSWER);

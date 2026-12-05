@@ -86,7 +86,7 @@ public static partial class HardConflictGate
 
     /// <summary>
     /// The first rule that fires: death before birth, impossible age, the DOB conflict, impossible role, and the values the
-    /// text <paramref name="news"/> states next to the name, as compared in <paramref name="evidence"/> (<see cref="StatedConflict"/>);
+    /// items of <paramref name="news"/> state next to the name (their stated readings), as compared in <paramref name="evidence"/> (<see cref="StatedConflict"/>);
     /// then opposite genders (<see cref="GenderConflict"/>) and materially different national IDs.
     /// The last two rules do not need a customer DOB.
     /// </summary>
@@ -98,10 +98,11 @@ public static partial class HardConflictGate
     /// stated values read across every news item of the Profile.
     /// </summary>
     internal static string? Check(ScreenedSubject s, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence>? evidence, IReadOnlyList<NewsItem> news) =>
-        Check(s, p, evidence, news, NewsStatedCheck.ReadStated(p, news), CompareNationalIds(s, p));
+        Check(s, p, evidence, news, PairTexts.Of(PairTexts.ReadNews(p, news)), CompareNationalIds(s, p));
 
+    /// <param name="texts">The pair's news readings, in the order of <paramref name="news"/> (<see cref="PairTexts"/>); its notes are not read here.</param>
     internal static string? Check(ScreenedSubject s, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence>? evidence, IReadOnlyList<NewsItem> news,
-        IReadOnlyList<IReadOnlyList<NewsIdentifier>> stated, NationalIds ids, DateOnly? asOf = null)
+        PairTexts texts, NationalIds ids, DateOnly? asOf = null)
     {
         var idConflict = ids.Conflict ? ReasonCodes.NationalIdConflict : null;
         if (s.DateOfBirth is not { } dob) return GenderConflict(s, p) ?? idConflict;
@@ -111,7 +112,7 @@ public static partial class HardConflictGate
         var role = RoleConflict(dob, p);
         if (role == ReasonCodes.ImpossibleAgeAtReportedEvent) return role;
         return EvidenceBuilder.DateOfBirthEvidence(s, p) is { Direction: Direction.Conflict, Detail: { } dobConflict } ? dobConflict
-            : role ?? StatedConflict(s, dob, p, evidence, news, stated, asOf) ?? GenderConflict(s, p)
+            : role ?? StatedConflict(s, dob, p, evidence, news, texts, asOf) ?? GenderConflict(s, p)
             ?? idConflict;
     }
 
@@ -152,7 +153,7 @@ public static partial class HardConflictGate
     internal static NotesEvents.Event? StatedBirthInNotes(ScreenedSubject s, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence> evidence,
         IReadOnlyList<NewsItem> news, PairTexts texts, DateOnly? asOf) =>
         // A pair a gate rule speaks on (validated or pending) carries that rule's code alone.
-        NotesBirthFacts(s, p, evidence, texts) is { } born && Check(s, p, evidence, news, texts.Stated, CompareNationalIds(s, p), asOf) is null ? born : null;
+        NotesBirthFacts(s, p, evidence, texts) is { } born && Check(s, p, evidence, news, texts, CompareNationalIds(s, p), asOf) is null ? born : null;
 
     /// <summary>The facts of <see cref="StatedBirthInNotes"/> but the gate's own check, for a caller that has run the gate and found no rule.</summary>
     internal static NotesEvents.Event? NotesBirthFacts(ScreenedSubject s, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence> evidence, PairTexts texts)
@@ -190,11 +191,13 @@ public static partial class HardConflictGate
     /// DOB_CALENDAR_YEAR_PATTERN; the news may be about someone else), or when HIGH or UNIQUE
     /// support agrees (a document outranks the text). The far value must also be read next to a full name form
     /// (<see cref="StatedAges.IsFullForm"/>): a short alias may stand inside another person's name; what such an alias
-    /// reads still blocks, but never concludes. Across several news items the same holds of all their values together: a
-    /// compatible age or a near birth date in any item keeps the pair open.
+    /// reads still blocks, but never concludes; so does an age or a birth date next to a mention that is not whole, and any
+    /// value of a Profile with more name forms than the readers search. Every age read in
+    /// every item counts together, in any order: a compatible age or a near birth date anywhere keeps the pair open
+    /// (<see cref="StatedAgeCheck.Concludes"/>).
     /// </summary>
     private static string? StatedConflict(ScreenedSubject s, PartialDate dob, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence>? evidence, IReadOnlyList<NewsItem> news,
-        IReadOnlyList<IReadOnlyList<NewsIdentifier>> stated, DateOnly? asOf)
+        PairTexts texts, DateOnly? asOf)
     {
         // An agreeing document (or any HIGH support) outranks what a text states next to a name, as in stage 3 row 2.
         if (evidence is null || p.DatesOfBirth.Count > 0 || HasStrongSupport(evidence)) return null;
@@ -202,12 +205,15 @@ public static partial class HardConflictGate
             .OfType<Evidence>().Where(v => v.Status is not (ComparisonStatus.Uncertain or ComparisonStatus.SubjectMissing)).ToList();
         bool FarDates(List<PartialDate> dates) => dates.Count > 0 && dates.TrueForAll(d => dob.IsMoreThanYearsApart(d, EvidenceBuilder.DobToleranceYears));
         // A news birth date is a CONFLICT whenever none agrees; it closes only when every one is more than two years off.
-        bool Far(Evidence v) => v.Status == ComparisonStatus.Conflict && (v.Group != EvidenceGroup.StatedBirthDate || FarDates(NewsStatedCheck.StatedBirthDates(stated)));
+        bool Far(Evidence v) => v.Status == ComparisonStatus.Conflict && (v.Group != EvidenceGroup.StatedBirthDate || FarDates(NewsStatedCheck.StatedBirthDates(texts.Stated)));
         if (compared.Count == 0 || !compared.All(Far)) return null;
+        // A reader that stopped at a bound (a name form or an occurrence left unsearched) may have missed a compatible value.
+        if (!StatedAges.SearchesEveryName(p.Names) || !texts.News.All(r => r.ReadsCompletely)) return null;
 
-        var age = StatedAgeCheck.Check(s, p, news, fullFormsOnly: true);
-        if (age?.Status == ComparisonStatus.Exact) return null; // compatible, read next to a full form
-        return age?.Status == ComparisonStatus.Conflict || FarDates(NewsStatedCheck.StatedBirthDates(p, news, fullFormsOnly: true, asOf: asOf))
+        // Every age read, in any order: a compatible one anywhere keeps the pair open; only a certain far age or birth date
+        // (next to a whole mention of a full form) closes it.
+        if (StatedAgeCheck.HoldsOpen(s, news, texts.News)) return null;
+        return StatedAgeCheck.Concludes(s, p, news, texts.News) || FarDates(NewsStatedCheck.FullFormBirthDates(texts.News, asOf))
             ? ReasonCodes.StatedDobConflict : null;
     }
 

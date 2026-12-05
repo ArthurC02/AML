@@ -14,8 +14,9 @@ public static partial class NewsDigests
     // Linear in the text: each sentence's and clause's slots are read once, each trigger finds its actor by a binary search
     // over the mentions (sorted by place), and at most MaxTriggers keywords are looked at in all.
     /// <param name="latestYear">The latest year a written date may have (see <see cref="ResolveDate"/>).</param>
+    /// <param name="at">Filled with the place of each event's quote in the text, in the order of the events.</param>
     private static List<NewsEvent> Events(string text, string blanked, List<Mention> mentions, Dictionary<string, string> shownAs, PartialDate? published,
-        int? latestYear)
+        int? latestYear, List<int> at)
     {
         var events = new List<NewsEvent>();
         var triggers = 0;
@@ -64,6 +65,7 @@ public static partial class NewsDigests
                         type is NewsEventType.Conviction or NewsEventType.Acquittal or NewsEventType.NonIndictment
                             && certainty == NewsCertainty.Stated && sentenceSlots.Final,
                         Quote(sentence)));
+                    at.Add(s + (sentence.Length - sentence.TrimStart().Length)); // where the quote starts: Quote trims the sentence
                     if (events.Count == MaxEvents) return events;
                 }
             }
@@ -217,7 +219,7 @@ public static partial class NewsDigests
         {
             var date = DatePattern().Matches(text).Take(MaxDates).FirstOrDefault(m => !IsTerm(text, m))?.Value;
             // 求處有期徒刑10年 is the prosecutor's request, not the sentence.
-            var sentenced = RequestedPenaltyPattern().Replace(text, m => new string('　', m.Length));
+            var sentenced = RequestedPenaltyPattern().Replace(text, m => TextSpacing.Blank(m.Length));
             var penalties = PenaltyPattern().Matches(sentenced).Take(5).Select(Years).Distinct(StringComparer.Ordinal).ToList();
             var offences = withOffences ? NewsDigests.Offences(text) : [];
             return new(date, ResolveDate(date, published, latestYear), Value(AgencyPattern().Match(text)), Value(AmountPattern().Match(text)),
@@ -231,7 +233,7 @@ public static partial class NewsDigests
         private static bool IsTerm(string text, Match m)
         {
             var before = text.AsSpan(0, m.Index);
-            if (before.Length >= 2 && before[^1] == '年' && (char.IsAsciiDigit(before[^2]) || before[^2] is >= '０' and <= '９')) return true;
+            if (before.Length >= 2 && before[^1] == '年' && char.IsAsciiDigit(before[^2])) return true; // the text is read folded: no full-width digit
             foreach (var word in TermWords)
                 if (before.EndsWith(word, StringComparison.Ordinal)) return true;
             return false;
@@ -268,13 +270,13 @@ public static partial class NewsDigests
     internal static string WithoutInnocentCompounds(string text)
     {
         foreach (var phrase in InnocentCompounds)
-            if (text.Contains(phrase, StringComparison.Ordinal)) text = text.Replace(phrase, new string('　', phrase.Length), StringComparison.Ordinal);
+            if (text.Contains(phrase, StringComparison.Ordinal)) text = text.Replace(phrase, TextSpacing.Blank(phrase.Length), StringComparison.Ordinal);
         return text;
     }
 
     // Offence words and the risk category each falls in: the FATF designated categories of offences and the predicate
     // offences of 洗錢防制法第 3 條, as RISK_CATEGORY codes; null for an offence that is no predicate by itself. Article 22 ②
-    // reads its predicate offences from the same table (PredicateOffences), so a digest event and the relevance agree.
+    // reads its predicate offences from the same table (AmlRelevanceStated), so a digest event and the relevance agree.
     internal static readonly (string Word, string? Category)[] OffenceWords = new (string, string?)[]
     {
         ("違反證券交易法", "MARKET_ABUSE"), ("違反期貨交易法", "MARKET_ABUSE"), ("操縱股價", "MARKET_ABUSE"), ("內線交易", "MARKET_ABUSE"), ("炒股", "MARKET_ABUSE"),
@@ -307,7 +309,7 @@ public static partial class NewsDigests
     private static PartialDate? ResolveDate(string? raw, PartialDate? published, int? latestYear)
     {
         if (raw is null) return null;
-        var t = CjkText.HalfWidth(raw).Replace('（', '(').Replace('）', ')');
+        var t = raw.Replace('（', '(').Replace('）', ')'); // the text is read folded: its digits are ASCII
         if (AbsoluteDate().Match(t) is { Success: true } a)
         {
             var year = Number(a.Groups["y"]);
@@ -360,13 +362,14 @@ public static partial class NewsDigests
             : day >= 1 && day <= DateTime.DaysInMonth(year, month) ? new PartialDate(year, month, day) : null;
     }
 
-    [GeneratedRegex(@"^(?<roc>民國)?(?<y>\d{2,4})年(?<m>\d{1,2})月(?:(?<d>\d{1,2})日)?$")]
+    // [0-9], not \d: the date is read half-width, and \d also takes digits of other scripts, which int.Parse refuses.
+    [GeneratedRegex(@"^(?<roc>民國)?(?<y>[0-9]{2,4})年(?<m>[0-9]{1,2})月(?:(?<d>[0-9]{1,2})日)?$")]
     private static partial Regex AbsoluteDate();
 
-    [GeneratedRegex(@"^(?:(?<rel>去|今)年)?(?<m>\d{1,2})月(?:(?<d>\d{1,2})日)?$")]
+    [GeneratedRegex(@"^(?:(?<rel>去|今)年)?(?<m>[0-9]{1,2})月(?:(?<d>[0-9]{1,2})日)?$")]
     private static partial Regex MonthDay();
 
-    [GeneratedRegex(@"^(?:[昨今前]\()?(?<d>\d{1,2})\)?日$")]
+    [GeneratedRegex(@"^(?:[昨今前]\()?(?<d>[0-9]{1,2})\)?日$")]
     private static partial Regex DayOfMonth();
 
     private static string Quote(string sentence)

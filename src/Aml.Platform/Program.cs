@@ -22,6 +22,8 @@ builder.Services.AddSingleton<INewsStageReadings, InProcessNewsStageReadings>();
 // The received pages (readUrl, getDocument): public data, kept in the platform's own SQLite file (Database:ConnectionString).
 // It has the bank's schema, but only its page and job tables are ever written: no Case, list or customer reaches it.
 builder.Services.AddDatabase(builder.Configuration, "aml-platform.db");
+// The news model (NewsModels:Directory) reads the digests readText answers and the received pages; the bank host in the
+// platform mode composes none.
 builder.Services.AddNewsModel(builder.Configuration);
 builder.Services.AddPageReading();
 builder.Services.AddJobWorker(batchOptions);

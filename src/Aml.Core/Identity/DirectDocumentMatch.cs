@@ -25,8 +25,11 @@ internal static class DirectDocumentMatch
     /// </summary>
     internal static bool Holds(SourceProfile profile, IReadOnlyDictionary<EvidenceGroup, Evidence> evidence,
         string? hardConflict, IReadOnlyList<string> reasonCodes) =>
-        evidence.GetValueOrDefault(EvidenceGroup.Document) is { Direction: Direction.Support, Strength: Strength.Unique }
-        && NameHolds(evidence) && NothingAgainst(profile, evidence, hardConflict, reasonCodes);
+        DocumentAgrees(evidence) && NameHolds(evidence) && NothingAgainst(profile, evidence, hardConflict, reasonCodes);
+
+    /// <summary>The DOCUMENT evidence is UNIQUE support: the same number, type and country on both sides.</summary>
+    internal static bool DocumentAgrees(IReadOnlyDictionary<EvidenceGroup, Evidence> evidence) =>
+        evidence.GetValueOrDefault(EvidenceGroup.Document) is { Direction: Direction.Support, Strength: Strength.Unique };
 
     /// <summary>The strong counter-evidence codes on the reason codes or the evidence details, each once.</summary>
     internal static List<string> Against(IReadOnlyDictionary<EvidenceGroup, Evidence> evidence, IEnumerable<string> reasonCodes) =>

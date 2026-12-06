@@ -35,19 +35,21 @@ public sealed class StageReadingsPortTests : ServiceTestBase
         }
     }
 
-    private sealed class Port(Func<IReadOnlyList<NewsStageRequest>, CancellationToken, Task<IReadOnlyDictionary<string, NewsStageReading>>> read) : INewsStageReadings
+    private sealed class Port(Func<IReadOnlyList<NewsStageRequest>, CancellationToken, Task<IReadOnlyDictionary<string, NewsReading>>> read) : INewsStageReadings
     {
         public int Calls { get; private set; }
 
-        public Task<IReadOnlyDictionary<string, NewsStageReading>> ReadAsync(IReadOnlyList<NewsStageRequest> requests, CancellationToken ct)
+        public Task<IReadOnlyDictionary<string, NewsReading>> ReadAsync(IReadOnlyList<NewsStageRequest> requests, DateOnly asOf, CancellationToken ct)
         {
             Calls++;
             return read(requests, ct);
         }
     }
 
-    private static Port Prepared(params IStageReader[] readers) => new((requests, _) => Task.FromResult<IReadOnlyDictionary<string, NewsStageReading>>(
-        requests.ToDictionary(r => r.Key, r => NewsStageReading.Read(r.Texts, r.Names, readers)!)));
+    private static Port Prepared(params IStageReader[] readers) => new((requests, _) => Task.FromResult<IReadOnlyDictionary<string, NewsReading>>(
+        requests.ToDictionary(r => r.Key, r => new NewsReading(NewsStageReading.Read(r.Texts, r.Names, readers)!))));
+
+    private static Dictionary<string, NewsStageReading> Stages(IReadOnlyDictionary<string, NewsReading> readings) => readings.ToDictionary(r => r.Key, r => r.Value.Stage!);
 
     private CaseService Service(INewsStageReadings port, IStageReader? reader = null, INewsModel? newsModel = null) =>
         new(_cases, new ManualTimeProvider(T0), newsModel: newsModel, stageReaders: reader is null ? null : [reader], stageReadings: port);
@@ -62,7 +64,7 @@ public sealed class StageReadingsPortTests : ServiceTestBase
 
         await Service(port, configured).CreateAsync("s-port", "e-port", input, ct, caseId: "c-port");
 
-        var expected = CaseAnalyzer.Analyze(input, AsOf, await port.ReadAsync(CaseAnalyzer.StageReadingRequests(input), ct));
+        var expected = CaseAnalyzer.Analyze(input, AsOf, Stages(await port.ReadAsync(CaseAnalyzer.StageReadingRequests(input), AsOf, ct)));
         var stored = (await _cases.GetAnalysisAsync("c-port", 1, ct))!.Result;
         Assert.Equal(JsonSerializer.Serialize(expected, CaseJson.Options), JsonSerializer.Serialize(stored, CaseJson.Options));
         Assert.Equal((0, 2), (configured.Calls, port.Calls));
@@ -194,7 +196,7 @@ public sealed class StageReadingsPortTests : ServiceTestBase
         });
         // The platform's answer, completed by the test: without RunContinuationsAsynchronously, the service's await of it
         // resumes on the test's thread and runs until its next wait.
-        var answer = new TaskCompletionSource<IReadOnlyDictionary<string, NewsStageReading>>();
+        var answer = new TaskCompletionSource<IReadOnlyDictionary<string, NewsReading>>();
         var port = new Port((_, _) => answer.Task);
 
         var create = Service(port, newsModel: model).CreateAsync("s-cancel", "e-cancel", Input(), cts.Token, caseId: "c-cancel");

@@ -23,8 +23,25 @@ internal static class DirectNameBirthMatch
         internal static SuppliedBirth Of(ScreenedSubject s, SourceProfile p) => new(s.DateOfBirth, p.DatesOfBirth);
     }
 
-    /// <summary>MATCH or a common name (<see cref="Reason"/> or <see cref="CommonName"/>, bare), with the numbers used, in words, for the NAME evidence's note.</summary>
-    internal sealed record Outcome(bool Match, string Note);
+    /// <summary>The rule applied but another of its conditions failed, and the match weight would otherwise have concluded MATCH.</summary>
+    public const string NotMet = "DIRECT_NAME_BIRTH_NOT_MET";
+
+    /// <summary>What the rule gives a pair it applies to.</summary>
+    internal enum Verdict
+    {
+        /// <summary>MATCH (<see cref="Reason"/>).</summary>
+        Match,
+        /// <summary>The name is common (<see cref="CommonName"/>).</summary>
+        Common,
+        /// <summary>Another of its conditions fails: the birth dates as supplied, the gender, the nationality's statistics, the name's form, or counter-evidence.</summary>
+        Declined,
+    }
+
+    /// <summary>The verdict, with the numbers used, in words, for the NAME evidence's note (MATCH or a common name only; bare codes).</summary>
+    internal sealed record Outcome(Verdict Verdict, string? Note = null)
+    {
+        internal bool Match => Verdict == Verdict.Match;
+    }
 
     // Every name a reader or RealDates gives a birth-date field in a finding (UNPARSEABLE:出生日期, DATE_AFTER_ANALYSIS_DATE:datesOfBirth …).
     private static readonly string[] BirthDateFields = ["出生日期", RealDates.CustomerBirthField, "Date of Birth", RealDates.ProfileBirthField];
@@ -32,26 +49,32 @@ internal static class DirectNameBirthMatch
     private const string CustomerNationalityField = "國籍";
     private const string ProfileCitizenshipField = "Citizenship";
 
-    /// <summary>Null when the rule does not apply; otherwise MATCH or not (a common name).</summary>
+    /// <summary>
+    /// Null when the rule does not apply: an entity, no full birth date the customer supplies that the Profile also supplies,
+    /// or no agreeing name (neither the NAME evidence EXACT nor a name the statistics describe agreeing as written).
+    /// Otherwise MATCH, a common name, or declined by another of its conditions.
+    /// </summary>
     /// <param name="recorded">The pair's <see cref="DirectDocumentMatch.RecordedWhateverSupport"/>, read once.</param>
     internal static Outcome? Read(ScreenedSubject s, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence> e,
         IReadOnlyList<string> recorded, NameFrequencyPolicy names, SuppliedBirth supplied)
     {
-        if (s.IsEntity || !BirthAgrees(s, p, supplied) || e[EvidenceGroup.Gender].Status != ComparisonStatus.Exact || Country(s, p, names) is not { } country) return null;
-        var agreeing = AgreeingNames(s, p, country.Profile);
-        if (agreeing.Count == 0) return null;
-        if (!DirectDocumentMatch.NothingAgainst(p, e, hardConflict: null, reasonCodes: [])
+        if (s.IsEntity || !FullBirthOnBothSides(s, supplied)) return null;
+        var country = Country(s, p, names);
+        List<string> agreeing = country is null ? [] : AgreeingNames(s, p, country.Profile);
+        if (agreeing.Count == 0 && e[EvidenceGroup.Name].Status != ComparisonStatus.Exact) return null;
+        if (country is null || agreeing.Count == 0 || !BirthAgrees(s, p, supplied) || e[EvidenceGroup.Gender].Status != ComparisonStatus.Exact
+            || !DirectDocumentMatch.NothingAgainst(p, e, hardConflict: null, reasonCodes: [])
             || IdentityDecisionPolicy.IsUnsettled(e.GetValueOrDefault(EvidenceGroup.Document))
-            || DirectDocumentMatch.Against(e, recorded).Count > 0) return null;
+            || DirectDocumentMatch.Against(e, recorded).Count > 0) return new(Verdict.Declined);
 
         // The most common of the agreeing names decides; one that cannot be estimated is common. A name in the full-name table
         // counts as the most common, so this verdict never calls such a name uncommon. NameEstimateOf chooses differently on
         // purpose (the largest estimate, for the weight's u): each is the cautious choice for its use.
         var source = $"依 {country.Profile.Country} 姓名統計，";
         var estimates = agreeing.Select(n => NameFrequency.Estimate(n, s.Gender, country)).ToList();
-        if (estimates.Any(x => x is null)) return new(false, source + "姓名無法分出姓與名，無法估計");
+        if (estimates.Any(x => x is null)) return new(Verdict.Common, source + "姓名無法分出姓與名，無法估計");
         var worst = estimates.OfType<NameEstimate>().MaxBy(x => x.FullTableName is null ? x.Namesakes : double.MaxValue)!;
-        return new(!worst.Common, source + worst.Detail());
+        return new(worst.Common ? Verdict.Common : Verdict.Match, source + worst.Detail());
     }
 
     /// <summary>
@@ -77,11 +100,15 @@ internal static class DirectNameBirthMatch
     /// The customer's full birth date, as supplied, equals the Profile's one birth date as supplied, precise to the day; no
     /// date was dropped and no finding names a birth date on either side.
     /// </summary>
-    private static bool BirthAgrees(ScreenedSubject s, SourceProfile p, SuppliedBirth supplied) =>
+    internal static bool BirthAgrees(ScreenedSubject s, SourceProfile p, SuppliedBirth supplied) =>
         s.DateOfBirth is { Precision: DatePrecision.Day } dob && supplied.Customer == dob
         && supplied.Profile.Distinct().ToList() is [{ Precision: DatePrecision.Day } only] && only == dob
         && p.DatesOfBirth.Distinct().ToList() is [var kept] && kept == dob
         && !s.Findings.Concat(p.Findings).Any(f => BirthDateFields.Contains(FieldOf(f)));
+
+    /// <summary>The customer supplies a full birth date that RealDates kept, and the Profile supplies that date among its own.</summary>
+    private static bool FullBirthOnBothSides(ScreenedSubject s, SuppliedBirth supplied) =>
+        s.DateOfBirth is { Precision: DatePrecision.Day } dob && supplied.Customer == dob && supplied.Profile.Contains(dob);
 
     private static string FieldOf(string finding) => finding.IndexOf(':', StringComparison.Ordinal) is var at and >= 0 ? finding[(at + 1)..] : "";
 

@@ -88,6 +88,9 @@ public static partial class ExplanationBuilder
                 DirectNameBirthMatch.Reason =>
                     $"身分判斷：是同一人（MATCH），名單與受檢對象的姓名、完整出生日期、性別及國籍相符，且姓名在該國不常見（{h.Identity.Evidence.GetValueOrDefault(EvidenceGroup.Name)?.Note}）",
                 DirectDocumentMatch.Reason => "身分判斷：是同一人（MATCH），名單與受檢對象的證件號碼、類型及發證國相符",
+                DirectDocumentBirthMatch.Reason =>
+                    $"身分判斷：是同一人（MATCH），名單與受檢對象的證件號碼、類型及發證國相符（{h.Identity.Evidence.GetValueOrDefault(EvidenceGroup.Document)?.Note}），"
+                    + $"完整出生日期相同，姓名不完全相同（{h.Identity.Evidence.GetValueOrDefault(EvidenceGroup.Name)?.Detail}）",
                 var code => throw new InvalidOperationException($"No MATCH rule is named {code}."),
             }
             : $"身分判斷：{IdentityWords(h.Identity.Decision)}（{EnumCodes.Code(h.Identity.Decision)}，"

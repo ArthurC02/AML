@@ -8,7 +8,7 @@ Once its weights are approved and its gates passed, the scoring rule decides whe
 
 The rule exists to **conclude**: MATCH or NO_MATCH wherever the evidence allows (user, 2026-11-26: a system that leaves everything to review is conservative but worthless). REVIEW is the remainder the evidence cannot settle, not the default. The primary measure is therefore the **decided rate**, the share of pairs concluded MATCH or NO_MATCH without a reviewer, guarded by Auto-MATCH precision and Auto-NO_MATCH precision; the Review Rate is its complement. No target is set. Decisiveness never overrides the invariants below: a missing value is still no evidence against, and only validated items close a pair. Where pairs stay undecided, the [measurement](../plan/poc-delivery-plan.md#scoring-rule-beside-the-stage-3-table) says whether the rule or the missing data holds them.
 
-**The score assists; direct key evidence concludes first** (the user's decision). A validated [hard conflict](identity-adjudication.md#hard-conflict-gate) without a downgrade gives NO_MATCH; [B′](#candidate-match-condition-b) gives MATCH after the gate. The proposed sum of items would be used only for a pair that no such evidence concludes: it bands it PROBABLE_MATCH or REVIEW, and reaches NO_MATCH only through validated negative items. Whether the sum alone may conclude MATCH for such a pair is [open](../plan/open-questions.md#identity-policy).
+**The score assists; direct key evidence concludes first** (the user's decision). A validated [hard conflict](identity-adjudication.md#hard-conflict-gate) without a downgrade gives NO_MATCH; [B′](#candidate-match-condition-b) gives MATCH after the gate. The proposed sum of items would be used only for a pair that no such evidence concludes: it bands it PROBABLE_MATCH or REVIEW, and reaches NO_MATCH only through validated negative items. **The sum alone does not conclude MATCH** ([decisions: identity and identification](../decisions.md#identity-and-identification), 2026-12-06): the score stays measurement only, and the pairs it would have concluded are concluded as direct evidence by the [direct document and birth match](identity-adjudication.md#direct-document-and-birth-match) ([measured](#what-the-sum-would-conclude-measured)).
 
 ## Invariants
 
@@ -62,7 +62,7 @@ One combined number was rejected: it would let a strong source condition push id
 Bands, applied in order:
 
 1. a validated hard conflict → NO_MATCH (veto);
-2. `I ≥ T_match` with no veto or cap → MATCH, concluded without a reviewer (automatic MATCH, [decisions: identity and identification](../decisions.md#identity-and-identification)), for a pair no direct key evidence concluded ([purpose](#purpose); whether the sum alone may conclude it is [open](../plan/open-questions.md#identity-policy)). It takes effect only once the score is the decision ([validation](#validation)); not emitted today ([state](../plan/poc-delivery-plan.md#state)). It applies to every list type ([combination matrix](pipeline-api-and-batch.md#combination-matrix)). An automatic MATCH is an identification, not a disposition: the Article 22 recommendation stays advisory ([decisions: identity and identification](../decisions.md#identity-and-identification));
+2. `I ≥ T_match` with no veto or cap → MATCH, concluded without a reviewer (automatic MATCH, [decisions: identity and identification](../decisions.md#identity-and-identification)), for a pair no direct key evidence concluded ([purpose](#purpose); the sum alone does not conclude it, so this band is measurement only). It takes effect only once the score is the decision ([validation](#validation)); not emitted today ([state](../plan/poc-delivery-plan.md#state)). It applies to every list type ([combination matrix](pipeline-api-and-batch.md#combination-matrix)). An automatic MATCH is an identification, not a disposition: the Article 22 recommendation stays advisory ([decisions: identity and identification](../decisions.md#identity-and-identification));
 3. `I ≥ T_probable`, or `I ≥ T_probable_exact` with all three prerequisites EXACT and no DOCUMENT or EMPLOYMENT value CONFLICT or UNCERTAIN (other than `NOT_COMPARABLE` and `SAME_ORGANIZATION_POSSIBLE_PERIOD`) → PROBABLE_MATCH, unless capped;
 4. `I ≤ T_no_match`, reached only through items whose rules are validated → NO_MATCH; reached otherwise → REVIEW with `SCORE_HELD_PENDING_VALIDATION`;
 5. otherwise REVIEW.
@@ -113,7 +113,7 @@ MATCH (`T_match` 60) is reached by these combinations of the table's items, amon
 - a document (+40) with a full DOB (+25) = 65, or with a DOB to the month (+15) and one LOW item (+5) = 60;
 - a document and one association (+15) and an other identifier (+5) = 60;
 - a full DOB (+25) and two associations or an association and an address at house number (+30) and one LOW item (+5) = 60;
-- without any direct identifier: a DOB to the month and three MEDIUM groups (employment, relationship, address at house number, +45) = 60. **To decide** ([open question](../plan/open-questions.md#identity-policy)): whether MATCH without a document or a full DOB is acceptable, or MATCH should need one of them.
+- without any direct identifier: a DOB to the month and three MEDIUM groups (employment, relationship, address at house number, +45) = 60. None of these concludes while the sum alone concludes nothing ([purpose](#purpose)).
 
 On today's data these combinations are rare: an address is never support (no validity periods on either side), and the bank supplies no customer employer or relatives, so in practice MATCH needs a Profile document or full DOB.
 
@@ -127,6 +127,10 @@ NO_MATCH by the sum needs a negative item from a validated rule. The DOB conflic
 
 Each validated item is released as its own policy version; agreeing evidence in other groups still offsets it (a document conflict −40 and a full DOB +25 give −15, REVIEW). A missing value never scores, so a pair with only the prerequisites (GC-02, GC-12) can reach neither band: that is missing data, not the rule.
 
+#### What the sum would conclude, measured
+
+On the generated sets (2026-12-06, the product's code; [plan](../plan/poc-delivery-plan.md#direct-document-and-birth-match-measured)), among pairs no direct match and no hard conflict settles, no different person scores above 25, and the 76 pairs at 50 or more on the sets not used for training are all the same person. Every one of them has the same unique document and an agreeing birth date (56 EXACT to the day, 20 PARTIAL at MEDIUM) with a name that is only PARTIAL or EXACT beside a nationality that differs: direct evidence, which the [direct document and birth match](identity-adjudication.md#direct-document-and-birth-match) now concludes for the full-date pairs that pass its guards; the others stay as they were. NO_MATCH by the sum stays held (above), and the raw document-conflict item is no ground to open it: in these sets it is carried more often by the same person than by a stranger (495 of the 574 pairs at −40 or below are the same person).
+
 ### Candidate MATCH condition B′
 
 **B′ is approved and in force.** It is the direct-evidence condition (`Core/Identity/DirectDocumentMatch`), not a score. After the hard-conflict gate, it gives MATCH only when
@@ -137,7 +141,7 @@ Each validated item is released as its own policy version; agreeing evidence in 
 
 A birth date within two years (`DOB_AGREES_WITHIN_TOLERANCE`) does not stand against it. Birth date, gender and nationality may be missing; agreeing values in those fields are not required. For comparison only: B, the number agreeing whatever the type and country, with the same name prerequisite and nothing against it, and B′∅, B′ also accepting a document with no issuing country on either side.
 
-**B″ remains proposed.** It adds a second direct field: B′ and a list birth date that agrees with the customer's. **B″-exact**: equal at the list's own precision with no tolerance (the full date, or a year-only value equal to the birth year); a list 1 January (a full date with month 1 and day 1, the likely placeholder) counts as its year only. **B″-tol**: the product's DOB support, two-year tolerance included.
+**B″ remains measurement only.** It adds a second direct field: B′ and a list birth date that agrees with the customer's. (It is stricter than B′ and is not the [direct document and birth match](identity-adjudication.md#direct-document-and-birth-match), which relaxes B′'s name condition where the full birth date agrees.) **B″-exact**: equal at the list's own precision with no tolerance (the full date, or a year-only value equal to the birth year); a list 1 January (a full date with month 1 and day 1, the likely placeholder) counts as its year only. **B″-tol**: the product's DOB support, two-year tolerance included.
 
 Measured ([adversarial set](../plan/poc-delivery-plan.md#adversarial-synthetic-set): a realistic group of 260 pairs, 115 of them the customer, and a theoretical-limit group of 75 strangers; [end-to-end set](../plan/poc-delivery-plan.md#synthetic-end-to-end-set): 359 pairs, 126 decided before B′, 133 with B′). The counts are probes, not real-world frequencies.
 

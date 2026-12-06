@@ -36,6 +36,11 @@ public class DirectNameBirthMatchTests
 
     private static NewsItem News(string text) => new("1", "DOC1", "標題", "某報", new PartialDate(2026, 3, 1), text);
 
+    // The rule's own cells are decided without the match weight's thresholds, so that a pair the weight would conclude
+    // still shows what this rule gives; what the default set adds is in The_default_weight_concludes_where_the_rule_does_not.
+    private static readonly FellegiSunterParameters NoThresholds =
+        FellegiSunterParameters.Default with { Version = "fs-no-thresholds", NoMatchAtOrBelow = null, MatchAtOrAbove = null };
+
     [Theory]
     [InlineData("all hold", IdentityDecision.Match, null, null, "DIRECT_NAME_BIRTH_MATCH", MatchNote)]
     [InlineData("romanised names only", IdentityDecision.ProbableMatch, 4, null, "CONSISTENT_AT_AVAILABLE_PRECISION")]
@@ -159,7 +164,7 @@ public class DirectNameBirthMatchTests
             "uncertain stated age differs" => [News($"72歲的{Han}表示不服判決") with { PublishedOn = new PartialDate(2025, 6, 1) }],
             _ => [],
         };
-        var r = IdentityDecisionPolicy.Decide(s, p, news, AsOf);
+        var r = IdentityDecisionPolicy.Decide(s, p, news, AsOf, matchWeight: NoThresholds);
         Assert.Equal((decision, row, hard, first), (r.Decision, r.Stage3Row, r.HardConflict, r.ReasonCodes[0]));
         Assert.All(r.ReasonCodes, c => Assert.Equal(CodeCatalog.Key(c), c)); // every reason code is bare
         if (decision != IdentityDecision.Match) Assert.DoesNotContain(DirectNameBirthMatch.Reason, r.ReasonCodes);
@@ -172,7 +177,7 @@ public class DirectNameBirthMatchTests
     public void The_configured_limit_decides_whether_the_name_is_common()
     {
         var stricter = NameFrequencyPolicy.Default.With("TW", new NameFrequencySettings(5, 40));
-        var r = IdentityDecisionPolicy.Decide(Customer(), Profile(), [], nameFrequency: stricter);
+        var r = IdentityDecisionPolicy.Decide(Customer(), Profile(), [], nameFrequency: stricter, matchWeight: NoThresholds);
         Assert.Equal((IdentityDecision.ProbableMatch, (int?)Stage3Rows.ConsistentAtPrecision), (r.Decision, r.Stage3Row));
         Assert.Contains(DirectNameBirthMatch.CommonName, r.ReasonCodes);
         Assert.Equal("依 TW 姓名統計，讀法 阮＋彥澄：姓氏 49,289 人，名字在前 100 名外（以 4,094 人計），估計同名同姓 43.2 人，上限 40", r.Evidence[EvidenceGroup.Name].Note);
@@ -266,11 +271,11 @@ public class DirectNameBirthMatchTests
             _ => throw new ArgumentOutOfRangeException(nameof(cell), cell, null),
         };
         IReadOnlyList<NewsItem> news = cell == "news stating another age" ? [News($"{Han}（30歲）涉嫌詐欺。")] : [];
-        var r = IdentityDecisionPolicy.Decide(s, p, news, AsOf);
-        var supplied = IdentityDecisionPolicy.Decide(s with { DateOfBirth = born }, p, news, AsOf);
+        var r = IdentityDecisionPolicy.Decide(s, p, news, AsOf, matchWeight: NoThresholds);
+        var supplied = IdentityDecisionPolicy.Decide(s with { DateOfBirth = born }, p, news, AsOf, matchWeight: NoThresholds);
         Assert.NotEqual(IdentityDecision.Match, supplied.Decision);
 
-        var agree = IdentityDecisionPolicy.Contrast(r, s, p, news, AsOf).Where(c => c is { Field: EvidenceGroup.DateOfBirth, Assumption: Assumption.Agree }).ToList();
+        var agree = IdentityDecisionPolicy.Contrast(r, s, p, news, AsOf, matchWeight: NoThresholds).Where(c => c is { Field: EvidenceGroup.DateOfBirth, Assumption: Assumption.Agree }).ToList();
         Assert.All(agree, c => Assert.Equal((supplied.Decision, supplied.Stage3Row, supplied.ReasonCodes[0]), (c.Decision, c.Stage3Row, c.ReasonCode)));
         Assert.Equal((supplied.Decision, supplied.Stage3Row) != (r.Decision, r.Stage3Row), agree.Count == 1);
     }
@@ -280,9 +285,76 @@ public class DirectNameBirthMatchTests
     {
         var p = Profile() with { DatesOfBirth = [] };
         var stricter = NameFrequencyPolicy.Default.With("TW", new NameFrequencySettings(5, 40)); // 阮彥澄 is 43.2
-        var r = IdentityDecisionPolicy.Decide(Customer(), p, [], AsOf, stricter);
-        Assert.DoesNotContain(IdentityDecisionPolicy.Contrast(r, Customer(), p, [], AsOf, stricter), c => c.ReasonCode == DirectNameBirthMatch.Reason);
-        Assert.Equal(IdentityDecision.ProbableMatch, IdentityDecisionPolicy.Decide(Customer(), Profile(), [], AsOf, stricter).Decision);
+        var r = IdentityDecisionPolicy.Decide(Customer(), p, [], AsOf, stricter, NoThresholds);
+        Assert.DoesNotContain(IdentityDecisionPolicy.Contrast(r, Customer(), p, [], AsOf, stricter, NoThresholds), c => c.ReasonCode == DirectNameBirthMatch.Reason);
+        Assert.Equal(IdentityDecision.ProbableMatch, IdentityDecisionPolicy.Decide(Customer(), Profile(), [], AsOf, stricter, NoThresholds).Decision);
+    }
+
+    /// <summary>
+    /// Under the default set (MATCH at 23.61 or above) the weight does not conclude MATCH on a pair this rule applied to and
+    /// refused (identity-adjudication.md#calibration-weight): the row decides as without thresholds, with the rule's own
+    /// code for a common name and DIRECT_NAME_BIRTH_NOT_MET for any other refusal. The weights reach the threshold: NAME:EXACT
+    /// log2(m / share of the population) with m 0.7840165721761884 over 23,373,283 people, GENDER:EXACT
+    /// log2(0.9954460774166839 / 0.8634208030350933) = 0.205, DATE_OF_BIRTH:DAY log2(0.3263290607270435 / 0.003619331488183947) = 6.494.
+    /// The share uses the estimated namesakes as the note states them: 阮彥澄 43.2 (25.39), 阮歐陽淑芬 104.5 (24.12); 張文華 1,141.8
+    /// (20.67) stays below, so its weight closes nothing.
+    /// </summary>
+    [Theory]
+    [InlineData("the configured limit 40", 43.2, true, DirectNameBirthMatch.CommonName)]
+    [InlineData("an unparseable customer birth date finding", 43.2, true, DirectNameBirthMatch.NotMet)]
+    [InlineData("a Profile birth date after the analysis date beside the agreeing one", 43.2, true, DirectNameBirthMatch.NotMet)]
+    [InlineData("a Profile with a birth year beside its full date", 43.2, true, DirectNameBirthMatch.NotMet)]
+    [InlineData("no Profile gender", 43.2, false, DirectNameBirthMatch.NotMet)]
+    [InlineData("five characters, a married surname before a compound surname", 104.5, true, DirectNameBirthMatch.CommonName)]
+    [InlineData("common name", 1_141.8, true, DirectNameBirthMatch.CommonName)]
+    public void The_default_weight_does_not_conclude_where_the_rule_refused(string cell, double namesakes, bool gender, string code)
+    {
+        var (s, p, frequency) = cell switch
+        {
+            "the configured limit 40" => (Customer(), Profile(), NameFrequencyPolicy.Default.With("TW", new NameFrequencySettings(5, 40))),
+            "an unparseable customer birth date finding" => (Customer() with { Findings = ["UNPARSEABLE:出生日期"] }, Profile(), null),
+            "a Profile birth date after the analysis date beside the agreeing one" => (Customer(), Profile() with { DatesOfBirth = [Born, new PartialDate(2030, 5, 20)] }, null),
+            "a Profile with a birth year beside its full date" => (Customer(), Profile() with { DatesOfBirth = [new PartialDate(1980), Born] }, null),
+            "no Profile gender" => (Customer(), Profile() with { Gender = null }, null),
+            "five characters, a married surname before a compound surname" =>
+                (Customer() with { Names = ["阮歐陽淑芬"], Gender = Gender.Female }, Profile() with { Names = ["阮歐陽淑芬"], Gender = Gender.Female }, (NameFrequencyPolicy?)null),
+            "common name" => (Customer() with { Names = ["張文華", "Chang Wen-Hua"] }, Profile() with { Names = ["Chang Wen-Hua", "張文華"] }, null),
+            _ => throw new ArgumentOutOfRangeException(nameof(cell), cell, null),
+        };
+        const double people = 23_373_283;
+        var weight = Math.Log2(0.7840165721761884 / (namesakes / people))
+            + (gender ? Math.Log2(0.9954460774166839 / 0.8634208030350933) : 0)
+            + Math.Log2(0.3263290607270435 / 0.003619331488183947);
+        var r = IdentityDecisionPolicy.Decide(s, p, [], AsOf, frequency);
+        var without = IdentityDecisionPolicy.Decide(s, p, [], AsOf, frequency, NoThresholds);
+        Assert.Equal(weight, r.MatchWeight!.Total, 9);
+        Assert.Equal(cell == "common name", weight < 23.61);
+        // The row decides as without thresholds; NOT_MET is added only where it closed the weight's MATCH.
+        Assert.NotEqual(IdentityDecision.Match, r.Decision);
+        Assert.Equal((without.Decision, without.Stage3Row), (r.Decision, r.Stage3Row));
+        Assert.Equal(code == DirectNameBirthMatch.NotMet ? [.. without.ReasonCodes, code] : without.ReasonCodes, r.ReasonCodes);
+        Assert.Contains(code, r.ReasonCodes);
+    }
+
+    // Where this rule does not apply (the Han names one character apart: no name agrees as written), the weight may still
+    // conclude under its own guards: a set with the default thresholds that weighs only the birth date to the day, at 24
+    // bits (m 0.5, u 0.5 / 2^24), and the gender (0.205) concludes at 24.205.
+    [Fact]
+    public void Where_the_rule_does_not_apply_the_default_thresholds_conclude()
+    {
+        var set = FellegiSunterParameters.Default with
+        {
+            Version = "fs-default-thresholds",
+            Levels = new Dictionary<string, FellegiSunterLevel>
+            {
+                ["DATE_OF_BIRTH:DAY"] = new(0.5, 0.5 / Math.Pow(2, 24)),
+                ["GENDER:EXACT"] = new(0.9954460774166839, 0.8634208030350933),
+            },
+        };
+        var r = IdentityDecisionPolicy.Decide(Customer() with { Names = [Han] }, Profile() with { Names = ["阮彥誠"] }, [], AsOf, matchWeight: set);
+        Assert.Equal(24 + Math.Log2(0.9954460774166839 / 0.8634208030350933), r.MatchWeight!.Total, 9);
+        Assert.Equal((IdentityDecision.Match, ReasonCodes.FsWeightMatch), (r.Decision, r.ReasonCodes[0]));
+        Assert.DoesNotContain(DirectNameBirthMatch.NotMet, r.ReasonCodes);
     }
 
     [Fact]

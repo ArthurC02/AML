@@ -143,6 +143,7 @@ public static class CaseViews
                 ReasonCodes.FsWeightMatch => StrongestSupport(h),
                 DirectNameBirthMatch.Reason => SupportIn(h, EvidenceGroup.DateOfBirth),
                 DirectDocumentMatch.Reason => SupportIn(h, EvidenceGroup.Document),
+                DirectDocumentBirthMatch.Reason => [.. SupportIn(h, EvidenceGroup.Document), .. SupportIn(h, EvidenceGroup.DateOfBirth)],
                 // This view also reads revisions stored by older builds, whose first code may be in another form (a code with
                 // its note attached): no decisive lines then, rather than a guess at the rule; the reason codes still show it.
                 _ => [],

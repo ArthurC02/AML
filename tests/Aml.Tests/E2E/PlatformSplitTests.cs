@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aml.Core.Cases;
 using Aml.Core.Ports;
+using Aml.Core.PublicText;
 using Aml.Core.Screening.Stage;
 using Aml.Infra.Platform;
 using Aml.Infra.Txt;
@@ -86,8 +87,8 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
             {
                 var requests = CaseAnalyzer.StageReadingRequests(TxtCaseReader.ReadFiles(c.Files));
                 if (requests.Count == 0) continue;
-                var readings = await new InProcessNewsStageReadings(SecondLookReaders(stage), TimeProvider.System).ReadAsync(requests, ct);
-                if (readings.Values.Any(r => r.StageReaders?.Any(x => x.Reader == StageReaderNames.SecondLook) == true)) return (c.Files, stage);
+                var readings = await new InProcessNewsStageReadings(SecondLookReaders(stage), TimeProvider.System).ReadAsync(requests, default, ct);
+                if (readings.Values.Any(r => r.Stage?.StageReaders?.Any(x => x.Reader == StageReaderNames.SecondLook) == true)) return (c.Files, stage);
             }
         throw new InvalidOperationException("No synthetic Case reaches the second look.");
     }
@@ -138,6 +139,141 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
 
         Assert.Empty(host.Services.GetServices<IStageReader>());
         Assert.IsType<PlatformNewsStageReadings>(host.Services.GetRequiredService<Core.Screening.INewsStageReadings>());
+    }
+
+    [Fact]
+    public void With_a_platform_the_bank_host_composes_no_news_model_and_reads_no_news_model_setting()
+    {
+        // A news model directory that does not exist stops the one-application start; with a platform it is not read.
+        var missing = Path.Combine(Path.GetTempPath(), "aml-no-news-model-" + Guid.NewGuid().ToString("N"));
+        using var oneApplication = api.WithWebHostBuilder(b => b.UseSetting("NewsModels:Directory", missing));
+        using var split = api.WithWebHostBuilder(b =>
+        {
+            b.UseSetting("Platform:Url", "http://platform.test");
+            b.UseSetting("NewsModels:Directory", missing);
+        });
+
+        Assert.ThrowsAny<Exception>(() => oneApplication.CreateClient());
+        using var client = split.CreateClient();
+        Assert.Null(split.Services.GetService<INewsModel>());
+        Assert.True(split.Services.GetRequiredService<Core.Screening.INewsStageReadings>().ReadsDigests);
+    }
+
+    // ---- The digest of attached news is read on the platform (platform-contract.md#operations) ----
+
+    // A news model that tags each Profile name of the Case as a suspect and reads 起訴 and 判 of them.
+    private static Unit.Screening.FakeNewsModel NewsModel(IEnumerable<string> names)
+    {
+        var all = names.Where(n => n.Length > 1).Distinct().ToList();
+        return new(all.ToDictionary(n => n, _ => "PER-Suspect"), [.. all.SelectMany(n => new[] { (n, "起訴", "Indictment", 0.9f), (n, "判", "Conviction", 0.8f) })]);
+    }
+
+    private static string? NewsProfile(string file) =>
+        Path.GetFileNameWithoutExtension(file) is var name && name.StartsWith("新聞資訊_", StringComparison.Ordinal) ? name["新聞資訊_".Length..] : null;
+
+    /// <summary>
+    /// The invented Cases the two modes are compared on: the stage Case with a second item on each Profile with news (several
+    /// items, read for their stage); a Case in which a Profile no ADVERSE_MEDIA condition reads has news (read for its digests
+    /// only) next to one that is read for its stage; and the stage Case without its news (nothing asked).
+    /// </summary>
+    private static Dictionary<string, string> Variant(string variant)
+    {
+        var news = Case.Files.First(f => NewsProfile(f.Key) is not null).Value;
+        switch (variant)
+        {
+            case "several-items":
+                return new Dictionary<string, string>(Case.Files.Concat(Case.Files.Where(f => NewsProfile(f.Key) is not null)
+                    .Select(f => KeyValuePair.Create($"新聞資訊2_{NewsProfile(f.Key)}.txt", f.Value))));
+            case "no-news":
+                return Case.Files.Where(f => NewsProfile(f.Key) is null).ToDictionary();
+            default:
+                // News on every Profile of each invented Case, until one Profile is read for its digests only and another for its stage.
+                foreach (var c in SyntheticCaseGenerator.Generate().Where(c => !c.Html))
+                {
+                    var files = new Dictionary<string, string>(c.Files);
+                    foreach (var profile in c.Files.Keys.Where(k => k.StartsWith("名單資料_", StringComparison.Ordinal)))
+                        files.TryAdd($"新聞資訊_{Path.GetFileNameWithoutExtension(profile)["名單資料_".Length..]}.txt", news);
+                    var requests = CaseAnalyzer.NewsReadingRequests(TxtCaseReader.ReadFiles(files));
+                    if (requests.Any(r => r.DigestOnly) && requests.Any(r => !r.DigestOnly)) return files;
+                }
+                throw new InvalidOperationException("No invented Case has a Profile read for its digests only.");
+        }
+    }
+
+    [Theory]
+    [InlineData("several-items", false)]
+    [InlineData("several-items", true)]
+    [InlineData("digest-only", false)]
+    [InlineData("digest-only", true)]
+    [InlineData("no-news", false)]
+    [InlineData("no-news", true)]
+    public async Task A_Case_s_digests_read_on_the_platform_store_what_the_one_application_stores(string variant, bool newsModel)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var files = Variant(variant);
+        var input = TxtCaseReader.ReadFiles(files);
+        var names = input.Profiles.Values.SelectMany(p => p.Names).ToList();
+        void Model(IServiceCollection s)
+        {
+            if (newsModel) s.AddSingleton<INewsModel>(NewsModel(names));
+        }
+        var clock = new ManualTimeProvider(T0);
+        await using var platform = new PlatformHost(Model);
+        var counting = new Counting(platform.Server.CreateHandler());
+        // A bank database of its own, for both modes: no other test's rows.
+        await using var bank = new ApiHost();
+        await using var split = Split(bank, counting).WithWebHostBuilder(b => b.ConfigureTestServices(s => s.AddSingleton<TimeProvider>(clock)));
+        await using var oneApplication = bank.WithWebHostBuilder(b => b.ConfigureTestServices(s =>
+        {
+            s.AddSingleton<TimeProvider>(clock);
+            Model(s);
+        }));
+
+        using var viaPlatform = split.CreateClient();
+        var splitId = await CreatedId(await Post(viaPlatform, $"s-digest-split-{variant}-{newsModel}", ct, files), ct);
+        using var inProcess = oneApplication.CreateClient();
+        var oneId = await CreatedId(await Post(inProcess, $"s-digest-one-{variant}-{newsModel}", ct, files), ct);
+
+        var store = split.Services.GetRequiredService<ICaseStore>();
+        var (viaPlatformAnalysis, inProcessAnalysis) = ((await store.GetAnalysisAsync(splitId, 1, ct))!, (await store.GetAnalysisAsync(oneId, 1, ct))!);
+        Assert.Null(split.Services.GetService<INewsModel>());
+        Assert.Equal(variant == "no-news" ? 0 : 1, counting.Calls);
+        Assert.Equal(JsonSerializer.Serialize(inProcessAnalysis.Result, CaseJson.Options), JsonSerializer.Serialize(viaPlatformAnalysis.Result, CaseJson.Options));
+        Assert.Equal(JsonSerializer.Serialize(inProcessAnalysis.Explanation, CaseJson.Options), JsonSerializer.Serialize(viaPlatformAnalysis.Explanation, CaseJson.Options));
+        Assert.Equal(JsonSerializer.Serialize(inProcessAnalysis.Quality, CaseJson.Options), JsonSerializer.Serialize(viaPlatformAnalysis.Quality, CaseJson.Options));
+        Assert.Equal(JsonSerializer.Serialize(inProcessAnalysis.Lineage, CaseJson.Options), JsonSerializer.Serialize(viaPlatformAnalysis.Lineage, CaseJson.Options));
+        // The comparison is of something: the digests are there, with the model's readout and version when it is configured.
+        var digests = viaPlatformAnalysis.Explanation!.Hits.SelectMany(h => h.AllNewsDigests).ToList();
+        Assert.Equal(variant == "no-news", digests.Count == 0);
+        Assert.Equal(newsModel && variant != "no-news", digests.Any(d => d.Model is not null));
+        Assert.Equal(newsModel && variant != "no-news" ? "ner:test ev:test" : null, viaPlatformAnalysis.Lineage!.NewsModelVersion);
+        if (variant == "several-items")
+            Assert.Contains(viaPlatformAnalysis.Explanation.Hits, h => h.AllNewsDigests.Count() == 2);
+    }
+
+    /// <summary>A news model that fails on every text.</summary>
+    private sealed class FailingNewsModel : INewsModel
+    {
+        public string Version => "failing";
+        public IReadOnlyList<Core.PublicText.TaggedSpan> Tag(string text) => throw new InvalidOperationException("The tagger failed.");
+        public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(string text, IReadOnlyList<(string Mention, string Sentence)> pairs) => throw new InvalidOperationException("The tagger failed.");
+    }
+
+    [Fact]
+    public async Task A_news_model_that_fails_on_the_platform_fails_the_analysis_and_writes_no_revision()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var platform = new PlatformHost(s => s.AddSingleton<INewsModel>(new FailingNewsModel()));
+        await using var bank = new ApiHost();
+        await using var split = Split(bank, platform.Server.CreateHandler());
+        using var client = split.CreateClient();
+
+        using var answer = await Post(client, "s-model-fails", ct);
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, answer.StatusCode);
+        Assert.Equal("/api/codes/PLATFORM_UNAVAILABLE", (string?)JsonNode.Parse(await answer.Content.ReadAsStringAsync(ct))!["type"]);
+        var stored = Assert.Single(await split.Services.GetRequiredService<ICaseStore>().SearchAsync("s-model-fails", "evt-split", null, 10, ct));
+        Assert.Equal(0, stored.CurrentRevision);
     }
 
     [Fact]
@@ -224,15 +360,22 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
         return (await CreatedId(created, ct), pageId);
     }
 
-    [Fact]
-    public async Task A_page_kept_by_the_platform_gives_a_Case_what_the_one_application_gives_and_the_bank_keeps_no_page()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_page_kept_by_the_platform_gives_a_Case_what_the_one_application_gives_and_the_bank_keeps_no_page(bool newsModel)
     {
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(T0);
         var customer = SyntheticCaseGenerator.Generate()[0];
         var article = $"<html><body><article><p>〔本報記者／臺北報導〕被告{customer.Subject.Names[0]}涉嫌詐欺，遭臺北地檢署提起公訴。</p><p>證人張文華到庭。</p></article></body></html>";
         var web = new WebStub(u => u.AbsolutePath == "/robots.txt" ? (HttpStatusCode.NotFound, "text/plain", []) : (HttpStatusCode.OK, "text/html", Encoding.UTF8.GetBytes(article)));
-        void Web(IServiceCollection s) => s.AddSingleton<TimeProvider>(clock).AddSingleton(new Infra.Web.PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), web, clock));
+        // The platform reads the page and its persons' digests, the one application all of it, with the same news model or none.
+        void Web(IServiceCollection s)
+        {
+            s.AddSingleton<TimeProvider>(clock).AddSingleton(new Infra.Web.PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), web, clock));
+            if (newsModel) s.AddSingleton<INewsModel>(NewsModel([customer.Subject.Names[0], "張文華"]));
+        }
         await using var platform = new PlatformHost(Web);
         // A bank database of its own: the counts below are of the whole database, and the class's shared one holds other tests' rows.
         await using var bank = new ApiHost();
@@ -276,6 +419,10 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Equal(JsonSerializer.Serialize(inProcessAnalysis.Result, CaseJson.Options), JsonSerializer.Serialize(viaPlatformAnalysis.Result, CaseJson.Options));
         Assert.Equal(JsonSerializer.Serialize(inProcessAnalysis.Explanation, CaseJson.Options), JsonSerializer.Serialize(viaPlatformAnalysis.Explanation, CaseJson.Options));
         Assert.Equal(JsonSerializer.Serialize(inProcessAnalysis.Lineage!.Pages, CaseJson.Options), JsonSerializer.Serialize(viaPlatformAnalysis.Lineage!.Pages, CaseJson.Options));
+        Assert.Equal(inProcessAnalysis.Lineage.NewsModelVersion, viaPlatformAnalysis.Lineage.NewsModelVersion);
+        // The page person's digest came from the platform, with the model's readout when it is configured.
+        var pageDigest = viaPlatformAnalysis.Explanation!.Hits.Single(h => h.ProfileKey == $"WEB:{pageId}-1").NewsDigest!;
+        Assert.Equal(newsModel, pageDigest.Model is not null);
         var snapshot = Core.Cases.PageSnapshots.FileName(pageId);
         Assert.Equal((await store.LatestInputAsync(oneId, ct))![snapshot], (await store.LatestInputAsync(splitId, ct))![snapshot]);
         Assert.Contains(viaPlatformAnalysis.Result.Hits, h => h.Profile.ProfileKey == $"WEB:{pageId}-1");

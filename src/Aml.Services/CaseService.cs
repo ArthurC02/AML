@@ -22,7 +22,9 @@ namespace Aml.Services;
 /// given the reader's name and the call; that reader is then not wrapped by <paramref name="observeStageReader"/>.</param>
 /// <param name="nameFrequency">The countries with name statistics and their configured numbers (NameFrequency:*); the defaults when null.</param>
 /// <param name="matchWeight">The match weight's parameter set (Identity:FellegiSunterParameters); the default set when null.</param>
-/// <param name="stageReadings">Where the stage readings come from; the in-process readings of <paramref name="stageReaders"/> when null.</param>
+/// <param name="stageReadings">Where the stage readings come from; the in-process readings of <paramref name="stageReaders"/> when null.
+/// One that reads the digests too (<see cref="INewsStageReadings.ReadsDigests"/>, the platform's) gives them, and <paramref name="newsModel"/> is not used.</param>
+/// <param name="newsModel">The news model the digests are built with here (none: by the rules alone).</param>
 public sealed class CaseService(ICaseStore store, TimeProvider clock, IListStore? lists = null, ProfileExportText? exportText = null,
     INewsModel? newsModel = null, IEnumerable<IStageReader>? stageReaders = null, StageReaderObserver? observeStageReader = null,
     StageCallObserver? observeStageCall = null, NameFrequencyPolicy? nameFrequency = null,
@@ -30,7 +32,7 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, IListStore
 {
     private readonly INewsStageReadings readings = stageReadings ?? new InProcessNewsStageReadings(stageReaders ?? [], clock, observeStageReader, observeStageCall);
 
-    private static readonly IReadOnlyDictionary<string, NewsStageReading> NoReadings = new Dictionary<string, NewsStageReading>();
+    private static readonly IReadOnlyDictionary<string, NewsReading> NoReadings = new Dictionary<string, NewsReading>();
 
     public const int MaxRevisionAttempts = 3;
 
@@ -134,22 +136,26 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, IListStore
         var started = Stopwatch.GetTimestamp();
         // The service's clock, not the machine's: a re-analysis on a given day reads the same, and tests can fix the day.
         var asOf = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
-        // Without a request (no attached news an ADVERSE_MEDIA condition reads) nothing is asked.
-        var requests = CaseAnalyzer.StageReadingRequests(input);
-        // One memo per analysis whenever a news model is configured: the explanation's repeated questions on one text, the
-        // warm-up and a retried write each meet the answer computed once (a model's exception included, at the same call).
-        var memo = newsModel is null ? null : new NewsModelMemo(newsModel);
+        // A port that reads the digests with the stage (the platform's) is asked for every hit Profile with news, and the
+        // digests come back with the readings; else they are built here, with this host's news model. Without a request (no
+        // attached news an ADVERSE_MEDIA condition reads, or no hit Profile with news) nothing is asked.
+        var digestsRead = readings.ReadsDigests;
+        var requests = digestsRead ? CaseAnalyzer.NewsReadingRequests(input) : CaseAnalyzer.StageReadingRequests(input);
+        // One memo per analysis whenever a news model is configured and the digests are built here: the explanation's repeated
+        // questions on one text, the warm-up and a retried write each meet the answer computed once (a model's exception
+        // included, at the same call).
+        var memo = newsModel is null || digestsRead ? null : new NewsModelMemo(newsModel);
         INewsModel? model = memo;
         Task? warmUp = null;
         using var stopWarmUp = new CancellationTokenSource();
         var explained = false;
         CaseAnalysis analysis;
+        IReadOnlyDictionary<string, NewsReading> made = NoReadings;
         try
         {
-            IReadOnlyDictionary<string, NewsStageReading> made = NoReadings;
             if (requests.Count > 0)
             {
-                var pending = readings.ReadAsync(requests, ct);
+                var pending = readings.ReadAsync(requests, asOf, ct);
                 // While the readings are awaited (a reader read ahead, the platform), the news models read the hits' news
                 // on the pool into a memo for the digests of the real explanation. The hits' Profiles follow from the input
                 // alone (a digest does not depend on the decision), so no analysis runs for them.
@@ -157,7 +163,8 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, IListStore
                     warmUp = Task.Run(() => { _ = CaseNews.Digests(input, CaseAnalyzer.HitProfiles(input), memo.Until(stopWarmUp.Token), asOf); }, CancellationToken.None);
                 made = await pending.ConfigureAwait(false);
             }
-            analysis = CaseAnalyzer.Analyze(input, asOf, made, nameFrequency, matchWeight);
+            var stages = made.Where(r => r.Value.Stage is not null).ToDictionary(r => r.Key, r => r.Value.Stage!, StringComparer.Ordinal);
+            analysis = CaseAnalyzer.Analyze(input, asOf, stages, nameFrequency, matchWeight);
             if (!writeIfStageAnswerMissing && CaseLifecycle.StageAnswerMissing(analysis)) throw new StageAnswerMissingException();
             explained = true;
         }
@@ -171,18 +178,20 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, IListStore
             if (warmUp is not null) await warmUp.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
         var lineage = AnalysisLineage.Of(input, await ProfileUsesAsync(input, files, ct).ConfigureAwait(false), asOf, nameFrequency, matchWeight);
+        var read = digestsRead ? made.ToDictionary(r => r.Key, r => r.Value.Digests!, StringComparer.Ordinal) : null;
 
         for (var attempt = 1; ; attempt++)
         {
             var revision = current.CurrentRevision + 1;
             var status = CaseLifecycle.AfterAnalysis(analysis, current.Status);
             var changes = await ChangesSinceEffectiveRevisionAsync(current, analysis, ct).ConfigureAwait(false);
-            var digests = CaseNews.Digests(input, analysis, model, asOf);
+            var digests = CaseNews.Digests(input, analysis, model, asOf, read);
             var explanation = ExplanationBuilder.Build(input, analysis, changes, digests, asOf, nameFrequency, matchWeight);
             var quality = AnalysisQuality.Of(explanation.Hits, input.Subject.Findings, analysis.NotEvaluatedProfiles.Count);
-            var modelRan = explanation.Hits.Any(h => h.NewsDigest?.Model is not null);
+            // The version of the news model that read a hit's digest (its readout carries it), wherever it was read.
+            var modelVersion = explanation.Hits.Select(h => h.NewsDigest?.Model?.Version).FirstOrDefault(v => v is not null);
             var record = new AnalysisRecord(current.CaseId, revision, CaseLifecycle.Aggregate(analysis),
-                analysis, explanation, lineage with { NewsModelVersion = modelRan ? newsModel!.Version : null }, quality, clock.GetUtcNow());
+                analysis, explanation, lineage with { NewsModelVersion = modelVersion }, quality, clock.GetUtcNow());
 
             // CaseAnalyzer is CPU-bound and ignores the token (the language model's calls before it take it): a run that overran
             // its deadline is not written.

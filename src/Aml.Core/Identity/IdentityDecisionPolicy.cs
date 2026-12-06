@@ -6,7 +6,8 @@ using Aml.Core.Subjects;
 
 namespace Aml.Core.Identity;
 
-/// <summary>Identity decision: entity records, then hard conflicts, direct document agreement, direct name and birth agreement, and the stage 3 table.</summary>
+/// <summary>Identity decision: entity records, then hard conflicts, direct document agreement, direct name and birth agreement,
+/// direct document and birth agreement, and the stage 3 table.</summary>
 public static class IdentityDecisionPolicy
 {
     // A DOB or Profile gender conflict never reaches stage 3: the gate closes it (HardConflictGate.Check).
@@ -87,9 +88,16 @@ public static class IdentityDecisionPolicy
         // Without a document: the name, the one full birth date, gender and a nationality with name statistics, for a name not common there.
         var nameBirth = DirectNameBirthMatch.Read(s, p, e, recorded, nameFrequency, supplied);
         // The numbers it used are the NAME evidence's note, as a native-name conflict's words are; the reason code stays bare.
-        if (nameBirth is not null) e = new Dictionary<EvidenceGroup, Evidence>(e) { [EvidenceGroup.Name] = e[EvidenceGroup.Name] with { Note = nameBirth.Note } };
+        if (nameBirth?.Note is { } note) e = new Dictionary<EvidenceGroup, Evidence>(e) { [EvidenceGroup.Name] = e[EvidenceGroup.Name] with { Note = note } };
         if (nameBirth is { Match: true })
             return new IdentityResult(e, null, null, IdentityDecision.Match, [DirectNameBirthMatch.Reason]);
+
+        // The document and the full birth date agree, the name only relates: the direct document match without its name condition.
+        if (DirectDocumentBirthMatch.Holds(s, p, e, recorded, supplied))
+        {
+            e = new Dictionary<EvidenceGroup, Evidence>(e) { [EvidenceGroup.Document] = e[EvidenceGroup.Document] with { Note = DirectDocumentBirthMatch.DocumentNote(s.Document!) } };
+            return new IdentityResult(e, null, null, IdentityDecision.Match, [DirectDocumentBirthMatch.Reason, ReasonCodes.UniqueIdentifierAgreement]);
+        }
 
         var deathFirst = deathBeforeOpening && !HardConflictGate.HasStrongSupport(e);
         var (row, decision, code) = Stage3(e, deathFirst);
@@ -103,14 +111,25 @@ public static class IdentityDecisionPolicy
             reasons.AddRange(NewsGroupsWithConflictCode.Select(g => e.GetValueOrDefault(g)).Where(v => v?.Status == ComparisonStatus.Conflict).Select(v => v!.Detail!));
         reasons.AddRange(blockedBy.Concat(notesCode).Distinct().Where(c => !reasons.Contains(c)));
         if (NoBilateralDirectIdentifier(s, p)) reasons.Add(ReasonCodes.NoBilateralDirectIdentifier);
-        if (nameBirth is { Match: false }) reasons.Add(DirectNameBirthMatch.CommonName);
+        if (nameBirth is { Verdict: DirectNameBirthMatch.Verdict.Common }) reasons.Add(DirectNameBirthMatch.CommonName);
         if (s.IsEntity) return new IdentityResult(e, null, row, decision, reasons);
 
         var weight = FellegiSunter.Weigh(e, s, p, weights, nameFrequency);
         if (WeightConcludesMatch(weight, e, p, ids.Suspect, weights, [.. reasons, .. recorded]))
-            return new IdentityResult(e, null, null, IdentityDecision.Match, [ReasonCodes.FsWeightMatch, .. reasons]) { MatchWeight = weight };
+        {
+            if (nameBirth is null)
+                return new IdentityResult(e, null, null, IdentityDecision.Match, [ReasonCodes.FsWeightMatch, .. reasons]) { MatchWeight = weight };
+            // The direct name and birth match applied and refused the pair: the weight's MATCH is closed, said by the rule's
+            // own code (a common name) or by NotMet, and the row decides.
+            if (nameBirth.Verdict == DirectNameBirthMatch.Verdict.Declined) reasons.Add(DirectNameBirthMatch.NotMet);
+        }
         if (WeightConcludesNoMatch(weight, e, p, ids.Suspect, weights))
-            return new IdentityResult(e, null, row, IdentityDecision.NoMatch, [ReasonCodes.FsWeightNoMatch, .. reasons]) { MatchWeight = weight };
+        {
+            if (!NegativesRestOnOneDocument(weight, e, weights))
+                return new IdentityResult(e, null, row, IdentityDecision.NoMatch, [ReasonCodes.FsWeightNoMatch, .. reasons]) { MatchWeight = weight };
+            // Every other condition held: the one-document guard alone closed the weight's NO_MATCH, said by its code; the row decides.
+            reasons.Add(ReasonCodes.FsWeightNegativesOneDocument);
+        }
         return new IdentityResult(e, null, row, decision, reasons) { MatchWeight = weight };
     }
 
@@ -121,6 +140,8 @@ public static class IdentityDecisionPolicy
     /// pair: what blocks the direct document match (<see cref="DirectDocumentMatch.NothingAgainst"/>, its strong
     /// counter-evidence on <paramref name="codes"/> or the evidence, an unsettled document), no informative negative term,
     /// no source-quality concern about the record, no suspect national IDs, and the Profile's birth date not uncertain.
+    /// Decide also closes it where the direct name and birth match applied and refused the pair
+    /// (<see cref="DirectNameBirthMatch.Read"/> not null and not MATCH).
     /// </summary>
     /// <param name="codes">The stage 3 reason codes and the facts recorded whatever the support (<see cref="DirectDocumentMatch.RecordedWhateverSupport"/>).</param>
     private static bool WeightConcludesMatch(MatchWeight w, IReadOnlyDictionary<EvidenceGroup, Evidence> e, SourceProfile p, bool suspectNationalIds,
@@ -143,7 +164,7 @@ public static class IdentityDecisionPolicy
     /// informative negative (the name alone never concludes); no support at the set's blocking strength or stronger
     /// (default MEDIUM); no source-quality concern
     /// (the ones every gate rule shares, suspect national IDs); and the Profile's birth date is not uncertain (the calendar
-    /// pattern, scattered DOBs).
+    /// pattern, scattered DOBs). Decide and the contrast then also need <see cref="NegativesRestOnOneDocument"/> false.
     /// </summary>
     private static bool WeightConcludesNoMatch(MatchWeight w, IReadOnlyDictionary<EvidenceGroup, Evidence> e, SourceProfile p, bool suspectNationalIds,
         FellegiSunterParameters weights) =>
@@ -152,6 +173,25 @@ public static class IdentityDecisionPolicy
         && !e.Values.Any(v => v.IsSupport && v.Strength >= weights.NoMatchBlockingSupport)
         && !suspectNationalIds && !HardConflictGate.SharedSourceQualityConcern(p, e)
         && !BirthDateUncertain(e, p);
+
+    /// <summary>
+    /// The weight's NO_MATCH is closed because the informative negative facts that carry it rest on one document
+    /// (FS_WEIGHT_NEGATIVES_ONE_DOCUMENT, identity-adjudication.md#calibration-weight; the requester's guard): beside the name,
+    /// which alone never concludes, every informative negative fact is read from a text (a STATED_* group, or evidence that
+    /// names its <see cref="Evidence.Sources"/>), and one document is a source of every one of them, or one of them names no
+    /// source (none, or a blank one). One misattributed article about a namesake is one piece of evidence, however many facts it states. A negative
+    /// fact from a structured field other than the name (a nationality, a document under a set that weighs it) opens it.
+    /// </summary>
+    internal static bool NegativesRestOnOneDocument(MatchWeight w, IReadOnlyDictionary<EvidenceGroup, Evidence> e, FellegiSunterParameters weights)
+    {
+        var negatives = w.Terms.Where(t => t.Restates is null && t.Weight <= weights.InformativeNegativeWeight)
+            .Select(t => e.GetValueOrDefault(FellegiSunter.GroupOf(t.Level))).OfType<Evidence>()
+            .Where(v => v.Group != EvidenceGroup.Name).ToList();
+        if (negatives.Count == 0 || negatives.Exists(v => !FellegiSunter.StatedGroups.Contains(v.Group) && v.Sources is null)) return false;
+        // No source, or a blank one, is no recorded source: it cannot show a second document.
+        if (negatives.Exists(v => v.Sources is not { Count: > 0 } || v.Sources.Any(string.IsNullOrWhiteSpace))) return true;
+        return negatives[0].Sources!.Any(d => negatives.TrueForAll(v => v.Sources!.Contains(d, StringComparer.Ordinal)));
+    }
 
     /// <summary>The DATE_OF_BIRTH evidence carries NOTES_BIRTH_DATE_CONFLICT (<see cref="HardConflictGate.NotesBirthFacts"/>).</summary>
     internal static bool NotesBirthDiffers(IReadOnlyDictionary<EvidenceGroup, Evidence> e) =>
@@ -228,9 +268,10 @@ public static class IdentityDecisionPolicy
     /// <summary>
     /// Contrastive explanation: the same document type and a full DOB, each assumed to agree and to conflict. An agreeing
     /// full DOB re-runs the whole decision (<see cref="Decide(ScreenedSubject, SourceProfile, IReadOnlyList{NewsItem}, DateOnly?, NameFrequencyPolicy?, FellegiSunterParameters?)"/>,
-    /// stage 1 checks and both direct matches included) on the pair given that date (<see cref="AssumedBirth"/>); a
+    /// stage 1 checks and every direct match included) on the pair given that date (<see cref="AssumedBirth"/>); a
     /// conflicting one is the stage 1 rule; a document assumption re-runs stage 3 and the weight's rules (MATCH, then NO_MATCH, as stage 3 orders them). An agreeing document under which
-    /// the direct document match would hold (<see cref="DirectDocumentMatch"/>) is that MATCH instead of a row; a conflicting
+    /// the direct document match (<see cref="DirectDocumentMatch"/>), else the direct document and birth match
+    /// (<see cref="DirectDocumentBirthMatch"/>), would hold is that MATCH instead of a row; a conflicting
     /// one beside a valid customer national ID assumes a valid number differing by at least three positions and
     /// consistent with the Profile gender, where the gate would consider NATIONAL_ID_CONFLICT. A number already
     /// present on the Profile rules that out. Outcomes on the current row are left out. Empty outside rows 3 to 6
@@ -281,6 +322,8 @@ public static class IdentityDecisionPolicy
             }
             if (evidence is { Group: EvidenceGroup.Document, Direction: Direction.Support })
             {
+                // The assumed document is the customer's type: UNIQUE support only for a type issued to one natural person.
+                if (s.Document is { } held && !DocumentNumbers.IsPersonUniqueType(held.Type)) continue;
                 if (s.Document is { } own && HardConflictGate.CompareNationalIds(s, p with { Documents = [.. p.Documents ?? [], own] }).Suspect)
                 {
                     result.Add(new(evidence.Group, assumption, null, IdentityDecision.Review, ReasonCodes.SourceQualityDowngrade,
@@ -291,6 +334,12 @@ public static class IdentityDecisionPolicy
                 {
                     result.Add(new(evidence.Group, assumption, null, IdentityDecision.Match, DirectDocumentMatch.Reason,
                         Describe(label, IdentityDecision.Match, null, DirectDocumentMatch.Reason)));
+                    continue;
+                }
+                if (DirectDocumentBirthMatch.Holds(s, p, e, CodesWithRecorded(r, s, p, real.News, e, texts, asOf), DirectNameBirthMatch.SuppliedBirth.Of(original.Subject, original.Profile)))
+                {
+                    result.Add(new(evidence.Group, assumption, null, IdentityDecision.Match, DirectDocumentBirthMatch.Reason,
+                        Describe(label, IdentityDecision.Match, null, DirectDocumentBirthMatch.Reason)));
                     continue;
                 }
             }
@@ -308,13 +357,16 @@ public static class IdentityDecisionPolicy
             var weights = matchWeight ?? FellegiSunterParameters.Default;
             var weight = s.IsEntity ? null : FellegiSunter.Weigh(e, s, p, weights, nameFrequency);
             // The same order as stage 3: the weight's MATCH, then its NO_MATCH, then the row.
+            // Only a document is assumed here, and the weight's MATCH below needs nothing against the pair: where the direct
+            // name and birth match applies (an EXACT name, a shared full birth date) an agreeing document is the direct
+            // document match above, so the refusal that closes the weight's MATCH in Decide cannot arise.
             if (weight is not null && WeightConcludesMatch(weight, e, p, ids.Suspect, weights, CodesWithRecorded(r, s, p, real.News, e, texts, asOf)))
             {
                 result.Add(new(evidence.Group, assumption, null, IdentityDecision.Match, ReasonCodes.FsWeightMatch,
                     Describe(label, IdentityDecision.Match, null, ReasonCodes.FsWeightMatch)));
                 continue;
             }
-            if (weight is not null && WeightConcludesNoMatch(weight, e, p, ids.Suspect, weights))
+            if (weight is not null && WeightConcludesNoMatch(weight, e, p, ids.Suspect, weights) && !NegativesRestOnOneDocument(weight, e, weights))
             {
                 if ((row, IdentityDecision.NoMatch) != (r.Stage3Row, r.Decision))
                     result.Add(new(evidence.Group, assumption, row, IdentityDecision.NoMatch, ReasonCodes.FsWeightNoMatch,
@@ -356,6 +408,7 @@ public static class IdentityDecisionPolicy
         {
             DirectDocumentMatch.Reason => $"若{label}：身分判斷為證件直接相符 {code}（MATCH）",
             DirectNameBirthMatch.Reason => $"若{label}：身分判斷為姓名與出生日期直接相符 {code}（MATCH）",
+            DirectDocumentBirthMatch.Reason => $"若{label}：身分判斷為證件與完整出生日期直接相符 {code}（MATCH）",
             ReasonCodes.FsWeightMatch => $"若{label}：身分判斷依比對權重為同一人 {code}（MATCH）",
             _ => throw new InvalidOperationException($"No MATCH rule is named {code}."),
         },

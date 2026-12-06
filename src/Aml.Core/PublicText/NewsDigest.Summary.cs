@@ -7,7 +7,7 @@ public static partial class NewsDigests
 {
     // Fixed sentence patterns over the people and events above (Reiter & Dale: the events are the content, ordered by
     // date when every one has a date, else as reported); nothing is reworded or added.
-    private static List<string> Summary(NewsItem news, string sourceRef, List<NewsPerson> people, List<NewsEvent> events)
+    private static List<string> Summary(NewsItem news, string sourceRef, IReadOnlyList<NewsPerson> people, IReadOnlyList<NewsEvent> events)
     {
         var cite = sourceRef.Length > 0 ? $"[{sourceRef}]" : "";
         var lines = new List<string> { $"{news.Publisher}{(news.PublishedOn is { } d ? $"（{d}）" : "")}報導「{news.Title}」{cite}。" };

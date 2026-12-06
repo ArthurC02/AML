@@ -10,8 +10,8 @@
         "tags": [
           "Readings"
         ],
-        "summary": "Read the stage of the news attached to list Profiles: one reading per item, in the items' order",
-        "description": "Each item is one list Profile's attached news texts, in file order, and the Profile's names; nothing else is sent: no key, no Profile, no Case, nothing of a customer. The answer gives one stage reading per item, in the items' order (the caller matches by position), with schemaVersion 1: the stage, its basis, the condition reason codes (STAGE_READERS_DISAGREE, STAGE_READER_NO_ANSWER, STAGE_NEWS_ITEMS_DIFFER, STAGE_SECOND_LOOK_CONFIRMED), each stage reader's result when models are configured, and the Article 22 relevance facts. The items of one request are read as one analysis: the language model's single time budget is spent across them and its questions are asked in item order. Answered synchronously; nothing of the request is kept, logged or traced. No items, an item without a text, without its names, with a blank name or with a text over 5,242,880 characters is INVALID_REQUEST, errors[] naming the item by index; a body that is not readable JSON is INVALID_REQUEST with a fixed detail that quotes nothing of it, and a body that is not application/json is HTTP_ERROR (415).",
+        "summary": "Read the stage and the digests of the news attached to list Profiles and received-page persons: per item, in the items' order",
+        "description": "Each item is one Profile's attached news texts, in file order, the Profile's names, optionally each text's publication date (publishedOn, null where it has none) and digestOnly (true: the item's stage is not read); the request may give the analysis date (asOf), which bounds a written year of an undated text. Nothing else is sent: no key, no Profile, no Case, nothing of a customer. The answer, with schemaVersion 2, gives in the items' order (the caller matches by position): readings, one stage reading per item, null for a digestOnly item: the stage, its basis, the condition reason codes (STAGE_READERS_DISAGREE, STAGE_READER_NO_ANSWER, STAGE_NEWS_ITEMS_DIFFER, STAGE_SECOND_LOOK_CONFIRMED), each stage reader's result when models are configured, and the Article 22 relevance facts; and digests, per item the digest reading of each text in the texts' order: the people, the legal events and, when a news model is configured, its readout with its version. The caller cites and summarises each digest itself. The items of one request are read as one analysis: the language model's single time budget is spent across them and its questions are asked in item order. Answered synchronously; nothing of the request is kept, logged or traced; a news model that fails answers 500. No items, an item without a text, without its names, with a blank name, with a text over 5,242,880 characters, with a publishedOn list of another length than its texts or with a publication date that is not a real one (before 1990, a placeholder) is INVALID_REQUEST, errors[] naming the item by index, and so is an asOf before 1990; a body that is not readable JSON is INVALID_REQUEST with a fixed detail that quotes nothing of it, and a body that is not application/json is HTTP_ERROR (415).",
         "operationId": "readText",
         "requestBody": {
           "content": {
@@ -188,6 +188,37 @@
           "HEDGED",
           "REQUESTED"
         ]
+      },
+      "NewsDigestReading": {
+        "required": [
+          "people",
+          "events"
+        ],
+        "type": "object",
+        "properties": {
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewsPerson"
+            }
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewsEvent"
+            }
+          },
+          "model": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/NewsModelReadout"
+              }
+            ]
+          }
+        }
       },
       "NewsEvent": {
         "required": [
@@ -366,8 +397,7 @@
         "enum": [
           "PROFILE_NAME",
           "PROFILE_SURNAME",
-          "OTHER_PERSON",
-          null
+          "OTHER_PERSON"
         ]
       },
       "NewsModelEntity": {
@@ -497,6 +527,60 @@
           "OFFICIAL",
           null
         ]
+      },
+      "NewsPerson": {
+        "required": [
+          "name",
+          "match",
+          "roles",
+          "mentions",
+          "identifiers"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "報導中的姓名或匿稱（如 王姓男子、王男）"
+          },
+          "match": {
+            "description": "PROFILE_NAME：名單人物（姓名相同，或全文唯一同姓全名的匿稱）；PROFILE_SURNAME：與名單人物同姓的匿稱；OTHER_PERSON：其他人",
+            "$ref": "#/components/schemas/NewsMatch"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "報導中緊接在姓名前的身分或職稱，依出現順序"
+          },
+          "party": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "依身分或職稱歸類：SUSPECT、VICTIM、WITNESS、OFFICIAL；看不出時為 null",
+                "$ref": "#/components/schemas/NewsParty"
+              }
+            ]
+          },
+          "mentions": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "出現次數",
+            "format": "int32"
+          },
+          "identifiers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewsIdentifier"
+            },
+            "description": "報導緊接姓名寫出的識別資訊（性別、年齡、出生日期、身分證字號、國籍、住居地、職業、任職機構），依出現順序"
+          }
+        }
       },
       "NewsSource": {
         "enum": [
@@ -953,6 +1037,21 @@
             "items": {
               "type": "string"
             }
+          },
+          "publishedOn": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PartialDate"
+            }
+          },
+          "digestOnly": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         }
       },
@@ -967,13 +1066,21 @@
             "items": {
               "$ref": "#/components/schemas/ReadTextItem"
             }
+          },
+          "asOf": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
           }
         }
       },
       "ReadTextResponse": {
         "required": [
           "schemaVersion",
-          "readings"
+          "readings",
+          "digests"
         ],
         "type": "object",
         "properties": {
@@ -989,6 +1096,15 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/NewsStageReading"
+            }
+          },
+          "digests": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/NewsDigestReading"
+              }
             }
           }
         }

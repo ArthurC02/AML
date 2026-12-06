@@ -22,7 +22,7 @@ public static class NewsStatedCheck
 
     /// <summary>The birth dates every news item of the Profile states next to the name, taken together as one item's are.</summary>
     public static Evidence? CheckBirthDate(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, Evidence? profileDateOfBirth) =>
-        CheckBirthDate(s, p, PairTexts.Of(PairTexts.ReadNews(p, news)).Stated, profileDateOfBirth);
+        CheckBirthDate(s, p, PairTexts.Of(PairTexts.ReadNews(p, news)).Stated, profileDateOfBirth, NewsItem.SourceIds(p.ProfileKey, news));
 
     /// <summary>
     /// What each news item states next to the Profile person's names (any form, not as whole words; <see cref="NewsStated.Identifiers"/>),
@@ -42,13 +42,21 @@ public static class NewsStatedCheck
     }
 
     /// <param name="read">What each item states (<see cref="Stated"/>).</param>
-    internal static Evidence? CheckBirthDate(ScreenedSubject s, SourceProfile p, IReadOnlyList<IReadOnlyList<NewsIdentifier>> read, Evidence? profileDateOfBirth)
+    /// <param name="ids">Each item's source id (<see cref="NewsItem.SourceId"/>), in the order of <paramref name="read"/>: the
+    /// evidence's <see cref="Evidence.Sources"/> are the items stating the value its outcome rests on (an agreeing date for an
+    /// agreement, a differing one for a difference, any date otherwise). Null: no sources.</param>
+    internal static Evidence? CheckBirthDate(ScreenedSubject s, SourceProfile p, IReadOnlyList<IReadOnlyList<NewsIdentifier>> read, Evidence? profileDateOfBirth,
+        IReadOnlyList<string>? ids = null)
     {
         const EvidenceGroup g = EvidenceGroup.StatedBirthDate;
         var stated = StatedBirthDates(read);
         if (stated.Count == 0) return null;
         var written = string.Join("、", stated);
-        if (s.DateOfBirth is not { } dob) return new(g, Direction.Neutral, ComparisonStatus.SubjectMissing, Strength.None, null, $"新聞所載出生日期 {written}");
+        // The items one of whose dates passes the test, by their source ids.
+        IReadOnlyList<string>? From(Func<PartialDate, bool> test) => ids is null ? null
+            : [.. ids.Where((_, i) => Values([read[i]], NewsIdentifierKind.BirthDate).Select(NewsBirthDates.Parse).OfType<PartialDate>().Any(test)).Distinct(StringComparer.Ordinal)];
+        if (s.DateOfBirth is not { } dob)
+            return new(g, Direction.Neutral, ComparisonStatus.SubjectMissing, Strength.None, null, $"新聞所載出生日期 {written}", From(_ => true));
 
         var note = $"新聞所載出生日期 {written}；客戶出生日期 {dob}";
         // The Profile's own birth date and the news tell the same fact: when the Profile's agrees, the news adds no second
@@ -58,19 +66,23 @@ public static class NewsStatedCheck
         // 2026-11-27); attached news keeps its difference. Every date further off is the difference HardConflictGate closes
         // as STATED_DOB_CONFLICT.
         if (EvidenceBuilder.AgreedPrecision(dob, stated) is not { } precision)
+        {
+            var differing = From(d => !dob.AgreesWith(d));
             return profileAgrees
-                ? new(g, Direction.Neutral, ComparisonStatus.Uncertain, Strength.None, ReasonCodes.NewsBirthDateDifference, note)
+                ? new(g, Direction.Neutral, ComparisonStatus.Uncertain, Strength.None, ReasonCodes.NewsBirthDateDifference, note, differing)
                 : ProfileKeys.IsWeb(p.ProfileKey) && stated.Exists(d => !dob.IsMoreThanYearsApart(d, EvidenceBuilder.DobToleranceYears))
-                ? new(g, Direction.Neutral, ComparisonStatus.Partial, Strength.None, ReasonCodes.PageBirthDateWithinTolerance, note)
-                : new(g, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.NewsBirthDateDifference, note);
+                ? new(g, Direction.Neutral, ComparisonStatus.Partial, Strength.None, ReasonCodes.PageBirthDateWithinTolerance, note, differing)
+                : new(g, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.NewsBirthDateDifference, note, differing);
+        }
         var status = precision == DatePrecision.Day ? ComparisonStatus.Exact : ComparisonStatus.Partial;
         // Scattered dates next to one name are several people written the same way (masked names): agreeing with one of
         // them is not support, as with a Profile's scattered birth dates.
         if (EvidenceBuilder.AreScattered(stated))
-            return new(g, Direction.Neutral, status, Strength.None, ReasonCodes.NewsBirthDateAmbiguous, note);
+            return new(g, Direction.Neutral, status, Strength.None, ReasonCodes.NewsBirthDateAmbiguous, note, From(_ => true));
+        var agreeing = From(dob.AgreesWith);
         return profileAgrees
-            ? new(g, Direction.Neutral, status, Strength.None, ReasonCodes.NewsBirthDateAgrees, note)
-            : new(g, Direction.Support, status, precision == DatePrecision.Day ? Strength.Medium : Strength.Low, ReasonCodes.NewsBirthDateAgrees, note);
+            ? new(g, Direction.Neutral, status, Strength.None, ReasonCodes.NewsBirthDateAgrees, note, agreeing)
+            : new(g, Direction.Support, status, precision == DatePrecision.Day ? Strength.Medium : Strength.Low, ReasonCodes.NewsBirthDateAgrees, note, agreeing);
     }
 
     /// <summary>
@@ -95,22 +107,30 @@ public static class NewsStatedCheck
     public static Evidence? CheckGender(ScreenedSubject s, SourceProfile p, NewsItem? news) => CheckGender(s, p, Items(news));
 
     /// <summary>The genders every news item of the Profile states next to the name, taken together: one gender or no reading.</summary>
-    public static Evidence? CheckGender(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news) => CheckGender(s, p, PairTexts.Of(PairTexts.ReadNews(p, news)).Stated);
+    public static Evidence? CheckGender(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news) =>
+        CheckGender(s, p, PairTexts.Of(PairTexts.ReadNews(p, news)).Stated, NewsItem.SourceIds(p.ProfileKey, news));
 
     /// <param name="read">What each item states (<see cref="Stated"/>).</param>
-    internal static Evidence? CheckGender(ScreenedSubject s, SourceProfile p, IReadOnlyList<IReadOnlyList<NewsIdentifier>> read)
+    /// <param name="ids">Each item's source id, in the order of <paramref name="read"/>: the evidence's
+    /// <see cref="Evidence.Sources"/> are the items stating the one gender read. Null: no sources.</param>
+    internal static Evidence? CheckGender(ScreenedSubject s, SourceProfile p, IReadOnlyList<IReadOnlyList<NewsIdentifier>> read, IReadOnlyList<string>? ids = null)
     {
         const EvidenceGroup g = EvidenceGroup.StatedGender;
         if (SourceValues.ComparedGender(s.Gender) is not { } gender) return null;
-        var stated = Values(read, NewsIdentifierKind.Gender).Select(t => t[0]).Where(c => c is '男' or '女').Distinct().ToList();
+        var stated = Genders(read).Distinct().ToList();
         if (stated.Count != 1) return null; // none, or both next to one written name: no reading
         var note = $"新聞所載性別 {stated[0]}";
+        // Every item that states a gender states this one.
+        IReadOnlyList<string>? sources = ids is null ? null : [.. ids.Where((_, i) => Genders([read[i]]).Any()).Distinct(StringComparer.Ordinal)];
         if ((stated[0] == '男' ? Gender.Male : Gender.Female) == gender)
-            return new(g, Direction.Neutral, ComparisonStatus.Exact, Strength.None, ReasonCodes.NewsGenderAgrees, note);
+            return new(g, Direction.Neutral, ComparisonStatus.Exact, Strength.None, ReasonCodes.NewsGenderAgrees, note, sources);
         return p.Gender == gender // the Profile's own gender agrees: two sources disagree, not the customer
-            ? new(g, Direction.Neutral, ComparisonStatus.Uncertain, Strength.None, ReasonCodes.NewsGenderDifference, note)
-            : new(g, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.NewsGenderDifference, note);
+            ? new(g, Direction.Neutral, ComparisonStatus.Uncertain, Strength.None, ReasonCodes.NewsGenderDifference, note, sources)
+            : new(g, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.NewsGenderDifference, note, sources);
     }
+
+    private static IEnumerable<char> Genders(IEnumerable<IReadOnlyList<NewsIdentifier>> read) =>
+        Values(read, NewsIdentifierKind.Gender).Select(t => t[0]).Where(c => c is '男' or '女');
 
     private static IEnumerable<string> Values(IEnumerable<IReadOnlyList<NewsIdentifier>> read, NewsIdentifierKind kind) =>
         read.SelectMany(r => r).Where(i => i.Kind == kind && !string.IsNullOrEmpty(i.Text)).Select(i => i.Text!);

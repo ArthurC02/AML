@@ -214,7 +214,22 @@ public sealed record SourceReference(
 /// <param name="RetrievedOn">When a received page was fetched (ISO date); null for news attached in the export.</param>
 /// <param name="UpdatedOn">A received page's update date when it states no publication date: shown, never a report date (PublishedOn is then null).</param>
 public sealed record NewsItem(string ProfileId, string? DocumentId, string Title, string? Publisher, PartialDate? PublishedOn, string Text,
-    string? Url = null, string? RetrievedOn = null, PartialDate? UpdatedOn = null);
+    string? Url = null, string? RetrievedOn = null, PartialDate? UpdatedOn = null)
+{
+    /// <summary>
+    /// The item's source id, the one the explanation lists and text-read evidence names (<see cref="Shared.Evidence.Sources"/>):
+    /// its document id (a received page's id), else &lt;key&gt;#news for the first item of the Profile and &lt;key&gt;#news-&lt;n&gt; for the n-th.
+    /// Never blank: an empty or white-space document id is no id.
+    /// </summary>
+    public string SourceId(string profileKey, int index) =>
+        !string.IsNullOrWhiteSpace(DocumentId) ? DocumentId : index == 0 ? $"{profileKey}#news" : $"{profileKey}#news-{index + 1}";
+
+    /// <summary>The source id of a Profile's notes, which are part of the record itself.</summary>
+    public static string NotesSourceId(string profileKey) => $"{profileKey}#notes";
+
+    /// <summary>Each item's <see cref="SourceId"/>, in order.</summary>
+    public static IReadOnlyList<string> SourceIds(string profileKey, IReadOnlyList<NewsItem> news) => [.. news.Select((n, i) => n.SourceId(profileKey, i))];
+}
 
 // Is RCA? is kept as read, so a NO can be told from a blank, but it is not one of the three list flags.
 public sealed record ListFlags(FlagValue Pep, FlagValue Blacklist, FlagValue AdverseNews, FlagValue Rca = FlagValue.Missing)

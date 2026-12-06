@@ -7,7 +7,7 @@ namespace Aml.Api;
 /// the path of a JSON file, replaces the embedded default set at startup. A file that cannot be read or is not a valid set
 /// stops the startup, so a mistake cannot leave the default silently in force.
 /// </summary>
-internal static class MatchWeightConfiguration
+internal static partial class MatchWeightConfiguration
 {
     public const string Key = "Identity:FellegiSunterParameters";
 
@@ -32,8 +32,12 @@ internal static class MatchWeightConfiguration
         {
             throw new InvalidOperationException($"{Key} ('{path}'): {ex.Message}", ex);
         }
-        // The lineage names the set in force by its version: a supplied set must not pass for the embedded default.
-        return read.Version != FellegiSunterParameters.Default.Version ? read
-            : throw new InvalidOperationException($"{Key} ('{path}'): the version '{read.Version}' is the embedded default's; a supplied set needs a version of its own.");
+        // The lineage names the set in force by its version: a supplied set must not pass for the embedded default, nor for
+        // an earlier one that stored revisions name.
+        if (read.Version == FellegiSunterParameters.Default.Version)
+            throw new InvalidOperationException($"{Key} ('{path}'): the version '{read.Version}' is the embedded default's; a supplied set needs a version of its own.");
+        if (FellegiSunterParameters.EarlierDefaultVersions.Contains(read.Version))
+            throw new InvalidOperationException($"{Key} ('{path}'): the version '{read.Version}' was an earlier embedded default's; a supplied set needs a version of its own.");
+        return read;
     }
 }

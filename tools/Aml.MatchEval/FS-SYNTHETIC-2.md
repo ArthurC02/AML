@@ -1,6 +1,6 @@
 # Second synthetic Fellegi–Sunter parameter set
 
-The second set is trained on a world that also carries the text the product reads beside the fields: a gender, an age or a birth date stated beside the name in attached news, a birth year and a dated act in English Profile notes. Training retained 12 of 46 levels, five more than [the first set](FS-SYNTHETIC-1.md): five stated levels (`STATED_AGE:AGREES`, `STATED_AGE:DIFFERENT`, `STATED_BIRTH_DATE:DIFFERENT`, `STATED_GENDER:AGREES`, `STATED_GENDER:DIFFERENT`). Both decision thresholds stay disabled at every error setting. At the high setting, 5 same persons per cohort reached the `NO_MATCH` guard on other lists and none on Sanction, against the 299 and 598 the bounds need. 1 stranger on calibration and 4 on test reached the `MATCH` guard, against 299. The set therefore decides nothing: by the Case it gives exactly the product default's answers, on the text world and on the 109 world.
+The second set is trained on a world that also carries the text the product reads beside the fields: a gender, an age or a birth date stated beside the name in attached news, a birth year and a dated act in English Profile notes. Training retained 12 of 46 levels, five more than [the first set](FS-SYNTHETIC-1.md): five stated levels (`STATED_AGE:AGREES`, `STATED_AGE:DIFFERENT`, `STATED_BIRTH_DATE:DIFFERENT`, `STATED_GENDER:AGREES`, `STATED_GENDER:DIFFERENT`). Both decision thresholds stay disabled at every error setting. At the high setting, 5 same persons per cohort reached the `NO_MATCH` guard on other lists and none on Sanction, against the 299 and 598 the bounds need. 1 stranger on calibration and 4 on test reached the `MATCH` guard, against 299. The trained set therefore contributes no weight-based decisions on either world.
 
 The [text-world command](README.md#the-text-world) trains all three error settings and writes the high setting's parameter set. The SHA-256 of `fs-synthetic-2.json` is `209c59ba04063effab7ecf09b797601b97e98735e26ad25725759e50a8dd70b9`.
 
@@ -78,28 +78,28 @@ At the low setting no same person is exposed. Its strangers are the middle setti
 
 ## Held-out Case results
 
-With both thresholds disabled, `fs-synthetic-2` gives the product default's answers in every Case. The text itself changes the default answers, through the product's existing rules.
+The tables compare `fs-synthetic-2` with the threshold-free default in use when the experiment ran. The current product default, `fs-synthetic-2-t1`, uses the same level table with a guarded MATCH threshold of 23.61. Its NO_MATCH threshold is disabled.
 
 ### Text world (high setting), test seeds
 
 | Target hit share | Truth HIT / Cases | Parameter set | REVIEW | New NO HIT | New HIT | Wrong NO HIT, Sanction | Wrong NO HIT, other | Wrong HIT |
 |---:|---:|---|---:|---:|---:|---:|---:|---:|
-| 1% | 93 / 9,246 | Product default | 5,500 | — | — | 0 | 1 | 0 |
+| 1% | 93 / 9,246 | Default at training | 5,500 | — | — | 0 | 1 | 0 |
 | 1% | 93 / 9,246 | fs-synthetic-2 | 5,500 | 0 | 0 | 0 | 1 | 0 |
-| 5% | 464 / 9,246 | Product default | 5,639 | — | — | 0 | 6 | 0 |
+| 5% | 464 / 9,246 | Default at training | 5,639 | — | — | 0 | 6 | 0 |
 | 5% | 464 / 9,246 | fs-synthetic-2 | 5,639 | 0 | 0 | 0 | 6 | 0 |
-| 20% | 1,849 / 9,246 | Product default | 6,141 | — | — | 0 | 18 | 0 |
+| 20% | 1,849 / 9,246 | Default at training | 6,141 | — | — | 0 | 18 | 0 |
 | 20% | 1,849 / 9,246 | fs-synthetic-2 | 6,141 | 0 | 0 | 0 | 18 | 0 |
 
 ### 109 world (no added text), the same test seeds
 
 | Target hit share | Truth HIT / Cases | Parameter set | REVIEW | New NO HIT | New HIT | Wrong NO HIT, Sanction | Wrong NO HIT, other | Wrong HIT |
 |---:|---:|---|---:|---:|---:|---:|---:|---:|
-| 1% | 93 / 9,246 | Product default | 7,378 | — | — | 0 | 0 | 0 |
+| 1% | 93 / 9,246 | Default at training | 7,378 | — | — | 0 | 0 | 0 |
 | 1% | 93 / 9,246 | fs-synthetic-2 | 7,378 | 0 | 0 | 0 | 0 | 0 |
-| 5% | 464 / 9,246 | Product default | 7,434 | — | — | 0 | 2 | 0 |
+| 5% | 464 / 9,246 | Default at training | 7,434 | — | — | 0 | 2 | 0 |
 | 5% | 464 / 9,246 | fs-synthetic-2 | 7,434 | 0 | 0 | 0 | 2 | 0 |
-| 20% | 1,849 / 9,246 | Product default | 7,686 | — | — | 0 | 3 | 0 |
+| 20% | 1,849 / 9,246 | Default at training | 7,686 | — | — | 0 | 3 | 0 |
 | 20% | 1,849 / 9,246 | fs-synthetic-2 | 7,686 | 0 | 0 | 0 | 3 | 0 |
 
 The wrong answers are the same for both sets. Each is listed by list, the rule that decided the same person, and the world kind:
@@ -112,7 +112,7 @@ The wrong answers are the same for both sets. Each is listed by list, the rule t
 | 109 | 5% | Court `DOB_CONFLICT` invalid-leap-date 1; PEP `GENDER_CONFLICT` gender-amended 1 |
 | 109 | 20% | the 5% two and RCA `FULL_DOB_CONFLICT` roc-conversion 1 |
 
-At the 5% error rate, the text lets the product default decide 1,795 more Cases at the 5% share, all but 4 of them correctly. Which rule decided the correct ones is not counted here. The gate rule `STATED_DOB_CONFLICT` also clears same persons whose item is misattributed or whose year slipped by ten: 4 wrong NO HIT at the 5% share and 15 at 20%, all on News and Court. These errors come from the product's validated gate rule and the assumed error rate, not from the weight.
+At the 5% error rate, the text let the default at training decide 1,795 more Cases at the 5% share, all but 4 of them correctly. Which rule decided the correct ones is not counted here. The gate rule `STATED_DOB_CONFLICT` also clears same persons whose item is misattributed or whose year slipped by ten: 4 wrong NO HIT at the 5% share and 15 at 20%, all on News and Court. These errors come from the product's validated gate rule and the assumed error rate, not from the weight.
 
 ## Level estimates
 

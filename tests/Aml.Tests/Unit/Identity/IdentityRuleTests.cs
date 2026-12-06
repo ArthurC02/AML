@@ -218,6 +218,39 @@ public class IdentityRuleTests
         Assert.Equal((Exact, IdentityDecision.Match), (identity.Evidence[EvidenceGroup.Document].Status, identity.Decision));
     }
 
+    // A placeholder written as a number: one digit after a letter prefix, or a plain run of digits over the whole number.
+    [Theory]
+    [InlineData("P0000000", "PASSPORT", false)]
+    [InlineData("AB1111111", "PASSPORT", false)]
+    [InlineData("1234567", "PASSPORT", false)]
+    [InlineData("0123456", "PASSPORT", false)]
+    [InlineData("7654321", "PASSPORT", false)]
+    [InlineData("9876543210", "PASSPORT", false)]
+    [InlineData("P1234567", "PASSPORT", true)]          // a run after a letter is not caught
+    [InlineData("8901234", "PASSPORT", true)]           // a run that wraps is not caught
+    [InlineData("0000000A", "PASSPORT", true)]          // digits before a letter are not caught
+    [InlineData("1234568", "PASSPORT", true)]
+    [InlineData("A123456789", "TW_NATIONAL_ID", true)]  // a valid check digit is never caught
+    [InlineData("F222222222", "TW_NATIONAL_ID", true)]
+    [InlineData("J111111111", "TW_NATIONAL_ID", true)]
+    public void Placeholder_numbers_are_no_numbers(string number, string type, bool kept) =>
+        Assert.Equal(kept, DocumentNumbers.ComparableKey(number, type) is not null);
+
+    // Changed for the direct document match: a placeholder number, or a type not issued to one natural person (agreeing as
+    // LOW support), no longer concludes; with no Profile birth date the pair is row 6 or row 5.
+    [Theory]
+    [InlineData("PASSPORT", "P0000000", Stage3Rows.NoSupport)]
+    [InlineData("PASSPORT", "1234567", Stage3Rows.NoSupport)]
+    [InlineData("FAMILY_CARD", "F0938271", Stage3Rows.PartialSupport)]
+    [InlineData("MEMBERSHIP_CARD", "P00123456", Stage3Rows.PartialSupport)]
+    public void A_placeholder_number_or_a_type_of_no_one_person_never_makes_a_direct_document_match(string type, string number, int row)
+    {
+        var doc = new Document(type, number, "TW");
+        var identity = IdentityDecisionPolicy.Decide(Subject("張文華") with { Document = doc }, Profile("張文華") with { Documents = [doc] });
+        Assert.Equal((IdentityDecision.Review, (int?)row), (identity.Decision, identity.Stage3Row));
+        Assert.DoesNotContain("DIRECT_DOCUMENT_MATCH", identity.ReasonCodes);
+    }
+
     [Theory]
     [InlineData("UNKNOWN", "TW")]
     [InlineData("N/A", "TW")]

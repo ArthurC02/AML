@@ -416,7 +416,8 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
 
     /// <summary>
     /// The configured limit reaches the decision and the lineage through the API (identity-adjudication.md#direct-name-and-birth-match).
-    /// Invented person: 阮彥澄, male, born 1980-05-20, Taiwanese on both sides, 43.2 estimated namesakes.
+    /// Invented person: 阮彥澄, male, born 1980-05-20, Taiwanese on both sides, 43.2 estimated namesakes. Under the limit 40
+    /// the name is common for the direct rule, and the match weight (25.39) does not conclude a pair the rule refused.
     /// </summary>
     [Theory]
     [InlineData(null, null, "MATCH", "估計同名同姓 43.2 人，上限 100", 5.0, 100)]
@@ -444,6 +445,7 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         var revision = await client.GetFromJsonAsync<JsonElement>($"/api/cases/{caseId}/revisions/1", ct);
         var identity = revision.GetProperty("result").GetProperty("hits")[0].GetProperty("identity");
         Assert.Equal(decision, identity.GetProperty("decision").GetString());
+        Assert.Equal(limit is null ? "DIRECT_NAME_BIRTH_MATCH" : "CONSISTENT_AT_AVAILABLE_PRECISION", identity.GetProperty("reasonCodes")[0].GetString());
         Assert.EndsWith(numbers, identity.GetProperty("evidence").GetProperty("NAME").GetProperty("note").GetString(), StringComparison.Ordinal);
         var used = Assert.Single(revision.GetProperty("lineage").GetProperty("nameFrequency").EnumerateArray());
         Assert.Equal(("TW", storedFactor, stored), (used.GetProperty("country").GetString(), used.GetProperty("dependenceFactor").GetDouble(), used.GetProperty("maxNamesakes").GetInt32()));
@@ -452,14 +454,20 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
     /// <summary>
     /// The match weight's parameter file (identity-adjudication.md#calibration-weight): a valid set replaces the default and
     /// is named on the pair's weight and in the stored lineage; a file without levels keeps the default (trained) table; an
-    /// invalid one stops the start with what is wrong. Without a file the trained default fs-synthetic-2 is in force.
+    /// invalid one stops the start with what is wrong. Without a file the default fs-synthetic-2-t1 is in force; neither it
+    /// nor any version the product embedded before it may name a supplied set.
     /// </summary>
     [Theory]
+    [InlineData("""{"version":"fs-shadow-0.1"}""", "the version 'fs-shadow-0.1' was an earlier embedded default's; a supplied set needs a version of its own.", null, 0)]
+    [InlineData("""{"version":"fs-calibration-0.1"}""", "the version 'fs-calibration-0.1' was an earlier embedded default's; a supplied set needs a version of its own.", null, 0)]
+    [InlineData("""{"version":"fs-calibration-0.2"}""", "the version 'fs-calibration-0.2' was an earlier embedded default's; a supplied set needs a version of its own.", null, 0)]
+    [InlineData("""{"version":"fs-placeholder-0.3"}""", "the version 'fs-placeholder-0.3' was an earlier embedded default's; a supplied set needs a version of its own.", null, 0)]
     [InlineData("""{"version":"fs-api-test","levels":{"NAME:EXACT":{"m":0.8,"u":0.0125}}}""", null, "fs-api-test", 0.8)]
     [InlineData("""{"version":"fs-api-partial","noMatchAtOrBelow":-30}""", null, "fs-api-partial", 0.7840165721761884)]
-    [InlineData(null, null, "fs-synthetic-2", 0.7840165721761884)]
+    [InlineData(null, null, "fs-synthetic-2-t1", 0.7840165721761884)]
     [InlineData("""{"levels":{}}""", "The Fellegi-Sunter parameter set has no version.", null, 0)]
-    [InlineData("""{"version":"fs-synthetic-2","matchAtOrAbove":12}""", "the version 'fs-synthetic-2' is the embedded default's; a supplied set needs a version of its own.", null, 0)]
+    [InlineData("""{"version":"fs-synthetic-2-t1","matchAtOrAbove":12}""", "the version 'fs-synthetic-2-t1' is the embedded default's; a supplied set needs a version of its own.", null, 0)]
+    [InlineData("""{"version":"fs-synthetic-2","matchAtOrAbove":12}""", "the version 'fs-synthetic-2' was an earlier embedded default's; a supplied set needs a version of its own.", null, 0)]
     [InlineData("""{"version":"v","levels":null}""", "The Fellegi-Sunter parameter set has no levels: 'levels' is null; give an object of GROUP:LEVEL to { m, u }.", null, 0)]
     public async Task The_configured_match_weight_parameters_reach_the_weight_and_the_lineage(string? json, string? error, string? version, double nameM)
     {
@@ -500,6 +508,49 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         {
             File.Delete(path);
         }
+    }
+
+    /// <summary>
+    /// The start-up log names the set in force and whether each threshold is set. A file that leaves the thresholds out
+    /// inherits the default's (MATCH at 23.61, no lower threshold), so a file written before thresholds existed now
+    /// concludes MATCH; null turns a side off, a value sets it.
+    /// </summary>
+    [Theory]
+    [InlineData(null, "Match weight parameter set fs-synthetic-2-t1: MATCH at or above 23.61, NO_MATCH at or below not set")]
+    [InlineData("""{"version":"bank-old"}""", "Match weight parameter set bank-old: MATCH at or above 23.61, NO_MATCH at or below not set")]
+    [InlineData("""{"version":"bank-low","noMatchAtOrBelow":-7.07}""", "Match weight parameter set bank-low: MATCH at or above 23.61, NO_MATCH at or below -7.07")]
+    [InlineData("""{"version":"bank-off","matchAtOrAbove":null,"noMatchAtOrBelow":null}""", "Match weight parameter set bank-off: MATCH at or above not set, NO_MATCH at or below not set")]
+    public void The_start_logs_the_parameter_set_in_force(string? json, string line)
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(path, json ?? "");
+            var log = new StartLog();
+            using var host = api.WithWebHostBuilder(b =>
+            {
+                if (json is not null) b.UseSetting("Identity:FellegiSunterParameters", path);
+                b.UseSetting("Logging:LogLevel:Default", "Information");
+                b.ConfigureTestServices(s => s.AddSingleton<Microsoft.Extensions.Logging.ILoggerProvider>(log));
+            });
+            using var client = host.CreateClient();
+            Assert.Equal([(Microsoft.Extensions.Logging.LogLevel.Information, line)], log.Entries.Where(e => e.Message.StartsWith("Match weight parameter set", StringComparison.Ordinal)));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    private sealed class StartLog : Microsoft.Extensions.Logging.ILoggerProvider, Microsoft.Extensions.Logging.ILogger
+    {
+        public System.Collections.Concurrent.ConcurrentQueue<(Microsoft.Extensions.Logging.LogLevel Level, string Message)> Entries { get; } = new();
+        public Microsoft.Extensions.Logging.ILogger CreateLogger(string categoryName) => this;
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter) => Entries.Enqueue((logLevel, formatter(state, exception)));
+        public void Dispose() { }
     }
 
     private static Dictionary<string, string> NameBirthCase() => new()

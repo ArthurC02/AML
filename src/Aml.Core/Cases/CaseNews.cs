@@ -10,17 +10,33 @@ public static class CaseNews
         PageCandidates.Find(input, profile.ProfileKey) is var (page, person) ? [PageCandidates.News(page, person)]
         : input.NewsByProfileId.GetValueOrDefault(ProfileKeys.IdOf(profile.ProfileKey)) ?? [];
 
+    /// <summary>The key a Profile's news is asked for under (<see cref="Screening.NewsStageRequest.Key"/>): a list Profile's id,
+    /// a page person's WEB: key.</summary>
+    public static string ReadingKey(SourceProfile profile) =>
+        ProfileKeys.IsWeb(profile.ProfileKey) ? profile.ProfileKey : ProfileKeys.IdOf(profile.ProfileKey);
+
     /// <param name="asOf">The analysis date: bounds a written year in a news item without a publication date.</param>
-    public static IReadOnlyList<IReadOnlyList<NewsDigest>> Digests(CaseInput input, CaseAnalysis analysis, INewsModel? model = null, DateOnly? asOf = null) =>
-        Digests(input, [.. analysis.Hits.Select(h => h.Profile)], model, asOf);
+    /// <param name="read">The digest readings of each Profile's news by <see cref="ReadingKey"/>, read elsewhere (the platform);
+    /// null: read here with <paramref name="model"/>.</param>
+    public static IReadOnlyList<IReadOnlyList<NewsDigest>> Digests(CaseInput input, CaseAnalysis analysis, INewsModel? model = null, DateOnly? asOf = null,
+        IReadOnlyDictionary<string, IReadOnlyList<NewsDigestReading>>? read = null) =>
+        Digests(input, [.. analysis.Hits.Select(h => h.Profile)], model, asOf, read);
 
     /// <summary>As the analysis's digests, for the hits' Profiles alone (<see cref="CaseAnalyzer.HitProfiles"/>): a digest
     /// does not depend on the hit's decision.</summary>
-    public static IReadOnlyList<IReadOnlyList<NewsDigest>> Digests(CaseInput input, IReadOnlyList<SourceProfile> profiles, INewsModel? model = null, DateOnly? asOf = null)
+    /// <exception cref="KeyNotFoundException">With <paramref name="read"/>, a Profile with news has no digest reading (the
+    /// request set left it out: a defect).</exception>
+    public static IReadOnlyList<IReadOnlyList<NewsDigest>> Digests(CaseInput input, IReadOnlyList<SourceProfile> profiles, INewsModel? model = null, DateOnly? asOf = null,
+        IReadOnlyDictionary<string, IReadOnlyList<NewsDigestReading>>? read = null)
     {
         var digests = new List<IReadOnlyList<NewsDigest>>(profiles.Count);
         foreach (var profile in profiles)
-            digests.Add(Of(input, profile).Select((item, i) => NewsDigests.Build(item, profile.Names, SourceRef(profile, i), model, asOf)!).ToList());
+        {
+            var news = Of(input, profile);
+            digests.Add(read is null || news.Count == 0
+                ? news.Select((item, i) => NewsDigests.Build(item, profile.Names, SourceRef(profile, i), model, asOf)!).ToList()
+                : news.Select((item, i) => NewsDigests.Cite(item, read[ReadingKey(profile)][i], SourceRef(profile, i))).ToList());
+        }
         return digests;
     }
 

@@ -529,7 +529,8 @@ The user ruled on 2026-12-03 that parameters trained on generated Cases may be a
 over time ([decisions](../decisions.md#identity-and-identification)). The mechanism is in the product
 ([calibration weight](../feature/identity-adjudication.md#calibration-weight)): the weight is part of every
 person pair's identity result, and a parameter set with thresholds concludes `NO_MATCH` or `MATCH` at stage 3
-under guards. The default set is the second trained set below, with no thresholds.
+under guards. The default set is the second trained set below with thresholds set on 2026-12-06
+([match weight thresholds](poc-delivery-plan.md#match-weight-thresholds)).
 
 The first trained set (handoff 109, reproduced by the requester;
 [results](../../tools/Aml.MatchEval/FS-SYNTHETIC-1.md), command `fs-train`) takes its observations from the
@@ -567,9 +568,11 @@ codes) and reproduces with the same command; the trained parameter set is unchan
   (an attached item about a namesake, or a year off by ten): the cost of that rule under this assumption, 15 at a
   20 % share.
 
-So generated Cases at honest rates cannot bound a threshold for the weight: a cut would be a policy choice, not
-a measured one. The user chose on 2026-12-03 to make this second set the product's default with no thresholds,
-its numbers and policy lists parameters ([decisions](../decisions.md#identity-and-identification),
+So generated Cases at honest rates cannot bound a threshold for the weight to these limits. The user chose on
+2026-12-03 to make this second set the product's default, its numbers and policy lists parameters, and ruled on
+2026-12-06 that undecided policy numbers are decided from the statistics of the existing data; the thresholds set
+by that ruling, and why the bound is still not met, are in [match weight thresholds](poc-delivery-plan.md#match-weight-thresholds)
+([decisions](../decisions.md#identity-and-identification),
 [calibration weight](../feature/identity-adjudication.md#calibration-weight)).
 
 The wrong `NO HIT` of the product itself in these cohorts (2 and 3 Cases at 5 % and 20 %) are the constructed

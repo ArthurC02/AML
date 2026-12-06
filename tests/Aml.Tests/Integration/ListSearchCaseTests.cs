@@ -124,8 +124,8 @@ public sealed class ListSearchCaseTests : ServiceTestBase
     [Fact]
     public async Task A_legal_persons_tax_registration_finds_the_entity_holding_it()
     {
-        await ImportAsync(("761", EntityProfile("761", "福爾摩沙貿易有限公司", "12345678")));
-        var c = await CreateWithSearchAsync(Case("範例公司", "Formosa Trading Co.", taxId: "12345678"), "s-entity");
+        await ImportAsync(("761", EntityProfile("761", "福爾摩沙貿易有限公司", "24536817")));
+        var c = await CreateWithSearchAsync(Case("範例公司", "Formosa Trading Co.", taxId: "24536817"), "s-entity");
 
         var a = await LatestAsync(c.CaseId);
         Assert.Equal([("DJ:761", ProfileIndex.Document)], a.Result.Retrieved!.Select(r => (r.ProfileKey, r.Route)));
@@ -250,6 +250,7 @@ public sealed class ListSearchCaseTests : ServiceTestBase
     /// </summary>
     [Theory]
     [InlineData(null, IdentityDecision.Match, DirectNameBirthMatch.Reason)]
+    // Common for the direct rule under 40; the match weight (25.39, above 23.61) does not conclude a pair the rule refused.
     [InlineData(40, IdentityDecision.ProbableMatch, DirectNameBirthMatch.CommonName)]
     public async Task A_candidate_found_only_by_the_list_search_is_decided_under_the_configured_name_frequency(int? limit, IdentityDecision decision, string code)
     {
@@ -267,6 +268,8 @@ public sealed class ListSearchCaseTests : ServiceTestBase
         Assert.Equal(("DJ:741", 0, RetrievalMode.IndexSearch), (hit.Profile.ProfileKey, hit.CandidateRows, Assert.Single(a.Result.Retrieved!).Mode));
         Assert.Equal(decision, hit.Identity.Decision);
         Assert.Contains(code, hit.Identity.ReasonCodes);
+        Assert.DoesNotContain("FS_WEIGHT_MATCH", hit.Identity.ReasonCodes);
+        Assert.Equal(25.39, Math.Round(hit.Identity.MatchWeight!.Total, 2));
         Assert.Equal(limit ?? 100, Assert.Single(a.Lineage!.NameFrequency!).MaxNamesakes);
     }
 }

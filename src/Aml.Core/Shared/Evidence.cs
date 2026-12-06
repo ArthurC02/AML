@@ -15,10 +15,18 @@ public sealed record Evidence(
     [property: Description("比對狀態")] ComparisonStatus Status,
     [property: Description("支持強度（UNIQUE > HIGH > MEDIUM > LOW > NONE）")] Strength Strength = Strength.None,
     [property: Description("細節代碼，見 /api/codes")] string? Detail = null,
-    [property: Description("給複核人員的說明文字")][property: Sensitivity(Sensitivity.Personal)] string? Note = null)
+    [property: Description("給複核人員的說明文字")][property: Sensitivity(Sensitivity.Personal)] string? Note = null,
+    [property: Description("此證據所依據的文件（讀自附加新聞、收到網頁或名單附註文字的證據：STATED_GENDER、STATED_AGE、STATED_BIRTH_DATE，以及 TEMPORAL_ROLE 的 AGE_IMPLAUSIBLE_AT_DOCUMENT）：與說明來源（sources）的 id 相同，附加新聞為其文件編號，沒有時為 <名單鍵>#news、<名單鍵>#news-<n>；收到網頁為網頁編號；名單附註為 <名單鍵>#notes。不符時為記載不同值的文件，相符時為記載相符值的文件；不是讀自文字的證據為 null")] IReadOnlyList<string>? Sources = null)
 {
     [property: Description("是否為支持同一人的證據")]
     public bool IsSupport => Direction == Direction.Support;
+
+    // Value equality, the sources compared as a sequence (a list compares by reference).
+    public bool Equals(Evidence? other) =>
+        other is not null && (Group, Direction, Status, Strength, Detail, Note) == (other.Group, other.Direction, other.Status, other.Strength, other.Detail, other.Note)
+        && (Sources is null ? other.Sources is null : other.Sources is not null && Sources.SequenceEqual(other.Sources, StringComparer.Ordinal));
+
+    public override int GetHashCode() => HashCode.Combine(Group, Direction, Status, Strength, Detail, Note, Sources?.Count);
 }
 
 public static class ReasonCodes
@@ -62,6 +70,7 @@ public static class ReasonCodes
     public const string EntitySeniorManagerAgreement = "ENTITY_SENIOR_MANAGER_AGREEMENT";
     public const string FsWeightNoMatch = "FS_WEIGHT_NO_MATCH";
     public const string FsWeightMatch = "FS_WEIGHT_MATCH";
+    public const string FsWeightNegativesOneDocument = "FS_WEIGHT_NEGATIVES_ONE_DOCUMENT";
 }
 
 public static class EvidenceDetails

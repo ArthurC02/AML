@@ -91,8 +91,49 @@ public class StageReadingRequestsTests
     /// </summary>
     private static readonly string[] WithNews = ["B", "U", "R", "T", "C1", "N", "P"];
 
+    private const string PageId = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
     [Fact]
     public void Candidates_follow_the_table_and_neither_one_past_the_limit_nor_one_without_its_file_nor_a_page_person_is_asked()
+    {
+        var input = CandidatesInput();
+
+        var requests = AskedAsTheAnalysisAsks(input);
+
+        Assert.Equal(["B", "U", "T", "C1"], requests.Select(r => r.Key));
+        var analysis = CaseAnalyzer.Analyze(input, TestDates.AsOf);
+        Assert.Equal(["DJ:N", "DJ:P"], analysis.NotEvaluatedProfiles);
+        Assert.Equal($"WEB:{PageId}-1", analysis.Hits[^1].Profile.ProfileKey);
+        Assert.Equal([ListType.Rca], analysis.Hits.Single(h => h.Profile.ProfileKey == "DJ:R").Conditions.Select(c => c.Type));
+    }
+
+    /// <summary>
+    /// A port that reads the digests too (the platform's) is asked for every hit Profile with news (CaseAnalyzer.NewsReadingRequests,
+    /// platform-contract.md#operations): the stage requests first, unchanged, then each other hit Profile with news, read for its
+    /// digests only, in hit order: a list Profile no ADVERSE_MEDIA condition reads (Sanction only; RCA only) and a received
+    /// page's person (its page as its text, under its WEB: key). A Profile without news, one not evaluated and one the list
+    /// search gives twice are not asked, nor asked twice; every request carries its texts' publication dates.
+    /// </summary>
+    [Fact]
+    public void A_port_that_reads_the_digests_is_asked_for_every_hit_Profile_with_news_once()
+    {
+        var table = CaseAnalyzer.NewsReadingRequests(Input());
+        var candidates = CaseAnalyzer.NewsReadingRequests(CandidatesInput());
+        var twice = CaseAnalyzer.NewsReadingRequests(new CaseInput(Subject, [], new Dictionary<string, SourceProfile> { ["D"] = Fraud with { ProfileKey = "DJ:D" } },
+            new Dictionary<string, IReadOnlyList<NewsItem>> { ["D"] = [Item("D", "陳志明遭列入制裁名單。")] }, [],
+            Retrieved: new ListSearchSnapshot(7, [Found("D"), Found("D")])));
+
+        Assert.Equal([("3", false, "林美玲涉嫌詐欺遭搜索。"), ("1", false, "檢方今日起訴張文華。|臺北地方法院今天判處張文華有期徒刑一年。"), ("2", true, "陳志明遭列入制裁名單。")],
+            table.Select(r => (r.Key, r.DigestOnly, string.Join('|', r.Texts))));
+        Assert.Equal(["陳志明"], table[2].Names);
+        Assert.All(table, r => Assert.All(r.PublishedOn!, d => Assert.Equal(new PartialDate(2026, 5, 20), d)));
+        Assert.Equal([("B", false), ("U", false), ("T", false), ("C1", false), ("R", true), ($"WEB:{PageId}-1", true)], candidates.Select(r => (r.Key, r.DigestOnly)));
+        Assert.Equal(["檢方今日起訴張文華。"], candidates[^1].Texts);
+        Assert.Equal(["張文華"], candidates[^1].Names);
+        Assert.Equal([("D", false)], twice.Select(r => (r.Key, r.DigestOnly)));
+    }
+
+    private static CaseInput CandidatesInput()
     {
         var none = new ListFlags(FlagValue.Missing, FlagValue.Missing, FlagValue.Missing);
         var unparseable = new ListFlags(FlagValue.Missing, FlagValue.Missing, FlagValue.Unparseable);
@@ -110,23 +151,14 @@ public class StageReadingRequestsTests
         };
         foreach (var f in fillers) profiles[f] = Fraud with { ProfileKey = "DJ:" + f };
         const string Person = "張文華";
-        const string PageId = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
         var page = new PageRecord(PageId, "https://news.example.test/a/1", PageStatus.Read, new DateTimeOffset(2026, 11, 20, 0, 0, 0, TimeSpan.Zero), "j", "b", null,
             "https://news.example.test/a/1", "text/html", "詐欺案起訴", new DateTimeOffset(2026, 11, 20, 8, 0, 0, TimeSpan.Zero), "C0FFEE", "檢方今日起訴張文華。",
             [new($"WEB:{PageId}-1", Person, [Person], [], null, [], [], null, [], null, LegalStage.Indicted, StageBasis.Keyword, null, [], [], PersonReadBy.RuleRead)], []);
-        var input = new CaseInput(Subject,
+        return new CaseInput(Subject,
             [new(Person, "B", null, false, none), new(Person, "U", null, false, unparseable), new(Person, "R", null, true), new(Person, "T", null, false)],
             profiles,
             WithNews.ToDictionary(id => id, id => (IReadOnlyList<NewsItem>)[Item(id, $"檢方今日起訴張文華（{id}）。")]),
             [], Pages: [page], Retrieved: new ListSearchSnapshot(7, [.. retrieved.Select(Found)]));
-
-        var requests = AskedAsTheAnalysisAsks(input);
-
-        Assert.Equal(["B", "U", "T", "C1"], requests.Select(r => r.Key));
-        var analysis = CaseAnalyzer.Analyze(input, TestDates.AsOf);
-        Assert.Equal(["DJ:N", "DJ:P"], analysis.NotEvaluatedProfiles);
-        Assert.Equal($"WEB:{PageId}-1", analysis.Hits[^1].Profile.ProfileKey);
-        Assert.Equal([ListType.Rca], analysis.Hits.Single(h => h.Profile.ProfileKey == "DJ:R").Conditions.Select(c => c.Type));
     }
 
     [Fact]
@@ -138,13 +170,13 @@ public class StageReadingRequestsTests
             Retrieved: new ListSearchSnapshot(7, [Found("D"), Found("D")]));
 
         var request = Assert.Single(CaseAnalyzer.StageReadingRequests(input));
-        var readings = await new InProcessNewsStageReadings([], TimeProvider.System).ReadAsync([request], ct);
-        var analysis = CaseAnalyzer.Analyze(input, TestDates.AsOf, readings);
+        var readings = await new InProcessNewsStageReadings([], TimeProvider.System).ReadAsync([request], TestDates.AsOf, ct);
+        var analysis = CaseAnalyzer.Analyze(input, TestDates.AsOf, readings.ToDictionary(r => r.Key, r => r.Value.Stage!));
 
         Assert.Equal("D", request.Key);
         Assert.Equal(2, analysis.Hits.Count);
         Assert.Equal(JsonSerializer.Serialize(analysis.Hits[0].Conditions, CaseJson.Options), JsonSerializer.Serialize(analysis.Hits[1].Conditions, CaseJson.Options));
-        var e = await Assert.ThrowsAsync<ArgumentException>(() => new InProcessNewsStageReadings([], TimeProvider.System).ReadAsync([request, request], ct));
+        var e = await Assert.ThrowsAsync<ArgumentException>(() => new InProcessNewsStageReadings([], TimeProvider.System).ReadAsync([request, request], TestDates.AsOf, ct));
         Assert.Equal("requests", e.ParamName);
     }
 }

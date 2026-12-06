@@ -6,11 +6,12 @@ namespace Aml.Services;
 
 /// <summary>
 /// The news models for one analysis of a Case (the explanation's repeated questions on one text, a retried write, and the
-/// warm-up on another thread while the stage readings are awaited), or for the two passes of one received page's reading: each answer is computed once, by text (and
-/// pairs), ordinal. An answer that throws throws the same exception
+/// warm-up on another thread while the stage readings are awaited), for the two passes of one received page's reading, or
+/// for the digests of one readText request on the platform (a page's text read once for each of its persons): each answer
+/// is computed once, by text (and pairs), ordinal. An answer that throws throws the same exception
 /// to every caller, as the model would at that call.
 /// </summary>
-internal sealed class NewsModelMemo(INewsModel inner) : INewsModel
+public sealed class NewsModelMemo(INewsModel inner) : INewsModel
 {
     private readonly ConcurrentDictionary<string, Lazy<IReadOnlyList<TaggedSpan>>> _tags = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, Lazy<IReadOnlyList<IReadOnlyDictionary<string, float>>>> _events = new(StringComparer.Ordinal);

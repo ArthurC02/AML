@@ -112,17 +112,17 @@ public static partial class ExplanationBuilder
         (s.Relatives ?? []).Select(r => new RelatedParty("SUBJECT", r.Name, r.Relation, r.IsEntity))
             .Concat(p.Relationships.Select(r => new RelatedParty("PROFILE", r.Name, r.Relation, r.IsEntity, r.ProfileId))).ToList();
 
-    // The Profile's own sources, each news item in order (the first without a document ID is <key>#news, the n-th <key>#news-n),
-    // then the Profile's notes, which are part of the record itself.
+    // The Profile's own sources, each news item in order (NewsItem.SourceId: the first without a document ID is <key>#news,
+    // the n-th <key>#news-n; text-read evidence names the same ids), then the Profile's notes, which are part of the record itself.
     private static List<ExplanationSource> Sources(SourceProfile p, IReadOnlyList<NewsItem> news, IReadOnlyList<SourceCondition> conditions)
     {
         var sources = p.Sources.Select((x, i) => new ExplanationSource($"S{i + 1}", x.Id, x.Name, x.Url, x.PublishedOn, x.RetrievedOn, SourceUse.ProfileRecord, true)).ToList();
         foreach (var (n, i) in news.Select((n, i) => (n, i)))
-            sources.Add(new ExplanationSource(CaseNews.SourceRef(p, i), n.DocumentId ?? (i == 0 ? $"{p.ProfileKey}#news" : $"{p.ProfileKey}#news-{i + 1}"),
+            sources.Add(new ExplanationSource(CaseNews.SourceRef(p, i), n.SourceId(p.ProfileKey, i),
                 $"{n.Publisher}：{n.Title}", n.Url, n.PublishedOn?.ToString(), n.RetrievedOn,
                 conditions.Any(c => c.Type == ListType.AdverseMedia) ? SourceUse.LegalStage : SourceUse.Context, true));
         if (p.Notes is not null)
-            sources.Add(new ExplanationSource($"S{sources.Count + 1}", $"{p.ProfileKey}#notes", "Watchlist ProfileNotes", null, null, null, SourceUse.ProfileRecord, true));
+            sources.Add(new ExplanationSource($"S{sources.Count + 1}", NewsItem.NotesSourceId(p.ProfileKey), "Watchlist ProfileNotes", null, null, null, SourceUse.ProfileRecord, true));
         return sources;
     }
 

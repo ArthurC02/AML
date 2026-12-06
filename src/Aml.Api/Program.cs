@@ -28,18 +28,18 @@ builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(o => 
 builder.Services.AddDatabase(builder.Configuration, "aml.db");
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<ICaseStore, CaseStore>();
-builder.Services.AddNewsModel(builder.Configuration);
 var batchOptions = builder.Configuration.GetSection("Batch").Get<BatchOptions>() ?? new BatchOptions();
 batchOptions.Validate();
 builder.Services.AddSingleton(NameFrequencyConfiguration.Read(builder.Configuration));
 builder.Services.AddSingleton(MatchWeightConfiguration.Read(builder.Configuration));
-// A Case's stage readings and the received pages: from the public-data platform when Platform:Url is set
-// (platform-contract.md), which then fetches, reads and keeps the pages, and this host composes no stage model, reads no
-// StageModels:* setting and keeps no page; else read here with the stage models, and the pages fetched, read and kept in this
-// host's database by its own FETCH_PAGE jobs (the one-application mode). CaseService, given the readings, uses no stage model
-// itself. The news model above stays in either mode: the digest of attached news runs here.
+// A Case's stage readings, the digests of its attached news and the received pages: from the public-data platform when
+// Platform:Url is set (platform-contract.md), which then reads the texts with its own models and fetches, reads and keeps the
+// pages, and this host composes no stage model and no news model, reads no StageModels:* or NewsModels:* setting and keeps no
+// page; else read here with the stage models and the news model, and the pages fetched, read and kept in this host's database
+// by its own FETCH_PAGE jobs (the one-application mode). CaseService, given the readings, uses no stage model itself.
 if (!builder.Services.AddPlatformReadings(builder.Configuration, batchOptions))
 {
+    builder.Services.AddNewsModel(builder.Configuration);
     // The stage models are optional too: each one configured votes with the rules on the stage in attached news (StageVote);
     // none configured, the rules alone give it.
     builder.Services.AddStageModels(builder.Configuration, batchOptions);
@@ -94,6 +94,7 @@ builder.Services.ConfigureHttpJsonOptions(o =>
 });
 
 var app = builder.Build();
+MatchWeightConfiguration.LogInForce(app.Logger, app.Services.GetRequiredService<Aml.Core.Identity.FellegiSunterParameters>());
 // API answers hold personal data: no cache keeps them, and no browser reads them as another type. Set as the response starts,
 // since the exception handler clears headers set before it.
 app.Use((context, next) =>

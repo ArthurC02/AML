@@ -316,7 +316,9 @@ public static partial class NewsDigests
             if (a.Groups["roc"].Success || year < 1000) year += 1911;
             return latestYear is not { } latest || year <= latest + 1 ? Day(year, Number(a.Groups["m"]), a.Groups["d"].Success ? Number(a.Groups["d"]) : null) : null;
         }
-        if (published is not { } p) return null;
+        // A publication year a date cannot count back from (year 1 with 去年 or 昨日) is no publication date here, as Day
+        // takes no year before 1800; a Case's and a page's publication dates are never before 1990 (PartialDate.EarliestPublication).
+        if (published is not { } p || p.Year < 1800) return null;
         if (MonthDay().Match(t) is { Success: true } md)
         {
             var month = Number(md.Groups["m"]);

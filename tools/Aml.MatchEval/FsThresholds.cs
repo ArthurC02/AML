@@ -18,7 +18,7 @@ internal sealed record FsCaseComparison(int HitPercent, int Cases, int TruthHits
 internal static class FsThresholds
 {
     private sealed record Pair(int IdentityTruth, bool Sanction, ConditionStatus SourceRead,
-        ScreeningAssessment Today, ScreeningAssessment Truth, double Weight,
+        IdentityDecision Baseline, ScreeningAssessment Truth, double Weight,
         bool NegativeFeatures, bool PositiveFeature, bool CanReject, bool CanMatch, IdentityDecision? FsDecision = null);
     private sealed record Trial(Pair[] Pairs, ScreeningAssessment Today, ScreeningAssessment Truth, bool Sanction);
     private sealed record Outcome(ScreeningAssessment Today, ScreeningAssessment After, ScreeningAssessment Truth, bool Sanction);
@@ -104,7 +104,7 @@ internal static class FsThresholds
                     return probe with { FsDecision = result.Decision };
                 return probe;
             }).ToArray();
-            trials.Add(new(pairs, pairs.Max(p => p.Today), pairs.Max(p => p.Truth), pairs.Any(p => p.Sanction)));
+            trials.Add(new(pairs, c.Pairs.Max(p => Answer(p.SourceRead, p.Identity.Decision)), pairs.Max(p => p.Truth), pairs.Any(p => p.Sanction)));
         }
         return trials;
     }
@@ -120,13 +120,17 @@ internal static class FsThresholds
             fitted.DiscriminatingGroups.Contains(e.Group));
         var canMatch = Decide(c, p, fitted with { NoMatchAtOrBelow = null, MatchAtOrAbove = double.MinValue })
             .ReasonCodes.Contains(ReasonCodes.FsWeightMatch);
-        return new(p.IdentityTruth, p.List == "Sanction", p.SourceRead, Answer(p.SourceRead, p.Identity.Decision), Truth(p),
+        // The released default can itself conclude by weight. Its verdict cannot stand in for a disabled cut.
+        var baseline = p.Identity.ReasonCodes.Contains(ReasonCodes.FsWeightMatch) || p.Identity.ReasonCodes.Contains(ReasonCodes.FsWeightNoMatch)
+            ? Decide(c, p, fitted with { NoMatchAtOrBelow = null, MatchAtOrAbove = null }).Decision
+            : p.Identity.Decision;
+        return new(p.IdentityTruth, p.List == "Sanction", p.SourceRead, baseline, Truth(p),
             weight?.Total ?? 0, negative, positive, low.ReasonCodes.Contains(ReasonCodes.FsWeightNoMatch), canMatch);
     }
 
     private static ScreeningAssessment Predict(Pair p, double? low, double? high) =>
         p.CanMatch && p.Weight >= high ? Answer(p.SourceRead, IdentityDecision.Match) :
-        p.CanReject && p.Weight <= low ? Answer(p.SourceRead, IdentityDecision.NoMatch) : p.Today;
+        p.CanReject && p.Weight <= low ? Answer(p.SourceRead, IdentityDecision.NoMatch) : Answer(p.SourceRead, p.Baseline);
 
     internal static void VerifySample(IReadOnlyList<FsCase> sample, FellegiSunterParameters selected, CancellationToken token)
     {
@@ -142,7 +146,7 @@ internal static class FsThresholds
                     var p = pairs[i];
                     var actual = Decide(c, c.Pairs[i], policy);
                     var decision = p.CanMatch && p.Weight >= policy.MatchAtOrAbove ? IdentityDecision.Match :
-                        p.CanReject && p.Weight <= policy.NoMatchAtOrBelow ? IdentityDecision.NoMatch : c.Pairs[i].Identity.Decision;
+                        p.CanReject && p.Weight <= policy.NoMatchAtOrBelow ? IdentityDecision.NoMatch : p.Baseline;
                     if (actual.Decision != decision || Answer(p.SourceRead, actual.Decision) != Predict(p, policy.NoMatchAtOrBelow, policy.MatchAtOrAbove))
                         throw new InvalidDataException("The calibration projection differs from the product decision.");
                 }
@@ -291,9 +295,9 @@ internal static class FsThresholds
         if (Metrics.ErrorUpper95(0, 298) <= .01 || Metrics.ErrorUpper95(0, 299) > .01 ||
             Metrics.ErrorUpper95(0, 597) <= .005 || Metrics.ErrorUpper95(0, 598) > .005)
             throw new InvalidDataException("The exact one-sided bound must reject insufficient exposure.");
-        var different = new Pair(1, false, ConditionStatus.Hit, ScreeningAssessment.Review, ScreeningAssessment.NoHit, -4, true, false, true, false);
+        var different = new Pair(1, false, ConditionStatus.Hit, IdentityDecision.Review, ScreeningAssessment.NoHit, -4, true, false, true, false);
         var same = different with { IdentityTruth = 0, Truth = ScreeningAssessment.Hit, Weight = -2 };
-        Trial One(Pair p) => new([p], p.Today, p.Truth, p.Sanction);
+        Trial One(Pair p) => new([p], Answer(p.SourceRead, p.Baseline), p.Truth, p.Sanction);
         if (FindCut([One(different), One(same)], [different, same], true) != -3 ||
             ConcludesCorrectCases([new([different, same], ScreeningAssessment.Review, ScreeningAssessment.Hit, false)], -4, true))
             throw new InvalidDataException("The lower cut must protect exposed same persons and leave a partly open Case in review.");
@@ -307,7 +311,7 @@ internal static class FsThresholds
         if (FindCut(lowCandidates.Select(One).ToList(), lowCandidates, true) != 3 ||
             FindCut(highCandidates.Select(One).ToList(), highCandidates, false) != -3)
             throw new InvalidDataException("Threshold search must cover observed scores on both sides of zero.");
-        var clustered = Exposure([new([same, same], same.Today, same.Truth, false), One(same with { Weight = -5 })],
+        var clustered = Exposure([new([same, same], Answer(same.SourceRead, same.Baseline), same.Truth, false), One(same with { Weight = -5 })],
             true, false, p => p.Weight == -5);
         if (clustered.GuardExposed != 3 || clustered.GuardExposedCases != 2 || clustered.Wrong != 1 || clustered.WrongCases != 1 ||
             Math.Abs(clustered.CaseUpper95!.Value - Math.Sqrt(.95)) > 1e-10)
@@ -316,7 +320,7 @@ internal static class FsThresholds
         crossed.AddRange(Enumerable.Repeat(One(lowCandidates[1] with { Sanction = true }), 598));
         crossed.AddRange(Enumerable.Repeat(One(lowCandidates[1]), 299));
         crossed.AddRange(Enumerable.Repeat(One(highCandidates[1]), 299));
-        var disabled = Select(crossed, FellegiSunterParameters.Default);
+        var disabled = Select(crossed, FellegiSunterParameters.Default with { NoMatchAtOrBelow = null, MatchAtOrAbove = null });
         if (!disabled.OverlappingThresholds || disabled.Parameters.NoMatchAtOrBelow.HasValue || disabled.Parameters.MatchAtOrAbove.HasValue)
             throw new InvalidDataException("Incompatible margin thresholds must leave both bands disabled.");
     }
@@ -348,6 +352,9 @@ internal static class FsThresholds
                 ["NATIONALITY:DIFFERENT"] = new(.125, .5)
             }
         }.Validated();
+        // Project the same pair with its weight decision enabled and then disabled.
+        var concluded = stranger with { Identity = Decide(test, stranger, policy) };
+        VerifySample([test with { Pairs = [concluded] }], policy, CancellationToken.None);
         var final = VetoWrongCases([test], policy, CancellationToken.None);
         if (test.Pairs.Max(Truth) != ScreeningAssessment.Hit ||
             test.Pairs.Max(p => Answer(p.SourceRead, p.Identity.Decision)) != ScreeningAssessment.Review ||

@@ -107,7 +107,7 @@ public class ContrastTests
     public static TheoryData<string, ScreenedSubject, SourceProfile> Empty() => new()
     {
         { "row 1", Subject(), Profile([new(1970, 1, 2)]) },
-        { "row 2", Subject(document: new("TW_ID", "A123456789")), Profile() with { Documents = [new("TW_ID", "A123456789")] } },
+        { "row 2", Subject(document: new("PASSPORT", "P00123456", "TW")), Profile() with { Documents = [new("PASSPORT", "P00123456", "TW")] } },
         { "hard conflict", Subject(new PartialDate(2000, 3, 1)), Profile() with { Roles = [new ProfileRole("經理", "宏遠投資", new PartialDate(2010, 1, 5))] } },
         { "opposite genders", Subject(), Profile([new(1980)], Gender.Female) }, // GENDER_CONFLICT closes it at stage 1
         { "non-Person", Subject(), Profile() with { RecordType = "Entity" } },

@@ -22,16 +22,18 @@ internal static class Decide
         var seed = int.Parse(options.GetValueOrDefault("seed", SyntheticAssumptions.Default.Seed.ToString(CultureInfo.InvariantCulture)), CultureInfo.InvariantCulture);
         return sets.Select(set =>
         {
-            IReadOnlyList<SyntheticCase> cases = set switch
-            {
-                "synthetic" => SyntheticCaseGenerator.Generate(SyntheticAssumptions.Default with { Seed = seed }),
-                "adversarial" => SyntheticCaseGenerator.Adversarial(),
-                "realshape" => SyntheticCaseGenerator.RealShape().Select(c => c.Case).ToArray(),
-                _ => throw new ArgumentException("Unknown set.")
-            };
+            var cases = Cases(set, seed);
             return new { set, cases = cases.Count, result = command == "fuzzy" ? Fuzzy(cases, options) : Metrics.Summarize(Measure(cases)) };
         }).ToArray();
     }
+
+    internal static IReadOnlyList<SyntheticCase> Cases(string set, int seed) => set switch
+    {
+        "synthetic" => SyntheticCaseGenerator.Generate(SyntheticAssumptions.Default with { Seed = seed }),
+        "adversarial" => SyntheticCaseGenerator.Adversarial(),
+        "realshape" => SyntheticCaseGenerator.RealShape().Select(c => c.Case).ToArray(),
+        _ => throw new ArgumentException("Unknown set.")
+    };
 
     private static IEnumerable<Observation> Measure(IReadOnlyList<SyntheticCase> cases) =>
         SyntheticMeasure.Run(cases, AsOf).Select(pair => Observe(pair.Hit ?? throw new InvalidDataException("Synthetic pair was not evaluated."),

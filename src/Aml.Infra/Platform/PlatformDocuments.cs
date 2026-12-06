@@ -41,7 +41,7 @@ public sealed class PlatformDocuments(HttpClient http, TimeSpan timeout, TimePro
     /// still PENDING, a 202 with one that is not.</exception>
     public async Task<(PageRecord Page, bool Queued)> SubmitAsync(string canonicalUrl, CancellationToken ct)
     {
-        using var message = PlatformCall.Request(HttpMethod.Post, Path, JsonSerializer.Serialize(new ReadUrlRequest(canonicalUrl), CaseJson.Options));
+        using var message = PlatformCall.Request(HttpMethod.Post, Path, JsonSerializer.Serialize(new ReadUrlRequest(canonicalUrl), PlatformCall.Outbound));
         var (status, answer) = await PlatformCall.SendAsync(http, message, timeout, clock, Observer(ReadUrl), ct).ConfigureAwait(false);
         using var document = answer!;
         if (status is not (HttpStatusCode.OK or HttpStatusCode.Accepted))

@@ -425,8 +425,8 @@ public class ProfileIndexTests
     [Fact]
     public void A_registration_number_finds_the_entity_holding_it()
     {
-        var entity = Profile("9", ["福爾摩沙貿易有限公司"], null, docs: [new Document("REGISTRATION_NUMBER", "12345678", "TW")]);
-        var hit = Assert.Single(new ProfileIndex([entity]).Candidates(["Formosa Trading Co."], [new Document("REGISTRATION_NUMBER", "12345678", "TW")]));
+        var entity = Profile("9", ["福爾摩沙貿易有限公司"], null, docs: [new Document("REGISTRATION_NUMBER", "24536817", "TW")]);
+        var hit = Assert.Single(new ProfileIndex([entity]).Candidates(["Formosa Trading Co."], [new Document("REGISTRATION_NUMBER", "24536817", "TW")]));
         Assert.Equal(("DJ:9", ProfileIndex.Document), (hit.ProfileKey, hit.Route));
     }
 

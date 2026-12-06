@@ -4,7 +4,8 @@ namespace Aml.Core.PublicText;
 public sealed record TaggedSpan(int Start, int Length, string Role);
 
 /// <summary>
-/// The small news models run inside the bank (docs/decisions.md#licences): a person and organisation tagger and a per-person event classifier.
+/// The small news models (docs/decisions.md#licences): a person and organisation tagger and a per-person event classifier, run where the
+/// news is read: on the public-data platform with Platform:Url set, in the bank host in the one-application mode.
 /// Their output is kept apart from any decision (docs/decisions.md#business-api-data-and-workbook).
 /// </summary>
 public interface INewsModel

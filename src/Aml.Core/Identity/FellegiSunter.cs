@@ -31,7 +31,7 @@ public sealed record FellegiSunterLevel(double M, double U);
 /// <summary>
 /// The match weight's parameter set (identity-adjudication.md#calibration-weight): every number and policy list the weight
 /// and its two rules read, apart from the logic. Versioned and replaceable: the default is embedded (<see cref="Default"/>,
-/// the trained fs-synthetic-2), a file replaces it at startup (Identity:FellegiSunterParameters). A field the file leaves
+/// fs-synthetic-2-t1: the trained fs-synthetic-2 table with the thresholds set from the measured pairs), a file replaces it at startup (Identity:FellegiSunterParameters). A field the file leaves
 /// out keeps the default set's value; a <see cref="Levels"/> table it gives replaces the default's whole table. Each
 /// initial value below is the default set's value (the embedded file writes every field; a test keeps them equal).
 /// </summary>
@@ -45,11 +45,16 @@ public sealed record FellegiSunterParameters
     /// <summary>m and u per level key (<see cref="FellegiSunter.AllLevels"/>); a level left out weighs 0 and is listed as unweighted.</summary>
     public IReadOnlyDictionary<string, FellegiSunterLevel> Levels { get; init; } = NoLevelsGiven;
 
-    /// <summary>The weight at or below which the guarded rule concludes NO_MATCH; null: the weight decides nothing.</summary>
+    /// <summary>
+    /// The weight at or below which the guarded rule concludes NO_MATCH (FS_WEIGHT_NO_MATCH); null: the weight concludes no
+    /// NO_MATCH. A supplied set's value applies behind the guard that its negative facts do not all rest on one document
+    /// (IdentityDecisionPolicy.NegativesRestOnOneDocument). Null in the default set: a document id is no origin, so copies of
+    /// one report about a namesake can pass the guard (identity-adjudication.md#calibration-weight).
+    /// </summary>
     public double? NoMatchAtOrBelow { get; init; }
 
     /// <summary>The weight at or above which the guarded rule concludes MATCH (FS_WEIGHT_MATCH); null: the weight concludes no MATCH.</summary>
-    public double? MatchAtOrAbove { get; init; }
+    public double? MatchAtOrAbove { get; init; } = 23.61;
 
     /// <summary>NAME:EXACT takes as u the name's share of the population where the customer's nationality has name
     /// statistics (<see cref="FellegiSunter.NameFrequencyU"/>), else the set's u; false: always the set's u.</summary>
@@ -118,8 +123,17 @@ public sealed record FellegiSunterParameters
         public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options) => writer.WriteStringValue(EnumCodes.Code(value));
     }
 
-    /// <summary>The trained set fs-synthetic-2 (tools/Aml.MatchEval/FS-SYNTHETIC-2.md), both thresholds null: the weight is recorded and decides nothing.</summary>
-    public static FellegiSunterParameters Default { get; } = FromJson(EmbeddedTables.Text("fs-synthetic-2.json"));
+    /// <summary>
+    /// fs-synthetic-2-t1: the trained set fs-synthetic-2 (tools/Aml.MatchEval/FS-SYNTHETIC-2.md) with MATCH at or above
+    /// 23.61 and no lower threshold (identity-adjudication.md#calibration-weight).
+    /// </summary>
+    public static FellegiSunterParameters Default { get; } = FromJson(EmbeddedTables.Text("fs-synthetic-2-t1.json"));
+
+    /// <summary>
+    /// Every version the product embedded as its default before <see cref="Default"/>, oldest first: stored results may name
+    /// them, so a supplied set may not. A new embedded default adds its predecessor's version here.
+    /// </summary>
+    public static IReadOnlyList<string> EarlierDefaultVersions { get; } = ["fs-shadow-0.1", "fs-calibration-0.1", "fs-calibration-0.2", "fs-placeholder-0.3", "fs-synthetic-2"];
 
     public string ToJson() => JsonSerializer.Serialize(this, Json);
 
@@ -255,6 +269,9 @@ public static class FellegiSunter
         [EvidenceGroup.Gender, EvidenceGroup.StatedGender],
         [EvidenceGroup.DateOfBirth, EvidenceGroup.StatedBirthDate, EvidenceGroup.StatedAge],
     ];
+
+    /// <summary>The evidence group a level key (GROUP:LEVEL) belongs to.</summary>
+    internal static EvidenceGroup GroupOf(string level) => EnumCodes.ParseCode<EvidenceGroup>(level[..level.IndexOf(':', StringComparison.Ordinal)]);
 
     public const string NameNear = "NAME:PARTIAL_NEAR";
     public const string NameFar = "NAME:PARTIAL_FAR";

@@ -161,9 +161,11 @@ public class PageCandidateTests
         Assert.Equal(int.Parse(age, System.Globalization.CultureInfo.InvariantCulture), page.Persons![0].StatedAge);
         var evidence = hit.Identity.Evidence[EvidenceGroup.StatedAge];
         Assert.Equal(code, evidence.Detail);
-        // The same evidence and decision as attached news of a list Profile (no DOB) with that report date.
+        // The same evidence and decision as attached news of a list Profile (no DOB) with that report date; the page's
+        // evidence rests on the page, named by its id, the item's on the item (<key>#news).
         var attached = new NewsItem("1", null, "詐欺案起訴", "news.example.test", on, text);
-        Assert.Equal(StatedAgeCheck.Check(Subject(), hit.Profile, attached), evidence);
+        Assert.Equal(StatedAgeCheck.Check(Subject(), hit.Profile, attached)! with { Sources = null }, evidence with { Sources = null });
+        Assert.Equal(PageId, Assert.Single(evidence.Sources!));
         Assert.Equal(decision, hit.Identity.Decision);
         Assert.Equal(decision == IdentityDecision.NoMatch ? ReasonCodes.StatedDobConflict : null, hit.Identity.HardConflict);
         var asNews = IdentityDecisionPolicy.Decide(Subject(), hit.Profile with { ProfileKey = "DJ:1" }, attached);

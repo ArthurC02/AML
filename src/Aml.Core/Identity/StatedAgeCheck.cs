@@ -20,26 +20,32 @@ public static class StatedAgeCheck
     /// </summary>
     /// <param name="fullFormsOnly">Read only next to a <see cref="StatedAges.IsFullForm"/> name, a Latin one as a whole word.</param>
     public static Evidence? Check(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, bool fullFormsOnly = false) =>
-        Check(s, news, PairTexts.ReadNews(p, news), fullFormsOnly);
+        Check(s, news, PairTexts.ReadNews(p, news), fullFormsOnly, NewsItem.SourceIds(p.ProfileKey, news));
 
     /// <summary>As <see cref="Check(ScreenedSubject, SourceProfile, IReadOnlyList{NewsItem}, bool)"/> next to any name form, from each item's stated reading.</summary>
     /// <param name="stated">Each item's stated reading (<see cref="NewsStated"/>), in the order of <paramref name="news"/>.</param>
     /// <param name="findings">Gets <c>UNPARSEABLE:statedAge</c> once for every age that could not be read (<see cref="NewsStated.InvalidAges"/>).</param>
-    internal static Evidence? Check(ScreenedSubject s, IReadOnlyList<NewsItem> news, IReadOnlyList<NewsStated> stated, List<string>? findings)
+    /// <param name="ids">Each item's source id (<see cref="NewsItem.SourceId"/>), in the order of <paramref name="news"/>: the
+    /// evidence's <see cref="Evidence.Sources"/> are the items with an age of the outcome that stands (a far age for a
+    /// difference, a compatible one for compatible, else one not comparable). Null: no sources.</param>
+    internal static Evidence? Check(ScreenedSubject s, IReadOnlyList<NewsItem> news, IReadOnlyList<NewsStated> stated, List<string>? findings, IReadOnlyList<string>? ids = null)
     {
         if (findings is not null)
             foreach (var r in stated)
                 for (var k = 0; k < r.InvalidAges; k++) findings.Add($"{Findings.Unparseable}:statedAge");
-        return Check(s, news, stated, fullFormsOnly: false);
+        return Check(s, news, stated, fullFormsOnly: false, ids);
     }
 
-    private static Evidence? Check(ScreenedSubject s, IReadOnlyList<NewsItem> news, IReadOnlyList<NewsStated> stated, bool fullFormsOnly)
+    private static Evidence? Check(ScreenedSubject s, IReadOnlyList<NewsItem> news, IReadOnlyList<NewsStated> stated, bool fullFormsOnly, IReadOnlyList<string>? ids)
     {
-        var read = Compared(s, news, stated, fullFormsOnly).Select(a => a.Evidence).ToList();
+        var compared = Compared(s, news, stated, fullFormsOnly).ToList();
+        var read = compared.Select(a => a.Evidence).ToList();
         if (read.Count == 0) return null;
         var stands = read.FirstOrDefault(e => e.Status == ComparisonStatus.Conflict) ?? read.FirstOrDefault(e => e.Status == ComparisonStatus.Exact) ?? read[0];
         var notes = read.Select(e => e.Note).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
-        return notes.Count <= 1 ? stands : stands with { Note = string.Join("；", notes) };
+        IReadOnlyList<string>? sources = ids is null ? null
+            : [.. compared.Where(a => a.Evidence.Status == stands.Status).Select(a => ids[a.Item]).Distinct(StringComparer.Ordinal)];
+        return (notes.Count <= 1 ? stands : stands with { Note = string.Join("；", notes) }) with { Sources = sources };
     }
 
     public static Evidence? Check(ScreenedSubject s, SourceProfile p, NewsItem? news, bool fullFormsOnly = false) =>
@@ -59,9 +65,9 @@ public static class StatedAgeCheck
         StatedAges.SearchesEveryName(p.Names) && !HoldsOpen(s, news, stated)
         && Compared(s, news, stated, fullFormsOnly: true).Any(a => !a.Uncertain && a.Evidence.Status == ComparisonStatus.Conflict);
 
-    // Every age of each item's reading (next to a full name form with fullFormsOnly), compared at that item's report date.
-    private static IEnumerable<(Evidence Evidence, bool Uncertain)> Compared(ScreenedSubject s, IReadOnlyList<NewsItem> news, IReadOnlyList<NewsStated> stated, bool fullFormsOnly) =>
-        news.SelectMany((n, i) => (fullFormsOnly ? stated[i].FullFormAges : stated[i].Ages).Select(a => (Compare(s, n, a.Age, a.StatedAtEventTime), a.Uncertain)));
+    // Every age of each item's reading (next to a full name form with fullFormsOnly), compared at that item's report date, with the item's place.
+    private static IEnumerable<(Evidence Evidence, bool Uncertain, int Item)> Compared(ScreenedSubject s, IReadOnlyList<NewsItem> news, IReadOnlyList<NewsStated> stated, bool fullFormsOnly) =>
+        news.SelectMany((n, i) => (fullFormsOnly ? stated[i].FullFormAges : stated[i].Ages).Select(a => (Compare(s, n, a.Age, a.StatedAtEventTime), a.Uncertain, i)));
 
     private static Evidence Compare(ScreenedSubject s, NewsItem news, int stated, bool statedAtEventTime)
     {

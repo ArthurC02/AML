@@ -187,8 +187,12 @@ public class MatchWeightTests
     [InlineData("a gate rule fires", IdentityDecision.NoMatch, null, "GENDER_CONFLICT", "GENDER_CONFLICT")]
     [InlineData("direct document match", IdentityDecision.Match, null, null, "DIRECT_DOCUMENT_MATCH,UNIQUE_IDENTIFIER_AGREEMENT")]
     [InlineData("non-person record", IdentityDecision.Review, null, null, "NON_PERSON_SUBJECT_REVIEW")]
-    // MATCH by the weight. NAME:EXACT 6, NATIONALITY:EXACT 2, DATE_OF_BIRTH:DAY 6 (HIGH): total 14, at or above 10.
+    // MATCH by the weight where the direct name and birth match does not apply: the name one letter off (NAME:PARTIAL_NEAR
+    // −1, not informative at −2), NATIONALITY:EXACT 2, DATE_OF_BIRTH:DAY 6 (HIGH): total 7, at or above 5.
     [InlineData("MATCH: a full birth date", IdentityDecision.Match, null, null, "FS_WEIGHT_MATCH,PARTIAL_SUPPORT_ONLY")]
+    // The same name and full birth date: the direct rule applies and declines (no gender, a romanised name), so NAME:EXACT 6,
+    // NATIONALITY:EXACT 2 and DATE_OF_BIRTH:DAY 6, total 14 at or above 10, conclude nothing: the row decides.
+    [InlineData("MATCH closed: the direct name and birth match declined", IdentityDecision.Review, 5, null, "PARTIAL_SUPPORT_ONLY,DIRECT_NAME_BIRTH_NOT_MET")]
     // Threshold 5: NAME:EXACT 6 and NATIONALITY:EXACT 2 make 8, but no discriminating group agrees.
     [InlineData("MATCH guard: only prerequisites agree", IdentityDecision.Review, 6, null, Base)]
     // An agreeing passport (DOCUMENT:AGREES 6): total 14, but the direct document match's counter-evidence stands.
@@ -223,7 +227,8 @@ public class MatchWeightTests
             "a gate rule fires" => (Customer(Gender.Male), ListPerson() with { Gender = Gender.Female }, Set),
             "direct document match" => (Customer() with { Document = passport }, ListPerson("Chang Wen-hua", "TW") with { Documents = [passport] }, Set),
             "non-person record" => (Customer(), ListPerson() with { RecordType = "Organization" }, Set),
-            "MATCH: a full birth date" => (Customer(), ListPerson("Chang Wen-hua", "TW", Born), Set),
+            "MATCH: a full birth date" => (Customer(), ListPerson("Chang Wen-huai", "TW", Born), Set with { MatchAtOrAbove = 5, InformativeNegativeWeight = -2 }),
+            "MATCH closed: the direct name and birth match declined" => (Customer(), ListPerson("Chang Wen-hua", "TW", Born), Set),
             "MATCH guard: only prerequisites agree" => (Customer(), ListPerson("Chang Wen-hua", "TW"), Set with { MatchAtOrAbove = 5 }),
             "MATCH guard: death before account opening" => (Customer() with { Document = passport, AccountOpenedOn = new PartialDate(2021, 1, 1) },
                 ListPerson("Chang Wen-hua", "TW") with { Documents = [passport], DateOfDeath = new PartialDate(2020, 1, 1) }, Set),
@@ -271,34 +276,112 @@ public class MatchWeightTests
         Assert.Equal(Math.Log2(0.8 / u), term.Weight, 12);
     }
 
-    // The default set has no thresholds: the weight is recorded and decides nothing.
+    // The default set fs-synthetic-2-t1: MATCH at or above 23.61 (user, 2026-12-06), no lower threshold (a document id is
+    // no origin: copies of one report about a namesake pass the one-document guard). These two pairs weigh far from 23.61.
     [Theory]
     [InlineData("Chang Wen-ming", "JP", IdentityDecision.Review, 6, Base)]
     [InlineData("Chang Wen-hua", "TW", IdentityDecision.Review, 6, Base)]
-    public void Under_the_default_set_the_weight_decides_nothing(string name, string country, IdentityDecision decision, int row, string codes)
+    public void The_default_set_has_the_measured_thresholds(string name, string country, IdentityDecision decision, int row, string codes)
     {
-        Assert.Equal((null, null), (FellegiSunterParameters.Default.NoMatchAtOrBelow, FellegiSunterParameters.Default.MatchAtOrAbove));
+        Assert.Equal(((double?)null, 23.61), (FellegiSunterParameters.Default.NoMatchAtOrBelow, FellegiSunterParameters.Default.MatchAtOrAbove));
         var r = IdentityDecisionPolicy.Decide(Customer(), ListPerson(name, country), [], AsOf);
-        Assert.Equal((decision, (int?)row, codes, "fs-synthetic-2"), (r.Decision, r.Stage3Row, string.Join(",", r.ReasonCodes), r.MatchWeight!.ParameterVersion));
+        Assert.Equal((decision, (int?)row, codes, "fs-synthetic-2-t1"), (r.Decision, r.Stage3Row, string.Join(",", r.ReasonCodes), r.MatchWeight!.ParameterVersion));
     }
 
-    // The default set is the trained fs-synthetic-2, embedded with the tool's file's content (line endings follow the checkout).
+    // The pair's total weight is exactly `total` under the default set, given the measured lower threshold −7.07 as a
+    // supplied set would, with one weighted level (m 0.5, u found near 0.5 / 2^termWeight, a few ulps either way) beside
+    // `others`; NAME:EXACT keeps the set's u. Only the input is searched: the decision expected at each total follows from
+    // the thresholds.
+    private static (FellegiSunterParameters Set, IdentityResult R) AtTotal(double total, string level, double termWeight,
+        Dictionary<string, FellegiSunterLevel> others, ScreenedSubject s, SourceProfile p)
+    {
+        var u = 0.5 / Math.Pow(2, termWeight);
+        for (var i = 0; i < 64; i++)
+        {
+            var set = FellegiSunterParameters.Default with
+            {
+                Version = "fs-measured-thresholds",
+                NoMatchAtOrBelow = -7.07,
+                NameFrequencyAsU = false,
+                Levels = new Dictionary<string, FellegiSunterLevel>(others) { [level] = new(0.5, u) },
+            };
+            var r = IdentityDecisionPolicy.Decide(s, p, [], AsOf, matchWeight: set);
+            if (r.MatchWeight!.Total == total) return (set, r);
+            u = r.MatchWeight.Total > total ? Math.BitIncrement(u) : Math.BitDecrement(u);
+        }
+        throw new InvalidOperationException($"No u gives the total {total}.");
+    }
+
+    // At and just short of each measured threshold (23.61 the default's; −7.07 given as a supplied set would, since the
+    // default has none). MATCH side: the full birth date (HIGH) alone weighs (DATE_OF_BIRTH:DAY),
+    // the name one letter off (so the direct name and birth match does not apply) and the nationality unweighted; short of
+    // 23.61 the pair keeps row 5. NO_MATCH side: NATIONALITY:DIFFERENT
+    // log2(0.0125/0.8) = −6 and NAME:PARTIAL_FAR at total + 6 (both informative, at or below −1), no support; short of
+    // −7.07 the pair keeps row 6.
+    [Theory]
+    [InlineData(23.61, IdentityDecision.Match, null, "FS_WEIGHT_MATCH,PARTIAL_SUPPORT_ONLY")]
+    [InlineData(23.60, IdentityDecision.Review, 5, "PARTIAL_SUPPORT_ONLY")]
+    [InlineData(-7.07, IdentityDecision.NoMatch, 6, "FS_WEIGHT_NO_MATCH," + Base)]
+    [InlineData(-7.06, IdentityDecision.Review, 6, Base)]
+    public void The_default_thresholds_conclude_at_and_beyond_their_values(double total, IdentityDecision decision, int? row, string codes)
+    {
+        var (_, r) = total > 0
+            ? AtTotal(total, "DATE_OF_BIRTH:DAY", total, [], Customer(), ListPerson("Chang Wen-huai", "TW", Born))
+            : AtTotal(total, "NAME:PARTIAL_FAR", total + 6, new() { ["NATIONALITY:DIFFERENT"] = new(0.0125, 0.8) }, Customer(), ListPerson());
+        Assert.Equal((decision, row, codes), (r.Decision, r.Stage3Row, string.Join(",", r.ReasonCodes)));
+    }
+
+    // Above the MATCH threshold a failing guard leaves the pair as its row decides: the name one letter off weighs
+    // log2(0.1/0.8) = −3 (informative), the full birth date 30; total 27.
     [Fact]
-    public void The_embedded_default_is_the_trained_set()
+    public void Above_the_default_match_threshold_a_failing_guard_leaves_the_row()
+    {
+        var (set, r) = AtTotal(27, "DATE_OF_BIRTH:DAY", 30, new() { ["NAME:PARTIAL_NEAR"] = new(0.1, 0.8), ["NAME:PARTIAL_FAR"] = new(0.1, 0.8) },
+            Customer(), ListPerson("Chang Wen-ming", "TW", Born));
+        var without = IdentityDecisionPolicy.Decide(Customer(), ListPerson("Chang Wen-ming", "TW", Born), [], AsOf,
+            matchWeight: set with { NoMatchAtOrBelow = null, MatchAtOrAbove = null });
+        Assert.Equal((IdentityDecision.Review, (int?)5, "PARTIAL_SUPPORT_ONLY"), (r.Decision, r.Stage3Row, string.Join(",", r.ReasonCodes)));
+        Assert.Equal((without.Decision, without.Stage3Row, string.Join(",", without.ReasonCodes)), (r.Decision, r.Stage3Row, string.Join(",", r.ReasonCodes)));
+    }
+
+    // A partial file sets each threshold on its own: one left out keeps the default's (23.61, none), one given null turns
+    // that side off, one given a value sets it.
+    [Theory]
+    [InlineData("""{"version":"bank-4"}""", null, 23.61)]
+    [InlineData("""{"version":"bank-5","matchAtOrAbove":30}""", null, 30.0)]
+    [InlineData("""{"version":"bank-6","noMatchAtOrBelow":-10}""", -10.0, 23.61)]
+    [InlineData("""{"version":"bank-7","noMatchAtOrBelow":null}""", null, 23.61)]
+    [InlineData("""{"version":"bank-8","matchAtOrAbove":null}""", null, null)]
+    [InlineData("""{"version":"bank-10","noMatchAtOrBelow":-7.07,"matchAtOrAbove":null}""", -7.07, null)]
+    [InlineData("""{"version":"bank-9","noMatchAtOrBelow":null,"matchAtOrAbove":null}""", null, null)]
+    public void A_partial_file_overrides_each_threshold_independently(string json, double? low, double? high)
+    {
+        var set = FellegiSunterParameters.FromJson(json);
+        Assert.Equal((low, high), (set.NoMatchAtOrBelow, set.MatchAtOrAbove));
+    }
+
+    // The default set is the trained fs-synthetic-2 with the upper threshold: the tool's file's content with only its
+    // version and matchAtOrAbove changed (line endings follow the checkout).
+    [Fact]
+    public void The_embedded_default_is_the_trained_set_with_its_thresholds()
     {
         var root = new DirectoryInfo(AppContext.BaseDirectory);
         while (root is not null && !File.Exists(Path.Combine(root.FullName, "Aml.slnx"))) root = root.Parent;
         Assert.NotNull(root);
         static string Lf(string text) => text.ReplaceLineEndings("\n");
         var tool = Lf(File.ReadAllText(Path.Combine(root.FullName, "tools", "Aml.MatchEval", "fs-synthetic-2.json")));
-        var embedded = Lf(File.ReadAllText(Path.Combine(root.FullName, "src", "Aml.Core", "Identity", "Data", "fs-synthetic-2.json")));
-        Assert.Equal(tool, embedded);
-        Assert.Equal(tool, Lf(EmbeddedTables.Text("fs-synthetic-2.json")));
+        var embedded = Lf(File.ReadAllText(Path.Combine(root.FullName, "src", "Aml.Core", "Identity", "Data", "fs-synthetic-2-t1.json")));
+        var withThresholds = tool
+            .Replace("\"version\": \"fs-synthetic-2\",", "\"version\": \"fs-synthetic-2-t1\",", StringComparison.Ordinal)
+            .Replace("\"matchAtOrAbove\": null,", "\"matchAtOrAbove\": 23.61,", StringComparison.Ordinal);
+        Assert.NotEqual(tool, withThresholds);
+        Assert.Equal(withThresholds, embedded);
+        Assert.Equal(embedded, Lf(EmbeddedTables.Text("fs-synthetic-2-t1.json")));
         // Either line ending reads as the same set.
-        Assert.Equal(FellegiSunterParameters.FromJson(tool).ToJson(), FellegiSunterParameters.FromJson(tool.Replace("\n", "\r\n", StringComparison.Ordinal)).ToJson());
+        Assert.Equal(FellegiSunterParameters.FromJson(embedded).ToJson(), FellegiSunterParameters.FromJson(embedded.Replace("\n", "\r\n", StringComparison.Ordinal)).ToJson());
 
         var d = FellegiSunterParameters.Default;
-        Assert.Equal(("fs-synthetic-2", (double?)null, (double?)null, 12), (d.Version, d.NoMatchAtOrBelow, d.MatchAtOrAbove, d.Levels.Count));
+        Assert.Equal(("fs-synthetic-2-t1", (double?)null, (double?)23.61, 12), (d.Version, d.NoMatchAtOrBelow, d.MatchAtOrAbove, d.Levels.Count));
         // NAME:EXACT as trained: m 0.7840165721761884, u 0.2805881848580983.
         Assert.Equal(new FellegiSunterLevel(0.7840165721761884, 0.2805881848580983), d.Levels["NAME:EXACT"]);
         // The policy fields the file leaves out take today's behaviour.
@@ -358,9 +441,11 @@ public class MatchWeightTests
     {
         Assert.Equal(12, new FellegiSunterParameters { Version = "code" }.Validated().Levels.Count);
         Assert.Equal(12, FellegiSunterParameters.FromJson("""{"version":"file"}""").Levels.Count);
-        Assert.Empty(new FellegiSunterParameters { Version = "code", Levels = new Dictionary<string, FellegiSunterLevel>() }.Validated().Levels);
-        Assert.Empty(FellegiSunterParameters.FromJson("""{"version":"file","levels":{}}""").Levels);
+        Assert.Empty(new FellegiSunterParameters { Version = "code", Levels = new Dictionary<string, FellegiSunterLevel>(), NoMatchAtOrBelow = null, MatchAtOrAbove = null }.Validated().Levels);
+        Assert.Empty(FellegiSunterParameters.FromJson("""{"version":"file","levels":{},"noMatchAtOrBelow":null,"matchAtOrAbove":null}""").Levels);
         const string refused = "A Fellegi-Sunter parameter set with a threshold needs at least one level: with every level unweighted the rule would be its guards alone.";
+        // The default's thresholds stand where a set leaves them out, so an empty table must turn both off.
+        Assert.Equal(refused, Assert.Throws<InvalidOperationException>(() => FellegiSunterParameters.FromJson("""{"version":"file","levels":{}}""")).Message);
         Assert.Equal(refused, Assert.Throws<InvalidOperationException>(() =>
             new FellegiSunterParameters { Version = "code", Levels = new Dictionary<string, FellegiSunterLevel>(), MatchAtOrAbove = 5 }.Validated()).Message);
         Assert.Equal(refused, Assert.Throws<InvalidOperationException>(() => FellegiSunterParameters.FromJson("""{"version":"file","levels":{},"noMatchAtOrBelow":-5}""")).Message);
@@ -375,8 +460,8 @@ public class MatchWeightTests
     [InlineData("""{"version":"t","noMatchAtOrBelow":0}""", "NoMatchAtOrBelow must be below 0 (a NO_MATCH needs weight against), not 0.")]
     [InlineData("""{"version":"t","matchAtOrAbove":0}""", "MatchAtOrAbove must be above 0 (a MATCH needs weight for), not 0.")]
     [InlineData("""{"version":"t","noMatchAtOrBelow":-6,"matchAtOrAbove":-1}""", "MatchAtOrAbove must be above 0 (a MATCH needs weight for), not -1.")]
-    [InlineData("""{"version":"t","levels":{},"minimumNegativeGroups":1}""", "MinimumNegativeGroups must be at least 2 (the name alone never concludes), not 1.")]
-    [InlineData("""{"version":"t","levels":{},"informativeNegativeWeight":0}""", "InformativeNegativeWeight must be below 0, not 0.")]
+    [InlineData("""{"version":"t","levels":{},"noMatchAtOrBelow":null,"matchAtOrAbove":null,"minimumNegativeGroups":1}""", "MinimumNegativeGroups must be at least 2 (the name alone never concludes), not 1.")]
+    [InlineData("""{"version":"t","levels":{},"noMatchAtOrBelow":null,"matchAtOrAbove":null,"informativeNegativeWeight":0}""", "InformativeNegativeWeight must be below 0, not 0.")]
     [InlineData("null", "Not a Fellegi-Sunter parameter set: the file is empty.")]
     // Structurally invalid: no levels object, or a level without its m and u.
     [InlineData("""{"version":"v","levels":null}""", "The Fellegi-Sunter parameter set has no levels: 'levels' is null; give an object of GROUP:LEVEL to { m, u }.")]
@@ -677,15 +762,17 @@ public class MatchWeightTests
     [Fact]
     public void A_concluding_match_is_explained_and_scored()
     {
-        var input = ConcludingCase("Wen-hua", "Taiwan", "1980/5/20");
-        var analysis = CaseAnalyzer.Analyze(input, asOf: AsOf, matchWeight: Set);
+        // The name one letter off, so the direct name and birth match does not apply: NAME:PARTIAL_NEAR −1 (not informative
+        // at −2), NATIONALITY:EXACT 2, DATE_OF_BIRTH:DAY 6: total 7, at or above 5.
+        var set = Set with { MatchAtOrAbove = 5, InformativeNegativeWeight = -2 };
+        var input = ConcludingCase("Wen-huai", "Taiwan", "1980/5/20");
+        var analysis = CaseAnalyzer.Analyze(input, asOf: AsOf, matchWeight: set);
         var identity = Assert.Single(analysis.Hits).Identity;
         Assert.Equal((IdentityDecision.Match, (int?)null, ReasonCodes.FsWeightMatch), (identity.Decision, identity.Stage3Row, identity.ReasonCodes[0]));
 
-        // NAME:EXACT keeps the set's u: the Profile has no Han name the statistics describe.
-        var hit = Assert.Single(ExplanationBuilder.Build(input, analysis, asOf: AsOf, matchWeight: Set).Hits);
-        Assert.Equal("比對權重判定是同一人（FS_WEIGHT_MATCH）：相符的證據為姓名（NAME:EXACT，6.00）、國籍（NATIONALITY:EXACT，2.00）、出生日期（DATE_OF_BIRTH:DAY，6.00）；"
-            + "總權重 14.00，不低於門檻 10.00（參數版本 fs-test-1）；權重是各項 log2(m/u) 的總和，不是機率。"
+        var hit = Assert.Single(ExplanationBuilder.Build(input, analysis, asOf: AsOf, matchWeight: set).Hits);
+        Assert.Equal("比對權重判定是同一人（FS_WEIGHT_MATCH）：相符的證據為國籍（NATIONALITY:EXACT，2.00）、出生日期（DATE_OF_BIRTH:DAY，6.00）；"
+            + "總權重 7.00，不低於門檻 5.00（參數版本 fs-test-1）；權重是各項 log2(m/u) 的總和，不是機率。"
             + "佐證：出生日期（DATE_OF_BIRTH，強度 HIGH）。", hit.Summary.KeyEvidenceOrGaps);
         Assert.StartsWith("身分判斷：是同一人（MATCH），比對權重達門檻，有高強度佐證且沒有反面證據（FS_WEIGHT_MATCH）；", hit.Summary.Conclusion, StringComparison.Ordinal);
 
@@ -718,16 +805,18 @@ public class MatchWeightTests
         foreach (var code in new[] { ReasonCodes.FsWeightNoMatch, ReasonCodes.FsWeightMatch })
         {
             var text = CodeCatalog.Find(code)!.Description;
-            Assert.Contains("取自生效中的參數集（Identity:FellegiSunterParameters，預設為內建、由合成案件訓練的 fs-synthetic-2）", text, StringComparison.Ordinal);
+            Assert.Contains("取自生效中的參數集（Identity:FellegiSunterParameters，預設為內建的 fs-synthetic-2-t1：由合成案件訓練的 fs-synthetic-2 加上依既有資料統計訂定的上限門檻 23.61，使用者 2026-12-06，沒有下限門檻）", text, StringComparison.Ordinal);
             Assert.DoesNotContain("預設 -1", text, StringComparison.Ordinal);
             Assert.Contains("不利門檻（必須低於 0）", text, StringComparison.Ordinal);
-            Assert.EndsWith("各參數的允許範圍見規格的參數表。預設參數集沒有門檻，不會出現此碼。", text, StringComparison.Ordinal);
+            Assert.EndsWith(code == ReasonCodes.FsWeightNoMatch ? "只有另行提供設有下限門檻的參數集時才會出現此碼。" : "版本記在沿革；各參數的允許範圍見規格的參數表。", text, StringComparison.Ordinal);
         }
         Assert.Contains("下限門檻（必須低於 0）", CodeCatalog.Find(ReasonCodes.FsWeightNoMatch)!.Description, StringComparison.Ordinal);
+        Assert.Contains("姓名以外的不利證據不全依據同一份文件（見 FS_WEIGHT_NEGATIVES_ONE_DOCUMENT）", CodeCatalog.Find(ReasonCodes.FsWeightNoMatch)!.Description, StringComparison.Ordinal);
+        Assert.Equal("IDENTITY_REASON", CodeCatalog.Find(ReasonCodes.FsWeightNegativesOneDocument)?.Kind);
         Assert.Contains("上限門檻（必須高於 0）", CodeCatalog.Find(ReasonCodes.FsWeightMatch)!.Description, StringComparison.Ordinal);
         Assert.Contains("至少一項佐證在參數集列為具區辨力的證據群組（預設為前提條件與新聞所載值以外的所有群組", CodeCatalog.Find(ReasonCodes.FsWeightMatch)!.Description, StringComparison.Ordinal);
 
-        Assert.Equal(("fs-test-1", "fs-synthetic-2"),
+        Assert.Equal(("fs-test-1", "fs-synthetic-2-t1"),
             (AnalysisLineage.Of(input, [], AsOf, matchWeight: Set).MatchWeightParameters, AnalysisLineage.Of(input, [], AsOf).MatchWeightParameters));
         Assert.Equal(CaseStatus.Closed, CaseLifecycle.AfterAnalysis(analysis, CaseStatus.Open));
     }

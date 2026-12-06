@@ -4,7 +4,7 @@ using System.Text.Json;
 using Aml.MatchEval;
 
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
-const string usage = "Aml.MatchEval decide|search|fuzzy|case|bank-agreement|opendata|case-load|case-answers|fs-train|selfcheck [key=value ...] [out=<directory>]";
+const string usage = "Aml.MatchEval decide|search|fuzzy|case|news-urls|bank-agreement|opendata|case-load|case-answers|fs-train|sweep|selfcheck [key=value ...] [out=<directory>]";
 if (args is [] or ["--help"])
 {
     Console.WriteLine(usage);
@@ -19,11 +19,13 @@ try
     string[] allowed = command switch
     {
         "case-load" or "case-answers" => ["cases", "profiles", "seed", "source", "targets", "work", "table", "density", "caseWorld", "parameters", "dependence"],
+        "sweep" => ["match", "noMatch", "cases", "profiles", "trainingSeeds", "calibrationSeeds", "testSeeds", "freshSeeds"],
         "fs-train" => ["cases", "profiles", "trainingSeeds", "calibrationSeeds", "testSeeds", "minimum", "version", "text"],
         "decide" => ["set", "seed"],
         "search" => ["profiles", "targets", "top", "seed"],
         "fuzzy" => ["top", "seed", "set"],
         "case" => ["dir", "asOf"],
+        "news-urls" => ["dir"],
         "bank-agreement" => ["dir", "asOf", "nameFrequency", "parameters"],
         "selfcheck" => [],
         "opendata" => ["source", "targets", "keep", "work", "seed"],
@@ -53,10 +55,16 @@ try
             Decide.SelfCheck();
             result = new { passed = true };
             break;
+        case "news-urls":
+            result = NewsUrlCounts.Run(options["dir"], cancel.Token);
+            break;
         case "bank-agreement":
             Console.OutputEncoding = new System.Text.UTF8Encoding(false);
             BankAgreement.Write(options, cancel.Token);
             return 0;
+        case "sweep":
+            result = await Sweep.Run(options, cancel.Token);
+            break;
         case "fs-train":
             result = await FsTrain.RunAsync(options, cancel.Token);
             break;
@@ -94,7 +102,7 @@ try
     }
     Console.WriteLine("measurement\tvalue");
     Print("", report);
-    Console.WriteLine($"elapsed_seconds\t{watch.Elapsed.TotalSeconds:F3}");
+    if (command != "news-urls") Console.WriteLine($"elapsed_seconds\t{watch.Elapsed.TotalSeconds:F3}");
     return 0;
 }
 catch (Exception e) when (e is not OutOfMemoryException)

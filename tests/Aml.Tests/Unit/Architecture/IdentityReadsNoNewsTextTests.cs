@@ -28,7 +28,7 @@ public class IdentityReadsNoNewsTextTests
         ("NativeNames.cs", "using System.Text;"),
         ("NotesEvents.cs", "using System.Text.RegularExpressions;"),
         // an embedded table's content
-        ("FellegiSunter.cs", "EmbeddedTables.Text(\"fs-synthetic-2.json\")"),
+        ("FellegiSunter.cs", "EmbeddedTables.Text(\"fs-synthetic-2-t1.json\")"),
         // a NewsIdentifier's value, out of the stated reading
         ("NewsStatedCheck.cs", "KeepBirthDate(i.Text, asOf, findings)"),
         ("NewsStatedCheck.cs", "!string.IsNullOrEmpty(i.Text)).Select(i => i.Text!)"),

@@ -1,5 +1,5 @@
 {
-  "version": "fs-synthetic-2",
+  "version": "fs-synthetic-2-t1",
   "levels": {
     "DATE_OF_BIRTH:DAY": {
       "m": 0.3263290607270435,
@@ -51,7 +51,7 @@
     }
   },
   "noMatchAtOrBelow": null,
-  "matchAtOrAbove": null,
+  "matchAtOrAbove": 23.61,
   "nameFrequencyAsU": true,
   "minimumNegativeGroups": 2,
   "informativeNegativeWeight": -1,

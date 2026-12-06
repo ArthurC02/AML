@@ -169,14 +169,210 @@ resource "google_bigquery_dataset_iam_member" "platform_facts" {
   member     = google_service_account.platform.member
 }
 
-# The six tables of docs/feature/platform-contract.md#the-fact-store-bigquery, which names their columns but states no
-# column's type. A BigQuery column cannot be defined without one, and partitioning and clustering need their columns, so
-# each table is created empty of schema until the contract states the types; its columns, partitioning and clustering are
-# the contract's, not repeated here.
-resource "google_bigquery_table" "facts" {
-  for_each = toset(["document", "extraction", "person", "event", "name_key", "tombstone"])
+# The six tables of docs/feature/platform-contract.md#the-fact-store-bigquery: the same columns in the same order, with the
+# types, modes, partitioning and clustering the contract states; what each column holds is said there, not here. No
+# default value and no policy tag: whether the name and stated-value columns get one is open in the contract. Not yet
+# columns, as the contract says: extraction.status and the status of person.stage_readers (no field holds them).
 
+resource "google_bigquery_table" "document" {
   dataset_id          = google_bigquery_dataset.facts.dataset_id
-  table_id            = each.value
+  table_id            = "document"
   deletion_protection = true
+  clustering          = ["document_key"]
+
+  time_partitioning {
+    type  = "DAY"
+    field = "fetched_at"
+  }
+
+  schema = jsonencode([
+    { name = "document_key", type = "STRING", mode = "REQUIRED" },
+    { name = "kind", type = "STRING", mode = "NULLABLE" },
+    { name = "url", type = "STRING", mode = "NULLABLE" },
+    { name = "final_url", type = "STRING", mode = "NULLABLE" },
+    { name = "publisher", type = "STRING", mode = "NULLABLE" },
+    { name = "title", type = "STRING", mode = "NULLABLE" },
+    { name = "fetched_at", type = "TIMESTAMP", mode = "REQUIRED" },
+    { name = "content_hash", type = "STRING", mode = "NULLABLE" },
+    { name = "text_uri", type = "STRING", mode = "NULLABLE" },
+    { name = "published_on", type = "STRING", mode = "NULLABLE" },
+    { name = "published_on_precision", type = "STRING", mode = "NULLABLE" },
+    { name = "published_on_source", type = "STRING", mode = "NULLABLE" },
+    { name = "status", type = "STRING", mode = "REQUIRED" },
+    { name = "problem", type = "STRING", mode = "NULLABLE" },
+  ])
+}
+
+resource "google_bigquery_table" "extraction" {
+  dataset_id          = google_bigquery_dataset.facts.dataset_id
+  table_id            = "extraction"
+  deletion_protection = true
+  clustering          = ["document_key"]
+
+  time_partitioning {
+    type  = "DAY"
+    field = "read_at"
+  }
+
+  schema = jsonencode([
+    { name = "extraction_id", type = "STRING", mode = "REQUIRED" },
+    { name = "document_key", type = "STRING", mode = "REQUIRED" },
+    { name = "content_hash", type = "STRING", mode = "REQUIRED" },
+    { name = "schema_version", type = "INTEGER", mode = "REQUIRED" },
+    { name = "pipeline_version", type = "STRING", mode = "NULLABLE" },
+    { name = "rules_version", type = "STRING", mode = "NULLABLE" },
+    {
+      name = "models"
+      type = "RECORD"
+      mode = "REPEATED"
+      fields = [
+        { name = "name", type = "STRING", mode = "NULLABLE" },
+        { name = "version", type = "STRING", mode = "NULLABLE" },
+      ]
+    },
+    { name = "prompt_hash", type = "STRING", mode = "NULLABLE" },
+    { name = "read_at", type = "TIMESTAMP", mode = "REQUIRED" },
+    { name = "findings", type = "STRING", mode = "REPEATED" },
+  ])
+}
+
+resource "google_bigquery_table" "person" {
+  dataset_id          = google_bigquery_dataset.facts.dataset_id
+  table_id            = "person"
+  deletion_protection = true
+  clustering          = ["document_key"]
+
+  time_partitioning {
+    type  = "DAY"
+    field = "read_at"
+  }
+
+  schema = jsonencode([
+    { name = "extraction_id", type = "STRING", mode = "REQUIRED" },
+    { name = "document_key", type = "STRING", mode = "REQUIRED" },
+    { name = "read_at", type = "TIMESTAMP", mode = "REQUIRED" },
+    { name = "person_n", type = "INTEGER", mode = "REQUIRED" },
+    { name = "name", type = "STRING", mode = "REQUIRED" },
+    { name = "forms", type = "STRING", mode = "REPEATED" },
+    { name = "masked", type = "BOOLEAN", mode = "NULLABLE" },
+    { name = "roles", type = "STRING", mode = "REPEATED" },
+    { name = "party", type = "STRING", mode = "NULLABLE" },
+    { name = "read_by", type = "STRING", mode = "REQUIRED" },
+    { name = "stated_age", type = "INTEGER", mode = "NULLABLE" },
+    {
+      name = "stated_birth_dates"
+      type = "RECORD"
+      mode = "REPEATED"
+      fields = [
+        { name = "value", type = "STRING", mode = "REQUIRED" },
+        { name = "precision", type = "STRING", mode = "REQUIRED" },
+      ]
+    },
+    { name = "stated_gender", type = "STRING", mode = "NULLABLE" },
+    {
+      name = "identifiers"
+      type = "RECORD"
+      mode = "REPEATED"
+      fields = [
+        { name = "kind", type = "STRING", mode = "REQUIRED" },
+        { name = "value", type = "STRING", mode = "NULLABLE" },
+      ]
+    },
+    { name = "residence", type = "STRING", mode = "REPEATED" },
+    { name = "occupation", type = "STRING", mode = "REPEATED" },
+    { name = "stage", type = "STRING", mode = "REQUIRED" },
+    { name = "stage_basis", type = "STRING", mode = "NULLABLE" },
+    { name = "stage_reason_codes", type = "STRING", mode = "REPEATED" },
+    {
+      name = "stage_readers"
+      type = "RECORD"
+      mode = "REPEATED"
+      fields = [
+        { name = "reader", type = "STRING", mode = "REQUIRED" },
+        { name = "stage", type = "STRING", mode = "NULLABLE" },
+        { name = "quote", type = "STRING", mode = "NULLABLE" },
+      ]
+    },
+    {
+      name = "evidence"
+      type = "RECORD"
+      mode = "REPEATED"
+      fields = [
+        { name = "field", type = "STRING", mode = "NULLABLE" },
+        { name = "quote", type = "STRING", mode = "NULLABLE" },
+        { name = "offset", type = "INTEGER", mode = "NULLABLE" },
+        { name = "length", type = "INTEGER", mode = "NULLABLE" },
+      ]
+    },
+  ])
+}
+
+resource "google_bigquery_table" "event" {
+  dataset_id          = google_bigquery_dataset.facts.dataset_id
+  table_id            = "event"
+  deletion_protection = true
+  clustering          = ["document_key"]
+
+  time_partitioning {
+    type  = "DAY"
+    field = "read_at"
+  }
+
+  schema = jsonencode([
+    { name = "extraction_id", type = "STRING", mode = "REQUIRED" },
+    { name = "document_key", type = "STRING", mode = "REQUIRED" },
+    { name = "read_at", type = "TIMESTAMP", mode = "REQUIRED" },
+    { name = "event_n", type = "INTEGER", mode = "REQUIRED" },
+    { name = "person_n", type = "INTEGER", mode = "NULLABLE" },
+    { name = "step", type = "STRING", mode = "REQUIRED" },
+    { name = "offence_category", type = "STRING", mode = "REPEATED" },
+    { name = "court", type = "STRING", mode = "NULLABLE" },
+    { name = "case_number", type = "STRING", mode = "NULLABLE" },
+    {
+      name = "dates"
+      type = "RECORD"
+      mode = "REPEATED"
+      fields = [
+        { name = "text", type = "STRING", mode = "NULLABLE" },
+        { name = "value", type = "STRING", mode = "NULLABLE" },
+        { name = "precision", type = "STRING", mode = "NULLABLE" },
+      ]
+    },
+    { name = "certainty", type = "STRING", mode = "REQUIRED" },
+    { name = "quote", type = "STRING", mode = "REQUIRED" },
+    { name = "offset", type = "INTEGER", mode = "NULLABLE" },
+    { name = "length", type = "INTEGER", mode = "NULLABLE" },
+  ])
+}
+
+# No partition: the contract states none for name_key, which is rebuilt whole from the current extractions.
+resource "google_bigquery_table" "name_key" {
+  dataset_id          = google_bigquery_dataset.facts.dataset_id
+  table_id            = "name_key"
+  deletion_protection = true
+  clustering          = ["name_key"]
+
+  schema = jsonencode([
+    { name = "name_key", type = "STRING", mode = "REQUIRED" },
+    { name = "key_kind", type = "STRING", mode = "REQUIRED" },
+    { name = "document_key", type = "STRING", mode = "REQUIRED" },
+    { name = "person_n", type = "INTEGER", mode = "REQUIRED" },
+    { name = "masked", type = "BOOLEAN", mode = "NULLABLE" },
+    { name = "stated_birth_year_min", type = "INTEGER", mode = "NULLABLE" },
+    { name = "stated_birth_year_max", type = "INTEGER", mode = "NULLABLE" },
+    { name = "has_identifier", type = "BOOLEAN", mode = "NULLABLE" },
+  ])
+}
+
+# No partition and no clustering: the contract states none for tombstone.
+resource "google_bigquery_table" "tombstone" {
+  dataset_id          = google_bigquery_dataset.facts.dataset_id
+  table_id            = "tombstone"
+  deletion_protection = true
+
+  schema = jsonencode([
+    { name = "document_key", type = "STRING", mode = "REQUIRED" },
+    { name = "removed_at", type = "TIMESTAMP", mode = "REQUIRED" },
+    { name = "reason", type = "STRING", mode = "NULLABLE" },
+  ])
 }

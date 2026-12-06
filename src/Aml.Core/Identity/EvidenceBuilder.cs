@@ -46,9 +46,11 @@ public static class EvidenceBuilder
         Add(RelativeEvidence(EvidenceGroup.CompanyAssociation, SubjectRelatives(s, isEntity: true),
             p.Relationships.Where(r => r.IsEntity && !r.IsEmployer()).ToList(), Strength.Low));
         Add(AddressEvidence(s, p));
-        Add(StatedAgeCheck.Check(s, news, texts.News, findings));
-        Add(NewsStatedCheck.CheckBirthDate(s, p, texts.Stated, e[EvidenceGroup.DateOfBirth]));
-        Add(NewsStatedCheck.CheckGender(s, p, texts.Stated));
+        // What the texts state carries the items it rests on (Evidence.Sources), by the ids the explanation lists them by.
+        var sources = NewsItem.SourceIds(p.ProfileKey, news);
+        Add(StatedAgeCheck.Check(s, news, texts.News, findings, sources));
+        Add(NewsStatedCheck.CheckBirthDate(s, p, texts.Stated, e[EvidenceGroup.DateOfBirth], sources));
+        Add(NewsStatedCheck.CheckGender(s, p, texts.Stated, sources));
         // A far birth date the Profile notes state is a review note: IdentityDecisionPolicy writes it on the DATE_OF_BIRTH evidence.
         return e;
     }
@@ -103,7 +105,11 @@ public static class EvidenceBuilder
         DocumentKeys.SameKind(a, b, person)
         && DocumentKeys.ComparableNumber(a, person) is not null && DocumentKeys.ComparableNumber(b, person) is not null;
 
-    /// <summary>Comparable documents with equal numbers are unique support, different ones a conflict.</summary>
+    /// <summary>
+    /// Comparable documents with equal numbers are unique support, different ones a conflict. For a person, equal numbers
+    /// under a type not issued to one natural person (<see cref="DocumentNumbers.IsPersonUniqueType"/>) are LOW support
+    /// SAME_IDENTIFIER_NATURE_UNCONFIRMED.
+    /// </summary>
     public static Evidence DocumentEvidence(Document? subject, IReadOnlyList<Document> profile, bool person = true)
     {
         const EvidenceGroup g = EvidenceGroup.Document;
@@ -113,9 +119,13 @@ public static class EvidenceBuilder
         if (identified.Count == 0) return new(g, Direction.Neutral, ComparisonStatus.ProfileMissing);
         var comparable = identified.Where(d => DocumentKeys.SameKind(subject, d.Document, person)).ToList();
         if (comparable.Count == 0) return new(g, Direction.Neutral, ComparisonStatus.Uncertain, Strength.None, NotComparable);
-        return comparable.Any(d => d.Key == key)
+        if (comparable.All(d => d.Key != key))
+            return new(g, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.DocumentIdentityConflict);
+        // For a person only a type issued to one natural person identifies; another agreeing number is the weakest support,
+        // as an other identifier of unconfirmed nature is.
+        return !person || DocumentNumbers.IsPersonUniqueType(subject.Type)
             ? new(g, Direction.Support, ComparisonStatus.Exact, Strength.Unique)
-            : new(g, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.DocumentIdentityConflict);
+            : new(g, Direction.Support, ComparisonStatus.Exact, Strength.Low, EvidenceDetails.SameIdentifierNatureUnconfirmed);
     }
 
     /// <summary>
@@ -157,12 +167,15 @@ public static class EvidenceBuilder
             return new(g, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, hard);
         // Advisory: a conflict that never concludes; stage 3 row 1 holds the pair at REVIEW for a reviewer to read it.
         // An attached item's header date first, then the Profile notes' earliest event.
+        // Read from a text, so it carries the text it rests on: the item, or the Profile's notes.
         if (hint && HardConflictGate.ImplausibleAgeAtDocument(s, p, news, texts!) is { } d)
             return new(g, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.AgeImplausibleAtDocument,
-                $"第 {d.Item} 則附加新聞（報導日期 {d.On}）稱名單人物為「{d.Role}」，當日客戶最多 {d.MaxAge} 歲；未自動判定，請覆核");
+                $"第 {d.Item} 則附加新聞（報導日期 {d.On}）稱名單人物為「{d.Role}」，當日客戶最多 {d.MaxAge} 歲；未自動判定，請覆核",
+                [news[d.Item - 1].SourceId(p.ProfileKey, d.Item - 1)]);
         if (hint && HardConflictGate.ImplausibleAgeInNotes(s, p, texts!.Notes) is { } n)
             return new(g, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.AgeImplausibleAtDocument,
-                $"{NotesHintPrefix}（{n.Location}）記載名單人物「{n.Act}」於 {n.On}，" + (n.MaxAge < 0 ? "當時客戶尚未出生" : $"當時客戶最多 {n.MaxAge} 歲") + "；未自動判定，請覆核");
+                $"{NotesHintPrefix}（{n.Location}）記載名單人物「{n.Act}」於 {n.On}，" + (n.MaxAge < 0 ? "當時客戶尚未出生" : $"當時客戶最多 {n.MaxAge} 歲") + "；未自動判定，請覆核",
+                [NewsItem.NotesSourceId(p.ProfileKey)]);
         if (events.Count == 0) return null;
         var youngest = events.Min(d => dob.MaxAgeAt(d));
         var note = $"最早事件時最多 {youngest} 歲";

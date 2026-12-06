@@ -25,15 +25,37 @@ internal static class PlatformCall
     /// How an answer is read: the Case's JSON (camelCase, enums by their names) made strict, so that what the checks see is what
     /// is used. Property names match by case only, so a key repeated in another casing is not read at all, never as the
     /// value checked; a property given twice refuses the answer; an enum must be exactly one of its names (<see cref="ExactEnum{T}"/>),
-    /// never a number, a numeral or a comma list of names, all of which the Case's own JSON reads.
+    /// never a number, a numeral or a comma list of names, all of which the Case's own JSON reads. A number must be a JSON
+    /// number, never a quoted numeral; a property the type does not have (also one in another casing, `Model` for `model`)
+    /// refuses the answer, so it is never read silently as absent: a new field comes with a new schemaVersion.
     /// </summary>
     public static readonly JsonSerializerOptions Wire = CreateWire();
 
+    /// <summary>
+    /// How a request is written: the Case's JSON with non-ASCII text left as UTF-8, not escaped as \uXXXX, which would double
+    /// the body of a CJK text. The relaxed encoder is safe here: the body is JSON sent over HTTP to the platform, never
+    /// embedded in HTML or script.
+    /// </summary>
+    public static readonly JsonSerializerOptions Outbound = CreateOutbound();
+
     private static JsonSerializerOptions CreateWire()
     {
-        var o = new JsonSerializerOptions(CaseJson.Options) { PropertyNameCaseInsensitive = false, AllowDuplicateProperties = false };
+        var o = new JsonSerializerOptions(CaseJson.Options)
+        {
+            PropertyNameCaseInsensitive = false,
+            AllowDuplicateProperties = false,
+            NumberHandling = JsonNumberHandling.Strict,
+            UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        };
         o.Converters.Clear();
         o.Converters.Add(new ExactEnums());
+        o.MakeReadOnly(populateMissingResolver: true);
+        return o;
+    }
+
+    private static JsonSerializerOptions CreateOutbound()
+    {
+        var o = new JsonSerializerOptions(CaseJson.Options) { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
         o.MakeReadOnly(populateMissingResolver: true);
         return o;
     }
@@ -70,7 +92,52 @@ internal static class PlatformCall
         {
             throw new InvalidDataException($"The platform's answer is not the {operation} JSON (at {e.Path ?? "$"}).");
         }
+        catch (ArgumentOutOfRangeException)
+        {
+            // A value its type refuses to hold (a date with month 13): its constructor's message may quote the value.
+            throw new InvalidDataException($"The platform's answer is not the {operation} JSON (a value out of its range).");
+        }
     }
+
+    /// <summary>
+    /// The JSON path of the first value of <paramref name="element"/>, read as <paramref name="type"/>, that the contract makes
+    /// mandatory but the wire lacks: a property whose type is not nullable, absent or null (which <see cref="Read{T}"/> would
+    /// fill with a default, an enum's first name or false); or a key given twice in different casings, of which the case-exact
+    /// reading would take one silently. Walked through every object and list. Null when there is none.
+    /// </summary>
+    public static string? Absent(JsonElement element, Type type, string path = "$")
+    {
+        if (element.ValueKind == JsonValueKind.Array)
+        {
+            if (type == typeof(string) || ElementType(type) is not { } itemType) return null;
+            var i = 0;
+            foreach (var item in element.EnumerateArray())
+                if (Absent(item, itemType, $"{path}[{i++.ToString(CultureInfo.InvariantCulture)}]") is { } at) return at;
+            return null;
+        }
+        if (element.ValueKind != JsonValueKind.Object) return null;
+        var info = Wire.GetTypeInfo(Nullable.GetUnderlyingType(type) ?? type);
+        if (info.Kind != System.Text.Json.Serialization.Metadata.JsonTypeInfoKind.Object) return null;
+        if (element.EnumerateObject().GroupBy(p => p.Name, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1) is { } twice)
+            return $"{path}.{twice.Key}";
+        var nullability = new System.Reflection.NullabilityInfoContext();
+        // Only what is read: a property set by its constructor or a setter, not one computed from them (a date's precision).
+        foreach (var property in info.Properties.Where(p => p.AssociatedParameter is not null || p.Set is not null))
+        {
+            if (!element.TryGetProperty(property.Name, out var value) || value.ValueKind == JsonValueKind.Null)
+            {
+                if (property.AttributeProvider is System.Reflection.PropertyInfo p && nullability.Create(p).ReadState == System.Reflection.NullabilityState.NotNull)
+                    return $"{path}.{property.Name}";
+                continue;
+            }
+            if (Absent(value, property.PropertyType, $"{path}.{property.Name}") is { } at) return at;
+        }
+        return null;
+    }
+
+    private static Type? ElementType(Type type) =>
+        type.IsArray ? type.GetElementType()
+        : type.GetInterfaces().Append(type).FirstOrDefault(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IEnumerable<>))?.GetGenericArguments()[0];
 
     /// <summary>
     /// The JSON path of the first value of <paramref name="value"/> the shape allows but the contract does not: a null entry of

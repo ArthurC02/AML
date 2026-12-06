@@ -78,7 +78,14 @@ internal sealed class FsFit
             }
             estimates.Add(new(level, count[0], count[1], exposure[0], exposure[1], m, u, weight, reason));
         }
-        return new(new FellegiSunterParameters { Version = Version, Levels = parameters, NameFrequencyAsU = true }.Validated(), estimates);
+        return new(new FellegiSunterParameters
+        {
+            Version = Version,
+            Levels = parameters,
+            NameFrequencyAsU = true,
+            NoMatchAtOrBelow = null,
+            MatchAtOrAbove = null
+        }.Validated(), estimates);
     }
 
     // Reapply the candidate parameters through Decide. Date multiplicity and population name
@@ -197,7 +204,13 @@ internal sealed class FsFit
         var identity = IdentityDecisionPolicy.Decide(customer, profile, asOf: date);
         var pair = new FsPair(profile, [], identity, 0, "PEP", ConditionStatus.Hit, ConditionStatus.Hit, default);
         var probabilities = new FellegiSunterLevel(0.6, 0.4);
-        var set = new FellegiSunterParameters { Version = Version, Levels = new Dictionary<string, FellegiSunterLevel> { [level] = probabilities } };
+        var set = new FellegiSunterParameters
+        {
+            Version = Version,
+            Levels = new Dictionary<string, FellegiSunterLevel> { [level] = probabilities },
+            NoMatchAtOrBelow = null,
+            MatchAtOrAbove = null
+        };
         var estimate = new LevelEstimate(level, 1, 0, 1, 0, 0.6, 0.4, Math.Log2(1.5), "weighted");
         var result = FilterWeights(new(set, [estimate]), [new(customer, date, [pair])], CancellationToken.None);
         var range = result.Levels.Single().Effective;

@@ -85,7 +85,7 @@ public class RetrievalAndScoringTests
         var weight = gc11.MatchWeight!;
         // name, gender and nationality EXACT, a year-precision DOB: nothing else weighs
         Assert.Equal(["NAME:EXACT", "GENDER:EXACT", "NATIONALITY:EXACT", "DATE_OF_BIRTH:YEAR"], weight.Terms.Select(t => t.Level));
-        Assert.Equal("fs-synthetic-2", weight.ParameterVersion);
+        Assert.Equal("fs-synthetic-2-t1", weight.ParameterVersion);
         // The trained set has no NATIONALITY:EXACT: listed unweighted.
         var nationality = Assert.Single(weight.Terms, t => t.Level == "NATIONALITY:EXACT");
         Assert.Equal((null, 0.0), (nationality.M, nationality.Weight));
@@ -113,7 +113,7 @@ public class RetrievalAndScoringTests
             [EvidenceGroup.Document] = new(EvidenceGroup.Document, Direction.Conflict, ComparisonStatus.Conflict),
             [EvidenceGroup.Address] = new(EvidenceGroup.Address, Direction.Neutral, ComparisonStatus.Uncertain),
         };
-        // The default set is the trained fs-synthetic-2: NATIONALITY:EXACT and DATE_OF_BIRTH:MONTH are not in it (0).
+        // The default set fs-synthetic-2-t1 holds the trained fs-synthetic-2 table: NATIONALITY:EXACT and DATE_OF_BIRTH:MONTH are not in it (0).
         var expected =
             Math.Log2(0.7840165721761884 / 0.2805881848580983)        // NAME:EXACT: 1.482
             + Math.Log2(0.004346926102256262 / 0.13647381178206344)   // GENDER:DIFFERENT: −4.972
@@ -139,11 +139,11 @@ public class RetrievalAndScoringTests
             new FieldValue(taxId, ValueState.Present), null, [], [], PartyType: "法人");
 
     [Theory]
-    [InlineData("12345678", 2, IdentityDecision.ProbableMatch, ReasonCodes.EntityIdentifierAgreement)]
-    [InlineData("87654321", 1, IdentityDecision.Review, ReasonCodes.EntityIdentifierConflict)]
+    [InlineData("24536817", 2, IdentityDecision.ProbableMatch, ReasonCodes.EntityIdentifierAgreement)]
+    [InlineData("86427531", 1, IdentityDecision.Review, ReasonCodes.EntityIdentifierConflict)]
     public void Entity_registration_number_decides_entity_records(string taxId, int row, IdentityDecision decision, string code)
     {
-        var entity = Profile("9", ["恆遠實業股份有限公司"], [new Document("REGISTRATION_NUMBER", "12345678", "TW")], recordType: "Entity");
+        var entity = Profile("9", ["恆遠實業股份有限公司"], [new Document("REGISTRATION_NUMBER", "24536817", "TW")], recordType: "Entity");
         var id = IdentityDecisionPolicy.Decide(Company(taxId), entity);
         Assert.Equal((row, decision, code), (id.Stage3Row, id.Decision, id.ReasonCodes[0]));
     }

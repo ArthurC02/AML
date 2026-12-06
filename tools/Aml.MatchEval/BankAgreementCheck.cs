@@ -99,7 +99,7 @@ internal static class BankAgreementCheck
 
             // With all term weights zero, the direct passport match and the gender-conflict review share bin 0.
             var parameters = Path.Combine(scratch.FullName, "weights.json");
-            File.WriteAllText(parameters, """{"version":"flat","levels":{}}""");
+            File.WriteAllText(parameters, """{"version":"flat","noMatchAtOrBelow":null,"matchAtOrAbove":null,"levels":{}}""");
             counts = Parse(BankAgreement.Run(new Dictionary<string, string> { ["dir"] = root.FullName, ["asOf"] = AsOf, ["parameters"] = parameters }, CancellationToken.None));
             foreach (var decision in new[] { "MATCH", "REVIEW" })
             {
@@ -136,7 +136,7 @@ internal static class BankAgreementCheck
             File.AppendAllText(Path.Combine(single.FullName, "客戶-背景資料.txt"), "\n國籍 1\nTaiwan");
             File.WriteAllText(Path.Combine(single.FullName, "名單資料_95000502.txt"), "Profile_ID:\t95000502\n記錄類型:\tPerson\n"
                 + "主要名稱:\n編號\t名字\t姓\n1\tWen-ming\tChang\n國家資料:\n編號\t類型\t國家\n1\tCitizenship\tJapan");
-            File.WriteAllText(parameters, """{"version":"negative","noMatchAtOrBelow":-1,"levels":{"NAME:PARTIAL_FAR":{"m":0.125,"u":0.5},"NATIONALITY:DIFFERENT":{"m":0.125,"u":0.5}}}""");
+            File.WriteAllText(parameters, """{"version":"negative","noMatchAtOrBelow":-1,"matchAtOrAbove":null,"levels":{"NAME:PARTIAL_FAR":{"m":0.125,"u":0.5},"NATIONALITY:DIFFERENT":{"m":0.125,"u":0.5}}}""");
             counts = Parse(BankAgreement.Run(new Dictionary<string, string> { ["dir"] = single.FullName, ["asOf"] = AsOf, ["parameters"] = parameters }, CancellationToken.None));
             Expect("pair/deciding-rule/FS_WEIGHT_NO_MATCH/NO_MATCH/未符合", 1);
             Expect("pair/weight/REVIEW/-4/未符合", 1);

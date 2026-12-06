@@ -25,19 +25,23 @@ public sealed class NameFrequencyLineageTests : ServiceTestBase
     }
 
     [Theory]
-    [InlineData(null, IdentityDecision.Match, 100)]
-    [InlineData(40, IdentityDecision.ProbableMatch, 40)]
-    public async Task The_numbers_in_force_decide_and_are_stored_in_the_lineage(int? limit, IdentityDecision decision, int stored)
+    // Under the limit 40 the name is common for the direct rule. The match weight, NAME:EXACT 18.694 + GENDER:EXACT 0.205
+    // + DATE_OF_BIRTH:DAY 6.494 = 25.39, is above 23.61 but does not conclude a pair the rule refused: row 4 decides.
+    [InlineData(null, "DIRECT_NAME_BIRTH_MATCH", 100)]
+    [InlineData(40, "COMMON_NAME_NO_DIRECT_MATCH", 40)]
+    public async Task The_numbers_in_force_decide_and_are_stored_in_the_lineage(int? limit, string code, int stored)
     {
         var ct = TestContext.Current.CancellationToken;
         var c = await Service(limit).CreateAsync("s", $"evt-{limit}", Input(), ct);
 
         var record = (await _cases.GetAnalysisAsync(c.CaseId, 1, ct))!;
-        Assert.Equal(decision, Assert.Single(record.Result.Hits).Identity.Decision);
+        var identity = Assert.Single(record.Result.Hits).Identity;
+        Assert.Equal(limit is null ? (IdentityDecision.Match, code) : (IdentityDecision.ProbableMatch, "CONSISTENT_AT_AVAILABLE_PRECISION"),
+            (identity.Decision, identity.ReasonCodes[0]));
+        Assert.DoesNotContain("FS_WEIGHT_MATCH", identity.ReasonCodes);
         Assert.Equal([new NameFrequencyUse("TW", "tw-name-statistics.txt", 5, stored)], record.Lineage!.NameFrequency);
 
         // The code is stored bare, so SQL finds the pair by it; the numbers are in the NAME evidence's note.
-        var code = decision == IdentityDecision.Match ? "DIRECT_NAME_BIRTH_MATCH" : "COMMON_NAME_NO_DIRECT_MATCH";
         await using var db = await _db.OpenAsync(ct);
         Assert.Equal(1, await db.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM hit_reason WHERE case_id = @caseId AND reason_code = @code", new { caseId = c.CaseId, code }));
         var note = string.Create(CultureInfo.InvariantCulture, $"依 TW 姓名統計，讀法 阮＋彥澄：姓氏 49,289 人，名字在前 100 名外（以 4,094 人計），估計同名同姓 43.2 人，上限 {stored}");
@@ -45,7 +49,7 @@ public sealed class NameFrequencyLineageTests : ServiceTestBase
 
         // The explanation says why a common name stayed undecided, with the numbers in force.
         var common = $"姓名常見，不以姓名與出生日期直接認定：{note}（COMMON_NAME_NO_DIRECT_MATCH）。";
-        Assert.Equal(decision != IdentityDecision.Match, Assert.Single(record.Explanation!.Hits).Summary.AgreementsAndDifferences.Contains(common, StringComparison.Ordinal));
+        Assert.Equal(limit is not null, Assert.Single(record.Explanation!.Hits).Summary.AgreementsAndDifferences.Contains(common, StringComparison.Ordinal));
     }
 
     [Theory]

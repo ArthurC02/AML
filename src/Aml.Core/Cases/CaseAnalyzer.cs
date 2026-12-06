@@ -77,7 +77,36 @@ public static class CaseAnalyzer
     public static IReadOnlyList<NewsStageRequest> StageReadingRequests(CaseInput input) =>
         [.. ListHits(input).Hits.DistinctBy(h => h.ProfileId, StringComparer.Ordinal).Select(h => (h.ProfileId, Profile: input.Profiles[h.ProfileId], News: input.NewsByProfileId.GetValueOrDefault(h.ProfileId) ?? [], h.Rows))
             .Where(h => h.News.Count > 0 && SourceConditions.TakesNewsReading(h.Profile, IsRca(h.Rows), Flags(h.Rows)))
-            .Select(h => new NewsStageRequest(h.ProfileId, [.. h.News.Select(n => n.Text)], h.Profile.Names))];
+            .Select(h => new NewsStageRequest(h.ProfileId, [.. h.News.Select(n => n.Text)], h.Profile.Names, [.. h.News.Select(n => n.PublishedOn)]))];
+
+    /// <summary>
+    /// The requests of a port that reads the digests with the stage (<see cref="INewsStageReadings.ReadsDigests"/>): those of
+    /// <see cref="StageReadingRequests"/>, which also give their Profiles' digests; then one <see cref="NewsStageRequest.DigestOnly"/>
+    /// request for every other list hit Profile with news (no ADVERSE_MEDIA condition reads it), in hit order; then, for every
+    /// pinned page with at least one hit person, one <see cref="NewsStageRequest.DigestOnly"/> request for EACH person of the
+    /// page, in the page's order, under its WEB: key (<see cref="CaseNews.ReadingKey"/>), with the page's text and that person's
+    /// own names. No key is asked twice.
+    /// </summary>
+    /// <remarks>
+    /// Invariant (system-overview.md#personal-data-boundary): every byte of a page's requests is a function of the pinned page
+    /// alone. Which pages are asked is known to the platform anyway (it holds them and served them by id); which person on a
+    /// page resembled the customer is not sent: all its persons are asked alike, and the bank picks the hit persons' digests
+    /// from the answer on its own side.
+    /// </remarks>
+    public static IReadOnlyList<NewsStageRequest> NewsReadingRequests(CaseInput input)
+    {
+        var staged = StageReadingRequests(input);
+        var asked = staged.Select(r => r.Key).ToHashSet(StringComparer.Ordinal);
+        var lists = ListHits(input).Hits.Select(h => input.Profiles[h.ProfileId]).Select(p => (Key: CaseNews.ReadingKey(p), News: CaseNews.Of(input, p), p.Names))
+            .Where(x => x.News.Count > 0 && asked.Add(x.Key))
+            .Select(x => new NewsStageRequest(x.Key, [.. x.News.Select(n => n.Text)], x.Names, [.. x.News.Select(n => n.PublishedOn)], DigestOnly: true)).ToList();
+        var hitPages = PageHits(input, Screen(input)).Select(x => x.Page.PageId).ToHashSet(StringComparer.Ordinal);
+        var pages = (input.Pages ?? []).Where(p => hitPages.Contains(p.PageId))
+            .SelectMany(page => (page.Persons ?? []).Select(person => (Person: person, News: PageCandidates.News(page, person))))
+            .Where(x => asked.Add(x.Person.ProfileKey))
+            .Select(x => new NewsStageRequest(x.Person.ProfileKey, [x.News.Text], PageCandidates.Profile(x.Person).Names, [x.News.PublishedOn], DigestOnly: true));
+        return [.. staged, .. lists, .. pages];
+    }
 
     /// <summary>The Profile of each hit the analysis of <paramref name="input"/> makes, in hit order, without deciding anything.</summary>
     public static IReadOnlyList<SourceProfile> HitProfiles(CaseInput input) =>

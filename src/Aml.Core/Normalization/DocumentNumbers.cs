@@ -33,7 +33,7 @@ public static partial class DocumentNumbers
             return null;
         if (!OneNumber().IsMatch(value) || Labelled().IsMatch(value) || IsTwoNumbers(value)) return null;
         var key = string.Concat(value.Where(char.IsAsciiLetterOrDigit)).ToUpperInvariant();
-        if (key.Length < MinComparableLength || key.Distinct().Count() == 1 || LetterMask().IsMatch(key)) return null;
+        if (key.Length < MinComparableLength || key.Distinct().Count() == 1 || LetterMask().IsMatch(key) || IsPlaceholderNumber(key)) return null;
         if (canonicalType == NationalIdType && !HasTaiwanNationalIdCheckDigit(key)) return null;
         return key;
     }
@@ -41,6 +41,33 @@ public static partial class DocumentNumbers
     internal static string? TypeKey(string? type) => SourceValues.NullIfPlaceholder(type)?.ToUpperInvariant();
 
     internal static bool IsEntityType(string? type) => TypeKey(type) is RegistrationNumberType or ImoNumberType;
+
+    internal const string PassportType = "PASSPORT";
+    internal const string ResidentCertificateType = "TW_RESIDENT_CERTIFICATE";
+
+    /// <summary>
+    /// A type the product knows to be issued to one natural person: the Taiwan national ID, a passport, the Taiwan resident
+    /// certificate. The entity types (registration number, IMO number) and any other or free-text type (a household card)
+    /// are not: agreeing on such a number does not identify one person.
+    /// </summary>
+    internal static bool IsPersonUniqueType(string? type) => TypeKey(type) is NationalIdType or PassportType or ResidentCertificateType;
+
+    /// <summary>
+    /// A placeholder written as a number: after an optional letter prefix every digit is the same (P0000000, AB1111111), or
+    /// the number is digits only and one plain ascending or descending run over its whole length (1234567, 0123456,
+    /// 7654321). Not caught: a run after a letter (P1234567), a run that wraps (8901234), digits before a letter
+    /// (0000000A). A number with a valid Taiwan national ID check digit is never caught (F222222222 is one).
+    /// </summary>
+    private static bool IsPlaceholderNumber(string key)
+    {
+        if (HasTaiwanNationalIdCheckDigit(key)) return false;
+        var digits = key.TrimStart("ABCDEFGHIJKLMNOPQRSTUVWXYZ".ToCharArray());
+        if (digits.Length == 0 || !digits.All(char.IsAsciiDigit)) return false;
+        if (digits.Distinct().Count() == 1) return true;
+        if (digits.Length != key.Length) return false;
+        var step = digits[1] - digits[0];
+        return step is 1 or -1 && digits.Zip(digits[1..], (a, b) => b - a).All(d => d == step);
+    }
 
     [GeneratedRegex(@"^(?:[0-9]{2,4}[-./][0-9]{1,2}[-./][0-9]{1,2}|[0-9]{4}[-./][0-9]{1,2})$")]
     private static partial Regex DateLike();

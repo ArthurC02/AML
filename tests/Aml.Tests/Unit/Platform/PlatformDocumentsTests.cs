@@ -193,21 +193,20 @@ public class PlatformDocumentsTests
         Assert.Contains(at, e.Message, StringComparison.Ordinal);
     }
 
-    // The value checked is the value used: a property repeated refuses the answer, a key in another casing is not read.
+    // The value checked is the value used: a property repeated refuses the answer, and so does a key in another casing (a
+    // property the wire type does not have), so neither can be read silently.
     [Theory]
-    [InlineData("\"readBy\":\"RULE_READ\",\"readBy\":\"MODEL_READ\"", true)]
-    [InlineData("\"readBy\":\"RULE_READ\",\"ReadBy\":\"MODEL_READ\"", false)]
-    [InlineData("\"ReadBy\":\"MODEL_READ\",\"readBy\":\"RULE_READ\"", false)]
-    public async Task A_property_repeated_refuses_the_answer_and_a_key_in_another_casing_is_not_read(string pair, bool refused)
+    [InlineData("\"readBy\":\"RULE_READ\",\"readBy\":\"MODEL_READ\"")]
+    [InlineData("\"readBy\":\"RULE_READ\",\"ReadBy\":\"MODEL_READ\"")]
+    [InlineData("\"ReadBy\":\"MODEL_READ\",\"readBy\":\"RULE_READ\"")]
+    public async Task A_property_repeated_or_in_another_casing_refuses_the_answer(string pair)
     {
         var json = Answer(ReadPage()).Replace("\"readBy\":\"RULE_READ\"", pair, StringComparison.Ordinal);
         var client = Client(Platform.Replying(HttpStatusCode.OK, json));
-        var ct = TestContext.Current.CancellationToken;
 
-        if (refused)
-            Assert.Contains("is not the document JSON", (await Assert.ThrowsAsync<InvalidDataException>(() => client.GetAsync(PageId, ct))).Message, StringComparison.Ordinal);
-        else
-            Assert.Equal(PersonReadBy.RuleRead, Assert.Single((await client.GetAsync(PageId, ct))!.Persons!).ReadBy);
+        var e = await Assert.ThrowsAsync<InvalidDataException>(() => client.GetAsync(PageId, TestContext.Current.CancellationToken));
+
+        Assert.Contains("is not the document JSON", e.Message, StringComparison.Ordinal);
     }
 
     [Theory]

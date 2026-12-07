@@ -51,14 +51,23 @@ public class WorkbookTests
 
     [Theory]
     [MemberData(nameof(SchemaTests.Cases), MemberType = typeof(SchemaTests))]
-    public void The_workbook_has_eleven_tables_joined_by_the_hit_number(string gc)
+    public void The_workbook_has_twelve_tables_joined_by_the_hit_number(string gc)
     {
         var model = new FirstWordsModel();
         var (_, rev) = CaseViewTests.Stored(gc, model);
         var hits = rev.Explanation!.Hits;
         var sheets = Read(Bytes(gc, full: true, model)).ToDictionary(s => s.Name, s => s.Rows);
 
-        Assert.Equal(["說明", "命中", "比對", "證據", "來源", "新聞人物", "新聞事件", "模型人物", "模型事件", "變更", "代碼"], Read(Bytes(gc, full: false)).Select(s => s.Name));
+        Assert.Equal(["說明", "命中", "比對", "證據", "證據分數", "來源", "新聞人物", "新聞事件", "模型人物", "模型事件", "變更", "代碼"], Read(Bytes(gc, full: false)).Select(s => s.Name));
+        // The evidence score: one row per identity group and per condition item; its policy in the lineage.
+        Assert.Equal(hits.Sum(h => h.EvidenceScore!.Identity.Items.Count + h.EvidenceScore.Conditions.Sum(c => c.Items.Count)), sheets["證據分數"].Count - 1);
+        Assert.Contains(sheets["說明"], row => row.SequenceEqual(["沿革", "評分規則版本（證據分數，提案未核准）", "score-proposal-0.4"]));
+        // The sheet's note, where its reader looks; its 問題 and 來源種類 values in the 代碼 sheet as their own kinds.
+        var note = Assert.Single(sheets["說明"], row => row[0] == "工作表" && row[1] == "證據分數")[2];
+        Assert.Contains("身分與名單條件由規則判定", note, StringComparison.Ordinal);
+        Assert.Contains("分數不判定任何結果", note, StringComparison.Ordinal);
+        Assert.Contains(sheets["代碼"], row => row[0] == "IDENTITY" && row[1] == "SCORE_SUBJECT");
+        Assert.Contains(sheets["代碼"], row => row[0] == "OFFICIAL_LIST" && row[1] == "SCORE_SOURCE");
         Assert.Equal(hits.Sum(h => h.NewsDigest?.Model?.Entities.Count ?? 0), sheets["模型人物"].Count - 1);
         Assert.Equal(hits.Sum(h => h.NewsDigest?.Model?.Entities.Sum(e => e.Events.Count) ?? 0), sheets["模型事件"].Count - 1);
         Assert.Equal(["類別", "項目", "值"], sheets["說明"][0]);
@@ -69,7 +78,7 @@ public class WorkbookTests
         Assert.Equal(hits.Sum(h => h.Support.Count + h.Conflicts.Count), sheets["證據"].Count - 1);
         Assert.Equal(hits.Sum(h => h.Sources.Count), sheets["來源"].Count - 1);
         Assert.Equal(hits.Sum(h => h.NewsDigest?.Events.Count ?? 0), sheets["新聞事件"].Count - 1);
-        foreach (var name in new[] { "命中", "比對", "證據", "來源", "新聞人物", "新聞事件", "模型人物", "模型事件" })
+        foreach (var name in new[] { "命中", "比對", "證據", "證據分數", "來源", "新聞人物", "新聞事件", "模型人物", "模型事件" })
             Assert.All(sheets[name].Skip(1), row => Assert.Contains(hits, h => h.HitNumber.ToString(System.Globalization.CultureInfo.InvariantCulture) == row[0]));
         // Every header of the data sheets is explained in the data dictionary, and every code listed is catalogued.
         var dictionary = sheets["說明"].Where(row => row[0] == "欄位").Select(row => row[1]).ToHashSet();

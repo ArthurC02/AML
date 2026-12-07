@@ -5,6 +5,15 @@ public static class NewsStages
 {
     public const string NewsItemsDiffer = "STAGE_NEWS_ITEMS_DIFFER";
 
+    /// <summary>Every condition reason code <see cref="Read"/> can give: what a stage reading made elsewhere may carry.</summary>
+    public static readonly IReadOnlySet<string> ReasonCodes =
+        new HashSet<string>([StageVote.ReadersDisagree, StageVote.ReaderNoAnswer, NewsItemsDiffer, StageBasis.SecondLookConfirmed], StringComparer.Ordinal);
+
+    /// <summary>Whether a stage reader's quote is found in the text it read, as the readers find it when they mark a quote
+    /// in the text (<see cref="StageReaderResult.QuoteInText"/>): each part between ellipses, without white space, in the
+    /// text's reading fold.</summary>
+    public static bool QuoteFound(string quote, string text) => SecondLook.Grounded(quote, text);
+
     /// <summary>
     /// The stage of the Profile person in its attached news: each item is read as one text is (the rules, voted with the
     /// configured models, <see cref="StageVote"/>), then the items are set side by side. An item that reads no stage says

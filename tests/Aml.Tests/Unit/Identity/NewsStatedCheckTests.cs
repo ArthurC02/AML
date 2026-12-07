@@ -105,33 +105,33 @@ public class NewsStatedCheckTests
 
     // A person of a received page (user, 2026-11-27): every comparable value the page states more than two years from the
     // customer's birth date (1980-05-20) is the validated hard conflict; within two years it is neutral, never support.
-    // Text, publication date (yyyymmdd, 0 = MISSING) → hard conflict, decision, stage 3 row, score band (news factor).
+    // Text, publication date (yyyymmdd, 0 = MISSING) → hard conflict, decision, stage 3 row.
     [Theory]
     // Birth dates: exactly two years is within (neutral, row 6); one day more is the conflict.
-    [InlineData("張文華（男，民國71年5月20日生）涉嫌詐欺。", 0, null, IdentityDecision.Review, 6, IdentityBand.Review)]
-    [InlineData("張文華（男，民國71年5月21日生）涉嫌詐欺。", 0, ReasonCodes.StatedDobConflict, IdentityDecision.NoMatch, null, IdentityBand.NoMatch)]
-    [InlineData("張文華（男，民國67年5月19日生）涉嫌詐欺。", 0, ReasonCodes.StatedDobConflict, IdentityDecision.NoMatch, null, IdentityBand.NoMatch)]
+    [InlineData("張文華（男，民國71年5月20日生）涉嫌詐欺。", 0, null, IdentityDecision.Review, 6)]
+    [InlineData("張文華（男，民國71年5月21日生）涉嫌詐欺。", 0, ReasonCodes.StatedDobConflict, IdentityDecision.NoMatch, null)]
+    [InlineData("張文華（男，民國67年5月19日生）涉嫌詐欺。", 0, ReasonCodes.StatedDobConflict, IdentityDecision.NoMatch, null)]
     // A year-only value is compared at its precision: 1978 may be two years from 1980, 1977 cannot.
-    [InlineData("張文華（男，67年次）涉嫌詐欺。", 0, null, IdentityDecision.Review, 6, IdentityBand.Review)]
-    [InlineData("張文華（男，66年次）涉嫌詐欺。", 0, ReasonCodes.StatedDobConflict, IdentityDecision.NoMatch, null, IdentityBand.NoMatch)]
+    [InlineData("張文華（男，67年次）涉嫌詐欺。", 0, null, IdentityDecision.Review, 6)]
+    [InlineData("張文華（男，66年次）涉嫌詐欺。", 0, ReasonCodes.StatedDobConflict, IdentityDecision.NoMatch, null)]
     // Ages at the publication date 2026-05-20 (the customer is 46): 48 is born 1977-05-21 to 1978-05-20, exactly two years
     // at the latest, so within; 49 more than two years; 44 born 1981-05-21 to 1982-05-20, within; 43 beyond.
-    [InlineData("張文華（48歲）涉嫌詐欺。", 20260520, null, IdentityDecision.Review, 6, IdentityBand.Review)]
-    [InlineData("張文華（49歲）涉嫌詐欺。", 20260520, ReasonCodes.StatedDobConflict, IdentityDecision.NoMatch, null, IdentityBand.NoMatch)]
-    [InlineData("張文華（44歲）涉嫌詐欺。", 20260520, null, IdentityDecision.Review, 6, IdentityBand.Review)]
-    [InlineData("張文華（43歲）涉嫌詐欺。", 20260520, ReasonCodes.StatedDobConflict, IdentityDecision.NoMatch, null, IdentityBand.NoMatch)]
+    [InlineData("張文華（48歲）涉嫌詐欺。", 20260520, null, IdentityDecision.Review, 6)]
+    [InlineData("張文華（49歲）涉嫌詐欺。", 20260520, ReasonCodes.StatedDobConflict, IdentityDecision.NoMatch, null)]
+    [InlineData("張文華（44歲）涉嫌詐欺。", 20260520, null, IdentityDecision.Review, 6)]
+    [InlineData("張文華（43歲）涉嫌詐欺。", 20260520, ReasonCodes.StatedDobConflict, IdentityDecision.NoMatch, null)]
     // No publication date, or an age at the event: not comparable, nothing concludes (row 6).
-    [InlineData("張文華（60歲）涉嫌詐欺。", 0, null, IdentityDecision.Review, 6, IdentityBand.Review)]
-    [InlineData("張文華時年60歲涉嫌詐欺。", 20260520, null, IdentityDecision.Review, 6, IdentityBand.Review)]
+    [InlineData("張文華（60歲）涉嫌詐欺。", 0, null, IdentityDecision.Review, 6)]
+    [InlineData("張文華時年60歲涉嫌詐欺。", 20260520, null, IdentityDecision.Review, 6)]
     // 時年 before the age that precedes the name marks it the same way; the same age unmarked before the name is compared.
-    [InlineData("時年60歲的張文華涉嫌詐欺。", 20260520, null, IdentityDecision.Review, 6, IdentityBand.Review)]
-    [InlineData("時年 60 歲張文華涉嫌詐欺。", 20260520, null, IdentityDecision.Review, 6, IdentityBand.Review)]
-    [InlineData("60歲的張文華涉嫌詐欺。", 20260520, ReasonCodes.StatedDobConflict, IdentityDecision.NoMatch, null, IdentityBand.NoMatch)]
+    [InlineData("時年60歲的張文華涉嫌詐欺。", 20260520, null, IdentityDecision.Review, 6)]
+    [InlineData("時年 60 歲張文華涉嫌詐欺。", 20260520, null, IdentityDecision.Review, 6)]
+    [InlineData("60歲的張文華涉嫌詐欺。", 20260520, ReasonCodes.StatedDobConflict, IdentityDecision.NoMatch, null)]
     // Every comparable value must be off: an age within ±2 beside a far birth date keeps the soft conflict (row 1).
-    [InlineData("張文華（男，民國60年1月1日生）涉嫌詐欺。張文華（46歲）否認。", 20260520, null, IdentityDecision.Review, 1, IdentityBand.Review)]
+    [InlineData("張文華（男，民國60年1月1日生）涉嫌詐欺。張文華（46歲）否認。", 20260520, null, IdentityDecision.Review, 1)]
     // An age not comparable beside a far birth date: the birth date decides.
-    [InlineData("張文華（男，民國60年1月1日生）涉嫌詐欺。張文華（46歲）否認。", 0, ReasonCodes.StatedDobConflict, IdentityDecision.NoMatch, null, IdentityBand.NoMatch)]
-    public void A_page_stated_value_more_than_two_years_off_concludes_no_match(string text, int published, string? hard, IdentityDecision decision, int? row, IdentityBand band)
+    [InlineData("張文華（男，民國60年1月1日生）涉嫌詐欺。張文華（46歲）否認。", 0, ReasonCodes.StatedDobConflict, IdentityDecision.NoMatch, null)]
+    public void A_page_stated_value_more_than_two_years_off_concludes_no_match(string text, int published, string? hard, IdentityDecision decision, int? row)
     {
         var news = News(text) with { PublishedOn = published == 0 ? null : new PartialDate(published / 10000, published / 100 % 100, published % 100) };
 
@@ -139,8 +139,6 @@ public class NewsStatedCheckTests
 
         Assert.Equal((hard, decision, row), (r.HardConflict, r.Decision, r.Stage3Row));
         Assert.DoesNotContain(r.Evidence.Values, e => e.IsSupport && e.Group is EvidenceGroup.StatedAge or EvidenceGroup.StatedBirthDate);
-        var score = ScoringRule.Identity(r, entityRecord: false, record: SourceKind.AllowlistedNews, text: SourceKind.AllowlistedNews);
-        Assert.Equal(band, score.Band);
     }
 
     // Numbers that are not ages: a bare number after the name, or an age outside 1 to 120, is no stated age.
@@ -205,7 +203,7 @@ public class NewsStatedCheckTests
         var e = r.Evidence[EvidenceGroup.StatedBirthDate];
         Assert.Equal((Direction.Neutral, Partial, Strength.None, ReasonCodes.PageBirthDateWithinTolerance), (e.Direction, e.Status, e.Strength, e.Detail));
         Assert.Equal((6, ReasonCodes.NoNonPrerequisiteSupport), (r.Stage3Row, r.ReasonCodes[0]));
-        Assert.Empty(ScoringRule.Identity(r, entityRecord: false, record: SourceKind.AllowlistedNews, text: SourceKind.AllowlistedNews).Items);
+        Assert.All(ScoringRule.Identity(r, entityRecord: false, record: SourceKind.AllowlistedNews, text: SourceKind.AllowlistedNews).Items, i => Assert.Equal(0m, i.Points));
         // The same text attached to a list Profile keeps its difference (row 1).
         Assert.Equal(1, IdentityDecisionPolicy.Decide(Subject(Born), Profile(), News("張文華（男，民國70年1月1日生）涉嫌詐欺。")).Stage3Row);
     }

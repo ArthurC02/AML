@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
-using Aml.Core.Normalization;
 using Aml.Core.PublicText;
 using Aml.Core.Screening;
 using Aml.Core.Shared;
@@ -12,7 +11,13 @@ namespace Aml.Infra.Platform;
 /// names, each text's publication date (null where it has none; the list left out when none has one) and whether its stage
 /// is read. Nothing else: no key, no Profile id; the answer is matched by position.</summary>
 /// <param name="DigestOnly">True: only the digests of the texts are read, not their stage; left out otherwise.</param>
-public sealed record ReadTextItem(IReadOnlyList<string?>? Texts, IReadOnlyList<string?>? Names, IReadOnlyList<PartialDate?>? PublishedOn = null, bool? DigestOnly = null);
+public sealed record ReadTextItem(IReadOnlyList<string?>? Texts, IReadOnlyList<string?>? Names, IReadOnlyList<PartialDate?>? PublishedOn = null, bool? DigestOnly = null)
+{
+    /// <summary>The longest text readText reads, in characters: a Case's longest attached file (5 MB, which a decoded file
+    /// never has more characters than bytes of). A received page with a longer text is refused when it is pinned, so it can
+    /// never make a later readText fail.</summary>
+    public const int MaxTextLength = 5 * 1024 * 1024;
+}
 
 /// <summary>The body of <c>POST /v1/readings</c>: the items of one analysis, read in one call, and the analysis date the
 /// digests read (it bounds a written year of an undated text).</summary>
@@ -29,9 +34,9 @@ public sealed record ReadTextResponse(int SchemaVersion, IReadOnlyList<NewsStage
 /// <summary>
 /// The bank side's client of the platform's <c>readText</c> (platform-contract.md): all requests of one analysis as one
 /// <c>POST /v1/readings</c>, the readings and digests mapped back to the requests' keys by position. The body holds the
-/// requests' texts, names and publication dates and the analysis date only; the one header beyond content type and accept is
-/// <c>traceparent</c>, set from the current activity (<see cref="PlatformCall"/>), and the composition gives the handler no
-/// propagator, so no baggage leaves (<see cref="Handler"/>). It reads the digests (<see cref="ReadsDigests"/>): the bank host
+/// requests' texts, names and publication dates and the analysis date only; no header beyond content type and accept, no
+/// trace context (<see cref="PlatformCall"/>), and the composition gives the handler no propagator, so no traceparent,
+/// tracestate or baggage leaves (<see cref="Handler"/>). It reads the digests (<see cref="ReadsDigests"/>): the bank host
 /// in the platform mode builds none and composes no news model.
 /// </summary>
 /// <param name="http">Its base address is the platform's root (Platform:Url); its own timeout is not used.</param>
@@ -106,6 +111,7 @@ public sealed class PlatformNewsStageReadings(HttpClient http, TimeSpan timeout,
             if (digests[i] is not { } own || own.Count != requests[i].Texts.Count)
                 throw new InvalidDataException($"The platform answered {digests[i]?.Count ?? 0} digests for the {requests[i].Texts.Count} texts of item {i.ToString(CultureInfo.InvariantCulture)}.");
             if ((PlatformCall.Invalid(readings[i], at) ?? PlatformCall.Invalid(own, $"$.digests[{i.ToString(CultureInfo.InvariantCulture)}]")
+                ?? (readings[i] is { } r ? PlatformCall.StageUnfaithful(r.Basis, r.ReasonCodes, r.StageReaders, requests[i].Texts, $"{at}.basis", $"{at}.reasonCodes", $"{at}.stageReaders") : null)
                 ?? Unfaithful(own, requests[i].Texts, i)) is { } invalid)
                 throw new InvalidDataException($"The platform's answer holds no valid value at {invalid}.");
             byKey.Add(requests[i].Key, new NewsReading(readings[i], own));
@@ -128,34 +134,14 @@ public sealed class PlatformNewsStageReadings(HttpClient http, TimeSpan timeout,
             var at = $"$.digests[{N(item)}][{N(t)}]";
             foreach (var (person, i) in digests[t].People.Select((x, i) => (x, i)))
             {
-                if (!Written(person.Name, text)) return $"{at}.people[{N(i)}].name";
+                if (!PlatformCall.Written(person.Name, text)) return $"{at}.people[{N(i)}].name";
                 if (person.Mentions < 1) return $"{at}.people[{N(i)}].mentions";
             }
-            foreach (var (e, i) in digests[t].Events.Select((x, i) => (x, i)))
-            {
-                if (!InText(e.Quote, text)) return $"{at}.events[{N(i)}].quote";
-                if (e.Actor is { } actor && !Written(actor, text)) return $"{at}.events[{N(i)}].actor";
-            }
-            foreach (var (entity, e) in (digests[t].Model?.Entities ?? []).Select((x, i) => (x, i)))
-            {
-                var path = $"{at}.model.entities[{N(e)}]";
-                if (!Written(entity.Name, text) && !entity.OtherForms.Any(f => Written(f, text) && CjkText.MaskedForm(f) == entity.Name)) return $"{path}.name";
-                if (entity.OtherForms.Select((f, k) => (f, k)).FirstOrDefault(x => !Written(x.f, text)) is { f: not null } form) return $"{path}.otherForms[{N(form.k)}]";
-                if (entity.Mentions < 1) return $"{path}.mentions";
-                foreach (var (v, k) in entity.Events.Select((x, k) => (x, k)))
-                {
-                    if (!InText(v.Quote, text)) return $"{path}.events[{N(k)}].quote";
-                    if (v.Probability is < 0 or > 1 || double.IsNaN(v.Probability)) return $"{path}.events[{N(k)}].probability";
-                }
-            }
+            if ((PlatformCall.EventsUnfaithful(digests[t].Events, text, $"{at}.events") ?? PlatformCall.ModelUnfaithful(digests[t].Model, text, $"{at}.model")) is { } path)
+                return path;
         }
         return null;
     }
-
-    private static bool InText(string quote, string text) =>
-        quote.Length > 0 && (text.Contains(quote, StringComparison.Ordinal) || (quote.Length > 1 && quote[^1] == '…' && text.Contains(quote[..^1], StringComparison.Ordinal)));
-
-    private static bool Written(string name, string text) => name.Length > 0 && text.Contains(name, StringComparison.OrdinalIgnoreCase);
 
     // The first mandatory field a reading lacks, or holds in another form; null when it has them all.
     private static string? Missing(JsonElement row)

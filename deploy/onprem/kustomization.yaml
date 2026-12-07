@@ -9,5 +9,5 @@ resources:
   - networkpolicy.yaml
 images:
   - name: aml-bank            # the bank image (deploy/Dockerfile, target bank)
-    newName: aml-bank         # the bank's registry path: kustomize edit set image aml-bank=<registry>/aml-bank:<tag>
+    newName: aml-bank         # to be set: the bank's registry path (edit here, or kustomize edit set image, deploy/README.md)
     newTag: to-be-set

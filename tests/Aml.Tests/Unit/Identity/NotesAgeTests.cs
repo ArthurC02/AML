@@ -151,7 +151,7 @@ public class NotesAgeTests
         Assert.Equal("名單附註（名單資料_1.txt:20 Profile 第 1 句）記載名單人物「charged」於 2005，當時客戶最多 3 歲；未自動判定，請覆核", r.Evidence[EvidenceGroup.TemporalRole].Note);
         Assert.Equal("DJ:1#notes", Assert.Single(r.Evidence[EvidenceGroup.TemporalRole].Sources!)); // the notes the hint rests on
         var score = ScoringRule.Identity(r, entityRecord: false);
-        Assert.Equal(IdentityBand.Review, score.Band);
+        Assert.Empty(score.Applied);
         Assert.DoesNotContain(score.Items, i => i.Code == ReasonCodes.AgeImplausibleAtDocument);
 
         var before = IdentityDecisionPolicy.Decide(Customer(), Profile("Chang Wen-hua defrauded investors between 1996 and 1999."), []);

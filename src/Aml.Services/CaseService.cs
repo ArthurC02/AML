@@ -38,7 +38,9 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, IListStore
 
     /// <summary>
     /// Idempotent on (trigger, subject): an existing Case is returned unchanged, one left at revision 0 by an interrupted attempt
-    /// gets its first analysis, and two concurrent creates store one.
+    /// (the platform down, a failed analysis) gets its first analysis, and two concurrent creates store one. Inserted: this
+    /// call wrote the Case's first revision, so it created the Case as the API sees it (a Case without a revision is still
+    /// being created); exactly one call does, a retry after a failed first analysis included.
     /// </summary>
     /// <param name="caseId">The id of a new Case; a fresh v7 Guid when null. A batch item passes its job's id, so a re-run of
     /// the job after a lost write stores the same Case.</param>
@@ -55,16 +57,15 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, IListStore
         var id = caseId ?? Guid.CreateVersion7().ToString();
         var record = new CaseRecord(id, subjectRef, triggerEventId, CaseStatus.Open, 0, null, now, now);
         var created = await store.CreateAsync(record, ct).ConfigureAwait(false);
-        var inserted = created == record; // not the id: a replayed batch item finds its Case stored under the id it passed
-        if (created.CurrentRevision > 0) return (created, inserted);
-        return (await AnalyzeAsync(created, input, files, beforeWrite, writeIfStageAnswerMissing, ct, yieldToConcurrentFirstRevision: true).ConfigureAwait(false), inserted);
+        if (created.CurrentRevision > 0) return (created, false);
+        return await AnalyzeAsync(created, input, files, beforeWrite, writeIfStageAnswerMissing, ct, yieldToConcurrentFirstRevision: true).ConfigureAwait(false);
     }
 
     public async Task<CaseRecord?> ReanalyzeAsync(string caseId, CaseInput input, CancellationToken ct,
         IReadOnlyDictionary<string, string>? files = null, Func<Task>? beforeWrite = null, bool writeIfStageAnswerMissing = true)
     {
         var existing = await store.GetAsync(caseId, ct).ConfigureAwait(false);
-        return existing is null ? null : await AnalyzeAsync(existing, input, files, beforeWrite, writeIfStageAnswerMissing, ct).ConfigureAwait(false);
+        return existing is null ? null : (await AnalyzeAsync(existing, input, files, beforeWrite, writeIfStageAnswerMissing, ct).ConfigureAwait(false)).Case;
     }
 
     /// <summary>
@@ -72,9 +73,9 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, IListStore
     /// <paramref name="basis"/>'s current one + 1: when another analysis took that number, its input may be newer, so nothing
     /// is written and <see cref="CaseInputSupersededException"/> is thrown instead of retrying on the older input.
     /// </summary>
-    public Task<CaseRecord> ReanalyzeOnAsync(CaseRecord basis, CaseInput input, CancellationToken ct,
+    public async Task<CaseRecord> ReanalyzeOnAsync(CaseRecord basis, CaseInput input, CancellationToken ct,
         IReadOnlyDictionary<string, string>? files = null, Func<Task>? beforeWrite = null, bool writeIfStageAnswerMissing = true) =>
-        AnalyzeAsync(basis, input, files, beforeWrite, writeIfStageAnswerMissing, ct, supersededOnConflict: true);
+        (await AnalyzeAsync(basis, input, files, beforeWrite, writeIfStageAnswerMissing, ct, supersededOnConflict: true).ConfigureAwait(false)).Case;
 
     public Task<CaseRecord?> GetAsync(string caseId, CancellationToken ct) => store.GetAsync(caseId, ct);
 
@@ -128,7 +129,8 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, IListStore
             : new ProfileUse(h.Id, AnalysisLineage.CaseFiles, null, h.Hash)).ToList();
     }
 
-    private async Task<CaseRecord> AnalyzeAsync(CaseRecord current, CaseInput input, IReadOnlyDictionary<string, string>? files, Func<Task>? beforeWrite,
+    // The Case after the analysis, and whether this call wrote its revision (false: another analysis wrote the first one).
+    private async Task<(CaseRecord Case, bool Wrote)> AnalyzeAsync(CaseRecord current, CaseInput input, IReadOnlyDictionary<string, string>? files, Func<Task>? beforeWrite,
         bool writeIfStageAnswerMissing, CancellationToken ct, bool yieldToConcurrentFirstRevision = false, bool supersededOnConflict = false)
     {
         using var activity = AmlTelemetry.Source.StartActivity("AnalyzeCase");
@@ -203,20 +205,20 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, IListStore
                 AmlTelemetry.Analyses.Add(1, new KeyValuePair<string, object?>("case_result", record.CaseResult.ToString()));
                 activity?.SetTag("aml.revision", revision);
                 activity?.SetTag("aml.case_result", record.CaseResult.ToString());
-                return current with
+                return (current with
                 {
                     CurrentRevision = revision,
                     EffectiveRevision = CaseLifecycle.EffectiveRevision(record.CaseResult, revision, current.EffectiveRevision),
                     Status = status,
                     UpdatedAt = record.CreatedAt,
-                };
+                }, true);
             }
             if (supersededOnConflict)
                 throw new CaseInputSupersededException($"Case {current.CaseId}: revision {revision} was written by another analysis; this re-analysis's input may be older and was not written");
             if (attempt == MaxRevisionAttempts)
                 throw new InvalidOperationException($"Case {current.CaseId}: revision {revision} was taken by another analysis {attempt} times");
             current = await store.GetAsync(current.CaseId, ct).ConfigureAwait(false) ?? throw new InvalidOperationException($"Case {current.CaseId} not found");
-            if (yieldToConcurrentFirstRevision && current.CurrentRevision > 0) return current;
+            if (yieldToConcurrentFirstRevision && current.CurrentRevision > 0) return (current, false);
         }
     }
 

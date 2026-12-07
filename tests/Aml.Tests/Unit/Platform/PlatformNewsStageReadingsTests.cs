@@ -62,7 +62,7 @@ public class PlatformNewsStageReadingsTests
         new(new HttpClient(platform) { BaseAddress = new Uri("http://platform.test/") }, Timeout, clock ?? new ManualTimeProvider(T0), observe);
 
     [Fact]
-    public async Task One_post_carries_only_the_texts_names_dates_and_analysis_date_and_a_traceparent_without_baggage()
+    public async Task One_post_carries_only_the_texts_names_dates_and_analysis_date_and_no_trace_context()
     {
         var ct = TestContext.Current.CancellationToken;
         NewsStageRequest[] requests =
@@ -86,8 +86,7 @@ public class PlatformNewsStageReadingsTests
         var date = JsonSerializer.Serialize(new PartialDate(2026, 5, 20), CaseJson.Options); // the date as the Case writes it
         Assert.Equal($$"""{"items":[{"texts":["Prosecutors indicted Chang Wen-hua.","A court heard the case."],"names":["Chang Wen-hua"],"publishedOn":[{{date}},null]},"""
             + """{"texts":["Chang Wen-hua was convicted."],"names":["Chang Wen-hua","CHANG WEN HUA"],"digestOnly":true}],"asOf":"2026-12-05"}""", body);
-        Assert.Equal(["Accept", "traceparent"], request.Headers.Select(h => h.Key).Order(StringComparer.Ordinal));
-        Assert.Equal(activity.Id, request.Headers.GetValues("traceparent").Single());
+        Assert.Equal(["Accept"], request.Headers.Select(h => h.Key));
         Assert.Equal(["Content-Type"], request.Content!.Headers.Where(h => h.Key != "Content-Length").Select(h => h.Key));
         Assert.Equal(("application/json", "application/json"), (request.Headers.Accept.Single().MediaType, request.Content.Headers.ContentType!.MediaType));
     }
@@ -209,7 +208,47 @@ public class PlatformNewsStageReadingsTests
         Assert.Contains(at, e.Message, StringComparison.Ordinal);
     }
 
+    // What a stage reading cannot have given for the texts sent (item 1: "Chang Wen-hua was convicted."): a quote marked as
+    // in the text that is not, an item number outside the texts, a reader, basis, pattern, outcome or reason code outside
+    // its known set. A quote marked as not in the text is the reader's own and passes as it is.
     [Theory]
+    [InlineData("""{"reader":"llm","stage":"CONVICTED","quote":"was acquitted","quoteInText":true}""", "$.readings[1].stageReaders[0].quote")]
+    [InlineData("""{"reader":"llm","stage":"CONVICTED","quoteInText":true}""", "$.readings[1].stageReaders[0].quote")]
+    [InlineData("""{"reader":"llm","stage":"CONVICTED","quote":"was convicted","item":2}""", "$.readings[1].stageReaders[0].item")]
+    [InlineData("""{"reader":"llm","stage":"CONVICTED","quote":"was convicted","item":0}""", "$.readings[1].stageReaders[0].item")]
+    [InlineData("""{"reader":"oracle","stage":"CONVICTED"}""", "$.readings[1].stageReaders[0].reader")]
+    [InlineData("""{"reader":"rules","stage":"CONVICTED","basis":"MADE_UP"}""", "$.readings[1].stageReaders[0].basis")]
+    [InlineData("""{"reader":"second-look","stage":"CONVICTED","pattern":"MADE_UP"}""", "$.readings[1].stageReaders[0].pattern")]
+    [InlineData("""{"reader":"second-look","stage":"CONVICTED","outcome":"STAGE_KEYWORD"}""", "$.readings[1].stageReaders[0].outcome")]
+    public async Task A_stage_reader_the_reading_cannot_have_given_refuses_the_answer(string reader, string at)
+    {
+        var row = JsonNode.Parse(FullRow)!.AsObject();
+        row.Remove("stageReaders");
+        var platform = Platform.Replying(HttpStatusCode.OK, Rows(row.ToJsonString()[..^1] + $$""","stageReaders":[{{reader}}]}"""));
+
+        var e = await Assert.ThrowsAsync<InvalidDataException>(() => Client(platform).ReadAsync(Requests, AsOf, TestContext.Current.CancellationToken));
+
+        Assert.Contains(at, e.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("""{"reader":"llm","stage":"CONVICTED","quote":"Chang  Wen-hua was convicted","quoteInText":true}""")]
+    [InlineData("""{"reader":"llm","stage":"CONVICTED","quote":"was acquitted","quoteInText":false}""")]
+    [InlineData("""{"reader":"second-look","stage":"CONVICTED","quote":"Chang Wen-hua…convicted","quoteInText":true,"pattern":"CLASSIFIER_LLM","outcome":"CONFIRMED"}""")]
+    public async Task A_stage_reader_the_reading_can_give_is_read(string reader)
+    {
+        var row = JsonNode.Parse(FullRow)!.AsObject();
+        row.Remove("stageReaders");
+        var platform = Platform.Replying(HttpStatusCode.OK, Rows(row.ToJsonString()[..^1] + $$""","stageReaders":[{{reader}}]}"""));
+
+        var read = await Client(platform).ReadAsync(Requests, AsOf, TestContext.Current.CancellationToken);
+
+        Assert.Single(read["P-1"].Stage!.StageReaders!);
+    }
+
+    [Theory]
+    [InlineData("""["MADE_UP"]""", "$.readings[1].reasonCodes[0]")]
+    [InlineData("""["STAGE_READERS_DISAGREE","PAGE_STAGE_NOT_READ"]""", "$.readings[1].reasonCodes[1]")]
     [InlineData("""[null]""", "$.readings[1].reasonCodes[0]")]
     [InlineData("""["STAGE_READERS_DISAGREE",7]""", "$.readings[1].reasonCodes[1]")]
     public async Task A_reason_code_list_with_another_entry_refuses_the_answer(string codes, string at)
@@ -304,33 +343,49 @@ public class PlatformNewsStageReadingsTests
         Assert.Equal(("CHANG WEN-HUA", "王○○"), (Assert.Single(digest.People).Name, Assert.Single(digest.Model!.Entities).Name));
     }
 
-    // A pinned page with two persons (system-overview.md#personal-data-boundary): which of them resembles the customer decides
-    // nothing that is sent. Every person of the page is asked alike, with the page's text and their own names.
-    [Fact]
-    public async Task A_pinned_page_s_request_is_the_same_whichever_of_its_persons_the_customer_resembles()
+    private static PageRecord Pinned(char id, string text, params string[] names) =>
+        new(new string(id, 64), $"https://news.example.test/a/{id}", PageStatus.Read, T0, "j", "b", null, $"https://news.example.test/a/{id}", "text/html", "詐欺案起訴",
+            T0, "C0FFEE", text, [.. names.Select((name, i) => new PagePerson($"WEB:{new string(id, 64)}-{i + 1}", name, [name], [], null, [], [], null, [], null,
+                LegalStage.Indicted, StageBasis.Keyword, null, [], [], PersonReadBy.RuleRead))], []);
+
+    // The body readText receives for a Case whose subject is written as names, with these pinned pages and nothing else.
+    private static async Task<string> PagesBody(IReadOnlyList<PageRecord> pages, params string[] names)
     {
-        const string PageId = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-        PagePerson Person(int n, string name) => new($"WEB:{PageId}-{n}", name, [name], [], null, [], [], null, [], null, LegalStage.Indicted, StageBasis.Keyword, null, [],
-            [], PersonReadBy.RuleRead);
-        var page = new PageRecord(PageId, "https://news.example.test/a/1", PageStatus.Read, T0, "j", "b", null, "https://news.example.test/a/1", "text/html", "詐欺案起訴",
-            T0, "C0FFEE", "檢方今日起訴王大明與陳小華。", [Person(1, "王大明"), Person(2, "陳小華")], []);
-        CaseInput Input(params string[] names) => new(new ScreenedSubject(SubjectRole.Customer, null, names, null, null, ["TW"], null, null, null, null, [], []),
-            [], new Dictionary<string, SourceProfile>(), new Dictionary<string, IReadOnlyList<NewsItem>>(), [], Pages: [page]);
+        var input = new CaseInput(new ScreenedSubject(SubjectRole.Customer, null, names, null, null, ["TW"], null, null, null, null, [], []),
+            [], new Dictionary<string, SourceProfile>(), new Dictionary<string, IReadOnlyList<NewsItem>>(), [], Pages: pages);
+        var platform = Platform.Replying(HttpStatusCode.ServiceUnavailable);
+        await Assert.ThrowsAsync<PlatformUnavailableException>(() =>
+            Client(platform).ReadAsync(CaseAnalyzer.NewsReadingRequests(input), AsOf, TestContext.Current.CancellationToken));
+        return Assert.Single(platform.Sent).Body;
+    }
 
-        var bodies = new List<string>();
-        foreach (var input in new[] { Input("王大明"), Input("陳小華"), Input("王大明", "陳小華") })
-        {
-            var platform = Platform.Replying(HttpStatusCode.ServiceUnavailable);
-            await Assert.ThrowsAsync<PlatformUnavailableException>(() =>
-                Client(platform).ReadAsync(CaseAnalyzer.NewsReadingRequests(input), AsOf, TestContext.Current.CancellationToken));
-            bodies.Add(Assert.Single(platform.Sent).Body);
-        }
+    // Pinned pages (system-overview.md#personal-data-boundary): whom the customer resembles, on which page, or whether anyone,
+    // decides nothing that is sent. Every pinned page is asked, every person of it alike, with the page's text and their own
+    // names, in the Case's page order and each page's person order.
+    [Fact]
+    public async Task A_pinned_page_s_request_is_the_same_whichever_of_its_persons_the_customer_resembles_or_none()
+    {
+        PageRecord[] page = [Pinned('a', "檢方今日起訴王大明與陳小華。", "王大明", "陳小華")];
 
-        Assert.Equal([bodies[0], bodies[0]], bodies[1..]);
-        // Both persons, in the page's order, with the page's text as UTF-8, not escaped; a page with no hit person is not asked.
+        string[] bodies = [await PagesBody(page, "王大明"), await PagesBody(page, "陳小華"), await PagesBody(page, "王大明", "陳小華"), await PagesBody(page, "林美玲")];
+
+        Assert.Equal([bodies[0], bodies[0], bodies[0]], bodies[1..]);
         Assert.Equal("""{"items":[{"texts":["檢方今日起訴王大明與陳小華。"],"names":["王大明"],"digestOnly":true},{"texts":["檢方今日起訴王大明與陳小華。"],"names":["陳小華"],"digestOnly":true}],"asOf":"2026-12-05"}""",
             bodies[0]);
-        Assert.Empty(CaseAnalyzer.NewsReadingRequests(Input("林美玲")));
+    }
+
+    [Fact]
+    public async Task A_one_person_page_and_a_two_page_Case_are_asked_alike_whether_the_customer_matches_or_not()
+    {
+        PageRecord[] one = [Pinned('b', "張文華遭起訴。", "張文華")];
+        PageRecord[] two = [Pinned('b', "張文華遭起訴。", "張文華"), Pinned('c', "李志明與陳小華遭起訴。", "李志明", "陳小華")];
+
+        Assert.Equal(await PagesBody(one, "張文華"), await PagesBody(one, "林美玲"));
+        string[] bodies = [await PagesBody(two, "張文華"), await PagesBody(two, "陳小華"), await PagesBody(two, "林美玲")];
+
+        Assert.Equal([bodies[0], bodies[0]], bodies[1..]);
+        Assert.Equal("""{"items":[{"texts":["張文華遭起訴。"],"names":["張文華"],"digestOnly":true},{"texts":["李志明與陳小華遭起訴。"],"names":["李志明"],"digestOnly":true},"""
+            + """{"texts":["李志明與陳小華遭起訴。"],"names":["陳小華"],"digestOnly":true}],"asOf":"2026-12-05"}""", bodies[0]);
     }
 
     // The number of digests is the number of texts sent; a stage reading is given exactly for the items read for their stage.
@@ -408,6 +463,51 @@ public class PlatformNewsStageReadingsTests
         Assert.IsType(DistributedContextPropagator.CreateNoOutputPropagator().GetType(), handler.ActivityHeadersPropagator);
         Assert.False(handler.AllowAutoRedirect);
         Assert.False(handler.UseCookies);
+    }
+
+    /// <summary>The bytes the composed handler writes to the wire, with a sampled activity and baggage current: a loopback
+    /// listener reads the request head as sent; no traceparent, tracestate or baggage is in it.</summary>
+    [Fact]
+    public async Task On_the_wire_no_trace_context_leaves_with_an_activity_current()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var server = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        server.Start();
+        try
+        {
+            var port = ((IPEndPoint)server.LocalEndpoint).Port;
+            var head = Task.Run(async () =>
+            {
+                using var socket = await server.AcceptTcpClientAsync(ct);
+                var stream = socket.GetStream();
+                var read = new List<byte>();
+                var buffer = new byte[4096];
+                for (var n = -1; n != 0 && !Encoding.ASCII.GetString([.. read]).Contains("\r\n\r\n", StringComparison.Ordinal);)
+                    read.AddRange(buffer.AsSpan(0, n = await stream.ReadAsync(buffer, ct)).ToArray());
+                await stream.WriteAsync("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"u8.ToArray(), ct);
+                return Encoding.ASCII.GetString([.. read]);
+            }, ct);
+            using var source = new ActivitySource("platform-wire-test");
+            using var listener = new ActivityListener { ShouldListenTo = _ => true, Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded };
+            ActivitySource.AddActivityListener(listener);
+            using var activity = source.StartActivity("analysis")!;
+            activity.SetBaggage("aml.case_id", "c-1");
+            activity.TraceStateString = "aml=c-1";
+            using var http = new HttpClient(PlatformNewsStageReadings.Handler()) { BaseAddress = new Uri($"http://127.0.0.1:{port}/") };
+
+            Assert.Null(await new PlatformDocuments(http, Timeout, TimeProvider.System).GetAsync(new string('a', 64), ct));
+
+            var sent = (await head).ToLowerInvariant();
+            Assert.StartsWith($"get /v1/documents/{new string('a', 64)} http/1.1", sent, StringComparison.Ordinal);
+            Assert.DoesNotContain("traceparent", sent, StringComparison.Ordinal);
+            Assert.DoesNotContain("tracestate", sent, StringComparison.Ordinal);
+            Assert.DoesNotContain("baggage", sent, StringComparison.Ordinal);
+            Assert.DoesNotContain("c-1", sent, StringComparison.Ordinal);
+        }
+        finally
+        {
+            server.Stop();
+        }
     }
 
     [Theory]

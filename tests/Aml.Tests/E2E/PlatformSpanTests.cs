@@ -51,4 +51,30 @@ public sealed class PlatformSpanTests
         Assert.Contains(spans, s => s.StartsWith("GET", StringComparison.Ordinal)); // the spans were seen
         Assert.False(spans.Any(s => s.Contains(Marker, StringComparison.Ordinal)), string.Join("\n", spans));
     }
+
+    // The bank host's query holds a searched name or a subjectRef: no request span records it (url.query), not even redacted.
+    [Fact]
+    public async Task The_bank_host_s_request_spans_carry_no_query()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var spans = new ConcurrentQueue<string>();
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = s => s.Name == "Microsoft.AspNetCore",
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
+            ActivityStopped = a => spans.Enqueue($"{a.DisplayName} {string.Join(" ", a.TagObjects.Select(t => $"{t.Key}={t.Value}"))}"),
+        };
+        ActivitySource.AddActivityListener(listener);
+        await using var host = new ApiHost();
+        using var client = host.CreateClient();
+
+        using var search = await client.GetAsync($"/api/profiles/search?name={Marker}", ct);
+        using var cases = await client.GetAsync($"/api/cases?subjectRef={Marker}", ct);
+
+        Assert.Equal(HttpStatusCode.OK, cases.StatusCode);
+        // A span stops when its request ends, which the client may see first: both are waited for, then read.
+        await Wait.UntilAsync(() => Task.FromResult(spans.Count), n => n >= 2, "both request spans", ct);
+        Assert.Contains(spans, s => s.Contains("/api/cases", StringComparison.Ordinal)); // the spans were seen, with their path
+        Assert.False(spans.Any(s => s.Contains(Marker, StringComparison.Ordinal) || s.Contains("url.query", StringComparison.Ordinal)), string.Join("\n", spans));
+    }
 }

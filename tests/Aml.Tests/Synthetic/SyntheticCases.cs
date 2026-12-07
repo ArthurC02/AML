@@ -1,6 +1,5 @@
 using System.Text;
 using Aml.Core.Assessment;
-using Aml.Core.Scoring;
 using Aml.Core.Screening;
 using Aml.Core.Screening.Stage;
 using Aml.Core.Shared;
@@ -123,14 +122,6 @@ public sealed record CandidateTruth(string ProfileId, RecordKind Kind, bool Same
 
     /// <summary>The combination-matrix cell the truth gives: NOT_APPLICABLE, NO_HIT for another person, HIT for the customer.</summary>
     public ScreeningAssessment Expected => !ConditionHolds ? ScreeningAssessment.NotApplicable : SamePerson ? ScreeningAssessment.Hit : ScreeningAssessment.NoHit;
-
-    public SourceKind ScoredAs => Kind switch
-    {
-        RecordKind.News => SourceKind.AllowlistedNews,
-        RecordKind.PressRelease => SourceKind.PressRelease,
-        RecordKind.CourtRuling => SourceKind.CourtJudgment,
-        _ => SourceKind.OfficialList,
-    };
 }
 
 public sealed record SyntheticCase(string Id, bool Html, IReadOnlyDictionary<string, string> Files, ExpectedSubject Subject, IReadOnlyList<CandidateTruth> Candidates);

@@ -1,10 +1,11 @@
 # Prometheus alerting rules on the signals the hosts emit today (docs/feature/system-overview.md#infrastructure-definitions).
 # Every threshold and window is a placeholder, to be measured.
 #
-# How the names arrive. The hosts export OTLP (OTEL_EXPORTER_OTLP_ENDPOINT, Aml.Hosting/HostSetup.cs) with the .NET SDK's
-# default cumulative temporality, into Prometheus's OTLP receiver or an OpenTelemetry Collector's Prometheus exporter. Both
-# translate by the OpenTelemetry-Prometheus convention (Prometheus's default, UnderscoreEscapingWithSuffixes): dots become
-# underscores, the unit is appended as a word, a counter gets _total, and the resource's service.name becomes the job label.
+# How the names arrive. The hosts export OTLP over gRPC (port 4317) when OTEL_EXPORTER_OTLP_ENDPOINT is set, traces, metrics
+# and logs to that one endpoint (Aml.Hosting/HostSetup.cs, UseOtlpExporter), with the .NET SDK's default cumulative
+# temporality. That endpoint is an OpenTelemetry Collector, not Prometheus: Prometheus's own OTLP receiver takes metrics only,
+# over OTLP/HTTP. The collector passes the metrics on to Prometheus, which names them by the OpenTelemetry-Prometheus
+# convention (UnderscoreEscapingWithSuffixes): dots become underscores, the unit is appended as a word, a counter gets _total.
 # So, assumed here:
 #   aml.job.attempts (counter, no unit)             -> aml_job_attempts_total{outcome, error_code}
 #   aml.platform.unavailable (counter, no unit)     -> aml_platform_unavailable_total
@@ -12,9 +13,15 @@
 #   aml.analysis.duration (histogram, ms)           -> aml_analysis_duration_milliseconds_bucket / _count / _sum
 #   service.name aml-api (src/Aml.Api/Program.cs)   -> job="aml-api"
 #   service.name aml-platform (src/Aml.Platform/Program.cs) -> job="aml-platform"
+# The job label holds service.name only if the collector and Prometheus are set up to put it there: the collector sends the
+# metrics to Prometheus's OTLP receiver over OTLP/HTTP (which sets job from service.name; other resource attributes need
+# its resource-attribute promotion), or Prometheus scrapes the collector's Prometheus exporter with honor_labels: true and
+# the exporter's resource-to-telemetry conversion or a relabeling that sets job from service.name. Otherwise the scrape's
+# own job name replaces it and every {job="aml-api"} selector below matches nothing.
+#
 # A counter appears only once it has been incremented, so a sum over one that may be absent is taken "or vector(0)".
-# increase() over a series that first appears already at 1 is 0, so the first event after a process start can be missed;
-# the rules are for a condition that repeats, not for a single event.
+# increase() over a series that first appears already at 1 is 0, so the first event of a series after a process start is
+# not counted by it. Each rule says below what it fires on; a window keeps a rule firing after the condition has passed.
 # A bucket bound is matched as both 10000 and 10000.0, since Prometheus 3 normalises le values to floats.
 # The SDK's default histogram buckets end at 10000 ms, so a duration rule can only tell "over 10 s" apart, not by how much.
 groups:
@@ -22,22 +29,34 @@ groups:
     rules:
       # 1. The platform cannot answer: requests the bank host answered 503 PLATFORM_UNAVAILABLE
       # (src/Aml.Api/Endpoints/PlatformUnavailableProblemHandler.cs), or batch attempts that failed with it
-      # (src/Aml.Services/BatchService.cs, FailAsync). Each failure is in one of the two, never both.
+      # (src/Aml.Services/BatchService.cs, FailAsync). Each failure is in one of the two, never both. A batch attempt is
+      # counted here only when Platform__TimeoutSeconds is below Batch:Timeout (deploy/onprem/bank.yaml); a hung platform
+      # is otherwise recorded as TIMEOUT. Fires on at least two failures within 15 minutes (2: to be measured), not on one;
+      # the first failure after a process start may not be counted. Stays firing until 15 minutes after the last.
       - alert: AmlPlatformUnavailable
         expr: |
           (sum(increase(aml_platform_unavailable_total{job="aml-api"}[15m])) or vector(0))
             + (sum(increase(aml_job_attempts_total{job="aml-api", error_code="PLATFORM_UNAVAILABLE"}[15m])) or vector(0))
-            > 0
+            >= 2
         for: 5m
         labels:
           severity: page
         annotations:
           summary: Analyses or page requests fail because the public-data platform cannot answer (PLATFORM_UNAVAILABLE).
 
-      # 2. Jobs reaching DEAD_LETTER, each counted once: through a failed attempt (BatchService.FailAsync, its error code), a
-      # lease reclaimed past its attempts (LEASE_EXPIRED) or a release past the limit (RELEASE_LIMIT).
+      # 2. Any job reaching DEAD_LETTER, a single event that matters: through a failed attempt (BatchService.FailAsync, its
+      # error code), a lease reclaimed past its attempts (LEASE_EXPIRED) or a release past the limit (RELEASE_LIMIT).
+      # The first part counts an increase of an existing series; the second fires on a series that exists now and did not
+      # 15 minutes ago, the first dead letter of its kind since the process started, which increase() reads as 0.
       - alert: AmlJobsDeadLettered
-        expr: sum by (job, error_code) (increase(aml_job_attempts_total{outcome="DEAD_LETTER"}[15m])) > 0
+        expr: |
+          sum by (job, error_code) (increase(aml_job_attempts_total{outcome="DEAD_LETTER"}[15m])) > 0
+          or
+          sum by (job, error_code) (
+              aml_job_attempts_total{outcome="DEAD_LETTER"}
+            unless
+              aml_job_attempts_total{outcome="DEAD_LETTER"} offset 15m
+          )
         labels:
           severity: ticket
         annotations:
@@ -46,11 +65,16 @@ groups:
       # 3. Missing model answers: per host and stage reader, the share of calls without an answer (outcome other than
       # ANSWERED; src/Aml.Hosting/LoggingStageReader.cs, which sees every call of a voting stage reader on both hosts,
       # synchronous analyses, batch attempts and page readings alike). The second look after the vote is not counted.
+      # Fires when over 5% of at least 20 calls in the last hour (20: to be measured) gave no answer, held for 30 minutes,
+      # so a few failures in a quiet hour do not; it can still fire after the failures stopped, while the hour holds them.
       - alert: AmlStageAnswersMissing
         expr: |
-          sum by (job, reader) (rate(aml_stage_reader_calls_total{outcome!="ANSWERED"}[1h]))
-            / sum by (job, reader) (rate(aml_stage_reader_calls_total[1h]))
-            > 0.05
+          (
+            sum by (job, reader) (rate(aml_stage_reader_calls_total{outcome!="ANSWERED"}[1h]))
+              / sum by (job, reader) (rate(aml_stage_reader_calls_total[1h]))
+              > 0.05
+          )
+          and sum by (job, reader) (increase(aml_stage_reader_calls_total[1h])) >= 20
         for: 30m
         labels:
           severity: ticket
@@ -58,10 +82,10 @@ groups:
           summary: Over 5% of the calls of stage reader {{ $labels.reader }} on {{ $labels.job }} gave no answer.
 
       # 4. Case analysis duration (src/Aml.Services/CaseService.cs, AmlTelemetry.AnalysisDuration): the share of analyses
-      # over 10 s, the highest default bucket bound.
+      # over 10 s, the highest default bucket bound, over 5% in 15 minutes and held for 15 minutes.
       - alert: AmlAnalysisSlow
         expr: |
-          1 - sum(rate(aml_analysis_duration_milliseconds_bucket{job="aml-api", le=~"10000|10000.0"}[15m]))
+          1 - sum(rate(aml_analysis_duration_milliseconds_bucket{job="aml-api", le=~"10000|10000\\.0"}[15m]))
                 / sum(rate(aml_analysis_duration_milliseconds_count{job="aml-api"}[15m]))
             > 0.05
         for: 15m

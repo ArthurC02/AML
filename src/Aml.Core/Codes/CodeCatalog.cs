@@ -14,7 +14,7 @@ public sealed record CodeEntry(string Code, string Kind, string Name, string Des
 /// </summary>
 public static class CodeCatalog
 {
-    public const string Version = "codes-34";
+    public const string Version = "codes-35";
 
     private const string Sources = "docs/feature/external-sources.md";
     private const string Identity = "docs/feature/identity-adjudication.md";
@@ -76,28 +76,28 @@ public static class CodeCatalog
         ("IDENTITY_REASON", "ENTITY_IDENTIFIER_CONFLICT", "實體識別碼不符", "非自然人記錄：同一種識別碼號碼不同。", "IdentityDecisionPolicy.EntityDecision", Identity + "#reason-code-registry"),
         ("IDENTITY_REASON", "ENTITY_SENIOR_MANAGER_AGREEMENT", "高階管理人同名", "非自然人記錄：沒有可比對的實體識別碼，但雙方記載同名的高階管理人；部分佐證，REVIEW。", "IdentityDecisionPolicy.EntityDecision", Identity + "#reason-code-registry"),
 
-        ("SCORE", "SCORE_DOB_DAY", "出生日期到日相符", "評分規則（試算，未核准）：雙方完整出生日期相符（HIGH），+25。", "ScoringRule.Identity", Scoring + "#proposal-table"),
-        ("SCORE", "SCORE_DOB_MONTH", "出生日期到月相符", "評分規則（試算，未核准）：出生日期相符到月（MEDIUM），+15；新聞所載完整出生日期相符另以 NEWS_BIRTH_DATE_AGREES 計，乘來源可信度。", "ScoringRule.Identity", Scoring + "#proposal-table"),
-        ("SCORE", "SCORE_DOB_YEAR", "出生年相符", "評分規則（試算，未核准）：出生日期只相符到年（LOW），+8。", "ScoringRule.Identity", Scoring + "#proposal-table"),
-        ("SCORE", "SCORE_ADDRESS", "地址相符", "評分規則（試算，未核准）：同一期間的地址相符，到門牌 +15、到區 +5；目前證據沒有地址期間，不會出現。", "ScoringRule.Identity", Scoring + "#proposal-table"),
-        ("SCORE", "SCORE_ASSOCIATION", "任職或關係相符", "評分規則（試算，未核准）：任職、關聯公司或明確的關係人在雙方相符，每個證據群組 +15。", "ScoringRule.Identity", Scoring + "#proposal-table"),
-        ("SCORE", "SCORE_OTHER_IDENTIFIER", "其他識別碼相符", "評分規則（試算，未核准）：非證件的識別碼號碼相同，+5。", "ScoringRule.Identity", Scoring + "#proposal-table"),
-        ("SCORE", "SCORE_BAND_MATCH", "達自動 MATCH 門檻", "評分規則（試算，未核准）：身分分數 ≥ 60 且沒有否決或上限；只供量測，不據此判定 MATCH。", "ScoringRule.Identity", Scoring + "#identity-score"),
-        ("SCORE", "SCORE_BAND_PROBABLE_MATCH", "達 PROBABLE_MATCH 門檻", "評分規則（試算，未核准）：身分分數 ≥ 30，或三項前提條件皆 EXACT 且證件、任職沒有未決差異時 ≥ 8。", "ScoringRule.Identity", Scoring + "#identity-score"),
-        ("SCORE", "SCORE_BAND_NO_MATCH", "達 NO_MATCH 門檻", "評分規則（試算，未核准）：身分分數 ≤ -25，且所有負分項目都來自已驗證規則。", "ScoringRule.Identity", Scoring + "#identity-score"),
-        ("SCORE", "SCORE_HELD_PENDING_VALIDATION", "規則待驗證，維持 REVIEW", "評分規則（試算，未核准）：待驗證的硬衝突、經來源品質降級的硬衝突，或只靠待驗證的負分項目達到 NO_MATCH 門檻時，維持 REVIEW。", "ScoringRule.Identity", Scoring + "#identity-score"),
-        ("SCORE", "SCORE_CAPPED_PROFILE_CONFLICT", "名單欄位衝突上限", "評分規則（試算，未核准）：名單本身的證件與客戶衝突（待驗證規則），最高 REVIEW（保留第三階段第 1 列）；出生日期衝突是已驗證的否決，不在此列。", "ScoringRule.Identity", Scoring + "#identity-score"),
-        ("SCORE", "SCORE_CAPPED_GENDER_CONFLICT", "性別不符上限", "評分規則（試算，未核准）：附加新聞所載性別與客戶不同，或名單性別不符（GENDER_CONFLICT）因來源品質降級而未排除時，最高 REVIEW。", "ScoringRule.Identity", Scoring + "#identity-score"),
-        ("SCORE", "SCORE_CAPPED_NOTES_BIRTH_DATE_CONFLICT", "名單附註出生日期不符上限", "評分規則（試算，未核准）：名單英文附註為名單人物所載的出生日期與受檢對象相差超過 2 年（NOTES_BIRTH_DATE_CONFLICT，不計分，覆核提示），最高 REVIEW。", "ScoringRule.Identity", Scoring + "#identity-score"),
-        ("SCORE", "SCORE_CAPPED_DEATH_BEFORE_ACCOUNT_OPENING", "死亡日期早於開戶日期上限", "評分規則（試算，未核准）：名單死亡日期早於客戶開戶日期（DEATH_BEFORE_ACCOUNT_OPENING，不計分），最高 REVIEW。", "ScoringRule.Identity", Scoring + "#identity-score"),
-        ("SCORE", "SCORE_CAPPED_DOB_CALENDAR_YEAR_PATTERN", "出生年恰差紀年換算年數上限", "評分規則（試算，未核准）：名單完整出生日期與受檢對象月日相同、出生年恰相差 11 年（DOB_CALENDAR_YEAR_PATTERN，不計分），只是不確定、不是相符，最高 REVIEW。", "ScoringRule.Identity", Scoring + "#identity-score"),
-        ("SCORE", "SCORE_CAPPED_NATIVE_NAME_CONFLICT", "中文姓名不同上限", "評分規則（試算，未核准）：羅馬拼音姓名相符而中文姓名不同（NATIVE_NAME_CONFLICT，-15），最高 REVIEW；證件相符時不設上限（同第三階段第 2 列）。", "ScoringRule.Identity", Scoring + "#identity-score"),
-        ("SCORE", "SCORE_CAPPED_ENTITY_RECORD", "非自然人記錄上限", "評分規則（試算，未核准）：非自然人記錄最高 PROBABLE_MATCH，沒有相符的實體識別碼時最高 REVIEW，直到有實體 Golden Case。", "ScoringRule.Identity", Scoring + "#identity-score"),
-        ("SCORE", "SCORE_CONDITION_BASIS", "名單條件依據分數", "評分規則（試算，未核准）：名單條件依旗標或類別對應為 HIT 時 100、NOT_HIT 時 0，乘來源可信度。", "ScoringRule.Condition", Scoring + "#condition-score"),
-        ("SCORE", "SCORE_CONDITION_STAGE", "來源人物法律階段分數", "評分規則（試算，未核准）：網頁或判決中人物的法律階段分數（CONVICTED 100、WANTED 90、INDICTED 80、ALLEGED 50、ACQUITTED 或 DISMISSED 10、非嫌疑人 0），乘來源可信度。", "ScoringRule.SourcePerson", Scoring + "#condition-score"),
-        ("SCORE", "SCORE_CONDITION_STAGE_UNKNOWN", "法律階段未知，條件 UNKNOWN", "評分規則（試算，未核准）：來源人物的法律階段為 UNKNOWN（讀取者不一致或模型回答缺值），條件依規則為 UNKNOWN，不計分、不會降為 NOT_HIT。", "ScoringRule.SourcePerson", Scoring + "#condition-score"),
-        ("SCORE", "SCORE_CONDITION_BAND", "達條件門檻", "評分規則（試算，未核准）：條件分數 ≥ 60 為 HIT，30 以上未滿 60 為 UNKNOWN。", "ScoringRule.Condition", Scoring + "#condition-score"),
-
+        ("SCORE", "SCORE_DOB_DAY", "出生日期到日相符", "證據分數（評分規則提案，未核准；只說明證據，不判定）：雙方完整出生日期相符（HIGH），+25。", "ScoringRule.Identity", Scoring + "#proposal-table"),
+        ("SCORE", "SCORE_DOB_MONTH", "出生日期到月相符", "證據分數（評分規則提案，未核准；只說明證據，不判定）：出生日期相符到月（MEDIUM），+15；新聞所載完整出生日期相符另以 NEWS_BIRTH_DATE_AGREES 計，乘來源可信度。", "ScoringRule.Identity", Scoring + "#proposal-table"),
+        ("SCORE", "SCORE_DOB_YEAR", "出生年相符", "證據分數（評分規則提案，未核准；只說明證據，不判定）：出生日期只相符到年（LOW），+8。", "ScoringRule.Identity", Scoring + "#proposal-table"),
+        ("SCORE", "SCORE_ADDRESS", "地址相符", "證據分數（評分規則提案，未核准；只說明證據，不判定）：同一期間的地址相符，到門牌 +15、到區 +5；目前證據沒有地址期間，不會出現。", "ScoringRule.Identity", Scoring + "#proposal-table"),
+        ("SCORE", "SCORE_ASSOCIATION", "任職或關係相符", "證據分數（評分規則提案，未核准；只說明證據，不判定）：任職、關聯公司或明確的關係人在雙方相符，每個證據群組 +15。", "ScoringRule.Identity", Scoring + "#proposal-table"),
+        ("SCORE", "SCORE_OTHER_IDENTIFIER", "其他識別碼相符", "證據分數（評分規則提案，未核准；只說明證據，不判定）：非證件的識別碼號碼相同，+5。", "ScoringRule.Identity", Scoring + "#proposal-table"),
+        ("SCORE", "SCORE_HELD_PENDING_VALIDATION", "硬衝突待驗證或已降級", "證據分數（評分規則提案，未核准；只說明證據，不判定）：此組合有一項硬衝突，但其規則待驗證或經來源品質降級（SOURCE_QUALITY_DOWNGRADE），所以未排除此人；告訴讀者這項衝突仍在，與硬衝突代碼一起列出，分數不抵銷它。此註記不改變任何結果。", "ScoringRule.Identity", Scoring + "#identity-score"),
+        ("SCORE", "SCORE_CAPPED_PROFILE_CONFLICT", "名單證件衝突註記", "證據分數（評分規則提案，未核准；只說明證據，不判定）：名單本身的證件與客戶衝突（待驗證規則，第三階段第 1 列）；告訴讀者其他項目的分數不抵銷此衝突。出生日期衝突是已驗證的否決，不在此列。此註記不改變任何結果。", "ScoringRule.Identity", Scoring + "#identity-score"),
+        ("SCORE", "SCORE_CAPPED_GENDER_CONFLICT", "性別不符註記", "證據分數（評分規則提案，未核准；只說明證據，不判定）：附加新聞所載性別與客戶不同，或名單性別不符（GENDER_CONFLICT）因來源品質降級而未排除；告訴讀者其他項目的分數不抵銷此差異。此註記不改變任何結果。", "ScoringRule.Identity", Scoring + "#identity-score"),
+        ("SCORE", "SCORE_CAPPED_NOTES_BIRTH_DATE_CONFLICT", "名單附註出生日期不符註記", "證據分數（評分規則提案，未核准；只說明證據，不判定）：名單英文附註為名單人物所載的出生日期與受檢對象相差超過 2 年（NOTES_BIRTH_DATE_CONFLICT）；告訴讀者此差異沒有分數項目，總分看不出它。此註記不改變任何結果。", "ScoringRule.Identity", Scoring + "#identity-score"),
+        ("SCORE", "SCORE_CAPPED_DEATH_BEFORE_ACCOUNT_OPENING", "死亡日期早於開戶日期註記", "證據分數（評分規則提案，未核准；只說明證據，不判定）：名單死亡日期早於客戶開戶日期（DEATH_BEFORE_ACCOUNT_OPENING）；告訴讀者此事實沒有分數項目，總分看不出它。此註記不改變任何結果。", "ScoringRule.Identity", Scoring + "#identity-score"),
+        ("SCORE", "SCORE_CAPPED_DOB_CALENDAR_YEAR_PATTERN", "出生年恰差紀年換算年數註記", "證據分數（評分規則提案，未核准；只說明證據，不判定）：名單完整出生日期與受檢對象月日相同、出生年恰相差 11 年（DOB_CALENDAR_YEAR_PATTERN）；告訴讀者出生日期為 0 分是因為不確定，不是相符也不是不符。此註記不改變任何結果。", "ScoringRule.Identity", Scoring + "#identity-score"),
+        ("SCORE", "SCORE_CAPPED_NATIVE_NAME_CONFLICT", "中文姓名不同註記", "證據分數（評分規則提案，未核准；只說明證據，不判定）：羅馬拼音姓名相符而中文姓名不同（NATIVE_NAME_CONFLICT，-15），且沒有相符的證件；告訴讀者其他項目的分數不抵銷此差異。此註記不改變任何結果。", "ScoringRule.Identity", Scoring + "#identity-score"),
+        ("SCORE", "SCORE_CAPPED_ENTITY_RECORD", "非自然人記錄註記", "證據分數（評分規則提案，未核准；只說明證據，不判定）：名單記錄不是自然人；告訴讀者在有實體 Golden Case 之前，這些分數不是同一實體的佐證。此註記不改變任何結果。", "ScoringRule.Identity", Scoring + "#identity-score"),
+        ("SCORE", "SCORE_CONDITION_BASIS", "名單條件依據分數", "證據分數（評分規則提案，未核准；只說明證據，不判定）：名單條件依旗標或類別對應為 HIT 時 100、NOT_HIT 時 0，乘來源可信度。", "ScoringRule.Condition", Scoring + "#condition-score"),
+        ("SCORE", "SCORE_CONDITION_STAGE", "來源人物法律階段分數", "證據分數（評分規則提案，未核准；只說明證據，不判定）：網頁或判決中人物的法律階段分數（CONVICTED 100、WANTED 90、INDICTED 80、ALLEGED 50、ACQUITTED 或 DISMISSED 10、非嫌疑人 0），乘來源可信度。", "ScoringRule.SourcePerson", Scoring + "#condition-score"),
+        ("SCORE", "SCORE_CONDITION_STAGE_UNKNOWN", "法律階段未知，條件 UNKNOWN", "證據分數（評分規則提案，未核准；只說明證據，不判定）：來源人物的法律階段為 UNKNOWN（讀取者不一致或模型回答缺值），條件依規則為 UNKNOWN，不計分、不會降為 NOT_HIT。", "ScoringRule.SourcePerson", Scoring + "#condition-score"),
+        ("SCORE_SOURCE", "OFFICIAL_LIST", "名單", "證據分數的來源種類：值來自名單記錄本身（Profile 欄位），可信度 1.0。", "ScoringRule.Identity", Scoring + "#proposal-table"),
+        ("SCORE_SOURCE", "COURT_JUDGMENT", "判決", "證據分數的來源種類：值來自法院判決，可信度 1.0。", "ScoringRule.Identity", Scoring + "#proposal-table"),
+        ("SCORE_SOURCE", "PRESS_RELEASE", "官方新聞稿", "證據分數的來源種類：值來自官方機關的新聞稿，可信度 0.8。", "ScoringRule.Identity", Scoring + "#proposal-table"),
+        ("SCORE_SOURCE", "ALLOWLISTED_NEWS", "新聞", "證據分數的來源種類：值來自新聞（附加新聞或收到的網頁），可信度 0.6；附加新聞未記錄它是新聞稿或判決，一律以此計。", "ScoringRule.Identity", Scoring + "#proposal-table"),
+        ("SCORE_SUBJECT", "IDENTITY", "身分", "證據分數的問題欄：此列屬於身分（是否同一人）的證據；名單條件的列在此欄寫名單類型。", "CaseWorkbook", Scoring + "#explanation"),
         ("PAIR_REASON", "SOURCE_CONDITION_UNKNOWN", "名單條件未知", "名單條件無法確定（UNKNOWN）；身分 NO_MATCH 時為 NO_HIT（各名單類型皆同），否則為 REVIEW。", "AssessmentPolicy.Assess", Api + "#combination-matrix"),
         ("PAIR_REASON", "ATTACHED_NEWS_DISAGREES_WITH_PROFILE", "附加新聞與名單記錄不一致", "附加新聞在名單人物姓名旁所載的出生日期或性別與客戶不同，而名單本身的欄位與客戶相符：兩個來源互相不一致，新聞可能不是這位名單人物的。身分判斷不變；PROBABLE_MATCH 的複核優先序由 HIGH 降為 NORMAL（Sanction 仍為 HIGH）。", "AssessmentPolicy.Assess", Identity + "#birth-date-and-gender-stated-in-a-source"),
 

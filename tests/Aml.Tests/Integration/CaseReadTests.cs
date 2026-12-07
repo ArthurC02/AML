@@ -61,12 +61,14 @@ public sealed class CaseReadTests : ServiceTestBase
         var (again, insertedAgain) = await _caseService.CreateOrGetAsync("s", "e", input, ct, files);
         Assert.Equal((first.CaseId, false, 1), (again.CaseId, insertedAgain, again.CurrentRevision));
 
-        // A Case left at revision 0 is resumed, not inserted.
+        // A Case left at revision 0 (its first analysis failed) is still being created: the call that writes its first
+        // revision creates it, and the next one finds it.
         await _cases.CreateAsync(new CaseRecord("case-r0", "s", "e-r0", CaseStatus.Open, 0, null, T0, T0), ct);
         var (resumed, insertedResumed) = await _caseService.CreateOrGetAsync("s", "e-r0", input, ct, files);
-        Assert.Equal(("case-r0", false, 1), (resumed.CaseId, insertedResumed, resumed.CurrentRevision));
+        Assert.Equal(("case-r0", true, 1), (resumed.CaseId, insertedResumed, resumed.CurrentRevision));
+        Assert.False((await _caseService.CreateOrGetAsync("s", "e-r0", input, ct, files)).Inserted);
 
-        // Concurrent creates: exactly one inserts.
+        // Concurrent creates: exactly one writes the first revision.
         var race = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Task.Run(() => _caseService.CreateOrGetAsync("s", "e-race", input, ct, files), ct)));
         Assert.Single(race, r => r.Inserted);
         Assert.Single(race.Select(r => r.Case.CaseId).Distinct());

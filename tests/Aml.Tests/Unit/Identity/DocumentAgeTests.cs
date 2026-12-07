@@ -48,9 +48,10 @@ public class DocumentAgeTests
             Assert.Equal((Direction.Conflict, ReasonCodes.AgeImplausibleAtDocument), (t.Direction, t.Detail));
             Assert.Equal($"第 1 則附加新聞（報導日期 2017-05-09）稱名單人物為「{(text == Director ? "董事" : "被告")}」，當日客戶最多 10 歲；未自動判定，請覆核", t.Note);
             Assert.Equal("DJ:1#news", Assert.Single(t.Sources!)); // the item the hint rests on
-            // The score band: no item and no veto (0 points), so the pair stays REVIEW there too.
+            // The evidence score: the hint's row has 0 points, and no veto or note is listed.
             var score = ScoringRule.Identity(r, entityRecord: false);
-            Assert.Equal(IdentityBand.Review, score.Band);
+            Assert.Equal(0m, score.Items.Single(i => i.Of == "TEMPORAL_ROLE").Points);
+            Assert.Empty(score.Applied);
             Assert.DoesNotContain(score.Items, i => i.Code == ReasonCodes.AgeImplausibleAtDocument);
         }
     }

@@ -12,14 +12,13 @@ What is built, how it is validated and what was measured: the state of the PoC, 
 - the advisory [implausible age at a dated document](../feature/identity-adjudication.md#implausible-age-at-a-dated-document-advisory) (`AGE_IMPLAUSIBLE_AT_DOCUMENT`, REVIEW, never a conclusion), read from an attached item's header date or from the earliest event the Profile's English notes date;
 - a received URL: `POST /api/pages`, the `FETCH_PAGE` job, its persons as candidates of a Case naming it by `pageIds` ([external sources](../feature/external-sources.md#received-url-source-2));
 - the [native-script name conflict](../feature/identity-adjudication.md#native-script-name-conflict) (`NATIVE_NAME_CONFLICT`: romanised names agree, Chinese-character names differ; rules out stage 3 rows 3 and 4, never a conclusion);
-- the [scoring rule](../feature/scoring-rule.md) with the proposed table `score-proposal-0.3`, in measurement only;
+- the [scoring rule](../feature/scoring-rule.md) with the proposed table `score-proposal-0.4`: each hit's explanation carries the evidence score as the complete account of its evidence, and the lineage its policy version; it decides nothing ([decisions](../decisions.md#identity-and-identification), 2026-12-07);
 - explanation, append-only revisions, batch on the job table, persistence on SQLite.
 
 **Not built, and why:**
 
 | Item | Why |
 |---|---|
-| automatic MATCH by the scoring rule's score | the scoring rule decides only once its weights are approved (B′ itself is built as the direct document match) ([adversarial set](#adversarial-synthetic-set)) |
 | automatic NO_MATCH on a document conflict other than two national identity numbers, an impossible role | no real case validates them |
 | a veto on a gender stated next to the name, an age read through an anonymised form, ID digits | the values are almost never there on real material ([real material](#real-material)) |
 | reading a company and position beside a named person | the customer record has no employer field to compare it with |
@@ -33,10 +32,10 @@ What is built, how it is validated and what was measured: the state of the PoC, 
 
 **Waiting for an owner decision** (the list of record is [open questions](open-questions.md)):
 
-- approving the scoring rule's weights, and with them automatic MATCH by the score;
+- approving the scoring rule's points as the way the explanation describes evidence (approval decides nothing);
 - releasing the document conflict as a veto;
 - the advisory age hint as a veto: on the [real-shape set](#real-shape-synthetic-set) it would conclude 6 pairs, all strangers; it is unmeasured on real Cases;
-- `T_probable_exact` 8: a birth year, or a birth date within two years, with exact prerequisites raises same-name strangers to PROBABLE_MATCH (6 on the end-to-end set: 2 by the year, 4 by the tolerance), as stage 3 row 4 does; raise it, or require more than the year, if the bank finds that rate realistic;
+- stage 3 row 4: a birth year, or a birth date within two years, with exact prerequisites raises same-name strangers to PROBABLE_MATCH (6 on the end-to-end set: 2 by the year, 4 by the tolerance); require more than the year, if the bank finds that rate realistic;
 - Sanction priority: every Sanction pair of another person left in REVIEW is HIGH (8 of 8 on the end-to-end set), as the priority rule says, while [scorecard](#requirement-scorecard) row 2 asks for strangers at LOW.
 
 ## Validation dimensions
@@ -371,7 +370,7 @@ Every figure below is pinned by a test (`tests/Aml.Tests/GoldenCases`, `tests/Am
 | Decided rate | 33% (2/6) | both GC-01 pairs, NO_MATCH by the validated veto; no MATCH |
 | Duplicate Hit Rate | 0% | 9 candidate rows fold into 6 hits, one per Profile |
 | Auto-NO_MATCH Precision | 100% (2/2) | both GC-01 pairs |
-| Auto-MATCH Precision | n/a on real pairs | MATCH is emitted on direct document evidence (handoff 060): synthetic probes 60 right and 0 wrong on the realistic adversarial group, 7 of 7 on the end-to-end set; no real labelled pair yet. The score's MATCH band is still gated ([scoring rule](../feature/scoring-rule.md#validation)) |
+| Auto-MATCH Precision | n/a on real pairs | MATCH is emitted on direct document evidence (handoff 060): synthetic probes 60 right and 0 wrong on the realistic adversarial group, 7 of 7 on the end-to-end set; no real labelled pair yet |
 | Review Rate | 67% (4/6) | |
 | Probable-Match Yield | 100% (2/2) | GC-03, GC-11 |
 | Evidence Completeness | 100% | 9 comparison rows per pair |
@@ -379,27 +378,16 @@ Every figure below is pinned by a test (`tests/Aml.Tests/GoldenCases`, `tests/Am
 | Missing / ambiguous / conflict rate | 56% / 2% / 0% | comparison cells; missing is mostly Profile DOB, document and address, and the customer's employer (an occupation alone is not comparable with Profile roles, so GC-01's employment cell is missing, not ambiguous) |
 | Re-adjudication Stability | 100% | an unchanged re-run lists no changes |
 
-### Scoring rule beside the stage 3 table
+### Evidence score on the Golden Cases
 
-`GoldenMetricsTests.Score_bands_beside_the_stage_3_table` computes the [scoring rule](../feature/scoring-rule.md) with the proposed table (`score-proposal-0.3`) on the same six pairs, in measurement only (the table decides).
+`GoldenMetricsTests.Golden_case_scores` pins the [evidence score](../feature/scoring-rule.md#identity-score) of the six pairs beside the rules' decision: GC-01 ×2 `I` = 0 with the veto `IMPOSSIBLE_AGE_AT_REPORTED_EVENT` listed (NO_MATCH); GC-02 and GC-12 `I` = 0, nothing beyond the prerequisites (REVIEW); GC-03 and GC-11 `I` = 8, the birth year (PROBABLE_MATCH). The score decides none of them.
 
-| Measure | Stage 3 table | Score bands |
-|---|---|---|
-| agreement with the other | — | 6/6 pairs; no disagreement |
-| decided (MATCH or NO_MATCH) | 2/6 | 2/6 (GC-01 ×2, NO_MATCH by veto) |
-| PROBABLE_MATCH | 2 (GC-03, GC-11) | 2, total 8 = `T_probable_exact`, zero margin |
-| REVIEW | 2 (GC-02, GC-12) | 2, total 0 |
+The four undecided pairs are a missing-data problem, not a rule problem:
 
-Why the four undecided pairs stay undecided:
-
-| Reason | Pairs | What the data lacks |
-|---|---|---|
-| only the prerequisites agree (no item) | 2 (GC-02, GC-12) | GC-02: the Profile has no DOB, document, employment or address; GC-12: the Profile has no DOB, address or other identifier, the customer no document, employer or relatives |
-| support below `T_match` (birth year +8) | 2 (GC-03, GC-11) | the Profile has no document and no employment; GC-11 no address |
-| held or capped by a conflict | 0 | |
-| entity record | 0 | |
-
-Could any pair ever conclude, given the data it carries? Bound: a compared group keeps its points, a group present on both sides but undecided gets its best proposed points, a missing group 0. The highest reachable totals are 0 (GC-02, GC-12), 8 (GC-11) and 23 (GC-03, if its cross-country address could ever agree), so **no pair can reach MATCH (60)**. **No pair can reach NO_MATCH by the sum**: no negative item comes from a validated rule, and none of the four carries a conflict at all. The undecided pairs are a missing-data problem, not a rule problem: every one lacks a Profile document and a full Profile DOB (GC-03 and GC-11 have a birth year only). Whether the rule could conclude more is the [proposal on reaching MATCH and NO_MATCH](../feature/scoring-rule.md#proposal-reaching-match-and-no_match-by-the-sum); five cases say nothing about its precision.
+| Pairs | What the data lacks |
+|---|---|
+| GC-02, GC-12 (only the prerequisites agree) | GC-02: the Profile has no DOB, document, employment or address; GC-12: the Profile has no DOB, address or other identifier, the customer no document, employer or relatives |
+| GC-03, GC-11 (birth year only) | the Profile has no document, no full DOB and no employment; GC-11 no address |
 
 ### Real material
 
@@ -426,13 +414,13 @@ Measured with the rules only, outside the repository, counts only; not re-run by
 
 Six golden pairs cannot say how often the system concludes, so the system is also measured on synthesized data (the owner's decision). `tests/Aml.Tests/Synthetic` generates Cases from a fixed seed (no clock): invented customers and related parties, invented list Profiles and attached texts, written as the bank's `.txt` / `.html` export the readers parse, each candidate with its truth. The set is generated at test time, not committed. It runs through `TxtCaseReader` (with `HtmlExport`) and `CaseAnalyzer` in process; `SyntheticCaseServiceTests` imports 14 of the Cases through `CaseService` on SQLite and `SyntheticCasesApiTests` uploads 2 through `POST /api/cases`, and both read back the same hits as the in-process run. The stage is the rules' (no model in CI); `SyntheticSetTests.Report_with_the_stage_models` runs the same set with both stage models when `AML_STAGE_MODEL`, `AML_STAGE_LLM_URL` and `AML_STAGE_LLM_MODEL` are set. `AML_SYNTHETIC_REPORT=<file>` writes every table below. `SyntheticSetTests` pins the generator and every count below.
 
-**What it can and cannot show.** It finds logic holes (a rule that mis-decides a pair that is plainly the same or another person), reader holes (a form the readers do not ingest), and compares thresholds under the stated assumptions. Its precisions are not evidence for release: the chance agreements of strangers and the completeness of records are assumptions, not measured, and real labelled pairs are still needed before any switch gate. The texts are templates written for this set (no sentence copied from a real document), so a reader that reads them proves no more than that it reads these forms.
+**What it can and cannot show.** It finds logic holes (a rule that mis-decides a pair that is plainly the same or another person), reader holes (a form the readers do not ingest), and compares thresholds under the stated assumptions. Its precisions are not evidence for release: the chance agreements of strangers and the completeness of records are assumptions, not measured, and real labelled pairs are still needed before any release. The texts are templates written for this set (no sentence copied from a real document), so a reader that reads them proves no more than that it reads these forms.
 
 **Unit of truth.** Each candidate of a Case has: identity (same person or another), the source condition (list type, whether it holds, the legal stage the record tells), and so the expected cell of the [combination matrix](../feature/pipeline-api-and-batch.md#combination-matrix). An automatic end result is right when it equals that cell.
 
 #### Assumptions
 
-Every number is an assumption in `SyntheticAssumptions` (one record), except the comparison-cell missing rate, which is tuned towards the golden 56% ([Golden Case results](#golden-case-results)): measured 49% on list records and 52% on adverse records. The bank supplies no customer employer or relatives ([scoring rule](../feature/scoring-rule.md#proposal-reaching-match-and-no_match-by-the-sum)), so the customers carry none.
+Every number is an assumption in `SyntheticAssumptions` (one record), except the comparison-cell missing rate, which is tuned towards the golden 56% ([Golden Case results](#golden-case-results)): measured 49% on list records and 52% on adverse records. The bank supplies no customer employer or relatives, so the customers carry none.
 
 | Assumption | Value |
 |---|---|
@@ -503,24 +491,23 @@ The court-release template writes no case number, which a real court release ope
 
 #### End results
 
-| Measure | Product (stage 3) | Score band (`score-proposal-0.3`) |
-|---|---|---|
-| decided (no reviewer) | 35.1% (126/359) | 35.9% (129/359) |
-| automatic HIT (MATCH), precision | — | 3, 100% |
-| automatic NO_HIT (NO_MATCH), precision | 126, identity 100%; 121 cells right, 5 NO_HIT where the truth's cell is NOT_APPLICABLE (another person on a delisted sanction, the condition UNKNOWN) | the same 126 |
-| automatic NOT_APPLICABLE | 0 | 0 |
-| PROBABLE_MATCH (same person) | 57 (51) | 55 (49) |
+| Measure | Product |
+|---|---|
+| decided (no reviewer) | 35.1% (126/359) |
+| automatic NO_HIT (NO_MATCH), precision | 126, identity 100%; 121 cells right, 5 NO_HIT where the truth's cell is NOT_APPLICABLE (another person on a delisted sanction, the condition UNKNOWN) |
+| automatic NOT_APPLICABLE | 0 |
+| PROBABLE_MATCH (same person) | 57 (51) |
 
 Automatic NO_HIT of the product per list type, all another person (identity NO_MATCH precision 100% in each): Sanction 23 (18 cells right, 5 delisted), PEP 15, RCA 12, wanted list 7, news 28, press release 21, court ruling 20 (the 34 stated-value conflicts: news 13, press release 13, court 8; the 8 gender conflicts: PEP 2, RCA 2, news 2, court 2). Of the strangers, concluded NO_HIT: Sanction 23/31, PEP 15/30, RCA 12/25; of those left in REVIEW, at LOW priority: PEP 14/15, RCA 12/13, Sanction 0/8 (a raised Sanction is HIGH), court 8/11 (3 at NORMAL). Of the customer's pairs at PROBABLE_MATCH: Sanction 10/14, PEP 8/22, RCA 2/13; no customer at NO_MATCH.
 
 Wrong automatic decisions, by kind:
 
-| Kind | Product | Score band |
-|---|---|---|
-| NO_MATCH of the same person | 0 | 0 |
-| MATCH of another person | 0 (none emitted) | 0 |
-| NO_HIT where the truth's cell is NOT_APPLICABLE (another person on a delisted sanction, the condition UNKNOWN; identity right) | 5 | 5 |
-| NO_HIT or NOT_APPLICABLE where the truth is HIT or REVIEW | 0 | 0 |
+| Kind | Product |
+|---|---|
+| NO_MATCH of the same person | 0 |
+| MATCH of another person | 0 |
+| NO_HIT where the truth's cell is NOT_APPLICABLE (another person on a delisted sanction, the condition UNKNOWN; identity right) | 5 |
+| NO_HIT or NOT_APPLICABLE where the truth is HIT or REVIEW | 0 |
 
 Where each end result was lost, first stage of the chain that lost it (product); what holds the 233 pairs in REVIEW:
 
@@ -534,60 +521,46 @@ Where each end result was lost, first stage of the chain that lost it (product);
 | identity REVIEW, row 1: document conflict | 1 |
 | extraction, candidate | 0 |
 
-Score band: 149 nothing beyond the prerequisites, 24 support below the thresholds, 47 PROBABLE_MATCH of the customer below `T_match`, 9 condition (5 of them concluded NO_HIT on a delisted sanction, see above), 5 PROBABLE_MATCH of another person, 1 held by the pending document rule; 124 right.
-
 38 pairs carry a stated-age conflict, none of them the customer. The set is missing data first: 149 of 359 pairs carry nothing comparable beyond name, gender and nationality, and no threshold decides them. Second comes the missing automatic MATCH (49 PROBABLE_MATCHes of the customer), third partial support (25).
 
-#### Identity: stage 3 table and score band
+#### Identity: stage 3 table
 
-| Pairs | n | stage 3 NO_MATCH (right) | stage 3 PROBABLE (same) | score MATCH (right) | score NO_MATCH (right) | score PROBABLE (same) |
-|---|---|---|---|---|---|---|
-| all | 359 | 126 (126) | 57 (51) | 3 (3) | 126 (126) | 55 (49) |
-| Sanction | 45 | 23 (23) | 12 (10) | 2 (2) | 23 (23) | 10 (8) |
-| PEP | 52 | 15 (15) | 9 (8) | 0 | 15 (15) | 9 (8) |
-| RCA | 38 | 12 (12) | 2 (2) | 0 | 12 (12) | 2 (2) |
-| official wanted list | 36 | 7 (7) | 15 (13) | 1 (1) | 7 (7) | 14 (12) |
-| news / press release / court | 73 / 60 / 55 | 28 / 21 / 20 (all right) | 7 (6) / 4 / 8 (all same) | 0 | 28 / 21 / 20 (all right) | 7 (6) / 4 / 9 (all same) |
-| carries 0 groups beyond the prerequisites | 100 | 5 (5) | 0 | 0 | 5 (5) | 0 |
-| carries 1 | 155 | 70 (70) | 24 (19) | 0 | 70 (70) | 25 (20) |
-| carries 2 or more | 104 | 51 (51) | 33 (32) | 3 (3) | 51 (51) | 30 (29) |
+| Pairs | n | stage 3 NO_MATCH (right) | stage 3 PROBABLE (same) |
+|---|---|---|---|
+| all | 359 | 126 (126) | 57 (51) |
+| Sanction | 45 | 23 (23) | 12 (10) |
+| PEP | 52 | 15 (15) | 9 (8) |
+| RCA | 38 | 12 (12) | 2 (2) |
+| official wanted list | 36 | 7 (7) | 15 (13) |
+| news / press release / court | 73 / 60 / 55 | 28 / 21 / 20 (all right) | 7 (6) / 4 / 8 (all same) |
+| carries 0 groups beyond the prerequisites | 100 | 5 (5) | 0 |
+| carries 1 | 155 | 70 (70) | 24 (19) |
+| carries 2 or more | 104 | 51 (51) | 33 (32) |
 
-Wrong automatic identity decisions: none, under either (no customer at NO_MATCH, no stranger at MATCH). The near misses, by the items that made them:
+Wrong automatic identity decisions: none (no customer at NO_MATCH, no stranger at MATCH). The near misses, by the evidence score's items that describe them:
 
 | Kind | Items | Pairs |
 |---|---|---|
-| PROBABLE_MATCH of a same-name stranger (stage 3 row 4 and score) | `SCORE_DOB_YEAR` +8 alone, birth year agreeing by chance, prerequisites EXACT | 2 (wanted list) |
-| PROBABLE_MATCH of a same-name stranger born within two years (stage 3 row 4 and score) | `DOB_AGREES_WITHIN_TOLERANCE` +8 alone, prerequisites EXACT | 4 (Sanction 2, PEP 1, news 1) |
-| held at REVIEW only by `SCORE_HELD_PENDING_VALIDATION`; NO_MATCH if the document rule were released | `DOCUMENT_IDENTITY_CONFLICT` −40 | 1, another person |
+| PROBABLE_MATCH of a same-name stranger (stage 3 row 4) | `SCORE_DOB_YEAR` +8 alone, birth year agreeing by chance, prerequisites EXACT | 2 (wanted list) |
+| PROBABLE_MATCH of a same-name stranger born within two years (stage 3 row 4) | `DOB_AGREES_WITHIN_TOLERANCE` +8 alone, prerequisites EXACT | 4 (Sanction 2, PEP 1, news 1) |
+
+The report (`SyntheticReport`) gives, per kind, the median evidence score of the same person and of another person beside the product's decision (each pair scored as the product's explanation scores it, `ScoringRule.Account`, every stated value at the news factor), as a description of how the points spread; it no longer computes what a score band would decide (user, 2026-12-07).
 
 #### Birth-date tolerance
 
-Of the 95 strangers' pairs with a DOB on both sides, 14 are born within two years of the customer; 4 agree on the birth year at year precision, 10 agree within tolerance. Product and score:
+Of the 95 strangers' pairs with a DOB on both sides, 14 are born within two years of the customer; 4 agree on the birth year at year precision, 10 agree within tolerance:
 
-| Pairs carrying | n | stage 3 | score, tolerance +8 (proposed) | score, tolerance +25 |
-|---|---|---|---|---|
-| another person, DOB more than two years off | 81 | NO_MATCH 81 | NO_MATCH 81 | NO_MATCH 81 |
-| another person, DOB within tolerance | 10 | PROBABLE_MATCH 4, NO_MATCH 2 (`GENDER_CONFLICT`), REVIEW 4 | PROBABLE_MATCH 4, NO_MATCH 2, REVIEW 4 | PROBABLE_MATCH 4, NO_MATCH 2, REVIEW 4 |
-| the customer, DOB within tolerance (the one-day typo on a full date) | 1 | REVIEW | REVIEW | REVIEW |
-| the customer, one-day typo on a month-precision Profile DOB | 1 | PROBABLE_MATCH | PROBABLE_MATCH | PROBABLE_MATCH |
+| Pairs carrying | n | stage 3 |
+|---|---|---|
+| another person, DOB more than two years off | 81 | NO_MATCH 81 |
+| another person, DOB within tolerance | 10 | PROBABLE_MATCH 4, NO_MATCH 2 (`GENDER_CONFLICT`), REVIEW 4 |
+| the customer, DOB within tolerance (the one-day typo on a full date) | 1 | REVIEW |
+| the customer, one-day typo on a month-precision Profile DOB | 1 | PROBABLE_MATCH |
 
 - Neither one-day recording error in the customer's Profile DOB is a conflict: one agrees within tolerance (REVIEW, its prerequisites are not all EXACT), the other at month precision.
-- Tolerance +25 instead of +8 changes no band: with all prerequisites EXACT +8 already reaches `T_probable_exact`, and +25 alone reaches neither `T_probable` 30 nor `T_match` 60. So 4 strangers born within two years reach PROBABLE_MATCH under either and none reaches MATCH; of the 6 others, 2 carry the Profile's opposite gender and are NO_MATCH by `GENDER_CONFLICT`, and 4 have a prerequisite that is not EXACT (a near name, a missing gender) and stay REVIEW.
+- Of the 10 strangers born within two years, 4 reach PROBABLE_MATCH on row 4 and none MATCH; 2 carry the Profile's opposite gender and are NO_MATCH by `GENDER_CONFLICT`, and 4 have a prerequisite that is not EXACT (a near name, a missing gender) and stay REVIEW.
 
 Same person by variation (stage 3, REVIEW of all): romanized-only name 6/9, simplified script 8/13, alias 5/8, Hanyu Pinyin 1/1, against 96/147 for every pair of the customer. A renewed passport (3) never met a comparable customer passport at these rates, so the document conflict the spec warns about did not occur (0 same-person document conflicts).
-
-#### Sensitivity (score band, identity; the proposed table unchanged)
-
-| Thresholds | Decided | Auto MATCH (precision) | Auto NO_MATCH (precision) | PROBABLE_MATCH (same person) |
-|---|---|---|---|---|
-| proposed: `T_match` 60, `T_probable` 30, `T_probable_exact` 8, `T_no_match` −25 | 129 (35.9%) | 3 (100%) | 126 (100%) | 55 (89.1%) |
-| `T_match` 40 / 50 / 70 | 133 / 129 / 126 | 7 / 3 / 0 (100%) | 126 | 51 / 55 / 58 (88.2 / 89.1 / 89.7%) |
-| `T_probable` 20 / 40 | 129 / 129 | 3 | 126 | 57 (89.5%) / 55 (89.1%) |
-| `T_probable_exact` 15 / 25 | 129 / 129 | 3 | 126 | 28 (100%) / 21 (100%) |
-| `T_no_match` −10 / −40 | 129 / 129 | 3 | 126 | 55 (89.1%) |
-| agreement within tolerance +25 (instead of +8) | 129 | 3 | 126 | 55 (89.1%) |
-
-The 126 automatic NO_MATCHes are vetoes (the DOB conflict, the role veto, the stated-value conflict and the gender conflict), so no threshold moves them. `T_no_match` moves nothing: no negative item left is validated, so every sum below it is held. `T_match` 40 adds 4 automatic MATCHes, all right here only because the generator never gives two persons one document number or one full date by more than the assumed chance. `T_probable_exact` above 8 removes the six strangers raised by a birth year or a birth date within two years, and with them 21 to 28 PROBABLE_MATCHes of the customer.
 
 #### External sources
 
@@ -788,6 +761,10 @@ What it does not show:
 - **A stranger sharing both is not generated.** The generated worlds give a same person an agreeing document and birth date by construction and never give another holder of the same number the same full birth date, so they cannot show how often a stranger shares both. The recycled-number probes of the [adversarial set](#adversarial-synthetic-set) are the known limit: they stop at a missing or year-only birth date.
 - **Cases the sets do not contain** ([limits](../feature/identity-adjudication.md#direct-document-and-birth-match)): a relative's or twin's record carrying the customer's document number and the same full birth date (the second model family built such invented pairs and they pass), a Profile listing several documents of one type with one agreeing, and a vendor's estimated birth date on a day other than 1 January. 0 wrong in 44 is no bound on any of them.
 
+### Pinned pages asked without a hit
+
+Since `readText` asks every pinned page whether or not anyone on it resembled the customer ([personal data boundary](../feature/system-overview.md#personal-data-boundary)), a Case whose only pinned page has no hit makes one `readText` call where it made none; a Case that already called it gains items, not calls. Measured in process (2026-12-07, an invented 2,280-character page naming two persons, rules only, no news model, the platform's host in the test server): two items, 13.7 ms median for the call (15 runs, 12.3 to 27.2 ms). With a news model each item's text is tagged once for the page (one memo per request), not measured.
+
 ## Delivery gates
 
 ### Gate A: Core build
@@ -823,7 +800,7 @@ The build follows the [implementation notes](#implementation-notes). Closing Gat
 
 ## Phase 1 release controls
 
-- automatic MATCH on [direct document evidence](../feature/identity-adjudication.md#direct-document-match), on an [uncommon name with its full birth date](../feature/identity-adjudication.md#direct-name-and-birth-match), and by the guarded [match weight](../feature/identity-adjudication.md#calibration-weight) at the thresholds of the parameter set in force; for the scoring rule's MATCH band without a veto or cap it takes effect only when the score becomes the decision (approved weights, the proposed switch gates, a measured and accepted automatic MATCH precision);
+- automatic MATCH on [direct document evidence](../feature/identity-adjudication.md#direct-document-match), on an [uncommon name with its full birth date](../feature/identity-adjudication.md#direct-name-and-birth-match), and by the guarded [match weight](../feature/identity-adjudication.md#calibration-weight) at the thresholds of the parameter set in force; the scoring rule's score never concludes ([decisions](../decisions.md#identity-and-identification), 2026-12-07);
 - automatic NO_MATCH on the validated rules of the [hard conflict gate](../feature/identity-adjudication.md#hard-conflict-gate), with its downgrades, and by the guarded match weight only under a supplied set with a lower threshold (the default set has none); a document conflict other than two national identity numbers and the impossible role stay pending;
 - no blanket human review for PEP, Sanction or RCA candidates ([combination matrix](../feature/pipeline-api-and-batch.md#combination-matrix)); what the validated rules are not yet checked on is [open](open-questions.md#identity-policy);
 - entity Profiles stay REVIEW until the entity rules are validated ([decisions: validation backlog and deferred capabilities](../decisions.md#validation-backlog-and-deferred-capabilities));
@@ -953,7 +930,7 @@ The namespaces of `Aml.Core` form one order, and a file uses only the namespaces
 | 9 | `Screening` | list types and source conditions of a Profile or a page person |
 | 10 | `Identity` | same person or not: evidence, gate, decision, match weight |
 | 11 | `Assessment` | the combination of identity and source condition, and the Article 22 disposition |
-| 12 | `Scoring` | the scoring rule, measured only |
+| 12 | `Scoring` | the evidence score: the explanation's account of a pair's evidence; no deciding code reads it (`AnalysisReadsNoScoreTests`) |
 | 13 | `Codes` | the code catalog, built from the constants of the namespaces that own the codes |
 | 14 | `Cases` | one Case analysed: input, analyzer, hits, the news of a hit, page candidates, revision changes, lifecycle |
 | 15 | `Explanation` | the explanation built from an analysis |

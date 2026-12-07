@@ -337,15 +337,18 @@ public sealed class PlatformApiTests
     [Theory]
     [InlineData("", "", "")]
     [InlineData("Logging:Console:LogLevel:Microsoft.AspNetCore.Hosting.Diagnostics", "Information", "Microsoft.AspNetCore.Hosting.Diagnostics")]
+    // Enabled at any level, the hosting category begins the request's log scope, which carries the path.
+    [InlineData("Logging:Console:LogLevel:Microsoft.AspNetCore.Hosting.Diagnostics", "Warning", "Microsoft.AspNetCore.Hosting.Diagnostics")]
     [InlineData("Logging:OpenTelemetry:LogLevel:Microsoft.AspNetCore.HttpLogging.HttpLoggingMiddleware", "Information", "Microsoft.AspNetCore.HttpLogging.HttpLoggingMiddleware")]
     [InlineData("Logging:Console:LogLevel:Microsoft.AspNetCore.Routing.Matching.DfaMatcher", "Debug", "Microsoft.AspNetCore.Routing.Matching.DfaMatcher")]
     [InlineData("Logging:Console:LogLevel:Microsoft.AspNetCore.Server.Kestrel.BadRequests", "Trace", "Microsoft.AspNetCore.Server.Kestrel.BadRequests")]
+    [InlineData("Logging:Console:LogLevel:Microsoft.AspNetCore.Http.RequestDelegateFactory", "Debug", "Microsoft.AspNetCore.Http.RequestDelegateFactory")]
     // Below the level a category writes the path at; a setting for every provider that the host's own filter outranks.
     [InlineData("Logging:Console:LogLevel:Microsoft.AspNetCore.Routing.Matching.DfaMatcher", "Information", "")]
     [InlineData("Logging:LogLevel:Default", "Trace", "")]
     // One provider's default outranks the host's filters, which name no provider: every category would log for it.
     [InlineData("Logging:Console:LogLevel:Default", "Trace", "Microsoft.AspNetCore.Hosting.Diagnostics, Microsoft.AspNetCore.HttpLogging.HttpLoggingMiddleware, "
-        + "Microsoft.AspNetCore.Routing.Matching.DfaMatcher, Microsoft.AspNetCore.Server.Kestrel.BadRequests")]
+        + "Microsoft.AspNetCore.Routing.Matching.DfaMatcher, Microsoft.AspNetCore.Server.Kestrel.BadRequests, Microsoft.AspNetCore.Http.RequestDelegateFactory")]
     public void The_host_refuses_to_start_with_request_line_logging_on(string setting, string level, string refused)
     {
         using var host = new PlatformHost(settings: setting.Length == 0 ? [] : [(setting, level)]);
@@ -356,7 +359,62 @@ public sealed class PlatformApiTests
             return;
         }
         var e = Assert.Throws<InvalidOperationException>(() => host.CreateClient());
-        Assert.EndsWith($"to Warning or above (or remove them) for {refused}.", e.Message, StringComparison.Ordinal);
+        Assert.EndsWith($"(or remove them); on now: {refused}.", e.Message, StringComparison.Ordinal);
+    }
+
+    // The bank host refuses alike: its query holds a searched name or a subjectRef, and a body that does not bind the customer's data.
+    [Theory]
+    [InlineData("", "", "")]
+    [InlineData("Logging:OpenTelemetry:LogLevel:Microsoft.AspNetCore.Hosting.Diagnostics", "Error", "Microsoft.AspNetCore.Hosting.Diagnostics")]
+    [InlineData("Logging:Console:LogLevel:Microsoft.AspNetCore.Http.RequestDelegateFactory", "Debug", "Microsoft.AspNetCore.Http.RequestDelegateFactory")]
+    [InlineData("Logging:LogLevel:Default", "Trace", "")]
+    public void The_bank_host_refuses_to_start_with_request_line_logging_on(string setting, string level, string refused)
+    {
+        using var bank = new ApiHost();
+        var host = setting.Length == 0 ? bank : bank.WithWebHostBuilder(b => b.UseSetting(setting, level)); // disposed with bank
+
+        if (refused.Length == 0)
+        {
+            using var client = host.CreateClient();
+            return;
+        }
+        var e = Assert.Throws<InvalidOperationException>(() => host.CreateClient());
+        Assert.EndsWith($"(or remove them); on now: {refused}.", e.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>Every scope a logger begins, as its state's text; never a log entry.</summary>
+    private sealed class Scopes : ILoggerProvider, ILogger
+    {
+        public ConcurrentQueue<string> Begun { get; } = new();
+        public ILogger CreateLogger(string categoryName) => this;
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull
+        {
+            var fields = (state as IEnumerable<KeyValuePair<string, object?>>)?.Select(f => $"{f.Key}={f.Value}") ?? [];
+            Begun.Enqueue($"{state} | {string.Join(" | ", fields)}");
+            return null;
+        }
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) { }
+        public void Dispose() { }
+    }
+
+    // A provider with IncludeScopes writes the request scope with every line logged during a request: neither host begins one.
+    [Fact]
+    public async Task Neither_host_begins_a_request_scope_that_carries_the_path()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var scopes = new Scopes();
+        await using var platform = new PlatformHost(s => s.AddSingleton<ILoggerProvider>(scopes), "Trace");
+        await using var bank = new ApiHost();
+        await using var api = bank.WithWebHostBuilder(b => b.ConfigureTestServices(s => s.AddSingleton<ILoggerProvider>(scopes)));
+        using var toPlatform = platform.CreateClient();
+        using var toBank = api.CreateClient();
+
+        await PlatformSpanTests.AssertNoMarkerAnsweredAsync(toPlatform, ct);
+        using var cases = await toBank.GetAsync($"/api/cases?subjectRef={PlatformSpanTests.Marker}", ct);
+
+        Assert.Equal(HttpStatusCode.OK, cases.StatusCode);
+        Assert.DoesNotContain(scopes.Begun, s => s.Contains("RequestPath", StringComparison.Ordinal) || s.Contains(PlatformSpanTests.Marker, StringComparison.Ordinal));
     }
 
     [Fact]

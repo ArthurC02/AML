@@ -93,11 +93,14 @@ public sealed class PlatformDocuments(HttpClient http, TimeSpan timeout, TimePro
     /// <summary>
     /// The page of an answer, checked before use. On the wire: schemaVersion 1; a document with the page id asked for, its URL,
     /// a known status and its request time; a READ page its text, content hash, fetch time and persons, each person its key,
-    /// name, a known stage, read-by and lists; a REFUSED or FAILED page its problem and fetch time (a value type left out
-    /// would read as its default). Then read strictly (<see cref="PlatformCall.Wire"/>: the fields checked are the fields
-    /// used), and the page itself: every enum one of its names and no null entry in any list (<see cref="PlatformCall.Invalid"/>),
-    /// the URL canonical and the page id's, the content hash a SHA-256, the publication date and its source a pair the reading
-    /// can give.
+    /// name, a known stage, read-by and lists; a REFUSED or FAILED page its problem and fetch time; and every value the
+    /// contract makes mandatory, at any depth (<see cref="PlatformCall.Absent"/>: a value type left out would read as its
+    /// default). Then read strictly (<see cref="PlatformCall.Wire"/>: the fields checked are the fields used), and the page
+    /// itself: every enum one of its names and no null entry in any list (<see cref="PlatformCall.Invalid"/>), the URL
+    /// canonical and the page id's, the content hash a SHA-256, the publication date and its source a pair the reading can
+    /// give, the date a real one not after the fetch, and what the page's persons, events and models' readout say written
+    /// in its text (<see cref="Unfaithful"/>). Each person's key is the bank's own, WEB:&lt;pageId&gt;-&lt;n&gt; in the
+    /// page's order, whatever the wire holds: it is never taken from the platform.
     /// </summary>
     private static PageRecord Document(JsonDocument answer, string pageId)
     {
@@ -106,22 +109,66 @@ public sealed class PlatformDocuments(HttpClient http, TimeSpan timeout, TimePro
         if (!document.TryGetProperty("pageId", out var id) || id.ValueKind != JsonValueKind.String) throw Lacks("pageId");
         if (id.GetString() != pageId) throw new InvalidDataException("The platform answered with another page than the one asked for.");
         if (Missing(document) is { } field) throw Lacks(field);
+        if (PlatformCall.Absent(answer.RootElement, typeof(DocumentResponse)) is { } absent) throw new InvalidDataException($"The platform's document lacks a valid {absent}.");
         var page = PlatformCall.Read<DocumentResponse>(answer, "document")?.Document ?? throw Lacks("document");
         if (page.PageId != pageId) throw new InvalidDataException("The platform answered with another page than the one asked for.");
-        if (PlatformCall.Invalid(page, "$.document") is { } at) throw new InvalidDataException($"The platform's document holds no valid value at {at}.");
+        if ((PlatformCall.Invalid(page, "$.document") ?? Unfaithful(page)) is { } at) throw new InvalidDataException($"The platform's document holds no valid value at {at}.");
         if (PageUrl.Read(page.Url).Canonical != page.Url || PageUrl.PageId(page.Url) != pageId) throw Lacks("url");
         // A SHA-256 of the fetched body, as the fetcher writes it; the bank cannot recompute it, it never sees those bytes.
         if (page.ContentHash is { } hash && !(hash.Length == 64 && hash.All(char.IsAsciiHexDigitLower))) throw Lacks("contentHash");
         if (!PublishedAsRead(page)) throw Lacks("publishedOn");
-        return page with { JobId = null, BatchId = null };
+        return page with { JobId = null, BatchId = null, Persons = page.Persons?.Select((p, i) => p with { ProfileKey = PageReadings.PersonKey(pageId, i + 1) }).ToList() };
     }
 
     // The publication date and its source as PageReadings.Published and the page job give them: a page read has its source,
     // with a date unless the source is MISSING; any other page has neither. A date without its source, or a source that
-    // contradicts it, would be weighed as a publication the platform never read.
+    // contradicts it, would be weighed as a publication the platform never read; a date that is not a real publication date
+    // or is after the fetch (as PageReadings.Published bounds it) is one the reading never keeps, and readText refuses it.
     private static bool PublishedAsRead(PageRecord page) => page.Status == PageStatus.Read
         ? page.PublishedOnSource is { } source && (source == PublicationSource.Missing) == (page.PublishedOn is null)
+            && (page.PublishedOn is not { } on || on.IsRealPublicationDate(DateOnly.FromDateTime(page.FetchedAt!.Value.UtcDateTime.AddHours(14))))
         : page.PublishedOn is null && page.PublishedOnSource is null;
+
+    /// <summary>
+    /// The path of the first value of a READ page that its reading cannot have given from its text (the text in its reading
+    /// fold, as the reading and the digest check read it): a text longer than readText reads (<see cref="ReadTextItem.MaxTextLength"/>);
+    /// a person's blank name or form, a form not written in the text, a name not written in it (unless it is the merged masked
+    /// form of one of the forms, as a models' entity is named); a mention outside the text or not on one of the forms; an
+    /// identifier's or event's offset outside the text (an identifier's not on its text); a stage reading the reading cannot
+    /// give (<see cref="PlatformCall.StageUnfaithful"/>); an event's quote or actor not in the text; a models' readout not
+    /// read from it. Null when there is none, and for a page not READ.
+    /// </summary>
+    private static string? Unfaithful(PageRecord page)
+    {
+        static string N(int i) => i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (page.Status != PageStatus.Read) return null;
+        if (page.Text!.Length > ReadTextItem.MaxTextLength) return "$.document.text";
+        var text = Aml.Core.Shared.TextFolding.ForReading(page.Text);
+        bool Within(int at, int length) => at >= 0 && length >= 0 && at <= text.Length - length;
+        foreach (var (p, i) in page.Persons!.Select((x, i) => (x, i)))
+        {
+            var at = $"$.document.persons[{N(i)}]";
+            if (p.Forms.Select((f, k) => (f, k)).FirstOrDefault(x => string.IsNullOrWhiteSpace(x.f) || !PlatformCall.Written(x.f, text)) is { f: not null } form)
+                return $"{at}.forms[{N(form.k)}]";
+            if (string.IsNullOrWhiteSpace(p.Name) || !(PlatformCall.Written(p.Name, text) || p.Forms.Any(f => Aml.Core.Normalization.CjkText.MaskedForm(f) == p.Name)))
+                return $"{at}.name";
+            if (p.Mentions.Select((m, k) => (m, k)).FirstOrDefault(x => x.m.Length < 1 || !Within(x.m.At, x.m.Length) || !p.Forms.Contains(text.Substring(x.m.At, x.m.Length)))
+                is { m: not null } mention)
+                return $"{at}.mentions[{N(mention.k)}]";
+            if (p.Identifiers.Select((d, k) => (d, k)).FirstOrDefault(x => x.d.At is { } a
+                && !(x.d.Text is { Length: > 0 } t && Within(a, t.Length) && string.CompareOrdinal(text, a, t, 0, t.Length) == 0)) is { d: not null } identifier)
+                return $"{at}.identifiers[{N(identifier.k)}].at";
+            if (p.Events.Select((e, k) => (e, k)).FirstOrDefault(x => x.e.At is { } a && !Within(a, 1)) is { e: not null } located)
+                return $"{at}.events[{N(located.k)}].at";
+            if ((PlatformCall.StageUnfaithful(p.StageBasis, p.StageReasonCodes, p.StageReaders, [page.Text], $"{at}.stageBasis", $"{at}.stageReasonCodes", $"{at}.stageReaders")
+                ?? PlatformCall.EventsUnfaithful(p.Events.Select(e => e.Event), text, $"{at}.events")) is { } wrong)
+                return wrong;
+        }
+        if ((page.OtherEvents ?? []).Select((e, k) => (e, k)).FirstOrDefault(x => x.e.At is { } a && !Within(a, 1)) is { e: not null } other)
+            return $"$.document.otherEvents[{N(other.k)}].at";
+        return PlatformCall.EventsUnfaithful((page.OtherEvents ?? []).Select(e => e.Event), text, "$.document.otherEvents")
+            ?? PlatformCall.ModelUnfaithful(page.Model, text, "$.document.model");
+    }
 
     private static InvalidDataException Lacks(string field) => new($"The platform's document lacks a valid {field}.");
 

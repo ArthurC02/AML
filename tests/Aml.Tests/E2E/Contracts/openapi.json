@@ -124,7 +124,7 @@
           "Cases"
         ],
         "summary": "Create a Case from the export files and run the first analysis; 201 when created, 200 when it already existed",
-        "description": "Send multipart form fields subjectRef, triggerEventId and files (案件資訊*.txt, 名單資料_<id>.txt, the customer or related-party files and any 新聞資訊_<id>.txt or 新聞資訊<n>_<id>.txt, or the same pages as HTML), or JSON {subjectRef, triggerEventId, files: {name: text}} as one batch item. pageIds (a repeated form field, or a JSON array) names received pages (POST /api/pages) to screen the subject against as well: each person on a page whose name is EXACT against the subject's becomes a hit with profileKey WEB:<pageId>-<n> (retrieval mode SOURCE_PAGE); every person is listed in the revision's pages, candidate or not. The page version used is kept with the Case's input, so a re-analysis reads the same text. A page still PENDING is PAGE_NOT_READY (409); an unknown, REFUSED or FAILED page is PAGE_UNUSABLE (400). searchList=true (a form field, or a JSON boolean) also searches the list database for the subject: every Profile holding the subject's document, or with an alias whose name key or whole-name reading equals one of the subject's names, becomes a hit (retrieval mode INDEX_SEARCH), at most 100, the rest listed as not evaluated; the candidates found and each one's Profile text are kept with the Case's input (名單搜尋.json, 名單資料_<id>.txt; the bank's file of a candidate-table row wins; a Profile or news file for a Profile outside the table is INPUT_UNREADABLE, NOT_IN_CASE_TABLE), so a re-analysis screens the same candidates. A 名單資料_<id> file whose body declares another Profile_ID is INPUT_UNREADABLE, PROFILE_ID_MISMATCH. With searchList, a list still being imported answers 503 LIST_CHANGING with Retry-After; the same request can be sent again. With Platform:Url set, a public-data platform that cannot read the attached news or answer for a named page (unreachable, past its timeout, a server error) answers 503 PLATFORM_UNAVAILABLE and writes no revision; the same request can be sent again. The Case information and subject files stay required. One Case per alert (trigger event and subject): repeating the same triggerEventId and subjectRef returns the existing Case with 200. Returns the Case summary with links to its hits and its full revision. Example: GC-03 gives result REVIEW with one hit, DJ:90000031, identityDecision PROBABLE_MATCH.",
+        "description": "Send multipart form fields subjectRef, triggerEventId and files (案件資訊*.txt, 名單資料_<id>.txt, the customer or related-party files and any 新聞資訊_<id>.txt or 新聞資訊<n>_<id>.txt, or the same pages as HTML), or JSON {subjectRef, triggerEventId, files: {name: text}} as one batch item. pageIds (a repeated form field, or a JSON array) names received pages (POST /api/pages) to screen the subject against as well: each person on a page whose name is EXACT against the subject's becomes a hit with profileKey WEB:<pageId>-<n> (retrieval mode SOURCE_PAGE); every person is listed in the revision's pages, candidate or not. The page version used is kept with the Case's input, so a re-analysis reads the same text. A page still PENDING is PAGE_NOT_READY (409); an unknown, REFUSED or FAILED page is PAGE_UNUSABLE (400). searchList=true (a form field, or a JSON boolean) also searches the list database for the subject: every Profile holding the subject's document, or with an alias whose name key or whole-name reading equals one of the subject's names, becomes a hit (retrieval mode INDEX_SEARCH), at most 100, the rest listed as not evaluated; the candidates found and each one's Profile text are kept with the Case's input (名單搜尋.json, 名單資料_<id>.txt; the bank's file of a candidate-table row wins; a Profile or news file for a Profile outside the table is INPUT_UNREADABLE, NOT_IN_CASE_TABLE), so a re-analysis screens the same candidates. A 名單資料_<id> file whose body declares another Profile_ID is INPUT_UNREADABLE, PROFILE_ID_MISMATCH. With searchList, a list still being imported answers 503 LIST_CHANGING with Retry-After; the same request can be sent again. With Platform:Url set, a public-data platform that cannot read the attached news or answer for a named page (unreachable, past its timeout, a server error) answers 503 PLATFORM_UNAVAILABLE and writes no revision; the same request can be sent again. The Case information and subject files stay required. One Case per alert (trigger event and subject): repeating the same triggerEventId and subjectRef returns the existing Case with 200; a Case whose first analysis failed has no revision yet and is still being created, so the request that writes its first revision answers 201 with Location. Returns the Case summary with links to its hits and its full revision. Example: GC-03 gives result REVIEW with one hit, DJ:90000031, identityDecision PROBABLE_MATCH.",
         "operationId": "createCase",
         "requestBody": {
           "content": {
@@ -1338,6 +1338,13 @@
               "string"
             ],
             "description": "比對權重（Fellegi-Sunter）參數集版本（Identity:FellegiSunterParameters）；此欄位加入前的 revision 為 null"
+          },
+          "scorePolicyVersion": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "說明中證據分數所用的評分規則版本（提案，未核准；只說明證據，不判定）；此欄位加入前的 revision 為 null"
           }
         }
       },
@@ -2111,6 +2118,44 @@
           "PAGE_READING"
         ]
       },
+      "ConditionScore": {
+        "required": [
+          "type",
+          "items",
+          "applied",
+          "total"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "description": "名單類型",
+            "$ref": "#/components/schemas/ListType"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScoreItem"
+            },
+            "description": "此條件的分數項目"
+          },
+          "applied": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "適用的規則註記，以代碼列出"
+          },
+          "total": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "各項分數的總和",
+            "format": "double"
+          }
+        }
+      },
       "ConditionStatus": {
         "enum": [
           "HIT",
@@ -2307,6 +2352,41 @@
               "string"
             ],
             "description": "細節代碼，見 /api/codes"
+          }
+        }
+      },
+      "EvidenceScore": {
+        "required": [
+          "note",
+          "policyVersion",
+          "approval",
+          "identity",
+          "conditions"
+        ],
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "description": "說明：分數只說明證據，判定由規則作成"
+          },
+          "policyVersion": {
+            "type": "string",
+            "description": "評分規則版本"
+          },
+          "approval": {
+            "type": "string",
+            "description": "評分規則的核准狀態：PROPOSED（提案，未核准）"
+          },
+          "identity": {
+            "description": "身分的證據分數",
+            "$ref": "#/components/schemas/IdentityScore"
+          },
+          "conditions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConditionScore"
+            },
+            "description": "每一個名單條件的分數"
           }
         }
       },
@@ -2621,6 +2701,17 @@
               "$ref": "#/components/schemas/NewsDigest"
             },
             "description": "第二則起每則附加新聞的摘要，依附加新聞順序；只有一則或沒有時省略"
+          },
+          "evidenceScore": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "證據分數：此組合全部證據的完整說明，每個證據群組與名單條件一列與其分數（評分規則提案版，未核准）；分數不判定，身分與名單條件由規則判定。此欄位加入前的 revision 為 null",
+                "$ref": "#/components/schemas/EvidenceScore"
+              }
+            ]
           }
         }
       },
@@ -2953,6 +3044,39 @@
                 "$ref": "#/components/schemas/MatchWeight"
               }
             ]
+          }
+        }
+      },
+      "IdentityScore": {
+        "required": [
+          "items",
+          "applied",
+          "total"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScoreItem"
+            },
+            "description": "此組合的每一個證據群組一列，支持、衝突與缺值都列出"
+          },
+          "applied": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "規則所做而分數未顯示的事，各以代碼列出，見 /api/codes：作成結論的規則（直接相符、比對權重）、否決、上限與暫停註記；分數不因此改變"
+          },
+          "total": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "各項分數的總和",
+            "format": "double"
           }
         }
       },
@@ -5036,6 +5160,93 @@
           }
         }
       },
+      "ScoreItem": {
+        "required": [
+          "of",
+          "points",
+          "source",
+          "reliability"
+        ],
+        "type": "object",
+        "properties": {
+          "of": {
+            "type": "string",
+            "description": "項目：身分為證據群組（DATE_OF_BIRTH …），名單條件為名單類型（PEP …），網頁人物為法律階段（INDICTED …）"
+          },
+          "code": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "此項的代碼，見 /api/codes；提案表不給分的項目（前提條件、缺值、否決本身的群組）為 null"
+          },
+          "points": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "分數，已乘來源可信度；不給分為 0",
+            "format": "double"
+          },
+          "source": {
+            "description": "值的來源種類：OFFICIAL_LIST、COURT_JUDGMENT、PRESS_RELEASE、ALLOWLISTED_NEWS",
+            "$ref": "#/components/schemas/SourceKind"
+          },
+          "reliability": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "來源可信度（提案表），分數已乘上",
+            "format": "double"
+          },
+          "status": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "比對狀態；名單條件項為 null",
+                "$ref": "#/components/schemas/ComparisonStatus"
+              }
+            ]
+          },
+          "level": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "支持強度；名單條件項為 null",
+                "$ref": "#/components/schemas/Strength"
+              }
+            ]
+          },
+          "direction": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "方向：前提、支持、衝突或中性；名單條件項為 null",
+                "$ref": "#/components/schemas/Direction"
+              }
+            ]
+          },
+          "sources": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "此項所依據的文件（與說明來源 sources 的 id 相同），證據帶有時才有"
+          }
+        }
+      },
       "ScreeningAssessment": {
         "enum": [
           "NOT_APPLICABLE",
@@ -5161,6 +5372,14 @@
             "description": "各讀取者讀出的法律階段：規則與每個設定的法律階段模型（回答缺值者無階段）；未設定模型時省略"
           }
         }
+      },
+      "SourceKind": {
+        "enum": [
+          "OFFICIAL_LIST",
+          "COURT_JUDGMENT",
+          "PRESS_RELEASE",
+          "ALLOWLISTED_NEWS"
+        ]
       },
       "SourceProfile": {
         "required": [

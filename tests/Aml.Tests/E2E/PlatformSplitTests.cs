@@ -339,6 +339,58 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Null(item["analysisRevision"]);
     }
 
+    /// <summary>Answers 503 to the first call, then passes each call to <paramref name="inner"/>: the platform back up.</summary>
+    private sealed class DownOnce(HttpMessageHandler inner) : DelegatingHandler(inner)
+    {
+        public int Calls;
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Interlocked.Increment(ref Calls) == 1 ? Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)) : base.SendAsync(request, cancellationToken);
+    }
+
+    // A first analysis the platform failed left the Case without a revision, still being created: the same request sent
+    // again creates it (201 with Location), and the one after that finds it (200).
+    [Fact]
+    public async Task The_same_request_after_the_platform_failed_the_first_analysis_creates_the_Case()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var platform = new PlatformHost();
+        var flaky = new DownOnce(platform.Server.CreateHandler());
+        await using var split = Split(flaky);
+        using var client = split.CreateClient();
+
+        using var failed = await Post(client, "s-retry", ct);
+        using var created = await Post(client, "s-retry", ct);
+        using var found = await Post(client, "s-retry", ct);
+
+        Assert.Equal((HttpStatusCode.ServiceUnavailable, HttpStatusCode.Created, HttpStatusCode.OK), (failed.StatusCode, created.StatusCode, found.StatusCode));
+        var id = await CreatedId(created, ct);
+        Assert.Equal(($"/api/cases/{id}", (Uri?)null), (created.Headers.Location?.OriginalString, found.Headers.Location));
+        var stored = Assert.Single(await split.Services.GetRequiredService<ICaseStore>().SearchAsync("s-retry", "evt-split", null, 10, ct));
+        Assert.Equal((id, 1), (stored.CaseId, stored.CurrentRevision));
+    }
+
+    // The batch job alike: its first attempt fails on the platform and leaves the Case without a revision; the retry writes
+    // the first revision of that same Case.
+    [Fact]
+    public async Task A_batch_item_the_platform_failed_once_is_retried_into_one_Case_with_its_first_revision()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var platform = new PlatformHost();
+        var flaky = new DownOnce(platform.Server.CreateHandler());
+        await using var split = Split(flaky, ("Batch:MaxAttempts", "2"), ("Batch:RetryDelay", "00:00:00"));
+        using var client = split.CreateClient();
+
+        using var submitted = await client.PostAsJsonAsync("/api/batches", new[] { new { subjectRef = "s-batch-retry", triggerEventId = "evt-split", files = Case.Files } }, ct);
+        var batchId = (string)JsonNode.Parse(await submitted.Content.ReadAsStringAsync(ct))!["batchId"]!;
+        var item = await Wait.UntilAsync(async () => JsonNode.Parse(await client.GetStringAsync($"/api/batches/{batchId}?view=full", ct))!["items"]![0]!,
+            i => (string?)i["status"] is "SUCCEEDED" or "DEAD_LETTER", "the batch item to finish", ct);
+
+        Assert.Equal(("SUCCEEDED", 2, 1), ((string?)item["status"], (int)item["attemptCount"]!, (int?)item["analysisRevision"]));
+        var stored = Assert.Single(await split.Services.GetRequiredService<ICaseStore>().SearchAsync("s-batch-retry", "evt-split", null, 10, ct));
+        Assert.Equal(((string?)item["caseId"], 1), (stored.CaseId, stored.CurrentRevision));
+    }
+
     private static readonly DateTimeOffset T0 = new(2026, 12, 5, 0, 0, 0, TimeSpan.Zero);
 
     // The bank host's own tables a received page would be written to in the one-application mode.

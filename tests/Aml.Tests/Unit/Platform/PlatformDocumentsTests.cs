@@ -3,6 +3,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
 using Aml.Core.Pages;
+using Aml.Core.PublicText;
 using Aml.Core.Screening;
 using Aml.Core.Screening.Stage;
 using Aml.Core.Shared;
@@ -53,7 +54,7 @@ public class PlatformDocumentsTests
         new(new HttpClient(platform) { BaseAddress = new Uri("http://platform.test/") }, TimeSpan.FromSeconds(120), new ManualTimeProvider(T0), observe);
 
     [Fact]
-    public async Task ReadUrl_posts_only_the_url_and_a_traceparent_and_a_202_is_the_page_queued_without_the_job()
+    public async Task ReadUrl_posts_only_the_url_without_trace_context_and_a_202_is_the_page_queued_without_the_job()
     {
         var ct = TestContext.Current.CancellationToken;
         var platform = Platform.Replying(HttpStatusCode.Accepted, Answer(PendingPage));
@@ -68,7 +69,7 @@ public class PlatformDocumentsTests
         var (request, body) = Assert.Single(platform.Sent);
         Assert.Equal((HttpMethod.Post, "http://platform.test/v1/documents"), (request.Method, request.RequestUri!.AbsoluteUri));
         Assert.Equal($$"""{"url":"{{Url}}"}""", body);
-        Assert.Equal(["Accept", "traceparent"], request.Headers.Select(h => h.Key).Order(StringComparer.Ordinal));
+        Assert.Equal(["Accept"], request.Headers.Select(h => h.Key));
         Assert.Equal(["Content-Type"], request.Content!.Headers.Where(h => h.Key != "Content-Length").Select(h => h.Key));
         Assert.True(queued);
         Assert.Equal((PageId, Url, PageStatus.Pending, T0, (string?)null, (string?)null), (page.PageId, page.Url, page.Status, page.RequestedAt, page.JobId, page.BatchId));
@@ -196,17 +197,17 @@ public class PlatformDocumentsTests
     // The value checked is the value used: a property repeated refuses the answer, and so does a key in another casing (a
     // property the wire type does not have), so neither can be read silently.
     [Theory]
-    [InlineData("\"readBy\":\"RULE_READ\",\"readBy\":\"MODEL_READ\"")]
-    [InlineData("\"readBy\":\"RULE_READ\",\"ReadBy\":\"MODEL_READ\"")]
-    [InlineData("\"ReadBy\":\"MODEL_READ\",\"readBy\":\"RULE_READ\"")]
-    public async Task A_property_repeated_or_in_another_casing_refuses_the_answer(string pair)
+    [InlineData("\"readBy\":\"RULE_READ\",\"readBy\":\"MODEL_READ\"", "$.document.persons[0].readBy")]
+    [InlineData("\"readBy\":\"RULE_READ\",\"ReadBy\":\"MODEL_READ\"", "$.document.persons[0].readBy")]
+    [InlineData("\"ReadBy\":\"MODEL_READ\",\"readBy\":\"RULE_READ\"", "$.document.persons[0].ReadBy")]
+    public async Task A_property_repeated_or_in_another_casing_refuses_the_answer(string pair, string at)
     {
         var json = Answer(ReadPage()).Replace("\"readBy\":\"RULE_READ\"", pair, StringComparison.Ordinal);
         var client = Client(Platform.Replying(HttpStatusCode.OK, json));
 
         var e = await Assert.ThrowsAsync<InvalidDataException>(() => client.GetAsync(PageId, TestContext.Current.CancellationToken));
 
-        Assert.Contains("is not the document JSON", e.Message, StringComparison.Ordinal);
+        Assert.Equal($"The platform's document lacks a valid {at}.", e.Message);
     }
 
     [Theory]
@@ -233,6 +234,115 @@ public class PlatformDocumentsTests
         var page = await Client(Platform.Replying(HttpStatusCode.OK, Answer(document.ToJsonString()))).GetAsync(PageId, TestContext.Current.CancellationToken);
 
         Assert.Equal(((PartialDate?)null, (PublicationSource?)PublicationSource.Missing), (page!.PublishedOn, page.PublishedOnSource));
+    }
+
+    private const string RichText = "被告張文華（男，45歲）涉嫌詐欺，遭起訴。";
+
+    /// <summary>A READ page with every nested member a reading gives: a person with an identifier, stage readers with a quote,
+    /// an event, and the news models' readout; as the platform stores it (CaseJson).</summary>
+    private static JsonObject RichPage()
+    {
+        var indictment = new NewsEvent(NewsEventType.Indictment, NewsCertainty.Stated, NewsSource.Media, "張文華", NewsMatch.OtherPerson, null, null, null, ["詐欺"], [],
+            null, null, null, false, "遭起訴。");
+        var person = new PagePerson($"WEB:{PageId}-1", "張文華", ["張文華"], ["被告"], NewsParty.Suspect, [new PageMention(2, 3)],
+            [new PageIdentifier(NewsIdentifierKind.Gender, "男", null, 6)], 45, [], Gender.Male, LegalStage.Indicted, "STAGE_KEYWORD",
+            [new StageReaderResult(StageReaderNames.Rules, LegalStage.Indicted, "STAGE_KEYWORD"), new StageReaderResult(StageReaderNames.LanguageModel, LegalStage.Indicted, Quote: "遭起訴", QuoteInText: true)],
+            [], [new PageEvent(indictment, 17)], PersonReadBy.RuleRead);
+        var model = new NewsModelReadout("v1", [new NewsModelEntity("張文華", [], false, NewsParty.Suspect, true, 1, [new NewsModelEvent(NewsEventType.Indictment, NewsCertainty.Stated, 0.9, "遭起訴。")], [])]);
+        var page = new PageRecord(PageId, Url, PageStatus.Read, T0, "j-1", "b-1", null, Url, "text/html", "詐欺案", T0, Hash, RichText, [person], [], model,
+            new PartialDate(2026, 12, 4), PublicationSource.Metadata);
+        return JsonNode.Parse(System.Text.Json.JsonSerializer.Serialize(page, Aml.Core.Cases.CaseJson.Options))!.AsObject();
+    }
+
+    private static Task<PageRecord?> GetRich(JsonObject document) =>
+        Client(Platform.Replying(HttpStatusCode.OK, Answer(document.ToJsonString()))).GetAsync(PageId, TestContext.Current.CancellationToken);
+
+    [Fact]
+    public async Task A_rich_read_page_maps_and_each_person_s_key_is_the_bank_s_own()
+    {
+        var document = RichPage();
+        document["persons"]![0]!["profileKey"] = "DJ:99999";
+
+        var page = await GetRich(document);
+
+        var person = Assert.Single(page!.Persons!);
+        Assert.Equal(($"WEB:{PageId}-1", "遭起訴", 2, "v1"), (person.ProfileKey, person.StageReaders![1].Quote, person.Mentions[0].At, page.Model!.Version));
+    }
+
+    // Two persons the platform gives one key, or keys out of order: the bank numbers them itself, in the page's order.
+    [Fact]
+    public async Task Two_persons_under_one_wire_key_take_their_own_keys_in_page_order()
+    {
+        var document = RichPage();
+        var second = document["persons"]![0]!.DeepClone();
+        document["persons"]!.AsArray().Add(second);
+
+        var page = await GetRich(document);
+
+        Assert.Equal([$"WEB:{PageId}-1", $"WEB:{PageId}-2"], page!.Persons!.Select(p => p.ProfileKey));
+    }
+
+    /// <param name="member">A path into the document, '/' between steps.</param>
+    /// <param name="value">The member's new JSON value; null: the member left out; "{over}": a text one character over what readText reads.</param>
+    /// <param name="at">The path the refusal names.</param>
+    [Theory]
+    // A nested member the contract makes mandatory, which would read as a default.
+    [InlineData("persons/0/stageReaders/0/reader", null, "$.document.persons[0].stageReaders[0].reader")]
+    [InlineData("persons/0/identifiers/0/kind", null, "$.document.persons[0].identifiers[0].kind")]
+    [InlineData("persons/0/mentions/0/at", null, "$.document.persons[0].mentions[0].at")]
+    [InlineData("persons/0/mentions/0/length", null, "$.document.persons[0].mentions[0].length")]
+    [InlineData("persons/0/events/0/event", null, "$.document.persons[0].events[0].event")]
+    [InlineData("persons/0/events/0/event/type", null, "$.document.persons[0].events[0].event.type")]
+    [InlineData("persons/0/events/0/event/final", null, "$.document.persons[0].events[0].event.final")]
+    [InlineData("persons/0/events/0/event/quote", null, "$.document.persons[0].events[0].event.quote")]
+    [InlineData("model/version", null, "$.document.model.version")]
+    [InlineData("model/entities/0/organisation", null, "$.document.model.entities[0].organisation")]
+    [InlineData("model/entities/0/events/0/probability", null, "$.document.model.entities[0].events[0].probability")]
+    // A publication date readText would refuse, or one after the fetch.
+    [InlineData("publishedOn", """{"year":1985}""", "publishedOn")]
+    [InlineData("publishedOn", """{"year":1900,"month":1,"day":1}""", "publishedOn")]
+    [InlineData("publishedOn", """{"year":2026,"month":12,"day":7}""", "publishedOn")]
+    // A text readText would refuse.
+    [InlineData("text", "{over}", "$.document.text")]
+    // Names, forms and mentions not written in the text.
+    [InlineData("persons/0/forms", """[" "]""", "$.document.persons[0].forms[0]")]
+    [InlineData("persons/0/forms", """["王大明"]""", "$.document.persons[0].forms[0]")]
+    [InlineData("persons/0/name", "\"王大明\"", "$.document.persons[0].name")]
+    [InlineData("persons/0/name", "\" \"", "$.document.persons[0].name")]
+    [InlineData("persons/0/mentions/0/at", "-1", "$.document.persons[0].mentions[0]")]
+    [InlineData("persons/0/mentions/0/at", "30", "$.document.persons[0].mentions[0]")]
+    [InlineData("persons/0/mentions/0/at", "3", "$.document.persons[0].mentions[0]")]
+    [InlineData("persons/0/mentions/0/length", "0", "$.document.persons[0].mentions[0]")]
+    [InlineData("persons/0/identifiers/0/at", "99", "$.document.persons[0].identifiers[0].at")]
+    [InlineData("persons/0/identifiers/0/at", "7", "$.document.persons[0].identifiers[0].at")]
+    [InlineData("persons/0/events/0/at", "999", "$.document.persons[0].events[0].at")]
+    // Quotes not in the text.
+    [InlineData("persons/0/stageReaders/1/quote", "\"遭判刑\"", "$.document.persons[0].stageReaders[1].quote")]
+    [InlineData("persons/0/events/0/event/quote", "\"遭判刑。\"", "$.document.persons[0].events[0].quote")]
+    [InlineData("persons/0/events/0/event/actor", "\"王大明\"", "$.document.persons[0].events[0].actor")]
+    [InlineData("model/entities/0/name", "\"王大明\"", "$.document.model.entities[0].name")]
+    [InlineData("model/entities/0/events/0/quote", "\"遭判刑。\"", "$.document.model.entities[0].events[0].quote")]
+    // Values outside their known sets.
+    [InlineData("persons/0/stageReaders/0/reader", "\"oracle\"", "$.document.persons[0].stageReaders[0].reader")]
+    [InlineData("persons/0/stageReaders/1/item", "2", "$.document.persons[0].stageReaders[1].item")]
+    [InlineData("persons/0/stageReaders/0/basis", "\"MADE_UP\"", "$.document.persons[0].stageReaders[0].basis")]
+    [InlineData("persons/0/stageReaders/1/pattern", "\"STAGE_KEYWORD\"", "$.document.persons[0].stageReaders[1].pattern")]
+    [InlineData("persons/0/stageReaders/1/outcome", "\"MADE_UP\"", "$.document.persons[0].stageReaders[1].outcome")]
+    [InlineData("persons/0/stageBasis", "\"MADE_UP\"", "$.document.persons[0].stageBasis")]
+    [InlineData("persons/0/stageReasonCodes", """[""]""", "$.document.persons[0].stageReasonCodes[0]")]
+    [InlineData("persons/0/stageReasonCodes", """["PAGE_STAGE_NOT_READ"]""", "$.document.persons[0].stageReasonCodes[0]")]
+    [InlineData("persons/0/party", "\"BYSTANDER\"", "$.document.persons[0].party")]
+    public async Task A_read_page_its_reading_cannot_have_given_refuses_the_answer(string member, string? value, string at)
+    {
+        var document = RichPage();
+        var steps = member.Split('/');
+        var parent = steps[..^1].Aggregate((JsonNode)document, (node, step) => int.TryParse(step, out var i) ? node[i]! : node[step]!).AsObject();
+        parent.Remove(steps[^1]);
+        if (value is not null) parent[steps[^1]] = value == "{over}" ? new string('字', ReadTextItem.MaxTextLength + 1) : JsonNode.Parse(value);
+
+        var e = await Assert.ThrowsAsync<InvalidDataException>(() => GetRich(document));
+
+        Assert.Contains(at, e.Message, StringComparison.Ordinal);
     }
 
     /// <summary>Holds every answer until the clock has passed it by <paramref name="delay"/>.</summary>

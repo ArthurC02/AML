@@ -5,7 +5,6 @@ using Aml.Core.Cases;
 using Aml.Core.Identity;
 using Aml.Core.Pages;
 using Aml.Core.PublicText;
-using Aml.Core.Scoring;
 using Aml.Core.Screening;
 using Aml.Core.Shared;
 using Aml.Infra.Models;
@@ -97,9 +96,6 @@ public class SyntheticPageCaseTests
                     var ageIf = IdentityDecisionPolicy.Decide(input.Subject, asField, PageCandidates.News(record, read));
                     Count($"what-if stated age as a birth-year field: {who} {EnumCodes.Code(hit.Identity.Decision)} → {EnumCodes.Code(ageIf.Decision)}, DOB {EnumCodes.Code(ageIf.Evidence[EvidenceGroup.DateOfBirth].Direction)}");
                 }
-                // Measurement only: the scoring rule with the page's kind (a received news page, the news factor) for its values.
-                var band = ScoringRule.Identity(hit.Identity, entityRecord: false, record: SourceKind.AllowlistedNews, text: SourceKind.AllowlistedNews).Band;
-                Count($"score band: {who} {EnumCodes.Code(band)}");
 
                 var result = hit.PairResult;
                 if (result == ScreeningAssessment.Review)
@@ -184,12 +180,6 @@ public class SyntheticPageCaseTests
             ["what-if stated age as a birth-year field: another person NO_MATCH → NO_MATCH, DOB CONFLICT"] = 6,
             ["what-if stated age as a birth-year field: another person REVIEW → REVIEW, DOB SUPPORT"] = 8,
             ["what-if stated age as a birth-year field: customer REVIEW → REVIEW, DOB SUPPORT"] = 5,
-            // The score band (measurement only, values at the news factor 0.6): the page conflict is the veto (10 NO_MATCH);
-            // nothing else decides: +9 at most, prerequisites not all EXACT.
-            ["score band: customer REVIEW"] = 32,
-            ["score band: customer not a suspect REVIEW"] = 8,
-            ["score band: another person NO_MATCH"] = 10,
-            ["score band: another person REVIEW"] = 15,
         };
         if (notRead > 0) expected["another person: excluded (not read)"] = notRead;
         return expected;

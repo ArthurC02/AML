@@ -5,8 +5,15 @@ metadata:
   name: aml-bank
 data:
   Platform__Url: https://platform.example.invalid                              # to be filled: the platform's URL (deploy/cloud output platform_url)
-  Platform__TimeoutSeconds: "120"                                               # the default, Batch:Timeout
+  # Below Batch:Timeout (120 s, the default kept here), so a platform that hangs inside a batch job ends the attempt as
+  # PLATFORM_UNAVAILABLE, which the alert counts, rather than TIMEOUT, as long as the call starts within the job's first 20 s;
+  # above the platform's StageModels:LlmBudgetSeconds (90), so a slow model stays a missing answer, not an unavailable
+  # platform (docs/feature/pipeline-api-and-batch.md#platform-settings). To be measured.
+  Platform__TimeoutSeconds: "100"
   Database__ConnectionString: Data Source=/data/aml.db
+  # Plain OTLP/gRPC inside the cluster, no TLS: the spans carry Case ids (url.path, aml.case_id;
+  # docs/feature/platform-contract.md#what-does-not-cross), readable on the path to the collector and by the collector,
+  # which decides where they go next.
   OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector.observability.svc:4317    # to be filled: the cluster's collector
 ---
 # The Case database. SQLite is one file on this volume: one replica, never two.
@@ -77,13 +84,18 @@ spec:
               cpu: 500m
               memory: 1Gi
             limits:
-              memory: 2Gi
+              memory: 2304Mi      # 2Gi for the process, plus the in-memory /tmp below, which counts against it
       volumes:
         - name: data
           persistentVolumeClaim:
             claimName: aml-bank-data
+        # In memory, as deploy/compose.yaml's tmpfs: an upload file over 5 MB is buffered here until it is refused
+        # (src/Aml.Api/Program.cs), and it is customer data, never to touch the node's disk. One request is at most
+        # Api:MaxRequestBytes (100 MB by default); 256Mi holds two such at once. Past it the write fails, not the node.
         - name: tmp
-          emptyDir: {}
+          emptyDir:
+            medium: Memory
+            sizeLimit: 256Mi
 ---
 apiVersion: v1
 kind: Service

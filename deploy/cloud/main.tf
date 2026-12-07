@@ -67,6 +67,51 @@ resource "google_compute_router_nat" "platform" {
   }
 }
 
+# ---- Egress firewall: the platform reaches web servers on the internet, nothing else ----
+# The page fetcher's own SSRF guard (src/Aml.Infra/Web/UrlGuard.cs, every hop) is the first line; these rules are the second,
+# for a defect or a bypass of it. A received URL on any port but 80 or 443 cannot be fetched. Google always lets an instance
+# reach its metadata server (169.254.169.254, which also answers DNS), whatever these rules say. Revisit the private ranges
+# when the bank's network is joined to this one: the bank's addresses must stay denied.
+
+# RFC 1918 and link-local.
+resource "google_compute_firewall" "deny_private_egress" {
+  name               = "aml-platform-deny-private-egress"
+  network            = google_compute_network.platform.id
+  direction          = "EGRESS"
+  priority           = 900
+  destination_ranges = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16"]
+
+  deny {
+    protocol = "all"
+  }
+}
+
+resource "google_compute_firewall" "allow_web_egress" {
+  name               = "aml-platform-allow-web-egress"
+  network            = google_compute_network.platform.id
+  direction          = "EGRESS"
+  priority           = 1000
+  destination_ranges = ["0.0.0.0/0"]
+
+  allow {
+    protocol = "tcp"
+    ports    = ["80", "443"]
+  }
+}
+
+# Everything else; ranked above only the network's implied allow-all egress (65535).
+resource "google_compute_firewall" "deny_other_egress" {
+  name               = "aml-platform-deny-other-egress"
+  network            = google_compute_network.platform.id
+  direction          = "EGRESS"
+  priority           = 65534
+  destination_ranges = ["0.0.0.0/0"]
+
+  deny {
+    protocol = "all"
+  }
+}
+
 # ---- The platform service ----
 
 # The platform keeps the received pages and their FETCH_PAGE jobs in a SQLite file under /data today. Cloud Run's file system
@@ -77,9 +122,15 @@ resource "google_compute_router_nat" "platform" {
 #
 # Cloud Run has no read-only root file system setting, unlike deploy/compose.yaml: the image's unprivileged user and its
 # own /data directory are the assumptions kept; nothing else is written.
+#
+# Billed once applied, with no traffic: this always-on instance, the Cloud NAT gateway and the reserved address (and the
+# bank cannot call the service yet, see the invoker below).
 resource "google_cloud_run_v2_service" "platform" {
   name     = "aml-platform"
   location = local.region
+
+  # Stated, not left to the provider's default. To remove the service: set false, apply, then destroy.
+  deletion_protection = true
 
   # Internal only: reachable from the VPC and from networks joined to it (the bank over Cloud Interconnect or VPN, through a
   # Private Service Connect endpoint), never from the internet. The bank's connection is not chosen and not built here; if it
@@ -118,6 +169,18 @@ resource "google_cloud_run_v2_service" "platform" {
         }
         cpu_idle = false
       }
+
+      # /health checks the platform's database (one query). Thresholds are the provider's defaults, to be measured.
+      startup_probe {
+        http_get {
+          path = "/health"
+        }
+      }
+      liveness_probe {
+        http_get {
+          path = "/health"
+        }
+      }
       # No env: deploy/compose.yaml gives the platform none; its database path is the image's (deploy/Dockerfile).
     }
   }
@@ -138,24 +201,28 @@ resource "google_cloud_run_v2_service_iam_member" "bank_invoker" {
 # The code does not write either yet: they are the stores the contract designs.
 
 # No lifecycle rule: how long public data is kept is the user's open decision (docs/plan/open-questions.md#external-sources).
+# No versioning and no soft delete: a withdrawn text (a takedown) must be gone when its object is deleted, not kept as a
+# noncurrent version or for the service's default 7-day soft-delete window.
 resource "google_storage_bucket" "documents" {
   name                        = "${var.project_id}-aml-documents"
-  location                    = "ASIA-EAST1"
+  location                    = upper(local.region)
   uniform_bucket_level_access = true
   public_access_prevention    = "enforced"
 
   versioning {
-    enabled = true
+    enabled = false
+  }
+
+  soft_delete_policy {
+    retention_duration_seconds = 0
   }
 
   depends_on = [google_project_service.apis]
 }
 
-resource "google_storage_bucket_iam_member" "platform_documents" {
-  bucket = google_storage_bucket.documents.name
-  role   = "roles/storage.objectUser"
-  member = google_service_account.platform.member
-}
+# No access is granted to the bucket or the dataset yet: no code writes either. When the code that writes exists, the
+# platform gets object rights on the bucket, and on the dataset table-level append rights plus roles/bigquery.jobUser on
+# the project, not dataset-level roles/bigquery.dataEditor (which could drop the append-only tables and runs no query).
 
 resource "google_bigquery_dataset" "facts" {
   dataset_id = "aml_public"
@@ -163,22 +230,18 @@ resource "google_bigquery_dataset" "facts" {
   depends_on = [google_project_service.apis]
 }
 
-resource "google_bigquery_dataset_iam_member" "platform_facts" {
-  dataset_id = google_bigquery_dataset.facts.dataset_id
-  role       = "roles/bigquery.dataEditor"
-  member     = google_service_account.platform.member
-}
-
 # The six tables of docs/feature/platform-contract.md#the-fact-store-bigquery: the same columns in the same order, with the
 # types, modes, partitioning and clustering the contract states; what each column holds is said there, not here. No
 # default value and no policy tag: whether the name and stated-value columns get one is open in the contract. Not yet
-# columns, as the contract says: extraction.status and the status of person.stage_readers (no field holds them).
+# columns, as the contract says: extraction.status and the status of person.stage_readers (no field holds them). A query of
+# a partitioned table must name the days it reads (require_partition_filter), so none scans a whole table by accident.
 
 resource "google_bigquery_table" "document" {
-  dataset_id          = google_bigquery_dataset.facts.dataset_id
-  table_id            = "document"
-  deletion_protection = true
-  clustering          = ["document_key"]
+  dataset_id               = google_bigquery_dataset.facts.dataset_id
+  table_id                 = "document"
+  deletion_protection      = true
+  clustering               = ["document_key"]
+  require_partition_filter = true
 
   time_partitioning {
     type  = "DAY"
@@ -204,10 +267,11 @@ resource "google_bigquery_table" "document" {
 }
 
 resource "google_bigquery_table" "extraction" {
-  dataset_id          = google_bigquery_dataset.facts.dataset_id
-  table_id            = "extraction"
-  deletion_protection = true
-  clustering          = ["document_key"]
+  dataset_id               = google_bigquery_dataset.facts.dataset_id
+  table_id                 = "extraction"
+  deletion_protection      = true
+  clustering               = ["document_key"]
+  require_partition_filter = true
 
   time_partitioning {
     type  = "DAY"
@@ -237,10 +301,11 @@ resource "google_bigquery_table" "extraction" {
 }
 
 resource "google_bigquery_table" "person" {
-  dataset_id          = google_bigquery_dataset.facts.dataset_id
-  table_id            = "person"
-  deletion_protection = true
-  clustering          = ["document_key"]
+  dataset_id               = google_bigquery_dataset.facts.dataset_id
+  table_id                 = "person"
+  deletion_protection      = true
+  clustering               = ["document_key"]
+  require_partition_filter = true
 
   time_partitioning {
     type  = "DAY"
@@ -308,10 +373,11 @@ resource "google_bigquery_table" "person" {
 }
 
 resource "google_bigquery_table" "event" {
-  dataset_id          = google_bigquery_dataset.facts.dataset_id
-  table_id            = "event"
-  deletion_protection = true
-  clustering          = ["document_key"]
+  dataset_id               = google_bigquery_dataset.facts.dataset_id
+  table_id                 = "event"
+  deletion_protection      = true
+  clustering               = ["document_key"]
+  require_partition_filter = true
 
   time_partitioning {
     type  = "DAY"

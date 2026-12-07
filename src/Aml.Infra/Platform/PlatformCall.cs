@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
@@ -6,6 +5,8 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Aml.Core.Cases;
+using Aml.Core.Normalization;
+using Aml.Core.PublicText;
 using Aml.Core.Screening;
 using Aml.Core.Screening.Stage;
 
@@ -13,7 +14,8 @@ namespace Aml.Infra.Platform;
 
 /// <summary>
 /// One call of the bank side's clients to the platform (platform-contract.md), whichever the operation: the request with
-/// <c>Accept</c>, <c>traceparent</c> from the current activity and nothing else; one overall timeout; the answer's status
+/// <c>Accept</c> and nothing else, no trace context (a trace id shared by a Case's calls would tie them together on the
+/// platform, which starts its own trace); one overall timeout; the answer's status
 /// mapped to unavailability or refusal; the answer read as JSON; and the checks every answer shares.
 /// </summary>
 internal static class PlatformCall
@@ -170,14 +172,88 @@ internal static class PlatformCall
         return null;
     }
 
+    private static string N(int i) => i.ToString(CultureInfo.InvariantCulture);
+
+    private static readonly HashSet<string> ReaderNames = [StageReaderNames.Rules, StageReaderNames.Classifier, StageReaderNames.LanguageModel, StageReaderNames.SecondLook];
+
+    /// <summary>A code of <paramref name="kind"/> in the catalog (GET /api/codes), or none.</summary>
+    private static bool Known(string? code, string kind) => code is null || (Aml.Core.Codes.CodeCatalog.All.TryGetValue(code, out var entry) && entry.Kind == kind);
+
+    /// <summary>
+    /// The path of the first value of a stage reading made on the platform that it cannot have given for these texts
+    /// (each in the form sent; the readers read them in their reading fold): a basis that is not a LEGAL_STAGE_BASIS code; a
+    /// reason code the stage reading never gives (<see cref="NewsStages.ReasonCodes"/>); a reader of another name; an item
+    /// number outside the texts; a reader's basis, pattern or
+    /// outcome that is not its catalog kind's; a quote marked as found in the text (<see cref="StageReaderResult.QuoteInText"/>)
+    /// that is not (<see cref="NewsStages.QuoteFound"/>). Null when there is none.
+    /// </summary>
+    public static string? StageUnfaithful(string? basis, IReadOnlyList<string> codes, IReadOnlyList<StageReaderResult>? readers, IReadOnlyList<string> texts,
+        string basisPath, string codesPath, string readersPath)
+    {
+        if (!Known(basis, "LEGAL_STAGE_BASIS")) return basisPath;
+        for (var k = 0; k < codes.Count; k++)
+            if (!NewsStages.ReasonCodes.Contains(codes[k])) return $"{codesPath}[{N(k)}]";
+        for (var k = 0; k < (readers?.Count ?? 0); k++)
+        {
+            var r = readers![k];
+            var at = $"{readersPath}[{N(k)}]";
+            if (!ReaderNames.Contains(r.Reader)) return $"{at}.reader";
+            if (r.Item is < 1 || r.Item > texts.Count) return $"{at}.item";
+            if (!Known(r.Basis, "LEGAL_STAGE_BASIS")) return $"{at}.basis";
+            if (!Known(r.Pattern, "STAGE_SECOND_LOOK_PATTERN")) return $"{at}.pattern";
+            if (!Known(r.Outcome, "STAGE_SECOND_LOOK_OUTCOME")) return $"{at}.outcome";
+            // The item's text; without an item number (one text, as the reading gives it), any of the texts.
+            if (r.QuoteInText == true && (r.Quote is not { } quote || !(r.Item is { } item ? [texts[item - 1]] : texts).Any(t => NewsStages.QuoteFound(quote, t))))
+                return $"{at}.quote";
+        }
+        return null;
+    }
+
+    /// <summary>The path of the first event whose quote is not a span of <paramref name="text"/> (already in its reading
+    /// fold; a rule's quote cut at its limit ends with an ellipsis) or whose actor is not written in it; null when none.</summary>
+    public static string? EventsUnfaithful(IEnumerable<NewsEvent> events, string text, string path)
+    {
+        foreach (var (e, i) in events.Select((x, i) => (x, i)))
+        {
+            if (!InText(e.Quote, text)) return $"{path}[{N(i)}].quote";
+            if (e.Actor is { } actor && !Written(actor, text)) return $"{path}[{N(i)}].actor";
+        }
+        return null;
+    }
+
+    /// <summary>The path of the first value of a news models' readout that it cannot have read from <paramref name="text"/>
+    /// (in its reading fold): an entity's name or other form not written in it (an entity named by the merged masked form of
+    /// its forms stands for one of them), a mention count below one, an event quote not a span of it, a probability outside
+    /// [0, 1]. Null when there is none.</summary>
+    public static string? ModelUnfaithful(NewsModelReadout? model, string text, string path)
+    {
+        foreach (var (entity, e) in (model?.Entities ?? []).Select((x, i) => (x, i)))
+        {
+            var at = $"{path}.entities[{N(e)}]";
+            if (!Written(entity.Name, text) && !entity.OtherForms.Any(f => Written(f, text) && CjkText.MaskedForm(f) == entity.Name)) return $"{at}.name";
+            if (entity.OtherForms.Select((f, k) => (f, k)).FirstOrDefault(x => !Written(x.f, text)) is { f: not null } form) return $"{at}.otherForms[{N(form.k)}]";
+            if (entity.Mentions < 1) return $"{at}.mentions";
+            foreach (var (v, k) in entity.Events.Select((x, k) => (x, k)))
+            {
+                if (!InText(v.Quote, text)) return $"{at}.events[{N(k)}].quote";
+                if (v.Probability is < 0 or > 1 || double.IsNaN(v.Probability)) return $"{at}.events[{N(k)}].probability";
+            }
+        }
+        return null;
+    }
+
+    public static bool InText(string quote, string text) =>
+        quote.Length > 0 && (text.Contains(quote, StringComparison.Ordinal) || (quote.Length > 1 && quote[^1] == '…' && text.Contains(quote[..^1], StringComparison.Ordinal)));
+
+    /// <summary>A name written in the text (a Profile name is matched ignoring case, as the digest matches it).</summary>
+    public static bool Written(string name, string text) => name.Length > 0 && text.Contains(name, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>A request to <paramref name="path"/> under the platform's root, with <paramref name="json"/> as its body when given.</summary>
     public static HttpRequestMessage Request(HttpMethod method, string path, string? json = null)
     {
         var message = new HttpRequestMessage(method, path);
         if (json is not null) message.Content = new StringContent(json, Encoding.UTF8, "application/json");
         message.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-        if (Activity.Current is { IdFormat: ActivityIdFormat.W3C, Id: { } traceParent })
-            message.Headers.TryAddWithoutValidation("traceparent", traceParent);
         return message;
     }
 

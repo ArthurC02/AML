@@ -433,7 +433,7 @@ public class IdentityEvidenceTests
         var r = IdentityDecisionPolicy.Decide(s, p);
         Assert.Equal((IdentityDecision.ProbableMatch, (int?)Stage3Rows.UniqueIdentifier), (r.Decision, r.Stage3Row));
         var score = ScoringRule.Identity(r, entityRecord: false);
-        Assert.Equal((60m, IdentityBand.Review), (score.Total, score.Band));
+        Assert.Equal(60m, score.Total);
         Assert.Equal([ScoringRule.CappedDobCalendarYearPattern], score.Applied);
     }
 

@@ -7,10 +7,9 @@ using Aml.Platform;
 using Aml.Services;
 
 var builder = WebApplication.CreateBuilder(args);
-// The request size limit (Api:MaxRequestBytes), the hosting log filter, the OpenAPI document, problems and telemetry, as the
-// bank host; but no problem or span gives a caller's path or query, and no framework log line writes them.
+// The request size limit (Api:MaxRequestBytes), the framework log filter (RequestLineLogging), the OpenAPI document, problems
+// and telemetry, as the bank host; but no problem or span gives a caller's path either.
 builder.AddHostDefaults("aml-platform", echoRequestPath: false);
-RequestLineLogging.Silence(builder.Logging);
 builder.Services.AddSingleton(TimeProvider.System);
 // The stage models from the same StageModels:* settings as the bank host's one-application mode; their language-model
 // budget is checked against Batch:Timeout there too, the deadline of the bank's analysis this answer is awaited in.

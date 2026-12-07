@@ -4,6 +4,7 @@ using Aml.Core.Identity;
 using Aml.Core.NameStatistics;
 using Aml.Core.PublicText;
 using Aml.Core.Retrieval;
+using Aml.Core.Scoring;
 using Aml.Core.Screening;
 using Aml.Core.Shared;
 using Aml.Core.Subjects;
@@ -87,6 +88,8 @@ public static partial class ExplanationBuilder
             NewsDigest: digests.Count > 0 ? digests[0] : null)
         {
             MoreNewsDigests = digests.Count > 1 ? digests.Skip(1).ToList() : null,
+            // From the same identity result and conditions the decision used; it decides nothing.
+            EvidenceScore = ScoringRule.Account(h.Identity, h.Conditions, entityRecord: !p.IsPersonRecord, fromPage: ProfileKeys.IsWeb(p.ProfileKey)),
         };
     }
 

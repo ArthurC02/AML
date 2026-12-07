@@ -23,7 +23,7 @@ public sealed class CaseStore(SqliteDatabase db) : ICaseStore
     private sealed record AnalysisRow(string CaseId, long Revision, string CaseResult, string ResultJson, string? ExplanationJson, string CreatedAt);
 
     private sealed record LineageRow(string InputFilesJson, string ProfilesJson, string SourcePolicyVersion, string CodeCatalogVersion, long SchemaVersion, string AppVersion, string AsOf,
-        string? NewsModelVersion, string? PagesJson, string? NameFrequencyJson, string? MatchWeightParameters);
+        string? NewsModelVersion, string? PagesJson, string? NameFrequencyJson, string? MatchWeightParameters, string? ScorePolicyVersion);
 
     // Settable properties, not a constructor: the change count is NULL on a first revision, which a constructor match cannot type.
     private sealed class RevisionRow
@@ -129,7 +129,8 @@ public sealed class CaseStore(SqliteDatabase db) : ICaseStore
                 lineage.SourcePolicyVersion, lineage.CodeCatalogVersion, (int)lineage.SchemaVersion, lineage.AppVersion,
                 DateOnly.ParseExact(lineage.AsOf, "yyyy-MM-dd", CultureInfo.InvariantCulture), lineage.NewsModelVersion,
                 lineage.PagesJson is null ? null : Read<List<PageUse>>(lineage.PagesJson),
-                lineage.NameFrequencyJson is null ? null : Read<List<NameFrequencyUse>>(lineage.NameFrequencyJson), lineage.MatchWeightParameters),
+                lineage.NameFrequencyJson is null ? null : Read<List<NameFrequencyUse>>(lineage.NameFrequencyJson), lineage.MatchWeightParameters,
+                lineage.ScorePolicyVersion),
             quality is null ? null : ToQuality(quality),
             ParseTime(row.CreatedAt));
     }
@@ -178,6 +179,7 @@ public sealed class CaseStore(SqliteDatabase db) : ICaseStore
                 pagesJson = l.Pages is null ? null : JsonSerializer.Serialize(l.Pages, CaseJson.Options),
                 nameFrequencyJson = l.NameFrequency is null ? null : JsonSerializer.Serialize(l.NameFrequency, CaseJson.Options),
                 matchWeightParameters = l.MatchWeightParameters,
+                scorePolicyVersion = l.ScorePolicyVersion,
             }).ConfigureAwait(false);
         if (a.Quality is { } q)
             await Run("Case.InsertQuality", new

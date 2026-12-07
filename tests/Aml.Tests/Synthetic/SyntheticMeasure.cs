@@ -11,18 +11,17 @@ using Aml.Infra.Txt;
 
 namespace Aml.Tests.Synthetic;
 
-/// <summary>One candidate through the chain: what the product gave, what the score band would give, and where it was lost.</summary>
+/// <summary>One candidate through the chain: what the product gave, the evidence score of the pair, and where it was lost.</summary>
 public sealed record PairOutcome(SyntheticCase Case, CandidateTruth Truth, HitResult? Hit, IdentityScore? Score, IReadOnlyList<string> FieldErrors,
-    bool ConditionRight, bool? StageRight, string Loss, ScreeningAssessment? ScoreResult, string ScoreLoss, string DataCarried);
+    bool ConditionRight, bool? StageRight, string Loss, string DataCarried);
 
 /// <summary>
 /// Runs every synthetic Case through the product's readers (TxtCaseReader, HtmlExport) and CaseAnalyzer, as CaseService
-/// does, scores it against the truth at each stage of the chain, and computes the score band beside the stage 3 table
-/// (measurement only: nothing reaches a Case).
+/// does, and scores it against the truth at each stage of the chain; the evidence score is kept beside it as a description.
 /// </summary>
 public static class SyntheticMeasure
 {
-    public static IReadOnlyList<PairOutcome> Run(IReadOnlyList<SyntheticCase> cases, DateOnly asOf, IReadOnlyList<IStageReader>? stageReaders = null, ScoringPolicy? policy = null)
+    public static IReadOnlyList<PairOutcome> Run(IReadOnlyList<SyntheticCase> cases, DateOnly asOf, IReadOnlyList<IStageReader>? stageReaders = null)
     {
         var outcomes = new List<PairOutcome>();
         foreach (var c in cases)
@@ -34,7 +33,7 @@ public static class SyntheticMeasure
             }
             catch (CaseInputException e)
             {
-                outcomes.AddRange(c.Candidates.Select(t => new PairOutcome(c, t, null, null, [$"ingest:{e.File}:{e.Problem}"], false, null, "extraction: Case not ingested", null, "extraction: Case not ingested", "-")));
+                outcomes.AddRange(c.Candidates.Select(t => new PairOutcome(c, t, null, null, [$"ingest:{e.File}:{e.Problem}"], false, null, "extraction: Case not ingested", "-")));
                 continue;
             }
             var analysis = CaseAnalyzer.Analyze(input, asOf: asOf, stageReaders: stageReaders);
@@ -45,36 +44,27 @@ public static class SyntheticMeasure
                 var hit = analysis.Hits.FirstOrDefault(h => h.Profile.ProfileKey == t.ProfileKey);
                 if (hit is null)
                 {
-                    outcomes.Add(new(c, t, null, null, errors, false, null, "candidate: no hit", null, "candidate: no hit", "-"));
+                    outcomes.Add(new(c, t, null, null, errors, false, null, "candidate: no hit", "-"));
                     continue;
                 }
                 if (hit.CandidateRows != t.CandidateRows) errors.Add("candidate:rows-not-folded");
                 var condition = hit.Conditions.FirstOrDefault(x => x.Type == t.ListType);
                 var conditionRight = condition is not null && (t.ConditionHolds ? condition.Status == ConditionStatus.Hit : condition.Status == ConditionStatus.NotHit);
                 bool? stageRight = t.Stage is { } s ? condition?.LegalStage == s : null;
-                var score = Score(t, hit.Identity, policy);
-                var scoreResult = ScoreResult(hit, score);
-                outcomes.Add(new(c, t, hit, score, errors, conditionRight, stageRight,
-                    Loss(t, hit.PairResult, hit, errors, condition, conditionRight, score: null),
-                    scoreResult, Loss(t, scoreResult, hit, errors, condition, conditionRight, score), DataCarried(hit.Identity)));
+                outcomes.Add(new(c, t, hit, Score(t, hit.Identity), errors, conditionRight, stageRight,
+                    Loss(t, hit.PairResult, hit, errors, condition, conditionRight), DataCarried(hit.Identity)));
             }
         }
         return outcomes;
     }
 
-    /// <summary>The identity score with the stated values counted at the factor of the record's text (news, press release, court ruling).</summary>
+    /// <summary>
+    /// The identity score the product's explanation gives the pair (ScoringRule.Account): one pair has one score. The product
+    /// does not record whether an attached item is a press release or a court text, so every stated value counts at the news
+    /// factor here too. The generated records are Person records.
+    /// </summary>
     public static IdentityScore Score(CandidateTruth t, IdentityResult identity, ScoringPolicy? policy = null) =>
-        ScoringRule.Identity(identity, entityRecord: false, policy, text: t.ScoredAs == SourceKind.OfficialList ? SourceKind.AllowlistedNews : t.ScoredAs);
-
-    /// <summary>The pair result if the score band decided identity (automatic MATCH allowed: scoring-rule.md).</summary>
-    public static ScreeningAssessment ScoreResult(HitResult hit, IdentityScore score) =>
-        hit.Conditions.Count == 0 || hit.Conditions.All(c => c.Status == ConditionStatus.NotHit) ? ScreeningAssessment.NotApplicable
-        : score.Band switch
-        {
-            IdentityBand.Match => ScreeningAssessment.Hit,
-            IdentityBand.NoMatch => ScreeningAssessment.NoHit,
-            _ => ScreeningAssessment.Review,
-        };
+        ScoringRule.Account(identity, [], entityRecord: false, fromPage: Aml.Core.Retrieval.ProfileKeys.IsWeb(t.ProfileKey), policy).Identity;
 
     public static bool IsAutomatic(ScreeningAssessment? r) => r is ScreeningAssessment.Hit or ScreeningAssessment.NoHit or ScreeningAssessment.NotApplicable;
 
@@ -82,23 +72,17 @@ public static class SyntheticMeasure
     /// "right: …" for a correct automatic end result; otherwise the first stage of the chain that lost it: extraction,
     /// candidate, condition, then identity (wrong, or undecided and why).
     /// </summary>
-    private static string Loss(CandidateTruth t, ScreeningAssessment actual, HitResult hit, List<string> errors, SourceCondition? condition, bool conditionRight, IdentityScore? score)
+    private static string Loss(CandidateTruth t, ScreeningAssessment actual, HitResult hit, List<string> errors, SourceCondition? condition, bool conditionRight)
     {
         var expected = t.Expected;
         if (actual == expected) return "right: " + actual;
         var wrong = IsAutomatic(actual) ? "WRONG " : "";
         if (errors.Count > 0) return wrong + "extraction: " + errors[0];
         if (!conditionRight) return wrong + "condition: " + (condition is null ? "list type not raised" : $"{condition.Type} {condition.Status}, truth {(t.ConditionHolds ? "holds" : "does not hold")}");
-        if (wrong.Length > 0) return wrong + $"identity: {(score?.Band.ToString() ?? hit.Identity.Decision.ToString())} for {(t.SamePerson ? "the same person" : "another person")}";
+        if (wrong.Length > 0) return wrong + $"identity: {hit.Identity.Decision} for {(t.SamePerson ? "the same person" : "another person")}";
         var id = hit.Identity;
-        if (score is null)
-        {
-            if (id.Decision == IdentityDecision.ProbableMatch) return t.SamePerson ? "identity: PROBABLE_MATCH, direct document match not established" : "identity: PROBABLE_MATCH for another person";
-            return "identity: REVIEW, " + Stage3Reason(id);
-        }
-        if (score.Band == IdentityBand.ProbableMatch) return t.SamePerson ? "identity: PROBABLE_MATCH, below T_match" : "identity: PROBABLE_MATCH for another person";
-        return "identity: REVIEW, " + (score.Applied.Count > 0 ? $"held or capped ({string.Join(", ", score.Applied)})"
-            : score.Items.Count == 0 ? "no item beyond the prerequisites" : "support below the thresholds");
+        if (id.Decision == IdentityDecision.ProbableMatch) return t.SamePerson ? "identity: PROBABLE_MATCH, direct document match not established" : "identity: PROBABLE_MATCH for another person";
+        return "identity: REVIEW, " + Stage3Reason(id);
     }
 
     private static string Stage3Reason(IdentityResult id) => id.HardConflict is { } hard
@@ -165,8 +149,4 @@ public static class SyntheticMeasure
         }
         return AnalysisQuality.Of(hits, [], 0);
     }
-
-    /// <summary>Identity bands of every pair under a policy, for the sensitivity table.</summary>
-    public static IReadOnlyList<(CandidateTruth Truth, IdentityScore Score)> Rescore(IReadOnlyList<PairOutcome> outcomes, ScoringPolicy policy) =>
-        [.. outcomes.Where(o => o.Hit is not null).Select(o => (o.Truth, Score(o.Truth, o.Hit!.Identity, policy)))];
 }

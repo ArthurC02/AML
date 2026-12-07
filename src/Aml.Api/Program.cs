@@ -94,6 +94,8 @@ builder.Services.ConfigureHttpJsonOptions(o =>
 });
 
 var app = builder.Build();
+// A setting that turns a framework line with the URL, its query or a body back on, for any provider, stops the start.
+RequestLineLogging.ThrowIfOn(app.Services.GetRequiredService<ILoggerFactory>());
 MatchWeightConfiguration.LogInForce(app.Logger, app.Services.GetRequiredService<Aml.Core.Identity.FellegiSunterParameters>());
 // API answers hold personal data: no cache keeps them, and no browser reads them as another type. Set as the response starts,
 // since the exception handler clears headers set before it.

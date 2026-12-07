@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using Aml.Core.Assessment;
 using Aml.Core.Identity;
 using Aml.Core.Screening;
@@ -7,26 +8,58 @@ using static Aml.Core.Shared.EvidenceGroup;
 
 namespace Aml.Core.Scoring;
 
-/// <summary>Identity bands of the scoring rule; MATCH is automatic once the score is the decision (scoring-rule.md).</summary>
-public enum IdentityBand { NoMatch, Review, ProbableMatch, Match }
-
 /// <summary>Kind of source a scored value comes from; its reliability factor is in <see cref="ScoringPolicy"/>.</summary>
-public enum SourceKind { OfficialList, CourtJudgment, PressRelease, AllowlistedNews, ModelRead }
+public enum SourceKind { OfficialList, CourtJudgment, PressRelease, AllowlistedNews }
 
-/// <summary>One rule item: the group or condition it scores, its catalog code, its points (already times reliability) and its source.</summary>
-public sealed record ScoreItem(string Of, string Code, decimal Points, SourceKind Source);
+/// <summary>
+/// One row of the account: an evidence group of the pair, or a source condition; its points already times the reliability.
+/// A group the proposal gives no points (a prerequisite, a missing value, a veto's own group) is a row with 0 points and no code.
+/// </summary>
+public sealed record ScoreItem(
+    [property: Description("項目：身分為證據群組（DATE_OF_BIRTH …），名單條件為名單類型（PEP …），網頁人物為法律階段（INDICTED …）")] string Of,
+    [property: Description("此項的代碼，見 /api/codes；提案表不給分的項目（前提條件、缺值、否決本身的群組）為 null")] string? Code,
+    [property: Description("分數，已乘來源可信度；不給分為 0")] decimal Points,
+    [property: Description("值的來源種類：OFFICIAL_LIST、COURT_JUDGMENT、PRESS_RELEASE、ALLOWLISTED_NEWS")] SourceKind Source,
+    [property: Description("來源可信度（提案表），分數已乘上")] decimal Reliability,
+    [property: Description("比對狀態；名單條件項為 null")] ComparisonStatus? Status = null,
+    [property: Description("支持強度；名單條件項為 null")] Strength? Level = null,
+    [property: Description("方向：前提、支持、衝突或中性；名單條件項為 null")] Direction? Direction = null,
+    [property: Description("此項所依據的文件（與說明來源 sources 的 id 相同），證據帶有時才有")] IReadOnlyList<string>? Sources = null);
 
-/// <summary>Applied: vetoes, caps and holds, each by code. Threshold: the band threshold the total crossed, or the veto code.</summary>
-public sealed record IdentityScore(IReadOnlyList<ScoreItem> Items, IReadOnlyList<string> Applied, decimal Total, IdentityBand Band, string? Threshold, string PolicyVersion);
+/// <summary>Every evidence group of one pair as a row; by code, what the rules did that the points do not show (the rule
+/// that concluded, vetoes, caps and holds); and the sum of the rows.</summary>
+public sealed record IdentityScore(
+    [property: Description("此組合的每一個證據群組一列，支持、衝突與缺值都列出")] IReadOnlyList<ScoreItem> Items,
+    [property: Description("規則所做而分數未顯示的事，各以代碼列出，見 /api/codes：作成結論的規則（直接相符、比對權重）、否決、上限與暫停註記；分數不因此改變")] IReadOnlyList<string> Applied,
+    [property: Description("各項分數的總和")] decimal Total);
 
-public sealed record ConditionScore(IReadOnlyList<ScoreItem> Items, IReadOnlyList<string> Applied, decimal Total, ConditionStatus Band, string? Threshold, string PolicyVersion);
+/// <summary>One source condition of the hit as points.</summary>
+public sealed record ConditionScore(
+    [property: Description("名單類型")] ListType Type,
+    [property: Description("此條件的分數項目")] IReadOnlyList<ScoreItem> Items,
+    [property: Description("適用的規則註記，以代碼列出")] IReadOnlyList<string> Applied,
+    [property: Description("各項分數的總和")] decimal Total);
 
-/// <summary>The PROPOSED numbers of scoring-rule.md#proposal-table, not approved by the user: for trial calculation only.</summary>
+/// <summary>
+/// The score of one hit as the complete account of its evidence, for the reader (scoring-rule.md#explanation): the rules
+/// decide identity and the source condition; the points describe the evidence and conclude nothing.
+/// </summary>
+public sealed record EvidenceScore(
+    [property: Description("說明：分數只說明證據，判定由規則作成")] string Note,
+    [property: Description("評分規則版本")] string PolicyVersion,
+    [property: Description("評分規則的核准狀態：PROPOSED（提案，未核准）")] string Approval,
+    [property: Description("身分的證據分數")] IdentityScore Identity,
+    [property: Description("每一個名單條件的分數")] IReadOnlyList<ConditionScore> Conditions);
+
+/// <summary>The PROPOSED points of scoring-rule.md#proposal-table, not approved by the user: they describe the evidence and decide nothing.</summary>
 public sealed record ScoringPolicy
 {
     public static readonly ScoringPolicy Proposed = new();
 
-    public string Version { get; init; } = "score-proposal-0.3";
+    public const string ProposedApproval = "PROPOSED";
+
+    public string Version { get; init; } = "score-proposal-0.4";
+    public string Approval { get; init; } = ProposedApproval;
     public decimal Document { get; init; } = 40;
     public decimal DobDay { get; init; } = 25;
     public decimal DobMonth { get; init; } = 15;
@@ -40,14 +73,8 @@ public sealed record ScoringPolicy
     public decimal DocumentConflict { get; init; } = -40;
     public decimal StatedDifference { get; init; } = -8;
     public decimal NativeNameConflict { get; init; } = -15;
-    public decimal Match { get; init; } = 60;
-    public decimal Probable { get; init; } = 30;
-    public decimal ProbableExact { get; init; } = 8;
-    public decimal NoMatch { get; init; } = -25;
     public decimal ConditionBasis { get; init; } = 100;
     public decimal UnmappedCategory { get; init; } = 40;
-    public decimal Hit { get; init; } = 60;
-    public decimal Unknown { get; init; } = 30;
 
     public IReadOnlyDictionary<SourceKind, decimal> Reliability { get; init; } = new Dictionary<SourceKind, decimal>
     {
@@ -55,7 +82,6 @@ public sealed record ScoringPolicy
         [SourceKind.CourtJudgment] = 1m,
         [SourceKind.PressRelease] = 0.8m,
         [SourceKind.AllowlistedNews] = 0.6m,
-        [SourceKind.ModelRead] = 0m,
     };
 
     public IReadOnlyDictionary<LegalStage, decimal> Stage { get; init; } = new Dictionary<LegalStage, decimal>
@@ -71,7 +97,8 @@ public sealed record ScoringPolicy
 
 /// <summary>
 /// The scoring rule (scoring-rule.md) as a deterministic sum of rule items over what the identity pipeline and the source
-/// conditions already produced. Measurement only: the stage 3 table decides, and nothing here reaches a Case.
+/// conditions already produced. It decides nothing: the explanation carries it as the account of the evidence, and no
+/// deciding code reads it (AnalysisReadsNoScoreTests).
 /// </summary>
 public static class ScoringRule
 {
@@ -81,9 +108,6 @@ public static class ScoringRule
     public const string Address = "SCORE_ADDRESS";
     public const string Association = "SCORE_ASSOCIATION";
     public const string OtherIdentifierAgreement = "SCORE_OTHER_IDENTIFIER";
-    public const string BandMatch = "SCORE_BAND_MATCH";
-    public const string BandProbableMatch = "SCORE_BAND_PROBABLE_MATCH";
-    public const string BandNoMatch = "SCORE_BAND_NO_MATCH";
     public const string HeldPendingValidation = "SCORE_HELD_PENDING_VALIDATION";
     public const string CappedProfileConflict = "SCORE_CAPPED_PROFILE_CONFLICT";
     public const string CappedGenderConflict = "SCORE_CAPPED_GENDER_CONFLICT";
@@ -95,12 +119,31 @@ public static class ScoringRule
     public const string ConditionBasis = "SCORE_CONDITION_BASIS";
     public const string ConditionStage = "SCORE_CONDITION_STAGE";
     public const string ConditionStageUnknown = "SCORE_CONDITION_STAGE_UNKNOWN";
-    public const string ConditionBand = "SCORE_CONDITION_BAND";
+
+    // The reason codes of the rules that conclude a pair on evidence the points cannot show (identity-adjudication.md).
+    private static readonly string[] Concluding =
+        [DirectDocumentMatch.Reason, DirectNameBirthMatch.Reason, DirectDocumentBirthMatch.Reason, ReasonCodes.FsWeightMatch, ReasonCodes.FsWeightNoMatch];
+
+    /// <summary>The note every account carries, in the reviewer's language.</summary>
+    public const string Note = "分數完整說明這組比對的證據：每個證據群組一列，支持、衝突與缺值（0 分）都列出，並以代碼列出分數未顯示的規則註記（作成結論的規則、否決、上限與暫停）；"
+        + "身分與名單條件由規則判定，結論與理由碼見上方，分數不判定任何結果。評分權重為提案，未經核准。";
 
     /// <summary>
-    /// Identity score of one pair. A validated hard conflict, or the match weight's NO_MATCH (FS_WEIGHT_NO_MATCH), is the veto (the pipeline's NO_MATCH),
-    /// and the match weight's MATCH (FS_WEIGHT_MATCH) gives the MATCH band; a pending or downgraded
-    /// one holds the pair at REVIEW whatever the sum. <paramref name="entityRecord"/>: the Profile is not a Person record.
+    /// The account of one hit: its identity score and one score per source condition, under one policy version.
+    /// <paramref name="fromPage"/>: the record is a person read from a received page, so its own fields and its stated values
+    /// count at the news factor.
+    /// </summary>
+    public static EvidenceScore Account(IdentityResult identity, IReadOnlyList<SourceCondition> conditions, bool entityRecord, bool fromPage, ScoringPolicy? policy = null)
+    {
+        var p = policy ?? ScoringPolicy.Proposed;
+        var record = fromPage ? SourceKind.AllowlistedNews : SourceKind.OfficialList;
+        return new(Note, p.Version, p.Approval, Identity(identity, entityRecord, p, record), [.. conditions.Select(c => Condition(c, p))]);
+    }
+
+    /// <summary>
+    /// Identity score of one pair: every evidence group a row (0 points where the proposal gives none), and the vetoes, caps
+    /// and holds that apply. A validated hard conflict (the pipeline's NO_MATCH) is listed alone; a pending or downgraded one
+    /// is listed with <see cref="HeldPendingValidation"/> and the caps. <paramref name="entityRecord"/>: the Profile is not a Person record.
     /// </summary>
     /// <param name="record">The kind of source the record's own fields come from: a list (1.0), or the page or judgment a
     /// person was read from, whose fields count at that source's factor.</param>
@@ -111,62 +154,40 @@ public static class ScoringRule
     {
         var p = policy ?? ScoringPolicy.Proposed;
         var e = r.Evidence;
-        var items = e.Values.OrderBy(v => v.Group).Select(v => Item(v, p, record, text)).OfType<ScoreItem>().ToList();
-        var total = items.Sum(i => i.Points);
-        IdentityScore Result(IdentityBand band, string? threshold, IReadOnlyList<string> applied) => new(items, applied, total, band, threshold, p.Version);
-
-        bool Is(EvidenceGroup g, ComparisonStatus s) => e.GetValueOrDefault(g)?.Status == s;
-        var oppositeGenders = Is(EvidenceGroup.Gender, ComparisonStatus.Conflict) || Is(StatedGender, ComparisonStatus.Conflict);
-        // A downgraded GENDER_CONFLICT (an agreeing document) is held at REVIEW, its gender cap listed as on any other pair.
-        if (r.HardConflict is { } hard)
-            return r.Decision == IdentityDecision.NoMatch
-                ? Result(IdentityBand.NoMatch, hard, [hard])
-                : Result(IdentityBand.Review, null, [hard, .. r.ReasonCodes.Where(c => c == ReasonCodes.SourceQualityDowngrade), HeldPendingValidation,
-                    .. hard == ReasonCodes.GenderConflict ? new[] { CappedGenderConflict } : []]);
-        // The match weight's guarded conclusions stand like a validated hard conflict: the sum never contradicts them.
-        if (r.ReasonCodes is [ReasonCodes.FsWeightNoMatch, ..])
-            return Result(IdentityBand.NoMatch, ReasonCodes.FsWeightNoMatch, [ReasonCodes.FsWeightNoMatch]);
-        if (r.ReasonCodes is [ReasonCodes.FsWeightMatch, ..])
-            return Result(IdentityBand.Match, ReasonCodes.FsWeightMatch, [ReasonCodes.FsWeightMatch]);
-
-        var prerequisitesExact = IdentityDecisionPolicy.PrerequisitesSettled(e);
-        var (band, threshold) = total >= p.Match ? (IdentityBand.Match, BandMatch)
-            : total >= p.Probable || (prerequisitesExact && total >= p.ProbableExact) ? (IdentityBand.ProbableMatch, BandProbableMatch)
-            : total <= p.NoMatch ? (IdentityBand.NoMatch, BandNoMatch)
-            : (IdentityBand.Review, (string?)null);
-
+        var items = e.Values.OrderBy(v => v.Group).Select(v => Item(v, p, record, text)).ToList();
         var applied = new List<string>();
-        if (band == IdentityBand.NoMatch && items.Any(i => i.Points < 0 && !HardConflictGate.ValidatedReasonCodes.Contains(i.Code)))
+        if (r.HardConflict is { } hard)
         {
-            (band, threshold) = (IdentityBand.Review, null);
+            applied.Add(hard);
+            if (r.Decision == IdentityDecision.NoMatch) return new(items, applied, items.Sum(i => i.Points));
+            applied.AddRange(r.ReasonCodes.Where(c => c == ReasonCodes.SourceQualityDowngrade));
             applied.Add(HeldPendingValidation);
         }
 
-        var caps = new List<(IdentityBand Max, string Code)>();
-        if (entityRecord) caps.Add((e.GetValueOrDefault(EntityIdentifier)?.IsSupport == true ? IdentityBand.ProbableMatch : IdentityBand.Review, CappedEntityRecord));
-        // A DOB conflict is the validated veto above; the document conflict is still pending.
-        if (Is(Document, ComparisonStatus.Conflict)) caps.Add((IdentityBand.Review, CappedProfileConflict));
-        if (oppositeGenders) caps.Add((IdentityBand.Review, CappedGenderConflict));
-        // As stage 3: an agreeing document keeps its band (row 2), the conflict then only listed as its item.
-        if (NativeNames.In(e.GetValueOrDefault(Name)) && e.GetValueOrDefault(Document)?.IsSupport != true) caps.Add((IdentityBand.Review, CappedNativeNameConflict));
-        // A far birth date the Profile notes state (no item, no weight): a review note, never concluding.
-        if (IdentityDecisionPolicy.NotesBirthDiffers(e)) caps.Add((IdentityBand.Review, CappedNotesBirthDateConflict));
+        // The rule that concluded the pair (a direct match or the match weight): its points alone may look small or large.
+        if (r.Decision is IdentityDecision.Match or IdentityDecision.NoMatch) applied.AddRange(r.ReasonCodes.Where(Concluding.Contains));
+        bool Is(EvidenceGroup g, ComparisonStatus s) => e.GetValueOrDefault(g)?.Status == s;
+        if (entityRecord) applied.Add(CappedEntityRecord);
+        if (Is(Document, ComparisonStatus.Conflict)) applied.Add(CappedProfileConflict);
+        // A downgraded GENDER_CONFLICT (an agreeing document) is listed with its gender cap, as a stated gender that differs.
+        if (Is(EvidenceGroup.Gender, ComparisonStatus.Conflict) || Is(StatedGender, ComparisonStatus.Conflict)) applied.Add(CappedGenderConflict);
+        // As stage 3: an agreeing document keeps its row (row 2), the conflict then only listed as its item.
+        if (NativeNames.In(e.GetValueOrDefault(Name)) && e.GetValueOrDefault(Document)?.IsSupport != true) applied.Add(CappedNativeNameConflict);
+        // A far birth date the Profile notes state (no item, no weight): a review note.
+        if (IdentityDecisionPolicy.NotesBirthDiffers(e)) applied.Add(CappedNotesBirthDateConflict);
         // A death before the account was opened (no item, no weight); likewise.
-        if (r.ReasonCodes.Contains(ReasonCodes.DeathBeforeAccountOpening)) caps.Add((IdentityBand.Review, CappedDeathBeforeAccountOpening));
-        // A Profile DOB fitting the calendar pattern (neutral, no item): uncertain, not agreement; it blocks the direct document match too.
-        if (IdentityDecisionPolicy.CalendarYearPattern(e)) caps.Add((IdentityBand.Review, CappedDobCalendarYearPattern));
-        var binding = caps.Where(c => c.Max < band).ToList();
-        if (binding.Count > 0) band = binding.Min(c => c.Max);
-        applied.AddRange(binding.Select(c => c.Code));
-        return Result(band, threshold, applied);
+        if (r.ReasonCodes.Contains(ReasonCodes.DeathBeforeAccountOpening)) applied.Add(CappedDeathBeforeAccountOpening);
+        // A Profile DOB fitting the calendar pattern (neutral, no item): uncertain, not agreement.
+        if (IdentityDecisionPolicy.CalendarYearPattern(e)) applied.Add(CappedDobCalendarYearPattern);
+        return new(items, applied, items.Sum(i => i.Points));
     }
 
     // Profile fields count at the record's source factor, stated values at their text's. A DOB conflict is a veto (validated
-    // hard conflict), outside the sum, so it gives no item. The advisory AGE_IMPLAUSIBLE_AT_DOCUMENT gives none either (0):
+    // hard conflict), outside the sum, so it gives no points. The advisory AGE_IMPLAUSIBLE_AT_DOCUMENT gives none either (0):
     // a weight for it would be a new unapproved weight, and it is a hint for the reviewer, not evidence to sum.
-    private static ScoreItem? Item(Evidence v, ScoringPolicy p, SourceKind field, SourceKind news)
+    private static ScoreItem Item(Evidence v, ScoringPolicy p, SourceKind field, SourceKind news)
     {
-        (decimal Points, string Code, SourceKind Source)? x = (v.Group, v.Direction, v.Strength) switch
+        (decimal Points, string? Code, SourceKind Source) x = (v.Group, v.Direction, v.Strength) switch
         {
             (Document, Direction.Support, _) => (p.Document, ReasonCodes.UniqueIdentifierAgreement, field),
             (Document, Direction.Conflict, _) => (p.DocumentConflict, ReasonCodes.DocumentIdentityConflict, field),
@@ -182,44 +203,47 @@ public static class ScoringRule
             (StatedBirthDate, Direction.Support, >= Strength.Medium) => (p.DobMonth, ReasonCodes.NewsBirthDateAgrees, news),
             (StatedBirthDate, Direction.Support, _) => (p.DobYear, ReasonCodes.NewsBirthDateAgrees, news),
             (StatedAge or StatedBirthDate, Direction.Conflict, _) => (p.StatedDifference, v.Detail!, news),
-            // Pending, never validated: the NO_MATCH band it could reach is held at REVIEW, and the cap holds it there anyway.
+            // A pending signal, never validated.
             (Name, _, _) when NativeNames.In(v) => (p.NativeNameConflict, ReasonCodes.NativeNameConflict, field),
-            _ => null,
+            // Stated values come from a text, everything else from the record.
+            (StatedAge or StatedBirthDate or StatedGender or TemporalRole, _, _) => (0m, null, news),
+            _ => (0m, null, field),
         };
-        return x is var (points, code, source) ? new(v.Group.ToString(), code, points * p.Reliability[source], source) : null;
+        var reliability = p.Reliability[x.Source];
+        return new(EnumCodes.Code(v.Group), x.Code, x.Points * reliability, x.Source, reliability, v.Status, v.Strength, v.Direction, v.Sources);
     }
 
     /// <summary>
     /// Condition score of a list Profile's condition: the basis as today's determination gives it (HIT 100, UNKNOWN 40,
-    /// NOT_HIT 0) times the list's reliability.
+    /// NOT_HIT 0) times the list's reliability. A person read from a page scores by <see cref="SourcePerson"/>.
     /// </summary>
     public static ConditionScore Condition(SourceCondition c, ScoringPolicy? policy = null)
     {
         var p = policy ?? ScoringPolicy.Proposed;
+        if (c.Basis == Screening.ConditionBasis.PageReading)
+            return SourcePerson(c.LegalStage, !c.ReasonCodes.Contains(SourceConditions.PagePersonNotSuspect), SourceKind.AllowlistedNews, p, c.Type);
         var (points, code) = c.Status switch
         {
             ConditionStatus.Hit => (p.ConditionBasis, ConditionBasis),
             ConditionStatus.NotHit => (0m, ConditionBasis),
             _ => (p.UnmappedCategory, c.Basis == Screening.ConditionBasis.Unmapped ? SourceConditions.UnmappedCategory : AssessmentPolicy.SourceConditionUnknown),
         };
-        return Banded(new(c.Type.ToString(), code, points * p.Reliability[SourceKind.OfficialList], SourceKind.OfficialList), p);
+        var reliability = p.Reliability[SourceKind.OfficialList];
+        var item = new ScoreItem(EnumCodes.Code(c.Type), code, points * reliability, SourceKind.OfficialList, reliability);
+        return new(c.Type, [item], [], item.Points);
     }
 
     /// <summary>
     /// Condition score of a person read from a page or judgment: the stage the vote gives, times the source's reliability;
     /// not a suspect scores 0. A stage UNKNOWN (or no answer, null) is UNKNOWN by rule, outside the sum.
     /// </summary>
-    public static ConditionScore SourcePerson(LegalStage? stage, bool suspect, SourceKind source, ScoringPolicy? policy = null)
+    public static ConditionScore SourcePerson(LegalStage? stage, bool suspect, SourceKind source, ScoringPolicy? policy = null, ListType type = ListType.AdverseMedia)
     {
         var p = policy ?? ScoringPolicy.Proposed;
         if (stage is not { } s || !p.Stage.TryGetValue(s, out var points))
-            return new([], [ConditionStageUnknown], 0, ConditionStatus.Unknown, null, p.Version);
-        return Banded(new(s.ToString(), ConditionStage, (suspect ? points : 0) * p.Reliability[source], source), p);
-    }
-
-    private static ConditionScore Banded(ScoreItem item, ScoringPolicy p)
-    {
-        var band = item.Points >= p.Hit ? ConditionStatus.Hit : item.Points >= p.Unknown ? ConditionStatus.Unknown : ConditionStatus.NotHit;
-        return new([item], [], item.Points, band, band == ConditionStatus.NotHit ? null : ConditionBand, p.Version);
+            return new(type, [], [ConditionStageUnknown], 0);
+        var reliability = p.Reliability[source];
+        var item = new ScoreItem(EnumCodes.Code(s), ConditionStage, (suspect ? points : 0) * reliability, source, reliability);
+        return new(type, [item], [], item.Points);
     }
 }

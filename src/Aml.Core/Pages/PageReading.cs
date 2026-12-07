@@ -86,6 +86,9 @@ public static class PageReadings
 {
     private const int MaxOccurrences = 1000;
 
+    /// <summary>The key of a page's <paramref name="n"/>th person (from 1), in the page's order: WEB:&lt;pageId&gt;-&lt;n&gt;.</summary>
+    public static string PersonKey(string pageId, int n) => $"WEB:{pageId}-{n.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
+
     /// <param name="publishedOn">The page's report date (<see cref="Published"/>, null for an update date or none): relative
     /// dates in its events resolve against it, as in the digest of a Case that reads the page.</param>
     /// <param name="asOf">The fetch date: bounds a written year when the page has no report date.</param>
@@ -104,7 +107,7 @@ public static class PageReadings
             var forms = spans.Select(m => text.Substring(m.At, m.Length)).Distinct(StringComparer.Ordinal).ToList();
             // The same reading the source condition gives attached news, with the person's forms as the names.
             var ((stage, basis), codes, readers) = NewsStages.Read([text], forms, stageReaders);
-            return new PagePerson($"WEB:{pageId}-{persons.Count + 1}", name, forms, roles, party, [.. spans.Select(m => new PageMention(m.At, m.Length))],
+            return new PagePerson(PersonKey(pageId, persons.Count + 1), name, forms, roles, party, [.. spans.Select(m => new PageMention(m.At, m.Length))],
                 [.. identifiers.Select(id => new PageIdentifier(id.Kind, id.Text, id.Number, Locate(text, id.Text, spans)))],
                 StatedAges.FindStatedAge(text, forms),
                 [.. Stated(identifiers, NewsIdentifierKind.BirthDate).Select(NewsBirthDates.Parse).OfType<PartialDate>().Distinct()],

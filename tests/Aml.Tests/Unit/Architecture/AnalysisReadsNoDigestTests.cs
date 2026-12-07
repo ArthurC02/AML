@@ -6,8 +6,8 @@ namespace Aml.Tests.Unit.Architecture;
 
 /// <summary>
 /// A news digest is explanation only and reaches no decision (watchlist-and-adverse-information.md#news-digest,
-/// platform-contract.md#operations): the deciding code (identity, source condition, scoring, assessment, CaseAnalyzer)
-/// names no digest, no digest reading and no news model readout, CaseAnalyzer.Analyze takes none, and CaseService gives
+/// platform-contract.md#operations): the deciding code (identity, source condition, assessment, CaseAnalyzer) and the
+/// evidence score name no digest, no digest reading and no news model readout, CaseAnalyzer.Analyze takes none, and CaseService gives
 /// the analysis the stage readings alone. A source scan with comments and literals masked; NewsDigests' word tables
 /// (OffenceWords, WithoutInnocentCompounds), which the relevance facts share with the digest, are words, not a digest. It
 /// does not catch a digest passed under another name or a deciding file added elsewhere.

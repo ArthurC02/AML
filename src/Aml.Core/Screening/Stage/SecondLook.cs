@@ -222,7 +222,7 @@ public static partial class SecondLook
         return "";
     }
 
-    private static bool Grounded(string quote, string text, IReadOnlyList<string>? names = null)
+    internal static bool Grounded(string quote, string text, IReadOnlyList<string>? names = null)
     {
         var parts = Parts(quote);
         if (parts.Length < 2) parts = [quote];

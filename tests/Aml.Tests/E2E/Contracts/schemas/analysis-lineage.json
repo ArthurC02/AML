@@ -203,6 +203,14 @@
         "null"
       ],
       "default": null
+    },
+    "scorePolicyVersion": {
+      "description": "說明中證據分數所用的評分規則版本（提案，未核准；只說明證據，不判定）；此欄位加入前的 revision 為 null",
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
     }
   },
   "required": [

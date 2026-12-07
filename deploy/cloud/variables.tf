@@ -11,4 +11,9 @@ variable "platform_image" {
 variable "bank_invoker" {
   description = "The bank side's identity, the only member allowed to invoke the platform, e.g. serviceAccount:<name>@<project>.iam.gserviceaccount.com."
   type        = string
+
+  validation {
+    condition     = !contains(["allUsers", "allAuthenticatedUsers"], var.bank_invoker)
+    error_message = "bank_invoker must be one identity, never allUsers or allAuthenticatedUsers: the platform is not public."
+  }
 }

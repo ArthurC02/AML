@@ -46,6 +46,11 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Contains($"（{identityDecision}，", conclusion, StringComparison.Ordinal);
         Assert.Contains("；對外結果：", conclusion, StringComparison.Ordinal);
         Assert.Contains($"（{hit.GetProperty("pairResult").GetString()}）", conclusion, StringComparison.Ordinal);
+        // scoring-rule.md#explanation: the evidence score beside the decision, one row per evidence group; its version in the lineage.
+        var score = first.GetProperty("evidenceScore");
+        Assert.Equal(("score-proposal-0.4", "PROPOSED", "score-proposal-0.4"),
+            (Str(score, "policyVersion"), Str(score, "approval"), Str(revision.GetProperty("lineage"), "scorePolicyVersion")));
+        Assert.Equal(hit.GetProperty("identity").GetProperty("evidence").EnumerateObject().Count(), score.GetProperty("identity").GetProperty("items").GetArrayLength());
 
         // Same trigger and subject: the existing Case comes back with 200, no new revision.
         using var repeated = await client.PostAsync("/api/cases", Upload(gc, "evt-" + gc), ct);
@@ -282,7 +287,7 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.True(workbook.Headers.CacheControl?.NoStore);
         Assert.Equal(["nosniff"], workbook.Headers.GetValues("X-Content-Type-Options"));
         var sheets = GoldenCases.WorkbookTests.Read(await workbook.Content.ReadAsByteArrayAsync(ct));
-        Assert.Equal(["說明", "命中", "比對", "證據", "來源", "新聞人物", "新聞事件", "模型人物", "模型事件", "變更", "代碼"], sheets.Select(s => s.Name)); // pipeline-api-and-batch.md#case-workbook
+        Assert.Equal(["說明", "命中", "比對", "證據", "證據分數", "來源", "新聞人物", "新聞事件", "模型人物", "模型事件", "變更", "代碼"], sheets.Select(s => s.Name)); // pipeline-api-and-batch.md#case-workbook
         var fullBook = GoldenCases.WorkbookTests.Read(await client.GetByteArrayAsync($"/api/cases/{caseId}/workbook?view=full", ct));
         Assert.Contains("受檢對象的值", fullBook.Single(s => s.Name == "比對").Rows[0]);
         Assert.DoesNotContain("受檢對象的值", sheets.Single(s => s.Name == "比對").Rows[0]);

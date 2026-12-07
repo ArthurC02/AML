@@ -258,7 +258,7 @@ public static partial class Xlsx
                     x.WriteAttributeString("s", TimeStyle.ToString(CultureInfo.InvariantCulture));
                     x.WriteElementString("v", Main, t.UtcDateTime.ToOADate().ToString("R", CultureInfo.InvariantCulture));
                     break;
-                case int or long or double:
+                case int or long or double or decimal:
                     x.WriteElementString("v", Main, Convert.ToDouble(value, CultureInfo.InvariantCulture).ToString("R", CultureInfo.InvariantCulture));
                     break;
                 default:

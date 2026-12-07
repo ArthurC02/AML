@@ -2,6 +2,8 @@
 #   docker build -f deploy/Dockerfile --target bank     -t aml-bank .
 #   docker build -f deploy/Dockerfile --target platform -t aml-platform .
 # global.json is not in the context (.dockerignore), so the image's own SDK builds.
+# The base image tags float: each build takes the current 10.0 patch release, so rebuild to take its security fixes. They
+# are not pinned by digest; nothing here rebuilds them on a schedule (CI builds no image).
 ARG SDK=mcr.microsoft.com/dotnet/sdk:10.0
 ARG RUNTIME=mcr.microsoft.com/dotnet/aspnet:10.0
 

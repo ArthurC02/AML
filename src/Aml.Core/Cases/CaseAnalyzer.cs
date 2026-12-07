@@ -83,15 +83,15 @@ public static class CaseAnalyzer
     /// The requests of a port that reads the digests with the stage (<see cref="INewsStageReadings.ReadsDigests"/>): those of
     /// <see cref="StageReadingRequests"/>, which also give their Profiles' digests; then one <see cref="NewsStageRequest.DigestOnly"/>
     /// request for every other list hit Profile with news (no ADVERSE_MEDIA condition reads it), in hit order; then, for every
-    /// pinned page with at least one hit person, one <see cref="NewsStageRequest.DigestOnly"/> request for EACH person of the
-    /// page, in the page's order, under its WEB: key (<see cref="CaseNews.ReadingKey"/>), with the page's text and that person's
-    /// own names. No key is asked twice.
+    /// pinned page, in the Case's page order, one <see cref="NewsStageRequest.DigestOnly"/> request for EACH person of the page,
+    /// in the page's order, under its WEB: key (<see cref="CaseNews.ReadingKey"/>), with the page's text and that person's own
+    /// names. No key is asked twice.
     /// </summary>
     /// <remarks>
-    /// Invariant (system-overview.md#personal-data-boundary): every byte of a page's requests is a function of the pinned page
-    /// alone. Which pages are asked is known to the platform anyway (it holds them and served them by id); which person on a
-    /// page resembled the customer is not sent: all its persons are asked alike, and the bank picks the hit persons' digests
-    /// from the answer on its own side.
+    /// Invariant (system-overview.md#personal-data-boundary): the pages' requests are a function of the Case's pinned pages
+    /// alone. Every pinned page is asked, and every person of it, whether or not anyone on it resembled the customer: neither
+    /// which page nor which person did is sent, and the bank picks the hit persons' digests from the answer on its own side
+    /// (the answers for the others are not used).
     /// </remarks>
     public static IReadOnlyList<NewsStageRequest> NewsReadingRequests(CaseInput input)
     {
@@ -100,11 +100,11 @@ public static class CaseAnalyzer
         var lists = ListHits(input).Hits.Select(h => input.Profiles[h.ProfileId]).Select(p => (Key: CaseNews.ReadingKey(p), News: CaseNews.Of(input, p), p.Names))
             .Where(x => x.News.Count > 0 && asked.Add(x.Key))
             .Select(x => new NewsStageRequest(x.Key, [.. x.News.Select(n => n.Text)], x.Names, [.. x.News.Select(n => n.PublishedOn)], DigestOnly: true)).ToList();
-        var hitPages = PageHits(input, Screen(input)).Select(x => x.Page.PageId).ToHashSet(StringComparer.Ordinal);
-        var pages = (input.Pages ?? []).Where(p => hitPages.Contains(p.PageId))
-            .SelectMany(page => (page.Persons ?? []).Select(person => (Person: person, News: PageCandidates.News(page, person))))
-            .Where(x => asked.Add(x.Person.ProfileKey))
-            .Select(x => new NewsStageRequest(x.Person.ProfileKey, [x.News.Text], PageCandidates.Profile(x.Person).Names, [x.News.PublishedOn], DigestOnly: true));
+        var pages = (input.Pages ?? [])
+            .SelectMany(page => (page.Persons ?? []).Select(person => (Person: person, News: PageCandidates.News(page, person), PageCandidates.Profile(person).Names)))
+            // A person written only in masked forms has no name to read the text for (and is never a candidate): not asked.
+            .Where(x => x.Names.Count > 0 && asked.Add(x.Person.ProfileKey))
+            .Select(x => new NewsStageRequest(x.Person.ProfileKey, [x.News.Text], x.Names, [x.News.PublishedOn], DigestOnly: true));
         return [.. staged, .. lists, .. pages];
     }
 

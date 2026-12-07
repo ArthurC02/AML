@@ -1,6 +1,12 @@
 # Both hosts on one machine, joined as in the split: the bank host reaches the platform only through Platform:Url.
 #   docker compose -f deploy/compose.yaml up --build
 # The bank API is on http://127.0.0.1:8080; the platform is not published to the host.
+#
+# Networks. split is internal: the two hosts reach each other on it and nothing beyond. The platform is also on outbound,
+# for its page fetches. A container on an internal network alone cannot publish a port, so the bank is also on published,
+# a second, ordinary network that carries the 127.0.0.1 port: through it the bank also has a route to the internet. Compose
+# cannot give the bank both a published port and no egress; this file keeps the port. Denying the bank's egress is the
+# cluster's job (deploy/onprem/networkpolicy.yaml), not this local run's.
 services:
   platform:
     build: { context: .., dockerfile: deploy/Dockerfile, target: platform }
@@ -9,7 +15,14 @@ services:
     tmpfs: [/tmp]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-    networks: [split]          # not internal: the platform fetches the received URLs from the internet
+    networks: [split, outbound]
+    # The image has no curl or wget; bash's /dev/tcp sends the request. /health checks its database.
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && head -n 1 <&3 | grep -q ' 200 '"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
   bank:
     build: { context: .., dockerfile: deploy/Dockerfile, target: bank }
     environment:
@@ -20,10 +33,15 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     ports: ["127.0.0.1:8080:8080"]
-    depends_on: [platform]
-    networks: [split]
+    depends_on:
+      platform:
+        condition: service_healthy
+    networks: [split, published]
 volumes:
   bank-data:
   platform-data:
 networks:
   split:
+    internal: true
+  outbound:
+  published:

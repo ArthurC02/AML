@@ -29,6 +29,10 @@ Cloud, from `deploy/cloud/`, with `terraform.tfvars` copied from `terraform.tfva
 | `platform_image` | the pushed platform image, `<repository_path>/platform:<tag>` |
 | `bank_invoker` | the bank side's identity, the only one allowed to invoke the platform (`serviceAccount:…`) |
 
+Once applied, three things bill continuously with no traffic: the always-on Cloud Run instance, the Cloud NAT gateway and the reserved egress address. The bank cannot call the service yet (its client sends no identity token, [infrastructure definitions](../docs/feature/system-overview.md#infrastructure-definitions)).
+
+The bucket has no versioning and no soft delete (`soft_delete_policy` with 0 retention; the service's default would keep a deleted object 7 days), so a deleted text is gone at once. The platform's service account is granted no access to the bucket or the dataset: none is needed until code writes them.
+
 1. Choose a remote state backend and add it to `versions.tf`.
 2. `tofu init`
 3. `tofu apply -target=google_project_service.apis -target=google_artifact_registry_repository.aml` (the repository the image goes to).
@@ -37,9 +41,12 @@ Cloud, from `deploy/cloud/`, with `terraform.tfvars` copied from `terraform.tfva
 
 On-premises, from the repository root:
 
-1. In `onprem/bank.yaml`, fill `Platform__Url` (the output `platform_url`) and the collector's address; in `onprem/networkpolicy.yaml`, the platform's address as the bank's network reaches it and the collector's labels.
-2. `cd deploy/onprem && kustomize edit set image aml-bank=<registry>/aml-bank:<tag>`
-3. Label each namespace allowed to call the API: `kubectl label namespace <caller> aml.bank/caller=true`
-4. `kubectl apply -k deploy/onprem`
+1. In `onprem/bank.yaml`, fill `Platform__Url` (the output `platform_url`) and the collector's address; in `onprem/networkpolicy.yaml`, the platform's address as the bank's network reaches it, the cluster resolver's labels (and port, on OpenShift) and the collector's labels.
+2. Set the image: edit `images:` in `onprem/kustomization.yaml` (`newName` the registry path, `newTag` the tag), or, where the standalone `kustomize` tool is installed, `cd deploy/onprem && kustomize edit set image aml-bank=<registry>/aml-bank:<tag>` (`kubectl` has no `edit`). Check the result with `kubectl kustomize deploy/onprem`.
+3. Check that the cluster enforces NetworkPolicy: its network plugin must (Calico, Cilium, OVN-Kubernetes do; a plugin that does not accepts the policies and ignores them). One way: from a pod in the namespace `aml`, a connection to an address the policy does not allow must fail.
+4. Label each namespace allowed to call the API: `kubectl label namespace <caller> aml.bank/caller=true`
+5. `kubectl apply -k deploy/onprem`
 
-Alerts: load `observability/alerts.yaml` as a Prometheus rule file once the bank host's `OTEL_EXPORTER_OTLP_ENDPOINT` reaches a collector or Prometheus's OTLP receiver; the stage-answer rule also reads the platform's calls once its endpoint does.
+What the network policy does not cover (DNS queries, a proxy at the platform's address, the collector's onward export): [infrastructure definitions](../docs/feature/system-overview.md#infrastructure-definitions).
+
+Alerts: the hosts export OTLP over gRPC to port 4317, traces, metrics and logs together, so `OTEL_EXPORTER_OTLP_ENDPOINT` must be an OpenTelemetry Collector, not Prometheus (whose OTLP receiver takes metrics over HTTP only). Load `observability/alerts.yaml` as a Prometheus rule file once the collector passes the metrics on, and set the `job` label from `service.name` as the file's header says (the collector sending to Prometheus's OTLP receiver over HTTP, or Prometheus scraping the collector's Prometheus exporter with `honor_labels: true` and the resource attribute carried over); otherwise the `{job="aml-api"}` selectors match nothing. The stage-answer rule also reads the platform's calls once its endpoint does.

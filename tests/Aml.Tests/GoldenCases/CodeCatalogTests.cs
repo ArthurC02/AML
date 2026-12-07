@@ -29,6 +29,16 @@ public class CodeCatalogTests
         Assert.All(values, v => Assert.NotNull(CodeCatalog.Find(System.Text.Json.JsonSerializer.Serialize(v, v.GetType(), CaseJson.Options).Trim('"'))));
     }
 
+    // The evidence score writes each row's source kind, and the workbook's 證據分數 sheet marks identity rows IDENTITY: each is
+    // its own entry, never another kind's code of the same spelling.
+    [Fact]
+    public void Every_score_source_kind_and_the_identity_marker_is_in_the_catalog_as_its_own_kind()
+    {
+        Assert.All(Enum.GetValues<Aml.Core.Scoring.SourceKind>(), v => Assert.Equal("SCORE_SOURCE", CodeCatalog.Find(Aml.Core.Shared.EnumCodes.Code(v))?.Kind));
+        Assert.Equal(4, CodeCatalog.All.Values.Count(e => e.Kind == "SCORE_SOURCE"));
+        Assert.Equal("SCORE_SUBJECT", CodeCatalog.Find(Aml.Infra.Excel.CaseWorkbook.IdentityRows)?.Kind);
+    }
+
     [Fact]
     public void Every_legal_stage_rule_is_in_the_catalog_and_nothing_else_is_of_its_kind()
     {

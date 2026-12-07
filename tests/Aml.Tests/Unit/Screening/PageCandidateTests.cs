@@ -139,6 +139,20 @@ public class PageCandidateTests
         CodeCatalogTests.AssertKnown(Input(page), a);
     }
 
+    // Through the builder, a page person's own fields count at the news factor (scoring-rule.md#source-reliability), as its
+    // stated birth date (MEDIUM 15 × 0.6) and its condition (INDICTED 80 × 0.6) do.
+    [Fact]
+    public void A_page_person_s_evidence_score_counts_its_record_at_the_news_factor()
+    {
+        var input = Input(Page("〔本報記者／臺北報導〕被告王大明（男，民國69年5月20日生）涉嫌詐欺，遭臺北地檢署提起公訴。"));
+        var score = Assert.Single(ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 11, 27))).Hits).EvidenceScore!;
+
+        var name = Assert.Single(score.Identity.Items, i => i.Of == "NAME");
+        Assert.Equal((Aml.Core.Scoring.SourceKind.AllowlistedNews, 0.6m), (name.Source, name.Reliability));
+        Assert.Equal(9.0m, Assert.Single(score.Identity.Items, i => i.Of == "STATED_BIRTH_DATE").Points);
+        Assert.Equal(("INDICTED", 48m), (Assert.Single(Assert.Single(score.Conditions).Items).Of, score.Conditions[0].Total));
+    }
+
     [Theory]
     // The customer, born 1980-05-20, is 46 on 2026-11-20. With the page's publication date the stated age is compared as an
     // attached news's at its report date (±2 years compatible); beyond, the birth interval it gives is more than two years

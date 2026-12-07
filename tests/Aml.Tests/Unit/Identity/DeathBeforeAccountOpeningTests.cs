@@ -55,19 +55,19 @@ public class DeathBeforeAccountOpeningTests
     }
 
     [Fact]
-    public void It_rules_out_row_four_and_caps_the_score_at_review()
+    public void It_rules_out_row_four_and_is_noted_beside_the_points()
     {
         // A Profile DOB agreeing to the month (MEDIUM): row 4 without the code, row 5 with it.
         var p = Profile(new PartialDate(2010, 6, 1), new PartialDate(1980, 5));
         var without = IdentityDecisionPolicy.Decide(Customer(null), p, []);
         Assert.Equal((IdentityDecision.ProbableMatch, Stage3Rows.ConsistentAtPrecision), (without.Decision, without.Stage3Row));
-        Assert.Equal(IdentityBand.ProbableMatch, ScoringRule.Identity(without, entityRecord: false).Band);
+        Assert.Empty(ScoringRule.Identity(without, entityRecord: false).Applied);
 
         var with = IdentityDecisionPolicy.Decide(Customer(Opened), p, []);
         Assert.Equal((IdentityDecision.Review, Stage3Rows.PartialSupport), (with.Decision, with.Stage3Row));
         Assert.Equal([ReasonCodes.PartialSupportOnly, ReasonCodes.DeathBeforeAccountOpening, ReasonCodes.NoBilateralDirectIdentifier], with.ReasonCodes);
         var score = ScoringRule.Identity(with, entityRecord: false);
-        Assert.Equal((IdentityBand.Review, true), (score.Band, score.Applied.Contains(ScoringRule.CappedDeathBeforeAccountOpening)));
+        Assert.Equal([ScoringRule.CappedDeathBeforeAccountOpening], score.Applied);
         Assert.DoesNotContain(score.Items, i => i.Code == ReasonCodes.DeathBeforeAccountOpening);
     }
 

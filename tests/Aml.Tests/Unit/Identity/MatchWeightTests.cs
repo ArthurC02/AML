@@ -738,7 +738,7 @@ public class MatchWeightTests
         Assert.Contains(r.MatchWeight.Terms, t => t.Level.StartsWith(restating + ":", StringComparison.Ordinal) && t.Weight == 0 && t.Restates is not null);
     }
 
-    // What the concluding pair shows: the explanation, the score band, the catalog, the lineage and the Case status.
+    // What the concluding pair shows: the explanation, the evidence score, the catalog, the lineage and the Case status.
 
     private static CaseInput ConcludingCase(string given = "Wen-ming", string country = "Japan", string? born = null) => TxtCaseReader.ReadFiles(new Dictionary<string, string>
     {
@@ -776,8 +776,10 @@ public class MatchWeightTests
             + "佐證：出生日期（DATE_OF_BIRTH，強度 HIGH）。", hit.Summary.KeyEvidenceOrGaps);
         Assert.StartsWith("身分判斷：是同一人（MATCH），比對權重達門檻，有高強度佐證且沒有反面證據（FS_WEIGHT_MATCH）；", hit.Summary.Conclusion, StringComparison.Ordinal);
 
-        var score = ScoringRule.Identity(identity, entityRecord: false);
-        Assert.Equal((IdentityBand.Match, "FS_WEIGHT_MATCH", "FS_WEIGHT_MATCH"), (score.Band, score.Threshold, string.Join(",", score.Applied)));
+        // The weight's conclusion is the rules'; the evidence score lists the deciding code beside the points, so a reader
+        // sees why 25 points stand beside MATCH.
+        Assert.Equal([ReasonCodes.FsWeightMatch], hit.EvidenceScore!.Identity.Applied);
+        Assert.Equal(25m, hit.EvidenceScore.Identity.Total);
         GoldenCases.CodeCatalogTests.AssertKnown(input, analysis);
     }
 
@@ -795,8 +797,7 @@ public class MatchWeightTests
             + "除姓名、國籍、性別等前提條件外，沒有任何佐證。雙方沒有可共同比對的直接識別資料（完整出生日期或證件）。", hit.Summary.KeyEvidenceOrGaps);
         Assert.StartsWith("身分判斷：不是同一人（NO_MATCH，比對權重 FS_WEIGHT_NO_MATCH）；", hit.Summary.Conclusion, StringComparison.Ordinal);
 
-        var score = ScoringRule.Identity(identity, entityRecord: false);
-        Assert.Equal((IdentityBand.NoMatch, "FS_WEIGHT_NO_MATCH", "FS_WEIGHT_NO_MATCH"), (score.Band, score.Threshold, string.Join(",", score.Applied)));
+        Assert.Equal([ReasonCodes.FsWeightNoMatch], hit.EvidenceScore!.Identity.Applied);
 
         GoldenCases.CodeCatalogTests.AssertKnown(input, analysis);
         Assert.Equal(("IDENTITY_REASON", "IDENTITY_REASON"),

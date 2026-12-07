@@ -386,10 +386,10 @@ public class NotesBirthTests
     }
 
     [Fact]
-    public void The_score_is_capped_at_review_and_the_catalog_says_it_concludes_nothing()
+    public void The_score_notes_it_beside_the_points_and_the_catalog_says_it_concludes_nothing()
     {
-        var score = ScoringRule.Identity(Decide("Chang Wen-hua was born in 1950."), entityRecord: false, ScoringPolicy.Proposed with { ProbableExact = 0, Probable = 0 });
-        Assert.Equal((IdentityBand.Review, true), (score.Band, score.Applied.Contains(ScoringRule.CappedNotesBirthDateConflict)));
+        var score = ScoringRule.Identity(Decide("Chang Wen-hua was born in 1950."), entityRecord: false);
+        Assert.Contains(ScoringRule.CappedNotesBirthDateConflict, score.Applied);
         Assert.DoesNotContain(score.Items, i => i.Code == ReasonCodes.NotesBirthDateConflict);
         Assert.Contains("不自動判定", CodeCatalog.Find(ReasonCodes.NotesBirthDateConflict)!.Description, StringComparison.Ordinal);
     }

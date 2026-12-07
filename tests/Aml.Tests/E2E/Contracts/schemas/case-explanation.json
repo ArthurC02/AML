@@ -1334,6 +1334,224 @@
                 "summary"
               ]
             }
+          },
+          "evidenceScore": {
+            "description": "證據分數：此組合全部證據的完整說明，每個證據群組與名單條件一列與其分數（評分規則提案版，未核准）；分數不判定，身分與名單條件由規則判定。此欄位加入前的 revision 為 null",
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "note": {
+                "description": "說明：分數只說明證據，判定由規則作成",
+                "type": "string"
+              },
+              "policyVersion": {
+                "description": "評分規則版本",
+                "type": "string"
+              },
+              "approval": {
+                "description": "評分規則的核准狀態：PROPOSED（提案，未核准）",
+                "type": "string"
+              },
+              "identity": {
+                "description": "身分的證據分數",
+                "type": "object",
+                "properties": {
+                  "items": {
+                    "description": "此組合的每一個證據群組一列，支持、衝突與缺值都列出",
+                    "type": "array",
+                    "items": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "of": {
+                          "description": "項目：身分為證據群組（DATE_OF_BIRTH …），名單條件為名單類型（PEP …），網頁人物為法律階段（INDICTED …）",
+                          "type": "string"
+                        },
+                        "code": {
+                          "description": "此項的代碼，見 /api/codes；提案表不給分的項目（前提條件、缺值、否決本身的群組）為 null",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "points": {
+                          "description": "分數，已乘來源可信度；不給分為 0",
+                          "type": [
+                            "string",
+                            "number"
+                          ],
+                          "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$"
+                        },
+                        "source": {
+                          "description": "值的來源種類：OFFICIAL_LIST、COURT_JUDGMENT、PRESS_RELEASE、ALLOWLISTED_NEWS",
+                          "enum": [
+                            "OFFICIAL_LIST",
+                            "COURT_JUDGMENT",
+                            "PRESS_RELEASE",
+                            "ALLOWLISTED_NEWS"
+                          ]
+                        },
+                        "reliability": {
+                          "description": "來源可信度（提案表），分數已乘上",
+                          "type": [
+                            "string",
+                            "number"
+                          ],
+                          "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$"
+                        },
+                        "status": {
+                          "description": "比對狀態；名單條件項為 null",
+                          "enum": [
+                            "EXACT",
+                            "PARTIAL",
+                            "CONFLICT",
+                            "UNCERTAIN",
+                            "SUBJECT_MISSING",
+                            "PROFILE_MISSING",
+                            null
+                          ],
+                          "default": null
+                        },
+                        "level": {
+                          "description": "支持強度；名單條件項為 null",
+                          "enum": [
+                            "NONE",
+                            "LOW",
+                            "MEDIUM",
+                            "HIGH",
+                            "UNIQUE",
+                            null
+                          ],
+                          "default": null
+                        },
+                        "direction": {
+                          "description": "方向：前提、支持、衝突或中性；名單條件項為 null",
+                          "enum": [
+                            "PREREQUISITE",
+                            "SUPPORT",
+                            "CONFLICT",
+                            "NEUTRAL",
+                            null
+                          ],
+                          "default": null
+                        },
+                        "sources": {
+                          "description": "此項所依據的文件（與說明來源 sources 的 id 相同），證據帶有時才有",
+                          "type": [
+                            "array",
+                            "null"
+                          ],
+                          "items": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "default": null
+                        }
+                      },
+                      "required": [
+                        "of",
+                        "points",
+                        "source",
+                        "reliability"
+                      ]
+                    }
+                  },
+                  "applied": {
+                    "description": "規則所做而分數未顯示的事，各以代碼列出，見 /api/codes：作成結論的規則（直接相符、比對權重）、否決、上限與暫停註記；分數不因此改變",
+                    "type": "array",
+                    "items": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "total": {
+                    "description": "各項分數的總和",
+                    "type": [
+                      "string",
+                      "number"
+                    ],
+                    "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$"
+                  }
+                },
+                "required": [
+                  "items",
+                  "applied",
+                  "total"
+                ]
+              },
+              "conditions": {
+                "description": "每一個名單條件的分數",
+                "type": "array",
+                "items": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "type": {
+                      "description": "名單類型",
+                      "enum": [
+                        "SANCTION",
+                        "PEP",
+                        "RCA",
+                        "SIE",
+                        "OFFICIAL_WANTED_LIST",
+                        "OTHER_OFFICIAL_LIST",
+                        "ADVERSE_MEDIA",
+                        "BANK_INTERNAL_LIST",
+                        "UNKNOWN"
+                      ]
+                    },
+                    "items": {
+                      "description": "此條件的分數項目",
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/properties/hits/items/properties/evidenceScore/properties/identity/properties/items/items"
+                      }
+                    },
+                    "applied": {
+                      "description": "適用的規則註記，以代碼列出",
+                      "type": "array",
+                      "items": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    },
+                    "total": {
+                      "description": "各項分數的總和",
+                      "type": [
+                        "string",
+                        "number"
+                      ],
+                      "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "items",
+                    "applied",
+                    "total"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "note",
+              "policyVersion",
+              "approval",
+              "identity",
+              "conditions"
+            ]
           }
         },
         "required": [

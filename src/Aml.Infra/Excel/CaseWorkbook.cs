@@ -4,13 +4,15 @@ using Aml.Core.CaseState;
 using Aml.Core.Codes;
 using Aml.Core.Explanation;
 using Aml.Core.Screening;
+using Aml.Core.Scoring;
 using static Aml.Core.Shared.EnumCodes;
 
 namespace Aml.Infra.Excel;
 
 /// <summary>
-/// One analysis revision of a Case as a workbook of eleven sheets, each one table that restates the stored revision and
-/// adds nothing (docs/decisions.md#business-api-data-and-workbook): 說明 (the Case, lineage, quality and a data dictionary), 命中, 比對, 證據, 來源, 新聞人物,
+/// One analysis revision of a Case as a workbook of twelve sheets, each one table that restates the stored revision and
+/// adds nothing (docs/decisions.md#business-api-data-and-workbook): 說明 (the Case, lineage, quality and a data dictionary), 命中, 比對, 證據,
+/// 證據分數 (the evidence score, scoring-rule.md#explanation), 來源, 新聞人物,
 /// 新聞事件 (the news digest, docs/decisions.md#sources-and-list-types), 模型人物, 模型事件 (the news models), 變更 and 代碼.
 /// The hit number joins the sheets. Without identifier values (the default) the workbook follows the summary views: no
 /// IDENTIFIER field, no compared value and, of personal data, only names.
@@ -18,6 +20,9 @@ namespace Aml.Infra.Excel;
 public static partial class CaseWorkbook
 {
     private const string Join = "；";
+
+    /// <summary>The 證據分數 sheet's 問題 value of an identity row (catalogued, kind SCORE_SUBJECT).</summary>
+    public const string IdentityRows = "IDENTITY";
 
     private sealed record Column(string Header, string Field, string Meaning, bool Identifying = false);
 
@@ -29,7 +34,7 @@ public static partial class CaseWorkbook
     public static IReadOnlyList<Sheet> Sheets(CaseRecord c, AnalysisRecord r, bool withIdentifierValues)
     {
         var hits = r.Explanation?.Hits ?? [];
-        var tables = new[] { Hits(hits), Comparison(hits), Evidence(hits), Sources(hits), NewsPeople(hits), NewsEvents(hits), ModelEntities(hits), ModelEvents(hits), Changes(r.Explanation?.ChangesFromPreviousRevision) }
+        var tables = new[] { Hits(hits), Comparison(hits), Evidence(hits), Score(hits), Sources(hits), NewsPeople(hits), NewsEvents(hits), ModelEntities(hits), ModelEvents(hits), Changes(r.Explanation?.ChangesFromPreviousRevision) }
             .Select(t => Shown(t, withIdentifierValues)).ToList();
         var codes = Codes(tables);
         var about = About(c, r, withIdentifierValues, tables.Append(codes));
@@ -75,6 +80,8 @@ public static partial class CaseWorkbook
         new("摘要：關鍵佐證或缺口", "summary.keyEvidenceOrGaps", "關鍵佐證或缺口"),
         new("摘要：結論", "summary.conclusion", "身分判斷、對外結果、理由碼與第 22 條建議"),
         new("新聞摘要", "newsDigest.summary", "附加新聞的人物與事件，依固定句型組成，逐句換行；[S#] 引用來源工作表，細節見新聞人物、新聞事件", Identifying: true),
+        new("證據分數：身分合計", "evidenceScore.identity.total", "身分各項證據分數的總和，各項見證據分數工作表；只說明證據，不判定"),
+        new("證據分數：註記", "evidenceScore.identity.applied / conditions[].applied", "規則所做而分數未顯示的事的代碼：作成結論的規則、否決、上限與暫停註記；不是判定"),
     ], hits.Select(h => (IReadOnlyList<object?>)
     [
         h.HitNumber, h.ScreenedSubject, h.ProfileId, h.ProfileKey, h.ProfileName, Joined(h.MatchedNames), Joined(h.SourceCategories),
@@ -84,6 +91,8 @@ public static partial class CaseWorkbook
         Joined(h.DataQualityFindings), Joined(h.UnknownFields), Joined(h.WouldChangeIf.Select(w => w.Text)),
         h.Summary.InternalData, h.Summary.ExternalData, h.Summary.AgreementsAndDifferences, h.Summary.KeyEvidenceOrGaps, h.Summary.Conclusion,
         h.NewsDigest is null ? null : string.Join("\n", h.AllNewsDigests.SelectMany(n => n.Summary)),
+        h.EvidenceScore?.Identity.Total,
+        h.EvidenceScore is { } score ? Joined(score.Identity.Applied.Concat(score.Conditions.SelectMany(c => c.Applied)).Distinct()) : null,
     ]));
 
     private static Table Comparison(IReadOnlyList<HitExplanation> hits) => new("比對",
@@ -109,6 +118,29 @@ public static partial class CaseWorkbook
         new("說明", "note", "給複核人員的說明文字", Identifying: true),
     ], hits.SelectMany(h => h.Support.Concat(h.Conflicts).Select(e => (IReadOnlyList<object?>)
         [h.HitNumber, Code(e.Group), Code(e.Direction), Code(e.Status), Code(e.Strength), e.Detail, e.Note])));
+
+    // The evidence score (scoring-rule.md#explanation): one row per item, identity then each condition; it decides nothing.
+    private static Table Score(IReadOnlyList<HitExplanation> hits) => new("證據分數",
+    [
+        new("命中編號", "hitNumber", "hit 編號"),
+        new("問題", "evidenceScore.identity / conditions[].type", "IDENTITY（身分）或名單類型（名單條件）"),
+        new("項目", "items[].of", "證據群組、名單類型或法律階段"),
+        new("方向", "items[].direction", "前提、支持、衝突或中性"),
+        new("比對狀態", "items[].status", "比對狀態；缺值也列出"),
+        new("強度", "items[].level", "支持強度"),
+        new("代碼", "items[].code", "此項的代碼；不給分的項目為空白"),
+        new("來源種類", "items[].source", "值的來源種類"),
+        new("可信度", "items[].reliability", "來源可信度（提案表）"),
+        new("分數", "items[].points", "分數，已乘來源可信度；只說明證據，不判定"),
+        new("依據文件", "items[].sources", "此項所依據的文件，對應來源工作表的來源編號"),
+    ], hits.Where(h => h.EvidenceScore is not null).SelectMany(h =>
+        h.EvidenceScore!.Identity.Items.Select(i => (Of: IdentityRows, Item: i))
+            .Concat(h.EvidenceScore.Conditions.SelectMany(c => c.Items.Select(i => (Of: Code(c.Type), Item: i))))
+            .Select(x => (IReadOnlyList<object?>)
+            [
+                h.HitNumber, x.Of, x.Item.Of, x.Item.Direction is { } d ? Code(d) : null, x.Item.Status is { } s ? Code(s) : null,
+                x.Item.Level is { } l ? Code(l) : null, x.Item.Code, Code(x.Item.Source), x.Item.Reliability, x.Item.Points, Joined(x.Item.Sources ?? []),
+            ])));
 
     private static Table Sources(IReadOnlyList<HitExplanation> hits) => new("來源",
     [
@@ -180,6 +212,7 @@ public static partial class CaseWorkbook
             rows.Add(Item("沿革", "應用程式版本", l.AppVersion));
             rows.Add(Item("沿革", "分析基準日", l.AsOf.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
             if (l.NewsModelVersion is { } model) rows.Add(Item("沿革", "新聞模型版本", model));
+            if (l.ScorePolicyVersion is { } score) rows.Add(Item("沿革", "評分規則版本（證據分數，提案未核准）", score));
             // Named by its statistics file, not by the country code: a country code is also a customer's value, kept out of the default view.
             rows.AddRange((l.NameFrequency ?? []).Select(n => Item("沿革", $"姓名統計 {n.Source}",
                 string.Create(CultureInfo.InvariantCulture, $"倍數 {n.DependenceFactor}，同名同姓上限 {n.MaxNamesakes}"))));
@@ -197,6 +230,8 @@ public static partial class CaseWorkbook
             rows.Add(Item("品質", "無法評估的名單數", q.NotEvaluatedProfiles));
             rows.AddRange(q.FindingCounts.OrderBy(f => f.Key, StringComparer.Ordinal).Select(f => Item("品質", $"finding {f.Key}", f.Value)));
         }
+        // The evidence score sheet's own note, where a reader of that sheet looks for what it means.
+        rows.Add(Item("工作表", "證據分數", ScoringRule.Note));
         rows.AddRange(tables.SelectMany(t => t.Columns.Select(col => Item("欄位", $"{t.Name}．{col.Header}", $"{col.Field}：{col.Meaning}"))));
         return new("說明", [new("類別", "", ""), new("項目", "", ""), new("值", "", "")], rows);
 

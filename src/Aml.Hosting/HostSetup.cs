@@ -20,21 +20,22 @@ public static class HostSetup
     private const int BytesPerMegabyte = 1024 * 1024;
 
     /// <summary>One uploaded file's limit, and so the longest text a Case can attach to a Profile (as characters, which a
-    /// decoded file never has more of than bytes).</summary>
-    public const int MaxFileBytes = 5 * BytesPerMegabyte;
+    /// decoded file never has more of than bytes): the longest text readText reads, which a pinned page is held to as well.</summary>
+    public const int MaxFileBytes = Aml.Infra.Platform.ReadTextItem.MaxTextLength;
 
     /// <summary>A batch carries many files as JSON text (CJK escapes to 6 bytes a character), so the body limit is above
     /// Kestrel's 30 MB default; Api:MaxRequestBytes overrides it.</summary>
     public const long DefaultMaxRequestBytes = 100L * BytesPerMegabyte;
 
     /// <param name="echoRequestPath">False: no problem response gives the request's path (only the matched route's
-    /// template) and no request span records the path or query (the platform, whose callers' URLs are not its data).</param>
+    /// template) and no request span records the path (the platform, whose callers' URLs are not its data). No request span
+    /// of either host records the query.</param>
     public static void AddHostDefaults(this WebApplicationBuilder builder, string serviceName, bool echoRequestPath = true)
     {
         builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = builder.Configuration.GetValue<long?>("Api:MaxRequestBytes") ?? DefaultMaxRequestBytes);
-        // The hosting "Request starting/finished" lines carry the full URL, and a query (subjectRef=, a searched name) is personal
-        // data: they are kept out of the default log level. Configuration (Logging:LogLevel) still overrides this.
-        builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
+        // The framework lines that carry the URL (a query holds a searched name or a subjectRef: personal data) or a body are
+        // kept off; a setting that turns one back on stops the start (RequestLineLogging.ThrowIfOn, called by each host).
+        RequestLineLogging.Silence(builder.Logging);
         // A null field is left out of the views and revision records (CaseJson), so a property whose C# type can be null is never required.
         builder.Services.AddOpenApi(o => o.AddSchemaTransformer((schema, ctx, ct) =>
         {
@@ -47,11 +48,12 @@ public static class HostSetup
         builder.Services.AddCodedProblemDetails(echoRequestPath);
         var otel = builder.Services.AddOpenTelemetry()
             .ConfigureResource(r => r.AddService(serviceName))
+            // No outgoing HTTP client spans are recorded (no HttpClient instrumentation): a call to the platform is traced by
+            // the bank only as the span that awaits it, and carries no trace context (PlatformCall).
             .WithTracing(t => t.AddAspNetCoreInstrumentation(o =>
-            {
-                if (!echoRequestPath)
-                    o.EnrichWithHttpRequest = (activity, _) => activity.SetTag("url.path", null).SetTag("url.query", null);
-            }).AddSource(AmlTelemetry.Name))
+                o.EnrichWithHttpRequest = echoRequestPath
+                    ? (activity, _) => activity.SetTag("url.query", null)
+                    : (activity, _) => activity.SetTag("url.path", null).SetTag("url.query", null)).AddSource(AmlTelemetry.Name))
             .WithMetrics(m => m.AddAspNetCoreInstrumentation().AddMeter(AmlTelemetry.Name))
             .WithLogging();
         if (!string.IsNullOrEmpty(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"])) otel.UseOtlpExporter();

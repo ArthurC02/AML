@@ -48,6 +48,9 @@ public class NameFrequencyTests
     [InlineData("張文華", Gender.Male, "張", "文華", 1_239_880, true, 4_305, true, "1141.8", true)]
     [InlineData("阮彥澄", Gender.Male, "阮", "彥澄", 49_289, true, 4_094, false, "43.2", false)]
     [InlineData("阮彥澄", Gender.Female, "阮", "彥澄", 49_289, true, 8_002, false, "84.4", false)]
+    // A given part of three characters is looked up in the given-name table and, outside it, counts as its 100th row.
+    [InlineData("阮彥澄華", Gender.Male, "阮", "彥澄華", 49_289, true, 4_094, false, "43.2", false)]
+    [InlineData("阮彥澄華", Gender.Female, "阮", "彥澄華", 49_289, true, 8_002, false, "84.4", false)]
     [InlineData("戴彥澄", Gender.Male, "戴", "彥澄", 82_124, true, 4_094, false, "71.9", false)]
     [InlineData("戴彥澄", Gender.Female, "戴", "彥澄", 82_124, true, 8_002, false, "140.6", true)]
     [InlineData("沈彥澄", Gender.Male, "沈", "彥澄", 120_364, true, 4_094, false, "105.4", true)]

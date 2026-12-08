@@ -15,7 +15,8 @@ builder.Services.AddSingleton(TimeProvider.System);
 // budget is checked against Batch:Timeout there too, the deadline of the bank's analysis this answer is awaited in.
 var batchOptions = builder.Configuration.GetSection("Batch").Get<BatchOptions>() ?? new BatchOptions();
 batchOptions.Validate();
-builder.Services.AddStageModels(builder.Configuration, batchOptions);
+// It serves its page judgments to the bank, which reads back a version of at most 200 characters: a longer one stops the start.
+builder.Services.AddStageModels(builder.Configuration, batchOptions, servesJudgments: true);
 // The items of one request are one analysis's requests: one call, one language-model budget, the questions in item order.
 builder.Services.AddSingleton<INewsStageReadings, InProcessNewsStageReadings>();
 // The received pages (readUrl, getDocument): public data, kept in the platform's own SQLite file (Database:ConnectionString).

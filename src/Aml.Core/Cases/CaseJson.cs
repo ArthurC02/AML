@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 
 namespace Aml.Core.Cases;
 
@@ -18,8 +19,17 @@ public static class CaseJson
         {
             Converters = { new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseUpper) },
             DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+            TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { RequireEnums } },
         };
-        o.MakeReadOnly(populateMissingResolver: true);
+        o.MakeReadOnly();
         return o;
+    }
+
+    // An enum a record's constructor takes without a default (an identity decision, an evidence's status or direction) is
+    // always written; one missing on reading fails the read instead of reading as the enum's first value (NO_MATCH, EXACT).
+    private static void RequireEnums(JsonTypeInfo type)
+    {
+        foreach (var p in type.Properties)
+            if (p.PropertyType.IsEnum && p.AssociatedParameter is { HasDefaultValue: false }) p.IsRequired = true;
     }
 }

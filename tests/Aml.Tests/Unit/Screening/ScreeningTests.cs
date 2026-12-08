@@ -30,9 +30,12 @@ public class ScreeningTests
     [InlineData(ConditionStatus.Hit, IdentityDecision.Review, ScreeningAssessment.Review)]
     [InlineData(ConditionStatus.Hit, IdentityDecision.ProbableMatch, ScreeningAssessment.Review)]
     [InlineData(ConditionStatus.Hit, IdentityDecision.Match, ScreeningAssessment.Hit)]
+    [InlineData(ConditionStatus.NotHit, IdentityDecision.NoMatch, ScreeningAssessment.NotApplicable)]
+    [InlineData(ConditionStatus.NotHit, IdentityDecision.Review, ScreeningAssessment.NotApplicable)]
     [InlineData(ConditionStatus.NotHit, IdentityDecision.ProbableMatch, ScreeningAssessment.NotApplicable)]
     [InlineData(ConditionStatus.NotHit, IdentityDecision.Match, ScreeningAssessment.NotApplicable)]
     [InlineData(ConditionStatus.Unknown, IdentityDecision.Review, ScreeningAssessment.Review)]
+    [InlineData(ConditionStatus.Unknown, IdentityDecision.ProbableMatch, ScreeningAssessment.Review)]
     [InlineData(ConditionStatus.Unknown, IdentityDecision.NoMatch, ScreeningAssessment.NoHit)]
     [InlineData(ConditionStatus.Unknown, IdentityDecision.Match, ScreeningAssessment.Review)]
     public void Combination_matrix(ConditionStatus status, IdentityDecision identity, ScreeningAssessment expected) =>
@@ -146,23 +149,6 @@ public class ScreeningTests
 
         Assert.Equal(["DJ:2"], a.NotEvaluatedProfiles);
         Assert.Equal(ScreeningAssessment.NotEvaluated, CaseLifecycle.Aggregate(a));
-        Assert.Equal(CaseStatus.Open, CaseLifecycle.AfterAnalysis(a, CaseStatus.Open));
-    }
-
-    [Fact]
-    public void A_completed_analysis_with_nothing_left_to_review_closes_the_case()
-    {
-        Assert.Equal(CaseStatus.Closed, CaseLifecycle.AfterAnalysis(new CaseAnalysis([], [], []), CaseStatus.Open)); // zero hits
-
-        var pepNo = new ListFlags(FlagValue.No, FlagValue.Missing, FlagValue.Missing);
-        var notApplicable = CaseAnalyzer.Analyze(new CaseInput(Subject(), [new CandidateRow("張文華", "1", null, false, pepNo)],
-            new Dictionary<string, SourceProfile> { ["1"] = Profile("Politically Exposed Person") }, new Dictionary<string, IReadOnlyList<NewsItem>>(), []), TestDates.AsOf);
-        Assert.Equal(ScreeningAssessment.NotApplicable, CaseLifecycle.Aggregate(notApplicable));
-        Assert.Equal(CaseStatus.Closed, CaseLifecycle.AfterAnalysis(notApplicable, CaseStatus.InReview));
-
-        var review = CaseAnalyzer.Analyze(new CaseInput(Subject(), [new CandidateRow("張文華", "1", null, false)],
-            new Dictionary<string, SourceProfile> { ["1"] = Profile("Special Interest Person (SIP)", "Fraud") }, new Dictionary<string, IReadOnlyList<NewsItem>>(), []), TestDates.AsOf);
-        Assert.Equal(CaseStatus.InReview, CaseLifecycle.AfterAnalysis(review, CaseStatus.Open));
     }
 
     private static PairSnapshot Pair(ScreeningAssessment result, IdentityDecision identity, params string[] reasons) => new("DJ:1", result, identity, reasons);

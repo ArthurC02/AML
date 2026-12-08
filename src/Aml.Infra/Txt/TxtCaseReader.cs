@@ -21,12 +21,15 @@ public static partial class TxtCaseReader
         ReadFiles(files.ToDictionary(f => f.Key, f => Encoding.UTF8.GetBytes(f.Value)));
 
     /// <summary>
-    /// The export files, and the received pages (<see cref="PageSnapshots"/>) and list search (<see cref="ListSearch"/>) a
+    /// The export files, and the received and found pages (<see cref="PageSnapshots"/>) and list search (<see cref="ListSearch"/>) a
     /// Case was given, never a client's upload.
     /// </summary>
     public static CaseInput ReadFiles(IReadOnlyDictionary<string, byte[]> files)
     {
-        var pages = files.Where(f => PageSnapshots.IsFile(f.Key)).OrderBy(f => f.Key, StringComparer.Ordinal).ToList();
+        // A page held both as received and as found is one received page (SOURCE_PAGE): its found file is not read.
+        var received = files.Keys.Where(k => PageSnapshots.IsFile(k) && !PageSnapshots.IsFound(k)).Select(k => Path.GetFileName(k)).ToHashSet(StringComparer.Ordinal);
+        var pages = files.Where(f => PageSnapshots.IsFile(f.Key) && !(PageSnapshots.IsFound(f.Key) && received.Contains(PageSnapshots.ReceivedFileName(f.Key))))
+            .OrderBy(f => f.Key, StringComparer.Ordinal).ToList();
         var search = files.Where(f => ListSearch.IsFile(f.Key)).ToList();
         var retrieved = search.Count == 0 ? null : ReadOrMalformed(ListSearch.FileName, () => ListSearch.Read(Encoding.UTF8.GetString(search[0].Value)));
         var input = ReadExport(CaseExport.Of(files.Where(f => !PageSnapshots.IsFile(f.Key) && !ListSearch.IsFile(f.Key)).Select(f => (Path.GetFileName(f.Key), f.Value))),
@@ -34,11 +37,13 @@ public static partial class TxtCaseReader
         if (pages.Count == 0 && search.Count == 0) return input;
         var hashes = new Dictionary<string, string>(input.SourceHashes!);
         foreach (var (name, bytes) in pages.Concat(search)) hashes[Path.GetFileName(name)] = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
+        var read = pages.Select(p => (Found: PageSnapshots.IsFound(p.Key), Page: ReadOrMalformed(Path.GetFileName(p.Key), () => PageSnapshots.Read(Encoding.UTF8.GetString(p.Value))))).ToList();
         return input with
         {
             SourceHashes = hashes,
-            Pages = pages.Count == 0 ? null : [.. pages.Select(p => ReadOrMalformed(Path.GetFileName(p.Key), () => PageSnapshots.Read(Encoding.UTF8.GetString(p.Value))))],
+            Pages = read.Count == 0 ? null : [.. read.Select(r => r.Page)],
             Retrieved = retrieved,
+            FoundPageIds = read.Any(r => r.Found) ? [.. read.Where(r => r.Found).Select(r => r.Page.PageId)] : null,
         };
     }
 
@@ -321,8 +326,8 @@ public static partial class TxtCaseReader
         // 客戶別名 is a name form of the customer, compared with the Profile's names like the others; "-" is no alias.
         var aliases = new[] { Name("客戶別名", Value("客戶別名"), findings) }.OfType<string>().ToList();
         var names = new[] { Name("本地名稱", Value("本地名稱"), findings), Name("客戶名稱", Value("客戶名稱"), findings) }.OfType<string>().Concat(aliases).Distinct().ToList();
-        var nationalities = ReadCountries("國籍 1", RawValue("國籍 1"), findings)
-            .Concat(ReadCountries("國籍 2", RawValue("國籍 2"), findings)).Distinct().ToList();
+        var nationalities = ReadCountries("國籍 1", RawValue("國籍 1"), findings, strict: true)
+            .Concat(ReadCountries("國籍 2", RawValue("國籍 2"), findings, strict: true)).Distinct().ToList();
         var taxId = Value("稅號/統一編號") switch
         {
             null => null,
@@ -337,7 +342,7 @@ public static partial class TxtCaseReader
 
         return new ScreenedSubject(
             SubjectRole.Customer, null, names, ReadGender(RawValue("性別"), findings), dob,
-            nationalities, ReadDocument(DocumentType(Value("證件種類")), RawValue("證件號碼"), RawValue("發照地"), "發照地", findings),
+            nationalities, ReadDocument(DocumentType(Value("證件種類")), RawValue("證件號碼"), RawValue("發照地"), "發照地", findings, Value("證件種類")),
             null, taxId, Occupation(Value("職業")), Dedupe(addresses, out var dup), AddressFindings(addresses, dup, findings), PartyType: Value("客戶類型"))
         {
             Relatives = export.Contains(RelatedPartyFile) ? ReadOrMalformed(RelatedPartyFile, () => RelatedPeople(export.Lines(RelatedPartyFile))) : null,
@@ -402,14 +407,43 @@ public static partial class TxtCaseReader
         return findings;
     }
 
+    private const string ReferenceKey = "參考號碼";
+    private const string RelatedPartyNotFound = "RELATED_PARTY_NOT_FOUND";
+
+    /// <summary>
+    /// The subject's own block of the related-party file, bound before any field is read: a 參考號碼 key opens a block, and the
+    /// subject's is the one whose 參考號碼 is the case table's 關聯方參考號碼 (full-width folded). The key is required: none (no
+    /// reference in the table, no block with it, a block without 參考號碼): no field, with RELATED_PARTY_NOT_FOUND. Two that
+    /// differ, a key repeated inside the block (a second 姓名/名稱, 出生日期 …), or another 參考號碼 line in any spelling inside
+    /// it: no field, with AMBIGUOUS:參考號碼.
+    /// </summary>
+    private static (List<(string Key, string? Value)> Fields, string? Finding) SubjectBlock(List<(string Key, string? Value)> fields, string? reference)
+    {
+        var blocks = new List<List<(string Key, string? Value)>> { new() };
+        foreach (var field in fields)
+        {
+            if (field.Key == ReferenceKey && blocks[^1].Count > 0) blocks.Add([]);
+            blocks[^1].Add(field);
+        }
+        static string? Fold(string? r) => SourceValues.NullIfPlaceholder(r) is { } v ? TextFolding.HalfWidthAscii(v).Trim() : null;
+        string? BlockReference(List<(string Key, string? Value)> b) => b.Count > 0 && b[0].Key == ReferenceKey ? Fold(b[0].Value) : null;
+        var mine = Fold(reference) is { } wanted ? blocks.Where(b => BlockReference(b) == wanted).ToList() : [];
+        if (mine.Count == 0) return ([], RelatedPartyNotFound);
+        // Every key is read once (a second address is its own key, 永久地址 2), so a repeated key, or a reference in any
+        // other spelling, inside the block is another party's line that lost its own boundary.
+        var block = mine[0];
+        var spills = block.GroupBy(f => f.Key).Any(g => g.Count() > 1) || block.Skip(1).Any(f => f.Key.StartsWith(ReferenceKey, StringComparison.Ordinal));
+        return mine.Skip(1).Any(b => !b.SequenceEqual(block)) || spills ? ([], $"{Ambiguous}:{ReferenceKey}") : (block, null);
+    }
+
     private static ScreenedSubject ReadRelatedParty(string[] lines, string relationship, string? referenceNumber)
     {
-        var fields = ReadKeyValueLines(lines);
+        var (fields, blockFinding) = SubjectBlock(ReadKeyValueLines(lines), referenceNumber);
         var firstByKey = fields.GroupBy(f => f.Key).ToDictionary(g => g.Key, g => g.First().Value); // one lookup per field, not a scan
         string? RawValue(string key) => firstByKey.GetValueOrDefault(key);
         string? Value(string key) => SourceValues.NullIfPlaceholder(RawValue(key));
 
-        var findings = MissingFieldFindings(RelatedPartyFields.Select(k => (k, firstByKey.ContainsKey(k), RawValue(k)))).ToList();
+        var findings = new[] { blockFinding }.OfType<string>().Concat(MissingFieldFindings(RelatedPartyFields.Select(k => (k, firstByKey.ContainsKey(k), RawValue(k))))).ToList();
         findings.AddRange(MissingFieldFindings(OptionalRelatedPartyFields.Where(firstByKey.ContainsKey).Select(f => (f, true, RawValue(f)))));
         var addresses = fields
             .Where(f => f.Value is not null && AddressKey().IsMatch(f.Key))
@@ -420,13 +454,16 @@ public static partial class TxtCaseReader
             })
             .ToList();
         var dob = Date("出生日期", Value("出生日期"), findings);
+        var partyType = Value("類型");
+        // A legal person's registration number takes its country from 發照地 only: stated or unknown, never presumed TW.
+        var legalPerson = partyType is { } t && ScreenedSubject.IsLegalPersonType(t);
 
         return new ScreenedSubject(
             SubjectRole.RelatedParty, relationship, new[] { Name("姓名/名稱", Value("姓名/名稱"), findings) }.OfType<string>().ToList(),
             ReadGender(RawValue("性別"), findings), dob,
-            ReadCountries("國籍", RawValue("國籍"), findings),
-            ReadDocument(DocumentType(Value("證件種類")), RawValue("證件號碼"), RawValue("發照地"), "發照地", findings),
-            referenceNumber ?? Value("參考號碼"), null, null, Dedupe(addresses, out var dup), AddressFindings(addresses, dup, findings), PartyType: Value("類型"));
+            ReadCountries("國籍", RawValue("國籍"), findings, strict: true),
+            ReadDocument(DocumentType(Value("證件種類"), legalPerson), RawValue("證件號碼"), RawValue("發照地"), "發照地", findings, Value("證件種類")),
+            referenceNumber, null, null, Dedupe(addresses, out var dup), AddressFindings(addresses, dup, findings), PartyType: partyType);
     }
 
     // Related-party file: "key ：" (or "key :") lines, the value on the following line(s) joined with a space; an empty value is followed directly by the next key.
@@ -437,6 +474,8 @@ public static partial class TxtCaseReader
         {
             var trimmed = line.Trim();
             if (trimmed.EndsWith('：') || trimmed.EndsWith(':')) fields.Add((trimmed[..^1].Trim(), null));
+            // A reference written with its value on one line (參考號碼：R1) is kept as a key of its own, never joined into a value.
+            else if (trimmed.StartsWith(ReferenceKey, StringComparison.Ordinal)) fields.Add((trimmed, null));
             else if (fields.Count > 0 && trimmed.Length > 0) fields[^1] = (fields[^1].Key, fields[^1].Value is { } v ? $"{v} {trimmed}" : trimmed);
         }
         return fields;
@@ -462,13 +501,14 @@ public static partial class TxtCaseReader
         return !ambiguous && codes is [var code] ? code : null;
     }
 
-    private static IReadOnlyList<string> ReadCountries(string field, string? raw, List<string> findings) =>
-        ReadCountryCell(field, raw, findings).Codes;
+    private static IReadOnlyList<string> ReadCountries(string field, string? raw, List<string> findings, bool strict = false) =>
+        ReadCountryCell(field, raw, findings, strict: strict).Codes;
 
-    // A country field reads a country code before placeholders: NA there is Namibia, not "not available".
-    private static (IReadOnlyList<string> Codes, bool Ambiguous) ReadCountryCell(string field, string? raw, List<string> findings, bool single = false)
+    // A country field reads a country code before placeholders: NA there is Namibia, not "not available". Strict for a
+    // country a deciding rule rests on (an identifier's jurisdiction, a nationality, a citizenship).
+    private static (IReadOnlyList<string> Codes, bool Ambiguous) ReadCountryCell(string field, string? raw, List<string> findings, bool single = false, bool strict = false)
     {
-        var (codes, ambiguous) = SourceValues.CountryValues(raw);
+        var (codes, ambiguous) = SourceValues.CountryValues(raw, strict);
         ambiguous |= single && codes.Count > 1;
         if (ambiguous) findings.Add($"{Ambiguous}:{field}");
         else if (codes.Count == 0 && SourceValues.NullIfPlaceholder(raw) is not null) findings.Add($"{PlaceholderText}:{field}");
@@ -492,25 +532,33 @@ public static partial class TxtCaseReader
         return result;
     }
 
-    private static string? DocumentType(string? raw) => raw switch
+    private const string RegistrationNumberType = "REGISTRATION_NUMBER";
+
+    // A registration label (DocumentNumbers.IsRegistrationLabel) names a registration number only for an affirmative legal
+    // person: a sole proprietor's business number never identifies a natural person, and a party type that is neither says
+    // nothing, so for them it stays a type kept as written.
+    private static string? DocumentType(string? raw, bool legalPerson = false) => raw switch
     {
         "身分證統一編號" => "TW_NATIONAL_ID",
         "居留證" => "TW_RESIDENT_CERTIFICATE",
         "護照" => "PASSPORT",
+        _ when legalPerson && DocumentNumbers.IsRegistrationLabel(raw) => RegistrationNumberType,
         _ => raw,
     };
 
-    private static Document? ReadDocument(string? type, string? rawNumber, string? rawCountry, string countryField, List<string> findings)
+    // An identifier's issuing country is read strictly (SourceValues.CountryValues).
+    private static Document? ReadDocument(string? type, string? rawNumber, string? rawCountry, string countryField, List<string> findings, string? written)
     {
-        var (countries, ambiguous) = ReadCountryCell(countryField, rawCountry, findings, single: true);
-        return ReadDocument(type, rawNumber, !ambiguous && countries is [var code] ? code : null, ambiguous, findings);
+        var (countries, ambiguous) = ReadCountryCell(countryField, rawCountry, findings, single: true, strict: true);
+        return ReadDocument(type, rawNumber, !ambiguous && countries is [var code] ? code : null, ambiguous, findings, written);
     }
 
-    private static Document? ReadDocument(string? type, string? rawNumber, string? country, bool ambiguous, List<string> findings)
+    // A registration number keeps the label it came with (TypeAsWritten): only a uniform-number label lets it conclude.
+    private static Document? ReadDocument(string? type, string? rawNumber, string? country, bool ambiguous, List<string> findings, string? written)
     {
         if (SourceValues.NullIfPlaceholder(rawNumber) is not { } number) return null;
         if (DocumentNumbers.ComparableKey(number, type) is null) findings.Add($"{Unparseable}:證件號碼");
-        return new Document(type, number, country) { IssuingCountryAmbiguous = ambiguous };
+        return new Document(type, number, country) { IssuingCountryAmbiguous = ambiguous, TypeAsWritten = type == RegistrationNumberType ? written : null };
     }
 
     private static string? Occupation(string? raw) => raw is null ? null : TrailingCode().Replace(raw, "");

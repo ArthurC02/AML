@@ -9,6 +9,8 @@ The images, a local run of both hosts, and the infrastructure definitions of the
 | `onprem/` | the bank host on the bank's Kubernetes cluster (Kustomize) |
 | `observability/alerts.yaml` | Prometheus alerting rules |
 
+The runtime image must carry the time-zone database (tzdata): the bank host resolves `Analysis:TimeZone` (default Asia/Taipei) at its start and does not start without it.
+
 ## Validate (offline, as CI does)
 
 ```bash

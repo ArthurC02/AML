@@ -66,7 +66,7 @@ internal static class WorldEdge
                 case "twins-near-name":
                     return new(bank with { Names = [left + "澄"] }, [SameBirthdayNamesake(left + "橙") with { Address = bank.Address }], [false]);
                 case "person-company-name":
-                    return new(bank with { Names = [left] }, [new WorldFields { Names = [left], Entity = true }], [false]);
+                    return new(bank with { Names = [left] }, [new WorldFields { Names = [left], Entity = true, RegistrationNumbers = [EntityWorld.EdgeNumber(birthday)] }], [false]);
                 case "name-middle-dot": return NamePair(name + "·" + glyph, name + glyph);
                 case "fullwidth-latin": return NamePair(latin, string.Concat(latin.Select(c => (char)(c + 0xfee0))));
                 case "cyrillic-lookalike": return NamePair("P" + latin, "Р" + latin);
@@ -121,13 +121,9 @@ internal static class WorldEdge
                 return new(bank with { Death = "2024/04/12" }, [record with { Death = "2024/04/12" }], [true]);
             case "person-company-name":
                 return new(bank with { Names = ["海嶼行"] }, [record with { Names = ["海嶼行"], Entity = true,
-                    Dobs = [], Gender = null, DocNumber = null, Address = null, Employer = null, Title = null }], [false]);
+                    Dobs = [], Gender = null, DocNumber = null, Address = null, Employer = null, Title = null, RegistrationNumbers = [EntityWorld.EdgeNumber(birthday)] }], [false]);
             case "company-person-name":
-                return new(new WorldFields
-                {
-                    Names = [name],
-                    Entity = true
-                }, [record with { Names = [name] }], [false]);
+                return new(new WorldFields { Names = [name], Entity = true, RegistrationNumbers = [EntityWorld.EdgeNumber(birthday)] }, [record with { Names = [name] }], [false]);
             case "single-character":
                 return NamePair("昀", "昀");
             case "fifteen-characters":

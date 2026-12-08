@@ -1043,7 +1043,7 @@
           "Profiles"
         ],
         "summary": "Profiles that describe the same person: shared document key or recorded source link, never name similarity",
-        "description": "Groups list each accepted merge as an edge with its basis; merges refused for a DOB or gender conflict are listed under rejected. Merges never come from name similarity.",
+        "description": "Groups list each accepted merge as an edge with its basis; a would-be group with a DOB or gender conflict, or over ten Profiles, merges nothing and its links are listed under rejected. Merges never come from name similarity.",
         "operationId": "listProfileMerges",
         "responses": {
           "200": {
@@ -1206,7 +1206,7 @@
           "Sources"
         ],
         "summary": "A received page: status (PENDING, READ, REFUSED or FAILED with its problem) and, once READ, the persons it names",
-        "description": "Each person is read by the rules of the news digest, and by the news models and stage models when configured: profileKey (WEB:<pageId>-<n>), name and the forms written, roles, party, every mention's offset in the text, and the legal stage with its basis (and each stage reader when models vote). view=summary (default) leaves out the text, the identifiers written next to a name, the stated age, birth dates and gender, the events and the readers' quotes; view=full adds them, each identifier and event with its offset. A page decides nothing: it is not matched against anyone here. A problem is a PAGE_PROBLEM code in /api/codes. With Platform:Url set the page is asked of the public-data platform: jobId and batchId are null, and a platform that cannot be reached or does not answer in time is 503 PLATFORM_UNAVAILABLE.",
+        "description": "Each person is read by the rules of the news digest, and by the news models and stage models when configured: profileKey (WEB:<pageId>-<n>), name and the forms written, roles, party, every mention's offset in the text, and the legal stage with its basis (and each stage reader when models vote). view=summary (default) leaves out the text, the identifiers written next to a name, the stated age, birth dates and gender, the events and the readers' quotes; view=full adds them, each identifier and event with its offset. A page decides nothing: it is not matched against anyone here. A problem is a PAGE_PROBLEM code in /api/codes, or, for a FAILED page whose FETCH_PAGE job was dead-lettered, that job's JOB_ERROR code (TIMEOUT, EXCEPTION:<type>, LEASE_EXPIRED, RELEASE_LIMIT, INVALID_PAYLOAD, JOB_NOT_ON_THIS_HOST). With Platform:Url set the page is asked of the public-data platform: jobId and batchId are null, and a platform that cannot be reached or does not answer in time is 503 PLATFORM_UNAVAILABLE.",
         "operationId": "getPage",
         "parameters": [
           {
@@ -1232,6 +1232,152 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PageRecord"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/cases/{caseId}/searches": {
+      "post": {
+        "tags": [
+          "Sources"
+        ],
+        "summary": "Search the web for the Case's subject: queue a SEARCH_WEB job that searches, reads the pages found and re-analyses the Case",
+        "description": "202 with Location /api/cases/{caseId}/searches/{searchId} and the run QUEUED with its SEARCH_WEB job (jobId, batchId; GET /api/batches/{batchId}); each call is a new run with its own random searchId. The job builds the queries from the subject's names alone (cleaned of quotes, invisible and control characters; as written, the Traditional form, at most two romanised names; each quoted, with one fixed keyword list; at most Search:MaxQueries; a form holding a search operator, fewer than two letters or over 100 characters is recorded FORM_REFUSED, one holding four or more digits in total TOO_MANY_DIGITS, neither sent), sends each to the provider (Search:Provider: gemini, Gemini with Google Search grounding; the answer's cited web sources are the results, each Google redirect link resolved to its real URL), reads the first 10 results of each query and keeps those whose canonical URL's host is on Search:AllowedHosts, once per canonical URL, fetches or reuses each kept page as a received page, and waits for the pages at most Search:MaxWaitMinutes (default 60) after the search. It then re-analyses the Case as a new revision (retrieval mode SOURCE_SEARCH) with the pages read whose final URL after redirects is still on the allowlist and not judged NOT_NEGATIVE. The job payload holds the search id only. An unknown Case, or one without an analysis, is 404. A host with no search provider (Search:Provider unset), and a host with Platform:Url set (the platform's searchWeb is not built), answer 501 SEARCH_NOT_CONFIGURED.",
+        "operationId": "searchWeb",
+        "parameters": [
+          {
+            "name": "caseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchRun"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/cases/{caseId}/searches/{searchId}": {
+      "get": {
+        "tags": [
+          "Sources"
+        ],
+        "summary": "One search run: its queries, each result with its allowlist outcome, page status, page judgment tier and use",
+        "description": "status QUEUED (the job not yet run), WAITING (searched, the pages found being read), COMPLETED (with revision when this run itself wrote one) or FAILED (its SEARCH_WEB job dead-lettered; problem is the job's JOB_ERROR code; a rerun of the batch puts it back to WAITING or QUEUED). queries[] holds each query's text (the subject's name form: personal data, kept with the Case and never logged) and outcome: SENT; FORM_REFUSED (a search operator, fewer than two letters, or over 100 characters); TOO_MANY_DIGITS (four or more digits in total); neither of the last two is sent; and for a sent query the provider's searchSuggestions, the HTML block it requires to be shown with the results (null when it gave none). results[] holds each result's query number, rank, URL (the real URL after the provider's redirect link, at most 2,048 characters; null when none was given or resolved) and title (at most 300; never evidence), outcome (KEPT, NOT_ALLOWED, DUPLICATE_URL, URL_REFUSED with the rule, LINK_UNRESOLVED with the page problem that stopped the redirect link's resolution), and for a KEPT result its pageId (GET /api/pages/{pageId}), page status, judgment status and tier when judged, and use once settled: PINNED; JUDGED_NOT_NEGATIVE; PAGE_NOT_READ (REFUSED or FAILED); PAGE_OFF_ALLOWLIST (its final URL after redirects is on a host not allowed); PAGE_NOT_SETTLED (still PENDING when the wait, Search:MaxWaitMinutes, ended). The snippet is not kept. A searchId unknown or of another Case is 404.",
+        "operationId": "getSearch",
+        "parameters": [
+          {
+            "name": "caseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "searchId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchRun"
+                },
+                "example": {
+                  "searchId": "5b0f6a4e-2c1d-4e8f-9a7b-3c6d8e0f1a22",
+                  "caseId": "0199a3c2-5b7e-7c3d-9f10-2a4b6c8d0e03",
+                  "status": "COMPLETED",
+                  "jobId": "0199a3c2-6a10-7d2e-8b4f-1c3e5a7b9d01",
+                  "batchId": "0199a3c2-6a10-7d2e-8b4f-1c3e5a7b9d02",
+                  "requestedAt": "2026-11-04T00:00:00+00:00",
+                  "provider": "gemini",
+                  "searchedAt": "2026-11-04T00:00:01+00:00",
+                  "completedAt": "2026-11-04T00:00:20+00:00",
+                  "revision": 2,
+                  "queries": [
+                    {
+                      "text": "\"王大明\" (詐欺 OR 洗錢 OR 貪污 OR 賄賂 OR 背信)",
+                      "keywordList": "OFFENCES",
+                      "outcome": "SENT",
+                      "searchSuggestions": "<div class=\"example-suggestions\">…</div>"
+                    },
+                    {
+                      "text": "\"王大明\" (起訴 OR 判決 OR 通緝 OR 羈押 OR 地檢署)",
+                      "keywordList": "PROCEDURE",
+                      "outcome": "SENT"
+                    }
+                  ],
+                  "results": [
+                    {
+                      "query": 1,
+                      "rank": 1,
+                      "url": "https://news.example.test/a/7",
+                      "title": "詐欺案起訴",
+                      "outcome": "KEPT",
+                      "pageId": "4c2a8b1f6e3d9a0c7b5e2f8d1a6c3e9b0d7f4a2c8e5b1d9f6a3c0e7b4d2f8a1c",
+                      "pageStatus": "READ",
+                      "judgmentStatus": "JUDGED",
+                      "tier": "KEY",
+                      "use": "PINNED"
+                    },
+                    {
+                      "query": 1,
+                      "rank": 2,
+                      "url": "https://forum.example.org/t/1",
+                      "title": "討論串",
+                      "outcome": "NOT_ALLOWED"
+                    },
+                    {
+                      "query": 1,
+                      "rank": 3,
+                      "title": "example.net",
+                      "outcome": "LINK_UNRESOLVED",
+                      "rule": "TOO_MANY_REDIRECTS"
+                    },
+                    {
+                      "query": 2,
+                      "rank": 1,
+                      "url": "https://news.example.test/a/7?utm_source=feed",
+                      "title": "詐欺案起訴",
+                      "outcome": "DUPLICATE_URL"
+                    },
+                    {
+                      "query": 2,
+                      "rank": 2,
+                      "url": "https://news.example.test:8443/a/9",
+                      "title": "其他",
+                      "outcome": "URL_REFUSED",
+                      "rule": "a port other than 80 or 443"
+                    }
+                  ]
                 }
               }
             }
@@ -1302,7 +1448,7 @@
           },
           "asOf": {
             "type": "string",
-            "description": "分析基準日（UTC 日期）：PEP 職務是否都已結束以此日判斷",
+            "description": "分析基準日（銀行時區 Analysis:TimeZone 的當地日期，預設 Asia/Taipei）：PEP 職務是否都已結束、日期是否晚於分析日以此日判斷",
             "format": "date"
           },
           "newsModelVersion": {
@@ -2115,7 +2261,8 @@
           "FLAG",
           "CATEGORY_MAPPING",
           "UNMAPPED",
-          "PAGE_READING"
+          "PAGE_READING",
+          "PAGE_JUDGMENT"
         ]
       },
       "ConditionScore": {
@@ -2243,6 +2390,13 @@
           "issuingCountryAmbiguous": {
             "type": "boolean",
             "description": "發證國無法明確判讀（AMBIGUOUS）；此時不由證件類型推定 TW"
+          },
+          "typeAsWritten": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "登記號碼在來源所載的證件種類原文（例如 統一編號、Registration Number）；台灣登記號碼須標為統一編號才可直接判定"
           },
           "country": {
             "type": [
@@ -2474,6 +2628,16 @@
             "description": "結論：身分判斷、對外結果、理由碼與第 22 條建議"
           }
         }
+      },
+      "FoundPageUse": {
+        "enum": [
+          "PINNED",
+          "JUDGED_NOT_NEGATIVE",
+          "PAGE_NOT_READ",
+          "PAGE_OFF_ALLOWLIST",
+          "PAGE_NOT_SETTLED",
+          null
+        ]
       },
       "Gender": {
         "enum": [
@@ -3360,8 +3524,7 @@
         "required": [
           "profileIds",
           "profileKeys",
-          "edges",
-          "findings"
+          "edges"
         ],
         "type": "object",
         "properties": {
@@ -3381,12 +3544,6 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/MergeEdge"
-            }
-          },
-          "findings": {
-            "type": "array",
-            "items": {
-              "type": "string"
             }
           },
           "basis": {
@@ -3944,6 +4101,13 @@
           }
         }
       },
+      "OrganisationNameAgreement": {
+        "enum": [
+          "FULL",
+          "STEM",
+          "DIFFERENT"
+        ]
+      },
       "OtherIdentifier": {
         "required": [
           "label",
@@ -3960,6 +4124,18 @@
             "description": "號碼"
           }
         }
+      },
+      "PageCategory": {
+        "enum": [
+          "NONE",
+          "CRIME",
+          "REGULATORY",
+          "CIVIL",
+          "OTHER_CRIME",
+          "SCAM_CLAIM",
+          "PRODUCT_COMPLAINT",
+          null
+        ]
       },
       "PageEvent": {
         "required": [
@@ -3978,6 +4154,50 @@
               "string"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "PageFirmScreening": {
+        "required": [
+          "profileKey",
+          "name",
+          "nameStatus",
+          "candidate"
+        ],
+        "type": "object",
+        "properties": {
+          "profileKey": {
+            "type": "string",
+            "description": "網頁公司鍵（WEB:<pageId>-F<n>，n 為網頁判斷中第幾個 FIRM 當事人）"
+          },
+          "name": {
+            "type": "string",
+            "description": "網頁判斷所列的公司名稱，照網頁原文"
+          },
+          "nameStatus": {
+            "description": "受檢對象名稱與此公司名稱的比對：FULL 全名相同、STEM 去除分支機構與一個公司類型後相同、DIFFERENT 不同；見 /api/codes",
+            "$ref": "#/components/schemas/OrganisationNameAgreement"
+          },
+          "stemLength": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "description": "STEM 時相同名稱主體的字數；其他時省略",
+            "format": "int32"
+          },
+          "candidate": {
+            "type": "boolean",
+            "description": "是否成為候選人（此公司是一個 hit）：同一網頁名稱相符（FULL 或 STEM）的公司合為一個候選人，取相符最好的一個（FULL 先於 STEM，STEM 取較長者，同等取先列者）"
+          },
+          "sameAs": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "名稱相符但併入同一網頁另一列候選人時，該候選人的 profileKey；其他時省略"
           }
         }
       },
@@ -4013,6 +4233,66 @@
           }
         }
       },
+      "PageJudgment": {
+        "required": [
+          "status",
+          "organised",
+          "parties"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "description": "JUDGED 已判斷；UNANSWERED 模型回答缺值",
+            "$ref": "#/components/schemas/PageJudgmentStatus"
+          },
+          "category": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "網頁類別；UNANSWERED 時省略",
+                "$ref": "#/components/schemas/PageCategory"
+              }
+            ]
+          },
+          "organised": {
+            "type": "boolean",
+            "description": "受害人是否已集結（只在 SCAM_CLAIM 時可能為 true）"
+          },
+          "tier": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "依類別的固定規則給的層級；UNANSWERED 時省略",
+                "$ref": "#/components/schemas/PageTier"
+              }
+            ]
+          },
+          "parties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PageParty"
+            },
+            "description": "負面事件的當事人，每一個都寫在網頁內文中；最多 30 個"
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "判斷模型的名稱與提示詞雜湊"
+          }
+        }
+      },
+      "PageJudgmentStatus": {
+        "enum": [
+          "JUDGED",
+          "UNANSWERED"
+        ]
+      },
       "PageMention": {
         "required": [
           "at",
@@ -4037,6 +4317,30 @@
             "format": "int32"
           }
         }
+      },
+      "PageParty": {
+        "required": [
+          "name",
+          "kind"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "當事人名稱，照網頁原文"
+          },
+          "kind": {
+            "description": "PERSON 自然人、FIRM 公司或機構、PRODUCT 金融商品",
+            "$ref": "#/components/schemas/PagePartyKind"
+          }
+        }
+      },
+      "PagePartyKind": {
+        "enum": [
+          "PERSON",
+          "FIRM",
+          "PRODUCT"
+        ]
       },
       "PagePerson": {
         "required": [
@@ -4189,7 +4493,7 @@
             "description": "比對細節，見 /api/codes；遮蔽的姓名為 REDACTED_NAME"
           },
           "mode": {
-            "description": "檢索方式：SOURCE_PAGE（案件指名的收到網頁）",
+            "description": "檢索方式：SOURCE_PAGE（案件指名的收到網頁）或 SOURCE_SEARCH（網路搜尋找到的網頁）",
             "$ref": "#/components/schemas/RetrievalMode"
           },
           "candidate": {
@@ -4353,6 +4657,17 @@
                 "$ref": "#/components/schemas/PublicationSource"
               }
             ]
+          },
+          "judgment": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "網頁判斷（只顯示；受檢對象是法人時，所列公司成為候選人並依層級決定其條件）；此主機未設定判斷模型時省略",
+                "$ref": "#/components/schemas/PageJudgment"
+              }
+            ]
           }
         }
       },
@@ -4384,6 +4699,27 @@
               "$ref": "#/components/schemas/PagePersonScreening"
             },
             "description": "網頁上的每一個人與比對結果；不是候選人的人也列出，不會靜默略過"
+          },
+          "judgment": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "網頁判斷（類別、層級、當事人）；受檢對象是法人時，所列的公司（FIRM）比對為候選人並決定其條件，其餘只顯示；網頁未判斷時省略",
+                "$ref": "#/components/schemas/PageJudgment"
+              }
+            ]
+          },
+          "firms": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PageFirmScreening"
+            },
+            "description": "受檢對象是法人且網頁判斷為 JUDGED 時，網頁判斷所列的每一個公司（FIRM）與比對結果，不是候選人的也列出；否則省略"
           }
         }
       },
@@ -4393,6 +4729,15 @@
           "READ",
           "REFUSED",
           "FAILED"
+        ]
+      },
+      "PageTier": {
+        "enum": [
+          "NOT_NEGATIVE",
+          "KEY",
+          "REFERENCE",
+          "COUNTED",
+          null
         ]
       },
       "PageUse": {
@@ -5012,7 +5357,8 @@
           "CONTROLLED_SET",
           "INDEX_SEARCH",
           "PREVIOUS_LINK",
-          "SOURCE_PAGE"
+          "SOURCE_PAGE",
+          "SOURCE_SEARCH"
         ]
       },
       "RetrievedCandidate": {
@@ -5255,6 +5601,261 @@
           "HIT",
           "NOT_EVALUATED",
           null
+        ]
+      },
+      "SearchQuery": {
+        "required": [
+          "text",
+          "keywordList",
+          "outcome"
+        ],
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "送出的查詢：受檢對象的一個姓名寫法加引號，與一組固定關鍵詞"
+          },
+          "keywordList": {
+            "type": "string",
+            "description": "關鍵詞組：OFFENCES、PROCEDURE、REGULATORY（只用於法人）"
+          },
+          "outcome": {
+            "description": "SENT 已送出；FORM_REFUSED 姓名寫法含搜尋運算子、字母少於 2 個或超過 100 字（優先）；TOO_MANY_DIGITS 姓名寫法共含四位以上數字；後兩者拒絕送出，只記錄，不改寫",
+            "$ref": "#/components/schemas/SearchQueryOutcome"
+          },
+          "searchSuggestions": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "搜尋服務要求與結果一併顯示的搜尋建議區塊（HTML），照原樣保存供顯示；服務未給或查詢未送出時為 null"
+          }
+        }
+      },
+      "SearchQueryOutcome": {
+        "enum": [
+          "SENT",
+          "FORM_REFUSED",
+          "TOO_MANY_DIGITS"
+        ]
+      },
+      "SearchResult": {
+        "required": [
+          "query",
+          "rank",
+          "outcome"
+        ],
+        "type": "object",
+        "properties": {
+          "query": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "第幾個查詢（從 1 起）",
+            "format": "int32"
+          },
+          "rank": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "搜尋服務給的名次",
+            "format": "int32"
+          },
+          "url": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "結果的網址：轉址連結解析後的真實網址，照原樣，最多 2,048 字（更長者為 URL_REFUSED，截斷記錄）；搜尋服務未給網址或 LINK_UNRESOLVED 時為 null"
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "搜尋服務給的標題，最多 300 字；不是證據"
+          },
+          "outcome": {
+            "description": "KEPT 保留；NOT_ALLOWED 主機不在允許清單；DUPLICATE_URL 與較前的結果正規化網址相同；URL_REFUSED 網址不符網頁網址規則；LINK_UNRESOLVED 搜尋服務的轉址連結未能解析為通過網址檢查的真實網址",
+            "$ref": "#/components/schemas/SearchResultOutcome"
+          },
+          "rule": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "URL_REFUSED 時不符的規則；LINK_UNRESOLVED 時的網頁問題碼（URL_NOT_ALLOWED、UNREACHABLE、TOO_MANY_REDIRECTS、HTTP_STATUS:<狀態碼>）；其他時省略"
+          },
+          "pageId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "KEPT 時的網頁編號（正規化網址的 SHA-256）"
+          },
+          "pageStatus": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "KEPT 時網頁的狀態：PENDING、READ、REFUSED、FAILED",
+                "$ref": "#/components/schemas/PageStatus"
+              }
+            ]
+          },
+          "judgmentStatus": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "網頁判斷的狀態：JUDGED 或 UNANSWERED；主機未設定判斷模型或網頁未讀時省略",
+                "$ref": "#/components/schemas/PageJudgmentStatus"
+              }
+            ]
+          },
+          "tier": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "網頁判斷的層級；JUDGED 時才有",
+                "$ref": "#/components/schemas/PageTier"
+              }
+            ]
+          },
+          "use": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "網頁對案件的用途：PINNED 固定為案件輸入並比對；JUDGED_NOT_NEGATIVE 判斷為非負面，只記錄；PAGE_NOT_READ 網頁 REFUSED 或 FAILED；PAGE_OFF_ALLOWLIST 轉址後的最終網址主機不在允許清單；PAGE_NOT_SETTLED 等待時限到時仍未讀完；網頁尚未讀完且仍在等待時省略",
+                "$ref": "#/components/schemas/FoundPageUse"
+              }
+            ]
+          }
+        }
+      },
+      "SearchResultOutcome": {
+        "enum": [
+          "KEPT",
+          "NOT_ALLOWED",
+          "DUPLICATE_URL",
+          "URL_REFUSED",
+          "LINK_UNRESOLVED"
+        ]
+      },
+      "SearchRun": {
+        "required": [
+          "searchId",
+          "caseId",
+          "status",
+          "jobId",
+          "batchId",
+          "requestedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "searchId": {
+            "type": "string",
+            "description": "搜尋編號（隨機）"
+          },
+          "caseId": {
+            "type": "string",
+            "description": "案件編號"
+          },
+          "status": {
+            "description": "QUEUED 工作未執行；WAITING 已搜尋，等待網頁讀完；COMPLETED 完成；FAILED 工作進入 DEAD_LETTER，problem 為其錯誤碼（批次重跑時回到 WAITING 或 QUEUED）",
+            "$ref": "#/components/schemas/SearchRunStatus"
+          },
+          "problem": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "FAILED 時工作的錯誤碼（JOB_ERROR）"
+          },
+          "jobId": {
+            "type": "string",
+            "description": "SEARCH_WEB 工作"
+          },
+          "batchId": {
+            "type": "string",
+            "description": "工作所屬批次（GET /api/batches/{batchId}）"
+          },
+          "requestedAt": {
+            "type": "string",
+            "description": "收到搜尋要求的時間",
+            "format": "date-time"
+          },
+          "provider": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "搜尋服務名稱；搜尋前省略"
+          },
+          "searchedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "送出查詢的時間；搜尋前省略",
+            "format": "date-time"
+          },
+          "completedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "完成或失敗的時間",
+            "format": "date-time"
+          },
+          "revision": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "description": "本次搜尋自己寫入的 revision；未寫入（沒有可用網頁，或網頁已在案件輸入中）時省略",
+            "format": "int32"
+          },
+          "queries": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/SearchQuery"
+            },
+            "description": "每個查詢與其結果"
+          },
+          "results": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/SearchResult"
+            },
+            "description": "每筆搜尋結果與其允許清單結果、網頁狀態、網頁判斷層級與用途"
+          }
+        }
+      },
+      "SearchRunStatus": {
+        "enum": [
+          "QUEUED",
+          "WAITING",
+          "COMPLETED",
+          "FAILED"
         ]
       },
       "SourceCategory": {

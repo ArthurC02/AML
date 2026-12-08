@@ -12,6 +12,8 @@ namespace Aml.Core.Cases;
 
 /// <param name="NewsByProfileId">Every attached news item of a Profile, in file order (新聞資訊_, then 新聞資訊1_, 新聞資訊2_ …).</param>
 /// <param name="Retrieved">The list search the Case asked for, as pinned with its input (<see cref="ListSearch"/>); null when it asked for none.</param>
+/// <param name="FoundPageIds">The ids of the <paramref name="Pages"/> the grounding search found (<see cref="PageSnapshots.FoundFileName"/>):
+/// their persons are screened with retrieval mode SOURCE_SEARCH; null when none.</param>
 public sealed record CaseInput(
     ScreenedSubject Subject,
     IReadOnlyList<CandidateRow> Rows,
@@ -20,7 +22,8 @@ public sealed record CaseInput(
     IReadOnlyList<ImportedDecision> ImportedDecisions,
     IReadOnlyDictionary<string, string>? SourceHashes = null,
     IReadOnlyList<PageRecord>? Pages = null,
-    ListSearchSnapshot? Retrieved = null);
+    ListSearchSnapshot? Retrieved = null,
+    IReadOnlyList<string>? FoundPageIds = null);
 
 public sealed record HitResult(
     [property: Description("名單（讀入時的結構化內容）")] SourceProfile Profile,
@@ -110,7 +113,8 @@ public static class CaseAnalyzer
 
     /// <summary>The Profile of each hit the analysis of <paramref name="input"/> makes, in hit order, without deciding anything.</summary>
     public static IReadOnlyList<SourceProfile> HitProfiles(CaseInput input) =>
-        [.. ListHits(input).Hits.Select(h => input.Profiles[h.ProfileId]), .. PageHits(input, Screen(input)).Select(x => PageCandidates.Profile(x.Person))];
+        [.. ListHits(input).Hits.Select(h => input.Profiles[h.ProfileId]), .. PageHits(input, Screen(input)).Select(x => PageCandidates.Profile(x.Person)),
+            .. FirmHits(input, Screen(input)).Select(x => x.Profile)];
 
     private static CaseAnalysis Analyze(CaseInput input, DateOnly asOf, NewsReadings readings, IdentityRules rules)
     {
@@ -119,6 +123,7 @@ public static class CaseAnalyzer
         var hits = listed.Select(h => Hit(input, h.ProfileId, h.Rows, today, readings, rules)).ToList();
         var pages = Screen(input);
         hits.AddRange(PageHits(input, pages).Select(x => PageHit(input, x.Page, x.Person, today, rules)));
+        hits.AddRange(FirmHits(input, pages).Select(x => FirmHit(input, x.Page, x.Profile, today, rules)));
         return new CaseAnalysis(hits, notEvaluated, input.ImportedDecisions, pages, input.Retrieved?.Candidates);
     }
 
@@ -140,11 +145,18 @@ public static class CaseAnalyzer
         return (hits, notEvaluated);
     }
 
-    // A received page's persons, screened by name (SOURCE_PAGE): each candidate is a hit, read from the pinned page.
-    private static List<PageScreening>? Screen(CaseInput input) => input.Pages?.Select(p => PageCandidates.Screen(input.Subject, p)).ToList();
+    // A pinned page's persons, screened by name (SOURCE_PAGE, or SOURCE_SEARCH for a page the grounding search found): each
+    // candidate is a hit, read from the pinned page.
+    private static List<PageScreening>? Screen(CaseInput input) => input.Pages?.Select(p => PageCandidates.Screen(input.Subject, p,
+        input.FoundPageIds?.Contains(p.PageId) == true ? RetrievalMode.SourceSearch : RetrievalMode.SourcePage)).ToList();
 
     private static IEnumerable<(PageRecord Page, PagePerson Person)> PageHits(CaseInput input, List<PageScreening>? pages) =>
         (input.Pages ?? []).Zip(pages ?? []).SelectMany(x => x.First.Persons!.Zip(x.Second.Persons).Where(p => p.Second.Candidate).Select(p => (x.First, p.First)));
+
+    // The firms a page's judgment names that are candidates for a legal-person subject, after every page person, in page order.
+    // One a page at most: the agreeing parties of a page are one candidate (PageCandidates.Screen).
+    private static IEnumerable<(PageRecord Page, SourceProfile Profile)> FirmHits(CaseInput input, List<PageScreening>? pages) =>
+        (input.Pages ?? []).Zip(pages ?? []).SelectMany(x => (x.Second.Firms ?? []).Where(f => f.Candidate).Select(f => (x.First, PageCandidates.FirmProfile(x.Second.Firms!, f))));
 
     private static bool IsRca(IReadOnlyList<CandidateRow> rows) => rows.Any(r => r.IsRca);
 
@@ -183,10 +195,16 @@ public static class CaseAnalyzer
         return Pair(input.Subject, profile, 0, SourceConditions.FromPage(person, profile, AmlRelevanceStated.Read(news.Text, profile.Names)), [news], today, rules);
     }
 
+    // A firm the page's judgment names: its condition by a fixed rule from the judgment, the page as its cited source; the
+    // identity reads nothing from the page text (no stated age, birth date, gender or identifier is a firm's).
+    private static HitResult FirmHit(CaseInput input, PageRecord page, SourceProfile profile, DateOnly today, IdentityRules rules) =>
+        Pair(input.Subject, profile, 0, SourceConditions.FromPageJudgment(page.Judgment!), [PageCandidates.News(page, profile.ProfileKey)], today, rules, readNews: false);
+
+    /// <param name="readNews">The identity reads what <paramref name="news"/> states beside the names; false: the news is the hit's source only.</param>
     private static HitResult Pair(ScreenedSubject subject, SourceProfile profile, int rows, IReadOnlyList<SourceCondition> conditions, IReadOnlyList<NewsItem> news,
-        DateOnly today, IdentityRules rules)
+        DateOnly today, IdentityRules rules, bool readNews = true)
     {
-        var identity = IdentityDecisionPolicy.Decide(subject, profile, news, today, rules.NameFrequency, rules.MatchWeight);
+        var identity = IdentityDecisionPolicy.Decide(subject, profile, readNews ? news : [], today, rules.NameFrequency, rules.MatchWeight);
         var pair = AssessmentPolicy.Assess(conditions, identity);
         var disposition = DispositionPolicy.Recommend(subject, profile, conditions, identity, news.Count > 0, today);
         return new HitResult(profile, rows, conditions, identity, pair.Result, pair.Priority, pair.ReasonCodes, disposition);

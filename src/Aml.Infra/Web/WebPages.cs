@@ -15,12 +15,18 @@ public static class WebPages
         {
             read = ReadBody(page.Body, page.MediaType);
         }
+        catch (Html.HtmlExport.ParseBudgetException)
+        {
+            return Refused(page, PageProblems.ParseOverBudget);
+        }
         catch (FormatException)
         {
             return Refused(page, page.MediaType == "application/pdf" ? PageProblems.PdfRefused : PageProblems.NoMainText);
         }
         // ponytail: one page at a time, so a site's letterhead (RepeatedLines) is not stripped; it needs the site's other documents.
+        // A text longer than readText reads would be refused by the bank host from the platform: refused here, in either mode.
         return string.IsNullOrWhiteSpace(read.Text) ? Refused(page, PageProblems.NoMainText)
+            : read.Text.Length > Platform.ReadTextItem.MaxTextLength ? Refused(page, PageProblems.TextTooLong)
             : new(page.Url.AbsoluteUri, page.MediaType, Hash(page.Body), read.Title, read.Text, PublishedOn: read.PublishedOn, PublishedOnSource: read.PublishedOnSource, TableRows: read.TableRows);
     }
 

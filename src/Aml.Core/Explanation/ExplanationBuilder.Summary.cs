@@ -17,10 +17,14 @@ public static partial class ExplanationBuilder
     private static string InternalData(ScreenedSubject s, string subject) =>
         $"受檢對象為{subject}；出生日期 {OrMissing(s.DateOfBirth?.ToString())}；國籍 {OrMissing(Join(s.Nationalities))}；性別 {OrMissing(Gender(s.Gender))}；證件 {(s.Document is null ? "未提供" : "已提供")}。";
 
-    private static string ExternalData(HitResult h, List<string> categories, List<ExplanationSource> sources, IReadOnlyList<NewsItem> news)
+    private static string ExternalData(HitResult h, List<string> categories, List<ExplanationSource> sources, IReadOnlyList<NewsItem> news, Pages.PageJudgment? judgment)
     {
         var p = h.Profile;
         var hasNews = news.Count > 0;
+        if (ProfileKeys.IsPageFirm(p.ProfileKey))
+            return $"收到網頁的公司 {p.ProfileKey}{Cite(sources)}由網頁判斷的模型列為負面事件的當事人（網頁類別 {OrMissing(judgment?.Category is { } c ? EnumCodes.Code(c) : null)}，"
+                + $"層級 {OrMissing(judgment?.Tier is { } t ? EnumCodes.Code(t) : null)}），判定為 {Join(h.Conditions.Select(Condition))}；網頁沒有此公司的識別碼或其他欄位，只比對名稱；"
+                + "模型列出的當事人只是候選，不是此事件屬於此公司的證據。";
         if (ProfileKeys.IsWeb(p.ProfileKey))
             return $"收到網頁的人物 {p.ProfileKey}{Cite(sources)}判定為 {Join(h.Conditions.Select(Condition))}；網頁除姓名旁所載者外沒有出生日期、國籍或性別欄位"
                 + ((hasNews ? news[0].UpdatedOn : null) is { } updated ? $"；網頁未載發布日期，只載更新日期 {updated}（UPDATE_DATE），不作報導日期，所載年齡不比對" : "")
@@ -91,9 +95,14 @@ public static partial class ExplanationBuilder
                 DirectDocumentBirthMatch.Reason =>
                     $"身分判斷：是同一人（MATCH），名單與受檢對象的證件號碼、類型及發證國相符（{h.Identity.Evidence.GetValueOrDefault(EvidenceGroup.Document)?.Note}），"
                     + $"完整出生日期相同，姓名不完全相同（{h.Identity.Evidence.GetValueOrDefault(EvidenceGroup.Name)?.Detail}）",
+                ReasonCodes.DirectEntityIdentifierMatch =>
+                    (h.Identity.Evidence.GetValueOrDefault(EvidenceGroup.EntityIdentifier)?.Detail == EvidenceDetails.SameImoNumber
+                        ? "身分判斷：是同一實體（MATCH），名單與受檢對象的船舶 IMO 號碼相同，號碼通過 IMO 檢查碼，雙方沒有其他 IMO 號碼"
+                        : "身分判斷：是同一實體（MATCH），名單與受檢對象的登記號碼及登記國相同，號碼符合該國格式（台灣為統一編號檢查碼），雙方沒有同一登記處的其他號碼")
+                    + (h.Identity.Evidence.GetValueOrDefault(EvidenceGroup.EntityIdentifier)?.Note is { } differ ? $"（{differ}）" : ""),
                 var code => throw new InvalidOperationException($"No MATCH rule is named {code}."),
             }
-            : $"身分判斷：{IdentityWords(h.Identity.Decision)}（{EnumCodes.Code(h.Identity.Decision)}，"
+            : $"身分判斷：{IdentityWords(h.Identity.Decision, entity: !h.Profile.IsPersonRecord)}（{EnumCodes.Code(h.Identity.Decision)}，"
                 + (h.Identity.HardConflict is { } hc ? $"第一階段硬衝突 {hc}）"
                     : h.Identity.ReasonCodes is [ReasonCodes.FsWeightNoMatch, ..] ? $"比對權重 {ReasonCodes.FsWeightNoMatch}）"
                     : h.Identity.Stage3Row is { } row ? $"第三階段第 {row} 列）" : $"{h.Identity.ReasonCodes[0]}）"))
@@ -106,13 +115,18 @@ public static partial class ExplanationBuilder
     /// <summary>A code with its catalog name in front: 在可得精度內一致（CONSISTENT_AT_AVAILABLE_PRECISION).</summary>
     private static string Named(string code) => CodeCatalog.Find(code) is { } entry ? $"{entry.Name}（{code}）" : code;
 
-    private static string IdentityWords(IdentityDecision d) => d switch
+    // An entity record (the entity decision) is worded as an entity, a Person record as a person.
+    private static string IdentityWords(IdentityDecision d, bool entity)
     {
-        IdentityDecision.Match => "是同一人",
-        IdentityDecision.ProbableMatch => "很可能是同一人",
-        IdentityDecision.NoMatch => "不是同一人",
-        _ => "無法確定是否同一人",
-    };
+        var same = entity ? "同一實體" : "同一人";
+        return d switch
+        {
+            IdentityDecision.Match => $"是{same}",
+            IdentityDecision.ProbableMatch => $"很可能是{same}",
+            IdentityDecision.NoMatch => $"不是{same}",
+            _ => $"無法確定是否{same}",
+        };
+    }
 
     private static string ResultWords(ScreeningAssessment r) => r switch
     {
@@ -178,7 +192,7 @@ public static partial class ExplanationBuilder
                 : h.Identity.ReasonCodes.Contains(ReasonCodes.SourceQualityDowngrade) ? "，但來源品質有疑慮（SOURCE_QUALITY_DOWNGRADE），維持人工複核，不自動排除。"
                 : "，足以排除。"));
         sb.Append(support.Count == 0
-            ? "除姓名、國籍、性別等前提條件外，沒有任何佐證。"
+            ? ProfileKeys.IsPageFirm(h.Profile.ProfileKey) ? "網頁只列公司名稱，沒有識別碼或其他欄位；除名稱外，沒有任何佐證。" : "除姓名、國籍、性別等前提條件外，沒有任何佐證。"
             : "佐證：" + Join(support.Select(v => $"{GroupWords(v.Group)}（{EnumCodes.Code(v.Group)}，強度 {EnumCodes.Code(v.Strength)}{(v.Detail is null ? "" : "，" + Named(v.Detail))}）")) + "。");
         if (h.Identity.ReasonCodes.Contains(ReasonCodes.NoBilateralDirectIdentifier))
             sb.Append("雙方沒有可共同比對的直接識別資料（完整出生日期或證件）。");

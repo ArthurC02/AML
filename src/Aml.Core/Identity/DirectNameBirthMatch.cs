@@ -93,9 +93,6 @@ internal static class DirectNameBirthMatch
         return estimates.Count == 0 || estimates.Any(x => x is null) ? null : (estimates.OfType<NameEstimate>().MaxBy(x => x.Namesakes)!, country);
     }
 
-    /// <summary>This rule decided the pair's MATCH (its code comes first).</summary>
-    internal static bool Decided(IReadOnlyList<string> reasonCodes) => reasonCodes.Count > 0 && reasonCodes[0] == Reason;
-
     /// <summary>
     /// The customer's full birth date, as supplied, equals the Profile's one birth date as supplied, precise to the day; no
     /// date was dropped and no finding names a birth date on either side.

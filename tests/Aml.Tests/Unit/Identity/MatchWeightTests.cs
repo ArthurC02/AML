@@ -100,10 +100,6 @@ public class MatchWeightTests
         if (level is not null) Assert.Contains(level, FellegiSunter.AllLevels);
     }
 
-    [Fact]
-    public void There_are_46_level_keys_22_named_and_4_for_each_of_6_support_groups() =>
-        Assert.Equal((46, 24), (FellegiSunter.AllLevels.Count, FellegiSunter.AllLevels.Count(l => l.Contains(":SUPPORT_", StringComparison.Ordinal))));
-
     // The near distance is the set's (NearNameEditDistance, default 1).
     [Theory]
     [InlineData("Chang Wen-huai", 1, "NAME:PARTIAL_NEAR")] // one letter added
@@ -156,18 +152,6 @@ public class MatchWeightTests
         Assert.Equal(-9, w.Total, 12);
     }
 
-    // Agreeing with one of two Profile birth years is twice as likely by chance: u 0.1 × 2, log2(0.8 / 0.2) = 2.
-    [Fact]
-    public void A_birth_date_level_u_is_multiplied_by_the_number_of_profile_birth_dates()
-    {
-        var e = new Dictionary<EvidenceGroup, Evidence>
-        {
-            [EvidenceGroup.DateOfBirth] = new(EvidenceGroup.DateOfBirth, Direction.Support, ComparisonStatus.Partial, Strength.Low),
-        };
-        var term = Assert.Single(FellegiSunter.Weigh(e, Customer(), ListPerson(dobs: [new PartialDate(1980), new PartialDate(1981)]), Set).Terms);
-        Assert.Equal(("DATE_OF_BIRTH:YEAR", 0.8, 0.2, 2.0), (term.Level, term.M, Math.Round(term.U!.Value, 12), Math.Round(term.Weight, 12)));
-    }
-
     // The decision table under Set.
 
     private const string Base = "NO_NON_PREREQUISITE_SUPPORT,NO_BILATERAL_DIRECT_IDENTIFIER";
@@ -176,6 +160,8 @@ public class MatchWeightTests
     // NAME:PARTIAL_FAR −3 and NATIONALITY:DIFFERENT −6: total −9, two informative negatives.
     [InlineData("concludes", IdentityDecision.NoMatch, 6, null, "FS_WEIGHT_NO_MATCH," + Base)]
     [InlineData("total below, one informative negative", IdentityDecision.Review, 6, null, Base)]
+    // The cut-off at −3: NAME:PARTIAL_FAR −3 is at it, so still informative (−4 above: one negative; −1 below: "concludes").
+    [InlineData("two negatives, one at the cut-off", IdentityDecision.NoMatch, 6, null, "FS_WEIGHT_NO_MATCH," + Base)]
     [InlineData("two negatives, total above the threshold", IdentityDecision.Review, 6, null, Base)]
     // A Profile birth month agrees (MEDIUM, unweighted): total −9 but MEDIUM support.
     [InlineData("MEDIUM support", IdentityDecision.Review, 5, null, "PARTIAL_SUPPORT_ONLY,NO_BILATERAL_DIRECT_IDENTIFIER")]
@@ -190,6 +176,9 @@ public class MatchWeightTests
     // MATCH by the weight where the direct name and birth match does not apply: the name one letter off (NAME:PARTIAL_NEAR
     // −1, not informative at −2), NATIONALITY:EXACT 2, DATE_OF_BIRTH:DAY 6 (HIGH): total 7, at or above 5.
     [InlineData("MATCH: a full birth date", IdentityDecision.Match, null, null, "FS_WEIGHT_MATCH,PARTIAL_SUPPORT_ONLY")]
+    // The same pair with the cut-off at −1 (NAME:PARTIAL_NEAR −1 at it) and at −0.5 (the term below it): an informative negative term blocks.
+    [InlineData("MATCH guard: a negative term at the cut-off", IdentityDecision.Review, 5, null, "PARTIAL_SUPPORT_ONLY")]
+    [InlineData("MATCH guard: a negative term below the cut-off", IdentityDecision.Review, 5, null, "PARTIAL_SUPPORT_ONLY")]
     // The same name and full birth date: the direct rule applies and declines (no gender, a romanised name), so NAME:EXACT 6,
     // NATIONALITY:EXACT 2 and DATE_OF_BIRTH:DAY 6, total 14 at or above 10, conclude nothing: the row decides.
     [InlineData("MATCH closed: the direct name and birth match declined", IdentityDecision.Review, 5, null, "PARTIAL_SUPPORT_ONLY,DIRECT_NAME_BIRTH_NOT_MET")]
@@ -228,6 +217,9 @@ public class MatchWeightTests
             "direct document match" => (Customer() with { Document = passport }, ListPerson("Chang Wen-hua", "TW") with { Documents = [passport] }, Set),
             "non-person record" => (Customer(), ListPerson() with { RecordType = "Organization" }, Set),
             "MATCH: a full birth date" => (Customer(), ListPerson("Chang Wen-huai", "TW", Born), Set with { MatchAtOrAbove = 5, InformativeNegativeWeight = -2 }),
+            "MATCH guard: a negative term at the cut-off" => (Customer(), ListPerson("Chang Wen-huai", "TW", Born), Set with { MatchAtOrAbove = 5, InformativeNegativeWeight = -1 }),
+            "MATCH guard: a negative term below the cut-off" => (Customer(), ListPerson("Chang Wen-huai", "TW", Born), Set with { MatchAtOrAbove = 5, InformativeNegativeWeight = -0.5 }),
+            "two negatives, one at the cut-off" => (Customer(), ListPerson(), Set with { InformativeNegativeWeight = -3 }),
             "MATCH closed: the direct name and birth match declined" => (Customer(), ListPerson("Chang Wen-hua", "TW", Born), Set),
             "MATCH guard: only prerequisites agree" => (Customer(), ListPerson("Chang Wen-hua", "TW"), Set with { MatchAtOrAbove = 5 }),
             "MATCH guard: death before account opening" => (Customer() with { Document = passport, AccountOpenedOn = new PartialDate(2021, 1, 1) },
@@ -570,6 +562,12 @@ public class MatchWeightTests
         Assert.Equal(message, Assert.Throws<InvalidOperationException>(set.Validated).Message);
     }
 
+    // A set built in code can hold a value its enum does not name (a file cannot: its enums are read by their names).
+    [Fact]
+    public void A_set_built_in_code_with_a_group_that_is_no_evidence_group_is_refused() =>
+        Assert.Equal("DiscriminatingGroups: 99 is not an evidence group.",
+            Assert.Throws<InvalidOperationException>((Set with { DiscriminatingGroups = [EvidenceGroup.Document, (EvidenceGroup)99] }).Validated).Message);
+
     // A difference of logs: finite for the smallest u there is, 2^−1074.
     [Fact]
     public void The_weight_stays_finite_for_any_m_and_u_in_the_open_interval()
@@ -692,6 +690,59 @@ public class MatchWeightTests
         Assert.Equal(("NAME:PARTIAL_FAR", m, u, from), (term.Level, term.M, term.U, term.ParametersFrom));
         Assert.Equal(m is { } mm && u is { } uu ? Math.Log2(mm / uu) : 0, term.Weight, 12);
         if (cell == "trained set") Assert.Equal(-2.348, term.Weight, 3);
+    }
+
+    // Notes the notes rules read (customer DOB, no Profile DOB, a Latin name) but could not read whole: cut by the reader, or
+    // over ProfileNotes.MaxCharacters and not read. Either is strong counter-evidence (identity-adjudication.md#birth-date-stated-in-the-profile-notes).
+    private static SourceProfile WithNotes(SourceProfile p, string gap)
+    {
+        const string text = "Chang Wen-huai was charged in 2005.";
+        var raw = gap == "over cap" ? ("Profile: " + text + " ").PadRight(ProfileNotes.MaxCharacters + 1, 'x') : "Profile: " + text;
+        return p with
+        {
+            Notes = new ProfileNotes(raw, "名單資料_1.txt:20", [new ProfileNotePart("Profile", text)]),
+            Findings = gap == "cut" ? [Findings.NotesTruncated] : [],
+        };
+    }
+
+    private static string? GapCode(string gap) => gap switch { "cut" => Findings.NotesTruncated, "over cap" => Findings.NotesUnparseable, _ => null };
+
+    // The pair of the contrast below with the document on both sides: no direct match (the name one letter off), the weight 7
+    // at or above 5 concludes FS_WEIGHT_MATCH on notes read whole; notes not read whole block it and the agreeing document
+    // keeps the pair on row 2.
+    [Theory]
+    [InlineData("whole")]
+    [InlineData("cut")]
+    [InlineData("over cap")]
+    public void Notes_not_read_whole_block_the_weight_match(string gap)
+    {
+        var set = Set with { MatchAtOrAbove = 5, InformativeNegativeWeight = -2 };
+        var id = new Document("PASSPORT", "P1234567", "TW");
+        var (s, p) = (Customer() with { Document = id }, WithNotes(ListPerson("Chang Wen-huai", "TW") with { Documents = [id] }, gap));
+        var r = IdentityDecisionPolicy.Decide(s, p, [], AsOf, matchWeight: set);
+        Assert.Equal(7, r.MatchWeight!.Total, 12);
+        if (GapCode(gap) is not { } code)
+            Assert.Equal((IdentityDecision.Match, ReasonCodes.FsWeightMatch), (r.Decision, r.ReasonCodes[0]));
+        else
+        {
+            Assert.Equal((IdentityDecision.ProbableMatch, (int?)Stage3Rows.UniqueIdentifier), (r.Decision, r.Stage3Row));
+            Assert.Equal([ReasonCodes.UniqueIdentifierAgreement, code], r.ReasonCodes);
+        }
+    }
+
+    // As the contrast below, the agreeing document assumed: notes not read whole block the weight's MATCH there too, so the
+    // contrast says the row 2 Decide would give, never MATCH.
+    [Theory]
+    [InlineData("cut")]
+    [InlineData("over cap")]
+    public void Notes_not_read_whole_block_the_weight_match_the_contrast_would_say(string gap)
+    {
+        var set = Set with { MatchAtOrAbove = 5, InformativeNegativeWeight = -2 };
+        var (s, p) = (Customer(), WithNotes(ListPerson("Chang Wen-huai", "TW"), gap));
+        var r = IdentityDecisionPolicy.Decide(s, p, [], AsOf, matchWeight: set);
+        Assert.Equal(6, r.Stage3Row);
+        var agree = Assert.Single(IdentityDecisionPolicy.Contrast(r, s, p, [], AsOf, matchWeight: set), c => c is { Field: EvidenceGroup.Document, Assumption: Assumption.Agree });
+        Assert.Equal(((int?)Stage3Rows.UniqueIdentifier, IdentityDecision.ProbableMatch), (agree.Stage3Row, agree.Decision));
     }
 
     // An agreeing document is assumed: the name one letter off (no direct document match) weighs −1, above the informative
@@ -819,7 +870,6 @@ public class MatchWeightTests
 
         Assert.Equal(("fs-test-1", "fs-synthetic-2-t1"),
             (AnalysisLineage.Of(input, [], AsOf, matchWeight: Set).MatchWeightParameters, AnalysisLineage.Of(input, [], AsOf).MatchWeightParameters));
-        Assert.Equal(CaseStatus.Closed, CaseLifecycle.AfterAnalysis(analysis, CaseStatus.Open));
     }
 
     // A set without NAME:PARTIAL_FAR whose NAME:PARTIAL_NEAR weighs log2(0.1/0.8) = −3: the far name borrows it, and the

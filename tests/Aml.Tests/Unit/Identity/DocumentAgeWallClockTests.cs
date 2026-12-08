@@ -1,6 +1,7 @@
 using Aml.Core.Identity;
 using Aml.Core.Shared;
 using Aml.Core.Subjects;
+using Aml.Infra.Html;
 
 namespace Aml.Tests.Unit.Identity;
 
@@ -22,8 +23,9 @@ public class DocumentAgeWallClockTests
     public void A_huge_item_of_failing_mentions_is_read_in_linear_time_and_gives_no_hint()
     {
         var text = string.Concat(Enumerable.Repeat("被告張文華否認", 1_000_000 / 7));
-        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var started = ThreadTime.Now;
         Assert.Null(HardConflictGate.ImplausibleAgeAtDocument(Customer(Child), Profile(), [Item(text)]));
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(1), $"took {clock.Elapsed}");
+        var took = ThreadTime.Now - started;
+        Assert.True(took < TimeSpan.FromSeconds(1), $"took {took} of processor time");
     }
 }

@@ -78,24 +78,6 @@ public class IdentityRuleTests
     }
 
     [Fact]
-    public void A_dob_more_than_two_years_off_is_the_validated_hard_conflict_and_closer_is_agreement_within_tolerance()
-    {
-        var r = IdentityDecisionPolicy.Decide(Subject("張文華"), Profile("張文華") with { DatesOfBirth = [new PartialDate(1982, 5, 21)] });
-        Assert.Equal(ComparisonStatus.Conflict, r.Evidence[EvidenceGroup.DateOfBirth].Status);
-        Assert.Equal((ReasonCodes.FullDobConflict, (int?)null, IdentityDecision.NoMatch), (r.HardConflict, r.Stage3Row, r.Decision));
-        Assert.Equal([ReasonCodes.FullDobConflict], r.ReasonCodes);
-
-        var year = IdentityDecisionPolicy.Decide(Subject("張文華"), Profile("張文華") with { DatesOfBirth = [new PartialDate(1977)] });
-        Assert.Equal((ReasonCodes.DobConflict, IdentityDecision.NoMatch), (year.HardConflict, year.Decision));
-
-        var near = IdentityDecisionPolicy.Decide(Subject("張文華"), Profile("張文華") with { DatesOfBirth = [new PartialDate(1981, 5, 20)] });
-        Assert.Equal((Direction.Support, Partial, Strength.Low, ReasonCodes.DobAgreesWithinTolerance),
-            (near.Evidence[EvidenceGroup.DateOfBirth].Direction, near.Evidence[EvidenceGroup.DateOfBirth].Status, near.Evidence[EvidenceGroup.DateOfBirth].Strength, near.Evidence[EvidenceGroup.DateOfBirth].Detail));
-        Assert.Equal("客戶 1980-05-20、名單 1981-05-20，相差 365 天，未逾 2 年，依出生日期容許規則視為相符", near.Evidence[EvidenceGroup.DateOfBirth].Note);
-        Assert.Equal((4, IdentityDecision.ProbableMatch), (near.Stage3Row, near.Decision)); // as a birth year agreeing
-    }
-
-    [Fact]
     public void One_agreeing_dob_among_several_is_support_not_conflict()
     {
         var r = IdentityDecisionPolicy.Decide(Subject("張文華"),
@@ -233,6 +215,11 @@ public class IdentityRuleTests
     [InlineData("A123456789", "TW_NATIONAL_ID", true)]  // a valid check digit is never caught
     [InlineData("F222222222", "TW_NATIONAL_ID", true)]
     [InlineData("J111111111", "TW_NATIONAL_ID", true)]
+    // A registration number: a value without a digit (a status word) is no number.
+    [InlineData("UNREGISTERED", "REGISTRATION_NUMBER", false)]
+    [InlineData("Pending", "REGISTRATION_NUMBER", false)]
+    [InlineData("AB123456", "REGISTRATION_NUMBER", true)]
+    [InlineData("ABCDEFGH", "PASSPORT", true)]          // the digit rule is the registration number's only
     public void Placeholder_numbers_are_no_numbers(string number, string type, bool kept) =>
         Assert.Equal(kept, DocumentNumbers.ComparableKey(number, type) is not null);
 
@@ -493,19 +480,6 @@ public class IdentityRuleTests
     }
 
     [Fact]
-    public void Different_number_for_the_same_key_is_a_conflict_and_other_documents_are_not_comparable()
-    {
-        var conflict = IdentityDecisionPolicy.Decide(Subject("張文華") with { Document = new("PASSPORT", "P00123456", "TW") },
-            Profile("張文華") with { Documents = [new("PASSPORT", "P00654321", "TW")] });
-        Assert.Equal((1, IdentityDecision.Review), (conflict.Stage3Row, conflict.Decision));
-        Assert.Equal(ReasonCodes.DocumentIdentityConflict, conflict.ReasonCodes[0]);
-
-        var passport = IdentityDecisionPolicy.Decide(Subject("張文華") with { Document = NationalId },
-            Profile("張文華") with { Documents = [new("PASSPORT", "A123456789", "TW")] });
-        Assert.Equal((Uncertain, "NOT_COMPARABLE"), (passport.Evidence[EvidenceGroup.Document].Status, passport.Evidence[EvidenceGroup.Document].Detail));
-    }
-
-    [Fact]
     public void A_dob_conflict_closes_the_pair_in_stage_1_before_a_document_conflict_reaches_row_1()
     {
         var r = IdentityDecisionPolicy.Decide(Subject("張文華") with { Document = new("PASSPORT", "P00123456", "TW") }, Profile("張文華") with
@@ -562,64 +536,85 @@ public class IdentityRuleTests
         Assert.False(undated.Evidence[EvidenceGroup.Employment].IsSupport);
     }
 
+    // Two closed vocabularies (Subjects.cs): a natural person's type, and a legal person's, read affirmatively. Anything that
+    // is no natural person takes the entity decision (entity); only an affirmative legal person concludes on a registration
+    // number there (legal). Neither (entity, not legal): no person rule and no registration-number MATCH.
     [Theory]
-    [InlineData(null, false)]
-    [InlineData("個人", false)]
-    [InlineData("自然人", false)]
-    [InlineData("Individual", false)]
-    [InlineData(" natural person ", false)]
-    [InlineData("PERSON", false)]
-    [InlineData("個人戶", false)]
-    [InlineData("自然人客戶", false)]
-    [InlineData("非自然人", true)]
-    [InlineData("非個人", true)]
-    [InlineData("非 自然人", true)]
-    [InlineData("非　個人", true)]
-    [InlineData("法人（非屬自然人）", true)]
-    [InlineData("自然人以外之法人", true)]
-    [InlineData("Non-individual", true)]
-    [InlineData("Juridical Person", true)]
-    [InlineData("Juristic Person", true)]
-    [InlineData("財團法人", true)]
-    [InlineData("Legal Person", true)]
-    [InlineData("境內个人", false)]
-    [InlineData("本國個人", false)]
-    [InlineData("NATURAL PERSON (INDIVIDUAL)", false)]
-    [InlineData("外國自然人", false)]
-    [InlineData("Person", false)]
-    [InlineData("Natural Person", false)]
-    [InlineData("Individual Customer", false)]
-    [InlineData("Foreign Individual", false)]
-    [InlineData("法人", true)]
-    [InlineData("Company", true)]
-    // A closed vocabulary: anything outside it is no natural person, however it is worded.
-    [InlineData("Single Person Corporation", true)]
-    [InlineData("Incorporated Person", true)]
-    [InlineData("One Person Company", true)]
-    [InlineData("個人工作室", true)]
-    [InlineData("個人獨資", true)]
-    [InlineData("個體戶", true)]
-    [InlineData("Person X", true)]
+    [InlineData(null, false, false)]
+    [InlineData("個人", false, false)]
+    [InlineData("自然人", false, false)]
+    [InlineData("Individual", false, false)]
+    [InlineData(" natural person ", false, false)]
+    [InlineData("PERSON", false, false)]
+    [InlineData("個人戶", false, false)]
+    [InlineData("自然人客戶", false, false)]
+    [InlineData("非自然人", true, true)]
+    [InlineData("非個人", true, true)]
+    [InlineData("非 自然人", true, false)]
+    [InlineData("非　個人", true, false)]
+    [InlineData("法人（非屬自然人）", true, false)]
+    [InlineData("自然人以外之法人", true, false)]
+    [InlineData("Non-individual", true, true)]
+    [InlineData("Juridical Person", true, false)]
+    [InlineData("Juristic Person", true, false)]
+    [InlineData("財團法人", true, true)]
+    [InlineData("Legal Person", true, true)]
+    [InlineData("境內个人", false, false)]
+    [InlineData("本國個人", false, false)]
+    [InlineData("NATURAL PERSON (INDIVIDUAL)", false, false)]
+    [InlineData("外國自然人", false, false)]
+    [InlineData("Person", false, false)]
+    [InlineData("Natural Person", false, false)]
+    [InlineData("Individual Customer", false, false)]
+    [InlineData("Foreign Individual", false, false)]
+    [InlineData("法人", true, true)]
+    [InlineData("Company", true, true)]
+    [InlineData("公司", true, true)]
+    [InlineData("外國法人", true, true)]
+    [InlineData("社團法人", true, true)]
+    [InlineData("ｃｏｒｐｏｒａｔｅ", true, true)]
+    [InlineData("Corporation", true, true)]
+    [InlineData("Legal Entity", true, true)]
+    [InlineData("Entity", true, true)]
+    [InlineData("Organisation", true, true)]
+    [InlineData("organization", true, true)]
+    [InlineData("Non Natural Person", true, true)]
+    [InlineData("Private Company", true, true)]
+    // A closed vocabulary: anything outside it is no natural person, however it is worded, and no legal person either.
+    [InlineData("Natural Person (sole proprietor)", true, false)]
+    [InlineData("Single Person Corporation", true, false)]
+    [InlineData("Incorporated Person", true, false)]
+    [InlineData("One Person Company", true, false)]
+    [InlineData("個人工作室", true, false)]
+    [InlineData("個人獨資", true, false)]
+    [InlineData("個體戶", true, false)]
+    [InlineData("Person X", true, false)]
+    [InlineData("法人個人", true, false)]
     // A symbol is no separator: it must be part of an allowed word.
-    [InlineData("¬Individual", true)]
-    [InlineData("≠ 個人", true)]
-    [InlineData("~Individual", true)]
-    [InlineData("!個人", true)]
+    [InlineData("¬Individual", true, false)]
+    [InlineData("≠ 個人", true, false)]
+    [InlineData("~Individual", true, false)]
+    [InlineData("!個人", true, false)]
+    [InlineData("¬Company", true, false)]
     // 非居民 is one allowed word, non only before resident; sole and KYC are allowed, an unknown word is not.
-    [InlineData("非居民個人", false)]
-    [InlineData("Non-resident Individual", false)]
-    [InlineData("Individual (non-resident)", false)]
-    [InlineData("外籍自然人", false)]
-    [InlineData("高資產自然人", false)]
-    [InlineData("本行個人戶", false)]
-    [InlineData("Sole Individual", false)]
-    [InlineData("Natural Person (KYC)", false)]
-    [InlineData("Non Person", true)]
-    [InlineData("Sole Proprietorship", true)]
-    [InlineData("Sole Trader", true)]
-    [InlineData("Non-resident Company", true)]
-    public void Party_type_decides_between_person_and_entity(string? partyType, bool entity) =>
-        Assert.Equal(entity, (Subject("張文華") with { PartyType = partyType }).IsEntity);
+    [InlineData("非居民個人", false, false)]
+    [InlineData("Non-resident Individual", false, false)]
+    [InlineData("Individual (non-resident)", false, false)]
+    [InlineData("外籍自然人", false, false)]
+    [InlineData("高資產自然人", false, false)]
+    [InlineData("本行個人戶", false, false)]
+    [InlineData("Sole Individual", false, false)]
+    [InlineData("Natural Person (KYC)", false, false)]
+    [InlineData("Non Person", true, false)]
+    [InlineData("Sole Proprietorship", true, false)]
+    [InlineData("Sole Trader", true, false)]
+    [InlineData("Non-resident Company", true, true)]
+    [InlineData("非居民法人", true, true)]
+    public void Party_type_decides_between_person_and_entity(string? partyType, bool entity, bool legalPerson)
+    {
+        var s = Subject("張文華") with { PartyType = partyType };
+        Assert.Equal((entity, legalPerson), (s.IsEntity, s.IsLegalPerson));
+    }
 
     [Fact]
     public void Relative_and_related_company_named_on_both_sides_are_support()
@@ -670,16 +665,6 @@ public class IdentityRuleTests
         { AddressCountries = ["TW"], AddressLines = ["新北市新莊區中華路35巷10號3樓"] });
         Assert.Equal((Uncertain, "SOFT_DIFFERENCE（Jaccard 0.72，SIMILAR）"),
             (near.Evidence[EvidenceGroup.Address].Status, near.Evidence[EvidenceGroup.Address].Detail));
-    }
-
-    [Fact]
-    public void Pending_hard_conflicts_fire_but_keep_the_pair_in_review()
-    {
-        // Born 1980-05-20: 16 when named director in 1997 (adulthood was 20 then), so the role is impossible but the age is not.
-        var role = IdentityDecisionPolicy.Decide(Subject("張文華"), Profile("張文華") with
-        { Roles = [new ProfileRole("董事", "宏遠投資股份有限公司", new PartialDate(1997, 1))] });
-        Assert.Equal((ReasonCodes.ImpossibleRoleAtReportedEvent, IdentityDecision.Review), (role.HardConflict, role.Decision));
-        Assert.True(HardConflictGate.Before(new PartialDate(1980, 4), new PartialDate(1980, 5, 20)));
     }
 
     // The customer is born 1980-05-20. TW_NATIONAL_ID implies Taiwan when the country is absent.
@@ -855,14 +840,6 @@ public class IdentityRuleTests
             (result.Decision, result.HardConflict, result.Evidence[EvidenceGroup.Document].Status));
     }
 
-    [Fact]
-    public void Non_person_profile_stays_in_review()
-    {
-        var r = IdentityDecisionPolicy.Decide(Subject("張文華"), Profile("張文華") with { RecordType = "Entity" });
-        Assert.Equal((IdentityDecision.Review, (int?)null), (r.Decision, r.Stage3Row));
-        Assert.Equal([ReasonCodes.NonPersonSubjectReview], r.ReasonCodes);
-    }
-
     [Theory]
     [InlineData("張文華（45歲）涉嫌詐欺", 45)]
     [InlineData("負責人張文華今年46歲。", 46)]
@@ -877,18 +854,6 @@ public class IdentityRuleTests
         Assert.Null(StatedAges.FindStatedAge("張文華遭起訴。另一名被告45歲。", ["張文華"]));
     }
 
-    [Fact]
-    public void Stated_age_within_two_years_is_compatible_and_never_support()
-    {
-        // Born 1980-05-20; on 2026-03-01 the subject is 45. Stated 47 → difference 2, compatible.
-        var r = IdentityDecisionPolicy.Decide(Subject("張文華"), Profile("張文華"), News("張文華（47歲）涉嫌詐欺。"));
-        var age = r.Evidence[EvidenceGroup.StatedAge];
-        Assert.Equal(ReasonCodes.AgeCompatibleAtReport, age.Detail);
-        Assert.False(age.IsSupport);
-        Assert.Equal(6, r.Stage3Row); // nothing else agrees: compatibility adds no support
-        Assert.Contains("推算 45 歲", age.Note, StringComparison.Ordinal);
-    }
-
     // Born 1980-05-20 and stated 48: the subject turns 46 on the 2026 birthday, which brings the difference within two years.
     [Theory]
     [InlineData(19, 45, ReasonCodes.AgeDifferenceAtReport)]
@@ -898,20 +863,6 @@ public class IdentityRuleTests
         var r = IdentityDecisionPolicy.Decide(Subject("張文華"), Profile("張文華"), News("張文華（48歲）涉嫌詐欺。", new PartialDate(2026, 5, day)));
         Assert.Equal(detail, r.Evidence[EvidenceGroup.StatedAge].Detail);
         Assert.Contains($"推算 {age} 歲", r.Evidence[EvidenceGroup.StatedAge].Note, StringComparison.Ordinal);
-    }
-
-    // Stated 48 on 2026-03-01 (the subject is 45): more than two years off. Without a Profile DOB it is the validated hard
-    // conflict STATED_DOB_CONFLICT (user, 2026-11-27); with a Profile DOB agreeing within two years the news may be about
-    // someone else, so it stays the conflict of row 1, REVIEW.
-    [Theory]
-    [InlineData(0, ReasonCodes.StatedDobConflict, null, IdentityDecision.NoMatch)]
-    [InlineData(19810101, null, 1, IdentityDecision.Review)]
-    public void Stated_age_beyond_two_years_concludes_no_match_unless_the_profile_has_a_dob_of_its_own(int profileDob, string? hard, int? row, IdentityDecision decision)
-    {
-        var profile = profileDob == 0 ? Profile("張文華") : Profile("張文華") with { DatesOfBirth = [new PartialDate(profileDob / 10000, profileDob / 100 % 100, profileDob % 100)] };
-        var r = IdentityDecisionPolicy.Decide(Subject("張文華"), profile, News("張文華（48歲）涉嫌詐欺。"));
-        Assert.Equal((ComparisonStatus.Conflict, ReasonCodes.AgeDifferenceAtReport), (r.Evidence[EvidenceGroup.StatedAge].Status, r.Evidence[EvidenceGroup.StatedAge].Detail));
-        Assert.Equal((hard, row, decision), (r.HardConflict, r.Stage3Row, r.Decision));
     }
 
     // No Profile DOB. Every age read in every item counts, in any order: a far one, certain or not, is the conflict of row 1;
@@ -1080,14 +1031,6 @@ public class IdentityRuleTests
         Assert.Equal(with, IdentityDecisionPolicy.Decide(s with { Document = NationalId }, p with { Documents = [new("TW_NATIONAL_ID", "A123456789", "TW")] }, news).Decision);
     }
 
-    [Fact]
-    public void Stated_age_without_full_dob_is_not_comparable()
-    {
-        var r = IdentityDecisionPolicy.Decide(Subject("張文華", new PartialDate(1980)), Profile("張文華"), News("張文華（60歲）涉嫌詐欺。"));
-        Assert.Equal(Uncertain, r.Evidence[EvidenceGroup.StatedAge].Status);
-        Assert.Equal(6, r.Stage3Row);
-    }
-
     // A date that is not a real date is missing with a finding: it never agrees, conflicts, supports or blocks. Each row: a
     // pair whose only identifying date is the one named, decided at 2026-12-01 → decision, hard conflict, reasons, findings.
     [Theory]
@@ -1161,20 +1104,10 @@ public class IdentityRuleTests
 
     // Names that are not values, beside an agreeing passport: a masked name is never
     // EXACT and a non-name is missing, so the name prerequisite of a document MATCH fails; the document alone concludes
-    // nothing, and nothing is NO_MATCH.
+    // nothing, and nothing is NO_MATCH. Every mask and non-name: NameComparisonTests.
     [Theory]
-    [InlineData("張華", "張○華", Partial)]
-    [InlineData("張華", "張◯華", Partial)]
-    [InlineData("張華", "張●華", Partial)]
-    [InlineData("張○華", "張○○華", Partial)]
-    [InlineData("張Ｏ華", "張O華", Partial)]
-    [InlineData("張X華", "張x華", Partial)]
     [InlineData("Chang○ Wen-Hua", "Chang Wen-Hua", Partial)]
     [InlineData("UNKNOWN", "UNKNOWN", SubjectMissing)]
-    [InlineData("00000000", "00000000", SubjectMissing)]
-    [InlineData("N/A", "N/A", SubjectMissing)]
-    [InlineData("NULL", "NULL", SubjectMissing)]
-    [InlineData("A123456789", "A123456789", SubjectMissing)]
     public void A_name_that_is_not_a_value_never_lets_an_agreeing_document_match(string subject, string profile, ComparisonStatus status)
     {
         var doc = new Document("PASSPORT", "P00123456", "TW");

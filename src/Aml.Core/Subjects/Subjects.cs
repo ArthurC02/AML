@@ -23,18 +23,27 @@ public sealed record Document(
     private const string Taiwan = "TW";
 
     // Export readers store the resolved ISO code or nothing; a record built directly may still hold raw text, read as a
-    // typed value (SourceValues.TypedCountry: an exact upper-case alpha-2 code is that country).
+    // typed value read strictly (SourceValues.IdentifierCountry: an exact upper-case alpha-2 code is that country; [TW] with
+    // text naming no country is none).
     // An ambiguous issuing country is kept through a JSON round trip, so a TW_ type never implies Taiwan for it.
     [Description("發證國無法明確判讀（AMBIGUOUS）；此時不由證件類型推定 TW")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool IssuingCountryAmbiguous { get; init; }
+
+    /// <summary>
+    /// The label the source gave a registration number (證件種類, the Profile's 身分證明 type, or the customer's tax field
+    /// 稅號/統一編號); only a uniform-number label lets a Taiwan number conclude (identity-adjudication.md#direct-entity-identifier-match).
+    /// </summary>
+    [Description("登記號碼在來源所載的證件種類原文（例如 統一編號、Registration Number）；台灣登記號碼須標為統一編號才可直接判定")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? TypeAsWritten { get; init; }
 
     [property: Description("發證國；台灣證件類型隱含 TW")]
     public string? Country => IssuingCountry ?? CountryFromType;
 
     internal string? ComparedCountry() => IssuingCountryAmbiguous ? null
         : IssuingCountry is { } raw && (Countries.IsAlpha2(raw.Trim()) || SourceValues.NullIfPlaceholder(raw) is not null)
-            ? SourceValues.TypedCountry(raw) : CountryFromType;
+            ? SourceValues.IdentifierCountry(raw) : CountryFromType;
 
     private string? CountryFromType =>
         Type?.TrimStart().StartsWith(TaiwanTypePrefix, StringComparison.OrdinalIgnoreCase) == true ? Taiwan : null;
@@ -64,6 +73,13 @@ public sealed partial record ScreenedSubject(
 {
     /// <summary>A legal person or group (客戶類型 法人): compared on entity identifiers, never on DOB or nationality rules.</summary>
     public bool IsEntity => PartyType is { } t && !IsNaturalPersonType(t);
+
+    /// <summary>
+    /// The subject is itself a ship: its party type is one of <see cref="SourceProfile.VesselTypes"/> (船舶, Vessel, Ship;
+    /// trimmed, full width folded, any case). The bank's customer export writes 個人 or 法人 today, so no customer is
+    /// known to be a ship until it writes one of these (an open question).
+    /// </summary>
+    internal bool IsVessel => PartyType is { } t && SourceProfile.VesselTypes.Contains(TextFolding.Nfkc(t).Trim());
 
     /// <summary>The bank's alias of the customer (客戶別名), as written; also in <see cref="Names"/>, so it is a name form compared like the others.</summary>
     public IReadOnlyList<string> Aliases { get; init; } = [];
@@ -101,24 +117,75 @@ public sealed partial record ScreenedSubject(
                 // non only as non-resident: Non-individual, Non Person are no natural person.
                 else if (!AllowedLatinWords.Contains(t) && !(t == "non" && i + 1 < tokens.Count && tokens[i + 1] == "resident")) return false;
             }
-            else if (CjkWords(t) is { } holdsNatural) natural |= holdsNatural;
+            else if (CjkWords(t, NaturalCjkWords) is { } holdsNatural) natural |= holdsNatural;
             else return false;
         }
         return natural;
     }
 
-    // A run of CJK text split wholly into allowed words: null when it cannot be; else whether one is a natural-person word.
-    private static bool? CjkWords(string run)
+    /// <summary>
+    /// The subject is affirmatively a legal person (<see cref="IsLegalPersonType"/>): only such a subject concludes on an equal
+    /// registration number. A party type that is neither this nor a natural person's still takes the entity decision, which
+    /// then concludes nothing on a registration number.
+    /// </summary>
+    public bool IsLegalPerson => PartyType is { } t && IsLegalPersonType(t);
+
+    /// <summary>
+    /// A legal person's type, read by a closed vocabulary the way <see cref="IsNaturalPersonType"/> reads a natural person's
+    /// (NFKC, lower case, the same separators): every word is a legal-person word (<see cref="LegalCjkWords"/>,
+    /// <see cref="LegalLatinPhrases"/>) or an allowed word around it (<see cref="AllowedCjkWords"/>,
+    /// <see cref="LegalAllowedLatinWords"/>, non only before resident), and at least one is a legal-person word. A
+    /// natural-person word outside a legal-person phrase (Natural Person (sole proprietor), 個人獨資), a blank, or any other
+    /// word makes it none.
+    /// </summary>
+    public static bool IsLegalPersonType(string partyType)
     {
-        // best[i]: the text from i splits wholly (null if not), and whether a natural-person word is among the words.
+        var legal = false;
+        var tokens = PartyTypeSeparators().Split(TextFolding.Nfkc(partyType).ToLowerInvariant())
+            .SelectMany(piece => LatinOrOther().Matches(piece).Select(m => m.Value)).ToList();
+        for (var i = 0; i < tokens.Count; i++)
+        {
+            var t = tokens[i];
+            if (char.IsAsciiLetter(t[0]))
+            {
+                var at = i;
+                if (LegalLatinPhrases.FirstOrDefault(p => tokens.Skip(at).Take(p.Length).SequenceEqual(p)) is { } phrase)
+                {
+                    legal = true;
+                    i += phrase.Length - 1;
+                }
+                else if (!LegalAllowedLatinWords.Contains(t) && !(t == "non" && i + 1 < tokens.Count && tokens[i + 1] == "resident")) return false;
+            }
+            else if (CjkWords(t, LegalCjkWords) is { } holdsLegal) legal |= holdsLegal;
+            else return false;
+        }
+        return legal;
+    }
+
+    // A run of CJK text split wholly into marked and allowed words: null when it cannot be; else whether one is a marked word.
+    private static bool? CjkWords(string run, string[] marked)
+    {
+        // best[i]: the text from i splits wholly (null if not), and whether a marked word is among the words.
         var best = new bool?[run.Length + 1];
         best[run.Length] = false;
         for (var i = run.Length - 1; i >= 0; i--)
-            foreach (var w in NaturalCjkWords.Concat(AllowedCjkWords))
+            foreach (var w in marked.Concat(AllowedCjkWords))
                 if (i + w.Length <= run.Length && string.CompareOrdinal(run, i, w, 0, w.Length) == 0 && best[i + w.Length] is { } rest)
-                    best[i] = (best[i] ?? false) || rest || NaturalCjkWords.Contains(w);
+                    best[i] = (best[i] ?? false) || rest || marked.Contains(w);
         return best[0];
     }
+
+    // The legal-person vocabulary (the briefing session's, from a second-family review): the export's 法人 and the common
+    // wordings of a company or organisation; longer phrases first.
+    private static readonly string[] LegalCjkWords =
+        ["法人", "財團法人", "社團法人", "公司", "企業", "企业", "機構", "机构", "團體", "团体", "組織", "组织", "非自然人", "非個人", "非个人"];
+    private static readonly string[][] LegalLatinPhrases =
+    [
+        ["non", "natural", "person"], ["legal", "person"], ["legal", "entity"], ["non", "individual"],
+        ["company"], ["corporate"], ["corporation"], ["entity"], ["organisation"], ["organization"],
+    ];
+    private static readonly HashSet<string> LegalAllowedLatinWords =
+        ["private", "public", "domestic", "foreign", "local", "resident", "customer", "client", "account", "kyc", "a", "an", "the"];
 
     private static readonly string[] NaturalCjkWords = ["個人", "个人", "自然人"];
     private static readonly string[] AllowedCjkWords =
@@ -190,14 +257,45 @@ public sealed record SourceProfile(
     [JsonIgnore]
     public IReadOnlyList<PartialDate>? DeathDateCandidates { get; init; }
 
-    /// <summary>The record is a natural person (record type Person, in any case); identity compares persons only against such a record.</summary>
-    internal bool IsPersonRecord => RecordType.Equals("Person", StringComparison.OrdinalIgnoreCase);
+    /// <summary>
+    /// The record is a natural person: its record type is read by the one natural-person vocabulary of the party type
+    /// (<see cref="ScreenedSubject.IsNaturalPersonType"/>: Person, Individual, Natural Person, 自然人, 個人, in any case and
+    /// spacing). A blank type is not (the vocabulary reads a blank party type as a person; a record type left empty says
+    /// nothing, and the reader writes Person only when the field is absent). Identity compares persons only against such a
+    /// record; any other record type takes the entity decision, where a type that is neither an organisation nor a vessel
+    /// concludes nothing.
+    /// </summary>
+    internal bool IsPersonRecord => !string.IsNullOrWhiteSpace(RecordType) && ScreenedSubject.IsNaturalPersonType(RecordType);
+
+    // The kinds that name a ship, for a record type and a subject's party type alike (trimmed, any case): an IMO number
+    // identifies a ship, so it concludes only between two of them (identity-adjudication.md#direct-entity-identifier-match).
+    internal static readonly HashSet<string> VesselTypes = new(StringComparer.OrdinalIgnoreCase) { "Vessel", "Ship", "船舶" };
+
+    /// <summary>The record is a ship (<see cref="VesselTypes"/>): only such a record concludes on an equal IMO number.</summary>
+    internal bool IsVesselRecord => VesselTypes.Contains(FoldedRecordType);
+
+    // The record type folded as the subject's party type is: NFKC (full width to half width), then trimmed.
+    private string FoldedRecordType => TextFolding.Nfkc(RecordType).Trim();
+
+    // The record types the list readers write for a company or other organisation (the vendor's 記錄類型, a page firm's Entity);
+    // a vessel, aircraft or other non-person record is none of them.
+    private static readonly HashSet<string> OrganisationRecordTypes = new(StringComparer.OrdinalIgnoreCase) { "Entity", "Organization", "Organisation", "Company" };
+
+    /// <summary>The record is an organisation (<see cref="OrganisationRecordTypes"/>): only such a record concludes on an equal registration number.</summary>
+    internal bool IsOrganisationRecord => OrganisationRecordTypes.Contains(FoldedRecordType);
 }
 
 public sealed record ProfileNotes(
     [property: Description("附註原文")][property: Sensitivity(Sensitivity.Personal)] string Raw,
     [property: Description("在名單檔中的位置（名單資料_<編號>.txt:<行>）")] string Location,
-    [property: Description("依原文標籤分出的段落，依原文順序")] IReadOnlyList<ProfileNotePart> Parts);
+    [property: Description("依原文標籤分出的段落，依原文順序")] IReadOnlyList<ProfileNotePart> Parts)
+{
+    /// <summary>
+    /// The most characters of compacted notes kept and read, a workbook cell's limit: the reader cuts longer notes here
+    /// (FIELD_TRUNCATED:ProfileNotes), and the notes reading reads none longer (NotesEvents.Read), which bounds its cost.
+    /// </summary>
+    public const int MaxCharacters = 32_767;
+}
 
 public sealed record ProfileNotePart(
     [property: Description("原文標籤，例如 Last Reviewed Date、Keywords、People mentioned、Companies mentioned、Profile；第一個標籤前的文字為 null")] string? Label,

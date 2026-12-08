@@ -4,6 +4,7 @@ using Aml.Core.CaseState;
 using Aml.Core.Identity;
 using Aml.Core.NameStatistics;
 using Aml.Core.Retrieval;
+using Aml.Core.Shared;
 using Aml.Infra.Txt;
 using Aml.Services;
 using static Aml.Tests.ListSearchFiles;
@@ -122,14 +123,26 @@ public sealed class ListSearchCaseTests : ServiceTestBase
     }
 
     [Fact]
-    public async Task A_legal_persons_tax_registration_finds_the_entity_holding_it()
+    public async Task A_legal_persons_tax_registration_finds_the_entity_holding_it_and_the_equal_number_makes_the_case_a_hit()
     {
         await ImportAsync(("761", EntityProfile("761", "福爾摩沙貿易有限公司", "24536817")));
         var c = await CreateWithSearchAsync(Case("範例公司", "Formosa Trading Co.", taxId: "24536817"), "s-entity");
 
         var a = await LatestAsync(c.CaseId);
         Assert.Equal([("DJ:761", ProfileIndex.Document)], a.Result.Retrieved!.Select(r => (r.ProfileKey, r.Route)));
-        Assert.Equal(IdentityDecision.ProbableMatch, Assert.Single(a.Result.Hits).Identity.Decision);
+        // The equal registration number (24536817, a valid 統一編號: 2,8,5,6,6,16→7,4,7 = 45) of an Entity record is MATCH
+        // whatever the names (user, 2026-12-08), the SIP condition HIT: MATCH × HIT is HIT, the Case HIT and in review, and the
+        // identifier's note says the names differ.
+        var hit = Assert.Single(a.Result.Hits);
+        Assert.Equal((IdentityDecision.Match, ScreeningAssessment.Hit), (hit.Identity.Decision, hit.PairResult));
+        Assert.Equal([ReasonCodes.DirectEntityIdentifierMatch, ReasonCodes.EntityIdentifierAgreement], hit.Identity.ReasonCodes);
+        var differ = "登記號碼相同，但名稱不完全相同：受檢對象「範例公司」、「Formosa Trading Co.」；名單 DJ:761「福爾摩沙貿易有限公司」；依登記號碼判定為同一實體，請留意名稱差異（更名、譯名或分支機構）";
+        Assert.Equal(differ, hit.Identity.Evidence[EvidenceGroup.EntityIdentifier].Note);
+        // The reader sees it: the conclusion names the rule and the difference, the summary view the identifier as decisive.
+        var explained = Assert.Single(a.Explanation!.Hits);
+        Assert.StartsWith($"身分判斷：是同一實體（MATCH），名單與受檢對象的登記號碼及登記國相同，號碼符合該國格式（台灣為統一編號檢查碼），雙方沒有同一登記處的其他號碼（{differ}）；對外結果：命中（HIT）", explained.Summary.Conclusion, StringComparison.Ordinal);
+        Assert.Equal([new EvidenceLine(EvidenceGroup.EntityIdentifier, ComparisonStatus.Exact, Strength.Unique, null)], CaseViews.Hit(c.CaseId, a.Revision, explained).DecisiveEvidence);
+        Assert.Equal((ScreeningAssessment.Hit, CaseStatus.InReview), (a.CaseResult, (await _cases.GetAsync(c.CaseId, TestContext.Current.CancellationToken))!.Status));
     }
 
     // ---- one list version per search (a hooked store imports between the reads) ----
@@ -256,7 +269,7 @@ public sealed class ListSearchCaseTests : ServiceTestBase
     {
         var ct = TestContext.Current.CancellationToken;
         await ImportAsync(("741", Profile("741", ["阮彥澄"], ["Yen-cheng|Juan"])));
-        var service = new CaseService(_cases, TimeProvider.System, _lists, TxtCaseReader.ProfileExportText,
+        var service = new CaseService(_cases, TimeProvider.System, TestDates.Taipei, _lists, TxtCaseReader.ProfileExportText,
             nameFrequency: limit is { } l ? NameFrequencyPolicy.Default.With("TW", new NameFrequencySettings(5, l)) : null);
         var files = Case("阮彥澄", "JUAN YEN CHENG");
         var added = await _listService.SearchFilesAsync(TxtCaseReader.ReadFiles(files).Subject, files.Keys, ct);

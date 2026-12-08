@@ -41,7 +41,7 @@ internal static class ProfilesEndpoints
 
         profiles.MapGet("/merges", async (ListService service, CancellationToken ct) => TypedResults.Ok(await service.MergesAsync(ct)))
         .WithSummary("Profiles that describe the same person: shared document key or recorded source link, never name similarity")
-        .WithDescription("Groups list each accepted merge as an edge with its basis; merges refused for a DOB or gender conflict are listed under rejected. Merges never come from name similarity.")
+        .WithDescription("Groups list each accepted merge as an edge with its basis; a would-be group with a DOB or gender conflict, or over ten Profiles, merges nothing and its links are listed under rejected. Merges never come from name similarity.")
         .WithName("listProfileMerges")
         .WithTags(Tags.Profiles);
 

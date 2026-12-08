@@ -30,20 +30,24 @@ public static partial class SourceValues
     /// The countries of a raw cell, as a text reader reads it: the whole cell first (Korea, Republic of), then its pieces
     /// split on ; / 、 ，; a piece is split on a comma only when every resulting piece is a country (Taiwan, Japan).
     /// Bare NA is a placeholder and bare NO ambiguous here; a typed record's code is <see cref="TypedCountries"/>.
+    /// <paramref name="strict"/> is the reading of a country a deciding rule rests on (an identifier's jurisdiction, a
+    /// nationality or citizenship; extraction-and-normalization.md#country-roles): a bracketed code with text after it
+    /// ([TW] Taiwan) is that country only when the text names the same country; text that names none ([TW] Japanese registry)
+    /// makes the value ambiguous instead of trusting the code.
     /// </summary>
-    public static (IReadOnlyList<string> Codes, bool Ambiguous) CountryValues(string? raw)
+    public static (IReadOnlyList<string> Codes, bool Ambiguous) CountryValues(string? raw, bool strict = false)
     {
         if (NullIfPlaceholder(raw) is not { } value) return ([], false);
         value = CountryLabel().Replace(TextFolding.Nfkc(value.Replace('，', ';')), "").Trim();
         // N/A is one placeholder, not two pieces split on /.
         value = NotAvailable().Replace(value, "NA");
         if (NullIfPlaceholder(value) is null) return ([], false);
-        if (ReadCountry(value) is (var whole, false)) return (whole is null ? [] : [whole], false);
+        if (ReadCountry(value, strict) is (var whole, false)) return (whole is null ? [] : [whole], false);
 
         var codes = new List<string>();
         var ambiguous = false;
         foreach (var piece in value.Split(['、', ';', '/'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
-            foreach (var (code, unclear) in ReadPiece(piece))
+            foreach (var (code, unclear) in ReadPiece(piece, strict))
             {
                 if (code is not null && !codes.Contains(code)) codes.Add(code);
                 ambiguous |= unclear;
@@ -53,11 +57,11 @@ public static partial class SourceValues
 
     // One piece whole; else split on commas when every part is a country or a placeholder (dropped, as beside ;) and one
     // is a country; else ambiguous.
-    private static List<(string? Code, bool Ambiguous)> ReadPiece(string piece)
+    private static List<(string? Code, bool Ambiguous)> ReadPiece(string piece, bool strict)
     {
-        var whole = ReadCountry(piece);
+        var whole = ReadCountry(piece, strict);
         if (!whole.Ambiguous) return [whole];
-        var parts = piece.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(ReadCountry).ToList();
+        var parts = piece.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(p => ReadCountry(p, strict)).ToList();
         return parts.Count > 1 && parts.All(p => !p.Ambiguous) && parts.Any(p => p.Code is not null) ? parts : [whole];
     }
 
@@ -72,7 +76,11 @@ public static partial class SourceValues
     internal static string? TypedCountry(string raw) =>
         Countries.IsAlpha2(raw.Trim()) ? raw.Trim() : Country(raw);
 
-    private static (string? Code, bool Ambiguous) ReadCountry(string value)
+    /// <summary>An identifier's issuing country as a typed record holds it: <see cref="TypedCountry"/>, read strictly (<see cref="CountryValues"/>).</summary>
+    internal static string? IdentifierCountry(string raw) =>
+        Countries.IsAlpha2(raw.Trim()) ? raw.Trim() : CountryValues(raw, strict: true) is ([var code], false) ? code : null;
+
+    private static (string? Code, bool Ambiguous) ReadCountry(string value, bool strict = false)
     {
         if (NullIfPlaceholder(value) is null) return (null, false);
         if (BracketedCountry().Match(value) is { Success: true } m)
@@ -81,8 +89,10 @@ public static partial class SourceValues
             if (m.Groups[2].Value is { Length: > 0 } name)
             {
                 if (IsPlaceholder(name)) return (null, false);
-                // A different country named after the code ([TW] Japan) contradicts it.
-                if (Countries.Lookup(name) is { } named && named != bracketed) return (null, true);
+                var named = Countries.Lookup(name);
+                // A different country named after the code ([TW] Japan) contradicts it; read strictly, so does text that
+                // names no country.
+                if (named is not null ? named != bracketed : strict) return (null, true);
             }
             return (bracketed, false);
         }

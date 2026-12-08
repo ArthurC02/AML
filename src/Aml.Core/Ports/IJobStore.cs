@@ -14,7 +14,8 @@ public sealed record JobItem(string JobId, string IdempotencyKey, JobStatus Stat
 /// <summary>
 /// Durable job table (docs/decisions.md#application-persistence-and-batch). Every state change after the claim requires the caller to own the lease of a RUNNING job. A
 /// caller gives a new lease owner to every claim, so a lease that expired and was claimed again, even by the same process, shuts
-/// out the earlier attempt.
+/// out the earlier attempt. Every change that dead-letters a FETCH_PAGE job (FailAsync, ReleaseAsync, ReclaimExpiredAsync) stores,
+/// in the same transaction, the page still PENDING under it FAILED with the job's error code (external-sources.md#received-url-source-2).
 /// </summary>
 public interface IJobStore
 {

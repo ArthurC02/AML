@@ -63,19 +63,41 @@ public class PageCandidateTests
     [Fact]
     public void A_page_person_as_a_source_record_carries_its_unmasked_names_only_and_the_page_as_its_attached_text()
     {
-        var page = Page("被告王大明涉嫌詐欺。");
-        var person = Person("王大明", ["王男", "王大明", "王○明"], readBy: PersonReadBy.ModelRead);
+        var page = Page("被告王大明涉嫌詐欺。") with { PublishedOn = new PartialDate(2026, 11, 19), PublishedOnSource = PublicationSource.Metadata };
+        // A masked form (even masked at its first character) and an empty form are no names.
+        var person = Person("王大明", ["王男", "王大明", "王○明", "○大明", ""], readBy: PersonReadBy.ModelRead);
 
         var profile = PageCandidates.Profile(person);
         Assert.Equal(($"WEB:{PageId}-1", "王大明,王男", "Person", Findings.ModelRead),
             (profile.ProfileKey, string.Join(",", profile.Names), profile.RecordType, string.Join(",", profile.Findings)));
         Assert.True(profile.Gender is null && profile.DatesOfBirth.Count == 0 && profile.Citizenship.Count == 0 && profile.Categories.Count == 0 && profile.Sources.Count == 0);
+        Assert.Empty(PageCandidates.Profile(person with { ReadBy = PersonReadBy.RuleRead }).Findings);
 
         var news = PageCandidates.News(page, person);
-        Assert.Equal(($"{PageId}-1", PageId, "詐欺案起訴", "news.example.test", (PartialDate?)null, page.Text, Url, "2026-11-20"),
-            (news.ProfileId, news.DocumentId, news.Title, news.Publisher, news.PublishedOn, news.Text, news.Url, news.RetrievedOn));
+        Assert.Equal(($"{PageId}-1", PageId, "詐欺案起訴", "news.example.test", (PartialDate?)new PartialDate(2026, 11, 19), (PartialDate?)null, page.Text, Url, "2026-11-20"),
+            (news.ProfileId, news.DocumentId, news.Title, news.Publisher, news.PublishedOn, news.UpdatedOn, news.Text, news.Url, news.RetrievedOn));
+        var bare = PageCandidates.News(page with { Title = null, Text = null }, person);
+        Assert.Equal(("", ""), (bare.Title, bare.Text));
         // The finding is the person's own readBy code, so it reads the same in the catalog.
         Assert.Equal(Findings.ModelRead, EnumCodes.Code(PersonReadBy.ModelRead));
+    }
+
+    // The page behind a WEB: key, a person's or a firm's; none for a key no page holds, or an input without pages.
+    [Fact]
+    public void A_web_key_finds_the_page_that_holds_its_person_or_firm()
+    {
+        const string OtherId = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210";
+        var judged = new PageJudgment(PageJudgmentStatus.Judged, PageCategory.Crime, false, PageTier.Key, [new PageParty("鼎盛資產管理公司", PagePartyKind.Firm)], "test:0123456789ab");
+        var firmPage = Page("y") with { PageId = OtherId, Persons = null, Judgment = judged };
+        var personPage = Page("x") with { Persons = [Person("王大明", ["王大明"])] };
+        var input = Input(personPage) with { Pages = [firmPage, personPage] };
+
+        Assert.Same(personPage, PageCandidates.Find(input, $"WEB:{PageId}-1"));
+        Assert.Same(firmPage, PageCandidates.Find(input, $"WEB:{OtherId}-F1"));
+        Assert.Null(PageCandidates.Find(input, $"WEB:{OtherId}-9"));
+        Assert.Null(PageCandidates.Find(input with { Pages = null }, $"WEB:{PageId}-1"));
+        // A page without persons screens none.
+        Assert.Empty(PageCandidates.Screen(Subject(), firmPage).Persons);
     }
 
     // The page's text as attached text is its reading fold (the rules read it so); the stored page keeps the text as fetched.
@@ -92,6 +114,8 @@ public class PageCandidateTests
     [InlineData(PersonReadBy.RuleRead, NewsParty.Suspect, LegalStage.Alleged, "", "HIT", "")]
     [InlineData(PersonReadBy.RuleRead, null, LegalStage.Indicted, "", "HIT", "")]
     [InlineData(PersonReadBy.RuleRead, NewsParty.Victim, LegalStage.Alleged, "", "NOT_HIT", "PAGE_PERSON_NOT_SUSPECT")]
+    // The stage's own codes come first, the condition's after them.
+    [InlineData(PersonReadBy.RuleRead, NewsParty.Victim, LegalStage.Alleged, "STAGE_SECOND_LOOK_CONFIRMED", "NOT_HIT", "STAGE_SECOND_LOOK_CONFIRMED,PAGE_PERSON_NOT_SUSPECT")]
     // 證人 does not show the person is no suspect (a co-defendant testifying is written so): the stage decides.
     [InlineData(PersonReadBy.RuleRead, NewsParty.Witness, LegalStage.Indicted, "", "HIT", "")]
     [InlineData(PersonReadBy.RuleRead, NewsParty.Witness, LegalStage.Unknown, "", "UNKNOWN", "PAGE_STAGE_NOT_READ")]
@@ -151,6 +175,29 @@ public class PageCandidateTests
         Assert.Equal((Aml.Core.Scoring.SourceKind.AllowlistedNews, 0.6m), (name.Source, name.Reliability));
         Assert.Equal(9.0m, Assert.Single(score.Identity.Items, i => i.Of == "STATED_BIRTH_DATE").Points);
         Assert.Equal(("INDICTED", 48m), (Assert.Single(Assert.Single(score.Conditions).Items).Of, score.Conditions[0].Total));
+    }
+
+    // For a natural-person subject the page judgment is displayed only (external-sources.md#page-judgment): result.pages[]
+    // shows it, and the identity decision, the condition, the candidates and the score are the same with any judgment and
+    // without one. A legal person's firms: PageFirmCandidateTests.
+    [Theory]
+    [InlineData(PageCategory.Crime, PageTier.Key)]
+    [InlineData(PageCategory.None, PageTier.NotNegative)]
+    public void A_page_judgment_is_shown_on_the_case_s_pages_and_changes_nothing_else(PageCategory category, PageTier tier)
+    {
+        var page = Page("〔本報記者／臺北報導〕被告王大明（男，民國69年5月20日生）涉嫌詐欺，遭臺北地檢署提起公訴。");
+        var judgment = new PageJudgment(PageJudgmentStatus.Judged, category, false, tier,
+            category == PageCategory.None ? [] : [new PageParty("王大明", PagePartyKind.Person)], "test:0123456789ab");
+        var asOf = new DateOnly(2026, 11, 27);
+        var plain = CaseAnalyzer.Analyze(Input(page), asOf);
+        var judgedInput = Input(page with { Judgment = judgment });
+        var judged = CaseAnalyzer.Analyze(judgedInput, asOf);
+
+        Assert.Same(judgment, Assert.Single(judged.Pages!).Judgment);
+        Assert.Null(Assert.Single(plain.Pages!).Judgment);
+        static string Json(object o) => System.Text.Json.JsonSerializer.Serialize(o, CaseJson.Options);
+        Assert.Equal(Json(plain), Json(judged with { Pages = plain.Pages }));
+        Assert.Equal(Json(ExplanationBuilder.Build(Input(page), plain)), Json(ExplanationBuilder.Build(judgedInput, judged)));
     }
 
     [Theory]

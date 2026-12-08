@@ -140,9 +140,12 @@ public sealed class WebStub(Func<Uri, (HttpStatusCode Status, string Type, byte[
 
     public static WebStub ByPath(Func<string, (HttpStatusCode Status, string Type, byte[] Body)> reply) => new(u => reply(u.AbsolutePath));
 
-    /// <summary>A resolver for the URL guard: the hosts given resolve to their addresses, every other host to <see cref="Public"/>.</summary>
-    public static Func<string, CancellationToken, Task<IPAddress[]>> Dns(IReadOnlyDictionary<string, string[]>? hosts = null) =>
-        (host, _) => Task.FromResult(hosts?.GetValueOrDefault(host) is { } a ? a.Select(IPAddress.Parse).ToArray() : [Public]);
+    /// <summary>A resolver for the URL guard: the hosts given resolve to their addresses, every other host to <see cref="Public"/>;
+    /// a host in <paramref name="failing"/> throws its exception, as the system DNS does for a name it cannot look up.</summary>
+    public static Func<string, CancellationToken, Task<IPAddress[]>> Dns(IReadOnlyDictionary<string, string[]>? hosts = null,
+        IReadOnlyDictionary<string, Exception>? failing = null) =>
+        (host, _) => failing?.GetValueOrDefault(host) is { } e ? Task.FromException<IPAddress[]>(e)
+            : Task.FromResult(hosts?.GetValueOrDefault(host) is { } a ? a.Select(IPAddress.Parse).ToArray() : [Public]);
 
     public List<string> Requested { get; } = [];
 
@@ -216,4 +219,24 @@ public static class Wait
             await Task.Delay(20, ct);
         }
     }
+}
+
+/// <summary>
+/// A count of the processor work the calling thread has done, for a ratio between two measures where the processor time
+/// (<see cref="Aml.Infra.Html.ThreadTime"/>) is too coarse (Windows charges it a scheduler tick, 15.6 ms, at a time): the
+/// thread's cycles on Windows, its processor time in 100 ns units elsewhere. Only a ratio of two such counts means anything.
+/// </summary>
+public static class ThreadWork
+{
+    public static long Count => !OperatingSystem.IsWindows() ? Aml.Infra.Html.ThreadTime.Now.Ticks
+        : QueryThreadCycleTime(GetCurrentThread(), out var cycles) ? (long)cycles : throw new InvalidOperationException("QueryThreadCycleTime failed");
+
+    [System.Runtime.InteropServices.DllImport("kernel32", SetLastError = true)]
+    [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static extern bool QueryThreadCycleTime(IntPtr thread, out ulong cycles);
+
+    [System.Runtime.InteropServices.DllImport("kernel32")]
+    [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
+    private static extern IntPtr GetCurrentThread();
 }

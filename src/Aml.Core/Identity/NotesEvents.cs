@@ -16,8 +16,10 @@ namespace Aml.Core.Identity;
 /// (<see cref="DateMention"/>). Birth dates and stated ages are read over the whole notes; a birth date the narrative parts
 /// state for the Profile person, read strictly (<see cref="PersonBirth"/>), may give the review note NOTES_BIRTH_DATE_CONFLICT
 /// (<see cref="HardConflictGate.NotesBirthFacts"/>). When unsure, a sentence is skipped. Over
-/// <see cref="NotesEventWords.MaxDates"/> date mentions (birth and event together) no event, the birth dates still read;
-/// silent (null) on a pattern timeout.
+/// <see cref="NotesEventWords.MaxDates"/> date mentions (birth and event together) no event, the birth dates still read.
+/// Notes over <see cref="ProfileNotes.MaxCharacters"/> are not read (null). The patterns are NonBacktracking, linear in the
+/// text, and have no match timeout; every loop is linear too. The size guard bounds the cost (447 ms of processor time
+/// measured at the cap on the slowest invented shape, Release), so the reading never depends on machine load.
 /// </summary>
 public static partial class NotesEvents
 {
@@ -33,87 +35,87 @@ public static partial class NotesEvents
 
     /// <param name="asOf">The analysis date: a date after it is no event nor birth date (<see cref="PartialDate.IsRealDate"/>);
     /// without it no future bound applies.</param>
+    /// <returns>Null when the notes are over <see cref="ProfileNotes.MaxCharacters"/>: not read (the caller fails closed).</returns>
     public static Reading? Read(ProfileNotes notes, IReadOnlyList<string> latinNames, DateOnly? asOf = null)
     {
+        if (notes.Raw.Length > ProfileNotes.MaxCharacters) return null;
         var events = new List<Event>();
         var births = new List<PartialDate>();
         var personBirths = new List<Event>();
         var dates = 0;
-        try
+        // The guards, over the whole notes whatever the part or subject: they can only silence the hint.
+        var statesAge = StatedAge().IsMatch(notes.Raw);
+        // Births are read generously, since they only block an automatic MATCH; each line break may be a space (a wrapped
+        // line) or a sentence end (a new line): read with every break a space, with every break an end, and from each line
+        // start the first sentence of the rest and of the text up to each of the next MaxWrappedLines line breaks, breaks as
+        // spaces (a statement that opens a line, wraps and may end at a break), the union of all; the date count only on
+        // the first reading. A sentence's place is that of the first reading's sentence it starts in. 。！？； end a birth
+        // sentence too (English notes written with CJK punctuation); events keep their own sentence ends.
+        var lined = WithLineBreaks(notes);
+        for (var i = 0; i < notes.Parts.Count; i++)
         {
-            // The guards, over the whole notes whatever the part or subject: they can only silence the hint.
-            var statesAge = StatedAge().IsMatch(notes.Raw);
-            // Births are read generously, since they only block an automatic MATCH; each line break may be a space (a wrapped
-            // line) or a sentence end (a new line): read with every break a space, with every break an end, and from each line
-            // start the first sentence of the rest and of the text up to each of the next MaxWrappedLines line breaks, breaks as
-            // spaces (a statement that opens a line, wraps and may end at a break), the union of all; the date count only on
-            // the first reading. A sentence's place is that of the first reading's sentence it starts in. 。！？； end a birth
-            // sentence too (English notes written with CJK punctuation); events keep their own sentence ends.
-            var lined = WithLineBreaks(notes);
-            for (var i = 0; i < notes.Parts.Count; i++)
+            var (part, text) = (notes.Parts[i], lined[i]);
+            // Every reading reads a piece of the part, so a part (or a line start's window) with no birth word anywhere
+            // in it can give none: skipping it changes nothing but the cost.
+            if (!MayHoldBirth(part.Text) && !MayHoldBirth(text)) continue;
+            var spans = SentenceSpans(part.Text, cjkEnds: true).ToList();
+            // Where each sentence of the first reading starts, ascending: a sentence's place is found by binary search, so
+            // the reading stays linear in the sentences.
+            var froms = spans.Select(s => s.From).ToArray();
+            foreach (var (from, sentence) in spans) ReadBirth(part, froms, from, sentence, counted: true);
+            foreach (var (from, sentence) in SentenceSpans(text, lineEnds: true, cjkEnds: true)) ReadBirth(part, froms, from, sentence, counted: false);
+            List<int> starts = [0];
+            for (var at = text.IndexOf('\n', StringComparison.Ordinal); at >= 0; at = text.IndexOf('\n', at + 1)) starts.Add(at + 1);
+            for (var l = 0; l < starts.Count; l++)
             {
-                var (part, text) = (notes.Parts[i], lined[i]);
-                // Every reading reads a piece of the part, so a part (or a line start's window) with no birth word anywhere
-                // in it can give none: skipping it changes nothing but the cost.
-                if (!MayHoldBirth(part.Text) && !MayHoldBirth(text)) continue;
-                var spans = SentenceSpans(part.Text, cjkEnds: true).ToList();
-                foreach (var (from, sentence) in spans) ReadBirth(part, spans, from, sentence, counted: true);
-                foreach (var (from, sentence) in SentenceSpans(text, lineEnds: true, cjkEnds: true)) ReadBirth(part, spans, from, sentence, counted: false);
-                List<int> starts = [0];
-                for (var at = text.IndexOf('\n', StringComparison.Ordinal); at >= 0; at = text.IndexOf('\n', at + 1)) starts.Add(at + 1);
-                for (var l = 0; l < starts.Count; l++)
-                {
-                    if (!MayHoldBirth(text.AsSpan(starts[l], Math.Min(MaxLineStartLookAhead, text.Length - starts[l])))) continue;
-                    // The ends: each of the next MaxWrappedLines lines' end, and the end of the part.
-                    var ends = Enumerable.Range(l, Math.Min(MaxWrappedLines, starts.Count - l)).Select(j => j + 1 < starts.Count ? starts[j + 1] - 1 : text.Length)
-                        .Append(text.Length).Distinct();
-                    foreach (var end in ends)
-                        if (SentenceSpans(LookAhead(text, starts[l], end), cjkEnds: true).FirstOrDefault() is (_, { } first))
-                            ReadBirth(part, spans, starts[l], first, counted: false);
-                }
+                if (!MayHoldBirth(text.AsSpan(starts[l], Math.Min(MaxLineStartLookAhead, text.Length - starts[l])))) continue;
+                // The ends: each of the next MaxWrappedLines lines' end, and the end of the part.
+                var ends = Enumerable.Range(l, Math.Min(MaxWrappedLines, starts.Count - l)).Select(j => j + 1 < starts.Count ? starts[j + 1] - 1 : text.Length)
+                    .Append(text.Length).Distinct();
+                foreach (var end in ends)
+                    if (SentenceSpans(LookAhead(text, starts[l], end), cjkEnds: true).FirstOrDefault() is (_, { } first))
+                        ReadBirth(part, froms, starts[l], first, counted: false);
             }
-
-            void ReadBirth(ProfileNotePart part, List<(int From, string Text)> spans, int at, string sentence, bool counted)
-            {
-                if (!HasAny(sentence, NotesEventWords.Births)) return;
-                // Over the maximum the birth dates are still read: they only block an automatic MATCH, the cautious side.
-                foreach (Match m in AnyDate().Matches(sentence))
-                {
-                    if (counted) dates++;
-                    births.AddRange(ToDates(m));
-                }
-                var n = Math.Max(1, spans.Count(s => s.From <= at));
-                if (NotesEventWords.ReadLabels.Contains(part.Label) && PersonBirth(sentence, latinNames) is var (word, on))
-                    personBirths.AddRange(on.Select(d => new Event(d, word, $"{notes.Location} {part.Label ?? "附註"} 第 {n} 句")));
-            }
-
-            // The count goes on: birth and event mentions together make the maximum.
-            foreach (var part in notes.Parts.Where(x => NotesEventWords.ReadLabels.Contains(x.Label)))
-            {
-                var n = 0;
-                foreach (var sentence in Sentences(part.Text))
-                {
-                    n++;
-                    if (EventAct(sentence, latinNames) is not { } act) continue;
-                    foreach (Match m in DateMention().Matches(sentence))
-                    {
-                        dates++;
-                        if (NotADate().IsMatch(sentence.AsSpan(m.Index + m.Length))) continue;
-                        foreach (var on in ToDates(m)) events.Add(new(on, act.Word, $"{notes.Location} {part.Label ?? "附註"} 第 {n} 句"));
-                    }
-                }
-            }
-            var years = Digits().Matches(notes.Raw).Where(m => m.Length == 4).Select(m => int.Parse(m.ValueSpan, provider: CultureInfo.InvariantCulture)).ToList();
-            // Over the maximum no narrative dates a person so often: no event (no hint); the birth facts stay, as
-            // counter-evidence to the direct match.
-            var over = dates > NotesEventWords.MaxDates;
-            return new(over ? [] : [.. events.Where(e => e.On.IsRealDate(asOf))], [.. births.Where(b => b.IsRealDate(asOf))], statesAge,
-                [.. personBirths.Where(e => e.On.IsRealDate(asOf)).Distinct()], years);
         }
-        catch (RegexMatchTimeoutException)
+
+        void ReadBirth(ProfileNotePart part, int[] froms, int at, string sentence, bool counted)
         {
-            return null;
+            if (!HasAny(sentence, NotesEventWords.Births)) return;
+            // Over the maximum the birth dates are still read: they only block an automatic MATCH, the cautious side.
+            foreach (Match m in AnyDate().Matches(sentence))
+            {
+                if (counted) dates++;
+                births.AddRange(ToDates(m));
+            }
+            if (!NotesEventWords.ReadLabels.Contains(part.Label) || PersonBirth(sentence, latinNames) is not var (word, on)) return;
+            // The number of first-reading sentences starting at or before at (the starts are distinct and ascending).
+            var found = Array.BinarySearch(froms, at);
+            var n = Math.Max(1, found >= 0 ? found + 1 : ~found);
+            personBirths.AddRange(on.Select(d => new Event(d, word, $"{notes.Location} {part.Label ?? "附註"} 第 {n} 句")));
         }
+
+        // The count goes on: birth and event mentions together make the maximum.
+        foreach (var part in notes.Parts.Where(x => NotesEventWords.ReadLabels.Contains(x.Label)))
+        {
+            var n = 0;
+            foreach (var sentence in Sentences(part.Text))
+            {
+                n++;
+                if (EventAct(sentence, latinNames) is not { } act) continue;
+                foreach (Match m in DateMention().Matches(sentence))
+                {
+                    dates++;
+                    if (NotADate().IsMatch(sentence.AsSpan(m.Index + m.Length))) continue;
+                    foreach (var on in ToDates(m)) events.Add(new(on, act.Word, $"{notes.Location} {part.Label ?? "附註"} 第 {n} 句"));
+                }
+            }
+        }
+        var years = Digits().Matches(notes.Raw).Where(m => m.Length == 4).Select(m => int.Parse(m.ValueSpan, provider: CultureInfo.InvariantCulture)).ToList();
+        // Over the maximum no narrative dates a person so often: no event (no hint); the birth facts stay, as
+        // counter-evidence to the direct match.
+        var over = dates > NotesEventWords.MaxDates;
+        return new(over ? [] : [.. events.Where(e => e.On.IsRealDate(asOf))], [.. births.Where(b => b.IsRealDate(asOf))], statesAge,
+            [.. personBirths.Where(e => e.On.IsRealDate(asOf)).Distinct()], years);
     }
 
     /// <summary>
@@ -180,19 +182,19 @@ public static partial class NotesEvents
     }
 
     // What may stand between the name and the birth word: 's, a comma, bracket, colon or dash, (who) was / is, date of.
-    [GeneratedRegex("(?:'s|’s)?\\s*[,(:-]?\\s*(?:(?:who\\s+)?(?:was|is)\\s+)?(?:date\\s+of\\s+)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, NotesEventWords.MatchTimeoutMs)]
+    [GeneratedRegex("(?:'s|’s)?\\s*[,(:-]?\\s*(?:(?:who\\s+)?(?:was|is)\\s+)?(?:date\\s+of\\s+)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)]
     private static partial Regex BirthLead();
 
     // What may stand between the birth word and its date: a colon, a dash, a space, on, in, is, was.
-    [GeneratedRegex("^\\s*[:-]?\\s*(?:(?:on|in|is|was)\\s+)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, NotesEventWords.MatchTimeoutMs)]
+    [GeneratedRegex("^\\s*[:-]?\\s*(?:(?:on|in|is|was)\\s+)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)]
     private static partial Regex DateLead();
 
     // The only words that may stand before the name at the start of a birth sentence.
-    [GeneratedRegex("^(?:(?:Mr|Mrs|Ms|Miss|Dr|Prof)\\.?\\s+)?", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, NotesEventWords.MatchTimeoutMs)]
+    [GeneratedRegex("^(?:(?:Mr|Mrs|Ms|Miss|Dr|Prof)\\.?\\s+)?", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)]
     private static partial Regex Honorific();
 
     // A run of ASCII digits; four of them are a year for the near-year guard, whatever surrounds them.
-    [GeneratedRegex("[0-9]+", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, NotesEventWords.MatchTimeoutMs)]
+    [GeneratedRegex("[0-9]+", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)]
     private static partial Regex Digits();
 
     // A dot after these ends no sentence (Mr. Chang, Chang Jr. was …).
@@ -244,7 +246,6 @@ public static partial class NotesEvents
 
     /// <summary>The most lines a birth statement that opens a line and ends at a line break is read over.</summary>
     private const int MaxWrappedLines = 4;
-
     /// <summary>
     /// text[from..to] with its line breaks as spaces, at most <see cref="MaxLineStartLookAhead"/> characters (the reader has
     /// already made every whitespace run one space or one line break); a token the bound would cut is left out whole, so no
@@ -322,24 +323,24 @@ public static partial class NotesEvents
     /// </summary>
     [GeneratedRegex("\\b(?:" + FullDates + "|between " + Year + " and " + Year2 + "|from " + Year + " (?:to|until|through|till) " + Year2
         + "|(?:(?:early|mid|late)[- ]|(?:in|since|during|by|until|till|before|after|around) (?:the )?(?:year )?)" + Year + ")\\b",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, NotesEventWords.MatchTimeoutMs)]
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)]
     private static partial Regex DateMention();
 
     // Right after a context year: a separator and a digit (2005,000; 2005-123; 2005/123), a currency or a unit (in 2000 shares).
     [GeneratedRegex("^(?:[,./-]\\d|\\s*(?:%|\\$|USD|NTD|TWD|NT\\$|RMB|HKD|EUR|dollars?|yuan|euros?|people|persons|shares|units|kg|tons?|items|times|million|billion|thousand)\\b)",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, NotesEventWords.MatchTimeoutMs)]
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)]
     private static partial Regex NotADate();
 
     // In a birth sentence any written date counts, a bare year too (DOB: 1980, born 1980).
-    [GeneratedRegex("\\b(?:" + FullDates + "|" + Year + ")\\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, NotesEventWords.MatchTimeoutMs)]
+    [GeneratedRegex("\\b(?:" + FullDates + "|" + Year + ")\\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)]
     private static partial Regex AnyDate();
 
     // aged 45, age 45, Age: 45, 45-year-old, 45 years old.
-    [GeneratedRegex("\\baged?:? ?\\d{1,3}\\b|\\b\\d{1,3}[- ]years?[- ]old\\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, NotesEventWords.MatchTimeoutMs)]
+    [GeneratedRegex("\\baged?:? ?\\d{1,3}\\b|\\b\\d{1,3}[- ]years?[- ]old\\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)]
     private static partial Regex StatedAge();
 
     // A law or an event named by its year: the 2001 Securities and Exchange Act, the Money Laundering Control Act of 2016, the 2008 Olympics, the 2004 election.
     [GeneratedRegex("\\b(?:19|20)\\d{2} (?:(?:[A-Z][A-Za-z&-]*|and|of|on|the) ){0,5}(?:Act|Law|Ordinance|Code|Regulations?|Amendments?|Convention|Directive|Olympics|Games|Cup|Expo|[Ee]lections?|[Cc]ensus)\\b"
-        + "|\\b(?:Act|Law|Ordinance|Code) of (?:19|20)\\d{2}\\b", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, NotesEventWords.MatchTimeoutMs)]
+        + "|\\b(?:Act|Law|Ordinance|Code) of (?:19|20)\\d{2}\\b", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)]
     private static partial Regex NamedByYear();
 }

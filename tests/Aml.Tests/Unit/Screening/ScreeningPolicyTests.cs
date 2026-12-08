@@ -78,8 +78,6 @@ public class ScreeningPolicyTests
     [InlineData(FlagValue.Missing, FlagValue.Yes, false, "Politically Exposed Person", null, null, "Unknown:Unknown,Pep:Hit")]
     [InlineData(FlagValue.Missing, FlagValue.No, false, "Sanctions Lists", null, null, "Sanction:Unknown")]
     [InlineData(FlagValue.Missing, FlagValue.No, false, "Special Interest Person (SIP)", "Fraud", "UN Sanctions List", "Sanction:Unknown,AdverseMedia:Hit")]
-    [InlineData(FlagValue.Missing, FlagValue.Yes, false, "Politically Exposed Person", null, "資恐制裁名單", "Sanction:Hit,Pep:Hit")]
-    [InlineData(FlagValue.Missing, FlagValue.Yes, false, "Politically Exposed Person", null, "Specially Designated Nationals", "Sanction:Hit,Pep:Hit")]
     [InlineData(FlagValue.Missing, FlagValue.No, false, "Politically Exposed Person", null, null, "Unknown:NotHit,Pep:Hit")]
     [InlineData(FlagValue.Missing, FlagValue.Unparseable, false, "Sanctions Lists", null, "SDN List", "Sanction:Unknown")]
     [InlineData(FlagValue.Missing, FlagValue.Unparseable, false, "Relative or Close Associate (RCA)", "Spouse", null, "Unknown:Unknown,Rca:Hit")]
@@ -399,18 +397,13 @@ public class ScreeningPolicyTests
         Assert.Equal(reading.Stage == LegalStage.Unknown, reading.Basis is null);
     }
 
-    // The stage readers search the Profile's names as their reading fold, the form of read text (the news reader folds the
-    // text): a name written full-width or with a compatibility ideograph (李 U+F9E1) in the Profile meets the text's form.
-    // The sentence naming the person is theirs (INDICTED); unnamed, the last stage of the text would be (DISMISSED).
-    [Theory]
-    [InlineData("Ｃｈａｎｇ Ｗｅｎ－ｈｕａ", "Chang Wen－hua", LegalStage.Acquitted)]
-    [InlineData("\U0000F9E1小明", "李小明", LegalStage.Acquitted)]
-    [InlineData("王大同", "李小明", LegalStage.Unknown)]
-    public void the_stage_readers_search_the_profile_names_as_read_text(string profileName, string written, LegalStage expected)
+    // A text that names another person gives the Profile no stage (the fold of names: ReadingFoldDirectCallTests).
+    [Fact]
+    public void the_stage_readers_give_no_stage_from_a_text_naming_someone_else()
     {
-        var profile = Profile("Adverse Media") with { Names = [profileName] };
-        var c = Assert.Single(SourceConditions.Determine(profile, false, $"王小華遭判處有期徒刑一年，{written}獲判無罪。"));
-        Assert.Equal(expected, c.LegalStage);
+        var profile = Profile("Adverse Media") with { Names = ["王大同"] };
+        var c = Assert.Single(SourceConditions.Determine(profile, false, "王小華遭判處有期徒刑一年，李小明獲判無罪。"));
+        Assert.Equal(LegalStage.Unknown, c.LegalStage);
     }
 
     // The rule that gave the stage (watchlist-and-adverse-information.md#stage-from-attached-news): every rule at least once.

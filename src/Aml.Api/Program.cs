@@ -32,6 +32,8 @@ var batchOptions = builder.Configuration.GetSection("Batch").Get<BatchOptions>()
 batchOptions.Validate();
 builder.Services.AddSingleton(NameFrequencyConfiguration.Read(builder.Configuration));
 builder.Services.AddSingleton(MatchWeightConfiguration.Read(builder.Configuration));
+// The analysis date is the bank's local date (Analysis:TimeZone, default Asia/Taipei), given to CaseService.
+builder.Services.AddSingleton(AnalysisConfiguration.Read(builder.Configuration));
 // A Case's stage readings, the digests of its attached news and the received pages: from the public-data platform when
 // Platform:Url is set (platform-contract.md), which then reads the texts with its own models and fetches, reads and keeps the
 // pages, and this host composes no stage model and no news model, reads no StageModels:* or NewsModels:* setting and keeps no
@@ -45,7 +47,11 @@ if (!builder.Services.AddPlatformReadings(builder.Configuration, batchOptions))
     builder.Services.AddStageModels(builder.Configuration, batchOptions);
     builder.Services.AddSingleton<INewsStageReadings, InProcessNewsStageReadings>();
     builder.Services.AddPageReading();
+    // The grounding search reads its pages through this host's own page reading; with Platform:Url it is the platform's
+    // searchWeb (not built), so the bank host searches nothing there.
+    builder.Services.AddWebSearch(builder.Configuration);
 }
+builder.Services.AddSingleton<ISearchStore, SearchStore>();
 builder.Services.AddSingleton<CaseService>();
 builder.Services.AddJobWorker(batchOptions);
 builder.Services.AddSingleton<Func<IReadOnlyDictionary<string, string>, CaseInput>>(TxtCaseReader.ReadFiles);
@@ -120,6 +126,7 @@ app.MapCases();
 app.MapBatches();
 app.MapProfiles();
 app.MapPages();
+app.MapSearches();
 app.MapCodes();
 
 app.Run();

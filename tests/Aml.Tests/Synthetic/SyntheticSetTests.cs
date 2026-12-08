@@ -26,7 +26,7 @@ public class SyntheticSetTests
         var (cases, _) = Set.Value;
         var again = SyntheticCaseGenerator.Generate();
         Assert.Equal(SyntheticCaseGenerator.Digest(cases), SyntheticCaseGenerator.Digest(again));
-        Assert.Equal("949B09804DD0330E", SyntheticCaseGenerator.Digest(cases));
+        Assert.Equal("5726E954C02390E3", SyntheticCaseGenerator.Digest(cases));
         var candidates = cases.SelectMany(c => c.Candidates).ToList();
         Assert.Equal((300, 58, 359, 147), (cases.Count, cases.Count(c => c.Html), candidates.Count, candidates.Count(t => t.SamePerson)));
         Assert.Equal(100, SyntheticCaseGenerator.External(cases).Count);

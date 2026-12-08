@@ -426,6 +426,8 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
         void Web(IServiceCollection s)
         {
             s.AddSingleton<TimeProvider>(clock).AddSingleton(new Infra.Web.PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), web, clock));
+            // The page judgment, on whichever host reads the page.
+            s.AddSingleton<Core.Pages.IPageJudge>(new FixedJudge(customer.Subject.Names[0]));
             if (newsModel) s.AddSingleton<INewsModel>(NewsModel([customer.Subject.Names[0], "張文華"]));
         }
         await using var platform = new PlatformHost(Web);
@@ -450,6 +452,8 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
             // The platform's page, as the bank host answers it: without the platform's job.
             var full = JsonNode.Parse(await viaPlatform.GetStringAsync($"/api/pages/{pageId}?view=full", ct))!;
             Assert.Equal(("READ", (JsonNode?)null, (JsonNode?)null), ((string?)full["status"], full["jobId"], full["batchId"]));
+            Assert.Equal($$"""{"status":"JUDGED","category":"CRIME","organised":false,"tier":"KEY","parties":[{"name":"{{customer.Subject.Names[0]}}","kind":"PERSON"}],"version":"fake:0123456789ab"}""",
+                full["judgment"]!.ToJsonString(new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
             Assert.Equal((0L, 0L), await BankPageRowsAsync(split, ct));
 
             // The page's id in the earlier 16-digit form names no page here either: 404, and a Case naming it is a page not found.
@@ -478,6 +482,66 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
         var snapshot = Core.Cases.PageSnapshots.FileName(pageId);
         Assert.Equal((await store.LatestInputAsync(oneId, ct))![snapshot], (await store.LatestInputAsync(splitId, ct))![snapshot]);
         Assert.Contains(viaPlatformAnalysis.Result.Hits, h => h.Profile.ProfileKey == $"WEB:{pageId}-1");
+        // The judgment read on the platform reaches the Case's pages[], shown beside the page's persons.
+        var judgment = Assert.Single(viaPlatformAnalysis.Result.Pages!).Judgment!;
+        Assert.Equal((Core.Pages.PageCategory.Crime, Core.Pages.PageTier.Key, customer.Subject.Names[0]),
+            (judgment.Category!.Value, judgment.Tier!.Value, Assert.Single(judgment.Parties).Name));
+    }
+
+    // A legal-person customer pinning a page whose judgment names its firm (external-sources.md#a-firm-named-on-a-received-page):
+    // the firm is a hit, REVIEW by ENTITY_PAGE_NAME_AGREEMENT with its condition UNKNOWN, the same through the platform as in
+    // one application, and no reading is asked for it.
+    [Fact]
+    public async Task A_firm_a_page_names_is_a_legal_person_s_hit_the_same_through_the_platform_as_in_one_application()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new ManualTimeProvider(T0);
+        var files = ListSearchFiles.Case("鼎盛資產管理股份有限公司", taxId: "12345675");
+        const string article = "<html><body><article><p>〔本報記者／臺北報導〕鼎盛資產管理公司涉嫌違法吸金，遭臺北地檢署提起公訴。</p></article></body></html>";
+        var web = new WebStub(u => u.AbsolutePath == "/robots.txt" ? (HttpStatusCode.NotFound, "text/plain", []) : (HttpStatusCode.OK, "text/html", Encoding.UTF8.GetBytes(article)));
+        void Web(IServiceCollection s) => s.AddSingleton<TimeProvider>(clock).AddSingleton(new Infra.Web.PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), web, clock))
+            .AddSingleton<Core.Pages.IPageJudge>(new FixedJudge("鼎盛資產管理公司", Core.Pages.PagePartyKind.Firm));
+        await using var platform = new PlatformHost(Web);
+        await using var bank = new ApiHost();
+        string splitId, pageId;
+        await using (var split = bank.WithWebHostBuilder(b =>
+        {
+            b.UseSetting("Platform:Url", "http://platform.test");
+            b.ConfigureTestServices(s =>
+            {
+                s.AddSingleton<TimeProvider>(clock);
+                s.AddHttpClient(PlatformNewsStageReadings.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => platform.Server.CreateHandler());
+            });
+        }))
+        {
+            (splitId, pageId) = await PageCaseAsync(split.CreateClient(), "s-split-firm", files, ct);
+        }
+        await using var oneApplication = bank.WithWebHostBuilder(b => b.ConfigureTestServices(Web));
+        var (oneId, _) = await PageCaseAsync(oneApplication.CreateClient(), "s-one-firm", files, ct);
+
+        var store = oneApplication.Services.GetRequiredService<ICaseStore>();
+        var (viaPlatform, inProcess) = ((await store.GetAnalysisAsync(splitId, 1, ct))!, (await store.GetAnalysisAsync(oneId, 1, ct))!);
+        Assert.Equal(JsonSerializer.Serialize(inProcess.Result, CaseJson.Options), JsonSerializer.Serialize(viaPlatform.Result, CaseJson.Options));
+        Assert.Equal(JsonSerializer.Serialize(inProcess.Explanation, CaseJson.Options), JsonSerializer.Serialize(viaPlatform.Explanation, CaseJson.Options));
+
+        var firm = Assert.Single(Assert.Single(viaPlatform.Result.Pages!).Firms!);
+        Assert.Equal(($"WEB:{pageId}-F1", "鼎盛資產管理公司", Core.Normalization.OrganisationNameAgreement.Stem, (int?)6, true),
+            (firm.ProfileKey, firm.Name, firm.NameStatus, firm.StemLength, firm.Candidate));
+        var hit = Assert.Single(viaPlatform.Result.Hits);
+        Assert.Equal(($"WEB:{pageId}-F1", Core.Identity.IdentityDecision.Review, "ENTITY_PAGE_NAME_AGREEMENT", "PAGE_FIRM_STAGE_NOT_READ",
+                Core.Assessment.ScreeningAssessment.Review, (Core.Assessment.ReviewPriority?)Core.Assessment.ReviewPriority.Normal),
+            (hit.Profile.ProfileKey, hit.Identity.Decision, Assert.Single(hit.Identity.ReasonCodes), Assert.Single(Assert.Single(hit.Conditions).ReasonCodes),
+                hit.PairResult, hit.ReviewPriority));
+        var explained = Assert.Single(viaPlatform.Explanation!.Hits);
+        Assert.StartsWith($"收到網頁的公司 WEB:{pageId}-F1", explained.Summary.ExternalData, StringComparison.Ordinal);
+    }
+
+    private sealed class FixedJudge(string party, Core.Pages.PagePartyKind kind = Core.Pages.PagePartyKind.Person) : Core.Pages.IPageJudge
+    {
+        public string Version => "fake:0123456789ab";
+
+        public Task<Core.Pages.PageJudgeAnswer?> JudgeAsync(string text, TimeSpan timeout, CancellationToken ct) =>
+            Task.FromResult<Core.Pages.PageJudgeAnswer?>(new(Core.Pages.PageCategory.Crime, false, [new(party, kind)]));
     }
 
     [Fact]

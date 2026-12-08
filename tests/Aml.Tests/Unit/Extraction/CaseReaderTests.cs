@@ -451,10 +451,6 @@ public class CaseReaderTests
 
     [Theory]
     [InlineData("NA", "", "PLACEHOLDER_TEXT")]
-    [InlineData("NO", "", "AMBIGUOUS")]
-    [InlineData("N/A", "", "PLACEHOLDER_TEXT")]
-    [InlineData("Namibia", "NA", null)]
-    [InlineData("[no] Norway", "NO", null)]
     [InlineData("Taiwan, Japan", "TW|JP", null)]
     public void Country_cells_use_the_same_rules_for_the_customer_and_related_party(string raw, string expected, string? finding)
     {

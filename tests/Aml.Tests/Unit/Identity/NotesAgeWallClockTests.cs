@@ -1,6 +1,7 @@
 using Aml.Core.Identity;
 using Aml.Core.Shared;
 using Aml.Core.Subjects;
+using Aml.Infra.Html;
 
 namespace Aml.Tests.Unit.Identity;
 
@@ -21,8 +22,46 @@ public class NotesAgeWallClockTests
     public void Notes_with_many_dates_are_silent_and_read_in_linear_time()
     {
         var text = string.Concat(Enumerable.Repeat("Chang Wen-hua was charged in 2005. ", 500));
-        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var started = ThreadTime.Now;
         Assert.Null(HardConflictGate.ImplausibleAgeInNotes(Customer(), Profile(text)));
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(1), $"took {clock.Elapsed}");
+        var took = ThreadTime.Now - started;
+        Assert.True(took < TimeSpan.FromSeconds(1), $"took {took} of processor time");
     }
+
+    // A birth sentence on every line: each is read as a sentence, as a line and from its line start.
+    private static ProfileNotes BirthLines(string line, int lines)
+    {
+        var text = string.Concat(Enumerable.Repeat(line, lines));
+        return new("Profile: " + text, "名單資料_1.txt:20", [new ProfileNotePart("Profile", text.Replace('\n', ' ').Trim())]);
+    }
+
+    [Theory]
+    [InlineData("Chang Wen-hua was born in 1960.\n")] // the person's own birth sentence
+    [InlineData("DOB 1960;\n")]                       // the shortest birth sentence: the most lines the cap admits
+    [InlineData("He was charged in 2001 ")]           // one sentence of dated acts: each date's look-ahead stays local
+    public void Notes_up_to_the_cap_are_read_in_linear_work(string line)
+    {
+        // n and 4n birth lines, 4n filling the cap: four times the lines must cost about four times the work (cycle count,
+        // least of interleaved passes), never the sixteen of a per-sentence scan of the part's sentences.
+        var lines = (ProfileNotes.MaxCharacters - "Profile: ".Length) / line.Length / Times;
+        var (single, doubled) = (BirthLines(line, lines), BirthLines(line, Times * lines));
+        Assert.True(doubled.Raw.Length <= ProfileNotes.MaxCharacters);
+        string[] names = ["Chang Wen-hua"];
+        long Work(ProfileNotes notes)
+        {
+            var work = ThreadWork.Count;
+            Assert.NotNull(NotesEvents.Read(notes, names));
+            return ThreadWork.Count - work;
+        }
+        for (var w = 0; w < 2; w++) (_, _) = (Work(single), Work(doubled));
+        var (best, bestDoubled) = (long.MaxValue, long.MaxValue);
+        for (var r = 0; r < 5; r++) (best, bestDoubled) = (Math.Min(best, Work(single)), Math.Min(bestDoubled, Work(doubled)));
+        var growth = (double)bestDoubled / best;
+        Assert.True(growth <= MaxGrowth, $"x{growth:F2} the work for {Times * lines} lines against {lines}");
+    }
+
+    private const int Times = 4;
+
+    // Linear measured x4.1 on both shapes; a per-sentence scan of the part's sentences measured x5.9 to x6.1 on the short one.
+    private const double MaxGrowth = 5;
 }

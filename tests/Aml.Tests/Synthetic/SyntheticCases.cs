@@ -278,6 +278,9 @@ public sealed partial class SyntheticCaseGenerator
         return new SyntheticCase(id, html, files, subject, candidates.Select(c => c.Truth).ToList());
     }
 
+    // The related party's 參考號碼: its block in the related-party file and its case-table row carry the same one.
+    private const string RelatedPartyRef = "R0000001";
+
     private (string File, ExpectedSubject Subject) SubjectFile(Person c, bool relatedParty, bool html)
     {
         var gender = P(a.CustomerGenderMissing) ? null : (Gender?)c.Gender;
@@ -290,7 +293,7 @@ public sealed partial class SyntheticCaseGenerator
         {
             var fields = new (string, string)[]
             {
-                ("姓名/名稱", c.Hant), ("性別", G(gender)), ("出生日期", D(dob)), ("國籍", "Taiwan"),
+                ("參考號碼", RelatedPartyRef), ("姓名/名稱", c.Hant), ("性別", G(gender)), ("出生日期", D(dob)), ("國籍", "Taiwan"),
                 ("證件種類", passport ? "護照" : "身分證統一編號"), ("證件號碼", doc ?? "-"), ("類型", "個人"),
             };
             var text = string.Concat(fields.Select(f => $"{f.Item1} ：\n{f.Item2}\n"));
@@ -315,7 +318,7 @@ public sealed partial class SyntheticCaseGenerator
     {
         var sb = new StringBuilder();
         sb.Append("編號\t被偵測到的名字\t資料類別\t關聯方參考號碼\t資料來源\t是否符合名單？\n");
-        sb.Append(relatedParty ? $"1\t{subjectName}\t配偶\tR0000001\t姓名/名稱\t-\n" : $"1\t{subjectName}\t客戶\t-\t客戶名稱\t-\n");
+        sb.Append(relatedParty ? $"1\t{subjectName}\t配偶\t{RelatedPartyRef}\t姓名/名稱\t-\n" : $"1\t{subjectName}\t客戶\t-\t客戶名稱\t-\n");
         sb.Append("\n疑似符合的名單資料\n");
         sb.Append("編號\t姓名/名稱\t相似度分數\tSDN禁制類別\t名單資料編號\t是否符合名單？\t理由\tIs RCA?\tName Property\n");
         sb.Append("全不符合\t全符合\tPEP\t黑名單\t負面新聞\n");

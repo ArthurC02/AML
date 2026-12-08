@@ -66,7 +66,4 @@ internal static class NotesEventWords
 
     /// <summary>Over this many date mentions in the notes, no event (no narrative dates a person a hundred times); the birth dates still block the direct match.</summary>
     public const int MaxDates = 100;
-
-    /// <summary>A pattern match that takes longer is abandoned and the notes are silent, as the web readers do.</summary>
-    public const int MatchTimeoutMs = 200;
 }

@@ -61,4 +61,37 @@ public class PinnedPagesTests
     [Fact]
     public void Join_throws_when_a_snapshot_name_already_exists_in_the_case_files() =>
         Assert.Throws<ArgumentException>(() => Pinned().Join(new Dictionary<string, string> { [PageSnapshots.FileName("a")] = "case input" }, ["a"]));
+
+    private static readonly string Id1 = new('1', 64), Id2 = new('2', 64);
+
+    private static Aml.Core.Pages.PageRecord Read(string id) =>
+        new(id, "https://news.example.test/" + id[..1], Aml.Core.Pages.PageStatus.Read, DateTimeOffset.UnixEpoch, null, null, Text: "x", Persons: []);
+
+    /// <summary>A page host that answers the pages of one request with the list given, whatever was asked.</summary>
+    private sealed class Answering(params Aml.Core.Pages.PageRecord?[] pages) : Aml.Core.Pages.IReceivedPages
+    {
+        public Task<(Aml.Core.Pages.PageRecord Page, bool Queued)> SubmitAsync(string canonicalUrl, CancellationToken ct) => throw new NotSupportedException();
+        public Task<Aml.Core.Pages.PageRecord?> GetAsync(string pageId, CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyList<Aml.Core.Pages.PageRecord?>> GetAllAsync(IReadOnlyList<string> pageIds, CancellationToken ct) => Task.FromResult<IReadOnlyList<Aml.Core.Pages.PageRecord?>>(pages);
+    }
+
+    // The host's answer must be one page (or null) for each page asked, in order: fewer, more, or another page than asked is a
+    // defect of the host (platform-contract.md#operations), refused as an answer that is not the contract's, never pinned in part.
+    [Theory]
+    [InlineData("fewer")]
+    [InlineData("more")]
+    [InlineData("another")]
+    public async Task Pages_answered_for_other_pages_than_asked_are_refused_and_nothing_is_pinned(string answer)
+    {
+        var host = answer switch
+        {
+            "fewer" => new Answering(Read(Id1)),
+            "more" => new Answering(Read(Id1), Read(Id2), null),
+            _ => new Answering(Read(Id2), Read(Id1)),
+        };
+
+        var e = await Assert.ThrowsAsync<InvalidDataException>(() => host.PinAsync([Id1, Id2], TestContext.Current.CancellationToken));
+
+        Assert.Equal(answer == "another" ? "The page host answered with another page than the one asked for." : "The page host answered for another number of pages than asked.", e.Message);
+    }
 }

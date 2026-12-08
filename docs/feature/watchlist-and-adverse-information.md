@@ -98,12 +98,16 @@ A person read from a page the Case names has no flags and no category. Its one c
 
 AML relevance is read from the page's text as for attached news; risk categories are not read from a page. The stored page person does not carry the three relevance facts, so they are still read from the pinned page text when the Case is analysed (`CaseAnalyzer.PageHit`), the one text read of a source condition at Case time.
 
+A firm a page's judgment names, a candidate of a legal-person subject, has one condition too: ADVERSE_MEDIA with basis `PAGE_JUDGMENT`, by a fixed rule from the page's judgment, no stage read ([a firm named on a received page](external-sources.md#a-firm-named-on-a-received-page)): tier `NOT_NEGATIVE` gives `NOT_HIT`, any other tier `UNKNOWN`; never `HIT`.
+
 ### Reason codes
 
 | Code | Meaning |
 |---|---|
 | `PAGE_PERSON_NOT_SUSPECT` | a received page's person read as a victim or official (not a witness), with no suspect's word; NOT_HIT |
 | `PAGE_STAGE_NOT_READ` | a received page's suspect with no stage read and no stage code saying why; UNKNOWN |
+| `PAGE_FIRM_STAGE_NOT_READ` | a firm a received page's judgment names, on a page judged negative; its stage is not read; UNKNOWN |
+| `PAGE_JUDGED_NOT_NEGATIVE` | a firm on a page judged `NOT_NEGATIVE` (a guard: the judgment gives such a page no parties); NOT_HIT |
 | `FLAG_UNPARSEABLE` | a flag value could not be read; UNKNOWN |
 | `FLAG_CATEGORY_CONFLICT` | a flag contradicts the category; the flag wins, except that 黑名單 = NO against a Sanction category or an entry naming a sanction not shown to be out of force, and `Is RCA? = NO` against an RCA category, give that condition UNKNOWN |
 | `OFFICIAL_LIST_ENTRY_NOT_ACTIVE` | see [other official list condition](#other-official-list-condition) |
@@ -207,7 +211,7 @@ Under 重要政治性職務之人與其家庭成員及有密切關係之人範�
 
 A Profile is a former PEP when a PEP or RCA subcategory says Former or Inactive or, for the PEP's own Profile, every recorded role has ended.
 
-- A role has ended when the last day its end date can stand for lies before the analysis date. The analysis date is the UTC date of the analysing service's clock when the revision is made, kept in the revision's lineage as `asOf`.
+- A role has ended when the last day its end date can stand for lies before the analysis date. The analysis date is the bank's local date (`Analysis:TimeZone`, default Asia/Taipei) of the analysing service's clock when the revision is made, kept in the revision's lineage as `asOf` ([real dates](identity-adjudication.md#real-dates)).
 - An end date of `2026` is still current during 2026; `2026/10` has ended from 1 November 2026.
 - An RCA's own roles say nothing about the PEP's office.
 - Every recorded role counts, not only public functions, until approved PEP role fields arrive with GC-04.
@@ -392,7 +396,7 @@ The rules are only those the [vote](#three-readers) needs. A rule is kept only i
 - One reading takes 1.4 ms on average and 13 ms at worst, 2.7 ms per 10,000 characters: 1,130 person-document pairs of the annotated sets (5,110 characters on average), a busy developer machine, through `SourceConditions.Determine`, with the fuller rule set the reduction started from (the current rules read less).
 - A new rule adds little: the ruling is parsed once for all rules, a decision list stops at the first rule that speaks, and the patterns are generated at compile time.
 - A document is read once per Profile person it is attached to, so a Case's cost grows with its candidates.
-- [LegalStageCostTests](../../tests/Aml.Tests/Unit/Screening/LegalStageCostTests.cs) is a tripwire far above the measure: on made-up texts of about 5,000 characters, a doubled body takes at most 3 times as long and under 25 ms per 10,000 characters. It catches a reading turned mostly quadratic or several times slower, not a small quadratic part. No test reads hostile shapes (a million repeated names or keywords) through the stage reading; that bound in [NewsDigestTests](../../tests/Aml.Tests/Unit/Screening/NewsDigestTests.cs) covers the news digest only.
+- [LegalStageCostTests](../../tests/Aml.Tests/Unit/Screening/LegalStageCostTests.cs) is a tripwire far above the measure: on made-up texts of about 5,000 characters, a doubled body takes at most 3 times the work (each reading's least count of the thread's processor cycles, or processor time where no cycle count exists) and the reading under 25 ms of processor time per 10,000 characters; neither counts elapsed time, so load on the machine does not move them. It catches a reading turned mostly quadratic or several times slower, not a small quadratic part. No test reads hostile shapes (a million repeated names or keywords) through the stage reading; that bound in [NewsDigestTests](../../tests/Aml.Tests/Unit/Screening/NewsDigestTests.cs) covers the news digest only.
 
 #### Three readers
 
@@ -406,6 +410,7 @@ The rules above are one of up to three readers of the stage. Two models may read
 
 - `StageModels:ClassifierDirectory`: a folder with `model.onnx`, `vocab.txt` and `labels.json` (label order, `max_length`).
 - `StageModels:LlmUrl` (the server's root) and `StageModels:LlmModel` (required with it); `StageModels:LlmTimeoutSeconds` (60, one call); `StageModels:LlmBudgetSeconds` (90, all calls of one analysis; see cost below).
+- `StageModels:PageJudgment` (default `true` with `StageModels:LlmUrl`): the [page judgment](external-sources.md#page-judgment) of every received page read, on the same server and model with the same per-call timeout; `false` turns it off.
 
 **The vote.** The readers are the rules and every configured model. A configured model's answer is either a stage (UNKNOWN included: the model read no stage) or missing. The first row takes precedence over the others:
 
@@ -701,7 +706,7 @@ Article 22 covers message scanning (AML SWIFT/RTGS) and name screening of indivi
 | Article 22 | System meaning |
 |---|---|
 | Individual initial check: name, nationality, DOB | NAME, NATIONALITY, DATE_OF_BIRTH groups; all three always compared |
-| Legal person / group initial check: name and responsible person's name | non-person Profile; REVIEW in Phase 1 ([system overview](system-overview.md#excluded-for-phase-1)); never compared with a natural person's nationality and DOB |
+| Legal person / group initial check: name and responsible person's name | non-person Profile: MATCH on an equal valid registration number of an organisation record ([direct entity identifier match](identity-adjudication.md#direct-entity-identifier-match)), PROBABLE_MATCH on any other equal number, otherwise REVIEW ([system overview](system-overview.md#excluded-for-phase-1)); never compared with a natural person's nationality and DOB |
 | On list: every item the same | identity MATCH ([decision policy](identity-adjudication.md#decision-policy): direct document match, direct name and birth match, or the guarded match weight), then the MATCH rows of the [default](#default) |
 | On list: non-Taiwanese subject hits a foreign PEP and data is insufficient | rule ① |
 | Not on list: every item different | identity NO_MATCH ([hard conflicts](identity-adjudication.md#hard-conflict-gate), or the guarded [match weight](identity-adjudication.md#calibration-weight) once it has a lower threshold), otherwise REVIEW |

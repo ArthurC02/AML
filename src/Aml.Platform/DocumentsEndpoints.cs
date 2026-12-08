@@ -61,7 +61,8 @@ internal static class DocumentsEndpoints
         .WithSummary("A received page in full: status, text, persons, stated values, events and readers")
         .WithDescription("The page as stored, {schemaVersion: 1, document}: PENDING while its job runs, then READ with its text and the persons it names (each with profileKey "
             + "WEB:<pageId>-<n>, forms, roles, party, mentions, identifiers, stated age, birth dates and gender, legal stage with its basis and each stage reader, events), "
-            + "or REFUSED or FAILED with its problem (a PAGE_PROBLEM code). Without the job's ids. A pageId that is not 64 lower-case hex digits, or no page, is 404. "
+            + "or REFUSED or FAILED with its problem (a PAGE_PROBLEM code, or the JOB_ERROR code of the page's dead-lettered FETCH_PAGE job: TIMEOUT, EXCEPTION:<type>, "
+            + "LEASE_EXPIRED, RELEASE_LIMIT, INVALID_PAYLOAD, JOB_NOT_ON_THIS_HOST). Without the job's ids. A pageId that is not 64 lower-case hex digits, or no page, is 404. "
             + "Nothing is compared with anyone here.")
         .WithName("getDocument")
         .WithTags(Tag);

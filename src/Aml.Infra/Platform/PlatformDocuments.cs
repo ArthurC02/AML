@@ -13,8 +13,8 @@ public sealed record ReadUrlRequest(string? Url);
 /// job id and batch id, which mean nothing to the bank's job table.</summary>
 public sealed record DocumentResponse(int SchemaVersion, PageRecord Document)
 {
-    /// <summary>The shape this build writes and reads; a newer one is refused, not half-read.</summary>
-    public const int CurrentSchemaVersion = 1;
+    /// <summary>The shape this build writes and reads; any other is refused, not half-read. 2: the page gained its judgment.</summary>
+    public const int CurrentSchemaVersion = 2;
 }
 
 /// <summary>
@@ -99,7 +99,7 @@ public sealed class PlatformDocuments(HttpClient http, TimeSpan timeout, TimePro
     /// itself: every enum one of its names and no null entry in any list (<see cref="PlatformCall.Invalid"/>), the URL
     /// canonical and the page id's, the content hash a SHA-256, the publication date and its source a pair the reading can
     /// give, the date a real one not after the fetch, and what the page's persons, events and models' readout say written
-    /// in its text (<see cref="Unfaithful"/>). Each person's key is the bank's own, WEB:&lt;pageId&gt;-&lt;n&gt; in the
+    /// in its text (<see cref="Unfaithful"/>), and a page judgment one the judgment can give (<see cref="JudgmentUnfaithful"/>). Each person's key is the bank's own, WEB:&lt;pageId&gt;-&lt;n&gt; in the
     /// page's order, whatever the wire holds: it is never taken from the platform.
     /// </summary>
     private static PageRecord Document(JsonDocument answer, string pageId)
@@ -112,7 +112,7 @@ public sealed class PlatformDocuments(HttpClient http, TimeSpan timeout, TimePro
         if (PlatformCall.Absent(answer.RootElement, typeof(DocumentResponse)) is { } absent) throw new InvalidDataException($"The platform's document lacks a valid {absent}.");
         var page = PlatformCall.Read<DocumentResponse>(answer, "document")?.Document ?? throw Lacks("document");
         if (page.PageId != pageId) throw new InvalidDataException("The platform answered with another page than the one asked for.");
-        if ((PlatformCall.Invalid(page, "$.document") ?? Unfaithful(page)) is { } at) throw new InvalidDataException($"The platform's document holds no valid value at {at}.");
+        if ((PlatformCall.Invalid(page, "$.document") ?? Unfaithful(page) ?? JudgmentUnfaithful(page)) is { } at) throw new InvalidDataException($"The platform's document holds no valid value at {at}.");
         if (PageUrl.Read(page.Url).Canonical != page.Url || PageUrl.PageId(page.Url) != pageId) throw Lacks("url");
         // A SHA-256 of the fetched body, as the fetcher writes it; the bank cannot recompute it, it never sees those bytes.
         if (page.ContentHash is { } hash && !(hash.Length == 64 && hash.All(char.IsAsciiHexDigitLower))) throw Lacks("contentHash");
@@ -168,6 +168,35 @@ public sealed class PlatformDocuments(HttpClient http, TimeSpan timeout, TimePro
             return $"$.document.otherEvents[{N(other.k)}].at";
         return PlatformCall.EventsUnfaithful((page.OtherEvents ?? []).Select(e => e.Event), text, "$.document.otherEvents")
             ?? PlatformCall.ModelUnfaithful(page.Model, text, "$.document.model");
+    }
+
+    /// <summary>
+    /// The path of the first value of a page judgment that <see cref="PageJudgments.JudgeAsync"/> cannot have given
+    /// (external-sources.md#page-judgment): a judgment on a page not READ; a version blank or longer than
+    /// <see cref="PageJudgments.MaxVersionLength"/> (a judgment always comes from a judge with one); JUDGED without a category, with a tier
+    /// other than the category's (<see cref="PageJudgments.Tier"/>), organised outside SCAM_CLAIM, parties with category NONE
+    /// or more than <see cref="PageJudgments.MaxParties"/>, a party's name blank or not written in the text (in its reading
+    /// fold), or a party given twice (the same name, trimmed, ordinal, and kind); UNANSWERED with a category, a tier,
+    /// organised or a party. Null when there is none.
+    /// </summary>
+    private static string? JudgmentUnfaithful(PageRecord page)
+    {
+        const string at = "$.document.judgment";
+        if (page.Judgment is not { } j) return null;
+        if (page.Status != PageStatus.Read) return at;
+        if (string.IsNullOrWhiteSpace(j.Version) || j.Version.Length > PageJudgments.MaxVersionLength) return $"{at}.version";
+        if (j.Status == PageJudgmentStatus.Unanswered)
+            return j.Category is null && j.Tier is null && !j.Organised && j.Parties.Count == 0 ? null : at;
+        if (j.Category is not { } category) return $"{at}.category";
+        if (j.Organised && category != PageCategory.ScamClaim) return $"{at}.organised";
+        if (j.Tier != PageJudgments.Tier(category, j.Organised)) return $"{at}.tier";
+        if (j.Parties.Count > PageJudgments.MaxParties || (category == PageCategory.None && j.Parties.Count > 0)) return $"{at}.parties";
+        var text = Aml.Core.Shared.TextFolding.ForReading(page.Text!);
+        static string N(int k) => k.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (j.Parties.Select((p, k) => (p, k)).FirstOrDefault(x => string.IsNullOrWhiteSpace(x.p.Name) || !PlatformCall.Written(x.p.Name, text)) is { p: not null } unwritten)
+            return $"{at}.parties[{N(unwritten.k)}].name";
+        var seen = new HashSet<(string, PagePartyKind)>();
+        return j.Parties.Select((p, k) => (p, k)).FirstOrDefault(x => !seen.Add((x.p.Name.Trim(), x.p.Kind))) is { p: not null } twice ? $"{at}.parties[{N(twice.k)}]" : null;
     }
 
     private static InvalidDataException Lacks(string field) => new($"The platform's document lacks a valid {field}.");

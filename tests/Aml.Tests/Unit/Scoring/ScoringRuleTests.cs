@@ -147,6 +147,7 @@ public class ScoringRuleTests
     [InlineData(IdentityDecision.Match, "DIRECT_DOCUMENT_MATCH", "DIRECT_DOCUMENT_MATCH")]
     [InlineData(IdentityDecision.Match, "DIRECT_NAME_BIRTH_MATCH", "DIRECT_NAME_BIRTH_MATCH")]
     [InlineData(IdentityDecision.Match, "DIRECT_DOCUMENT_BIRTH_MATCH", "DIRECT_DOCUMENT_BIRTH_MATCH")]
+    [InlineData(IdentityDecision.Match, "DIRECT_ENTITY_IDENTIFIER_MATCH", "DIRECT_ENTITY_IDENTIFIER_MATCH")]
     [InlineData(IdentityDecision.Match, "FS_WEIGHT_MATCH", "FS_WEIGHT_MATCH")]
     [InlineData(IdentityDecision.NoMatch, "FS_WEIGHT_NO_MATCH", "FS_WEIGHT_NO_MATCH")]
     [InlineData(IdentityDecision.ProbableMatch, "DIRECT_DOCUMENT_MATCH", null)]

@@ -54,7 +54,7 @@ public sealed record BatchOptions
 /// null), the bank host with Platform:Url no page service; a job of another type is dead-lettered as JOB_NOT_ON_THIS_HOST.</summary>
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001", Justification = "The slot semaphore holds no handle and must outlive a drain that overruns the host's shutdown timeout.")]
 public sealed class BatchService(IJobStore queue, CaseService? cases, CaseFilesReader? read, BatchOptions options, TimeProvider clock,
-    ListService? lists = null, PageService? pages = null)
+    ListService? lists = null, PageService? pages = null, SearchService? searches = null)
 {
     public const string AnalyzeCase = "ANALYZE_CASE";
     public const string ReanalyzeCase = "REANALYZE_CASE";
@@ -63,6 +63,7 @@ public sealed class BatchService(IJobStore queue, CaseService? cases, CaseFilesR
     public const string Timeout = "TIMEOUT";
     public const string StageNoAnswer = "STAGE_NO_ANSWER"; // a configured stage model's answer is missing; retried, the last attempt writes
     public const string InputSuperseded = "INPUT_SUPERSEDED"; // a re-analysis overtaken by a newer revision; run again, the attempt not counted
+    public const string SearchPagesPending = "SEARCH_PAGES_PENDING"; // a search's kept pages still being fetched; looked at again, the attempt not counted
     public const string LeaseExpired = "LEASE_EXPIRED"; // written by the job store when it reclaims an expired lease
     public const string ReleaseLimit = "RELEASE_LIMIT"; // written by the job store when a job interrupted past Batch:MaxReleases spends its attempts
     public const string PlatformUnavailable = "PLATFORM_UNAVAILABLE"; // the public-data platform did not answer; retried as any failed attempt
@@ -192,7 +193,8 @@ public sealed class BatchService(IJobStore queue, CaseService? cases, CaseFilesR
         AnalyzeCase when cases is not null && read is not null => RunAnalysisAsync(job, cases, read, ct),
         ReanalyzeCase when cases is not null => RunReanalysisAsync(job, ct),
         PageService.FetchPage when pages is not null => RunPageAsync(job, pages, ct),
-        AnalyzeCase or ReanalyzeCase or PageService.FetchPage => DeadLetterAsync(job, JobNotOnThisHost),
+        SearchService.SearchWeb when searches is { Configured: true } => RunSearchAsync(job, searches, ct),
+        AnalyzeCase or ReanalyzeCase or PageService.FetchPage or SearchService.SearchWeb => DeadLetterAsync(job, JobNotOnThisHost),
         _ => DeadLetterAsync(job, InvalidPayload),
     };
 
@@ -221,12 +223,26 @@ public sealed class BatchService(IJobStore queue, CaseService? cases, CaseFilesR
     {
         if (ReadPagePayload(job) is not { } page) return DeadLetterAsync(job, InvalidPayload);
 
+        // The time the deadline token below falls, for the page judgment's calls to stop before it. A dead letter of this job,
+        // here or by the job store, stores its page FAILED with the job's error code in the dead letter's transaction (IJobStore).
+        var due = clock.GetUtcNow() + options.Timeout;
         return RunGuardedAsync(job, async deadline =>
         {
-            await pages.FetchAsync(page, job.JobId, job.AttemptCount >= options.MaxAttempts, () => RenewLeaseBeforeWriteAsync(job, ct), deadline).ConfigureAwait(false);
+            await pages.FetchAsync(page, job.JobId, job.AttemptCount >= options.MaxAttempts, () => RenewLeaseBeforeWriteAsync(job, ct), deadline, due).ConfigureAwait(false);
             return (null, null);
-        }, ct, errorCode => pages.FailAsync(page, job.JobId, errorCode));
+        }, ct);
     }
+
+    // A dead letter of this job, here or by the job store, stores its search run FAILED with the job's error code in the dead
+    // letter's transaction (IJobStore), as a FETCH_PAGE job's page.
+    private Task RunSearchAsync(ClaimedJob job, SearchService searches, CancellationToken ct) =>
+        ReadCasePayload<SearchJob>(job) is { SearchId: not null } search
+            ? RunGuardedAsync(job, async deadline =>
+            {
+                var (caseId, revision) = await searches.RunAsync(search, () => RenewLeaseBeforeWriteAsync(job, ct), job.AttemptCount >= options.MaxAttempts, deadline).ConfigureAwait(false);
+                return (caseId, revision);
+            }, ct)
+            : DeadLetterAsync(job, InvalidPayload);
 
     // Both Case jobs hold back a revision with a missing stage answer until the last attempt.
     private Task RunCaseJobAsync(ClaimedJob job, Func<CancellationToken, Func<Task>, bool, Task<CaseRecord>> analyze, CancellationToken ct) =>
@@ -236,9 +252,7 @@ public sealed class BatchService(IJobStore queue, CaseService? cases, CaseFilesR
             return (record.CaseId, record.CurrentRevision);
         }, ct);
 
-    /// <param name="deadLettered">Called with the error code after the job is dead-lettered here (a page job stores its page FAILED).</param>
-    private async Task RunGuardedAsync(ClaimedJob job, Func<CancellationToken, Task<(string? CaseId, int? Revision)>> work, CancellationToken ct,
-        Func<string, Task>? deadLettered = null)
+    private async Task RunGuardedAsync(ClaimedJob job, Func<CancellationToken, Task<(string? CaseId, int? Revision)>> work, CancellationToken ct)
     {
         // CaseService checks the deadline before writing. The constructor, unlike CancelAfter, cancels at once for a zero timeout.
         // The deadline runs on the injected clock, as every other time of a job does.
@@ -276,26 +290,34 @@ public sealed class BatchService(IJobStore queue, CaseService? cases, CaseFilesR
             if (!await queue.DeferAsync(job.JobId, job.LeaseOwner, InputSuperseded, clock.GetUtcNow() + ExponentialBackoff(job.AttemptCount), CancellationToken.None).ConfigureAwait(false))
                 Warn?.Invoke($"Job {job.JobId}: deferral not recorded, its lease had passed to another worker");
         }
+        catch (SearchPagesPendingException)
+        {
+            // A search's pages are still being fetched by their own jobs: looked at again after the retry delay, the attempt
+            // given back, so waiting never spends the budget or dead-letters.
+            AmlTelemetry.JobAttempts.Add(1, new("outcome", "DEFERRED"), new("error_code", SearchPagesPending));
+            if (!await queue.DeferAsync(job.JobId, job.LeaseOwner, SearchPagesPending, clock.GetUtcNow() + options.RetryDelay, CancellationToken.None).ConfigureAwait(false))
+                Warn?.Invoke($"Job {job.JobId}: deferral not recorded, its lease had passed to another worker");
+        }
         catch (PageFetchRetryException e)
         {
             // A transient page problem before the last attempt: retried after the backoff; the last attempt stores FAILED.
             await FailAsync(job, e.Message, deadLetter: false).ConfigureAwait(false);
         }
-        catch (PlatformRequestRejectedException e)
+        catch (Exception e) when (e is PlatformRequestRejectedException or Core.Pages.WebSearchRejectedException)
         {
-            // The platform refused the request itself: a defect of the client, which the same request meets again. Not retried.
+            // The platform or the search provider refused the request itself, which the same request meets again. Not retried.
             await DeadLetterAsync(job, ExceptionCode(e)).ConfigureAwait(false);
         }
 #pragma warning disable CA1031 // failure isolation: one item's error must not stop the batch
         catch (Exception e)
 #pragma warning restore CA1031
         {
-            await FailedAsync(job, e, deadLettered).ConfigureAwait(false);
+            await FailedAsync(job, e).ConfigureAwait(false);
         }
     }
 
     // An attempt that threw: TIMEOUT, PLATFORM_UNAVAILABLE or EXCEPTION:<type>, retried while attempts are left, else dead-lettered.
-    private async Task FailedAsync(ClaimedJob job, Exception e, Func<string, Task>? deadLettered = null)
+    private Task FailedAsync(ClaimedJob job, Exception e)
     {
         var code = e switch
         {
@@ -303,9 +325,7 @@ public sealed class BatchService(IJobStore queue, CaseService? cases, CaseFilesR
             PlatformUnavailableException => PlatformUnavailable,
             _ => ExceptionCode(e),
         };
-        var lastAttempt = job.AttemptCount >= options.MaxAttempts;
-        await FailAsync(job, code, lastAttempt).ConfigureAwait(false);
-        if (lastAttempt && deadLettered is not null) await deadLettered(code).ConfigureAwait(false);
+        return FailAsync(job, code, deadLetter: job.AttemptCount >= options.MaxAttempts);
     }
 
     // Unusable files (the reader returns null) dead-letter at once as INVALID_INPUT: retrying the same files cannot help.

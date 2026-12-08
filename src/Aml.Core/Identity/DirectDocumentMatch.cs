@@ -14,6 +14,8 @@ internal static class DirectDocumentMatch
     internal static readonly string[] StrongCounterEvidence =
     [
         ReasonCodes.DeathBeforeAccountOpening, ReasonCodes.NotesBirthDateConflict, ReasonCodes.NewsBirthDateDifference,
+        // Notes the pair's rules read but could not read whole: what the unread part says is unknown (fail closed).
+        Findings.NotesUnparseable, Findings.NotesTruncated,
         ReasonCodes.NewsGenderDifference, ReasonCodes.AgeDifferenceAtReport,
         // A full birth date 11 years off on the same day is uncertain, not agreement: a recycled number's only brake (user, 2026-12-03).
         ReasonCodes.DobCalendarYearPattern,
@@ -37,14 +39,18 @@ internal static class DirectDocumentMatch
 
     /// <summary>
     /// DEATH_BEFORE_ACCOUNT_OPENING and NOTES_BIRTH_DATE_CONFLICT where their facts hold
-    /// (<see cref="HardConflictGate.DeathBeforeAccountOpening"/>, <see cref="HardConflictGate.NotesBirthFacts"/>), whatever
-    /// support agrees; the caller has found no gate rule for the pair.
+    /// (<see cref="HardConflictGate.DeathBeforeAccountOpening"/>, <see cref="HardConflictGate.NotesBirthFacts"/>), and
+    /// the gaps of notes the rules read but could not read whole (<see cref="HardConflictGate.NotesGaps"/>:
+    /// UNPARSEABLE:ProfileNotes, FIELD_TRUNCATED:ProfileNotes), whatever support agrees; the caller has found no gate rule
+    /// for the pair.
     /// </summary>
-    internal static List<string> RecordedWhateverSupport(bool deathBeforeAccountOpening, NotesEvents.Event? notesBirth)
+    internal static List<string> RecordedWhateverSupport(bool deathBeforeAccountOpening, NotesEvents.Event? notesBirth, IEnumerable<string> notesGaps)
     {
         var codes = new List<string>();
         if (deathBeforeAccountOpening) codes.Add(ReasonCodes.DeathBeforeAccountOpening);
+        // Second guard: today redundant, as Decide already writes this code on the DATE_OF_BIRTH evidence that Against reads.
         if (notesBirth is not null) codes.Add(ReasonCodes.NotesBirthDateConflict);
+        codes.AddRange(notesGaps);
         return codes;
     }
 

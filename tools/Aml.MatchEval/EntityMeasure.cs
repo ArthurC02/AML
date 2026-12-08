@@ -1,0 +1,78 @@
+using System.Globalization;
+using Aml.Core.Cases;
+using Aml.Core.Identity;
+using Aml.Core.Shared;
+using Aml.Infra.Txt;
+using Aml.Tests.Synthetic;
+
+namespace Aml.MatchEval;
+
+internal static class EntityMeasure
+{
+    private const int DefaultSeed = 42;
+
+    private sealed record Pair(string Kind, bool Same, IdentityDecision Decision);
+
+    internal static object Run(IReadOnlyDictionary<string, string> options, CancellationToken token)
+    {
+        int count = int.Parse(options.GetValueOrDefault("pairs", "1000"), CultureInfo.InvariantCulture);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
+        int seed = options.TryGetValue("seed", out var value) ? int.Parse(value, CultureInfo.InvariantCulture) : DefaultSeed;
+        var table = WorldComposition.Load(options.GetValueOrDefault("table"));
+        var pairs = EntityWorld.Generate(count, seed, table).Select(row =>
+        {
+            token.ThrowIfCancellationRequested();
+            return Observe(row.Kind, row.Case);
+        }).ToArray();
+        var byKind = pairs.GroupBy(p => p.Kind).OrderBy(g => g.Key, StringComparer.Ordinal).ToDictionary(g => g.Key, g => new
+        {
+            pairs = g.Count(),
+            match = g.Count(p => p.Decision == IdentityDecision.Match),
+            probableMatch = g.Count(p => p.Decision == IdentityDecision.ProbableMatch),
+            review = g.Count(p => p.Decision == IdentityDecision.Review),
+            noMatch = g.Count(p => p.Decision == IdentityDecision.NoMatch),
+            wrongMatch = g.Count(p => p.Decision == IdentityDecision.Match && !p.Same),
+            wrongNoMatch = g.Count(p => p.Decision == IdentityDecision.NoMatch && p.Same)
+        });
+        int decided = byKind.Values.Sum(k => k.match + k.noMatch);
+        return new
+        {
+            decidedRate = (decimal)decided / pairs.Length,
+            wrongConclusions = byKind.Values.Sum(k => k.wrongMatch + k.wrongNoMatch),
+            pairs = pairs.Length,
+            decided,
+            byKind
+        };
+    }
+
+    private static IdentityResult Decide(WorldCase c)
+    {
+        var input = TxtCaseReader.ReadFiles(WorldExport.Files(c, "Sanction"));
+        return CaseAnalyzer.Analyze(input, SyntheticAssumptions.Default.AsOf).Hits.Single().Identity;
+    }
+
+    private static Pair Observe(string kind, WorldCase c) =>
+        new(kind, c.Truth.Single() ?? throw new InvalidDataException("Entity pair has no truth label."), Decide(c).Decision);
+
+    internal static void SelfCheck()
+    {
+        var random = new Random(DefaultSeed);
+        IdentityResult Read(string kind) => Decide(EntityWorld.Create(kind, random));
+        var same = Read("same-valid");
+        if (same.Decision != IdentityDecision.Match || same.ReasonCodes is not [ReasonCodes.DirectEntityIdentifierMatch, ..])
+            throw new InvalidDataException("The equal registration number must conclude by the direct entity rule.");
+        if (Read("missing").Decision == IdentityDecision.Match)
+            throw new InvalidDataException("A missing registration number must not identify the entity.");
+        if (Read("different").Decision is IdentityDecision.Match or IdentityDecision.NoMatch)
+            throw new InvalidDataException("Different registration numbers must leave the entity pair undecided.");
+        foreach (var kind in new[] { "two-numbers", "invalid-check", "vessel" })
+            if (Read(kind).Decision != IdentityDecision.ProbableMatch)
+                throw new InvalidDataException($"Expected PROBABLE_MATCH for the generated {kind} pair.");
+        foreach (var row in EntityWorld.Generate(100, DefaultSeed, WorldComposition.Load(null)))
+        {
+            var pair = Observe(row.Kind, row.Case);
+            if (!pair.Same && pair.Decision == IdentityDecision.Match)
+                throw new InvalidDataException("The fixed-seed entity set contains a wrong MATCH.");
+        }
+    }
+}

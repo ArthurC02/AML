@@ -1,4 +1,5 @@
 using Aml.Core.Screening.Stage;
+using Aml.Core.Shared;
 using Aml.Services;
 using Microsoft.Extensions.Logging;
 
@@ -65,6 +66,24 @@ public sealed partial class LoggingStageReader(IStageReader inner, ILogger logge
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Stage reader {Reader} gave no answer ({Failure}) after {ElapsedMs:0} ms")]
     private static partial void LogNoAnswer(ILogger logger, string reader, string failure, double elapsedMs);
+
+    /// <summary>Logs each page's judgment (PageService): the page id, the pieces asked, the outcome, the category and tier when
+    /// judged, the count of parties and the time; never the text or a party's name.</summary>
+    public static PageJudgmentObserver ObservePageJudgments(ILogger logger) => (pageId, asked, judgment, elapsed) =>
+    {
+        var (outcome, category, tier) = (EnumCodes.Code(judgment.Status), judgment.Category is { } c ? EnumCodes.Code(c) : "-", judgment.Tier is { } t ? EnumCodes.Code(t) : "-");
+        LogPageJudgment(logger, pageId, asked, outcome, category, tier, judgment.Parties.Count, elapsed.TotalMilliseconds);
+    };
+
+    [LoggerMessage(EventName = "PageJudgment", Level = LogLevel.Information,
+        Message = "Page {PageId} judged: {Pieces} pieces asked, {Outcome}, category {Category}, tier {Tier}, {Parties} parties, {ElapsedMs:0} ms")]
+    private static partial void LogPageJudgment(ILogger logger, string pageId, int pieces, string outcome, string category, string tier, int parties, double elapsedMs);
+
+    /// <summary>Logs why one call of the page judge gave no answer (OllamaPageJudge's <c>failed</c>): the kind only.</summary>
+    public static Action<string> ObservePageJudgeFailures(ILogger logger) => failure => PageJudgeNoAnswer(logger, failure);
+
+    [LoggerMessage(EventName = "PageJudgeNoAnswer", Level = LogLevel.Warning, Message = "Page judge gave no answer ({Failure})")]
+    private static partial void PageJudgeNoAnswer(ILogger logger, string failure);
 
     /// <summary>The same warning for a failed second look (StageSecondLookModel), under its own event name.</summary>
     [LoggerMessage(EventId = 0, EventName = "SecondLookNoAnswer", Level = LogLevel.Warning, Message = "Stage reader {Reader} gave no answer ({Failure}) after {ElapsedMs:0} ms")]

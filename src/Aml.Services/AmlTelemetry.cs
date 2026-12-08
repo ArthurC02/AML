@@ -26,6 +26,9 @@ public static class AmlTelemetry
     /// answer as LoggingStageReader logs it (the exception's type name, or <c>no answer</c>).</summary>
     public static readonly Counter<long> StageReaderCalls = Meter.CreateCounter<long>("aml.stage.reader.calls");
 
+    /// <summary>Page judgments, one per page read with a judge, tagged with outcome (JUDGED, UNANSWERED).</summary>
+    public static readonly Counter<long> PageJudgmentCalls = Meter.CreateCounter<long>("aml.page.judgment.calls");
+
     public static readonly Histogram<double> AnalysisDuration = Meter.CreateHistogram<double>("aml.analysis.duration", "ms");
 
     /// <summary>Case workbooks issued, tagged with view (summary, full).</summary>

@@ -14,7 +14,7 @@ public class CodeCatalogTests
     public void Every_job_error_code_is_in_the_catalog()
     {
         string[] codes = [BatchService.InvalidInput, BatchService.InvalidPayload, BatchService.Timeout, BatchService.LeaseExpired,
-            BatchService.ReleaseLimit, BatchService.ExceptionCode(new InvalidOperationException())];
+            BatchService.ReleaseLimit, BatchService.SearchPagesPending, BatchService.ExceptionCode(new InvalidOperationException())];
         Assert.All(codes, c => Assert.Equal("JOB_ERROR", CodeCatalog.Find(c)?.Kind));
     }
 
@@ -27,6 +27,22 @@ public class CodeCatalogTests
             .. Enum.GetValues<Aml.Core.PublicText.NewsMatch>().Cast<Enum>(), .. Enum.GetValues<Aml.Core.PublicText.NewsSource>().Cast<Enum>(),
             .. Enum.GetValues<Aml.Core.PublicText.NewsParty>().Cast<Enum>(), .. Enum.GetValues<Aml.Core.Pages.PersonReadBy>().Cast<Enum>()];
         Assert.All(values, v => Assert.NotNull(CodeCatalog.Find(System.Text.Json.JsonSerializer.Serialize(v, v.GetType(), CaseJson.Options).Trim('"'))));
+    }
+
+    // The page judgment's values (external-sources.md#page-judgment): each its own entry of its own kind, all of them and no other.
+    [Theory]
+    [InlineData(typeof(Aml.Core.Pages.PageJudgmentStatus), "PAGE_JUDGMENT_STATUS")]
+    [InlineData(typeof(Aml.Core.Pages.PageCategory), "PAGE_CATEGORY")]
+    [InlineData(typeof(Aml.Core.Pages.PageTier), "PAGE_TIER")]
+    [InlineData(typeof(Aml.Core.Pages.PagePartyKind), "PAGE_PARTY_KIND")]
+    [InlineData(typeof(Aml.Core.Normalization.OrganisationNameAgreement), "PAGE_FIRM_NAME_STATUS")]
+    [InlineData(typeof(Aml.Core.Pages.SearchQueryOutcome), "SEARCH_QUERY_OUTCOME")]
+    [InlineData(typeof(Aml.Core.Pages.SearchResultOutcome), "SEARCH_RESULT_OUTCOME")]
+    [InlineData(typeof(Aml.Core.Pages.FoundPageUse), "SEARCH_PAGE_USE")]
+    public void Every_page_judgment_value_is_in_the_catalog_as_its_own_kind(Type type, string kind)
+    {
+        var codes = Enum.GetValues(type).Cast<Enum>().Select(v => System.Text.Json.JsonSerializer.Serialize(v, type, CaseJson.Options).Trim('"')).Order().ToList();
+        Assert.Equal(codes, CodeCatalog.All.Values.Where(e => e.Kind == kind).Select(e => e.Code).Order());
     }
 
     // The evidence score writes each row's source kind, and the workbook's 證據分數 sheet marks identity rows IDENTITY: each is

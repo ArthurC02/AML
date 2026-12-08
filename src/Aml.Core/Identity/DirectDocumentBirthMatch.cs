@@ -26,7 +26,9 @@ internal static class DirectDocumentBirthMatch
         IReadOnlyList<string> recorded, DirectNameBirthMatch.SuppliedBirth supplied) =>
         !s.IsEntity && DirectDocumentMatch.DocumentAgrees(e) && NameRelates(e[EvidenceGroup.Name])
         && e.GetValueOrDefault(EvidenceGroup.DateOfBirth) is { Direction: Direction.Support, Status: ComparisonStatus.Exact, Strength: Strength.High }
-        && DirectNameBirthMatch.BirthAgrees(s, p, supplied) && !FirstOfJanuary(s.DateOfBirth) && !p.DatesOfBirth.Any(d => FirstOfJanuary(d))
+        && DirectNameBirthMatch.BirthAgrees(s, p, supplied) && !FirstOfJanuary(s.DateOfBirth)
+        // Second guard: today redundant, as BirthAgrees requires the one Profile date to equal the customer's, checked just before.
+        && !p.DatesOfBirth.Any(d => FirstOfJanuary(d))
         && !HardConflictGate.SuspectSourceRecord(p)
         && DirectDocumentMatch.NothingAgainst(p, e, hardConflict: null, reasonCodes: [])
         && DirectDocumentMatch.Against(e, recorded).Count == 0;

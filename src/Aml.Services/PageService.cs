@@ -44,6 +44,11 @@ public static class PagePinning
         // Every distinct page read as one operation: from the platform, one call a page under one overall bound (PlatformDocuments).
         var ids = pageIds.Distinct(StringComparer.Ordinal).ToList();
         var read = await pages.GetAllAsync(ids, ct).ConfigureAwait(false);
+        // One answer per page asked, in order, each that page or none: anything else is a defect of the pages' host, refused
+        // whole as any answer that is not the contract's (platform-contract.md#operations), never pinned in part.
+        if (read.Count != ids.Count) throw new InvalidDataException("The page host answered for another number of pages than asked.");
+        if (ids.Zip(read).Any(x => x.Second is { } page && page.PageId != x.First))
+            throw new InvalidDataException("The page host answered with another page than the one asked for.");
         foreach (var (id, stored) in ids.Zip(read))
             switch (stored)
             {
@@ -59,15 +64,18 @@ public static class PagePinning
 /// <summary>
 /// Pages received by URL (external-sources.md#received-url-source-2), the in-process <see cref="IReceivedPages"/>: the
 /// one-application bank host's, and the platform's behind readUrl and getDocument: a page read within <see cref="MaxAge"/> is returned
-/// as stored; otherwise a FETCH_PAGE job fetches and reads it. The job retries a transient problem and a missing stage
-/// answer while attempts are left; the last attempt stores the outcome (FAILED, or the reading with the missing indicator).
+/// as stored; otherwise a FETCH_PAGE job fetches and reads it, and judges it with the page judge when one is configured. The job retries a
+/// transient problem and a missing stage or judgment answer while attempts are left; the last attempt stores the outcome
+/// (FAILED, or the reading with the missing indicator).
 /// </summary>
 /// <param name="fetch">The page at a canonical URL as text, through the URL guard (Infra WebPages.ReadAsync).</param>
 /// <param name="observeStageReader">As for <see cref="CaseService"/>: wraps each stage reader of one page's reading.</param>
 /// <param name="observeStageCall">As for <see cref="CaseService"/>: wraps each awaited call of a reader read ahead.</param>
+/// <param name="pageJudge">The page judgment's model (external-sources.md#page-judgment); without it a page is not judged.</param>
+/// <param name="observeJudgment">Told each page's judgment (the host logs it).</param>
 public sealed class PageService(IPageStore store, Func<Uri, CancellationToken, Task<PageFetch>> fetch, TimeProvider clock,
     INewsModel? newsModel = null, IEnumerable<IStageReader>? stageReaders = null, StageReaderObserver? observeStageReader = null,
-    StageCallObserver? observeStageCall = null) : IReceivedPages
+    StageCallObserver? observeStageCall = null, IPageJudge? pageJudge = null, PageJudgmentObserver? observeJudgment = null) : IReceivedPages
 {
     public const string FetchPage = "FETCH_PAGE";
 
@@ -106,18 +114,45 @@ public sealed class PageService(IPageStore store, Func<Uri, CancellationToken, T
 
     /// <summary>Runs one FETCH_PAGE job: fetch, read, store. Throws <see cref="PageFetchRetryException"/> or
     /// <see cref="StageAnswerMissingException"/> to be retried, unless this is the last attempt.</summary>
-    public async Task FetchAsync(PageJob job, string jobId, bool lastAttempt, Func<Task> beforeWrite, CancellationToken ct)
+    /// <param name="deadline">When the job's deadline falls (its <paramref name="ct"/> is cancelled then): every judgment call
+    /// ends <see cref="JudgmentMargin"/> before it, and none starts with less than <see cref="BudgetedStageReader.MinCall"/>
+    /// left after the margin. Null: no deadline.</param>
+    public async Task FetchAsync(PageJob job, string jobId, bool lastAttempt, Func<Task> beforeWrite, CancellationToken ct, DateTimeOffset? deadline = null)
     {
         var fetched = await fetch(new Uri(job.Url), ct).ConfigureAwait(false);
         if (fetched.Transient && !lastAttempt) throw new PageFetchRetryException(fetched.Problem!);
         var fetchedAt = clock.GetUtcNow();
         var published = PageReadings.Published(fetched, fetchedAt);
-        var reading = await ReadPageAsync(job, fetched, fetchedAt, published, lastAttempt, ct).ConfigureAwait(false);
+        var reading = await ReadPageAsync(job, fetched, fetchedAt, published, lastAttempt, deadline, ct).ConfigureAwait(false);
         await StoreOutcomeAsync(job, jobId, fetched, fetchedAt, published, reading, beforeWrite, ct).ConfigureAwait(false);
     }
 
+    /// <summary>The time a judgment call leaves before the job's deadline, for the page and its UNANSWERED judgment to be stored
+    /// on a last attempt rather than the job dying on TIMEOUT mid-call.</summary>
+    public static readonly TimeSpan JudgmentMargin = TimeSpan.FromSeconds(5);
+
+    // One page's judgment: each piece asked with what is left before the deadline less the margin (the judge's own per-call
+    // timeout bounds it too); with less than MinCall of that the judge is not asked and the page is UNANSWERED. A cancelled
+    // job stops the calls.
+    private async Task<PageJudgment> JudgeAsync(IPageJudge judge, string pageId, string text, DateTimeOffset? deadline, CancellationToken ct)
+    {
+        var started = clock.GetTimestamp();
+        var asked = 0;
+        var judgment = await PageJudgments.JudgeAsync(text, piece =>
+        {
+            ct.ThrowIfCancellationRequested();
+            var left = deadline is { } due ? due - clock.GetUtcNow() - JudgmentMargin : Timeout.InfiniteTimeSpan;
+            if (deadline is not null && left < BudgetedStageReader.MinCall) return Task.FromResult<PageJudgeAnswer?>(null);
+            asked++;
+            return judge.JudgeAsync(piece, left, ct);
+        }, judge.Version).ConfigureAwait(false);
+        AmlTelemetry.PageJudgmentCalls.Add(1, new KeyValuePair<string, object?>("outcome", EnumCodes.Code(judgment.Status)));
+        observeJudgment?.Invoke(pageId, asked, judgment, clock.GetElapsedTime(started));
+        return judgment;
+    }
+
     private async Task<PageReading?> ReadPageAsync(PageJob job, PageFetch fetched, DateTimeOffset fetchedAt, (PartialDate? On, PublicationSource Source) published,
-        bool lastAttempt, CancellationToken ct)
+        bool lastAttempt, DateTimeOffset? deadline, CancellationToken ct)
     {
         PageReading? reading = null;
         if (fetched.Text is { } text)
@@ -132,9 +167,15 @@ public sealed class PageService(IPageStore store, Func<Uri, CancellationToken, T
                 r => PageReadings.Read(job.PageId, text, model, r, fetched.TableRows, reportDate, fetchedOn),
                 clock, observeStageReader, observeStageCall, ct).ConfigureAwait(false);
             reading = PageReadings.Read(job.PageId, text, model, readers, fetched.TableRows, reportDate, fetchedOn);
+            if (!lastAttempt && PageReadings.StageAnswerMissing(reading)) throw new StageAnswerMissingException();
+            // Judged from the text alone; the persons above are read whatever it says. A missing answer is retried as a stage one is.
+            if (pageJudge is not null)
+            {
+                var judgment = await JudgeAsync(pageJudge, job.PageId, text, deadline, ct).ConfigureAwait(false);
+                if (!lastAttempt && judgment.Status == PageJudgmentStatus.Unanswered) throw new StageAnswerMissingException();
+                reading = reading with { Judgment = judgment };
+            }
         }
-        if (reading is not null && !lastAttempt && PageReadings.StageAnswerMissing(reading)) throw new StageAnswerMissingException();
-
         return reading;
     }
 
@@ -159,20 +200,12 @@ public sealed class PageService(IPageStore store, Func<Uri, CancellationToken, T
             Persons = reading?.Persons,
             OtherEvents = reading?.OtherEvents,
             Model = reading?.Model,
+            Judgment = reading?.Judgment,
         };
         ct.ThrowIfCancellationRequested();
         await beforeWrite().ConfigureAwait(false);
         // False: the page was queued again under another job since; that job stores its own outcome.
         await store.SaveAsync(outcome, ct).ConfigureAwait(false);
-    }
-
-    /// <summary>The job was dead-lettered (TIMEOUT, EXCEPTION:&lt;type&gt;): the page is stored FAILED with that code, never left PENDING.</summary>
-    public async Task FailAsync(PageJob job, string jobId, string errorCode)
-    {
-        // No token: the job's outcome is already recorded, and a stopping host still records the page's.
-        if (await store.GetAsync(job.PageId, CancellationToken.None).ConfigureAwait(false) is not { } stored) return;
-        await store.SaveAsync(new PageRecord(stored.PageId, stored.Url, PageStatus.Failed, stored.RequestedAt, jobId, stored.BatchId, errorCode, FetchedAt: clock.GetUtcNow()),
-            CancellationToken.None).ConfigureAwait(false);
     }
 }
 

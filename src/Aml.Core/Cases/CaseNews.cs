@@ -7,7 +7,7 @@ namespace Aml.Core.Cases;
 public static class CaseNews
 {
     public static IReadOnlyList<NewsItem> Of(CaseInput input, SourceProfile profile) =>
-        PageCandidates.Find(input, profile.ProfileKey) is var (page, person) ? [PageCandidates.News(page, person)]
+        PageCandidates.Find(input, profile.ProfileKey) is { } page ? [PageCandidates.News(page, profile.ProfileKey)]
         : input.NewsByProfileId.GetValueOrDefault(ProfileKeys.IdOf(profile.ProfileKey)) ?? [];
 
     /// <summary>The key a Profile's news is asked for under (<see cref="Screening.NewsStageRequest.Key"/>): a list Profile's id,
@@ -33,12 +33,17 @@ public static class CaseNews
         foreach (var profile in profiles)
         {
             var news = Of(input, profile);
-            digests.Add(read is null || news.Count == 0
+            // A firm a page's judgment names: its page is cited, not read for it (no reading is asked for a firm), on either host.
+            digests.Add(ProfileKeys.IsPageFirm(profile.ProfileKey)
+                ? news.Select((item, i) => NewsDigests.Cite(item, NotRead, SourceRef(profile, i))).ToList()
+                : read is null || news.Count == 0
                 ? news.Select((item, i) => NewsDigests.Build(item, profile.Names, SourceRef(profile, i), model, asOf)!).ToList()
                 : news.Select((item, i) => NewsDigests.Cite(item, read[ReadingKey(profile)][i], SourceRef(profile, i))).ToList());
         }
         return digests;
     }
+
+    private static readonly NewsDigestReading NotRead = new([], []);
 
     internal static string SourceRef(SourceProfile profile, int itemIndex) => $"S{profile.Sources.Count + itemIndex + 1}";
 }

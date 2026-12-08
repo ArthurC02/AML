@@ -25,11 +25,15 @@ namespace Aml.Services;
 /// <param name="stageReadings">Where the stage readings come from; the in-process readings of <paramref name="stageReaders"/> when null.
 /// One that reads the digests too (<see cref="INewsStageReadings.ReadsDigests"/>, the platform's) gives them, and <paramref name="newsModel"/> is not used.</param>
 /// <param name="newsModel">The news model the digests are built with here (none: by the rules alone).</param>
-public sealed class CaseService(ICaseStore store, TimeProvider clock, IListStore? lists = null, ProfileExportText? exportText = null,
+/// <param name="timeZone">The bank's time zone (Analysis:TimeZone, resolved at the host's start): the analysis date is the local date there.</param>
+public sealed class CaseService(ICaseStore store, TimeProvider clock, TimeZoneInfo timeZone, IListStore? lists = null, ProfileExportText? exportText = null,
     INewsModel? newsModel = null, IEnumerable<IStageReader>? stageReaders = null, StageReaderObserver? observeStageReader = null,
     StageCallObserver? observeStageCall = null, NameFrequencyPolicy? nameFrequency = null,
     FellegiSunterParameters? matchWeight = null, INewsStageReadings? stageReadings = null)
 {
+    /// <summary>The analysis date: the local date in <paramref name="zone"/> at <paramref name="now"/>, not the UTC date.</summary>
+    private static DateOnly AnalysisDate(DateTimeOffset now, TimeZoneInfo zone) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, zone).DateTime);
+
     private readonly INewsStageReadings readings = stageReadings ?? new InProcessNewsStageReadings(stageReaders ?? [], clock, observeStageReader, observeStageCall);
 
     private static readonly IReadOnlyDictionary<string, NewsReading> NoReadings = new Dictionary<string, NewsReading>();
@@ -136,8 +140,9 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, IListStore
         using var activity = AmlTelemetry.Source.StartActivity("AnalyzeCase");
         activity?.SetTag("aml.case_id", current.CaseId);
         var started = Stopwatch.GetTimestamp();
-        // The service's clock, not the machine's: a re-analysis on a given day reads the same, and tests can fix the day.
-        var asOf = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        // The service's clock, not the machine's: a re-analysis on a given day reads the same, and tests can fix the day. The
+        // day is the bank's local one (an account opened today is not after the analysis date at 02:00 in Taipei).
+        var asOf = AnalysisDate(clock.GetUtcNow(), timeZone);
         // A port that reads the digests with the stage (the platform's) is asked for every hit Profile with news, and the
         // digests come back with the readings; else they are built here, with this host's news model. Without a request (no
         // attached news an ADVERSE_MEDIA condition reads, or no hit Profile with news) nothing is asked.

@@ -41,7 +41,7 @@ public sealed class ContractTests(ApiHost api) : IClassFixture<ApiHost>
         var media = operations.SelectMany(o => o.Op["responses"]!.AsObject().Select(r => r.Value!["content"]?["application/json"])).OfType<JsonNode>().ToList();
         var examples = media.Where(m => m["example"] is not null).Select(m => (Schema: m["schema"]!, Value: m["example"]!))
             .Concat(media.SelectMany(m => (m["examples"]?.AsObject() ?? []).Select(e => (Schema: m["schema"]!, Value: e.Value!["value"]!)))).ToList();
-        Assert.Equal(4, examples.Count);
+        Assert.Equal(5, examples.Count);
         Assert.All(examples, e => Assert.Empty(Missing(openApi, e.Schema, e.Value, "$")));
 
         openApi.AsObject().Remove("servers"); // the host the document was served from, not part of the contract

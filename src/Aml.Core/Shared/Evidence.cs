@@ -65,9 +65,11 @@ public static class ReasonCodes
     public const string NotesBirthDateConflict = "NOTES_BIRTH_DATE_CONFLICT";
     public const string DeathBeforeAccountOpening = "DEATH_BEFORE_ACCOUNT_OPENING";
     public const string SourceQualityDowngrade = "SOURCE_QUALITY_DOWNGRADE";
+    public const string DirectEntityIdentifierMatch = "DIRECT_ENTITY_IDENTIFIER_MATCH";
     public const string EntityIdentifierAgreement = "ENTITY_IDENTIFIER_AGREEMENT";
     public const string EntityIdentifierConflict = "ENTITY_IDENTIFIER_CONFLICT";
     public const string EntitySeniorManagerAgreement = "ENTITY_SENIOR_MANAGER_AGREEMENT";
+    public const string EntityPageNameAgreement = "ENTITY_PAGE_NAME_AGREEMENT";
     public const string FsWeightNoMatch = "FS_WEIGHT_NO_MATCH";
     public const string FsWeightMatch = "FS_WEIGHT_MATCH";
     public const string FsWeightNegativesOneDocument = "FS_WEIGHT_NEGATIVES_ONE_DOCUMENT";
@@ -86,9 +88,15 @@ public static class EvidenceDetails
     public const string SameNamedRelative = "SAME_NAMED_RELATIVE";
     public const string SameNamedSeniorManager = "SAME_NAMED_SENIOR_MANAGER";
     public const string SoftDifference = "SOFT_DIFFERENCE";
+    // The equal identifier that concluded an entity MATCH is a ship's IMO number, not a registration number.
+    public const string SameImoNumber = "SAME_IMO_NUMBER";
     public const string SameAddressNoPeriod = "SAME_ADDRESS_NO_PERIOD";
     public const string NotIdenticalAfterNormalization = "NOT_IDENTICAL_AFTER_NORMALIZATION";
     public const string RedactedName = "REDACTED_NAME";
+    // The organisation name comparison of a legal person and a firm named on a received page.
+    public const string OrgNameFull = "ORG_NAME_FULL";
+    public const string OrgNameStem = "ORG_NAME_STEM";
+    public const string OrgNameStemShort = "ORG_NAME_STEM_SHORT";
 }
 
 public static class Findings
@@ -113,6 +121,9 @@ public static class Findings
     public const string FieldTruncated = "FIELD_TRUNCATED";
     // The Profile notes cut at the reader's limit: what the cut tail says is not read.
     public const string NotesTruncated = FieldTruncated + ":ProfileNotes";
+    // The Profile notes a pair's rules read were not read (over ProfileNotes.MaxCharacters): what they say is
+    // unknown, so the pair is not concluded MATCH as if they said nothing.
+    public const string NotesUnparseable = Unparseable + ":ProfileNotes";
     // A page person only the news models read: the name forms are the model's reading, never identity evidence.
     public const string ModelRead = "MODEL_READ";
 }

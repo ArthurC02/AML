@@ -24,11 +24,13 @@ public static partial class ExplanationBuilder
         var identifier = e.ContainsKey(EvidenceGroup.EntityIdentifier) ? EvidenceGroup.EntityIdentifier : EvidenceGroup.Document;
         var other = OtherGroups.Select(g => e.GetValueOrDefault(g)).OfType<Evidence>().ToList();
         var related = p.Relationships.Where(r => !r.IsEmployer()).ToList();
+        // A legal person against a firm named on a page: the names are compared as the identity decision compared them.
+        var organisation = Identity.EvidenceBuilder.IsPageFirmPair(s, p);
 
-        return
+        List<ComparisonRow> rows =
         [
-            NameRow(f[0], s.Names.Where(IsCjk), p.Names.Where(IsCjk)),
-            NameRow(f[1], s.Names.Where(n => !IsCjk(n)), p.Names.Where(n => !IsCjk(n))),
+            NameRow(f[0], s.Names.Where(IsCjk), p.Names.Where(IsCjk), organisation),
+            NameRow(f[1], s.Names.Where(n => !IsCjk(n)), p.Names.Where(n => !IsCjk(n)), organisation),
             new(f[2], WithLocation(s.Nationalities, subjectCountries), WithLocation(p.Citizenship, p.AddressCountries), StatusOf(EvidenceGroup.Nationality), null,
                 subjectCountries.Count == 0 || p.AddressCountries.Count == 0 ? null : subjectCountries.Intersect(p.AddressCountries).Any() ? "所在地國家相符" : "所在地國家不同"),
             new(f[3], s.DateOfBirth is { } own ? WithAge(own, asOf) : null, NullIfEmpty(Join(p.DatesOfBirth.Select(d => WithAge(d, asOf)))), StatusOf(EvidenceGroup.DateOfBirth),
@@ -36,7 +38,9 @@ public static partial class ExplanationBuilder
             new(f[4], Gender(s.Gender), Gender(p.Gender), StatusOf(EvidenceGroup.Gender), DetailOf(EvidenceGroup.StatedGender), e.GetValueOrDefault(EvidenceGroup.StatedGender)?.Note),
             new(f[5], NullIfEmpty(Join(new[] { s.Document is { } d ? $"{d.Type} {CjkText.Mask(d.Number)}" : null, // Only a legal person's tax number is compared (as its registration number), so only that one is shown.
                     s.IsEntity && s.TaxId is { State: ValueState.Present, Value: { } tax } ? $"統編 {CjkText.Mask(tax)}" : null }.OfType<string>())),
-                NullIfEmpty(Join((p.Documents ?? []).Select(x => $"{x.Type} {CjkText.Mask(x.Number)}"))), StatusOf(identifier), DetailOf(identifier)),
+                NullIfEmpty(Join((p.Documents ?? []).Select(x => $"{x.Type} {CjkText.Mask(x.Number)}"))), StatusOf(identifier), DetailOf(identifier),
+                // An entity identifier's note (names, another number of the registry); a person's document row carries none.
+                identifier == EvidenceGroup.EntityIdentifier ? e[identifier].Note : null),
             new(f[6], NullIfEmpty(Join(SubjectAddresses(s))), NullIfEmpty(Join(ProfileAddresses(p))),
                 StatusOf(EvidenceGroup.Address), DetailOf(EvidenceGroup.Address)),
             new(f[7], NullIfEmpty(Join(SubjectOccupations(s))), NullIfEmpty(Join(ProfileRoles(p))),
@@ -48,7 +52,12 @@ public static partial class ExplanationBuilder
                 other.Count == 0 ? ComparisonStatus.SubjectMissing : other.Select(x => x.Status).MinBy(x => Array.IndexOf(MostTellingFirst, x)),
                 NullIfEmpty(string.Join("；", new[] { s.ReferenceNumber is null ? null : EvidenceDetails.NotADocument }.Concat(other.Select(x => x.Detail)).OfType<string>().Distinct()))),
         ];
+        // A firm on a page has its name alone: every other row says it is not read for a firm, the Profile side empty.
+        return organisation ? [.. rows.Take(2), .. rows.Skip(2).Select(r => r with { ProfileValue = null, Status = ComparisonStatus.ProfileMissing, Difference = null, Note = PageFirmFieldNotRead })]
+            : rows;
     }
+
+    private const string PageFirmFieldNotRead = "網頁只列公司名稱，沒有此欄位，網頁的公司不讀取此欄位";
 
     private static readonly EvidenceGroup[] OtherGroups = [EvidenceGroup.OtherIdentifier, EvidenceGroup.Relationship, EvidenceGroup.CompanyAssociation];
 
@@ -101,11 +110,11 @@ public static partial class ExplanationBuilder
         return parts.Count == 0 ? null : string.Join("；", parts);
     }
 
-    private static ComparisonRow NameRow(string field, IEnumerable<string> subject, IEnumerable<string> profile)
+    private static ComparisonRow NameRow(string field, IEnumerable<string> subject, IEnumerable<string> profile, bool organisation)
     {
         var sv = subject.ToList();
         var pv = profile.ToList();
-        var (status, detail) = NameComparison.CompareNames(sv, pv);
+        var (status, detail) = organisation ? Identity.EvidenceBuilder.OrganisationName(sv, pv) : NameComparison.CompareNames(sv, pv);
         return new(field, NullIfEmpty(Join(sv)), NullIfEmpty(Join(pv)), status, detail);
     }
 

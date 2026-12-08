@@ -32,7 +32,7 @@ public class StageReaderCaseTests : ServiceTestBase
         var files = GoldenCaseFiles.Read("GC-02");
         const string News = "新聞資訊_90000021.txt";
         files[News] = files[News].Replace("檢方已分案偵辦。", "檢方已起訴林美玲。", StringComparison.Ordinal);
-        var created = await new CaseService(_cases, TimeProvider.System, stageReaders: readers).CreateAsync("s-" + key, "e-" + key, TxtCaseReader.ReadFiles(files), ct, files);
+        var created = await new CaseService(_cases, TimeProvider.System, TestDates.Taipei, stageReaders: readers).CreateAsync("s-" + key, "e-" + key, TxtCaseReader.ReadFiles(files), ct, files);
         return (await _cases.GetAnalysisAsync(created.CaseId, 1, ct))!;
     }
 
@@ -65,7 +65,7 @@ public class StageReaderCaseTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(T0);
         var given = new List<TimeSpan>();
-        var service = new CaseService(_cases, clock, stageReaders: [Slow(clock, given, answers: true)]);
+        var service = new CaseService(_cases, clock, TestDates.Taipei, stageReaders: [Slow(clock, given, answers: true)]);
         var created = await service.CreateAsync("s-budget", "e-budget", ThreeHits(), ct);
 
         Assert.Equal(1, created.CurrentRevision);
@@ -105,7 +105,7 @@ public class StageReaderCaseTests : ServiceTestBase
             clock.Advance(timeout);
             return null;
         }, TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(90));
-        var service = new CaseService(_cases, clock, stageReaders: [new Reader("classifier", LegalStage.Indicted), llm]);
+        var service = new CaseService(_cases, clock, TestDates.Taipei, stageReaders: [new Reader("classifier", LegalStage.Indicted), llm]);
         var batch = new BatchService(_jobs, service, _ => ThreeHits(), options, clock);
         var b = await batch.SubmitAsync([new BatchItemRequest("s-retry-" + answersOnAttempt3, "e-retry", new Dictionary<string, string>())], ct);
 
@@ -153,7 +153,7 @@ public class StageReaderCaseTests : ServiceTestBase
     {
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(T0);
-        var service = new CaseService(_cases, clock, _lists, TxtCaseReader.ProfileExportText, stageReaders: [new Recording()]);
+        var service = new CaseService(_cases, clock, TestDates.Taipei, _lists, TxtCaseReader.ProfileExportText, stageReaders: [new Recording()]);
         var list = new ListService(_lists, _cases, service, TxtCaseReader.ParseProfile, CaseInputException.IsUnreadable, TxtCaseReader.ReadFiles, clock, TxtCaseReader.ProfileExportText);
         var files = CaseFiles();
         var c = await service.CreateAsync("s-reanalyse", "e-reanalyse", TxtCaseReader.ReadFiles(files), ct, files); // the API writes at once
@@ -224,7 +224,7 @@ public class StageReaderCaseTests : ServiceTestBase
         var files = GoldenCaseFiles.Read("GC-11");
         var input = TxtCaseReader.ReadFiles(files);
         var reader = new Recording();
-        await new CaseService(_cases, TimeProvider.System, stageReaders: [reader]).CreateAsync("s-privacy", "e-privacy", input, ct, files);
+        await new CaseService(_cases, TimeProvider.System, TestDates.Taipei, stageReaders: [reader]).CreateAsync("s-privacy", "e-privacy", input, ct, files);
 
         var (profileId, news) = Assert.Single(input.NewsByProfileId);
         var (text, names) = Assert.Single(reader.Calls);
@@ -267,7 +267,7 @@ public class StageReaderCaseTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         using var classifier = new OnnxStageClassifier(directory!);
         var (files, input) = NewsModelCaseTests.CaseWith(key);
-        var created = await new CaseService(_cases, TimeProvider.System, stageReaders: [classifier, new Echo(classifier)]).CreateAsync("s-guard-" + key, "e-guard-" + key, input, ct, files);
+        var created = await new CaseService(_cases, TimeProvider.System, TestDates.Taipei, stageReaders: [classifier, new Echo(classifier)]).CreateAsync("s-guard-" + key, "e-guard-" + key, input, ct, files);
         var c = Assert.Single(Assert.Single((await _cases.GetAnalysisAsync(created.CaseId, 1, ct))!.Result.Hits).Conditions);
 
         TestContext.Current.SendDiagnosticMessage($"{key}: {string.Join(", ", c.StageReaders!.Select(r => $"{r.Reader} {r.Stage}"))}");

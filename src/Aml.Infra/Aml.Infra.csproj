@@ -18,6 +18,6 @@
     <EmbeddedResource Include="Persistence\Sql\*" LogicalName="Sql.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Persistence\Scripts\Sqlite\*.sql" />
     <EmbeddedResource Include="Models\stage-prompt.txt" LogicalName="Models.stage-prompt.txt" />
-    <EmbeddedResource Include="Models\second-look-prompt.txt;Models\second-look-verify-prompt.txt" LogicalName="Models.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Models\second-look-prompt.txt;Models\second-look-verify-prompt.txt;Models\page-judgment-prompt.txt" LogicalName="Models.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

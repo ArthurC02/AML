@@ -10,7 +10,7 @@ namespace Aml.MatchEval;
 internal static class Sweep
 {
     private sealed record Pair(int Truth, IdentityDecision Decision, IdentityDecision DefaultDecision, string? FirstReason, bool CanMatch, bool CanReject, bool OneDocument, double? Weight);
-    private static readonly string[] DirectReasons = ["DIRECT_DOCUMENT_MATCH", "DIRECT_NAME_BIRTH_MATCH", "DIRECT_DOCUMENT_BIRTH_MATCH"];
+    private static readonly string[] DirectReasons = ["DIRECT_DOCUMENT_MATCH", "DIRECT_NAME_BIRTH_MATCH", "DIRECT_DOCUMENT_BIRTH_MATCH", ReasonCodes.DirectEntityIdentifierMatch];
     private static readonly FellegiSunterParameters Default = FellegiSunterParameters.Default;
     private static readonly FellegiSunterParameters BeforeWeight = Default with { MatchAtOrAbove = null, NoMatchAtOrBelow = null };
     private static readonly FellegiSunterParameters OpenMatch = Default with { MatchAtOrAbove = double.MinValue, NoMatchAtOrBelow = null };

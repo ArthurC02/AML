@@ -115,7 +115,8 @@
                     "FLAG",
                     "CATEGORY_MAPPING",
                     "UNMAPPED",
-                    "PAGE_READING"
+                    "PAGE_READING",
+                    "PAGE_JUDGMENT"
                   ]
                 },
                 "riskCategories": {

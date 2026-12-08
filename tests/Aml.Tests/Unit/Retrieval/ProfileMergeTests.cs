@@ -1,0 +1,73 @@
+using System.Text.Json;
+using Aml.Core.Cases;
+using Aml.Core.Retrieval;
+using Aml.Core.Shared;
+using Aml.Core.Subjects;
+
+namespace Aml.Tests.Unit.Retrieval;
+
+/// <summary>
+/// Profile-level deduplication (identity-adjudication.md#profile-level-deduplication): a Profile given twice keeps its last
+/// record, the groups do not depend on the input order, a would-be group holding a contradiction merges nothing, and a
+/// document of a type not recognised gives no key. Invented Profiles and numbers.
+/// </summary>
+public class ProfileMergeTests
+{
+    private static readonly Document X = new("PASSPORT", "P00123456", "TW");
+    private static readonly Document Y = new("PASSPORT", "P00654321", "TW");
+    private static readonly Document Z = new("PASSPORT", "P00777777", "TW");
+
+    private static SourceProfile Profile(string id, Gender? gender, params Document[] docs) =>
+        new("DJ:" + id, gender, ["張文華"], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], [], docs);
+
+    private static string Json(MergeResult r) => JsonSerializer.Serialize(r, CaseJson.Options);
+
+    [Fact]
+    public void A_profile_given_twice_keeps_its_last_record()
+    {
+        var r = ProfileMerge.Resolve([Profile("1", null, X), Profile("1", null, Y), Profile("2", null, Y)]);
+        Assert.Equal(["DJ:1", "DJ:2"], Assert.Single(r.Groups).ProfileKeys);
+    }
+
+    // A would-be group holding a contradiction merges nothing, in any order; every link in it is refused with the group's
+    // first contradicting pair, for a person to resolve. A is female, C male; the others give no gender.
+    public static readonly TheoryData<string, SourceProfile[], string[]> Chains = new()
+    {
+        { "A-X-B-Y-C", [Profile("A", Gender.Female, X), Profile("B", null, X, Y), Profile("C", Gender.Male, Y)], ["A-B", "B-C"] },
+        {
+            "D beside B agrees with every member", [Profile("A", Gender.Female, X), Profile("B", null, X, Y), Profile("C", Gender.Male, Y), Profile("D", null, Y)],
+            ["A-B", "B-C", "B-D"]
+        },
+        {
+            "A-X-E-Z-F-Y-C", [Profile("A", Gender.Female, X), Profile("E", null, X, Z), Profile("F", null, Y, Z), Profile("C", Gender.Male, Y)],
+            ["A-E", "C-F", "E-F"]
+        },
+    };
+
+    [Theory]
+    [MemberData(nameof(Chains))]
+    public void A_would_be_group_with_a_contradiction_merges_nothing_in_any_order(string _, SourceProfile[] profiles, string[] rejected)
+    {
+        var forward = ProfileMerge.Resolve(profiles);
+        Assert.Empty(forward.Groups);
+        Assert.Equal(rejected, forward.Rejected.Select(e => $"{e.A[3..]}-{e.B[3..]}"));
+        Assert.All(forward.Rejected, e => Assert.Equal($"{ReasonCodes.GenderConflict}(DJ:A,DJ:C)", e.Conflict));
+
+        Assert.Equal(Json(forward), Json(ProfileMerge.Resolve(Enumerable.Reverse(profiles))));
+        Assert.Equal(Json(forward), Json(ProfileMerge.Resolve([.. profiles.Skip(1), profiles[0]])));
+    }
+
+    // A document with an unknown type gives no key: a household card or a membership number does not merge, a passport does.
+    [Theory]
+    [InlineData("HOUSEHOLD_CARD", false)]
+    [InlineData("MEMBERSHIP_CARD", false)]
+    [InlineData("PASSPORT", true)]
+    [InlineData("passport", true)]
+    [InlineData("TW_RESIDENT_CERTIFICATE", true)]
+    public void Only_a_recognised_document_type_gives_a_merge_key(string type, bool merged)
+    {
+        var card = new Document(type, "F0938271", "TW");
+        var r = ProfileMerge.Resolve([Profile("1", null, card), Profile("2", null, card)]);
+        Assert.Equal(merged ? 1 : 0, r.Groups.Count);
+    }
+}

@@ -21,6 +21,8 @@ internal sealed record WorldFields
     public string? Death { get; init; }
     public string? Narrative { get; init; }
     public bool Entity { get; init; }
+    public bool Vessel { get; init; }
+    public string[] RegistrationNumbers { get; init; } = [];
 }
 
 internal sealed record WorldCase(WorldFields Customer, WorldFields[] Profiles, bool?[] Truth);

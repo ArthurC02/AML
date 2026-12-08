@@ -55,7 +55,8 @@ internal static class WorldExport
             ("客戶類型", f.Entity ? "法人" : "個人"), ("雇主", f.Employer), ("死亡日期", f.Death),
             ("開戶日期", f.Death is null ? null : "2026/11/26"), ("備註", f.Narrative)
         };
-        return "基本資料\n" + string.Concat(fields.Select(x => $"{x.Key}\n{x.Value ?? "-"}\n"));
+        var record = "基本資料\n" + string.Concat(fields.Select(x => $"{x.Key}\n{x.Value ?? "-"}\n"));
+        return f.RegistrationNumbers.SingleOrDefault() is { } tax ? record + $"稅號/統一編號\n{tax}\n" : record;
     }
 
     private static string ProfileRecord(WorldFields f, string id, string list)
@@ -70,7 +71,7 @@ internal static class WorldExport
         };
         var rows = new List<string>
         {
-            $"Profile_ID:\t{id}", $"記錄類型:\t{(f.Entity ? "Entity" : "Person")}", "狀態:\tActive",
+            $"Profile_ID:\t{id}", $"記錄類型:\t{(f.Vessel ? "Vessel" : f.Entity ? "Entity" : "Person")}", "狀態:\tActive",
             "類別:", "編號\t描述1\t描述2", $"1\t{category}\t-",
             "主要名稱:", "編號\t名字\t姓", $"OSN\t{f.Names.FirstOrDefault() ?? "-"}"
         };
@@ -92,8 +93,15 @@ internal static class WorldExport
             rows.AddRange(["國家資料:", "編號\t類型\t國家"]);
             rows.AddRange(f.Countries.Select((country, i) => FormattableString.Invariant($"{i + 1}\tCitizenship\t{country}")));
         }
-        if (f.DocNumber is not null || f.DocType is not null)
-            rows.AddRange(["身分證明:", "編號\t類型\t號碼\t國家", $"1\t{f.DocType ?? "-"}\t{f.DocNumber ?? "-"}\t{f.DocCountry ?? "-"}"]);
+        if (f.DocNumber is not null || f.DocType is not null || f.RegistrationNumbers.Length > 0)
+        {
+            rows.AddRange(["身分證明:", "編號\t類型\t號碼\t國家"]);
+            int index = 1;
+            if (f.DocNumber is not null || f.DocType is not null)
+                rows.Add($"{index++}\t{f.DocType ?? "-"}\t{f.DocNumber ?? "-"}\t{f.DocCountry ?? "-"}");
+            foreach (var number in f.RegistrationNumbers)
+                rows.Add($"{index++}\tRegistration Number\t{number}\tTW");
+        }
         if (f.Address is { } address)
             rows.AddRange(["地址:", "編號\t地址\t城市\t國家", $"1\t{address}\t-\t{(HasTaiwanAddress(address) ? "Taiwan" : "-")}"]);
         if (f.Employer is not null || f.Title is not null)

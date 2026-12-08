@@ -219,6 +219,32 @@
           AND i.revision = (SELECT MAX(x.revision) FROM case_input x WHERE x.case_id = @caseId)
       ]]></sql>
     </statement>
+
+    <statement id="Case.InsertSearch" kind="Insert">
+      <description>A grounding search run, queued with its SEARCH_WEB job.</description>
+      <sql><![CDATA[
+        INSERT INTO search_run (search_id, case_id, status, problem, job_id, requested_at, completed_at, run_json)
+        VALUES (@searchId, @caseId, @status, @problem, @jobId, @requestedAt, @completedAt, @runJson)
+      ]]></sql>
+    </statement>
+
+    <statement id="Case.GetSearch" kind="Select">
+      <description>One grounding search run.</description>
+      <sql><![CDATA[
+        SELECT s.status, s.problem, s.completed_at, s.run_json
+        FROM search_run s
+        WHERE s.search_id = @searchId
+      ]]></sql>
+    </statement>
+
+    <statement id="Case.SaveSearch" kind="Update">
+      <description>A grounding search run's new state, written by its SEARCH_WEB job.</description>
+      <sql><![CDATA[
+        UPDATE search_run
+        SET status = @status, problem = @problem, completed_at = @completedAt, run_json = @runJson
+        WHERE search_id = @searchId
+      ]]></sql>
+    </statement>
   </module>
 
   <module name="Batch">
@@ -323,6 +349,32 @@
       ]]></sql>
     </statement>
 
+    <statement id="Batch.FailDeadLetteredPages" kind="Update">
+      <description>Every page still PENDING under a FETCH_PAGE job in DEAD_LETTER becomes FAILED with the job's error code and dead-letter time, nothing of an earlier fetch kept; run in the transaction of each statement that can dead-letter a job, so no page is left PENDING behind a dead job.</description>
+      <sql><![CDATA[
+        UPDATE web_page
+        SET status = 'FAILED',
+            problem = (SELECT j.error_code FROM job j WHERE j.job_id = web_page.job_id),
+            fetched_at = (SELECT j.completed_at FROM job j WHERE j.job_id = web_page.job_id),
+            final_url = NULL, media_type = NULL, title = NULL, content_hash = NULL, main_text = NULL, reading_json = NULL,
+            published_on = NULL, published_on_source = NULL
+        WHERE status = 'PENDING'
+          AND job_id IN (SELECT j.job_id FROM job j WHERE j.job_type = 'FETCH_PAGE' AND j.status = 'DEAD_LETTER')
+      ]]></sql>
+    </statement>
+
+    <statement id="Batch.FailDeadLetteredSearches" kind="Update">
+      <description>Every grounding search run not COMPLETED whose SEARCH_WEB job is in DEAD_LETTER becomes FAILED with the job's error code and dead-letter time; run with Batch.FailDeadLetteredPages, so no run is left waiting behind a dead job.</description>
+      <sql><![CDATA[
+        UPDATE search_run
+        SET status = 'FAILED',
+            problem = (SELECT j.error_code FROM job j WHERE j.job_id = search_run.job_id),
+            completed_at = (SELECT j.completed_at FROM job j WHERE j.job_id = search_run.job_id)
+        WHERE status <> 'COMPLETED'
+          AND job_id IN (SELECT j.job_id FROM job j WHERE j.job_type = 'SEARCH_WEB' AND j.status = 'DEAD_LETTER')
+      ]]></sql>
+    </statement>
+
     <statement id="Batch.ListItems" kind="Select">
       <description>Items of one batch in the given statuses, keyset-paged by (created_at, job_id).</description>
       <sql><![CDATA[
@@ -352,6 +404,18 @@
         UPDATE job
         SET status = 'PENDING', attempt_count = 0, release_count = 0, next_attempt_at = @now, error_code = NULL, completed_at = NULL
         WHERE batch_id = @batchId AND status = 'DEAD_LETTER'
+      ]]></sql>
+    </statement>
+
+    <statement id="Batch.RequeueRerunSearches" kind="Update">
+      <description>Run with Batch.Rerun, before it: each FAILED search run of a dead-lettered SEARCH_WEB job of the batch goes back to WAITING when it had searched, else QUEUED, its problem and completion cleared.</description>
+      <sql><![CDATA[
+        UPDATE search_run
+        SET status = CASE WHEN json_extract(run_json, '$.searchedAt') IS NULL THEN 'QUEUED' ELSE 'WAITING' END,
+            problem = NULL,
+            completed_at = NULL
+        WHERE status = 'FAILED'
+          AND job_id IN (SELECT j.job_id FROM job j WHERE j.batch_id = @batchId AND j.job_type = 'SEARCH_WEB' AND j.status = 'DEAD_LETTER')
       ]]></sql>
     </statement>
   </module>

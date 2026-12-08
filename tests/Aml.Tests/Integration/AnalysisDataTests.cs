@@ -95,7 +95,7 @@ public sealed class AnalysisDataTests : ServiceTestBase
         var news = new Core.Subjects.NewsItem("90000031", "d1", "測試新聞", "某報", null, "王大明遭起訴。");
         var withNews = input with { NewsByProfileId = new Dictionary<string, IReadOnlyList<Core.Subjects.NewsItem>> { ["90000031"] = [news] } };
         var model = new Unit.Screening.FakeNewsModel(new Dictionary<string, string> { ["王大明"] = "PER-Suspect" });
-        var service = new Services.CaseService(_cases, TimeProvider.System, newsModel: model);
+        var service = new Services.CaseService(_cases, TimeProvider.System, TestDates.Taipei, newsModel: model);
 
         var read = await service.CreateAsync("s-n", "e-n", withNews, ct, files);
         var none = await service.CreateAsync("s-0", "e-0", input with { NewsByProfileId = new Dictionary<string, IReadOnlyList<Core.Subjects.NewsItem>>() }, ct, files);

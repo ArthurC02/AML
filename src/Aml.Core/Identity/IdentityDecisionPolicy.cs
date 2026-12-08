@@ -42,7 +42,7 @@ public static class IdentityDecisionPolicy
         var real = RealDates.Keep(s, p, news, asOf);
         var findings = real.Findings.ToList();
         if (HardConflictGate.SuspectDeathChronology(real.Profile)) findings.Add($"{Findings.FieldConflict}:{Findings.DateOfDeathField}");
-        var texts = PairTexts.Of(stated, HardConflictGate.ReadNotes(real.Subject, real.Profile, asOf), asOf, findings);
+        var texts = PairTexts.Of(stated, HardConflictGate.ReadNotes(real.Subject, real.Profile, asOf, findings), asOf, findings);
         var weights = matchWeight ?? FellegiSunterParameters.Default;
         var result = Decide(real.Subject, real.Profile, real.News, texts, asOf, findings, nameFrequency ?? NameFrequencyPolicy.Default, DirectNameBirthMatch.SuppliedBirth.Of(s, p), weights);
         // Every person subject against a Person record carries its weight, whatever decided the pair.
@@ -74,7 +74,10 @@ public static class IdentityDecisionPolicy
             return new IdentityResult(e, null, null, IdentityDecision.Review, [ReasonCodes.SourceQualityDowngrade, .. notesCode]);
 
         var deathBeforeOpening = HardConflictGate.DeathBeforeAccountOpening(s, p);
-        var recorded = DirectDocumentMatch.RecordedWhateverSupport(deathBeforeOpening, notesBirth);
+        // Notes the notes rules read but could not read whole: recorded against every automatic MATCH, and always among the
+        // stage 3 codes (after the weight's MATCH is asked), so a MATCH they closed says why.
+        var notesGaps = HardConflictGate.NotesGaps(s, p, findings);
+        var recorded = DirectDocumentMatch.RecordedWhateverSupport(deathBeforeOpening, notesBirth, notesGaps);
 
         List<string> blockedBy = [];
         if (!s.IsEntity && DirectDocumentMatch.Holds(p, e, hardConflict: null, reasonCodes: []))
@@ -123,6 +126,8 @@ public static class IdentityDecisionPolicy
             // own code (a common name) or by NotMet, and the row decides.
             if (nameBirth.Verdict == DirectNameBirthMatch.Verdict.Declined) reasons.Add(DirectNameBirthMatch.NotMet);
         }
+        // Read by the MATCH paths through recorded only; listed here so that a pair whose MATCH they closed says why.
+        reasons.AddRange(notesGaps.Where(c => !reasons.Contains(c)));
         if (WeightConcludesNoMatch(weight, e, p, ids.Suspect, weights))
         {
             if (!NegativesRestOnOneDocument(weight, e, weights))
@@ -221,10 +226,18 @@ public static class IdentityDecisionPolicy
     }
 
     /// <summary>
-    /// Entity evidence groups: a registration number with its jurisdiction, or an IMO number for a vessel. The same key on
-    /// both sides is UNIQUE support (PROBABLE_MATCH, externally REVIEW); a different number under the same key is a conflict.
-    /// A natural-person subject is never compared with an entity record. Nothing here is automatic MATCH or NO_MATCH.
-    /// ponytail: entity groups pending validation with an entity Golden Case (system-overview.md, excluded for Phase 1).
+    /// Entity evidence groups: a registration number with its jurisdiction, or an IMO number for a vessel. An equal registration
+    /// number concludes MATCH, DIRECT_ENTITY_IDENTIFIER_MATCH (user, 2026-12-08: 「法人統一編號完全相同就是MATCH」), and so does an
+    /// equal IMO number (user, 2026-12-08: 「可以，他就是id」), whatever the names (names that differ are said in the
+    /// identifier's note). The limits: the number is valid (<see cref="RegistrationNumbers"/>); neither side holds another
+    /// number of that kind (and registry; user, 2026-12-08, 「保守」, for the registration number; by analogy for the IMO number);
+    /// no comparable pair of the other kind differs; a registration number needs an organisation record and a subject read
+    /// affirmatively as a legal person (<see cref="ScreenedSubject.IsLegalPerson"/>), and a Taiwan one a uniform-number label on
+    /// both sides (the briefing session's, from a second-family review), an IMO number a
+    /// vessel record and a subject that is itself a ship (<see cref="ScreenedSubject.IsVessel"/>; the briefing session's). Any other equal pair (an invalid number, a vessel record's registration
+    /// number, another number, said in the note) is UNIQUE support (PROBABLE_MATCH, externally REVIEW). Any equal pair
+    /// outweighs a different one; with none, a different number under the same key is a conflict (REVIEW). A natural-person
+    /// subject is never compared with an entity record. Nothing here is automatic NO_MATCH.
     /// </summary>
     private static IdentityResult EntityDecision(ScreenedSubject s, SourceProfile p, Dictionary<EvidenceGroup, Evidence> e)
     {
@@ -236,29 +249,119 @@ public static class IdentityDecisionPolicy
         if (comparable.Count == 0)
         {
             e[g] = new(g, Direction.Neutral, subject.Count == 0 ? ComparisonStatus.SubjectMissing : profile.Count == 0 ? ComparisonStatus.ProfileMissing : ComparisonStatus.Uncertain);
+            // A firm named on a received page whose name agrees (identity-adjudication.md#a-firm-named-on-a-received-page): a
+            // name alone concludes nothing; a full name or a stem of ShortStemBelow characters or more is partial support (NORMAL).
+            if (EvidenceBuilder.IsPageFirmPair(s, p) && e[EvidenceGroup.Name].Detail is EvidenceDetails.OrgNameFull or EvidenceDetails.OrgNameStem or EvidenceDetails.OrgNameStemShort)
+                return new IdentityResult(e, null, e[EvidenceGroup.Name].Detail == EvidenceDetails.OrgNameStemShort ? null : Stage3Rows.PartialSupport,
+                    IdentityDecision.Review, [ReasonCodes.EntityPageNameAgreement]);
             // A senior manager of the same name on both sides is partial support: a person still decides, but sooner.
             return e.GetValueOrDefault(EvidenceGroup.Relationship)?.Detail == EvidenceDetails.SameNamedSeniorManager
                 ? new IdentityResult(e, null, Stage3Rows.PartialSupport, IdentityDecision.Review, [ReasonCodes.EntitySeniorManagerAgreement])
                 : new IdentityResult(e, null, null, IdentityDecision.Review, [ReasonCodes.NonPersonSubjectReview]);
         }
-        if (comparable.Any(x => DocumentNumbers.ComparableKey(x.a.Number, x.a.Type) == DocumentNumbers.ComparableKey(x.b.Number, x.b.Type)))
+        var equal = comparable.Where(x => DocumentNumbers.ComparableKey(x.a.Number, x.a.Type) == DocumentNumbers.ComparableKey(x.b.Number, x.b.Type)).ToList();
+        if (equal.Count > 0)
         {
-            e[g] = new(g, Direction.Support, ComparisonStatus.Exact, Strength.Unique);
+            // The equal identifiers, each with what keeps it from concluding: another number of its kind (and registry) on a
+            // side, or comparable numbers of the other kind that differ.
+            var identifiers = equal.GroupBy(x => (Type: DocumentNumbers.TypeKey(x.a.Type)!, Key: DocumentNumbers.ComparableKey(x.a.Number, x.a.Type)!,
+                    Country: DocumentNumbers.TypeKey(x.a.Type) == DocumentNumbers.ImoNumberType ? null : x.a.ComparedCountry()))
+                .Select(g => (g.Key.Type, g.Key.Key, g.Key.Country, Labelled: g.Any(x => IsUniformNumber(x.a) && IsUniformNumber(x.b)),
+                    Other: OtherNumberOfKind(g.Key.Type, g.Key.Key, g.Key.Country, subject, profile, p) ?? OtherKindDiffers(g.Key.Type, comparable))).ToList();
+            // A valid IMO number between a ship subject and a vessel record, a valid registration number between an affirmative
+            // legal person and an organisation record, labelled a uniform number on both sides when it is Taiwan's (a record
+            // is never both, so one kind decides); anything else (an invalid number, a generic label, a party type that is
+            // neither a person's nor a legal person's, an IMO number a company or aircraft record carries for a ship it
+            // operates, a vessel record's registration number, another number): UNIQUE support on row 2.
+            var deciding = identifiers.Where(i => i.Other is null && (i.Type == DocumentNumbers.ImoNumberType
+                ? s.IsVessel && p.IsVesselRecord && RegistrationNumbers.IsValidImo(i.Key)
+                : s.IsLegalPerson && p.IsOrganisationRecord && RegistrationNumbers.IsValid(i.Key, i.Country)
+                    && (i.Country != TaiwanIdentity.RegistrationCountry || i.Labelled))).Select(i => i.Type).ToList();
+            if (deciding.Count > 0)
+            {
+                var imo = !deciding.Contains(DocumentNumbers.RegistrationNumberType);
+                e[g] = new(g, Direction.Support, ComparisonStatus.Exact, Strength.Unique, imo ? EvidenceDetails.SameImoNumber : null, NamesDiffer(s, p, imo ? "船舶 IMO 號碼" : "登記號碼"));
+                return new IdentityResult(e, null, null, IdentityDecision.Match, [ReasonCodes.DirectEntityIdentifierMatch, ReasonCodes.EntityIdentifierAgreement]);
+            }
+            e[g] = new(g, Direction.Support, ComparisonStatus.Exact, Strength.Unique, Note: identifiers.Select(i => i.Other).FirstOrDefault(n => n is not null));
             return new IdentityResult(e, null, Stage3Rows.UniqueIdentifier, IdentityDecision.ProbableMatch, [ReasonCodes.EntityIdentifierAgreement]);
         }
         e[g] = new(g, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.EntityIdentifierConflict);
         return new IdentityResult(e, null, Stage3Rows.Conflict, IdentityDecision.Review, [ReasonCodes.EntityIdentifierConflict]);
     }
 
+    // The organisation name comparison of the page-firm pair (EvidenceBuilder.OrganisationName): no pair of names with the same
+    // full name, both sides named, is said beside the MATCH, every name of each side listed; it blocks nothing.
+    private static string? NamesDiffer(ScreenedSubject s, SourceProfile p, string identifier)
+    {
+        if (EvidenceBuilder.OrganisationName(s.Names, p.Names).Status != ComparisonStatus.Partial) return null;
+        static string Named(IEnumerable<string> names) => string.Join("、", names.Where(n => OrganisationNames.Key(n) is not null).Select(n => $"「{n}」"));
+        return $"{identifier}相同，但名稱不完全相同：受檢對象{Named(s.Names)}；名單 {p.ProfileKey}{Named(p.Names)}；依{identifier}判定為同一實體，請留意名稱差異（更名、譯名或分支機構）";
+    }
+
+    /// <summary>
+    /// The note that one side holds another comparable number of the same kind beside the equal one <paramref name="key"/>, of
+    /// the same registry (country) for a registration number, any for an IMO number: two companies' or ships' numbers on one
+    /// record, or a subject that is not one; null when neither does. The same number written otherwise is not another.
+    /// </summary>
+    private static string? OtherNumberOfKind(string type, string key, string? country, List<Document> subject, List<Document> profile, SourceProfile p)
+    {
+        var imo = type == DocumentNumbers.ImoNumberType;
+        bool Other(Document d) => DocumentNumbers.TypeKey(d.Type) == type && (imo || d.ComparedCountry() == country)
+            && DocumentNumbers.ComparableKey(d.Number, d.Type) is { } other && other != key;
+        var side = subject.Exists(Other) ? "受檢對象" : profile.Exists(Other) ? $"名單 {p.ProfileKey}" : null;
+        return side is null ? null
+            : imo ? $"船舶 IMO 號碼相同，但{side}另載其他 IMO 號碼，可能不是同一艘船；未自動判定，請覆核"
+            : $"登記號碼相同，但{side}另載同一登記處（{country}）的其他登記號碼，可能不是同一家公司；未自動判定，請覆核";
+    }
+
+    /// <summary>
+    /// The note that a comparable pair of the other kind than <paramref name="type"/> differs (an equal IMO number beside
+    /// different registration numbers of one registry on the two sides, or the reverse): evidence against itself; null when none does.
+    /// </summary>
+    private static string? OtherKindDiffers(string type, List<(Document a, Document b)> comparable) =>
+        comparable.Where(x => DocumentNumbers.TypeKey(x.a.Type) != type
+                && DocumentNumbers.ComparableKey(x.a.Number, x.a.Type) != DocumentNumbers.ComparableKey(x.b.Number, x.b.Type))
+            .Select(x => type == DocumentNumbers.ImoNumberType
+                ? $"船舶 IMO 號碼相同，但雙方同一登記處（{x.a.ComparedCountry()}）的登記號碼不同，可能不是同一實體；未自動判定，請覆核"
+                : "登記號碼相同，但雙方的船舶 IMO 號碼不同，可能不是同一實體；未自動判定，請覆核")
+            .FirstOrDefault();
+
     private static List<Document> SubjectEntityIdentifiers(ScreenedSubject s) =>
         new[] { s.Document, TaxRegistration(s) }.OfType<Document>().Where(IsEntityIdentifier).ToList();
 
-    private static Document? TaxRegistration(ScreenedSubject s) =>
-        s.TaxId is { State: ValueState.Present, Value: { } tax } ? new Document(DocumentNumbers.RegistrationNumberType, tax, TaiwanIdentity.RegistrationCountry) : null;
+    /// <summary>
+    /// The subject's tax field as a registration number: Taiwan's (TW) when the subject names TW among its countries (國籍 for
+    /// a legal person), or gives no nationality at all; the one country it names otherwise. No country (not comparable) when
+    /// it names several and none is TW, or gives a nationality that is not read as a country (unrecognised, ambiguous: the
+    /// value, or the reader's finding on 國籍). A Hong Kong company's number is never read as a 統一編號.
+    /// </summary>
+    private static Document? TaxRegistration(ScreenedSubject s)
+    {
+        if (s.TaxId is not { State: ValueState.Present, Value: { } tax }) return null;
+        var countries = EvidenceBuilder.ComparedCountries(s.Nationalities);
+        var unread = s.Nationalities.Any(n => SourceValues.NullIfPlaceholder(n) is not null && SourceValues.TypedCountries(n).Count == 0)
+            || s.Findings.Any(f => NationalityUnread.Any(prefix => f.StartsWith(prefix, StringComparison.Ordinal)));
+        var country = countries.Contains(TaiwanIdentity.RegistrationCountry) ? TaiwanIdentity.RegistrationCountry
+            : unread ? null
+            : countries.Count == 0 ? TaiwanIdentity.RegistrationCountry
+            : countries.Count == 1 ? countries.First() : null;
+        return new Document(DocumentNumbers.RegistrationNumberType, tax, country) { TypeAsWritten = TaxFieldLabel };
+    }
+
+    // The customer's tax field is a uniform number by its label in the export.
+    private const string TaxFieldLabel = "稅號/統一編號";
+
+    // A registration number labelled Taiwan's uniform number (DocumentNumbers.IsUniformNumberLabel).
+    private static bool IsUniformNumber(Document d) => DocumentNumbers.IsUniformNumberLabel(d.TypeAsWritten);
+
+    // The reader's findings on a nationality given but not read as one country (TxtCaseReader.ReadCountryCell: AMBIGUOUS, or
+    // PLACEHOLDER_TEXT for text that names none), on the customer's 國籍 1 / 國籍 2 and a related party's 國籍.
+    private static readonly string[] NationalityUnread = [$"{Findings.Ambiguous}:國籍", "PLACEHOLDER_TEXT:國籍"];
 
     /// <summary>
     /// The documents the list search looks the subject up by (identity-adjudication.md#the-list-search-of-a-case): its
-    /// document and, for a legal person, its tax registration number read as the entity decision reads it (REGISTRATION_NUMBER, TW).
+    /// document and, for a legal person, its tax registration number read as the entity decision reads it (REGISTRATION_NUMBER, TW unless the subject names another country).
     /// </summary>
     public static IReadOnlyList<Document> SearchDocuments(ScreenedSubject s) =>
         [.. new[] { s.Document, s.IsEntity ? TaxRegistration(s) : null }.OfType<Document>()];
@@ -429,7 +532,7 @@ public static class IdentityDecisionPolicy
     private static IReadOnlyList<string> CodesWithRecorded(IdentityResult r, ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news,
         IReadOnlyDictionary<EvidenceGroup, Evidence> e, Lazy<PairTexts> texts, DateOnly? asOf) =>
         [.. r.ReasonCodes, .. DirectDocumentMatch.RecordedWhateverSupport(HardConflictGate.DeathBeforeAccountOpening(s, p),
-            HardConflictGate.StatedBirthInNotes(s, p, e, news, texts.Value, asOf))];
+            HardConflictGate.StatedBirthInNotes(s, p, e, news, texts.Value, asOf), HardConflictGate.NotesGaps(s, p, r.Findings))];
 
     private static List<(Evidence Evidence, Assumption Assumption, string Label)> Assumptions(Evidence? dob)
     {

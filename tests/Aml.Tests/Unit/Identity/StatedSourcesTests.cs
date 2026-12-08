@@ -75,19 +75,26 @@ public class StatedSourcesTests
     [InlineData("a stated negative with a real and a blank source", "STATED_GENDER:A| ;STATED_BIRTH_DATE:B", true)]
     [InlineData("a hint from the notes beside a stated negative", "TEMPORAL_ROLE:DJ:1#notes;STATED_GENDER:A", false)]
     [InlineData("a hint and a stated negative from one item", "TEMPORAL_ROLE:A;STATED_GENDER:A", true)]
-    public void The_negatives_rest_on_one_document_unless_two_supply_them(string cell, string negatives, bool closed)
+    // An empty source list is no recorded source ("[]").
+    [InlineData("a stated negative with an empty source list", "STATED_GENDER:[];STATED_BIRTH_DATE:B", true)]
+    // A structured negative's term at the cut-off −1 is informative and opens the guard; just above it is not ("@" gives the term's weight).
+    [InlineData("a structured negative just below the cut-off", "NATIONALITY:~@-1.01;STATED_AGE:A", false)]
+    [InlineData("a structured negative at the cut-off", "NATIONALITY:~@-1;STATED_AGE:A", false)]
+    [InlineData("a structured negative just above the cut-off", "NATIONALITY:~@-0.99;STATED_AGE:A", true)]
+    public void The_negatives_rest_on_one_document_unless_two_supply_them(string _, string negatives, bool closed)
     {
-        _ = cell;
         var e = new Dictionary<EvidenceGroup, Evidence> { [EvidenceGroup.Name] = new(EvidenceGroup.Name, Direction.Prerequisite, ComparisonStatus.Partial) };
         List<MatchWeightTerm> terms = [new("NAME:PARTIAL_NEAR", 0.1, 0.8, -3)];
         foreach (var n in negatives.Split(';'))
         {
             var colon = n.IndexOf(':', StringComparison.Ordinal);
-            var (code, sources) = (n[..colon], n[(colon + 1)..]);
+            var at = n.IndexOf('@', StringComparison.Ordinal);
+            var (code, sources) = (n[..colon], at < 0 ? n[(colon + 1)..] : n[(colon + 1)..at]);
+            var weight = at < 0 ? -3 : double.Parse(n[(at + 1)..], System.Globalization.CultureInfo.InvariantCulture);
             var g = EnumCodes.ParseCode<EvidenceGroup>(code);
             e[g] = new(g, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, null, null,
-                sources switch { "~" or "-" => null, _ => sources.Split('|') });
-            terms.Add(new($"{code}:DIFFERENT", 0.1, 0.8, -3));
+                sources switch { "~" or "-" => null, "[]" => [], _ => sources.Split('|') });
+            terms.Add(new($"{code}:DIFFERENT", 0.1, 0.8, weight));
         }
         var w = new MatchWeight("fs-test", terms.Sum(t => t.Weight), terms);
         Assert.Equal(closed, IdentityDecisionPolicy.NegativesRestOnOneDocument(w, e, FellegiSunterParameters.Default));

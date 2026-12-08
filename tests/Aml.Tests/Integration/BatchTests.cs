@@ -127,7 +127,7 @@ public sealed class BatchTests : IDisposable
     public async Task Invalid_input_dead_letters_at_once_and_duplicates_are_not_queued()
     {
         var ct = TestContext.Current.CancellationToken;
-        var cases = new CaseService(new CaseStore(_db), TimeProvider.System);
+        var cases = new CaseService(new CaseStore(_db), TimeProvider.System, TestDates.Taipei);
         var batch = new BatchService(_jobs, cases, _ => null, new BatchOptions(), TimeProvider.System); // unusable files
 
         var b = await batch.SubmitAsync([Item("a.txt")], ct);
@@ -155,7 +155,7 @@ public sealed class BatchTests : IDisposable
     public async Task A_reader_that_throws_is_retried_as_an_exception_not_dead_lettered_as_invalid_input()
     {
         var ct = TestContext.Current.CancellationToken;
-        var batch = new BatchService(_jobs, new CaseService(new CaseStore(_db), TimeProvider.System), _ => throw new NotSupportedException("reader bug"),
+        var batch = new BatchService(_jobs, new CaseService(new CaseStore(_db), TimeProvider.System, TestDates.Taipei), _ => throw new NotSupportedException("reader bug"),
             new BatchOptions { MaxAttempts = 2, RetryDelay = TimeSpan.Zero }, TimeProvider.System);
         var b = await batch.SubmitAsync([Item("a.txt")], ct);
 
@@ -178,7 +178,7 @@ public sealed class BatchTests : IDisposable
         var gate = (GatedFail)(object)store;
         gate.Inner = _jobs;
         var clock = new ManualTimeProvider(T0);
-        var batch = new BatchService(store, new CaseService(new CaseStore(_db), clock), _ => null,
+        var batch = new BatchService(store, new CaseService(new CaseStore(_db), clock, TestDates.Taipei), _ => null,
             new BatchOptions { MaxWorkers = 4 }, clock);
         var submitted = await batch.SubmitAsync([.. Enumerable.Range(1, 4).Select(i => new BatchItemRequest("s1", $"e{i}", new Dictionary<string, string>()))], ct);
 
@@ -219,7 +219,7 @@ public sealed class BatchTests : IDisposable
     {
         var ct = TestContext.Current.CancellationToken;
         var input = Aml.Infra.Txt.TxtCaseReader.Read(GoldenCases.GoldenCaseTests.Folder("GC-01"));
-        var batch = new BatchService(_jobs, new CaseService(new UnavailableStore(), TimeProvider.System), _ => input,
+        var batch = new BatchService(_jobs, new CaseService(new UnavailableStore(), TimeProvider.System, TestDates.Taipei), _ => input,
             new BatchOptions { MaxAttempts = 2, RetryDelay = TimeSpan.Zero }, TimeProvider.System);
 
         var b = await batch.SubmitAsync([Item("a.txt")], ct);
@@ -239,7 +239,7 @@ public sealed class BatchTests : IDisposable
         var ct = TestContext.Current.CancellationToken;
         var input = Aml.Infra.Txt.TxtCaseReader.Read(GoldenCases.GoldenCaseTests.Folder("GC-01"));
         var clock = new ManualTimeProvider(T0);
-        var batch = new BatchService(_jobs, new CaseService(new UnavailableStore(), clock), _ => input,
+        var batch = new BatchService(_jobs, new CaseService(new UnavailableStore(), clock, TestDates.Taipei), _ => input,
             new BatchOptions { MaxAttempts = 3, RetryDelay = TimeSpan.FromSeconds(10) }, clock);
         var b = await batch.SubmitAsync([Item("a.txt")], ct);
         Assert.Equal(1, await batch.RunOnceAsync(ct));

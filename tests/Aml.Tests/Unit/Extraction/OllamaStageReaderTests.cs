@@ -27,6 +27,14 @@ public class OllamaStageReaderTests
     private static HttpResponseMessage Reply(string content, HttpStatusCode status = HttpStatusCode.OK) =>
         new(status) { Content = new StringContent(JsonSerializer.Serialize(new { model = "gemma4", message = new { role = "assistant", content }, done = true })) };
 
+    // A server that never answers: only the call's cancellation ends it, so no reply can come before a late timer. The
+    // minute only ends a hang (a limit that never fires) with its own failure.
+    private static HttpResponseMessage Held(CancellationToken ct)
+    {
+        if (!ct.WaitHandle.WaitOne(TimeSpan.FromMinutes(1))) Assert.Fail("The request was not cancelled within a minute");
+        throw new OperationCanceledException(ct);
+    }
+
     private static (StageAnswer? Answer, Server Server) Read(Func<HttpRequestMessage, CancellationToken, HttpResponseMessage> reply, string text = "檢方今日起訴張文華。",
         TimeSpan? timeout = null)
     {
@@ -66,8 +74,7 @@ public class OllamaStageReaderTests
     {
         Assert.Throws<HttpRequestException>(() => Read((_, _) => Reply("", HttpStatusCode.InternalServerError)));
         Assert.Throws<HttpRequestException>(() => Read((_, _) => throw new HttpRequestException("refused")));
-        Assert.Throws<TimeoutException>(() => Read((_, ct) => { ct.WaitHandle.WaitOne(TimeSpan.FromSeconds(30)); ct.ThrowIfCancellationRequested(); return Reply("{}"); },
-            timeout: TimeSpan.FromMilliseconds(50)));
+        Assert.Throws<TimeoutException>(() => Read((_, ct) => Held(ct), timeout: TimeSpan.FromMilliseconds(50)));
     }
 
     /// <summary>Awaited, a call reads and fails as the synchronous one does; the caller's own cancellation is not a timeout.</summary>
@@ -84,8 +91,7 @@ public class OllamaStageReaderTests
         Assert.Equal(new StageAnswer(LegalStage.Indicted, "起訴張文華"), await ReadAsync((_, _) => Reply("""{"persons":[{"id":"1","stage":"INDICTED","quote":"起訴張文華"}]}"""), ct));
         await Assert.ThrowsAsync<InvalidDataException>(() => ReadAsync((_, _) => Reply("not json"), ct));
         await Assert.ThrowsAsync<HttpRequestException>(() => ReadAsync((_, _) => Reply("", HttpStatusCode.InternalServerError), ct));
-        await Assert.ThrowsAsync<TimeoutException>(() => ReadAsync((_, c) => { c.WaitHandle.WaitOne(TimeSpan.FromSeconds(30)); c.ThrowIfCancellationRequested(); return Reply("{}"); },
-            ct, TimeSpan.FromMilliseconds(50)));
+        await Assert.ThrowsAsync<TimeoutException>(() => ReadAsync((_, c) => Held(c), ct, TimeSpan.FromMilliseconds(50)));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ReadAsync((_, _) => Reply("{}"), new CancellationToken(canceled: true)));
     }
 

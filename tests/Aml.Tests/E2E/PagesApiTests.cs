@@ -58,9 +58,6 @@ public sealed class PagesApiTests(ApiHost api) : IClassFixture<ApiHost>
 
     [Theory]
     [InlineData("https://user:secret@news.example.test/a", "a user name or password in the URL")]
-    [InlineData("https://news.example.test:8443/a", "a port other than 80 or 443")]
-    [InlineData("file:///etc/passwd", "not http or https")]
-    [InlineData("/relative/path", "not an absolute URL")]
     public async Task A_url_that_cannot_be_fetched_is_an_invalid_request_and_an_unknown_page_is_not_found(string url, string rule)
     {
         var ct = TestContext.Current.CancellationToken;

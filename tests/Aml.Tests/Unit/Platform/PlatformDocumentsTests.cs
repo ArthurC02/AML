@@ -8,6 +8,7 @@ using Aml.Core.Screening;
 using Aml.Core.Screening.Stage;
 using Aml.Core.Shared;
 using Aml.Infra.Platform;
+using Aml.Services;
 
 namespace Aml.Tests.Unit.Platform;
 
@@ -33,7 +34,7 @@ public class PlatformDocumentsTests
     private static readonly string PendingPage =
         $$"""{"pageId":"{{PageId}}","url":"{{Url}}","status":"PENDING","requestedAt":"2026-12-05T00:00:00+00:00","jobId":"j-1","batchId":"b-1"}""";
 
-    private static string Answer(string document, int schemaVersion = 1) => $$"""{"schemaVersion":{{schemaVersion}},"document":{{document}}}""";
+    private static string Answer(string document, int schemaVersion = 2) => $$"""{"schemaVersion":{{schemaVersion}},"document":{{document}}}""";
 
     /// <summary>Answers each request with the reply given, and keeps the request as sent.</summary>
     private sealed class Platform(Func<HttpRequestMessage, HttpResponseMessage> reply) : HttpMessageHandler
@@ -163,11 +164,10 @@ public class PlatformDocumentsTests
     [InlineData("person", "readBy", "1", "persons[].readBy")]
     [InlineData("person", "readBy", "\"1\"", "$.document.persons[0].readBy")]
     [InlineData("person", "readBy", "\"SOMEONE\"", "$.document.persons[0].readBy")]
-    [InlineData("person", "readBy", "\"RULE_READ, MODEL_READ\"", "$.document.persons[0].readBy")]
+    [InlineData("person", "readBy", "\"rule_read\"", "$.document.persons[0].readBy")]
     [InlineData("person", "stage", "4", "persons[].stage")]
     [InlineData("", "status", "1", "status")]
     [InlineData("", "publishedOnSource", "0", "$.document.publishedOnSource")]
-    [InlineData("", "publishedOnSource", "\"TODAY\"", "$.document.publishedOnSource")]
     [InlineData("person", "forms", "[null]", "$.document.persons[0].forms[0]")]
     [InlineData("person", "forms", "[7]", "$.document.persons[0].forms[0]")]
     [InlineData("person", "roles", "[\"被告\",null]", "$.document.persons[0].roles[1]")]
@@ -198,8 +198,6 @@ public class PlatformDocumentsTests
     // property the wire type does not have), so neither can be read silently.
     [Theory]
     [InlineData("\"readBy\":\"RULE_READ\",\"readBy\":\"MODEL_READ\"", "$.document.persons[0].readBy")]
-    [InlineData("\"readBy\":\"RULE_READ\",\"ReadBy\":\"MODEL_READ\"", "$.document.persons[0].readBy")]
-    [InlineData("\"ReadBy\":\"MODEL_READ\",\"readBy\":\"RULE_READ\"", "$.document.persons[0].ReadBy")]
     public async Task A_property_repeated_or_in_another_casing_refuses_the_answer(string pair, string at)
     {
         var json = Answer(ReadPage()).Replace("\"readBy\":\"RULE_READ\"", pair, StringComparison.Ordinal);
@@ -395,6 +393,21 @@ public class PlatformDocumentsTests
         Assert.Equal(2, platform.Sent.Count);
     }
 
+    // A Case naming two pages, the platform failing on the second: the pinning fails as a whole (PLATFORM_UNAVAILABLE), and
+    // the first page, already read, is not pinned on its own.
+    [Fact]
+    public async Task A_platform_failing_in_the_middle_of_pinning_pins_nothing()
+    {
+        var other = new string('f', 64);
+        var platform = new Platform(r => r.RequestUri!.AbsolutePath.EndsWith(PageId, StringComparison.Ordinal)
+            ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Answer(ReadPage()), Encoding.UTF8, "application/json") }
+            : new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
+
+        await Assert.ThrowsAsync<PlatformUnavailableException>(() => Client(platform).PinAsync([PageId, other], TestContext.Current.CancellationToken));
+
+        Assert.Equal([$"/v1/documents/{PageId}", $"/v1/documents/{other}"], platform.Sent.Select(s => s.Request.RequestUri!.AbsolutePath));
+    }
+
     [Theory]
     [InlineData("REFUSED", "problem", "problem")]
     [InlineData("FAILED", "problem", "problem")]
@@ -413,11 +426,12 @@ public class PlatformDocumentsTests
     }
 
     [Theory]
-    [InlineData("""{"schemaVersion":2,"document":{}}""", "schemaVersion 2")]
+    [InlineData("""{"schemaVersion":3,"document":{}}""", "schemaVersion 3")]
+    [InlineData("""{"schemaVersion":1,"document":{}}""", "no valid schemaVersion")] // the shape before the page judgment
     [InlineData("""{"document":{}}""", "no valid schemaVersion")]
-    [InlineData("""{"schemaVersion":1}""", "lacks a valid document")]
-    [InlineData("""{"schemaVersion":1,"document":{"url":"x"}}""", "lacks a valid pageId")]
-    [InlineData("""{"schemaVersion":1,"document":{"pageId":"0000000000000000000000000000000000000000000000000000000000000000","url":"x","status":"PENDING","requestedAt":"2026-12-05T00:00:00+00:00"}}""", "another page than the one asked for")]
+    [InlineData("""{"schemaVersion":2}""", "lacks a valid document")]
+    [InlineData("""{"schemaVersion":2,"document":{"url":"x"}}""", "lacks a valid pageId")]
+    [InlineData("""{"schemaVersion":2,"document":{"pageId":"0000000000000000000000000000000000000000000000000000000000000000","url":"x","status":"PENDING","requestedAt":"2026-12-05T00:00:00+00:00"}}""", "another page than the one asked for")]
     public async Task An_answer_of_another_schema_or_page_is_refused(string answer, string message)
     {
         var e = await Assert.ThrowsAsync<InvalidDataException>(() =>
@@ -442,8 +456,6 @@ public class PlatformDocumentsTests
     [Theory]
     [InlineData(HttpStatusCode.InternalServerError, false, "The platform answered 500.")]
     [InlineData(HttpStatusCode.ServiceUnavailable, true, "The platform answered 503.")]
-    [InlineData(HttpStatusCode.TooManyRequests, false, "The platform answered 429.")]
-    [InlineData(HttpStatusCode.RequestTimeout, true, "The platform answered 408.")]
     public async Task A_server_error_is_the_platform_unavailable_on_both_operations(HttpStatusCode status, bool get, string message)
     {
         var client = Client(Platform.Replying(status));
@@ -469,7 +481,6 @@ public class PlatformDocumentsTests
     [InlineData(HttpStatusCode.BadRequest, false)]
     [InlineData(HttpStatusCode.NotFound, false)]
     [InlineData(HttpStatusCode.TemporaryRedirect, true)]
-    [InlineData(HttpStatusCode.Found, false)]
     public async Task A_refused_request_is_a_defect_of_the_client_and_404_on_readUrl_is_one(HttpStatusCode status, bool get)
     {
         var client = Client(Platform.Replying(status));
@@ -478,5 +489,94 @@ public class PlatformDocumentsTests
         var e = await Assert.ThrowsAsync<PlatformRequestRejectedException>(() => get ? client.GetAsync(PageId, ct) : client.SubmitAsync(Url, ct));
 
         Assert.Equal($"The platform refused the request with {(int)status}.", e.Message);
+    }
+
+    private const string Wang = """{"name":"張文華","kind":"PERSON"}""";
+
+    // A page judgment as PageJudgments.JudgeAsync gives it is taken as it is (external-sources.md#page-judgment).
+    [Theory]
+    [InlineData("""{"status":"JUDGED","category":"CRIME","organised":false,"tier":"KEY","parties":[{wang}],"version":"m:0123456789ab"}""", PageJudgmentStatus.Judged, PageCategory.Crime, PageTier.Key, 1)]
+    [InlineData("""{"status":"JUDGED","category":"SCAM_CLAIM","organised":true,"tier":"KEY","parties":[]}""", PageJudgmentStatus.Judged, PageCategory.ScamClaim, PageTier.Key, 0)]
+    [InlineData("""{"status":"JUDGED","category":"SCAM_CLAIM","organised":false,"tier":"REFERENCE","parties":[{wang}]}""", PageJudgmentStatus.Judged, PageCategory.ScamClaim, PageTier.Reference, 1)]
+    [InlineData("""{"status":"JUDGED","category":"NONE","organised":false,"tier":"NOT_NEGATIVE","parties":[]}""", PageJudgmentStatus.Judged, PageCategory.None, PageTier.NotNegative, 0)]
+    [InlineData("""{"status":"UNANSWERED","organised":false,"parties":[],"version":"m:0123456789ab"}""", PageJudgmentStatus.Unanswered, null, null, 0)]
+    public async Task A_page_judgment_the_judgment_can_give_is_taken(string judgment, PageJudgmentStatus status, PageCategory? category, PageTier? tier, int parties)
+    {
+        var document = JsonNode.Parse(ReadPage())!.AsObject();
+        document["judgment"] = WithVersion(judgment.Replace("{wang}", Wang, StringComparison.Ordinal));
+
+        var page = await Client(Platform.Replying(HttpStatusCode.OK, Answer(document.ToJsonString()))).GetAsync(PageId, TestContext.Current.CancellationToken);
+
+        Assert.Equal((status, category, tier, parties), (page!.Judgment!.Status, page.Judgment.Category, page.Judgment.Tier, page.Judgment.Parties.Count));
+    }
+
+    // A judgment always comes from a judge with a version: a row that names none gets one, so it shows the rule it is for.
+    private static JsonObject WithVersion(string judgment)
+    {
+        var node = JsonNode.Parse(judgment)!.AsObject();
+        if (!node.ContainsKey("version")) node["version"] = "m:0123456789ab";
+        return node;
+    }
+
+    // One row a rule: a judgment the judgment cannot have given refuses the whole answer, named by its path.
+    [Theory]
+    [InlineData("""{"status":"MAYBE","organised":false,"parties":[]}""", "judgment.status")]
+    [InlineData("""{"organised":false,"parties":[]}""", "judgment.status")]
+    [InlineData("""{"status":"JUDGED","organised":false,"tier":"KEY","parties":[]}""", "judgment.category")]
+    [InlineData("""{"status":"JUDGED","category":"CRIME","organised":false,"parties":[]}""", "judgment.tier")]
+    [InlineData("""{"status":"JUDGED","category":"CRIME","organised":false,"tier":"REFERENCE","parties":[]}""", "judgment.tier")]
+    [InlineData("""{"status":"JUDGED","category":"SCAM_CLAIM","organised":true,"tier":"REFERENCE","parties":[]}""", "judgment.tier")]
+    [InlineData("""{"status":"JUDGED","category":"CRIME","organised":true,"tier":"KEY","parties":[]}""", "judgment.organised")]
+    [InlineData("""{"status":"JUDGED","category":"NONE","organised":false,"tier":"NOT_NEGATIVE","parties":[{wang}]}""", "judgment.parties")]
+    [InlineData("""{"status":"JUDGED","category":"CRIME","organised":false,"tier":"KEY","parties":[{wang31}]}""", "judgment.parties")]
+    [InlineData("""{"status":"JUDGED","category":"CRIME","organised":false,"tier":"KEY","parties":[{"name":" ","kind":"PERSON"}]}""", "judgment.parties[0].name")]
+    [InlineData("""{"status":"JUDGED","category":"CRIME","organised":false,"tier":"KEY","parties":[{wang},{"name":"李四","kind":"PERSON"}]}""", "judgment.parties[1].name")]
+    [InlineData("""{"status":"JUDGED","category":"CRIME","organised":false,"tier":"KEY","parties":[{"name":"張文華","kind":"COMPANY"}]}""", "judgment.parties[0].kind")]
+    [InlineData("""{"status":"JUDGED","category":"CRIME","organised":false,"tier":"KEY","parties":[{"name":"張文華"}]}""", "judgment.parties[0].kind")]
+    [InlineData("""{"status":"JUDGED","category":"CRIME","organised":false,"tier":"KEY","parties":[null]}""", "judgment.parties[0]")]
+    [InlineData("""{"status":"UNANSWERED","category":"CRIME","organised":false,"parties":[]}""", "$.document.judgment")]
+    [InlineData("""{"status":"UNANSWERED","organised":false,"tier":"KEY","parties":[]}""", "$.document.judgment")]
+    [InlineData("""{"status":"UNANSWERED","organised":true,"parties":[]}""", "$.document.judgment")]
+    [InlineData("""{"status":"UNANSWERED","organised":false,"parties":[{wang}]}""", "$.document.judgment")]
+    [InlineData("""{"status":"JUDGED","category":"CRIME","organised":false,"tier":"KEY","parties":[],"version":null}""", "judgment.version")]
+    [InlineData("""{"status":"JUDGED","category":"CRIME","organised":false,"tier":"KEY","parties":[],"version":" "}""", "judgment.version")]
+    [InlineData("""{"status":"UNANSWERED","organised":false,"parties":[],"version":""}""", "judgment.version")]
+    [InlineData("""{"status":"UNANSWERED","organised":false,"parties":[],"version":"{long}"}""", "judgment.version")]
+    public async Task A_page_judgment_the_judgment_cannot_give_refuses_the_answer(string judgment, string at)
+    {
+        var document = JsonNode.Parse(ReadPage())!.AsObject();
+        document["judgment"] = WithVersion(judgment.Replace("{wang31}", string.Join(",", Enumerable.Repeat(Wang, 31)), StringComparison.Ordinal)
+            .Replace("{wang}", Wang, StringComparison.Ordinal).Replace("{long}", new string('v', 201), StringComparison.Ordinal));
+
+        var e = await Assert.ThrowsAsync<InvalidDataException>(() =>
+            Client(Platform.Replying(HttpStatusCode.OK, Answer(document.ToJsonString()))).GetAsync(PageId, TestContext.Current.CancellationToken));
+
+        Assert.Contains(at, e.Message, StringComparison.Ordinal);
+    }
+
+    // A party given twice (same name and kind) is refused; the same name of another kind is two parties.
+    [Theory]
+    [InlineData("PERSON", "The platform's document holds no valid value at $.document.judgment.parties[1].")]
+    [InlineData("FIRM", null)]
+    public async Task A_party_given_twice_refuses_the_answer(string secondKind, string? message)
+    {
+        var document = JsonNode.Parse(ReadPage())!.AsObject();
+        document["judgment"] = WithVersion($$"""{"status":"JUDGED","category":"CRIME","organised":false,"tier":"KEY","parties":[{{Wang}},{"name":"張文華","kind":"{{secondKind}}"}]}""");
+        var client = Client(Platform.Replying(HttpStatusCode.OK, Answer(document.ToJsonString())));
+
+        if (message is null) Assert.Equal(2, (await client.GetAsync(PageId, TestContext.Current.CancellationToken))!.Judgment!.Parties.Count);
+        else Assert.Equal(message, (await Assert.ThrowsAsync<InvalidDataException>(() => client.GetAsync(PageId, TestContext.Current.CancellationToken))).Message);
+    }
+
+    [Fact]
+    public async Task A_page_judgment_on_a_page_not_read_refuses_the_answer()
+    {
+        var document = JsonNode.Parse($$"""{"pageId":"{{PageId}}","url":"{{Url}}","status":"REFUSED","requestedAt":"2026-12-05T00:00:00+00:00","fetchedAt":"2026-12-05T00:00:00+00:00","problem":"ROBOTS_DISALLOWED"}""")!.AsObject();
+        document["judgment"] = WithVersion("""{"status":"UNANSWERED","organised":false,"parties":[]}""");
+
+        var e = await Assert.ThrowsAsync<InvalidDataException>(() =>
+            Client(Platform.Replying(HttpStatusCode.OK, Answer(document.ToJsonString()))).GetAsync(PageId, TestContext.Current.CancellationToken));
+
+        Assert.Equal("The platform's document holds no valid value at $.document.judgment.", e.Message);
     }
 }

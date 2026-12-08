@@ -2,6 +2,7 @@ using Aml.Core.Screening;
 using Aml.Core.Screening.Stage;
 using Aml.Core.Shared;
 using Aml.Core.Subjects;
+using Aml.Infra.Html;
 
 namespace Aml.Tests.Unit.Screening;
 
@@ -15,10 +16,11 @@ public class ScreeningPolicyWallClockTests
     public void a_clause_of_many_keywords_is_read_in_linear_time()
     {
         // The modal was looked for again before every keyword: 200,000 起訴 in one clause took 13 s.
-        var started = System.Diagnostics.Stopwatch.StartNew();
+        var started = ThreadTime.Now;
         var news = "張文華" + string.Concat(Enumerable.Repeat("起訴", 200_000));
         Assert.Equal(LegalStage.Indicted, Assert.Single(SourceConditions.Determine(Profile("Adverse Media"), false, news)).LegalStage);
-        Assert.True(started.Elapsed < TimeSpan.FromSeconds(3), $"took {started.Elapsed}");
+        var took = ThreadTime.Now - started;
+        Assert.True(took < TimeSpan.FromSeconds(3), $"took {took} of processor time");
     }
 
     // 及 and 與 are ideographs, so a backtracking order subject split a run of them in every way: 80 took minutes. And
@@ -31,18 +33,20 @@ public class ScreeningPolicyWallClockTests
         var news = shape == "subject"
             ? "主文\n" + new string('與', 80) + "#張文華處有期徒刑一年。"
             : string.Concat(Enumerable.Repeat("上訴人即", 80)) + "張文華\n主文\n張文華處有期徒刑一年。";
-        var started = System.Diagnostics.Stopwatch.StartNew();
+        var started = ThreadTime.Now;
         Assert.Single(SourceConditions.Determine(Profile("Adverse Media"), false, news));
-        Assert.True(started.Elapsed < TimeSpan.FromSeconds(2), $"{shape} took {started.Elapsed}");
+        var took = ThreadTime.Now - started;
+        Assert.True(took < TimeSpan.FromSeconds(2), $"{shape} took {took} of processor time");
     }
 
     [Fact]
     public void unclosed_quotes_are_read_in_linear_time()
     {
         // A backtracking quote pattern rescanned to the end from every unclosed 「.
-        var started = System.Diagnostics.Stopwatch.StartNew();
+        var started = ThreadTime.Now;
         var news = "張文華遭起訴" + new string('「', 1_000_000);
         Assert.Equal(LegalStage.Indicted, Assert.Single(SourceConditions.Determine(Profile("Adverse Media"), false, news)).LegalStage);
-        Assert.True(started.Elapsed < TimeSpan.FromSeconds(3), $"took {started.Elapsed}");
+        var took = ThreadTime.Now - started;
+        Assert.True(took < TimeSpan.FromSeconds(3), $"took {took} of processor time");
     }
 }

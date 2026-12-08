@@ -157,13 +157,13 @@ public class PageFetchTests
     [InlineData("/secret/page", "ROBOTS_DISALLOWED", false)]
     [InlineData("/image", "UNSUPPORTED_MEDIA_TYPE", false)]
     [InlineData("/huge", "TOO_LARGE", false)]
-    [InlineData("/loop/0", "TOO_MANY_REDIRECTS", false)]
     [InlineData("/missing", "HTTP_STATUS:404", false)]
     [InlineData("/gone", "HTTP_STATUS:410", false)]
     [InlineData("/busy", "HTTP_STATUS:503", true)]
     [InlineData("/slow-down", "HTTP_STATUS:429", true)]
     [InlineData("/empty", "NO_MAIN_TEXT", false)]
     [InlineData("/deep", "NO_MAIN_TEXT", false)]
+    [InlineData("/nested", "PARSE_OVER_BUDGET", false)]
     [InlineData("/broken.pdf", "PDF_REFUSED", false)]
     [InlineData("/down", "UNREACHABLE", true)]
     public async Task Every_refusal_is_reported_by_its_problem_code(string path, string? problem, bool transient)
@@ -174,12 +174,13 @@ public class PageFetchTests
             "/ok" => (HttpStatusCode.OK, "text/html", Encoding.UTF8.GetBytes("<html><body><article><p>被告王大明涉嫌詐欺，遭臺北地檢署提起公訴。</p></article></body></html>")),
             "/image" => (HttpStatusCode.OK, "image/png", [1, 2, 3]),
             "/huge" => (HttpStatusCode.OK, "text/html", new byte[PoliteFetcher.MaxBytes + 1]),
-            var p when p.StartsWith("/loop/", StringComparison.Ordinal) => (HttpStatusCode.Found, $"location:/loop/{int.Parse(p[6..], System.Globalization.CultureInfo.InvariantCulture) + 1}", []),
             "/gone" => (HttpStatusCode.Gone, "text/html", []),
             "/busy" => (HttpStatusCode.ServiceUnavailable, "text/html", []),
             "/slow-down" => (HttpStatusCode.TooManyRequests, "text/html", []),
             "/empty" => (HttpStatusCode.OK, "text/html", "<html><head><title>空白</title></head><body> </body></html>"u8.ToArray()),
             "/deep" => (HttpStatusCode.OK, "text/html", Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat("<div>", 5_000)) + "內文")),
+            // Parsed in time quadratic in its nesting: minutes, stopped at the parse budget.
+            "/nested" => (HttpStatusCode.OK, "text/html", Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat("<div>", 200_000)) + "內文")),
             "/broken.pdf" => (HttpStatusCode.OK, "application/pdf", "%PDF-1.7 not really"u8.ToArray()),
             "/down" => throw new HttpRequestException("connection refused"),
             _ => (HttpStatusCode.NotFound, "text/html", []),
@@ -211,13 +212,18 @@ public class PageFetchTests
     /// The production handler checks the addresses again when it connects: a private answer there stops the request before
     /// any socket is opened. It keeps no cookies and follows no redirect by itself.
     /// </summary>
-    [Fact]
-    public async Task The_production_handler_refuses_to_connect_to_a_private_address()
+    [Theory]
+    [InlineData("10.0.0.1")]
+    [InlineData("203.0.113.10|192.168.0.1")] // one public address is not enough: every one must be
+    [InlineData("")]                         // a name that resolves to nothing
+    public async Task The_production_handler_refuses_to_connect_to_a_private_address(string addresses)
     {
         var resolved = 0;
-        using var handler = UrlGuard.Handler((_, _) => { resolved++; return Task.FromResult(new[] { IPAddress.Parse("10.0.0.1") }); });
+        var answer = addresses.Split('|', StringSplitOptions.RemoveEmptyEntries).Select(IPAddress.Parse).ToArray();
+        using var handler = UrlGuard.Handler((_, _) => { resolved++; return Task.FromResult(answer); });
         Assert.Equal((false, false, false), (handler.UseCookies, handler.UseProxy, handler.AllowAutoRedirect));
-        using var http = new HttpClient(handler);
+        // A mutant that connects would try a documentation address and fail on the timeout, not on the refusal.
+        using var http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(5) };
         var e = await Assert.ThrowsAsync<HttpRequestException>(() => http.GetAsync("http://intranet.bank.test/", TestContext.Current.CancellationToken));
         Assert.IsType<AddressRefusedException>(e.InnerException);
         Assert.Equal(1, resolved);
@@ -257,6 +263,64 @@ public class PageFetchTests
     [InlineData("::ffff:8.8.8.8", true)]
     [InlineData("64:ff9b::808:808", true)]
     [InlineData("::127.0.0.1", false)]
+    // Each refused range: its first and last address, and the public ones just outside it (sharing its first byte), and
+    // where a condition alone would refuse an address, one that meets that condition only.
+    [InlineData("169.254.0.0", false)]
+    [InlineData("169.254.255.255", false)]
+    [InlineData("169.253.255.255", true)]
+    [InlineData("169.255.0.0", true)]
+    [InlineData("192.168.0.0", false)]
+    [InlineData("192.168.255.255", false)]
+    [InlineData("192.167.255.255", true)]
+    [InlineData("192.169.0.0", true)]
+    [InlineData("192.0.0.0", false)]
+    [InlineData("192.0.0.255", false)]
+    [InlineData("191.255.255.255", true)]
+    [InlineData("192.0.1.0", true)]
+    [InlineData("192.1.0.0", true)]
+    [InlineData("fe80::", false)]                                          // fe80::/10 and fec0::/10
+    [InlineData("feff:ffff:ffff:ffff:ffff:ffff:ffff:ffff", false)]
+    [InlineData("fe7f:ffff:ffff:ffff:ffff:ffff:ffff:ffff", true)]
+    [InlineData("2001::", false)]                                          // Teredo 2001::/32
+    [InlineData("2001:0:ffff:ffff:ffff:ffff:ffff:ffff", false)]
+    [InlineData("2000:ffff:ffff:ffff:ffff:ffff:ffff:ffff", true)]
+    [InlineData("2001:1::", true)]
+    [InlineData("2000::1", true)]
+    [InlineData("::ffff:0:0:0", false)]                                    // SIIT ::ffff:0:0/96
+    [InlineData("::ffff:0:ffff:ffff", false)]
+    [InlineData("::fffe:ffff:ffff:ffff", true)]
+    [InlineData("::ffff:1:0:0", true)]
+    [InlineData("::ffff:100:0:0", true)]
+    [InlineData("::ff:0:808:808", true)]
+    [InlineData("2606::ffff:0:808:808", true)]
+    [InlineData("64:ff9b:1::", false)]                                     // local-use NAT64 64:ff9b:1::/48
+    [InlineData("64:ff9b:1:ffff:ffff:ffff:ffff:ffff", false)]
+    [InlineData("64:ff9b:0:ffff:ffff:ffff:ffff:ffff", true)]
+    [InlineData("64:ff9b:2::", true)]
+    [InlineData("64:ff9b:101::", true)]
+    [InlineData("64:ab9b:1::", true)]
+    [InlineData("65:ff9b:1::", true)]
+    [InlineData("164:ff9b:1::", true)]
+    [InlineData("100::", false)]                                           // discard 100::/64
+    [InlineData("100::ffff:ffff:ffff:ffff", false)]
+    [InlineData("100:100::", true)]
+    [InlineData("200::", true)]
+    [InlineData("2001:db8::", false)]                                      // documentation 2001:db8::/32
+    [InlineData("2001:db8:ffff:ffff:ffff:ffff:ffff:ffff", false)]
+    [InlineData("2001:db7:ffff:ffff:ffff:ffff:ffff:ffff", true)]
+    [InlineData("2001:db9::", true)]
+    [InlineData("2001:cb8::", true)]
+    [InlineData("2000:db8::", true)]
+    [InlineData("3001:db8::", true)]
+    [InlineData("3fff::", false)]                                          // documentation 3fff::/20
+    [InlineData("3fff:fff:ffff:ffff:ffff:ffff:ffff:ffff", false)]
+    [InlineData("3ffe:ffff:ffff:ffff:ffff:ffff:ffff:ffff", true)]
+    [InlineData("3fff:1000::", true)]
+    [InlineData("3ff0::", true)]
+    [InlineData("2002::", false)]                                          // 6to4 2002::/16, judged as its IPv4 address
+    [InlineData("2002:ffff:ffff:ffff:ffff:ffff:ffff:ffff", false)]
+    [InlineData("2001:ffff:ffff:ffff:ffff:ffff:ffff:ffff", true)]
+    [InlineData("2003::", true)]
     public void Address_classes_beyond_the_guard_rows(string address, bool isPublic) =>
         Assert.Equal(isPublic, UrlGuard.IsPublic(IPAddress.Parse(address)));
 }

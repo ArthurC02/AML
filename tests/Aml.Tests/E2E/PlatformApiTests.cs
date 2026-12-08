@@ -60,6 +60,26 @@ public sealed class PlatformHost(Action<IServiceCollection>? services = null, st
 /// </summary>
 public sealed class PlatformApiTests
 {
+    // A page judgment's version (the model's name, ':' and 12 hex digits of the prompt's hash) is at most 200 characters as the
+    // bank reads it back from the platform: the platform host does not start with a model whose version would be longer. The
+    // bank host judging pages in process (Platform:Url unset) reads none back and starts with it.
+    [Theory]
+    [InlineData(true, 200, true)]
+    [InlineData(true, 201, false)]
+    [InlineData(false, 201, true)]
+    public void Only_the_platform_host_refuses_to_start_with_a_judge_version_over_200_characters(bool platformHost, int versionLength, bool starts)
+    {
+        (string Key, string Value)[] settings = [("StageModels:LlmUrl", "http://ollama.test:11434"), ("StageModels:LlmModel", new string('m', versionLength - ":0123456789ab".Length))];
+        using var platform = new PlatformHost(null, "Warning", "Development", settings);
+        using var bank = new ApiHost();
+        using var bankHost = bank.WithWebHostBuilder(b => Array.ForEach(settings, s => b.UseSetting(s.Key, s.Value)));
+        IServiceProvider Start() => platformHost ? platform.Services : bankHost.Services;
+
+        if (starts) Assert.NotNull(Start().GetService<Core.Pages.IPageJudge>());
+        else Assert.Equal("StageModels:LlmModel gives a page judgment version over 200 characters; name the model by a shorter tag, or set StageModels:PageJudgment to false.",
+            Assert.Throws<InvalidOperationException>(Start).Message);
+    }
+
     /// <summary>A model reader that reads 起訴 as INDICTED and any other text as CONVICTED; "null" answers nothing.</summary>
     private sealed class Model(string name, bool answers = true) : IStageReader
     {
@@ -362,24 +382,15 @@ public sealed class PlatformApiTests
         Assert.EndsWith($"(or remove them); on now: {refused}.", e.Message, StringComparison.Ordinal);
     }
 
-    // The bank host refuses alike: its query holds a searched name or a subjectRef, and a body that does not bind the customer's data.
-    [Theory]
-    [InlineData("", "", "")]
-    [InlineData("Logging:OpenTelemetry:LogLevel:Microsoft.AspNetCore.Hosting.Diagnostics", "Error", "Microsoft.AspNetCore.Hosting.Diagnostics")]
-    [InlineData("Logging:Console:LogLevel:Microsoft.AspNetCore.Http.RequestDelegateFactory", "Debug", "Microsoft.AspNetCore.Http.RequestDelegateFactory")]
-    [InlineData("Logging:LogLevel:Default", "Trace", "")]
-    public void The_bank_host_refuses_to_start_with_request_line_logging_on(string setting, string level, string refused)
+    // The bank host refuses alike (the guard is shared, RequestLineLogging): its query holds a searched name or a subjectRef.
+    [Fact]
+    public void The_bank_host_refuses_to_start_with_request_line_logging_on()
     {
         using var bank = new ApiHost();
-        var host = setting.Length == 0 ? bank : bank.WithWebHostBuilder(b => b.UseSetting(setting, level)); // disposed with bank
+        var host = bank.WithWebHostBuilder(b => b.UseSetting("Logging:OpenTelemetry:LogLevel:Microsoft.AspNetCore.Hosting.Diagnostics", "Error")); // disposed with bank
 
-        if (refused.Length == 0)
-        {
-            using var client = host.CreateClient();
-            return;
-        }
         var e = Assert.Throws<InvalidOperationException>(() => host.CreateClient());
-        Assert.EndsWith($"(or remove them); on now: {refused}.", e.Message, StringComparison.Ordinal);
+        Assert.EndsWith("(or remove them); on now: Microsoft.AspNetCore.Hosting.Diagnostics.", e.Message, StringComparison.Ordinal);
     }
 
     /// <summary>Every scope a logger begins, as its state's text; never a log entry.</summary>

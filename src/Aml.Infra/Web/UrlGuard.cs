@@ -13,11 +13,20 @@ namespace Aml.Infra.Web;
 /// </summary>
 public static class UrlGuard
 {
-    /// <summary>The problem code that stops the request (URL_NOT_ALLOWED, or UNREACHABLE when the name resolves to nothing), or null.</summary>
+    /// <summary>The problem code that stops the request (URL_NOT_ALLOWED, or UNREACHABLE when the name resolves to nothing or
+    /// its lookup fails, as the system DNS does by throwing), or null.</summary>
     public static async Task<string?> RefusalAsync(Uri url, Func<string, CancellationToken, Task<IPAddress[]>> resolve, CancellationToken ct)
     {
         if (PageUrl.Broken(url) is not null) return PageProblems.UrlNotAllowed;
-        var addresses = await AddressesAsync(url.DnsSafeHost, resolve, ct).ConfigureAwait(false);
+        IPAddress[] addresses;
+        try
+        {
+            addresses = await AddressesAsync(url.DnsSafeHost, resolve, ct).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is SocketException or ArgumentException)
+        {
+            addresses = [];
+        }
         return addresses.Length == 0 ? PageProblems.Unreachable : addresses.All(IsPublic) ? null : PageProblems.UrlNotAllowed;
     }
 
@@ -52,7 +61,7 @@ public static class UrlGuard
         if (b.AsSpan(0, 8).IndexOfAnyExcept((byte)0) < 0 && b[8] == 0xFF && b[9] == 0xFF && b[10] == 0 && b[11] == 0) return false; // ::ffff:0:0/96 SIIT
         if (b[0] == 0x00 && b[1] == 0x64 && b[2] == 0xFF && b[3] == 0x9B && b[4] == 0x00 && b[5] == 0x01) return false;          // 64:ff9b:1::/48 local NAT64
         if (b[0] == 0x01 && b[1] == 0x00 && b.AsSpan(2, 6).IndexOfAnyExcept((byte)0) < 0) return false;                         // 100::/64 discard
-        if (b[0] == 0x20 && b[1] == 0x01 && b[2] == 0x0D && b[3] == 0xB8 || b[0] == 0x3F && (b[1] & 0xF0) == 0xF0) return false; // 2001:db8::/32, 3fff::/20 documentation
+        if (b[0] == 0x20 && b[1] == 0x01 && b[2] == 0x0D && b[3] == 0xB8 || b[0] == 0x3F && b[1] == 0xFF && (b[2] & 0xF0) == 0) return false; // 2001:db8::/32, 3fff::/20 documentation
         if (b.AsSpan(0, 12).SequenceEqual(Nat64)) return IsPublic(new IPAddress(b.AsSpan(12, 4)));
         if (b[0] == 0x20 && b[1] == 0x02) return IsPublic(new IPAddress(b.AsSpan(2, 4)));    // 2002::/16 6to4
         return true;

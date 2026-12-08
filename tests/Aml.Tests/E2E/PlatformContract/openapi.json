@@ -85,7 +85,7 @@
           "Documents"
         ],
         "summary": "A received page in full: status, text, persons, stated values, events and readers",
-        "description": "The page as stored, {schemaVersion: 1, document}: PENDING while its job runs, then READ with its text and the persons it names (each with profileKey WEB:<pageId>-<n>, forms, roles, party, mentions, identifiers, stated age, birth dates and gender, legal stage with its basis and each stage reader, events), or REFUSED or FAILED with its problem (a PAGE_PROBLEM code). Without the job's ids. A pageId that is not 64 lower-case hex digits, or no page, is 404. Nothing is compared with anyone here.",
+        "description": "The page as stored, {schemaVersion: 1, document}: PENDING while its job runs, then READ with its text and the persons it names (each with profileKey WEB:<pageId>-<n>, forms, roles, party, mentions, identifiers, stated age, birth dates and gender, legal stage with its basis and each stage reader, events), or REFUSED or FAILED with its problem (a PAGE_PROBLEM code, or the JOB_ERROR code of the page's dead-lettered FETCH_PAGE job: TIMEOUT, EXCEPTION:<type>, LEASE_EXPIRED, RELEASE_LIMIT, INVALID_PAYLOAD, JOB_NOT_ON_THIS_HOST). Without the job's ids. A pageId that is not 64 lower-case hex digits, or no page, is 404. Nothing is compared with anyone here.",
         "operationId": "getDocument",
         "parameters": [
           {
@@ -628,6 +628,18 @@
           }
         }
       },
+      "PageCategory": {
+        "enum": [
+          "NONE",
+          "CRIME",
+          "REGULATORY",
+          "CIVIL",
+          "OTHER_CRIME",
+          "SCAM_CLAIM",
+          "PRODUCT_COMPLAINT",
+          null
+        ]
+      },
       "PageEvent": {
         "required": [
           "event"
@@ -680,6 +692,66 @@
           }
         }
       },
+      "PageJudgment": {
+        "required": [
+          "status",
+          "organised",
+          "parties"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "description": "JUDGED 已判斷；UNANSWERED 模型回答缺值",
+            "$ref": "#/components/schemas/PageJudgmentStatus"
+          },
+          "category": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "網頁類別；UNANSWERED 時省略",
+                "$ref": "#/components/schemas/PageCategory"
+              }
+            ]
+          },
+          "organised": {
+            "type": "boolean",
+            "description": "受害人是否已集結（只在 SCAM_CLAIM 時可能為 true）"
+          },
+          "tier": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "依類別的固定規則給的層級；UNANSWERED 時省略",
+                "$ref": "#/components/schemas/PageTier"
+              }
+            ]
+          },
+          "parties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PageParty"
+            },
+            "description": "負面事件的當事人，每一個都寫在網頁內文中；最多 30 個"
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "判斷模型的名稱與提示詞雜湊"
+          }
+        }
+      },
+      "PageJudgmentStatus": {
+        "enum": [
+          "JUDGED",
+          "UNANSWERED"
+        ]
+      },
       "PageMention": {
         "required": [
           "at",
@@ -704,6 +776,30 @@
             "format": "int32"
           }
         }
+      },
+      "PageParty": {
+        "required": [
+          "name",
+          "kind"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "當事人名稱，照網頁原文"
+          },
+          "kind": {
+            "description": "PERSON 自然人、FIRM 公司或機構、PRODUCT 金融商品",
+            "$ref": "#/components/schemas/PagePartyKind"
+          }
+        }
+      },
+      "PagePartyKind": {
+        "enum": [
+          "PERSON",
+          "FIRM",
+          "PRODUCT"
+        ]
       },
       "PagePerson": {
         "required": [
@@ -945,6 +1041,17 @@
                 "$ref": "#/components/schemas/PublicationSource"
               }
             ]
+          },
+          "judgment": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "網頁判斷（只顯示；受檢對象是法人時，所列公司成為候選人並依層級決定其條件）；此主機未設定判斷模型時省略",
+                "$ref": "#/components/schemas/PageJudgment"
+              }
+            ]
           }
         }
       },
@@ -954,6 +1061,15 @@
           "READ",
           "REFUSED",
           "FAILED"
+        ]
+      },
+      "PageTier": {
+        "enum": [
+          "NOT_NEGATIVE",
+          "KEY",
+          "REFERENCE",
+          "COUNTED",
+          null
         ]
       },
       "PartialDate": {

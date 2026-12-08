@@ -189,6 +189,39 @@ public class NotesBirthTests
         Assert.EndsWith(ReviewEnding, r.Evidence[EvidenceGroup.DateOfBirth].Note, StringComparison.Ordinal);
     }
 
+    [Theory]
+    // Notes of exactly ProfileNotes.MaxCharacters are read: nothing against the pair concludes MATCH, a far birth date blocks.
+    [InlineData(0, false, IdentityDecision.Match, DirectDocumentMatch.Reason + "," + ReasonCodes.UniqueIdentifierAgreement)]
+    [InlineData(0, true, IdentityDecision.ProbableMatch, ReasonCodes.UniqueIdentifierAgreement + "," + ReasonCodes.NotesBirthDateConflict)]
+    // One character more and the notes are not read: what they say is unknown (here a far birth date, or nothing), so the
+    // pair is not concluded as if they said nothing: UNPARSEABLE:ProfileNotes, and the agreeing document keeps it on row 2.
+    [InlineData(1, false, IdentityDecision.ProbableMatch, ReasonCodes.UniqueIdentifierAgreement + "," + Findings.NotesUnparseable)]
+    [InlineData(1, true, IdentityDecision.ProbableMatch, ReasonCodes.UniqueIdentifierAgreement + "," + Findings.NotesUnparseable)]
+    public void Notes_over_the_cap_are_not_read_and_the_finding_blocks_the_direct_document_match(int over, bool withBirth, IdentityDecision decision, string codes)
+    {
+        var text = withBirth ? "Chang Wen-hua was born in 1950." : "Chang Wen-hua was charged in 2005.";
+        var p = Profile(text) with { Documents = [Id] };
+        var raw = (p.Notes!.Raw + " ").PadRight(ProfileNotes.MaxCharacters + over, 'x');
+        var r = IdentityDecisionPolicy.Decide(Customer(Id), p with { Notes = p.Notes with { Raw = raw } }, []);
+        Assert.Equal((decision, (string?)null), (r.Decision, r.HardConflict));
+        Assert.Equal(codes.Split(','), r.ReasonCodes);
+        Assert.Equal(over > 0, r.Findings?.Contains(Findings.NotesUnparseable) == true);
+        Assert.Equal("UNPARSEABLE", CodeCatalog.Key(Findings.NotesUnparseable));
+    }
+
+    [Theory]
+    // Cut at the reader's limit, the notes' tail is unread: it may state a far birth date, so the cut blocks as a failed reading does.
+    [InlineData(false, IdentityDecision.ProbableMatch)]
+    // With a Profile DOB of its own no rule reads the notes: the cut changes nothing.
+    [InlineData(true, IdentityDecision.Match)]
+    public void Notes_cut_at_the_reader_s_limit_block_the_direct_document_match_where_the_rules_read_them(bool profileDob, IdentityDecision decision)
+    {
+        var p = Profile("Chang Wen-hua was charged in 2005.") with { Documents = [Id], Findings = [Findings.NotesTruncated], DatesOfBirth = profileDob ? [Born] : [] };
+        var r = IdentityDecisionPolicy.Decide(Customer(Id), p, []);
+        Assert.Equal(decision, r.Decision);
+        Assert.Equal(profileDob ? [DirectDocumentMatch.Reason, ReasonCodes.UniqueIdentifierAgreement] : [ReasonCodes.UniqueIdentifierAgreement, Findings.NotesTruncated], r.ReasonCodes);
+    }
+
     [Fact]
     public void Over_the_date_maximum_the_note_and_the_block_stay()
     {

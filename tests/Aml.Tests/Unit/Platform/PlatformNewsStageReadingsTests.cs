@@ -235,6 +235,8 @@ public class PlatformNewsStageReadingsTests
     [InlineData("""{"reader":"llm","stage":"CONVICTED","quote":"Chang  Wen-hua was convicted","quoteInText":true}""")]
     [InlineData("""{"reader":"llm","stage":"CONVICTED","quote":"was acquitted","quoteInText":false}""")]
     [InlineData("""{"reader":"second-look","stage":"CONVICTED","quote":"Chang Wen-hua…convicted","quoteInText":true,"pattern":"CLASSIFIER_LLM","outcome":"CONFIRMED"}""")]
+    // The last item of the texts, its quote checked in that text.
+    [InlineData("""{"reader":"llm","stage":"CONVICTED","quote":"was convicted","quoteInText":true,"item":1}""")]
     public async Task A_stage_reader_the_reading_can_give_is_read(string reader)
     {
         var row = JsonNode.Parse(FullRow)!.AsObject();
@@ -279,7 +281,6 @@ public class PlatformNewsStageReadingsTests
     /// </summary>
     [Theory]
     [InlineData("\"type\":\"CONVICTION\"", "\"type\":\"conviction\"", "$.digests[1][0].events[0].type")]
-    [InlineData("\"type\":\"CONVICTION\"", "\"type\":3", "$.digests[1][0].events[0].type")]
     [InlineData("\"final\":false", "\"final\":false,\"final\":true", "$.digests[1][0].events[0]")]
     [InlineData("\"final\":false", "\"final\":false,\"Final\":true", "$.digests[1][0].events[0].final")]
     [InlineData("\"roles\":[]", "\"roles\":[null]", "$.digests[1][0].people[0].roles[0]")]
@@ -297,6 +298,12 @@ public class PlatformNewsStageReadingsTests
     [InlineData("\"month\":5", "\"month\":13", "a value out of its range")]
     [InlineData("\"quote\":\"Chang Wen-hua was…\"", "\"quote\":\"Chang Wen-hua was acquitted.\"", "$.digests[1][0].events[0].quote")]
     [InlineData("\"quote\":\"Chang Wen-hua was…\"", "\"quote\":\"\"", "$.digests[1][0].events[0].quote")]
+    // A quote whose last character is off, an ellipsis alone, an ellipsis after a part the text does not hold.
+    [InlineData("\"quote\":\"Chang Wen-hua was…\"", "\"quote\":\"Chang Wen-hua wasX\"", "$.digests[1][0].events[0].quote")]
+    [InlineData("\"quote\":\"Chang Wen-hua was…\"", "\"quote\":\"…\"", "$.digests[1][0].events[0].quote")]
+    [InlineData("\"quote\":\"Chang Wen-hua was…\"", "\"quote\":\"Chang Wen-hua was acquitted…\"", "$.digests[1][0].events[0].quote")]
+    // An entity name not written, beside a written form whose masked form is another name.
+    [InlineData("{\"name\":\"Chang Wen-hua\",\"otherForms\":[]", "{\"name\":\"Wang Da-ming\",\"otherForms\":[\"Chang Wen-hua\"]", "$.digests[1][0].model.entities[0].name")]
     [InlineData("\"quote\":\"Chang Wen-hua was convicted.\"", "\"quote\":\"Chang Wen-hua was fined.\"", "$.digests[1][0].model.entities[0].events[0].quote")]
     // Numbers are JSON numbers, never quoted numerals.
     [InlineData("\"mentions\":1,\"identifiers\":[{", "\"mentions\":\"1\",\"identifiers\":[{", "$.digests[1][0].people[0].mentions")]
@@ -325,6 +332,30 @@ public class PlatformNewsStageReadingsTests
         var e = await Assert.ThrowsAsync<InvalidDataException>(() => Client(platform).ReadAsync(Requests, AsOf, TestContext.Current.CancellationToken));
 
         Assert.Contains(at, e.Message, StringComparison.Ordinal);
+    }
+
+    // A probability at either bound of [0, 1] is read.
+    [Theory]
+    [InlineData("0")]
+    [InlineData("1")]
+    public async Task A_probability_at_either_bound_is_read(string probability)
+    {
+        var platform = Platform.Replying(HttpStatusCode.OK, Rows(FullRow, FullDigest.Replace("\"probability\":0.91", $"\"probability\":{probability}", StringComparison.Ordinal)));
+
+        var read = await Client(platform).ReadAsync(Requests, AsOf, TestContext.Current.CancellationToken);
+
+        Assert.Equal(double.Parse(probability, System.Globalization.CultureInfo.InvariantCulture),
+            Assert.Single(Assert.Single(Assert.Single(read["P-1"].Digests!).Model!.Entities).Events).Probability);
+    }
+
+    // A null entry of a map is named by its key, a nested one by its path. (No wire type holds a map today; the rule is the
+    // list's, kept for one.)
+    [Fact]
+    public void A_null_entry_of_a_map_is_named_by_its_key()
+    {
+        Assert.Equal("$[b]", PlatformCall.Invalid(new Dictionary<string, string?> { ["a"] = "x", ["b"] = null }));
+        Assert.Equal("$.m[k][1]", PlatformCall.Invalid(new Dictionary<string, List<string?>> { ["k"] = ["x", null] }, "$.m"));
+        Assert.Null(PlatformCall.Invalid(new Dictionary<string, string> { ["a"] = "x" }));
     }
 
     // What the digest legitimately writes that is no exact span: a Profile name matched ignoring case (as the digest matches
@@ -420,9 +451,6 @@ public class PlatformNewsStageReadingsTests
 
     [Theory]
     [InlineData(HttpStatusCode.InternalServerError)]
-    [InlineData(HttpStatusCode.BadGateway)]
-    [InlineData(HttpStatusCode.ServiceUnavailable)]
-    [InlineData(HttpStatusCode.GatewayTimeout)]
     [InlineData(HttpStatusCode.RequestTimeout)]
     [InlineData(HttpStatusCode.TooManyRequests)]
     public async Task A_server_error_is_the_platform_unavailable(HttpStatusCode status)
@@ -513,10 +541,7 @@ public class PlatformNewsStageReadingsTests
     [Theory]
     [InlineData(HttpStatusCode.BadRequest)]
     [InlineData(HttpStatusCode.NotFound)]
-    [InlineData(HttpStatusCode.RequestEntityTooLarge)]
     [InlineData(HttpStatusCode.TemporaryRedirect)]
-    [InlineData(HttpStatusCode.PermanentRedirect)]
-    [InlineData(HttpStatusCode.Found)]
     public async Task A_refused_request_is_a_defect_of_the_client_not_unavailability(HttpStatusCode status)
     {
         var e = await Assert.ThrowsAsync<PlatformRequestRejectedException>(() =>

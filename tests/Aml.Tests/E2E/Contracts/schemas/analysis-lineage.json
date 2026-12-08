@@ -90,7 +90,7 @@
       "type": "string"
     },
     "asOf": {
-      "description": "分析基準日（UTC 日期）：PEP 職務是否都已結束以此日判斷",
+      "description": "分析基準日（銀行時區 Analysis:TimeZone 的當地日期，預設 Asia/Taipei）：PEP 職務是否都已結束、日期是否晚於分析日以此日判斷",
       "type": "string",
       "format": "date"
     },

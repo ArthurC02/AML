@@ -30,11 +30,11 @@ internal static class ListSearchFiles
             + string.Concat((tableRows ?? []).Select((id, i) => $"{i + 1}\t{localName}\t100\tDJ PRIMARY\t{id}\t-\t-\t-\t不是\t\t\t\n")),
         };
 
-    /// <summary>An entity Profile holding a Taiwan registration number.</summary>
-    public static string EntityProfile(string id, string name, string registrationNumber) =>
+    /// <summary>An entity Profile holding a Taiwan registration number, labelled a uniform number unless <paramref name="label"/> says otherwise.</summary>
+    public static string EntityProfile(string id, string name, string registrationNumber, string label = "統一編號", string country = "Taiwan") =>
         $"Profile_ID:\t{id}\n記錄類型:\tEntity\n狀態:\tActive\n關鍵字:\tFraud\n"
         + $"主要名稱:\n編號\t名字\t姓\nOSN\t{name}\n"
-        + $"身分證明:\n編號\t類型\t號碼\t國家\n1\tRegistration Number\t{registrationNumber}\tTaiwan\n"
+        + $"身分證明:\n編號\t類型\t號碼\t國家\n1\t{label}\t{registrationNumber}\t{country}\n"
         + "類別:\n編號\t描述1\t描述2\n1\tSpecial Interest Person (SIP)\tFraud\n";
 
     public static string FileName(string id) => $"名單資料_{id}.txt";

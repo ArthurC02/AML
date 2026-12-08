@@ -28,7 +28,8 @@ public static class SourceConditions
     /// A flag with a value (NO counts) decides its own list types and wins over a contradicting category, recording the
     /// conflict; a mapped category whose flag is MISSING keeps its category condition.
     /// </summary>
-    /// <param name="asOf">The analysis date, for whether a PEP's roles have all ended; today (UTC) when not given.</param>
+    /// <param name="asOf">The analysis date, for whether a PEP's roles have all ended. A Case always passes the bank's analysis
+    /// date (CaseService, Analysis:TimeZone); the fallback to today's UTC date when not given is for the tools only.</param>
     /// <param name="stageReaders">The configured stage models, which vote with the rules on the stage in attached news
     /// (<see cref="StageVote"/>); none: the rules alone.</param>
     public static IReadOnlyList<SourceCondition> Determine(SourceProfile profile, bool isRca, string? news, ListFlags? flags = null, DateOnly? asOf = null,
@@ -196,6 +197,25 @@ public static class SourceConditions
         [
             new(ListType.AdverseMedia, status, ConditionBasis.PageReading, [], person.Stage, PredicateOffences.Relevance([], stated, profile), PolicyVersion, codes,
                 LegalStageBasis: person.StageBasis, StageReaders: person.StageReaders),
+        ];
+    }
+
+    public const string PageJudgedNotNegative = "PAGE_JUDGED_NOT_NEGATIVE";
+    public const string PageFirmStageNotRead = "PAGE_FIRM_STAGE_NOT_READ";
+
+    /// <summary>
+    /// The condition of a firm a received page's judgment names (external-sources.md#a-firm-named-on-a-received-page):
+    /// ADVERSE_MEDIA by a fixed rule from the page's judgment, the legal stage not read for a firm. A page judged NOT_NEGATIVE
+    /// is NOT_HIT (a guard: such a page has no parties); any other tier UNKNOWN, since which step the firm is at is not read
+    /// and a party the model names proposes a candidate, it does not show the event is this firm's. Never HIT.
+    /// </summary>
+    public static IReadOnlyList<SourceCondition> FromPageJudgment(Pages.PageJudgment judgment)
+    {
+        var notNegative = judgment.Tier == Pages.PageTier.NotNegative;
+        return
+        [
+            new(ListType.AdverseMedia, notNegative ? ConditionStatus.NotHit : ConditionStatus.Unknown, ConditionBasis.PageJudgment, [], LegalStage.Unknown, null,
+                PolicyVersion, [notNegative ? PageJudgedNotNegative : PageFirmStageNotRead]),
         ];
     }
 

@@ -467,6 +467,13 @@
                           "description": "發證國無法明確判讀（AMBIGUOUS）；此時不由證件類型推定 TW",
                           "type": "boolean"
                         },
+                        "typeAsWritten": {
+                          "description": "登記號碼在來源所載的證件種類原文（例如 統一編號、Registration Number）；台灣登記號碼須標為統一編號才可直接判定",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "country": {
                           "description": "發證國；台灣證件類型隱含 TW",
                           "type": [
@@ -732,7 +739,8 @@
                         "FLAG",
                         "CATEGORY_MAPPING",
                         "UNMAPPED",
-                        "PAGE_READING"
+                        "PAGE_READING",
+                        "PAGE_JUDGMENT"
                       ]
                     },
                     "riskCategories": {
@@ -1359,13 +1367,14 @@
                       ]
                     },
                     "mode": {
-                      "description": "檢索方式：SOURCE_PAGE（案件指名的收到網頁）",
+                      "description": "檢索方式：SOURCE_PAGE（案件指名的收到網頁）或 SOURCE_SEARCH（網路搜尋找到的網頁）",
                       "enum": [
                         "DIRECT_REFERENCE",
                         "CONTROLLED_SET",
                         "INDEX_SEARCH",
                         "PREVIOUS_LINK",
-                        "SOURCE_PAGE"
+                        "SOURCE_PAGE",
+                        "SOURCE_SEARCH"
                       ]
                     },
                     "candidate": {
@@ -1382,6 +1391,151 @@
                     "candidate"
                   ]
                 }
+              },
+              "judgment": {
+                "description": "網頁判斷（類別、層級、當事人）；受檢對象是法人時，所列的公司（FIRM）比對為候選人並決定其條件，其餘只顯示；網頁未判斷時省略",
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "status": {
+                    "description": "JUDGED 已判斷；UNANSWERED 模型回答缺值",
+                    "enum": [
+                      "JUDGED",
+                      "UNANSWERED"
+                    ]
+                  },
+                  "category": {
+                    "description": "網頁類別；UNANSWERED 時省略",
+                    "enum": [
+                      "NONE",
+                      "CRIME",
+                      "REGULATORY",
+                      "CIVIL",
+                      "OTHER_CRIME",
+                      "SCAM_CLAIM",
+                      "PRODUCT_COMPLAINT",
+                      null
+                    ]
+                  },
+                  "organised": {
+                    "description": "受害人是否已集結（只在 SCAM_CLAIM 時可能為 true）",
+                    "type": "boolean"
+                  },
+                  "tier": {
+                    "description": "依類別的固定規則給的層級；UNANSWERED 時省略",
+                    "enum": [
+                      "NOT_NEGATIVE",
+                      "KEY",
+                      "REFERENCE",
+                      "COUNTED",
+                      null
+                    ]
+                  },
+                  "parties": {
+                    "description": "負面事件的當事人，每一個都寫在網頁內文中；最多 30 個",
+                    "type": "array",
+                    "items": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "name": {
+                          "description": "當事人名稱，照網頁原文",
+                          "type": "string",
+                          "x-sensitivity": "PERSONAL"
+                        },
+                        "kind": {
+                          "description": "PERSON 自然人、FIRM 公司或機構、PRODUCT 金融商品",
+                          "enum": [
+                            "PERSON",
+                            "FIRM",
+                            "PRODUCT"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "kind"
+                      ]
+                    }
+                  },
+                  "version": {
+                    "description": "判斷模型的名稱與提示詞雜湊",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "status",
+                  "organised",
+                  "parties"
+                ],
+                "default": null
+              },
+              "firms": {
+                "description": "受檢對象是法人且網頁判斷為 JUDGED 時，網頁判斷所列的每一個公司（FIRM）與比對結果，不是候選人的也列出；否則省略",
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "profileKey": {
+                      "description": "網頁公司鍵（WEB:<pageId>-F<n>，n 為網頁判斷中第幾個 FIRM 當事人）",
+                      "type": "string"
+                    },
+                    "name": {
+                      "description": "網頁判斷所列的公司名稱，照網頁原文",
+                      "type": "string",
+                      "x-sensitivity": "PERSONAL"
+                    },
+                    "nameStatus": {
+                      "description": "受檢對象名稱與此公司名稱的比對：FULL 全名相同、STEM 去除分支機構與一個公司類型後相同、DIFFERENT 不同；見 /api/codes",
+                      "enum": [
+                        "FULL",
+                        "STEM",
+                        "DIFFERENT"
+                      ]
+                    },
+                    "stemLength": {
+                      "description": "STEM 時相同名稱主體的字數；其他時省略",
+                      "type": [
+                        "string",
+                        "integer",
+                        "null"
+                      ],
+                      "pattern": "^-?(?:0|[1-9]\\d*)$"
+                    },
+                    "candidate": {
+                      "description": "是否成為候選人（此公司是一個 hit）：同一網頁名稱相符（FULL 或 STEM）的公司合為一個候選人，取相符最好的一個（FULL 先於 STEM，STEM 取較長者，同等取先列者）",
+                      "type": "boolean"
+                    },
+                    "sameAs": {
+                      "description": "名稱相符但併入同一網頁另一列候選人時，該候選人的 profileKey；其他時省略",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "default": null
+                    }
+                  },
+                  "required": [
+                    "profileKey",
+                    "name",
+                    "nameStatus",
+                    "candidate"
+                  ]
+                },
+                "default": null
               }
             },
             "required": [
@@ -1427,7 +1581,8 @@
                   "CONTROLLED_SET",
                   "INDEX_SEARCH",
                   "PREVIOUS_LINK",
-                  "SOURCE_PAGE"
+                  "SOURCE_PAGE",
+                  "SOURCE_SEARCH"
                 ],
                 "default": "INDEX_SEARCH"
               }
@@ -2900,7 +3055,7 @@
           "type": "string"
         },
         "asOf": {
-          "description": "分析基準日（UTC 日期）：PEP 職務是否都已結束以此日判斷",
+          "description": "分析基準日（銀行時區 Analysis:TimeZone 的當地日期，預設 Asia/Taipei）：PEP 職務是否都已結束、日期是否晚於分析日以此日判斷",
           "type": "string",
           "format": "date"
         },

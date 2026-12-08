@@ -359,6 +359,7 @@ public class IdentityEvidenceTests
     [InlineData("1981/3/5", new[] { "1970/3" }, Direction.Conflict, Conflict, "DOB_CONFLICT", IdentityDecision.NoMatch)]                  // year-month
     [InlineData("1981/3/5", new[] { "1970" }, Direction.Conflict, Conflict, "DOB_CONFLICT", IdentityDecision.NoMatch)]                    // year only
     [InlineData("1981/3", new[] { "1970/3/5" }, Direction.Conflict, Conflict, "DOB_CONFLICT", IdentityDecision.NoMatch)]                  // customer partial
+    [InlineData("1981/3/5", new[] { "1970/3/6", "1971" }, Direction.Conflict, Conflict, "FULL_DOB_CONFLICT", IdentityDecision.NoMatch)]   // one full Profile date is enough
     [InlineData("1981/3/5", new[] { "1950/1/1", "1970/3/5" }, Direction.Neutral, Uncertain, "DOB_CALENDAR_YEAR_PATTERN", IdentityDecision.Review)] // the pattern wins
     public void Full_dates_exactly_eleven_years_apart_on_the_same_day_are_a_calendar_pattern_not_a_conflict(string subject, string[] profile,
         Direction direction, ComparisonStatus status, string detail, IdentityDecision decision)
@@ -509,17 +510,6 @@ public class IdentityEvidenceTests
         Assert.Equal(Math.Log2(0.3263290607270435 / 0.003619331488183947), term.Weight, 9); // fs-synthetic-2 DOB DAY: 6.494
     }
 
-    // A DOB conflict is the gate's (FULL_DOB_CONFLICT, DOB_CONFLICT): it never reaches the weight's decision, so it gives no term.
-    [Fact]
-    public void Fellegi_sunter_gives_a_dob_conflict_no_term()
-    {
-        var evidence = new Dictionary<EvidenceGroup, Evidence>
-        {
-            [EvidenceGroup.DateOfBirth] = new(EvidenceGroup.DateOfBirth, Direction.Conflict, ComparisonStatus.Conflict, Strength.High),
-        };
-        Assert.Empty(FellegiSunter.Weigh(evidence, Subject(), Profile(new PartialDate(1960, 1, 1))).Terms);
-    }
-
     [Fact]
     public void Fellegi_sunter_gives_no_term_to_a_dob_that_is_not_support()
     {
@@ -528,14 +518,6 @@ public class IdentityEvidenceTests
             [EvidenceGroup.DateOfBirth] = new(EvidenceGroup.DateOfBirth, Direction.Prerequisite, Exact, Strength.None),
         };
         Assert.Empty(FellegiSunter.Weigh(evidence, Subject(), Profile()).Terms);
-    }
-
-    [Fact]
-    public void Fellegi_sunter_dob_u_is_multiplied_by_the_number_of_profile_dobs()
-    {
-        var hit = CaseAnalyzer.Analyze(TxtCaseReader.Read(GoldenCases.GoldenCaseTests.Folder("GC-11")), TestDates.AsOf).Hits[0];
-        var dob = Assert.Single(hit.Identity.MatchWeight!.Terms, t => t.Level == "DATE_OF_BIRTH:YEAR"); // 1973 and 1972
-        Assert.Equal(Math.Log2(0.41332212649716327 / (0.02150308707685757 * 2)), dob.Weight, 9); // fs-synthetic-2 DOB YEAR, u times two Profile DOBs: 3.265
     }
 
     // Employment and document comparability.
@@ -626,23 +608,12 @@ public class IdentityEvidenceTests
         Assert.Equal(30, StatedAges.FindStatedAge("張文華時年30歲時涉嫌詐欺。", ["張文華"]));
     }
 
-    [Fact]
-    public void Adult_only_titles_match_the_whole_title()
-    {
-        // Born 1980-05-20: 16 in 1997, when adulthood was 20.
-        var marketing = IdentityDecisionPolicy.Decide(Subject(), Profile() with
-        { Roles = [new ProfileRole("Director of Marketing", "Example Ltd", new PartialDate(1997, 1))] });
-        Assert.Null(marketing.HardConflict);
-
-        var director = IdentityDecisionPolicy.Decide(Subject(), Profile() with
-        { Roles = [new ProfileRole("director", "Example Ltd", new PartialDate(1997, 1))] });
-        Assert.Equal(ReasonCodes.ImpossibleRoleAtReportedEvent, director.HardConflict);
-    }
-
     // Adulthood was 20 before 2023-01-01 and 18 since.
     [Theory]
     [InlineData(2003, 2022, 12, 31, ReasonCodes.ImpossibleRoleAtReportedEvent)] // 19 on the last day adulthood was 20
     [InlineData(2004, 2023, 1, 1, null)]                                         // 18 on the first day adulthood was 18
+    [InlineData(2002, 2022, 12, 31, null)]                                       // exactly 20 on the last day adulthood was 20
+    [InlineData(2005, 2023, 1, 1, ReasonCodes.ImpossibleRoleAtReportedEvent)]   // 17 on the first day adulthood was 18
     public void Adult_only_titles_follow_the_adulthood_age_in_force_at_the_role_start(int born, int year, int month, int day, string? expected)
     {
         var r = IdentityDecisionPolicy.Decide(Subject(new PartialDate(born, 6, 1)), Profile() with

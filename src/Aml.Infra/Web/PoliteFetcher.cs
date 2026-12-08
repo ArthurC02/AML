@@ -29,6 +29,9 @@ public sealed class PoliteFetcher : IDisposable
     /// <summary>One request from sending it to the end of its body (a site's wait before it not counted), on the injected clock.</summary>
     public static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(30);
 
+    /// <summary>How long a site's robots.txt is used before it is read again (RFC 9309 §2.4: at most 24 hours).</summary>
+    public static readonly TimeSpan RobotsMaxAge = TimeSpan.FromHours(24);
+
     // ponytail: soft cap on the sites remembered; past it, sites not in use and past their delay are dropped (their
     // robots.txt is fetched again). Raise it, or add an idle time limit, if many more distinct sites are fetched.
     public const int MaxHosts = 1024;
@@ -105,14 +108,15 @@ public sealed class PoliteFetcher : IDisposable
         new(null, problem, problem is PageProblems.RobotsUnavailable or PageProblems.Unreachable);
 
     // No robots while the site's robots.txt cannot be read; that is not remembered, so the next request asks again.
-    // Concurrent first requests to a site wait on its robots gate, so its robots.txt is fetched once.
+    // Concurrent first requests to a site wait on its robots gate, so its robots.txt is fetched once; it is used for
+    // RobotsMaxAge, then read again.
     private async Task<(Robots? Robots, string? Problem)> RobotsOf(Uri url, CancellationToken ct)
     {
         lock (_hosts)
-            if (_hosts.GetValueOrDefault(url.Authority)?.Robots is { } known) return (known, null);
+            if (Fresh(_hosts.GetValueOrDefault(url.Authority)) is { } known) return (known, null);
         using var gate = await EnterAsync(url.Authority, robotsGate: true, ct).ConfigureAwait(false);
         lock (_hosts)
-            if (gate.Host.Robots is { } known) return (known, null);
+            if (Fresh(gate.Host) is { } known) return (known, null);
         Robots? robots = null;
         try
         {
@@ -151,10 +155,13 @@ public sealed class PoliteFetcher : IDisposable
         {
             // The site's Crawl-delay holds from the robots.txt request on.
             if (robots.CrawlDelay is { } d && d > _delay) Later(gate.Host, _clock.GetUtcNow() + d);
-            gate.Host.Robots = robots;
+            (gate.Host.Robots, gate.Host.RobotsUntil) = (robots, _clock.GetUtcNow() + RobotsMaxAge);
         }
         return (robots, null);
     }
+
+    // Under the lock: the site's robots.txt rules while they are younger than RobotsMaxAge.
+    private Robots? Fresh(Host? host) => host?.Robots is { } robots && _clock.GetUtcNow() < host.RobotsUntil ? robots : null;
 
     // Both called with the request gate of the url's site held: the wait and the request are that site's only one.
     private async Task WaitTurnAsync(Host host, CancellationToken ct)
@@ -225,7 +232,7 @@ public sealed class PoliteFetcher : IDisposable
     {
         public readonly SemaphoreSlim Gate = new(1, 1), RobotsGate = new(1, 1);
         public Robots? Robots;
-        public DateTimeOffset Next;
+        public DateTimeOffset RobotsUntil, Next;
         public int Users;
     }
 
@@ -240,7 +247,8 @@ public sealed class PoliteFetcher : IDisposable
         }
     }
 
-    private static async Task<byte[]?> ReadAtMost(HttpResponseMessage reply, int max, CancellationToken ct, bool truncate = false)
+    /// <summary>The body, at most <paramref name="max"/> bytes: null past it, or cut at it with <paramref name="truncate"/>.</summary>
+    internal static async Task<byte[]?> ReadAtMost(HttpResponseMessage reply, int max, CancellationToken ct, bool truncate = false)
     {
         await using var stream = await reply.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
         using var copy = new MemoryStream();

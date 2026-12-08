@@ -389,27 +389,23 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
     [InlineData("NameFrequency:TW:DependenceFactor must be a number in 1..1000", "NameFrequency:TW:DependenceFactor=0")]
     [InlineData("NameFrequency:TW:DependenceFactor", "NameFrequency:TW:DependenceFactor=abc")]
     [InlineData("NameFrequency:TW:DependenceFactor", "NameFrequency:TW:DependenceFactor=1e308")]
-    [InlineData("NameFrequency:TW:MaxNamesakes must be a whole number in 1..1000000", "NameFrequency:TW:MaxNamesakes=-100")]
     [InlineData("NameFrequency:TW:MaxNamesakes", "NameFrequency:TW:MaxNamesakes=40.5")]
-    [InlineData("NameFrequency:TW:MaxNamesakes", "NameFrequency:TW:MaxNamesakes=1000001")]
+    [InlineData("NameFrequency:TW:MaxNamesakes must be a whole number in 1..1000000", "NameFrequency:TW:MaxNamesakes=1000001")]
     [InlineData("NameFrequency:tw:MaxNamesakes", "NameFrequency:tw:MaxNamesakes=0")]
     [InlineData("NameFrequency:JP", "NameFrequency:JP:MaxNamesakes=100")]
     [InlineData("NameFrequency:TW:MaxNamesake is not a setting", "NameFrequency:TW:MaxNamesake=40")]
     [InlineData("NameFrequency:TW must hold", "NameFrequency:TW=40")]
     [InlineData("NameFrequency must hold", "NameFrequency=40")]
-    // A number is one value: an array (…:0), an object (…:Limit) or an environment sub-key (NameFrequency__TW__…__value) is refused.
+    // A number is one value: an array (…:0), an object or an environment sub-key (one check: a key with no value of its own) is refused.
     [InlineData("NameFrequency:TW:DependenceFactor must be one number", "NameFrequency:TW:DependenceFactor:0=10")]
-    [InlineData("NameFrequency:TW:DependenceFactor must be one number", "NameFrequency:TW:DependenceFactor:Factor=10")]
-    [InlineData("NameFrequency:TW:DependenceFactor must be one number", "NameFrequency:TW:DependenceFactor:value=10")]
-    [InlineData("NameFrequency:TW:MaxNamesakes must be one number", "NameFrequency:TW:MaxNamesakes:0=40")]
-    [InlineData("NameFrequency:TW:MaxNamesakes must be one number", "NameFrequency:TW:MaxNamesakes:Limit=40")]
-    [InlineData("NameFrequency:TW:MaxNamesakes must be one number", "NameFrequency:TW:MaxNamesakes:value=40")]
     // Both numbers read alike: no sign, no spaces.
     [InlineData("NameFrequency:TW:DependenceFactor", "NameFrequency:TW:DependenceFactor=+5")]
     [InlineData("NameFrequency:TW:DependenceFactor", "NameFrequency:TW:DependenceFactor= 5 ")]
     [InlineData("NameFrequency:TW:MaxNamesakes", "NameFrequency:TW:MaxNamesakes=+40")]
     // The match weight's parameter file must be readable.
     [InlineData("Identity:FellegiSunterParameters: the file 'no-such-fs-parameters.json' cannot be read", "Identity:FellegiSunterParameters=no-such-fs-parameters.json")]
+    // The bank's time zone the analysis date is taken in must be a known IANA id.
+    [InlineData("Analysis:TimeZone", "Analysis:TimeZone=Mars/Olympus_Mons")]
     public void A_setting_that_cannot_work_stops_the_start(string named, params string[] settings)
     {
         using var broken = api.WithWebHostBuilder(b =>

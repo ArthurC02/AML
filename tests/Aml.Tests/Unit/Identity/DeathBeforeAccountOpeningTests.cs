@@ -26,6 +26,7 @@ public class DeathBeforeAccountOpeningTests
 
     [Theory]
     [InlineData("2010-06-01", "2015-03-02", "", true)]   // a full date of death before the opening day
+    [InlineData("2015-03-01", "2015-03-02", "", true)]   // the day before the opening day
     [InlineData("2015-03-02", "2015-03-02", "", false)]  // the same day: not before
     [InlineData("2010", "2015-03-02", "", true)]         // every day of 2010 precedes the opening
     [InlineData("2015", "2015-03-02", "", false)]        // the same year: some day of 2015 is after the opening

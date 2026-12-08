@@ -1,5 +1,6 @@
 using Aml.Core.PublicText;
 using Aml.Core.Subjects;
+using Aml.Infra.Html;
 
 namespace Aml.Tests.Unit.Screening;
 
@@ -23,18 +24,20 @@ public class NewsDigestWallClockTests
             "anonymised" => string.Concat(Enumerable.Repeat("王男、", 1_000_000)),
             _ => string.Concat(Enumerable.Repeat("王大明遭起訴，", 300_000)),
         };
-        var started = System.Diagnostics.Stopwatch.StartNew();
+        var started = ThreadTime.Now;
         Digest(news);
         // Quadratic reading of two million characters would take hours.
-        Assert.True(started.Elapsed < TimeSpan.FromSeconds(15), $"{shape} took {started.Elapsed}");
+        var took = ThreadTime.Now - started;
+        Assert.True(took < TimeSpan.FromSeconds(15), $"{shape} took {took} of processor time");
     }
 
     [Fact]
     public void A_long_text_is_read_in_linear_time_with_capped_lists()
     {
-        var started = System.Diagnostics.Stopwatch.StartNew();
+        var started = ThreadTime.Now;
         var d = Digest(string.Concat(Enumerable.Repeat("王大明遭起訴，李四遭羈押。被告張三被判處有期徒刑1年。", 20_000)) + new string('「', 100_000));
-        Assert.True(started.Elapsed < TimeSpan.FromSeconds(5), $"took {started.Elapsed}");
+        var took = ThreadTime.Now - started;
+        Assert.True(took < TimeSpan.FromSeconds(5), $"took {took} of processor time");
         Assert.Equal(100, d.Events.Count);
         Assert.True(d.People.Count <= 50);
     }

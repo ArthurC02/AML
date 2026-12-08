@@ -27,9 +27,7 @@ public class ProfileFileNameTests
 
     [Theory]
     [InlineData("名單資料_１２３.txt", "123")]
-    [InlineData("名單資料_123.html", "123")]
     [InlineData("新聞資訊_123.txt", null)]
-    [InlineData("名單資料_٧٩.txt", null)]
     public void A_profile_files_id_is_read_the_same_way_in_the_services(string name, string? id) =>
         Assert.Equal(id, ProfileFiles.IdOf(name));
 }

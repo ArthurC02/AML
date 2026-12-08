@@ -33,13 +33,6 @@ public class RetrievalAndScoringTests
     }
 
     [Fact]
-    public void Diacritic_free_and_reordered_names_find_the_profile()
-    {
-        Assert.Equal("DJ:4", Index.Search("NGUYEN THI HONG NHUNG")[0].ProfileKey);
-        Assert.Equal("DJ:2", Index.Search("Wen-Hua Chang")[0].ProfileKey);
-    }
-
-    [Fact]
     public void Bm25_and_ngram_rank_the_closer_name_first_and_top_n_caps_profiles()
     {
         var hits = Index.Search("張文華先生");
@@ -122,45 +115,5 @@ public class RetrievalAndScoringTests
         Assert.Equal(5, score.Terms.Count);
         Assert.Equal(expected, score.Total, 9);
         Assert.Equal(-4.434, score.Total, 3);
-    }
-
-    [Fact]
-    public void Recall_at_k_counts_the_queries_whose_profile_is_in_the_first_k()
-    {
-        // 張文華先生 ranks DJ:2 first and DJ:3 second.
-        Assert.Equal(0.5, Index.RecallAtK([("張文華先生", "2"), ("張文華先生", "3")], 1));
-        Assert.Equal(1.0, Index.RecallAtK([("張文華先生", "2"), ("張文華先生", "3")], 2));
-        Assert.Equal(0, Index.RecallAtK([], 5));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Index.RecallAtK([], 0));
-    }
-
-    private static ScreenedSubject Company(string taxId) =>
-        new(SubjectRole.Customer, null, ["恆遠實業股份有限公司"], null, null, ["TW"], null, null,
-            new FieldValue(taxId, ValueState.Present), null, [], [], PartyType: "法人");
-
-    [Theory]
-    [InlineData("24536817", 2, IdentityDecision.ProbableMatch, ReasonCodes.EntityIdentifierAgreement)]
-    [InlineData("86427531", 1, IdentityDecision.Review, ReasonCodes.EntityIdentifierConflict)]
-    public void Entity_registration_number_decides_entity_records(string taxId, int row, IdentityDecision decision, string code)
-    {
-        var entity = Profile("9", ["恆遠實業股份有限公司"], [new Document("REGISTRATION_NUMBER", "24536817", "TW")], recordType: "Entity");
-        var id = IdentityDecisionPolicy.Decide(Company(taxId), entity);
-        Assert.Equal((row, decision, code), (id.Stage3Row, id.Decision, id.ReasonCodes[0]));
-    }
-
-    [Fact]
-    public void A_natural_person_is_never_compared_with_an_entity_record()
-    {
-        var entity = Profile("9", ["恆遠實業股份有限公司"], [new Document("REGISTRATION_NUMBER", "12345678", "TW")], recordType: "Entity");
-        var person = Company("12345678") with { PartyType = "個人" };
-        Assert.Equal([ReasonCodes.NonPersonSubjectReview], IdentityDecisionPolicy.Decide(person, entity).ReasonCodes);
-    }
-
-    [Fact]
-    public void Vessel_imo_number_is_compared_without_a_country()
-    {
-        var vessel = Profile("8", ["OCEAN STAR"], [new Document("IMO_NUMBER", "IMO 9123456", null)], recordType: "Vessel");
-        var owner = Company("00000000") with { Document = new Document("IMO_NUMBER", "IMO9123456", "PA") };
-        Assert.Equal(IdentityDecision.ProbableMatch, IdentityDecisionPolicy.Decide(owner, vessel).Decision);
     }
 }

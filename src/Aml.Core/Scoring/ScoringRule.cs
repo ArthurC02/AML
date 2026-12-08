@@ -122,7 +122,7 @@ public static class ScoringRule
 
     // The reason codes of the rules that conclude a pair on evidence the points cannot show (identity-adjudication.md).
     private static readonly string[] Concluding =
-        [DirectDocumentMatch.Reason, DirectNameBirthMatch.Reason, DirectDocumentBirthMatch.Reason, ReasonCodes.FsWeightMatch, ReasonCodes.FsWeightNoMatch];
+        [DirectDocumentMatch.Reason, DirectNameBirthMatch.Reason, DirectDocumentBirthMatch.Reason, ReasonCodes.DirectEntityIdentifierMatch, ReasonCodes.FsWeightMatch, ReasonCodes.FsWeightNoMatch];
 
     /// <summary>The note every account carries, in the reviewer's language.</summary>
     public const string Note = "分數完整說明這組比對的證據：每個證據群組一列，支持、衝突與缺值（0 分）都列出，並以代碼列出分數未顯示的規則註記（作成結論的規則、否決、上限與暫停）；"
@@ -222,6 +222,11 @@ public static class ScoringRule
         var p = policy ?? ScoringPolicy.Proposed;
         if (c.Basis == Screening.ConditionBasis.PageReading)
             return SourcePerson(c.LegalStage, !c.ReasonCodes.Contains(SourceConditions.PagePersonNotSuspect), SourceKind.AllowlistedNews, p, c.Type);
+        // A firm a page's judgment names: no stage is read, so no stage points; NOT_HIT (a page judged not negative) scores 0.
+        if (c.Basis == Screening.ConditionBasis.PageJudgment)
+            return c.Status == ConditionStatus.NotHit
+                ? new(c.Type, [new ScoreItem(EnumCodes.Code(c.Type), ConditionBasis, 0m, SourceKind.AllowlistedNews, p.Reliability[SourceKind.AllowlistedNews])], [], 0m)
+                : new(c.Type, [], [ConditionStageUnknown], 0m);
         var (points, code) = c.Status switch
         {
             ConditionStatus.Hit => (p.ConditionBasis, ConditionBasis),

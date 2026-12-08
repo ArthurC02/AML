@@ -1,5 +1,6 @@
 using System.Globalization;
 using Aml.Core.Identity;
+using Aml.Core.Shared;
 
 namespace Aml.MatchEval;
 
@@ -142,6 +143,18 @@ internal static class BankAgreementCheck
             Expect("pair/weight/REVIEW/-4/未符合", 1);
             Expect("pair/weight-guard/NO_MATCH/REVIEW/holds/-4/未符合", 1);
             Expect("pair/weight-curve/NO_MATCH/REVIEW/-4/concluded", 1);
+
+            // Check the deciding-rule counter through the same export reader as a bank run.
+            var entity = scratch.CreateSubdirectory("entity-registration");
+            const string company = "範例驗證公司";
+            File.WriteAllText(Path.Combine(entity.FullName, "客戶-背景資料.txt"),
+                $"本地名稱\n{company}\n客戶類型\n法人\n國籍 1\nTaiwan\n稅號/統一編號\n24536817");
+            File.WriteAllText(Path.Combine(entity.FullName, "案件資訊.txt"),
+                $"編號\t名字\t資料類別\n1\t{company}\t客戶\n疑似符合的名單資料\n編號\t姓名/名稱\t名單資料編號\t全不符合\t全符合\t理由\tIs RCA?\n1\t{company}\t95000901\t符合\t符合\t-\t不是");
+            File.WriteAllText(Path.Combine(entity.FullName, "名單資料_95000901.txt"),
+                $"Profile_ID:\t95000901\n記錄類型:\tEntity\n主要名稱:\nOSN\t{company}\n身分證明:\n1\tRegistration Number\t24536817\tTaiwan");
+            counts = Parse(BankAgreement.Run(new Dictionary<string, string> { ["dir"] = entity.FullName, ["asOf"] = AsOf }, CancellationToken.None));
+            Expect($"pair/deciding-rule/{ReasonCodes.DirectEntityIdentifierMatch}/MATCH/符合", 1);
 
             var curve = new BankWeightCurve();
             curve.Add(IdentityDecision.Review, -1, true, true, false);

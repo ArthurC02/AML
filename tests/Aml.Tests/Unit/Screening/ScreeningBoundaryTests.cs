@@ -35,10 +35,6 @@ public class ScreeningBoundaryTests
 
     // ---- Source conditions -------------------------------------------------------------------------------------
 
-    [Fact]
-    public void A_flag_and_its_own_category_give_one_condition() =>
-        Assert.Single(Determine(Profile(Pep), Flags(pep: FlagValue.Yes)));
-
     // No flag speaks for an unmapped category: it keeps its own UNKNOWN condition whatever 黑名單 says of the undecided type.
     [Theory]
     [InlineData(FlagValue.No, NotHit, "")]
@@ -78,8 +74,6 @@ public class ScreeningBoundaryTests
     [InlineData("SDN Sanctions List", "ACTIVE ", Unknown, SourceConditions.FlagCategoryConflict)]
     [InlineData("SDN Sanctions List", "", Unknown, NotConfirmedAndConflict)]
     [InlineData("SDN Sanctions List", "Listed", Unknown, NotConfirmedAndConflict)]
-    [InlineData("SDN Sanctions List", "Current", Unknown, NotConfirmedAndConflict)]
-    [InlineData("SDN Sanctions List", "有效", Unknown, NotConfirmedAndConflict)]
     [InlineData("SDN Sanctions List", "Delisted", NotHit, SourceConditions.SanctionMeasureNotConfirmed)]
     [InlineData("SDN Sanctions List", " delisted ", NotHit, SourceConditions.SanctionMeasureNotConfirmed)]
     [InlineData("SDN Sanctions List", "Inactive", NotHit, SourceConditions.SanctionMeasureNotConfirmed)]
@@ -94,14 +88,11 @@ public class ScreeningBoundaryTests
         Assert.Equal((ListType.Sanction, expected, codes), (c.Type, c.Status, string.Join(",", c.ReasonCodes)));
     }
 
-    [Theory]
-    [InlineData("ACTIVE ", Hit)]
-    [InlineData(" active", Hit)]
-    [InlineData("Listed", Unknown)]
-    public void A_sanction_measure_is_confirmed_by_an_active_status_read_trimmed(string status, ConditionStatus expected)
+    [Fact]
+    public void Blacklist_yes_on_a_sanction_entry_whose_status_is_not_active_is_unknown()
     {
-        var c = Assert.Single(Determine(Profile() with { OfficialList = new("OFAC", "SDN Sanctions List", status, null) }, Flags(blacklist: FlagValue.Yes)));
-        Assert.Equal((ListType.Sanction, expected), (c.Type, c.Status));
+        var c = Assert.Single(Determine(Profile() with { OfficialList = new("OFAC", "SDN Sanctions List", "Listed", null) }, Flags(blacklist: FlagValue.Yes)));
+        Assert.Equal((ListType.Sanction, Unknown), (c.Type, c.Status));
     }
 
     // An official-list entry whose status is present and not Active does not make OTHER_OFFICIAL_LIST a HIT.

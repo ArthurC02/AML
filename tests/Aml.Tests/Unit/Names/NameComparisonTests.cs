@@ -319,4 +319,17 @@ public class NameComparisonTests
     public void A_masked_name_writes_every_masking_character_as_one(string name, string expected) =>
         Assert.Equal(expected, CjkText.MaskedForm(name));
 
+    // Reading keys (identity-adjudication.md#retrieval-modes): at most 64 a name. 那, 哪 and 咯 have four readings each
+    // (4 × 4 × 4 = 64, all kept); with 呵 and 欸 (three each) instead of 咯, 那哪呵欸 has 4 × 4 × 3 × 3 = 144, the first 64 kept.
+    [Theory]
+    [InlineData("那哪咯", 64)]
+    [InlineData("那哪呵欸", 64)]
+    [InlineData("那哪呵", 48)]
+    public void A_chinese_name_keeps_at_most_64_reading_keys(string name, int keys)
+    {
+        Assert.Equal(64, Romanization.MaxReadingKeys);
+        var read = Romanization.ReadingKeys(name);
+        Assert.Equal((keys, keys), (read.Count, read.Distinct().Count()));
+    }
+
 }

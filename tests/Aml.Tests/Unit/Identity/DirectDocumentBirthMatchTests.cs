@@ -73,6 +73,10 @@ public class DirectDocumentBirthMatchTests
     // A suspect record: a sentinel date of death (UNPARSEABLE:dateOfDeath). The direct document match does not read it.
     [InlineData("a suspect Profile record", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier, null, Unique)]
     [InlineData("a suspect Profile record, names EXACT", IdentityDecision.Match, null, null, DirectDocumentMatch.Reason)]
+    // Any UNPARSEABLE Profile finding but an absent value's (a gender or document number identified as a non-value).
+    [InlineData("an unparseable Profile value", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier, null, Unique)]
+    // Marked not deceased beside a date of death: a source-quality concern that holds a person pair at REVIEW.
+    [InlineData("not deceased beside a date of death", IdentityDecision.Review, null, null, ReasonCodes.SourceQualityDowngrade)]
     // 3: the names relate.
     [InlineData("names in different scripts", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier, null, Unique)]
     [InlineData("no Profile name", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier, null, Unique)]
@@ -115,6 +119,8 @@ public class DirectDocumentBirthMatchTests
             "Profile birth date 11 years off on the same day" => (s, p with { DatesOfBirth = [new PartialDate(1969, 5, 20)] }),
             "1 January on both sides" => (s with { DateOfBirth = new PartialDate(1980, 1, 1) }, p with { DatesOfBirth = [new PartialDate(1980, 1, 1)] }),
             "a suspect Profile record" => (s, p with { DateOfDeath = new PartialDate(1900, 1, 1) }),
+            "an unparseable Profile value" => (s, p with { Findings = ["UNPARSEABLE:Address"] }),
+            "not deceased beside a date of death" => (s, p with { DateOfDeath = new PartialDate(2020, 1, 1), Deceased = false }),
             "a suspect Profile record, names EXACT" => (s, p with { Names = ["阮彥澄"], DateOfDeath = new PartialDate(1900, 1, 1) }),
             "a household card number" => (s with { Document = new Document("FAMILY_CARD", "F0938271", "TW") }, p with { Documents = [new Document("FAMILY_CARD", "F0938271", "TW")] }),
             "an unknown document type" => (s with { Document = Passport with { Type = "MEMBERSHIP_CARD" } }, p with { Documents = [Passport with { Type = "MEMBERSHIP_CARD" }] }),
@@ -158,6 +164,8 @@ public class DirectDocumentBirthMatchTests
         Assert.Contains("系統判定身分，由人員決定處置。", hit.Summary.Conclusion, StringComparison.Ordinal);
         Assert.Equal([new EvidenceLine(EvidenceGroup.Document, ComparisonStatus.Exact, Strength.Unique, null), new EvidenceLine(EvidenceGroup.DateOfBirth, ComparisonStatus.Exact, Strength.High, null)],
             CaseViews.Hit("C1", 1, hit).DecisiveEvidence);
+        // The DOCUMENT evidence's note is said in the conclusion only: a person's document row carries no note.
+        Assert.Null(Assert.Single(hit.Comparison, r => r.Field == "證件號碼／統編").Note);
     }
 
     // A customer holding only a company registration has no document of a person: the contrast assumes none agreeing.

@@ -35,12 +35,33 @@ public static partial class DocumentNumbers
         var key = string.Concat(value.Where(char.IsAsciiLetterOrDigit)).ToUpperInvariant();
         if (key.Length < MinComparableLength || key.Distinct().Count() == 1 || LetterMask().IsMatch(key) || IsPlaceholderNumber(key)) return null;
         if (canonicalType == NationalIdType && !HasTaiwanNationalIdCheckDigit(key)) return null;
+        // A registration "number" without a digit (UNREGISTERED, PENDING) is a status word, not a number.
+        if (canonicalType == RegistrationNumberType && !key.Any(char.IsAsciiDigit)) return null;
         return key;
     }
 
     internal static string? TypeKey(string? type) => SourceValues.NullIfPlaceholder(type)?.ToUpperInvariant();
 
     internal static bool IsEntityType(string? type) => TypeKey(type) is RegistrationNumberType or ImoNumberType;
+
+    // The labels a legal person's document is read as a registration number under (extraction-and-normalization.md#documents),
+    // compared with width folded, white space dropped and in any case. The briefing session's vocabulary, unconfirmed against
+    // the bank's and the list vendor's exports. Only a uniform-number label says the number is Taiwan's 統一編號 (稅號/統一編號
+    // is the customer's tax field); the generic ones compare but never conclude (identity-adjudication.md#direct-entity-identifier-match).
+    private static readonly HashSet<string> UniformNumberLabels = Labels("統一編號", "營利事業統一編號", "公司統一編號", "稅號/統一編號");
+    private static readonly HashSet<string> GenericRegistrationLabels = Labels("公司登記", "商業登記",
+        "Registration Number", "Company Registration", "Company Registration Number", "Company Identification Number");
+
+    private static HashSet<string> Labels(params string[] labels) => labels.Select(LabelKey).ToHashSet(StringComparer.Ordinal);
+
+    private static string LabelKey(string label) => TextSpacing.RemoveWhiteSpace(TextFolding.Nfkc(label)).ToUpperInvariant();
+
+    /// <summary>A label a legal person's document is read as a <c>REGISTRATION_NUMBER</c> under: a uniform-number label or a generic one.</summary>
+    public static bool IsRegistrationLabel(string? label) =>
+        label is not null && (UniformNumberLabels.Contains(LabelKey(label)) || GenericRegistrationLabels.Contains(LabelKey(label)));
+
+    /// <summary>A label naming Taiwan's uniform number (統一編號): only such a label lets a Taiwan registration number conclude.</summary>
+    public static bool IsUniformNumberLabel(string? label) => label is not null && UniformNumberLabels.Contains(LabelKey(label));
 
     internal const string PassportType = "PASSPORT";
     internal const string ResidentCertificateType = "TW_RESIDENT_CERTIFICATE";

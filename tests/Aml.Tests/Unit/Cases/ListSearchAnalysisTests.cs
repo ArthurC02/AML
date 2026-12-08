@@ -47,6 +47,17 @@ public class ListSearchAnalysisTests
         Assert.Equal(["DJ:101"], a.NotEvaluatedProfiles);
     }
 
+    // Exactly 100 candidates are all evaluated; the 101st is the first not evaluated.
+    [Theory]
+    [InlineData(100, 100, 0)]
+    [InlineData(101, 100, 1)]
+    public void The_limit_evaluates_the_first_100_candidates(int retrieved, int hits, int notEvaluated)
+    {
+        var ids = Enumerable.Range(1, retrieved).Select(i => $"{i:D3}").ToArray();
+        var a = CaseAnalyzer.Analyze(Input(ids, [], ids), asOf: new DateOnly(2026, 12, 2));
+        Assert.Equal((hits, notEvaluated), (a.Hits.Count, a.NotEvaluatedProfiles.Count));
+    }
+
     [Fact]
     public void A_case_without_a_list_search_lists_none()
     {

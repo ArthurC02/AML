@@ -57,7 +57,9 @@ public static class PageProblems
     public const string TooLarge = "TOO_LARGE";
     public const string TooManyRedirects = "TOO_MANY_REDIRECTS";
     public const string NoMainText = "NO_MAIN_TEXT";
+    public const string ParseOverBudget = "PARSE_OVER_BUDGET";
     public const string PdfRefused = "PDF_REFUSED";
+    public const string TextTooLong = "TEXT_TOO_LONG";
     public const string Unreachable = "UNREACHABLE";
 
     public static string HttpStatus(int status) => $"HTTP_STATUS:{status}";

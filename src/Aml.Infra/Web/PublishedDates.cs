@@ -29,9 +29,9 @@ public static partial class PublishedDates
     private const string RocEra = "民國";
 
     // The page is untrusted: a real date line, dateline or metadata value is short, so each is cut to this length before
-    // any match, and every match has a timeout whose expiry makes the date MISSING, never a failed page.
+    // any match. No pattern nests a repetition, so on input this short (64K for a JSON-LD block, whose pattern starts with
+    // a literal) a match is linear and needs no timeout: a timer would only make a loaded machine read a date as MISSING.
     private const int MaxLine = 200;
-    private const int MatchTimeoutMs = 200;
     // ponytail: a JSON-LD block is searched in its first 64K characters only; a datePublished past that is not read.
     private const int MaxJsonLd = 65536;
     // A label's element is its text node's parent, or that one's parent or grandparent (the label in its own cell); at most
@@ -49,29 +49,22 @@ public static partial class PublishedDates
 
     /// <summary>
     /// The dates the document's metadata states; read before boilerplate is removed (a &lt;time&gt; in the header). Null
-    /// (MISSING) when a value is present but does not parse (a foreign format, a year after this one) or a match timed out:
-    /// the text is then not asked instead.
+    /// (MISSING) when a value is present but does not parse (a foreign format, a year after this one): the text is then not
+    /// asked instead.
     /// </summary>
     public static List<PartialDate>? Metadata(IHtmlDocument doc)
     {
-        try
-        {
-            var values = new List<string?>();
-            foreach (var s in doc.QuerySelectorAll("script[type='application/ld+json']"))
-                values.AddRange(JsonLdPublished().Matches(Cut(s.TextContent, MaxJsonLd)).Select(m => m.Groups["d"].Value));
-            values.AddRange(MetaValues(doc, MetaNames));
-            foreach (var e in doc.QuerySelectorAll("[itemprop='datePublished']:not(meta)"))
-                values.Add(e.GetAttribute("datetime") ?? e.GetAttribute("content") ?? e.TextContent);
-            // A <time> written inside a sentence dates what the sentence tells, one in a list, sidebar, menu or footer
-            // another article's: neither is the page's.
-            foreach (var t in doc.QuerySelectorAll("time[datetime]:not([itemprop])"))
-                if (t.Closest("p,li,aside,nav,footer") is null) values.Add(t.GetAttribute("datetime"));
-            return Parsed(values);
-        }
-        catch (RegexMatchTimeoutException)
-        {
-            return null;
-        }
+        var values = new List<string?>();
+        foreach (var s in doc.QuerySelectorAll("script[type='application/ld+json']"))
+            values.AddRange(JsonLdPublished().Matches(Cut(s.TextContent, MaxJsonLd)).Select(m => m.Groups["d"].Value));
+        values.AddRange(MetaValues(doc, MetaNames));
+        foreach (var e in doc.QuerySelectorAll("[itemprop='datePublished']:not(meta)"))
+            values.Add(e.GetAttribute("datetime") ?? e.GetAttribute("content") ?? e.TextContent);
+        // A <time> written inside a sentence dates what the sentence tells, one in a list, sidebar, menu or footer
+        // another article's: neither is the page's.
+        foreach (var t in doc.QuerySelectorAll("time[datetime]:not([itemprop])"))
+            if (t.Closest("p,li,aside,nav,footer") is null) values.Add(t.GetAttribute("datetime"));
+        return Parsed(values);
     }
 
     /// <summary>The update dates the document's metadata states (article:modified_time, og:updated_time, dateModified); null as for <see cref="Metadata"/>.</summary>
@@ -94,32 +87,25 @@ public static partial class PublishedDates
     /// publication label ending one of the first five lines with its date (…Press Release發稿日期：115年9月29日,
     /// 發布日期：115-11-20, 新聞稿（115.9.10）); with <paramref name="update"/>, only an update label ending one of the first
     /// five lines (更新日期：115-11-20). A date in a sentence is the sentence's, not the page's, and is not read. A two-digit
-    /// year is read only after 民國. Null (MISSING) when a match timed out, when a date matched is not a valid day (115-02-30,
-    /// 115-00-10), or when one line holds both a publication and an update label (which date is which is not guessed).
+    /// year is read only after 民國. Null (MISSING) when a date matched is not a valid day (115-02-30, 115-00-10), or when
+    /// one line holds both a publication and an update label (which date is which is not guessed).
     /// </summary>
     public static List<PartialDate>? FromText(string text, bool update = false)
     {
-        try
+        var found = new List<PartialDate>();
+        var lines = text.Split('\n', FirstLabelLines + 1).Take(FirstLabelLines).Select(l => l.Trim()).ToList();
+        for (var i = 0; i < lines.Count; i++)
         {
-            var found = new List<PartialDate>();
-            var lines = text.Split('\n', FirstLabelLines + 1).Take(FirstLabelLines).Select(l => l.Trim()).ToList();
-            for (var i = 0; i < lines.Count; i++)
-            {
-                var line = CjkText.HalfWidth(Cut(lines[i], MaxLine));
-                if (PublishedLabel().IsMatch(line) && UpdateLabel().IsMatch(line)) return null;
-                // A label line is short: one cut from a longer paragraph is not one, as it could end on a date of the sentence.
-                var labelled = lines[i].Length > MaxLine ? Match.Empty : update ? UpdateLine().Match(line) : LabelledLine().Match(line);
-                var bare = i < FirstLines && !update ? new[] { DateLine().Match(line), Dateline().Match(line) } : [];
-                foreach (var m in bare.Append(labelled).Where(m => m.Success))
-                    if (Parse(m) is { } d) found.Add(d);
-                    else return null;
-            }
-            return found;
+            var line = CjkText.HalfWidth(Cut(lines[i], MaxLine));
+            if (PublishedLabel().IsMatch(line) && UpdateLabel().IsMatch(line)) return null;
+            // A label line is short: one cut from a longer paragraph is not one, as it could end on a date of the sentence.
+            var labelled = lines[i].Length > MaxLine ? Match.Empty : update ? UpdateLine().Match(line) : LabelledLine().Match(line);
+            var bare = i < FirstLines && !update ? new[] { DateLine().Match(line), Dateline().Match(line) } : [];
+            foreach (var m in bare.Append(labelled).Where(m => m.Success))
+                if (Parse(m) is { } d) found.Add(d);
+                else return null;
         }
-        catch (RegexMatchTimeoutException)
-        {
-            return null;
-        }
+        return found;
     }
 
     /// <summary>
@@ -129,42 +115,35 @@ public static partial class PublishedDates
     /// before boilerplate is removed. A label in a list, sidebar, menu, footer, template or noscript, or under an element whose
     /// class or id names boilerplate (related, comment, footer …), inside a link, or whose nearest block holding a heading holds
     /// only link headings (another article's card, whatever it is named), dates another article and is not read. Null (MISSING)
-    /// when a match timed out, a date matched is not a valid day, or one element holds both a publication and an update label.
+    /// when a date matched is not a valid day, or one element holds both a publication and an update label.
     /// </summary>
     public static List<PartialDate>? Labelled(IHtmlDocument doc, bool update = false)
     {
-        try
-        {
-            var found = new List<PartialDate>();
-            if (doc.Body is not { } body) return found;
-            var label = update ? UpdateLabel() : PublishedLabel();
-            var line = update ? UpdateLine() : LabelledLine();
-            var cards = HeadingHolders(body);
-            // The cheap test first, then the places that date another article; at most MaxLabels labels left are looked at.
-            var labels = body.GetDescendants().OfType<IText>()
-                .Where(t => label.IsMatch(Cut(t.Data, MaxLine)) && t.ParentElement is { } p
-                    && p.Closest("a,li,aside,nav,footer,script,style,template,noscript") is null && !InBoilerplate(p) && !InCard(p, cards))
-                .Take(MaxLabels).ToList();
-            foreach (var t in labels)
-                for (var (e, up) = (t.ParentElement, 0); e is not null && up < LabelLevels; (e, up) = (e.ParentElement, up + 1))
+        var found = new List<PartialDate>();
+        if (doc.Body is not { } body) return found;
+        var label = update ? UpdateLabel() : PublishedLabel();
+        var line = update ? UpdateLine() : LabelledLine();
+        var cards = HeadingHolders(body);
+        // The cheap test first, then the places that date another article; at most MaxLabels labels left are looked at.
+        var labels = body.GetDescendants().OfType<IText>()
+            .Where(t => label.IsMatch(Cut(t.Data, MaxLine)) && t.ParentElement is { } p
+                && p.Closest("a,li,aside,nav,footer,script,style,template,noscript") is null && !InBoilerplate(p) && !InCard(p, cards))
+            .Take(MaxLabels).ToList();
+        foreach (var t in labels)
+            for (var (e, up) = (t.ParentElement, 0); e is not null && up < LabelLevels; (e, up) = (e.ParentElement, up + 1))
+            {
+                if (ShortText(e) is not { } s) break;
+                var text = CjkText.HalfWidth(s);
+                if (PublishedLabel().IsMatch(text) && UpdateLabel().IsMatch(text)) return null;
+                var m = line.Match(text);
+                if (m.Success && m.Index == 0)
                 {
-                    if (ShortText(e) is not { } s) break;
-                    var text = CjkText.HalfWidth(s);
-                    if (PublishedLabel().IsMatch(text) && UpdateLabel().IsMatch(text)) return null;
-                    var m = line.Match(text);
-                    if (m.Success && m.Index == 0)
-                    {
-                        if (Parse(m) is not { } d) return null;
-                        found.Add(d);
-                        break;
-                    }
+                    if (Parse(m) is not { } d) return null;
+                    found.Add(d);
+                    break;
                 }
-            return found;
-        }
-        catch (RegexMatchTimeoutException)
-        {
-            return null;
-        }
+            }
+        return found;
     }
 
     private const int PlainHeading = 1, LinkHeading = 2;
@@ -247,15 +226,15 @@ public static partial class PublishedDates
     private const string Date = @"(?:(?<roc>民國)\s?(?<y>[0-9]{2,3})|(?<y>[0-9]{3,4}))\s?年\s?(?<m>[0-9]{1,2})\s?月\s?(?<d>[0-9]{1,2})\s?日"
         + @"|(?<y>[0-9]{4})[/.\-／－](?<m>[0-9]{1,2})[/.\-／－](?<d>[0-9]{1,2})";
 
-    [GeneratedRegex(@"""datePublished""\s*:\s*""(?<d>[^""]{1,100})""", RegexOptions.None, MatchTimeoutMs)]
+    [GeneratedRegex(@"""datePublished""\s*:\s*""(?<d>[^""]{1,100})""")]
     private static partial Regex JsonLdPublished();
 
     // [0-9], not \d: \d also takes digits of other scripts, which int.Parse refuses.
-    [GeneratedRegex(@"^(?:(?:發布|發佈|刊登|出刊)?(?:日期|時間)\s?[:：]\s?)?(?:" + Date + @")(?:\s*[0-9]{1,2}:[0-9]{2}(?::[0-9]{2})?)?$", RegexOptions.None, MatchTimeoutMs)]
+    [GeneratedRegex(@"^(?:(?:發布|發佈|刊登|出刊)?(?:日期|時間)\s?[:：]\s?)?(?:" + Date + @")(?:\s*[0-9]{1,2}:[0-9]{2}(?::[0-9]{2})?)?$")]
     private static partial Regex DateLine();
 
     // Bounded on both sides of the date, so a long line without a closing bracket cannot backtrack quadratically.
-    [GeneratedRegex(@"^[〔【\[][^〕】\]]{0,60}?(?:" + Date + @")[^〕】\]]{0,60}[〕】\]]", RegexOptions.None, MatchTimeoutMs)]
+    [GeneratedRegex(@"^[〔【\[][^〕】\]]{0,60}?(?:" + Date + @")[^〕】\]]{0,60}[〕】\]]")]
     private static partial Regex Dateline();
 
     // A label and its date ending the line. The label starts the line or follows a character that is not CJK (a PDF letterhead's
@@ -268,16 +247,15 @@ public static partial class PublishedDates
     private const string LabelledDate = @"(?:" + Date + @"|(?<y>[0-9]{3})[/.\-](?<m>[0-9]{1,2})[/.\-](?<d>[0-9]{1,2}))"
         + @"(?:\s?(?:上午|下午)?\s?[0-9]{1,2}:[0-9]{2}(?::[0-9]{2})?)?";
 
-    [GeneratedRegex(NotAfterCjk + @"(?:" + PublishedWord + @"\s?[:：]\s?(?:" + LabelledDate + @")|新\s?聞\s?稿\s?[（(](?:" + LabelledDate + @")[）)])$",
-        RegexOptions.None, MatchTimeoutMs)]
+    [GeneratedRegex(NotAfterCjk + @"(?:" + PublishedWord + @"\s?[:：]\s?(?:" + LabelledDate + @")|新\s?聞\s?稿\s?[（(](?:" + LabelledDate + @")[）)])$")]
     private static partial Regex LabelledLine();
 
-    [GeneratedRegex(NotAfterCjk + UpdateWord + @"\s?[:：]\s?(?:" + LabelledDate + @")$", RegexOptions.None, MatchTimeoutMs)]
+    [GeneratedRegex(NotAfterCjk + UpdateWord + @"\s?[:：]\s?(?:" + LabelledDate + @")$")]
     private static partial Regex UpdateLine();
 
-    [GeneratedRegex(PublishedWord, RegexOptions.None, MatchTimeoutMs)]
+    [GeneratedRegex(PublishedWord)]
     private static partial Regex PublishedLabel();
 
-    [GeneratedRegex(NotAfterCjk + UpdateWord + @"\s?[:：]", RegexOptions.None, MatchTimeoutMs)]
+    [GeneratedRegex(NotAfterCjk + UpdateWord + @"\s?[:：]")]
     private static partial Regex UpdateLabel();
 }

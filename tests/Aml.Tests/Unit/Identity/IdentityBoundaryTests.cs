@@ -101,13 +101,13 @@ public class IdentityBoundaryTests
     public void Only_a_listed_adult_title_makes_a_minor_role_impossible(string title, string? code) =>
         Assert.Equal(code, HardConflictGate.Check(Subject(), Profile() with { Roles = [new ProfileRole(title, "宏遠投資股份有限公司", D(1999, 6, 1))] }));
 
-    // Born 2004-05-20: 18 on 2022-06-01, when adulthood was 20; 19 on 2023-06-01, when it is 18.
-    [Theory]
-    [InlineData(2022, ReasonCodes.ImpossibleRoleAtReportedEvent)]
-    [InlineData(2023, null)]
-    public void Adulthood_is_20_before_2023_and_18_since(int year, string? code) =>
-        Assert.Equal(code, HardConflictGate.Check(Subject(D(2004, 5, 20)),
-            Profile() with { Roles = [new ProfileRole("董事", "宏遠投資股份有限公司", D(year, 6, 1))] }));
+    // The gate reads the one item it is given: an age 25 years from the customer's (45 on 2026-03-01) next to the name.
+    [Fact]
+    public void The_gate_reads_the_stated_age_of_the_item_it_is_given()
+    {
+        var item = new NewsItem("1", "DOC1", "標題", "某報", D(2026, 3, 1), "被告張文華（20歲）涉嫌詐欺。");
+        Assert.Equal(ReasonCodes.StatedDobConflict, HardConflictGate.Check(Subject(), Profile(), EvidenceBuilder.Build(Subject(), Profile(), item), item));
+    }
 
     [Fact]
     public void Documents_are_comparable_for_the_same_type_and_a_known_equal_country_and_imo_whatever_the_flag()
@@ -137,27 +137,6 @@ public class IdentityBoundaryTests
         var passport = IdentityDecisionPolicy.Decide(Subject() with { Document = new("TW_NATIONAL_ID", "A123456789") },
             Profile() with { Documents = [new("PASSPORT", "A123456789", "TW")] });
         Assert.Contains(ReasonCodes.NoBilateralDirectIdentifier, passport.ReasonCodes);
-    }
-
-    [Fact]
-    public void Entity_identifiers_agree_when_any_comparable_pair_has_the_same_number()
-    {
-        var vessel = Subject() with { PartyType = "Company", Document = new("IMO_NUMBER", "IMO9123456", "PA") };
-        var profile = Profile() with { RecordType = "Vessel" };
-        var agree = IdentityDecisionPolicy.Decide(vessel, profile with { Documents = [new("IMO_NUMBER", "IMO 9999999"), new("IMO_NUMBER", "IMO 9123456")] });
-        Assert.Equal((IdentityDecision.ProbableMatch, Exact), (agree.Decision, agree.Evidence[EvidenceGroup.EntityIdentifier].Status));
-
-        var other = IdentityDecisionPolicy.Decide(vessel, profile with { Documents = [new("REGISTRATION_NUMBER", "12345678", "TW")] });
-        Assert.Equal(Uncertain, other.Evidence[EvidenceGroup.EntityIdentifier].Status);
-        Assert.Equal(ProfileMissing, IdentityDecisionPolicy.Decide(vessel, profile).Evidence[EvidenceGroup.EntityIdentifier].Status);
-        Assert.Equal(SubjectMissing, IdentityDecisionPolicy.Decide(vessel with { Document = null }, profile with { Documents = [new("IMO_NUMBER", "IMO 9123456")] })
-            .Evidence[EvidenceGroup.EntityIdentifier].Status);
-
-        // A registration number without a jurisdiction on either side is not comparable, even with the same number.
-        var company = Subject() with { PartyType = "Company", Document = new("REGISTRATION_NUMBER", "12345678") };
-        var unknown = IdentityDecisionPolicy.Decide(company, Profile() with { RecordType = "Entity", Documents = [new("REGISTRATION_NUMBER", "12345678")] });
-        Assert.Equal(Uncertain, unknown.Evidence[EvidenceGroup.EntityIdentifier].Status);
-        Assert.Equal([ReasonCodes.NonPersonSubjectReview], unknown.ReasonCodes);
     }
 
     [Fact]
@@ -221,6 +200,10 @@ public class IdentityBoundaryTests
         Assert.Equal((Uncertain, (string?)null, "最早事件時最多 11 歲"), (e?.Status, e?.Detail, e?.Note));
         var adult = EvidenceBuilder.TemporalEvidence(Subject(D(2000, 1, 1)), Profile(), new NewsItem("1", "DOC1", "標題", "某報", D(2026, 3, 1), "x"));
         Assert.Equal((Exact, ReasonCodes.TemporallyPlausible, "最早事件時最多 26 歲"), (adult?.Status, adult?.Detail, adult?.Note));
+        // No item and no dated role: no event. The evidence of a pair with one item reads the item's date.
+        Assert.Null(EvidenceBuilder.TemporalEvidence(Subject(D(2000, 1, 1)), Profile(), (NewsItem?)null));
+        Assert.Equal(ReasonCodes.TemporallyPlausible,
+            EvidenceBuilder.Build(Subject(D(2000, 1, 1)), Profile(), new NewsItem("1", "DOC1", "標題", "某報", D(2026, 3, 1), "x"))[EvidenceGroup.TemporalRole].Detail);
     }
 
     [Fact]
@@ -267,6 +250,16 @@ public class IdentityBoundaryTests
     [InlineData(null, "2020", "2016", "2019", null, null, EvidenceDetails.SameOrganizationNoCommonPeriod, Direction.Neutral, Uncertain, Strength.None)]
     [InlineData("2020", "2018", "2016", "2021", null, null, EvidenceDetails.SameOrganizationNoCommonPeriod, Direction.Neutral, Uncertain, Strength.None)]
     [InlineData("2015", "2019", "2019", "2021", "2016", "2018", EvidenceDetails.SameOrganizationSamePeriod, Direction.Support, Exact, Strength.Medium)]
+    // A period that starts in May of the year it ends in is a period (its end is the latest day of that year), inside a whole year.
+    [InlineData("2018-05", "2018", "2018-01-01", "2018-12-31", null, null, EvidenceDetails.SameOrganizationSamePeriod, Direction.Support, Exact, Strength.Medium)]
+    [InlineData("2018-01-01", "2018-12-31", "2018-05", "2018", null, null, EvidenceDetails.SameOrganizationSamePeriod, Direction.Support, Exact, Strength.Medium)]
+    // A start year read as its last day ends after the other period: possible, not certain.
+    [InlineData("2018", "2020", "2016", "2018-06-30", null, null, EvidenceDetails.SameOrganizationPossiblePeriod, Direction.Neutral, Uncertain, Strength.None)]
+    // Periods that touch on one day, one end open: possible, at either end.
+    [InlineData("2015-01-01", "2018-03-01", "2018-03-01", null, null, null, EvidenceDetails.SameOrganizationPossiblePeriod, Direction.Neutral, Uncertain, Strength.None)]
+    [InlineData("2018-03-01", null, "2015-01-01", "2018-03-01", null, null, EvidenceDetails.SameOrganizationPossiblePeriod, Direction.Neutral, Uncertain, Strength.None)]
+    // An end year read to its last day reaches a later start in that year.
+    [InlineData("2015", "2018", "2018-06", null, null, null, EvidenceDetails.SameOrganizationPossiblePeriod, Direction.Neutral, Uncertain, Strength.None)]
     public void Employment_periods_support_only_when_every_date_reading_overlaps(
         string? subjectFrom, string? subjectTo, string? profileFrom, string? profileTo,
         string? secondProfileFrom, string? secondProfileTo, string detail,

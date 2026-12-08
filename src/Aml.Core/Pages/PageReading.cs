@@ -25,7 +25,8 @@ public sealed record PageRecord(
     IReadOnlyList<PageEvent>? OtherEvents = null,
     NewsModelReadout? Model = null,
     PartialDate? PublishedOn = null,
-    PublicationSource? PublishedOnSource = null);
+    PublicationSource? PublishedOnSource = null,
+    [property: System.ComponentModel.Description("網頁判斷（只顯示；受檢對象是法人時，所列公司成為候選人並依層級決定其條件）；此主機未設定判斷模型時省略")] PageJudgment? Judgment = null);
 
 /// <summary>
 /// Where a page's publication date was read: its structured metadata (JSON-LD, meta, &lt;time&gt;), a label, date line or dateline
@@ -38,8 +39,9 @@ public enum PublicationSource { Metadata, Text, Missing, UpdateDate }
 public sealed record PageFetch(string? FinalUrl, string? MediaType, string? ContentHash, string? Title, string? Text, string? Problem = null, bool Transient = false,
     PartialDate? PublishedOn = null, PublicationSource PublishedOnSource = PublicationSource.Missing, IReadOnlyList<DefendantRow>? TableRows = null);
 
-/// <summary>The persons a page names, the events no listed person is the actor of, and the news models' reading (null without them).</summary>
-public sealed record PageReading(IReadOnlyList<PagePerson> Persons, IReadOnlyList<PageEvent> OtherEvents, NewsModelReadout? Model);
+/// <summary>The persons a page names, the events no listed person is the actor of, the news models' reading (null without
+/// them) and the page judgment (null without a judge).</summary>
+public sealed record PageReading(IReadOnlyList<PagePerson> Persons, IReadOnlyList<PageEvent> OtherEvents, NewsModelReadout? Model, PageJudgment? Judgment = null);
 
 /// <summary>
 /// One person the page names, found by the rules of the news digest or by the news models (<see cref="ReadBy"/>);

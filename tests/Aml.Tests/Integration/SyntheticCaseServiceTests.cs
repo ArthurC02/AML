@@ -16,7 +16,7 @@ public sealed class SyntheticCaseServiceTests : ServiceTestBase
     {
         var ct = TestContext.Current.CancellationToken;
         var asOf = SyntheticAssumptions.Default.AsOf;
-        var service = new CaseService(_cases, new ManualTimeProvider(new DateTimeOffset(asOf.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero)), _lists, TxtCaseReader.ProfileExportText);
+        var service = new CaseService(_cases, new ManualTimeProvider(new DateTimeOffset(asOf.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero)), TestDates.Taipei, _lists, TxtCaseReader.ProfileExportText);
         var all = SyntheticCaseGenerator.Generate();
         var chosen = all.GroupBy(c => c.Candidates[0].Kind).SelectMany(g => g.Where(c => c.Html).Take(1).Append(g.First(c => !c.Html))).ToList();
         var measured = SyntheticMeasure.Run(chosen, asOf);

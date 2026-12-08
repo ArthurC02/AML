@@ -81,15 +81,29 @@ public sealed class JobStore(SqliteDatabase db) : IJobStore
         (await StatusesAsync("Batch.Release", new { jobId, leaseOwner, maxReleases, maxAttempts, now = FormatTime(now) }, ct).ConfigureAwait(false)) is [var status] ? status : null;
 
     public Task<bool> FailAsync(string jobId, string leaseOwner, bool deadLetter, string errorCode, DateTimeOffset nextAttemptAt, DateTimeOffset now, CancellationToken ct) =>
-        ChangesOneAsync("Batch.Fail", new
+        db.WriteAsync(async (c, tx) =>
         {
-            jobId,
-            leaseOwner,
-            errorCode,
-            status = Code(deadLetter ? JobStatus.DeadLetter : JobStatus.Pending),
-            nextAttemptAt = FormatTime(nextAttemptAt),
-            completedAt = deadLetter ? FormatTime(now) : null,
+            var changed = await c.ExecuteAsync(new CommandDefinition(db.Sql["Batch.Fail"], new
+            {
+                jobId,
+                leaseOwner,
+                errorCode,
+                status = Code(deadLetter ? JobStatus.DeadLetter : JobStatus.Pending),
+                nextAttemptAt = FormatTime(nextAttemptAt),
+                completedAt = deadLetter ? FormatTime(now) : null,
+            }, tx, cancellationToken: ct)).ConfigureAwait(false) == 1;
+            if (changed && deadLetter) await FailWorkOfDeadJobsAsync(c, tx, ct).ConfigureAwait(false);
+            return changed;
         }, ct);
+
+    // Every path that dead-letters a job (Fail at the last attempt or at once, ReclaimExpired, Release past the limit) calls
+    // this in its own transaction: the page of a dead FETCH_PAGE job is FAILED with the job's error code, never left PENDING
+    // (external-sources.md#received-url-source-2), and so is the search run of a dead SEARCH_WEB job (#grounding-search-source-3).
+    private async Task FailWorkOfDeadJobsAsync(SqliteConnection c, DbTransaction tx, CancellationToken ct)
+    {
+        await c.ExecuteAsync(new CommandDefinition(db.Sql["Batch.FailDeadLetteredPages"], null, tx, cancellationToken: ct)).ConfigureAwait(false);
+        await c.ExecuteAsync(new CommandDefinition(db.Sql["Batch.FailDeadLetteredSearches"], null, tx, cancellationToken: ct)).ConfigureAwait(false);
+    }
 
     public Task<bool> DeferAsync(string jobId, string leaseOwner, string errorCode, DateTimeOffset nextAttemptAt, CancellationToken ct) =>
         ChangesOneAsync("Batch.Defer", new { jobId, leaseOwner, errorCode, nextAttemptAt = FormatTime(nextAttemptAt) }, ct);
@@ -101,10 +115,15 @@ public sealed class JobStore(SqliteDatabase db) : IJobStore
         return (statuses.Count - deadLettered, deadLettered);
     }
 
-    // The new status of each job an UPDATE ... RETURNING status changed.
+    // The new status of each job an UPDATE ... RETURNING status changed; a job it dead-lettered fails its page in the same transaction.
     private Task<List<JobStatus>> StatusesAsync(string sql, object args, CancellationToken ct) =>
-        db.WriteAsync(async (c, tx) => (await c.QueryAsync<string>(new CommandDefinition(db.Sql[sql], args, tx, cancellationToken: ct)).ConfigureAwait(false))
-            .Select(ParseCode<JobStatus>).ToList(), ct);
+        db.WriteAsync(async (c, tx) =>
+        {
+            var statuses = (await c.QueryAsync<string>(new CommandDefinition(db.Sql[sql], args, tx, cancellationToken: ct)).ConfigureAwait(false))
+                .Select(ParseCode<JobStatus>).ToList();
+            if (statuses.Contains(JobStatus.DeadLetter)) await FailWorkOfDeadJobsAsync(c, tx, ct).ConfigureAwait(false);
+            return statuses;
+        }, ct);
 
     private async Task<bool> ChangesOneAsync(string sql, object args, CancellationToken ct) => await ExecuteAsync(sql, args, ct).ConfigureAwait(false) == 1;
 
@@ -135,5 +154,12 @@ public sealed class JobStore(SqliteDatabase db) : IJobStore
         return rows.ToDictionary(r => ParseCode<JobStatus>(r.Status), r => (int)r.Items);
     }
 
-    public Task<int> RerunAsync(string batchId, DateTimeOffset now, CancellationToken ct) => ExecuteAsync("Batch.Rerun", new { batchId, now = FormatTime(now) }, ct);
+    // In the same transaction, before the jobs leave DEAD_LETTER: each FAILED search run of a rerun SEARCH_WEB job goes back to
+    // WAITING (it had searched) or QUEUED, so GET never shows FAILED for a run being retried (#grounding-search-source-3).
+    public Task<int> RerunAsync(string batchId, DateTimeOffset now, CancellationToken ct) =>
+        db.WriteAsync(async (c, tx) =>
+        {
+            await c.ExecuteAsync(new CommandDefinition(db.Sql["Batch.RequeueRerunSearches"], new { batchId }, tx, cancellationToken: ct)).ConfigureAwait(false);
+            return await c.ExecuteAsync(new CommandDefinition(db.Sql["Batch.Rerun"], new { batchId, now = FormatTime(now) }, tx, cancellationToken: ct)).ConfigureAwait(false);
+        }, ct);
 }

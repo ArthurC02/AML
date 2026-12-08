@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using System.Text.RegularExpressions;
 using AngleSharp.Dom;
@@ -33,35 +34,50 @@ public static partial class HtmlExport
         Export(Parse((parser, ct) => parser.ParseDocumentAsync(html, ct)), kind);
 
     /// <summary>
-    /// Longest a page may take to parse. The HTML parser checks element scope against every open element, so markup
-    /// nested deeply, by any of the many ways HTML nests, parses in time quadratic in its depth (40,000 levels took 6 s, a
-    /// 5 MB page could take hours). The parse is cancelled, not the markup guessed at. A 5 MB table page parses in about
-    /// 1.3 s on one core; the budget leaves room for a slower machine, so a page accepted once is not refused when read again.
+    /// Most processor time a page's parse may take: the parsing thread's own time (<see cref="ThreadTime"/>), never the
+    /// elapsed time, so a busy machine does not refuse a page an idle one reads. The HTML parser checks element scope against
+    /// every open element, so markup nested deeply, by any of the many ways HTML nests, parses in time quadratic in its
+    /// depth (40,000 levels took 6 s, 200,000 minutes, a 5 MB page could take hours); neither the 10 MB body limit nor the
+    /// depth refused after the parse (<see cref="MaxDepth"/>) bounds that, and the parser counts no work it could be bounded
+    /// by. The parse is stopped, not the markup guessed at. A 5 MB table page parses in about 1.3 s of one core: the budget
+    /// is near four times that, for a slower processor, and far below the minutes of the nesting it stops.
     /// </summary>
     public static readonly TimeSpan ParseBudget = TimeSpan.FromSeconds(5);
 
-    // At most one parse per core: parses run side by side (a list import reads its Profiles in parallel, uploads arrive
-    // together) would otherwise share the cores and each overrun the budget. Waiting for a turn is not counted.
-    private static readonly SemaphoreSlim Parsers = new(Environment.ProcessorCount, Environment.ProcessorCount);
+    // How often, in elapsed time, the parse asks for its thread's processor time: often enough to stop within a fraction of
+    // the budget, rarely enough that the asking costs nothing next to the parse.
+    private static readonly TimeSpan CheckEvery = TimeSpan.FromMilliseconds(10);
 
     internal static IHtmlDocument Parse(Func<HtmlParser, CancellationToken, Task<IHtmlDocument>> parse)
     {
-        Parsers.Wait();
+        using var stop = new CancellationTokenSource();
+        // The parse runs on this thread and checks the token between tokens; nothing here waits on I/O. Should a part of it
+        // run on another thread, the time is counted per thread, from the first token seen there.
+        var (thread, mark, spent, asked) = (Environment.CurrentManagedThreadId, ThreadTime.Now, TimeSpan.Zero, Stopwatch.GetTimestamp());
+        var options = new HtmlParserOptions
+        {
+            OnToken = (_, _) =>
+            {
+                if (Stopwatch.GetElapsedTime(asked) < CheckEvery) return;
+                asked = Stopwatch.GetTimestamp();
+                var now = ThreadTime.Now;
+                if (Environment.CurrentManagedThreadId == thread) spent += now - mark;
+                (thread, mark) = (Environment.CurrentManagedThreadId, now);
+                if (spent > ParseBudget) stop.Cancel();
+            },
+        };
         try
         {
-            using var budget = new CancellationTokenSource(ParseBudget);
-            // The parse runs on this thread and checks the token between tokens; nothing here waits on I/O.
-            return parse(new HtmlParser(), budget.Token).GetAwaiter().GetResult();
+            return parse(new HtmlParser(options), stop.Token).GetAwaiter().GetResult();
         }
-        catch (OperationCanceledException e) when (e.CancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (stop.IsCancellationRequested)
         {
-            throw new FormatException($"The page did not parse within {ParseBudget.TotalSeconds:0} s.");
-        }
-        finally
-        {
-            Parsers.Release();
+            throw new ParseBudgetException();
         }
     }
+
+    /// <summary>A page whose parse took more than <see cref="ParseBudget"/> of processor time: refused for its markup, not for a lack of text.</summary>
+    public sealed class ParseBudgetException() : FormatException($"The page did not parse within {ParseBudget.TotalSeconds:0} s of processor time.");
 
     /// <summary>Deepest element nesting read. A real export page nests a few dozen levels; reading recurses per level, and a
     /// stack overflow cannot be caught, so a deeper page is refused before it is read.</summary>

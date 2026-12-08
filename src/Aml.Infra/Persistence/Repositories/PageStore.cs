@@ -30,7 +30,7 @@ public sealed class PageStore(SqliteDatabase db) : IPageStore
         return new PageRecord(row.PageId, row.CanonicalUrl, EnumCodes.ParseCode<PageStatus>(row.Status), ParseTime(row.RequestedAt), row.JobId, row.BatchId,
             row.Problem, row.FinalUrl, row.MediaType, row.Title, row.FetchedAt is null ? null : ParseTime(row.FetchedAt), row.ContentHash, row.MainText,
             reading?.Persons, reading?.OtherEvents, reading?.Model, PartialDate.Parse(row.PublishedOn),
-            row.PublishedOnSource is null ? null : EnumCodes.ParseCode<PublicationSource>(row.PublishedOnSource));
+            row.PublishedOnSource is null ? null : EnumCodes.ParseCode<PublicationSource>(row.PublishedOnSource), reading?.Judgment);
     }
 
     // Transactional outbox, as a Profile capture: the page's state and its job commit together, or neither does.
@@ -61,6 +61,6 @@ public sealed class PageStore(SqliteDatabase db) : IPageStore
             mainText = page.Text,
             publishedOn = page.PublishedOn?.ToString(),
             publishedOnSource = page.PublishedOnSource is { } source ? EnumCodes.Code(source) : null,
-            readingJson = page.Persons is null ? null : JsonSerializer.Serialize(new PageReading(page.Persons, page.OtherEvents ?? [], page.Model), CaseJson.Options),
+            readingJson = page.Persons is null ? null : JsonSerializer.Serialize(new PageReading(page.Persons, page.OtherEvents ?? [], page.Model, page.Judgment), CaseJson.Options),
         }, tx, cancellationToken: ct)).ConfigureAwait(false) == 1, ct);
 }

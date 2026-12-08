@@ -43,6 +43,29 @@ Run either Case command with `cases=1000 profiles=5000` for a small repeatable s
 
 For the synthetic population, `seed=N` changes the draw, `density=crowded` increases namesake density and `table=<path>` supplies country-table overrides. `caseWorld=corrected` is optional. `parameters=<path>` supplies screening and generator settings, including the candidate cap. `dependence=N` changes the name-frequency estimate in the population audit. The generator defaults are in [case-parameters.json](case-parameters.json) and [world-table.json](world-table.json). For an official roster, use `source=ofac` or `source=tw-cec` with `targets=N` and optionally `work=<directory>`. A repeat comparison requires the same published snapshot. Earlier experiments and their reports are available at Git revision `8285036`.
 
+## Measure legal-person identity decisions
+
+From the repository root, run:
+
+```sh
+dotnet run -c Release --project tools/Aml.MatchEval -- entity-match
+```
+
+The default run evaluates 1,000 invented legal-person pairs with seed 42. Each kind reports its pair count, all four identity outcomes, wrong MATCH (different entities) and wrong NO_MATCH (the same entity). The headline decided rate counts MATCH plus NO_MATCH over all generated pairs. The wrong-conclusion count sums both error directions. A fixed seed and table reproduce the same counts.
+
+Use `pairs=N`, `seed=N`, or `table=<path>` to change the run. The `entity` section of [world-table.json](world-table.json) sets the relative weights.
+
+| Kind | Default weight | Pair |
+|---|---:|---|
+| same-valid | 50 | Same entity, matching valid Taiwan registration numbers |
+| missing | 15 | Same entity, registration missing from the Profile |
+| formatted | 5 | Same entity, number formatted differently on one side |
+| renamed | 5 | Same entity, changed company name |
+| different | 10 | Different entities with similar names and distinct valid numbers |
+| branch | 5 | A branch with its own valid number |
+| two-numbers | 5 | One of two Profile numbers agrees; half of these pairs represent different entities |
+| edge | 5 | Invalid check digit, foreign customer, vessel record, or a number field containing only text |
+
 ## Sweep match-weight thresholds
 
 ```powershell

@@ -85,10 +85,10 @@ public static partial class HardConflictGate
         || p.DatesOfBirth.Any(d => d.MaxAgeAt(from) < MinimumRoleAge);
 
     /// <summary>
-    /// The first rule that fires: death before birth, impossible age, the DOB conflict, impossible role, and the values the
-    /// items of <paramref name="news"/> state next to the name (their stated readings), as compared in <paramref name="evidence"/> (<see cref="StatedConflict"/>);
-    /// then opposite genders (<see cref="GenderConflict"/>) and materially different national IDs.
-    /// The last two rules do not need a customer DOB.
+    /// The first rule that fires: death before birth, impossible age, the DOB conflict, the values the items of
+    /// <paramref name="news"/> state next to the name (their stated readings), as compared in <paramref name="evidence"/> (<see cref="StatedConflict"/>),
+    /// opposite genders (<see cref="GenderConflict"/>), materially different national IDs; then the pending impossible role,
+    /// so a pending rule never hides a validated one. Opposite genders and the national IDs do not need a customer DOB.
     /// </summary>
     internal static string? Check(ScreenedSubject s, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence>? evidence = null, NewsItem? news = null) =>
         Check(s, p, evidence, news is null ? [] : [news]);
@@ -111,15 +111,15 @@ public static partial class HardConflictGate
             return ReasonCodes.DeathBeforeCustomerBirth;
         var role = RoleConflict(dob, p);
         if (role == ReasonCodes.ImpossibleAgeAtReportedEvent) return role;
+        // The pending impossible role comes after every validated rule: it never hides one (the briefing session's ruling, 2026-12-08).
         return EvidenceBuilder.DateOfBirthEvidence(s, p) is { Direction: Direction.Conflict, Detail: { } dobConflict } ? dobConflict
-            : role ?? StatedConflict(s, dob, p, evidence, news, texts, asOf) ?? GenderConflict(s, p)
-            ?? idConflict;
+            : StatedConflict(s, dob, p, evidence, news, texts, asOf) ?? GenderConflict(s, p) ?? idConflict ?? role;
     }
 
     /// <summary>
     /// GENDER_CONFLICT (user, 2026-11-28): the customer's gender and the Profile's own gender field differ on a Person record.
     /// Missing on either side is no conflict; a gender stated next to the name in attached news or on a page never concludes
-    /// (STATED_GENDER blocks rows 3 and 4 only). Checked after date and role rules, before the national-ID rule.
+    /// (STATED_GENDER blocks rows 3 and 4 only). Checked after the date rules, before the national-ID rule and the pending impossible role.
     /// </summary>
     private static string? GenderConflict(ScreenedSubject s, SourceProfile p) =>
         SourceValues.ComparedGender(s.Gender) is { } g && SourceValues.ComparedGender(p.Gender) is { } h
@@ -127,13 +127,38 @@ public static partial class HardConflictGate
 
     /// <summary>
     /// The Profile notes' time line (<see cref="NotesEvents"/>) read once for a pair where a notes rule can use it: the
-    /// customer has a DOB, the Profile none of its own, notes and a Latin name form; else null.
+    /// customer has a DOB, the Profile none of its own, notes and a Latin name form; else null. Notes such a pair's rules
+    /// read that could not be read (<see cref="NotesEvents.Read"/> null: over <see cref="ProfileNotes.MaxCharacters"/>) are
+    /// also null, and add <see cref="Findings.NotesUnparseable"/> to <paramref name="findings"/>: what they say is unknown, so
+    /// the automatic MATCH paths that read them are blocked (<see cref="DirectDocumentMatch.StrongCounterEvidence"/>).
     /// </summary>
-    internal static NotesEvents.Reading? ReadNotes(ScreenedSubject s, SourceProfile p, DateOnly? asOf = null)
+    internal static NotesEvents.Reading? ReadNotes(ScreenedSubject s, SourceProfile p, DateOnly? asOf = null, List<string>? findings = null)
     {
-        if (s.DateOfBirth is null || p.DatesOfBirth.Count > 0 || p.Notes is not { } notes) return null;
-        var latin = p.Names.Where(n => n.Any(char.IsAsciiLetter)).ToList();
-        return latin.Count == 0 ? null : NotesEvents.Read(notes, latin, asOf);
+        if (!NotesRead(s, p)) return null;
+        var reading = NotesEvents.Read(p.Notes!, LatinNames(p), asOf);
+        if (reading is null) findings?.Add(Findings.NotesUnparseable);
+        return reading;
+    }
+
+    // The pair's rules read the Profile notes: the customer has a DOB, the Profile none of its own, notes and a Latin name form.
+    private static bool NotesRead(ScreenedSubject s, SourceProfile p) =>
+        s.DateOfBirth is not null && p.DatesOfBirth.Count == 0 && p.Notes is not null && LatinNames(p).Count > 0;
+
+    private static List<string> LatinNames(SourceProfile p) => [.. p.Names.Where(n => n.Any(char.IsAsciiLetter))];
+
+    /// <summary>
+    /// What of the notes the pair's rules read could not be read (fail closed): UNPARSEABLE:ProfileNotes when the reading
+    /// failed (<see cref="ReadNotes"/> wrote it to <paramref name="findings"/>), FIELD_TRUNCATED:ProfileNotes when the reader
+    /// cut the notes at its limit; none when the rules do not read the notes. Each blocks the automatic MATCH paths
+    /// (<see cref="DirectDocumentMatch.StrongCounterEvidence"/>): the unread part may state a far birth date.
+    /// </summary>
+    internal static List<string> NotesGaps(ScreenedSubject s, SourceProfile p, IReadOnlyCollection<string>? findings)
+    {
+        var gaps = new List<string>();
+        if (!NotesRead(s, p)) return gaps;
+        if (findings?.Contains(Findings.NotesUnparseable) == true) gaps.Add(Findings.NotesUnparseable);
+        if (p.Findings.Contains(Findings.NotesTruncated)) gaps.Add(Findings.NotesTruncated);
+        return gaps;
     }
 
     /// <summary>
@@ -144,8 +169,8 @@ public static partial class HardConflictGate
     /// birth date any birth sentence of the notes holds, whatever its subject, is more than
     /// <see cref="EvidenceBuilder.DobToleranceYears"/> years from the customer's (a year by every day it can stand for); and no
     /// four-digit number anywhere in the notes is within that many years of the customer's birth year (a near date written
-    /// without a birth word: b. 1980, 1980–). One near value anywhere keeps the pair open: it may be the person's. Silent on
-    /// a pattern timeout. The code concludes nothing (withdrawn 2026-12-04): it is a review note on the DATE_OF_BIRTH
+    /// without a birth word: b. 1980, 1980–). One near value anywhere keeps the pair open: it may be the person's. Notes not
+    /// read (over <see cref="ProfileNotes.MaxCharacters"/>) give no code here; <see cref="NotesGaps"/> blocks the MATCH instead. The code concludes nothing (withdrawn 2026-12-04): it is a review note on the DATE_OF_BIRTH
     /// evidence and a reason code, and the direct matches read it as counter-evidence that blocks them.
     /// </summary>
     /// <param name="texts">The pair's notes and news, read once (<see cref="PairTexts"/>).</param>
@@ -153,6 +178,7 @@ public static partial class HardConflictGate
     internal static NotesEvents.Event? StatedBirthInNotes(ScreenedSubject s, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence> evidence,
         IReadOnlyList<NewsItem> news, PairTexts texts, DateOnly? asOf) =>
         // A pair a gate rule speaks on (validated or pending) carries that rule's code alone.
+        // Second guard: today redundant, as Decide already writes the code on the DATE_OF_BIRTH evidence that DirectDocumentMatch.Against reads.
         NotesBirthFacts(s, p, evidence, texts) is { } born && Check(s, p, evidence, news, texts, CompareNationalIds(s, p), asOf) is null ? born : null;
 
     /// <summary>The facts of <see cref="StatedBirthInNotes"/> but the gate's own check, for a caller that has run the gate and found no rule.</summary>
@@ -166,6 +192,7 @@ public static partial class HardConflictGate
         if (texts.Notes is not { PersonBirths.Count: > 0, StatesAge: false } r
             || r.Years.Any(y => Math.Abs(y - dob.Year) <= EvidenceBuilder.DobToleranceYears)) return null;
         bool Far(PartialDate d) => dob.IsMoreThanYearsApart(d, EvidenceBuilder.DobToleranceYears);
+        // Second guard: today redundant, as the near-year check on r.Years above already returns null for a near date.
         return r.BirthDates.All(Far) && r.PersonBirths.All(b => Far(b.On)) ? r.PersonBirths[0] : null;
     }
 

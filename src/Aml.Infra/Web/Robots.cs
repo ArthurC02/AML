@@ -45,7 +45,8 @@ public sealed partial class Robots
         var groups = new List<Group>();
         Group? current = null;
         var lastWasAgent = false;
-        foreach (var raw in text.Split('\n').Take(10_000))
+        // A byte order mark before the first line is not part of it (RFC 9309 §2.2: UTF-8).
+        foreach (var raw in text.TrimStart((char)0xFEFF).Split('\n').Take(10_000))
         {
             var line = raw.Split('#')[0].Trim();
             var colon = line.IndexOf(':', StringComparison.Ordinal);

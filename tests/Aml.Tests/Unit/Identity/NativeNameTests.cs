@@ -113,6 +113,9 @@ public class NativeNameTests
         const string Note = "羅馬拼音姓名相同，但中文姓名不同：客戶姓名「張文華」、名單 DJ:1 姓名「章文華」；同音不同字可能是另一人，未自動判定，請覆核";
         Assert.Equal((Direction.Prerequisite, ComparisonStatus.Exact, ReasonCodes.NativeNameConflict, Note), (name.Direction, name.Status, name.Detail, name.Note));
         Assert.DoesNotContain(ReasonCodes.NativeNameConflict, HardConflictGate.ValidatedReasonCodes);
+        // Romanised names that agree only as a variant keep that detail before the code.
+        var variant = IdentityDecisionPolicy.Decide(s, Profile(["Zhang Wenhua", "章文華"])).Evidence[EvidenceGroup.Name];
+        Assert.Equal((ComparisonStatus.Partial, $"{Findings.RomanizationVariant}；{ReasonCodes.NativeNameConflict}"), (variant.Status, variant.Detail));
 
         var input = new CaseInput(s, [new CandidateRow(Roman, "1", null, false)], new Dictionary<string, SourceProfile> { ["1"] = p },
             new Dictionary<string, IReadOnlyList<NewsItem>>(), []);

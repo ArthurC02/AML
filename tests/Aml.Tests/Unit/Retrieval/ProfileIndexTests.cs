@@ -52,13 +52,13 @@ public class ProfileIndexTests
             Profile("B", ["Wang Chien-Hung"], null, docs: [Id], links: [new ProfileRelationship("C", "王建宏", "Same As")]),
             Profile("C", ["王建紅"], Gender.Female),
         ]);
-        var group = Assert.Single(result.Groups);
-        Assert.Equal(["DJ:A", "DJ:B"], group.ProfileKeys); // C stays out: A and C have opposite genders
-        var edge = Assert.Single(group.Edges);
-        Assert.Equal(new MergeEdge("DJ:A", "DJ:B", ProfileMerge.SharedDocument, "TW_NATIONAL_ID|TW|A123456789"), edge);
-        var refused = Assert.Single(result.Rejected);
-        Assert.Equal(("DJ:B", "DJ:C", ProfileMerge.SourceLink), (refused.A, refused.B, refused.Basis));
-        Assert.Equal($"{ReasonCodes.GenderConflict}(DJ:A,DJ:C)", refused.Conflict);
+        // A and C have opposite genders: neither merges, so B, the bridge, stays alone too, whatever the order.
+        Assert.Empty(result.Groups);
+        Assert.Equal(
+            [
+                new MergeEdge("DJ:A", "DJ:B", ProfileMerge.SharedDocument, "TW_NATIONAL_ID|TW|A123456789", $"{ReasonCodes.GenderConflict}(DJ:A,DJ:C)"),
+                new MergeEdge("DJ:B", "DJ:C", ProfileMerge.SourceLink, null, $"{ReasonCodes.GenderConflict}(DJ:A,DJ:C)"),
+            ], result.Rejected);
     }
 
     [Fact]
@@ -74,15 +74,15 @@ public class ProfileIndexTests
     }
 
     [Fact]
-    public void A_group_over_ten_members_is_flagged_and_self_links_record_no_basis()
+    public void A_group_over_ten_members_merges_nothing_and_self_links_record_no_basis()
     {
         Assert.Empty(ProfileMerge.Group([Profile("1", ["甲"], links: [new ProfileRelationship("1", "甲", "Same As")])]));
 
         var ten = Assert.Single(ProfileMerge.Group(Enumerable.Range(1, 10).Select(i => Profile($"{i:D2}", ["甲"], docs: [Id]))));
-        Assert.Empty(ten.Findings);
         Assert.Equal(9, ten.Edges.Count); // one per merge, none for a Profile with itself
-        var eleven = Assert.Single(ProfileMerge.Group(Enumerable.Range(1, 11).Select(i => Profile($"{i:D2}", ["甲"], docs: [Id]))));
-        Assert.Equal([ProfileMerge.OversizedGroup], eleven.Findings);
+        var eleven = ProfileMerge.Resolve(Enumerable.Range(1, 11).Select(i => Profile($"{i:D2}", ["甲"], docs: [Id])));
+        Assert.Empty(eleven.Groups);
+        Assert.Equal(Enumerable.Repeat(ProfileMerge.OversizedGroup, 10), eleven.Rejected.Select(e => e.Conflict));
     }
 
     // The merge key is the direct document match's comparison (identity-adjudication.md#profile-level-deduplication).
@@ -97,11 +97,10 @@ public class ProfileIndexTests
 
     [Theory]
     [MemberData(nameof(MergeKeys))]
-    public void Profiles_merge_on_a_document_exactly_when_the_direct_document_match_compares_them_equal(string kind, Document a, Document b, string? key)
+    public void Profiles_merge_on_a_document_exactly_when_the_direct_document_match_compares_them_equal(string _, Document a, Document b, string? key)
     {
         var groups = ProfileMerge.Resolve([Profile("1", ["甲"], docs: [a]), Profile("2", ["乙"], docs: [b])]).Groups;
         Assert.Equal(key, groups.SingleOrDefault()?.Edges.Single().DocumentKey);
-        Assert.False(string.IsNullOrEmpty(kind));
     }
 
     // ---- tiers and fusion ----
@@ -430,6 +429,18 @@ public class ProfileIndexTests
         Assert.Equal(("DJ:9", ProfileIndex.Document), (hit.ProfileKey, hit.Route));
     }
 
+    // The subject's search keys (identity-adjudication.md#the-list-search-of-a-case): its document, and only for a legal
+    // person its tax field as a TW REGISTRATION_NUMBER.
+    [Theory]
+    [InlineData("個人", "PASSPORT:P12345678:TW")]
+    [InlineData("公司", "PASSPORT:P12345678:TW;REGISTRATION_NUMBER:24536817:TW")]
+    public void The_subject_is_searched_by_its_document_and_a_legal_persons_tax_registration(string partyType, string documents)
+    {
+        var s = new ScreenedSubject(SubjectRole.Customer, null, ["福爾摩沙貿易"], null, null, [], Passport, null,
+            new FieldValue("24536817", ValueState.Present), null, [], [], PartyType: partyType);
+        Assert.Equal(documents, string.Join(";", Aml.Core.Identity.IdentityDecisionPolicy.SearchDocuments(s).Select(d => $"{d.Type}:{d.Number}:{d.Country}")));
+    }
+
     // ---- document route ----
 
     private static readonly Document Passport = new("PASSPORT", "P12345678", "TW");
@@ -566,11 +577,8 @@ public class ProfileIndexTests
             if (rank == 0) misses.Add($"{kind}: {query} → {target}");
             else if (rank > worstRank) ranked.Add($"{kind}: {query} → {target} at rank {rank}, expected {worstRank} or better");
         }
-        var recall = index.RecallAtK([.. Labelled.Select(r => (r.Data.Item2, ProfileKeys.IdOf(r.Data.Item3)))], 10);
-        TestContext.Current.TestOutputHelper?.WriteLine($"Recall@10 = {recall:F3} over {Labelled.Count} labelled queries");
         foreach (var m in misses) TestContext.Current.TestOutputHelper?.WriteLine("miss " + m);
-        Assert.Empty(misses);
-        Assert.Equal(1.0, recall);
+        Assert.Empty(misses); // every target in the top 10: recall@10 is one
         Assert.Empty(ranked);
     }
 

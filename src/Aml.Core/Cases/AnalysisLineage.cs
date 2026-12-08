@@ -45,7 +45,7 @@ public sealed record AnalysisLineage(
     [property: Description("代碼字典版本")] string CodeCatalogVersion,
     [property: Description("儲存格式（JSON Schema）版本")] int SchemaVersion,
     [property: Description("應用程式版本（組件 informational version）")] string AppVersion,
-    [property: Description("分析基準日（UTC 日期）：PEP 職務是否都已結束以此日判斷")] DateOnly AsOf,
+    [property: Description("分析基準日（銀行時區 Analysis:TimeZone 的當地日期，預設 Asia/Taipei）：PEP 職務是否都已結束、日期是否晚於分析日以此日判斷")] DateOnly AsOf,
     [property: Description("讀了附加新聞的新聞模型版本；未設定模型或沒有命中附有新聞時為 null")] string? NewsModelVersion = null,
     [property: Description("分析所用的收到網頁與其內文版本；網頁固定在案件輸入檔中，重新分析讀同一版本；沒有網頁時省略")] IReadOnlyList<PageUse>? Pages = null,
     [property: Description("姓名與出生日期直接相符所用的各國姓名統計與當時生效的設定值；此欄位加入前的 revision 為 null")] IReadOnlyList<NameFrequencyUse>? NameFrequency = null,

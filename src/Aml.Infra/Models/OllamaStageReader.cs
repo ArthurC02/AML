@@ -129,13 +129,13 @@ public sealed class OllamaStageReader(HttpClient http, string model) : IStageRea
         return ChatBody(model, prompt, Schema());
     }
 
-    internal static JsonObject ChatBody(string model, string prompt, JsonObject schema) => new()
+    internal static JsonObject ChatBody(string model, string prompt, JsonObject schema, int contextTokens = 24576, int answerTokens = 4096) => new()
     {
         ["model"] = model,
         ["messages"] = new JsonArray(new JsonObject { ["role"] = "user", ["content"] = prompt }),
         ["stream"] = false,
         ["format"] = schema,
-        ["options"] = new JsonObject { ["temperature"] = 0, ["seed"] = 1, ["num_ctx"] = 24576, ["num_predict"] = 4096 },
+        ["options"] = new JsonObject { ["temperature"] = 0, ["seed"] = 1, ["num_ctx"] = contextTokens, ["num_predict"] = answerTokens },
         ["think"] = false,
     };
 

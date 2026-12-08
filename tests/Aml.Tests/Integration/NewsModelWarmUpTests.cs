@@ -16,7 +16,9 @@ namespace Aml.Tests.Integration;
 /// </summary>
 public sealed class NewsModelWarmUpTests : ServiceTestBase
 {
-    private static readonly TimeSpan Bound = TimeSpan.FromSeconds(10);
+    // Only ends a hang: the order of events is set by the tests' gates. Long, as the warm-up is a task on the thread pool,
+    // which a loaded machine can leave unstarted for seconds.
+    private static readonly TimeSpan Bound = TimeSpan.FromMinutes(1);
 
     // GC-02 with one more sentence naming an invented defendant, whom the fake tagger tags as a suspect.
     private static CaseInput Input()
@@ -77,7 +79,7 @@ public sealed class NewsModelWarmUpTests : ServiceTestBase
     }
 
     private CaseService Service(INewsModel model, BudgetedStageReader llm) =>
-        new(_cases, new ManualTimeProvider(T0), newsModel: model, stageReaders: [new Classifier(), llm]);
+        new(_cases, new ManualTimeProvider(T0), TestDates.Taipei, newsModel: model, stageReaders: [new Classifier(), llm]);
 
     private async Task<(string Result, string Explanation, string? Version)> Stored(CaseService service, string key, CancellationToken ct)
     {

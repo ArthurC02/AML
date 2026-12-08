@@ -72,6 +72,47 @@ public sealed class RevisionTests : ServiceTestBase
         Assert.Equal("first", (await _cases.LatestInputAsync(c.CaseId, ct))!["a"]);
     }
 
+    // CaseService takes a revision number at most MaxRevisionAttempts (3) times: two numbers taken by other analyses and the
+    // third free is written as revision 3; three taken fail the analysis, and nothing of it is stored.
+    [Theory]
+    [InlineData(2, 3)]
+    [InlineData(3, null)]
+    public async Task An_analysis_retries_a_taken_revision_number_up_to_the_limit(int taken, int? written)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var files = CaseFiles();
+        var c = await _cases.CreateAsync(new CaseRecord($"case-taken-{taken}", "s", $"e-{taken}", CaseStatus.Open, 0, null, T0, T0), ct);
+        var service = new Aml.Services.CaseService(new TakenFirst(_cases, taken), TimeProvider.System, TestDates.Taipei);
+
+        var analysis = service.ReanalyzeAsync(c.CaseId, TxtCaseReader.ReadFiles(files), ct, files);
+
+        if (written is { } revision) Assert.Equal(revision, (await analysis)!.CurrentRevision);
+        else Assert.Equal($"Case {c.CaseId}: revision {taken} was taken by another analysis {taken} times", (await Assert.ThrowsAsync<InvalidOperationException>(() => analysis)).Message);
+        Assert.Equal((written ?? taken, written is null ? 0 : 1),
+            ((await _cases.GetAsync(c.CaseId, ct))!.CurrentRevision, (await _cases.RevisionsAsync(c.CaseId, ct)).Count(r => r.CaseResult != Aml.Core.Assessment.ScreeningAssessment.NotEvaluated)));
+    }
+
+    /// <summary>The Case store with another analysis writing the revision number each of the first <paramref name="times"/> writes takes.</summary>
+    private sealed class TakenFirst(Aml.Core.Ports.ICaseStore inner, int times) : Aml.Core.Ports.ICaseStore
+    {
+        private int _taken;
+
+        public async Task<bool> AcceptAnalysisAsync(AnalysisRecord analysis, CaseStatus status, IReadOnlyDictionary<string, string>? files, CancellationToken ct)
+        {
+            if (_taken++ < times) Assert.True(await inner.AcceptAnalysisAsync(Partial(analysis.CaseId, analysis.Revision), status, new Dictionary<string, string> { ["a"] = "other" }, ct));
+            return await inner.AcceptAnalysisAsync(analysis, status, files, ct);
+        }
+
+        public Task<CaseRecord> CreateAsync(CaseRecord record, CancellationToken ct) => inner.CreateAsync(record, ct);
+        public Task<CaseRecord?> GetAsync(string caseId, CancellationToken ct) => inner.GetAsync(caseId, ct);
+        public Task<AnalysisRecord?> GetAnalysisAsync(string caseId, int revision, CancellationToken ct) => inner.GetAnalysisAsync(caseId, revision, ct);
+        public Task<IReadOnlyList<RevisionLine>> RevisionsAsync(string caseId, CancellationToken ct) => inner.RevisionsAsync(caseId, ct);
+        public Task<IReadOnlyList<CaseRecord>> SearchAsync(string? subjectRef, string? triggerEventId, (DateTimeOffset At, string Id)? after, int limit, CancellationToken ct) =>
+            inner.SearchAsync(subjectRef, triggerEventId, after, limit, ct);
+        public Task<IReadOnlyDictionary<string, string>?> LatestInputAsync(string caseId, CancellationToken ct) => inner.LatestInputAsync(caseId, ct);
+        public Task<IReadOnlyList<(string CaseId, IReadOnlyDictionary<string, string> Files)>> LatestInputsAsync(CancellationToken ct) => inner.LatestInputsAsync(ct);
+    }
+
     [Fact]
     public async Task A_failed_input_write_leaves_no_revision()
     {

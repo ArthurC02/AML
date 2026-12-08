@@ -156,6 +156,18 @@ public class NotesAgeTests
 
         var before = IdentityDecisionPolicy.Decide(Customer(), Profile("Chang Wen-hua defrauded investors between 1996 and 1999."), []);
         Assert.Equal("名單附註（名單資料_1.txt:20 Profile 第 1 句）記載名單人物「defrauded」於 1996，當時客戶尚未出生；未自動判定，請覆核", before.Evidence[EvidenceGroup.TemporalRole].Note);
+        // In the customer's birth year the customer may already be born: at most 0, not "not yet born".
+        var birthYear = IdentityDecisionPolicy.Decide(Customer(), Profile("Chang Wen-hua was charged in 2002."), []);
+        Assert.Equal("名單附註（名單資料_1.txt:20 Profile 第 1 句）記載名單人物「charged」於 2002，當時客戶最多 0 歲；未自動判定，請覆核", birthYear.Evidence[EvidenceGroup.TemporalRole].Note);
+    }
+
+    // A pair a hard conflict decides carries no hint; with no dated role or item there is no plain TEMPORAL_ROLE either.
+    [Fact]
+    public void A_pair_a_hard_conflict_decides_carries_no_notes_hint()
+    {
+        var r = IdentityDecisionPolicy.Decide(Customer(), Profile("Chang Wen-hua was charged in 2005.") with { Gender = Gender.Female }, []);
+        Assert.Equal((IdentityDecision.NoMatch, ReasonCodes.GenderConflict), (r.Decision, r.HardConflict));
+        Assert.False(r.Evidence.ContainsKey(EvidenceGroup.TemporalRole));
     }
 
     [Fact]

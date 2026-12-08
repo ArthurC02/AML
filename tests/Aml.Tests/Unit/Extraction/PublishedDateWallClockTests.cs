@@ -1,5 +1,6 @@
 using Aml.Core.Pages;
 using Aml.Core.Shared;
+using Aml.Infra.Html;
 using Aml.Infra.Web;
 
 namespace Aml.Tests.Unit.Extraction;
@@ -12,19 +13,20 @@ public class PublishedDateWallClockTests
         + "檢察官調查發現，被告陸續向數十名投資人招攬，並將款項轉入人頭帳戶，再層轉至境外。";
 
     [Theory]
-    // A label inside 200 nested elements is read; a page nesting deeper than HtmlExport.MaxDepth is refused before any date
-    // is looked for, quickly, labels and all.
+    // A label inside 200 nested elements is read; a page nesting deeper than HtmlExport.MaxDepth is refused for its depth
+    // (a FormatException, not the parse budget's), with a thousand labels on it. Either within a bound of processor time.
     [InlineData(200, "2026-11-20")]
     [InlineData(5_000, null)]
-    public void A_deeply_nested_page_is_depth_checked_before_its_labels_are_read(int depth, string? on)
+    public void A_page_nested_past_the_limit_is_refused_by_its_depth_and_one_within_it_read_within_a_processor_time_bound(int depth, string? on)
     {
         var html = "<html><body>" + string.Concat(Enumerable.Repeat("<div>", depth)) + "<span>發布日期：115-11-20</span>"
             + string.Concat(Enumerable.Repeat("<span>發布日期：115-11-20</span>", 1_000)) + $"<p>{Article}</p></body></html>";
-        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var started = ThreadTime.Now;
 
-        if (on is null) Assert.Throws<FormatException>(() => MainText.FromHtml(html));
+        if (on is null) Assert.Throws<FormatException>(() => MainText.FromHtml(html)); // the exact type: not HtmlExport.ParseBudgetException
         else Assert.Equal(on, MainText.FromHtml(html).PublishedOn?.ToString());
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), $"took {clock.Elapsed}");
+        var took = ThreadTime.Now - started;
+        Assert.True(took < TimeSpan.FromSeconds(5), $"took {took} of processor time");
     }
 
     [Fact]
@@ -32,12 +34,13 @@ public class PublishedDateWallClockTests
     {
         // 1 MB of dates after an opening bracket: unbounded, the dateline pattern backtracked for seconds.
         var line = "[" + string.Concat(Enumerable.Repeat("2026-1-1 ", 1_000_000 / 9));
-        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var started = ThreadTime.Now;
 
         var text = PublishedDates.FromText(line + "\n" + line + "\n" + line);
         var meta = MainText.FromHtml($"<html><head><script type='application/ld+json'>{line}</script></head><body><article><p>{Article}</p></article></body></html>");
 
+        var took = ThreadTime.Now - started;
         Assert.Equal((0, (PartialDate?)null, PublicationSource.Missing), (text!.Count, meta.PublishedOn, meta.PublishedOnSource));
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), $"took {clock.Elapsed}");
+        Assert.True(took < TimeSpan.FromSeconds(5), $"took {took} of processor time");
     }
 }

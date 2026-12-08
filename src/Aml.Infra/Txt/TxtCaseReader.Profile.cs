@@ -17,7 +17,7 @@ public static partial class TxtCaseReader
         ("NATIONAL ID" or "NATIONAL IDENTIFICATION NUMBER", "TW") => "TW_NATIONAL_ID",
         ("RESIDENT CERTIFICATE", "TW") => "TW_RESIDENT_CERTIFICATE",
         ("PASSPORT" or "PASSPORT NO.", _) => "PASSPORT",
-        ("REGISTRATION NUMBER" or "COMPANY REGISTRATION" or "COMPANY IDENTIFICATION NUMBER" or "統一編號", _) => "REGISTRATION_NUMBER",
+        var (t, _) when DocumentNumbers.IsRegistrationLabel(t) => RegistrationNumberType,
         ("IMO" or "IMO NUMBER" or "IMO NO.", _) => "IMO_NUMBER",
         var (other, _) => other,
     };
@@ -75,7 +75,7 @@ public static partial class TxtCaseReader
         var documents = ReadDocuments(tables);
         var official = ReadOfficialList(tables);
         var addressRows = tables.CompleteNumberedRows("地址", AddressRowCells);
-        var citizenship = CountriesOfKind(countries, "Citizenship", findings);
+        var citizenship = CountriesOfKind(countries, "Citizenship", findings, strict: true);
         var addressCountries = MappedAddressCountries(addressRows, findings);
         var allegation = CountriesOfKind(countries, "Country of Reported Allegation", findings);
         var categories = tables.CompleteNumberedRows("類別", CategoryRowCells)
@@ -163,6 +163,9 @@ public static partial class TxtCaseReader
             {
                 var key = m.Groups[1].Value.Trim();
                 var value = m.Groups[2].Value.Trim();
+                // One Profile a file: a second, different Profile_ID would mix another record's tables into this one.
+                if (key == ProfileIdKey && scalars.TryGetValue(key, out var first) && CjkText.HalfWidth(first) != CjkText.HalfWidth(value))
+                    throw new FormatException("A Profile file declares two Profile_IDs.");
                 if (value.Length > 0) { scalars[key] = value; section = null; }
                 else { section = key; tables[key] = []; }
             }
@@ -191,8 +194,8 @@ public static partial class TxtCaseReader
     [GeneratedRegex("(?<![^\\s])(Last Reviewed Date|Record Status|Comments|Keywords|People mentioned|Companies mentioned|Associated Entity Details|Profile)\\s*[:：]")]
     private static partial Regex NoteLabel();
 
-    /// <summary>The notes are kept whole up to this many characters, a workbook cell's limit; beyond it they are cut with FIELD_TRUNCATED:ProfileNotes.</summary>
-    public const int MaxNotesCharacters = 32_767;
+    /// <summary>The notes are kept whole up to this many characters (<see cref="ProfileNotes.MaxCharacters"/>, which the notes reading also holds to); beyond it they are cut with FIELD_TRUNCATED:ProfileNotes.</summary>
+    public const int MaxNotesCharacters = ProfileNotes.MaxCharacters;
 
     // The notes are compacted (TextSpacing.CompactNotes) before the cap, so blank lines, indentation and padding cost nothing
     // against it.
@@ -292,10 +295,10 @@ public static partial class TxtCaseReader
         tables.CompleteNumberedRows("身分證明", DocumentRowCells)
             .Select(r =>
             {
-                var (countries, ambiguous) = ReadCountryCell("發照地", r[3], tables.Findings, single: true);
+                var (countries, ambiguous) = ReadCountryCell("發照地", r[3], tables.Findings, single: true, strict: true);
                 var country = !ambiguous && countries is [var code] ? code : null;
                 tables.Findings.AddRange(MissingFieldFindings([("證件號碼", true, r[2]), ("證件種類", true, r[1]), ("發照地", true, r[3])]));
-                return ReadDocument(BankDocumentTypeOfProfileId(r[1], country), r[2], country, ambiguous, tables.Findings);
+                return ReadDocument(BankDocumentTypeOfProfileId(r[1], country), r[2], country, ambiguous, tables.Findings, SourceValues.NullIfPlaceholder(r[1]));
             })
             .OfType<Document>().ToList();
 
@@ -311,11 +314,12 @@ public static partial class TxtCaseReader
     private static List<OtherIdentifier> ReadOtherIdentifiers(ProfileTables tables) =>
         tables.CompleteNumberedRows("其他識別碼", OtherIdentifierRowCells).Select(r => new OtherIdentifier(r[1], r[2])).ToList();
 
-    private static List<string> CountriesOfKind(List<string[]> countries, string kind, List<string> findings) =>
+    // Citizenship is read strictly: the name and birth match and the nationality evidence rest on it.
+    private static List<string> CountriesOfKind(List<string[]> countries, string kind, List<string> findings, bool strict = false) =>
         countries.Where(r => r[1] == kind).SelectMany(r =>
         {
             findings.AddRange(MissingFieldFindings([(kind, true, r[2])]));
-            return ReadCountries(kind, r[2], findings);
+            return ReadCountries(kind, r[2], findings, strict);
         }).Distinct().ToList();
 
     private static List<string> MappedAddressCountries(List<string[]> addressRows, List<string> findings) =>

@@ -12,6 +12,10 @@ public delegate Task<StageAnswer?> StageCallObserver(string reader, Func<Task<St
 /// reader returns or rethrow what it throws.</summary>
 public delegate IStageReader StageReaderObserver(IStageReader reader);
 
+/// <summary>Told once per page judged (external-sources.md#page-judgment): the page id, the pieces asked, the judgment and the
+/// time it took, so the host can log it; never the text or a party's name.</summary>
+public delegate void PageJudgmentObserver(string pageId, int piecesAsked, Aml.Core.Pages.PageJudgment judgment, TimeSpan elapsed);
+
 /// <summary>A Profile file's text as the list export carries it (Infra TxtCaseReader.ProfileExportText); a Profile's hash is
 /// taken over it.</summary>
 public delegate string ProfileExportText(string content);

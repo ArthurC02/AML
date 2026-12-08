@@ -1,5 +1,5 @@
-using System.Diagnostics;
 using Aml.Core.Screening.Stage;
+using Aml.Infra.Html;
 
 namespace Aml.Tests.Unit.Screening;
 
@@ -9,10 +9,11 @@ namespace Aml.Tests.Unit.Screening;
 /// below a generous per-character budget. A guard against a new rule quietly making the reading much slower.
 /// </summary>
 /// <remarks>
-/// Timed with a <see cref="Stopwatch"/>, as <c>NewsDigestWallClockTests.Hostile_text_is_read_in_bounded_time</c> is: this is a
-/// performance bound, not business time, so <c>ManualTimeProvider</c> does not apply. Each reading's time is its minimum over
-/// <see cref="Repetitions"/> passes after <see cref="WarmUps"/> warm-up passes: load can only add time, so the minimum is
-/// the figure it inflates least, and the minimum of a reading of a few milliseconds is less exposed than that of a pass.
+/// Measured by the processor work of the test's thread (<see cref="ThreadWork"/>, <see cref="ThreadTime"/>), not by elapsed time: this is a performance
+/// bound, not business time, so <c>ManualTimeProvider</c> does not apply, and on a loaded machine a preempted reading's
+/// elapsed time grew with its length faster than its work (a doubled body read as quadratic). The growth compares each
+/// reading's least work over <see cref="Repetitions"/> passes after <see cref="WarmUps"/> warm-up passes: a core shared
+/// with other work can only add to it. The budget is the base corpus's processor time over all its passes.
 /// </remarks>
 public class LegalStageCostTests
 {
@@ -98,19 +99,19 @@ public class LegalStageCostTests
         return k.Head + string.Concat(Enumerable.Range(0, count * bodies).Select(k.Sentence));
     }).ToArray();
 
-    // Reads every (document, person) pair once, keeping in best the fastest time seen for each.
-    private static void Read(string[] corpus, TimeSpan[] best)
+    // Reads every (document, person) pair once, keeping in best the least work seen for each; the pass's processor time.
+    private static TimeSpan Read(string[] corpus, long[] best)
     {
-        var i = 0;
+        var (i, started) = (0, ThreadTime.Now);
         foreach (var document in corpus)
             foreach (var person in Persons)
             {
-                var started = Stopwatch.GetTimestamp();
+                var work = ThreadWork.Count;
                 LegalStageReading.FromNews(document, [person]);
-                var elapsed = Stopwatch.GetElapsedTime(started);
-                if (elapsed < best[i]) best[i] = elapsed;
+                best[i] = Math.Min(best[i], ThreadWork.Count - work);
                 i++;
             }
+        return ThreadTime.Now - started;
     }
 
     [Fact]
@@ -118,26 +119,25 @@ public class LegalStageCostTests
     {
         var (single, doubled) = (Corpus(1), Corpus(2));
         var readings = Kinds.Length * Persons.Length;
-        var (bests, bestsDoubled) = (Enumerable.Repeat(TimeSpan.MaxValue, readings).ToArray(), Enumerable.Repeat(TimeSpan.MaxValue, readings).ToArray());
-        for (var w = 0; w < WarmUps; w++) // past the JIT's first tier, which would favour whichever corpus is timed later
+        var (bests, bestsDoubled) = (Enumerable.Repeat(long.MaxValue, readings).ToArray(), Enumerable.Repeat(long.MaxValue, readings).ToArray());
+        for (var w = 0; w < WarmUps; w++) // past the JIT's first tier, which would favour whichever corpus is measured later
         {
-            Read(single, new TimeSpan[readings]);
-            Read(doubled, new TimeSpan[readings]);
+            Read(single, new long[readings]);
+            Read(doubled, new long[readings]);
         }
 
-        for (var r = 0; r < Repetitions; r++) // interleaved, so a burst of load falls on both corpora alike
+        var spent = TimeSpan.Zero;
+        for (var r = 0; r < Repetitions; r++) // interleaved, so a stretch of a shared core falls on both corpora alike
         {
-            Read(single, bests);
+            spent += Read(single, bests);
             Read(doubled, bestsDoubled);
         }
 
-        // The minimum is taken per reading: a few milliseconds each, so one of the repetitions nearly always runs undisturbed.
-        var (best, bestDoubled) = (bests.Aggregate((a, b) => a + b), bestsDoubled.Aggregate((a, b) => a + b));
-        var growth = bestDoubled / best;
+        var growth = (double)bestsDoubled.Sum() / bests.Sum();
         var characters = single.Sum(d => d.Length) * Persons.Length;
-        var msPer10k = best.TotalMilliseconds * 10_000 / characters;
-        var figures = $"{best.TotalMilliseconds:F1} ms for {characters} characters ({msPer10k:F2} ms per 10,000; measured {MeasuredMsPer10kChars}), "
-            + $"{bestDoubled.TotalMilliseconds:F1} ms doubled (x{growth:F2})";
+        var msPer10k = spent.TotalMilliseconds / Repetitions * 10_000 / characters;
+        var figures = $"{spent.TotalMilliseconds / Repetitions:F1} ms of processor time for {characters} characters ({msPer10k:F2} ms per 10,000; "
+            + $"measured {MeasuredMsPer10kChars}), x{growth:F2} the work doubled";
         Assert.True(growth <= MaxGrowthOnDoubledBody, figures);
         Assert.True(msPer10k < BudgetMsPer10kChars, figures);
     }

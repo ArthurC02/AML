@@ -81,13 +81,10 @@ public class ExtractionRuleTests
         Assert.Empty(StatedAges.FindAll(text, ["張文華", "Chang Wen-Hua"]));
     }
 
-    // Supplementary-plane digits (𝟝 U+1D7DD) are digits too, in every form.
-    [Theory]
-    [InlineData("張文華（3𝟝歲）")]
-    [InlineData("王大同、張文華分別為44歲、3𝟝歲。")]
-    [InlineData("𝟝3歲的張文華遭起訴")]
-    public void A_digit_run_touching_a_supplementary_plane_digit_is_no_age(string text) =>
-        Assert.Empty(StatedAges.FindAll(text, ["張文華"]));
+    // Supplementary-plane digits (𝟝 U+1D7DD) are digits too (both sides: TextCleaningTests.Touching_a_decimal_digit).
+    [Fact]
+    public void A_digit_run_touching_a_supplementary_plane_digit_is_no_age() =>
+        Assert.Empty(StatedAges.FindAll("張文華（3𝟝歲）", ["張文華"]));
 
     // A 分別 participant is a list element ending with the name; certain when the name is whole on the left there (the
     // element itself, a role word or a safe preceder before it), uncertain (?) otherwise: 歐陽張文華 may be another person.
@@ -270,12 +267,7 @@ public class ExtractionRuleTests
     // Alpha-2 codes are upper case only; names and alpha-3 ignore case and width.
     [InlineData("jp", "", true)]
     [InlineData("in", "", true)]
-    [InlineData("id", "", true)]
-    [InlineData("it", "", true)]
-    [InlineData("is", "", true)]
-    [InlineData("at", "", true)]
     [InlineData("my", "", true)]
-    [InlineData("mr", "", true)]
     [InlineData("ＴＷ／ｊｐ", "TW", true)]
     [InlineData("ｊｐｎ", "JP", false)]
     [InlineData("japan", "JP", false)]

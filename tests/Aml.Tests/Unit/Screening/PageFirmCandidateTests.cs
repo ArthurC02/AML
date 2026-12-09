@@ -15,7 +15,7 @@ namespace Aml.Tests.Unit.Screening;
 
 /// <summary>
 /// A firm a received page's judgment names, as a candidate for a legal-person subject (external-sources.md#a-firm-named-on-a-received-page):
-/// screened by the organisation name comparison, an Entity record carrying its name alone, REVIEW by its own reason, and its
+/// screened by the organisation name comparison, an Entity record carrying its name alone, REVIEW by ENTITY_NAME_AGREEMENT, and its
 /// condition by a fixed rule from the page's judgment. A natural-person subject is screened as before. Invented names.
 /// </summary>
 public class PageFirmCandidateTests
@@ -60,9 +60,9 @@ public class PageFirmCandidateTests
         var firms = Assert.Single(analysis.Pages!).Firms!;
         // Two parties agree by a stem of the same length: the earlier is the candidate, the later the same as it.
         Assert.Equal(
-            [(Key(1), "鼎盛資產管理公司", OrganisationNameAgreement.Stem, (int?)6, true, (string?)null),
-             (Key(2), "宏遠投資股份有限公司", OrganisationNameAgreement.Different, null, false, null),
-             (Key(3), "鼎盛資產管理股份有限公司高雄分公司", OrganisationNameAgreement.Stem, 6, false, Key(1))],
+            [(Key(1), "鼎盛資產管理公司", OrganisationNameLevel.Stem, (int?)6, true, (string?)null),
+             (Key(2), "宏遠投資股份有限公司", OrganisationNameLevel.Different, null, false, null),
+             (Key(3), "鼎盛資產管理股份有限公司高雄分公司", OrganisationNameLevel.Stem, 6, false, Key(1))],
             firms.Select(f => (f.ProfileKey, f.Name, f.NameStatus, f.StemLength, f.Candidate, f.SameAs)));
         // The person 王大明 on the page is screened as before and is no candidate of the company.
         Assert.All(analysis.Pages![0].Persons, p => Assert.False(p.Candidate));
@@ -71,13 +71,27 @@ public class PageFirmCandidateTests
         Assert.Equal((Key(1), "Entity", "鼎盛資產管理公司,鼎盛資產管理股份有限公司高雄分公司", 0),
             (hit.Profile.ProfileKey, hit.Profile.RecordType, string.Join(",", hit.Profile.Names), hit.CandidateRows));
         Assert.True(hit.Profile.Gender is null && hit.Profile.DatesOfBirth.Count == 0 && hit.Profile.Citizenship.Count == 0 && (hit.Profile.Documents ?? []).Count == 0);
-        Assert.Equal((IdentityDecision.Review, ReasonCodes.EntityPageNameAgreement, (int?)Stage3Rows.PartialSupport, (double?)null),
+        Assert.Equal((IdentityDecision.Review, ReasonCodes.EntityNameAgreement, (int?)Stage3Rows.PartialSupport, (double?)null),
             (hit.Identity.Decision, Assert.Single(hit.Identity.ReasonCodes), hit.Identity.Stage3Row, hit.Identity.MatchWeight?.Total));
         Assert.Equal((ComparisonStatus.Partial, EvidenceDetails.OrgNameStem), (hit.Identity.Evidence[EvidenceGroup.Name].Status, hit.Identity.Evidence[EvidenceGroup.Name].Detail));
         var c = Assert.Single(hit.Conditions);
         Assert.Equal((ListType.AdverseMedia, ConditionStatus.Unknown, ConditionBasis.PageJudgment, LegalStage.Unknown, SourceConditions.PageFirmStageNotRead),
             (c.Type, c.Status, c.Basis, c.LegalStage, Assert.Single(c.ReasonCodes)));
         Assert.Equal((ScreeningAssessment.Review, (ReviewPriority?)ReviewPriority.Normal), (hit.PairResult, hit.ReviewPriority));
+    }
+
+    // A subject named only in Latin letters against a page that names its firms only in Chinese: every firm is listed as
+    // CROSS_SCRIPT (not compared), none is a candidate, so the page makes no hit.
+    [Fact]
+    public void A_page_firm_written_only_in_another_script_is_listed_and_never_an_agreement()
+    {
+        var analysis = CaseAnalyzer.Analyze(Input(Page(Judged(PageTier.Key, Parties)), Company("Dingsheng Asset Management Co., Ltd.")), AsOf);
+
+        Assert.Equal(
+            [(Key(1), OrganisationNameLevel.CrossScript, (int?)null, false), (Key(2), OrganisationNameLevel.CrossScript, null, false),
+             (Key(3), OrganisationNameLevel.CrossScript, null, false)],
+            Assert.Single(analysis.Pages!).Firms!.Select(f => (f.ProfileKey, f.NameStatus, f.StemLength, f.Candidate)));
+        Assert.Empty(analysis.Hits);
     }
 
     [Fact]
@@ -144,9 +158,9 @@ public class PageFirmCandidateTests
         var analysis = CaseAnalyzer.Analyze(Input(Page(judgment), subject), AsOf);
 
         Assert.Equal(
-            [(Key(1), OrganisationNameAgreement.Stem, (int?)6, false, (string?)Key(2)),
-             (Key(2), OrganisationNameAgreement.Full, null, true, null),
-             (Key(3), OrganisationNameAgreement.Stem, 24, false, Key(2))],
+            [(Key(1), OrganisationNameLevel.Stem, (int?)6, false, (string?)Key(2)),
+             (Key(2), OrganisationNameLevel.Full, null, true, null),
+             (Key(3), OrganisationNameLevel.Stem, 24, false, Key(2))],
             Assert.Single(analysis.Pages!).Firms!.Select(f => (f.ProfileKey, f.NameStatus, f.StemLength, f.Candidate, f.SameAs)));
         var hit = Assert.Single(analysis.Hits);
         Assert.Equal((Key(2), "鼎盛資產管理公司|鼎盛資產管理股份有限公司|Dingsheng Asset Management Ltd", EvidenceDetails.OrgNameFull),
@@ -155,8 +169,8 @@ public class PageFirmCandidateTests
         // Without the full name: of two stems the longer is the candidate, though listed later.
         var stems = Judged(PageTier.Key, new PageParty("鼎盛資產管理公司", PagePartyKind.Firm), new PageParty("Dingsheng Asset Management Ltd", PagePartyKind.Firm));
         Assert.Equal(
-            [(Key(1), OrganisationNameAgreement.Stem, (int?)6, false, (string?)Key(2)),
-             (Key(2), OrganisationNameAgreement.Stem, 24, true, null)],
+            [(Key(1), OrganisationNameLevel.Stem, (int?)6, false, (string?)Key(2)),
+             (Key(2), OrganisationNameLevel.Stem, 24, true, null)],
             Assert.Single(CaseAnalyzer.Analyze(Input(Page(stems), subject), AsOf).Pages!).Firms!.Select(f => (f.ProfileKey, f.NameStatus, f.StemLength, f.Candidate, f.SameAs)));
     }
 
@@ -170,18 +184,19 @@ public class PageFirmCandidateTests
         Assert.Equal([Key(2)], analysis.Hits.Select(h => h.Profile.ProfileKey));
     }
 
-    // The identity decision of a legal person against a page firm: REVIEW whatever the name says, by its own reason when the
-    // name agrees; NORMAL for a full name or a stem of four characters or more, LOW for a shorter stem. Never another decision.
+    // The identity decision of a legal person against a page firm: REVIEW whatever the name says, ENTITY_NAME_AGREEMENT (as
+    // for a list organisation record) when the name agrees; NORMAL for a full name or a stem of four characters or more, LOW
+    // for a shorter stem; different names are CONFLICT on the NAME evidence and never NO_MATCH. Never another decision.
     [Theory]
-    [InlineData("鼎盛資產管理股份有限公司", "鼎盛資產管理股份有限公司", "EXACT", "ORG_NAME_FULL", "ENTITY_PAGE_NAME_AGREEMENT", Stage3Rows.PartialSupport, "Normal")]
-    [InlineData("鼎盛資產管理股份有限公司", "鼎盛資產管理公司", "PARTIAL", "ORG_NAME_STEM", "ENTITY_PAGE_NAME_AGREEMENT", Stage3Rows.PartialSupport, "Normal")]
-    [InlineData("鼎盛華興股份有限公司", "鼎盛華興公司", "PARTIAL", "ORG_NAME_STEM", "ENTITY_PAGE_NAME_AGREEMENT", Stage3Rows.PartialSupport, "Normal")]
-    [InlineData("鼎盛華股份有限公司", "鼎盛華公司", "PARTIAL", "ORG_NAME_STEM_SHORT", "ENTITY_PAGE_NAME_AGREEMENT", null, "Low")]
-    [InlineData("鼎盛股份有限公司", "鼎盛公司", "PARTIAL", "ORG_NAME_STEM_SHORT", "ENTITY_PAGE_NAME_AGREEMENT", null, "Low")]
-    [InlineData("鼎盛資產管理股份有限公司", "宏遠投資股份有限公司", "PARTIAL", null, "NON_PERSON_SUBJECT_REVIEW", null, "Low")]
+    [InlineData("鼎盛資產管理股份有限公司", "鼎盛資產管理股份有限公司", "EXACT", "ORG_NAME_FULL", "ENTITY_NAME_AGREEMENT", Stage3Rows.PartialSupport, "Normal")]
+    [InlineData("鼎盛資產管理股份有限公司", "鼎盛資產管理公司", "PARTIAL", "ORG_NAME_STEM", "ENTITY_NAME_AGREEMENT", Stage3Rows.PartialSupport, "Normal")]
+    [InlineData("鼎盛華興股份有限公司", "鼎盛華興公司", "PARTIAL", "ORG_NAME_STEM", "ENTITY_NAME_AGREEMENT", Stage3Rows.PartialSupport, "Normal")]
+    [InlineData("鼎盛華股份有限公司", "鼎盛華公司", "PARTIAL", "ORG_NAME_STEM_SHORT", "ENTITY_NAME_AGREEMENT", null, "Low")]
+    [InlineData("鼎盛股份有限公司", "鼎盛公司", "PARTIAL", "ORG_NAME_STEM_SHORT", "ENTITY_NAME_AGREEMENT", null, "Low")]
+    [InlineData("鼎盛資產管理股份有限公司", "宏遠投資股份有限公司", "CONFLICT", null, "NON_PERSON_SUBJECT_REVIEW", null, "Low")]
     // A masked form beside a named one (forms split by |): the side is named, the name agrees.
-    [InlineData("鼎盛資產管理股份有限公司|○○○○", "鼎盛資產管理股份有限公司", "EXACT", "ORG_NAME_FULL", "ENTITY_PAGE_NAME_AGREEMENT", Stage3Rows.PartialSupport, "Normal")]
-    [InlineData("鼎盛資產管理股份有限公司", "○○○○|鼎盛資產管理股份有限公司", "EXACT", "ORG_NAME_FULL", "ENTITY_PAGE_NAME_AGREEMENT", Stage3Rows.PartialSupport, "Normal")]
+    [InlineData("鼎盛資產管理股份有限公司|○○○○", "鼎盛資產管理股份有限公司", "EXACT", "ORG_NAME_FULL", "ENTITY_NAME_AGREEMENT", Stage3Rows.PartialSupport, "Normal")]
+    [InlineData("鼎盛資產管理股份有限公司", "○○○○|鼎盛資產管理股份有限公司", "EXACT", "ORG_NAME_FULL", "ENTITY_NAME_AGREEMENT", Stage3Rows.PartialSupport, "Normal")]
     public void A_legal_person_against_a_page_firm_is_review_by_its_name_agreement(string subject, string firm, string status, string? detail, string reason,
         int? row, string priority)
     {

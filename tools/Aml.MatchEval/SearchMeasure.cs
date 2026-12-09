@@ -1,4 +1,5 @@
 using System.Globalization;
+using Aml.Core.Cases;
 using Aml.Core.Retrieval;
 using Aml.Core.Subjects;
 using Aml.Infra.Txt;
@@ -73,7 +74,7 @@ internal static partial class SearchMeasure
             var naturalProbes = targets.Take(syntheticTargets).Select(target => pairs[target.Key].Select(name =>
                 (Han: name.Any(c => c is >= '㐀' and <= '鿿'),
                  Search: naturalIndex.Search(name, top).Any(c => c.ProfileKey == target.Key),
-                 Candidates: naturalIndex.Candidates([name], []).Any(c => c.ProfileKey == target.Key))).ToArray()).ToArray();
+                 Candidates: ListSearch.Candidates(naturalIndex, NameOnly(name)).Any(c => c.ProfileKey == target.Key))).ToArray()).ToArray();
             var forms = naturalProbes.SelectMany(q => q).ToArray();
             void AddNatural(string label, IEnumerable<(bool Search, bool Candidates)> readings)
             {
@@ -104,7 +105,7 @@ internal static partial class SearchMeasure
                 var answers = queries.Select(q => q.Name).Distinct(StringComparer.Ordinal).AsParallel()
                     .WithDegreeOfParallelism(Math.Min(8, Environment.ProcessorCount))
                     .ToDictionary(q => q, q => (Search: index.Search(q, top).Select(c => c.ProfileKey).ToHashSet(StringComparer.Ordinal),
-                        Candidates: index.Candidates([q], []).Select(c => c.ProfileKey).ToHashSet(StringComparer.Ordinal)), StringComparer.Ordinal);
+                        Candidates: ListSearch.Candidates(index, NameOnly(q)).Select(c => c.ProfileKey).ToHashSet(StringComparer.Ordinal)), StringComparer.Ordinal);
                 foreach (var kind in group)
                 {
                     var tested = queries.Where(q => q.Kind == kind.Kind).ToArray();
@@ -117,6 +118,9 @@ internal static partial class SearchMeasure
         }
         return new { baseProfiles = size, indexedWithProbes = size + count - syntheticTargets, targets = count, syntheticTargets, seed, top, rows };
     }
+
+    private static ScreenedSubject NameOnly(string name) =>
+        new(SubjectRole.Customer, null, [name], null, null, [], null, null, null, null, [], []);
 
     private static double? Rate(int found, int total) => total == 0 ? null : (double)found / total;
 

@@ -22,13 +22,31 @@ public interface IWebSearch
     /// <summary>The provider's name, recorded with each search run.</summary>
     string Provider { get; }
 
-    /// <summary>The first <paramref name="count"/> results for <paramref name="query"/>, cut off after <paramref name="timeout"/>.
-    /// A failed or timed-out call throws: <see cref="WebSearchRejectedException"/> dead-letters the SEARCH_WEB job, anything
-    /// else is retried as any failed attempt.</summary>
-    Task<WebSearchAnswer> SearchAsync(string query, int count, TimeSpan timeout, CancellationToken ct);
+    /// <summary>The most results one call asks for: the search engine's first 10.</summary>
+    const int MaxCount = 10;
+
+    /// <summary>The longest query a call takes: a built query is a name form of at most 100 characters, quoted, with one fixed
+    /// keyword list, well under it.</summary>
+    const int MaxQueryLength = 500;
+
+    /// <summary>The first <paramref name="count"/> results for <paramref name="query"/>, each call cut off by the implementation's
+    /// own time limit (its settings'). Every implementation first checks its arguments by <see cref="Require"/>, so a caller's
+    /// defect is the same in every mode and nothing is sent. A failed or timed-out call throws: <see cref="WebSearchRejectedException"/>
+    /// and <see cref="WebSearchProviderFaultException"/> dead-letter the SEARCH_WEB job, anything else is retried as any failed attempt.</summary>
+    Task<WebSearchAnswer> SearchAsync(string query, int count, CancellationToken ct);
+
+    /// <summary>The port's arguments: a query not blank and at most <see cref="MaxQueryLength"/> characters, a count from 1 to
+    /// <see cref="MaxCount"/>; anything else is the caller's defect (<see cref="ArgumentException"/>, never clamped), its message
+    /// never holding the query.</summary>
+    static void Require(string query, int count)
+    {
+        if (string.IsNullOrWhiteSpace(query) || query.Length > MaxQueryLength)
+            throw new ArgumentException($"A web search query must not be blank and must be at most {MaxQueryLength} characters.", nameof(query));
+        if (count is < 1 or > MaxCount) throw new ArgumentOutOfRangeException(nameof(count), count, $"A web search asks for 1 to {MaxCount} results.");
+    }
 }
 
-/// <summary>The provider could not answer now (unreachable, past the timeout, 408, 429, 5xx, an answer cut off, over its size
+/// <summary>The provider could not answer now (unreachable, past the time limit, 408, 429, 5xx, an answer cut off, over its size
 /// cap or not its JSON, no answer candidate): the SEARCH_WEB job retries it under Batch:MaxAttempts. The message holds the kind
 /// of failure and the HTTP status only, never the query, a key or the answer.</summary>
 public sealed class WebSearchUnavailableException : Exception
@@ -40,9 +58,9 @@ public sealed class WebSearchUnavailableException : Exception
     public WebSearchUnavailableException(string message, Exception inner) : base(message, inner) { }
 }
 
-/// <summary>The provider refused the request itself (400, 401, 403, another 4xx or 3xx, or the query blocked): the same
-/// request meets it again, so the SEARCH_WEB job is dead-lettered, not retried. The message holds the HTTP status or the
-/// provider's block reason only.</summary>
+/// <summary>The provider refused the query itself (a 400 about the request, or the query blocked): the same query meets it
+/// again, so the SEARCH_WEB job is dead-lettered, not retried. The message holds the HTTP status or the provider's block reason
+/// only.</summary>
 public sealed class WebSearchRejectedException : Exception
 {
     public WebSearchRejectedException() { }
@@ -50,6 +68,19 @@ public sealed class WebSearchRejectedException : Exception
     public WebSearchRejectedException(string message) : base(message) { }
 
     public WebSearchRejectedException(string message, Exception inner) : base(message, inner) { }
+}
+
+/// <summary>The provider refused this host, not the query: its key, model, project or region is wrong (401, 403, 404, another
+/// 4xx or a 3xx, a 400 FAILED_PRECONDITION, a key that is no header value). Every query meets it until an operator fixes the
+/// provider's settings, so the SEARCH_WEB job is dead-lettered as SEARCH_PROVIDER_FAULT, never blamed on the query. The message
+/// holds the HTTP status and the provider's error status only, never a key or a body.</summary>
+public sealed class WebSearchProviderFaultException : Exception
+{
+    public WebSearchProviderFaultException() { }
+
+    public WebSearchProviderFaultException(string message) : base(message) { }
+
+    public WebSearchProviderFaultException(string message, Exception inner) : base(message, inner) { }
 }
 
 /// <summary>Whether a query built was sent (SENT), or refused and recorded, never rewritten: FORM_REFUSED (its name form holds a
@@ -60,12 +91,6 @@ public enum SearchQueryOutcome { Sent, FormRefused, TooManyDigits }
 /// allowlist), DUPLICATE_URL (an earlier result has the same canonical URL), URL_REFUSED (the URL breaks a page-URL rule),
 /// LINK_UNRESOLVED (the provider's link gave no real URL the guard lets through).</summary>
 public enum SearchResultOutcome { Kept, NotAllowed, DuplicateUrl, UrlRefused, LinkUnresolved }
-
-/// <summary>What a kept result's page gave the Case (the found-page gate, <see cref="FoundPages.Use"/>): PINNED (read and
-/// pinned into the re-analysis), JUDGED_NOT_NEGATIVE (judged NOT_NEGATIVE: recorded only), PAGE_NOT_READ (REFUSED or FAILED),
-/// PAGE_OFF_ALLOWLIST (its final URL, after redirects, is on a host not allowed), PAGE_NOT_SETTLED (still PENDING when the run
-/// stopped waiting).</summary>
-public enum FoundPageUse { Pinned, JudgedNotNegative, PageNotRead, PageOffAllowlist, PageNotSettled }
 
 /// <summary>QUEUED (its job not yet run), WAITING (searched, waiting for the pages found), COMPLETED, FAILED (its job
 /// dead-lettered; a rerun of the batch puts it back to WAITING or QUEUED).</summary>
@@ -91,7 +116,7 @@ public sealed record SearchResult(
     [property: Description("KEPT 時網頁的狀態：PENDING、READ、REFUSED、FAILED")] PageStatus? PageStatus = null,
     [property: Description("網頁判斷的狀態：JUDGED 或 UNANSWERED；主機未設定判斷模型或網頁未讀時省略")] PageJudgmentStatus? JudgmentStatus = null,
     [property: Description("網頁判斷的層級；JUDGED 時才有")] PageTier? Tier = null,
-    [property: Description("網頁對案件的用途：PINNED 固定為案件輸入並比對；JUDGED_NOT_NEGATIVE 判斷為非負面，只記錄；PAGE_NOT_READ 網頁 REFUSED 或 FAILED；PAGE_OFF_ALLOWLIST 轉址後的最終網址主機不在允許清單；PAGE_NOT_SETTLED 等待時限到時仍未讀完；網頁尚未讀完且仍在等待時省略")] FoundPageUse? Use = null);
+    [property: Description("網頁對案件的用途：PINNED 固定為案件輸入並比對；JUDGED_NOT_NEGATIVE 判斷為非負面，只記錄；PAGE_NOT_READ 網頁 REFUSED 或 FAILED；PAGE_OFF_ALLOWLIST 轉址後的最終網址主機不在允許清單；PAGE_NOT_SETTLED 等待時限到時仍未讀完；網頁尚未讀完且仍在等待時省略")] PageOutcome? Use = null);
 
 /// <summary>One grounding search of a Case's subject (external-sources.md#grounding-search-source-3), stored with the Case:
 /// the queries with their outcome, each result with its allowlist outcome and, once settled, its page and what it gave.</summary>

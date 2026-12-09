@@ -152,7 +152,7 @@ internal static class BankAgreementCheck
             File.WriteAllText(Path.Combine(entity.FullName, "案件資訊.txt"),
                 $"編號\t名字\t資料類別\n1\t{company}\t客戶\n疑似符合的名單資料\n編號\t姓名/名稱\t名單資料編號\t全不符合\t全符合\t理由\tIs RCA?\n1\t{company}\t95000901\t符合\t符合\t-\t不是");
             File.WriteAllText(Path.Combine(entity.FullName, "名單資料_95000901.txt"),
-                $"Profile_ID:\t95000901\n記錄類型:\tEntity\n主要名稱:\nOSN\t{company}\n身分證明:\n1\tRegistration Number\t24536817\tTaiwan");
+                $"Profile_ID:\t95000901\n記錄類型:\tEntity\n主要名稱:\nOSN\t{company}\n身分證明:\n1\t統一編號\t24536817\tTaiwan");
             counts = Parse(BankAgreement.Run(new Dictionary<string, string> { ["dir"] = entity.FullName, ["asOf"] = AsOf }, CancellationToken.None));
             Expect($"pair/deciding-rule/{ReasonCodes.DirectEntityIdentifierMatch}/MATCH/符合", 1);
 

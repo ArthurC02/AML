@@ -4,6 +4,7 @@ using Aml.Core.Cases;
 using Aml.Core.Codes;
 using Aml.Core.Explanation;
 using Aml.Core.Identity;
+using Aml.Core.Pages;
 using Aml.Core.Retrieval;
 using Aml.Core.Screening;
 using Aml.Core.Shared;
@@ -23,7 +24,26 @@ public sealed record HitLine(
 public sealed record CaseDetail(
     [property: Description("案件")] CaseRecord Case,
     [property: Description("生效 revision 的完整紀錄；尚無生效 revision 時為 null")] AnalysisRecord? Effective,
-    [property: Description("revision 清單的連結")] string Revisions);
+    [property: Description("revision 清單的連結")] string Revisions,
+    [property: Description("讀取案件網址（pageUrls）的工作；案件沒有此工作時省略")] PageReadingJob? PageReading = null);
+
+/// <summary>The pages of a Case's URLs (<see cref="RequestedPage"/>) by what they gave its first revision.</summary>
+public sealed record PageUrlCounts(
+    [property: Description("已讀完並固定為案件輸入的網頁數（PINNED）")] int Pinned,
+    [property: Description("仍在讀取的網頁數：PIN_CASE_PAGES 工作讀完後寫入新的 revision")] int Pending,
+    [property: Description("未讀入案件的網頁數（PAGE_NOT_READ）")] int NotRead)
+{
+    public static PageUrlCounts Of(IReadOnlyList<RequestedPage> pages) =>
+        new(pages.Count(p => p.Use == PageOutcome.Pinned), pages.Count(p => p.Use is null), pages.Count(p => p.Use is not null and not PageOutcome.Pinned));
+}
+
+/// <summary>The Case's PIN_CASE_PAGES job (external-sources.md#received-url-source-2), as its job row stands.</summary>
+public sealed record PageReadingJob(
+    [property: Description("工作編號")] string JobId,
+    [property: Description("工作所在的批次編號：工作為 DEAD_LETTER 時，以 POST /api/batches/{batchId}/rerun 重新執行")] string BatchId,
+    [property: Description("工作狀態：PENDING（等待執行，或網頁仍在讀取而延後）、RUNNING、SUCCEEDED、DEAD_LETTER；PENDING 與 RUNNING 表示仍有網頁在讀取")] string Status,
+    [property: Description("工作寫入的 revision；尚未完成或未寫入時為 null")] int? Revision,
+    [property: Description("最近一次的錯誤或延後代碼（如 CASE_PAGES_PENDING），見 /api/codes；完成時為 null")] string? ErrorCode);
 
 public sealed record CaseSummary(
     [property: Description("案件編號")] string CaseId,
@@ -40,7 +60,9 @@ public sealed record CaseSummary(
     [property: Description("未列出的 hit 數")] int? Omitted,
     [property: Description("缺名單資料，或名單搜尋超過 100 筆上限，而無法評估的名單鍵")] IReadOnlyList<string>? NotEvaluatedProfiles,
     [property: Description("完整紀錄：生效 revision，沒有時為最新 revision")] string? Revision,
-    [property: Description("revision 清單的連結")] string Revisions);
+    [property: Description("revision 清單的連結")] string Revisions,
+    [property: Description("建立案件時收到的網址（pageUrls）：已固定、仍在讀取與未讀入的網頁數；只在建立案件的回應中")] PageUrlCounts? PageUrls = null,
+    [property: Description("讀取案件網址的工作；案件沒有此工作時省略")] PageReadingJob? PageReading = null);
 
 public sealed record EvidenceLine(
     [property: Description("證據群組")] EvidenceGroup Group,
@@ -119,8 +141,10 @@ public static class CaseViews
 
     private static string Conclusion(CaseRecord c, AnalysisRecord effective, IReadOnlyList<HitExplanation> hits, bool newerRevisionIncomplete)
     {
-        var toReview = hits.Count(h => h.PairResult is ScreeningAssessment.Hit or ScreeningAssessment.Review);
-        return $"案件結果 {EnumCodes.Code(effective.CaseResult)}（revision {effective.Revision}）：{hits.Count} 個 hit，{toReview} 個需複核"
+        // The hits counted by label, in the labels' own order, each label once.
+        var counts = hits.CountBy(h => ResultLabels.Of(h.PairResult)).ToDictionary();
+        var byResult = ResultLabels.InOrder.Where(counts.ContainsKey).Select(label => $"，{label} {counts[label]} 個");
+        return $"案件結果 {ResultLabels.Of(effective.CaseResult)}（{EnumCodes.Code(effective.CaseResult)}，revision {effective.Revision}）：{hits.Count} 個 hit{string.Concat(byResult)}"
             + (newerRevisionIncomplete ? $"；revision {c.CurrentRevision} 未完成，未取代此結果" : "");
     }
 

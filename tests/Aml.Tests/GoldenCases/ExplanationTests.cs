@@ -52,7 +52,7 @@ public class ExplanationTests
         // Words first, the code after them in brackets.
         Assert.Contains("出生日期（DATE_OF_BIRTH，強度 LOW，出生年相符", h.Summary.KeyEvidenceOrGaps, StringComparison.Ordinal);
         Assert.Contains("雙方沒有可共同比對的直接識別資料", h.Summary.KeyEvidenceOrGaps, StringComparison.Ordinal);
-        Assert.StartsWith("身分判斷：很可能是同一人（PROBABLE_MATCH，第三階段第 4 列）；對外結果：需人工複核（REVIEW），複核優先序高（HIGH）；理由：在可得精度內一致（CONSISTENT_AT_AVAILABLE_PRECISION）",
+        Assert.StartsWith("身分判斷：很可能是同一人（PROBABLE_MATCH，第三階段第 4 列）；對外結果：待審核（REVIEW），複核優先序高（HIGH）；理由：在可得精度內一致（CONSISTENT_AT_AVAILABLE_PRECISION）",
             h.Summary.Conclusion, StringComparison.Ordinal);
     }
 

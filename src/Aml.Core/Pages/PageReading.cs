@@ -6,6 +6,13 @@ namespace Aml.Core.Pages;
 
 public enum PageStatus { Pending, Read, Refused, Failed }
 
+/// <summary>What a page a job waited for gave the Case, a search's kept result (the found-page gate, <see cref="FoundPages.Use"/>)
+/// or a URL of the Case's own (pageUrls, <c>RequestedPages</c>): PINNED (read and pinned into the re-analysis),
+/// JUDGED_NOT_NEGATIVE (a search's page judged NOT_NEGATIVE: recorded only), PAGE_NOT_READ (REFUSED or FAILED, or no page),
+/// PAGE_OFF_ALLOWLIST (a search's page whose final URL, after redirects, is on a host not allowed), PAGE_NOT_SETTLED (still
+/// PENDING when the job stopped waiting).</summary>
+public enum PageOutcome { Pinned, JudgedNotNegative, PageNotRead, PageOffAllowlist, PageNotSettled }
+
 /// <summary>A page received by URL: its state, the fetch outcome and, once READ, its text and the persons it names.</summary>
 public sealed record PageRecord(
     string PageId,

@@ -13,7 +13,7 @@ public sealed class JobStore(SqliteDatabase db) : IJobStore
     private sealed record ClaimedRow(string JobId, string JobType, long AttemptCount, string Payload);
 
     private sealed record ItemRow(string JobId, string IdempotencyKey, string Status, long AttemptCount,
-        string? CaseId, long? AnalysisRevision, string? ErrorCode, string? CompletedAt, string CreatedAt);
+        string? CaseId, long? AnalysisRevision, string? ErrorCode, string? CompletedAt, string CreatedAt, string BatchId);
 
     // Settable properties: with no rows the COUNT column has no type a constructor match could use.
     private sealed class CountRow
@@ -44,6 +44,7 @@ public sealed class JobStore(SqliteDatabase db) : IJobStore
                 batchId = job.BatchId,
                 idempotencyKey = job.IdempotencyKey,
                 payload = job.Payload,
+                caseId = job.CaseId,
                 now,
             }, tx, cancellationToken: ct)).ConfigureAwait(false);
             return true;
@@ -143,9 +144,18 @@ public sealed class JobStore(SqliteDatabase db) : IJobStore
             afterId = after?.Id,
             limit,
         }, cancellationToken: ct)).ConfigureAwait(false);
-        return rows.Select(r => new JobItem(r.JobId, r.IdempotencyKey, ParseCode<JobStatus>(r.Status), (int)r.AttemptCount,
-            r.CaseId, (int?)r.AnalysisRevision, r.ErrorCode, r.CompletedAt is null ? null : ParseTime(r.CompletedAt), ParseTime(r.CreatedAt))).ToList();
+        return rows.Select(Item).ToList();
     }
+
+    public async Task<(string BatchId, JobItem Item)?> GetByKeyAsync(string idempotencyKey, CancellationToken ct)
+    {
+        await using var c = await db.OpenAsync(ct).ConfigureAwait(false);
+        var row = await c.QuerySingleOrDefaultAsync<ItemRow>(new CommandDefinition(db.Sql["Batch.GetByKey"], new { idempotencyKey }, cancellationToken: ct)).ConfigureAwait(false);
+        return row is null ? null : (row.BatchId, Item(row));
+    }
+
+    private static JobItem Item(ItemRow r) => new(r.JobId, r.IdempotencyKey, ParseCode<JobStatus>(r.Status), (int)r.AttemptCount,
+        r.CaseId, (int?)r.AnalysisRevision, r.ErrorCode, r.CompletedAt is null ? null : ParseTime(r.CompletedAt), ParseTime(r.CreatedAt));
 
     public async Task<IReadOnlyDictionary<JobStatus, int>> CountsAsync(string batchId, CancellationToken ct)
     {

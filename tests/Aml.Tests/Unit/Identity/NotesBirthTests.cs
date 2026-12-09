@@ -222,6 +222,37 @@ public class NotesBirthTests
         Assert.Equal(profileDob ? [DirectDocumentMatch.Reason, ReasonCodes.UniqueIdentifierAgreement] : [ReasonCodes.UniqueIdentifierAgreement, Findings.NotesTruncated], r.ReasonCodes);
     }
 
+    [Theory]
+    // Notes that state nothing against the pair: an agreeing document would be the direct document match.
+    [InlineData("plain", IdentityDecision.Match, null, DirectDocumentMatch.Reason)]
+    // The contrast reads the far birth date and the notes gaps from the pair's result, which carries them: an agreeing
+    // document would be row 2, never MATCH.
+    [InlineData("far birth date", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier, ReasonCodes.UniqueIdentifierAgreement)]
+    [InlineData("over the cap", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier, ReasonCodes.UniqueIdentifierAgreement)]
+    [InlineData("cut", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier, ReasonCodes.UniqueIdentifierAgreement)]
+    public void The_contrast_keeps_what_the_notes_block(string cell, IdentityDecision decision, int? row, string code)
+    {
+        var p = Profile(cell == "far birth date" ? "Chang Wen-hua was born in 1950." : "Chang Wen-hua was charged in 2005.");
+        p = cell switch
+        {
+            "over the cap" => p with { Notes = p.Notes! with { Raw = (p.Notes.Raw + " ").PadRight(ProfileNotes.MaxCharacters + 1, 'x') } },
+            "cut" => p with { Findings = [Findings.NotesTruncated] },
+            _ => p,
+        };
+        var r = IdentityDecisionPolicy.Decide(Customer(), p, []);
+        Assert.Equal(IdentityDecision.Review, r.Decision);
+        var agree = Assert.Single(IdentityDecisionPolicy.Contrast(r, Customer(), p, []), c => c is { Field: EvidenceGroup.Document, Assumption: Assumption.Agree });
+        Assert.Equal((decision, row, code), (agree.Decision, agree.Stage3Row, agree.ReasonCode));
+    }
+
+    [Fact]
+    public void A_near_birth_date_in_a_part_its_raw_notes_lack_gives_no_note()
+    {
+        // The near-year check reads the raw notes, which hold no year here: only the far-date condition keeps the note off.
+        var notes = new ProfileNotes("Profile: x", "名單資料_1.txt:20", [new ProfileNotePart("Profile", "Chang Wen-hua was born in 1981.")]);
+        Assert.False(Signals(IdentityDecisionPolicy.Decide(Customer(), Profile("x") with { Notes = notes }, [])));
+    }
+
     [Fact]
     public void Over_the_date_maximum_the_note_and_the_block_stay()
     {

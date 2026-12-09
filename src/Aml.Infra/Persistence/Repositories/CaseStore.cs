@@ -234,17 +234,6 @@ public sealed class CaseStore(SqliteDatabase db) : ICaseStore
         return json is null ? null : JsonSerializer.Deserialize<Dictionary<string, string>>(json);
     }
 
-    private sealed record InputRow(string CaseId, string FilesJson);
-
-    // ponytail: reads every Case's latest input; add a case_input_profile index table when Case volume makes this slow.
-    public async Task<IReadOnlyList<(string CaseId, IReadOnlyDictionary<string, string> Files)>> LatestInputsAsync(CancellationToken ct)
-    {
-        await using var c = await db.OpenAsync(ct).ConfigureAwait(false);
-        var rows = await c.QueryAsync<InputRow>(new CommandDefinition(db.Sql["Case.LatestInputs"], cancellationToken: ct)).ConfigureAwait(false);
-        return rows.Select(r => (r.CaseId,
-            (IReadOnlyDictionary<string, string>)JsonSerializer.Deserialize<Dictionary<string, string>>(r.FilesJson)!)).ToList();
-    }
-
     private static CaseRecord Map(CaseRow r) => new(r.CaseId, r.SubjectRef, r.TriggerEventId, ParseCode<CaseStatus>(r.CaseStatus),
         (int)r.CurrentRevision, (int?)r.EffectiveRevision, ParseTime(r.CreatedAt), ParseTime(r.UpdatedAt));
 }

@@ -360,8 +360,7 @@ public static partial class NewsModelReading
     private static readonly string[] RoleWords = ["共同被告", "被告人", "上訴人", "被害人", "告訴人", "嫌疑人", "被告", "嫌犯", "犯嫌", "證人"];
 
     // At most 200 UTF-16 units, never ending inside a surrogate pair.
-    private static string Quote(string s) =>
-        s.Length <= MaxQuote ? s : s[..(char.IsHighSurrogate(s[MaxQuote - 1]) ? MaxQuote - 1 : MaxQuote)];
+    private static string Quote(string s) => TextCharacters.Head(s, MaxQuote);
 
     // As the training data was cut: up to and including 。！？；!?; or a line break.
     internal static List<string> Sentences(string text)

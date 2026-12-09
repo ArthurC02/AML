@@ -6,7 +6,7 @@ using Aml.Core.Subjects;
 namespace Aml.Core.Retrieval;
 
 /// <summary>How a candidate reached the Case (identity-adjudication.md#retrieval-modes).</summary>
-public enum RetrievalMode { DirectReference, ControlledSet, IndexSearch, PreviousLink, SourcePage, SourceSearch }
+public enum RetrievalMode { DirectReference, ControlledSet, IndexSearch, SourcePage, SourceSearch }
 
 /// <summary>
 /// One retrieved Profile. The score only ranks candidates for inspection: it is never an identity probability and never
@@ -29,6 +29,7 @@ public sealed class ProfileIndex
     public const string NGram = "NGRAM";
     public const string Reading = "READING";
     public const string Document = "DOCUMENT";
+    public const string OrganisationStem = "ORG_STEM";
 
     // ponytail: the n-gram floors are starting values; tune from Recall@K on labelled data.
     // Lower for Chinese, so a two- or three-character name with one differing character still passes.
@@ -64,6 +65,9 @@ public sealed class ProfileIndex
     private readonly TermPostings _readings;
     // Profiles (key and first name) by comparable document key, ordered by Profile key.
     private readonly FrozenDictionary<string, (string ProfileKey, string Name)[]> _profilesByDocumentKey;
+    // Organisation records (key and the name with that stem) by organisation name stem (OrganisationNames.Stem), ordered by
+    // name then Profile key, a stem of ShortStemBelow characters or more only; Person and other records are never posted here.
+    private readonly FrozenDictionary<string, (string ProfileKey, string Name)[]> _organisationsByStem;
 
     /// <param name="profiles">A ProfileKey given twice keeps its last Profile only, aliases and term counts included.</param>
     public ProfileIndex(IEnumerable<SourceProfile> profiles)
@@ -88,6 +92,12 @@ public sealed class ProfileIndex
             .Where(x => x.Key is not null).Distinct()
             .GroupBy(x => x.Key!, StringComparer.Ordinal)
             .ToFrozenDictionary(g => g.Key, g => g.Select(x => (x.ProfileKey, x.Name)).OrderBy(x => x.ProfileKey, StringComparer.Ordinal).ToArray(), StringComparer.Ordinal);
+        _organisationsByStem = unique.Where(p => p.IsOrganisationRecord)
+            .SelectMany(p => p.Names.Distinct().Select(name => (Stem: OrganisationNames.Stem(name), p.ProfileKey, Name: name)))
+            .Where(x => x.Stem is { Length: >= OrganisationNameWords.ShortStemBelow })
+            .GroupBy(x => x.Stem!, StringComparer.Ordinal)
+            .ToFrozenDictionary(g => g.Key, g => g.Select(x => (x.ProfileKey, x.Name)).OrderBy(x => x.Name, StringComparer.Ordinal).ThenBy(x => x.ProfileKey, StringComparer.Ordinal).ToArray(),
+                StringComparer.Ordinal);
     }
 
     private static AliasTerms? TermsOf(string profileKey, string name)
@@ -198,9 +208,11 @@ public sealed class ProfileIndex
     /// The Profiles a Case is screened against when it asks for the list search (identity-adjudication.md#retrieval-modes):
     /// those holding one of the documents' comparable keys (DOCUMENT), then the exact alias tier, then the reading tier over
     /// all the names; one row a Profile, the first route winning, each route ordered by matched name then Profile key. The
-    /// fused BM25 and NGRAM results are never candidates. No Top N.
+    /// fused BM25 and NGRAM results are never candidates. No Top N, but for the organisation stem route.
     /// </summary>
-    public IReadOnlyList<RetrievedCandidate> Candidates(IReadOnlyCollection<string> names, IReadOnlyCollection<Subjects.Document> documents)
+    /// <param name="organisations">The subject is not a natural person: the ORG_STEM route follows the other routes
+    /// (<see cref="ByOrganisationStem"/>). A Case's list search decides it (<c>Cases.ListSearch.Candidates</c>).</param>
+    public IReadOnlyList<RetrievedCandidate> Candidates(IReadOnlyCollection<string> names, IReadOnlyCollection<Subjects.Document> documents, bool organisations = false)
     {
         ArgumentNullException.ThrowIfNull(names);
         ArgumentNullException.ThrowIfNull(documents);
@@ -208,7 +220,34 @@ public sealed class ProfileIndex
             .OrderBy(c => c.MatchedName, StringComparer.Ordinal).ThenBy(c => c.ProfileKey, StringComparer.Ordinal).ToList();
         var found = byDocument.Select(c => c.ProfileKey).ToHashSet(StringComparer.Ordinal);
         var (_, exact, reading, _) = Tiers(names, confirmReadings: true);
-        return [.. byDocument, .. exact.Concat(reading).Where(c => !found.Contains(c.ProfileKey))];
+        List<RetrievedCandidate> result = [.. byDocument, .. exact.Concat(reading).Where(c => !found.Contains(c.ProfileKey))];
+        if (!organisations) return result;
+        found.UnionWith(result.Select(c => c.ProfileKey));
+        return [.. result, .. ByOrganisationStem(names, found)];
+    }
+
+    /// <summary>The most candidates a Case's list search evaluates (the rest are listed as not evaluated), and the most the
+    /// ORG_STEM route returns. ponytail: a judgement call pending real list volumes.</summary>
+    public const int MaxCandidates = 100;
+
+    /// <summary>
+    /// The organisation records one of whose names has the same organisation name stem as one of <paramref name="names"/>
+    /// (<see cref="OrganisationNames.Stem"/>, at least <see cref="OrganisationNameWords.ShortStemBelow"/> characters: a short
+    /// stem is no key; identity-adjudication.md#organisation-name-comparison), outside <paramref name="excluded"/>, one row a
+    /// Profile (its name of the smallest text), ordered by that name then Profile key, at most <see cref="MaxCandidates"/>:
+    /// past it the rest are left out and every row returned is marked <see cref="RetrievedCandidate.Truncated"/>, which the
+    /// Case's list-search record keeps. A masked or blank name has no stem.
+    /// </summary>
+    private List<RetrievedCandidate> ByOrganisationStem(IReadOnlyCollection<string> names, HashSet<string> excluded)
+    {
+        var all = names.Select(OrganisationNames.Stem).OfType<string>().Distinct(StringComparer.Ordinal)
+            .SelectMany(stem => _organisationsByStem.GetValueOrDefault(stem) ?? [])
+            .Where(h => !excluded.Contains(h.ProfileKey))
+            .GroupBy(h => h.ProfileKey, StringComparer.Ordinal)
+            .Select(g => g.MinBy(h => h.Name, StringComparer.Ordinal))
+            .OrderBy(h => h.Name, StringComparer.Ordinal).ThenBy(h => h.ProfileKey, StringComparer.Ordinal)
+            .ToList();
+        return [.. all.Take(MaxCandidates).Select(h => new RetrievedCandidate(ProfileKeys.IdOf(h.ProfileKey), h.ProfileKey, h.Name, OrganisationStem, 1, RetrievalMode.IndexSearch, all.Count > MaxCandidates))];
     }
 
     /// <summary>

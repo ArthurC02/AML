@@ -259,6 +259,8 @@ public class NewsStatedCheckTests
     [InlineData("陳大華|Wen-Hua Chang", "Wen-Hua Chang, aged 30, was charged.", ReasonCodes.StatedDobConflict, null)]
     // The short alias reads a compatible age, the full name a far birth date: the near value still blocks.
     [InlineData("陳大華|志明", "林志明（46歲）涉嫌詐欺。陳大華（男，民國50年1月1日生）遭通緝。", null, 1)]
+    // So does a compatible age the short alias reads beside a far age next to the full name.
+    [InlineData("陳大華|志明", "林志明（46歲）涉嫌詐欺。陳大華（30歲）遭通緝。", null, 1)]
     // A three-character name inside another person's four-character name (歐陽大華): not whole on the left, so its age is
     // uncertain; it blocks (row 1) and never concludes (change 131 replaced the known limitation that concluded here).
     [InlineData("陽大華", "歐陽大華（30歲）涉嫌詐欺。", null, 1)]
@@ -427,6 +429,82 @@ public class NewsStatedCheckTests
     {
         Assert.Null(NewsStatedCheck.CheckGender(Subject(Born), Profile(null), News("張文華（男）涉嫌詐欺。另一名張文華（女）遭通緝。")));
         Assert.Null(NewsStatedCheck.CheckGender(Subject(Born, gender: null), Profile(null), News("張文華（女）涉嫌詐欺。")));
+    }
+
+    // One item or none, as one item's reading: the gender written next to the name against the customer's (a man), the
+    // Profile giving none; an occupation that starts with 女 is no gender. No item states nothing.
+    [Theory]
+    [InlineData("張文華（男）涉嫌詐欺。", Direction.Neutral, Exact, ReasonCodes.NewsGenderAgrees)]
+    [InlineData("張文華（女）涉嫌詐欺。", Direction.Conflict, Conflict, ReasonCodes.NewsGenderDifference)]
+    [InlineData("張文華涉嫌詐欺。", null, null, null)]
+    [InlineData("張文華（女裝店店長）涉嫌詐欺。", null, null, null)]
+    [InlineData(null, null, null, null)]
+    public void One_item_s_gender_against_the_customer(string? text, Direction? direction, ComparisonStatus? status, string? detail)
+    {
+        var e = NewsStatedCheck.CheckGender(Subject(Born), Profile(null), text is null ? null : News(text));
+
+        Assert.Equal((direction, status, detail), (e?.Direction, e?.Status, e?.Detail));
+    }
+
+    [Fact]
+    public void One_item_s_birth_date_is_read_and_no_item_states_none()
+    {
+        var e = NewsStatedCheck.CheckBirthDate(Subject(Born), Profile(), News("張文華（男，民國69年5月20日生）涉嫌詐欺。"), null);
+
+        Assert.Equal((Direction.Support, Exact, Strength.Medium, ReasonCodes.NewsBirthDateAgrees), (e?.Direction, e?.Status, e?.Strength, e?.Detail));
+        Assert.Null(NewsStatedCheck.CheckBirthDate(Subject(Born), Profile(), (NewsItem?)null, null));
+    }
+
+    // Stated values conclude only from a complete read (identity-adjudication.md#two-year-conflict-on-stated-values): the age
+    // reader searches the first 100 name forms, so a far age of a Profile with 101 forms blocks (row 1) and never concludes.
+    [Fact]
+    public void A_far_age_of_a_profile_with_more_name_forms_than_searched_never_concludes()
+    {
+        var profile = Profile() with { Names = ["張文華", .. Enumerable.Range(1, 100).Select(i => $"Alias Number{i}")] };
+        var news = News("張文華（30歲）涉嫌詐欺。") with { PublishedOn = new PartialDate(2026, 5, 20) };
+
+        var r = IdentityDecisionPolicy.Decide(Subject(Born), profile, news);
+
+        Assert.Equal(((string?)null, (int?)1, ReasonCodes.AgeDifferenceAtReport), (r.HardConflict, r.Stage3Row, r.Evidence[EvidenceGroup.StatedAge].Detail));
+        Assert.False(StatedAgeCheck.Concludes(Subject(Born), profile, [news], PairTexts.ReadNews(profile, [news])));
+    }
+
+    // One item read to its end beside one whose read stopped at a bound (the name 201 times: the identifier reader searches
+    // 200 occurrences, identity-adjudication.md#two-year-conflict-on-stated-values): one such item is enough, so the far age
+    // of the complete item blocks (row 1) and never concludes; alone it concludes.
+    [Fact]
+    public void One_item_read_incompletely_keeps_a_far_age_of_another_item_from_concluding()
+    {
+        var far = News("張文華（30歲）涉嫌詐欺。") with { PublishedOn = new PartialDate(2026, 5, 20) };
+        var cut = News(string.Concat(Enumerable.Repeat("張文華涉嫌詐欺。", 201))) with { DocumentId = "DOC2", PublishedOn = new PartialDate(2026, 5, 20) };
+        Assert.False(NewsStated.Read(cut.Text, ["張文華"]).ReadsCompletely);
+
+        var r = IdentityDecisionPolicy.Decide(Subject(Born), Profile(), [far, cut]);
+
+        Assert.Equal(((string?)null, (int?)1, IdentityDecision.Review), (r.HardConflict, r.Stage3Row, r.Decision));
+        var alone = IdentityDecisionPolicy.Decide(Subject(Born), Profile(), [far]);
+        Assert.Equal((ReasonCodes.StatedDobConflict, IdentityDecision.NoMatch), (alone.HardConflict, alone.Decision));
+    }
+
+    // Every age read in every item is one reading (identity-adjudication.md#age-stated-in-a-source): a far age anywhere stands,
+    // otherwise a compatible one, otherwise one not comparable; the note lists every distinct reading. The customer is 46 at
+    // the report date 2026-05-20; an undated item's age is not comparable.
+    [Theory]
+    // Not comparable first, then compatible: the compatible one stands.
+    [InlineData(46, false, 46, true, Exact, ReasonCodes.AgeCompatibleAtReport,
+        "報導年齡 46 歲；缺少完整出生日期或報導日期，無法換算；報導年齡 46 歲；依報導日期 2026-05-20 推算 46 歲")]
+    // Compatible first, then far: the far one stands.
+    [InlineData(46, true, 30, true, Conflict, ReasonCodes.AgeDifferenceAtReport,
+        "報導年齡 46 歲；依報導日期 2026-05-20 推算 46 歲；報導年齡 30 歲；依報導日期 2026-05-20 推算 46 歲")]
+    public void A_far_age_anywhere_stands_else_a_compatible_one(int firstAge, bool firstDated, int secondAge, bool secondDated,
+        ComparisonStatus status, string detail, string note)
+    {
+        NewsItem Item(int age, bool dated, string id) =>
+            News($"張文華（{age}歲）涉嫌詐欺。") with { DocumentId = id, PublishedOn = dated ? new PartialDate(2026, 5, 20) : null };
+
+        var e = StatedAgeCheck.Check(Subject(Born), Profile(), [Item(firstAge, firstDated, "DOC1"), Item(secondAge, secondDated, "DOC2")]);
+
+        Assert.Equal((status, detail, note), (e?.Status, e?.Detail, e?.Note));
     }
 
     // The Profile's full birth date agrees (HIGH) and the reference number is the same (LOW): row 3 without the news.

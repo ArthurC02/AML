@@ -13,8 +13,9 @@ using Aml.Services;
 namespace Aml.Tests.Unit.Platform;
 
 /// <summary>
-/// The bank side's client of readUrl and getDocument (platform-contract.md): only the URL in the body of POST /v1/documents and
-/// only the page id in the path of GET /v1/documents/{pageId}; 200, 202 and 404 mapped; every answer checked before use, a
+/// The bank side's client of readUrls, getDocument and getDocuments (platform-contract.md): only the URLs in the body of POST
+/// /v1/documents, only page ids in the body of POST /v1/documents/lookup or the path of GET /v1/documents/{pageId}; 200 and
+/// 404 mapped; every answer checked before use, a
 /// missing or unknown value refusing the whole answer; the job's ids never taken; the errors mapped as readText's.
 /// </summary>
 public class PlatformDocumentsTests
@@ -31,84 +32,151 @@ public class PlatformDocumentsTests
 
     private static readonly string Hash = new('a', 64);
 
-    private static readonly string PendingPage =
-        $$"""{"pageId":"{{PageId}}","url":"{{Url}}","status":"PENDING","requestedAt":"2026-12-05T00:00:00+00:00","jobId":"j-1","batchId":"b-1"}""";
+    private static readonly string PendingReceipt =
+        $$"""{"pageId":"{{PageId}}","url":"{{Url}}","status":"PENDING","requestedAt":"2026-12-05T00:00:00+00:00"}""";
 
     private static string Answer(string document, int schemaVersion = 2) => $$"""{"schemaVersion":{{schemaVersion}},"document":{{document}}}""";
 
-    /// <summary>Answers each request with the reply given, and keeps the request as sent.</summary>
-    private sealed class Platform(Func<HttpRequestMessage, HttpResponseMessage> reply) : HttpMessageHandler
-    {
-        public List<(HttpRequestMessage Request, string? Body)> Sent { get; } = [];
+    /// <summary>A getDocuments page line: the page id and its document's JSON, or null.</summary>
+    private static string Line(string pageId, string? document) => $$"""{"schemaVersion":2,"pageId":"{{pageId}}","document":{{document ?? "null"}}}""";
 
-        public static Platform Replying(HttpStatusCode status, string body = "", string mediaType = "application/json") =>
-            new(_ => new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, mediaType) });
+    /// <summary>The last line of a getDocuments answer, naming the ids still pending.</summary>
+    private static string End(params string[] pending) =>
+        $$"""{"schemaVersion":2,"complete":true,"pending":[{{string.Join(',', pending.Select(p => $"\"{p}\""))}}]}""";
 
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            Sent.Add((request, request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken)));
-            return reply(request);
-        }
-    }
+    /// <summary>A getDocuments answer: the lines given, each ended by a line feed.</summary>
+    private static HttpResponseMessage Streamed(params string[] lines) =>
+        new(HttpStatusCode.OK) { Content = new StringContent(string.Concat(lines.Select(l => l + "\n")), Encoding.UTF8, GetDocumentsRequest.MediaType) };
 
-    private static PlatformDocuments Client(Platform platform, Action<string, int?, TimeSpan>? observe = null) =>
-        new(new HttpClient(platform) { BaseAddress = new Uri("http://platform.test/") }, TimeSpan.FromSeconds(120), new ManualTimeProvider(T0), observe);
+    /// <summary>A readUrls answer: each entry a receipt's JSON wrapped as {receipt}.</summary>
+    private static string Receipts(params string[] receipts) =>
+        $$"""{"schemaVersion":2,"pages":[{{string.Join(',', receipts.Select(r => $$"""{"receipt":{{r}}}"""))}}]}""";
 
-    [Fact]
-    public async Task ReadUrl_posts_only_the_url_without_trace_context_and_a_202_is_the_page_queued_without_the_job()
+    private static PlatformDocuments Client(PlatformStub platform, Action<string, int?, TimeSpan>? observe = null) =>
+        new(PlatformStub.Client(platform), TimeSpan.FromSeconds(120), new ManualTimeProvider(T0), observe);
+
+    // Received URLs send the URLs alone; pages the grounding search kept add transient: true.
+    [Theory]
+    [InlineData(false, """{"urls":["https://news.example.test/case/7"]}""")]
+    [InlineData(true, """{"urls":["https://news.example.test/case/7"],"transient":true}""")]
+    public async Task ReadUrls_posts_only_the_urls_without_trace_context_and_a_pending_page_s_receipt_comes_back(bool transient, string expected)
     {
         var ct = TestContext.Current.CancellationToken;
-        var platform = Platform.Replying(HttpStatusCode.Accepted, Answer(PendingPage));
+        var observed = new List<(string, int?)>();
+        var platform = PlatformStub.Replying(HttpStatusCode.OK, Receipts(PendingReceipt));
         using var source = new ActivitySource("platform-documents-test");
-        using var listener = new ActivityListener { ShouldListenTo = s => s == source, Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData };
-        ActivitySource.AddActivityListener(listener);
+        using var listener = new StoppedActivities(source.Name);
         using var activity = source.StartActivity("submit")!;
         activity.SetBaggage("aml.case_id", "c-1");
 
-        var (page, queued) = await Client(platform).SubmitAsync(Url, ct);
+        var page = Assert.Single(await Client(platform, (operation, status, _) => observed.Add((operation, status))).SubmitAsync([Url], transient, ct));
 
         var (request, body) = Assert.Single(platform.Sent);
         Assert.Equal((HttpMethod.Post, "http://platform.test/v1/documents"), (request.Method, request.RequestUri!.AbsoluteUri));
-        Assert.Equal($$"""{"url":"{{Url}}"}""", body);
+        Assert.Equal(expected, body);
         Assert.Equal(["Accept"], request.Headers.Select(h => h.Key));
         Assert.Equal(["Content-Type"], request.Content!.Headers.Where(h => h.Key != "Content-Length").Select(h => h.Key));
-        Assert.True(queued);
-        Assert.Equal((PageId, Url, PageStatus.Pending, T0, (string?)null, (string?)null), (page.PageId, page.Url, page.Status, page.RequestedAt, page.JobId, page.BatchId));
+        Assert.Equal(new PageReceipt(PageId, Url, PageStatus.Pending, T0), page);
+        Assert.Equal([("readUrls", (int?)200)], observed);
     }
 
-    [Fact]
-    public async Task ReadUrl_answered_200_is_the_page_as_stored_not_queued()
+    // Many URLs are one request each 500 (ReadUrlsRequest.MaxUrls), the pages in the URLs' order; none is no request.
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(2, 1)]
+    [InlineData(500, 1)]
+    [InlineData(501, 2)]
+    public async Task ReadUrls_sends_one_request_each_500_urls(int count, int requests)
     {
-        var platform = Platform.Replying(HttpStatusCode.OK, Answer(ReadPage()));
+        string[] urls = [.. Enumerable.Range(1, count).Select(i => $"https://news.example.test/case/{i}")];
+        var platform = new PlatformStub(r =>
+        {
+            var sent = System.Text.Json.JsonDocument.Parse(r.Content!.ReadAsStringAsync().GetAwaiter().GetResult()).RootElement.GetProperty("urls").EnumerateArray().Select(u => u.GetString()!);
+            var body = Receipts([.. sent.Select(u => $$"""{"pageId":"{{PageUrl.PageId(u)}}","url":"{{u}}","status":"PENDING","requestedAt":"2026-12-05T00:00:00+00:00"}""")]);
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+        });
 
-        var (page, queued) = await Client(platform).SubmitAsync(Url, TestContext.Current.CancellationToken);
+        var pages = await Client(platform).SubmitAsync(urls, transient: false, TestContext.Current.CancellationToken);
 
-        Assert.False(queued);
-        Assert.Equal((PageStatus.Read, Hash, (string?)null, (string?)null), (page.Status, page.ContentHash, page.JobId, page.BatchId));
-        Assert.Equal(((PartialDate?)new PartialDate(2026, 12, 4), (PublicationSource?)PublicationSource.Metadata), (page.PublishedOn, page.PublishedOnSource));
-        var person = Assert.Single(page.Persons!);
-        Assert.Equal(($"WEB:{PageId}-1", "張文華", LegalStage.Indicted, PersonReadBy.RuleRead), (person.ProfileKey, person.Name, person.Stage, person.ReadBy));
+        Assert.Equal(urls, pages.Select(p => p.Url));
+        Assert.Equal(requests, platform.Sent.Count);
+    }
+
+    // A receipt of a page fetched is taken as stored: its status, problem and times.
+    [Theory]
+    [InlineData("READ", null)]
+    [InlineData("REFUSED", "ROBOTS_DISALLOWED")]
+    public async Task ReadUrls_answered_with_a_settled_page_s_receipt_is_the_receipt_as_stored(string status, string? problem)
+    {
+        var receipt = $$"""{"pageId":"{{PageId}}","url":"{{Url}}","status":"{{status}}","requestedAt":"2026-12-04T00:00:00+00:00","fetchedAt":"2026-12-05T00:00:00+00:00"{{(problem is null ? "" : $",\"problem\":\"{problem}\"")}}}""";
+
+        var page = await Client(PlatformStub.Replying(HttpStatusCode.OK, Receipts(receipt))).SubmitOneAsync(Url, transient: false, TestContext.Current.CancellationToken);
+
+        Assert.Equal(new PageReceipt(PageId, Url, Enum.Parse<PageStatus>(status, ignoreCase: true), T0.AddDays(-1), problem, T0), page);
     }
 
     [Fact]
     public async Task GetDocument_sends_only_the_page_id_in_the_path_and_is_observed()
     {
         var observed = new List<(string, int?)>();
-        var platform = Platform.Replying(HttpStatusCode.OK, Answer(ReadPage()));
+        var platform = PlatformStub.Replying(HttpStatusCode.OK, Answer(ReadPage()));
 
         var page = await Client(platform, (operation, status, _) => observed.Add((operation, status))).GetAsync(PageId, TestContext.Current.CancellationToken);
 
         var (request, body) = Assert.Single(platform.Sent);
-        Assert.Equal((HttpMethod.Get, $"http://platform.test/v1/documents/{PageId}", (string?)null), (request.Method, request.RequestUri!.AbsoluteUri, body));
+        Assert.Equal((HttpMethod.Get, $"http://platform.test/v1/documents/{PageId}", ""), (request.Method, request.RequestUri!.AbsoluteUri, body));
         Assert.Equal(["Accept"], request.Headers.Select(h => h.Key));
         Assert.Equal((PageStatus.Read, (string?)null), (page!.Status, page.JobId));
         Assert.Equal([("getDocument", (int?)200)], observed);
     }
 
+    // releaseDocument: one DELETE a page id, the id in the path, no body; an id of another shape is not sent.
+    [Fact]
+    public async Task ReleaseDocument_deletes_each_page_by_its_id_alone_and_is_observed()
+    {
+        var observed = new List<(string, int?)>();
+        var platform = PlatformStub.Replying(HttpStatusCode.NoContent);
+        var other = new string('b', 64);
+
+        await Client(platform, (operation, status, _) => observed.Add((operation, status))).ReleaseAsync([PageId, "../readings/ab12", other], TestContext.Current.CancellationToken);
+
+        Assert.Equal([(HttpMethod.Delete, $"http://platform.test/v1/documents/{PageId}", ""), (HttpMethod.Delete, $"http://platform.test/v1/documents/{other}", "")],
+            platform.Sent.Select(s => (s.Request.Method, s.Request.RequestUri!.AbsoluteUri, s.Body)));
+        Assert.All(platform.Sent, s => Assert.Equal(["Accept"], s.Request.Headers.Select(h => h.Key)));
+        Assert.Equal([("releaseDocument", (int?)204), ("releaseDocument", (int?)204)], observed);
+    }
+
+    // The contract answers 204 alone: another success is a defect of the platform, the errors are mapped as the other calls'.
+    [Theory]
+    [InlineData(HttpStatusCode.OK, "InvalidDataException")]
+    [InlineData(HttpStatusCode.ServiceUnavailable, "PlatformUnavailableException")]
+    [InlineData(HttpStatusCode.BadRequest, "PlatformRequestRejectedException")]
+    public async Task ReleaseDocument_answered_other_than_204_throws_by_kind(HttpStatusCode status, string thrown)
+    {
+        var platform = PlatformStub.Replying(status, "{}");
+
+        var e = await Assert.ThrowsAnyAsync<Exception>(() => Client(platform).ReleaseAsync([PageId], TestContext.Current.CancellationToken));
+
+        Assert.Equal(thrown, e.GetType().Name);
+    }
+
+    // One page failing leaves none of the others unreleased: every page is tried, then the first failure is thrown.
+    [Fact]
+    public async Task ReleaseDocument_tries_every_page_and_throws_the_first_failure_after()
+    {
+        var other = new string('b', 64);
+        var platform = new PlatformStub(r => new HttpResponseMessage(r.RequestUri!.AbsolutePath.EndsWith(PageId, StringComparison.Ordinal) ? HttpStatusCode.ServiceUnavailable : HttpStatusCode.NoContent));
+
+        var e = await Assert.ThrowsAsync<PlatformUnavailableException>(() => Client(platform).ReleaseAsync([PageId, other], TestContext.Current.CancellationToken));
+
+        Assert.Equal(("The platform answered 503.", 2), (e.Message, platform.Sent.Count));
+        Assert.Equal($"http://platform.test/v1/documents/{other}", platform.Sent[1].Request.RequestUri!.AbsoluteUri);
+    }
+
     [Fact]
     public async Task GetDocument_answered_404_is_no_such_page()
     {
-        var platform = Platform.Replying(HttpStatusCode.NotFound, """{"type":"/api/codes/NOT_FOUND"}""", "application/problem+json");
+        var platform = PlatformStub.Replying(HttpStatusCode.NotFound, """{"type":"/api/codes/NOT_FOUND"}""", "application/problem+json");
 
         Assert.Null(await Client(platform).GetAsync(PageId, TestContext.Current.CancellationToken));
     }
@@ -121,7 +189,7 @@ public class PlatformDocumentsTests
     [InlineData("0123456789abcdeg")]
     public async Task A_page_id_of_another_shape_names_no_page_and_nothing_is_sent(string pageId)
     {
-        var platform = Platform.Replying(HttpStatusCode.OK, Answer(ReadPage()));
+        var platform = PlatformStub.Replying(HttpStatusCode.OK, Answer(ReadPage()));
 
         Assert.Null(await Client(platform).GetAsync(pageId, TestContext.Current.CancellationToken));
         Assert.Empty(platform.Sent);
@@ -153,7 +221,7 @@ public class PlatformDocumentsTests
         if (value is not null) target[property] = JsonNode.Parse(value);
 
         var e = await Assert.ThrowsAsync<InvalidDataException>(() =>
-            Client(Platform.Replying(HttpStatusCode.OK, Answer(document.ToJsonString()))).GetAsync(PageId, TestContext.Current.CancellationToken));
+            Client(PlatformStub.Replying(HttpStatusCode.OK, Answer(document.ToJsonString()))).GetAsync(PageId, TestContext.Current.CancellationToken));
 
         Assert.Equal($"The platform's document lacks a valid {field}.", e.Message);
     }
@@ -189,7 +257,7 @@ public class PlatformDocumentsTests
         if (value is not null) target[property] = JsonNode.Parse(value);
 
         var e = await Assert.ThrowsAsync<InvalidDataException>(() =>
-            Client(Platform.Replying(HttpStatusCode.OK, Answer(document.ToJsonString()))).GetAsync(PageId, TestContext.Current.CancellationToken));
+            Client(PlatformStub.Replying(HttpStatusCode.OK, Answer(document.ToJsonString()))).GetAsync(PageId, TestContext.Current.CancellationToken));
 
         Assert.Contains(at, e.Message, StringComparison.Ordinal);
     }
@@ -201,7 +269,7 @@ public class PlatformDocumentsTests
     public async Task A_property_repeated_or_in_another_casing_refuses_the_answer(string pair, string at)
     {
         var json = Answer(ReadPage()).Replace("\"readBy\":\"RULE_READ\"", pair, StringComparison.Ordinal);
-        var client = Client(Platform.Replying(HttpStatusCode.OK, json));
+        var client = Client(PlatformStub.Replying(HttpStatusCode.OK, json));
 
         var e = await Assert.ThrowsAsync<InvalidDataException>(() => client.GetAsync(PageId, TestContext.Current.CancellationToken));
 
@@ -217,7 +285,7 @@ public class PlatformDocumentsTests
         document[property] = JsonNode.Parse(value);
 
         var e = await Assert.ThrowsAsync<InvalidDataException>(() =>
-            Client(Platform.Replying(HttpStatusCode.OK, Answer(document.ToJsonString()))).GetAsync(PageId, TestContext.Current.CancellationToken));
+            Client(PlatformStub.Replying(HttpStatusCode.OK, Answer(document.ToJsonString()))).GetAsync(PageId, TestContext.Current.CancellationToken));
 
         Assert.Equal("The platform's document lacks a valid publishedOn.", e.Message);
     }
@@ -229,7 +297,7 @@ public class PlatformDocumentsTests
         document.Remove("publishedOn");
         document["publishedOnSource"] = "MISSING";
 
-        var page = await Client(Platform.Replying(HttpStatusCode.OK, Answer(document.ToJsonString()))).GetAsync(PageId, TestContext.Current.CancellationToken);
+        var page = await Client(PlatformStub.Replying(HttpStatusCode.OK, Answer(document.ToJsonString()))).GetAsync(PageId, TestContext.Current.CancellationToken);
 
         Assert.Equal(((PartialDate?)null, (PublicationSource?)PublicationSource.Missing), (page!.PublishedOn, page.PublishedOnSource));
     }
@@ -253,7 +321,7 @@ public class PlatformDocumentsTests
     }
 
     private static Task<PageRecord?> GetRich(JsonObject document) =>
-        Client(Platform.Replying(HttpStatusCode.OK, Answer(document.ToJsonString()))).GetAsync(PageId, TestContext.Current.CancellationToken);
+        Client(PlatformStub.Replying(HttpStatusCode.OK, Answer(document.ToJsonString()))).GetAsync(PageId, TestContext.Current.CancellationToken);
 
     [Fact]
     public async Task A_rich_read_page_maps_and_each_person_s_key_is_the_bank_s_own()
@@ -343,69 +411,419 @@ public class PlatformDocumentsTests
         Assert.Contains(at, e.Message, StringComparison.Ordinal);
     }
 
-    /// <summary>Holds every answer until the clock has passed it by <paramref name="delay"/>.</summary>
-    private sealed class Slow(ManualTimeProvider clock, TimeSpan delay, string body) : HttpMessageHandler
-    {
-        public int Calls;
+    private static string Id(int n) => n.ToString("x64", System.Globalization.CultureInfo.InvariantCulture);
 
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    // The pages of one Case or batch in one getDocuments request, the distinct page ids alone in its body (waitSeconds only
+    // when there is a wait): the page's id in the earlier 16-digit form (no page id) yielded null at once and not sent, then
+    // each line as the platform gives it, an unknown page null.
+    [Theory]
+    [InlineData(0, "")]
+    [InlineData(30, ",\"waitSeconds\":30")]
+    public async Task The_pages_of_one_request_are_one_getDocuments_request_read_a_line_at_a_time(int waitSeconds, string waitField)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var observed = new List<(string, int?)>();
+        var unknown = new string('0', 64);
+        var platform = new PlatformStub(_ => Streamed(Line(unknown, null), Line(PageId, ReadPage()), End()));
+
+        var pages = await Client(platform, (operation, status, _) => observed.Add((operation, status)))
+            .GetAllAsync([unknown, PageId[..16], PageId, PageId], TimeSpan.FromSeconds(waitSeconds), ct).ToListAsync(ct);
+
+        Assert.Equal([(PageId[..16], (string?)null), (unknown, null), (PageId, PageId)], pages.Select(p => (p.PageId, p.Page?.PageId)));
+        var (request, body) = Assert.Single(platform.Sent);
+        Assert.Equal((HttpMethod.Post, "http://platform.test/v1/documents/lookup", $$"""{"pageIds":["{{unknown}}","{{PageId}}"]{{waitField}}}"""), (request.Method, request.RequestUri!.AbsoluteUri, body));
+        Assert.Equal(["Accept"], request.Headers.Select(h => h.Key));
+        Assert.Equal([("getDocuments", (int?)200)], observed);
+    }
+
+    // Many pages are one request each 500 (GetDocumentsRequest.MaxPageIds), one after another; no page id is no request.
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(500, 1)]
+    [InlineData(501, 2)]
+    public async Task GetDocuments_sends_one_request_each_500_page_ids(int count, int requests)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        string[] ids = [.. Enumerable.Range(1, count).Select(Id)];
+        var platform = new PlatformStub(r =>
         {
-            var held = Task.Delay(delay, clock, cancellationToken); // its timer set before the call is counted
-            Interlocked.Increment(ref Calls);
-            await held;
-            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+            var sent = System.Text.Json.JsonDocument.Parse(r.Content!.ReadAsStringAsync().GetAwaiter().GetResult()).RootElement.GetProperty("pageIds").EnumerateArray().Select(e => e.GetString()!);
+            return Streamed([.. sent.Select(id => Line(id, null)), End()]);
+        });
+
+        var pages = await Client(platform).GetAllAsync(ids, TimeSpan.Zero, ct).ToListAsync(ct);
+
+        Assert.Equal((count, requests), (pages.Count(p => p.Page is null), platform.Sent.Count));
+    }
+
+    /// <summary>A getDocuments answer whose lines the test writes one at a time; or, given a body, that body. Its reads are
+    /// counted, so a test knows the client is waiting on its next line.</summary>
+    private sealed class Lines : HttpMessageHandler
+    {
+        private readonly System.IO.Pipelines.Pipe _pipe = new();
+        private readonly ReadCounting _body;
+
+        public Lines(Stream? body = null) => _body = new ReadCounting(body ?? _pipe.Reader.AsStream());
+
+        public int Reads => _body.Reads;
+        public bool Disposed => _body.Disposed;
+
+        public async Task WriteAsync(string line) => await _pipe.Writer.WriteAsync(Encoding.UTF8.GetBytes(line + "\n"));
+
+        /// <summary>Returns once the client has asked for more than <paramref name="reads"/> reads: it waits on its next line.</summary>
+        public Task<int> ReadingAsync(int reads, CancellationToken ct) => Wait.UntilAsync(() => Task.FromResult(Reads), n => n > reads, "the client to read its next line", ct);
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var content = new StreamContent(_body);
+            content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(GetDocumentsRequest.MediaType);
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
         }
     }
 
-    // One overall bound for the pages of one Case or batch: three pages at 50 s each pass the 120 s timeout on the third.
-    [Fact]
-    public async Task The_pages_of_one_request_are_read_one_after_another_under_one_overall_timeout()
+    /// <summary>A body counting its reads and telling whether it was disposed.</summary>
+    private sealed class ReadCounting(Stream inner) : Stream
     {
+        private int _reads;
+        public int Reads => Volatile.Read(ref _reads);
+        public bool Disposed { get; private set; }
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            Interlocked.Increment(ref _reads);
+            return inner.ReadAsync(buffer, cancellationToken);
+        }
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) => ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        protected override void Dispose(bool disposing)
+        {
+            Disposed = true;
+            if (disposing) inner.Dispose();
+            base.Dispose(disposing);
+        }
+    }
+
+    /// <summary>A body that never gives a byte, and fails with <paramref name="failure"/> once its read is cancelled: the
+    /// transport failing as a bound passes.</summary>
+    private sealed class FailsWhenCancelled(Func<Exception> failure) : Stream
+    {
+        public TaskCompletionSource Reading { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            Reading.TrySetResult();
+            try
+            {
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            throw failure();
+        }
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) => ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    private static PlatformDocuments Client(HttpMessageHandler handler, ManualTimeProvider clock) =>
+        new(new HttpClient(handler) { BaseAddress = new Uri("http://platform.test/") }, TimeSpan.FromSeconds(120), clock);
+
+    // Each page is yielded as its line arrives, before the next is written; the last line ends the read.
+    [Fact]
+    public async Task Pages_are_yielded_as_their_lines_arrive()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var lines = new Lines();
+        await using var read = Client(lines, new ManualTimeProvider(T0)).GetAllAsync([PageId, Id(1)], TimeSpan.Zero, ct).GetAsyncEnumerator(ct);
+
+        var first = read.MoveNextAsync().AsTask();
+        await lines.WriteAsync(Line(PageId, ReadPage()));
+        Assert.True(await first);
+        Assert.Equal(PageStatus.Read, read.Current.Page!.Status);
+        var reads = lines.Reads;
+        var second = read.MoveNextAsync().AsTask();
+        await lines.ReadingAsync(reads, ct);
+        Assert.False(second.IsCompleted); // reading, and nothing to read yet
+        await lines.WriteAsync(Line(Id(1), null));
+        Assert.True(await second);
+        Assert.Equal((Id(1), (PageRecord?)null), (read.Current.PageId, read.Current.Page));
+        var end = read.MoveNextAsync().AsTask();
+        await lines.WriteAsync(End());
+        Assert.False(await end);
+    }
+
+    // The idle bound: no line for PlatformDocuments.IdleBound (30 s) from when the read of the next line starts ends the read
+    // PLATFORM_UNAVAILABLE; a second short of it, the read waits on. With a wait asked (60 s) as without: the platform sends a
+    // heartbeat while it waits, so a platform silent for 30 s during the wait is unavailable too.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(60)]
+    public async Task No_line_for_the_idle_bound_is_unavailability(int waitSeconds)
+    {
+        var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(T0);
-        var platform = new Slow(clock, TimeSpan.FromSeconds(50), Answer(ReadPage()));
-        var client = new PlatformDocuments(new HttpClient(platform) { BaseAddress = new Uri("http://platform.test/") }, TimeSpan.FromSeconds(120), clock);
+        var lines = new Lines();
+        await using var read = Client(lines, clock).GetAllAsync([PageId, Id(1)], TimeSpan.FromSeconds(waitSeconds), ct).GetAsyncEnumerator(ct);
+        var first = read.MoveNextAsync().AsTask();
+        await lines.WriteAsync(Line(PageId, null));
+        Assert.True(await first);
 
-        var reading = client.GetAllAsync([PageId, PageId, PageId], TestContext.Current.CancellationToken);
-        for (var call = 1; call <= 3; call++)
+        var reads = lines.Reads;
+        var next = read.MoveNextAsync().AsTask();
+        await lines.ReadingAsync(reads, ct);
+        clock.Advance(PlatformDocuments.IdleBound - TimeSpan.FromSeconds(1));
+        Assert.False(next.IsCompleted);
+        clock.Advance(TimeSpan.FromSeconds(1));
+
+        var e = await Assert.ThrowsAsync<PlatformUnavailableException>(() => next);
+        Assert.Equal("The platform's answer was cut off or did not go on within its bounds.", e.Message);
+    }
+
+    // The time the caller spends on a page yielded is not counted: 60 s between taking one page and asking for the next,
+    // twice the idle bound, and the next line is still read.
+    [Fact]
+    public async Task The_caller_s_time_on_a_page_does_not_count_against_the_idle_bound()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new ManualTimeProvider(T0);
+        var lines = new Lines();
+        await using var read = Client(lines, clock).GetAllAsync([PageId, Id(1)], TimeSpan.Zero, ct).GetAsyncEnumerator(ct);
+        var first = read.MoveNextAsync().AsTask();
+        await lines.WriteAsync(Line(PageId, null));
+        Assert.True(await first);
+
+        clock.Advance(TimeSpan.FromSeconds(60));
+        await lines.WriteAsync(Line(Id(1), null));
+        await lines.WriteAsync(End());
+
+        Assert.True(await read.MoveNextAsync());
+        Assert.Equal(Id(1), read.Current.PageId);
+        Assert.False(await read.MoveNextAsync());
+    }
+
+    // Heartbeat lines are accepted, yield nothing, and re-arm the idle bound: a page, heartbeats at 25 s and 50 s, the next
+    // page at 75 s (75 s after the first, never 30 s without a line) is yielded next.
+    [Fact]
+    public async Task Heartbeats_yield_nothing_and_keep_the_read_alive()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new ManualTimeProvider(T0);
+        var lines = new Lines();
+        await using var read = Client(lines, clock).GetAllAsync([PageId, Id(1)], TimeSpan.FromSeconds(120), ct).GetAsyncEnumerator(ct);
+        var first = read.MoveNextAsync().AsTask();
+        await lines.WriteAsync(Line(PageId, null));
+        Assert.True(await first);
+
+        var reads = lines.Reads;
+        var next = read.MoveNextAsync().AsTask();
+        for (var beat = 0; beat < 2; beat++)
         {
-            while (Volatile.Read(ref platform.Calls) < call && !reading.IsCompleted) await Task.Yield();
-            Assert.False(reading.IsCompleted);
-            Assert.Equal(call, Volatile.Read(ref platform.Calls)); // one at a time
-            clock.Advance(TimeSpan.FromSeconds(call < 3 ? 50 : 20));
+            await lines.ReadingAsync(reads, ct);
+            clock.Advance(TimeSpan.FromSeconds(25));
+            reads = lines.Reads;
+            await lines.WriteAsync($$"""{"schemaVersion":2,"waiting":["{{Id(1)}}"]}""");
+        }
+        await lines.ReadingAsync(reads, ct);
+        clock.Advance(TimeSpan.FromSeconds(25));
+        Assert.False(next.IsCompleted);
+        await lines.WriteAsync(Line(Id(1), null));
+
+        Assert.True(await next);
+        Assert.Equal(Id(1), read.Current.PageId);
+    }
+
+    // The overall bound: the wait asked (10 s) plus Platform:TimeoutSeconds (120 s). Lines every 25 s keep the idle bound
+    // from passing; at 130 s the read ends PLATFORM_UNAVAILABLE, a second before it it waits on.
+    [Fact]
+    public async Task The_whole_read_ends_at_the_wait_plus_the_timeout()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new ManualTimeProvider(T0);
+        var lines = new Lines();
+        await using var read = Client(lines, clock).GetAllAsync([.. Enumerable.Range(1, 7).Select(Id)], TimeSpan.FromSeconds(10), ct).GetAsyncEnumerator(ct);
+        for (var n = 1; n <= 6; n++)
+        {
+            if (n > 1) clock.Advance(TimeSpan.FromSeconds(25));
+            var line = read.MoveNextAsync().AsTask();
+            await lines.WriteAsync(Line(Id(n), null));
+            Assert.True(await line);
         }
 
-        var e = await Assert.ThrowsAsync<PlatformUnavailableException>(() => reading);
-        Assert.Equal("The platform did not answer for the named pages within the timeout.", e.Message);
-        Assert.Equal(3, platform.Calls);
+        var reads = lines.Reads;
+        var next = read.MoveNextAsync().AsTask();
+        await lines.ReadingAsync(reads, ct);
+        clock.Advance(TimeSpan.FromSeconds(4)); // 129 s
+        Assert.False(next.IsCompleted);
+        clock.Advance(TimeSpan.FromSeconds(1));
+
+        await Assert.ThrowsAsync<PlatformUnavailableException>(() => next);
     }
 
+    // A caller that stops early disposes the answer: the body is closed.
     [Fact]
-    public async Task The_pages_of_one_request_within_the_timeout_come_back_in_order_with_null_for_none()
+    public async Task A_caller_that_stops_early_closes_the_answer()
     {
-        var platform = new Platform(r => r.RequestUri!.AbsolutePath.EndsWith(PageId, StringComparison.Ordinal)
-            ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Answer(ReadPage()), Encoding.UTF8, "application/json") }
-            : new HttpResponseMessage(HttpStatusCode.NotFound));
+        var ct = TestContext.Current.CancellationToken;
+        var lines = new Lines();
+        await lines.WriteAsync(Line(PageId, null));
 
-        // An unknown page (the platform's 404), the page's id in the earlier 16-digit form (no page id: nothing sent), the page.
-        var pages = await Client(platform).GetAllAsync([new string('0', 64), PageId[..16], PageId], TestContext.Current.CancellationToken);
+        await foreach (var page in Client(lines, new ManualTimeProvider(T0)).GetAllAsync([PageId, Id(1)], TimeSpan.Zero, ct))
+            break;
 
-        Assert.Equal([null, null, PageId], pages.Select(p => p?.PageId));
-        Assert.Equal(2, platform.Sent.Count);
+        Assert.True(lines.Disposed);
     }
 
-    // A Case naming two pages, the platform failing on the second: the pinning fails as a whole (PLATFORM_UNAVAILABLE), and
-    // the first page, already read, is not pinned on its own.
-    [Fact]
-    public async Task A_platform_failing_in_the_middle_of_pinning_pins_nothing()
+    // A wait is asked for one request: more page ids than the port takes with a wait (IReceivedPages.MaxWaitedPageIds) is the
+    // caller's error, refused before anything is sent; with no wait they are sent in requests of 500. A wait that is not whole
+    // seconds is refused too, never dropped to the whole seconds below it.
+    [Theory]
+    [InlineData(500, 30, 1)]
+    [InlineData(501, 30, -1)]
+    [InlineData(501, 0, 2)]
+    [InlineData(1, 1.5, -1)]
+    [InlineData(1, 0.5, -1)]
+    public async Task A_wait_is_asked_for_at_most_500_page_ids_in_whole_seconds(int count, double waitSeconds, int requests)
     {
+        var ct = TestContext.Current.CancellationToken;
+        var platform = new PlatformStub(r =>
+        {
+            var sent = System.Text.Json.JsonDocument.Parse(r.Content!.ReadAsStringAsync().GetAwaiter().GetResult()).RootElement.GetProperty("pageIds").EnumerateArray().Select(e => e.GetString()!);
+            return Streamed([.. sent.Select(id => Line(id, null)), End()]);
+        });
+        var reading = Client(platform).GetAllAsync([.. Enumerable.Range(1, count).Select(Id)], TimeSpan.FromSeconds(waitSeconds), ct).ToListAsync(ct).AsTask();
+
+        if (requests < 0) await Assert.ThrowsAsync<ArgumentException>(() => reading);
+        else Assert.Equal(count, (await reading).Count);
+        Assert.Equal(Math.Max(requests, 0), platform.Sent.Count);
+    }
+
+    // A page-waiting job's longest page wait is the longest getDocuments takes, so the setting means the same in both modes;
+    // a Case's URLs are as many as one readUrls and one waited read take.
+    [Fact]
+    public void The_longest_page_wait_of_a_job_is_the_longest_getDocuments_takes() =>
+        Assert.Equal((TimeSpan.FromSeconds(GetDocumentsRequest.MaxWaitSeconds), GetDocumentsRequest.MaxPageIds, ReadUrlsRequest.MaxUrls),
+            (CasePageReanalysis.MaxPageWait, IReceivedPages.MaxWaitedPageIds, PageUrls.Max));
+
+    // A transport failure arriving as a bound passes (the body's read failing rather than cancelled) is unavailability too.
+    [Theory]
+    [InlineData(typeof(IOException))]
+    [InlineData(typeof(HttpRequestException))]
+    public async Task A_transport_failure_as_a_bound_passes_is_unavailability(Type failure)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new ManualTimeProvider(T0);
+        var body = new FailsWhenCancelled(() => (Exception)Activator.CreateInstance(failure, "the connection was reset")!);
+        await using var read = Client(new Lines(body), clock).GetAllAsync([PageId], TimeSpan.Zero, ct).GetAsyncEnumerator(ct);
+
+        var next = read.MoveNextAsync().AsTask();
+        await body.Reading.Task.WaitAsync(ct);
+        clock.Advance(PlatformDocuments.IdleBound);
+
+        var e = await Assert.ThrowsAsync<PlatformUnavailableException>(() => next);
+        Assert.IsType(failure, e.InnerException);
+    }
+
+    // The caller's own cancellation passes as itself, not as the platform unavailable.
+    [Fact]
+    public async Task The_caller_s_cancellation_passes_as_itself()
+    {
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var lines = new Lines();
+        await using var read = Client(lines, new ManualTimeProvider(T0)).GetAllAsync([PageId], TimeSpan.Zero, cancel.Token).GetAsyncEnumerator(cancel.Token);
+
+        var next = read.MoveNextAsync().AsTask();
+        await cancel.CancelAsync();
+
+        var e = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => next);
+        Assert.IsNotType<PlatformUnavailableException>(e);
+    }
+
+    // A success that is not a stream of lines did not come from the platform: unavailable.
+    [Fact]
+    public async Task A_getDocuments_answer_that_is_not_ndjson_is_unavailability()
+    {
+        var ct = TestContext.Current.CancellationToken;
+
+        var e = await Assert.ThrowsAsync<PlatformUnavailableException>(async () =>
+            await Client(PlatformStub.Replying(HttpStatusCode.OK, End(), "application/json")).GetAllAsync([PageId], TimeSpan.Zero, ct).ToListAsync(ct));
+
+        Assert.Equal("Something other than the platform answered: the answer is not application/x-ndjson.", e.Message);
+    }
+
+    // A Case naming two pages, the platform failing: the pinning fails as a whole (PLATFORM_UNAVAILABLE), after one request.
+    [Fact]
+    public async Task A_platform_failing_while_pinning_pins_nothing()
+    {
+        var platform = PlatformStub.Replying(HttpStatusCode.ServiceUnavailable);
+
+        await Assert.ThrowsAsync<PlatformUnavailableException>(() => Client(platform).PinAsync([PageId, new string('f', 64)], TestContext.Current.CancellationToken));
+
+        Assert.Equal(["/v1/documents/lookup"], platform.Sent.Select(s => s.Request.RequestUri!.AbsolutePath));
+    }
+
+    // A bad line after a valid one: a stream cut before its last line, or a line that is not JSON, is unavailability; a line
+    // that is JSON but not the contract's (each page line checked as getDocument's answer is) is refused as any answer is. The
+    // page yielded before it stays yielded; the read does not end as if whole.
+    [Theory]
+    [InlineData("cut", nameof(PlatformUnavailableException), "The platform's answer ended before its last line.")]
+    [InlineData("html", nameof(PlatformUnavailableException), "Something other than the platform answered: a line of the answer does not parse as JSON.")]
+    [InlineData("another", nameof(InvalidDataException), "The platform answered with another page than the one asked for.")]
+    [InlineData("twice", nameof(InvalidDataException), "The platform answered a page twice.")]
+    [InlineData("pending", nameof(InvalidDataException), "The platform answered a page still PENDING as settled.")]
+    [InlineData("unfaithful", nameof(InvalidDataException), "The platform's document holds no valid value at $.document.persons[0].name.")]
+    [InlineData("end", nameof(InvalidDataException), "The platform's last line does not name every page asked for and not answered.")]
+    [InlineData("version", nameof(InvalidDataException), "The platform's answer has no valid schemaVersion.")]
+    [InlineData("heartbeat", nameof(InvalidDataException), "The platform's heartbeat names a page not asked for or already answered.")]
+    [InlineData("heartbeat-unasked", nameof(InvalidDataException), "The platform's heartbeat names a page not asked for or already answered.")]
+    [InlineData("heartbeat-version", nameof(InvalidDataException), "The platform answered schemaVersion 3; this client reads 2 and refuses a newer one.")]
+    public async Task A_bad_line_after_a_valid_one_fails_the_read_and_the_valid_page_stays_yielded(string bad, string exception, string message)
+    {
+        var ct = TestContext.Current.CancellationToken;
         var other = new string('f', 64);
-        var platform = new Platform(r => r.RequestUri!.AbsolutePath.EndsWith(PageId, StringComparison.Ordinal)
-            ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Answer(ReadPage()), Encoding.UTF8, "application/json") }
-            : new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
+        string[] lines = bad switch
+        {
+            "cut" => [Line(other, null)],
+            "html" => [Line(other, null), "<html>busy</html>"],
+            "another" => [Line(other, null), Line(new string('e', 64), null)],
+            "twice" => [Line(other, null), Line(other, null)],
+            "pending" => [Line(other, null), Line(PageId, PendingReceipt)],
+            "unfaithful" => [Line(other, null), Line(PageId, ReadPage().Replace("\"name\":\"張文華\"", "\"name\":\"李四\"", StringComparison.Ordinal))],
+            "end" => [Line(other, null), End()],
+            "heartbeat" => [Line(other, null), $$"""{"schemaVersion":2,"waiting":["{{other}}"]}"""],
+            "heartbeat-unasked" => [Line(other, null), $$"""{"schemaVersion":2,"waiting":["{{new string('e', 64)}}"]}"""],
+            "heartbeat-version" => [Line(other, null), $$"""{"schemaVersion":3,"waiting":["{{PageId}}"]}"""],
+            _ => [Line(other, null), $$"""{"pageId":"{{PageId}}","document":null}"""],
+        };
+        var yielded = new List<string>();
 
-        await Assert.ThrowsAsync<PlatformUnavailableException>(() => Client(platform).PinAsync([PageId, other], TestContext.Current.CancellationToken));
+        var e = await Assert.ThrowsAnyAsync<Exception>(async () =>
+        {
+            await foreach (var page in Client(new PlatformStub(_ => Streamed(lines))).GetAllAsync([other, PageId], TimeSpan.Zero, ct)) yielded.Add(page.PageId);
+        });
 
-        Assert.Equal([$"/v1/documents/{PageId}", $"/v1/documents/{other}"], platform.Sent.Select(s => s.Request.RequestUri!.AbsolutePath));
+        Assert.Equal((exception, message), (e.GetType().Name, e.Message));
+        Assert.Equal([other], yielded);
     }
 
     [Theory]
@@ -415,12 +833,12 @@ public class PlatformDocumentsTests
     public async Task A_page_not_read_without_its_problem_or_fetch_time_refuses_the_answer(string status, string property, string field)
     {
         var document = JsonNode.Parse($$"""{"pageId":"{{PageId}}","url":"{{Url}}","status":"{{status}}","requestedAt":"2026-12-05T00:00:00+00:00","fetchedAt":"2026-12-05T00:00:00+00:00","problem":"ROBOTS_DISALLOWED"}""")!.AsObject();
-        var whole = (await Client(Platform.Replying(HttpStatusCode.OK, Answer(document.ToJsonString()))).GetAsync(PageId, TestContext.Current.CancellationToken))!;
+        var whole = (await Client(PlatformStub.Replying(HttpStatusCode.OK, Answer(document.ToJsonString()))).GetAsync(PageId, TestContext.Current.CancellationToken))!;
         Assert.Equal((Enum.Parse<PageStatus>(status, ignoreCase: true), "ROBOTS_DISALLOWED"), (whole.Status, whole.Problem));
         document.Remove(property);
 
         var e = await Assert.ThrowsAsync<InvalidDataException>(() =>
-            Client(Platform.Replying(HttpStatusCode.OK, Answer(document.ToJsonString()))).GetAsync(PageId, TestContext.Current.CancellationToken));
+            Client(PlatformStub.Replying(HttpStatusCode.OK, Answer(document.ToJsonString()))).GetAsync(PageId, TestContext.Current.CancellationToken));
 
         Assert.Equal($"The platform's document lacks a valid {field}.", e.Message);
     }
@@ -429,26 +847,48 @@ public class PlatformDocumentsTests
     [InlineData("""{"schemaVersion":3,"document":{}}""", "schemaVersion 3")]
     [InlineData("""{"schemaVersion":1,"document":{}}""", "no valid schemaVersion")] // the shape before the page judgment
     [InlineData("""{"document":{}}""", "no valid schemaVersion")]
+    [InlineData("""{"schemaVersion":"2","document":{}}""", "no valid schemaVersion")]
     [InlineData("""{"schemaVersion":2}""", "lacks a valid document")]
     [InlineData("""{"schemaVersion":2,"document":{"url":"x"}}""", "lacks a valid pageId")]
     [InlineData("""{"schemaVersion":2,"document":{"pageId":"0000000000000000000000000000000000000000000000000000000000000000","url":"x","status":"PENDING","requestedAt":"2026-12-05T00:00:00+00:00"}}""", "another page than the one asked for")]
     public async Task An_answer_of_another_schema_or_page_is_refused(string answer, string message)
     {
         var e = await Assert.ThrowsAsync<InvalidDataException>(() =>
-            Client(Platform.Replying(HttpStatusCode.OK, answer)).GetAsync(PageId, TestContext.Current.CancellationToken));
+            Client(PlatformStub.Replying(HttpStatusCode.OK, answer)).GetAsync(PageId, TestContext.Current.CancellationToken));
 
         Assert.Contains(message, e.Message, StringComparison.Ordinal);
     }
 
+    // readUrls answers 200 with the receipt of every URL sent: another success, another number of entries, a rule for a URL
+    // the bank sent canonical, a null entry, a receipt of another page or URL, a receipt lacking a field it must have, or one
+    // holding more (the page's text: a receipt is never the page) is refused.
     [Theory]
-    [InlineData(HttpStatusCode.OK, false, "The platform answered 200 with a page still PENDING.")]
-    [InlineData(HttpStatusCode.Accepted, true, "The platform answered 202 with a page that is not PENDING.")]
-    [InlineData(HttpStatusCode.Created, false, "The platform answered readUrl with 201; the contract answers 200 or 202.")]
-    public async Task ReadUrl_whose_status_and_page_disagree_is_refused(HttpStatusCode status, bool read, string message)
+    [InlineData(HttpStatusCode.Accepted, "page", "The platform answered readUrls with 202; the contract answers 200.")]
+    [InlineData(HttpStatusCode.OK, "two", "The platform answered readUrls for another number of pages than asked.")]
+    [InlineData(HttpStatusCode.OK, "rule", "The platform answered a rule for a URL sent canonical.")]
+    [InlineData(HttpStatusCode.OK, "null", "The platform's document lacks a valid receipt.")]
+    [InlineData(HttpStatusCode.OK, "other", "The platform answered with another page than the one asked for.")]
+    [InlineData(HttpStatusCode.OK, "url", "The platform's document lacks a valid url.")]
+    [InlineData(HttpStatusCode.OK, "fetched", "The platform's document lacks a valid fetchedAt.")]
+    [InlineData(HttpStatusCode.OK, "problem", "The platform's document lacks a valid problem.")]
+    [InlineData(HttpStatusCode.OK, "text", "The platform's answer is not the readUrls JSON (at $.pages[0].receipt.text).")]
+    public async Task A_readUrls_answer_not_the_contract_s_is_refused(HttpStatusCode status, string entries, string message)
     {
-        var platform = Platform.Replying(status, Answer(read ? ReadPage() : PendingPage));
+        var body = entries switch
+        {
+            "page" => Receipts(PendingReceipt),
+            "two" => Receipts(PendingReceipt, PendingReceipt),
+            "rule" => """{"schemaVersion":2,"pages":[{"rule":"not http or https"}]}""",
+            "null" => """{"schemaVersion":2,"pages":[null]}""",
+            "other" => Receipts(PendingReceipt.Replace(PageId, new string('f', 64), StringComparison.Ordinal)),
+            "url" => Receipts(PendingReceipt.Replace("case/7", "case/8", StringComparison.Ordinal)),
+            "fetched" => Receipts(PendingReceipt.Replace("PENDING", "READ", StringComparison.Ordinal)),
+            "problem" => Receipts(PendingReceipt.Replace("\"PENDING\"", "\"FAILED\",\"fetchedAt\":\"2026-12-05T00:00:00+00:00\"", StringComparison.Ordinal)),
+            _ => Receipts(PendingReceipt.Replace("}", ",\"text\":\"被告張文華\"}", StringComparison.Ordinal)),
+        };
+        var platform = PlatformStub.Replying(status, body);
 
-        var e = await Assert.ThrowsAsync<InvalidDataException>(() => Client(platform).SubmitAsync(Url, TestContext.Current.CancellationToken));
+        var e = await Assert.ThrowsAsync<InvalidDataException>(() => Client(platform).SubmitOneAsync(Url, transient: false, TestContext.Current.CancellationToken));
 
         Assert.Equal(message, e.Message);
     }
@@ -458,10 +898,10 @@ public class PlatformDocumentsTests
     [InlineData(HttpStatusCode.ServiceUnavailable, true, "The platform answered 503.")]
     public async Task A_server_error_is_the_platform_unavailable_on_both_operations(HttpStatusCode status, bool get, string message)
     {
-        var client = Client(Platform.Replying(status));
+        var client = Client(PlatformStub.Replying(status));
         var ct = TestContext.Current.CancellationToken;
 
-        var e = await Assert.ThrowsAsync<PlatformUnavailableException>(() => get ? client.GetAsync(PageId, ct) : client.SubmitAsync(Url, ct));
+        var e = await Assert.ThrowsAsync<PlatformUnavailableException>(() => get ? client.GetAsync(PageId, ct) : client.SubmitOneAsync(Url, transient: false, ct));
 
         Assert.Equal(message, e.Message);
     }
@@ -470,23 +910,23 @@ public class PlatformDocumentsTests
     public async Task A_200_that_is_not_JSON_is_the_platform_unavailable_and_an_unreachable_platform_too()
     {
         var ct = TestContext.Current.CancellationToken;
-        var proxy = Client(Platform.Replying(HttpStatusCode.OK, "<html>Proxy</html>", "text/html"));
-        var down = Client(new Platform(_ => throw new HttpRequestException(HttpRequestError.ConnectionError, "refused")));
+        var proxy = Client(PlatformStub.Replying(HttpStatusCode.OK, "<html>Proxy</html>", "text/html"));
+        var down = Client(new PlatformStub(_ => throw new HttpRequestException(HttpRequestError.ConnectionError, "refused")));
 
         Assert.EndsWith("the answer is not JSON.", (await Assert.ThrowsAsync<PlatformUnavailableException>(() => proxy.GetAsync(PageId, ct))).Message, StringComparison.Ordinal);
-        Assert.Equal("The platform could not be reached (ConnectionError).", (await Assert.ThrowsAsync<PlatformUnavailableException>(() => down.SubmitAsync(Url, ct))).Message);
+        Assert.Equal("The platform could not be reached (ConnectionError).", (await Assert.ThrowsAsync<PlatformUnavailableException>(() => down.SubmitOneAsync(Url, transient: false, ct))).Message);
     }
 
     [Theory]
     [InlineData(HttpStatusCode.BadRequest, false)]
     [InlineData(HttpStatusCode.NotFound, false)]
     [InlineData(HttpStatusCode.TemporaryRedirect, true)]
-    public async Task A_refused_request_is_a_defect_of_the_client_and_404_on_readUrl_is_one(HttpStatusCode status, bool get)
+    public async Task A_refused_request_is_a_defect_of_the_client_and_404_on_readUrls_is_one(HttpStatusCode status, bool get)
     {
-        var client = Client(Platform.Replying(status));
+        var client = Client(PlatformStub.Replying(status));
         var ct = TestContext.Current.CancellationToken;
 
-        var e = await Assert.ThrowsAsync<PlatformRequestRejectedException>(() => get ? client.GetAsync(PageId, ct) : client.SubmitAsync(Url, ct));
+        var e = await Assert.ThrowsAsync<PlatformRequestRejectedException>(() => get ? client.GetAsync(PageId, ct) : client.SubmitOneAsync(Url, transient: false, ct));
 
         Assert.Equal($"The platform refused the request with {(int)status}.", e.Message);
     }
@@ -505,7 +945,7 @@ public class PlatformDocumentsTests
         var document = JsonNode.Parse(ReadPage())!.AsObject();
         document["judgment"] = WithVersion(judgment.Replace("{wang}", Wang, StringComparison.Ordinal));
 
-        var page = await Client(Platform.Replying(HttpStatusCode.OK, Answer(document.ToJsonString()))).GetAsync(PageId, TestContext.Current.CancellationToken);
+        var page = await Client(PlatformStub.Replying(HttpStatusCode.OK, Answer(document.ToJsonString()))).GetAsync(PageId, TestContext.Current.CancellationToken);
 
         Assert.Equal((status, category, tier, parties), (page!.Judgment!.Status, page.Judgment.Category, page.Judgment.Tier, page.Judgment.Parties.Count));
     }
@@ -549,7 +989,7 @@ public class PlatformDocumentsTests
             .Replace("{wang}", Wang, StringComparison.Ordinal).Replace("{long}", new string('v', 201), StringComparison.Ordinal));
 
         var e = await Assert.ThrowsAsync<InvalidDataException>(() =>
-            Client(Platform.Replying(HttpStatusCode.OK, Answer(document.ToJsonString()))).GetAsync(PageId, TestContext.Current.CancellationToken));
+            Client(PlatformStub.Replying(HttpStatusCode.OK, Answer(document.ToJsonString()))).GetAsync(PageId, TestContext.Current.CancellationToken));
 
         Assert.Contains(at, e.Message, StringComparison.Ordinal);
     }
@@ -562,7 +1002,7 @@ public class PlatformDocumentsTests
     {
         var document = JsonNode.Parse(ReadPage())!.AsObject();
         document["judgment"] = WithVersion($$"""{"status":"JUDGED","category":"CRIME","organised":false,"tier":"KEY","parties":[{{Wang}},{"name":"張文華","kind":"{{secondKind}}"}]}""");
-        var client = Client(Platform.Replying(HttpStatusCode.OK, Answer(document.ToJsonString())));
+        var client = Client(PlatformStub.Replying(HttpStatusCode.OK, Answer(document.ToJsonString())));
 
         if (message is null) Assert.Equal(2, (await client.GetAsync(PageId, TestContext.Current.CancellationToken))!.Judgment!.Parties.Count);
         else Assert.Equal(message, (await Assert.ThrowsAsync<InvalidDataException>(() => client.GetAsync(PageId, TestContext.Current.CancellationToken))).Message);
@@ -575,7 +1015,7 @@ public class PlatformDocumentsTests
         document["judgment"] = WithVersion("""{"status":"UNANSWERED","organised":false,"parties":[]}""");
 
         var e = await Assert.ThrowsAsync<InvalidDataException>(() =>
-            Client(Platform.Replying(HttpStatusCode.OK, Answer(document.ToJsonString()))).GetAsync(PageId, TestContext.Current.CancellationToken));
+            Client(PlatformStub.Replying(HttpStatusCode.OK, Answer(document.ToJsonString()))).GetAsync(PageId, TestContext.Current.CancellationToken));
 
         Assert.Equal("The platform's document holds no valid value at $.document.judgment.", e.Message);
     }

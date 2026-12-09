@@ -14,6 +14,7 @@ namespace Aml.Core.Cases;
 /// <param name="Retrieved">The list search the Case asked for, as pinned with its input (<see cref="ListSearch"/>); null when it asked for none.</param>
 /// <param name="FoundPageIds">The ids of the <paramref name="Pages"/> the grounding search found (<see cref="PageSnapshots.FoundFileName"/>):
 /// their persons are screened with retrieval mode SOURCE_SEARCH; null when none.</param>
+/// <param name="RequestedPages">The URLs the Case was given (pageUrls), as pinned with its input (<see cref="Cases.RequestedPages"/>); null when none.</param>
 public sealed record CaseInput(
     ScreenedSubject Subject,
     IReadOnlyList<CandidateRow> Rows,
@@ -23,7 +24,8 @@ public sealed record CaseInput(
     IReadOnlyDictionary<string, string>? SourceHashes = null,
     IReadOnlyList<PageRecord>? Pages = null,
     ListSearchSnapshot? Retrieved = null,
-    IReadOnlyList<string>? FoundPageIds = null);
+    IReadOnlyList<string>? FoundPageIds = null,
+    IReadOnlyList<RequestedPage>? RequestedPages = null);
 
 public sealed record HitResult(
     [property: Description("名單（讀入時的結構化內容）")] SourceProfile Profile,
@@ -40,7 +42,8 @@ public sealed record CaseAnalysis(
     [property: Description("缺名單資料，或名單搜尋超過 100 筆上限，而無法評估的名單鍵；有任何一筆時 revision 不完整")] IReadOnlyList<string> NotEvaluatedProfiles,
     [property: Description("自輸入檔讀入的舊決定")] IReadOnlyList<ImportedDecision> ImportedDecisions,
     [property: Description("分析所用的收到網頁：每頁每個人與受檢對象姓名的比對，候選人與非候選人都列出；沒有網頁時省略")] IReadOnlyList<PageScreening>? Pages = null,
-    [property: Description("名單搜尋（searchList）找到的候選名單與途徑；案件未要求搜尋時省略")] IReadOnlyList<RetrievedProfile>? Retrieved = null)
+    [property: Description("名單搜尋（searchList）找到的候選名單與途徑；案件未要求搜尋時省略")] IReadOnlyList<RetrievedProfile>? Retrieved = null,
+    [property: Description("案件收到的網址（pageUrls）：每頁的編號、狀態與用途，依收到的順序；案件未給網址時省略")] IReadOnlyList<RequestedPage>? RequestedPages = null)
 {
     [property: Description("儲存格式版本")]
     public int SchemaVersion { get; init; } = CaseJson.SchemaVersion;
@@ -91,10 +94,10 @@ public static class CaseAnalyzer
     /// names. No key is asked twice.
     /// </summary>
     /// <remarks>
-    /// Invariant (system-overview.md#personal-data-boundary): the pages' requests are a function of the Case's pinned pages
-    /// alone. Every pinned page is asked, and every person of it, whether or not anyone on it resembled the customer: neither
-    /// which page nor which person did is sent, and the bank picks the hit persons' digests from the answer on its own side
-    /// (the answers for the others are not used).
+    /// Invariant (docs/domain/contexts-and-boundaries.md#list-data-that-leaves-with-a-case): the pages' requests are a function
+    /// of the Case's pinned pages alone. Every pinned page is asked, and every person of it, whether or not anyone on it
+    /// resembled the customer: neither which page, nor which person, nor which firm did is sent (nothing is asked for a firm),
+    /// and the bank picks the hit persons' digests from the answer on its own side (the answers for the others are not used).
     /// </remarks>
     public static IReadOnlyList<NewsStageRequest> NewsReadingRequests(CaseInput input)
     {
@@ -124,7 +127,7 @@ public static class CaseAnalyzer
         var pages = Screen(input);
         hits.AddRange(PageHits(input, pages).Select(x => PageHit(input, x.Page, x.Person, today, rules)));
         hits.AddRange(FirmHits(input, pages).Select(x => FirmHit(input, x.Page, x.Profile, today, rules)));
-        return new CaseAnalysis(hits, notEvaluated, input.ImportedDecisions, pages, input.Retrieved?.Candidates);
+        return new CaseAnalysis(hits, notEvaluated, input.ImportedDecisions, pages, input.Retrieved?.Candidates, input.RequestedPages);
     }
 
     // The list Profiles that are hits, in hit order, and the keys of those not evaluated.
@@ -138,7 +141,7 @@ public static class CaseAnalyzer
         var inTable = rowsByProfile.Select(g => g.Key).ToHashSet(StringComparer.Ordinal);
         foreach (var (candidate, at) in (input.Retrieved?.Candidates ?? []).Select((c, i) => (c, i)).Where(x => !inTable.Contains(x.c.ProfileId)))
         {
-            if (at < ListSearch.MaxCandidates && input.Profiles.ContainsKey(candidate.ProfileId))
+            if (at < ProfileIndex.MaxCandidates && input.Profiles.ContainsKey(candidate.ProfileId))
                 hits.Add((candidate.ProfileId, []));
             else notEvaluated.Add(candidate.ProfileKey);
         }

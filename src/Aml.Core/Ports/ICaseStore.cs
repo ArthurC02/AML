@@ -26,6 +26,4 @@ public interface ICaseStore
 
     /// <summary>Null when the Case has no stored input.</summary>
     Task<IReadOnlyDictionary<string, string>?> LatestInputAsync(string caseId, CancellationToken ct);
-
-    Task<IReadOnlyList<(string CaseId, IReadOnlyDictionary<string, string> Files)>> LatestInputsAsync(CancellationToken ct);
 }

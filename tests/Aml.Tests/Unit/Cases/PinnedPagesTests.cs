@@ -62,36 +62,56 @@ public class PinnedPagesTests
     public void Join_throws_when_a_snapshot_name_already_exists_in_the_case_files() =>
         Assert.Throws<ArgumentException>(() => Pinned().Join(new Dictionary<string, string> { [PageSnapshots.FileName("a")] = "case input" }, ["a"]));
 
-    private static readonly string Id1 = new('1', 64), Id2 = new('2', 64);
+    private static readonly string Id1 = new('1', 64), Id2 = new('2', 64), Id3 = new('3', 64), Id4 = new('4', 64);
 
     private static Aml.Core.Pages.PageRecord Read(string id) =>
         new(id, "https://news.example.test/" + id[..1], Aml.Core.Pages.PageStatus.Read, DateTimeOffset.UnixEpoch, null, null, Text: "x", Persons: []);
 
-    /// <summary>A page host that answers the pages of one request with the list given, whatever was asked.</summary>
-    private sealed class Answering(params Aml.Core.Pages.PageRecord?[] pages) : Aml.Core.Pages.IReceivedPages
+    /// <summary>A page host that yields the pages given, whatever was asked, then ends, or throws <paramref name="failure"/>.</summary>
+    private sealed class Yielding(Exception? failure, params Aml.Core.Pages.SettledPage[] pages) : Aml.Core.Pages.IReceivedPages
     {
-        public Task<(Aml.Core.Pages.PageRecord Page, bool Queued)> SubmitAsync(string canonicalUrl, CancellationToken ct) => throw new NotSupportedException();
+        public TimeSpan? Wait { get; private set; }
+        public Task<IReadOnlyList<Aml.Core.Pages.PageReceipt>> SubmitAsync(IReadOnlyList<string> canonicalUrls, bool transient, CancellationToken ct) => throw new NotSupportedException();
+        public Task ReleaseAsync(IReadOnlyList<string> pageIds, CancellationToken ct) => throw new NotSupportedException();
         public Task<Aml.Core.Pages.PageRecord?> GetAsync(string pageId, CancellationToken ct) => throw new NotSupportedException();
-        public Task<IReadOnlyList<Aml.Core.Pages.PageRecord?>> GetAllAsync(IReadOnlyList<string> pageIds, CancellationToken ct) => Task.FromResult<IReadOnlyList<Aml.Core.Pages.PageRecord?>>(pages);
+        public async IAsyncEnumerable<Aml.Core.Pages.SettledPage> GetAllAsync(IReadOnlyList<string> pageIds, TimeSpan wait,
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+        {
+            Wait = wait;
+            foreach (var page in pages)
+            {
+                await Task.Yield();
+                yield return page;
+            }
+            if (failure is not null) throw failure;
+        }
     }
 
-    // The host's answer must be one page (or null) for each page asked, in order: fewer, more, or another page than asked is a
-    // defect of the host (platform-contract.md#operations), refused as an answer that is not the contract's, never pinned in part.
-    [Theory]
-    [InlineData("fewer")]
-    [InlineData("more")]
-    [InlineData("another")]
-    public async Task Pages_answered_for_other_pages_than_asked_are_refused_and_nothing_is_pinned(string answer)
+    // The pinning reads with no wait: a page yielded READ is pinned, one yielded null or REFUSED unusable, an id never yielded
+    // (still PENDING) not ready, each list in the order asked.
+    [Fact]
+    public async Task Pages_are_pinned_by_what_the_read_yielded_and_an_id_never_yielded_is_not_ready()
     {
-        var host = answer switch
-        {
-            "fewer" => new Answering(Read(Id1)),
-            "more" => new Answering(Read(Id1), Read(Id2), null),
-            _ => new Answering(Read(Id2), Read(Id1)),
-        };
+        var refused = Read(Id4) with { Status = Aml.Core.Pages.PageStatus.Refused, Problem = "ROBOTS_DISALLOWED" };
+        var host = new Yielding(null, new(Id3, null), new(Id1, Read(Id1)), new(Id4, refused));
 
-        var e = await Assert.ThrowsAsync<InvalidDataException>(() => host.PinAsync([Id1, Id2], TestContext.Current.CancellationToken));
+        var pinned = await host.PinAsync([Id1, Id2, Id3, Id4, Id1], TestContext.Current.CancellationToken);
 
-        Assert.Equal(answer == "another" ? "The page host answered with another page than the one asked for." : "The page host answered for another number of pages than asked.", e.Message);
+        Assert.Equal((TimeSpan?)TimeSpan.Zero, host.Wait);
+        Assert.Equal([PageSnapshots.FileName(Id1)], pinned.Files.Keys);
+        Assert.Equal([Id2], pinned.NotReady);
+        Assert.Equal([new UnusablePage(Id3, "NOT_FOUND", null), new UnusablePage(Id4, "REFUSED", "ROBOTS_DISALLOWED")], pinned.Unusable);
+    }
+
+    // A read that fails after yielding a page pins nothing: the failure passes as it is, never a partial set read as whole
+    // (the ids not yielded taken as PENDING).
+    [Fact]
+    public async Task A_read_that_fails_part_way_pins_nothing()
+    {
+        var host = new Yielding(new Aml.Core.Screening.PlatformUnavailableException("The platform's answer ended before its last line."), new Aml.Core.Pages.SettledPage(Id1, Read(Id1)));
+
+        var e = await Assert.ThrowsAsync<Aml.Core.Screening.PlatformUnavailableException>(() => host.PinAsync([Id1, Id2], TestContext.Current.CancellationToken));
+
+        Assert.Equal("The platform's answer ended before its last line.", e.Message);
     }
 }

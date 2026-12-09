@@ -9,15 +9,8 @@ public sealed record ListContentVersion(string ProfileId, string ContentHash, in
 /// <summary>The list database of structured Profiles (operating architecture step 3). Holds no customer data.</summary>
 public interface IListStore
 {
-    /// <summary>
-    /// Stores a new version when the content hash differs from the current one and, in the same transaction, queues the jobs
-    /// <paramref name="jobsFor"/> returns for that version. Returns the current record, whether it changed, and the ids of the
-    /// jobs queued (a job whose idempotency key is already queued is left out).
-    /// </summary>
-    Task<(ListProfileRecord Current, bool Changed, IReadOnlyList<string> QueuedJobIds)> CaptureAsync(
-        string profileId, string contentHash, string sourceText, DateTimeOffset now, Func<int, IReadOnlyList<NewJob>> jobsFor, CancellationToken ct);
-
-    Task<ListProfileRecord?> GetAsync(string profileId, CancellationToken ct);
+    /// <summary>Stores a new version when the content hash differs from the current one. Returns the current record and whether it changed.</summary>
+    Task<(ListProfileRecord Current, bool Changed)> CaptureAsync(string profileId, string contentHash, string sourceText, DateTimeOffset now, CancellationToken ct);
 
     Task<IReadOnlyList<ListProfileRecord>> LatestAsync(CancellationToken ct);
 

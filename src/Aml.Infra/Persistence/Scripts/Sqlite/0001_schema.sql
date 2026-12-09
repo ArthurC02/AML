@@ -25,7 +25,7 @@ CREATE TABLE case_analysis (
     CONSTRAINT fk_analysis_case FOREIGN KEY (case_id) REFERENCES aml_case (case_id)
 );
 
--- The input files of each revision, so a changed Profile can be re-analyzed into a new revision.
+-- The input files of each revision: the latest is what a search job re-analyzes and what the Case's candidates are read from.
 CREATE TABLE case_input (
     case_id    TEXT    NOT NULL,
     revision   INTEGER NOT NULL,

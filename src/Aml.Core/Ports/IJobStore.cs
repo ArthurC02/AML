@@ -5,8 +5,9 @@ public enum JobStatus { Pending, Running, Succeeded, DeadLetter }
 /// <summary>A job claimed under <paramref name="LeaseOwner"/>, the owner every later change of the job must give.</summary>
 public sealed record ClaimedJob(string JobId, string JobType, int AttemptCount, string Payload, string LeaseOwner);
 
-/// <summary>A job to queue; the idempotency key is unique across the job table.</summary>
-public sealed record NewJob(string JobId, string JobType, string BatchId, string IdempotencyKey, string Payload);
+/// <summary>A job to queue; the idempotency key is unique across the job table. <paramref name="CaseId"/>: the Case a job works
+/// on from its start (PIN_CASE_PAGES); others take theirs when they complete.</summary>
+public sealed record NewJob(string JobId, string JobType, string BatchId, string IdempotencyKey, string Payload, string? CaseId = null);
 
 public sealed record JobItem(string JobId, string IdempotencyKey, JobStatus Status, int AttemptCount,
     string? CaseId, int? AnalysisRevision, string? ErrorCode, DateTimeOffset? CompletedAt, DateTimeOffset CreatedAt);
@@ -59,6 +60,9 @@ public interface IJobStore
 
     /// <summary>Empty for an unknown batch.</summary>
     Task<IReadOnlyDictionary<JobStatus, int>> CountsAsync(string batchId, CancellationToken ct);
+
+    /// <summary>The job queued under <paramref name="idempotencyKey"/> and the batch it is queued under, or null.</summary>
+    Task<(string BatchId, JobItem Item)?> GetByKeyAsync(string idempotencyKey, CancellationToken ct);
 
     /// <summary>Gives the batch's dead-lettered items a fresh retry budget.</summary>
     Task<int> RerunAsync(string batchId, DateTimeOffset now, CancellationToken ct);

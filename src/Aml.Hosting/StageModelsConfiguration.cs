@@ -11,7 +11,7 @@ namespace Aml.Hosting;
 /// <summary>The stage models under StageModels (watchlist-and-adverse-information.md#three-readers): the classifier, the
 /// language model through Ollama, and the second look after the vote; and the observers that log a missing answer. Both
 /// hosts compose them alike: the bank host for a Case's readings and a received page in the one-application mode, the
-/// platform for <c>readText</c> and the pages of <c>readUrl</c>.</summary>
+/// platform for <c>readText</c> and the pages of <c>readUrls</c>.</summary>
 public static class StageModelsConfiguration
 {
     /// <param name="servesJudgments">True on the platform host, whose page judgments the bank reads back (their version at most

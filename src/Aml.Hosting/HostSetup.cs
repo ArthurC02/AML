@@ -1,3 +1,5 @@
+using System.Reflection;
+using System.Text.Json.Serialization.Metadata;
 using Aml.Services;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Diagnostics;
@@ -6,6 +8,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.OpenApi;
 using OpenTelemetry;
 using OpenTelemetry.Logs;
 using OpenTelemetry.Metrics;
@@ -36,13 +39,21 @@ public static class HostSetup
         // The framework lines that carry the URL (a query holds a searched name or a subjectRef: personal data) or a body are
         // kept off; a setting that turns one back on stops the start (RequestLineLogging.ThrowIfOn, called by each host).
         RequestLineLogging.Silence(builder.Logging);
-        // A null field is left out of the views and revision records (CaseJson), so a property whose C# type can be null is never required.
+        // A null field is left out of the views and revision records (CaseJson), so a property whose C# type can be null is never
+        // required, unless it is always written ([JsonRequired]: present, possibly null).
         builder.Services.AddOpenApi(o => o.AddSchemaTransformer((schema, ctx, ct) =>
         {
             foreach (var property in ctx.JsonTypeInfo.Properties)
-                if (property.IsGetNullable) schema.Required?.Remove(property.Name);
+            {
+                if (property.IsGetNullable && !property.IsRequired) schema.Required?.Remove(property.Name);
+                NullableItems.Mark(schema, property);
+            }
             // An enum component is shared: a parameter default of whichever record reached it first is not the enum's default.
             if (ctx.JsonTypeInfo.Type.IsEnum) schema.Default = null;
+            return Task.CompletedTask;
+        }).AddDocumentTransformer((document, _, _) =>
+        {
+            NullableItems.Apply(document);
             return Task.CompletedTask;
         }));
         builder.Services.AddCodedProblemDetails(echoRequestPath);
@@ -72,5 +83,41 @@ public static class HostSetup
             SuppressDiagnosticsCallback = c => c.Exception is BadHttpRequestException || c.ExceptionHandledBy == ExceptionHandledType.ExceptionHandlerService,
         });
         app.UseStatusCodePages();
+    }
+}
+
+/// <summary>
+/// A list whose C# entries can be null (a getDocuments answer's unknown id, a request's null URL) says so in its items, as the
+/// framework does not: a scalar's type takes null; an object's items become oneOf null and the object, once the document's
+/// components are built (wrapping them earlier would put the object's schema into the components before its own transformer ran).
+/// </summary>
+internal static class NullableItems
+{
+    private const string Key = "aml-nullable-items";
+
+    public static void Mark(OpenApiSchema schema, JsonPropertyInfo property)
+    {
+        if (property.AttributeProvider is not PropertyInfo info
+            || new NullabilityInfoContext().Create(info) is not { GenericTypeArguments: [{ ReadState: NullabilityState.Nullable }] }
+            || schema.Properties is null || !schema.Properties.TryGetValue(property.Name, out var value)
+            || value is not OpenApiSchema { Items: { } items } list)
+            return;
+        if (items is OpenApiSchema { Type: { } type } scalar && type != JsonSchemaType.Object) scalar.Type = type | JsonSchemaType.Null;
+        else (list.Metadata ??= new Dictionary<string, object>())[Key] = true;
+    }
+
+    public static void Apply(OpenApiDocument document)
+    {
+        foreach (var schema in document.Components?.Schemas?.Values ?? []) Wrap(schema);
+    }
+
+    private static void Wrap(IOpenApiSchema? schema)
+    {
+        if (schema is not OpenApiSchema s) return;
+        if (s.Metadata?.Remove(Key) == true && s.Items is { } items)
+            s.Items = new OpenApiSchema { OneOf = [new OpenApiSchema { Type = JsonSchemaType.Null }, items] };
+        else Wrap(s.Items);
+        foreach (var property in s.Properties?.Values ?? []) Wrap(property);
+        foreach (var each in (s.OneOf ?? []).Concat(s.AnyOf ?? []).Concat(s.AllOf ?? [])) Wrap(each);
     }
 }

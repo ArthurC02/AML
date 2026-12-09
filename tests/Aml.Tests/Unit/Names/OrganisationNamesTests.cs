@@ -1,4 +1,5 @@
 using Aml.Core.Normalization;
+using Aml.Core.Shared;
 
 namespace Aml.Tests.Unit.Names;
 
@@ -90,10 +91,10 @@ public class OrganisationNamesTests
     // Spacing and width are the key's, as for a person's name.
     [InlineData("鼎盛資產管理股份有限公司", "鼎盛資產管理 股份有限公司", "Full", null)]
     [InlineData("鼎盛資產管理股份有限公司", "鼎盛資產管理公司", "Stem", 6)]
-    // A stem of one character agrees on nothing; two and three agree (the caller calls them short), four is a stem.
+    // A stem of one character agrees on nothing; two and three are a short stem, four a stem.
     [InlineData("鼎股份有限公司", "鼎公司", "Different", null)]
-    [InlineData("鼎盛股份有限公司", "鼎盛公司", "Stem", 2)]
-    [InlineData("鼎盛華股份有限公司", "鼎盛華公司", "Stem", 3)]
+    [InlineData("鼎盛股份有限公司", "鼎盛公司", "ShortStem", 2)]
+    [InlineData("鼎盛華股份有限公司", "鼎盛華公司", "ShortStem", 3)]
     [InlineData("鼎盛華興股份有限公司", "鼎盛華興公司", "Stem", 4)]
     [InlineData("鼎盛資產管理股份有限公司", "宏遠投資股份有限公司", "Different", null)]
     // Trade words stay: a bank and its bare name are different stems.
@@ -102,14 +103,36 @@ public class OrganisationNamesTests
     [InlineData("Equinor ASA", "Equinor", "Stem", 7)]
     [InlineData("Acme Company", "Acme Ltd", "Stem", 4)]
     [InlineData("Acme Co., Ltd.", "ACME", "Stem", 4)]
-    [InlineData("HP Inc", "HP", "Stem", 2)]
-    [InlineData("鼎盛 Ltd", "鼎盛", "Stem", 2)]
+    [InlineData("HP Inc", "HP", "ShortStem", 2)]
+    [InlineData("鼎盛 Ltd", "鼎盛", "ShortStem", 2)]
     [InlineData("Acme Ltd", "ACME LTD", "Full", null)]
     [InlineData("Visa", "Vi", "Different", null)]
     // Several names on either side: any pair; the longest agreeing stem is given.
     [InlineData("鼎盛資產管理股份有限公司|Dingsheng Asset Management Co., Ltd.", "Dingsheng Asset Management Ltd", "Stem", 24)]
     [InlineData("鼎盛公司|鼎盛華興公司", "宏遠投資公司|鼎盛有限公司|鼎盛華興有限公司", "Stem", 4)]
     [InlineData("宏遠投資公司|鼎盛資產管理股份有限公司", "鼎盛資產管理股份有限公司|鼎盛公司", "Full", null)]
-    public void Two_name_sets_agree_in_full_by_stem_or_not(string subject, string firm, string agreement, int? stemLength) =>
-        Assert.Equal((Enum.Parse<OrganisationNameAgreement>(agreement), stemLength), OrganisationNames.Compare(subject.Split('|'), firm.Split('|')));
+    // No name of one side shares a script with a name of the other (a translated name): not compared, either way round; a
+    // pair in one script is enough to compare.
+    [InlineData("鼎盛資產管理股份有限公司", "Dingsheng Asset Management Co., Ltd.", "CrossScript", null)]
+    [InlineData("Dingsheng Asset Management Co., Ltd.", "鼎盛資產管理股份有限公司|宏遠投資股份有限公司", "CrossScript", null)]
+    [InlineData("鼎盛資產管理股份有限公司|Hongyuan Investment Co.", "Dingsheng Asset Management Co., Ltd.", "Different", null)]
+    // A side whose every name is masked or blank has nothing to compare: missing, never an agreement or a difference.
+    [InlineData("鼎盛○○管理股份有限公司| ", "鼎盛資產管理股份有限公司", "SubjectUnnamed", null)]
+    [InlineData("鼎盛資產管理股份有限公司", "○○○○", "ProfileUnnamed", null)]
+    public void Two_name_sets_agree_in_full_by_stem_or_not(string subject, string firm, string level, int? stemLength)
+    {
+        var compared = OrganisationNames.Compare(subject.Split('|'), firm.Split('|'));
+        Assert.Equal((Enum.Parse<OrganisationNameLevel>(level), stemLength), (compared.Level, compared.StemLength));
+    }
+
+    // The forms an agreement rests on: the first agreeing pair in source order, for a stem the pair of the longest stem.
+    [Theory]
+    [InlineData("宏遠投資公司|鼎盛資產管理股份有限公司", "鼎盛資產管理股份有限公司|鼎盛公司", "鼎盛資產管理股份有限公司", "鼎盛資產管理股份有限公司")]
+    [InlineData("鼎盛公司|鼎盛華興公司", "宏遠投資公司|鼎盛有限公司|鼎盛華興有限公司", "鼎盛華興公司", "鼎盛華興有限公司")]
+    [InlineData("鼎盛資產管理股份有限公司", "宏遠投資股份有限公司", null, null)]
+    public void An_agreement_names_the_forms_it_rests_on(string subject, string firm, string? subjectForm, string? firmForm)
+    {
+        var compared = OrganisationNames.Compare(subject.Split('|'), firm.Split('|'));
+        Assert.Equal((subjectForm, firmForm), (compared.SubjectForm, compared.ProfileForm));
+    }
 }

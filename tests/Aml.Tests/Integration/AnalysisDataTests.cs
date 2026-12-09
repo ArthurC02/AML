@@ -62,7 +62,10 @@ public sealed class AnalysisDataTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         var files = Files("GC-03");
         const string profile = "名單資料_90000031.txt";
-        var c = await _caseService.CreateAsync("s-3", "e-3", TxtCaseReader.ReadFiles(files), ct, files);
+        // 2026-12-07T18:00Z is 2026-12-08 02:00 in Taipei, inside the eight hours each day when the UTC and the bank's dates differ.
+        var at = new DateTimeOffset(2026, 12, 7, 18, 0, 0, TimeSpan.Zero);
+        var c = await new Services.CaseService(_cases, new ManualTimeProvider(at), TestDates.Taipei, _lists, TxtCaseReader.ProfileExportText)
+            .CreateAsync("s-3", "e-3", TxtCaseReader.ReadFiles(files), ct, files);
 
         var first = (await _cases.GetAnalysisAsync(c.CaseId, 1, ct))!;
         var lineage = first.Lineage!;
@@ -71,15 +74,16 @@ public sealed class AnalysisDataTests : ServiceTestBase
         Assert.Equal(("source-policy-0.3", CodeCatalog.Version, CaseJson.SchemaVersion),
             (lineage.SourcePolicyVersion, lineage.CodeCatalogVersion, lineage.SchemaVersion));
         Assert.Equal(new ProfileUse("90000031", AnalysisLineage.CaseFiles, null, lineage.Profiles[0].ContentHash), Assert.Single(lineage.Profiles));
-        var stored = DateOnly.FromDateTime(first.CreatedAt.UtcDateTime); // the analysis date is the UTC day it ran, at most midnight before the write
-        Assert.InRange(lineage.AsOf, stored.AddDays(-1), stored);
+        // The analysis date is the bank's local date of the instant it ran (Analysis:TimeZone), not the UTC day it was stored.
+        Assert.Equal((new DateOnly(2026, 12, 8), at), (lineage.AsOf, first.CreatedAt));
         Assert.Equal(9, first.Quality!.ComparisonCells);
 
-        // The list database gets a changed version; its re-analysis records that version.
+        // The list database gets a changed version; a re-analysis sending that content records that version.
         var changed = files[profile].Replace("\n", "\r\n", StringComparison.Ordinal) + "\r\n補充:\t新版本";
         var report = await _listService.ImportAsync(new Dictionary<string, string> { [profile] = changed }, ct);
         Assert.Equal(1, Assert.Single(report.Profiles).Version);
-        await _listService.ReanalyzeWithLatestProfilesAsync(c.CaseId, ct);
+        files[profile] = changed;
+        await _caseService.ReanalyzeAsync(c.CaseId, TxtCaseReader.ReadFiles(files), ct, files);
 
         var use = Assert.Single((await _cases.GetAnalysisAsync(c.CaseId, 2, ct))!.Lineage!.Profiles);
         Assert.Equal(("90000031", AnalysisLineage.ListDatabase, (int?)1), (use.ProfileId, use.Origin, use.ListVersion));

@@ -73,12 +73,12 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, TimeZoneIn
     }
 
     /// <summary>
-    /// A re-analysis of input read no earlier than <paramref name="basis"/> (a queued REANALYZE_CASE). Its revision is
+    /// A re-analysis of input read no earlier than <paramref name="basis"/> (a SEARCH_WEB job's). Its revision is
     /// <paramref name="basis"/>'s current one + 1: when another analysis took that number, its input may be newer, so nothing
     /// is written and <see cref="CaseInputSupersededException"/> is thrown instead of retrying on the older input.
     /// </summary>
-    public async Task<CaseRecord> ReanalyzeOnAsync(CaseRecord basis, CaseInput input, CancellationToken ct,
-        IReadOnlyDictionary<string, string>? files = null, Func<Task>? beforeWrite = null, bool writeIfStageAnswerMissing = true) =>
+    public async Task<CaseRecord> ReanalyzeOnAsync(CaseRecord basis, CaseInput input, IReadOnlyDictionary<string, string> files,
+        Func<Task> beforeWrite, bool writeIfStageAnswerMissing, CancellationToken ct) =>
         (await AnalyzeAsync(basis, input, files, beforeWrite, writeIfStageAnswerMissing, ct, supersededOnConflict: true).ConfigureAwait(false)).Case;
 
     public Task<CaseRecord?> GetAsync(string caseId, CancellationToken ct) => store.GetAsync(caseId, ct);
@@ -234,7 +234,7 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, TimeZoneIn
 }
 
 /// <summary>A re-analysis not written because another analysis took its revision number first and may hold newer input;
-/// the REANALYZE_CASE job is deferred (INPUT_SUPERSEDED, its attempt given back) and runs again on the latest input.</summary>
+/// the SEARCH_WEB job is deferred (INPUT_SUPERSEDED, its attempt given back) and runs again on the latest input.</summary>
 public sealed class CaseInputSupersededException : Exception
 {
     public CaseInputSupersededException() : base("Another analysis took this re-analysis's revision; its input may be older and was not written") { }

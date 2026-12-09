@@ -16,7 +16,8 @@ namespace Aml.Infra.Models;
 /// exception's type name (Aml.Api.LoggingStageReader), never its message.
 /// </summary>
 /// <param name="http">A client whose BaseAddress is the Ollama endpoint and whose Timeout is the reader's timeout.</param>
-public sealed class OllamaStageReader(HttpClient http, string model) : IStageReader
+/// <param name="time">The clock a synchronous call's own limit runs on; the system clock when null.</param>
+public sealed class OllamaStageReader(HttpClient http, string model, TimeProvider? time = null) : IStageReader
 {
     // As the measured run sent them (job45): a long document keeps its first 10,000 and last 6,000 characters.
     internal const int LongText = 16000, Head = 10000, Tail = 6000;
@@ -38,7 +39,7 @@ public sealed class OllamaStageReader(HttpClient http, string model) : IStageRea
         string reply;
         try
         {
-            using var limit = new CancellationTokenSource(timeout);
+            using var limit = new CancellationTokenSource(timeout, time ?? TimeProvider.System);
             using var request = Request(text, names);
             using var response = http.Send(request, limit.Token);
             response.EnsureSuccessStatusCode(); // HttpRequestException, as a transport error

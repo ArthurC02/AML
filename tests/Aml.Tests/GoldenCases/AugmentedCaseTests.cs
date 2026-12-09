@@ -213,11 +213,13 @@ public class AugmentedCaseTests
     }
 
     // A made-up legal person: GC-11's customer turned into a company whose Case carries the related-party file, against
-    // an organization record. No registration number is comparable, so the manager both sides name is what there is.
+    // an organization record. No registration number is comparable, so the manager both sides name is what there is; with
+    // another manager the record's name, the same as the customer's, agrees by the organisation name comparison
+    // (identity-adjudication.md#organisation-name-comparison): REVIEW on row 5, never a conclusion.
     [Theory]
     [InlineData("張文華", ReasonCodes.EntitySeniorManagerAgreement, 5, ReviewPriority.Normal)]
-    [InlineData("林美玲", ReasonCodes.NonPersonSubjectReview, null, ReviewPriority.Low)]
-    public void AUG_11_12_a_legal_person_is_compared_on_its_senior_managers(string listedManager, string code, int? row, ReviewPriority priority)
+    [InlineData("林美玲", ReasonCodes.EntityNameAgreement, 5, ReviewPriority.Normal)]
+    public void AUG_11_12_a_legal_person_is_compared_on_its_senior_managers_then_its_name(string listedManager, string code, int? row, ReviewPriority priority)
     {
         var (input, a) = Augment("GC-11",
             [

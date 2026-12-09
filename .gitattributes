@@ -1,3 +1,5 @@
 # Shell scripts and the Colab VM-side templates run under bash/Linux: keep LF on Windows checkouts (core.autocrlf).
 *.sh text eol=lf
 *.tmpl text eol=lf
+# The Domain Memory Registry is written and hashed by its own tool: keep its bytes as written.
+domain-memory/** -text

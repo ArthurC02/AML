@@ -149,8 +149,9 @@ public static partial class HardConflictGate
     /// <summary>
     /// What of the notes the pair's rules read could not be read (fail closed): UNPARSEABLE:ProfileNotes when the reading
     /// failed (<see cref="ReadNotes"/> wrote it to <paramref name="findings"/>), FIELD_TRUNCATED:ProfileNotes when the reader
-    /// cut the notes at its limit; none when the rules do not read the notes. Each blocks the automatic MATCH paths
-    /// (<see cref="DirectDocumentMatch.StrongCounterEvidence"/>): the unread part may state a far birth date.
+    /// cut the notes at its limit; none when the rules do not read the notes. Each blocks the automatic MATCH paths that can
+    /// meet it, the direct document match and the match weight's (<see cref="DirectDocumentMatch.StrongCounterEvidence"/>):
+    /// the unread part may state a far birth date. The two direct birth matches need a Profile DOB of its own, where none is given.
     /// </summary>
     internal static List<string> NotesGaps(ScreenedSubject s, SourceProfile p, IReadOnlyCollection<string>? findings)
     {
@@ -162,8 +163,9 @@ public static partial class HardConflictGate
     }
 
     /// <summary>
-    /// The facts of NOTES_BIRTH_DATE_CONFLICT, the Profile notes' own statement of the person's birth date: the record is a
-    /// person and no gate rule, validated or pending, fires for the pair; no age or birth date attached news or a page states
+    /// The facts of NOTES_BIRTH_DATE_CONFLICT, the Profile notes' own statement of the person's birth date, for a caller that
+    /// has run the gate and found no rule, validated or pending (a pair a gate rule speaks on carries that rule's code alone):
+    /// the record is a person; no age or birth date attached news or a page states
     /// is compatible with the customer's (EXACT or PARTIAL); the Profile has no DOB of its own and a Latin name form; a
     /// narrative part states a birth date strictly for the person (<see cref="NotesEvents"/>); the notes state no age; every
     /// birth date any birth sentence of the notes holds, whatever its subject, is more than
@@ -171,17 +173,9 @@ public static partial class HardConflictGate
     /// four-digit number anywhere in the notes is within that many years of the customer's birth year (a near date written
     /// without a birth word: b. 1980, 1980–). One near value anywhere keeps the pair open: it may be the person's. Notes not
     /// read (over <see cref="ProfileNotes.MaxCharacters"/>) give no code here; <see cref="NotesGaps"/> blocks the MATCH instead. The code concludes nothing (withdrawn 2026-12-04): it is a review note on the DATE_OF_BIRTH
-    /// evidence and a reason code, and the direct matches read it as counter-evidence that blocks them.
+    /// evidence and a reason code, and the automatic MATCH paths read it there as counter-evidence that blocks them.
     /// </summary>
     /// <param name="texts">The pair's notes and news, read once (<see cref="PairTexts"/>).</param>
-    /// <param name="asOf">The analysis date the gate runs with: "no other gate rule fires" is the gate's own check, which drops a news birth date after it.</param>
-    internal static NotesEvents.Event? StatedBirthInNotes(ScreenedSubject s, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence> evidence,
-        IReadOnlyList<NewsItem> news, PairTexts texts, DateOnly? asOf) =>
-        // A pair a gate rule speaks on (validated or pending) carries that rule's code alone.
-        // Second guard: today redundant, as Decide already writes the code on the DATE_OF_BIRTH evidence that DirectDocumentMatch.Against reads.
-        NotesBirthFacts(s, p, evidence, texts) is { } born && Check(s, p, evidence, news, texts, CompareNationalIds(s, p), asOf) is null ? born : null;
-
-    /// <summary>The facts of <see cref="StatedBirthInNotes"/> but the gate's own check, for a caller that has run the gate and found no rule.</summary>
     internal static NotesEvents.Event? NotesBirthFacts(ScreenedSubject s, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence> evidence, PairTexts texts)
     {
         // A company record has no birth.
@@ -192,7 +186,9 @@ public static partial class HardConflictGate
         if (texts.Notes is not { PersonBirths.Count: > 0, StatesAge: false } r
             || r.Years.Any(y => Math.Abs(y - dob.Year) <= EvidenceBuilder.DobToleranceYears)) return null;
         bool Far(PartialDate d) => dob.IsMoreThanYearsApart(d, EvidenceBuilder.DobToleranceYears);
-        // Second guard: today redundant, as the near-year check on r.Years above already returns null for a near date.
+        // The rule's own condition. For notes TxtCaseReader built (every part cut from Raw) the near-year check on r.Years
+        // already returns null for a near date; it is the only check for a part whose text holds a date its Raw does not
+        // (Raw "Profile: x", part "Chang Wen-hua was born in 1981." against a customer of 1980), which would otherwise carry the note.
         return r.BirthDates.All(Far) && r.PersonBirths.All(b => Far(b.On)) ? r.PersonBirths[0] : null;
     }
 

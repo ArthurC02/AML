@@ -43,6 +43,20 @@ internal static class Problems
                 [.. pinned.NotReady.Select(id => (object)new { parameter = "pageIds", pageId = id, status = "PENDING" })])
         : null;
 
+    private static readonly string PageUrlsFix = $"Send pageUrls with at most {Core.Pages.PageUrls.Max} URLs, each an absolute http or https URL, without a user name or password, "
+        + $"on port 80 or 443, of at most {Core.Pages.PageUrl.MaxLength} characters.";
+
+    /// <summary>The errors[] of a Case's pageUrls not taken (<paramref name="item"/>: the batch item's index): COUNT, or each
+    /// URL by its index and rule, never the URL; empty when taken.</summary>
+    public static IEnumerable<object> PageUrlErrors(Core.Pages.PageUrls urls, int? item = null) => urls.TooMany
+        ? [Item(new { parameter = "pageUrls", problem = "COUNT" }, item)]
+        : urls.Broken.Select(b => Item(new { parameter = "pageUrls", index = b.Index, rule = b.Rule }, item));
+
+    public static ProblemHttpResult PageUrlsRefused(IEnumerable<object> errors) =>
+        Of(InvalidRequest, $"Some page URLs cannot be taken: at most {Core.Pages.PageUrls.Max}, each fetchable.", PageUrlsFix, [.. errors]);
+
+    private static object Item(object error, int? item) => item is { } i ? new { item = i, error } : error;
+
     public static ProblemHttpResult? Top(int? top) => top is < 1 or > ProfilesEndpoints.MaxTop
         ? Of(InvalidRequest, $"top must be 1 to {ProfilesEndpoints.MaxTop}.", $"Send a top from 1 to {ProfilesEndpoints.MaxTop}, or leave it out for {ProfilesEndpoints.DefaultTop}.", new { parameter = "top" })
         : null;

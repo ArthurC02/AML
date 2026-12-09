@@ -21,20 +21,19 @@ internal static class DirectDocumentBirthMatch
     /// (<see cref="HardConflictGate.SuspectSourceRecord"/>); nothing stands against the pair
     /// (<see cref="DirectDocumentMatch.NothingAgainst"/>, <see cref="DirectDocumentMatch.Against"/> on <paramref name="recorded"/>).
     /// </summary>
-    /// <param name="recorded">The pair's <see cref="DirectDocumentMatch.RecordedWhateverSupport"/>.</param>
+    /// <param name="recorded">Codes against the pair beside its evidence: DEATH_BEFORE_ACCOUNT_OPENING where its facts hold.</param>
     internal static bool Holds(ScreenedSubject s, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence> e,
         IReadOnlyList<string> recorded, DirectNameBirthMatch.SuppliedBirth supplied) =>
         !s.IsEntity && DirectDocumentMatch.DocumentAgrees(e) && NameRelates(e[EvidenceGroup.Name])
         && e.GetValueOrDefault(EvidenceGroup.DateOfBirth) is { Direction: Direction.Support, Status: ComparisonStatus.Exact, Strength: Strength.High }
         && DirectNameBirthMatch.BirthAgrees(s, p, supplied) && !FirstOfJanuary(s.DateOfBirth)
-        // Second guard: today redundant, as BirthAgrees requires the one Profile date to equal the customer's, checked just before.
-        && !p.DatesOfBirth.Any(d => FirstOfJanuary(d))
         && !HardConflictGate.SuspectSourceRecord(p)
         && DirectDocumentMatch.NothingAgainst(p, e, hardConflict: null, reasonCodes: [])
         && DirectDocumentMatch.Against(e, recorded).Count == 0;
 
     // The name is not exact, so the date carries more: a full date on 1 January, the likely placeholder of a year-only
-    // value, on either side declines. The direct name and birth match does not read it.
+    // value, declines. The customer's date stands for both sides: BirthAgrees holds only when the Profile's one date equals
+    // it. The direct name and birth match does not read it.
     private static bool FirstOfJanuary(PartialDate? d) => d is { Precision: DatePrecision.Day, Month: 1, Day: 1 };
 
     /// <summary>

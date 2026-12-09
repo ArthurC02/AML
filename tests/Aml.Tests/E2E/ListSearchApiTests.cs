@@ -197,10 +197,8 @@ public sealed class ListSearchApiTests(ApiHost api) : IClassFixture<ApiHost>
     {
         private long _version;
 
-        public Task<(Core.Ports.ListProfileRecord Current, bool Changed, IReadOnlyList<string> QueuedJobIds)> CaptureAsync(string profileId, string contentHash, string sourceText,
-            DateTimeOffset now, Func<int, IReadOnlyList<Core.Ports.NewJob>> jobsFor, CancellationToken ct) => inner.CaptureAsync(profileId, contentHash, sourceText, now, jobsFor, ct);
-
-        public Task<Core.Ports.ListProfileRecord?> GetAsync(string profileId, CancellationToken ct) => inner.GetAsync(profileId, ct);
+        public Task<(Core.Ports.ListProfileRecord Current, bool Changed)> CaptureAsync(string profileId, string contentHash, string sourceText,
+            DateTimeOffset now, CancellationToken ct) => inner.CaptureAsync(profileId, contentHash, sourceText, now, ct);
 
         public Task<IReadOnlyList<Core.Ports.ListProfileRecord>> LatestAsync(CancellationToken ct) => inner.LatestAsync(ct);
 

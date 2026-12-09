@@ -51,13 +51,17 @@ From the repository root, run:
 dotnet run -c Release --project tools/Aml.MatchEval -- entity-match
 ```
 
-The default run evaluates 1,000 invented legal-person pairs with seed 42. Each kind reports its pair count, all four identity outcomes, wrong MATCH (different entities) and wrong NO_MATCH (the same entity). The headline decided rate counts MATCH plus NO_MATCH over all generated pairs. The wrong-conclusion count sums both error directions. A fixed seed and table reproduce the same counts.
+The default run evaluates 1,200 invented pairs involving businesses with seed 42. Each kind reports its pair count, all four identity outcomes, wrong MATCH (different entities) and wrong NO_MATCH (the same entity). The headline decided rate counts MATCH plus NO_MATCH over all generated pairs. The wrong-conclusion count sums both error directions. A fixed seed and table reproduce the same counts. For the two stem scenarios, the tool searches the list by the customer and analyses only the retrieved Profiles. Their retrieval counts show the route, the first identity reason and how many pairs had no hit. Unretrieved pairs stay in the headline denominator and have no identity decision.
 
 Use `pairs=N`, `seed=N`, or `table=<path>` to change the run. The `entity` section of [world-table.json](world-table.json) sets the relative weights.
 
 | Kind | Default weight | Pair |
 |---|---:|---|
-| same-valid | 50 | Same entity, matching valid Taiwan registration numbers |
+| same-valid | 50 | Same entity, matching valid Taiwan uniform numbers labelled 統一編號 on the Profile |
+| long-stem | 5 | Same company and stem of at least four characters, different legal forms, no Profile number. ORG_STEM retrieves it for REVIEW with ENTITY_NAME_AGREEMENT. |
+| short-stem | 5 | Same company with a stem under four characters and different legal forms, no Profile number. The name search returns no hit. |
+| generic-label | 5 | Same company and equal valid number, Profile labelled Registration Number (PROBABLE_MATCH) |
+| proprietor | 5 | Individual proprietor screened against the business holding the same valid number (no MATCH) |
 | missing | 15 | Same entity, registration missing from the Profile |
 | formatted | 5 | Same entity, number formatted differently on one side |
 | renamed | 5 | Same entity, changed company name |

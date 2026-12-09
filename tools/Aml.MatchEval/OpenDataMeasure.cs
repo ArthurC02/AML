@@ -82,7 +82,7 @@ internal static partial class OpenData
         void Check(string kind, string query, SourceProfile target, ScreenedSubject subject, bool same, ProfileIndex index)
         {
             token.ThrowIfCancellationRequested();
-            var candidates = index.Candidates(subject.Names, subject.Document is { } doc ? [doc] : []);
+            var candidates = ListSearch.Candidates(index, subject);
             var top = index.Search(query, 10);
             string id = ProfileKeys.IdOf(target.ProfileKey);
             var input = new CaseInput(subject, [new(query, id, null, false)], new Dictionary<string, SourceProfile> { [id] = target },

@@ -180,6 +180,88 @@
     "revisions": {
       "description": "revision 清單的連結",
       "type": "string"
+    },
+    "pageUrls": {
+      "description": "建立案件時收到的網址（pageUrls）：已固定、仍在讀取與未讀入的網頁數；只在建立案件的回應中",
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "pinned": {
+          "description": "已讀完並固定為案件輸入的網頁數（PINNED）",
+          "type": [
+            "string",
+            "integer"
+          ],
+          "pattern": "^-?(?:0|[1-9]\\d*)$"
+        },
+        "pending": {
+          "description": "仍在讀取的網頁數：PIN_CASE_PAGES 工作讀完後寫入新的 revision",
+          "type": [
+            "string",
+            "integer"
+          ],
+          "pattern": "^-?(?:0|[1-9]\\d*)$"
+        },
+        "notRead": {
+          "description": "未讀入案件的網頁數（PAGE_NOT_READ）",
+          "type": [
+            "string",
+            "integer"
+          ],
+          "pattern": "^-?(?:0|[1-9]\\d*)$"
+        }
+      },
+      "required": [
+        "pinned",
+        "pending",
+        "notRead"
+      ],
+      "default": null
+    },
+    "pageReading": {
+      "description": "讀取案件網址的工作；案件沒有此工作時省略",
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "jobId": {
+          "description": "工作編號",
+          "type": "string"
+        },
+        "batchId": {
+          "description": "工作所在的批次編號：工作為 DEAD_LETTER 時，以 POST /api/batches/{batchId}/rerun 重新執行",
+          "type": "string"
+        },
+        "status": {
+          "description": "工作狀態：PENDING（等待執行，或網頁仍在讀取而延後）、RUNNING、SUCCEEDED、DEAD_LETTER；PENDING 與 RUNNING 表示仍有網頁在讀取",
+          "type": "string"
+        },
+        "revision": {
+          "description": "工作寫入的 revision；尚未完成或未寫入時為 null",
+          "type": [
+            "string",
+            "integer",
+            "null"
+          ],
+          "pattern": "^-?(?:0|[1-9]\\d*)$"
+        },
+        "errorCode": {
+          "description": "最近一次的錯誤或延後代碼（如 CASE_PAGES_PENDING），見 /api/codes；完成時為 null",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "jobId",
+        "batchId",
+        "status"
+      ],
+      "default": null
     }
   },
   "required": [

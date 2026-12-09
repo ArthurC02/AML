@@ -13,6 +13,9 @@ public static class CjkText
     /// <inheritdoc cref="TextCharacters.IsCjk"/>
     public static bool IsCjk(char c) => TextCharacters.IsCjk(c);
 
+    /// <summary>A name written with any CJK character: the Chinese-character name row of a comparison, not the other one.</summary>
+    public static bool HasCjk(string s) => s.Any(IsCjk);
+
     /// <inheritdoc cref="TextCharacters.IsHanIdeograph"/>
     public static bool IsHanIdeograph(Rune r) => TextCharacters.IsHanIdeograph(r);
 

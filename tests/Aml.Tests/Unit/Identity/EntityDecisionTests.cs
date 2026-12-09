@@ -32,6 +32,9 @@ public class EntityDecisionTests
     private const string Agreement = "ENTITY_IDENTIFIER_AGREEMENT";
     private const string NonPerson = "NON_PERSON_SUBJECT_REVIEW";
     private const string Conflicting = "ENTITY_IDENTIFIER_CONFLICT";
+    // No identifier compares, the same firm name on both sides (identity-adjudication.md#organisation-name-comparison).
+    private const string NameAgreement = "ENTITY_NAME_AGREEMENT";
+    private const int Row5 = Stage3Rows.PartialSupport;
     private const IdentityDecision Probable = IdentityDecision.ProbableMatch;
     private const int Row2 = Stage3Rows.UniqueIdentifier;
 
@@ -73,8 +76,8 @@ public class EntityDecisionTests
     [InlineData("subject nationality written Taiwan", IdentityDecision.Match, null, Match, Exact, null)]
     [InlineData("subject nationality written 中華民國", IdentityDecision.Match, null, Match, Exact, null)]
     [InlineData("subject nationalities TW and HK", IdentityDecision.Match, null, Match, Exact, null)]
-    [InlineData("subject nationality given, not a country", IdentityDecision.Review, null, NonPerson, Uncertain, null)]
-    [InlineData("subject nationality read as ambiguous", IdentityDecision.Review, null, NonPerson, Uncertain, null)]
+    [InlineData("subject nationality given, not a country", IdentityDecision.Review, Row5, NameAgreement, Uncertain, null)]
+    [InlineData("subject nationality read as ambiguous", IdentityDecision.Review, Row5, NameAgreement, Uncertain, null)]
     [InlineData("several IMO numbers on the profile, one equal", Probable, Row2, Agreement, Exact,
         "船舶 IMO 號碼相同，但名單 DJ:9另載其他 IMO 號碼，可能不是同一艘船；未自動判定，請覆核")]
     [InlineData("equal number, no pair of names the same", IdentityDecision.Match, null, Match, Exact,
@@ -98,6 +101,7 @@ public class EntityDecisionTests
     [InlineData("vessel record type written in another case with spaces", IdentityDecision.Match, null, Match, Exact, null, SameImo)]
     [InlineData("equal valid IMO number, names differ", IdentityDecision.Match, null, Match, Exact,
         "船舶 IMO 號碼相同，但名稱不完全相同：受檢對象「鼎盛資產管理股份有限公司」；名單 DJ:9「宏遠投資股份有限公司」；依船舶 IMO 號碼判定為同一實體，請留意名稱差異（更名、譯名或分支機構）", SameImo)]
+    [InlineData("equal valid IMO number, the subject ship's name masked", IdentityDecision.Match, null, Match, Exact, null, SameImo)]
     [InlineData("company profile carrying the ship's IMO number", Probable, Row2, Agreement, Exact, null)]
     [InlineData("aircraft profile carrying the ship's IMO number", Probable, Row2, Agreement, Exact, null)]
     [InlineData("operating company against the vessel record", Probable, Row2, Agreement, Exact, null)]
@@ -109,6 +113,10 @@ public class EntityDecisionTests
     [InlineData("equal valid registration number, different IMO number", Probable, Row2, Agreement, Exact,
         "登記號碼相同，但雙方的船舶 IMO 號碼不同，可能不是同一實體；未自動判定，請覆核")]
     [InlineData("equal valid registration and IMO numbers, company on both sides", IdentityDecision.Match, null, Match, Exact, null)]
+    // Both blocks on one equal IMO number (another IMO number on the record, different registration numbers of one
+    // registry): the doc names no order between the two notes; the code shows the other number of its kind (pinned).
+    [InlineData("equal valid IMO number beside another IMO number and a different registration number", Probable, Row2, Agreement, Exact,
+        "船舶 IMO 號碼相同，但名單 DJ:9另載其他 IMO 號碼，可能不是同一艘船；未自動判定，請覆核")]
     [InlineData("equal valid registration and IMO numbers, vessel on both sides", IdentityDecision.Match, null, Match, Exact, null, SameImo)]
     [InlineData("equal registration and IMO numbers, a competing IMO number last", Probable, Row2, Agreement, Exact,
         "船舶 IMO 號碼相同，但名單 DJ:9另載其他 IMO 號碼，可能不是同一艘船；未自動判定，請覆核")]
@@ -134,19 +142,27 @@ public class EntityDecisionTests
     [InlineData("leading zeros", IdentityDecision.Review, Stage3Rows.Conflict, Conflicting, Conflict, null)]
     [InlineData("different number", IdentityDecision.Review, Stage3Rows.Conflict, Conflicting, Conflict, null)]
     [InlineData("different IMO number", IdentityDecision.Review, Stage3Rows.Conflict, Conflicting, Conflict, null)]
-    [InlineData("equal values without a digit, so no key", IdentityDecision.Review, null, NonPerson, Uncertain, null)]
-    [InlineData("equal number under another jurisdiction", IdentityDecision.Review, null, NonPerson, Uncertain, null)]
-    [InlineData("equal number, profile without a jurisdiction", IdentityDecision.Review, null, NonPerson, Uncertain, null)]
-    [InlineData("subject country HK, equal 8 digits", IdentityDecision.Review, null, NonPerson, Uncertain, null)]
-    [InlineData("subject IMO number against a profile registration number", IdentityDecision.Review, null, NonPerson, Uncertain, null)]
-    [InlineData("subject without a number", IdentityDecision.Review, null, NonPerson, SubjectMissing, null)]
+    [InlineData("equal values without a digit, so no key", IdentityDecision.Review, Row5, NameAgreement, Uncertain, null)]
+    [InlineData("equal number under another jurisdiction", IdentityDecision.Review, Row5, NameAgreement, Uncertain, null)]
+    [InlineData("equal number, profile without a jurisdiction", IdentityDecision.Review, Row5, NameAgreement, Uncertain, null)]
+    [InlineData("subject country HK, equal 8 digits", IdentityDecision.Review, Row5, NameAgreement, Uncertain, null)]
+    // The one country the subject names is the tax field's jurisdiction: an equal HK number compares; HK has no format, so no MATCH.
+    [InlineData("subject country HK, equal number of HK", Probable, Row2, Agreement, Exact, null)]
+    // Several countries, none TW: no jurisdiction, so the tax field compares with neither of the record's numbers.
+    [InlineData("subject countries HK and JP, equal numbers of both", IdentityDecision.Review, Row5, NameAgreement, Uncertain, null)]
+    // One equal pair labelled a uniform number on both sides is enough, beside another equal pair with a generic label.
+    [InlineData("equal number, one of two equal pairs labelled a uniform number on both sides", IdentityDecision.Match, null, Match, Exact, null)]
+    // Eight characters with a letter whose code would pass the check (D counts 20, so 2: total 45): letters are no 統一編號.
+    [InlineData("equal 7 digits and a letter that would pass the check", Probable, Row2, Agreement, Exact, null)]
+    [InlineData("subject IMO number against a profile registration number", IdentityDecision.Review, Row5, NameAgreement, Uncertain, null)]
+    [InlineData("subject without a number", IdentityDecision.Review, Row5, NameAgreement, SubjectMissing, null)]
     [InlineData("vessel profile without documents", IdentityDecision.Review, null, NonPerson, ProfileMissing, null)]
     [InlineData("natural-person subject, equal number", IdentityDecision.Review, null, NonPerson, null, null)]
     [InlineData("subject typed Natural Person (sole proprietor), equal number", Probable, Row2, Agreement, Exact, null)]
     [InlineData("subject typed 公司, equal number", IdentityDecision.Match, null, Match, Exact, null)]
     [InlineData("profile issuer written [TW] Taiwan", IdentityDecision.Match, null, Match, Exact, null)]
-    [InlineData("profile issuer written [TW] Japanese registry", IdentityDecision.Review, null, NonPerson, Uncertain, null)]
-    [InlineData("subject document issuer written [TW] Japanese registry", IdentityDecision.Review, null, NonPerson, Uncertain, null)]
+    [InlineData("profile issuer written [TW] Japanese registry", IdentityDecision.Review, Row5, NameAgreement, Uncertain, null)]
+    [InlineData("subject document issuer written [TW] Japanese registry", IdentityDecision.Review, Row5, NameAgreement, Uncertain, null)]
     public void An_equal_valid_registration_number_of_an_organisation_concludes_match_and_nothing_else_does(string cell, IdentityDecision decision, int? row,
         string codes, ComparisonStatus? identifier, string? note, string? detail = null)
     {
@@ -185,6 +201,9 @@ public class EntityDecisionTests
             "equal valid IMO number written twice on the profile" => (Vessel(), Ship(ImoNumber(Imo), ImoNumber("IMO 9123453"))),
             "vessel record type written in another case with spaces" => (Vessel(), Ship(ImoNumber(Imo)) with { RecordType = " SHIP " }),
             "equal valid IMO number, names differ" => (Vessel(), Ship(ImoNumber(Imo)) with { Names = ["宏遠投資股份有限公司"] }),
+            // Masked on one side: no name to show there, so no names-differ note.
+            "equal valid IMO number, the subject ship's name masked" => (Vessel() with { Names = ["鼎盛○○管理股份有限公司"] },
+                Ship(ImoNumber(Imo)) with { Names = ["宏遠投資股份有限公司"] }),
             "company profile carrying the ship's IMO number" => (Vessel(), Entity(ImoNumber(Imo)) with { Names = ["宏遠航運股份有限公司"] }),
             "aircraft profile carrying the ship's IMO number" => (Vessel(), Entity(ImoNumber(Imo)) with { Names = ["宏遠航空"], RecordType = "Aircraft" }),
             "operating company against the vessel record" => (Operator() with { TaxId = null }, Ship(ImoNumber(Imo))),
@@ -194,6 +213,8 @@ public class EntityDecisionTests
             "equal valid IMO number, different registration number" => (Vessel() with { TaxId = new FieldValue(Number, ValueState.Present) },
                 Ship(Registration("86427531"), ImoNumber("IMO " + Imo))),
             "equal valid registration number, different IMO number" => (Operator(), Entity(Registration(Number), ImoNumber("IMO 9234563"))),
+            "equal valid IMO number beside another IMO number and a different registration number" => (Vessel() with { TaxId = new FieldValue(Number, ValueState.Present) },
+                Ship(Registration("86427531"), ImoNumber(Imo), ImoNumber("9234563"))),
             "equal valid registration and IMO numbers, company on both sides" => (Operator(), Entity(Registration(Number), ImoNumber(Imo))),
             "equal valid registration and IMO numbers, vessel on both sides" => (Vessel() with { TaxId = new FieldValue(Number, ValueState.Present) },
                 Ship(Registration(Number), ImoNumber(Imo))),
@@ -230,6 +251,10 @@ public class EntityDecisionTests
             "equal number under another jurisdiction" => (s, Entity(Registration(Number, "HK"))),
             "equal number, profile without a jurisdiction" => (s, Entity(Registration(Number, null))),
             "subject country HK, equal 8 digits" => (s with { Nationalities = ["HK"] }, p),
+            "subject country HK, equal number of HK" => (s with { Nationalities = ["HK"] }, Entity(Registration(Number, "HK"))),
+            "subject countries HK and JP, equal numbers of both" => (s with { Nationalities = ["HK", "JP"] }, Entity(Registration(Number, "HK"), Registration(Number, "JP"))),
+            "equal number, one of two equal pairs labelled a uniform number on both sides" => (s with { Document = Registration(Number, label: "公司登記") }, p),
+            "equal 7 digits and a letter that would pass the check" => (Company("5391746D"), Entity(Registration("5391746D"))),
             "subject IMO number against a profile registration number" => (Vessel(), p),
             "subject without a number" => (Company(null), p),
             "vessel profile without documents" => (Vessel(), Ship()),
@@ -253,6 +278,131 @@ public class EntityDecisionTests
         Assert.Equal((identifier, note), (e?.Status, e?.Note));
         // The identifier that decided (or would have): SAME_IMO_NUMBER only where the IMO number is the one.
         if (identifier == Exact) Assert.Equal(detail, e!.Detail);
+    }
+
+    // A legal person against a list vendor's organisation record (identity-adjudication.md#organisation-name-comparison): the
+    // names are compared by the organisation name comparison, all forms on each side, the best level kept. A name agreement
+    // alone is REVIEW, ENTITY_NAME_AGREEMENT, row 5 for a full name or a stem of 4 characters or more, no row for a shorter
+    // stem; names that differ never conclude NO_MATCH; the identifier rules are unchanged by the names. Stems by hand:
+    // 鼎盛資產管理股份有限公司 and 鼎盛資產管理有限公司 → 鼎盛資產管理 (6); 鼎盛有限公司 and 鼎盛股份有限公司 → 鼎盛 (2);
+    // DINGSHENG ASSET MANAGEMENT (Co., Ltd. and Ltd dropped as Latin legal forms). Names that differ are CONFLICT on the NAME
+    // evidence (never an agreement); names with no script in common (only Chinese against only Latin) are not compared:
+    // UNCERTAIN, NOT_COMPARABLE_CROSS_SCRIPT, no names-differ note. A senior manager of the same name comes before the name. A vessel record, a natural-person
+    // subject and a Person record are compared by the person-name comparison (no organisation comparison on the evidence).
+    [Theory]
+    [InlineData("none", "full", IdentityDecision.Review, Stage3Rows.PartialSupport, "ENTITY_NAME_AGREEMENT", Exact, "ORG_NAME_FULL", null)]
+    [InlineData("none", "stem", IdentityDecision.Review, Stage3Rows.PartialSupport, "ENTITY_NAME_AGREEMENT", Partial, "ORG_NAME_STEM", null)]
+    [InlineData("none", "latin stem", IdentityDecision.Review, Stage3Rows.PartialSupport, "ENTITY_NAME_AGREEMENT", Partial, "ORG_NAME_STEM", null)]
+    [InlineData("none", "stem of one of several forms", IdentityDecision.Review, Stage3Rows.PartialSupport, "ENTITY_NAME_AGREEMENT", Partial, "ORG_NAME_STEM", null)]
+    [InlineData("none", "short stem", IdentityDecision.Review, null, "ENTITY_NAME_AGREEMENT", Partial, "ORG_NAME_STEM_SHORT", null)]
+    [InlineData("none", "different", IdentityDecision.Review, null, NonPerson, Conflict, null, null)]
+    [InlineData("none", "latin form against a chinese form", IdentityDecision.Review, null, NonPerson, Uncertain, "NOT_COMPARABLE_CROSS_SCRIPT", null)]
+    [InlineData("none", "chinese form against a latin form", IdentityDecision.Review, null, NonPerson, Uncertain, "NOT_COMPARABLE_CROSS_SCRIPT", null)]
+    [InlineData("none", "masked profile name", IdentityDecision.Review, null, NonPerson, ProfileMissing, null, null)]
+    [InlineData("none", "masked subject name", IdentityDecision.Review, null, NonPerson, SubjectMissing, null, null)]
+    [InlineData("none", "senior manager and the same name", IdentityDecision.Review, Stage3Rows.PartialSupport, "ENTITY_SENIOR_MANAGER_AGREEMENT", Exact, "ORG_NAME_FULL", null)]
+    [InlineData("none", "vessel record, same name", IdentityDecision.Review, null, NonPerson, Exact, null, null)]
+    [InlineData("none", "natural-person subject, same name", IdentityDecision.Review, null, NonPerson, Exact, null, null)]
+    [InlineData("none", "person record, same name", IdentityDecision.Review, Stage3Rows.NoSupport, PersonRecord, Exact, null, null)]
+    [InlineData("equal valid", "full", IdentityDecision.Match, null, Match, Exact, "ORG_NAME_FULL", null)]
+    [InlineData("equal valid", "stem", IdentityDecision.Match, null, Match, Partial, "ORG_NAME_STEM",
+        "登記號碼相同，但名稱不完全相同：受檢對象「鼎盛資產管理股份有限公司」；名單 DJ:9「鼎盛資產管理有限公司」；依登記號碼判定為同一實體，請留意名稱差異（更名、譯名或分支機構）")]
+    [InlineData("equal valid", "short stem", IdentityDecision.Match, null, Match, Partial, "ORG_NAME_STEM_SHORT",
+        "登記號碼相同，但名稱不完全相同：受檢對象「鼎盛有限公司」；名單 DJ:9「鼎盛股份有限公司」；依登記號碼判定為同一實體，請留意名稱差異（更名、譯名或分支機構）")]
+    [InlineData("equal valid", "different", IdentityDecision.Match, null, Match, Conflict, null,
+        "登記號碼相同，但名稱不完全相同：受檢對象「鼎盛資產管理股份有限公司」；名單 DJ:9「宏遠投資股份有限公司」；依登記號碼判定為同一實體，請留意名稱差異（更名、譯名或分支機構）")]
+    [InlineData("equal valid", "latin form against a chinese form", IdentityDecision.Match, null, Match, Uncertain, "NOT_COMPARABLE_CROSS_SCRIPT", null)]
+    [InlineData("equal invalid", "full", Probable, Row2, Agreement, Exact, "ORG_NAME_FULL", null)]
+    [InlineData("equal invalid", "different", Probable, Row2, Agreement, Conflict, null, null)]
+    [InlineData("different", "full", IdentityDecision.Review, Stage3Rows.Conflict, Conflicting, Exact, "ORG_NAME_FULL", null)]
+    [InlineData("different", "different", IdentityDecision.Review, Stage3Rows.Conflict, Conflicting, Conflict, null, null)]
+    public void A_vendor_organisation_is_compared_by_its_organisation_name_and_a_name_alone_concludes_nothing(string identifier, string names,
+        IdentityDecision decision, int? row, string codes, ComparisonStatus nameStatus, string? nameDetail, string? note)
+    {
+        var s = identifier switch
+        {
+            "none" => Company(null),
+            "equal valid" => Company(Number),
+            "equal invalid" => Company("53917463"),
+            "different" => Company(Number),
+            _ => throw new ArgumentOutOfRangeException(nameof(identifier), identifier, null),
+        };
+        var p = identifier switch
+        {
+            "none" => Entity(),
+            "equal valid" => Entity(Registration(Number)),
+            "equal invalid" => Entity(Registration("53917463")),
+            _ => Entity(Registration("86427531")),
+        };
+        (s, p) = names switch
+        {
+            "full" => (s, p),
+            "stem" => (s, p with { Names = ["鼎盛資產管理有限公司"] }),
+            "latin stem" => (s with { Names = ["Dingsheng Asset Management Co., Ltd."] }, p with { Names = ["DINGSHENG ASSET MANAGEMENT LTD"] }),
+            "stem of one of several forms" => (s with { Names = [Firm, "Dingsheng Asset Management Co., Ltd."] }, p with { Names = ["宏遠投資股份有限公司", "Dingsheng Asset Management Ltd"] }),
+            "short stem" => (s with { Names = ["鼎盛有限公司"] }, p with { Names = ["鼎盛股份有限公司"] }),
+            "different" => (s, p with { Names = ["宏遠投資股份有限公司"] }),
+            "latin form against a chinese form" => (s, p with { Names = ["Dingsheng Asset Management Co., Ltd."] }),
+            "chinese form against a latin form" => (s with { Names = ["Dingsheng Asset Management Co., Ltd."] }, p),
+            "masked profile name" => (s, p with { Names = ["鼎盛○○管理股份有限公司"] }),
+            "masked subject name" => (s with { Names = ["鼎盛○○管理股份有限公司"] }, p),
+            "senior manager and the same name" => (s with { Relatives = [new Relative("王大明", "負責人")] }, p with { Relationships = [new ProfileRelationship("1", "王大明", "Director")] }),
+            "vessel record, same name" => (s, p with { RecordType = "Vessel" }),
+            "natural-person subject, same name" => (s with { PartyType = "個人" }, p),
+            "person record, same name" => (s, p with { RecordType = "Person" }),
+            _ => throw new ArgumentOutOfRangeException(nameof(names), names, null),
+        };
+
+        var r = IdentityDecisionPolicy.Decide(s, p);
+
+        Assert.Equal((decision, row, codes), (r.Decision, r.Stage3Row, string.Join(",", r.ReasonCodes)));
+        var name = r.Evidence[EvidenceGroup.Name];
+        Assert.Equal((nameStatus, nameDetail), (name.Status, name.Detail));
+        // The organisation comparison is carried on the NAME evidence exactly when the pair is compared as organisations.
+        Assert.Equal(p.RecordType == "Entity" && s.PartyType == "法人", name.OrganisationNames is not null);
+        Assert.Equal(note, r.Evidence.GetValueOrDefault(EvidenceGroup.EntityIdentifier)?.Note);
+    }
+
+    // A1: names that differ are never listed as agreeing. The explanation lists the Chinese name row under 衝突, never under
+    // 相符, beside an equal valid uniform number (MATCH, the names noted) and with no number (REVIEW).
+    [Theory]
+    [InlineData(Number, "身分判斷：是同一實體（MATCH）")]
+    [InlineData(null, "身分判斷：無法確定是否同一實體")]
+    public void Different_organisation_names_are_a_difference_in_the_explanation_never_an_agreement(string? taxId, string conclusion)
+    {
+        var p = (taxId is null ? Entity() : Entity(Registration(Number))) with { Names = ["宏遠投資股份有限公司"] };
+        var input = new CaseInput(Company(taxId), [new CandidateRow(Firm, "9", null, false)], new Dictionary<string, SourceProfile> { ["9"] = p },
+            new Dictionary<string, IReadOnlyList<NewsItem>>(), []);
+        var hit = Assert.Single(ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, new DateOnly(2026, 12, 8))).Hits);
+
+        var name = Assert.Single(hit.Comparison, r => r.Field == "中文姓名");
+        Assert.Equal((Conflict, (string?)null), (name.Status, name.Difference));
+        var parts = hit.Summary.AgreementsAndDifferences.Split('；');
+        Assert.DoesNotContain("姓名", parts[0], StringComparison.Ordinal);
+        Assert.Equal("衝突：中文姓名", parts[1]);
+        Assert.StartsWith(conclusion, hit.Summary.Conclusion, StringComparison.Ordinal);
+    }
+
+    // A translated name (the subject's only form Chinese, the record's only form Latin) is not compared: neither name row is
+    // under 相符 or 衝突 (the 中文姓名 row has no record name, the 英文姓名 row no subject name), and beside an equal valid
+    // uniform number the MATCH carries no names-differ note.
+    [Theory]
+    [InlineData(Number, "身分判斷：是同一實體（MATCH）")]
+    [InlineData(null, "身分判斷：無法確定是否同一實體")]
+    public void A_translated_organisation_name_is_neither_an_agreement_nor_a_difference(string? taxId, string conclusion)
+    {
+        var p = (taxId is null ? Entity() : Entity(Registration(Number))) with { Names = ["Dingsheng Asset Management Co., Ltd."] };
+        var input = new CaseInput(Company(taxId), [new CandidateRow(Firm, "9", null, false)], new Dictionary<string, SourceProfile> { ["9"] = p },
+            new Dictionary<string, IReadOnlyList<NewsItem>>(), []);
+        var hit = Assert.Single(ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, new DateOnly(2026, 12, 8))).Hits);
+
+        Assert.Equal(ProfileMissing, Assert.Single(hit.Comparison, r => r.Field == "中文姓名").Status);
+        Assert.Equal(SubjectMissing, Assert.Single(hit.Comparison, r => r.Field == "英文姓名").Status);
+        var parts = hit.Summary.AgreementsAndDifferences.Split('；');
+        Assert.DoesNotContain("姓名", parts[0], StringComparison.Ordinal);
+        Assert.Equal("衝突：無", parts[1]);
+        Assert.StartsWith(conclusion, hit.Summary.Conclusion, StringComparison.Ordinal);
+        Assert.DoesNotContain("名稱不完全相同", hit.Summary.Conclusion + hit.Summary.AgreementsAndDifferences, StringComparison.Ordinal);
     }
 
     // A Taiwan number concludes only when both sides label it a uniform number (the customer's tax field 稅號/統一編號, or
@@ -312,4 +462,53 @@ public class EntityDecisionTests
         Assert.Equal([new EvidenceLine(EvidenceGroup.EntityIdentifier, Exact, Strength.Unique, EvidenceDetails.SameImoNumber)],
             CaseViews.Hit("c", 1, hit).DecisiveEvidence);
     }
+
+    // A Person record (identity-adjudication.md, a Profile's record type read three ways): a non-blank type holding a
+    // natural-person word and nothing but the words allowed around it.
+    [Theory]
+    [InlineData("Person", true)]
+    [InlineData(" natural   PERSON ", true)]
+    [InlineData("Ｉｎｄｉｖｉｄｕａｌ", true)]
+    [InlineData("自然人", true)]
+    [InlineData("個人", true)]
+    [InlineData("Individual Customer", true)]
+    [InlineData("Foreign Individual", true)]
+    [InlineData("Non-resident individual", true)]
+    [InlineData("個人戶", true)]
+    [InlineData("个人", true)]
+    [InlineData("本國自然人客戶", true)]
+    [InlineData("", false)]
+    [InlineData("   ", false)]
+    [InlineData("Natural Person (sole proprietor)", false)]
+    [InlineData("Non-Individual", false)]
+    [InlineData("Legal Person", false)]
+    [InlineData("個人獨資", false)]
+    [InlineData("Entity", false)]
+    [InlineData("Unknown", false)]
+    public void A_record_type_holding_only_natural_person_words_is_a_person_record(string type, bool personRecord) =>
+        Assert.Equal(personRecord, (Entity() with { RecordType = type }).IsPersonRecord);
+
+    // The one reading of "this party is an entity", for the customer and a related party alike: a type that is not a natural person's.
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("", false)]
+    [InlineData("   ", false)]
+    [InlineData("個人", false)]
+    [InlineData("法人", true)]
+    [InlineData("Natural Person (sole proprietor)", true)]
+    public void A_party_type_makes_an_entity_when_it_is_not_a_natural_persons(string? type, bool entity) =>
+        Assert.Equal(entity, ScreenedSubject.IsEntityType(type));
+
+    // A related party's document is a registration number only for an affirmative legal person with a registration label
+    // (extraction-and-normalization.md#documents).
+    [Theory]
+    [InlineData("法人", "統一編號", true)]
+    [InlineData("Company", "Registration Number", true)]
+    [InlineData("法人", "護照", false)]
+    [InlineData("個人", "統一編號", false)]
+    [InlineData("Natural Person (sole proprietor)", "統一編號", false)]
+    [InlineData(null, "統一編號", false)]
+    [InlineData("法人", null, false)]
+    public void A_registration_label_names_a_registration_number_only_for_a_legal_person(string? partyType, string? label, bool expected) =>
+        Assert.Equal(expected, ScreenedSubject.IsRegistrationNumber(partyType, label));
 }

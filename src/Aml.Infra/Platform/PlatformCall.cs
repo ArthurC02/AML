@@ -258,13 +258,14 @@ internal static class PlatformCall
     }
 
     /// <summary>Sends <paramref name="message"/> and gives the status of a success and its JSON; with
-    /// <paramref name="notFoundIsAnswer"/>, a 404 is an answer too, without a body (null).</summary>
+    /// <paramref name="bodilessAnswer"/>, that status (below 500) is an answer of its own too, its body not read (null): a 404
+    /// on getDocument is no such page, a 424 on searchWeb the platform's provider at fault.</summary>
     /// <param name="observe">Told the HTTP status (null with none) and the elapsed time of the call, whatever its outcome.</param>
     /// <exception cref="PlatformUnavailableException">Unreachable, past <paramref name="timeout"/>, a 5xx, 408 or 429, or a
     /// success that is not JSON (something between the hosts answered, not the platform).</exception>
     /// <exception cref="PlatformRequestRejectedException">Any other status that is not success (400: a defect of this client; a 3xx).</exception>
     public static async Task<(HttpStatusCode Status, JsonDocument? Answer)> SendAsync(HttpClient http, HttpRequestMessage message, TimeSpan timeout, TimeProvider clock,
-        Action<int?, TimeSpan>? observe, CancellationToken ct, bool notFoundIsAnswer = false)
+        Action<int?, TimeSpan>? observe, CancellationToken ct, HttpStatusCode? bodilessAnswer = null)
     {
         using var deadline = new CancellationTokenSource(timeout, clock);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token);
@@ -276,7 +277,7 @@ internal static class PlatformCall
             status = (int)response.StatusCode;
             if (response.StatusCode is >= HttpStatusCode.InternalServerError or HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests)
                 throw new PlatformUnavailableException($"The platform answered {status}.");
-            if (notFoundIsAnswer && response.StatusCode == HttpStatusCode.NotFound) return (response.StatusCode, null);
+            if (response.StatusCode == bodilessAnswer) return (response.StatusCode, null);
             if (!response.IsSuccessStatusCode)
                 throw new PlatformRequestRejectedException($"The platform refused the request with {status}.");
             string answer;
@@ -299,19 +300,52 @@ internal static class PlatformCall
     /// <summary>The answer's schemaVersion, refused unless it is <paramref name="current"/>: a newer one is not half-read.</summary>
     public static void RequireSchemaVersion(JsonElement root, int current)
     {
-        var version = root.ValueKind == JsonValueKind.Object && root.TryGetProperty("schemaVersion", out var v) && v.TryGetInt32(out var n) ? n : 0;
+        // A quoted numeral is no version (TryGetInt32 would throw on a string, not refuse it).
+        var version = root.ValueKind == JsonValueKind.Object && root.TryGetProperty("schemaVersion", out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var n) ? n : 0;
         if (version != current)
             throw new InvalidDataException(version > current
                 ? $"The platform answered schemaVersion {version.ToString(CultureInfo.InvariantCulture)}; this client reads {current.ToString(CultureInfo.InvariantCulture)} and refuses a newer one."
                 : "The platform's answer has no valid schemaVersion.");
     }
 
+    /// <summary>
+    /// A streamed answer's response, its body not read: the status mapped as <see cref="SendAsync"/> maps it, and a success that
+    /// is not 200 or not of <paramref name="mediaType"/> refused (another status a defect, another media type something other
+    /// than the platform: unavailable). The caller reads the body under <paramref name="linked"/> and disposes the response.
+    /// </summary>
+    /// <param name="seen">Told the status as soon as it is known (the caller observes it with the call's duration).</param>
+    public static async Task<HttpResponseMessage> SendStreamedAsync(HttpClient http, HttpRequestMessage message, string mediaType, Action<int> seen,
+        CancellationToken linked, CancellationToken ct)
+    {
+        var response = await Send(http, message, linked, ct, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
+        try
+        {
+            var status = (int)response.StatusCode;
+            seen(status);
+            if (response.StatusCode is >= HttpStatusCode.InternalServerError or HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests)
+                throw new PlatformUnavailableException($"The platform answered {status}.");
+            if (!response.IsSuccessStatusCode)
+                throw new PlatformRequestRejectedException($"The platform refused the request with {status}.");
+            if (response.StatusCode != HttpStatusCode.OK)
+                throw new InvalidDataException($"The platform answered with {status}; the contract answers 200.");
+            if (!string.Equals(response.Content.Headers.ContentType?.MediaType, mediaType, StringComparison.OrdinalIgnoreCase))
+                throw new PlatformUnavailableException($"Something other than the platform answered: the answer is not {mediaType}.");
+            return response;
+        }
+        catch
+        {
+            response.Dispose();
+            throw;
+        }
+    }
+
     // The caller's cancellation passes as OperationCanceledException; everything else that kept the answer away is unavailability.
-    private static async Task<HttpResponseMessage> Send(HttpClient http, HttpRequestMessage message, CancellationToken linked, CancellationToken ct)
+    private static async Task<HttpResponseMessage> Send(HttpClient http, HttpRequestMessage message, CancellationToken linked, CancellationToken ct,
+        HttpCompletionOption completion = HttpCompletionOption.ResponseContentRead)
     {
         try
         {
-            return await http.SendAsync(message, HttpCompletionOption.ResponseContentRead, linked).ConfigureAwait(false);
+            return await http.SendAsync(message, completion, linked).ConfigureAwait(false);
         }
         catch (OperationCanceledException e) when (!ct.IsCancellationRequested)
         {

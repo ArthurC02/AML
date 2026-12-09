@@ -44,11 +44,23 @@ public class StatedSourcesTests
     // Two items differing: both; an item stating nothing of the fact is no source.
     [InlineData("STATED_BIRTH_DATE", "NEWS_BIRTH_DATE_DIFFERENCE", "DJ:1#news,DJ:1#news-3", "張文華（民國70年1月1日生）涉嫌詐欺。", "張文華涉嫌詐欺。", "張文華（民國70年2月1日生）遭起訴。")]
     [InlineData("STATED_AGE", "AGE_COMPATIBLE_AT_REPORT", "DJ:1#news-2", "張文華涉嫌詐欺。", "張文華（45歲）遭起訴。")]
+    // Scattered dates (ambiguous): every item stating a date.
+    [InlineData("STATED_BIRTH_DATE", "NEWS_BIRTH_DATE_AMBIGUOUS", "DJ:1#news,DJ:1#news-3", "張文華（民國69年5月20日生）涉嫌詐欺。", "張文華涉嫌詐欺。", "張文華（民國50年3月3日生）遭通緝。")]
     public void Each_stated_evidence_names_the_items_its_outcome_rests_on(string group, string detail, string sources, params string[] texts)
     {
         var news = texts.Select(t => t.Split('=') is [var id, var text] ? Item(text, id) : Item(t)).ToList();
         var e = IdentityDecisionPolicy.Decide(Customer(), Profile(), news).Evidence[EnumCodes.ParseCode<EvidenceGroup>(group)];
         Assert.Equal((detail, sources), (e.Detail, string.Join(",", e.Sources!)));
+    }
+
+    // A customer without a birth date: the dates are shown only, and every item stating one is a source.
+    [Fact]
+    public void Without_a_customer_birth_date_every_item_stating_a_date_is_a_source()
+    {
+        var e = IdentityDecisionPolicy.Decide(Customer() with { DateOfBirth = null }, Profile(),
+            [Item("張文華（民國70年1月1日生）涉嫌詐欺。"), Item("張文華涉嫌詐欺。"), Item("張文華（民國69年5月20日生）遭起訴。")]).Evidence[EvidenceGroup.StatedBirthDate];
+
+        Assert.Equal((ComparisonStatus.SubjectMissing, "DJ:1#news,DJ:1#news-3"), (e.Status, string.Join(",", e.Sources!)));
     }
 
     [Fact]

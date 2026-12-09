@@ -1,0 +1,112 @@
+# Contexts and boundaries
+
+The parts the domain is cut into, the side of the bank's boundary each runs on, how they relate, and what customer data may cross that boundary, one statement a line or a table row. This is their home: the other documents link here instead of restating a Context's responsibility or a rule of the boundary. How a rule is built is in the feature specification it links to; how the Contexts lie in the code, and what is proposed for them, is in the [architecture review](../plan/architecture-review.md#domain-driven-design-the-context-map).
+
+## Two sides
+
+- **The bank's screening** runs inside the bank, where [customer data stays](#what-stays-inside-the-bank).
+- **The platform's public data** handles list and public data only.
+- The bank's screening is the customer of the platform's public data; the [platform contract](../feature/platform-contract.md) is the published language between them.
+- The bank checks every answer of the platform against the contract before it uses it ([checked before use](../feature/platform-contract.md#operations)).
+- Where the bank does not use the platform, the platform's work is done inside the bank.
+
+## Contexts
+
+| Context | Responsibility | Side |
+|---|---|---|
+| Shared kernel | the values every other Context shares: evidence, dates known to the year, month or day, codes, text cleaning, and the reading and comparing of names, countries, document numbers and addresses | both |
+| Parties and lists | the screened subject and the list Profiles as read, with their documents' comparable keys; finding a subject's candidate Profiles in the list; merging Profiles that describe the same person when the list is built; each country's published name statistics | the bank |
+| Public text reading | reading public text (attached news, received pages) into the persons it names, their legal stage, the events and the values stated next to a name, and judging a page's finance-related negative content; it decides nothing | the platform reads attached news for the legal stage and the digests, and reads and judges received pages; the bank reads the values attached news states next to a Profile person's name, and cites and summarises each digest |
+| Search | the grounding search's rules: the queries built from the screened subject's names, the filtering of results by the allowlist, and which found pages may enter the Case | the bank; the platform only runs a query on the search service |
+| Identity adjudication | whether a screened subject and a candidate Profile are the same person: `NO_MATCH`, `REVIEW`, `PROBABLE_MATCH` or `MATCH`, each on its evidence | the bank |
+| Case | one Case analysed: each candidate's source condition, its combination with identity, the advisory disposition recommendation, the score's account of the evidence, the explanation, the code catalog, and the Case's append-only revisions | the bank |
+
+## Relations between Contexts
+
+- Parties and lists supplies the screened subjects and their candidate Profiles to Identity adjudication and to the Case.
+- Public text reading supplies Identity adjudication with the values a text states next to a name.
+- Parties and lists supplies Search with the screened subject's names, and whether the subject is a legal person, for its queries.
+- Public text reading supplies the Case with the legal stage, the digests, the persons and firms a page names, and the page's judgment.
+- Public text reading supplies Search with each found page's judgment, by which Search lets a found page into the Case or not.
+- Search supplies the Case with the found pages it lets in.
+- Identity adjudication supplies the Case with the identity decision of each pair; the Case combines it with the source condition.
+- The other Contexts use the Shared kernel.
+- What the bank's Contexts take from the platform, they take through the platform contract.
+
+## Personal data boundary
+
+### Terms
+
+- **Query**: what the system sends to a search service: name forms and fixed keywords, under the [query rules](#queries).
+- **Lookup**: the bank's system asking the platform for the public data it collected, as the [flow A lookup](../feature/system-overview.md#the-flow-a-lookup) describes.
+
+### What stays inside the bank
+
+- Customer and related-party data is received inside the bank and kept there.
+- Customer data leaves the bank in two places only, the [exits](#exits-for-customer-data) ([decisions: sources and list types](../decisions.md#sources-and-list-types)).
+- A received URL and a page fetch carry no customer data.
+- Results stay in the Case inside the bank.
+- Where public data is processed on the platform, the two exits pass through it on their way, and it stores nothing of either.
+
+### Exits for customer data
+
+- **The keyword search** (the grounding search): the screened subject's name forms (as written, Traditional, romanized) with fixed keyword lists, to the search service ([queries](#queries)).
+- **The lookup of collected public data**: the name forms and the customer's birth year, the year only, and only for a customer whose full date of birth is known ([the lookup](../feature/system-overview.md#the-flow-a-lookup)).
+
+### List data that leaves with a Case
+
+- Beside the two exits, list data that came with a Case leaves in one place (user, 2026-12-05): the news attached to a candidate Profile, with that Profile's names, sent to the platform to be read there.
+- It is the list vendor's public text and the list's names, no customer field.
+- A candidate is in the Case because its name is like the customer's, so the request shows the platform which list persons the bank is looking at, as a keyword search shows the name.
+- The platform stores nothing of such a request that ties it to a Case.
+
+One request per analysis carries exactly:
+
+- per hit list Profile with attached news: its news texts, its names, each text's publication date (a plain date, public metadata of the item), and whether the Profile is read for its digests only;
+- per pinned page, every person of the page with a readable name, in the page's order: the page's text, the names the platform itself read for that person, and the page's publication date;
+- once per request, the analysis date (a plain date, the day the analysis runs).
+
+What is sent and what it shows:
+
+- The hit list Profiles with news are the candidates the bank's own vendor screening returned for the customer, with the news the vendor attached.
+- A Profile the list search alone found carries no news, so it is never sent.
+- Every pinned page is asked, whether or not anyone on it resembled the customer: the page items are a function of the Case's pinned pages alone, so neither which page, nor which person, nor which firm resembled the customer leaves.
+- A firm a page names is compared with the customer inside the bank, from the page's judgment, and nothing is asked of the platform for it.
+- The bank picks the hit persons' digests from the answer itself and does not use the rest.
+- Which pages a Case pins is known to the platform anyway: it keeps them and serves them by id.
+- The request shows the names of every list person the Case holds a hit on whose Profile has news, of every list type.
+- So a Case whose only hits are Sanction, PEP or RCA Profiles with attached news sends their texts, which shows that the customer was screened with a hit of that kind.
+- Whether a Profile is read for its digests only shows, per Profile, whether its categories and the candidate row's flags gave an `ADVERSE_MEDIA` condition.
+- One request groups a Case's texts: the platform sees which Profiles and pages one analysis read together.
+- A re-analysis asks again with the same public inputs, so the platform sees the same request again.
+- No title, publisher, document id, Profile id, Case id or customer field is sent, and no trace context or cookie.
+- The platform's requests and a Case are tied together only by their time.
+- A digest's citation and summary are made in the bank.
+
+### What never leaves
+
+- Nothing else of the customer leaves: never a full date of birth, an identifier or a hash of one (the identifier space is small enough to reverse), an address, a phone number, an email, an account, an employer, a related party, the caller's reference for the screened subject, or a Case id.
+
+### Queries
+
+- A query uses only the name or company name (the customer's under D1; as written, Traditional, romanized) plus fixed keyword lists.
+- Never in a query: dates of birth, document numbers, addresses, phone numbers, emails, accounts, employers, the caller's reference for the screened subject, Case ids, ID-like strings, a name form holding four or more digits in total, a name form holding a search operator.
+- A blocked query is recorded, not rewritten to get around the block.
+- Only the search service receives a query; where the platform is used, by way of the platform.
+- Fetching a page sends no customer data.
+- Query texts are stored with the Case, never in general logs.
+- How the queries are built: [grounding search](../feature/external-sources.md#grounding-search-source-3).
+
+### What the platform keeps
+
+- Of a keyword search: nothing, its results included; it keeps and logs nothing of a query (keeping the results would be a new decision).
+- Of the pages the bank kept from a search's results: they carry no query and no name of the customer, and the platform never learns which of them, or which person or firm on them, resembled the customer.
+- Of a lookup: nothing.
+- Of a request carrying list data with a Case: [nothing that ties it to a Case](#list-data-that-leaves-with-a-case).
+
+### Models that read for the bank
+
+- A call to the language model that reads attached news carries only the news text and the Profile's names: never a customer or related-party field, nothing the customer side supplied.
+- The page judgment is given a page's text alone, a received page's and a found page's alike.
+- The language model the bank runs is inside the bank's network; pointing it at a host outside the bank is a deployment decision to refuse.
+- Of the search service's answer, only the cited sources are used, never its generated text.

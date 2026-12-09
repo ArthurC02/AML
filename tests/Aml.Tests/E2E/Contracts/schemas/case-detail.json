@@ -1441,7 +1441,6 @@
                             "DIRECT_REFERENCE",
                             "CONTROLLED_SET",
                             "INDEX_SEARCH",
-                            "PREVIOUS_LINK",
                             "SOURCE_PAGE",
                             "SOURCE_SEARCH"
                           ]
@@ -1568,15 +1567,19 @@
                           "x-sensitivity": "PERSONAL"
                         },
                         "nameStatus": {
-                          "description": "受檢對象名稱與此公司名稱的比對：FULL 全名相同、STEM 去除分支機構與一個公司類型後相同、DIFFERENT 不同；見 /api/codes",
+                          "description": "受檢對象名稱與此公司名稱的比對：FULL 全名相同、STEM 去除分支機構與一個公司類型後相同（4 字以上）、SHORT_STEM 同上但 2 或 3 字、DIFFERENT 不同、CROSS_SCRIPT 沒有共同的文字系統（未比對）、SUBJECT_UNNAMED 或 PROFILE_UNNAMED 一方沒有可比對的名稱；見 /api/codes",
                           "enum": [
                             "FULL",
                             "STEM",
-                            "DIFFERENT"
+                            "SHORT_STEM",
+                            "DIFFERENT",
+                            "CROSS_SCRIPT",
+                            "SUBJECT_UNNAMED",
+                            "PROFILE_UNNAMED"
                           ]
                         },
                         "stemLength": {
-                          "description": "STEM 時相同名稱主體的字數；其他時省略",
+                          "description": "STEM、SHORT_STEM 時相同名稱主體的字數；其他時省略",
                           "type": [
                             "string",
                             "integer",
@@ -1585,7 +1588,7 @@
                           "pattern": "^-?(?:0|[1-9]\\d*)$"
                         },
                         "candidate": {
-                          "description": "是否成為候選人（此公司是一個 hit）：同一網頁名稱相符（FULL 或 STEM）的公司合為一個候選人，取相符最好的一個（FULL 先於 STEM，STEM 取較長者，同等取先列者）",
+                          "description": "是否成為候選人（此公司是一個 hit）：同一網頁名稱相符（FULL、STEM 或 SHORT_STEM）的公司合為一個候選人，取相符最好的一個（FULL 先於 STEM，STEM 先於 SHORT_STEM，同層取名稱主體較長者，同等取先列者）",
                           "type": "boolean"
                         },
                         "sameAs": {
@@ -1640,7 +1643,7 @@
                     "x-sensitivity": "PERSONAL"
                   },
                   "route": {
-                    "description": "找到的途徑：DOCUMENT（同一可比對證件）、EXACT_ALIAS（姓名鍵相同）或 READING（整個姓名讀音相同）",
+                    "description": "找到的途徑：DOCUMENT（同一可比對證件）、EXACT_ALIAS（姓名鍵相同）、READING（整個姓名讀音相同）或 ORG_STEM（受檢對象是法人：組織記錄的名稱主體相同，去除分支機構與一個公司類型後）",
                     "type": "string"
                   },
                   "mode": {
@@ -1649,11 +1652,15 @@
                       "DIRECT_REFERENCE",
                       "CONTROLLED_SET",
                       "INDEX_SEARCH",
-                      "PREVIOUS_LINK",
                       "SOURCE_PAGE",
                       "SOURCE_SEARCH"
                     ],
                     "default": "INDEX_SEARCH"
+                  },
+                  "truncated": {
+                    "description": "此途徑的結果達上限被截斷（ORG_STEM 最多 100 筆，其餘未列出）時為 true",
+                    "type": "boolean",
+                    "default": false
                   }
                 },
                 "required": [
@@ -1661,6 +1668,51 @@
                   "profileKey",
                   "matchedName",
                   "route"
+                ]
+              },
+              "default": null
+            },
+            "requestedPages": {
+              "description": "案件收到的網址（pageUrls）：每頁的編號、狀態與用途，依收到的順序；案件未給網址時省略",
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "pageId": {
+                    "description": "網頁編號（正規化網址的 SHA-256）",
+                    "type": "string"
+                  },
+                  "status": {
+                    "description": "網頁狀態：READ、REFUSED、FAILED、PENDING；沒有此編號的網頁時省略",
+                    "enum": [
+                      "PENDING",
+                      "READ",
+                      "REFUSED",
+                      "FAILED",
+                      null
+                    ]
+                  },
+                  "use": {
+                    "description": "網頁對案件的用途：PINNED 固定為案件輸入（網頁_<pageId>.json）並比對；PAGE_NOT_READ 網頁 REFUSED、FAILED 或不存在；PAGE_NOT_SETTLED 等待時限（CasePages:MaxWaitMinutes）到時仍未讀完；仍在讀取時省略（PIN_CASE_PAGES 工作讀完後寫入新的 revision）",
+                    "enum": [
+                      "PINNED",
+                      "JUDGED_NOT_NEGATIVE",
+                      "PAGE_NOT_READ",
+                      "PAGE_OFF_ALLOWLIST",
+                      "PAGE_NOT_SETTLED",
+                      null
+                    ],
+                    "default": null
+                  }
+                },
+                "required": [
+                  "pageId"
                 ]
               },
               "default": null
@@ -3378,6 +3430,49 @@
     "revisions": {
       "description": "revision 清單的連結",
       "type": "string"
+    },
+    "pageReading": {
+      "description": "讀取案件網址（pageUrls）的工作；案件沒有此工作時省略",
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "jobId": {
+          "description": "工作編號",
+          "type": "string"
+        },
+        "batchId": {
+          "description": "工作所在的批次編號：工作為 DEAD_LETTER 時，以 POST /api/batches/{batchId}/rerun 重新執行",
+          "type": "string"
+        },
+        "status": {
+          "description": "工作狀態：PENDING（等待執行，或網頁仍在讀取而延後）、RUNNING、SUCCEEDED、DEAD_LETTER；PENDING 與 RUNNING 表示仍有網頁在讀取",
+          "type": "string"
+        },
+        "revision": {
+          "description": "工作寫入的 revision；尚未完成或未寫入時為 null",
+          "type": [
+            "string",
+            "integer",
+            "null"
+          ],
+          "pattern": "^-?(?:0|[1-9]\\d*)$"
+        },
+        "errorCode": {
+          "description": "最近一次的錯誤或延後代碼（如 CASE_PAGES_PENDING），見 /api/codes；完成時為 null",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "jobId",
+        "batchId",
+        "status"
+      ],
+      "default": null
     }
   },
   "required": [

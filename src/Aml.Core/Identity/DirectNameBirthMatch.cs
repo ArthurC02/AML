@@ -54,7 +54,7 @@ internal static class DirectNameBirthMatch
     /// or no agreeing name (neither the NAME evidence EXACT nor a name the statistics describe agreeing as written).
     /// Otherwise MATCH, a common name, or declined by another of its conditions.
     /// </summary>
-    /// <param name="recorded">The pair's <see cref="DirectDocumentMatch.RecordedWhateverSupport"/>, read once.</param>
+    /// <param name="recorded">Codes against the pair beside its evidence: DEATH_BEFORE_ACCOUNT_OPENING where its facts hold.</param>
     internal static Outcome? Read(ScreenedSubject s, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence> e,
         IReadOnlyList<string> recorded, NameFrequencyPolicy names, SuppliedBirth supplied)
     {

@@ -20,6 +20,7 @@ internal sealed record WorldFields
     public string? Title { get; init; }
     public string? Death { get; init; }
     public string? Narrative { get; init; }
+    public string? PartyType { get; init; }
     public bool Entity { get; init; }
     public bool Vessel { get; init; }
     public string[] RegistrationNumbers { get; init; } = [];

@@ -33,7 +33,7 @@ public sealed class StageReadAheadPageTests : ServiceTestBase
 
     private static async Task<PageRecord> Fetch(PageService pages, bool lastAttempt, CancellationToken ct, string url = Url)
     {
-        var (queued, _) = await pages.SubmitAsync(url, ct);
+        var queued = await pages.SubmittedPageAsync(url, transient: false, ct);
         await pages.FetchAsync(new PageJob(queued.PageId, url), queued.JobId!, lastAttempt, () => Task.CompletedTask, ct);
         return (await pages.GetAsync(queued.PageId, ct))!;
     }

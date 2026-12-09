@@ -86,7 +86,7 @@ public class StageReadingRequestsTests
     /// Table rows: B an adverse category with blank flags (the category keeps its condition), U no category and an
     /// unparseable 負面新聞 (ADVERSE_MEDIA UNKNOWN), R RCA only (Is RCA? YES, no category: an RCA condition alone). The list
     /// search: T (in the table, its table hit), C1 at place 1, N at place 2 without its Profile file, fillers without news,
-    /// P at place 100 = ListSearch.MaxCandidates (not evaluated). A received page names the customer. All but the fillers
+    /// P at place 100 = ProfileIndex.MaxCandidates (not evaluated). A received page names the customer. All but the fillers
     /// have news.
     /// </summary>
     private static readonly string[] WithNews = ["B", "U", "R", "T", "C1", "N", "P"];
@@ -133,12 +133,32 @@ public class StageReadingRequestsTests
         Assert.Equal([("D", false)], twice.Select(r => (r.Key, r.DigestOnly)));
     }
 
+    /// <summary>
+    /// The pages' requests (platform-contract.md#operations, readText): a person written only in masked forms has no name to
+    /// send and is not asked; a page with no persons read asks nothing; no Profile is asked twice, so a page pinned twice asks
+    /// each of its persons once. A Case without pages asks for its list Profiles only.
+    /// </summary>
+    [Fact]
+    public void A_masked_page_person_is_not_asked_and_no_page_person_is_asked_twice()
+    {
+        var input = CandidatesInput();
+        var page = input.Pages![0];
+        var masked = page.Persons![0] with { ProfileKey = $"WEB:{PageId}-2", Name = "王○明", Forms = ["王○明"] };
+        var withPersons = page with { Persons = [page.Persons[0], masked] };
+        var unread = page with { PageId = new string('f', 64), Persons = null };
+
+        var requests = CaseAnalyzer.NewsReadingRequests(input with { Pages = [withPersons, unread, withPersons] });
+
+        Assert.Equal([("B", false), ("U", false), ("T", false), ("C1", false), ("R", true), ($"WEB:{PageId}-1", true)], requests.Select(r => (r.Key, r.DigestOnly)));
+        Assert.Equal(["B", "U", "T", "C1", "R"], CaseAnalyzer.NewsReadingRequests(input with { Pages = null }).Select(r => r.Key));
+    }
+
     private static CaseInput CandidatesInput()
     {
         var none = new ListFlags(FlagValue.Missing, FlagValue.Missing, FlagValue.Missing);
         var unparseable = new ListFlags(FlagValue.Missing, FlagValue.Missing, FlagValue.Unparseable);
         var noCategory = Fraud with { Categories = [] };
-        var fillers = Enumerable.Range(3, ListSearch.MaxCandidates - 3).Select(i => $"F{i:D3}").ToList();
+        var fillers = Enumerable.Range(3, ProfileIndex.MaxCandidates - 3).Select(i => $"F{i:D3}").ToList();
         string[] retrieved = ["T", "C1", "N", .. fillers, "P"];
         var profiles = new Dictionary<string, SourceProfile>
         {

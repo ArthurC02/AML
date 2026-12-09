@@ -193,7 +193,7 @@ public static class SearchFilter
             {
                 // A link the provider could not resolve carries no URL and its own reason: LINK_UNRESOLVED.
                 var (canonical, broken) = r.Unresolved is null ? PageUrl.Read(r.Url) : (null, r.Unresolved);
-                var result = new SearchResult(query, r.Rank, r.Url is null ? null : Cap(r.Url, PageUrl.MaxLength), r.Title is null ? null : Cap(r.Title, MaxTitleLength),
+                var result = new SearchResult(query, r.Rank, r.Url is null ? null : TextCharacters.Head(r.Url, PageUrl.MaxLength), r.Title is null ? null : TextCharacters.Head(r.Title, MaxTitleLength),
                     r.Unresolved is null ? SearchResultOutcome.UrlRefused : SearchResultOutcome.LinkUnresolved, broken);
                 results.Add(canonical is null ? result
                     : !Allowed(canonical, entries) ? result with { Outcome = SearchResultOutcome.NotAllowed, Rule = null }
@@ -205,9 +205,6 @@ public static class SearchFilter
 
     /// <summary>The canonical URL of a KEPT result.</summary>
     public static string Canonical(SearchResult kept) => PageUrl.Read(kept.Url).Canonical!;
-
-    // The first max characters, one fewer where the cut would split a surrogate pair.
-    private static string Cap(string s, int max) => s.Length <= max ? s : s[..(char.IsHighSurrogate(s[max - 1]) ? max - 1 : max)];
 }
 
 /// <summary>
@@ -219,12 +216,12 @@ public static class SearchFilter
 public static class FoundPages
 {
     /// <summary>What a settled page (READ, REFUSED or FAILED) gives the Case, its final URL tested by <see cref="SearchFilter.Allowed"/>.</summary>
-    public static FoundPageUse Use(PageRecord page, IReadOnlyCollection<string> entries) => page switch
+    public static PageOutcome Use(PageRecord page, IReadOnlyCollection<string> entries) => page switch
     {
-        { Status: not PageStatus.Read } => FoundPageUse.PageNotRead,
-        _ when !SearchFilter.Allowed(page.FinalUrl ?? page.Url, entries) => FoundPageUse.PageOffAllowlist,
-        { Judgment: { Status: PageJudgmentStatus.Judged, Tier: PageTier.NotNegative } } => FoundPageUse.JudgedNotNegative,
-        _ => FoundPageUse.Pinned,
+        { Status: not PageStatus.Read } => PageOutcome.PageNotRead,
+        _ when !SearchFilter.Allowed(page.FinalUrl ?? page.Url, entries) => PageOutcome.PageOffAllowlist,
+        { Judgment: { Status: PageJudgmentStatus.Judged, Tier: PageTier.NotNegative } } => PageOutcome.JudgedNotNegative,
+        _ => PageOutcome.Pinned,
     };
 
     /// <summary>The result with its page's status, judgment and use. A PENDING page has no use while the run may wait
@@ -234,6 +231,6 @@ public static class FoundPages
         PageStatus = page.Status,
         JudgmentStatus = page.Judgment?.Status,
         Tier = page.Judgment?.Tier,
-        Use = page.Status != PageStatus.Pending ? Use(page, entries) : waitOver ? FoundPageUse.PageNotSettled : null,
+        Use = page.Status != PageStatus.Pending ? Use(page, entries) : waitOver ? PageOutcome.PageNotSettled : null,
     };
 }

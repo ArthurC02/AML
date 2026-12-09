@@ -122,7 +122,7 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         var rows = workbook.Single(sheet => sheet.Name == "命中").Rows;
         var exported = Assert.Single(rows.Skip(1));
         Assert.Equal("MATCH", exported[Array.IndexOf(rows[0], "身分判斷")]);
-        Assert.Equal("HIT", exported[Array.IndexOf(rows[0], "對外結果")]);
+        Assert.Equal((Core.Assessment.ResultLabels.Of(Core.Assessment.ScreeningAssessment.Hit), "HIT"), (exported[Array.IndexOf(rows[0], "結果")], exported[Array.IndexOf(rows[0], "結果代碼")]));
         var reasons = workbook.Single(sheet => sheet.Name == "代碼").Rows;
         Assert.Contains(reasons, row => row[0] == "DIRECT_DOCUMENT_MATCH");
     }
@@ -226,7 +226,7 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         var caseId = summary.GetProperty("caseId").GetString();
         Assert.Equal($"/api/cases/{caseId}", created.Headers.Location?.OriginalString);
         Assert.Equal("REVIEW", summary.GetProperty("result").GetString());
-        Assert.Equal("案件結果 REVIEW（revision 1）：1 個 hit，1 個需複核", summary.GetProperty("conclusion").GetString()); // pipeline-api-and-batch.md#views
+        Assert.Equal("案件結果 待審核（REVIEW，revision 1）：1 個 hit，待審核 1 個", summary.GetProperty("conclusion").GetString()); // pipeline-api-and-batch.md#views
 
         var line = summary.GetProperty("hits")[0];
         Assert.Equal(("90000031", "DJ:90000031"), (line.GetProperty("profileId").GetString(), line.GetProperty("profileKey").GetString()));
@@ -605,7 +605,7 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         return form;
     }
 
-    /// <summary>GC-08 capability: a source update creates a new revision whose changes are listed; an unchanged re-run lists none.</summary>
+    /// <summary>A requested re-analysis with a changed Profile file creates a new revision whose changes are listed; an unchanged re-run lists none.</summary>
     [Fact]
     public async Task Reanalysis_lists_changes_from_the_previous_revision()
     {
@@ -621,7 +621,7 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         var stable = await client.GetFromJsonAsync<JsonElement>($"/api/cases/{caseId}/revisions/2", ct);
         Assert.Equal(0, stable.GetProperty("explanation").GetProperty("changesFromPreviousRevision").GetArrayLength());
 
-        // Source update: the Profile's birth years become 1960 only → more than two years off the customer's, the validated
+        // A changed Profile file: its birth years become 1960 only → more than two years off the customer's, the validated
         // DOB conflict: identity PROBABLE_MATCH → NO_MATCH, pair REVIEW → NO_HIT.
         using var updated = await client.PostAsync($"/api/cases/{caseId}/analyses", Files("GC-11", (name, text) =>
             name.StartsWith("名單資料", StringComparison.Ordinal)

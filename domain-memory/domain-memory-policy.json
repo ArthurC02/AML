@@ -1,0 +1,80 @@
+{
+  "format": "domain-memory-policy/v1",
+  "storage_mode": "tracked",
+  "data_classification": "internal",
+  "review_mode": "scm-verified",
+  "review_governance": {
+    "verifier": "git-signed-commit",
+    "trigger": "git-push",
+    "ci_requirement": "none",
+    "authorized_signers": [
+      "SHA256:7GO7wnmTT+rCrmtPIu2DlKqSWZNoGtIb9MbIeIVXx0Y"
+    ],
+    "distinct_signer": false
+  },
+  "source_policy": {
+    "selected_paths": [
+      "docs",
+      "src",
+      "tests"
+    ],
+    "include": [
+      "**"
+    ],
+    "exclude": [],
+    "authority": "ArthurC"
+  },
+  "limits": {
+    "max_file_count": 10000,
+    "max_file_bytes": 10485760,
+    "max_total_bytes": 104857600,
+    "max_query_results": 100
+  },
+  "project_profile": {
+    "implementation_roots": [
+      "src"
+    ],
+    "excluded_directories": [
+      "samples"
+    ],
+    "decision_roots": [
+      "docs"
+    ],
+    "boundary_markers": [
+      "doc.go"
+    ],
+    "requirement_roots": [
+      "docs/domain",
+      "docs/feature"
+    ],
+    "contract_roots": [
+      "tests/Aml.Tests/E2E/Contracts",
+      "tests/Aml.Tests/E2E/PlatformContract"
+    ],
+    "test_roots": [
+      "tests/Aml.Tests"
+    ],
+    "boundary_roots": [
+      "src/Aml.Core"
+    ],
+    "quality_gates": [
+      {
+        "kind": "lint",
+        "command": "dotnet format Aml.slnx --verify-no-changes"
+      },
+      {
+        "kind": "types",
+        "command": "dotnet build Aml.slnx --no-incremental"
+      },
+      {
+        "kind": "architecture",
+        "command": "tests/Aml.Tests/bin/Debug/net10.0/Aml.Tests.exe -namespace \"Aml.Tests.Unit.Architecture*\""
+      },
+      {
+        "kind": "tests",
+        "command": "dotnet test --solution Aml.slnx"
+      }
+    ]
+  },
+  "approved_command_profiles": []
+}

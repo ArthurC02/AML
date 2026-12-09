@@ -13,6 +13,13 @@ namespace Aml.Core.Shared;
 /// </summary>
 public static class TextCharacters
 {
+    // ---- Cutting ----
+
+    /// <summary>The first <paramref name="max"/> UTF-16 units of <paramref name="s"/> (all of it when shorter), one fewer where
+    /// the cut would split a surrogate pair: a cut text never ends in half a character. Empty when <paramref name="max"/> is 0 or below.</summary>
+    public static string Head(string s, int max) =>
+        max <= 0 ? "" : s.Length <= max ? s : s[..(char.IsHighSurrogate(s[max - 1]) ? max - 1 : max)];
+
     // ---- Digits ----
 
     /// <summary>A full-width digit ０..９ (U+FF10..U+FF19).</summary>

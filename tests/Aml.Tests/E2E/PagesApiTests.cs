@@ -10,7 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Aml.Tests.E2E;
 
 /// <summary>
-/// A received URL through the API (external-sources.md#received-url-source-2): POST /api/pages queues the fetch, the job
+/// Received URLs through the API (external-sources.md#received-url-source-2): POST /api/pages queues the fetches, the job
 /// worker reads the page, GET /api/pages/{pageId} returns its persons. The web is served from memory: the host's fetcher is
 /// replaced by one over a stub handler and a host table.
 /// </summary>
@@ -26,12 +26,13 @@ public sealed class PagesApiTests(ApiHost api) : IClassFixture<ApiHost>
         await using var host = Offline(stub);
         using var client = host.CreateClient();
 
-        var posted = await client.PostAsJsonAsync("/api/pages", new { url = "https://News.Example.test/case/7?utm_source=feed#top" }, ct);
-        Assert.Equal(HttpStatusCode.Accepted, posted.StatusCode);
-        var queued = JsonNode.Parse(await posted.Content.ReadAsStringAsync(ct))!;
-        var pageId = (string)queued["pageId"]!;
-        Assert.Equal(("https://news.example.test/case/7", "PENDING", $"/api/pages/{pageId}"), ((string)queued["url"]!, (string)queued["status"]!, posted.Headers.Location!.ToString()));
-        Assert.NotNull((string?)queued["jobId"]);
+        var posted = await client.PostAsJsonAsync("/api/pages", Urls("https://News.Example.test/case/7?utm_source=feed#top"), ct);
+        Assert.Equal(HttpStatusCode.OK, posted.StatusCode);
+        // The receipt, nothing of the page beyond it: its id, URL, status and request time; problem and fetchedAt null.
+        var queued = JsonNode.Parse(await posted.Content.ReadAsStringAsync(ct))!["pages"]![0]!;
+        var pageId = (string)queued["receipt"]!["pageId"]!;
+        Assert.Equal(["pageId", "url", "status", "requestedAt", "problem", "fetchedAt"], queued["receipt"]!.AsObject().Select(p => p.Key));
+        Assert.Equal(("https://news.example.test/case/7", "PENDING", (JsonNode?)null), ((string)queued["receipt"]!["url"]!, (string)queued["receipt"]!["status"]!, queued["rule"]));
 
         var full = await Wait.UntilAsync(async () => JsonNode.Parse(await client.GetStringAsync($"/api/pages/{pageId}?view=full", ct))!,
             p => (string?)p["status"] != "PENDING", "the page to be read", ct);
@@ -46,8 +47,8 @@ public sealed class PagesApiTests(ApiHost api) : IClassFixture<ApiHost>
         var summary = JsonNode.Parse(await client.GetStringAsync($"/api/pages/{pageId}", ct))!;
         Assert.Null(summary["text"]);
         Assert.Equal((0, (JsonNode?)null), (summary["persons"]![0]!["identifiers"]!.AsArray().Count, summary["persons"]![0]!["statedAge"]));
-        var again = await client.PostAsJsonAsync("/api/pages", new { url = "https://news.example.test/case/7" }, ct);
-        Assert.Equal((HttpStatusCode.OK, "READ"), (again.StatusCode, (string?)JsonNode.Parse(await again.Content.ReadAsStringAsync(ct))!["status"]));
+        var again = await client.PostAsJsonAsync("/api/pages", Urls("https://news.example.test/case/7"), ct);
+        Assert.Equal((HttpStatusCode.OK, "READ"), (again.StatusCode, (string?)JsonNode.Parse(await again.Content.ReadAsStringAsync(ct))!["pages"]![0]!["receipt"]!["status"]));
         Assert.Equal(2, stub.Requested.Count);
 
         // The page id is the whole SHA-256 of the canonical URL (printf '%s' https://news.example.test/case/7 | sha256sum);
@@ -56,18 +57,27 @@ public sealed class PagesApiTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/pages/{pageId[..16]}", ct)).StatusCode);
     }
 
+    // A URL that cannot be fetched is its own entry naming the rule; a request without URLs or with more than 500 is refused
+    // whole; an unknown page is not found.
     [Theory]
-    [InlineData("https://user:secret@news.example.test/a", "a user name or password in the URL")]
-    public async Task A_url_that_cannot_be_fetched_is_an_invalid_request_and_an_unknown_page_is_not_found(string url, string rule)
+    [InlineData("""{"urls":["https://user:secret@news.example.test/a"]}""", HttpStatusCode.OK, """{"pages":[{"receipt":null,"rule":"a user name or password in the URL"}]}""")]
+    [InlineData("""{"urls":[]}""", HttpStatusCode.BadRequest, "MISSING")]
+    [InlineData("""{}""", HttpStatusCode.BadRequest, "MISSING")]
+    [InlineData("501", HttpStatusCode.BadRequest, "COUNT")]
+    public async Task A_url_that_cannot_be_fetched_is_an_entry_naming_the_rule_and_a_request_without_urls_or_over_the_cap_is_refused(string body, HttpStatusCode status, string expected)
     {
         var ct = TestContext.Current.CancellationToken;
         var stub = new WebStub(_ => (HttpStatusCode.OK, "text/html", Encoding.UTF8.GetBytes(Page)));
         await using var host = Offline(stub);
         using var client = host.CreateClient();
-        var response = await client.PostAsJsonAsync("/api/pages", new { url }, ct);
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        var problem = JsonNode.Parse(await response.Content.ReadAsStringAsync(ct))!;
-        Assert.Equal(("/api/codes/INVALID_REQUEST", "url", rule), ((string)problem["type"]!, (string)problem["errors"]![0]!["parameter"]!, (string)problem["errors"]![0]!["rule"]!));
+        if (body == "501") body = System.Text.Json.JsonSerializer.Serialize(new { urls = Enumerable.Range(1, 501).Select(i => $"https://news.example.test/{i}") });
+
+        var response = await client.PostAsync("/api/pages", new StringContent(body, Encoding.UTF8, "application/json"), ct);
+
+        var answer = JsonNode.Parse(await response.Content.ReadAsStringAsync(ct))!;
+        Assert.Equal(status, response.StatusCode);
+        if (status == HttpStatusCode.OK) Assert.True(JsonNode.DeepEquals(JsonNode.Parse(expected), answer), answer.ToJsonString());
+        else Assert.Equal(("/api/codes/INVALID_REQUEST", "urls", expected), ((string)answer["type"]!, (string)answer["errors"]![0]!["parameter"]!, (string)answer["errors"]![0]!["problem"]!));
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/pages/{new string('0', 64)}", ct)).StatusCode);
         Assert.Empty(stub.Requested);
     }
@@ -88,7 +98,7 @@ public sealed class PagesApiTests(ApiHost api) : IClassFixture<ApiHost>
         });
         await using var host = Offline(stub);
         using var client = host.CreateClient();
-        var pageId = (string)JsonNode.Parse(await (await client.PostAsJsonAsync("/api/pages", new { url = "https://news.example.test/case/9" }, ct)).Content.ReadAsStringAsync(ct))!["pageId"]!;
+        var pageId = (string)JsonNode.Parse(await (await client.PostAsJsonAsync("/api/pages", Urls("https://news.example.test/case/9"), ct)).Content.ReadAsStringAsync(ct))!["pages"]![0]!["receipt"]!["pageId"]!;
         object Item(string trigger, params string[] pageIds) => new { subjectRef = "s-page", triggerEventId = trigger, files = customer.Files, pageIds };
 
         var early = await client.PostAsJsonAsync("/api/cases", Item("e-1", pageId), ct);
@@ -134,6 +144,8 @@ public sealed class PagesApiTests(ApiHost api) : IClassFixture<ApiHost>
                 ((string)unusable["type"]!, (string)unusable["errors"]![0]!["pageId"]!, (string)unusable["errors"]![0]!["status"]!));
         }
     }
+
+    private static object Urls(params string[] urls) => new { urls };
 
     // Every host of this class fetches from the stub: the shared host's own worker, with the system DNS, is never started.
     private Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> Offline(WebStub stub) =>

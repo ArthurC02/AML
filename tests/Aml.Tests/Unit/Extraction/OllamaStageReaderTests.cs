@@ -95,23 +95,33 @@ public class OllamaStageReaderTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ReadAsync((_, _) => Reply("{}"), new CancellationToken(canceled: true)));
     }
 
-    /// <summary>A call's own limit (what is left of a Case's budget) cuts off a held answer; an answer within it counts.</summary>
+    /// <summary>A call's own limit (what is left of a Case's budget) cuts off a held answer; an answer within it counts. The
+    /// limit runs on a manual clock: nothing here waits on real time but the safety bounds, which only end a hang.</summary>
     [Fact]
     public void A_call_past_its_own_limit_times_out_and_one_within_it_gives_the_stage()
     {
         using var gate = new ManualResetEventSlim();
+        using var arrived = new ManualResetEventSlim();
         var server = new Server((_, ct) =>
         {
+            arrived.Set();
             WaitHandle.WaitAny([gate.WaitHandle, ct.WaitHandle]);
             ct.ThrowIfCancellationRequested();
             return Reply("""{"persons":[{"id":"1","stage":"INDICTED","quote":""}]}""");
         });
         using var http = new HttpClient(server) { BaseAddress = new Uri("http://ollama.test:11434"), Timeout = TimeSpan.FromSeconds(120) };
-        var reader = new OllamaStageReader(http, "gemma4:12b-it-q4_K_M");
+        var clock = new ManualTimeProvider(DateTimeOffset.UnixEpoch);
+        var reader = new OllamaStageReader(http, "gemma4:12b-it-q4_K_M", clock);
         try
         {
-            var held = Task.Run(() => reader.Read("檢方今日起訴張文華。", ["張文華"], TimeSpan.FromMilliseconds(50)), TestContext.Current.CancellationToken);
-            Assert.True(((IAsyncResult)held).AsyncWaitHandle.WaitOne(TimeSpan.FromSeconds(30))); // safety bound only, not the TimeoutException below
+            // Its own thread, so a loaded thread pool cannot delay the call.
+            var held = Task.Factory.StartNew(() => reader.Read("檢方今日起訴張文華。", ["張文華"], TimeSpan.FromSeconds(50)),
+                TestContext.Current.CancellationToken, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            Assert.True(arrived.Wait(TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken)); // safety bound only
+            clock.Advance(TimeSpan.FromSeconds(49));
+            Assert.False(held.IsCompleted); // the server holds the answer and the limit has not passed
+            clock.Advance(TimeSpan.FromSeconds(1));
+            Assert.True(((IAsyncResult)held).AsyncWaitHandle.WaitOne(TimeSpan.FromMinutes(1))); // safety bound only
             Assert.IsType<TimeoutException>(held.Exception?.InnerException);
         }
         finally

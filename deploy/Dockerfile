@@ -31,7 +31,7 @@ COPY --from=build /out/bank .
 ENTRYPOINT ["dotnet", "Aml.Api.dll"]
 
 # The public-data platform: reads public text and keeps nothing of a readText request; it keeps the received pages (public
-# data, readUrl) and their fetch jobs in its own database, a file under /data (a volume). The rest of its file system is read-only.
+# data, readUrls) and their fetch jobs in its own database, a file under /data (a volume). The rest of its file system is read-only.
 FROM runtime AS platform
 USER root
 RUN mkdir /data && chown $APP_UID /data

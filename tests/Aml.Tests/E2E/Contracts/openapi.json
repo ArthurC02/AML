@@ -124,7 +124,7 @@
           "Cases"
         ],
         "summary": "Create a Case from the export files and run the first analysis; 201 when created, 200 when it already existed",
-        "description": "Send multipart form fields subjectRef, triggerEventId and files (案件資訊*.txt, 名單資料_<id>.txt, the customer or related-party files and any 新聞資訊_<id>.txt or 新聞資訊<n>_<id>.txt, or the same pages as HTML), or JSON {subjectRef, triggerEventId, files: {name: text}} as one batch item. pageIds (a repeated form field, or a JSON array) names received pages (POST /api/pages) to screen the subject against as well: each person on a page whose name is EXACT against the subject's becomes a hit with profileKey WEB:<pageId>-<n> (retrieval mode SOURCE_PAGE); every person is listed in the revision's pages, candidate or not. The page version used is kept with the Case's input, so a re-analysis reads the same text. A page still PENDING is PAGE_NOT_READY (409); an unknown, REFUSED or FAILED page is PAGE_UNUSABLE (400). searchList=true (a form field, or a JSON boolean) also searches the list database for the subject: every Profile holding the subject's document, or with an alias whose name key or whole-name reading equals one of the subject's names, becomes a hit (retrieval mode INDEX_SEARCH), at most 100, the rest listed as not evaluated; the candidates found and each one's Profile text are kept with the Case's input (名單搜尋.json, 名單資料_<id>.txt; the bank's file of a candidate-table row wins; a Profile or news file for a Profile outside the table is INPUT_UNREADABLE, NOT_IN_CASE_TABLE), so a re-analysis screens the same candidates. A 名單資料_<id> file whose body declares another Profile_ID is INPUT_UNREADABLE, PROFILE_ID_MISMATCH. With searchList, a list still being imported answers 503 LIST_CHANGING with Retry-After; the same request can be sent again. With Platform:Url set, a public-data platform that cannot read the attached news or answer for a named page (unreachable, past its timeout, a server error) answers 503 PLATFORM_UNAVAILABLE and writes no revision; the same request can be sent again. The Case information and subject files stay required. One Case per alert (trigger event and subject): repeating the same triggerEventId and subjectRef returns the existing Case with 200; a Case whose first analysis failed has no revision yet and is still being created, so the request that writes its first revision answers 201 with Location. Returns the Case summary with links to its hits and its full revision. Example: GC-03 gives result REVIEW with one hit, DJ:90000031, identityDecision PROBABLE_MATCH.",
+        "description": "Send multipart form fields subjectRef, triggerEventId and files (案件資訊*.txt, 名單資料_<id>.txt, the customer or related-party files and any 新聞資訊_<id>.txt or 新聞資訊<n>_<id>.txt, or the same pages as HTML), or JSON {subjectRef, triggerEventId, files: {name: text}} as one batch item. pageIds (a repeated form field, or a JSON array) names received pages (POST /api/pages) to screen the subject against as well: each person on a page whose name is EXACT against the subject's becomes a hit with profileKey WEB:<pageId>-<n> (retrieval mode SOURCE_PAGE); every person is listed in the revision's pages, candidate or not. The page version used is kept with the Case's input, so a re-analysis reads the same text. A page still PENDING is PAGE_NOT_READY (409); an unknown, REFUSED or FAILED page is PAGE_UNUSABLE (400). pageUrls (a repeated form field, or a JSON array, at most 500) gives the URLs of pages to screen the subject against without waiting for them: all are submitted in one call as POST /api/pages submits them, each page already READ is pinned in the first revision as a pageIds page is, and the Case is analysed at once; the pages still being read are pinned by the Case's PIN_CASE_PAGES job once they settle (or CasePages:MaxWaitMinutes has passed), as one new revision. A URL that breaks a rule, or more than 500, refuses the request with 400 INVALID_REQUEST, errors[] giving each URL's index and the rule, never the URL. The answer's pageUrls counts the pages pinned, still being read and not read; pageReading is the Case's job (status PENDING or RUNNING while pages are being read); each URL's outcome is the revision's result.requestedPages (page id, status, use). searchList=true (a form field, or a JSON boolean) also searches the list database for the subject: every Profile holding the subject's document, or with an alias whose name key or whole-name reading equals one of the subject's names, becomes a hit (retrieval mode INDEX_SEARCH), at most 100, the rest listed as not evaluated; the candidates found and each one's Profile text are kept with the Case's input (名單搜尋.json, 名單資料_<id>.txt; the bank's file of a candidate-table row wins; a Profile or news file for a Profile outside the table is INPUT_UNREADABLE, NOT_IN_CASE_TABLE), so a re-analysis screens the same candidates. A 名單資料_<id> file whose body declares another Profile_ID is INPUT_UNREADABLE, PROFILE_ID_MISMATCH. With searchList, a list still being imported answers 503 LIST_CHANGING with Retry-After; the same request can be sent again. With Platform:Url set, a public-data platform that cannot read the attached news or answer for a named page (unreachable, past its timeout, a server error) answers 503 PLATFORM_UNAVAILABLE and writes no revision; the same request can be sent again. The Case information and subject files stay required. One Case per alert (trigger event and subject): repeating the same triggerEventId and subjectRef returns the existing Case with 200; a Case whose first analysis failed has no revision yet and is still being created, so the request that writes its first revision answers 201 with Location. Returns the Case summary with links to its hits and its full revision. Example: GC-03 gives result REVIEW with one hit, DJ:90000031, identityDecision PROBABLE_MATCH.",
         "operationId": "createCase",
         "requestBody": {
           "content": {
@@ -164,6 +164,15 @@
                       "null",
                       "boolean"
                     ]
+                  },
+                  "pageUrls": {
+                    "type": [
+                      "null",
+                      "array"
+                    ],
+                    "items": {
+                      "type": "string"
+                    }
                   }
                 }
               }
@@ -201,6 +210,18 @@
                   "searchList": {
                     "type": "boolean",
                     "default": false
+                  },
+                  "pageUrls": {
+                    "type": [
+                      "null",
+                      "array"
+                    ],
+                    "items": {
+                      "type": [
+                        "null",
+                        "string"
+                      ]
+                    }
                   }
                 }
               }
@@ -226,7 +247,7 @@
                   "effectiveAt": "2026-11-04T00:00:00+00:00",
                   "newerRevisionIncomplete": false,
                   "result": "REVIEW",
-                  "conclusion": "案件結果 REVIEW（revision 1）：1 個 hit，1 個需複核",
+                  "conclusion": "案件結果 待審核（REVIEW，revision 1）：1 個 hit，待審核 1 個",
                   "hits": [
                     {
                       "hitNumber": 1,
@@ -262,7 +283,7 @@
                   "effectiveAt": "2026-11-04T00:00:00+00:00",
                   "newerRevisionIncomplete": false,
                   "result": "REVIEW",
-                  "conclusion": "案件結果 REVIEW（revision 1）：1 個 hit，1 個需複核",
+                  "conclusion": "案件結果 待審核（REVIEW，revision 1）：1 個 hit，待審核 1 個",
                   "hits": [
                     {
                       "hitNumber": 1,
@@ -345,7 +366,7 @@
           "Cases"
         ],
         "summary": "Run a new analysis revision with updated input files; returns the Case summary",
-        "description": "Send the full set of export files again, as multipart, as for POST /api/cases, when the bank files of an existing Case changed, with pageIds again for every received page the revision is to use: a page is read as it is stored now, so a page fetched again since the last revision is used only here. searchList=true searches the list database again as it is now, as for POST /api/cases; without it the revision has no list search; a list still being imported answers 503 LIST_CHANGING with Retry-After. With Platform:Url set, a public-data platform that cannot read the attached news answers 503 PLATFORM_UNAVAILABLE and writes no revision. A changed list Profile needs no call: POST /api/profiles/import queues that re-analysis, which keeps the pages and the list search of the latest input as they were. A revision that is not complete does not replace the effective result.",
+        "description": "Send the full set of export files again, as multipart, as for POST /api/cases, when the bank files of an existing Case changed, with pageIds again for every received page the revision is to use: a page is read as it is stored now, so a page fetched again since the last revision is used only here. searchList=true searches the list database again as it is now, as for POST /api/cases; without it the revision has no list search; a list still being imported answers 503 LIST_CHANGING with Retry-After. With Platform:Url set, a public-data platform that cannot read the attached news answers 503 PLATFORM_UNAVAILABLE and writes no revision. A revision that is not complete does not replace the effective result.",
         "operationId": "reanalyzeCase",
         "parameters": [
           {
@@ -417,7 +438,7 @@
           "Cases"
         ],
         "summary": "One Case: view=full (default) with the full record of its effective revision, view=summary with the result, a conclusion and one line per hit",
-        "description": "view=full returns the Case and the full record of its effective revision: result, explanation, lineage and data quality, with identifier values. view=summary holds no identifier values and, of personal data, only names; hits are ordered by review priority, at most 10 are listed and the rest counted in omitted. Example (view=summary): GC-03 gives result REVIEW with one hit, DJ:90000031, identityDecision PROBABLE_MATCH.",
+        "description": "view=full returns the Case and the full record of its effective revision: result, explanation, lineage and data quality, with identifier values. Both views give pageReading, the Case's PIN_CASE_PAGES job, when it was given pageUrls still being read. view=summary holds no identifier values and, of personal data, only names; hits are ordered by review priority, at most 10 are listed and the rest counted in omitted. Example (view=summary): GC-03 gives result REVIEW with one hit, DJ:90000031, identityDecision PROBABLE_MATCH.",
         "operationId": "getCase",
         "parameters": [
           {
@@ -467,7 +488,7 @@
                       "effectiveAt": "2026-11-04T00:00:00+00:00",
                       "newerRevisionIncomplete": false,
                       "result": "REVIEW",
-                      "conclusion": "案件結果 REVIEW（revision 1）：1 個 hit，1 個需複核",
+                      "conclusion": "案件結果 待審核（REVIEW，revision 1）：1 個 hit，待審核 1 個",
                       "hits": [
                         {
                           "hitNumber": 1,
@@ -623,7 +644,7 @@
         "tags": [
           "Cases"
         ],
-        "summary": "A Case's candidate Profiles: source=table (CONTROLLED_SET, its own candidate table, the default), source=previous (PREVIOUS_LINK, the Profiles of its latest input) or source=search (INDEX_SEARCH, the list search kept with its latest input; empty when it asked for none)",
+        "summary": "A Case's candidate Profiles: source=table (CONTROLLED_SET, its own candidate table, the default) or source=search (INDEX_SEARCH, the list search kept with its latest input; empty when it asked for none)",
         "description": "The Profiles a Case was screened against. truncated marks a list cut by top.",
         "operationId": "listCaseCandidates",
         "parameters": [
@@ -819,7 +840,7 @@
           "Batches"
         ],
         "summary": "Queue many Cases for analysis",
-        "description": "Each item has subjectRef, triggerEventId and files (file name → text content) and optional pageIds and searchList, the same inputs as POST /api/cases; the list search runs at submission, and each named page is taken as stored at submission (PAGE_NOT_READY 409 while one is PENDING, PAGE_UNUSABLE 400 for an unknown, REFUSED or FAILED one, and with Platform:Url set 503 PLATFORM_UNAVAILABLE when the public-data platform cannot answer for them, each for the whole batch). A searchList item carrying a 名單資料_<id> or 新聞資訊_<id> file whose id is no row of its candidate table refuses the whole batch with 400 INPUT_UNREADABLE (NOT_IN_CASE_TABLE); a list still being imported answers 503 LIST_CHANGING with Retry-After. Items already queued under the same triggerEventId and subjectRef are listed as duplicates and not queued again. Returns 202 with batchId; progress is at GET /api/batches/{batchId}.",
+        "description": "Each item has subjectRef, triggerEventId and files (file name → text content) and optional pageIds, pageUrls and searchList, the same inputs as POST /api/cases; the list search runs at submission, every item's pageUrls are submitted at submission in one call (a URL that breaks a rule, or more than 500 for one item, refuses the whole batch with 400 INVALID_REQUEST, errors[] naming the item, the URL's index and the rule), each page already READ pinned into the item and those still being read pinned later by the Case's PIN_CASE_PAGES job, and each named page is taken as stored at submission (PAGE_NOT_READY 409 while one is PENDING, PAGE_UNUSABLE 400 for an unknown, REFUSED or FAILED one, and with Platform:Url set 503 PLATFORM_UNAVAILABLE when the public-data platform cannot answer for them, each for the whole batch). A searchList item carrying a 名單資料_<id> or 新聞資訊_<id> file whose id is no row of its candidate table refuses the whole batch with 400 INPUT_UNREADABLE (NOT_IN_CASE_TABLE); a list still being imported answers 503 LIST_CHANGING with Retry-After. Items already queued under the same triggerEventId and subjectRef are listed as duplicates and not queued again. Returns 202 with batchId; progress is at GET /api/batches/{batchId}.",
         "operationId": "submitBatch",
         "requestBody": {
           "content": {
@@ -854,7 +875,7 @@
           "Batches"
         ],
         "summary": "Batch progress: counts per status and one page of items with their Case, revision, attempts and error code",
-        "description": "The progress of a submitted batch or of the re-analyses a Profile import queued. view=summary (default) lists the items not yet succeeded; view=full lists every item; status= lists one status. Items come oldest first, pageSize (default 20, at most 100) at a time, with nextPageToken when more follow.",
+        "description": "The progress of a submitted batch. view=summary (default) lists the items not yet succeeded; view=full lists every item; status= lists one status. Items come oldest first, pageSize (default 20, at most 100) at a time, with nextPageToken when more follow.",
         "operationId": "getBatchStatus",
         "parameters": [
           {
@@ -956,8 +977,8 @@
         "tags": [
           "Profiles"
         ],
-        "summary": "Capture Profiles into the list database; a changed Profile queues re-analysis of the Cases that used it",
-        "description": "Upload 名單資料_<id>.txt (or .html). An unchanged file keeps its version; a changed one becomes a new version, the old one is kept, and every Case whose latest input used it gets a queued re-analysis job under the returned batchId (GET /api/batches/{batchId}). A file whose name and Profile_ID differ, or one Profile in two formats, is rejected. A Case's own files are sent with POST /api/cases.",
+        "summary": "Capture Profiles into the list database",
+        "description": "Upload 名單資料_<id>.txt (or .html). An unchanged file keeps its version; a changed one becomes a new version and the old one is kept. No existing Case changes. A file whose name and Profile_ID differ, or one Profile in two formats, is rejected. A Case's own files are sent with POST /api/cases.",
         "operationId": "importProfiles",
         "requestBody": {
           "content": {
@@ -1163,9 +1184,9 @@
         "tags": [
           "Sources"
         ],
-        "summary": "Receive a URL: the page as stored when fetched within a day, else queue a FETCH_PAGE job",
-        "description": "The URL is canonicalised (lower-case host, no default port, no fragment, no utm_* parameter); pageId is its whole SHA-256 as 64 lower-case hex digits. A page fetched within a day returns 200 with its summary view. Otherwise 202 with Location /api/pages/{pageId}, the page PENDING and its FETCH_PAGE job (jobId, batchId; GET /api/batches/{batchId}). The job fetches through the URL guard (every request and redirect hop must resolve to public addresses only, port 80 or 443, no credentials), follows robots.txt and reads the main text; the job payload holds the page id and URL only. A URL that is not absolute http(s), holds a user name or password, uses another port or is over 2,048 characters is INVALID_REQUEST. With Platform:Url set the public-data platform fetches, reads and keeps the page (its job runs there): jobId and batchId are then null, and a platform that cannot be reached or does not answer in time is 503 PLATFORM_UNAVAILABLE.",
-        "operationId": "fetchPage",
+        "summary": "Receive the URLs of one request: each page's receipt, as stored when it is reused, else a FETCH_PAGE job queued",
+        "description": "Takes 1 to 500 URLs; no urls, an empty list or more is INVALID_REQUEST. Each URL is canonicalised (lower-case host, no default port, no fragment, no utm_* parameter); pageId is its whole SHA-256 as 64 lower-case hex digits. The answer is 200 {pages}, one entry per URL in the request's order, the same URL twice one page answered at both places: {receipt} with the page's pageId, url, status, requestedAt, problem and fetchedAt (never its text or persons: GET /api/pages/{pageId} answers the page), or {rule} for a URL that is not absolute http(s), holds a user name or password, uses another port or is over 2,048 characters (the rule, never the URL; nothing queued for it). A kept page READ is answered as stored whatever its age, and any other outcome (REFUSED, FAILED) fetched within a day; otherwise the page is PENDING, its FETCH_PAGE job queued now or already today (a URL is fetched at most once a day). The job fetches through the URL guard (every request and redirect hop must resolve to public addresses only, port 80 or 443, no credentials), follows robots.txt and reads the main text; the job payload holds the page id and URL only. Asking again with the same URLs, or GET /api/pages/{pageId}, shows when pending pages settled. With Platform:Url set the public-data platform fetches, reads and keeps the pages (their jobs run there; all URLs of the request in one call), and a platform that cannot be reached or does not answer in time is 503 PLATFORM_UNAVAILABLE.",
+        "operationId": "fetchPages",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1182,17 +1203,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PageRecord"
-                }
-              }
-            }
-          },
-          "202": {
-            "description": "Accepted",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PageQueued"
+                  "$ref": "#/components/schemas/PagesReceived"
                 }
               }
             }
@@ -1248,7 +1259,7 @@
           "Sources"
         ],
         "summary": "Search the web for the Case's subject: queue a SEARCH_WEB job that searches, reads the pages found and re-analyses the Case",
-        "description": "202 with Location /api/cases/{caseId}/searches/{searchId} and the run QUEUED with its SEARCH_WEB job (jobId, batchId; GET /api/batches/{batchId}); each call is a new run with its own random searchId. The job builds the queries from the subject's names alone (cleaned of quotes, invisible and control characters; as written, the Traditional form, at most two romanised names; each quoted, with one fixed keyword list; at most Search:MaxQueries; a form holding a search operator, fewer than two letters or over 100 characters is recorded FORM_REFUSED, one holding four or more digits in total TOO_MANY_DIGITS, neither sent), sends each to the provider (Search:Provider: gemini, Gemini with Google Search grounding; the answer's cited web sources are the results, each Google redirect link resolved to its real URL), reads the first 10 results of each query and keeps those whose canonical URL's host is on Search:AllowedHosts, once per canonical URL, fetches or reuses each kept page as a received page, and waits for the pages at most Search:MaxWaitMinutes (default 60) after the search. It then re-analyses the Case as a new revision (retrieval mode SOURCE_SEARCH) with the pages read whose final URL after redirects is still on the allowlist and not judged NOT_NEGATIVE. The job payload holds the search id only. An unknown Case, or one without an analysis, is 404. A host with no search provider (Search:Provider unset), and a host with Platform:Url set (the platform's searchWeb is not built), answer 501 SEARCH_NOT_CONFIGURED.",
+        "description": "202 with Location /api/cases/{caseId}/searches/{searchId} and the run QUEUED with its SEARCH_WEB job (jobId, batchId; GET /api/batches/{batchId}); each call is a new run with its own random searchId. The job builds the queries from the subject's names alone (cleaned of quotes, invisible and control characters; as written, the Traditional form, at most two romanised names; each quoted, with one fixed keyword list; at most Search:MaxQueries; a form holding a search operator, fewer than two letters or over 100 characters is recorded FORM_REFUSED, one holding four or more digits in total TOO_MANY_DIGITS, neither sent), sends each to the provider (Search:Provider: gemini, Gemini with Google Search grounding; the answer's cited web sources are the results, each Google redirect link resolved to its real URL; with Platform:Url set, each query string and the count alone go to the public-data platform's searchWeb, which asks its own provider, and the run's provider is recorded as platform), reads the first 10 results of each query and keeps those whose canonical URL's host is on Search:AllowedHosts, once per canonical URL, fetches or reuses each kept page as a received page, and waits for the pages at most Search:MaxWaitMinutes (default 60) after the search. It then re-analyses the Case as a new revision (retrieval mode SOURCE_SEARCH) with the pages read whose final URL after redirects is still on the allowlist and not judged NOT_NEGATIVE. The job payload holds the search id only. An unknown Case, or one without an analysis, is 404. A host with no search provider (Search:Provider unset and no Platform:Url) answers 501 SEARCH_NOT_CONFIGURED. With Platform:Url set, a platform that cannot answer a query (unreachable, past Platform:TimeoutSeconds, a 5xx, its provider unavailable, or no provider on the platform: 501) fails the attempt as PLATFORM_UNAVAILABLE, retried under Batch:MaxAttempts; a refusal (its provider refused the query) dead-letters the job at once.",
         "operationId": "searchWeb",
         "parameters": [
           {
@@ -1283,7 +1294,7 @@
           "Sources"
         ],
         "summary": "One search run: its queries, each result with its allowlist outcome, page status, page judgment tier and use",
-        "description": "status QUEUED (the job not yet run), WAITING (searched, the pages found being read), COMPLETED (with revision when this run itself wrote one) or FAILED (its SEARCH_WEB job dead-lettered; problem is the job's JOB_ERROR code; a rerun of the batch puts it back to WAITING or QUEUED). queries[] holds each query's text (the subject's name form: personal data, kept with the Case and never logged) and outcome: SENT; FORM_REFUSED (a search operator, fewer than two letters, or over 100 characters); TOO_MANY_DIGITS (four or more digits in total); neither of the last two is sent; and for a sent query the provider's searchSuggestions, the HTML block it requires to be shown with the results (null when it gave none). results[] holds each result's query number, rank, URL (the real URL after the provider's redirect link, at most 2,048 characters; null when none was given or resolved) and title (at most 300; never evidence), outcome (KEPT, NOT_ALLOWED, DUPLICATE_URL, URL_REFUSED with the rule, LINK_UNRESOLVED with the page problem that stopped the redirect link's resolution), and for a KEPT result its pageId (GET /api/pages/{pageId}), page status, judgment status and tier when judged, and use once settled: PINNED; JUDGED_NOT_NEGATIVE; PAGE_NOT_READ (REFUSED or FAILED); PAGE_OFF_ALLOWLIST (its final URL after redirects is on a host not allowed); PAGE_NOT_SETTLED (still PENDING when the wait, Search:MaxWaitMinutes, ended). The snippet is not kept. A searchId unknown or of another Case is 404.",
+        "description": "status QUEUED (the job not yet run), WAITING (searched, the pages found being read), COMPLETED (with revision when this run itself wrote one) or FAILED (its SEARCH_WEB job dead-lettered; problem is the job's JOB_ERROR code; a rerun of the batch puts it back to WAITING or QUEUED). queries[] holds each query's text (the subject's name form: personal data, kept with the Case and never logged) and outcome: SENT; FORM_REFUSED (a search operator, fewer than two letters, or over 100 characters); TOO_MANY_DIGITS (four or more digits in total); neither of the last two is sent; and for a sent query the provider's searchSuggestions, the HTML block it requires to be shown with the results (null when it gave none). results[] holds each result's query number, rank, URL (the real URL after the provider's redirect link, at most 2,048 characters; null when none was given or resolved) and title (at most 300; never evidence), outcome (KEPT, NOT_ALLOWED, DUPLICATE_URL, URL_REFUSED with the rule, LINK_UNRESOLVED with the page problem that stopped the redirect link's resolution), and for a KEPT result its pageId (GET /api/pages/{pageId} while the run waits; once the run has completed the page is released and the id names no stored page unless a received URL keeps it: the copy is the snapshot pinned with the Case, and naming the id in pageIds is PAGE_UNUSABLE), page status, judgment status and tier when judged, and use once settled: PINNED; JUDGED_NOT_NEGATIVE; PAGE_NOT_READ (REFUSED or FAILED); PAGE_OFF_ALLOWLIST (its final URL after redirects is on a host not allowed); PAGE_NOT_SETTLED (still PENDING when the wait, Search:MaxWaitMinutes, ended). The snippet is not kept. A searchId unknown or of another Case is 404.",
         "operationId": "getSearch",
         "parameters": [
           {
@@ -1713,6 +1724,18 @@
           "searchList": {
             "type": "boolean",
             "default": false
+          },
+          "pageUrls": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": [
+                "null",
+                "string"
+              ]
+            }
           }
         }
       },
@@ -1852,6 +1875,16 @@
             },
             "description": "名單搜尋（searchList）找到的候選名單與途徑；案件未要求搜尋時省略"
           },
+          "requestedPages": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RequestedPage"
+            },
+            "description": "案件收到的網址（pageUrls）：每頁的編號、狀態與用途，依收到的順序；案件未給網址時省略"
+          },
           "schemaVersion": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
@@ -1888,6 +1921,17 @@
           "revisions": {
             "type": "string",
             "description": "revision 清單的連結"
+          },
+          "pageReading": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "讀取案件網址（pageUrls）的工作；案件沒有此工作時省略",
+                "$ref": "#/components/schemas/PageReadingJob"
+              }
+            ]
           }
         }
       },
@@ -2149,6 +2193,28 @@
           "revisions": {
             "type": "string",
             "description": "revision 清單的連結"
+          },
+          "pageUrls": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "建立案件時收到的網址（pageUrls）：已固定、仍在讀取與未讀入的網頁數；只在建立案件的回應中",
+                "$ref": "#/components/schemas/PageUrlCounts"
+              }
+            ]
+          },
+          "pageReading": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "讀取案件網址的工作；案件沒有此工作時省略",
+                "$ref": "#/components/schemas/PageReadingJob"
+              }
+            ]
           }
         }
       },
@@ -2628,16 +2694,6 @@
             "description": "結論：身分判斷、對外結果、理由碼與第 22 條建議"
           }
         }
-      },
-      "FoundPageUse": {
-        "enum": [
-          "PINNED",
-          "JUDGED_NOT_NEGATIVE",
-          "PAGE_NOT_READ",
-          "PAGE_OFF_ALLOWLIST",
-          "PAGE_NOT_SETTLED",
-          null
-        ]
       },
       "Gender": {
         "enum": [
@@ -3286,7 +3342,6 @@
       "ImportReport": {
         "required": [
           "profiles",
-          "queuedReanalyses",
           "rejected"
         ],
         "type": "object",
@@ -3295,18 +3350,6 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ProfileImport"
-            }
-          },
-          "batchId": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "queuedReanalyses": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ReanalysisJob"
             }
           },
           "rejected": {
@@ -4101,11 +4144,15 @@
           }
         }
       },
-      "OrganisationNameAgreement": {
+      "OrganisationNameLevel": {
         "enum": [
           "FULL",
           "STEM",
-          "DIFFERENT"
+          "SHORT_STEM",
+          "DIFFERENT",
+          "CROSS_SCRIPT",
+          "SUBJECT_UNNAMED",
+          "PROFILE_UNNAMED"
         ]
       },
       "OtherIdentifier": {
@@ -4175,8 +4222,8 @@
             "description": "網頁判斷所列的公司名稱，照網頁原文"
           },
           "nameStatus": {
-            "description": "受檢對象名稱與此公司名稱的比對：FULL 全名相同、STEM 去除分支機構與一個公司類型後相同、DIFFERENT 不同；見 /api/codes",
-            "$ref": "#/components/schemas/OrganisationNameAgreement"
+            "description": "受檢對象名稱與此公司名稱的比對：FULL 全名相同、STEM 去除分支機構與一個公司類型後相同（4 字以上）、SHORT_STEM 同上但 2 或 3 字、DIFFERENT 不同、CROSS_SCRIPT 沒有共同的文字系統（未比對）、SUBJECT_UNNAMED 或 PROFILE_UNNAMED 一方沒有可比對的名稱；見 /api/codes",
+            "$ref": "#/components/schemas/OrganisationNameLevel"
           },
           "stemLength": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
@@ -4185,12 +4232,12 @@
               "integer",
               "string"
             ],
-            "description": "STEM 時相同名稱主體的字數；其他時省略",
+            "description": "STEM、SHORT_STEM 時相同名稱主體的字數；其他時省略",
             "format": "int32"
           },
           "candidate": {
             "type": "boolean",
-            "description": "是否成為候選人（此公司是一個 hit）：同一網頁名稱相符（FULL 或 STEM）的公司合為一個候選人，取相符最好的一個（FULL 先於 STEM，STEM 取較長者，同等取先列者）"
+            "description": "是否成為候選人（此公司是一個 hit）：同一網頁名稱相符（FULL、STEM 或 SHORT_STEM）的公司合為一個候選人，取相符最好的一個（FULL 先於 STEM，STEM 先於 SHORT_STEM，同層取名稱主體較長者，同等取先列者）"
           },
           "sameAs": {
             "type": [
@@ -4317,6 +4364,16 @@
             "format": "int32"
           }
         }
+      },
+      "PageOutcome": {
+        "enum": [
+          "PINNED",
+          "JUDGED_NOT_NEGATIVE",
+          "PAGE_NOT_READ",
+          "PAGE_OFF_ALLOWLIST",
+          "PAGE_NOT_SETTLED",
+          null
+        ]
       },
       "PageParty": {
         "required": [
@@ -4502,11 +4559,51 @@
           }
         }
       },
-      "PageQueued": {
+      "PageReadingJob": {
+        "required": [
+          "jobId",
+          "batchId",
+          "status"
+        ],
+        "type": "object",
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "description": "工作編號"
+          },
+          "batchId": {
+            "type": "string",
+            "description": "工作所在的批次編號：工作為 DEAD_LETTER 時，以 POST /api/batches/{batchId}/rerun 重新執行"
+          },
+          "status": {
+            "type": "string",
+            "description": "工作狀態：PENDING（等待執行，或網頁仍在讀取而延後）、RUNNING、SUCCEEDED、DEAD_LETTER；PENDING 與 RUNNING 表示仍有網頁在讀取"
+          },
+          "revision": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "description": "工作寫入的 revision；尚未完成或未寫入時為 null",
+            "format": "int32"
+          },
+          "errorCode": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "最近一次的錯誤或延後代碼（如 CASE_PAGES_PENDING），見 /api/codes；完成時為 null"
+          }
+        }
+      },
+      "PageReceipt": {
         "required": [
           "pageId",
           "url",
-          "status"
+          "status",
+          "requestedAt"
         ],
         "type": "object",
         "properties": {
@@ -4519,17 +4616,22 @@
           "status": {
             "$ref": "#/components/schemas/PageStatus"
           },
-          "jobId": {
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "problem": {
             "type": [
               "null",
               "string"
             ]
           },
-          "batchId": {
+          "fetchedAt": {
             "type": [
               "null",
               "string"
-            ]
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -4674,11 +4776,17 @@
       "PageRequest": {
         "type": "object",
         "properties": {
-          "url": {
+          "urls": {
             "type": [
               "null",
-              "string"
-            ]
+              "array"
+            ],
+            "items": {
+              "type": [
+                "null",
+                "string"
+              ]
+            }
           }
         }
       },
@@ -4723,12 +4831,27 @@
           }
         }
       },
+      "PagesReceived": {
+        "required": [
+          "pages"
+        ],
+        "type": "object",
+        "properties": {
+          "pages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceivedUrl"
+            }
+          }
+        }
+      },
       "PageStatus": {
         "enum": [
           "PENDING",
           "READ",
           "REFUSED",
-          "FAILED"
+          "FAILED",
+          null
         ]
       },
       "PageTier": {
@@ -4739,6 +4862,43 @@
           "COUNTED",
           null
         ]
+      },
+      "PageUrlCounts": {
+        "required": [
+          "pinned",
+          "pending",
+          "notRead"
+        ],
+        "type": "object",
+        "properties": {
+          "pinned": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "已讀完並固定為案件輸入的網頁數（PINNED）",
+            "format": "int32"
+          },
+          "pending": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "仍在讀取的網頁數：PIN_CASE_PAGES 工作讀完後寫入新的 revision",
+            "format": "int32"
+          },
+          "notRead": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "未讀入案件的網頁數（PAGE_NOT_READ）",
+            "format": "int32"
+          }
+        }
       },
       "PageUse": {
         "required": [
@@ -5262,35 +5422,24 @@
           null
         ]
       },
-      "ReanalysisJob": {
-        "required": [
-          "jobId",
-          "caseId",
-          "profileId",
-          "profileKey",
-          "version"
-        ],
+      "ReceivedUrl": {
         "type": "object",
         "properties": {
-          "jobId": {
-            "type": "string"
+          "receipt": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PageReceipt"
+              }
+            ]
           },
-          "caseId": {
-            "type": "string"
-          },
-          "profileId": {
-            "type": "string"
-          },
-          "profileKey": {
-            "type": "string"
-          },
-          "version": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
+          "rule": {
             "type": [
-              "integer",
+              "null",
               "string"
-            ],
-            "format": "int32"
+            ]
           }
         }
       },
@@ -5335,6 +5484,40 @@
           }
         }
       },
+      "RequestedPage": {
+        "required": [
+          "pageId"
+        ],
+        "type": "object",
+        "properties": {
+          "pageId": {
+            "type": "string",
+            "description": "網頁編號（正規化網址的 SHA-256）"
+          },
+          "status": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "網頁狀態：READ、REFUSED、FAILED、PENDING；沒有此編號的網頁時省略",
+                "$ref": "#/components/schemas/PageStatus"
+              }
+            ]
+          },
+          "use": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "網頁對案件的用途：PINNED 固定為案件輸入（網頁_<pageId>.json）並比對；PAGE_NOT_READ 網頁 REFUSED、FAILED 或不存在；PAGE_NOT_SETTLED 等待時限（CasePages:MaxWaitMinutes）到時仍未讀完；仍在讀取時省略（PIN_CASE_PAGES 工作讀完後寫入新的 revision）",
+                "$ref": "#/components/schemas/PageOutcome"
+              }
+            ]
+          }
+        }
+      },
       "RerunResponse": {
         "required": [
           "requeued"
@@ -5356,7 +5539,6 @@
           "DIRECT_REFERENCE",
           "CONTROLLED_SET",
           "INDEX_SEARCH",
-          "PREVIOUS_LINK",
           "SOURCE_PAGE",
           "SOURCE_SEARCH"
         ]
@@ -5424,11 +5606,16 @@
           },
           "route": {
             "type": "string",
-            "description": "找到的途徑：DOCUMENT（同一可比對證件）、EXACT_ALIAS（姓名鍵相同）或 READING（整個姓名讀音相同）"
+            "description": "找到的途徑：DOCUMENT（同一可比對證件）、EXACT_ALIAS（姓名鍵相同）、READING（整個姓名讀音相同）或 ORG_STEM（受檢對象是法人：組織記錄的名稱主體相同，去除分支機構與一個公司類型後）"
           },
           "mode": {
             "description": "檢索方式：INDEX_SEARCH（系統搜尋名單資料庫）",
             "$ref": "#/components/schemas/RetrievalMode"
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "此途徑的結果達上限被截斷（ORG_STEM 最多 100 筆，其餘未列出）時為 true",
+            "default": false
           }
         }
       },
@@ -5737,7 +5924,7 @@
               },
               {
                 "description": "網頁對案件的用途：PINNED 固定為案件輸入並比對；JUDGED_NOT_NEGATIVE 判斷為非負面，只記錄；PAGE_NOT_READ 網頁 REFUSED 或 FAILED；PAGE_OFF_ALLOWLIST 轉址後的最終網址主機不在允許清單；PAGE_NOT_SETTLED 等待時限到時仍未讀完；網頁尚未讀完且仍在等待時省略",
-                "$ref": "#/components/schemas/FoundPageUse"
+                "$ref": "#/components/schemas/PageOutcome"
               }
             ]
           }

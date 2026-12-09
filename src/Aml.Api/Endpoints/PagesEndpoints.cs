@@ -1,4 +1,6 @@
 using Aml.Core.Pages;
+using Aml.Infra.Platform;
+using Aml.Services;
 using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace Aml.Api.Endpoints;
@@ -9,21 +11,17 @@ internal static class PagesEndpoints
     {
         var pages = app.MapGroup("/api/pages");
 
-        pages.MapPost("/", async Task<Results<Ok<PageRecord>, Accepted<PageQueued>, ProblemHttpResult>> (PageRequest request, IReceivedPages service, CancellationToken ct) =>
+        pages.MapPost("/", async Task<Results<Ok<PagesReceived>, ProblemHttpResult>> (PageRequest request, IReceivedPages service, CancellationToken ct) =>
         {
-            var (canonical, broken) = PageUrl.Read(request.Url);
-            if (canonical is null)
-                return Problems.Of(Problems.InvalidRequest, $"The URL cannot be fetched: {broken}.",
-                    $"Send {{\"url\": \"…\"}} with an absolute http or https URL, without a user name or password, on port 80 or 443, of at most {PageUrl.MaxLength} characters.",
-                    new { parameter = "url", rule = broken });
-            var (page, queued) = await service.SubmitAsync(canonical, ct);
-            return queued
-                ? TypedResults.Accepted($"/api/pages/{page.PageId}", new PageQueued(page.PageId, page.Url, page.Status, page.JobId, page.BatchId))
-                : TypedResults.Ok(PageReadings.Summary(page));
+            if (request.Urls is not { Count: > 0 and <= PageRequest.MaxUrls } urls)
+                return Problems.Of(Problems.InvalidRequest, $"Send 1 to {PageRequest.MaxUrls} URLs.",
+                    $"Send {{\"urls\": [\"…\"]}} with 1 to {PageRequest.MaxUrls} URLs, each an absolute http or https URL, without a user name or password, on port 80 or 443, of at most {PageUrl.MaxLength} characters.",
+                    new { parameter = "urls", problem = request.Urls is { Count: > 0 } ? "COUNT" : "MISSING" });
+            return TypedResults.Ok(new PagesReceived(await service.ReceiveAsync(urls, transient: false, ct)));
         })
-        .WithSummary("Receive a URL: the page as stored when fetched within a day, else queue a FETCH_PAGE job")
-        .WithDescription("The URL is canonicalised (lower-case host, no default port, no fragment, no utm_* parameter); pageId is its whole SHA-256 as 64 lower-case hex digits. A page fetched within a day returns 200 with its summary view. Otherwise 202 with Location /api/pages/{pageId}, the page PENDING and its FETCH_PAGE job (jobId, batchId; GET /api/batches/{batchId}). The job fetches through the URL guard (every request and redirect hop must resolve to public addresses only, port 80 or 443, no credentials), follows robots.txt and reads the main text; the job payload holds the page id and URL only. A URL that is not absolute http(s), holds a user name or password, uses another port or is over 2,048 characters is INVALID_REQUEST. With Platform:Url set the public-data platform fetches, reads and keeps the page (its job runs there): jobId and batchId are then null, and a platform that cannot be reached or does not answer in time is 503 PLATFORM_UNAVAILABLE.")
-        .WithName("fetchPage")
+        .WithSummary("Receive the URLs of one request: each page's receipt, as stored when it is reused, else a FETCH_PAGE job queued")
+        .WithDescription($"Takes 1 to {PageRequest.MaxUrls} URLs; no urls, an empty list or more is INVALID_REQUEST. Each URL is canonicalised (lower-case host, no default port, no fragment, no utm_* parameter); pageId is its whole SHA-256 as 64 lower-case hex digits. The answer is 200 {{pages}}, one entry per URL in the request's order, the same URL twice one page answered at both places: {{receipt}} with the page's pageId, url, status, requestedAt, problem and fetchedAt (never its text or persons: GET /api/pages/{{pageId}} answers the page), or {{rule}} for a URL that is not absolute http(s), holds a user name or password, uses another port or is over 2,048 characters (the rule, never the URL; nothing queued for it). A kept page READ is answered as stored whatever its age, and any other outcome (REFUSED, FAILED) fetched within a day; otherwise the page is PENDING, its FETCH_PAGE job queued now or already today (a URL is fetched at most once a day). The job fetches through the URL guard (every request and redirect hop must resolve to public addresses only, port 80 or 443, no credentials), follows robots.txt and reads the main text; the job payload holds the page id and URL only. Asking again with the same URLs, or GET /api/pages/{{pageId}}, shows when pending pages settled. With Platform:Url set the public-data platform fetches, reads and keeps the pages (their jobs run there; all URLs of the request in one call), and a platform that cannot be reached or does not answer in time is 503 PLATFORM_UNAVAILABLE.")
+        .WithName("fetchPages")
         .WithTags(Tags.Sources);
 
         pages.MapGet("/{pageId}", async Task<Results<Ok<PageRecord>, NotFound, ProblemHttpResult>> (string pageId, string? view, IReceivedPages service, CancellationToken ct) =>
@@ -40,6 +38,11 @@ internal static class PagesEndpoints
     }
 }
 
-internal sealed record PageRequest(string? Url);
+/// <summary>The URLs of one request; at most <see cref="MaxUrls"/>, what the platform's readUrls takes in one request.</summary>
+internal sealed record PageRequest(IReadOnlyList<string?>? Urls)
+{
+    public const int MaxUrls = ReadUrlsRequest.MaxUrls;
+}
 
-internal sealed record PageQueued(string PageId, string Url, PageStatus Status, string? JobId, string? BatchId);
+/// <summary>One entry per URL of the request, in its order.</summary>
+internal sealed record PagesReceived(IReadOnlyList<ReceivedUrl> Pages);

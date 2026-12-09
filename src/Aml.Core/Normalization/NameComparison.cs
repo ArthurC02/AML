@@ -10,7 +10,7 @@ public static partial class NameComparison
 {
     public const string DiacriticVariant = "DIACRITIC_VARIANT";
     public const string NameOrderVariant = "NAME_ORDER_VARIANT";
-    public const string NotComparableCrossScript = "NOT_COMPARABLE_CROSS_SCRIPT";
+    public const string NotComparableCrossScript = Shared.EvidenceDetails.NotComparableCrossScript;
 
     /// <summary>Stands in a key for a character the source could not render or masked (?, ＊, U+FFFD, ○, 張O華); a key holding it is never EXACT.</summary>
     public const char UnknownCharacter = '?';

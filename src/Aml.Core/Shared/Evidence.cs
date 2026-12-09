@@ -9,6 +9,45 @@ public enum ComparisonStatus { Exact, Partial, Conflict, Uncertain, SubjectMissi
 
 public enum Strength { None, Low, Medium, High, Unique }
 
+/// <summary>How two sets of organisation names compared (identity-adjudication.md#organisation-name-comparison): FULL (some
+/// pair of keys equal), STEM (no key pair equal, a stem pair equal of at least 4 characters), SHORT_STEM (the same, 2 or 3
+/// characters), DIFFERENT (both sides named, neither), CROSS_SCRIPT (both sides named, no name of one side shares a script
+/// with a name of the other: a translated name, not compared), or a side without a name it can compare (SUBJECT_UNNAMED,
+/// PROFILE_UNNAMED: blank or masked; codes apart from the comparison statuses').</summary>
+public enum OrganisationNameLevel { Full, Stem, ShortStem, Different, CrossScript, SubjectUnnamed, ProfileUnnamed }
+
+/// <summary>One organisation name comparison: its level, the agreeing stem's length (STEM, SHORT_STEM) and the pair of name
+/// forms it rests on (FULL, STEM, SHORT_STEM). Computed by <c>Normalization.OrganisationNames.Compare</c>, the one place the
+/// levels are decided.</summary>
+public sealed record OrganisationNameComparison(
+    [property: Description("比對層級")] OrganisationNameLevel Level,
+    [property: Description("相同名稱主體的字數（STEM、SHORT_STEM）")] int? StemLength = null,
+    [property: Description("受檢對象相符的名稱寫法")][property: Sensitivity(Sensitivity.Personal)] string? SubjectForm = null,
+    [property: Description("名單相符的名稱寫法")][property: Sensitivity(Sensitivity.Personal)] string? ProfileForm = null)
+{
+    /// <summary>A full name or a stem agrees.</summary>
+    public bool Agrees => Level is OrganisationNameLevel.Full or OrganisationNameLevel.Stem or OrganisationNameLevel.ShortStem;
+
+    /// <summary>As a NAME evidence status and detail: FULL is EXACT (ORG_NAME_FULL); STEM and SHORT_STEM are PARTIAL
+    /// (ORG_NAME_STEM, ORG_NAME_STEM_SHORT); DIFFERENT is CONFLICT without a detail (the names differ: never an agreement,
+    /// never a ground of NO_MATCH); CROSS_SCRIPT is UNCERTAIN with NOT_COMPARABLE_CROSS_SCRIPT, the detail the person-name
+    /// comparison gives (neither an agreement nor a difference); a side without a name is missing.</summary>
+    public (ComparisonStatus Status, string? Detail) AsEvidence => Level switch
+    {
+        OrganisationNameLevel.Full => (ComparisonStatus.Exact, EvidenceDetails.OrgNameFull),
+        OrganisationNameLevel.Stem => (ComparisonStatus.Partial, EvidenceDetails.OrgNameStem),
+        OrganisationNameLevel.ShortStem => (ComparisonStatus.Partial, EvidenceDetails.OrgNameStemShort),
+        OrganisationNameLevel.Different => (ComparisonStatus.Conflict, null),
+        OrganisationNameLevel.CrossScript => (ComparisonStatus.Uncertain, EvidenceDetails.NotComparableCrossScript),
+        OrganisationNameLevel.SubjectUnnamed => (ComparisonStatus.SubjectMissing, null),
+        _ => (ComparisonStatus.ProfileMissing, null),
+    };
+}
+
+/// <summary>The organisation name comparison of a pair: over all names, and over each script's names for the explanation's
+/// two name rows (Chinese characters, others), each computed once when the evidence is built.</summary>
+public sealed record OrganisationNameEvidence(OrganisationNameComparison Names, OrganisationNameComparison Cjk, OrganisationNameComparison Other);
+
 public sealed record Evidence(
     [property: Description("證據群組")] EvidenceGroup Group,
     [property: Description("方向：前提、支持、衝突或中性")] Direction Direction,
@@ -20,6 +59,13 @@ public sealed record Evidence(
 {
     [property: Description("是否為支持同一人的證據")]
     public bool IsSupport => Direction == Direction.Support;
+
+    /// <summary>The organisation name comparison of the pair, on the NAME evidence of an organisation pair
+    /// (<c>SourceProfile.ComparesNamesAsOrganisation</c>), computed once when the evidence is built; null on every other
+    /// evidence. Its <see cref="OrganisationNameEvidence.Names"/> gives this evidence's status and detail. Read in the
+    /// process only (identity decision, names-differ note, explanation rows); not stored or compared.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public OrganisationNameEvidence? OrganisationNames { get; init; }
 
     // Value equality, the sources compared as a sequence (a list compares by reference).
     public bool Equals(Evidence? other) =>
@@ -69,7 +115,7 @@ public static class ReasonCodes
     public const string EntityIdentifierAgreement = "ENTITY_IDENTIFIER_AGREEMENT";
     public const string EntityIdentifierConflict = "ENTITY_IDENTIFIER_CONFLICT";
     public const string EntitySeniorManagerAgreement = "ENTITY_SENIOR_MANAGER_AGREEMENT";
-    public const string EntityPageNameAgreement = "ENTITY_PAGE_NAME_AGREEMENT";
+    public const string EntityNameAgreement = "ENTITY_NAME_AGREEMENT";
     public const string FsWeightNoMatch = "FS_WEIGHT_NO_MATCH";
     public const string FsWeightMatch = "FS_WEIGHT_MATCH";
     public const string FsWeightNegativesOneDocument = "FS_WEIGHT_NEGATIVES_ONE_DOCUMENT";
@@ -93,6 +139,8 @@ public static class EvidenceDetails
     public const string SameAddressNoPeriod = "SAME_ADDRESS_NO_PERIOD";
     public const string NotIdenticalAfterNormalization = "NOT_IDENTICAL_AFTER_NORMALIZATION";
     public const string RedactedName = "REDACTED_NAME";
+    // No name of one side shares a script with a name of the other: person and organisation names alike.
+    public const string NotComparableCrossScript = "NOT_COMPARABLE_CROSS_SCRIPT";
     // The organisation name comparison of a legal person and a firm named on a received page.
     public const string OrgNameFull = "ORG_NAME_FULL";
     public const string OrgNameStem = "ORG_NAME_STEM";

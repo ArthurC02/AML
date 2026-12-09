@@ -57,7 +57,7 @@ internal static class Uploads
         {
             var problem = !Accepted(name) ? "TYPE" : size < 0 ? "MISSING" : size > MaxBytes ? "SIZE"
                 : !IsPlainFileName(name) ? "NAME" : repeated.Contains(name) ? "DUPLICATE" : null;
-            if (problem is not null) yield return new { file = name.Length > MaxShownNameLength ? name[..(char.IsHighSurrogate(name[MaxShownNameLength - 1]) ? MaxShownNameLength - 1 : MaxShownNameLength)] : name, size = Math.Max(size, 0), problem };
+            if (problem is not null) yield return new { file = Aml.Core.Shared.TextCharacters.Head(name, MaxShownNameLength), size = Math.Max(size, 0), problem };
         }
     }
 
@@ -101,8 +101,10 @@ internal static class Uploads
 
     /// <param name="pages">The snapshot files of the pages the request names (<see cref="PagePinning.PinAsync"/>), read with the upload.</param>
     /// <param name="search">The list database when the request asks for the list search (searchList); its files are added after the subject is read.</param>
+    /// <param name="urls">The Case's URLs (pageUrls), taken: received (<see cref="CasePagesService.ReceiveAsync"/>) only once the
+    /// files are read and searched, their pages' files added and the input read once more.</param>
     public static async Task<(CaseInput? Input, Dictionary<string, string>? Contents, ProblemHttpResult? Error)> ReadUploadAsync(IFormFileCollection files,
-        IReadOnlyDictionary<string, string> pages, ListService? search, CancellationToken ct)
+        IReadOnlyDictionary<string, string> pages, ListService? search, CancellationToken ct, CasePagesService? casePages = null, PageUrls? urls = null)
     {
         var (bytes, error) = await ReadBytesAsync(files, ct);
         if (bytes is null) return (null, null, error);
@@ -112,6 +114,11 @@ internal static class Uploads
         {
             TxtCaseReader.RequireFilesOfTableRows(input, bytes.Keys);
             foreach (var (name, text) in await search.SearchFilesAsync(input.Subject, bytes.Keys, ct)) bytes[name] = Encoding.UTF8.GetBytes(text);
+            input = TxtCaseReader.ReadFiles(bytes);
+        }
+        if (casePages is not null && urls is { Canonical.Count: > 0 })
+        {
+            foreach (var (name, text) in (await casePages.ReceiveAsync([urls], ct))[0]) bytes[name] = Encoding.UTF8.GetBytes(text);
             input = TxtCaseReader.ReadFiles(bytes);
         }
         return (input, DecodeAll(bytes), null);
@@ -166,6 +173,26 @@ internal static class Uploads
         if (pageIds is not { Count: > 0 }) return (new PinnedPages(new Dictionary<string, string>(), [], []), null);
         var pinned = await pages.PinAsync(pageIds, ct);
         return Problems.Pages(pinned) is { } problem ? (null, problem) : (pinned, null);
+    }
+
+    /// <summary>The Case's files and input with the pages its URLs (taken) give added, received
+    /// (<see cref="CasePagesService.ReceiveAsync"/>) once the files are read and searched, and the input read once more; as
+    /// they are without URLs.</summary>
+    public static async Task<(IReadOnlyDictionary<string, string> Files, CaseInput Input)> ReceiveUrlsAsync(CasePagesService casePages, PageUrls urls,
+        IReadOnlyDictionary<string, string> files, CaseInput input, CancellationToken ct)
+    {
+        if (urls.Canonical.Count == 0) return (files, input);
+        var all = WithPages(files, (await casePages.ReceiveAsync([urls], ct))[0]);
+        return (all, TxtCaseReader.ReadFiles(all));
+    }
+
+    /// <summary>The files with the pages' files added; a page pinned by both pageIds and pageUrls is one file, read once.</summary>
+    public static IReadOnlyDictionary<string, string> WithPages(IReadOnlyDictionary<string, string> files, IReadOnlyDictionary<string, string> pages)
+    {
+        if (pages.Count == 0) return files;
+        var all = new Dictionary<string, string>(files);
+        foreach (var (name, text) in pages) all[name] = text;
+        return all;
     }
 
     private static Dictionary<string, string> DecodeAll(Dictionary<string, byte[]> bytes) =>

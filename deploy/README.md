@@ -11,6 +11,8 @@ The images, a local run of both hosts, and the infrastructure definitions of the
 
 The runtime image must carry the time-zone database (tzdata): the bank host resolves `Analysis:TimeZone` (default Asia/Taipei) at its start and does not start without it.
 
+The grounding search in the split ([platform contract](../docs/feature/platform-contract.md#operations), `searchWeb`): the provider is the platform's, set on the platform by `Search__Provider` (`gemini`), `Search__Gemini__ApiKey`, `Search__Gemini__Model`, optionally `Search__Gemini__BaseUrl` and `Search__TimeoutSeconds` (the provider's own time limit, 10 s unset; the bank host's `Platform__TimeoutSeconds` must stay above it); `compose.yaml` passes each through from the shell only when it is set there, and none of them, the key least of all, is written in this repository (in the cloud the key belongs in a secret store, not defined here). Unset, the platform searches nothing (`SEARCH_NOT_CONFIGURED`). The bank host with `Platform__Url` reads none of these; it keeps the search run's own settings, `Search__AllowedHosts__<n>` (none: no page is kept), `Search__MaxQueries`, `Search__MaxWaitMinutes` and `Search__PageWaitSeconds` (how long one attempt waits for its kept pages on the platform's `getDocuments`, [grounding search](../docs/feature/external-sources.md#grounding-search-source-3); its bounds: [platform settings](../docs/feature/pipeline-api-and-batch.md#platform-settings)). The platform calls the provider from its own egress (`outbound` here, the reserved address in the cloud).
+
 ## Validate (offline, as CI does)
 
 ```bash

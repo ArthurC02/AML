@@ -74,13 +74,13 @@ internal static class Decide
         {
             var input = inputs[i];
             var sameKeys = cases[i].Candidates.Where(t => t.SamePerson).Select(t => t.ProfileKey).ToHashSet(StringComparer.Ordinal);
-            var original = index.Candidates(input.Subject.Names, IdentityDecisionPolicy.SearchDocuments(input.Subject));
+            var original = ListSearch.Candidates(index, input.Subject);
             var originalKeys = original.Select(c => c.ProfileKey).ToHashSet(StringComparer.Ordinal);
             var evaluated = new Dictionary<string, Observation>(StringComparer.Ordinal);
             foreach (var n in tops)
             {
                 var combined = original.Concat(index.Search(input.Subject.Names, n).Where(c => !originalKeys.Contains(c.ProfileKey))).ToArray();
-                var admitted = combined.Take(ListSearch.MaxCandidates).ToArray();
+                var admitted = combined.Take(ProfileIndex.MaxCandidates).ToArray();
                 sizes[n].Add(admitted.Length);
                 capped[n] += combined.Length - admitted.Length;
                 var unseen = admitted.Where(c => !evaluated.ContainsKey(c.ProfileKey)).ToArray();
@@ -101,7 +101,7 @@ internal static class Decide
                 }
                 added[n].AddRange(admitted.Where(c => !originalKeys.Contains(c.ProfileKey)).Select(c => evaluated[c.ProfileKey]));
             }
-            baseline.AddRange(original.Take(ListSearch.MaxCandidates).Select(c => evaluated[c.ProfileKey]));
+            baseline.AddRange(original.Take(ProfileIndex.MaxCandidates).Select(c => evaluated[c.ProfileKey]));
         }
         return new
         {

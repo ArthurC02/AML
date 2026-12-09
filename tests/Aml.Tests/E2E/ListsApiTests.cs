@@ -5,7 +5,7 @@ using System.Text.Json;
 
 namespace Aml.Tests.E2E;
 
-/// <summary>List database, source refresh and retrieval modes through the API.</summary>
+/// <summary>List database, Profile import and retrieval modes through the API.</summary>
 public sealed class ListsApiTests(ApiHost api) : IClassFixture<ApiHost>
 {
 
@@ -25,7 +25,7 @@ public sealed class ListsApiTests(ApiHost api) : IClassFixture<ApiHost>
     }
 
     [Fact]
-    public async Task A_changed_profile_gets_a_new_version_and_re_analyzes_the_cases_that_used_it()
+    public async Task A_changed_profile_gets_a_new_version_and_leaves_the_cases_that_used_it_alone()
     {
         var ct = TestContext.Current.CancellationToken;
         var http = api.CreateClient();
@@ -37,27 +37,23 @@ public sealed class ListsApiTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var caseId = (await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("caseId").GetString();
 
-        // First capture of the same text the Case used: version 1, nothing to re-analyze.
+        // First capture of the same text the Case used: version 1.
         var original = caseFiles.Single(f => f.Item1 == ProfileName).Item2;
         var first = await Json(await http.PostAsync("/api/profiles/import", Files((ProfileName, original)), ct), ct);
         Assert.Equal(1, first.GetProperty("profiles")[0].GetProperty("version").GetInt32());
         Assert.Equal(("90000011", "DJ:90000011"), (first.GetProperty("profiles")[0].GetProperty("profileId").GetString(), first.GetProperty("profiles")[0].GetProperty("profileKey").GetString()));
-        Assert.Equal(0, first.GetProperty("queuedReanalyses").GetArrayLength());
+        Assert.Equal(["profiles", "rejected"], first.EnumerateObject().Select(p => p.Name));
 
         // Same content again: unchanged.
         var again = await Json(await http.PostAsync("/api/profiles/import", Files((ProfileName, original)), ct), ct);
         Assert.False(again.GetProperty("profiles")[0].GetProperty("changed").GetBoolean());
 
-        // A source update: full DOB. New version, the old one kept, and the queued job gives the Case revision 2.
+        // A changed Profile: full DOB. New version, the old one kept; the Case that used the Profile stays at revision 1.
         var updated = original.Replace("Date of Birth\t1973", "Date of Birth\t1973/6/12", StringComparison.Ordinal);
         var refresh = await Json(await http.PostAsync("/api/profiles/import", Files((ProfileName, updated)), ct), ct);
         Assert.Equal(2, refresh.GetProperty("profiles")[0].GetProperty("version").GetInt32());
-        Assert.Equal(caseId, refresh.GetProperty("queuedReanalyses")[0].GetProperty("caseId").GetString());
-        var batchId = refresh.GetProperty("batchId").GetString();
-        await Wait.UntilAsync(async () => await Json(await http.GetAsync($"/api/batches/{batchId}", ct), ct),
-            b => b.GetProperty("succeeded").GetInt32() == 1, "the queued re-analysis to succeed", ct);
         var c = await Json(await http.GetAsync($"/api/cases/{caseId}", ct), ct);
-        Assert.Equal(2, c.GetProperty("case").GetProperty("currentRevision").GetInt32());
+        Assert.Equal(1, c.GetProperty("case").GetProperty("currentRevision").GetInt32());
         var versions = await Json(await http.GetAsync("/api/profiles/DJ:90000011/versions", ct), ct);
         Assert.Equal(2, versions.GetArrayLength());
 
@@ -77,8 +73,6 @@ public sealed class ListsApiTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Equal(direct.GetProperty("names").GetRawText(), full.GetProperty("profile").GetProperty("names").GetRawText());
         Assert.Equal(1973, full.GetProperty("profile").GetProperty("datesOfBirth")[0].GetProperty("year").GetInt32());
         Assert.Equal(1, (await Json(await http.GetAsync("/api/profiles/90000011?version=1", ct), ct)).GetProperty("version").GetInt32());
-        var previous = await Json(await http.GetAsync($"/api/cases/{caseId}/candidates?source=previous", ct), ct);
-        Assert.Equal(("DJ:90000011", "90000011"), (previous[0].GetProperty("profileKey").GetString(), previous[0].GetProperty("profileId").GetString()));
         var controlled = await Json(await http.GetAsync($"/api/cases/{caseId}/candidates", ct), ct);
         Assert.Equal(1, controlled.GetArrayLength()); // two candidate rows, one Profile
         Assert.Equal(("DJ:90000011", "90000011"), (controlled[0].GetProperty("profileKey").GetString(), controlled[0].GetProperty("profileId").GetString()));

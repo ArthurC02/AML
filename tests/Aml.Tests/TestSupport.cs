@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Net;
 using Aml.Infra.Persistence;
 using Microsoft.AspNetCore.Hosting;
@@ -79,6 +81,13 @@ public sealed class ManualTimeProvider(DateTimeOffset start) : TimeProvider
     // The monotonic clock moves with Advance too (GetElapsedTime).
     public override long GetTimestamp() => GetUtcNow().UtcTicks;
     public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+    /// <summary>How many timers wait to fire: a test advances once the code under it has set its timer.</summary>
+    public int TimersPending { get { lock (_gate) return _timers.Count; } }
+
+    /// <summary>Whether a timer fires within <paramref name="span"/> from now: a host with timers of its own (job deadlines, a
+    /// heartbeat) is advanced once the timer the test steps is set.</summary>
+    public bool FiresWithin(TimeSpan span) { lock (_gate) return _timers.Any(t => t.Due <= _now + span); }
 
     public void Advance(TimeSpan by)
     {
@@ -166,6 +175,38 @@ public sealed class WebStub(Func<Uri, (HttpStatusCode Status, string Type, byte[
     }
 }
 
+/// <summary>The public-data platform from memory, for its clients' tests: each request gets the reply given and is kept as
+/// sent, its body read ("" with none). No request leaves the process.</summary>
+public sealed class PlatformStub(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> reply) : HttpMessageHandler
+{
+    public PlatformStub(Func<HttpRequestMessage, HttpResponseMessage> reply) : this((r, _) => Task.FromResult(reply(r))) { }
+
+    public List<(HttpRequestMessage Request, string Body)> Sent { get; } = [];
+
+    public static PlatformStub Replying(HttpStatusCode status, string body = "", string mediaType = "application/json") =>
+        new(_ => new HttpResponseMessage(status) { Content = new StringContent(body, System.Text.Encoding.UTF8, mediaType) });
+
+    /// <summary>A client of <paramref name="stub"/> under the platform's root, as the hosts give one.</summary>
+    public static HttpClient Client(PlatformStub stub) => new(stub) { BaseAddress = new Uri("http://platform.test/") };
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        Sent.Add((request, request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken)));
+        return await reply(request, cancellationToken);
+    }
+}
+
+public static class ReceivedPagesTestExtensions
+{
+    /// <summary>Test helper: one URL through the many-URL submit, its receipt.</summary>
+    public static async Task<Aml.Core.Pages.PageReceipt> SubmitOneAsync(this Aml.Core.Pages.IReceivedPages pages, string canonicalUrl, bool transient, CancellationToken ct) =>
+        Assert.Single(await pages.SubmitAsync([canonicalUrl], transient, ct));
+
+    /// <summary>Test helper: one URL submitted, then its page as stored (with its fetch job's ids), read by the id its receipt names.</summary>
+    public static async Task<Aml.Core.Pages.PageRecord> SubmittedPageAsync(this Aml.Core.Pages.IReceivedPages pages, string canonicalUrl, bool transient, CancellationToken ct) =>
+        (await pages.GetAsync((await pages.SubmitOneAsync(canonicalUrl, transient, ct)).PageId, ct))!;
+}
+
 public static class GoldenCaseFiles
 {
     /// <summary>A Golden Case's .txt files by file name, as the upload API and the services take them.</summary>
@@ -201,6 +242,36 @@ public sealed class FlowMeasurements : IDisposable
 
     /// <summary>Each measurement: its value and its tags, in the order made.</summary>
     public IReadOnlyList<(long Value, Dictionary<string, object?> Tags)> Seen => [.. _seen];
+
+    public void Dispose() => _listener.Dispose();
+}
+
+/// <summary>
+/// The activities that stopped while this lives, of the source named (every source when null) and admitted by
+/// <paramref name="keep"/>. An ActivityListener hears every test running in the process, so other tests keep adding while one
+/// reads: they go into a concurrent queue, and <see cref="Seen"/> is a copy. Its sampling also makes the source's
+/// StartActivity return an activity, which a test needing only an ambient activity uses it for.
+/// </summary>
+public sealed class StoppedActivities : IDisposable
+{
+    private readonly ActivityListener _listener;
+    private readonly ConcurrentQueue<Activity> _seen = new();
+
+    public StoppedActivities(string? source, Func<Activity, bool>? keep = null)
+    {
+        _listener = new ActivityListener
+        {
+            ShouldListenTo = s => source is null || s.Name == source,
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+            ActivityStopped = a => { if (keep?.Invoke(a) != false) _seen.Enqueue(a); },
+        };
+        ActivitySource.AddActivityListener(_listener);
+    }
+
+    /// <summary>A copy of the activities kept so far, in the order they stopped.</summary>
+    public IReadOnlyList<Activity> Seen => [.. _seen];
+
+    public int Count => _seen.Count;
 
     public void Dispose() => _listener.Dispose();
 }

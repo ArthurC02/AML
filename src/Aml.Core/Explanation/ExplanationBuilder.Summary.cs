@@ -106,7 +106,7 @@ public static partial class ExplanationBuilder
                 + (h.Identity.HardConflict is { } hc ? $"第一階段硬衝突 {hc}）"
                     : h.Identity.ReasonCodes is [ReasonCodes.FsWeightNoMatch, ..] ? $"比對權重 {ReasonCodes.FsWeightNoMatch}）"
                     : h.Identity.Stage3Row is { } row ? $"第三階段第 {row} 列）" : $"{h.Identity.ReasonCodes[0]}）"))
-        + $"；對外結果：{ResultWords(h.PairResult)}（{EnumCodes.Code(h.PairResult)}）"
+        + $"；對外結果：{ResultLabels.Of(h.PairResult)}（{EnumCodes.Code(h.PairResult)}）"
         + (h.ReviewPriority is { } pr ? $"，複核優先序{PriorityWords(pr)}（{EnumCodes.Code(pr)}）" : "")
         + $"；理由：{Join(h.Identity.ReasonCodes.Concat(h.PairReasonCodes).Select(Named))}。名單條件與身分判斷各自獨立。"
         + (h.Identity.Decision == IdentityDecision.Match ? "系統判定身分，由人員決定處置。" : "")
@@ -127,15 +127,6 @@ public static partial class ExplanationBuilder
             _ => $"無法確定是否{same}",
         };
     }
-
-    private static string ResultWords(ScreeningAssessment r) => r switch
-    {
-        ScreeningAssessment.Hit => "命中",
-        ScreeningAssessment.NoHit => "未命中",
-        ScreeningAssessment.Review => "需人工複核",
-        ScreeningAssessment.NotEvaluated => "未評估",
-        _ => "不適用",
-    };
 
     private static string GroupWords(EvidenceGroup g) => g switch
     {

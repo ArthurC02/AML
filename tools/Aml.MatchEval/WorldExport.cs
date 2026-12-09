@@ -52,7 +52,7 @@ internal static class WorldExport
             ("客戶別名", f.Names.ElementAtOrDefault(2)), ("性別", gender), ("出生日期", f.Dobs.FirstOrDefault()),
             ("國籍 1", f.Countries.ElementAtOrDefault(0)), ("國籍 2", f.Countries.ElementAtOrDefault(1)),
             ("證件種類", doc), ("證件號碼", f.DocNumber), ("發照地", f.DocCountry), ("職稱", f.Title),
-            ("客戶類型", f.Entity ? "法人" : "個人"), ("雇主", f.Employer), ("死亡日期", f.Death),
+            ("客戶類型", f.PartyType ?? (f.Entity ? "法人" : "個人")), ("雇主", f.Employer), ("死亡日期", f.Death),
             ("開戶日期", f.Death is null ? null : "2026/11/26"), ("備註", f.Narrative)
         };
         var record = "基本資料\n" + string.Concat(fields.Select(x => $"{x.Key}\n{x.Value ?? "-"}\n"));
@@ -100,7 +100,7 @@ internal static class WorldExport
             if (f.DocNumber is not null || f.DocType is not null)
                 rows.Add($"{index++}\t{f.DocType ?? "-"}\t{f.DocNumber ?? "-"}\t{f.DocCountry ?? "-"}");
             foreach (var number in f.RegistrationNumbers)
-                rows.Add($"{index++}\tRegistration Number\t{number}\tTW");
+                rows.Add($"{index++}\t統一編號\t{number}\tTW");
         }
         if (f.Address is { } address)
             rows.AddRange(["地址:", "編號\t地址\t城市\t國家", $"1\t{address}\t-\t{(HasTaiwanAddress(address) ? "Taiwan" : "-")}"]);

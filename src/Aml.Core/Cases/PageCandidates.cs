@@ -24,9 +24,9 @@ public sealed record PagePersonScreening(
 public sealed record PageFirmScreening(
     [property: Description("網頁公司鍵（WEB:<pageId>-F<n>，n 為網頁判斷中第幾個 FIRM 當事人）")] string ProfileKey,
     [property: Description("網頁判斷所列的公司名稱，照網頁原文")][property: Sensitivity(Sensitivity.Personal)] string Name,
-    [property: Description("受檢對象名稱與此公司名稱的比對：FULL 全名相同、STEM 去除分支機構與一個公司類型後相同、DIFFERENT 不同；見 /api/codes")] OrganisationNameAgreement NameStatus,
-    [property: Description("STEM 時相同名稱主體的字數；其他時省略")] int? StemLength,
-    [property: Description("是否成為候選人（此公司是一個 hit）：同一網頁名稱相符（FULL 或 STEM）的公司合為一個候選人，取相符最好的一個（FULL 先於 STEM，STEM 取較長者，同等取先列者）")] bool Candidate,
+    [property: Description("受檢對象名稱與此公司名稱的比對：FULL 全名相同、STEM 去除分支機構與一個公司類型後相同（4 字以上）、SHORT_STEM 同上但 2 或 3 字、DIFFERENT 不同、CROSS_SCRIPT 沒有共同的文字系統（未比對）、SUBJECT_UNNAMED 或 PROFILE_UNNAMED 一方沒有可比對的名稱；見 /api/codes")] OrganisationNameLevel NameStatus,
+    [property: Description("STEM、SHORT_STEM 時相同名稱主體的字數；其他時省略")] int? StemLength,
+    [property: Description("是否成為候選人（此公司是一個 hit）：同一網頁名稱相符（FULL、STEM 或 SHORT_STEM）的公司合為一個候選人，取相符最好的一個（FULL 先於 STEM，STEM 先於 SHORT_STEM，同層取名稱主體較長者，同等取先列者）")] bool Candidate,
     [property: Description("名稱相符但併入同一網頁另一列候選人時，該候選人的 profileKey；其他時省略")] string? SameAs = null);
 
 /// <summary>One page a revision screened the subject against: every person it names, candidate or not.</summary>
@@ -104,8 +104,8 @@ public static class PageCandidates
     // A firm the page names, against a legal-person subject: a candidate on a full or stem name agreement.
     private static PageFirmScreening ScreenFirm(ScreenedSubject subject, (string Key, string Name) firm)
     {
-        var (agreement, stem) = OrganisationNames.Compare(subject.Names, [firm.Name]);
-        return new(firm.Key, firm.Name, agreement, stem, agreement != OrganisationNameAgreement.Different);
+        var names = OrganisationNames.Compare(subject.Names, [firm.Name]);
+        return new(firm.Key, firm.Name, names.Level, names.StemLength, names.Agrees);
     }
 
     /// <summary>The candidate firm of a page's rows as a source record: the names of the candidate and of every row the same

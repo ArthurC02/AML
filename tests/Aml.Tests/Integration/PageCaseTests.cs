@@ -41,7 +41,7 @@ public sealed class PageCaseTests : ServiceTestBase
     private async Task<PageRecord> FetchAsync(string text, CancellationToken ct)
     {
         _served = text;
-        var (queued, _) = await _pageService.SubmitAsync(Url, ct);
+        var queued = await _pageService.SubmittedPageAsync(Url, transient: false, ct);
         await _pageService.FetchAsync(new PageJob(queued.PageId, Url), queued.JobId!, lastAttempt: true, () => Task.CompletedTask, ct);
         return (await _pageService.GetAsync(queued.PageId, ct))!;
     }
@@ -53,7 +53,7 @@ public sealed class PageCaseTests : ServiceTestBase
     public async Task A_case_naming_a_read_page_has_its_matching_person_as_a_hit_and_a_reanalysis_reads_the_page_version_it_used()
     {
         var ct = TestContext.Current.CancellationToken;
-        var (queued, _) = await _pageService.SubmitAsync(Url, ct);
+        var queued = await _pageService.SubmitOneAsync(Url, transient: false, ct);
         Assert.Equal([queued.PageId], (await _pageService.PinAsync([queued.PageId], ct)).NotReady);
 
         var first = $"〔本報記者／臺北報導〕被告{Customer}涉嫌詐欺，遭臺北地檢署提起公訴。證人張文華到庭作證。";
@@ -99,7 +99,7 @@ public sealed class PageCaseTests : ServiceTestBase
     {
         var ct = TestContext.Current.CancellationToken;
         var refused = await FetchAsync("", ct);
-        var (pending, _) = await _pageService.SubmitAsync("https://news.example.test/b/8", ct);
+        var pending = await _pageService.SubmitOneAsync("https://news.example.test/b/8", transient: false, ct);
 
         var unknown = new string('0', 64);
         // The refused page's id in the earlier 16-digit form is not its id: not found, though the page is stored.

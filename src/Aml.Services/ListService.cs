@@ -1,8 +1,6 @@
 using System.Collections.Frozen;
 using System.ComponentModel;
-using System.Text.Json;
 using Aml.Core.Cases;
-using Aml.Core.CaseState;
 using Aml.Core.Identity;
 using Aml.Core.Ports;
 using Aml.Core.Retrieval;
@@ -39,20 +37,18 @@ public sealed record ProfileSummary(
         v.Profile.Roles, v.Profile.OfficialList, v.Profile.Findings, $"/api/profiles/{v.ProfileId}?version={v.Version}&view=full");
 }
 
-public enum CandidateSource { CaseTable, LatestInputProfileFiles, ListSearch }
+public enum CandidateSource { CaseTable, ListSearch }
 
-public sealed record ReanalysisJob(string JobId, string CaseId, string ProfileId, string ProfileKey, int Version);
-
-public sealed record ImportReport(IReadOnlyList<ProfileImport> Profiles, string? BatchId, IReadOnlyList<ReanalysisJob> QueuedReanalyses, IReadOnlyList<string> Rejected);
+public sealed record ImportReport(IReadOnlyList<ProfileImport> Profiles, IReadOnlyList<string> Rejected);
 
 /// <summary>
-/// List database and retrieval (operating architecture steps 3 and 5); customer data stays in the Cases. A changed Profile's
-/// new version and the REANALYZE_CASE jobs of the Cases that used it are written in one transaction; history is never overwritten.
+/// List database and retrieval (operating architecture steps 3 and 5); customer data stays in the Cases. A changed Profile
+/// becomes a new version; history is never overwritten.
 /// </summary>
 /// <param name="unreadable">Whether what <paramref name="parseProfile"/> threw says the content is no readable Profile (an import
 /// rejects that file); anything else it throws is a fault and is not caught.</param>
 public sealed class ListService(
-    IListStore lists, ICaseStore caseStore, CaseService cases,
+    IListStore lists, ICaseStore caseStore,
     Func<string, SourceProfile> parseProfile, UnreadableInput unreadable, Func<IReadOnlyDictionary<string, string>, CaseInput> readCase, TimeProvider clock,
     ProfileExportText? exportText = null)
 {
@@ -64,38 +60,14 @@ public sealed class ListService(
 
     public async Task<ImportReport> ImportAsync(IReadOnlyDictionary<string, string> files, CancellationToken ct)
     {
-        var imported = new List<ProfileImport>();
         var (accepted, rejected) = SplitImportable(files);
-        if (accepted.Count == 0) return new ImportReport(imported, null, [], rejected);
-
-        // ponytail: Cases created between this read and the capture are not queued; they carry their own Profile files.
-        var inputs = await caseStore.LatestInputsAsync(ct).ConfigureAwait(false);
-        var used = HashCaseFilesOnceByProfile(inputs, accepted.Select(a => a.Id).ToHashSet(StringComparer.Ordinal));
-        var batchId = Guid.CreateVersion7().ToString();
-        var queued = new List<ReanalysisJob>();
+        var imported = new List<ProfileImport>();
         foreach (var (id, content) in accepted)
         {
-            var capture = await CaptureProfileAsync(id, content, used, batchId, ct).ConfigureAwait(false);
-            imported.Add(capture.Profile);
-            queued.AddRange(capture.Queued);
+            var (current, changed) = await lists.CaptureAsync(id, Hash(content), content, clock.GetUtcNow(), ct).ConfigureAwait(false);
+            imported.Add(new ProfileImport(current.ProfileId, ProfileKeys.KeyOf(current.ProfileId), current.Version, changed));
         }
-        return new ImportReport(imported, queued.Count > 0 ? batchId : null, queued, rejected);
-    }
-
-    private async Task<(ProfileImport Profile, IReadOnlyList<ReanalysisJob> Queued)> CaptureProfileAsync(
-        string id, string content, ILookup<string, (string CaseId, string Hash)> used, string batchId, CancellationToken ct)
-    {
-        var hash = Hash(content);
-        var affected = used[id].Where(f => f.Hash != hash).Select(f => f.CaseId).Distinct().ToList();
-        List<ReanalysisJob> planned = [];
-        var (current, changed, jobIds) = await lists.CaptureAsync(id, hash, content, clock.GetUtcNow(), version =>
-        {
-            planned = affected.Select(caseId => new ReanalysisJob(Guid.CreateVersion7().ToString(), caseId, id, ProfileKeys.KeyOf(id), version)).ToList();
-            return planned.Select(j => new NewJob(j.JobId, BatchService.ReanalyzeCase, batchId,
-                $"REANALYZE:{j.CaseId}:{id}:{version}", JsonSerializer.Serialize(j, CaseJson.Options))).ToList();
-        }, ct).ConfigureAwait(false);
-        var imported = new ProfileImport(current.ProfileId, ProfileKeys.KeyOf(current.ProfileId), current.Version, changed);
-        return (imported, planned.Where(j => jobIds.Contains(j.JobId)).ToList());
+        return new ImportReport(imported, rejected);
     }
 
     private (List<(string Id, string Content)> Accepted, List<string> Rejected) SplitImportable(IReadOnlyDictionary<string, string> files)
@@ -110,37 +82,6 @@ public sealed class ListService(
 
     private bool IsOneFileDescribingItsProfile(IGrouping<string?, KeyValuePair<string, string>> filesOfOneProfile) =>
         filesOfOneProfile.Key is { } profileId && filesOfOneProfile.Count() == 1 && Describes(profileId, filesOfOneProfile.First().Value);
-
-    private ILookup<string, (string CaseId, string Hash)> HashCaseFilesOnceByProfile(
-        IEnumerable<(string CaseId, IReadOnlyDictionary<string, string> Files)> inputs, HashSet<string> profileIds) =>
-        inputs.SelectMany(i => i.Files.Select(f => (i.CaseId, ProfileId: ProfileFiles.IdOf(f.Key), f.Value)))
-            .Where(f => f.ProfileId is not null && profileIds.Contains(f.ProfileId))
-            .ToLookup(f => f.ProfileId!, f => (f.CaseId, Hash: Hash(f.Value)), StringComparer.Ordinal);
-
-    /// <summary>
-    /// Re-analyzes the Case's latest stored input with its Profiles at their current list versions. The Case is read before
-    /// its input, so a revision written after that read may carry newer input: then nothing is written and
-    /// <see cref="CaseInputSupersededException"/> is thrown, and the job runs again on the new latest input.
-    /// </summary>
-    public async Task<CaseRecord> ReanalyzeWithLatestProfilesAsync(string caseId, CancellationToken ct, Func<Task>? beforeWrite = null, bool writeIfStageAnswerMissing = true)
-    {
-        var basis = await caseStore.GetAsync(caseId, ct).ConfigureAwait(false) ?? throw new KeyNotFoundException($"Case {caseId} not found");
-        var input = await caseStore.LatestInputAsync(caseId, ct).ConfigureAwait(false)
-            ?? throw new KeyNotFoundException($"Case {caseId} has no stored input");
-        var updated = new Dictionary<string, string>(input);
-        foreach (var id in input.Keys.Select(ProfileFiles.IdOf).OfType<string>().Distinct())
-            if (await lists.GetAsync(id, ct).ConfigureAwait(false) is { } latest && FilesOf(input, id).Any(f => Hash(f.Value) != latest.ContentHash))
-                ReplaceEveryFileOfProfileWithListVersion(updated, input, id, latest.SourceText);
-        var inputAlreadyMatchesListDatabase = updated.Count == input.Count && updated.All(f => input.TryGetValue(f.Key, out var v) && v == f.Value);
-        if (inputAlreadyMatchesListDatabase) return basis;
-        return await cases.ReanalyzeOnAsync(basis, readCase(updated), ct, updated, beforeWrite, writeIfStageAnswerMissing).ConfigureAwait(false);
-    }
-
-    private static void ReplaceEveryFileOfProfileWithListVersion(Dictionary<string, string> updated, IReadOnlyDictionary<string, string> input, string profileId, string listVersion)
-    {
-        foreach (var f in FilesOf(input, profileId)) updated.Remove(f.Key);
-        updated[ProfileFiles.FileName(profileId)] = listVersion;
-    }
 
     public async Task<IReadOnlyList<ListProfileRecord>> HistoryAsync(string profileId, CancellationToken ct) =>
         await lists.HistoryAsync(ProfileKeys.IdOf(profileId), ct).ConfigureAwait(false);
@@ -158,10 +99,10 @@ public sealed class ListService(
     public async Task<IReadOnlyDictionary<string, string>> SearchFilesAsync(ScreenedSubject subject, IEnumerable<string> sentFileNames, CancellationToken ct)
     {
         var (version, index, texts) = await IndexForCurrentListVersionAsync(ct).ConfigureAwait(false);
-        var candidates = index.Candidates(subject.Names, IdentityDecisionPolicy.SearchDocuments(subject));
+        var candidates = ListSearch.Candidates(index, subject);
         var sent = sentFileNames.Select(ProfileFiles.IdOf).OfType<string>().ToHashSet(StringComparer.Ordinal);
         var files = new Dictionary<string, string>(StringComparer.Ordinal) { [ListSearch.FileName] = ListSearch.Write(ListSearch.Of(version, candidates)) };
-        foreach (var c in candidates.Take(ListSearch.MaxCandidates).Where(c => !sent.Contains(c.ProfileId)))
+        foreach (var c in candidates.Take(ProfileIndex.MaxCandidates).Where(c => !sent.Contains(c.ProfileId)))
             if (texts.TryGetValue(c.ProfileId, out var text))
                 files[ProfileFiles.FileName(c.ProfileId)] = text;
         return files;
@@ -180,8 +121,6 @@ public sealed class ListService(
         if (input is null) return null;
         var all = source switch
         {
-            CandidateSource.LatestInputProfileFiles => input.Keys.Select(ProfileFiles.IdOf).OfType<string>().Distinct()
-                .Select(p => new RetrievedCandidate(p, ProfileKeys.KeyOf(p), "", "PREVIOUS_CASE_INPUT", 1, RetrievalMode.PreviousLink)).ToList(),
             CandidateSource.ListSearch => (readCase(input).Retrieved?.Candidates ?? [])
                 .Select(c => new RetrievedCandidate(c.ProfileId, c.ProfileKey, c.MatchedName, c.Route, 1, c.Mode)).ToList(),
             _ => readCase(input).Rows.GroupBy(r => r.ProfileId)
@@ -230,9 +169,6 @@ public sealed class ListService(
             return records.Select(r => parseProfile(r.SourceText)).ToList();
         }
     }
-
-    private static IEnumerable<KeyValuePair<string, string>> FilesOf(IReadOnlyDictionary<string, string> files, string profileId) =>
-        files.Where(f => ProfileFiles.IdOf(f.Key) == profileId);
 
     // Content the Profile reader cannot read is rejected; a fault of the reader is not hidden as a rejected file.
     private bool Describes(string profileId, string content)

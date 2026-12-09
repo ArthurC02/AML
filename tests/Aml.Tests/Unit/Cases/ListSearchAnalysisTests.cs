@@ -39,11 +39,11 @@ public class ListSearchAnalysisTests
     [Fact]
     public void Past_the_limit_a_retrieved_profile_is_not_evaluated_unless_the_table_has_it()
     {
-        var ids = Enumerable.Range(1, ListSearch.MaxCandidates + 2).Select(i => $"{i:D3}").ToArray();
+        var ids = Enumerable.Range(1, ProfileIndex.MaxCandidates + 2).Select(i => $"{i:D3}").ToArray();
         var a = CaseAnalyzer.Analyze(Input(ids, [new CandidateRow("張文華", ids[^1], null, false)], ids), asOf: new DateOnly(2026, 12, 2));
 
-        Assert.Equal(100, ListSearch.MaxCandidates);
-        Assert.Equal(ListSearch.MaxCandidates + 1, a.Hits.Count); // the first 100 and the table's
+        Assert.Equal(100, ProfileIndex.MaxCandidates);
+        Assert.Equal(ProfileIndex.MaxCandidates + 1, a.Hits.Count); // the first 100 and the table's
         Assert.Equal(["DJ:101"], a.NotEvaluatedProfiles);
     }
 

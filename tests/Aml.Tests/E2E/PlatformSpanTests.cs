@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
 using System.Text;
@@ -39,29 +38,19 @@ public sealed class PlatformSpanTests
     private sealed class OwnSpans : IDisposable
     {
         private readonly ActivityTraceId _trace = ActivityTraceId.CreateRandom();
-        private readonly ActivityListener _listener;
-        public ConcurrentQueue<string> Spans { get; } = new();
+        private readonly StoppedActivities _activities;
 
-        public OwnSpans()
-        {
-            _listener = new ActivityListener
-            {
-                ShouldListenTo = s => s.Name == "Microsoft.AspNetCore",
-                Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
-                ActivityStopped = a =>
-                {
-                    if (a.TraceId == _trace) Spans.Enqueue($"{a.DisplayName} {string.Join(" ", a.TagObjects.Select(t => $"{t.Key}={t.Value}"))}");
-                },
-            };
-            ActivitySource.AddActivityListener(_listener);
-        }
+        public OwnSpans() => _activities = new StoppedActivities("Microsoft.AspNetCore", a => a.TraceId == _trace);
+
+        /// <summary>Each span kept so far: its name and tags.</summary>
+        public IReadOnlyList<string> Spans => [.. _activities.Seen.Select(a => $"{a.DisplayName} {string.Join(" ", a.TagObjects.Select(t => $"{t.Key}={t.Value}"))}")];
 
         public void Send(HttpClient client) => client.DefaultRequestHeaders.Add("traceparent", $"00-{_trace}-{ActivitySpanId.CreateRandom()}-01");
 
         // A span stops when its request ends, which the client may see first: the spans are waited for, then read.
-        public Task<int> WaitAsync(int count, CancellationToken ct) => Wait.UntilAsync(() => Task.FromResult(Spans.Count), n => n >= count, $"{count} request spans", ct);
+        public Task<int> WaitAsync(int count, CancellationToken ct) => Wait.UntilAsync(() => Task.FromResult(_activities.Count), n => n >= count, $"{count} request spans", ct);
 
-        public void Dispose() => _listener.Dispose();
+        public void Dispose() => _activities.Dispose();
     }
 
     [Fact]

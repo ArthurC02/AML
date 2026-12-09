@@ -9,7 +9,9 @@ internal static class DirectDocumentMatch
 
     /// <summary>
     /// Strong evidence against the pair that the rules record without a conflict status or let yield to a unique
-    /// identifier: on the pair's reason codes or an evidence group's detail, it blocks the direct match.
+    /// identifier: on the pair's reason codes or an evidence group's detail, it blocks the direct match. Decide hands the
+    /// automatic MATCH paths DEATH_BEFORE_ACCOUNT_OPENING where its facts hold, whatever the support, and the notes gaps
+    /// (<see cref="HardConflictGate.NotesGaps"/>); every other code here is read on the evidence it details.
     /// </summary>
     internal static readonly string[] StrongCounterEvidence =
     [
@@ -36,23 +38,6 @@ internal static class DirectDocumentMatch
     /// <summary>The strong counter-evidence codes on the reason codes or the evidence details, each once.</summary>
     internal static List<string> Against(IReadOnlyDictionary<EvidenceGroup, Evidence> evidence, IEnumerable<string> reasonCodes) =>
         [.. reasonCodes.Concat(evidence.Values.Select(v => v.Detail).OfType<string>()).Where(StrongCounterEvidence.Contains).Distinct()];
-
-    /// <summary>
-    /// DEATH_BEFORE_ACCOUNT_OPENING and NOTES_BIRTH_DATE_CONFLICT where their facts hold
-    /// (<see cref="HardConflictGate.DeathBeforeAccountOpening"/>, <see cref="HardConflictGate.NotesBirthFacts"/>), and
-    /// the gaps of notes the rules read but could not read whole (<see cref="HardConflictGate.NotesGaps"/>:
-    /// UNPARSEABLE:ProfileNotes, FIELD_TRUNCATED:ProfileNotes), whatever support agrees; the caller has found no gate rule
-    /// for the pair.
-    /// </summary>
-    internal static List<string> RecordedWhateverSupport(bool deathBeforeAccountOpening, NotesEvents.Event? notesBirth, IEnumerable<string> notesGaps)
-    {
-        var codes = new List<string>();
-        if (deathBeforeAccountOpening) codes.Add(ReasonCodes.DeathBeforeAccountOpening);
-        // Second guard: today redundant, as Decide already writes this code on the DATE_OF_BIRTH evidence that Against reads.
-        if (notesBirth is not null) codes.Add(ReasonCodes.NotesBirthDateConflict);
-        codes.AddRange(notesGaps);
-        return codes;
-    }
 
     internal static bool NameHolds(IReadOnlyDictionary<EvidenceGroup, Evidence> evidence) =>
         evidence[EvidenceGroup.Name] is { Status: ComparisonStatus.Exact } or { Status: ComparisonStatus.Partial, Detail: Findings.RomanizationVariant };

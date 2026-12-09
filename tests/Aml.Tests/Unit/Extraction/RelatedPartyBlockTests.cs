@@ -20,8 +20,8 @@ public class RelatedPartyBlockTests
     // Party A: the listed person (張文華) or firm (鼎盛資產管理股份有限公司); party B: someone else.
     private static string PersonA(string reference = RefA) => Block(reference, "張文華", "男", "1970/3/5", "Taiwan", "身分證統一編號", "F131104093", "個人", "台北市中正區重慶南路一段100號");
     private static string PersonB(string reference = RefB, string name = "林美玲") => Block(reference, name, "女", "1982/11/20", "Japan", "身分證統一編號", "A223456781", "個人", "高雄市苓雅區四維三路2號");
-    private static string FirmA(string reference = RefA, string docType = "統一編號", string doc = "53917462", string issuing = "[TW] Taiwan", string type = "法人") =>
-        Block(reference, "鼎盛資產管理股份有限公司", "-", "1998/4/1", "Taiwan", docType, doc, type, "台北市信義區松仁路1號", issuing);
+    private static string FirmA(string reference = RefA, string docType = "統一編號", string issuing = "[TW] Taiwan", string type = "法人") =>
+        Block(reference, "鼎盛資產管理股份有限公司", "-", "1998/4/1", "Taiwan", docType, "53917462", type, "台北市信義區松仁路1號", issuing);
     private static string FirmB(string reference = RefB) => Block(reference, "宏遠投資股份有限公司", "-", "2005/6/7", "Taiwan", "統一編號", "24536817", "法人", "台中市西屯區台灣大道三段99號");
 
     private static string Block(string reference, string name, string gender, string dob, string nationality, string docType, string doc, string type, string address, string issuing = "[TW] Taiwan") =>
@@ -240,34 +240,8 @@ public class RelatedPartyBlockTests
         Assert.Equal(expected, $"{d.Type} {d.IssuingCountry} {d.TypeAsWritten}");
     }
 
-    // Through the analyzer against the organisation Profile holding 53917462 labelled 統一編號 (TW,
-    // identity-adjudication.md#direct-entity-identifier-match): an equal valid uniform number concludes, with exactly its two
-    // codes; an equal invalid one, or one under a generic label, is UNIQUE support only; another number is a conflict; a
-    // number without a country read from 發照地 compares with nothing; a party typed neither person nor legal person gives no
-    // registration number at all.
-    [Theory]
-    [InlineData("53917462", "53917462", "[TW] Taiwan", IdentityDecision.Match, "DIRECT_ENTITY_IDENTIFIER_MATCH,ENTITY_IDENTIFIER_AGREEMENT")]
-    [InlineData("53917463", "53917463", "[TW] Taiwan", IdentityDecision.ProbableMatch, "ENTITY_IDENTIFIER_AGREEMENT")]
-    [InlineData("24536817", "53917462", "[TW] Taiwan", IdentityDecision.Review, "ENTITY_IDENTIFIER_CONFLICT")]
-    [InlineData("53917462", "53917462", "-", IdentityDecision.Review, "NON_PERSON_SUBJECT_REVIEW")]
-    [InlineData("53917462", "53917462", "[TW] Japanese registry", IdentityDecision.Review, "NON_PERSON_SUBJECT_REVIEW")]
-    [InlineData("53917462", "53917462", "[TW] Taiwan", IdentityDecision.ProbableMatch, "ENTITY_IDENTIFIER_AGREEMENT", "公司登記")]
-    [InlineData("53917462", "53917462", "[TW] Taiwan", IdentityDecision.ProbableMatch, "ENTITY_IDENTIFIER_AGREEMENT", "商業登記")]
-    [InlineData("53917462", "53917462", "[TW] Taiwan", IdentityDecision.ProbableMatch, "ENTITY_IDENTIFIER_AGREEMENT", "Registration Number")]
-    [InlineData("53917462", "53917462", "[TW] Taiwan", IdentityDecision.ProbableMatch, "ENTITY_IDENTIFIER_AGREEMENT", "Company Registration")]
-    [InlineData("53917462", "53917462", "[TW] Taiwan", IdentityDecision.ProbableMatch, "ENTITY_IDENTIFIER_AGREEMENT", "Company Registration Number")]
-    [InlineData("53917462", "53917462", "[TW] Taiwan", IdentityDecision.ProbableMatch, "ENTITY_IDENTIFIER_AGREEMENT", "Company Identification Number")]
-    [InlineData("53917462", "53917462", "[TW] Taiwan", IdentityDecision.Review, "NON_PERSON_SUBJECT_REVIEW", "統一編號", "Natural Person (sole proprietor)")]
-    public void A_legal_person_related_partys_registration_number_takes_the_entity_decision(string doc, string listed, string issuing, IdentityDecision decision, string codes,
-        string docType = "統一編號", string type = "法人")
-    {
-        var input = Read(FirmA(doc: doc, issuing: issuing, docType: docType, type: type), RefA, "鼎盛資產管理股份有限公司", FirmPid,
-            ListSearchFiles.EntityProfile(FirmPid, "鼎盛資產管理股份有限公司", listed));
-
-        var hit = Assert.Single(CaseAnalyzer.Analyze(input, TestDates.AsOf).Hits);
-
-        Assert.Equal((decision, codes), (hit.Identity.Decision, string.Join(",", hit.Identity.ReasonCodes)));
-    }
+    // The decision on the document read above is the entity decision's (EntityDecisionTests); the reader decides only the
+    // document's type, country and label.
 
     // The Profile's 身分證明 table reads the same labels, whatever the record type, keeps the label as written and reads the
     // issuing country strictly.

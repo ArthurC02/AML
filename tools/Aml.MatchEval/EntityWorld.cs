@@ -7,6 +7,7 @@ namespace Aml.MatchEval;
 
 internal static class EntityWorld
 {
+    internal const string LongStem = "long-stem", ShortStem = "short-stem";
     private static readonly string[] EdgeKinds = ["invalid-check", "foreign", "vessel", "text-number"];
 
     internal static IEnumerable<(string Kind, WorldCase Case)> Generate(int count, int seed, JsonObject table)
@@ -48,6 +49,19 @@ internal static class EntityWorld
             case "same-valid":
             case "invalid-check":
             case "text-number":
+                break;
+            case "generic-label":
+                profile = profile with { RegistrationNumbers = [], DocType = "Registration Number", DocNumber = number, DocCountry = "TW" };
+                break;
+            case "proprietor":
+                customer = customer with { Entity = false, PartyType = "Natural Person (sole proprietor)", Names = ["合成業主"] };
+                same = false;
+                break;
+            case LongStem:
+            case ShortStem:
+                var stem = kind == LongStem ? name[..^"股份有限公司".Length] : $"嶼{rng.Next(10)}";
+                customer = customer with { Names = [stem + "股份有限公司"] };
+                profile = profile with { Names = [stem + "有限公司"], RegistrationNumbers = [] };
                 break;
             case "missing":
                 profile = profile with { RegistrationNumbers = [] };

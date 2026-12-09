@@ -41,6 +41,33 @@ public class ScreeningTests
     public void Combination_matrix(ConditionStatus status, IdentityDecision identity, ScreeningAssessment expected) =>
         Assert.Equal(expected, AssessmentPolicy.Combine(status, identity));
 
+    // pipeline-api-and-batch.md#result-labels: one row per matrix cell; NOT_APPLICABLE is 不符合 (the user, 2026-12-09).
+    [Theory]
+    [InlineData(ConditionStatus.Hit, IdentityDecision.Match, "符合")]
+    [InlineData(ConditionStatus.Hit, IdentityDecision.NoMatch, "不符合")]
+    [InlineData(ConditionStatus.Hit, IdentityDecision.Review, "待審核")]
+    [InlineData(ConditionStatus.Hit, IdentityDecision.ProbableMatch, "待審核")]
+    [InlineData(ConditionStatus.Unknown, IdentityDecision.Match, "待審核")]
+    [InlineData(ConditionStatus.Unknown, IdentityDecision.NoMatch, "不符合")]
+    [InlineData(ConditionStatus.Unknown, IdentityDecision.Review, "待審核")]
+    [InlineData(ConditionStatus.Unknown, IdentityDecision.ProbableMatch, "待審核")]
+    [InlineData(ConditionStatus.NotHit, IdentityDecision.Match, "不符合")]
+    [InlineData(ConditionStatus.NotHit, IdentityDecision.NoMatch, "不符合")]
+    [InlineData(ConditionStatus.NotHit, IdentityDecision.Review, "不符合")]
+    [InlineData(ConditionStatus.NotHit, IdentityDecision.ProbableMatch, "不符合")]
+    public void Result_label_per_matrix_cell(ConditionStatus status, IdentityDecision identity, string expected) =>
+        Assert.Equal(expected, ResultLabels.Of(AssessmentPolicy.Combine(status, identity)));
+
+    // Every result has a label, NOT_EVALUATED (a partial analysis) included; a value outside the enum throws; counts run
+    // 符合, 待審核, 不符合, exactly three (pipeline-api-and-batch.md#result-labels).
+    [Fact]
+    public void Every_result_has_a_label_and_the_labels_have_one_order()
+    {
+        Assert.Equal(["不符合", "不符合", "待審核", "符合", "待審核"], Enum.GetValues<ScreeningAssessment>().Select(ResultLabels.Of));
+        Assert.ThrowsAny<InvalidOperationException>(() => ResultLabels.Of((ScreeningAssessment)99));
+        Assert.Equal(["符合", "待審核", "不符合"], ResultLabels.InOrder);
+    }
+
     [Fact]
     public void Sanction_without_an_active_named_measure_is_unknown_not_hit()
     {

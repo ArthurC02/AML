@@ -322,6 +322,27 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Equal((0, 1), (stored.CurrentRevision, down.Calls));
     }
 
+    // A Case's URLs go to the platform (readUrls) once its files are read and before it is created: a platform that fails
+    // answers 503 and no Case exists, so the same request can be sent again.
+    [Fact]
+    public async Task A_case_whose_urls_the_platform_fails_answers_503_and_creates_no_case()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var down = new Down();
+        await using var split = Split(down);
+        using var client = split.CreateClient();
+        using var form = new MultipartFormDataContent { { new StringContent("s-urls-down"), "subjectRef" }, { new StringContent("evt-split"), "triggerEventId" } };
+        foreach (var (name, text) in Case.Files) form.Add(new StringContent(text), "files", name);
+        form.Add(new StringContent("https://news.example.test/a"), "pageUrls");
+
+        using var answer = await client.PostAsync("/api/cases", form, ct);
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, answer.StatusCode);
+        Assert.Equal("/api/codes/PLATFORM_UNAVAILABLE", (string?)JsonNode.Parse(await answer.Content.ReadAsStringAsync(ct))!["type"]);
+        Assert.Empty(await split.Services.GetRequiredService<ICaseStore>().SearchAsync("s-urls-down", "evt-split", null, 10, ct));
+        Assert.Equal(1, down.Calls);
+    }
+
     [Fact]
     public async Task A_batch_item_the_platform_fails_is_retried_and_dead_lettered_as_PLATFORM_UNAVAILABLE()
     {
@@ -403,9 +424,10 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
 
     private static async Task<(string CaseId, string PageId)> PageCaseAsync(HttpClient client, string subjectRef, IReadOnlyDictionary<string, string> files, CancellationToken ct)
     {
-        using var posted = await client.PostAsJsonAsync("/api/pages", new { url = "https://news.example.test/split/1" }, ct);
-        Assert.Equal(HttpStatusCode.Accepted, posted.StatusCode);
-        var queued = JsonNode.Parse(await posted.Content.ReadAsStringAsync(ct))!;
+        using var posted = await client.PostAsJsonAsync("/api/pages", new { urls = new List<string> { "https://news.example.test/split/1" } }, ct);
+        Assert.Equal(HttpStatusCode.OK, posted.StatusCode);
+        var queued = JsonNode.Parse(await posted.Content.ReadAsStringAsync(ct))!["pages"]![0]!["receipt"]!;
+        Assert.Equal("PENDING", (string?)queued["status"]);
         var pageId = (string)queued["pageId"]!;
         await Wait.UntilAsync(async () => JsonNode.Parse(await client.GetStringAsync($"/api/pages/{pageId}", ct))!, p => (string?)p["status"] == "READ", "the page to be read", ct);
         using var created = await client.PostAsJsonAsync("/api/cases", new { subjectRef, triggerEventId = "evt-page", files, pageIds = new[] { pageId } }, ct);
@@ -489,7 +511,7 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
     }
 
     // A legal-person customer pinning a page whose judgment names its firm (external-sources.md#a-firm-named-on-a-received-page):
-    // the firm is a hit, REVIEW by ENTITY_PAGE_NAME_AGREEMENT with its condition UNKNOWN, the same through the platform as in
+    // the firm is a hit, REVIEW by ENTITY_NAME_AGREEMENT with its condition UNKNOWN, the same through the platform as in
     // one application, and no reading is asked for it.
     [Fact]
     public async Task A_firm_a_page_names_is_a_legal_person_s_hit_the_same_through_the_platform_as_in_one_application()
@@ -525,10 +547,10 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Equal(JsonSerializer.Serialize(inProcess.Explanation, CaseJson.Options), JsonSerializer.Serialize(viaPlatform.Explanation, CaseJson.Options));
 
         var firm = Assert.Single(Assert.Single(viaPlatform.Result.Pages!).Firms!);
-        Assert.Equal(($"WEB:{pageId}-F1", "鼎盛資產管理公司", Core.Normalization.OrganisationNameAgreement.Stem, (int?)6, true),
+        Assert.Equal(($"WEB:{pageId}-F1", "鼎盛資產管理公司", Core.Shared.OrganisationNameLevel.Stem, (int?)6, true),
             (firm.ProfileKey, firm.Name, firm.NameStatus, firm.StemLength, firm.Candidate));
         var hit = Assert.Single(viaPlatform.Result.Hits);
-        Assert.Equal(($"WEB:{pageId}-F1", Core.Identity.IdentityDecision.Review, "ENTITY_PAGE_NAME_AGREEMENT", "PAGE_FIRM_STAGE_NOT_READ",
+        Assert.Equal(($"WEB:{pageId}-F1", Core.Identity.IdentityDecision.Review, "ENTITY_NAME_AGREEMENT", "PAGE_FIRM_STAGE_NOT_READ",
                 Core.Assessment.ScreeningAssessment.Review, (Core.Assessment.ReviewPriority?)Core.Assessment.ReviewPriority.Normal),
             (hit.Profile.ProfileKey, hit.Identity.Decision, Assert.Single(hit.Identity.ReasonCodes), Assert.Single(Assert.Single(hit.Conditions).ReasonCodes),
                 hit.PairResult, hit.ReviewPriority));
@@ -565,7 +587,7 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
 
         HttpResponseMessage[] answers =
         [
-            await client.PostAsJsonAsync("/api/pages", new { url = "https://news.example.test/split/2" }, ct),
+            await client.PostAsJsonAsync("/api/pages", new { urls = new List<string> { "https://news.example.test/split/2" } }, ct),
             await client.GetAsync($"/api/pages/{pageId}", ct),
             await client.PostAsJsonAsync("/api/cases", item, ct),
             await client.PostAsJsonAsync("/api/batches", new[] { item }, ct),

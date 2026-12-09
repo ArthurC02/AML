@@ -205,7 +205,7 @@ public static partial class TxtCaseReader
         if (lines is null || raw.Length == 0) return null;
         if (raw.Length > MaxNotesCharacters)
         {
-            raw = raw[..(char.IsHighSurrogate(raw[MaxNotesCharacters - 1]) ? MaxNotesCharacters - 1 : MaxNotesCharacters)];
+            raw = TextCharacters.Head(raw, MaxNotesCharacters);
             findings.Add(Findings.NotesTruncated);
         }
         // Wrapped lines are one text: the parts are read on the lines joined with a space.

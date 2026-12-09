@@ -41,19 +41,16 @@ public static class PagePinning
         var files = new Dictionary<string, string>(StringComparer.Ordinal);
         var unusable = new List<UnusablePage>();
         var notReady = new List<string>();
-        // Every distinct page read as one operation: from the platform, one call a page under one overall bound (PlatformDocuments).
+        // Every distinct page read as stored, with no wait: an id not yielded is still PENDING. Nothing is pinned until the read
+        // has ended whole; a read that fails throws, and pins nothing.
         var ids = pageIds.Distinct(StringComparer.Ordinal).ToList();
-        var read = await pages.GetAllAsync(ids, ct).ConfigureAwait(false);
-        // One answer per page asked, in order, each that page or none: anything else is a defect of the pages' host, refused
-        // whole as any answer that is not the contract's (platform-contract.md#operations), never pinned in part.
-        if (read.Count != ids.Count) throw new InvalidDataException("The page host answered for another number of pages than asked.");
-        if (ids.Zip(read).Any(x => x.Second is { } page && page.PageId != x.First))
-            throw new InvalidDataException("The page host answered with another page than the one asked for.");
-        foreach (var (id, stored) in ids.Zip(read))
-            switch (stored)
+        var read = new Dictionary<string, PageRecord?>(StringComparer.Ordinal);
+        await foreach (var settled in pages.GetAllAsync(ids, TimeSpan.Zero, ct).ConfigureAwait(false)) read[settled.PageId] = settled.Page;
+        foreach (var id in ids)
+            switch (read.TryGetValue(id, out var stored) ? stored : null)
             {
+                case null when !read.ContainsKey(id): notReady.Add(id); break;
                 case null: unusable.Add(new(id, NotFound, null)); break;
-                case { Status: PageStatus.Pending }: notReady.Add(id); break;
                 case { Status: PageStatus.Read } page: files[PageSnapshots.FileName(id)] = PageSnapshots.Write(page); break;
                 case var page: unusable.Add(new(id, EnumCodes.Code(page.Status), page.Problem)); break;
             }
@@ -61,10 +58,23 @@ public static class PagePinning
     }
 }
 
+/// <summary>The receiving of the URLs of one request (the bank's POST /api/pages, the platform's readUrls), over whichever host keeps the pages.</summary>
+public static class PageReceiving
+{
+    /// <summary>Each URL in the order given: the rule it breaks, or its page's receipt as <see cref="IReceivedPages.SubmitAsync"/>
+    /// answers it, all of the request's valid URLs submitted in one call.</summary>
+    public static async Task<IReadOnlyList<ReceivedUrl>> ReceiveAsync(this IReceivedPages pages, IReadOnlyList<string?> urls, bool transient, CancellationToken ct)
+    {
+        var read = urls.Select(PageUrl.Read).ToList();
+        var submitted = new Queue<PageReceipt>(await pages.SubmitAsync([.. read.Where(r => r.Canonical is not null).Select(r => r.Canonical!)], transient, ct).ConfigureAwait(false));
+        return [.. read.Select(r => r.Canonical is null ? new ReceivedUrl(null, r.Broken) : new ReceivedUrl(submitted.Dequeue(), null))];
+    }
+}
+
 /// <summary>
 /// Pages received by URL (external-sources.md#received-url-source-2), the in-process <see cref="IReceivedPages"/>: the
-/// one-application bank host's, and the platform's behind readUrl and getDocument: a page read within <see cref="MaxAge"/> is returned
-/// as stored; otherwise a FETCH_PAGE job fetches and reads it, and judges it with the page judge when one is configured. The job retries a
+/// one-application bank host's, and the platform's behind readUrls, getDocument, getDocuments and releaseDocument: a page
+/// reused (<see cref="Reused"/>) is returned as stored; otherwise a FETCH_PAGE job fetches and reads it, and judges it with the page judge when one is configured. The job retries a
 /// transient problem and a missing stage or judgment answer while attempts are left; the last attempt stores the outcome
 /// (FAILED, or the reading with the missing indicator).
 /// </summary>
@@ -79,37 +89,101 @@ public sealed class PageService(IPageStore store, Func<Uri, CancellationToken, T
 {
     public const string FetchPage = "FETCH_PAGE";
 
-    /// <summary>How long a stored outcome (READ, REFUSED or FAILED) is reused; the job key holds the date, so a page is fetched at most once a day.</summary>
+    /// <summary>How long a stored outcome other than a kept page's READ (REFUSED, FAILED, and a transient page's READ) is reused,
+    /// and the one-day bound of a transient page; the job key holds the date, so a page is fetched at most once a day.</summary>
     public static readonly TimeSpan MaxAge = TimeSpan.FromDays(1);
 
     private readonly IStageReader[] stageModels = [.. stageReaders ?? []];
 
-    /// <summary>The page as stored when its outcome is fresh (Queued false); else the page queued, or already queued today, for a
-    /// fetch (Queued true while it is PENDING).</summary>
-    public async Task<(PageRecord Page, bool Queued)> SubmitAsync(string canonicalUrl, CancellationToken ct)
+    /// <summary>Each page's receipt as stored when its outcome is reused (<see cref="Reused"/>); else queued, or already queued
+    /// today, for a fetch, PENDING. Two transactions at most, whatever the number of URLs: the receipts read (with the one-day
+    /// bound, which runs with the submits and releases, no timer of its own), then the fetches queued when any is needed.</summary>
+    public async Task<IReadOnlyList<PageReceipt>> SubmitAsync(IReadOnlyList<string> canonicalUrls, bool transient, CancellationToken ct)
     {
-        var pageId = PageUrl.PageId(canonicalUrl);
+        if (canonicalUrls.Count == 0) return [];
         var now = clock.GetUtcNow();
-        var stored = await store.GetAsync(pageId, ct).ConfigureAwait(false);
-        if (stored is { Status: not PageStatus.Pending, FetchedAt: { } at } && now - at < MaxAge) return (stored, false);
+        var pageIds = canonicalUrls.Select(PageUrl.PageId).ToList();
+        var urls = canonicalUrls.Zip(pageIds).DistinctBy(u => u.Second, StringComparer.Ordinal).ToList();
+        var stored = (await store.SubmittedAsync([.. urls.Select(u => u.Second)], transient, now - MaxAge, ct).ConfigureAwait(false))
+            .ToDictionary(s => s.Page.PageId, StringComparer.Ordinal);
+        // Keyed by page id, never by URL: a lookup that misses names no URL.
+        var answers = new Dictionary<string, PageReceipt>(StringComparer.Ordinal);
+        var fetches = new List<(PageReceipt, NewJob)>();
         var day = now.UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-        var job = new NewJob(Guid.CreateVersion7().ToString(), FetchPage, Guid.CreateVersion7().ToString(), $"{FetchPage}:{pageId}:{day}",
-            JsonSerializer.Serialize(new PageJob(pageId, canonicalUrl), CaseJson.Options));
-        // The day's job may have been queued and run since the read above: the store then returns the page as that job left it,
-        // and a page no longer PENDING is answered as stored, not as queued.
-        var page = await store.QueueAsync(new PageRecord(pageId, canonicalUrl, PageStatus.Pending, now, job.JobId, job.BatchId), job, ct).ConfigureAwait(false);
-        return (page, page.Status == PageStatus.Pending);
+        foreach (var (url, pageId) in urls)
+        {
+            if (stored.TryGetValue(pageId, out var page) && Reused(page, now)) { answers[pageId] = page.Page; continue; }
+            var job = new NewJob(Guid.CreateVersion7().ToString(), FetchPage, Guid.CreateVersion7().ToString(), $"{FetchPage}:{pageId}:{day}",
+                JsonSerializer.Serialize(new PageJob(pageId, url), CaseJson.Options));
+            fetches.Add((new PageReceipt(pageId, url, PageStatus.Pending, now), job));
+        }
+        // The day's job may have been queued and run since the read above: the store then returns the page as that job left it.
+        if (fetches.Count > 0)
+            foreach (var page in await store.QueueAsync(fetches, transient, ct).ConfigureAwait(false)) answers[page.PageId] = page;
+        return [.. pageIds.Select(id => answers[id])];
     }
+
+    /// <summary>Whether a stored page is answered as it is: a kept page READ whatever its age (a published article rarely
+    /// changes, and its reading names the versions that made it: decisions.md, sources and list types); any other outcome, and a
+    /// transient page's, when fetched within <see cref="MaxAge"/>. A PENDING page is queued (today's job, or a new one).</summary>
+    private static bool Reused(StoredPage stored, DateTimeOffset now) =>
+        stored.Page is { Status: not PageStatus.Pending, FetchedAt: { } at } page && ((stored.Kept && page.Status == PageStatus.Read) || now - at < MaxAge);
+
+    /// <summary>Removes the transient pages named (not a kept one, nor one still PENDING), and with them every transient page
+    /// past the one-day bound.</summary>
+    public Task ReleaseAsync(IReadOnlyList<string> pageIds, CancellationToken ct) =>
+        store.ReleaseAsync([.. pageIds.Where(PageUrl.IsPageId)], clock.GetUtcNow() - MaxAge, ct);
 
     /// <summary>The page, or null: an id that is not a page id's shape (<see cref="PageUrl.IsPageId"/>) names no page, whatever is stored.</summary>
     public Task<PageRecord?> GetAsync(string pageId, CancellationToken ct) =>
         PageUrl.IsPageId(pageId) ? store.GetAsync(pageId, ct) : Task.FromResult<PageRecord?>(null);
 
-    public async Task<IReadOnlyList<PageRecord?>> GetAllAsync(IReadOnlyList<string> pageIds, CancellationToken ct)
+    /// <summary>The most pages one store read holds: what bounds the memory of a many-page read, whatever its number of ids
+    /// (a page's text is at most 5,242,880 characters).</summary>
+    public const int PagesPerRead = 20;
+
+    /// <summary>How often a many-page read with a wait asks the store for the receipts of the pages still PENDING.</summary>
+    public static readonly TimeSpan SettlePoll = TimeSpan.FromSeconds(1);
+
+    /// <summary>The pages as they settle (<see cref="IReceivedPages.GetAllAsync"/>): the distinct ids read <see cref="PagesPerRead"/>
+    /// at a time, each settled page and each id no page has yielded in the order given (an id that is not a page id's shape names
+    /// no page); then, until <paramref name="wait"/> has passed, the receipts of the pages still PENDING read every
+    /// <see cref="SettlePoll"/>, and each page no longer PENDING read and yielded (a page gone since, released or past the
+    /// one-day bound, as null). Nothing here starts or stops a fetch: a reader that goes away leaves every fetch to its job.</summary>
+    public async IAsyncEnumerable<SettledPage> GetAllAsync(IReadOnlyList<string> pageIds, TimeSpan wait,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {
-        var pages = new List<PageRecord?>(pageIds.Count);
-        foreach (var id in pageIds) pages.Add(await GetAsync(id, ct).ConfigureAwait(false));
-        return pages;
+        var ids = pageIds.Distinct(StringComparer.Ordinal).ToList();
+        IReceivedPages.CheckWaited(ids.Count, wait);
+        var until = clock.GetUtcNow() + wait;
+        var pending = new List<string>();
+        foreach (var chunk in ids.Chunk(PagesPerRead))
+            foreach (var settled in await ReadSettledAsync(chunk, pending, ct).ConfigureAwait(false)) yield return settled;
+        while (pending.Count > 0 && clock.GetUtcNow() < until)
+        {
+            var left = until - clock.GetUtcNow();
+            await Task.Delay(left < SettlePoll ? left : SettlePoll, clock, ct).ConfigureAwait(false);
+            var still = (await store.GetReceiptsAsync(pending, ct).ConfigureAwait(false))
+                .Where(r => r.Status == PageStatus.Pending).Select(r => r.PageId).ToHashSet(StringComparer.Ordinal);
+            var moved = pending.Where(id => !still.Contains(id)).ToList();
+            pending.RemoveAll(id => !still.Contains(id));
+            // A page queued again between its receipt and its read is PENDING again: back to waiting.
+            foreach (var chunk in moved.Chunk(PagesPerRead))
+                foreach (var settled in await ReadSettledAsync(chunk, pending, ct).ConfigureAwait(false)) yield return settled;
+        }
+    }
+
+    // One store read of at most PagesPerRead ids: the pages settled and the ids no page has, in the order given; a page PENDING
+    // is added to pending instead.
+    private async Task<List<SettledPage>> ReadSettledAsync(string[] ids, List<string> pending, CancellationToken ct)
+    {
+        var shaped = ids.Where(PageUrl.IsPageId).ToList();
+        var found = (shaped.Count == 0 ? [] : await store.GetAllAsync(shaped, ct).ConfigureAwait(false)).ToDictionary(p => p.PageId, StringComparer.Ordinal);
+        var settled = new List<SettledPage>(ids.Length);
+        foreach (var id in ids)
+            if (found.GetValueOrDefault(id) is { Status: PageStatus.Pending }) pending.Add(id);
+            else settled.Add(new(id, PageUrl.IsPageId(id) ? found.GetValueOrDefault(id) : null));
+        return settled;
     }
 
     /// <summary>Runs one FETCH_PAGE job: fetch, read, store. Throws <see cref="PageFetchRetryException"/> or

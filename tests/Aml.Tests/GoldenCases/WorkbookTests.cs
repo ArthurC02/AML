@@ -1,7 +1,11 @@
 using System.IO.Compression;
 using System.Xml.Linq;
+using Aml.Core.Assessment;
+using Aml.Core.Cases;
 using Aml.Core.Codes;
+using Aml.Core.Identity;
 using Aml.Infra.Excel;
+using static Aml.Core.Shared.EnumCodes;
 
 namespace Aml.Tests.GoldenCases;
 
@@ -99,13 +103,73 @@ public class WorkbookTests
         var identifiers = CaseViewTests.Identifiers(rev).Concat(CaseViewTests.Values(rev, Core.Shared.Sensitivity.Personal)
             .Where(v => v.Length > 1 && !names.Any(n => n.Contains(v, StringComparison.Ordinal)))).Distinct().ToList();
 
-        // Names the column, not the value, so a failure keeps the personal data out of the test log.
-        var leaks = Read(summary).SelectMany(s => s.Rows.Skip(1).SelectMany(row => row.Select((cell, i) => (s.Name, Header: s.Rows[0].ElementAtOrDefault(i), Item: row.ElementAtOrDefault(1), cell))))
+        // Names the column, not the value, so a failure keeps the personal data out of the test log. The bank's imported
+        // 是否符合名單 value is personal and can read 符合, which is also the system's own result label, so the system's
+        // wording is told apart by where it is: cells that are only a label or the data dictionary (命中．結果, 說明．結果,
+        // the 說明 欄位 rows) are skipped, and in the cells whose sentence words a result (命中．摘要：結論, 說明．結論,
+        // 變更．變更前 and 變更後) the label words alone are taken out; every other cell, and the rest of those, is checked.
+        string[] labels = [.. ResultLabels.InOrder.OrderByDescending(l => l.Length)];
+        var leaks = Read(summary).SelectMany(s => s.Rows.Skip(1).SelectMany(row => row.Select((cell, i) =>
+                (s.Name, Header: s.Rows[0].ElementAtOrDefault(i), Group: row.ElementAtOrDefault(0), Item: row.ElementAtOrDefault(1), cell))))
+            .Where(x => !(x.Name == "命中" && x.Header == "結果") && !(x.Name == "說明" && (x.Item == "結果" || x.Group == "欄位")))
+            .Select(x => (x.Name, x.Header, x.Item, cell: (x.Name, x.Header) is ("命中", "摘要：結論") or ("變更", "變更前") or ("變更", "變更後")
+                || (x.Name == "說明" && x.Item == "結論") ? labels.Aggregate(x.cell, (text, l) => text?.Replace(l, "", StringComparison.Ordinal)) : x.cell))
             .Where(x => x.cell is { } v && identifiers.Any(id => v.Contains(id, StringComparison.Ordinal)))
             .Select(x => x.Name == "說明" ? $"說明．{x.Item}" : $"{x.Name}．{x.Header}").Distinct();
         Assert.Empty(leaks);
         Assert.Equal(summary, Bytes(gc, full: false));
         Assert.Equal(Bytes(gc, full: true), Bytes(gc, full: true));
+    }
+
+    // pipeline-api-and-batch.md#result-labels: where each result is worded (the mapping itself is ScreeningTests'), on GC-03
+    // set to each result: the hit's and the Case's label beside its code, and every result on 變更 the same way.
+    [Theory]
+    [InlineData(IdentityDecision.Match, ScreeningAssessment.Hit, ScreeningAssessment.Hit)]
+    [InlineData(IdentityDecision.NoMatch, ScreeningAssessment.NoHit, ScreeningAssessment.NoHit)]
+    [InlineData(IdentityDecision.Review, ScreeningAssessment.Review, ScreeningAssessment.Review)]
+    [InlineData(IdentityDecision.ProbableMatch, ScreeningAssessment.Review, ScreeningAssessment.Review)]
+    [InlineData(IdentityDecision.Review, ScreeningAssessment.Review, ScreeningAssessment.NotEvaluated)]
+    [InlineData(IdentityDecision.Match, ScreeningAssessment.NotApplicable, ScreeningAssessment.NotApplicable)]
+    public void Each_result_is_worded_with_its_label_beside_its_codes(IdentityDecision identity, ScreeningAssessment pair, ScreeningAssessment caseResult)
+    {
+        var (c, stored) = CaseViewTests.Stored("GC-03");
+        string Worded(ScreeningAssessment r) => $"{ResultLabels.Of(r)}（{Code(r)}）";
+        var rev = stored with
+        {
+            CaseResult = caseResult,
+            Explanation = stored.Explanation! with
+            {
+                Hits = [.. stored.Explanation.Hits.Select(h => h with { IdentityDecision = identity, PairResult = pair })],
+                ChangesFromPreviousRevision =
+                [
+                    new("1", "DJ:1", PairChangeKind.Added, null, Code(pair)),
+                    new("2", "DJ:2", PairChangeKind.Removed, Code(pair), null),
+                    new("3", "DJ:3", PairChangeKind.ResultChanged, "NO_HIT", Code(pair)),
+                    new("3", "DJ:3", PairChangeKind.IdentityChanged, "REVIEW", "MATCH"),
+                    new("4", "DJ:4", PairChangeKind.ResultChanged, "NOT_A_RESULT", null),
+                ],
+            },
+        };
+        using var output = new MemoryStream();
+        CaseWorkbook.Write(output, c, rev, withIdentifierValues: false);
+        var sheets = Read(output.ToArray()).ToDictionary(s => s.Name, s => s.Rows);
+
+        var header = sheets["命中"][0].ToList();
+        Assert.All(sheets["命中"].Skip(1), row => Assert.Equal((ResultLabels.Of(pair), Code(pair), Code(identity)),
+            (row[header.IndexOf("結果")], row[header.IndexOf("結果代碼")], row[header.IndexOf("身分判斷")])));
+        Assert.Equal(ResultLabels.Of(caseResult), Assert.Single(sheets["說明"], row => row[0] == "案件" && row[1] == "結果")[2]);
+        Assert.Equal(Code(caseResult), Assert.Single(sheets["說明"], row => row[0] == "案件" && row[1] == "結果代碼")[2]);
+        // Every result worded, its code in brackets; an identity change and a value that is no result as they are; nothing throws.
+        Assert.Equal<string?[]>(
+        [
+            ["ADDED", "1", "DJ:1", null, Worded(pair)],
+            ["REMOVED", "2", "DJ:2", Worded(pair)],
+            ["RESULT_CHANGED", "3", "DJ:3", Worded(ScreeningAssessment.NoHit), Worded(pair)],
+            ["IDENTITY_CHANGED", "3", "DJ:3", "REVIEW", "MATCH"],
+            ["RESULT_CHANGED", "4", "DJ:4", "NOT_A_RESULT"],
+        ], sheets["變更"].Skip(1));
+        // The codes inside the worded cells, and the Case result's, resolve on 代碼.
+        Assert.All(new[] { Code(pair), Code(caseResult), "NO_HIT" }, code => Assert.Contains(sheets["代碼"], row => row[0] == code));
     }
 
     [Fact]

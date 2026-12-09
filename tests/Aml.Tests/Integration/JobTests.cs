@@ -16,14 +16,17 @@ public sealed class JobTests : ServiceTestBase
     [Theory]
     [InlineData(BatchService.AnalyzeCase, "not json")]
     [InlineData(BatchService.AnalyzeCase, "{}")]
-    [InlineData(BatchService.ReanalyzeCase, "null")]
+    [InlineData(BatchService.AnalyzeCase, "null")]
     [InlineData("UNKNOWN_KIND", "{}")]
+    // A row of a kind no longer run, left from before its removal (decisions.md#application-persistence-and-batch).
+    [InlineData("REANALYZE_CASE", "{\"jobId\":\"j1\",\"caseId\":\"c1\",\"profileId\":\"90000011\",\"profileKey\":\"DJ:90000011\",\"version\":2}")]
     public async Task An_unreadable_payload_dead_letters_at_once(string jobType, string payload)
     {
         var ct = TestContext.Current.CancellationToken;
         await _jobs.EnqueueAsync("j1", jobType, "b1", "k1", payload, T0, ct);
         var batch = Batch();
         Assert.Equal(1, await batch.RunOnceAsync(ct));
+        Assert.Equal(0, await batch.RunOnceAsync(ct)); // never claimed again
         var item = Assert.Single(await _jobs.ListItemsAsync("b1", ct));
         Assert.Equal((JobStatus.DeadLetter, BatchService.InvalidPayload, 1), (item.Status, item.ErrorCode, item.AttemptCount));
     }
@@ -287,7 +290,7 @@ public sealed class JobTests : ServiceTestBase
             stopping.Cancel(); // the host stops while the job runs
             return input;
         }
-        var batch = new BatchService(_jobs, _caseService, ReadThenStop, new BatchOptions(), TimeProvider.System, _listService);
+        var batch = new BatchService(_jobs, _caseService, ReadThenStop, new BatchOptions(), TimeProvider.System);
         var b = await batch.SubmitAsync([new BatchItemRequest("subject-14", "event-14", CaseFiles())], ct);
 
         Assert.Equal(1, await batch.RunOnceAsync(stopping.Token));
@@ -342,7 +345,7 @@ public sealed class JobTests : ServiceTestBase
             return input;
         }
         var batch = new BatchService(_jobs, _caseService, ReadThenStop, new BatchOptions { MaxAttempts = 1, MaxReleases = maxReleases },
-            new ManualTimeProvider(T0), _listService);
+            new ManualTimeProvider(T0));
         var b = await batch.SubmitAsync([new BatchItemRequest("subject-14", "event-14", CaseFiles())], ct);
         using var attempts = new FlowMeasurements("aml.job.attempts");
 
@@ -380,7 +383,7 @@ public sealed class JobTests : ServiceTestBase
     {
         var ct = TestContext.Current.CancellationToken;
         var batch = new BatchService(new LeaseLostQueue(_jobs), _caseService, TxtCaseReader.ReadFiles,
-            new BatchOptions { RetryDelay = TimeSpan.Zero }, TimeProvider.System, _listService);
+            new BatchOptions { RetryDelay = TimeSpan.Zero }, TimeProvider.System);
         var b = await batch.SubmitAsync([new BatchItemRequest("subject-11", "event-11", CaseFiles())], ct);
 
         Assert.Equal(1, await batch.RunOnceAsync(ct));
@@ -412,5 +415,6 @@ public sealed class JobTests : ServiceTestBase
             inner.ListItemsAsync(batchId, ct, statuses, after, limit);
         public Task<IReadOnlyDictionary<JobStatus, int>> CountsAsync(string batchId, CancellationToken ct) => inner.CountsAsync(batchId, ct);
         public Task<int> RerunAsync(string batchId, DateTimeOffset now, CancellationToken ct) => inner.RerunAsync(batchId, now, ct);
+        public Task<(string BatchId, JobItem Item)?> GetByKeyAsync(string idempotencyKey, CancellationToken ct) => inner.GetByKeyAsync(idempotencyKey, ct);
     }
 }

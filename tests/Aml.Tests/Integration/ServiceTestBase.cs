@@ -33,7 +33,7 @@ public abstract class ServiceTestBase : IDisposable
         _lists = new ListStore(_db);
         _jobs = new JobStore(_db);
         _caseService = new CaseService(_cases, TimeProvider.System, TestDates.Taipei, _lists, TxtCaseReader.ProfileExportText);
-        _listService = new ListService(_lists, _cases, _caseService, TxtCaseReader.ParseProfile, CaseInputException.IsUnreadable, TxtCaseReader.ReadFiles, TimeProvider.System, TxtCaseReader.ProfileExportText);
+        _listService = new ListService(_lists, _cases, TxtCaseReader.ParseProfile, CaseInputException.IsUnreadable, TxtCaseReader.ReadFiles, TimeProvider.System, TxtCaseReader.ProfileExportText);
     }
 
     public void Dispose()
@@ -45,7 +45,7 @@ public abstract class ServiceTestBase : IDisposable
     protected static Dictionary<string, string> CaseFiles() => GoldenCaseFiles.Read("GC-11");
 
     protected BatchService Batch(BatchOptions? options = null) =>
-        new(_jobs, _caseService, TxtCaseReader.ReadFiles, options ?? new BatchOptions(), TimeProvider.System, _listService);
+        new(_jobs, _caseService, TxtCaseReader.ReadFiles, options ?? new BatchOptions(), TimeProvider.System);
 
     protected static AnalysisRecord Partial(string caseId, int revision) =>
         new(caseId, revision, ScreeningAssessment.NotEvaluated, new CaseAnalysis([], [], []), null, null, null, T0);

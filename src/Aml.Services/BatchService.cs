@@ -8,8 +8,11 @@ namespace Aml.Services;
 
 /// <param name="PageIds">Received pages (POST /api/pages) to screen the subject against as well; each must be READ.</param>
 /// <param name="SearchList">Also search the list database for the subject's candidates (by document, exact name and reading), pinned at submission.</param>
+/// <param name="PageUrls">URLs of pages to screen the subject against as well (taken as <see cref="Core.Pages.PageUrls"/> takes them):
+/// submitted with the request, the pages READ then pinned, the others by the Case's PIN_CASE_PAGES job (<see cref="CasePagesService"/>).
+/// A batch item's are taken at submission into its files, and its job holds none.</param>
 public sealed record BatchItemRequest(string SubjectRef, string TriggerEventId, IReadOnlyDictionary<string, string> Files, IReadOnlyList<string>? PageIds = null,
-    bool SearchList = false);
+    bool SearchList = false, IReadOnlyList<string?>? PageUrls = null);
 
 public sealed record BatchSubmitted(string BatchId, int Queued, IReadOnlyList<string> Duplicates);
 
@@ -54,19 +57,20 @@ public sealed record BatchOptions
 /// null), the bank host with Platform:Url no page service; a job of another type is dead-lettered as JOB_NOT_ON_THIS_HOST.</summary>
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001", Justification = "The slot semaphore holds no handle and must outlive a drain that overruns the host's shutdown timeout.")]
 public sealed class BatchService(IJobStore queue, CaseService? cases, CaseFilesReader? read, BatchOptions options, TimeProvider clock,
-    ListService? lists = null, PageService? pages = null, SearchService? searches = null)
+    PageService? pages = null, SearchService? searches = null, CasePagesService? casePages = null)
 {
     public const string AnalyzeCase = "ANALYZE_CASE";
-    public const string ReanalyzeCase = "REANALYZE_CASE";
     public const string InvalidInput = "INVALID_INPUT";
     public const string InvalidPayload = "INVALID_PAYLOAD";
     public const string Timeout = "TIMEOUT";
     public const string StageNoAnswer = "STAGE_NO_ANSWER"; // a configured stage model's answer is missing; retried, the last attempt writes
-    public const string InputSuperseded = "INPUT_SUPERSEDED"; // a re-analysis overtaken by a newer revision; run again, the attempt not counted
+    public const string InputSuperseded = "INPUT_SUPERSEDED"; // a search's re-analysis overtaken by a newer revision; run again, the attempt not counted
     public const string SearchPagesPending = "SEARCH_PAGES_PENDING"; // a search's kept pages still being fetched; looked at again, the attempt not counted
+    public const string CasePagesPending = "CASE_PAGES_PENDING"; // a Case's URLs' pages still being fetched; looked at again, the attempt not counted
     public const string LeaseExpired = "LEASE_EXPIRED"; // written by the job store when it reclaims an expired lease
     public const string ReleaseLimit = "RELEASE_LIMIT"; // written by the job store when a job interrupted past Batch:MaxReleases spends its attempts
     public const string PlatformUnavailable = "PLATFORM_UNAVAILABLE"; // the public-data platform did not answer; retried as any failed attempt
+    public const string SearchProviderFault = "SEARCH_PROVIDER_FAULT"; // the search provider refused this host (key, model, project); dead-lettered at once
     public const string JobNotOnThisHost = "JOB_NOT_ON_THIS_HOST"; // a job type this host does not run (a FETCH_PAGE left on the bank host after the switch to Platform:Url)
 
     public static string ExceptionCode(Exception e) => "EXCEPTION:" + e.GetType().Name;
@@ -191,10 +195,10 @@ public sealed class BatchService(IJobStore queue, CaseService? cases, CaseFilesR
     private Task RunAsync(ClaimedJob job, CancellationToken ct) => job.JobType switch
     {
         AnalyzeCase when cases is not null && read is not null => RunAnalysisAsync(job, cases, read, ct),
-        ReanalyzeCase when cases is not null => RunReanalysisAsync(job, ct),
         PageService.FetchPage when pages is not null => RunPageAsync(job, pages, ct),
         SearchService.SearchWeb when searches is { Configured: true } => RunSearchAsync(job, searches, ct),
-        AnalyzeCase or ReanalyzeCase or PageService.FetchPage or SearchService.SearchWeb => DeadLetterAsync(job, JobNotOnThisHost),
+        CasePagesService.PinCasePages when casePages is not null => RunCasePagesAsync(job, casePages, ct),
+        AnalyzeCase or PageService.FetchPage or SearchService.SearchWeb or CasePagesService.PinCasePages => DeadLetterAsync(job, JobNotOnThisHost),
         _ => DeadLetterAsync(job, InvalidPayload),
     };
 
@@ -207,17 +211,18 @@ public sealed class BatchService(IJobStore queue, CaseService? cases, CaseFilesR
         }
 
         if (await ReadInputOrDeadLetterAsync(job, item, read).ConfigureAwait(false) is not { } input) return;
-        // Case creation is idempotent on (trigger, subject), so a retry after a crash reuses the stored revision.
-        await RunCaseJobAsync(job, (deadline, beforeWrite, lastAttempt) =>
-            cases.CreateAsync(item.SubjectRef, item.TriggerEventId, input, deadline, item.Files, beforeWrite, job.JobId, lastAttempt), ct).ConfigureAwait(false);
+        // Case creation is idempotent on (trigger, subject), so a retry after a crash reuses the stored revision. A revision
+        // with a missing stage answer is held back until the last attempt.
+        await RunGuardedAsync(job, async deadline =>
+        {
+            var record = await cases.CreateAsync(item.SubjectRef, item.TriggerEventId, input, deadline, item.Files,
+                () => RenewLeaseBeforeWriteAsync(job, ct), job.JobId, job.AttemptCount >= options.MaxAttempts).ConfigureAwait(false);
+            // The item's pages still being read, taken into its files at submission: the Case's PIN_CASE_PAGES job, queued
+            // once (a re-run of this job after a lost write queues none).
+            if (casePages is not null) await casePages.QueueAsync(record.CaseId, item.Files, deadline).ConfigureAwait(false);
+            return (record.CaseId, record.CurrentRevision);
+        }, ct).ConfigureAwait(false);
     }
-
-    private Task RunReanalysisAsync(ClaimedJob job, CancellationToken ct) =>
-        ReadCasePayload<ReanalysisJob>(job) is { CaseId: not null } reanalysis
-            ? RunCaseJobAsync(job, (deadline, beforeWrite, lastAttempt) =>
-                (lists ?? throw new InvalidOperationException("REANALYZE_CASE needs the list service"))
-                    .ReanalyzeWithLatestProfilesAsync(reanalysis.CaseId, deadline, beforeWrite, lastAttempt), ct)
-            : DeadLetterAsync(job, InvalidPayload);
 
     private Task RunPageAsync(ClaimedJob job, PageService pages, CancellationToken ct)
     {
@@ -244,13 +249,11 @@ public sealed class BatchService(IJobStore queue, CaseService? cases, CaseFilesR
             }, ct)
             : DeadLetterAsync(job, InvalidPayload);
 
-    // Both Case jobs hold back a revision with a missing stage answer until the last attempt.
-    private Task RunCaseJobAsync(ClaimedJob job, Func<CancellationToken, Func<Task>, bool, Task<CaseRecord>> analyze, CancellationToken ct) =>
-        RunGuardedAsync(job, async deadline =>
-        {
-            var record = await analyze(deadline, () => RenewLeaseBeforeWriteAsync(job, ct), job.AttemptCount >= options.MaxAttempts).ConfigureAwait(false);
-            return (record.CaseId, record.CurrentRevision);
-        }, ct);
+    private Task RunCasePagesAsync(ClaimedJob job, CasePagesService casePages, CancellationToken ct) =>
+        ReadCasePayload<CasePagesJob>(job) is { CaseId: not null, PageIds: not null } pinning
+            ? RunGuardedAsync(job, async deadline =>
+                await casePages.RunAsync(pinning, () => RenewLeaseBeforeWriteAsync(job, ct), job.AttemptCount >= options.MaxAttempts, deadline).ConfigureAwait(false), ct)
+            : DeadLetterAsync(job, InvalidPayload);
 
     private async Task RunGuardedAsync(ClaimedJob job, Func<CancellationToken, Task<(string? CaseId, int? Revision)>> work, CancellationToken ct)
     {
@@ -290,12 +293,12 @@ public sealed class BatchService(IJobStore queue, CaseService? cases, CaseFilesR
             if (!await queue.DeferAsync(job.JobId, job.LeaseOwner, InputSuperseded, clock.GetUtcNow() + ExponentialBackoff(job.AttemptCount), CancellationToken.None).ConfigureAwait(false))
                 Warn?.Invoke($"Job {job.JobId}: deferral not recorded, its lease had passed to another worker");
         }
-        catch (SearchPagesPendingException)
+        catch (PagesPendingException e)
         {
-            // A search's pages are still being fetched by their own jobs: looked at again after the retry delay, the attempt
-            // given back, so waiting never spends the budget or dead-letters.
-            AmlTelemetry.JobAttempts.Add(1, new("outcome", "DEFERRED"), new("error_code", SearchPagesPending));
-            if (!await queue.DeferAsync(job.JobId, job.LeaseOwner, SearchPagesPending, clock.GetUtcNow() + options.RetryDelay, CancellationToken.None).ConfigureAwait(false))
+            // A search's or a Case's pages are still being fetched by their own jobs: looked at again after the retry delay,
+            // the attempt given back, so waiting never spends the budget or dead-letters.
+            AmlTelemetry.JobAttempts.Add(1, new("outcome", "DEFERRED"), new("error_code", e.Message));
+            if (!await queue.DeferAsync(job.JobId, job.LeaseOwner, e.Message, clock.GetUtcNow() + options.RetryDelay, CancellationToken.None).ConfigureAwait(false))
                 Warn?.Invoke($"Job {job.JobId}: deferral not recorded, its lease had passed to another worker");
         }
         catch (PageFetchRetryException e)
@@ -307,6 +310,11 @@ public sealed class BatchService(IJobStore queue, CaseService? cases, CaseFilesR
         {
             // The platform or the search provider refused the request itself, which the same request meets again. Not retried.
             await DeadLetterAsync(job, ExceptionCode(e)).ConfigureAwait(false);
+        }
+        catch (Core.Pages.WebSearchProviderFaultException)
+        {
+            // The search provider refused this host, not the query: every attempt meets it until an operator fixes its settings.
+            await DeadLetterAsync(job, SearchProviderFault).ConfigureAwait(false);
         }
 #pragma warning disable CA1031 // failure isolation: one item's error must not stop the batch
         catch (Exception e)

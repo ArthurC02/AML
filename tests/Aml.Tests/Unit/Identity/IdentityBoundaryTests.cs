@@ -223,6 +223,19 @@ public class IdentityBoundaryTests
             StatedAgeCheck.Check(Subject(D(1980)), Profile(), news with { PublishedOn = null })?.Note);
     }
 
+    // A customer born in the report's own year (2026, year only) is 0 at the report date: the note still gives that range
+    // (identity-adjudication.md#age-stated-in-a-source). No item states no age.
+    [Fact]
+    public void A_partial_dob_in_the_report_year_gives_the_age_range_0_and_no_item_no_age()
+    {
+        var news = new NewsItem("1", "DOC1", "標題", "某報", D(2026, 3, 1), "張文華（45歲）涉嫌詐欺。");
+
+        var age = StatedAgeCheck.Check(Subject(D(2026)), Profile(), news);
+
+        Assert.Equal((ReasonCodes.AgeNotComparable, "報導年齡 45 歲；缺少完整出生日期或報導日期，依報導日期 2026-03-01 可能為 0 歲，不比較"), (age?.Detail, age?.Note));
+        Assert.Null(StatedAgeCheck.Check(Subject(), Profile(), (NewsItem?)null));
+    }
+
     // Every age a partial DOB allows at a partial time point; the youngest is the oldest less one unless the birthday has surely come.
     [Theory]
     [InlineData(1980, null, null, 2026, 3, 1, "45～46 歲")]

@@ -84,16 +84,41 @@ public sealed class ListSearchCaseTests : ServiceTestBase
         var c = await CreateWithSearchAsync(Case("張文華"), "s-pinned");
         Assert.Equal(["DJ:731"], (await LatestAsync(c.CaseId)).Result.Hits.Select(h => h.Profile.ProfileKey));
 
-        // A namesake enters the list and the found Profile changes: only the change reaches the Case.
-        await ImportAsync(("732", Profile("732", ["張文華"], [])), ("731", Profile("731", ["張文華"], [], dob: "1980/5")));
-        var after = await _listService.ReanalyzeWithLatestProfilesAsync(c.CaseId, ct);
+        // A namesake enters the list; the stored files are sent again without searchList: the pinned search stands.
+        await ImportAsync(("732", Profile("732", ["張文華"], [])));
+        var stored = (await _cases.LatestInputAsync(c.CaseId, ct))!;
+        var after = (await _caseService.ReanalyzeAsync(c.CaseId, TxtCaseReader.ReadFiles(stored), ct, stored))!;
 
         Assert.Equal(2, after.CurrentRevision);
         var a = await LatestAsync(c.CaseId);
         Assert.Equal(["DJ:731"], a.Result.Hits.Select(h => h.Profile.ProfileKey));
         Assert.Equal(["DJ:731"], a.Result.Retrieved!.Select(r => r.ProfileKey));
-        Assert.Contains("1980/5\n", (await _cases.LatestInputAsync(c.CaseId, ct))![FileName("731")], StringComparison.Ordinal);
         Assert.Equal(["DJ:731"], (await _listService.CaseCandidatesAsync(c.CaseId, CandidateSource.ListSearch, 10, ct))!.Select(r => r.ProfileKey));
+    }
+
+    // The bank raises a new Case for every event (decisions.md#application-persistence-and-batch): a changed Profile writes
+    // no revision and queues no job for the Cases that used it, and the next Case searching the list reads the new version.
+    [Fact]
+    public async Task A_changed_profile_leaves_existing_cases_alone_and_a_new_case_reads_its_new_version()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await ImportAsync(("733", Profile("733", ["張文華"], [])));
+        var old = await CreateWithSearchAsync(Case("張文華"), "s-old");
+        var before = (await _cases.LatestInputAsync(old.CaseId, ct))!;
+
+        var changed = Profile("733", ["張文華"], [], dob: "1980/5");
+        var report = await _listService.ImportAsync(new Dictionary<string, string> { [FileName("733")] = changed }, ct);
+
+        Assert.Equal((2, true), (Assert.Single(report.Profiles).Version, report.Profiles[0].Changed));
+        Assert.Equal(1, (await _cases.GetAsync(old.CaseId, ct))!.CurrentRevision);
+        Assert.Equal(before, (await _cases.LatestInputAsync(old.CaseId, ct))!);
+        await using (var conn = await _db.OpenAsync(ct))
+            Assert.Equal(0, await Dapper.SqlMapper.ExecuteScalarAsync<long>(conn, "SELECT COUNT(*) FROM job"));
+
+        var fresh = await CreateWithSearchAsync(Case("張文華"), "s-new");
+        Assert.Equal(changed, (await _cases.LatestInputAsync(fresh.CaseId, ct))![FileName("733")]);
+        var use = Assert.Single((await _cases.GetAnalysisAsync(fresh.CaseId, 1, ct))!.Lineage!.Profiles);
+        Assert.Equal(("733", AnalysisLineage.ListDatabase, (int?)2), (use.ProfileId, use.Origin, use.ListVersion));
     }
 
     [Fact]
@@ -140,9 +165,29 @@ public sealed class ListSearchCaseTests : ServiceTestBase
         Assert.Equal(differ, hit.Identity.Evidence[EvidenceGroup.EntityIdentifier].Note);
         // The reader sees it: the conclusion names the rule and the difference, the summary view the identifier as decisive.
         var explained = Assert.Single(a.Explanation!.Hits);
-        Assert.StartsWith($"身分判斷：是同一實體（MATCH），名單與受檢對象的登記號碼及登記國相同，號碼符合該國格式（台灣為統一編號檢查碼），雙方沒有同一登記處的其他號碼（{differ}）；對外結果：命中（HIT）", explained.Summary.Conclusion, StringComparison.Ordinal);
+        Assert.StartsWith($"身分判斷：是同一實體（MATCH），名單與受檢對象的登記號碼及登記國相同，號碼符合該國格式（台灣為統一編號檢查碼），雙方沒有同一登記處的其他號碼（{differ}）；對外結果：符合（HIT）", explained.Summary.Conclusion, StringComparison.Ordinal);
         Assert.Equal([new EvidenceLine(EvidenceGroup.EntityIdentifier, ComparisonStatus.Exact, Strength.Unique, null)], CaseViews.Hit(c.CaseId, a.Revision, explained).DecisiveEvidence);
         Assert.Equal((ScreeningAssessment.Hit, CaseStatus.InReview), (a.CaseResult, (await _cases.GetAsync(c.CaseId, TestContext.Current.CancellationToken))!.Status));
+    }
+
+    [Fact]
+    public async Task A_legal_person_finds_list_organisations_without_a_number_by_name_and_each_is_review_on_its_name_alone()
+    {
+        // No number on any Profile (identity-adjudication.md#organisation-name-comparison): the same full name is found by the
+        // exact tier, a branch under another legal form by the stem route; another firm and a Person record with the same
+        // stem are no candidates.
+        await ImportAsync(("801", EntityProfile("801", "鼎盛資產管理股份有限公司", null)), ("802", EntityProfile("802", "鼎盛資產管理有限公司台中分公司", null)),
+            ("803", EntityProfile("803", "宏遠投資股份有限公司", null)), ("804", Profile("804", ["鼎盛資產管理有限公司"], [])));
+        var c = await CreateWithSearchAsync(Case("鼎盛資產管理股份有限公司", "Dingsheng Asset Management Co., Ltd.", taxId: "53917462"), "s-org-name");
+
+        var a = await LatestAsync(c.CaseId);
+        Assert.Equal([("DJ:801", ProfileIndex.ExactAlias), ("DJ:802", ProfileIndex.OrganisationStem)], a.Result.Retrieved!.Select(r => (r.ProfileKey, r.Route)));
+        // A name alone concludes nothing: REVIEW, ENTITY_NAME_AGREEMENT on row 5, the organisation name comparison in the NAME evidence.
+        Assert.Equal(
+            [("DJ:801", IdentityDecision.Review, (int?)Stage3Rows.PartialSupport, ReasonCodes.EntityNameAgreement, ComparisonStatus.Exact, EvidenceDetails.OrgNameFull),
+             ("DJ:802", IdentityDecision.Review, Stage3Rows.PartialSupport, ReasonCodes.EntityNameAgreement, ComparisonStatus.Partial, EvidenceDetails.OrgNameStem)],
+            a.Result.Hits.Select(h => (h.Profile.ProfileKey, h.Identity.Decision, h.Identity.Stage3Row, string.Join(",", h.Identity.ReasonCodes),
+                h.Identity.Evidence[EvidenceGroup.Name].Status, h.Identity.Evidence[EvidenceGroup.Name].Detail)));
     }
 
     // ---- one list version per search (a hooked store imports between the reads) ----
@@ -154,16 +199,8 @@ public sealed class ListSearchCaseTests : ServiceTestBase
         public Func<int, Task>? BeforeVersion { get; set; }
         private int _versionReads;
 
-        public Task<(Aml.Core.Ports.ListProfileRecord Current, bool Changed, IReadOnlyList<string> QueuedJobIds)> CaptureAsync(string profileId, string contentHash, string sourceText,
-            DateTimeOffset now, Func<int, IReadOnlyList<Aml.Core.Ports.NewJob>> jobsFor, CancellationToken ct) => inner.CaptureAsync(profileId, contentHash, sourceText, now, jobsFor, ct);
-
-        public Func<Task>? BeforeGet { get; set; }
-
-        public async Task<Aml.Core.Ports.ListProfileRecord?> GetAsync(string profileId, CancellationToken ct)
-        {
-            if (BeforeGet is { } hook) await hook();
-            return await inner.GetAsync(profileId, ct);
-        }
+        public Task<(Aml.Core.Ports.ListProfileRecord Current, bool Changed)> CaptureAsync(string profileId, string contentHash, string sourceText,
+            DateTimeOffset now, CancellationToken ct) => inner.CaptureAsync(profileId, contentHash, sourceText, now, ct);
 
         public async Task<IReadOnlyList<Aml.Core.Ports.ListProfileRecord>> LatestAsync(CancellationToken ct)
         {
@@ -186,7 +223,7 @@ public sealed class ListSearchCaseTests : ServiceTestBase
     private (HookedListStore Store, ListService Service) Hooked()
     {
         var store = new HookedListStore(_lists);
-        return (store, new ListService(store, _cases, _caseService, TxtCaseReader.ParseProfile, CaseInputException.IsUnreadable, TxtCaseReader.ReadFiles, TimeProvider.System, TxtCaseReader.ProfileExportText));
+        return (store, new ListService(store, _cases, TxtCaseReader.ParseProfile, CaseInputException.IsUnreadable, TxtCaseReader.ReadFiles, TimeProvider.System, TxtCaseReader.ProfileExportText));
     }
 
     /// <summary>The snapshot's version is the store's, and every candidate and pinned text is that version's.</summary>
@@ -213,21 +250,6 @@ public sealed class ListSearchCaseTests : ServiceTestBase
         var added = await service.SearchFilesAsync(TxtCaseReader.ReadFiles(Case("張文華", nationalId: NationalId)).Subject, [], ct);
         await AssertOneVersionAsync(added);
         Assert.Empty(ListSearch.Read(added[ListSearch.FileName]).Candidates);
-    }
-
-    [Fact]
-    public async Task A_profile_changed_after_its_version_was_searched_is_pinned_with_that_versions_text()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var searched = Profile("775", ["張文華"], [], NationalId);
-        await ImportAsync(("775", searched));
-        var version = await _lists.VersionAsync(ct);
-        var (store, service) = Hooked();
-        // Once the index of that version is in hand, any further read of the Profile sees a later text.
-        store.BeforeGet = () => ImportAsync(("775", Profile("775", ["張文華"], [], NationalId, dob: "1950/1/1")));
-
-        var added = await service.SearchFilesAsync(TxtCaseReader.ReadFiles(Case("張文華", nationalId: NationalId)).Subject, [], ct);
-        Assert.Equal((version, searched), (ListSearch.Read(added[ListSearch.FileName]).ListVersion, added[FileName("775")]));
     }
 
     [Fact]

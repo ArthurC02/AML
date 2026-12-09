@@ -449,7 +449,8 @@ public sealed class PlatformApiTests
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/health", ct)).StatusCode);
         var openApi = JsonNode.Parse(await client.GetStringAsync("/openapi/v1.json", ct))!;
         var operations = openApi["paths"]!.AsObject().SelectMany(p => p.Value!.AsObject().Select(o => (Route: $"{o.Key} {p.Key}", Op: o.Value!))).ToList();
-        Assert.Equal([("post /v1/readings", "readText", "Readings"), ("post /v1/documents", "readUrl", "Documents"), ("get /v1/documents/{pageid}", "getDocument", "Documents")],
+        Assert.Equal([("post /v1/readings", "readText", "Readings"), ("post /v1/documents", "readUrls", "Documents"), ("post /v1/documents/lookup", "getDocuments", "Documents"),
+            ("get /v1/documents/{pageid}", "getDocument", "Documents"), ("delete /v1/documents/{pageid}", "releaseDocument", "Documents"), ("post /v1/searches", "searchWeb", "Searches")],
             operations.Select(o => (o.Route.ToLowerInvariant(), (string?)o.Op["operationId"], (string?)o.Op["tags"]!.AsArray().Single())));
         Assert.All(operations, o => Assert.False(string.IsNullOrEmpty((string?)o.Op["description"])));
 

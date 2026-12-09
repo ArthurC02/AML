@@ -2,10 +2,6 @@ using Aml.Core.Shared;
 
 namespace Aml.Core.Normalization;
 
-/// <summary>How two sets of organisation names compared (<see cref="OrganisationNames.Compare"/>): FULL (some pair of keys is
-/// equal), STEM (no key pair equal, some pair of stems equal), DIFFERENT (neither).</summary>
-public enum OrganisationNameAgreement { Full, Stem, Different }
-
 /// <summary>The words and numbers of the organisation name comparison (identity-adjudication.md#organisation-name-comparison);
 /// the rules that use them are <see cref="OrganisationNames"/>.</summary>
 public static class OrganisationNameWords
@@ -36,7 +32,9 @@ public static class OrganisationNameWords
     /// <summary>The shortest stem that can agree.</summary>
     public const int MinStem = 2;
 
-    /// <summary>A stem agreement shorter than this is a short one (ORG_NAME_STEM_SHORT, identity-adjudication.md#a-firm-named-on-a-received-page).</summary>
+    /// <summary>A stem agreement shorter than this is a short one (SHORT_STEM, ORG_NAME_STEM_SHORT: review priority LOW, and
+    /// never a key of the list search's stem route), since a short stem is often another firm's
+    /// (identity-adjudication.md#organisation-name-comparison).</summary>
     public const int ShortStemBelow = 4;
 }
 
@@ -96,14 +94,27 @@ public static class OrganisationNames
     private static string WithoutLegalForm(string key) =>
         Forms.FirstOrDefault(f => key.EndsWith(f, StringComparison.Ordinal)) is { } form && key.Length > form.Length ? key[..^form.Length] : key;
 
-    /// <summary>FULL when some pair of keys of the names as written is equal; else STEM, with the longest agreeing stem's
-    /// length, when some pair of stems is equal and at least <see cref="OrganisationNameWords.MinStem"/> long; else DIFFERENT.</summary>
-    public static (OrganisationNameAgreement Agreement, int? StemLength) Compare(IEnumerable<string> subject, IEnumerable<string> firm)
+    /// <summary>
+    /// The one place the levels are decided: SUBJECT_UNNAMED or PROFILE_UNNAMED when a side has no name with a key (blank or
+    /// masked: never an agreement); CROSS_SCRIPT when no name of one side shares a script with a name of the other (Chinese
+    /// characters or not, <see cref="CjkText.HasCjk"/>: a translated name is not compared); FULL when some pair of keys of
+    /// the names as written is equal; else STEM, or SHORT_STEM
+    /// under <see cref="OrganisationNameWords.ShortStemBelow"/> characters, with the longest agreeing stem's length, when some
+    /// pair of stems is equal and at least <see cref="OrganisationNameWords.MinStem"/> long; else DIFFERENT. The forms are
+    /// the first agreeing pair in source order (for a stem, of the longest stem).
+    /// </summary>
+    public static OrganisationNameComparison Compare(IEnumerable<string> subject, IEnumerable<string> profile)
     {
-        var (sn, fn) = (subject.Where(n => Key(n) is not null).ToList(), firm.Where(n => Key(n) is not null).ToList());
-        if (sn.Select(Key).Intersect(fn.Select(Key), StringComparer.Ordinal).Any()) return (OrganisationNameAgreement.Full, null);
-        var stems = sn.Select(Stem).OfType<string>().Intersect(fn.Select(Stem).OfType<string>(), StringComparer.Ordinal)
-            .Where(x => x.Length >= OrganisationNameWords.MinStem).ToList();
-        return stems.Count == 0 ? (OrganisationNameAgreement.Different, null) : (OrganisationNameAgreement.Stem, stems.Max(x => x.Length));
+        var (sn, pn) = (subject.Where(n => Key(n) is not null).ToList(), profile.Where(n => Key(n) is not null).ToList());
+        if (sn.Count == 0) return new(OrganisationNameLevel.SubjectUnnamed);
+        if (pn.Count == 0) return new(OrganisationNameLevel.ProfileUnnamed);
+        var pairs = sn.SelectMany(_ => pn, (s, p) => (s, p)).Where(x => CjkText.HasCjk(x.s) == CjkText.HasCjk(x.p)).ToList();
+        if (pairs.Count == 0) return new(OrganisationNameLevel.CrossScript);
+        if (pairs.FirstOrDefault(x => Key(x.s) == Key(x.p)) is { s: not null } full) return new(OrganisationNameLevel.Full, null, full.s, full.p);
+        var stems = pairs.Select(x => (x.s, x.p, Stem: Stem(x.s))).Where(x => x.Stem is { Length: >= OrganisationNameWords.MinStem } && x.Stem == Stem(x.p)).ToList();
+        if (stems.Count == 0) return new(OrganisationNameLevel.Different);
+        var best = stems.MaxBy(x => x.Stem!.Length);
+        var length = best.Stem!.Length;
+        return new(length < OrganisationNameWords.ShortStemBelow ? OrganisationNameLevel.ShortStem : OrganisationNameLevel.Stem, length, best.s, best.p);
     }
 }

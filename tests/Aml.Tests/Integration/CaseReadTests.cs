@@ -32,11 +32,10 @@ public sealed class CaseReadTests : ServiceTestBase
         Assert.Null(await _caseService.GetRevisionsAsync("no-such-case", ct));
     }
 
-    [Theory]
-    [InlineData(CandidateSource.CaseTable)]
-    [InlineData(CandidateSource.LatestInputProfileFiles)]
-    public async Task A_case_candidate_list_cut_by_top_is_marked_truncated(CandidateSource source)
+    [Fact]
+    public async Task A_case_candidate_list_cut_by_top_is_marked_truncated()
     {
+        const CandidateSource source = CandidateSource.CaseTable;
         var ct = TestContext.Current.CancellationToken;
         var files = GoldenCaseFiles.Read("GC-01");
         var created = await _caseService.CreateAsync("s", "e", TxtCaseReader.ReadFiles(files), ct, files);

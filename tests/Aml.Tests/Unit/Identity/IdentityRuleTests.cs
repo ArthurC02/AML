@@ -610,6 +610,16 @@ public class IdentityRuleTests
     [InlineData("Sole Trader", true, false)]
     [InlineData("Non-resident Company", true, true)]
     [InlineData("非居民法人", true, true)]
+    // non last, with no resident after it, is an unknown word; resident excuses non only, not a word before it.
+    [InlineData("Individual Non", true, false)]
+    [InlineData("Company Non", true, false)]
+    [InlineData("Trust Resident Individual", true, false)]
+    [InlineData("Trust Resident Company", true, false)]
+    // A legal-person word covers itself only: an unknown word after it still makes the type none.
+    [InlineData("Company Trust", true, false)]
+    // Allowed words alone, with no legal-person word, make no legal person (nor a natural one).
+    [InlineData("Foreign Customer", true, false)]
+    [InlineData("外國客戶", true, false)]
     public void Party_type_decides_between_person_and_entity(string? partyType, bool entity, bool legalPerson)
     {
         var s = Subject("張文華") with { PartyType = partyType };

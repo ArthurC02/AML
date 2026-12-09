@@ -11,6 +11,31 @@ public enum ReviewPriority { High, Normal, Low }
 public sealed record PairAssessment(ScreeningAssessment Result, ReviewPriority? Priority, IReadOnlyList<string> ReasonCodes);
 
 /// <summary>
+/// The one wording of a pair or Case result for a person (pipeline-api-and-batch.md#result-labels): the system's result,
+/// not a disposition. Every sentence, view and workbook cell that words a result reads it here. Exactly three labels,
+/// the user's words (2026-12-09); NO_HIT and NOT_APPLICABLE share 不符合, the code beside it tells them apart.
+/// </summary>
+public static class ResultLabels
+{
+    public const string Match = "符合";
+    public const string NoMatch = "不符合";
+    public const string Review = "待審核";
+
+    /// <summary>The order results are counted in, highest first, each label once.</summary>
+    public static readonly IReadOnlyList<string> InOrder = [Match, Review, NoMatch];
+
+    // No discard arm: a new enum value fails the build (CS8509); a value outside the enum throws SwitchExpressionException.
+#pragma warning disable CS8524
+    public static string Of(ScreeningAssessment result) => result switch
+    {
+        ScreeningAssessment.Hit => Match,
+        ScreeningAssessment.NoHit or ScreeningAssessment.NotApplicable => NoMatch,
+        ScreeningAssessment.Review or ScreeningAssessment.NotEvaluated => Review,
+    };
+#pragma warning restore CS8524
+}
+
+/// <summary>
 /// Canonical combination matrix (pipeline-api-and-batch.md#combination-matrix, docs/decisions.md#identity-and-identification), the same for every list type: an identity NO_MATCH gives
 /// NO_HIT on a Sanction, PEP or RCA condition as on any other (no blanket human review, the user's decision of 2026-11-27).
 /// </summary>

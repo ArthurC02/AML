@@ -21,7 +21,8 @@ public sealed class StageReadingsPortTests : ServiceTestBase
     // Only ends a hang: the order of events is set by the test's gates. Long, as the warm-up is a task on the thread pool,
     // which a loaded machine can leave unstarted for seconds.
     private static readonly TimeSpan Bound = TimeSpan.FromMinutes(1);
-    private static readonly DateOnly AsOf = DateOnly.FromDateTime(T0.UtcDateTime);
+    // The analysis date the services give at T0 (2026-11-04T00:00Z): the bank's local date, 08:00 in Taipei.
+    private static readonly DateOnly AsOf = new(2026, 11, 4);
 
     // GC-02: one Profile with attached news and an ADVERSE_MEDIA condition.
     private static CaseInput Input() => TxtCaseReader.ReadFiles(GoldenCaseFiles.Read("GC-02"));

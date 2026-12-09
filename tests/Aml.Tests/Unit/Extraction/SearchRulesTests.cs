@@ -40,6 +40,12 @@ public class SearchRulesTests
     [InlineData("-", false, new string[0])]
     [InlineData("A123456789", false, new string[0])]
     [InlineData("王○明|王大明", false, new[] { "\"王大明\" " + Offences + "|SENT", "\"王大明\" " + Procedure + "|SENT" })]
+    // A name mixing Latin and CJK letters is not Latin script: it is written, so it gives its Traditional form.
+    // The U+0250 (ɐ) row pins the code's boundary of "Latin" (every letter below U+0250, SearchQueries.IsLatin), not a
+    // documented rule: IPA Extensions are Latin script in Unicode, so a change to the Unicode script property would rightly
+    // move it. Today such a name is written, comes first and does not count among the two romanisations.
+    [InlineData("Wang 小龙", false, new[] { "\"Wang 小龙\" " + Offences + "|SENT", "\"Wang 小龙\" " + Procedure + "|SENT", "\"Wang 小龍\" " + Offences + "|SENT", "\"Wang 小龍\" " + Procedure + "|SENT" })]
+    [InlineData("Wang Da|Wang Dɐ|Lee Ming", false, new[] { "\"Wang Dɐ\" " + Offences + "|SENT", "\"Wang Dɐ\" " + Procedure + "|SENT", "\"Wang Da\" " + Offences + "|SENT", "\"Wang Da\" " + Procedure + "|SENT", "\"Lee Ming\" " + Offences + "|SENT", "\"Lee Ming\" " + Procedure + "|SENT" })]
     public void Queries_come_from_the_name_forms_alone_each_with_one_keyword_list(string names, bool legalPerson, string[] expected) =>
         Assert.Equal(expected, Built(names, legalPerson));
 
@@ -104,6 +110,9 @@ public class SearchRulesTests
     [InlineData("Wang filetype:pdf", "Wang filetype:pdf", "FORM_REFUSED")]
     [InlineData("Wang (Lee)", "Wang (Lee)", "FORM_REFUSED")]
     [InlineData("王（大明）", "王(大明)", "FORM_REFUSED")]
+    // Two letters are enough; a minus standing alone between words is no operator (an exclusion needs it attached to a term).
+    [InlineData("王明", "王明", "SENT")]
+    [InlineData("Wang - Lee", "Wang - Lee", "SENT")]
     public void A_form_holding_a_search_operator_is_refused(string name, string form, string outcome) =>
         Assert.Equal(Both(form, outcome), Built(name, false));
 
@@ -253,6 +262,7 @@ public class SearchRulesTests
     [InlineData(".10.0.0.1", null)]
     [InlineData("[::1]", null)]
     [InlineData("::1", null)]
+    [InlineData("10。0。0。1", null)] // ideographic full stops: an IP literal once mapped to ASCII
     // Characters and lengths a host name cannot have (IDN with STD3 rules).
     [InlineData("a?b.example.com", null)]
     [InlineData("a#b.example.com", null)]
@@ -284,26 +294,57 @@ public class SearchRulesTests
     public void An_ip_literal_host_is_never_allowed(string url, string entry) =>
         Assert.False(SearchFilter.Allowed(url, [entry]));
 
-    [Fact]
-    public void Settings_at_their_valid_bounds_start()
+    // The one test for a result's URL and a found page's final URL: a host on the list, or under a leading-dot entry, is
+    // allowed; any other is not, and neither is a URL breaking a page-URL rule, whatever its host.
+    [Theory]
+    [InlineData("https://news.example.com/a", true)]
+    [InlineData("https://x.judicial.gov.tw/a", true)]
+    [InlineData("https://other.example.com/a", false)]
+    [InlineData("ftp://news.example.com/a", false)]
+    [InlineData("https://news.example.com:8443/a", false)]
+    [InlineData("/a/b", false)]
+    public void A_url_is_allowed_only_on_a_listed_host_and_within_the_page_url_rules(string url, bool allowed) =>
+        Assert.Equal(allowed, SearchFilter.Allowed(url, ["news.example.com", ".judicial.gov.tw"]));
+
+    // The page wait: 0 to half of Batch:Timeout (2 min here: 60 s).
+    [Theory]
+    [InlineData(0)]
+    [InlineData(60)]
+    public void Settings_at_their_valid_bounds_start(double pageWaitSeconds)
     {
-        new SearchOptions { MaxQueries = 0, AllowedHosts = [] }.Validate();
+        new SearchOptions { MaxQueries = 0, AllowedHosts = [], PageWait = TimeSpan.FromSeconds(pageWaitSeconds) }.Validate(TimeSpan.FromMinutes(2));
         Assert.Empty(new SearchOptions { MaxQueries = 0, AllowedHosts = [] }.Entries());
     }
 
+    // The page wait above half of Batch:Timeout (61 s of 2 min), or above 300 s (301 s of 20 min), or not whole seconds (1.5 s)
+    // stops the start; 300 s of 20 min does not. With a wait, more queries than one wait's pages hold (51 × 10 results > 500,
+    // IReceivedPages.MaxWaitedPageIds) stops it; 50 does not, nor 51 with no wait.
     [Theory]
-    [InlineData(-1, 10, 60, "x.example.com")]
-    [InlineData(4, 0, 60, "x.example.com")]
-    [InlineData(4, 10, 0, "x.example.com")]
-    [InlineData(4, 10, 60, "x.example.com/a")]
-    public void Settings_that_cannot_work_stop_the_start(int maxQueries, double seconds, double waitMinutes, string host) =>
-        Assert.Throws<InvalidOperationException>(() => new SearchOptions
+    [InlineData(-1, 60, "x.example.com", 30, 2, true)]
+    [InlineData(4, 0, "x.example.com", 30, 2, true)]
+    [InlineData(4, 60, "x.example.com/a", 30, 2, true)]
+    [InlineData(4, 60, "x.example.com", -1, 2, true)]
+    [InlineData(4, 60, "x.example.com", 61, 2, true)]
+    [InlineData(4, 60, "x.example.com", 301, 20, true)]
+    [InlineData(4, 60, "x.example.com", 300, 20, false)]
+    [InlineData(4, 60, "x.example.com", 1.5, 2, true)]
+    [InlineData(51, 60, "x.example.com", 30, 2, true)]
+    [InlineData(50, 60, "x.example.com", 30, 2, false)]
+    [InlineData(51, 60, "x.example.com", 0, 2, false)]
+    public void Settings_that_cannot_work_stop_the_start(int maxQueries, double waitMinutes, string host, double pageWaitSeconds, double batchMinutes, bool stops)
+    {
+        var options = new SearchOptions
         {
             MaxQueries = maxQueries,
-            Timeout = TimeSpan.FromSeconds(seconds),
             MaxWait = TimeSpan.FromMinutes(waitMinutes),
             AllowedHosts = [host],
-        }.Validate());
+            PageWait = TimeSpan.FromSeconds(pageWaitSeconds),
+        };
+
+        var e = Record.Exception(() => options.Validate(TimeSpan.FromMinutes(batchMinutes)));
+
+        Assert.Equal(stops, e is InvalidOperationException);
+    }
 
     // The found-page gate, page status × final URL × judgment × wait: only a page read, on an allowed host after its
     // redirects, and not judged NOT_NEGATIVE is pinned; a missing judgment (no judge, UNANSWERED) is read further. A PENDING

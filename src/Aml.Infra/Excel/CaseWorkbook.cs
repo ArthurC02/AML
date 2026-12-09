@@ -1,4 +1,5 @@
 using System.Globalization;
+using Aml.Core.Assessment;
 using Aml.Core.Cases;
 using Aml.Core.CaseState;
 using Aml.Core.Codes;
@@ -24,9 +25,14 @@ public static partial class CaseWorkbook
     /// <summary>The 證據分數 sheet's 問題 value of an identity row (catalogued, kind SCORE_SUBJECT).</summary>
     public const string IdentityRows = "IDENTITY";
 
+    // pipeline-api-and-batch.md#result-labels
+    private static readonly string ResultMeaning = $"{ResultLabels.Match}、{ResultLabels.NoMatch}或{ResultLabels.Review}：系統的結果，由人員確認，不是處置；"
+        + $"身分不符或沒有候選名單（NO_HIT）與名單條件不成立（NOT_APPLICABLE）都是「{ResultLabels.NoMatch}」，由結果代碼區分";
+
     private sealed record Column(string Header, string Field, string Meaning, bool Identifying = false);
 
-    private sealed record Table(string Name, IReadOnlyList<Column> Columns, IEnumerable<IReadOnlyList<object?>> Rows);
+    /// <summary>Codes: the codes its worded cells carry (a result as 符合（HIT）), for the 代碼 sheet, since a worded cell is not a code.</summary>
+    private sealed record Table(string Name, IReadOnlyList<Column> Columns, IEnumerable<IReadOnlyList<object?>> Rows, IEnumerable<string>? Codes = null);
 
     public static void Write(Stream output, CaseRecord c, AnalysisRecord revision, bool withIdentifierValues) =>
         Xlsx.Write(output, Sheets(c, revision, withIdentifierValues), revision.CreatedAt);
@@ -36,7 +42,8 @@ public static partial class CaseWorkbook
         var hits = r.Explanation?.Hits ?? [];
         var tables = new[] { Hits(hits), Comparison(hits), Evidence(hits), Score(hits), Sources(hits), NewsPeople(hits), NewsEvents(hits), ModelEntities(hits), ModelEvents(hits), Changes(r.Explanation?.ChangesFromPreviousRevision) }
             .Select(t => Shown(t, withIdentifierValues)).ToList();
-        var codes = Codes(tables);
+        // 說明 is written after 代碼 and names the Case result's code.
+        var codes = Codes(tables.Append(new Table("", [], [], [Code(r.CaseResult)])));
         var about = About(c, r, withIdentifierValues, tables.Append(codes));
         return [.. new[] { about }.Concat(tables).Append(codes).Select(t => new Sheet(t.Name, [.. t.Columns.Select(col => col.Header)], [.. t.Rows]))];
     }
@@ -46,7 +53,7 @@ public static partial class CaseWorkbook
     {
         if (withIdentifierValues) return t;
         var keep = t.Columns.Select((col, i) => (col, i)).Where(x => !x.col.Identifying).Select(x => x.i).ToList();
-        return new(t.Name, [.. keep.Select(i => t.Columns[i])], t.Rows.Select(row => (IReadOnlyList<object?>)[.. keep.Select(i => row[i])]));
+        return t with { Columns = [.. keep.Select(i => t.Columns[i])], Rows = t.Rows.Select(row => (IReadOnlyList<object?>)[.. keep.Select(i => row[i])]) };
     }
 
     private static Table Hits(IReadOnlyList<HitExplanation> hits) => new("命中",
@@ -65,7 +72,8 @@ public static partial class CaseWorkbook
         new("第三階段列號", "stage3Row", "第三階段決策表列號（1～6）"),
         new("硬衝突", "hardConflict", "第一階段硬衝突代碼"),
         new("身分理由碼", "reasonCodes", "身分判斷的理由碼"),
-        new("對外結果", "pairResult", "此組合的對外結果"),
+        new("結果", "pairResult", ResultMeaning),
+        new("結果代碼", "pairResult", "此組合結果的代碼"),
         new("複核優先序", "reviewPriority", "複核優先序"),
         new("對外理由碼", "pairReasonCodes", "對外結果的理由碼"),
         new("第 22 條建議", "disposition.recommendation", "第 22 條建議，僅供參考"),
@@ -86,7 +94,7 @@ public static partial class CaseWorkbook
     [
         h.HitNumber, h.ScreenedSubject, h.ProfileId, h.ProfileKey, h.ProfileName, Joined(h.MatchedNames), Joined(h.SourceCategories),
         YesNo(h.IsRca), YesNo(h.AttachedNews), Joined(h.SourceConditions.Where(s => s.Status == ConditionStatus.Hit).Select(s => Code(s.Type))),
-        Code(h.IdentityDecision), h.Stage3Row, h.HardConflict, Joined(h.ReasonCodes), Code(h.PairResult), h.ReviewPriority is { } p ? Code(p) : null,
+        Code(h.IdentityDecision), h.Stage3Row, h.HardConflict, Joined(h.ReasonCodes), ResultLabels.Of(h.PairResult), Code(h.PairResult), h.ReviewPriority is { } p ? Code(p) : null,
         Joined(h.PairReasonCodes), h.Disposition.Recommendation is { } d ? Code(d) : null, Joined(h.Disposition.ReasonCodes), Joined(h.Disposition.PendingChecks),
         Joined(h.DataQualityFindings), Joined(h.UnknownFields), Joined(h.WouldChangeIf.Select(w => w.Text)),
         h.Summary.InternalData, h.Summary.ExternalData, h.Summary.AgreementsAndDifferences, h.Summary.KeyEvidenceOrGaps, h.Summary.Conclusion,
@@ -161,15 +169,21 @@ public static partial class CaseWorkbook
         new("變更種類", "changesFromPreviousRevision[].kind", "與前一個生效 revision 相比：ADDED、REMOVED、RESULT_CHANGED、IDENTITY_CHANGED 或 REASONS_CHANGED"),
         new("名單編號", "profileId", "名單編號"),
         new("名單鍵", "profileKey", "名單鍵"),
-        new("變更前", "from", "變更前"),
-        new("變更後", "to", "變更後"),
-    ], (changes ?? []).Select(ch => (IReadOnlyList<object?>)[Code(ch.Kind), ch.ProfileId, ch.ProfileKey, ch.From, ch.To]));
+        new("變更前", "from", "變更前；結果寫成結果標示（代碼）"),
+        new("變更後", "to", "變更後；結果寫成結果標示（代碼）"),
+    ], (changes ?? []).Select(ch => (IReadOnlyList<object?>)[Code(ch.Kind), ch.ProfileId, ch.ProfileKey, Changed(ch, ch.From), Changed(ch, ch.To)]),
+        (changes ?? []).SelectMany(ch => new[] { RevisionChanges.Result(ch, ch.From), RevisionChanges.Result(ch, ch.To) }).OfType<ScreeningAssessment>().Select(r => Code(r)));
 
-    // Every catalogued code the other sheets show, a value joined with "；" (or "," in a change) read as several codes.
+    // A result is worded like every result (ResultLabels), its code kept in brackets; any other value as it is.
+    private static string? Changed(PairChange ch, string? value) =>
+        RevisionChanges.Result(ch, value) is { } result ? $"{ResultLabels.Of(result)}（{value}）" : value;
+
+    // Every catalogued code the other sheets show, a value joined with "；" (or "," in a change) read as several codes, and
+    // the codes a table's worded cells carry.
     private static Table Codes(IEnumerable<Table> tables)
     {
-        var used = tables.SelectMany(t => t.Rows).SelectMany(row => row).OfType<string>()
-            .SelectMany(v => v.Split(['；', ','])).Select(CodeCatalog.Find).OfType<CodeEntry>()
+        var used = tables.SelectMany(t => t.Rows.SelectMany(row => row).OfType<string>().SelectMany(v => v.Split(['；', ','])).Concat(t.Codes ?? []))
+            .Select(CodeCatalog.Find).OfType<CodeEntry>()
             .DistinctBy(e => e.Code).OrderBy(e => e.Kind, StringComparer.Ordinal).ThenBy(e => e.Code, StringComparer.Ordinal).ToList();
         return new("代碼",
         [
@@ -191,7 +205,8 @@ public static partial class CaseWorkbook
             Item("案件", "revision", r.Revision),
             Item("案件", "生效 revision", c.EffectiveRevision),
             Item("案件", "分析時間（UTC）", r.CreatedAt),
-            Item("案件", "案件結果", Code(r.CaseResult)),
+            Item("案件", "結果", ResultLabels.Of(r.CaseResult)),
+            Item("案件", "結果代碼", Code(r.CaseResult)),
             // The case conclusion speaks of the effective revision; another revision only says which one is effective.
             Item("案件", "結論", r.Revision == c.EffectiveRevision ? CaseViews.Summary(c, r).Conclusion
                 : $"此 revision 不是生效 revision；{(c.EffectiveRevision is { } e ? $"生效 revision 為 {e}" : "尚無生效 revision")}"),

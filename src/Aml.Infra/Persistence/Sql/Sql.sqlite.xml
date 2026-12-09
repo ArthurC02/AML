@@ -201,17 +201,8 @@
       ]]></sql>
     </statement>
 
-    <statement id="Case.LatestInputs" kind="Select">
-      <description>Each Case's latest stored input, for re-analysis after a source update.</description>
-      <sql><![CDATA[
-        SELECT i.case_id, i.files_json
-        FROM case_input i
-        WHERE i.revision = (SELECT MAX(x.revision) FROM case_input x WHERE x.case_id = i.case_id)
-      ]]></sql>
-    </statement>
-
     <statement id="Case.LatestInput" kind="Select">
-      <description>One Case's latest stored input, for a queued re-analysis.</description>
+      <description>One Case's latest stored input, for a search's re-analysis and the Case's candidates.</description>
       <sql><![CDATA[
         SELECT i.files_json
         FROM case_input i
@@ -270,10 +261,19 @@
     </statement>
 
     <statement id="Batch.Enqueue" kind="Insert">
-      <description>New job; a duplicate idempotency key raises a unique violation (item already queued).</description>
+      <description>New job; a duplicate idempotency key raises a unique violation (item already queued). case_id is set for a job that works on a Case from its start (PIN_CASE_PAGES), else NULL until the job completes.</description>
       <sql><![CDATA[
-        INSERT INTO job (job_id, job_type, batch_id, idempotency_key, payload, status, priority, attempt_count, next_attempt_at, created_at)
-        VALUES (@jobId, @jobType, @batchId, @idempotencyKey, @payload, 'PENDING', 0, 0, @now, @now)
+        INSERT INTO job (job_id, job_type, batch_id, idempotency_key, case_id, payload, status, priority, attempt_count, next_attempt_at, created_at)
+        VALUES (@jobId, @jobType, @batchId, @idempotencyKey, @caseId, @payload, 'PENDING', 0, 0, @now, @now)
+      ]]></sql>
+    </statement>
+
+    <statement id="Batch.GetByKey" kind="Select">
+      <description>The job queued under one idempotency key (unique index uq_job_idempotency) and its batch: a Case's PIN_CASE_PAGES job.</description>
+      <sql><![CDATA[
+        SELECT job_id, idempotency_key, status, attempt_count, case_id, analysis_revision, error_code, completed_at, created_at, batch_id
+        FROM job
+        WHERE idempotency_key = @idempotencyKey
       ]]></sql>
     </statement>
 
@@ -378,7 +378,7 @@
     <statement id="Batch.ListItems" kind="Select">
       <description>Items of one batch in the given statuses, keyset-paged by (created_at, job_id).</description>
       <sql><![CDATA[
-        SELECT job_id, idempotency_key, status, attempt_count, case_id, analysis_revision, error_code, completed_at, created_at
+        SELECT job_id, idempotency_key, status, attempt_count, case_id, analysis_revision, error_code, completed_at, created_at, batch_id
         FROM job
         WHERE batch_id = @batchId
           AND (@allStatuses OR status IN @statuses)
@@ -475,21 +475,64 @@
       ]]></sql>
     </statement>
 
-    <statement id="Extraction.GetPage" kind="Select">
-      <description>One page received by URL, with its latest fetch.</description>
+    <statement id="Extraction.GetPages" kind="Select">
+      <description>The pages received by URL of the given ids, by the primary key, each with its latest fetch.</description>
       <sql><![CDATA[
         SELECT p.page_id, p.canonical_url, p.status, p.problem, p.requested_at, p.job_id, p.batch_id, p.final_url, p.media_type,
                p.title, p.fetched_at, p.content_hash, p.main_text, p.reading_json, p.published_on, p.published_on_source
         FROM web_page p
-        WHERE p.page_id = @pageId
+        WHERE p.page_id IN @pageIds
+      ]]></sql>
+    </statement>
+
+    <statement id="Extraction.GetPageReceipts" kind="Select">
+      <description>The receipts of the pages of the given ids (never their text or reading), by the primary key, each with whether it is transient.</description>
+      <sql><![CDATA[
+        SELECT p.page_id, p.canonical_url, p.status, p.requested_at, p.problem, p.fetched_at, p.transient
+        FROM web_page p
+        WHERE p.page_id IN @pageIds
       ]]></sql>
     </statement>
 
     <statement id="Extraction.InsertPage" kind="Insert">
-      <description>A page received for the first time, queued under its fetch job.</description>
+      <description>A page received for the first time, queued under its fetch job; transient (1) when the grounding search submitted it.</description>
       <sql><![CDATA[
-        INSERT INTO web_page (page_id, canonical_url, status, requested_at, job_id, batch_id)
-        VALUES (@pageId, @canonicalUrl, 'PENDING', @now, @jobId, @batchId)
+        INSERT INTO web_page (page_id, canonical_url, status, requested_at, job_id, batch_id, transient)
+        VALUES (@pageId, @canonicalUrl, 'PENDING', @now, @jobId, @batchId, @transient)
+      ]]></sql>
+    </statement>
+
+    <statement id="Extraction.KeepPages" kind="Update">
+      <description>The pages of the given ids submitted as kept stay kept, whatever was submitted before or after them: kept wins over transient.</description>
+      <sql><![CDATA[
+        UPDATE web_page SET transient = 0 WHERE page_id IN @pageIds AND transient = 1
+      ]]></sql>
+    </statement>
+
+    <statement id="Extraction.ReleasePages" kind="Delete">
+      <description>The transient pages of the given ids removed, by the primary key; never a kept page, nor one still PENDING (its fetch job would find no page to store). Returns each removed page id.</description>
+      <sql><![CDATA[
+        DELETE FROM web_page
+        WHERE page_id IN @pageIds AND transient = 1 AND status <> 'PENDING'
+        RETURNING page_id
+      ]]></sql>
+    </statement>
+
+    <statement id="Extraction.ExpireTransientPages" kind="Delete">
+      <description>The one-day bound: every transient page requested at or before @before removed, read through the partial index ix_web_page_transient (transient pages only, 0010); never one still PENDING. Returns each removed page id.</description>
+      <sql><![CDATA[
+        DELETE FROM web_page
+        WHERE transient = 1 AND requested_at <= @before AND status <> 'PENDING'
+        RETURNING page_id
+      ]]></sql>
+    </statement>
+
+    <statement id="Extraction.DeletePageJobs" kind="Delete">
+      <description>The FETCH_PAGE jobs of a removed page (their payload holds its URL), by their idempotency key FETCH_PAGE:&lt;pageId&gt;:&lt;day&gt;; so the page submitted again the same day is queued anew.</description>
+      <sql><![CDATA[
+        DELETE FROM job
+        WHERE job_type = 'FETCH_PAGE'
+          AND idempotency_key > 'FETCH_PAGE:' || @pageId || ':' AND idempotency_key < 'FETCH_PAGE:' || @pageId || ';'
       ]]></sql>
     </statement>
 

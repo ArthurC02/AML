@@ -48,25 +48,29 @@ public sealed class PersonalDataBoundaryTests
     /// <summary>One request as sent: its method, its URL and headers unescaped, and its body.</summary>
     private sealed record Sent(string Method, string Url, IReadOnlyList<string> Headers, string Body);
 
-    /// <summary>Added to every HttpClient the host's factory builds, whatever its name: keeps each request, then passes it on.</summary>
-    private sealed class Recording(ConcurrentQueue<Sent> sent) : DelegatingHandler
+    /// <summary>Added to every HttpClient the host's factory builds, whatever its name: keeps each request, then passes it on;
+    /// given <paramref name="answered"/>, keeps it there too once its answer came.</summary>
+    private sealed class Recording(ConcurrentQueue<Sent> sent, ConcurrentQueue<Sent>? answered = null) : DelegatingHandler
     {
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var headers = request.Headers.Concat(request.Content?.Headers ?? Enumerable.Empty<KeyValuePair<string, IEnumerable<string>>>())
                 .Select(h => Uri.UnescapeDataString($"{h.Key}: {string.Join(",", h.Value)}")).ToList();
             var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken);
-            sent.Enqueue(new(request.Method.Method, Uri.UnescapeDataString(request.RequestUri!.AbsoluteUri), headers, body));
-            return await base.SendAsync(request, cancellationToken);
+            var each = new Sent(request.Method.Method, Uri.UnescapeDataString(request.RequestUri!.AbsoluteUri), headers, body);
+            sent.Enqueue(each);
+            var response = await base.SendAsync(request, cancellationToken);
+            answered?.Enqueue(each);
+            return response;
         }
     }
 
     // What may leave (system-overview.md#personal-data-boundary), as the JSON property paths of every body the bank sends:
-    // readUrl takes the URL; readText, per hit list Profile with news, its texts, names, each text's publication date and
-    // whether it is read for its digests only, per pinned page each person's page text and names, and the analysis date once
-    // (no text here carries a publication date, so publishedOn is absent). getDocument has no body.
+    // readUrls takes the URLs; getDocuments the page ids; readText, per hit list Profile with news, its texts, names, each
+    // text's publication date and whether it is read for its digests only, per pinned page each person's page text and names,
+    // and the analysis date once (no text here carries a publication date, so publishedOn is absent). getDocument has no body.
     private static readonly string[] BodyPaths =
-        ["url", "asOf", "items", "items[]", "items[].texts", "items[].texts[]", "items[].names", "items[].names[]", "items[].digestOnly"];
+        ["urls", "urls[]", "pageIds", "pageIds[]", "asOf", "items", "items[]", "items[].texts", "items[].texts[]", "items[].names", "items[].names[]", "items[].digestOnly"];
 
     // The only headers a request to the platform carries: no trace context, cookie or anything of the Case.
     private static readonly string[] Headers = ["Accept: application/json", "Content-Type: application/json; charset=utf-8"];
@@ -139,8 +143,8 @@ public sealed class PersonalDataBoundaryTests
         Assert.Null(split.Services.GetService<Core.Pages.IPageJudge>());
         Assert.Empty(split.Services.GetServices<Core.Screening.Stage.IStageReader>());
 
-        using var posted = await client.PostAsJsonAsync("/api/pages", new { url = "https://news.example.test/boundary/1" }, ct);
-        var pageId = (string)JsonNode.Parse(await posted.Content.ReadAsStringAsync(ct))!["pageId"]!;
+        using var posted = await client.PostAsJsonAsync("/api/pages", new { urls = new List<string> { "https://news.example.test/boundary/1" } }, ct);
+        var pageId = (string)JsonNode.Parse(await posted.Content.ReadAsStringAsync(ct))!["pages"]![0]!["receipt"]!["pageId"]!;
         await Wait.UntilAsync(async () => JsonNode.Parse(await client.GetStringAsync($"/api/pages/{pageId}", ct))!, p => (string?)p["status"] == "READ", "the page to be read", ct);
         using var created = await client.PostAsJsonAsync("/api/cases", new { subjectRef = SubjectRef, triggerEventId = TriggerId, files = Files(relatedParty), pageIds = new[] { pageId } }, ct);
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
@@ -151,17 +155,21 @@ public sealed class PersonalDataBoundaryTests
         using var again = await client.PostAsync($"/api/cases/{caseId}/analyses", form, ct);
         Assert.Equal(HttpStatusCode.OK, again.StatusCode);
 
-        // The Case was analysed with the hit, its news and the page read on the platform: readUrl, getDocument and readText.
+        // The Case was analysed with the hit, its news and the page read on the platform: readUrls, getDocument, getDocuments
+        // and readText.
         var sent = recorded.ToList();
-        // Only the platform's three operations, readUrl once, getDocument (the page polled, then pinned twice) and readText once
-        // per analysis; no header but the media types (GET /api/pages polls a varying number of times).
+        // Only the platform's four operations: readUrls once, getDocument (the page polled), getDocuments once per analysis
+        // (the page pinned) and readText once per analysis; no header but the media types (GET /api/pages polls a varying
+        // number of times).
         var operations = sent.Select(s => $"{s.Method} {s.Url}").ToList();
-        Assert.All(operations, o => Assert.Contains(o, new[] { "POST http://platform.test/v1/documents", $"GET http://platform.test/v1/documents/{pageId}", "POST http://platform.test/v1/readings" }));
-        Assert.Equal((1, 2), (operations.Count(o => o.EndsWith("/v1/documents", StringComparison.Ordinal)), operations.Count(o => o.EndsWith("/v1/readings", StringComparison.Ordinal))));
+        Assert.All(operations, o => Assert.Contains(o, new[] { "POST http://platform.test/v1/documents", $"GET http://platform.test/v1/documents/{pageId}",
+            "POST http://platform.test/v1/documents/lookup", "POST http://platform.test/v1/readings" }));
+        Assert.Equal((1, 2, 2), (operations.Count(o => o.EndsWith("/v1/documents", StringComparison.Ordinal)), operations.Count(o => o.EndsWith("/v1/documents/lookup", StringComparison.Ordinal)),
+            operations.Count(o => o.EndsWith("/v1/readings", StringComparison.Ordinal))));
         Assert.All(sent.SelectMany(s => s.Headers), h => Assert.Contains(h, Headers));
 
         // What leaves, exactly: the bodies hold only the boundary's properties, and every string in them is public input of
-        // this test (the list Profile's names and news, the page's URL, text and persons, the analysis date).
+        // this test (the list Profile's names and news, the page's URL, its id, text and persons, the analysis date).
         var paths = new HashSet<string>();
         var strings = new List<string>();
         foreach (var s in sent.Where(s => s.Body.Length > 0)) Walk(JsonNode.Parse(s.Body), "", paths, strings);
@@ -170,7 +178,7 @@ public sealed class PersonalDataBoundaryTests
         var hits = (await split.Services.GetRequiredService<Core.Ports.ICaseStore>().GetAnalysisAsync(caseId, 2, ct))!;
         HashSet<string> publicInputs =
         [
-            "https://news.example.test/boundary/1", (string)page["text"]!, Files(relatedParty)[$"新聞資訊_{ProfileId}.txt"],
+            "https://news.example.test/boundary/1", pageId, (string)page["text"]!, Files(relatedParty)[$"新聞資訊_{ProfileId}.txt"],
             .. page["persons"]!.AsArray().SelectMany(p => p!["forms"]!.AsArray().Select(f => (string)f!).Append((string)p["name"]!)),
             .. hits.Result.Hits.Where(h => h.Profile.ProfileKey == $"DJ:{ProfileId}").SelectMany(h => h.Profile.Names),
             hits.Lineage!.AsOf.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
@@ -268,6 +276,194 @@ public sealed class PersonalDataBoundaryTests
         }
         Assert.Contains(queries, q => q.Contains(Name, StringComparison.Ordinal));
         Assert.DoesNotContain(log.Written, l => l.Contains(key, StringComparison.Ordinal));
+        Assert.NotEmpty(log.Written);
+    }
+
+    // The same exit in the split (platform-contract.md, searchWeb): with Platform:Url the bank host builds the queries, sends
+    // each query string and the count alone to the platform, which asks its Gemini provider (served from memory, its redirect
+    // link resolved there); the bank filters the results by its allowlist, has the kept page fetched by readUrls, and pins it
+    // into a new revision. Every request to the platform holds only the documented fields and no trace header; no Case value
+    // but the name forms inside the query strings leaves; neither host's log holds any of them.
+    [Fact]
+    public async Task A_search_through_the_platform_sends_only_each_query_and_its_count_and_pins_the_allowed_page()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const string answer = """
+            {"candidates":[{"finishReason":"STOP","groundingMetadata":{"searchEntryPoint":{"renderedContent":"<div></div>"},
+              "groundingChunks":[{"web":{"uri":"https://vertexaisearch.cloud.google.com/grounding-api-redirect/1","title":"news.example.test"}},
+                {"web":{"uri":"https://blog.example.org/x","title":"blog"}}]}}]}
+            """;
+        var article = $"<html><body><article><p>〔本報記者／臺北報導〕被告{Name}涉嫌詐欺，遭臺北地檢署提起公訴。</p></article></body></html>";
+        var gemini = new WebStub(u => u.Host == "gemini.example.test" ? (HttpStatusCode.OK, "application/json", Encoding.UTF8.GetBytes(answer))
+            : (HttpStatusCode.Found, "location:https://news.example.test/boundary/3", []));
+        var site = new WebStub(u => u.AbsolutePath == "/robots.txt" ? (HttpStatusCode.NotFound, "text/plain", []) : (HttpStatusCode.OK, "text/html", Encoding.UTF8.GetBytes(article)));
+        var platformLog = new PlatformApiTests.EveryLog();
+        await using var platform = new PlatformHost(s =>
+        {
+            s.AddSingleton<Core.Pages.IWebSearch>(new Infra.Search.GeminiWebSearch(new HttpClient(gemini),
+                Infra.Search.GeminiWebSearch.Settings("gemini", "test-key-split", "test-model", "https://gemini.example.test/")!, WebStub.Dns(), TimeProvider.System));
+            s.AddSingleton(new Infra.Web.PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), site));
+            s.AddSingleton<ILoggerProvider>(platformLog);
+        }, "Trace");
+        var recorded = new ConcurrentQueue<Sent>();
+        var answered = new ConcurrentQueue<Sent>();
+        var log = new Lines();
+        await using var bank = new ApiHost();
+        await using var split = bank.WithWebHostBuilder(b =>
+        {
+            b.UseSetting("Platform:Url", "http://platform.test");
+            b.UseSetting("Search:AllowedHosts:0", "news.example.test");
+            b.UseSetting("Logging:LogLevel:Default", "Trace");
+            b.ConfigureTestServices(s =>
+            {
+                s.ConfigureHttpClientDefaults(c => c.AddHttpMessageHandler(() => new Recording(recorded, answered)));
+                s.AddHttpClient(PlatformNewsStageReadings.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => platform.Server.CreateHandler());
+                s.AddSingleton<ILoggerProvider>(log);
+            });
+        });
+        using var client = split.CreateClient();
+        using var created = await client.PostAsJsonAsync("/api/cases", new { subjectRef = SubjectRef, triggerEventId = TriggerId, files = Files(relatedParty: false) }, ct);
+        var caseId = (string)JsonNode.Parse(await created.Content.ReadAsStringAsync(ct))!["caseId"]!;
+
+        using var posted = await client.PostAsync($"/api/cases/{caseId}/searches", null, ct);
+        var searchId = (string)JsonNode.Parse(await posted.Content.ReadAsStringAsync(ct))!["searchId"]!;
+        var run = await Wait.UntilAsync(async () => JsonNode.Parse(await client.GetStringAsync($"/api/cases/{caseId}/searches/{searchId}", ct))!,
+            r => (string?)r["status"] is "COMPLETED" or "FAILED", "the search to complete", ct);
+        // The run is saved COMPLETED before its pages are released (SearchService), and a request is recorded before it is
+        // sent, so a caller seeing COMPLETED can be ahead of the release: what was sent is read once the release was answered.
+        if ((string?)run["status"] == "COMPLETED")
+            await Wait.UntilAsync(() => Task.FromResult(answered.Count(s => s.Method == "DELETE")), n => n > 0, "the release to be answered", ct);
+
+        // Completed through the platform: the redirect link resolved there, the allowed page kept, read by readUrls and pinned
+        // into revision 2; the result off the allowlist kept nowhere.
+        Assert.Equal(("COMPLETED", "platform", 2), ((string)run["status"]!, (string)run["provider"]!, (int)run["revision"]!));
+        var results = run["results"]!.AsArray().Select(r => ((string?)r!["url"], (string)r["outcome"]!, (string?)r["use"])).ToList();
+        Assert.Equal(("https://news.example.test/boundary/3", "KEPT", "PINNED"), results[0]);
+        Assert.Equal(("https://blog.example.org/x", "NOT_ALLOWED", (string?)null), results[1]);
+        var revision = (await split.Services.GetRequiredService<Core.Ports.ICaseStore>().GetAnalysisAsync(caseId, 2, ct))!;
+        Assert.Contains(revision.Result.Pages!.Single().Persons, p => p.Name == Name && p.Mode == Core.Retrieval.RetrievalMode.SourceSearch);
+
+        // Every request went to the platform; each searchWeb body holds the query and the count alone, the queries the run
+        // records as sent; no header but the media types.
+        var sent = recorded.ToList();
+        Assert.All(sent, s => Assert.StartsWith("http://platform.test/v1/", s.Url, StringComparison.Ordinal));
+        Assert.All(sent.SelectMany(s => s.Headers), h => Assert.Contains(h, Headers));
+        var searches = sent.Where(s => s.Url == "http://platform.test/v1/searches").ToList();
+        var queries = run["queries"]!.AsArray().Where(q => (string?)q!["outcome"] == "SENT").Select(q => (string)q!["text"]!).ToList();
+        Assert.Equal(queries, searches.Select(s => (string)JsonNode.Parse(s.Body)!["query"]!));
+        Assert.All(searches, s =>
+        {
+            var paths = new HashSet<string>();
+            Walk(JsonNode.Parse(s.Body), "", paths, []);
+            Assert.Equal(["count", "query"], paths.Order(StringComparer.Ordinal));
+            Assert.Equal(10, (int)JsonNode.Parse(s.Body)!["count"]!);
+        });
+        Assert.Contains(queries, q => q.Contains(Name, StringComparison.Ordinal));
+        // The kept page was asked for by one readUrls with the URL and transient: true alone, waited for by getDocuments with
+        // its page id and the job's wait (Search:PageWaitSeconds, 30) alone, and released at the run's end by releaseDocument,
+        // its id in the path and no body: the platform keeps no page of the search (and no fetch job of it).
+        var pageId = Core.Pages.PageUrl.PageId("https://news.example.test/boundary/3");
+        var readUrls = Assert.Single(sent, s => s is { Method: "POST", Url: "http://platform.test/v1/documents" });
+        Assert.Equal("""{"urls":["https://news.example.test/boundary/3"],"transient":true}""", readUrls.Body);
+        var lookups = sent.Where(s => s.Url == "http://platform.test/v1/documents/lookup").ToList();
+        Assert.NotEmpty(lookups);
+        Assert.All(lookups, s => Assert.Equal($$"""{"pageIds":["{{pageId}}"],"waitSeconds":30}""", s.Body));
+        Assert.Equal(("", 1), (Assert.Single(sent, s => s.Method == "DELETE").Body, sent.Count(s => s.Url == $"http://platform.test/v1/documents/{pageId}" && s.Method == "DELETE")));
+        await using (var platformDb = new Microsoft.Data.Sqlite.SqliteConnection(platform.ConnectionString))
+        {
+            Assert.Equal((0L, 0L), (await Dapper.SqlMapper.ExecuteScalarAsync<long>(platformDb, "SELECT COUNT(*) FROM web_page"),
+                await Dapper.SqlMapper.ExecuteScalarAsync<long>(platformDb, "SELECT COUNT(*) FROM job WHERE job_type = 'FETCH_PAGE'")));
+            Microsoft.Data.Sqlite.SqliteConnection.ClearPool(platformDb);
+        }
+
+        // The name forms leave inside the query strings only; no other Case value leaves, and neither host logs any of them.
+        string[] markers = [Name, EnglishName, CustomerNumber, NationalId, Address, RelativeName, RelativeId, RelativeRef, SubjectRef, TriggerId, caseId, .. Dates];
+        foreach (var marker in markers)
+        {
+            Assert.DoesNotContain(sent, s => $"{s.Url}\n{string.Join("\n", s.Headers)}".Contains(marker, StringComparison.OrdinalIgnoreCase));
+            // The name forms leave in the queries; the page found writes the subject's name in its text (why it was pinned), so
+            // readText carries that name as the page's public text and person, never as a Case value.
+            List<Sent> allowed = marker switch
+            {
+                Name => [.. searches, .. sent.Where(s => s.Url == "http://platform.test/v1/readings")],
+                EnglishName => searches,
+                _ => [],
+            };
+            Assert.DoesNotContain(sent.Except(allowed), s => s.Body.Contains(marker, StringComparison.OrdinalIgnoreCase) || Uri.UnescapeDataString(s.Body).Contains(marker, StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(log.Written, l => l.Contains(marker, StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(platformLog.Entries, l => l.Contains(marker, StringComparison.OrdinalIgnoreCase));
+        }
+        Assert.DoesNotContain(platformLog.Entries, l => queries.Any(q => l.Contains(q, StringComparison.Ordinal)));
+        Assert.NotEmpty(log.Written);
+        Assert.NotEmpty(platformLog.Entries);
+    }
+
+    // A Case given URLs (pageUrls) through the platform: the URLs go in one readUrls, the pages are asked for by their ids in
+    // getDocuments (as they stand when the Case is created, then by the Case's PIN_CASE_PAGES job with its wait, 30 s), each
+    // body exactly as for POST /api/pages and pageIds; nothing of the Case leaves and nothing of it reaches the bank's log.
+    [Fact]
+    public async Task A_case_with_urls_through_the_platform_sends_only_the_urls_and_their_page_ids()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const string url = "https://news.example.test/boundary/urls";
+        const string article = "<html><body><article><p>〔本報記者／臺北報導〕被告林志強涉嫌詐欺，遭臺北地檢署提起公訴。</p></article></body></html>";
+        using var gate = new ManualResetEventSlim();
+        var web = new WebStub(u =>
+        {
+            if (u.AbsolutePath == "/robots.txt") return (HttpStatusCode.NotFound, "text/plain", []);
+            gate.Wait(TimeSpan.FromSeconds(30)); // the page stays PENDING until the Case is created
+            return (HttpStatusCode.OK, "text/html", Encoding.UTF8.GetBytes(article));
+        });
+        await using var platform = new PlatformHost(s => s.AddSingleton(new Infra.Web.PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), web)));
+        var recorded = new ConcurrentQueue<Sent>();
+        var log = new Lines();
+        await using var bank = new ApiHost();
+        await using var split = bank.WithWebHostBuilder(b =>
+        {
+            b.UseSetting("Platform:Url", "http://platform.test");
+            b.UseSetting("Batch:RetryDelay", "00:00:00.050");
+            b.UseSetting("Logging:LogLevel:Default", "Trace");
+            b.ConfigureTestServices(s =>
+            {
+                s.ConfigureHttpClientDefaults(c => c.AddHttpMessageHandler(() => new Recording(recorded)));
+                s.AddHttpClient(PlatformNewsStageReadings.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => platform.Server.CreateHandler());
+                s.AddSingleton<ILoggerProvider>(log);
+            });
+        });
+        using var client = split.CreateClient();
+
+        using var created = await client.PostAsJsonAsync("/api/cases", new { subjectRef = SubjectRef, triggerEventId = TriggerId, files = Files(relatedParty: false), pageUrls = new[] { url } }, ct);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var answer = JsonNode.Parse(await created.Content.ReadAsStringAsync(ct))!;
+        Assert.Equal((0, 1), ((int)answer["pageUrls"]!["pinned"]!, (int)answer["pageUrls"]!["pending"]!));
+        var caseId = (string)answer["caseId"]!;
+        gate.Set();
+        var summary = await Wait.UntilAsync(async () => JsonNode.Parse(await client.GetStringAsync($"/api/cases/{caseId}?view=summary", ct))!,
+            s => (string?)s["pageReading"]!["status"] == "SUCCEEDED", "the Case's page job to succeed", ct);
+        Assert.Equal(2, (int)summary["currentRevision"]!);
+
+        // readUrls once with the URL alone (kept: no transient), getDocuments with the page id alone when the Case is created and
+        // with the job's wait after; readText for the analyses; no header but the media types.
+        var pageId = Core.Pages.PageUrl.PageId(url);
+        var sent = recorded.ToList();
+        Assert.All(sent, s => Assert.StartsWith("http://platform.test/v1/", s.Url, StringComparison.Ordinal));
+        Assert.All(sent.SelectMany(s => s.Headers), h => Assert.Contains(h, Headers));
+        Assert.Equal($$"""{"urls":["{{url}}"]}""", Assert.Single(sent, s => s is { Method: "POST", Url: "http://platform.test/v1/documents" }).Body);
+        var lookups = sent.Where(s => s.Url == "http://platform.test/v1/documents/lookup").Select(s => s.Body).ToList();
+        Assert.Equal($$"""{"pageIds":["{{pageId}}"]}""", lookups[0]);
+        Assert.All(lookups.Skip(1), b => Assert.Equal($$"""{"pageIds":["{{pageId}}"],"waitSeconds":30}""", b));
+        Assert.True(lookups.Count >= 2, string.Join("\n", lookups));
+        var paths = new HashSet<string>();
+        foreach (var s in sent.Where(s => s.Body.Length > 0)) Walk(JsonNode.Parse(s.Body), "", paths, []);
+        Assert.Subset(BodyPaths.Append("waitSeconds").ToHashSet(StringComparer.Ordinal), paths);
+
+        string[] markers = [Name, EnglishName, CustomerNumber, NationalId, Address, RelativeName, RelativeId, RelativeRef, SubjectRef, TriggerId, caseId, .. Dates];
+        foreach (var marker in markers)
+        {
+            Assert.DoesNotContain(sent, s => $"{s.Url}\n{string.Join("\n", s.Headers)}\n{s.Body}\n{Uri.UnescapeDataString(s.Body)}".Contains(marker, StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(log.Written, l => l.Contains(marker, StringComparison.OrdinalIgnoreCase));
+        }
+        Assert.DoesNotContain(log.Written, l => l.Contains(url, StringComparison.Ordinal));
         Assert.NotEmpty(log.Written);
     }
 }

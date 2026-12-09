@@ -26,6 +26,9 @@ public class DirectDocumentBirthMatchTests
     private static SourceProfile Profile() =>
         new("DJ:1", Gender.Male, ["阮彥誠"], [Born], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []) { Documents = [Passport] };
 
+    private static readonly ProfileNotes CutNotes =
+        new("Profile: Juan Yen-Chang was charged in 2005.", "名單資料_1.txt:20", [new ProfileNotePart("Profile", "Juan Yen-Chang was charged in 2005.")]);
+
     private static NewsItem News(string text) => new("1", "DOC1", "標題", "某報", new PartialDate(2026, 3, 1), text);
 
     // Without the match weight's thresholds, so that each cell shows what the rules give.
@@ -70,6 +73,10 @@ public class DirectDocumentBirthMatchTests
     [InlineData("Profile birth date 11 years off on the same day", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier, null, Unique)]
     // A full date on 1 January, the likely placeholder of a year (the dates must be equal, so it is on both sides).
     [InlineData("1 January on both sides", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier, null, Unique)]
+    // A Profile date on 1 January the customer's date is not: the dates differ, so BirthAgrees declines.
+    [InlineData("1 January on the Profile only", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier, null, Unique)]
+    // Notes cut at the reader's limit: with a Profile DOB of its own no notes rule reads them, so no gap reaches this rule.
+    [InlineData("Profile notes cut at the reader's limit", IdentityDecision.Match, null, null, Rule)]
     // A suspect record: a sentinel date of death (UNPARSEABLE:dateOfDeath). The direct document match does not read it.
     [InlineData("a suspect Profile record", IdentityDecision.ProbableMatch, Stage3Rows.UniqueIdentifier, null, Unique)]
     [InlineData("a suspect Profile record, names EXACT", IdentityDecision.Match, null, null, DirectDocumentMatch.Reason)]
@@ -118,6 +125,8 @@ public class DirectDocumentBirthMatchTests
             "an unparseable customer birth date finding" => (s with { Findings = ["UNPARSEABLE:出生日期"] }, p),
             "Profile birth date 11 years off on the same day" => (s, p with { DatesOfBirth = [new PartialDate(1969, 5, 20)] }),
             "1 January on both sides" => (s with { DateOfBirth = new PartialDate(1980, 1, 1) }, p with { DatesOfBirth = [new PartialDate(1980, 1, 1)] }),
+            "1 January on the Profile only" => (s, p with { DatesOfBirth = [new PartialDate(1980, 1, 1)] }),
+            "Profile notes cut at the reader's limit" => (s, p with { Names = ["阮彥誠", "Juan Yen-Chang"], Findings = [Findings.NotesTruncated], Notes = CutNotes }),
             "a suspect Profile record" => (s, p with { DateOfDeath = new PartialDate(1900, 1, 1) }),
             "an unparseable Profile value" => (s, p with { Findings = ["UNPARSEABLE:Address"] }),
             "not deceased beside a date of death" => (s, p with { DateOfDeath = new PartialDate(2020, 1, 1), Deceased = false }),

@@ -1,0 +1,511 @@
+# Screening and sources
+
+The rules by which a candidate Profile's source condition holds, how the condition meets the identity decision in the pair's result and in the advisory Article 22 recommendation, and which sources may enter a Case, one statement a line or a table row. This is their home: the other documents link here instead of restating a rule. The words are in the [glossary](glossary.md); the rulings and their reasons are in [decisions: sources and list types](../decisions.md#sources-and-list-types) and [decisions: identity and identification](../decisions.md#identity-and-identification); how each rule is read from text and built is in the feature specification it links to.
+
+## Source and customer result
+
+- A Profile's category HIT remains a source fact, recorded as the risk categories of its source condition.
+- Pair results follow the [combination matrix](#combination-matrix), including UNKNOWN and NOT_EVALUATED, for every list type.
+- Only identity MATCH plus source HIT produces pair-level HIT.
+- The same identity comparison is reused across PEP, Sanction and other classifications when customer version, Profile version and identity policy version are identical.
+- Fraud is one risk category among others, and list types follow the bank's vocabulary.
+
+## List types
+
+- A Profile can carry several list types; their values are in the [glossary](glossary.md#states).
+- Missing mappings or unknown codes give UNKNOWN, never NOT_HIT.
+
+### Flags and category
+
+- Each candidate row carries four source flags: PEP, 黑名單 (blacklist), 負面新聞 (adverse news) and `Is RCA?`.
+- A flag with a value (`NO` counts as a value) decides the list types it speaks for.
+- A mapped category whose flag is `MISSING` keeps its [category](#category-mapping) condition.
+
+| List type | Flag that speaks for it |
+|---|---|
+| PEP | PEP |
+| SANCTION, OFFICIAL_WANTED_LIST, OTHER_OFFICIAL_LIST | 黑名單 |
+| ADVERSE_MEDIA | 負面新聞 |
+| RCA | `Is RCA?` |
+| SIE, unmapped category | none; the category decides |
+
+- PEP `YES` → PEP HIT; `NO` → PEP NOT_HIT.
+- 負面新聞 `YES` → ADVERSE_MEDIA HIT; `NO` → ADVERSE_MEDIA NOT_HIT.
+- 黑名單 `YES` → SANCTION, OFFICIAL_WANTED_LIST or OTHER_OFFICIAL_LIST, decided from approved source fields:
+  - an official-list entry naming a sanction (its list name holds `Sanction` or `Specially Designated`, any case, or 制裁), or a Sanction category, gives SANCTION;
+  - an active wanted list gives OFFICIAL_WANTED_LIST;
+  - any other official-list entry or category gives OTHER_OFFICIAL_LIST;
+  - if they do not decide it, the type is UNKNOWN with `BLACKLIST_TYPE_UNDECIDED` and goes to review.
+- 黑名單 `NO` → NOT_HIT, except that it never clears a Sanction category, nor an official-list entry naming a sanction (with or without a Sanction category) unless the entry's status says it is no longer in force: that SANCTION condition is UNKNOWN with `FLAG_CATEGORY_CONFLICT`.
+- The statuses that say an entry is no longer in force are `Delisted`, `Inactive`, `Removed`, `Expired`, `Revoked`, 已除名 and 解除; any other status, blank included, holds the condition at UNKNOWN.
+- When nothing decides the type, the NOT_HIT condition of 黑名單 `NO` has type UNKNOWN (basis FLAG).
+- An active wanted-list entry under 黑名單 `NO` makes it an OFFICIAL_WANTED_LIST condition that is NOT_HIT and still carries the legal stage WANTED.
+- No flag speaks for an unmapped category: whatever 黑名單 says (`YES`, `NO` or unparseable), the unmapped category keeps its own UNKNOWN condition with basis UNMAPPED and `UNMAPPED_CATEGORY`, beside the 黑名單 condition of undecided type; it is never NOT_HIT.
+- An entry's status is read trimmed and ignoring case (`ACTIVE ` is `Active`).
+- `Is RCA? = YES` → RCA HIT, whatever the other flags say: with `IS_RCA_FLAG` (basis FLAG) when no RCA category is mapped; with an RCA category the category's HIT stands (basis CATEGORY_MAPPING) and `IS_RCA_FLAG` is not added.
+- `Is RCA? = NO` never clears an RCA category: that RCA condition is UNKNOWN with `FLAG_CATEGORY_CONFLICT`. Without an RCA category it adds nothing.
+- Otherwise a flag that contradicts the category wins.
+- The flag is never overwritten, and the conflict is recorded: when any of the PEP, 黑名單 or 負面新聞 flags has a value and a mapped category is left without a HIT condition, every condition of the Profile carries `FLAG_CATEGORY_CONFLICT`.
+- The flags are read per candidate row and merged per Profile: YES wins over UNPARSEABLE, which wins over NO.
+- UNPARSEABLE gives an UNKNOWN condition with `FLAG_UNPARSEABLE`.
+- `Is RCA?` is not one of the three list flags (PEP, 黑名單, 負面新聞): an unparseable `Is RCA?` adds nothing, no RCA condition of its own and no `FLAG_UNPARSEABLE`, and an RCA category keeps its HIT.
+
+### Category mapping
+
+The mapping applies to every mapped category whose flag is `MISSING`, and so to all of them when the PEP, 黑名單 and 負面新聞 flags are all `MISSING`:
+
+| Source category | List type |
+|---|---|
+| Politically Exposed Person | PEP |
+| Relative or Close Associate | RCA |
+| Sanction (any subcategory) | SANCTION |
+| State Owned / State Invested | SIE |
+| Adverse Media | ADVERSE_MEDIA |
+| Other Official List, Other Exclusion List | OTHER_OFFICIAL_LIST |
+| SIP – Other Official List / Other Exclusion List | OTHER_OFFICIAL_LIST |
+| SIP – a crime subcategory (list below) | ADVERSE_MEDIA, with the subcategory as risk category |
+
+- The SIP crime subcategories: Financial Crime, Tax Crime, Trafficking, Human Trafficking, Narcotics, Drug Trafficking, Organised Crime, Terror / Terrorism, Corruption, Bribery & Corruption, Money Laundering, Fraud, War Crimes, Cybercrime, Environmental Crime, Corporate Crime.
+- Subcategories do not change non-SIP types.
+- An SIP subcategory not in the list, or no subcategory (e.g. Regulatory Enforcement List), is unmapped: `UNKNOWN` with `UNMAPPED_CATEGORY`, never assumed to be adverse media.
+- No mapping produces `BANK_INTERNAL_LIST`: a bank-internal category, an internal PEP list included, is unmapped (`UNKNOWN` with `UNMAPPED_CATEGORY`) and goes to review.
+- SIP (Special Interest Person) is not SIE; Dow Jones Special Interest Entity is not SIE either.
+- Unmapped categories are copied verbatim into the explanation and left as UNKNOWN for review.
+- The list type RCA (a PEP's relative or close associate) is not the Case's related party; its scope: [RCA relationship scope](#rca-relationship-scope).
+
+## Risk categories
+
+- What the source alleges is carried as the condition's risk categories and legal stage: risk categories are allegations, not list types.
+- Financial Crime, Tax Crime and the other SIP crime subcategories are risk categories on an ADVERSE_MEDIA condition; a "Fraud HIT" is an ADVERSE_MEDIA condition with status HIT and FRAUD among its risk categories, not a separate condition type.
+- The risk categories: FRAUD, BRIBERY, CORRUPTION, FORGERY, BREACH_OF_TRUST, TAX_EVASION, TAX_CRIME, FINANCIAL_CRIME, MONEY_LAUNDERING, TERRORISM, TRAFFICKING, HUMAN_TRAFFICKING, DRUG_TRAFFICKING, ORGANISED_CRIME, WAR_CRIMES, CYBERCRIME, ENVIRONMENTAL_CRIME, CORPORATE_CRIME, MARKET_ABUSE, SMUGGLING, ARMS_TRAFFICKING, VIOLENT_CRIME, THEFT, EXTORTION, COUNTERFEITING, SEXUAL_OFFENCE.
+- A source Profile can carry multiple categories.
+- MARKET_ABUSE through SEXUAL_OFFENCE are given only to offences read by the news digest. They follow the FATF designated categories of offences and the predicate offences of 洗錢防制法 第 3 條, and no source condition reads them.
+
+## Conditions by list type
+
+### Sanction condition
+
+- The [flags and category](#flags-and-category) decide whether a Profile has a SANCTION condition: a Sanction category, 黑名單 = YES with an official-list entry naming a sanction, or 黑名單 = NO with such an entry whose status does not say it is no longer in force.
+- HIT only when the Profile's official-list entry is `Active` and is not a wanted list; the condition carries the list name as its programme and the issuing authority as its jurisdiction.
+- An active wanted-list entry is OFFICIAL_WANTED_LIST, so the Sanction stays UNKNOWN with `SANCTION_MEASURE_NOT_CONFIRMED`.
+- UNKNOWN with `SANCTION_MEASURE_NOT_CONFIRMED` when no active, named measure is recorded (e.g. a delisted entry, or a Sanction category without an official-list entry).
+- UNKNOWN with `FLAG_CATEGORY_CONFLICT` when the category is Sanction, or the official-list entry names a sanction and its status does not say it is no longer in force, but 黑名單 = NO: the flag never clears either.
+- NOT_HIT only when 黑名單 = NO, the Profile has no Sanction category and its entry naming a sanction, if any, has a status saying it is no longer in force.
+- A generic `Active` Profile status is not automatically an active sanction measure.
+
+### Other official list condition
+
+- An OTHER_OFFICIAL_LIST condition (from its category or from 黑名單 = YES) is UNKNOWN with `OFFICIAL_LIST_ENTRY_NOT_ACTIVE` when the Profile's official-list entry states a status that is not `Active` (e.g. `Delisted`, `Inactive`): a listing no longer in force is not a HIT.
+- Without an entry, or with an entry whose status is blank, a category or 黑名單 = YES gives HIT.
+- 黑名單 = NO still gives NOT_HIT, and with a status that is not `Active` that NOT_HIT carries `OFFICIAL_LIST_ENTRY_NOT_ACTIVE`.
+
+### Official wanted list condition
+
+- An official-list entry whose status is `Active` and whose list name holds `Wanted` (any case) or 通緝 becomes OFFICIAL_WANTED_LIST with the legal stage WANTED; any other official list stays OTHER_OFFICIAL_LIST.
+
+### PEP and RCA condition
+
+- PEP status is not a criminal finding. Identity, PEP classification and later customer-risk treatment stay separate.
+- Only approved source fields and values are mapped. SIP, Financial Crime, RCA or free-text job titles are not silently converted to PEP.
+- A PEP flag with a value decides PEP.
+- A PEP category with a blank flag keeps its PEP condition.
+- `Is RCA? = YES` always adds RCA.
+- `Is RCA? = NO` never clears an RCA category (UNKNOWN with `FLAG_CATEGORY_CONFLICT`).
+- A bank-internal list, an internal PEP list included, is unmapped ([category mapping](#category-mapping)).
+- A PEP or RCA condition carries a PEP type, read from the PEP or RCA category's subcategory text:
+
+| PEP type | When |
+|---|---|
+| `PEP_FAMILY` | the subcategory names a family relation (Family, Relative, Spouse, Child, Parent, Sibling) and no relation outside the [statutory scope](#rca-relationship-scope) |
+| `PEP_CLOSE_ASSOCIATE` | the subcategory names an associate |
+| `RCA_UNCONFIRMED` | any other RCA condition, a family relation outside the statutory scope included |
+| `FORMER_PEP` | a PEP condition on a [former PEP](#former-pep) |
+| none | a current PEP's own Profile; the conceptual category `PEP_SELF` is not assigned |
+
+- A PEP source describes: office or title; government body and country; term start and end; current or former status; relationship type and related Profile; relationship evidence; source review date and version.
+
+### Former PEP
+
+- Under 重要政治性職務之人與其家庭成員及有密切關係之人範圍認定標準 (認定標準) Article 5, whether a person who has left a prominent public function still needs PEP treatment is a risk-based assessment of their remaining influence, with no fixed period.
+- 認定標準 Article 8 extends the same assessment to their family members and close associates.
+- A Profile is a former PEP when a PEP or RCA subcategory says Former or Inactive or, for the PEP's own Profile, every recorded role has ended.
+- A role has ended when the last day its end date can stand for lies before the analysis date ([real dates](../feature/identity-adjudication.md#real-dates)).
+- An end date of `2026` is still current during 2026; `2026/10` has ended from 1 November 2026.
+- An RCA's own roles say nothing about the PEP's office.
+- Every recorded role counts, not only public functions, until approved PEP role fields are available.
+- Being a former PEP does not change the condition status.
+- The remaining influence is assessed outside the system, through the pending check `FORMER_PEP_INFLUENCE` ([verification records](#verification-records)).
+
+### RCA relationship scope
+
+- 認定標準 Article 6 limits PEP family members to first-degree relatives by blood or marriage, siblings, a spouse or cohabiting partner, and the spouse's siblings.
+- A PEP or RCA subcategory naming a relation beyond that (a cousin, uncle, aunt, nephew, niece, grandparent or grandchild, in English or Chinese) gives the PEP and RCA conditions reason code `RCA_OUTSIDE_STATUTORY_SCOPE` and no `PEP_FAMILY` type ([the words read](../feature/watchlist-and-adverse-information.md#rca-relationship-scope)).
+- A form that names, or can name, the spouse's sibling is not judged out of scope, since 認定標準 Article 6 covers the spouse's siblings.
+- The condition status is unchanged; whether the relationship still warrants treatment is the reviewer's call.
+- An unnamed "Family Member" or "Relative" is not judged.
+
+### A received page's person
+
+- A person read from a page the Case names has no flags and no category. Its one condition is ADVERSE_MEDIA, from the page reading, with the stage the page reading voted for that person ([external sources](../feature/external-sources.md#matched-against-the-customer)).
+- A victim's or an official's role word the rules read next to the name, with no suspect's, gives `NOT_HIT` with `PAGE_PERSON_NOT_SUSPECT`; a suspect's word on any mention wins.
+- 證人 (witness) concludes nothing: a judgment cites a co-defendant's or an accomplice's testimony as 證人, so a witness is treated as any person with no role word.
+- A witness's word ranks above an official's across a person's mentions, so a person written once as 證人 and once with an official's title is treated as a witness and is not concluded `NOT_HIT`.
+- The news models' party is not used for this, since a model's role is not measured.
+- Otherwise a stage gives `HIT`, no stage `UNKNOWN`.
+- AML relevance is read from the page's text as for attached news; risk categories are not read from a page.
+
+### A firm named on a received page
+
+- A firm a page's judgment names, a candidate of a legal-person subject, has one condition: ADVERSE_MEDIA from the page's judgment, by a fixed rule, its legal stage not read.
+- The page judgment's tier `NOT_NEGATIVE` gives `NOT_HIT` with `PAGE_JUDGED_NOT_NEGATIVE`; any other tier gives `UNKNOWN` with `PAGE_FIRM_STAGE_NOT_READ`; never `HIT`.
+
+## AML relevance of adverse news
+
+- The AML relevance of an ADVERSE_MEDIA condition is `RELATED`, `UNRELATED` or `UNCERTAIN`, judged from the concrete conduct and jurisdiction, never from offence keywords alone.
+- A predicate offence counts as RELATED even if the source does not mention money laundering.
+- The system sets only `UNCERTAIN` (the default) or `UNRELATED`. RELATED is never extracted: it is the reviewer's judgement.
+- `Financial Crime` does not automatically mean `Fraud`.
+- The rule weighs the Profile's risk categories and allegation countries with three facts read from the news text with the Profile's names alone: a dateline, a predicate offence, and the person named in non-predicate conduct.
+- `UNRELATED` requires all of:
+  - attached news that states a jurisdiction: a dateline or the Country of Reported Allegation;
+  - a sentence naming the Profile person that states a conduct of the controlled non-predicate list (drunk driving, a traffic accident, negligent injury, injury, defamation, insult, sexual harassment, domestic violence; [the words read](../feature/watchlist-and-adverse-information.md#aml-relevance-of-adverse-news)); another party's conduct does not count;
+  - no predicate conduct and no serious-consequence marker anywhere in the news;
+  - no SIP crime category or risk keyword on the Profile, since each of them is a predicate offence.
+- With several news items the relevance is read on the items' texts together, so a predicate offence in any item keeps it UNCERTAIN.
+- Predicate conduct follows 洗錢防制法 (Money Laundering Control Act) Article 3: offences with a minimum sentence of six months or more, plus the listed statutes.
+- The controlled predicate list covers fraud, money laundering, tax evasion, corruption and bribery, breach of trust, embezzlement, drugs, smuggling, human trafficking, organised crime, terrorism, insider trading and market manipulation, underground remittance, illegal deposit-taking and the Banking Act, false invoices, forgery, homicide, grievous bodily harm (刑法 278), arson (刑法 173-175), robbery, snatching, kidnapping for ransom and kidnapping, aggravated deprivation of liberty (刑法 302-1) and abuse, extortion of property, theft, firearms, sexual offences (刑法 221, 224), the Securities and Exchange Act and intellectual-property offences (copyright, trademark).
+- The predicate-conduct list and the news digest's offence words are one table: every offence the digest maps to a risk category is predicate conduct.
+- Plain 恐嚇 (刑法 305) and 妨害自由 (刑法 302, 304) carry no risk category and are no predicate conduct: they carry no six-month minimum and no listed statute.
+- Extortion of property (刑法 346: 恐嚇 with property in the same sentence), the aggravated form (刑法 302-1) and kidnapping stay predicate conduct.
+- An unclear wording reads as predicate conduct.
+- Drunk driving or an accident that kills, gravely injures or is followed by flight (刑法 185-3 II, 185-4) carries a minimum sentence of six months or more and so is a predicate offence whatever the conduct word: these are the serious-consequence markers.
+- An UNRELATED relevance sets aside only that ADVERSE_MEDIA condition in the Article 22 recommendation ([②](#article-22-2-adverse-news-unrelated-to-mltfpf)); the relevance judgement says nothing about identity.
+
+## Subject attribution
+
+- Profile-level conditions apply to the Profile subject only when source structure supports that attribution.
+- People or companies merely mentioned in notes are not automatically assigned the Profile's risk category.
+- A news item attached to a Profile counts as attached news; the Profile's own description does not.
+- Bank-internal list notes are not read.
+- The source condition, the legal stage and the AML relevance keep their own rules over the structured Profile fields; a news digest restates the news and decides nothing: no condition, stage, relevance, identity or disposition reads it.
+
+## Legal stage
+
+- The legal or procedural stage is one of ALLEGED, WANTED, INDICTED, CONVICTED, ACQUITTED, DISMISSED, UNKNOWN.
+- The system preserves the source wording. INDICTED is not rewritten as convicted, and WANTED is not a court judgment.
+- A sentencing request is not a sentence; an indictment is not a conviction; a co-defendant's conviction is not the subject's.
+- A judgment counts as [delivered](glossary.md#terms) once any instance has ruled; it need not be final.
+- Finality is recorded only when the source states it; otherwise it is "not stated".
+- A stage describes the source as of its date. "No later indictment or judgment recorded" is never rewritten as "not indicted"; an old or undated item does not describe the status on the review date.
+- Explicit source denials are kept with quotation, time point, person and scope.
+- An adverse-media condition is HIT whatever its stage: the stage changes neither the condition's status, nor the pair's result, nor its review priority, only the stage shown.
+- How a stage is read from attached news: [stage from attached news](../feature/watchlist-and-adverse-information.md#stage-from-attached-news).
+
+### The vote of three readers
+
+- No model makes a decision: models only read text, and the one reading that reaches a result, the legal stage, does so through the fixed vote rule below.
+- The stage of attached news is read by up to three readers: the rules, a person-stage classifier and a large language model; each model is optional ([the readers](../feature/watchlist-and-adverse-information.md#three-readers)).
+- The readers are the rules and every configured model. A configured model's answer is either a stage (UNKNOWN included: the model read no stage) or missing.
+- The vote, the first row taking precedence over the others:
+
+| Readers | Stage | Basis | Condition reason |
+|---|---|---|---|
+| a configured model's answer missing (one model configured or two; one missing or both) | UNKNOWN; never imputed from the rules or the other model | none | `STAGE_READER_NO_ANSWER`, plus `STAGE_READERS_DISAGREE` when the readers that answered differ |
+| the rules alone (no model configured) | the rules' | the rules' | none |
+| the rules and the only configured model, same stage | the rules' | the rules' | none |
+| the rules and the only configured model, different stages | the rules' (a model alone never changes the stage) | the rules' | `STAGE_READERS_DISAGREE` |
+| all three the same | that stage | `STAGE_VOTE_UNANIMOUS` | none |
+| two of the three the same | UNKNOWN (two alike are not enough) | `STAGE_VOTE_MAJORITY` | `STAGE_READERS_DISAGREE` |
+| all three different | UNKNOWN | `STAGE_VOTE_SPLIT` | `STAGE_READERS_DISAGREE` |
+
+- `STAGE_READERS_DISAGREE` records the original disagreement. If the stage is still UNKNOWN, the reviewer reads it in the news. The code itself changes neither the condition's status nor the pair's result.
+- A model not configured is not a reader: the vote has one reader fewer. Configuring only one model is a choice; the rules then decide and the model can only order review.
+
+### A missing answer
+
+- A configured model that fails gives a missing answer, as a missing input field becomes `MISSING`.
+- A missing answer is never imputed. The stage is UNKNOWN with `STAGE_READER_NO_ANSWER` (and `STAGE_READERS_DISAGREE` when the readers that answered differ).
+- UNKNOWN with the indicator means "an answer is missing", without it "the readers disagreed or read no stage". No stage is decided while the indicator is present.
+- A model outage must not hand the stage back to the rules.
+- Only the legal stage changes; status, combination matrix and identity are untouched. A failure never blocks the analysis.
+- A batch job retries before writing when the condition is raised (HIT or UNKNOWN); a NOT_HIT condition keeps the indicator but is not retried, its stage being one no reviewer acts on.
+
+### The second look
+
+- One two-against-one case may decide: a second look is allowed only when both stage models answer with the same WANTED, INDICTED, DISMISSED, CONVICTED or ACQUITTED stage and the rules answer differently. The other kinds of disagreement and unanimous votes are untouched.
+- The second look asks the language model factual questions, one per fact, on a passage of the text, and requires quotes for yes and no.
+- The models' stage is proposed only if its fact is yes and the rules' fact is no, not stated or absent.
+- The stage stands only if the final answer confirms the person and the event with a quote grounded in the text around it. This fixed rule, not the model's verdict, decides.
+- Only a confirmed second look gives a stage, with basis and reason `STAGE_SECOND_LOOK_CONFIRMED`.
+- The initial disagreement is always retained; an answered but unconfirmed second look leaves the vote in force and is shown as unconfirmed, not missing.
+- A second look that fails to answer is a missing answer ([a missing answer](#a-missing-answer)).
+- For several attached items, no second look runs if any first vote reads a stage or has a missing answer; conflicting confirmations or any missing reply leave the combined stage UNKNOWN.
+- How the second look is asked: [three readers](../feature/watchlist-and-adverse-information.md#three-readers).
+
+### Several news items
+
+- Each attached news item is read as one text is read, and the items are then set side by side:
+
+| Items | Stage | Basis | Condition reason |
+|---|---|---|---|
+| a configured model's answer missing in any item | UNKNOWN, whatever the other items read | none | `STAGE_READER_NO_ANSWER` |
+| every item that reads a stage reads the same one (items reading no stage say nothing) | that stage | that of the last such item | none of its own |
+| two items read different stages | UNKNOWN (no item is taken over another) | none | `STAGE_NEWS_ITEMS_DIFFER` |
+| no item reads a stage | UNKNOWN | the last item's | none |
+
+- Not even the latest item wins: an article of the indictment and a release of the judgment both describe their own date.
+- `STAGE_READERS_DISAGREE` is carried when the readers of any item disagree.
+
+## Using news content
+
+- Every attached article is listed; a fact stated by one article is never generalised to "all reports".
+- Rewording never swaps actor and object, instructor and instructed, payer and payee.
+- The event date is not the publication date and not a later court date.
+- Several reports of the same event (same party, event time and charge) are one event and one piece of evidence.
+
+## Combination matrix
+
+- One pair-level matrix combines the source condition with the identity decision, applied to Sanction, PEP/RCA and watchlist conditions alike:
+
+| Source condition | Identity | Pair result |
+|---|---|---|
+| HIT | MATCH | HIT |
+| HIT | NO_MATCH | NO_HIT |
+| HIT | REVIEW / PROBABLE_MATCH | REVIEW |
+| NOT_HIT | any | NOT_APPLICABLE |
+| UNKNOWN | MATCH | REVIEW (HIGH) |
+| UNKNOWN | REVIEW / PROBABLE_MATCH | REVIEW |
+| UNKNOWN | NO_MATCH | NO_HIT |
+
+- MATCH settles identity, not the source condition. If the condition is UNKNOWN, the reviewer still needs to settle it.
+- A pair with an UNKNOWN condition carries `SOURCE_CONDITION_UNKNOWN`, whatever its result.
+- A pair with several conditions takes the highest result (NOT_APPLICABLE < NO_HIT < REVIEW < HIT); a pair with none is NOT_APPLICABLE.
+- The matrix is the same for every list type: an identity NO_MATCH on a HIT or UNKNOWN Sanction, PEP or RCA condition gives NO_HIT, as on adverse media (no blanket human review). MATCH with a HIT condition gives HIT for those list types too.
+- A candidate Profile without Profile data is not evaluated: it is listed as not evaluated, and the Case result is NOT_EVALUATED.
+- PROBABLE_MATCH is never exposed as the pair or Case result: the identity decision holds it, and the pair surfaces as REVIEW with high priority (normal when the attached news disagrees with the Profile).
+
+### Review priority
+
+- Sanction, PEP and RCA pairs use the combination matrix as any other list type does; nothing holds them for human review by their list type.
+- A Sanction pair that stays in REVIEW (identity REVIEW or PROBABLE_MATCH) has review priority High whenever its Sanction condition is HIT or UNKNOWN; a NOT_HIT Sanction condition does not raise it.
+
+### Result labels
+
+- A pair or Case result is worded for a person as exactly one of three labels: 符合 (the system concludes the same party with the source condition holding), 不符合 (it concludes not: a different party, or a source condition that does not hold) and 待審核 (everything not concluded). No fourth word.
+- A label is the system's result, not a disposition: a person confirms it.
+- The machine values stay the result codes, and every wording keeps the code beside it.
+- The label follows the matrix cell by cell:
+
+| Source condition | Identity | Pair result | Label |
+|---|---|---|---|
+| HIT | MATCH | HIT | 符合 |
+| HIT | NO_MATCH | NO_HIT | 不符合 |
+| HIT | REVIEW | REVIEW | 待審核 |
+| HIT | PROBABLE_MATCH | REVIEW | 待審核 |
+| UNKNOWN | MATCH | REVIEW | 待審核 |
+| UNKNOWN | NO_MATCH | NO_HIT | 不符合 |
+| UNKNOWN | REVIEW | REVIEW | 待審核 |
+| UNKNOWN | PROBABLE_MATCH | REVIEW | 待審核 |
+| NOT_HIT | any | NOT_APPLICABLE | 不符合 |
+
+- A Case result takes the label of the same result: HIT 符合, NO_HIT (a Case without candidates included) 不符合, REVIEW 待審核, NOT_EVALUATED (a partial analysis) 待審核, NOT_APPLICABLE 不符合.
+- NO_HIT and NOT_APPLICABLE share 不符合; the code beside the label tells them apart: 不符合（NO_HIT）, 不符合（NOT_APPLICABLE）.
+- Where results are counted, they are counted by label, each label once, in the order 符合, 待審核, 不符合; NO_HIT and NOT_APPLICABLE hits count together under 不符合.
+
+## Disposition recommendation
+
+- Two results are read separately: the identity decision answers "is this the same person?"; the disposition recommendation answers "what does Article 22 recommend selecting?".
+- The system produces the identity decision and an advisory recommendation. Final disposition, reviewer actions and approvals happen outside the system and are not modelled.
+- A NOT_ON_LIST recommendation does not prove a different person, and an ON_LIST presumption does not prove the same person. Neither may be derived from the other.
+- The recommendation is made per pair, after the source conditions, from the identity comparison and the source conditions of that pair; it never changes either.
+- Every recommendation is marked advisory, so machine-readable output states that it is for reference only.
+- Article 22 covers message scanning (AML SWIFT/RTGS) and name screening of individuals, legal persons and groups. This system covers name screening only.
+
+### Article 22 mapping
+
+| Article 22 | System meaning |
+|---|---|
+| Individual initial check: name, nationality, DOB | NAME, NATIONALITY, DATE_OF_BIRTH groups; all three always compared |
+| Legal person / group initial check: name and responsible person's name | non-person Profile: MATCH on an equal valid registration number of an organisation record ([direct entity identifier match](../feature/identity-adjudication.md#direct-entity-identifier-match)), PROBABLE_MATCH on any other equal number, otherwise REVIEW ([system overview](../feature/system-overview.md#excluded-for-phase-1)); never compared with a natural person's nationality and DOB |
+| On list: every item the same | identity MATCH ([decision policy](../feature/identity-adjudication.md#decision-policy): direct document match, direct name and birth match, or the guarded match weight), then the MATCH rows of the [default](#default) |
+| On list: non-Taiwanese subject hits a foreign PEP and data is insufficient | rule ① |
+| Not on list: every item different | identity NO_MATCH ([hard conflicts](../feature/identity-adjudication.md#hard-conflict-gate), or the guarded [match weight](../feature/identity-adjudication.md#calibration-weight) once it has a lower threshold), otherwise REVIEW |
+| Not on list: adverse news unrelated to ML/TF/PF | rule ② |
+| Cannot be determined | rule ③ |
+
+- "Every item the same" and "every item different" keep their literal meaning: a missing value is neither the same nor different, and one differing field is not "every item different".
+
+### Default
+
+- "Remaining" conditions are those [②](#article-22-2-adverse-news-unrelated-to-mltfpf) does not set aside; when it sets one aside, `ART22_ADVERSE_UNRELATED` comes first in the reason codes.
+- Identity NO_MATCH → NOT_ON_LIST, reason code `ART22_IDENTITY_NO_MATCH`.
+- Identity MATCH with at least one remaining HIT condition → ON_LIST, reason code `ART22_IDENTITY_MATCH`.
+- Identity MATCH on a Profile with at least one condition, and every remaining condition NOT_HIT (also when none remains, e.g. the only HIT was set aside by ②) → NOT_ON_LIST, reason code `ART22_NO_CONDITION_HIT`.
+- Identity MATCH with no HIT and at least one remaining UNKNOWN condition, or on a Profile with no condition at all (nothing was decided; missing is not NOT_HIT) → no recommendation, [③](#article-22-3-cannot-be-determined).
+- A MATCH never takes ① and never gets `CONFIRM_NATIONALITY` or `ART22_RULING_20261014_MAY_APPLY`; its other pending checks are as for any pair.
+- A PROBABLE_MATCH or REVIEW pair that ① and ② do not resolve gets no recommendation (③).
+
+### Article 22-1: foreign PEP presumption
+
+- Preconditions, all required:
+  - both the screened subject and the Profile are confirmed non-Taiwanese, using nationality-labelled fields only (nationality, citizenship); residence and allegation countries do not count;
+  - the Profile has a PEP condition that is HIT or UNKNOWN, or an UNKNOWN condition whose category could not be mapped (`UNMAPPED_CATEGORY`) and might be PEP. An unmapped category does not count when the PEP flag is NO, and an undecided 黑名單 type (`BLACKLIST_TYPE_UNDECIDED`) never counts;
+  - identity is REVIEW or PROBABLE_MATCH. ① is a presumption for insufficient data: a MATCH takes the [default](#default) rows instead.
+
+| Subject \ Profile nationality | Taiwan | Non-Taiwan | Missing or ambiguous |
+|---|---|---|---|
+| Taiwan | not applicable | not applicable | not applicable |
+| Non-Taiwan | not applicable | applicable | manual confirmation |
+| Missing or ambiguous | not applicable | manual confirmation | manual confirmation |
+
+- A side is non-Taiwanese only when every nationality-labelled value maps to a country code other than TW. A value that did not map to a country makes that side ambiguous, even next to a mapped value.
+- Another party's nationality is never applied to the subject.
+- When manual confirmation is required, `CONFIRM_NATIONALITY` is added to the pending checks.
+- Effect: ON_LIST, reason code `ART22_FOREIGN_PEP_PRESUMPTION`. The identity decision is unchanged.
+- Nationality remains a hit prerequisite: the presumption comes from the rule, not from nationality as evidence.
+- The procedure's exception, the same name but a clearly different background (e.g. a known migrant worker) returning to normal review, cannot be detected from source data; it is out of scope.
+
+### Article 22-2: adverse news unrelated to ML/TF/PF
+
+- The AML relevance of an ADVERSE_MEDIA condition is judged by the rule of [AML relevance of adverse news](#aml-relevance-of-adverse-news).
+- UNRELATED sets aside that ADVERSE_MEDIA condition only, reason code `ART22_ADVERSE_UNRELATED`; not the whole hit.
+- If every other condition is NOT_HIT, the recommendation is NOT_ON_LIST; PEP, Sanction or other conditions on the same Profile still apply.
+- The relevance judgement says nothing about identity.
+
+### Article 22-3: cannot be determined
+
+- A REVIEW or PROBABLE_MATCH pair that no rule above resolves, or a MATCH pair with no HIT and an UNKNOWN condition or on a Profile with no condition at all, gets no recommendation, reason code `ART22_NOT_DETERMINED`.
+- The explanation lists the checks still pending, following the [verification-record](#verification-records) triggers plus `CONFIRM_NATIONALITY` from ①, and never reports a pending check as done.
+
+### The 2026-10-14 ruling
+
+- The bank ruled on 2026-10-14 that, outside Article 22 ①, a hit lacking a bilateral [direct identifier](glossary.md#terms) with a match likelihood below 65% is not on list. This system has no likelihood.
+- A direct identifier counts only when the same identifier is present on both sides; a date of birth on one side and a document on the other does not. The absence is recorded as `NO_BILATERAL_DIRECT_IDENTIFIER`.
+- The ruling is flagged, not applied: a pair in row 6 of the identity's stage 3 table ([decision policy](../feature/identity-adjudication.md#decision-policy)) with `NO_BILATERAL_DIRECT_IDENTIFIER` and no other recommendation records `ART22_RULING_20261014_MAY_APPLY` and keeps no recommendation.
+
+### Verification records
+
+- Verification records describe checks that confirm or weaken identity, plus the former-PEP influence assessment.
+- The checks are performed outside the system; the explanation lists the triggered ones as pending and never invents a result.
+
+| Type | Triggered when | Results |
+|---|---|---|
+| `EMPLOYMENT_RELEVANCE` | PEP condition HIT or UNKNOWN | RELEVANT / NOT_RELEVANT / UNDETERMINED / NOT_APPLICABLE |
+| `FORMER_PEP_INFLUENCE` | PEP condition HIT or UNKNOWN on a [former PEP](#former-pep)'s own Profile, or RCA condition HIT or UNKNOWN whose subcategory marks the PEP as former | risk-based assessment of remaining influence (認定標準 Articles 5 and 8); no fixed period |
+| `REGION_RELEVANCE` | ADVERSE_MEDIA condition HIT or UNKNOWN | RELEVANT / NOT_RELEVANT / UNDETERMINED / NOT_APPLICABLE |
+| `IDENTITY_CHECK` | PEP condition HIT, no RCA condition, Profile has no date of birth (a check against a published birth year or age) | CONSISTENT / INCONSISTENT / UNCONFIRMED / NOT_APPLICABLE |
+| `JUDGMENT_PARTY_IDENTITY` | Person record with attached news, or with an ADVERSE_MEDIA condition HIT or UNKNOWN | ESTABLISHED / NOT_ESTABLISHED / UNCONFIRMED / NOT_MENTIONED / NOT_APPLICABLE |
+| `OTHER` | any other check actually performed | VERIFIED / UNCONFIRMED / NOT_APPLICABLE |
+
+- A check that is not triggered is not listed; an unmapped list type leaves the trigger open.
+- A performed check is reported with method, date, source, findings, attribution, comparison and reasoning.
+- Employment is compared for the same period; a past office against a current occupation with no same-period data is UNDETERMINED.
+- Different employment or region is weak evidence and never alone a different person.
+- Identity checks look up the Profile person only (name plus office), not spouse or relatives.
+- Not finding information is normal: UNCONFIRMED, never NOT_MATCH.
+- Judgment lookup is skipped (NOT_MENTIONED) only when every article clearly mentions no [delivered judgment](glossary.md#terms), with a quoted sentence naming the person exactly as the Profile does; a pronoun such as 「王姓男子」 does not qualify.
+- The search outcome is recorded separately from the conclusion:
+
+| Search outcome | Allowed conclusion |
+|---|---|
+| `RETRIEVED` | ESTABLISHED, NOT_ESTABLISHED or UNCONFIRMED |
+| `NOT_FOUND` | UNCONFIRMED |
+| `UNAVAILABLE` (network/system) | UNCONFIRMED |
+| `PARSE_FAILED` | UNCONFIRMED |
+
+- Without the full judgment text, the conclusion cannot be ESTABLISHED or NOT_ESTABLISHED.
+- Masked public judgments with the same name are UNCONFIRMED; clearly contradictory party data can support a different person.
+- Instance level and finality are recorded.
+- Failed lookups are not retried automatically.
+- Conclusions are not rewritten to fit a recommendation.
+
+## Sources that may enter a Case
+
+- Besides the Sanction / PEP list Profiles, the customer is matched against three external sources: court judgments from the Judicial Yuan open data, a news page whose URL is received, and a grounding search.
+- Each external source ends as source Profiles matched like a list Profile, so identity, source condition, scoring rule and explanation do not change per source.
+
+### The domain allowlist
+
+- New sources come only from a maintainer-managed domain allowlist.
+- The rule is the kinds of source allowed and excluded; it lists no host. Which hosts are on the list is the maintainers' to set.
+- Kinds allowed: company registry (MOEA), government sites (Judicial Yuan, FSC, Banking Bureau), mainstream media.
+- Kinds excluded: forums, blogs, content farms, aggregators and wikis.
+- A search engine is only an entry point: the cited URL must be on the allowlist, and so must the URL a found page ends at after its redirects; a page that leaves the list is not read into the Case.
+- A search result's snippet is never evidence; neither is its title, and neither is read by a model.
+
+### Attached URLs
+
+- URLs attached to the Profile or Case, and a URL received for screening, are recorded as "attached" and are exempt from the allowlist, not from the checks against internal addresses.
+- That exemption does not mean the full text was read or that the content supports identity.
+- A newly found URL is never marked as attached.
+- URL present, URL allowed and full text retrieved are recorded separately.
+- A Factiva redirect that does not open is recorded as attached but unread.
+
+### Page judgment
+
+- Whether a page is worth reading is judged first, from the page alone: is it finance-related negative content? The page need not be a news report; a forum thread counts.
+- The scope of that judgment is wide, more than the [predicate offences](#aml-relevance-of-adverse-news) that weigh a condition: it decides what is worth reading, not what is a HIT.
+- Then, in the bank, from what was extracted: is the person the customer? That is the identity decision, and it never leaves the bank.
+- The page's category:
+
+| Category | What the page is about |
+|---|---|
+| `CRIME` | financial crime and enforcement |
+| `REGULATORY` | a regulator's penalty, warning or licence action |
+| `CIVIL` | debt and other civil or financial trouble |
+| `OTHER_CRIME` | violence or drugs |
+| `SCAM_CLAIM` | a claim of illegal fund-raising or an investment scam with no official action |
+| `PRODUCT_COMPLAINT` | a complaint about a financial product or firm |
+| `NONE` | none of these |
+
+- The judgment marks victims as organised only with `SCAM_CLAIM`.
+- The tier belongs to one page's judgment: a fixed rule over that page's category, never the model's answer:
+
+| Category | Tier |
+|---|---|
+| `CRIME`, `REGULATORY` | `KEY` |
+| `SCAM_CLAIM`, organised | `KEY` |
+| `SCAM_CLAIM`, not organised | `REFERENCE` |
+| `CIVIL`, `OTHER_CRIME` | `REFERENCE` |
+| `PRODUCT_COMPLAINT` | `COUNTED` |
+| `NONE` | `NOT_NEGATIVE` |
+
+- What a kind of content is worth: debt is not a crime, a weaker judgment but key reference information; violence and drug offences are reference information of low relevance; a complaint about a financial product or firm counts only as a statistic (many in a short time, of one type), and a single complaint or rant is of very low value and may be noise; none of these is key judgment material.
+- On one page, a regulator's penalty, warning or licence action is key; a claim of illegal fund-raising or an investment scam with no official action is reference, and is key when its victims organise.
+- Across several sources, not on one page: a claim of illegal fund-raising or an investment scam that several independent sources carry becomes key. This rule is over the claim as several sources carry it; it does not change any one page's tier.
+- A page read in pieces takes the highest category any piece gave, in the order `CRIME`, `REGULATORY`, organised `SCAM_CLAIM`, `SCAM_CLAIM`, `CIVIL`, `OTHER_CRIME`, `PRODUCT_COMPLAINT`, `NONE`.
+- The judgment names the page's parties, each a person, a firm or a product; `NONE` has none. A party whose name is blank or not written in the text is dropped.
+- A firm party is a candidate of a legal-person subject ([firms on pages](#firms-on-pages)); person and product parties are shown only.
+- A missing answer for any part of the page leaves the page's judgment unanswered, with no category, tier or party: nothing partial, nothing imputed.
+- For a natural-person subject the page judgment decides nothing: no identity decision, source condition, candidate or score reads it.
+- For a legal-person subject its firm parties are candidates and its tier decides their condition; nothing else reads it.
+- A received URL takes the same judgment, and is read in full whatever it says, with the judgment's outcome shown beside what was read: it was supplied on purpose, and a wrong judgment must not leave it unread.
+
+### The found-page gate
+
+- A page the grounding search found is read further into the Case only when judged negative or not judged; the others are recorded with their outcome, and nothing of them reaches the Case.
+- A found page not read (refused or failed) gives the Case nothing.
+- A found page whose final URL, after its redirects, is off the allowlist is recorded and not taken into the Case.
+- A found page judged `NOT_NEGATIVE` is recorded with that outcome and not taken into the Case.
+- Every other found page read is taken into the Case: judged negative, judged without an answer, or not judged, the missing judgment shown.
+- Taking a page judged without an answer, or not judged, is the briefing session's choice (2026-12-08), not a user ruling: an unread adverse page is the costlier miss, and a missing answer stays explicitly missing.
+- The gate decides only what the Case takes; the page itself is read in full whatever the judgment.
+
+### Page persons as candidates
+
+- A page person is a candidate for a Case when one of its unmasked written forms is EXACT against one of the screened subject's names by the identity's own [name comparison](../feature/identity-adjudication.md#name-comparison). A PARTIAL name or the reading key alone is no candidate.
+- A written form with a masking character (○ ◯) is not compared; a person with only masked forms is screened `PROFILE_MISSING` with `REDACTED_NAME` and is no candidate.
+- A page naming several people gives one source Profile per person. Only those whose names match the subject become hits of that Case; the others stay on the document.
+- A person is never assigned the matched person's events: an event belongs to the persons the sentence makes its actor or object.
+- Two mentions merge into one person only when an anonymised form links to exactly one full name; otherwise they stay apart.
+- Reports of the same party, event time and charge are one event, whether they come from two pages, a page and a judgment, or a page and a list Profile's attached news. The event keeps every source; identity facts and the condition stated about it count once, at the most reliable source.
+- Hits on different namespaces for the same person stay separate hits, linked by the shared event, so the Case hit count stays a count of Profiles.
+
+### Firms on pages
+
+- A firm named on a page is extracted and matched as a person is, from the page judgment's firm parties.
+- Only a legal-person subject (customer or related party) is screened against firms. For a natural-person subject nothing changes: no firm is screened.
+- Each firm party is compared with the subject's names by the [organisation name comparison](../feature/identity-adjudication.md#organisation-name-comparison).
+- One firm is one hit a page: the parties that agree are one candidate, the party with the best agreement; parties that do not agree are not candidates.
+- A page not judged, or judged without an answer, gives no firms; person and product parties are not screened.
+- A firm's identity decision: [a firm named on a received page](../feature/identity-adjudication.md#a-firm-named-on-a-received-page); its condition: [a firm named on a received page](#a-firm-named-on-a-received-page).

@@ -57,6 +57,44 @@ public class ProfileMergeTests
         Assert.Equal(Json(forward), Json(ProfileMerge.Resolve([.. profiles.Skip(1), profiles[0]])));
     }
 
+    // Two Profiles sharing a passport contradict each other on birth dates only when both give some and none agrees
+    // (DOB_CONFLICT); a side without any, or one agreeing date among several, is no contradiction. Dates of DJ:1 | DJ:2.
+    [Theory]
+    [InlineData("1980-05-20", "", null)]
+    [InlineData("", "1980-05-20", null)]
+    [InlineData("1980-05-20,1990-01-01", "1980-05-20", null)]
+    [InlineData("1980-05-20", "1990-01-01,1980-05-20", null)]
+    [InlineData("1980-05-20", "1990-01-01", "DOB_CONFLICT(DJ:1,DJ:2)")]
+    public void Birth_dates_refuse_a_merge_only_when_both_give_some_and_none_agrees(string first, string second, string? conflict)
+    {
+        static PartialDate[] Dates(string s) =>
+            [.. s.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(d => DateOnly.ParseExact(d, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture))
+                .Select(d => new PartialDate(d.Year, d.Month, d.Day))];
+        var r = ProfileMerge.Resolve([Profile("1", null, X) with { DatesOfBirth = Dates(first) }, Profile("2", null, X) with { DatesOfBirth = Dates(second) }]);
+
+        Assert.Equal(conflict is null ? 1 : 0, r.Groups.Count);
+        string?[] rejected = conflict is null ? [] : [conflict];
+        Assert.Equal(rejected, r.Rejected.Select(e => e.Conflict));
+    }
+
+    // A source link to the Profile itself, or to a Profile not in the list, links nothing; two Profiles recording each other
+    // are one link: the group's edges are its merges, one each.
+    [Fact]
+    public void A_self_link_or_a_link_to_an_absent_profile_adds_no_edge_and_a_mutual_link_is_one()
+    {
+        var r = ProfileMerge.Resolve(
+        [
+            Profile("1", null, X) with { Relationships = [new ProfileRelationship("1", "張文華", "Same As"), new ProfileRelationship("9", "張文華", "Same As"), new ProfileRelationship("3", "張文華", "Same As")] },
+            Profile("2", null, X),
+            Profile("3", null) with { Relationships = [new ProfileRelationship("1", "張文華", "Duplicate")] },
+        ]);
+
+        Assert.Equal(
+            [new MergeEdge("DJ:1", "DJ:2", ProfileMerge.SharedDocument, "PASSPORT|TW|P00123456"), new MergeEdge("DJ:1", "DJ:3", ProfileMerge.SourceLink)],
+            Assert.Single(r.Groups).Edges);
+        Assert.Empty(r.Rejected);
+    }
+
     // A document with an unknown type gives no key: a household card or a membership number does not merge, a passport does.
     [Theory]
     [InlineData("HOUSEHOLD_CARD", false)]

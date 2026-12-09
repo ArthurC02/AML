@@ -7,10 +7,10 @@ using Aml.Infra.Web;
 
 namespace Aml.Infra.Search;
 
-/// <summary>Search:Gemini:* as read (<see cref="GeminiWebSearch.Settings"/>). Its text never shows the key.</summary>
-public sealed record GeminiSettings(string ApiKey, string Model, Uri BaseUrl)
+/// <summary>Search:Gemini:* and Search:TimeoutSeconds as read (<see cref="GeminiWebSearch.Settings"/>). Its text never shows the key.</summary>
+public sealed record GeminiSettings(string ApiKey, string Model, Uri BaseUrl, TimeSpan Timeout)
 {
-    public override string ToString() => $"GeminiSettings {{ Model = {Model}, BaseUrl = {BaseUrl} }}";
+    public override string ToString() => $"GeminiSettings {{ Model = {Model}, BaseUrl = {BaseUrl}, Timeout = {Timeout} }}";
 }
 
 /// <summary>
@@ -39,6 +39,12 @@ public sealed class GeminiWebSearch(HttpClient http, GeminiSettings settings, Fu
     /// <summary>The characters of a result's snippet (its cited text segments, joined).</summary>
     public const int MaxSnippetLength = 300;
 
+    /// <summary>One call's time limit, the redirect links' resolution included, when Search:TimeoutSeconds is unset.</summary>
+    public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(10);
+
+    /// <summary>The most of an error answer read for its error status.</summary>
+    private const int MaxErrorBytes = 64 * 1024;
+
     private static readonly JsonSerializerOptions Outbound = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     public string Provider => "gemini";
@@ -48,9 +54,10 @@ public sealed class GeminiWebSearch(HttpClient http, GeminiSettings settings, Fu
     /// start (throws, the key never in the message) on an unknown provider, a key set but empty or not a header value
     /// (<see cref="IsHeaderValue"/>: refused, never trimmed, also without a provider), a provider without a key or a model, a
     /// model name that is not one path segment of letters, digits, '.', '-' and '_', or a base URL that is not absolute https or
-    /// holds user info, a query or a fragment (empty counts as unset: the default).
+    /// holds user info, a query or a fragment (empty counts as unset: the default), or a time limit (Search:TimeoutSeconds,
+    /// unset: <see cref="DefaultTimeout"/>) not above zero.
     /// </summary>
-    public static GeminiSettings? Settings(string? provider, string? apiKey, string? model, string? baseUrl)
+    public static GeminiSettings? Settings(string? provider, string? apiKey, string? model, string? baseUrl, TimeSpan? timeout = null)
     {
         if (apiKey is not null && string.IsNullOrWhiteSpace(apiKey)) throw new InvalidOperationException("Search:Gemini:ApiKey is set but empty.");
         if (apiKey is not null && !IsHeaderValue(apiKey)) throw new InvalidOperationException("Search:Gemini:ApiKey must be visible ASCII characters with no white space.");
@@ -66,7 +73,8 @@ public sealed class GeminiWebSearch(HttpClient http, GeminiSettings settings, Fu
             throw new InvalidOperationException("Search:Gemini:BaseUrl must be an absolute https URL without user info, query or fragment.");
         // The operation's path is resolved under the root, so the root ends with '/'.
         if (!root.AbsolutePath.EndsWith('/')) root = new Uri(root.GetLeftPart(UriPartial.Path) + "/");
-        return new GeminiSettings(apiKey, model, root);
+        if (timeout is { } t && t <= TimeSpan.Zero) throw new InvalidOperationException("Search:TimeoutSeconds must be above zero.");
+        return new GeminiSettings(apiKey, model, root, timeout ?? DefaultTimeout);
     }
 
     /// <summary>The production handler: the URL guard's (no automatic redirect, no proxy, no cookie, every connect to public
@@ -78,9 +86,10 @@ public sealed class GeminiWebSearch(HttpClient http, GeminiSettings settings, Fu
         return handler;
     }
 
-    public async Task<WebSearchAnswer> SearchAsync(string query, int count, TimeSpan timeout, CancellationToken ct)
+    public async Task<WebSearchAnswer> SearchAsync(string query, int count, CancellationToken ct)
     {
-        using var deadline = new CancellationTokenSource(timeout, clock);
+        IWebSearch.Require(query, count);
+        using var deadline = new CancellationTokenSource(settings.Timeout, clock);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token);
         try
         {
@@ -120,12 +129,25 @@ public sealed class GeminiWebSearch(HttpClient http, GeminiSettings settings, Fu
         };
         // Checked here too, so a key that reached the client another way never meets a header parser that would quote it.
         if (!IsHeaderValue(settings.ApiKey) || !request.Headers.TryAddWithoutValidation("x-goog-api-key", settings.ApiKey))
-            throw new WebSearchRejectedException("Search:Gemini:ApiKey is not a valid header value.");
+            throw new WebSearchProviderFaultException("Search:Gemini:ApiKey is not a valid header value.");
         request.Headers.Accept.ParseAdd("application/json");
         using var reply = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
         var status = (int)reply.StatusCode;
         if (status is 408 or 429 or >= 500) throw new WebSearchUnavailableException($"Gemini answered {status}.");
-        if (!reply.IsSuccessStatusCode) throw new WebSearchRejectedException($"Gemini refused the request with {status}.");
+        if (status == 400)
+        {
+            // A 400 is the query's only when the provider says the argument is invalid and names no reason of this host's
+            // (an invalid key is a 400 INVALID_ARGUMENT with API_KEY_INVALID); a precondition of this host (FAILED_PRECONDITION:
+            // billing, region) or a host reason is this host's; any other 400, or one whose error cannot be read, is not known
+            // to be either, so it is retried as unavailable, never blamed on the query or on the settings.
+            var (error, reason) = await ErrorAsync(reply, ct).ConfigureAwait(false);
+            if (reason is not null && HostReasons.Contains(reason)) throw new WebSearchProviderFaultException($"Gemini refused this host's request with 400 ({reason}).");
+            if (error == "FAILED_PRECONDITION") throw new WebSearchProviderFaultException("Gemini refused this host's request with 400 (FAILED_PRECONDITION).");
+            if (error == "INVALID_ARGUMENT") throw new WebSearchRejectedException("Gemini refused the query with 400.");
+            throw new WebSearchUnavailableException($"Gemini answered 400 with an error it could not classify ({error ?? "none readable"}).");
+        }
+        // Every other refusal (401, 403, 404, another 4xx, a 3xx) is about this host's key, model or project.
+        if (!reply.IsSuccessStatusCode) throw new WebSearchProviderFaultException($"Gemini refused this host's request with {status}.");
         byte[]? bytes;
         try
         {
@@ -195,7 +217,7 @@ public sealed class GeminiWebSearch(HttpClient http, GeminiSettings settings, Fu
         var sources = new List<(string?, string?, string?)>();
         foreach (var (i, web) in webChunks.Take(count)) // count 0 or below: none
             sources.Add((Text(Field(web, "uri", JsonValueKind.String)), Text(Field(web, "title", JsonValueKind.String)),
-                cited.TryGetValue(i, out var texts) ? Cap(string.Join(" ", texts)) : null));
+                cited.TryGetValue(i, out var texts) ? Aml.Core.Shared.TextCharacters.Head(string.Join(" ", texts), MaxSnippetLength) : null));
         return (sources, suggestions);
     }
 
@@ -236,12 +258,55 @@ public sealed class GeminiWebSearch(HttpClient http, GeminiSettings settings, Fu
 
     private static IEnumerable<JsonElement> Items(JsonElement? array) => array?.EnumerateArray() ?? Enumerable.Empty<JsonElement>();
 
-    private static string? Text(JsonElement? value) => value?.GetString() is { } s && !string.IsNullOrWhiteSpace(s) ? s : null;
+    // A provider's text as a result carries it: trimmed, and absent when nothing is left, so no cut of it is ever blank.
+    private static string? Text(JsonElement? value) => value?.GetString()?.Trim() is { Length: > 0 } s ? s : null;
 
     // An enum-like value of the answer, kept to letters, digits and '_' so a message never carries free text.
     private static string Code(string? value) => value is { Length: > 0 and <= 40 } && value.All(c => char.IsAsciiLetterOrDigit(c) || c == '_') ? value : "?";
 
-    private static string Cap(string s) => s.Length <= MaxSnippetLength ? s : s[..(char.IsHighSurrogate(s[MaxSnippetLength - 1]) ? MaxSnippetLength - 1 : MaxSnippetLength)];
+    /// <summary>The reasons of a google.rpc.ErrorInfo in the googleapis.com domain (google/api/error_reason.proto,
+    /// googleapis/googleapis, read 2026-12-09): each is about the caller's key, credentials, project, billing, quota or
+    /// policy, none about the request's content. ERROR_REASON_UNSPECIFIED is left out.</summary>
+    private static readonly HashSet<string> HostReasons = new(StringComparer.Ordinal)
+    {
+        "SERVICE_DISABLED", "BILLING_DISABLED", "API_KEY_INVALID", "API_KEY_SERVICE_BLOCKED", "RATE_LIMIT_EXCEEDED",
+        "RESOURCE_QUOTA_EXCEEDED", "API_KEY_HTTP_REFERRER_BLOCKED", "API_KEY_IP_ADDRESS_BLOCKED", "API_KEY_ANDROID_APP_BLOCKED",
+        "LOCATION_TAX_POLICY_VIOLATED", "USER_PROJECT_DENIED", "CONSUMER_SUSPENDED", "API_KEY_IOS_APP_BLOCKED", "CONSUMER_INVALID",
+        "SECURITY_POLICY_VIOLATED", "ACCESS_TOKEN_EXPIRED", "ACCESS_TOKEN_SCOPE_INSUFFICIENT", "ACCOUNT_STATE_INVALID",
+        "ACCESS_TOKEN_TYPE_UNSUPPORTED", "CREDENTIALS_MISSING", "RESOURCE_PROJECT_INVALID", "SESSION_COOKIE_INVALID",
+        "USER_BLOCKED_BY_ADMIN", "RESOURCE_USAGE_RESTRICTION_VIOLATED", "SYSTEM_PARAMETER_UNSUPPORTED", "ORG_RESTRICTION_VIOLATION",
+        "ORG_RESTRICTION_HEADER_INVALID", "SERVICE_NOT_VISIBLE", "GCP_SUSPENDED", "LOCATION_POLICY_VIOLATED", "MISSING_ORIGIN",
+        "OVERLOADED_CREDENTIALS", "LOCATION_ORG_POLICY_VIOLATED", "TLS_ORG_POLICY_VIOLATED", "EMULATOR_QUOTA_EXCEEDED",
+        "CREDENTIAL_ANDROID_APP_INVALID", "IAM_PERMISSION_DENIED", "JWT_TOKEN_INVALID", "CREDENTIAL_TYPE_UNSUPPORTED",
+        "ACCOUNT_TYPE_UNSUPPORTED", "ENDPOINT_USAGE_RESTRICTION_VIOLATED", "TLS_CIPHER_RESTRICTION_VIOLATED", "MCP_SERVER_DISABLED",
+    };
+
+    // The error answer's error.status (INVALID_ARGUMENT, FAILED_PRECONDITION …) and the reason of its first ErrorInfo detail
+    // in the googleapis.com domain, each kept to a code; null where there is none or the body cannot be read (over its cap,
+    // not JSON, cut off). Only a bounded head of the body is read, and nothing of it but the codes is passed on.
+    private static async Task<(string? Status, string? Reason)> ErrorAsync(HttpResponseMessage reply, CancellationToken ct)
+    {
+        try
+        {
+            if (await PoliteFetcher.ReadAtMost(reply, MaxErrorBytes, ct).ConfigureAwait(false) is not { } bytes) return (null, null);
+            using var document = JsonDocument.Parse(bytes);
+            if (document.RootElement.ValueKind != JsonValueKind.Object || !document.RootElement.TryGetProperty("error", out var e) || e.ValueKind != JsonValueKind.Object)
+                return (null, null);
+            var status = e.TryGetProperty("status", out var s) && s.ValueKind == JsonValueKind.String ? Code(s.GetString()) : null;
+            var reason = e.TryGetProperty("details", out var details) && details.ValueKind == JsonValueKind.Array
+                ? details.EnumerateArray().Where(d => d.ValueKind == JsonValueKind.Object
+                        && d.TryGetProperty("@type", out var t) && t.ValueKind == JsonValueKind.String && t.GetString() == "type.googleapis.com/google.rpc.ErrorInfo"
+                        && d.TryGetProperty("domain", out var dm) && dm.ValueKind == JsonValueKind.String && dm.GetString() == "googleapis.com"
+                        && d.TryGetProperty("reason", out var r) && r.ValueKind == JsonValueKind.String)
+                    .Select(d => Code(d.GetProperty("reason").GetString())).FirstOrDefault()
+                : null;
+            return (status, reason);
+        }
+        catch (Exception e) when (e is JsonException or IOException or HttpRequestException)
+        {
+            return (null, null);
+        }
+    }
 
     private static WebSearchUnavailableException Malformed() => new("Gemini's answer is not of its documented shape.");
 }

@@ -22,8 +22,8 @@ internal static class ProfilesEndpoints
             var (contents, error) = await ReadFilesAsync(files, ct);
             return contents is null ? error! : TypedResults.Ok(await service.ImportAsync(contents, ct));
         })
-        .WithSummary("Capture Profiles into the list database; a changed Profile queues re-analysis of the Cases that used it")
-        .WithDescription("Upload 名單資料_<id>.txt (or .html). An unchanged file keeps its version; a changed one becomes a new version, the old one is kept, and every Case whose latest input used it gets a queued re-analysis job under the returned batchId (GET /api/batches/{batchId}). A file whose name and Profile_ID differ, or one Profile in two formats, is rejected. A Case's own files are sent with POST /api/cases.")
+        .WithSummary("Capture Profiles into the list database")
+        .WithDescription("Upload 名單資料_<id>.txt (or .html). An unchanged file keeps its version; a changed one becomes a new version and the old one is kept. No existing Case changes. A file whose name and Profile_ID differ, or one Profile in two formats, is rejected. A Case's own files are sent with POST /api/cases.")
         .WithName("importProfiles")
         .WithTags(Tags.Profiles);
 

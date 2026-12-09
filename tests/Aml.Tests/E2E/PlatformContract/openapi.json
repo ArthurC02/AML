@@ -42,14 +42,14 @@
         "tags": [
           "Documents"
         ],
-        "summary": "Receive a URL: the page as stored when fetched within a day, else queue its fetch",
-        "description": "The URL is canonicalised (lower-case host, no default port, no fragment, no utm_* parameter); pageId is its whole SHA-256 as 64 lower-case hex digits. A page whose outcome (READ, REFUSED or FAILED) was fetched within a day is 200 with it in full. Otherwise 202 with Location /v1/documents/{pageId} and the page PENDING: a FETCH_PAGE job here fetches it through the URL guard (every request and redirect hop must resolve to public addresses only, port 80 or 443, no credentials), follows robots.txt, reads the main text and keeps the page and its reading; a URL is fetched at most once a day. The answer is {schemaVersion: 1, document}: the page record as stored, without the job's ids. A URL that is not absolute http(s), holds a user name or password, uses another port or is over 2,048 characters is INVALID_REQUEST naming the rule, never the URL; a body that is not readable JSON is INVALID_REQUEST with a fixed detail, and a body that is not application/json is HTTP_ERROR (415).",
-        "operationId": "readUrl",
+        "summary": "Receive the URLs of one request: each page's receipt, as stored when it is reused, else its fetch queued",
+        "description": "Each URL is canonicalised (lower-case host, no default port, no fragment, no utm_* parameter); pageId is its whole SHA-256 as 64 lower-case hex digits. The answer is 200 {schemaVersion: 2, pages}, one entry per URL in the request's order; the same URL twice is one page, answered at both places. An entry is {receipt}: the page's pageId, url, status, requestedAt, and its problem and fetchedAt when it has them, never its text or reading (getDocuments answers the page). A page is answered as stored when it is reused: a kept page READ whatever its age, and any other outcome (REFUSED, FAILED, a transient page's READ) fetched within a day; else it is PENDING, its FETCH_PAGE job queued now or already today (a URL is fetched at most once a day). The job here fetches it through the URL guard (every request and redirect hop must resolve to public addresses only, port 80 or 443, no credentials), follows robots.txt, reads the main text and keeps the page and its reading. Asking again with the same URLs answers each page's receipt as stored now; getDocuments with waitSeconds answers the pages as they settle. A URL that is not absolute http(s), holds a user name or password, uses another port or is over 2,048 characters is the entry {rule} naming the rule, never the URL, and nothing is queued for it. transient: true (pages the bank's grounding search kept; absent or false: received URLs) holds a page only until releaseDocument removes it, else until the one-day bound does (run with the next readUrls or releaseDocument; never while PENDING); a page submitted without it, before or after, is kept. No urls, an empty list or more than 500 URLs is INVALID_REQUEST; a body that is not readable JSON is INVALID_REQUEST with a fixed detail, and a body that is not application/json is HTTP_ERROR (415).",
+        "operationId": "readUrls",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ReadUrlRequest"
+                "$ref": "#/components/schemas/ReadUrlsRequest"
               }
             }
           },
@@ -61,17 +61,49 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DocumentResponse"
+                  "$ref": "#/components/schemas/ReadUrlsResponse"
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/v1/documents/lookup": {
+      "post": {
+        "tags": [
+          "Documents"
+        ],
+        "summary": "The received pages of one request by their ids, streamed a page a line as they settle",
+        "description": "200 application/x-ndjson: the status and headers are sent at once, then one JSON object a line, each written as soon as it is known; the schema is that of one line, one of three shapes. First a page line {schemaVersion: 2, pageId, document} for every page already settled (READ, REFUSED, FAILED: the page as getDocument answers its document) and every id no page has (document null; also an id that is not 64 lower-case hex digits, or null, named \"\"), each distinct id once; then, while waitSeconds (absent: 0) has not passed, a page line for each page that settles meanwhile; whenever no line was written for 10 seconds, a heartbeat line {schemaVersion: 2, waiting}, the ids not yet answered, which answers nothing; then the last line {schemaVersion: 2, complete: true, pending}, the ids still PENDING. A stream without its last line is incomplete: an error after the status was sent cannot change it, so the stream just ends. The fetches are FETCH_PAGE jobs queued by readUrls; a caller that goes away stops the writing only, and asking again answers the pages as they then stand. No pageIds, an empty list or more than 500 ids is INVALID_REQUEST (COUNT), and so is a waitSeconds below 0 or above 300 (RANGE); a body that is not readable JSON is INVALID_REQUEST with a fixed detail, and a body that is not application/json is HTTP_ERROR (415). Nothing is compared with anyone here.",
+        "operationId": "getDocuments",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GetDocumentsRequest"
+              }
+            }
           },
-          "202": {
-            "description": "Accepted",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
             "content": {
-              "application/json": {
+              "application/x-ndjson": {
                 "schema": {
-                  "$ref": "#/components/schemas/DocumentResponse"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DocumentLine"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DocumentsWaiting"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DocumentsEnd"
+                    }
+                  ]
                 }
               }
             }
@@ -85,7 +117,7 @@
           "Documents"
         ],
         "summary": "A received page in full: status, text, persons, stated values, events and readers",
-        "description": "The page as stored, {schemaVersion: 1, document}: PENDING while its job runs, then READ with its text and the persons it names (each with profileKey WEB:<pageId>-<n>, forms, roles, party, mentions, identifiers, stated age, birth dates and gender, legal stage with its basis and each stage reader, events), or REFUSED or FAILED with its problem (a PAGE_PROBLEM code, or the JOB_ERROR code of the page's dead-lettered FETCH_PAGE job: TIMEOUT, EXCEPTION:<type>, LEASE_EXPIRED, RELEASE_LIMIT, INVALID_PAYLOAD, JOB_NOT_ON_THIS_HOST). Without the job's ids. A pageId that is not 64 lower-case hex digits, or no page, is 404. Nothing is compared with anyone here.",
+        "description": "The page as stored, {schemaVersion: 2, document}: PENDING while its job runs, then READ with its text and the persons it names (each with profileKey WEB:<pageId>-<n>, forms, roles, party, mentions, identifiers, stated age, birth dates and gender, legal stage with its basis and each stage reader, events), or REFUSED or FAILED with its problem (a PAGE_PROBLEM code, or the JOB_ERROR code of the page's dead-lettered FETCH_PAGE job: TIMEOUT, EXCEPTION:<type>, LEASE_EXPIRED, RELEASE_LIMIT, INVALID_PAYLOAD, JOB_NOT_ON_THIS_HOST). Without the job's ids. A pageId that is not 64 lower-case hex digits, or no page, is 404. Nothing is compared with anyone here.",
         "operationId": "getDocument",
         "parameters": [
           {
@@ -110,6 +142,61 @@
           },
           "404": {
             "description": "Not Found"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Documents"
+        ],
+        "summary": "Release a transient page: the bank has taken it",
+        "description": "Removes the page and its fetch jobs when it was submitted with transient: true only and is no longer PENDING (a PENDING page is left to the one-day bound). A kept page, a page still PENDING, an unknown pageId and a pageId that is not 64 lower-case hex digits are left as they are. Always 204 with no body, so the call can be repeated.",
+        "operationId": "releaseDocument",
+        "parameters": [
+          {
+            "name": "pageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/v1/searches": {
+      "post": {
+        "tags": [
+          "Searches"
+        ],
+        "summary": "Search the web for one query: the provider's ranked results, nothing kept",
+        "description": "The body is {query, count}: one query string (a name form quoted with a fixed keyword list, as the bank builds it) and how many results, 1 to 10; nothing else is sent: no Case, no customer field, no trace context. The query is asked of this host's provider (Search:Provider: gemini, Gemini with Google Search grounding, its cited web sources the results, each Google redirect link resolved here to its real URL through the URL guard), within its time limit (Search:TimeoutSeconds). The answer, with schemaVersion 1, gives results in rank order (rank from 1, at most count): url (the real URL, cut to 2049 characters; absent when none was given or resolved), title (cut to 300 characters) and unresolved (URL_NOT_ALLOWED, UNREACHABLE, TOO_MANY_REDIRECTS or HTTP_STATUS:<n>, when the provider's link gave no URL); no snippet; and searchSuggestions, the provider's HTML block, returned as data: this system never renders it, and a consumer must sanitise it before rendering. Nothing is filtered here: the bank applies its allowlist and fetches the pages it keeps through readUrls. Answered synchronously; nothing of the request or the answer is kept, logged or traced. A missing or blank query, a query over 500 characters, or a missing count or one out of range is INVALID_REQUEST naming the parameter, never its value; a body that is not readable JSON is INVALID_REQUEST with a fixed detail, and a body that is not application/json is HTTP_ERROR (415). A host with no provider answers 501 SEARCH_NOT_CONFIGURED without reading the body; a provider that cannot answer now (unreachable, past its time limit, 408, 429, 5xx, an answer it cannot read, a 400 it cannot classify) 503 SEARCH_UNAVAILABLE; a provider that refuses the query (a 400 INVALID_ARGUMENT naming no host reason, the query blocked) 422 SEARCH_REJECTED; a provider that refuses this host (401, 403, 404, another 4xx, a 400 FAILED_PRECONDITION or naming a host reason such as API_KEY_INVALID, a key that is no header value) 424 SEARCH_PROVIDER_FAULT.",
+        "operationId": "searchWeb",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchWebRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchWebResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -143,6 +230,37 @@
           "DAY"
         ]
       },
+      "DocumentLine": {
+        "required": [
+          "schemaVersion",
+          "pageId",
+          "document"
+        ],
+        "type": "object",
+        "properties": {
+          "schemaVersion": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "pageId": {
+            "type": "string"
+          },
+          "document": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PageRecord"
+              }
+            ]
+          }
+        }
+      },
       "DocumentResponse": {
         "required": [
           "schemaVersion",
@@ -163,12 +281,88 @@
           }
         }
       },
+      "DocumentsEnd": {
+        "required": [
+          "schemaVersion",
+          "complete",
+          "pending"
+        ],
+        "type": "object",
+        "properties": {
+          "schemaVersion": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "complete": {
+            "type": "boolean"
+          },
+          "pending": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "DocumentsWaiting": {
+        "required": [
+          "schemaVersion",
+          "waiting"
+        ],
+        "type": "object",
+        "properties": {
+          "schemaVersion": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "waiting": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "Gender": {
         "enum": [
           "MALE",
           "FEMALE",
           null
         ]
+      },
+      "GetDocumentsRequest": {
+        "type": "object",
+        "properties": {
+          "pageIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": [
+                "null",
+                "string"
+              ]
+            }
+          },
+          "waitSeconds": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
       },
       "LegalStage": {
         "enum": [
@@ -917,6 +1111,43 @@
           }
         }
       },
+      "PageReceipt": {
+        "required": [
+          "pageId",
+          "url",
+          "status",
+          "requestedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "pageId": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PageStatus"
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "problem": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "fetchedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
       "PageRecord": {
         "required": [
           "pageId",
@@ -1142,7 +1373,10 @@
               "array"
             ],
             "items": {
-              "type": "string"
+              "type": [
+                "null",
+                "string"
+              ]
             }
           },
           "names": {
@@ -1151,7 +1385,10 @@
               "array"
             ],
             "items": {
-              "type": "string"
+              "type": [
+                "null",
+                "string"
+              ]
             }
           },
           "publishedOn": {
@@ -1160,7 +1397,14 @@
               "array"
             ],
             "items": {
-              "$ref": "#/components/schemas/PartialDate"
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/components/schemas/PartialDate"
+                }
+              ]
             }
           },
           "digestOnly": {
@@ -1180,7 +1424,14 @@
               "array"
             ],
             "items": {
-              "$ref": "#/components/schemas/ReadTextItem"
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/components/schemas/ReadTextItem"
+                }
+              ]
             }
           },
           "asOf": {
@@ -1211,7 +1462,14 @@
           "readings": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/NewsStageReading"
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/components/schemas/NewsStageReading"
+                }
+              ]
             }
           },
           "digests": {
@@ -1225,10 +1483,149 @@
           }
         }
       },
-      "ReadUrlRequest": {
+      "ReadUrlsRequest": {
         "type": "object",
         "properties": {
+          "urls": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": [
+                "null",
+                "string"
+              ]
+            }
+          },
+          "transient": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          }
+        }
+      },
+      "ReadUrlsResponse": {
+        "required": [
+          "schemaVersion",
+          "pages"
+        ],
+        "type": "object",
+        "properties": {
+          "schemaVersion": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "pages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceivedUrl"
+            }
+          }
+        }
+      },
+      "ReceivedUrl": {
+        "type": "object",
+        "properties": {
+          "receipt": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PageReceipt"
+              }
+            ]
+          },
+          "rule": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "SearchWebRequest": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "SearchWebResponse": {
+        "required": [
+          "schemaVersion",
+          "results"
+        ],
+        "type": "object",
+        "properties": {
+          "schemaVersion": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchWebResult"
+            }
+          },
+          "searchSuggestions": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "SearchWebResult": {
+        "required": [
+          "rank"
+        ],
+        "type": "object",
+        "properties": {
+          "rank": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
           "url": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "unresolved": {
             "type": [
               "null",
               "string"
@@ -1312,6 +1709,9 @@
     },
     {
       "name": "Documents"
+    },
+    {
+      "name": "Searches"
     }
   ]
 }

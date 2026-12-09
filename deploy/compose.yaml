@@ -16,6 +16,14 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     networks: [split, outbound]
+    # The grounding search's provider (searchWeb), each passed through from the shell only when set there; none set, the
+    # platform has no provider and answers SEARCH_NOT_CONFIGURED. No value, the key least of all, is written in this file.
+    environment:
+      - Search__Provider
+      - Search__Gemini__ApiKey
+      - Search__Gemini__Model
+      - Search__Gemini__BaseUrl
+      - Search__TimeoutSeconds
     # The image has no curl or wget; bash's /dev/tcp sends the request. /health checks its database.
     healthcheck:
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && head -n 1 <&3 | grep -q ' 200 '"]
@@ -25,6 +33,9 @@ services:
       start_period: 30s
   bank:
     build: { context: .., dockerfile: deploy/Dockerfile, target: bank }
+    # With Platform__Url the bank searches through the platform and reads no Search__Provider or Search__Gemini__*; the search
+    # run's own settings stay here (Search__AllowedHosts__<n>, Search__MaxQueries, Search__MaxWaitMinutes, Search__PageWaitSeconds;
+    # none set: an empty allowlist keeps no page).
     environment:
       Platform__Url: http://platform:8080
     volumes: [bank-data:/data]

@@ -1,4 +1,5 @@
 using Aml.Core.Normalization;
+using Aml.Core.Retrieval;
 using Aml.Core.Screening;
 using Aml.Core.Shared;
 using Aml.Core.Subjects;
@@ -24,13 +25,13 @@ public static partial class ExplanationBuilder
         var identifier = e.ContainsKey(EvidenceGroup.EntityIdentifier) ? EvidenceGroup.EntityIdentifier : EvidenceGroup.Document;
         var other = OtherGroups.Select(g => e.GetValueOrDefault(g)).OfType<Evidence>().ToList();
         var related = p.Relationships.Where(r => !r.IsEmployer()).ToList();
-        // A legal person against a firm named on a page: the names are compared as the identity decision compared them.
-        var organisation = Identity.EvidenceBuilder.IsPageFirmPair(s, p);
+        // An organisation pair: each row shows its script's organisation name comparison, computed with the evidence.
+        var organisation = e.GetValueOrDefault(EvidenceGroup.Name)?.OrganisationNames;
 
         List<ComparisonRow> rows =
         [
-            NameRow(f[0], s.Names.Where(IsCjk), p.Names.Where(IsCjk), organisation),
-            NameRow(f[1], s.Names.Where(n => !IsCjk(n)), p.Names.Where(n => !IsCjk(n)), organisation),
+            NameRow(f[0], s.Names.Where(CjkText.HasCjk), p.Names.Where(CjkText.HasCjk), organisation?.Cjk),
+            NameRow(f[1], s.Names.Where(n => !CjkText.HasCjk(n)), p.Names.Where(n => !CjkText.HasCjk(n)), organisation?.Other),
             new(f[2], WithLocation(s.Nationalities, subjectCountries), WithLocation(p.Citizenship, p.AddressCountries), StatusOf(EvidenceGroup.Nationality), null,
                 subjectCountries.Count == 0 || p.AddressCountries.Count == 0 ? null : subjectCountries.Intersect(p.AddressCountries).Any() ? "所在地國家相符" : "所在地國家不同"),
             new(f[3], s.DateOfBirth is { } own ? WithAge(own, asOf) : null, NullIfEmpty(Join(p.DatesOfBirth.Select(d => WithAge(d, asOf)))), StatusOf(EvidenceGroup.DateOfBirth),
@@ -53,7 +54,7 @@ public static partial class ExplanationBuilder
                 NullIfEmpty(string.Join("；", new[] { s.ReferenceNumber is null ? null : EvidenceDetails.NotADocument }.Concat(other.Select(x => x.Detail)).OfType<string>().Distinct()))),
         ];
         // A firm on a page has its name alone: every other row says it is not read for a firm, the Profile side empty.
-        return organisation ? [.. rows.Take(2), .. rows.Skip(2).Select(r => r with { ProfileValue = null, Status = ComparisonStatus.ProfileMissing, Difference = null, Note = PageFirmFieldNotRead })]
+        return ProfileKeys.IsPageFirm(p.ProfileKey) ? [.. rows.Take(2), .. rows.Skip(2).Select(r => r with { ProfileValue = null, Status = ComparisonStatus.ProfileMissing, Difference = null, Note = PageFirmFieldNotRead })]
             : rows;
     }
 
@@ -110,13 +111,11 @@ public static partial class ExplanationBuilder
         return parts.Count == 0 ? null : string.Join("；", parts);
     }
 
-    private static ComparisonRow NameRow(string field, IEnumerable<string> subject, IEnumerable<string> profile, bool organisation)
+    private static ComparisonRow NameRow(string field, IEnumerable<string> subject, IEnumerable<string> profile, OrganisationNameComparison? organisation)
     {
         var sv = subject.ToList();
         var pv = profile.ToList();
-        var (status, detail) = organisation ? Identity.EvidenceBuilder.OrganisationName(sv, pv) : NameComparison.CompareNames(sv, pv);
+        var (status, detail) = organisation?.AsEvidence ?? NameComparison.CompareNames(sv, pv);
         return new(field, NullIfEmpty(Join(sv)), NullIfEmpty(Join(pv)), status, detail);
     }
-
-    private static bool IsCjk(string s) => s.Any(CjkText.IsCjk);
 }

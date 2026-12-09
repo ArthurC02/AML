@@ -107,6 +107,8 @@ public class PageFetchTests
     [InlineData("https://news.example.test/a?utm_source=x&id=7&UTM_Medium=y&utm_campaign=", "https://news.example.test/a?id=7")]
     [InlineData("https://news.example.test/a?utm_source=x", "https://news.example.test/a")]
     [InlineData("https://news.example.test/a?", "https://news.example.test/a")]
+    // An empty parameter between ampersands names nothing: the same page as without it.
+    [InlineData("https://news.example.test/a?&id=7&&x=1", "https://news.example.test/a?id=7&x=1")]
     [InlineData("https://news.example.test", "https://news.example.test/")]
     [InlineData("https://news.example.test/文章", "https://news.example.test/%E6%96%87%E7%AB%A0")]
     public void The_canonical_url_drops_the_fragment_tracking_parameters_and_default_port(string url, string canonical)

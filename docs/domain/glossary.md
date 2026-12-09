@@ -1,0 +1,46 @@
+# Glossary
+
+The words of the domain and the values its states take, one statement a line or a table row. This is their home: the other documents link here instead of restating a term. How a rule that uses a term works is in the feature specification the term links to.
+
+## Terms
+
+- **CandidateHit**: one retrieval occurrence from a name or route.
+- **Code catalog**: the meaning of every code the system emits (reason codes, evidence details, findings, problem types), served by `GET /api/codes`; it is the reference for codes, ahead of any list in these documents.
+- **Lineage**: what an analysis revision was computed from: input file hashes, Profile list versions and rule-set versions.
+- **CandidateProfile**: a unique source Profile after hit deduplication.
+- **EvidenceGroup**: correlated evidence for one identity dimension.
+- **HardConflict**: approved, source-supported conflict that can exclude a pair; the rules are listed in the [hard conflict gate](identity-rules.md#hard-conflict-gate).
+- **PROBABLE_MATCH**: internal high-priority REVIEW classification.
+- **ImportedDecision**: decision imported from a legacy or external process.
+- **SystemDecision**: automated result of the system's rules, as opposed to an ImportedDecision.
+- **GoldenCase**: fixed, versioned regression scenario.
+- **ValidationBacklog**: pending scenario that restricts related automation but does not block core design.
+- **Screened subject**: the customer or related party actually compared with a Profile; comparisons use only that person's data. Other people in the Case (e.g. the account holder when a related party is hit) are case context only.
+- **Related party (關聯方)**: a person screened together with the customer in a Case. Not the list type RCA.
+- **Hit**: one distinct Profile matched by the customer or a related party; aliases and repeated rows do not add hits.
+- **Hit prerequisite**: NAME, NATIONALITY, GENDER; compared and shown, never counted as support ([hit prerequisites](identity-rules.md#hit-prerequisites-and-direct-identifiers)).
+- **Direct identifier**: full DOB or comparable document key, usable only when present on both sides; birth year or age alone does not count ([direct identifiers](identity-rules.md#hit-prerequisites-and-direct-identifiers)).
+- **DispositionRecommendation**: Article 22 recommendation, ON_LIST (符合名單) or NOT_ON_LIST (非名單), separate from identity.
+- **VerificationRecord**: a check (employment, region, identity, judgment party, other) with search outcome and conclusion, performed and recorded outside the system; the system lists the triggered checks as pending.
+- **PEP**: politically exposed person.
+- **RCA**: a PEP's relative or close associate.
+- **SIE**: state-owned or state-invested enterprise.
+- **SIP**: Dow Jones Special Interest Person; mapped by subcategory, not SIE.
+- **Predicate offence**: a crime producing proceeds that can be laundered; counts as AML-related.
+- **Delivered judgment (已宣判)**: any instance has ruled, final or not; indictment, procedural rulings and investigation do not count.
+- **Query** and **lookup**: [contexts and boundaries: terms](contexts-and-boundaries.md#terms).
+
+## States
+
+| Kind | Values |
+|---|---|
+| Identity | `NO_MATCH \| REVIEW \| PROBABLE_MATCH \| MATCH`; MATCH on direct document evidence, an uncommon name with its full birth date, the same document and full birth date, a legal person's equal registration or IMO number, or the guarded match weight at its parameter set's thresholds ([identity rules: outcomes](identity-rules.md#outcomes)) |
+| Source condition | `HIT \| NOT_HIT \| UNKNOWN` |
+| List type | `SANCTION \| PEP \| RCA \| SIE \| OFFICIAL_WANTED_LIST \| OTHER_OFFICIAL_LIST \| ADVERSE_MEDIA \| BANK_INTERNAL_LIST \| UNKNOWN` |
+| Comparison | `EXACT \| PARTIAL \| CONFLICT \| UNCERTAIN \| SUBJECT_MISSING \| PROFILE_MISSING` |
+| Source flag | `YES \| NO \| MISSING \| UNPARSEABLE` |
+| AML relevance | `RELATED \| UNRELATED \| UNCERTAIN` |
+| Disposition recommendation | `ON_LIST \| NOT_ON_LIST` |
+| Pair screening | `HIT \| NO_HIT \| REVIEW \| NOT_APPLICABLE \| NOT_EVALUATED`; a Case result `NOT_EVALUATED` marks an incomplete analysis ([revisions](case-and-explanation.md#revisions)); queued, running and failed work is the job's status ([job statuses](../feature/pipeline-api-and-batch.md#durable-batch-execution)) |
+| Value state | `PRESENT \| MISSING \| AMBIGUOUS`; an unreadable value is an `UNPARSEABLE` finding |
+| Case | `OPEN \| IN_REVIEW \| CLOSED` |

@@ -318,6 +318,73 @@ public class ProfileIndexTests
         Assert.Empty(CandidateIndex().Candidates([], []));
     }
 
+    // ---- a legal person's organisation stem route (identity-adjudication.md#the-list-search-of-a-case) ----
+
+    private static SourceProfile Organisation(string key, string[] names, string recordType = "Entity") => Profile(key, names, gender: null) with { RecordType = recordType };
+
+    // Stems by hand (identity-adjudication.md#organisation-name-comparison): 鼎盛資產管理股份有限公司, 鼎盛資產管理有限公司 and
+    // 鼎盛資產管理有限公司台中分公司 → 鼎盛資產管理; Dingsheng Asset Management Co., Ltd. and … Ltd → DINGSHENGASSETMANAGEMENT; 鼎盛 → 鼎盛.
+    private static ProfileIndex OrganisationIndex() => new(
+    [
+        Organisation("O1", ["鼎盛資產管理股份有限公司"]), // the same full name: the exact tier finds it first
+        Organisation("O2", ["鼎盛資產管理有限公司台中分公司", "鼎盛資產管理有限公司"]), // a branch and another legal form, two names: one row
+        Organisation("O3", ["Dingsheng Asset Management Co., Ltd."]), // Latin legal forms dropped
+        Organisation("O4", ["宏遠投資股份有限公司"]), // another firm
+        Organisation("O5", ["鼎盛"]), // a shorter stem is another stem
+        Organisation("O6", ["鼎盛華股份有限公司"]), // a stem of 3 characters: under ShortStemBelow, never a key
+        Profile("P1", ["鼎盛資產管理有限公司"]), // a Person record with the same stem
+        Organisation("V1", ["鼎盛資產管理有限公司"], "Vessel"), // a vessel record with the same stem
+    ]);
+
+    private static readonly string[] Dingsheng = ["鼎盛資產管理股份有限公司", "Dingsheng Asset Management Ltd"];
+
+    private static ScreenedSubject Subject(string partyType, params string[] names) =>
+        new(SubjectRole.Customer, null, names, null, null, ["TW"], null, null, null, null, [], [], PartyType: partyType);
+
+    // Through the Case's entry (ListSearch.Candidates): the subject decides whether the stem route runs.
+    [Fact]
+    public void A_legal_person_finds_organisation_records_by_stem_after_the_other_routes_and_never_a_person_or_vessel_record()
+    {
+        var hits = Aml.Core.Cases.ListSearch.Candidates(OrganisationIndex(), Subject("法人", Dingsheng));
+
+        Assert.Equal(
+            [("DJ:O1", ProfileIndex.ExactAlias, "鼎盛資產管理股份有限公司"), ("DJ:O3", ProfileIndex.OrganisationStem, "Dingsheng Asset Management Co., Ltd."),
+             ("DJ:O2", ProfileIndex.OrganisationStem, "鼎盛資產管理有限公司")],
+            hits.Select(h => (h.ProfileKey, h.Route, h.MatchedName)));
+        Assert.All(hits, h => Assert.Equal((RetrievalMode.IndexSearch, false, 1.0), (h.Mode, h.Truncated, h.Score)));
+    }
+
+    [Fact]
+    public void A_natural_person_beside_a_same_stem_organisation_gets_no_stem_candidate()
+    {
+        Assert.Equal(["DJ:O1"], Aml.Core.Cases.ListSearch.Candidates(OrganisationIndex(), Subject("個人", Dingsheng)).Select(h => h.ProfileKey));
+        Assert.Equal(["DJ:O1"], OrganisationIndex().Candidates(Dingsheng, []).Select(h => h.ProfileKey));
+    }
+
+    // A short stem (2 or 3 characters) is no key: on the business registration data such a stem is another firm's in 32.6%
+    // (2) and 5.1% (3) of cases (identity-adjudication.md#organisation-name-comparison). A masked name has no stem.
+    [Theory]
+    [InlineData("鼎盛華有限公司")]
+    [InlineData("鼎盛有限公司")]
+    [InlineData("鼎盛○○管理股份有限公司")]
+    public void A_short_stem_or_a_masked_name_finds_no_organisation(string name) =>
+        Assert.Empty(OrganisationIndex().Candidates([name], [], organisations: true));
+
+    // Past MaxCandidates the first records by matched name then Profile key are kept, each marked truncated, and the Case's
+    // list-search record keeps the mark; the rest are left out. At the bound nothing is marked.
+    [Theory]
+    [InlineData(ProfileIndex.MaxCandidates + 1, true)]
+    [InlineData(ProfileIndex.MaxCandidates, false)]
+    public void The_stem_route_returns_at_most_max_candidates_and_the_snapshot_says_when_it_cut(int records, bool truncated)
+    {
+        var index = new ProfileIndex(Enumerable.Range(0, records).Select(i => Organisation($"{i:D3}", [$"鼎盛資產管理有限公司{i:D3}營業處"])));
+        var hits = index.Candidates(["鼎盛資產管理股份有限公司"], [], organisations: true);
+
+        Assert.Equal(Enumerable.Range(0, ProfileIndex.MaxCandidates).Select(i => $"DJ:{i:D3}"), hits.Select(h => h.ProfileKey));
+        Assert.All(hits, h => Assert.Equal((ProfileIndex.OrganisationStem, truncated), (h.Route, h.Truncated)));
+        Assert.All(Aml.Core.Cases.ListSearch.Read(Aml.Core.Cases.ListSearch.Write(Aml.Core.Cases.ListSearch.Of(1, hits))).Candidates, c => Assert.Equal(truncated, c.Truncated));
+    }
+
     // Every name the comparison rates EXACT or ROMANIZATION_VARIANT is a candidate (identity-adjudication.md#the-list-search-of-a-case).
     [Theory]
     [InlineData("Maria Jose Garcia Lopez", "Garcia Lopez, Maria Jose", ProfileIndex.ExactAlias)] // name order of four words

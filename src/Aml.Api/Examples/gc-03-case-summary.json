@@ -8,7 +8,7 @@
   "effectiveAt": "2026-11-04T00:00:00+00:00",
   "newerRevisionIncomplete": false,
   "result": "REVIEW",
-  "conclusion": "案件結果 REVIEW（revision 1）：1 個 hit，1 個需複核",
+  "conclusion": "案件結果 待審核（REVIEW，revision 1）：1 個 hit，待審核 1 個",
   "hits": [
     {
       "hitNumber": 1,

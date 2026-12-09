@@ -63,46 +63,30 @@ public static class EvidenceBuilder
         Note = $"{NotesHintPrefix}（{born.Location}）記載名單人物出生日期 {born.On}，附註所載出生日期都與客戶出生日期 {s.DateOfBirth} 相差逾 {DobToleranceYears} 年；未自動判定，請覆核",
     };
 
-    /// <summary>A legal person against a firm named on a received page (WEB:&lt;pageId&gt;-F&lt;n&gt;): compared by the
-    /// organisation name comparison (identity-adjudication.md#a-firm-named-on-a-received-page). A vendor organisation Profile is not.</summary>
-    internal static bool IsPageFirmPair(ScreenedSubject s, SourceProfile p) => s.IsEntity && ProfileKeys.IsPageFirm(p.ProfileKey);
-
-    /// <summary>
-    /// The organisation name comparison as a NAME status: FULL is EXACT (ORG_NAME_FULL); STEM is PARTIAL, ORG_NAME_STEM, or
-    /// ORG_NAME_STEM_SHORT for a stem under <see cref="OrganisationNameWords.ShortStemBelow"/> characters; DIFFERENT is
-    /// PARTIAL without a detail; a side without a name is missing.
-    /// </summary>
-    internal static (ComparisonStatus Status, string? Detail) OrganisationName(IEnumerable<string> subject, IEnumerable<string> profile)
-    {
-        var (s, p) = (subject.ToList(), profile.ToList());
-        if (!s.Any(n => OrganisationNames.Key(n) is not null)) return (ComparisonStatus.SubjectMissing, null);
-        if (!p.Any(n => OrganisationNames.Key(n) is not null)) return (ComparisonStatus.ProfileMissing, null);
-        return OrganisationNames.Compare(s, p) switch
-        {
-            (OrganisationNameAgreement.Full, _) => (ComparisonStatus.Exact, EvidenceDetails.OrgNameFull),
-            (OrganisationNameAgreement.Stem, < OrganisationNameWords.ShortStemBelow) => (ComparisonStatus.Partial, EvidenceDetails.OrgNameStemShort),
-            (OrganisationNameAgreement.Stem, _) => (ComparisonStatus.Partial, EvidenceDetails.OrgNameStem),
-            _ => (ComparisonStatus.Partial, null),
-        };
-    }
+    /// <summary>The organisation name comparison of an organisation pair, once: over all names, and over each script's names
+    /// (Chinese characters, others) for the explanation's two name rows.</summary>
+    private static OrganisationNameEvidence OrganisationNamesOf(ScreenedSubject s, SourceProfile p) => new(
+        OrganisationNames.Compare(s.Names, p.Names),
+        OrganisationNames.Compare(s.Names.Where(CjkText.HasCjk), p.Names.Where(CjkText.HasCjk)),
+        OrganisationNames.Compare(s.Names.Where(n => !CjkText.HasCjk(n)), p.Names.Where(n => !CjkText.HasCjk(n))));
 
     private static IEnumerable<Evidence> HitPrerequisites(ScreenedSubject s, SourceProfile p)
     {
-        var pageFirm = IsPageFirmPair(s, p);
-        var (nameStatus, nameDetail) = pageFirm ? OrganisationName(s.Names, p.Names) : NameComparison.CompareNames(s.Names, p.Names);
+        var organisation = p.ComparesNamesAsOrganisation(s) ? OrganisationNamesOf(s, p) : null;
+        var (nameStatus, nameDetail) = organisation?.Names.AsEvidence ?? NameComparison.CompareNames(s.Names, p.Names);
         var (subjectGender, profileGender) = (SourceValues.ComparedGender(s.Gender), SourceValues.ComparedGender(p.Gender));
         var gender = Compare(subjectGender is null, profileGender is null, () => subjectGender == profileGender);
         var subjectCountries = ComparedCountries(s.Nationalities);
         var profileCountries = ComparedCountries(p.Citizenship);
         var nationality = Compare(subjectCountries.Count == 0, profileCountries.Count == 0, () => subjectCountries.Overlaps(profileCountries));
         // The romanised names agree, the Chinese-character names differ: a signal beside the status, never a conflict status.
-        var native = pageFirm ? null : NativeNames.Find(s.Names, p.Names, nameStatus, nameDetail);
+        var native = organisation is not null ? null : NativeNames.Find(s.Names, p.Names, nameStatus, nameDetail);
         return
         [
             native is var (c, n)
                 ? new(EvidenceGroup.Name, Direction.Prerequisite, nameStatus, Strength.None, nameDetail is null ? ReasonCodes.NativeNameConflict : $"{nameDetail}；{ReasonCodes.NativeNameConflict}",
                     $"羅馬拼音姓名相同，但中文姓名不同：客戶姓名「{c}」、名單 {p.ProfileKey} 姓名「{n}」；同音不同字可能是另一人，未自動判定，請覆核")
-                : Prerequisite(EvidenceGroup.Name, nameStatus, nameDetail),
+                : Prerequisite(EvidenceGroup.Name, nameStatus, nameDetail) with { OrganisationNames = organisation },
             Prerequisite(EvidenceGroup.Gender, gender, gender == ComparisonStatus.Conflict ? ReasonCodes.GenderConflict : null),
             Prerequisite(EvidenceGroup.Nationality, nationality),
         ];

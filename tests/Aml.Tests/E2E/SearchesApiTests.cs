@@ -12,8 +12,8 @@ using Microsoft.Extensions.Logging;
 namespace Aml.Tests.E2E;
 
 /// <summary>
-/// The grounding search through the API (external-sources.md#grounding-search-source-3): no provider is built, so a host
-/// answers SEARCH_NOT_CONFIGURED; with a fake provider composed, POST queues the run, the job worker searches, reads the page
+/// The grounding search through the API (external-sources.md#grounding-search-source-3): a host with no provider and no
+/// platform answers SEARCH_NOT_CONFIGURED; with a fake provider composed, POST queues the run, the job worker searches, reads the page
 /// found and re-analyses the Case, and GET returns the run. Invented names; the web is served from memory.
 /// </summary>
 public sealed class SearchesApiTests(ApiHost api) : IClassFixture<ApiHost>
@@ -24,7 +24,7 @@ public sealed class SearchesApiTests(ApiHost api) : IClassFixture<ApiHost>
     {
         public string Provider => "fake";
 
-        public Task<WebSearchAnswer> SearchAsync(string query, int count, TimeSpan timeout, CancellationToken ct) =>
+        public Task<WebSearchAnswer> SearchAsync(string query, int count, CancellationToken ct) =>
             Task.FromResult(new WebSearchAnswer([new(1, "https://news.example.test/s/1", "標題", "摘要")]));
     }
 
@@ -39,14 +39,13 @@ public sealed class SearchesApiTests(ApiHost api) : IClassFixture<ApiHost>
         public void Dispose() { }
     }
 
-    // No provider is built: the one-application host and the bank host with Platform:Url both answer 501 and queue nothing.
-    [Theory]
-    [InlineData(null)]
-    [InlineData("http://platform.test")]
-    public async Task A_search_on_a_host_without_a_provider_is_SEARCH_NOT_CONFIGURED(string? platformUrl)
+    // No provider (Search:Provider unset) and no platform: the host answers 501 and queues nothing. With Platform:Url the
+    // platform searches (PlatformSearchApiTests).
+    [Fact]
+    public async Task A_search_on_a_host_without_a_provider_is_SEARCH_NOT_CONFIGURED()
     {
         var ct = TestContext.Current.CancellationToken;
-        await using var host = api.WithWebHostBuilder(b => { if (platformUrl is not null) b.UseSetting("Platform:Url", platformUrl); });
+        await using var host = api.WithWebHostBuilder(_ => { });
         using var client = host.CreateClient();
 
         using var response = await client.PostAsync("/api/cases/any-case/searches", null, ct);
@@ -71,7 +70,7 @@ public sealed class SearchesApiTests(ApiHost api) : IClassFixture<ApiHost>
 
         var codes = Enum.GetValues<SearchQueryOutcome>().Select(Aml.Core.Shared.EnumCodes.Code)
             .Concat(Enum.GetValues<SearchResultOutcome>().Select(Aml.Core.Shared.EnumCodes.Code))
-            .Concat(Enum.GetValues<FoundPageUse>().Select(Aml.Core.Shared.EnumCodes.Code))
+            .Concat(Enum.GetValues<PageOutcome>().Select(Aml.Core.Shared.EnumCodes.Code))
             .Concat(Enum.GetValues<SearchRunStatus>().Select(Aml.Core.Shared.EnumCodes.Code));
         Assert.All(codes, code => Assert.Contains(code, get, StringComparison.Ordinal));
         Assert.All(new[] { get, post }, d => Assert.DoesNotContain("DIGIT_RUN", d, StringComparison.Ordinal));

@@ -21,8 +21,8 @@ public static partial class TxtCaseReader
         ReadFiles(files.ToDictionary(f => f.Key, f => Encoding.UTF8.GetBytes(f.Value)));
 
     /// <summary>
-    /// The export files, and the received and found pages (<see cref="PageSnapshots"/>) and list search (<see cref="ListSearch"/>) a
-    /// Case was given, never a client's upload.
+    /// The export files, and the received and found pages (<see cref="PageSnapshots"/>), the URLs (<see cref="RequestedPages"/>) and
+    /// list search (<see cref="ListSearch"/>) a Case was given, never a client's upload.
     /// </summary>
     public static CaseInput ReadFiles(IReadOnlyDictionary<string, byte[]> files)
     {
@@ -32,11 +32,13 @@ public static partial class TxtCaseReader
             .OrderBy(f => f.Key, StringComparer.Ordinal).ToList();
         var search = files.Where(f => ListSearch.IsFile(f.Key)).ToList();
         var retrieved = search.Count == 0 ? null : ReadOrMalformed(ListSearch.FileName, () => ListSearch.Read(Encoding.UTF8.GetString(search[0].Value)));
-        var input = ReadExport(CaseExport.Of(files.Where(f => !PageSnapshots.IsFile(f.Key) && !ListSearch.IsFile(f.Key)).Select(f => (Path.GetFileName(f.Key), f.Value))),
-            retrieved?.Candidates.Select(c => c.ProfileId) ?? []);
-        if (pages.Count == 0 && search.Count == 0) return input;
+        var urls = files.Where(f => RequestedPages.IsFile(f.Key)).ToList();
+        var requested = urls.Count == 0 ? null : ReadOrMalformed(RequestedPages.FileName, () => RequestedPages.Read(Encoding.UTF8.GetString(urls[0].Value)));
+        var input = ReadExport(CaseExport.Of(files.Where(f => !PageSnapshots.IsFile(f.Key) && !ListSearch.IsFile(f.Key) && !RequestedPages.IsFile(f.Key))
+            .Select(f => (Path.GetFileName(f.Key), f.Value))), retrieved?.Candidates.Select(c => c.ProfileId) ?? []);
+        if (pages.Count == 0 && search.Count == 0 && urls.Count == 0) return input;
         var hashes = new Dictionary<string, string>(input.SourceHashes!);
-        foreach (var (name, bytes) in pages.Concat(search)) hashes[Path.GetFileName(name)] = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
+        foreach (var (name, bytes) in pages.Concat(search).Concat(urls)) hashes[Path.GetFileName(name)] = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
         var read = pages.Select(p => (Found: PageSnapshots.IsFound(p.Key), Page: ReadOrMalformed(Path.GetFileName(p.Key), () => PageSnapshots.Read(Encoding.UTF8.GetString(p.Value))))).ToList();
         return input with
         {
@@ -44,6 +46,7 @@ public static partial class TxtCaseReader
             Pages = read.Count == 0 ? null : [.. read.Select(r => r.Page)],
             Retrieved = retrieved,
             FoundPageIds = read.Any(r => r.Found) ? [.. read.Where(r => r.Found).Select(r => r.Page.PageId)] : null,
+            RequestedPages = requested,
         };
     }
 
@@ -371,7 +374,7 @@ public static partial class TxtCaseReader
                 if (named) people.Add(new Relative(SourceValues.NullIfPlaceholder(value)!, RelatedPartyRelation));
             }
             else if (key == "類型" && named && SourceValues.NullIfPlaceholder(value) is { } type)
-                people[^1] = people[^1] with { IsEntity = !ScreenedSubject.IsNaturalPersonType(type) };
+                people[^1] = people[^1] with { IsEntity = ScreenedSubject.IsEntityType(type) };
         }
         return people;
     }
@@ -454,15 +457,14 @@ public static partial class TxtCaseReader
             })
             .ToList();
         var dob = Date("出生日期", Value("出生日期"), findings);
-        var partyType = Value("類型");
         // A legal person's registration number takes its country from 發照地 only: stated or unknown, never presumed TW.
-        var legalPerson = partyType is { } t && ScreenedSubject.IsLegalPersonType(t);
+        var partyType = Value("類型");
 
         return new ScreenedSubject(
             SubjectRole.RelatedParty, relationship, new[] { Name("姓名/名稱", Value("姓名/名稱"), findings) }.OfType<string>().ToList(),
             ReadGender(RawValue("性別"), findings), dob,
             ReadCountries("國籍", RawValue("國籍"), findings, strict: true),
-            ReadDocument(DocumentType(Value("證件種類"), legalPerson), RawValue("證件號碼"), RawValue("發照地"), "發照地", findings, Value("證件種類")),
+            ReadDocument(DocumentType(Value("證件種類"), partyType), RawValue("證件號碼"), RawValue("發照地"), "發照地", findings, Value("證件種類")),
             referenceNumber, null, null, Dedupe(addresses, out var dup), AddressFindings(addresses, dup, findings), PartyType: partyType);
     }
 
@@ -534,15 +536,14 @@ public static partial class TxtCaseReader
 
     private const string RegistrationNumberType = "REGISTRATION_NUMBER";
 
-    // A registration label (DocumentNumbers.IsRegistrationLabel) names a registration number only for an affirmative legal
-    // person: a sole proprietor's business number never identifies a natural person, and a party type that is neither says
-    // nothing, so for them it stays a type kept as written.
-    private static string? DocumentType(string? raw, bool legalPerson = false) => raw switch
+    // The export's document labels; whether a party's label names a registration number is Core's question
+    // (ScreenedSubject.IsRegistrationNumber), asked with the party type as read. The customer's document is never one here.
+    private static string? DocumentType(string? raw, string? partyType = null) => raw switch
     {
         "身分證統一編號" => "TW_NATIONAL_ID",
         "居留證" => "TW_RESIDENT_CERTIFICATE",
         "護照" => "PASSPORT",
-        _ when legalPerson && DocumentNumbers.IsRegistrationLabel(raw) => RegistrationNumberType,
+        _ when ScreenedSubject.IsRegistrationNumber(partyType, raw) => RegistrationNumberType,
         _ => raw,
     };
 

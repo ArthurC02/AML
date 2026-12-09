@@ -14,8 +14,21 @@ public class CodeCatalogTests
     public void Every_job_error_code_is_in_the_catalog()
     {
         string[] codes = [BatchService.InvalidInput, BatchService.InvalidPayload, BatchService.Timeout, BatchService.LeaseExpired,
-            BatchService.ReleaseLimit, BatchService.SearchPagesPending, BatchService.ExceptionCode(new InvalidOperationException())];
+            BatchService.ReleaseLimit, BatchService.SearchPagesPending, BatchService.CasePagesPending, BatchService.SearchProviderFault, BatchService.ExceptionCode(new InvalidOperationException())];
         Assert.All(codes, c => Assert.Equal("JOB_ERROR", CodeCatalog.Find(c)?.Kind));
+    }
+
+    // pipeline-api-and-batch.md#result-labels: every result code resolves, named by its label; HIT shares its entry with the condition status.
+    [Fact]
+    public void Every_result_code_is_in_the_catalog_named_by_its_label()
+    {
+        foreach (var r in Enum.GetValues<Core.Assessment.ScreeningAssessment>())
+        {
+            var entry = CodeCatalog.Find(Core.Shared.EnumCodes.Code(r));
+            Assert.NotNull(entry);
+            Assert.Equal(r == Core.Assessment.ScreeningAssessment.Hit ? ("CONDITION_STATUS", $"條件成立／{Core.Assessment.ResultLabels.Of(r)}") : ("SCREENING_RESULT", Core.Assessment.ResultLabels.Of(r)),
+                (entry.Kind, entry.Name));
+        }
     }
 
     [Fact]
@@ -35,10 +48,10 @@ public class CodeCatalogTests
     [InlineData(typeof(Aml.Core.Pages.PageCategory), "PAGE_CATEGORY")]
     [InlineData(typeof(Aml.Core.Pages.PageTier), "PAGE_TIER")]
     [InlineData(typeof(Aml.Core.Pages.PagePartyKind), "PAGE_PARTY_KIND")]
-    [InlineData(typeof(Aml.Core.Normalization.OrganisationNameAgreement), "PAGE_FIRM_NAME_STATUS")]
+    [InlineData(typeof(Aml.Core.Shared.OrganisationNameLevel), "PAGE_FIRM_NAME_STATUS")]
     [InlineData(typeof(Aml.Core.Pages.SearchQueryOutcome), "SEARCH_QUERY_OUTCOME")]
     [InlineData(typeof(Aml.Core.Pages.SearchResultOutcome), "SEARCH_RESULT_OUTCOME")]
-    [InlineData(typeof(Aml.Core.Pages.FoundPageUse), "SEARCH_PAGE_USE")]
+    [InlineData(typeof(Aml.Core.Pages.PageOutcome), "PAGE_OUTCOME")]
     public void Every_page_judgment_value_is_in_the_catalog_as_its_own_kind(Type type, string kind)
     {
         var codes = Enum.GetValues(type).Cast<Enum>().Select(v => System.Text.Json.JsonSerializer.Serialize(v, type, CaseJson.Options).Trim('"')).Order().ToList();

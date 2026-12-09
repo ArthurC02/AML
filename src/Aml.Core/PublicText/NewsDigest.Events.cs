@@ -75,7 +75,7 @@ public static partial class NewsDigests
 
     // Slots are read from the first MaxSlotText characters of a sentence or clause: a real one is far shorter, and a
     // run-on text of millions of characters is then read once, not once per slot pattern.
-    private static string Head(string s) => s.Length <= MaxSlotText ? s : s[..(char.IsHighSurrogate(s[MaxSlotText - 1]) ? MaxSlotText - 1 : MaxSlotText)];
+    private static string Head(string s) => TextCharacters.Head(s, MaxSlotText);
 
     private static bool StartsWithAny(ReadOnlySpan<char> s, string[] words)
     {
@@ -377,9 +377,7 @@ public static partial class NewsDigests
     private static string Quote(string sentence)
     {
         var s = sentence.Trim();
-        if (s.Length <= MaxQuote) return s;
-        var cut = char.IsHighSurrogate(s[MaxQuote - 1]) ? MaxQuote - 1 : MaxQuote;
-        return s[..cut] + "…";
+        return s.Length <= MaxQuote ? s : TextCharacters.Head(s, MaxQuote) + "…";
     }
 
     // ---- Triggers and slot patterns ---------------------------------------------------------------------------

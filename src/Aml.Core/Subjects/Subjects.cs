@@ -72,7 +72,7 @@ public sealed partial record ScreenedSubject(
     string? PartyType = null)
 {
     /// <summary>A legal person or group (客戶類型 法人): compared on entity identifiers, never on DOB or nationality rules.</summary>
-    public bool IsEntity => PartyType is { } t && !IsNaturalPersonType(t);
+    public bool IsEntity => IsEntityType(PartyType);
 
     /// <summary>
     /// The subject is itself a ship: its party type is one of <see cref="SourceProfile.VesselTypes"/> (船舶, Vessel, Ship;
@@ -94,20 +94,109 @@ public sealed partial record ScreenedSubject(
     public PartialDate? AccountOpenedOn { get; init; }
 
     /// <summary>
-    /// A natural person's type, read by a closed vocabulary since no list of legal-person words is complete: blank, or after
-    /// NFKC (full width to half width) and lower case, with the separators of <see cref="PartyTypeSeparators"/>, the value
-    /// holds a natural-person word (<see cref="NaturalCjkWords"/>, <see cref="NaturalLatinWords"/>) and nothing but those and
-    /// the allowed words around them (<see cref="AllowedCjkWords"/>, <see cref="AllowedLatinWords"/>, non only before
-    /// resident). Anything else (非 alone, 法人, 工作室, Corporation, Non, a digit, a symbol, an unknown word) makes it a legal
-    /// person or group: reading a legal person as a
-    /// natural one is the costly error, the other costs a REVIEW.
+    /// A party (the customer, a related party, a relative) is a legal person or group: it has a party type and that type is
+    /// not a natural person's (<see cref="IsNaturalPersonType"/>). The one reading for every party; no type is a person.
     /// </summary>
-    public static bool IsNaturalPersonType(string partyType)
+    public static bool IsEntityType(string? partyType) => partyType is { } t && !IsNaturalPersonType(t);
+
+    /// <summary>
+    /// A natural person's type, read by a closed vocabulary since no list of legal-person words is complete: blank, or the
+    /// value holds a natural-person word and nothing but those and the allowed words around them
+    /// (<see cref="TypeWords.HoldsNaturalPerson"/>, the one reading a list record's type shares). Anything else (非 alone, 法人,
+    /// 工作室, Corporation, Non, a digit, a symbol, an unknown word) makes it a legal person or group: reading a legal person as
+    /// a natural one is the costly error, the other costs a REVIEW.
+    /// </summary>
+    public static bool IsNaturalPersonType(string partyType) =>
+        string.IsNullOrWhiteSpace(partyType) || TypeWords.HoldsNaturalPerson(partyType);
+
+    /// <summary>
+    /// The subject is affirmatively a legal person (<see cref="IsLegalPersonType"/>): only such a subject concludes on an equal
+    /// registration number. A party type that is neither this nor a natural person's still takes the entity decision, which
+    /// then concludes nothing on a registration number.
+    /// </summary>
+    public bool IsLegalPerson => PartyType is { } t && IsLegalPersonType(t);
+
+    /// <summary>
+    /// A legal person's type, read by a closed vocabulary the way <see cref="IsNaturalPersonType"/> reads a natural person's
+    /// (NFKC, lower case, the same separators): every word is a legal-person word (<see cref="LegalCjkWords"/>,
+    /// <see cref="LegalLatinPhrases"/>) or an allowed word around it (<see cref="TypeWords.AllowedCjkWords"/>,
+    /// <see cref="LegalAllowedLatinWords"/>, non only before resident), and at least one is a legal-person word. A
+    /// natural-person word outside a legal-person phrase (Natural Person (sole proprietor), 個人獨資), a blank, or any other
+    /// word makes it none.
+    /// </summary>
+    public static bool IsLegalPersonType(string partyType)
     {
-        if (string.IsNullOrWhiteSpace(partyType)) return true;
+        var legal = false;
+        var tokens = TypeWords.Tokens(partyType);
+        for (var i = 0; i < tokens.Count; i++)
+        {
+            var t = tokens[i];
+            if (char.IsAsciiLetter(t[0]))
+            {
+                var at = i;
+                if (LegalLatinPhrases.FirstOrDefault(p => tokens.Skip(at).Take(p.Length).SequenceEqual(p)) is { } phrase)
+                {
+                    legal = true;
+                    i += phrase.Length - 1;
+                }
+                else if (!LegalAllowedLatinWords.Contains(t) && !(t == "non" && i + 1 < tokens.Count && tokens[i + 1] == "resident")) return false;
+            }
+            else if (TypeWords.CjkWords(t, LegalCjkWords) is { } holdsLegal) legal |= holdsLegal;
+            else return false;
+        }
+        return legal;
+    }
+
+    /// <summary>
+    /// A party's document is a <c>REGISTRATION_NUMBER</c>: its label is a registration label
+    /// (<see cref="DocumentNumbers.IsRegistrationLabel"/>) and the party is affirmatively a legal person
+    /// (<see cref="IsLegalPersonType"/>). A sole proprietor's business number never identifies a natural person, and a party
+    /// type that is neither says nothing, so for them the label stays a type kept as written.
+    /// </summary>
+    public static bool IsRegistrationNumber(string? partyType, string? documentLabel) =>
+        partyType is { } t && IsLegalPersonType(t) && DocumentNumbers.IsRegistrationLabel(documentLabel);
+
+    // The legal-person vocabulary (the briefing session's, from a second-family review): the export's 法人 and the common
+    // wordings of a company or organisation; longer phrases first.
+    private static readonly string[] LegalCjkWords =
+        ["法人", "財團法人", "社團法人", "公司", "企業", "企业", "機構", "机构", "團體", "团体", "組織", "组织", "非自然人", "非個人", "非个人"];
+    private static readonly string[][] LegalLatinPhrases =
+    [
+        ["non", "natural", "person"], ["legal", "person"], ["legal", "entity"], ["non", "individual"],
+        ["company"], ["corporate"], ["corporation"], ["entity"], ["organisation"], ["organization"],
+    ];
+    private static readonly HashSet<string> LegalAllowedLatinWords =
+        ["private", "public", "domestic", "foreign", "local", "resident", "customer", "client", "account", "kyc", "a", "an", "the"];
+}
+
+/// <summary>
+/// How a type value is read against a closed vocabulary of words, and the one natural-person word list: "a natural person's
+/// type" has one reading and one list, shared by a party's type (<see cref="ScreenedSubject.IsNaturalPersonType"/>) and a
+/// list record's type (<see cref="SourceProfile.IsPersonRecord"/>), which neither owns. A vocabulary of its own is split off
+/// when a real difference between the two appears. The legal-person reading (<see cref="ScreenedSubject.IsLegalPersonType"/>)
+/// keeps its own words and shares the tokens and the allowed CJK words.
+/// </summary>
+internal static partial class TypeWords
+{
+    private static readonly string[] NaturalCjkWords = ["個人", "个人", "自然人"];
+    private static readonly HashSet<string> NaturalLatinWords = ["person", "individual"];
+    private static readonly HashSet<string> AllowedLatinWords =
+        ["natural", "private", "personal", "retail", "domestic", "foreign", "local", "resident", "customer", "client", "account", "sole", "kyc", "a", "an", "the"];
+
+    /// <summary>The CJK words allowed around a natural-person or legal-person word.</summary>
+    internal static readonly string[] AllowedCjkWords =
+        ["本國", "本国", "外國", "外国", "境內", "境内", "境外", "國內", "国内", "國外", "国外", "居民", "非居民", "外籍", "本籍", "本行", "居住", "高資產",
+        "一般", "戶", "户", "客戶", "客户", "帳戶", "账户"];
+
+    /// <summary>
+    /// After NFKC (full width to half width) and lower case, with the separators of <see cref="Separators"/>, the value holds
+    /// a natural-person word and nothing but those and the allowed words around them (non only before resident). A blank
+    /// value holds none.
+    /// </summary>
+    internal static bool HoldsNaturalPerson(string value)
+    {
         var natural = false;
-        var tokens = PartyTypeSeparators().Split(TextFolding.Nfkc(partyType).ToLowerInvariant())
-            .SelectMany(piece => LatinOrOther().Matches(piece).Select(m => m.Value)).ToList();
+        var tokens = Tokens(value);
         for (var i = 0; i < tokens.Count; i++)
         {
             var t = tokens[i];
@@ -123,47 +212,12 @@ public sealed partial record ScreenedSubject(
         return natural;
     }
 
-    /// <summary>
-    /// The subject is affirmatively a legal person (<see cref="IsLegalPersonType"/>): only such a subject concludes on an equal
-    /// registration number. A party type that is neither this nor a natural person's still takes the entity decision, which
-    /// then concludes nothing on a registration number.
-    /// </summary>
-    public bool IsLegalPerson => PartyType is { } t && IsLegalPersonType(t);
+    /// <summary>The value's words: NFKC, lower case, split at <see cref="Separators"/>, then into runs of ASCII letters and of anything else.</summary>
+    internal static List<string> Tokens(string value) =>
+        [.. Separators().Split(TextFolding.Nfkc(value).ToLowerInvariant()).SelectMany(piece => LatinOrOther().Matches(piece).Select(m => m.Value))];
 
-    /// <summary>
-    /// A legal person's type, read by a closed vocabulary the way <see cref="IsNaturalPersonType"/> reads a natural person's
-    /// (NFKC, lower case, the same separators): every word is a legal-person word (<see cref="LegalCjkWords"/>,
-    /// <see cref="LegalLatinPhrases"/>) or an allowed word around it (<see cref="AllowedCjkWords"/>,
-    /// <see cref="LegalAllowedLatinWords"/>, non only before resident), and at least one is a legal-person word. A
-    /// natural-person word outside a legal-person phrase (Natural Person (sole proprietor), 個人獨資), a blank, or any other
-    /// word makes it none.
-    /// </summary>
-    public static bool IsLegalPersonType(string partyType)
-    {
-        var legal = false;
-        var tokens = PartyTypeSeparators().Split(TextFolding.Nfkc(partyType).ToLowerInvariant())
-            .SelectMany(piece => LatinOrOther().Matches(piece).Select(m => m.Value)).ToList();
-        for (var i = 0; i < tokens.Count; i++)
-        {
-            var t = tokens[i];
-            if (char.IsAsciiLetter(t[0]))
-            {
-                var at = i;
-                if (LegalLatinPhrases.FirstOrDefault(p => tokens.Skip(at).Take(p.Length).SequenceEqual(p)) is { } phrase)
-                {
-                    legal = true;
-                    i += phrase.Length - 1;
-                }
-                else if (!LegalAllowedLatinWords.Contains(t) && !(t == "non" && i + 1 < tokens.Count && tokens[i + 1] == "resident")) return false;
-            }
-            else if (CjkWords(t, LegalCjkWords) is { } holdsLegal) legal |= holdsLegal;
-            else return false;
-        }
-        return legal;
-    }
-
-    // A run of CJK text split wholly into marked and allowed words: null when it cannot be; else whether one is a marked word.
-    private static bool? CjkWords(string run, string[] marked)
+    /// <summary>A run of CJK text split wholly into marked and allowed words (<see cref="AllowedCjkWords"/>): null when it cannot be; else whether one is a marked word.</summary>
+    internal static bool? CjkWords(string run, string[] marked)
     {
         // best[i]: the text from i splits wholly (null if not), and whether a marked word is among the words.
         var best = new bool?[run.Length + 1];
@@ -175,30 +229,10 @@ public sealed partial record ScreenedSubject(
         return best[0];
     }
 
-    // The legal-person vocabulary (the briefing session's, from a second-family review): the export's 法人 and the common
-    // wordings of a company or organisation; longer phrases first.
-    private static readonly string[] LegalCjkWords =
-        ["法人", "財團法人", "社團法人", "公司", "企業", "企业", "機構", "机构", "團體", "团体", "組織", "组织", "非自然人", "非個人", "非个人"];
-    private static readonly string[][] LegalLatinPhrases =
-    [
-        ["non", "natural", "person"], ["legal", "person"], ["legal", "entity"], ["non", "individual"],
-        ["company"], ["corporate"], ["corporation"], ["entity"], ["organisation"], ["organization"],
-    ];
-    private static readonly HashSet<string> LegalAllowedLatinWords =
-        ["private", "public", "domestic", "foreign", "local", "resident", "customer", "client", "account", "kyc", "a", "an", "the"];
-
-    private static readonly string[] NaturalCjkWords = ["個人", "个人", "自然人"];
-    private static readonly string[] AllowedCjkWords =
-        ["本國", "本国", "外國", "外国", "境內", "境内", "境外", "國內", "国内", "國外", "国外", "居民", "非居民", "外籍", "本籍", "本行", "居住", "高資產",
-        "一般", "戶", "户", "客戶", "客户", "帳戶", "账户"];
-    private static readonly HashSet<string> NaturalLatinWords = ["person", "individual"];
-    private static readonly HashSet<string> AllowedLatinWords =
-        ["natural", "private", "personal", "retail", "domestic", "foreign", "local", "resident", "customer", "client", "account", "sole", "kyc", "a", "an", "the"];
-
     // The only separators: whitespace, brackets, commas, slashes, colons, full stops and hyphens. Any other character (a
     // symbol such as ¬ or ≠) must be part of an allowed word, so it makes the value no natural person.
     [GeneratedRegex(@"[\s()（）\[\]【】,，、/／:：.\-]+", RegexOptions.CultureInvariant)]
-    private static partial Regex PartyTypeSeparators();
+    private static partial Regex Separators();
 
     // A run of ASCII letters, or a run of anything else (CJK, digits, symbols), within one separated piece.
     [GeneratedRegex(@"[a-z]+|[^a-z]+", RegexOptions.CultureInvariant)]
@@ -258,14 +292,13 @@ public sealed record SourceProfile(
     public IReadOnlyList<PartialDate>? DeathDateCandidates { get; init; }
 
     /// <summary>
-    /// The record is a natural person: its record type is read by the one natural-person vocabulary of the party type
-    /// (<see cref="ScreenedSubject.IsNaturalPersonType"/>: Person, Individual, Natural Person, 自然人, 個人, in any case and
-    /// spacing). A blank type is not (the vocabulary reads a blank party type as a person; a record type left empty says
-    /// nothing, and the reader writes Person only when the field is absent). Identity compares persons only against such a
-    /// record; any other record type takes the entity decision, where a type that is neither an organisation nor a vessel
-    /// concludes nothing.
+    /// The record is a natural person: its type is read by the one reading of a natural person's type, shared with the party
+    /// type (<see cref="TypeWords.HoldsNaturalPerson"/>: Person, Individual, Natural Person, 自然人, 個人, Individual Customer,
+    /// 個人戶 …). A blank or empty type is not: a record type left empty says nothing, and the reader writes Person only when
+    /// the field is absent. Identity compares persons only against such a record; any other record type takes the entity
+    /// decision, where a type that is neither an organisation nor a vessel concludes nothing.
     /// </summary>
-    internal bool IsPersonRecord => !string.IsNullOrWhiteSpace(RecordType) && ScreenedSubject.IsNaturalPersonType(RecordType);
+    internal bool IsPersonRecord => !string.IsNullOrWhiteSpace(RecordType) && TypeWords.HoldsNaturalPerson(RecordType);
 
     // The kinds that name a ship, for a record type and a subject's party type alike (trimmed, any case): an IMO number
     // identifies a ship, so it concludes only between two of them (identity-adjudication.md#direct-entity-identifier-match).
@@ -283,6 +316,11 @@ public sealed record SourceProfile(
 
     /// <summary>The record is an organisation (<see cref="OrganisationRecordTypes"/>): only such a record concludes on an equal registration number.</summary>
     internal bool IsOrganisationRecord => OrganisationRecordTypes.Contains(FoldedRecordType);
+
+    /// <summary>The names of this record and <paramref name="subject"/> are compared as organisations' (a subject that is not a
+    /// natural person against an organisation record, a list vendor's or a firm a page names;
+    /// identity-adjudication.md#organisation-name-comparison); every other pair, a vessel record's included, by the person-name comparison.</summary>
+    internal bool ComparesNamesAsOrganisation(ScreenedSubject subject) => subject.IsEntity && IsOrganisationRecord;
 }
 
 public sealed record ProfileNotes(

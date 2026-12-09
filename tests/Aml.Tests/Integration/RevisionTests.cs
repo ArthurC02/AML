@@ -110,7 +110,6 @@ public sealed class RevisionTests : ServiceTestBase
         public Task<IReadOnlyList<CaseRecord>> SearchAsync(string? subjectRef, string? triggerEventId, (DateTimeOffset At, string Id)? after, int limit, CancellationToken ct) =>
             inner.SearchAsync(subjectRef, triggerEventId, after, limit, ct);
         public Task<IReadOnlyDictionary<string, string>?> LatestInputAsync(string caseId, CancellationToken ct) => inner.LatestInputAsync(caseId, ct);
-        public Task<IReadOnlyList<(string CaseId, IReadOnlyDictionary<string, string> Files)>> LatestInputsAsync(CancellationToken ct) => inner.LatestInputsAsync(ct);
     }
 
     [Fact]

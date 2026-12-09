@@ -10,6 +10,7 @@ var builder = WebApplication.CreateBuilder(args);
 // The request size limit (Api:MaxRequestBytes), the framework log filter (RequestLineLogging), the OpenAPI document, problems
 // and telemetry, as the bank host; but no problem or span gives a caller's path either.
 builder.AddHostDefaults("aml-platform", echoRequestPath: false);
+DocumentStream.AddDocumentLinesSchema(builder.Services);
 builder.Services.AddSingleton(TimeProvider.System);
 // The stage models from the same StageModels:* settings as the bank host's one-application mode; their language-model
 // budget is checked against Batch:Timeout there too, the deadline of the bank's analysis this answer is awaited in.
@@ -19,13 +20,16 @@ batchOptions.Validate();
 builder.Services.AddStageModels(builder.Configuration, batchOptions, servesJudgments: true);
 // The items of one request are one analysis's requests: one call, one language-model budget, the questions in item order.
 builder.Services.AddSingleton<INewsStageReadings, InProcessNewsStageReadings>();
-// The received pages (readUrl, getDocument): public data, kept in the platform's own SQLite file (Database:ConnectionString).
+// The received pages (readUrls, getDocument, getDocuments): public data, kept in the platform's own SQLite file (Database:ConnectionString).
 // It has the bank's schema, but only its page and job tables are ever written: no Case, list or customer reaches it.
 builder.Services.AddDatabase(builder.Configuration, "aml-platform.db");
 // The news model (NewsModels:Directory) reads the digests readText answers and the received pages; the bank host in the
 // platform mode composes none.
 builder.Services.AddNewsModel(builder.Configuration);
 builder.Services.AddPageReading();
+// The grounding search's provider (searchWeb) from this host's own Search:Provider, Search:Gemini:* and Search:TimeoutSeconds.
+// Nothing of a search is kept: the bank keeps the run, and fetches the pages it keeps by readUrls.
+builder.Services.AddWebSearchProvider(builder.Configuration);
 builder.Services.AddJobWorker(batchOptions);
 // The worker runs FETCH_PAGE only, with the bank host's retry, deadline, dead letter and shutdown: there is no Case service
 // here, so any other job type is dead-lettered (JOB_NOT_ON_THIS_HOST).
@@ -65,6 +69,7 @@ app.MapHealthChecks("/health");
 app.MapOpenApi();
 app.MapReadings();
 app.MapDocuments();
+app.MapSearches();
 
 app.Run();
 

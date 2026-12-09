@@ -42,9 +42,12 @@ public class CaseViewTests
         var hits = rev.Explanation!.Hits;
 
         Assert.Equal(rev.CaseResult, summary.Result);
+        // Each result worded in its one wording (pipeline-api-and-batch.md#result-labels), the code beside it.
+        Assert.StartsWith($"案件結果 {Core.Assessment.ResultLabels.Of(rev.CaseResult)}（{EnumCodes.Code(rev.CaseResult)}，", summary.Conclusion, StringComparison.Ordinal);
         Assert.Equal(hits.Select(h => h.HitNumber).Order(), (summary.Hits ?? []).Select(l => l.HitNumber).Order());
         foreach (var h in hits)
         {
+            Assert.Contains($"；對外結果：{Core.Assessment.ResultLabels.Of(h.PairResult)}（{EnumCodes.Code(h.PairResult)}）", h.Summary.Conclusion, StringComparison.Ordinal);
             var line = summary.Hits!.Single(l => l.HitNumber == h.HitNumber);
             Assert.Equal((h.ProfileKey, h.PairResult, h.ReviewPriority, h.IdentityDecision), (line.ProfileKey, line.PairResult, line.ReviewPriority, line.IdentityDecision));
             var hs = CaseViews.Hit(c.CaseId, 1, h);

@@ -1,27 +1,23 @@
 # Scoring Rule
 
-> Cross-cutting: Candidate and Identity Adjudication, Source Screening ([decisions: identity and identification](../decisions.md#identity-and-identification)). The score is **the complete account of a pair's evidence and decides nothing** (user, 2026-12-07). Its points are **proposed, not approved** (`Core/Scoring/ScoringRule.cs`, `ScoringPolicy.Proposed`, approval `PROPOSED`). Each hit's explanation carries it ([explanation](#explanation)); the lineage names its policy version. The [direct-evidence condition B′](#candidate-match-condition-b) is approved and decides; it is a rule, not part of the score.
+> Cross-cutting: Candidate and Identity Adjudication, Source Screening ([decisions: identity and identification](../decisions.md#identity-and-identification)). What the score is and that it decides nothing (user, 2026-12-07): [case and explanation: the evidence score](../domain/case-and-explanation.md#the-evidence-score). Its points are **proposed, not approved** (`Core/Scoring/ScoringRule.cs`, `ScoringPolicy.Proposed`, approval `PROPOSED`). Each hit's explanation carries it ([explanation](#explanation)); the lineage names its policy version. The [direct-evidence condition B′](#candidate-match-condition-b) is approved and decides; it is a rule, not part of the score.
 
 The scoring rule lays out every piece of evidence of a pair, for and against, each with its points, so a reader sees all of it in one place beside the rules' decision. It is its own spec because it describes both questions of a pair (identity and source condition) and because its proposal table is the one place the user edits.
 
 ## Purpose
 
-**The rules evaluate whether the answer is correct; the score is the complete account of the evidence** (user, 2026-12-07: 「規則是評估是否正確，分數是完整說明證據」). Identity and the source condition are concluded by the explicit rules only: the validated [hard conflicts](identity-adjudication.md#hard-conflict-gate), the [direct matches](identity-adjudication.md#direct-document-match), the [stage 3 table](identity-adjudication.md#stage-3-table), the guarded [match weight](identity-adjudication.md#calibration-weight) and the [source conditions](watchlist-and-adverse-information.md). The score decides nothing and orders nothing in the product: it concludes, holds and ranks no pair, has no bands and no thresholds, and only the files that build, carry, store or print the account name it (`AnalysisReadsNoScoreTests`). Measurement may rank pairs by it (an ROC over the points, `tools/Aml.MatchEval`) to judge how well the points describe the evidence; that ranking decides nothing either.
+The rules evaluate whether the answer is correct, and the score is the complete account of the evidence (user, 2026-12-07: 「規則是評估是否正確，分數是完整說明證據」): the rule, with the score's completeness and its invariants, has its home in [case and explanation: the evidence score](../domain/case-and-explanation.md#the-evidence-score). The explicit rules that conclude: the validated [hard conflicts](../domain/identity-rules.md#hard-conflict-gate), the [direct matches](../domain/identity-rules.md#direct-matches), the [stage 3 table](../domain/identity-rules.md#stage-3-table), the guarded [match weight](../domain/identity-rules.md#match-weight) and the [source conditions](watchlist-and-adverse-information.md). Only the files that build, carry, store or print the account name the score (`AnalysisReadsNoScoreTests`). Measurement may rank pairs by it (an ROC over the points, `tools/Aml.MatchEval`) to judge how well the points describe the evidence.
 
-What the score is for is **completeness**: an item of evidence the deciding rule did not need still appears with its points (an agreeing address or employer beside a direct document match; an agreeing name, employer or identifier beside a NO_MATCH by a hard conflict), and an evidence group missing on a side appears as missing with 0 points, never left out. What the rules did that the points do not show is listed by code beside them: the rule that concluded the pair (a direct match or the match weight) and the vetoes, caps and holds that bear on it, so a reader never takes a large sum for a conclusion the rules did not reach, nor a small one beside a MATCH for a doubt.
+Completeness, by example: an agreeing address or employer beside a direct document match, or an agreeing name, employer or identifier beside a NO_MATCH by a hard conflict, appears with its points; the concluding rule listed by code is a direct match or the match weight.
 
 The score was first designed to decide, up to an automatic MATCH in a match band (2026-11-26), then to assist where no direct evidence settles a pair (2026-11-28); the user's ruling of 2026-12-07 supersedes both ([decisions](../decisions.md#identity-and-identification)).
 
 ## Invariants
 
-- **Deterministic.** The same inputs under the same scoring-policy version give the same rows and the same sums.
-- **A sum of rule items.** Each score is the sum of its rows; each row names its evidence group or condition, its source, the points and, where the proposal gives points, a code in the [code catalog](pipeline-api-and-batch.md#rest-resources). A row with points and no catalog code is a bug.
-- **Complete.** Every evidence group the pair has is a row, the missing ones at 0 with their status (`SUBJECT_MISSING`, `PROFILE_MISSING`); every source condition of the hit has its score.
-- **Decides nothing.** No band, no threshold, no "would be MATCH by score". The explanation's decision and reason codes are the rules'; the score's own text says so.
-- **No model decides.** No model output is the decision, a score or an item as such; there is no match probability. A model appears only upstream, as an extractor of fields and facts from text; the product records no model source kind, so a value a model read on a page counts at the page's news factor like any other (the proposal's `MODEL_READ` factor 0 is not built). A missing model answer stays missing ([missing data](#missing-data)).
-- **Two questions, two scores.** Identity and source condition are scored separately; no point of one is added to the other ([decisions: identity and identification](../decisions.md#identity-and-identification)).
-- **Vetoes stay outside the sum.** A veto's own group is a row at 0 points; the veto is listed by its code.
-- **Missing is not evidence against.** A value missing on either side scores 0.
+The invariants have their home in [case and explanation: the evidence score](../domain/case-and-explanation.md#the-evidence-score). How they are built:
+
+- The code catalog of a row's code: [REST resources](pipeline-api-and-batch.md#rest-resources); a missing group's status is `SUBJECT_MISSING` or `PROFILE_MISSING`.
+- The product records no model source kind, so a value a model read on a page counts at the page's news factor like any other (the proposal's `MODEL_READ` factor 0 is not built). A missing model answer: [missing data](#missing-data).
 
 ## What is scored
 
@@ -79,13 +75,9 @@ On the generated sets (2026-12-06, the product's code; [plan](../plan/poc-delive
 
 ## Candidate MATCH condition B′
 
-**B′ is approved and in force.** It is the direct-evidence condition (`Core/Identity/DirectDocumentMatch`), not a score. After the hard-conflict gate, it gives MATCH only when
+**B′ is approved and in force.** It is the direct-evidence condition (`Core/Identity/DirectDocumentMatch`), not a score; the rule has its home in [identity rules: direct document match](../domain/identity-rules.md#direct-document-match) and [strong counter-evidence](../domain/identity-rules.md#strong-counter-evidence), and how it is built in [direct document match](identity-adjudication.md#direct-document-match). The number is compared by `DocumentNumbers.ComparableKey` (at least 4 characters; masking marks and a run of three or more X or O give no key). The measured counts below hold with the checks as they were; the two notes findings (`UNPARSEABLE:ProfileNotes`, `FIELD_TRUNCATED:ProfileNotes`) were added after them (2026-12-08), and the counts were not measured again.
 
-- a list document agrees with the customer's in normalized number, document type and issuing country, the number a document number on both sides (`DocumentNumbers.ComparableKey`: not a placeholder, at least 4 characters, not one repeated character, and not masked: masking marks and a run of three or more X or O give no key) and type and country stated on both sides (a Taiwan type implies TW);
-- the name prerequisite holds: EXACT after the product's folding, or the same reading across romanisations (`ROMANIZATION_VARIANT`);
-- nothing stands against it: no hard conflict, validated or pending, and no `SOURCE_QUALITY_DOWNGRADE`; no evidence group with conflict status or direction; no `NATIVE_NAME_CONFLICT`; a Person record; no `MODEL_READ` person. An entity subject is not eligible. Nor any strong counter-evidence, read whatever the document's strength: `DEATH_BEFORE_ACCOUNT_OPENING`, `NOTES_BIRTH_DATE_CONFLICT`, `NEWS_BIRTH_DATE_DIFFERENCE`, `NEWS_GENDER_DIFFERENCE`, `AGE_DIFFERENCE_AT_REPORT`, `DOB_CALENDAR_YEAR_PATTERN`, and notes the notes rules read but could not read whole (`UNPARSEABLE:ProfileNotes`, `FIELD_TRUNCATED:ProfileNotes`) ([direct document match](identity-adjudication.md#direct-document-match)). The measured counts below hold with these checks; the two notes findings were added after them (2026-12-08), and the counts were not measured again.
-
-A birth date within two years (`DOB_AGREES_WITHIN_TOLERANCE`) does not stand against it. Birth date, gender and nationality may be missing; agreeing values in those fields are not required. For comparison only: B, the number agreeing whatever the type and country, with the same name prerequisite and nothing against it, and B′∅, B′ also accepting a document with no issuing country on either side.
+For comparison only: B, the number agreeing whatever the type and country, with the same name prerequisite and nothing against it, and B′∅, B′ also accepting a document with no issuing country on either side.
 
 **B″ remains measurement only.** It adds a second direct field: B′ and a list birth date that agrees with the customer's. (It is stricter than B′ and is not the [direct document and birth match](identity-adjudication.md#direct-document-and-birth-match), which relaxes B′'s name condition where the full birth date agrees.) **B″-exact**: equal at the list's own precision with no tolerance (the full date, or a year-only value equal to the birth year); a list 1 January (a full date with month 1 and day 1, the likely placeholder) counts as its year only. **B″-tol**: the product's DOB support, two-year tolerance included.
 
@@ -112,7 +104,7 @@ Measured limits and open validation questions:
 
 The synthetic sets cannot answer whether name and full birth date may conclude MATCH. On the end-to-end set name, one list birth date equal to the day and nothing against give right MATCHes only. On the adversarial set they also give 30 wrong ones, because two kinds are built as another person with the same name and full birth date. An agreeing gender or nationality removes none of the 30, and an agreeing address is 0 right and 15 wrong. The fields that could tell two such people apart (employer, relatives, another identifier) are never on the customer side of a synthetic set. The generator's strangers agree wherever we make them agree, so the question is how often such a person exists, and that depends on how common the name is.
 
-The rule was therefore opened on base rates from public statistics, not on a synthetic count: the [direct name and birth match](identity-adjudication.md#direct-name-and-birth-match) concludes MATCH when the Han name is not common by Taiwan's name statistics. It is not a score. On the synthetic sets it concludes no MATCH, because the generator draws common names. It records `COMMON_NAME_NO_DIRECT_MATCH` on 17 end-to-end pairs (all the customer) and 70 adversarial pairs (25 the customer, 45 another person). The decided counts are unchanged: 133 of 359 end-to-end, 105 of 335 adversarial, 3 of 63 real-shape. Whether real customer files and list records both hold an employer or a relative is still a question for real Cases.
+The rule was therefore opened on base rates from public statistics, not on a synthetic count: the [direct name and birth match](../domain/identity-rules.md#direct-name-and-birth-match). It is not a score. On the synthetic sets it concludes no MATCH, because the generator draws common names. It records `COMMON_NAME_NO_DIRECT_MATCH` on 17 end-to-end pairs (all the customer) and 70 adversarial pairs (25 the customer, 45 another person). The decided counts are unchanged: 133 of 359 end-to-end, 105 of 335 adversarial, 3 of 63 real-shape. Whether real customer files and list records both hold an employer or a relative is still a question for real Cases.
 
 ## Identity evidence beside a name in public text: counted, not built on
 
@@ -150,13 +142,13 @@ One factor per kind of source, applied to stated identity values and to conditio
 
 ## Missing data
 
-- A value missing on either side is a row at 0 points with its status; the comparison lists it under unknown fields with its finding (`MISSING`, `AMBIGUOUS`, …).
+- A value missing on either side is scored as [the evidence score](../domain/case-and-explanation.md#the-evidence-score) says; the comparison lists it under unknown fields with its finding (`MISSING`, `AMBIGUOUS`, …).
 - A missing model answer is not a reading: no row, the stage UNKNOWN with `STAGE_READER_NO_ANSWER`, the batch retry as today ([durable batch execution](pipeline-api-and-batch.md#durable-batch-execution)).
 - `analysis_quality` gains (not built) the share of rows missing per pair, so a low score from little data is told apart from a low score from conflicts.
 
 ## Proposal table
 
-**PROPOSED — not approved by the user.** Policy version `score-proposal-0.4` (`ScoringPolicy.Version`; 0.4 removes the bands and thresholds of 0.3 and keeps its points). Points follow the strength order and roughly round log₂(m/u) of [support strength](identity-adjudication.md#support-strength). Approval would now mean the user accepts these points as the way the explanation describes evidence; it would let no point decide anything.
+**PROPOSED — not approved by the user.** Policy version `score-proposal-0.4` (`ScoringPolicy.Version`; 0.4 removes the bands and thresholds of 0.3 and keeps its points). Points follow the strength order and roughly round log₂(m/u) of [support strength](identity-adjudication.md#support-strength). Approval would now mean the user accepts these points as the way the explanation describes evidence ([what it would not mean](../domain/case-and-explanation.md#the-evidence-score)).
 
 | Item | Code | Points / value |
 |---|---|---|
@@ -192,14 +184,14 @@ One factor per kind of source, applied to stated identity values and to conditio
 
 ## Explanation
 
-**Built.** Each hit of the explanation carries `evidenceScore`, built by `ScoringRule.Account` in `ExplanationBuilder` from the same identity result and source conditions the decision used, never from a second reading ([explanation contents](pipeline-api-and-batch.md#explanation-contents)):
+**Built.** What the explanation's score must be has its home in [case and explanation: the evidence score](../domain/case-and-explanation.md#the-evidence-score). Each hit of the explanation carries `evidenceScore`, built by `ScoringRule.Account` in `ExplanationBuilder` ([explanation contents](pipeline-api-and-batch.md#explanation-contents)):
 
-- `note`: in the reviewer's language, that the points describe the evidence and the rules decide;
+- `note`: the score's own text, in the reviewer's language;
 - `policyVersion` and `approval` (`PROPOSED`);
 - `identity`: `items`, one per evidence group: `of` (the group), `code` (null where the proposal gives no points), `points`, `source`, `reliability`, `status`, `level`, `direction` and `sources` (the documents the evidence rests on, as `Evidence.Sources` gives them); `applied`, the notes above by code (the concluding rule first); `total`;
 - `conditions`: one per source condition: `type`, `items`, `applied`, `total`.
 
-It carries no band, no threshold and no "would be" statement; the hit's conclusion sentence, decision and reason codes are the rules', unchanged. A revision stored before the block reads it as null. The lineage records `scorePolicyVersion`; the [case workbook](pipeline-api-and-batch.md#case-workbook) has a 證據分數 sheet with one row per item (問題 `IDENTITY` or the list type), its note on the 說明 sheet (工作表．證據分數), and the identity sum and notes on the 命中 sheet. Computing it costs about 0.006 ms a hit beside about 0.65 ms a hit for the analysis and explanation (measured 2026-12-07 on a generated two-hit Case, Release build), so it is built eagerly. `hit_evidence` does not carry the points (not built).
+A revision stored before the block reads it as null. The lineage records `scorePolicyVersion`; the [case workbook](pipeline-api-and-batch.md#case-workbook) has a 證據分數 sheet with one row per item (問題 `IDENTITY` or the list type), its note on the 說明 sheet (工作表．證據分數), and the identity sum and notes on the 命中 sheet. Computing it costs about 0.006 ms a hit beside about 0.65 ms a hit for the analysis and explanation (measured 2026-12-07 on a generated two-hit Case, Release build), so it is built eagerly. `hit_evidence` does not carry the points (not built).
 
 The `SCORE_*` codes (kind `SCORE`) are in the code catalog, with each row's source kind (kind `SCORE_SOURCE`: `OFFICIAL_LIST`, `COURT_JUDGMENT`, `PRESS_RELEASE`, `ALLOWLISTED_NEWS`) and the workbook's `IDENTITY` marker (kind `SCORE_SUBJECT`); each note's text says what it tells the reader and that it changes no result. Each row otherwise reuses the evidence's own code (`UNIQUE_IDENTIFIER_AGREEMENT`, `NEWS_BIRTH_DATE_AGREES` …). The band codes of the earlier design were removed with the bands (catalog `codes-35`).
 

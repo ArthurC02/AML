@@ -21,7 +21,7 @@ Steps 1 to 3 of the [operating architecture](system-overview.md#operating-archit
 - Each source gets its own adapter. The PoC has the `.txt` export reader and the HTML conversion below; PDF and API adapters follow when a source needs them.
 - PDF text is read only from the text layer; scanned PDFs need OCR, which is out of scope ([system overview](system-overview.md#excluded-for-phase-1)).
 - Structured parsing extracts person, event, role and legal status, with evidence locations.
-- List data refreshes on a schedule or on an event (a source update). Each refresh keeps the previous snapshot; a changed Profile triggers re-analysis of the Cases that used it, producing a new revision ([case management](pipeline-api-and-batch.md#case-management)). Schedule and triggers are [open](../plan/open-questions.md#technology-governance).
+- List data refreshes on a schedule or on an event (a source update). Each refresh keeps the previous snapshot; a changed Profile changes no Case, the bank raises a new Case for the event ([decisions: application, persistence and batch](../decisions.md#application-persistence-and-batch)). Schedule and triggers are [open](../plan/open-questions.md#technology-governance).
 
 ## Encoding
 
@@ -209,7 +209,7 @@ Processing includes:
 - controlled Traditional/Simplified Chinese comparison variants;
 - Vietnamese diacritic-preserving and diacritic-free forms;
 - controlled given/family-name order variants;
-- romanization variants of Chinese names for retrieval and comparison: Hanyu Pinyin, Wade-Giles, Tongyong, Taiwanese passport spellings (e.g. JENN, JEN, REN for 仁; JONG, JHONG, CHUNG, ZHONG for 鍾/鐘); every syllable must share a Pinyin reading from a controlled table (`Romanization`), and a match is PARTIAL with `ROMANIZATION_VARIANT`, never EXACT;
+- romanization variants of Chinese names for retrieval and comparison: Hanyu Pinyin, Wade-Giles, Tongyong, Taiwanese passport spellings (e.g. JENN, JEN, REN for 仁; JONG, JHONG, CHUNG, ZHONG for 鍾/鐘); every syllable must share a Pinyin reading from a controlled table (`Romanization`), and a match is recorded as `ROMANIZATION_VARIANT` ([what it is worth](../domain/identity-rules.md#names));
 - variant characters with the same reading (鍾/鐘) as comparison variants;
 - hyphen and punctuation variants.
 
@@ -225,20 +225,15 @@ In the PoC (`NameComparison`, `Romanization`):
 
 Source aliases and generated search variants remain distinguishable.
 
-Names keep their source characters and script:
-
-- a romanized-only name is never back-converted to Chinese;
-- pinyin or romanization similarity is a search variant, never a new source name;
-- names recorded in separate fields are not joined into a full name the source never states;
-- a Chinese–English name relationship is compared only when the source gives both forms for the same person.
+Names keep their source characters and script; the rules for it have their home in [identity rules: names](../domain/identity-rules.md#names).
 
 ## Missing values
 
-A value that cannot be a valid form of its field, such as a single letter in a tax-ID field, is `AMBIGUOUS`, neither a value nor missing.
+What a missing, ambiguous or unreal value means for a comparison has its home in [identity rules: missing, ambiguous and real values](../domain/identity-rules.md#missing-ambiguous-and-real-values); this section says how values are read. An ambiguous value is, for example, a single letter in a tax-ID field (`AMBIGUOUS`).
 
-Only text whose sole meaning is "no data" is missing (`SourceValues.IsPlaceholder`, whole value only): 未提供、未記載、不詳、無、N/A、NA、n.a.、none、null、unknown, not available, the dashes -、--、–、—、－, and the sentinel values `0`, `00000000`, `1900-01-01`, `0001-01-01` and `9999-12-31`. Text with extra content, such as 「未提供（居住國臺灣）」, is a value. 無錫市, 無業 and 無國籍 are real values.
+The "no data" texts (`SourceValues.IsPlaceholder`, whole value only): 未提供、未記載、不詳、無、N/A、NA、n.a.、none、null、unknown, not available, the dashes -、--、–、—、－, and the sentinel values `0`, `00000000`, `1900-01-01`, `0001-01-01` and `9999-12-31`. Text with extra content, such as 「未提供（居住國臺灣）」, is a value. 無錫市, 無業 and 無國籍 are real values.
 
-Per field kind, one validity check decides whether a value is real, and every comparison of that field uses it; a value that fails it is missing, never agreeing, conflicting, supporting or blocking:
+The validity check of each field kind:
 
 - a name: `NameComparison.IsName` ([name normalization](#name-normalization)). A Profile name row whose parts are all placeholders is dropped with `PLACEHOLDER_DASH:<table>` (dashes only) or `PLACEHOLDER_TEXT:<table>`; otherwise a placeholder part is no part of the name (`1 Yu-lan N/A` reads Yu-lan), except NA, Null and None, which beside another part are name words (`1 Wen-Hua Na` reads Na Wen-Hua) and alone no name; any other non-name is dropped with `UNPARSEABLE:<table>` (主要名稱, 拼寫變化). A customer or related-party name field (本地名稱, 客戶名稱, 客戶別名, 姓名/名稱) holding a non-name is dropped with `UNPARSEABLE:<field>`; a placeholder has its placeholder finding;
 - an organisation: `SourceValues.IsOrganization`, not a placeholder. A Profile role (職位) whose organisation is a placeholder is read with no organisation; it is a role without its organisation in the [role-date check](identity-adjudication.md#hard-conflict-gate) and no employer in the employment comparison;
@@ -259,7 +254,7 @@ Per field kind, one validity check decides whether a value is real, and every co
 | lookup not completed (network/system) | verification `UNAVAILABLE` |
 | lookup completed, nothing found | verification `NOT_FOUND`; not proof of a different person |
 
-The first four findings are recorded for the subject's identity fields (names, gender, DOB, nationality, document number) and shown in the explanation. Only the last two causes belong to [verification records](watchlist-and-adverse-information.md#verification-records). A fact missing from the extracted list does not mean the source lacks it.
+The first four findings are recorded for the subject's identity fields (names, gender, DOB, nationality, document number) and shown in the explanation. Only the last two causes belong to [verification records](../domain/screening-and-sources.md#verification-records). A fact missing from the extracted list does not mean the source lacks it.
 
 ## Date precision
 
@@ -267,7 +262,7 @@ The first four findings are recorded for the subject's identity fields (names, g
 YEAR | MONTH | DAY | UNKNOWN
 ```
 
-Never convert a year-only value such as `1991` to `1991-01-01`. Preserve multiple source dates. A date that cannot be parsed is `UNPARSEABLE:<field>` (customer and related-party 出生日期, Profile Date of Birth and Date of Death), never a guessed value; an unparseable role start or end date is left empty with `UNPARSEABLE:職位`.
+That precision is kept, several dates are kept and a date is never guessed has its home in [identity rules: dates](../domain/identity-rules.md#dates): `1991` is never `1991-01-01`. An unparseable date is `UNPARSEABLE:<field>` (customer and related-party 出生日期, Profile Date of Birth and Date of Death); an unparseable role start or end date is left empty with `UNPARSEABLE:職位`.
 
 Dates are read by `PartialDate.Parse` (one date) and `PartialDate.ParseAll` (every date in a cell):
 
@@ -298,7 +293,7 @@ Comparison rules are in [identity adjudication](identity-adjudication.md#age-sta
 
 ## Country roles
 
-Keep distinct:
+Which country roles are kept apart, where nationality comes from and when a country a rule rests on is read strictly have their home in [identity rules: countries](../domain/identity-rules.md#countries); this section says how countries are read. The roles:
 
 ```text
 citizenship
@@ -308,9 +303,7 @@ documentIssuingCountry
 addressCountry
 ```
 
-Repeatedly seeing the same country in several roles does not create independent nationality evidence.
-
-Nationality comes only from nationality-labelled fields (nationality, citizenship). Allegation and residence countries are not nationality. Only values that map unambiguously to a country or code are normalized; anything else is `AMBIGUOUS`.
+A value that does not map unambiguously to a country or code is `AMBIGUOUS`.
 
 `SourceValues.CountryValues` reads a raw cell, as the text readers get it. It identifies ISO 3166-1 alpha-2 codes in upper case only (after width folding: `ＴＷ` is TW, but `jp`, `in`, `id`, `it`, `is`, `at`, `my` and `mr` are words, not countries), alpha-3 codes, ISO English short names, and controlled English and Chinese names (including 台灣, 臺灣, 中華民國, ROC, Republic of China and Chinese Taipei); codes of three letters and names ignore case, width and extra whitespace. Brackets must hold a known ISO code (in any case: `[na] Namibia`); a bracketed code followed by a different country's name (`[TW] Japan`) is ambiguous. A country a deciding rule rests on is read strictly (`strict: true`): an identifier's issuing country (發照地 on both sides, and a raw country on a document supplied as JSON, `SourceValues.IdentifierCountry`), the subject's nationality (國籍 1, 國籍 2, a related party's 國籍: the tax field's jurisdiction, the name and birth match's country) and the Profile's Citizenship. Read strictly, a bracketed code followed by text that names no country (`[TW] Japanese registry`) is ambiguous too; otherwise the code is trusted, as it still is for address countries, residence and allegation countries, which no direct rule concludes on. In a raw cell bare `NA` is a placeholder, not Namibia, and bare `NO` is ambiguous, not Norway; their names or explicit bracketed codes disambiguate them. The whole cell is looked up first (`Korea, Republic of`); then it is split on `;`, `/`, `、` and `，`, and a piece is split on `,` only when every resulting part is a country or a placeholder and one is a country (`Taiwan, Japan`; `Taiwan, N/A` is Taiwan); a multi-valued cell gives one value for each named country, and an issuing country needs one. Unresolved values such as `Korea` or `[XX]` produce `AMBIGUOUS:<field>` and do not enter comparison.
 
@@ -318,23 +311,23 @@ The readers store the resolved ISO alpha-2 code, or nothing; an issuing country 
 
 ## Documents
 
-A comparable document identity key requires:
+When a document is comparable, which types identify one person and what a number that is not real means have their home in [identity rules: documents](../domain/identity-rules.md#documents); this section says how documents are read. The key:
 
 ```text
 documentType + issuingCountry/authority + documentNumber
 ```
 
-Customer number, tax number, Profile ID and identity-document number must never be merged because their strings happen to match. Reference numbers and other non-document labels go to `OTHER_IDENTIFIER` with their original label; on the Profile side they come from the `其他識別碼` table (layout assumed: 編號, 類型, 號碼). Profile documents come from a `身分證明` table (layout assumed: 編號, 類型, 號碼, 國家); no sample carries either table yet ([open questions](../plan/open-questions.md#identity-policy)).
+Reference numbers and other non-document labels go to `OTHER_IDENTIFIER` with their original label; on the Profile side they come from the `其他識別碼` table (layout assumed: 編號, 類型, 號碼). Profile documents come from a `身分證明` table (layout assumed: 編號, 類型, 號碼, 國家); no sample carries either table yet ([open questions](../plan/open-questions.md#identity-policy)).
 
-For comparison, a number is one token of at least four ASCII letters or digits after width conversion and removal of separators, with an optional check character, a letter or a digit, in brackets (`A123456(A)`, `A123456(0)`). Not document numbers: a date written with separators (`1980-05-20`, `1980/05/20`, `1980.05.20`, `1980-05`, `069/05/20`; eight bare digits such as `19850615` are a number), a label (anything followed by `:` or `：`; the word `ID`, `NO`, `NO.`, `PASSPORT`, `DOC`, `DOCUMENT`, `NUMBER`, `DOB`, `證號` or `號碼` followed by white space: `ID A123456789`; `PASSPORT`, `DOC`, `DOCUMENT`, `NUMBER` or `DOB` followed by `-` or `.`: `PASSPORT-P00123456`; `NO.` followed by a digit: `NO.1234567`; `AB 1234567`, `HK 123456`, `NO-1234567` and `ID-1234567` are numbers), two numbers, a letter with a diacritic, a single repeated character, masking marks, a run of three or more of the same `X` or `O` in either case or width (`XXX`, `ooo`; a mixed run such as `AXOX12345` is a number), and a placeholder written as a number: one digit repeated after an optional letter prefix (`P0000000`, `AB1111111`), or digits only forming one plain ascending or descending run over the whole number (`1234567`, `0123456`, `7654321`). Not caught as placeholders: a run after a letter (`P1234567`), a run that wraps (`8901234`), digits before a letter (`0000000A`), and any number with a valid Taiwan national ID check digit (`F222222222`, `J111111111`, `S222222222`, `V111111111` and `X111111111` pass it). `TW_NATIONAL_ID` also requires the Taiwan format and check digit, and `REGISTRATION_NUMBER` at least one digit (`UNREGISTERED`, `Pending` are status words, not numbers: no key, so they neither agree, conflict nor give a merge or search key). The reader records an invalid number with `UNPARSEABLE:證件號碼`; the number is missing for comparison even when its written form is retained. The type must not be a placeholder, and an entity document type cannot identify a natural person. Compare trimmed, case-insensitive types and resolved issuing countries.
+For comparison, a number is one token of at least four ASCII letters or digits after width conversion and removal of separators, with an optional check character, a letter or a digit, in brackets (`A123456(A)`, `A123456(0)`). Not document numbers: a date written with separators (`1980-05-20`, `1980/05/20`, `1980.05.20`, `1980-05`, `069/05/20`; eight bare digits such as `19850615` are a number), a label (anything followed by `:` or `：`; the word `ID`, `NO`, `NO.`, `PASSPORT`, `DOC`, `DOCUMENT`, `NUMBER`, `DOB`, `證號` or `號碼` followed by white space: `ID A123456789`; `PASSPORT`, `DOC`, `DOCUMENT`, `NUMBER` or `DOB` followed by `-` or `.`: `PASSPORT-P00123456`; `NO.` followed by a digit: `NO.1234567`; `AB 1234567`, `HK 123456`, `NO-1234567` and `ID-1234567` are numbers), two numbers, a letter with a diacritic, a single repeated character, masking marks, a run of three or more of the same `X` or `O` in either case or width (`XXX`, `ooo`; a mixed run such as `AXOX12345` is a number), and a placeholder written as a number: one digit repeated after an optional letter prefix (`P0000000`, `AB1111111`), or digits only forming one plain ascending or descending run over the whole number (`1234567`, `0123456`, `7654321`). Not caught as placeholders: a run after a letter (`P1234567`), a run that wraps (`8901234`), digits before a letter (`0000000A`), and any number with a valid Taiwan national ID check digit (`F222222222`, `J111111111`, `S222222222`, `V111111111` and `X111111111` pass it). `TW_NATIONAL_ID` also requires the Taiwan format and check digit, and `REGISTRATION_NUMBER` at least one digit (`UNREGISTERED`, `Pending` are status words, not numbers: no key, so they neither agree, conflict nor give a merge or search key). The reader records an invalid number with `UNPARSEABLE:證件號碼`; the number is missing for comparison even when its written form is retained. Compare trimmed, case-insensitive types and resolved issuing countries.
 
-**Which document types the readers produce.** The customer and related-party files map 證件種類 身分證統一編號, 居留證 and 護照 to `TW_NATIONAL_ID`, `TW_RESIDENT_CERTIFICATE` and `PASSPORT`. For a related party whose 類型 reads affirmatively as a legal person (`ScreenedSubject.IsLegalPersonType`, [an affirmative legal person](identity-adjudication.md#direct-entity-identifier-match)), a registration label is `REGISTRATION_NUMBER`: the uniform-number labels 統一編號, 營利事業統一編號, 公司統一編號 (and 稅號/統一編號, the customer's tax field), and the generic labels 公司登記, 商業登記, Registration Number, Company Registration, Company Registration Number, Company Identification Number, compared with width folded (NFKC), white space dropped and in any case (`DocumentNumbers.IsRegistrationLabel`, one list, also read for the type column of a Profile's `身分證明` table, whatever its record type). The label is kept as written on the document (`typeAsWritten`): only a uniform-number label lets a Taiwan number conclude. This vocabulary is the briefing session's, unconfirmed against the bank's and the list vendor's exports (no sample shows a legal person's 證件種類 or a Profile document table); extend it when they state their values ([open questions](../plan/open-questions.md#identity-policy)). Its issuing country is the one 發照地 names, read strictly ([country roles](#country-roles)), never presumed: a blank, placeholder, unrecognised or self-contradicting 發照地 (`[TW] Japanese registry`) leaves it without a country, so it compares with nothing (unlike the customer's tax field, whose jurisdiction the [entity decision](identity-adjudication.md#direct-entity-identifier-match) infers). For a natural person, a related party without 類型, or one whose 類型 neither vocabulary reads (Natural Person (sole proprietor), 工作室), the same label stays a type kept as written (a sole proprietor's business number never identifies a person), as does any other wording (Tax ID, 營業登記證 …). The customer's own 證件種類 is not read through this vocabulary.
+**Which document types the readers produce.** The customer and related-party files map 證件種類 身分證統一編號, 居留證 and 護照 to `TW_NATIONAL_ID`, `TW_RESIDENT_CERTIFICATE` and `PASSPORT`. For a related party whose 類型 reads affirmatively as a legal person (`ScreenedSubject.IsLegalPersonType`, [an affirmative legal person](identity-adjudication.md#direct-entity-identifier-match)), a registration label is `REGISTRATION_NUMBER`; the reader hands the 類型 and the label as read to Core, which answers the whole question (`ScreenedSubject.IsRegistrationNumber`): the uniform-number labels 統一編號, 營利事業統一編號, 公司統一編號 (and 稅號/統一編號, the customer's tax field), and the generic labels 公司登記, 商業登記, Registration Number, Company Registration, Company Registration Number, Company Identification Number, compared with width folded (NFKC), white space dropped and in any case (`DocumentNumbers.IsRegistrationLabel`, one list, also read for the type column of a Profile's `身分證明` table, whatever its record type). The label is kept as written on the document (`typeAsWritten`): only a uniform-number label lets a Taiwan number conclude. This vocabulary is the briefing session's, unconfirmed against the bank's and the list vendor's exports (no sample shows a legal person's 證件種類 or a Profile document table); extend it when they state their values ([open questions](../plan/open-questions.md#identity-policy)). Its issuing country is the one 發照地 names, read strictly ([country roles](#country-roles)), never presumed: a blank, placeholder, unrecognised or self-contradicting 發照地 (`[TW] Japanese registry`) leaves it without a country, so it compares with nothing (unlike the customer's tax field, whose jurisdiction the [entity decision](identity-adjudication.md#direct-entity-identifier-match) infers). For a natural person, a related party without 類型, or one whose 類型 neither vocabulary reads (Natural Person (sole proprietor), 工作室), the same label stays a type kept as written (a sole proprietor's business number never identifies a person), as does any other wording (Tax ID, 營業登記證 …). The customer's own 證件種類 is not read through this vocabulary.
 
-**Which types identify one person** (`DocumentNumbers.IsPersonUniqueType`, beside the type constants): `TW_NATIONAL_ID`, `PASSPORT` and `TW_RESIDENT_CERTIFICATE`, the three the readers produce for a person's own document (身分證統一編號, 護照, 居留證; the list's `National ID` / `Resident Certificate` of TW and `Passport`). Not: the entity types `REGISTRATION_NUMBER` and `IMO_NUMBER`, and any other type the readers keep as written (a household card, a membership number, a foreign `NATIONAL ID` kept as free text). For a person, the same number under such a type is LOW support (`SAME_IDENTIFIER_NATURE_UNCONFIRMED`, as an other identifier), never UNIQUE, so never a direct match; a different number is still a document conflict.
+**Which types identify one person** (`DocumentNumbers.IsPersonUniqueType`, beside the type constants): `TW_NATIONAL_ID`, `PASSPORT` and `TW_RESIDENT_CERTIFICATE`, the three the readers produce for a person's own document (身分證統一編號, 護照, 居留證; the list's `National ID` / `Resident Certificate` of TW and `Passport`). Not: the entity types `REGISTRATION_NUMBER` and `IMO_NUMBER`, and any other type the readers keep as written (a household card, a membership number, a foreign `NATIONAL ID` kept as free text). For a person, the same number under such a type is `SAME_IDENTIFIER_NATURE_UNCONFIRMED`, as an other identifier ([what it is worth](../domain/identity-rules.md#documents)).
 
 The width conversion here is the whole full-width ASCII block (`TextFolding.HalfWidthAscii`). Two other places compare numbers by a looser key that applies none of these checks (`DocumentNumbers.Key`: full-width digits folded, then the [name comparison key](#name-normalization): letters, digits and private-use characters kept upper-cased, spaces and punctuation dropped): the equality of an other identifier (`OTHER_IDENTIFIER`, LOW support), and the customer's national ID found among the Profile's documents or other identifiers, which cancels the national ID conflict.
 
-A non-value on either side is marked `SUBJECT_MISSING` or `PROFILE_MISSING` on the comparison, with the input finding in the explanation. Two valid documents of different types or issuing countries are `NOT_COMPARABLE`, not missing.
+A non-value on either side is marked `SUBJECT_MISSING` or `PROFILE_MISSING` on the comparison, with the input finding in the explanation. Two valid documents of different types or issuing countries are `NOT_COMPARABLE`.
 
 ## Taiwan address normalization
 

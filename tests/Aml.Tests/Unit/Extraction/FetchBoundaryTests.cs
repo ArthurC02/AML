@@ -108,6 +108,11 @@ public class FetchBoundaryTests
         Assert.Equal((url, null), PageUrl.Read(url));
     }
 
+    // A relative URL (a redirect's Location before it is resolved) breaks the first rule instead of reaching the others.
+    [Fact]
+    public void A_relative_url_is_not_an_absolute_url() =>
+        Assert.Equal("not an absolute URL", PageUrl.Broken(new Uri("/a/b", UriKind.Relative)));
+
     // 300 CJK characters are 326 characters as written and 2,726 once escaped (9 a character).
     [Fact]
     public void A_url_short_as_written_but_over_the_limit_once_escaped_is_refused() =>

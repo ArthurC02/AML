@@ -17,9 +17,18 @@ public sealed record PairChange(
     [property: Description("變更前")] string? From,
     [property: Description("變更後")] string? To);
 
-// GC-08 Re-adjudication: every difference is listed; none after an unchanged re-analysis is the Stability signal.
+// The changes of a revision against the Case's last effective one: every difference is listed; none after an unchanged
+// re-analysis is the Re-adjudication Stability signal.
 public static class RevisionChanges
 {
+    /// <summary>
+    /// The pair result a change's from or to holds: an added pair's to, a removed pair's from and both sides of a result
+    /// change (Compare writes them from PairResult); null for any other value, a missing one or a code that is no result.
+    /// </summary>
+    public static ScreeningAssessment? Result(PairChange change, string? value) =>
+        change.Kind is PairChangeKind.Added or PairChangeKind.Removed or PairChangeKind.ResultChanged
+            && value is not null && EnumCodes.TryParseCode<ScreeningAssessment>(value, out var result) ? result : null;
+
     public static IReadOnlyList<PairSnapshot> Snapshot(CaseAnalysis a) =>
         a.Hits.Select(h => new PairSnapshot(h.Profile.ProfileKey, h.PairResult, h.Identity.Decision,
             h.Identity.ReasonCodes.Concat(h.PairReasonCodes).ToList())).ToList();

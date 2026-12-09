@@ -47,11 +47,23 @@ if (!builder.Services.AddPlatformReadings(builder.Configuration, batchOptions))
     builder.Services.AddStageModels(builder.Configuration, batchOptions);
     builder.Services.AddSingleton<INewsStageReadings, InProcessNewsStageReadings>();
     builder.Services.AddPageReading();
-    // The grounding search reads its pages through this host's own page reading; with Platform:Url it is the platform's
-    // searchWeb (not built), so the bank host searches nothing there.
-    builder.Services.AddWebSearch(builder.Configuration);
+    // The grounding search's provider (Search:Provider); with Platform:Url the platform searches (searchWeb) with its own,
+    // and this host composes none and reads no Search:Provider or Search:Gemini:* setting.
+    builder.Services.AddWebSearchProvider(builder.Configuration);
 }
+// The search run itself (queries, allowlist, found-page gate, the Case's re-analysis) is this host's in either mode.
+builder.Services.AddSearchRuns(builder.Configuration, batchOptions);
 builder.Services.AddSingleton<ISearchStore, SearchStore>();
+// A Case's URLs (pageUrls) and its PIN_CASE_PAGES job, this host's in either mode, over the IReceivedPages composed above.
+var casePages = builder.Configuration.GetSection("CasePages");
+var casePagesOptions = new CasePagesOptions
+{
+    MaxWait = TimeSpan.FromMinutes(casePages.GetValue<double?>("MaxWaitMinutes") ?? 60),
+    PageWait = TimeSpan.FromSeconds(casePages.GetValue<double?>("PageWaitSeconds") ?? 30),
+};
+casePagesOptions.Validate(batchOptions.Timeout);
+builder.Services.AddSingleton(casePagesOptions);
+builder.Services.AddSingleton<CasePagesService>();
 builder.Services.AddSingleton<CaseService>();
 builder.Services.AddJobWorker(batchOptions);
 builder.Services.AddSingleton<Func<IReadOnlyDictionary<string, string>, CaseInput>>(TxtCaseReader.ReadFiles);

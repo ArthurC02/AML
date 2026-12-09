@@ -1,7 +1,8 @@
 {
   "entity": {
     "same-valid": 50, "missing": 15, "formatted": 5, "renamed": 5,
-    "different": 10, "branch": 5, "two-numbers": 5, "edge": 5
+    "different": 10, "branch": 5, "two-numbers": 5, "edge": 5,
+    "generic-label": 5, "proprietor": 5, "long-stem": 5, "short-stem": 5
   },
   "ordinary": {
     "same-record": 1350,

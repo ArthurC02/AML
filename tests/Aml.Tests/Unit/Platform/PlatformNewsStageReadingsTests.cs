@@ -43,23 +43,8 @@ public class PlatformNewsStageReadingsTests
     private static string Answer(int schemaVersion, params NewsStageReading[] readings) =>
         JsonSerializer.Serialize(new { schemaVersion, readings, digests = Digests(Requests) }, CaseJson.Options);
 
-    /// <summary>Answers each request with the reply given, and keeps the request as sent.</summary>
-    private sealed class Platform(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> reply) : HttpMessageHandler
-    {
-        public List<(HttpRequestMessage Request, string Body)> Sent { get; } = [];
-
-        public static Platform Replying(HttpStatusCode status, string body = "", string mediaType = "application/json") =>
-            new((_, _) => Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, mediaType) }));
-
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            Sent.Add((request, await request.Content!.ReadAsStringAsync(cancellationToken)));
-            return await reply(request, cancellationToken);
-        }
-    }
-
-    private static PlatformNewsStageReadings Client(Platform platform, TimeProvider? clock = null, Action<int, int?, TimeSpan>? observe = null) =>
-        new(new HttpClient(platform) { BaseAddress = new Uri("http://platform.test/") }, Timeout, clock ?? new ManualTimeProvider(T0), observe);
+    private static PlatformNewsStageReadings Client(PlatformStub platform, TimeProvider? clock = null, Action<int, int?, TimeSpan>? observe = null) =>
+        new(PlatformStub.Client(platform), Timeout, clock ?? new ManualTimeProvider(T0), observe);
 
     [Fact]
     public async Task One_post_carries_only_the_texts_names_dates_and_analysis_date_and_no_trace_context()
@@ -70,11 +55,10 @@ public class PlatformNewsStageReadingsTests
             Requests[0] with { PublishedOn = [new PartialDate(2026, 5, 20), null] },
             Requests[1] with { PublishedOn = [null], DigestOnly = true },
         ];
-        var platform = Platform.Replying(HttpStatusCode.OK,
+        var platform = PlatformStub.Replying(HttpStatusCode.OK,
             JsonSerializer.Serialize(new { schemaVersion = 2, readings = new[] { Reading(LegalStage.Indicted), null }, digests = Digests(requests) }, CaseJson.Options));
         using var source = new ActivitySource("platform-client-test");
-        using var listener = new ActivityListener { ShouldListenTo = s => s == source, Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData };
-        ActivitySource.AddActivityListener(listener);
+        using var listener = new StoppedActivities(source.Name);
         using var activity = source.StartActivity("analysis")!;
         activity.SetBaggage("aml.case_id", "c-1").SetTag("aml.case_id", "c-1");
 
@@ -96,7 +80,7 @@ public class PlatformNewsStageReadingsTests
     {
         var ct = TestContext.Current.CancellationToken;
         var observed = new List<(int, int?)>();
-        var platform = Platform.Replying(HttpStatusCode.OK, Answer(2, Reading(LegalStage.Indicted), Reading(LegalStage.Convicted)));
+        var platform = PlatformStub.Replying(HttpStatusCode.OK, Answer(2, Reading(LegalStage.Indicted), Reading(LegalStage.Convicted)));
 
         var readings = await Client(platform, observe: (items, status, _) => observed.Add((items, status))).ReadAsync(Requests, AsOf, ct);
 
@@ -108,7 +92,7 @@ public class PlatformNewsStageReadingsTests
     [Fact]
     public async Task No_request_asks_nothing()
     {
-        var platform = Platform.Replying(HttpStatusCode.OK, Answer(2));
+        var platform = PlatformStub.Replying(HttpStatusCode.OK, Answer(2));
 
         Assert.Empty(await Client(platform).ReadAsync([], AsOf, TestContext.Current.CancellationToken));
         Assert.Empty(platform.Sent);
@@ -122,7 +106,7 @@ public class PlatformNewsStageReadingsTests
     [InlineData(2, 3, "3 readings and 2 digest lists for 2 items")]
     public async Task An_answer_of_another_schema_or_count_is_refused(int schemaVersion, int count, string message)
     {
-        var platform = Platform.Replying(HttpStatusCode.OK, Answer(schemaVersion, [.. Enumerable.Repeat(Reading(LegalStage.Indicted), count)]));
+        var platform = PlatformStub.Replying(HttpStatusCode.OK, Answer(schemaVersion, [.. Enumerable.Repeat(Reading(LegalStage.Indicted), count)]));
 
         var e = await Assert.ThrowsAsync<InvalidDataException>(() => Client(platform).ReadAsync(Requests, AsOf, TestContext.Current.CancellationToken));
 
@@ -145,7 +129,7 @@ public class PlatformNewsStageReadingsTests
     [Fact]
     public async Task A_full_answer_on_the_wire_maps_every_field()
     {
-        var platform = Platform.Replying(HttpStatusCode.OK, Rows(FullRow));
+        var platform = PlatformStub.Replying(HttpStatusCode.OK, Rows(FullRow));
 
         var read = (await Client(platform).ReadAsync(Requests, AsOf, TestContext.Current.CancellationToken))["P-1"];
 
@@ -180,7 +164,7 @@ public class PlatformNewsStageReadingsTests
         var row = JsonNode.Parse(FullRow)!.AsObject();
         row.Remove(property);
         if (value is not null) row[property] = JsonNode.Parse(value);
-        var platform = Platform.Replying(HttpStatusCode.OK, Rows(row.ToJsonString()));
+        var platform = PlatformStub.Replying(HttpStatusCode.OK, Rows(row.ToJsonString()));
 
         var e = await Assert.ThrowsAsync<InvalidDataException>(() => Client(platform).ReadAsync(Requests, AsOf, TestContext.Current.CancellationToken));
 
@@ -201,7 +185,7 @@ public class PlatformNewsStageReadingsTests
     {
         var row = JsonNode.Parse(FullRow)!.AsObject();
         row.Remove("stageReaders");
-        var platform = Platform.Replying(HttpStatusCode.OK, Rows(row.ToJsonString()[..^1] + $$""","stageReaders":[{{reader}}]}"""));
+        var platform = PlatformStub.Replying(HttpStatusCode.OK, Rows(row.ToJsonString()[..^1] + $$""","stageReaders":[{{reader}}]}"""));
 
         var e = await Assert.ThrowsAsync<InvalidDataException>(() => Client(platform).ReadAsync(Requests, AsOf, TestContext.Current.CancellationToken));
 
@@ -224,7 +208,7 @@ public class PlatformNewsStageReadingsTests
     {
         var row = JsonNode.Parse(FullRow)!.AsObject();
         row.Remove("stageReaders");
-        var platform = Platform.Replying(HttpStatusCode.OK, Rows(row.ToJsonString()[..^1] + $$""","stageReaders":[{{reader}}]}"""));
+        var platform = PlatformStub.Replying(HttpStatusCode.OK, Rows(row.ToJsonString()[..^1] + $$""","stageReaders":[{{reader}}]}"""));
 
         var e = await Assert.ThrowsAsync<InvalidDataException>(() => Client(platform).ReadAsync(Requests, AsOf, TestContext.Current.CancellationToken));
 
@@ -241,7 +225,7 @@ public class PlatformNewsStageReadingsTests
     {
         var row = JsonNode.Parse(FullRow)!.AsObject();
         row.Remove("stageReaders");
-        var platform = Platform.Replying(HttpStatusCode.OK, Rows(row.ToJsonString()[..^1] + $$""","stageReaders":[{{reader}}]}"""));
+        var platform = PlatformStub.Replying(HttpStatusCode.OK, Rows(row.ToJsonString()[..^1] + $$""","stageReaders":[{{reader}}]}"""));
 
         var read = await Client(platform).ReadAsync(Requests, AsOf, TestContext.Current.CancellationToken);
 
@@ -257,7 +241,7 @@ public class PlatformNewsStageReadingsTests
     {
         var row = JsonNode.Parse(FullRow)!.AsObject();
         row["reasonCodes"] = JsonNode.Parse(codes);
-        var platform = Platform.Replying(HttpStatusCode.OK, Rows(row.ToJsonString()));
+        var platform = PlatformStub.Replying(HttpStatusCode.OK, Rows(row.ToJsonString()));
 
         var e = await Assert.ThrowsAsync<InvalidDataException>(() => Client(platform).ReadAsync(Requests, AsOf, TestContext.Current.CancellationToken));
 
@@ -267,7 +251,7 @@ public class PlatformNewsStageReadingsTests
     [Fact]
     public async Task A_key_given_again_in_another_casing_refuses_the_answer()
     {
-        var platform = Platform.Replying(HttpStatusCode.OK, Rows(FullRow.Replace("\"stage\":\"CONVICTED\",\"basis\"", "\"stage\":\"CONVICTED\",\"Stage\":\"ACQUITTED\",\"basis\"", StringComparison.Ordinal)));
+        var platform = PlatformStub.Replying(HttpStatusCode.OK, Rows(FullRow.Replace("\"stage\":\"CONVICTED\",\"basis\"", "\"stage\":\"CONVICTED\",\"Stage\":\"ACQUITTED\",\"basis\"", StringComparison.Ordinal)));
 
         var e = await Assert.ThrowsAsync<InvalidDataException>(() => Client(platform).ReadAsync(Requests, AsOf, TestContext.Current.CancellationToken));
 
@@ -327,7 +311,7 @@ public class PlatformNewsStageReadingsTests
     public async Task A_digest_the_contract_does_not_allow_refuses_the_answer(string part, string replacement, string at)
     {
         Assert.Contains(part, FullDigest, StringComparison.Ordinal);
-        var platform = Platform.Replying(HttpStatusCode.OK, Rows(FullRow, FullDigest.Replace(part, replacement, StringComparison.Ordinal)));
+        var platform = PlatformStub.Replying(HttpStatusCode.OK, Rows(FullRow, FullDigest.Replace(part, replacement, StringComparison.Ordinal)));
 
         var e = await Assert.ThrowsAsync<InvalidDataException>(() => Client(platform).ReadAsync(Requests, AsOf, TestContext.Current.CancellationToken));
 
@@ -340,7 +324,7 @@ public class PlatformNewsStageReadingsTests
     [InlineData("1")]
     public async Task A_probability_at_either_bound_is_read(string probability)
     {
-        var platform = Platform.Replying(HttpStatusCode.OK, Rows(FullRow, FullDigest.Replace("\"probability\":0.91", $"\"probability\":{probability}", StringComparison.Ordinal)));
+        var platform = PlatformStub.Replying(HttpStatusCode.OK, Rows(FullRow, FullDigest.Replace("\"probability\":0.91", $"\"probability\":{probability}", StringComparison.Ordinal)));
 
         var read = await Client(platform).ReadAsync(Requests, AsOf, TestContext.Current.CancellationToken);
 
@@ -366,7 +350,7 @@ public class PlatformNewsStageReadingsTests
         NewsStageRequest[] requests = [new("P-9", ["被告王OO涉嫌詐欺，chang wen-hua為證人。"], ["Chang Wen-hua"])];
         const string Digest = """{"people":[{"name":"CHANG WEN-HUA","match":"PROFILE_NAME","roles":[],"mentions":1,"identifiers":[]}],"events":[]"""
             + ""","model":{"version":"v","entities":[{"name":"王○○","otherForms":["王OO"],"organisation":false,"profileName":false,"mentions":1,"events":[],"identifiers":[]}]}}""";
-        var platform = Platform.Replying(HttpStatusCode.OK, $$"""{"schemaVersion":2,"readings":[{{FullRow}}],"digests":[[{{Digest}}]]}""");
+        var platform = PlatformStub.Replying(HttpStatusCode.OK, $$"""{"schemaVersion":2,"readings":[{{FullRow}}],"digests":[[{{Digest}}]]}""");
 
         var read = await Client(platform).ReadAsync(requests, AsOf, TestContext.Current.CancellationToken);
 
@@ -384,7 +368,7 @@ public class PlatformNewsStageReadingsTests
     {
         var input = new CaseInput(new ScreenedSubject(SubjectRole.Customer, null, names, null, null, ["TW"], null, null, null, null, [], []),
             [], new Dictionary<string, SourceProfile>(), new Dictionary<string, IReadOnlyList<NewsItem>>(), [], Pages: pages);
-        var platform = Platform.Replying(HttpStatusCode.ServiceUnavailable);
+        var platform = PlatformStub.Replying(HttpStatusCode.ServiceUnavailable);
         await Assert.ThrowsAsync<PlatformUnavailableException>(() =>
             Client(platform).ReadAsync(CaseAnalyzer.NewsReadingRequests(input), AsOf, TestContext.Current.CancellationToken));
         return Assert.Single(platform.Sent).Body;
@@ -420,7 +404,9 @@ public class PlatformNewsStageReadingsTests
     }
 
     // The number of digests is the number of texts sent; a stage reading is given exactly for the items read for their stage.
+    // The version is a number: a string "2" is no version.
     [Theory]
+    [InlineData($$"""{"schemaVersion":"2","readings":[{{FullRow}},{{FullRow}}],"digests":[[{{EmptyDigest}},{{EmptyDigest}}],[{{EmptyDigest}}]]}""", "no valid schemaVersion")]
     [InlineData($$"""{"schemaVersion":2,"readings":[{{FullRow}},{{FullRow}}],"digests":[[{{EmptyDigest}}],[{{EmptyDigest}}]]}""", "1 digests for the 2 texts of item 0")]
     [InlineData($$"""{"schemaVersion":2,"readings":[{{FullRow}},{{FullRow}}],"digests":[[{{EmptyDigest}},{{EmptyDigest}}],[]]}""", "0 digests for the 1 texts of item 1")]
     [InlineData($$"""{"schemaVersion":2,"readings":[{{FullRow}},{{FullRow}}],"digests":[[{{EmptyDigest}},{{EmptyDigest}}],null]}""", "0 digests for the 1 texts of item 1")]
@@ -430,7 +416,7 @@ public class PlatformNewsStageReadingsTests
     public async Task A_count_of_digests_or_a_reading_that_does_not_match_the_items_refuses_the_answer(string answer, string message)
     {
         var e = await Assert.ThrowsAsync<InvalidDataException>(() =>
-            Client(Platform.Replying(HttpStatusCode.OK, answer)).ReadAsync(Requests, AsOf, TestContext.Current.CancellationToken));
+            Client(PlatformStub.Replying(HttpStatusCode.OK, answer)).ReadAsync(Requests, AsOf, TestContext.Current.CancellationToken));
 
         Assert.Contains(message, e.Message, StringComparison.Ordinal);
     }
@@ -441,9 +427,9 @@ public class PlatformNewsStageReadingsTests
         NewsStageRequest[] requests = [Requests[0], Requests[1] with { DigestOnly = true }];
         var none = $$"""{"schemaVersion":2,"readings":[{{FullRow}},null],"digests":[[{{EmptyDigest}},{{EmptyDigest}}],[{{FullDigest}}]]}""";
 
-        var read = await Client(Platform.Replying(HttpStatusCode.OK, none)).ReadAsync(requests, AsOf, TestContext.Current.CancellationToken);
+        var read = await Client(PlatformStub.Replying(HttpStatusCode.OK, none)).ReadAsync(requests, AsOf, TestContext.Current.CancellationToken);
         var e = await Assert.ThrowsAsync<InvalidDataException>(() =>
-            Client(Platform.Replying(HttpStatusCode.OK, Rows(FullRow))).ReadAsync(requests, AsOf, TestContext.Current.CancellationToken));
+            Client(PlatformStub.Replying(HttpStatusCode.OK, Rows(FullRow))).ReadAsync(requests, AsOf, TestContext.Current.CancellationToken));
 
         Assert.Equal(((NewsStageReading?)null, 1), (read["P-1"].Stage, read["P-1"].Digests!.Count));
         Assert.Contains("no valid value at $.readings[1]", e.Message, StringComparison.Ordinal);
@@ -456,7 +442,7 @@ public class PlatformNewsStageReadingsTests
     public async Task A_server_error_is_the_platform_unavailable(HttpStatusCode status)
     {
         var e = await Assert.ThrowsAsync<PlatformUnavailableException>(() =>
-            Client(Platform.Replying(status)).ReadAsync(Requests, AsOf, TestContext.Current.CancellationToken));
+            Client(PlatformStub.Replying(status)).ReadAsync(Requests, AsOf, TestContext.Current.CancellationToken));
 
         Assert.Equal($"The platform answered {(int)status}.", e.Message);
     }
@@ -470,7 +456,7 @@ public class PlatformNewsStageReadingsTests
     public async Task A_200_that_is_not_JSON_is_the_platform_unavailable(string mediaType, string body, string message)
     {
         var e = await Assert.ThrowsAsync<PlatformUnavailableException>(() =>
-            Client(Platform.Replying(HttpStatusCode.OK, body, mediaType)).ReadAsync(Requests, AsOf, TestContext.Current.CancellationToken));
+            Client(PlatformStub.Replying(HttpStatusCode.OK, body, mediaType)).ReadAsync(Requests, AsOf, TestContext.Current.CancellationToken));
 
         Assert.EndsWith(message + ".", e.Message, StringComparison.Ordinal);
     }
@@ -478,7 +464,7 @@ public class PlatformNewsStageReadingsTests
     [Fact]
     public async Task JSON_of_another_shape_is_a_defect_not_unavailability()
     {
-        var platform = Platform.Replying(HttpStatusCode.OK, """{"schemaVersion":2,"readings":"none","digests":[]}""");
+        var platform = PlatformStub.Replying(HttpStatusCode.OK, """{"schemaVersion":2,"readings":"none","digests":[]}""");
 
         await Assert.ThrowsAsync<InvalidDataException>(() => Client(platform).ReadAsync(Requests, AsOf, TestContext.Current.CancellationToken));
     }
@@ -516,8 +502,7 @@ public class PlatformNewsStageReadingsTests
                 return Encoding.ASCII.GetString([.. read]);
             }, ct);
             using var source = new ActivitySource("platform-wire-test");
-            using var listener = new ActivityListener { ShouldListenTo = _ => true, Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded };
-            ActivitySource.AddActivityListener(listener);
+            using var listener = new StoppedActivities(source: null, keep: _ => false); // every source, HttpClient's own included
             using var activity = source.StartActivity("analysis")!;
             activity.SetBaggage("aml.case_id", "c-1");
             activity.TraceStateString = "aml=c-1";
@@ -545,7 +530,7 @@ public class PlatformNewsStageReadingsTests
     public async Task A_refused_request_is_a_defect_of_the_client_not_unavailability(HttpStatusCode status)
     {
         var e = await Assert.ThrowsAsync<PlatformRequestRejectedException>(() =>
-            Client(Platform.Replying(status)).ReadAsync(Requests, AsOf, TestContext.Current.CancellationToken));
+            Client(PlatformStub.Replying(status)).ReadAsync(Requests, AsOf, TestContext.Current.CancellationToken));
 
         Assert.Equal($"The platform refused the request with {(int)status}.", e.Message);
     }
@@ -553,7 +538,7 @@ public class PlatformNewsStageReadingsTests
     [Fact]
     public async Task A_platform_that_cannot_be_reached_is_unavailable()
     {
-        var platform = new Platform((_, _) => throw new HttpRequestException(HttpRequestError.ConnectionError, "refused"));
+        var platform = new PlatformStub((_, _) => throw new HttpRequestException(HttpRequestError.ConnectionError, "refused"));
 
         var e = await Assert.ThrowsAsync<PlatformUnavailableException>(() => Client(platform).ReadAsync(Requests, AsOf, TestContext.Current.CancellationToken));
 
@@ -565,7 +550,7 @@ public class PlatformNewsStageReadingsTests
     {
         var clock = new ManualTimeProvider(T0);
         var observed = new List<(int?, TimeSpan)>();
-        var platform = new Platform(async (_, ct) =>
+        var platform = new PlatformStub(async (_, ct) =>
         {
             await Task.Delay(System.Threading.Timeout.InfiniteTimeSpan, ct);
             return new HttpResponseMessage(HttpStatusCode.OK);
@@ -586,7 +571,7 @@ public class PlatformNewsStageReadingsTests
     {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         var sent = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var platform = new Platform(async (_, ct) =>
+        var platform = new PlatformStub(async (_, ct) =>
         {
             sent.TrySetResult();
             await Task.Delay(System.Threading.Timeout.InfiniteTimeSpan, ct);

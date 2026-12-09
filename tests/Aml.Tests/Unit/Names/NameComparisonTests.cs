@@ -82,6 +82,9 @@ public class NameComparisonTests
     [InlineData("林OO", "林ＯＯ", Partial)]
     [InlineData("張文華X", "張文華X", Partial)]
     [InlineData("X文華", "X文華", Partial)]
+    [InlineData("XX文華", "XX文華", Partial)]    // a run at the start, read forward to the ideograph after it
+    [InlineData("黃𥕢X", "黃𥕢X", Partial)]      // beside a supplementary-plane ideograph (a surrogate pair)
+    [InlineData("張文華Xα", "張文華Xα", Partial)]  // a Greek letter is no Latin letter
     // Not masks: O and X are letters in a Latin-only name, and a short code is not a document number. Repeated identical
     // CJK characters are left as written.
     [InlineData("Oscar Xu", "OSCAR XU", Exact)]
@@ -94,6 +97,11 @@ public class NameComparisonTests
     [InlineData("張文華Xu", "張文華Xu", Exact)]
     [InlineData("Max王大明", "Max王大明", Exact)]
     [InlineData("林美玲Olivia", "林美玲Olivia", Exact)]
+    // Latin Extended Additional, from its first letter Ḁ (U+1E00) to its last ỿ (U+1EFF), is Latin too.
+    [InlineData("張文華XḀ", "張文華XḀ", Exact)]
+    [InlineData("張文華Xỿ", "張文華Xỿ", Exact)]
+    // Beside a supplementary-plane character that is no ideograph (an emoji), X stands next to no CJK character.
+    [InlineData("王😀X", "王😀X", Exact)]
     public void A_masked_name_is_never_exact_and_a_value_that_is_not_a_name_is_missing(string subject, string profile, ComparisonStatus status) =>
         Assert.Equal(status, Compare(subject, profile).Status);
 

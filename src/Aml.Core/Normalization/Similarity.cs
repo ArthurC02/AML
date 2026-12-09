@@ -1,4 +1,5 @@
 using System.Numerics;
+using Aml.Core.Shared;
 
 namespace Aml.Core.Normalization;
 
@@ -19,8 +20,7 @@ public static class Similarity
     /// </summary>
     public const int MaxCompared = 256;
 
-    private static string Capped(string s) =>
-        s.Length <= MaxCompared ? s : s[..(char.IsHighSurrogate(s[MaxCompared - 1]) ? MaxCompared - 1 : MaxCompared)];
+    private static string Capped(string s) => TextCharacters.Head(s, MaxCompared);
 
     public static int Levenshtein(string x, string y)
     {

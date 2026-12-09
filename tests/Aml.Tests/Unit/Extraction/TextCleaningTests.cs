@@ -512,6 +512,20 @@ public class TextCleaningTests
     [InlineData(3, "{3000}{3000}{3000}")]
     public void Blank(int length, string expected) => Assert.Equal(Chars(expected), TextSpacing.Blank(length));
 
+    // The one cut: the first max UTF-16 units, one fewer where the cut would split a surrogate pair; nothing for a max of 0
+    // or below. {20000} is one character of two units.
+    [Theory]
+    [InlineData("abc", 0, "")]
+    [InlineData("abc", -1, "")]
+    [InlineData("", 0, "")]
+    [InlineData("abc", 3, "abc")]
+    [InlineData("abc", 4, "abc")]
+    [InlineData("abc", 2, "ab")]
+    [InlineData("a{20000}b", 2, "a")]
+    [InlineData("a{20000}b", 3, "a{20000}")]
+    [InlineData("{20000}", 1, "")]
+    public void Head(string s, int max, string expected) => Assert.Equal(Chars(expected), TextCharacters.Head(Chars(s), max));
+
     private static string Chars(string s) =>
         Regex.Replace(s, "\\{([0-9A-F]{4,5})\\}", m => char.ConvertFromUtf32(Convert.ToInt32(m.Groups[1].Value, 16)));
 }

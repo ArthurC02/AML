@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Aml.Core.Cases;
 using Aml.Core.Normalization;
+using Aml.Core.Retrieval;
 using Aml.Core.Shared;
 using Aml.Core.Subjects;
 
@@ -27,7 +28,7 @@ public static partial class TxtCaseReader
     public static CaseInput ReadFiles(IReadOnlyDictionary<string, byte[]> files)
     {
         // A page held both as received and as found is one received page (SOURCE_PAGE): its found file is not read.
-        var received = files.Keys.Where(k => PageSnapshots.IsFile(k) && !PageSnapshots.IsFound(k)).Select(k => Path.GetFileName(k)).ToHashSet(StringComparer.Ordinal);
+        var received = files.Keys.Where(k => PageSnapshots.IsFile(k) && !PageSnapshots.IsFound(k)).Select(ProfileFileNames.LastSegment).ToHashSet(StringComparer.Ordinal);
         var pages = files.Where(f => PageSnapshots.IsFile(f.Key) && !(PageSnapshots.IsFound(f.Key) && received.Contains(PageSnapshots.ReceivedFileName(f.Key))))
             .OrderBy(f => f.Key, StringComparer.Ordinal).ToList();
         var search = files.Where(f => ListSearch.IsFile(f.Key)).ToList();
@@ -35,11 +36,11 @@ public static partial class TxtCaseReader
         var urls = files.Where(f => RequestedPages.IsFile(f.Key)).ToList();
         var requested = urls.Count == 0 ? null : ReadOrMalformed(RequestedPages.FileName, () => RequestedPages.Read(Encoding.UTF8.GetString(urls[0].Value)));
         var input = ReadExport(CaseExport.Of(files.Where(f => !PageSnapshots.IsFile(f.Key) && !ListSearch.IsFile(f.Key) && !RequestedPages.IsFile(f.Key))
-            .Select(f => (Path.GetFileName(f.Key), f.Value))), retrieved?.Candidates.Select(c => c.ProfileId) ?? []);
+            .Select(f => (ProfileFileNames.LastSegment(f.Key), f.Value))), retrieved?.Candidates.Select(c => c.ProfileId) ?? []);
         if (pages.Count == 0 && search.Count == 0 && urls.Count == 0) return input;
         var hashes = new Dictionary<string, string>(input.SourceHashes!);
-        foreach (var (name, bytes) in pages.Concat(search).Concat(urls)) hashes[Path.GetFileName(name)] = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
-        var read = pages.Select(p => (Found: PageSnapshots.IsFound(p.Key), Page: ReadOrMalformed(Path.GetFileName(p.Key), () => PageSnapshots.Read(Encoding.UTF8.GetString(p.Value))))).ToList();
+        foreach (var (name, bytes) in pages.Concat(search).Concat(urls)) hashes[ProfileFileNames.LastSegment(name)] = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
+        var read = pages.Select(p => (Found: PageSnapshots.IsFound(p.Key), Page: ReadOrMalformed(ProfileFileNames.LastSegment(p.Key), () => PageSnapshots.Read(Encoding.UTF8.GetString(p.Value))))).ToList();
         return input with
         {
             SourceHashes = hashes,
@@ -364,19 +365,17 @@ public static partial class TxtCaseReader
     // ponytail: one block per 姓名/名稱 key is assumed; no sample has a customer Case with this file yet.
     private static List<Relative> RelatedPeople(string[] lines)
     {
-        var people = new List<Relative>();
-        var named = false; // a block without a name is no one: its 類型 must not land on the person before it
+        // One entry a block, opened by its name; a block without a name is no one (null): its 類型 must not land on the person
+        // before it.
+        var blocks = new List<Relative?>();
         foreach (var (key, value) in ReadKeyValueLines(lines))
         {
             if (key == RelatedPartyName)
-            {
-                named = SourceValues.NullIfPlaceholder(value) is not null;
-                if (named) people.Add(new Relative(SourceValues.NullIfPlaceholder(value)!, RelatedPartyRelation));
-            }
-            else if (key == "類型" && named && SourceValues.NullIfPlaceholder(value) is { } type)
-                people[^1] = people[^1] with { IsEntity = ScreenedSubject.IsEntityType(type) };
+                blocks.Add(SourceValues.NullIfPlaceholder(value) is { } name ? new Relative(name, RelatedPartyRelation) : null);
+            else if (key == "類型" && blocks.Count > 0 && blocks[^1] is { } person && SourceValues.NullIfPlaceholder(value) is { } type)
+                blocks[^1] = person with { IsEntity = ScreenedSubject.IsEntityType(type) };
         }
-        return people;
+        return [.. blocks.OfType<Relative>()];
     }
 
     private const string CountryHeadingSuffix = "(國家)";

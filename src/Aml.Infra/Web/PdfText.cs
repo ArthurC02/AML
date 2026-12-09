@@ -21,20 +21,26 @@ public static partial class PdfText
         {
             using var doc = PdfDocument.Open(pdf);
             if (doc.NumberOfPages > MaxPages) throw new FormatException($"The PDF has more than {MaxPages} pages.");
-            var pages = new List<string>();
-            var total = 0;
-            foreach (var page in doc.GetPages())
-            {
-                var text = ContentOrderTextExtractor.GetText(page);
-                if ((total += text.Length) > MaxCharacters) throw new FormatException($"The PDF holds more than {MaxCharacters} characters.");
-                pages.Add(text);
-            }
-            return string.Join('\n', WithoutRunningLines(pages));
+            return string.Join('\n', WithoutRunningLines(PageTexts(doc)));
         }
         catch (Exception e) when (e is not (FormatException or OutOfMemoryException or OperationCanceledException))
         {
             throw new FormatException("The PDF could not be read.", e);
         }
+    }
+
+    // Each page's text in content order, no more than MaxCharacters in all.
+    private static List<string> PageTexts(PdfDocument doc)
+    {
+        var pages = new List<string>();
+        var total = 0;
+        foreach (var page in doc.GetPages())
+        {
+            var text = ContentOrderTextExtractor.GetText(page);
+            if ((total += text.Length) > MaxCharacters) throw new FormatException($"The PDF holds more than {MaxCharacters} characters.");
+            pages.Add(text);
+        }
+        return pages;
     }
 
     /// <summary>

@@ -55,7 +55,7 @@ public sealed class StageReadingsPortTests : ServiceTestBase
     private static Dictionary<string, NewsStageReading> Stages(IReadOnlyDictionary<string, NewsReading> readings) => readings.ToDictionary(r => r.Key, r => r.Value.Stage!);
 
     private CaseService Service(INewsStageReadings port, IStageReader? reader = null, INewsModel? newsModel = null) =>
-        new(_cases, new ManualTimeProvider(T0), TestDates.Taipei, newsModel: newsModel, stageReaders: reader is null ? null : [reader], stageReadings: port);
+        new(_cases, new ManualTimeProvider(T0), TestDates.Taipei, "test", newsModel: newsModel, stageReaders: reader is null ? null : [reader], stageReadings: port);
 
     [Fact]
     public async Task The_stored_analysis_is_the_one_the_port_s_readings_give_and_no_stage_reader_is_asked()
@@ -79,7 +79,7 @@ public sealed class StageReadingsPortTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         IStageReader[] Readers() => [new Model(StageReaderNames.Classifier, LegalStage.Indicted), new Model(StageReaderNames.LanguageModel, LegalStage.Convicted)];
 
-        await new CaseService(_cases, new ManualTimeProvider(T0), TestDates.Taipei, stageReaders: Readers()).CreateAsync("s-inproc", "e-inproc", Input(), ct, caseId: "c-inproc");
+        await new CaseService(_cases, new ManualTimeProvider(T0), TestDates.Taipei, "test", stageReaders: Readers()).CreateAsync("s-inproc", "e-inproc", Input(), ct, caseId: "c-inproc");
         await Service(Prepared(Readers())).CreateAsync("s-fake", "e-fake", Input(), ct, caseId: "c-fake");
 
         var (inProcess, fake) = ((await _cases.GetAnalysisAsync("c-inproc", 1, ct))!, (await _cases.GetAnalysisAsync("c-fake", 1, ct))!);
@@ -128,7 +128,7 @@ public sealed class StageReadingsPortTests : ServiceTestBase
         var input = SanctionOnly();
         Assert.Empty(CaseAnalyzer.StageReadingRequests(input));
 
-        await new CaseService(_cases, new ManualTimeProvider(T0), TestDates.Taipei, newsModel: news, stageReaders: [llm], stageReadings: port)
+        await new CaseService(_cases, new ManualTimeProvider(T0), TestDates.Taipei, "test", newsModel: news, stageReaders: [llm], stageReadings: port)
             .CreateAsync("s-" + readings, "e-" + readings, input, ct, caseId: "c-" + readings);
 
         Assert.Equal(2, news.Tagged.Count);

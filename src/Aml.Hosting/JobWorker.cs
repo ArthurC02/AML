@@ -14,21 +14,7 @@ public sealed partial class JobWorker(BatchService batches, ILogger<JobWorker> l
         batches.Warn = message => JobWarning(log, message);
         try
         {
-            while (!stoppingToken.IsCancellationRequested)
-            {
-                var started = 0;
-                try
-                {
-                    started = await batches.FillAsync(stoppingToken).ConfigureAwait(false);
-                }
-#pragma warning disable CA1031 // a database hiccup must not stop the worker; the next round retries
-                catch (Exception e) when (!stoppingToken.IsCancellationRequested)
-#pragma warning restore CA1031
-                {
-                    RoundFailed(log, e);
-                }
-                if (started == 0) await Task.Delay(batches.Options.PollInterval, stoppingToken).ConfigureAwait(false);
-            }
+            while (!stoppingToken.IsCancellationRequested) await RoundAsync(stoppingToken).ConfigureAwait(false);
         }
         finally
         {
@@ -41,6 +27,23 @@ public sealed partial class JobWorker(BatchService batches, ILogger<JobWorker> l
             var seconds = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalSeconds;
             Drained(log, seconds);
         }
+    }
+
+    // One round: the free slots filled; when no job started (an empty queue, or a failed round), a wait of the poll interval.
+    private async Task RoundAsync(CancellationToken stoppingToken)
+    {
+        var started = 0;
+        try
+        {
+            started = await batches.FillAsync(stoppingToken).ConfigureAwait(false);
+        }
+#pragma warning disable CA1031 // a database hiccup must not stop the worker; the next round retries
+        catch (Exception e) when (!stoppingToken.IsCancellationRequested)
+#pragma warning restore CA1031
+        {
+            RoundFailed(log, e);
+        }
+        if (started == 0) await Task.Delay(batches.Options.PollInterval, stoppingToken).ConfigureAwait(false);
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Job worker stopping: waiting for running jobs")]

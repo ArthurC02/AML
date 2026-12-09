@@ -1,7 +1,7 @@
 using Aml.Core.Cases;
 using Aml.Core.CaseState;
 
-namespace Aml.Core.Ports;
+namespace Aml.Services.Ports;
 
 public interface ICaseStore
 {

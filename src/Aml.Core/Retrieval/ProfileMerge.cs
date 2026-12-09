@@ -50,7 +50,7 @@ public static class ProfileMerge
 
         // Every link once: a document key and its holders, a source link and its two ends, each in key order.
         var documentLinks = list
-            .SelectMany(p => (p.Documents ?? []).Where(d => IsRecognisedType(d.Type)).Select(d => (Key: DocumentKeys.ComparableDocumentKey(d, person: false), p.ProfileKey)))
+            .SelectMany(p => (p.Documents ?? []).Where(d => IsRecognisedType(d.DocumentType)).Select(d => (Key: d.DocumentKey(), p.ProfileKey)))
             .Where(x => x.Key is not null).Distinct()
             .GroupBy(x => x.Key!, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal)
             .Select(g => (Basis: SharedDocument, DocumentKey: (string?)g.Key, Holders: g.Select(x => x.ProfileKey).Order(StringComparer.Ordinal).ToList()));
@@ -123,7 +123,7 @@ public static class ProfileMerge
 
     /// <summary>A type the readers recognise: one issued to one natural person, or an entity's registration or IMO number.
     /// A free-text type (a household card, a membership number) gives no key.</summary>
-    private static bool IsRecognisedType(string? type) => DocumentNumbers.IsPersonUniqueType(type) || DocumentNumbers.IsEntityType(type);
+    private static bool IsRecognisedType(DocumentType type) => type.IsPersonUnique || type.IsEntity;
 
     private static string? Conflict(SourceProfile x, SourceProfile y) =>
         x.Gender is { } g && y.Gender is { } h && g != h ? ReasonCodes.GenderConflict

@@ -18,9 +18,8 @@ public static class EvidenceBuilder
     /// </summary>
     internal static IReadOnlyDictionary<EvidenceGroup, Evidence> Build(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news)
     {
-        var real = RealDates.Keep(s, p, news, asOf: null);
-        return Build(real.Subject, real.Profile, real.News, PairTexts.Read(real.Subject, real.Profile, real.News),
-            HardConflictGate.CompareNationalIds(real.Subject, real.Profile));
+        var pair = CandidatePair.Of(s, p, news, PairTexts.ReadNews(p, news), asOf: null);
+        return Build(pair.Subject, pair.Profile, pair.News, pair.Texts, pair.Ids);
     }
 
     /// <param name="texts">The pair's notes and news, read once (<see cref="PairTexts"/>).</param>
@@ -108,31 +107,27 @@ public static class EvidenceBuilder
     /// Two documents say something about identity only for the same type and a known, equal issuing country; an IMO number
     /// identifies a vessel whatever its flag. The person, entity and direct-identifier rules all use this one test.
     /// </summary>
-    public static bool AreComparable(Document a, Document b) => AreComparable(a, b, person: false);
-
-    internal static bool AreComparable(Document a, Document b, bool person) =>
-        DocumentKeys.SameKind(a, b, person)
-        && DocumentKeys.ComparableNumber(a, person) is not null && DocumentKeys.ComparableNumber(b, person) is not null;
+    public static bool AreComparable(Document a, Document b) => a.IsComparableWith(b, person: false);
 
     /// <summary>
     /// Comparable documents with equal numbers are unique support, different ones a conflict. For a person, equal numbers
-    /// under a type not issued to one natural person (<see cref="DocumentNumbers.IsPersonUniqueType"/>) are LOW support
+    /// under a type not issued to one natural person (<see cref="DocumentType.IsPersonUnique"/>) are LOW support
     /// SAME_IDENTIFIER_NATURE_UNCONFIRMED.
     /// </summary>
     public static Evidence DocumentEvidence(Document? subject, IReadOnlyList<Document> profile, bool person = true)
     {
         const EvidenceGroup g = EvidenceGroup.Document;
-        if (subject is null || DocumentKeys.ComparableNumber(subject, person) is not { } key)
+        if (subject is null || subject.ComparableNumber(person) is not { } key)
             return new(g, Direction.Neutral, ComparisonStatus.SubjectMissing);
-        var identified = profile.Select(d => (Document: d, Key: DocumentKeys.ComparableNumber(d, person))).Where(d => d.Key is not null).ToList();
+        var identified = profile.Select(d => (Document: d, Key: d.ComparableNumber(person))).Where(d => d.Key is not null).ToList();
         if (identified.Count == 0) return new(g, Direction.Neutral, ComparisonStatus.ProfileMissing);
-        var comparable = identified.Where(d => DocumentKeys.SameKind(subject, d.Document, person)).ToList();
+        var comparable = identified.Where(d => subject.SameKind(d.Document, person)).ToList();
         if (comparable.Count == 0) return new(g, Direction.Neutral, ComparisonStatus.Uncertain, Strength.None, NotComparable);
         if (comparable.All(d => d.Key != key))
             return new(g, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.DocumentIdentityConflict);
         // For a person only a type issued to one natural person identifies; another agreeing number is the weakest support,
         // as an other identifier of unconfirmed nature is.
-        return !person || DocumentNumbers.IsPersonUniqueType(subject.Type)
+        return !person || subject.DocumentType.IsPersonUnique
             ? new(g, Direction.Support, ComparisonStatus.Exact, Strength.Unique)
             : new(g, Direction.Support, ComparisonStatus.Exact, Strength.Low, EvidenceDetails.SameIdentifierNatureUnconfirmed);
     }

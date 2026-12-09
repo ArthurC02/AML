@@ -55,14 +55,14 @@ internal static class DirectNameBirthMatch
     /// Otherwise MATCH, a common name, or declined by another of its conditions.
     /// </summary>
     /// <param name="recorded">Codes against the pair beside its evidence: DEATH_BEFORE_ACCOUNT_OPENING where its facts hold.</param>
-    internal static Outcome? Read(ScreenedSubject s, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence> e,
-        IReadOnlyList<string> recorded, NameFrequencyPolicy names, SuppliedBirth supplied)
+    internal static Outcome? Read(CandidatePair pair, IReadOnlyDictionary<EvidenceGroup, Evidence> e, IReadOnlyList<string> recorded, NameFrequencyPolicy names)
     {
-        if (s.IsEntity || !FullBirthOnBothSides(s, supplied)) return null;
+        var (s, p) = (pair.Subject, pair.Profile);
+        if (s.IsEntity || !FullBirthOnBothSides(pair)) return null;
         var country = Country(s, p, names);
         List<string> agreeing = country is null ? [] : AgreeingNames(s, p, country.Profile);
         if (agreeing.Count == 0 && e[EvidenceGroup.Name].Status != ComparisonStatus.Exact) return null;
-        if (country is null || agreeing.Count == 0 || !BirthAgrees(s, p, supplied) || e[EvidenceGroup.Gender].Status != ComparisonStatus.Exact
+        if (country is null || agreeing.Count == 0 || !BirthAgrees(s, p, pair.Supplied) || e[EvidenceGroup.Gender].Status != ComparisonStatus.Exact
             || !DirectDocumentMatch.NothingAgainst(p, e, hardConflict: null, reasonCodes: [])
             || IdentityDecisionPolicy.IsUnsettled(e.GetValueOrDefault(EvidenceGroup.Document))
             || DirectDocumentMatch.Against(e, recorded).Count > 0) return new(Verdict.Declined);
@@ -104,8 +104,8 @@ internal static class DirectNameBirthMatch
         && !s.Findings.Concat(p.Findings).Any(f => BirthDateFields.Contains(FieldOf(f)));
 
     /// <summary>The customer supplies a full birth date that RealDates kept, and the Profile supplies that date among its own.</summary>
-    private static bool FullBirthOnBothSides(ScreenedSubject s, SuppliedBirth supplied) =>
-        s.DateOfBirth is { Precision: DatePrecision.Day } dob && supplied.Customer == dob && supplied.Profile.Contains(dob);
+    private static bool FullBirthOnBothSides(CandidatePair pair) =>
+        pair.Subject.DateOfBirth is { Precision: DatePrecision.Day } dob && pair.Supplied.Customer == dob && pair.Supplied.Profile.Contains(dob);
 
     private static string FieldOf(string finding) => finding.IndexOf(':', StringComparison.Ordinal) is var at and >= 0 ? finding[(at + 1)..] : "";
 

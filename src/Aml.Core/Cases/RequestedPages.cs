@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Text.Json;
 using Aml.Core.Pages;
+using Aml.Core.Retrieval;
 
 namespace Aml.Core.Cases;
 
@@ -20,7 +21,7 @@ public static class RequestedPages
 {
     public const string FileName = "網頁網址.json";
 
-    public static bool IsFile(string name) => string.Equals(Path.GetFileName(name), FileName, StringComparison.OrdinalIgnoreCase);
+    public static bool IsFile(string name) => string.Equals(ProfileFileNames.LastSegment(name), FileName, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The page as read: <paramref name="settled"/> false while it is still PENDING, which has no use while it may still
     /// be waited for (<paramref name="waitOver"/> false) and is PAGE_NOT_SETTLED once it may not; a page READ is PINNED; one

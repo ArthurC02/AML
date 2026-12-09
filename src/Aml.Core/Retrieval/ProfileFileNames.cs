@@ -19,9 +19,13 @@ public static partial class ProfileFileNames
         public string TxtName => IsNews ? $"新聞資訊{NewsNumber}_{ProfileId}.txt" : $"名單資料_{ProfileId}.txt";
     }
 
+    /// <summary>The last segment of a Case input file name: what follows the last / or \, on every operating system; the
+    /// name itself when it has neither, "" when it ends in one.</summary>
+    public static string LastSegment(string name) => name[(name.LastIndexOfAny(['/', '\\']) + 1)..];
+
     /// <summary>Null when the name is no per-Profile file name.</summary>
     public static Parsed? Parse(string fileName) =>
-        Name().Match(CjkText.HalfWidth(Path.GetFileName(fileName))) is { Success: true } m
+        Name().Match(CjkText.HalfWidth(LastSegment(fileName))) is { Success: true } m
             ? new Parsed(m.Groups["id"].Value, m.Groups["news"].Success ? m.Groups["n"].Value : null)
             : null;
 

@@ -378,20 +378,23 @@ public class SearchRulesTests
     }
 
     // One page in a Case's input both as a received page and as a found page, whichever came first: one page, read as
-    // received (SOURCE_PAGE), its persons screened once.
+    // received (SOURCE_PAGE), its persons screened once. Keys in a folder, split by / or \, read the same on every operating
+    // system (ProfileFileNames.LastSegment).
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void A_page_both_received_and_found_is_one_received_page(bool foundFirst)
+    [InlineData(true, "")]
+    [InlineData(false, "")]
+    [InlineData(true, @"in\")]
+    [InlineData(false, @"in\")]
+    [InlineData(true, "in/")]
+    public void A_page_both_received_and_found_is_one_received_page(bool foundFirst, string folder)
     {
         const string name = "司徒明德";
-        var files = ListSearchFiles.Case(name);
         var page = Page($"被告{name}涉嫌詐欺，遭臺北地檢署提起公訴。");
         var snapshot = PageSnapshots.Write(page);
-        var input = new Dictionary<string, string>(files);
-        if (foundFirst) input[PageSnapshots.FoundFileName(page.PageId)] = snapshot;
-        input[PageSnapshots.FileName(page.PageId)] = snapshot;
-        if (!foundFirst) input[PageSnapshots.FoundFileName(page.PageId)] = snapshot;
+        var input = ListSearchFiles.Case(name).ToDictionary(f => folder + f.Key, f => f.Value);
+        if (foundFirst) input[folder + PageSnapshots.FoundFileName(page.PageId)] = snapshot;
+        input[folder + PageSnapshots.FileName(page.PageId)] = snapshot;
+        if (!foundFirst) input[folder + PageSnapshots.FoundFileName(page.PageId)] = snapshot;
 
         var read = TxtCaseReader.ReadFiles(input);
         var screened = Assert.Single(CaseAnalyzer.Analyze(read, TestDates.AsOf).Pages!);
@@ -399,6 +402,8 @@ public class SearchRulesTests
         Assert.Equal((1, (IReadOnlyList<string>?)null), (read.Pages!.Count, read.FoundPageIds));
         Assert.Equal([(name, RetrievalMode.SourcePage)], screened.Persons.Select(p => (p.Name, p.Mode)));
         Assert.DoesNotContain(PageSnapshots.FoundFileName(page.PageId), read.SourceHashes!.Keys);
+        Assert.Contains(PageSnapshots.FileName(page.PageId), read.SourceHashes.Keys);
+        Assert.DoesNotContain(read.SourceHashes.Keys, k => k.Contains('/', StringComparison.Ordinal) || k.Contains('\\', StringComparison.Ordinal));
     }
 
     // A legal-person subject through a found page: the firm its judgment names is a candidate as on a received page. A firm

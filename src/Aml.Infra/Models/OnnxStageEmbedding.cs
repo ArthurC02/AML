@@ -38,34 +38,14 @@ public sealed class OnnxStageEmbedding : IStageEmbedding, IDisposable
         {
             ct.ThrowIfCancellationRequested();
             var tokens = batch.Select(TokenIds).ToArray();
-            var length = tokens.Max(t => t.Length);
-            var shape = new[] { tokens.Length, length };
-            var ids = new DenseTensor<long>(shape);
-            var mask = new DenseTensor<long>(shape);
-            for (var i = 0; i < tokens.Length; i++)
-                for (var j = 0; j < tokens[i].Length; j++)
-                {
-                    ids[i, j] = tokens[i][j];
-                    mask[i, j] = 1;
-                }
+            var (ids, mask) = Inputs(tokens);
             NamedOnnxValue[] values = [NamedOnnxValue.CreateFromTensor("input_ids", ids), NamedOnnxValue.CreateFromTensor("attention_mask", mask)];
             using var options = new RunOptions();
             using var stop = ct.Register(() => options.Terminate = true);
             try
             {
                 using var output = _session.Run(values, [Output], options);
-                var vectors = output.Single().AsTensor<float>();
-                if (!vectors.Dimensions.SequenceEqual([tokens.Length, Dimensions]))
-                    throw new InvalidDataException("EmbeddingGemma returned an unexpected output shape.");
-                for (var i = 0; i < tokens.Length; i++)
-                {
-                    var vector = new float[Dimensions];
-                    for (var j = 0; j < vector.Length; j++) vector[j] = vectors[i, j];
-                    var norm = Math.Sqrt(vector.Sum(x => (double)x * x));
-                    if (!(norm > 0) || !double.IsFinite(norm)) throw new InvalidDataException("EmbeddingGemma returned an invalid embedding.");
-                    for (var j = 0; j < vector.Length; j++) vector[j] = (float)(vector[j] / norm);
-                    result.Add(vector);
-                }
+                AddEmbeddings(output.Single().AsTensor<float>(), tokens.Length, result);
             }
             catch (OnnxRuntimeException) when (ct.IsCancellationRequested)
             {
@@ -75,6 +55,42 @@ public sealed class OnnxStageEmbedding : IStageEmbedding, IDisposable
         }
         ct.ThrowIfCancellationRequested();
         return result;
+    }
+
+    // A batch's input: each input's token ids in its row, padded with zeros to the longest, and the attention mask marking the
+    // ids written.
+    internal static (DenseTensor<long> Ids, DenseTensor<long> Mask) Inputs(long[][] tokens)
+    {
+        var length = tokens.Max(t => t.Length);
+        var shape = new[] { tokens.Length, length };
+        var ids = new DenseTensor<long>(shape);
+        var mask = new DenseTensor<long>(shape);
+        for (var i = 0; i < tokens.Length; i++)
+            for (var j = 0; j < tokens[i].Length; j++)
+            {
+                ids[i, j] = tokens[i][j];
+                mask[i, j] = 1;
+            }
+        return (ids, mask);
+    }
+
+    // The batch's output, one embedding a row of `count`, each scaled to unit length and appended to `result` in order.
+    internal static void AddEmbeddings(Tensor<float> vectors, int count, List<float[]> result)
+    {
+        if (!vectors.Dimensions.SequenceEqual([count, Dimensions]))
+            throw new InvalidDataException("EmbeddingGemma returned an unexpected output shape.");
+        for (var i = 0; i < count; i++) result.Add(UnitVector(vectors, i));
+    }
+
+    // One row of the output scaled to unit length; a row of no length, or not finite, is refused.
+    internal static float[] UnitVector(Tensor<float> vectors, int row)
+    {
+        var vector = new float[Dimensions];
+        for (var j = 0; j < vector.Length; j++) vector[j] = vectors[row, j];
+        var norm = Math.Sqrt(vector.Sum(x => (double)x * x));
+        if (!(norm > 0) || !double.IsFinite(norm)) throw new InvalidDataException("EmbeddingGemma returned an invalid embedding.");
+        for (var j = 0; j < vector.Length; j++) vector[j] = (float)(vector[j] / norm);
+        return vector;
     }
 
     internal long[] TokenIds(string input)

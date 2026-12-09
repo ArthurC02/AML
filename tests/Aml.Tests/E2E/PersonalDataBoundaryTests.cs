@@ -175,7 +175,7 @@ public sealed class PersonalDataBoundaryTests
         foreach (var s in sent.Where(s => s.Body.Length > 0)) Walk(JsonNode.Parse(s.Body), "", paths, strings);
         Assert.Equal(BodyPaths.Order(StringComparer.Ordinal), paths.Order(StringComparer.Ordinal));
         var page = JsonNode.Parse(await client.GetStringAsync($"/api/pages/{pageId}?view=full", ct))!;
-        var hits = (await split.Services.GetRequiredService<Core.Ports.ICaseStore>().GetAnalysisAsync(caseId, 2, ct))!;
+        var hits = (await split.Services.GetRequiredService<Services.Ports.ICaseStore>().GetAnalysisAsync(caseId, 2, ct))!;
         HashSet<string> publicInputs =
         [
             "https://news.example.test/boundary/1", pageId, (string)page["text"]!, Files(relatedParty)[$"新聞資訊_{ProfileId}.txt"],
@@ -340,7 +340,7 @@ public sealed class PersonalDataBoundaryTests
         var results = run["results"]!.AsArray().Select(r => ((string?)r!["url"], (string)r["outcome"]!, (string?)r["use"])).ToList();
         Assert.Equal(("https://news.example.test/boundary/3", "KEPT", "PINNED"), results[0]);
         Assert.Equal(("https://blog.example.org/x", "NOT_ALLOWED", (string?)null), results[1]);
-        var revision = (await split.Services.GetRequiredService<Core.Ports.ICaseStore>().GetAnalysisAsync(caseId, 2, ct))!;
+        var revision = (await split.Services.GetRequiredService<Services.Ports.ICaseStore>().GetAnalysisAsync(caseId, 2, ct))!;
         Assert.Contains(revision.Result.Pages!.Single().Persons, p => p.Name == Name && p.Mode == Core.Retrieval.RetrievalMode.SourceSearch);
 
         // Every request went to the platform; each searchWeb body holds the query and the count alone, the queries the run

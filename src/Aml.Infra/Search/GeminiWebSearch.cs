@@ -95,15 +95,7 @@ public sealed class GeminiWebSearch(HttpClient http, GeminiSettings settings, Fu
         {
             using var answer = await GenerateAsync(query, linked.Token).ConfigureAwait(false);
             var (sources, suggestions) = Read(answer.RootElement, count);
-            var resolved = new Dictionary<string, (string? Url, string? Unresolved)>(StringComparer.Ordinal);
-            var results = new List<WebSearchResult>();
-            foreach (var (link, title, snippet) in sources)
-            {
-                if (link is not null && !resolved.ContainsKey(link)) resolved[link] = await ResolveAsync(link, linked.Token).ConfigureAwait(false);
-                var (url, unresolved) = link is null ? (null, null) : resolved[link];
-                results.Add(new WebSearchResult(results.Count + 1, url, title, snippet, unresolved));
-            }
-            return new WebSearchAnswer(results, suggestions);
+            return new WebSearchAnswer(await ResultsAsync(sources, linked.Token).ConfigureAwait(false), suggestions);
         }
         // No inner exception is kept: a handler's message may name a header or quote what it read.
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
@@ -114,6 +106,20 @@ public sealed class GeminiWebSearch(HttpClient http, GeminiSettings settings, Fu
         {
             throw new WebSearchUnavailableException($"Gemini could not be reached ({e.HttpRequestError}).");
         }
+    }
+
+    // The sources as results, numbered in order, each with its link resolved: once a link, however many sources carry it.
+    private async Task<List<WebSearchResult>> ResultsAsync(List<(string? Link, string? Title, string? Snippet)> sources, CancellationToken ct)
+    {
+        var resolved = new Dictionary<string, (string? Url, string? Unresolved)>(StringComparer.Ordinal);
+        var results = new List<WebSearchResult>();
+        foreach (var (link, title, snippet) in sources)
+        {
+            if (link is not null && !resolved.ContainsKey(link)) resolved[link] = await ResolveAsync(link, ct).ConfigureAwait(false);
+            var (url, unresolved) = link is null ? (null, null) : resolved[link];
+            results.Add(new WebSearchResult(results.Count + 1, url, title, snippet, unresolved));
+        }
+        return results;
     }
 
     /// <summary>Whether a key can be sent as a header value as it is: visible ASCII (0x21 to 0x7E) only, so no white space,
@@ -200,25 +206,28 @@ public sealed class GeminiWebSearch(HttpClient http, GeminiSettings settings, Fu
             return finish is null or "STOP" or "MAX_TOKENS" ? ([], suggestions) : throw new WebSearchUnavailableException($"Gemini's answer ended {Code(finish)} without sources.");
 
         var cited = new Dictionary<int, List<string>>();
-        foreach (var support in Items(Field(metadata, "groundingSupports", JsonValueKind.Array)))
-        {
-            if (support.ValueKind != JsonValueKind.Object) throw Malformed();
-            var text = Field(Field(support, "segment", JsonValueKind.Object), "text", JsonValueKind.String)?.GetString();
-            foreach (var index in Items(Field(support, "groundingChunkIndices", JsonValueKind.Array)))
-            {
-                // An index must be a whole number; one that names no chunk cites nothing.
-                if (index.ValueKind != JsonValueKind.Number || !index.TryGetInt32(out var i)) throw Malformed();
-                if (text is not { Length: > 0 }) continue;
-                if (!cited.TryGetValue(i, out var texts)) cited[i] = texts = [];
-                if (!texts.Contains(text)) texts.Add(text);
-            }
-        }
+        foreach (var support in Items(Field(metadata, "groundingSupports", JsonValueKind.Array))) Cite(support, cited);
 
         var sources = new List<(string?, string?, string?)>();
         foreach (var (i, web) in webChunks.Take(count)) // count 0 or below: none
             sources.Add((Text(Field(web, "uri", JsonValueKind.String)), Text(Field(web, "title", JsonValueKind.String)),
                 cited.TryGetValue(i, out var texts) ? Aml.Core.Shared.TextCharacters.Head(string.Join(" ", texts), MaxSnippetLength) : null));
         return (sources, suggestions);
+    }
+
+    // A grounding support: its segment's text cited for each chunk index it names, once a chunk.
+    private static void Cite(JsonElement support, Dictionary<int, List<string>> cited)
+    {
+        if (support.ValueKind != JsonValueKind.Object) throw Malformed();
+        var text = Field(Field(support, "segment", JsonValueKind.Object), "text", JsonValueKind.String)?.GetString();
+        foreach (var index in Items(Field(support, "groundingChunkIndices", JsonValueKind.Array)))
+        {
+            // An index must be a whole number; one that names no chunk cites nothing.
+            if (index.ValueKind != JsonValueKind.Number || !index.TryGetInt32(out var i)) throw Malformed();
+            if (text is not { Length: > 0 }) continue;
+            if (!cited.TryGetValue(i, out var texts)) cited[i] = texts = [];
+            if (!texts.Contains(text)) texts.Add(text);
+        }
     }
 
     // The link's real URL: a link off the redirect host is itself; one on it is asked, without following, for its Location,
@@ -232,22 +241,30 @@ public sealed class GeminiWebSearch(HttpClient http, GeminiSettings settings, Fu
             if (await UrlGuard.RefusalAsync(url, resolve, ct).ConfigureAwait(false) is { } refused) return (null, refused);
             if (!url.Host.Equals(RedirectHost, StringComparison.OrdinalIgnoreCase)) return (url.AbsoluteUri, null);
             if (hop == PoliteFetcher.MaxRedirects) return (null, PageProblems.TooManyRedirects);
-            try
-            {
-                using var request = new HttpRequestMessage(HttpMethod.Get, url) { Version = HttpVersion.Version11 };
-                using var reply = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
-                var status = (int)reply.StatusCode;
-                if (status is not (>= 300 and < 400) || reply.Headers.Location is not { } location) return (null, PageProblems.HttpStatus(status));
-                url = new Uri(url, location);
-            }
-            catch (HttpRequestException e) when (e.InnerException is AddressRefusedException)
-            {
-                return (null, PageProblems.UrlNotAllowed);
-            }
-            catch (Exception e) when (e is HttpRequestException or IOException && !ct.IsCancellationRequested)
-            {
-                return (null, PageProblems.Unreachable);
-            }
+            var (next, problem) = await RedirectAsync(url, ct).ConfigureAwait(false);
+            if (next is null) return (null, problem);
+            url = next;
+        }
+    }
+
+    // One request on the redirect host, not followed: the URL its Location names, else null and why.
+    private async Task<(Uri? Next, string? Problem)> RedirectAsync(Uri url, CancellationToken ct)
+    {
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, url) { Version = HttpVersion.Version11 };
+            using var reply = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+            var status = (int)reply.StatusCode;
+            if (status is not (>= 300 and < 400) || reply.Headers.Location is not { } location) return (null, PageProblems.HttpStatus(status));
+            return (new Uri(url, location), null);
+        }
+        catch (HttpRequestException e) when (e.InnerException is AddressRefusedException)
+        {
+            return (null, PageProblems.UrlNotAllowed);
+        }
+        catch (Exception e) when (e is HttpRequestException or IOException && !ct.IsCancellationRequested)
+        {
+            return (null, PageProblems.Unreachable);
         }
     }
 

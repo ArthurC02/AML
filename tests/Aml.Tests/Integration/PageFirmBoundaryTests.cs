@@ -56,7 +56,7 @@ public sealed class PageFirmBoundaryTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(T0);
         var platform = Platform();
-        var service = new CaseService(_cases, clock, TestDates.Taipei, stageReadings: new PlatformNewsStageReadings(PlatformStub.Client(platform), TimeSpan.FromSeconds(30), clock));
+        var service = new CaseService(_cases, clock, TestDates.Taipei, "test", stageReadings: new PlatformNewsStageReadings(PlatformStub.Client(platform), TimeSpan.FromSeconds(30), clock));
         await service.CreateAsync($"s-{caseId}", $"e-{caseId}", Input(company), ct, caseId: caseId);
         var (request, body) = Assert.Single(platform.Sent);
         var hits = (await _cases.GetAnalysisAsync(caseId, 1, ct))!.Result.Hits.Select(h => h.Profile.ProfileKey).ToList();

@@ -1,6 +1,6 @@
 using Aml.Core.Pages;
 
-namespace Aml.Core.Ports;
+namespace Aml.Services.Ports;
 
 /// <summary>The grounding search's runs, stored with the Case (Runtime Query half; external-sources.md#grounding-search-source-3).</summary>
 public interface ISearchStore

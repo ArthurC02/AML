@@ -30,6 +30,11 @@ public static class HostSetup
     /// Kestrel's 30 MB default; Api:MaxRequestBytes overrides it.</summary>
     public const long DefaultMaxRequestBytes = 100L * BytesPerMegabyte;
 
+    /// <summary>The application version: the entry assembly's informational version, "unknown" without one. Read here only,
+    /// and given to what records it (a revision's lineage), so the domain code does not ask which assembly it ships in.</summary>
+    public static string AppVersion { get; } =
+        Assembly.GetEntryAssembly()?.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown";
+
     /// <param name="echoRequestPath">False: no problem response gives the request's path (only the matched route's
     /// template) and no request span records the path (the platform, whose callers' URLs are not its data). No request span
     /// of either host records the query.</param>

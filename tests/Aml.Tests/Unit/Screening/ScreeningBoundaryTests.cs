@@ -24,7 +24,7 @@ public class ScreeningBoundaryTests
         FlagValue adverse = FlagValue.Missing, FlagValue rca = FlagValue.Missing) => new(pep, blacklist, adverse, rca);
 
     private static IReadOnlyList<SourceCondition> Determine(SourceProfile p, ListFlags? flags = null, bool isRca = false, string? news = null) =>
-        SourceConditions.Determine(p, isRca, news, flags);
+        SourceConditions.Determine(p, isRca, news, TestDates.AsOf, flags);
 
     private static SourceCondition Condition(ListType type, ConditionStatus status = Hit,
         ConditionBasis basis = ConditionBasis.CategoryMapping, params string[] codes) =>

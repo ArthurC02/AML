@@ -86,6 +86,6 @@ public sealed class NameFrequencyLineageTests : ServiceTestBase
         Assert.Equal([new NameFrequencyUse("TW", "tw-name-statistics.txt", 5, 100)], (await _cases.GetAnalysisAsync(fresh.CaseId, 1, ct))!.Lineage!.NameFrequency);
     }
 
-    private CaseService Service(int? limit) => new(_cases, TimeProvider.System, TestDates.Taipei, _lists,
+    private CaseService Service(int? limit) => new(_cases, TimeProvider.System, TestDates.Taipei, "test", _lists,
         nameFrequency: limit is { } l ? NameFrequencyPolicy.Default.With("TW", new NameFrequencySettings(5, l)) : null);
 }

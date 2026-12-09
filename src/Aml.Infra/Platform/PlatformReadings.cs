@@ -91,10 +91,8 @@ public sealed class PlatformNewsStageReadings(HttpClient http, TimeSpan timeout,
         PlatformCall.RequireSchemaVersion(root, ReadTextResponse.CurrentSchemaVersion);
         // Every mandatory field of every reading and digest is on the wire, before any is used: an omitted one would deserialise
         // to a default (stage UNKNOWN, relevance false, an event's first type) that the Case would take as the platform's reading.
-        if (root.TryGetProperty("readings", out var rows) && rows.ValueKind == JsonValueKind.Array)
-            foreach (var (row, index) in rows.EnumerateArray().Select((r, i) => (r, i)))
-                if (row.ValueKind != JsonValueKind.Null && Missing(row) is { } field)
-                    throw new InvalidDataException($"Reading {index.ToString(CultureInfo.InvariantCulture)} of the platform's answer lacks a valid {field}.");
+        if (Incomplete(root) is { } gap)
+            throw new InvalidDataException($"Reading {gap.Index.ToString(CultureInfo.InvariantCulture)} of the platform's answer lacks a valid {gap.Field}.");
         if (PlatformCall.Absent(root, typeof(ReadTextResponse)) is { } absent)
             throw new InvalidDataException($"The platform's answer lacks a valid {absent}.");
         // Read strictly (PlatformCall.Wire), so the fields checked above are the fields used here.
@@ -127,19 +125,31 @@ public sealed class PlatformNewsStageReadings(HttpClient http, TimeSpan timeout,
     // a probability outside [0, 1]. Null when there is none. What a value cannot be checked against: platform-contract.md#operations.
     private static string? Unfaithful(IReadOnlyList<NewsDigestReading> digests, IReadOnlyList<string> texts, int item)
     {
-        static string N(int i) => i.ToString(CultureInfo.InvariantCulture);
         for (var t = 0; t < digests.Count; t++)
+            if (Unfaithful(digests[t], TextFolding.ForReading(texts[t]), $"$.digests[{N(item)}][{N(t)}]") is { } path) return path;
+        return null;
+    }
+
+    // The path of the first value of one digest that cannot be what the digest reads from its text (in its reading fold).
+    private static string? Unfaithful(NewsDigestReading digest, string text, string at)
+    {
+        foreach (var (person, i) in digest.People.Select((x, i) => (x, i)))
         {
-            var text = TextFolding.ForReading(texts[t]);
-            var at = $"$.digests[{N(item)}][{N(t)}]";
-            foreach (var (person, i) in digests[t].People.Select((x, i) => (x, i)))
-            {
-                if (!PlatformCall.Written(person.Name, text)) return $"{at}.people[{N(i)}].name";
-                if (person.Mentions < 1) return $"{at}.people[{N(i)}].mentions";
-            }
-            if ((PlatformCall.EventsUnfaithful(digests[t].Events, text, $"{at}.events") ?? PlatformCall.ModelUnfaithful(digests[t].Model, text, $"{at}.model")) is { } path)
-                return path;
+            if (!PlatformCall.Written(person.Name, text)) return $"{at}.people[{N(i)}].name";
+            if (person.Mentions < 1) return $"{at}.people[{N(i)}].mentions";
         }
+        return PlatformCall.EventsUnfaithful(digest.Events, text, $"{at}.events") ?? PlatformCall.ModelUnfaithful(digest.Model, text, $"{at}.model");
+    }
+
+    private static string N(int i) => i.ToString(CultureInfo.InvariantCulture);
+
+    // The first reading of the answer that lacks a mandatory field, its index and the field; none when every one has them
+    // (a null reading is checked later, against its item) or the answer has no list of readings.
+    private static (int Index, string Field)? Incomplete(JsonElement root)
+    {
+        if (!root.TryGetProperty("readings", out var rows) || rows.ValueKind != JsonValueKind.Array) return null;
+        foreach (var (row, index) in rows.EnumerateArray().Select((r, i) => (r, i)))
+            if (row.ValueKind != JsonValueKind.Null && Missing(row) is { } field) return (index, field);
         return null;
     }
 

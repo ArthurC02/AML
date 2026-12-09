@@ -24,7 +24,20 @@ namespace Aml.Core.Identity;
 public static partial class NotesEvents
 {
     /// <summary>An event: its date at the precision written, the act word read, and the sentence's place in the notes.</summary>
-    public sealed record Event(PartialDate On, string Act, string Location);
+    public sealed record Event(PartialDate On, string Act, string Location)
+    {
+        /// <summary>
+        /// The events a sentence that gives events (<see cref="EventAct"/>) states, in order: each date written in a date
+        /// context (<see cref="DateMention"/>) that no unit or number follows (<see cref="NotADate"/>), at the precision
+        /// written, with the act word read and the sentence's place.
+        /// </summary>
+        internal static IEnumerable<Event> In(string sentence, string act, string location) =>
+            DateMention().Matches(sentence).Where(m => !NotADate().IsMatch(sentence.AsSpan(m.Index + m.Length)))
+                .SelectMany(ToDates).Select(on => new Event(on, act, location));
+    }
+
+    // A sentence's place in the notes: the notes' place, the part's label (附註 before the first) and the sentence's number in its part.
+    private static string Place(ProfileNotes notes, ProfileNotePart part, int number) => $"{notes.Location} {part.Label ?? "附註"} 第 {number} 句";
 
     /// <summary>
     /// What the notes say of the person's time line: the events, the birth dates in any birth sentence whatever its subject
@@ -51,10 +64,8 @@ public static partial class NotesEvents
         // spaces (a statement that opens a line, wraps and may end at a break), the union of all; the date count only on
         // the first reading. A sentence's place is that of the first reading's sentence it starts in. 。！？； end a birth
         // sentence too (English notes written with CJK punctuation); events keep their own sentence ends.
-        var lined = WithLineBreaks(notes);
-        for (var i = 0; i < notes.Parts.Count; i++)
+        foreach (var (part, text) in notes.Parts.Zip(WithLineBreaks(notes)))
         {
-            var (part, text) = (notes.Parts[i], lined[i]);
             // Every reading reads a piece of the part, so a part (or a line start's window) with no birth word anywhere
             // in it can give none: skipping it changes nothing but the cost.
             if (!MayHoldBirth(part.Text) && !MayHoldBirth(text)) continue;
@@ -63,19 +74,8 @@ public static partial class NotesEvents
             // the reading stays linear in the sentences.
             var froms = spans.Select(s => s.From).ToArray();
             foreach (var (from, sentence) in spans) ReadBirth(part, froms, from, sentence, counted: true);
-            foreach (var (from, sentence) in SentenceSpans(text, lineEnds: true, cjkEnds: true)) ReadBirth(part, froms, from, sentence, counted: false);
-            List<int> starts = [0];
-            for (var at = text.IndexOf('\n', StringComparison.Ordinal); at >= 0; at = text.IndexOf('\n', at + 1)) starts.Add(at + 1);
-            for (var l = 0; l < starts.Count; l++)
-            {
-                if (!MayHoldBirth(text.AsSpan(starts[l], Math.Min(MaxLineStartLookAhead, text.Length - starts[l])))) continue;
-                // The ends: each of the next MaxWrappedLines lines' end, and the end of the part.
-                var ends = Enumerable.Range(l, Math.Min(MaxWrappedLines, starts.Count - l)).Select(j => j + 1 < starts.Count ? starts[j + 1] - 1 : text.Length)
-                    .Append(text.Length).Distinct();
-                foreach (var end in ends)
-                    if (SentenceSpans(LookAhead(text, starts[l], end), cjkEnds: true).FirstOrDefault() is (_, { } first))
-                        ReadBirth(part, froms, starts[l], first, counted: false);
-            }
+            foreach (var (from, sentence) in SentenceSpans(text, lineEnds: true, cjkEnds: true).Concat(LineOpenings(text)))
+                ReadBirth(part, froms, from, sentence, counted: false);
         }
 
         void ReadBirth(ProfileNotePart part, int[] froms, int at, string sentence, bool counted)
@@ -91,24 +91,18 @@ public static partial class NotesEvents
             // The number of first-reading sentences starting at or before at (the starts are distinct and ascending).
             var found = Array.BinarySearch(froms, at);
             var n = Math.Max(1, found >= 0 ? found + 1 : ~found);
-            personBirths.AddRange(on.Select(d => new Event(d, word, $"{notes.Location} {part.Label ?? "附註"} 第 {n} 句")));
+            personBirths.AddRange(on.Select(d => new Event(d, word, Place(notes, part, n))));
         }
 
-        // The count goes on: birth and event mentions together make the maximum.
-        foreach (var part in notes.Parts.Where(x => NotesEventWords.ReadLabels.Contains(x.Label)))
+        // The narrative parts' sentences in order, each with its number in its part.
+        var narrative = notes.Parts.Where(x => NotesEventWords.ReadLabels.Contains(x.Label))
+            .SelectMany(part => Sentences(part.Text).Select((sentence, i) => (Part: part, Number: i + 1, Sentence: sentence)));
+        foreach (var (part, n, sentence) in narrative)
         {
-            var n = 0;
-            foreach (var sentence in Sentences(part.Text))
-            {
-                n++;
-                if (EventAct(sentence, latinNames) is not { } act) continue;
-                foreach (Match m in DateMention().Matches(sentence))
-                {
-                    dates++;
-                    if (NotADate().IsMatch(sentence.AsSpan(m.Index + m.Length))) continue;
-                    foreach (var on in ToDates(m)) events.Add(new(on, act.Word, $"{notes.Location} {part.Label ?? "附註"} 第 {n} 句"));
-                }
-            }
+            if (EventAct(sentence, latinNames) is not { } act) continue;
+            // The count goes on: birth and event mentions together make the maximum, one that is no date (NotADate) too.
+            dates += DateMention().Count(sentence);
+            events.AddRange(Event.In(sentence, act.Word, Place(notes, part, n)));
         }
         var years = Digits().Matches(notes.Raw).Where(m => m.Length == 4).Select(m => int.Parse(m.ValueSpan, provider: CultureInfo.InvariantCulture)).ToList();
         // Over the maximum no narrative dates a person so often: no event (no hint); the birth facts stay, as
@@ -246,6 +240,24 @@ public static partial class NotesEvents
 
     /// <summary>The most lines a birth statement that opens a line and ends at a line break is read over.</summary>
     private const int MaxWrappedLines = 4;
+
+    /// <summary>
+    /// The statements that open a line of a part's text and may wrap, each with its line start: from each line start whose
+    /// next <see cref="MaxLineStartLookAhead"/> characters hold a birth word, the first sentence of the text up to each of
+    /// the next <see cref="MaxWrappedLines"/> lines' ends and up to the part's end, line breaks as spaces (<see cref="LookAhead"/>).
+    /// </summary>
+    private static IEnumerable<(int From, string Text)> LineOpenings(string text)
+    {
+        List<int> starts = [0];
+        for (var at = text.IndexOf('\n', StringComparison.Ordinal); at >= 0; at = text.IndexOf('\n', at + 1)) starts.Add(at + 1);
+        return from l in Enumerable.Range(0, starts.Count)
+               where MayHoldBirth(text.AsSpan(starts[l], Math.Min(MaxLineStartLookAhead, text.Length - starts[l])))
+               from end in Enumerable.Range(l, Math.Min(MaxWrappedLines, starts.Count - l)).Select(j => j + 1 < starts.Count ? starts[j + 1] - 1 : text.Length)
+                   .Append(text.Length).Distinct()
+               let first = SentenceSpans(LookAhead(text, starts[l], end), cjkEnds: true).FirstOrDefault()
+               where first.Text is not null
+               select (starts[l], first.Text);
+    }
     /// <summary>
     /// text[from..to] with its line breaks as spaces, at most <see cref="MaxLineStartLookAhead"/> characters (the reader has
     /// already made every whitespace run one space or one line break); a token the bound would cut is left out whole, so no

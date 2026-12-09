@@ -126,17 +126,26 @@ public static partial class HtmlExport
             foreach (var e in doc.All) if (e.Id is { Length: > 0 } id) byId.TryAdd(id, e);
             foreach (var e in doc.All)
             {
-                if (e is IHtmlTableElement || IsHeading(e))
-                    for (var up = e.ParentElement; up is not null && _holdsTableOrHeading.Add(up); up = up.ParentElement) { }
-                if (e is IHtmlLabelElement label)
-                {
-                    // for= names a labelable element by id, else the label holds its control (AngleSharp's Labels misses for=).
-                    var control = (label.HtmlFor is { Length: > 0 } f && byId.GetValueOrDefault(f) is { } target && IsLabelable(target) ? target : null)
-                        ?? label.QuerySelector("input");
-                    _controlOf[label] = control;
-                    if (control is not null) _labelOf.TryAdd(control, label); // the first label in page order
-                }
+                if (e is IHtmlTableElement || IsHeading(e)) HoldsTableOrHeading(e.ParentElement);
+                if (e is IHtmlLabelElement label) Link(label, byId);
             }
+        }
+
+        // The element and its ancestors hold a table or heading; the walk up stops at one already marked, so each element is
+        // marked once.
+        private void HoldsTableOrHeading(IElement? element)
+        {
+            for (var up = element; up is not null && _holdsTableOrHeading.Add(up); up = up.ParentElement) { }
+        }
+
+        // A label and the control it names: for= names a labelable element by id, else the label holds its control
+        // (AngleSharp's Labels misses for=). A control's label is the first in page order.
+        private void Link(IHtmlLabelElement label, Dictionary<string, IElement> byId)
+        {
+            var control = (label.HtmlFor is { Length: > 0 } f && byId.GetValueOrDefault(f) is { } target && IsLabelable(target) ? target : null)
+                ?? label.QuerySelector("input");
+            _controlOf[label] = control;
+            if (control is not null) _labelOf.TryAdd(control, label);
         }
 
         public string Read(INode root)
@@ -163,15 +172,13 @@ public static partial class HtmlExport
                         heading = null;
                         break;
                     case IElement e when IsHeading(e):
-                        heading = Value(e);
-                        if (_kind != Kind.Profile) _lines.Add(heading);
+                        heading = Heading(e);
                         break;
                     case IElement e when _holdsTableOrHeading.Contains(e):
                         Walk(e, heading);
                         break;
                     case IElement e when e.LocalName == "dl":
-                        foreach (var dt in e.Children.Where(x => x.LocalName == "dt" && !Hidden(x)))
-                            Pair(Value(dt), dt.NextElementSibling is { LocalName: "dd" } dd ? Value(dd) : "");
+                        DescriptionList(e);
                         break;
                     case IElement e:
                         _lines.AddRange(VisibleText(e).Split('\n').Select(TextSpacing.CollapseWhiteSpace).Where(l => l.Length > 0));
@@ -181,6 +188,21 @@ public static partial class HtmlExport
                         break;
                 }
             }
+        }
+
+        // A heading's text: it names the table that follows, and is a line of its own except in a Profile.
+        private string Heading(IElement e)
+        {
+            var heading = Value(e);
+            if (_kind != Kind.Profile) _lines.Add(heading);
+            return heading;
+        }
+
+        // A description list: each visible term and the description right after it (none: empty) a label and its value.
+        private void DescriptionList(IElement dl)
+        {
+            foreach (var dt in dl.Children.Where(x => x.LocalName == "dt" && !Hidden(x)))
+                Pair(Value(dt), dt.NextElementSibling is { LocalName: "dd" } dd ? Value(dd) : "");
         }
 
         private void Table(IHtmlTableElement table, string? heading)
@@ -214,39 +236,57 @@ public static partial class HtmlExport
         {
             var grid = new List<List<string>>();
             var carried = new Dictionary<int, (string Value, int Rows)>();
-            foreach (var row in table.Rows.Where(r => !Hidden(r)))
+            foreach (var tableRow in table.Rows.Where(r => !Hidden(r)))
             {
-                var cells = new List<string>();
-                var col = 0;
-                void Add(string value)
+                var row = new GridRow(this, carried);
+                foreach (var cell in tableRow.Cells)
                 {
-                    if (++_cells > MaxCells || (_characters += value.Length) > MaxCellCharacters)
-                        throw new FormatException($"The page's tables spread into more than {MaxCells} cells or {MaxCellCharacters} characters.");
-                    cells.Add(value);
-                    col++;
+                    row.CarryRowSpansDown();
+                    row.Add(cell, Value(cell));
                 }
-                void CarryRowSpansDown()
-                {
-                    while (carried.TryGetValue(col, out var c))
-                    {
-                        if (c.Rows <= 1) carried.Remove(col); else carried[col] = (c.Value, c.Rows - 1);
-                        Add(c.Value);
-                    }
-                }
-                foreach (var cell in row.Cells)
-                {
-                    CarryRowSpansDown();
-                    var value = Value(cell);
-                    for (var i = 0; i < Math.Max(1, cell.ColumnSpan); i++)
-                    {
-                        if (cell.RowSpan > 1) carried[col] = (value, cell.RowSpan - 1);
-                        Add(value);
-                    }
-                }
-                CarryRowSpansDown();
-                grid.Add(cells);
+                row.CarryRowSpansDown();
+                grid.Add(row.Cells);
             }
             return grid;
+        }
+
+        // One more cell of the page's tables, counted against the limits across all of them.
+        private void Count(string value)
+        {
+            if (++_cells > MaxCells || (_characters += value.Length) > MaxCellCharacters)
+                throw new FormatException($"The page's tables spread into more than {MaxCells} cells or {MaxCellCharacters} characters.");
+        }
+
+        /// <summary>A row of the grid as it fills, left to right: its next column is the count of its cells. A cell spreads over
+        /// its column span, and a row span carries its text down to the rows below, held in <paramref name="carried"/> by column.</summary>
+        private readonly struct GridRow(Reader reader, Dictionary<int, (string Value, int Rows)> carried)
+        {
+            public List<string> Cells { get; } = [];
+
+            public void Add(IHtmlTableCellElement cell, string value)
+            {
+                for (var i = 0; i < Math.Max(1, cell.ColumnSpan); i++)
+                {
+                    if (cell.RowSpan > 1) carried[Cells.Count] = (value, cell.RowSpan - 1);
+                    Add(value);
+                }
+            }
+
+            // The cells row spans from above carry into this row at its next column, as long as one does.
+            public void CarryRowSpansDown()
+            {
+                while (carried.TryGetValue(Cells.Count, out var c))
+                {
+                    if (c.Rows <= 1) carried.Remove(Cells.Count); else carried[Cells.Count] = (c.Value, c.Rows - 1);
+                    Add(c.Value);
+                }
+            }
+
+            private void Add(string value)
+            {
+                reader.Count(value);
+                Cells.Add(value);
+            }
         }
 
         private string Value(IElement cell) => TextSpacing.CollapseWhiteSpace(VisibleText(cell));

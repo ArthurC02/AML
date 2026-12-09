@@ -35,7 +35,9 @@ public class IdentityReadsNoNewsTextTests
         // the Profile's own notes (ProfileNotePart.Text) and their sentence spans: list data, read where it is
         ("NotesEvents.cs", "if (!MayHoldBirth(part.Text) && !MayHoldBirth(text)) continue;"),
         ("NotesEvents.cs", "var spans = SentenceSpans(part.Text, cjkEnds: true).ToList();"),
-        ("NotesEvents.cs", "foreach (var sentence in Sentences(part.Text))"),
+        ("NotesEvents.cs", ".SelectMany(part => Sentences(part.Text).Select("),
+        ("NotesEvents.cs", "where first.Text is not null"),
+        ("NotesEvents.cs", "select (starts[l], first.Text);"),
         ("NotesEvents.cs", "var at = flat.IndexOf(p.Text, from, StringComparison.Ordinal);"),
         ("NotesEvents.cs", "if (at < 0) return p.Text;"),
         ("NotesEvents.cs", "from = at + p.Text.Length;"),

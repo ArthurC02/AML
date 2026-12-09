@@ -313,7 +313,7 @@ public class PageCandidateTests
         Assert.Equal("被告王大明涉嫌詐欺。", Assert.Single(input.Pages!).Text);
         Assert.Matches("^[0-9A-F]{64}$", input.SourceHashes![PageSnapshots.FileName(PageId)]);
         Assert.DoesNotContain(input.Subject.Findings, f => f.StartsWith(TxtCaseReader.UnsupportedAttachment, StringComparison.Ordinal));
-        Assert.Equal(PageSnapshots.TextHash("被告王大明涉嫌詐欺。"), AnalysisLineage.Of(input, [], new DateOnly(2026, 11, 27)).Pages!.Single().TextHash);
+        Assert.Equal(PageSnapshots.TextHash("被告王大明涉嫌詐欺。"), AnalysisLineage.Of(input, [], new DateOnly(2026, 11, 27), "test").Pages!.Single().TextHash);
         Assert.Throws<CaseInputException>(() => TxtCaseReader.ReadFiles(new Dictionary<string, string>(files) { [PageSnapshots.FileName(PageId)] = "{}" }));
     }
 

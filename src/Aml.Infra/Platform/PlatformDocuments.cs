@@ -68,33 +68,16 @@ public static class DocumentLines
     /// cancellation (a client gone) stops the enumeration and the writing only.</summary>
     public static async Task WriteAsync(Stream body, IReadOnlyList<string> pageIds, IAsyncEnumerable<SettledPage> pages, TimeProvider clock, CancellationToken ct)
     {
-        var asked = pageIds.Distinct(StringComparer.Ordinal).ToList();
-        var yielded = new HashSet<string>(StringComparer.Ordinal);
+        var answer = new Answer(body, pageIds.Distinct(StringComparer.Ordinal).ToList(), clock, ct);
         // The enumeration is cancelled on any way out, a failed write too, so it never holds the request to its wait.
         using var reading = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var settled = pages.GetAsyncEnumerator(reading.Token);
         var next = settled.MoveNextAsync().AsTask();
         try
         {
-            while (true)
+            while (await answer.NextAsync(next).ConfigureAwait(false))
             {
-                using (var beat = CancellationTokenSource.CreateLinkedTokenSource(ct))
-                {
-                    var heartbeat = Task.Delay(HeartbeatInterval, clock, beat.Token);
-                    if (await Task.WhenAny(next, heartbeat).ConfigureAwait(false) == heartbeat)
-                    {
-                        await heartbeat.ConfigureAwait(false); // a cancellation (the client gone) ends the writing here
-                        await LineAsync(body, new DocumentsWaiting(DocumentResponse.CurrentSchemaVersion, [.. asked.Where(id => !yielded.Contains(id))]), ct).ConfigureAwait(false);
-                        continue;
-                    }
-                    await beat.CancelAsync().ConfigureAwait(false);
-                }
-                if (!await next.ConfigureAwait(false)) break;
-                var page = settled.Current;
-                yielded.Add(page.PageId);
-                // The page as stored; its job ran on the platform and its ids mean nothing to the bank's job table.
-                await LineAsync(body, new DocumentLine(DocumentResponse.CurrentSchemaVersion, page.PageId,
-                    page.Page is { } stored ? stored with { JobId = null, BatchId = null } : null), ct).ConfigureAwait(false);
+                await answer.PageAsync(settled.Current).ConfigureAwait(false);
                 next = settled.MoveNextAsync().AsTask();
             }
         }
@@ -106,7 +89,49 @@ public static class DocumentLines
             await next.ContinueWith(static _ => { }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default).ConfigureAwait(false);
             await settled.DisposeAsync().ConfigureAwait(false);
         }
-        await LineAsync(body, new DocumentsEnd(DocumentResponse.CurrentSchemaVersion, true, [.. asked.Where(id => !yielded.Contains(id))]), ct).ConfigureAwait(false);
+        await answer.EndAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>The answer as it is written: the distinct ids asked for, those a page line has answered, and the lines.</summary>
+    private sealed class Answer(Stream body, List<string> asked, TimeProvider clock, CancellationToken ct)
+    {
+        private readonly HashSet<string> _yielded = new(StringComparer.Ordinal);
+
+        /// <summary>Whether the enumeration gave a next page, waited for with a heartbeat line written after every
+        /// <see cref="HeartbeatInterval"/> without it.</summary>
+        public async Task<bool> NextAsync(Task<bool> next)
+        {
+            while (!await CameOrBeatAsync(next).ConfigureAwait(false)) { }
+            return await next.ConfigureAwait(false);
+        }
+
+        // One heartbeat interval of the wait: true when the enumeration's step came within it; false when it passed first, the
+        // heartbeat line then written.
+        private async Task<bool> CameOrBeatAsync(Task<bool> next)
+        {
+            using var beat = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            var heartbeat = Task.Delay(HeartbeatInterval, clock, beat.Token);
+            if (await Task.WhenAny(next, heartbeat).ConfigureAwait(false) == heartbeat)
+            {
+                await heartbeat.ConfigureAwait(false); // a cancellation (the client gone) ends the writing here
+                await LineAsync(body, new DocumentsWaiting(DocumentResponse.CurrentSchemaVersion, Unanswered()), ct).ConfigureAwait(false);
+                return false;
+            }
+            await beat.CancelAsync().ConfigureAwait(false);
+            return true;
+        }
+
+        public async Task PageAsync(SettledPage page)
+        {
+            _yielded.Add(page.PageId);
+            // The page as stored; its job ran on the platform and its ids mean nothing to the bank's job table.
+            await LineAsync(body, new DocumentLine(DocumentResponse.CurrentSchemaVersion, page.PageId,
+                page.Page is { } stored ? stored with { JobId = null, BatchId = null } : null), ct).ConfigureAwait(false);
+        }
+
+        public Task EndAsync() => LineAsync(body, new DocumentsEnd(DocumentResponse.CurrentSchemaVersion, true, Unanswered()), ct);
+
+        private List<string> Unanswered() => [.. asked.Where(id => !_yielded.Contains(id))];
     }
 
     private static async Task LineAsync<T>(Stream body, T line, CancellationToken ct)
@@ -238,34 +263,49 @@ public sealed class PlatformDocuments(HttpClient http, TimeSpan timeout, TimePro
         using var idle = new CancellationTokenSource(Timeout.InfiniteTimeSpan, clock);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, overall.Token, idle.Token);
         foreach (var chunk in shaped.Chunk(GetDocumentsRequest.MaxPageIds))
+            await foreach (var page in RequestAsync(chunk, waitSeconds, idle, linked.Token, ct).ConfigureAwait(false))
+                yield return page;
+    }
+
+    // One getDocuments request of up to MaxPageIds ids, its pages as its answer's lines arrive, observed once it ends however
+    // it ends. The status and headers, and each line, are due within the idle bound (`idle`, a source of `bounded`).
+    private async IAsyncEnumerable<SettledPage> RequestAsync(string[] chunk, int waitSeconds, CancellationTokenSource idle, CancellationToken bounded,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+    {
+        using var message = PlatformCall.Request(HttpMethod.Post, LookupPath,
+            JsonSerializer.Serialize(new GetDocumentsRequest(chunk, waitSeconds == 0 ? null : waitSeconds), PlatformCall.Outbound));
+        var asked = chunk.ToHashSet(StringComparer.Ordinal);
+        var started = clock.GetTimestamp();
+        int? status = null;
+        // The platform starts its answer at once: the status and headers are due within the idle bound too.
+        idle.CancelAfter(IdleBound);
+        try
         {
-            using var message = PlatformCall.Request(HttpMethod.Post, LookupPath,
-                JsonSerializer.Serialize(new GetDocumentsRequest(chunk, waitSeconds == 0 ? null : waitSeconds), PlatformCall.Outbound));
-            var asked = chunk.ToHashSet(StringComparer.Ordinal);
-            var yielded = new HashSet<string>(StringComparer.Ordinal);
-            var started = clock.GetTimestamp();
-            int? status = null;
-            // The platform starts its answer at once: the status and headers are due within the idle bound too.
+            using var response = await PlatformCall.SendStreamedAsync(http, message, GetDocumentsRequest.MediaType, s => status = s, bounded, ct).ConfigureAwait(false);
+            using var reader = new StreamReader(await ReadingAsync(() => response.Content.ReadAsStreamAsync(bounded), ct).ConfigureAwait(false), System.Text.Encoding.UTF8);
+            await foreach (var page in PagesAsync(reader, asked, idle, bounded, ct).ConfigureAwait(false))
+                yield return page;
+        }
+        finally
+        {
+            observe?.Invoke(GetDocuments, status, clock.GetElapsedTime(started));
+        }
+    }
+
+    // The pages of one answer, read a line at a time up to its last line, a heartbeat passed over; the idle bound armed while a
+    // line is being read, never while the caller holds a page.
+    private static async IAsyncEnumerable<SettledPage> PagesAsync(StreamReader reader, HashSet<string> asked, CancellationTokenSource idle,
+        CancellationToken bounded, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+    {
+        var yielded = new HashSet<string>(StringComparer.Ordinal);
+        while (true)
+        {
             idle.CancelAfter(IdleBound);
-            try
-            {
-                using var response = await PlatformCall.SendStreamedAsync(http, message, GetDocumentsRequest.MediaType, s => status = s, linked.Token, ct).ConfigureAwait(false);
-                using var reader = new StreamReader(await ReadingAsync(() => response.Content.ReadAsStreamAsync(linked.Token), ct).ConfigureAwait(false), System.Text.Encoding.UTF8);
-                while (true)
-                {
-                    // Armed while a line is being read, never while the caller holds a page.
-                    idle.CancelAfter(IdleBound);
-                    var text = await ReadingAsync(() => reader.ReadLineAsync(linked.Token).AsTask(), ct).ConfigureAwait(false);
-                    idle.CancelAfter(Timeout.InfiniteTimeSpan);
-                    var (ended, page) = Line(text, asked, yielded);
-                    if (ended) break;
-                    if (page is not null) yield return page;
-                }
-            }
-            finally
-            {
-                observe?.Invoke(GetDocuments, status, clock.GetElapsedTime(started));
-            }
+            var text = await ReadingAsync(() => reader.ReadLineAsync(bounded).AsTask(), ct).ConfigureAwait(false);
+            idle.CancelAfter(Timeout.InfiniteTimeSpan);
+            var (ended, page) = Line(text, asked, yielded);
+            if (ended) yield break;
+            if (page is not null) yield return page;
         }
     }
 
@@ -292,47 +332,50 @@ public sealed class PlatformDocuments(HttpClient http, TimeSpan timeout, TimePro
     /// </summary>
     private static (bool Ended, SettledPage? Page) Line(string? text, HashSet<string> asked, HashSet<string> yielded)
     {
+        using var line = ParsedLine(text);
+        var root = line.RootElement;
+        PlatformCall.RequireSchemaVersion(root, DocumentResponse.CurrentSchemaVersion);
+        if (root.TryGetProperty("complete", out _))
+        {
+            if (PlatformCall.Absent(root, typeof(DocumentsEnd)) is { } missing) throw new InvalidDataException($"The platform's document lacks a valid {missing}.");
+            var end = PlatformCall.Read<DocumentsEnd>(line, GetDocuments) ?? throw Lacks("complete");
+            if (!end.Complete || end.Pending.Count != end.Pending.Distinct(StringComparer.Ordinal).Count()
+                || end.Pending.Any(id => !asked.Contains(id) || yielded.Contains(id)) || end.Pending.Count + yielded.Count != asked.Count)
+                throw new InvalidDataException("The platform's last line does not name every page asked for and not answered.");
+            return (true, null);
+        }
+        if (root.TryGetProperty("waiting", out _))
+        {
+            if (PlatformCall.Absent(root, typeof(DocumentsWaiting)) is { } missing) throw new InvalidDataException($"The platform's document lacks a valid {missing}.");
+            var beat = PlatformCall.Read<DocumentsWaiting>(line, GetDocuments) ?? throw Lacks("waiting");
+            if (beat.Waiting.Any(id => !asked.Contains(id) || yielded.Contains(id)))
+                throw new InvalidDataException("The platform's heartbeat names a page not asked for or already answered.");
+            return (false, null);
+        }
+        if (!root.TryGetProperty("pageId", out var id) || id.ValueKind != JsonValueKind.String) throw Lacks("pageId");
+        var pageId = id.GetString()!;
+        if (!asked.Contains(pageId)) throw new InvalidDataException("The platform answered with another page than the one asked for.");
+        if (!yielded.Add(pageId)) throw new InvalidDataException("The platform answered a page twice.");
+        if (!root.TryGetProperty("document", out var document)) throw Lacks("document");
+        if (document.ValueKind != JsonValueKind.Null) Shape(document, pageId, Missing);
+        if (PlatformCall.Absent(root, typeof(DocumentLine)) is { } absent) throw new InvalidDataException($"The platform's document lacks a valid {absent}.");
+        var read = PlatformCall.Read<DocumentLine>(line, GetDocuments) ?? throw Lacks("document");
+        if (read.Document is { Status: PageStatus.Pending }) throw new InvalidDataException("The platform answered a page still PENDING as settled.");
+        return (false, new(pageId, read.Document is { } page ? Checked(page, pageId, "$.document") : null));
+    }
+
+    // A line of the answer as JSON (null: the stream ended); a stream ended before its last line, or a line that is not JSON,
+    // is unavailability.
+    private static JsonDocument ParsedLine(string? text)
+    {
         if (text is null) throw new PlatformUnavailableException("The platform's answer ended before its last line.");
-        JsonDocument line;
         try
         {
-            line = JsonDocument.Parse(text);
+            return JsonDocument.Parse(text);
         }
         catch (JsonException e)
         {
             throw new PlatformUnavailableException("Something other than the platform answered: a line of the answer does not parse as JSON.", e);
-        }
-        using (line)
-        {
-            var root = line.RootElement;
-            PlatformCall.RequireSchemaVersion(root, DocumentResponse.CurrentSchemaVersion);
-            if (root.TryGetProperty("complete", out _))
-            {
-                if (PlatformCall.Absent(root, typeof(DocumentsEnd)) is { } missing) throw new InvalidDataException($"The platform's document lacks a valid {missing}.");
-                var end = PlatformCall.Read<DocumentsEnd>(line, GetDocuments) ?? throw Lacks("complete");
-                if (!end.Complete || end.Pending.Count != end.Pending.Distinct(StringComparer.Ordinal).Count()
-                    || end.Pending.Any(id => !asked.Contains(id) || yielded.Contains(id)) || end.Pending.Count + yielded.Count != asked.Count)
-                    throw new InvalidDataException("The platform's last line does not name every page asked for and not answered.");
-                return (true, null);
-            }
-            if (root.TryGetProperty("waiting", out _))
-            {
-                if (PlatformCall.Absent(root, typeof(DocumentsWaiting)) is { } missing) throw new InvalidDataException($"The platform's document lacks a valid {missing}.");
-                var beat = PlatformCall.Read<DocumentsWaiting>(line, GetDocuments) ?? throw Lacks("waiting");
-                if (beat.Waiting.Any(id => !asked.Contains(id) || yielded.Contains(id)))
-                    throw new InvalidDataException("The platform's heartbeat names a page not asked for or already answered.");
-                return (false, null);
-            }
-            if (!root.TryGetProperty("pageId", out var id) || id.ValueKind != JsonValueKind.String) throw Lacks("pageId");
-            var pageId = id.GetString()!;
-            if (!asked.Contains(pageId)) throw new InvalidDataException("The platform answered with another page than the one asked for.");
-            if (!yielded.Add(pageId)) throw new InvalidDataException("The platform answered a page twice.");
-            if (!root.TryGetProperty("document", out var document)) throw Lacks("document");
-            if (document.ValueKind != JsonValueKind.Null) Shape(document, pageId, Missing);
-            if (PlatformCall.Absent(root, typeof(DocumentLine)) is { } absent) throw new InvalidDataException($"The platform's document lacks a valid {absent}.");
-            var read = PlatformCall.Read<DocumentLine>(line, GetDocuments) ?? throw Lacks("document");
-            if (read.Document is { Status: PageStatus.Pending }) throw new InvalidDataException("The platform answered a page still PENDING as settled.");
-            return (false, new(pageId, read.Document is { } page ? Checked(page, pageId, "$.document") : null));
         }
     }
 
@@ -349,10 +392,7 @@ public sealed class PlatformDocuments(HttpClient http, TimeSpan timeout, TimePro
         {
             try
             {
-                using var message = PlatformCall.Request(HttpMethod.Delete, $"{Path}/{pageId}");
-                var (status, answer) = await PlatformCall.SendAsync(http, message, timeout, clock, Observer(ReleaseDocument), ct, bodilessAnswer: HttpStatusCode.NoContent).ConfigureAwait(false);
-                answer?.Dispose();
-                if (status != HttpStatusCode.NoContent) throw new InvalidDataException($"The platform answered releaseDocument with {(int)status}; the contract answers 204.");
+                await ReleaseAsync(pageId, ct).ConfigureAwait(false);
             }
 #pragma warning disable CA1031 // kept and thrown after the other pages are tried
             catch (Exception e) when (!ct.IsCancellationRequested)
@@ -362,6 +402,15 @@ public sealed class PlatformDocuments(HttpClient http, TimeSpan timeout, TimePro
             }
         }
         if (first is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(first);
+    }
+
+    // One releaseDocument call: answered 204.
+    private async Task ReleaseAsync(string pageId, CancellationToken ct)
+    {
+        using var message = PlatformCall.Request(HttpMethod.Delete, $"{Path}/{pageId}");
+        var (status, answer) = await PlatformCall.SendAsync(http, message, timeout, clock, Observer(ReleaseDocument), ct, bodilessAnswer: HttpStatusCode.NoContent).ConfigureAwait(false);
+        answer?.Dispose();
+        if (status != HttpStatusCode.NoContent) throw new InvalidDataException($"The platform answered releaseDocument with {(int)status}; the contract answers 204.");
     }
 
     private Action<int?, TimeSpan>? Observer(string operation) => observe is null ? null : (status, elapsed) => observe(operation, status, elapsed);
@@ -538,15 +587,19 @@ public sealed class PlatformDocuments(HttpClient http, TimeSpan timeout, TimePro
             if (!Is(document, field, JsonValueKind.String)) return field;
         if (!document.TryGetProperty("persons", out var persons) || persons.ValueKind != JsonValueKind.Array) return "persons";
         foreach (var person in persons.EnumerateArray())
-        {
-            if (person.ValueKind != JsonValueKind.Object) return "persons[]";
-            foreach (var field in new[] { "profileKey", "name", "readBy" })
-                if (!Is(person, field, JsonValueKind.String)) return "persons[]." + field;
-            if (!person.TryGetProperty("stage", out var stage) || stage.ValueKind != JsonValueKind.String || !PlatformCall.StageNames.Contains(stage.GetString()!))
-                return "persons[].stage";
-            if (PersonLists.FirstOrDefault(list => !Is(person, list, JsonValueKind.Array)) is { } list) return "persons[]." + list;
-        }
+            if (MissingFromPerson(person) is { } lacked) return lacked;
         return null;
+    }
+
+    // The first mandatory field a person of the document lacks, or holds in another form; null when it has them all.
+    private static string? MissingFromPerson(JsonElement person)
+    {
+        if (person.ValueKind != JsonValueKind.Object) return "persons[]";
+        foreach (var field in new[] { "profileKey", "name", "readBy" })
+            if (!Is(person, field, JsonValueKind.String)) return "persons[]." + field;
+        if (!person.TryGetProperty("stage", out var stage) || stage.ValueKind != JsonValueKind.String || !PlatformCall.StageNames.Contains(stage.GetString()!))
+            return "persons[].stage";
+        return PersonLists.FirstOrDefault(list => !Is(person, list, JsonValueKind.Array)) is { } list ? "persons[]." + list : null;
     }
 
     private static bool Is(JsonElement element, string property, JsonValueKind kind) => element.TryGetProperty(property, out var value) && value.ValueKind == kind;

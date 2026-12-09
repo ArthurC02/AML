@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Reflection;
 using Aml.Core.Codes;
 using Aml.Core.Identity;
 using Aml.Core.NameStatistics;
@@ -55,14 +54,12 @@ public sealed record AnalysisLineage(
     public const string ListDatabase = "LIST_DATABASE";
     public const string CaseFiles = "CASE_FILES";
 
-    public static string CurrentAppVersion { get; } =
-        typeof(AnalysisLineage).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown";
-
+    /// <param name="appVersion">The application version the host runs (its entry assembly's informational version).</param>
     /// <param name="nameFrequency">The name statistics and numbers the analysis ran with; the defaults when null.</param>
     /// <param name="matchWeight">The match weight's parameter set the analysis ran with; the default set when null.</param>
-    public static AnalysisLineage Of(CaseInput input, IReadOnlyList<ProfileUse> profiles, DateOnly asOf, NameFrequencyPolicy? nameFrequency = null,
-        FellegiSunterParameters? matchWeight = null) => new(
-        InputFilesByName(input), profiles, SourceConditions.PolicyVersion, CodeCatalog.Version, CaseJson.SchemaVersion, CurrentAppVersion, asOf,
+    public static AnalysisLineage Of(CaseInput input, IReadOnlyList<ProfileUse> profiles, DateOnly asOf, string appVersion,
+        NameFrequencyPolicy? nameFrequency = null, FellegiSunterParameters? matchWeight = null) => new(
+        InputFilesByName(input), profiles, SourceConditions.PolicyVersion, CodeCatalog.Version, CaseJson.SchemaVersion, appVersion, asOf,
         Pages: input.Pages?.Select(p => new PageUse(p.PageId, p.Url, p.FetchedAt, p.ContentHash, PageSnapshots.TextHash(p.Text!))).ToList(),
         NameFrequency: NameFrequencyUse.Of(nameFrequency ?? NameFrequencyPolicy.Default),
         MatchWeightParameters: (matchWeight ?? FellegiSunterParameters.Default).Version,

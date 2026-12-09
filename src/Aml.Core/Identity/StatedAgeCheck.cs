@@ -30,9 +30,8 @@ public static class StatedAgeCheck
     /// difference, a compatible one for compatible, else one not comparable). Null: no sources.</param>
     internal static Evidence? Check(ScreenedSubject s, IReadOnlyList<NewsItem> news, IReadOnlyList<NewsStated> stated, List<string>? findings, IReadOnlyList<string>? ids = null)
     {
-        if (findings is not null)
-            foreach (var r in stated)
-                for (var k = 0; k < r.InvalidAges; k++) findings.Add($"{Findings.Unparseable}:statedAge");
+        // One finding for every age an item states that could not be read; a count of zero or less gives none.
+        findings?.AddRange(stated.SelectMany(r => Enumerable.Repeat($"{Findings.Unparseable}:statedAge", Math.Max(0, r.InvalidAges))));
         return Check(s, news, stated, fullFormsOnly: false, ids);
     }
 

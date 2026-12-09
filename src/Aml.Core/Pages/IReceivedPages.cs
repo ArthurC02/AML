@@ -5,8 +5,8 @@ namespace Aml.Core.Pages;
 /// and a page the grounding search kept alike: canonical URLs submitted, pages asked for by their ids. Without Platform:Url the
 /// bank host fetches and reads the page itself (Services.PageService); with it the platform does, and the bank only asks
 /// (Infra.Platform.PlatformDocuments).
-/// It lives with the page records it answers, as <c>Screening.INewsStageReadings</c> lives with the readings, not under
-/// <c>Ports</c>: it is no store of the bank's, but the source of a page, whichever host keeps it.
+/// It lives with the page records it answers, as <c>Screening.INewsStageReadings</c> lives with the readings, not with the
+/// storage ports of Aml.Services: it is no store of the bank's, but the source of a page, whichever host keeps it.
 /// </summary>
 public interface IReceivedPages
 {

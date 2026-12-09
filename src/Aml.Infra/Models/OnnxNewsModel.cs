@@ -92,40 +92,50 @@ public sealed class OnnxNewsModel : INewsModel, IDisposable
             for (var i = s; i < e; i++) ids[i - s + 1] = tokens[i].Id;
             var logits = Run(ner, ids, new long[ids.Length], out var states);
             for (var i = s; i < e; i++) { Softmax(logits, (i - s + 1) * tags.Length, tags.Length, probs, i); windows[i]++; }
-            if (hidden is not null)
-            {
-                if (states is null || states.Length != ids.Length * hiddenSize) throw new InvalidDataException("Invalid encoder hidden states");
-                for (var i = s; i < e; i++)
-                    for (var j = 0; j < hiddenSize; j++) hidden[i, j] += states[(i - s + 1) * hiddenSize + j];
-            }
+            if (hidden is not null) AddWindowStates(hidden, states, s, e, ids.Length, hiddenSize);
         }
-        for (var i = 0; i < tokens.Count; i++)
-            for (var j = 0; j < tags.Length; j++) probs[i, j] /= windows[i];
-        if (hidden is not null)
-            for (var i = 0; i < tokens.Count; i++)
-                for (var j = 0; j < hiddenSize; j++) hidden[i, j] /= windows[i];
+        Average(probs, windows, tokens.Count, tags.Length);
+        if (hidden is not null) Average(hidden, windows, tokens.Count, hiddenSize);
         return (tokens, probs, hidden);
+    }
+
+    // A window's encoder states (one row of `width` a window position, [CLS] first) added to the rows of the tokens s to e it
+    // holds; states of another size than the window's are refused.
+    internal static void AddWindowStates(float[,] hidden, float[]? states, int s, int e, int length, int width)
+    {
+        if (states is null || states.Length != length * width) throw new InvalidDataException("Invalid encoder hidden states");
+        for (var i = s; i < e; i++)
+            for (var j = 0; j < width; j++) hidden[i, j] += states[(i - s + 1) * width + j];
+    }
+
+    // Each of the first `rows` rows' first `columns` sums divided by the number of windows that held its token.
+    internal static void Average(float[,] sums, int[] windows, int rows, int columns)
+    {
+        for (var i = 0; i < rows; i++)
+            for (var j = 0; j < columns; j++) sums[i, j] /= windows[i];
     }
 
     public IReadOnlyList<TaggedSpan> Tag(string text)
     {
         var (tokens, probs, hidden) = ReadNer(text, documentRoles is not null);
         if (tokens.Count == 0) return [];
-        if (hidden is not null)
-        {
-            var (groups, features, mask) = RoleGroups(Normalize(text), tokens, probs, hidden, tags);
-            if (groups.Count > 0)
-            {
-                using var result = documentRoles!.Run([
-                    NamedOnnxValue.CreateFromTensor("features", new DenseTensor<float>(features.Cast<float>().ToArray(), new[] { groups.Count, features.GetLength(1), features.GetLength(2) })),
-                    NamedOnnxValue.CreateFromTensor("mask", new DenseTensor<float>(mask.Cast<float>().ToArray(), new[] { groups.Count, mask.GetLength(1) }))]);
-                var values = result[0].AsEnumerable<float>().ToArray();
-                if (values.Length != groups.Count * (1 + tags.Length / 2) || values.Any(v => !float.IsFinite(v))) throw new InvalidDataException("Invalid document-role logits");
-                ApplyRoleBiases(probs, groups, values);
-            }
-        }
+        if (hidden is not null) ApplyDocumentRoles(text, tokens, probs, hidden);
         return Spans(Decode(probs, tags))
             .Select(x => new TaggedSpan(tokens[x.From].Start, tokens[x.To - 1].End - tokens[x.From].Start, x.Role)).ToList();
+    }
+
+    // The document-role head: the mentions grouped by their text, each group's role biases read from its mentions' features
+    // and applied to their tokens' probabilities. Nothing when no mention is found.
+    private void ApplyDocumentRoles(string text, List<BertWordPiece.Token> tokens, float[,] probs, float[,] hidden)
+    {
+        var (groups, features, mask) = RoleGroups(Normalize(text), tokens, probs, hidden, tags);
+        if (groups.Count == 0) return;
+        using var result = documentRoles!.Run([
+            NamedOnnxValue.CreateFromTensor("features", new DenseTensor<float>(features.Cast<float>().ToArray(), new[] { groups.Count, features.GetLength(1), features.GetLength(2) })),
+            NamedOnnxValue.CreateFromTensor("mask", new DenseTensor<float>(mask.Cast<float>().ToArray(), new[] { groups.Count, mask.GetLength(1) }))]);
+        var values = result[0].AsEnumerable<float>().ToArray();
+        if (values.Length != groups.Count * (1 + tags.Length / 2) || values.Any(v => !float.IsFinite(v))) throw new InvalidDataException("Invalid document-role logits");
+        ApplyRoleBiases(probs, groups, values);
     }
 
     /// <summary>
@@ -135,19 +145,15 @@ public sealed class OnnxNewsModel : INewsModel, IDisposable
     internal static string[] Decode(float[,] probs, string[] tags)
     {
         int n = probs.GetLength(0), k = tags.Length;
-        bool Allowed(int from, int to) => !tags[to].StartsWith("I-", StringComparison.Ordinal)
-            || (from >= 0 && tags[from] != "O" && tags[from][2..] == tags[to][2..]);
         var score = new double[k];
         var back = new int[n, k];
-        for (var j = 0; j < k; j++) score[j] = Allowed(-1, j) ? Math.Log(Math.Max(probs[0, j], 1e-9)) : double.NegativeInfinity;
+        for (var j = 0; j < k; j++) score[j] = Allowed(tags, -1, j) ? Math.Log(Math.Max(probs[0, j], 1e-9)) : double.NegativeInfinity;
         for (var t = 1; t < n; t++)
         {
             var next = new double[k];
             for (var j = 0; j < k; j++)
             {
-                var (best, arg) = (double.NegativeInfinity, 0);
-                for (var i = 0; i < k; i++)
-                    if (Allowed(i, j) && score[i] > best) (best, arg) = (score[i], i);
+                var (best, arg) = BestBefore(score, tags, j);
                 next[j] = best + Math.Log(Math.Max(probs[t, j], 1e-9));
                 back[t, j] = arg;
             }
@@ -158,6 +164,19 @@ public sealed class OnnxNewsModel : INewsModel, IDisposable
         for (var j = 1; j < k; j++) if (score[j] > score[last]) last = j;
         for (var t = n - 1; t >= 0; t--) { path[t] = tags[last]; if (t > 0) last = back[t, last]; }
         return path;
+    }
+
+    // A tag may follow another (from: -1 at the start) unless it is an I- that does not continue a B- or I- of its role.
+    private static bool Allowed(string[] tags, int from, int to) => !tags[to].StartsWith("I-", StringComparison.Ordinal)
+        || (from >= 0 && tags[from] != "O" && tags[from][2..] == tags[to][2..]);
+
+    // The best score of a tag the tag `to` may follow, and that tag (the first of equal scores; 0 and minus infinity when none may).
+    internal static (double Best, int Arg) BestBefore(double[] score, string[] tags, int to)
+    {
+        var (best, arg) = (double.NegativeInfinity, 0);
+        for (var i = 0; i < tags.Length; i++)
+            if (Allowed(tags, i, to) && score[i] > best) (best, arg) = (score[i], i);
+        return (best, arg);
     }
 
     // One pair per run: on a CPU, padded batches measured slower (64 pairs: 7.5 s batched, 4.2 s one at a time).
@@ -198,13 +217,7 @@ public sealed class OnnxNewsModel : INewsModel, IDisposable
             {
                 var flags = EventAnchors(normalized, mention, Normalize(pair.Sentence));
                 if (flags.GetLength(0) != values.GetLength(0)) throw new InvalidDataException("Query anchors differ from the source mention contexts");
-                var augmented = new float[values.GetLength(0), values.GetLength(1) + 3];
-                for (var i = 0; i < values.GetLength(0); i++)
-                {
-                    for (var j = 0; j < values.GetLength(1); j++) augmented[i, j] = values[i, j];
-                    for (var j = 0; j < 3; j++) augmented[i, values.GetLength(1) + j] = flags[i, j];
-                }
-                values = augmented;
+                values = WithAnchors(values, flags);
             }
             var (ids, types) = EventInput(pair.Mention, pair.Sentence);
             var logits = Run(ev, ids, types, out var pooled, "pooled");
@@ -219,6 +232,18 @@ public sealed class OnnxNewsModel : INewsModel, IDisposable
             return (IReadOnlyDictionary<string, float>)eventLabels.Select((label, i) => (label, value: 1f / (1f + MathF.Exp(-(eventContextVersion == 3 ? bias[i] : logits[i] + bias[i])))))
                 .ToDictionary(v => v.label, v => v.value, StringComparer.Ordinal);
         }).ToList();
+    }
+
+    // Each context row followed by its three anchor flags.
+    internal static float[,] WithAnchors(float[,] values, float[,] flags)
+    {
+        var augmented = new float[values.GetLength(0), values.GetLength(1) + 3];
+        for (var i = 0; i < values.GetLength(0); i++)
+        {
+            for (var j = 0; j < values.GetLength(1); j++) augmented[i, j] = values[i, j];
+            for (var j = 0; j < 3; j++) augmented[i, values.GetLength(1) + j] = flags[i, j];
+        }
+        return augmented;
     }
 
     // [CLS] mention [SEP] sentence [SEP]: the sentence cut to 460 characters around the mention, every occurrence of the
@@ -323,16 +348,24 @@ public sealed class OnnxNewsModel : INewsModel, IDisposable
         for (var g = 0; g < groups.Count; g++)
             for (var m = 0; m < groups[g].Count; m++)
             {
-                var (a, b) = groups[g][m];
                 mask[g, m] = 1;
-                for (var i = a; i < b; i++)
-                {
-                    for (var j = 0; j < size; j++) features[g, m, j] += hidden[i, j] / (b - a);
-                    features[g, m, size] += probabilities[i, 0] / (b - a);
-                    for (var j = 0; j < roleCount; j++) features[g, m, size + j + 1] += (probabilities[i, 2 * j + 1] + probabilities[i, 2 * j + 2]) / (b - a);
-                }
+                AddMentionFeatures(features, g, m, groups[g][m], hidden, probabilities, size, roleCount);
             }
         return (groups, features, mask);
+    }
+
+    // A mention's features at [g, m]: the mean over its tokens a to b of their hidden states, of their O probability, and of
+    // each role's B- and I- probabilities together.
+    internal static void AddMentionFeatures(float[,,] features, int g, int m, (int From, int To) mention, float[,] hidden, float[,] probabilities,
+        int size, int roleCount)
+    {
+        var (a, b) = mention;
+        for (var i = a; i < b; i++)
+        {
+            for (var j = 0; j < size; j++) features[g, m, j] += hidden[i, j] / (b - a);
+            features[g, m, size] += probabilities[i, 0] / (b - a);
+            for (var j = 0; j < roleCount; j++) features[g, m, size + j + 1] += (probabilities[i, 2 * j + 1] + probabilities[i, 2 * j + 2]) / (b - a);
+        }
     }
 
     internal static void ApplyRoleBiases(float[,] probabilities, List<List<(int From, int To)>> groups, float[] biases)
@@ -340,14 +373,22 @@ public sealed class OnnxNewsModel : INewsModel, IDisposable
         var classes = probabilities.GetLength(1);
         var logits = new float[classes];
         for (var g = 0; g < groups.Count; g++)
-            foreach (var (a, b) in groups[g])
-                for (var i = a; i < b; i++)
-                {
-                    for (var j = 0; j < classes; j++) logits[j] = MathF.Log(Math.Max(probabilities[i, j], 1e-9f)) + biases[g * (1 + classes / 2) + (j + 1) / 2];
-                    var max = logits.Max();
-                    var total = logits.Sum(v => MathF.Exp(v - max));
-                    for (var j = 0; j < classes; j++) probabilities[i, j] = MathF.Exp(logits[j] - max) / total;
-                }
+            foreach (var mention in groups[g]) ApplyRoleBias(probabilities, mention, biases, g, logits);
+    }
+
+    // Each token a to b of a mention of group g: its probabilities re-weighted by the group's role biases (the role's bias added
+    // to the log probability of its B- and I-, then normalised again). `logits` is the caller's buffer of one row.
+    internal static void ApplyRoleBias(float[,] probabilities, (int From, int To) mention, float[] biases, int g, float[] logits)
+    {
+        var classes = probabilities.GetLength(1);
+        var (a, b) = mention;
+        for (var i = a; i < b; i++)
+        {
+            for (var j = 0; j < classes; j++) logits[j] = MathF.Log(Math.Max(probabilities[i, j], 1e-9f)) + biases[g * (1 + classes / 2) + (j + 1) / 2];
+            var max = logits.Max();
+            var total = logits.Sum(v => MathF.Exp(v - max));
+            for (var j = 0; j < classes; j++) probabilities[i, j] = MathF.Exp(logits[j] - max) / total;
+        }
     }
 
     internal static float[,] EventContexts(string text, string mention, IReadOnlyList<BertWordPiece.Token> tokens, float[,] probabilities, float[,] hidden)
@@ -370,17 +411,25 @@ public sealed class OnnxNewsModel : INewsModel, IDisposable
         var contexts = new List<float[]> { Feature(0, Math.Min(256, tokens.Count), true) };
         for (var at = mention.Length == 0 ? -1 : text.IndexOf(mention, StringComparison.Ordinal); at >= 0; at = text.IndexOf(mention, at + 1, StringComparison.Ordinal))
         {
-            int lo = 0, hi = tokens.Count;
-            while (lo < hi) { var m = (lo + hi) / 2; if (tokens[m].End <= at) lo = m + 1; else hi = m; }
-            var a = lo;
-            lo = 0; hi = tokens.Count;
-            while (lo < hi) { var m = (lo + hi) / 2; if (tokens[m].Start < at + mention.Length) lo = m + 1; else hi = m; }
-            if (a < lo) contexts.Add(Feature(a, lo, false));
+            var (a, b) = Covering(tokens, at, at + mention.Length);
+            if (a < b) contexts.Add(Feature(a, b, false));
         }
         var output = new float[contexts.Count, size + 10];
         for (var i = 0; i < contexts.Count; i++)
             for (var j = 0; j < size + 10; j++) output[i, j] = contexts[i][j];
         return output;
+    }
+
+    // The tokens a character range start to end covers, by binary search over the tokens in order: from the first that ends
+    // after start, up to the first that starts at or after end.
+    internal static (int From, int To) Covering(IReadOnlyList<BertWordPiece.Token> tokens, int start, int end)
+    {
+        int lo = 0, hi = tokens.Count;
+        while (lo < hi) { var m = (lo + hi) / 2; if (tokens[m].End <= start) lo = m + 1; else hi = m; }
+        var from = lo;
+        lo = 0; hi = tokens.Count;
+        while (lo < hi) { var m = (lo + hi) / 2; if (tokens[m].Start < end) lo = m + 1; else hi = m; }
+        return (from, lo);
     }
 
     internal static float[,] EventAnchors(string text, string mention, string sentence)
@@ -394,20 +443,24 @@ public sealed class OnnxNewsModel : INewsModel, IDisposable
         }
         var mentions = Occurrences(mention);
         var flags = new float[mentions.Count + 1, 3];
-        foreach (var (start, end) in Occurrences(sentence))
-        {
-            int before = 0, after = 0;
-            for (var i = 0; i < mentions.Count; i++)
-            {
-                var (a, b) = mentions[i];
-                if (a >= start && b <= end) flags[i + 1, 0] = 1;
-                else if (b <= start) before = i + 1;
-                else if (a >= end && after == 0) after = i + 1;
-            }
-            if (before != 0) flags[before, 1] = 1;
-            if (after != 0) flags[after, 2] = 1;
-        }
+        foreach (var (start, end) in Occurrences(sentence)) MarkAnchors(flags, mentions, start, end);
         return flags;
+    }
+
+    // One occurrence start to end of the sentence: the mentions inside it flagged (column 0), the last mention before it
+    // (column 1) and the first after it (column 2); row i + 1 is mention i.
+    internal static void MarkAnchors(float[,] flags, List<(int Start, int End)> mentions, int start, int end)
+    {
+        int before = 0, after = 0;
+        for (var i = 0; i < mentions.Count; i++)
+        {
+            var (a, b) = mentions[i];
+            if (a >= start && b <= end) flags[i + 1, 0] = 1;
+            else if (b <= start) before = i + 1;
+            else if (a >= end && after == 0) after = i + 1;
+        }
+        if (before != 0) flags[before, 1] = 1;
+        if (after != 0) flags[after, 2] = 1;
     }
 
     private static void Softmax(float[] logits, int offset, int count, float[,] sums, int row)

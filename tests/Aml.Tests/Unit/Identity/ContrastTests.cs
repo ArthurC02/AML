@@ -101,7 +101,8 @@ public class ContrastTests
         var result = IdentityDecisionPolicy.Decide(s, p);
         Assert.Equal(6, result.Stage3Row);
         var agree = Assert.Single(IdentityDecisionPolicy.Contrast(result, s, p, []), c => c is { Field: EvidenceGroup.Document, Assumption: Assumption.Agree });
-        Assert.Equal((null, IdentityDecision.Review, ReasonCodes.SourceQualityDowngrade), (agree.Stage3Row, agree.Decision, agree.ReasonCode));
+        Assert.Equal((null, IdentityDecision.Review, ReasonCodes.SourceQualityDowngrade, $"若同類證件相符：因來源品質降級仍需覆核 {ReasonCodes.SourceQualityDowngrade}"),
+            (agree.Stage3Row, agree.Decision, agree.ReasonCode, agree.Text));
     }
 
     public static TheoryData<string, ScreenedSubject, SourceProfile> Empty() => new()

@@ -93,7 +93,7 @@ public class SeveralNewsItemsTests
     private const string NoStage = "張文華出席公司活動。";
 
     private static SourceCondition Adverse(string[] news, params IStageReader[] readers) =>
-        Assert.Single(SourceConditions.DetermineWithNews(Profile, false, news, stageReaders: readers), c => c.Type == ListType.AdverseMedia);
+        Assert.Single(SourceConditions.DetermineWithNews(Profile, false, news, TestDates.AsOf, stageReaders: readers), c => c.Type == ListType.AdverseMedia);
 
     private sealed class Reader(string name, Func<string, StageAnswer?> answer) : IStageReader
     {

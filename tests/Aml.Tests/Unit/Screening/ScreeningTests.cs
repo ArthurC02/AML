@@ -100,7 +100,7 @@ public class ScreeningTests
     [InlineData("Relative or Close Associate (RCA)", "Spouse", "PEP_FAMILY")]
     [InlineData("Relative or Close Associate (RCA)", null, "RCA_UNCONFIRMED")]
     public void Pep_subtype_comes_from_the_subcategory(string category, string? sub, string? expected) =>
-        Assert.Equal(expected, Assert.Single(SourceConditions.Determine(Profile(category, sub), false, null)).PepType);
+        Assert.Equal(expected, Assert.Single(SourceConditions.Determine(Profile(category, sub), false, null, TestDates.AsOf)).PepType);
 
     // Assess on one condition, a row per list type: an identity NO_MATCH gives NO_HIT whatever the list type (no blanket
     // human review, pipeline-api-and-batch.md#combination-matrix); what stays REVIEW keeps its priority (Sanction raised or PROBABLE_MATCH High).

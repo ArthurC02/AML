@@ -6,9 +6,6 @@ namespace Aml.Core.Normalization;
 public static partial class DocumentNumbers
 {
     internal const int MinComparableLength = 4;
-    internal const string NationalIdType = "TW_NATIONAL_ID";
-    internal const string ImoNumberType = "IMO_NUMBER";
-    internal const string RegistrationNumberType = "REGISTRATION_NUMBER";
 
     /// <summary>
     /// The loose key of any written number: full-width digits folded, then <see cref="NameComparison.NameKey"/> (NFKC, letters and
@@ -24,9 +21,9 @@ public static partial class DocumentNumbers
     {
         if (SourceValues.NullIfPlaceholder(n) is not { } raw) return null;
         var value = TextFolding.HalfWidthAscii(raw);
-        var canonicalType = TypeKey(type);
+        var canonicalType = DocumentType.Of(type);
         // The vessel standard writes its seven digits with an optional IMO prefix.
-        if (canonicalType == ImoNumberType && value.StartsWith("IMO", StringComparison.OrdinalIgnoreCase)) value = value[3..].TrimStart();
+        if (canonicalType.IsImo && value.StartsWith("IMO", StringComparison.OrdinalIgnoreCase)) value = value[3..].TrimStart();
         // A date written with separators (1980-05-20, 1980.05.20, 1980-05, 069/05/20, 12 March 1950); bare digits
         // (19850615) are a number.
         if (DateLike().IsMatch(value) || (!value.All(char.IsAsciiDigit) && PartialDate.Parse(value) is { Precision: not DatePrecision.Year }))
@@ -34,15 +31,11 @@ public static partial class DocumentNumbers
         if (!OneNumber().IsMatch(value) || Labelled().IsMatch(value) || IsTwoNumbers(value)) return null;
         var key = string.Concat(value.Where(char.IsAsciiLetterOrDigit)).ToUpperInvariant();
         if (key.Length < MinComparableLength || key.Distinct().Count() == 1 || LetterMask().IsMatch(key) || IsPlaceholderNumber(key)) return null;
-        if (canonicalType == NationalIdType && !HasTaiwanNationalIdCheckDigit(key)) return null;
+        if (canonicalType.IsNationalId && TaiwanNationalId.Read(key) is null) return null;
         // A registration "number" without a digit (UNREGISTERED, PENDING) is a status word, not a number.
-        if (canonicalType == RegistrationNumberType && !key.Any(char.IsAsciiDigit)) return null;
+        if (canonicalType.IsRegistration && !key.Any(char.IsAsciiDigit)) return null;
         return key;
     }
-
-    internal static string? TypeKey(string? type) => SourceValues.NullIfPlaceholder(type)?.ToUpperInvariant();
-
-    internal static bool IsEntityType(string? type) => TypeKey(type) is RegistrationNumberType or ImoNumberType;
 
     // The labels a legal person's document is read as a registration number under (extraction-and-normalization.md#documents),
     // compared with width folded, white space dropped and in any case. The briefing session's vocabulary, unconfirmed against
@@ -63,16 +56,6 @@ public static partial class DocumentNumbers
     /// <summary>A label naming Taiwan's uniform number (統一編號): only such a label lets a Taiwan registration number conclude.</summary>
     public static bool IsUniformNumberLabel(string? label) => label is not null && UniformNumberLabels.Contains(LabelKey(label));
 
-    internal const string PassportType = "PASSPORT";
-    internal const string ResidentCertificateType = "TW_RESIDENT_CERTIFICATE";
-
-    /// <summary>
-    /// A type the product knows to be issued to one natural person: the Taiwan national ID, a passport, the Taiwan resident
-    /// certificate. The entity types (registration number, IMO number) and any other or free-text type (a household card)
-    /// are not: agreeing on such a number does not identify one person.
-    /// </summary>
-    internal static bool IsPersonUniqueType(string? type) => TypeKey(type) is NationalIdType or PassportType or ResidentCertificateType;
-
     /// <summary>
     /// A placeholder written as a number: after an optional letter prefix every digit is the same (P0000000, AB1111111), or
     /// the number is digits only and one plain ascending or descending run over its whole length (1234567, 0123456,
@@ -81,7 +64,7 @@ public static partial class DocumentNumbers
     /// </summary>
     private static bool IsPlaceholderNumber(string key)
     {
-        if (HasTaiwanNationalIdCheckDigit(key)) return false;
+        if (TaiwanNationalId.Read(key) is not null) return false;
         var digits = key.TrimStart("ABCDEFGHIJKLMNOPQRSTUVWXYZ".ToCharArray());
         if (digits.Length == 0 || !digits.All(char.IsAsciiDigit)) return false;
         if (digits.Distinct().Count() == 1) return true;
@@ -119,20 +102,4 @@ public static partial class DocumentNumbers
     // A mask: three or more of the same X or O (XXX, ooo after upper-casing); a mixed run (AXOX12345) is a number.
     [GeneratedRegex("XXX|OOO")]
     private static partial Regex LetterMask();
-
-    // Letter codes of the Taiwan national ID, 10 to 35 in this order.
-    private const string NationalIdLetters = "ABCDEFGHJKLMNPQRSTUVXYWZIO";
-
-    private static bool HasTaiwanNationalIdCheckDigit(string id) =>
-        id.Length == 10 && NationalIdLetters.Contains(id[0], StringComparison.Ordinal) && id[1] is '1' or '2'
-        && id[2..].All(char.IsAsciiDigit) && TaiwanNationalIdCheckDigit(id) == id[9];
-
-    /// <summary>The check digit of a Taiwan national ID whose first nine characters (an upper-case letter and eight digits) are <paramref name="id"/>'s.</summary>
-    internal static char TaiwanNationalIdCheckDigit(string id)
-    {
-        var code = NationalIdLetters.IndexOf(id[0], StringComparison.Ordinal) + 10;
-        var sum = code / 10 + code % 10 * 9;
-        for (var i = 1; i <= 8; i++) sum += (id[i] - '0') * (9 - i);
-        return (char)('0' + (10 - sum % 10) % 10);
-    }
 }

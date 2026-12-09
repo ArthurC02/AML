@@ -1,5 +1,5 @@
 using System.Data.Common;
-using Aml.Core.Ports;
+using Aml.Services.Ports;
 using Aml.Infra.Persistence;
 using Dapper;
 using Microsoft.Data.Sqlite;

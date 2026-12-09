@@ -31,7 +31,7 @@ public class ReadingFoldDirectCallTests
     [InlineData("王小華遭判處有期徒刑一年，" + Li + "小明獲判無罪。", "李小明")]
     public void The_stage_readers(string raw, string name)
     {
-        Same(raw, t => Assert.Single(SourceConditions.Determine(Person(name), false, t)).LegalStage, LegalStage.Acquitted);
+        Same(raw, t => Assert.Single(SourceConditions.Determine(Person(name), false, t, TestDates.AsOf)).LegalStage, LegalStage.Acquitted);
         Same(raw, t => LegalStageReading.FromNews(t, [name]).Stage, LegalStage.Acquitted);
     }
 

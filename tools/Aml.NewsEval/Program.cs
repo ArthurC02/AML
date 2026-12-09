@@ -133,7 +133,7 @@ if (args.Contains("stage"))
             var mine = d.Events.Where(e => p.Mentions.Contains(e.Mention)).ToList();
             var gold = ReferenceStage.Of(mine.Where(e => !e.Labels.Contains("prior")).SelectMany(e => e.Labels));
             var profile = new SourceProfile("DJ:1", null, p.Forms.ToList(), [], ["TW"], [], [new SourceCategory("Adverse Media", null)], [], [], [], null, [], []);
-            var condition = Aml.Core.Screening.SourceConditions.Determine(profile, false, d.Text).Single();
+            var condition = Aml.Core.Screening.SourceConditions.Determine(profile, false, d.Text, DateOnly.FromDateTime(DateTime.UtcNow)).Single();
             var rule = condition.LegalStage.ToString(); var basis = condition.LegalStageBasis ?? "(none)";
             c[(gold, rule)] = c.GetValueOrDefault((gold, rule)) + 1;
             var bc = basisCounts.GetValueOrDefault(basis); basisCounts[basis] = (bc.N + 1, bc.Correct + (gold == rule ? 1 : 0));

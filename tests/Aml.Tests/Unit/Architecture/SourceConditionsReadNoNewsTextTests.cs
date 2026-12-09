@@ -25,7 +25,7 @@ public class SourceConditionsReadNoNewsTextTests
     [
         // Determine's and DetermineWithNews's stage readers, passed on to the reader
         ("SourceConditions.cs", "IReadOnlyList<IStageReader>? stageReaders = null) =>"),
-        ("SourceConditions.cs", "DateOnly? asOf = null, IReadOnlyList<IStageReader>? stageReaders = null)"),
+        ("SourceConditions.cs", "ListFlags? flags = null, IReadOnlyList<IStageReader>? stageReaders = null)"),
         // the adapter: DetermineWithNews reads the texts into their stage reading, only when an ADVERSE_MEDIA condition takes it
         ("SourceConditions.cs", "? NewsStageReading.Read(news, profile.Names, stageReaders ?? []) : null;"),
     ];

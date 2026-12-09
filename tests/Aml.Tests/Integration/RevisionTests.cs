@@ -82,7 +82,7 @@ public sealed class RevisionTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         var files = CaseFiles();
         var c = await _cases.CreateAsync(new CaseRecord($"case-taken-{taken}", "s", $"e-{taken}", CaseStatus.Open, 0, null, T0, T0), ct);
-        var service = new Aml.Services.CaseService(new TakenFirst(_cases, taken), TimeProvider.System, TestDates.Taipei);
+        var service = new Aml.Services.CaseService(new TakenFirst(_cases, taken), TimeProvider.System, TestDates.Taipei, "test");
 
         var analysis = service.ReanalyzeAsync(c.CaseId, TxtCaseReader.ReadFiles(files), ct, files);
 
@@ -93,7 +93,7 @@ public sealed class RevisionTests : ServiceTestBase
     }
 
     /// <summary>The Case store with another analysis writing the revision number each of the first <paramref name="times"/> writes takes.</summary>
-    private sealed class TakenFirst(Aml.Core.Ports.ICaseStore inner, int times) : Aml.Core.Ports.ICaseStore
+    private sealed class TakenFirst(Aml.Services.Ports.ICaseStore inner, int times) : Aml.Services.Ports.ICaseStore
     {
         private int _taken;
 

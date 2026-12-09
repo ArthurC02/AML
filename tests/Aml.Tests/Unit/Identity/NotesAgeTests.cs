@@ -28,6 +28,17 @@ public class NotesAgeTests
     private static int? MaxAge(string text, PartialDate? dob = null, string latin = "Chang Wen-hua", string? other = null) =>
         HardConflictGate.ImplausibleAgeInNotes(Customer(dob: dob), Profile(text, latin: latin, other: other))?.MaxAge;
 
+    // A sentence's place names its part's label, 附註 for the text before the first label, and its number in the part: for an
+    // event and for the person's own birth date alike.
+    [Fact]
+    public void A_sentence_before_the_first_label_is_placed_in_the_notes_as_附註()
+    {
+        const string text = "Chang Wen-hua was born on 12 March 1965. He was charged in 2005.";
+        var reading = NotesEvents.Read(new ProfileNotes(text, "名單資料_1.txt:20", [new ProfileNotePart(null, text)]), ["Chang Wen-hua"]);
+        Assert.Equal([new NotesEvents.Event(new PartialDate(2005), "charged", "名單資料_1.txt:20 附註 第 2 句")], reading!.Events);
+        Assert.Equal([new NotesEvents.Event(new PartialDate(1965, 3, 12), "born", "名單資料_1.txt:20 附註 第 1 句")], reading.PersonBirths);
+    }
+
     [Theory]
     // A number is a year only in a date context.
     [InlineData("Chang Wen-hua was fined USD 2000 for fraud.")]

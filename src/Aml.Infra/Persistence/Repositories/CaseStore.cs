@@ -5,7 +5,7 @@ using Aml.Core.Cases;
 using Aml.Core.CaseState;
 using Aml.Core.Codes;
 using Aml.Core.Explanation;
-using Aml.Core.Ports;
+using Aml.Services.Ports;
 using Aml.Core.Retrieval;
 using Aml.Core.Screening.Stage;
 using Dapper;

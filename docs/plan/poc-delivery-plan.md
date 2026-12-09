@@ -1005,7 +1005,8 @@ The projects and their dependency rules are in [AGENTS.md](../../AGENTS.md#proje
 
 - All decision logic lives in Core as pure code, so Golden Case tests need no database or HTML.
 - Case state has no mutators: `CaseRecord` and `AnalysisRecord` are immutable records, and Case state is written only through the public `ICaseStore` writes (`CreateAsync`, `AcceptAnalysisAsync`). `CaseService` is the only caller of those writes (`BatchService` and `ListService` go through it); review keeps it so, the compiler does not.
-- The job store is `Infra/Jobs/JobStore` behind `Core/Ports/IJobStore`, named "Store" because CA1711 rejects a "Queue" suffix.
+- The storage ports are the application layer's questions to storage, so they live in `Aml.Services` (`Ports/`), not in Core: no Core code calls them. Infra implements them and so references Services, never the reverse, and names nothing of Services but its ports (both `ProjectDirectionTests`).
+- The job store is `Infra/Jobs/JobStore` behind `Services/Ports/IJobStore`, named "Store" because CA1711 rejects a "Queue" suffix.
 - Two hosts ([platform contract](../feature/platform-contract.md)): `Aml.Api`, the bank's, and `Aml.Platform`, the public-data platform's, which serves `readText`, `readUrls`, `getDocument`, `getDocuments`, `releaseDocument` and `searchWeb`. Neither references the other. What both compose alike (the stage models and their logging observers, `LoggingStageReader`, the news models and the search provider, `WebSearchConfiguration` (the bank host composes the stage and news models and the search provider only without `Platform:Url`), the database and its upgrade, the page reading with the fetcher and the URL guard, the job table and `JobWorker`, problem responses and the exception handler, the request size limit, the OpenAPI setup, telemetry) is one small project, `Aml.Hosting`, which references Services and Infra and the ASP.NET Core shared framework; Services and Infra stay free of hosting code, so the dependency rules hold. The platform's wire types and the bank's clients of it (`PlatformNewsStageReadings`, `PlatformDocuments`, `PlatformWebSearch`, sharing `PlatformCall`) are in `Infra/Platform`, as every port's network implementation is in Infra; the port of received pages, `IReceivedPages`, is in `Core/Pages` beside the page record, as `INewsStageReadings` is beside the readings. The platform composes `BatchService` without a Case service, so its worker runs `FETCH_PAGE` only, and the bank host with `Platform:Url` composes no `PageService`, so its worker dead-letters a `FETCH_PAGE` (`JOB_NOT_ON_THIS_HOST`): one job runner for both hosts, no copy; the client's exceptions are in `Core/Screening` beside the port, so Services and the API can classify them without Infra. The test project references `Aml.Platform` under the alias `platform` (`platform::Program`), beside the bank host's `Program`.
 - The explanation is built in Core (`Explanation/ExplanationBuilder`) with each revision and stored beside the result. Its five-part summary is in Traditional Chinese for reviewers. Each hit lists its sources: Profile citations (`PROFILE_RECORD`, with publication and retrieval dates and URL) and attached news (`LEGAL_STAGE` when it set the legal stage of an ADVERSE_MEDIA condition).
 
@@ -1031,9 +1032,8 @@ The namespaces of `Aml.Core` form one order, and a file uses only the namespaces
 | 14 | `Cases` | one Case analysed: input, analyzer, hits, the news of a hit, page candidates, revision changes, lifecycle |
 | 15 | `Explanation` | the explanation built from an analysis |
 | 16 | `CaseState` | the stored Case and revision records, their data quality and read views |
-| 17 | `Ports` | the storage ports |
 
-A model port lives with the domain that calls it (`Screening.Stage`, `PublicText`), so domain code never reaches `Ports`.
+A model or source port lives with the domain that calls it (`Screening.Stage`, `PublicText`, `Pages`, `Screening`); the storage ports are not Core's, they are in `Aml.Services` ([solution structure](#solution-structure)).
 
 ### Text cleaning phases
 

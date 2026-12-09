@@ -1,7 +1,7 @@
 using Aml.Api;
 using Aml.Api.Endpoints;
 using Aml.Core.Cases;
-using Aml.Core.Ports;
+using Aml.Services.Ports;
 using Aml.Core.Screening;
 using Aml.Core.Subjects;
 using Aml.Hosting;
@@ -64,7 +64,7 @@ var casePagesOptions = new CasePagesOptions
 casePagesOptions.Validate(batchOptions.Timeout);
 builder.Services.AddSingleton(casePagesOptions);
 builder.Services.AddSingleton<CasePagesService>();
-builder.Services.AddSingleton<CaseService>();
+builder.Services.AddSingleton(sp => ActivatorUtilities.CreateInstance<CaseService>(sp, HostSetup.AppVersion));
 builder.Services.AddJobWorker(batchOptions);
 builder.Services.AddSingleton<Func<IReadOnlyDictionary<string, string>, CaseInput>>(TxtCaseReader.ReadFiles);
 // A batch item's unusable files are INVALID_INPUT; any other exception of the reader is a fault and is retried.

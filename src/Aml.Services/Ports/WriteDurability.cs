@@ -1,4 +1,4 @@
-namespace Aml.Core.Ports;
+namespace Aml.Services.Ports;
 
 /// <summary>
 /// Whether the writes made in the current flow must survive a power loss once they return (the default), or may be lost

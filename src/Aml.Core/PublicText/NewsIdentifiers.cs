@@ -261,10 +261,11 @@ public static partial class NewsIdentifiers
     [GeneratedRegex(@"^(?:民國)?\s?\d{2,4}\s?年(?:\s?\d{1,2}\s?月(?:\s?\d{1,2}\s?日)?)?\s?出?生$|^\d{2,3}\s?年次$")]
     private static partial Regex BirthItem();
 
-    [GeneratedRegex(@"^(?:(?:國民)?身分證(?:統一編號|字號|號碼)?\s?[:：]?\s?)?[A-ZＡ-Ｚ][12" + TextCharacters.IdNumberMasks + @"][\d" + TextCharacters.IdNumberMasks + "]{8}號?$")]
+    // A national ID's shape only (TaiwanNationalId's letters and gender digits, also full width), no check digit: a masked one is read too.
+    [GeneratedRegex(@"^(?:(?:國民)?身分證(?:統一編號|字號|號碼)?\s?[:：]?\s?)?[" + TaiwanNationalId.Letters + "Ａ-Ｚ][" + TaiwanNationalId.GenderDigits + TextCharacters.IdNumberMasks + @"][\d" + TextCharacters.IdNumberMasks + "]{8}號?$")]
     private static partial Regex IdItem();
 
-    [GeneratedRegex(@"[A-ZＡ-Ｚ][12１２" + TextCharacters.IdNumberMasks + @"][\d０-９" + TextCharacters.IdNumberMasks + "]{8}")]
+    [GeneratedRegex("[" + TaiwanNationalId.Letters + "Ａ-Ｚ][" + TaiwanNationalId.GenderDigits + "１２" + TextCharacters.IdNumberMasks + @"][\d０-９" + TextCharacters.IdNumberMasks + "]{8}")]
     private static partial Regex IdCore();
 
     [GeneratedRegex(@"^\p{IsCJKUnifiedIdeographs}{1,8}籍(?:人士|男子|女子|勞工|移工|配偶|人)?$")]

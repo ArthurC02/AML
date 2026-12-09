@@ -415,7 +415,7 @@ These block every automatic MATCH of a person, whatever the document's strength,
 - when no hard conflict fires, a suspect date of death, a death date contradicted by the deceased flag, or contradictory national-ID data: with any of these no pair reaches MATCH, by a direct rule or by the weight ([the direct document match](#direct-document-match), [source-quality downgrade](#source-quality-downgrade));
 - a Profile that a model read.
 
-Not counter-evidence: a romanization variant, several Profile dates of birth of which one agrees, several Profile documents of which one agrees, an unparseable Profile field, a birth date within two years, and a stated age that cannot be compared.
+Not counter-evidence: a romanization variant, several Profile dates of birth of which one agrees, several Profile documents of which one agrees, an unparseable Profile field (it downgrades a gate rule that fired; where none fires it alone blocks no direct document match, though the [direct document and birth match](#direct-document-and-birth-match) and the [weight](#match-by-the-weight) ask for more), a birth date within two years, and a stated age that cannot be compared.
 
 ### Direct document match
 

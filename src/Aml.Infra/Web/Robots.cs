@@ -32,6 +32,41 @@ public sealed partial class Robots
         public TimeSpan? Delay { get; set; }
     }
 
+    // The groups of a robots.txt as its lines are read: user-agent lines in a row open one group, a rule or delay ends the
+    // run; a rule or delay before any user-agent belongs to no group.
+    private sealed class GroupsRead
+    {
+        private Group? _current;
+        private bool _lastWasAgent;
+
+        public List<Group> Groups { get; } = [];
+
+        public void Line(string key, string value)
+        {
+            switch (key)
+            {
+                case "user-agent":
+                    if (value.Length == 0) break;
+                    if (!_lastWasAgent || _current is null) Groups.Add(_current = new Group());
+                    _current.Agents.Add(value.ToLowerInvariant());
+                    _lastWasAgent = true;
+                    break;
+                case "allow" or "disallow":
+                    _lastWasAgent = false;
+                    if (_current is not null && value.Length > 0 && _current.Rules.Count < 1_000) _current.Rules.Add(new Rule(value, key == "allow"));
+                    break;
+                case "crawl-delay":
+                    _lastWasAgent = false;
+                    if (_current is not null && double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var s) && s >= 0)
+                        _current.Delay = TimeSpan.FromSeconds(Math.Min(s, 60));
+                    break;
+                default:
+                    // Sitemap, Host and the like belong to no group and do not end one.
+                    break;
+            }
+        }
+    }
+
     private readonly List<Rule> _rules;
 
     private Robots(List<Rule> rules, TimeSpan? crawlDelay) => (_rules, CrawlDelay) = (rules, crawlDelay);
@@ -42,39 +77,16 @@ public sealed partial class Robots
     /// <param name="agent">The crawler's User-Agent; its product tokens (AmlPoC-research in "Mozilla/5.0 (compatible; AmlPoC-research/0.1)") name it.</param>
     public static Robots Parse(string text, string agent)
     {
-        var groups = new List<Group>();
-        Group? current = null;
-        var lastWasAgent = false;
+        var read = new GroupsRead();
         // A byte order mark before the first line is not part of it (RFC 9309 §2.2: UTF-8).
         foreach (var raw in text.TrimStart((char)0xFEFF).Split('\n').Take(10_000))
         {
             var line = raw.Split('#')[0].Trim();
             var colon = line.IndexOf(':', StringComparison.Ordinal);
             if (colon <= 0) continue;
-            var key = line[..colon].Trim().ToLowerInvariant();
-            var value = line[(colon + 1)..].Trim();
-            switch (key)
-            {
-                case "user-agent":
-                    if (value.Length == 0) break;
-                    if (!lastWasAgent || current is null) groups.Add(current = new Group());
-                    current.Agents.Add(value.ToLowerInvariant());
-                    lastWasAgent = true;
-                    break;
-                case "allow" or "disallow":
-                    lastWasAgent = false;
-                    if (current is not null && value.Length > 0 && current.Rules.Count < 1_000) current.Rules.Add(new Rule(value, key == "allow"));
-                    break;
-                case "crawl-delay":
-                    lastWasAgent = false;
-                    if (current is not null && double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var s) && s >= 0)
-                        current.Delay = TimeSpan.FromSeconds(Math.Min(s, 60));
-                    break;
-                default:
-                    // Sitemap, Host and the like belong to no group and do not end one.
-                    break;
-            }
+            read.Line(line[..colon].Trim().ToLowerInvariant(), line[(colon + 1)..].Trim());
         }
+        var groups = read.Groups;
         var tokens = ProductToken().Matches(agent).Select(m => m.Value.ToLowerInvariant()).Where(t => t is not ("mozilla" or "compatible")).ToHashSet();
         var chosen = groups.Where(g => g.Agents.Exists(tokens.Contains)).ToList();
         if (chosen.Count == 0) chosen = groups.Where(g => g.Agents.Contains("*")).ToList();
@@ -99,12 +111,15 @@ public sealed partial class Robots
         Span<byte> bytes = stackalloc byte[4];
         foreach (var rune in rule.EnumerateRunes())
             if (rune.IsAscii) sb.Append((char)rune.Value);
-            else
-            {
-                var n = rune.EncodeToUtf8(bytes);
-                foreach (var b in bytes[..n]) sb.Append('%').Append(b.ToString("X2", CultureInfo.InvariantCulture));
-            }
+            else AppendPercentEncoded(sb, rune, bytes);
         return UpperHex(sb.ToString());
+    }
+
+    // A character as its UTF-8 bytes, each %XX; `bytes` holds the encoding (four bytes).
+    private static void AppendPercentEncoded(StringBuilder sb, Rune rune, Span<byte> bytes)
+    {
+        var n = rune.EncodeToUtf8(bytes);
+        foreach (var b in bytes[..n]) sb.Append('%').Append(b.ToString("X2", CultureInfo.InvariantCulture));
     }
 
     private static string UpperHex(string s) => Escape().Replace(s, m => m.Value.ToUpperInvariant());

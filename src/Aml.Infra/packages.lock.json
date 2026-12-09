@@ -135,6 +135,12 @@
       },
       "aml.core": {
         "type": "Project"
+      },
+      "aml.services": {
+        "type": "Project",
+        "dependencies": {
+          "Aml.Core": "[1.0.0, )"
+        }
       }
     }
   }

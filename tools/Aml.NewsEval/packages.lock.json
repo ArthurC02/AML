@@ -83,6 +83,7 @@
         "type": "Project",
         "dependencies": {
           "Aml.Core": "[1.0.0, )",
+          "Aml.Services": "[1.0.0, )",
           "AngleSharp": "[1.9.0, )",
           "Dapper": "[2.1.89, )",
           "Microsoft.Data.Sqlite": "[10.0.14, )",
@@ -90,6 +91,12 @@
           "PdfPig": "[0.1.16, )",
           "Tokenizers.HuggingFace": "[3.23.1, )",
           "dbup-sqlite": "[6.0.4, )"
+        }
+      },
+      "aml.services": {
+        "type": "Project",
+        "dependencies": {
+          "Aml.Core": "[1.0.0, )"
         }
       },
       "AngleSharp": {

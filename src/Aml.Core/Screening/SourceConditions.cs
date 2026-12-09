@@ -28,20 +28,20 @@ public static class SourceConditions
     /// A flag with a value (NO counts) decides its own list types and wins over a contradicting category, recording the
     /// conflict; a mapped category whose flag is MISSING keeps its category condition.
     /// </summary>
-    /// <param name="asOf">The analysis date, for whether a PEP's roles have all ended. A Case always passes the bank's analysis
-    /// date (CaseService, Analysis:TimeZone); the fallback to today's UTC date when not given is for the tools only.</param>
+    /// <param name="asOf">The analysis date, for whether a PEP's roles have all ended: a Case's is the bank's local date
+    /// (CaseService, Analysis:TimeZone).</param>
     /// <param name="stageReaders">The configured stage models, which vote with the rules on the stage in attached news
     /// (<see cref="StageVote"/>); none: the rules alone.</param>
-    public static IReadOnlyList<SourceCondition> Determine(SourceProfile profile, bool isRca, string? news, ListFlags? flags = null, DateOnly? asOf = null,
+    public static IReadOnlyList<SourceCondition> Determine(SourceProfile profile, bool isRca, string? news, DateOnly asOf, ListFlags? flags = null,
         IReadOnlyList<IStageReader>? stageReaders = null) =>
-        DetermineWithNews(profile, isRca, news is null ? [] : [news], flags, asOf, stageReaders);
+        DetermineWithNews(profile, isRca, news is null ? [] : [news], asOf, flags, stageReaders);
 
     /// <summary>
     /// As <see cref="Determine"/>, with every news item attached to the Profile: the items are read into their stage reading
     /// (<see cref="NewsStageReading.Read"/>) only when an ADVERSE_MEDIA condition takes it, so the models are asked only then.
     /// </summary>
-    public static IReadOnlyList<SourceCondition> DetermineWithNews(SourceProfile profile, bool isRca, IReadOnlyList<string> news, ListFlags? flags = null,
-        DateOnly? asOf = null, IReadOnlyList<IStageReader>? stageReaders = null)
+    public static IReadOnlyList<SourceCondition> DetermineWithNews(SourceProfile profile, bool isRca, IReadOnlyList<string> news, DateOnly asOf,
+        ListFlags? flags = null, IReadOnlyList<IStageReader>? stageReaders = null)
     {
         flags ??= ListFlags.None;
         var (decided, conflict) = Decide(profile, isRca, flags);
@@ -60,8 +60,8 @@ public static class SourceConditions
     /// As <see cref="DetermineWithNews"/>, from the stage reading of the Profile's attached news made elsewhere (null: no
     /// news): no text is read and no model asked here. That it was read for the Profile's names is trusted, not checked.
     /// </summary>
-    public static IReadOnlyList<SourceCondition> DetermineFromReading(SourceProfile profile, bool isRca, NewsStageReading? reading, ListFlags? flags = null,
-        DateOnly? asOf = null)
+    public static IReadOnlyList<SourceCondition> DetermineFromReading(SourceProfile profile, bool isRca, NewsStageReading? reading, DateOnly asOf,
+        ListFlags? flags = null)
     {
         var (decided, conflict) = Decide(profile, isRca, flags ?? ListFlags.None);
         return Conditions(decided, conflict, profile, reading, asOf);
@@ -77,11 +77,10 @@ public static class SourceConditions
         return (decided, !flags.AllMissing && FlagsContradictCategories(decided, mapped));
     }
 
-    private static List<SourceCondition> Conditions(List<Decision> decided, bool conflict, SourceProfile profile, NewsStageReading? reading, DateOnly? asOf)
+    private static List<SourceCondition> Conditions(List<Decision> decided, bool conflict, SourceProfile profile, NewsStageReading? reading, DateOnly asOf)
     {
-        var today = asOf ?? DateOnly.FromDateTime(DateTime.UtcNow);
         var risks = ListCategories.AdverseMediaRiskCategories(profile);
-        return [.. decided.Select(d => Condition(d, profile, risks, reading, conflict, today))];
+        return [.. decided.Select(d => Condition(d, profile, risks, reading, conflict, asOf))];
     }
 
     // 黑名單 = NO never clears a Sanction category, nor an entry naming a sanction unless its status says it is no longer in

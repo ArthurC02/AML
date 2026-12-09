@@ -64,33 +64,9 @@ public sealed class PoliteFetcher : IDisposable
     {
         try
         {
-            for (var hop = 0; hop <= MaxRedirects; hop++)
-            {
-                if (await UrlGuard.RefusalAsync(url, _resolve, ct).ConfigureAwait(false) is { } refused) return Problem(refused);
-                var (robots, robotsProblem) = await RobotsOf(url, ct).ConfigureAwait(false);
-                if (robots is null) return Problem(robotsProblem!);
-                if (!robots.Allows(url.PathAndQuery)) return Problem(PageProblems.RobotsDisallowed);
-                // This hop's own site; released at the end of the hop, before the next hop's site is entered.
-                using var site = await EnterAsync(url.Authority, robotsGate: false, ct).ConfigureAwait(false);
-                await WaitTurnAsync(site.Host, ct).ConfigureAwait(false);
-                using var limit = new CancellationTokenSource(RequestTimeout, _clock);
-                using var request = CancellationTokenSource.CreateLinkedTokenSource(ct, limit.Token);
-                using var reply = await SendAsync(url, site.Host, robots, request.Token).ConfigureAwait(false);
-                var status = (int)reply.StatusCode;
-                if (status is >= 300 and < 400 && reply.Headers.Location is { } location)
-                {
-                    url = new Uri(url, location);
-                    continue;
-                }
-                if (!reply.IsSuccessStatusCode) return new(null, PageProblems.HttpStatus(status), status is 408 or 429 or >= 500);
-                var type = (reply.Content.Headers.ContentType?.MediaType ?? "").ToLowerInvariant();
-                if (type == "application/x-pdf") type = "application/pdf";
-                if (type is not ("text/html" or "application/xhtml+xml" or "application/pdf")) return Problem(PageProblems.UnsupportedMediaType);
-                if (reply.Content.Headers.ContentLength > MaxBytes) return Problem(PageProblems.TooLarge);
-                var body = await ReadAtMost(reply, MaxBytes, request.Token).ConfigureAwait(false);
-                return body is null ? Problem(PageProblems.TooLarge) : new(new Fetched(url, type, body));
-            }
-            return Problem(PageProblems.TooManyRedirects);
+            FetchResult? result = null;
+            for (var hop = 0; hop <= MaxRedirects && result is null; hop++) (result, url) = await HopAsync(url, ct).ConfigureAwait(false);
+            return result ?? Problem(PageProblems.TooManyRedirects);
         }
         catch (HttpRequestException e) when (e.InnerException is AddressRefusedException)
         {
@@ -101,6 +77,31 @@ public sealed class PoliteFetcher : IDisposable
         {
             return Problem(PageProblems.Unreachable);
         }
+    }
+
+    // One hop of a fetch: the URL guarded, its own site's robots.txt and turn, its request; the page or the problem that ends
+    // the fetch, or none and the URL its redirect names.
+    private async Task<(FetchResult? Result, Uri Next)> HopAsync(Uri url, CancellationToken ct)
+    {
+        if (await UrlGuard.RefusalAsync(url, _resolve, ct).ConfigureAwait(false) is { } refused) return (Problem(refused), url);
+        var (robots, robotsProblem) = await RobotsOf(url, ct).ConfigureAwait(false);
+        if (robots is null) return (Problem(robotsProblem!), url);
+        if (!robots.Allows(url.PathAndQuery)) return (Problem(PageProblems.RobotsDisallowed), url);
+        // This hop's own site; released at the end of the hop, before the next hop's site is entered.
+        using var site = await EnterAsync(url.Authority, robotsGate: false, ct).ConfigureAwait(false);
+        await WaitTurnAsync(site.Host, ct).ConfigureAwait(false);
+        using var limit = new CancellationTokenSource(RequestTimeout, _clock);
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(ct, limit.Token);
+        using var reply = await SendAsync(url, site.Host, robots, request.Token).ConfigureAwait(false);
+        var status = (int)reply.StatusCode;
+        if (status is >= 300 and < 400 && reply.Headers.Location is { } location) return (null, new Uri(url, location));
+        if (!reply.IsSuccessStatusCode) return (new FetchResult(null, PageProblems.HttpStatus(status), status is 408 or 429 or >= 500), url);
+        var type = (reply.Content.Headers.ContentType?.MediaType ?? "").ToLowerInvariant();
+        if (type == "application/x-pdf") type = "application/pdf";
+        if (type is not ("text/html" or "application/xhtml+xml" or "application/pdf")) return (Problem(PageProblems.UnsupportedMediaType), url);
+        if (reply.Content.Headers.ContentLength > MaxBytes) return (Problem(PageProblems.TooLarge), url);
+        var body = await ReadAtMost(reply, MaxBytes, request.Token).ConfigureAwait(false);
+        return (body is null ? Problem(PageProblems.TooLarge) : new FetchResult(new Fetched(url, type, body)), url);
     }
 
     // ROBOTS_UNAVAILABLE and UNREACHABLE may pass; the rest stand.
@@ -122,25 +123,10 @@ public sealed class PoliteFetcher : IDisposable
         {
             // RFC 9309 §2.3.1.2: up to five redirects are followed; a redirect left over counts as no robots.txt.
             var at = new Uri(url, "/robots.txt");
-            for (var hop = 0; hop <= MaxRedirects && robots is null; hop++)
-            {
-                if (await UrlGuard.RefusalAsync(at, _resolve, ct).ConfigureAwait(false) is { } refused) return (null, refused);
-                // The hop's own site (a robots.txt redirect may lead to another); released before the next hop.
-                using var site = await EnterAsync(at.Authority, robotsGate: false, ct).ConfigureAwait(false);
-                await WaitTurnAsync(site.Host, ct).ConfigureAwait(false);
-                using var limit = new CancellationTokenSource(RequestTimeout, _clock);
-                using var request = CancellationTokenSource.CreateLinkedTokenSource(ct, limit.Token);
-                using var reply = await SendAsync(at, site.Host, Robots.AllowAll, request.Token).ConfigureAwait(false);
-                var status = (int)reply.StatusCode;
-                if (status is >= 300 and < 400 && reply.Headers.Location is { } location && hop < MaxRedirects) { at = new Uri(at, location); continue; }
-                if (reply.IsSuccessStatusCode)
-                {
-                    var text = await ReadAtMost(reply, Robots.MaxBytes, request.Token, truncate: true).ConfigureAwait(false);
-                    robots = Robots.Parse(System.Text.Encoding.UTF8.GetString(text!), _agent);
-                }
-                else if (status is >= 300 and < 500 and not 429) robots = Robots.AllowAll;
-                else return (null, PageProblems.RobotsUnavailable);
-            }
+            string? problem = null;
+            for (var hop = 0; hop <= MaxRedirects && robots is null && problem is null; hop++)
+                (robots, problem, at) = await RobotsHopAsync(at, hop, ct).ConfigureAwait(false);
+            if (problem is not null) return (null, problem);
             robots ??= Robots.AllowAll;
         }
         catch (HttpRequestException e) when (e.InnerException is AddressRefusedException)
@@ -158,6 +144,27 @@ public sealed class PoliteFetcher : IDisposable
             (gate.Host.Robots, gate.Host.RobotsUntil) = (robots, _clock.GetUtcNow() + RobotsMaxAge);
         }
         return (robots, null);
+    }
+
+    // One hop of a robots.txt request: the URL guarded, the hop's own site (a robots.txt redirect may lead to another) entered
+    // for its turn and released before the next hop; the rules read, all allowed (a 3xx left over or a 4xx but 429), or the
+    // problem that stops the fetch; else none and the URL its redirect names (the last hop's redirect is not followed).
+    private async Task<(Robots? Robots, string? Problem, Uri Next)> RobotsHopAsync(Uri at, int hop, CancellationToken ct)
+    {
+        if (await UrlGuard.RefusalAsync(at, _resolve, ct).ConfigureAwait(false) is { } refused) return (null, refused, at);
+        using var site = await EnterAsync(at.Authority, robotsGate: false, ct).ConfigureAwait(false);
+        await WaitTurnAsync(site.Host, ct).ConfigureAwait(false);
+        using var limit = new CancellationTokenSource(RequestTimeout, _clock);
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(ct, limit.Token);
+        using var reply = await SendAsync(at, site.Host, Robots.AllowAll, request.Token).ConfigureAwait(false);
+        var status = (int)reply.StatusCode;
+        if (status is >= 300 and < 400 && reply.Headers.Location is { } location && hop < MaxRedirects) return (null, null, new Uri(at, location));
+        if (reply.IsSuccessStatusCode)
+        {
+            var text = await ReadAtMost(reply, Robots.MaxBytes, request.Token, truncate: true).ConfigureAwait(false);
+            return (Robots.Parse(System.Text.Encoding.UTF8.GetString(text!), _agent), null, at);
+        }
+        return status is >= 300 and < 500 and not 429 ? (Robots.AllowAll, null, at) : (null, PageProblems.RobotsUnavailable, at);
     }
 
     // Under the lock: the site's robots.txt rules while they are younger than RobotsMaxAge.
@@ -198,11 +205,7 @@ public sealed class PoliteFetcher : IDisposable
         Host host;
         lock (_hosts)
         {
-            if (!_hosts.TryGetValue(authority, out host!))
-            {
-                if (_hosts.Count >= MaxHosts) Evict();
-                _hosts[authority] = host = new Host();
-            }
+            host = HostOf(authority);
             host.Users++;
         }
         var gate = robotsGate ? host.RobotsGate : host.Gate;
@@ -216,6 +219,14 @@ public sealed class PoliteFetcher : IDisposable
             throw;
         }
         return new Site(this, host, gate);
+    }
+
+    // Under the lock: the site's entry, made on its first use; at the cap, the sites not in use are dropped first.
+    private Host HostOf(string authority)
+    {
+        if (_hosts.TryGetValue(authority, out var host)) return host;
+        if (_hosts.Count >= MaxHosts) Evict();
+        return _hosts[authority] = new Host();
     }
 
     // Under the lock: drops the sites no fetch is using or waiting for and whose next request time has passed, so a
@@ -256,13 +267,14 @@ public sealed class PoliteFetcher : IDisposable
         int read;
         while ((read = await stream.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
         {
-            if (copy.Length + read > max)
+            if (copy.Length + read <= max)
             {
-                if (!truncate) return null;
-                copy.Write(buffer, 0, max - (int)copy.Length);
-                break;
+                copy.Write(buffer, 0, read);
+                continue;
             }
-            copy.Write(buffer, 0, read);
+            if (!truncate) return null;
+            copy.Write(buffer, 0, max - (int)copy.Length);
+            break;
         }
         return copy.ToArray();
     }

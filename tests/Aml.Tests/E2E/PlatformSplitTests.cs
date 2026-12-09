@@ -4,7 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aml.Core.Cases;
-using Aml.Core.Ports;
+using Aml.Services.Ports;
 using Aml.Core.PublicText;
 using Aml.Core.Screening.Stage;
 using Aml.Infra.Platform;

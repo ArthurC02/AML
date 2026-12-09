@@ -340,9 +340,9 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         var open = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         await using var limited = api.WithWebHostBuilder(b => b
             .UseSetting("Api:WorkbookConcurrency", "1").UseSetting("Api:WorkbookQueue", "0")
-            .ConfigureTestServices(s => s.AddSingleton<Core.Ports.ICaseStore>(sp =>
+            .ConfigureTestServices(s => s.AddSingleton<Services.Ports.ICaseStore>(sp =>
             {
-                var proxy = System.Reflection.DispatchProxy.Create<Core.Ports.ICaseStore, Gated>();
+                var proxy = System.Reflection.DispatchProxy.Create<Services.Ports.ICaseStore, Gated>();
                 var gate = (Gated)(object)proxy;
                 (gate.Inner, gate.Entered, gate.Open) = (ActivatorUtilities.CreateInstance<Infra.Persistence.Repositories.CaseStore>(sp), entered, open);
                 return proxy;
@@ -576,12 +576,12 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
     /// <summary>A Case store whose GetAsync says it was entered, then waits until <see cref="Open"/> is set.</summary>
     public class Gated : System.Reflection.DispatchProxy
     {
-        internal Core.Ports.ICaseStore Inner { get; set; } = null!;
+        internal Services.Ports.ICaseStore Inner { get; set; } = null!;
         internal TaskCompletionSource Entered { get; set; } = null!;
         internal TaskCompletionSource Open { get; set; } = null!;
 
         protected override object? Invoke(System.Reflection.MethodInfo? targetMethod, object?[]? args) =>
-            targetMethod!.Name == nameof(Core.Ports.ICaseStore.GetAsync) ? HeldAsync(targetMethod, args) : targetMethod.Invoke(Inner, args);
+            targetMethod!.Name == nameof(Services.Ports.ICaseStore.GetAsync) ? HeldAsync(targetMethod, args) : targetMethod.Invoke(Inner, args);
 
         private async Task<Core.CaseState.CaseRecord?> HeldAsync(System.Reflection.MethodInfo targetMethod, object?[]? args)
         {

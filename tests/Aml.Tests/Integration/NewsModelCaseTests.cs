@@ -30,7 +30,7 @@ public class NewsModelCaseTests : ServiceTestBase
     private async Task<AnalysisRecord> Analyse(Dictionary<string, string> files, INewsModel? model, string key)
     {
         var ct = TestContext.Current.CancellationToken;
-        var created = await new CaseService(_cases, TimeProvider.System, TestDates.Taipei, newsModel: model).CreateAsync("s-" + key, "e-" + key, TxtCaseReader.ReadFiles(files), ct, files);
+        var created = await new CaseService(_cases, TimeProvider.System, TestDates.Taipei, "test", newsModel: model).CreateAsync("s-" + key, "e-" + key, TxtCaseReader.ReadFiles(files), ct, files);
         return (await _cases.GetAnalysisAsync(created.CaseId, 1, ct))!;
     }
 
@@ -97,7 +97,7 @@ public class NewsModelCaseTests : ServiceTestBase
     {
         var ct = TestContext.Current.CancellationToken;
         var (files, input) = CaseWith(key);
-        var created = await new CaseService(_cases, TimeProvider.System, TestDates.Taipei).CreateAsync($"s-{key}-rules", $"e-{key}-rules", input, ct, files);
+        var created = await new CaseService(_cases, TimeProvider.System, TestDates.Taipei, "test").CreateAsync($"s-{key}-rules", $"e-{key}-rules", input, ct, files);
         var hit = Assert.Single((await _cases.GetAnalysisAsync(created.CaseId, 1, ct))!.Result.Hits);
         Assert.Equal(stage, Assert.Single(hit.Conditions).LegalStage);
     }
@@ -127,7 +127,7 @@ public class NewsModelCaseTests : ServiceTestBase
         var (files, input) = CaseWith(key);
         using var model = new OnnxNewsModel(directory!);
         async Task<AnalysisRecord> Run(INewsModel? m, string k) =>
-            (await _cases.GetAnalysisAsync((await new CaseService(_cases, TimeProvider.System, TestDates.Taipei, newsModel: m).CreateAsync($"s-{key}-{k}", $"e-{key}-{k}", input, ct, files)).CaseId, 1, ct))!;
+            (await _cases.GetAnalysisAsync((await new CaseService(_cases, TimeProvider.System, TestDates.Taipei, "test", newsModel: m).CreateAsync($"s-{key}-{k}", $"e-{key}-{k}", input, ct, files)).CaseId, 1, ct))!;
 
         var rulesOnly = await Run(null, "rules");
         var withModels = await Run(model, "models");

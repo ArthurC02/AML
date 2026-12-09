@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using Aml.Core.Cases;
 using Aml.Core.Pages;
-using Aml.Core.Ports;
+using Aml.Services.Ports;
 using Aml.Core.PublicText;
 using Aml.Core.Screening.Stage;
 using Aml.Core.Shared;
@@ -157,8 +157,7 @@ public sealed class PageService(IPageStore store, Func<Uri, CancellationToken, T
         IReceivedPages.CheckWaited(ids.Count, wait);
         var until = clock.GetUtcNow() + wait;
         var pending = new List<string>();
-        foreach (var chunk in ids.Chunk(PagesPerRead))
-            foreach (var settled in await ReadSettledAsync(chunk, pending, ct).ConfigureAwait(false)) yield return settled;
+        await foreach (var settled in SettledAsync(ids, pending, ct).ConfigureAwait(false)) yield return settled;
         while (pending.Count > 0 && clock.GetUtcNow() < until)
         {
             var left = until - clock.GetUtcNow();
@@ -168,9 +167,17 @@ public sealed class PageService(IPageStore store, Func<Uri, CancellationToken, T
             var moved = pending.Where(id => !still.Contains(id)).ToList();
             pending.RemoveAll(id => !still.Contains(id));
             // A page queued again between its receipt and its read is PENDING again: back to waiting.
-            foreach (var chunk in moved.Chunk(PagesPerRead))
-                foreach (var settled in await ReadSettledAsync(chunk, pending, ct).ConfigureAwait(false)) yield return settled;
+            await foreach (var settled in SettledAsync(moved, pending, ct).ConfigureAwait(false)) yield return settled;
         }
+    }
+
+    // The pages of these ids, one store read of at most PagesPerRead after another, each read's pages yielded before the next
+    // read; a page PENDING is added to pending instead.
+    private async IAsyncEnumerable<SettledPage> SettledAsync(List<string> ids, List<string> pending,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+    {
+        foreach (var chunk in ids.Chunk(PagesPerRead))
+            foreach (var settled in await ReadSettledAsync(chunk, pending, ct).ConfigureAwait(false)) yield return settled;
     }
 
     // One store read of at most PagesPerRead ids: the pages settled and the ids no page has, in the order given; a page PENDING
@@ -228,27 +235,25 @@ public sealed class PageService(IPageStore store, Func<Uri, CancellationToken, T
     private async Task<PageReading?> ReadPageAsync(PageJob job, PageFetch fetched, DateTimeOffset fetchedAt, (PartialDate? On, PublicationSource Source) published,
         bool lastAttempt, DateTimeOffset? deadline, CancellationToken ct)
     {
-        PageReading? reading = null;
-        if (fetched.Text is { } text)
+        // A page with no text (refused, failed) is not read.
+        if (fetched.Text is not { } text) return null;
+        // Relative dates resolve against the report date, as when a Case reads the page (PageCandidates.News): an update
+        // date is no report date. Without one, the fetch date bounds a written year.
+        var reportDate = published.Source == PublicationSource.UpdateDate ? null : published.On;
+        var fetchedOn = DateOnly.FromDateTime(fetchedAt.UtcDateTime);
+        // Read ahead as for one analysis of a Case; the recording pass and the real one share the news models' results.
+        var model = NewsModelMemo.ForReading(newsModel, stageModels, asksModels: true);
+        var readers = await StageReadAhead.ReadersAsync(stageModels, asksModels: true,
+            r => PageReadings.Read(job.PageId, text, model, r, fetched.TableRows, reportDate, fetchedOn),
+            clock, observeStageReader, observeStageCall, ct).ConfigureAwait(false);
+        var reading = PageReadings.Read(job.PageId, text, model, readers, fetched.TableRows, reportDate, fetchedOn);
+        if (!lastAttempt && PageReadings.StageAnswerMissing(reading)) throw new StageAnswerMissingException();
+        // Judged from the text alone; the persons above are read whatever it says. A missing answer is retried as a stage one is.
+        if (pageJudge is not null)
         {
-            // Relative dates resolve against the report date, as when a Case reads the page (PageCandidates.News): an update
-            // date is no report date. Without one, the fetch date bounds a written year.
-            var reportDate = published.Source == PublicationSource.UpdateDate ? null : published.On;
-            var fetchedOn = DateOnly.FromDateTime(fetchedAt.UtcDateTime);
-            // Read ahead as for one analysis of a Case; the recording pass and the real one share the news models' results.
-            var model = NewsModelMemo.ForReading(newsModel, stageModels, asksModels: true);
-            var readers = await StageReadAhead.ReadersAsync(stageModels, asksModels: true,
-                r => PageReadings.Read(job.PageId, text, model, r, fetched.TableRows, reportDate, fetchedOn),
-                clock, observeStageReader, observeStageCall, ct).ConfigureAwait(false);
-            reading = PageReadings.Read(job.PageId, text, model, readers, fetched.TableRows, reportDate, fetchedOn);
-            if (!lastAttempt && PageReadings.StageAnswerMissing(reading)) throw new StageAnswerMissingException();
-            // Judged from the text alone; the persons above are read whatever it says. A missing answer is retried as a stage one is.
-            if (pageJudge is not null)
-            {
-                var judgment = await JudgeAsync(pageJudge, job.PageId, text, deadline, ct).ConfigureAwait(false);
-                if (!lastAttempt && judgment.Status == PageJudgmentStatus.Unanswered) throw new StageAnswerMissingException();
-                reading = reading with { Judgment = judgment };
-            }
+            var judgment = await JudgeAsync(pageJudge, job.PageId, text, deadline, ct).ConfigureAwait(false);
+            if (!lastAttempt && judgment.Status == PageJudgmentStatus.Unanswered) throw new StageAnswerMissingException();
+            reading = reading with { Judgment = judgment };
         }
         return reading;
     }

@@ -869,7 +869,7 @@ public class MatchWeightTests
         Assert.Contains("至少一項佐證在參數集列為具區辨力的證據群組（預設為前提條件與新聞所載值以外的所有群組", CodeCatalog.Find(ReasonCodes.FsWeightMatch)!.Description, StringComparison.Ordinal);
 
         Assert.Equal(("fs-test-1", "fs-synthetic-2-t1"),
-            (AnalysisLineage.Of(input, [], AsOf, matchWeight: Set).MatchWeightParameters, AnalysisLineage.Of(input, [], AsOf).MatchWeightParameters));
+            (AnalysisLineage.Of(input, [], AsOf, "test", matchWeight: Set).MatchWeightParameters, AnalysisLineage.Of(input, [], AsOf, "test").MatchWeightParameters));
     }
 
     // A set without NAME:PARTIAL_FAR whose NAME:PARTIAL_NEAR weighs log2(0.1/0.8) = −3: the far name borrows it, and the

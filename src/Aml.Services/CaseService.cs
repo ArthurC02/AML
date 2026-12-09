@@ -3,7 +3,7 @@ using Aml.Core.Cases;
 using Aml.Core.CaseState;
 using Aml.Core.Explanation;
 using Aml.Core.NameStatistics;
-using Aml.Core.Ports;
+using Aml.Services.Ports;
 using Aml.Core.Identity;
 using Aml.Core.PublicText;
 using Aml.Core.Screening;
@@ -26,9 +26,10 @@ namespace Aml.Services;
 /// One that reads the digests too (<see cref="INewsStageReadings.ReadsDigests"/>, the platform's) gives them, and <paramref name="newsModel"/> is not used.</param>
 /// <param name="newsModel">The news model the digests are built with here (none: by the rules alone).</param>
 /// <param name="timeZone">The bank's time zone (Analysis:TimeZone, resolved at the host's start): the analysis date is the local date there.</param>
-public sealed class CaseService(ICaseStore store, TimeProvider clock, TimeZoneInfo timeZone, IListStore? lists = null, ProfileExportText? exportText = null,
-    INewsModel? newsModel = null, IEnumerable<IStageReader>? stageReaders = null, StageReaderObserver? observeStageReader = null,
-    StageCallObserver? observeStageCall = null, NameFrequencyPolicy? nameFrequency = null,
+/// <param name="appVersion">The application version each revision's lineage records, given by the host (HostSetup.AppVersion).</param>
+public sealed class CaseService(ICaseStore store, TimeProvider clock, TimeZoneInfo timeZone, string appVersion, IListStore? lists = null,
+    ProfileExportText? exportText = null, INewsModel? newsModel = null, IEnumerable<IStageReader>? stageReaders = null,
+    StageReaderObserver? observeStageReader = null, StageCallObserver? observeStageCall = null, NameFrequencyPolicy? nameFrequency = null,
     FellegiSunterParameters? matchWeight = null, INewsStageReadings? stageReadings = null)
 {
     /// <summary>The analysis date: the local date in <paramref name="zone"/> at <paramref name="now"/>, not the UTC date.</summary>
@@ -163,11 +164,7 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, TimeZoneIn
             if (requests.Count > 0)
             {
                 var pending = readings.ReadAsync(requests, asOf, ct);
-                // While the readings are awaited (a reader read ahead, the platform), the news models read the hits' news
-                // on the pool into a memo for the digests of the real explanation. The hits' Profiles follow from the input
-                // alone (a digest does not depend on the decision), so no analysis runs for them.
-                if (memo is not null && !pending.IsCompleted)
-                    warmUp = Task.Run(() => { _ = CaseNews.Digests(input, CaseAnalyzer.HitProfiles(input), memo.Until(stopWarmUp.Token), asOf); }, CancellationToken.None);
+                warmUp = WarmUp(memo, pending, input, asOf, stopWarmUp);
                 made = await pending.ConfigureAwait(false);
             }
             var stages = made.Where(r => r.Value.Stage is not null).ToDictionary(r => r.Key, r => r.Value.Stage!, StringComparer.Ordinal);
@@ -184,7 +181,7 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, TimeZoneIn
             if (!explained) await stopWarmUp.CancelAsync().ConfigureAwait(false);
             if (warmUp is not null) await warmUp.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
-        var lineage = AnalysisLineage.Of(input, await ProfileUsesAsync(input, files, ct).ConfigureAwait(false), asOf, nameFrequency, matchWeight);
+        var lineage = AnalysisLineage.Of(input, await ProfileUsesAsync(input, files, ct).ConfigureAwait(false), asOf, appVersion, nameFrequency, matchWeight);
         var read = digestsRead ? made.ToDictionary(r => r.Key, r => r.Value.Digests!, StringComparer.Ordinal) : null;
 
         for (var attempt = 1; ; attempt++)
@@ -226,6 +223,14 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, TimeZoneIn
             if (yieldToConcurrentFirstRevision && current.CurrentRevision > 0) return (current, false);
         }
     }
+
+    // While the readings are awaited (a reader read ahead, the platform), the news models read the hits' news on the pool
+    // into the memo for the digests of the real explanation; none without a memo or with the readings already there. The
+    // hits' Profiles follow from the input alone (a digest does not depend on the decision), so no analysis runs for them.
+    private static Task? WarmUp(NewsModelMemo? memo, Task pending, CaseInput input, DateOnly asOf, CancellationTokenSource stop) =>
+        memo is not null && !pending.IsCompleted
+            ? Task.Run(() => { _ = CaseNews.Digests(input, CaseAnalyzer.HitProfiles(input), memo.Until(stop.Token), asOf); }, CancellationToken.None)
+            : null;
 
     private async Task<IReadOnlyList<PairChange>?> ChangesSinceEffectiveRevisionAsync(CaseRecord current, CaseAnalysis analysis, CancellationToken ct) =>
         current.EffectiveRevision is { } effective

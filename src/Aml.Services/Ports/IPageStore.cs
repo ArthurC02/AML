@@ -1,6 +1,6 @@
 using Aml.Core.Pages;
 
-namespace Aml.Core.Ports;
+namespace Aml.Services.Ports;
 
 /// <summary>Pages received by URL, one record per page id (external-sources.md#received-url-source-2). A page is kept, or
 /// transient (one the grounding search found): held only until it is released, else the one-day bound (platform-contract.md, transient pages).</summary>

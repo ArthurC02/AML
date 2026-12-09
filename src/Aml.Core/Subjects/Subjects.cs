@@ -47,6 +47,37 @@ public sealed record Document(
 
     private string? CountryFromType =>
         Type?.TrimStart().StartsWith(TaiwanTypePrefix, StringComparison.OrdinalIgnoreCase) == true ? Taiwan : null;
+
+    /// <summary>What <see cref="Type"/> is (<see cref="Normalization.DocumentType.Of"/>).</summary>
+    internal DocumentType DocumentType => DocumentType.Of(Type);
+
+    /// <summary>The country in its key: none for an IMO number, which identifies a vessel whatever its flag; the compared country otherwise.</summary>
+    internal string? KeyCountry() => DocumentType.IsImo ? null : ComparedCountry();
+
+    /// <summary>
+    /// Its comparable number (<see cref="DocumentNumbers.ComparableKey"/>): null without a type, for an entity's type when
+    /// compared for a <paramref name="person"/>, and without a compared country unless it is an IMO number.
+    /// </summary>
+    internal string? ComparableNumber(bool person) =>
+        DocumentType is not { IsNone: false } type || person && type.IsEntity || !type.IsImo && ComparedCountry() is null
+            ? null : DocumentNumbers.ComparableKey(Number, type.Code);
+
+    /// <summary>
+    /// One string two documents share exactly when <see cref="SameKind"/> holds and their <see cref="ComparableNumber"/>s
+    /// are equal: type, <see cref="KeyCountry"/> and number; null when the document gives no comparable number. Profile
+    /// merging and the index's document route post Profiles by it.
+    /// </summary>
+    internal string? DocumentKey() =>
+        ComparableNumber(person: false) is { } number ? $"{DocumentType.Code}|{KeyCountry()}|{number}" : null;
+
+    /// <summary>The same type and, unless an IMO number, a known and equal compared country; never an entity's type for a <paramref name="person"/>.</summary>
+    internal bool SameKind(Document other, bool person) =>
+        DocumentType is { IsNone: false } type && type == other.DocumentType && !(person && type.IsEntity)
+        && (type.IsImo || ComparedCountry() is { } country && country == other.ComparedCountry());
+
+    /// <summary>The same kind (<see cref="SameKind"/>) and a comparable number on both: only then do two documents say something about identity.</summary>
+    internal bool IsComparableWith(Document other, bool person) =>
+        SameKind(other, person) && ComparableNumber(person) is not null && other.ComparableNumber(person) is not null;
 }
 
 public sealed record Employment(string Organization, string? Title, PartialDate? From, PartialDate? To);

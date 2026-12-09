@@ -36,7 +36,7 @@ public class CoreDirectionTests
     private static readonly string[] Order =
     [
         "Shared", "Normalization", "Subjects", "Retrieval", "Screening.Stage", "PublicText", "NameStatistics", "Pages", "Screening",
-        "Identity", "Assessment", "Scoring", "Codes", "Cases", "Explanation", "CaseState", "Ports",
+        "Identity", "Assessment", "Scoring", "Codes", "Cases", "Explanation", "CaseState",
     ];
 
     private const string IdentifierCharacters = @"\w\p{Nl}\p{Cf}";

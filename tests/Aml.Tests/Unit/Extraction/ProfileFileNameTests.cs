@@ -1,3 +1,4 @@
+using Aml.Core.Cases;
 using Aml.Core.Retrieval;
 using Aml.Services;
 
@@ -24,6 +25,41 @@ public class ProfileFileNameTests
         var parsed = ProfileFileNames.Parse(name);
         Assert.Equal((profileId, newsNumber), (parsed?.ProfileId, parsed?.NewsNumber));
     }
+
+    // A Case file name's last segment is read the same on every operating system: / and \ both separate.
+    [Theory]
+    [InlineData("名單資料_1.txt", "名單資料_1.txt")]
+    [InlineData("export/名單資料_1.txt", "名單資料_1.txt")]
+    [InlineData(@"export\名單資料_1.txt", "名單資料_1.txt")]
+    [InlineData(@"a/b\c/名單資料_1.txt", "名單資料_1.txt")]
+    [InlineData(@"a\b/名單資料_1.txt", "名單資料_1.txt")]
+    [InlineData("export/", "")]
+    [InlineData(@"export\", "")]
+    [InlineData("", "")]
+    public void A_case_file_names_last_segment_follows_the_last_slash_or_backslash(string name, string expected) =>
+        Assert.Equal(expected, ProfileFileNames.LastSegment(name));
+
+    // Each reader of a Case file name reads a name in a folder as it did with Path.GetFileName on Windows.
+    [Theory]
+    [InlineData(@"in\名單搜尋.json")]
+    [InlineData("in/名單搜尋.json")]
+    public void The_list_search_file_is_found_in_a_folder(string name) => Assert.True(ListSearch.IsFile(name));
+
+    [Theory]
+    [InlineData(@"in\網頁網址.json")]
+    [InlineData("in/網頁網址.json")]
+    public void The_requested_pages_file_is_found_in_a_folder(string name) => Assert.True(RequestedPages.IsFile(name));
+
+    [Theory]
+    [InlineData(@"in\搜尋網頁_ab.json")]
+    [InlineData("in/搜尋網頁_ab.json")]
+    public void A_found_page_in_a_folder_is_a_page_file_and_names_its_received_file(string name) =>
+        Assert.Equal((true, true, "網頁_ab.json"), (PageSnapshots.IsFile(name), PageSnapshots.IsFound(name), PageSnapshots.ReceivedFileName(name)));
+
+    [Theory]
+    [InlineData(@"in\名單資料_7.txt")]
+    [InlineData("in/名單資料_7.txt")]
+    public void A_profile_file_in_a_folder_reads_its_id(string name) => Assert.Equal("7", ProfileFileNames.Parse(name)?.ProfileId);
 
     [Theory]
     [InlineData("名單資料_１２３.txt", "123")]

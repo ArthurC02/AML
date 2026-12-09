@@ -113,7 +113,7 @@ foreach (var sample in cases)
             }
 
             // Both arms give the rules and classifier the actual Profile names.
-            var condition = SourceConditions.Determine(profile, false, item.Text, stageReaders: [classifier!, new Replay(answer.Stage)])
+            var condition = SourceConditions.Determine(profile, false, item.Text, DateOnly.FromDateTime(DateTime.UtcNow), stageReaders: [classifier!, new Replay(answer.Stage)])
                 .Single(result => result.Type == ListType.AdverseMedia);
             var readers = condition.StageReaders!;
             if (readers.Count != 3 || readers.Any(reader => reader.Stage == null))

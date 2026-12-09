@@ -147,10 +147,10 @@ public static class PageSnapshots
 
     /// <summary>The received page's file name of the same page as a found page's file (<see cref="IsFound"/>): where a Case holds
     /// both, the page is read once, as received.</summary>
-    public static string ReceivedFileName(string foundName) => Prefix + Path.GetFileName(foundName)[FoundPrefix.Length..];
+    public static string ReceivedFileName(string foundName) => Prefix + ProfileFileNames.LastSegment(foundName)[FoundPrefix.Length..];
 
     private static bool IsFile(string name, string prefix) =>
-        Path.GetFileName(name) is var n && n.StartsWith(prefix, StringComparison.Ordinal) && n.EndsWith(Extension, StringComparison.OrdinalIgnoreCase);
+        ProfileFileNames.LastSegment(name) is var n && n.StartsWith(prefix, StringComparison.Ordinal) && n.EndsWith(Extension, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The page as read, without the job that fetched it (its ids mean something only on the host that ran it), so
     /// the same reading pins the same file whichever host read it.</summary>

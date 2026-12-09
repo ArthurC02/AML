@@ -1,4 +1,4 @@
-using Aml.Core.Ports;
+using Aml.Services.Ports;
 using Dapper;
 
 namespace Aml.Infra.Persistence.Repositories;

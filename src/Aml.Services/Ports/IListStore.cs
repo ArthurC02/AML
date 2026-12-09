@@ -1,4 +1,4 @@
-namespace Aml.Core.Ports;
+namespace Aml.Services.Ports;
 
 /// <summary>One captured version of a Profile's source text. Earlier versions are kept, never overwritten.</summary>
 public sealed record ListProfileRecord(string ProfileId, int Version, string ContentHash, string SourceText, DateTimeOffset CapturedAt);

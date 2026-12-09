@@ -180,8 +180,8 @@ public static class CaseAnalyzer
         var (isRca, flags) = (IsRca(rows), Flags(rows));
         var reading = stageReadings.Made?.GetValueOrDefault(profileId);
         var conditions = stageReadings.Made is null
-            ? SourceConditions.DetermineWithNews(profile, isRca, [.. news.Select(n => n.Text)], flags, today, stageReadings.StageReaders)
-            : SourceConditions.DetermineFromReading(profile, isRca, news.Count == 0 ? null : reading, flags, today);
+            ? SourceConditions.DetermineWithNews(profile, isRca, [.. news.Select(n => n.Text)], today, flags, stageReadings.StageReaders)
+            : SourceConditions.DetermineFromReading(profile, isRca, news.Count == 0 ? null : reading, today, flags);
         // A reading is used only by an ADVERSE_MEDIA condition: required there, and only there.
         if (stageReadings.Made is not null && news.Count > 0 && reading is null && conditions.Any(c => c.Type == ListType.AdverseMedia))
             throw new ArgumentException($"A stage reading is needed for the attached news of {profile.ProfileKey}, which has an ADVERSE_MEDIA condition.", nameof(stageReadings));

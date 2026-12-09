@@ -1,4 +1,4 @@
-namespace Aml.Core.Ports;
+namespace Aml.Services.Ports;
 
 public enum JobStatus { Pending, Running, Succeeded, DeadLetter }
 

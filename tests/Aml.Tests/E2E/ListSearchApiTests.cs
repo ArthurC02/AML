@@ -162,7 +162,7 @@ public sealed class ListSearchApiTests(ApiHost api) : IClassFixture<ApiHost>
         var logs = new ErrorLogs();
         // The server runs each request in this test's flow, so FlowMeasurements hears this test's answers only.
         await using var changing = api.WithWebHostBuilder(b => b
-            .ConfigureTestServices(s => s.AddSingleton<ILoggerProvider>(logs).AddSingleton<Core.Ports.IListStore>(sp =>
+            .ConfigureTestServices(s => s.AddSingleton<ILoggerProvider>(logs).AddSingleton<Services.Ports.IListStore>(sp =>
                 new AlwaysChangingStore(ActivatorUtilities.CreateInstance<Infra.Persistence.Repositories.ListStore>(sp)))
                 .Configure<Microsoft.AspNetCore.TestHost.TestServerOptions>(o => o.PreserveExecutionContext = true)));
         using var http = changing.CreateClient();
@@ -193,18 +193,18 @@ public sealed class ListSearchApiTests(ApiHost api) : IClassFixture<ApiHost>
     }
 
     /// <summary>The real list store whose version moves on every read, as during a long import.</summary>
-    private sealed class AlwaysChangingStore(Core.Ports.IListStore inner) : Core.Ports.IListStore
+    private sealed class AlwaysChangingStore(Services.Ports.IListStore inner) : Services.Ports.IListStore
     {
         private long _version;
 
-        public Task<(Core.Ports.ListProfileRecord Current, bool Changed)> CaptureAsync(string profileId, string contentHash, string sourceText,
+        public Task<(Services.Ports.ListProfileRecord Current, bool Changed)> CaptureAsync(string profileId, string contentHash, string sourceText,
             DateTimeOffset now, CancellationToken ct) => inner.CaptureAsync(profileId, contentHash, sourceText, now, ct);
 
-        public Task<IReadOnlyList<Core.Ports.ListProfileRecord>> LatestAsync(CancellationToken ct) => inner.LatestAsync(ct);
+        public Task<IReadOnlyList<Services.Ports.ListProfileRecord>> LatestAsync(CancellationToken ct) => inner.LatestAsync(ct);
 
-        public Task<IReadOnlyList<Core.Ports.ListProfileRecord>> HistoryAsync(string profileId, CancellationToken ct) => inner.HistoryAsync(profileId, ct);
+        public Task<IReadOnlyList<Services.Ports.ListProfileRecord>> HistoryAsync(string profileId, CancellationToken ct) => inner.HistoryAsync(profileId, ct);
 
-        public Task<IReadOnlyList<Core.Ports.ListContentVersion>> ContentVersionsAsync(IReadOnlyCollection<string> profileIds, CancellationToken ct) =>
+        public Task<IReadOnlyList<Services.Ports.ListContentVersion>> ContentVersionsAsync(IReadOnlyCollection<string> profileIds, CancellationToken ct) =>
             inner.ContentVersionsAsync(profileIds, ct);
 
         public Task<long> VersionAsync(CancellationToken ct) => Task.FromResult(Interlocked.Increment(ref _version));

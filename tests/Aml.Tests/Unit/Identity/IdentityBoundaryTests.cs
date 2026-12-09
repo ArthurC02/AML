@@ -223,6 +223,34 @@ public class IdentityBoundaryTests
             StatedAgeCheck.Check(Subject(D(1980)), Profile(), news with { PublishedOn = null })?.Note);
     }
 
+    // A supplied reading's count of unreadable ages of zero or less gives no UNPARSEABLE:statedAge, never an exception: the
+    // stated-age check gives no evidence (no age read) and Decide the REVIEW of a pair named alike with no birth date or document.
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    public void A_count_of_unreadable_ages_of_zero_or_less_gives_no_finding(int invalidAges)
+    {
+        var stated = new NewsStated([], true, [], invalidAges, [], [], null);
+        var news = new NewsItem("1", "DOC1", "標題", "某報", D(2026, 3, 1), "張文華涉嫌詐欺。");
+        var findings = new List<string>();
+        Assert.Null(StatedAgeCheck.Check(Subject(), [news], [stated], findings));
+        Assert.Empty(findings);
+
+        var r = IdentityDecisionPolicy.Decide(Subject() with { DateOfBirth = null }, Profile(), [news], [stated]);
+        Assert.Equal(IdentityDecision.Review, r.Decision);
+        Assert.DoesNotContain($"{Findings.Unparseable}:statedAge", r.Findings ?? []);
+    }
+
+    // An age reaching before year 1 is a misreading, never a conflict (StatedAgeCheck): 44 at a report of the year 45 allows
+    // a birth in the year 0, so it is compatible, however far the customer's DOB (the year 10).
+    [Fact]
+    public void An_age_reaching_before_year_1_is_never_a_conflict()
+    {
+        var news = new NewsItem("1", "DOC1", "標題", "某報", D(45, 3, 1), "張文華（44歲）涉嫌詐欺。");
+        var age = StatedAgeCheck.Check(Subject(D(10, 1, 1)), Profile(), news);
+        Assert.Equal((ReasonCodes.AgeCompatibleAtReport, Direction.Neutral), (age?.Detail, age?.Direction));
+    }
+
     // A customer born in the report's own year (2026, year only) is 0 at the report date: the note still gives that range
     // (identity-adjudication.md#age-stated-in-a-source). No item states no age.
     [Fact]

@@ -83,31 +83,42 @@ public sealed class OllamaPageJudge(HttpClient http, string model, Action<string
     internal static PageJudgeAnswer? Parse(string reply)
     {
         var content = OllamaStageReader.ReadMessageContent(reply);
+        using var inner = Json(content);
+        if (inner is null) return null;
+        var root = inner.RootElement;
+        if (root.ValueKind != JsonValueKind.Object
+            || !root.TryGetProperty("category", out var c) || c.ValueKind != JsonValueKind.String || !Categories.TryGetValue(c.GetString()!, out var category)
+            || !root.TryGetProperty("organised", out var o) || o.ValueKind is not (JsonValueKind.True or JsonValueKind.False)
+            || !root.TryGetProperty("parties", out var list) || list.ValueKind != JsonValueKind.Array)
+            return null;
+        var parties = new List<PageParty>();
+        foreach (var p in list.EnumerateArray())
+        {
+            if (Party(p) is not { } party) return null;
+            parties.Add(party);
+        }
+        return new(category, o.GetBoolean(), parties);
+    }
+
+    // The model's content as JSON; none when it is not JSON (no answer).
+    private static JsonDocument? Json(string content)
+    {
         try
         {
-            using var inner = JsonDocument.Parse(content);
-            var root = inner.RootElement;
-            if (root.ValueKind != JsonValueKind.Object
-                || !root.TryGetProperty("category", out var c) || c.ValueKind != JsonValueKind.String || !Categories.TryGetValue(c.GetString()!, out var category)
-                || !root.TryGetProperty("organised", out var o) || o.ValueKind is not (JsonValueKind.True or JsonValueKind.False)
-                || !root.TryGetProperty("parties", out var list) || list.ValueKind != JsonValueKind.Array)
-                return null;
-            var parties = new List<PageParty>();
-            foreach (var p in list.EnumerateArray())
-            {
-                if (p.ValueKind != JsonValueKind.Object
-                    || !p.TryGetProperty("name", out var name) || name.ValueKind != JsonValueKind.String
-                    || !p.TryGetProperty("kind", out var k) || k.ValueKind != JsonValueKind.String || !Kinds.TryGetValue(k.GetString()!, out var kind))
-                    return null;
-                parties.Add(new(name.GetString()!, kind));
-            }
-            return new(category, o.GetBoolean(), parties);
+            return JsonDocument.Parse(content);
         }
         catch (JsonException)
         {
             return null;
         }
     }
+
+    // A party as the model names it: an object of a name and one of the kinds; none in any other form.
+    private static PageParty? Party(JsonElement p) =>
+        p.ValueKind != JsonValueKind.Object
+        || !p.TryGetProperty("name", out var name) || name.ValueKind != JsonValueKind.String
+        || !p.TryGetProperty("kind", out var k) || k.ValueKind != JsonValueKind.String || !Kinds.TryGetValue(k.GetString()!, out var kind)
+            ? null : new(name.GetString()!, kind);
 
     // The names as the Case's JSON writes them (SNAKE_CASE_UPPER), in the enum's order (the schema lists NONE last).
     private static Dictionary<string, T> Names<T>() where T : struct, Enum =>

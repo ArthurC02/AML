@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 using Aml.Core.Cases;
-using Aml.Core.Ports;
+using Aml.Services.Ports;
 using Aml.Core.Screening;
 using Aml.Hosting;
 using Aml.Platform;

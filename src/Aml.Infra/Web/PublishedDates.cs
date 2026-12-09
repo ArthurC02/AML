@@ -98,14 +98,28 @@ public static partial class PublishedDates
         {
             var line = CjkText.HalfWidth(Cut(lines[i], MaxLine));
             if (PublishedLabel().IsMatch(line) && UpdateLabel().IsMatch(line)) return null;
-            // A label line is short: one cut from a longer paragraph is not one, as it could end on a date of the sentence.
-            var labelled = lines[i].Length > MaxLine ? Match.Empty : update ? UpdateLine().Match(line) : LabelledLine().Match(line);
-            var bare = i < FirstLines && !update ? new[] { DateLine().Match(line), Dateline().Match(line) } : [];
-            foreach (var m in bare.Append(labelled).Where(m => m.Success))
-                if (Parse(m) is { } d) found.Add(d);
-                else return null;
+            if (!AddLineDates(LineMatches(lines[i], line, i, update), found)) return null;
         }
         return found;
+    }
+
+    // The dates line i of the first lines may state, as matched: a date line or dateline among the first three (not for update
+    // dates), and a label ending the line. A label line is short: one cut from a longer paragraph is not one, as it could end on
+    // a date of the sentence.
+    private static IEnumerable<Match> LineMatches(string written, string line, int i, bool update)
+    {
+        var labelled = written.Length > MaxLine ? Match.Empty : update ? UpdateLine().Match(line) : LabelledLine().Match(line);
+        var bare = i < FirstLines && !update ? new[] { DateLine().Match(line), Dateline().Match(line) } : [];
+        return bare.Append(labelled).Where(m => m.Success);
+    }
+
+    // Each date matched added in order, up to the first that is not a valid day: false then.
+    private static bool AddLineDates(IEnumerable<Match> matches, List<PartialDate> found)
+    {
+        foreach (var m in matches)
+            if (Parse(m) is { } d) found.Add(d);
+            else return false;
+        return true;
     }
 
     /// <summary>
@@ -130,20 +144,33 @@ public static partial class PublishedDates
                 && p.Closest("a,li,aside,nav,footer,script,style,template,noscript") is null && !InBoilerplate(p) && !InCard(p, cards))
             .Take(MaxLabels).ToList();
         foreach (var t in labels)
-            for (var (e, up) = (t.ParentElement, 0); e is not null && up < LabelLevels; (e, up) = (e.ParentElement, up + 1))
-            {
-                if (ShortText(e) is not { } s) break;
-                var text = CjkText.HalfWidth(s);
-                if (PublishedLabel().IsMatch(text) && UpdateLabel().IsMatch(text)) return null;
-                var m = line.Match(text);
-                if (m.Success && m.Index == 0)
-                {
-                    if (Parse(m) is not { } d) return null;
-                    found.Add(d);
-                    break;
-                }
-            }
+        {
+            var stated = LabelDate.Of(t, line);
+            if (stated.Unreadable) return null;
+            if (stated.Date is { } d) found.Add(d);
+        }
         return found;
+    }
+
+    /// <summary>What one label states: the date in the shortest element holding the label and its date (the label's text
+    /// node's parent, or that one's parent or grandparent), none, or unreadable (a date matched that is not a valid day, or
+    /// an element holding both a publication and an update label).</summary>
+    private readonly record struct LabelDate(PartialDate? Date, bool Unreadable)
+    {
+        private static readonly LabelDate None = new(null, false);
+
+        public static LabelDate Of(IText label, Regex line)
+        {
+            for (var (e, up) = (label.ParentElement, 0); e is not null && up < LabelLevels; (e, up) = (e.ParentElement, up + 1))
+            {
+                if (ShortText(e) is not { } s) return None;
+                var text = CjkText.HalfWidth(s);
+                if (PublishedLabel().IsMatch(text) && UpdateLabel().IsMatch(text)) return new(null, true);
+                var m = line.Match(text);
+                if (m.Success && m.Index == 0) return Parse(m) is { } d ? new(d, false) : new(null, true);
+            }
+            return None;
+        }
     }
 
     private const int PlainHeading = 1, LinkHeading = 2;
@@ -154,16 +181,19 @@ public static partial class PublishedDates
     {
         var holders = new Dictionary<IElement, int>();
         foreach (var h in body.QuerySelectorAll("h1,h2,h3,h4,h5,h6"))
-        {
-            var kind = h.Closest("a[href]") is not null || h.QuerySelector("a[href]") is not null ? LinkHeading : PlainHeading;
-            for (var at = h.ParentElement; at is not null; at = at.ParentElement)
-            {
-                var known = holders.GetValueOrDefault(at);
-                if ((known & kind) != 0) break;
-                holders[at] = known | kind;
-            }
-        }
+            MarkHolders(holders, h.ParentElement, h.Closest("a[href]") is not null || h.QuerySelector("a[href]") is not null ? LinkHeading : PlainHeading);
         return holders;
+    }
+
+    // A heading's kind marked on the element and every ancestor, up to the first already marked with it.
+    private static void MarkHolders(Dictionary<IElement, int> holders, IElement? from, int kind)
+    {
+        for (var at = from; at is not null; at = at.ParentElement)
+        {
+            var known = holders.GetValueOrDefault(at);
+            if ((known & kind) != 0) break;
+            holders[at] = known | kind;
+        }
     }
 
     // A label whose nearest block holding a heading holds only link headings is on another article's card (最新消息,

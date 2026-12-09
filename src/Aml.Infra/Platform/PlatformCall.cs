@@ -110,13 +110,7 @@ internal static class PlatformCall
     public static string? Absent(JsonElement element, Type type, string path = "$")
     {
         if (element.ValueKind == JsonValueKind.Array)
-        {
-            if (type == typeof(string) || ElementType(type) is not { } itemType) return null;
-            var i = 0;
-            foreach (var item in element.EnumerateArray())
-                if (Absent(item, itemType, $"{path}[{i++.ToString(CultureInfo.InvariantCulture)}]") is { } at) return at;
-            return null;
-        }
+            return type == typeof(string) || ElementType(type) is not { } itemType ? null : AbsentInItems(element, itemType, path);
         if (element.ValueKind != JsonValueKind.Object) return null;
         var info = Wire.GetTypeInfo(Nullable.GetUnderlyingType(type) ?? type);
         if (info.Kind != System.Text.Json.Serialization.Metadata.JsonTypeInfoKind.Object) return null;
@@ -125,16 +119,27 @@ internal static class PlatformCall
         var nullability = new System.Reflection.NullabilityInfoContext();
         // Only what is read: a property set by its constructor or a setter, not one computed from them (a date's precision).
         foreach (var property in info.Properties.Where(p => p.AssociatedParameter is not null || p.Set is not null))
-        {
-            if (!element.TryGetProperty(property.Name, out var value) || value.ValueKind == JsonValueKind.Null)
-            {
-                if (property.AttributeProvider is System.Reflection.PropertyInfo p && nullability.Create(p).ReadState == System.Reflection.NullabilityState.NotNull)
-                    return $"{path}.{property.Name}";
-                continue;
-            }
-            if (Absent(value, property.PropertyType, $"{path}.{property.Name}") is { } at) return at;
-        }
+            if (Absent(element, property, nullability, path) is { } at) return at;
         return null;
+    }
+
+    // The first item of a list, each read as itemType, that lacks a mandatory value.
+    private static string? AbsentInItems(JsonElement list, Type itemType, string path)
+    {
+        var i = 0;
+        foreach (var item in list.EnumerateArray())
+            if (Absent(item, itemType, $"{path}[{i++.ToString(CultureInfo.InvariantCulture)}]") is { } at) return at;
+        return null;
+    }
+
+    // One property of an object: absent or null where its type is not nullable, else whatever its value lacks.
+    private static string? Absent(JsonElement element, System.Text.Json.Serialization.Metadata.JsonPropertyInfo property,
+        System.Reflection.NullabilityInfoContext nullability, string path)
+    {
+        if (element.TryGetProperty(property.Name, out var value) && value.ValueKind != JsonValueKind.Null)
+            return Absent(value, property.PropertyType, $"{path}.{property.Name}");
+        return property.AttributeProvider is System.Reflection.PropertyInfo p && nullability.Create(p).ReadState == System.Reflection.NullabilityState.NotNull
+            ? $"{path}.{property.Name}" : null;
     }
 
     private static Type? ElementType(Type type) =>
@@ -152,23 +157,35 @@ internal static class PlatformCall
             case null or string or Enum:
                 return null;
             case System.Collections.IDictionary map:
-                foreach (System.Collections.DictionaryEntry entry in map)
-                    if ((entry.Value is null ? $"{path}[{entry.Key}]" : Invalid(entry.Value, $"{path}[{entry.Key}]")) is { } at) return at;
-                return null;
+                return InvalidEntry(map, path);
             case System.Collections.IEnumerable items:
-                var i = 0;
-                foreach (var item in items)
-                {
-                    var itemPath = $"{path}[{i++.ToString(CultureInfo.InvariantCulture)}]";
-                    if ((item is null ? itemPath : Invalid(item, itemPath)) is { } at) return at;
-                }
-                return null;
+                return InvalidItem(items, path);
         }
         // Only the properties the wire carries, by their wire names; a type read by a converter of its own (a date) has none.
         var info = Wire.GetTypeInfo(value.GetType());
         if (info.Kind != System.Text.Json.Serialization.Metadata.JsonTypeInfoKind.Object) return null;
         foreach (var property in info.Properties)
             if (property.Get is { } get && Invalid(get(value), $"{path}.{property.Name}") is { } at) return at;
+        return null;
+    }
+
+    // The first entry of a map that is null or holds a null entry of its own, by its key.
+    private static string? InvalidEntry(System.Collections.IDictionary map, string path)
+    {
+        foreach (System.Collections.DictionaryEntry entry in map)
+            if ((entry.Value is null ? $"{path}[{entry.Key}]" : Invalid(entry.Value, $"{path}[{entry.Key}]")) is { } at) return at;
+        return null;
+    }
+
+    // The first item of a list that is null or holds a null entry of its own, by its index.
+    private static string? InvalidItem(System.Collections.IEnumerable items, string path)
+    {
+        var i = 0;
+        foreach (var item in items)
+        {
+            var itemPath = $"{path}[{i++.ToString(CultureInfo.InvariantCulture)}]";
+            if ((item is null ? itemPath : Invalid(item, itemPath)) is { } at) return at;
+        }
         return null;
     }
 
@@ -228,16 +245,20 @@ internal static class PlatformCall
     public static string? ModelUnfaithful(NewsModelReadout? model, string text, string path)
     {
         foreach (var (entity, e) in (model?.Entities ?? []).Select((x, i) => (x, i)))
+            if (EntityUnfaithful(entity, text, $"{path}.entities[{N(e)}]") is { } wrong) return wrong;
+        return null;
+    }
+
+    // The path of the first value of one entity of the readout that it cannot have read from the text; null when none.
+    private static string? EntityUnfaithful(NewsModelEntity entity, string text, string at)
+    {
+        if (!Written(entity.Name, text) && !entity.OtherForms.Any(f => Written(f, text) && CjkText.MaskedForm(f) == entity.Name)) return $"{at}.name";
+        if (entity.OtherForms.Select((f, k) => (f, k)).FirstOrDefault(x => !Written(x.f, text)) is { f: not null } form) return $"{at}.otherForms[{N(form.k)}]";
+        if (entity.Mentions < 1) return $"{at}.mentions";
+        foreach (var (v, k) in entity.Events.Select((x, k) => (x, k)))
         {
-            var at = $"{path}.entities[{N(e)}]";
-            if (!Written(entity.Name, text) && !entity.OtherForms.Any(f => Written(f, text) && CjkText.MaskedForm(f) == entity.Name)) return $"{at}.name";
-            if (entity.OtherForms.Select((f, k) => (f, k)).FirstOrDefault(x => !Written(x.f, text)) is { f: not null } form) return $"{at}.otherForms[{N(form.k)}]";
-            if (entity.Mentions < 1) return $"{at}.mentions";
-            foreach (var (v, k) in entity.Events.Select((x, k) => (x, k)))
-            {
-                if (!InText(v.Quote, text)) return $"{at}.events[{N(k)}].quote";
-                if (v.Probability is < 0 or > 1 || double.IsNaN(v.Probability)) return $"{at}.events[{N(k)}].probability";
-            }
+            if (!InText(v.Quote, text)) return $"{at}.events[{N(k)}].quote";
+            if (v.Probability is < 0 or > 1 || double.IsNaN(v.Probability)) return $"{at}.events[{N(k)}].probability";
         }
         return null;
     }

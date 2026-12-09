@@ -132,23 +132,7 @@ public sealed partial class OnnxStageClassifier : IStageReader, IDisposable
         var pieces = units.Select(u => Render(text, u, marks)).ToList();
         var lengths = pieces.Select(p => tokens(p) + 1).ToList();
         var chosen = Enumerable.Range(0, units.Count).ToList();
-        if (lengths.Sum() > budget)
-        {
-            chosen = [0];
-            var used = lengths[0];
-            for (var i = 1; i < units.Count; i++)
-            {
-                if (used + lengths[i] > 0.6 * budget) break;
-                chosen.Add(i); used += lengths[i];
-            }
-            var tail = new List<int>();
-            for (var i = units.Count - 1; i > chosen[^1]; i--)
-            {
-                if (used + lengths[i] > budget) break;
-                tail.Insert(0, i); used += lengths[i];
-            }
-            chosen.AddRange(tail);
-        }
+        if (lengths.Sum() > budget) chosen = WithinBudget(lengths, budget);
         var evidence = new StringBuilder();
         int? previous = null;
         foreach (var i in chosen)
@@ -159,6 +143,27 @@ public sealed partial class OnnxStageClassifier : IStageReader, IDisposable
             previous = i;
         }
         return evidence.ToString();
+    }
+
+    // The pieces kept, by index, of pieces over the token budget (lengths: each piece's tokens): the head, the pieces in order
+    // up to 60 % of it, then the last pieces that fit the rest.
+    internal static List<int> WithinBudget(List<int> lengths, int budget)
+    {
+        List<int> chosen = [0];
+        var used = lengths[0];
+        for (var i = 1; i < lengths.Count; i++)
+        {
+            if (used + lengths[i] > 0.6 * budget) break;
+            chosen.Add(i); used += lengths[i];
+        }
+        var tail = new List<int>();
+        for (var i = lengths.Count - 1; i > chosen[^1]; i--)
+        {
+            if (used + lengths[i] > budget) break;
+            tail.Insert(0, i); used += lengths[i];
+        }
+        chosen.AddRange(tail);
+        return chosen;
     }
 
     /// <summary>The run-time stand-in for "a form of an annotated person": a Profile form, or an accused's name (被告王大同).</summary>

@@ -1,6 +1,6 @@
 using System.Net;
 using Aml.Core.Cases;
-using Aml.Core.Ports;
+using Aml.Services.Ports;
 using Aml.Core.Screening.Stage;
 using Aml.Core.Shared;
 using Aml.Core.Subjects;
@@ -44,7 +44,7 @@ public sealed class SecondLookCaseTests : ServiceTestBase
             return Task.FromResult<SecondLookReply?>(q.Verify ? new SecondLookReply.Verification(verifies ? "yes" : "other_person", "happened", Indicts)
                 : new SecondLookReply.Fact(seen.Count == 1 ? "yes" : "no", Indicts));
         }, firstSeconds: 30);
-        var service = new CaseService(_cases, clock, TestDates.Taipei, stageReaders: [classifier, llm]);
+        var service = new CaseService(_cases, clock, TestDates.Taipei, "test", stageReaders: [classifier, llm]);
         var input = Input(Indicts);
         var c = await service.CreateAsync("follow-up", "analyze", input, ct);
         var revision = (await service.GetAnalysisAsync(c.CaseId, 1, ct))!;
@@ -97,7 +97,7 @@ public sealed class SecondLookCaseTests : ServiceTestBase
         var clock = new ManualTimeProvider(T0);
         var failures = new List<Exception>();
         var (llm, classifier) = Readers(clock, _ => Convicted, transport.ReadAsync, failure: failures.Add);
-        var service = new CaseService(_cases, clock, TestDates.Taipei, stageReaders: [classifier, llm]);
+        var service = new CaseService(_cases, clock, TestDates.Taipei, "test", stageReaders: [classifier, llm]);
         var c = await service.CreateAsync("bad-reply", "analyze", Input(Indicts), ct);
         var condition = Assert.Single(Assert.Single((await service.GetAnalysisAsync(c.CaseId, 1, ct))!.Result.Hits).Conditions);
 
@@ -195,7 +195,7 @@ public sealed class SecondLookCaseTests : ServiceTestBase
                 : new SecondLookReply.Fact("yes", q.Passage));
         });
 
-        var service = new CaseService(_cases, clock, TestDates.Taipei, stageReaders: [classifier, llm]);
+        var service = new CaseService(_cases, clock, TestDates.Taipei, "test", stageReaders: [classifier, llm]);
         var c = await service.CreateAsync(scenario, "analyze", Input(first, ItemTwo), ct);
         var condition = Assert.Single(Assert.Single((await service.GetAnalysisAsync(c.CaseId, 1, ct))!.Result.Hits).Conditions);
         Assert.Equal((stage, basis), (condition.LegalStage, condition.LegalStageBasis));
@@ -224,7 +224,7 @@ public sealed class SecondLookCaseTests : ServiceTestBase
             return Task.FromResult<SecondLookReply?>(null);
         }, firstSeconds: 45, failure: e => failures.Add(e.GetType()),
             embedding: new SecondLookTests.Embedding(_ => { embedded++; return 1f; }));
-        var cases = new CaseService(_cases, clock, TestDates.Taipei, stageReaders: [classifier, llm]);
+        var cases = new CaseService(_cases, clock, TestDates.Taipei, "test", stageReaders: [classifier, llm]);
         var batch = new BatchService(_jobs, cases, _ => Input(ItemOne, ItemTwo), new BatchOptions(), clock);
         var queued = await batch.SubmitAsync([new BatchItemRequest("budget", "analyze", new Dictionary<string, string>())], ct);
 
@@ -251,7 +251,7 @@ public sealed class SecondLookCaseTests : ServiceTestBase
             token.ThrowIfCancellationRequested();
             return null;
         });
-        var cases = new CaseService(_cases, clock, TestDates.Taipei, stageReaders: [classifier, llm]);
+        var cases = new CaseService(_cases, clock, TestDates.Taipei, "test", stageReaders: [classifier, llm]);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cases.CreateAsync("cancel", "analyze", Input(ItemOne, ItemTwo), cts.Token, caseId: "cancel"));
         Assert.Equal(1, calls);
         Assert.Equal(0, (await cases.GetAsync("cancel", TestContext.Current.CancellationToken))!.CurrentRevision);

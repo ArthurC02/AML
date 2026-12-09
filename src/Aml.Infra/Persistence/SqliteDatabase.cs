@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 using Aml.Core.Cases;
-using Aml.Core.Ports;
+using Aml.Services.Ports;
 using Dapper;
 using DbUp;
 using Microsoft.Data.Sqlite;
@@ -75,6 +75,36 @@ public sealed class SqliteDatabase
         public bool Durable { get; } = durable;
 
         public TaskCompletionSource Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        /// <summary>Runs the write as its own savepoint of <paramref name="tx"/>: undone alone if it throws, and its exception
+        /// returned for its caller (null when it ran). Where SQLite already rolled the whole transaction back, the undoing
+        /// fails and the write's exception is thrown instead: the batch fails with the cause.</summary>
+        public async Task<Exception?> RunAsync(SqliteConnection c, SqliteTransaction tx)
+        {
+            Exception? failure = null;
+            tx.Save(WriteSavepoint);
+            try
+            {
+                await Write(c, tx).ConfigureAwait(false);
+            }
+#pragma warning disable CA1031 // the exception belongs to that write's caller, not to the batch
+            catch (Exception e)
+#pragma warning restore CA1031
+            {
+                failure = e;
+                try
+                {
+                    tx.Rollback(WriteSavepoint);
+                }
+                catch (SqliteException)
+                {
+                    // SQLite already rolled the whole transaction back (a full disk, an I/O error): the batch fails with the cause.
+                    System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(e);
+                }
+            }
+            tx.Release(WriteSavepoint);
+            return failure;
+        }
     }
 
     private async Task CommitPendingAsync()
@@ -88,30 +118,7 @@ public sealed class SqliteDatabase
             // Set on every batch: a pooled connection keeps the value of its last batch.
             await c.ExecuteAsync(Sql[batch.Any(w => w.Durable) ? "System.SyncFull" : "System.SyncNormal"]).ConfigureAwait(false);
             await using var tx = (SqliteTransaction)await c.BeginTransactionAsync(CancellationToken.None).ConfigureAwait(false);
-            for (var i = 0; i < batch.Count; i++)
-            {
-                tx.Save(WriteSavepoint);
-                try
-                {
-                    await batch[i].Write(c, tx).ConfigureAwait(false);
-                }
-#pragma warning disable CA1031 // the exception belongs to that write's caller, not to the batch
-                catch (Exception e)
-#pragma warning restore CA1031
-                {
-                    failures[i] = e;
-                    try
-                    {
-                        tx.Rollback(WriteSavepoint);
-                    }
-                    catch (SqliteException)
-                    {
-                        // SQLite already rolled the whole transaction back (a full disk, an I/O error): the batch fails with the cause.
-                        System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(e);
-                    }
-                }
-                tx.Release(WriteSavepoint);
-            }
+            for (var i = 0; i < batch.Count; i++) failures[i] = await batch[i].RunAsync(c, tx).ConfigureAwait(false);
             await tx.CommitAsync(CancellationToken.None).ConfigureAwait(false);
         }
 #pragma warning disable CA1031 // nothing of the batch was stored: every write fails with the cause

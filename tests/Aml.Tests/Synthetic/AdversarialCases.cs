@@ -50,7 +50,7 @@ public sealed partial class SyntheticCaseGenerator
         new("C_NUMBER_NO_COUNTRY", true, 10, true, "the customer: same passport number, no issuing country on either side; birth date agrees"),
     ];
 
-    private static string WithCheckDigit(string id) => id[..9] + DocumentNumbers.TaiwanNationalIdCheckDigit(id);
+    private static string WithCheckDigit(string id) => id[..9] + TaiwanNationalId.CheckDigit(id);
 
     /// <summary>The adversarial Cases, kind by kind in <see cref="AdversarialKinds"/> order, one candidate each.</summary>
     public static IReadOnlyList<SyntheticCase> Adversarial()

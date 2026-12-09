@@ -93,15 +93,22 @@ internal static class StageReadAhead
                 Classifier = classifier.Read(item.Text, group.Names)?.Stage,
                 LanguageModel = languageModel.Read(item.Text, group.Names)?.Stage,
             }).ToArray();
-            var plan = SecondLook.Plan(voted, group.Names);
-            var answers = new StageReaderResult?[plan.Count];
-            for (var i = 0; i < plan.Count; i++)
-                if (plan[i] is { } request)
-                    answers[i] = await revisit(request, ct).ConfigureAwait(false);
+            var answers = await AnswersAsync(SecondLook.Plan(voted, group.Names), revisit, ct).ConfigureAwait(false);
             completed.Enqueue(new(voted, group.Names, answers));
         }
         ct.ThrowIfCancellationRequested();
         return completed;
+    }
+
+    // The second look's answer for each item its plan asks about, in order; none for the others.
+    private static async Task<StageReaderResult?[]> AnswersAsync(IReadOnlyList<SecondLookRequest?> plan,
+        Func<SecondLookRequest, CancellationToken, Task<StageReaderResult>> revisit, CancellationToken ct)
+    {
+        var answers = new StageReaderResult?[plan.Count];
+        for (var i = 0; i < plan.Count; i++)
+            if (plan[i] is { } request)
+                answers[i] = await revisit(request, ct).ConfigureAwait(false);
+        return answers;
     }
 
     // The first pass's reader: notes each question and gives no answer.

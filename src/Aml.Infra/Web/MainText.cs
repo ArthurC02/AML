@@ -34,7 +34,18 @@ public static partial class MainText
 
     public static PageText FromHtml(string html) => From(HtmlExport.Parse((parser, ct) => parser.ParseDocumentAsync(html, ct)));
 
-    private sealed record Counts(int Visible, int Links, int Commas);
+    private sealed record Counts(int Visible, int Links, int Commas)
+    {
+        // An element's counts: its own text's and its child elements' counted before it; all of its text is link text in a link.
+        public static Counts Of(IElement e, Dictionary<IElement, Counts> counts)
+        {
+            int visible = 0, links = 0, commas = 0;
+            foreach (var child in e.ChildNodes)
+                if (child is IText t) { visible += MainText.Visible(t.Data); commas += MainText.Commas(t.Data); }
+                else if (child is IElement c && counts.TryGetValue(c, out var cc)) { visible += cc.Visible; links += cc.Links; commas += cc.Commas; }
+            return new Counts(visible, e.LocalName == "a" ? visible : links, commas);
+        }
+    }
 
     private static PageText From(IHtmlDocument doc)
     {
@@ -77,14 +88,7 @@ public static partial class MainText
     private static Dictionary<IElement, Counts> Count(IElement root)
     {
         var counts = new Dictionary<IElement, Counts>();
-        foreach (var e in root.QuerySelectorAll("*").Prepend(root).Reverse())
-        {
-            int visible = 0, links = 0, commas = 0;
-            foreach (var child in e.ChildNodes)
-                if (child is IText t) { visible += Visible(t.Data); commas += Commas(t.Data); }
-                else if (child is IElement c && counts.TryGetValue(c, out var cc)) { visible += cc.Visible; links += cc.Links; commas += cc.Commas; }
-            counts[e] = new Counts(visible, e.LocalName == "a" ? visible : links, commas);
-        }
+        foreach (var e in root.QuerySelectorAll("*").Prepend(root).Reverse()) counts[e] = Counts.Of(e, counts);
         return counts;
     }
 
@@ -98,14 +102,16 @@ public static partial class MainText
             if (OwnText(e, counts) < MinParagraph) continue;
             var c = counts[e];
             var score = 1 + c.Commas + Math.Min(c.Visible / 100, 3);
-            if (e.ParentElement is { } parent)
-            {
-                scores[parent] = scores.GetValueOrDefault(parent) + score;
-                // Not above the body: <html> has no counts.
-                if (parent.ParentElement is { } grand && counts.ContainsKey(grand)) scores[grand] = scores.GetValueOrDefault(grand) + score / 2.0;
-            }
+            if (e.ParentElement is { } parent) GiveScore(parent, score, scores, counts);
         }
         return scores.Count == 0 ? null : scores.MaxBy(s => s.Value * (1 - LinkDensity(counts[s.Key]))).Key;
+    }
+
+    // A paragraph's score to its parent, and half of it to its grandparent, not above the body: <html> has no counts.
+    private static void GiveScore(IElement parent, int score, Dictionary<IElement, double> scores, Dictionary<IElement, Counts> counts)
+    {
+        scores[parent] = scores.GetValueOrDefault(parent) + score;
+        if (parent.ParentElement is { } grand && counts.ContainsKey(grand)) scores[grand] = scores.GetValueOrDefault(grand) + score / 2.0;
     }
 
     // Characters written in the element itself or its inline children (text set in a div with <br>, not in <p>, counts).
@@ -144,63 +150,81 @@ public static partial class MainText
 
     // Text with a line break around every block element and at every <br>, a space between table cells; a line break in
     // the source is a space, except in <pre>. Walked with a stack, not recursion.
-    private static string Lines(IElement root, Dictionary<IHtmlTableRowElement, (int At, int Length)>? rowRanges = null)
+    private static string Lines(IElement root, Dictionary<IHtmlTableRowElement, (int At, int Length)>? rowRanges = null) =>
+        new TextLines(rowRanges).Read(root);
+
+    /// <summary>
+    /// The text of an element as it is written, a line at a time: a line ends at every block element's start and end and at
+    /// every &lt;br&gt;, and is kept cleaned when it holds anything. With row ranges, each table row's place in the text is
+    /// recorded: where its first line starts, and its length up to its last line's end.
+    /// </summary>
+    private sealed class TextLines(Dictionary<IHtmlTableRowElement, (int At, int Length)>? rowRanges)
     {
-        var text = new StringBuilder();
-        var line = new StringBuilder();
-        void EndLine()
+        private readonly StringBuilder _text = new();
+        private readonly StringBuilder _line = new();
+        private readonly Stack<(INode Node, bool Closing)> _stack = new();
+
+        public string Read(IElement root)
         {
-            if (line.Length == 0) return;
-            if (Clean(line.ToString()) is { } clean) text.Append(clean).Append('\n');
-            line.Clear();
+            _stack.Push((root, false));
+            while (_stack.TryPop(out var item))
+            {
+                if (item.Closing) CloseBlock(item.Node);
+                else Visit(item.Node);
+            }
+            EndLine();
+            return _text.Length == 0 ? "" : _text.ToString(0, _text.Length - 1);
         }
 
-        var stack = new Stack<(INode Node, bool Closing)>();
-        stack.Push((root, false));
-        while (stack.TryPop(out var item))
+        private void Visit(INode node)
         {
-            if (item.Closing)
-            {
-                EndLine();
-                if (rowRanges is not null && item.Node is IHtmlTableRowElement row)
-                {
-                    var at = rowRanges[row].At;
-                    rowRanges[row] = (at, Math.Max(0, text.Length - at - 1));
-                }
-                continue;
-            }
-            switch (item.Node)
+            switch (node)
             {
                 case IText t when t.ParentElement?.Closest("pre") is null:
-                    line.Append(t.Data.Replace('\n', ' ').Replace('\r', ' '));
+                    _line.Append(t.Data.Replace('\n', ' ').Replace('\r', ' '));
                     break;
                 case IText t:
                     var rest = t.Data.AsSpan();
                     while (rest.IndexOf('\n') is var newline && newline >= 0)
                     {
-                        line.Append(rest[..newline]);
+                        _line.Append(rest[..newline]);
                         EndLine();
                         rest = rest[(newline + 1)..];
                     }
-                    line.Append(rest);
+                    _line.Append(rest);
                     break;
                 case IElement { LocalName: "br" }: EndLine(); break;
                 case IElement e:
-                    var block = Blocks.Contains(e.LocalName);
-                    if (block)
-                    {
-                        EndLine();
-                        // Record the position in the cleaned text while visiting the actual row.
-                        if (rowRanges is not null && e is IHtmlTableRowElement row) rowRanges.Add(row, (text.Length, 0));
-                        stack.Push((e, true));
-                    }
-                    else if (e.LocalName is "td" or "th") line.Append(' ');
-                    for (var i = e.ChildNodes.Length - 1; i >= 0; i--) stack.Push((e.ChildNodes[i], false));
+                    if (Blocks.Contains(e.LocalName)) OpenBlock(e);
+                    else if (e.LocalName is "td" or "th") _line.Append(' ');
+                    for (var i = e.ChildNodes.Length - 1; i >= 0; i--) _stack.Push((e.ChildNodes[i], false));
                     break;
             }
         }
-        EndLine();
-        return text.Length == 0 ? "" : text.ToString(0, text.Length - 1);
+
+        // A block's start ends the line; its end is visited after its children.
+        private void OpenBlock(IElement e)
+        {
+            EndLine();
+            // Record the position in the cleaned text while visiting the actual row.
+            if (rowRanges is not null && e is IHtmlTableRowElement row) rowRanges.Add(row, (_text.Length, 0));
+            _stack.Push((e, true));
+        }
+
+        private void CloseBlock(INode node)
+        {
+            EndLine();
+            if (rowRanges is null || node is not IHtmlTableRowElement row) return;
+            var at = rowRanges[row].At;
+            rowRanges[row] = (at, Math.Max(0, _text.Length - at - 1));
+        }
+
+        private void EndLine()
+        {
+            if (_line.Length == 0) return;
+            if (Clean(_line.ToString()) is { } clean) _text.Append(clean).Append('\n');
+            _line.Clear();
+        }
     }
 
     private static string? Clean(string? s)

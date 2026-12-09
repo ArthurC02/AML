@@ -79,7 +79,7 @@ public class StageReadAheadCaseTests : ServiceTestBase
         var read = Script(script, clock, calls);
         var llm = new BudgetedStageReader("llm", read, TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(90),
             ahead ? (t, n, limit, _) => Task.FromResult(read(t, n, limit)) : null);
-        var service = new CaseService(_cases, clock, TestDates.Taipei, stageReaders: [new Classifier(), llm],
+        var service = new CaseService(_cases, clock, TestDates.Taipei, "test", stageReaders: [new Classifier(), llm],
             observeStageReader: r => new LoggingStageReader(r, log, clock), observeStageCall: LoggingStageReader.ObserveCalls(log, clock));
         var key = $"{shape}-{script}-{ahead}";
         await service.CreateAsync("s-" + key, "e-" + key, Input(shape), ct, caseId: "c-" + key);
@@ -120,7 +120,7 @@ public class StageReadAheadCaseTests : ServiceTestBase
         using var http = new HttpClient(server) { BaseAddress = new Uri("http://ollama.test:11434") };
         var ollama = new OllamaStageReader(http, "gemma4");
         var llm = new BudgetedStageReader("llm", ollama.Read, TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(90), ollama.ReadAsync);
-        var service = new CaseService(_cases, TimeProvider.System, TestDates.Taipei, stageReaders: [llm]);
+        var service = new CaseService(_cases, TimeProvider.System, TestDates.Taipei, "test", stageReaders: [llm]);
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.CreateAsync("s-cancel", "e-cancel", Input("three"), cts.Token, caseId: "c-cancel"));
 

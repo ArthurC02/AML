@@ -114,9 +114,10 @@ public sealed record FellegiSunterParameters
     {
         public override T Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
         {
-            if (reader.TokenType == JsonTokenType.String)
-                foreach (var v in Enum.GetValues<T>())
-                    if (reader.ValueTextEquals(EnumCodes.Code(v))) return v;
+            // Only a string can be a code; it is the value whose code it equals exactly.
+            if (reader.TokenType != JsonTokenType.String) throw new JsonException();
+            foreach (var v in Enum.GetValues<T>())
+                if (reader.ValueTextEquals(EnumCodes.Code(v))) return v;
             throw new JsonException();
         }
 

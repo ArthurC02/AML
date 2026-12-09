@@ -1,5 +1,5 @@
 using Aml.Core.Cases;
-using Aml.Core.Ports;
+using Aml.Services.Ports;
 using Aml.Core.Screening.Stage;
 using Aml.Infra.Jobs;
 using Aml.Infra.Persistence;
@@ -87,7 +87,7 @@ public sealed class JobTests : ServiceTestBase
     {
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(T0);
-        var service = new CaseService(_cases, clock, TestDates.Taipei, stageReaders: [new Slow(clock, TimeSpan.FromMinutes(minutes))]);
+        var service = new CaseService(_cases, clock, TestDates.Taipei, "test", stageReaders: [new Slow(clock, TimeSpan.FromMinutes(minutes))]);
         var batch = new BatchService(_jobs, service, TxtCaseReader.ReadFiles, new BatchOptions(), clock);
         var b = await batch.SubmitAsync([new BatchItemRequest("subject-15", "event-15", CaseFiles())], ct);
         await batch.RunOnceAsync(ct);
@@ -125,7 +125,7 @@ public sealed class JobTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         var seen = new System.Collections.Concurrent.ConcurrentBag<(string Call, bool Replayable)>();
         var queue = Record<IJobStore>(_jobs, seen);
-        var batch = new BatchService(queue, new CaseService(Record<ICaseStore>(_cases, seen), TimeProvider.System, TestDates.Taipei),
+        var batch = new BatchService(queue, new CaseService(Record<ICaseStore>(_cases, seen), TimeProvider.System, TestDates.Taipei, "test"),
             TxtCaseReader.ReadFiles, new BatchOptions(), TimeProvider.System);
         await batch.SubmitAsync([new BatchItemRequest("subject-13", "event-13", CaseFiles())], ct);
         seen.Clear();

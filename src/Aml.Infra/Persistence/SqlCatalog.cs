@@ -45,15 +45,21 @@ public sealed class SqlCatalog
             var doc = XDocument.Load(reader);
 
             var result = new Dictionary<string, string>();
-            foreach (var module in doc.Root!.Elements(Ns + "module"))
-                foreach (var st in module.Elements(Ns + "statement"))
-                {
-                    var id = (string)st.Attribute("id")!;
-                    if (!id.StartsWith((string)module.Attribute("name")! + ".", StringComparison.Ordinal))
-                        throw new InvalidOperationException($"{name}: statement '{id}' is not prefixed by its module");
-                    result[id] = ((string)st.Element(Ns + "sql")!).Trim();
-                }
+            foreach (var (id, sql) in doc.Root!.Elements(Ns + "module").SelectMany(module => Statements(module, name)))
+                result[id] = sql;
             return result;
+        }
+    }
+
+    // A module's statements in document order, each id prefixed by the module's name.
+    private static IEnumerable<(string Id, string Sql)> Statements(XElement module, string name)
+    {
+        foreach (var st in module.Elements(Ns + "statement"))
+        {
+            var id = (string)st.Attribute("id")!;
+            if (!id.StartsWith((string)module.Attribute("name")! + ".", StringComparison.Ordinal))
+                throw new InvalidOperationException($"{name}: statement '{id}' is not prefixed by its module");
+            yield return (id, ((string)st.Element(Ns + "sql")!).Trim());
         }
     }
 }

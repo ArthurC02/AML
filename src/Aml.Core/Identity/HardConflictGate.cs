@@ -148,17 +148,17 @@ public static partial class HardConflictGate
 
     /// <summary>
     /// What of the notes the pair's rules read could not be read (fail closed): UNPARSEABLE:ProfileNotes when the reading
-    /// failed (<see cref="ReadNotes"/> wrote it to <paramref name="findings"/>), FIELD_TRUNCATED:ProfileNotes when the reader
+    /// failed (<see cref="ReadNotes"/> wrote it to the pair's findings), FIELD_TRUNCATED:ProfileNotes when the reader
     /// cut the notes at its limit; none when the rules do not read the notes. Each blocks the automatic MATCH paths that can
     /// meet it, the direct document match and the match weight's (<see cref="DirectDocumentMatch.StrongCounterEvidence"/>):
     /// the unread part may state a far birth date. The two direct birth matches need a Profile DOB of its own, where none is given.
     /// </summary>
-    internal static List<string> NotesGaps(ScreenedSubject s, SourceProfile p, IReadOnlyCollection<string>? findings)
+    internal static List<string> NotesGaps(CandidatePair pair)
     {
         var gaps = new List<string>();
-        if (!NotesRead(s, p)) return gaps;
-        if (findings?.Contains(Findings.NotesUnparseable) == true) gaps.Add(Findings.NotesUnparseable);
-        if (p.Findings.Contains(Findings.NotesTruncated)) gaps.Add(Findings.NotesTruncated);
+        if (!NotesRead(pair.Subject, pair.Profile)) return gaps;
+        if (pair.Findings.Contains(Findings.NotesUnparseable)) gaps.Add(Findings.NotesUnparseable);
+        if (pair.Profile.Findings.Contains(Findings.NotesTruncated)) gaps.Add(Findings.NotesTruncated);
         return gaps;
     }
 
@@ -175,15 +175,16 @@ public static partial class HardConflictGate
     /// read (over <see cref="ProfileNotes.MaxCharacters"/>) give no code here; <see cref="NotesGaps"/> blocks the MATCH instead. The code concludes nothing (withdrawn 2026-12-04): it is a review note on the DATE_OF_BIRTH
     /// evidence and a reason code, and the automatic MATCH paths read it there as counter-evidence that blocks them.
     /// </summary>
-    /// <param name="texts">The pair's notes and news, read once (<see cref="PairTexts"/>).</param>
-    internal static NotesEvents.Event? NotesBirthFacts(ScreenedSubject s, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence> evidence, PairTexts texts)
+    /// <param name="pair">The pair, its notes read once (<see cref="CandidatePair.Texts"/>).</param>
+    internal static NotesEvents.Event? NotesBirthFacts(CandidatePair pair, IReadOnlyDictionary<EvidenceGroup, Evidence> evidence)
     {
+        var p = pair.Profile;
         // A company record has no birth.
-        if (s.DateOfBirth is not { } dob || p.DatesOfBirth.Count > 0 || p.Notes is null
+        if (pair.Subject.DateOfBirth is not { } dob || p.DatesOfBirth.Count > 0 || p.Notes is null
             || evidence.Values.Any(v => v.Group is EvidenceGroup.StatedAge or EvidenceGroup.StatedBirthDate
                 && v.Status is ComparisonStatus.Exact or ComparisonStatus.Partial)
             || !p.IsPersonRecord) return null;
-        if (texts.Notes is not { PersonBirths.Count: > 0, StatesAge: false } r
+        if (pair.Texts.Notes is not { PersonBirths.Count: > 0, StatesAge: false } r
             || r.Years.Any(y => Math.Abs(y - dob.Year) <= EvidenceBuilder.DobToleranceYears)) return null;
         bool Far(PartialDate d) => dob.IsMoreThanYearsApart(d, EvidenceBuilder.DobToleranceYears);
         // The rule's own condition. For notes TxtCaseReader built (every part cut from Raw) the near-year check on r.Years

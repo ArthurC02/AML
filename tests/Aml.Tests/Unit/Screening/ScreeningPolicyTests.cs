@@ -89,7 +89,7 @@ public class ScreeningPolicyTests
     public void source_conditions_decision_table(FlagValue pep, FlagValue blacklist, bool isRca, string category, string? sub, string? list, string expected)
     {
         var entry = list is null ? null : new OfficialListEntry("UN", list, "Active", null);
-        var conditions = SourceConditions.Determine(Profile(category, sub, entry), isRca, null, Flags(pep, blacklist));
+        var conditions = SourceConditions.Determine(Profile(category, sub, entry), isRca, null, TestDates.AsOf, Flags(pep, blacklist));
         Assert.Equal(expected, string.Join(",", conditions.Select(c => $"{c.Type}:{c.Status}")));
     }
 
@@ -378,7 +378,7 @@ public class ScreeningPolicyTests
     [InlineData(CodedSoleJudgment + "被告犯詐欺取財罪，處有期徒刑六月。\n事 實\n略。", LegalStage.Convicted)]
     public void legal_stage_from_news(string news, LegalStage expected)
     {
-        var c = Assert.Single(SourceConditions.Determine(Profile("Adverse Media"), false, news));
+        var c = Assert.Single(SourceConditions.Determine(Profile("Adverse Media"), false, news, TestDates.AsOf));
         Assert.Equal(expected, c.LegalStage);
         Assert.Equal(c.LegalStage == LegalStage.Unknown, c.LegalStageBasis is null); // a stage always names its rule
     }
@@ -402,7 +402,7 @@ public class ScreeningPolicyTests
     public void the_stage_readers_give_no_stage_from_a_text_naming_someone_else()
     {
         var profile = Profile("Adverse Media") with { Names = ["王大同"] };
-        var c = Assert.Single(SourceConditions.Determine(profile, false, "王小華遭判處有期徒刑一年，李小明獲判無罪。"));
+        var c = Assert.Single(SourceConditions.Determine(profile, false, "王小華遭判處有期徒刑一年，李小明獲判無罪。", TestDates.AsOf));
         Assert.Equal(LegalStage.Unknown, c.LegalStage);
     }
 
@@ -417,7 +417,7 @@ public class ScreeningPolicyTests
     [InlineData("張文華出席記者會。", LegalStage.Unknown, null)]
     public void legal_stage_basis_from_news(string news, LegalStage expectedStage, string? expectedBasis)
     {
-        var c = Assert.Single(SourceConditions.Determine(Profile("Adverse Media"), false, news));
+        var c = Assert.Single(SourceConditions.Determine(Profile("Adverse Media"), false, news, TestDates.AsOf));
         Assert.Equal((expectedStage, expectedBasis), (c.LegalStage, c.LegalStageBasis));
     }
 
@@ -512,7 +512,7 @@ public class ScreeningPolicyTests
     [InlineData("〔記者丙／台北報導〕張文華 drunk driving, later kidnapped a pedestrian.", AmlRelevance.Uncertain)] // an English word may run on
     [InlineData("〔記者丙／台北報導〕張文華drunk driving, Killed a pedestrian.", AmlRelevance.Uncertain)]           // after a CJK name, any case
     public void relevance_from_news(string news, AmlRelevance expected) =>
-        Assert.Equal(expected, Assert.Single(SourceConditions.Determine(Profile("Adverse Media"), false, news)).AmlRelevance);
+        Assert.Equal(expected, Assert.Single(SourceConditions.Determine(Profile("Adverse Media"), false, news, TestDates.AsOf)).AmlRelevance);
 
     // The summary names every reason code of every condition, HIT or not, from the code catalog.
     [Theory]
@@ -745,12 +745,12 @@ public class ScreeningPolicyTests
     [Fact]
     public void An_rca_category_with_is_rca_no_stays_for_review_with_a_conflict()
     {
-        var no = SourceConditions.Determine(Profile("Relative or Close Associate (RCA)", "Spouse"), false, null, ListFlags.None with { Rca = FlagValue.No });
+        var no = SourceConditions.Determine(Profile("Relative or Close Associate (RCA)", "Spouse"), false, null, TestDates.AsOf, ListFlags.None with { Rca = FlagValue.No });
         var rca = Assert.Single(no, c => c.Type == ListType.Rca);
         Assert.Equal(ConditionStatus.Unknown, rca.Status);
         Assert.Contains(SourceConditions.FlagCategoryConflict, rca.ReasonCodes);
 
-        var blank = SourceConditions.Determine(Profile("Relative or Close Associate (RCA)", "Spouse"), false, null, ListFlags.None);
+        var blank = SourceConditions.Determine(Profile("Relative or Close Associate (RCA)", "Spouse"), false, null, TestDates.AsOf, ListFlags.None);
         Assert.Equal(ConditionStatus.Hit, Assert.Single(blank, c => c.Type == ListType.Rca).Status);
     }
 
@@ -758,7 +758,7 @@ public class ScreeningPolicyTests
     public void An_active_wanted_list_entry_does_not_confirm_a_sanction_measure()
     {
         SourceCondition Sanction(string list) => SourceConditions.Determine(
-            Profile("Sanctions Lists", list: new OfficialListEntry("MJIB", list, "Active", null)), false, null).Single(c => c.Type == ListType.Sanction);
+            Profile("Sanctions Lists", list: new OfficialListEntry("MJIB", list, "Active", null)), false, null, TestDates.AsOf).Single(c => c.Type == ListType.Sanction);
 
         Assert.Equal(ConditionStatus.Hit, Sanction("SDN List").Status);
         var wanted = Sanction("Wanted List");

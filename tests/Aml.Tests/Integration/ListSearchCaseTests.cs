@@ -193,24 +193,24 @@ public sealed class ListSearchCaseTests : ServiceTestBase
     // ---- one list version per search (a hooked store imports between the reads) ----
 
     /// <summary>The real store, running <see cref="BeforeLatest"/> and <see cref="BeforeVersion"/> before those reads.</summary>
-    private sealed class HookedListStore(Aml.Core.Ports.IListStore inner) : Aml.Core.Ports.IListStore
+    private sealed class HookedListStore(Aml.Services.Ports.IListStore inner) : Aml.Services.Ports.IListStore
     {
         public Func<Task>? BeforeLatest { get; set; }
         public Func<int, Task>? BeforeVersion { get; set; }
         private int _versionReads;
 
-        public Task<(Aml.Core.Ports.ListProfileRecord Current, bool Changed)> CaptureAsync(string profileId, string contentHash, string sourceText,
+        public Task<(Aml.Services.Ports.ListProfileRecord Current, bool Changed)> CaptureAsync(string profileId, string contentHash, string sourceText,
             DateTimeOffset now, CancellationToken ct) => inner.CaptureAsync(profileId, contentHash, sourceText, now, ct);
 
-        public async Task<IReadOnlyList<Aml.Core.Ports.ListProfileRecord>> LatestAsync(CancellationToken ct)
+        public async Task<IReadOnlyList<Aml.Services.Ports.ListProfileRecord>> LatestAsync(CancellationToken ct)
         {
             if (BeforeLatest is { } hook) await hook();
             return await inner.LatestAsync(ct);
         }
 
-        public Task<IReadOnlyList<Aml.Core.Ports.ListProfileRecord>> HistoryAsync(string profileId, CancellationToken ct) => inner.HistoryAsync(profileId, ct);
+        public Task<IReadOnlyList<Aml.Services.Ports.ListProfileRecord>> HistoryAsync(string profileId, CancellationToken ct) => inner.HistoryAsync(profileId, ct);
 
-        public Task<IReadOnlyList<Aml.Core.Ports.ListContentVersion>> ContentVersionsAsync(IReadOnlyCollection<string> profileIds, CancellationToken ct) =>
+        public Task<IReadOnlyList<Aml.Services.Ports.ListContentVersion>> ContentVersionsAsync(IReadOnlyCollection<string> profileIds, CancellationToken ct) =>
             inner.ContentVersionsAsync(profileIds, ct);
 
         public async Task<long> VersionAsync(CancellationToken ct)
@@ -291,7 +291,7 @@ public sealed class ListSearchCaseTests : ServiceTestBase
     {
         var ct = TestContext.Current.CancellationToken;
         await ImportAsync(("741", Profile("741", ["阮彥澄"], ["Yen-cheng|Juan"])));
-        var service = new CaseService(_cases, TimeProvider.System, TestDates.Taipei, _lists, TxtCaseReader.ProfileExportText,
+        var service = new CaseService(_cases, TimeProvider.System, TestDates.Taipei, "test", _lists, TxtCaseReader.ProfileExportText,
             nameFrequency: limit is { } l ? NameFrequencyPolicy.Default.With("TW", new NameFrequencySettings(5, l)) : null);
         var files = Case("阮彥澄", "JUAN YEN CHENG");
         var added = await _listService.SearchFilesAsync(TxtCaseReader.ReadFiles(files).Subject, files.Keys, ct);

@@ -102,7 +102,7 @@ internal static partial class CaseLoad
                 }
                 var type = list switch { "PEP" => ListType.Pep, "RCA" => ListType.Rca, "Sanction" => ListType.Sanction, "Election" => ListType.OtherOfficialList, _ => ListType.AdverseMedia };
                 var conditions = SourceConditions.DetermineWithNews(p, row?.IsRca ?? list == "RCA",
-                    news.GetValueOrDefault(key)?.Select(n => n.Text).ToArray() ?? [], row?.Flags, date);
+                    news.GetValueOrDefault(key)?.Select(n => n.Text).ToArray() ?? [], date, row?.Flags);
                 var read = conditions.FirstOrDefault(c => c.Type == type)?.Status ?? ConditionStatus.NotHit;
                 var expected = SourceTruth(list, truth);
                 Increment(sourceLabels, $"{list}/{truth}/{expected}/{read}");

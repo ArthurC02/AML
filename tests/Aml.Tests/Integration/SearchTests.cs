@@ -1,7 +1,7 @@
 using Aml.Core.Cases;
 using Aml.Core.CaseState;
 using Aml.Core.Pages;
-using Aml.Core.Ports;
+using Aml.Services.Ports;
 using Aml.Core.Retrieval;
 using Aml.Infra.Persistence.Repositories;
 using Aml.Infra.Txt;

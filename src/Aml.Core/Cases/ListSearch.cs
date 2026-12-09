@@ -28,7 +28,7 @@ public static class ListSearch
 {
     public const string FileName = "名單搜尋.json";
 
-    public static bool IsFile(string name) => string.Equals(Path.GetFileName(name), FileName, StringComparison.OrdinalIgnoreCase);
+    public static bool IsFile(string name) => string.Equals(ProfileFileNames.LastSegment(name), FileName, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The candidates of <paramref name="subject"/> in <paramref name="index"/>: by its documents
     /// (<see cref="Identity.IdentityDecisionPolicy.SearchDocuments"/>) and names, and, for a subject that is not a natural

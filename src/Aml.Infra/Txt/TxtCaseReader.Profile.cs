@@ -147,8 +147,7 @@ public static partial class TxtCaseReader
             // nothing written under either is dropped.
             if (NotesStart().Match(line) is { Success: true } start)
             {
-                if (notes is null) notes = new NotesLines(i + 1, [start.Groups[1].Value.Trim()]);
-                else notes.Lines.Add(start.Groups[1].Value.Trim());
+                (notes ??= new NotesLines(i + 1, [])).Lines.Add(start.Groups[1].Value.Trim());
                 (inNotes, section) = (true, null);
                 continue;
             }
@@ -159,22 +158,28 @@ public static partial class TxtCaseReader
                 continue;
             }
             inNotes = false;
-            if (m.Success)
-            {
-                var key = m.Groups[1].Value.Trim();
-                var value = m.Groups[2].Value.Trim();
-                // One Profile a file: a second, different Profile_ID would mix another record's tables into this one.
-                if (key == ProfileIdKey && scalars.TryGetValue(key, out var first) && CjkText.HalfWidth(first) != CjkText.HalfWidth(value))
-                    throw new FormatException("A Profile file declares two Profile_IDs.");
-                if (value.Length > 0) { scalars[key] = value; section = null; }
-                else { section = key; tables[key] = []; }
-            }
-            else if (section is not null && line.Contains('\t', StringComparison.Ordinal))
-            {
-                tables[section].Add(Cells(line));
-            }
+            if (m.Success) section = ReadKey(m, scalars, tables);
+            else if (section is not null && line.Contains('\t', StringComparison.Ordinal)) tables[section].Add(Cells(line));
         }
         return (scalars, tables, notes);
+    }
+
+    // A key line: with a value, a scalar of the Profile; without one, the heading of a table section whose rows follow, the
+    // section returned (null after a scalar). One Profile a file: a second, different Profile_ID would mix another record's
+    // tables into this one.
+    private static string? ReadKey(Match m, Dictionary<string, string> scalars, Dictionary<string, List<string[]>> tables)
+    {
+        var key = m.Groups[1].Value.Trim();
+        var value = m.Groups[2].Value.Trim();
+        if (key == ProfileIdKey && scalars.TryGetValue(key, out var first) && CjkText.HalfWidth(first) != CjkText.HalfWidth(value))
+            throw new FormatException("A Profile file declares two Profile_IDs.");
+        if (value.Length > 0)
+        {
+            scalars[key] = value;
+            return null;
+        }
+        tables[key] = [];
+        return key;
     }
 
     [GeneratedRegex("^\\s*(?:Watchlist\\s+)?ProfileNotes\\s*[:：](.*)$", RegexOptions.IgnoreCase)]
@@ -229,25 +234,37 @@ public static partial class TxtCaseReader
     private static List<string> ReadNames(ProfileTables tables)
     {
         var names = new List<string>();
-        foreach (var key in new[] { "主要名稱", "拼寫變化" })
-            foreach (var row in tables.Table(key).Where(r => IsNumberedRow(r) || r[0] == OriginalScriptNameRow))
-            {
-                var numbered = IsNumberedRow(row);
-                if (row.Length < (numbered ? NumberedNameCells : OriginalScriptNameCells))
-                {
-                    tables.Findings.Add($"{Unparseable}:{key}");
-                    continue;
-                }
-                // Surname first, as the source lists it. A placeholder part (N/A, -, 無, UNKNOWN) is no part of the name;
-                // NA, Null or None beside another part is a name word, kept; a row of placeholders only is no name.
-                string[] parts = numbered ? [row[2], row[1]] : [row[1]];
-                var name = parts.All(p => SourceValues.NullIfPlaceholder(p) is null) ? ""
-                    : string.Join(' ', parts.Where(p => SourceValues.NullIfPlaceholder(p) is not null || SourceValues.IsPlaceholderNameWord(p)).Select(p => p.Trim()));
-                if (NameComparison.IsName(name)) names.Add(name);
-                else tables.Findings.Add(name.Length > 0 ? $"{Unparseable}:{key}"
-                    : parts.All(SourceValues.IsDash) ? $"{PlaceholderDash}:{key}" : $"{PlaceholderText}:{key}");
-            }
+        foreach (var key in new[] { "主要名稱", "拼寫變化" }) names.AddRange(TableNames(tables, key));
         return names;
+    }
+
+    // The names of one name table (main names, spelling variants), its name rows read in order.
+    private static List<string> TableNames(ProfileTables tables, string key)
+    {
+        var names = new List<string>();
+        foreach (var row in tables.Table(key).Where(r => IsNumberedRow(r) || r[0] == OriginalScriptNameRow))
+            if (ReadName(row, key, tables.Findings) is { } name) names.Add(name);
+        return names;
+    }
+
+    // One name row of a table: the name it holds, or none with the finding why (a row too short, a placeholder, no name).
+    private static string? ReadName(string[] row, string key, List<string> findings)
+    {
+        var numbered = IsNumberedRow(row);
+        if (row.Length < (numbered ? NumberedNameCells : OriginalScriptNameCells))
+        {
+            findings.Add($"{Unparseable}:{key}");
+            return null;
+        }
+        // Surname first, as the source lists it. A placeholder part (N/A, -, 無, UNKNOWN) is no part of the name;
+        // NA, Null or None beside another part is a name word, kept; a row of placeholders only is no name.
+        string[] parts = numbered ? [row[2], row[1]] : [row[1]];
+        var name = parts.All(p => SourceValues.NullIfPlaceholder(p) is null) ? ""
+            : string.Join(' ', parts.Where(p => SourceValues.NullIfPlaceholder(p) is not null || SourceValues.IsPlaceholderNameWord(p)).Select(p => p.Trim()));
+        if (NameComparison.IsName(name)) return name;
+        findings.Add(name.Length > 0 ? $"{Unparseable}:{key}"
+            : parts.All(SourceValues.IsDash) ? $"{PlaceholderDash}:{key}" : $"{PlaceholderText}:{key}");
+        return null;
     }
 
     private static List<PartialDate> ReadDatesOfBirth(List<string[]> dates, List<string> findings)

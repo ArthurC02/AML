@@ -69,16 +69,7 @@ internal sealed class BertWordPiece
         if (word.EnumerateRunes().Count() > MaxWordChars) { tokens.Add(new(Unknown, start, end)); return; }
         for (var from = 0; from < word.Length;)
         {
-            var to = word.Length;
-            var id = -1;
-            while (to > from)
-            {
-                var piece = from > 0 ? "##" + word[from..to] : word[from..to];
-                if (vocab.TryGetValue(piece, out id)) break;
-                to--;
-                if (to > from && char.IsLowSurrogate(word[to])) to--;
-                id = -1;
-            }
+            var (to, id) = LongestPiece(word, from);
             if (id < 0)
             {
                 tokens.RemoveRange(first, tokens.Count - first);
@@ -88,6 +79,21 @@ internal sealed class BertWordPiece
             tokens.Add(new(id, at[from], at[to - 1] + 1));
             from = to;
         }
+    }
+
+    // The longest piece of the word from `from` in the vocabulary (after the word's start written with ##), shortened a
+    // character at a time, a surrogate pair whole: its end and id; id -1 when none is.
+    private (int To, int Id) LongestPiece(string word, int from)
+    {
+        var to = word.Length;
+        while (to > from)
+        {
+            var piece = from > 0 ? "##" + word[from..to] : word[from..to];
+            if (vocab.TryGetValue(piece, out var id)) return (to, id);
+            to--;
+            if (to > from && char.IsLowSurrogate(word[to])) to--;
+        }
+        return (to, -1);
     }
 
     private static bool IsControl(Rune r) =>

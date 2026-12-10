@@ -1,3 +1,4 @@
+using Aml.Core.Cases;
 using Aml.Core.Pages;
 using Aml.Services.Ports;
 using Aml.Core.Shared;
@@ -18,23 +19,23 @@ internal static class BatchesEndpoints
             var fix = $"Give every item subjectRef, triggerEventId and files: file name → text of a .txt, .html or .htm file up to {Uploads.MaxSizeText}.";
             if (items.Length == 0) return Problems.Of(Problems.InvalidRequest, "No items", fix, new { parameter = "body" });
             // The rules of POST /api/cases, so an item accepted here does not dead-letter later on its names.
-            var invalid = items.SelectMany((item, index) => Uploads.ItemErrors(item).Select(error => new { item = index, error })).ToArray();
+            var invalid = items.SelectMany((item, index) => CaseUploads.ItemErrors(item).Select(error => new { item = index, error })).ToArray();
             if (invalid.Length > 0)
-                return Problems.Of(Problems.InvalidRequest, $"Every item needs subjectRef and triggerEventId (up to {Uploads.MaxRefLength} characters) and readable files", fix, invalid);
+                return Problems.Of(Problems.InvalidRequest, $"Every item needs subjectRef and triggerEventId (up to {CaseUploads.MaxRefLength} characters) and readable files", fix, invalid);
             var urls = items.Select(i => PageUrls.Read(i.PageUrls)).ToList();
-            if (urls.SelectMany((u, index) => Problems.PageUrlErrors(u, index)).ToList() is { Count: > 0 } urlErrors) return Problems.PageUrlsRefused(urlErrors);
+            if (urls.SelectMany((u, index) => CaseProblems.PageUrlErrors(u, index)).ToList() is { Count: > 0 } urlErrors) return CaseProblems.PageUrlsRefused(urlErrors);
             // The pages are pinned now: each job carries the version it was submitted with, as a Case's input does. A platform
             // that cannot answer for them (Platform:Url) refuses the whole batch with 503 PLATFORM_UNAVAILABLE, nothing queued.
             var pinned = await pages.PinAsync(items.SelectMany(i => i.PageIds ?? []), ct);
-            if (Problems.Pages(pinned) is { } pageProblem) return pageProblem;
+            if (CaseProblems.Pages(pinned) is { } pageProblem) return pageProblem;
             items = [.. items.Select(i => i with { Files = pinned.Join(i.Files, i.PageIds), PageUrls = null })];
             // The list search too: an item asking for it carries the candidates found at submission.
             for (var i = 0; i < items.Length; i++)
-                if (items[i].SearchList && await Uploads.SearchedFilesAsync(items[i].Files, lists, ct) is { } searched) items[i] = items[i] with { Files = searched };
+                if (items[i].SearchList && await CaseUploads.SearchedFilesAsync(items[i].Files, lists, ct) is { } searched) items[i] = items[i] with { Files = searched };
             // Every check done, every item's URLs submitted in one call and read as they stand: each item's job carries the
             // pages READ and the ids of those still being read (its Case's PIN_CASE_PAGES job pins them), not the URLs.
             var received = await casePages.ReceiveAsync(urls, ct);
-            items = [.. items.Select((i, n) => i with { Files = Uploads.WithPages(i.Files, received[n]) })];
+            items = [.. items.Select((i, n) => i with { Files = CaseUploads.WithPages(i.Files, received[n]) })];
             var submitted = await service.SubmitAsync(items, ct);
             return TypedResults.Accepted($"/api/batches/{submitted.BatchId}", submitted);
         })

@@ -126,7 +126,7 @@ public sealed record CandidateTruth(string ProfileId, RecordKind Kind, bool Same
 
 public sealed record SyntheticCase(string Id, bool Html, IReadOnlyDictionary<string, string> Files, ExpectedSubject Subject, IReadOnlyList<CandidateTruth> Candidates);
 
-/// <summary>A source document of an external path (a received URL; grounding search and periodic judgments, not built), with its truth.</summary>
+/// <summary>A source document of an external path (a received URL, a grounding-search result, or a periodic judgment, the last not built), with its truth.</summary>
 public sealed record ExternalFixture(string Scenario, string CustomerCase, string Kind, string Url, string Content, IReadOnlyList<(string WrittenName, bool IsCustomer, LegalStage Stage)> Persons);
 
 /// <summary>One person a received page names: the Case's customer or another person, a suspect or not, and the legal stage the page tells.</summary>
@@ -567,8 +567,8 @@ public sealed partial class SyntheticCaseGenerator
     /// <summary>
     /// For the first <paramref name="customers"/> Cases' customers: a news page received by URL (HTML), a published
     /// judgment with masked names (王○明), and a grounding-search result set (relevant pages, same-name strangers, pages
-    /// about nobody), each with the persons it names and the truth. The received pages are run (<see cref="ReceivedPages"/>); the judgments
-    /// and search results are generated only: those paths are not built.
+    /// about nobody), each with the persons it names and the truth. The received pages are run (<see cref="ReceivedPages"/>); the
+    /// judgments and search results are generated only: court judgments are not built, and these results do not go through the grounding search.
     /// </summary>
     public static IReadOnlyList<ExternalFixture> External(IReadOnlyList<SyntheticCase> cases, int customers = 20, int seed = 20261126)
     {
@@ -598,14 +598,14 @@ public sealed partial class SyntheticCaseGenerator
     }
 
     /// <summary>
-    /// Every received page of scenario 2 with the truth of each person it names: the 20 pages of <see cref="External"/>
-    /// (the customer after the dateline, another person after 同案的, both suspects), and 20 more written for what those
-    /// cannot show, 4 of each variant, for customers of the Cases after the first 20 that have a full birth date and a gender
+    /// Every received page of scenario 2 with the truth of each person it names: the pages of <see cref="External"/>
+    /// (the customer after the dateline, another person after 同案的, both suspects), and more written for what those
+    /// cannot show, for customers of the Cases after the first 20 that have a full birth date and a gender
     /// (a generator of their own, seed 20261127, so the set and <see cref="External"/> do not depend on them):
     /// VICTIM and WITNESS (the customer named by 被害人 or 證人 beside another person who is the suspect),
     /// STRANGER_DOB_FAR and STRANGER_DOB_NEAR (a suspect with the customer's very name and gender whose birth date, written
     /// next to the name as 民國, is 3 to 15 years, or exactly one year, from the customer's), and CUSTOMER_DOB (the customer
-    /// as a suspect, the birth date written next to the name being the customer's own); then the 24 pages stating an age
+    /// as a suspect, the birth date written next to the name being the customer's own); then the pages stating an age
     /// (<see cref="AgePages"/>).
     /// </summary>
     public static IReadOnlyList<ReceivedPage> ReceivedPages(IReadOnlyList<SyntheticCase> cases)
@@ -640,7 +640,7 @@ public sealed partial class SyntheticCaseGenerator
     }
 
     /// <summary>
-    /// 24 pages stating an age next to the name, 8 of each variant, for the next customers of the same kind (a generator of
+    /// Pages stating an age next to the name for the next customers of the same kind (a generator of
     /// its own, seed 20261128, so the pages above do not depend on them): AGE_CUSTOMER (the customer as a suspect, the age at the
     /// publication date, one year off at <see cref="SyntheticAssumptions.StatedAgeOffByOne"/>), AGE_STRANGER_NEAR and
     /// AGE_STRANGER_FAR (a suspect with the customer's very name whose age differs by 1 to 2, or 3 to 15, years). The

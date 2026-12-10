@@ -11,18 +11,17 @@ namespace Aml.Tests.Unit.Screening;
 /// <remarks>
 /// Measured by the processor work of the test's thread (<see cref="ThreadWork"/>, <see cref="ThreadTime"/>), not by elapsed time: this is a performance
 /// bound, not business time, so <c>ManualTimeProvider</c> does not apply, and on a loaded machine a preempted reading's
-/// elapsed time grew with its length faster than its work (a doubled body read as quadratic). The growth compares each
+/// elapsed time grows with its length faster than its work (a doubled body reads as quadratic). The growth compares each
 /// reading's least work over <see cref="Repetitions"/> passes after <see cref="WarmUps"/> warm-up passes: a core shared
 /// with other work can only add to it. The budget is the base corpus's processor time over all its passes.
 /// </remarks>
 public class LegalStageCostTests
 {
-    // Measured outside the repository with SourceConditions.Determine on 1,130 (person, document) pairs of the annotated
-    // sets, 5,110 characters on average, on a busy developer machine (2026-11).
+    // Its conditions: watchlist-and-adverse-information.md, Stage from attached news, Cost.
     private const double MeasuredMsPer10kChars = 2.7;
 
     // A tripwire for a gross regression (about nine times the measure), not a target. The made-up corpus below is denser
-    // in names and stage words than real text and read in a Debug build: about 4 to 5 ms per 10,000 characters on a busy machine.
+    // in names and stage words than real text and read in a Debug build: about 4 to 5 ms per 10,000 characters.
     private const double BudgetMsPer10kChars = 25;
 
     // Linear code takes about 2 times as long on a body twice as long (a little less, as the head is read once);

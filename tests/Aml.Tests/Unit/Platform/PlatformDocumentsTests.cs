@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
+using Aml.Contracts;
+using Aml.Core.Cases;
 using Aml.Core.Pages;
 using Aml.Core.PublicText;
 using Aml.Core.Screening;
@@ -53,7 +55,7 @@ public class PlatformDocumentsTests
         $$"""{"schemaVersion":2,"pages":[{{string.Join(',', receipts.Select(r => $$"""{"receipt":{{r}}}"""))}}]}""";
 
     private static PlatformDocuments Client(PlatformStub platform, Action<string, int?, TimeSpan>? observe = null) =>
-        new(PlatformStub.Client(platform), TimeSpan.FromSeconds(120), new ManualTimeProvider(T0), observe);
+        new(PlatformStub.Client(platform), TimeSpan.FromSeconds(120), new ManualTimeProvider(T0), PlatformStub.KnownCode, observe);
 
     // Received URLs send the URLs alone; pages the grounding search kept add transient: true.
     [Theory]
@@ -317,7 +319,7 @@ public class PlatformDocumentsTests
         var model = new NewsModelReadout("v1", [new NewsModelEntity("張文華", [], false, NewsParty.Suspect, true, 1, [new NewsModelEvent(NewsEventType.Indictment, NewsCertainty.Stated, 0.9, "遭起訴。")], [])]);
         var page = new PageRecord(PageId, Url, PageStatus.Read, T0, "j-1", "b-1", null, Url, "text/html", "詐欺案", T0, Hash, RichText, [person], [], model,
             new PartialDate(2026, 12, 4), PublicationSource.Metadata);
-        return JsonNode.Parse(System.Text.Json.JsonSerializer.Serialize(page, Aml.Core.Cases.CaseJson.Options))!.AsObject();
+        return JsonNode.Parse(System.Text.Json.JsonSerializer.Serialize(page, CaseJson.Options))!.AsObject();
     }
 
     private static Task<PageRecord?> GetRich(JsonObject document) =>
@@ -547,7 +549,7 @@ public class PlatformDocumentsTests
     }
 
     private static PlatformDocuments Client(HttpMessageHandler handler, ManualTimeProvider clock) =>
-        new(new HttpClient(handler) { BaseAddress = new Uri("http://platform.test/") }, TimeSpan.FromSeconds(120), clock);
+        new(new HttpClient(handler) { BaseAddress = new Uri("http://platform.test/") }, TimeSpan.FromSeconds(120), clock, PlatformStub.KnownCode);
 
     // Each page is yielded as its line arrives, before the next is written; the last line ends the read.
     [Fact]

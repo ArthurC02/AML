@@ -4,22 +4,12 @@ using Aml.Core.Screening.Stage;
 
 namespace Aml.Infra.Models;
 
-/// <summary>
-/// The large language model reader (Gemma 4 through Ollama's /api/chat, watchlist-and-adverse-information.md#three-readers):
-/// one call per document with the fixed prompt (Models/stage-prompt.txt, as measured), the Profile person as person 1 with
-/// the Profile's names, and a JSON schema the answer must follow. Only the news text and the Profile's names are sent
-/// (system-overview.md#security-and-privacy). A well-formed answer without a known stage for person 1 (an empty persons list included) is the
-/// model's answer UNKNOWN. A failure throws, one exception type per kind: <see cref="TimeoutException"/> (the client's Timeout
-/// or the call's own limit), <see cref="HttpRequestException"/> (an HTTP error status or a transport error),
-/// <see cref="InvalidDataException"/> (a reply that cannot be read). The vote takes a throwing reader as a missing answer:
-/// UNKNOWN with STAGE_READER_NO_ANSWER (<c>StageVote</c>). Infra has no logger: the host logs the missing answer with the
-/// exception's type name (Aml.Api.LoggingStageReader), never its message.
-/// </summary>
-/// <param name="http">A client whose BaseAddress is the Ollama endpoint and whose Timeout is the reader's timeout.</param>
-/// <param name="time">The clock a synchronous call's own limit runs on; the system clock when null.</param>
+/// <summary>The language model reader (watchlist-and-adverse-information.md#three-readers). Only the news text and the
+/// Profile's names are sent (system-overview.md#security-and-privacy). A failure throws one exception type per kind; the
+/// host logs its type name (Aml.Hosting.LoggingStageReader), never its message, which may quote the reply.</summary>
 public sealed class OllamaStageReader(HttpClient http, string model, TimeProvider? time = null) : IStageReader
 {
-    // As the measured run sent them (job45): a long document keeps its first 10,000 and last 6,000 characters.
+    // As the measured run sent them (watchlist-and-adverse-information.md#three-readers).
     internal const int LongText = 16000, Head = 10000, Tail = 6000;
     internal const string CutMark = "\n（中間省略）\n";
     private const string PersonId = "1";
@@ -32,8 +22,7 @@ public sealed class OllamaStageReader(HttpClient http, string model, TimeProvide
 
     public StageAnswer? Read(string text, IReadOnlyList<string> names) => Read(text, names, Timeout.InfiniteTimeSpan);
 
-    /// <summary>One call cut off after <paramref name="timeout"/> as well as the client's Timeout: what is left of a Case's
-    /// language-model budget (BudgetedStageReader).</summary>
+    /// <summary><paramref name="timeout"/>: what is left of a Case's language-model budget (BudgetedStageReader).</summary>
     public StageAnswer? Read(string text, IReadOnlyList<string> names, TimeSpan timeout)
     {
         string reply;
@@ -54,15 +43,10 @@ public sealed class OllamaStageReader(HttpClient http, string model, TimeProvide
         return Parse(reply);
     }
 
-    /// <summary>As <see cref="Read(string, IReadOnlyList{string}, TimeSpan)"/>, awaited: no thread waits for the model
-    /// (CaseService reads a Case's answers this way before its analysis). The caller's <paramref name="ct"/> reaches the
-    /// call: its cancellation throws <see cref="OperationCanceledException"/>, not a <see cref="TimeoutException"/>.</summary>
+    /// <summary>The caller's cancellation throws <see cref="OperationCanceledException"/>, not a <see cref="TimeoutException"/>.</summary>
     public async Task<StageAnswer?> ReadAsync(string text, IReadOnlyList<string> names, TimeSpan timeout, CancellationToken ct) =>
         Parse(await PostChatAsync(http, Body(text, names), timeout, TimeoutMessage, ct).ConfigureAwait(false));
 
-    /// <summary>One awaited call of /api/chat with <paramref name="body"/>, cut off after <paramref name="timeout"/>: the reply's
-    /// text. The limit (or the client's Timeout) throws a <see cref="TimeoutException"/> with <paramref name="timeoutMessage"/>;
-    /// the caller's <paramref name="ct"/> throws <see cref="OperationCanceledException"/>.</summary>
     internal static async Task<string> PostChatAsync(HttpClient http, JsonObject body, TimeSpan timeout, string timeoutMessage, CancellationToken ct)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -121,7 +105,6 @@ public sealed class OllamaStageReader(HttpClient http, string model, TimeProvide
     // The underlying exception may quote the reply.
     private static InvalidDataException UnreadableReply() => new("The language model's reply cannot be read");
 
-    /// <summary>The request body: model, prompt, no streaming, the answer's JSON schema, deterministic options, no thinking.</summary>
     internal JsonObject Body(string text, IReadOnlyList<string> names)
     {
         if (text.Length > LongText) text = text[..Head] + CutMark + text[^Tail..];
@@ -164,10 +147,7 @@ public sealed class OllamaStageReader(HttpClient http, string model, TimeProvide
         },
     };
 
-    // Ollama's reply holds the model's JSON as text in message.content; the first entry for person 1 with a known stage counts.
-    // A reply that follows the schema but holds no entry for person 1 (an empty list included) is the model's answer that it
-    // read no stage: UNKNOWN. A reply that does not parse, lacks persons, or gives person 1 only a stage outside the schema
-    // cannot be read (InvalidDataException), and so is missing.
+    // No entry for person 1 is the model's answer UNKNOWN; only a stage outside the schema is unreadable, and so missing.
     private static StageAnswer Answer(string content)
     {
         using var inner = JsonDocument.Parse(content);

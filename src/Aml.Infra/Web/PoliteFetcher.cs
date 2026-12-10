@@ -4,20 +4,12 @@ using Aml.Core.Pages;
 
 namespace Aml.Infra.Web;
 
-/// <summary>A fetched page or file, as received.</summary>
 public sealed record Fetched(Uri Url, string MediaType, byte[] Body);
 
-/// <summary>The page, or the problem that stopped the fetch (<see cref="PageProblems"/>) and whether asking again later may help.</summary>
 public sealed record FetchResult(Fetched? Page, string? Problem = null, bool Transient = false);
 
-/// <summary>
-/// Fetches pages the way a well-behaved crawler does (external-sources.md#fetching): it follows each site's robots.txt, waits between
-/// requests to one site (the site's Crawl-delay if longer), follows redirects itself so every hop is checked against its
-/// own site's robots.txt and delay, takes only HTML and PDF, and stops reading past MaxBytes. Every request, robots.txt
-/// and redirect hops included, passes the <see cref="UrlGuard"/> first. One request at a time per site, read to its end
-/// before the site's next request starts; different sites do not wait on each other.
-/// A robots.txt that fails (5xx, 429, unreachable, timeout) means the site is not crawled now; it is asked again next time.
-/// </summary>
+/// <summary>A well-behaved crawler (external-sources.md#fetching). It follows redirects itself so every hop is checked against
+/// its own site's robots.txt and delay; every request, robots.txt included, passes the <see cref="UrlGuard"/> first.</summary>
 /// <remarks>
 /// Lock order: a site's robots gate, then one request gate (that site's or, for a robots.txt redirect, another's); a
 /// request gate is held only around one request and its reply, so no fetch ever holds two request gates.
@@ -26,10 +18,10 @@ public sealed class PoliteFetcher : IDisposable
 {
     public const int MaxBytes = 10 * 1024 * 1024, MaxRedirects = 5;
 
-    /// <summary>One request from sending it to the end of its body (a site's wait before it not counted), on the injected clock.</summary>
+    /// <summary>To the end of the body; a site's wait before it not counted.</summary>
     public static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(30);
 
-    /// <summary>How long a site's robots.txt is used before it is read again (RFC 9309 §2.4: at most 24 hours).</summary>
+    /// <summary>RFC 9309 §2.4: at most 24 hours.</summary>
     public static readonly TimeSpan RobotsMaxAge = TimeSpan.FromHours(24);
 
     // ponytail: soft cap on the sites remembered; past it, sites not in use and past their delay are dropped (their
@@ -44,8 +36,6 @@ public sealed class PoliteFetcher : IDisposable
     // Every Host field is read and written under this lock, never held across an await.
     private readonly Dictionary<string, Host> _hosts = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <param name="resolve">Host name to addresses: the DNS for the guard (Dns.GetHostAddressesAsync), a table in tests.</param>
-    /// <param name="handler">For tests; by default the guard's own handler (<see cref="UrlGuard.Handler"/>).</param>
     public PoliteFetcher(string agent, TimeSpan delay, Func<string, CancellationToken, Task<IPAddress[]>> resolve, HttpMessageHandler? handler = null,
         TimeProvider? clock = null)
     {
@@ -56,10 +46,8 @@ public sealed class PoliteFetcher : IDisposable
 
     public void Dispose() => _http.Dispose();
 
-    /// <summary>The sites currently remembered (robots.txt, next request time), for tests of the cap.</summary>
     internal int HostCount { get { lock (_hosts) return _hosts.Count; } }
 
-    /// <summary>The page, or why not: the guard, robots.txt, the reply's status, media type or size, or the redirect limit.</summary>
     public async Task<FetchResult> GetAsync(Uri url, CancellationToken ct = default)
     {
         try
@@ -79,8 +67,6 @@ public sealed class PoliteFetcher : IDisposable
         }
     }
 
-    // One hop of a fetch: the URL guarded, its own site's robots.txt and turn, its request; the page or the problem that ends
-    // the fetch, or none and the URL its redirect names.
     private async Task<(FetchResult? Result, Uri Next)> HopAsync(Uri url, CancellationToken ct)
     {
         if (await UrlGuard.RefusalAsync(url, _resolve, ct).ConfigureAwait(false) is { } refused) return (Problem(refused), url);
@@ -104,13 +90,12 @@ public sealed class PoliteFetcher : IDisposable
         return (body is null ? Problem(PageProblems.TooLarge) : new FetchResult(new Fetched(url, type, body)), url);
     }
 
-    // ROBOTS_UNAVAILABLE and UNREACHABLE may pass; the rest stand.
+    // ROBOTS_UNAVAILABLE and UNREACHABLE are transient: the fetch job retries them; every other problem refuses the page.
     private static FetchResult Problem(string problem) =>
         new(null, problem, problem is PageProblems.RobotsUnavailable or PageProblems.Unreachable);
 
-    // No robots while the site's robots.txt cannot be read; that is not remembered, so the next request asks again.
-    // Concurrent first requests to a site wait on its robots gate, so its robots.txt is fetched once; it is used for
-    // RobotsMaxAge, then read again.
+    // A robots.txt that cannot be read is not remembered, so the next request asks again. Concurrent first requests to a
+    // site wait on its robots gate, so its robots.txt is fetched once.
     private async Task<(Robots? Robots, string? Problem)> RobotsOf(Uri url, CancellationToken ct)
     {
         lock (_hosts)
@@ -146,9 +131,7 @@ public sealed class PoliteFetcher : IDisposable
         return (robots, null);
     }
 
-    // One hop of a robots.txt request: the URL guarded, the hop's own site (a robots.txt redirect may lead to another) entered
-    // for its turn and released before the next hop; the rules read, all allowed (a 3xx left over or a 4xx but 429), or the
-    // problem that stops the fetch; else none and the URL its redirect names (the last hop's redirect is not followed).
+    // A robots.txt redirect may lead to another site: that hop waits its turn there.
     private async Task<(Robots? Robots, string? Problem, Uri Next)> RobotsHopAsync(Uri at, int hop, CancellationToken ct)
     {
         if (await UrlGuard.RefusalAsync(at, _resolve, ct).ConfigureAwait(false) is { } refused) return (null, refused, at);
@@ -167,7 +150,7 @@ public sealed class PoliteFetcher : IDisposable
         return status is >= 300 and < 500 and not 429 ? (Robots.AllowAll, null, at) : (null, PageProblems.RobotsUnavailable, at);
     }
 
-    // Under the lock: the site's robots.txt rules while they are younger than RobotsMaxAge.
+    // Under the lock.
     private Robots? Fresh(Host? host) => host?.Robots is { } robots && _clock.GetUtcNow() < host.RobotsUntil ? robots : null;
 
     // Both called with the request gate of the url's site held: the wait and the request are that site's only one.
@@ -199,7 +182,6 @@ public sealed class PoliteFetcher : IDisposable
         if (next > host.Next) host.Next = next;
     }
 
-    // The site's entry, kept while in use, and one of its two gates entered (WaitAsync observes ct).
     private async Task<Site> EnterAsync(string authority, bool robotsGate, CancellationToken ct)
     {
         Host host;
@@ -221,7 +203,7 @@ public sealed class PoliteFetcher : IDisposable
         return new Site(this, host, gate);
     }
 
-    // Under the lock: the site's entry, made on its first use; at the cap, the sites not in use are dropped first.
+    // Under the lock.
     private Host HostOf(string authority)
     {
         if (_hosts.TryGetValue(authority, out var host)) return host;
@@ -229,8 +211,7 @@ public sealed class PoliteFetcher : IDisposable
         return _hosts[authority] = new Host();
     }
 
-    // Under the lock: drops the sites no fetch is using or waiting for and whose next request time has passed, so a
-    // dropped site's next request is never closer to its last than the delay.
+    // Under the lock. Only sites past their next request time, so a dropped site's next request still keeps the delay.
     private void Evict()
     {
         var now = _clock.GetUtcNow();
@@ -258,7 +239,7 @@ public sealed class PoliteFetcher : IDisposable
         }
     }
 
-    /// <summary>The body, at most <paramref name="max"/> bytes: null past it, or cut at it with <paramref name="truncate"/>.</summary>
+    /// <summary>Null past <paramref name="max"/>, or cut at it with <paramref name="truncate"/>.</summary>
     internal static async Task<byte[]?> ReadAtMost(HttpResponseMessage reply, int max, CancellationToken ct, bool truncate = false)
     {
         await using var stream = await reply.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);

@@ -11,9 +11,8 @@ public enum ReviewPriority { High, Normal, Low }
 public sealed record PairAssessment(ScreeningAssessment Result, ReviewPriority? Priority, IReadOnlyList<string> ReasonCodes);
 
 /// <summary>
-/// The one wording of a pair or Case result for a person (pipeline-api-and-batch.md#result-labels): the system's result,
-/// not a disposition. Every sentence, view and workbook cell that words a result reads it here. Exactly three labels,
-/// the user's words (2026-12-09); NO_HIT and NOT_APPLICABLE share 不符合, the code beside it tells them apart.
+/// The one wording of a result (docs/feature/pipeline-api-and-batch.md#result-labels): exactly three labels, the user's
+/// words (2026-12-09); NO_HIT and NOT_APPLICABLE share 不符合, the code beside it tells them apart.
 /// </summary>
 public static class ResultLabels
 {
@@ -21,7 +20,6 @@ public static class ResultLabels
     public const string NoMatch = "不符合";
     public const string Review = "待審核";
 
-    /// <summary>The order results are counted in, highest first, each label once.</summary>
     public static readonly IReadOnlyList<string> InOrder = [Match, Review, NoMatch];
 
     // No discard arm: a new enum value fails the build (CS8509); a value outside the enum throws SwitchExpressionException.
@@ -36,8 +34,8 @@ public static class ResultLabels
 }
 
 /// <summary>
-/// Canonical combination matrix (pipeline-api-and-batch.md#combination-matrix, docs/decisions.md#identity-and-identification), the same for every list type: an identity NO_MATCH gives
-/// NO_HIT on a Sanction, PEP or RCA condition as on any other (no blanket human review, the user's decision of 2026-11-27).
+/// docs/feature/pipeline-api-and-batch.md#combination-matrix, the same for every list type: no blanket human review for
+/// Sanction, PEP or RCA (user, 2026-11-27).
 /// </summary>
 public static class AssessmentPolicy
 {
@@ -64,11 +62,7 @@ public static class AssessmentPolicy
         return new PairAssessment(result, result == ScreeningAssessment.Review ? Priority(identity, conditions, newsDisagrees) : null, reasons);
     }
 
-    /// <summary>
-    /// The attached news states, next to the Profile person's name, a birth date or gender that differs from the customer's
-    /// while the Profile's own field agrees: the two sources disagree with each other, so the news may be about someone
-    /// else. The identity decision stands on the Profile's fields; the pair says so and is not first in line.
-    /// </summary>
+    /// <summary>The news may be about someone else: the decision stands on the Profile's fields, and the pair is not first in line.</summary>
     public static bool NewsDisagreesWithProfile(IdentityResult identity) =>
         identity.Evidence.Values.Any(e => e is { Group: Shared.EvidenceGroup.StatedBirthDate or Shared.EvidenceGroup.StatedGender, Status: Shared.ComparisonStatus.Uncertain }
             && e.Detail is Shared.ReasonCodes.NewsBirthDateDifference or Shared.ReasonCodes.NewsGenderDifference);

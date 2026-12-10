@@ -1,15 +1,10 @@
 using System.Globalization;
-using Aml.Core.NameStatistics;
+using Aml.Core.Identity;
 
 namespace Aml.Api;
 
-/// <summary>
-/// The common-name guard's two numbers per country with name statistics (docs/feature/identity-adjudication.md#direct-name-and-birth-match):
-/// NameFrequency:&lt;CC&gt;:DependenceFactor, a number in 1..1000, and NameFrequency:&lt;CC&gt;:MaxNamesakes, a whole number in
-/// 1..1000000, the profile's defaults when absent; the country code in any case (tw is TW). Anything else under
-/// NameFrequency is refused, so a mistyped key cannot leave the defaults silently in force: a country without a name
-/// statistics profile, another key under a country, or a value where a section belongs.
-/// </summary>
+/// <summary>NameFrequency:* (identity-adjudication.md#direct-name-and-birth-match). Anything else under NameFrequency is
+/// refused, so a mistyped key cannot leave the defaults silently in force.</summary>
 internal static class NameFrequencyConfiguration
 {
     public static NameFrequencyPolicy Read(IConfiguration configuration)
@@ -27,11 +22,9 @@ internal static class NameFrequencyConfiguration
                 throw new InvalidOperationException($"NameFrequency:{country.Key} must hold {string.Join(" and ", keys)}, not the value '{value}'.");
             if (country.GetChildren().FirstOrDefault(k => !keys.Contains(k.Key, StringComparer.OrdinalIgnoreCase)) is { } unknown)
                 throw new InvalidOperationException($"NameFrequency:{country.Key}:{unknown.Key} is not a setting; the settings are {string.Join(" and ", keys)}.");
-            // A number is one value: an array, an object (an empty one too) or a sub-key (NameFrequency__TW__MaxNamesakes__value)
-            // holds no value of its own and would leave the number unread.
+            // An array, an object or a sub-key holds no value of its own and would leave the number unread.
             if (country.GetChildren().FirstOrDefault(k => k.Value is null || k.GetChildren().Any()) is { } nested)
                 throw new InvalidOperationException($"NameFrequency:{country.Key}:{nested.Key} must be one number, not a section.");
-            // Both numbers read alike: invariant culture, digits only (a decimal point for DependenceFactor), no sign, spaces or exponent.
             var factor = country[keys[0]] is not { } rawFactor ? known.Settings.DependenceFactor
                 : double.TryParse(rawFactor, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var f)
                     && f is >= NameFrequencySettings.MinDependenceFactor and <= NameFrequencySettings.MaxDependenceFactor ? f

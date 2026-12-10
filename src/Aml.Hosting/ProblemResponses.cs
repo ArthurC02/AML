@@ -45,10 +45,7 @@ public static class ProblemResponses
         TypedResults.Problem(detail, type: Type(code), title: Title(code), statusCode: status,
             extensions: new Dictionary<string, object?> { ["errors"] = errors, ["fix"] = fix });
 
-    /// <summary>A problem the framework raises (an unmatched route, a body that cannot be read or is over the limit, an
-    /// unhandled exception) gets its code's type, title and catalog description, the request's method and where in errors[],
-    /// and the fix of its status. Where is the request's path with <paramref name="echoPath"/>, else only the matched
-    /// route's template (nothing for an unmatched route), so no part of a caller's URL comes back.</summary>
+    /// <summary>Without <paramref name="echoPath"/> only the matched route's template comes back, no part of a caller's URL.</summary>
     public static IServiceCollection AddCodedProblemDetails(this IServiceCollection services, bool echoPath = true) =>
         services.AddProblemDetails(o => o.CustomizeProblemDetails = ctx =>
         {

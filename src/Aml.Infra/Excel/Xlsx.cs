@@ -9,17 +9,9 @@ namespace Aml.Infra.Excel;
 public sealed record Sheet(string Name, IReadOnlyList<string> Header, IReadOnlyList<IReadOnlyList<object?>> Rows);
 
 /// <summary>
-/// Writes an .xlsx workbook (SpreadsheetML, ECMA-376) with the standard library: one plain table per sheet with a bold,
-/// frozen and filterable header row, so it reads and filters as data (no merged cells, formulas, macros or colour codes).
-/// <list type="bullet">
-/// <item>Text is always a text cell formatted as Text (@), never a formula: a value such as <c>=HYPERLINK(…)</c> stays
-/// text (formula injection, OWASP; CWE-1236), and identifiers keep their leading zeros.</item>
-/// <item>Characters XML cannot carry are dropped, and text past Excel's 32,767 characters per cell is cut with a note.
-/// Literal <c>_xHHHH_</c> text is escaped, so Excel does not read it as a character.</item>
-/// <item>Text cells that look like numbers are not flagged as numbers stored as text.</item>
-/// <item>Times are Excel dates in UTC (yyyy-mm-dd hh:mm:ss).</item>
-/// <item>The same sheets and stamp give the same bytes: fixed part order and zip entry times.</item>
-/// </list>
+/// An .xlsx workbook (ECMA-376) written with the standard library, one plain table per sheet so it reads as data. Text is
+/// always a Text (@) cell, never a formula (formula injection, CWE-1236), and literal <c>_xHHHH_</c> text is escaped so
+/// Excel does not read it as a character. The same sheets and stamp give the same bytes (fixed part order and zip times).
 /// ponytail: inline strings and no table parts; shared strings or Excel tables when files grow or users ask for them.
 /// </summary>
 public static partial class Xlsx

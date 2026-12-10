@@ -43,7 +43,7 @@ CREATE TABLE analysis_lineage (
     source_policy_version TEXT    NOT NULL,
     code_catalog_version  TEXT    NOT NULL,
     app_version           TEXT    NOT NULL,
-    as_of                 TEXT    NOT NULL, -- analysis date (UTC, yyyy-MM-dd) the time-dependent rules ran on
+    as_of                 TEXT    NOT NULL, -- analysis date (the bank's local day in Analysis:TimeZone, yyyy-MM-dd) the time-dependent rules ran on
     input_files_json      TEXT    NOT NULL,
     profiles_json         TEXT    NOT NULL,
     news_model_version    TEXT    NULL,     -- the news models that read an attached article; NULL when none ran
@@ -149,5 +149,5 @@ CREATE TABLE list_profile (
     CONSTRAINT pk_list_profile PRIMARY KEY (profile_id, version)
 );
 
--- The format of this file; must equal CaseJson.SchemaVersion (checked at startup and by CaseStoreTests).
+-- The format of this file; must equal AnalysisLineage.CurrentSchemaVersion (checked at startup and by CaseStoreTests).
 PRAGMA user_version = 14;

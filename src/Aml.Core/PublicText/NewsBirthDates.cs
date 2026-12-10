@@ -20,7 +20,7 @@ internal static partial class NewsBirthDates
         return PartialDate.Parse(int.Parse(y.Value, CultureInfo.InvariantCulture) < FirstGregorianYear ? "民國" + date : date);
     }
 
-    // [0-9], not \d: \d also takes digits of other scripts, which int.Parse refuses.
+    // [0-9], not \d: extraction-and-normalization.md#text-cleaning.
     [GeneratedRegex(@"^(?:民國)?\s?(?<y>[0-9]{2,4})\s?年(?:次$|(?:\s?(?<m>[0-9]{1,2})\s?月(?:\s?(?<d>[0-9]{1,2})\s?日)?)?\s?出?生$)")]
     private static partial Regex BirthText();
 }

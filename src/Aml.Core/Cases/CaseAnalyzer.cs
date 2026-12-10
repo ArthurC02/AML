@@ -1,8 +1,8 @@
 using System.ComponentModel;
 using Aml.Core.Assessment;
 using Aml.Core.Identity;
-using Aml.Core.NameStatistics;
 using Aml.Core.Pages;
+using Aml.Core.PublicText;
 using Aml.Core.Retrieval;
 using Aml.Core.Screening;
 using Aml.Core.Screening.Stage;
@@ -10,11 +10,8 @@ using Aml.Core.Subjects;
 
 namespace Aml.Core.Cases;
 
-/// <param name="NewsByProfileId">Every attached news item of a Profile, in file order (新聞資訊_, then 新聞資訊1_, 新聞資訊2_ …).</param>
-/// <param name="Retrieved">The list search the Case asked for, as pinned with its input (<see cref="ListSearch"/>); null when it asked for none.</param>
-/// <param name="FoundPageIds">The ids of the <paramref name="Pages"/> the grounding search found (<see cref="PageSnapshots.FoundFileName"/>):
-/// their persons are screened with retrieval mode SOURCE_SEARCH; null when none.</param>
-/// <param name="RequestedPages">The URLs the Case was given (pageUrls), as pinned with its input (<see cref="Cases.RequestedPages"/>); null when none.</param>
+/// <param name="NewsByProfileId">In file order (新聞資訊_, then 新聞資訊1_, 新聞資訊2_ …).</param>
+/// <param name="FoundPageIds">Pages the grounding search found: their persons are screened as SOURCE_SEARCH.</param>
 public sealed record CaseInput(
     ScreenedSubject Subject,
     IReadOnlyList<CandidateRow> Rows,
@@ -46,75 +43,49 @@ public sealed record CaseAnalysis(
     [property: Description("案件收到的網址（pageUrls）：每頁的編號、狀態與用途，依收到的順序；案件未給網址時省略")] IReadOnlyList<RequestedPage>? RequestedPages = null)
 {
     [property: Description("儲存格式版本")]
-    public int SchemaVersion { get; init; } = CaseJson.SchemaVersion;
+    public int SchemaVersion { get; init; } = AnalysisLineage.CurrentSchemaVersion;
 }
 
 public static class CaseAnalyzer
 {
-    /// <param name="asOf">The analysis date (whether a PEP's roles have all ended, a stated age, a document's age). A service
-    /// that stores the analysis passes its own clock's date; the analysis never reads the machine's clock.</param>
-    /// <param name="stageReaders">The configured stage models that vote with the rules on the stage in attached news; none: the rules alone.</param>
-    /// <param name="nameFrequency">The countries with name statistics and their configured numbers (the direct name and birth match); the defaults when null.</param>
-    /// <param name="matchWeight">The match weight's parameter set (Identity:FellegiSunterParameters); the default set when null.</param>
+    /// <param name="asOf">The analysis never reads the machine's clock.</param>
     public static CaseAnalysis Analyze(CaseInput input, DateOnly asOf, IReadOnlyList<IStageReader>? stageReaders = null,
         NameFrequencyPolicy? nameFrequency = null, FellegiSunterParameters? matchWeight = null) =>
         Analyze(input, asOf, new NewsReadings(stageReaders, null), new IdentityRules(nameFrequency, matchWeight));
 
-    /// <summary>
-    /// As <see cref="Analyze(CaseInput, DateOnly, IReadOnlyList{IStageReader}?, NameFrequencyPolicy?, FellegiSunterParameters?)"/>,
-    /// from the stage reading of each Profile's attached news made elsewhere (<see cref="NewsStageReading.Read"/>): no stage
-    /// reader is asked.
-    /// </summary>
-    /// <param name="stageReadings">The reading of each Profile with attached news and an ADVERSE_MEDIA condition, by Profile id
-    /// (the only ones that use it; any other reading is ignored); that each was read from that Profile's items and names is
-    /// trusted, not checked.</param>
+    /// <summary>From stage readings made elsewhere: no stage reader is asked.</summary>
+    /// <param name="stageReadings">By Profile id; that each was read from that Profile's items is trusted, not checked.</param>
     /// <exception cref="ArgumentException">A Profile with attached news decides an ADVERSE_MEDIA condition and has no reading.</exception>
     public static CaseAnalysis Analyze(CaseInput input, DateOnly asOf, IReadOnlyDictionary<string, NewsStageReading> stageReadings,
         NameFrequencyPolicy? nameFrequency = null, FellegiSunterParameters? matchWeight = null) =>
         Analyze(input, asOf, new NewsReadings(null, stageReadings), new IdentityRules(nameFrequency, matchWeight));
 
-    /// <summary>
-    /// The stage readings the analysis of <paramref name="input"/> takes, one request per list Profile with attached news and
-    /// an ADVERSE_MEDIA condition (<see cref="SourceConditions.TakesNewsReading"/>), in the order the analysis reads them: the
-    /// table's Profiles, then the list search's other candidates. A received page's persons are not asked: their stage is
-    /// stored with the page. The same Profile is read once: one request per Profile id, where it first occurs, and every hit
-    /// of that Profile (a candidate the list search gives twice) takes that one reading, so the keys are distinct.
-    /// </summary>
+    /// <summary>One request per list Profile id. A received page's persons are not asked: their stage is stored with the page.</summary>
     public static IReadOnlyList<NewsStageRequest> StageReadingRequests(CaseInput input) =>
         [.. ListHits(input).Hits.DistinctBy(h => h.ProfileId, StringComparer.Ordinal).Select(h => (h.ProfileId, Profile: input.Profiles[h.ProfileId], News: input.NewsByProfileId.GetValueOrDefault(h.ProfileId) ?? [], h.Rows))
             .Where(h => h.News.Count > 0 && SourceConditions.TakesNewsReading(h.Profile, IsRca(h.Rows), Flags(h.Rows)))
             .Select(h => new NewsStageRequest(h.ProfileId, [.. h.News.Select(n => n.Text)], h.Profile.Names, [.. h.News.Select(n => n.PublishedOn)]))];
 
-    /// <summary>
-    /// The requests of a port that reads the digests with the stage (<see cref="INewsStageReadings.ReadsDigests"/>): those of
-    /// <see cref="StageReadingRequests"/>, which also give their Profiles' digests; then one <see cref="NewsStageRequest.DigestOnly"/>
-    /// request for every other list hit Profile with news (no ADVERSE_MEDIA condition reads it), in hit order; then, for every
-    /// pinned page, in the Case's page order, one <see cref="NewsStageRequest.DigestOnly"/> request for EACH person of the page,
-    /// in the page's order, under its WEB: key (<see cref="CaseNews.ReadingKey"/>), with the page's text and that person's own
-    /// names. No key is asked twice.
-    /// </summary>
     /// <remarks>
-    /// Invariant (docs/domain/contexts-and-boundaries.md#list-data-that-leaves-with-a-case): the pages' requests are a function
-    /// of the Case's pinned pages alone. Every pinned page is asked, and every person of it, whether or not anyone on it
-    /// resembled the customer: neither which page, nor which person, nor which firm did is sent (nothing is asked for a firm),
-    /// and the bank picks the hit persons' digests from the answer on its own side (the answers for the others are not used).
+    /// Every pinned page and every person of it is asked, whether or not anyone resembled the customer, so which did is
+    /// never sent (docs/domain/contexts-and-boundaries.md#list-data-that-leaves-with-a-case).
     /// </remarks>
     public static IReadOnlyList<NewsStageRequest> NewsReadingRequests(CaseInput input)
     {
         var staged = StageReadingRequests(input);
-        var asked = staged.Select(r => r.Key).ToHashSet(StringComparer.Ordinal);
+        var asked = staged.Select(r => r.ReadingKey).ToHashSet(StringComparer.Ordinal);
         var lists = ListHits(input).Hits.Select(h => input.Profiles[h.ProfileId]).Select(p => (Key: CaseNews.ReadingKey(p), News: CaseNews.Of(input, p), p.Names))
             .Where(x => x.News.Count > 0 && asked.Add(x.Key))
             .Select(x => new NewsStageRequest(x.Key, [.. x.News.Select(n => n.Text)], x.Names, [.. x.News.Select(n => n.PublishedOn)], DigestOnly: true)).ToList();
         var pages = (input.Pages ?? [])
             .SelectMany(page => (page.Persons ?? []).Select(person => (Person: person, News: PageCandidates.News(page, person), PageCandidates.Profile(person).Names)))
-            // A person written only in masked forms has no name to read the text for (and is never a candidate): not asked.
+            // A person written only in masked forms is never a candidate.
             .Where(x => x.Names.Count > 0 && asked.Add(x.Person.ProfileKey))
             .Select(x => new NewsStageRequest(x.Person.ProfileKey, [x.News.Text], x.Names, [x.News.PublishedOn], DigestOnly: true));
         return [.. staged, .. lists, .. pages];
     }
 
-    /// <summary>The Profile of each hit the analysis of <paramref name="input"/> makes, in hit order, without deciding anything.</summary>
+    /// <summary>In hit order, without deciding anything.</summary>
     public static IReadOnlyList<SourceProfile> HitProfiles(CaseInput input) =>
         [.. ListHits(input).Hits.Select(h => input.Profiles[h.ProfileId]), .. PageHits(input, Screen(input)).Select(x => PageCandidates.Profile(x.Person)),
             .. FirmHits(input, Screen(input)).Select(x => x.Profile)];
@@ -130,14 +101,12 @@ public static class CaseAnalyzer
         return new CaseAnalysis(hits, notEvaluated, input.ImportedDecisions, pages, input.Retrieved?.Candidates, input.RequestedPages);
     }
 
-    // The list Profiles that are hits, in hit order, and the keys of those not evaluated.
     private static (List<(string ProfileId, IReadOnlyList<CandidateRow> Rows)> Hits, List<string> NotEvaluated) ListHits(CaseInput input)
     {
         var rowsByProfile = input.Rows.GroupBy(r => r.ProfileId).ToList();
         var hits = rowsByProfile.Where(g => input.Profiles.ContainsKey(g.Key)).Select(g => (g.Key, (IReadOnlyList<CandidateRow>)[.. g])).ToList();
         var notEvaluated = rowsByProfile.Where(g => !input.Profiles.ContainsKey(g.Key)).Select(g => ProfileKeys.KeyOf(g.Key)).ToList();
-        // The list search's candidates (INDEX_SEARCH): one in the table is that table hit; any other is a hit of its own, up to
-        // the limit; one without its Profile file, or past the limit, is not evaluated, never dropped.
+        // A list search candidate without its Profile file, or past the limit, is not evaluated, never dropped.
         var inTable = rowsByProfile.Select(g => g.Key).ToHashSet(StringComparer.Ordinal);
         foreach (var (candidate, at) in (input.Retrieved?.Candidates ?? []).Select((c, i) => (c, i)).Where(x => !inTable.Contains(x.c.ProfileId)))
         {
@@ -148,16 +117,13 @@ public static class CaseAnalyzer
         return (hits, notEvaluated);
     }
 
-    // A pinned page's persons, screened by name (SOURCE_PAGE, or SOURCE_SEARCH for a page the grounding search found): each
-    // candidate is a hit, read from the pinned page.
     private static List<PageScreening>? Screen(CaseInput input) => input.Pages?.Select(p => PageCandidates.Screen(input.Subject, p,
         input.FoundPageIds?.Contains(p.PageId) == true ? RetrievalMode.SourceSearch : RetrievalMode.SourcePage)).ToList();
 
     private static IEnumerable<(PageRecord Page, PagePerson Person)> PageHits(CaseInput input, List<PageScreening>? pages) =>
         (input.Pages ?? []).Zip(pages ?? []).SelectMany(x => x.First.Persons!.Zip(x.Second.Persons).Where(p => p.Second.Candidate).Select(p => (x.First, p.First)));
 
-    // The firms a page's judgment names that are candidates for a legal-person subject, after every page person, in page order.
-    // One a page at most: the agreeing parties of a page are one candidate (PageCandidates.Screen).
+    // One a page at most: the agreeing parties of a page are one candidate.
     private static IEnumerable<(PageRecord Page, SourceProfile Profile)> FirmHits(CaseInput input, List<PageScreening>? pages) =>
         (input.Pages ?? []).Zip(pages ?? []).SelectMany(x => (x.Second.Firms ?? []).Where(f => f.Candidate).Select(f => (x.First, PageCandidates.FirmProfile(x.Second.Firms!, f))));
 
@@ -165,13 +131,12 @@ public static class CaseAnalyzer
 
     private static ListFlags Flags(IReadOnlyList<CandidateRow> rows) => ListFlags.Merge(rows.Select(r => r.Flags ?? ListFlags.None));
 
-    // The configured numbers the identity decision reads, passed together.
     private sealed record IdentityRules(NameFrequencyPolicy? NameFrequency, FellegiSunterParameters? MatchWeight);
 
-    // Where the attached news' stage readings come from: read here with these stage readers, or made elsewhere (by Profile id).
+    // Read here with these stage readers, or made elsewhere.
     private sealed record NewsReadings(IReadOnlyList<IStageReader>? StageReaders, IReadOnlyDictionary<string, NewsStageReading>? Made);
 
-    /// <param name="rows">The Profile's candidate table rows; none for a Profile only the list search found (not RCA, no list flags).</param>
+    /// <param name="rows">None for a Profile only the list search found (not RCA, no list flags).</param>
     private static HitResult Hit(CaseInput input, string profileId, IReadOnlyList<CandidateRow> rows, DateOnly today, NewsReadings stageReadings,
         IdentityRules rules)
     {
@@ -188,9 +153,8 @@ public static class CaseAnalyzer
         return Pair(input.Subject, profile, rows.Count, conditions, news, today, rules);
     }
 
-    // The stage was read and voted when the page was read; it is taken from the pinned page, so the models are not asked again.
-    // The page text's relevance facts are read here, the one text read of the source condition at Case time: the stored page
-    // person does not carry them.
+    // The stage comes from the pinned page, so the models are not asked again; the relevance facts are read here, as the
+    // stored page person does not carry them.
     private static HitResult PageHit(CaseInput input, PageRecord page, PagePerson person, DateOnly today, IdentityRules rules)
     {
         var profile = PageCandidates.Profile(person);
@@ -198,12 +162,11 @@ public static class CaseAnalyzer
         return Pair(input.Subject, profile, 0, SourceConditions.FromPage(person, profile, AmlRelevanceStated.Read(news.Text, profile.Names)), [news], today, rules);
     }
 
-    // A firm the page's judgment names: its condition by a fixed rule from the judgment, the page as its cited source; the
-    // identity reads nothing from the page text (no stated age, birth date, gender or identifier is a firm's).
+    // The identity reads nothing from the page text: no stated age, birth date, gender or identifier is a firm's.
     private static HitResult FirmHit(CaseInput input, PageRecord page, SourceProfile profile, DateOnly today, IdentityRules rules) =>
         Pair(input.Subject, profile, 0, SourceConditions.FromPageJudgment(page.Judgment!), [PageCandidates.News(page, profile.ProfileKey)], today, rules, readNews: false);
 
-    /// <param name="readNews">The identity reads what <paramref name="news"/> states beside the names; false: the news is the hit's source only.</param>
+    /// <param name="readNews">False: the news is the hit's source only.</param>
     private static HitResult Pair(ScreenedSubject subject, SourceProfile profile, int rows, IReadOnlyList<SourceCondition> conditions, IReadOnlyList<NewsItem> news,
         DateOnly today, IdentityRules rules, bool readNews = true)
     {

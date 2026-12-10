@@ -4,7 +4,6 @@ using Aml.Core.Shared;
 
 namespace Aml.Core.Retrieval;
 
-/// <summary>The terms a name is indexed and searched by: words (Chinese split per character) and character n-grams of its key.</summary>
 internal static class NameTerms
 {
     private const int CjkGramLength = 2;
@@ -16,7 +15,7 @@ internal static class NameTerms
 
     public static string Key(string name) => NameComparison.NameKey(name, true);
 
-    /// <summary>Normalized words; a Chinese word becomes one term per character.</summary>
+    /// <summary>A Chinese word becomes one term per character.</summary>
     public static string[] Tokens(string name)
     {
         var tokens = new List<string>();
@@ -24,17 +23,18 @@ internal static class NameTerms
         {
             var key = Key(word);
             if (key.Length == 0) continue;
-            if (!IsCjk(key)) tokens.Add(key);
-            else foreach (var r in key.EnumerateRunes()) tokens.Add(r.ToString());
+            tokens.AddRange(WordTerms(key));
         }
         return [.. tokens];
     }
 
+    private static IEnumerable<string> WordTerms(string key) => IsCjk(key) ? key.EnumerateRunes().Select(r => r.ToString()) : [key];
+
     private static readonly char[] WordSeparators = TextCharacters.NameTermSeparators.ToCharArray();
 
     /// <summary>
-    /// Code point n-grams of the key between start and end marks, plus single characters for a short Chinese name. Each gram
-    /// is one slice of the marked key, cut at code point boundaries, so a gram costs one string and nothing else.
+    /// The key's n-grams with start and end marks (two characters for Chinese, three otherwise), plus single characters for a
+    /// short Chinese name; each gram costs one string slice and nothing else.
     /// </summary>
     public static HashSet<string> Grams(string key)
     {

@@ -17,35 +17,27 @@ using OpenTelemetry.Trace;
 
 namespace Aml.Hosting;
 
-/// <summary>What both hosts set up alike: the request size limit, the log filter, the OpenAPI document, problems and telemetry.</summary>
 public static class HostSetup
 {
     private const int BytesPerMegabyte = 1024 * 1024;
 
-    /// <summary>One uploaded file's limit, and so the longest text a Case can attach to a Profile (as characters, which a
-    /// decoded file never has more of than bytes): the longest text readText reads, which a pinned page is held to as well.</summary>
-    public const int MaxFileBytes = Aml.Infra.Platform.ReadTextItem.MaxTextLength;
+    /// <summary>The longest text readText reads (a decoded file never has more characters than bytes).</summary>
+    public const int MaxFileBytes = Aml.Contracts.ReadTextItem.MaxTextLength;
 
-    /// <summary>A batch carries many files as JSON text (CJK escapes to 6 bytes a character), so the body limit is above
-    /// Kestrel's 30 MB default; Api:MaxRequestBytes overrides it.</summary>
+    /// <summary>Above Kestrel's 30 MB default: a batch carries many files as JSON text (CJK escapes to 6 bytes a character).</summary>
     public const long DefaultMaxRequestBytes = 100L * BytesPerMegabyte;
 
-    /// <summary>The application version: the entry assembly's informational version, "unknown" without one. Read here only,
-    /// and given to what records it (a revision's lineage), so the domain code does not ask which assembly it ships in.</summary>
+    /// <summary>Read here only, so the domain code does not ask which assembly it ships in.</summary>
     public static string AppVersion { get; } =
         Assembly.GetEntryAssembly()?.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown";
 
-    /// <param name="echoRequestPath">False: no problem response gives the request's path (only the matched route's
-    /// template) and no request span records the path (the platform, whose callers' URLs are not its data). No request span
-    /// of either host records the query.</param>
+    /// <param name="echoRequestPath">False on the platform, whose callers' URLs are not its data.</param>
     public static void AddHostDefaults(this WebApplicationBuilder builder, string serviceName, bool echoRequestPath = true)
     {
         builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = builder.Configuration.GetValue<long?>("Api:MaxRequestBytes") ?? DefaultMaxRequestBytes);
-        // The framework lines that carry the URL (a query holds a searched name or a subjectRef: personal data) or a body are
-        // kept off; a setting that turns one back on stops the start (RequestLineLogging.ThrowIfOn, called by each host).
+        // A query holds a searched name or a subjectRef: personal data.
         RequestLineLogging.Silence(builder.Logging);
-        // A null field is left out of the views and revision records (CaseJson), so a property whose C# type can be null is never
-        // required, unless it is always written ([JsonRequired]: present, possibly null).
+        // A null field is left out of the JSON (CaseJson), so it is never required unless [JsonRequired].
         builder.Services.AddOpenApi(o => o.AddSchemaTransformer((schema, ctx, ct) =>
         {
             foreach (var property in ctx.JsonTypeInfo.Properties)
@@ -64,8 +56,7 @@ public static class HostSetup
         builder.Services.AddCodedProblemDetails(echoRequestPath);
         var otel = builder.Services.AddOpenTelemetry()
             .ConfigureResource(r => r.AddService(serviceName))
-            // No outgoing HTTP client spans are recorded (no HttpClient instrumentation): a call to the platform is traced by
-            // the bank only as the span that awaits it, and carries no trace context (PlatformCall).
+            // No HttpClient instrumentation: a call to the platform carries no trace context (PlatformCall).
             .WithTracing(t => t.AddAspNetCoreInstrumentation(o =>
                 o.EnrichWithHttpRequest = echoRequestPath
                     ? (activity, _) => activity.SetTag("url.query", null)
@@ -75,27 +66,20 @@ public static class HostSetup
         if (!string.IsNullOrEmpty(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"])) otel.UseOtlpExporter();
     }
 
-    /// <summary>Every exception becomes a problem: a request the server cannot take (<see cref="BadHttpRequestException"/>: a
-    /// body over Api:MaxRequestBytes, one that cannot be read) with its own status and no log entry, since it is the client's,
-    /// not a server error; anything else 500, logged with its exception. Then the status code pages give a body to an
-    /// answer that has none.</summary>
+    /// <summary>A <see cref="BadHttpRequestException"/> is the client's, not a server error: its own status, no log entry.</summary>
     public static void UseProblemAnswers(this WebApplication app)
     {
         app.UseExceptionHandler(new ExceptionHandlerOptions
         {
             StatusCodeSelector = e => e is BadHttpRequestException b ? b.StatusCode : StatusCodes.Status500InternalServerError,
-            // As the default, an exception an IExceptionHandler answered (CaseInputProblemHandler …) is not logged either.
             SuppressDiagnosticsCallback = c => c.Exception is BadHttpRequestException || c.ExceptionHandledBy == ExceptionHandledType.ExceptionHandlerService,
         });
         app.UseStatusCodePages();
     }
 }
 
-/// <summary>
-/// A list whose C# entries can be null (a getDocuments answer's unknown id, a request's null URL) says so in its items, as the
-/// framework does not: a scalar's type takes null; an object's items become oneOf null and the object, once the document's
-/// components are built (wrapping them earlier would put the object's schema into the components before its own transformer ran).
-/// </summary>
+/// <summary>A list whose entries can be null says so, as the framework does not. An object's items are wrapped only once the
+/// components are built: earlier would put its schema there before its own transformer ran.</summary>
 internal static class NullableItems
 {
     private const string Key = "aml-nullable-items";

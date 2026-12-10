@@ -9,11 +9,7 @@ using Microsoft.ML.OnnxRuntime.Tensors;
 
 namespace Aml.Infra.Models;
 
-/// <summary>
-/// Runs the exported news models (bert-base-chinese fine-tuned, docs/decisions.md#licences) with ONNX Runtime. The directory holds
-/// <c>ner/</c> and <c>ev/</c>, each with <c>model.onnx</c>, <c>config.json</c> and <c>vocab.txt</c>; the models stay outside
-/// the repository. Normalization, tokens, windows and decoding follow the Python training code, so .NET gives the same spans.
-/// </summary>
+/// <summary>Normalization, tokens, windows and decoding follow the Python training code, so .NET gives the same spans.</summary>
 public sealed class OnnxNewsModel : INewsModel, IDisposable
 {
     private const int MaxTokens = 510, Step = 384, EventMaxTokens = 512, EventCrop = 460;
@@ -99,8 +95,6 @@ public sealed class OnnxNewsModel : INewsModel, IDisposable
         return (tokens, probs, hidden);
     }
 
-    // A window's encoder states (one row of `width` a window position, [CLS] first) added to the rows of the tokens s to e it
-    // holds; states of another size than the window's are refused.
     internal static void AddWindowStates(float[,] hidden, float[]? states, int s, int e, int length, int width)
     {
         if (states is null || states.Length != length * width) throw new InvalidDataException("Invalid encoder hidden states");
@@ -108,7 +102,6 @@ public sealed class OnnxNewsModel : INewsModel, IDisposable
             for (var j = 0; j < width; j++) hidden[i, j] += states[(i - s + 1) * width + j];
     }
 
-    // Each of the first `rows` rows' first `columns` sums divided by the number of windows that held its token.
     internal static void Average(float[,] sums, int[] windows, int rows, int columns)
     {
         for (var i = 0; i < rows; i++)
@@ -124,8 +117,6 @@ public sealed class OnnxNewsModel : INewsModel, IDisposable
             .Select(x => new TaggedSpan(tokens[x.From].Start, tokens[x.To - 1].End - tokens[x.From].Start, x.Role)).ToList();
     }
 
-    // The document-role head: the mentions grouped by their text, each group's role biases read from its mentions' features
-    // and applied to their tokens' probabilities. Nothing when no mention is found.
     private void ApplyDocumentRoles(string text, List<BertWordPiece.Token> tokens, float[,] probs, float[,] hidden)
     {
         var (groups, features, mask) = RoleGroups(Normalize(text), tokens, probs, hidden, tags);
@@ -138,10 +129,7 @@ public sealed class OnnxNewsModel : INewsModel, IDisposable
         ApplyRoleBiases(probs, groups, values);
     }
 
-    /// <summary>
-    /// The most probable tag sequence in which every I- follows a B- or I- of its role (Viterbi over log probabilities).
-    /// Measured on the held-out documents: more people found and fewer extra names than the most probable tag per token.
-    /// </summary>
+    /// <summary>The most probable tag sequence in which every I- follows a B- or I- of its role, not the best tag per token.</summary>
     internal static string[] Decode(float[,] probs, string[] tags)
     {
         int n = probs.GetLength(0), k = tags.Length;
@@ -170,7 +158,6 @@ public sealed class OnnxNewsModel : INewsModel, IDisposable
     private static bool Allowed(string[] tags, int from, int to) => !tags[to].StartsWith("I-", StringComparison.Ordinal)
         || (from >= 0 && tags[from] != "O" && tags[from][2..] == tags[to][2..]);
 
-    // The best score of a tag the tag `to` may follow, and that tag (the first of equal scores; 0 and minus infinity when none may).
     internal static (double Best, int Arg) BestBefore(double[] score, string[] tags, int to)
     {
         var (best, arg) = (double.NegativeInfinity, 0);
@@ -179,7 +166,7 @@ public sealed class OnnxNewsModel : INewsModel, IDisposable
         return (best, arg);
     }
 
-    // One pair per run: on a CPU, padded batches measured slower (64 pairs: 7.5 s batched, 4.2 s one at a time).
+    // One pair per run: padded batches are slower on a CPU (watchlist-and-adverse-information.md#news-models).
     public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(IReadOnlyList<(string Mention, string Sentence)> pairs)
     {
         if (RequiresDocumentContext) throw new InvalidOperationException("This event model requires the source document");
@@ -201,7 +188,7 @@ public sealed class OnnxNewsModel : INewsModel, IDisposable
             }).ToList();
         }
         if (pairs.Count == 0) return [];
-        // shortcut: encode the document again per event batch; share an immutable result if latency becomes material.
+        // ponytail: the document is encoded again for every event batch; share one immutable encoding if latency matters.
         var (tokens, probabilities, hidden) = ReadNer(text, true);
         var normalized = Normalize(text);
         var contexts = new Dictionary<string, float[,]>(StringComparer.Ordinal);
@@ -234,7 +221,6 @@ public sealed class OnnxNewsModel : INewsModel, IDisposable
         }).ToList();
     }
 
-    // Each context row followed by its three anchor flags.
     internal static float[,] WithAnchors(float[,] values, float[,] flags)
     {
         var augmented = new float[values.GetLength(0), values.GetLength(1) + 3];
@@ -246,8 +232,7 @@ public sealed class OnnxNewsModel : INewsModel, IDisposable
         return augmented;
     }
 
-    // [CLS] mention [SEP] sentence [SEP]: the sentence cut to 460 characters around the mention, every occurrence of the
-    // mention in it wrapped in two marker tokens (which of the people named the question is about), the whole cut to 512 tokens.
+    // The markers say which of the people named the question is about.
     private (long[] Ids, long[] Types) EventInput(string mention, string sentence)
     {
         mention = Normalize(mention); sentence = Normalize(sentence);
@@ -305,7 +290,6 @@ public sealed class OnnxNewsModel : INewsModel, IDisposable
         return starts.Select(s => (s, Math.Min(s + MaxTokens, n)));
     }
 
-    /// <summary>BIO tags to spans: a span starts at B- (or at an I- with no open span) and continues over I- of the same role.</summary>
     internal static IEnumerable<(int From, int To, string Role)> Spans(IReadOnlyList<string> tags)
     {
         int? from = null; string? role = null;
@@ -354,8 +338,6 @@ public sealed class OnnxNewsModel : INewsModel, IDisposable
         return (groups, features, mask);
     }
 
-    // A mention's features at [g, m]: the mean over its tokens a to b of their hidden states, of their O probability, and of
-    // each role's B- and I- probabilities together.
     internal static void AddMentionFeatures(float[,,] features, int g, int m, (int From, int To) mention, float[,] hidden, float[,] probabilities,
         int size, int roleCount)
     {
@@ -376,8 +358,7 @@ public sealed class OnnxNewsModel : INewsModel, IDisposable
             foreach (var mention in groups[g]) ApplyRoleBias(probabilities, mention, biases, g, logits);
     }
 
-    // Each token a to b of a mention of group g: its probabilities re-weighted by the group's role biases (the role's bias added
-    // to the log probability of its B- and I-, then normalised again). `logits` is the caller's buffer of one row.
+    // `logits` is the caller's buffer of one row.
     internal static void ApplyRoleBias(float[,] probabilities, (int From, int To) mention, float[] biases, int g, float[] logits)
     {
         var classes = probabilities.GetLength(1);
@@ -420,8 +401,6 @@ public sealed class OnnxNewsModel : INewsModel, IDisposable
         return output;
     }
 
-    // The tokens a character range start to end covers, by binary search over the tokens in order: from the first that ends
-    // after start, up to the first that starts at or after end.
     internal static (int From, int To) Covering(IReadOnlyList<BertWordPiece.Token> tokens, int start, int end)
     {
         int lo = 0, hi = tokens.Count;
@@ -447,8 +426,7 @@ public sealed class OnnxNewsModel : INewsModel, IDisposable
         return flags;
     }
 
-    // One occurrence start to end of the sentence: the mentions inside it flagged (column 0), the last mention before it
-    // (column 1) and the first after it (column 2); row i + 1 is mention i.
+    // Row i + 1 is mention i; columns: inside, last before, first after.
     internal static void MarkAnchors(float[,] flags, List<(int Start, int End)> mentions, int start, int end)
     {
         int before = 0, after = 0;

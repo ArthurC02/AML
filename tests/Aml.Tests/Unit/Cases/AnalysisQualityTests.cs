@@ -2,7 +2,6 @@ using Aml.Core.Cases;
 using Aml.Core.CaseState;
 using Aml.Core.Explanation;
 using Aml.Infra.Txt;
-using Aml.Tests.GoldenCases;
 
 namespace Aml.Tests.Unit.Cases;
 

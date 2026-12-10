@@ -1,10 +1,6 @@
 namespace Aml.Api;
 
-/// <summary>
-/// The bank's time zone the analysis date is taken in (docs/feature/identity-adjudication.md#real-dates): Analysis:TimeZone,
-/// an IANA id, Asia/Taipei when absent. Resolved once at the start; an id the system does not know, or a host without a
-/// time-zone database, stops the start, so a mistyped zone never leaves another date silently in force.
-/// </summary>
+/// <summary>identity-adjudication.md#real-dates. An unknown zone stops the start, so another date is never silently in force.</summary>
 internal static class AnalysisConfiguration
 {
     public const string Key = "Analysis:TimeZone";

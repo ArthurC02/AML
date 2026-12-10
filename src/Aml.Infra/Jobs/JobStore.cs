@@ -37,7 +37,7 @@ public sealed class JobStore(SqliteDatabase db) : IJobStore
     {
         try
         {
-            await c.ExecuteAsync(new CommandDefinition(db.Sql["Batch.Enqueue"], new
+            await c.ExecuteAsync(new CommandDefinition(db.Sql["Job.Enqueue"], new
             {
                 jobId = job.JobId,
                 jobType = job.JobType,
@@ -58,33 +58,33 @@ public sealed class JobStore(SqliteDatabase db) : IJobStore
     public Task<IReadOnlyList<ClaimedJob>> ClaimAsync(string leaseOwner, int take, DateTimeOffset now, DateTimeOffset leaseExpiry, CancellationToken ct) =>
         db.WriteAsync<IReadOnlyList<ClaimedJob>>(async (c, tx) =>
         {
-            var ids = await c.QueryAsync<string>(new CommandDefinition(db.Sql["Batch.ListClaimable"], new { now = FormatTime(now), take }, tx, cancellationToken: ct)).ConfigureAwait(false);
+            var ids = await c.QueryAsync<string>(new CommandDefinition(db.Sql["Job.ListClaimable"], new { now = FormatTime(now), take }, tx, cancellationToken: ct)).ConfigureAwait(false);
             var claimed = new List<ClaimedJob>();
             foreach (var jobId in ids)
             {
                 // Optimistic claim: another process may have taken it since the list was read.
-                var won = await c.ExecuteAsync(new CommandDefinition(db.Sql["Batch.Claim"],
+                var won = await c.ExecuteAsync(new CommandDefinition(db.Sql["Job.Claim"],
                     new { jobId, leaseOwner, leaseExpiry = FormatTime(leaseExpiry) }, tx, cancellationToken: ct)).ConfigureAwait(false);
                 if (won != 1) continue;
-                var row = await c.QuerySingleAsync<ClaimedRow>(new CommandDefinition(db.Sql["Batch.GetClaimed"], new { jobId }, tx, cancellationToken: ct)).ConfigureAwait(false);
+                var row = await c.QuerySingleAsync<ClaimedRow>(new CommandDefinition(db.Sql["Job.GetClaimed"], new { jobId }, tx, cancellationToken: ct)).ConfigureAwait(false);
                 claimed.Add(new ClaimedJob(row.JobId, row.JobType, (int)row.AttemptCount, row.Payload, leaseOwner));
             }
             return claimed;
         }, ct);
 
     public Task<bool> RenewLeaseAsync(string jobId, string leaseOwner, DateTimeOffset leaseExpiry, CancellationToken ct) =>
-        ChangesOneAsync("Batch.RenewLease", new { jobId, leaseOwner, leaseExpiry = FormatTime(leaseExpiry) }, ct);
+        ChangesOneAsync("Job.RenewLease", new { jobId, leaseOwner, leaseExpiry = FormatTime(leaseExpiry) }, ct);
 
     public Task<bool> CompleteAsync(string jobId, string leaseOwner, string? caseId, int? revision, DateTimeOffset now, CancellationToken ct) =>
-        ChangesOneAsync("Batch.Complete", new { jobId, leaseOwner, caseId, revision, now = FormatTime(now) }, ct);
+        ChangesOneAsync("Job.Complete", new { jobId, leaseOwner, caseId, revision, now = FormatTime(now) }, ct);
 
     public async Task<JobStatus?> ReleaseAsync(string jobId, string leaseOwner, int maxReleases, int maxAttempts, DateTimeOffset now, CancellationToken ct) =>
-        (await StatusesAsync("Batch.Release", new { jobId, leaseOwner, maxReleases, maxAttempts, now = FormatTime(now) }, ct).ConfigureAwait(false)) is [var status] ? status : null;
+        (await StatusesAsync("Job.Release", new { jobId, leaseOwner, maxReleases, maxAttempts, now = FormatTime(now) }, ct).ConfigureAwait(false)) is [var status] ? status : null;
 
     public Task<bool> FailAsync(string jobId, string leaseOwner, bool deadLetter, string errorCode, DateTimeOffset nextAttemptAt, DateTimeOffset now, CancellationToken ct) =>
         db.WriteAsync(async (c, tx) =>
         {
-            var changed = await c.ExecuteAsync(new CommandDefinition(db.Sql["Batch.Fail"], new
+            var changed = await c.ExecuteAsync(new CommandDefinition(db.Sql["Job.Fail"], new
             {
                 jobId,
                 leaseOwner,
@@ -97,26 +97,24 @@ public sealed class JobStore(SqliteDatabase db) : IJobStore
             return changed;
         }, ct);
 
-    // Every path that dead-letters a job (Fail at the last attempt or at once, ReclaimExpired, Release past the limit) calls
-    // this in its own transaction: the page of a dead FETCH_PAGE job is FAILED with the job's error code, never left PENDING
-    // (external-sources.md#received-url-source-2), and so is the search run of a dead SEARCH_WEB job (#grounding-search-source-3).
+    // Every path that dead-letters a job calls this in its transaction: a dead FETCH_PAGE job's page and a dead SEARCH_WEB
+    // job's run are FAILED with the job's error code, never left PENDING.
     private async Task FailWorkOfDeadJobsAsync(SqliteConnection c, DbTransaction tx, CancellationToken ct)
     {
-        await c.ExecuteAsync(new CommandDefinition(db.Sql["Batch.FailDeadLetteredPages"], null, tx, cancellationToken: ct)).ConfigureAwait(false);
-        await c.ExecuteAsync(new CommandDefinition(db.Sql["Batch.FailDeadLetteredSearches"], null, tx, cancellationToken: ct)).ConfigureAwait(false);
+        await c.ExecuteAsync(new CommandDefinition(db.Sql["Page.FailDeadLettered"], null, tx, cancellationToken: ct)).ConfigureAwait(false);
+        await c.ExecuteAsync(new CommandDefinition(db.Sql["Search.FailDeadLettered"], null, tx, cancellationToken: ct)).ConfigureAwait(false);
     }
 
     public Task<bool> DeferAsync(string jobId, string leaseOwner, string errorCode, DateTimeOffset nextAttemptAt, CancellationToken ct) =>
-        ChangesOneAsync("Batch.Defer", new { jobId, leaseOwner, errorCode, nextAttemptAt = FormatTime(nextAttemptAt) }, ct);
+        ChangesOneAsync("Job.Defer", new { jobId, leaseOwner, errorCode, nextAttemptAt = FormatTime(nextAttemptAt) }, ct);
 
     public async Task<(int Reclaimed, int DeadLettered)> ReclaimExpiredAsync(int maxAttempts, DateTimeOffset now, DateTimeOffset retryAt, CancellationToken ct)
     {
-        var statuses = await StatusesAsync("Batch.ReclaimExpired", new { maxAttempts, now = FormatTime(now), retryAt = FormatTime(retryAt) }, ct).ConfigureAwait(false);
+        var statuses = await StatusesAsync("Job.ReclaimExpired", new { maxAttempts, now = FormatTime(now), retryAt = FormatTime(retryAt) }, ct).ConfigureAwait(false);
         var deadLettered = statuses.Count(s => s == JobStatus.DeadLetter);
         return (statuses.Count - deadLettered, deadLettered);
     }
 
-    // The new status of each job an UPDATE ... RETURNING status changed; a job it dead-lettered fails its page in the same transaction.
     private Task<List<JobStatus>> StatusesAsync(string sql, object args, CancellationToken ct) =>
         db.WriteAsync(async (c, tx) =>
         {
@@ -135,7 +133,7 @@ public sealed class JobStore(SqliteDatabase db) : IJobStore
         IReadOnlyCollection<JobStatus>? statuses = null, (DateTimeOffset At, string Id)? after = null, int limit = int.MaxValue)
     {
         await using var c = await db.OpenAsync(ct).ConfigureAwait(false);
-        var rows = await c.QueryAsync<ItemRow>(new CommandDefinition(db.Sql["Batch.ListItems"], new
+        var rows = await c.QueryAsync<ItemRow>(new CommandDefinition(db.Sql["Job.ListItems"], new
         {
             batchId,
             allStatuses = statuses is null,
@@ -150,7 +148,7 @@ public sealed class JobStore(SqliteDatabase db) : IJobStore
     public async Task<(string BatchId, JobItem Item)?> GetByKeyAsync(string idempotencyKey, CancellationToken ct)
     {
         await using var c = await db.OpenAsync(ct).ConfigureAwait(false);
-        var row = await c.QuerySingleOrDefaultAsync<ItemRow>(new CommandDefinition(db.Sql["Batch.GetByKey"], new { idempotencyKey }, cancellationToken: ct)).ConfigureAwait(false);
+        var row = await c.QuerySingleOrDefaultAsync<ItemRow>(new CommandDefinition(db.Sql["Job.GetByKey"], new { idempotencyKey }, cancellationToken: ct)).ConfigureAwait(false);
         return row is null ? null : (row.BatchId, Item(row));
     }
 
@@ -160,16 +158,15 @@ public sealed class JobStore(SqliteDatabase db) : IJobStore
     public async Task<IReadOnlyDictionary<JobStatus, int>> CountsAsync(string batchId, CancellationToken ct)
     {
         await using var c = await db.OpenAsync(ct).ConfigureAwait(false);
-        var rows = await c.QueryAsync<CountRow>(new CommandDefinition(db.Sql["Batch.Counts"], new { batchId }, cancellationToken: ct)).ConfigureAwait(false);
+        var rows = await c.QueryAsync<CountRow>(new CommandDefinition(db.Sql["Job.Counts"], new { batchId }, cancellationToken: ct)).ConfigureAwait(false);
         return rows.ToDictionary(r => ParseCode<JobStatus>(r.Status), r => (int)r.Items);
     }
 
-    // In the same transaction, before the jobs leave DEAD_LETTER: each FAILED search run of a rerun SEARCH_WEB job goes back to
-    // WAITING (it had searched) or QUEUED, so GET never shows FAILED for a run being retried (#grounding-search-source-3).
+    // Before the jobs leave DEAD_LETTER, in the same transaction, so GET never shows FAILED for a search run being retried.
     public Task<int> RerunAsync(string batchId, DateTimeOffset now, CancellationToken ct) =>
         db.WriteAsync(async (c, tx) =>
         {
-            await c.ExecuteAsync(new CommandDefinition(db.Sql["Batch.RequeueRerunSearches"], new { batchId }, tx, cancellationToken: ct)).ConfigureAwait(false);
-            return await c.ExecuteAsync(new CommandDefinition(db.Sql["Batch.Rerun"], new { batchId, now = FormatTime(now) }, tx, cancellationToken: ct)).ConfigureAwait(false);
+            await c.ExecuteAsync(new CommandDefinition(db.Sql["Search.RequeueRerun"], new { batchId }, tx, cancellationToken: ct)).ConfigureAwait(false);
+            return await c.ExecuteAsync(new CommandDefinition(db.Sql["Job.Rerun"], new { batchId, now = FormatTime(now) }, tx, cancellationToken: ct)).ConfigureAwait(false);
         }, ct);
 }

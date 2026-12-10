@@ -377,6 +377,24 @@ On archived HTML the reader found 15 of 16 people, matched 11 with the source ro
 
 event43 is event37 continued one epoch at the same settings on the `data-r8` event rows (173,941 rows, 15,683 of them with at least one label, 20,183 row labels; the rest are the label-free questions the reader asks at run time), with four later label edits in two training documents, plus 539 made-up court-report questions (`data-synth/train-a/b/c.jsonl`) repeated four times: 176,097 rows. job43 took the rows from `data-r11` without its 21,521 `caseonly` rows, which equals `data-r8` with those edits; `tools/news-model/build_job.py` rebuilds it that way and the README gives the hash to check. event37 is the job35 event model (the `data-r8` rows, two epochs from event32) continued one epoch at learning rate 1e-5 with the asked name masked in half the rows. Each job's trained weights are its last-epoch checkpoint, and its `job.json` records the hashes of its inputs. The made-up rows and the court press-release rows (`data-court/train.jsonl`; the eight releases of `heldout.jsonl` are a measure, never trained on) are kept beside the document rows, not merged into them. NER20 is the 2026-11-14 round's rows with the document-role head ([tools/news-model](../../tools/news-model/README.md)).
 
+#### Reader rules
+
+The reader's fixed rules ([news models](../feature/watchlist-and-adverse-information.md#news-models), `NewsModelReading`) were each kept for what it gained. F1 is on the dev documents unless another set is named. The pair and gold behind each figure were not recorded with it, and the baselines differ, so a figure compares only within its row.
+
+| Rule | Measured |
+|---|---|
+| Event bar 0.40 (`EventThreshold`) | any bar from 0.35 to 0.50: 0.883 to 0.884 end to end; second dev set 0.888 to 0.894 |
+| Sentence after a named suspect read for them (`CarryOver` 1) | sentences carried 0: 0.545, 1: 0.576, 2: 0.569, 3: 0.567 |
+| Whole-case sentence only for a suspect with an event of their own or a listed defendant | 0.807 → 0.815; dropping the condition costs the second dev set 0.02 |
+| More than five suspects: whole-case steps only (`ManySuspects`) | 0.785 → 0.794; second dev set 0.786 → 0.830 (0.773 without the restriction) |
+| One suspect named for a group (`Group`) | 0.794 → 0.807; second dev set 0.830 → 0.844 |
+| Organisation steps only | 0.763 → 0.772 |
+| A bare role word is the one person of that party, else dropped | 0.579 → 0.601 (dropping it always: 0.588) |
+| A judgment's order read by rule | 0.851 → 0.854 and 0.881 → 0.884 on the two dev sets, no event lost |
+| An appeal filed and dismissed is one event | 12 wrong removed on the 40 court releases; on dev three wrong removed for one right lost |
+| The ruling below gives no prior record (`RulingBelow`) | three wrong removed on the 40 court releases |
+| A judgment's closing formula not asked (`ClosingFormula`) | eight wrong events removed on dev, none lost |
+
 ### Treat a candidate as a complete inference contract
 
 A candidate consists of weights, feature configuration, label maps, tokenizer behavior, learned heads, runtime behavior and its evaluation revision. A weights filename alone does not identify the predictions.

@@ -7,8 +7,8 @@ namespace Aml.Tests.Unit.Identity;
 /// <summary>
 /// The hard conflict gate's order (identity-adjudication.md#hard-conflict-gate): the validated rules in their order (death
 /// before birth, impossible age, the DOB conflict, the stated-value conflict, opposite genders, the national-ID conflict),
-/// and the pending impossible role after every validated rule, so a pending rule never hides a validated one (the briefing
-/// session's ruling, 2026-12-08). One row for each pair of rules that can hold together (the DOB conflict and the stated-value
+/// and the pending impossible role after every validated rule, so a pending rule never hides a validated one (the
+/// requester's, not a user ruling). One row for each pair of rules that can hold together (the DOB conflict and the stated-value
 /// conflict cannot: the stated one needs a Profile without a DOB), each rule alone too: a swapped order fails a row.
 /// Invented customer 張文華, male, born 2004-06-01, TW national ID A123456789.
 /// </summary>

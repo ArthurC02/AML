@@ -2,11 +2,8 @@ using Aml.Core.Identity;
 
 namespace Aml.Api;
 
-/// <summary>
-/// The match weight's parameter set (docs/feature/identity-adjudication.md#calibration-weight): Identity:FellegiSunterParameters,
-/// the path of a JSON file, replaces the embedded default set at startup. A file that cannot be read or is not a valid set
-/// stops the startup, so a mistake cannot leave the default silently in force.
-/// </summary>
+/// <summary>identity-adjudication.md#calibration-weight. A file that cannot be read or is not a valid set stops the start,
+/// so a mistake cannot leave the default silently in force.</summary>
 internal static partial class MatchWeightConfiguration
 {
     public const string Key = "Identity:FellegiSunterParameters";
@@ -32,8 +29,7 @@ internal static partial class MatchWeightConfiguration
         {
             throw new InvalidOperationException($"{Key} ('{path}'): {ex.Message}", ex);
         }
-        // The lineage names the set in force by its version: a supplied set must not pass for the embedded default, nor for
-        // an earlier one that stored revisions name.
+        // The lineage names the set by its version: a supplied set must not pass for any embedded default.
         if (read.Version == FellegiSunterParameters.Default.Version)
             throw new InvalidOperationException($"{Key} ('{path}'): the version '{read.Version}' is the embedded default's; a supplied set needs a version of its own.");
         if (FellegiSunterParameters.EarlierDefaultVersions.Contains(read.Version))

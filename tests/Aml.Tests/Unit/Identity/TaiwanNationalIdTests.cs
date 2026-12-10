@@ -45,6 +45,29 @@ public class TaiwanNationalIdTests
         Assert.Equal((positions, material), (read.DifferingPositions(own), read.IsMateriallyDifferent(own)));
     }
 
+    // Written in a number: the ID's ten characters occur in the number's loose key (width and case folded, spaces and
+    // punctuation dropped, a mask marker kept), with anything beside them (identity-rules.md#hard-conflict-gate, user 2026-12-10).
+    [Theory]
+    [InlineData("A123456789", true)]
+    [InlineData("A-1234-56789", true)]
+    [InlineData("a123456789", true)]
+    [InlineData("Ａ１２３４５６７８９", true)]
+    [InlineData("ID: A123456789", true)]
+    [InlineData("身分證 A123456789", true)]
+    [InlineData("A123456789 (舊證號)", true)]
+    [InlineData("A123456789(A)", true)]
+    [InlineData("B234567890 / A123456789", true)]
+    [InlineData("XA123456789Z7", true)]       // a longer run containing the ten characters
+    [InlineData("ｉｄ：ａ１２３４５６７８９", true)]
+    [InlineData("A12345678", false)]           // nine of the ten
+    [InlineData("A123456788", false)]          // one character off
+    [InlineData("A12345 X 6789", false)]       // a letter between its characters
+    [InlineData("123456789A", false)]          // its characters in another order
+    [InlineData("ID: B123456780", false)]
+    [InlineData("", false)]
+    public void An_id_is_written_in_a_number_where_its_key_occurs_in_the_loose_key(string written, bool found) =>
+        Assert.Equal(found, TaiwanNationalId.Read("A123456789")!.Value.IsWrittenIn(written));
+
     // The source-quality downgrade (identity-rules.md#source-quality-downgrade): a valid ID's gender digit contradicts its
     // holder's stated gender only as man against woman or woman against man; no stated gender, or a value that is neither
     // ((Gender)2), contradicts nothing. On the customer's side and on the Profile's.

@@ -10,4 +10,8 @@
     <!-- CA1716: Core/Shared is the agreed folder name; VB keyword clashes do not matter here. -->
     <NoWarn>$(NoWarn);CA1716</NoWarn>
   </PropertyGroup>
+  <!-- The repository's own analyzers (AML0001 comment share), in every project but themselves and the tools. -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' != 'Aml.Analyzers' and !$(MSBuildProjectDirectory.StartsWith('$(MSBuildThisFileDirectory)tools'))">
+    <ProjectReference Include="$(MSBuildThisFileDirectory)build/Aml.Analyzers/Aml.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
 </Project>

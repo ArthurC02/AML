@@ -63,8 +63,8 @@ public class NotesAgeWallClockTests
     private const int Times = 4;
 
     // No count of work without time is at hand: the cycle count is the thread's own, but under machine load it still moves
-    // (cache, frequency). Linear measured x4.1 on both shapes and failed a bound of x5 under load; quadratic growth is x16.
-    // x8 leaves linear a margin of about two and fails quadratic by two. A per-sentence scan of the part's sentences,
-    // measured x5.9 to x6.1 at this size, passes x8: that regression is no longer caught here.
+    // (cache, frequency). Linear measures about x4 and failed a bound of x5 under load; quadratic growth is x16. x8 leaves
+    // linear a margin of about two and fails quadratic by two; a per-sentence scan of the part's sentences (about x6)
+    // passes it (docs/plan/poc-delivery-plan.md#test-design).
     private const double MaxGrowth = 8;
 }

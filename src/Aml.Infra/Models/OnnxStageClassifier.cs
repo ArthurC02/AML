@@ -8,14 +8,8 @@ using Microsoft.ML.OnnxRuntime.Tensors;
 
 namespace Aml.Infra.Models;
 
-/// <summary>
-/// The person-stage classifier (bert-base-chinese fine-tuned on document and person, docs/decisions.md#licences,
-/// watchlist-and-adverse-information.md#three-readers). The folder holds <c>model.onnx</c>, <c>vocab.txt</c> and
-/// <c>labels.json</c> (label order, max_length); the model stays outside the repository. The input is built as the training
-/// code built it (stage-clf prep_stage.py row(), train_stage.py ids()): <c>[CLS] name [SEP] evidence [SEP]</c>, token types
-/// 0 up to and including the first [SEP], the person's forms in the evidence marked by [unused1] / [unused2] (ids 1, 2).
-/// The stage is the label with the highest logit.
-/// </summary>
+/// <summary>The person-stage classifier (watchlist-and-adverse-information.md#three-readers). The input is built exactly as
+/// the training code built it (prep_stage.py row(), train_stage.py ids()).</summary>
 public sealed partial class OnnxStageClassifier : IStageReader, IDisposable
 {
     private const int HeadChars = 60, MaxNameTokens = 32, MinFormChars = 2;
@@ -35,8 +29,7 @@ public sealed partial class OnnxStageClassifier : IStageReader, IDisposable
         session = new InferenceSession(Path.Combine(directory, "model.onnx"), Options());
     }
 
-    /// Half the cores, and idle model threads sleep instead of spinning: measured on a 12-core machine as the fastest
-    /// setting from one concurrent Case to 32, with the same outputs bit for bit as any other.
+    /// Half the cores, idle threads sleeping: the fastest setting measured (watchlist-and-adverse-information.md#three-readers).
     internal static SessionOptions Options()
     {
         var options = new SessionOptions { IntraOpNumThreads = Math.Max(1, Environment.ProcessorCount / 2) };
@@ -46,8 +39,7 @@ public sealed partial class OnnxStageClassifier : IStageReader, IDisposable
 
     public string Name => StageReaderNames.Classifier;
 
-    /// <summary>Every run gives a label; only a failure is missing, and it throws (OnnxRuntimeException, InvalidDataException):
-    /// the vote takes it as a missing answer, UNKNOWN with STAGE_READER_NO_ANSWER, and the host logs its type name.</summary>
+    /// <summary>Every run gives a label; a failure throws, and the vote takes it as a missing answer.</summary>
     public StageAnswer? Read(string text, IReadOnlyList<string> names)
     {
         // The training text was NFKC-normalised per character (prep.normalise), as OnnxNewsModel does.
@@ -59,7 +51,6 @@ public sealed partial class OnnxStageClassifier : IStageReader, IDisposable
         return new(Classify(name, evidence));
     }
 
-    /// <summary>The label with the highest logit for this name and evidence text (as a training row holds them).</summary>
     internal LegalStage Classify(string name, string evidence)
     {
         var (ids, types) = Ids(name, evidence);
@@ -101,19 +92,8 @@ public sealed partial class OnnxStageClassifier : IStageReader, IDisposable
         return ids;
     }
 
-    /// <summary>
-    /// prep_stage.py row(): in text order, (a) the first 60 characters, (b) every sentence holding one of the person's forms,
-    /// (c) after each, the next sentence when it names no person. Each occurrence of a form (longest first, no overlaps) is
-    /// wrapped in [unused1] [unused2]. Pieces join directly when adjacent, with one space when only whitespace lies between,
-    /// with "…" where text was skipped. Over the token budget: the head, the pieces in order up to 60 % of it, then the
-    /// last pieces that fit the rest.
-    /// </summary>
-    /// <remarks>
-    /// The one difference from training: there (c) asked whether the next sentence holds a form of any annotated person;
-    /// at run time nobody is annotated, so it asks <paramref name="namesAPerson"/>, which the classifier answers with "a form
-    /// of the Profile person, or 被告 / 嫌犯 / 犯嫌 / 嫌疑人 / 嫌疑犯 before a common surname" (<see cref="NamesAPerson"/>).
-    /// </remarks>
-    /// <param name="tokens">The token count of a piece (markers one each).</param>
+    /// <summary>prep_stage.py row(). The one difference from training: whether the next sentence names a person was asked of
+    /// the annotated persons; at run time nobody is annotated, so <paramref name="namesAPerson"/> stands in.</summary>
     internal static string Evidence(string text, IReadOnlyList<string> forms, int budget, Func<string, int> tokens, Func<string, bool> namesAPerson)
     {
         var sentences = Sentences(text);
@@ -145,8 +125,6 @@ public sealed partial class OnnxStageClassifier : IStageReader, IDisposable
         return evidence.ToString();
     }
 
-    // The pieces kept, by index, of pieces over the token budget (lengths: each piece's tokens): the head, the pieces in order
-    // up to 60 % of it, then the last pieces that fit the rest.
     internal static List<int> WithinBudget(List<int> lengths, int budget)
     {
         List<int> chosen = [0];
@@ -171,8 +149,7 @@ public sealed partial class OnnxStageClassifier : IStageReader, IDisposable
         forms.Any(f => sentence.Contains(f, StringComparison.Ordinal))
         || Accused().Matches(sentence).Any(m => Aml.Core.Screening.Stage.StageText.IsCommonSurname(m.Groups["surname"].Value[0]));
 
-    // prep_stage.py SENT: runs up to and including one of 。！？；!?; ; a newline ends a run and belongs to none; runs of
-    // whitespace only are dropped.
+    // prep_stage.py SENT.
     private static List<(int Start, int End)> Sentences(string text)
     {
         var sentences = new List<(int, int)>();
@@ -187,7 +164,7 @@ public sealed partial class OnnxStageClassifier : IStageReader, IDisposable
         return sentences;
     }
 
-    // prep_stage.py spans(): every occurrence of every form, longest first then leftmost, kept when it overlaps none kept.
+    // prep_stage.py spans().
     private static List<(int Start, int End)> Marks(string text, IReadOnlyList<string> forms)
     {
         var candidates = new List<(int Start, int End)>();

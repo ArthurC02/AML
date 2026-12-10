@@ -1,0 +1,91 @@
+# Which test modules a changed path runs: harness/test.ps1 -Changed reads this file, ModuleMapTests guards it.
+# One line a path prefix (from the repository root) and its modules, comma-separated; "shared" runs every module.
+# The longest matching prefix wins. A path no prefix matches runs every module. A test under
+# tests/Aml.Tests/<Layer>/<Module>/ runs its own module without a line here.
+
+src/Aml.Core/Assessment/                    Cases
+src/Aml.Core/CaseState/                     Cases
+src/Aml.Core/Cases/                         Cases
+src/Aml.Core/Cases/ListSearchFile.cs        Cases,Retrieval
+src/Aml.Core/Cases/PageCandidates.cs        Pages
+src/Aml.Core/Cases/PageUrls.cs              Pages
+src/Aml.Core/Cases/RequestedPages.cs        Pages
+src/Aml.Core/Codes/                         shared
+src/Aml.Core/Explanation/                   Cases
+src/Aml.Core/Identity/                      Identity
+src/Aml.Core/NameStatistics/                Retrieval
+src/Aml.Core/Normalization/                 shared
+src/Aml.Core/Pages/                         Pages
+src/Aml.Core/PublicText/                    PublicText
+src/Aml.Core/Retrieval/                     Retrieval
+src/Aml.Core/Retrieval/ListSearch.cs        Retrieval,Cases
+src/Aml.Core/Scoring/                       Identity
+src/Aml.Core/Screening/                     Screening
+src/Aml.Core/Shared/                        shared
+src/Aml.Core/Subjects/                      shared
+
+src/Aml.Infra/Excel/                        Cases
+src/Aml.Infra/Html/                         Extraction
+src/Aml.Infra/Jobs/                         Cases
+src/Aml.Infra/Models/                       Screening,PublicText
+src/Aml.Infra/Models/OllamaPageJudge.cs     Pages
+src/Aml.Infra/Models/page-judgment-prompt.txt Pages
+src/Aml.Infra/Persistence/                  Cases,Pages,Retrieval
+src/Aml.Infra/Persistence/Repositories/CaseStore.cs   Cases
+src/Aml.Infra/Persistence/Repositories/ListStore.cs   Retrieval
+src/Aml.Infra/Persistence/Repositories/PageStore.cs   Pages
+src/Aml.Infra/Persistence/Repositories/SearchStore.cs Pages
+src/Aml.Infra/Platform/                     Platform
+src/Aml.Infra/Search/                       Pages
+src/Aml.Infra/Txt/                          Extraction
+src/Aml.Infra/Web/                          Pages
+src/Aml.Infra/Web/MainText                  Extraction
+src/Aml.Infra/Web/PdfText.cs                Extraction
+src/Aml.Infra/Web/RepeatedLines.cs          Extraction
+
+src/Aml.Services/Ports/                     Cases,Pages,Retrieval
+src/Aml.Services/BatchService.cs            Cases
+src/Aml.Services/BudgetedStageReader.cs     Screening
+src/Aml.Services/CaseAnalysisJob.cs         Cases
+src/Aml.Services/CaseCandidates.cs          Cases,Retrieval
+src/Aml.Services/CaseListSearch.cs          Cases,Retrieval
+src/Aml.Services/CasePageReanalysis.cs      Pages
+src/Aml.Services/CasePagesService.cs        Pages
+src/Aml.Services/CaseService.cs             Cases
+src/Aml.Services/InProcessNewsStageReadings.cs PublicText
+src/Aml.Services/ListService.cs             Retrieval
+src/Aml.Services/NewsModelMemo.cs           PublicText
+src/Aml.Services/Page                       Pages
+src/Aml.Services/ProfileExportDelegates.cs  Retrieval
+src/Aml.Services/ProfileFiles.cs            Retrieval
+src/Aml.Services/ReadingObservers.cs        Screening,Pages
+src/Aml.Services/SearchService.cs           Pages
+src/Aml.Services/StageReadAhead.cs          Screening
+
+src/Aml.Api/Endpoints/                      Cases
+src/Aml.Api/Endpoints/ListProblems.cs       Retrieval,Cases
+src/Aml.Api/Endpoints/PagesEndpoints.cs     Pages
+src/Aml.Api/Endpoints/ProfilesEndpoints.cs  Retrieval
+src/Aml.Api/Endpoints/SearchesEndpoints.cs  Pages
+src/Aml.Api/Examples/                       Cases
+src/Aml.Api/CaseSchemas.cs                  Cases
+src/Aml.Api/MatchWeightConfiguration        Identity
+src/Aml.Api/NameFrequencyConfiguration.cs   Retrieval
+src/Aml.Api/PlatformReadingsConfiguration.cs Platform
+src/Aml.Api/SearchRunConfiguration.cs       Pages
+
+src/Aml.Contracts/CaseFiles.cs              Cases
+src/Aml.Contracts/CaseJson.cs               Cases
+src/Aml.Contracts/Documents.cs              Platform
+src/Aml.Contracts/ListSearchJson.cs         Retrieval,Cases
+src/Aml.Contracts/ReadText.cs               Platform
+src/Aml.Contracts/SearchWeb.cs              Platform
+
+src/Aml.Platform/                           Platform
+src/Aml.Hosting/                            shared
+build/                                      shared
+Directory.Build.props                       shared
+Directory.Packages.props                    shared
+
+tests/Aml.Tests/Support/                    shared
+tests/Aml.Tests/Synthetic/                  Sets

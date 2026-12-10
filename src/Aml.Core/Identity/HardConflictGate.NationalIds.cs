@@ -4,10 +4,15 @@ using Aml.Core.Subjects;
 
 namespace Aml.Core.Identity;
 
-// The national-ID comparison NATIONAL_ID_CONFLICT and the suspect-ID downgrade read (the ID's own rules: TaiwanNationalId).
+// The national-ID comparison NATIONAL_ID_CONFLICT and the suspect-ID downgrade read (the ID's own shape: TaiwanNationalId).
 public static partial class HardConflictGate
 {
     internal readonly record struct NationalIds(bool SharesNumber, bool Conflict, bool Suspect);
+
+    /// <summary>Two IDs at least this many positions apart are materially different (NATIONAL_ID_CONFLICT; Taiwan's value).</summary>
+    internal const int MaterialDifference = 3;
+
+    internal static bool IsMateriallyDifferent(this TaiwanNationalId id, TaiwanNationalId other) => id.DifferingPositions(other) >= MaterialDifference;
 
     internal static NationalIds CompareNationalIds(ScreenedSubject s, SourceProfile p)
     {
@@ -19,7 +24,7 @@ public static partial class HardConflictGate
             || ids.Where(id => id is not null).Distinct().Skip(1).Any();
         if (own is null) return new(false, false, suspect);
         var customer = own.Value;
-        var shares = ProfileContainsNumber(p, customer.Key);
+        var shares = ProfileContainsNumber(p, customer);
         var conflict = !shares && ids.Count > 0 && ids.TrueForAll(id => id is not null && customer.IsMateriallyDifferent(id.Value));
         return new(shares, conflict, suspect);
     }
@@ -35,10 +40,11 @@ public static partial class HardConflictGate
     private static List<TaiwanNationalId?> ProfileNationalIds(SourceProfile p) =>
         (p.Documents ?? []).Where(d => d.DocumentType.IsNationalId).Select(NationalId).ToList();
 
-    // A hit on the loose identifier key only cancels the conflict; it never becomes document support.
-    private static bool ProfileContainsNumber(SourceProfile p, string own) =>
-        (p.Documents ?? []).Any(d => DocumentNumbers.Key(d.Number) == own)
-        || (p.OtherIdentifiers ?? []).Any(id => DocumentNumbers.Key(id.Number) == own);
+    // The customer's ID written in any document number or other identifier only cancels the conflict; it never becomes
+    // document support. Notes and names are not read for it.
+    private static bool ProfileContainsNumber(SourceProfile p, TaiwanNationalId own) =>
+        (p.Documents ?? []).Any(d => own.IsWrittenIn(d.Number))
+        || (p.OtherIdentifiers ?? []).Any(id => own.IsWrittenIn(id.Number));
 
     // Only the two named contradictions: a stated value that is neither male nor female contradicts nothing.
     private static bool ContradictsGender(TaiwanNationalId id, Gender? stated) =>

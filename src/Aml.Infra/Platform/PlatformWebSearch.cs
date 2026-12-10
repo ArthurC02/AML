@@ -1,70 +1,22 @@
 using System.Net;
 using System.Text.Json;
+using Aml.Contracts;
 using Aml.Core.Pages;
-using Aml.Core.Shared;
 
 namespace Aml.Infra.Platform;
 
-/// <summary>The body of <c>POST /v1/searches</c> (<c>searchWeb</c>): one query string and how many results, nothing else.
-/// The platform refuses a request outside these bounds; the bank's client never sends one.</summary>
-public sealed record SearchWebRequest(string? Query, int? Count)
-{
-    /// <summary>The longest query the platform takes, the port's (<see cref="IWebSearch.MaxQueryLength"/>).</summary>
-    public const int MaxQueryLength = IWebSearch.MaxQueryLength;
-
-    /// <summary>The most results one request asks for, the port's (<see cref="IWebSearch.MaxCount"/>).</summary>
-    public const int MaxCount = IWebSearch.MaxCount;
-}
-
-/// <summary>One result as the platform answers it: the provider's rank, the real URL (null when none was given or resolved),
-/// the title, and why the provider's link gave no URL. No snippet: the bank neither keeps nor reads one.</summary>
-public sealed record SearchWebResult(int Rank, string? Url = null, string? Title = null, string? Unresolved = null);
-
-/// <summary>The answer of <c>searchWeb</c>: the results in rank order and the provider's search-suggestion block, HTML stored and
-/// returned as data, never rendered by this system.</summary>
-public sealed record SearchWebResponse(int SchemaVersion, IReadOnlyList<SearchWebResult> Results, string? SearchSuggestions = null)
-{
-    /// <summary>The shape this build writes and reads; any other is refused, not half-read.</summary>
-    public const int CurrentSchemaVersion = 1;
-
-    /// <summary>A URL is sent to one character over the longest page URL: a longer one breaks the page-URL rules either way,
-    /// and the bank records it cut, as in the one-application mode.</summary>
-    public const int MaxUrlLength = PageUrl.MaxLength + 1;
-
-    /// <summary>A title is sent to at most 300 characters.</summary>
-    public const int MaxTitleLength = 300;
-
-    /// <summary>The search suggestions are sent whole, up to 2 MiB of characters.</summary>
-    public const int MaxSuggestionsLength = 2 * 1024 * 1024;
-
-    /// <summary>The provider's answer as the platform sends it: each URL and title cut to its length, no snippet.</summary>
-    public static SearchWebResponse Of(WebSearchAnswer answer) => new(CurrentSchemaVersion,
-        [.. answer.Results.Select(r => new SearchWebResult(r.Rank, r.Url is null ? null : TextCharacters.Head(r.Url, MaxUrlLength),
-            r.Title is null ? null : TextCharacters.Head(r.Title, MaxTitleLength), r.Unresolved))], answer.SearchSuggestions);
-}
-
-/// <summary>
-/// The bank side's client of the platform's <c>searchWeb</c> (platform-contract.md), the grounding search's provider in the
-/// platform mode: one query string and the count in the body of <c>POST /v1/searches</c>, nothing else of the Case; the
-/// request, the time limit (Platform:TimeoutSeconds) and the error mapping are <see cref="PlatformCall"/>'s: unavailable
-/// (unreachable, past the time limit, 5xx, 408, 429, a success that is not JSON) is
-/// <see cref="Aml.Core.Screening.PlatformUnavailableException"/>, retried by the job; the platform's 424 SEARCH_PROVIDER_FAULT is
-/// <see cref="WebSearchProviderFaultException"/>, dead-lettered as in the one-application mode; any other refusal
-/// <see cref="Aml.Core.Screening.PlatformRequestRejectedException"/>, dead-lettered. Every answer is checked before use
-/// (<see cref="Answer"/>): a missing, unknown or out-of-bounds value refuses the whole answer.
-/// </summary>
-/// <param name="observe">Told the HTTP status (null with none) and the elapsed time of every call.</param>
+/// <summary>The bank's client of the platform's <c>searchWeb</c> (platform-contract.md#operations): nothing of the Case leaves
+/// but the query string. The platform's 424 is <see cref="WebSearchProviderFaultException"/>, dead-lettered as in the
+/// one-application mode.</summary>
 public sealed class PlatformWebSearch(HttpClient http, TimeSpan timeout, TimeProvider clock, Action<int?, TimeSpan>? observe = null) : IWebSearch
 {
     public const string SearchWeb = "searchWeb";
 
     private const string Path = "v1/searches";
 
-    /// <summary>The run records that the platform searched; which provider it asked is the platform's setting.</summary>
+    /// <summary>Which provider the platform asked is the platform's setting.</summary>
     public string Provider => "platform";
 
-    /// <exception cref="ArgumentException">Arguments the port refuses (<see cref="IWebSearch.Require"/>); nothing is sent.</exception>
-    /// <exception cref="InvalidDataException">An answer that is not the contract's, or a status other than 200 and 424.</exception>
     public async Task<WebSearchAnswer> SearchAsync(string query, int count, CancellationToken ct)
     {
         IWebSearch.Require(query, count);
@@ -76,11 +28,6 @@ public sealed class PlatformWebSearch(HttpClient http, TimeSpan timeout, TimePro
         return Answer(document, count);
     }
 
-    /// <summary>
-    /// The answer, checked before use: schemaVersion 1; every value the contract makes mandatory present (<see cref="PlatformCall.Absent"/>);
-    /// read strictly (<see cref="PlatformCall.Wire"/>); no null entry (<see cref="PlatformCall.Invalid"/>); and <see cref="Unfaithful"/>.
-    /// The snippet is none: the platform sends none.
-    /// </summary>
     private static WebSearchAnswer Answer(JsonDocument answer, int count)
     {
         PlatformCall.RequireSchemaVersion(answer.RootElement, SearchWebResponse.CurrentSchemaVersion);
@@ -90,12 +37,7 @@ public sealed class PlatformWebSearch(HttpClient http, TimeSpan timeout, TimePro
         return new WebSearchAnswer([.. read.Results.Select(r => new WebSearchResult(r.Rank, r.Url, r.Title, null, r.Unresolved))], read.SearchSuggestions);
     }
 
-    /// <summary>
-    /// The path of the first value the provider cannot have given (external-sources.md#the-gemini-provider): more results than
-    /// asked for; a rank other than its place (1, 2, …); a URL or title blank or over its length; an unresolved reason beside a
-    /// URL, or other than URL_NOT_ALLOWED, UNREACHABLE, TOO_MANY_REDIRECTS or HTTP_STATUS:&lt;three digits&gt;; search suggestions
-    /// over their length. Null when there is none.
-    /// </summary>
+    // The path of the first value the provider cannot have given (external-sources.md#the-gemini-provider).
     private static string? Unfaithful(SearchWebResponse answer, int count)
     {
         if (answer.Results.Count > count) return "$.results";
@@ -111,7 +53,6 @@ public sealed class PlatformWebSearch(HttpClient http, TimeSpan timeout, TimePro
         return answer.SearchSuggestions is { Length: > SearchWebResponse.MaxSuggestionsLength } ? "$.searchSuggestions" : null;
     }
 
-    // The page problems a provider's redirect link resolution gives (external-sources.md#the-gemini-provider).
     private static bool Unresolvable(string why) =>
         why is PageProblems.UrlNotAllowed or PageProblems.Unreachable or PageProblems.TooManyRedirects
         || (why.Length == "HTTP_STATUS:".Length + 3 && why.StartsWith("HTTP_STATUS:", StringComparison.Ordinal) && why[^3..].All(char.IsAsciiDigit));

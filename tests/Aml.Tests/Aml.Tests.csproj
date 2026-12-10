@@ -8,10 +8,12 @@
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
     <Using Include="Xunit" />
+    <Using Include="Aml.Contracts" />
     <PackageReference Include="xunit.runner.visualstudio" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Aml.Core\Aml.Core.csproj" />
@@ -19,5 +21,8 @@
     <ProjectReference Include="..\..\src\Aml.Api\Aml.Api.csproj" />
     <!-- Its Program is named platform::Program, beside the bank host's Program. -->
     <ProjectReference Include="..\..\src\Aml.Platform\Aml.Platform.csproj" Aliases="platform" />
+    <!-- Besides running as an analyzer (Directory.Build.props), its counting rule is tested here; private, so the tools that
+         reference this project do not take it. -->
+    <ProjectReference Include="..\..\build\Aml.Analyzers\Aml.Analyzers.csproj" PrivateAssets="all" />
   </ItemGroup>
 </Project>

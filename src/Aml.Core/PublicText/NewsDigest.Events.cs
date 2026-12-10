@@ -9,72 +9,98 @@ namespace Aml.Core.PublicText;
 
 public static partial class NewsDigests
 {
-    // ---- Events ------------------------------------------------------------------------------------------------
-
-    // Linear in the text: each sentence's and clause's slots are read once, each trigger finds its actor by a binary search
-    // over the mentions (sorted by place), and at most MaxTriggers keywords are looked at in all.
-    /// <param name="latestYear">The latest year a written date may have (see <see cref="ResolveDate"/>).</param>
-    /// <param name="at">Filled with the place of each event's quote in the text, in the order of the events.</param>
+    // Linear in the text: slots are read once, each actor found by a binary search over the mentions, MaxTriggers in all.
     private static List<NewsEvent> Events(string text, string blanked, List<Mention> mentions, Dictionary<string, string> shownAs, PartialDate? published,
         int? latestYear, List<int> at)
     {
         var events = new List<NewsEvent>();
-        var triggers = 0;
-        foreach (var (s, sl) in StageText.Spans(blanked, 0, blanked.Length, StageText.SentenceEnds))
+        var triggers = StageText.Spans(blanked, 0, blanked.Length, StageText.SentenceEnds).Where(x => x.Length > 0)
+            .SelectMany(x => new Sentence(text, blanked, x.Start, x.Length, published, latestYear).Clauses())
+            .SelectMany(c => c.Triggers(), (c, t) => (Clause: c, t.Type, t.Match))
+            .Take(MaxTriggers);
+        foreach (var (clause, type, m) in triggers)
         {
-            if (sl == 0) continue;
-            var sentence = text.Substring(s, sl);
-            Slots? sentenceSlots = null;
-            var seen = new HashSet<(NewsEventType, string?, NewsCertainty)>();
-            var conditional = false;
-            foreach (var (c, cl) in StageText.Spans(blanked, s, sl, StageText.ClauseEnds))
-            {
-                if (cl == 0) continue;
-                var clause = blanked.Substring(c, cl);
-                // A condition (若…，) hedges its own clause and the clauses after it until a contrast (但, 然而 …) ends it.
-                var opening = clause.AsSpan().TrimStart();
-                if (StartsWithAny(opening, Contrasts)) conditional = false;
-                if (StartsWithAny(opening, Conditions)) conditional = true;
-                var underCondition = conditional;
-
-                var found = Triggers.SelectMany(t => t.Pattern.Matches(clause).Take(MaxTriggers).Select(m => (t.Type, m))).OrderBy(x => x.m.Index).ToList();
-                if (found.Count == 0) continue;
-                var modalEnd = StageText.FirstModalEnd(clause);
-                var pronoun = Pronoun().IsMatch(clause);
-                var clauseSlots = Slots.Of(Head(text.Substring(c, cl)), published, latestYear, withOffences: false);
-                sentenceSlots ??= Slots.Of(Head(sentence), published, latestYear, withOffences: true);
-                var end = 0;
-                foreach (var (type, m) in found)
-                {
-                    if (m.Index < end) continue; // 不起訴 is one event, not also 起訴
-                    end = m.Index + m.Length;
-                    if (type == NewsEventType.Indictment && m.Index + m.Length < clause.Length && clause[m.Index + m.Length] == '書') continue; // 起訴書
-                    if (++triggers > MaxTriggers) return events;
-                    var actor = Actor(mentions, s, c, cl, c + m.Index, pronoun);
-                    var certainty = Certainty(clause, m, modalEnd, underCondition);
-                    if (!seen.Add((type, actor?.Key, certainty))) continue;
-                    // A date belongs to its own clause; the agency, amount and requested penalty come from the clause, else
-                    // the sentence; the sentence, probation and finality run over clauses, so they come from the sentence.
-                    // Finality is only for a judgment the report states.
-                    // ponytail: two people sentenced in one sentence share its penalties; split by clause if that shows up.
-                    events.Add(new NewsEvent(type, certainty, Source(blanked, s, c + m.Index), actor is null ? null : shownAs[actor.Key], actor?.Match,
-                        clauseSlots.Date, clauseSlots.DateValue, clauseSlots.Agency ?? sentenceSlots.Agency,
-                        sentenceSlots.Offences, sentenceSlots.Categories, clauseSlots.Amount ?? sentenceSlots.Amount,
-                        type == NewsEventType.Conviction ? sentenceSlots.Penalty : null,
-                        type == NewsEventType.Indictment ? clauseSlots.RequestedPenalty ?? sentenceSlots.RequestedPenalty : null,
-                        type is NewsEventType.Conviction or NewsEventType.Acquittal or NewsEventType.NonIndictment
-                            && certainty == NewsCertainty.Stated && sentenceSlots.Final,
-                        Quote(sentence)));
-                    at.Add(s + (sentence.Length - sentence.TrimStart().Length)); // where the quote starts: Quote trims the sentence
-                    if (events.Count == MaxEvents) return events;
-                }
-            }
+            var sentence = clause.Sentence;
+            var actor = Actor(mentions, sentence.Start, clause.Start, clause.Length, clause.Start + m.Index, clause.HasPronoun);
+            var certainty = Certainty(clause.Blanked, m, clause.ModalEnd, clause.UnderCondition);
+            if (!sentence.Seen.Add((type, actor?.Key, certainty))) continue;
+            // A date belongs to its own clause; the penalty, probation and finality run over clauses, so they come from the sentence.
+            // ponytail: two people sentenced in one sentence share its penalties; split by clause if that shows up.
+            var (own, all) = (clause.Slots, sentence.Slots);
+            events.Add(new NewsEvent(type, certainty, Source(blanked, sentence.Start, clause.Start + m.Index), actor is null ? null : shownAs[actor.Key], actor?.Match,
+                own.Date, own.DateValue, own.Agency ?? all.Agency, all.Offences, all.Categories, own.Amount ?? all.Amount,
+                type == NewsEventType.Conviction ? all.Penalty : null,
+                type == NewsEventType.Indictment ? own.RequestedPenalty ?? all.RequestedPenalty : null,
+                type is NewsEventType.Conviction or NewsEventType.Acquittal or NewsEventType.NonIndictment && certainty == NewsCertainty.Stated && all.Final,
+                Quote(sentence.Text)));
+            at.Add(sentence.Start + (sentence.Text.Length - sentence.Text.TrimStart().Length)); // where the quote starts: Quote trims the sentence
+            if (events.Count == MaxEvents) return events;
         }
         return events;
     }
 
-    // Slots are read from the first MaxSlotText characters of a sentence or clause: a real one is far shorter, and a
-    // run-on text of millions of characters is then read once, not once per slot pattern.
+    /// <summary>Slots read once, when an event first needs them; one event per type, actor and certainty.</summary>
+    private sealed class Sentence(string text, string blanked, int start, int length, PartialDate? published, int? latestYear)
+    {
+        private string? _text;
+        private Slots? _slots;
+        private HashSet<(NewsEventType, string?, NewsCertainty)>? _seen;
+
+        public int Start => start;
+        public string Text => _text ??= text.Substring(start, length);
+        public Slots Slots => _slots ??= Slots.Of(Head(Text), published, latestYear, withOffences: true);
+        public HashSet<(NewsEventType, string?, NewsCertainty)> Seen => _seen ??= [];
+
+        public IEnumerable<Clause> Clauses()
+        {
+            var conditional = false;
+            foreach (var (c, cl) in StageText.Spans(blanked, start, length, StageText.ClauseEnds))
+            {
+                if (cl == 0) continue;
+                var clause = blanked.Substring(c, cl);
+                conditional = UnderCondition(conditional, clause);
+                var found = Triggers.SelectMany(t => t.Pattern.Matches(clause).Take(MaxTriggers).Select(m => (t.Type, m))).OrderBy(x => x.m.Index).ToList();
+                if (found.Count > 0) yield return new Clause(this, text, c, clause, conditional, found, published, latestYear);
+            }
+        }
+    }
+
+    private sealed class Clause(Sentence sentence, string text, int start, string blanked, bool underCondition, List<(NewsEventType Type, Match Match)> found,
+        PartialDate? published, int? latestYear)
+    {
+        private Slots? _slots;
+
+        public Sentence Sentence => sentence;
+        public int Start => start;
+        public int Length => blanked.Length;
+        public string Blanked => blanked;
+        public bool UnderCondition => underCondition;
+        public int ModalEnd { get; } = StageText.FirstModalEnd(blanked);
+        public bool HasPronoun { get; } = Pronoun().IsMatch(blanked);
+        public Slots Slots => _slots ??= Slots.Of(Head(text.Substring(start, blanked.Length)), published, latestYear, withOffences: false);
+
+        /// <summary>One event a place: 不起訴 is not also 起訴, and the 起訴 of 起訴書 is none.</summary>
+        public IEnumerable<(NewsEventType Type, Match Match)> Triggers()
+        {
+            var end = 0;
+            foreach (var (type, m) in found)
+            {
+                if (m.Index < end) continue;
+                end = m.Index + m.Length;
+                if (type == NewsEventType.Indictment && end < blanked.Length && blanked[end] == '書') continue;
+                yield return (type, m);
+            }
+        }
+    }
+
+    // A condition (若…，) hedges its own clause and the clauses after it until a contrast (但, 然而 …) ends it.
+    private static bool UnderCondition(bool before, string clause)
+    {
+        var opening = clause.AsSpan().TrimStart();
+        return StartsWithAny(opening, Conditions) || (before && !StartsWithAny(opening, Contrasts));
+    }
+
+    // A real sentence is far shorter; a run-on text of millions of characters is then read once, not once per slot pattern.
     private static string Head(string s) => TextCharacters.Head(s, MaxSlotText);
 
     private static bool StartsWithAny(ReadOnlySpan<char> s, string[] words)
@@ -94,9 +120,8 @@ public static partial class NewsDigests
     private static readonly string[] Conditions = ["若", "如果", "倘若", "假如", "一旦"];
     private static readonly string[] Contrasts = ["但", "然而", "不過", "卻", "惟", "只是"];
 
-    // A modal or condition hedges; 是否, 未必 and 不排除 ask rather than deny; 不予, 不得 and 免予 deny; a request to the
-    // court (聲請羈押, 羈押聲請, 聲押) is REQUESTED until granted (獲准, 裁准: STATED) or refused (駁回, 未獲准: NEGATED).
-    // Each looks at most CueWindow characters either side of the keyword, so a clause is not rescanned per keyword.
+    // 是否, 未必 and 不排除 ask rather than deny; a request to the court is REQUESTED until granted or refused. Within
+    // CueWindow characters, so a clause is not rescanned per keyword.
     private static NewsCertainty Certainty(string clause, Match m, int modalEnd, bool underCondition)
     {
         var from = Math.Max(0, m.Index - CueWindow);
@@ -128,8 +153,7 @@ public static partial class NewsDigests
     private static readonly SearchValues<string> Granted = SearchValues.Create(["獲准", "裁准", "准予", "裁定羈押"], StringComparison.Ordinal);
     private static readonly SearchValues<string> Refused = SearchValues.Create(["駁回", "未獲准", "不准", "無保請回"], StringComparison.Ordinal);
 
-    // Who says it: the nearest attribution cue before the keyword in its sentence (within CueWindow characters), unless a
-    // contrast (，但 …) comes after the cue. Without one the report itself says it.
+    // The nearest attribution cue before the keyword, unless a contrast comes after it; without one the report says it.
     private static NewsSource Source(string blanked, int sentence, int trigger)
     {
         var from = Math.Max(sentence, trigger - CueWindow);
@@ -168,16 +192,11 @@ public static partial class NewsDigests
         (NewsEventType.RegulatoryPenalty, RegulatoryPattern()), (NewsEventType.WantedNotice, WantedPattern()), (NewsEventType.Extradition, ExtraditionPattern()),
     ];
 
-    // Who the event is about: the name nearest before it in its clause, else the first after it (檢方起訴王大明), else, for
-    // 他, 她, 其 or 該男, the last person named before the clause, else the last named earlier in the sentence
-    // (王大明涉嫌詐欺，昨遭起訴). None of these: the news does not say. A person named as an official, witness or victim
-    // (檢察官陳志強起訴王明) is the actor only when nobody else is.
+    // An official, witness or victim (檢察官陳志強起訴王明) is the actor only when nobody else is.
     private static Mention? Actor(List<Mention> mentions, int sentence, int clause, int clauseLength, int trigger, bool pronoun) =>
         Actor(mentions, sentence, clause, clauseLength, trigger, pronoun, skipBystanders: true)
         ?? Actor(mentions, sentence, clause, clauseLength, trigger, pronoun, skipBystanders: false);
 
-    // The mentions are in text order: a binary search finds the first in the clause, and only the clause's own mentions and
-    // the nearest earlier ones are looked at.
     private static Mention? Actor(List<Mention> mentions, int sentence, int clause, int clauseLength, int trigger, bool pronoun, bool skipBystanders)
     {
         bool Counts(Mention m) => !(skipBystanders && m.Role is { } role && Bystanders.Contains(role.TrimStart('前')));
@@ -209,8 +228,6 @@ public static partial class NewsDigests
     }
 
     private static readonly HashSet<string> Bystanders = new(["主任檢察官", "檢察官", "審判長", "法官", "律師", "辯護人", "警員", "員警", "警官", "證人", "告訴人", "被害人"], StringComparer.Ordinal);
-
-    // ---- Slots -------------------------------------------------------------------------------------------------
 
     private sealed record Slots(string? Date, PartialDate? DateValue, string? Agency, string? Amount, string? Penalty, string? RequestedPenalty,
         bool Final, IReadOnlyList<string> Offences, IReadOnlyList<string> Categories)
@@ -247,24 +264,30 @@ public static partial class NewsDigests
         private static string Years(Match m) => m.Groups["years"].Success ? m.Groups["years"].Value : m.Value;
     }
 
-    // Longest first, and a shorter word inside a longer one found (吸金 in 違法吸金) is not counted again.
+    // A shorter word inside a longer one found (吸金 in 違法吸金) is not counted again.
     private static List<(string Word, string? Category)> Offences(string sentence)
     {
         sentence = WithoutInnocentCompounds(sentence);
         var found = new List<(int At, string Word, string? Category)>();
         var covered = new bool[sentence.Length];
         foreach (var (word, category) in OffenceWords)
-            for (var at = sentence.IndexOf(word, StringComparison.Ordinal); at >= 0; at = sentence.IndexOf(word, at + word.Length, StringComparison.Ordinal))
-            {
-                if (covered.AsSpan(at, word.Length).Contains(true)) continue;
-                covered.AsSpan(at, word.Length).Fill(true);
-                if (!found.Exists(f => f.Word == word)) found.Add((at, word, category));
-            }
+            if (Cover(sentence, word, covered) is var at and >= 0 && !found.Exists(f => f.Word == word)) found.Add((at, word, category));
         return found.OrderBy(f => f.At).Take(MaxOffences).Select(f => (f.Word, f.Category)).ToList();
     }
 
-    // Everyday words that hold an offence word but are no offence (圖利 in 企圖利用, 車手 in 自行車手). Both readers of
-    // OffenceWords match it on the text with these blanked out, same length, so places in the text stay where they were.
+    private static int Cover(string sentence, string word, bool[] covered)
+    {
+        var first = -1;
+        for (var at = sentence.IndexOf(word, StringComparison.Ordinal); at >= 0; at = sentence.IndexOf(word, at + word.Length, StringComparison.Ordinal))
+        {
+            if (covered.AsSpan(at, word.Length).Contains(true)) continue;
+            covered.AsSpan(at, word.Length).Fill(true);
+            if (first < 0) first = at;
+        }
+        return first;
+    }
+
+    // Blanked, same length, before OffenceWords match, so places in the text stay where they were.
     private static readonly string[] InnocentCompounds = ["企圖利用", "意圖利用", "自行車手", "賽車手", "情緒勒索", "道德綁架"];
 
     internal static string WithoutInnocentCompounds(string text)
@@ -274,9 +297,7 @@ public static partial class NewsDigests
         return text;
     }
 
-    // Offence words and the risk category each falls in: the FATF designated categories of offences and the predicate
-    // offences of 洗錢防制法第 3 條, as RISK_CATEGORY codes; null for an offence that is no predicate by itself. Article 22 ②
-    // reads its predicate offences from the same table (AmlRelevanceStated), so a digest event and the relevance agree.
+    // FATF categories and 洗錢防制法第 3 條 predicates; null: no predicate by itself. Article 22 ② reads the same table.
     internal static readonly (string Word, string? Category)[] OffenceWords = new (string, string?)[]
     {
         ("違反證券交易法", "MARKET_ABUSE"), ("違反期貨交易法", "MARKET_ABUSE"), ("操縱股價", "MARKET_ABUSE"), ("內線交易", "MARKET_ABUSE"), ("炒股", "MARKET_ABUSE"),
@@ -300,12 +321,8 @@ public static partial class NewsDigests
         ("公共危險", null), ("賭博", null), ("傷害", null), ("恐嚇", null), ("妨害自由", null),
     }.OrderByDescending(w => w.Item1.Length).ToArray();
 
-    // The date written, resolved against the publication date (TimeML's document creation time; HeidelTime's news
-    // strategy): 民國 and two or three digit years add 1911; 昨（6）日, 6日 and 5月6日 take the latest such day not after
-    // publication; 昨天, 前天, 去年, 上月 count back from it. 日前 and 上週 name no day and stay unresolved.
-    // A written year more than one after latestYear (the publication year, else the analysis date's) is taken as misread.
-    // With neither there is nothing to bound it by, so the year is taken as written: the wall clock would make the same
-    // text read differently by the day it is run.
+    // Against the publication date (HeidelTime's news strategy). With no bound the year is taken as written: the wall
+    // clock would make the same text read differently by the day it is run.
     private static PartialDate? ResolveDate(string? raw, PartialDate? published, int? latestYear)
     {
         if (raw is null) return null;
@@ -316,8 +333,6 @@ public static partial class NewsDigests
             if (a.Groups["roc"].Success || year < 1000) year += 1911;
             return latestYear is not { } latest || year <= latest + 1 ? Day(year, Number(a.Groups["m"]), a.Groups["d"].Success ? Number(a.Groups["d"]) : null) : null;
         }
-        // A publication year a date cannot count back from (year 1 with 去年 or 昨日) is no publication date here, as Day
-        // takes no year before 1800; a Case's and a page's publication dates are never before 1990 (PartialDate.EarliestPublication).
         if (published is not { } p || p.Year < 1800) return null;
         if (MonthDay().Match(t) is { Success: true } md)
         {
@@ -325,20 +340,13 @@ public static partial class NewsDigests
             int? day = md.Groups["d"].Success ? Number(md.Groups["d"]) : null;
             if (md.Groups["rel"].Success) return Day(md.Groups["rel"].Value == "去" ? p.Year - 1 : p.Year, month, day);
             var year = p.Month is { } pm && (month > pm || month == pm && day > (p.Day ?? 31)) ? p.Year - 1 : p.Year;
-            // 2月29日 is the latest such day that exists: back to the last leap year.
-            for (var back = 0; back < 8; back++)
-                if (Day(year - back, month, day) is { } found) return found;
-            return null;
+            return LatestYearWith(year, month, day);
         }
         if (DayOfMonth().Match(t) is { Success: true } dm && p is { Month: { } m0, Day: { } d0 })
         {
             var day = Number(dm.Groups["d"]);
             var month = new DateOnly(p.Year, m0, 1);
-            if (day > d0) month = month.AddMonths(-1);
-            // 31日 published on 1 March is 31 January: February has no 31st.
-            for (var back = 0; back < 3; back++, month = month.AddMonths(-1))
-                if (Day(month.Year, month.Month, day) is { } found) return found;
-            return null;
+            return LatestMonthWith(day > d0 ? month.AddMonths(-1) : month, day);
         }
         if (p is { Month: { } mm, Day: { } dd })
         {
@@ -357,14 +365,29 @@ public static partial class NewsDigests
 
         static int Number(Group g) => int.Parse(g.Value, NumberStyles.None, CultureInfo.InvariantCulture);
 
-        // A year a date cannot hold (民國9999年 is 11910) is no date.
+        // 2月29日 goes back to the last leap year.
+        static PartialDate? LatestYearWith(int year, int month, int? day)
+        {
+            for (var back = 0; back < 8; back++)
+                if (Day(year - back, month, day) is { } found) return found;
+            return null;
+        }
+
+        // 31日 published on 1 March is 31 January.
+        static PartialDate? LatestMonthWith(DateOnly month, int day)
+        {
+            for (var back = 0; back < 3; back++, month = month.AddMonths(-1))
+                if (Day(month.Year, month.Month, day) is { } found) return found;
+            return null;
+        }
+
         static PartialDate? Day(int year, int month, int? day) =>
             month is < 1 or > 12 || year is < 1800 or > 9999 ? null
             : day is null ? new PartialDate(year, month)
             : day >= 1 && day <= DateTime.DaysInMonth(year, month) ? new PartialDate(year, month, day) : null;
     }
 
-    // [0-9], not \d: the date is read half-width, and \d also takes digits of other scripts, which int.Parse refuses.
+    // [0-9], not \d (the date is read half-width): extraction-and-normalization.md#text-cleaning.
     [GeneratedRegex(@"^(?<roc>民國)?(?<y>[0-9]{2,4})年(?<m>[0-9]{1,2})月(?:(?<d>[0-9]{1,2})日)?$")]
     private static partial Regex AbsoluteDate();
 
@@ -379,8 +402,6 @@ public static partial class NewsDigests
         var s = sentence.Trim();
         return s.Length <= MaxQuote ? s : TextCharacters.Head(s, MaxQuote) + "…";
     }
-
-    // ---- Triggers and slot patterns ---------------------------------------------------------------------------
 
     [GeneratedRegex("偵辦|偵查(?![隊佐庭員])|調查(?![局處站官員])|立案")]
     private static partial Regex InvestigationPattern();
@@ -437,8 +458,8 @@ public static partial class NewsDigests
     [GeneratedRegex("(?<!其)他(?![們人])|她(?!們)|該男|該女|渠(?!道)|(?<![尤極])其(?![他中餘實後次])")]
     private static partial Regex Pronoun();
 
-    // The slot patterns that hold an open run are non-backtracking: a long digit run with no 元 or 年 is read once, not
-    // once from every digit in it.
+    // Non-backtracking, as AmountPattern: a long digit run with no 年, 月 or 日 (for an amount no 元) is read once, not once
+    // from every digit in it.
     [GeneratedRegex(@"(?:民國)?\d{2,4}年\d{1,2}月(?:\d{1,2}日)?|(?:去|今)年\d{1,2}月(?:\d{1,2}日)?|\d{1,2}月(?:\d{1,2}日)?|[昨今前][（(]\d{1,2}[）)]日|\d{1,2}日|昨天|昨日|今天|今日|前天|前日|日前|去年|今年|上月|本月|上週", RegexOptions.NonBacktracking)]
     private static partial Regex DatePattern();
 

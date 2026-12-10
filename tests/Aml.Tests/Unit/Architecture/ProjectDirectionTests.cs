@@ -5,13 +5,14 @@ namespace Aml.Tests.Unit.Architecture;
 
 /// <summary>
 /// The project order of AGENTS.md "Projects and dependency rules", read from the project files and the source text (comments
-/// and literals masked, interpolation holes read as code): each project references exactly today's projects; Core takes no
+/// and literals masked, interpolation holes read as code): each project references exactly the projects listed here; Core takes no
 /// package, builds on the plain SDK and names neither Services nor Infra; Infra names nothing of Services but its ports; the
-/// platform names none of the namespaces that decide about a customer; and Core reaches no clock, chance, file, network,
-/// process or console beyond a ratcheted list of uses.
+/// platform and the contracts name none of the namespaces that decide about a customer; and Core reaches no clock, chance,
+/// file, network, process, console or System.Text.Json beyond a ratcheted list of uses.
 /// Not seen: a project reference added through the root Directory.Build.props/.targets or a file they import (references are
 /// read from each csproj only; the package check reads the root files themselves); a type reached through an alias, a var, a
 /// generic argument or a using static; a hole of a raw string with more than one $; a use spelled other than the patterns.
+/// The one such reference is build/Aml.Analyzers, an analyzer that brings no assembly (ReferenceOutputAssembly=false).
 /// </summary>
 public class ProjectDirectionTests
 {
@@ -19,7 +20,8 @@ public class ProjectDirectionTests
     public static readonly TheoryData<string, string[]> ProjectReferences = new()
     {
         { "Aml.Core", [] },
-        { "Aml.Services", ["Aml.Core"] },
+        { "Aml.Contracts", ["Aml.Core"] },
+        { "Aml.Services", ["Aml.Contracts", "Aml.Core"] },
         { "Aml.Infra", ["Aml.Core", "Aml.Services"] },
         { "Aml.Hosting", ["Aml.Infra", "Aml.Services"] },
         { "Aml.Api", ["Aml.Hosting", "Aml.Infra", "Aml.Services"] },
@@ -90,18 +92,38 @@ public class ProjectDirectionTests
         Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations));
     }
 
-    // The platform decides nothing about a customer: no file of it names these Core namespaces, by a using or a qualified name.
+    // The platform decides nothing about a customer, and the contracts carry Core's records without its decisions: no file of
+    // either names these Core namespaces, by a using or a qualified name.
     [Theory]
-    [InlineData("Identity")]
-    [InlineData("Assessment")]
-    [InlineData("Scoring")]
-    [InlineData("Explanation")]
-    [InlineData("CaseState")]
-    public void The_platform_names_no_deciding_namespace(string name)
+    [InlineData("Aml.Platform", "Identity")]
+    [InlineData("Aml.Platform", "Assessment")]
+    [InlineData("Aml.Platform", "Scoring")]
+    [InlineData("Aml.Platform", "Explanation")]
+    [InlineData("Aml.Platform", "CaseState")]
+    [InlineData("Aml.Platform", "Cases")]
+    [InlineData("Aml.Platform", "Screening")]
+    [InlineData("Aml.Contracts", "Identity")]
+    [InlineData("Aml.Contracts", "Assessment")]
+    [InlineData("Aml.Contracts", "Scoring")]
+    [InlineData("Aml.Contracts", "Explanation")]
+    [InlineData("Aml.Contracts", "CaseState")]
+    public void The_platform_and_the_contracts_name_no_deciding_namespace(string project, string name)
     {
-        var pattern = new Regex($@"(?<![\w.@])(?:global\s*::\s*)?(?:@?Aml\s*\.\s*)?@?Core\s*\.\s*@?{name}\b");
-        var uses = SourceFiles("Aml.Platform").Append((Path: ProjectFile("Aml.Platform"), Code: File.ReadAllText(ProjectFile("Aml.Platform"))))
+        // Screening.Stage is the public text reading, not Screening.
+        var pattern = new Regex($@"(?<![\w.@])(?:global\s*::\s*)?(?:@?Aml\s*\.\s*)?@?Core\s*\.\s*@?{name}\b(?!\s*\.\s*@?Stage\b)");
+        var uses = SourceFiles(project).Append((Path: ProjectFile(project), Code: File.ReadAllText(ProjectFile(project))))
             .Where(f => pattern.IsMatch(f.Code)).Select(f => f.Path).ToList();
+        Assert.True(uses.Count == 0, string.Join(Environment.NewLine, uses));
+    }
+
+    // The platform's clients are public text reading's: the code catalog their answer checks need is the Case's, given to them
+    // by the composition root.
+    [Fact]
+    public void No_platform_client_names_the_code_catalog()
+    {
+        var pattern = new Regex(@"(?<![\w.@])(?:global\s*::\s*)?(?:@?Aml\s*\.\s*)?@?Core\s*\.\s*@?Codes\b");
+        var uses = SourceFiles("Aml.Infra").Where(f => f.Path.StartsWith("src/Aml.Infra/Platform/", StringComparison.Ordinal) && pattern.IsMatch(f.Code))
+            .Select(f => f.Path).ToList();
         Assert.True(uses.Count == 0, string.Join(Environment.NewLine, uses));
     }
 
@@ -119,14 +141,14 @@ public class ProjectDirectionTests
 
     private static readonly Dictionary<string, Regex> CorePatterns = new()
     {
-        ["System.IO"] = new(@"\bSystem\s*\.\s*IO\b|" + Typed(IoTypes) + "|"
+        ["System.IO"] = new(@"\bSystem\s*\.\s*IO\b" + QualifiedRest + "|" + Typed(IoTypes) + "|"
             + Static("Path", "GetFileName|GetFileNameWithoutExtension|GetExtension|GetDirectoryName|GetFullPath|GetRelativePath|GetTempPath"
                 + "|GetTempFileName|GetRandomFileName|GetPathRoot|GetInvalidFileNameChars|GetInvalidPathChars|Combine|Join|ChangeExtension"
                 + "|HasExtension|IsPathRooted|IsPathFullyQualified|EndsInDirectorySeparator|TrimEndingDirectorySeparator|Exists"
                 + "|DirectorySeparatorChar|AltDirectorySeparatorChar|PathSeparator|VolumeSeparatorChar") + "|"
             + Static("File|Directory", @"Exists|Open\w*|Read\w*|Write\w*|Append\w*|Create\w*|Delete|Move|Copy|Enumerate\w*|GetFiles|GetDirectories"
                 + @"|GetFileSystemEntries|GetCurrentDirectory|SetCurrentDirectory|GetLastWriteTime\w*|GetCreationTime\w*|GetAttributes|SetAttributes")),
-        ["System.Net"] = new(@"\bSystem\s*\.\s*Net\b|" + Typed(NetTypes) + "|"
+        ["System.Net"] = new(@"\bSystem\s*\.\s*Net\b" + QualifiedRest + "|" + Typed(NetTypes) + "|"
             + Static("IPAddress", @"Parse|TryParse|Any|Loopback|None|Broadcast|IPv6\w*|IsLoopback") + "|" + Static("Dns", @"Get\w*|Resolve\w*")),
         ["Task.Run"] = new(Static("Task", "Run")),
         ["Task.Delay"] = new(Static("Task", "Delay")),
@@ -147,13 +169,36 @@ public class ProjectDirectionTests
         ["Random"] = new(Typed("Random") + "|" + Static("Random", "Shared")),
         ["RandomNumberGenerator"] = new(Typed("RandomNumberGenerator") + "|" + Static("RandomNumberGenerator", @"\w+")),
         ["Stopwatch"] = new(Typed("Stopwatch") + "|" + Static("Stopwatch", "StartNew|GetTimestamp|GetElapsedTime|Frequency|IsHighResolution")),
+        ["System.Text.Json"] = new(@"\bSystem\s*\.\s*Text\s*\.\s*Json\b" + QualifiedRest + @"|(?<![\w.@])Json[A-Z]\w*"),
     };
 
-    // The ratchet: today's uses, one line each. A new use fails; a use removed from the code must be removed here.
-    private static readonly (string Pattern, string File)[] AllowedCoreUses =
+    // The rest of a qualified name, so a use names the member it reaches, not only its namespace.
+    private const string QualifiedRest = @"(?:\s*\.\s*\w+)*";
+
+    // The ratchet: the uses in the code of each listed file, as matched (white space runs as one space), once per occurrence. A
+    // new use, one more of a listed use, or a listed use the code no longer has fails.
+    private static readonly (string Pattern, string File, string[] Uses)[] AllowedCoreUses =
     [
-        ("System.IO", "src/Aml.Core/Normalization/EmbeddedTables.cs"),     // StreamReader over the assembly's embedded tables
-        ("System.Net", "src/Aml.Core/Pages/SearchRules.cs"),               // IPAddress.TryParse: a found host that is an address
+        // StreamReader over the assembly's embedded tables
+        ("System.IO", "src/Aml.Core/Normalization/EmbeddedTables.cs", ["new StreamReader", "new StreamReader"]),
+        // IPAddress.TryParse: a found host that is an address
+        ("System.Net", "src/Aml.Core/Pages/SearchRules.cs", ["System.Net.IPAddress.TryParse", "System.Net.IPAddress.TryParse"]),
+        // How a record is written is Aml.Contracts' (CaseJson); these remain, each for the reason given.
+        // JsonIgnore: a computed view of the hit's digests
+        ("System.Text.Json", "src/Aml.Core/Explanation/Explanation.cs", ["System.Text.Json.Serialization.JsonIgnore"]),
+        // the match weight's parameter file is JSON, read by the rule
+        ("System.Text.Json", "src/Aml.Core/Identity/FellegiSunter.cs", ["System.Text.Json", "System.Text.Json.Serialization",
+            "JsonSerializerOptions", "JsonSerializerOptions", "JsonSerializerOptions", "JsonSerializerDefaults", "JsonUnmappedMemberHandling",
+            "JsonConverter", "JsonTokenType", "JsonException", "JsonException", "JsonException", "JsonSerializer", "JsonSerializer"]),
+        // a code is its enum name in SNAKE_CASE_UPPER, as stored
+        ("System.Text.Json", "src/Aml.Core/Shared/EnumCodes.cs", ["System.Text.Json", "JsonNamingPolicy"]),
+        // JsonIgnore: a value read in the process, never stored
+        ("System.Text.Json", "src/Aml.Core/Shared/Evidence.cs", ["System.Text.Json.Serialization.JsonIgnore"]),
+        // JsonConstructor: which constructor reads a PartialDate
+        ("System.Text.Json", "src/Aml.Core/Shared/Model.cs", ["System.Text.Json.Serialization", "JsonConstructor"]),
+        // JsonIgnore: omitted defaults; a value read in the process
+        ("System.Text.Json", "src/Aml.Core/Subjects/Subjects.cs", ["System.Text.Json.Serialization",
+            "JsonIgnore", "JsonIgnore", "JsonIgnore", "JsonIgnoreCondition", "JsonIgnoreCondition"]),
     ];
 
     [Theory]
@@ -175,16 +220,48 @@ public class ProjectDirectionTests
     [InlineData("Random")]
     [InlineData("RandomNumberGenerator")]
     [InlineData("Stopwatch")]
-    public void Core_uses_no_ambient_resource_beyond_the_listed_files(string name)
+    [InlineData("System.Text.Json")]
+    public void Core_uses_no_ambient_resource_beyond_the_listed_uses(string name)
     {
-        var uses = SourceFiles("Aml.Core").SelectMany(f => CorePatterns[name].Matches(f.Code)
-            .Select(m => (f.Path, Line: 1 + f.Code.AsSpan(0, m.Index).Count('\n'), Text: m.Value))).ToList();
-        var allowed = AllowedCoreUses.Where(a => a.Pattern == name).Select(a => a.File).Order(StringComparer.Ordinal).ToList();
-        var files = uses.Select(u => u.Path).Distinct().Order(StringComparer.Ordinal).ToList();
-        Assert.True(allowed.SequenceEqual(files),
-            $"Allowed: {string.Join(", ", allowed)}{Environment.NewLine}Uses:{Environment.NewLine}"
-            + string.Join(Environment.NewLine, uses.Select(u => $"{u.Path}:{u.Line}: {u.Text}")));
+        var violations = RatchetViolations(name, SourceFiles("Aml.Core"), AllowedCoreUses);
+        Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations));
     }
+
+    [Theory]
+    [InlineData("[JsonIgnore] int A;\n[JsonIgnore] int B;", "")]
+    [InlineData("[JsonIgnore] int A;\n[JsonIgnore] int B;\n[JsonIgnore] int C;", "x.cs:3: JsonIgnore, not listed")]
+    [InlineData("[JsonIgnore] int A;\nvar s = JsonSerializer.Serialize(A);", "x.cs:2: JsonSerializer, not listed|x.cs: JsonIgnore, listed but not used")]
+    [InlineData("[JsonIgnore] int A;", "x.cs: JsonIgnore, listed but not used")]
+    public void The_ratchet_holds_each_listed_file_to_its_listed_uses(string code, string expected)
+    {
+        (string, string, string[])[] allowed = [("System.Text.Json", "x.cs", ["JsonIgnore", "JsonIgnore"])];
+        var violations = RatchetViolations("System.Text.Json", [("x.cs", Code(code)), ("y.cs", Code("int B;"))], allowed);
+        Assert.Equal(expected, string.Join('|', violations));
+    }
+
+    [Fact]
+    public void The_ratchet_fails_a_use_in_a_file_not_listed() =>
+        Assert.Equal(["y.cs:1: System.Text.Json.Serialization.JsonIgnore, not listed"],
+            RatchetViolations("System.Text.Json", [("y.cs", Code("[System . Text.Json.Serialization.JsonIgnore] int A;"))], [("System.Text.Json", "x.cs", [])]));
+
+    private static List<string> RatchetViolations(string name, IEnumerable<(string Path, string Code)> files,
+        IEnumerable<(string Pattern, string File, string[] Uses)> allowed)
+    {
+        var left = allowed.Where(a => a.Pattern == name).ToDictionary(a => a.File, a => a.Uses.ToList());
+        var violations = new List<string>();
+        foreach (var (path, code) in files)
+            foreach (Match m in CorePatterns[name].Matches(code))
+            {
+                var use = Whitespace.Replace(SpacedDot.Replace(m.Value, "."), " ");
+                if (left.TryGetValue(path, out var uses) && uses.Remove(use)) continue;
+                violations.Add($"{path}:{1 + code.AsSpan(0, m.Index).Count('\n')}: {use}, not listed");
+            }
+        violations.AddRange(left.SelectMany(f => f.Value.Select(u => $"{f.Key}: {u}, listed but not used")));
+        return violations;
+    }
+
+    private static readonly Regex Whitespace = new(@"\s+");
+    private static readonly Regex SpacedDot = new(@"\s*\.\s*");
 
     [Theory]
     [InlineData("System.IO", "record R(string Path, string File);", false)]
@@ -223,6 +300,10 @@ public class ProjectDirectionTests
     [InlineData("Guid.CreateVersion7", "var g = Guid.CreateVersion7();", true)]
     [InlineData("Task.Delay", "await Task.Delay(10);", true)]
     [InlineData("Thread.Sleep", "Thread.Sleep(10);", true)]
+    [InlineData("System.Text.Json", "record R(string Json); var s = p.ToJson();", false)]
+    [InlineData("System.Text.Json", "using System.Text.Json;", true)]
+    [InlineData("System.Text.Json", "[JsonIgnore] public int X { get; init; }", true)]
+    [InlineData("System.Text.Json", "var s = JsonSerializer.Serialize(x);", true)]
     public void A_pattern_matches_uses_not_identifiers(string name, string code, bool use) =>
         Assert.Equal(use, CorePatterns[name].IsMatch(Code(code)));
 

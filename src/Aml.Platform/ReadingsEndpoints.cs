@@ -1,11 +1,9 @@
 using System.Globalization;
 using System.Text.Json;
-using Aml.Core.Cases;
+using Aml.Contracts;
 using Aml.Core.PublicText;
-using Aml.Core.Screening;
 using Aml.Core.Shared;
 using Aml.Hosting;
-using Aml.Infra.Platform;
 using Aml.Services;
 using Microsoft.AspNetCore.Http.HttpResults;
 
@@ -21,12 +19,10 @@ internal static class ReadingsEndpoints
 
     public static void MapReadings(this IEndpointRouteBuilder app)
     {
-        // The news model the digests are read with, when NewsModels:Directory names one; none: the rules alone.
         var model = app.ServiceProvider.GetService<INewsModel>();
         app.MapPost("/v1/readings", async Task<Results<Ok<ReadTextResponse>, ProblemHttpResult>> (HttpRequest http, INewsStageReadings readings, CancellationToken ct) =>
         {
-            // Read here, not bound by the framework: a parser's message names the character it stopped at and its path, and
-            // the framework logs it with the exception. An unreadable body gets a fixed answer, and nothing of it is logged.
+            // Not bound by the framework, which logs a parser's message quoting the character it stopped at.
             if (!http.HasJsonContentType())
                 return ProblemResponses.Of(StatusCodes.Status415UnsupportedMediaType, ProblemResponses.HttpError, "The body is not JSON.",
                     "Send the body as application/json.", new { parameter = "body", problem = "TYPE" });
@@ -43,11 +39,7 @@ internal static class ReadingsEndpoints
                 return ProblemResponses.Of(ProblemResponses.InvalidRequest, "Some items cannot be read.", Fix, [.. errors]);
             var requests = request!.Items!.Select((item, i) => new NewsStageRequest(i.ToString(CultureInfo.InvariantCulture), [.. item!.Texts!.Select(t => t!)],
                 [.. item.Names!.Select(n => n!)], item.PublishedOn, item.DigestOnly == true)).ToList();
-            // The digests of every text are read on the pool while the stage readings are awaited, as the one application's
-            // warm-up overlaps them; one memo for the request, so a page's text read for each of its persons asks the news
-            // model once. A cancelled request or a failed stage reading stops them: no further model call starts, and the
-            // call in progress is waited for. The news model's exception fails the request (500), as it fails the analysis in
-            // the one-application mode.
+            // The digests are read while the stage readings are awaited; a cancelled request or a failed stage reading stops them.
             using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
             var reader = model is null ? null : new NewsModelMemo(model).Until(stop.Token);
             var asOf = request.AsOf;
@@ -68,7 +60,7 @@ internal static class ReadingsEndpoints
                 throw;
             }
             var digests = await digesting;
-            return TypedResults.Ok(new ReadTextResponse(ReadTextResponse.CurrentSchemaVersion, [.. requests.Select(r => read[r.Key].Stage)], digests));
+            return TypedResults.Ok(new ReadTextResponse(ReadTextResponse.CurrentSchemaVersion, [.. requests.Select(r => read[r.ReadingKey].Stage)], digests));
         })
         .Accepts<ReadTextRequest>("application/json")
         .WithSummary("Read the stage and the digests of the news attached to list Profiles and received-page persons: per item, in the items' order")
@@ -87,7 +79,7 @@ internal static class ReadingsEndpoints
         .WithTags(Tag);
     }
 
-    // What is wrong where, by item index and parameter; never a value of the request.
+    // Never a value of the request.
     private static List<object> Errors(ReadTextRequest? request)
     {
         if (request?.Items is not { Count: > 0 } items) return [new { parameter = "items", problem = "MISSING" }];
@@ -103,8 +95,7 @@ internal static class ReadingsEndpoints
             else if (texts.Any(t => t!.Length > HostSetup.MaxFileBytes)) errors.Add(new { item = i, parameter = "texts", problem = "SIZE" });
             if (item.Names is not { } names || names.Any(string.IsNullOrWhiteSpace)) errors.Add(new { item = i, parameter = "names", problem = "MISSING" });
             if (item.PublishedOn is { } dates && dates.Count != (item.Texts?.Count ?? 0)) errors.Add(new { item = i, parameter = "publishedOn", problem = "COUNT" });
-            // A publication date the bank would never send (before 1990 or a placeholder: a Case's and a page's are dropped
-            // then), so a date the digest cannot count back from is refused, not read.
+            // A date the bank would never send (it drops them) is refused, not read.
             else if (item.PublishedOn?.Any(d => d is { } x && !x.IsRealPublicationDate()) == true) errors.Add(new { item = i, parameter = "publishedOn", problem = "RANGE" });
         }
         if (request.AsOf is { Year: < PartialDate.EarliestPublication }) errors.Add(new { parameter = "asOf", problem = "RANGE" });

@@ -1,5 +1,5 @@
 using System.Text.Json;
-using Aml.Core.Cases;
+using Aml.Contracts;
 using Aml.Core.Pages;
 using Aml.Services.Ports;
 using Aml.Core.Shared;
@@ -13,20 +13,20 @@ public sealed class SearchStore(SqliteDatabase db) : ISearchStore
 {
     private sealed record Row(string Status, string? Problem, string? CompletedAt, string RunJson);
 
-    // Transactional outbox, as a page's fetch: the run and its job commit together, or neither does.
+    // Transactional outbox: the run and its job commit together, or neither does.
     public Task QueueAsync(SearchRun run, NewJob job, CancellationToken ct) =>
         db.WriteAsync(async (c, tx) =>
         {
             if (!await JobStore.TryEnqueueAsync(db, c, tx, job, FormatTime(run.RequestedAt), ct).ConfigureAwait(false))
                 throw new InvalidOperationException($"Search {run.SearchId}: its job is already queued");
-            await c.ExecuteAsync(new CommandDefinition(db.Sql["Case.InsertSearch"], Args(run), tx, cancellationToken: ct)).ConfigureAwait(false);
+            await c.ExecuteAsync(new CommandDefinition(db.Sql["Search.InsertRun"], Args(run), tx, cancellationToken: ct)).ConfigureAwait(false);
             return 0;
         }, ct);
 
     public async Task<SearchRun?> GetAsync(string searchId, CancellationToken ct)
     {
         await using var c = await db.OpenAsync(ct).ConfigureAwait(false);
-        var row = await c.QuerySingleOrDefaultAsync<Row>(new CommandDefinition(db.Sql["Case.GetSearch"], new { searchId }, cancellationToken: ct)).ConfigureAwait(false);
+        var row = await c.QuerySingleOrDefaultAsync<Row>(new CommandDefinition(db.Sql["Search.GetRun"], new { searchId }, cancellationToken: ct)).ConfigureAwait(false);
         if (row is null) return null;
         // The columns win over the JSON: the job store fails a run behind a dead job in them alone.
         return JsonSerializer.Deserialize<SearchRun>(row.RunJson, CaseJson.Options)! with
@@ -38,7 +38,7 @@ public sealed class SearchStore(SqliteDatabase db) : ISearchStore
     }
 
     public Task SaveAsync(SearchRun run, CancellationToken ct) =>
-        db.WriteAsync((c, tx) => c.ExecuteAsync(new CommandDefinition(db.Sql["Case.SaveSearch"], Args(run), tx, cancellationToken: ct)), ct);
+        db.WriteAsync((c, tx) => c.ExecuteAsync(new CommandDefinition(db.Sql["Search.SaveRun"], Args(run), tx, cancellationToken: ct)), ct);
 
     private static object Args(SearchRun run) => new
     {

@@ -1,0 +1,73 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Aml.Contracts;
+using Aml.Core.Pages;
+using Aml.Services.Ports;
+
+namespace Aml.Services;
+
+/// <summary>The FETCH_PAGE job's payload: never customer data.</summary>
+public sealed record PageJob(string PageId, string Url);
+
+public sealed class PageFetcher(IPageStore store, Func<Uri, CancellationToken, Task<PageFetch>> fetch, PageReader reader, TimeProvider clock)
+{
+    public const string FetchPage = "FETCH_PAGE";
+
+    /// <summary>Far above the gap between a submit's page write and its job write; a job queued inside it changes nothing, the
+    /// submit's own insert of the same id then reading as already there.</summary>
+    public static readonly TimeSpan StrandedAfter = TimeSpan.FromMinutes(1);
+
+    // The ids follow from the key, so a submit repeated after a stop names the job the page is already queued under.
+    internal static NewJob Job(PageReceipt page)
+    {
+        var key = $"{FetchPage}:{page.PageId}:{page.RequestedAt.UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}";
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(key));
+        return new NewJob(new Guid(hash.AsSpan(0, 16)).ToString(), FetchPage, new Guid(hash.AsSpan(16, 16)).ToString(), key,
+            JsonSerializer.Serialize(new PageJob(page.PageId, page.Url), CaseJson.Options));
+    }
+
+    public Task<int> QueueStrandedAsync(CancellationToken ct) => store.QueueStrandedAsync(clock.GetUtcNow() - StrandedAfter, Job, ct);
+
+    public async Task FetchAsync(PageJob job, string jobId, bool lastAttempt, Func<Task> beforeWrite, CancellationToken ct, DateTimeOffset? deadline = null)
+    {
+        var fetched = await fetch(new Uri(job.Url), ct).ConfigureAwait(false);
+        if (fetched.Transient && !lastAttempt) throw new PageFetchRetryException(fetched.Problem!);
+        var fetchedAt = clock.GetUtcNow();
+        var published = PageReadings.Published(fetched, fetchedAt);
+        var reading = await reader.ReadAsync(job.PageId, fetched, fetchedAt, published, lastAttempt, deadline, ct).ConfigureAwait(false);
+        var stored = await store.GetAsync(job.PageId, ct).ConfigureAwait(false) ?? throw new InvalidOperationException($"Page {job.PageId} is not stored");
+        var outcome = stored with
+        {
+            JobId = jobId,
+            Status = reading is not null ? PageStatus.Read : fetched.Transient ? PageStatus.Failed : PageStatus.Refused,
+            Problem = fetched.Problem,
+            FinalUrl = fetched.FinalUrl,
+            MediaType = fetched.MediaType,
+            Title = fetched.Title,
+            FetchedAt = fetchedAt,
+            ContentHash = fetched.ContentHash,
+            PublishedOn = reading is null ? null : published.On,
+            PublishedOnSource = reading is null ? null : published.Source,
+            Text = fetched.Text,
+            Persons = reading?.Persons,
+            OtherEvents = reading?.OtherEvents,
+            Model = reading?.Model,
+            Judgment = reading?.Judgment,
+        };
+        ct.ThrowIfCancellationRequested();
+        await beforeWrite().ConfigureAwait(false);
+        // False when the page was queued again under another job since; that job stores its own outcome.
+        await store.SaveAsync(outcome, ct).ConfigureAwait(false);
+    }
+}
+
+public sealed class PageFetchRetryException : Exception
+{
+    public PageFetchRetryException() : base(PageProblems.Unreachable) { }
+
+    public PageFetchRetryException(string problem) : base(problem) { }
+
+    public PageFetchRetryException(string message, Exception inner) : base(message, inner) { }
+}

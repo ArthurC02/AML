@@ -253,7 +253,7 @@ public class DirectNameBirthMatchTests
 
     /// <summary>
     /// Where supplying the customer's birth date would not conclude this rule, the contrast says so too: it is the whole
-    /// decision re-run on the pair with that date, stage 1 checks included, reported only when it differs from today's.
+    /// decision re-run on the pair with that date, stage 1 checks included, reported only when it differs from the decision without it.
     /// </summary>
     [Theory]
     [InlineData("a Profile with a birth year beside its full date", 1980)]

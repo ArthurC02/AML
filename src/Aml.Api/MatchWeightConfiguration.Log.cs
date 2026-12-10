@@ -2,13 +2,9 @@ using Aml.Core.Identity;
 
 namespace Aml.Api;
 
-// The host's start-up log line, apart from the reading above, which tools/Aml.MatchEval compiles without logging.
+// Apart from the reading (MatchWeightConfiguration.cs), which tools/Aml.MatchEval compiles without logging.
 internal static partial class MatchWeightConfiguration
 {
-    /// <summary>
-    /// The start-up log line: the version in force and whether each threshold is set, with its value. A file written before
-    /// the default had thresholds inherits them, so this line shows that such a file now concludes.
-    /// </summary>
     public static void LogInForce(ILogger logger, FellegiSunterParameters set)
     {
         if (!logger.IsEnabled(LogLevel.Information)) return;

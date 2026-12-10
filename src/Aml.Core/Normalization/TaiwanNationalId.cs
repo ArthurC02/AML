@@ -15,9 +15,6 @@ internal readonly record struct TaiwanNationalId
     /// <summary>The second character: 1 for a man, 2 for a woman.</summary>
     internal const string GenderDigits = "12";
 
-    /// <summary>Two IDs at least this many positions apart are materially different (NATIONAL_ID_CONFLICT; Taiwan's value).</summary>
-    internal const int MaterialDifference = 3;
-
     private const int Length = 10;
 
     private TaiwanNationalId(string key) => Key = key;
@@ -48,5 +45,6 @@ internal readonly record struct TaiwanNationalId
         return count;
     }
 
-    internal bool IsMateriallyDifferent(TaiwanNationalId other) => DifferingPositions(other) >= MaterialDifference;
+    /// <summary>Its key occurs in the loose key of <paramref name="written"/> (identity-rules.md#hard-conflict-gate).</summary>
+    internal bool IsWrittenIn(string written) => DocumentNumbers.Key(written).Contains(Key, StringComparison.Ordinal);
 }

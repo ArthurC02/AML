@@ -6,14 +6,9 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Aml.Hosting;
 
-/// <summary>The grounding search's provider (external-sources.md#the-gemini-provider), composed alike by the host that searches:
-/// the platform's (searchWeb), or the bank host's without Platform:Url.</summary>
+/// <summary>The grounding search's provider (external-sources.md#the-gemini-provider); none when Search:Provider is unset.</summary>
 public static class WebSearchConfiguration
 {
-    /// <summary>Registers the provider Search:Provider names as the <see cref="IWebSearch"/>, with Search:Gemini:ApiKey,
-    /// Search:Gemini:Model, Search:Gemini:BaseUrl and its one call's time limit, Search:TimeoutSeconds (read here only); none
-    /// when Search:Provider is unset. A setting that cannot work stops the start (<see cref="GeminiWebSearch.Settings"/>, its
-    /// message never holding the key).</summary>
     public static void AddWebSearchProvider(this IServiceCollection services, IConfiguration configuration)
     {
         var section = configuration.GetSection("Search");

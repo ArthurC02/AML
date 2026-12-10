@@ -58,7 +58,7 @@ public static class UrlGuard
         if (b[0] == 0xFE && (b[1] & 0x80) == 0x80) return false;                           // fe80::/10 link-local, fec0::/10 site-local
         if ((b[0] & 0xFE) == 0xFC) return false;                                           // fc00::/7 unique-local
         if (b[0] == 0x20 && b[1] == 0x01 && b[2] == 0 && b[3] == 0) return false;          // 2001::/32 Teredo
-        if (b.AsSpan(0, 8).IndexOfAnyExcept((byte)0) < 0 && b[8] == 0xFF && b[9] == 0xFF && b[10] == 0 && b[11] == 0) return false; // ::ffff:0:0/96 SIIT
+        if (b.AsSpan(0, 8).IndexOfAnyExcept((byte)0) < 0 && b[8] == 0xFF && b[9] == 0xFF && b[10] == 0 && b[11] == 0) return false; // ::ffff:0:0:0/96 SIIT
         if (b[0] == 0x00 && b[1] == 0x64 && b[2] == 0xFF && b[3] == 0x9B && b[4] == 0x00 && b[5] == 0x01) return false;          // 64:ff9b:1::/48 local NAT64
         if (b[0] == 0x01 && b[1] == 0x00 && b.AsSpan(2, 6).IndexOfAnyExcept((byte)0) < 0) return false;                         // 100::/64 discard
         if (b[0] == 0x20 && b[1] == 0x01 && b[2] == 0x0D && b[3] == 0xB8 || b[0] == 0x3F && b[1] == 0xFF && (b[2] & 0xF0) == 0) return false; // 2001:db8::/32, 3fff::/20 documentation

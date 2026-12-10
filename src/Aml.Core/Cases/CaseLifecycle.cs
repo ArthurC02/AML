@@ -13,8 +13,7 @@ public static class CaseLifecycle
         : a.Hits.Count == 0 ? ScreeningAssessment.NoHit
         : a.Hits.Max(h => h.PairResult);
 
-    /// <summary>A revision's analysis is complete unless its Case result is NOT_EVALUATED (no pair result is ever NOT_EVALUATED,
-    /// so only <see cref="Aggregate"/> on an incomplete analysis gives it).</summary>
+    /// <summary>No pair result is ever NOT_EVALUATED: only <see cref="Aggregate"/> on an incomplete analysis gives it.</summary>
     public static bool IsComplete(ScreeningAssessment caseResult) => caseResult != ScreeningAssessment.NotEvaluated;
 
     public static int? EffectiveRevision(ScreeningAssessment caseResult, int revision, int? current) =>
@@ -29,10 +28,7 @@ public static class CaseLifecycle
         _ => CaseStatus.InReview,
     };
 
-    /// <summary>A configured stage model's answer is missing on some raised condition (HIT or UNKNOWN, with
-    /// STAGE_READER_NO_ANSWER): a batch job retries before it writes (pipeline-api-and-batch.md#durable-batch-execution). A
-    /// NOT_HIT condition keeps its indicator but is no reason to retry: the condition does not hold, so its stage is not one a reviewer acts on.
-    /// Nor is a page person's: its stage was read when the page was (its FETCH_PAGE job retried), and the pinned reading cannot change.</summary>
+    /// <summary>A batch job retries; not for NOT_HIT nor a pinned page reading (pipeline-api-and-batch.md#durable-batch-execution).</summary>
     public static bool StageAnswerMissing(CaseAnalysis a) =>
         a.Hits.Any(h => h.Conditions.Any(c => c.Status != Screening.ConditionStatus.NotHit && c.Basis != Screening.ConditionBasis.PageReading
             && c.ReasonCodes.Contains(Screening.Stage.StageVote.ReaderNoAnswer)));

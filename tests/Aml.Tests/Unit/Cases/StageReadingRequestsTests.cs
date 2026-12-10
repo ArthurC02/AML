@@ -2,6 +2,7 @@ using System.Text.Json;
 using Aml.Core.Cases;
 using Aml.Core.Normalization;
 using Aml.Core.Pages;
+using Aml.Core.PublicText;
 using Aml.Core.Retrieval;
 using Aml.Core.Screening;
 using Aml.Core.Screening.Stage;
@@ -79,7 +80,7 @@ public class StageReadingRequestsTests
                 ("3", "林美玲涉嫌詐欺遭搜索。", "林美玲"),
                 ("1", "檢方今日起訴張文華。|臺北地方法院今天判處張文華有期徒刑一年。", "張文華|Chang Wen-hua"),
             ],
-            requests.Select(r => (r.Key, string.Join('|', r.Texts), string.Join('|', r.Names))));
+            requests.Select(r => (r.ReadingKey, string.Join('|', r.Texts), string.Join('|', r.Names))));
     }
 
     /// <summary>
@@ -100,7 +101,7 @@ public class StageReadingRequestsTests
 
         var requests = AskedAsTheAnalysisAsks(input);
 
-        Assert.Equal(["B", "U", "T", "C1"], requests.Select(r => r.Key));
+        Assert.Equal(["B", "U", "T", "C1"], requests.Select(r => r.ReadingKey));
         var analysis = CaseAnalyzer.Analyze(input, TestDates.AsOf);
         Assert.Equal(["DJ:N", "DJ:P"], analysis.NotEvaluatedProfiles);
         Assert.Equal($"WEB:{PageId}-1", analysis.Hits[^1].Profile.ProfileKey);
@@ -124,13 +125,13 @@ public class StageReadingRequestsTests
             Retrieved: new ListSearchSnapshot(7, [Found("D"), Found("D")])));
 
         Assert.Equal([("3", false, "林美玲涉嫌詐欺遭搜索。"), ("1", false, "檢方今日起訴張文華。|臺北地方法院今天判處張文華有期徒刑一年。"), ("2", true, "陳志明遭列入制裁名單。")],
-            table.Select(r => (r.Key, r.DigestOnly, string.Join('|', r.Texts))));
+            table.Select(r => (r.ReadingKey, r.DigestOnly, string.Join('|', r.Texts))));
         Assert.Equal(["陳志明"], table[2].Names);
         Assert.All(table, r => Assert.All(r.PublishedOn!, d => Assert.Equal(new PartialDate(2026, 5, 20), d)));
-        Assert.Equal([("B", false), ("U", false), ("T", false), ("C1", false), ("R", true), ($"WEB:{PageId}-1", true)], candidates.Select(r => (r.Key, r.DigestOnly)));
+        Assert.Equal([("B", false), ("U", false), ("T", false), ("C1", false), ("R", true), ($"WEB:{PageId}-1", true)], candidates.Select(r => (r.ReadingKey, r.DigestOnly)));
         Assert.Equal(["檢方今日起訴張文華。"], candidates[^1].Texts);
         Assert.Equal(["張文華"], candidates[^1].Names);
-        Assert.Equal([("D", false)], twice.Select(r => (r.Key, r.DigestOnly)));
+        Assert.Equal([("D", false)], twice.Select(r => (r.ReadingKey, r.DigestOnly)));
     }
 
     /// <summary>
@@ -149,8 +150,8 @@ public class StageReadingRequestsTests
 
         var requests = CaseAnalyzer.NewsReadingRequests(input with { Pages = [withPersons, unread, withPersons] });
 
-        Assert.Equal([("B", false), ("U", false), ("T", false), ("C1", false), ("R", true), ($"WEB:{PageId}-1", true)], requests.Select(r => (r.Key, r.DigestOnly)));
-        Assert.Equal(["B", "U", "T", "C1", "R"], CaseAnalyzer.NewsReadingRequests(input with { Pages = null }).Select(r => r.Key));
+        Assert.Equal([("B", false), ("U", false), ("T", false), ("C1", false), ("R", true), ($"WEB:{PageId}-1", true)], requests.Select(r => (r.ReadingKey, r.DigestOnly)));
+        Assert.Equal(["B", "U", "T", "C1", "R"], CaseAnalyzer.NewsReadingRequests(input with { Pages = null }).Select(r => r.ReadingKey));
     }
 
     private static CaseInput CandidatesInput()
@@ -193,7 +194,7 @@ public class StageReadingRequestsTests
         var readings = await new InProcessNewsStageReadings([], TimeProvider.System).ReadAsync([request], TestDates.AsOf, ct);
         var analysis = CaseAnalyzer.Analyze(input, TestDates.AsOf, readings.ToDictionary(r => r.Key, r => r.Value.Stage!));
 
-        Assert.Equal("D", request.Key);
+        Assert.Equal("D", request.ReadingKey);
         Assert.Equal(2, analysis.Hits.Count);
         Assert.Equal(JsonSerializer.Serialize(analysis.Hits[0].Conditions, CaseJson.Options), JsonSerializer.Serialize(analysis.Hits[1].Conditions, CaseJson.Options));
         var e = await Assert.ThrowsAsync<ArgumentException>(() => new InProcessNewsStageReadings([], TimeProvider.System).ReadAsync([request, request], TestDates.AsOf, ct));

@@ -31,7 +31,7 @@ internal static class ProfilesEndpoints
         {
             if (string.IsNullOrWhiteSpace(name))
                 return Problems.Of(Problems.InvalidRequest, "name is required.", "Add ?name= with the name to search for.", new { parameter = "name" });
-            if (Problems.Top(top) is { } invalid) return invalid;
+            if (ListProblems.Top(top) is { } invalid) return invalid;
             return TypedResults.Ok(await service.SearchAsync(name, top ?? DefaultTop, ct));
         })
         .WithSummary("Search the list database by name (INDEX_SEARCH)")

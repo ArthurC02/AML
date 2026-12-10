@@ -1,0 +1,111 @@
+using Aml.Core.Assessment;
+using Aml.Core.Cases;
+using Aml.Core.CaseState;
+using Aml.Core.Explanation;
+using Aml.Core.Identity;
+using Aml.Core.Scoring;
+using Aml.Core.Shared;
+using Aml.Infra.Txt;
+
+namespace Aml.Tests.Unit.Cases;
+
+/// <summary>
+/// PoC metrics over the Golden Cases (docs/plan/poc-delivery-plan.md#metrics). Prints the numbers, fails on the safety
+/// invariants, and pins Review Rate and Probable-Match Yield on this set; no target percentage is committed before
+/// representative data exists.
+/// </summary>
+public class GoldenMetricsTests
+{
+    // Identity truth from each expected.yaml finalDisposition.humanDecision (or disposition basis IDENTITY); null = UNRESOLVED.
+    private static readonly Dictionary<string, bool?> SamePerson = new()
+    {
+        ["GC-01"] = false,
+        ["GC-02"] = false,
+        ["GC-03"] = true,
+        ["GC-11"] = true,
+        ["GC-12"] = null,
+    };
+
+    [Fact]
+    public void Golden_case_metrics()
+    {
+        var pairs = new List<(string Gc, HitResult Hit, HitExplanation Explanation, bool? Truth)>();
+        int rows = 0, stableCases = 0;
+        foreach (var (gc, truth) in SamePerson)
+        {
+            var input = TxtCaseReader.Read(GoldenCaseTests.Folder(gc));
+            var a = CaseAnalyzer.Analyze(input, TestDates.AsOf);
+            var e = ExplanationBuilder.Build(input, a);
+            rows += input.Rows.Count;
+            pairs.AddRange(a.Hits.Zip(e.Hits, (h, x) => (gc, h, x, truth)));
+            if (RevisionChanges.Compare(RevisionChanges.Snapshot(a), RevisionChanges.Snapshot(CaseAnalyzer.Analyze(input, TestDates.AsOf))).Count == 0) stableCases++;
+        }
+
+        var autoNoMatch = pairs.Where(p => p.Hit.PairResult == ScreeningAssessment.NoHit).ToList();
+        var probable = pairs.Where(p => p.Hit.Identity.Decision == IdentityDecision.ProbableMatch && p.Truth is not null).ToList();
+        var quality = AnalysisQuality.Of(pairs.Select(p => p.Explanation).ToList(), [], 0);
+        double Rate(int n, int d) => d == 0 ? double.NaN : (double)n / d;
+
+        var metrics = new (string Name, double Value)[]
+        {
+            ("Duplicate Hit Rate", Rate(pairs.Count - pairs.Select(p => (p.Gc, p.Hit.Profile.ProfileKey)).Distinct().Count(), pairs.Count)),
+            ("Candidate rows folded into one hit", Rate(rows - pairs.Count, rows)),
+            ("Auto-NO_MATCH Precision", Rate(autoNoMatch.Count(p => p.Truth == false), autoNoMatch.Count)),
+            ("Auto-MATCH Precision (no auto MATCH in Phase 1)", Rate(0, 0)),
+            ("Review Rate", Rate(pairs.Count(p => p.Hit.PairResult == ScreeningAssessment.Review), pairs.Count)),
+            ("Probable-Match Yield", Rate(probable.Count(p => p.Truth == true), probable.Count)),
+            ("Evidence Completeness", Rate(pairs.Count(p => p.Explanation.Comparison.Count == 9), pairs.Count)),
+            ("Decision Traceability", Rate(pairs.Count(p => p.Explanation.ReasonCodes.Count > 0 && p.Explanation.Summary.Conclusion.Length > 0), pairs.Count)),
+            ("Missing rate (comparison cells)", quality.MissingRate ?? double.NaN),
+            ("Ambiguous rate (comparison cells)", quality.UncertainRate ?? double.NaN),
+            ("Conflict rate (comparison cells)", quality.ConflictRate ?? double.NaN),
+            ("Re-adjudication Stability", Rate(stableCases, SamePerson.Count)),
+        };
+        foreach (var (name, value) in metrics)
+            TestContext.Current.TestOutputHelper?.WriteLine($"{name}: {(double.IsNaN(value) ? "n/a" : value.ToString("P0", System.Globalization.CultureInfo.InvariantCulture))}");
+
+        // Safety invariants.
+        Assert.All(autoNoMatch, p => Assert.False(p.Truth, $"{p.Gc} auto-closed a confirmed match"));
+        Assert.All(pairs, p => Assert.Equal(9, p.Explanation.Comparison.Count));
+        Assert.All(pairs, p => Assert.NotEmpty(p.Explanation.ReasonCodes));
+        Assert.Equal(pairs.Count, pairs.Select(p => (p.Gc, p.Hit.Profile.ProfileKey)).Distinct().Count());
+        Assert.Equal(SamePerson.Count, stableCases);
+
+        // Review Rate and Probable-Match Yield on this set, as counts so a moved pair shows which way it went.
+        Assert.Equal((4, 6), (pairs.Count(p => p.Hit.PairResult == ScreeningAssessment.Review), pairs.Count));
+        Assert.Equal((2, 2), (probable.Count(p => p.Truth == true), probable.Count));
+    }
+
+    private static List<(string Gc, HitResult Hit, IdentityScore Score)> ScoredPairs() =>
+        SamePerson.Keys.SelectMany(gc => CaseAnalyzer.Analyze(TxtCaseReader.Read(GoldenCaseTests.Folder(gc)), TestDates.AsOf).Hits
+            .Select(h => (gc, h, ScoringRule.Identity(h.Identity, !h.Profile.IsPersonRecord)))).ToList();
+
+    /// <summary>The golden-case lines of docs/feature/scoring-rule.md#identity-score: the sum and the notes beside the rules' decision.</summary>
+    [Theory]
+    [InlineData("GC-01", "0", IdentityDecision.NoMatch)]   // the veto listed, both Profiles
+    [InlineData("GC-02", "0", IdentityDecision.Review)]
+    [InlineData("GC-12", "0", IdentityDecision.Review)]
+    [InlineData("GC-03", "8", IdentityDecision.ProbableMatch)]   // birth year +8
+    [InlineData("GC-11", "8", IdentityDecision.ProbableMatch)]
+    public void Golden_case_scores(string gc, string total, IdentityDecision decision)
+    {
+        var pairs = ScoredPairs().Where(p => p.Gc == gc).ToList();
+        Assert.NotEmpty(pairs);
+        Assert.All(pairs, p => Assert.Equal((decimal.Parse(total, System.Globalization.CultureInfo.InvariantCulture), decision),
+            (p.Score.Total, p.Hit.Identity.Decision)));
+        Assert.All(pairs, p => Assert.Equal(gc == "GC-01" ? [ReasonCodes.ImpossibleAgeAtReportedEvent] : [], p.Score.Applied));
+    }
+
+    [Fact]
+    public void GC03_quality_counts_cells_by_status_and_findings_by_code()
+    {
+        var input = TxtCaseReader.Read(GoldenCaseTests.Folder("GC-03"));
+        var a = CaseAnalyzer.Analyze(input, TestDates.AsOf);
+        var q = AnalysisQuality.Of(ExplanationBuilder.Build(input, a).Hits, input.Subject.Findings, a.NotEvaluatedProfiles.Count);
+
+        // Nine rows: four with a side missing, the address UNCERTAIN, no conflict; one placeholder dash in the customer data.
+        Assert.Equal((1, 9, 4, 1, 0, 0), (q.Hits, q.ComparisonCells, q.MissingCells, q.UncertainCells, q.ConflictCells, q.NotEvaluatedProfiles));
+        Assert.Equal((4 / 9.0, 1 / 9.0, 0.0), (q.MissingRate!.Value, q.UncertainRate!.Value, q.ConflictRate!.Value));
+        Assert.Equal(new Dictionary<string, int> { ["PLACEHOLDER_DASH"] = 1 }, q.FindingCounts);
+    }
+}

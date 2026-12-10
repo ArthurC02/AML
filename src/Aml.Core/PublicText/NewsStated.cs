@@ -8,19 +8,9 @@ namespace Aml.Core.PublicText;
 public sealed record StatedAge(int Age, bool StatedAtEventTime, bool Uncertain);
 
 /// <summary>
-/// The stated reading: everything the identity rules use from one attached item's text, read once from the text and the
-/// Profile's names alone (nothing of the customer, no analysis date), so the rules compare it with the customer without
-/// the text (identity-adjudication.md#real-dates; platform-contract.md#the-document-reading). Raw values:
-/// a birth date is kept as written, its validity is judged where it is compared.
+/// Nothing of the customer, so the rules compare it without the text (platform-contract.md#the-document-reading); a birth
+/// date is kept as written, judged where it is compared.
 /// </summary>
-/// <param name="Identifiers">What is written next to any name form (<see cref="NewsIdentifiers.Read"/>).</param>
-/// <param name="ReadsCompletely">That read reached every name form and every occurrence without stopping at a bound.</param>
-/// <param name="Ages">Every age next to any name form (<see cref="StatedAges.FindAll"/>).</param>
-/// <param name="InvalidAges">How many ages next to any name form could not be read or lie outside 1 to 120.</param>
-/// <param name="FullFormBirthDates">The birth dates as written next to a full name form (<see cref="StatedAges.IsFullForm"/>)
-/// as a whole word and a whole mention: the ones that may conclude.</param>
-/// <param name="FullFormAges">Every age next to a full name form, a Latin one as a whole word.</param>
-/// <param name="ChildRole">The role a child cannot hold read before a full name form (<see cref="RoleAChildCannotHold"/>), or null.</param>
 public sealed partial record NewsStated(
     IReadOnlyList<NewsIdentifier> Identifiers,
     bool ReadsCompletely,
@@ -30,7 +20,6 @@ public sealed partial record NewsStated(
     IReadOnlyList<StatedAge> FullFormAges,
     string? ChildRole)
 {
-    /// <summary>The stated reading of <paramref name="text"/> for the Profile person written as <paramref name="names"/>.</summary>
     public static NewsStated Read(string text, IReadOnlyList<string> names)
     {
         var complete = true;
@@ -38,8 +27,7 @@ public sealed partial record NewsStated(
         var invalid = 0;
         var (ages, fullAges) = StatedAges.FindBoth(text, names, invalidAge: () => invalid++);
         var full = names.Where(StatedAges.IsFullForm).ToList();
-        // A complete read next to every form found every value a full form's read finds (its forms and mentions are among
-        // them, each value kept once): with no birth date there, a full form has none.
+        // A complete read of every form with no birth date means no full form has one either.
         var fullBirthDates = complete && !identifiers.Any(i => i.Kind == NewsIdentifierKind.BirthDate) ? []
             : NewsIdentifiers.Read(text, full, wholeWords: true, wholeMentions: true)
                 .Where(i => i.Kind == NewsIdentifierKind.BirthDate && !string.IsNullOrEmpty(i.Text)).Select(i => i.Text!).ToList();
@@ -50,23 +38,12 @@ public sealed partial record NewsStated(
     private static List<StatedAge> ToAges(List<(int Age, bool StatedAtEventTime, bool Uncertain)> found) =>
         [.. found.Select(a => new StatedAge(a.Age, a.StatedAtEventTime, a.Uncertain))];
 
-    /// <summary>
-    /// The word a child cannot be called that stands directly before a whole full-name mention of the Profile person in
-    /// <paramref name="text"/>: a suspect word or a company officer word, optionally after 前. Read from the mentions alone:
-    /// no event the digest attributes, no role of an alias folded into the person. Null when any mention of a full name is
-    /// directly preceded by a victim, complainant, witness, child or official word, or when none is preceded by a
-    /// qualifying word. A mention is whole on both sides (<see cref="StatedAges.IsWholeMention"/>): followed by punctuation,
-    /// whitespace, the end, or one of <see cref="StatedAges.SafeFollowers"/> (張文華宏, 張文華國小 are other names); every
-    /// qualifying word ends with a role word, so it is whole on the left. Silent for the whole item when it
-    /// holds a minor or child cue or an age under 18 anywhere, or a nominal-officer or used-name cue; a mention whose
-    /// sentence holds a negation, mistaken-identity, misuse or harm cue, or whose word follows 非, does not qualify.
-    /// </summary>
+    /// <summary>Null when any mention follows a victim, witness, child or official word, or on any minor or nominal cue.</summary>
     internal static string? RoleAChildCannotHold(string text, IReadOnlyList<string> fullNames)
     {
-        // The text and the names in their reading fold, so a direct caller reads as the Case does.
         text = TextFolding.ForReading(text);
         fullNames = [.. fullNames.Select(TextFolding.ForReading)];
-        // Sentence ends found once; each sentence's cues are checked once (linear in the text, whatever the mentions).
+        // Each sentence's cues are checked once: linear in the text, whatever the mentions.
         var ends = new List<int>();
         for (var i = text.AsSpan().IndexOfAny(DocumentAgeWords.SentenceEnds); i >= 0;)
         {
@@ -91,12 +68,11 @@ public sealed partial record NewsStated(
         var mentions = 0;
         foreach (var name in fullNames)
         {
-            // A name of characters without case equivalents (CJK) is found where it is written: the same places, faster.
             var how = name.All(StatedAges.HasNoCaseEquivalent) ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
             for (var at = text.IndexOf(name, how); at >= 0; at = text.IndexOf(name, at + name.Length, how))
             {
                 if (++mentions > DocumentAgeWords.MaxMentions) return null;
-                // Any such mention blocks, whole or not: a victim, witness, child or official word, or a kinship word, before the name.
+                // Any such mention blocks, whole or not.
                 if (WordBefore(text, at, DocumentAgeWords.Disqualifying) is not null || WordBefore(text, at, DocumentAgeWords.Kinship) is not null) return null;
                 if (!StatedAges.IsWholeMention(text, at, at + name.Length) || WordBefore(text, at, DocumentAgeWords.Qualifying) is not { } word) continue;
                 var wordAt = at - word.Length;
@@ -108,14 +84,11 @@ public sealed partial record NewsStated(
                 basis = word;
             }
         }
-        // A minor or child context, or a nominal officer or used name, anywhere in the item: silent, on purpose for the whole
-        // item. Looked for only once a mention qualifies (the item is silent either way).
+        // Looked for only once a mention qualifies: the item is silent either way.
         return basis is null || text.AsSpan().ContainsAny(DocumentAgeWords.SilentCues) || StatesMinorAge(text) ? null : basis;
     }
 
-    // 12歲, 十二歲, 未滿18歲, 年僅12: any age under 18 stated anywhere. ponytail: the first 1000 ages only; a longer list is no article.
-    // Read in the folded text (１２歲 is 12歲); the digits as a stated age reads them (StatedAges.AsciiDigits: a run touching
-    // a digit of another script is no age).
+    // ponytail: the first MaxMentions ages only; a longer list is no article.
     private static bool StatesMinorAge(string text) =>
         AgeAnywhere().Matches(text).Take(DocumentAgeWords.MaxMentions).Where(m => !StatedAges.TouchesOtherDigit(text, m.Groups["n"]))
             .Any(m => m.Groups["under"].Success || ChineseNumerals.Parse(m.Groups["n"].Value) is < DocumentAgeWords.MinorAge);

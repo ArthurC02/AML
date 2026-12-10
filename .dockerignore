@@ -1,6 +1,8 @@
 # The build context holds the product's sources only. samples/ is supplied personal data and must never enter an image.
 **
 !src/**
+!build/**
+!.editorconfig
 !Directory.Build.props
 !Directory.Packages.props
 !nuget.config

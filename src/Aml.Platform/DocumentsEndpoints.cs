@@ -1,17 +1,13 @@
 using System.Text.Json;
-using Aml.Core.Cases;
+using Aml.Contracts;
 using Aml.Core.Pages;
 using Aml.Hosting;
-using Aml.Infra.Platform;
 using Aml.Services;
 using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace Aml.Platform;
 
-/// <summary><c>readUrls</c>, <c>getDocument</c>, <c>getDocuments</c> and <c>releaseDocument</c> (platform-contract.md): the
-/// URLs of one request fetched, read and kept here by FETCH_PAGE jobs (a transient page, the grounding search's, only until
-/// released, else the one-day bound: platform-contract.md, transient pages), pages asked for by their ids, and a transient
-/// page released. A URL travels in the body, never in the platform's own URL.</summary>
+/// <summary>platform-contract.md#operations. A URL travels in the body, never in the platform's own URL.</summary>
 internal static class DocumentsEndpoints
 {
     public const string Tag = "Documents";
@@ -26,7 +22,7 @@ internal static class DocumentsEndpoints
 
     public static void MapDocuments(this IEndpointRouteBuilder app)
     {
-        app.MapPost(Route, async Task<Results<Ok<ReadUrlsResponse>, ProblemHttpResult>> (HttpRequest http, PageService pages, CancellationToken ct) =>
+        app.MapPost(Route, async Task<Results<Ok<ReadUrlsResponse>, ProblemHttpResult>> (HttpRequest http, PageReceiver pages, CancellationToken ct) =>
         {
             var (request, refused) = await ReadAsync<ReadUrlsRequest>(http, UrlsFix, ct);
             if (refused is not null) return refused;
@@ -51,7 +47,7 @@ internal static class DocumentsEndpoints
         .WithName("readUrls")
         .WithTags(Tag);
 
-        app.MapPost(Route + "/lookup", async Task<Results<DocumentStream, ProblemHttpResult>> (HttpRequest http, PageService pages, TimeProvider clock, CancellationToken ct) =>
+        app.MapPost(Route + "/lookup", async Task<Results<DocumentStream, ProblemHttpResult>> (HttpRequest http, PageReceiver pages, TimeProvider clock, CancellationToken ct) =>
         {
             var (request, refused) = await ReadAsync<GetDocumentsRequest>(http, PageIdsFix, ct);
             if (refused is not null) return refused;
@@ -67,7 +63,7 @@ internal static class DocumentsEndpoints
             + "the schema is that of one line, one of three shapes. First a page line {schemaVersion: 2, pageId, document} "
             + "for every page already settled (READ, REFUSED, FAILED: the page as getDocument answers its document) and every id no page has (document null; also an id that is "
             + "not 64 lower-case hex digits, or null, named \"\"), each distinct id once; then, while waitSeconds (absent: 0) has not passed, a page line for each page that settles "
-            + $"meanwhile; whenever no line was written for {DocumentLines.HeartbeatInterval.TotalSeconds:0} seconds, a heartbeat line {{schemaVersion: 2, waiting}}, the ids not yet answered, "
+            + $"meanwhile; whenever no line was written for {GetDocumentsRequest.HeartbeatInterval.TotalSeconds:0} seconds, a heartbeat line {{schemaVersion: 2, waiting}}, the ids not yet answered, "
             + "which answers nothing; then the last line {schemaVersion: 2, complete: true, pending}, the ids still PENDING. A stream without its last line is incomplete: an error after "
             + "the status was sent cannot change it, so the stream just ends. The fetches are FETCH_PAGE jobs queued by readUrls; a caller that goes away stops the writing only, "
             + $"and asking again answers the pages as they then stand. No pageIds, an empty list or more than {GetDocumentsRequest.MaxPageIds} ids is INVALID_REQUEST (COUNT), "
@@ -77,8 +73,8 @@ internal static class DocumentsEndpoints
         .WithTags(Tag);
 
         // Only a page id's shape is ever looked up; any other path segment is 404 as an unknown page is.
-        app.MapGet(Route + "/{pageId}", async Task<Results<Ok<DocumentResponse>, NotFound>> (string pageId, PageService pages, CancellationToken ct) =>
-            !PageUrl.IsPageId(pageId) || await pages.GetAsync(pageId, ct) is not { } page ? TypedResults.NotFound() : TypedResults.Ok(new DocumentResponse(DocumentResponse.CurrentSchemaVersion, Bare(page))))
+        app.MapGet(Route + "/{pageId}", async Task<Results<Ok<DocumentResponse>, NotFound>> (string pageId, PageReceiver pages, CancellationToken ct) =>
+            !PageUrl.IsPageId(pageId) || await pages.GetAsync(pageId, ct) is not { } page ? TypedResults.NotFound() : TypedResults.Ok(DocumentResponse.Of(page)))
         .WithSummary("A received page in full: status, text, persons, stated values, events and readers")
         .WithDescription("The page as stored, {schemaVersion: 2, document}: PENDING while its job runs, then READ with its text and the persons it names (each with profileKey "
             + "WEB:<pageId>-<n>, forms, roles, party, mentions, identifiers, stated age, birth dates and gender, legal stage with its basis and each stage reader, events), "
@@ -89,7 +85,7 @@ internal static class DocumentsEndpoints
         .WithTags(Tag);
 
         // Always 204: whether a page was there, transient or kept, is not told.
-        app.MapDelete(Route + "/{pageId}", async Task<NoContent> (string pageId, PageService pages, CancellationToken ct) =>
+        app.MapDelete(Route + "/{pageId}", async Task<NoContent> (string pageId, PageReceiver pages, CancellationToken ct) =>
         {
             await pages.ReleaseAsync([pageId], ct);
             return TypedResults.NoContent();
@@ -102,8 +98,7 @@ internal static class DocumentsEndpoints
         .WithTags(Tag);
     }
 
-    // Read here, not bound by the framework: a parser's message quotes the character it stopped at, and the framework logs it
-    // with the exception. An unreadable body gets a fixed answer, and nothing of it is logged.
+    // Not bound by the framework, which logs a parser's message quoting the character it stopped at.
     private static async Task<(T? Request, ProblemHttpResult? Refused)> ReadAsync<T>(HttpRequest http, string fix, CancellationToken ct)
     {
         if (!http.HasJsonContentType())
@@ -119,20 +114,15 @@ internal static class DocumentsEndpoints
         }
     }
 
-    // The list of one request refused whole: absent or empty (MISSING), or over its cap (COUNT).
     private static ProblemHttpResult? Refused(string parameter, int? count, int max, string fix) => count switch
     {
         null or 0 => ProblemResponses.Of(ProblemResponses.InvalidRequest, $"The request has no {parameter}.", fix, new { parameter, problem = "MISSING" }),
         { } n when n > max => ProblemResponses.Of(ProblemResponses.InvalidRequest, $"The request has more {parameter} than one request takes.", fix, new { parameter, problem = "COUNT" }),
         _ => null,
     };
-
-    // The page as stored; its job ran here and its ids mean nothing to the bank's job table.
-    private static PageRecord Bare(PageRecord page) => page with { JobId = null, BatchId = null };
 }
 
-/// <summary>The getDocuments answer: the status and headers sent at once, then the pages as <see cref="PageService"/> yields
-/// them, written out by <see cref="DocumentLines"/> (the wire's lines and heartbeat), each flushed. Holds no rule.</summary>
+/// <summary>The status and headers sent at once, then the lines (<see cref="DocumentLines"/>). Holds no rule.</summary>
 internal sealed class DocumentStream(IReadOnlyList<string> pageIds, IAsyncEnumerable<SettledPage> pages, TimeProvider clock)
     : IResult, Microsoft.AspNetCore.Http.Metadata.IEndpointMetadataProvider
 {
@@ -148,7 +138,6 @@ internal sealed class DocumentStream(IReadOnlyList<string> pageIds, IAsyncEnumer
     public static void PopulateMetadata(System.Reflection.MethodInfo method, EndpointBuilder builder) =>
         builder.Metadata.Add(new Microsoft.AspNetCore.Http.ProducesResponseTypeMetadata(StatusCodes.Status200OK, typeof(DocumentLine), [GetDocumentsRequest.MediaType]));
 
-    /// <summary>The OpenAPI schema of the getDocuments answer: one line, which is one of a page line, a heartbeat and the last line.</summary>
     public static void AddDocumentLinesSchema(IServiceCollection services) =>
         services.Configure<Microsoft.AspNetCore.OpenApi.OpenApiOptions>("v1", o => o.AddOperationTransformer(async (operation, context, ct) =>
         {

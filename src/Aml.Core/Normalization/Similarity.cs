@@ -4,20 +4,15 @@ using Aml.Core.Shared;
 namespace Aml.Core.Normalization;
 
 /// <summary>
-/// String similarity on comparison keys, per code point; a PARTIAL feature inside the NAME group only. Strings of up to
-/// 64 code points (every realistic name) run bit-parallel, one bit per position in a 64-bit word; longer ones run the
-/// textbook dynamic program. Both give the same result, bit for bit. A string without surrogates is compared by its
-/// UTF-16 chars directly, since each char is then one code point; otherwise its code points are decoded first.
+/// Per code point; a PARTIAL feature of the NAME group only. Up to 64 code points run bit-parallel, longer ones the textbook
+/// dynamic program, with the same result bit for bit.
 /// </summary>
 public static class Similarity
 {
     private const int WordBits = 64;
     private const int MaxStackallocCodePoints = 256;
 
-    /// <summary>
-    /// Longest text compared: no name is near it, and both measures cost the product of the two lengths, so a 1 MB "name"
-    /// would take hours. Longer text is compared on its first 256 characters.
-    /// </summary>
+    /// <summary>Both measures cost the product of the lengths, so a 1 MB "name" would take hours.</summary>
     public const int MaxCompared = 256;
 
     private static string Capped(string s) => TextCharacters.Head(s, MaxCompared);
@@ -37,11 +32,7 @@ public static class Similarity
         return a.Length <= WordBits ? BitParallelLevenshtein(a, b) : DynamicProgrammingLevenshtein(a, b);
     }
 
-    /// <summary>
-    /// Hyyrö (2003), "A Bit-Vector Algorithm for Computing Levenshtein and Damerau Edit Distances", after Myers (1999):
-    /// one column of the edit-distance matrix as vertical deltas (+1 in Pv, -1 in Mv) over the positions of <paramref name="a"/>,
-    /// advanced one character of <paramref name="b"/> at a time with word operations; the score tracks the last row.
-    /// </summary>
+    /// <summary>Hyyrö (2003), "A Bit-Vector Algorithm for Computing Levenshtein and Damerau Edit Distances", after Myers (1999).</summary>
     private static int BitParallelLevenshtein<T>(ReadOnlySpan<T> a, ReadOnlySpan<T> b) where T : unmanaged, IEquatable<T>
     {
         var positions = new PositionsOf<T>(a, stackalloc T[a.Length], stackalloc ulong[a.Length]);
@@ -110,11 +101,7 @@ public static class Similarity
         return prefix;
     }
 
-    /// <summary>
-    /// The same greedy matching as <see cref="Jaro"/> (each character of <paramref name="a"/> takes the first unmatched equal
-    /// character of <paramref name="b"/> inside the window), with the window and the unmatched positions of b as bit masks:
-    /// "first unmatched equal in the window" is the lowest set bit of one AND.
-    /// </summary>
+    /// <summary>The same greedy matching as <see cref="Jaro"/>: "first unmatched equal in the window" is the lowest set bit of one AND.</summary>
     private static double BitParallelJaro<T>(ReadOnlySpan<T> a, ReadOnlySpan<T> b) where T : unmanaged, IEquatable<T>
     {
         var window = Math.Max(0, Math.Max(a.Length, b.Length) / 2 - 1);
@@ -148,7 +135,6 @@ public static class Similarity
         return (m / a.Length + m / b.Length + (m - transpositions / 2.0) / m) / 3;
     }
 
-    // Bits from (inclusive) to (exclusive), both within one 64-bit word.
     private static ulong Range(int from, int to) =>
         (to - from == WordBits ? ulong.MaxValue : (1UL << (to - from)) - 1) << from;
 
@@ -177,7 +163,6 @@ public static class Similarity
     // Any surrogate, paired or lone, sends the string through rune decoding, which reads a lone one as U+FFFD.
     private static bool HasSurrogates(string s) => s.AsSpan().ContainsAnyInRange('\uD800', '\uDFFF');
 
-    /// <summary>The code points of <paramref name="s"/>, written into <paramref name="buffer"/> when it is long enough.</summary>
     private static ReadOnlySpan<int> CodePoints(string s, Span<int> buffer)
     {
         if (buffer.Length < s.Length) return s.EnumerateRunes().Select(r => r.Value).ToArray();
@@ -186,11 +171,7 @@ public static class Similarity
         return buffer[..count];
     }
 
-    /// <summary>
-    /// For a string of at most 64 characters, the positions holding each character as one 64-bit mask (the "pattern match
-    /// vector" of bit-parallel matching). A name has few distinct characters, so a short scan finds a mask. The buffers
-    /// hold one slot per character of the string, the most distinct characters it can have.
-    /// </summary>
+    /// <summary>The "pattern match vector": a name has few distinct characters, so a short scan finds a mask.</summary>
     private readonly ref struct PositionsOf<T> where T : unmanaged, IEquatable<T>
     {
         private readonly Span<T> _characters;

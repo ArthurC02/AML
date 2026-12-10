@@ -86,6 +86,12 @@
         "resolved": "9.0.0",
         "contentHash": "hyJB4UlpAi19Xr9AXzu2NuagKC4lPfHObNMEAA0HmqFz2rX7wKgzeYzO/jM/eBHDhnUGFFEjk5cOoJaxqg5J4A=="
       },
+      "aml.contracts": {
+        "type": "Project",
+        "dependencies": {
+          "Aml.Core": "[1.0.0, )"
+        }
+      },
       "aml.core": {
         "type": "Project"
       },
@@ -117,6 +123,7 @@
       "aml.services": {
         "type": "Project",
         "dependencies": {
+          "Aml.Contracts": "[1.0.0, )",
           "Aml.Core": "[1.0.0, )"
         }
       },

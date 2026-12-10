@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Aml.Contracts;
 using Aml.Core.Assessment;
 using Aml.Core.Cases;
 using Aml.Core.CaseState;
@@ -72,7 +73,8 @@ public sealed class CaseStore(SqliteDatabase db) : ICaseStore
     public Task<bool> AcceptAnalysisAsync(AnalysisRecord analysis, CaseStatus status, IReadOnlyDictionary<string, string>? files, CancellationToken ct) =>
         db.WriteAsync((c, tx) => AcceptAnalysisAsync(c, tx, analysis, status, files, ct), ct);
 
-    // One savepoint: the analysis, its facts, its input and the Case's revision pointer are stored together or not at all.
+    // One savepoint: the analysis, its facts and its input are stored together or not at all; a late revision is kept
+    // as history and only the Case's revision pointer is not moved.
     private async Task<bool> AcceptAnalysisAsync(SqliteConnection c, SqliteTransaction tx, AnalysisRecord analysis, CaseStatus status,
         IReadOnlyDictionary<string, string>? files, CancellationToken ct)
     {

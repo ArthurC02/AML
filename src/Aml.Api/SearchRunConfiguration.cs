@@ -5,11 +5,7 @@ using Aml.Services;
 
 namespace Aml.Api;
 
-/// <summary>The search runs on the bank host, in either mode (external-sources.md#grounding-search-source-3): the
-/// <see cref="SearchService"/> with Search:MaxQueries, Search:AllowedHosts, Search:MaxWaitMinutes and Search:PageWaitSeconds, over the
-/// <see cref="IWebSearch"/> composed before it (the platform's searchWeb client with Platform:Url, else this host's own
-/// provider, Aml.Hosting.WebSearchConfiguration), and its log line. None composed: POST /api/cases/{caseId}/searches answers
-/// SEARCH_NOT_CONFIGURED.</summary>
+/// <summary>Over the <see cref="IWebSearch"/> composed before it; none: POST /api/cases/{caseId}/searches answers SEARCH_NOT_CONFIGURED.</summary>
 internal static partial class SearchRunConfiguration
 {
     public static void AddSearchRuns(this IServiceCollection services, IConfiguration configuration, BatchOptions batchOptions)
@@ -23,7 +19,6 @@ internal static partial class SearchRunConfiguration
             PageWait = TimeSpan.FromSeconds(section.GetValue<double?>("PageWaitSeconds") ?? 30),
         };
         options.Validate(batchOptions.Timeout);
-        // Each run's state is logged by its search id, status and counts: never a query text or a name.
         services.AddSingleton(sp =>
         {
             var logger = sp.GetRequiredService<ILogger<SearchService>>();

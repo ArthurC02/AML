@@ -7,11 +7,6 @@ namespace Aml.Core.PublicText;
 
 public static partial class NewsDigests
 {
-    // ---- People ------------------------------------------------------------------------------------------------
-
-    // Who the news names: the Profile's own names; a name right after a role (被告王大明, 董事長李四); a 2 to 4 character
-    // name of a common or compound surname opening a clause before 遭, 被, 涉嫌 …; a dotted foreign or indigenous name
-    // (約翰·史密斯); a name marked 化名; a lettered party (少年A); and the anonymised forms 王姓男子, 王男, 王嫌, 王董.
     // Every other occurrence of a name found so is a mention too.
     private static List<Mention> Mentions(string text, List<string> names, HashSet<string> surnames)
     {
@@ -21,9 +16,8 @@ public static partial class NewsDigests
             AddAll(found, text, name, ProfileKey, shown ?? name, NewsMatch.ProfileName);
 
         var others = new List<string>();
-        foreach (var pattern in new[] { RoleThenName(), ClauseOpeningName() })
-            foreach (Match m in pattern.Matches(text).Take(MaxMentions))
-                if (TrimName(m.Groups["name"].Value) is { } name && !HoldsOrganisation(text, m.Groups["name"].Index, name.Length)) others.Add(name);
+        foreach (var m in RoleThenName().Matches(text).Take(MaxMentions).Concat(ClauseOpeningName().Matches(text).Take(MaxMentions)))
+            if (TrimName(m.Groups["name"].Value) is { } name && !HoldsOrganisation(text, m.Groups["name"].Index, name.Length)) others.Add(name);
         foreach (Match m in DottedName().Matches(text).Take(MaxMentions))
             if (Dotted(m) is { } name) others.Add(name);
         foreach (Match m in Pseudonym().Matches(text).Take(MaxMentions)) others.Add(m.Groups["name"].Value);
@@ -35,7 +29,7 @@ public static partial class NewsDigests
             AddAll(found, text, name, profile ? ProfileKey : name, profile ? shown ?? name : name, profile ? NewsMatch.ProfileName : NewsMatch.OtherPerson);
         }
 
-        foreach (Match m in Anonymised().Matches(text))
+        foreach (Match m in NativeNameForms.Anonymised().Matches(text))
         {
             if (found.Count >= MaxFound) break;
             var surname = m.Groups["surname"].Value;
@@ -58,20 +52,18 @@ public static partial class NewsDigests
         return LinkAliases(kept);
     }
 
-    // 王男, 王嫌, 王董 are the person named in full with that surname, when exactly one is; with two or more (王大明 and
-    // 王小華) they stay apart, as Taiwanese reporting itself splits them.
+    // 王男 is the person named in full with that surname only when exactly one is, as Taiwanese reporting splits them.
     private static List<Mention> LinkAliases(List<Mention> kept)
     {
         var fullBySurname = kept.Where(m => !m.Anonymous && CjkText.IsCjk(m.Name[0]) && !m.Name.AsSpan().ContainsAny(Dots))
-            .GroupBy(m => Surname(m.Name), StringComparer.Ordinal)
+            .GroupBy(m => NativeNameForms.Surname(m.Name), StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.DistinctBy(m => m.Key, StringComparer.Ordinal).ToList(), StringComparer.Ordinal);
         return kept.Select(m => m.Anonymous && fullBySurname.TryGetValue(m.Key[1..], out var full) && full.Count == 1
             ? m with { Key = full[0].Key, Match = full[0].Match }
             : m).ToList();
     }
 
-    // Each name at most MaxPerName times, so one name cannot crowd out the others. A 2 character name followed by a
-    // character that does not follow a name is part of a longer one (王明 in 王明華) and is not a mention.
+    // MaxPerName, so one name cannot crowd out the others; 王明 in 王明華 is not a mention.
     private static void AddAll(List<Mention> found, string text, string name, string key, string shown, NewsMatch match)
     {
         var added = 0;
@@ -86,29 +78,11 @@ public static partial class NewsDigests
         }
     }
 
-    // A compound surname (張簡, 歐陽 …) takes two characters, any other one; ponytail: the compound list is the ones seen
-    // in Taiwan (內政部 statistics) plus the classical ones.
-    internal static string Surname(string name) =>
-        name.Length >= 3 && CompoundSurnames.Contains(name[..2]) ? name[..2] : name[..1];
-
-    // The surname of a name, already known to be a person's, written as an anonymised form (王男, 王嫌, 王姓被告, 歐陽姓男子)
-    // or as the surname alone (王姓), else null. Any character may be the surname here: the common-surname check above keeps
-    // words out of the text's names, which the caller has already done.
-    internal static string? AnonymisedSurname(string name) =>
-        Anonymised().Match(name) is { Success: true, Index: 0 } m && m.Length == name.Length ? m.Groups["surname"].Value
-        : name.Length >= 2 && name[^1] == '姓' && (name.Length == 2 || CompoundSurnames.Contains(name[..^1])) ? name[..^1] : null;
-
-    private static readonly HashSet<string> CompoundSurnames = new(
-        ["張簡", "歐陽", "范姜", "周黃", "江謝", "張廖", "司馬", "諸葛", "上官", "司徒", "東方", "夏侯", "皇甫", "公孫", "令狐", "慕容"], StringComparer.Ordinal);
-
-    // 被告王明涉嫌 reads 王明涉 as a name: a last character that usually follows a name ends it a character earlier. The
-    // surname must be common or compound, the given name's first character not one that makes a word of it (許多, 王男,
-    // 高層), and a two character given name not end in an organisation's character (林務局).
-    // ponytail: fixed character lists; a name ending in one of them (陳志於) is cut, one ending in an organisation
-    // character (林志局) is dropped.
+    // 被告王明涉嫌 reads 王明涉 as a name, cut a character earlier.
+    // ponytail: fixed character lists; a name ending in one (陳志於) is cut, one ending in 局 (林志局) dropped.
     private static string? TrimName(string candidate)
     {
-        var compound = candidate.Length >= 3 && CompoundSurnames.Contains(candidate[..2]);
+        var compound = candidate.Length >= 3 && NativeNameForms.CompoundSurnames.Contains(candidate[..2]);
         int min = compound ? 3 : 2, max = compound ? 4 : 3;
         var name = candidate.Length > max ? candidate[..max] : candidate;
         if (name.Length > min && AfterName.Contains(name[^1], StringComparison.Ordinal)) name = name[..^1];
@@ -119,19 +93,13 @@ public static partial class NewsDigests
         return given.Length == 2 && Organisation.Contains(given[1], StringComparison.Ordinal) ? null : name;
     }
 
-    // 林口分局, 王品集團, 國泰銀行: an organisation's name word starts inside the candidate or right after it; 金融帳戶,
-    // 田產, 金條: an asset word starts anywhere in it.
+    // An organisation word starts inside the candidate or right after it (林口分局); an asset word anywhere in it.
     private static bool HoldsOrganisation(string text, int at, int length)
     {
         for (var k = 0; k <= length && at + k < text.Length; k++)
         {
             var rest = text.AsSpan(at + k);
-            if (k > 0)
-                foreach (var suffix in OrganisationWords)
-                    if (rest.StartsWith(suffix, StringComparison.Ordinal)) return true;
-            if (k < length)
-                foreach (var asset in AssetWords)
-                    if (rest.StartsWith(asset, StringComparison.Ordinal)) return true;
+            if ((k > 0 && StartsWithAny(rest, OrganisationWords)) || (k < length && StartsWithAny(rest, AssetWords))) return true;
         }
         return false;
     }
@@ -150,8 +118,7 @@ public static partial class NewsDigests
     private const string NotGivenName = "多姓男女嫌翁婦某家氏方達等們層務官司局會署院校部處所隊組系廠業界商";
     private const string Organisation = "局會司署院校部處所隊組廠行社團";
 
-    // 約翰·史密斯, 瓦歷斯·諾幹: a dotted name. The part before the dot drops what precedes the name (被告約翰 → 約翰) by
-    // keeping it from the first transliteration character; the part after ends where a name usually ends (遭, 涉, 說 …).
+    // 被告約翰·史密斯: the head kept from its first transliteration character.
     // ponytail: a seed set of transliteration characters (after Chen & Lee 1996, Busemann & Zhang 2008); tune on reporting.
     private static string? Dotted(Match m)
     {
@@ -171,7 +138,6 @@ public static partial class NewsDigests
 
     private static readonly SearchValues<char> Dots = SearchValues.Create(Shared.TextCharacters.NewsNameDots);
 
-    // 王嫌 is a suspect, 王董 a chairman: the anonymised form carries its role.
     private static string? AnonymousRole(string kind) => kind switch
     {
         "嫌" or "嫌犯" or "嫌疑人" => "嫌犯",
@@ -200,7 +166,7 @@ public static partial class NewsDigests
         return null;
     }
 
-    // Longest first: 主任檢察官 before 檢察官, 共同被告 before 被告.
+    // Longest first.
     private static readonly string[] Roles =
     [
         "主任檢察官", "共同被告", "立法委員", "副董事長", "嫌疑人", "檢察官", "審判長", "辯護人", "董事長", "總經理", "負責人", "執行長",
@@ -208,7 +174,6 @@ public static partial class NewsDigests
         "鄉長", "里長", "部長", "局長", "處長", "署長", "院長", "主任", "警員", "員警", "警官", "證人", "理專", "經理", "主管",
     ];
 
-    /// <summary>The text ends with one of the role words the digest reads before a name (<see cref="Roles"/>).</summary>
     internal static bool EndsWithRoleWord(ReadOnlySpan<char> text)
     {
         foreach (var role in Roles)
@@ -220,7 +185,7 @@ public static partial class NewsDigests
     private static readonly HashSet<string> VictimRoles = new(["被害人", "告訴人"], StringComparer.Ordinal);
     private static readonly HashSet<string> OfficialRoles = new(["主任檢察官", "檢察官", "審判長", "法官", "律師", "辯護人", "警員", "員警", "警官"], StringComparer.Ordinal);
 
-    // A role word says the party; none says nothing (no one is a suspect by default).
+    // No one is a suspect by default.
     private static NewsParty? Party(IReadOnlyList<string> roles)
     {
         var plain = roles.Select(r => r.TrimStart('前')).ToList();
@@ -238,9 +203,6 @@ public static partial class NewsDigests
     [GeneratedRegex(@"(?<=^|[，,。！？；\n、「」『』〕】]|而|但|則|另外|隨後|其後|後來|至於)(?<name>\p{IsCJKUnifiedIdeographs}{2,4}?)(?:也|亦|則|已|均)?(?=遭到|遭|被|獲|涉嫌|涉及|坦承|供稱|否認)", RegexOptions.Multiline)]
     private static partial Regex ClauseOpeningName();
 
-    [GeneratedRegex(@"(?<surname>張簡|歐陽|范姜|周黃|江謝|張廖|\p{IsCJKUnifiedIdeographs})(?:(?<named>姓)(?<kind>男子|女子|男童|女童|少年|少女|嫌犯|嫌疑人|被告|婦人|老翁|負責人|董事長|業者|員警|移工|商人|男|女)|(?<kind>男|女|嫌|翁|婦|某|董|童))")]
-    private static partial Regex Anonymised();
-
     [GeneratedRegex(@"(?<head>\p{IsCJKUnifiedIdeographs}{1,4})(?<dot>[·．・‧•])(?<tail>\p{IsCJKUnifiedIdeographs}{1,6})")]
     private static partial Regex DottedName();
 
@@ -257,7 +219,6 @@ public static partial class NewsDigests
             .Select(g =>
             {
                 var roles = g.Select(m => m.Role).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
-                // An occupation the roles already list (董事長王大明) is not repeated.
                 var identifiers = NewsIdentifiers.Read(text, g.Select(m => m.Name))
                     .Where(i => i.Kind != NewsIdentifierKind.Occupation || !roles.Contains(i.Text!, StringComparer.Ordinal)).ToList();
                 var person = new NewsPerson((g.FirstOrDefault(m => !m.Anonymous) ?? g.First()).Name, g.First().Match, roles, Party(roles), g.Count(), identifiers);

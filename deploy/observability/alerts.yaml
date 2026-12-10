@@ -81,7 +81,7 @@ groups:
         annotations:
           summary: Over 5% of the calls of stage reader {{ $labels.reader }} on {{ $labels.job }} gave no answer.
 
-      # 4. Case analysis duration (src/Aml.Services/CaseService.cs, AmlTelemetry.AnalysisDuration): the share of analyses
+      # 4. Case analysis duration (src/Aml.Services/CaseService.cs, CaseTelemetry.AnalysisDuration): the share of analyses
       # over 10 s, the highest default bucket bound, over 5% in 15 minutes and held for 15 minutes.
       - alert: AmlAnalysisSlow
         expr: |

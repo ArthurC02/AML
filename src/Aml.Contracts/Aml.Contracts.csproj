@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The JSON forms of Core's records: the stored formats and the platform contract's wire types. -->
+  <ItemGroup>
+    <ProjectReference Include="..\Aml.Core\Aml.Core.csproj" />
+  </ItemGroup>
+</Project>

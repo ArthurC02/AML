@@ -10,7 +10,6 @@ public enum SubjectRole { Customer, RelatedParty }
 
 public sealed record Address(string Role, string Raw, string? Normalized, string? Country, ValueState State = ValueState.Present, string? Detail = null)
 {
-    /// <summary>The block's country field contradicts the address text (FIELD_CONFLICT).</summary>
     public bool Conflict { get; init; }
 }
 
@@ -22,18 +21,11 @@ public sealed record Document(
     private const string TaiwanTypePrefix = "TW_";
     private const string Taiwan = "TW";
 
-    // Export readers store the resolved ISO code or nothing; a record built directly may still hold raw text, read as a
-    // typed value read strictly (SourceValues.IdentifierCountry: an exact upper-case alpha-2 code is that country; [TW] with
-    // text naming no country is none).
-    // An ambiguous issuing country is kept through a JSON round trip, so a TW_ type never implies Taiwan for it.
+    // Kept through a JSON round trip, so a TW_ type never implies Taiwan for an ambiguous issuing country.
     [Description("發證國無法明確判讀（AMBIGUOUS）；此時不由證件類型推定 TW")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool IssuingCountryAmbiguous { get; init; }
 
-    /// <summary>
-    /// The label the source gave a registration number (證件種類, the Profile's 身分證明 type, or the customer's tax field
-    /// 稅號/統一編號); only a uniform-number label lets a Taiwan number conclude (identity-adjudication.md#direct-entity-identifier-match).
-    /// </summary>
     [Description("登記號碼在來源所載的證件種類原文（例如 統一編號、Registration Number）；台灣登記號碼須標為統一編號才可直接判定")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? TypeAsWritten { get; init; }
@@ -41,6 +33,7 @@ public sealed record Document(
     [property: Description("發證國；台灣證件類型隱含 TW")]
     public string? Country => IssuingCountry ?? CountryFromType;
 
+    // A record built directly may still hold raw text, read strictly (SourceValues.IdentifierCountry).
     internal string? ComparedCountry() => IssuingCountryAmbiguous ? null
         : IssuingCountry is { } raw && (Countries.IsAlpha2(raw.Trim()) || SourceValues.NullIfPlaceholder(raw) is not null)
             ? SourceValues.IdentifierCountry(raw) : CountryFromType;
@@ -48,34 +41,23 @@ public sealed record Document(
     private string? CountryFromType =>
         Type?.TrimStart().StartsWith(TaiwanTypePrefix, StringComparison.OrdinalIgnoreCase) == true ? Taiwan : null;
 
-    /// <summary>What <see cref="Type"/> is (<see cref="Normalization.DocumentType.Of"/>).</summary>
     internal DocumentType DocumentType => DocumentType.Of(Type);
 
-    /// <summary>The country in its key: none for an IMO number, which identifies a vessel whatever its flag; the compared country otherwise.</summary>
+    /// <summary>None for an IMO number, which identifies a vessel whatever its flag.</summary>
     internal string? KeyCountry() => DocumentType.IsImo ? null : ComparedCountry();
 
-    /// <summary>
-    /// Its comparable number (<see cref="DocumentNumbers.ComparableKey"/>): null without a type, for an entity's type when
-    /// compared for a <paramref name="person"/>, and without a compared country unless it is an IMO number.
-    /// </summary>
     internal string? ComparableNumber(bool person) =>
         DocumentType is not { IsNone: false } type || person && type.IsEntity || !type.IsImo && ComparedCountry() is null
             ? null : DocumentNumbers.ComparableKey(Number, type.Code);
 
-    /// <summary>
-    /// One string two documents share exactly when <see cref="SameKind"/> holds and their <see cref="ComparableNumber"/>s
-    /// are equal: type, <see cref="KeyCountry"/> and number; null when the document gives no comparable number. Profile
-    /// merging and the index's document route post Profiles by it.
-    /// </summary>
+    /// <summary>Equal exactly when <see cref="SameKind"/> holds and the comparable numbers are equal; Profile merging and the index post by it.</summary>
     internal string? DocumentKey() =>
         ComparableNumber(person: false) is { } number ? $"{DocumentType.Code}|{KeyCountry()}|{number}" : null;
 
-    /// <summary>The same type and, unless an IMO number, a known and equal compared country; never an entity's type for a <paramref name="person"/>.</summary>
     internal bool SameKind(Document other, bool person) =>
         DocumentType is { IsNone: false } type && type == other.DocumentType && !(person && type.IsEntity)
         && (type.IsImo || ComparedCountry() is { } country && country == other.ComparedCountry());
 
-    /// <summary>The same kind (<see cref="SameKind"/>) and a comparable number on both: only then do two documents say something about identity.</summary>
     internal bool IsComparableWith(Document other, bool person) =>
         SameKind(other, person) && ComparableNumber(person) is not null && other.ComparableNumber(person) is not null;
 }
@@ -102,59 +84,33 @@ public sealed partial record ScreenedSubject(
     IReadOnlyList<Relative>? Relatives = null,
     string? PartyType = null)
 {
-    /// <summary>A legal person or group (客戶類型 法人): compared on entity identifiers, never on DOB or nationality rules.</summary>
     public bool IsEntity => IsEntityType(PartyType);
 
-    /// <summary>
-    /// The subject is itself a ship: its party type is one of <see cref="SourceProfile.VesselTypes"/> (船舶, Vessel, Ship;
-    /// trimmed, full width folded, any case). The bank's customer export writes 個人 or 法人 today, so no customer is
-    /// known to be a ship until it writes one of these (an open question).
-    /// </summary>
+    /// <summary>The bank's customer export writes only 個人 or 法人 today, so no customer is yet known to be a ship (an open question).</summary>
     internal bool IsVessel => PartyType is { } t && SourceProfile.VesselTypes.Contains(TextFolding.Nfkc(t).Trim());
 
-    /// <summary>The bank's alias of the customer (客戶別名), as written; also in <see cref="Names"/>, so it is a name form compared like the others.</summary>
+    /// <summary>Also in <see cref="Names"/>, so compared like the other name forms.</summary>
     public IReadOnlyList<string> Aliases { get; init; } = [];
 
-    /// <summary>The customer's position or title (職位, 職稱); shown, never compared.</summary>
+    /// <summary>Shown, never compared.</summary>
     public string? Title { get; init; }
 
-    /// <summary>The customer's birth place (出生地點); read, never compared.</summary>
+    /// <summary>Read, never compared.</summary>
     public string? BirthPlace { get; init; }
 
-    /// <summary>The customer's account-opening date (開戶日期); only ordered against the Profile's date of death (DEATH_BEFORE_ACCOUNT_OPENING).</summary>
+    /// <summary>Only ordered against the Profile's date of death (DEATH_BEFORE_ACCOUNT_OPENING).</summary>
     public PartialDate? AccountOpenedOn { get; init; }
 
-    /// <summary>
-    /// A party (the customer, a related party, a relative) is a legal person or group: it has a party type and that type is
-    /// not a natural person's (<see cref="IsNaturalPersonType"/>). The one reading for every party; no type is a person.
-    /// </summary>
     public static bool IsEntityType(string? partyType) => partyType is { } t && !IsNaturalPersonType(t);
 
-    /// <summary>
-    /// A natural person's type, read by a closed vocabulary since no list of legal-person words is complete: blank, or the
-    /// value holds a natural-person word and nothing but those and the allowed words around them
-    /// (<see cref="TypeWords.HoldsNaturalPerson"/>, the one reading a list record's type shares). Anything else (非 alone, 法人,
-    /// 工作室, Corporation, Non, a digit, a symbol, an unknown word) makes it a legal person or group: reading a legal person as
-    /// a natural one is the costly error, the other costs a REVIEW.
-    /// </summary>
+    /// <summary>Anything unknown makes a legal person: reading a legal person as a natural one is the costly error.</summary>
     public static bool IsNaturalPersonType(string partyType) =>
         string.IsNullOrWhiteSpace(partyType) || TypeWords.HoldsNaturalPerson(partyType);
 
-    /// <summary>
-    /// The subject is affirmatively a legal person (<see cref="IsLegalPersonType"/>): only such a subject concludes on an equal
-    /// registration number. A party type that is neither this nor a natural person's still takes the entity decision, which
-    /// then concludes nothing on a registration number.
-    /// </summary>
+    /// <summary>A type that is neither this nor a natural person's still takes the entity decision, but concludes nothing on a registration number.</summary>
     public bool IsLegalPerson => PartyType is { } t && IsLegalPersonType(t);
 
-    /// <summary>
-    /// A legal person's type, read by a closed vocabulary the way <see cref="IsNaturalPersonType"/> reads a natural person's
-    /// (NFKC, lower case, the same separators): every word is a legal-person word (<see cref="LegalCjkWords"/>,
-    /// <see cref="LegalLatinPhrases"/>) or an allowed word around it (<see cref="TypeWords.AllowedCjkWords"/>,
-    /// <see cref="LegalAllowedLatinWords"/>, non only before resident), and at least one is a legal-person word. A
-    /// natural-person word outside a legal-person phrase (Natural Person (sole proprietor), 個人獨資), a blank, or any other
-    /// word makes it none.
-    /// </summary>
+    /// <summary>A natural-person word outside a legal-person phrase (個人獨資) makes it none.</summary>
     public static bool IsLegalPersonType(string partyType)
     {
         var legal = false;
@@ -178,19 +134,13 @@ public sealed partial record ScreenedSubject(
         return legal;
     }
 
-    /// <summary>
-    /// A party's document is a <c>REGISTRATION_NUMBER</c>: its label is a registration label
-    /// (<see cref="DocumentNumbers.IsRegistrationLabel"/>) and the party is affirmatively a legal person
-    /// (<see cref="IsLegalPersonType"/>). A sole proprietor's business number never identifies a natural person, and a party
-    /// type that is neither says nothing, so for them the label stays a type kept as written.
-    /// </summary>
+    /// <summary>A sole proprietor's business number never identifies a natural person.</summary>
     public static bool IsRegistrationNumber(string? partyType, string? documentLabel) =>
         partyType is { } t && IsLegalPersonType(t) && DocumentNumbers.IsRegistrationLabel(documentLabel);
 
-    // The legal-person vocabulary (the briefing session's, from a second-family review): the export's 法人 and the common
-    // wordings of a company or organisation; longer phrases first.
     private static readonly string[] LegalCjkWords =
         ["法人", "財團法人", "社團法人", "公司", "企業", "企业", "機構", "机构", "團體", "团体", "組織", "组织", "非自然人", "非個人", "非个人"];
+    // Longer phrases first: the first that matches is taken.
     private static readonly string[][] LegalLatinPhrases =
     [
         ["non", "natural", "person"], ["legal", "person"], ["legal", "entity"], ["non", "individual"],
@@ -200,13 +150,7 @@ public sealed partial record ScreenedSubject(
         ["private", "public", "domestic", "foreign", "local", "resident", "customer", "client", "account", "kyc", "a", "an", "the"];
 }
 
-/// <summary>
-/// How a type value is read against a closed vocabulary of words, and the one natural-person word list: "a natural person's
-/// type" has one reading and one list, shared by a party's type (<see cref="ScreenedSubject.IsNaturalPersonType"/>) and a
-/// list record's type (<see cref="SourceProfile.IsPersonRecord"/>), which neither owns. A vocabulary of its own is split off
-/// when a real difference between the two appears. The legal-person reading (<see cref="ScreenedSubject.IsLegalPersonType"/>)
-/// keeps its own words and shares the tokens and the allowed CJK words.
-/// </summary>
+/// <summary>Shared by a party's type and a list record's type; split it only when a real difference appears.</summary>
 internal static partial class TypeWords
 {
     private static readonly string[] NaturalCjkWords = ["個人", "个人", "自然人"];
@@ -214,16 +158,10 @@ internal static partial class TypeWords
     private static readonly HashSet<string> AllowedLatinWords =
         ["natural", "private", "personal", "retail", "domestic", "foreign", "local", "resident", "customer", "client", "account", "sole", "kyc", "a", "an", "the"];
 
-    /// <summary>The CJK words allowed around a natural-person or legal-person word.</summary>
     internal static readonly string[] AllowedCjkWords =
         ["本國", "本国", "外國", "外国", "境內", "境内", "境外", "國內", "国内", "國外", "国外", "居民", "非居民", "外籍", "本籍", "本行", "居住", "高資產",
         "一般", "戶", "户", "客戶", "客户", "帳戶", "账户"];
 
-    /// <summary>
-    /// After NFKC (full width to half width) and lower case, with the separators of <see cref="Separators"/>, the value holds
-    /// a natural-person word and nothing but those and the allowed words around them (non only before resident). A blank
-    /// value holds none.
-    /// </summary>
     internal static bool HoldsNaturalPerson(string value)
     {
         var natural = false;
@@ -243,14 +181,12 @@ internal static partial class TypeWords
         return natural;
     }
 
-    /// <summary>The value's words: NFKC, lower case, split at <see cref="Separators"/>, then into runs of ASCII letters and of anything else.</summary>
     internal static List<string> Tokens(string value) =>
         [.. Separators().Split(TextFolding.Nfkc(value).ToLowerInvariant()).SelectMany(piece => LatinOrOther().Matches(piece).Select(m => m.Value))];
 
-    /// <summary>A run of CJK text split wholly into marked and allowed words (<see cref="AllowedCjkWords"/>): null when it cannot be; else whether one is a marked word.</summary>
+    /// <summary>Null when the run cannot be split wholly into marked and allowed words; else whether one is marked.</summary>
     internal static bool? CjkWords(string run, string[] marked)
     {
-        // best[i]: the text from i splits wholly (null if not), and whether a marked word is among the words.
         var best = new bool?[run.Length + 1];
         best[run.Length] = false;
         for (var i = run.Length - 1; i >= 0; i--)
@@ -260,12 +196,10 @@ internal static partial class TypeWords
         return best[0];
     }
 
-    // The only separators: whitespace, brackets, commas, slashes, colons, full stops and hyphens. Any other character (a
-    // symbol such as ¬ or ≠) must be part of an allowed word, so it makes the value no natural person.
+    // Any other character (a symbol such as ¬ or ≠) must be part of an allowed word, so it makes the value no natural person.
     [GeneratedRegex(@"[\s()（）\[\]【】,，、/／:：.\-]+", RegexOptions.CultureInvariant)]
     private static partial Regex Separators();
 
-    // A run of ASCII letters, or a run of anything else (CJK, digits, symbols), within one separated piece.
     [GeneratedRegex(@"[a-z]+|[^a-z]+", RegexOptions.CultureInvariant)]
     private static partial Regex LatinOrOther();
 }
@@ -322,35 +256,20 @@ public sealed record SourceProfile(
     [JsonIgnore]
     public IReadOnlyList<PartialDate>? DeathDateCandidates { get; init; }
 
-    /// <summary>
-    /// The record is a natural person: its type is read by the one reading of a natural person's type, shared with the party
-    /// type (<see cref="TypeWords.HoldsNaturalPerson"/>: Person, Individual, Natural Person, 自然人, 個人, Individual Customer,
-    /// 個人戶 …). A blank or empty type is not: a record type left empty says nothing, and the reader writes Person only when
-    /// the field is absent. Identity compares persons only against such a record; any other record type takes the entity
-    /// decision, where a type that is neither an organisation nor a vessel concludes nothing.
-    /// </summary>
+    /// <summary>A blank type is not a person: the reader writes Person only when the field is absent, so an empty one says nothing.</summary>
     internal bool IsPersonRecord => !string.IsNullOrWhiteSpace(RecordType) && TypeWords.HoldsNaturalPerson(RecordType);
 
-    // The kinds that name a ship, for a record type and a subject's party type alike (trimmed, any case): an IMO number
-    // identifies a ship, so it concludes only between two of them (identity-adjudication.md#direct-entity-identifier-match).
     internal static readonly HashSet<string> VesselTypes = new(StringComparer.OrdinalIgnoreCase) { "Vessel", "Ship", "船舶" };
 
-    /// <summary>The record is a ship (<see cref="VesselTypes"/>): only such a record concludes on an equal IMO number.</summary>
     internal bool IsVesselRecord => VesselTypes.Contains(FoldedRecordType);
 
-    // The record type folded as the subject's party type is: NFKC (full width to half width), then trimmed.
     private string FoldedRecordType => TextFolding.Nfkc(RecordType).Trim();
 
-    // The record types the list readers write for a company or other organisation (the vendor's 記錄類型, a page firm's Entity);
-    // a vessel, aircraft or other non-person record is none of them.
     private static readonly HashSet<string> OrganisationRecordTypes = new(StringComparer.OrdinalIgnoreCase) { "Entity", "Organization", "Organisation", "Company" };
 
-    /// <summary>The record is an organisation (<see cref="OrganisationRecordTypes"/>): only such a record concludes on an equal registration number.</summary>
     internal bool IsOrganisationRecord => OrganisationRecordTypes.Contains(FoldedRecordType);
 
-    /// <summary>The names of this record and <paramref name="subject"/> are compared as organisations' (a subject that is not a
-    /// natural person against an organisation record, a list vendor's or a firm a page names;
-    /// identity-adjudication.md#organisation-name-comparison); every other pair, a vessel record's included, by the person-name comparison.</summary>
+    /// <summary>A vessel record's names are compared as a person's.</summary>
     internal bool ComparesNamesAsOrganisation(ScreenedSubject subject) => subject.IsEntity && IsOrganisationRecord;
 }
 
@@ -359,10 +278,7 @@ public sealed record ProfileNotes(
     [property: Description("在名單檔中的位置（名單資料_<編號>.txt:<行>）")] string Location,
     [property: Description("依原文標籤分出的段落，依原文順序")] IReadOnlyList<ProfileNotePart> Parts)
 {
-    /// <summary>
-    /// The most characters of compacted notes kept and read, a workbook cell's limit: the reader cuts longer notes here
-    /// (FIELD_TRUNCATED:ProfileNotes), and the notes reading reads none longer (NotesEvents.Read), which bounds its cost.
-    /// </summary>
+    /// <summary>A workbook cell's limit; it also bounds the cost of NotesEvents.Read.</summary>
     public const int MaxCharacters = 32_767;
 }
 
@@ -377,24 +293,16 @@ public sealed record SourceReference(
     [property: Description("發布日期（ISO，依來源精度）")] string? PublishedOn,
     [property: Description("取得日期（ISO）")] string? RetrievedOn);
 
-/// <param name="Url">A received page's URL; null for news attached in the export.</param>
-/// <param name="RetrievedOn">When a received page was fetched (ISO date); null for news attached in the export.</param>
-/// <param name="UpdatedOn">A received page's update date when it states no publication date: shown, never a report date (PublishedOn is then null).</param>
+/// <param name="UpdatedOn">Shown, never a report date.</param>
 public sealed record NewsItem(string ProfileId, string? DocumentId, string Title, string? Publisher, PartialDate? PublishedOn, string Text,
     string? Url = null, string? RetrievedOn = null, PartialDate? UpdatedOn = null)
 {
-    /// <summary>
-    /// The item's source id, the one the explanation lists and text-read evidence names (<see cref="Shared.Evidence.Sources"/>):
-    /// its document id (a received page's id), else &lt;key&gt;#news for the first item of the Profile and &lt;key&gt;#news-&lt;n&gt; for the n-th.
-    /// Never blank: an empty or white-space document id is no id.
-    /// </summary>
+    /// <summary>Never blank: the guard NegativesRestOnOneDocument treats a blank source as no source.</summary>
     public string SourceId(string profileKey, int index) =>
         !string.IsNullOrWhiteSpace(DocumentId) ? DocumentId : index == 0 ? $"{profileKey}#news" : $"{profileKey}#news-{index + 1}";
 
-    /// <summary>The source id of a Profile's notes, which are part of the record itself.</summary>
     public static string NotesSourceId(string profileKey) => $"{profileKey}#notes";
 
-    /// <summary>Each item's <see cref="SourceId"/>, in order.</summary>
     public static IReadOnlyList<string> SourceIds(string profileKey, IReadOnlyList<NewsItem> news) => [.. news.Select((n, i) => n.SourceId(profileKey, i))];
 }
 
@@ -417,11 +325,4 @@ public sealed record ListFlags(FlagValue Pep, FlagValue Blacklist, FlagValue Adv
 }
 
 // Legacy columns become an ImportedDecision only, never evidence.
-/// <param name="LegacyDecision">The row's 是否符合名單？ cells as written (joined with " | " when both sub-columns hold a value).</param>
 public sealed record CandidateRow(string MatchedName, string ProfileId, string? LegacyReason, bool IsRca, ListFlags? Flags = null, string? LegacyDecision = null);
-
-public sealed record ImportedDecision(
-    [property: Description("來源欄位")] string Field,
-    [property: Description("原文內容")][property: Sensitivity(Sensitivity.Personal)] string Value,
-    [property: Description("是否經獨立驗證；舊決定永遠不是系統判斷")] bool IndependentlyVerified = false,
-    [property: Description("疑似名單表中此列的名單編號；整案的舊決定為 null")] string? ProfileId = null);

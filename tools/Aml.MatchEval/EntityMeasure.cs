@@ -63,7 +63,7 @@ internal static class EntityMeasure
         string? route = null;
         if (SearchesByStem(kind))
         {
-            var candidates = ListSearch.Candidates(new ProfileIndex(input.Profiles.Values), input.Subject);
+            var candidates = ListSearch.Candidates(new ProfileIndex(input.Profiles.Values), input.Subject, IdentityDecisionPolicy.SearchDocuments(input.Subject));
             route = candidates.SingleOrDefault()?.Route;
             input = input with { Rows = [], Retrieved = ListSearch.Of(1, candidates) };
         }

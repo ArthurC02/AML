@@ -133,7 +133,7 @@ public sealed class SqliteDatabase
             else batch[i].Done.TrySetResult();
     }
 
-    /// <summary>Creates or upgrades the schema in one transaction (format rebuild: operations runbook).</summary>
+    /// <summary>Creates or upgrades the schema in one transaction; a database of another format is refused, to be rebuilt (decisions.md#business-api-data-and-workbook).</summary>
     public void Upgrade()
     {
         RefuseDatabaseOfAnotherFormat();
@@ -154,9 +154,9 @@ public sealed class SqliteDatabase
         existing.Open();
         var version = existing.ExecuteScalar<long>(Sql["System.FormatVersion"]);
         var used = existing.ExecuteScalar<long>(Sql["System.TableCount"]) > 0;
-        if (used && version != CaseJson.SchemaVersion)
+        if (used && version != AnalysisLineage.CurrentSchemaVersion)
             throw new InvalidOperationException(
-                $"The database holds format {version}; this release reads only format {CaseJson.SchemaVersion}. Delete the database file with its -wal and -shm files and restart.");
+                $"The database holds format {version}; this release reads only format {AnalysisLineage.CurrentSchemaVersion}. Delete the database file with its -wal and -shm files and restart.");
     }
 
     // Readers do not wait for the writer; the mode is stored in the file, so setting it once is enough.

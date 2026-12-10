@@ -2,12 +2,7 @@ using System.Buffers;
 
 namespace Aml.Core.Retrieval;
 
-/// <summary>
-/// An array of <see cref="Length"/> slots rented from the shared pool for one search and returned on dispose, so
-/// list-sized buffers leave no garbage. Only the slots asked for are reachable: a rented array is often longer, and its
-/// tail holds another search's values. Slots start stale unless rented with <c>clear: true</c>. Disposing twice returns
-/// the array once; any access after dispose throws.
-/// </summary>
+/// <summary>A rented array's tail holds another search's values; slots start stale unless rented with <c>clear: true</c>.</summary>
 internal sealed class PooledArray<T> : IDisposable
 {
     private T[]? _rented;

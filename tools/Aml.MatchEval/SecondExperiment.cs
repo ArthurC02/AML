@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Aml.Core.Identity;
 using Aml.Core.NameStatistics;
 using Aml.Core.Shared;
 using Aml.Infra.Txt;
@@ -48,9 +49,9 @@ internal static class SecondExperiment
         if (!settings.IsValid) throw new ArgumentException("Invalid dependence factor.");
         var country = new NameFrequencyCountry(NameFrequencyProfiles.Taiwan, settings);
         double? NameShare(string name, Gender? gender) => country.Profile.Qualifies(name) ?
-            (gender != null ? NameFrequency.Estimate(name, gender, country)?.Namesakes :
-                Math.Max(NameFrequency.Estimate(name, Gender.Male, country)?.Namesakes ?? 0,
-                    NameFrequency.Estimate(name, Gender.Female, country)?.Namesakes ?? 0)) / country.Profile.Population : null;
+            (gender != null ? country.Judge(name, gender)?.Estimate.Namesakes :
+                Math.Max(country.Judge(name, Gender.Male)?.Estimate.Namesakes ?? 0,
+                    country.Judge(name, Gender.Female)?.Estimate.Namesakes ?? 0)) / country.Profile.Population : null;
 
         object? audit = null;
         IReadOnlyList<FunnelPopulation> populations = source switch

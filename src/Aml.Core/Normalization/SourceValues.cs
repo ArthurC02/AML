@@ -3,12 +3,11 @@ using Aml.Core.Shared;
 
 namespace Aml.Core.Normalization;
 
-/// <summary>A source flag exactly as read (extraction-and-normalization.md#source-flags). NO is a value, not unknown.</summary>
+/// <summary>NO is a value, not unknown.</summary>
 public enum FlagValue { Missing, Yes, No, Unparseable }
 
 public static partial class SourceValues
 {
-    /// <summary>A PEP / 黑名單 / 負面新聞 / Is RCA? cell (extraction-and-normalization.md#source-flags).</summary>
     public static FlagValue Flag(string? raw) => raw?.Trim() switch
     {
         null or "" => FlagValue.Missing,
@@ -23,17 +22,11 @@ public static partial class SourceValues
     private static readonly HashSet<string> FlagNo = new(StringComparer.OrdinalIgnoreCase) { "否", "不是", "X", "✗", "×", "N", "No", "FALSE", "0", "unchecked", "off", "☐" };
     private static readonly HashSet<string> FlagMissing = new(StringComparer.OrdinalIgnoreCase) { "N/A", "NA" };
 
-    /// <summary>ISO 3166-1 alpha-2 code (<see cref="Countries"/>), or null when the value does not map unambiguously (AMBIGUOUS).</summary>
     public static string? Country(string raw) => CountryValues(raw) is ([var code], false) ? code : null;
 
     /// <summary>
-    /// The countries of a raw cell, as a text reader reads it: the whole cell first (Korea, Republic of), then its pieces
-    /// split on ; / 、 ，; a piece is split on a comma only when every resulting piece is a country (Taiwan, Japan).
-    /// Bare NA is a placeholder and bare NO ambiguous here; a typed record's code is <see cref="TypedCountries"/>.
-    /// <paramref name="strict"/> is the reading of a country a deciding rule rests on (an identifier's jurisdiction, a
-    /// nationality or citizenship; extraction-and-normalization.md#country-roles): a bracketed code with text after it
-    /// ([TW] Taiwan) is that country only when the text names the same country; text that names none ([TW] Japanese registry)
-    /// makes the value ambiguous instead of trusting the code.
+    /// The whole cell first (Korea, Republic of), then its pieces; bare NA is a placeholder and bare NO ambiguous here.
+    /// <paramref name="strict"/> (a country a deciding rule rests on): [TW] followed by text naming no country is ambiguous.
     /// </summary>
     public static (IReadOnlyList<string> Codes, bool Ambiguous) CountryValues(string? raw, bool strict = false)
     {
@@ -44,19 +37,12 @@ public static partial class SourceValues
         if (NullIfPlaceholder(value) is null) return ([], false);
         if (ReadCountry(value, strict) is (var whole, false)) return (whole is null ? [] : [whole], false);
 
-        var codes = new List<string>();
-        var ambiguous = false;
-        foreach (var piece in value.Split(['、', ';', '/'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
-            foreach (var (code, unclear) in ReadPiece(piece, strict))
-            {
-                if (code is not null && !codes.Contains(code)) codes.Add(code);
-                ambiguous |= unclear;
-            }
-        return (codes, ambiguous || codes.Count == 0 && value.All(c => c is ',' or '、' or ';' or '/'));
+        var read = value.Split(['、', ';', '/'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).SelectMany(piece => ReadPiece(piece, strict)).ToList();
+        var codes = read.Select(r => r.Code).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
+        return (codes, read.Exists(r => r.Ambiguous) || codes.Count == 0 && value.All(c => c is ',' or '、' or ';' or '/'));
     }
 
-    // One piece whole; else split on commas when every part is a country or a placeholder (dropped, as beside ;) and one
-    // is a country; else ambiguous.
+    // Split on commas only when every part is a country or a placeholder and one is a country (Taiwan, Japan).
     private static List<(string? Code, bool Ambiguous)> ReadPiece(string piece, bool strict)
     {
         var whole = ReadCountry(piece, strict);
@@ -65,40 +51,33 @@ public static partial class SourceValues
         return parts.Count > 1 && parts.All(p => !p.Ambiguous) && parts.Any(p => p.Code is not null) ? parts : [whole];
     }
 
-    /// <summary>
-    /// The countries of a typed record's value (a document's issuing country, a nationality, a citizenship): an exact
-    /// upper-case ISO alpha-2 code is that country (NO Norway, NA Namibia); any other value is read as a raw cell.
-    /// </summary>
+    /// <summary>In a typed record an exact upper-case alpha-2 code is that country (NO Norway, NA Namibia).</summary>
     internal static IReadOnlyList<string> TypedCountries(string raw) =>
         Countries.IsAlpha2(raw.Trim()) ? [raw.Trim()] : CountryValues(raw).Codes;
 
-    /// <summary>A typed record's one country (<see cref="TypedCountries"/>), or null when it is not one country unambiguously.</summary>
     internal static string? TypedCountry(string raw) =>
         Countries.IsAlpha2(raw.Trim()) ? raw.Trim() : Country(raw);
 
-    /// <summary>An identifier's issuing country as a typed record holds it: <see cref="TypedCountry"/>, read strictly (<see cref="CountryValues"/>).</summary>
     internal static string? IdentifierCountry(string raw) =>
         Countries.IsAlpha2(raw.Trim()) ? raw.Trim() : CountryValues(raw, strict: true) is ([var code], false) ? code : null;
 
     private static (string? Code, bool Ambiguous) ReadCountry(string value, bool strict = false)
     {
         if (NullIfPlaceholder(value) is null) return (null, false);
-        if (BracketedCountry().Match(value) is { Success: true } m)
-        {
-            if (Countries.IsoCode(m.Groups[1].Value) is not { } bracketed) return (null, true);
-            if (m.Groups[2].Value is { Length: > 0 } name)
-            {
-                if (IsPlaceholder(name)) return (null, false);
-                var named = Countries.Lookup(name);
-                // A different country named after the code ([TW] Japan) contradicts it; read strictly, so does text that
-                // names no country.
-                if (named is not null ? named != bracketed : strict) return (null, true);
-            }
-            return (bracketed, false);
-        }
+        if (BracketedCountry().Match(value) is { Success: true } m) return ReadBracketed(m.Groups[1].Value, m.Groups[2].Value, strict);
         if (value.Equals("NO", StringComparison.OrdinalIgnoreCase)) return (null, true);
         var country = Countries.Lookup(value);
         return (country, country is null);
+    }
+
+    // [TW] Japan is ambiguous; [TW] followed by a placeholder is no country.
+    private static (string? Code, bool Ambiguous) ReadBracketed(string code, string name, bool strict)
+    {
+        if (Countries.IsoCode(code) is not { } bracketed) return (null, true);
+        if (name.Length == 0) return (bracketed, false);
+        if (IsPlaceholder(name)) return (null, false);
+        var named = Countries.Lookup(name);
+        return (named is not null ? named != bracketed : strict) ? (null, true) : (bracketed, false);
     }
 
     [GeneratedRegex(@"^(?:國家|國籍|country|nationality)\s*:\s*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
@@ -125,20 +104,15 @@ public static partial class SourceValues
     public static string? NullIfPlaceholder(string? s) =>
         string.IsNullOrWhiteSpace(s) || IsPlaceholder(s) ? null : s.Trim();
 
-    /// <summary>
-    /// The one validity check of an organisation (a role's, an employer's): a placeholder or blank is no organisation, so a
-    /// role holding one is a role without its organisation and two of them never agree.
-    /// </summary>
+    /// <summary>Two placeholder organisations never agree.</summary>
     public static bool IsOrganization(string? s) => NullIfPlaceholder(s) is not null;
 
-    /// <summary>
-    /// Text whose sole meaning is "no data". Only the whole value counts: 「未提供（居住國臺灣）」, 無錫市, 無業 and 無國籍 are values.
-    /// </summary>
+    /// <summary>Only the whole value counts: 「未提供（居住國臺灣）」, 無錫市, 無業 and 無國籍 are values.</summary>
     public static bool IsPlaceholder(string s) => Placeholders.Contains(TextFolding.Nfkc(s).Trim());
 
     public static bool IsDash(string s) => s.Trim() is "-" or "–" or "—" or "－";
 
-    /// <summary>A placeholder that is also a plausible name word (NA, Null, None): a name part beside another part, no name alone.</summary>
+    /// <summary>A name part beside another part, no name alone.</summary>
     public static bool IsPlaceholderNameWord(string s) =>
         TextFolding.Nfkc(s).Trim().ToUpperInvariant() is "NA" or "NULL" or "NONE";
 

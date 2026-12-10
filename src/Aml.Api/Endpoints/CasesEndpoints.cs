@@ -1,24 +1,20 @@
+using Aml.Contracts;
 using Aml.Core.Cases;
 using Aml.Core.CaseState;
 using Aml.Core.Explanation;
 using Aml.Core.Pages;
 using Aml.Services;
 using Microsoft.AspNetCore.Http.HttpResults;
-using System.Diagnostics;
 using System.Text.Json;
 using Microsoft.OpenApi;
-using Aml.Core.Retrieval;
-using Aml.Infra.Excel;
 using Aml.Infra.Txt;
+using static Aml.Api.Endpoints.CaseUploads;
 using static Aml.Api.Endpoints.Uploads;
 
 namespace Aml.Api.Endpoints;
 
-internal static partial class CasesEndpoints
+internal static class CasesEndpoints
 {
-    /// <summary>The rate-limiting policy of the workbook endpoint: a concurrency limit with a queue.</summary>
-    public const string WorkbookLimit = "workbook";
-
     public static void MapCases(this IEndpointRouteBuilder app)
     {
         var cases = app.MapGroup("/api/cases").DisableAntiforgery(); // token-based API, no cookies
@@ -132,20 +128,7 @@ internal static partial class CasesEndpoints
         .WithName("getHit")
         .WithTags(Tags.Cases);
 
-        cases.MapGet("/{caseId}/candidates", async Task<Results<Ok<IReadOnlyList<RetrievedCandidate>>, NotFound, ProblemHttpResult>> (
-            string caseId, string? source, int? top, ListService lists, CancellationToken ct) =>
-        {
-            if (source is not (null or "table" or "search"))
-                return Problems.Of(Problems.InvalidRequest, $"Unknown source '{source}'.", "Send source=table (the Case's candidate table) or source=search (the list search kept with its latest input).", new { parameter = "source" });
-            if (Problems.Top(top) is { } invalid) return invalid;
-            var from = source == "search" ? CandidateSource.ListSearch : CandidateSource.CaseTable;
-            var found = await lists.CaseCandidatesAsync(caseId, from, top ?? ProfilesEndpoints.DefaultTop, ct);
-            return found is null ? TypedResults.NotFound() : TypedResults.Ok(found);
-        })
-        .WithSummary("A Case's candidate Profiles: source=table (CONTROLLED_SET, its own candidate table, the default) or source=search (INDEX_SEARCH, the list search kept with its latest input; empty when it asked for none)")
-        .WithDescription("The Profiles a Case was screened against. truncated marks a list cut by top.")
-        .WithName("listCaseCandidates")
-        .WithTags(Tags.Cases);
+        cases.MapCaseCandidates();
 
         cases.MapGet("/{caseId}/revisions", async Task<Results<JsonHttpResult<IReadOnlyList<RevisionLine>>, NotFound>> (string caseId, CaseService service, CancellationToken ct) =>
             await service.GetRevisionsAsync(caseId, ct) is { } list ? View(list) : TypedResults.NotFound())
@@ -163,49 +146,7 @@ internal static partial class CasesEndpoints
         .WithName("getRevision")
         .WithTags(Tags.Cases);
 
-        var workbookLog = app.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("Aml.Api.Workbook");
-        cases.MapGet("/{caseId}/workbook", async Task<Results<FileContentHttpResult, NotFound, ProblemHttpResult>> (
-            string caseId, string? view, int? revision, CaseService service, CancellationToken ct) =>
-        {
-            if (view is not (null or "summary" or "full"))
-                return Problems.Of(Problems.InvalidRequest, $"Unknown view '{view}'.", "Send view=summary or view=full.", new { parameter = "view" });
-            var shown = view ?? "summary";
-            using var activity = AmlTelemetry.Source.StartActivity("BuildCaseWorkbook");
-            activity?.SetTag("aml.view", shown);
-            // Measured from the reads on; time waiting for a permit is in aspnetcore.rate_limiting.request.time_in_queue.
-            var started = Stopwatch.GetTimestamp();
-            if (await service.GetAsync(caseId, ct) is not { } c || (revision ?? c.EffectiveRevision) is not { } rev
-                || await service.GetAnalysisAsync(caseId, rev, ct) is not { } a)
-                return TypedResults.NotFound();
-            activity?.SetTag("aml.case_id", c.CaseId); // only an id that exists, never a probed one
-            using var bytes = new MemoryStream();
-            CaseWorkbook.Write(bytes, c, a, withIdentifierValues: view == "full");
-            // A workbook is a copy outside the system: record which Case, revision and view left, never its content.
-            WorkbookIssued(workbookLog, caseId, rev, shown);
-            KeyValuePair<string, object?> tag = new("view", shown);
-            AmlTelemetry.Workbooks.Add(1, tag);
-            AmlTelemetry.WorkbookDuration.Record(Stopwatch.GetElapsedTime(started).TotalMilliseconds, tag);
-            AmlTelemetry.WorkbookSize.Record(bytes.Length, tag);
-            activity?.SetTag("aml.revision", rev);
-            return TypedResults.File(bytes.ToArray(), Xlsx.ContentType, $"case-{caseId}-revision-{rev}.xlsx");
-        })
-        .RequireRateLimiting(WorkbookLimit)
-        .AddOpenApiOperationTransformer((op, _, _) =>
-        {
-            op.Responses!["200"] = new OpenApiResponse
-            {
-                Description = "OK",
-                Content = new Dictionary<string, OpenApiMediaType>
-                {
-                    [Xlsx.ContentType] = new() { Schema = new OpenApiSchema { Type = JsonSchemaType.String, Format = "binary" } },
-                },
-            };
-            return Task.CompletedTask;
-        })
-        .WithSummary("One revision (the effective one, or ?revision=) as an Excel workbook of eleven sheets: 說明, 命中, 比對, 證據, 來源, 新聞人物, 新聞事件, 模型人物, 模型事件, 變更 and 代碼")
-        .WithDescription("Each sheet is one table with a frozen, filterable header; the hit number joins them. The workbook restates the stored revision and adds nothing. view=summary (default) holds no identifier values, compared values or source titles and, of personal data, only the Profile's main name; view=full adds them, as GET /api/cases/{caseId}/revisions/{revision}. Text is never a formula. The response is not cached (Cache-Control: no-store). Workbooks are built a few at a time (Api:WorkbookConcurrency, default 16, with Api:WorkbookQueue, default 64, waiting); past that the answer is 429 with Retry-After.")
-        .WithName("getCaseWorkbook")
-        .WithTags(Tags.Cases);
+        cases.MapCaseWorkbook(app);
     }
 
     // Each schema is referenced, not registered: registering one here inlines its nested types. ContractTests fails if a reference dangles.
@@ -218,9 +159,6 @@ internal static partial class CasesEndpoints
             };
             return Task.CompletedTask;
         });
-
-    [LoggerMessage(Level = LogLevel.Information, Message = "Case workbook issued: case {CaseId}, revision {Revision}, view {View}")]
-    private static partial void WorkbookIssued(ILogger logger, string caseId, int revision, string view);
 
     private static string? NullIfEmpty(string? s) => string.IsNullOrEmpty(s) ? null : s;
 
@@ -251,7 +189,7 @@ internal static partial class CasesEndpoints
         var pageIds = form["pageIds"].OfType<string>().ToList();
         IReadOnlyList<string?> pageUrls = form["pageUrls"].ToArray();
         var urls = PageUrls.Read(pageUrls);
-        if (!urls.Taken) return (null, null, null, Problems.PageUrlsRefused(Problems.PageUrlErrors(urls)));
+        if (!urls.Taken) return (null, null, null, CaseProblems.PageUrlsRefused(CaseProblems.PageUrlErrors(urls)));
         var (pinned, pageError) = await PinAsync(pages, pageIds, ct);
         if (pinned is null) return (null, null, null, pageError);
         var (input, contents, error) = await ReadUploadAsync(form.Files, pinned.Files, searchList ? lists : null, ct, casePages, urls);
@@ -274,13 +212,13 @@ internal static partial class CasesEndpoints
             return (null, null, null, Problems.Of(Problems.InvalidRequest, "The body is not a JSON object with subjectRef, triggerEventId and files.", ItemFix, new { parameter = "body" }));
         }
         // The same rules as the multipart form: a missing or malformed ref is INVALID_REQUEST, an unreadable file UNSUPPORTED_FILE.
-        var validation = Uploads.ValidateItem(item);
+        var validation = CaseUploads.ValidateItem(item);
         if (item is null || validation.ReferenceErrorCount > 0 || !validation.HasFiles)
             return (null, null, null, Problems.Of(Problems.InvalidRequest, $"subjectRef and triggerEventId (up to {MaxRefLength} characters) and files are required.", ItemFix, [.. validation.Errors]));
         if (validation.Errors.Count > 0)
             return (null, null, null, Problems.Of(Problems.UnsupportedFile, "Some files cannot be read", FileFix, [.. validation.Errors]));
         var urls = PageUrls.Read(item.PageUrls);
-        if (!urls.Taken) return (null, null, null, Problems.PageUrlsRefused(Problems.PageUrlErrors(urls)));
+        if (!urls.Taken) return (null, null, null, CaseProblems.PageUrlsRefused(CaseProblems.PageUrlErrors(urls)));
         var (pinned, pageError) = await PinAsync(pages, item.PageIds, ct);
         if (pinned is null) return (null, null, null, pageError);
         var files = pinned.Join(item.Files, item.PageIds);

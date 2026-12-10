@@ -1,15 +1,12 @@
 using System.Text.Json;
-using Aml.Core.Cases;
+using Aml.Contracts;
 using Aml.Core.Pages;
 using Aml.Hosting;
-using Aml.Infra.Platform;
 using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace Aml.Platform;
 
-/// <summary><c>searchWeb</c> (platform-contract.md): one query string asked of this host's provider, its results answered and
-/// nothing of the request kept. The query holds a customer's name form: it is never logged, traced, stored or answered back.
-/// Its bounds are the wire types' (<see cref="SearchWebRequest"/>, <see cref="SearchWebResponse"/>).</summary>
+/// <summary>The query holds a customer's name form: it is never logged, traced, stored or answered back.</summary>
 internal static class SearchesEndpoints
 {
     public const string Tag = "Searches";
@@ -24,7 +21,6 @@ internal static class SearchesEndpoints
 
     public static void MapSearches(this IEndpointRouteBuilder app)
     {
-        // The provider Search:Provider names, with its own time limit (WebSearchConfiguration); none: this host searches nothing.
         var search = app.ServiceProvider.GetService<IWebSearch>();
         app.MapPost("/v1/searches", async Task<Results<Ok<SearchWebResponse>, ProblemHttpResult>> (HttpRequest http, CancellationToken ct) =>
         {
@@ -32,8 +28,7 @@ internal static class SearchesEndpoints
             if (search is null)
                 return ProblemResponses.Of(StatusCodes.Status501NotImplemented, NotConfigured, "This host has no web search provider configured, so it searches nothing.",
                     "Set Search:Provider (gemini) with Search:Gemini:ApiKey and Search:Gemini:Model on the platform.", new { problem = NotConfigured });
-            // Read here, not bound by the framework: a parser's message quotes the character it stopped at, and the framework
-            // logs it with the exception. An unreadable body gets a fixed answer, and nothing of it is logged.
+            // Not bound by the framework, which logs a parser's message quoting the character it stopped at.
             if (!http.HasJsonContentType())
                 return ProblemResponses.Of(StatusCodes.Status415UnsupportedMediaType, ProblemResponses.HttpError, "The body is not JSON.",
                     "Send the body as application/json.", new { parameter = "body", problem = "TYPE" });
@@ -48,8 +43,7 @@ internal static class SearchesEndpoints
             }
             if (Errors(request) is { Count: > 0 } errors)
                 return ProblemResponses.Of(ProblemResponses.InvalidRequest, "The request cannot be searched.", Fix, [.. errors]);
-            // The provider's exceptions carry the kind of failure and an HTTP status only; neither is passed on or logged. The
-            // caller's cancellation (RequestAborted) cancels the provider's call.
+            // The provider's exceptions are neither passed on nor logged.
             try
             {
                 return TypedResults.Ok(SearchWebResponse.Of(await search.SearchAsync(request!.Query!, request.Count!.Value, ct)));
@@ -91,7 +85,7 @@ internal static class SearchesEndpoints
         .WithTags(Tag);
     }
 
-    // What is wrong where, by parameter; never a value of the request.
+    // Never a value of the request.
     private static List<object> Errors(SearchWebRequest? request)
     {
         var errors = new List<object>();

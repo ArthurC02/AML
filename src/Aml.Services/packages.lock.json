@@ -2,6 +2,12 @@
   "version": 2,
   "dependencies": {
     "net10.0": {
+      "aml.contracts": {
+        "type": "Project",
+        "dependencies": {
+          "Aml.Core": "[1.0.0, )"
+        }
+      },
       "aml.core": {
         "type": "Project"
       }

@@ -195,7 +195,7 @@ public class ScreeningPolicyTests
     [InlineData("張文華一審判刑，二審逆轉無罪。", LegalStage.Acquitted)]
     [InlineData("張文華獲不起訴處分，全案定讞。", LegalStage.Dismissed)]              // 定讞 is no stage of its own
     [InlineData("法院判決張文華無罪，全案定讞。", LegalStage.Acquitted)]
-    // Found in review: the report wordings must not reach past what they name.
+    // The report wordings must not reach past what they name.
     [InlineData("一審判張文華罰金、李四無罪。", LegalStage.Convicted)]
     [InlineData("張文華遭起訴，判決前三年的資金流向待查。", LegalStage.Indicted)]
     [InlineData("張文華遭起訴，判決前十三年的資金流向待查。", LegalStage.Indicted)]
@@ -303,7 +303,7 @@ public class ScreeningPolicyTests
     [InlineData("本院113年度訴字第2號案件宣判。\n壹、判決主文\n李小四犯詐欺罪，處有期徒刑2年。張文華犯罪所得新臺幣5萬元，已發還，李小四應沒收。", LegalStage.Unknown)]
     [InlineData("壹、判決主文\n被告李小四犯詐欺罪，處有期徒刑2年。\n貳、事實\n張文華所涉詐欺案，已經檢察官對王大同提起公訴。", LegalStage.Unknown)]
     [InlineData("壹、判決主文\n被告李小四犯詐欺罪，處有期徒刑2年。\n貳、事實\n張文華所涉案件，業經檢察官撤回提起公訴。", LegalStage.Unknown)]
-    // What a review found the large-case forms would misread.
+    // Rulings the large-case forms could misread.
     [InlineData("本院114年度訴字第1號被告李小四、張文華詐欺案件，於今日宣判。\n壹、判決主文\n張文華無罪，李小四緩刑3年。", LegalStage.Acquitted)]
     [InlineData("本院114年度訴字第1號被告李小四、張文華詐欺案件，於今日宣判。\n壹、判決主文\n張文華無罪，其餘被告緩刑3年。", LegalStage.Acquitted)]
     [InlineData("本院114年度訴字第1號被告李小四、張文華詐欺案件，於今日宣判。\n壹、判決主文\n張文華無罪。又李小四犯詐欺罪，處有期徒刑1年。", LegalStage.Acquitted)]
@@ -462,7 +462,7 @@ public class ScreeningPolicyTests
     [Fact]
     public void gc_12_stays_indicted()
     {
-        var a = CaseAnalyzer.Analyze(TxtCaseReader.Read(GoldenCases.GoldenCaseTests.Folder("GC-12")), TestDates.AsOf);
+        var a = CaseAnalyzer.Analyze(TxtCaseReader.Read(Unit.Cases.GoldenCaseTests.Folder("GC-12")), TestDates.AsOf);
         Assert.Equal(LegalStage.Indicted, Assert.Single(a.Hits).Conditions.Single(c => c.Type == ListType.AdverseMedia).LegalStage);
     }
 
@@ -730,7 +730,7 @@ public class ScreeningPolicyTests
     [Fact]
     public void every_disposition_in_the_analysis_json_is_advisory()
     {
-        var input = TxtCaseReader.Read(GoldenCases.GoldenCaseTests.Folder("GC-01"));
+        var input = TxtCaseReader.Read(Unit.Cases.GoldenCaseTests.Folder("GC-01"));
         var analysis = CaseAnalyzer.Analyze(input, TestDates.AsOf);
         foreach (var json in new[] { JsonSerializer.Serialize(analysis, CaseJson.Options), JsonSerializer.Serialize(ExplanationBuilder.Build(input, analysis), CaseJson.Options) })
         {

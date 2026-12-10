@@ -44,8 +44,7 @@ public static partial class ExplanationBuilder
         // The signals said in full, each with its code, before the lists; the conflicts some of them also lead or join.
         var said = new List<string>();
         var conflicts = new List<string>();
-        // The advisory implausible age at a dated document is said first, in full, and leads the conflicts: it is the one
-        // thing the reviewer must read, since nothing concluded on it.
+        // The advisory age hint leads: nothing concluded on it, so it is the one thing a person must read.
         if (e.GetValueOrDefault(EvidenceGroup.TemporalRole) is { Detail: ReasonCodes.AgeImplausibleAtDocument, Note: { } hint })
         {
             said.Add(hint);
@@ -71,8 +70,7 @@ public static partial class ExplanationBuilder
         if (commonName && e.GetValueOrDefault(EvidenceGroup.Name)?.Note is { } numbers)
             said.Add($"姓名常見，不以姓名與出生日期直接認定：{numbers}（{DirectNameBirthMatch.CommonName}）");
 
-        // The Profile's own field agrees with the customer and the news next to the name says otherwise: said in words,
-        // since the rows above show no conflict. Only with the pair's reason code, so the two never part.
+        // The rows show no conflict, so news disagreeing with an agreeing field is said in words, only with its reason code.
         var disagreeing = !newsDisagrees ? "" : Join(NewsStated
             .Where(n => e.GetValueOrDefault(n.Group) is { Status: ComparisonStatus.Uncertain, Detail: ReasonCodes.NewsBirthDateDifference or ReasonCodes.NewsGenderDifference })
             .Select(n => n.Label));
@@ -152,18 +150,14 @@ public static partial class ExplanationBuilder
 
     private static string Cite(IEnumerable<ExplanationSource> sources) => string.Concat(sources.Select(x => $"[{x.Ref}]"));
 
-    /// <summary>
-    /// The weight's conclusion as a reader checks it: for NO_MATCH each informative negative group, for MATCH each agreeing
-    /// group, with its level and weight (and where the name's u came from, or the level whose parameters it borrows), the
-    /// total against the threshold, the parameter version.
-    /// </summary>
+    /// <summary>As a reader checks it: each deciding group's level and weight, the total against the threshold, the version.</summary>
     private static string? WeightConclusion(IdentityResult r, FellegiSunterParameters weights)
     {
         if (r.MatchWeight is not { } w || r.ReasonCodes.Count == 0) return null;
         static string Bits(double x) => x.ToString("0.00", CultureInfo.InvariantCulture);
         string Term(MatchWeightTerm t) => (EnumCodes.TryParseCode<EvidenceGroup>(t.Level.Split(':')[0], out var g) ? GroupWords(g) : t.Level)
             + $"（{t.Level}，{Bits(t.Weight)}{(t.USource is { } source ? $"，u 取自 {source}" : "")}{(t.ParametersFrom is { } from ? $"，沿用 {from} 的參數" : "")}）";
-        var tail = $"（參數版本 {w.ParameterVersion}）；權重是各項 log2(m/u) 的總和，不是機率。";
+        var tail = $"（參數版本 {w.ParameterVersion}）；權重是各項權重的總和（每項為 log2(m/u)，表示相符的層級最低為 0），不是機率。";
         return r.ReasonCodes[0] switch
         {
             ReasonCodes.FsWeightNoMatch => $"比對權重判定不是同一人（{ReasonCodes.FsWeightNoMatch}）：不利的證據為{Join(w.Terms.Where(t => t.Weight <= weights.InformativeNegativeWeight).Select(Term))}；"

@@ -32,13 +32,15 @@
     </xs:unique>
   </xs:element>
 
-  <!-- System + one per L2 module that stores data (docs/feature/system-overview.md#l2-modules). -->
+  <!-- System, Job, and one per store of a Context (docs/domain/contexts-and-boundaries.md#contexts): its statements' owner. -->
   <xs:simpleType name="ModuleName">
     <xs:restriction base="xs:string">
       <xs:enumeration value="System"/>
+      <xs:enumeration value="Job"/>
       <xs:enumeration value="Case"/>
-      <xs:enumeration value="Batch"/>
-      <xs:enumeration value="Extraction"/>
+      <xs:enumeration value="List"/>
+      <xs:enumeration value="Page"/>
+      <xs:enumeration value="Search"/>
     </xs:restriction>
   </xs:simpleType>
 

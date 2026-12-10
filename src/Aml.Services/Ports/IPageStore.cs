@@ -2,38 +2,39 @@ using Aml.Core.Pages;
 
 namespace Aml.Services.Ports;
 
-/// <summary>Pages received by URL, one record per page id (external-sources.md#received-url-source-2). A page is kept, or
-/// transient (one the grounding search found): held only until it is released, else the one-day bound (platform-contract.md, transient pages).</summary>
+/// <summary>A page is kept, or transient: held only until released, else the one-day bound (platform-contract.md#operations).
+/// No operation needs a transaction: each writes in an order whose every prefix is harmless, and run again completes it
+/// (a page left without its job, <see cref="QueueStrandedAsync"/> too).</summary>
 public interface IPageStore
 {
     Task<PageRecord?> GetAsync(string pageId, CancellationToken ct);
 
-    /// <summary>The pages stored under the ids given, in no order, any number of them (read 500 ids a statement); an unknown id has none.</summary>
+    /// <summary>In no order, any number of ids (500 a statement).</summary>
     Task<IReadOnlyList<PageRecord>> GetAllAsync(IReadOnlyList<string> pageIds, CancellationToken ct);
 
-    /// <summary>The receipts of the pages stored under the ids given (never their text or reading), in no order, any number of
-    /// them; an unknown id has none. A read only: how a wait for pages to settle looks again.</summary>
     Task<IReadOnlyList<PageReceipt>> GetReceiptsAsync(IReadOnlyList<string> pageIds, CancellationToken ct);
 
-    /// <summary>The receipts of the pages of one submit as stored (never their text or reading), in no order (an unknown id has
-    /// none), each with whether it is kept, after the transient pages requested at or before <paramref name="before"/> are
-    /// removed (the one-day bound); a kept submit (<paramref name="transient"/> false) makes the pages kept. One transaction.</summary>
+    /// <summary>The transient pages requested at or before <paramref name="before"/> removed as by <see cref="ReleaseAsync"/>;
+    /// a kept submit makes the pages kept; then the receipts.</summary>
     Task<IReadOnlyList<StoredPage>> SubmittedAsync(IReadOnlyList<string> pageIds, bool transient, DateTimeOffset before, CancellationToken ct);
 
-    /// <summary>
-    /// Queues each page's fetch job and marks the page PENDING with that job, all in one transaction (inserting a page when it is
-    /// new, transient as given). A page whose job's idempotency key is already queued is left as it is and answered as stored.
-    /// Either way a kept submit makes the pages kept. The receipts in the order given.
-    /// </summary>
+    /// <summary>Each page PENDING under its job unless already under it, then the job of each page PENDING queued unless its
+    /// key is; a key held by a job under another id puts the page under that job, queued again first if it has finished. A
+    /// page marked here is answered as given,
+    /// any other as stored; a kept submit makes the pages kept.</summary>
     Task<IReadOnlyList<PageReceipt>> QueueAsync(IReadOnlyList<(PageReceipt Page, NewJob Job)> pages, bool transient, CancellationToken ct);
 
-    /// <summary>Stores a fetch outcome; false (nothing changed) when the page has since been queued under another job.</summary>
+    /// <summary>Each page PENDING since at or before <paramref name="before"/> whose job id names no job: the job built for it
+    /// queued under the job and batch ids the page names, or, its key held by a job under another id, the page put under that
+    /// job, as by <see cref="QueueAsync"/>. Returns how many pages were repaired.</summary>
+    Task<int> QueueStrandedAsync(DateTimeOffset before, Func<PageReceipt, NewJob> job, CancellationToken ct);
+
+    /// <summary>False (nothing changed) when the page has since been queued under another job.</summary>
     Task<bool> SaveAsync(PageRecord page, CancellationToken ct);
 
-    /// <summary>Removes the transient pages of <paramref name="pageIds"/> and those requested at or before <paramref name="before"/>,
-    /// with their fetch jobs; a kept page, an unknown id and a page still PENDING are left as they are.</summary>
+    /// <summary>A page's fetch jobs go before the page. A kept page, a page still PENDING, and a page past the bound
+    /// requested again since it was found are left as they are.</summary>
     Task ReleaseAsync(IReadOnlyList<string> pageIds, DateTimeOffset before, CancellationToken ct);
 }
 
-/// <summary>A page's receipt as stored, and whether it is kept (false: transient).</summary>
 public sealed record StoredPage(PageReceipt Page, bool Kept);

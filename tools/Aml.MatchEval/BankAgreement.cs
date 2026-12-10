@@ -102,7 +102,7 @@ internal static class BankAgreement
                     try
                     {
                         var filename = Path.GetFileName(path);
-                        if (PageSnapshots.IsFile(filename) || ListSearch.IsFile(filename))
+                        if (PageSnapshots.IsFile(filename) || ListSearchFile.IsFile(filename))
                         {
                             counts.Add("files/skipped");
                             continue;

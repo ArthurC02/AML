@@ -14,16 +14,19 @@ The parts the domain is cut into, the side of the bank's boundary each runs on, 
 
 | Context | Responsibility | Side |
 |---|---|---|
-| Shared kernel | the values every other Context shares: evidence, dates known to the year, month or day, codes, text cleaning, and the reading and comparing of names, countries, document numbers and addresses | both |
-| Parties and lists | the screened subject and the list Profiles as read, with their documents' comparable keys; finding a subject's candidate Profiles in the list; merging Profiles that describe the same person when the list is built; each country's published name statistics | the bank |
-| Public text reading | reading public text (attached news, received pages) into the persons it names, their legal stage, the events and the values stated next to a name, and judging a page's finance-related negative content; it decides nothing | the platform reads attached news for the legal stage and the digests, and reads and judges received pages; the bank reads the values attached news states next to a Profile person's name, and cites and summarises each digest |
-| Search | the grounding search's rules: the queries built from the screened subject's names, the filtering of results by the allowlist, and which found pages may enter the Case | the bank; the platform only runs a query on the search service |
-| Identity adjudication | whether a screened subject and a candidate Profile are the same person: `NO_MATCH`, `REVIEW`, `PROBABLE_MATCH` or `MATCH`, each on its evidence | the bank |
-| Case | one Case analysed: each candidate's source condition, its combination with identity, the advisory disposition recommendation, the score's account of the evidence, the explanation, the code catalog, and the Case's append-only revisions | the bank |
+| Shared kernel | the values every other Context shares: evidence, dates known to the year, month or day, the codes evidence carries, text cleaning, the reading and comparing of names, countries, document numbers and addresses, and the ways a call through the platform contract fails | both |
+| Parties and lists | the screened subject and the list Profiles as read, with their documents' comparable keys; finding a subject's candidate Profiles in the list; merging Profiles that describe the same person when the list is built; each country's published name statistics and the estimate of how many people bear a name | the bank |
+| Public text reading | reading public text (attached news, received pages; not a Profile's notes) into the persons it names, their legal stage, the events and the values stated next to a name, and judging a page's finance-related negative content; it decides nothing | the platform reads attached news for the legal stage and the digests, and reads and judges received pages; the bank reads the values attached news states next to a Profile person's name, and cites and summarises each digest |
+| Search | the grounding search's rules: the queries built from the screened subject's names, the filtering of results by the allowlist, and whether a found page may enter the Case | the bank; the platform only runs a query on the search service |
+| Identity adjudication | whether a screened subject and a candidate Profile are the same person: `NO_MATCH`, `REVIEW`, `PROBABLE_MATCH` or `MATCH`, each on its evidence; reading a Profile's notes for the birth dates and events the identity rules weigh; the judgement numbers applied to a name's estimate (dependence factor, namesake limit) | the bank |
+| Case | one Case analysed: the Case's own received URLs; a page person or firm taken as a candidate; each candidate's source condition, its combination with identity, the advisory disposition recommendation, the score's account of the evidence, the explanation, the code catalog, and the Case's append-only revisions | the bank |
+
+Each Context owns the codes it emits; the code catalog, the Case's, lists them all. Every rule, record and file has one Context; none is shared between two except through the Shared kernel (user, 2026-12-10).
 
 ## Relations between Contexts
 
 - Parties and lists supplies the screened subjects and their candidate Profiles to Identity adjudication and to the Case.
+- Parties and lists supplies Public text reading with the attached news of a Profile, the text it reads.
 - Public text reading supplies Identity adjudication with the values a text states next to a name.
 - Parties and lists supplies Search with the screened subject's names, and whether the subject is a legal person, for its queries.
 - Public text reading supplies the Case with the legal stage, the digests, the persons and firms a page names, and the page's judgment.

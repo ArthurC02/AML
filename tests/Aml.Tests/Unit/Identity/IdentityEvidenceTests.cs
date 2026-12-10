@@ -33,7 +33,7 @@ public class IdentityEvidenceTests
     [InlineData("1970/00/15")]
     [InlineData("1970/4/31")]
     [InlineData("abc")]
-    // Not a date (ruling 2): placeholders, a year of 0 or 9999, a day that does not exist.
+    // Not a date: placeholders, a year of 0 or 9999, a day that does not exist.
     [InlineData("1900-01-01")]
     [InlineData("1900-00-00")]
     [InlineData("1899-12-30")]
@@ -41,15 +41,15 @@ public class IdentityEvidenceTests
     [InlineData("0001-01-01")]
     [InlineData("9999-12-31")]
     [InlineData("1980-02-30")]
-    // ROC year 0 (ruling 3).
+    // ROC year 0.
     [InlineData("民國0年1月1日")]
     [InlineData("民國00年00月00日")]
-    // A cell holding more than one date (ruling 5): a time may follow, nothing else; two dates are not one.
+    // A cell holding more than one date: a time may follow, nothing else; two dates are not one.
     [InlineData("1950-01-01 1980-05-20")]
     [InlineData("1950-01-01 (est.)")]
     [InlineData("1950-01-01 ?")]
     [InlineData("1985/01/01 2010/01/01")]
-    // Forms not read (ruling 14).
+    // Forms not read.
     [InlineData("69/05/20")]
     [InlineData("DOB: 1980-05-20")]
     [InlineData("Mar 12, 1950")]
@@ -96,7 +96,7 @@ public class IdentityEvidenceTests
     [InlineData("1800", "1800", DatePrecision.Year)]
     [InlineData("１９７３／６／１２", "1973-06-12", DatePrecision.Day)]
     [InlineData("１９７０－０５", "1970-05", DatePrecision.Month)]
-    // Forms read (ruling 14).
+    // Forms read.
     [InlineData("1980年5月20日", "1980-05-20", DatePrecision.Day)]
     [InlineData("1980.05.20", "1980-05-20", DatePrecision.Day)]
     [InlineData("19800520", "1980-05-20", DatePrecision.Day)]
@@ -104,7 +104,7 @@ public class IdentityEvidenceTests
     [InlineData("069/05/20", "1980-05-20", DatePrecision.Day)]   // a leading zero makes a three-digit ROC year
     [InlineData("12 March 1950", "1950-03-12", DatePrecision.Day)]
     [InlineData("March 12, 1950", "1950-03-12", DatePrecision.Day)]
-    // A time after the date (ruling 5); a date after today is still a date here, the analysis date bounds it (IsRealDate).
+    // A time after the date; a date after today is still a date here, the analysis date bounds it (IsRealDate).
     [InlineData("1980-05-20T10:00:00+08:00", "1980-05-20", DatePrecision.Day)]
     [InlineData("2026/9/10 下午 01:00:15", "2026-09-10", DatePrecision.Day)]
     [InlineData("2026-12-31", "2026-12-31", DatePrecision.Day)]
@@ -284,7 +284,7 @@ public class IdentityEvidenceTests
     [Fact]
     public void GC_01_stays_no_match()
     {
-        var a = CaseAnalyzer.Analyze(TxtCaseReader.Read(GoldenCases.GoldenCaseTests.Folder("GC-01")), TestDates.AsOf);
+        var a = CaseAnalyzer.Analyze(TxtCaseReader.Read(Unit.Cases.GoldenCaseTests.Folder("GC-01")), TestDates.AsOf);
         Assert.All(a.Hits, h => Assert.Equal(IdentityDecision.NoMatch, h.Identity.Decision));
         Assert.All(a.Hits, h => Assert.DoesNotContain(ReasonCodes.SourceQualityDowngrade, h.Identity.ReasonCodes));
     }
@@ -525,7 +525,7 @@ public class IdentityEvidenceTests
     [Fact]
     public void Occupation_without_employer_is_not_comparable_and_keeps_gc_11_at_row_4()
     {
-        var input = TxtCaseReader.Read(GoldenCases.GoldenCaseTests.Folder("GC-11"));
+        var input = TxtCaseReader.Read(Unit.Cases.GoldenCaseTests.Folder("GC-11"));
         var hit = CaseAnalyzer.Analyze(input, TestDates.AsOf).Hits[0];
         Assert.NotNull(input.Subject.Occupation);
         var profile = hit.Profile with { Roles = [new ProfileRole("業務經理", "和平商業銀行", new PartialDate(2020))] };
@@ -603,7 +603,8 @@ public class IdentityEvidenceTests
     public void Age_at_the_event_is_not_compared_with_the_report_date()
     {
         var r = IdentityDecisionPolicy.Decide(Subject(), Profile(), News("張文華時年30歲時涉嫌詐欺。"));
-        Assert.Equal((Uncertain, ReasonCodes.AgeNotComparable), (r.Evidence[EvidenceGroup.StatedAge].Status, r.Evidence[EvidenceGroup.StatedAge].Detail));
+        Assert.Equal((Uncertain, ReasonCodes.AgeNotComparable, "報導年齡 30 歲（時年，事件當時）；事件日期未知，不與報導日期比較"),
+            (r.Evidence[EvidenceGroup.StatedAge].Status, r.Evidence[EvidenceGroup.StatedAge].Detail, r.Evidence[EvidenceGroup.StatedAge].Note));
         Assert.DoesNotContain(ReasonCodes.AgeDifferenceAtReport, r.ReasonCodes);
         Assert.Equal(30, StatedAges.FindStatedAge("張文華時年30歲時涉嫌詐欺。", ["張文華"]));
     }

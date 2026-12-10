@@ -103,7 +103,7 @@ public class RealShapeReaderTests
     // An unknown Chinese key line and the lines after it stay in the notes: nothing is lost.
     [InlineData("Watchlist ProfileNotes: Comments: first part\n備註：後續敘述\n仍是敘述第三行\nKeywords: fraud", "Comments: first part\n備註：後續敘述\n仍是敘述第三行\nKeywords: fraud")]
     [InlineData("Watchlist ProfileNotes: Profile: Chung Yu-lan was charged.\n最後審查日期：2026-01-01\n狀態:\tActive", "Profile: Chung Yu-lan was charged.\n最後審查日期：2026-01-01")]
-    // A repeated notes heading continues the notes, under either spelling (third review, 2026-12-04).
+    // A repeated notes heading continues the notes, under either spelling.
     [InlineData("Watchlist ProfileNotes: Comments: The year in the legacy note was rescinded. His passport gives 20 May 1975.\nWatchlist ProfileNotes: Profile: Chung Yu-lan was born in 1950.",
         "Comments: The year in the legacy note was rescinded. His passport gives 20 May 1975.\nProfile: Chung Yu-lan was born in 1950.")]
     [InlineData("Watchlist ProfileNotes: Profile: His passport gives 20 May 1975.\nProfileNotes: Profile: Chung Yu-lan was born in 1950.",
@@ -128,8 +128,8 @@ public class RealShapeReaderTests
     [Fact]
     public void Notes_over_the_cap_are_cut_with_a_finding()
     {
-        var p = Read(Profile("Watchlist ProfileNotes: Profile: " + new string('x', TxtCaseReader.MaxNotesCharacters))).Profiles[Pid];
-        Assert.Equal(TxtCaseReader.MaxNotesCharacters, p.Notes!.Raw.Length);
+        var p = Read(Profile("Watchlist ProfileNotes: Profile: " + new string('x', ProfileExportReader.MaxNotesCharacters))).Profiles[Pid];
+        Assert.Equal(ProfileExportReader.MaxNotesCharacters, p.Notes!.Raw.Length);
         Assert.Equal(["FIELD_TRUNCATED:ProfileNotes"], p.Findings);
     }
 
@@ -507,7 +507,7 @@ public class RealShapeReaderTests
     [InlineData("1\tYu-lan\tChung\nOSN\tNa", "Chung Yu-lan", "PLACEHOLDER_TEXT:主要名稱")]
     [InlineData("1\tYu-lan\tChung\nOSN\tNULL", "Chung Yu-lan", "PLACEHOLDER_TEXT:主要名稱")]
     [InlineData("1\tYu-lan\tChung\nOSN\tOu1Yang2Wen2Hua2Ming2", "Chung Yu-lan|Ou1Yang2Wen2Hua2Ming2", "")]
-    // Left as written: a label before a name, two names in one cell (finding 18).
+    // Kept as written when it reads as a name: a label before a name, two names in one cell.
     [InlineData("1\tYu-lan\tChung\nOSN\t姓名：" + Hant, "Chung Yu-lan|姓名：" + Hant, "")]
     [InlineData("1\tYu-lan\tChung\nOSN\t" + Hant + " / 林美玲", "Chung Yu-lan|" + Hant + " / 林美玲", "")]
     public void A_profile_name_cell_that_is_not_a_name_is_dropped_with_a_finding(string rows, string names, string finding)

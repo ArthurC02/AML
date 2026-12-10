@@ -3,9 +3,9 @@ using System.Text.RegularExpressions;
 namespace Aml.Tests.Unit.Architecture;
 
 /// <summary>
-/// The source condition decides from the stage reading of a Profile's attached news (Screening.NewsStageReading) and
-/// never reads a text or asks a stage reader: only the reader, Screening/NewsStageReading.cs, and the relevance facts'
-/// reader, Screening/AmlRelevanceStated.cs, read the texts (watchlist-and-adverse-information.md#three-readers,
+/// The source condition decides from the stage reading of a Profile's attached news (PublicText.NewsStageReading) and
+/// never reads a text or asks a stage reader: only the reader, PublicText/NewsStageReading.cs, and the relevance facts'
+/// reader, PublicText/AmlRelevanceStated.cs, read the texts (watchlist-and-adverse-information.md#three-readers,
 /// platform-contract.md#the-document-reading). A source scan of the deciding files with comments and literals masked,
 /// deny by default: no stage reading, vote, second look, stage reader, text cleaning or text member, except the lines
 /// listed in <see cref="Allowed"/>. A use that needs another such line adds it here with the reason. It does not catch a

@@ -33,26 +33,16 @@ public static partial class HtmlExport
     public static string ToExportText(string html, Kind kind) =>
         Export(Parse((parser, ct) => parser.ParseDocumentAsync(html, ct)), kind);
 
-    /// <summary>
-    /// Most processor time a page's parse may take: the parsing thread's own time (<see cref="ThreadTime"/>), never the
-    /// elapsed time, so a busy machine does not refuse a page an idle one reads. The HTML parser checks element scope against
-    /// every open element, so markup nested deeply, by any of the many ways HTML nests, parses in time quadratic in its
-    /// depth (40,000 levels took 6 s, 200,000 minutes, a 5 MB page could take hours); neither the 10 MB body limit nor the
-    /// depth refused after the parse (<see cref="MaxDepth"/>) bounds that, and the parser counts no work it could be bounded
-    /// by. The parse is stopped, not the markup guessed at. A 5 MB table page parses in about 1.3 s of one core: the budget
-    /// is near four times that, for a slower processor, and far below the minutes of the nesting it stops.
-    /// </summary>
+    /// <summary>The parsing thread's processor time, never elapsed time, so a busy machine does not refuse a page an idle one
+    /// reads; it bounds what no counted limit does (extraction-and-normalization.md#html-processing).</summary>
     public static readonly TimeSpan ParseBudget = TimeSpan.FromSeconds(5);
 
-    // How often, in elapsed time, the parse asks for its thread's processor time: often enough to stop within a fraction of
-    // the budget, rarely enough that the asking costs nothing next to the parse.
     private static readonly TimeSpan CheckEvery = TimeSpan.FromMilliseconds(10);
 
     internal static IHtmlDocument Parse(Func<HtmlParser, CancellationToken, Task<IHtmlDocument>> parse)
     {
         using var stop = new CancellationTokenSource();
-        // The parse runs on this thread and checks the token between tokens; nothing here waits on I/O. Should a part of it
-        // run on another thread, the time is counted per thread, from the first token seen there.
+        // Should a part of the parse run on another thread, the time is counted per thread.
         var (thread, mark, spent, asked) = (Environment.CurrentManagedThreadId, ThreadTime.Now, TimeSpan.Zero, Stopwatch.GetTimestamp());
         var options = new HtmlParserOptions
         {
@@ -76,14 +66,11 @@ public static partial class HtmlExport
         }
     }
 
-    /// <summary>A page whose parse took more than <see cref="ParseBudget"/> of processor time: refused for its markup, not for a lack of text.</summary>
     public sealed class ParseBudgetException() : FormatException($"The page did not parse within {ParseBudget.TotalSeconds:0} s of processor time.");
 
-    /// <summary>Deepest element nesting read. A real export page nests a few dozen levels; reading recurses per level, and a
-    /// stack overflow cannot be caught, so a deeper page is refused before it is read.</summary>
+    /// <summary>Reading recurses per level and a stack overflow cannot be caught, so a deeper page is refused before it is read.</summary>
     public const int MaxDepth = 256;
 
-    /// <summary>Most cells, and characters in them, a page's tables may spread into once row and column spans are repeated.</summary>
     public const int MaxCells = 200_000, MaxCellCharacters = 20_000_000;
 
     private static string Export(IHtmlDocument doc, Kind kind)
@@ -104,11 +91,8 @@ public static partial class HtmlExport
         }
     }
 
-    /// <summary>
-    /// Reads one parsed page. Everything that would look across the page from each element (does a table or heading lie
-    /// below it, which label names this control) is worked out once, up front: looked up per element, a page of tens of
-    /// thousands of labels or nested blocks took minutes.
-    /// </summary>
+    // Everything that looks across the page from each element is worked out once, up front, so reading is linear in the
+    // page; looked up per element it grows as elements × labels or elements × depth (extraction-and-normalization.md#html-processing).
     private sealed class Reader
     {
         private readonly Kind _kind;
@@ -131,15 +115,13 @@ public static partial class HtmlExport
             }
         }
 
-        // The element and its ancestors hold a table or heading; the walk up stops at one already marked, so each element is
-        // marked once.
+        // The walk up stops at one already marked, so each element is marked once.
         private void HoldsTableOrHeading(IElement? element)
         {
             for (var up = element; up is not null && _holdsTableOrHeading.Add(up); up = up.ParentElement) { }
         }
 
-        // A label and the control it names: for= names a labelable element by id, else the label holds its control
-        // (AngleSharp's Labels misses for=). A control's label is the first in page order.
+        // AngleSharp's Labels misses for=.
         private void Link(IHtmlLabelElement label, Dictionary<string, IElement> byId)
         {
             var control = (label.HtmlFor is { Length: > 0 } f && byId.GetValueOrDefault(f) is { } target && IsLabelable(target) ? target : null)
@@ -190,7 +172,6 @@ public static partial class HtmlExport
             }
         }
 
-        // A heading's text: it names the table that follows, and is a line of its own except in a Profile.
         private string Heading(IElement e)
         {
             var heading = Value(e);
@@ -198,7 +179,6 @@ public static partial class HtmlExport
             return heading;
         }
 
-        // A description list: each visible term and the description right after it (none: empty) a label and its value.
         private void DescriptionList(IElement dl)
         {
             foreach (var dt in dl.Children.Where(x => x.LocalName == "dt" && !Hidden(x)))
@@ -250,15 +230,12 @@ public static partial class HtmlExport
             return grid;
         }
 
-        // One more cell of the page's tables, counted against the limits across all of them.
         private void Count(string value)
         {
             if (++_cells > MaxCells || (_characters += value.Length) > MaxCellCharacters)
                 throw new FormatException($"The page's tables spread into more than {MaxCells} cells or {MaxCellCharacters} characters.");
         }
 
-        /// <summary>A row of the grid as it fills, left to right: its next column is the count of its cells. A cell spreads over
-        /// its column span, and a row span carries its text down to the rows below, held in <paramref name="carried"/> by column.</summary>
         private readonly struct GridRow(Reader reader, Dictionary<int, (string Value, int Rows)> carried)
         {
             public List<string> Cells { get; } = [];
@@ -272,7 +249,6 @@ public static partial class HtmlExport
                 }
             }
 
-            // The cells row spans from above carry into this row at its next column, as long as one does.
             public void CarryRowSpansDown()
             {
                 while (carried.TryGetValue(Cells.Count, out var c))

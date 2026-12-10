@@ -168,7 +168,7 @@ internal static partial class LayerScreen
             var rank = 0;
             foreach (var (pi, m) in members.OrderByDescending(kv => kv.Value.DocumentHit).ThenByDescending(kv => kv.Value.Grade)
                 .ThenBy(kv => keys[kv.Key]).ThenBy(kv => pop.Profiles[kv.Key].ProfileKey, StringComparer.Ordinal)) m.Rank = ++rank;
-            foreach (var hit in ListSearch.Candidates(baseline, s)) Include(byKey[hit.ProfileKey]).BaselineCandidate = true;
+            foreach (var hit in ListSearch.Candidates(baseline, s, IdentityDecisionPolicy.SearchDocuments(s))) Include(byKey[hit.ProfileKey]).BaselineCandidate = true;
             var result = new List<LayerPair>(members.Count);
             foreach (var (pi, m) in members)
             {

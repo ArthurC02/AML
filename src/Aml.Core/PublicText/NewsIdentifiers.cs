@@ -13,27 +13,16 @@ public sealed record NewsIdentifier(
     [property: Description("報導原文；身分證字號時為 null，見 number")][property: Sensitivity(Sensitivity.Personal)] string? Text,
     [property: Description("身分證字號，已遮罩；其他種類時為 null")][property: Sensitivity(Sensitivity.Identifier)] string? Number = null);
 
-/// <summary>
-/// What the news writes about a person right next to their name (watchlist-and-adverse-information.md#news-digest):
-/// the items of a bracket after it (王大明（男，45歲，住臺中市）), the items after a comma that are themselves identifiers
-/// (王大明，男，民國70年生，), an age right after it (王大明今年45歲), what is written right before it in its clause
-/// (臺中市45歲男子王大明, 越南籍阮某, 司機王大明), and the gender of an anonymised form (王男, 甲女). Restates and decides nothing.
-/// </summary>
+/// <summary>Restates what is written next to a name and decides nothing (watchlist-and-adverse-information.md#news-digest).</summary>
 public static partial class NewsIdentifiers
 {
     private const int MaxForms = 20, MaxPerForm = 200, MaxAfter = 200, MaxEngaged = 300, MaxBefore = 24, MaxFound = 20, MaxPeel = 6, MaxCommaItems = 6, MaxBracketItems = 12;
 
-    /// <param name="wholeWords">A form without CJK characters is read only where it stands as a whole word (not 'Ming' in
-    /// 'Chih-Ming'); a CJK form is always read where it appears.</param>
-    /// <param name="wholeMentions">A form is read only where it is a whole mention (<see cref="StatedAges.IsWholeMention"/>),
-    /// not where it may end another person's name (歐陽張文華): for a value that may conclude.</param>
-    /// <param name="bounded">Called when a bound stops the read, so something next to a name may go unread: more forms than
-    /// <c>MaxForms</c>, an occurrence beyond <c>MaxPerForm</c> or after <c>MaxFound</c> items, more bracket or comma items
-    /// than are read, or a bracket or a list the <c>MaxAfter</c> window cuts.</param>
+    /// <param name="wholeMentions">Not where a form may end another person's name (歐陽張文華): for a value that may conclude.</param>
+    /// <param name="bounded">Called when a bound stops the read, so something next to a name may go unread.</param>
     public static IReadOnlyList<NewsIdentifier> Read(string text, IEnumerable<string> forms, bool wholeWords = false, bool wholeMentions = false, Action? bounded = null)
     {
-        // The text and the forms in their reading fold, so a direct caller reads as the Case does; every value below is
-        // cut from this text, so its digits are already ASCII.
+        // The reading fold: every value below is cut from this text, so its digits are already ASCII.
         text = TextFolding.ForReading(text);
         var found = new List<NewsIdentifier>();
         void Add(NewsIdentifierKind kind, string value)
@@ -62,7 +51,6 @@ public static partial class NewsIdentifiers
                 Before(text[Math.Max(0, at - MaxBefore)..at], Add);
                 Engaged(text, at + form.Length, Add);
             }
-            // The loop stopped at MaxPerForm or MaxFound with an occurrence left unread.
             if (at >= 0 && text.IndexOf(form, at, StringComparison.Ordinal) >= 0) bounded?.Invoke();
         }
         return found;
@@ -80,8 +68,6 @@ public static partial class NewsIdentifiers
         if (rest.Length == 0) return;
         if (rest[0] is '（' or '(')
         {
-            // A judgment's party line may run long (男，民國70年1月1日生，身分證統一編號：…，住…): read up to the bracket's end,
-            // or the sentence's, within MaxAfter characters.
             var close = rest.IndexOfAny(['）', ')'], 1);
             var inside = rest[1..(close < 0 ? rest.Length : close)];
             var stop = inside.AsSpan().IndexOfAny(SentenceEnds);
@@ -95,8 +81,7 @@ public static partial class NewsIdentifiers
         }
         if (rest[0] is '，' or ',' || spaced)
         {
-            // Only items that are identifiers by themselves (王大明，男，45歲，涉嫌… or 王大明 男 45歲): the first other clause
-            // ends the list, and so does a bracket.
+            // Only items that are identifiers by themselves: the first other clause ends the list.
             var list = rest[0] is '，' or ',' ? rest[1..] : rest;
             var stop = list.AsSpan().IndexOfAny(ListEnds);
             if (stop >= 0) list = list[..stop];
@@ -106,7 +91,6 @@ public static partial class NewsIdentifiers
                 if (Kind(item) is not { } k || k is NewsIdentifierKind.Occupation or NewsIdentifierKind.Employer) return;
                 add(k, item);
             }
-            // Every item read was an identifier: one beyond MaxCommaItems, or past the window, may be one too.
             if (items.Length > MaxCommaItems || (stop < 0 && cut)) bounded?.Invoke();
             return;
         }
@@ -115,8 +99,7 @@ public static partial class NewsIdentifiers
         else if (HomeAt().Match(rest) is { Success: true } h && !NotAHome().IsMatch(h.Groups["p"].Value)) add(NewsIdentifierKind.Residence, h.Groups["p"].Value);
     }
 
-    // A judgment writes a party over several lines: 被告 王大明 男 45歲（民國…生）, then 身分證統一編號：…, then 住…. The
-    // lines right after the name's own, up to the first that is neither an ID number nor a residence, are that party's.
+    // A judgment writes a party over several lines: the next ones, while they are an ID number or a residence.
     private static void PartyLines(string text, int end, Action<NewsIdentifierKind, string> add)
     {
         var at = text.IndexOf('\n', end);
@@ -125,7 +108,6 @@ public static partial class NewsIdentifiers
         {
             var next = text.IndexOf('\n', at + 1);
             var line = text[(at + 1)..(next < 0 ? text.Length : next)].Trim();
-            // The whole line when it is an item (身分證統一編號 A123456789), else up to what follows the item (住…（另案在押）).
             if (Kind(line) is null && line.AsSpan().IndexOfAny(PartyLineEnds) is var stop and >= 0) line = line[..stop];
             var kind = Kind(line);
             // A bare place on a line of its own is a heading or a dateline, not the party's home.
@@ -135,9 +117,8 @@ public static partial class NewsIdentifiers
         }
     }
 
-    // A judgment's sentencing reasons say what the defendant does: 自陳高職畢業、從事水電工作, 現擔任某公司業務. Read later
-    // in the clause naming the person (a comma may open another's: 王大明與李小華共犯，李小華現擔任店員); a role in the
-    // offence (車手, 收水) is not an occupation, nor is a relative's (之妻擔任教師).
+    // A judgment's sentencing reasons (從事水電工作), in the clause naming the person; a role in the offence (車手) or a
+    // relative's job is not an occupation.
     private static void Engaged(string text, int end, Action<NewsIdentifierKind, string> add)
     {
         var sentence = text.AsSpan(end, Math.Min(MaxEngaged, text.Length - end));
@@ -150,8 +131,7 @@ public static partial class NewsIdentifiers
         add(EmployerItem().IsMatch(job) ? NewsIdentifierKind.Employer : NewsIdentifierKind.Occupation, job);
     }
 
-    // Peels identifiers off the end of the clause before the name: 臺中市 | 45歲 | 男子 | 王大明. Spaces inside it are
-    // dropped (judgments space out titles: 法　官).
+    // 臺中市 | 45歲 | 男子 | 王大明; spaces dropped, as judgments space out titles (法　官).
     private static void Before(string before, Action<NewsIdentifierKind, string> add)
     {
         var cut = before.AsSpan().LastIndexOfAny(ClauseBreaks);
@@ -169,7 +149,6 @@ public static partial class NewsIdentifiers
         }
     }
 
-    // One bracket or comma item: 男, 45歲, 民國70年1月1日生, 70年次, A123456789, 越南籍, 住臺中市, 某公司負責人, 司機.
     private static NewsIdentifierKind? Kind(string item)
     {
         var h = item.Trim(); // cut from the folded text: its digits are ASCII
@@ -194,7 +173,7 @@ public static partial class NewsIdentifiers
     private static readonly char[] ListSeparators = ['，', ',', .. InlineSpaces];
     private static readonly SearchValues<char> ClauseBreaks = SearchValues.Create(TextCharacters.CjkSentenceOrLineEnds + "，,、「」『』（）()：:");
 
-    // Not party words (被告, 被害人, 證人): those are roles, read by the digest.
+    // Not party words (被告, 證人): those are roles, read by the digest.
     private static readonly string[] Occupations =
     [
         "副董事長", "董事長", "總經理", "副總經理", "負責人", "執行長", "監察人", "業務員", "董事", "會計", "立法委員", "立委", "議員", "議長",
@@ -261,7 +240,7 @@ public static partial class NewsIdentifiers
     [GeneratedRegex(@"^(?:民國)?\s?\d{2,4}\s?年(?:\s?\d{1,2}\s?月(?:\s?\d{1,2}\s?日)?)?\s?出?生$|^\d{2,3}\s?年次$")]
     private static partial Regex BirthItem();
 
-    // A national ID's shape only (TaiwanNationalId's letters and gender digits, also full width), no check digit: a masked one is read too.
+    // A national ID's shape only (TaiwanNationalId's letters, also full width; its gender digits half width only), no check digit: a masked one is read too.
     [GeneratedRegex(@"^(?:(?:國民)?身分證(?:統一編號|字號|號碼)?\s?[:：]?\s?)?[" + TaiwanNationalId.Letters + "Ａ-Ｚ][" + TaiwanNationalId.GenderDigits + TextCharacters.IdNumberMasks + @"][\d" + TextCharacters.IdNumberMasks + "]{8}號?$")]
     private static partial Regex IdItem();
 
@@ -271,15 +250,13 @@ public static partial class NewsIdentifiers
     [GeneratedRegex(@"^\p{IsCJKUnifiedIdeographs}{1,8}籍(?:人士|男子|女子|勞工|移工|配偶|人)?$")]
     private static partial Regex NationalityItem();
 
-    // An address or a place opens with a city or county: 住臺中市西區民生路1號, 設籍桃園市, 高雄市 (not 住院治療, 前往臺北市).
-    // A published judgment masks parts of it (住屏東縣○○鄉○○路0號).
+    // Opens with a city or county (not 住院治療); a published judgment masks parts of it.
     [GeneratedRegex($@"^(?:住|居住|住居|設籍|戶籍)?(?:在|於)?(?:{Places})[\p{{IsCJKUnifiedIdeographs}}\d{TextCharacters.AddressMasks}之\-]{{0,30}}$")]
     private static partial Regex ResidenceItem();
 
     [GeneratedRegex("^(?:住|居|設籍|戶籍)")]
     private static partial Regex HomeWord();
 
-    // 王大明位於臺中市西區民生路1號之住處: the place, when a home is what stands there (not 位於…之公司).
     [GeneratedRegex($@"^(?:位於|位在)(?<p>(?:{Places})[\p{{IsCJKUnifiedIdeographs}}\d０-９{TextCharacters.AddressMasks}之\-]{{0,30}}?)(?:之|的)?(?:住處|住所|居所|住居所|租屋處|戶籍地)")]
     private static partial Regex HomeAt();
 
@@ -287,8 +264,7 @@ public static partial class NewsIdentifiers
     [GeneratedRegex("公司|辦公|工廠|銀行|商行|店|及|與|和")]
     private static partial Regex NotAHome();
 
-    // A company, bank, office or association, alone or with the job there (某公司負責人), never a clause about one
-    // (涉嫌詐欺某某銀行款項).
+    // Never a clause about one (涉嫌詐欺某某銀行款項).
     [GeneratedRegex(@"^(?:任職於?|受僱於?)?(?!.*(?:涉|款|詐|騙|前往|向))[\p{IsCJKUnifiedIdeographs}A-Za-z0-9]{0,20}?(?:股份有限公司|有限公司|公司|銀行|證券|集團|企業社|企業|商行|工作室|事務所|診所|醫院|協會|基金會|農會)\p{IsCJKUnifiedIdeographs}{0,8}$")]
     private static partial Regex EmployerItem();
 

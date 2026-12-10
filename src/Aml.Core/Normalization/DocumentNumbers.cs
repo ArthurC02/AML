@@ -7,16 +7,10 @@ public static partial class DocumentNumbers
 {
     internal const int MinComparableLength = 4;
 
-    /// <summary>
-    /// The loose key of any written number: full-width digits folded, then <see cref="NameComparison.NameKey"/> (NFKC, letters and
-    /// digits kept upper-cased, spaces and punctuation dropped). It applies none of <see cref="ComparableKey"/>'s checks: an other identifier's equality and the
-    /// number that cancels a national ID conflict.
-    /// </summary>
+    /// <summary>Loose: none of <see cref="ComparableKey"/>'s checks; a mask marker (? or *) stays in the key as ?.</summary>
     internal static string Key(string n) => NameComparison.NameKey(CjkText.HalfWidth(n));
 
-    /// <summary>
-    /// The comparison key of one real document number; null for a non-value.
-    /// </summary>
+    /// <summary>Null for a non-value.</summary>
     public static string? ComparableKey(string? n, string? type = null)
     {
         if (SourceValues.NullIfPlaceholder(n) is not { } raw) return null;
@@ -24,8 +18,7 @@ public static partial class DocumentNumbers
         var canonicalType = DocumentType.Of(type);
         // The vessel standard writes its seven digits with an optional IMO prefix.
         if (canonicalType.IsImo && value.StartsWith("IMO", StringComparison.OrdinalIgnoreCase)) value = value[3..].TrimStart();
-        // A date written with separators (1980-05-20, 1980.05.20, 1980-05, 069/05/20, 12 March 1950); bare digits
-        // (19850615) are a number.
+        // A date written with separators is no number; bare digits (19850615) are.
         if (DateLike().IsMatch(value) || (!value.All(char.IsAsciiDigit) && PartialDate.Parse(value) is { Precision: not DatePrecision.Year }))
             return null;
         if (!OneNumber().IsMatch(value) || Labelled().IsMatch(value) || IsTwoNumbers(value)) return null;
@@ -37,10 +30,8 @@ public static partial class DocumentNumbers
         return key;
     }
 
-    // The labels a legal person's document is read as a registration number under (extraction-and-normalization.md#documents),
-    // compared with width folded, white space dropped and in any case. The briefing session's vocabulary, unconfirmed against
-    // the bank's and the list vendor's exports. Only a uniform-number label says the number is Taiwan's 統一編號 (稅號/統一編號
-    // is the customer's tax field); the generic ones compare but never conclude (identity-adjudication.md#direct-entity-identifier-match).
+    // Unconfirmed against the bank's and the list vendor's exports. Only a uniform-number label lets a Taiwan number
+    // conclude; the generic ones compare but never conclude.
     private static readonly HashSet<string> UniformNumberLabels = Labels("統一編號", "營利事業統一編號", "公司統一編號", "稅號/統一編號");
     private static readonly HashSet<string> GenericRegistrationLabels = Labels("公司登記", "商業登記",
         "Registration Number", "Company Registration", "Company Registration Number", "Company Identification Number");
@@ -49,18 +40,27 @@ public static partial class DocumentNumbers
 
     private static string LabelKey(string label) => TextSpacing.RemoveWhiteSpace(TextFolding.Nfkc(label)).ToUpperInvariant();
 
-    /// <summary>A label a legal person's document is read as a <c>REGISTRATION_NUMBER</c> under: a uniform-number label or a generic one.</summary>
     public static bool IsRegistrationLabel(string? label) =>
         label is not null && (UniformNumberLabels.Contains(LabelKey(label)) || GenericRegistrationLabels.Contains(LabelKey(label)));
 
-    /// <summary>A label naming Taiwan's uniform number (統一編號): only such a label lets a Taiwan registration number conclude.</summary>
     public static bool IsUniformNumberLabel(string? label) => label is not null && UniformNumberLabels.Contains(LabelKey(label));
 
+    /// <summary>The country of the business number <see cref="IsValidBusinessNumber"/> checks.</summary>
+    public const string BusinessNumberCountry = "TW";
+
+    private static readonly int[] BusinessNumberWeights = [1, 2, 1, 2, 1, 2, 4, 1];
+
+    /// <summary>The Ministry of Finance's check in force since 2023 (divisible by 5; a 7th digit 7 may also count one more).</summary>
+    public static bool IsValidBusinessNumber(string key)
+    {
+        if (key.Length != BusinessNumberWeights.Length || !key.All(char.IsAsciiDigit)) return false;
+        var total = key.Select((c, i) => (c - '0') * BusinessNumberWeights[i]).Sum(product => product / 10 + product % 10);
+        return total % 5 == 0 || key[6] == '7' && (total + 1) % 5 == 0;
+    }
+
     /// <summary>
-    /// A placeholder written as a number: after an optional letter prefix every digit is the same (P0000000, AB1111111), or
-    /// the number is digits only and one plain ascending or descending run over its whole length (1234567, 0123456,
-    /// 7654321). Not caught: a run after a letter (P1234567), a run that wraps (8901234), digits before a letter
-    /// (0000000A). A number with a valid Taiwan national ID check digit is never caught (F222222222 is one).
+    /// P0000000 or 1234567. Not caught: a run after a letter (P1234567), a run that wraps (8901234). A valid Taiwan national
+    /// ID is never caught (F222222222 is one).
     /// </summary>
     private static bool IsPlaceholderNumber(string key)
     {
@@ -76,14 +76,10 @@ public static partial class DocumentNumbers
     [GeneratedRegex(@"^(?:[0-9]{2,4}[-./][0-9]{1,2}[-./][0-9]{1,2}|[0-9]{4}[-./][0-9]{1,2})$")]
     private static partial Regex DateLike();
 
-    // ASCII letters and digits only (a letter with a diacritic, a colon, a CJK label are refused here), with an optional
-    // check character in brackets: A123456(A), A123456(0).
     [GeneratedRegex(@"^[A-Za-z0-9]+(?:[\p{Pd}./\s]+[A-Za-z0-9]+)*(?:\([A-Za-z0-9]\))?$")]
     private static partial Regex OneNumber();
 
-    // A label word followed by white space (ID A123456789, NO. 1234567, DOC P00123456); an unmistakable label word
-    // followed by - or . (PASSPORT-P00123456, DOB.19800520); NO. followed by a digit. AB 1234567, NO-1234567 and
-    // ID-1234567 are numbers. A label followed by : or ：, 證號 or 號碼 never passes OneNumber.
+    // AB 1234567, NO-1234567 and ID-1234567 are numbers; ID A123456789 and PASSPORT-P00123456 are labelled.
     [GeneratedRegex(@"^(?:(?:ID|NO\.?|PASSPORT|DOC|DOCUMENT|NUMBER|DOB)\s|(?:PASSPORT|DOC|DOCUMENT|NUMBER|DOB)[-.]|NO\.[0-9])",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Labelled();
@@ -99,7 +95,7 @@ public static partial class DocumentNumbers
     private static bool IsNumberToken(string part) =>
         part.Length >= MinComparableLength && part.All(char.IsAsciiLetterOrDigit) && part.Any(char.IsAsciiDigit);
 
-    // A mask: three or more of the same X or O (XXX, ooo after upper-casing); a mixed run (AXOX12345) is a number.
+    // A mixed run (AXOX12345) is a number.
     [GeneratedRegex("XXX|OOO")]
     private static partial Regex LetterMask();
 }

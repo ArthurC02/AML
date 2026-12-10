@@ -341,11 +341,14 @@ public class ProfileIndexTests
     private static ScreenedSubject Subject(string partyType, params string[] names) =>
         new(SubjectRole.Customer, null, names, null, null, ["TW"], null, null, null, null, [], [], PartyType: partyType);
 
+    private static IReadOnlyList<RetrievedCandidate> CaseSearch(ScreenedSubject s) =>
+        ListSearch.Candidates(OrganisationIndex(), s, Aml.Core.Identity.IdentityDecisionPolicy.SearchDocuments(s));
+
     // Through the Case's entry (ListSearch.Candidates): the subject decides whether the stem route runs.
     [Fact]
     public void A_legal_person_finds_organisation_records_by_stem_after_the_other_routes_and_never_a_person_or_vessel_record()
     {
-        var hits = Aml.Core.Cases.ListSearch.Candidates(OrganisationIndex(), Subject("法人", Dingsheng));
+        var hits = CaseSearch(Subject("法人", Dingsheng));
 
         Assert.Equal(
             [("DJ:O1", ProfileIndex.ExactAlias, "鼎盛資產管理股份有限公司"), ("DJ:O3", ProfileIndex.OrganisationStem, "Dingsheng Asset Management Co., Ltd."),
@@ -357,7 +360,7 @@ public class ProfileIndexTests
     [Fact]
     public void A_natural_person_beside_a_same_stem_organisation_gets_no_stem_candidate()
     {
-        Assert.Equal(["DJ:O1"], Aml.Core.Cases.ListSearch.Candidates(OrganisationIndex(), Subject("個人", Dingsheng)).Select(h => h.ProfileKey));
+        Assert.Equal(["DJ:O1"], CaseSearch(Subject("個人", Dingsheng)).Select(h => h.ProfileKey));
         Assert.Equal(["DJ:O1"], OrganisationIndex().Candidates(Dingsheng, []).Select(h => h.ProfileKey));
     }
 
@@ -382,7 +385,7 @@ public class ProfileIndexTests
 
         Assert.Equal(Enumerable.Range(0, ProfileIndex.MaxCandidates).Select(i => $"DJ:{i:D3}"), hits.Select(h => h.ProfileKey));
         Assert.All(hits, h => Assert.Equal((ProfileIndex.OrganisationStem, truncated), (h.Route, h.Truncated)));
-        Assert.All(Aml.Core.Cases.ListSearch.Read(Aml.Core.Cases.ListSearch.Write(Aml.Core.Cases.ListSearch.Of(1, hits))).Candidates, c => Assert.Equal(truncated, c.Truncated));
+        Assert.All(ListSearch.Read(ListSearch.Write(ListSearch.Of(1, hits))).Candidates, c => Assert.Equal(truncated, c.Truncated));
     }
 
     // Every name the comparison rates EXACT or ROMANIZATION_VARIANT is a candidate (identity-adjudication.md#the-list-search-of-a-case).

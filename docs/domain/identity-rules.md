@@ -326,7 +326,7 @@ The first stage of the decision. It is the one list of the rules that may close 
 | the same at year or month precision | validated (user, 2026-11-27) | NO_MATCH |
 | every birth date and dated age attached news or a received page states next to the name more than two years from the customer's date of birth, the Profile without a date of birth of its own ([two-year conflict on stated values](#two-year-conflict-on-stated-values)) | validated (user, 2026-11-27) | NO_MATCH |
 | the Profile's own gender field opposite to the customer's, on a Person record ([opposite genders](#opposite-genders)) | validated (user, 2026-11-28) | NO_MATCH |
-| both sides a person with a Taiwan national ID; every number of that type a valid Taiwan national ID; every Profile number differing from the customer's in at least three of the ten positions; the customer's number absent from all the Profile's document numbers and other identifiers | validated (user, 2026-12-01) | NO_MATCH |
+| both sides a person with a Taiwan national ID; every number of that type a valid Taiwan national ID; every Profile number differing from the customer's in at least three of the ten positions; the customer's number written in none of the Profile's document numbers and other identifiers | validated (user, 2026-12-01) | NO_MATCH |
 | any other comparable document conflict (same type and country, different real numbers) | pending: documents are reissued | REVIEW |
 | the Profile's latest possible death day more than two calendar years before the customer's earliest possible birth day, both sides a person | validated (user, 2026-12-01) | NO_MATCH |
 
@@ -340,7 +340,7 @@ The first stage of the decision. It is the one list of the rules that may close 
 - Impossible role reads a controlled title list: directors and supervisors need full legal capacity (adulthood 20 before 2023-01-01, 18 since); the whole title must be on the list.
 - A Taiwan national ID is valid only with its format and check digit and no mask; a number that fails is missing.
 - A valid different national ID only one or two positions away is a document conflict, REVIEW.
-- A match on the customer's number anywhere on the Profile cancels the document conflict, without making another document type or another identifier UNIQUE support.
+- A match on the customer's number anywhere on the Profile cancels the document conflict, without making another document type or another identifier UNIQUE support. The number is found when it is written inside any of the Profile's document numbers or other identifiers, whatever stands beside it: a label (`ID:`, `身分證`), a note, a check character, a second number, another width or case, spaces or punctuation, but not a mask marker (`?`, `*`) among its ten characters, which is not the number written. A longer number that happens to contain its ten characters also counts. Cancelling the conflict is all it does: the written number is never document support and never a direct match by itself, and the rest of the evidence decides the pair, which with other support can be above REVIEW (PROBABLE_MATCH), as when the number is written exactly. The conflicting document is then uncertain and gives the match weight no term. The Profile's notes and names are not read for it (user, 2026-12-10).
 - A Taiwan national ID without an issuing country is Taiwan's; a stated country other than Taiwan keeps the pair out of the national-ID rule.
 - A person whose national ID was lawfully changed is not covered: an agreeing full date of birth keeps such a pair at REVIEW.
 - A passport or other document that differs stays a pending conflict: a passport is reissued with a new number.
@@ -550,7 +550,7 @@ Applied when no hard conflict fired and no direct match concluded. The first mat
 
 ## Match weight
 
-- The match weight is a sum, over the pair's compared evidence groups, of one weight per level reached, each the log of how much likelier that level is for the same person than by chance. It is never a probability and is never shown or described as one.
+- The match weight is a sum, over the pair's compared evidence groups, of one weight per level reached, each the log of how much likelier that level is for the same person than by chance, a stated agreement's never below zero ([safe bounds](#safe-bounds-of-the-parameter-set)). It is never a probability and is never shown or described as one.
 - It is computed for every natural-person subject against a Person record, whatever decides the pair, and is part of the identity result; entity subjects and non-Person records carry none.
 - It concludes only at stage 3: after the gate and the direct matches, which run first and are never overridden by it.
 - One term a fact: a fact stated by more than one group (gender by the Profile and by a text; birth by the Profile's date, a stated date and a stated age) gives one term, the structured group first, so a fact never counts twice.
@@ -620,6 +620,8 @@ A parameter set may move a judgment within safe bounds only, since a wrong concl
 
 - a NO_MATCH threshold at zero or above, or a MATCH threshold at zero or below;
 - a threshold set with no weighted level;
+- a level that states an agreement weighing against a match, or one that states a difference weighing toward one; a partial agreement (a near or far name, a reading variant, a birth date within two years) may weigh either way (the requester's proposal, not a user ruling);
+- a far name weighing more toward a match than a near name, a near name the set does not weigh counting as zero: a worse name agreement never supports more than a better one (the requester's proposal, not a user ruling);
 - fewer than two informative facts against for a NO_MATCH;
 - strong (UNIQUE) support not blocking a NO_MATCH;
 - a MATCH on support weaker than HIGH;
@@ -627,6 +629,8 @@ A parameter set may move a judgment within safe bounds only, since a wrong concl
 - a near-name distance beyond two;
 - restatement families other than exactly gender and birth, each structured group first;
 - a supplied set under the default's version name or an earlier default's.
+
+A level that states an agreement never weighs below zero, whatever u the analysis puts in place of the set's (the name's population share, or a birth date's u times the Profile's dates): such a term weighs zero, neither for nor against, and shows the m and u used (the requester's proposal, not a user ruling).
 
 The structure (which levels exist, how evidence maps to a level, which groups restate which fact) and the guards that reuse the other identity rules are not parameters.
 

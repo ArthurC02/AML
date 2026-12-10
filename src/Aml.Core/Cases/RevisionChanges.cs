@@ -21,10 +21,7 @@ public sealed record PairChange(
 // re-analysis is the Re-adjudication Stability signal.
 public static class RevisionChanges
 {
-    /// <summary>
-    /// The pair result a change's from or to holds: an added pair's to, a removed pair's from and both sides of a result
-    /// change (Compare writes them from PairResult); null for any other value, a missing one or a code that is no result.
-    /// </summary>
+    /// <summary>Null for any other value, a missing one or a code that is no result.</summary>
     public static ScreeningAssessment? Result(PairChange change, string? value) =>
         change.Kind is PairChangeKind.Added or PairChangeKind.Removed or PairChangeKind.ResultChanged
             && value is not null && EnumCodes.TryParseCode<ScreeningAssessment>(value, out var result) ? result : null;

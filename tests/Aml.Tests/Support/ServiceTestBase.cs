@@ -1,0 +1,54 @@
+using Aml.Core.Assessment;
+using Aml.Core.Cases;
+using Aml.Core.CaseState;
+using Aml.Core.Retrieval;
+using Aml.Core.Screening;
+using Aml.Infra.Jobs;
+using Aml.Infra.Persistence;
+using Aml.Infra.Persistence.Repositories;
+using Aml.Infra.Txt;
+using Aml.Services;
+using Microsoft.Data.Sqlite;
+
+namespace Aml.Tests;
+
+/// <summary>Services on SQLite with real repositories: each test gets its own migrated database file.</summary>
+public abstract class ServiceTestBase : IDisposable
+{
+    protected readonly TestDatabase _test = new();
+    protected readonly SqliteDatabase _db;
+    protected readonly CaseStore _cases;
+    protected readonly ListStore _lists;
+    protected readonly JobStore _jobs;
+    protected readonly CaseService _caseService;
+    protected readonly ListService _listService;
+    protected readonly CaseCandidates _caseCandidates;
+    protected static readonly DateTimeOffset T0 = new(2026, 11, 4, 0, 0, 0, TimeSpan.Zero);
+
+    protected const string ProfileName = "名單資料_90000011.txt";
+
+    protected ServiceTestBase()
+    {
+        _db = _test.Db;
+        _cases = new CaseStore(_db);
+        _lists = new ListStore(_db);
+        _jobs = new JobStore(_db);
+        _caseService = new CaseService(_cases, TimeProvider.System, TestDates.Taipei, "test", _lists, ProfileExportReader.ProfileExportText);
+        _listService = new ListService(_lists, ProfileExportReader.ParseProfile, ProfileExportReader.IsUnreadable, TimeProvider.System, ProfileExportReader.ProfileExportText);
+        _caseCandidates = new CaseCandidates(_cases, TxtCaseReader.ReadFiles);
+    }
+
+    public void Dispose()
+    {
+        _test.Dispose();
+        GC.SuppressFinalize(this);
+    }
+
+    protected static Dictionary<string, string> CaseFiles() => GoldenCaseFiles.Read("GC-11");
+
+    protected BatchService Batch(BatchOptions? options = null) =>
+        new(_jobs, new CaseAnalysisJob(_caseService, TxtCaseReader.ReadFiles), options ?? new BatchOptions(), TimeProvider.System);
+
+    protected static AnalysisRecord Partial(string caseId, int revision) =>
+        new(caseId, revision, ScreeningAssessment.NotEvaluated, new CaseAnalysis([], [], []), null, null, null, T0);
+}

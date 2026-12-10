@@ -4,13 +4,8 @@ using Aml.Core.Screening.Stage;
 
 namespace Aml.Services;
 
-/// <summary>
-/// The news models for one analysis of a Case (the explanation's repeated questions on one text, a retried write, and the
-/// warm-up on another thread while the stage readings are awaited), for the two passes of one received page's reading, or
-/// for the digests of one readText request on the platform (a page's text read once for each of its persons): each answer
-/// is computed once, by text (and pairs), ordinal. An answer that throws throws the same exception
-/// to every caller, as the model would at that call.
-/// </summary>
+/// <summary>Each answer computed once per text (and pairs) for one analysis, page reading or readText request; an answer
+/// that throws throws the same exception to every caller, as the model would at that call.</summary>
 public sealed class NewsModelMemo(INewsModel inner) : INewsModel
 {
     private readonly ConcurrentDictionary<string, Lazy<IReadOnlyList<TaggedSpan>>> _tags = new(StringComparer.Ordinal);
@@ -18,8 +13,6 @@ public sealed class NewsModelMemo(INewsModel inner) : INewsModel
 
     public string Version => inner.Version;
 
-    /// <summary>A memo of <paramref name="model"/> when the reading runs twice (it asks the models and a reader is read
-    /// ahead, <see cref="StageReadAhead"/>); otherwise the model itself.</summary>
     public static INewsModel? ForReading(INewsModel? model, IReadOnlyList<IStageReader> stageModels, bool asksModels) =>
         model is not null && asksModels && StageReadAhead.Ahead(stageModels).Count > 0 ? new NewsModelMemo(model) : model;
 
@@ -29,8 +22,7 @@ public sealed class NewsModelMemo(INewsModel inner) : INewsModel
     public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(string text, IReadOnlyList<(string Mention, string Sentence)> pairs) =>
         Cached($"{text.Length}:{text}", pairs, () => inner.Events(text, pairs));
 
-    /// <summary>This memo for a reader that stops asking once the token is cancelled. The check is made before the memo is
-    /// asked, so a cancellation is never kept as an answer.</summary>
+    /// <summary>Checked before the memo is asked, so a cancellation is never kept as an answer.</summary>
     public INewsModel Until(CancellationToken stop) => new Stoppable(this, stop);
 
     private sealed class Stoppable(NewsModelMemo memo, CancellationToken stop) : INewsModel

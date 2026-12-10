@@ -17,8 +17,9 @@ public static partial class MainText
 
     // A ruling's table of defendants: 被告 first among 3 to 16 distinct header cells holding 宣告罪名 and 宣告刑, none of them
     // spanning, no table inside. A row whose first cell is its own and whose sentence is written gives each name of that cell
-    // its quote, the row's place in the text. None when the table is not one, or when a row has a merged name or a cell
-    // spanning distinct fields (no single physical owner and outcome column).
+    // its quote, the row's place in the text; a row whose name cell is merged is skipped. None when the table is not one,
+    // or a cell spans columns or past the table, or a row's cells do not fill its free columns (no single physical owner
+    // and outcome column).
     private static List<DefendantRow> Defendants(IHtmlTableElement table, Dictionary<IHtmlTableRowElement, (int At, int Length)> ranges, string text)
     {
         var rows = table.Rows.ToList();

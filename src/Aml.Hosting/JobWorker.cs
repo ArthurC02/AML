@@ -4,9 +4,6 @@ using Microsoft.Extensions.Logging;
 
 namespace Aml.Hosting;
 
-/// <summary>Keeps up to MaxWorkers jobs running: a finished job's slot is refilled at once; an empty queue is polled. Both
-/// hosts run it over their own job table: the bank host its Case jobs (and FETCH_PAGE in the one-application mode), the
-/// platform FETCH_PAGE only (BatchService runs the job types its host has the services for).</summary>
 public sealed partial class JobWorker(BatchService batches, ILogger<JobWorker> log) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -18,9 +15,7 @@ public sealed partial class JobWorker(BatchService batches, ILogger<JobWorker> l
         }
         finally
         {
-            // Stopping: running jobs record their outcome or go back to the queue before the database closes. The host's
-            // shutdown timeout (Batch:ShutdownTimeout) bounds the wait; a drain logged as started but never as done
-            // outlived it, and its jobs return to the queue when their lease expires.
+            // Before the database closes. A drain logged as started but never as done outlived Batch:ShutdownTimeout.
             DrainStarted(log);
             var started = System.Diagnostics.Stopwatch.GetTimestamp();
             await batches.DrainAsync(CancellationToken.None).ConfigureAwait(false);
@@ -29,7 +24,6 @@ public sealed partial class JobWorker(BatchService batches, ILogger<JobWorker> l
         }
     }
 
-    // One round: the free slots filled; when no job started (an empty queue, or a failed round), a wait of the poll interval.
     private async Task RoundAsync(CancellationToken stoppingToken)
     {
         var started = 0;

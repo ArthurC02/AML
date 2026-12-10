@@ -1,23 +1,12 @@
 namespace Aml.Core.Screening.Stage;
 
 /// <summary>
-/// What a judgment, or a court's press release of its ruling, says of one person. A cascade of three steps:
-/// <see cref="RulingForm.Parse"/> reads the text once into what every rule needs (the kind of text, the order's lines,
-/// the defendants); <see cref="Readers"/> are the rules (<see cref="RulingRules"/>), each one way a release tells a
-/// person's outcome; the first reader that speaks gives the stage. A new form of ruling is a new reader and its place in
-/// that list, or a new pattern of an existing one.
+/// What a judgment, or a court's press release of its ruling, says of one person: <see cref="RulingForm.Parse"/> reads the
+/// text once; the first of <see cref="Readers"/> that speaks gives the stage.
 /// </summary>
 /// <remarks>
-/// A judgment's order (the lines from 主文 to the 事實 / 理由 heading) is written to a fixed form: who is sentenced
-/// (處有期徒刑, 拘役, 罰金, 無期徒刑, 死刑, 免刑) and who is 無罪. Only what the order says of the Profile person counts:
-/// from a clause where they are the subject (the name opens it, alone or in a list of names: 林美玲、王大明均無罪; never
-/// 王大明對林美玲犯詐欺罪 or 原判決關於林美玲部分撤銷) to the end of that sentence. A sentence in any part of the order
-/// makes CONVICTED, else an acquittal ACQUITTED; an order that says neither of them (免訴, 公訴不受理) gives nothing, save
-/// what the later readers tell. Whether the person is a listed defendant (a 被告 line before 主文) is told as well: anyone
-/// else the judgment names is a bystander of the report reading.
-/// ponytail: pending a judgment Golden Case. Not read: a co-defendant's clause after the person's in the same sentence
-/// (王大明處有期徒刑一年，李小四無罪 is read as the person's whole), and anything after the order that overturns it (the
-/// order wins over the rest of the text). An order with no 事實 / 理由 heading is read for 40 lines at most.
+/// ponytail: not read: a co-defendant's clause after the person's in the same sentence (read as the person's), and
+/// anything after the order that overturns it (the order wins).
 /// </remarks>
 internal static class RulingReading
 {
@@ -26,15 +15,12 @@ internal static class RulingReading
             ? new(true, first?.Stage, text.Defendant, first?.Code)
             : default;
 
-    /// <summary>What every reader says of the person, in the order of <see cref="Readers"/>; empty when the text is no ruling.</summary>
     internal static IReadOnlyList<(string Code, LegalStage? Stage)> Trace(string news, IReadOnlyList<string> names) =>
         RulingForm.Parse(news, names) is { } text ? DecisionList.AllOf(Readers, text) : [];
 
-    /// <inheritdoc cref="RulingForm.IsCourtRelease"/>
     internal static bool IsCourtRelease(string news) => RulingForm.IsCourtRelease(news);
 
-    // The order of this list is the precedence: what stands under the order's heading first, then the whole release,
-    // then the forms that name the person outside a sentence of the order.
+    // The order of this list is the precedence.
     private static readonly StageRule<RulingText>[] Readers =
     [
         new(StageBasis.OrderUnderHeading, RulingRules.OrderUnderHeading), new(StageBasis.ReleaseWholeText, RulingRules.WholeRelease), new(StageBasis.ProceedsConfiscated, RulingRules.ProceedsConfiscated),

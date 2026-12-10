@@ -1,16 +1,12 @@
 namespace Aml.Core.Retrieval;
 
-/// <summary>
-/// The index's fixed alias table: which Profile each alias position belongs to and the aliases' name order, and the ranking
-/// of Profiles by their best-scoring alias built on it. Never changed after construction; shared by concurrent searches.
-/// </summary>
+/// <summary>Never changed after construction; shared by concurrent searches.</summary>
 internal sealed class AliasProfiles
 {
     private readonly int[] _profileOf;
     private readonly int[] _nameOrder;
 
-    /// <param name="profileOf">The Profile number (0 to <paramref name="profileCount"/> - 1) of each alias position; copied.</param>
-    /// <param name="nameOrder">Each alias's rank by (name, Profile key), the ordinal tie-break of every ranking; copied.</param>
+    /// <param name="nameOrder">Each alias's rank by (name, Profile key), the tie-break of every ranking.</param>
     public AliasProfiles(IReadOnlyList<int> profileOf, int profileCount, IReadOnlyList<int> nameOrder)
     {
         if (nameOrder.Count != profileOf.Count) throw new ArgumentException("One name order rank per alias is required.", nameof(nameOrder));
@@ -24,14 +20,9 @@ internal sealed class AliasProfiles
 
     public int ProfileOf(int alias) => _profileOf[alias];
 
-    /// <summary>Whether alias <paramref name="x"/> comes before alias <paramref name="y"/> in name order.</summary>
     public bool NamedBefore(int x, int y) => _nameOrder[x] < _nameOrder[y];
 
-    /// <summary>
-    /// Of the first <paramref name="reachedCount"/> aliases in <paramref name="reached"/>, those scoring above 0 and at least
-    /// <paramref name="floor"/>, one per Profile (its best), by score and then name order, written to the front of
-    /// <paramref name="ranked"/>; returns how many. <paramref name="scores"/> is indexed like <paramref name="reached"/>.
-    /// </summary>
+    /// <summary>One alias per Profile (its best) at or above <paramref name="floor"/>, written to the front of <paramref name="ranked"/>.</summary>
     public int BestAliasPerProfile(PooledArray<int> reached, int reachedCount, PooledArray<double> scores, double floor, Span<int> ranked)
     {
         using var bestOf = new PooledArray<int>(ProfileCount);
@@ -60,11 +51,7 @@ internal sealed class AliasProfiles
     private bool Before(ReadOnlySpan<double> scores, ReadOnlySpan<int> reached, int i, int j) =>
         scores[i] > scores[j] || (scores[i] == scores[j] && NamedBefore(reached[i], reached[j]));
 
-    /// <summary>
-    /// Orders positions of reached aliases by score, highest first, then name order: two primitive key sorts (by score,
-    /// then by name order within each run of equal scores) instead of one sort through a comparer. Name order is distinct
-    /// per alias, so the order is total and the same as <see cref="Before"/>.
-    /// </summary>
+    // Two primitive key sorts instead of one through a comparer; name order is distinct, so the order equals Before.
     private void SortByScoreThenName(Span<int> order, ReadOnlySpan<double> scores, ReadOnlySpan<int> reached)
     {
         using var keyBuffer = new PooledArray<double>(order.Length);

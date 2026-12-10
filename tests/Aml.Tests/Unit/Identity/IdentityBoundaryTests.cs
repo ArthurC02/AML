@@ -241,6 +241,16 @@ public class IdentityBoundaryTests
         Assert.DoesNotContain($"{Findings.Unparseable}:statedAge", r.Findings ?? []);
     }
 
+    [Fact]
+    public void A_stated_age_read_without_item_ids_names_no_sources()
+    {
+        var news = new NewsItem("1", "DOC1", "標題", "某報", D(2026, 3, 1), "張文華（45歲）涉嫌詐欺。");
+
+        var age = StatedAgeCheck.Check(Subject(), [news], [NewsStated.Read(news.Text, ["張文華"])], findings: null);
+
+        Assert.Equal((ReasonCodes.AgeCompatibleAtReport, (IReadOnlyList<string>?)null), (age?.Detail, age?.Sources));
+    }
+
     // An age reaching before year 1 is a misreading, never a conflict (StatedAgeCheck): 44 at a report of the year 45 allows
     // a birth in the year 0, so it is compatible, however far the customer's DOB (the year 10).
     [Fact]

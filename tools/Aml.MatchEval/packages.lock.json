@@ -543,6 +543,12 @@
           "Swashbuckle.AspNetCore.SwaggerUI": "[10.3.1, )"
         }
       },
+      "aml.contracts": {
+        "type": "Project",
+        "dependencies": {
+          "Aml.Core": "[1.0.0, )"
+        }
+      },
       "aml.core": {
         "type": "Project"
       },
@@ -580,6 +586,7 @@
       "aml.services": {
         "type": "Project",
         "dependencies": {
+          "Aml.Contracts": "[1.0.0, )",
           "Aml.Core": "[1.0.0, )"
         }
       },

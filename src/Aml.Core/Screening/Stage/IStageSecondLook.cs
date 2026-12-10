@@ -1,7 +1,6 @@
 namespace Aml.Core.Screening.Stage;
 
-/// <summary>A stage reader that also carries the recorded second look for an ordered group of votes.
-/// A null entry means the item was not asked. The pure reading does not call the language model through this port.</summary>
+/// <summary>A null entry: the item was not asked. The pure reading does not call the language model through this port.</summary>
 public interface IStageSecondLook : IStageReader
 {
     IReadOnlyList<StageReaderResult?> Revisit(IReadOnlyList<SecondLookItem> items, IReadOnlyList<string> names);

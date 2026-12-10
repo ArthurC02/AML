@@ -14,7 +14,7 @@ public sealed record AdversarialKind(string Code, bool SamePerson, int Count, bo
 /// <summary>
 /// The adversarial synthetic set (docs/plan/poc-delivery-plan.md#adversarial-synthetic-set): pairs built for the failure
 /// modes of an automatic MATCH on a document, one Sanction Profile per Case, written as the bank's .txt export, truth by
-/// construction. Its own seed and its own Cases, so the end-to-end set above stays byte for byte as it was. Taiwan national
+/// construction. Its own seed and its own Cases, so the end-to-end set does not depend on it. Taiwan national
 /// IDs here are format-valid (letter, gender digit 1 or 2, seven digits, check digit); a Taiwan passport number is nine digits.
 /// </summary>
 public sealed partial class SyntheticCaseGenerator

@@ -117,7 +117,7 @@ public class StageVoteTests
         Assert.Equal(classifier == "answers" ? [StageVote.ReadersDisagree, StageVote.ReaderNoAnswer] : [StageVote.ReaderNoAnswer], c.ReasonCodes);
     }
 
-    // Configured on purpose with one model that answers: today's row, the rules' stage stands and a difference orders review.
+    // Configured on purpose with one model that answers: the rules' stage stands and a difference orders review.
     [Fact]
     public void One_configured_model_that_answers_leaves_the_rules_stage()
     {

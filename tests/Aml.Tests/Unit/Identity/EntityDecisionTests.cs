@@ -11,7 +11,7 @@ namespace Aml.Tests.Unit.Identity;
 /// <summary>
 /// The entity decision (identity-adjudication.md#direct-entity-identifier-match): a legal person's registration number equal
 /// to an organisation record's concludes MATCH (user, 2026-12-08: 「法人統一編號完全相同就是MATCH」), whatever the names, within
-/// the briefing session's limits (a valid number of its jurisdiction, no other number of the registry on a side, an
+/// limits that are the requester's, not a user ruling (a valid number of its jurisdiction, no other number of the registry on a side, an
 /// organisation record); so does a ship's equal IMO number (user, 2026-12-08: 「可以，他就是id」) on any non-person record,
 /// within the same limits by analogy (a valid IMO number, no other IMO number on a side); a different number of the other kind
 /// on the two sides keeps either from concluding. Every other equal pair stays PROBABLE_MATCH. Invented firm 鼎盛資產管理股份有限公司.
@@ -78,6 +78,7 @@ public class EntityDecisionTests
     [InlineData("subject nationalities TW and HK", IdentityDecision.Match, null, Match, Exact, null)]
     [InlineData("subject nationality given, not a country", IdentityDecision.Review, Row5, NameAgreement, Uncertain, null)]
     [InlineData("subject nationality read as ambiguous", IdentityDecision.Review, Row5, NameAgreement, Uncertain, null)]
+    [InlineData("subject without a nationality, a finding on another field", IdentityDecision.Match, null, Match, Exact, null)]
     [InlineData("several IMO numbers on the profile, one equal", Probable, Row2, Agreement, Exact,
         "船舶 IMO 號碼相同，但名單 DJ:9另載其他 IMO 號碼，可能不是同一艘船；未自動判定，請覆核")]
     [InlineData("equal number, no pair of names the same", IdentityDecision.Match, null, Match, Exact,
@@ -181,6 +182,7 @@ public class EntityDecisionTests
             "subject nationalities TW and HK" => (s with { Nationalities = ["TW", "HK"] }, p),
             "subject nationality given, not a country" => (s with { Nationalities = ["Atlantis"] }, p),
             "subject nationality read as ambiguous" => (s with { Nationalities = [], Findings = [$"{Findings.Ambiguous}:國籍 1"] }, p),
+            "subject without a nationality, a finding on another field" => (s with { Nationalities = [], Findings = [$"{Findings.Ambiguous}:地址", "PLACEHOLDER_TEXT:電話"] }, p),
             "several IMO numbers on the profile, one equal" => (Vessel(), Ship(ImoNumber("IMO 9234563"), ImoNumber("IMO 9123453"))),
             "equal number, no pair of names the same" => (s with { Names = [Firm, "Dingsheng Asset Management Co."] },
                 p with { Names = ["宏遠投資股份有限公司", "Hongyuan Investment Co."] }),
@@ -233,7 +235,7 @@ public class EntityDecisionTests
             "record type Natural Person" => (Vessel(), Ship(ImoNumber(Imo)) with { RecordType = "Natural Person" }),
             "record type 自然人" => (Vessel(), Ship(ImoNumber(Imo)) with { RecordType = "自然人" }),
             // Neither a person nor an organisation or a vessel: the entity decision, which concludes nothing on it; the
-            // equal valid IMO number is PROBABLE_MATCH, as an unknown non-person record was before change 190.
+            // equal valid IMO number is PROBABLE_MATCH.
             "record type empty" => (Vessel(), Ship(ImoNumber(Imo)) with { RecordType = "" }),
             "record type blank" => (Vessel(), Ship(ImoNumber(Imo)) with { RecordType = "   " }),
             "record type Unknown" => (Vessel(), Ship(ImoNumber(Imo)) with { RecordType = "Unknown" }),

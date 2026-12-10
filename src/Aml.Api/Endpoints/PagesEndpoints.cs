@@ -1,5 +1,5 @@
+using Aml.Contracts;
 using Aml.Core.Pages;
-using Aml.Infra.Platform;
 using Aml.Services;
 using Microsoft.AspNetCore.Http.HttpResults;
 

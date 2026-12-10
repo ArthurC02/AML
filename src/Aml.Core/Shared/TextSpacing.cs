@@ -3,30 +3,15 @@ using System.Text.RegularExpressions;
 
 namespace Aml.Core.Shared;
 
-/// <summary>
-/// Text cleaning, the white-space operations (extraction-and-normalization.md#text-cleaning): removing, collapsing and
-/// blanking. Each names the white space it reads (<see cref="TextCharacters"/>); the sets differ today and are kept apart.
-/// </summary>
+/// <summary>The white-space operations, each with its users (extraction-and-normalization.md#text-cleaning).</summary>
 public static partial class TextSpacing
 {
-    /// <summary>
-    /// Every char.IsWhiteSpace character (the set of regex \s) removed. Changes length. StageText.Compact (ruling forms),
-    /// StageVote (a quote found in the news), NewsModelReading (a judgment's 主文), NewsIdentifiers (the clause before a
-    /// name), MainText (a court table's header cells).
-    /// </summary>
     public static string RemoveWhiteSpace(string s) => string.Concat(s.Where(c => !char.IsWhiteSpace(c)));
 
-    /// <summary>
-    /// Every <see cref="TextCharacters.IsWhiteSpaceOrInformationSeparator"/> character removed: <see cref="RemoveWhiteSpace"/>
-    /// and U+001C..U+001F. Changes length. SecondLook (a quote grounded in the text).
-    /// </summary>
     public static string RemoveWhiteSpaceAndInformationSeparators(string s) =>
         string.Concat(s.Where(c => !TextCharacters.IsWhiteSpaceOrInformationSeparator(c)));
 
-    /// <summary>
-    /// <see cref="RemoveWhiteSpaceAndInformationSeparators"/>, with the index in <paramref name="s"/> of each character kept,
-    /// so a match in the compacted text maps back to the text as written. SecondLook.
-    /// </summary>
+    /// <summary>Offsets: the index in <paramref name="s"/> of each character kept, so a match maps back to the text as written.</summary>
     public static (string Text, List<int> Offsets) RemoveWhiteSpaceAndInformationSeparatorsWithOffsets(string s)
     {
         var compact = new StringBuilder(s.Length);
@@ -40,27 +25,21 @@ public static partial class TextSpacing
         return (compact.ToString(), offsets);
     }
 
-    /// <summary>
-    /// Every run of char.IsWhiteSpace characters (line breaks among them) becomes one space; the ends are trimmed. Changes
-    /// length. HtmlExport (a cell or line of a supplied page), PublishedDates (a short label of a web page), Countries.
-    /// </summary>
     public static string CollapseWhiteSpace(string s)
     {
         var sb = new StringBuilder(s.Length);
         var space = false;
         foreach (var ch in s.Trim())
         {
-            if (char.IsWhiteSpace(ch)) { if (!space) sb.Append(' '); space = true; }
-            else { sb.Append(ch); space = false; }
+            var white = char.IsWhiteSpace(ch);
+            if (!white) sb.Append(ch);
+            else if (!space) sb.Append(' ');
+            space = white;
         }
         return sb.ToString();
     }
 
-    /// <summary>
-    /// A no-break space U+00A0 read as a space, every run of space, tab, CR, FF or VT becomes one space, and the ends are
-    /// trimmed (char.IsWhiteSpace). Unlike <see cref="CollapseWhiteSpace"/> it leaves LF, the ideographic space and the other
-    /// Unicode spaces inside the text. Changes length. MainText (one line of a fetched page and its title).
-    /// </summary>
+    /// <summary>Unlike <see cref="CollapseWhiteSpace"/>, LF, the ideographic space and other Unicode spaces inside stay.</summary>
     public static string CollapseLineSpaces(string s) => LineSpaces().Replace(s.Replace(NoBreakSpace, ' '), " ").Trim();
 
     private const char NoBreakSpace = (char)0xA0;
@@ -68,14 +47,7 @@ public static partial class TextSpacing
     [GeneratedRegex(@"[ \t\r\f\v]+")]
     private static partial Regex LineSpaces();
 
-    /// <summary>
-    /// The notes field as stored: every run of white space or control characters (<see cref="TextCharacters.IsNotesBlank"/>:
-    /// spaces, tabs, ideographic and no-break spaces, line separators) becomes one space, or one LF when the run holds a line
-    /// separator (<see cref="TextCharacters.IsNotesLineSeparator"/>); the ends are trimmed. A character that occupies no
-    /// space (<see cref="TextCharacters.IsFormat"/>) is deleted, so the token it sits in stays whole (a word joiner inside 1950
-    /// still leaves 1950). One line break is kept because it is the only sign that a new statement may start (the birth
-    /// reading's line starts read it). A lone surrogate is kept as written. Changes length. TxtCaseReader (Profile notes).
-    /// </summary>
+    /// <summary>A format character is deleted so its token stays whole; a run holding a line separator becomes one LF, a statement start.</summary>
     public static string CompactNotes(string text)
     {
         var sb = new StringBuilder(text.Length);
@@ -98,9 +70,6 @@ public static partial class TextSpacing
         return sb.ToString();
     }
 
-    /// <summary>
-    /// <paramref name="length"/> ideographic spaces: what blanks a span (quoted speech, a prosecutor's request, an innocent
-    /// compound) so no rule reads it while every offset stays. Keeps length. NewsDigest.
-    /// </summary>
+    /// <summary>Blanks a span so no rule reads it while every offset stays.</summary>
     public static string Blank(int length) => new(TextCharacters.IdeographicSpace, length);
 }

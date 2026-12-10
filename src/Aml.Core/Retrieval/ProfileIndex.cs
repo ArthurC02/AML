@@ -8,20 +8,10 @@ namespace Aml.Core.Retrieval;
 /// <summary>How a candidate reached the Case (identity-adjudication.md#retrieval-modes).</summary>
 public enum RetrievalMode { DirectReference, ControlledSet, IndexSearch, SourcePage, SourceSearch }
 
-/// <summary>
-/// One retrieved Profile. The score only ranks candidates for inspection: it is never an identity probability and never
-/// becomes evidence (docs/decisions.md#identity-and-identification). <paramref name="Truncated"/> marks a result list that holds fewer Profiles than matched,
-/// or more than asked for because exact alias and reading matches are never cut.
-/// </summary>
+/// <summary>The score only ranks: never an identity probability, never evidence (docs/decisions.md#identity-and-identification).</summary>
 public sealed record RetrievedCandidate(string ProfileId, string ProfileKey, string MatchedName, string Route, double Score, RetrievalMode Mode, bool Truncated = false);
 
-/// <summary>
-/// Search index over Profile names and aliases, and over Profiles' comparable document keys. Exact alias matches (after
-/// normalization and controlled variants) form the first tier; aliases sharing a whole-name Pinyin reading key with the
-/// query form the second (the whole name reads the same: Chinese characters and their romanizations, one romanization
-/// system and another; a retrieval tier only, never an exact match). Neither tier is cut. Word BM25 and character n-gram
-/// Dice each rank the remaining Profiles and are fused by reciprocal rank. Results are counted by Profile, never by alias row.
-/// </summary>
+/// <summary>The exact and Pinyin reading tiers are never cut; BM25 and n-gram Dice rank the rest. Counted by Profile, not alias.</summary>
 public sealed class ProfileIndex
 {
     public const string ExactAlias = "EXACT_ALIAS";
@@ -45,31 +35,26 @@ public sealed class ProfileIndex
 
     private sealed record AliasTerms(string ProfileKey, string Name, string Key, bool Cjk, string[] Tokens, string[] Grams, string[] ReadingKeys, string[] ExactKeys);
 
-    // An alias's terms as numbers from the route's postings: tokens in name order with repeats (term frequency), grams
-    // distinct (a set). Reading keys are only posted: the reading tier needs no score.
+    // Tokens with repeats (term frequency), grams distinct; reading keys are only posted, the reading tier needs no score.
     private sealed record Alias(string ProfileKey, string Name, string Key, bool Cjk, int[] TokenIds, int[] GramIds)
     {
         public ulong GramSignature { get; } = TermOverlap.Signature(GramIds);
     }
 
-    // Built once and never changed: concurrent searches share it without locks. Aliases are addressed by position.
+    // Built once and never changed: concurrent searches share it without locks.
     private readonly Alias[] _aliases;
     private readonly AliasProfiles _aliasProfiles;
     private readonly Bm25Scorer _bm25;
     private readonly FrozenDictionary<string, int[]> _aliasPositionsByKey;
-    // Every route scores 0 on an alias that shares no term with the query, so scoring only the posted aliases loses nothing.
-    // ponytail: a very common term (a frequent surname, the "^ch" gram) still reaches a large share of the list; add top-k
-    // pruning (WAND / MaxScore) or a stop-term cut-off when list-scale latency demands it.
+    // ponytail: a very common term (a frequent surname) reaches a large share of the list; add WAND / MaxScore pruning when
+    // list-scale latency demands it.
     private readonly TermPostings _tokens;
     private readonly TermPostings _grams;
     private readonly TermPostings _readings;
-    // Profiles (key and first name) by comparable document key, ordered by Profile key.
     private readonly FrozenDictionary<string, (string ProfileKey, string Name)[]> _profilesByDocumentKey;
-    // Organisation records (key and the name with that stem) by organisation name stem (OrganisationNames.Stem), ordered by
-    // name then Profile key, a stem of ShortStemBelow characters or more only; Person and other records are never posted here.
     private readonly FrozenDictionary<string, (string ProfileKey, string Name)[]> _organisationsByStem;
 
-    /// <param name="profiles">A ProfileKey given twice keeps its last Profile only, aliases and term counts included.</param>
+    /// <param name="profiles">A ProfileKey given twice keeps its last Profile only.</param>
     public ProfileIndex(IEnumerable<SourceProfile> profiles)
     {
         var unique = profiles.GroupBy(p => p.ProfileKey, StringComparer.Ordinal).Select(g => g.Last()).ToList();
@@ -109,15 +94,13 @@ public sealed class ProfileIndex
                 [.. TierExactKeys(name).Distinct(StringComparer.Ordinal)]);
     }
 
-    /// <summary>A name's whole-name reading keys for the reading tier; none for a masked name, which the name comparison never reads.</summary>
+    // None for a masked name, which the name comparison never reads.
     private static HashSet<string> TierReadingKeys(string name) => NameComparison.HasMask(ZeroAsPunctuation(name)) ? [] : NameTerms.ReadingKeys(name);
 
-    /// <summary>The name comparison's exact keys (<see cref="NameComparison.ExactKeys"/>), with 〇 read as punctuation.</summary>
     private static IEnumerable<string> TierExactKeys(string name) => NameComparison.ExactKeys(ZeroAsPunctuation(name));
 
-    // 〇 masks a name character for the identity comparison, but is also the numeral zero (臺北一〇一): the tiers keep reading it
-    // as a character the key drops, as before it was a mask, so no candidate is lost by it. '-' is read exactly so (no letter,
-    // no ideograph, no separator).
+    // 〇 masks a name character but is also the numeral zero (臺北一〇一): the tiers read it as a character the key drops,
+    // so no candidate is lost by it.
     private static string ZeroAsPunctuation(string name) => name.Replace('〇', '-');
 
     private static (int[] ProfileOf, int Count) ProfileNumbers(Alias[] aliases)
@@ -143,30 +126,17 @@ public sealed class ProfileIndex
     {
         var postings = new Dictionary<string, List<int>>(StringComparer.Ordinal);
         for (var at = 0; at < aliases.Length; at++)
-            foreach (var t in terms(at))
-            {
-                if (!postings.TryGetValue(t, out var list)) postings[t] = list = [];
-                list.Add(at);
-            }
+            foreach (var t in terms(at)) (postings.TryGetValue(t, out var list) ? list : postings[t] = []).Add(at);
         return postings.ToFrozenDictionary(t => t.Key, t => t.Value.ToArray(), StringComparer.Ordinal);
     }
 
-    /// <summary>
-    /// Every exact alias match first, then every reading match (neither tier cut, each ordered by alias text), then the
-    /// remaining Profiles by reciprocal rank fusion of BM25 and NGRAM, up to <paramref name="top"/> in total. An empty
-    /// normalized query returns nothing.
-    /// </summary>
     public IReadOnlyList<RetrievedCandidate> Search(string name, int top = 10)
     {
         ArgumentNullException.ThrowIfNull(name);
         return Search([name], top);
     }
 
-    /// <summary>
-    /// <see cref="Search(string, int)"/> over several forms of one name: the exact and reading tiers are the union over the
-    /// names (a Profile once, exact before reading); the fused rest is ranked per name and merged by each Profile's best fused
-    /// score. Names with an empty normalized key are ignored; none left returns nothing.
-    /// </summary>
+    /// <summary>The fused rest is ranked per name and merged by each Profile's best fused score.</summary>
     public IReadOnlyList<RetrievedCandidate> Search(IReadOnlyCollection<string> names, int top = 10)
     {
         ArgumentNullException.ThrowIfNull(names);
@@ -188,11 +158,7 @@ public sealed class ProfileIndex
             .ToList();
     }
 
-    /// <summary>
-    /// The names with a non-empty key, the exact and reading tiers over all of them, and the Profile numbers of both tiers.
-    /// The exact tier is the name comparison's EXACT (<see cref="NameComparison.ExactKeys"/>, the same keys on both sides, 〇
-    /// read as punctuation: <see cref="ZeroAsPunctuation"/>); a masked name enters neither tier.
-    /// </summary>
+    // The exact tier is the name comparison's EXACT, the same keys on both sides.
     private (List<string> Queries, List<RetrievedCandidate> Exact, List<RetrievedCandidate> Reading, HashSet<int> Tiered) Tiers(IReadOnlyCollection<string> names, bool confirmReadings)
     {
         var queries = names.OfType<string>().Distinct(StringComparer.Ordinal).Where(n => NameTerms.Key(n).Length > 0 && NameComparison.IsName(n)).ToList();
@@ -204,14 +170,7 @@ public sealed class ProfileIndex
         return (queries, Tier(exactAliases, ExactAlias), Tier(readingAliases, Reading), tiered);
     }
 
-    /// <summary>
-    /// The Profiles a Case is screened against when it asks for the list search (identity-adjudication.md#retrieval-modes):
-    /// those holding one of the documents' comparable keys (DOCUMENT), then the exact alias tier, then the reading tier over
-    /// all the names; one row a Profile, the first route winning, each route ordered by matched name then Profile key. The
-    /// fused BM25 and NGRAM results are never candidates. No Top N, but for the organisation stem route.
-    /// </summary>
-    /// <param name="organisations">The subject is not a natural person: the ORG_STEM route follows the other routes
-    /// (<see cref="ByOrganisationStem"/>). A Case's list search decides it (<c>Cases.ListSearch.Candidates</c>).</param>
+    /// <summary>The fused BM25 and NGRAM results are never a Case's candidates (identity-adjudication.md#retrieval-modes).</summary>
     public IReadOnlyList<RetrievedCandidate> Candidates(IReadOnlyCollection<string> names, IReadOnlyCollection<Subjects.Document> documents, bool organisations = false)
     {
         ArgumentNullException.ThrowIfNull(names);
@@ -226,18 +185,10 @@ public sealed class ProfileIndex
         return [.. result, .. ByOrganisationStem(names, found)];
     }
 
-    /// <summary>The most candidates a Case's list search evaluates (the rest are listed as not evaluated), and the most the
-    /// ORG_STEM route returns. ponytail: a judgement call pending real list volumes.</summary>
+    /// <summary>The rest are listed as not evaluated. ponytail: a judgement call pending real list volumes.</summary>
     public const int MaxCandidates = 100;
 
-    /// <summary>
-    /// The organisation records one of whose names has the same organisation name stem as one of <paramref name="names"/>
-    /// (<see cref="OrganisationNames.Stem"/>, at least <see cref="OrganisationNameWords.ShortStemBelow"/> characters: a short
-    /// stem is no key; identity-adjudication.md#organisation-name-comparison), outside <paramref name="excluded"/>, one row a
-    /// Profile (its name of the smallest text), ordered by that name then Profile key, at most <see cref="MaxCandidates"/>:
-    /// past it the rest are left out and every row returned is marked <see cref="RetrievedCandidate.Truncated"/>, which the
-    /// Case's list-search record keeps. A masked or blank name has no stem.
-    /// </summary>
+    // A short stem is no key (identity-adjudication.md#organisation-name-comparison).
     private List<RetrievedCandidate> ByOrganisationStem(IReadOnlyCollection<string> names, HashSet<string> excluded)
     {
         var all = names.Select(OrganisationNames.Stem).OfType<string>().Distinct(StringComparer.Ordinal)
@@ -250,10 +201,7 @@ public sealed class ProfileIndex
         return [.. all.Take(MaxCandidates).Select(h => new RetrievedCandidate(ProfileKeys.IdOf(h.ProfileKey), h.ProfileKey, h.Name, OrganisationStem, 1, RetrievalMode.IndexSearch, all.Count > MaxCandidates))];
     }
 
-    /// <summary>
-    /// The Profiles holding <paramref name="document"/>'s comparable key (same type, issuing country and number, as the
-    /// direct document match compares them), ordered by Profile key. A document that gives no key returns nothing.
-    /// </summary>
+    /// <summary>Same type, issuing country and number, as the direct document match compares them.</summary>
     public IReadOnlyList<RetrievedCandidate> ByDocument(Subjects.Document document)
     {
         ArgumentNullException.ThrowIfNull(document);
@@ -262,22 +210,19 @@ public sealed class ProfileIndex
             : [];
     }
 
-    /// <summary>
-    /// Aliases sharing a whole-name reading key with any of the names, of Profiles outside <paramref name="excluded"/>. With
-    /// <paramref name="confirm"/> (a Case's candidates), a pair is kept when the name comparison finds it EXACT or
-    /// ROMANIZATION_VARIANT, when it is across scripts (which the comparison does not compare), or when both names are Han
-    /// characters (a homophone written for the right character, kept for recall); a Latin pair the comparison rejects is not.
-    /// </summary>
+    // With confirm, a Latin pair the name comparison rejects is dropped; a Han pair is kept for recall (a homophone written
+    // for the right character).
     private int[] ReadingAliases(IEnumerable<string> names, HashSet<int> excluded, bool confirm)
     {
         var found = new HashSet<int>();
-        foreach (var name in names)
-            foreach (var id in _readings.KnownIds(TierReadingKeys(name)))
-                foreach (var at in _readings.AliasesWith(id))
-                    if (!excluded.Contains(_aliasProfiles.ProfileOf(at)) && !found.Contains(at) && (!confirm || (_aliases[at].Cjk && NameTerms.IsCjk(NameTerms.Key(name))) || ComparisonAccepts(name, _aliases[at].Name)))
-                        found.Add(at);
+        foreach (var (name, at) in names.SelectMany(name => _readings.AliasesWithAny(TierReadingKeys(name)), (name, at) => (name, at)))
+            if (!excluded.Contains(_aliasProfiles.ProfileOf(at)) && !found.Contains(at) && (!confirm || Confirms(name, _aliases[at])))
+                found.Add(at);
         return [.. found];
     }
+
+    private static bool Confirms(string name, Alias alias) =>
+        (alias.Cjk && NameTerms.IsCjk(NameTerms.Key(name))) || ComparisonAccepts(name, alias.Name);
 
     private static bool ComparisonAccepts(string name, string alias) => NameComparison.CompareNames([name], [alias]) switch
     {
@@ -286,7 +231,6 @@ public sealed class ProfileIndex
         _ => false,
     };
 
-    /// <summary>One row per Profile (its alias with the smallest text), ordered by alias text then Profile key.</summary>
     private List<RetrievedCandidate> Tier(int[] positions, string route) =>
         positions.Select(at => _aliases[at])
             .GroupBy(a => a.ProfileKey)
@@ -295,10 +239,6 @@ public sealed class ProfileIndex
             .Select(a => new RetrievedCandidate(ProfileKeys.IdOf(a.ProfileKey), a.ProfileKey, a.Name, route, 1, RetrievalMode.IndexSearch))
             .ToList();
 
-    /// <summary>
-    /// The <paramref name="take"/> best Profiles outside <paramref name="tiered"/> by reciprocal rank fusion of the routes;
-    /// every Profile any route ranked is added to <paramref name="fusedProfiles"/>.
-    /// </summary>
     private List<FusedProfile> TopFusedProfiles(string name, HashSet<int> tiered, int take, HashSet<int> fusedProfiles)
     {
         using var query = new Query(this, name);
@@ -308,7 +248,7 @@ public sealed class ProfileIndex
 
         using var bm25 = new PooledArray<double>(reachedCount);
         using var nGram = new PooledArray<double>(reachedCount);
-        // Every score is a pure function of the query and one immutable alias, so aliases score in parallel into their own slots.
+        // Pure functions of the query and one immutable alias: safe in parallel.
         ForEachIndex(reachedCount, parallel, i =>
         {
             var a = _aliases[reached[i]];
@@ -330,10 +270,7 @@ public sealed class ProfileIndex
         return fusion.Best(take);
     }
 
-    /// <summary>
-    /// The NGRAM route's Dice score, or 0 when even the most the two gram sets could share stays below the route's floor: the
-    /// ranking drops a score below the floor either way, so the bound only skips counting, never changes a result.
-    /// </summary>
+    // The bound only skips counting, never changes a result: a score below the floor is dropped either way.
     private static double NGramDice(Query query, Alias a)
     {
         var mostShared = TermOverlap.MaxSharedCount(query.GramCount, query.GramSignature, a.GramIds.Length, a.GramSignature);
@@ -341,11 +278,7 @@ public sealed class ProfileIndex
         return TermOverlap.Dice(query.GramCount, a.GramIds.Length, TermOverlap.SharedCount(query.IsGram.Span, a.GramIds));
     }
 
-    /// <summary>
-    /// A query's terms per route as the index's term numbers, worked out once per search, with a pooled flag per term number
-    /// for the overlap routes. Terms no alias holds are left out of the numbers (they match nothing), but still count in
-    /// <see cref="GramCount"/>, the query's side of the Dice ratio.
-    /// </summary>
+    // Terms no alias holds match nothing but still count in GramCount, the query's side of the Dice ratio.
     private sealed class Query : IDisposable
     {
         public Bm25Scorer.Query Bm25 { get; }
@@ -385,7 +318,7 @@ public sealed class ProfileIndex
         return new RetrievedCandidate(ProfileKeys.IdOf(a.ProfileKey), a.ProfileKey, a.Name, RouteNames[fused.Route], fused.Score, RetrievalMode.IndexSearch);
     }
 
-    /// <summary>Distinct aliases posted under any query word or gram, outside the tiers, written to the front of <paramref name="reached"/>.</summary>
+    // Scoring only the posted aliases loses nothing: every route scores 0 on an alias sharing no term.
     private int CollectReached(Query query, HashSet<int> tiered, PooledArray<int> reached)
     {
         using var seen = new PooledArray<bool>(_aliases.Length, clear: true);

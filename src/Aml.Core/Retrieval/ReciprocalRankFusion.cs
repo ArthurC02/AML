@@ -1,14 +1,9 @@
 namespace Aml.Core.Retrieval;
 
-/// <summary>One fused Profile: the alias and route of its best rank, and its fused score.</summary>
+/// <summary>The alias and route of its best rank, and its fused score.</summary>
 internal readonly record struct FusedProfile(int Alias, int Route, double Score);
 
-/// <summary>
-/// Reciprocal rank fusion of several Profile rankings for one search: a Profile scores the sum of 1 / (k + rank) over the
-/// routes that ranked it, and is named by the route and alias of its best rank (the earlier route on a tie, so add routes in
-/// order). State lives in pooled arrays sized by the Profile count and is only read back through <see cref="Best"/>;
-/// dispose to return the arrays.
-/// </summary>
+/// <summary>Named by the route and alias of its best rank, the earlier route on a tie: add routes in order.</summary>
 internal sealed class ReciprocalRankFusion : IDisposable
 {
     // ponytail: the literature default; tune from Recall@K on labelled data.
@@ -21,10 +16,8 @@ internal sealed class ReciprocalRankFusion : IDisposable
     private readonly PooledArray<int> _matchedAlias;
     private readonly PooledArray<int> _present;
 
-    /// <summary>How many Profiles any route ranked.</summary>
     public int Count { get; private set; }
 
-    /// <summary>The Profile numbers any route ranked, in the order first ranked.</summary>
     public ReadOnlySpan<int> Profiles => _present.Span[..Count];
 
     public ReciprocalRankFusion(AliasProfiles aliasProfiles)
@@ -39,7 +32,7 @@ internal sealed class ReciprocalRankFusion : IDisposable
         _present = new PooledArray<int>(profiles);
     }
 
-    /// <summary>Adds the ranking of one route: alias positions best first, one alias per Profile.</summary>
+    /// <summary>Alias positions best first, one alias per Profile.</summary>
     public void AddRanking(ReadOnlySpan<int> aliases, int route)
     {
         for (var i = 0; i < aliases.Length; i++) Add(aliases[i], rank: i + 1, route);
@@ -63,12 +56,11 @@ internal sealed class ReciprocalRankFusion : IDisposable
         }
     }
 
-    /// <summary>The <paramref name="take"/> best Profiles, best first: highest fused score, then name order of the matched alias.</summary>
     public List<FusedProfile> Best(int take)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(take);
         if (take == 0) return [];
-        // A bounded heap whose root is the worst kept Profile: O(n log take), not a sort of every fused Profile.
+        // A bounded heap whose root is the worst kept: O(n log take), not a sort of every fused Profile.
         var worstFirst = Comparer<int>.Create((x, y) => _score[x] != _score[y] ? _score[x].CompareTo(_score[y])
             : _aliasProfiles.NamedBefore(_matchedAlias[x], _matchedAlias[y]) ? 1
             : _aliasProfiles.NamedBefore(_matchedAlias[y], _matchedAlias[x]) ? -1 : 0);

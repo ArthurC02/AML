@@ -3,28 +3,25 @@ using Aml.Core.Shared;
 
 namespace Aml.Core.Pages;
 
-/// <summary>What kind of finance-related negative content a page holds, as the page judgment reads it (external-sources.md#page-judgment).</summary>
+/// <summary>external-sources.md#page-judgment.</summary>
 public enum PageCategory { None, Crime, Regulatory, Civil, OtherCrime, ScamClaim, ProductComplaint }
 
-/// <summary>What a page's category is worth, by a fixed rule (<see cref="PageJudgments.Tier"/>), never the model's answer.</summary>
+/// <summary>By a fixed rule (<see cref="PageJudgments.Tier"/>), never the model's answer.</summary>
 public enum PageTier { NotNegative, Key, Reference, Counted }
 
 public enum PagePartyKind { Person, Firm, Product }
 
-/// <summary>Whether the page judgment answered: JUDGED, or UNANSWERED (a call failed, timed out, was not made for want of time,
-/// or its reply could not be read; nothing is imputed).</summary>
+/// <summary>UNANSWERED: nothing is imputed.</summary>
 public enum PageJudgmentStatus { Judged, Unanswered }
 
-/// <summary>A party of the page's negative event as the model listed it, kept only when written in the page's text.</summary>
+/// <summary>Kept only when written in the page's text.</summary>
 public sealed record PageParty(
     [property: Description("當事人名稱，照網頁原文")][property: Sensitivity(Sensitivity.Personal)] string Name,
     [property: Description("PERSON 自然人、FIRM 公司或機構、PRODUCT 金融商品")] PagePartyKind Kind);
 
-/// <summary>One model answer for one text (a whole page or one piece of it).</summary>
 public sealed record PageJudgeAnswer(PageCategory Category, bool Organised, IReadOnlyList<PageParty> Parties);
 
-/// <summary>The page judgment of a received page, from its text alone: displayed; for a legal-person subject its FIRM parties
-/// are candidates and its tier decides their condition (external-sources.md#a-firm-named-on-a-received-page); it decides nothing else.</summary>
+/// <summary>Displayed; it decides only the condition of a legal-person subject's FIRM parties (external-sources.md#a-firm-named-on-a-received-page).</summary>
 public sealed record PageJudgment(
     [property: Description("JUDGED 已判斷；UNANSWERED 模型回答缺值")] PageJudgmentStatus Status,
     [property: Description("網頁類別；UNANSWERED 時省略")] PageCategory? Category,
@@ -33,35 +30,24 @@ public sealed record PageJudgment(
     [property: Description("負面事件的當事人，每一個都寫在網頁內文中；最多 30 個")] IReadOnlyList<PageParty> Parties,
     [property: Description("判斷模型的名稱與提示詞雜湊")] string? Version);
 
-/// <summary>
-/// A model that judges a page's text (external-sources.md#page-judgment): the category, whether victims are organised, and
-/// the parties. It is given the page text only. A missing answer is never imputed.
-/// </summary>
+/// <summary>Given the page text only; a missing answer is never imputed.</summary>
 public interface IPageJudge
 {
-    /// <summary>The model and prompt the answers come from.</summary>
     string Version { get; }
 
-    /// <summary>One call, cut off after <paramref name="timeout"/> as well as the judge's own per-call timeout. Null when there
-    /// is no usable answer (a failed call, a timeout, a reply that cannot be read). The caller's <paramref name="ct"/>
-    /// cancels the call and throws <see cref="OperationCanceledException"/>.</summary>
+    /// <summary>Null when there is no usable answer; the caller's <paramref name="ct"/> throws <see cref="OperationCanceledException"/>.</summary>
     Task<PageJudgeAnswer?> JudgeAsync(string text, TimeSpan timeout, CancellationToken ct);
 }
 
-/// <summary>The page judgment's fixed rules: how a page is sent in pieces, how the pieces' answers combine, and the tier.</summary>
 public static class PageJudgments
 {
-    /// <summary>A text up to this length goes in one call; a longer one in pieces of <see cref="PieceLength"/> overlapping by <see cref="PieceOverlap"/>.</summary>
     public const int WholeTextLimit = 9000, PieceLength = 6000, PieceOverlap = 500;
 
-    /// <summary>The most parties a page keeps.</summary>
     public const int MaxParties = 30;
 
-    /// <summary>The longest judge version a judgment may carry (the model's name and the prompt's hash): the bank refuses a
-    /// longer one from the platform, and a host whose judge would give one does not start.</summary>
+    /// <summary>The bank refuses a longer one from the platform, and a host whose judge would give one does not start.</summary>
     public const int MaxVersionLength = 200;
 
-    /// <summary>The tier table.</summary>
     public static PageTier Tier(PageCategory category, bool organised) => category switch
     {
         PageCategory.Crime or PageCategory.Regulatory => PageTier.Key,
@@ -83,10 +69,7 @@ public static class PageJudgments
         _ => 7,
     };
 
-    /// <summary>The pieces a text is sent in: the whole text up to <see cref="WholeTextLimit"/>; else, from each piece's start,
-    /// the rest of the text when no more than <see cref="PieceLength"/> + <see cref="PieceOverlap"/> is left (a shorter tail is
-    /// not worth a call of its own), otherwise <see cref="PieceLength"/> characters with the next starting
-    /// <see cref="PieceLength"/> − <see cref="PieceOverlap"/> later. A last piece after the first is 1,001 to 6,500 characters.</summary>
+    /// <summary>A tail no longer than a piece plus the overlap joins the last piece: it is not worth a call of its own.</summary>
     public static IReadOnlyList<(int Start, int Length)> Pieces(int length)
     {
         if (length <= WholeTextLimit) return [(0, length)];
@@ -98,8 +81,7 @@ public static class PageJudgments
         }
     }
 
-    /// <summary>Judges a page's text (in its reading fold) by <paramref name="ask"/>, one question a piece, in order; the first
-    /// missing answer makes the page UNANSWERED and no further piece is asked. <paramref name="version"/> is the judge's.</summary>
+    /// <summary>The first missing answer makes the page UNANSWERED and no further piece is asked.</summary>
     public static async Task<PageJudgment> JudgeAsync(string text, Func<string, Task<PageJudgeAnswer?>> ask, string version)
     {
         text = TextFolding.ForReading(text);

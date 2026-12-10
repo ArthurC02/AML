@@ -1,44 +1,28 @@
 using System.Text;
 using Aml.Core.Normalization;
-using Aml.Core.PublicText;
 using Aml.Core.Shared;
 
 namespace Aml.Core.Identity;
 
 /// <summary>
-/// Native-script name conflict (identity-adjudication.md#native-script-name-conflict): the romanised names agree while the
-/// Chinese-character names differ, so the same romanisation may stand for another person. A signal on the NAME evidence,
-/// never a conclusion. Silent wherever the two native names are not comparable.
+/// docs/domain/identity-rules.md#native-script-name-conflict: a signal on the NAME evidence, never a conclusion; silent
+/// wherever the two native names are not comparable.
 /// </summary>
 public static class NativeNames
 {
-    /// <summary>
-    /// The first customer and Profile Han forms of equal length that differ, when all of these hold: the names agree by
-    /// romanisation (<paramref name="nameStatus"/> EXACT, or PARTIAL ROMANIZATION_VARIANT); both sides have a Han form; every
-    /// form holding a Han character on either side is complete (Han only, no mask, no unknown or private-use character, not
-    /// anonymised); no customer Han form may be the same as a Profile Han form (same length and every position possibly the
-    /// same character, <see cref="MayBeSameCharacter"/>, in either name order, spaces and middle dots ignored); no customer
-    /// and Profile form are one character apart (the shorter is the longer with one character left out); and at least one
-    /// pair has the same length. Otherwise null.
-    /// </summary>
     public static (string Customer, string Profile)? Find(IReadOnlyList<string> subject, IReadOnlyList<string> profile, ComparisonStatus nameStatus, string? nameDetail)
     {
         if (nameStatus != ComparisonStatus.Exact && nameDetail != Findings.RomanizationVariant) return null;
         var s = subject.Where(HasHan).ToList();
         var p = profile.Where(HasHan).ToList();
-        if (s.Count == 0 || p.Count == 0 || !s.All(StatedAges.IsCompleteNativeName) || !p.All(StatedAges.IsCompleteNativeName)) return null;
+        if (s.Count == 0 || p.Count == 0 || !s.All(NativeNameForms.IsCompleteNativeName) || !p.All(NativeNameForms.IsCompleteNativeName)) return null;
         if (s.Any(a => p.Any(b => MayBeSame(a, b) || OneApart(a, b)))) return null;
         return s.SelectMany(a => p.Where(b => Length(a) == Length(b)), (a, b) => ((string, string)?)(a, b)).FirstOrDefault();
     }
 
-    /// <summary>
-    /// Two characters may be the same name character: they fold equal under the name comparison's table, or are joined,
-    /// directly or through others, by the hand-curated list Data/possibly-same-characters.txt (one-to-many Simplified ↔
-    /// Traditional, Taiwan, Hong Kong, old-form and shinjitai variants). Wider than name equality, and used only to silence.
-    /// </summary>
+    /// <summary>Wider than name equality (Normalization/Data/possibly-same-characters.txt joins variants transitively), and used only to silence.</summary>
     public static bool MayBeSameCharacter(Rune a, Rune b) => Class(a) == Class(b);
 
-    // Equal length and every position possibly the same, in either name order: not a conflict (and not agreement).
     private static bool MayBeSame(string a, string b) =>
         NameComparison.NameKeys(a).Any(x => NameComparison.NameKeys(b).Any(y => x.EnumerateRunes().Select(Class).SequenceEqual(y.EnumerateRunes().Select(Class))));
 
@@ -70,7 +54,6 @@ public static class NativeNames
         return parent;
     }
 
-    /// <summary>The NAME evidence carries the conflict (its detail lists the code beside any relaxation finding).</summary>
     public static bool In(Evidence? name) => name?.Detail?.Split('；').Contains(ReasonCodes.NativeNameConflict) == true;
 
     private static bool HasHan(string name) => NameComparison.NameKey(name).EnumerateRunes().Any(IsHan);

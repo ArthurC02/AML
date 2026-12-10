@@ -39,7 +39,7 @@ public class NewsStatedCheckTests
     [InlineData("5年生")]
     [InlineData("٦٩年次")] // digits of another script
     [InlineData("民國69年5月20日")]
-    [InlineData("00年1月1日生")]   // ROC year 0 is no year (ruling 3)
+    [InlineData("00年1月1日生")]   // ROC year 0 is no year
     [InlineData("00年次")]
     [InlineData("民國0年1月1日生")]
     [InlineData("1980年5月00日生")]   // a 0 day or month in either era
@@ -262,7 +262,7 @@ public class NewsStatedCheckTests
     // So does a compatible age the short alias reads beside a far age next to the full name.
     [InlineData("陳大華|志明", "林志明（46歲）涉嫌詐欺。陳大華（30歲）遭通緝。", null, 1)]
     // A three-character name inside another person's four-character name (歐陽大華): not whole on the left, so its age is
-    // uncertain; it blocks (row 1) and never concludes (change 131 replaced the known limitation that concluded here).
+    // uncertain; it blocks (row 1) and never concludes.
     [InlineData("陽大華", "歐陽大華（30歲）涉嫌詐欺。", null, 1)]
     // An anonymised or masked form fits anyone of that surname: what it reads stays evidence, as a short alias's does.
     [InlineData("陳大華|林姓男子", "林姓男子（30歲）涉嫌詐欺。", null, 1)]

@@ -293,9 +293,9 @@ internal static class PopulationWorld
             notes = new("Profile: " + text, key, [new("Profile", text)]);
         IReadOnlyList<string> findings = (f.Dobs.Length > 1, f.Title is not null && f.Employer is null) switch
         {
-            (true, true) => [Findings.ProfileMultipleDob, TxtCaseReader.PlaceholderDash + ":職位.機構"],
+            (true, true) => [Findings.ProfileMultipleDob, ProfileExportReader.PlaceholderDash + ":職位.機構"],
             (true, false) => [Findings.ProfileMultipleDob],
-            (false, true) => [TxtCaseReader.PlaceholderDash + ":職位.機構"],
+            (false, true) => [ProfileExportReader.PlaceholderDash + ":職位.機構"],
             _ => []
         };
         return new(key,

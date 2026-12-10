@@ -1,0 +1,6546 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "Aml.Api | v1",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/codes": {
+      "get": {
+        "tags": [
+          "Reference data"
+        ],
+        "summary": "Every code the system emits: kind, Chinese name, meaning, the rule that emits it and its document section",
+        "description": "Filter with kind (IDENTITY_REASON, EVIDENCE_DETAIL, DATA_QUALITY, PROBLEM, …). A value with detail attached (SOFT_DIFFERENCE（…）, ENCODING_FALLBACK:<file>) is listed under its key. HIT and UNKNOWN serve several kinds and are listed once, under CONDITION_STATUS.",
+        "operationId": "listCodes",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/codes/{code}": {
+      "get": {
+        "tags": [
+          "Reference data"
+        ],
+        "summary": "One code; a value with detail attached is looked up by its key",
+        "description": "The meaning of a code found in a response: its kind, Chinese name, meaning, the rule that emits it and the document section that defines the rule in full.",
+        "operationId": "getCode",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeEntry"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/schemas": {
+      "get": {
+        "tags": [
+          "Reference data"
+        ],
+        "summary": "Names of the published JSON Schemas and the schema version",
+        "description": "The schema names of the stored records and views, and the current schemaVersion.",
+        "operationId": "listSchemas",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/schemas/{name}": {
+      "get": {
+        "tags": [
+          "Reference data"
+        ],
+        "summary": "JSON Schema of a stored record: field descriptions, and x-sensitivity (PERSONAL, IDENTIFIER) on personal data",
+        "description": "Validates or interprets a stored record or a view. x-sensitivity (personal data) is published only here, for the schemas GET /api/schemas names.",
+        "operationId": "getSchema",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/cases": {
+      "post": {
+        "tags": [
+          "Cases"
+        ],
+        "summary": "Create a Case from the export files and run the first analysis; 201 when created, 200 when it already existed",
+        "description": "Send multipart form fields subjectRef, triggerEventId and files (案件資訊*.txt, 名單資料_<id>.txt, the customer or related-party files and any 新聞資訊_<id>.txt or 新聞資訊<n>_<id>.txt, or the same pages as HTML), or JSON {subjectRef, triggerEventId, files: {name: text}} as one batch item. pageIds (a repeated form field, or a JSON array) names received pages (POST /api/pages) to screen the subject against as well: each person on a page whose name is EXACT against the subject's becomes a hit with profileKey WEB:<pageId>-<n> (retrieval mode SOURCE_PAGE); every person is listed in the revision's pages, candidate or not. The page version used is kept with the Case's input, so a re-analysis reads the same text. A page still PENDING is PAGE_NOT_READY (409); an unknown, REFUSED or FAILED page is PAGE_UNUSABLE (400). pageUrls (a repeated form field, or a JSON array, at most 500) gives the URLs of pages to screen the subject against without waiting for them: all are submitted in one call as POST /api/pages submits them, each page already READ is pinned in the first revision as a pageIds page is, and the Case is analysed at once; the pages still being read are pinned by the Case's PIN_CASE_PAGES job once they settle (or CasePages:MaxWaitMinutes has passed), as one new revision. A URL that breaks a rule, or more than 500, refuses the request with 400 INVALID_REQUEST, errors[] giving each URL's index and the rule, never the URL. The answer's pageUrls counts the pages pinned, still being read and not read; pageReading is the Case's job (status PENDING or RUNNING while pages are being read); each URL's outcome is the revision's result.requestedPages (page id, status, use). searchList=true (a form field, or a JSON boolean) also searches the list database for the subject: every Profile holding the subject's document, or with an alias whose name key or whole-name reading equals one of the subject's names, becomes a hit (retrieval mode INDEX_SEARCH), at most 100, the rest listed as not evaluated; the candidates found and each one's Profile text are kept with the Case's input (名單搜尋.json, 名單資料_<id>.txt; the bank's file of a candidate-table row wins; a Profile or news file for a Profile outside the table is INPUT_UNREADABLE, NOT_IN_CASE_TABLE), so a re-analysis screens the same candidates. A 名單資料_<id> file whose body declares another Profile_ID is INPUT_UNREADABLE, PROFILE_ID_MISMATCH. With searchList, a list still being imported answers 503 LIST_CHANGING with Retry-After; the same request can be sent again. With Platform:Url set, a public-data platform that cannot read the attached news or answer for a named page (unreachable, past its timeout, a server error) answers 503 PLATFORM_UNAVAILABLE and writes no revision; the same request can be sent again. The Case information and subject files stay required. One Case per alert (trigger event and subject): repeating the same triggerEventId and subjectRef returns the existing Case with 200; a Case whose first analysis failed has no revision yet and is still being created, so the request that writes its first revision answers 201 with Location. Returns the Case summary with links to its hits and its full revision. Example: GC-03 gives result REVIEW with one hit, DJ:90000031, identityDecision PROBABLE_MATCH.",
+        "operationId": "createCase",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "required": [
+                  "subjectRef",
+                  "triggerEventId",
+                  "files"
+                ],
+                "type": "object",
+                "properties": {
+                  "subjectRef": {
+                    "type": "string"
+                  },
+                  "triggerEventId": {
+                    "type": "string"
+                  },
+                  "files": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "binary"
+                    }
+                  },
+                  "pageIds": {
+                    "type": [
+                      "null",
+                      "array"
+                    ],
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "searchList": {
+                    "type": [
+                      "null",
+                      "boolean"
+                    ]
+                  },
+                  "pageUrls": {
+                    "type": [
+                      "null",
+                      "array"
+                    ],
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "application/json": {
+              "schema": {
+                "required": [
+                  "subjectRef",
+                  "triggerEventId",
+                  "files"
+                ],
+                "type": "object",
+                "properties": {
+                  "subjectRef": {
+                    "type": "string"
+                  },
+                  "triggerEventId": {
+                    "type": "string"
+                  },
+                  "files": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  },
+                  "pageIds": {
+                    "type": [
+                      "null",
+                      "array"
+                    ],
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "searchList": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "pageUrls": {
+                    "type": [
+                      "null",
+                      "array"
+                    ],
+                    "items": {
+                      "type": [
+                        "null",
+                        "string"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseSummary"
+                },
+                "example": {
+                  "caseId": "0199a3c2-5b7e-7c3d-9f10-2a4b6c8d0e03",
+                  "subjectRef": "CUST-REF-0003",
+                  "triggerEventId": "ALERT-0003",
+                  "status": "IN_REVIEW",
+                  "currentRevision": 1,
+                  "effectiveRevision": 1,
+                  "effectiveAt": "2026-11-04T00:00:00+00:00",
+                  "newerRevisionIncomplete": false,
+                  "result": "REVIEW",
+                  "conclusion": "案件結果 待審核（REVIEW，revision 1）：1 個 hit，待審核 1 個",
+                  "hits": [
+                    {
+                      "hitNumber": 1,
+                      "profileId": "90000031",
+                      "profileKey": "DJ:90000031",
+                      "profileName": "王大明",
+                      "pairResult": "REVIEW",
+                      "reviewPriority": "HIGH",
+                      "identityDecision": "PROBABLE_MATCH",
+                      "link": "/api/cases/0199a3c2-5b7e-7c3d-9f10-2a4b6c8d0e03/hits/1?revision=1&view=summary"
+                    }
+                  ],
+                  "revision": "/api/cases/0199a3c2-5b7e-7c3d-9f10-2a4b6c8d0e03/revisions/1",
+                  "revisions": "/api/cases/0199a3c2-5b7e-7c3d-9f10-2a4b6c8d0e03/revisions"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseSummary"
+                },
+                "example": {
+                  "caseId": "0199a3c2-5b7e-7c3d-9f10-2a4b6c8d0e03",
+                  "subjectRef": "CUST-REF-0003",
+                  "triggerEventId": "ALERT-0003",
+                  "status": "IN_REVIEW",
+                  "currentRevision": 1,
+                  "effectiveRevision": 1,
+                  "effectiveAt": "2026-11-04T00:00:00+00:00",
+                  "newerRevisionIncomplete": false,
+                  "result": "REVIEW",
+                  "conclusion": "案件結果 待審核（REVIEW，revision 1）：1 個 hit，待審核 1 個",
+                  "hits": [
+                    {
+                      "hitNumber": 1,
+                      "profileId": "90000031",
+                      "profileKey": "DJ:90000031",
+                      "profileName": "王大明",
+                      "pairResult": "REVIEW",
+                      "reviewPriority": "HIGH",
+                      "identityDecision": "PROBABLE_MATCH",
+                      "link": "/api/cases/0199a3c2-5b7e-7c3d-9f10-2a4b6c8d0e03/hits/1?revision=1&view=summary"
+                    }
+                  ],
+                  "revision": "/api/cases/0199a3c2-5b7e-7c3d-9f10-2a4b6c8d0e03/revisions/1",
+                  "revisions": "/api/cases/0199a3c2-5b7e-7c3d-9f10-2a4b6c8d0e03/revisions"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Cases"
+        ],
+        "summary": "Find Cases by subject and/or trigger event, oldest first, one page at a time",
+        "description": "Give subjectRef, triggerEventId or both. Returns one page of Cases and nextPageToken when more follow; pass it back as pageToken.",
+        "operationId": "findCases",
+        "parameters": [
+          {
+            "name": "subjectRef",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "triggerEventId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CasePage"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cases/{caseId}/analyses": {
+      "post": {
+        "tags": [
+          "Cases"
+        ],
+        "summary": "Run a new analysis revision with updated input files; returns the Case summary",
+        "description": "Send the full set of export files again, as multipart, as for POST /api/cases, when the bank files of an existing Case changed, with pageIds again for every received page the revision is to use: a page is read as it is stored now, so a page fetched again since the last revision is used only here. searchList=true searches the list database again as it is now, as for POST /api/cases; without it the revision has no list search; a list still being imported answers 503 LIST_CHANGING with Retry-After. With Platform:Url set, a public-data platform that cannot read the attached news answers 503 PLATFORM_UNAVAILABLE and writes no revision. A revision that is not complete does not replace the effective result.",
+        "operationId": "reanalyzeCase",
+        "parameters": [
+          {
+            "name": "caseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "required": [
+                  "files"
+                ],
+                "type": "object",
+                "properties": {
+                  "files": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "binary"
+                    }
+                  },
+                  "pageIds": {
+                    "type": [
+                      "null",
+                      "array"
+                    ],
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "searchList": {
+                    "type": [
+                      "null",
+                      "boolean"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "404": {
+            "description": "Not Found"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseSummary"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cases/{caseId}": {
+      "get": {
+        "tags": [
+          "Cases"
+        ],
+        "summary": "One Case: view=full (default) with the full record of its effective revision, view=summary with the result, a conclusion and one line per hit",
+        "description": "view=full returns the Case and the full record of its effective revision: result, explanation, lineage and data quality, with identifier values. Both views give pageReading, the Case's PIN_CASE_PAGES job, when it was given pageUrls still being read. view=summary holds no identifier values and, of personal data, only names; hits are ordered by review priority, at most 10 are listed and the rest counted in omitted. Example (view=summary): GC-03 gives result REVIEW with one hit, DJ:90000031, identityDecision PROBABLE_MATCH.",
+        "operationId": "getCase",
+        "parameters": [
+          {
+            "name": "caseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "view",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "Not Found"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/CaseDetail"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CaseSummary"
+                    }
+                  ]
+                },
+                "examples": {
+                  "summary": {
+                    "summary": "view=summary",
+                    "value": {
+                      "caseId": "0199a3c2-5b7e-7c3d-9f10-2a4b6c8d0e03",
+                      "subjectRef": "CUST-REF-0003",
+                      "triggerEventId": "ALERT-0003",
+                      "status": "IN_REVIEW",
+                      "currentRevision": 1,
+                      "effectiveRevision": 1,
+                      "effectiveAt": "2026-11-04T00:00:00+00:00",
+                      "newerRevisionIncomplete": false,
+                      "result": "REVIEW",
+                      "conclusion": "案件結果 待審核（REVIEW，revision 1）：1 個 hit，待審核 1 個",
+                      "hits": [
+                        {
+                          "hitNumber": 1,
+                          "profileId": "90000031",
+                          "profileKey": "DJ:90000031",
+                          "profileName": "王大明",
+                          "pairResult": "REVIEW",
+                          "reviewPriority": "HIGH",
+                          "identityDecision": "PROBABLE_MATCH",
+                          "link": "/api/cases/0199a3c2-5b7e-7c3d-9f10-2a4b6c8d0e03/hits/1?revision=1&view=summary"
+                        }
+                      ],
+                      "revision": "/api/cases/0199a3c2-5b7e-7c3d-9f10-2a4b6c8d0e03/revisions/1",
+                      "revisions": "/api/cases/0199a3c2-5b7e-7c3d-9f10-2a4b6c8d0e03/revisions"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cases/{caseId}/hits/{hit}": {
+      "get": {
+        "tags": [
+          "Cases"
+        ],
+        "summary": "One hit of the effective revision (or ?revision=): view=detail (default) with the full explanation, view=summary without compared values",
+        "description": "view=detail returns the hit explanation with the compared subject and Profile values. view=summary gives the decisive evidence, reason codes and wouldChangeIf without values. wouldChangeIf names the stage 3 row a comparable document or full DOB would move the identity decision to; it never states an external result. Codes are explained at /api/codes/{code}. Example (view=summary): GC-03 hit 1 has sourceConditions [OFFICIAL_WANTED_LIST], identityDecision PROBABLE_MATCH at stage 3 row 4 and pairResult REVIEW.",
+        "operationId": "getHit",
+        "parameters": [
+          {
+            "name": "caseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "hit",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "view",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "Not Found"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/HitExplanation"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HitSummary"
+                    }
+                  ]
+                },
+                "examples": {
+                  "summary": {
+                    "summary": "view=summary",
+                    "value": {
+                      "hitNumber": 1,
+                      "revision": 1,
+                      "profileId": "90000031",
+                      "profileKey": "DJ:90000031",
+                      "profileName": "王大明",
+                      "sourceConditions": [
+                        "OFFICIAL_WANTED_LIST"
+                      ],
+                      "identityDecision": "PROBABLE_MATCH",
+                      "stage3Row": 4,
+                      "pairResult": "REVIEW",
+                      "reviewPriority": "HIGH",
+                      "reasonCodes": [
+                        "CONSISTENT_AT_AVAILABLE_PRECISION",
+                        "NO_BILATERAL_DIRECT_IDENTIFIER"
+                      ],
+                      "decisiveEvidence": [
+                        {
+                          "group": "DATE_OF_BIRTH",
+                          "status": "PARTIAL",
+                          "strength": "LOW",
+                          "detail": "BIRTH_YEAR_MATCH_FULL_DATE_NOT_COMPARABLE"
+                        }
+                      ],
+                      "wouldChangeIf": [
+                        {
+                          "field": "DOCUMENT",
+                          "assumption": "AGREE",
+                          "decision": "MATCH",
+                          "reasonCode": "DIRECT_DOCUMENT_MATCH",
+                          "text": "若同類證件相符：身分判斷為證件直接相符 DIRECT_DOCUMENT_MATCH（MATCH）"
+                        },
+                        {
+                          "field": "DOCUMENT",
+                          "assumption": "CONFLICT",
+                          "stage3Row": 1,
+                          "decision": "REVIEW",
+                          "reasonCode": "DOCUMENT_IDENTITY_CONFLICT",
+                          "text": "若同類證件不符：身分判斷移至第三階段第 1 列 DOCUMENT_IDENTITY_CONFLICT"
+                        },
+                        {
+                          "field": "DATE_OF_BIRTH",
+                          "assumption": "CONFLICT",
+                          "decision": "NO_MATCH",
+                          "reasonCode": "FULL_DOB_CONFLICT",
+                          "text": "若完整出生日期相差逾 2 年：身分判斷為第一階段硬衝突 FULL_DOB_CONFLICT"
+                        }
+                      ],
+                      "detail": "/api/cases/0199a3c2-5b7e-7c3d-9f10-2a4b6c8d0e03/hits/1?view=detail&revision=1"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cases/{caseId}/candidates": {
+      "get": {
+        "tags": [
+          "Cases"
+        ],
+        "summary": "A Case's candidate Profiles: source=table (CONTROLLED_SET, its own candidate table, the default) or source=search (INDEX_SEARCH, the list search kept with its latest input; empty when it asked for none)",
+        "description": "The Profiles a Case was screened against. truncated marks a list cut by top.",
+        "operationId": "listCaseCandidates",
+        "parameters": [
+          {
+            "name": "caseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "top",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RetrievedCandidate"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/cases/{caseId}/revisions": {
+      "get": {
+        "tags": [
+          "Cases"
+        ],
+        "summary": "Every analysis revision: time, result, whether it is effective and how many changes it made",
+        "description": "The analysis history of a Case and which revision is effective.",
+        "operationId": "listRevisions",
+        "parameters": [
+          {
+            "name": "caseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "Not Found"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RevisionLine"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cases/{caseId}/revisions/{revision}": {
+      "get": {
+        "tags": [
+          "Cases"
+        ],
+        "summary": "The full record of one revision: result, explanation, lineage and data quality",
+        "description": "The audit record: nothing is left out, so it holds identifier values. Lineage gives the input file hashes, the Profile versions and the rule versions. Field meanings are in /api/schemas/revision, codes at /api/codes/{code}.",
+        "operationId": "getRevision",
+        "parameters": [
+          {
+            "name": "caseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "Not Found"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalysisRecord"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cases/{caseId}/workbook": {
+      "get": {
+        "tags": [
+          "Cases"
+        ],
+        "summary": "One revision (the effective one, or ?revision=) as an Excel workbook of twelve sheets: 說明, 命中, 比對, 證據, 證據分數, 來源, 新聞人物, 新聞事件, 模型人物, 模型事件, 變更 and 代碼",
+        "description": "Each sheet is one table with a frozen, filterable header; the hit number joins them. The workbook restates the stored revision and adds nothing. view=summary (default) holds no identifier values, compared values or source titles and, of personal data, only the Profile's main name; view=full adds them, as GET /api/cases/{caseId}/revisions/{revision}. Text is never a formula. The response is not cached (Cache-Control: no-store). Workbooks are built a few at a time (Api:WorkbookConcurrency, default 16, with Api:WorkbookQueue, default 64, waiting); past that the answer is 429 with Retry-After.",
+        "operationId": "getCaseWorkbook",
+        "parameters": [
+          {
+            "name": "caseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "view",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "404": {
+            "description": "Not Found"
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/batches": {
+      "post": {
+        "tags": [
+          "Batches"
+        ],
+        "summary": "Queue many Cases for analysis",
+        "description": "Each item has subjectRef, triggerEventId and files (file name → text content) and optional pageIds, pageUrls and searchList, the same inputs as POST /api/cases; the list search runs at submission, every item's pageUrls are submitted at submission in one call (a URL that breaks a rule, or more than 500 for one item, refuses the whole batch with 400 INVALID_REQUEST, errors[] naming the item, the URL's index and the rule), each page already READ pinned into the item and those still being read pinned later by the Case's PIN_CASE_PAGES job, and each named page is taken as stored at submission (PAGE_NOT_READY 409 while one is PENDING, PAGE_UNUSABLE 400 for an unknown, REFUSED or FAILED one, and with Platform:Url set 503 PLATFORM_UNAVAILABLE when the public-data platform cannot answer for them, each for the whole batch). A searchList item carrying a 名單資料_<id> or 新聞資訊_<id> file whose id is no row of its candidate table refuses the whole batch with 400 INPUT_UNREADABLE (NOT_IN_CASE_TABLE); a list still being imported answers 503 LIST_CHANGING with Retry-After. Items already queued under the same triggerEventId and subjectRef are listed as duplicates and not queued again. Returns 202 with batchId; progress is at GET /api/batches/{batchId}.",
+        "operationId": "submitBatch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/BatchItemRequest"
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchSubmitted"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/batches/{batchId}": {
+      "get": {
+        "tags": [
+          "Batches"
+        ],
+        "summary": "Batch progress: counts per status and one page of items with their Case, revision, attempts and error code",
+        "description": "The progress of a submitted batch. view=summary (default) lists the items not yet succeeded; view=full lists every item; status= lists one status. Items come oldest first, pageSize (default 20, at most 100) at a time, with nextPageToken when more follow.",
+        "operationId": "getBatchStatus",
+        "parameters": [
+          {
+            "name": "batchId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "view",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "pageToken",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchStatus"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/batches/{batchId}/rerun": {
+      "post": {
+        "tags": [
+          "Batches"
+        ],
+        "summary": "Operator re-run: dead-lettered items of the batch go back to the queue with a fresh retry budget",
+        "description": "For transient failures (TIMEOUT, LEASE_EXPIRED, RELEASE_LIMIT, EXCEPTION:<type>) after their cause is fixed. Every dead-lettered item is requeued; INVALID_INPUT and INVALID_PAYLOAD fail the same way again, so fixed files for INVALID_INPUT go to POST /api/cases. Returns how many items were requeued.",
+        "operationId": "rerunBatch",
+        "parameters": [
+          {
+            "name": "batchId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RerunResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/profiles/import": {
+      "post": {
+        "tags": [
+          "Profiles"
+        ],
+        "summary": "Capture Profiles into the list database",
+        "description": "Upload 名單資料_<id>.txt (or .html). An unchanged file keeps its version; a changed one becomes a new version and the old one is kept. No existing Case changes. A file whose name and Profile_ID differ, or one Profile in two formats, is rejected. A Case's own files are sent with POST /api/cases.",
+        "operationId": "importProfiles",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "required": [
+                  "files"
+                ],
+                "type": "object",
+                "properties": {
+                  "files": {
+                    "$ref": "#/components/schemas/IFormFileCollection"
+                  }
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportReport"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/profiles/search": {
+      "get": {
+        "tags": [
+          "Profiles"
+        ],
+        "summary": "Search the list database by name (INDEX_SEARCH)",
+        "description": "Counted by Profile, not alias row; exact alias matches come first, then whole-name reading matches, and neither is cut. The score ranks candidates only; it is never an identity probability. A list still being imported answers 503 LIST_CHANGING with Retry-After.",
+        "operationId": "searchProfiles",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "top",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RetrievedCandidate"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/profiles/merges": {
+      "get": {
+        "tags": [
+          "Profiles"
+        ],
+        "summary": "Profiles that describe the same person: shared document key or recorded source link, never name similarity",
+        "description": "Groups list each accepted merge as an edge with its basis; a would-be group with a DOB or gender conflict, or over ten Profiles, merges nothing and its links are listed under rejected. Merges never come from name similarity.",
+        "operationId": "listProfileMerges",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/profiles/{profileId}": {
+      "get": {
+        "tags": [
+          "Profiles"
+        ],
+        "summary": "One captured Profile (DIRECT_REFERENCE): view=full (default) as read, view=summary without identifier values; the latest version, or ?version=; the ID may carry the DJ: prefix",
+        "description": "view=full returns the Profile as read, with dates of birth, documents, addresses and sources. view=summary gives who a Profile is and why it is listed: names, gender, citizenship, categories, roles and the official-list entry. Both carry the version, latest version and content hash.",
+        "operationId": "getProfile",
+        "parameters": [
+          {
+            "name": "profileId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          {
+            "name": "view",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ProfileView"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ProfileSummary"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/profiles/{profileId}/versions": {
+      "get": {
+        "tags": [
+          "Profiles"
+        ],
+        "summary": "Every captured version of one Profile, with its content hash",
+        "description": "When a Profile changed; the content of a version is at GET /api/profiles/{profileId}?version=.",
+        "operationId": "listProfileVersions",
+        "parameters": [
+          {
+            "name": "profileId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProfileVersionResponse"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/pages": {
+      "post": {
+        "tags": [
+          "Sources"
+        ],
+        "summary": "Receive the URLs of one request: each page's receipt, as stored when it is reused, else a FETCH_PAGE job queued",
+        "description": "Takes 1 to 500 URLs; no urls, an empty list or more is INVALID_REQUEST. Each URL is canonicalised (lower-case host, no default port, no fragment, no utm_* parameter); pageId is its whole SHA-256 as 64 lower-case hex digits. The answer is 200 {pages}, one entry per URL in the request's order, the same URL twice one page answered at both places: {receipt} with the page's pageId, url, status, requestedAt, problem and fetchedAt (never its text or persons: GET /api/pages/{pageId} answers the page), or {rule} for a URL that is not absolute http(s), holds a user name or password, uses another port or is over 2,048 characters (the rule, never the URL; nothing queued for it). A kept page READ is answered as stored whatever its age, and any other outcome (REFUSED, FAILED) fetched within a day; otherwise the page is PENDING, its FETCH_PAGE job queued now or already today (a URL is fetched at most once a day). The job fetches through the URL guard (every request and redirect hop must resolve to public addresses only, port 80 or 443, no credentials), follows robots.txt and reads the main text; the job payload holds the page id and URL only. Asking again with the same URLs, or GET /api/pages/{pageId}, shows when pending pages settled. With Platform:Url set the public-data platform fetches, reads and keeps the pages (their jobs run there; all URLs of the request in one call), and a platform that cannot be reached or does not answer in time is 503 PLATFORM_UNAVAILABLE.",
+        "operationId": "fetchPages",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PageRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagesReceived"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pages/{pageId}": {
+      "get": {
+        "tags": [
+          "Sources"
+        ],
+        "summary": "A received page: status (PENDING, READ, REFUSED or FAILED with its problem) and, once READ, the persons it names",
+        "description": "Each person is read by the rules of the news digest, and by the news models and stage models when configured: profileKey (WEB:<pageId>-<n>), name and the forms written, roles, party, every mention's offset in the text, and the legal stage with its basis (and each stage reader when models vote). view=summary (default) leaves out the text, the identifiers written next to a name, the stated age, birth dates and gender, the events and the readers' quotes; view=full adds them, each identifier and event with its offset. A page decides nothing: it is not matched against anyone here. A problem is a PAGE_PROBLEM code in /api/codes, or, for a FAILED page whose FETCH_PAGE job was dead-lettered, that job's JOB_ERROR code (TIMEOUT, EXCEPTION:<type>, LEASE_EXPIRED, RELEASE_LIMIT, INVALID_PAYLOAD, JOB_NOT_ON_THIS_HOST). With Platform:Url set the page is asked of the public-data platform: jobId and batchId are null, and a platform that cannot be reached or does not answer in time is 503 PLATFORM_UNAVAILABLE.",
+        "operationId": "getPage",
+        "parameters": [
+          {
+            "name": "pageId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "view",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageRecord"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/cases/{caseId}/searches": {
+      "post": {
+        "tags": [
+          "Sources"
+        ],
+        "summary": "Search the web for the Case's subject: queue a SEARCH_WEB job that searches, reads the pages found and re-analyses the Case",
+        "description": "202 with Location /api/cases/{caseId}/searches/{searchId} and the run QUEUED with its SEARCH_WEB job (jobId, batchId; GET /api/batches/{batchId}); each call is a new run with its own random searchId. The job builds the queries from the subject's names alone (cleaned of quotes, invisible and control characters; as written, the Traditional form, at most two romanised names; each quoted, with one fixed keyword list; at most Search:MaxQueries; a form holding a search operator, fewer than two letters or over 100 characters is recorded FORM_REFUSED, one holding four or more digits in total TOO_MANY_DIGITS, neither sent), sends each to the provider (Search:Provider: gemini, Gemini with Google Search grounding; the answer's cited web sources are the results, each Google redirect link resolved to its real URL; with Platform:Url set, each query string and the count alone go to the public-data platform's searchWeb, which asks its own provider, and the run's provider is recorded as platform), reads the first 10 results of each query and keeps those whose canonical URL's host is on Search:AllowedHosts, once per canonical URL, fetches or reuses each kept page as a received page, and waits for the pages at most Search:MaxWaitMinutes (default 60) after the search. It then re-analyses the Case as a new revision (retrieval mode SOURCE_SEARCH) with the pages read whose final URL after redirects is still on the allowlist and not judged NOT_NEGATIVE. The job payload holds the search id only. An unknown Case, or one without an analysis, is 404. A host with no search provider (Search:Provider unset and no Platform:Url) answers 501 SEARCH_NOT_CONFIGURED. With Platform:Url set, a platform that cannot answer a query (unreachable, past Platform:TimeoutSeconds, a 5xx, its provider unavailable, or no provider on the platform: 501) fails the attempt as PLATFORM_UNAVAILABLE, retried under Batch:MaxAttempts; a refusal (its provider refused the query) dead-letters the job at once.",
+        "operationId": "searchWeb",
+        "parameters": [
+          {
+            "name": "caseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchRun"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/cases/{caseId}/searches/{searchId}": {
+      "get": {
+        "tags": [
+          "Sources"
+        ],
+        "summary": "One search run: its queries, each result with its allowlist outcome, page status, page judgment tier and use",
+        "description": "status QUEUED (the job not yet run), WAITING (searched, the pages found being read), COMPLETED (with revision when this run itself wrote one) or FAILED (its SEARCH_WEB job dead-lettered; problem is the job's JOB_ERROR code; a rerun of the batch puts it back to WAITING or QUEUED). queries[] holds each query's text (the subject's name form: personal data, kept with the Case and never logged) and outcome: SENT; FORM_REFUSED (a search operator, fewer than two letters, or over 100 characters); TOO_MANY_DIGITS (four or more digits in total); neither of the last two is sent; and for a sent query the provider's searchSuggestions, the HTML block it requires to be shown with the results (null when it gave none). results[] holds each result's query number, rank, URL (the real URL after the provider's redirect link, at most 2,048 characters; null when none was given or resolved) and title (at most 300; never evidence), outcome (KEPT, NOT_ALLOWED, DUPLICATE_URL, URL_REFUSED with the rule, LINK_UNRESOLVED with the page problem that stopped the redirect link's resolution), and for a KEPT result its pageId (GET /api/pages/{pageId} while the run waits; once the run has completed the page is released and the id names no stored page unless a received URL keeps it: the copy is the snapshot pinned with the Case, and naming the id in pageIds is PAGE_UNUSABLE), page status, judgment status and tier when judged, and use once settled: PINNED; JUDGED_NOT_NEGATIVE; PAGE_NOT_READ (REFUSED or FAILED); PAGE_OFF_ALLOWLIST (its final URL after redirects is on a host not allowed); PAGE_NOT_SETTLED (still PENDING when the wait, Search:MaxWaitMinutes, ended). The snippet is not kept. A searchId unknown or of another Case is 404.",
+        "operationId": "getSearch",
+        "parameters": [
+          {
+            "name": "caseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "searchId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchRun"
+                },
+                "example": {
+                  "searchId": "5b0f6a4e-2c1d-4e8f-9a7b-3c6d8e0f1a22",
+                  "caseId": "0199a3c2-5b7e-7c3d-9f10-2a4b6c8d0e03",
+                  "status": "COMPLETED",
+                  "jobId": "0199a3c2-6a10-7d2e-8b4f-1c3e5a7b9d01",
+                  "batchId": "0199a3c2-6a10-7d2e-8b4f-1c3e5a7b9d02",
+                  "requestedAt": "2026-11-04T00:00:00+00:00",
+                  "provider": "gemini",
+                  "searchedAt": "2026-11-04T00:00:01+00:00",
+                  "completedAt": "2026-11-04T00:00:20+00:00",
+                  "revision": 2,
+                  "queries": [
+                    {
+                      "text": "\"王大明\" (詐欺 OR 洗錢 OR 貪污 OR 賄賂 OR 背信)",
+                      "keywordList": "OFFENCES",
+                      "outcome": "SENT",
+                      "searchSuggestions": "<div class=\"example-suggestions\">…</div>"
+                    },
+                    {
+                      "text": "\"王大明\" (起訴 OR 判決 OR 通緝 OR 羈押 OR 地檢署)",
+                      "keywordList": "PROCEDURE",
+                      "outcome": "SENT"
+                    }
+                  ],
+                  "results": [
+                    {
+                      "query": 1,
+                      "rank": 1,
+                      "url": "https://news.example.test/a/7",
+                      "title": "詐欺案起訴",
+                      "outcome": "KEPT",
+                      "pageId": "4c2a8b1f6e3d9a0c7b5e2f8d1a6c3e9b0d7f4a2c8e5b1d9f6a3c0e7b4d2f8a1c",
+                      "pageStatus": "READ",
+                      "judgmentStatus": "JUDGED",
+                      "tier": "KEY",
+                      "use": "PINNED"
+                    },
+                    {
+                      "query": 1,
+                      "rank": 2,
+                      "url": "https://forum.example.org/t/1",
+                      "title": "討論串",
+                      "outcome": "NOT_ALLOWED"
+                    },
+                    {
+                      "query": 1,
+                      "rank": 3,
+                      "title": "example.net",
+                      "outcome": "LINK_UNRESOLVED",
+                      "rule": "TOO_MANY_REDIRECTS"
+                    },
+                    {
+                      "query": 2,
+                      "rank": 1,
+                      "url": "https://news.example.test/a/7?utm_source=feed",
+                      "title": "詐欺案起訴",
+                      "outcome": "DUPLICATE_URL"
+                    },
+                    {
+                      "query": 2,
+                      "rank": 2,
+                      "url": "https://news.example.test:8443/a/9",
+                      "title": "其他",
+                      "outcome": "URL_REFUSED",
+                      "rule": "a port other than 80 or 443"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AmlRelevance": {
+        "enum": [
+          "UNCERTAIN",
+          "RELATED",
+          "UNRELATED",
+          null
+        ]
+      },
+      "AnalysisLineage": {
+        "required": [
+          "inputFiles",
+          "profiles",
+          "sourcePolicyVersion",
+          "codeCatalogVersion",
+          "schemaVersion",
+          "appVersion",
+          "asOf"
+        ],
+        "type": "object",
+        "properties": {
+          "inputFiles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InputFile"
+            },
+            "description": "輸入檔與其雜湊"
+          },
+          "profiles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProfileUse"
+            },
+            "description": "分析用到的每一筆名單與其來源版本"
+          },
+          "sourcePolicyVersion": {
+            "type": "string",
+            "description": "名單條件規則版本"
+          },
+          "codeCatalogVersion": {
+            "type": "string",
+            "description": "代碼字典版本"
+          },
+          "schemaVersion": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "儲存格式（JSON Schema）版本",
+            "format": "int32"
+          },
+          "appVersion": {
+            "type": "string",
+            "description": "應用程式版本（組件 informational version）"
+          },
+          "asOf": {
+            "type": "string",
+            "description": "分析基準日（銀行時區 Analysis:TimeZone 的當地日期，預設 Asia/Taipei）：PEP 職務是否都已結束、日期是否晚於分析日以此日判斷",
+            "format": "date"
+          },
+          "newsModelVersion": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "讀了附加新聞的新聞模型版本；未設定模型或沒有命中附有新聞時為 null"
+          },
+          "pages": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PageUse"
+            },
+            "description": "分析所用的收到網頁與其內文版本；網頁固定在案件輸入檔中，重新分析讀同一版本；沒有網頁時省略"
+          },
+          "nameFrequency": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/NameFrequencyUse"
+            },
+            "description": "姓名與出生日期直接相符所用的各國姓名統計與當時生效的設定值；此欄位加入前的 revision 為 null"
+          },
+          "matchWeightParameters": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "比對權重（Fellegi-Sunter）參數集版本（Identity:FellegiSunterParameters）；此欄位加入前的 revision 為 null"
+          },
+          "scorePolicyVersion": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "說明中證據分數所用的評分規則版本（提案，未核准；只說明證據，不判定）；此欄位加入前的 revision 為 null"
+          }
+        }
+      },
+      "AnalysisQuality": {
+        "required": [
+          "hits",
+          "comparisonCells",
+          "missingCells",
+          "uncertainCells",
+          "conflictCells",
+          "notEvaluatedProfiles",
+          "findingCounts"
+        ],
+        "type": "object",
+        "properties": {
+          "hits": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "hit 數",
+            "format": "int32"
+          },
+          "comparisonCells": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "比對格數（每個 hit 9 格）",
+            "format": "int32"
+          },
+          "missingCells": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "一方缺值的格數",
+            "format": "int32"
+          },
+          "uncertainCells": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "UNCERTAIN 的格數",
+            "format": "int32"
+          },
+          "conflictCells": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "CONFLICT 的格數",
+            "format": "int32"
+          },
+          "missingRate": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "description": "缺值率；沒有比對格時為 null",
+            "format": "double"
+          },
+          "uncertainRate": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "description": "不確定率；沒有比對格時為 null",
+            "format": "double"
+          },
+          "conflictRate": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "description": "衝突率；沒有比對格時為 null",
+            "format": "double"
+          },
+          "notEvaluatedProfiles": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "無法評估的名單數",
+            "format": "int32"
+          },
+          "findingCounts": {
+            "type": "object",
+            "additionalProperties": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            },
+            "description": "資料品質 finding 依代碼計數（每個 hit 計一次）"
+          }
+        }
+      },
+      "AnalysisRecord": {
+        "required": [
+          "caseId",
+          "revision",
+          "caseResult",
+          "result",
+          "createdAt"
+        ],
+        "type": "object",
+        "properties": {
+          "caseId": {
+            "type": "string",
+            "description": "案件編號"
+          },
+          "revision": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "revision 編號",
+            "format": "int32"
+          },
+          "caseResult": {
+            "description": "案件層級結果",
+            "$ref": "#/components/schemas/ScreeningAssessment"
+          },
+          "result": {
+            "description": "分析結果",
+            "$ref": "#/components/schemas/CaseAnalysis"
+          },
+          "explanation": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "解釋",
+                "$ref": "#/components/schemas/CaseExplanation"
+              }
+            ]
+          },
+          "lineage": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "沿革：輸入檔、名單版本與規則版本",
+                "$ref": "#/components/schemas/AnalysisLineage"
+              }
+            ]
+          },
+          "quality": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "資料品質指標",
+                "$ref": "#/components/schemas/AnalysisQuality"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "分析時間",
+            "format": "date-time"
+          }
+        }
+      },
+      "Assumption": {
+        "enum": [
+          "AGREE",
+          "CONFLICT"
+        ]
+      },
+      "BatchItemRequest": {
+        "required": [
+          "subjectRef",
+          "triggerEventId",
+          "files"
+        ],
+        "type": "object",
+        "properties": {
+          "subjectRef": {
+            "type": "string"
+          },
+          "triggerEventId": {
+            "type": "string"
+          },
+          "files": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "pageIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "searchList": {
+            "type": "boolean",
+            "default": false
+          },
+          "pageUrls": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": [
+                "null",
+                "string"
+              ]
+            }
+          }
+        }
+      },
+      "BatchStatus": {
+        "required": [
+          "batchId",
+          "pending",
+          "running",
+          "succeeded",
+          "deadLetter",
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "batchId": {
+            "type": "string"
+          },
+          "pending": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "running": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "succeeded": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "deadLetter": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JobItem"
+            }
+          },
+          "nextPageToken": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "BatchSubmitted": {
+        "required": [
+          "batchId",
+          "queued",
+          "duplicates"
+        ],
+        "type": "object",
+        "properties": {
+          "batchId": {
+            "type": "string"
+          },
+          "queued": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "duplicates": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "CaseAnalysis": {
+        "required": [
+          "hits",
+          "notEvaluatedProfiles",
+          "importedDecisions"
+        ],
+        "type": "object",
+        "properties": {
+          "hits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HitResult"
+            },
+            "description": "每筆名單一個 hit"
+          },
+          "notEvaluatedProfiles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "缺名單資料，或名單搜尋超過 100 筆上限，而無法評估的名單鍵；有任何一筆時 revision 不完整"
+          },
+          "importedDecisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportedDecision"
+            },
+            "description": "自輸入檔讀入的舊決定"
+          },
+          "pages": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PageScreening"
+            },
+            "description": "分析所用的收到網頁：每頁每個人與受檢對象姓名的比對，候選人與非候選人都列出；沒有網頁時省略"
+          },
+          "retrieved": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RetrievedProfile"
+            },
+            "description": "名單搜尋（searchList）找到的候選名單與途徑；案件未要求搜尋時省略"
+          },
+          "requestedPages": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/RequestedPage"
+            },
+            "description": "案件收到的網址（pageUrls）：每頁的編號、狀態與用途，依收到的順序；案件未給網址時省略"
+          },
+          "schemaVersion": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "儲存格式版本",
+            "format": "int32"
+          }
+        }
+      },
+      "CaseDetail": {
+        "required": [
+          "case",
+          "revisions"
+        ],
+        "type": "object",
+        "properties": {
+          "case": {
+            "description": "案件",
+            "$ref": "#/components/schemas/CaseRecord"
+          },
+          "effective": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "生效 revision 的完整紀錄；尚無生效 revision 時為 null",
+                "$ref": "#/components/schemas/AnalysisRecord"
+              }
+            ]
+          },
+          "revisions": {
+            "type": "string",
+            "description": "revision 清單的連結"
+          },
+          "pageReading": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "讀取案件網址（pageUrls）的工作；案件沒有此工作時省略",
+                "$ref": "#/components/schemas/PageReadingJob"
+              }
+            ]
+          }
+        }
+      },
+      "CaseExplanation": {
+        "required": [
+          "caseResult",
+          "hits",
+          "notEvaluatedProfiles",
+          "importedDecisions"
+        ],
+        "type": "object",
+        "properties": {
+          "caseResult": {
+            "description": "案件層級結果",
+            "$ref": "#/components/schemas/ScreeningAssessment"
+          },
+          "hits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HitExplanation"
+            },
+            "description": "每組受檢對象與名單的解釋"
+          },
+          "notEvaluatedProfiles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "缺名單資料，或名單搜尋超過 100 筆上限，而無法評估的名單鍵"
+          },
+          "importedDecisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportedDecision"
+            },
+            "description": "自輸入檔讀入的舊決定，從不成為系統判斷"
+          },
+          "changesFromPreviousRevision": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PairChange"
+            },
+            "description": "與前一個生效 revision 的差異；第一次分析為 null"
+          },
+          "schemaVersion": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "儲存格式版本",
+            "format": "int32"
+          }
+        }
+      },
+      "CasePage": {
+        "required": [
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CaseRecord"
+            },
+            "description": "Case，依建立時間再依案件編號"
+          },
+          "nextPageToken": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "下一頁的 pageToken；最後一頁為 null"
+          }
+        }
+      },
+      "CaseRecord": {
+        "required": [
+          "caseId",
+          "subjectRef",
+          "triggerEventId",
+          "status",
+          "currentRevision",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "caseId": {
+            "type": "string",
+            "description": "案件編號"
+          },
+          "subjectRef": {
+            "type": "string",
+            "description": "受檢對象參考碼：呼叫端的不透明參考，不得為客戶編號或證件號碼"
+          },
+          "triggerEventId": {
+            "type": "string",
+            "description": "觸發事件編號"
+          },
+          "status": {
+            "description": "案件狀態",
+            "$ref": "#/components/schemas/CaseStatus"
+          },
+          "currentRevision": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "最新 revision",
+            "format": "int32"
+          },
+          "effectiveRevision": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "description": "生效 revision；尚無完整分析時為 null",
+            "format": "int32"
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "建立時間",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "description": "更新時間",
+            "format": "date-time"
+          }
+        }
+      },
+      "CaseStatus": {
+        "enum": [
+          "OPEN",
+          "IN_REVIEW",
+          "CLOSED"
+        ]
+      },
+      "CaseSummary": {
+        "required": [
+          "caseId",
+          "subjectRef",
+          "triggerEventId",
+          "status",
+          "currentRevision",
+          "newerRevisionIncomplete",
+          "conclusion",
+          "revisions"
+        ],
+        "type": "object",
+        "properties": {
+          "caseId": {
+            "type": "string",
+            "description": "案件編號"
+          },
+          "subjectRef": {
+            "type": "string",
+            "description": "受檢對象參考碼：呼叫端的不透明參考，不得為客戶編號或證件號碼"
+          },
+          "triggerEventId": {
+            "type": "string",
+            "description": "觸發事件編號"
+          },
+          "status": {
+            "description": "案件狀態",
+            "$ref": "#/components/schemas/CaseStatus"
+          },
+          "currentRevision": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "最新 revision",
+            "format": "int32"
+          },
+          "effectiveRevision": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "description": "生效 revision；尚無完整分析時為 null",
+            "format": "int32"
+          },
+          "effectiveAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "生效 revision 的分析時間",
+            "format": "date-time"
+          },
+          "newerRevisionIncomplete": {
+            "type": "boolean",
+            "description": "有比生效 revision 更新但未完成的 revision"
+          },
+          "result": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "案件層級結果；尚無生效 revision 時為 null",
+                "$ref": "#/components/schemas/ScreeningAssessment"
+              }
+            ]
+          },
+          "conclusion": {
+            "type": "string",
+            "description": "結論句"
+          },
+          "hits": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/HitLine"
+            },
+            "description": "各 hit 一行，依優先序再依編號，最多 10 筆"
+          },
+          "omitted": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "description": "未列出的 hit 數",
+            "format": "int32"
+          },
+          "notEvaluatedProfiles": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "缺名單資料，或名單搜尋超過 100 筆上限，而無法評估的名單鍵"
+          },
+          "revision": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "完整紀錄：生效 revision，沒有時為最新 revision"
+          },
+          "revisions": {
+            "type": "string",
+            "description": "revision 清單的連結"
+          },
+          "pageUrls": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "建立案件時收到的網址（pageUrls）：已固定、仍在讀取與未讀入的網頁數；只在建立案件的回應中",
+                "$ref": "#/components/schemas/PageUrlCounts"
+              }
+            ]
+          },
+          "pageReading": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "讀取案件網址的工作；案件沒有此工作時省略",
+                "$ref": "#/components/schemas/PageReadingJob"
+              }
+            ]
+          }
+        }
+      },
+      "CodeEntry": {
+        "required": [
+          "code",
+          "kind",
+          "name",
+          "description",
+          "rule",
+          "doc"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "rule": {
+            "type": "string"
+          },
+          "doc": {
+            "type": "string"
+          }
+        }
+      },
+      "CodeList": {
+        "required": [
+          "version",
+          "codes"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "codes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CodeEntry"
+            }
+          }
+        }
+      },
+      "ComparisonRow": {
+        "required": [
+          "field",
+          "status"
+        ],
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string",
+            "description": "比對項目（固定順序：中文姓名、英文姓名、國籍／所在地國家、年齡（出生日期）、性別、證件號碼／統編、地址、職業／任職機構、其他可識別身分資訊）"
+          },
+          "subjectValue": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "受檢對象的值；證件與參考號碼已遮罩"
+          },
+          "profileValue": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "名單的值；證件已遮罩"
+          },
+          "status": {
+            "description": "比對狀態，見 /api/codes",
+            "$ref": "#/components/schemas/ComparisonStatus"
+          },
+          "difference": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "差異代碼，多個以「；」連接，見 /api/codes"
+          },
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "給複核人員的說明文字，例如報導年齡的推算"
+          }
+        }
+      },
+      "ComparisonStatus": {
+        "enum": [
+          "EXACT",
+          "PARTIAL",
+          "CONFLICT",
+          "UNCERTAIN",
+          "SUBJECT_MISSING",
+          "PROFILE_MISSING"
+        ]
+      },
+      "ConditionBasis": {
+        "enum": [
+          "FLAG",
+          "CATEGORY_MAPPING",
+          "UNMAPPED",
+          "PAGE_READING",
+          "PAGE_JUDGMENT"
+        ]
+      },
+      "ConditionScore": {
+        "required": [
+          "type",
+          "items",
+          "applied",
+          "total"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "description": "名單類型",
+            "$ref": "#/components/schemas/ListType"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScoreItem"
+            },
+            "description": "此條件的分數項目"
+          },
+          "applied": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "適用的規則註記，以代碼列出"
+          },
+          "total": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "各項分數的總和",
+            "format": "double"
+          }
+        }
+      },
+      "ConditionStatus": {
+        "enum": [
+          "HIT",
+          "NOT_HIT",
+          "UNKNOWN"
+        ]
+      },
+      "DatePrecision": {
+        "enum": [
+          "YEAR",
+          "MONTH",
+          "DAY"
+        ]
+      },
+      "Direction": {
+        "enum": [
+          "PREREQUISITE",
+          "SUPPORT",
+          "CONFLICT",
+          "NEUTRAL"
+        ]
+      },
+      "DispositionRecommendation": {
+        "required": [
+          "reasonCodes",
+          "pendingChecks"
+        ],
+        "type": "object",
+        "properties": {
+          "recommendation": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "建議：ON_LIST 或 NOT_ON_LIST；無法判定時為 null",
+                "$ref": "#/components/schemas/Recommendation"
+              }
+            ]
+          },
+          "reasonCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "第 22 條理由碼"
+          },
+          "pendingChecks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "尚未執行的查核事項"
+          },
+          "advisory": {
+            "type": "boolean",
+            "description": "永遠為 true：建議僅供參考"
+          }
+        }
+      },
+      "Document": {
+        "required": [
+          "number"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "證件類型，例如 TW_NATIONAL_ID、PASSPORT"
+          },
+          "number": {
+            "type": "string",
+            "description": "證件號碼"
+          },
+          "issuingCountry": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "發證國（ISO 3166-1 alpha-2）"
+          },
+          "issuingCountryAmbiguous": {
+            "type": "boolean",
+            "description": "發證國無法明確判讀（AMBIGUOUS）；此時不由證件類型推定 TW"
+          },
+          "typeAsWritten": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "登記號碼在來源所載的證件種類原文（例如 統一編號、Registration Number）；台灣登記號碼須標為統一編號才可直接判定"
+          },
+          "country": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "發證國；台灣證件類型隱含 TW"
+          }
+        }
+      },
+      "Evidence": {
+        "required": [
+          "group",
+          "direction",
+          "status"
+        ],
+        "type": "object",
+        "properties": {
+          "group": {
+            "description": "證據群組",
+            "$ref": "#/components/schemas/EvidenceGroup"
+          },
+          "direction": {
+            "description": "方向：前提、支持、衝突或中性",
+            "$ref": "#/components/schemas/Direction"
+          },
+          "status": {
+            "description": "比對狀態",
+            "$ref": "#/components/schemas/ComparisonStatus"
+          },
+          "strength": {
+            "description": "支持強度（UNIQUE > HIGH > MEDIUM > LOW > NONE）",
+            "$ref": "#/components/schemas/Strength"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "細節代碼，見 /api/codes"
+          },
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "給複核人員的說明文字"
+          },
+          "sources": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "此證據所依據的文件（讀自附加新聞、收到網頁或名單附註文字的證據：STATED_GENDER、STATED_AGE、STATED_BIRTH_DATE，以及 TEMPORAL_ROLE 的 AGE_IMPLAUSIBLE_AT_DOCUMENT）：與說明來源（sources）的 id 相同，附加新聞為其文件編號，沒有時為 <名單鍵>#news、<名單鍵>#news-<n>；收到網頁為網頁編號；名單附註為 <名單鍵>#notes。不符時為記載不同值的文件，相符時為記載相符值的文件；不是讀自文字的證據為 null"
+          },
+          "isSupport": {
+            "type": "boolean",
+            "description": "是否為支持同一人的證據"
+          }
+        }
+      },
+      "EvidenceGroup": {
+        "enum": [
+          "NAME",
+          "GENDER",
+          "NATIONALITY",
+          "DATE_OF_BIRTH",
+          "DOCUMENT",
+          "OTHER_IDENTIFIER",
+          "EMPLOYMENT",
+          "RELATIONSHIP",
+          "COMPANY_ASSOCIATION",
+          "ADDRESS",
+          "STATED_AGE",
+          "TEMPORAL_ROLE",
+          "ENTITY_IDENTIFIER",
+          "STATED_BIRTH_DATE",
+          "STATED_GENDER"
+        ]
+      },
+      "EvidenceLine": {
+        "required": [
+          "group",
+          "status",
+          "strength"
+        ],
+        "type": "object",
+        "properties": {
+          "group": {
+            "description": "證據群組",
+            "$ref": "#/components/schemas/EvidenceGroup"
+          },
+          "status": {
+            "description": "比對狀態",
+            "$ref": "#/components/schemas/ComparisonStatus"
+          },
+          "strength": {
+            "description": "強度",
+            "$ref": "#/components/schemas/Strength"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "細節代碼，見 /api/codes"
+          }
+        }
+      },
+      "EvidenceScore": {
+        "required": [
+          "note",
+          "policyVersion",
+          "approval",
+          "identity",
+          "conditions"
+        ],
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "description": "說明：分數只說明證據，判定由規則作成"
+          },
+          "policyVersion": {
+            "type": "string",
+            "description": "評分規則版本"
+          },
+          "approval": {
+            "type": "string",
+            "description": "評分規則的核准狀態：PROPOSED（提案，未核准）"
+          },
+          "identity": {
+            "description": "身分的證據分數",
+            "$ref": "#/components/schemas/IdentityScore"
+          },
+          "conditions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConditionScore"
+            },
+            "description": "每一個名單條件的分數"
+          }
+        }
+      },
+      "ExplanationSource": {
+        "required": [
+          "ref",
+          "id",
+          "name",
+          "usedFor",
+          "attachedToProfile"
+        ],
+        "type": "object",
+        "properties": {
+          "ref": {
+            "type": "string",
+            "description": "摘要中的引用編號（S1、S2…）"
+          },
+          "id": {
+            "type": "string",
+            "description": "來源編號"
+          },
+          "name": {
+            "type": "string",
+            "description": "來源名稱或新聞出處與標題"
+          },
+          "url": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "來源網址"
+          },
+          "publishedOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "發布日期"
+          },
+          "retrievedOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "取得日期"
+          },
+          "usedFor": {
+            "type": "string",
+            "description": "用途：PROFILE_RECORD、LEGAL_STAGE、CONTEXT"
+          },
+          "attachedToProfile": {
+            "type": "boolean",
+            "description": "是否附於名單"
+          }
+        }
+      },
+      "ExplanationSummary": {
+        "required": [
+          "internalData",
+          "externalData",
+          "agreementsAndDifferences",
+          "keyEvidenceOrGaps",
+          "conclusion"
+        ],
+        "type": "object",
+        "properties": {
+          "internalData": {
+            "type": "string",
+            "description": "內部資料：受檢對象的姓名、出生日期、國籍、性別與證件是否提供"
+          },
+          "externalData": {
+            "type": "string",
+            "description": "外部資料：名單類別、條件、出生日期、國籍、性別與新聞，[S#] 引用來源"
+          },
+          "agreementsAndDifferences": {
+            "type": "string",
+            "description": "相符、衝突與無法比對的項目"
+          },
+          "keyEvidenceOrGaps": {
+            "type": "string",
+            "description": "關鍵佐證或缺口"
+          },
+          "conclusion": {
+            "type": "string",
+            "description": "結論：身分判斷、對外結果、理由碼與第 22 條建議"
+          }
+        }
+      },
+      "Gender": {
+        "enum": [
+          "MALE",
+          "FEMALE",
+          null
+        ]
+      },
+      "HitExplanation": {
+        "required": [
+          "hitNumber",
+          "screenedSubject",
+          "profileId",
+          "profileKey",
+          "matchedNames",
+          "isRca",
+          "sourceCategories",
+          "sourceConditions",
+          "attachedNews",
+          "comparison",
+          "relatedParties",
+          "support",
+          "conflicts",
+          "unknownFields",
+          "wouldChangeIf",
+          "identityDecision",
+          "pairResult",
+          "pairReasonCodes",
+          "disposition",
+          "reasonCodes",
+          "dataQualityFindings",
+          "sources",
+          "summary"
+        ],
+        "type": "object",
+        "properties": {
+          "hitNumber": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "hit 編號，從 1 開始",
+            "format": "int32"
+          },
+          "screenedSubject": {
+            "type": "string",
+            "description": "受檢對象：客戶或關聯人（關係）與姓名"
+          },
+          "profileId": {
+            "type": "string",
+            "description": "名單編號（/api/profiles 路由使用）"
+          },
+          "profileKey": {
+            "type": "string",
+            "description": "名單鍵（DJ:<名單編號>）"
+          },
+          "profileName": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "名單主要姓名"
+          },
+          "matchedNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "疑似名單表中命中的姓名"
+          },
+          "isRca": {
+            "type": "boolean",
+            "description": "疑似名單表標示 Is RCA? = YES"
+          },
+          "sourceCategories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "名單類別／子類別"
+          },
+          "sourceConditions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourceCondition"
+            },
+            "description": "名單條件（與身分判斷各自獨立）"
+          },
+          "attachedNews": {
+            "type": "boolean",
+            "description": "是否附有新聞"
+          },
+          "comparison": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComparisonRow"
+            },
+            "description": "固定順序的比對表"
+          },
+          "relatedParties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RelatedParty"
+            },
+            "description": "雙方記載的關係人"
+          },
+          "support": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Evidence"
+            },
+            "description": "支持同一人的證據"
+          },
+          "conflicts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Evidence"
+            },
+            "description": "衝突的證據"
+          },
+          "unknownFields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "缺值或不確定的比對項目"
+          },
+          "hardConflict": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "第一階段硬衝突代碼"
+          },
+          "stage3Row": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "description": "第三階段決策表列號（1～6）",
+            "format": "int32"
+          },
+          "wouldChangeIf": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WouldChangeIf"
+            },
+            "description": "對比式解釋：若證件或完整出生日期可比對，身分判斷會移到哪一列；不代表對外結果"
+          },
+          "identityDecision": {
+            "description": "系統身分判斷",
+            "$ref": "#/components/schemas/IdentityDecision"
+          },
+          "pairResult": {
+            "description": "此組合的對外結果",
+            "$ref": "#/components/schemas/ScreeningAssessment"
+          },
+          "reviewPriority": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "複核優先序",
+                "$ref": "#/components/schemas/ReviewPriority"
+              }
+            ]
+          },
+          "pairReasonCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "對外結果的理由碼"
+          },
+          "disposition": {
+            "description": "第 22 條建議，僅供參考",
+            "$ref": "#/components/schemas/DispositionRecommendation"
+          },
+          "reasonCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "身分判斷的理由碼"
+          },
+          "dataQualityFindings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "資料品質 finding，見 /api/codes"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExplanationSource"
+            },
+            "description": "來源；Ref 在摘要中以 [S#] 引用"
+          },
+          "summary": {
+            "description": "五段式摘要",
+            "$ref": "#/components/schemas/ExplanationSummary"
+          },
+          "newsDigest": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "附加新聞的人物、事件與固定句型摘要，依規則讀出；不影響任何判斷。沒有附加新聞時為 null；有多則時為第一則的",
+                "$ref": "#/components/schemas/NewsDigest"
+              }
+            ]
+          },
+          "moreNewsDigests": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/NewsDigest"
+            },
+            "description": "第二則起每則附加新聞的摘要，依附加新聞順序；只有一則或沒有時省略"
+          },
+          "evidenceScore": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "證據分數：此組合全部證據的完整說明，每個證據群組與名單條件一列與其分數（評分規則提案版，未核准）；分數不判定，身分與名單條件由規則判定。此欄位加入前的 revision 為 null",
+                "$ref": "#/components/schemas/EvidenceScore"
+              }
+            ]
+          }
+        }
+      },
+      "HitLine": {
+        "required": [
+          "hitNumber",
+          "profileId",
+          "profileKey",
+          "pairResult",
+          "identityDecision",
+          "link"
+        ],
+        "type": "object",
+        "properties": {
+          "hitNumber": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "hit 編號",
+            "format": "int32"
+          },
+          "profileId": {
+            "type": "string",
+            "description": "名單編號（/api/profiles 路由使用）"
+          },
+          "profileKey": {
+            "type": "string",
+            "description": "名單鍵（DJ:<名單編號>）"
+          },
+          "profileName": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "名單主要姓名"
+          },
+          "pairResult": {
+            "description": "此組合的對外結果",
+            "$ref": "#/components/schemas/ScreeningAssessment"
+          },
+          "reviewPriority": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "複核優先序",
+                "$ref": "#/components/schemas/ReviewPriority"
+              }
+            ]
+          },
+          "identityDecision": {
+            "description": "系統身分判斷",
+            "$ref": "#/components/schemas/IdentityDecision"
+          },
+          "link": {
+            "type": "string",
+            "description": "此 revision 的 hit 摘要連結"
+          }
+        }
+      },
+      "HitResult": {
+        "required": [
+          "profile",
+          "candidateRows",
+          "conditions",
+          "identity",
+          "pairResult",
+          "pairReasonCodes",
+          "disposition"
+        ],
+        "type": "object",
+        "properties": {
+          "profile": {
+            "description": "名單（讀入時的結構化內容）",
+            "$ref": "#/components/schemas/SourceProfile"
+          },
+          "candidateRows": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "疑似名單表中合併為此 hit 的列數；收到網頁的人物（WEB:）與只由名單搜尋找到的名單為 0",
+            "format": "int32"
+          },
+          "conditions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourceCondition"
+            },
+            "description": "名單條件"
+          },
+          "identity": {
+            "description": "身分判斷與證據",
+            "$ref": "#/components/schemas/IdentityResult"
+          },
+          "pairResult": {
+            "description": "此組合的對外結果",
+            "$ref": "#/components/schemas/ScreeningAssessment"
+          },
+          "reviewPriority": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "複核優先序",
+                "$ref": "#/components/schemas/ReviewPriority"
+              }
+            ]
+          },
+          "pairReasonCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "對外結果的理由碼"
+          },
+          "disposition": {
+            "description": "第 22 條建議，僅供參考",
+            "$ref": "#/components/schemas/DispositionRecommendation"
+          }
+        }
+      },
+      "HitSummary": {
+        "required": [
+          "hitNumber",
+          "revision",
+          "profileId",
+          "profileKey",
+          "identityDecision",
+          "pairResult",
+          "detail"
+        ],
+        "type": "object",
+        "properties": {
+          "hitNumber": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "hit 編號",
+            "format": "int32"
+          },
+          "revision": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "所屬 revision",
+            "format": "int32"
+          },
+          "profileId": {
+            "type": "string",
+            "description": "名單編號（/api/profiles 路由使用）"
+          },
+          "profileKey": {
+            "type": "string",
+            "description": "名單鍵（DJ:<名單編號>）"
+          },
+          "profileName": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "名單主要姓名"
+          },
+          "sourceConditions": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ListType"
+            },
+            "description": "成立（HIT）的名單條件類型"
+          },
+          "identityDecision": {
+            "description": "系統身分判斷",
+            "$ref": "#/components/schemas/IdentityDecision"
+          },
+          "hardConflict": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "第一階段硬衝突代碼；是否因來源品質降級見理由碼"
+          },
+          "stage3Row": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "description": "第三階段決策表列號",
+            "format": "int32"
+          },
+          "pairResult": {
+            "description": "此組合的對外結果",
+            "$ref": "#/components/schemas/ScreeningAssessment"
+          },
+          "reviewPriority": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "複核優先序",
+                "$ref": "#/components/schemas/ReviewPriority"
+              }
+            ]
+          },
+          "reasonCodes": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "身分判斷的理由碼，見 /api/codes"
+          },
+          "decisiveEvidence": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/EvidenceLine"
+            },
+            "description": "決定性證據，最多 3 筆：直接證件相符為證件；姓名與出生日期直接相符為出生日期；比對權重判定是同一人與第三階段第 2～5 列為依強度排序的支持；其他情況為細節代碼列在理由碼中的衝突，依理由碼順序"
+          },
+          "evidenceNote": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "第三階段第 6 列且沒有衝突時的說明"
+          },
+          "wouldChangeIf": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/WouldChangeIf"
+            },
+            "description": "對比式解釋，見 hit 明細"
+          },
+          "detail": {
+            "type": "string",
+            "description": "hit 明細的連結"
+          }
+        }
+      },
+      "IdentityDecision": {
+        "enum": [
+          "NO_MATCH",
+          "REVIEW",
+          "PROBABLE_MATCH",
+          "MATCH"
+        ]
+      },
+      "IdentityResult": {
+        "required": [
+          "evidence",
+          "decision",
+          "reasonCodes"
+        ],
+        "type": "object",
+        "properties": {
+          "evidence": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Evidence"
+            },
+            "description": "各證據群組的比對結果"
+          },
+          "hardConflict": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "第一階段硬衝突代碼"
+          },
+          "stage3Row": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "description": "第三階段決策表列號（1～6）；直接證件相符、硬衝突或非自然人規則時可能為 null",
+            "format": "int32"
+          },
+          "decision": {
+            "description": "身分判斷",
+            "$ref": "#/components/schemas/IdentityDecision"
+          },
+          "reasonCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "身分判斷的理由碼，第一個是決定的理由"
+          },
+          "findings": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "比對前視為缺漏的日期（不是真實日期，或晚於分析日）的 finding；沒有時為 null"
+          },
+          "matchWeight": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "比對權重（Fellegi-Sunter）：每個比對到的證據群組一項權重（log2(m/u)，表示相符的層級最低為 0），總和不是機率；自然人受檢對象對人物記錄才有，其他為 null",
+                "$ref": "#/components/schemas/MatchWeight"
+              }
+            ]
+          }
+        }
+      },
+      "IdentityScore": {
+        "required": [
+          "items",
+          "applied",
+          "total"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScoreItem"
+            },
+            "description": "此組合的每一個證據群組一列，支持、衝突與缺值都列出"
+          },
+          "applied": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "規則所做而分數未顯示的事，各以代碼列出，見 /api/codes：作成結論的規則（直接相符、比對權重）、否決、上限與暫停註記；分數不因此改變"
+          },
+          "total": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "各項分數的總和",
+            "format": "double"
+          }
+        }
+      },
+      "IFormFile": {
+        "type": "string",
+        "format": "binary"
+      },
+      "IFormFileCollection": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/IFormFile"
+        }
+      },
+      "ImportedDecision": {
+        "required": [
+          "field",
+          "value"
+        ],
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string",
+            "description": "來源欄位"
+          },
+          "value": {
+            "type": "string",
+            "description": "原文內容"
+          },
+          "independentlyVerified": {
+            "type": "boolean",
+            "description": "是否經獨立驗證；舊決定永遠不是系統判斷",
+            "default": false
+          },
+          "profileId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "疑似名單表中此列的名單編號；整案的舊決定為 null"
+          }
+        }
+      },
+      "ImportReport": {
+        "required": [
+          "profiles",
+          "rejected"
+        ],
+        "type": "object",
+        "properties": {
+          "profiles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProfileImport"
+            }
+          },
+          "rejected": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "InputFile": {
+        "required": [
+          "name",
+          "sha256"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "輸入檔名"
+          },
+          "sha256": {
+            "type": "string",
+            "description": "檔案內容的 SHA-256（multipart 為上傳位元組；JSON 輸入與重新分析為文字的 UTF-8）"
+          }
+        }
+      },
+      "JobItem": {
+        "required": [
+          "jobId",
+          "idempotencyKey",
+          "status",
+          "attemptCount",
+          "createdAt"
+        ],
+        "type": "object",
+        "properties": {
+          "jobId": {
+            "type": "string"
+          },
+          "idempotencyKey": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus"
+          },
+          "attemptCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "caseId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "analysisRevision": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "errorCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "completedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "JobStatus": {
+        "enum": [
+          "PENDING",
+          "RUNNING",
+          "SUCCEEDED",
+          "DEAD_LETTER"
+        ]
+      },
+      "LegalStage": {
+        "enum": [
+          "UNKNOWN",
+          "ALLEGED",
+          "INDICTED",
+          "WANTED",
+          "CONVICTED",
+          "ACQUITTED",
+          "DISMISSED"
+        ]
+      },
+      "ListType": {
+        "enum": [
+          "SANCTION",
+          "PEP",
+          "RCA",
+          "SIE",
+          "OFFICIAL_WANTED_LIST",
+          "OTHER_OFFICIAL_LIST",
+          "ADVERSE_MEDIA",
+          "BANK_INTERNAL_LIST",
+          "UNKNOWN"
+        ]
+      },
+      "MatchWeight": {
+        "required": [
+          "parameterVersion",
+          "total",
+          "terms"
+        ],
+        "type": "object",
+        "properties": {
+          "parameterVersion": {
+            "type": "string",
+            "description": "參數集版本"
+          },
+          "total": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "各項權重的總和（bit）；不是機率",
+            "format": "double"
+          },
+          "terms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MatchWeightTerm"
+            },
+            "description": "每個比對到的證據群組一項，依證據群組順序；重述同一事實的項目列出但不計"
+          }
+        }
+      },
+      "MatchWeightTerm": {
+        "required": [
+          "level",
+          "weight"
+        ],
+        "type": "object",
+        "properties": {
+          "level": {
+            "type": "string",
+            "description": "證據群組與層級（GROUP:LEVEL）"
+          },
+          "m": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "description": "同一人在此層級的比例（m）；參數集未給此層級時為 null，權重 0（未計權重）",
+            "format": "double"
+          },
+          "u": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "description": "不同人在此層級的比例（u）；出生日期層級已乘以名單出生日期個數；未計權重時為 null",
+            "format": "double"
+          },
+          "weight": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "權重 log2(m/u)，單位 bit；表示相符的層級最低為 0（執行時代入的 u 高於 m 時）；未計權重時為 0",
+            "format": "double"
+          },
+          "uSource": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "u 的來源：姓名相同（NAME:EXACT）而客戶國籍有姓名統計時為 NAME_STATISTICS:<國家>（該姓名在人口中的比例）；取自參數集時為 null"
+          },
+          "restates": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "此項重述同一事實已比對的群組（例如新聞所載性別重述 GENDER），不計權重（0）；其他為 null"
+          },
+          "parametersFrom": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "參數集未給此層級而借用的層級：NAME:PARTIAL_FAR 借用 NAME:PARTIAL_NEAR 的 m 與 u（較遠的姓名不會比較近的姓名更不利於排除）；其他為 null"
+          }
+        }
+      },
+      "MergedProfile": {
+        "required": [
+          "profileIds",
+          "profileKeys",
+          "edges"
+        ],
+        "type": "object",
+        "properties": {
+          "profileIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "profileKeys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "edges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MergeEdge"
+            }
+          },
+          "basis": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "MergeEdge": {
+        "required": [
+          "a",
+          "b",
+          "basis"
+        ],
+        "type": "object",
+        "properties": {
+          "a": {
+            "type": "string"
+          },
+          "b": {
+            "type": "string"
+          },
+          "basis": {
+            "type": "string"
+          },
+          "documentKey": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "conflict": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "MergeResult": {
+        "required": [
+          "groups",
+          "rejected"
+        ],
+        "type": "object",
+        "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MergedProfile"
+            }
+          },
+          "rejected": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MergeEdge"
+            }
+          }
+        }
+      },
+      "NameFrequencyUse": {
+        "required": [
+          "country",
+          "source",
+          "dependenceFactor",
+          "maxNamesakes"
+        ],
+        "type": "object",
+        "properties": {
+          "country": {
+            "type": "string",
+            "description": "國家（ISO 3166-1 alpha-2）"
+          },
+          "source": {
+            "type": "string",
+            "description": "姓名統計資料檔"
+          },
+          "dependenceFactor": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "姓與名不獨立的倍數（NameFrequency:<國家>:DependenceFactor）",
+            "format": "double"
+          },
+          "maxNamesakes": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "估計同名同姓人數上限（整數），超過即為常見姓名（NameFrequency:<國家>:MaxNamesakes）",
+            "format": "int32"
+          }
+        }
+      },
+      "NewsCertainty": {
+        "enum": [
+          "STATED",
+          "NEGATED",
+          "HEDGED",
+          "REQUESTED"
+        ]
+      },
+      "NewsDigest": {
+        "required": [
+          "sourceRef",
+          "people",
+          "events",
+          "summary"
+        ],
+        "type": "object",
+        "properties": {
+          "sourceRef": {
+            "type": "string",
+            "description": "新聞在來源中的引用編號（S#）"
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewsPerson"
+            },
+            "description": "報導中的人物；名單人物在前"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewsEvent"
+            },
+            "description": "報導中的事件，依出現順序"
+          },
+          "summary": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "由人物與事件依固定句型組成的摘要；每句都來自上列人物與事件"
+          },
+          "model": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "新聞模型讀出的人物、機構與事件，與上列規則結果分開，不參與任何判斷；未設定模型時為 null",
+                "$ref": "#/components/schemas/NewsModelReadout"
+              }
+            ]
+          }
+        }
+      },
+      "NewsEvent": {
+        "required": [
+          "type",
+          "certainty",
+          "source",
+          "offences",
+          "offenceCategories",
+          "final",
+          "quote"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "description": "事件類型，見 /api/codes",
+            "$ref": "#/components/schemas/NewsEventType"
+          },
+          "certainty": {
+            "description": "STATED：報導陳述；NEGATED：否定或遭駁回；HEDGED：推測、條件或疑問；REQUESTED：已聲請、尚未裁定",
+            "$ref": "#/components/schemas/NewsCertainty"
+          },
+          "source": {
+            "description": "說法來源：MEDIA（報導本身）、INVESTIGATORS（檢警調）、COURT（法院）、DEFENCE（被告方）、UNNAMED_SOURCE（不具名消息）",
+            "$ref": "#/components/schemas/NewsSource"
+          },
+          "actor": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "事件當事人；報導未指明時為 null"
+          },
+          "actorMatch": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "當事人與名單人物的關係；未指明當事人時為 null",
+                "$ref": "#/components/schemas/NewsMatch"
+              }
+            ]
+          },
+          "date": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "日期原文"
+          },
+          "dateValue": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "以發布日期換算的日期（民國年、相對日期）；無法換算時為 null",
+                "$ref": "#/components/schemas/PartialDate"
+              }
+            ]
+          },
+          "agency": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "機關：地檢署、法院、調查局、金管會等"
+          },
+          "offences": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "同句提到的罪名或違法類型"
+          },
+          "offenceCategories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "罪名對應的風險類別（RISK_CATEGORY，依 FATF 指定犯罪類別與洗錢防制法前置犯罪）"
+          },
+          "amount": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "金額原文"
+          },
+          "penalty": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "刑度原文（徒刑、緩刑、併科罰金、易科罰金、褫奪公權），只用於判決有罪"
+          },
+          "requestedPenalty": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "檢方求刑原文，只用於起訴"
+          },
+          "final": {
+            "type": "boolean",
+            "description": "報導寫明判決確定或定讞"
+          },
+          "quote": {
+            "type": "string",
+            "description": "事件所在句子的原文，最多 200 字"
+          }
+        }
+      },
+      "NewsEventType": {
+        "enum": [
+          "INVESTIGATION",
+          "SEARCH",
+          "QUESTIONING",
+          "ARREST",
+          "REFERRAL",
+          "DETENTION",
+          "BAIL",
+          "ASSET_RESTRAINT",
+          "INDICTMENT",
+          "NON_INDICTMENT",
+          "CONVICTION",
+          "ACQUITTAL",
+          "APPEAL",
+          "CONFISCATION",
+          "FINE",
+          "REGULATORY_PENALTY",
+          "WANTED_NOTICE",
+          "EXTRADITION",
+          "PRIOR_RECORD"
+        ]
+      },
+      "NewsIdentifier": {
+        "required": [
+          "kind"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "description": "GENDER（性別）、AGE（年齡）、BIRTH_DATE（出生日期或年次）、ID_NUMBER（身分證字號，已遮罩）、NATIONALITY（國籍）、RESIDENCE（住居地或籍貫）、OCCUPATION（職業或職稱）、EMPLOYER（任職機構）",
+            "$ref": "#/components/schemas/NewsIdentifierKind"
+          },
+          "text": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "報導原文；身分證字號時為 null，見 number"
+          },
+          "number": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "身分證字號，已遮罩；其他種類時為 null"
+          }
+        }
+      },
+      "NewsIdentifierKind": {
+        "enum": [
+          "GENDER",
+          "AGE",
+          "BIRTH_DATE",
+          "ID_NUMBER",
+          "NATIONALITY",
+          "RESIDENCE",
+          "OCCUPATION",
+          "EMPLOYER"
+        ]
+      },
+      "NewsMatch": {
+        "enum": [
+          "PROFILE_NAME",
+          "PROFILE_SURNAME",
+          "OTHER_PERSON"
+        ]
+      },
+      "NewsModelEntity": {
+        "required": [
+          "name",
+          "otherForms",
+          "organisation",
+          "profileName",
+          "mentions",
+          "events",
+          "identifiers"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "姓名或機構名；同一對象有多種寫法時取完整姓名"
+          },
+          "otherForms": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "同一對象在報導中的其他寫法（如只寫名、名字後接「等」）"
+          },
+          "organisation": {
+            "type": "boolean",
+            "description": "true：機構；false：個人"
+          },
+          "party": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "模型判斷的身分：SUSPECT、VICTIM、OFFICIAL；其他或看不出時為 null",
+                "$ref": "#/components/schemas/NewsParty"
+              }
+            ]
+          },
+          "profileName": {
+            "type": "boolean",
+            "description": "姓名或其他寫法與名單人物的姓名相同"
+          },
+          "mentions": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "出現次數",
+            "format": "int32"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewsModelEvent"
+            },
+            "description": "模型讀出此對象涉及的事件，依機率由高到低"
+          },
+          "identifiers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewsIdentifier"
+            },
+            "description": "報導緊接此對象的姓名或其他寫法寫出的識別資訊，以規則讀取（同 people 的 identifiers）"
+          }
+        }
+      },
+      "NewsModelEvent": {
+        "required": [
+          "type",
+          "certainty",
+          "probability",
+          "quote"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "description": "事件類型，見 /api/codes",
+            "$ref": "#/components/schemas/NewsEventType"
+          },
+          "certainty": {
+            "description": "STATED、NEGATED 或 REQUESTED（模型不讀 HEDGED）",
+            "$ref": "#/components/schemas/NewsCertainty"
+          },
+          "probability": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "至少一句說了此事件的模型機率（各句合併：1 − Π(1 − p)，取兩位小數）；列出的事件都至少 0.4",
+            "format": "double"
+          },
+          "quote": {
+            "type": "string",
+            "description": "單句機率最高的句子原文，最多 200 字"
+          }
+        }
+      },
+      "NewsModelReadout": {
+        "required": [
+          "version",
+          "entities"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string",
+            "description": "模型版本：人物模型與事件模型的檔案雜湊"
+          },
+          "entities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewsModelEntity"
+            },
+            "description": "模型找到的人物與機構；名單人物在前，其餘依出現次數"
+          }
+        }
+      },
+      "NewsParty": {
+        "enum": [
+          "SUSPECT",
+          "VICTIM",
+          "WITNESS",
+          "OFFICIAL",
+          null
+        ]
+      },
+      "NewsPerson": {
+        "required": [
+          "name",
+          "match",
+          "roles",
+          "mentions",
+          "identifiers"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "報導中的姓名或匿稱（如 王姓男子、王男）"
+          },
+          "match": {
+            "description": "PROFILE_NAME：名單人物（姓名相同，或全文唯一同姓全名的匿稱）；PROFILE_SURNAME：與名單人物同姓的匿稱；OTHER_PERSON：其他人",
+            "$ref": "#/components/schemas/NewsMatch"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "報導中緊接在姓名前的身分或職稱，依出現順序"
+          },
+          "party": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "依身分或職稱歸類：SUSPECT、VICTIM、WITNESS、OFFICIAL；看不出時為 null",
+                "$ref": "#/components/schemas/NewsParty"
+              }
+            ]
+          },
+          "mentions": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "出現次數",
+            "format": "int32"
+          },
+          "identifiers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewsIdentifier"
+            },
+            "description": "報導緊接姓名寫出的識別資訊（性別、年齡、出生日期、身分證字號、國籍、住居地、職業、任職機構），依出現順序"
+          }
+        }
+      },
+      "NewsSource": {
+        "enum": [
+          "MEDIA",
+          "INVESTIGATORS",
+          "COURT",
+          "DEFENCE",
+          "UNNAMED_SOURCE"
+        ]
+      },
+      "OfficialListEntry": {
+        "required": [
+          "authority",
+          "list",
+          "status"
+        ],
+        "type": "object",
+        "properties": {
+          "authority": {
+            "type": "string",
+            "description": "發布機關"
+          },
+          "list": {
+            "type": "string",
+            "description": "名單名稱"
+          },
+          "status": {
+            "type": "string",
+            "description": "狀態"
+          },
+          "offence": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "罪名"
+          }
+        }
+      },
+      "OrganisationNameLevel": {
+        "enum": [
+          "FULL",
+          "STEM",
+          "SHORT_STEM",
+          "DIFFERENT",
+          "CROSS_SCRIPT",
+          "SUBJECT_UNNAMED",
+          "PROFILE_UNNAMED"
+        ]
+      },
+      "OtherIdentifier": {
+        "required": [
+          "label",
+          "number"
+        ],
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "description": "識別碼名稱"
+          },
+          "number": {
+            "type": "string",
+            "description": "號碼"
+          }
+        }
+      },
+      "PageCategory": {
+        "enum": [
+          "NONE",
+          "CRIME",
+          "REGULATORY",
+          "CIVIL",
+          "OTHER_CRIME",
+          "SCAM_CLAIM",
+          "PRODUCT_COMPLAINT",
+          null
+        ]
+      },
+      "PageEvent": {
+        "required": [
+          "event"
+        ],
+        "type": "object",
+        "properties": {
+          "event": {
+            "$ref": "#/components/schemas/NewsEvent"
+          },
+          "at": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "PageFirmScreening": {
+        "required": [
+          "profileKey",
+          "name",
+          "nameStatus",
+          "candidate"
+        ],
+        "type": "object",
+        "properties": {
+          "profileKey": {
+            "type": "string",
+            "description": "網頁公司鍵（WEB:<pageId>-F<n>，n 為網頁判斷中第幾個 FIRM 當事人）"
+          },
+          "name": {
+            "type": "string",
+            "description": "網頁判斷所列的公司名稱，照網頁原文"
+          },
+          "nameStatus": {
+            "description": "受檢對象名稱與此公司名稱的比對：FULL 全名相同、STEM 去除分支機構與一個公司類型後相同（4 字以上）、SHORT_STEM 同上但 2 或 3 字、DIFFERENT 不同、CROSS_SCRIPT 沒有共同的文字系統（未比對）、SUBJECT_UNNAMED 或 PROFILE_UNNAMED 一方沒有可比對的名稱；見 /api/codes",
+            "$ref": "#/components/schemas/OrganisationNameLevel"
+          },
+          "stemLength": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "description": "STEM、SHORT_STEM 時相同名稱主體的字數；其他時省略",
+            "format": "int32"
+          },
+          "candidate": {
+            "type": "boolean",
+            "description": "是否成為候選人（此公司是一個 hit）：同一網頁名稱相符（FULL、STEM 或 SHORT_STEM）的公司合為一個候選人，取相符最好的一個（FULL 先於 STEM，STEM 先於 SHORT_STEM，同層取名稱主體較長者，同等取先列者）"
+          },
+          "sameAs": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "名稱相符但併入同一網頁另一列候選人時，該候選人的 profileKey；其他時省略"
+          }
+        }
+      },
+      "PageIdentifier": {
+        "required": [
+          "kind"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/NewsIdentifierKind"
+          },
+          "text": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "number": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "at": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "PageJudgment": {
+        "required": [
+          "status",
+          "organised",
+          "parties"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "description": "JUDGED 已判斷；UNANSWERED 模型回答缺值",
+            "$ref": "#/components/schemas/PageJudgmentStatus"
+          },
+          "category": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "網頁類別；UNANSWERED 時省略",
+                "$ref": "#/components/schemas/PageCategory"
+              }
+            ]
+          },
+          "organised": {
+            "type": "boolean",
+            "description": "受害人是否已集結（只在 SCAM_CLAIM 時可能為 true）"
+          },
+          "tier": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "依類別的固定規則給的層級；UNANSWERED 時省略",
+                "$ref": "#/components/schemas/PageTier"
+              }
+            ]
+          },
+          "parties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PageParty"
+            },
+            "description": "負面事件的當事人，每一個都寫在網頁內文中；最多 30 個"
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "判斷模型的名稱與提示詞雜湊"
+          }
+        }
+      },
+      "PageJudgmentStatus": {
+        "enum": [
+          "JUDGED",
+          "UNANSWERED"
+        ]
+      },
+      "PageMention": {
+        "required": [
+          "at",
+          "length"
+        ],
+        "type": "object",
+        "properties": {
+          "at": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "length": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "PageOutcome": {
+        "enum": [
+          "PINNED",
+          "JUDGED_NOT_NEGATIVE",
+          "PAGE_NOT_READ",
+          "PAGE_OFF_ALLOWLIST",
+          "PAGE_NOT_SETTLED",
+          null
+        ]
+      },
+      "PageParty": {
+        "required": [
+          "name",
+          "kind"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "當事人名稱，照網頁原文"
+          },
+          "kind": {
+            "description": "PERSON 自然人、FIRM 公司或機構、PRODUCT 金融商品",
+            "$ref": "#/components/schemas/PagePartyKind"
+          }
+        }
+      },
+      "PagePartyKind": {
+        "enum": [
+          "PERSON",
+          "FIRM",
+          "PRODUCT"
+        ]
+      },
+      "PagePerson": {
+        "required": [
+          "profileKey",
+          "name",
+          "forms",
+          "roles",
+          "mentions",
+          "identifiers",
+          "statedBirthDates",
+          "stage",
+          "stageReasonCodes",
+          "events",
+          "readBy"
+        ],
+        "type": "object",
+        "properties": {
+          "profileKey": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "forms": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "party": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/NewsParty"
+              }
+            ]
+          },
+          "mentions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PageMention"
+            }
+          },
+          "identifiers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PageIdentifier"
+            }
+          },
+          "statedAge": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "statedBirthDates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartialDate"
+            }
+          },
+          "statedGender": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Gender"
+              }
+            ]
+          },
+          "stage": {
+            "$ref": "#/components/schemas/LegalStage"
+          },
+          "stageBasis": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "stageReaders": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/StageReaderResult"
+            }
+          },
+          "stageReasonCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PageEvent"
+            }
+          },
+          "readBy": {
+            "$ref": "#/components/schemas/PersonReadBy"
+          }
+        }
+      },
+      "PagePersonScreening": {
+        "required": [
+          "profileKey",
+          "name",
+          "readBy",
+          "nameStatus",
+          "mode",
+          "candidate"
+        ],
+        "type": "object",
+        "properties": {
+          "profileKey": {
+            "type": "string",
+            "description": "網頁人物鍵（WEB:<pageId>-<n>）"
+          },
+          "name": {
+            "type": "string",
+            "description": "網頁所寫的姓名"
+          },
+          "readBy": {
+            "description": "誰讀出此人：RULE_READ（規則）或 MODEL_READ（只有新聞模型）",
+            "$ref": "#/components/schemas/PersonReadBy"
+          },
+          "nameStatus": {
+            "description": "受檢對象姓名與此人姓名寫法的比對：EXACT 才成為候選人",
+            "$ref": "#/components/schemas/ComparisonStatus"
+          },
+          "nameDetail": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "比對細節，見 /api/codes；遮蔽的姓名為 REDACTED_NAME"
+          },
+          "mode": {
+            "description": "檢索方式：SOURCE_PAGE（案件指名的收到網頁）或 SOURCE_SEARCH（網路搜尋找到的網頁）",
+            "$ref": "#/components/schemas/RetrievalMode"
+          },
+          "candidate": {
+            "type": "boolean",
+            "description": "是否成為候選人（此人是一個 hit）：姓名 EXACT 時為 true"
+          }
+        }
+      },
+      "PageReadingJob": {
+        "required": [
+          "jobId",
+          "batchId",
+          "status"
+        ],
+        "type": "object",
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "description": "工作編號"
+          },
+          "batchId": {
+            "type": "string",
+            "description": "工作所在的批次編號：工作為 DEAD_LETTER 時，以 POST /api/batches/{batchId}/rerun 重新執行"
+          },
+          "status": {
+            "type": "string",
+            "description": "工作狀態：PENDING（等待執行，或網頁仍在讀取而延後）、RUNNING、SUCCEEDED、DEAD_LETTER；PENDING 與 RUNNING 表示仍有網頁在讀取"
+          },
+          "revision": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "description": "工作寫入的 revision；尚未完成或未寫入時為 null",
+            "format": "int32"
+          },
+          "errorCode": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "最近一次的錯誤或延後代碼（如 CASE_PAGES_PENDING），見 /api/codes；完成時為 null"
+          }
+        }
+      },
+      "PageReceipt": {
+        "required": [
+          "pageId",
+          "url",
+          "status",
+          "requestedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "pageId": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PageStatus"
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "problem": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "fetchedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "PageRecord": {
+        "required": [
+          "pageId",
+          "url",
+          "status",
+          "requestedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "pageId": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PageStatus"
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "jobId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "batchId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "problem": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "finalUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "mediaType": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "fetchedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "contentHash": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "text": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "persons": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PagePerson"
+            }
+          },
+          "otherEvents": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PageEvent"
+            }
+          },
+          "model": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/NewsModelReadout"
+              }
+            ]
+          },
+          "publishedOn": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PartialDate"
+              }
+            ]
+          },
+          "publishedOnSource": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PublicationSource"
+              }
+            ]
+          },
+          "judgment": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "網頁判斷（只顯示；受檢對象是法人時，所列公司成為候選人並依層級決定其條件）；此主機未設定判斷模型時省略",
+                "$ref": "#/components/schemas/PageJudgment"
+              }
+            ]
+          }
+        }
+      },
+      "PageRequest": {
+        "type": "object",
+        "properties": {
+          "urls": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": [
+                "null",
+                "string"
+              ]
+            }
+          }
+        }
+      },
+      "PageScreening": {
+        "required": [
+          "pageId",
+          "persons"
+        ],
+        "type": "object",
+        "properties": {
+          "pageId": {
+            "type": "string",
+            "description": "網頁編號"
+          },
+          "persons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PagePersonScreening"
+            },
+            "description": "網頁上的每一個人與比對結果；不是候選人的人也列出，不會靜默略過"
+          },
+          "judgment": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "網頁判斷（類別、層級、當事人）；受檢對象是法人時，所列的公司（FIRM）比對為候選人並決定其條件，其餘只顯示；網頁未判斷時省略",
+                "$ref": "#/components/schemas/PageJudgment"
+              }
+            ]
+          },
+          "firms": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PageFirmScreening"
+            },
+            "description": "受檢對象是法人且網頁判斷為 JUDGED 時，網頁判斷所列的每一個公司（FIRM）與比對結果，不是候選人的也列出；否則省略"
+          }
+        }
+      },
+      "PagesReceived": {
+        "required": [
+          "pages"
+        ],
+        "type": "object",
+        "properties": {
+          "pages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReceivedUrl"
+            }
+          }
+        }
+      },
+      "PageStatus": {
+        "enum": [
+          "PENDING",
+          "READ",
+          "REFUSED",
+          "FAILED",
+          null
+        ]
+      },
+      "PageTier": {
+        "enum": [
+          "NOT_NEGATIVE",
+          "KEY",
+          "REFERENCE",
+          "COUNTED",
+          null
+        ]
+      },
+      "PageUrlCounts": {
+        "required": [
+          "pinned",
+          "pending",
+          "notRead"
+        ],
+        "type": "object",
+        "properties": {
+          "pinned": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "已讀完並固定為案件輸入的網頁數（PINNED）",
+            "format": "int32"
+          },
+          "pending": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "仍在讀取的網頁數：PIN_CASE_PAGES 工作讀完後寫入新的 revision",
+            "format": "int32"
+          },
+          "notRead": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "未讀入案件的網頁數（PAGE_NOT_READ）",
+            "format": "int32"
+          }
+        }
+      },
+      "PageUse": {
+        "required": [
+          "pageId",
+          "url",
+          "textHash"
+        ],
+        "type": "object",
+        "properties": {
+          "pageId": {
+            "type": "string",
+            "description": "網頁編號"
+          },
+          "url": {
+            "type": "string",
+            "description": "正規化網址"
+          },
+          "fetchedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "取得時間",
+            "format": "date-time"
+          },
+          "contentHash": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "回應內容的 SHA-256"
+          },
+          "textHash": {
+            "type": "string",
+            "description": "內文（UTF-8）的 SHA-256：此 revision 所用的內文版本"
+          }
+        }
+      },
+      "PairChange": {
+        "required": [
+          "profileId",
+          "profileKey",
+          "kind"
+        ],
+        "type": "object",
+        "properties": {
+          "profileId": {
+            "type": "string",
+            "description": "名單編號"
+          },
+          "profileKey": {
+            "type": "string",
+            "description": "名單鍵"
+          },
+          "kind": {
+            "description": "變更種類",
+            "$ref": "#/components/schemas/PairChangeKind"
+          },
+          "from": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "變更前"
+          },
+          "to": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "變更後"
+          }
+        }
+      },
+      "PairChangeKind": {
+        "enum": [
+          "ADDED",
+          "REMOVED",
+          "RESULT_CHANGED",
+          "IDENTITY_CHANGED",
+          "REASONS_CHANGED"
+        ]
+      },
+      "PartialDate": {
+        "required": [
+          "year"
+        ],
+        "type": "object",
+        "properties": {
+          "year": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "年",
+            "format": "int32"
+          },
+          "month": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "description": "月；只知道年時為 null",
+            "format": "int32"
+          },
+          "day": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "description": "日；只知道年或年月時為 null",
+            "format": "int32"
+          },
+          "precision": {
+            "description": "精度：YEAR、MONTH 或 DAY",
+            "$ref": "#/components/schemas/DatePrecision"
+          },
+          "latestDay": {
+            "type": "string",
+            "description": "此日期可能代表的最晚一天",
+            "format": "date"
+          }
+        }
+      },
+      "PersonReadBy": {
+        "enum": [
+          "RULE_READ",
+          "MODEL_READ"
+        ]
+      },
+      "ProfileImport": {
+        "required": [
+          "profileId",
+          "profileKey",
+          "version",
+          "changed"
+        ],
+        "type": "object",
+        "properties": {
+          "profileId": {
+            "type": "string"
+          },
+          "profileKey": {
+            "type": "string"
+          },
+          "version": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "changed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ProfileNotePart": {
+        "required": [
+          "text"
+        ],
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "原文標籤，例如 Last Reviewed Date、Keywords、People mentioned、Companies mentioned、Profile；第一個標籤前的文字為 null"
+          },
+          "text": {
+            "type": "string",
+            "description": "該段原文"
+          }
+        }
+      },
+      "ProfileNotes": {
+        "required": [
+          "raw",
+          "location",
+          "parts"
+        ],
+        "type": "object",
+        "properties": {
+          "raw": {
+            "type": "string",
+            "description": "附註原文"
+          },
+          "location": {
+            "type": "string",
+            "description": "在名單檔中的位置（名單資料_<編號>.txt:<行>）"
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProfileNotePart"
+            },
+            "description": "依原文標籤分出的段落，依原文順序"
+          }
+        }
+      },
+      "ProfileRelationship": {
+        "required": [
+          "profileId",
+          "name",
+          "relation"
+        ],
+        "type": "object",
+        "properties": {
+          "profileId": {
+            "type": "string",
+            "description": "關係人的名單編號"
+          },
+          "name": {
+            "type": "string",
+            "description": "關係人姓名或名稱"
+          },
+          "relation": {
+            "type": "string",
+            "description": "關係，依來源原文"
+          },
+          "isEntity": {
+            "type": "boolean",
+            "description": "是否為公司或組織",
+            "default": false
+          }
+        }
+      },
+      "ProfileRole": {
+        "required": [
+          "title",
+          "organization"
+        ],
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "職稱"
+          },
+          "organization": {
+            "type": "string",
+            "description": "機構"
+          },
+          "from": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "起始日期",
+                "$ref": "#/components/schemas/PartialDate"
+              }
+            ]
+          },
+          "to": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "結束日期",
+                "$ref": "#/components/schemas/PartialDate"
+              }
+            ]
+          }
+        }
+      },
+      "ProfileSummary": {
+        "required": [
+          "profileId",
+          "profileKey",
+          "version",
+          "latestVersion",
+          "contentHash",
+          "capturedAt",
+          "recordType",
+          "names",
+          "citizenship",
+          "categories",
+          "keywords",
+          "roles",
+          "findings",
+          "full"
+        ],
+        "type": "object",
+        "properties": {
+          "profileId": {
+            "type": "string",
+            "description": "名單編號（不含 DJ: 前綴）"
+          },
+          "profileKey": {
+            "type": "string",
+            "description": "名單鍵（DJ:<名單編號>）"
+          },
+          "version": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "此版本",
+            "format": "int32"
+          },
+          "latestVersion": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "最新版本",
+            "format": "int32"
+          },
+          "contentHash": {
+            "type": "string",
+            "description": "內容 SHA-256"
+          },
+          "capturedAt": {
+            "type": "string",
+            "description": "擷取時間",
+            "format": "date-time"
+          },
+          "recordType": {
+            "type": "string",
+            "description": "記錄類型：Person 或組織、船舶等"
+          },
+          "gender": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "性別",
+                "$ref": "#/components/schemas/Gender"
+              }
+            ]
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "姓名與別名"
+          },
+          "citizenship": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "國籍（ISO 3166-1 alpha-2）"
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourceCategory"
+            },
+            "description": "名單類別"
+          },
+          "keywords": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "關鍵字"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProfileRole"
+            },
+            "description": "職務"
+          },
+          "officialList": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "官方名單記錄",
+                "$ref": "#/components/schemas/OfficialListEntry"
+              }
+            ]
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "資料品質 finding"
+          },
+          "full": {
+            "type": "string",
+            "description": "完整 Profile 的連結（view=full）"
+          }
+        }
+      },
+      "ProfileUse": {
+        "required": [
+          "profileId",
+          "origin"
+        ],
+        "type": "object",
+        "properties": {
+          "profileId": {
+            "type": "string",
+            "description": "名單編號（不含 DJ: 前綴）"
+          },
+          "origin": {
+            "type": "string",
+            "description": "LIST_DATABASE：內容與名單庫某一版相同；CASE_FILES：只來自案件檔"
+          },
+          "listVersion": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "description": "相同內容的名單庫版本；只來自案件檔時為 null",
+            "format": "int32"
+          },
+          "contentHash": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "正規化匯出文字的 SHA-256，與名單庫的內容雜湊同一算法"
+          }
+        }
+      },
+      "ProfileVersionResponse": {
+        "required": [
+          "profileId",
+          "profileKey",
+          "version",
+          "contentHash",
+          "capturedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "profileId": {
+            "type": "string"
+          },
+          "profileKey": {
+            "type": "string"
+          },
+          "version": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "contentHash": {
+            "type": "string"
+          },
+          "capturedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ProfileView": {
+        "required": [
+          "profileId",
+          "profileKey",
+          "version",
+          "latestVersion",
+          "contentHash",
+          "capturedAt",
+          "profile"
+        ],
+        "type": "object",
+        "properties": {
+          "profileId": {
+            "type": "string"
+          },
+          "profileKey": {
+            "type": "string"
+          },
+          "version": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "latestVersion": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "contentHash": {
+            "type": "string"
+          },
+          "capturedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/SourceProfile"
+          }
+        }
+      },
+      "PublicationSource": {
+        "enum": [
+          "METADATA",
+          "TEXT",
+          "MISSING",
+          "UPDATE_DATE",
+          null
+        ]
+      },
+      "ReceivedUrl": {
+        "type": "object",
+        "properties": {
+          "receipt": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PageReceipt"
+              }
+            ]
+          },
+          "rule": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "Recommendation": {
+        "enum": [
+          "ON_LIST",
+          "NOT_ON_LIST",
+          null
+        ]
+      },
+      "RelatedParty": {
+        "required": [
+          "side",
+          "name",
+          "relation",
+          "isEntity"
+        ],
+        "type": "object",
+        "properties": {
+          "side": {
+            "type": "string",
+            "description": "SUBJECT：銀行資料記載；PROFILE：名單記載"
+          },
+          "name": {
+            "type": "string",
+            "description": "關係人姓名或公司名稱"
+          },
+          "relation": {
+            "type": "string",
+            "description": "關係，依來源原文"
+          },
+          "isEntity": {
+            "type": "boolean",
+            "description": "是否為公司或組織"
+          },
+          "profileId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "名單記載的關係人名單編號"
+          }
+        }
+      },
+      "RequestedPage": {
+        "required": [
+          "pageId"
+        ],
+        "type": "object",
+        "properties": {
+          "pageId": {
+            "type": "string",
+            "description": "網頁編號（正規化網址的 SHA-256）"
+          },
+          "status": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "網頁狀態：READ、REFUSED、FAILED、PENDING；沒有此編號的網頁時省略",
+                "$ref": "#/components/schemas/PageStatus"
+              }
+            ]
+          },
+          "use": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "網頁對案件的用途：PINNED 固定為案件輸入（網頁_<pageId>.json）並比對；PAGE_NOT_READ 網頁 REFUSED、FAILED 或不存在；PAGE_NOT_SETTLED 等待時限（CasePages:MaxWaitMinutes）到時仍未讀完；仍在讀取時省略（PIN_CASE_PAGES 工作讀完後寫入新的 revision）",
+                "$ref": "#/components/schemas/PageOutcome"
+              }
+            ]
+          }
+        }
+      },
+      "RerunResponse": {
+        "required": [
+          "requeued"
+        ],
+        "type": "object",
+        "properties": {
+          "requeued": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "RetrievalMode": {
+        "enum": [
+          "DIRECT_REFERENCE",
+          "CONTROLLED_SET",
+          "INDEX_SEARCH",
+          "SOURCE_PAGE",
+          "SOURCE_SEARCH"
+        ]
+      },
+      "RetrievedCandidate": {
+        "required": [
+          "profileId",
+          "profileKey",
+          "matchedName",
+          "route",
+          "score",
+          "mode"
+        ],
+        "type": "object",
+        "properties": {
+          "profileId": {
+            "type": "string"
+          },
+          "profileKey": {
+            "type": "string"
+          },
+          "matchedName": {
+            "type": "string"
+          },
+          "route": {
+            "type": "string"
+          },
+          "score": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/RetrievalMode"
+          },
+          "truncated": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "RetrievedProfile": {
+        "required": [
+          "profileId",
+          "profileKey",
+          "matchedName",
+          "route"
+        ],
+        "type": "object",
+        "properties": {
+          "profileId": {
+            "type": "string",
+            "description": "名單編號（不含 DJ: 前綴）"
+          },
+          "profileKey": {
+            "type": "string",
+            "description": "名單鍵（DJ:<名單編號>）"
+          },
+          "matchedName": {
+            "type": "string",
+            "description": "找到此名單的姓名（DOCUMENT 時為名單的第一個姓名）"
+          },
+          "route": {
+            "type": "string",
+            "description": "找到的途徑：DOCUMENT（同一可比對證件）、EXACT_ALIAS（姓名鍵相同）、READING（整個姓名讀音相同）或 ORG_STEM（受檢對象是法人：組織記錄的名稱主體相同，去除分支機構與一個公司類型後）"
+          },
+          "mode": {
+            "description": "檢索方式：INDEX_SEARCH（系統搜尋名單資料庫）",
+            "$ref": "#/components/schemas/RetrievalMode"
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "此途徑的結果達上限被截斷（ORG_STEM 最多 100 筆，其餘未列出）時為 true",
+            "default": false
+          }
+        }
+      },
+      "ReviewPriority": {
+        "enum": [
+          "HIGH",
+          "NORMAL",
+          "LOW",
+          null
+        ]
+      },
+      "RevisionLine": {
+        "required": [
+          "revision",
+          "createdAt",
+          "caseResult",
+          "effective"
+        ],
+        "type": "object",
+        "properties": {
+          "revision": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "revision 編號",
+            "format": "int32"
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "分析時間",
+            "format": "date-time"
+          },
+          "caseResult": {
+            "description": "案件層級結果",
+            "$ref": "#/components/schemas/ScreeningAssessment"
+          },
+          "effective": {
+            "type": "boolean",
+            "description": "是否為生效 revision"
+          },
+          "changes": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "description": "與前一個生效 revision 的變更數；第一次分析或沒有解釋的 revision 為 null",
+            "format": "int32"
+          }
+        }
+      },
+      "SchemaList": {
+        "required": [
+          "schemaVersion",
+          "names"
+        ],
+        "type": "object",
+        "properties": {
+          "schemaVersion": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ScoreItem": {
+        "required": [
+          "of",
+          "points",
+          "source",
+          "reliability"
+        ],
+        "type": "object",
+        "properties": {
+          "of": {
+            "type": "string",
+            "description": "項目：身分為證據群組（DATE_OF_BIRTH …），名單條件為名單類型（PEP …），網頁人物為法律階段（INDICTED …）"
+          },
+          "code": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "此項的代碼，見 /api/codes；提案表不給分的項目（前提條件、缺值、否決本身的群組）為 null"
+          },
+          "points": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "分數，已乘來源可信度；不給分為 0",
+            "format": "double"
+          },
+          "source": {
+            "description": "值的來源種類：OFFICIAL_LIST、COURT_JUDGMENT、PRESS_RELEASE、ALLOWLISTED_NEWS",
+            "$ref": "#/components/schemas/SourceKind"
+          },
+          "reliability": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "來源可信度（提案表），分數已乘上",
+            "format": "double"
+          },
+          "status": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "比對狀態；名單條件項為 null",
+                "$ref": "#/components/schemas/ComparisonStatus"
+              }
+            ]
+          },
+          "level": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "支持強度；名單條件項為 null",
+                "$ref": "#/components/schemas/Strength"
+              }
+            ]
+          },
+          "direction": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "方向：前提、支持、衝突或中性；名單條件項為 null",
+                "$ref": "#/components/schemas/Direction"
+              }
+            ]
+          },
+          "sources": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "此項所依據的文件（與說明來源 sources 的 id 相同），證據帶有時才有"
+          }
+        }
+      },
+      "ScreeningAssessment": {
+        "enum": [
+          "NOT_APPLICABLE",
+          "NO_HIT",
+          "REVIEW",
+          "HIT",
+          "NOT_EVALUATED",
+          null
+        ]
+      },
+      "SearchQuery": {
+        "required": [
+          "text",
+          "keywordList",
+          "outcome"
+        ],
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "送出的查詢：受檢對象的一個姓名寫法加引號，與一組固定關鍵詞"
+          },
+          "keywordList": {
+            "type": "string",
+            "description": "關鍵詞組：OFFENCES、PROCEDURE、REGULATORY（只用於法人）"
+          },
+          "outcome": {
+            "description": "SENT 已送出；FORM_REFUSED 姓名寫法含搜尋運算子、字母少於 2 個或超過 100 字（優先）；TOO_MANY_DIGITS 姓名寫法共含四位以上數字；後兩者拒絕送出，只記錄，不改寫",
+            "$ref": "#/components/schemas/SearchQueryOutcome"
+          },
+          "searchSuggestions": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "搜尋服務要求與結果一併顯示的搜尋建議區塊（HTML），照原樣保存供顯示；服務未給或查詢未送出時為 null"
+          }
+        }
+      },
+      "SearchQueryOutcome": {
+        "enum": [
+          "SENT",
+          "FORM_REFUSED",
+          "TOO_MANY_DIGITS"
+        ]
+      },
+      "SearchResult": {
+        "required": [
+          "query",
+          "rank",
+          "outcome"
+        ],
+        "type": "object",
+        "properties": {
+          "query": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "第幾個查詢（從 1 起）",
+            "format": "int32"
+          },
+          "rank": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "搜尋服務給的名次",
+            "format": "int32"
+          },
+          "url": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "結果的網址：轉址連結解析後的真實網址，照原樣，最多 2,048 字（更長者為 URL_REFUSED，截斷記錄）；搜尋服務未給網址或 LINK_UNRESOLVED 時為 null"
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "搜尋服務給的標題，最多 300 字；不是證據"
+          },
+          "outcome": {
+            "description": "KEPT 保留；NOT_ALLOWED 主機不在允許清單；DUPLICATE_URL 與較前的結果正規化網址相同；URL_REFUSED 網址不符網頁網址規則；LINK_UNRESOLVED 搜尋服務的轉址連結未能解析為通過網址檢查的真實網址",
+            "$ref": "#/components/schemas/SearchResultOutcome"
+          },
+          "rule": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "URL_REFUSED 時不符的規則；LINK_UNRESOLVED 時的網頁問題碼（URL_NOT_ALLOWED、UNREACHABLE、TOO_MANY_REDIRECTS、HTTP_STATUS:<狀態碼>）；其他時省略"
+          },
+          "pageId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "KEPT 時的網頁編號（正規化網址的 SHA-256）"
+          },
+          "pageStatus": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "KEPT 時網頁的狀態：PENDING、READ、REFUSED、FAILED",
+                "$ref": "#/components/schemas/PageStatus"
+              }
+            ]
+          },
+          "judgmentStatus": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "網頁判斷的狀態：JUDGED 或 UNANSWERED；主機未設定判斷模型或網頁未讀時省略",
+                "$ref": "#/components/schemas/PageJudgmentStatus"
+              }
+            ]
+          },
+          "tier": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "網頁判斷的層級；JUDGED 時才有",
+                "$ref": "#/components/schemas/PageTier"
+              }
+            ]
+          },
+          "use": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "網頁對案件的用途：PINNED 固定為案件輸入並比對；JUDGED_NOT_NEGATIVE 判斷為非負面，只記錄；PAGE_NOT_READ 網頁 REFUSED 或 FAILED；PAGE_OFF_ALLOWLIST 轉址後的最終網址主機不在允許清單；PAGE_NOT_SETTLED 等待時限到時仍未讀完；網頁尚未讀完且仍在等待時省略",
+                "$ref": "#/components/schemas/PageOutcome"
+              }
+            ]
+          }
+        }
+      },
+      "SearchResultOutcome": {
+        "enum": [
+          "KEPT",
+          "NOT_ALLOWED",
+          "DUPLICATE_URL",
+          "URL_REFUSED",
+          "LINK_UNRESOLVED"
+        ]
+      },
+      "SearchRun": {
+        "required": [
+          "searchId",
+          "caseId",
+          "status",
+          "jobId",
+          "batchId",
+          "requestedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "searchId": {
+            "type": "string",
+            "description": "搜尋編號（隨機）"
+          },
+          "caseId": {
+            "type": "string",
+            "description": "案件編號"
+          },
+          "status": {
+            "description": "QUEUED 工作未執行；WAITING 已搜尋，等待網頁讀完；COMPLETED 完成；FAILED 工作進入 DEAD_LETTER，problem 為其錯誤碼（批次重跑時回到 WAITING 或 QUEUED）",
+            "$ref": "#/components/schemas/SearchRunStatus"
+          },
+          "problem": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "FAILED 時工作的錯誤碼（JOB_ERROR）"
+          },
+          "jobId": {
+            "type": "string",
+            "description": "SEARCH_WEB 工作"
+          },
+          "batchId": {
+            "type": "string",
+            "description": "工作所屬批次（GET /api/batches/{batchId}）"
+          },
+          "requestedAt": {
+            "type": "string",
+            "description": "收到搜尋要求的時間",
+            "format": "date-time"
+          },
+          "provider": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "搜尋服務名稱；搜尋前省略"
+          },
+          "searchedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "送出查詢的時間；搜尋前省略",
+            "format": "date-time"
+          },
+          "completedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "完成或失敗的時間",
+            "format": "date-time"
+          },
+          "revision": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "description": "本次搜尋自己寫入的 revision；未寫入（沒有可用網頁，或網頁已在案件輸入中）時省略",
+            "format": "int32"
+          },
+          "queries": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/SearchQuery"
+            },
+            "description": "每個查詢與其結果"
+          },
+          "results": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/SearchResult"
+            },
+            "description": "每筆搜尋結果與其允許清單結果、網頁狀態、網頁判斷層級與用途"
+          }
+        }
+      },
+      "SearchRunStatus": {
+        "enum": [
+          "QUEUED",
+          "WAITING",
+          "COMPLETED",
+          "FAILED"
+        ]
+      },
+      "SourceCategory": {
+        "required": [
+          "category"
+        ],
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": "string",
+            "description": "名單類別"
+          },
+          "subcategory": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "名單子類別"
+          }
+        }
+      },
+      "SourceCondition": {
+        "required": [
+          "type",
+          "status",
+          "basis",
+          "riskCategories",
+          "legalStage",
+          "policyVersion",
+          "reasonCodes"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "description": "名單類型",
+            "$ref": "#/components/schemas/ListType"
+          },
+          "status": {
+            "description": "條件狀態：HIT、NOT_HIT 或 UNKNOWN",
+            "$ref": "#/components/schemas/ConditionStatus"
+          },
+          "basis": {
+            "description": "依據：旗標、類別對應或未對應",
+            "$ref": "#/components/schemas/ConditionBasis"
+          },
+          "riskCategories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "風險類別，見 /api/codes"
+          },
+          "legalStage": {
+            "description": "法律階段",
+            "$ref": "#/components/schemas/LegalStage"
+          },
+          "amlRelevance": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "與洗錢資恐的關聯",
+                "$ref": "#/components/schemas/AmlRelevance"
+              }
+            ]
+          },
+          "policyVersion": {
+            "type": "string",
+            "description": "名單條件規則版本"
+          },
+          "reasonCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "條件的理由碼"
+          },
+          "pepType": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "PEP 子類型，見 /api/codes"
+          },
+          "program": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "制裁計畫"
+          },
+          "jurisdiction": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "管轄地"
+          },
+          "legalStageBasis": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "法律階段的依據規則，見 /api/codes"
+          },
+          "stageReaders": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/StageReaderResult"
+            },
+            "description": "各讀取者讀出的法律階段：規則與每個設定的法律階段模型（回答缺值者無階段）；未設定模型時省略"
+          }
+        }
+      },
+      "SourceKind": {
+        "enum": [
+          "OFFICIAL_LIST",
+          "COURT_JUDGMENT",
+          "PRESS_RELEASE",
+          "ALLOWLISTED_NEWS"
+        ]
+      },
+      "SourceProfile": {
+        "required": [
+          "profileKey",
+          "names",
+          "datesOfBirth",
+          "citizenship",
+          "addressCountries",
+          "categories",
+          "keywords",
+          "roles",
+          "relationships",
+          "findings",
+          "sources"
+        ],
+        "type": "object",
+        "properties": {
+          "profileKey": {
+            "type": "string",
+            "description": "名單鍵（DJ:<名單編號>）"
+          },
+          "gender": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "性別",
+                "$ref": "#/components/schemas/Gender"
+              }
+            ]
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "姓名與別名"
+          },
+          "datesOfBirth": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartialDate"
+            },
+            "description": "出生日期（可能只有年或年月）"
+          },
+          "citizenship": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "國籍（ISO 3166-1 alpha-2）"
+          },
+          "addressCountries": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "地址國家"
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourceCategory"
+            },
+            "description": "名單類別"
+          },
+          "keywords": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "關鍵字"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProfileRole"
+            },
+            "description": "職務"
+          },
+          "relationships": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProfileRelationship"
+            },
+            "description": "關係人"
+          },
+          "officialList": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "官方名單記錄",
+                "$ref": "#/components/schemas/OfficialListEntry"
+              }
+            ]
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "資料品質 finding"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourceReference"
+            },
+            "description": "名單引用的來源"
+          },
+          "documents": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/Document"
+            },
+            "description": "身分證件"
+          },
+          "addressLines": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "地址"
+          },
+          "dateOfDeath": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "死亡日期",
+                "$ref": "#/components/schemas/PartialDate"
+              }
+            ]
+          },
+          "recordType": {
+            "type": "string",
+            "description": "記錄類型：Person 或組織、船舶等",
+            "default": "Person"
+          },
+          "otherIdentifiers": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/OtherIdentifier"
+            },
+            "description": "非證件的識別碼"
+          },
+          "allegationCountries": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "指控相關國家"
+          },
+          "residenceCountries": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "居住國家（Resident of）；不是國籍，不參與比對"
+          },
+          "deceased": {
+            "type": [
+              "null",
+              "boolean"
+            ],
+            "description": "名單記載是否已故（已故?）；未記載或無法讀取時為 null"
+          },
+          "notes": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "名單的英文附註（Watchlist ProfileNotes），依原文保存並依標籤分段；只讀其中名單人物事件的日期，作身分的年齡提示（AGE_IMPLAUSIBLE_AT_DOCUMENT，不自動判定），以及為名單人物所載的出生日期，作覆核提示（NOTES_BIRTH_DATE_CONFLICT，相差逾 2 年時提示並阻止證件直接相符，不自動判定）；其餘不參與判斷。沒有附註時為 null",
+                "$ref": "#/components/schemas/ProfileNotes"
+              }
+            ]
+          }
+        }
+      },
+      "SourceReference": {
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "來源編號"
+          },
+          "name": {
+            "type": "string",
+            "description": "來源名稱"
+          },
+          "url": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "網址"
+          },
+          "publishedOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "發布日期（ISO，依來源精度）"
+          },
+          "retrievedOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "取得日期（ISO）"
+          }
+        }
+      },
+      "StageReaderResult": {
+        "required": [
+          "reader"
+        ],
+        "type": "object",
+        "properties": {
+          "reader": {
+            "type": "string",
+            "description": "讀取者：rules（規則）、classifier（階段分類模型）、llm（大型語言模型）或 second-look（第二次判讀）"
+          },
+          "stage": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "此讀取者讀出的法律階段；模型回答缺值時省略（STAGE_READER_NO_ANSWER），與回答 UNKNOWN 不同",
+                "$ref": "#/components/schemas/LegalStage"
+              }
+            ]
+          },
+          "basis": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "規則的依據，見 /api/codes；僅 rules 有"
+          },
+          "quote": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "模型引用的原文；沒有引文時省略"
+          },
+          "quoteInText": {
+            "type": [
+              "null",
+              "boolean"
+            ],
+            "description": "去除空白後，引文是否出現在新聞原文中；沒有引文時省略"
+          },
+          "item": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "description": "讀的是第幾則附加新聞（依附加新聞順序，從 1 起）；只有一則時省略",
+            "format": "int32"
+          },
+          "pattern": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "第二次判讀適用的不一致類型；僅 second-look 有，見 /api/codes"
+          },
+          "outcome": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "第二次判讀的原文查核結果；僅 second-look 有，見 /api/codes"
+          }
+        }
+      },
+      "Strength": {
+        "enum": [
+          "NONE",
+          "LOW",
+          "MEDIUM",
+          "HIGH",
+          "UNIQUE"
+        ]
+      },
+      "WouldChangeIf": {
+        "required": [
+          "field",
+          "assumption",
+          "decision",
+          "reasonCode",
+          "text"
+        ],
+        "type": "object",
+        "properties": {
+          "field": {
+            "description": "假設的項目：DOCUMENT 或 DATE_OF_BIRTH",
+            "$ref": "#/components/schemas/EvidenceGroup"
+          },
+          "assumption": {
+            "description": "假設相符（AGREE）或衝突（CONFLICT）",
+            "$ref": "#/components/schemas/Assumption"
+          },
+          "stage3Row": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "description": "假設成立時的第三階段列號；完整出生日期衝突與身分證字號不符是第一階段硬衝突、證件直接相符與姓名與出生日期直接相符（MATCH）不經第三階段，皆為 null",
+            "format": "int32"
+          },
+          "decision": {
+            "description": "假設成立時的身分判斷（不是對外結果）",
+            "$ref": "#/components/schemas/IdentityDecision"
+          },
+          "reasonCode": {
+            "type": "string",
+            "description": "假設成立時的理由碼"
+          },
+          "text": {
+            "type": "string",
+            "description": "中文說明"
+          }
+        }
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "Reference data"
+    },
+    {
+      "name": "Cases"
+    },
+    {
+      "name": "Batches"
+    },
+    {
+      "name": "Profiles"
+    },
+    {
+      "name": "Sources"
+    }
+  ]
+}

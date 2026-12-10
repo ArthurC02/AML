@@ -1,6 +1,5 @@
 namespace Aml.Core.Identity;
 
-/// <summary>Row numbers of the stage 3 decision table (identity-adjudication.md); the first matching row wins.</summary>
 public static class Stage3Rows
 {
     public const int Conflict = 1;

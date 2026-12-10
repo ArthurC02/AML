@@ -75,7 +75,7 @@ public static partial class ExplanationBuilder
         if (asOf is not { } day) return dob.ToString();
         var at = new PartialDate(day.Year, day.Month, day.Day);
         var (min, max) = (dob.MinAgeAt(at), dob.MaxAgeAt(at));
-        // A birth date in the analysis year or later gives no age worth showing.
+        // No age when the date may fall after the analysis day (lower bound negative); one earlier that day's year shows 0 歲.
         return min < 0 ? dob.ToString() : $"{dob}（{(min == max ? $"{max}" : $"{min}～{max}")} 歲）";
     }
 
@@ -99,9 +99,7 @@ public static partial class ExplanationBuilder
     private static string Position(string? title, string organization, PartialDate? from) =>
         $"{title}，{organization}" + (from is { } f ? $"（{f} 起）" : "");
 
-    // The table's "DOB or age" row: the DOB code, then the code of any age stated in news; the age itself is the row's Note.
-    // The Profile's reader finding PROFILE_MULTIPLE_DOB (any two dates) is a data-quality finding, not this row's: the row
-    // carries it only where the evidence does (scattered dates).
+    // PROFILE_MULTIPLE_DOB is a data-quality finding: the row carries it only where the evidence does (scattered dates).
     private static string? DobDifference(IReadOnlyDictionary<EvidenceGroup, Evidence> e)
     {
         var parts = new List<string>();

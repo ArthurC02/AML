@@ -12,7 +12,7 @@ namespace Aml.Infra.Models;
 /// page text is sent; the Core splits a long page (<see cref="PageJudgments.JudgeAsync"/>), nothing is cut here. A call that
 /// fails or times out (the client's Timeout or the call's own limit), and a reply that cannot be read or holds an unknown
 /// category or kind, is no answer: null, never a default label. Infra has no logger: <paramref name="failed"/> is told the
-/// kind of each failure (TimeoutException, HttpRequestException, InvalidDataException for a reply that cannot be read), never
+/// kind of each failure (TimeoutException, HttpRequestException, IOException, InvalidDataException for a reply that cannot be read), never
 /// its message, which may quote the reply.
 /// </summary>
 /// <param name="http">A client whose BaseAddress is the Ollama endpoint and whose Timeout is one call's timeout.</param>

@@ -210,36 +210,10 @@
           AND i.revision = (SELECT MAX(x.revision) FROM case_input x WHERE x.case_id = @caseId)
       ]]></sql>
     </statement>
-
-    <statement id="Case.InsertSearch" kind="Insert">
-      <description>A grounding search run, queued with its SEARCH_WEB job.</description>
-      <sql><![CDATA[
-        INSERT INTO search_run (search_id, case_id, status, problem, job_id, requested_at, completed_at, run_json)
-        VALUES (@searchId, @caseId, @status, @problem, @jobId, @requestedAt, @completedAt, @runJson)
-      ]]></sql>
-    </statement>
-
-    <statement id="Case.GetSearch" kind="Select">
-      <description>One grounding search run.</description>
-      <sql><![CDATA[
-        SELECT s.status, s.problem, s.completed_at, s.run_json
-        FROM search_run s
-        WHERE s.search_id = @searchId
-      ]]></sql>
-    </statement>
-
-    <statement id="Case.SaveSearch" kind="Update">
-      <description>A grounding search run's new state, written by its SEARCH_WEB job.</description>
-      <sql><![CDATA[
-        UPDATE search_run
-        SET status = @status, problem = @problem, completed_at = @completedAt, run_json = @runJson
-        WHERE search_id = @searchId
-      ]]></sql>
-    </statement>
   </module>
 
-  <module name="Batch">
-    <statement id="Batch.ListClaimable" kind="Select">
+  <module name="Job">
+    <statement id="Job.ListClaimable" kind="Select">
       <description>Next claimable jobs, highest priority first.</description>
       <sql><![CDATA[
         SELECT j.job_id
@@ -250,7 +224,7 @@
       ]]></sql>
     </statement>
 
-    <statement id="Batch.Claim" kind="Update">
+    <statement id="Job.Claim" kind="Update">
       <description>Optimistic claim: 1 row affected means this worker owns the job.</description>
       <sql><![CDATA[
         UPDATE job
@@ -260,7 +234,7 @@
       ]]></sql>
     </statement>
 
-    <statement id="Batch.Enqueue" kind="Insert">
+    <statement id="Job.Enqueue" kind="Insert">
       <description>New job; a duplicate idempotency key raises a unique violation (item already queued). case_id is set for a job that works on a Case from its start (PIN_CASE_PAGES), else NULL until the job completes.</description>
       <sql><![CDATA[
         INSERT INTO job (job_id, job_type, batch_id, idempotency_key, case_id, payload, status, priority, attempt_count, next_attempt_at, created_at)
@@ -268,7 +242,7 @@
       ]]></sql>
     </statement>
 
-    <statement id="Batch.GetByKey" kind="Select">
+    <statement id="Job.GetByKey" kind="Select">
       <description>The job queued under one idempotency key (unique index uq_job_idempotency) and its batch: a Case's PIN_CASE_PAGES job.</description>
       <sql><![CDATA[
         SELECT job_id, idempotency_key, status, attempt_count, case_id, analysis_revision, error_code, completed_at, created_at, batch_id
@@ -277,14 +251,14 @@
       ]]></sql>
     </statement>
 
-    <statement id="Batch.GetClaimed" kind="Select">
+    <statement id="Job.GetClaimed" kind="Select">
       <description>A job this worker just claimed: retry count and durable input.</description>
       <sql><![CDATA[
         SELECT job_id, job_type, attempt_count, payload FROM job WHERE job_id = @jobId
       ]]></sql>
     </statement>
 
-    <statement id="Batch.RenewLease" kind="Update">
+    <statement id="Job.RenewLease" kind="Update">
       <description>Extend a running job's lease before it writes. Only the lease owner may extend it.</description>
       <sql><![CDATA[
         UPDATE job
@@ -293,7 +267,7 @@
       ]]></sql>
     </statement>
 
-    <statement id="Batch.Complete" kind="Update">
+    <statement id="Job.Complete" kind="Update">
       <description>Success, with lineage to the Case and revision. Only the lease owner may finish the job.</description>
       <sql><![CDATA[
         UPDATE job
@@ -303,7 +277,7 @@
       ]]></sql>
     </statement>
 
-    <statement id="Batch.Fail" kind="Update">
+    <statement id="Job.Fail" kind="Update">
       <description>Retry later (PENDING) or give up (DEAD_LETTER).</description>
       <sql><![CDATA[
         UPDATE job
@@ -313,7 +287,7 @@
       ]]></sql>
     </statement>
 
-    <statement id="Batch.Defer" kind="Update">
+    <statement id="Job.Defer" kind="Update">
       <description>Run again later (PENDING) without counting the attempt: the job's work was overtaken, not failed.</description>
       <sql><![CDATA[
         UPDATE job
@@ -323,7 +297,7 @@
       ]]></sql>
     </statement>
 
-    <statement id="Batch.Release" kind="Update">
+    <statement id="Job.Release" kind="Update">
       <description>The host is stopping: back to PENDING at once, and the interrupted attempt does not count, up to @maxReleases times; a job interrupted more often than that (one that keeps the host from stopping cleanly) spends its attempts and dead-letters (RELEASE_LIMIT) once they are spent. Returns the new status; no row when the caller no longer owns the lease.</description>
       <sql><![CDATA[
         UPDATE job
@@ -337,7 +311,7 @@
       ]]></sql>
     </statement>
 
-    <statement id="Batch.ReclaimExpired" kind="Update">
+    <statement id="Job.ReclaimExpired" kind="Update">
       <description>Jobs whose worker died: back to PENDING after a retry delay (a job that crashed its worker must not crash the next one at once), or DEAD_LETTER when the retry budget is spent. Returns each changed job's new status.</description>
       <sql><![CDATA[
         UPDATE job
@@ -349,33 +323,7 @@
       ]]></sql>
     </statement>
 
-    <statement id="Batch.FailDeadLetteredPages" kind="Update">
-      <description>Every page still PENDING under a FETCH_PAGE job in DEAD_LETTER becomes FAILED with the job's error code and dead-letter time, nothing of an earlier fetch kept; run in the transaction of each statement that can dead-letter a job, so no page is left PENDING behind a dead job.</description>
-      <sql><![CDATA[
-        UPDATE web_page
-        SET status = 'FAILED',
-            problem = (SELECT j.error_code FROM job j WHERE j.job_id = web_page.job_id),
-            fetched_at = (SELECT j.completed_at FROM job j WHERE j.job_id = web_page.job_id),
-            final_url = NULL, media_type = NULL, title = NULL, content_hash = NULL, main_text = NULL, reading_json = NULL,
-            published_on = NULL, published_on_source = NULL
-        WHERE status = 'PENDING'
-          AND job_id IN (SELECT j.job_id FROM job j WHERE j.job_type = 'FETCH_PAGE' AND j.status = 'DEAD_LETTER')
-      ]]></sql>
-    </statement>
-
-    <statement id="Batch.FailDeadLetteredSearches" kind="Update">
-      <description>Every grounding search run not COMPLETED whose SEARCH_WEB job is in DEAD_LETTER becomes FAILED with the job's error code and dead-letter time; run with Batch.FailDeadLetteredPages, so no run is left waiting behind a dead job.</description>
-      <sql><![CDATA[
-        UPDATE search_run
-        SET status = 'FAILED',
-            problem = (SELECT j.error_code FROM job j WHERE j.job_id = search_run.job_id),
-            completed_at = (SELECT j.completed_at FROM job j WHERE j.job_id = search_run.job_id)
-        WHERE status <> 'COMPLETED'
-          AND job_id IN (SELECT j.job_id FROM job j WHERE j.job_type = 'SEARCH_WEB' AND j.status = 'DEAD_LETTER')
-      ]]></sql>
-    </statement>
-
-    <statement id="Batch.ListItems" kind="Select">
+    <statement id="Job.ListItems" kind="Select">
       <description>Items of one batch in the given statuses, keyset-paged by (created_at, job_id).</description>
       <sql><![CDATA[
         SELECT job_id, idempotency_key, status, attempt_count, case_id, analysis_revision, error_code, completed_at, created_at, batch_id
@@ -388,7 +336,7 @@
       ]]></sql>
     </statement>
 
-    <statement id="Batch.Counts" kind="Select">
+    <statement id="Job.Counts" kind="Select">
       <description>Items of one batch per status.</description>
       <sql><![CDATA[
         SELECT status, COUNT(*) AS items
@@ -398,7 +346,7 @@
       ]]></sql>
     </statement>
 
-    <statement id="Batch.Rerun" kind="Update">
+    <statement id="Job.Rerun" kind="Update">
       <description>Operator re-run: dead-lettered items get a fresh retry budget.</description>
       <sql><![CDATA[
         UPDATE job
@@ -407,21 +355,30 @@
       ]]></sql>
     </statement>
 
-    <statement id="Batch.RequeueRerunSearches" kind="Update">
-      <description>Run with Batch.Rerun, before it: each FAILED search run of a dead-lettered SEARCH_WEB job of the batch goes back to WAITING when it had searched, else QUEUED, its problem and completion cleared.</description>
+    <statement id="Job.DeletePageJobs" kind="Delete">
+      <description>The FETCH_PAGE jobs of a page being removed (their payload holds its URL), by their idempotency key FETCH_PAGE:&lt;pageId&gt;:&lt;day&gt;, so the page submitted again the same day is queued anew; only while the page is still removable as it was found (transient, not PENDING, and with @before, past the bound): a submit since then keeps them.</description>
       <sql><![CDATA[
-        UPDATE search_run
-        SET status = CASE WHEN json_extract(run_json, '$.searchedAt') IS NULL THEN 'QUEUED' ELSE 'WAITING' END,
-            problem = NULL,
-            completed_at = NULL
-        WHERE status = 'FAILED'
-          AND job_id IN (SELECT j.job_id FROM job j WHERE j.batch_id = @batchId AND j.job_type = 'SEARCH_WEB' AND j.status = 'DEAD_LETTER')
+        DELETE FROM job
+        WHERE job_type = 'FETCH_PAGE'
+          AND idempotency_key > 'FETCH_PAGE:' || @pageId || ':' AND idempotency_key < 'FETCH_PAGE:' || @pageId || ';'
+          AND EXISTS (SELECT 1 FROM web_page p WHERE p.page_id = @pageId AND p.transient = 1 AND p.status <> 'PENDING'
+                        AND (@before IS NULL OR p.requested_at <= @before))
+      ]]></sql>
+    </statement>
+
+    <statement id="Job.RequeueKeyJob" kind="Update">
+      <description>Run before Page.PageUnderKeyJob, with its arguments and only where that statement will move the page: the job under another id holding @idempotencyKey, when it has finished (SUCCEEDED or DEAD_LETTER), back to PENDING with a fresh retry budget as Job.Rerun gives one, due at @now, so the page put under it is fetched. A job PENDING or RUNNING is left as it is: it stores the page's outcome itself.</description>
+      <sql><![CDATA[
+        UPDATE job
+        SET status = 'PENDING', attempt_count = 0, release_count = 0, next_attempt_at = @now, error_code = NULL, completed_at = NULL
+        WHERE idempotency_key = @idempotencyKey AND job_id <> @jobId AND status IN ('SUCCEEDED', 'DEAD_LETTER')
+          AND EXISTS (SELECT 1 FROM web_page p WHERE p.page_id = @pageId AND p.status = 'PENDING' AND p.job_id = @jobId)
       ]]></sql>
     </statement>
   </module>
 
-  <module name="Extraction">
-    <statement id="Extraction.InsertProfile" kind="Insert">
+  <module name="List">
+    <statement id="List.InsertProfile" kind="Insert">
       <description>Capture a new Profile version; the primary key rejects a duplicate version.</description>
       <sql><![CDATA[
         INSERT INTO list_profile (profile_id, version, content_hash, source_text, captured_at)
@@ -429,7 +386,7 @@
       ]]></sql>
     </statement>
 
-    <statement id="Extraction.GetLatestProfile" kind="Select">
+    <statement id="List.GetLatestProfile" kind="Select">
       <description>The current version of one Profile.</description>
       <sql><![CDATA[
         SELECT p.profile_id, p.version, p.content_hash, p.source_text, p.captured_at
@@ -439,7 +396,7 @@
       ]]></sql>
     </statement>
 
-    <statement id="Extraction.LatestProfiles" kind="Select">
+    <statement id="List.LatestProfiles" kind="Select">
       <description>The current version of every Profile, for the search index.</description>
       <sql><![CDATA[
         SELECT p.profile_id, p.version, p.content_hash, p.source_text, p.captured_at
@@ -448,7 +405,7 @@
       ]]></sql>
     </statement>
 
-    <statement id="Extraction.ProfileHistory" kind="Select">
+    <statement id="List.ProfileHistory" kind="Select">
       <description>Every captured version of one Profile, oldest first.</description>
       <sql><![CDATA[
         SELECT p.profile_id, p.version, p.content_hash, p.source_text, p.captured_at
@@ -458,7 +415,7 @@
       ]]></sql>
     </statement>
 
-    <statement id="Extraction.ProfileContentVersions" kind="Select">
+    <statement id="List.ProfileContentVersions" kind="Select">
       <description>For each distinct content of the given Profiles, the latest version holding it; without the source text.</description>
       <sql><![CDATA[
         SELECT p.profile_id, p.content_hash, MAX(p.version) AS version
@@ -468,14 +425,16 @@
       ]]></sql>
     </statement>
 
-    <statement id="Extraction.ListVersion" kind="Select">
+    <statement id="List.ListVersion" kind="Select">
       <description>Version of the whole list database: rows are never updated or deleted, so the count grows with every capture.</description>
       <sql><![CDATA[
         SELECT COUNT(*) FROM list_profile
       ]]></sql>
     </statement>
+  </module>
 
-    <statement id="Extraction.GetPages" kind="Select">
+  <module name="Page">
+    <statement id="Page.GetPages" kind="Select">
       <description>The pages received by URL of the given ids, by the primary key, each with its latest fetch.</description>
       <sql><![CDATA[
         SELECT p.page_id, p.canonical_url, p.status, p.problem, p.requested_at, p.job_id, p.batch_id, p.final_url, p.media_type,
@@ -485,7 +444,7 @@
       ]]></sql>
     </statement>
 
-    <statement id="Extraction.GetPageReceipts" kind="Select">
+    <statement id="Page.GetPageReceipts" kind="Select">
       <description>The receipts of the pages of the given ids (never their text or reading), by the primary key, each with whether it is transient.</description>
       <sql><![CDATA[
         SELECT p.page_id, p.canonical_url, p.status, p.requested_at, p.problem, p.fetched_at, p.transient
@@ -494,58 +453,76 @@
       ]]></sql>
     </statement>
 
-    <statement id="Extraction.InsertPage" kind="Insert">
-      <description>A page received for the first time, queued under its fetch job; transient (1) when the grounding search submitted it.</description>
+    <statement id="Page.InsertPage" kind="Insert">
+      <description>A page received for the first time, queued under its fetch job; transient (1) when the grounding search submitted it. A primary key violation: the page is already there.</description>
       <sql><![CDATA[
         INSERT INTO web_page (page_id, canonical_url, status, requested_at, job_id, batch_id, transient)
         VALUES (@pageId, @canonicalUrl, 'PENDING', @now, @jobId, @batchId, @transient)
       ]]></sql>
     </statement>
 
-    <statement id="Extraction.KeepPages" kind="Update">
+    <statement id="Page.KeepPages" kind="Update">
       <description>The pages of the given ids submitted as kept stay kept, whatever was submitted before or after them: kept wins over transient.</description>
       <sql><![CDATA[
         UPDATE web_page SET transient = 0 WHERE page_id IN @pageIds AND transient = 1
       ]]></sql>
     </statement>
 
-    <statement id="Extraction.ReleasePages" kind="Delete">
-      <description>The transient pages of the given ids removed, by the primary key; never a kept page, nor one still PENDING (its fetch job would find no page to store). Returns each removed page id.</description>
+    <statement id="Page.ReleasablePages" kind="Select">
+      <description>Of the given ids, by the primary key, the transient pages a release removes: never a kept page, nor one still PENDING (its fetch job would find no page to store).</description>
       <sql><![CDATA[
-        DELETE FROM web_page
+        SELECT page_id FROM web_page
         WHERE page_id IN @pageIds AND transient = 1 AND status <> 'PENDING'
-        RETURNING page_id
       ]]></sql>
     </statement>
 
-    <statement id="Extraction.ExpireTransientPages" kind="Delete">
-      <description>The one-day bound: every transient page requested at or before @before removed, read through the partial index ix_web_page_transient (transient pages only, 0010); never one still PENDING. Returns each removed page id.</description>
+    <statement id="Page.ExpiredTransientPages" kind="Select">
+      <description>The one-day bound: every transient page requested at or before @before, read through the partial index ix_web_page_transient (transient pages only, 0010); never one still PENDING.</description>
+      <sql><![CDATA[
+        SELECT page_id FROM web_page
+        WHERE transient = 1 AND requested_at <= @before AND status <> 'PENDING'
+      ]]></sql>
+    </statement>
+
+    <statement id="Page.ReleasePages" kind="Delete">
+      <description>The pages of the given ids removed, by the primary key, after their jobs, when still as Job.DeletePageJobs found them.</description>
       <sql><![CDATA[
         DELETE FROM web_page
-        WHERE transient = 1 AND requested_at <= @before AND status <> 'PENDING'
-        RETURNING page_id
+        WHERE page_id IN @pageIds AND transient = 1 AND status <> 'PENDING' AND (@before IS NULL OR requested_at <= @before)
       ]]></sql>
     </statement>
 
-    <statement id="Extraction.DeletePageJobs" kind="Delete">
-      <description>The FETCH_PAGE jobs of a removed page (their payload holds its URL), by their idempotency key FETCH_PAGE:&lt;pageId&gt;:&lt;day&gt;; so the page submitted again the same day is queued anew.</description>
+    <statement id="Page.StrandedPages" kind="Select">
+      <description>The ids of the pages PENDING since at or before @before whose job id names no job, from the partial index ix_web_page_pending alone (0011), which holds every column read here: no page row is read. A FETCH_PAGE job row is deleted only by Job.DeletePageJobs, never while its page is PENDING, and stays when its job finishes: a PENDING page with no row under its job id was never given its job.</description>
       <sql><![CDATA[
-        DELETE FROM job
-        WHERE job_type = 'FETCH_PAGE'
-          AND idempotency_key > 'FETCH_PAGE:' || @pageId || ':' AND idempotency_key < 'FETCH_PAGE:' || @pageId || ';'
+        SELECT p.page_id
+        FROM web_page p
+        WHERE p.status = 'PENDING' AND p.requested_at <= @before AND p.job_id IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM job j WHERE j.job_id = p.job_id)
       ]]></sql>
     </statement>
 
-    <statement id="Extraction.QueuePage" kind="Update">
-      <description>A known page queued again under a new fetch job; the previous fetch stays until the new one is stored.</description>
+    <statement id="Page.PageUnderKeyJob" kind="Update">
+      <description>A page PENDING under @jobId whose job could not be queued because a job under another id holds its key (a store written before job ids followed from the key) put under that job and its batch, which then stores the page's outcome (queued again first by Job.RequeueKeyJob when it had finished). No row when no other job holds the key.</description>
+      <sql><![CDATA[
+        UPDATE web_page
+        SET job_id = (SELECT j.job_id FROM job j WHERE j.idempotency_key = @idempotencyKey),
+            batch_id = (SELECT j.batch_id FROM job j WHERE j.idempotency_key = @idempotencyKey)
+        WHERE page_id = @pageId AND status = 'PENDING' AND job_id = @jobId
+          AND EXISTS (SELECT 1 FROM job j WHERE j.idempotency_key = @idempotencyKey AND j.job_id <> @jobId)
+      ]]></sql>
+    </statement>
+
+    <statement id="Page.QueuePage" kind="Update">
+      <description>A known page queued again under a new fetch job; the previous fetch stays until the new one is stored. No row when the page is unknown or already under this job.</description>
       <sql><![CDATA[
         UPDATE web_page
         SET status = 'PENDING', problem = NULL, requested_at = @now, job_id = @jobId, batch_id = @batchId
-        WHERE page_id = @pageId
+        WHERE page_id = @pageId AND (job_id IS NULL OR job_id <> @jobId)
       ]]></sql>
     </statement>
 
-    <statement id="Extraction.SavePage" kind="Update">
+    <statement id="Page.SavePage" kind="Update">
       <description>A fetch outcome; only the job the page is queued under may store one, so a late earlier job never overwrites a newer fetch.</description>
       <sql><![CDATA[
         UPDATE web_page
@@ -553,6 +530,72 @@
             content_hash = @contentHash, main_text = @mainText, reading_json = @readingJson, published_on = @publishedOn,
             published_on_source = @publishedOnSource
         WHERE page_id = @pageId AND job_id = @jobId
+      ]]></sql>
+    </statement>
+
+    <statement id="Page.FailDeadLettered" kind="Update">
+      <description>Every page still PENDING under a FETCH_PAGE job in DEAD_LETTER becomes FAILED with the job's error code and dead-letter time, nothing of an earlier fetch kept; run by the job store in the transaction of each statement that can dead-letter a job, so no page is left PENDING behind a dead job.</description>
+      <sql><![CDATA[
+        UPDATE web_page
+        SET status = 'FAILED',
+            problem = (SELECT j.error_code FROM job j WHERE j.job_id = web_page.job_id),
+            fetched_at = (SELECT j.completed_at FROM job j WHERE j.job_id = web_page.job_id),
+            final_url = NULL, media_type = NULL, title = NULL, content_hash = NULL, main_text = NULL, reading_json = NULL,
+            published_on = NULL, published_on_source = NULL
+        WHERE status = 'PENDING'
+          AND job_id IN (SELECT j.job_id FROM job j WHERE j.job_type = 'FETCH_PAGE' AND j.status = 'DEAD_LETTER')
+      ]]></sql>
+    </statement>
+  </module>
+
+  <module name="Search">
+    <statement id="Search.InsertRun" kind="Insert">
+      <description>A grounding search run, queued with its SEARCH_WEB job.</description>
+      <sql><![CDATA[
+        INSERT INTO search_run (search_id, case_id, status, problem, job_id, requested_at, completed_at, run_json)
+        VALUES (@searchId, @caseId, @status, @problem, @jobId, @requestedAt, @completedAt, @runJson)
+      ]]></sql>
+    </statement>
+
+    <statement id="Search.GetRun" kind="Select">
+      <description>One grounding search run.</description>
+      <sql><![CDATA[
+        SELECT s.status, s.problem, s.completed_at, s.run_json
+        FROM search_run s
+        WHERE s.search_id = @searchId
+      ]]></sql>
+    </statement>
+
+    <statement id="Search.SaveRun" kind="Update">
+      <description>A grounding search run's new state, written by its SEARCH_WEB job.</description>
+      <sql><![CDATA[
+        UPDATE search_run
+        SET status = @status, problem = @problem, completed_at = @completedAt, run_json = @runJson
+        WHERE search_id = @searchId
+      ]]></sql>
+    </statement>
+
+    <statement id="Search.FailDeadLettered" kind="Update">
+      <description>Every grounding search run not COMPLETED whose SEARCH_WEB job is in DEAD_LETTER becomes FAILED with the job's error code and dead-letter time; run by the job store with Page.FailDeadLettered, so no run is left waiting behind a dead job.</description>
+      <sql><![CDATA[
+        UPDATE search_run
+        SET status = 'FAILED',
+            problem = (SELECT j.error_code FROM job j WHERE j.job_id = search_run.job_id),
+            completed_at = (SELECT j.completed_at FROM job j WHERE j.job_id = search_run.job_id)
+        WHERE status <> 'COMPLETED'
+          AND job_id IN (SELECT j.job_id FROM job j WHERE j.job_type = 'SEARCH_WEB' AND j.status = 'DEAD_LETTER')
+      ]]></sql>
+    </statement>
+
+    <statement id="Search.RequeueRerun" kind="Update">
+      <description>Run by the job store with Job.Rerun, before it: each FAILED search run of a dead-lettered SEARCH_WEB job of the batch goes back to WAITING when it had searched, else QUEUED, its problem and completion cleared.</description>
+      <sql><![CDATA[
+        UPDATE search_run
+        SET status = CASE WHEN json_extract(run_json, '$.searchedAt') IS NULL THEN 'QUEUED' ELSE 'WAITING' END,
+            problem = NULL,
+            completed_at = NULL
+        WHERE status = 'FAILED'
+          AND job_id IN (SELECT j.job_id FROM job j WHERE j.batch_id = @batchId AND j.job_type = 'SEARCH_WEB' AND j.status = 'DEAD_LETTER')
       ]]></sql>
     </statement>
   </module>

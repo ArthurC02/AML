@@ -1,14 +1,18 @@
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using Aml.Contracts;
 using Aml.Core.Cases;
 using Aml.Core.Normalization;
 using Aml.Core.Retrieval;
 using Aml.Core.Shared;
 using Aml.Core.Subjects;
+using static Aml.Infra.Txt.ProfileExportReader;
 
 namespace Aml.Infra.Txt;
 
-/// <summary>Reads one case folder in the bank's .txt export layout (samples/golden/README.md); HTML pages arrive converted by HtmlExport.</summary>
+/// <summary>Reads one case folder in the bank's .txt export layout (samples/golden/README.md): the customer export and the case
+/// table here, each Profile and its news by <see cref="ProfileExportReader"/>; HTML pages arrive converted by HtmlExport.</summary>
 public static partial class TxtCaseReader
 {
     private const string CaseInfoPrefix = "案件資訊";
@@ -21,21 +25,18 @@ public static partial class TxtCaseReader
     public static CaseInput ReadFiles(IReadOnlyDictionary<string, string> files) =>
         ReadFiles(files.ToDictionary(f => f.Key, f => Encoding.UTF8.GetBytes(f.Value)));
 
-    /// <summary>
-    /// The export files, and the received and found pages (<see cref="PageSnapshots"/>), the URLs (<see cref="RequestedPages"/>) and
-    /// list search (<see cref="ListSearch"/>) a Case was given, never a client's upload.
-    /// </summary>
+    /// <summary>The files a Case was given, never a client's upload: these may hold its pages, URLs and list search.</summary>
     public static CaseInput ReadFiles(IReadOnlyDictionary<string, byte[]> files)
     {
         // A page held both as received and as found is one received page (SOURCE_PAGE): its found file is not read.
         var received = files.Keys.Where(k => PageSnapshots.IsFile(k) && !PageSnapshots.IsFound(k)).Select(ProfileFileNames.LastSegment).ToHashSet(StringComparer.Ordinal);
         var pages = files.Where(f => PageSnapshots.IsFile(f.Key) && !(PageSnapshots.IsFound(f.Key) && received.Contains(PageSnapshots.ReceivedFileName(f.Key))))
             .OrderBy(f => f.Key, StringComparer.Ordinal).ToList();
-        var search = files.Where(f => ListSearch.IsFile(f.Key)).ToList();
-        var retrieved = search.Count == 0 ? null : ReadOrMalformed(ListSearch.FileName, () => ListSearch.Read(Encoding.UTF8.GetString(search[0].Value)));
+        var search = files.Where(f => ListSearchFile.IsFile(f.Key)).ToList();
+        var retrieved = search.Count == 0 ? null : ReadOrMalformed(ListSearchFile.FileName, () => ListSearch.Read(Encoding.UTF8.GetString(search[0].Value)));
         var urls = files.Where(f => RequestedPages.IsFile(f.Key)).ToList();
         var requested = urls.Count == 0 ? null : ReadOrMalformed(RequestedPages.FileName, () => RequestedPages.Read(Encoding.UTF8.GetString(urls[0].Value)));
-        var input = ReadExport(CaseExport.Of(files.Where(f => !PageSnapshots.IsFile(f.Key) && !ListSearch.IsFile(f.Key) && !RequestedPages.IsFile(f.Key))
+        var input = ReadExport(CaseExport.Of(files.Where(f => !PageSnapshots.IsFile(f.Key) && !ListSearchFile.IsFile(f.Key) && !RequestedPages.IsFile(f.Key))
             .Select(f => (ProfileFileNames.LastSegment(f.Key), f.Value))), retrieved?.Candidates.Select(c => c.ProfileId) ?? []);
         if (pages.Count == 0 && search.Count == 0 && urls.Count == 0) return input;
         var hashes = new Dictionary<string, string>(input.SourceHashes!);
@@ -75,7 +76,7 @@ public static partial class TxtCaseReader
 
     private static T ReadOrMalformed<T>(string file, Func<T> read) => CaseInputException.ReadOrMalformed(file, read);
 
-    /// <summary>A file's text: strict UTF-8 without a leading byte order mark, else Big5 with <paramref name="fallback"/> set.</summary>
+    /// <summary>A file's text: UTF-16 after its byte order mark, else strict UTF-8 without a leading byte order mark, else Big5 with <paramref name="fallback"/> set.</summary>
     public static string Decode(byte[] bytes, out bool fallback) => CaseExport.Decode(bytes, out fallback);
 
     /// <param name="retrievedProfileIds">The list search's candidates: their Profile and news files are read like a table row's.</param>
@@ -114,11 +115,8 @@ public static partial class TxtCaseReader
             : throw new CaseInputException(file, null, ProfileIdMismatch,
                 $"{file} declares Profile_ID {Core.Retrieval.ProfileKeys.IdOf(profile.ProfileKey)}, not {profileId}.");
 
-    /// <summary>
-    /// The list search's guard on a request's files (identity-adjudication.md#the-list-search-of-a-case): with searchList, a
-    /// Profile or news file (名單資料_&lt;id&gt;, 新聞資訊_&lt;id&gt;, 新聞資訊&lt;n&gt;_&lt;id&gt;) is accepted only for a row of the
-    /// candidate table, so the text of a Profile only the search found always comes from the list database.
-    /// </summary>
+    /// <summary>The text of a Profile only the search found always comes from the list database
+    /// (identity-adjudication.md#the-list-search-of-a-case).</summary>
     public static void RequireFilesOfTableRows(CaseInput input, IEnumerable<string> requestFileNames)
     {
         var rows = input.Rows.Select(r => r.ProfileId).ToHashSet(StringComparer.Ordinal);
@@ -141,6 +139,17 @@ public static partial class TxtCaseReader
             .Where(x => export.Contains(x.file))
             .ToDictionary(x => x.id, x => ReadOrMalformed(x.file, () => read(x.id, x.file)));
 
+    // 新聞資訊_<id>.txt first, then 新聞資訊1_<id>.txt, 新聞資訊2_<id>.txt … by number: one Profile's news items in a stable order.
+    // Names as ProfileFileNames reads them (full-width digits as half-width; the number is at most six ASCII digits).
+    private static List<string> NewsFilesOf(CaseExport export, string profileId) =>
+        export.Names
+            .Select(n => (Name: n, File: ProfileFileNames.Parse(n)))
+            .Where(x => x.File is { IsNews: true } f && f.ProfileId == profileId)
+            .OrderBy(x => x.File!.NewsNumber!.Length == 0 ? -1 : int.Parse(x.File.NewsNumber, CultureInfo.InvariantCulture))
+            .ThenBy(x => x.Name, StringComparer.Ordinal)
+            .Select(x => x.Name)
+            .ToList();
+
     private static List<ImportedDecision> ImportedDecisions(SubjectRow subjectRow, List<CandidateRow> rows, List<string> records)
     {
         var imported = new List<ImportedDecision>();
@@ -157,26 +166,13 @@ public static partial class TxtCaseReader
 
     public const string UnsupportedAttachment = CaseExport.UnsupportedAttachment;
     private const string LegacyRecordBoundaryUnclear = "LEGACY_RECORD_BOUNDARY_UNCLEAR";
-    private const string Unparseable = Findings.Unparseable;
     private const string FieldConflict = Findings.FieldConflict;
-    private const string Ambiguous = Findings.Ambiguous;
-    private const string FieldAbsent = "FIELD_ABSENT";
-    private const string FieldBlank = "FIELD_BLANK";
-    public const string PlaceholderDash = "PLACEHOLDER_DASH";
-    private const string PlaceholderText = "PLACEHOLDER_TEXT";
     private const string Malformed = "MALFORMED";
     private const string ProcessingRecord = "客戶檢核處理紀錄";
     private const string ListMatchField = "是否符合名單";
 
     private static readonly string[] CustomerFields = ["本地名稱", "客戶名稱", "性別", "出生日期", "國籍 1", "證件號碼"];
     private static readonly string[] RelatedPartyFields = ["姓名/名稱", "性別", "出生日期", "國籍", "證件號碼"];
-
-    private static IEnumerable<string> MissingFieldFindings(IEnumerable<(string Field, bool Present, string? Raw)> fields) =>
-        fields.Where(f => !f.Present || SourceValues.NullIfPlaceholder(f.Raw) is null).Select(f =>
-            !f.Present ? $"{FieldAbsent}:{f.Field}"
-            : string.IsNullOrWhiteSpace(f.Raw) ? $"{FieldBlank}:{f.Field}"
-            : SourceValues.IsDash(f.Raw!) ? $"{PlaceholderDash}:{f.Field}"
-            : $"{PlaceholderText}:{f.Field}");
 
     private static PartialDate? Date(string field, string? raw, List<string> findings)
     {
@@ -185,9 +181,8 @@ public static partial class TxtCaseReader
         return d;
     }
 
-    // A name field's value that is not a name (NameComparison.IsName: digits only, a document number's form) is missing,
-    // with UNPARSEABLE and the field; a placeholder is already gone, with its own finding. A label before a name or two names
-    // in one cell are kept as written.
+    // A name is kept as written, a label before it or a second name in its cell not split off; a cell failing
+    // NameComparison.IsName is dropped with an UNPARSEABLE finding.
     private static string? Name(string field, string? value, List<string> findings)
     {
         if (value is null || NameComparison.IsName(value)) return value;
@@ -215,10 +210,6 @@ public static partial class TxtCaseReader
     private const string CandidateSection = "疑似符合的名單資料";
 
     private sealed record CandidateHeader(string[] Columns, bool FlagsReadable, int FirstRowLine, int MinCells);
-
-    private static string[] Cells(string line) => line.Split('\t').Select(c => c.Trim()).ToArray();
-
-    private static bool IsNumberedRow(string[] cells) => int.TryParse(CjkText.HalfWidth(cells[0]), out _);
 
     private static (SubjectRow, List<CandidateRow>, List<string> Records, List<string> Findings) ReadCaseTable(string[] lines)
     {
@@ -365,8 +356,7 @@ public static partial class TxtCaseReader
     // ponytail: one block per 姓名/名稱 key is assumed; no sample has a customer Case with this file yet.
     private static List<Relative> RelatedPeople(string[] lines)
     {
-        // One entry a block, opened by its name; a block without a name is no one (null): its 類型 must not land on the person
-        // before it.
+        // A block without a name is null, so its 類型 does not land on the person before it.
         var blocks = new List<Relative?>();
         foreach (var (key, value) in ReadKeyValueLines(lines))
         {
@@ -412,13 +402,8 @@ public static partial class TxtCaseReader
     private const string ReferenceKey = "參考號碼";
     private const string RelatedPartyNotFound = "RELATED_PARTY_NOT_FOUND";
 
-    /// <summary>
-    /// The subject's own block of the related-party file, bound before any field is read: a 參考號碼 key opens a block, and the
-    /// subject's is the one whose 參考號碼 is the case table's 關聯方參考號碼 (full-width folded). The key is required: none (no
-    /// reference in the table, no block with it, a block without 參考號碼): no field, with RELATED_PARTY_NOT_FOUND. Two that
-    /// differ, a key repeated inside the block (a second 姓名/名稱, 出生日期 …), or another 參考號碼 line in any spelling inside
-    /// it: no field, with AMBIGUOUS:參考號碼.
-    /// </summary>
+    // Bound before any field is read: no field at all unless a block carries the case table's reference and every other
+    // block carrying it is identical.
     private static (List<(string Key, string? Value)> Fields, string? Finding) SubjectBlock(List<(string Key, string? Value)> fields, string? reference)
     {
         var blocks = new List<List<(string Key, string? Value)>> { new() };
@@ -496,33 +481,6 @@ public static partial class TxtCaseReader
         return new Address(role, raw, normalized, country, ValueState.Present, finding) { Conflict = fieldContradictsText };
     }
 
-    private static string? Country(string field, string? raw, List<string> findings)
-    {
-        var (codes, ambiguous) = ReadCountryCell(field, raw, findings, single: true);
-        return !ambiguous && codes is [var code] ? code : null;
-    }
-
-    private static IReadOnlyList<string> ReadCountries(string field, string? raw, List<string> findings, bool strict = false) =>
-        ReadCountryCell(field, raw, findings, strict: strict).Codes;
-
-    // A country field reads a country code before placeholders: NA there is Namibia, not "not available". Strict for a
-    // country a deciding rule rests on (an identifier's jurisdiction, a nationality, a citizenship).
-    private static (IReadOnlyList<string> Codes, bool Ambiguous) ReadCountryCell(string field, string? raw, List<string> findings, bool single = false, bool strict = false)
-    {
-        var (codes, ambiguous) = SourceValues.CountryValues(raw, strict);
-        ambiguous |= single && codes.Count > 1;
-        if (ambiguous) findings.Add($"{Ambiguous}:{field}");
-        else if (codes.Count == 0 && SourceValues.NullIfPlaceholder(raw) is not null) findings.Add($"{PlaceholderText}:{field}");
-        return (codes, ambiguous);
-    }
-
-    private static Gender? ReadGender(string? raw, List<string> findings)
-    {
-        var value = SourceValues.Gender(raw);
-        if (value is null && SourceValues.NullIfPlaceholder(raw) is not null) findings.Add($"{Unparseable}:性別");
-        return value;
-    }
-
     [GeneratedRegex("^\\d{0,6}\\s?(?:[台臺]北|新北|桃園|[台臺]中|[台臺]南|高雄|基隆|新竹|嘉義)市|^\\d{0,6}\\s?(?:新竹|苗栗|彰化|南投|雲林|嘉義|屏東|宜蘭|花蓮|[台臺]東|澎湖|金門|連江)縣")]
     private static partial Regex TaiwanCity();
 
@@ -532,8 +490,6 @@ public static partial class TxtCaseReader
         duplicated = result.Count < addresses.Count;
         return result;
     }
-
-    private const string RegistrationNumberType = "REGISTRATION_NUMBER";
 
     // The export's document labels; whether a party's label names a registration number is Core's question
     // (ScreenedSubject.IsRegistrationNumber), asked with the party type as read. The customer's document is never one here.
@@ -550,15 +506,7 @@ public static partial class TxtCaseReader
     private static Document? ReadDocument(string? type, string? rawNumber, string? rawCountry, string countryField, List<string> findings, string? written)
     {
         var (countries, ambiguous) = ReadCountryCell(countryField, rawCountry, findings, single: true, strict: true);
-        return ReadDocument(type, rawNumber, !ambiguous && countries is [var code] ? code : null, ambiguous, findings, written);
-    }
-
-    // A registration number keeps the label it came with (TypeAsWritten): only a uniform-number label lets it conclude.
-    private static Document? ReadDocument(string? type, string? rawNumber, string? country, bool ambiguous, List<string> findings, string? written)
-    {
-        if (SourceValues.NullIfPlaceholder(rawNumber) is not { } number) return null;
-        if (DocumentNumbers.ComparableKey(number, type) is null) findings.Add($"{Unparseable}:證件號碼");
-        return new Document(type, number, country) { IssuingCountryAmbiguous = ambiguous, TypeAsWritten = type == RegistrationNumberType ? written : null };
+        return ProfileExportReader.ReadDocument(type, rawNumber, !ambiguous && countries is [var code] ? code : null, ambiguous, findings, written);
     }
 
     private static string? Occupation(string? raw) => raw is null ? null : TrailingCode().Replace(raw, "");

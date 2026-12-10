@@ -1,17 +1,15 @@
+using Aml.Core.Codes;
 using Aml.Core.Pages;
-using Aml.Core.Screening;
+using Aml.Core.PublicText;
 using Aml.Infra.Platform;
 using Aml.Services;
 
 namespace Aml.Api;
 
-/// <summary>A Case's stage readings, the received pages and the grounding search's queries from the public-data platform
-/// (platform-contract.md): Platform:Url, the platform's root, and Platform:TimeoutSeconds, one overall timeout for each call.</summary>
+/// <summary>Platform:Url and Platform:TimeoutSeconds (platform-contract.md).</summary>
 internal static partial class PlatformReadingsConfiguration
 {
-    /// <summary>Registers the platform's clients as the <see cref="INewsStageReadings"/>, the <see cref="IReceivedPages"/> and
-    /// the <see cref="IWebSearch"/> when Platform:Url is set, and says whether it did. A URL that is not absolute http or https, or a timeout that cannot
-    /// work, fails the start.</summary>
+    /// <summary>False when Platform:Url is unset.</summary>
     public static bool AddPlatformReadings(this IServiceCollection services, IConfiguration configuration, BatchOptions batchOptions)
     {
         var platform = configuration.GetSection("Platform");
@@ -33,25 +31,21 @@ internal static partial class PlatformReadingsConfiguration
             })
             .ConfigurePrimaryHttpMessageHandler(PlatformNewsStageReadings.Handler)
             .RemoveAllLoggers();
-        // Authentication of this host to the platform (one service identity over TLS) is decided with the infrastructure
-        // code and added to this client then; none is sent today.
+        // The client sends no credentials (docs/plan/architecture-review.md#identity-and-authorization).
         services.AddSingleton<INewsStageReadings>(sp =>
         {
             var logger = sp.GetRequiredService<ILogger<PlatformNewsStageReadings>>();
             return new PlatformNewsStageReadings(sp.GetRequiredService<IHttpClientFactory>().CreateClient(PlatformNewsStageReadings.HttpClientName), timeout,
-                sp.GetRequiredService<TimeProvider>(), (items, status, elapsed) => Called(logger, items, status, elapsed.TotalMilliseconds));
+                sp.GetRequiredService<TimeProvider>(), KnownCode, (items, status, elapsed) => Called(logger, items, status, elapsed.TotalMilliseconds));
         });
-        // The received pages: fetched, read and kept on the platform (a found page only until released); this host keeps no
-        // page and runs no FETCH_PAGE job.
-        // Each call is logged by its operation, status and time: never the URL or the page id.
+        // Never the URL or the page id is logged.
         services.AddSingleton<IReceivedPages>(sp =>
         {
             var logger = sp.GetRequiredService<ILogger<PlatformDocuments>>();
             return new PlatformDocuments(sp.GetRequiredService<IHttpClientFactory>().CreateClient(PlatformNewsStageReadings.HttpClientName), timeout,
-                sp.GetRequiredService<TimeProvider>(), (operation, status, elapsed) => DocumentCalled(logger, operation, status, elapsed.TotalMilliseconds));
+                sp.GetRequiredService<TimeProvider>(), KnownCode, (operation, status, elapsed) => DocumentCalled(logger, operation, status, elapsed.TotalMilliseconds));
         });
-        // The grounding search's provider: the platform runs each query (searchWeb) with its own provider; this host composes
-        // none. Each call is logged by its operation, status and time: never the query.
+        // Never the query is logged.
         services.AddSingleton<IWebSearch>(sp =>
         {
             var logger = sp.GetRequiredService<ILogger<PlatformWebSearch>>();
@@ -60,6 +54,9 @@ internal static partial class PlatformReadingsConfiguration
         });
         return true;
     }
+
+    // The bank's code catalog, given to the readers' answer checks: the clients name no catalog of the Case's.
+    private static bool KnownCode(string code, string kind) => CodeCatalog.All.TryGetValue(code, out var entry) && entry.Kind == kind;
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Platform readText: {Items} items, status {Status}, {ElapsedMs:0} ms")]
     private static partial void Called(ILogger logger, int items, int? status, double elapsedMs);

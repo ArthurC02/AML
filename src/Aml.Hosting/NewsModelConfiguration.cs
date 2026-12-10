@@ -1,0 +1,15 @@
+using Aml.Core.PublicText;
+using Aml.Infra.Models;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Aml.Hosting;
+
+public static class NewsModelConfiguration
+{
+    public static void AddNewsModel(this IServiceCollection services, IConfiguration configuration)
+    {
+        if (configuration["NewsModels:Directory"] is { Length: > 0 } modelDirectory)
+            services.AddSingleton<INewsModel>(new OnnxNewsModel(modelDirectory));
+    }
+}

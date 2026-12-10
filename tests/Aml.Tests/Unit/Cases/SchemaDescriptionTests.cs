@@ -37,6 +37,6 @@ public class SchemaDescriptionTests
         var schema = CaseSchemas.Schema(typeof(CaseAnalysis)).ToJsonString();
         Assert.Contains("\"x-sensitivity\":\"IDENTIFIER\"", schema, StringComparison.Ordinal);
         Assert.Contains("\"x-sensitivity\":\"PERSONAL\"", schema, StringComparison.Ordinal);
-        Assert.Contains($"\"$id\":\"aml:CaseAnalysis:v{CaseJson.SchemaVersion}\"", schema, StringComparison.Ordinal);
+        Assert.Contains($"\"$id\":\"aml:CaseAnalysis:v{AnalysisLineage.CurrentSchemaVersion}\"", schema, StringComparison.Ordinal);
     }
 }

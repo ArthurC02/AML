@@ -22,7 +22,7 @@ internal static class CodesEndpoints
             .WithName("getCode")
             .WithTags(Tags.ReferenceData);
 
-        app.MapGet("/api/schemas", () => TypedResults.Ok(new SchemaList(CaseJson.SchemaVersion, [.. CaseSchemas.Schemas.Keys])))
+        app.MapGet("/api/schemas", () => TypedResults.Ok(new SchemaList(AnalysisLineage.CurrentSchemaVersion, [.. CaseSchemas.Schemas.Keys])))
             .WithSummary("Names of the published JSON Schemas and the schema version")
             .WithDescription("The schema names of the stored records and views, and the current schemaVersion.")
             .WithName("listSchemas")

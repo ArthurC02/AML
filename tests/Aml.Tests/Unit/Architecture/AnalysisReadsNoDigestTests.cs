@@ -16,8 +16,8 @@ public class AnalysisReadsNoDigestTests
 {
     private static readonly string[] DecidingFolders = ["src/Aml.Core/Identity", "src/Aml.Core/Screening", "src/Aml.Core/Scoring", "src/Aml.Core/Assessment"];
 
-    // The port declares what it returns (NewsReading); it decides nothing.
-    private static readonly string[] Excepted = ["src/Aml.Core/Screening/INewsStageReadings.cs"];
+    // The stage reading and its relevance facts, which the source condition reads.
+    private static readonly string[] DecidingInputs = ["src/Aml.Core/Cases/CaseAnalyzer.cs", "src/Aml.Core/PublicText/NewsStageReading.cs", "src/Aml.Core/PublicText/AmlRelevanceStated.cs"];
 
     private static readonly Regex Digest = new(@"\b(?:NewsDigest|NewsDigestReading|NewsReading|NewsModelReadout|NewsPerson|NewsEvent|NewsModelEntity)\b|\.\s*(?:Digests|ReadDigest|Cite)\b");
 
@@ -27,8 +27,7 @@ public class AnalysisReadsNoDigestTests
         var repo = CoreDirectionTests.RepositoryRoot();
         var files = DecidingFolders.SelectMany(f => Directory.EnumerateFiles(Path.Combine(repo, f), "*.cs", SearchOption.AllDirectories))
             .Select(p => Path.GetRelativePath(repo, p).Replace('\\', '/'))
-            .Where(p => !Excepted.Contains(p))
-            .Append("src/Aml.Core/Cases/CaseAnalyzer.cs");
+            .Concat(DecidingInputs);
         var violations = (from path in files
                           let code = CoreDirectionTests.MaskNonCode(File.ReadAllText(Path.Combine(repo, path)))
                           from Match m in Digest.Matches(code)

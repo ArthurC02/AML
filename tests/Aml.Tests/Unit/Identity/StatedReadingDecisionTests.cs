@@ -44,6 +44,6 @@ public class StatedReadingDecisionTests
 
         var e = Assert.Throws<ArgumentException>(() => IdentityDecisionPolicy.Decide(Customer, Profile, news, one));
 
-        Assert.Equal("stated", e.ParamName);
+        Assert.Equal(("stated", "One stated reading per news item is needed: 1 readings for 2 items. (Parameter 'stated')"), (e.ParamName, e.Message));
     }
 }

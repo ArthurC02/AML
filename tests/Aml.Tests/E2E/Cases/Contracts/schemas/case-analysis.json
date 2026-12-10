@@ -1,0 +1,1639 @@
+{
+  "$id": "aml:CaseAnalysis:v14",
+  "type": [
+    "object",
+    "null"
+  ],
+  "properties": {
+    "hits": {
+      "description": "每筆名單一個 hit",
+      "type": "array",
+      "items": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "profile": {
+            "description": "名單（讀入時的結構化內容）",
+            "type": "object",
+            "properties": {
+              "profileKey": {
+                "description": "名單鍵（DJ:<名單編號>）",
+                "type": "string"
+              },
+              "gender": {
+                "description": "性別",
+                "enum": [
+                  "MALE",
+                  "FEMALE",
+                  null
+                ]
+              },
+              "names": {
+                "description": "姓名與別名",
+                "type": "array",
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "x-sensitivity": "PERSONAL"
+              },
+              "datesOfBirth": {
+                "description": "出生日期（可能只有年或年月）",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "year": {
+                      "description": "年",
+                      "type": [
+                        "string",
+                        "integer"
+                      ],
+                      "pattern": "^-?(?:0|[1-9]\\d*)$"
+                    },
+                    "month": {
+                      "description": "月；只知道年時為 null",
+                      "type": [
+                        "string",
+                        "integer",
+                        "null"
+                      ],
+                      "pattern": "^-?(?:0|[1-9]\\d*)$",
+                      "default": null
+                    },
+                    "day": {
+                      "description": "日；只知道年或年月時為 null",
+                      "type": [
+                        "string",
+                        "integer",
+                        "null"
+                      ],
+                      "pattern": "^-?(?:0|[1-9]\\d*)$",
+                      "default": null
+                    },
+                    "precision": {
+                      "description": "精度：YEAR、MONTH 或 DAY",
+                      "enum": [
+                        "YEAR",
+                        "MONTH",
+                        "DAY"
+                      ]
+                    },
+                    "latestDay": {
+                      "description": "此日期可能代表的最晚一天",
+                      "type": "string",
+                      "format": "date"
+                    }
+                  },
+                  "required": [
+                    "year"
+                  ]
+                },
+                "x-sensitivity": "PERSONAL"
+              },
+              "citizenship": {
+                "description": "國籍（ISO 3166-1 alpha-2）",
+                "type": "array",
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "addressCountries": {
+                "description": "地址國家",
+                "type": "array",
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "categories": {
+                "description": "名單類別",
+                "type": "array",
+                "items": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "category": {
+                      "description": "名單類別",
+                      "type": "string"
+                    },
+                    "subcategory": {
+                      "description": "名單子類別",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "category"
+                  ]
+                }
+              },
+              "keywords": {
+                "description": "關鍵字",
+                "type": "array",
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "roles": {
+                "description": "職務",
+                "type": "array",
+                "items": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "title": {
+                      "description": "職稱",
+                      "type": "string"
+                    },
+                    "organization": {
+                      "description": "機構",
+                      "type": "string"
+                    },
+                    "from": {
+                      "description": "起始日期",
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "year": {
+                          "description": "年",
+                          "type": [
+                            "string",
+                            "integer"
+                          ],
+                          "pattern": "^-?(?:0|[1-9]\\d*)$"
+                        },
+                        "month": {
+                          "description": "月；只知道年時為 null",
+                          "type": [
+                            "string",
+                            "integer",
+                            "null"
+                          ],
+                          "pattern": "^-?(?:0|[1-9]\\d*)$",
+                          "default": null
+                        },
+                        "day": {
+                          "description": "日；只知道年或年月時為 null",
+                          "type": [
+                            "string",
+                            "integer",
+                            "null"
+                          ],
+                          "pattern": "^-?(?:0|[1-9]\\d*)$",
+                          "default": null
+                        },
+                        "precision": {
+                          "description": "精度：YEAR、MONTH 或 DAY",
+                          "enum": [
+                            "YEAR",
+                            "MONTH",
+                            "DAY"
+                          ]
+                        },
+                        "latestDay": {
+                          "description": "此日期可能代表的最晚一天",
+                          "type": "string",
+                          "format": "date"
+                        }
+                      },
+                      "required": [
+                        "year"
+                      ]
+                    },
+                    "to": {
+                      "description": "結束日期",
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "year": {
+                          "description": "年",
+                          "type": [
+                            "string",
+                            "integer"
+                          ],
+                          "pattern": "^-?(?:0|[1-9]\\d*)$"
+                        },
+                        "month": {
+                          "description": "月；只知道年時為 null",
+                          "type": [
+                            "string",
+                            "integer",
+                            "null"
+                          ],
+                          "pattern": "^-?(?:0|[1-9]\\d*)$",
+                          "default": null
+                        },
+                        "day": {
+                          "description": "日；只知道年或年月時為 null",
+                          "type": [
+                            "string",
+                            "integer",
+                            "null"
+                          ],
+                          "pattern": "^-?(?:0|[1-9]\\d*)$",
+                          "default": null
+                        },
+                        "precision": {
+                          "description": "精度：YEAR、MONTH 或 DAY",
+                          "enum": [
+                            "YEAR",
+                            "MONTH",
+                            "DAY"
+                          ]
+                        },
+                        "latestDay": {
+                          "description": "此日期可能代表的最晚一天",
+                          "type": "string",
+                          "format": "date"
+                        }
+                      },
+                      "required": [
+                        "year"
+                      ],
+                      "default": null
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "organization"
+                  ]
+                }
+              },
+              "relationships": {
+                "description": "關係人",
+                "type": "array",
+                "items": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "profileId": {
+                      "description": "關係人的名單編號",
+                      "type": "string"
+                    },
+                    "name": {
+                      "description": "關係人姓名或名稱",
+                      "type": "string",
+                      "x-sensitivity": "PERSONAL"
+                    },
+                    "relation": {
+                      "description": "關係，依來源原文",
+                      "type": "string"
+                    },
+                    "isEntity": {
+                      "description": "是否為公司或組織",
+                      "type": "boolean",
+                      "default": false
+                    }
+                  },
+                  "required": [
+                    "profileId",
+                    "name",
+                    "relation"
+                  ]
+                }
+              },
+              "officialList": {
+                "description": "官方名單記錄",
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "authority": {
+                    "description": "發布機關",
+                    "type": "string"
+                  },
+                  "list": {
+                    "description": "名單名稱",
+                    "type": "string"
+                  },
+                  "status": {
+                    "description": "狀態",
+                    "type": "string"
+                  },
+                  "offence": {
+                    "description": "罪名",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "authority",
+                  "list",
+                  "status"
+                ]
+              },
+              "findings": {
+                "description": "資料品質 finding",
+                "type": "array",
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "sources": {
+                "description": "名單引用的來源",
+                "type": "array",
+                "items": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "id": {
+                      "description": "來源編號",
+                      "type": "string"
+                    },
+                    "name": {
+                      "description": "來源名稱",
+                      "type": "string"
+                    },
+                    "url": {
+                      "description": "網址",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "publishedOn": {
+                      "description": "發布日期（ISO，依來源精度）",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "retrievedOn": {
+                      "description": "取得日期（ISO）",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name"
+                  ]
+                }
+              },
+              "documents": {
+                "description": "身分證件",
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "type": {
+                      "description": "證件類型，例如 TW_NATIONAL_ID、PASSPORT",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "number": {
+                      "description": "證件號碼",
+                      "type": "string",
+                      "x-sensitivity": "IDENTIFIER"
+                    },
+                    "issuingCountry": {
+                      "description": "發證國（ISO 3166-1 alpha-2）",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "default": null
+                    },
+                    "issuingCountryAmbiguous": {
+                      "description": "發證國無法明確判讀（AMBIGUOUS）；此時不由證件類型推定 TW",
+                      "type": "boolean"
+                    },
+                    "typeAsWritten": {
+                      "description": "登記號碼在來源所載的證件種類原文（例如 統一編號、Registration Number）；台灣登記號碼須標為統一編號才可直接判定",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "country": {
+                      "description": "發證國；台灣證件類型隱含 TW",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "number"
+                  ]
+                },
+                "default": null
+              },
+              "addressLines": {
+                "description": "地址",
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "default": null,
+                "x-sensitivity": "PERSONAL"
+              },
+              "dateOfDeath": {
+                "description": "死亡日期",
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "year": {
+                    "description": "年",
+                    "type": [
+                      "string",
+                      "integer"
+                    ],
+                    "pattern": "^-?(?:0|[1-9]\\d*)$"
+                  },
+                  "month": {
+                    "description": "月；只知道年時為 null",
+                    "type": [
+                      "string",
+                      "integer",
+                      "null"
+                    ],
+                    "pattern": "^-?(?:0|[1-9]\\d*)$",
+                    "default": null
+                  },
+                  "day": {
+                    "description": "日；只知道年或年月時為 null",
+                    "type": [
+                      "string",
+                      "integer",
+                      "null"
+                    ],
+                    "pattern": "^-?(?:0|[1-9]\\d*)$",
+                    "default": null
+                  },
+                  "precision": {
+                    "description": "精度：YEAR、MONTH 或 DAY",
+                    "enum": [
+                      "YEAR",
+                      "MONTH",
+                      "DAY"
+                    ]
+                  },
+                  "latestDay": {
+                    "description": "此日期可能代表的最晚一天",
+                    "type": "string",
+                    "format": "date"
+                  }
+                },
+                "required": [
+                  "year"
+                ],
+                "default": null,
+                "x-sensitivity": "PERSONAL"
+              },
+              "recordType": {
+                "description": "記錄類型：Person 或組織、船舶等",
+                "type": "string",
+                "default": "Person"
+              },
+              "otherIdentifiers": {
+                "description": "非證件的識別碼",
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "label": {
+                      "description": "識別碼名稱",
+                      "type": "string"
+                    },
+                    "number": {
+                      "description": "號碼",
+                      "type": "string",
+                      "x-sensitivity": "IDENTIFIER"
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "number"
+                  ]
+                },
+                "default": null
+              },
+              "allegationCountries": {
+                "description": "指控相關國家",
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "default": null
+              },
+              "residenceCountries": {
+                "description": "居住國家（Resident of）；不是國籍，不參與比對",
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "default": null
+              },
+              "deceased": {
+                "description": "名單記載是否已故（已故?）；未記載或無法讀取時為 null",
+                "type": [
+                  "boolean",
+                  "null"
+                ],
+                "default": null
+              },
+              "notes": {
+                "description": "名單的英文附註（Watchlist ProfileNotes），依原文保存並依標籤分段；只讀其中名單人物事件的日期，作身分的年齡提示（AGE_IMPLAUSIBLE_AT_DOCUMENT，不自動判定），以及為名單人物所載的出生日期，作覆核提示（NOTES_BIRTH_DATE_CONFLICT，相差逾 2 年時提示並阻止證件直接相符，不自動判定）；其餘不參與判斷。沒有附註時為 null",
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "raw": {
+                    "description": "附註原文",
+                    "type": "string",
+                    "x-sensitivity": "PERSONAL"
+                  },
+                  "location": {
+                    "description": "在名單檔中的位置（名單資料_<編號>.txt:<行>）",
+                    "type": "string"
+                  },
+                  "parts": {
+                    "description": "依原文標籤分出的段落，依原文順序",
+                    "type": "array",
+                    "items": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "label": {
+                          "description": "原文標籤，例如 Last Reviewed Date、Keywords、People mentioned、Companies mentioned、Profile；第一個標籤前的文字為 null",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "text": {
+                          "description": "該段原文",
+                          "type": "string",
+                          "x-sensitivity": "PERSONAL"
+                        }
+                      },
+                      "required": [
+                        "text"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "raw",
+                  "location",
+                  "parts"
+                ],
+                "default": null
+              }
+            },
+            "required": [
+              "profileKey",
+              "names",
+              "datesOfBirth",
+              "citizenship",
+              "addressCountries",
+              "categories",
+              "keywords",
+              "roles",
+              "relationships",
+              "findings",
+              "sources"
+            ]
+          },
+          "candidateRows": {
+            "description": "疑似名單表中合併為此 hit 的列數；收到網頁的人物（WEB:）與只由名單搜尋找到的名單為 0",
+            "type": [
+              "string",
+              "integer"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          },
+          "conditions": {
+            "description": "名單條件",
+            "type": "array",
+            "items": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "type": {
+                  "description": "名單類型",
+                  "enum": [
+                    "SANCTION",
+                    "PEP",
+                    "RCA",
+                    "SIE",
+                    "OFFICIAL_WANTED_LIST",
+                    "OTHER_OFFICIAL_LIST",
+                    "ADVERSE_MEDIA",
+                    "BANK_INTERNAL_LIST",
+                    "UNKNOWN"
+                  ]
+                },
+                "status": {
+                  "description": "條件狀態：HIT、NOT_HIT 或 UNKNOWN",
+                  "enum": [
+                    "HIT",
+                    "NOT_HIT",
+                    "UNKNOWN"
+                  ]
+                },
+                "basis": {
+                  "description": "依據：旗標、類別對應或未對應",
+                  "enum": [
+                    "FLAG",
+                    "CATEGORY_MAPPING",
+                    "UNMAPPED",
+                    "PAGE_READING",
+                    "PAGE_JUDGMENT"
+                  ]
+                },
+                "riskCategories": {
+                  "description": "風險類別，見 /api/codes",
+                  "type": "array",
+                  "items": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "legalStage": {
+                  "description": "法律階段",
+                  "enum": [
+                    "UNKNOWN",
+                    "ALLEGED",
+                    "INDICTED",
+                    "WANTED",
+                    "CONVICTED",
+                    "ACQUITTED",
+                    "DISMISSED"
+                  ]
+                },
+                "amlRelevance": {
+                  "description": "與洗錢資恐的關聯",
+                  "enum": [
+                    "UNCERTAIN",
+                    "RELATED",
+                    "UNRELATED",
+                    null
+                  ]
+                },
+                "policyVersion": {
+                  "description": "名單條件規則版本",
+                  "type": "string"
+                },
+                "reasonCodes": {
+                  "description": "條件的理由碼",
+                  "type": "array",
+                  "items": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "pepType": {
+                  "description": "PEP 子類型，見 /api/codes",
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "default": null
+                },
+                "program": {
+                  "description": "制裁計畫",
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "default": null
+                },
+                "jurisdiction": {
+                  "description": "管轄地",
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "default": null
+                },
+                "legalStageBasis": {
+                  "description": "法律階段的依據規則，見 /api/codes",
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "default": null
+                },
+                "stageReaders": {
+                  "description": "各讀取者讀出的法律階段：規則與每個設定的法律階段模型（回答缺值者無階段）；未設定模型時省略",
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "reader": {
+                        "description": "讀取者：rules（規則）、classifier（階段分類模型）、llm（大型語言模型）或 second-look（第二次判讀）",
+                        "type": "string"
+                      },
+                      "stage": {
+                        "description": "此讀取者讀出的法律階段；模型回答缺值時省略（STAGE_READER_NO_ANSWER），與回答 UNKNOWN 不同",
+                        "enum": [
+                          "UNKNOWN",
+                          "ALLEGED",
+                          "INDICTED",
+                          "WANTED",
+                          "CONVICTED",
+                          "ACQUITTED",
+                          "DISMISSED",
+                          null
+                        ]
+                      },
+                      "basis": {
+                        "description": "規則的依據，見 /api/codes；僅 rules 有",
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "default": null
+                      },
+                      "quote": {
+                        "description": "模型引用的原文；沒有引文時省略",
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "default": null
+                      },
+                      "quoteInText": {
+                        "description": "去除空白後，引文是否出現在新聞原文中；沒有引文時省略",
+                        "type": [
+                          "boolean",
+                          "null"
+                        ],
+                        "default": null
+                      },
+                      "item": {
+                        "description": "讀的是第幾則附加新聞（依附加新聞順序，從 1 起）；只有一則時省略",
+                        "type": [
+                          "string",
+                          "integer",
+                          "null"
+                        ],
+                        "pattern": "^-?(?:0|[1-9]\\d*)$",
+                        "default": null
+                      },
+                      "pattern": {
+                        "description": "第二次判讀適用的不一致類型；僅 second-look 有，見 /api/codes",
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "default": null
+                      },
+                      "outcome": {
+                        "description": "第二次判讀的原文查核結果；僅 second-look 有，見 /api/codes",
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "default": null
+                      }
+                    },
+                    "required": [
+                      "reader"
+                    ]
+                  },
+                  "default": null
+                }
+              },
+              "required": [
+                "type",
+                "status",
+                "basis",
+                "riskCategories",
+                "legalStage",
+                "policyVersion",
+                "reasonCodes"
+              ]
+            }
+          },
+          "identity": {
+            "description": "身分判斷與證據",
+            "type": "object",
+            "properties": {
+              "evidence": {
+                "description": "各證據群組的比對結果",
+                "type": "object",
+                "additionalProperties": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "group": {
+                      "description": "證據群組",
+                      "enum": [
+                        "NAME",
+                        "GENDER",
+                        "NATIONALITY",
+                        "DATE_OF_BIRTH",
+                        "DOCUMENT",
+                        "OTHER_IDENTIFIER",
+                        "EMPLOYMENT",
+                        "RELATIONSHIP",
+                        "COMPANY_ASSOCIATION",
+                        "ADDRESS",
+                        "STATED_AGE",
+                        "TEMPORAL_ROLE",
+                        "ENTITY_IDENTIFIER",
+                        "STATED_BIRTH_DATE",
+                        "STATED_GENDER"
+                      ]
+                    },
+                    "direction": {
+                      "description": "方向：前提、支持、衝突或中性",
+                      "enum": [
+                        "PREREQUISITE",
+                        "SUPPORT",
+                        "CONFLICT",
+                        "NEUTRAL"
+                      ]
+                    },
+                    "status": {
+                      "description": "比對狀態",
+                      "enum": [
+                        "EXACT",
+                        "PARTIAL",
+                        "CONFLICT",
+                        "UNCERTAIN",
+                        "SUBJECT_MISSING",
+                        "PROFILE_MISSING"
+                      ]
+                    },
+                    "strength": {
+                      "description": "支持強度（UNIQUE > HIGH > MEDIUM > LOW > NONE）",
+                      "enum": [
+                        "NONE",
+                        "LOW",
+                        "MEDIUM",
+                        "HIGH",
+                        "UNIQUE"
+                      ],
+                      "default": "NONE"
+                    },
+                    "detail": {
+                      "description": "細節代碼，見 /api/codes",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "default": null
+                    },
+                    "note": {
+                      "description": "給複核人員的說明文字",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "default": null,
+                      "x-sensitivity": "PERSONAL"
+                    },
+                    "sources": {
+                      "description": "此證據所依據的文件（讀自附加新聞、收到網頁或名單附註文字的證據：STATED_GENDER、STATED_AGE、STATED_BIRTH_DATE，以及 TEMPORAL_ROLE 的 AGE_IMPLAUSIBLE_AT_DOCUMENT）：與說明來源（sources）的 id 相同，附加新聞為其文件編號，沒有時為 <名單鍵>#news、<名單鍵>#news-<n>；收到網頁為網頁編號；名單附註為 <名單鍵>#notes。不符時為記載不同值的文件，相符時為記載相符值的文件；不是讀自文字的證據為 null",
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "default": null
+                    },
+                    "isSupport": {
+                      "description": "是否為支持同一人的證據",
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "group",
+                    "direction",
+                    "status"
+                  ]
+                }
+              },
+              "hardConflict": {
+                "description": "第一階段硬衝突代碼",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "stage3Row": {
+                "description": "第三階段決策表列號（1～6）；直接證件相符、硬衝突或非自然人規則時可能為 null",
+                "type": [
+                  "string",
+                  "integer",
+                  "null"
+                ],
+                "pattern": "^-?(?:0|[1-9]\\d*)$"
+              },
+              "decision": {
+                "description": "身分判斷",
+                "enum": [
+                  "NO_MATCH",
+                  "REVIEW",
+                  "PROBABLE_MATCH",
+                  "MATCH"
+                ]
+              },
+              "reasonCodes": {
+                "description": "身分判斷的理由碼，第一個是決定的理由",
+                "type": "array",
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "findings": {
+                "description": "比對前視為缺漏的日期（不是真實日期，或晚於分析日）的 finding；沒有時為 null",
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "matchWeight": {
+                "description": "比對權重（Fellegi-Sunter）：每個比對到的證據群組一項權重（log2(m/u)，表示相符的層級最低為 0），總和不是機率；自然人受檢對象對人物記錄才有，其他為 null",
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "parameterVersion": {
+                    "description": "參數集版本",
+                    "type": "string"
+                  },
+                  "total": {
+                    "description": "各項權重的總和（bit）；不是機率",
+                    "type": [
+                      "string",
+                      "number"
+                    ],
+                    "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$"
+                  },
+                  "terms": {
+                    "description": "每個比對到的證據群組一項，依證據群組順序；重述同一事實的項目列出但不計",
+                    "type": "array",
+                    "items": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "level": {
+                          "description": "證據群組與層級（GROUP:LEVEL）",
+                          "type": "string"
+                        },
+                        "m": {
+                          "description": "同一人在此層級的比例（m）；參數集未給此層級時為 null，權重 0（未計權重）",
+                          "type": [
+                            "string",
+                            "number",
+                            "null"
+                          ],
+                          "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$"
+                        },
+                        "u": {
+                          "description": "不同人在此層級的比例（u）；出生日期層級已乘以名單出生日期個數；未計權重時為 null",
+                          "type": [
+                            "string",
+                            "number",
+                            "null"
+                          ],
+                          "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$"
+                        },
+                        "weight": {
+                          "description": "權重 log2(m/u)，單位 bit；表示相符的層級最低為 0（執行時代入的 u 高於 m 時）；未計權重時為 0",
+                          "type": [
+                            "string",
+                            "number"
+                          ],
+                          "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$"
+                        },
+                        "uSource": {
+                          "description": "u 的來源：姓名相同（NAME:EXACT）而客戶國籍有姓名統計時為 NAME_STATISTICS:<國家>（該姓名在人口中的比例）；取自參數集時為 null",
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "default": null
+                        },
+                        "restates": {
+                          "description": "此項重述同一事實已比對的群組（例如新聞所載性別重述 GENDER），不計權重（0）；其他為 null",
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "default": null
+                        },
+                        "parametersFrom": {
+                          "description": "參數集未給此層級而借用的層級：NAME:PARTIAL_FAR 借用 NAME:PARTIAL_NEAR 的 m 與 u（較遠的姓名不會比較近的姓名更不利於排除）；其他為 null",
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "default": null
+                        }
+                      },
+                      "required": [
+                        "level",
+                        "weight"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "parameterVersion",
+                  "total",
+                  "terms"
+                ]
+              }
+            },
+            "required": [
+              "evidence",
+              "decision",
+              "reasonCodes"
+            ]
+          },
+          "pairResult": {
+            "description": "此組合的對外結果",
+            "enum": [
+              "NOT_APPLICABLE",
+              "NO_HIT",
+              "REVIEW",
+              "HIT",
+              "NOT_EVALUATED"
+            ]
+          },
+          "reviewPriority": {
+            "description": "複核優先序",
+            "enum": [
+              "HIGH",
+              "NORMAL",
+              "LOW",
+              null
+            ]
+          },
+          "pairReasonCodes": {
+            "description": "對外結果的理由碼",
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "disposition": {
+            "description": "第 22 條建議，僅供參考",
+            "type": "object",
+            "properties": {
+              "recommendation": {
+                "description": "建議：ON_LIST 或 NOT_ON_LIST；無法判定時為 null",
+                "enum": [
+                  "ON_LIST",
+                  "NOT_ON_LIST",
+                  null
+                ]
+              },
+              "reasonCodes": {
+                "description": "第 22 條理由碼",
+                "type": "array",
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "pendingChecks": {
+                "description": "尚未執行的查核事項",
+                "type": "array",
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "advisory": {
+                "description": "永遠為 true：建議僅供參考",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "reasonCodes",
+              "pendingChecks"
+            ]
+          }
+        },
+        "required": [
+          "profile",
+          "candidateRows",
+          "conditions",
+          "identity",
+          "pairResult",
+          "pairReasonCodes",
+          "disposition"
+        ]
+      }
+    },
+    "notEvaluatedProfiles": {
+      "description": "缺名單資料，或名單搜尋超過 100 筆上限，而無法評估的名單鍵；有任何一筆時 revision 不完整",
+      "type": "array",
+      "items": {
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "importedDecisions": {
+      "description": "自輸入檔讀入的舊決定",
+      "type": "array",
+      "items": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "field": {
+            "description": "來源欄位",
+            "type": "string"
+          },
+          "value": {
+            "description": "原文內容",
+            "type": "string",
+            "x-sensitivity": "PERSONAL"
+          },
+          "independentlyVerified": {
+            "description": "是否經獨立驗證；舊決定永遠不是系統判斷",
+            "type": "boolean",
+            "default": false
+          },
+          "profileId": {
+            "description": "疑似名單表中此列的名單編號；整案的舊決定為 null",
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "field",
+          "value"
+        ]
+      }
+    },
+    "pages": {
+      "description": "分析所用的收到網頁：每頁每個人與受檢對象姓名的比對，候選人與非候選人都列出；沒有網頁時省略",
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "pageId": {
+            "description": "網頁編號",
+            "type": "string"
+          },
+          "persons": {
+            "description": "網頁上的每一個人與比對結果；不是候選人的人也列出，不會靜默略過",
+            "type": "array",
+            "items": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "profileKey": {
+                  "description": "網頁人物鍵（WEB:<pageId>-<n>）",
+                  "type": "string"
+                },
+                "name": {
+                  "description": "網頁所寫的姓名",
+                  "type": "string",
+                  "x-sensitivity": "PERSONAL"
+                },
+                "readBy": {
+                  "description": "誰讀出此人：RULE_READ（規則）或 MODEL_READ（只有新聞模型）",
+                  "enum": [
+                    "RULE_READ",
+                    "MODEL_READ"
+                  ]
+                },
+                "nameStatus": {
+                  "description": "受檢對象姓名與此人姓名寫法的比對：EXACT 才成為候選人",
+                  "enum": [
+                    "EXACT",
+                    "PARTIAL",
+                    "CONFLICT",
+                    "UNCERTAIN",
+                    "SUBJECT_MISSING",
+                    "PROFILE_MISSING"
+                  ]
+                },
+                "nameDetail": {
+                  "description": "比對細節，見 /api/codes；遮蔽的姓名為 REDACTED_NAME",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "mode": {
+                  "description": "檢索方式：SOURCE_PAGE（案件指名的收到網頁）或 SOURCE_SEARCH（網路搜尋找到的網頁）",
+                  "enum": [
+                    "DIRECT_REFERENCE",
+                    "CONTROLLED_SET",
+                    "INDEX_SEARCH",
+                    "SOURCE_PAGE",
+                    "SOURCE_SEARCH"
+                  ]
+                },
+                "candidate": {
+                  "description": "是否成為候選人（此人是一個 hit）：姓名 EXACT 時為 true",
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "profileKey",
+                "name",
+                "readBy",
+                "nameStatus",
+                "mode",
+                "candidate"
+              ]
+            }
+          },
+          "judgment": {
+            "description": "網頁判斷（類別、層級、當事人）；受檢對象是法人時，所列的公司（FIRM）比對為候選人並決定其條件，其餘只顯示；網頁未判斷時省略",
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "status": {
+                "description": "JUDGED 已判斷；UNANSWERED 模型回答缺值",
+                "enum": [
+                  "JUDGED",
+                  "UNANSWERED"
+                ]
+              },
+              "category": {
+                "description": "網頁類別；UNANSWERED 時省略",
+                "enum": [
+                  "NONE",
+                  "CRIME",
+                  "REGULATORY",
+                  "CIVIL",
+                  "OTHER_CRIME",
+                  "SCAM_CLAIM",
+                  "PRODUCT_COMPLAINT",
+                  null
+                ]
+              },
+              "organised": {
+                "description": "受害人是否已集結（只在 SCAM_CLAIM 時可能為 true）",
+                "type": "boolean"
+              },
+              "tier": {
+                "description": "依類別的固定規則給的層級；UNANSWERED 時省略",
+                "enum": [
+                  "NOT_NEGATIVE",
+                  "KEY",
+                  "REFERENCE",
+                  "COUNTED",
+                  null
+                ]
+              },
+              "parties": {
+                "description": "負面事件的當事人，每一個都寫在網頁內文中；最多 30 個",
+                "type": "array",
+                "items": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "name": {
+                      "description": "當事人名稱，照網頁原文",
+                      "type": "string",
+                      "x-sensitivity": "PERSONAL"
+                    },
+                    "kind": {
+                      "description": "PERSON 自然人、FIRM 公司或機構、PRODUCT 金融商品",
+                      "enum": [
+                        "PERSON",
+                        "FIRM",
+                        "PRODUCT"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "kind"
+                  ]
+                }
+              },
+              "version": {
+                "description": "判斷模型的名稱與提示詞雜湊",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "status",
+              "organised",
+              "parties"
+            ],
+            "default": null
+          },
+          "firms": {
+            "description": "受檢對象是法人且網頁判斷為 JUDGED 時，網頁判斷所列的每一個公司（FIRM）與比對結果，不是候選人的也列出；否則省略",
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "properties": {
+                "profileKey": {
+                  "description": "網頁公司鍵（WEB:<pageId>-F<n>，n 為網頁判斷中第幾個 FIRM 當事人）",
+                  "type": "string"
+                },
+                "name": {
+                  "description": "網頁判斷所列的公司名稱，照網頁原文",
+                  "type": "string",
+                  "x-sensitivity": "PERSONAL"
+                },
+                "nameStatus": {
+                  "description": "受檢對象名稱與此公司名稱的比對：FULL 全名相同、STEM 去除分支機構與一個公司類型後相同（4 字以上）、SHORT_STEM 同上但 2 或 3 字、DIFFERENT 不同、CROSS_SCRIPT 沒有共同的文字系統（未比對）、SUBJECT_UNNAMED 或 PROFILE_UNNAMED 一方沒有可比對的名稱；見 /api/codes",
+                  "enum": [
+                    "FULL",
+                    "STEM",
+                    "SHORT_STEM",
+                    "DIFFERENT",
+                    "CROSS_SCRIPT",
+                    "SUBJECT_UNNAMED",
+                    "PROFILE_UNNAMED"
+                  ]
+                },
+                "stemLength": {
+                  "description": "STEM、SHORT_STEM 時相同名稱主體的字數；其他時省略",
+                  "type": [
+                    "string",
+                    "integer",
+                    "null"
+                  ],
+                  "pattern": "^-?(?:0|[1-9]\\d*)$"
+                },
+                "candidate": {
+                  "description": "是否成為候選人（此公司是一個 hit）：同一網頁名稱相符（FULL、STEM 或 SHORT_STEM）的公司合為一個候選人，取相符最好的一個（FULL 先於 STEM，STEM 先於 SHORT_STEM，同層取名稱主體較長者，同等取先列者）",
+                  "type": "boolean"
+                },
+                "sameAs": {
+                  "description": "名稱相符但併入同一網頁另一列候選人時，該候選人的 profileKey；其他時省略",
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "default": null
+                }
+              },
+              "required": [
+                "profileKey",
+                "name",
+                "nameStatus",
+                "candidate"
+              ]
+            },
+            "default": null
+          }
+        },
+        "required": [
+          "pageId",
+          "persons"
+        ]
+      },
+      "default": null
+    },
+    "retrieved": {
+      "description": "名單搜尋（searchList）找到的候選名單與途徑；案件未要求搜尋時省略",
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "profileId": {
+            "description": "名單編號（不含 DJ: 前綴）",
+            "type": "string"
+          },
+          "profileKey": {
+            "description": "名單鍵（DJ:<名單編號>）",
+            "type": "string"
+          },
+          "matchedName": {
+            "description": "找到此名單的姓名（DOCUMENT 時為名單的第一個姓名）",
+            "type": "string",
+            "x-sensitivity": "PERSONAL"
+          },
+          "route": {
+            "description": "找到的途徑：DOCUMENT（同一可比對證件）、EXACT_ALIAS（姓名鍵相同）、READING（整個姓名讀音相同）或 ORG_STEM（受檢對象是法人：組織記錄的名稱主體相同，去除分支機構與一個公司類型後）",
+            "type": "string"
+          },
+          "mode": {
+            "description": "檢索方式：INDEX_SEARCH（系統搜尋名單資料庫）",
+            "enum": [
+              "DIRECT_REFERENCE",
+              "CONTROLLED_SET",
+              "INDEX_SEARCH",
+              "SOURCE_PAGE",
+              "SOURCE_SEARCH"
+            ],
+            "default": "INDEX_SEARCH"
+          },
+          "truncated": {
+            "description": "此途徑的結果達上限被截斷（ORG_STEM 最多 100 筆，其餘未列出）時為 true",
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "profileId",
+          "profileKey",
+          "matchedName",
+          "route"
+        ]
+      },
+      "default": null
+    },
+    "requestedPages": {
+      "description": "案件收到的網址（pageUrls）：每頁的編號、狀態與用途，依收到的順序；案件未給網址時省略",
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "pageId": {
+            "description": "網頁編號（正規化網址的 SHA-256）",
+            "type": "string"
+          },
+          "status": {
+            "description": "網頁狀態：READ、REFUSED、FAILED、PENDING；沒有此編號的網頁時省略",
+            "enum": [
+              "PENDING",
+              "READ",
+              "REFUSED",
+              "FAILED",
+              null
+            ]
+          },
+          "use": {
+            "description": "網頁對案件的用途：PINNED 固定為案件輸入（網頁_<pageId>.json）並比對；PAGE_NOT_READ 網頁 REFUSED、FAILED 或不存在；PAGE_NOT_SETTLED 等待時限（CasePages:MaxWaitMinutes）到時仍未讀完；仍在讀取時省略（PIN_CASE_PAGES 工作讀完後寫入新的 revision）",
+            "enum": [
+              "PINNED",
+              "JUDGED_NOT_NEGATIVE",
+              "PAGE_NOT_READ",
+              "PAGE_OFF_ALLOWLIST",
+              "PAGE_NOT_SETTLED",
+              null
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "pageId"
+        ]
+      },
+      "default": null
+    },
+    "schemaVersion": {
+      "description": "儲存格式版本",
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    }
+  },
+  "required": [
+    "hits",
+    "notEvaluatedProfiles",
+    "importedDecisions"
+  ]
+}

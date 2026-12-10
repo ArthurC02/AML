@@ -5,8 +5,7 @@ namespace Aml.Core.PublicText;
 
 public static partial class NewsDigests
 {
-    // Fixed sentence patterns over the people and events above (Reiter & Dale: the events are the content, ordered by
-    // date when every one has a date, else as reported); nothing is reworded or added.
+    // Fixed sentence patterns (Reiter & Dale); nothing is reworded or added.
     private static List<string> Summary(NewsItem news, string sourceRef, IReadOnlyList<NewsPerson> people, IReadOnlyList<NewsEvent> events)
     {
         var cite = sourceRef.Length > 0 ? $"[{sourceRef}]" : "";

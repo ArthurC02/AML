@@ -1,6 +1,6 @@
 using System.Net;
 using Aml.Core.Pages;
-using Aml.Core.Screening;
+using Aml.Core.Shared;
 using Aml.Infra.Platform;
 
 namespace Aml.Tests.Unit.Platform;

@@ -5,8 +5,8 @@ using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
 namespace Aml.Infra.Web;
 
 /// <summary>
-/// The text of a PDF (press releases of the prosecutors' offices are published only as PDF), without the lines repeated
-/// on every page (letterhead, footer) and without page numbers (external-sources.md#pdf-text).
+/// The text of a PDF (press releases of the prosecutors' offices are published only as PDF), without the running lines
+/// (letterhead, footer: <see cref="WithoutRunningLines"/>) and page numbers (external-sources.md#pdf-text).
 /// ponytail: PdfPig has no time or decompression budget; the fetcher's 10 MB cap is the only bound. Run it in a worker
 /// with a timeout if PDFs from untrusted sites are read in the request path.
 /// </summary>

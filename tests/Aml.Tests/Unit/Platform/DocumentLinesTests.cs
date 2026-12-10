@@ -1,13 +1,15 @@
+extern alias platform;
 using System.Text;
 using System.Threading.Channels;
+using Aml.Contracts;
 using Aml.Core.Pages;
-using Aml.Infra.Platform;
+using platform::Aml.Platform;
 
 namespace Aml.Tests.Unit.Platform;
 
 /// <summary>
 /// The getDocuments answer as the platform writes it (platform-contract.md, getDocuments; <see cref="DocumentLines"/>): a line
-/// a page as the enumeration yields it, a heartbeat after every <see cref="DocumentLines.HeartbeatInterval"/> without a line,
+/// a page as the enumeration yields it, a heartbeat after every <see cref="GetDocumentsRequest.HeartbeatInterval"/> without a line,
 /// the last line naming the ids never yielded; a failure or a cancellation ends the stream without its last line. The clock is
 /// a <see cref="ManualTimeProvider"/>.
 /// </summary>
@@ -88,9 +90,9 @@ public class DocumentLinesTests
 
         var writing = DocumentLines.WriteAsync(sink, [A, B], pages.Reader.ReadAllAsync(ct), clock, ct);
         await LinesAsync(sink, 1, ct);
-        await AdvanceAsync(clock, DocumentLines.HeartbeatInterval, ct);
+        await AdvanceAsync(clock, GetDocumentsRequest.HeartbeatInterval, ct);
         await LinesAsync(sink, 2, ct);
-        await AdvanceAsync(clock, DocumentLines.HeartbeatInterval - TimeSpan.FromSeconds(1), ct);
+        await AdvanceAsync(clock, GetDocumentsRequest.HeartbeatInterval - TimeSpan.FromSeconds(1), ct);
         Assert.Equal(2, sink.Lines.Length);
         clock.Advance(TimeSpan.FromSeconds(1));
         await LinesAsync(sink, 3, ct);
@@ -134,7 +136,7 @@ public class DocumentLinesTests
         public override void SetLength(long value) => throw new NotSupportedException();
     }
 
-    // No page yet, as PageService waits: a delay on the clock until a 300 s wait is over.
+    // No page yet, as PageReceiver waits: a delay on the clock until a 300 s wait is over.
     private static async IAsyncEnumerable<SettledPage> Waiting(TimeProvider clock, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
     {
         await Task.Delay(TimeSpan.FromSeconds(300), clock, ct);
@@ -153,7 +155,7 @@ public class DocumentLinesTests
         // ct is the test's, never cancelled here: only the writer's own cancellation can end the enumeration's wait.
         var writing = DocumentLines.WriteAsync(new Broken(), [A], Waiting(clock, ct), clock, ct);
         await Wait.UntilAsync(() => Task.FromResult(clock.TimersPending), n => n >= 2, "the wait's and the heartbeat's timers", ct);
-        clock.Advance(DocumentLines.HeartbeatInterval);
+        clock.Advance(GetDocumentsRequest.HeartbeatInterval);
 
         await Assert.ThrowsAsync<IOException>(() => writing.WaitAsync(TimeSpan.FromSeconds(10), ct));
     }

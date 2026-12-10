@@ -1,15 +1,9 @@
 namespace Aml.Core.Identity;
 
-/// <summary>
-/// The identity rules' generic thresholds, apart from the logic that reads them; a country's own values are in its
-/// profile (<see cref="TaiwanIdentity"/>). The rules name them through their classes' public constants.
-/// </summary>
+/// <summary>Generic thresholds; a country's own values are in its profile (<see cref="TaiwanIdentity"/>).</summary>
 internal static class IdentityParameters
 {
-    /// <summary>
-    /// Birth dates more than this many calendar years apart are a conflict (FULL_DOB_CONFLICT / DOB_CONFLICT, a validated
-    /// hard conflict); closer but not equal at the known precision is agreement within tolerance (user, 2026-11-27).
-    /// </summary>
+    /// <summary>Birth dates more than this many calendar years apart conflict; closer is agreement within tolerance (user, 2026-11-27).</summary>
     public const int DobToleranceYears = 2;
 
     // ponytail: 3 values or a span over 2 years is a placeholder cut-off pending calibration.
@@ -19,6 +13,5 @@ internal static class IdentityParameters
     // ponytail: minimum plausible age for an attributed adult role; pending business calibration (open question).
     public const int MinimumRoleAge = 14;
 
-    /// <summary>Stage 3 row 3 (strong support) needs HIGH support among at least this many supporting groups.</summary>
     public const int StrongSupportMinimumCount = 2;
 }

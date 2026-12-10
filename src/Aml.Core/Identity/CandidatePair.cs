@@ -5,9 +5,8 @@ using Aml.Core.Subjects;
 namespace Aml.Core.Identity;
 
 /// <summary>
-/// A screened subject and a candidate Profile, prepared once for the rules that compare them: the dates kept that are real
-/// dates on or before the analysis date (<see cref="RealDates"/>), the texts read (<see cref="PairTexts"/>), the national
-/// IDs compared (<see cref="HardConflictGate.CompareNationalIds"/>), and the findings that preparation gave, in its order.
+/// A subject and a candidate Profile prepared once for the rules: only real dates on or before the analysis date kept
+/// (<see cref="RealDates"/>); <see cref="Supplied"/> keeps the birth dates as supplied, before any was dropped.
 /// </summary>
 internal sealed class CandidatePair
 {
@@ -15,34 +14,24 @@ internal sealed class CandidatePair
         HardConflictGate.NationalIds ids, DirectNameBirthMatch.SuppliedBirth supplied, List<string> findings) =>
         (Subject, Profile, News, AsOf, Texts, Ids, Supplied, Findings) = (subject, profile, news, asOf, texts, ids, supplied, findings);
 
-    /// <summary>The subject, its dates kept.</summary>
     internal ScreenedSubject Subject { get; }
 
-    /// <summary>The Profile, its dates kept.</summary>
     internal SourceProfile Profile { get; }
 
-    /// <summary>The news attached to the Profile, their publication dates kept.</summary>
     internal IReadOnlyList<NewsItem> News { get; }
 
-    /// <summary>The analysis date; null where no future bound applies.</summary>
+    /// <summary>Null where no future bound applies.</summary>
     internal DateOnly? AsOf { get; }
 
     internal PairTexts Texts { get; }
 
     internal HardConflictGate.NationalIds Ids { get; }
 
-    /// <summary>The birth dates as supplied, before any was dropped.</summary>
     internal DirectNameBirthMatch.SuppliedBirth Supplied { get; }
 
-    /// <summary>The pair's findings: the dates dropped, a suspect death chronology, the notes or stated birth dates not read;
-    /// the rules that read the pair add theirs.</summary>
     internal List<string> Findings { get; }
 
-    /// <summary>
-    /// The pair from each attached item's stated reading (<see cref="NewsStated"/>, one per item in the order of
-    /// <paramref name="news"/>, read elsewhere or by <see cref="PairTexts.ReadNews"/>): the dates kept, then a suspect death
-    /// chronology noted, then the notes read and the stated birth dates kept, then the national IDs compared.
-    /// </summary>
+    /// <summary><paramref name="stated"/> holds one reading per item, in the order of <paramref name="news"/>.</summary>
     internal static CandidatePair Of(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, IReadOnlyList<NewsStated> stated, DateOnly? asOf)
     {
         var real = RealDates.Keep(s, p, news, asOf);

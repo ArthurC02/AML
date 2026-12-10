@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Reflection;
 using System.Text.Json.Nodes;
 using System.Text.Json.Schema;
+using Aml.Contracts;
 using Aml.Core.Cases;
 using Aml.Core.CaseState;
 using Aml.Core.Explanation;
@@ -34,7 +35,7 @@ public static class CaseSchemas
             var member = ctx.PropertyInfo?.AttributeProvider as MemberInfo;
             if (member?.GetCustomAttribute<DescriptionAttribute>() is { } d) o.Insert(0, "description", d.Description);
             if (member?.GetCustomAttribute<SensitivityAttribute>() is { } s) o["x-sensitivity"] = EnumCodes.Code(s.Level);
-            if (ctx.PropertyInfo is null && ctx.Path.IsEmpty) o.Insert(0, "$id", $"aml:{type.Name}:v{CaseJson.SchemaVersion}");
+            if (ctx.PropertyInfo is null && ctx.Path.IsEmpty) o.Insert(0, "$id", $"aml:{type.Name}:v{AnalysisLineage.CurrentSchemaVersion}");
             RequireOnlyNonNullable(o);
             return o;
         },

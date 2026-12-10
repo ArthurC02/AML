@@ -223,8 +223,8 @@ public class IdentityRuleTests
     public void Placeholder_numbers_are_no_numbers(string number, string type, bool kept) =>
         Assert.Equal(kept, DocumentNumbers.ComparableKey(number, type) is not null);
 
-    // Changed for the direct document match: a placeholder number, or a type not issued to one natural person (agreeing as
-    // LOW support), no longer concludes; with no Profile birth date the pair is row 6 or row 5.
+    // A placeholder number, or a type not issued to one natural person (agreeing as LOW support), is no direct document
+    // match; with no Profile birth date the pair is row 6 or row 5.
     [Theory]
     [InlineData("PASSPORT", "P0000000", Stage3Rows.NoSupport)]
     [InlineData("PASSPORT", "1234567", Stage3Rows.NoSupport)]
@@ -904,7 +904,7 @@ public class IdentityRuleTests
         Assert.DoesNotContain($"{Findings.Unparseable}:statedAge", r.Findings ?? []);
     }
 
-    // The review cases of change 131: customer 張文華 born 1980-05-20, one item dated 2026-03-01 (the customer is 45), no
+    // Customer 張文華 born 1980-05-20, one item dated 2026-03-01 (the customer is 45), no
     // Profile DOB; decided without a document and with the same valid national ID on both sides. The outcome does not
     // depend on the order of the ages nor of the Profile's name forms. Names (| between forms), text (VS: U+FE00, SD: the
     // last digit U+1D7DD) → decision without, with the document.
@@ -1063,7 +1063,7 @@ public class IdentityRuleTests
     [InlineData("death on 2099-01-01", "Review", "", "NO_NON_PREREQUISITE_SUPPORT,NO_BILATERAL_DIRECT_IDENTIFIER", "DATE_AFTER_ANALYSIS_DATE:dateOfDeath")]
     [InlineData("account opened 2026-12-31", "Review", "", "NO_NON_PREREQUISITE_SUPPORT,NO_BILATERAL_DIRECT_IDENTIFIER", "DATE_AFTER_ANALYSIS_DATE:accountOpenedOn")]
     [InlineData("account opened 2026-11-30", "Review", "", "NO_NON_PREREQUISITE_SUPPORT,DEATH_BEFORE_ACCOUNT_OPENING,NO_BILATERAL_DIRECT_IDENTIFIER", "")]   // control: a real opening date
-    // Ruling 6 and 17: a Profile birth date after its own death, or dates of death that differ, make the source suspect.
+    // A Profile birth date after its own death, or dates of death that differ, make the source suspect.
     [InlineData("dob after death", "Review", "FULL_DOB_CONFLICT", "FULL_DOB_CONFLICT,SOURCE_QUALITY_DOWNGRADE", "FIELD_CONFLICT:Date of Death")]
     [InlineData("deaths differ", "Review", "FULL_DOB_CONFLICT", "FULL_DOB_CONFLICT,SOURCE_QUALITY_DOWNGRADE", "")]
     public void A_date_that_is_not_a_date_is_missing_with_a_finding(string pair, string decision, string conflict, string reasons, string findings)

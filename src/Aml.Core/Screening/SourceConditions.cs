@@ -1,4 +1,5 @@
 using Aml.Core.Normalization;
+using Aml.Core.PublicText;
 using Aml.Core.Screening.Stage;
 using Aml.Core.Subjects;
 
@@ -25,21 +26,15 @@ public static class SourceConditions
     private readonly record struct Decision(ListType Type, ConditionStatus Status, ConditionBasis Basis, string? Code);
 
     /// <summary>
-    /// A flag with a value (NO counts) decides its own list types and wins over a contradicting category, recording the
-    /// conflict; a mapped category whose flag is MISSING keeps its category condition.
+    /// A flag with a value (NO counts) wins over a contradicting category, recording the conflict, except that NO never
+    /// clears a Sanction or RCA category: that condition is UNKNOWN.
     /// </summary>
-    /// <param name="asOf">The analysis date, for whether a PEP's roles have all ended: a Case's is the bank's local date
-    /// (CaseService, Analysis:TimeZone).</param>
-    /// <param name="stageReaders">The configured stage models, which vote with the rules on the stage in attached news
-    /// (<see cref="StageVote"/>); none: the rules alone.</param>
+    /// <param name="asOf">A Case's is the bank's local date (Analysis:TimeZone).</param>
     public static IReadOnlyList<SourceCondition> Determine(SourceProfile profile, bool isRca, string? news, DateOnly asOf, ListFlags? flags = null,
         IReadOnlyList<IStageReader>? stageReaders = null) =>
         DetermineWithNews(profile, isRca, news is null ? [] : [news], asOf, flags, stageReaders);
 
-    /// <summary>
-    /// As <see cref="Determine"/>, with every news item attached to the Profile: the items are read into their stage reading
-    /// (<see cref="NewsStageReading.Read"/>) only when an ADVERSE_MEDIA condition takes it, so the models are asked only then.
-    /// </summary>
+    /// <summary>The news is read (and the models asked) only when an ADVERSE_MEDIA condition takes the reading.</summary>
     public static IReadOnlyList<SourceCondition> DetermineWithNews(SourceProfile profile, bool isRca, IReadOnlyList<string> news, DateOnly asOf,
         ListFlags? flags = null, IReadOnlyList<IStageReader>? stageReaders = null)
     {
@@ -49,17 +44,12 @@ public static class SourceConditions
         return Conditions(decided, conflict, profile, reading, asOf);
     }
 
-    /// <summary>Whether the Profile's attached news is read into its stage reading: only for an ADVERSE_MEDIA condition,
-    /// decided from the flags and categories before any news is read.</summary>
     public static bool TakesNewsReading(SourceProfile profile, bool isRca, ListFlags? flags = null) =>
         TakesReading(Decide(profile, isRca, flags ?? ListFlags.None).Decided);
 
     private static bool TakesReading(List<Decision> decided) => decided.Any(d => d.Type == ListType.AdverseMedia);
 
-    /// <summary>
-    /// As <see cref="DetermineWithNews"/>, from the stage reading of the Profile's attached news made elsewhere (null: no
-    /// news): no text is read and no model asked here. That it was read for the Profile's names is trusted, not checked.
-    /// </summary>
+    /// <summary>From a reading made elsewhere (null: no news); that it was read for the Profile's names is trusted, not checked.</summary>
     public static IReadOnlyList<SourceCondition> DetermineFromReading(SourceProfile profile, bool isRca, NewsStageReading? reading, DateOnly asOf,
         ListFlags? flags = null)
     {
@@ -84,7 +74,7 @@ public static class SourceConditions
     }
 
     // 黑名單 = NO never clears a Sanction category, nor an entry naming a sanction unless its status says it is no longer in
-    // force: that condition is UNKNOWN for review.
+    // force: that condition is UNKNOWN.
     private static void DecideFromFlags(List<Decision> decided, SourceProfile profile, List<ListType> mapped, ListFlags flags)
     {
         var blacklist = BlacklistType(profile, mapped);
@@ -107,7 +97,7 @@ public static class SourceConditions
                 : new(t, ConditionStatus.Hit, ConditionBasis.CategoryMapping, null));
     }
 
-    // Is RCA? = NO never clears an RCA category: that condition is UNKNOWN for review. Is RCA? = YES always adds RCA.
+    // Is RCA? = NO never clears an RCA category: that condition is UNKNOWN.
     private static void DecideRca(List<Decision> decided, List<ListType> mapped, ListFlags flags, bool isRca)
     {
         if (mapped.Contains(ListType.Rca) && flags.Rca == FlagValue.No)
@@ -173,14 +163,7 @@ public static class SourceConditions
     public const string PagePersonNotSuspect = "PAGE_PERSON_NOT_SUSPECT";
     public const string PageStageNotRead = "PAGE_STAGE_NOT_READ";
 
-    /// <summary>
-    /// The condition of a person read from a received page (external-sources.md#common-path): ADVERSE_MEDIA with the legal
-    /// stage the page reading already gave that person (the rules, voted with the stage models when they were configured),
-    /// never read again here. A victim's or an official's role word the rules read next to the name (被害人, 告訴人, 檢察官 …) is
-    /// NOT_HIT; 證人 is not, since a co-defendant testifying is written 證人 (measured). The news models' party is not used (a
-    /// model's role is not measured). Otherwise a stage gives HIT and no stage UNKNOWN. The AML relevance is weighed from the
-    /// page text's relevance facts (<paramref name="stated"/>), read where the text is at hand.
-    /// </summary>
+    /// <summary>Only a rule-read victim or official is NOT_HIT; 證人 is not, measured (external-sources.md#matched-against-the-customer).</summary>
     public static IReadOnlyList<SourceCondition> FromPage(Pages.PagePerson person, SourceProfile profile, AmlRelevanceStated stated)
     {
         var rulesReadNonSuspect = person.ReadBy == Pages.PersonReadBy.RuleRead
@@ -202,12 +185,7 @@ public static class SourceConditions
     public const string PageJudgedNotNegative = "PAGE_JUDGED_NOT_NEGATIVE";
     public const string PageFirmStageNotRead = "PAGE_FIRM_STAGE_NOT_READ";
 
-    /// <summary>
-    /// The condition of a firm a received page's judgment names (external-sources.md#a-firm-named-on-a-received-page):
-    /// ADVERSE_MEDIA by a fixed rule from the page's judgment, the legal stage not read for a firm. A page judged NOT_NEGATIVE
-    /// is NOT_HIT (a guard: such a page has no parties); any other tier UNKNOWN, since which step the firm is at is not read
-    /// and a party the model names proposes a candidate, it does not show the event is this firm's. Never HIT.
-    /// </summary>
+    /// <summary>Never HIT: a party the model names only proposes a candidate (external-sources.md#a-firm-named-on-a-received-page).</summary>
     public static IReadOnlyList<SourceCondition> FromPageJudgment(Pages.PageJudgment judgment)
     {
         var notNegative = judgment.Tier == Pages.PageTier.NotNegative;

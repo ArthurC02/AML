@@ -13,6 +13,16 @@
           "Microsoft.Extensions.Hosting": "10.0.14"
         }
       },
+      "Microsoft.CodeAnalysis.CSharp": {
+        "type": "Direct",
+        "requested": "[4.14.0, )",
+        "resolved": "4.14.0",
+        "contentHash": "568a6wcTivauIhbeWcCwfWwIn7UV7MeHEBvFB2uzGIpM2OhJ4eM/FZ8KS0yhPoNxnSpjGzz7x7CIjTxhslojQA==",
+        "dependencies": {
+          "Microsoft.CodeAnalysis.Analyzers": "3.11.0",
+          "Microsoft.CodeAnalysis.Common": "[4.14.0]"
+        }
+      },
       "Microsoft.NET.Test.Sdk": {
         "type": "Direct",
         "requested": "[18.11.0, )",
@@ -77,6 +87,19 @@
         "type": "Transitive",
         "resolved": "6.0.0",
         "contentHash": "UcSjPsst+DfAdJGVDsu346FX0ci0ah+lw3WRtn18NUwEqRt70HaOQ7lI72vy3+1LxtqI3T5GWwV39rQSrCzAeg=="
+      },
+      "Microsoft.CodeAnalysis.Analyzers": {
+        "type": "Transitive",
+        "resolved": "3.11.0",
+        "contentHash": "v/EW3UE8/lbEYHoC2Qq7AR/DnmvpgdtAMndfQNmpuIMx/Mto8L5JnuCfdBYtgvalQOtfNCnxFejxuRrryvUTsg=="
+      },
+      "Microsoft.CodeAnalysis.Common": {
+        "type": "Transitive",
+        "resolved": "4.14.0",
+        "contentHash": "PC3tuwZYnC+idaPuoC/AZpEdwrtX7qFpmnrfQkgobGIWiYmGi5MCRtl5mx6QrfMGQpK78X2lfIEoZDLg/qnuHg==",
+        "dependencies": {
+          "Microsoft.CodeAnalysis.Analyzers": "3.11.0"
+        }
       },
       "Microsoft.CodeCoverage": {
         "type": "Transitive",
@@ -581,6 +604,9 @@
           "xunit.v3.runner.common": "[4.0.2]"
         }
       },
+      "aml.analyzers": {
+        "type": "Project"
+      },
       "aml.api": {
         "type": "Project",
         "dependencies": {
@@ -589,6 +615,12 @@
           "Aml.Services": "[1.0.0, )",
           "Microsoft.AspNetCore.OpenApi": "[10.0.14, )",
           "Swashbuckle.AspNetCore.SwaggerUI": "[10.3.1, )"
+        }
+      },
+      "aml.contracts": {
+        "type": "Project",
+        "dependencies": {
+          "Aml.Core": "[1.0.0, )"
         }
       },
       "aml.core": {
@@ -628,6 +660,7 @@
       "aml.services": {
         "type": "Project",
         "dependencies": {
+          "Aml.Contracts": "[1.0.0, )",
           "Aml.Core": "[1.0.0, )"
         }
       },

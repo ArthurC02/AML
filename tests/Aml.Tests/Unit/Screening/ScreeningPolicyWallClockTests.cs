@@ -15,7 +15,7 @@ public class ScreeningPolicyWallClockTests
     [Fact]
     public void a_clause_of_many_keywords_is_read_in_linear_time()
     {
-        // The modal was looked for again before every keyword: 200,000 起訴 in one clause took 13 s.
+        // The cost guarded: looking for the modal again before every keyword, 200,000 起訴 in one clause cost 13 s.
         var started = ThreadTime.Now;
         var news = "張文華" + string.Concat(Enumerable.Repeat("起訴", 200_000));
         Assert.Equal(LegalStage.Indicted, Assert.Single(SourceConditions.Determine(Profile("Adverse Media"), false, news, TestDates.AsOf)).LegalStage);
@@ -23,8 +23,8 @@ public class ScreeningPolicyWallClockTests
         Assert.True(took < TimeSpan.FromSeconds(3), $"took {took} of processor time");
     }
 
-    // 及 and 與 are ideographs, so a backtracking order subject split a run of them in every way: 80 took minutes. And
-    // 上訴人即 is also 上訴人 + 即, so a long run of it before no 被告 was tried in every split.
+    // 及 and 與 are ideographs, so a backtracking order subject would split a run of them in every way, exponential in the
+    // run. And 上訴人即 is also 上訴人 + 即, so a long run of it before no 被告 would be tried in every split.
     [Theory]
     [InlineData("subject")]
     [InlineData("defendant line")]

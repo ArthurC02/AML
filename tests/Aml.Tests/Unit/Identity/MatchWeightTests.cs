@@ -12,7 +12,7 @@ namespace Aml.Tests.Unit.Identity;
 
 /// <summary>
 /// The Fellegi-Sunter match weight (identity-adjudication.md#calibration-weight): one level a compared evidence group, the
-/// sum of log2(m/u) under a replaceable parameter set, and the guarded FS_WEIGHT_NO_MATCH at stage 3. Expected values are
+/// sum of the terms' log2(m/u) (an agreement's never below 0) under a replaceable parameter set, and the guarded FS_WEIGHT_NO_MATCH at stage 3. Expected values are
 /// computed by hand from <see cref="Set"/>, whose ratios are powers of two. Invented person: 張文華 / Chang Wen-hua, born
 /// 1980-05-20, TW; the Profile person Chang Wen-ming, JP.
 /// </summary>
@@ -376,7 +376,7 @@ public class MatchWeightTests
         Assert.Equal(("fs-synthetic-2-t1", (double?)null, (double?)23.61, 12), (d.Version, d.NoMatchAtOrBelow, d.MatchAtOrAbove, d.Levels.Count));
         // NAME:EXACT as trained: m 0.7840165721761884, u 0.2805881848580983.
         Assert.Equal(new FellegiSunterLevel(0.7840165721761884, 0.2805881848580983), d.Levels["NAME:EXACT"]);
-        // The policy fields the file leaves out take today's behaviour.
+        // The policy fields the file leaves out take their defaults.
         Assert.Equal((true, 2, -1.0, Strength.Medium, Strength.High, true, 1 - 1e-6, 1, true),
             (d.NameFrequencyAsU, d.MinimumNegativeGroups, d.InformativeNegativeWeight, d.NoMatchBlockingSupport, d.MatchSupportStrength,
              d.SeveralDatesFactor, d.SeveralDatesUBound, d.NearNameEditDistance, d.FarNameTakesNearWeight));
@@ -488,6 +488,150 @@ public class MatchWeightTests
     public void A_parameter_set_that_cannot_work_is_refused_with_what_is_wrong(string json, string message) =>
         Assert.Equal(message, Assert.Throws<InvalidOperationException>(() => FellegiSunterParameters.FromJson(json)).Message);
 
+    // identity-rules.md#safe-bounds-of-the-parameter-set: an agreement may not weigh against a match (m below u), a
+    // difference not toward one (m above u); m equal to u weighs 0 and passes; a partial level may weigh either way.
+    // Each row: whether m 0.8 / u 0.1, m 0.5 / u 0.5 and m 0.1 / u 0.8 are refused.
+    [Theory]
+    [InlineData("NAME:EXACT", false, false, true)]
+    [InlineData("NAME:PARTIAL_READING", false, false, false)]
+    [InlineData("NAME:PARTIAL_NEAR", false, false, false)]
+    [InlineData("NAME:PARTIAL_FAR", false, false, false)]
+    [InlineData("NAME:NATIVE_CONFLICT", true, false, false)]
+    [InlineData("GENDER:EXACT", false, false, true)]
+    [InlineData("GENDER:DIFFERENT", true, false, false)]
+    [InlineData("NATIONALITY:EXACT", false, false, true)]
+    [InlineData("NATIONALITY:DIFFERENT", true, false, false)]
+    [InlineData("DATE_OF_BIRTH:DAY", false, false, true)]
+    [InlineData("DATE_OF_BIRTH:MONTH", false, false, true)]
+    [InlineData("DATE_OF_BIRTH:YEAR", false, false, true)]
+    [InlineData("DATE_OF_BIRTH:WITHIN_TOLERANCE", false, false, false)]
+    [InlineData("DOCUMENT:AGREES", false, false, true)]
+    [InlineData("DOCUMENT:DIFFERENT", true, false, false)]
+    [InlineData("STATED_GENDER:AGREES", false, false, true)]
+    [InlineData("STATED_GENDER:DIFFERENT", true, false, false)]
+    [InlineData("STATED_AGE:AGREES", false, false, true)]
+    [InlineData("STATED_AGE:DIFFERENT", true, false, false)]
+    [InlineData("STATED_BIRTH_DATE:AGREES", false, false, true)]
+    [InlineData("STATED_BIRTH_DATE:DIFFERENT", true, false, false)]
+    [InlineData("TEMPORAL_ROLE:AGE_IMPLAUSIBLE", true, false, false)]
+    [InlineData("OTHER_IDENTIFIER:SUPPORT_LOW", false, false, true)]
+    [InlineData("EMPLOYMENT:SUPPORT_MEDIUM", false, false, true)]
+    [InlineData("RELATIONSHIP:SUPPORT_HIGH", false, false, true)]
+    [InlineData("COMPANY_ASSOCIATION:SUPPORT_UNIQUE", false, false, true)]
+    [InlineData("ADDRESS:SUPPORT_LOW", false, false, true)]
+    [InlineData("ENTITY_IDENTIFIER:SUPPORT_UNIQUE", false, false, true)]
+    public void A_level_weighing_against_what_it_states_is_refused(string level, bool above, bool equal, bool below)
+    {
+        bool Refused(double m, double u) => Record.Exception(() => new FellegiSunterParameters
+        {
+            Version = "t",
+            Levels = new Dictionary<string, FellegiSunterLevel> { [level] = new(m, u) },
+        }.Validated()) is InvalidOperationException ex && ex.Message.StartsWith($"Fellegi-Sunter level {level} states ", StringComparison.Ordinal);
+
+        Assert.Equal((above, equal, below), (Refused(0.8, 0.1), Refused(0.5, 0.5), Refused(0.1, 0.8)));
+    }
+
+    // The reviewer's set: removing the conflicting document would lower the weight, so with the lower threshold a cancelled
+    // conflict could conclude NO_MATCH. The trained default weighs every level by what it states.
+    [Fact]
+    public void A_difference_weighing_toward_a_match_is_refused_and_the_default_passes()
+    {
+        const string json = """
+            {"version":"fs-review","noMatchAtOrBelow":-5,"levels":{
+              "NAME:PARTIAL_FAR":{"m":0.1,"u":0.8},"NATIONALITY:DIFFERENT":{"m":0.1,"u":0.8},"DOCUMENT:DIFFERENT":{"m":0.8,"u":0.1}}}
+            """;
+
+        Assert.Equal("Fellegi-Sunter level DOCUMENT:DIFFERENT states a difference and may not weigh toward a match (m above u), not m 0.8, u 0.1.",
+            Assert.Throws<InvalidOperationException>(() => FellegiSunterParameters.FromJson(json)).Message);
+        Assert.Same(FellegiSunterParameters.Default, FellegiSunterParameters.Default.Validated());
+    }
+
+    // The second review's set: the birth year agrees with one of two close Profile years, so its u 0.2 becomes 0.4 above
+    // m 0.2. Weighed log2(0.2/0.4) = −1 it would be a second informative negative beside the name one letter off (−3),
+    // total −4 at or below −3.5; weighed 0 the total is −3 with one negative, and LOW support leaves row 5.
+    [Fact]
+    public void An_agreeing_birth_year_whose_u_passes_m_weighs_zero_and_concludes_nothing()
+    {
+        var set = new FellegiSunterParameters
+        {
+            Version = "fs-review-2",
+            NoMatchAtOrBelow = -3.5,
+            InformativeNegativeWeight = -0.5,
+            Levels = new Dictionary<string, FellegiSunterLevel> { ["DATE_OF_BIRTH:YEAR"] = new(0.2, 0.2), ["NAME:PARTIAL_NEAR"] = new(0.1, 0.8) },
+        }.Validated();
+        var r = IdentityDecisionPolicy.Decide(Customer(), ListPerson("Chang Wen-huai", "TW", new PartialDate(1980), new PartialDate(1981)), [], AsOf, matchWeight: set);
+        Assert.Equal((IdentityDecision.Review, (int?)5, "PARTIAL_SUPPORT_ONLY,NO_BILATERAL_DIRECT_IDENTIFIER"),
+            (r.Decision, r.Stage3Row, string.Join(",", r.ReasonCodes)));
+        Assert.Contains(new MatchWeightTerm("DATE_OF_BIRTH:YEAR", 0.2, 0.4, 0), r.MatchWeight!.Terms);
+        Assert.Equal(-3, r.MatchWeight.Total, 12);
+    }
+
+    // 張文華's share 1,141.8 / 23,373,283 is above m 0.00001: the exact name weighs 0 (log2 would give −2.29), with the u used.
+    [Fact]
+    public void An_exact_name_whose_population_share_passes_m_weighs_zero()
+    {
+        var set = new FellegiSunterParameters { Version = "v", Levels = new Dictionary<string, FellegiSunterLevel> { ["NAME:EXACT"] = new(0.00001, 0.00001) } }.Validated();
+        var e = new Dictionary<EvidenceGroup, Evidence> { [EvidenceGroup.Name] = new(EvidenceGroup.Name, Direction.Prerequisite, ComparisonStatus.Exact) };
+        var s = Customer(Gender.Male) with { Names = ["張文華"] };
+        var term = Assert.Single(FellegiSunter.Weigh(e, s, ListPerson("張文華", "TW") with { Gender = Gender.Male }, set).Terms);
+        Assert.Equal(new MatchWeightTerm("NAME:EXACT", 0.00001, 1_141.8 / 23_373_283, 0, "NAME_STATISTICS:TW"), term);
+    }
+
+    // The default set is unchanged: each term is log2(m/u) as before. 張文華's share 1,141.8 / 23,373,283 under NAME:EXACT
+    // m 0.7840165721761884 weighs 13.9702; two close Profile dates double DAY's u 0.003619331488183947 (5.4945) and YEAR's
+    // u 0.02150308707685757 (3.2647).
+    [Theory]
+    [InlineData("NAME:EXACT", 13.9702)]
+    [InlineData("DATE_OF_BIRTH:DAY", 5.4945)]
+    [InlineData("DATE_OF_BIRTH:YEAR", 3.2647)]
+    public void The_default_sets_agreeing_terms_keep_their_weight(string level, double weight)
+    {
+        var d = FellegiSunterParameters.Default.Levels;
+        var (e, p, u) = level switch
+        {
+            "NAME:EXACT" => (new Evidence(EvidenceGroup.Name, Direction.Prerequisite, ComparisonStatus.Exact), ListPerson("張文華", "TW") with { Gender = Gender.Male },
+                1_141.8 / 23_373_283),
+            "DATE_OF_BIRTH:DAY" => (new Evidence(EvidenceGroup.DateOfBirth, Direction.Support, ComparisonStatus.Exact, Strength.High),
+                ListPerson(dobs: [Born, new PartialDate(1981, 1, 1)]), 2 * d[level].U),
+            _ => (new Evidence(EvidenceGroup.DateOfBirth, Direction.Support, ComparisonStatus.Partial, Strength.Low),
+                ListPerson(dobs: [new PartialDate(1980), new PartialDate(1981)]), 2 * d[level].U),
+        };
+        var s = Customer(Gender.Male) with { Names = ["張文華"] };
+        var term = Assert.Single(FellegiSunter.Weigh(new Dictionary<EvidenceGroup, Evidence> { [e.Group] = e }, s, p).Terms);
+        Assert.Equal((level, d[level].M, u, Math.Log2(d[level].M) - Math.Log2(u)), (term.Level, term.M, term.U!.Value, term.Weight));
+        Assert.Equal(weight, Math.Round(term.Weight, 4));
+    }
+
+    // identity-rules.md#safe-bounds-of-the-parameter-set: a far name may not weigh more toward a match than a near one.
+    [Theory]
+    [InlineData(0.9, 0.1, true)]   // +3.17 beside −3
+    [InlineData(0.1, 0.8, false)]  // equal
+    [InlineData(0.05, 0.8, false)] // −4 beside −3
+    public void A_far_name_weighing_above_the_near_name_is_refused(double m, double u, bool refused)
+    {
+        var set = new FellegiSunterParameters
+        {
+            Version = "v",
+            Levels = new Dictionary<string, FellegiSunterLevel> { ["NAME:PARTIAL_NEAR"] = new(0.1, 0.8), ["NAME:PARTIAL_FAR"] = new(m, u) },
+        };
+        var ex = Record.Exception(set.Validated);
+        Assert.Equal(refused ? "Fellegi-Sunter level NAME:PARTIAL_FAR may not weigh more toward a match than NAME:PARTIAL_NEAR (a farther name is no better agreement), not m 0.9, u 0.1 beside m 0.1, u 0.8." : null,
+            ex?.Message);
+    }
+
+    // A near name not given weighs 0, so a far name alone may not weigh above 0.
+    [Theory]
+    [InlineData(0.9, 0.1, true)]   // +3.17
+    [InlineData(0.5, 0.5, false)]  // 0
+    [InlineData(0.1, 0.8, false)]  // −3
+    public void A_far_name_weighing_for_a_match_without_a_near_name_is_refused(double m, double u, bool refused)
+    {
+        var set = new FellegiSunterParameters { Version = "v", Levels = new Dictionary<string, FellegiSunterLevel> { ["NAME:PARTIAL_FAR"] = new(m, u) } };
+        var ex = Record.Exception(set.Validated);
+        Assert.Equal(refused ? "Fellegi-Sunter level NAME:PARTIAL_FAR may not weigh more toward a match than NAME:PARTIAL_NEAR (a farther name is no better agreement), not m 0.9, u 0.1 beside NAME:PARTIAL_NEAR not given (weight 0)." : null,
+            ex?.Message);
+    }
+
     private const string Families = "Facts must hold exactly one fact per family, gender [GENDER, STATED_GENDER] and birth "
         + "[DATE_OF_BIRTH, STATED_BIRTH_DATE, STATED_AGE], each with all of its groups and no other, the structured group first; "
         + "only the order of the stated groups may change.";
@@ -589,7 +733,7 @@ public class MatchWeightTests
     [Theory]
     [InlineData(1, 0.5, 1e-8, true, 1 - 1e-6, 1e-8, 25.5754)]   // log2(0.5 / 1e-8)
     [InlineData(2, 0.8, 0.1, true, 1 - 1e-6, 0.2, 2.0)]
-    [InlineData(2, 0.8, 0.6, true, 1 - 1e-6, 0.999999, -0.3219)] // 1.2 bounded at 1 − 1e-6
+    [InlineData(2, 0.8, 0.6, true, 1 - 1e-6, 0.999999, 0.0)]     // 1.2 bounded at 1 − 1e-6, above m: an agreement weighs 0
     [InlineData(2, 0.8, 0.6, true, 0.5, 0.6, 0.415)]             // 1.2 capped at 0.5 falls below u 0.6: u stays, log2(0.8 / 0.6)
     [InlineData(2, 0.8, 0.1, false, 1 - 1e-6, 0.1, 3.0)]          // no factor: the set's u
     // The bound only caps the product: never below the set's u. 0.2 capped at 1e-6 would weigh 19.6; it keeps 0.1.
@@ -823,7 +967,7 @@ public class MatchWeightTests
 
         var hit = Assert.Single(ExplanationBuilder.Build(input, analysis, asOf: AsOf, matchWeight: set).Hits);
         Assert.Equal("比對權重判定是同一人（FS_WEIGHT_MATCH）：相符的證據為國籍（NATIONALITY:EXACT，2.00）、出生日期（DATE_OF_BIRTH:DAY，6.00）；"
-            + "總權重 7.00，不低於門檻 5.00（參數版本 fs-test-1）；權重是各項 log2(m/u) 的總和，不是機率。"
+            + "總權重 7.00，不低於門檻 5.00（參數版本 fs-test-1）；權重是各項權重的總和（每項為 log2(m/u)，表示相符的層級最低為 0），不是機率。"
             + "佐證：出生日期（DATE_OF_BIRTH，強度 HIGH）。", hit.Summary.KeyEvidenceOrGaps);
         Assert.StartsWith("身分判斷：是同一人（MATCH），比對權重達門檻，有高強度佐證且沒有反面證據（FS_WEIGHT_MATCH）；", hit.Summary.Conclusion, StringComparison.Ordinal);
 
@@ -831,7 +975,7 @@ public class MatchWeightTests
         // sees why 25 points stand beside MATCH.
         Assert.Equal([ReasonCodes.FsWeightMatch], hit.EvidenceScore!.Identity.Applied);
         Assert.Equal(25m, hit.EvidenceScore.Identity.Total);
-        GoldenCases.CodeCatalogTests.AssertKnown(input, analysis);
+        Unit.Cases.CodeCatalogTests.AssertKnown(input, analysis);
     }
 
     [Fact]
@@ -844,13 +988,13 @@ public class MatchWeightTests
 
         var hit = Assert.Single(ExplanationBuilder.Build(input, analysis, asOf: AsOf, matchWeight: Set).Hits);
         Assert.Equal("比對權重判定不是同一人（FS_WEIGHT_NO_MATCH）：不利的證據為姓名（NAME:PARTIAL_FAR，-3.00）、國籍（NATIONALITY:DIFFERENT，-6.00）；"
-            + "總權重 -9.00，不高於門檻 -6.00（參數版本 fs-test-1）；權重是各項 log2(m/u) 的總和，不是機率。"
+            + "總權重 -9.00，不高於門檻 -6.00（參數版本 fs-test-1）；權重是各項權重的總和（每項為 log2(m/u)，表示相符的層級最低為 0），不是機率。"
             + "除姓名、國籍、性別等前提條件外，沒有任何佐證。雙方沒有可共同比對的直接識別資料（完整出生日期或證件）。", hit.Summary.KeyEvidenceOrGaps);
         Assert.StartsWith("身分判斷：不是同一人（NO_MATCH，比對權重 FS_WEIGHT_NO_MATCH）；", hit.Summary.Conclusion, StringComparison.Ordinal);
 
         Assert.Equal([ReasonCodes.FsWeightNoMatch], hit.EvidenceScore!.Identity.Applied);
 
-        GoldenCases.CodeCatalogTests.AssertKnown(input, analysis);
+        Unit.Cases.CodeCatalogTests.AssertKnown(input, analysis);
         Assert.Equal(("IDENTITY_REASON", "IDENTITY_REASON"),
             (CodeCatalog.Find(ReasonCodes.FsWeightNoMatch)?.Kind, CodeCatalog.Find(ReasonCodes.FsWeightMatch)?.Kind));
         // The guards' levels are the set's: each text names the set in force and its default, and states no default as fixed.

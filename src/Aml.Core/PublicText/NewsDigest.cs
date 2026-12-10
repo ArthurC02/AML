@@ -56,17 +56,10 @@ public sealed record NewsDigest(
     [property: Description("由人物與事件依固定句型組成的摘要；每句都來自上列人物與事件")][property: Sensitivity(Sensitivity.Personal)] IReadOnlyList<string> Summary,
     [property: Description("新聞模型讀出的人物、機構與事件，與上列規則結果分開，不參與任何判斷；未設定模型時為 null")] NewsModelReadout? Model = null);
 
-/// <summary>
-/// What a digest reads from one news item's text (<see cref="NewsDigests.ReadDigest"/>): its people, events and the news
-/// models' readout, without the citation and the summary, which the Case adds (<see cref="NewsDigests.Cite"/>). Plain data:
-/// the platform reads it and carries it as JSON (platform-contract.md#operations).
-/// </summary>
+/// <summary>Without the citation and summary, which the Case adds; the platform carries it as JSON (platform-contract.md#operations).</summary>
 public sealed record NewsDigestReading(IReadOnlyList<NewsPerson> People, IReadOnlyList<NewsEvent> Events, NewsModelReadout? Model = null);
 
-/// <summary>
-/// Reads people, their roles and the legal events of one attached news item by rules (watchlist-and-adverse-information.md#news-digest).
-/// Linear in the text: names, triggers and slots are found by fixed patterns, sentence by sentence and clause by clause.
-/// </summary>
+/// <summary>Reads people, roles and legal events of one news item by rules (watchlist-and-adverse-information.md#news-digest).</summary>
 public static partial class NewsDigests
 {
     private const string ProfileKey = "#profile";
@@ -79,32 +72,26 @@ public static partial class NewsDigests
     public static NewsDigest? Build(NewsItem? news, IReadOnlyList<string> profileNames, string sourceRef, INewsModel? model = null, DateOnly? asOf = null) =>
         news is null ? null : Cite(news, ReadDigest(news.Text, profileNames, model, news.PublishedOn, asOf), sourceRef);
 
-    /// <summary>What the digest of a news item with <paramref name="text"/> and <paramref name="publishedOn"/> reads: all of
-    /// it that depends on the text, read where the text is read (the platform, or this host).</summary>
-    /// <param name="asOf">The analysis date: bounds a written year when the news item has no publication date.</param>
+    /// <summary>All of the digest that depends on the text, read where the text is read (the platform, or this host).</summary>
     public static NewsDigestReading ReadDigest(string text, IReadOnlyList<string> profileNames, INewsModel? model = null, PartialDate? publishedOn = null, DateOnly? asOf = null)
     {
         var (people, events, _, readout, _) = Read(text, profileNames, model, publishedOn: publishedOn, asOf: asOf);
         return new(people, events, readout);
     }
 
-    /// <summary>The digest of <paramref name="news"/> from its <paramref name="reading"/>: cited as <paramref name="sourceRef"/>
-    /// (the Case's own reference) and summarised by the fixed sentence patterns.</summary>
     public static NewsDigest Cite(NewsItem news, NewsDigestReading reading, string sourceRef) =>
         new(sourceRef, reading.People, reading.Events, Summary(news, sourceRef, reading.People, reading.Events), reading.Model);
 
-    /// <returns>The people, the events with the place of each event's quote in the text (<c>EventsAt</c>, in the events'
-    /// order, so two equal quotes keep their own places), the models' reading and each person's mentions.</returns>
+    // EventsAt holds each event's own quote place, so two equal quotes keep their own places.
     internal static (List<NewsPerson> People, List<NewsEvent> Events, IReadOnlyList<int> EventsAt, NewsModelReadout? Model,
         IReadOnlyList<IReadOnlyList<(int At, int Length)>> Mentions) Read(string text, IReadOnlyList<string> profileNames,
         INewsModel? model, IReadOnlyList<DefendantRow>? tableRows = null, PartialDate? publishedOn = null, DateOnly? asOf = null)
     {
-        // The text and the names in their reading fold, so a direct caller reads as the Case does.
         text = TextFolding.ForReading(text);
         var names = profileNames.Take(100).Where(n => n.Length > 1).Select(TextFolding.ForReading).ToList();
-        var surnames = names.Where(n => CjkText.IsCjk(n[0])).Select(Surname).ToHashSet(StringComparer.Ordinal);
+        var surnames = names.Where(n => CjkText.IsCjk(n[0])).Select(NativeNameForms.Surname).ToHashSet(StringComparer.Ordinal);
         var mentions = Mentions(text, names, surnames);
-        // Quoted speech is a claim: no event is read inside it (as for the legal stage), but names are.
+        // Quoted speech is a claim: no event is read inside it, but names are.
         var blanked = StagePatterns.Quoted().Replace(text, m => TextSpacing.Blank(m.Length));
         var grouped = People(text, mentions);
         var people = grouped.Select(g => g.Person).ToList();

@@ -9,23 +9,17 @@ using Aml.Infra.Html;
 
 namespace Aml.Infra.Web;
 
-/// <summary>The readable text of a web page: its title, the main text, one paragraph per line, and the publication date it states (<see cref="PublishedDates"/>).</summary>
 public sealed record PageText(string? Title, string Text, PartialDate? PublishedOn = null, PublicationSource PublishedOnSource = PublicationSource.Missing,
     IReadOnlyList<DefendantRow>? TableRows = null);
 
-/// <summary>
-/// Keeps a web page's main text and drops its menus, headers, footers, share buttons and link lists (external-sources.md#main-text-of-a-web-page).
-/// After Readability (Mozilla) and boilerpipe (Kohlschütter et al. 2010): elements that never hold content are removed,
-/// paragraphs score their parent and grandparent by length and punctuation, the best container less its link share is
-/// the main text, and link lists inside it are dropped. Every element's text and link counts are summed once, bottom up,
-/// so the work is linear in the page; nothing recurses, so nesting depth cannot overflow.
-/// </summary>
+/// <summary>After Readability and boilerpipe (external-sources.md#main-text-of-a-web-page). Counts are summed once, bottom
+/// up, so the work is linear in the page; nothing recurses, so nesting depth cannot overflow.</summary>
 public static partial class MainText
 {
     private const int MinParagraph = 20;
     private const double MostOfPage = 0.5;
 
-    /// <summary>A page as fetched: its meta charset is followed (UTF-8, Big5 …).</summary>
+    /// <summary>Its meta charset is followed.</summary>
     public static PageText FromHtml(byte[] html)
     {
         using var stream = new MemoryStream(html, writable: false);
@@ -36,7 +30,6 @@ public static partial class MainText
 
     private sealed record Counts(int Visible, int Links, int Commas)
     {
-        // An element's counts: its own text's and its child elements' counted before it; all of its text is link text in a link.
         public static Counts Of(IElement e, Dictionary<IElement, Counts> counts)
         {
             int visible = 0, links = 0, commas = 0;
@@ -51,8 +44,7 @@ public static partial class MainText
     {
         if (doc.Body is not { } body) return new PageText(Clean(doc.Title), "");
         HtmlExport.CheckDepth(body);
-        // Dates the template states are read before boilerplate is removed; the publication date's first, the update date's
-        // stand in only when the page states no publication date (PublishedDates.Agreed).
+        // Dates the template states are read before boilerplate is removed.
         var (metadata, labelled) = (PublishedDates.Metadata(doc), PublishedDates.Labelled(doc));
         var (updatedMeta, updatedLabel) = (PublishedDates.Updated(doc), PublishedDates.Labelled(doc, update: true));
         var pageH1 = body.QuerySelectorAll("h1").FirstOrDefault(h => h.Closest("header,nav") is null);
@@ -83,8 +75,7 @@ public static partial class MainText
     // Either reader gave up (null): MISSING for both.
     private static List<PartialDate>? Both(List<PartialDate>? a, List<PartialDate>? b) => a is null || b is null ? null : [.. a, .. b];
 
-    // Visible characters, characters inside links and commas of every element, children before parents: document order
-    // reversed visits every descendant before its ancestor.
+    // Document order reversed visits every descendant before its ancestor.
     private static Dictionary<IElement, Counts> Count(IElement root)
     {
         var counts = new Dictionary<IElement, Counts>();
@@ -92,8 +83,7 @@ public static partial class MainText
         return counts;
     }
 
-    // Readability's scoring: a paragraph gives 1 + its commas + its length in hundreds (at most 3) to its parent, half to its
-    // grandparent; the best container keeps its score less its share of link text.
+    // Readability's scoring.
     private static IElement? Best(IElement body, Dictionary<IElement, Counts> counts)
     {
         var scores = new Dictionary<IElement, double>();
@@ -107,7 +97,7 @@ public static partial class MainText
         return scores.Count == 0 ? null : scores.MaxBy(s => s.Value * (1 - LinkDensity(counts[s.Key]))).Key;
     }
 
-    // A paragraph's score to its parent, and half of it to its grandparent, not above the body: <html> has no counts.
+    // Not above the body: <html> has no counts.
     private static void GiveScore(IElement parent, int score, Dictionary<IElement, double> scores, Dictionary<IElement, Counts> counts)
     {
         scores[parent] = scores.GetValueOrDefault(parent) + score;
@@ -140,7 +130,7 @@ public static partial class MainText
         return n;
     }
 
-    // A class or id token naming boilerplate (nav, menu, footer, share …): whole tokens, so "shareholder" is not "share".
+    // Whole tokens, so "shareholder" is not "share".
     internal static bool NamedBoilerplate(IElement e)
     {
         foreach (var token in Tokens().Split($"{e.ClassName} {e.Id}"))
@@ -148,16 +138,10 @@ public static partial class MainText
         return false;
     }
 
-    // Text with a line break around every block element and at every <br>, a space between table cells; a line break in
-    // the source is a space, except in <pre>. Walked with a stack, not recursion.
     private static string Lines(IElement root, Dictionary<IHtmlTableRowElement, (int At, int Length)>? rowRanges = null) =>
         new TextLines(rowRanges).Read(root);
 
-    /// <summary>
-    /// The text of an element as it is written, a line at a time: a line ends at every block element's start and end and at
-    /// every &lt;br&gt;, and is kept cleaned when it holds anything. With row ranges, each table row's place in the text is
-    /// recorded: where its first line starts, and its length up to its last line's end.
-    /// </summary>
+    // Walked with a stack, not recursion.
     private sealed class TextLines(Dictionary<IHtmlTableRowElement, (int At, int Length)>? rowRanges)
     {
         private readonly StringBuilder _text = new();
@@ -202,11 +186,9 @@ public static partial class MainText
             }
         }
 
-        // A block's start ends the line; its end is visited after its children.
         private void OpenBlock(IElement e)
         {
             EndLine();
-            // Record the position in the cleaned text while visiting the actual row.
             if (rowRanges is not null && e is IHtmlTableRowElement row) rowRanges.Add(row, (_text.Length, 0));
             _stack.Push((e, true));
         }
@@ -237,7 +219,6 @@ public static partial class MainText
     private static readonly string[] NeverContent =
         ["script", "style", "noscript", "iframe", "svg", "button", "input", "select", "textarea", "nav", "header", "footer", "aside", "template", "object", "embed", "map", "dialog"];
 
-    // Elements that start a new line; anything else (a, span, del, ruby …) runs on in its line.
     private static readonly HashSet<string> Blocks = new(
         ["address", "article", "aside", "blockquote", "body", "caption", "center", "dd", "details", "dialog", "dir", "div", "dl", "dt", "fieldset",
          "figcaption", "figure", "footer", "form", "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr", "li", "main", "menu", "nav", "ol", "p", "pre",

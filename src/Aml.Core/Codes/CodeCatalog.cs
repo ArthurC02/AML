@@ -9,13 +9,10 @@ namespace Aml.Core.Codes;
 
 public sealed record CodeEntry(string Code, string Kind, string Name, string Description, string Rule, string Doc);
 
-/// <summary>
-/// Every code the system emits, the single source of their meaning (GET /api/codes). A value with detail attached is looked up
-/// by its key (<see cref="Key"/>); values joined with "；" are looked up one by one.
-/// </summary>
+/// <summary>The single source of every emitted code's meaning (GET /api/codes); values joined with "；" are looked up one by one.</summary>
 public static class CodeCatalog
 {
-    public const string Version = "codes-50";
+    public const string Version = "codes-51";
 
     private const string Sources = "docs/feature/external-sources.md";
     private const string Identity = "docs/feature/identity-adjudication.md";
@@ -70,9 +67,9 @@ public static class CodeCatalog
         ("IDENTITY_REASON", "DEATH_BEFORE_ACCOUNT_OPENING", "死亡日期早於開戶日期", "受檢對象是客戶且有開戶日期，名單是自然人記錄，名單死亡日期可代表的每一天都早於開戶日期可代表的每一天（缺月或日的部分不排序），沒有高強度佐證，也沒有第一階段規則（已驗證或待驗證）成立：已故者不可能開戶，可能是另一人。排除第三階段第 3、4 列，不是硬衝突，不自動判定 NO_MATCH（使用者 2026-11-27 決定：在實際案件量測前只作提示）。同類證件相符時不論佐證強度仍會讀取，作為阻止證件直接相符的反面證據。", "IdentityDecisionPolicy.Decide", Identity + "#death-before-account-opening"),
         ("IDENTITY_REASON", "NATIVE_NAME_CONFLICT", "中文姓名不同", "羅馬拼音姓名相符，但雙方完整的中文姓名（可能同字的繁簡與異體字、順序、空白與間隔號放寬後）都不同：同音不同字可能是另一人。記在姓名證據上；排除第三階段第 3、4 列，不是硬衝突，不自動判定 NO_MATCH。", "EvidenceBuilder.Build", Identity + "#native-script-name-conflict"),
         ("IDENTITY_REASON", "NEWS_GENDER_DIFFERENCE", "新聞所載性別不符", "新聞在名單人物姓名旁所載的性別與受檢對象不同；排除第三階段第 3、4 列。名單本身的性別相符時只顯示。", "NewsStatedCheck.CheckGender", Identity + "#birth-date-and-gender-stated-in-a-source"),
-        ("IDENTITY_REASON", ReasonCodes.FsWeightNoMatch, "比對權重判定不是同一人", "自然人受檢對象對人物記錄，沒有第一階段規則或直接相符成立時（第三階段）：參數集設有下限門檻（必須低於 0），比對權重（Fellegi-Sunter，各證據群組一項 log2(m/u) 的總和，不是機率）不高於門檻，至少參數集所定個數（不少於兩個）的證據群組各自的權重不高於參數集的不利門檻（必須低於 0），沒有達參數集所定強度（預設 MEDIUM，至多 HIGH）以上的佐證，沒有來源品質疑慮（含可疑的身分證字號），名單出生日期也不是紀年換算樣態或分散，且姓名以外的不利證據不全依據同一份文件（見 FS_WEIGHT_NEGATIVES_ONE_DOCUMENT）；排除身分（NO_MATCH，使用者 2026-12-03）。門檻、個數與強度取自生效中的參數集（Identity:FellegiSunterParameters，預設為內建的 fs-synthetic-2-t1：由合成案件訓練的 fs-synthetic-2 加上依既有資料統計訂定的上限門檻 23.61，使用者 2026-12-06，沒有下限門檻），版本記在沿革；各參數的允許範圍見規格的參數表。預設參數集沒有下限門檻（文件編號不代表獨立來源：同一則同名者報導的節錄或更新版可把所載事實分在不同文件），只有另行提供設有下限門檻的參數集時才會出現此碼。", "IdentityDecisionPolicy.Decide", Identity + "#calibration-weight"),
+        ("IDENTITY_REASON", ReasonCodes.FsWeightNoMatch, "比對權重判定不是同一人", "自然人受檢對象對人物記錄，沒有第一階段規則或直接相符成立時（第三階段）：參數集設有下限門檻（必須低於 0），比對權重（Fellegi-Sunter，各證據群組一項權重的總和（每項為 log2(m/u)，表示相符的層級最低為 0），不是機率）不高於門檻，至少參數集所定個數（不少於兩個）的證據群組各自的權重不高於參數集的不利門檻（必須低於 0），沒有達參數集所定強度（預設 MEDIUM，至多 HIGH）以上的佐證，沒有來源品質疑慮（含可疑的身分證字號），名單出生日期也不是紀年換算樣態或分散，且姓名以外的不利證據不全依據同一份文件（見 FS_WEIGHT_NEGATIVES_ONE_DOCUMENT）；排除身分（NO_MATCH，使用者 2026-12-03）。門檻、個數與強度取自生效中的參數集（Identity:FellegiSunterParameters，預設為內建的 fs-synthetic-2-t1：由合成案件訓練的 fs-synthetic-2 加上依既有資料統計訂定的上限門檻 23.61，使用者 2026-12-06，沒有下限門檻），版本記在沿革；各參數的允許範圍見規格的參數表。預設參數集沒有下限門檻（文件編號不代表獨立來源：同一則同名者報導的節錄或更新版可把所載事實分在不同文件），只有另行提供設有下限門檻的參數集時才會出現此碼。", "IdentityDecisionPolicy.Decide", Identity + "#calibration-weight"),
         ("IDENTITY_REASON", ReasonCodes.FsWeightNegativesOneDocument, "不利證據只依據同一份文件，比對權重不判定", "比對權重已達下限門檻並通過其他防護條件，但姓名以外的不利證據都讀自文字（新聞或收到網頁所載的性別、年齡、出生日期，或依名單附註、附加新聞的年齡提示），且有同一份文件是每一項的依據（或其中一項未記錄依據的文件）：一則誤歸的同名者報導只是一項證據，不論記載幾項事實。比對權重不據以判定不是同一人，身分判斷照第三階段列號（要求者訂定的防護；預設參數集沒有下限門檻，只有另行提供設有下限門檻的參數集時才會出現此碼）。另有名單結構欄位（姓名以外）的不利證據，或各項不利證據沒有共同的依據文件時，不適用。", "IdentityDecisionPolicy.Decide", Identity + "#calibration-weight"),
-        ("IDENTITY_REASON", ReasonCodes.FsWeightMatch, "比對權重判定是同一人", "自然人受檢對象對人物記錄，沒有第一階段規則或直接相符成立時（第三階段）：參數集設有上限門檻（必須高於 0），比對權重（各證據群組一項 log2(m/u) 的總和，不是機率；姓名相同時 u 預設取自客戶國籍的姓名統計，沒有統計時取參數集）不低於門檻，至少一項佐證在參數集列為具區辨力的證據群組（預設為前提條件與新聞所載值以外的所有群組；姓名、性別、國籍與新聞所載值永遠不在其中）且達參數集所定強度（預設 HIGH，只能是 HIGH 或 UNIQUE：完整出生日期、證件或其他高強度佐證），且沒有任何反面證據：沒有衝突、沒有阻止證件直接相符的反面證據、沒有中文姓名不同、沒有權重不高於參數集不利門檻（必須低於 0）的項目、沒有來源品質疑慮或可疑的身分證字號，名單出生日期也不是紀年換算樣態或分散，且姓名與出生日期直接相符規則適用時沒有拒絕此組（常見姓名或其他條件未成立時不判定，使用者 2026-12-06）；判定是同一人（MATCH，使用者 2026-12-03），不經第三階段列號。門檻、群組與強度取自生效中的參數集（Identity:FellegiSunterParameters，預設為內建的 fs-synthetic-2-t1：由合成案件訓練的 fs-synthetic-2 加上依既有資料統計訂定的上限門檻 23.61，使用者 2026-12-06，沒有下限門檻），版本記在沿革；各參數的允許範圍見規格的參數表。", "IdentityDecisionPolicy.Decide", Identity + "#calibration-weight"),
+        ("IDENTITY_REASON", ReasonCodes.FsWeightMatch, "比對權重判定是同一人", "自然人受檢對象對人物記錄，沒有第一階段規則或直接相符成立時（第三階段）：參數集設有上限門檻（必須高於 0），比對權重（各證據群組一項權重的總和（每項為 log2(m/u)，表示相符的層級最低為 0），不是機率；姓名相同時 u 預設取自客戶國籍的姓名統計，沒有統計時取參數集）不低於門檻，至少一項佐證在參數集列為具區辨力的證據群組（預設為前提條件與新聞所載值以外的所有群組；姓名、性別、國籍與新聞所載值永遠不在其中）且達參數集所定強度（預設 HIGH，只能是 HIGH 或 UNIQUE：完整出生日期、證件或其他高強度佐證），且沒有任何反面證據：沒有衝突、沒有阻止證件直接相符的反面證據、沒有中文姓名不同、沒有權重不高於參數集不利門檻（必須低於 0）的項目、沒有來源品質疑慮或可疑的身分證字號，名單出生日期也不是紀年換算樣態或分散，且姓名與出生日期直接相符規則適用時沒有拒絕此組（常見姓名或其他條件未成立時不判定，使用者 2026-12-06）；判定是同一人（MATCH，使用者 2026-12-03），不經第三階段列號。門檻、群組與強度取自生效中的參數集（Identity:FellegiSunterParameters，預設為內建的 fs-synthetic-2-t1：由合成案件訓練的 fs-synthetic-2 加上依既有資料統計訂定的上限門檻 23.61，使用者 2026-12-06，沒有下限門檻），版本記在沿革；各參數的允許範圍見規格的參數表。", "IdentityDecisionPolicy.Decide", Identity + "#calibration-weight"),
         ("IDENTITY_REASON", ReasonCodes.DirectEntityIdentifierMatch, "實體識別碼直接相符", "受檢對象是法人或其他非自然人，雙方的登記號碼或船舶 IMO 號碼完全相同；MATCH，決定的識別碼寫在結論句。登記號碼：名單是組織記錄（記錄類型 Entity、Organization 等；船舶、航空器等其他非自然人記錄不適用），類型與登記國皆相同（2026-12-08 使用者裁示：「法人統一編號完全相同就是MATCH」）。船舶 IMO 號碼：不看船旗國（2026-12-08 使用者裁示：「可以，他就是id」），識別碼證據的細節為 SAME_IMO_NUMBER；雙方都須是船舶（簡報方依第二模型家族審查所設）：名單記錄類型為 Vessel、Ship 或船舶，受檢對象的客戶類型也是其中之一（公司、航空器等記錄載有其營運船舶的 IMO 號碼時不適用）；銀行的客戶匯出目前只寫個人或法人，未標示船舶，因此在此之前沒有 IMO 號碼會自動判定。任一方另載同一登記處的其他登記號碼時不適用（2026-12-08 使用者裁示：「保守」）。以下限制為簡報方（briefing session）的解讀：「完全相同」指比對鍵相同（全形數字、IMO 字首與號碼內的分隔符號已統一；佔位值、遮罩、全為同一數字、連號或不含數字的值不比對）；登記號碼須符合該登記國的格式（台灣：8 位數字並通過統一編號檢查碼；未列格式的國家不適用）；IMO 號碼須為 7 位數字並通過 IMO 檢查碼；任一方另載其他 IMO 號碼，或雙方另一種識別碼可比對而不同（IMO 號碼相同而同一登記處的登記號碼不同，或反之）時不適用。受檢對象的稅號在其國籍未列台灣時不視為台灣統一編號。不設名稱條件：名稱不完全相同時仍為 MATCH，識別碼證據的附註寫出名稱差異。不適用時為 ENTITY_IDENTIFIER_AGREEMENT，第三階段第 2 列，PROBABLE_MATCH。", "IdentityDecisionPolicy.EntityDecision", Identity + "#direct-entity-identifier-match"),
         ("IDENTITY_REASON", "ENTITY_IDENTIFIER_AGREEMENT", "實體識別碼相符", "非自然人記錄：雙方登記號碼或 IMO 號碼相同。DIRECT_ENTITY_IDENTIFIER_MATCH 成立時接在其後（MATCH）；否則單獨出現（號碼不符合登記國格式或 IMO 檢查碼、登記號碼相同而名單不是組織記錄、任一方另載同類（同一登記處）的其他號碼，或雙方另一種識別碼不同，後兩者寫在識別碼證據的附註），第三階段第 2 列，PROBABLE_MATCH（對外 REVIEW）。", "IdentityDecisionPolicy.EntityDecision", Identity + "#reason-code-registry"),
         ("IDENTITY_REASON", "ENTITY_IDENTIFIER_CONFLICT", "實體識別碼不符", "非自然人記錄：同一種識別碼號碼不同。", "IdentityDecisionPolicy.EntityDecision", Identity + "#reason-code-registry"),
@@ -193,19 +190,19 @@ public static class CodeCatalog
         ("DATA_QUALITY", "HISTORICAL_ADMIN_DIVISION", "舊行政區劃", "地址使用已改制的行政區名稱。", "TxtCaseReader", Extraction + "#taiwan-address-normalization"),
         ("DATA_QUALITY", "POSTAL_CODE_ONLY", "僅有郵遞區號", "地址欄只有郵遞區號。", "TxtCaseReader", Extraction + "#taiwan-address-normalization"),
         ("DATA_QUALITY", "DUPLICATED_ADDRESS_LINE", "地址重複", "同一地址行重複出現。", "TxtCaseReader", Extraction + "#quality-findings"),
-        ("DATA_QUALITY", "UNSUPPORTED_ATTACHMENT", "不支援的附件", "附件格式不支援，未讀取。", "TxtCaseReader", Extraction + "#quality-findings"),
+        ("DATA_QUALITY", "UNSUPPORTED_ATTACHMENT", "不支援的附件", "附件格式不支援，未讀取。", "CaseExport", Extraction + "#quality-findings"),
         ("DATA_QUALITY", "LEGACY_RECORD_BOUNDARY_UNCLEAR", "舊處理紀錄邊界不清", "舊系統處理紀錄的分段無法確定。", "TxtCaseReader", Extraction + "#legacy-review-records"),
-        ("DATA_QUALITY", "UNPARSEABLE", "無法解析", "表格列或標題無法讀取（冒號後為位置）；UNPARSEABLE:ProfileNotes 為名單附註未讀（超過 32,767 字），附註內容不明，擋下自動 MATCH。", "TxtCaseReader / IdentityDecisionPolicy", Extraction + "#quality-findings"),
+        ("DATA_QUALITY", "UNPARSEABLE", "無法解析", "表格列或標題無法讀取（冒號後為位置）；UNPARSEABLE:ProfileNotes 為名單附註未讀（超過 32,767 字），附註內容不明，擋下自動 MATCH。", "TxtCaseReader / ProfileExportReader / IdentityDecisionPolicy", Extraction + "#quality-findings"),
         ("DATA_QUALITY", "FIELD_CONFLICT", "欄位矛盾", "國家欄位與地址內容矛盾，或名單的死亡日期早於其出生日期。", "TxtCaseReader / IdentityDecisionPolicy", Extraction + "#quality-findings"),
-        ("DATA_QUALITY", "AMBIGUOUS", "值不明確", "國家值無法唯一對應到國家、名單的已故?旗標無法讀取、名單的死亡日期有不同的值，或關聯人檔案中無法確定哪一段是受檢對象（AMBIGUOUS:參考號碼，不讀任何欄位），不參與比對（冒號後為欄位）。", "TxtCaseReader", Extraction + "#country-roles"),
+        ("DATA_QUALITY", "AMBIGUOUS", "值不明確", "國家值無法唯一對應到國家、名單的已故?旗標無法讀取、名單的死亡日期有不同的值，或關聯人檔案中無法確定哪一段是受檢對象（AMBIGUOUS:參考號碼，不讀任何欄位），不參與比對（冒號後為欄位）。", "TxtCaseReader / ProfileExportReader", Extraction + "#country-roles"),
         ("DATA_QUALITY", "RELATED_PARTY_NOT_FOUND", "關聯人記錄不在檔案中", "關聯人檔案中沒有參考號碼與案件資訊的關聯方參考號碼相同的記錄（含檔案或案件資訊未載參考號碼），不讀任何欄位，以免把他人的資料當成受檢對象。", "TxtCaseReader", Extraction + "#file-layouts"),
         ("DATA_QUALITY", "DATE_AFTER_ANALYSIS_DATE", "日期晚於分析日", "日期晚於分析日，不是真實日期，視為缺漏、不參與比對（冒號後為欄位）。", "IdentityDecisionPolicy.Decide", Extraction + "#date-precision"),
-        ("DATA_QUALITY", "FIELD_TRUNCATED", "欄位超過長度上限", "文字欄位超過長度上限（名單附註 32,767 字，即工作表一格的上限），只保留前段（冒號後為欄位）；完整原文仍在案件輸入檔中。名單附註被截斷時，未讀的後段可能記載出生日期，擋下自動 MATCH。", "TxtCaseReader", Extraction + "#profile-notes"),
-        ("DATA_QUALITY", "ENCODING_FALLBACK", "編碼改用 CP950", "檔案不是 UTF-8，改以 CP950（Big5）讀取（冒號後為檔名）。", "TxtCaseReader.Decode", Extraction + "#encoding"),
-        ("DATA_QUALITY", "FIELD_ABSENT", "欄位不存在", "身分比對用的欄位不在檔案中（冒號後為欄位）。", "TxtCaseReader", Extraction + "#missing-values"),
-        ("DATA_QUALITY", "FIELD_BLANK", "欄位空白", "身分比對用的欄位空白（冒號後為欄位）。", "TxtCaseReader", Extraction + "#missing-values"),
-        ("DATA_QUALITY", "PLACEHOLDER_DASH", "欄位為破折號", "身分比對用的欄位只有破折號（冒號後為欄位）。", "TxtCaseReader", Extraction + "#missing-values"),
-        ("DATA_QUALITY", "PLACEHOLDER_TEXT", "欄位為佔位文字", "身分比對用的欄位只有「無」等佔位文字（冒號後為欄位）。", "TxtCaseReader", Extraction + "#missing-values"),
+        ("DATA_QUALITY", "FIELD_TRUNCATED", "欄位超過長度上限", "文字欄位超過長度上限（名單附註 32,767 字，即工作表一格的上限），只保留前段（冒號後為欄位）；完整原文仍在案件輸入檔中。名單附註被截斷時，未讀的後段可能記載出生日期，擋下自動 MATCH。", "ProfileExportReader", Extraction + "#profile-notes"),
+        ("DATA_QUALITY", "ENCODING_FALLBACK", "編碼改用 CP950", "檔案不是 UTF-8，改以 CP950（Big5）讀取（冒號後為檔名）。", "CaseExport", Extraction + "#encoding"),
+        ("DATA_QUALITY", "FIELD_ABSENT", "欄位不存在", "身分比對用的欄位不在檔案中（冒號後為欄位）。", "ProfileExportReader / TxtCaseReader", Extraction + "#missing-values"),
+        ("DATA_QUALITY", "FIELD_BLANK", "欄位空白", "身分比對用的欄位空白（冒號後為欄位）。", "ProfileExportReader / TxtCaseReader", Extraction + "#missing-values"),
+        ("DATA_QUALITY", "PLACEHOLDER_DASH", "欄位為破折號", "身分比對用的欄位只有破折號（冒號後為欄位）。", "ProfileExportReader / TxtCaseReader", Extraction + "#missing-values"),
+        ("DATA_QUALITY", "PLACEHOLDER_TEXT", "欄位為佔位文字", "身分比對用的欄位只有「無」等佔位文字（冒號後為欄位）。", "ProfileExportReader / TxtCaseReader", Extraction + "#missing-values"),
         ("DATA_QUALITY", "MALFORMED", "格式錯誤", "值的格式不正確，視為不明確。", "TxtCaseReader", Extraction + "#quality-findings"),
 
         ("SOURCE_USE", "PROFILE_RECORD", "名單記錄來源", "名單本身引用的來源。", "ExplanationBuilder", Api + "#explanation-contents"),
@@ -239,7 +236,7 @@ public static class CodeCatalog
         ("PROBLEM", "INTERNAL_ERROR", "系統錯誤", "未預期的錯誤；不需修改請求，稍後重試或通報。", "Api", Api + "#errors"),
         ("PROBLEM", "PAGE_NOT_READY", "網頁尚未讀取", "pageIds 指名的網頁仍為 PENDING（409）；等 GET /api/pages/{pageId} 為 READ 後重送。", "PagePinning.PinAsync", Sources + "#received-url-source-2"),
         ("PROBLEM", "PLATFORM_UNAVAILABLE", "公開資料平台無法使用", "設定 Platform:Url 時，讀取附加新聞法律階段與摘要（digest）並保存收到網頁的公開資料平台連不上、逾時（Platform:TimeoutSeconds）、回應 5xx、408、429，或回應 200 卻不是 JSON（503）；平台上新聞模型失敗（平台回應 500）亦以此碼到達。未分析，不寫入 revision。POST /api/pages、GET /api/pages/{pageId}，以及以 pageIds 指名網頁的 Case 或批次送出（整批拒絕）亦以此回應。不需修改請求，稍後重送。批次工作以此為 errorCode，依重試預算重試，預算用盡後進入 DEAD_LETTER；但 Platform:TimeoutSeconds 為預設值（等於 Batch:Timeout）時，平台無回應的批次嘗試由工作自身期限先結束，記為 TIMEOUT，逾時的 PLATFORM_UNAVAILABLE 只見於同步的 POST /api/cases，或 Platform:TimeoutSeconds 短於工作剩餘時間時。", "PlatformNewsStageReadings", Api + "#errors"),
-        ("PROBLEM", "LIST_CHANGING", "名單匯入中", "名單資料庫正在匯入，名單搜尋每次讀取都遇到變動（503，附 Retry-After）；不需修改請求，稍後重送。", "ListService.SearchFilesAsync", Identity + "#the-list-search-of-a-case"),
+        ("PROBLEM", "LIST_CHANGING", "名單匯入中", "名單資料庫正在匯入，名單搜尋每次讀取都遇到變動（503，附 Retry-After）；不需修改請求，稍後重送。", "ListService.SearchAsync", Identity + "#the-list-search-of-a-case"),
         ("PROBLEM", "PAGE_UNUSABLE", "網頁無法使用", "pageIds 指名的網頁不存在，或為 REFUSED、FAILED（400）；errors[] 列出每個網頁與其問題。", "PagePinning.PinAsync", Sources + "#received-url-source-2"),
         ("PROBLEM", "SEARCH_NOT_CONFIGURED", "未設定網路搜尋", "此主機沒有設定網路搜尋服務（501）：銀行主機未設定 Search:Provider 也未設定 Platform:Url 時，未排入工作；公開資料平台未設定 Search:Provider 時，searchWeb 以此回應，銀行主機視為平台無法使用（PLATFORM_UNAVAILABLE，依重試預算重試）。", "SearchesEndpoints", Sources + "#grounding-search-source-3"),
         ("PROBLEM", "SEARCH_UNAVAILABLE", "網路搜尋服務暫時無法使用", "公開資料平台的 searchWeb：其搜尋服務連不上、逾時（Search:TimeoutSeconds）、回應 408、429、5xx、無法歸類的 400，或回應無法讀取（503）；銀行主機視為平台無法使用（PLATFORM_UNAVAILABLE，依重試預算重試）。", "SearchesEndpoints", Sources + "#grounding-search-source-3"),

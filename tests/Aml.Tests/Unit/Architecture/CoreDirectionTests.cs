@@ -35,7 +35,7 @@ public class CoreDirectionTests
     // The namespaces of Aml.Core in their order: each may use only those before it (poc-delivery-plan.md#namespace-order).
     private static readonly string[] Order =
     [
-        "Shared", "Normalization", "Subjects", "Retrieval", "Screening.Stage", "PublicText", "NameStatistics", "Pages", "Screening",
+        "Shared", "Normalization", "Subjects", "Retrieval", "NameStatistics", "Screening.Stage", "PublicText", "Pages", "Screening",
         "Identity", "Assessment", "Scoring", "Codes", "Cases", "Explanation", "CaseState",
     ];
 

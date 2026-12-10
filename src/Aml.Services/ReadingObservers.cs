@@ -1,0 +1,12 @@
+using Aml.Core.Screening.Stage;
+
+namespace Aml.Services;
+
+/// <summary>Must return what <paramref name="call"/> returns or rethrow what it throws.</summary>
+public delegate Task<StageAnswer?> StageCallObserver(string reader, Func<Task<StageAnswer?>> call, CancellationToken ct);
+
+/// <summary>The wrapper must return what the reader returns or rethrow what it throws.</summary>
+public delegate IStageReader StageReaderObserver(IStageReader reader);
+
+/// <summary>Never the text or a party's name.</summary>
+public delegate void PageJudgmentObserver(string pageId, int piecesAsked, Aml.Core.Pages.PageJudgment judgment, TimeSpan elapsed);

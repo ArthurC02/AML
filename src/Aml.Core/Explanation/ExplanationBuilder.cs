@@ -1,7 +1,6 @@
 using Aml.Core.Assessment;
 using Aml.Core.Cases;
 using Aml.Core.Identity;
-using Aml.Core.NameStatistics;
 using Aml.Core.PublicText;
 using Aml.Core.Retrieval;
 using Aml.Core.Scoring;
@@ -11,12 +10,11 @@ using Aml.Core.Subjects;
 
 namespace Aml.Core.Explanation;
 
-/// <summary>Builds the reviewer and audit view (pipeline-api-and-batch.md, explanation contents).</summary>
+/// <summary>The audit view (pipeline-api-and-batch.md, explanation contents).</summary>
 public static partial class ExplanationBuilder
 {
-    /// <param name="asOf">The analysis date: with it the age row also says the age on that day; without it only the birth date.</param>
-    /// <param name="nameFrequency">As the analysis ran with (the contrast re-asks the direct name and birth match); the defaults when null.</param>
-    /// <param name="matchWeight">As the analysis ran with (the contrast and the weight's threshold); the default set when null.</param>
+    /// <param name="asOf">Without it the age row says only the birth date.</param>
+    /// <param name="nameFrequency">As the analysis ran with: the contrast re-asks the direct name and birth match.</param>
     public static CaseExplanation Build(CaseInput input, CaseAnalysis analysis, IReadOnlyList<PairChange>? changes = null,
         IReadOnlyList<IReadOnlyList<NewsDigest>>? digests = null, DateOnly? asOf = null, NameFrequencyPolicy? nameFrequency = null, FellegiSunterParameters? matchWeight = null)
     {
@@ -115,8 +113,7 @@ public static partial class ExplanationBuilder
         (s.Relatives ?? []).Select(r => new RelatedParty("SUBJECT", r.Name, r.Relation, r.IsEntity))
             .Concat(p.Relationships.Select(r => new RelatedParty("PROFILE", r.Name, r.Relation, r.IsEntity, r.ProfileId))).ToList();
 
-    // The Profile's own sources, each news item in order (NewsItem.SourceId: the first without a document ID is <key>#news,
-    // the n-th <key>#news-n; text-read evidence names the same ids), then the Profile's notes, which are part of the record itself.
+    // Text-read evidence names the same news source ids; the notes are part of the record itself.
     private static List<ExplanationSource> Sources(SourceProfile p, IReadOnlyList<NewsItem> news, IReadOnlyList<SourceCondition> conditions)
     {
         var sources = p.Sources.Select((x, i) => new ExplanationSource($"S{i + 1}", x.Id, x.Name, x.Url, x.PublishedOn, x.RetrievedOn, SourceUse.ProfileRecord, true)).ToList();

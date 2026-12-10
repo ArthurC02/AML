@@ -74,7 +74,7 @@ public class RetrievalAndScoringTests
     [Fact]
     public void Fellegi_sunter_weights_follow_the_trained_default_set_and_weigh_prerequisites()
     {
-        var gc11 = CaseAnalyzer.Analyze(TxtCaseReader.Read(GoldenCases.GoldenCaseTests.Folder("GC-11")), TestDates.AsOf).Hits[0].Identity;
+        var gc11 = CaseAnalyzer.Analyze(TxtCaseReader.Read(Unit.Cases.GoldenCaseTests.Folder("GC-11")), TestDates.AsOf).Hits[0].Identity;
         var weight = gc11.MatchWeight!;
         // name, gender and nationality EXACT, a year-precision DOB: nothing else weighs
         Assert.Equal(["NAME:EXACT", "GENDER:EXACT", "NATIONALITY:EXACT", "DATE_OF_BIRTH:YEAR"], weight.Terms.Select(t => t.Level));

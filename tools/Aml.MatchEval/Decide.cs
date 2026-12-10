@@ -74,7 +74,7 @@ internal static class Decide
         {
             var input = inputs[i];
             var sameKeys = cases[i].Candidates.Where(t => t.SamePerson).Select(t => t.ProfileKey).ToHashSet(StringComparer.Ordinal);
-            var original = ListSearch.Candidates(index, input.Subject);
+            var original = ListSearch.Candidates(index, input.Subject, IdentityDecisionPolicy.SearchDocuments(input.Subject));
             var originalKeys = original.Select(c => c.ProfileKey).ToHashSet(StringComparer.Ordinal);
             var evaluated = new Dictionary<string, Observation>(StringComparer.Ordinal);
             foreach (var n in tops)

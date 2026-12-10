@@ -92,7 +92,7 @@ public sealed record CaseExplanation(
     [property: Description("與前一個生效 revision 的差異；第一次分析為 null")] IReadOnlyList<PairChange>? ChangesFromPreviousRevision)
 {
     [property: Description("儲存格式版本")]
-    public int SchemaVersion { get; init; } = CaseJson.SchemaVersion;
+    public int SchemaVersion { get; init; } = AnalysisLineage.CurrentSchemaVersion;
 }
 
 public static class SourceUse

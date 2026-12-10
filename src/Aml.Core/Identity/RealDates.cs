@@ -4,15 +4,11 @@ using Aml.Core.Subjects;
 namespace Aml.Core.Identity;
 
 /// <summary>
-/// The dates identity compares, each through the one check (<see cref="PartialDate.IsRealDate"/>; a publication date
-/// <see cref="PartialDate.IsRealPublicationDate"/>): a date that is not a real date, or that is after the analysis date, is
-/// missing, with a finding (UNPARSEABLE:&lt;field&gt; or DATE_AFTER_ANALYSIS_DATE:&lt;field&gt;) on the side it belongs to. It
-/// then never agrees, conflicts, supports or blocks. A record read from an export has had the first check already;
-/// a record built directly has it here, and the analysis date bounds both.
+/// docs/domain/identity-rules.md#dates: a date that is not real, or after the analysis date, is missing with a finding and
+/// then never agrees, conflicts, supports or blocks. A record built directly (not read from an export) gets the first check here.
 /// </summary>
 internal static class RealDates
 {
-    /// <summary>The field names the birth dates' findings carry (DATE_AFTER_ANALYSIS_DATE:datesOfBirth …).</summary>
     internal const string CustomerBirthField = "dateOfBirth";
     internal const string ProfileBirthField = "datesOfBirth";
 

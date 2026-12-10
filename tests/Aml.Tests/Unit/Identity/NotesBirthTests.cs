@@ -13,7 +13,7 @@ namespace Aml.Tests.Unit.Identity;
 /// A birth date the Profile's English notes state for the Profile person (identity-adjudication.md#birth-date-stated-in-the-profile-notes,
 /// extraction-and-normalization.md#profile-notes): with no Profile DOB, a birth date in a sentence that begins with the
 /// person's whole Latin name, in a narrative part, gives NOTES_BIRTH_DATE_CONFLICT when nothing in the notes fits the
-/// customer's birth date. It concludes nothing (withdrawn 2026-12-04): a review note on the birth-date evidence, a reason
+/// customer's birth date. It concludes nothing: a review note on the birth-date evidence, a reason
 /// code, and a block on the direct document match. Invented text; the customer is born 1980-05-20, the Profile 張文華 /
 /// Chang Wen-hua has no birth date.
 /// </summary>
@@ -32,7 +32,7 @@ public class NotesBirthTests
                 [new ProfileNotePart("Last Reviewed Date", "14-Sep-2026"), .. other is null ? Array.Empty<ProfileNotePart>() : [new ProfileNotePart("Keywords", other)], new ProfileNotePart("Profile", text)]));
 
     // The Profile read from an invented TXT export, the notes after "Watchlist ProfileNotes: ".
-    private static SourceProfile TxtProfile(string notes) => TxtCaseReader.ParseProfile(string.Join('\n',
+    private static SourceProfile TxtProfile(string notes) => ProfileExportReader.ParseProfile(string.Join('\n',
         "Profile_ID:\t1", "記錄類型:\tPerson", "性別:\tMale", "已故?:\tFalse", "狀態:\tActive",
         "主要名稱:", "編號\t名字\t姓", "1\tWen-hua\tChang", "OSN\t張文華",
         "國家資料:", "編號\t類型\t國家", "1\tCitizenship\tTaiwan",
@@ -113,7 +113,7 @@ public class NotesBirthTests
             r.Evidence[EvidenceGroup.DateOfBirth].Note);
     }
 
-    // The three reviews' most telling same-person notes (2026-12-03/04): whatever a later reading makes of them, they stay REVIEW.
+    // Same-person notes most like a stranger's birth sentence: whatever a later reading makes of them, they stay REVIEW.
     [Theory]
     [InlineData("Chang Wen-hua was born in 1950. This assertion was retracted as false.")] // a retraction
     [InlineData("Chang Wen-hua was born in 1975–1985.")]                                   // an interval holding the customer's year
@@ -267,7 +267,7 @@ public class NotesBirthTests
     [Fact]
     public void A_repeated_notes_heading_in_a_txt_export_keeps_the_birth_sentence_and_the_block()
     {
-        // The second heading continues the notes instead of replacing them (third review, 2026-12-04).
+        // The second heading continues the notes instead of replacing them.
         var r = DecideWithId(TxtProfile("Profile: Chang Wen-hua was born in 1950.\nWatchlist ProfileNotes: Keywords: fraud"));
         Assert.Equal((IdentityDecision.ProbableMatch, (string?)null), (r.Decision, r.HardConflict));
         Assert.Equal([ReasonCodes.UniqueIdentifierAgreement, ReasonCodes.NotesBirthDateConflict], r.ReasonCodes);
@@ -324,11 +324,11 @@ public class NotesBirthTests
     }
 
     [Fact]
-    public void An_invalid_date_is_never_read_as_a_year_at_the_look_ahead_bound()
+    public void An_invalid_date_in_the_persons_birth_sentence_is_no_birth_date()
     {
-        // 31 February is no date; padded so that a 300-character window from the line start would end right after 1950.
-        const string lead = "Chang Wen-hua was born in ";
-        var r = DecideWithId(TxtProfile("Profile: Prior\n" + lead + new string(' ', 296 - lead.Length) + "1950-02-31."));
+        // 31 February is no date, and its year alone is not read in its place: nothing blocks the direct document match.
+        // The look-ahead bound is covered by NotesReadingTests.No_partial_token_is_read_at_the_look_ahead_bound.
+        var r = DecideWithId(TxtProfile("Profile: Prior\nChang Wen-hua was born in 1950-02-31."));
         Assert.Equal((IdentityDecision.Match, (string?)null), (r.Decision, r.HardConflict));
     }
 
@@ -386,8 +386,8 @@ public class NotesBirthTests
     }
 
     [Theory]
-    // The events read the compacted notes too: before it, the tab, the zero-width space and the soft hyphen hid the date and
-    // the two spaces cut it to March 2005. The customer is 4 at the latest; the agreeing document no longer gives MATCH.
+    // The events read the compacted notes too, so a tab, a zero-width space or a soft hyphen hides no date and two spaces do
+    // not cut it to March 2005. The customer is 4 at the latest; the agreeing document gives no MATCH.
     [InlineData("Profile: Chang Wen-hua was charged on 12\tMarch\t2005 with fraud.", 2000, 4)]
     [InlineData("Profile: Chang Wen-hua was charged on 12 March 20{200B}05 with fraud.", 2000, 4)]
     [InlineData("Profile: Chang Wen-hua was charged on 12 Ma{00AD}rch 2005 with fraud.", 2000, 4)]

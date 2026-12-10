@@ -8,10 +8,7 @@ namespace Aml.Core.Assessment;
 
 public enum Recommendation { OnList, NotOnList }
 
-/// <summary>
-/// Advisory Article 22 recommendation (watchlist-and-adverse-information.md#disposition-recommendation, docs/decisions.md#identity-and-identification). It never changes the identity
-/// decision or the source conditions.
-/// </summary>
+/// <summary>Advisory (docs/feature/watchlist-and-adverse-information.md#disposition-recommendation); it never changes a decision.</summary>
 public sealed record DispositionRecommendation(
     [property: Description("建議：ON_LIST 或 NOT_ON_LIST；無法判定時為 null")] Recommendation? Recommendation,
     [property: Description("第 22 條理由碼")] IReadOnlyList<string> ReasonCodes,

@@ -13,11 +13,7 @@ public enum Gender { Male, Female }
 
 public sealed record FieldValue(string? Value, ValueState State, string? Detail = null);
 
-/// <summary>
-/// A date known to the year, the month or the day. It cannot be built with a month or a day that does not exist
-/// (<see cref="ArgumentOutOfRangeException"/>); whether it is a real date (not a placeholder, not after the analysis
-/// date) is <see cref="IsRealDate"/>.
-/// </summary>
+/// <summary>A month or a day that does not exist throws; whether it is a real date is <see cref="IsRealDate"/>.</summary>
 [method: JsonConstructor]
 public readonly partial record struct PartialDate(int Year, int? Month = null, int? Day = null)
 {
@@ -27,8 +23,7 @@ public readonly partial record struct PartialDate(int Year, int? Month = null, i
     private const int SentinelYear = 9999;
     private const int LastMonth = 12;
 
-    // Placeholders systems write for an unknown date (the spreadsheet epochs 1899-12-30 and 1899-12-31, a default
-    // 1900-01-01), also when written coarser (1900, 1900-01, 1899-12, 1899). 1970-01-01 is a real date: people are born on it.
+    // The spreadsheet epochs and a default 1900-01-01, also written coarser. 1970-01-01 is a real date: people are born on it.
     private bool IsSentinel =>
         (Year == 1900 && Month is null or 1 && Day is null or 1)
         || (Year == 1899 && (Month is null || (Month == LastMonth && Day is null or 30 or 31)));
@@ -64,12 +59,7 @@ public readonly partial record struct PartialDate(int Year, int? Month = null, i
     [property: Description("精度：YEAR、MONTH 或 DAY")]
     public DatePrecision Precision => Day is not null ? DatePrecision.Day : Month is not null ? DatePrecision.Month : DatePrecision.Year;
 
-    /// <summary>
-    /// A real date: a year from 1800 to 9998, a month and a day that exist, not a placeholder (1900-01-01, 1900-01, 1900, 1899,
-    /// 1899-12-30, 1899-12-31, 1899-12; 0001-01-01 and 9999-12-31 by their years) and, given the analysis date, not after it (its
-    /// first possible day is not later than <paramref name="asOf"/>). The one check every comparison of a date uses; a date
-    /// that fails is missing. Without <paramref name="asOf"/> no future bound applies.
-    /// </summary>
+    /// <summary>The one check every comparison of a date uses; a date that fails is missing. No <paramref name="asOf"/>: no future bound.</summary>
     public bool IsRealDate(DateOnly? asOf = null) =>
         Year is >= EarliestYear and < SentinelYear
         && Month is null or (>= 1 and <= LastMonth)
@@ -77,32 +67,15 @@ public readonly partial record struct PartialDate(int Year, int? Month = null, i
         && !IsSentinel
         && (asOf is not { } today || EarliestDay <= today);
 
-    /// <summary>The earliest year a publication date (a received page's or a news file's) may have; an earlier one is taken as misread.</summary>
+    /// <summary>An earlier publication year is taken as misread.</summary>
     public const int EarliestPublication = 1990;
 
-    /// <summary>
-    /// A real publication date: <see cref="IsRealDate"/> and not before <see cref="EarliestPublication"/>,
-    /// the bound a received page's date has; an earlier one is taken as misread.
-    /// </summary>
     public bool IsRealPublicationDate(DateOnly? asOf = null) => Year >= EarliestPublication && IsRealDate(asOf);
 
-    /// <summary>
-    /// Reads one date: 1973, 1972/4, 1990-07, 1992/4/10, 1980.05.20, 19800520, 1980年5月20日, 民國62年6月12日 (spaces
-    /// allowed; 民國 needs 年, a month 月 and a day 日), 069/05/20 (a three-digit year with a leading zero, three parts with /,
-    /// is a ROC year), 12 March 1950, March 12, 1950, and full-width forms. A 00 month or day lowers the precision only in
-    /// the numeric form with - or / (1980-05-00, 1980/00/00); a 0 month or day in any other form is unparseable. A time may
-    /// follow the date, nothing else. Null means UNPARSEABLE: no date, two different dates (the same date written twice is
-    /// one), a remainder ((est.), ?, a label before the date, a number after 民國69年), a day that does not exist, ROC year 0,
-    /// a two- or three-digit year without 民國 and without a leading zero (69/05/20, 105/05/20 are ambiguous), or a date that
-    /// is not real (<see cref="IsRealDate"/> without the analysis date; a placeholder written with zeros, 1900-00-00, too).
-    /// The wall clock is never read.
-    /// </summary>
+    /// <summary>Null means UNPARSEABLE (extraction-and-normalization.md#date-precision); the wall clock is never read.</summary>
     public static PartialDate? Parse(string? s) => ParseAll(s) is [var one] ? one : null;
 
-    /// <summary>
-    /// Every distinct date a cell holds, as <see cref="Parse"/> reads each: dates separated by spaces, /, comma, semicolon
-    /// or 、, each optionally followed by a time. Null when the cell is blank or anything in it is not such a date.
-    /// </summary>
+    /// <summary>Null when the cell is blank or anything in it is not such a date.</summary>
     public static IReadOnlyList<PartialDate>? ParseAll(string? s)
     {
         if (string.IsNullOrWhiteSpace(s)) return null;
@@ -136,7 +109,7 @@ public readonly partial record struct PartialDate(int Year, int? Month = null, i
         else year = Number("y")!.Value;
         var day = Number("d");
         if (year < EarliestYear || year >= SentinelYear) return null;
-        // Only the numeric form with - or / writes an unknown month or day as 00 (1980-05-00, 1980/00/00).
+        // Only the numeric form with - or / writes an unknown month or day as 00.
         if ((month == 0 || day == 0) && !(m.Groups["s"].Value is "-" or "/" && PaddedOrNonZero(m.Groups["m"].Value) && PaddedOrNonZero(m.Groups["d"].Value)))
             return null;
         return FromParts(year, month, day) is { } real && real.IsRealDate() ? real : null;
@@ -145,7 +118,6 @@ public readonly partial record struct PartialDate(int Year, int? Month = null, i
     private static readonly string[] MonthNames =
         ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
 
-    // A month's English name written whole (March, not Mar.); null for any other word.
     private static int? MonthOf(string word)
     {
         var i = Array.IndexOf(MonthNames, word.ToLowerInvariant());
@@ -164,8 +136,7 @@ public readonly partial record struct PartialDate(int Year, int? Month = null, i
         return day <= DateTime.DaysInMonth(year, month.Value) ? new PartialDate(year, month, day) : null;
     }
 
-    // One date at the position, then an optional time (T or a space, 上午/下午, hh:mm[:ss[.fff]], a zone or AM/PM) and spaces.
-    // [0-9], not \d: \d also takes digits of other scripts, which int.Parse refuses.
+    // [0-9], not \d: extraction-and-normalization.md#text-cleaning.
     private const string RocDate = RocEraMarker + @"\s*(?<roc>[0-9]{1,3})\s*年(?:\s*(?<m>[0-9]{1,2})\s*月(?:\s*(?<d>[0-9]{1,2})\s*日)?)?";
     private const string WesternCjkDate = @"(?<y>[0-9]{4})\s*年(?:\s*(?<m>[0-9]{1,2})\s*月(?:\s*(?<d>[0-9]{1,2})\s*日)?)?";
     private const string NumericDate = @"(?<y>[0-9]{4})(?<s>[-/.])(?<m>[0-9]{1,2})(?:\k<s>(?<d>[0-9]{1,2}))?(?![0-9])";
@@ -195,14 +166,12 @@ public readonly partial record struct PartialDate(int Year, int? Month = null, i
         && (Month is null || other.Month is null || Month == other.Month)
         && (Day is null || other.Day is null || Day == other.Day);
 
-    /// <summary>Oldest the person born on this date can have been at a possibly imprecise time point.</summary>
     public int MaxAgeAt(PartialDate at)
     {
         var age = at.Year - Year;
         return BirthdaySurelyStillToCome(at) ? age - 1 : age;
     }
 
-    /// <summary>Youngest the person born on this date can have been at a possibly imprecise time point.</summary>
     public int MinAgeAt(PartialDate at)
     {
         var age = at.Year - Year;
@@ -215,11 +184,7 @@ public readonly partial record struct PartialDate(int Year, int? Month = null, i
     private bool BirthdaySurelyCome(PartialDate at) =>
         at.Month > Month || (at.Month == Month && at.Day >= Day);
 
-    /// <summary>
-    /// True only when every day this value can stand for is more than <paramref name="years"/> calendar years from every day
-    /// <paramref name="other"/> can stand for: the later value's first possible day is after the earlier value's last possible
-    /// day plus the years (29 February plus a common year is 28 February). An imprecise value is never further than it may be.
-    /// </summary>
+    /// <summary>Every day either value can stand for is that far apart: an imprecise value is never further than it may be.</summary>
     public bool IsMoreThanYearsApart(PartialDate other, int years)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(years);

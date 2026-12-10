@@ -27,7 +27,7 @@ public class IdentityGuardTests
 
     private static NewsItem News(string id, string text, PartialDate on) => new("1", id, "標題", "某報", on, text);
 
-    // 5. An age lies from 1 to 120 (identity-adjudication.md#age-stated-in-a-source): both ends reach the decision as stated-age
+    // Stated-age bounds. An age lies from 1 to 120 (identity-adjudication.md#age-stated-in-a-source): both ends reach the decision as stated-age
     // evidence. Above 120 is no age (ExtractionRuleTests), missing with UNPARSEABLE:statedAge (NewsStatedCheckTests).
     [Theory]
     [InlineData("張文華（1歲）涉嫌詐欺。")]
@@ -39,7 +39,7 @@ public class IdentityGuardTests
         Assert.Null(r.Findings);
     }
 
-    // 8. The accepted cost (identity-adjudication.md#birth-date-tolerance): 1 January on the list is compared as a full date,
+    // The birth-date tolerance's accepted cost (identity-adjudication.md#birth-date-tolerance): 1 January on the list is compared as a full date,
     // so 1975-01-01 is more than two years before 1977-12-31 and concludes FULL_DOB_CONFLICT, NO_MATCH, though a year 1975
     // would be within two years.
     [Theory]
@@ -52,7 +52,7 @@ public class IdentityGuardTests
         Assert.Equal((decision, hard), (r.Decision, r.HardConflict));
     }
 
-    // 10. The match weight's guards, one at a time. MATCH side: a name one letter off (NAME:PARTIAL_NEAR −1, not informative
+    // The match weight's guards, one at a time. MATCH side: a name one letter off (NAME:PARTIAL_NEAR −1, not informative
     // at −2), NATIONALITY:EXACT 2 and DATE_OF_BIRTH:DAY 6 make 7 against a threshold of 5. NO_MATCH side: a far name −3 and a
     // nationality −6 make −9 against −6. Each cell adds one guard and nothing else.
     private static readonly FellegiSunterParameters Set = new FellegiSunterParameters
@@ -102,7 +102,7 @@ public class IdentityGuardTests
         Assert.Equal((decision, row, first), (r.Decision, r.Stage3Row, r.ReasonCodes[0]));
     }
 
-    // 11. The decision and its reason codes do not depend on the order of the Profile's documents, birth dates, names and
+    // Input order: the decision and its reason codes do not depend on the order of the Profile's documents, birth dates, names and
     // roles, nor of the attached news: reversed and rotated, one list at a time and all together.
     public static TheoryData<string> Pairs => ["MATCH", "NO_MATCH", "REVIEW with a stated age"];
 
@@ -164,7 +164,7 @@ public class IdentityGuardTests
         };
     }
 
-    // 12. Name relaxations (identity-adjudication.md#name-comparison, #direct-document-match, #stage-3-table): a surname moved
+    // Name relaxations (identity-adjudication.md#name-comparison, #direct-document-match, #stage-3-table): a surname moved
     // and folded diacritics are EXACT (NameComparisonTests), so they meet the direct document match and row 4; a romanisation
     // variant is PARTIAL: it meets the direct document match, which names it, but not row 4 (every prerequisite EXACT), so it is row 5.
     [Theory]
@@ -183,7 +183,7 @@ public class IdentityGuardTests
         Assert.Equal((IdentityDecision.Match, DirectDocumentMatch.Reason), (withDocument.Decision, withDocument.ReasonCodes[0]));
     }
 
-    // 14. A resident certificate is a document issued to one natural person (extraction-and-normalization.md#documents): the
+    // A resident certificate is a document issued to one natural person (extraction-and-normalization.md#documents): the
     // same number and country is UNIQUE support, the direct document match. Its new form, second character 8 or 9, passes
     // no national-ID check digit, which applies to TW_NATIONAL_ID only.
     [Theory]
@@ -198,7 +198,7 @@ public class IdentityGuardTests
         Assert.Equal((IdentityDecision.Match, DirectDocumentMatch.Reason), (r.Decision, r.ReasonCodes[0]));
     }
 
-    // 15. Gender spellings (extraction-and-normalization.md: 男, 男性, M, Male, 女, 女性, F, Female in any case and width; any
+    // Gender spellings (extraction-and-normalization.md: 男, 男性, M, Male, 女, 女性, F, Female in any case and width; any
     // other is missing): an unread spelling is no value and no conflict. The other spellings: RealShapeReaderTests.
     [Theory]
     [InlineData("ｍａｌｅ", Gender.Male)]

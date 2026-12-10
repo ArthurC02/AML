@@ -9,7 +9,7 @@ internal sealed class CaseInputProblemHandler : IExceptionHandler
     {
         var inputCameFromDatabaseNotRequest = !HttpMethods.IsPost(httpContext.Request.Method);
         if (exception is not CaseInputException e || inputCameFromDatabaseNotRequest) return false;
-        await Problems.Input(e).ExecuteAsync(httpContext);
+        await CaseProblems.Input(e).ExecuteAsync(httpContext);
         return true;
     }
 }

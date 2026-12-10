@@ -3,11 +3,8 @@ using Aml.Core.Shared;
 namespace Aml.Core.Normalization;
 
 /// <summary>
-/// ISO 3166-1 alpha-2 code for a country value: the alpha-2 code (upper case only, after width folding, so the words
-/// "in", "id" or "it" are not codes), the alpha-3 code, the ISO English short name, a few common English and Chinese
-/// names, and the Taiwan aliases (these ignore case and width). Anything else is null: it is not mapped unambiguously.
-/// ponytail: English and Chinese common names cover what bank and list data usually write; extend <see cref="Aliases"/>
-/// from reviewed cases (no transliteration or fuzzy match, a wrong country is worse than none).
+/// The alpha-2 code is upper case only, so the words "in", "id" or "it" are not codes. ponytail: extend
+/// <see cref="Aliases"/> from reviewed cases; no transliteration or fuzzy match, a wrong country is worse than none.
 /// </summary>
 internal static class Countries
 {
@@ -372,11 +369,10 @@ internal static class Countries
         return Codes.TryGetValue(s, out var code) ? code : Alpha3.TryGetValue(s, out var a) ? a : Names.GetValueOrDefault(s);
     }
 
-    /// <summary>A code written as one, in brackets ([tw] Taiwan): alpha-2 in any case, or alpha-3.</summary>
+    /// <summary>A bracketed code ([tw] Taiwan): alpha-2 in any case, or alpha-3.</summary>
     internal static string? IsoCode(string code) =>
         Codes.TryGetValue(code.ToUpperInvariant(), out var a2) ? a2 : Alpha3.GetValueOrDefault(code);
 
-    /// <summary>An exact upper-case ISO alpha-2 code, as a typed record stores it (NO is Norway, NA Namibia).</summary>
     internal static bool IsAlpha2(string value) => Codes.Contains(value);
 
     private static string Key(string raw) => TextSpacing.CollapseWhiteSpace(TextFolding.Nfkc(raw));

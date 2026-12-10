@@ -44,7 +44,7 @@ public class PlatformNewsStageReadingsTests
         JsonSerializer.Serialize(new { schemaVersion, readings, digests = Digests(Requests) }, CaseJson.Options);
 
     private static PlatformNewsStageReadings Client(PlatformStub platform, TimeProvider? clock = null, Action<int, int?, TimeSpan>? observe = null) =>
-        new(PlatformStub.Client(platform), Timeout, clock ?? new ManualTimeProvider(T0), observe);
+        new(PlatformStub.Client(platform), Timeout, clock ?? new ManualTimeProvider(T0), PlatformStub.KnownCode, observe);
 
     [Fact]
     public async Task One_post_carries_only_the_texts_names_dates_and_analysis_date_and_no_trace_context()
@@ -508,7 +508,7 @@ public class PlatformNewsStageReadingsTests
             activity.TraceStateString = "aml=c-1";
             using var http = new HttpClient(PlatformNewsStageReadings.Handler()) { BaseAddress = new Uri($"http://127.0.0.1:{port}/") };
 
-            Assert.Null(await new PlatformDocuments(http, Timeout, TimeProvider.System).GetAsync(new string('a', 64), ct));
+            Assert.Null(await new PlatformDocuments(http, Timeout, TimeProvider.System, PlatformStub.KnownCode).GetAsync(new string('a', 64), ct));
 
             var sent = (await head).ToLowerInvariant();
             Assert.StartsWith($"get /v1/documents/{new string('a', 64)} http/1.1", sent, StringComparison.Ordinal);

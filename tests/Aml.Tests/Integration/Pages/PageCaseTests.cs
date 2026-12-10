@@ -42,7 +42,12 @@ public sealed class PageCaseTests : ServiceTestBase
     {
         _served = text;
         var queued = await _pageService.SubmittedPageAsync(Url, transient: false, ct);
-        await _pageService.FetchAsync(new PageJob(queued.PageId, Url), (await _pageService.StoredAsync(queued.PageId, ct)).JobId!, lastAttempt: true, () => Task.CompletedTask, ct);
+        // The page PENDING under the day's job: the submit queued it on a first fetch; a kept page READ, which a submit never
+        // fetches again, is queued again here on a later day. A second fetch the same day finds it READ and stops the test.
+        var receipt = new PageReceipt(queued.PageId, Url, PageStatus.Pending, _clock.GetUtcNow());
+        var job = PageFetcher.Job(receipt);
+        Assert.Equal(PageStatus.Pending, Assert.Single(await _pages.QueueAsync([(receipt, job)], transient: false, ct)).Status);
+        await _pageService.FetchAsync(new PageJob(queued.PageId, Url), job.JobId, lastAttempt: true, () => Task.CompletedTask, ct);
         return (await _pageService.GetAsync(queued.PageId, ct))!;
     }
 

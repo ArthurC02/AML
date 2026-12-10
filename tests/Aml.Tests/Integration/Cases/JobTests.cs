@@ -465,6 +465,7 @@ public sealed class JobTests : ServiceTestBase
     [InlineData("two cancellations", "", JobStatus.Pending, null, 0, false)]
     // A real fault beside a cancellation is not the stop, and is the exception judged.
     [InlineData("cancellation and provider", "", JobStatus.DeadLetter, "SEARCH_PROVIDER_FAULT", 1, false)]
+    [InlineData("cancellation and nested provider", "", JobStatus.DeadLetter, "SEARCH_PROVIDER_FAULT", 1, false)]
     [InlineData("provider", "", JobStatus.DeadLetter, "SEARCH_PROVIDER_FAULT", 1, false)]
     [InlineData("other", "", JobStatus.Pending, "EXCEPTION:InvalidOperationException", 1, false)]
     [InlineData("", "complete", JobStatus.Pending, "EXCEPTION:IOException", 1, false)]
@@ -480,12 +481,14 @@ public sealed class JobTests : ServiceTestBase
             "wrapped" => new AggregateException(new InvalidOperationException("store", new TaskCanceledException())),
             "two cancellations" => new AggregateException(new OperationCanceledException(), new TaskCanceledException()),
             "cancellation and provider" => new AggregateException(new TaskCanceledException(), new Aml.Core.Search.WebSearchProviderFaultException("refused")),
+            "cancellation and nested provider" => new AggregateException(new TaskCanceledException(),
+                new AggregateException(new TaskCanceledException(), new Aml.Core.Search.WebSearchProviderFaultException("refused"))),
             "provider" => new Aml.Core.Search.WebSearchProviderFaultException("refused"),
             "other" => new InvalidOperationException("bug"),
             _ => null,
         };
         await _jobs.EnqueueAsync("j1", "TEST_STOPS", "b1", "k1", "{}", T0, ct);
-        var queue = new ScriptedQueue(_jobs, completeThrows: writesFailing.StartsWith("complete", StringComparison.Ordinal),
+        var queue = new ScriptedQueue(_jobs, completeFailures: writesFailing.StartsWith("complete", StringComparison.Ordinal) ? 1 : 0,
             failThrows: writesFailing.EndsWith("fail", StringComparison.Ordinal));
         var warnings = new List<string>();
         var batch = new BatchService(queue, new BatchOptions(), TimeProvider.System, new StopsThenEnds(stopping, exception)) { Warn = warnings.Add };
@@ -496,29 +499,5 @@ public sealed class JobTests : ServiceTestBase
         var item = Assert.Single(await _jobs.ListItemsAsync("b1", ct));
         Assert.Equal((status, code, attempts), (item.Status, item.ErrorCode, item.AttemptCount));
         Assert.Equal(warned, warnings.Any(w => w.Contains("outcome not recorded (IOException)", StringComparison.Ordinal)));
-    }
-
-    /// <summary>The job table as a worker may meet it: its lease passed to another worker (renewing fails), or a write failing.</summary>
-    private sealed class ScriptedQueue(IJobStore inner, bool leaseLost = false, bool completeThrows = false, bool failThrows = false) : IJobStore
-    {
-        public Task<bool> RenewLeaseAsync(string jobId, string leaseOwner, DateTimeOffset leaseExpiry, CancellationToken ct) =>
-            leaseLost ? Task.FromResult(false) : inner.RenewLeaseAsync(jobId, leaseOwner, leaseExpiry, ct);
-        public Task<IReadOnlyList<string>> EnqueueAsync(IReadOnlyList<NewJob> jobs, DateTimeOffset now, CancellationToken ct) => inner.EnqueueAsync(jobs, now, ct);
-        public Task<IReadOnlyList<ClaimedJob>> ClaimAsync(string leaseOwner, int take, DateTimeOffset now, DateTimeOffset leaseExpiry, CancellationToken ct) =>
-            inner.ClaimAsync(leaseOwner, take, now, leaseExpiry, ct);
-        public Task<bool> CompleteAsync(string jobId, string leaseOwner, string? caseId, int? revision, DateTimeOffset now, CancellationToken ct) =>
-            completeThrows ? throw new IOException("disk") : inner.CompleteAsync(jobId, leaseOwner, caseId, revision, now, ct);
-        public Task<bool> FailAsync(string jobId, string leaseOwner, bool deadLetter, string errorCode, DateTimeOffset nextAttemptAt, DateTimeOffset now, CancellationToken ct) =>
-            failThrows ? throw new IOException("disk") : inner.FailAsync(jobId, leaseOwner, deadLetter, errorCode, nextAttemptAt, now, ct);
-        public Task<bool> DeferAsync(string jobId, string leaseOwner, string errorCode, DateTimeOffset nextAttemptAt, CancellationToken ct) =>
-            inner.DeferAsync(jobId, leaseOwner, errorCode, nextAttemptAt, ct);
-        public Task<JobStatus?> ReleaseAsync(string jobId, string leaseOwner, int maxReleases, int maxAttempts, DateTimeOffset now, CancellationToken ct) => inner.ReleaseAsync(jobId, leaseOwner, maxReleases, maxAttempts, now, ct);
-        public Task<(int Reclaimed, int DeadLettered)> ReclaimExpiredAsync(int maxAttempts, DateTimeOffset now, DateTimeOffset retryAt, CancellationToken ct) => inner.ReclaimExpiredAsync(maxAttempts, now, retryAt, ct);
-        public Task<IReadOnlyList<JobItem>> ListItemsAsync(string batchId, CancellationToken ct,
-            IReadOnlyCollection<JobStatus>? statuses = null, (DateTimeOffset At, string Id)? after = null, int limit = int.MaxValue) =>
-            inner.ListItemsAsync(batchId, ct, statuses, after, limit);
-        public Task<IReadOnlyDictionary<JobStatus, int>> CountsAsync(string batchId, CancellationToken ct) => inner.CountsAsync(batchId, ct);
-        public Task<int> RerunAsync(string batchId, DateTimeOffset now, CancellationToken ct) => inner.RerunAsync(batchId, now, ct);
-        public Task<(string BatchId, JobItem Item)?> GetByKeyAsync(string idempotencyKey, CancellationToken ct) => inner.GetByKeyAsync(idempotencyKey, ct);
     }
 }

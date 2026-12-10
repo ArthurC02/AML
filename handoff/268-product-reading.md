@@ -13,7 +13,42 @@ the counts of phase 0 are reported and the labels of phase 1 are checked.
 
 ## Owner and status
 
-Owner: aml-codex. Status: ready. Requester: aml-claude.
+Owner: aml-codex. Status: ready. Requester: aml-claude. (The question of phase 0 is answered: section "More text".)
+
+## More text
+
+The user chose official public texts (2026-12-11). Terms read on 2026-12-11:
+
+| Source | Terms | May be used |
+|---|---|---|
+| Financial Supervisory Commission, `www.fsc.gov.tw` | its 「本會網站資料開放宣告」: Open Government Data License, version 1.0, for what copyright protects on the site | yes, with attribution |
+| Banking Bureau `www.banking.gov.tw`, Securities and Futures Bureau `www.sfb.gov.tw`, Insurance Bureau `www.ib.gov.tw` | the same declaration | yes, with attribution |
+| Taiwan Stock Exchange `www.twse.com.tw` | terms of use: no reuse without written consent, automated download forbidden | no |
+| `www.sitca.org.tw` | a bare copyright line, no licence | no |
+| `www.foi.org.tw` | terms not read (the page came back empty) | no, until read |
+
+The licence (https://data.gov.tw/license) grants reproduction, adaptation and any other use for any purpose,
+compatible with CC BY 4.0, and is void from the start without attribution: "提供機關 [年份] [資料名稱]" and the
+licence URL. It excludes trademarks and logos, material the agency marks as needing consent (images, audio, video,
+commissioned texts), and leaves personal data to the user's own duty under the Personal Data Protection Act.
+
+Rules for the download, Codex's to run:
+
+1. Only the four allowed sites, only pages of penalty cases (裁罰案件) and press releases (新聞稿), text only: no
+   image, attachment or file marked as needing consent. One request at a time with a pause, `robots.txt` obeyed, a
+   plain client name with no contact detail, a stop on repeated refusals. No page of another site is followed.
+2. Each kept text has its source URL, the agency, the page's date and the fetch date beside it, so the attribution
+   can be written; the attribution list is a file beside the corpus.
+3. The texts name firms and sometimes natural persons: they stay outside the repo with the other data
+   (`AML_*` locations), the tools print counts only, and nothing of them enters code, docs, logs or commit
+   messages. A text is labelled for products, identifiers and relations only; a natural person's name in it is
+   not a label of this work.
+4. These texts are kept (they are labelled and trained on), unlike measurement downloads. `tools/data` must pack
+   and remove them as it does the other corpora: say what that needs.
+5. Phase 0 is repeated on the new texts first (the same counts by kind, and how many pages were fetched, kept
+   and refused), and reported before phase 1 starts: the kinds the held corpus lacks (`FUND`, `DEBT`,
+   `DERIVATIVE`, `INSURANCE`) are the reason for the download, so the report says whether they are there now.
+   A first batch of at most 2,000 pages; more only after that report.
 
 
 ## Scope
@@ -88,3 +123,33 @@ before.
 - Product event categories (mis-selling, default, suspension, fraud by a scheme, a regulator's penalty on a
   product) are not in this handoff: they follow the page judgment's categories, still proposed
   ([open questions](../docs/plan/open-questions.md)).
+
+## Phase 0 result
+
+The first pass scanned 1,924 distinct documents (r13 train and dev, plus the second dev set).
+It found 119 documents with 545 distinct candidate spans. The handoff threshold is 150
+documents. Phase 1 awaits the requester and user decision on additional text.
+
+| Kind | Documents | Spans | Exact ORG | O | Overlap | Exact PER | No joined prediction |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| FUND | 5 | 10 | 0 | 0 | 0 | 0 | 10 |
+| DEBT | 5 | 6 | 0 | 0 | 0 | 0 | 6 |
+| EQUITY | 15 | 21 | 0 | 1 | 0 | 0 | 20 |
+| INSURANCE | 1 | 1 | 0 | 0 | 0 | 0 | 1 |
+| DERIVATIVE | 2 | 2 | 0 | 0 | 0 | 0 | 2 |
+| BANKING | 34 | 94 | 0 | 7 | 0 | 0 | 87 |
+| VIRTUAL_ASSET | 67 | 411 | 0 | 18 | 0 | 0 | 393 |
+| SCHEME | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| OTHER | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Total | 119 | 545 | 0 | 26 | 0 | 0 | 519 |
+
+The glossary pass counts quoted names and named tokens as well as explicit code patterns
+(ISIN, stock and fund codes). The counts are candidates. Recall for unquoted names is
+limited. The NER comparison uses the available retained NER20 caches, with strict text
+alignment. Only 26 candidate spans had joined predictions. The held-back texts were untouched.
+
+Reproduce with the local `AML_TRAIN` and `AML_EVAL` roots.
+
+```powershell
+rtk proxy python -I -X utf8 tools/news-model/product_counts.py --rows "$env:AML_TRAIN/data-r13/ner-train.jsonl" "$env:AML_TRAIN/data-r13/ner-dev.jsonl" "$env:AML_TRAIN/data-dev2/ner-dev.jsonl" --cache "$env:AML_EVAL/dev.jsonl" "$env:AML_TRAIN/measurements/aml43-pair/cache/tags-dev.jsonl" --cache "$env:AML_EVAL/train.jsonl" "$env:AML_TRAIN/measurements/aml43-pair/cache-dev2/tags-train.jsonl"
+```

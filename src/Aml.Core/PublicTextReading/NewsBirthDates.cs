@@ -5,10 +5,10 @@ using Aml.Core.SharedKernel.Normalization;
 
 namespace Aml.Core.PublicTextReading;
 
-internal static partial class NewsBirthDates
+public static partial class NewsBirthDates
 {
     /// <summary>民國70年1月1日生, 70年1月生, 1981年1月1日出生, 70年次: a year under 1000 is a ROC year, as news and judgments in Taiwan write it.</summary>
-    internal static PartialDate? Parse(string text)
+    public static PartialDate? Parse(string text)
     {
         var m = BirthText().Match(CjkText.HalfWidth(text));
         if (!m.Success) return null;

@@ -211,10 +211,10 @@ public sealed class BatchService(IJobStore queue, BatchOptions options, TimeProv
         _ => IsCancellation(e.InnerException),
     };
 
-    // While stopping, an aggregate's cancellations are the stop's, so its first other inner is what failed. Only on that path:
-    // elsewhere an aggregate is judged whole, as it always was.
+    // While stopping, an aggregate's cancellations are the stop's, so its first other inner, nested aggregates flattened, is
+    // what failed. Only on that path: elsewhere an aggregate is judged whole, as it always was.
     private static Exception FirstNotCancelled(Exception e) =>
-        e is AggregateException a ? a.InnerExceptions.FirstOrDefault(i => !IsCancellation(i)) ?? e : e;
+        e is AggregateException a ? a.Flatten().InnerExceptions.FirstOrDefault(i => !IsCancellation(i)) ?? e : e;
 
     private async Task ReleaseAsync(ClaimedJob job)
     {

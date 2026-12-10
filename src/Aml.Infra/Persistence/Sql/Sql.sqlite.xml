@@ -523,13 +523,13 @@
     </statement>
 
     <statement id="Page.SavePage" kind="Update">
-      <description>A fetch outcome; only the job the page is queued under may store one, so a late earlier job never overwrites a newer fetch.</description>
+      <description>A fetch outcome; only the job the page is queued under may store one, so a late earlier job never overwrites a newer fetch; never over a page the job already stored READ or REFUSED, the job's result, which a retry of it does not replace (a page queued again under a new job is PENDING, and FAILED is met only by a rerun).</description>
       <sql><![CDATA[
         UPDATE web_page
         SET status = @status, problem = @problem, final_url = @finalUrl, media_type = @mediaType, title = @title, fetched_at = @fetchedAt,
             content_hash = @contentHash, main_text = @mainText, reading_json = @readingJson, published_on = @publishedOn,
             published_on_source = @publishedOnSource
-        WHERE page_id = @pageId AND job_id = @jobId
+        WHERE page_id = @pageId AND job_id = @jobId AND status NOT IN ('READ', 'REFUSED')
       ]]></sql>
     </statement>
 

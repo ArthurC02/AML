@@ -50,12 +50,14 @@ public sealed class PageFetcher(IPageStore store, Func<Uri, CancellationToken, T
 
     public async Task FetchAsync(PageJob job, string jobId, bool lastAttempt, Func<Task> beforeWrite, CancellationToken ct, DateTimeOffset? deadline = null)
     {
+        var stored = await store.GetAsync(job.PageId, ct).ConfigureAwait(false) ?? throw new InvalidOperationException($"Page {job.PageId} is not stored");
+        if (StoredByJob(stored, jobId)) return;
         var fetched = await fetch(new Uri(job.Url), ct).ConfigureAwait(false);
         if (fetched.Transient && !lastAttempt) throw new PageFetchRetryException(fetched.Problem!);
         var fetchedAt = clock.GetUtcNow();
         var published = PageReadings.Published(fetched, fetchedAt);
         var reading = await reader.ReadAsync(job.PageId, fetched, fetchedAt, published, lastAttempt, deadline, ct).ConfigureAwait(false);
-        var stored = await store.GetAsync(job.PageId, ct).ConfigureAwait(false) ?? throw new InvalidOperationException($"Page {job.PageId} is not stored");
+        // The read before the fetch is not stale here: the save writes only the columns set below, by page and job id.
         var outcome = stored.Page with
         {
             Status = reading is not null ? PageStatus.Read : fetched.Transient ? PageStatus.Failed : PageStatus.Refused,
@@ -78,6 +80,10 @@ public sealed class PageFetcher(IPageStore store, Func<Uri, CancellationToken, T
         // False when the page was queued again under another job since; that job stores its own outcome.
         await store.SaveAsync(stored with { Page = outcome, JobId = jobId }, ct).ConfigureAwait(false);
     }
+
+    // A retry's replay (pipeline-api-and-batch.md#controls): FAILED comes only from a last attempt or a dead job, so a rerun refetches it.
+    private static bool StoredByJob(PageUnderJob stored, string jobId) =>
+        stored.JobId == jobId && stored.Page.Status is PageStatus.Read or PageStatus.Refused;
 }
 
 public sealed class PageFetchRetryException : Exception

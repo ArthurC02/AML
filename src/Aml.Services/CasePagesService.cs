@@ -63,12 +63,12 @@ public sealed class CasePagesService(IJobStore jobs, ICaseStore cases, CaseServi
             ? new PageReadingJob(row.Item.JobId, row.BatchId, EnumCodes.Code(row.Item.Status), row.Item.AnalysisRevision, row.Item.ErrorCode)
             : null;
 
-    /// <summary>Revision null: the input already held the pages as they are.</summary>
     public async Task<(string CaseId, int? Revision)> RunAsync(CasePagesJob job, Func<Task> beforeWrite, bool lastAttempt, CancellationToken ct)
     {
         using var activity = AmlTelemetry.Source.StartActivity("PinCasePages");
         activity?.SetTag("aml.case_id", job.CaseId);
         var (basis, files) = await CasePageReanalysis.ReadCaseAsync(cases, job.CaseId, ct).ConfigureAwait(false);
+        if (Settled(RequestedPages.In(files), job.PageIds)) return (job.CaseId, await RevisionWrittenAsync(job, basis.CurrentRevision, ct).ConfigureAwait(false));
         var waitOver = clock.GetUtcNow() >= job.RequestedAt + options.MaxWait;
         var found = await pages.SettleAsync(job.PageIds, waitOver ? TimeSpan.Zero : options.PageWait, ct).ConfigureAwait(false);
         if (!waitOver && job.PageIds.Any(id => !found.ContainsKey(id))) throw new PagesPendingException(PagesPending);
@@ -79,12 +79,24 @@ public sealed class CasePagesService(IJobStore jobs, ICaseStore cases, CaseServi
 
     public async Task<JobOutcome> RunAsync(JobAttempt attempt, CancellationToken ct)
     {
-        if (JobPayload.Read<CasePagesJob>(attempt.Payload) is not { CaseId: not null, PageIds: not null } job) return new JobOutcome.DeadLetter(BatchService.InvalidPayload);
+        if (JobPayload.Read<CasePagesJob>(attempt.Payload) is not { CaseId: not null, PageIds: [_, ..] } job) return new JobOutcome.DeadLetter(BatchService.InvalidPayload);
         var (caseId, revision) = await RunAsync(job, attempt.BeforeWrite, attempt.LastAttempt, ct).ConfigureAwait(false);
         return new JobOutcome.Done(caseId, revision);
     }
 
     public JobOutcome? Outcome(Exception e) => CasePageReanalysis.Outcome(e);
+
+    // One job a Case (IdempotencyKey) settles its pages, no client file can (Uploads.Accepted refuses .json): all settled, it wrote.
+    private static bool Settled(IReadOnlyList<RequestedPage>? requested, IReadOnlyList<string> pageIds) =>
+        requested is not null && pageIds.All(id => requested.Any(p => p.PageId == id && p.Use is not null));
+
+    // ponytail: the first of the latest revisions holding its pages settled; one whole-analysis read each, as ICaseStore has nothing lighter, few as a retry is prompt.
+    private async Task<int> RevisionWrittenAsync(CasePagesJob job, int current, CancellationToken ct)
+    {
+        var revision = current;
+        while (revision > 1 && Settled((await cases.GetAnalysisAsync(job.CaseId, revision - 1, ct).ConfigureAwait(false))?.Result.RequestedPages, job.PageIds)) revision--;
+        return revision;
+    }
 
     // An id missing from found is still PENDING.
     private static Dictionary<string, string> Files(IEnumerable<string> pageIds, Dictionary<string, PageRecord?> found, bool waitOver,

@@ -52,8 +52,8 @@ public sealed class CasePagesTests : ServiceTestBase
     private CasePagesService CasePages(IReceivedPages pages, ICaseStore? cases = null) =>
         new(_jobs, cases ?? _cases, _caseService, pages, TxtCaseReader.ReadFiles, new CasePagesOptions { PageWait = TimeSpan.Zero }, _clock);
 
-    private BatchService Worker(LocalPages pages, CasePagesService casePages, int maxAttempts = 3) =>
-        new(_jobs, new BatchOptions { MaxAttempts = maxAttempts, RetryDelay = TimeSpan.Zero }, _clock,
+    private BatchService Worker(LocalPages pages, CasePagesService casePages, int maxAttempts = 3, IJobStore? queue = null) =>
+        new(queue ?? _jobs, new BatchOptions { MaxAttempts = maxAttempts, RetryDelay = TimeSpan.Zero }, _clock,
             new CaseAnalysisJob(_caseService, TxtCaseReader.ReadFiles, casePages), pages.Fetcher, casePages);
 
     // What POST /api/cases does with pageUrls: the URLs received, the Case created with what they gave, its job queued.
@@ -285,7 +285,8 @@ public sealed class CasePagesTests : ServiceTestBase
         Assert.Equal([Id(1)], second.Lineage!.Pages!.Select(p => p.PageId));
     }
 
-    // Run again after its revision (a lease lost after the write), the job finds the pages in the input as they are: no revision.
+    // Run again after its revision (a lease lost after the write), the job finds its pages settled in the input: no second
+    // revision, and it names the one it wrote.
     [Fact]
     public async Task The_job_run_twice_writes_one_revision()
     {
@@ -299,8 +300,60 @@ public sealed class CasePagesTests : ServiceTestBase
 
         var again = await casePages.RunAsync(await PayloadAsync(ct), () => Task.CompletedTask, lastAttempt: true, ct);
 
-        Assert.Equal((caseId, (int?)null), again);
+        Assert.Equal((caseId, (int?)2), again);
         Assert.Equal(2, (await _cases.GetAsync(caseId, ct))!.CurrentRevision);
+    }
+
+    // A job naming no page pins nothing: its payload is malformed, dead-lettered at once.
+    [Fact]
+    public async Task A_job_naming_no_page_is_dead_lettered_as_an_invalid_payload()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var pages = Pages();
+        var casePages = CasePages(pages);
+        await _jobs.EnqueueAsync("j1", JobTypes.PinCasePages, "b1", "k1", $"{{\"caseId\":\"c1\",\"pageIds\":[],\"requestedAt\":\"{T0:O}\"}}", T0, ct);
+
+        Assert.Equal(1, await Worker(pages, casePages).RunOnceAsync(ct));
+
+        var item = Assert.Single(await _jobs.ListItemsAsync("b1", ct));
+        Assert.Equal((JobStatus.DeadLetter, BatchService.InvalidPayload, 1), (item.Status, item.ErrorCode, item.AttemptCount));
+    }
+
+    // The first completion write fails after revision 2 (pipeline-api-and-batch.md#controls, checkpoint): the retry writes no
+    // revision and names revision 2, whether the pages stand as they did or a page the first attempt found unsettled has
+    // settled since.
+    [Theory]
+    [InlineData(false, "READ", "PINNED")]
+    [InlineData(true, "PENDING", "PAGE_NOT_SETTLED")]
+    public async Task A_retry_after_a_failed_completion_write_names_the_revision_the_first_attempt_wrote(bool settlesBetween, string status, string use)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        Serve(1);
+        var pages = Pages();
+        var casePages = CasePages(pages);
+        var caseId = await CreateAsync(casePages, [Url(1)], ct);
+        await DueAsync(JobTypes.PinCasePages, T0.AddYears(10), ct: ct);
+        if (settlesBetween)
+        {
+            await DueAsync(JobTypes.FetchPage, T0.AddYears(10), ct: ct);
+            _clock.Advance(TimeSpan.FromMinutes(60));
+        }
+        else await Worker(pages, casePages).RunOnceAsync(ct);
+        var failing = Worker(pages, casePages, queue: new ScriptedQueue(_jobs, completeFailures: 1));
+        await DueAsync(JobTypes.PinCasePages, _clock.GetUtcNow(), ct: ct);
+        Assert.Equal(1, await failing.RunOnceAsync(ct));
+        Assert.Equal((JobStatus.Pending, "EXCEPTION:IOException", 2), ((await JobAsync(caseId, ct))!.Status, (await JobAsync(caseId, ct))!.ErrorCode, (await _cases.GetAsync(caseId, ct))!.CurrentRevision));
+        await DueAsync(JobTypes.PinCasePages, T0.AddYears(10), ct: ct);
+        await DueAsync(JobTypes.FetchPage, _clock.GetUtcNow(), ct: ct);
+        await Worker(pages, casePages).RunOnceAsync(ct);
+        Assert.Equal(PageStatus.Read, (await pages.GetAsync(Id(1), ct))!.Status);
+        await DueAsync(JobTypes.PinCasePages, _clock.GetUtcNow(), ct: ct);
+
+        var done = await RunUntilDoneAsync(failing, caseId, ct);
+
+        Assert.Equal((JobStatus.Succeeded, caseId, (int?)2, 2), (done.Status, done.CaseId, done.AnalysisRevision, (await _cases.GetAsync(caseId, ct))!.CurrentRevision));
+        Assert.Equal([(status, use)], (await RevisionAsync(caseId, 2, ct)).Result.RequestedPages!.Select(Outcome));
+        Assert.Equal(2, (await casePages.JobAsync(caseId, ct))!.Revision);
     }
 
     // While the job waits, a re-analysis with new files replaces the Case's input: the job then pins its page into that latest

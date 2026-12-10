@@ -403,13 +403,14 @@ public sealed class PageTests : ServiceTestBase
     }
 
     [Fact]
-    public async Task An_outcome_of_a_job_the_page_is_no_longer_queued_under_is_not_stored()
+    public async Task An_outcome_of_a_job_the_page_is_no_longer_queued_under_or_over_the_job_s_stored_result_is_not_stored()
     {
         var ct = TestContext.Current.CancellationToken;
         var pages = Pages();
         var queued = await pages.StoredAsync((await pages.SubmitOneAsync(Url, transient: false, ct)).PageId, ct);
         Assert.False(await _pages.SaveAsync(queued with { JobId = "another", Page = queued.Page with { Status = PageStatus.Refused, Problem = "ROBOTS_DISALLOWED" } }, ct));
         Assert.True(await _pages.SaveAsync(queued with { Page = queued.Page with { Status = PageStatus.Refused, Problem = "ROBOTS_DISALLOWED", FetchedAt = T0 } }, ct));
+        Assert.False(await _pages.SaveAsync(queued with { Page = queued.Page with { Status = PageStatus.Failed, Problem = "HTTP_STATUS:503", FetchedAt = T0 } }, ct));
         var page = (await _pages.GetAsync(queued.Page.PageId, ct))!.Page;
         Assert.Equal((PageStatus.Refused, "ROBOTS_DISALLOWED"), (page.Status, page.Problem));
     }
@@ -549,6 +550,38 @@ public sealed class PageTests : ServiceTestBase
         Assert.Equal((JobStatus.Succeeded, 2), (item.Status, item.AttemptCount));
         await using var c = await _db.OpenAsync(ct);
         Assert.Equal((1, 1), (await c.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM web_page"), await c.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM job WHERE job_type = 'FETCH_PAGE'")));
+    }
+
+    // The first completion write fails (pipeline-api-and-batch.md#controls, checkpoint): a page the job already stored READ or
+    // REFUSED is its result, so the retry fetches nothing, judges nothing and succeeds whatever the site answers now; a page
+    // still PENDING after a retryable failure is fetched again.
+    [Theory]
+    [InlineData(HttpStatusCode.OK, HttpStatusCode.ServiceUnavailable, PageStatus.Read, 1, 1, 2)]
+    [InlineData(HttpStatusCode.Found, HttpStatusCode.OK, PageStatus.Refused, 1, 0, 2)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, HttpStatusCode.OK, PageStatus.Read, 2, 1, 3)]
+    public async Task A_retry_after_a_failed_completion_write_keeps_the_page_the_job_stored(HttpStatusCode first, HttpStatusCode second,
+        PageStatus status, int fetches, int judged, int attempts)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        void Answer(HttpStatusCode code)
+        {
+            if (code == HttpStatusCode.Found) _web[Url] = (code, "location:http://169.254.169.254/latest/meta-data/", []);
+            else Serve(Url, code, code == HttpStatusCode.OK ? Article : "");
+        }
+        var judge = new PageJudge(new PageJudgeAnswer(PageCategory.Crime, false, []));
+        var pages = Judged(judge);
+        var queued = await pages.StoredAsync((await pages.SubmitOneAsync(Url, transient: false, ct)).PageId, ct);
+        var worker = new BatchService(new ScriptedQueue(_jobs, completeFailures: 1), new BatchOptions { RetryDelay = TimeSpan.Zero }, _clock, Analyses(), pages.Fetcher);
+        Answer(first);
+        Assert.Equal(1, await worker.RunOnceAsync(ct));
+        Answer(second);
+
+        while (await worker.RunOnceAsync(ct) > 0) { }
+
+        var item = Assert.Single(await _jobs.ListItemsAsync(queued.BatchId!, ct));
+        Assert.Equal((status, queued.JobId, fetches, judged, JobStatus.Succeeded, attempts),
+            ((await pages.GetAsync(queued.Page.PageId, ct))!.Status, (await pages.StoredAsync(queued.Page.PageId, ct)).JobId,
+            _stub.RequestedUrls.Count(u => u.AbsoluteUri == Url), judge.Sent.Count, item.Status, item.AttemptCount));
     }
 
     [Fact]

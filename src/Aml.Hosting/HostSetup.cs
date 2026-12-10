@@ -31,8 +31,9 @@ public static class HostSetup
     public static string AppVersion { get; } =
         Assembly.GetEntryAssembly()?.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown";
 
+    /// <param name="codeTexts">The names and descriptions of the codes the host's problems carry.</param>
     /// <param name="echoRequestPath">False on the platform, whose callers' URLs are not its data.</param>
-    public static void AddHostDefaults(this WebApplicationBuilder builder, string serviceName, bool echoRequestPath = true)
+    public static void AddHostDefaults(this WebApplicationBuilder builder, string serviceName, ProblemCodeTexts codeTexts, bool echoRequestPath = true)
     {
         builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = builder.Configuration.GetValue<long?>("Api:MaxRequestBytes") ?? DefaultMaxRequestBytes);
         // A query holds a searched name or a subjectRef: personal data.
@@ -53,7 +54,7 @@ public static class HostSetup
             NullableItems.Apply(document);
             return Task.CompletedTask;
         }));
-        builder.Services.AddCodedProblemDetails(echoRequestPath);
+        builder.Services.AddCodedProblemDetails(codeTexts, echoRequestPath);
         var otel = builder.Services.AddOpenTelemetry()
             .ConfigureResource(r => r.AddService(serviceName))
             // No HttpClient instrumentation: a call to the platform carries no trace context (PlatformCall).

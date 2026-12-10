@@ -1,13 +1,14 @@
 using System.Text.Json.Serialization;
 using Aml.Contracts;
-using Aml.Services.Ports;
+using Aml.Core.Pages;
 using Aml.Core.PublicText;
+using Aml.Core.Shared;
 using Aml.Hosting;
 using Aml.Platform;
 using Aml.Services;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.AddHostDefaults("aml-platform", echoRequestPath: false);
+builder.AddHostDefaults("aml-platform", PlatformProblemTexts.Of, echoRequestPath: false);
 DocumentStream.AddDocumentLinesSchema(builder.Services);
 builder.Services.AddSingleton(TimeProvider.System);
 // Batch:Timeout also bounds the language-model budget: the bank's analysis awaits this answer within its own deadline.
@@ -23,9 +24,7 @@ builder.Services.AddPageReading();
 // Nothing of a search is kept: the bank keeps the run, and fetches the pages it keeps by readUrls.
 builder.Services.AddWebSearchProvider(builder.Configuration);
 builder.Services.AddJobWorker(batchOptions);
-// No Case service here: ANALYZE_CASE, SEARCH_WEB and PIN_CASE_PAGES are dead-lettered JOB_NOT_ON_THIS_HOST, an unknown type INVALID_PAYLOAD.
-builder.Services.AddSingleton(sp => new BatchService(sp.GetRequiredService<IJobStore>(), analyses: null, batchOptions, sp.GetRequiredService<TimeProvider>(),
-    pages: sp.GetRequiredService<PageFetcher>()));
+// FETCH_PAGE's handler alone (AddPageReading): the other job types are dead-lettered JOB_NOT_ON_THIS_HOST, an unknown type INVALID_PAYLOAD.
 builder.Services.ConfigureHttpJsonOptions(o =>
 {
     foreach (var c in CaseJson.Options.Converters) o.SerializerOptions.Converters.Add(c);

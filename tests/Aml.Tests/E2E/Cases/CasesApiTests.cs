@@ -732,7 +732,8 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.True(response.Headers.CacheControl?.NoStore); // every API answer, errors too
         Assert.Equal(["nosniff"], response.Headers.GetValues("X-Content-Type-Options"));
         var problem = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
-        Assert.Equal(($"/api/codes/{code}", (int)status), (problem.GetProperty("type").GetString(), problem.GetProperty("status").GetInt32()));
+        Assert.Equal(($"/api/codes/{code}", (int)status, Aml.Core.Codes.CodeCatalog.All[code].Name),
+            (problem.GetProperty("type").GetString(), problem.GetProperty("status").GetInt32(), problem.GetProperty("title").GetString()));
         Assert.False(string.IsNullOrEmpty(problem.GetProperty("detail").GetString()));
         Assert.Equal(JsonValueKind.Array, problem.GetProperty("errors").ValueKind);
         Assert.False(string.IsNullOrEmpty(problem.GetProperty("fix").GetString()));

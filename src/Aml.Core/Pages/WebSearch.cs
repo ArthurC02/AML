@@ -60,6 +60,32 @@ public sealed class WebSearchProviderFaultException : Exception
     public WebSearchProviderFaultException(string message, Exception inner) : base(message, inner) { }
 }
 
+/// <summary>The search's failure codes, the platform's searchWeb answers among them; listed in the code catalog.</summary>
+public static class WebSearchCodes
+{
+    public const string NotConfigured = "SEARCH_NOT_CONFIGURED";
+    public const string Unavailable = "SEARCH_UNAVAILABLE";
+    public const string Rejected = "SEARCH_REJECTED";
+    public const string ProviderFault = "SEARCH_PROVIDER_FAULT";
+
+    private const string Search = "docs/feature/external-sources.md#grounding-search-source-3";
+
+    public static readonly (string Kind, string Code, string Name, string Description, string Rule, string Doc) NotConfiguredEntry =
+        ("PROBLEM", NotConfigured, "未設定網路搜尋", "此主機沒有設定網路搜尋服務（501）：銀行主機未設定 Search:Provider 也未設定 Platform:Url 時，未排入工作；公開資料平台未設定 Search:Provider 時，searchWeb 以此回應，銀行主機視為平台無法使用（PLATFORM_UNAVAILABLE，依重試預算重試）。", "SearchesEndpoints", Search);
+
+    public static readonly (string Kind, string Code, string Name, string Description, string Rule, string Doc) UnavailableEntry =
+        ("PROBLEM", Unavailable, "網路搜尋服務暫時無法使用", "公開資料平台的 searchWeb：其搜尋服務連不上、逾時（Search:TimeoutSeconds）、回應 408、429、5xx、無法歸類的 400，或回應無法讀取（503）；銀行主機視為平台無法使用（PLATFORM_UNAVAILABLE，依重試預算重試）。", "SearchesEndpoints", Search);
+
+    public static readonly (string Kind, string Code, string Name, string Description, string Rule, string Doc) RejectedEntry =
+        ("PROBLEM", Rejected, "網路搜尋服務拒絕查詢", "公開資料平台的 searchWeb：其搜尋服務拒絕此查詢（未指明本主機原因的 400 INVALID_ARGUMENT、查詢被封鎖；422）；同一查詢再送仍被拒絕，銀行主機的 SEARCH_WEB 工作直接進入 DEAD_LETTER。", "SearchesEndpoints", Search);
+
+    public static readonly (string Kind, string Code, string Name, string Description, string Rule, string Doc) ProviderFaultEntry =
+        ("JOB_ERROR", ProviderFault, "搜尋服務拒絕本主機", "SEARCH_WEB 工作：搜尋服務拒絕的是本主機而非查詢（API 金鑰、模型、專案或地區設定錯誤：401、403、404、其他 4xx、3xx、400 FAILED_PRECONDITION、金鑰不是合法標頭值）；每個查詢都會遇到，直接進入 DEAD_LETTER，搜尋紀錄為 FAILED。由維運人員修正搜尋服務設定（設定 Platform:Url 時為平台的 Search:Gemini:*）後重跑批次。公開資料平台的 searchWeb 以 424 及此碼回應。", "SearchService.Outcome", "docs/feature/external-sources.md#the-gemini-provider");
+
+    public static readonly IReadOnlyList<(string Kind, string Code, string Name, string Description, string Rule, string Doc)> All =
+        [NotConfiguredEntry, UnavailableEntry, RejectedEntry, ProviderFaultEntry];
+}
+
 public enum SearchQueryOutcome { Sent, FormRefused, TooManyDigits }
 
 public enum SearchResultOutcome { Kept, NotAllowed, DuplicateUrl, UrlRefused, LinkUnresolved }

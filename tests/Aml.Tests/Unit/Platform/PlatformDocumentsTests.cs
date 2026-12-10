@@ -725,7 +725,7 @@ public class PlatformDocumentsTests
     [Fact]
     public void The_longest_page_wait_of_a_job_is_the_longest_getDocuments_takes() =>
         Assert.Equal((TimeSpan.FromSeconds(GetDocumentsRequest.MaxWaitSeconds), GetDocumentsRequest.MaxPageIds, ReadUrlsRequest.MaxUrls),
-            (CasePageReanalysis.MaxPageWait, IReceivedPages.MaxWaitedPageIds, PageUrls.Max));
+            (PageReceiving.MaxPageWait, IReceivedPages.MaxWaitedPageIds, PageUrls.Max));
 
     // A transport failure arriving as a bound passes (the body's read failing rather than cancelled) is unavailability too.
     [Theory]

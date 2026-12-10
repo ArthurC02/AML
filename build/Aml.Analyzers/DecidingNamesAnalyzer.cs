@@ -7,10 +7,11 @@ using Microsoft.CodeAnalysis.Diagnostics;
 namespace Aml.Analyzers;
 
 /// <summary>
-/// AML0008: the platform decides nothing about a customer, and the contracts carry Core's records without its decisions: no
-/// file under a row's path (Rules/deciding-names.txt), its project file included, names the row's Core namespace by a
-/// using or a qualified name. Read as AML0006 reads; the project file as written. Screening.Stage is the public text
-/// reading, not Screening.
+/// AML0008: a file may not name a Core namespace its part has no business with (the platform and the contracts decide
+/// nothing about a customer; the job dispatcher, the search and the hosts' shared project name no later Context): no file
+/// under a row's path (Rules/deciding-names.txt), its project file included, names the row's Core namespace by a using or a
+/// qualified name. Read as AML0006 reads; the project file as written. Screening.Stage is the public text reading, not
+/// Screening.
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class DecidingNamesAnalyzer : DiagnosticAnalyzer

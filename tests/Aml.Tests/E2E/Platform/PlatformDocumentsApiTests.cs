@@ -180,7 +180,7 @@ public sealed class PlatformDocumentsApiTests
         var oneApplication = new LocalPages(new PageStore(oneApplicationDb.Db),
             (u, c) => WebPages.ReadAsync(new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), Web(Article()), clock), u, c), clock, stageReaders: [reader]);
         await oneApplication.SubmitOneAsync(canonical, transient: false, ct);
-        await new BatchService(new JobStore(oneApplicationDb.Db), null, new BatchOptions(), clock, pages: oneApplication.Fetcher).RunOnceAsync(ct);
+        await new BatchService(new JobStore(oneApplicationDb.Db), new BatchOptions(), clock, oneApplication.Fetcher).RunOnceAsync(ct);
         var stored = (await oneApplication.GetAsync(pageId, ct))!;
         Assert.Equal(PageStatus.Read, stored.Status);
         Assert.True(JsonNode.DeepEquals(JsonSerializer.SerializeToNode(stored, CaseJson.Options), read["document"]), read.ToJsonString());

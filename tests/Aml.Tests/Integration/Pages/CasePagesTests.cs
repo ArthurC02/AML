@@ -53,7 +53,8 @@ public sealed class CasePagesTests : ServiceTestBase
         new(_jobs, cases ?? _cases, _caseService, pages, TxtCaseReader.ReadFiles, new CasePagesOptions { PageWait = TimeSpan.Zero }, _clock);
 
     private BatchService Worker(LocalPages pages, CasePagesService casePages, int maxAttempts = 3) =>
-        new(_jobs, new CaseAnalysisJob(_caseService, TxtCaseReader.ReadFiles, casePages), new BatchOptions { MaxAttempts = maxAttempts, RetryDelay = TimeSpan.Zero }, _clock, pages.Fetcher, null, casePages);
+        new(_jobs, new BatchOptions { MaxAttempts = maxAttempts, RetryDelay = TimeSpan.Zero }, _clock,
+            new CaseAnalysisJob(_caseService, TxtCaseReader.ReadFiles, casePages), pages.Fetcher, casePages);
 
     // What POST /api/cases does with pageUrls: the URLs received, the Case created with what they gave, its job queued.
     private async Task<string> CreateAsync(CasePagesService casePages, IReadOnlyList<string> urls, CancellationToken ct)
@@ -198,7 +199,7 @@ public sealed class CasePagesTests : ServiceTestBase
 
         var pending = await Assert.ThrowsAsync<PagesPendingException>(() => casePages.RunAsync(job, () => Task.CompletedTask, lastAttempt: false, ct));
 
-        Assert.Equal(BatchService.CasePagesPending, pending.Message);
+        Assert.Equal(CasePagesService.PagesPending, pending.Message);
         Assert.Equal([300], counted.Submits);
         Assert.Equal([(300, TimeSpan.Zero), (300, TimeSpan.Zero)], counted.Reads);
         Assert.Equal(0, counted.Gets);
@@ -266,11 +267,11 @@ public sealed class CasePagesTests : ServiceTestBase
         var worker = Worker(pages, casePages, maxAttempts: 1);
         var caseId = await CreateAsync(casePages, [Url(1), Url(2), Url(3), Url(4)], ct);
         Assert.Equal([("PENDING", null), ("PENDING", null), ("PENDING", null), ("PENDING", null)], (await RevisionAsync(caseId, 1, ct)).Result.RequestedPages!.Select(Outcome));
-        await DueAsync(PageFetcher.FetchPage, T0.AddYears(10), "/a/4", ct);
+        await DueAsync(JobTypes.FetchPage, T0.AddYears(10), "/a/4", ct);
 
         await worker.RunOnceAsync(ct);
         await worker.RunOnceAsync(ct);
-        Assert.Equal((JobStatus.Pending, BatchService.CasePagesPending, 1), ((await JobAsync(caseId, ct))!.Status, (await JobAsync(caseId, ct))!.ErrorCode, (await _cases.GetAsync(caseId, ct))!.CurrentRevision));
+        Assert.Equal((JobStatus.Pending, CasePagesService.PagesPending, 1), ((await JobAsync(caseId, ct))!.Status, (await JobAsync(caseId, ct))!.ErrorCode, (await _cases.GetAsync(caseId, ct))!.CurrentRevision));
 
         _clock.Advance(TimeSpan.FromMinutes(60));
         var done = await RunUntilDoneAsync(worker, caseId, ct);
@@ -364,7 +365,7 @@ public sealed class CasePagesTests : ServiceTestBase
         var racing = new WriteAfterCaseRead(_cases);
         var casePages = CasePages(pages, racing);
         var caseId = await CreateAsync(casePages, [Url(1)], ct);
-        await DueAsync(CasePagesService.PinCasePages, T0.AddYears(10), ct: ct);
+        await DueAsync(JobTypes.PinCasePages, T0.AddYears(10), ct: ct);
         await Worker(pages, casePages).RunOnceAsync(ct);
         var job = await PayloadAsync(ct);
         racing.Arm(async () => await _caseService.ReanalyzeAsync(caseId, TxtCaseReader.ReadFiles(ListSearchFiles.Case(Name)), ct, ListSearchFiles.Case(Name)));

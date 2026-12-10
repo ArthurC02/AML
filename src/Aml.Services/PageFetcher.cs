@@ -11,9 +11,9 @@ namespace Aml.Services;
 /// <summary>The FETCH_PAGE job's payload: never customer data.</summary>
 public sealed record PageJob(string PageId, string Url);
 
-public sealed class PageFetcher(IPageStore store, Func<Uri, CancellationToken, Task<PageFetch>> fetch, PageReader reader, TimeProvider clock)
+public sealed class PageFetcher(IPageStore store, Func<Uri, CancellationToken, Task<PageFetch>> fetch, PageReader reader, TimeProvider clock) : IJobHandler
 {
-    public const string FetchPage = "FETCH_PAGE";
+    public string JobType => JobTypes.FetchPage;
 
     /// <summary>Far above the gap between a submit's page write and its job write; a job queued inside it changes nothing, the
     /// submit's own insert of the same id then reading as already there.</summary>
@@ -22,13 +22,31 @@ public sealed class PageFetcher(IPageStore store, Func<Uri, CancellationToken, T
     // The ids follow from the key, so a submit repeated after a stop names the job the page is already queued under.
     internal static NewJob Job(PageReceipt page)
     {
-        var key = $"{FetchPage}:{page.PageId}:{page.RequestedAt.UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}";
+        var key = $"{JobTypes.FetchPage}:{page.PageId}:{page.RequestedAt.UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}";
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(key));
-        return new NewJob(new Guid(hash.AsSpan(0, 16)).ToString(), FetchPage, new Guid(hash.AsSpan(16, 16)).ToString(), key,
+        return new NewJob(new Guid(hash.AsSpan(0, 16)).ToString(), JobTypes.FetchPage, new Guid(hash.AsSpan(16, 16)).ToString(), key,
             JsonSerializer.Serialize(new PageJob(page.PageId, page.Url), CaseJson.Options));
     }
 
     public Task<int> QueueStrandedAsync(CancellationToken ct) => store.QueueStrandedAsync(clock.GetUtcNow() - StrandedAfter, Job, ct);
+
+    public async Task<string?> UpkeepAsync(CancellationToken ct) => await QueueStrandedAsync(ct).ConfigureAwait(false) is > 0 and var stranded
+        ? $"{stranded} page(s) left PENDING without their fetch job were repaired (the job queued, or the page put under the job holding its key)"
+        : null;
+
+    public async Task<JobOutcome> RunAsync(JobAttempt attempt, CancellationToken ct)
+    {
+        if (JobPayload.Read<PageJob>(attempt.Payload) is not { PageId: not null, Url: not null } page) return new JobOutcome.DeadLetter(BatchService.InvalidPayload);
+        await FetchAsync(page, attempt.JobId, attempt.LastAttempt, attempt.BeforeWrite, ct, attempt.Due).ConfigureAwait(false);
+        return new JobOutcome.Done();
+    }
+
+    public JobOutcome? Outcome(Exception e) => e switch
+    {
+        StageAnswerMissingException => new JobOutcome.Retry(StageAnswerMissingException.Code),
+        PageFetchRetryException retry => new JobOutcome.Retry(retry.Message),
+        _ => null,
+    };
 
     public async Task FetchAsync(PageJob job, string jobId, bool lastAttempt, Func<Task> beforeWrite, CancellationToken ct, DateTimeOffset? deadline = null)
     {

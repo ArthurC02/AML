@@ -13,9 +13,22 @@ public class CodeCatalogTests
     [Fact]
     public void Every_job_error_code_is_in_the_catalog()
     {
-        string[] codes = [BatchService.InvalidInput, BatchService.InvalidPayload, BatchService.Timeout, BatchService.LeaseExpired,
-            BatchService.ReleaseLimit, BatchService.SearchPagesPending, BatchService.CasePagesPending, BatchService.SearchProviderFault, BatchService.ExceptionCode(new InvalidOperationException())];
+        string[] codes = [CaseAnalysisJob.InvalidInput, BatchService.InvalidPayload, BatchService.Timeout, BatchService.LeaseExpired,
+            BatchService.ReleaseLimit, BatchService.JobNotOnThisHost, StageAnswerMissingException.Code,
+            CasePageReanalysis.InputSuperseded, SearchService.PagesPending, CasePagesService.PagesPending, Core.Pages.WebSearchCodes.ProviderFault,
+            BatchService.ExceptionCode(new InvalidOperationException())];
         Assert.All(codes, c => Assert.Equal("JOB_ERROR", CodeCatalog.Find(c)?.Kind));
+    }
+
+    // pipeline-api-and-batch.md#errors: the bank host titles a problem from the catalog; every code its endpoints, problem
+    // handlers and the shared responses name (their upper-case constants), and the code of every status, has an entry.
+    [Fact]
+    public void Every_problem_code_of_the_bank_host_has_a_catalog_text()
+    {
+        var codes = ProblemCodeConstants.Of(typeof(Program).Assembly, typeof(Aml.Hosting.ProblemResponses).Assembly)
+            .Concat(Enumerable.Range(400, 200).Select(Aml.Hosting.ProblemResponses.CodeOf)).Distinct().ToList();
+        Assert.Contains("PAGE_UNUSABLE", codes);
+        Assert.All(codes, c => Assert.True(CodeCatalog.All.ContainsKey(c), c));
     }
 
     // pipeline-api-and-batch.md#result-labels: every result code resolves, named by its label; HIT shares its entry with the condition status.

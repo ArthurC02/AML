@@ -12,7 +12,7 @@ public sealed record CodeEntry(string Code, string Kind, string Name, string Des
 /// <summary>The single source of every emitted code's meaning (GET /api/codes); values joined with "；" are looked up one by one.</summary>
 public static class CodeCatalog
 {
-    public const string Version = "codes-52";
+    public const string Version = "codes-53";
 
     private const string Sources = "docs/feature/external-sources.md";
     private const string Identity = "docs/feature/identity-adjudication.md";
@@ -198,7 +198,7 @@ public static class CodeCatalog
         ("DATA_QUALITY", "RELATED_PARTY_NOT_FOUND", "關聯人記錄不在檔案中", "關聯人檔案中沒有參考號碼與案件資訊的關聯方參考號碼相同的記錄（含檔案或案件資訊未載參考號碼），不讀任何欄位，以免把他人的資料當成受檢對象。", "TxtCaseReader", Extraction + "#file-layouts"),
         ("DATA_QUALITY", "DATE_AFTER_ANALYSIS_DATE", "日期晚於分析日", "日期晚於分析日，不是真實日期，視為缺漏、不參與比對（冒號後為欄位）。", "IdentityDecisionPolicy.Decide", Extraction + "#date-precision"),
         ("DATA_QUALITY", "FIELD_TRUNCATED", "欄位超過長度上限", "文字欄位超過長度上限（名單附註 32,767 字，即工作表一格的上限），只保留前段（冒號後為欄位）；完整原文仍在案件輸入檔中。名單附註被截斷時，未讀的後段可能記載出生日期，擋下自動 MATCH。", "ProfileExportReader", Extraction + "#profile-notes"),
-        ("DATA_QUALITY", "ENCODING_FALLBACK", "編碼改用 CP950", "檔案不是 UTF-8，改以 CP950（Big5）讀取（冒號後為檔名）。", "CaseExport", Extraction + "#encoding"),
+        ("DATA_QUALITY", "ENCODING_FALLBACK", "編碼改用 CP950", "檔案不是 UTF-8，改以 CP950（Big5）讀取（冒號後為檔名）。", "TextFiles.Decode / CaseExport", Extraction + "#encoding"),
         ("DATA_QUALITY", "FIELD_ABSENT", "欄位不存在", "身分比對用的欄位不在檔案中（冒號後為欄位）。", "ProfileExportReader / TxtCaseReader", Extraction + "#missing-values"),
         ("DATA_QUALITY", "FIELD_BLANK", "欄位空白", "身分比對用的欄位空白（冒號後為欄位）。", "ProfileExportReader / TxtCaseReader", Extraction + "#missing-values"),
         ("DATA_QUALITY", "PLACEHOLDER_DASH", "欄位為破折號", "身分比對用的欄位只有破折號（冒號後為欄位）。", "ProfileExportReader / TxtCaseReader", Extraction + "#missing-values"),
@@ -229,20 +229,20 @@ public static class CodeCatalog
         ("RETRIEVAL_ROUTE", "CASE_TABLE", "案件疑似名單表", "取自案件資訊的疑似符合名單表。", "ListService", Identity + "#retrieval-modes"),
 
         // API problems (RFC 9457 type /api/codes/{code}) and the input problems listed in their errors[].
-        ("PROBLEM", "INVALID_REQUEST", "請求無效", "參數或內容不符合端點要求；依 fix 修正後重送。", "Api", Api + "#errors"),
+        ProblemCodes.InvalidRequestEntry,
         ("PROBLEM", "UNSUPPORTED_FILE", "不支援的檔案", "只接受 .txt、.html、.htm，每檔 5 MB 以內。", "Uploads", Api + "#errors"),
         ("PROBLEM", "INPUT_INCOMPLETE", "輸入檔不完整", "缺少必要檔案：恰好一份案件資訊，以及受檢對象自己的背景資料檔。缺名單檔不是錯誤（該名單為 NOT_EVALUATED）。", "TxtCaseReader.RequiredFileProblem", Api + "#errors"),
         ("PROBLEM", "INPUT_UNREADABLE", "輸入檔無法讀取", "檔案不是預期的匯出版面；errors[] 指出檔案、表格與問題。", "TxtCaseReader", Api + "#errors"),
-        ("PROBLEM", "NOT_FOUND", "找不到", "案件、revision、批次、名單、網頁或路徑不存在。", "Api", Api + "#errors"),
-        ("PROBLEM", "HTTP_ERROR", "HTTP 錯誤", "其他 4xx，例如方法不允許；依 status 處理。", "Api", Api + "#errors"),
-        ("PROBLEM", "INTERNAL_ERROR", "系統錯誤", "未預期的錯誤；不需修改請求，稍後重試或通報。", "Api", Api + "#errors"),
+        ProblemCodes.NotFoundEntry,
+        ProblemCodes.HttpErrorEntry,
+        ProblemCodes.InternalErrorEntry,
         ("PROBLEM", "PAGE_NOT_READY", "網頁尚未讀取", "pageIds 指名的網頁仍為 PENDING（409）；等 GET /api/pages/{pageId} 為 READ 後重送。", "PagePinning.PinAsync", Sources + "#received-url-source-2"),
         ("PROBLEM", "PLATFORM_UNAVAILABLE", "公開資料平台無法使用", "設定 Platform:Url 時，讀取附加新聞法律階段與摘要（digest）並保存收到網頁的公開資料平台連不上、逾時（Platform:TimeoutSeconds）、回應 5xx、408、429，或回應 200 卻不是 JSON（503）；平台上新聞模型失敗（平台回應 500）亦以此碼到達。未分析，不寫入 revision。POST /api/pages、GET /api/pages/{pageId}，以及以 pageIds 指名網頁的 Case 或批次送出（整批拒絕）亦以此回應。不需修改請求，稍後重送。批次工作以此為 errorCode，依重試預算重試，預算用盡後進入 DEAD_LETTER；但 Platform:TimeoutSeconds 為預設值（等於 Batch:Timeout）時，平台無回應的批次嘗試由工作自身期限先結束，記為 TIMEOUT，逾時的 PLATFORM_UNAVAILABLE 只見於同步的 POST /api/cases，或 Platform:TimeoutSeconds 短於工作剩餘時間時。", "PlatformNewsStageReadings", Api + "#errors"),
         ("PROBLEM", "LIST_CHANGING", "名單匯入中", "名單資料庫正在匯入，名單搜尋每次讀取都遇到變動（503，附 Retry-After）；不需修改請求，稍後重送。", "ListService.SearchAsync", Identity + "#the-list-search-of-a-case"),
         ("PROBLEM", "PAGE_UNUSABLE", "網頁無法使用", "pageIds 指名的網頁不存在，或為 REFUSED、FAILED（400）；errors[] 列出每個網頁與其問題。", "PagePinning.PinAsync", Sources + "#received-url-source-2"),
-        ("PROBLEM", "SEARCH_NOT_CONFIGURED", "未設定網路搜尋", "此主機沒有設定網路搜尋服務（501）：銀行主機未設定 Search:Provider 也未設定 Platform:Url 時，未排入工作；公開資料平台未設定 Search:Provider 時，searchWeb 以此回應，銀行主機視為平台無法使用（PLATFORM_UNAVAILABLE，依重試預算重試）。", "SearchesEndpoints", Sources + "#grounding-search-source-3"),
-        ("PROBLEM", "SEARCH_UNAVAILABLE", "網路搜尋服務暫時無法使用", "公開資料平台的 searchWeb：其搜尋服務連不上、逾時（Search:TimeoutSeconds）、回應 408、429、5xx、無法歸類的 400，或回應無法讀取（503）；銀行主機視為平台無法使用（PLATFORM_UNAVAILABLE，依重試預算重試）。", "SearchesEndpoints", Sources + "#grounding-search-source-3"),
-        ("PROBLEM", "SEARCH_REJECTED", "網路搜尋服務拒絕查詢", "公開資料平台的 searchWeb：其搜尋服務拒絕此查詢（未指明本主機原因的 400 INVALID_ARGUMENT、查詢被封鎖；422）；同一查詢再送仍被拒絕，銀行主機的 SEARCH_WEB 工作直接進入 DEAD_LETTER。", "SearchesEndpoints", Sources + "#grounding-search-source-3"),
+        WebSearchCodes.NotConfiguredEntry,
+        WebSearchCodes.UnavailableEntry,
+        WebSearchCodes.RejectedEntry,
         ("LIST_TYPE", "SANCTION", "制裁", "制裁名單。", "SourceConditions.Determine", Watchlist + "#list-types"),
         ("LIST_TYPE", "PEP", "重要政治性職務人士", "PEP 名單。", "SourceConditions.Determine", Watchlist + "#list-types"),
         ("LIST_TYPE", "RCA", "PEP 之家屬或密切關係人", "RCA：PEP 的家屬或密切關係人。", "SourceConditions.Determine", Watchlist + "#list-types"),
@@ -325,15 +325,15 @@ public static class CodeCatalog
         ("NEWS_MATCH", "PROFILE_NAME", "名單人物", "報導中的姓名與名單姓名相同，或匿稱的姓氏只對應到報導中名單人物的全名。", "NewsDigests.Build", Watchlist + "#news-digest"),
         ("NEWS_MATCH", "PROFILE_SURNAME", "同姓匿稱", "匿稱（王姓男子、王男）的姓氏與名單人物相同；是否同一人需人工判斷。", "NewsDigests.Build", Watchlist + "#news-digest"),
         ("NEWS_MATCH", "OTHER_PERSON", "其他人", "報導中的其他人物。", "NewsDigests.Build", Watchlist + "#news-digest"),
-        ("JOB_ERROR", "INVALID_INPUT", "輸入不可用", "批次項目的檔案不完整或不是匯出版面；重跑會同樣失敗，同一 triggerEventId 與 subjectRef 再送批次也只會列為重複。修正檔案後以 POST /api/cases 建立。", "BatchService", Api + "#durable-batch-execution"),
+        ("JOB_ERROR", "INVALID_INPUT", "輸入不可用", "批次項目的檔案不完整或不是匯出版面；重跑會同樣失敗，同一 triggerEventId 與 subjectRef 再送批次也只會列為重複。修正檔案後以 POST /api/cases 建立。", "CaseAnalysisJob", Api + "#durable-batch-execution"),
         ("JOB_ERROR", "INVALID_PAYLOAD", "工作內容無法讀取", "未知的工作類型、無法解析的 JSON 或缺欄位；立即進入 DEAD_LETTER，重跑會同樣失敗。", "BatchService", Api + "#durable-batch-execution"),
         ("JOB_ERROR", "JOB_NOT_ON_THIS_HOST", "此主機不執行此工作類型", "主機沒有執行此工作類型的服務：設定 Platform:Url 的銀行主機不執行 FETCH_PAGE（切換前留在工作表中的網頁工作，網頁改由平台讀取），平台主機只執行 FETCH_PAGE；立即進入 DEAD_LETTER，在此主機重跑會同樣失敗。以 POST /api/pages 重新送出網址。", "BatchService", Api + "#durable-batch-execution"),
         ("JOB_ERROR", "TIMEOUT", "逾時", "工作超過 Batch:Timeout，不寫入 revision；依重試預算重試。", "BatchService", Api + "#durable-batch-execution"),
-        ("JOB_ERROR", "STAGE_NO_ANSWER","模型回答缺值", "已設定的法律階段模型在 HIT 或 UNKNOWN 條件上有回答缺值（STAGE_READER_NO_ANSWER），或 FETCH_PAGE 工作中網頁判斷的模型回答缺值（UNANSWERED）；不寫入 revision 或網頁結果，依重試預算重試。最後一次嘗試照常寫入（該 hit 階段為 UNKNOWN 並帶 STAGE_READER_NO_ANSWER；網頁判斷為 UNANSWERED），工作成功，不進入 DEAD_LETTER。", "BatchService", Api + "#durable-batch-execution"),
-        ("JOB_ERROR", "INPUT_SUPERSEDED", "輸入已被較新 revision 取代", "SEARCH_WEB 或 PIN_CASE_PAGES 的重新分析寫入前，另一個分析已寫入較新的 revision（可能帶較新的輸入），本次不寫入 revision；退避後以最新輸入重跑，本次不計入嘗試，不進入 DEAD_LETTER。", "BatchService", Api + "#durable-batch-execution"),
-        ("JOB_ERROR", "SEARCH_PROVIDER_FAULT", "搜尋服務拒絕本主機", "SEARCH_WEB 工作：搜尋服務拒絕的是本主機而非查詢（API 金鑰、模型、專案或地區設定錯誤：401、403、404、其他 4xx、3xx、400 FAILED_PRECONDITION、金鑰不是合法標頭值）；每個查詢都會遇到，直接進入 DEAD_LETTER，搜尋紀錄為 FAILED。由維運人員修正搜尋服務設定（設定 Platform:Url 時為平台的 Search:Gemini:*）後重跑批次。公開資料平台的 searchWeb 以 424 及此碼回應。", "BatchService", Sources + "#the-gemini-provider"),
-        ("JOB_ERROR", "SEARCH_PAGES_PENDING", "搜尋找到的網頁仍在讀取", "SEARCH_WEB 工作保留的網頁仍為 PENDING（由各自的 FETCH_PAGE 工作讀取）；退避（Batch:RetryDelay）後再看，本次不計入嘗試，不進入 DEAD_LETTER。", "BatchService", Api + "#durable-batch-execution"),
-        ("JOB_ERROR", "CASE_PAGES_PENDING", "案件網址的網頁仍在讀取", "PIN_CASE_PAGES 工作等待的案件網址（pageUrls）網頁仍為 PENDING（由各自的 FETCH_PAGE 工作讀取），且未超過 CasePages:MaxWaitMinutes；退避（Batch:RetryDelay）後再看，本次不計入嘗試，不進入 DEAD_LETTER。", "BatchService", Api + "#durable-batch-execution"),
+        ("JOB_ERROR", "STAGE_NO_ANSWER","模型回答缺值", "已設定的法律階段模型在 HIT 或 UNKNOWN 條件上有回答缺值（STAGE_READER_NO_ANSWER），或 FETCH_PAGE 工作中網頁判斷的模型回答缺值（UNANSWERED）；不寫入 revision 或網頁結果，依重試預算重試。最後一次嘗試照常寫入（該 hit 階段為 UNKNOWN 並帶 STAGE_READER_NO_ANSWER；網頁判斷為 UNANSWERED），工作成功，不進入 DEAD_LETTER。", "StageAnswerMissingException", Api + "#durable-batch-execution"),
+        ("JOB_ERROR", "INPUT_SUPERSEDED", "輸入已被較新 revision 取代", "SEARCH_WEB 或 PIN_CASE_PAGES 的重新分析寫入前，另一個分析已寫入較新的 revision（可能帶較新的輸入），本次不寫入 revision；退避後以最新輸入重跑，本次不計入嘗試，不進入 DEAD_LETTER。", "CasePageReanalysis", Api + "#durable-batch-execution"),
+        WebSearchCodes.ProviderFaultEntry,
+        ("JOB_ERROR", "SEARCH_PAGES_PENDING", "搜尋找到的網頁仍在讀取", "SEARCH_WEB 工作保留的網頁仍為 PENDING（由各自的 FETCH_PAGE 工作讀取）；退避（Batch:RetryDelay）後再看，本次不計入嘗試，不進入 DEAD_LETTER。", "SearchService.SettleAsync", Api + "#durable-batch-execution"),
+        ("JOB_ERROR", "CASE_PAGES_PENDING", "案件網址的網頁仍在讀取", "PIN_CASE_PAGES 工作等待的案件網址（pageUrls）網頁仍為 PENDING（由各自的 FETCH_PAGE 工作讀取），且未超過 CasePages:MaxWaitMinutes；退避（Batch:RetryDelay）後再看，本次不計入嘗試，不進入 DEAD_LETTER。", "CasePagesService", Api + "#durable-batch-execution"),
         ("JOB_ERROR", "EXCEPTION","未預期的例外", "EXCEPTION:<例外型別>，例如資料庫錯誤；依重試預算重試，預算用盡後修正原因再以 rerun 重跑。", "BatchService", Api + "#durable-batch-execution"),
         ("JOB_ERROR", "LEASE_EXPIRED", "租約逾期", "工作者中途停止，租約到期後工作回到佇列；預算用盡則進入 DEAD_LETTER。", "JobStore.ReclaimExpiredAsync", Api + "#durable-batch-execution"),
         ("JOB_ERROR", "RELEASE_LIMIT", "停機中斷過多", "主機停機時中斷超過 Batch:MaxReleases 次後，每次中斷都計入嘗試；預算用盡則進入 DEAD_LETTER。確認工作為何拖住停機後再以 rerun 重跑。", "JobStore.ReleaseAsync", Api + "#durable-batch-execution"),

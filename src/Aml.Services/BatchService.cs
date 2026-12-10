@@ -1,9 +1,4 @@
-using System.Text.Json;
-using Aml.Contracts;
-using Aml.Core.Cases;
-using Aml.Core.CaseState;
 using Aml.Services.Ports;
-using Aml.Core.Screening;
 using Aml.Core.Shared;
 
 namespace Aml.Services;
@@ -42,24 +37,20 @@ public sealed record BatchOptions
     }
 }
 
+/// <summary>The job dispatcher: a claimed job goes to the handler registered for its type (pipeline-api-and-batch.md#job-handlers).</summary>
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001", Justification = "The slot semaphore holds no handle and must outlive a drain that overruns the host's shutdown timeout.")]
-public sealed class BatchService(IJobStore queue, CaseAnalysisJob? analyses, BatchOptions options, TimeProvider clock,
-    PageFetcher? pages = null, SearchService? searches = null, CasePagesService? casePages = null)
+public sealed class BatchService(IJobStore queue, BatchOptions options, TimeProvider clock, params IEnumerable<IJobHandler> handlers)
 {
-    public const string InvalidInput = "INVALID_INPUT";
     public const string InvalidPayload = "INVALID_PAYLOAD";
     public const string Timeout = "TIMEOUT";
-    public const string StageNoAnswer = "STAGE_NO_ANSWER"; // a configured stage model's answer is missing; retried, the last attempt writes
-    public const string InputSuperseded = "INPUT_SUPERSEDED"; // a page-waiting job's re-analysis overtaken by a newer revision; run again, the attempt not counted
-    public const string SearchPagesPending = "SEARCH_PAGES_PENDING"; // a search's kept pages still being fetched; looked at again, the attempt not counted
-    public const string CasePagesPending = "CASE_PAGES_PENDING"; // a Case's URLs' pages still being fetched; looked at again, the attempt not counted
     public const string LeaseExpired = "LEASE_EXPIRED"; // written by the job store when it reclaims an expired lease
     public const string ReleaseLimit = "RELEASE_LIMIT"; // written by the job store when a job interrupted past Batch:MaxReleases spends its attempts
     public const string PlatformUnavailable = "PLATFORM_UNAVAILABLE"; // the public-data platform did not answer; retried as any failed attempt
-    public const string SearchProviderFault = "SEARCH_PROVIDER_FAULT"; // the search provider refused this host (key, model, project); dead-lettered at once
     public const string JobNotOnThisHost = "JOB_NOT_ON_THIS_HOST"; // a job type this host does not run (a FETCH_PAGE left on the bank host after the switch to Platform:Url)
 
     public static string ExceptionCode(Exception e) => "EXCEPTION:" + e.GetType().Name;
+
+    private readonly Dictionary<string, IJobHandler> _handlers = handlers.ToDictionary(h => h.JobType, StringComparer.Ordinal);
 
     // A new lease owner per claim: a job whose lease expired and that this process claims again is not the earlier attempt's.
     private static string NewLeaseOwner() => $"{Environment.MachineName}:{Guid.NewGuid():N}";
@@ -129,8 +120,7 @@ public sealed class BatchService(IJobStore queue, CaseAnalysisJob? analyses, Bat
                 Warn?.Invoke($"{reclaimed + deadLettered} job(s) whose worker stopped without a word were reclaimed ({LeaseExpired})");
             if (reclaimed > 0) JobTelemetry.JobAttempts.Add(reclaimed, new KeyValuePair<string, object?>("outcome", "RECLAIMED"));
             if (deadLettered > 0) JobTelemetry.JobAttempts.Add(deadLettered, new("outcome", "DEAD_LETTER"), new("error_code", LeaseExpired));
-            if (pages is not null && await pages.QueueStrandedAsync(ct).ConfigureAwait(false) is > 0 and var stranded)
-                Warn?.Invoke($"{stranded} page(s) left PENDING without their fetch job were repaired (the job queued, or the page put under the job holding its key)");
+            await UpkeepAsync(ct).ConfigureAwait(false);
             // No token: a claim cancelled after its commit would leave jobs RUNNING with no task to run or release them.
             jobs = await queue.ClaimAsync(NewLeaseOwner(), free, now, now + options.Lease, CancellationToken.None).ConfigureAwait(false);
         }
@@ -142,6 +132,12 @@ public sealed class BatchService(IJobStore queue, CaseAnalysisJob? analyses, Bat
         if (jobs.Count < free) _slots.Release(free - jobs.Count);
         // Task.Run: CPU-bound work and synchronous SQLite would otherwise run jobs one by one; no token, or an unstarted job keeps its slot.
         return jobs.Select(j => Task.Run(() => RunInSlotAsync(j, ct), CancellationToken.None)).ToList();
+    }
+
+    private async Task UpkeepAsync(CancellationToken ct)
+    {
+        foreach (var handler in _handlers.Values)
+            if (await handler.UpkeepAsync(ct).ConfigureAwait(false) is { } warning) Warn?.Invoke(warning);
     }
 
     private async Task<int> TakeEveryFreeSlotAsync(CancellationToken ct)
@@ -170,79 +166,27 @@ public sealed class BatchService(IJobStore queue, CaseAnalysisJob? analyses, Bat
         }
     }
 
-    private Task RunAsync(ClaimedJob job, CancellationToken ct) => job.JobType switch
-    {
-        CaseAnalysisJob.AnalyzeCase when analyses is not null => RunAnalysisAsync(job, analyses, ct),
-        PageFetcher.FetchPage when pages is not null => RunPageAsync(job, pages, ct),
-        SearchService.SearchWeb when searches is { Configured: true } => RunSearchAsync(job, searches, ct),
-        CasePagesService.PinCasePages when casePages is not null => RunCasePagesAsync(job, casePages, ct),
-        CaseAnalysisJob.AnalyzeCase or PageFetcher.FetchPage or SearchService.SearchWeb or CasePagesService.PinCasePages => DeadLetterAsync(job, JobNotOnThisHost),
-        _ => DeadLetterAsync(job, InvalidPayload),
-    };
+    private Task RunAsync(ClaimedJob job, CancellationToken ct) =>
+        _handlers.TryGetValue(job.JobType, out var handler) ? RunGuardedAsync(job, handler, ct)
+        : RecordAsync(job, new JobOutcome.DeadLetter(JobTypes.All.Contains(job.JobType) ? JobNotOnThisHost : InvalidPayload));
 
-    private async Task RunAnalysisAsync(ClaimedJob job, CaseAnalysisJob analyses, CancellationToken ct)
+    private async Task RunGuardedAsync(ClaimedJob job, IJobHandler handler, CancellationToken ct)
     {
-        CaseJobReading reading;
-        try
-        {
-            reading = analyses.Read(job.Payload);
-        }
-#pragma warning disable CA1031 // failure isolation, as in RunGuardedAsync
-        catch (Exception e)
-#pragma warning restore CA1031
-        {
-            await FailedAsync(job, e).ConfigureAwait(false);
-            return;
-        }
-        if (reading.Refusal is { } refusal)
-        {
-            await DeadLetterAsync(job, refusal).ConfigureAwait(false);
-            return;
-        }
-        await RunGuardedAsync(job, async deadline =>
-            await analyses.RunAsync(reading, () => RenewLeaseBeforeWriteAsync(job, ct), job.JobId, job.AttemptCount >= options.MaxAttempts, deadline)
-                .ConfigureAwait(false), ct).ConfigureAwait(false);
-    }
-
-    private Task RunPageAsync(ClaimedJob job, PageFetcher pages, CancellationToken ct)
-    {
-        if (ReadPagePayload(job) is not { } page) return DeadLetterAsync(job, InvalidPayload);
-
         var due = clock.GetUtcNow() + options.Timeout;
-        return RunGuardedAsync(job, async deadline =>
-        {
-            await pages.FetchAsync(page, job.JobId, job.AttemptCount >= options.MaxAttempts, () => RenewLeaseBeforeWriteAsync(job, ct), deadline, due).ConfigureAwait(false);
-            return (null, null);
-        }, ct);
-    }
-
-    private Task RunSearchAsync(ClaimedJob job, SearchService searches, CancellationToken ct) =>
-        ReadCasePayload<SearchJob>(job) is { SearchId: not null } search
-            ? RunGuardedAsync(job, async deadline =>
-            {
-                var (caseId, revision) = await searches.RunAsync(search, () => RenewLeaseBeforeWriteAsync(job, ct), job.AttemptCount >= options.MaxAttempts, deadline).ConfigureAwait(false);
-                return (caseId, revision);
-            }, ct)
-            : DeadLetterAsync(job, InvalidPayload);
-
-    private Task RunCasePagesAsync(ClaimedJob job, CasePagesService casePages, CancellationToken ct) =>
-        ReadCasePayload<CasePagesJob>(job) is { CaseId: not null, PageIds: not null } pinning
-            ? RunGuardedAsync(job, async deadline =>
-                await casePages.RunAsync(pinning, () => RenewLeaseBeforeWriteAsync(job, ct), job.AttemptCount >= options.MaxAttempts, deadline).ConfigureAwait(false), ct)
-            : DeadLetterAsync(job, InvalidPayload);
-
-    private async Task RunGuardedAsync(ClaimedJob job, Func<CancellationToken, Task<(string? CaseId, int? Revision)>> work, CancellationToken ct)
-    {
         // The constructor, unlike CancelAfter, cancels at once for a zero timeout.
         using var deadline = new CancellationTokenSource(options.Timeout, clock);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token);
+        JobOutcome outcome;
         try
         {
-            var (caseId, revision) = await work(linked.Token).ConfigureAwait(false);
-            // Outcome writes take no token: once the analysis is stored, a stopping host still records it.
-            if (!await queue.CompleteAsync(job.JobId, job.LeaseOwner, caseId, revision, clock.GetUtcNow(), CancellationToken.None).ConfigureAwait(false))
-                Warn?.Invoke($"Job {job.JobId}: completed, but its lease had passed to another worker; the job state was left to that worker");
-            JobTelemetry.JobAttempts.Add(1, new KeyValuePair<string, object?>("outcome", "SUCCEEDED"));
+            var attempt = new JobAttempt(job.JobId, job.Payload, job.AttemptCount >= options.MaxAttempts, due, () => RenewLeaseBeforeWriteAsync(job, ct));
+            outcome = await handler.RunAsync(attempt, linked.Token).ConfigureAwait(false);
+            // Inside the try: a failed completion write is an attempt failed, as any other.
+            if (outcome is JobOutcome.Done)
+            {
+                await RecordAsync(job, outcome).ConfigureAwait(false);
+                return;
+            }
         }
 #pragma warning disable CA1031 // whatever the stop surfaced as (a cancellation, or a database error wrapping one), the job is not at fault
         catch (Exception) when (ct.IsCancellationRequested)
@@ -252,79 +196,76 @@ public sealed class BatchService(IJobStore queue, CaseAnalysisJob? analyses, Bat
             if (released is null) Warn?.Invoke($"Job {job.JobId}: not released on shutdown, its lease had passed to another worker");
             if (released == JobStatus.DeadLetter) JobTelemetry.JobAttempts.Add(1, new("outcome", "DEAD_LETTER"), new("error_code", ReleaseLimit));
             else JobTelemetry.JobAttempts.Add(1, new KeyValuePair<string, object?>("outcome", "RELEASED"));
-        }
-        catch (StageAnswerMissingException)
-        {
-            await FailAsync(job, StageNoAnswer, deadLetter: false).ConfigureAwait(false);
-        }
-        catch (CaseInputSupersededException)
-        {
-            // A lost race never spends the attempt budget or dead-letters.
-            JobTelemetry.JobAttempts.Add(1, new("outcome", "DEFERRED"), new("error_code", InputSuperseded));
-            if (!await queue.DeferAsync(job.JobId, job.LeaseOwner, InputSuperseded, clock.GetUtcNow() + ExponentialBackoff(job.AttemptCount), CancellationToken.None).ConfigureAwait(false))
-                Warn?.Invoke($"Job {job.JobId}: deferral not recorded, its lease had passed to another worker");
-        }
-        catch (PagesPendingException e)
-        {
-            // Waiting for pages never spends the attempt budget or dead-letters.
-            JobTelemetry.JobAttempts.Add(1, new("outcome", "DEFERRED"), new("error_code", e.Message));
-            if (!await queue.DeferAsync(job.JobId, job.LeaseOwner, e.Message, clock.GetUtcNow() + options.RetryDelay, CancellationToken.None).ConfigureAwait(false))
-                Warn?.Invoke($"Job {job.JobId}: deferral not recorded, its lease had passed to another worker");
-        }
-        catch (PageFetchRetryException e)
-        {
-            await FailAsync(job, e.Message, deadLetter: false).ConfigureAwait(false);
-        }
-        catch (Exception e) when (e is PlatformRequestRejectedException or Core.Pages.WebSearchRejectedException)
-        {
-            await DeadLetterAsync(job, ExceptionCode(e)).ConfigureAwait(false);
-        }
-        catch (Core.Pages.WebSearchProviderFaultException)
-        {
-            // Refused this host, not the query: every attempt meets it until an operator fixes the settings.
-            await DeadLetterAsync(job, SearchProviderFault).ConfigureAwait(false);
+            return;
         }
 #pragma warning disable CA1031 // failure isolation: one item's error must not stop the batch
         catch (Exception e)
 #pragma warning restore CA1031
         {
-            await FailedAsync(job, e).ConfigureAwait(false);
+            outcome = FailureOutcome(job, handler, e);
         }
+        await RecordAsync(job, outcome).ConfigureAwait(false);
     }
 
-    private Task FailedAsync(ClaimedJob job, Exception e)
+    // A handler's mapping that throws, or calls a failed attempt done, is its defect: the job's own exception is recorded.
+    private JobOutcome FailureOutcome(ClaimedJob job, IJobHandler handler, Exception e)
     {
-        var code = e switch
-        {
-            OperationCanceledException => Timeout,
-            PlatformUnavailableException => PlatformUnavailable,
-            _ => ExceptionCode(e),
-        };
-        return FailAsync(job, code, deadLetter: job.AttemptCount >= options.MaxAttempts);
-    }
-
-    private static T? ReadCasePayload<T>(ClaimedJob job) where T : class
-    {
+        JobOutcome? outcome;
         try
         {
-            return JsonSerializer.Deserialize<T>(job.Payload, CaseJson.Options);
+            outcome = handler.Outcome(e);
         }
-        catch (Exception e) when (e is JsonException or ArgumentNullException or NotSupportedException)
+#pragma warning disable CA1031 // the mapping's own failure must not leave the job RUNNING until its lease expires
+        catch (Exception second)
+#pragma warning restore CA1031
         {
-            return null;
+            Warn?.Invoke($"Job {job.JobId}: its handler's outcome for {e.GetType().Name} threw {second.GetType().Name}; recorded as a fault");
+            return Fault(e);
+        }
+        if (outcome is JobOutcome.Done) Warn?.Invoke($"Job {job.JobId}: its handler called {e.GetType().Name} done; recorded as a fault");
+        return outcome is null or JobOutcome.Done ? Fault(e) : outcome;
+    }
+
+    private static JobOutcome Fault(Exception e) => e switch
+    {
+        PlatformRequestRejectedException => new JobOutcome.DeadLetter(ExceptionCode(e)),
+        OperationCanceledException => new JobOutcome.Retry(Timeout),
+        PlatformUnavailableException => new JobOutcome.Retry(PlatformUnavailable),
+        _ => new JobOutcome.Retry(ExceptionCode(e)),
+    };
+
+    // Every case of JobOutcome, whose constructor is private: no outcome passes unrecorded.
+    private async Task RecordAsync(ClaimedJob job, JobOutcome outcome)
+    {
+        switch (outcome)
+        {
+            case JobOutcome.Done done:
+                await CompleteAsync(job, done).ConfigureAwait(false);
+                break;
+            case JobOutcome.DeadLetter d:
+                await FailAsync(job, d.Code, deadLetter: true).ConfigureAwait(false);
+                break;
+            case JobOutcome.Retry r:
+                await FailAsync(job, r.Code, deadLetter: job.AttemptCount >= options.MaxAttempts).ConfigureAwait(false);
+                break;
+            case JobOutcome.Defer d:
+                // Never spends the attempt budget or dead-letters.
+                JobTelemetry.JobAttempts.Add(1, new("outcome", "DEFERRED"), new("error_code", d.Code));
+                var after = d.Backoff ? ExponentialBackoff(job.AttemptCount) : options.RetryDelay;
+                if (!await queue.DeferAsync(job.JobId, job.LeaseOwner, d.Code, clock.GetUtcNow() + after, CancellationToken.None).ConfigureAwait(false))
+                    Warn?.Invoke($"Job {job.JobId}: deferral not recorded, its lease had passed to another worker");
+                break;
+            default:
+                throw new System.Diagnostics.UnreachableException($"Job outcome {outcome.GetType().Name} has no record");
         }
     }
 
-    private static PageJob? ReadPagePayload(ClaimedJob job)
+    private async Task CompleteAsync(ClaimedJob job, JobOutcome.Done done)
     {
-        try
-        {
-            return JsonSerializer.Deserialize<PageJob>(job.Payload, CaseJson.Options) is { PageId: not null, Url: not null } page ? page : null;
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
+        // Outcome writes take no token: once the analysis is stored, a stopping host still records it.
+        if (!await queue.CompleteAsync(job.JobId, job.LeaseOwner, done.CaseId, done.Revision, clock.GetUtcNow(), CancellationToken.None).ConfigureAwait(false))
+            Warn?.Invoke($"Job {job.JobId}: completed, but its lease had passed to another worker; the job state was left to that worker");
+        JobTelemetry.JobAttempts.Add(1, new KeyValuePair<string, object?>("outcome", "SUCCEEDED"));
     }
 
     private async Task RenewLeaseBeforeWriteAsync(ClaimedJob job, CancellationToken ct)
@@ -332,8 +273,6 @@ public sealed class BatchService(IJobStore queue, CaseAnalysisJob? analyses, Bat
         if (!await queue.RenewLeaseAsync(job.JobId, job.LeaseOwner, clock.GetUtcNow() + options.Lease, ct).ConfigureAwait(false))
             throw new InvalidOperationException($"Job {job.JobId} lost its lease");
     }
-
-    private Task DeadLetterAsync(ClaimedJob job, string errorCode) => FailAsync(job, errorCode, deadLetter: true);
 
     private TimeSpan ExponentialBackoff(int attemptCount) => options.RetryDelay * Math.Pow(2, Math.Max(0, attemptCount - 1));
 

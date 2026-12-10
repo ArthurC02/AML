@@ -107,7 +107,7 @@ public class StageReaderCaseTests : ServiceTestBase
             return null;
         }, TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(90));
         var service = new CaseService(_cases, clock, TestDates.Taipei, "test", stageReaders: [new Reader("classifier", LegalStage.Indicted), llm]);
-        var batch = new BatchService(_jobs, new CaseAnalysisJob(service, _ => ThreeHits()), options, clock);
+        var batch = new BatchService(_jobs, options, clock, new CaseAnalysisJob(service, _ => ThreeHits()));
         var b = await batch.SubmitAsync([new BatchItemRequest("s-retry-" + answersOnAttempt3, "e-retry", new Dictionary<string, string>())], ct);
 
         for (attempt = 1; attempt <= 2; attempt++)
@@ -116,7 +116,7 @@ public class StageReaderCaseTests : ServiceTestBase
             Assert.Equal(1, await batch.RunOnceAsync(ct));
             Assert.True(clock.GetUtcNow() - start < options.Timeout);
             var failed = Assert.Single((await batch.GetAsync(b.BatchId, ct))!.Items);
-            Assert.Equal((JobStatus.Pending, BatchService.StageNoAnswer, attempt, (string?)null, (int?)null),
+            Assert.Equal((JobStatus.Pending, StageAnswerMissingException.Code, attempt, (string?)null, (int?)null),
                 (failed.Status, failed.ErrorCode, failed.AttemptCount, failed.CaseId, failed.AnalysisRevision));
             // While the job retries, its Case (the job's id) exists unanalysed: what GET /api/cases/{caseId} and its revisions show.
             var summary = (await service.GetSummaryAsync(failed.JobId, ct))!;

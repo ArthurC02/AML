@@ -14,7 +14,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.AddHostDefaults("aml-api");
+builder.AddHostDefaults("aml-api", code => Aml.Core.Codes.CodeCatalog.All.TryGetValue(code, out var entry) ? (entry.Name, entry.Description) : null);
 var workbookConcurrency = builder.Configuration.GetValue<int?>("Api:WorkbookConcurrency") ?? 16;
 var workbookQueue = builder.Configuration.GetValue<int?>("Api:WorkbookQueue") ?? 64;
 // Checked at the start: a limit that cannot work would turn every workbook request into a 500.
@@ -54,6 +54,7 @@ var casePagesOptions = new CasePagesOptions
 casePagesOptions.Validate(batchOptions.Timeout);
 builder.Services.AddSingleton(casePagesOptions);
 builder.Services.AddSingleton<CasePagesService>();
+builder.Services.AddSingleton<CaseSearchJob>();
 builder.Services.AddSingleton(sp => ActivatorUtilities.CreateInstance<CaseService>(sp, HostSetup.AppVersion));
 builder.Services.AddJobWorker(batchOptions);
 builder.Services.AddSingleton<Func<IReadOnlyDictionary<string, string>, CaseInput>>(TxtCaseReader.ReadFiles);
@@ -69,7 +70,10 @@ builder.Services.AddSingleton<CaseFilesReader>(files =>
     }
 });
 builder.Services.AddSingleton<CaseAnalysisJob>();
-builder.Services.AddSingleton<BatchService>();
+// The job handlers this host runs; FETCH_PAGE's comes with AddPageReading, in process only.
+builder.Services.AddSingleton<IJobHandler>(sp => sp.GetRequiredService<CaseAnalysisJob>());
+builder.Services.AddSingleton<IJobHandler>(sp => sp.GetRequiredService<CaseSearchJob>());
+builder.Services.AddSingleton<IJobHandler>(sp => sp.GetRequiredService<CasePagesService>());
 builder.Services.AddSingleton<IListStore, ListStore>();
 builder.Services.AddSingleton<Func<string, SourceProfile>>(ProfileExportReader.ParseProfile);
 builder.Services.AddSingleton<UnreadableInput>(ProfileExportReader.IsUnreadable);
@@ -126,6 +130,7 @@ app.MapCases();
 app.MapBatches();
 app.MapProfiles();
 app.MapPages();
+app.MapCaseSearches();
 app.MapSearches();
 app.MapCodes();
 

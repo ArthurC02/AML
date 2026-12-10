@@ -47,7 +47,7 @@ public abstract class ServiceTestBase : IDisposable
     protected static Dictionary<string, string> CaseFiles() => GoldenCaseFiles.Read("GC-11");
 
     protected BatchService Batch(BatchOptions? options = null) =>
-        new(_jobs, new CaseAnalysisJob(_caseService, TxtCaseReader.ReadFiles), options ?? new BatchOptions(), TimeProvider.System);
+        new(_jobs, options ?? new BatchOptions(), TimeProvider.System, new CaseAnalysisJob(_caseService, TxtCaseReader.ReadFiles));
 
     protected static AnalysisRecord Partial(string caseId, int revision) =>
         new(caseId, revision, ScreeningAssessment.NotEvaluated, new CaseAnalysis([], [], []), null, null, null, T0);

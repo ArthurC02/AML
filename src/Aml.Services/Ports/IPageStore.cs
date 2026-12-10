@@ -20,8 +20,7 @@ public interface IPageStore
 
     /// <summary>Each page PENDING under its job unless already under it, then the job of each page PENDING queued unless its
     /// key is; a key held by a job under another id puts the page under that job, queued again first if it has finished. A
-    /// page marked here is answered as given,
-    /// any other as stored; a kept submit makes the pages kept.</summary>
+    /// page marked here is answered as given, any other as stored; a kept submit makes the pages kept.</summary>
     Task<IReadOnlyList<PageReceipt>> QueueAsync(IReadOnlyList<(PageReceipt Page, NewJob Job)> pages, bool transient, CancellationToken ct);
 
     /// <summary>Each page PENDING since at or before <paramref name="before"/> whose job id names no job: the job built for it

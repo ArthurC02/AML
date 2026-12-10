@@ -91,7 +91,7 @@ public sealed class PageStopTests : IDisposable
         await Assert.ThrowsAsync<SqliteException>(() => stopped.SubmitAsync([Url], transient: false, ct));
         await RestartAsync(_stopped, ct);
         var jobId = (await stopped.StoredAsync(PageId, ct)).JobId;
-        var worker = new BatchService(new JobStore(_stopped.Db), null, new BatchOptions(), clock, pages: stopped.Fetcher);
+        var worker = new BatchService(new JobStore(_stopped.Db), new BatchOptions(), clock, stopped.Fetcher);
 
         var reading = stopped.GetAllAsync([PageId], TimeSpan.FromMinutes(10), ct).ToListAsync(ct).AsTask();
         await PollSetAsync(clock, ct);
@@ -139,7 +139,7 @@ public sealed class PageStopTests : IDisposable
         Assert.Equal(2, repaired.Length); // the page and the one job
         var stored = await pages.StoredAsync(PageId, ct);
         Assert.Equal(("j-earlier", "b-earlier"), (stored.JobId, stored.BatchId));
-        await new BatchService(new JobStore(_stopped.Db), null, new BatchOptions(), clock, pages: pages.Fetcher).RunOnceAsync(ct);
+        await new BatchService(new JobStore(_stopped.Db), new BatchOptions(), clock, pages.Fetcher).RunOnceAsync(ct);
         Assert.Equal(PageStatus.Read, (await pages.GetAsync(PageId, ct))!.Status);
     }
 
@@ -164,7 +164,7 @@ public sealed class PageStopTests : IDisposable
         var repaired = await StateAsync(_stopped, ct);
         Assert.Equal(0, await pages.Fetcher.QueueStrandedAsync(ct));
         Assert.Equal(repaired, await StateAsync(_stopped, ct));
-        await new BatchService(new JobStore(_stopped.Db), null, new BatchOptions(), clock, pages: pages.Fetcher).RunOnceAsync(ct);
+        await new BatchService(new JobStore(_stopped.Db), new BatchOptions(), clock, pages.Fetcher).RunOnceAsync(ct);
 
         var page = await pages.StoredAsync(PageId, ct);
         Assert.Equal((PageStatus.Read, "j-earlier", "b-earlier"), (page.Page.Status, page.JobId, page.BatchId));
@@ -216,7 +216,7 @@ public sealed class PageStopTests : IDisposable
         var clock = new ManualTimeProvider(T0);
         var pages = Pages(_stopped, clock);
         await pages.SubmitAsync([Url], transient: false, ct);
-        await new BatchService(new JobStore(_stopped.Db), null, new BatchOptions(), clock, pages: pages.Fetcher).RunOnceAsync(ct);
+        await new BatchService(new JobStore(_stopped.Db), new BatchOptions(), clock, pages.Fetcher).RunOnceAsync(ct);
         var page = await pages.StoredAsync(PageId, ct);
         var job = await JobRowsAsync(_stopped, ct);
 

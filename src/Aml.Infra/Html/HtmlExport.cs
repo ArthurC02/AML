@@ -29,7 +29,7 @@ public static partial class HtmlExport
         _ => Kind.Customer,
     };
 
-    /// <summary>A page already decoded (CaseExport.Decode): its meta charset is not followed.</summary>
+    /// <summary>A page already decoded (<see cref="TextFiles.Decode"/>): its meta charset is not followed.</summary>
     public static string ToExportText(string html, Kind kind) =>
         Export(Parse((parser, ct) => parser.ParseDocumentAsync(html, ct)), kind);
 

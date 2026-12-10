@@ -21,6 +21,7 @@ public static class PageReadingConfiguration
         });
         services.AddSingleton<PageReader>();
         services.AddSingleton<PageFetcher>();
+        services.AddSingleton<IJobHandler>(sp => sp.GetRequiredService<PageFetcher>());
         services.AddSingleton<PageReceiver>();
         services.AddSingleton<IReceivedPages>(sp => sp.GetRequiredService<PageReceiver>());
     }

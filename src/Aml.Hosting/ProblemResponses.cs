@@ -1,21 +1,28 @@
-using Aml.Core.Codes;
+using Aml.Core.Shared;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Aml.Hosting;
 
-/// <summary>RFC 9457 problem responses of both hosts (pipeline-api-and-batch.md#errors); every problem has a detail,
-/// errors[] (what is wrong where) and fix (what to send instead), and its type is its code's catalog entry.</summary>
-public static class ProblemResponses
-{
-    public const string InvalidRequest = "INVALID_REQUEST";
-    public const string NotFound = "NOT_FOUND";
-    public const string HttpError = "HTTP_ERROR";
-    public const string InternalError = "INTERNAL_ERROR";
+/// <summary>A code's name and description; null for a code the host does not know.</summary>
+public delegate (string Name, string Description)? ProblemCodeTexts(string code);
 
-    public static string Type(string code) => $"/api/codes/{code}";
+/// <summary>RFC 9457 problem responses of both hosts (pipeline-api-and-batch.md#errors); every problem has a detail,
+/// errors[] (what is wrong where) and fix (what to send instead), its type names its code's catalog entry, and its title is
+/// the code's name in the texts its host composes.</summary>
+public static partial class ProblemResponses
+{
+    public const string InvalidRequest = ProblemCodes.InvalidRequest;
+    public const string NotFound = ProblemCodes.NotFound;
+    public const string HttpError = ProblemCodes.HttpError;
+    public const string InternalError = ProblemCodes.InternalError;
+
+    private const string TypePrefix = "/api/codes/";
+
+    public static string Type(string code) => TypePrefix + code;
 
     public static string CodeOf(int status) => status switch
     {
@@ -24,8 +31,6 @@ public static class ProblemResponses
         >= 500 => InternalError,
         _ => HttpError,
     };
-
-    public static string Title(string code) => CodeCatalog.All[code].Name;
 
     public static string Fix(int status) => status switch
     {
@@ -41,27 +46,42 @@ public static class ProblemResponses
     public static ProblemHttpResult Of(string code, string detail, string fix, params object[] errors) =>
         Of(StatusCodes.Status400BadRequest, code, detail, fix, errors);
 
+    /// <summary>The title is set as the problem is written (<see cref="AddCodedProblemDetails"/>).</summary>
     public static ProblemHttpResult Of(int status, string code, string detail, string fix, params object[] errors) =>
-        TypedResults.Problem(detail, type: Type(code), title: Title(code), statusCode: status,
+        TypedResults.Problem(detail, type: Type(code), statusCode: status,
             extensions: new Dictionary<string, object?> { ["errors"] = errors, ["fix"] = fix });
 
     /// <summary>Without <paramref name="echoPath"/> only the matched route's template comes back, no part of a caller's URL.</summary>
-    public static IServiceCollection AddCodedProblemDetails(this IServiceCollection services, bool echoPath = true) =>
+    public static IServiceCollection AddCodedProblemDetails(this IServiceCollection services, ProblemCodeTexts texts, bool echoPath = true) =>
         services.AddProblemDetails(o => o.CustomizeProblemDetails = ctx =>
         {
-            var writtenByFramework = ctx.ProblemDetails.Type is null || ctx.ProblemDetails.Type.StartsWith("https://", StringComparison.Ordinal);
-            if (writtenByFramework)
+            var problem = ctx.ProblemDetails;
+            var writtenByFramework = problem.Type is null || problem.Type.StartsWith("https://", StringComparison.Ordinal);
+            if (!writtenByFramework)
             {
-                var status = ctx.ProblemDetails.Status ?? ctx.HttpContext.Response.StatusCode;
-                var code = CodeOf(status);
-                (ctx.ProblemDetails.Type, ctx.ProblemDetails.Title) = (Type(code), Title(code));
-                ctx.ProblemDetails.Detail ??= CodeCatalog.Find(code)?.Description;
-                var method = ctx.HttpContext.Request.Method;
-                ctx.ProblemDetails.Extensions.TryAdd("errors", echoPath
-                    ? new object[] { new { method, path = ctx.HttpContext.Request.Path.Value } }
-                    : [new { method, route = (ctx.HttpContext.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText }]);
-                ctx.ProblemDetails.Extensions.TryAdd("fix", Fix(status));
-                if (!echoPath) ctx.ProblemDetails.Instance = null;
+                if (problem.Type!.StartsWith(TypePrefix, StringComparison.Ordinal)) problem.Title = Title(texts, problem.Type[TypePrefix.Length..], ctx.HttpContext);
+                return;
             }
+            var status = problem.Status ?? ctx.HttpContext.Response.StatusCode;
+            var code = CodeOf(status);
+            (problem.Type, problem.Title) = (Type(code), Title(texts, code, ctx.HttpContext));
+            problem.Detail ??= texts(code)?.Description;
+            var method = ctx.HttpContext.Request.Method;
+            problem.Extensions.TryAdd("errors", echoPath
+                ? new object[] { new { method, path = ctx.HttpContext.Request.Path.Value } }
+                : [new { method, route = (ctx.HttpContext.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText }]);
+            problem.Extensions.TryAdd("fix", Fix(status));
+            if (!echoPath) problem.Instance = null;
         });
+
+    // A code without a text is a defect each host's text test finds; the response is still written, titled by the code.
+    private static string Title(ProblemCodeTexts texts, string code, HttpContext http)
+    {
+        if (texts(code) is { } text) return text.Name;
+        if (http.RequestServices.GetService<ILoggerFactory>() is { } loggers) CodeWithoutText(loggers.CreateLogger(typeof(ProblemResponses)), code);
+        return code;
+    }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "The problem code {Code} has no text on this host")]
+    private static partial void CodeWithoutText(ILogger logger, string code);
 }

@@ -8,11 +8,13 @@ namespace Aml.Hosting;
 
 public static class JobWorkerConfiguration
 {
-    /// <summary>The host registers its <see cref="BatchService"/> with the services for the job types it runs.</summary>
+    /// <summary>The dispatcher runs the job types whose <see cref="IJobHandler"/> the host registers; another known type is
+    /// JOB_NOT_ON_THIS_HOST.</summary>
     public static void AddJobWorker(this IServiceCollection services, BatchOptions batchOptions)
     {
         services.AddSingleton<IJobStore, JobStore>();
         services.AddSingleton(batchOptions);
+        services.AddSingleton<BatchService>();
         // Long enough for running jobs to settle (JobWorker drains them); the host's default of 30 s is shorter than one job's deadline.
         services.Configure<HostOptions>(o => o.ShutdownTimeout = batchOptions.ShutdownTimeout);
         services.AddHostedService<JobWorker>();

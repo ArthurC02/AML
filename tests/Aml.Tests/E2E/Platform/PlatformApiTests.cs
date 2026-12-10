@@ -286,8 +286,25 @@ public sealed class PlatformApiTests
 
         Assert.Equal(HttpStatusCode.BadRequest, answer.StatusCode);
         var problem = JsonNode.Parse(await answer.Content.ReadAsStringAsync(ct))!;
-        Assert.Equal("/api/codes/INVALID_REQUEST", (string?)problem["type"]);
+        Assert.Equal(("/api/codes/INVALID_REQUEST", Aml.Core.Shared.ProblemCodes.InvalidRequestEntry.Name), ((string?)problem["type"], (string?)problem["title"]));
         Assert.True(JsonNode.DeepEquals(JsonNode.Parse(errors), problem["errors"]), problem["errors"]!.ToJsonString());
+    }
+
+    // A problem the framework writes (an unknown route) takes its code's name and description from the codes the platform
+    // composes, never the Case's catalog (pipeline-api-and-batch.md#errors).
+    [Fact]
+    public async Task A_framework_written_problem_takes_its_title_and_detail_from_the_platform_s_codes()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var host = new PlatformHost();
+        using var client = host.CreateClient();
+
+        using var answer = await client.GetAsync("/v1/no-such-route", ct);
+
+        var problem = JsonNode.Parse(await answer.Content.ReadAsStringAsync(ct))!;
+        var entry = Aml.Core.Shared.ProblemCodes.NotFoundEntry;
+        Assert.Equal((HttpStatusCode.NotFound, "/api/codes/NOT_FOUND", entry.Name, entry.Description),
+            (answer.StatusCode, (string?)problem["type"], (string?)problem["title"], (string?)problem["detail"]));
     }
 
     /// <summary>Every log entry at any level: its level, its message, its fields and its exception.</summary>

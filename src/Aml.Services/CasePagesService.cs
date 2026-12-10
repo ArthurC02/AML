@@ -19,16 +19,18 @@ public sealed record CasePagesOptions
     /// <summary>CasePages:PageWaitSeconds, 30 s as the search's: most fetches end within it.</summary>
     public TimeSpan PageWait { get; init; } = TimeSpan.FromSeconds(30);
 
-    public void Validate(TimeSpan batchTimeout) => CasePageReanalysis.ValidateWaits(MaxWait, PageWait, batchTimeout, "CasePages");
+    public void Validate(TimeSpan batchTimeout) => PageReceiving.ValidateWaits(MaxWait, PageWait, batchTimeout, "CasePages");
 }
 
 /// <summary>A Case's pageUrls (external-sources.md#received-url-source-2): the request never waits for a fetch.</summary>
 public sealed class CasePagesService(IJobStore jobs, ICaseStore cases, CaseService analyses, IReceivedPages pages,
-    Func<IReadOnlyDictionary<string, string>, CaseInput> readCase, CasePagesOptions options, TimeProvider clock)
+    Func<IReadOnlyDictionary<string, string>, CaseInput> readCase, CasePagesOptions options, TimeProvider clock) : IJobHandler
 {
-    public const string PinCasePages = "PIN_CASE_PAGES";
+    public const string PagesPending = "CASE_PAGES_PENDING";
 
-    public static string IdempotencyKey(string caseId) => $"{PinCasePages}:{caseId}";
+    public string JobType => JobTypes.PinCasePages;
+
+    public static string IdempotencyKey(string caseId) => $"{JobTypes.PinCasePages}:{caseId}";
 
     public static PageUrlCounts? Counts(IReadOnlyDictionary<string, string> files) =>
         RequestedPages.In(files) is { Count: > 0 } requested ? PageUrlCounts.Of(requested) : null;
@@ -39,7 +41,7 @@ public sealed class CasePagesService(IJobStore jobs, ICaseStore cases, CaseServi
         var all = urls.SelectMany(u => u.Canonical).ToList();
         if (all.Count == 0) return [.. urls.Select(_ => new Dictionary<string, string>())];
         await pages.SubmitAsync(all, transient: false, ct).ConfigureAwait(false);
-        var found = await CasePageReanalysis.SettleAsync(pages, all.Select(PageUrl.PageId), TimeSpan.Zero, ct).ConfigureAwait(false);
+        var found = await pages.SettleAsync(all.Select(PageUrl.PageId), TimeSpan.Zero, ct).ConfigureAwait(false);
         return [.. urls.Select(u => u.Canonical.Count == 0 ? new Dictionary<string, string>()
             : Files(u.Canonical.Select(PageUrl.PageId), found, waitOver: false, new Dictionary<string, string>(StringComparer.Ordinal), null))];
     }
@@ -50,7 +52,7 @@ public sealed class CasePagesService(IJobStore jobs, ICaseStore cases, CaseServi
         var pending = RequestedPages.Pending(files is null ? [] : RequestedPages.In(files));
         if (pending.Count == 0) return;
         var now = clock.GetUtcNow();
-        var job = new NewJob(Guid.CreateVersion7().ToString(), PinCasePages, Guid.CreateVersion7().ToString(), IdempotencyKey(caseId),
+        var job = new NewJob(Guid.CreateVersion7().ToString(), JobTypes.PinCasePages, Guid.CreateVersion7().ToString(), IdempotencyKey(caseId),
             JsonSerializer.Serialize(new CasePagesJob(caseId, pending, now), CaseJson.Options), caseId);
         await jobs.EnqueueAsync([job], now, ct).ConfigureAwait(false);
     }
@@ -67,12 +69,21 @@ public sealed class CasePagesService(IJobStore jobs, ICaseStore cases, CaseServi
         activity?.SetTag("aml.case_id", job.CaseId);
         var (basis, files) = await CasePageReanalysis.ReadCaseAsync(cases, job.CaseId, ct).ConfigureAwait(false);
         var waitOver = clock.GetUtcNow() >= job.RequestedAt + options.MaxWait;
-        var found = await CasePageReanalysis.SettleAsync(pages, job.PageIds, waitOver ? TimeSpan.Zero : options.PageWait, ct).ConfigureAwait(false);
-        if (!waitOver && job.PageIds.Any(id => !found.ContainsKey(id))) throw new PagesPendingException(BatchService.CasePagesPending);
+        var found = await pages.SettleAsync(job.PageIds, waitOver ? TimeSpan.Zero : options.PageWait, ct).ConfigureAwait(false);
+        if (!waitOver && job.PageIds.Any(id => !found.ContainsKey(id))) throw new PagesPendingException(PagesPending);
         var updated = Files(job.PageIds.Distinct(StringComparer.Ordinal), found, waitOver: true, new Dictionary<string, string>(files),
             files.Any(f => RequestedPages.IsFile(f.Key)) ? RequestedPages.In(files) : null);
         return (job.CaseId, await CasePageReanalysis.ReanalyzeAsync(analyses, readCase, basis, files, updated, beforeWrite, lastAttempt, ct).ConfigureAwait(false));
     }
+
+    public async Task<JobOutcome> RunAsync(JobAttempt attempt, CancellationToken ct)
+    {
+        if (JobPayload.Read<CasePagesJob>(attempt.Payload) is not { CaseId: not null, PageIds: not null } job) return new JobOutcome.DeadLetter(BatchService.InvalidPayload);
+        var (caseId, revision) = await RunAsync(job, attempt.BeforeWrite, attempt.LastAttempt, ct).ConfigureAwait(false);
+        return new JobOutcome.Done(caseId, revision);
+    }
+
+    public JobOutcome? Outcome(Exception e) => CasePageReanalysis.Outcome(e);
 
     // An id missing from found is still PENDING.
     private static Dictionary<string, string> Files(IEnumerable<string> pageIds, Dictionary<string, PageRecord?> found, bool waitOver,

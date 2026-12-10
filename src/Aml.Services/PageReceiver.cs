@@ -11,6 +11,34 @@ public static class PageReceiving
         var submitted = new Queue<PageReceipt>(await pages.SubmitAsync([.. read.Where(r => r.Canonical is not null).Select(r => r.Canonical!)], transient, ct).ConfigureAwait(false));
         return [.. read.Select(r => r.Canonical is null ? new ReceivedUrl(null, r.Broken) : new ReceivedUrl(submitted.Dequeue(), null))];
     }
+
+    /// <summary>The longest wait of the platform's getDocuments (platform-contract.md), so the setting means the same in both modes.</summary>
+    public static readonly TimeSpan MaxPageWait = TimeSpan.FromSeconds(300);
+
+    /// <summary>PageWaitSeconds at most half of Batch:Timeout, so the attempt keeps time for its re-analysis; 0 turns the wait off.</summary>
+    public static void ValidateWaits(TimeSpan maxWait, TimeSpan pageWait, TimeSpan batchTimeout, string section)
+    {
+        if (maxWait <= TimeSpan.Zero) throw new InvalidOperationException($"{section}:MaxWaitMinutes must be above zero.");
+        if (pageWait < TimeSpan.Zero || pageWait > batchTimeout / 2 || pageWait > MaxPageWait || pageWait.Ticks % TimeSpan.TicksPerSecond != 0)
+            throw new InvalidOperationException($"{section}:PageWaitSeconds must be whole seconds, not negative, and at most half of Batch:Timeout and at most 300.");
+    }
+
+    /// <summary>An id missing is still PENDING; null names no page. Nothing is returned unless the read ended whole.</summary>
+    public static async Task<Dictionary<string, PageRecord?>> SettleAsync(this IReceivedPages pages, IEnumerable<string> pageIds, TimeSpan wait, CancellationToken ct)
+    {
+        var found = new Dictionary<string, PageRecord?>(StringComparer.Ordinal);
+        await foreach (var each in pages.GetAllAsync([.. pageIds.Distinct(StringComparer.Ordinal)], wait, ct).ConfigureAwait(false))
+            found[each.PageId] = each.Page;
+        return found;
+    }
+}
+
+/// <summary>Pages waited for are not all settled: its message is the waiting job's error code.</summary>
+public sealed class PagesPendingException : Exception
+{
+    public PagesPendingException(string errorCode) : base(errorCode) { }
+
+    public PagesPendingException(string message, Exception inner) : base(message, inner) { }
 }
 
 /// <summary>Pages received by URL, in process (external-sources.md#received-url-source-2): the receipts, the stored pages

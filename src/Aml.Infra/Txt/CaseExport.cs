@@ -1,5 +1,4 @@
 using System.Security.Cryptography;
-using System.Text;
 using System.Text.RegularExpressions;
 using Aml.Core.Retrieval;
 using Aml.Infra.Html;
@@ -14,17 +13,12 @@ namespace Aml.Infra.Txt;
 /// </summary>
 internal sealed partial class CaseExport
 {
-    static CaseExport() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance); // Big5 fallback
-
     public const string UnsupportedAttachment = "UNSUPPORTED_ATTACHMENT";
     public const string EncodingFallback = "ENCODING_FALLBACK";
 
     private const string GoldenCaseLabelFile = "expected.yaml";
     private const char ByteOrderMark = (char)0xFEFF;
     private const int MarkupSniffChars = 256;
-    private const int Big5CodePage = 950;
-
-    private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
     private readonly Dictionary<string, string> _exportTexts = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, byte[]> _attachments = new(StringComparer.OrdinalIgnoreCase);
@@ -67,28 +61,11 @@ internal sealed partial class CaseExport
             // A page is decoded by the same rules as a text file, not by its meta charset: the upload keeps the bytes, a
             // stored or JSON copy is text re-encoded as UTF-8, and both must read the same (a Big5 page with
             // <meta charset=big5>, re-encoded, would otherwise be read as Big5 again and garbled).
-            var text = Decode(content, out var fallback);
+            var text = TextFiles.Decode(content, out var fallback);
             if (fallback) _findings.Add($"{EncodingFallback}:{name}");
             _exportTexts[target] = IsHtmlName(name) || LooksLikeMarkup(text)
                 ? CaseInputException.ReadOrMalformed(name, () => HtmlExport.ToExportText(text, HtmlExport.KindOf(Path.GetFileNameWithoutExtension(target)))).TrimStart(ByteOrderMark)
                 : text;
-        }
-    }
-
-    /// <summary>UTF-16 when a byte order mark says so, else UTF-8, else Big5 with <paramref name="fallback"/> set.</summary>
-    public static string Decode(byte[] bytes, out bool fallback)
-    {
-        fallback = false;
-        if (bytes is [0xFF, 0xFE, ..]) return Encoding.Unicode.GetString(bytes, 2, bytes.Length - 2);
-        if (bytes is [0xFE, 0xFF, ..]) return Encoding.BigEndianUnicode.GetString(bytes, 2, bytes.Length - 2);
-        try
-        {
-            return StrictUtf8.GetString(bytes).TrimStart(ByteOrderMark);
-        }
-        catch (DecoderFallbackException)
-        {
-            fallback = true;
-            return Encoding.GetEncoding(Big5CodePage).GetString(bytes);
         }
     }
 

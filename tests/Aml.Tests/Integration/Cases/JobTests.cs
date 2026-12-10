@@ -14,9 +14,9 @@ namespace Aml.Tests.Integration.Cases;
 public sealed class JobTests : ServiceTestBase
 {
     [Theory]
-    [InlineData(CaseAnalysisJob.AnalyzeCase, "not json")]
-    [InlineData(CaseAnalysisJob.AnalyzeCase, "{}")]
-    [InlineData(CaseAnalysisJob.AnalyzeCase, "null")]
+    [InlineData(JobTypes.AnalyzeCase, "not json")]
+    [InlineData(JobTypes.AnalyzeCase, "{}")]
+    [InlineData(JobTypes.AnalyzeCase, "null")]
     [InlineData("UNKNOWN_KIND", "{}")]
     // A stored row of a kind this build does not run (decisions.md#application-persistence-and-batch).
     [InlineData("REANALYZE_CASE", "{\"jobId\":\"j1\",\"caseId\":\"c1\",\"profileId\":\"90000011\",\"profileKey\":\"DJ:90000011\",\"version\":2}")]
@@ -29,6 +29,58 @@ public sealed class JobTests : ServiceTestBase
         Assert.Equal(0, await batch.RunOnceAsync(ct)); // never claimed again
         var item = Assert.Single(await _jobs.ListItemsAsync("b1", ct));
         Assert.Equal((JobStatus.DeadLetter, BatchService.InvalidPayload, 1), (item.Status, item.ErrorCode, item.AttemptCount));
+    }
+
+    /// <summary>Its payload's reading fails with what no handler names.</summary>
+    private sealed class PayloadReadThrows : IJobHandler
+    {
+        public string JobType => "TEST_PAYLOAD_THROWS";
+
+        public Task<JobOutcome> RunAsync(JobAttempt attempt, CancellationToken ct) => throw new InvalidOperationException("payload reader bug");
+    }
+
+    // pipeline-api-and-batch.md#job-handlers: the payload is read inside the attempt, so an exception there that is not an
+    // unreadable payload is a fault, EXCEPTION:<type>, retried until the attempts are spent.
+    [Theory]
+    [InlineData(2, JobStatus.Pending)]
+    [InlineData(1, JobStatus.DeadLetter)]
+    public async Task A_payload_whose_reading_throws_is_a_fault_retried_under_the_attempts(int maxAttempts, JobStatus status)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await _jobs.EnqueueAsync("j1", "TEST_PAYLOAD_THROWS", "b1", "k1", "{}", T0, ct);
+        var batch = new BatchService(_jobs, new BatchOptions { MaxAttempts = maxAttempts }, TimeProvider.System, new PayloadReadThrows());
+
+        Assert.Equal(1, await batch.RunOnceAsync(ct));
+        var item = Assert.Single(await _jobs.ListItemsAsync("b1", ct));
+        Assert.Equal((status, "EXCEPTION:InvalidOperationException", 1), (item.Status, item.ErrorCode, item.AttemptCount));
+    }
+
+    /// <summary>Its attempt fails, and its mapping of the failure throws or calls it done.</summary>
+    private sealed class OutcomeBroken(bool outcomeThrows) : IJobHandler
+    {
+        public string JobType => "TEST_OUTCOME_BROKEN";
+
+        public Task<JobOutcome> RunAsync(JobAttempt attempt, CancellationToken ct) => throw new InvalidOperationException("attempt failed");
+
+        public JobOutcome? Outcome(Exception e) => outcomeThrows ? throw new FormatException("mapping bug") : new JobOutcome.Done();
+    }
+
+    // pipeline-api-and-batch.md#job-handlers: a handler's outcome that throws, or that calls a failed attempt done, is recorded
+    // as the attempt's own fault, at once, with a warning; the job is not left RUNNING.
+    [Theory]
+    [InlineData(true, "threw FormatException")]
+    [InlineData(false, "called InvalidOperationException done")]
+    public async Task A_handler_outcome_that_throws_or_calls_a_failure_done_records_the_attempt_fault(bool outcomeThrows, string warning)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await _jobs.EnqueueAsync("j1", "TEST_OUTCOME_BROKEN", "b1", "k1", "{}", T0, ct);
+        var warnings = new List<string>();
+        var batch = new BatchService(_jobs, new BatchOptions { MaxAttempts = 2 }, TimeProvider.System, new OutcomeBroken(outcomeThrows)) { Warn = warnings.Add };
+
+        Assert.Equal(1, await batch.RunOnceAsync(ct));
+        var item = Assert.Single(await _jobs.ListItemsAsync("b1", ct));
+        Assert.Equal((JobStatus.Pending, "EXCEPTION:InvalidOperationException", 1), (item.Status, item.ErrorCode, item.AttemptCount));
+        Assert.Contains(warning, Assert.Single(warnings), StringComparison.Ordinal);
     }
 
     // A page of a batch's items reads them in (created_at, job_id) order from ix_job_batch_order: no sort of the whole batch.
@@ -88,7 +140,7 @@ public sealed class JobTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(T0);
         var service = new CaseService(_cases, clock, TestDates.Taipei, "test", stageReaders: [new Slow(clock, TimeSpan.FromMinutes(minutes))]);
-        var batch = new BatchService(_jobs, new CaseAnalysisJob(service, TxtCaseReader.ReadFiles), new BatchOptions(), clock);
+        var batch = new BatchService(_jobs, new BatchOptions(), clock, new CaseAnalysisJob(service, TxtCaseReader.ReadFiles));
         var b = await batch.SubmitAsync([new BatchItemRequest("subject-15", "event-15", CaseFiles())], ct);
         await batch.RunOnceAsync(ct);
 
@@ -125,8 +177,8 @@ public sealed class JobTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         var seen = new System.Collections.Concurrent.ConcurrentBag<(string Call, bool Replayable)>();
         var queue = Record<IJobStore>(_jobs, seen);
-        var batch = new BatchService(queue, new CaseAnalysisJob(new CaseService(Record<ICaseStore>(_cases, seen), TimeProvider.System, TestDates.Taipei, "test"),
-            TxtCaseReader.ReadFiles), new BatchOptions(), TimeProvider.System);
+        var batch = new BatchService(queue, new BatchOptions(), TimeProvider.System,
+            new CaseAnalysisJob(new CaseService(Record<ICaseStore>(_cases, seen), TimeProvider.System, TestDates.Taipei, "test"), TxtCaseReader.ReadFiles));
         await batch.SubmitAsync([new BatchItemRequest("subject-13", "event-13", CaseFiles())], ct);
         seen.Clear();
         await batch.RunOnceAsync(ct);
@@ -290,7 +342,7 @@ public sealed class JobTests : ServiceTestBase
             stopping.Cancel(); // the host stops while the job runs
             return input;
         }
-        var batch = new BatchService(_jobs, new CaseAnalysisJob(_caseService, ReadThenStop), new BatchOptions(), TimeProvider.System);
+        var batch = new BatchService(_jobs, new BatchOptions(), TimeProvider.System, new CaseAnalysisJob(_caseService, ReadThenStop));
         var b = await batch.SubmitAsync([new BatchItemRequest("subject-14", "event-14", CaseFiles())], ct);
 
         Assert.Equal(1, await batch.RunOnceAsync(stopping.Token));
@@ -320,7 +372,7 @@ public sealed class JobTests : ServiceTestBase
         await _jobs.EnqueueAsync("j1", "T", "b1", "k1", "{}", T0, ct);
         Assert.Single(await _jobs.ClaimAsync("dead-worker", 1, T0, T0.AddMinutes(1), ct));
         var clock = new ManualTimeProvider(T0.AddMinutes(2)); // the lease has expired
-        var batch = new BatchService(_jobs, new CaseAnalysisJob(_caseService, TxtCaseReader.ReadFiles), new BatchOptions { MaxAttempts = maxAttempts }, clock);
+        var batch = new BatchService(_jobs, new BatchOptions { MaxAttempts = maxAttempts }, clock, new CaseAnalysisJob(_caseService, TxtCaseReader.ReadFiles));
         using var attempts = new FlowMeasurements("aml.job.attempts");
 
         Assert.Equal(0, await batch.RunOnceAsync(ct)); // a reclaimed job waits its retry delay
@@ -344,8 +396,8 @@ public sealed class JobTests : ServiceTestBase
             stopping.Cancel(); // the host stops while the job runs
             return input;
         }
-        var batch = new BatchService(_jobs, new CaseAnalysisJob(_caseService, ReadThenStop), new BatchOptions { MaxAttempts = 1, MaxReleases = maxReleases },
-            new ManualTimeProvider(T0));
+        var batch = new BatchService(_jobs, new BatchOptions { MaxAttempts = 1, MaxReleases = maxReleases }, new ManualTimeProvider(T0),
+            new CaseAnalysisJob(_caseService, ReadThenStop));
         var b = await batch.SubmitAsync([new BatchItemRequest("subject-14", "event-14", CaseFiles())], ct);
         using var attempts = new FlowMeasurements("aml.job.attempts");
 
@@ -382,8 +434,8 @@ public sealed class JobTests : ServiceTestBase
     public async Task A_job_that_lost_its_lease_before_writing_stores_no_revision()
     {
         var ct = TestContext.Current.CancellationToken;
-        var batch = new BatchService(new LeaseLostQueue(_jobs), new CaseAnalysisJob(_caseService, TxtCaseReader.ReadFiles),
-            new BatchOptions { RetryDelay = TimeSpan.Zero }, TimeProvider.System);
+        var batch = new BatchService(new LeaseLostQueue(_jobs), new BatchOptions { RetryDelay = TimeSpan.Zero }, TimeProvider.System,
+            new CaseAnalysisJob(_caseService, TxtCaseReader.ReadFiles));
         var b = await batch.SubmitAsync([new BatchItemRequest("subject-11", "event-11", CaseFiles())], ct);
 
         Assert.Equal(1, await batch.RunOnceAsync(ct));

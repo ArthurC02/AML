@@ -225,13 +225,13 @@ public sealed class SecondLookCaseTests : ServiceTestBase
         }, firstSeconds: 45, failure: e => failures.Add(e.GetType()),
             embedding: new SecondLookTests.Embedding(_ => { embedded++; return 1f; }));
         var cases = new CaseService(_cases, clock, TestDates.Taipei, "test", stageReaders: [classifier, llm]);
-        var batch = new BatchService(_jobs, new CaseAnalysisJob(cases, _ => Input(ItemOne, ItemTwo)), new BatchOptions(), clock);
+        var batch = new BatchService(_jobs, new BatchOptions(), clock, new CaseAnalysisJob(cases, _ => Input(ItemOne, ItemTwo)));
         var queued = await batch.SubmitAsync([new BatchItemRequest("budget", "analyze", new Dictionary<string, string>())], ct);
 
         Assert.Equal(1, await batch.RunOnceAsync(ct));
 
         var item = Assert.Single((await batch.GetAsync(queued.BatchId, ct))!.Items);
-        Assert.Equal((JobStatus.Pending, BatchService.StageNoAnswer), (item.Status, item.ErrorCode));
+        Assert.Equal((JobStatus.Pending, StageAnswerMissingException.Code), (item.Status, item.ErrorCode));
         Assert.Equal(0, (await cases.GetAsync(item.JobId, ct))!.CurrentRevision);
         Assert.Equal(0, asked);
         Assert.Equal(0, embedded);

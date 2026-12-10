@@ -65,11 +65,14 @@ public sealed class SearchTests : ServiceTestBase
             ? new PageFetch(_redirects.GetValueOrDefault(url.AbsoluteUri, url.AbsoluteUri), "text/html", PageSnapshots.TextHash(text), "標題", text)
             : new PageFetch(url.AbsoluteUri, "text/html", null, null, null, PageProblems.RobotsDisallowed)), _clock, pageJudge: judge);
 
-    private SearchService Search(LocalPages pages, IWebSearch? search, params string[] allowed) => Search(pages, search, _cases, TxtCaseReader.ReadFiles, allowed);
+    private CaseSearchJob Search(LocalPages pages, IWebSearch? search, params string[] allowed) => Search(pages, search, _cases, TxtCaseReader.ReadFiles, allowed);
 
-    private SearchService Search(LocalPages pages, IWebSearch? search, ICaseStore cases, Func<IReadOnlyDictionary<string, string>, CaseInput> readCase, params string[] allowed) =>
-        new(_searches, cases, _caseService, pages, readCase, new SearchOptions { PageWait = TimeSpan.Zero, AllowedHosts = allowed }, _clock, search,
-            (id, status, sent, kept) => { lock (_observed) _observed.Add((id, status, sent, kept)); });
+    private CaseSearchJob Search(LocalPages pages, IWebSearch? search, ICaseStore cases, Func<IReadOnlyDictionary<string, string>, CaseInput> readCase, params string[] allowed) =>
+        Job(new SearchService(_searches, pages, new SearchOptions { PageWait = TimeSpan.Zero, AllowedHosts = allowed }, _clock, search,
+            (id, status, sent, kept) => { lock (_observed) _observed.Add((id, status, sent, kept)); }), cases, readCase);
+
+    private CaseSearchJob Job(SearchService searches, ICaseStore? cases = null, Func<IReadOnlyDictionary<string, string>, CaseInput>? readCase = null) =>
+        new(searches, cases ?? _cases, _caseService, readCase ?? TxtCaseReader.ReadFiles);
 
     /// <summary>
     /// The Case store, writing once right after the first read of the Case or of its latest input once armed, whichever comes
@@ -101,8 +104,8 @@ public sealed class SearchTests : ServiceTestBase
             inner.SearchAsync(subjectRef, triggerEventId, after, limit, ct);
     }
 
-    private BatchService Worker(LocalPages pages, SearchService? searches, int maxAttempts = 3) =>
-        new(_jobs, new CaseAnalysisJob(_caseService, TxtCaseReader.ReadFiles), new BatchOptions { MaxAttempts = maxAttempts, RetryDelay = TimeSpan.Zero }, _clock, pages.Fetcher, searches);
+    private BatchService Worker(LocalPages pages, CaseSearchJob searches, int maxAttempts = 3) =>
+        new(_jobs, new BatchOptions { MaxAttempts = maxAttempts, RetryDelay = TimeSpan.Zero }, _clock, new CaseAnalysisJob(_caseService, TxtCaseReader.ReadFiles), pages.Fetcher, searches);
 
     private async Task<string> CaseAsync(CancellationToken ct)
     {
@@ -187,8 +190,8 @@ public sealed class SearchTests : ServiceTestBase
         var caseId = await CaseAsync(ct);
         var pages = Pages();
         var recorded = new SubmitsRecorded(pages);
-        var searches = new SearchService(_searches, _cases, _caseService, recorded, TxtCaseReader.ReadFiles, new SearchOptions { PageWait = TimeSpan.Zero, AllowedHosts = [Host] }, _clock,
-            new FakeSearch(_ => Results($"https://{Host}/s/1", "https://blog.example.org/x", $"https://{Host}/s/2", $"https://{Host}/s/3")));
+        var searches = Job(new SearchService(_searches, recorded, new SearchOptions { PageWait = TimeSpan.Zero, AllowedHosts = [Host] }, _clock,
+            new FakeSearch(_ => Results($"https://{Host}/s/1", "https://blog.example.org/x", $"https://{Host}/s/2", $"https://{Host}/s/3"))));
         var run = (await searches.SubmitAsync(caseId, ct))!;
 
         Assert.Equal(1, await Worker(pages, searches).RunOnceAsync(ct));
@@ -539,7 +542,7 @@ public sealed class SearchTests : ServiceTestBase
         await pages.FetchAsync(new PageJob(queued.PageId, url), (await pages.StoredAsync(queued.PageId, ct)).JobId!, lastAttempt: true, () => Task.CompletedTask, ct);
     }
 
-    private static Task<(string CaseId, int? Revision)> RunAsync(SearchService searches, SearchRun run, CancellationToken ct, Func<Task>? beforeWrite = null) =>
+    private static Task<(string CaseId, int? Revision)> RunAsync(CaseSearchJob searches, SearchRun run, CancellationToken ct, Func<Task>? beforeWrite = null) =>
         searches.RunAsync(new SearchJob(run.SearchId), beforeWrite ?? (() => Task.CompletedTask), lastAttempt: true, ct);
 
     // Two runs of one Case interleaved: A reads the Case and its input, B writes a revision with its found page, A writes. A's
@@ -598,7 +601,7 @@ public sealed class SearchTests : ServiceTestBase
 
         await worker.RunOnceAsync(ct);
         var deferred = Assert.Single((await worker.GetAsync(run.BatchId, ct))!.Items);
-        Assert.Equal((JobStatus.Pending, BatchService.InputSuperseded, 0, (int?)null),
+        Assert.Equal((JobStatus.Pending, CasePageReanalysis.InputSuperseded, 0, (int?)null),
             (deferred.Status, deferred.ErrorCode, deferred.AttemptCount, deferred.AnalysisRevision));
 
         await worker.RunOnceAsync(ct);
@@ -612,7 +615,7 @@ public sealed class SearchTests : ServiceTestBase
 
     // A Case on Profile 90000188 with a queued search finding one READ page; once armed, the Case store writes revision 2 (the
     // Profile file changed, sent on request) right after the search's first read of the Case or its input.
-    private async Task<(string CaseId, Dictionary<string, string> Changed, SearchService Searches, SearchRun Run)> SearchWithRevisionBetweenTheReadsAsync(CancellationToken ct)
+    private async Task<(string CaseId, Dictionary<string, string> Changed, CaseSearchJob Searches, SearchRun Run)> SearchWithRevisionBetweenTheReadsAsync(CancellationToken ct)
     {
         const string id = "90000188";
         var files = ListSearchFiles.Case(Name, tableRows: [id]);
@@ -752,8 +755,8 @@ public sealed class SearchTests : ServiceTestBase
         var caseId = await CaseAsync(ct);
         var pages = Pages();
         var told = new List<(string, string)>();
-        var searches = new SearchService(_searches, _cases, _caseService, new ReleaseFails(pages), TxtCaseReader.ReadFiles,
-            new SearchOptions { PageWait = TimeSpan.Zero, AllowedHosts = [Host] }, _clock, new FakeSearch(_ => Results($"https://{Host}/s/1")), releaseFailed: (id, error) => told.Add((id, error)));
+        var searches = Job(new SearchService(_searches, new ReleaseFails(pages), new SearchOptions { PageWait = TimeSpan.Zero, AllowedHosts = [Host] }, _clock,
+            new FakeSearch(_ => Results($"https://{Host}/s/1")), releaseFailed: (id, error) => told.Add((id, error))));
         var run = (await searches.SubmitAsync(caseId, ct))!;
 
         var done = await RunUntilSettledAsync(Worker(pages, searches), run.SearchId, ct);
@@ -795,8 +798,8 @@ public sealed class SearchTests : ServiceTestBase
         }
     }
 
-    private SearchService WaitingSearch(Waiting pages, params string[] urls) =>
-        new(_searches, _cases, _caseService, pages, TxtCaseReader.ReadFiles, new SearchOptions { AllowedHosts = [Host] }, _clock, new FakeSearch(_ => Results(urls)));
+    private CaseSearchJob WaitingSearch(Waiting pages, params string[] urls) =>
+        Job(new SearchService(_searches, pages, new SearchOptions { AllowedHosts = [Host] }, _clock, new FakeSearch(_ => Results(urls))));
 
     // The job reads its kept pages with the wait (Search:PageWaitSeconds, 30 s by default): a page that settles within it is
     // pinned in the same attempt, which completes the run.

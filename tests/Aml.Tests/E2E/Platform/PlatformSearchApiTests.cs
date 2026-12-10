@@ -138,7 +138,9 @@ public sealed class PlatformSearchApiTests
         using var answer = await client.PostAsync("/v1/searches", Json(body == "ok" ? $$"""{"query":"{{Name}}","count":10}""" : $$"""{"query":"{{Name}}\☃""", mediaType), ct);
 
         var problem = await answer.Content.ReadAsStringAsync(ct);
-        Assert.Equal((status, type), (answer.StatusCode, (string?)JsonNode.Parse(problem)!["type"]));
+        // The title is the code's name, from the codes the platform composes (the shared kernel's and the search's).
+        var title = Aml.Core.Shared.ProblemCodes.All.Concat(WebSearchCodes.All).Single(e => "/api/codes/" + e.Code == type).Name;
+        Assert.Equal((status, type, title), (answer.StatusCode, (string?)JsonNode.Parse(problem)!["type"], (string?)JsonNode.Parse(problem)!["title"]));
         Assert.DoesNotContain(Name, problem, StringComparison.Ordinal);
     }
 

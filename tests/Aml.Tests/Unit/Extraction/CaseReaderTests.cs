@@ -194,7 +194,7 @@ public class CaseReaderTests
     [Fact]
     public void Utf8_bom_is_dropped_and_every_file_still_reads()
     {
-        Assert.Equal(("基本資料\n", false), (TxtCaseReader.Decode([.. Encoding.UTF8.Preamble, .. Encoding.UTF8.GetBytes("基本資料\n")], out var fallback), fallback));
+        Assert.Equal(("基本資料\n", false), (Aml.Infra.Html.TextFiles.Decode([.. Encoding.UTF8.Preamble, .. Encoding.UTF8.GetBytes("基本資料\n")], out var fallback), fallback));
 
         var withBom = Directory.GetFiles(GoldenCaseTests.Folder("GC-11"), "*.txt")
             .ToDictionary(f => Path.GetFileName(f), f => (byte[])[.. Encoding.UTF8.Preamble, .. File.ReadAllBytes(f)]);

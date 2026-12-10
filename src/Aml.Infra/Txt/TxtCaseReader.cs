@@ -76,9 +76,6 @@ public static partial class TxtCaseReader
 
     private static T ReadOrMalformed<T>(string file, Func<T> read) => CaseInputException.ReadOrMalformed(file, read);
 
-    /// <summary>A file's text: UTF-16 after its byte order mark, else strict UTF-8 without a leading byte order mark, else Big5 with <paramref name="fallback"/> set.</summary>
-    public static string Decode(byte[] bytes, out bool fallback) => CaseExport.Decode(bytes, out fallback);
-
     /// <param name="retrievedProfileIds">The list search's candidates: their Profile and news files are read like a table row's.</param>
     private static CaseInput ReadExport(CaseExport export, IEnumerable<string>? retrievedProfileIds = null)
     {

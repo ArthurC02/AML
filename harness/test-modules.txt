@@ -51,8 +51,10 @@ src/Aml.Services/CaseCandidates.cs          Cases,Retrieval
 src/Aml.Services/CaseListSearch.cs          Cases,Retrieval
 src/Aml.Services/CasePageReanalysis.cs      Pages
 src/Aml.Services/CasePagesService.cs        Pages
+src/Aml.Services/CaseSearchJob.cs           Pages
 src/Aml.Services/CaseService.cs             Cases
 src/Aml.Services/InProcessNewsStageReadings.cs PublicText
+src/Aml.Services/JobHandler.cs              Cases,Pages
 src/Aml.Services/ListService.cs             Retrieval
 src/Aml.Services/NewsModelMemo.cs           PublicText
 src/Aml.Services/Page                       Pages
@@ -60,9 +62,11 @@ src/Aml.Services/ProfileExportDelegates.cs  Retrieval
 src/Aml.Services/ProfileFiles.cs            Retrieval
 src/Aml.Services/ReadingObservers.cs        Screening,Pages
 src/Aml.Services/SearchService.cs           Pages
+src/Aml.Services/StageAnswerMissingException.cs Cases,Pages,Screening
 src/Aml.Services/StageReadAhead.cs          Screening
 
 src/Aml.Api/Endpoints/                      Cases
+src/Aml.Api/Endpoints/CaseSearchesEndpoints.cs Cases,Pages
 src/Aml.Api/Endpoints/ListProblems.cs       Retrieval,Cases
 src/Aml.Api/Endpoints/PagesEndpoints.cs     Pages
 src/Aml.Api/Endpoints/ProfilesEndpoints.cs  Retrieval

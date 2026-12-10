@@ -11,10 +11,10 @@ internal static class SearchesEndpoints
 {
     public const string Tag = "Searches";
 
-    public const string NotConfigured = "SEARCH_NOT_CONFIGURED";
-    public const string Unavailable = "SEARCH_UNAVAILABLE";
-    public const string Rejected = "SEARCH_REJECTED";
-    public const string ProviderFault = "SEARCH_PROVIDER_FAULT";
+    public const string NotConfigured = WebSearchCodes.NotConfigured;
+    public const string Unavailable = WebSearchCodes.Unavailable;
+    public const string Rejected = WebSearchCodes.Rejected;
+    public const string ProviderFault = WebSearchCodes.ProviderFault;
 
     private static readonly string Fix = $"Send {{\"query\": \"…\", \"count\": {SearchWebRequest.MaxCount}}}: a query of at most {SearchWebRequest.MaxQueryLength} characters, "
         + $"not blank, and a count from 1 to {SearchWebRequest.MaxCount}.";

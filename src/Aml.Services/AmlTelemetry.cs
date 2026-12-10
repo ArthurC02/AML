@@ -3,8 +3,7 @@ using System.Diagnostics.Metrics;
 
 namespace Aml.Services;
 
-/// <summary>The one activity source and meter every owner's instruments are made from (CaseTelemetry, JobTelemetry,
-/// ReadingTelemetry, PlatformTelemetry); dashboards and alerts select by this name.</summary>
+/// <summary>The one activity source and meter every owner's telemetry class makes its instruments from; dashboards and alerts select by it.</summary>
 public static class AmlTelemetry
 {
     public const string Name = "Aml";

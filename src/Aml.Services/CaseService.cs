@@ -204,12 +204,3 @@ public sealed class CaseInputSupersededException : Exception
 
     public CaseInputSupersededException(string message, Exception inner) : base(message, inner) { }
 }
-
-public sealed class StageAnswerMissingException : Exception
-{
-    public StageAnswerMissingException() : base("A configured stage model's answer is missing; the analysis was not written") { }
-
-    public StageAnswerMissingException(string message) : base(message) { }
-
-    public StageAnswerMissingException(string message, Exception inner) : base(message, inner) { }
-}

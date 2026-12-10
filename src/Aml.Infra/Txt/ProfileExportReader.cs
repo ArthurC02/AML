@@ -8,8 +8,8 @@ using Aml.Infra.Html;
 
 namespace Aml.Infra.Txt;
 
-/// <summary>Reads one list Profile in the bank's export layout, and its attached news; the cell readers here are also the
-/// case reader's (<see cref="TxtCaseReader"/>).</summary>
+/// <summary>Reads one list Profile in the bank's export layout, and its attached news; the cell readers here read every
+/// file of that layout.</summary>
 public static partial class ProfileExportReader
 {
     private const char ByteOrderMark = '\uFEFF';

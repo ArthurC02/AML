@@ -1,5 +1,5 @@
 using System.Text;
-using Aml.Infra.Txt;
+using Aml.Infra.Html;
 using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace Aml.Api.Endpoints;
@@ -70,5 +70,5 @@ internal static class Uploads
     }
 
     public static Dictionary<string, string> DecodeAll(Dictionary<string, byte[]> bytes) =>
-        bytes.ToDictionary(b => b.Key, b => TxtCaseReader.Decode(b.Value, out _));
+        bytes.ToDictionary(b => b.Key, b => TextFiles.Decode(b.Value, out _));
 }

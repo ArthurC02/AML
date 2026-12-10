@@ -1,4 +1,3 @@
-using Aml.Core.Cases;
 using Aml.Core.Pages;
 using Aml.Services.Ports;
 using Aml.Services;
@@ -22,8 +21,7 @@ internal static partial class SearchRunConfiguration
         services.AddSingleton(sp =>
         {
             var logger = sp.GetRequiredService<ILogger<SearchService>>();
-            return new SearchService(sp.GetRequiredService<ISearchStore>(), sp.GetRequiredService<ICaseStore>(), sp.GetRequiredService<CaseService>(),
-                sp.GetRequiredService<IReceivedPages>(), sp.GetRequiredService<Func<IReadOnlyDictionary<string, string>, CaseInput>>(), options,
+            return new SearchService(sp.GetRequiredService<ISearchStore>(), sp.GetRequiredService<IReceivedPages>(), options,
                 sp.GetRequiredService<TimeProvider>(), sp.GetService<IWebSearch>(), (id, status, sent, kept) => Changed(logger, id, status, sent, kept),
                 (id, error) => NotReleased(logger, id, error));
         });

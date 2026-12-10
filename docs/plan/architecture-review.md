@@ -121,7 +121,7 @@ flowchart TB
 
 - **Held.** `Aml.Core` references no package. Its 16 namespaces form one order, each using only those before it, held by the build (`AML0003`) with three further forbidden pairs. The build's checks ([build checks](poc-delivery-plan.md#build-checks)) hold the rules that matter (the deciding code reads no score, no digest, no news text; text cleaning in one place; the personal data boundary).
 - **Gap: project references are held by review only.** No test says that `Aml.Platform` never references `Aml.Api`, or which Core namespaces each host may use.
-- **Gap: the application services are wide.** Constructor parameters: `CaseService` 12, `SearchService` 10, `BatchService` 8, `CasePagesService` 7. The received pages are three types by responsibility: `PageReceiver` 2 (the receipts and the reuse rule, the release, the read as the pages settle; the port `IReceivedPages`), `PageFetcher` 4 (the `FETCH_PAGE` job: fetch, store the outcome under the job) and `PageReader` 7 (a fetched text into persons and judgment); they share only the store port.
+- **Gap: the application services are wide.** Constructor parameters: `CaseService` 12, `SearchService` 7, `CasePagesService` 7, `BatchService` 4 (its job handlers one parameter). The received pages are three types by responsibility: `PageReceiver` 2 (the receipts and the reuse rule, the release, the read as the pages settle; the port `IReceivedPages`), `PageFetcher` 4 (the `FETCH_PAGE` job: fetch, store the outcome under the job) and `PageReader` 7 (a fetched text into persons and judgment); they share only the store port.
 
 ### Platform host
 

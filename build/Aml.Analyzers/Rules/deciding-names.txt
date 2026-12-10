@@ -15,3 +15,42 @@ src/Aml.Contracts/ CaseState
 # The platform's clients are public text reading's: the code catalog their answer checks need is the Case's, given to them by
 # the composition root.
 src/Aml.Infra/Platform/ Codes
+# The shared hosting and the platform host take the problem texts as a delegate: the code catalog is the bank host's to give.
+src/Aml.Hosting/ Codes
+src/Aml.Platform/ Codes
+# The search is the Search Context's; the Case half of its job is CaseSearchJob.
+src/Aml.Services/SearchService.cs Cases
+src/Aml.Services/SearchService.cs CaseState
+src/Aml.Api/SearchRunConfiguration.cs Cases
+src/Aml.Api/SearchRunConfiguration.cs CaseState
+# The job dispatcher and its handler shape are cross-cutting: they name nothing of Core but Shared.
+src/Aml.Services/BatchService.cs Normalization
+src/Aml.Services/BatchService.cs Subjects
+src/Aml.Services/BatchService.cs Retrieval
+src/Aml.Services/BatchService.cs NameStatistics
+src/Aml.Services/BatchService.cs Screening.Stage
+src/Aml.Services/BatchService.cs PublicText
+src/Aml.Services/BatchService.cs Pages
+src/Aml.Services/BatchService.cs Screening
+src/Aml.Services/BatchService.cs Identity
+src/Aml.Services/BatchService.cs Assessment
+src/Aml.Services/BatchService.cs Scoring
+src/Aml.Services/BatchService.cs Codes
+src/Aml.Services/BatchService.cs Cases
+src/Aml.Services/BatchService.cs Explanation
+src/Aml.Services/BatchService.cs CaseState
+src/Aml.Services/JobHandler.cs Normalization
+src/Aml.Services/JobHandler.cs Subjects
+src/Aml.Services/JobHandler.cs Retrieval
+src/Aml.Services/JobHandler.cs NameStatistics
+src/Aml.Services/JobHandler.cs Screening.Stage
+src/Aml.Services/JobHandler.cs PublicText
+src/Aml.Services/JobHandler.cs Pages
+src/Aml.Services/JobHandler.cs Screening
+src/Aml.Services/JobHandler.cs Identity
+src/Aml.Services/JobHandler.cs Assessment
+src/Aml.Services/JobHandler.cs Scoring
+src/Aml.Services/JobHandler.cs Codes
+src/Aml.Services/JobHandler.cs Cases
+src/Aml.Services/JobHandler.cs Explanation
+src/Aml.Services/JobHandler.cs CaseState

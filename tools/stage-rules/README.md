@@ -11,7 +11,7 @@ python -I -X utf8 tools/stage-rules/prune.py $A $A [only=Keyword,WantedNotice] [
 python -I -X utf8 tools/stage-rules/prune.py --selfcheck
 ```
 
-`prune.py` copies this checkout (`src/`, `tools/Aml.StageEval`, `licenses/`, the root build files; no `bin`/`obj`) into a
+`prune.py` copies this checkout (`src/`, `build/`, `tests/`, `tools/Aml.StageEval`, `licenses/`, the root build files; no `bin`/`obj`) into a
 temporary folder, measures it unchanged, then for each rule unit applies one source patch, builds `Aml.StageEval` and
 runs it on the six development sets, and restores the file. It prints, per unit and set, the change of DECIDED and RIGHT
 (the unanimous persons and how many of them are right), `!` where the unanimous precision RIGHT / DECIDED falls, and the

@@ -149,8 +149,8 @@ NER20 / event43; its frozen inputs (paths relative to `AML_TRAIN`) hash:
 | `measurements/aml43-pair/ev/model.onnx` | `2a21be0c03a3db7a4b7e0cb9953299b369817a1630d997bad2bcd4697c5bd422` |
 | `measurements/aml43-pair/ner/model.onnx` | `5fe102bb56cb0a5025c334888f178c0f5ab0940dff7134088affb491d90d9df1` |
 
-The runtime side of the contract is guarded by `tests/Aml.Tests/Unit/Extraction/NewsModelTokensTests.cs` (tokens,
-offsets, role adjustment) and `tests/Aml.Tests/Unit/Screening/NewsModelReadingTests.cs` (context, anchor and caption
+The runtime side of the contract is guarded by `tests/Aml.Tests/Unit/PublicText/NewsModelTokensTests.cs` (tokens,
+offsets, role adjustment) and `tests/Aml.Tests/Unit/PublicText/NewsModelReadingTests.cs` (context, anchor and caption
 behaviour, the same document forwarded). `INewsModel.Events` always takes the source text with the pairs: it
 is an inference input for models that use document context, not a decision input, and pair-only models ignore it.
 
@@ -168,3 +168,51 @@ is an inference input for models that use document context, not a decision input
 - Download receipts (`verify_completed_run.py`), the old launcher `launch_next.py` (it starts Colab itself),
   `calibrate_e2e.py` (tied to an older metrics layout) and the one-off `analyze_`/`apply_`/`audit_` scripts stay in
   `AML_TRAIN`.
+
+### Financial product corpus
+
+On Windows, collect public press releases and enforcement notices from FSC and its three
+bureaus with `python -I -X utf8 tools/news-model/fsc_download.py --out <new AML_DATA/product-fsc/round-NN directory>`.
+The tool checks robots.txt, sends one request at a time, accepts detail links from the
+designated sections, and keeps only article text with a date. Each row in `documents.jsonl`
+has an attribution row in `attribution.jsonl`. Keep both files under AML_DATA.
+
+Run `python -I -X utf8 tools/news-model/product_counts.py --rows <documents.jsonl>`
+for aggregate candidate counts. The glossary pass checks quoted names, explicit code
+patterns and common token names. Add `--cache <evaluator-documents.jsonl> <tags.jsonl>`
+only for the matching prediction cache. An uncached span counts as unavailable.
+
+For a deeper fund-and-debt pass, pass `--start-page 3 --focus-fund-debt` and `--prior`
+pointing to the earlier documents. The collector starts with the Securities and Futures
+Bureau and Banking Bureau, and stops each list after its first page with no new FUND
+or DEBT candidate documents. Set the remaining article-page budget with `--limit`.
+
+### Product register lookup
+
+Run from the repository root on Windows with Python and curl.exe. Both directory arguments
+belong outside the checkout. Use a new snapshot directory for each collection.
+
+```text
+python -I -B -X utf8 tools/news-model/product_registers.py selfcheck
+python -I -B -X utf8 tools/news-model/product_registers.py download <snapshot>
+python -I -B -X utf8 tools/news-model/product_registers.py measure <snapshot> <product-labels/round-02>
+```
+
+Each data.gov.tw dataset supplies its own CSV link and must report licence 1.
+The downloader makes one attempt per file (32 MiB, 45 seconds), follows one redirect
+for Land Bank short links and stores only distinct product aliases with attribution in
+each JSON. After an interruption use `download <snapshot> --resume` for missing files.
+Keep the attribution with the aliases under the [open government licence](https://data.gov.tw/license).
+
+The reader folds full-width letters and digits and single-character compatibility ideographs
+as in TextFolding.ForReading, ignores ASCII case and collapses whitespace while retaining
+source offsets. Names and codes need two non-space characters. ISINs need a valid check
+digit. Match complete aliases at ASCII word edges, allowing adjacent Chinese text.
+Longest spans win overlaps, then the leftmost. Each tied kind counts once per span.
+
+Measure exact PRODUCT offsets and kind on complete-agreement train and dev rows only.
+Linked identifiers alone do not earn credit. A false match counts once per span and kind,
+then once per contributing register and role in the length breakdown. Length excludes spaces.
+An uncovered kind has no loaded source. For covered kinds, a below-minimum mention or
+proper substring of a same-kind name is a short-form proxy. An exact entry lost to a
+boundary or overlap counts as other. Remaining misses count as absent from that kind.

@@ -23,7 +23,7 @@ ROOTS = {"aml-data": "AML_DATA", "aml-train": "AML_TRAIN", "aml-eval": "AML_EVAL
 META = {"MANIFEST.json", "README.txt", "PSEUDONYM-MAP.json"}  # top-level files outside the manifest
 WEIGHTS = re.compile(r".*\.(safetensors|onnx|bin|gguf|pt|pth|ckpt|npz|pyc)$")
 MODELS = ("aml-train/downloads/aml47/onnx/", "aml-train/measurements/aml43-pair/")  # weights taken here only; copied unchanged
-ORIGINAL_ONLY = re.compile(r"aml-data/labels/tools/.*")  # may quote documents and no pseudonymisation reads it
+ORIGINAL_ONLY = re.compile(r"aml-data/(?:labels/tools|product-fsc)/.*")  # contains names the label inventory may not know
 TEXT = {".txt", ".json", ".jsonl", ".tsv", ".md", ".csv", ".py"}  # files remove() reads as text
 SETS8 = "(dev|dev2|v9|v11|accept|accept3|accept4|accept5)"
 HELD_ROWS = {"heldout", "test"}  # held-out rows and test splits; the held-back measured sets are paths.HELD
@@ -41,6 +41,7 @@ CLOSURE = [
     ("aml-data", "judgments", r"[^/.]+\.main\.txt"),                                    # news-model prep.py raw_text
     ("aml-data", "press", r"[^/.]+\.(main|para)\.txt"),
     ("aml-data", "news", r"[^/.]+\.main\.txt"),
+    ("aml-data", "product-fsc", r"round-[0-9]+/(?:documents|attribution)\.jsonl"),
     ("aml-train", "data-r11", r"[^/]+\.(jsonl|json|txt)"),                              # event43's round
     ("aml-train", "data-r12", r"[^/]+\.(jsonl|json|txt)"),                              # prep_stage, prep.py r12
     ("aml-train", "data-dev2", r"[^/]+\.(jsonl|json)"),                                 # second dev set (gold_merge)

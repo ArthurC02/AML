@@ -53,6 +53,10 @@ w(E / "dev.jsonl", jl([{"doc": "jd-0001", "text": T1, "people": [{"id": "P1", "r
 w(E / "sg-dev-r17.tsv", "jd-0001\tP1\tindicted\tunknown\njd-0002\tP1\tindicted\tunknown\n"); w(R / "measurements/aml43-pair/ev/sub/x.onnx", "ev")
 w(E / "sg-dev2-r17.tsv", "x\tjd-0001#P1\n"); w(E / "evids-dev.jsonl", jl([{"key": "jd-0001:P1"}]))  # the id outside the matched column / key w(E / "e2e-dev1-x.tsv", "a result dump, not bundled")
 
+fsc = pathlib.Path("aml-data/product-fsc/round-01")
+w(D / "product-fsc/round-01/documents.jsonl", jl([{"doc": "fsc-invented", "text": "Test Person Example Fund"}]))
+w(D / "product-fsc/round-01/attribution.jsonl", jl([{"doc": "fsc-invented", "title": "Invented release"}]))
+
 # build, manifest, verify
 O, P = T / "bundle/original", T / "bundle/pseudonymised"
 bundle.build(O)
@@ -114,5 +118,9 @@ assert FULL not in mp2 and "大明" not in mp2 and OTHER in mp2, "map entries of
 assert bundle.verify(O)
 bundle.remove("jd-0001", P); assert bundle.verify(P) and not (P / "aml-data/judgments/jd-0001.main.txt").exists()
 (P / "extra").mkdir(); assert not bundle.verify(P), "a stray top-level directory"; (P / "extra").rmdir()
+assert (O / fsc / "documents.jsonl").is_file() and not (P / fsc).exists()
+assert bundle.remove("fsc-invented", O)["jsonl lines dropped"] == 2
+assert all(not (O / fsc / file).read_text(encoding="utf-8") for file in ("documents.jsonl", "attribution.jsonl"))
+assert bundle.verify(O)
 shutil.rmtree(T, ignore_errors=True)
 print("selfcheck OK")

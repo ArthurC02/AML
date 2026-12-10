@@ -147,3 +147,8 @@ the models are the originals' (trained on real names), and the guideline and pro
 - Everything else in `AML_EVAL`: the evaluator's result dumps (`e2e-*.tsv`, `*.err.json` ...), its scratch scripts and
   caches; only `dev.jsonl`, `train.jsonl`, `evids-dev.jsonl` (when present) and `sg-<set>-r17.tsv` travel.
 - Models never enter git.
+
+The official financial-product corpus under `AML_DATA/product-fsc/round-*/` is included in
+the encrypted original with its attribution. Each text and attribution row shares the same
+document ID, so `bundle.py remove` removes both. The pseudonymised copy excludes this folder
+because product labels do not provide a person-name inventory.

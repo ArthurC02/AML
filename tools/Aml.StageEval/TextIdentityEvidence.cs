@@ -58,7 +58,7 @@ internal static class TextIdentityEvidence
                 result = item.Kind switch
                 {
                     NewsIdentifierKind.Gender => result with { Gender = true },
-                    NewsIdentifierKind.BirthDate when item.Text is { } birth && NewsStatedCheck.Parse(birth) is not null => result with { BirthDate = true },
+                    NewsIdentifierKind.BirthDate when item.Text is { } birth && NewsBirthDates.Parse(birth) is not null => result with { BirthDate = true },
                     NewsIdentifierKind.IdNumber when item.Number == CjkText.Mask(FullStandIn) => result with { FullId = true },
                     NewsIdentifierKind.IdNumber when item.Number == CjkText.Mask(MaskedStandIn) => result with { MaskedId = true },
                     NewsIdentifierKind.Residence when item.Text is { } home && Residence.IsMatch(home) => result with { Residence = true },
@@ -85,7 +85,7 @@ internal static class TextIdentityEvidence
                     if (Before.IsMatch(before) || After.IsMatch(after)) result = result with { Gender = true };
                     var tail = after.TrimStart(' ', '　', '\t', '，', ',', '（', '(');
                     var end = tail.IndexOfAny(['，', ',', '。', '；', ';', '）', ')', '！', '？']);
-                    if (!result.BirthDate && NewsStatedCheck.Parse((end < 0 ? tail : tail[..end]).Trim()) is not null)
+                    if (!result.BirthDate && NewsBirthDates.Parse((end < 0 ? tail : tail[..end]).Trim()) is not null)
                         result = result with { BirthDate = true };
                     if (Residence.Match(tail) is { Success: true } home &&
                         NewsIdentifiers.Read($"{form}（{home.Groups["place"].Value}）", [form]).Any(v => v.Kind == NewsIdentifierKind.Residence))

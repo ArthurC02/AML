@@ -1,4 +1,4 @@
-"""Which stage rules the unanimous vote needs: each rule unit of src/Aml.Core/Screening/Stage switched off in a temporary
+"""Which stage rules the unanimous vote needs: each rule unit of src/Aml.Core/PublicTextReading/Stages switched off in a temporary
 copy of this checkout, built, and measured with tools/Aml.StageEval (SourceConditions.Determine, the ONNX classifier,
 replayed language model answers). Prints per unit and development set the DECIDED / RIGHT deltas against the unchanged
 copy and a verdict per unit: "precision falls" (the unanimous precision RIGHT / DECIDED falls on a set), "no effect"
@@ -17,7 +17,7 @@ usage: prune.py <llm answers report> <llm answers court> [only=X,Y] [onnx=<dir>]
 import os, re, shutil, subprocess, sys, tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-STAGE = "src/Aml.Core/Screening/Stage/"
+STAGE = "src/Aml.Core/PublicTextReading/Stages/"
 DEV = ["dev", "dev2", "v9", "accept", "accept3", "accept4"]
 ENTRY = re.compile(r"new\(StageBasis\.(\w+), [\w.]+\),?\s*")
 EXTRA = {
@@ -114,8 +114,8 @@ def main(argv):
     try:
         copy = tmp.replace("\\", "/") + "/repo/"
         skip = shutil.ignore_patterns("bin", "obj")
-        for d in ("src", "tools/Aml.StageEval", "licenses"): shutil.copytree(REPO + "/" + d, copy + d, ignore=skip)
-        for f in ("Directory.Build.props", "Directory.Packages.props", "global.json", "nuget.config", "THIRD-PARTY-NOTICES.md"):
+        for d in ("src", "build", "tests", "tools/Aml.StageEval", "licenses"): shutil.copytree(REPO + "/" + d, copy + d, ignore=skip)
+        for f in ("Directory.Build.props", "Directory.Packages.props", "global.json", "nuget.config", ".editorconfig", "THIRD-PARTY-NOTICES.md"):
             if os.path.exists(REPO + "/" + f): shutil.copy(REPO + "/" + f, copy + f)
         todo = units(copy)
         if only:

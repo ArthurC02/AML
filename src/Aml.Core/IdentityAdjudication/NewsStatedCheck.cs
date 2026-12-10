@@ -102,7 +102,4 @@ public static class NewsStatedCheck
 
     private static IEnumerable<string> Values(IEnumerable<IReadOnlyList<NewsIdentifier>> read, NewsIdentifierKind kind) =>
         read.SelectMany(r => r).Where(i => i.Kind == kind && !string.IsNullOrEmpty(i.Text)).Select(i => i.Text!);
-
-    /// <inheritdoc cref="NewsBirthDates.Parse"/>
-    public static PartialDate? Parse(string text) => NewsBirthDates.Parse(text);
 }

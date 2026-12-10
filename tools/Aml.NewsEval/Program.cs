@@ -89,7 +89,7 @@ if (args.Contains("stated"))
             var profile = new SourceProfile("DJ:1", null, p.Forms.ToList(), [], ["TW"], [], [], [], [], [], null, [], []);
             var news = new NewsItem("1", null, "", null, null, d.Text);
             string Show(Aml.Core.SharedKernel.Evidence? e) => e is null ? "no reading" : $"{e.Direction} {e.Detail ?? e.Status.ToString()} {e.Strength}";
-            var births = (p.Descriptors ?? []).Where(x => x.Kind == "BIRTH_DATE").Select(x => Aml.Core.IdentityAdjudication.NewsStatedCheck.Parse(x.Text)).OfType<Aml.Core.SharedKernel.PartialDate>().OrderByDescending(x => x.Precision).ToList();
+            var births = (p.Descriptors ?? []).Where(x => x.Kind == "BIRTH_DATE").Select(x => NewsBirthDates.Parse(x.Text)).OfType<Aml.Core.SharedKernel.PartialDate>().OrderByDescending(x => x.Precision).ToList();
             if ((p.Descriptors ?? []).Any(x => x.Kind == "BIRTH_DATE") && births.Count == 0) Count("birth: gold text not parsed");
             if (births.Count > 0)
             {

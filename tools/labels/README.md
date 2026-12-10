@@ -51,3 +51,15 @@ Each script has `--selfcheck` (made-up input, no data).
 | v13 -> accept, v14 -> accept3, v15 -> accept4, v16 -> accept5 | two blind passes, `merge.py` (then `measurements/court/accept*.py`) | `merge.py` output byte-identical to the four set files |
 | v17 (train) | two blind passes | 250 agreed persons before excluding an overlapping document |
 | v14r (recheck of accept3) | 27 persons, two blind passes | `compare`: 26 confirmed, 1 split, as recorded; `pick` on today's rows finds 24 of the 27 (the other 3 were chosen because two language models both missed them, which the evaluator's rows do not hold) and 1 more |
+
+### Product labels
+
+`product_labels.py prepare` selects documents across candidate kinds, caps insurance and
+virtual-asset candidate documents at one third each, and fixes the document split before
+the two passes. Use `--exclude` for the existing evaluation rows. Only the external
+`blind/` batches go to each pass. Run `product_labels.py label <blind> <pass-a> codex`
+and `product_labels.py label <blind> <pass-b> claude-sonnet-5-5-medium` independently.
+`product_labels.py merge <blind> <pass-a> <pass-b> <merged.json>` validates both passes,
+reports only counts, and keeps exactly agreed spans and links. Train and score only rows
+with complete agreement unless the remaining labels are adjudicated. Keep the files under
+AML_DATA. Leave the held-out split out of training and development.

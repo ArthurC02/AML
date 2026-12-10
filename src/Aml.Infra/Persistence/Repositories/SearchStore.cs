@@ -1,9 +1,9 @@
 using System.Text.Json;
 using Aml.Contracts;
-using Aml.Core.Pages;
-using Aml.Services.Ports;
-using Aml.Core.Shared;
+using Aml.Core.Search;
+using Aml.Core.SharedKernel;
 using Aml.Infra.Jobs;
+using Aml.Services.Ports;
 using Dapper;
 using static Aml.Infra.Persistence.SqliteValues;
 

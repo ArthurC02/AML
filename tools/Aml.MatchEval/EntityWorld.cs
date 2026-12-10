@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
-using Aml.Core.Identity;
-using Aml.Core.Normalization;
+using Aml.Core.IdentityAdjudication;
+using Aml.Core.SharedKernel.Normalization;
 
 namespace Aml.MatchEval;
 

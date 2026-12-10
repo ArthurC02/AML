@@ -1,6 +1,6 @@
 using Aml.Core.Cases;
-using Aml.Core.Retrieval;
-using Aml.Core.Subjects;
+using Aml.Core.PartiesAndLists;
+using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Infra.Txt;
 
 namespace Aml.MatchEval;

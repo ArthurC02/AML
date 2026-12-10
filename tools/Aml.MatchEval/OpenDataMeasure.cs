@@ -1,8 +1,8 @@
 using Aml.Core.Cases;
-using Aml.Core.Identity;
-using Aml.Core.Retrieval;
-using Aml.Core.Scoring;
-using Aml.Core.Subjects;
+using Aml.Core.Cases.Scoring;
+using Aml.Core.IdentityAdjudication;
+using Aml.Core.PartiesAndLists;
+using Aml.Core.PartiesAndLists.Retrieval;
 
 namespace Aml.MatchEval;
 

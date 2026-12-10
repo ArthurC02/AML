@@ -1,5 +1,5 @@
 using System.Collections.Concurrent;
-using Aml.Core.Cases;
+using Aml.Core.SharedKernel;
 using Aml.Services.Ports;
 using Dapper;
 using DbUp;
@@ -154,9 +154,9 @@ public sealed class SqliteDatabase
         existing.Open();
         var version = existing.ExecuteScalar<long>(Sql["System.FormatVersion"]);
         var used = existing.ExecuteScalar<long>(Sql["System.TableCount"]) > 0;
-        if (used && version != AnalysisLineage.CurrentSchemaVersion)
+        if (used && version != StoredFormat.Version)
             throw new InvalidOperationException(
-                $"The database holds format {version}; this release reads only format {AnalysisLineage.CurrentSchemaVersion}. Delete the database file with its -wal and -shm files and restart.");
+                $"The database holds format {version}; this release reads only format {StoredFormat.Version}. Delete the database file with its -wal and -shm files and restart.");
     }
 
     // Readers do not wait for the writer; the mode is stored in the file, so setting it once is enough.

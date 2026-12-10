@@ -1,9 +1,9 @@
 using Aml.Core.Cases;
-using Aml.Core.CaseState;
-using Aml.Core.Explanation;
-using Aml.Core.Identity;
-using Aml.Core.Shared;
-using Aml.Core.Subjects;
+using Aml.Core.Cases.Explanation;
+using Aml.Core.Cases.State;
+using Aml.Core.IdentityAdjudication;
+using Aml.Core.PartiesAndLists;
+using Aml.Core.SharedKernel;
 
 namespace Aml.Tests.Unit.Identity;
 

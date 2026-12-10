@@ -1,15 +1,15 @@
 # AML0011. Text cleaning has one home, these files ("module <file>").
-module src/Aml.Core/Shared/TextCharacters.cs
-module src/Aml.Core/Shared/TextFolding.cs
-module src/Aml.Core/Shared/TextSpacing.cs
+module src/Aml.Core/SharedKernel/TextCharacters.cs
+module src/Aml.Core/SharedKernel/TextFolding.cs
+module src/Aml.Core/SharedKernel/TextSpacing.cs
 
 # Each kept for its reason ("allow <file> <rule>"): a character rule is named by the character, a source rule by its name
 # (normalize, full-width, ideograph range, white-space removal, white-space split).
 # 〇 is the digit zero of a Chinese numeral
-allow src/Aml.Core/Normalization/ChineseNumerals.cs 〇
+allow src/Aml.Core/SharedKernel/Normalization/ChineseNumerals.cs 〇
 # the retrieval tiers read 〇 as punctuation, the numeral zero (臺北一〇一)
-allow src/Aml.Core/Retrieval/ProfileIndex.cs 〇
+allow src/Aml.Core/PartiesAndLists/Retrieval/ProfileIndex.cs 〇
 # the BERT tokenizer's own ranges and U+FFFD, as the models were trained
 allow src/Aml.Infra/Models/BertWordPiece.cs ideograph range
 # counts the numbers a value holds: tokens, not cleaning
-allow src/Aml.Core/Normalization/DocumentNumbers.cs white-space split
+allow src/Aml.Core/SharedKernel/Normalization/DocumentNumbers.cs white-space split

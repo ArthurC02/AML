@@ -1,5 +1,5 @@
-using Aml.Core.NameStatistics;
-using Aml.Core.Shared;
+using Aml.Core.PartiesAndLists.NameStatistics;
+using Aml.Core.SharedKernel;
 
 namespace Aml.Tests.Unit.Retrieval;
 

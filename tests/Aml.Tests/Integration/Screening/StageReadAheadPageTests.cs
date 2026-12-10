@@ -1,10 +1,10 @@
 using System.Text.Json;
 using Aml.Core.Cases;
-using Aml.Core.Pages;
-using Aml.Core.Shared;
-using Aml.Core.PublicText;
-using Aml.Core.Screening;
-using Aml.Core.Screening.Stage;
+using Aml.Core.Cases.Conditions;
+using Aml.Core.PublicTextReading;
+using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Stages;
+using Aml.Core.SharedKernel;
 using Aml.Infra.Models;
 using Aml.Infra.Persistence.Repositories;
 using Aml.Services;

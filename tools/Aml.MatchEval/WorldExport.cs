@@ -40,7 +40,7 @@ internal static class WorldExport
     }
 
     internal static bool HasTaiwanAddress(string? address) =>
-        address != null && Aml.Core.Normalization.TaiwanAddresses.Key(address) != null;
+        address != null && Aml.Core.SharedKernel.Normalization.TaiwanAddresses.Key(address) != null;
 
     private static string BankRecord(WorldFields f)
     {

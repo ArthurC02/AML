@@ -1,10 +1,10 @@
 using System.Diagnostics;
 using System.Text;
 using System.Text.RegularExpressions;
+using Aml.Core.SharedKernel;
 using AngleSharp.Dom;
 using AngleSharp.Html.Dom;
 using AngleSharp.Html.Parser;
-using Aml.Core.Shared;
 
 namespace Aml.Infra.Html;
 

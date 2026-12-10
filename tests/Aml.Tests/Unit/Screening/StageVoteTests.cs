@@ -1,9 +1,9 @@
 using Aml.Core.Cases;
-using Aml.Core.Normalization;
-using Aml.Core.Screening;
-using Aml.Core.Screening.Stage;
-using Aml.Core.Subjects;
-using static Aml.Core.Screening.Stage.LegalStage;
+using Aml.Core.Cases.Conditions;
+using Aml.Core.PartiesAndLists;
+using Aml.Core.PublicTextReading.Stages;
+using Aml.Core.SharedKernel.Normalization;
+using static Aml.Core.PublicTextReading.Stages.LegalStage;
 
 namespace Aml.Tests.Unit.Screening;
 
@@ -162,7 +162,7 @@ public class StageVoteTests
     public void Only_a_missing_answer_on_a_raised_condition_holds_a_batch_write_back(FlagValue adverseNews, ConditionStatus status, string[] codes, bool retry)
     {
         var reader = new Reader("llm", null);
-        var subject = new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], Core.Shared.Gender.Male, new Core.Shared.PartialDate(1980, 5, 20), ["TW"], null, null, null, null, [], []);
+        var subject = new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], Core.SharedKernel.Gender.Male, new Core.SharedKernel.PartialDate(1980, 5, 20), ["TW"], null, null, null, null, [], []);
         var a = Core.Cases.CaseAnalyzer.Analyze(new CaseInput(subject,
             [new CandidateRow("張文華", "1", null, false, new ListFlags(FlagValue.Missing, FlagValue.Missing, adverseNews))],
             new Dictionary<string, SourceProfile> { ["1"] = Person }, new Dictionary<string, IReadOnlyList<NewsItem>> { ["1"] = [new("1", null, "t", null, null, News)] }, []),

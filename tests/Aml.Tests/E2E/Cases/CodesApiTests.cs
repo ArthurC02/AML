@@ -1,6 +1,7 @@
 using System.Net.Http.Json;
 using System.Text.Json;
 using Aml.Core.Cases;
+using Aml.Core.SharedKernel;
 
 namespace Aml.Tests.E2E.Cases;
 
@@ -22,6 +23,6 @@ public sealed class CodesApiTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Contains(schemas.GetProperty("names").EnumerateArray(), n => n.GetString() == "case-explanation");
         using var schema = await client.GetAsync("/api/schemas/case-analysis", ct);
         Assert.Equal("application/schema+json", schema.Content.Headers.ContentType?.MediaType);
-        Assert.Equal($"aml:CaseAnalysis:v{AnalysisLineage.CurrentSchemaVersion}", (await schema.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("$id").GetString());
+        Assert.Equal($"aml:CaseAnalysis:v{StoredFormat.Version}", (await schema.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("$id").GetString());
     }
 }

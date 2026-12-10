@@ -1,11 +1,12 @@
 using Aml.Core.Cases;
-using Aml.Core.CaseState;
-using Aml.Core.Pages;
-using Aml.Services.Ports;
-using Aml.Core.Retrieval;
+using Aml.Core.Cases.State;
+using Aml.Core.PartiesAndLists.Retrieval;
+using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.Search;
 using Aml.Infra.Persistence.Repositories;
 using Aml.Infra.Txt;
 using Aml.Services;
+using Aml.Services.Ports;
 using Dapper;
 
 namespace Aml.Tests.Integration.Pages;
@@ -123,7 +124,7 @@ public sealed class SearchTests : ServiceTestBase
         return (await _searches.GetAsync(searchId, ct))!;
     }
 
-    private static (string Outcome, string? Use) Outcome(SearchResult r) => (Aml.Core.Shared.EnumCodes.Code(r.Outcome), r.Use is { } u ? Aml.Core.Shared.EnumCodes.Code(u) : null);
+    private static (string Outcome, string? Use) Outcome(SearchResult r) => (Aml.Core.SharedKernel.EnumCodes.Code(r.Outcome), r.Use is { } u ? Aml.Core.SharedKernel.EnumCodes.Code(u) : null);
 
     // queued → waiting for pages (the job deferred, its attempt given back) → the pages read by their own jobs → re-analysed
     // as revision 2, the found page's person a hit with retrieval mode SOURCE_SEARCH.
@@ -327,9 +328,9 @@ public sealed class SearchTests : ServiceTestBase
         Exception Thrown() => failure switch
         {
             "WebSearchUnavailable" => new WebSearchUnavailableException("Gemini answered 503."),
-            "PlatformUnavailable" => new Aml.Core.Shared.PlatformUnavailableException("The platform answered 501."),
+            "PlatformUnavailable" => new Aml.Core.SharedKernel.PlatformUnavailableException("The platform answered 501."),
             "WebSearchRejected" => new WebSearchRejectedException("Gemini refused the query with 400."),
-            "PlatformRequestRejected" => new Aml.Core.Shared.PlatformRequestRejectedException("The platform refused the request with 400."),
+            "PlatformRequestRejected" => new Aml.Core.SharedKernel.PlatformRequestRejectedException("The platform refused the request with 400."),
             _ => new WebSearchProviderFaultException("Gemini refused this host's request with 403."),
         };
         var provider = new FakeSearch(_ => Interlocked.Increment(ref calls) <= failedCalls ? throw Thrown() : Results($"https://{Host}/s/1"));
@@ -340,13 +341,13 @@ public sealed class SearchTests : ServiceTestBase
 
         Assert.Equal(1, await worker.RunOnceAsync(ct));
         var first = Assert.Single((await worker.GetAsync(run.BatchId, ct))!.Items);
-        Assert.Equal((firstJob, firstCode, 1), (Aml.Core.Shared.EnumCodes.Code(first.Status), first.ErrorCode, first.AttemptCount));
+        Assert.Equal((firstJob, firstCode, 1), (Aml.Core.SharedKernel.EnumCodes.Code(first.Status), first.ErrorCode, first.AttemptCount));
 
         var done = await RunUntilSettledAsync(worker, run.SearchId, ct);
 
-        Assert.Equal((runStatus, runProblem), (Aml.Core.Shared.EnumCodes.Code(done.Status), done.Problem));
+        Assert.Equal((runStatus, runProblem), (Aml.Core.SharedKernel.EnumCodes.Code(done.Status), done.Problem));
         var job = Assert.Single((await worker.GetAsync(run.BatchId, ct))!.Items);
-        Assert.Equal((lastJob, attempts), (Aml.Core.Shared.EnumCodes.Code(job.Status), job.AttemptCount));
+        Assert.Equal((lastJob, attempts), (Aml.Core.SharedKernel.EnumCodes.Code(job.Status), job.AttemptCount));
     }
 
     // A run that had searched before its job dead-lettered goes back to WAITING on the rerun, not FAILED, and completes.
@@ -743,7 +744,7 @@ public sealed class SearchTests : ServiceTestBase
         public Task<PageRecord?> GetAsync(string pageId, CancellationToken ct) => inner.GetAsync(pageId, ct);
         public IAsyncEnumerable<SettledPage> GetAllAsync(IReadOnlyList<string> pageIds, TimeSpan wait, CancellationToken ct) => inner.GetAllAsync(pageIds, wait, ct);
         public Task ReleaseAsync(IReadOnlyList<string> pageIds, CancellationToken ct) =>
-            throw new Aml.Core.Shared.PlatformUnavailableException("The platform could not be reached (ConnectionError).");
+            throw new Aml.Core.SharedKernel.PlatformUnavailableException("The platform could not be reached (ConnectionError).");
     }
 
     // A release that fails neither fails nor retries the run: it completes with its revision, the job succeeds on its first

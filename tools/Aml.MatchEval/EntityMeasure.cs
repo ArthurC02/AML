@@ -1,8 +1,8 @@
 using System.Globalization;
 using Aml.Core.Cases;
-using Aml.Core.Identity;
-using Aml.Core.Retrieval;
-using Aml.Core.Shared;
+using Aml.Core.IdentityAdjudication;
+using Aml.Core.PartiesAndLists.Retrieval;
+using Aml.Core.SharedKernel;
 using Aml.Infra.Txt;
 using Aml.Tests.Synthetic;
 

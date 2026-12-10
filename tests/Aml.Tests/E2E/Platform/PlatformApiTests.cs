@@ -7,10 +7,10 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aml.Core.Cases;
-using Aml.Core.PublicText;
-using Aml.Core.Screening;
-using Aml.Core.Screening.Stage;
-using Aml.Core.Shared;
+using Aml.Core.Cases.Conditions;
+using Aml.Core.PublicTextReading;
+using Aml.Core.PublicTextReading.Stages;
+using Aml.Core.SharedKernel;
 using Aml.Services;
 using Aml.Tests.E2E.Cases;
 using Microsoft.AspNetCore.Hosting;
@@ -75,7 +75,7 @@ public sealed class PlatformApiTests
         using var bankHost = bank.WithWebHostBuilder(b => Array.ForEach(settings, s => b.UseSetting(s.Key, s.Value)));
         IServiceProvider Start() => platformHost ? platform.Services : bankHost.Services;
 
-        if (starts) Assert.NotNull(Start().GetService<Core.Pages.IPageJudge>());
+        if (starts) Assert.NotNull(Start().GetService<Core.PublicTextReading.Pages.IPageJudge>());
         else Assert.Equal("StageModels:LlmModel gives a page judgment version over 200 characters; name the model by a shorter tag, or set StageModels:PageJudgment to false.",
             Assert.Throws<InvalidOperationException>(Start).Message);
     }
@@ -286,7 +286,7 @@ public sealed class PlatformApiTests
 
         Assert.Equal(HttpStatusCode.BadRequest, answer.StatusCode);
         var problem = JsonNode.Parse(await answer.Content.ReadAsStringAsync(ct))!;
-        Assert.Equal(("/api/codes/INVALID_REQUEST", Aml.Core.Shared.ProblemCodes.InvalidRequestEntry.Name), ((string?)problem["type"], (string?)problem["title"]));
+        Assert.Equal(("/api/codes/INVALID_REQUEST", Aml.Core.SharedKernel.ProblemCodes.InvalidRequestEntry.Name), ((string?)problem["type"], (string?)problem["title"]));
         Assert.True(JsonNode.DeepEquals(JsonNode.Parse(errors), problem["errors"]), problem["errors"]!.ToJsonString());
     }
 
@@ -302,7 +302,7 @@ public sealed class PlatformApiTests
         using var answer = await client.GetAsync("/v1/no-such-route", ct);
 
         var problem = JsonNode.Parse(await answer.Content.ReadAsStringAsync(ct))!;
-        var entry = Aml.Core.Shared.ProblemCodes.NotFoundEntry;
+        var entry = Aml.Core.SharedKernel.ProblemCodes.NotFoundEntry;
         Assert.Equal((HttpStatusCode.NotFound, "/api/codes/NOT_FOUND", entry.Name, entry.Description),
             (answer.StatusCode, (string?)problem["type"], (string?)problem["title"], (string?)problem["detail"]));
     }

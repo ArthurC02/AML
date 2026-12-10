@@ -1,5 +1,5 @@
 using Aml.Core.Cases;
-using Aml.Core.Explanation;
+using Aml.Core.Cases.Explanation;
 
 namespace Aml.Tests;
 
@@ -18,6 +18,6 @@ internal static class EmittedCodes
                 .Concat(h.Comparison.Select(r => r.Difference).OfType<string>().SelectMany(d => d.Split('；')))
                 .Concat(h.Sources.Select(s => s.UsedFor)).Concat(h.WouldChangeIf.Select(w => w.ReasonCode))))
             .Concat(input.Subject.Findings);
-        return values.Select(Aml.Core.Codes.CodeCatalog.Key).Distinct();
+        return values.Select(Aml.Core.Cases.Codes.CodeCatalog.Key).Distinct();
     }
 }

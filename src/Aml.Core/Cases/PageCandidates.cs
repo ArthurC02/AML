@@ -1,11 +1,11 @@
 using System.ComponentModel;
 using System.Security.Cryptography;
 using System.Text;
-using Aml.Core.Normalization;
-using Aml.Core.Pages;
-using Aml.Core.Retrieval;
-using Aml.Core.Shared;
-using Aml.Core.Subjects;
+using Aml.Core.PartiesAndLists;
+using Aml.Core.PartiesAndLists.Retrieval;
+using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Normalization;
 
 namespace Aml.Core.Cases;
 

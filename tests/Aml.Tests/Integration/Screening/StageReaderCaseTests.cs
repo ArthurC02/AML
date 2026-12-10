@@ -1,15 +1,15 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aml.Api;
-using Aml.Core.Assessment;
 using Aml.Core.Cases;
-using Aml.Core.CaseState;
-using Aml.Services.Ports;
-using Aml.Core.Screening;
-using Aml.Core.Screening.Stage;
+using Aml.Core.Cases.Assessment;
+using Aml.Core.Cases.Conditions;
+using Aml.Core.Cases.State;
+using Aml.Core.PublicTextReading.Stages;
 using Aml.Infra.Models;
 using Aml.Infra.Txt;
 using Aml.Services;
+using Aml.Services.Ports;
 using Aml.Tests.Integration.PublicText;
 
 namespace Aml.Tests.Integration.Screening;
@@ -49,8 +49,8 @@ public class StageReaderCaseTests : ServiceTestBase
         return one with
         {
             Rows = [.. one.Rows.Where(r => r.ProfileId != id), .. ids.SelectMany(i => one.Rows.Where(r => r.ProfileId == id).Select(r => r with { ProfileId = i }))],
-            Profiles = ids.ToDictionary(i => i, i => one.Profiles[id] with { ProfileKey = Core.Retrieval.ProfileKeys.Prefix + i }),
-            NewsByProfileId = ids.ToDictionary(i => i, i => (IReadOnlyList<Core.Subjects.NewsItem>)[.. news.Select(n => n with { ProfileId = i })]),
+            Profiles = ids.ToDictionary(i => i, i => one.Profiles[id] with { ProfileKey = Core.PartiesAndLists.Retrieval.ProfileKeys.Prefix + i }),
+            NewsByProfileId = ids.ToDictionary(i => i, i => (IReadOnlyList<Core.PartiesAndLists.NewsItem>)[.. news.Select(n => n with { ProfileId = i })]),
         };
     }
 

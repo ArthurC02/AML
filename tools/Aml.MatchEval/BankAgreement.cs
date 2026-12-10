@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text;
 using Aml.Api;
 using Aml.Core.Cases;
-using Aml.Core.Retrieval;
+using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Infra.Txt;
 
 namespace Aml.MatchEval;

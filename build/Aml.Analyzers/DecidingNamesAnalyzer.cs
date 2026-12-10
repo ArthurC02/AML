@@ -10,8 +10,7 @@ namespace Aml.Analyzers;
 /// AML0008: a file may not name a Core namespace its part has no business with (the platform and the contracts decide
 /// nothing about a customer; the job dispatcher, the search and the hosts' shared project name no later Context): no file
 /// under a row's path (Rules/deciding-names.txt), its project file included, names the row's Core namespace by a using or a
-/// qualified name. Read as AML0006 reads; the project file as written. Screening.Stage is the public text reading, not
-/// Screening.
+/// qualified name, its nested namespaces included. Read as AML0006 reads; the project file as written.
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class DecidingNamesAnalyzer : DiagnosticAnalyzer
@@ -29,7 +28,7 @@ public sealed class DecidingNamesAnalyzer : DiagnosticAnalyzer
         context.RegisterCompilationAction(Report.Guarded(Rule, Analyze));
     }
 
-    public static Regex Pattern(string name) => new($@"(?<![\w.@])(?:global\s*::\s*)?(?:@?Aml\s*\.\s*)?@?Core\s*\.\s*@?{name}\b(?!\s*\.\s*@?Stage\b)");
+    public static Regex Pattern(string name) => new($@"(?<![\w.@])(?:global\s*::\s*)?(?:@?Aml\s*\.\s*)?@?Core\s*\.\s*@?{name.Replace(".", @"\s*\.\s*@?")}\b");
 
     private static void Analyze(CompilationAnalysisContext context, Repository repo)
     {

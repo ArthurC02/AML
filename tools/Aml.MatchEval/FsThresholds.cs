@@ -1,8 +1,8 @@
-using Aml.Core.Assessment;
-using Aml.Core.Identity;
-using Aml.Core.Screening;
-using Aml.Core.Shared;
-using Aml.Core.Subjects;
+using Aml.Core.Cases.Assessment;
+using Aml.Core.Cases.Conditions;
+using Aml.Core.IdentityAdjudication;
+using Aml.Core.PartiesAndLists;
+using Aml.Core.SharedKernel;
 
 namespace Aml.MatchEval;
 

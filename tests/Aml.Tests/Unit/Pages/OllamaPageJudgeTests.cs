@@ -1,7 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Aml.Core.Pages;
+using Aml.Core.PublicTextReading.Pages;
 using Aml.Infra.Models;
 
 namespace Aml.Tests.Unit.Pages;

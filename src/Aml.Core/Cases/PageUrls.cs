@@ -1,4 +1,4 @@
-using Aml.Core.Pages;
+using Aml.Core.PublicTextReading.Pages;
 
 namespace Aml.Core.Cases;
 

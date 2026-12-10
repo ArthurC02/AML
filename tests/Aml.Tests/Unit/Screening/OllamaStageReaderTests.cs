@@ -1,7 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Aml.Core.Screening.Stage;
+using Aml.Core.PublicTextReading.Stages;
 using Aml.Infra.Models;
 
 namespace Aml.Tests.Unit.Screening;

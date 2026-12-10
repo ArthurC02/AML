@@ -2,19 +2,19 @@ using Aml.Api;
 using Aml.Api.Endpoints;
 using Aml.Contracts;
 using Aml.Core.Cases;
-using Aml.Services.Ports;
-using Aml.Core.PublicText;
-using Aml.Core.Screening;
-using Aml.Core.Subjects;
+using Aml.Core.Cases.Conditions;
+using Aml.Core.PartiesAndLists;
+using Aml.Core.PublicTextReading;
 using Aml.Hosting;
 using Aml.Infra.Persistence.Repositories;
 using Aml.Infra.Txt;
 using Aml.Services;
+using Aml.Services.Ports;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.AddHostDefaults("aml-api", code => Aml.Core.Codes.CodeCatalog.All.TryGetValue(code, out var entry) ? (entry.Name, entry.Description) : null);
+builder.AddHostDefaults("aml-api", code => Aml.Core.Cases.Codes.CodeCatalog.All.TryGetValue(code, out var entry) ? (entry.Name, entry.Description) : null);
 var workbookConcurrency = builder.Configuration.GetValue<int?>("Api:WorkbookConcurrency") ?? 16;
 var workbookQueue = builder.Configuration.GetValue<int?>("Api:WorkbookQueue") ?? 64;
 // Checked at the start: a limit that cannot work would turn every workbook request into a 500.
@@ -107,7 +107,7 @@ builder.Services.ConfigureHttpJsonOptions(o =>
 
 var app = builder.Build();
 RequestLineLogging.ThrowIfOn(app.Services.GetRequiredService<ILoggerFactory>());
-MatchWeightConfiguration.LogInForce(app.Logger, app.Services.GetRequiredService<Aml.Core.Identity.FellegiSunterParameters>());
+MatchWeightConfiguration.LogInForce(app.Logger, app.Services.GetRequiredService<Aml.Core.IdentityAdjudication.FellegiSunterParameters>());
 // API answers hold personal data. Set as the response starts, since the exception handler clears headers set before it.
 app.Use((context, next) =>
 {

@@ -1,6 +1,6 @@
-using Aml.Core.PublicText;
-using Aml.Core.Retrieval;
-using Aml.Core.Subjects;
+using Aml.Core.PartiesAndLists;
+using Aml.Core.PartiesAndLists.Retrieval;
+using Aml.Core.PublicTextReading;
 
 namespace Aml.Core.Cases;
 

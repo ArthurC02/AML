@@ -1,5 +1,5 @@
-using Aml.Core.Assessment;
-using Aml.Core.Identity;
+using Aml.Core.Cases.Assessment;
+using Aml.Core.IdentityAdjudication;
 
 namespace Aml.Core.Cases;
 
@@ -30,8 +30,8 @@ public static class CaseLifecycle
 
     /// <summary>A batch job retries; not for NOT_HIT nor a pinned page reading (pipeline-api-and-batch.md#durable-batch-execution).</summary>
     public static bool StageAnswerMissing(CaseAnalysis a) =>
-        a.Hits.Any(h => h.Conditions.Any(c => c.Status != Screening.ConditionStatus.NotHit && c.Basis != Screening.ConditionBasis.PageReading
-            && c.ReasonCodes.Contains(Screening.Stage.StageVote.ReaderNoAnswer)));
+        a.Hits.Any(h => h.Conditions.Any(c => c.Status != Cases.Conditions.ConditionStatus.NotHit && c.Basis != Cases.Conditions.ConditionBasis.PageReading
+            && c.ReasonCodes.Contains(PublicTextReading.Stages.StageVote.ReaderNoAnswer)));
 
     private static bool IsIncomplete(CaseAnalysis a) => a.NotEvaluatedProfiles.Count > 0;
 
@@ -39,5 +39,5 @@ public static class CaseLifecycle
     private static bool EveryNoHitExcludedByARule(CaseAnalysis a) =>
         a.Hits.Where(h => h.PairResult == ScreeningAssessment.NoHit)
             .All(h => h.Identity.Decision == IdentityDecision.NoMatch
-                && (HardConflictGate.ValidatedReasonCodes.Contains(h.Identity.HardConflict ?? "") || h.Identity.ReasonCodes is [Shared.ReasonCodes.FsWeightNoMatch, ..]));
+                && (HardConflictGate.ValidatedReasonCodes.Contains(h.Identity.HardConflict ?? "") || h.Identity.ReasonCodes is [SharedKernel.ReasonCodes.FsWeightNoMatch, ..]));
 }

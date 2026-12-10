@@ -2,9 +2,9 @@ using System.Reflection;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using Aml.Core.Cases;
-using Aml.Core.CaseState;
-using Aml.Core.Explanation;
-using Aml.Core.Shared;
+using Aml.Core.Cases.Explanation;
+using Aml.Core.Cases.State;
+using Aml.Core.SharedKernel;
 using Aml.Infra.Txt;
 
 namespace Aml.Tests.Unit.Cases;
@@ -14,7 +14,7 @@ public class CaseViewTests
 {
     private static readonly DateTimeOffset T0 = new(2026, 11, 4, 0, 0, 0, TimeSpan.Zero);
 
-    internal static (CaseRecord Case, AnalysisRecord Revision) Stored(string gc, Core.PublicText.INewsModel? newsModel = null)
+    internal static (CaseRecord Case, AnalysisRecord Revision) Stored(string gc, Core.PublicTextReading.INewsModel? newsModel = null)
     {
         var input = TxtCaseReader.Read(GoldenCaseTests.Folder(gc));
         var analysis = CaseAnalyzer.Analyze(input, TestDates.AsOf);
@@ -43,11 +43,11 @@ public class CaseViewTests
 
         Assert.Equal(rev.CaseResult, summary.Result);
         // Each result worded in its one wording (pipeline-api-and-batch.md#result-labels), the code beside it.
-        Assert.StartsWith($"案件結果 {Core.Assessment.ResultLabels.Of(rev.CaseResult)}（{EnumCodes.Code(rev.CaseResult)}，", summary.Conclusion, StringComparison.Ordinal);
+        Assert.StartsWith($"案件結果 {Core.Cases.Assessment.ResultLabels.Of(rev.CaseResult)}（{EnumCodes.Code(rev.CaseResult)}，", summary.Conclusion, StringComparison.Ordinal);
         Assert.Equal(hits.Select(h => h.HitNumber).Order(), (summary.Hits ?? []).Select(l => l.HitNumber).Order());
         foreach (var h in hits)
         {
-            Assert.Contains($"；對外結果：{Core.Assessment.ResultLabels.Of(h.PairResult)}（{EnumCodes.Code(h.PairResult)}）", h.Summary.Conclusion, StringComparison.Ordinal);
+            Assert.Contains($"；對外結果：{Core.Cases.Assessment.ResultLabels.Of(h.PairResult)}（{EnumCodes.Code(h.PairResult)}）", h.Summary.Conclusion, StringComparison.Ordinal);
             var line = summary.Hits!.Single(l => l.HitNumber == h.HitNumber);
             Assert.Equal((h.ProfileKey, h.PairResult, h.ReviewPriority, h.IdentityDecision), (line.ProfileKey, line.PairResult, line.ReviewPriority, line.IdentityDecision));
             var hs = CaseViews.Hit(c.CaseId, 1, h);

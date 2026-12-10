@@ -31,7 +31,7 @@ IA `IdentityAdjudication`, CA `Cases`. Core's order, each using only those befor
 | `Pages/IReceivedPages.cs`, `PageJudgment.cs`, `PageReceipt.cs`, `PageReading.cs`, `PageUrl.cs` | `PublicTextReading/Pages/` |
 | `Pages/SearchRules.cs`, `WebSearch.cs` | `Search/` |
 | `Identity/*` (`NotesEvents*` included) | `IdentityAdjudication/` |
-| `Screening/ListCategories.cs`, `PepScope.cs`, `PredicateOffences.cs`, `SourceConditionTypes.cs`, `SourceConditions.cs` | `Cases/SourceConditions/` |
+| `Screening/ListCategories.cs`, `PepScope.cs`, `PredicateOffences.cs`, `SourceConditionTypes.cs`, `SourceConditions.cs` | `Cases/Conditions/` (not `SourceConditions`: a class has that name) |
 | `Assessment/*`, `Scoring/*`, `Codes/*`, `Explanation/*` | `Cases/Assessment/`, `Cases/Scoring/`, `Cases/Codes/`, `Cases/Explanation/` |
 | `CaseState/*` | `Cases/State/` |
 | `Cases/*` | `Cases/` |
@@ -113,10 +113,14 @@ read golden-case folders or write temp files.
 Each a change of its own, verified and merged before the next; steps 1 to 3 run alone (they rewrite usings everywhere).
 
 1. Member splits in today's folders (the tables above), the four dependency fixes, the SQL modules.
-2. Core renamed Context by Context, bottom up, each with the build's rule data (`core-namespace-order.txt`, AML0003;
+2. ~~Core renamed Context by Context, bottom up, each with the build's rule data (`core-namespace-order.txt`, AML0003;
    the allowed uses `core-ambient-uses.txt`, AML0009; the forbidden-namespace rows of Platform and Contracts `deciding-names.txt`, AML0008), `Aml.Core.csproj` globs,
    `harness/test-modules.txt`, `tools/` usings (asked of aml-codex by handoff where a tool's own code needs more
-   than a using), stryker paths, docs (`docs/plan/poc-delivery-plan.md#namespace-order`, AGENTS.md).
+   than a using), stryker paths, docs (`docs/plan/poc-delivery-plan.md#namespace-order`, AGENTS.md).~~ Built in change 269.
+   Two places differ from the table: the source conditions are `Cases/Conditions/` (`Aml.Core.Cases.Conditions`),
+   since a namespace `Aml.Core.Cases.SourceConditions` would hide the class `SourceConditions` from every file under
+   `Aml.Core.Cases`; the stored format's version is `SharedKernel/StoredFormat.Version` (was
+   `AnalysisLineage.CurrentSchemaVersion`), read by the Case and by the cross-cutting database without naming the Case.
 3. The other projects' folders and namespaces, a project a worktree.
 4. Tests to the new modules, the two-Context classes split, guards and runner updated.
 

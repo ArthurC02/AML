@@ -1,6 +1,6 @@
 using System.Net;
 using System.Text;
-using Aml.Core.Pages;
+using Aml.Core.PublicTextReading.Pages;
 using Aml.Infra.Web;
 
 namespace Aml.Tests.Unit.Pages;

@@ -5,42 +5,42 @@
 # Guid.NewGuid, Guid.CreateVersion7, Random, RandomNumberGenerator, Stopwatch, System.Text.Json.
 
 # StreamReader over the assembly's embedded tables
-System.IO src/Aml.Core/Normalization/EmbeddedTables.cs new StreamReader
-System.IO src/Aml.Core/Normalization/EmbeddedTables.cs new StreamReader
+System.IO src/Aml.Core/SharedKernel/Normalization/EmbeddedTables.cs new StreamReader
+System.IO src/Aml.Core/SharedKernel/Normalization/EmbeddedTables.cs new StreamReader
 # IPAddress.TryParse: a found host that is an address
-System.Net src/Aml.Core/Pages/SearchRules.cs System.Net.IPAddress.TryParse
-System.Net src/Aml.Core/Pages/SearchRules.cs System.Net.IPAddress.TryParse
+System.Net src/Aml.Core/Search/SearchRules.cs System.Net.IPAddress.TryParse
+System.Net src/Aml.Core/Search/SearchRules.cs System.Net.IPAddress.TryParse
 
 # How a record is written is Aml.Contracts' (CaseJson); these remain, each for the reason given.
 # JsonIgnore: a computed view of the hit's digests
-System.Text.Json src/Aml.Core/Explanation/Explanation.cs System.Text.Json.Serialization.JsonIgnore
+System.Text.Json src/Aml.Core/Cases/Explanation/Explanation.cs System.Text.Json.Serialization.JsonIgnore
 # the match weight's parameter file is JSON, read by the rule
-System.Text.Json src/Aml.Core/Identity/FellegiSunter.cs System.Text.Json
-System.Text.Json src/Aml.Core/Identity/FellegiSunter.cs System.Text.Json.Serialization
-System.Text.Json src/Aml.Core/Identity/FellegiSunter.cs JsonSerializerOptions
-System.Text.Json src/Aml.Core/Identity/FellegiSunter.cs JsonSerializerOptions
-System.Text.Json src/Aml.Core/Identity/FellegiSunter.cs JsonSerializerOptions
-System.Text.Json src/Aml.Core/Identity/FellegiSunter.cs JsonSerializerDefaults
-System.Text.Json src/Aml.Core/Identity/FellegiSunter.cs JsonUnmappedMemberHandling
-System.Text.Json src/Aml.Core/Identity/FellegiSunter.cs JsonConverter
-System.Text.Json src/Aml.Core/Identity/FellegiSunter.cs JsonTokenType
-System.Text.Json src/Aml.Core/Identity/FellegiSunter.cs JsonException
-System.Text.Json src/Aml.Core/Identity/FellegiSunter.cs JsonException
-System.Text.Json src/Aml.Core/Identity/FellegiSunter.cs JsonException
-System.Text.Json src/Aml.Core/Identity/FellegiSunter.cs JsonSerializer
-System.Text.Json src/Aml.Core/Identity/FellegiSunter.cs JsonSerializer
+System.Text.Json src/Aml.Core/IdentityAdjudication/FellegiSunter.cs System.Text.Json
+System.Text.Json src/Aml.Core/IdentityAdjudication/FellegiSunter.cs System.Text.Json.Serialization
+System.Text.Json src/Aml.Core/IdentityAdjudication/FellegiSunter.cs JsonSerializerOptions
+System.Text.Json src/Aml.Core/IdentityAdjudication/FellegiSunter.cs JsonSerializerOptions
+System.Text.Json src/Aml.Core/IdentityAdjudication/FellegiSunter.cs JsonSerializerOptions
+System.Text.Json src/Aml.Core/IdentityAdjudication/FellegiSunter.cs JsonSerializerDefaults
+System.Text.Json src/Aml.Core/IdentityAdjudication/FellegiSunter.cs JsonUnmappedMemberHandling
+System.Text.Json src/Aml.Core/IdentityAdjudication/FellegiSunter.cs JsonConverter
+System.Text.Json src/Aml.Core/IdentityAdjudication/FellegiSunter.cs JsonTokenType
+System.Text.Json src/Aml.Core/IdentityAdjudication/FellegiSunter.cs JsonException
+System.Text.Json src/Aml.Core/IdentityAdjudication/FellegiSunter.cs JsonException
+System.Text.Json src/Aml.Core/IdentityAdjudication/FellegiSunter.cs JsonException
+System.Text.Json src/Aml.Core/IdentityAdjudication/FellegiSunter.cs JsonSerializer
+System.Text.Json src/Aml.Core/IdentityAdjudication/FellegiSunter.cs JsonSerializer
 # a code is its enum name in SNAKE_CASE_UPPER, as stored
-System.Text.Json src/Aml.Core/Shared/EnumCodes.cs System.Text.Json
-System.Text.Json src/Aml.Core/Shared/EnumCodes.cs JsonNamingPolicy
+System.Text.Json src/Aml.Core/SharedKernel/EnumCodes.cs System.Text.Json
+System.Text.Json src/Aml.Core/SharedKernel/EnumCodes.cs JsonNamingPolicy
 # JsonIgnore: a value read in the process, never stored
-System.Text.Json src/Aml.Core/Shared/Evidence.cs System.Text.Json.Serialization.JsonIgnore
+System.Text.Json src/Aml.Core/SharedKernel/Evidence.cs System.Text.Json.Serialization.JsonIgnore
 # JsonConstructor: which constructor reads a PartialDate
-System.Text.Json src/Aml.Core/Shared/Model.cs System.Text.Json.Serialization
-System.Text.Json src/Aml.Core/Shared/Model.cs JsonConstructor
+System.Text.Json src/Aml.Core/SharedKernel/Model.cs System.Text.Json.Serialization
+System.Text.Json src/Aml.Core/SharedKernel/Model.cs JsonConstructor
 # JsonIgnore: omitted defaults; a value read in the process
-System.Text.Json src/Aml.Core/Subjects/Subjects.cs System.Text.Json.Serialization
-System.Text.Json src/Aml.Core/Subjects/Subjects.cs JsonIgnore
-System.Text.Json src/Aml.Core/Subjects/Subjects.cs JsonIgnore
-System.Text.Json src/Aml.Core/Subjects/Subjects.cs JsonIgnore
-System.Text.Json src/Aml.Core/Subjects/Subjects.cs JsonIgnoreCondition
-System.Text.Json src/Aml.Core/Subjects/Subjects.cs JsonIgnoreCondition
+System.Text.Json src/Aml.Core/PartiesAndLists/Subjects.cs System.Text.Json.Serialization
+System.Text.Json src/Aml.Core/PartiesAndLists/Subjects.cs JsonIgnore
+System.Text.Json src/Aml.Core/PartiesAndLists/Subjects.cs JsonIgnore
+System.Text.Json src/Aml.Core/PartiesAndLists/Subjects.cs JsonIgnore
+System.Text.Json src/Aml.Core/PartiesAndLists/Subjects.cs JsonIgnoreCondition
+System.Text.Json src/Aml.Core/PartiesAndLists/Subjects.cs JsonIgnoreCondition

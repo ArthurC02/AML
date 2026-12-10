@@ -2,7 +2,8 @@ using System.Diagnostics;
 using System.Net;
 using System.Text;
 using System.Text.Json;
-using Aml.Core.Pages;
+using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.Search;
 using Aml.Infra.Web;
 
 namespace Aml.Infra.Search;
@@ -186,7 +187,7 @@ public sealed class GeminiWebSearch(HttpClient http, GeminiSettings settings, Fu
         var sources = new List<(string?, string?, string?)>();
         foreach (var (i, web) in webChunks.Take(count)) // count 0 or below: none
             sources.Add((Text(Field(web, "uri", JsonValueKind.String)), Text(Field(web, "title", JsonValueKind.String)),
-                cited.TryGetValue(i, out var texts) ? Aml.Core.Shared.TextCharacters.Head(string.Join(" ", texts), MaxSnippetLength) : null));
+                cited.TryGetValue(i, out var texts) ? Aml.Core.SharedKernel.TextCharacters.Head(string.Join(" ", texts), MaxSnippetLength) : null));
         return (sources, suggestions);
     }
 

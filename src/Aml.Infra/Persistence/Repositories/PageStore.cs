@@ -1,8 +1,8 @@
 using System.Text.Json;
 using Aml.Contracts;
-using Aml.Core.Pages;
+using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.SharedKernel;
 using Aml.Services.Ports;
-using Aml.Core.Shared;
 using Dapper;
 using Microsoft.Data.Sqlite;
 using static Aml.Infra.Persistence.SqliteValues;

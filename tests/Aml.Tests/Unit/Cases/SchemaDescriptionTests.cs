@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Aml.Api;
 using Aml.Core.Cases;
+using Aml.Core.SharedKernel;
 
 namespace Aml.Tests.Unit.Cases;
 
@@ -37,6 +38,6 @@ public class SchemaDescriptionTests
         var schema = CaseSchemas.Schema(typeof(CaseAnalysis)).ToJsonString();
         Assert.Contains("\"x-sensitivity\":\"IDENTIFIER\"", schema, StringComparison.Ordinal);
         Assert.Contains("\"x-sensitivity\":\"PERSONAL\"", schema, StringComparison.Ordinal);
-        Assert.Contains($"\"$id\":\"aml:CaseAnalysis:v{AnalysisLineage.CurrentSchemaVersion}\"", schema, StringComparison.Ordinal);
+        Assert.Contains($"\"$id\":\"aml:CaseAnalysis:v{StoredFormat.Version}\"", schema, StringComparison.Ordinal);
     }
 }

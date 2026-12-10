@@ -1,4 +1,4 @@
-using Aml.Core.Pages;
+using Aml.Core.Search;
 
 namespace Aml.Services.Ports;
 

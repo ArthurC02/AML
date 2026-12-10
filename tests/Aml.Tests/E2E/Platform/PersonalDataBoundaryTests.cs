@@ -140,8 +140,8 @@ public sealed class PersonalDataBoundaryTests
         using var client = split.CreateClient();
         // No other way out: with Platform:Url the bank host composes no fetcher, page judge or stage model (each its own HttpClient).
         Assert.Null(split.Services.GetService<Infra.Web.PoliteFetcher>());
-        Assert.Null(split.Services.GetService<Core.Pages.IPageJudge>());
-        Assert.Empty(split.Services.GetServices<Core.Screening.Stage.IStageReader>());
+        Assert.Null(split.Services.GetService<Core.PublicTextReading.Pages.IPageJudge>());
+        Assert.Empty(split.Services.GetServices<Core.PublicTextReading.Stages.IStageReader>());
 
         using var posted = await client.PostAsJsonAsync("/api/pages", new { urls = new List<string> { "https://news.example.test/boundary/1" } }, ct);
         var pageId = (string)JsonNode.Parse(await posted.Content.ReadAsStringAsync(ct))!["pages"]![0]!["receipt"]!["pageId"]!;
@@ -228,7 +228,7 @@ public sealed class PersonalDataBoundaryTests
                 s.ConfigureHttpClientDefaults(c => c.AddHttpMessageHandler(() => new Recording(recorded)));
                 s.AddHttpClient(Infra.Search.GeminiWebSearch.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => gemini);
                 // The composed provider with the test's resolver in place of the system DNS; its client is the host's own.
-                s.AddSingleton<Core.Pages.IWebSearch>(sp => new Infra.Search.GeminiWebSearch(sp.GetRequiredService<IHttpClientFactory>().CreateClient(Infra.Search.GeminiWebSearch.HttpClientName),
+                s.AddSingleton<Core.Search.IWebSearch>(sp => new Infra.Search.GeminiWebSearch(sp.GetRequiredService<IHttpClientFactory>().CreateClient(Infra.Search.GeminiWebSearch.HttpClientName),
                     Infra.Search.GeminiWebSearch.Settings("gemini", key, "test-model", "https://gemini.example.test/")!, WebStub.Dns(), TimeProvider.System));
                 s.AddSingleton(new Infra.Web.PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), site));
                 s.AddSingleton<ILoggerProvider>(log);
@@ -300,7 +300,7 @@ public sealed class PersonalDataBoundaryTests
         var platformLog = new PlatformApiTests.EveryLog();
         await using var platform = new PlatformHost(s =>
         {
-            s.AddSingleton<Core.Pages.IWebSearch>(new Infra.Search.GeminiWebSearch(new HttpClient(gemini),
+            s.AddSingleton<Core.Search.IWebSearch>(new Infra.Search.GeminiWebSearch(new HttpClient(gemini),
                 Infra.Search.GeminiWebSearch.Settings("gemini", "test-key-split", "test-model", "https://gemini.example.test/")!, WebStub.Dns(), TimeProvider.System));
             s.AddSingleton(new Infra.Web.PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), site));
             s.AddSingleton<ILoggerProvider>(platformLog);
@@ -341,7 +341,7 @@ public sealed class PersonalDataBoundaryTests
         Assert.Equal(("https://news.example.test/boundary/3", "KEPT", "PINNED"), results[0]);
         Assert.Equal(("https://blog.example.org/x", "NOT_ALLOWED", (string?)null), results[1]);
         var revision = (await split.Services.GetRequiredService<Services.Ports.ICaseStore>().GetAnalysisAsync(caseId, 2, ct))!;
-        Assert.Contains(revision.Result.Pages!.Single().Persons, p => p.Name == Name && p.Mode == Core.Retrieval.RetrievalMode.SourceSearch);
+        Assert.Contains(revision.Result.Pages!.Single().Persons, p => p.Name == Name && p.Mode == Core.PartiesAndLists.Retrieval.RetrievalMode.SourceSearch);
 
         // Every request went to the platform; each searchWeb body holds the query and the count alone, the queries the run
         // records as sent; no header but the media types.
@@ -362,7 +362,7 @@ public sealed class PersonalDataBoundaryTests
         // The kept page was asked for by one readUrls with the URL and transient: true alone, waited for by getDocuments with
         // its page id and the job's wait (Search:PageWaitSeconds, 30) alone, and released at the run's end by releaseDocument,
         // its id in the path and no body: the platform keeps no page of the search (and no fetch job of it).
-        var pageId = Core.Pages.PageUrl.PageId("https://news.example.test/boundary/3");
+        var pageId = Core.PublicTextReading.Pages.PageUrl.PageId("https://news.example.test/boundary/3");
         var readUrls = Assert.Single(sent, s => s is { Method: "POST", Url: "http://platform.test/v1/documents" });
         Assert.Equal("""{"urls":["https://news.example.test/boundary/3"],"transient":true}""", readUrls.Body);
         var lookups = sent.Where(s => s.Url == "http://platform.test/v1/documents/lookup").ToList();
@@ -444,7 +444,7 @@ public sealed class PersonalDataBoundaryTests
 
         // readUrls once with the URL alone (kept: no transient), getDocuments with the page id alone when the Case is created and
         // with the job's wait after; readText for the analyses; no header but the media types.
-        var pageId = Core.Pages.PageUrl.PageId(url);
+        var pageId = Core.PublicTextReading.Pages.PageUrl.PageId(url);
         var sent = recorded.ToList();
         Assert.All(sent, s => Assert.StartsWith("http://platform.test/v1/", s.Url, StringComparison.Ordinal));
         Assert.All(sent.SelectMany(s => s.Headers), h => Assert.Contains(h, Headers));

@@ -1,8 +1,8 @@
 using System.Text.RegularExpressions;
-using Aml.Core.Identity;
-using Aml.Core.Normalization;
-using Aml.Core.PublicText;
-using Aml.Core.Subjects;
+using Aml.Core.IdentityAdjudication;
+using Aml.Core.PartiesAndLists;
+using Aml.Core.PublicTextReading;
+using Aml.Core.SharedKernel.Normalization;
 
 namespace Aml.StageEval;
 

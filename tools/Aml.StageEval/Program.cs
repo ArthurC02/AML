@@ -1,7 +1,7 @@
 // The legal-stage vote measured through the real system entry (SourceConditions.Determine on an adverse-media Profile
 // with the news attached), readers = [OnnxStageClassifier, replayed language model answers]. Prints counts only, never text.
 using System.Text.Json;
-using Aml.Core.Screening;
+using Aml.Core.Cases.Conditions;
 using Aml.Infra.Models;
 using Aml.StageEval;
 

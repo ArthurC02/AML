@@ -1,5 +1,5 @@
-using Aml.Core.Identity;
-using Aml.Core.Screening;
+using Aml.Core.Cases.Conditions;
+using Aml.Core.IdentityAdjudication;
 
 namespace Aml.MatchEval;
 

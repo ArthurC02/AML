@@ -1,9 +1,9 @@
-using Aml.Core.Assessment;
 using Aml.Core.Cases;
-using Aml.Core.Explanation;
-using Aml.Core.Identity;
-using Aml.Core.Shared;
-using Aml.Core.Subjects;
+using Aml.Core.Cases.Assessment;
+using Aml.Core.Cases.Explanation;
+using Aml.Core.IdentityAdjudication;
+using Aml.Core.PartiesAndLists;
+using Aml.Core.SharedKernel;
 
 namespace Aml.Tests.Unit.Identity;
 
@@ -53,7 +53,7 @@ public class NativeNameTests
     {
         var s = customer.Split('/');
         var p = profile.Split('/');
-        var (status, detail) = Core.Normalization.NameComparison.CompareNames(s, p);
+        var (status, detail) = Core.SharedKernel.Normalization.NameComparison.CompareNames(s, p);
         var found = NativeNames.Find(s, p, status, detail);
         Assert.Equal(expected, found is var (c, n) ? $"{c}|{n}" : "");
     }

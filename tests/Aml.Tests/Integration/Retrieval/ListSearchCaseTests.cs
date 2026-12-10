@@ -1,9 +1,9 @@
-using Aml.Core.Assessment;
 using Aml.Core.Cases;
-using Aml.Core.CaseState;
-using Aml.Core.Identity;
-using Aml.Core.Retrieval;
-using Aml.Core.Shared;
+using Aml.Core.Cases.Assessment;
+using Aml.Core.Cases.State;
+using Aml.Core.IdentityAdjudication;
+using Aml.Core.PartiesAndLists.Retrieval;
+using Aml.Core.SharedKernel;
 using Aml.Infra.Txt;
 using Aml.Services;
 using static Aml.Tests.ListSearchFiles;
@@ -232,7 +232,7 @@ public sealed class ListSearchCaseTests : ServiceTestBase
         var snapshot = ListSearch.Read(added[ListSearchFile.FileName]);
         Assert.Equal(await _lists.VersionAsync(ct), snapshot.ListVersion);
         var latest = (await _lists.LatestAsync(ct)).ToDictionary(r => r.ProfileId, r => r.SourceText);
-        var expected = new ProfileIndex(latest.Values.Select(ProfileExportReader.ParseProfile)).Candidates(["張文華"], [new Aml.Core.Subjects.Document("TW_NATIONAL_ID", NationalId)]);
+        var expected = new ProfileIndex(latest.Values.Select(ProfileExportReader.ParseProfile)).Candidates(["張文華"], [new Aml.Core.PartiesAndLists.Document("TW_NATIONAL_ID", NationalId)]);
         Assert.Equal(expected.Select(c => c.ProfileKey), snapshot.Candidates.Select(c => c.ProfileKey));
         foreach (var c in snapshot.Candidates) Assert.Equal(latest[c.ProfileId], added[FileName(c.ProfileId)]);
     }

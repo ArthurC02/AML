@@ -1,10 +1,11 @@
 using System.Text.Json;
 using Aml.Contracts;
 using Aml.Core.Cases;
-using Aml.Core.CaseState;
-using Aml.Core.Pages;
+using Aml.Core.Cases.State;
+using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.Search;
+using Aml.Core.SharedKernel;
 using Aml.Services.Ports;
-using Aml.Core.Shared;
 
 namespace Aml.Services;
 

@@ -36,11 +36,12 @@ public class RepositoryFilesTests
     public void The_built_test_project_gives_the_rules_their_properties_and_the_analyzers()
     {
         var project = new DirectoryInfo(AppContext.BaseDirectory);
-        while (!File.Exists(Path.Combine(project.FullName, "Aml.Tests.csproj"))) project = project.Parent!;
+        while (project is not null && !File.Exists(Path.Combine(project.FullName, "Aml.Tests.csproj"))) project = project.Parent;
+        Assert.True(project is not null, $"no Aml.Tests.csproj above the test output {AppContext.BaseDirectory}");
         var output = Path.GetRelativePath(project.FullName, AppContext.BaseDirectory).Split(Path.DirectorySeparatorChar, 2);
+        Assert.True(output is ["bin", _], $"the test output {AppContext.BaseDirectory} is not under the project's bin folder, so its obj twin is unknown");
         var config = File.ReadAllText(Path.Combine(project.FullName, "obj", output[1], "Aml.Tests.GeneratedMSBuildEditorConfig.editorconfig"));
 
-        Assert.Equal("bin", output[0]);
         Assert.Matches(@"(?m)^build_property\.AmlRepositoryRoot = \S", config);
         Assert.Matches(@"(?m)^build_property\.ProjectDir = \S.*Aml\.Tests", config);
         Assert.Matches(@"(?m)^build_property\.AmlProductFiles = .*Aml\.Core[\\/]Aml\.Core\.csproj", config);

@@ -1,5 +1,5 @@
-using Aml.Core.Screening.Stage;
-using static Aml.Core.Screening.Stage.LegalStage;
+using Aml.Core.PublicTextReading.Stages;
+using static Aml.Core.PublicTextReading.Stages.LegalStage;
 
 namespace Aml.Tests.Unit.Screening;
 

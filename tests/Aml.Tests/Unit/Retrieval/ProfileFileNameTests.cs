@@ -1,5 +1,5 @@
 using Aml.Core.Cases;
-using Aml.Core.Retrieval;
+using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Services;
 
 namespace Aml.Tests.Unit.Retrieval;

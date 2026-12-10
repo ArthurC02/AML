@@ -1,7 +1,7 @@
 using System.Text.Json;
-using Aml.Core.CaseState;
-using Aml.Core.PublicText;
-using Aml.Core.Screening.Stage;
+using Aml.Core.Cases.State;
+using Aml.Core.PublicTextReading;
+using Aml.Core.PublicTextReading.Stages;
 using Aml.Infra.Models;
 using Aml.Infra.Txt;
 using Aml.Services;
@@ -72,7 +72,7 @@ public class NewsModelCaseTests : ServiceTestBase
     {
         var files = IndictedCase();
         var read = TxtCaseReader.ReadFiles(files);
-        return (files, read with { NewsByProfileId = read.NewsByProfileId.ToDictionary(n => n.Key, n => (IReadOnlyList<Core.Subjects.NewsItem>)[.. n.Value.Select(v => v with { Text = Texts[key].ReplaceLineEndings("\n") })]) });
+        return (files, read with { NewsByProfileId = read.NewsByProfileId.ToDictionary(n => n.Key, n => (IReadOnlyList<Core.PartiesAndLists.NewsItem>)[.. n.Value.Select(v => v with { Text = Texts[key].ReplaceLineEndings("\n") })]) });
     }
 
     /// <summary>

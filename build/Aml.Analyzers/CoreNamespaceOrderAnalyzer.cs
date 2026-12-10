@@ -123,7 +123,7 @@ public sealed class CoreNamespaceOrderAnalyzer : DiagnosticAnalyzer
         const string member = @"\s*\.(?:\s*@?[\p{L}_]\w*)?";
         var patterns = forbidden.Select(name =>
         {
-            // Aml.Core.Screening.Stage is its own namespace, not a reference to Aml.Core.Screening.
+            // Aml.Core.Cases.Conditions is its own namespace, not a reference to Aml.Core.Cases.
             var children = order.Where(n => n.StartsWith(name + ".", StringComparison.Ordinal)).Select(n => Qualified(n.Substring(name.Length + 1))).ToList();
             var notChild = children.Count == 0 ? "" : $@"(?!\s*\.\s*(?:{string.Join("|", children)})\b)";
             // Aml.Core.X, global::Aml.Core.X, or Core.X, which inside any Aml.* namespace resolves to Aml.Core.X.

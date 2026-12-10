@@ -1,8 +1,8 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
 using Aml.Core.Cases;
-using Aml.Core.PublicText;
-using Aml.Core.Screening.Stage;
+using Aml.Core.PublicTextReading;
+using Aml.Core.PublicTextReading.Stages;
 using Aml.Infra.Txt;
 using Aml.Services;
 

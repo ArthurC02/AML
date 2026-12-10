@@ -1,5 +1,5 @@
-using Aml.Core.Pages;
-using Aml.Core.Screening.Stage;
+using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Stages;
 using Aml.Infra.Models;
 using Aml.Services;
 using Microsoft.Extensions.Configuration;

@@ -1,10 +1,10 @@
-using Aml.Core.Identity;
 using Aml.Core.Cases;
-using Aml.Core.Normalization;
-using Aml.Core.PublicText;
-using Aml.Core.Shared;
-using Aml.Core.Subjects;
-using static Aml.Core.Shared.ComparisonStatus;
+using Aml.Core.IdentityAdjudication;
+using Aml.Core.PartiesAndLists;
+using Aml.Core.PublicTextReading;
+using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Normalization;
+using static Aml.Core.SharedKernel.ComparisonStatus;
 
 namespace Aml.Tests.Unit.Identity;
 

@@ -1,9 +1,9 @@
-using Aml.Core.Assessment;
 using Aml.Core.Cases;
-using Aml.Core.Identity;
-using Aml.Core.Normalization;
-using Aml.Core.Shared;
-using Aml.Core.Subjects;
+using Aml.Core.Cases.Assessment;
+using Aml.Core.IdentityAdjudication;
+using Aml.Core.PartiesAndLists;
+using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Normalization;
 using Aml.Infra.Txt;
 using Aml.Tests.Synthetic;
 

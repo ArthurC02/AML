@@ -1,12 +1,12 @@
 using System.Globalization;
-using Aml.Core.Assessment;
 using Aml.Core.Cases;
-using Aml.Core.CaseState;
-using Aml.Core.Codes;
-using Aml.Core.Explanation;
-using Aml.Core.Screening;
-using Aml.Core.Scoring;
-using static Aml.Core.Shared.EnumCodes;
+using Aml.Core.Cases.Assessment;
+using Aml.Core.Cases.Codes;
+using Aml.Core.Cases.Conditions;
+using Aml.Core.Cases.Explanation;
+using Aml.Core.Cases.Scoring;
+using Aml.Core.Cases.State;
+using static Aml.Core.SharedKernel.EnumCodes;
 
 namespace Aml.Infra.Excel;
 

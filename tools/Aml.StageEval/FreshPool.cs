@@ -2,9 +2,9 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using Aml.Core.Pages;
-using Aml.Core.PublicText;
-using Aml.Core.Screening;
+using Aml.Core.Cases.Conditions;
+using Aml.Core.PublicTextReading;
+using Aml.Core.PublicTextReading.Pages;
 using Aml.Infra.Models;
 
 namespace Aml.StageEval;

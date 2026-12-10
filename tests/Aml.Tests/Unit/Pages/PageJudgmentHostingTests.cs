@@ -1,4 +1,4 @@
-using Aml.Core.Pages;
+using Aml.Core.PublicTextReading.Pages;
 using Aml.Hosting;
 using Aml.Services;
 using Microsoft.Extensions.Configuration;

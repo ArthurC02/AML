@@ -1,4 +1,4 @@
-using Aml.Core.Scoring;
+using Aml.Core.Cases.Scoring;
 
 namespace Aml.MatchEval;
 

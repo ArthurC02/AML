@@ -1,13 +1,13 @@
+using System.Text.Json;
 using Aml.Contracts;
 using Aml.Core.Cases;
-using Aml.Core.CaseState;
-using Aml.Core.Explanation;
-using Aml.Core.Pages;
+using Aml.Core.Cases.Explanation;
+using Aml.Core.Cases.State;
+using Aml.Core.PublicTextReading.Pages;
+using Aml.Infra.Txt;
 using Aml.Services;
 using Microsoft.AspNetCore.Http.HttpResults;
-using System.Text.Json;
 using Microsoft.OpenApi;
-using Aml.Infra.Txt;
 using static Aml.Api.Endpoints.CaseUploads;
 using static Aml.Api.Endpoints.Uploads;
 

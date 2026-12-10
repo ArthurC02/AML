@@ -1,7 +1,7 @@
+using Aml.Core.PublicTextReading;
+using Aml.Core.SharedKernel;
 using AngleSharp.Dom;
 using AngleSharp.Html.Dom;
-using Aml.Core.PublicText;
-using Aml.Core.Shared;
 
 namespace Aml.Infra.Web;
 

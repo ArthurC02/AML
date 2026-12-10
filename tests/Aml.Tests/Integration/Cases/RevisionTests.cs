@@ -1,8 +1,8 @@
-using Aml.Core.Assessment;
 using Aml.Core.Cases;
-using Aml.Core.CaseState;
-using Aml.Core.Retrieval;
-using Aml.Core.Screening;
+using Aml.Core.Cases.Assessment;
+using Aml.Core.Cases.Conditions;
+using Aml.Core.Cases.State;
+using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Infra.Html;
 using Aml.Infra.Jobs;
 using Aml.Infra.Persistence;
@@ -89,7 +89,7 @@ public sealed class RevisionTests : ServiceTestBase
         if (written is { } revision) Assert.Equal(revision, (await analysis)!.CurrentRevision);
         else Assert.Equal($"Case {c.CaseId}: revision {taken} was taken by another analysis {taken} times", (await Assert.ThrowsAsync<InvalidOperationException>(() => analysis)).Message);
         Assert.Equal((written ?? taken, written is null ? 0 : 1),
-            ((await _cases.GetAsync(c.CaseId, ct))!.CurrentRevision, (await _cases.RevisionsAsync(c.CaseId, ct)).Count(r => r.CaseResult != Aml.Core.Assessment.ScreeningAssessment.NotEvaluated)));
+            ((await _cases.GetAsync(c.CaseId, ct))!.CurrentRevision, (await _cases.RevisionsAsync(c.CaseId, ct)).Count(r => r.CaseResult != Aml.Core.Cases.Assessment.ScreeningAssessment.NotEvaluated)));
     }
 
     /// <summary>The Case store with another analysis writing the revision number each of the first <paramref name="times"/> writes takes.</summary>

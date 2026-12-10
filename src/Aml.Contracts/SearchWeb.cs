@@ -1,5 +1,6 @@
-using Aml.Core.Pages;
-using Aml.Core.Shared;
+using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.Search;
+using Aml.Core.SharedKernel;
 
 namespace Aml.Contracts;
 

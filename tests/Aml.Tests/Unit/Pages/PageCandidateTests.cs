@@ -1,14 +1,14 @@
-using Aml.Core.Assessment;
 using Aml.Core.Cases;
-using Aml.Core.Explanation;
-using Aml.Core.Identity;
-using Aml.Core.Pages;
-using Aml.Core.PublicText;
-using Aml.Core.Retrieval;
-using Aml.Core.Screening;
-using Aml.Core.Screening.Stage;
-using Aml.Core.Shared;
-using Aml.Core.Subjects;
+using Aml.Core.Cases.Assessment;
+using Aml.Core.Cases.Conditions;
+using Aml.Core.Cases.Explanation;
+using Aml.Core.IdentityAdjudication;
+using Aml.Core.PartiesAndLists;
+using Aml.Core.PartiesAndLists.Retrieval;
+using Aml.Core.PublicTextReading;
+using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Stages;
+using Aml.Core.SharedKernel;
 using Aml.Infra.Txt;
 using Aml.Tests.Synthetic;
 using Aml.Tests.Unit.Cases;
@@ -172,7 +172,7 @@ public class PageCandidateTests
         var score = Assert.Single(ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 11, 27))).Hits).EvidenceScore!;
 
         var name = Assert.Single(score.Identity.Items, i => i.Of == "NAME");
-        Assert.Equal((Aml.Core.Scoring.SourceKind.AllowlistedNews, 0.6m), (name.Source, name.Reliability));
+        Assert.Equal((Aml.Core.Cases.Scoring.SourceKind.AllowlistedNews, 0.6m), (name.Source, name.Reliability));
         Assert.Equal(9.0m, Assert.Single(score.Identity.Items, i => i.Of == "STATED_BIRTH_DATE").Points);
         Assert.Equal(("INDICTED", 48m), (Assert.Single(Assert.Single(score.Conditions).Items).Of, score.Conditions[0].Total));
     }

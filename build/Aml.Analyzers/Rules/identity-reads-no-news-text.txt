@@ -1,6 +1,6 @@
 # AML0014. The identity folder and the one adapter that turns the attached items' texts into readings.
-folder src/Aml.Core/Identity
-adapter src/Aml.Core/Identity/PairTexts.cs
+folder src/Aml.Core/IdentityAdjudication
+adapter src/Aml.Core/IdentityAdjudication/PairTexts.cs
 
 # The uses of .Text in the folder that are not an attached item's text ("allow <file>: <a fragment of the line as written>").
 # System.Text namespaces

@@ -1,9 +1,9 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Aml.Core.Assessment;
 using Aml.Core.Cases;
-using Aml.Core.CaseState;
-using Aml.Core.Pages;
+using Aml.Core.Cases.Assessment;
+using Aml.Core.Cases.State;
+using Aml.Core.PublicTextReading.Pages;
 using Aml.Infra.Persistence.Repositories;
 using Aml.Services;
 using Dapper;

@@ -1,5 +1,5 @@
 using System.Text.RegularExpressions;
-using Aml.Core.Pages;
+using Aml.Core.PublicTextReading.Pages;
 using Aml.Infra.Txt;
 
 namespace Aml.MatchEval;

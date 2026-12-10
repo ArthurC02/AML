@@ -1,7 +1,7 @@
-using Aml.Core.Identity;
-using Aml.Core.Screening;
-using Aml.Core.Screening.Stage;
-using Aml.Core.Shared;
+using Aml.Core.Cases.Conditions;
+using Aml.Core.IdentityAdjudication;
+using Aml.Core.PublicTextReading.Stages;
+using Aml.Core.SharedKernel;
 using Aml.Infra.Txt;
 using Aml.Tests.Synthetic;
 

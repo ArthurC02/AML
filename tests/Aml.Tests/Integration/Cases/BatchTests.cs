@@ -1,10 +1,10 @@
 using System.Reflection;
-using Aml.Services.Ports;
 using Aml.Infra.Jobs;
 using Aml.Infra.Persistence;
 using Aml.Infra.Persistence.Repositories;
 using Aml.Infra.Txt;
 using Aml.Services;
+using Aml.Services.Ports;
 using Dapper;
 
 namespace Aml.Tests.Integration.Cases;
@@ -111,12 +111,12 @@ public sealed class BatchTests : IDisposable
 
     private sealed class UnavailableStore : ICaseStore
     {
-        public Task<Aml.Core.CaseState.CaseRecord> CreateAsync(Aml.Core.CaseState.CaseRecord record, CancellationToken ct) => throw new TimeoutException("database unavailable");
-        public Task<Aml.Core.CaseState.CaseRecord?> GetAsync(string caseId, CancellationToken ct) => throw new NotSupportedException();
-        public Task<bool> AcceptAnalysisAsync(Aml.Core.CaseState.AnalysisRecord analysis, Aml.Core.Cases.CaseStatus status, IReadOnlyDictionary<string, string>? files, CancellationToken ct) => throw new NotSupportedException();
-        public Task<Aml.Core.CaseState.AnalysisRecord?> GetAnalysisAsync(string caseId, int revision, CancellationToken ct) => throw new NotSupportedException();
-        public Task<IReadOnlyList<Aml.Core.CaseState.RevisionLine>> RevisionsAsync(string caseId, CancellationToken ct) => throw new NotSupportedException();
-        public Task<IReadOnlyList<Aml.Core.CaseState.CaseRecord>> SearchAsync(string? subjectRef, string? triggerEventId, (DateTimeOffset At, string Id)? after, int limit, CancellationToken ct) => throw new NotSupportedException();
+        public Task<Aml.Core.Cases.State.CaseRecord> CreateAsync(Aml.Core.Cases.State.CaseRecord record, CancellationToken ct) => throw new TimeoutException("database unavailable");
+        public Task<Aml.Core.Cases.State.CaseRecord?> GetAsync(string caseId, CancellationToken ct) => throw new NotSupportedException();
+        public Task<bool> AcceptAnalysisAsync(Aml.Core.Cases.State.AnalysisRecord analysis, Aml.Core.Cases.CaseStatus status, IReadOnlyDictionary<string, string>? files, CancellationToken ct) => throw new NotSupportedException();
+        public Task<Aml.Core.Cases.State.AnalysisRecord?> GetAnalysisAsync(string caseId, int revision, CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyList<Aml.Core.Cases.State.RevisionLine>> RevisionsAsync(string caseId, CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyList<Aml.Core.Cases.State.CaseRecord>> SearchAsync(string? subjectRef, string? triggerEventId, (DateTimeOffset At, string Id)? after, int limit, CancellationToken ct) => throw new NotSupportedException();
         public Task<IReadOnlyDictionary<string, string>?> LatestInputAsync(string caseId, CancellationToken ct) => throw new NotSupportedException();
     }
 

@@ -1,4 +1,4 @@
-using Aml.Core.Shared;
+using Aml.Core.SharedKernel;
 using Aml.Services;
 using Microsoft.AspNetCore.Diagnostics;
 

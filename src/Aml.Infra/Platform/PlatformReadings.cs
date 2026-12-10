@@ -2,8 +2,8 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
 using Aml.Contracts;
-using Aml.Core.PublicText;
-using Aml.Core.Shared;
+using Aml.Core.PublicTextReading;
+using Aml.Core.SharedKernel;
 
 namespace Aml.Infra.Platform;
 

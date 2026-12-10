@@ -1,7 +1,7 @@
-using Aml.Core.Normalization;
-using Aml.Core.Retrieval;
-using Aml.Core.Shared;
-using Aml.Core.Subjects;
+using Aml.Core.PartiesAndLists;
+using Aml.Core.PartiesAndLists.Retrieval;
+using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Normalization;
 
 namespace Aml.Tests.Unit.Retrieval;
 
@@ -281,7 +281,7 @@ public class ProfileIndexTests
     public void A_name_without_reading_keys_still_returns_its_exact_and_fused_results()
     {
         const string unread = "張華"; // a bank-defined character has no reading
-        Assert.Empty(Aml.Core.Normalization.Romanization.ReadingKeys(unread));
+        Assert.Empty(Aml.Core.SharedKernel.Normalization.Romanization.ReadingKeys(unread));
         var hits = new ProfileIndex([Profile("X", [unread]), Profile("Y", ["張明"])]).Search(unread);
         Assert.Equal([("DJ:X", ProfileIndex.ExactAlias), ("DJ:Y", ProfileIndex.Bm25)], hits.Select(h => (h.ProfileKey, h.Route)));
     }
@@ -342,7 +342,7 @@ public class ProfileIndexTests
         new(SubjectRole.Customer, null, names, null, null, ["TW"], null, null, null, null, [], [], PartyType: partyType);
 
     private static IReadOnlyList<RetrievedCandidate> CaseSearch(ScreenedSubject s) =>
-        ListSearch.Candidates(OrganisationIndex(), s, Aml.Core.Identity.IdentityDecisionPolicy.SearchDocuments(s));
+        ListSearch.Candidates(OrganisationIndex(), s, Aml.Core.IdentityAdjudication.IdentityDecisionPolicy.SearchDocuments(s));
 
     // Through the Case's entry (ListSearch.Candidates): the subject decides whether the stem route runs.
     [Fact]
@@ -508,7 +508,7 @@ public class ProfileIndexTests
     {
         var s = new ScreenedSubject(SubjectRole.Customer, null, ["福爾摩沙貿易"], null, null, [], Passport, null,
             new FieldValue("24536817", ValueState.Present), null, [], [], PartyType: partyType);
-        Assert.Equal(documents, string.Join(";", Aml.Core.Identity.IdentityDecisionPolicy.SearchDocuments(s).Select(d => $"{d.Type}:{d.Number}:{d.Country}")));
+        Assert.Equal(documents, string.Join(";", Aml.Core.IdentityAdjudication.IdentityDecisionPolicy.SearchDocuments(s).Select(d => $"{d.Type}:{d.Number}:{d.Country}")));
     }
 
     // ---- document route ----

@@ -1,5 +1,5 @@
-using Aml.Core.Normalization;
-using Aml.Core.Retrieval;
+using Aml.Core.PartiesAndLists.Retrieval;
+using Aml.Core.SharedKernel.Normalization;
 
 namespace Aml.MatchEval;
 

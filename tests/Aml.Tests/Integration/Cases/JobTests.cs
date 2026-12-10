@@ -1,11 +1,11 @@
 using Aml.Core.Cases;
-using Aml.Services.Ports;
-using Aml.Core.Screening.Stage;
+using Aml.Core.PublicTextReading.Stages;
 using Aml.Infra.Jobs;
 using Aml.Infra.Persistence;
 using Aml.Infra.Persistence.Repositories;
 using Aml.Infra.Txt;
 using Aml.Services;
+using Aml.Services.Ports;
 using Dapper;
 
 namespace Aml.Tests.Integration.Cases;

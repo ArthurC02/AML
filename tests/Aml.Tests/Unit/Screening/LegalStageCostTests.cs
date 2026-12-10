@@ -1,4 +1,4 @@
-using Aml.Core.Screening.Stage;
+using Aml.Core.PublicTextReading.Stages;
 using Aml.Infra.Html;
 
 namespace Aml.Tests.Unit.Screening;

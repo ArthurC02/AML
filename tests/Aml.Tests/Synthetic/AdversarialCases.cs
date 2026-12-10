@@ -1,6 +1,6 @@
-using Aml.Core.Normalization;
-using Aml.Core.Screening;
-using Aml.Core.Shared;
+using Aml.Core.Cases.Conditions;
+using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Normalization;
 
 namespace Aml.Tests.Synthetic;
 

@@ -2,7 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using Aml.Core.Cases;
-using Aml.Core.CaseState;
+using Aml.Core.Cases.State;
 
 namespace Aml.Tests.Unit.Cases;
 

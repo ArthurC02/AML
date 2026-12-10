@@ -1,6 +1,6 @@
 using System.Text.Json;
 using Aml.Contracts;
-using Aml.Core.Pages;
+using Aml.Core.Search;
 using Aml.Hosting;
 using Microsoft.AspNetCore.Http.HttpResults;
 

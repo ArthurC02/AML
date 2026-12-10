@@ -1,6 +1,6 @@
 using System.Net;
 using System.Text.Json;
-using Aml.Core.Screening.Stage;
+using Aml.Core.PublicTextReading.Stages;
 using Aml.Infra.Models;
 using Aml.Services;
 

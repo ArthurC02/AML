@@ -1,5 +1,5 @@
 using System.Net;
-using Aml.Core.Pages;
+using Aml.Core.PublicTextReading.Pages;
 using Aml.Infra.Persistence.Repositories;
 using Aml.Infra.Web;
 using Aml.Services;

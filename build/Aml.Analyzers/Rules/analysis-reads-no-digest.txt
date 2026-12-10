@@ -1,31 +1,31 @@
 # AML0013. The deciding code: its folders and the stage reading and relevance facts the source condition reads.
-folder src/Aml.Core/Identity
-folder src/Aml.Core/Screening
-folder src/Aml.Core/Scoring
-folder src/Aml.Core/Assessment
+folder src/Aml.Core/IdentityAdjudication
+folder src/Aml.Core/Cases/Conditions
+folder src/Aml.Core/Cases/Scoring
+folder src/Aml.Core/Cases/Assessment
 input src/Aml.Core/Cases/CaseAnalyzer.cs
-input src/Aml.Core/PublicText/NewsStageReading.cs
-input src/Aml.Core/PublicText/AmlRelevanceStated.cs
+input src/Aml.Core/PublicTextReading/NewsStageReading.cs
+input src/Aml.Core/PublicTextReading/AmlRelevanceStated.cs
 
 # What the deciding code may not name: a digest, its reading, a news model readout ("name <type>", "member <type> <member>", each type in full).
 # NewsDigests' word tables, which the relevance facts share with the digest, are words, not a digest.
-name Aml.Core.PublicText.NewsDigest
-name Aml.Core.PublicText.NewsDigestReading
-name Aml.Core.PublicText.NewsReading
-name Aml.Core.PublicText.NewsModelReadout
-name Aml.Core.PublicText.NewsPerson
-name Aml.Core.PublicText.NewsEvent
-name Aml.Core.PublicText.NewsModelEntity
+name Aml.Core.PublicTextReading.NewsDigest
+name Aml.Core.PublicTextReading.NewsDigestReading
+name Aml.Core.PublicTextReading.NewsReading
+name Aml.Core.PublicTextReading.NewsModelReadout
+name Aml.Core.PublicTextReading.NewsPerson
+name Aml.Core.PublicTextReading.NewsEvent
+name Aml.Core.PublicTextReading.NewsModelEntity
 member Aml.Core.Cases.CaseNews Digests
-member Aml.Core.PublicText.NewsDigests ReadDigest
-member Aml.Core.PublicText.NewsDigests Cite
+member Aml.Core.PublicTextReading.NewsDigests ReadDigest
+member Aml.Core.PublicTextReading.NewsDigests Cite
 
 # The analysis ("<type> <method>") takes none of these types.
 analysis Aml.Core.Cases.CaseAnalyzer Analyze
-parameter Aml.Core.PublicText.NewsDigest
-parameter Aml.Core.PublicText.NewsDigestReading
-parameter Aml.Core.PublicText.NewsReading
-parameter Aml.Core.PublicText.NewsModelReadout
+parameter Aml.Core.PublicTextReading.NewsDigest
+parameter Aml.Core.PublicTextReading.NewsDigestReading
+parameter Aml.Core.PublicTextReading.NewsReading
+parameter Aml.Core.PublicTextReading.NewsModelReadout
 
 # The service that gives the analysis the stage readings of the port's answer alone, never its digests.
 service src/Aml.Services/CaseService.cs

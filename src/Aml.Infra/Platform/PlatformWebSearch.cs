@@ -1,7 +1,8 @@
 using System.Net;
 using System.Text.Json;
 using Aml.Contracts;
-using Aml.Core.Pages;
+using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.Search;
 
 namespace Aml.Infra.Platform;
 

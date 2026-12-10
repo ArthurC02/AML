@@ -1,8 +1,8 @@
 using Aml.Contracts;
 using Aml.Core.Cases;
-using Aml.Core.Identity;
-using Aml.Core.Retrieval;
-using Aml.Core.Subjects;
+using Aml.Core.IdentityAdjudication;
+using Aml.Core.PartiesAndLists;
+using Aml.Core.PartiesAndLists.Retrieval;
 
 namespace Aml.Services;
 

@@ -1,8 +1,8 @@
 using System.ComponentModel;
-using Aml.Core.Assessment;
-using Aml.Core.Identity;
-using Aml.Core.Retrieval;
-using Aml.Core.Shared;
+using Aml.Core.Cases.Assessment;
+using Aml.Core.IdentityAdjudication;
+using Aml.Core.PartiesAndLists.Retrieval;
+using Aml.Core.SharedKernel;
 
 namespace Aml.Core.Cases;
 

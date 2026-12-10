@@ -1,14 +1,14 @@
 using System.Globalization;
 using System.Text.Json;
-using Aml.Core.Assessment;
 using Aml.Core.Cases;
-using Aml.Core.Codes;
-using Aml.Core.Identity;
-using Aml.Core.Scoring;
-using Aml.Core.Screening;
-using Aml.Core.Screening.Stage;
-using Aml.Core.Shared;
-using static Aml.Core.Shared.ComparisonStatus;
+using Aml.Core.Cases.Assessment;
+using Aml.Core.Cases.Codes;
+using Aml.Core.Cases.Conditions;
+using Aml.Core.Cases.Scoring;
+using Aml.Core.IdentityAdjudication;
+using Aml.Core.PublicTextReading.Stages;
+using Aml.Core.SharedKernel;
+using static Aml.Core.SharedKernel.ComparisonStatus;
 
 namespace Aml.Tests.Unit.Identity;
 

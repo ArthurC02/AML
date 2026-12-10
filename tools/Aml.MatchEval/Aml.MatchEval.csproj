@@ -7,8 +7,8 @@
     <IsTestProject>false</IsTestProject>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../../src/Aml.Core/Identity/TaiwanIdentity.cs" Link="Identity/TaiwanIdentity.cs" />
-    <Compile Include="../../src/Aml.Core/Retrieval/NameTerms.cs" Link="Retrieval/NameTerms.cs" />
+    <Compile Include="../../src/Aml.Core/IdentityAdjudication/TaiwanIdentity.cs" Link="Identity/TaiwanIdentity.cs" />
+    <Compile Include="../../src/Aml.Core/PartiesAndLists/Retrieval/NameTerms.cs" Link="Retrieval/NameTerms.cs" />
     <Compile Include="../../src/Aml.Api/NameFrequencyConfiguration.cs" Link="Configuration/NameFrequencyConfiguration.cs" />
     <Compile Include="../../src/Aml.Api/MatchWeightConfiguration.cs" Link="Configuration/MatchWeightConfiguration.cs" />
     <Using Include="Microsoft.Extensions.Configuration" />

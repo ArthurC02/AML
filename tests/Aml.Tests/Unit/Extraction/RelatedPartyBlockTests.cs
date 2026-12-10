@@ -1,6 +1,6 @@
 using Aml.Core.Cases;
-using Aml.Core.Identity;
-using Aml.Core.Retrieval;
+using Aml.Core.IdentityAdjudication;
+using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Infra.Txt;
 
 namespace Aml.Tests.Unit.Extraction;

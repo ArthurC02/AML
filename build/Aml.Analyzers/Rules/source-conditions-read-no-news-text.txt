@@ -1,6 +1,6 @@
 # AML0015. The deciding files of the source condition.
-file src/Aml.Core/Screening/SourceConditions.cs
-file src/Aml.Core/Screening/PredicateOffences.cs
+file src/Aml.Core/Cases/Conditions/SourceConditions.cs
+file src/Aml.Core/Cases/Conditions/PredicateOffences.cs
 
 # The thin overloads for a caller with the texts and the stage readers ("allow <file>: <a fragment of the line as written>").
 # Determine's and DetermineWithNews's stage readers, passed on to the reader

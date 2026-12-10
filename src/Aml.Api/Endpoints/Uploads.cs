@@ -28,7 +28,7 @@ internal static class Uploads
         {
             var problem = !Accepted(name) ? "TYPE" : size < 0 ? "MISSING" : size > MaxBytes ? "SIZE"
                 : !IsPlainFileName(name) ? "NAME" : repeated.Contains(name) ? "DUPLICATE" : null;
-            if (problem is not null) yield return new { file = Aml.Core.Shared.TextCharacters.Head(name, MaxShownNameLength), size = Math.Max(size, 0), problem };
+            if (problem is not null) yield return new { file = Aml.Core.SharedKernel.TextCharacters.Head(name, MaxShownNameLength), size = Math.Max(size, 0), problem };
         }
     }
 

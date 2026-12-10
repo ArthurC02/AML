@@ -1,5 +1,5 @@
 using Aml.Core.Cases;
-using Aml.Core.CaseState;
+using Aml.Core.Cases.State;
 using Aml.Services.Ports;
 
 namespace Aml.Services;

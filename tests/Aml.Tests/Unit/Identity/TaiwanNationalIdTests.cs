@@ -1,7 +1,7 @@
-using Aml.Core.Identity;
-using Aml.Core.Normalization;
-using Aml.Core.Shared;
-using Aml.Core.Subjects;
+using Aml.Core.IdentityAdjudication;
+using Aml.Core.PartiesAndLists;
+using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Normalization;
 
 namespace Aml.Tests.Unit.Identity;
 

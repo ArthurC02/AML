@@ -122,7 +122,7 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         var rows = workbook.Single(sheet => sheet.Name == "命中").Rows;
         var exported = Assert.Single(rows.Skip(1));
         Assert.Equal("MATCH", exported[Array.IndexOf(rows[0], "身分判斷")]);
-        Assert.Equal((Core.Assessment.ResultLabels.Of(Core.Assessment.ScreeningAssessment.Hit), "HIT"), (exported[Array.IndexOf(rows[0], "結果")], exported[Array.IndexOf(rows[0], "結果代碼")]));
+        Assert.Equal((Core.Cases.Assessment.ResultLabels.Of(Core.Cases.Assessment.ScreeningAssessment.Hit), "HIT"), (exported[Array.IndexOf(rows[0], "結果")], exported[Array.IndexOf(rows[0], "結果代碼")]));
         var reasons = workbook.Single(sheet => sheet.Name == "代碼").Rows;
         Assert.Contains(reasons, row => row[0] == "DIRECT_DOCUMENT_MATCH");
     }
@@ -583,11 +583,11 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         protected override object? Invoke(System.Reflection.MethodInfo? targetMethod, object?[]? args) =>
             targetMethod!.Name == nameof(Services.Ports.ICaseStore.GetAsync) ? HeldAsync(targetMethod, args) : targetMethod.Invoke(Inner, args);
 
-        private async Task<Core.CaseState.CaseRecord?> HeldAsync(System.Reflection.MethodInfo targetMethod, object?[]? args)
+        private async Task<Core.Cases.State.CaseRecord?> HeldAsync(System.Reflection.MethodInfo targetMethod, object?[]? args)
         {
             Entered.TrySetResult();
             await Open.Task;
-            return await (Task<Core.CaseState.CaseRecord?>)targetMethod.Invoke(Inner, args)!;
+            return await (Task<Core.Cases.State.CaseRecord?>)targetMethod.Invoke(Inner, args)!;
         }
     }
 
@@ -732,7 +732,7 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.True(response.Headers.CacheControl?.NoStore); // every API answer, errors too
         Assert.Equal(["nosniff"], response.Headers.GetValues("X-Content-Type-Options"));
         var problem = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
-        Assert.Equal(($"/api/codes/{code}", (int)status, Aml.Core.Codes.CodeCatalog.All[code].Name),
+        Assert.Equal(($"/api/codes/{code}", (int)status, Aml.Core.Cases.Codes.CodeCatalog.All[code].Name),
             (problem.GetProperty("type").GetString(), problem.GetProperty("status").GetInt32(), problem.GetProperty("title").GetString()));
         Assert.False(string.IsNullOrEmpty(problem.GetProperty("detail").GetString()));
         Assert.Equal(JsonValueKind.Array, problem.GetProperty("errors").ValueKind);

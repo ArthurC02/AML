@@ -1,9 +1,9 @@
 using System.Globalization;
 using System.Text;
-using Aml.Core.Assessment;
-using Aml.Core.Identity;
-using Aml.Core.Scoring;
-using Aml.Core.Screening;
+using Aml.Core.Cases.Assessment;
+using Aml.Core.Cases.Conditions;
+using Aml.Core.Cases.Scoring;
+using Aml.Core.IdentityAdjudication;
 
 namespace Aml.Tests.Synthetic;
 
@@ -58,7 +58,7 @@ public static class SyntheticReport
             Line($"| {g.Key} | {g.Count()} |");
 
         Line("\nStated next to the name in the attached text: read by the identity checks");
-        foreach (var (tag, group) in new[] { ("text:age", Core.Shared.EvidenceGroup.StatedAge), ("text:birth-date", Core.Shared.EvidenceGroup.StatedBirthDate), ("text:gender", Core.Shared.EvidenceGroup.StatedGender) })
+        foreach (var (tag, group) in new[] { ("text:age", Core.SharedKernel.EvidenceGroup.StatedAge), ("text:birth-date", Core.SharedKernel.EvidenceGroup.StatedBirthDate), ("text:gender", Core.SharedKernel.EvidenceGroup.StatedGender) })
             foreach (var withGender in new[] { true, false })
             {
                 var stated = hits.Where(x => x.Truth.Tags.Contains(tag) && x.Truth.Tags.Contains("text:gender") == withGender && !x.Truth.Tags.Contains("text:masked-name")).ToList();
@@ -96,11 +96,11 @@ public static class SyntheticReport
             Line($"| {g.Key} | {g.Count()} | {string.Join(", ", g.GroupBy(x => x.x.Hit!.Identity.Decision).OrderBy(d => d.Key).Select(d => $"{d.Key} {d.Count()}"))} |");
 
         Line("\nBirth-date tolerance (2 years): pairs by truth and DOB evidence; product decision");
-        foreach (var g in hits.Where(x => x.Hit!.Identity.Evidence[Core.Shared.EvidenceGroup.DateOfBirth] is { Status: not (Core.Shared.ComparisonStatus.SubjectMissing or Core.Shared.ComparisonStatus.ProfileMissing) })
+        foreach (var g in hits.Where(x => x.Hit!.Identity.Evidence[Core.SharedKernel.EvidenceGroup.DateOfBirth] is { Status: not (Core.SharedKernel.ComparisonStatus.SubjectMissing or Core.SharedKernel.ComparisonStatus.ProfileMissing) })
             .GroupBy(x => $"{(x.Truth.SamePerson ? "same" : "other")}{(x.Truth.Tags.Contains("dob:typo") ? " (one-day typo)" : "")}: {DobKind(x)}").OrderBy(g => g.Key, StringComparer.Ordinal))
             Line($"| {g.Key} | {g.Count()} | {Tally(g.Select(x => x.Hit!.Identity.Decision.ToString()))} |");
         var strangers = hits.Where(x => !x.Truth.SamePerson && x.Case.Subject.Dob is not null && x.Truth.Fields.Dobs.Count > 0).ToList();
-        Line($"| strangers with a DOB on both sides | {strangers.Count}; within two years (truth) {strangers.Count(x => x.Truth.Fields.Dobs.Any(d => !x.Case.Subject.Dob!.Value.IsMoreThanYearsApart(d, Core.Identity.EvidenceBuilder.DobToleranceYears)))} |");
+        Line($"| strangers with a DOB on both sides | {strangers.Count}; within two years (truth) {strangers.Count(x => x.Truth.Fields.Dobs.Any(d => !x.Case.Subject.Dob!.Value.IsMoreThanYearsApart(d, Core.IdentityAdjudication.EvidenceBuilder.DobToleranceYears)))} |");
 
         foreach (var run in new[] { true, false })
         {
@@ -111,8 +111,8 @@ public static class SyntheticReport
         return sb.ToString();
     }
 
-    private static string DobKind(PairOutcome x) => x.Hit!.Identity.Evidence[Core.Shared.EvidenceGroup.DateOfBirth] is var e && e.Status == Core.Shared.ComparisonStatus.Conflict
-        ? e.Detail! : e.Detail == Core.Shared.ReasonCodes.DobAgreesWithinTolerance ? "within tolerance" : e.IsSupport ? $"agrees {e.Strength}" : $"{e.Status} {e.Detail}";
+    private static string DobKind(PairOutcome x) => x.Hit!.Identity.Evidence[Core.SharedKernel.EvidenceGroup.DateOfBirth] is var e && e.Status == Core.SharedKernel.ComparisonStatus.Conflict
+        ? e.Detail! : e.Detail == Core.SharedKernel.ReasonCodes.DobAgreesWithinTolerance ? "within tolerance" : e.IsSupport ? $"agrees {e.Strength}" : $"{e.Status} {e.Detail}";
 
     private static string Tally(IEnumerable<string> xs) => string.Join(", ", xs.GroupBy(x => x).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => $"{g.Key} {g.Count()}"));
 

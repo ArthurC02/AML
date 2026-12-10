@@ -1,6 +1,6 @@
 using Aml.Core.Cases;
-using Aml.Core.CaseState;
-using Aml.Core.Explanation;
+using Aml.Core.Cases.Explanation;
+using Aml.Core.Cases.State;
 using Aml.Infra.Txt;
 
 namespace Aml.Tests.Unit.Cases;

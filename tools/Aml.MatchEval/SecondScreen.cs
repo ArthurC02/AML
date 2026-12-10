@@ -3,11 +3,11 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Aml.Core.Cases;
-using Aml.Core.Identity;
-using Aml.Core.Normalization;
-using Aml.Core.Retrieval;
-using Aml.Core.Shared;
-using Aml.Core.Subjects;
+using Aml.Core.IdentityAdjudication;
+using Aml.Core.PartiesAndLists;
+using Aml.Core.PartiesAndLists.Retrieval;
+using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Normalization;
 
 namespace Aml.MatchEval;
 

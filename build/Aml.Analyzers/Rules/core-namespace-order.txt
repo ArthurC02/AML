@@ -1,28 +1,25 @@
 # AML0003. The namespaces of Aml.Core in their order, one a line (docs/plan/poc-delivery-plan.md#namespace-order): each may
-# use only those above it. A new namespace is placed here.
-Shared
-Normalization
-Subjects
-Retrieval
-NameStatistics
-Screening.Stage
-PublicText
-Pages
-Screening
-Identity
-Assessment
-Scoring
-Codes
+# use only those above it. A new namespace is placed here, inside its Context. The Contexts in their order: SharedKernel,
+# PartiesAndLists, PublicTextReading, Search, IdentityAdjudication, Cases.
+SharedKernel
+SharedKernel.Normalization
+PartiesAndLists
+PartiesAndLists.Retrieval
+PartiesAndLists.NameStatistics
+PublicTextReading.Stages
+PublicTextReading
+PublicTextReading.Pages
+Search
+IdentityAdjudication
+Cases.Conditions
+Cases.Assessment
+Cases.Scoring
+Cases.Codes
 Cases
-Explanation
-CaseState
+Cases.Explanation
+Cases.State
 
 # Stricter than the order: pairs the order allows but the design keeps apart ("forbid <namespace> <namespace it may not use>").
-forbid PublicText Retrieval
-forbid Pages Retrieval
-forbid Pages Subjects
-
-# A name that only looks like a namespace ("allow <file> <text as written>"): Countries has a field named Codes.
-allow src/Aml.Core/Normalization/Countries.cs Codes.Add
-allow src/Aml.Core/Normalization/Countries.cs Codes.TryGetValue
-allow src/Aml.Core/Normalization/Countries.cs Codes.Contains
+forbid PublicTextReading PartiesAndLists.Retrieval
+forbid PublicTextReading.Pages PartiesAndLists.Retrieval
+forbid PublicTextReading.Pages PartiesAndLists

@@ -1,5 +1,5 @@
-using Aml.Core.PublicText;
-using Aml.Core.Subjects;
+using Aml.Core.PartiesAndLists;
+using Aml.Core.PublicTextReading;
 using Aml.Infra.Html;
 
 namespace Aml.Tests.Unit.PublicText;

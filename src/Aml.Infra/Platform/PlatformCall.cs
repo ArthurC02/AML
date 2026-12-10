@@ -5,7 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Aml.Contracts;
-using Aml.Core.Shared;
+using Aml.Core.SharedKernel;
 
 namespace Aml.Infra.Platform;
 

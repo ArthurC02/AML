@@ -1,12 +1,12 @@
 using System.Globalization;
 using Aml.Core.Cases;
-using Aml.Core.Codes;
-using Aml.Core.Identity;
-using Aml.Core.NameStatistics;
-using Aml.Core.Retrieval;
-using Aml.Core.Scoring;
-using Aml.Core.Shared;
-using Aml.Core.Subjects;
+using Aml.Core.Cases.Codes;
+using Aml.Core.Cases.Scoring;
+using Aml.Core.IdentityAdjudication;
+using Aml.Core.PartiesAndLists;
+using Aml.Core.PartiesAndLists.NameStatistics;
+using Aml.Core.PartiesAndLists.Retrieval;
+using Aml.Core.SharedKernel;
 
 namespace Aml.MatchEval;
 

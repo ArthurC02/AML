@@ -1,15 +1,15 @@
-using Aml.Core.Assessment;
 using Aml.Core.Cases;
-using Aml.Core.Explanation;
-using Aml.Core.Identity;
-using Aml.Core.Normalization;
-using Aml.Core.Pages;
-using Aml.Core.PublicText;
-using Aml.Core.Retrieval;
-using Aml.Core.Screening;
-using Aml.Core.Screening.Stage;
-using Aml.Core.Shared;
-using Aml.Core.Subjects;
+using Aml.Core.Cases.Assessment;
+using Aml.Core.Cases.Conditions;
+using Aml.Core.Cases.Explanation;
+using Aml.Core.IdentityAdjudication;
+using Aml.Core.PartiesAndLists;
+using Aml.Core.PartiesAndLists.Retrieval;
+using Aml.Core.PublicTextReading;
+using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Stages;
+using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Normalization;
 
 namespace Aml.Tests.Unit.Pages;
 

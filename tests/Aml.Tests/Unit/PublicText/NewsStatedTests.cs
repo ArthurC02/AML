@@ -1,6 +1,6 @@
 using System.Text.Json;
 using Aml.Core.Cases;
-using Aml.Core.PublicText;
+using Aml.Core.PublicTextReading;
 
 namespace Aml.Tests.Unit.PublicText;
 

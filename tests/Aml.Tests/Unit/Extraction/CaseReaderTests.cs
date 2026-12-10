@@ -1,10 +1,10 @@
 using System.Security.Cryptography;
 using System.Text;
 using Aml.Core.Cases;
-using Aml.Core.Explanation;
-using Aml.Core.Normalization;
-using Aml.Core.Shared;
-using Aml.Core.Subjects;
+using Aml.Core.Cases.Explanation;
+using Aml.Core.PartiesAndLists;
+using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Normalization;
 using Aml.Infra.Html;
 using Aml.Infra.Txt;
 using Aml.Tests.Unit.Cases;

@@ -1,6 +1,7 @@
 using Aml.Core.Cases;
-using Aml.Core.Codes;
-using Aml.Core.Screening.Stage;
+using Aml.Core.Cases.Codes;
+using Aml.Core.PublicTextReading.Stages;
+using Aml.Core.SharedKernel;
 using Aml.Infra.Txt;
 using Dapper;
 
@@ -71,7 +72,7 @@ public sealed class AnalysisDataTests : ServiceTestBase
         var lineage = first.Lineage!;
         Assert.Equal(files.Keys.Order(StringComparer.Ordinal), lineage.InputFiles.Select(f => f.Name));
         Assert.All(lineage.InputFiles, f => Assert.Matches("^[0-9A-F]{64}$", f.Sha256));
-        Assert.Equal(("source-policy-0.3", CodeCatalog.Version, AnalysisLineage.CurrentSchemaVersion),
+        Assert.Equal(("source-policy-0.3", CodeCatalog.Version, StoredFormat.Version),
             (lineage.SourcePolicyVersion, lineage.CodeCatalogVersion, lineage.SchemaVersion));
         Assert.Equal(new ProfileUse("90000031", AnalysisLineage.CaseFiles, null, lineage.Profiles[0].ContentHash), Assert.Single(lineage.Profiles));
         // The analysis date is the bank's local date of the instant it ran (Analysis:TimeZone), not the UTC day it was stored.
@@ -96,13 +97,13 @@ public sealed class AnalysisDataTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         var files = Files("GC-03");
         var input = TxtCaseReader.ReadFiles(files);
-        var news = new Core.Subjects.NewsItem("90000031", "d1", "測試新聞", "某報", null, "王大明遭起訴。");
-        var withNews = input with { NewsByProfileId = new Dictionary<string, IReadOnlyList<Core.Subjects.NewsItem>> { ["90000031"] = [news] } };
+        var news = new Core.PartiesAndLists.NewsItem("90000031", "d1", "測試新聞", "某報", null, "王大明遭起訴。");
+        var withNews = input with { NewsByProfileId = new Dictionary<string, IReadOnlyList<Core.PartiesAndLists.NewsItem>> { ["90000031"] = [news] } };
         var model = new FakeNewsModel(new Dictionary<string, string> { ["王大明"] = "PER-Suspect" });
         var service = new Services.CaseService(_cases, TimeProvider.System, TestDates.Taipei, "test", newsModel: model);
 
         var read = await service.CreateAsync("s-n", "e-n", withNews, ct, files);
-        var none = await service.CreateAsync("s-0", "e-0", input with { NewsByProfileId = new Dictionary<string, IReadOnlyList<Core.Subjects.NewsItem>>() }, ct, files);
+        var none = await service.CreateAsync("s-0", "e-0", input with { NewsByProfileId = new Dictionary<string, IReadOnlyList<Core.PartiesAndLists.NewsItem>>() }, ct, files);
 
         var revision = (await _cases.GetAnalysisAsync(read.CaseId, 1, ct))!;
         Assert.Equal("ner:test ev:test", revision.Lineage!.NewsModelVersion);

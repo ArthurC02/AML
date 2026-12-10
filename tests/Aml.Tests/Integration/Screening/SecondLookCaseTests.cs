@@ -1,11 +1,11 @@
 using System.Net;
 using Aml.Core.Cases;
-using Aml.Services.Ports;
-using Aml.Core.Screening.Stage;
-using Aml.Core.Shared;
-using Aml.Core.Subjects;
+using Aml.Core.PartiesAndLists;
+using Aml.Core.PublicTextReading.Stages;
+using Aml.Core.SharedKernel;
 using Aml.Infra.Models;
 using Aml.Services;
+using Aml.Services.Ports;
 using Aml.Tests.Unit.Screening;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -13,7 +13,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using static Aml.Core.Screening.Stage.LegalStage;
+using static Aml.Core.PublicTextReading.Stages.LegalStage;
 
 namespace Aml.Tests.Integration.Screening;
 

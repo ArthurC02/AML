@@ -1,10 +1,10 @@
 using System.Text.Json;
 using Aml.Core.Cases;
-using Aml.Core.Explanation;
-using Aml.Core.Pages;
-using Aml.Core.PublicText;
-using Aml.Core.Screening.Stage;
-using Aml.Core.Subjects;
+using Aml.Core.Cases.Explanation;
+using Aml.Core.PartiesAndLists;
+using Aml.Core.PublicTextReading;
+using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Stages;
 
 namespace Aml.Tests.Unit.Cases;
 

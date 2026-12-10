@@ -5,7 +5,7 @@
     "test-projects": ["tests/Aml.Tests/Aml.Tests.csproj"],
     "test-runner": "mtp",
     "coverage-analysis": "perTest",
-    "mutate": ["**/Identity/EvidenceBuilder.cs", "**/Identity/StatedAgeCheck.cs", "**/Identity/NewsStatedCheck.cs","**/Identity/HardConflictGate*.cs", "**/Identity/TaiwanIdentity.cs", "**/Identity/IdentityDecisionPolicy.cs", "**/PublicText/NewsStated.cs", "**/PublicText/StatedAges.cs","**/CaseState/CaseViews.cs", "**/CaseState/AnalysisQuality.cs"],
+    "mutate": ["**/IdentityAdjudication/EvidenceBuilder.cs", "**/IdentityAdjudication/StatedAgeCheck.cs", "**/IdentityAdjudication/NewsStatedCheck.cs","**/IdentityAdjudication/HardConflictGate*.cs", "**/IdentityAdjudication/TaiwanIdentity.cs", "**/IdentityAdjudication/IdentityDecisionPolicy.cs", "**/PublicTextReading/NewsStated.cs", "**/PublicTextReading/StatedAges.cs","**/Cases/State/CaseViews.cs", "**/Cases/State/AnalysisQuality.cs"],
     "reporters": ["json", "cleartext"],
     "thresholds": { "high": 80, "low": 60, "break": 0 }
   }

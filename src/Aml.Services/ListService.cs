@@ -1,9 +1,9 @@
 using System.Collections.Frozen;
 using System.ComponentModel;
+using Aml.Core.PartiesAndLists;
+using Aml.Core.PartiesAndLists.Retrieval;
+using Aml.Core.SharedKernel;
 using Aml.Services.Ports;
-using Aml.Core.Retrieval;
-using Aml.Core.Shared;
-using Aml.Core.Subjects;
 
 namespace Aml.Services;
 

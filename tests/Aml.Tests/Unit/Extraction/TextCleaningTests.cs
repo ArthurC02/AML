@@ -1,6 +1,6 @@
 using System.Text;
 using System.Text.RegularExpressions;
-using Aml.Core.Shared;
+using Aml.Core.SharedKernel;
 
 namespace Aml.Tests.Unit.Extraction;
 

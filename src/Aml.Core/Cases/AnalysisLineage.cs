@@ -1,8 +1,9 @@
 using System.ComponentModel;
-using Aml.Core.Codes;
-using Aml.Core.Identity;
-using Aml.Core.Scoring;
-using Aml.Core.Screening;
+using Aml.Core.Cases.Codes;
+using Aml.Core.Cases.Conditions;
+using Aml.Core.Cases.Scoring;
+using Aml.Core.IdentityAdjudication;
+using Aml.Core.SharedKernel;
 
 namespace Aml.Core.Cases;
 
@@ -53,14 +54,10 @@ public sealed record AnalysisLineage(
     public const string ListDatabase = "LIST_DATABASE";
     public const string CaseFiles = "CASE_FILES";
 
-    // Raised when an existing column or the stored JSON format changes; an added optional field leaves it
-    // (pipeline-api-and-batch.md#persistence).
-    public const int CurrentSchemaVersion = 14;
-
     /// <param name="appVersion">The entry assembly's informational version.</param>
     public static AnalysisLineage Of(CaseInput input, IReadOnlyList<ProfileUse> profiles, DateOnly asOf, string appVersion,
         NameFrequencyPolicy? nameFrequency = null, FellegiSunterParameters? matchWeight = null) => new(
-        InputFilesByName(input), profiles, SourceConditions.PolicyVersion, CodeCatalog.Version, CurrentSchemaVersion, appVersion, asOf,
+        InputFilesByName(input), profiles, SourceConditions.PolicyVersion, CodeCatalog.Version, StoredFormat.Version, appVersion, asOf,
         Pages: input.Pages?.Select(p => new PageUse(p.PageId, p.Url, p.FetchedAt, p.ContentHash, PageSnapshots.TextHash(p.Text!))).ToList(),
         NameFrequency: NameFrequencyUse.Of(nameFrequency ?? NameFrequencyPolicy.Default),
         MatchWeightParameters: (matchWeight ?? FellegiSunterParameters.Default).Version,

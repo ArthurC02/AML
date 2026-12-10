@@ -1,8 +1,8 @@
 using System.Net;
 using System.Text.Json;
 using Aml.Contracts;
-using Aml.Core.Pages;
-using Aml.Core.Shared;
+using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.SharedKernel;
 
 namespace Aml.Infra.Platform;
 
@@ -282,14 +282,14 @@ public sealed class PlatformDocuments(HttpClient http, TimeSpan timeout, TimePro
         static string N(int i) => i.ToString(System.Globalization.CultureInfo.InvariantCulture);
         if (page.Status != PageStatus.Read) return null;
         if (page.Text!.Length > ReadTextItem.MaxTextLength) return $"{path}.text";
-        var text = Aml.Core.Shared.TextFolding.ForReading(page.Text);
+        var text = Aml.Core.SharedKernel.TextFolding.ForReading(page.Text);
         bool Within(int at, int length) => at >= 0 && length >= 0 && at <= text.Length - length;
         foreach (var (p, i) in page.Persons!.Select((x, i) => (x, i)))
         {
             var at = $"{path}.persons[{N(i)}]";
             if (p.Forms.Select((f, k) => (f, k)).FirstOrDefault(x => string.IsNullOrWhiteSpace(x.f) || !ReadingFaithfulness.Written(x.f, text)) is { f: not null } form)
                 return $"{at}.forms[{N(form.k)}]";
-            if (string.IsNullOrWhiteSpace(p.Name) || !(ReadingFaithfulness.Written(p.Name, text) || p.Forms.Any(f => Aml.Core.Normalization.CjkText.MaskedForm(f) == p.Name)))
+            if (string.IsNullOrWhiteSpace(p.Name) || !(ReadingFaithfulness.Written(p.Name, text) || p.Forms.Any(f => Aml.Core.SharedKernel.Normalization.CjkText.MaskedForm(f) == p.Name)))
                 return $"{at}.name";
             if (p.Mentions.Select((m, k) => (m, k)).FirstOrDefault(x => x.m.Length < 1 || !Within(x.m.At, x.m.Length) || !p.Forms.Contains(text.Substring(x.m.At, x.m.Length)))
                 is { m: not null } mention)
@@ -322,7 +322,7 @@ public sealed class PlatformDocuments(HttpClient http, TimeSpan timeout, TimePro
         if (j.Organised && category != PageCategory.ScamClaim) return $"{at}.organised";
         if (j.Tier != PageJudgments.Tier(category, j.Organised)) return $"{at}.tier";
         if (j.Parties.Count > PageJudgments.MaxParties || (category == PageCategory.None && j.Parties.Count > 0)) return $"{at}.parties";
-        var text = Aml.Core.Shared.TextFolding.ForReading(page.Text!);
+        var text = Aml.Core.SharedKernel.TextFolding.ForReading(page.Text!);
         static string N(int k) => k.ToString(System.Globalization.CultureInfo.InvariantCulture);
         if (j.Parties.Select((p, k) => (p, k)).FirstOrDefault(x => string.IsNullOrWhiteSpace(x.p.Name) || !ReadingFaithfulness.Written(x.p.Name, text)) is { p: not null } unwritten)
             return $"{at}.parties[{N(unwritten.k)}].name";

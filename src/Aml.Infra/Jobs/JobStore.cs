@@ -1,9 +1,9 @@
 using System.Data.Common;
-using Aml.Services.Ports;
 using Aml.Infra.Persistence;
+using Aml.Services.Ports;
 using Dapper;
 using Microsoft.Data.Sqlite;
-using static Aml.Core.Shared.EnumCodes;
+using static Aml.Core.SharedKernel.EnumCodes;
 using static Aml.Infra.Persistence.SqliteValues;
 
 namespace Aml.Infra.Jobs;

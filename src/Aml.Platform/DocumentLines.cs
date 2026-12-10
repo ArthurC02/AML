@@ -1,6 +1,6 @@
 using System.Text.Json;
 using Aml.Contracts;
-using Aml.Core.Pages;
+using Aml.Core.PublicTextReading.Pages;
 
 namespace Aml.Platform;
 

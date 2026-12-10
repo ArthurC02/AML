@@ -1,5 +1,5 @@
 using System.Net;
-using Aml.Core.Pages;
+using Aml.Core.Search;
 using Aml.Infra.Search;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

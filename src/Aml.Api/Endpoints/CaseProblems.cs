@@ -21,7 +21,7 @@ internal static class CaseProblems
         : null;
 
     private static readonly string PageUrlsFix = $"Send pageUrls with at most {Core.Cases.PageUrls.Max} URLs, each an absolute http or https URL, without a user name or password, "
-        + $"on port 80 or 443, of at most {Core.Pages.PageUrl.MaxLength} characters.";
+        + $"on port 80 or 443, of at most {Core.PublicTextReading.Pages.PageUrl.MaxLength} characters.";
 
     /// <summary>Each URL by its index and rule, never the URL.</summary>
     public static IEnumerable<object> PageUrlErrors(Core.Cases.PageUrls urls, int? item = null) => urls.TooMany

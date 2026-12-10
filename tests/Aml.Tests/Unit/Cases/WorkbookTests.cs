@@ -1,11 +1,11 @@
 using System.IO.Compression;
 using System.Xml.Linq;
-using Aml.Core.Assessment;
 using Aml.Core.Cases;
-using Aml.Core.Codes;
-using Aml.Core.Identity;
+using Aml.Core.Cases.Assessment;
+using Aml.Core.Cases.Codes;
+using Aml.Core.IdentityAdjudication;
 using Aml.Infra.Excel;
-using static Aml.Core.Shared.EnumCodes;
+using static Aml.Core.SharedKernel.EnumCodes;
 
 namespace Aml.Tests.Unit.Cases;
 
@@ -16,15 +16,15 @@ public class WorkbookTests
     private static readonly XNamespace R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
     // Tags the first three characters of a news text as a suspect and reads one indictment wherever they are written.
-    private sealed class FirstWordsModel : Core.PublicText.INewsModel
+    private sealed class FirstWordsModel : Core.PublicTextReading.INewsModel
     {
         public string Version => "ner:test ev:test";
-        public IReadOnlyList<Core.PublicText.TaggedSpan> Tag(string text) => text.Length >= 3 ? [new(0, 3, "PER-Suspect")] : [];
+        public IReadOnlyList<Core.PublicTextReading.TaggedSpan> Tag(string text) => text.Length >= 3 ? [new(0, 3, "PER-Suspect")] : [];
         public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(string text, IReadOnlyList<(string Mention, string Sentence)> pairs) =>
             [.. pairs.Select(_ => new Dictionary<string, float> { ["Indictment"] = 0.5f })];
     }
 
-    private static byte[] Bytes(string gc, bool full, Core.PublicText.INewsModel? model = null)
+    private static byte[] Bytes(string gc, bool full, Core.PublicTextReading.INewsModel? model = null)
     {
         var (c, rev) = CaseViewTests.Stored(gc, model);
         using var output = new MemoryStream();
@@ -100,7 +100,7 @@ public class WorkbookTests
         var summary = Bytes(gc, full: false);
         // Identifiers, and every personal value but the Profile's main name (in which a value proves nothing).
         var names = rev.Explanation!.Hits.Select(h => h.ProfileName).OfType<string>().ToList();
-        var identifiers = CaseViewTests.Identifiers(rev).Concat(CaseViewTests.Values(rev, Core.Shared.Sensitivity.Personal)
+        var identifiers = CaseViewTests.Identifiers(rev).Concat(CaseViewTests.Values(rev, Core.SharedKernel.Sensitivity.Personal)
             .Where(v => v.Length > 1 && !names.Any(n => n.Contains(v, StringComparison.Ordinal)))).Distinct().ToList();
 
         // Names the column, not the value, so a failure keeps the personal data out of the test log. The bank's imported

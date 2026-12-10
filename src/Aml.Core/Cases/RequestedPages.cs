@@ -1,6 +1,7 @@
 using System.ComponentModel;
-using Aml.Core.Pages;
-using Aml.Core.Retrieval;
+using Aml.Core.PartiesAndLists.Retrieval;
+using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.Search;
 
 namespace Aml.Core.Cases;
 

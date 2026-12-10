@@ -1,6 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Aml.Core.Subjects;
+using Aml.Core.PartiesAndLists;
 
 namespace Aml.StageEval;
 

@@ -1,8 +1,8 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aml.Core.Cases;
-using Aml.Core.Explanation;
-using Aml.Core.Identity;
+using Aml.Core.Cases.Explanation;
+using Aml.Core.IdentityAdjudication;
 using Aml.Infra.Txt;
 using Aml.Tests.Unit.Cases;
 

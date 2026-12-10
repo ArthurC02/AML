@@ -1,6 +1,7 @@
-using Aml.Core.Codes;
-using Aml.Core.Pages;
-using Aml.Core.PublicText;
+using Aml.Core.Cases.Codes;
+using Aml.Core.PublicTextReading;
+using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.Search;
 using Aml.Infra.Platform;
 using Aml.Services;
 

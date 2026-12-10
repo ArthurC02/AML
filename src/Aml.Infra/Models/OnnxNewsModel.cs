@@ -2,8 +2,8 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using Aml.Core.PublicText;
-using Aml.Core.Shared;
+using Aml.Core.PublicTextReading;
+using Aml.Core.SharedKernel;
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
 

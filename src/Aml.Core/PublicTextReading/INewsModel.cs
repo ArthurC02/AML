@@ -1,0 +1,16 @@
+namespace Aml.Core.PublicTextReading;
+
+/// <summary>Role such as <c>PER-Suspect</c> or <c>ORG-Other</c>.</summary>
+public sealed record TaggedSpan(int Start, int Length, string Role);
+
+/// <summary>Output kept apart from any decision (docs/decisions.md#sources-and-list-types).</summary>
+public interface INewsModel
+{
+    /// <summary>Recorded in the lineage of a revision that used them.</summary>
+    string Version { get; }
+
+    IReadOnlyList<TaggedSpan> Tag(string text);
+
+    /// <summary>Per pair, each event label with its probability; a model without document context ignores <paramref name="text"/>.</summary>
+    IReadOnlyList<IReadOnlyDictionary<string, float>> Events(string text, IReadOnlyList<(string Mention, string Sentence)> pairs);
+}

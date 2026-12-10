@@ -1,5 +1,5 @@
 using System.ComponentModel;
-using Aml.Core.Shared;
+using Aml.Core.SharedKernel;
 
 namespace Aml.Core.Cases;
 

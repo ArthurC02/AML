@@ -1,11 +1,11 @@
 using Aml.Core.Cases;
-using Aml.Core.Codes;
-using Aml.Core.Explanation;
-using Aml.Core.Identity;
-using Aml.Core.Normalization;
-using Aml.Core.Scoring;
-using Aml.Core.Shared;
-using Aml.Core.Subjects;
+using Aml.Core.Cases.Codes;
+using Aml.Core.Cases.Explanation;
+using Aml.Core.Cases.Scoring;
+using Aml.Core.IdentityAdjudication;
+using Aml.Core.PartiesAndLists;
+using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Normalization;
 using Aml.Infra.Txt;
 
 namespace Aml.Tests.Unit.Identity;
@@ -362,7 +362,7 @@ public class MatchWeightTests
         Assert.NotNull(root);
         static string Lf(string text) => text.ReplaceLineEndings("\n");
         var tool = Lf(File.ReadAllText(Path.Combine(root.FullName, "tools", "Aml.MatchEval", "fs-synthetic-2.json")));
-        var embedded = Lf(File.ReadAllText(Path.Combine(root.FullName, "src", "Aml.Core", "Identity", "Data", "fs-synthetic-2-t1.json")));
+        var embedded = Lf(File.ReadAllText(Path.Combine(root.FullName, "src", "Aml.Core", "IdentityAdjudication", "Data", "fs-synthetic-2-t1.json")));
         var withThresholds = tool
             .Replace("\"version\": \"fs-synthetic-2\",", "\"version\": \"fs-synthetic-2-t1\",", StringComparison.Ordinal)
             .Replace("\"matchAtOrAbove\": null,", "\"matchAtOrAbove\": 23.61,", StringComparison.Ordinal);

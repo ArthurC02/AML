@@ -1,5 +1,5 @@
-using Aml.Core.Retrieval;
-using Aml.Core.Subjects;
+using Aml.Core.PartiesAndLists;
+using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Services;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.OpenApi;

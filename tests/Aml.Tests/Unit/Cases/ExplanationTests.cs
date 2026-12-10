@@ -1,11 +1,11 @@
-using Aml.Core.Assessment;
 using Aml.Core.Cases;
-using Aml.Core.Explanation;
-using Aml.Core.Identity;
-using Aml.Core.Shared;
-using Aml.Core.Subjects;
+using Aml.Core.Cases.Assessment;
+using Aml.Core.Cases.Explanation;
+using Aml.Core.IdentityAdjudication;
+using Aml.Core.PartiesAndLists;
+using Aml.Core.SharedKernel;
 using Aml.Infra.Txt;
-using static Aml.Core.Shared.ComparisonStatus;
+using static Aml.Core.SharedKernel.ComparisonStatus;
 
 namespace Aml.Tests.Unit.Cases;
 
@@ -258,7 +258,7 @@ public class ExplanationTests
         var analysis = CaseAnalyzer.Analyze(input, TestDates.AsOf);
         var h = Assert.Single(ExplanationBuilder.Build(input, analysis).Hits);
 
-        Assert.Equal((IdentityDecision.Review, 5, Aml.Core.Assessment.ReviewPriority.Normal), (h.IdentityDecision, h.Stage3Row, h.ReviewPriority));
+        Assert.Equal((IdentityDecision.Review, 5, Aml.Core.Cases.Assessment.ReviewPriority.Normal), (h.IdentityDecision, h.Stage3Row, h.ReviewPriority));
         Assert.Equal([ReasonCodes.EntitySeniorManagerAgreement], h.ReasonCodes);
         Assert.Empty(h.WouldChangeIf);
         var other = Row(h, "其他可識別身分資訊");

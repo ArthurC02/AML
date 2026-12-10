@@ -10,7 +10,7 @@ public class DecidingNamesAnalyzerTests
     [Theory]
     [InlineData("src/Aml.Platform/", "src/Aml.Platform/R.cs", "using Aml.Core.Cases;", "src/Aml.Platform/R.cs names Aml.Core.Cases: Aml.Core.Cases")]
     [InlineData("src/Aml.Platform/", "src/Aml.Platform/R.cs", "class R { Core.Screening.Hit? h; }", "src/Aml.Platform/R.cs names Aml.Core.Screening: Core.Screening")]
-    [InlineData("src/Aml.Platform/", "src/Aml.Platform/R.cs", "using Aml.Core.Screening.Stage;", null)]
+    [InlineData("src/Aml.Platform/", "src/Aml.Platform/R.cs", "using Aml.Core.Cases.Conditions;", "src/Aml.Platform/R.cs names Aml.Core.Cases: Aml.Core.Cases")]
     [InlineData("src/Aml.Platform/", "src/Aml.Platform/R.cs", "class R { string S = \"Aml.Core.Cases\"; }", null)]
     [InlineData("src/Aml.Infra/", "src/Aml.Infra/Platform/P.cs", "using Aml.Core.Codes;", "src/Aml.Infra/Platform/P.cs names Aml.Core.Codes: Aml.Core.Codes")]
     [InlineData("src/Aml.Infra/", "src/Aml.Infra/Jobs/J.cs", "using Aml.Core.Codes;", null)]

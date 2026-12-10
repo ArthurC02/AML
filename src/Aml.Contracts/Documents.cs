@@ -1,5 +1,5 @@
 using System.Text.Json.Serialization;
-using Aml.Core.Pages;
+using Aml.Core.PublicTextReading.Pages;
 
 namespace Aml.Contracts;
 

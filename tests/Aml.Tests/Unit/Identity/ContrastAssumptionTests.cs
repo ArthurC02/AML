@@ -1,7 +1,7 @@
-using Aml.Core.Identity;
-using Aml.Core.PublicText;
-using Aml.Core.Shared;
-using Aml.Core.Subjects;
+using Aml.Core.IdentityAdjudication;
+using Aml.Core.PartiesAndLists;
+using Aml.Core.PublicTextReading;
+using Aml.Core.SharedKernel;
 
 namespace Aml.Tests.Unit.Identity;
 

@@ -1,9 +1,9 @@
-using Aml.Core.Identity;
-using Aml.Core.PublicText;
-using Aml.Core.Screening;
-using Aml.Core.Screening.Stage;
-using Aml.Core.Shared;
-using Aml.Core.Subjects;
+using Aml.Core.Cases.Conditions;
+using Aml.Core.IdentityAdjudication;
+using Aml.Core.PartiesAndLists;
+using Aml.Core.PublicTextReading;
+using Aml.Core.PublicTextReading.Stages;
+using Aml.Core.SharedKernel;
 
 namespace Aml.Tests.Unit.Screening;
 

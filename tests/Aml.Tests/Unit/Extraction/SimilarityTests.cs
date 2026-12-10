@@ -1,5 +1,5 @@
 using System.Text;
-using Aml.Core.Normalization;
+using Aml.Core.SharedKernel.Normalization;
 
 namespace Aml.Tests.Unit.Extraction;
 

@@ -1,12 +1,12 @@
 using System.Diagnostics;
 using Aml.Core.Cases;
-using Aml.Core.CaseState;
-using Aml.Core.Explanation;
+using Aml.Core.Cases.Conditions;
+using Aml.Core.Cases.Explanation;
+using Aml.Core.Cases.State;
+using Aml.Core.IdentityAdjudication;
+using Aml.Core.PublicTextReading;
+using Aml.Core.PublicTextReading.Stages;
 using Aml.Services.Ports;
-using Aml.Core.Identity;
-using Aml.Core.PublicText;
-using Aml.Core.Screening;
-using Aml.Core.Screening.Stage;
 
 namespace Aml.Services;
 

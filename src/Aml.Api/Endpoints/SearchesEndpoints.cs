@@ -1,4 +1,4 @@
-using Aml.Core.Pages;
+using Aml.Core.Search;
 using Aml.Services.Ports;
 using Microsoft.AspNetCore.Http.HttpResults;
 

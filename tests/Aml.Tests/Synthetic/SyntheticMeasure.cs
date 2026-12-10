@@ -1,12 +1,12 @@
 using System.Globalization;
-using Aml.Core.Assessment;
 using Aml.Core.Cases;
-using Aml.Core.CaseState;
-using Aml.Core.Identity;
-using Aml.Core.Scoring;
-using Aml.Core.Screening;
-using Aml.Core.Screening.Stage;
-using Aml.Core.Shared;
+using Aml.Core.Cases.Assessment;
+using Aml.Core.Cases.Conditions;
+using Aml.Core.Cases.Scoring;
+using Aml.Core.Cases.State;
+using Aml.Core.IdentityAdjudication;
+using Aml.Core.PublicTextReading.Stages;
+using Aml.Core.SharedKernel;
 using Aml.Infra.Txt;
 
 namespace Aml.Tests.Synthetic;
@@ -64,7 +64,7 @@ public static class SyntheticMeasure
     /// factor here too. The generated records are Person records.
     /// </summary>
     public static IdentityScore Score(CandidateTruth t, IdentityResult identity, ScoringPolicy? policy = null) =>
-        ScoringRule.Account(identity, [], entityRecord: false, fromPage: Aml.Core.Retrieval.ProfileKeys.IsWeb(t.ProfileKey), policy).Identity;
+        ScoringRule.Account(identity, [], entityRecord: false, fromPage: Aml.Core.PartiesAndLists.Retrieval.ProfileKeys.IsWeb(t.ProfileKey), policy).Identity;
 
     public static bool IsAutomatic(ScreeningAssessment? r) => r is ScreeningAssessment.Hit or ScreeningAssessment.NoHit or ScreeningAssessment.NotApplicable;
 
@@ -141,11 +141,11 @@ public static class SyntheticMeasure
     /// <summary>The comparison-cell rates of the Cases whose first Profile is of these kinds, as AnalysisQuality computes them for a revision.</summary>
     public static AnalysisQuality Quality(IReadOnlyList<SyntheticCase> cases, DateOnly asOf, params RecordKind[] kinds)
     {
-        var hits = new List<Core.Explanation.HitExplanation>();
+        var hits = new List<Core.Cases.Explanation.HitExplanation>();
         foreach (var c in cases.Where(c => kinds.Contains(c.Candidates[0].Kind)))
         {
             var input = TxtCaseReader.ReadFiles(c.Files);
-            hits.AddRange(Core.Explanation.ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, asOf: asOf), asOf: asOf).Hits);
+            hits.AddRange(Core.Cases.Explanation.ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, asOf: asOf), asOf: asOf).Hits);
         }
         return AnalysisQuality.Of(hits, [], 0);
     }

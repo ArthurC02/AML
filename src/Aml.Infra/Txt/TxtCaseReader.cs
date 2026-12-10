@@ -3,10 +3,10 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Aml.Contracts;
 using Aml.Core.Cases;
-using Aml.Core.Normalization;
-using Aml.Core.Retrieval;
-using Aml.Core.Shared;
-using Aml.Core.Subjects;
+using Aml.Core.PartiesAndLists;
+using Aml.Core.PartiesAndLists.Retrieval;
+using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Normalization;
 using static Aml.Infra.Txt.ProfileExportReader;
 
 namespace Aml.Infra.Txt;
@@ -107,10 +107,10 @@ public static partial class TxtCaseReader
 
     /// <summary>A Profile file describes the Profile its name gives (full-width digits read as half-width): one whose body declares another Profile_ID is an input error.</summary>
     private static SourceProfile OfItsFile(string profileId, string file, SourceProfile profile) =>
-        Core.Retrieval.ProfileKeys.KeyOf(CjkText.HalfWidth(profile.ProfileKey)) == Core.Retrieval.ProfileKeys.KeyOf(CjkText.HalfWidth(profileId))
-            ? profile with { ProfileKey = Core.Retrieval.ProfileKeys.KeyOf(profileId) }
+        Core.PartiesAndLists.Retrieval.ProfileKeys.KeyOf(CjkText.HalfWidth(profile.ProfileKey)) == Core.PartiesAndLists.Retrieval.ProfileKeys.KeyOf(CjkText.HalfWidth(profileId))
+            ? profile with { ProfileKey = Core.PartiesAndLists.Retrieval.ProfileKeys.KeyOf(profileId) }
             : throw new CaseInputException(file, null, ProfileIdMismatch,
-                $"{file} declares Profile_ID {Core.Retrieval.ProfileKeys.IdOf(profile.ProfileKey)}, not {profileId}.");
+                $"{file} declares Profile_ID {Core.PartiesAndLists.Retrieval.ProfileKeys.IdOf(profile.ProfileKey)}, not {profileId}.");
 
     /// <summary>The text of a Profile only the search found always comes from the list database
     /// (identity-adjudication.md#the-list-search-of-a-case).</summary>
@@ -118,7 +118,7 @@ public static partial class TxtCaseReader
     {
         var rows = input.Rows.Select(r => r.ProfileId).ToHashSet(StringComparer.Ordinal);
         foreach (var name in requestFileNames.Select(Path.GetFileName).OfType<string>().Order(StringComparer.Ordinal))
-            if (Core.Retrieval.ProfileFileNames.Parse(name) is { } file && !rows.Contains(file.ProfileId))
+            if (Core.PartiesAndLists.Retrieval.ProfileFileNames.Parse(name) is { } file && !rows.Contains(file.ProfileId))
                 throw new CaseInputException(name, null, NotInCaseTable,
                     $"{name} is for Profile {file.ProfileId}, which is no row of the candidate table; with searchList a Profile found only by the search is read from the list database.");
     }

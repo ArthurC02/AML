@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
-using Aml.Core.Pages;
+using Aml.Core.Search;
 using Aml.Infra.Search;
 
 namespace Aml.Tests.Unit.Pages;

@@ -1,4 +1,4 @@
-using Aml.Core.Pages;
+using Aml.Core.PublicTextReading.Pages;
 using Aml.Services.Ports;
 
 namespace Aml.Services;

@@ -1,12 +1,12 @@
 using System.Buffers.Text;
 using System.Text;
-using Aml.Core.Assessment;
 using Aml.Core.Cases;
-using Aml.Core.CaseState;
-using Aml.Core.Explanation;
-using Aml.Core.Identity;
-using Aml.Core.Screening;
-using Aml.Core.Shared;
+using Aml.Core.Cases.Assessment;
+using Aml.Core.Cases.Conditions;
+using Aml.Core.Cases.Explanation;
+using Aml.Core.Cases.State;
+using Aml.Core.IdentityAdjudication;
+using Aml.Core.SharedKernel;
 using Aml.Infra.Txt;
 using Aml.Services;
 

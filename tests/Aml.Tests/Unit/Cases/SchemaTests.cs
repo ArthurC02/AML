@@ -2,7 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aml.Api;
 using Aml.Core.Cases;
-using Aml.Core.Explanation;
+using Aml.Core.Cases.Explanation;
 using Aml.Infra.Txt;
 
 namespace Aml.Tests.Unit.Cases;

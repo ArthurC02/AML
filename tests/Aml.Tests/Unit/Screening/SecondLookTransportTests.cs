@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using Aml.Core.Screening.Stage;
+using Aml.Core.PublicTextReading.Stages;
 using Aml.Infra.Models;
 
 namespace Aml.Tests.Unit.Screening;

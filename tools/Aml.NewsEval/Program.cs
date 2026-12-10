@@ -4,9 +4,9 @@
 // test.jsonl and evids-dev.jsonl, and every relative path argument (dump=, stageout=, rowdump=, …) and net-ids.json
 // are written there. Pass absolute paths for the models dir and caches.
 using System.Text.Json;
-using Aml.Core.PublicText;
-using Aml.Core.Subjects;
-using Aml.Core.Shared;
+using Aml.Core.PartiesAndLists;
+using Aml.Core.PublicTextReading;
+using Aml.Core.SharedKernel;
 using Aml.Infra.Models;
 using Aml.StageEval;
 
@@ -81,27 +81,27 @@ if (args.Contains("stated"))
     // then someone else with the same name (birth year + 7, the other gender). Counts only, never text.
     var c = new SortedDictionary<string, int>();
     void Count(string k) => c[k] = c.GetValueOrDefault(k) + 1;
-    static Aml.Core.Subjects.ScreenedSubject Subj(IReadOnlyList<string> names, Aml.Core.Shared.Gender? g, Aml.Core.Shared.PartialDate? dob) =>
-        new(Aml.Core.Subjects.SubjectRole.Customer, null, names, g, dob, ["TW"], null, null, null, null, [], []);
+    static Aml.Core.PartiesAndLists.ScreenedSubject Subj(IReadOnlyList<string> names, Aml.Core.SharedKernel.Gender? g, Aml.Core.SharedKernel.PartialDate? dob) =>
+        new(Aml.Core.PartiesAndLists.SubjectRole.Customer, null, names, g, dob, ["TW"], null, null, null, null, [], []);
     foreach (var d in docs)
         foreach (var p in d.People.Where(p => p.Role.StartsWith("PER-") && p.Party == "Suspect"))
         {
             var profile = new SourceProfile("DJ:1", null, p.Forms.ToList(), [], ["TW"], [], [], [], [], [], null, [], []);
             var news = new NewsItem("1", null, "", null, null, d.Text);
-            string Show(Aml.Core.Shared.Evidence? e) => e is null ? "no reading" : $"{e.Direction} {e.Detail ?? e.Status.ToString()} {e.Strength}";
-            var births = (p.Descriptors ?? []).Where(x => x.Kind == "BIRTH_DATE").Select(x => Aml.Core.Identity.NewsStatedCheck.Parse(x.Text)).OfType<Aml.Core.Shared.PartialDate>().OrderByDescending(x => x.Precision).ToList();
+            string Show(Aml.Core.SharedKernel.Evidence? e) => e is null ? "no reading" : $"{e.Direction} {e.Detail ?? e.Status.ToString()} {e.Strength}";
+            var births = (p.Descriptors ?? []).Where(x => x.Kind == "BIRTH_DATE").Select(x => Aml.Core.IdentityAdjudication.NewsStatedCheck.Parse(x.Text)).OfType<Aml.Core.SharedKernel.PartialDate>().OrderByDescending(x => x.Precision).ToList();
             if ((p.Descriptors ?? []).Any(x => x.Kind == "BIRTH_DATE") && births.Count == 0) Count("birth: gold text not parsed");
             if (births.Count > 0)
             {
                 var b = births[0];
-                Count("birth, same person:  " + Show(Aml.Core.Identity.NewsStatedCheck.CheckBirthDate(Subj(profile.Names, null, b), profile, news, null)));
-                Count("birth, other person: " + Show(Aml.Core.Identity.NewsStatedCheck.CheckBirthDate(Subj(profile.Names, null, b with { Year = b.Year + 7 }), profile, news, null)));
+                Count("birth, same person:  " + Show(Aml.Core.IdentityAdjudication.NewsStatedCheck.CheckBirthDate(Subj(profile.Names, null, b), profile, news, null)));
+                Count("birth, other person: " + Show(Aml.Core.IdentityAdjudication.NewsStatedCheck.CheckBirthDate(Subj(profile.Names, null, b with { Year = b.Year + 7 }), profile, news, null)));
             }
-            var gs = (p.Descriptors ?? []).Where(x => x.Kind == "GENDER").Select(x => x.Text.Contains('男') ? Aml.Core.Shared.Gender.Male : x.Text.Contains('女') ? Aml.Core.Shared.Gender.Female : (Aml.Core.Shared.Gender?)null).OfType<Aml.Core.Shared.Gender>().Distinct().ToList();
+            var gs = (p.Descriptors ?? []).Where(x => x.Kind == "GENDER").Select(x => x.Text.Contains('男') ? Aml.Core.SharedKernel.Gender.Male : x.Text.Contains('女') ? Aml.Core.SharedKernel.Gender.Female : (Aml.Core.SharedKernel.Gender?)null).OfType<Aml.Core.SharedKernel.Gender>().Distinct().ToList();
             if (gs.Count == 1)
             {
-                Count("gender, same person:  " + Show(Aml.Core.Identity.NewsStatedCheck.CheckGender(Subj(profile.Names, gs[0], null), profile, news)));
-                Count("gender, other person: " + Show(Aml.Core.Identity.NewsStatedCheck.CheckGender(Subj(profile.Names, gs[0] == Aml.Core.Shared.Gender.Male ? Aml.Core.Shared.Gender.Female : Aml.Core.Shared.Gender.Male, null), profile, news)));
+                Count("gender, same person:  " + Show(Aml.Core.IdentityAdjudication.NewsStatedCheck.CheckGender(Subj(profile.Names, gs[0], null), profile, news)));
+                Count("gender, other person: " + Show(Aml.Core.IdentityAdjudication.NewsStatedCheck.CheckGender(Subj(profile.Names, gs[0] == Aml.Core.SharedKernel.Gender.Male ? Aml.Core.SharedKernel.Gender.Female : Aml.Core.SharedKernel.Gender.Male, null), profile, news)));
             }
         }
     foreach (var (k, v) in c) Console.WriteLine($"  {k}: {v}");
@@ -121,7 +121,7 @@ if (args.Contains("stage"))
     }
     var c = new SortedDictionary<(string, string), int>(); var outFile = args.FirstOrDefault(a => a.StartsWith("stageout="))?[9..];
     // Which rule gave the stage, and what every ruling reader says (reflection: RulingReading is internal). Counts only.
-    var trace = typeof(Aml.Core.Screening.SourceConditions).Assembly.GetType("Aml.Core.Screening.Stage.RulingReading", true)!
+    var trace = typeof(Aml.Core.Cases.Conditions.SourceConditions).Assembly.GetType("Aml.Core.PublicTextReading.Stages.RulingReading", true)!
         .GetMethod("Trace", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public)!;
     var basisCounts = new Dictionary<string, (int N, int Correct)>();
     var readerCounts = new Dictionary<string, (int N, int Agrees)>(); var readerOrder = new List<string>();
@@ -133,11 +133,11 @@ if (args.Contains("stage"))
             var mine = d.Events.Where(e => p.Mentions.Contains(e.Mention)).ToList();
             var gold = ReferenceStage.Of(mine.Where(e => !e.Labels.Contains("prior")).SelectMany(e => e.Labels));
             var profile = new SourceProfile("DJ:1", null, p.Forms.ToList(), [], ["TW"], [], [new SourceCategory("Adverse Media", null)], [], [], [], null, [], []);
-            var condition = Aml.Core.Screening.SourceConditions.Determine(profile, false, d.Text, DateOnly.FromDateTime(DateTime.UtcNow)).Single();
+            var condition = Aml.Core.Cases.Conditions.SourceConditions.Determine(profile, false, d.Text, DateOnly.FromDateTime(DateTime.UtcNow)).Single();
             var rule = condition.LegalStage.ToString(); var basis = condition.LegalStageBasis ?? "(none)";
             c[(gold, rule)] = c.GetValueOrDefault((gold, rule)) + 1;
             var bc = basisCounts.GetValueOrDefault(basis); basisCounts[basis] = (bc.N + 1, bc.Correct + (gold == rule ? 1 : 0));
-            var said = ((IEnumerable<(string Code, Aml.Core.Screening.Stage.LegalStage? Stage)>)trace.Invoke(null, [d.Text, (IReadOnlyList<string>)profile.Names])!).ToList();
+            var said = ((IEnumerable<(string Code, Aml.Core.PublicTextReading.Stages.LegalStage? Stage)>)trace.Invoke(null, [d.Text, (IReadOnlyList<string>)profile.Names])!).ToList();
             foreach (var (code, _) in said) if (!readerOrder.Contains(code)) readerOrder.Add(code);
             var speaking = said.Where(x => x.Stage is not null).ToList();
             foreach (var (code, stage) in speaking) { var rc = readerCounts.GetValueOrDefault(code); readerCounts[code] = (rc.N + 1, rc.Agrees + (stage.ToString() == gold ? 1 : 0)); }
@@ -199,7 +199,7 @@ if (args.Contains("frag"))
     void Count(string k) => c[k] = c.GetValueOrDefault(k) + 1;
     foreach (var d in docs)
     {
-        var spans = cache[d.Name].Spans.Select(s => new Aml.Core.PublicText.TaggedSpan(s[0], s[1], cache[d.Name].Roles[s[2]])).ToList();
+        var spans = cache[d.Name].Spans.Select(s => new Aml.Core.PublicTextReading.TaggedSpan(s[0], s[1], cache[d.Name].Roles[s[2]])).ToList();
         var ents = ((System.Collections.IEnumerable)entitiesOf.Invoke(null, [d.Text, spans])!).Cast<object>()
             .Select(e => (Name: (string)e.GetType().GetProperty("Name")!.GetValue(e)!, Forms: (IReadOnlyList<string>)e.GetType().GetProperty("Forms")!.GetValue(e)!, Role: (string)e.GetType().GetProperty("Role")!.GetValue(e)!)).ToList();
         var matched = ents.Select(e => e.Forms.Select(f => d.FormOwners.GetValueOrDefault(f)).FirstOrDefault(x => x is not null)).ToList();
@@ -652,7 +652,7 @@ static class Json
 
 static class SurnameProbe
 {
-    static readonly string S = (string)typeof(Aml.Core.Screening.SourceConditions).Assembly.GetType("Aml.Core.Screening.Stage.StageGlossary")!.GetField("CommonSurnames", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
+    static readonly string S = (string)typeof(Aml.Core.Cases.Conditions.SourceConditions).Assembly.GetType("Aml.Core.PublicTextReading.Stages.StageGlossary")!.GetField("CommonSurnames", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
     public static bool Common(char c) => S.Contains(c);
 }
 

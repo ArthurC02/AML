@@ -1,6 +1,6 @@
 # Scoring Rule
 
-> Cross-cutting: Candidate and Identity Adjudication, Source Screening ([decisions: identity and identification](../decisions.md#identity-and-identification)). What the score is and that it decides nothing (user, 2026-12-07): [case and explanation: the evidence score](../domain/case-and-explanation.md#the-evidence-score). Its points are **proposed, not approved** (`Core/Scoring/ScoringRule.cs`, `ScoringPolicy.Proposed`, approval `PROPOSED`). Each hit's explanation carries it ([explanation](#explanation)); the lineage names its policy version. The [direct-evidence condition B′](#candidate-match-condition-b) is approved and decides; it is a rule, not part of the score.
+> Cross-cutting: Candidate and Identity Adjudication, Source Screening ([decisions: identity and identification](../decisions.md#identity-and-identification)). What the score is and that it decides nothing (user, 2026-12-07): [case and explanation: the evidence score](../domain/case-and-explanation.md#the-evidence-score). Its points are **proposed, not approved** (`Core/Cases/Scoring/ScoringRule.cs`, `ScoringPolicy.Proposed`, approval `PROPOSED`). Each hit's explanation carries it ([explanation](#explanation)); the lineage names its policy version. The [direct-evidence condition B′](#candidate-match-condition-b) is approved and decides; it is a rule, not part of the score.
 
 The scoring rule lays out every piece of evidence of a pair, for and against, each with its points, so a reader sees all of it in one place beside the rules' decision. It is its own spec because it describes both questions of a pair (identity and source condition) and because its proposal table is the one place the user edits.
 
@@ -47,7 +47,7 @@ One combined number was rejected: a reader could not tell which question a point
 | entity records | rows from `ENTITY_IDENTIFIER` (an equal number +40, as a document); note `SCORE_CAPPED_ENTITY_RECORD` until an entity Golden Case, also beside a MATCH: the note marks the record type, whose points no Golden Case checks; an equal valid registration or IMO number concludes by its own rule ([direct entity identifier match](identity-adjudication.md#direct-entity-identifier-match)), not by the points |
 | `SourceConditions` (flags, category mapping) | condition rows: the basis gives the points |
 | three-reader stage vote | a rule over three readings, upstream of the score; its stage is the condition row of a received page's person ([three readers](watchlist-and-adverse-information.md#three-readers)) |
-| [`FellegiSunter`](../../src/Aml.Core/Identity/FellegiSunter.cs) | not part of the score: the match weight, a separate stage 3 rule that may decide under guards ([calibration weight](identity-adjudication.md#calibration-weight)); its codes are the decision's, not the score's |
+| [`FellegiSunter`](../../src/Aml.Core/IdentityAdjudication/FellegiSunter.cs) | not part of the score: the match weight, a separate stage 3 rule that may decide under guards ([calibration weight](identity-adjudication.md#calibration-weight)); its codes are the decision's, not the score's |
 | retrieval score (BM25, n-gram, RRF) | not scored: ranks candidates only |
 
 ## Identity score
@@ -75,7 +75,7 @@ On the generated sets (2026-12-06, the product's code; [plan](../plan/poc-delive
 
 ## Candidate MATCH condition B′
 
-**B′ is approved and in force.** It is the direct-evidence condition (`Core/Identity/DirectDocumentMatch`), not a score; the rule has its home in [identity rules: direct document match](../domain/identity-rules.md#direct-document-match) and [strong counter-evidence](../domain/identity-rules.md#strong-counter-evidence), and how it is built in [direct document match](identity-adjudication.md#direct-document-match). The number is compared by `DocumentNumbers.ComparableKey` (at least 4 characters; masking marks and a run of three or more X or O give no key). The measured counts below hold with the checks as they were; the two notes findings (`UNPARSEABLE:ProfileNotes`, `FIELD_TRUNCATED:ProfileNotes`) were added after them (2026-12-08), and the counts were not measured again.
+**B′ is approved and in force.** It is the direct-evidence condition (`Core/IdentityAdjudication/DirectDocumentMatch`), not a score; the rule has its home in [identity rules: direct document match](../domain/identity-rules.md#direct-document-match) and [strong counter-evidence](../domain/identity-rules.md#strong-counter-evidence), and how it is built in [direct document match](identity-adjudication.md#direct-document-match). The number is compared by `DocumentNumbers.ComparableKey` (at least 4 characters; masking marks and a run of three or more X or O give no key). The measured counts below hold with the checks as they were; the two notes findings (`UNPARSEABLE:ProfileNotes`, `FIELD_TRUNCATED:ProfileNotes`) were added after them (2026-12-08), and the counts were not measured again.
 
 For comparison only: B, the number agreeing whatever the type and country, with the same name prerequisite and nothing against it, and B′∅, B′ also accepting a document with no issuing country on either side.
 

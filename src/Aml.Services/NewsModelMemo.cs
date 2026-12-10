@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
-using Aml.Core.PublicText;
-using Aml.Core.Screening.Stage;
+using Aml.Core.PublicTextReading;
+using Aml.Core.PublicTextReading.Stages;
 
 namespace Aml.Services;
 

@@ -64,17 +64,17 @@ public class PinnedPagesTests
 
     private static readonly string Id1 = new('1', 64), Id2 = new('2', 64), Id3 = new('3', 64), Id4 = new('4', 64);
 
-    private static Aml.Core.Pages.PageRecord Read(string id) =>
-        new(id, "https://news.example.test/" + id[..1], Aml.Core.Pages.PageStatus.Read, DateTimeOffset.UnixEpoch, null, null, Text: "x", Persons: []);
+    private static Aml.Core.PublicTextReading.Pages.PageRecord Read(string id) =>
+        new(id, "https://news.example.test/" + id[..1], Aml.Core.PublicTextReading.Pages.PageStatus.Read, DateTimeOffset.UnixEpoch, null, null, Text: "x", Persons: []);
 
     /// <summary>A page host that yields the pages given, whatever was asked, then ends, or throws <paramref name="failure"/>.</summary>
-    private sealed class Yielding(Exception? failure, params Aml.Core.Pages.SettledPage[] pages) : Aml.Core.Pages.IReceivedPages
+    private sealed class Yielding(Exception? failure, params Aml.Core.PublicTextReading.Pages.SettledPage[] pages) : Aml.Core.PublicTextReading.Pages.IReceivedPages
     {
         public TimeSpan? Wait { get; private set; }
-        public Task<IReadOnlyList<Aml.Core.Pages.PageReceipt>> SubmitAsync(IReadOnlyList<string> canonicalUrls, bool transient, CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyList<Aml.Core.PublicTextReading.Pages.PageReceipt>> SubmitAsync(IReadOnlyList<string> canonicalUrls, bool transient, CancellationToken ct) => throw new NotSupportedException();
         public Task ReleaseAsync(IReadOnlyList<string> pageIds, CancellationToken ct) => throw new NotSupportedException();
-        public Task<Aml.Core.Pages.PageRecord?> GetAsync(string pageId, CancellationToken ct) => throw new NotSupportedException();
-        public async IAsyncEnumerable<Aml.Core.Pages.SettledPage> GetAllAsync(IReadOnlyList<string> pageIds, TimeSpan wait,
+        public Task<Aml.Core.PublicTextReading.Pages.PageRecord?> GetAsync(string pageId, CancellationToken ct) => throw new NotSupportedException();
+        public async IAsyncEnumerable<Aml.Core.PublicTextReading.Pages.SettledPage> GetAllAsync(IReadOnlyList<string> pageIds, TimeSpan wait,
             [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
         {
             Wait = wait;
@@ -92,7 +92,7 @@ public class PinnedPagesTests
     [Fact]
     public async Task Pages_are_pinned_by_what_the_read_yielded_and_an_id_never_yielded_is_not_ready()
     {
-        var refused = Read(Id4) with { Status = Aml.Core.Pages.PageStatus.Refused, Problem = "ROBOTS_DISALLOWED" };
+        var refused = Read(Id4) with { Status = Aml.Core.PublicTextReading.Pages.PageStatus.Refused, Problem = "ROBOTS_DISALLOWED" };
         var host = new Yielding(null, new(Id3, null), new(Id1, Read(Id1)), new(Id4, refused));
 
         var pinned = await host.PinAsync([Id1, Id2, Id3, Id4, Id1], TestContext.Current.CancellationToken);
@@ -108,9 +108,9 @@ public class PinnedPagesTests
     [Fact]
     public async Task A_read_that_fails_part_way_pins_nothing()
     {
-        var host = new Yielding(new Aml.Core.Shared.PlatformUnavailableException("The platform's answer ended before its last line."), new Aml.Core.Pages.SettledPage(Id1, Read(Id1)));
+        var host = new Yielding(new Aml.Core.SharedKernel.PlatformUnavailableException("The platform's answer ended before its last line."), new Aml.Core.PublicTextReading.Pages.SettledPage(Id1, Read(Id1)));
 
-        var e = await Assert.ThrowsAsync<Aml.Core.Shared.PlatformUnavailableException>(() => host.PinAsync([Id1, Id2], TestContext.Current.CancellationToken));
+        var e = await Assert.ThrowsAsync<Aml.Core.SharedKernel.PlatformUnavailableException>(() => host.PinAsync([Id1, Id2], TestContext.Current.CancellationToken));
 
         Assert.Equal("The platform's answer ended before its last line.", e.Message);
     }

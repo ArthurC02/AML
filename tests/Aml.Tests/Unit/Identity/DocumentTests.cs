@@ -1,5 +1,5 @@
-using Aml.Core.Normalization;
-using Aml.Core.Subjects;
+using Aml.Core.PartiesAndLists;
+using Aml.Core.SharedKernel.Normalization;
 
 namespace Aml.Tests.Unit.Identity;
 

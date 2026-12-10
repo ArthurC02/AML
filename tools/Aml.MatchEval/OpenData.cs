@@ -1,15 +1,15 @@
 using System.Globalization;
 using System.IO.Compression;
-using System.Text;
-using Microsoft.VisualBasic.FileIO;
 using System.Net;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Xml;
 using System.Xml.Linq;
-using Aml.Core.Normalization;
-using Aml.Core.Shared;
-using Aml.Core.Subjects;
+using Aml.Core.PartiesAndLists;
+using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Normalization;
+using Microsoft.VisualBasic.FileIO;
 
 namespace Aml.MatchEval;
 
@@ -214,7 +214,7 @@ internal static partial class OpenData
             }
             var profile = Profile(people.Count, [name], birth.HasValue ? [birth.Value] : [], [], gender, []);
             // The file has a full name only. A Han prefix supports a constructed prefix-sharing probe.
-            string prefix = Aml.Core.NameStatistics.NameFrequencyProfiles.Taiwan.Qualifies(name)
+            string prefix = Aml.Core.PartiesAndLists.NameStatistics.NameFrequencyProfiles.Taiwan.Qualifies(name)
                 ? name.EnumerateRunes().First().ToString() : "";
             people.Add(new(profile, prefix));
         }

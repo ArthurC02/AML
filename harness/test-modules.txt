@@ -3,26 +3,24 @@
 # The longest matching prefix wins. A path no prefix matches runs every module. A test under
 # tests/Aml.Tests/<Layer>/<Module>/ runs its own module without a line here.
 
-src/Aml.Core/Assessment/                    Cases
-src/Aml.Core/CaseState/                     Cases
-src/Aml.Core/Cases/                         Cases
-src/Aml.Core/Cases/ListSearchFile.cs        Cases,Retrieval
-src/Aml.Core/Cases/PageCandidates.cs        Pages
-src/Aml.Core/Cases/PageUrls.cs              Pages
-src/Aml.Core/Cases/RequestedPages.cs        Pages
-src/Aml.Core/Codes/                         shared
-src/Aml.Core/Explanation/                   Cases
-src/Aml.Core/Identity/                      Identity
-src/Aml.Core/NameStatistics/                Retrieval
-src/Aml.Core/Normalization/                 shared
-src/Aml.Core/Pages/                         Pages
-src/Aml.Core/PublicText/                    PublicText
-src/Aml.Core/Retrieval/                     Retrieval
-src/Aml.Core/Retrieval/ListSearch.cs        Retrieval,Cases
-src/Aml.Core/Scoring/                       Identity
-src/Aml.Core/Screening/                     Screening
-src/Aml.Core/Shared/                        shared
-src/Aml.Core/Subjects/                      shared
+src/Aml.Core/SharedKernel/                              shared
+src/Aml.Core/PartiesAndLists/                           shared
+src/Aml.Core/PartiesAndLists/NameStatistics/            Retrieval
+src/Aml.Core/PartiesAndLists/Retrieval/                 Retrieval
+src/Aml.Core/PartiesAndLists/Retrieval/ListSearch.cs    Retrieval,Cases
+src/Aml.Core/PublicTextReading/                         PublicText
+src/Aml.Core/PublicTextReading/Stages/                  Screening
+src/Aml.Core/PublicTextReading/Pages/                   Pages
+src/Aml.Core/Search/                                    Pages
+src/Aml.Core/IdentityAdjudication/                      Identity
+src/Aml.Core/Cases/                                     Cases
+src/Aml.Core/Cases/Conditions/                          Screening
+src/Aml.Core/Cases/Scoring/                             Identity
+src/Aml.Core/Cases/Codes/                               shared
+src/Aml.Core/Cases/ListSearchFile.cs                    Cases,Retrieval
+src/Aml.Core/Cases/PageCandidates.cs                    Pages
+src/Aml.Core/Cases/PageUrls.cs                          Pages
+src/Aml.Core/Cases/RequestedPages.cs                    Pages
 
 src/Aml.Infra/Excel/                        Cases
 src/Aml.Infra/Html/                         Extraction

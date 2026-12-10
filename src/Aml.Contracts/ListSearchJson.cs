@@ -1,5 +1,5 @@
 using System.Text.Json;
-using Aml.Core.Retrieval;
+using Aml.Core.PartiesAndLists.Retrieval;
 
 namespace Aml.Contracts;
 

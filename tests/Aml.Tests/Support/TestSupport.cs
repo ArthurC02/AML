@@ -190,7 +190,7 @@ public sealed class PlatformStub(Func<HttpRequestMessage, CancellationToken, Tas
     public static HttpClient Client(PlatformStub stub) => new(stub) { BaseAddress = new Uri("http://platform.test/") };
 
     /// <summary>The bank's code catalog, as the bank host gives it to its clients.</summary>
-    public static bool KnownCode(string code, string kind) => Aml.Core.Codes.CodeCatalog.All.TryGetValue(code, out var entry) && entry.Kind == kind;
+    public static bool KnownCode(string code, string kind) => Aml.Core.Cases.Codes.CodeCatalog.All.TryGetValue(code, out var entry) && entry.Kind == kind;
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
@@ -202,36 +202,36 @@ public sealed class PlatformStub(Func<HttpRequestMessage, CancellationToken, Tas
 public static class ReceivedPagesTestExtensions
 {
     /// <summary>Test helper: one URL through the many-URL submit, its receipt.</summary>
-    public static async Task<Aml.Core.Pages.PageReceipt> SubmitOneAsync(this Aml.Core.Pages.IReceivedPages pages, string canonicalUrl, bool transient, CancellationToken ct) =>
+    public static async Task<Aml.Core.PublicTextReading.Pages.PageReceipt> SubmitOneAsync(this Aml.Core.PublicTextReading.Pages.IReceivedPages pages, string canonicalUrl, bool transient, CancellationToken ct) =>
         Assert.Single(await pages.SubmitAsync([canonicalUrl], transient, ct));
 
     /// <summary>Test helper: one URL submitted, then its page as stored, read by the id its receipt names.</summary>
-    public static async Task<Aml.Core.Pages.PageRecord> SubmittedPageAsync(this Aml.Core.Pages.IReceivedPages pages, string canonicalUrl, bool transient, CancellationToken ct) =>
+    public static async Task<Aml.Core.PublicTextReading.Pages.PageRecord> SubmittedPageAsync(this Aml.Core.PublicTextReading.Pages.IReceivedPages pages, string canonicalUrl, bool transient, CancellationToken ct) =>
         (await pages.GetAsync((await pages.SubmitOneAsync(canonicalUrl, transient, ct)).PageId, ct))!;
 }
 
 /// <summary>Test helper: the in-process page side over one store, its receiver and its fetcher composed as a host composes them.</summary>
-public sealed class LocalPages(Aml.Services.Ports.IPageStore store, Func<Uri, CancellationToken, Task<Aml.Core.Pages.PageFetch>> fetch, TimeProvider clock,
-    Aml.Core.PublicText.INewsModel? newsModel = null, IEnumerable<Aml.Core.Screening.Stage.IStageReader>? stageReaders = null,
+public sealed class LocalPages(Aml.Services.Ports.IPageStore store, Func<Uri, CancellationToken, Task<Aml.Core.PublicTextReading.Pages.PageFetch>> fetch, TimeProvider clock,
+    Aml.Core.PublicTextReading.INewsModel? newsModel = null, IEnumerable<Aml.Core.PublicTextReading.Stages.IStageReader>? stageReaders = null,
     Aml.Services.StageReaderObserver? observeStageReader = null, Aml.Services.StageCallObserver? observeStageCall = null,
-    Aml.Core.Pages.IPageJudge? pageJudge = null, Aml.Services.PageJudgmentObserver? observeJudgment = null) : Aml.Core.Pages.IReceivedPages
+    Aml.Core.PublicTextReading.Pages.IPageJudge? pageJudge = null, Aml.Services.PageJudgmentObserver? observeJudgment = null) : Aml.Core.PublicTextReading.Pages.IReceivedPages
 {
     public Aml.Services.PageReceiver Receiver { get; } = new(store, clock);
 
     public Aml.Services.PageFetcher Fetcher { get; } = new(store, fetch,
         new Aml.Services.PageReader(clock, newsModel, stageReaders, observeStageReader, observeStageCall, pageJudge, observeJudgment), clock);
 
-    public Task<IReadOnlyList<Aml.Core.Pages.PageReceipt>> SubmitAsync(IReadOnlyList<string> canonicalUrls, bool transient, CancellationToken ct) =>
+    public Task<IReadOnlyList<Aml.Core.PublicTextReading.Pages.PageReceipt>> SubmitAsync(IReadOnlyList<string> canonicalUrls, bool transient, CancellationToken ct) =>
         Receiver.SubmitAsync(canonicalUrls, transient, ct);
 
     public Task ReleaseAsync(IReadOnlyList<string> pageIds, CancellationToken ct) => Receiver.ReleaseAsync(pageIds, ct);
 
-    public Task<Aml.Core.Pages.PageRecord?> GetAsync(string pageId, CancellationToken ct) => Receiver.GetAsync(pageId, ct);
+    public Task<Aml.Core.PublicTextReading.Pages.PageRecord?> GetAsync(string pageId, CancellationToken ct) => Receiver.GetAsync(pageId, ct);
 
     /// <summary>The store's record of a stored page: the page with the fetch job and batch it is queued under.</summary>
     public async Task<Aml.Services.Ports.PageUnderJob> StoredAsync(string pageId, CancellationToken ct) => (await store.GetAsync(pageId, ct))!;
 
-    public IAsyncEnumerable<Aml.Core.Pages.SettledPage> GetAllAsync(IReadOnlyList<string> pageIds, TimeSpan wait, CancellationToken ct) =>
+    public IAsyncEnumerable<Aml.Core.PublicTextReading.Pages.SettledPage> GetAllAsync(IReadOnlyList<string> pageIds, TimeSpan wait, CancellationToken ct) =>
         Receiver.GetAllAsync(pageIds, wait, ct);
 
     public Task FetchAsync(Aml.Services.PageJob job, string jobId, bool lastAttempt, Func<Task> beforeWrite, CancellationToken ct, DateTimeOffset? deadline = null) =>

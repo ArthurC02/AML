@@ -1,8 +1,8 @@
 using System.Globalization;
 using System.Text.Json;
-using Aml.Core.Normalization;
-using Aml.Core.PublicText;
-using Aml.Core.Screening.Stage;
+using Aml.Core.PublicTextReading;
+using Aml.Core.PublicTextReading.Stages;
+using Aml.Core.SharedKernel.Normalization;
 
 namespace Aml.Infra.Platform;
 

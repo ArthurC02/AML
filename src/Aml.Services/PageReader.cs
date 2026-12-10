@@ -1,7 +1,7 @@
-using Aml.Core.Pages;
-using Aml.Core.PublicText;
-using Aml.Core.Screening.Stage;
-using Aml.Core.Shared;
+using Aml.Core.PublicTextReading;
+using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Stages;
+using Aml.Core.SharedKernel;
 
 namespace Aml.Services;
 

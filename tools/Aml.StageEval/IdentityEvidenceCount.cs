@@ -1,6 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
-using Aml.Core.Shared;
+using Aml.Core.SharedKernel;
 
 namespace Aml.StageEval;
 

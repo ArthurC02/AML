@@ -1,7 +1,7 @@
 using System.Globalization;
-using Aml.Core.Identity;
-using Aml.Core.Screening;
-using Aml.Core.Subjects;
+using Aml.Core.Cases.Conditions;
+using Aml.Core.IdentityAdjudication;
+using Aml.Core.PartiesAndLists;
 
 namespace Aml.MatchEval;
 

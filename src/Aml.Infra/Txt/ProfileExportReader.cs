@@ -1,9 +1,9 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
-using Aml.Core.Normalization;
-using Aml.Core.Retrieval;
-using Aml.Core.Shared;
-using Aml.Core.Subjects;
+using Aml.Core.PartiesAndLists;
+using Aml.Core.PartiesAndLists.Retrieval;
+using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Normalization;
 using Aml.Infra.Html;
 
 namespace Aml.Infra.Txt;

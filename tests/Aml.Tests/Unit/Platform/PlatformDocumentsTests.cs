@@ -4,11 +4,11 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Aml.Contracts;
 using Aml.Core.Cases;
-using Aml.Core.Pages;
-using Aml.Core.PublicText;
-using Aml.Core.Screening;
-using Aml.Core.Screening.Stage;
-using Aml.Core.Shared;
+using Aml.Core.Cases.Conditions;
+using Aml.Core.PublicTextReading;
+using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Stages;
+using Aml.Core.SharedKernel;
 using Aml.Infra.Platform;
 using Aml.Services;
 

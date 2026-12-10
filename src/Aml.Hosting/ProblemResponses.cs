@@ -1,4 +1,4 @@
-using Aml.Core.Shared;
+using Aml.Core.SharedKernel;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Routing;

@@ -1,10 +1,10 @@
 using Aml.Core.Cases;
-using Aml.Core.Codes;
-using Aml.Core.Explanation;
-using Aml.Core.Identity;
-using Aml.Core.Scoring;
-using Aml.Core.Shared;
-using Aml.Core.Subjects;
+using Aml.Core.Cases.Codes;
+using Aml.Core.Cases.Explanation;
+using Aml.Core.Cases.Scoring;
+using Aml.Core.IdentityAdjudication;
+using Aml.Core.PartiesAndLists;
+using Aml.Core.SharedKernel;
 using Aml.Infra.Txt;
 
 namespace Aml.Tests.Unit.Identity;
@@ -309,7 +309,7 @@ public class NotesBirthTests
     [InlineData("19{E0020}50", "1950")]                       // a format character outside the BMP is deleted too
     [InlineData("{20000} 葛{E0100}", "{20000} 葛{E0100}")]     // a supplementary ideograph and variation selector (Mn) survive whole
     public void Characters_that_occupy_no_space_are_deleted_from_the_notes(string text, string compact) =>
-        Assert.Equal(Chars(compact), Aml.Core.Shared.TextSpacing.CompactNotes(Chars(text)));
+        Assert.Equal(Chars(compact), Aml.Core.SharedKernel.TextSpacing.CompactNotes(Chars(text)));
 
     // {XXXX} or {XXXXX} stands for the character at that code point.
     private static string Chars(string s) =>

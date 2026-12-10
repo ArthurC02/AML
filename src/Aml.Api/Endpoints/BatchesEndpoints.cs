@@ -1,8 +1,8 @@
 using Aml.Core.Cases;
-using Aml.Core.Pages;
-using Aml.Services.Ports;
-using Aml.Core.Shared;
+using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.SharedKernel;
 using Aml.Services;
+using Aml.Services.Ports;
 using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace Aml.Api.Endpoints;

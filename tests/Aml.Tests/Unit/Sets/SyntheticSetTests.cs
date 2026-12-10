@@ -1,8 +1,8 @@
-using Aml.Core.Assessment;
-using Aml.Core.Identity;
-using Aml.Core.Scoring;
-using Aml.Core.Screening;
-using Aml.Core.Shared;
+using Aml.Core.Cases.Assessment;
+using Aml.Core.Cases.Conditions;
+using Aml.Core.Cases.Scoring;
+using Aml.Core.IdentityAdjudication;
+using Aml.Core.SharedKernel;
 using Aml.Infra.Models;
 using Aml.Tests.Synthetic;
 

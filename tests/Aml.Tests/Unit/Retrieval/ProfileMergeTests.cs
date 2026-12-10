@@ -1,8 +1,8 @@
 using System.Text.Json;
 using Aml.Core.Cases;
-using Aml.Core.Retrieval;
-using Aml.Core.Shared;
-using Aml.Core.Subjects;
+using Aml.Core.PartiesAndLists;
+using Aml.Core.PartiesAndLists.Retrieval;
+using Aml.Core.SharedKernel;
 
 namespace Aml.Tests.Unit.Retrieval;
 

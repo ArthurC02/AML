@@ -1,11 +1,11 @@
 using Aml.Core.Cases;
-using Aml.Core.Identity;
-using Aml.Core.PublicText;
-using Aml.Core.Scoring;
-using Aml.Core.Shared;
-using Aml.Core.Subjects;
+using Aml.Core.Cases.Scoring;
+using Aml.Core.IdentityAdjudication;
+using Aml.Core.PartiesAndLists;
+using Aml.Core.PublicTextReading;
+using Aml.Core.SharedKernel;
 using Aml.Infra.Txt;
-using static Aml.Core.Shared.ComparisonStatus;
+using static Aml.Core.SharedKernel.ComparisonStatus;
 
 namespace Aml.Tests.Unit.Identity;
 
@@ -401,7 +401,7 @@ public class IdentityEvidenceTests
 
         var input = new CaseInput(s, [new CandidateRow("張文華", "1", null, false)], new Dictionary<string, SourceProfile> { ["1"] = p },
             new Dictionary<string, IReadOnlyList<NewsItem>>(), []);
-        var h = Assert.Single(Aml.Core.Explanation.ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 12, 3))).Hits);
+        var h = Assert.Single(Aml.Core.Cases.Explanation.ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 12, 3))).Hits);
         Assert.StartsWith("客戶 1981-03-05、名單 1970-03-05，出生年恰相差 11 年而月日相同，符合紀年換算錯誤（民國紀年誤植）的樣態；未自動判定，請覆核（DOB_CALENDAR_YEAR_PATTERN）。相符：",
             h.Summary.AgreementsAndDifferences, StringComparison.Ordinal);
     }

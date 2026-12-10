@@ -4,12 +4,12 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aml.Core.Cases;
-using Aml.Services.Ports;
-using Aml.Core.PublicText;
-using Aml.Core.Screening.Stage;
+using Aml.Core.PublicTextReading;
+using Aml.Core.PublicTextReading.Stages;
 using Aml.Infra.Platform;
 using Aml.Infra.Txt;
 using Aml.Services;
+using Aml.Services.Ports;
 using Aml.Tests.Synthetic;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -138,7 +138,7 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
         });
 
         Assert.Empty(host.Services.GetServices<IStageReader>());
-        Assert.IsType<PlatformNewsStageReadings>(host.Services.GetRequiredService<Core.PublicText.INewsStageReadings>());
+        Assert.IsType<PlatformNewsStageReadings>(host.Services.GetRequiredService<Core.PublicTextReading.INewsStageReadings>());
     }
 
     [Fact]
@@ -156,7 +156,7 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.ThrowsAny<Exception>(() => oneApplication.CreateClient());
         using var client = split.CreateClient();
         Assert.Null(split.Services.GetService<INewsModel>());
-        Assert.True(split.Services.GetRequiredService<Core.PublicText.INewsStageReadings>().ReadsDigests);
+        Assert.True(split.Services.GetRequiredService<Core.PublicTextReading.INewsStageReadings>().ReadsDigests);
     }
 
     // ---- The digest of attached news is read on the platform (platform-contract.md#operations) ----
@@ -255,7 +255,7 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
     private sealed class FailingNewsModel : INewsModel
     {
         public string Version => "failing";
-        public IReadOnlyList<Core.PublicText.TaggedSpan> Tag(string text) => throw new InvalidOperationException("The tagger failed.");
+        public IReadOnlyList<Core.PublicTextReading.TaggedSpan> Tag(string text) => throw new InvalidOperationException("The tagger failed.");
         public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(string text, IReadOnlyList<(string Mention, string Sentence)> pairs) => throw new InvalidOperationException("The tagger failed.");
     }
 
@@ -281,7 +281,7 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
     {
         using var host = api.WithWebHostBuilder(b => b.UseSetting("Platform:Url", "http://platform.test"));
 
-        Assert.IsType<PlatformNewsStageReadings>(host.Services.GetRequiredService<Core.PublicText.INewsStageReadings>());
+        Assert.IsType<PlatformNewsStageReadings>(host.Services.GetRequiredService<Core.PublicTextReading.INewsStageReadings>());
         // The chain the factory builds for the client, from the outer handler to the primary one.
         var chain = new List<HttpMessageHandler>();
         for (HttpMessageHandler? h = host.Services.GetRequiredService<IHttpMessageHandlerFactory>().CreateHandler(PlatformNewsStageReadings.HttpClientName); h is not null;
@@ -429,7 +429,7 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
         await using var c = await services.GetRequiredService<Infra.Persistence.SqliteDatabase>().OpenAsync(ct);
         const string url = "https://127.0.0.1/stranded";
         await Dapper.SqlMapper.ExecuteAsync(c, "INSERT INTO web_page (page_id, canonical_url, status, requested_at, job_id, batch_id) " +
-            "VALUES (@pageId, @url, 'PENDING', '2026-01-01T00:00:00.0000000Z', 'j-stranded', 'b-stranded')", new { pageId = Core.Pages.PageUrl.PageId(url), url });
+            "VALUES (@pageId, @url, 'PENDING', '2026-01-01T00:00:00.0000000Z', 'j-stranded', 'b-stranded')", new { pageId = Core.PublicTextReading.Pages.PageUrl.PageId(url), url });
 
         await Wait.UntilAsync(() => Dapper.SqlMapper.ExecuteScalarAsync<long>(c, "SELECT COUNT(*) FROM job WHERE job_id = 'j-stranded' AND job_type = 'FETCH_PAGE'"),
             n => n == 1, "the stranded page's job", ct);
@@ -470,7 +470,7 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
         {
             s.AddSingleton<TimeProvider>(clock).AddSingleton(new Infra.Web.PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), web, clock));
             // The page judgment, on whichever host reads the page.
-            s.AddSingleton<Core.Pages.IPageJudge>(new FixedJudge(customer.Subject.Names[0]));
+            s.AddSingleton<Core.PublicTextReading.Pages.IPageJudge>(new FixedJudge(customer.Subject.Names[0]));
             if (newsModel) s.AddSingleton<INewsModel>(NewsModel([customer.Subject.Names[0], "張文華"]));
         }
         await using var platform = new PlatformHost(Web);
@@ -527,7 +527,7 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Contains(viaPlatformAnalysis.Result.Hits, h => h.Profile.ProfileKey == $"WEB:{pageId}-1");
         // The judgment read on the platform reaches the Case's pages[], shown beside the page's persons.
         var judgment = Assert.Single(viaPlatformAnalysis.Result.Pages!).Judgment!;
-        Assert.Equal((Core.Pages.PageCategory.Crime, Core.Pages.PageTier.Key, customer.Subject.Names[0]),
+        Assert.Equal((Core.PublicTextReading.Pages.PageCategory.Crime, Core.PublicTextReading.Pages.PageTier.Key, customer.Subject.Names[0]),
             (judgment.Category!.Value, judgment.Tier!.Value, Assert.Single(judgment.Parties).Name));
     }
 
@@ -543,7 +543,7 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
         const string article = "<html><body><article><p>〔本報記者／臺北報導〕鼎盛資產管理公司涉嫌違法吸金，遭臺北地檢署提起公訴。</p></article></body></html>";
         var web = new WebStub(u => u.AbsolutePath == "/robots.txt" ? (HttpStatusCode.NotFound, "text/plain", []) : (HttpStatusCode.OK, "text/html", Encoding.UTF8.GetBytes(article)));
         void Web(IServiceCollection s) => s.AddSingleton<TimeProvider>(clock).AddSingleton(new Infra.Web.PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), web, clock))
-            .AddSingleton<Core.Pages.IPageJudge>(new FixedJudge("鼎盛資產管理公司", Core.Pages.PagePartyKind.Firm));
+            .AddSingleton<Core.PublicTextReading.Pages.IPageJudge>(new FixedJudge("鼎盛資產管理公司", Core.PublicTextReading.Pages.PagePartyKind.Firm));
         await using var platform = new PlatformHost(Web);
         await using var bank = new ApiHost();
         string splitId, pageId;
@@ -568,23 +568,23 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Equal(JsonSerializer.Serialize(inProcess.Explanation, CaseJson.Options), JsonSerializer.Serialize(viaPlatform.Explanation, CaseJson.Options));
 
         var firm = Assert.Single(Assert.Single(viaPlatform.Result.Pages!).Firms!);
-        Assert.Equal(($"WEB:{pageId}-F1", "鼎盛資產管理公司", Core.Shared.OrganisationNameLevel.Stem, (int?)6, true),
+        Assert.Equal(($"WEB:{pageId}-F1", "鼎盛資產管理公司", Core.SharedKernel.OrganisationNameLevel.Stem, (int?)6, true),
             (firm.ProfileKey, firm.Name, firm.NameStatus, firm.StemLength, firm.Candidate));
         var hit = Assert.Single(viaPlatform.Result.Hits);
-        Assert.Equal(($"WEB:{pageId}-F1", Core.Identity.IdentityDecision.Review, "ENTITY_NAME_AGREEMENT", "PAGE_FIRM_STAGE_NOT_READ",
-                Core.Assessment.ScreeningAssessment.Review, (Core.Assessment.ReviewPriority?)Core.Assessment.ReviewPriority.Normal),
+        Assert.Equal(($"WEB:{pageId}-F1", Core.IdentityAdjudication.IdentityDecision.Review, "ENTITY_NAME_AGREEMENT", "PAGE_FIRM_STAGE_NOT_READ",
+                Core.Cases.Assessment.ScreeningAssessment.Review, (Core.Cases.Assessment.ReviewPriority?)Core.Cases.Assessment.ReviewPriority.Normal),
             (hit.Profile.ProfileKey, hit.Identity.Decision, Assert.Single(hit.Identity.ReasonCodes), Assert.Single(Assert.Single(hit.Conditions).ReasonCodes),
                 hit.PairResult, hit.ReviewPriority));
         var explained = Assert.Single(viaPlatform.Explanation!.Hits);
         Assert.StartsWith($"收到網頁的公司 WEB:{pageId}-F1", explained.Summary.ExternalData, StringComparison.Ordinal);
     }
 
-    private sealed class FixedJudge(string party, Core.Pages.PagePartyKind kind = Core.Pages.PagePartyKind.Person) : Core.Pages.IPageJudge
+    private sealed class FixedJudge(string party, Core.PublicTextReading.Pages.PagePartyKind kind = Core.PublicTextReading.Pages.PagePartyKind.Person) : Core.PublicTextReading.Pages.IPageJudge
     {
         public string Version => "fake:0123456789ab";
 
-        public Task<Core.Pages.PageJudgeAnswer?> JudgeAsync(string text, TimeSpan timeout, CancellationToken ct) =>
-            Task.FromResult<Core.Pages.PageJudgeAnswer?>(new(Core.Pages.PageCategory.Crime, false, [new(party, kind)]));
+        public Task<Core.PublicTextReading.Pages.PageJudgeAnswer?> JudgeAsync(string text, TimeSpan timeout, CancellationToken ct) =>
+            Task.FromResult<Core.PublicTextReading.Pages.PageJudgeAnswer?>(new(Core.PublicTextReading.Pages.PageCategory.Crime, false, [new(party, kind)]));
     }
 
     [Fact]

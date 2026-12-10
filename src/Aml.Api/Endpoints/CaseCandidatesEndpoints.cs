@@ -1,4 +1,4 @@
-using Aml.Core.Retrieval;
+using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Services;
 using Microsoft.AspNetCore.Http.HttpResults;
 

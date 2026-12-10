@@ -1,5 +1,5 @@
 using System.Reflection;
-using Aml.Core.Screening.Stage;
+using Aml.Core.PublicTextReading.Stages;
 
 namespace Aml.Tests.Unit.Screening;
 

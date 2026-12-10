@@ -1,8 +1,8 @@
 using System.Text;
-using Aml.Core.Assessment;
-using Aml.Core.Screening;
-using Aml.Core.Screening.Stage;
-using Aml.Core.Shared;
+using Aml.Core.Cases.Assessment;
+using Aml.Core.Cases.Conditions;
+using Aml.Core.PublicTextReading.Stages;
+using Aml.Core.SharedKernel;
 
 namespace Aml.Tests.Synthetic;
 
@@ -204,7 +204,7 @@ public sealed partial class SyntheticCaseGenerator
         string NationalId, string Passport)
     {
         public (string Hant, string Hans, string Wg, string Py)[] GivenChars =>
-            [.. Given.Select(i => (Gender == Core.Shared.Gender.Male ? MaleGiven : FemaleGiven)[i])];
+            [.. Given.Select(i => (Gender == Core.SharedKernel.Gender.Male ? MaleGiven : FemaleGiven)[i])];
 
         public string Hant => Surnames[Surname].Hant + string.Concat(GivenChars.Select(c => c.Hant));
         public string Hans => Surnames[Surname].Hans + string.Concat(GivenChars.Select(c => c.Hans));

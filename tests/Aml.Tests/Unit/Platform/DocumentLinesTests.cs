@@ -2,7 +2,7 @@ extern alias platform;
 using System.Text;
 using System.Threading.Channels;
 using Aml.Contracts;
-using Aml.Core.Pages;
+using Aml.Core.PublicTextReading.Pages;
 using platform::Aml.Platform;
 
 namespace Aml.Tests.Unit.Platform;

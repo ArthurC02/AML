@@ -1,12 +1,13 @@
 using System.ComponentModel;
-using Aml.Core.Assessment;
-using Aml.Core.Identity;
-using Aml.Core.Pages;
-using Aml.Core.PublicText;
-using Aml.Core.Retrieval;
-using Aml.Core.Screening;
-using Aml.Core.Screening.Stage;
-using Aml.Core.Subjects;
+using Aml.Core.Cases.Assessment;
+using Aml.Core.Cases.Conditions;
+using Aml.Core.IdentityAdjudication;
+using Aml.Core.PartiesAndLists;
+using Aml.Core.PartiesAndLists.Retrieval;
+using Aml.Core.PublicTextReading;
+using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.Stages;
+using Aml.Core.SharedKernel;
 
 namespace Aml.Core.Cases;
 
@@ -43,7 +44,7 @@ public sealed record CaseAnalysis(
     [property: Description("案件收到的網址（pageUrls）：每頁的編號、狀態與用途，依收到的順序；案件未給網址時省略")] IReadOnlyList<RequestedPage>? RequestedPages = null)
 {
     [property: Description("儲存格式版本")]
-    public int SchemaVersion { get; init; } = AnalysisLineage.CurrentSchemaVersion;
+    public int SchemaVersion { get; init; } = StoredFormat.Version;
 }
 
 public static class CaseAnalyzer

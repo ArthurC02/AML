@@ -1,11 +1,11 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using Aml.Core.PublicTextReading;
+using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.SharedKernel;
+using Aml.Infra.Html;
 using AngleSharp.Dom;
 using AngleSharp.Html.Dom;
-using Aml.Core.Pages;
-using Aml.Core.PublicText;
-using Aml.Core.Shared;
-using Aml.Infra.Html;
 
 namespace Aml.Infra.Web;
 

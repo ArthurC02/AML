@@ -13,7 +13,7 @@ public sealed class CaseSearchJob(SearchService searches, ICaseStore cases, Case
     public bool Configured => searches.Configured;
 
     /// <summary>Null for a Case unknown or without an analysis.</summary>
-    public async Task<Core.Pages.SearchRun?> SubmitAsync(string caseId, CancellationToken ct) =>
+    public async Task<Core.Search.SearchRun?> SubmitAsync(string caseId, CancellationToken ct) =>
         await cases.GetAsync(caseId, ct).ConfigureAwait(false) is { CurrentRevision: > 0 } ? await searches.QueueAsync(caseId, ct).ConfigureAwait(false) : null;
 
     public async Task<(string CaseId, int? Revision)> RunAsync(SearchJob job, Func<Task> beforeWrite, bool lastAttempt, CancellationToken ct)
@@ -21,7 +21,7 @@ public sealed class CaseSearchJob(SearchService searches, ICaseStore cases, Case
         using var activity = AmlTelemetry.Source.StartActivity("SearchWeb");
         activity?.SetTag("aml.search_id", job.SearchId);
         var run = await searches.GetAsync(job.SearchId, ct).ConfigureAwait(false);
-        if (run.Status == Core.Pages.SearchRunStatus.Completed) return (run.CaseId, run.Revision);
+        if (run.Status == Core.Search.SearchRunStatus.Completed) return (run.CaseId, run.Revision);
         var (basis, files) = await CasePageReanalysis.ReadCaseAsync(cases, run.CaseId, ct).ConfigureAwait(false);
         run = await searches.SearchOnceAsync(run, () => readCase(files).Subject, beforeWrite, ct).ConfigureAwait(false);
         var settled = await searches.SettleAsync(run, ct).ConfigureAwait(false);

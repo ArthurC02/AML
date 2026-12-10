@@ -1,6 +1,6 @@
 ---
 name: measure-stage
-description: Measure a change to the legal-stage rules (Core/Screening/Stage), the stage vote, the stage classifier or the language model stage reader through SourceConditions.Determine with tools/Aml.StageEval, and judge whether to adopt it. Use before adopting any such change or when asked how a stage change scores.
+description: Measure a change to the legal-stage rules (Core/PublicTextReading/Stages), the stage vote, the stage classifier or the language model stage reader through SourceConditions.Determine with tools/Aml.StageEval, and judge whether to adopt it. Use before adopting any such change or when asked how a stage change scores.
 ---
 
 # Measure a stage change

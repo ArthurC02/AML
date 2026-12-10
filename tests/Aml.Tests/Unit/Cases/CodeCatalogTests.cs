@@ -1,7 +1,7 @@
 using Aml.Core.Cases;
-using Aml.Core.Codes;
-using Aml.Core.Screening;
-using Aml.Core.Screening.Stage;
+using Aml.Core.Cases.Codes;
+using Aml.Core.Cases.Conditions;
+using Aml.Core.PublicTextReading.Stages;
 using Aml.Infra.Txt;
 using Aml.Services;
 
@@ -15,7 +15,7 @@ public class CodeCatalogTests
     {
         string[] codes = [CaseAnalysisJob.InvalidInput, BatchService.InvalidPayload, BatchService.Timeout, BatchService.LeaseExpired,
             BatchService.ReleaseLimit, BatchService.JobNotOnThisHost, StageAnswerMissingException.Code,
-            CasePageReanalysis.InputSuperseded, SearchService.PagesPending, CasePagesService.PagesPending, Core.Pages.WebSearchCodes.ProviderFault,
+            CasePageReanalysis.InputSuperseded, SearchService.PagesPending, CasePagesService.PagesPending, Core.Search.WebSearchCodes.ProviderFault,
             BatchService.ExceptionCode(new InvalidOperationException())];
         Assert.All(codes, c => Assert.Equal("JOB_ERROR", CodeCatalog.Find(c)?.Kind));
     }
@@ -35,11 +35,11 @@ public class CodeCatalogTests
     [Fact]
     public void Every_result_code_is_in_the_catalog_named_by_its_label()
     {
-        foreach (var r in Enum.GetValues<Core.Assessment.ScreeningAssessment>())
+        foreach (var r in Enum.GetValues<Core.Cases.Assessment.ScreeningAssessment>())
         {
-            var entry = CodeCatalog.Find(Core.Shared.EnumCodes.Code(r));
+            var entry = CodeCatalog.Find(Core.SharedKernel.EnumCodes.Code(r));
             Assert.NotNull(entry);
-            Assert.Equal(r == Core.Assessment.ScreeningAssessment.Hit ? ("CONDITION_STATUS", $"條件成立／{Core.Assessment.ResultLabels.Of(r)}") : ("SCREENING_RESULT", Core.Assessment.ResultLabels.Of(r)),
+            Assert.Equal(r == Core.Cases.Assessment.ScreeningAssessment.Hit ? ("CONDITION_STATUS", $"條件成立／{Core.Cases.Assessment.ResultLabels.Of(r)}") : ("SCREENING_RESULT", Core.Cases.Assessment.ResultLabels.Of(r)),
                 (entry.Kind, entry.Name));
         }
     }
@@ -49,22 +49,22 @@ public class CodeCatalogTests
     {
         Enum[] values = [.. Enum.GetValues<ListType>().Cast<Enum>(), .. Enum.GetValues<ConditionStatus>().Cast<Enum>(),
             .. Enum.GetValues<ConditionBasis>().Cast<Enum>(), .. Enum.GetValues<LegalStage>().Cast<Enum>(),
-            .. Enum.GetValues<Aml.Core.PublicText.NewsEventType>().Cast<Enum>(), .. Enum.GetValues<Aml.Core.PublicText.NewsCertainty>().Cast<Enum>(),
-            .. Enum.GetValues<Aml.Core.PublicText.NewsMatch>().Cast<Enum>(), .. Enum.GetValues<Aml.Core.PublicText.NewsSource>().Cast<Enum>(),
-            .. Enum.GetValues<Aml.Core.PublicText.NewsParty>().Cast<Enum>(), .. Enum.GetValues<Aml.Core.Pages.PersonReadBy>().Cast<Enum>()];
+            .. Enum.GetValues<Aml.Core.PublicTextReading.NewsEventType>().Cast<Enum>(), .. Enum.GetValues<Aml.Core.PublicTextReading.NewsCertainty>().Cast<Enum>(),
+            .. Enum.GetValues<Aml.Core.PublicTextReading.NewsMatch>().Cast<Enum>(), .. Enum.GetValues<Aml.Core.PublicTextReading.NewsSource>().Cast<Enum>(),
+            .. Enum.GetValues<Aml.Core.PublicTextReading.NewsParty>().Cast<Enum>(), .. Enum.GetValues<Aml.Core.PublicTextReading.Pages.PersonReadBy>().Cast<Enum>()];
         Assert.All(values, v => Assert.NotNull(CodeCatalog.Find(System.Text.Json.JsonSerializer.Serialize(v, v.GetType(), CaseJson.Options).Trim('"'))));
     }
 
     // The page judgment's values (external-sources.md#page-judgment): each its own entry of its own kind, all of them and no other.
     [Theory]
-    [InlineData(typeof(Aml.Core.Pages.PageJudgmentStatus), "PAGE_JUDGMENT_STATUS")]
-    [InlineData(typeof(Aml.Core.Pages.PageCategory), "PAGE_CATEGORY")]
-    [InlineData(typeof(Aml.Core.Pages.PageTier), "PAGE_TIER")]
-    [InlineData(typeof(Aml.Core.Pages.PagePartyKind), "PAGE_PARTY_KIND")]
-    [InlineData(typeof(Aml.Core.Shared.OrganisationNameLevel), "PAGE_FIRM_NAME_STATUS")]
-    [InlineData(typeof(Aml.Core.Pages.SearchQueryOutcome), "SEARCH_QUERY_OUTCOME")]
-    [InlineData(typeof(Aml.Core.Pages.SearchResultOutcome), "SEARCH_RESULT_OUTCOME")]
-    [InlineData(typeof(Aml.Core.Pages.PageOutcome), "PAGE_OUTCOME")]
+    [InlineData(typeof(Aml.Core.PublicTextReading.Pages.PageJudgmentStatus), "PAGE_JUDGMENT_STATUS")]
+    [InlineData(typeof(Aml.Core.PublicTextReading.Pages.PageCategory), "PAGE_CATEGORY")]
+    [InlineData(typeof(Aml.Core.PublicTextReading.Pages.PageTier), "PAGE_TIER")]
+    [InlineData(typeof(Aml.Core.PublicTextReading.Pages.PagePartyKind), "PAGE_PARTY_KIND")]
+    [InlineData(typeof(Aml.Core.SharedKernel.OrganisationNameLevel), "PAGE_FIRM_NAME_STATUS")]
+    [InlineData(typeof(Aml.Core.Search.SearchQueryOutcome), "SEARCH_QUERY_OUTCOME")]
+    [InlineData(typeof(Aml.Core.Search.SearchResultOutcome), "SEARCH_RESULT_OUTCOME")]
+    [InlineData(typeof(Aml.Core.Search.PageOutcome), "PAGE_OUTCOME")]
     public void Every_page_judgment_value_is_in_the_catalog_as_its_own_kind(Type type, string kind)
     {
         var codes = Enum.GetValues(type).Cast<Enum>().Select(v => System.Text.Json.JsonSerializer.Serialize(v, type, CaseJson.Options).Trim('"')).Order().ToList();
@@ -76,7 +76,7 @@ public class CodeCatalogTests
     [Fact]
     public void Every_score_source_kind_and_the_identity_marker_is_in_the_catalog_as_its_own_kind()
     {
-        Assert.All(Enum.GetValues<Aml.Core.Scoring.SourceKind>(), v => Assert.Equal("SCORE_SOURCE", CodeCatalog.Find(Aml.Core.Shared.EnumCodes.Code(v))?.Kind));
+        Assert.All(Enum.GetValues<Aml.Core.Cases.Scoring.SourceKind>(), v => Assert.Equal("SCORE_SOURCE", CodeCatalog.Find(Aml.Core.SharedKernel.EnumCodes.Code(v))?.Kind));
         Assert.Equal(4, CodeCatalog.All.Values.Count(e => e.Kind == "SCORE_SOURCE"));
         Assert.Equal("SCORE_SUBJECT", CodeCatalog.Find(Aml.Infra.Excel.CaseWorkbook.IdentityRows)?.Kind);
     }

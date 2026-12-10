@@ -1,7 +1,8 @@
 using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
-using Aml.Core.Pages;
+using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.Search;
 using Aml.Infra.Platform;
 using Aml.Services;
 using Microsoft.AspNetCore.Hosting;
@@ -139,7 +140,7 @@ public sealed class PlatformSearchApiTests
 
         var problem = await answer.Content.ReadAsStringAsync(ct);
         // The title is the code's name, from the codes the platform composes (the shared kernel's and the search's).
-        var title = Aml.Core.Shared.ProblemCodes.All.Concat(WebSearchCodes.All).Single(e => "/api/codes/" + e.Code == type).Name;
+        var title = Aml.Core.SharedKernel.ProblemCodes.All.Concat(WebSearchCodes.All).Single(e => "/api/codes/" + e.Code == type).Name;
         Assert.Equal((status, type, title), (answer.StatusCode, (string?)JsonNode.Parse(problem)!["type"], (string?)JsonNode.Parse(problem)!["title"]));
         Assert.DoesNotContain(Name, problem, StringComparison.Ordinal);
     }

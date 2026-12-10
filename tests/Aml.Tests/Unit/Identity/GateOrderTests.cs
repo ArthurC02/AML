@@ -1,6 +1,6 @@
-using Aml.Core.Identity;
-using Aml.Core.Shared;
-using Aml.Core.Subjects;
+using Aml.Core.IdentityAdjudication;
+using Aml.Core.PartiesAndLists;
+using Aml.Core.SharedKernel;
 
 namespace Aml.Tests.Unit.Identity;
 
@@ -69,7 +69,7 @@ public class GateOrderTests
     private static (ScreenedSubject S, SourceProfile P, IReadOnlyList<NewsItem> News) Pair(string[] rules)
     {
         bool On(string rule) => rules.Contains(rule);
-        var s = new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], Core.Shared.Gender.Male, new PartialDate(2004, 6, 1), ["TW"],
+        var s = new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], Core.SharedKernel.Gender.Male, new PartialDate(2004, 6, 1), ["TW"],
             On(Id) ? new Document("TW_NATIONAL_ID", "A123456789") : null, null, null, null, [], []);
         List<ProfileRole> roles = [];
         // 10 years old at a dated role: under 14.
@@ -80,7 +80,7 @@ public class GateOrderTests
         // The national ID three positions from the customer's, valid, its gender digit the Profile's own; the death more than
         // two years before the customer's birth.
         IReadOnlyList<Document>? documents = On(Id) ? [new Document("TW_NATIONAL_ID", female ? "A223456772" : "A124556788")] : null;
-        var p = new SourceProfile("DJ:1", female ? Core.Shared.Gender.Female : Core.Shared.Gender.Male, ["張文華"],
+        var p = new SourceProfile("DJ:1", female ? Core.SharedKernel.Gender.Female : Core.SharedKernel.Gender.Male, ["張文華"],
             On(Dob) ? [new PartialDate(1950, 1, 1)] : [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], roles, [], null, [], [],
             Documents: documents, DateOfDeath: On(Death) ? new PartialDate(2001, 1, 1) : null);
         // 60 at the report date 2020-01-01, where the customer was 15.

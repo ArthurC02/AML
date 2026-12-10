@@ -1,7 +1,8 @@
 using System.Text.Json;
-using Aml.Core.Assessment;
 using Aml.Core.Cases;
-using Aml.Core.CaseState;
+using Aml.Core.Cases.Assessment;
+using Aml.Core.Cases.State;
+using Aml.Core.SharedKernel;
 using Aml.Infra.Persistence.Repositories;
 using Dapper;
 using Microsoft.Data.Sqlite;
@@ -31,14 +32,14 @@ public sealed class CaseStoreTests : IDisposable
     [Theory]
     [InlineData(0)] // an earlier release, before the format was recorded
     [InlineData(11)] // the last version without the MATCH decision
-    [InlineData(AnalysisLineage.CurrentSchemaVersion + 1)]
+    [InlineData(StoredFormat.Version + 1)]
     public void A_database_of_another_format_is_refused_and_this_format_upgrades_again(int other)
     {
         _test.Db.Upgrade();
         using (var c = new SqliteConnection(_test.ConnectionString))
         {
             c.Open();
-            Assert.Equal(AnalysisLineage.CurrentSchemaVersion, c.ExecuteScalar<long>("PRAGMA user_version;"));
+            Assert.Equal(StoredFormat.Version, c.ExecuteScalar<long>("PRAGMA user_version;"));
             c.Execute($"PRAGMA user_version = {other};");
         }
 
@@ -83,7 +84,7 @@ public sealed class CaseStoreTests : IDisposable
         var c = await _store.CreateAsync(NewCase(), ct);
         var other = await _store.CreateAsync(NewCase("evt-2"), ct);
         var lineage = new AnalysisLineage([new InputFile("a.txt", "h1")], [new ProfileUse("1", AnalysisLineage.ListDatabase, 2, "h2")],
-            "policy", "codes", AnalysisLineage.CurrentSchemaVersion, "app", new DateOnly(2026, 11, 4), ScorePolicyVersion: "score-proposal-0.4");
+            "policy", "codes", StoredFormat.Version, "app", new DateOnly(2026, 11, 4), ScorePolicyVersion: "score-proposal-0.4");
         var quality = new AnalysisQuality(1, 9, 3, 1, 0, 3 / 9.0, 1 / 9.0, 0, 0, new Dictionary<string, int> { ["F"] = 2 });
         var stored = Analysis(c.CaseId, 1) with { Lineage = lineage, Quality = quality };
         Assert.True(await _store.AcceptAnalysisAsync(stored, CaseStatus.InReview, null, ct));

@@ -2,7 +2,7 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using Aml.Core.Screening.Stage;
+using Aml.Core.PublicTextReading.Stages;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -106,7 +106,7 @@ public sealed class StageVoteApiTests(ApiHost api) : IClassFixture<ApiHost>
                 hit.GetProperty("pairResult").GetString(), hit.GetProperty("reviewPriority").GetString(), hit.GetProperty("pairReasonCodes").GetArrayLength()));
 
         // Every code the stored revision carries is in the catalog.
-        var codes = Codes(revision).Select(Core.Codes.CodeCatalog.Key).Distinct().ToList();
+        var codes = Codes(revision).Select(Core.Cases.Codes.CodeCatalog.Key).Distinct().ToList();
         if (basis != "-") Assert.Contains(basis, codes);
         foreach (var code in codes)
         {

@@ -1,11 +1,11 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Aml.Core.NameStatistics;
-using Aml.Core.Normalization;
-using Aml.Core.Retrieval;
-using Aml.Core.Shared;
-using Aml.Core.Subjects;
+using Aml.Core.PartiesAndLists;
+using Aml.Core.PartiesAndLists.NameStatistics;
+using Aml.Core.PartiesAndLists.Retrieval;
+using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Normalization;
 using Aml.Infra.Txt;
 
 namespace Aml.MatchEval;

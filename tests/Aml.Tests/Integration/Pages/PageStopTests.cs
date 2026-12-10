@@ -1,4 +1,4 @@
-using Aml.Core.Pages;
+using Aml.Core.PublicTextReading.Pages;
 using Aml.Infra.Jobs;
 using Aml.Infra.Persistence.Repositories;
 using Aml.Services;

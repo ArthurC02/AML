@@ -1,6 +1,6 @@
-using Aml.Core.Normalization;
-using Aml.Core.Shared;
-using static Aml.Core.Shared.ComparisonStatus;
+using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Normalization;
+using static Aml.Core.SharedKernel.ComparisonStatus;
 
 namespace Aml.Tests.Unit.Extraction;
 

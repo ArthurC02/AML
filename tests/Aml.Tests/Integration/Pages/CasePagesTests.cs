@@ -1,14 +1,14 @@
 using System.Text.Json;
 using Aml.Core.Cases;
-using Aml.Core.CaseState;
-using Aml.Core.Pages;
-using Aml.Services.Ports;
-using Aml.Core.Retrieval;
-using Aml.Core.Shared;
+using Aml.Core.Cases.State;
+using Aml.Core.PartiesAndLists.Retrieval;
+using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.SharedKernel;
 using Aml.Infra.Persistence;
 using Aml.Infra.Persistence.Repositories;
 using Aml.Infra.Txt;
 using Aml.Services;
+using Aml.Services.Ports;
 using Dapper;
 
 namespace Aml.Tests.Integration.Pages;
@@ -215,7 +215,7 @@ public sealed class CasePagesTests : ServiceTestBase
             inner.SubmitAsync(canonicalUrls, transient, ct);
 
         public IAsyncEnumerable<SettledPage> GetAllAsync(IReadOnlyList<string> pageIds, TimeSpan wait, CancellationToken ct) =>
-            Refusing ? throw new Aml.Core.Shared.PlatformRequestRejectedException("HTTP 400") : inner.GetAllAsync(pageIds, wait, ct);
+            Refusing ? throw new Aml.Core.SharedKernel.PlatformRequestRejectedException("HTTP 400") : inner.GetAllAsync(pageIds, wait, ct);
 
         public Task<PageRecord?> GetAsync(string pageId, CancellationToken ct) => inner.GetAsync(pageId, ct);
 

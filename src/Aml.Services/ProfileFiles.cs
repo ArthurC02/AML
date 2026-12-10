@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
-using Aml.Core.Retrieval;
+using Aml.Core.PartiesAndLists.Retrieval;
 
 namespace Aml.Services;
 

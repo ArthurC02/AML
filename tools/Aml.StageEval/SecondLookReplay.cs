@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Aml.Core.Screening.Stage;
-using Aml.Core.Shared;
+using Aml.Core.PublicTextReading.Stages;
+using Aml.Core.SharedKernel;
 using Aml.Infra.Models;
 
 namespace Aml.StageEval;

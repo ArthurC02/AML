@@ -1,6 +1,6 @@
 using System.Globalization;
-using Aml.Core.Identity;
-using Aml.Core.Shared;
+using Aml.Core.IdentityAdjudication;
+using Aml.Core.SharedKernel;
 
 namespace Aml.Tests.Unit.Identity;
 

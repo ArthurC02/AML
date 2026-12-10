@@ -1,12 +1,12 @@
-using Aml.Core.Assessment;
 using Aml.Core.Cases;
-using Aml.Core.Explanation;
-using Aml.Core.Identity;
-using Aml.Core.Pages;
-using Aml.Core.PublicText;
-using Aml.Core.Scoring;
-using Aml.Core.Shared;
-using Aml.Core.Subjects;
+using Aml.Core.Cases.Assessment;
+using Aml.Core.Cases.Explanation;
+using Aml.Core.Cases.Scoring;
+using Aml.Core.IdentityAdjudication;
+using Aml.Core.PartiesAndLists;
+using Aml.Core.PublicTextReading;
+using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.SharedKernel;
 
 namespace Aml.Tests.Unit.Identity;
 

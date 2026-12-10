@@ -3,7 +3,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json.Nodes;
-using Aml.Core.Pages;
+using Aml.Core.Search;
 using Aml.Infra.Web;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -68,10 +68,10 @@ public sealed class SearchesApiTests(ApiHost api) : IClassFixture<ApiHost>
         var get = (string)paths["/api/cases/{caseId}/searches/{searchId}"]!["get"]!["description"]!;
         var post = (string)paths["/api/cases/{caseId}/searches"]!["post"]!["description"]!;
 
-        var codes = Enum.GetValues<SearchQueryOutcome>().Select(Aml.Core.Shared.EnumCodes.Code)
-            .Concat(Enum.GetValues<SearchResultOutcome>().Select(Aml.Core.Shared.EnumCodes.Code))
-            .Concat(Enum.GetValues<PageOutcome>().Select(Aml.Core.Shared.EnumCodes.Code))
-            .Concat(Enum.GetValues<SearchRunStatus>().Select(Aml.Core.Shared.EnumCodes.Code));
+        var codes = Enum.GetValues<SearchQueryOutcome>().Select(Aml.Core.SharedKernel.EnumCodes.Code)
+            .Concat(Enum.GetValues<SearchResultOutcome>().Select(Aml.Core.SharedKernel.EnumCodes.Code))
+            .Concat(Enum.GetValues<PageOutcome>().Select(Aml.Core.SharedKernel.EnumCodes.Code))
+            .Concat(Enum.GetValues<SearchRunStatus>().Select(Aml.Core.SharedKernel.EnumCodes.Code));
         Assert.All(codes, code => Assert.Contains(code, get, StringComparison.Ordinal));
         Assert.All(new[] { get, post }, d => Assert.DoesNotContain("DIGIT_RUN", d, StringComparison.Ordinal));
         Assert.Contains("Search:MaxWaitMinutes", post, StringComparison.Ordinal);

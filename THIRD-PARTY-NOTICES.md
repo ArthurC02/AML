@@ -1,6 +1,6 @@
 # Third-party notices
 
-`Aml.Core` embeds four public reference tables as resources (`src/Aml.Core/Normalization/Data/`). This file and the `licenses/` folder go with every copy of the source and every build that contains `Aml.Core`.
+`Aml.Core` embeds four public reference tables as resources (`src/Aml.Core/SharedKernel/Normalization/Data/`, and `tw-name-statistics.txt` in `src/Aml.Core/PartiesAndLists/NameStatistics/Data/`). This file and the `licenses/` folder go with every copy of the source and every build that contains `Aml.Core`.
 
 ## 外交部領事事務局 護照外文姓名拼音對照表
 

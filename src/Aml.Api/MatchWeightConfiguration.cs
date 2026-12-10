@@ -1,4 +1,4 @@
-using Aml.Core.Identity;
+using Aml.Core.IdentityAdjudication;
 
 namespace Aml.Api;
 

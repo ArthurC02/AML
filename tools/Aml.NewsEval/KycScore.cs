@@ -1,5 +1,5 @@
 using System.Text.Json;
-using Aml.Core.PublicText;
+using Aml.Core.PublicTextReading;
 
 internal static class KycScore
 {
@@ -20,7 +20,7 @@ internal static class KycScore
 
     private sealed record Owner(string Id, HashSet<string> Parties, HashSet<string> Names)
     {
-        public HashSet<string> Forms { get; } = Names.Select(Aml.Core.Shared.TextFolding.ForReading).ToHashSet();
+        public HashSet<string> Forms { get; } = Names.Select(Aml.Core.SharedKernel.TextFolding.ForReading).ToHashSet();
     }
 
     public static void Run(List<Doc> docs, Func<Doc, INewsModel> modelFor, string split, string labelRoot, double threshold, string? countsFile)
@@ -100,7 +100,7 @@ internal static class KycScore
                     }
                 }
             }
-            var page = Aml.Core.Pages.PageReadings.Read(doc.Name, doc.Text, model, []);
+            var page = Aml.Core.PublicTextReading.Pages.PageReadings.Read(doc.Name, doc.Text, model, []);
             var pageEntities = page.Model?.Entities ?? [];
             var goldRoles = owners.Values.Distinct().SelectMany(o => o.Parties.Select(role => (o.Id, Role: role))).ToHashSet();
             var readRoles = new HashSet<(string Id, string Role)>();

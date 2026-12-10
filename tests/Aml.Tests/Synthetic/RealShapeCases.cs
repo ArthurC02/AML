@@ -1,6 +1,6 @@
-using Aml.Core.Screening;
-using Aml.Core.Screening.Stage;
-using Aml.Core.Shared;
+using Aml.Core.Cases.Conditions;
+using Aml.Core.PublicTextReading.Stages;
+using Aml.Core.SharedKernel;
 
 namespace Aml.Tests.Synthetic;
 

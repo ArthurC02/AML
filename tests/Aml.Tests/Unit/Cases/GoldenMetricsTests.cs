@@ -1,10 +1,10 @@
-using Aml.Core.Assessment;
 using Aml.Core.Cases;
-using Aml.Core.CaseState;
-using Aml.Core.Explanation;
-using Aml.Core.Identity;
-using Aml.Core.Scoring;
-using Aml.Core.Shared;
+using Aml.Core.Cases.Assessment;
+using Aml.Core.Cases.Explanation;
+using Aml.Core.Cases.Scoring;
+using Aml.Core.Cases.State;
+using Aml.Core.IdentityAdjudication;
+using Aml.Core.SharedKernel;
 using Aml.Infra.Txt;
 
 namespace Aml.Tests.Unit.Cases;

@@ -1,5 +1,5 @@
-using Aml.Core.Screening.Stage;
-using Aml.Core.Shared;
+using Aml.Core.PublicTextReading.Stages;
+using Aml.Core.SharedKernel;
 using Aml.Services;
 using Microsoft.Extensions.Logging;
 

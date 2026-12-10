@@ -1,8 +1,9 @@
 using System.Text.Json.Serialization;
 using Aml.Contracts;
-using Aml.Core.Pages;
-using Aml.Core.PublicText;
-using Aml.Core.Shared;
+using Aml.Core.PublicTextReading;
+using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.Search;
+using Aml.Core.SharedKernel;
 using Aml.Hosting;
 using Aml.Platform;
 using Aml.Services;

@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
-using Aml.Core.Retrieval;
+using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Infra.Html;
 
 namespace Aml.Infra.Txt;

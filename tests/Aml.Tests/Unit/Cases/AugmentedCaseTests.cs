@@ -1,12 +1,12 @@
-using Aml.Core.Assessment;
 using Aml.Core.Cases;
-using Aml.Core.Identity;
-using Aml.Core.Screening;
-using Aml.Core.Screening.Stage;
-using Aml.Core.Shared;
-using Aml.Core.Subjects;
+using Aml.Core.Cases.Assessment;
+using Aml.Core.Cases.Conditions;
+using Aml.Core.IdentityAdjudication;
+using Aml.Core.PartiesAndLists;
+using Aml.Core.PublicTextReading.Stages;
+using Aml.Core.SharedKernel;
 using Aml.Infra.Txt;
-using static Aml.Core.Shared.ComparisonStatus;
+using static Aml.Core.SharedKernel.ComparisonStatus;
 
 namespace Aml.Tests.Unit.Cases;
 
@@ -430,7 +430,7 @@ public class AugmentedCaseTests
         // 1981-01-01 against 1975-09-02, and the Profile has no DOB: the validated hard conflict (user, 2026-11-27).
         var (input, a) = Augment("GC-02", [Stated("女，民國70年1月1日生")]);
         var id = Hit21(a).Identity;
-        var summary = Assert.Single(Core.Explanation.ExplanationBuilder.Build(input, a).Hits).Summary.AgreementsAndDifferences;
+        var summary = Assert.Single(Core.Cases.Explanation.ExplanationBuilder.Build(input, a).Hits).Summary.AgreementsAndDifferences;
         Assert.Contains("衝突：新聞所載出生日期；", summary, StringComparison.Ordinal); // the reviewer is told what concluded
         Assert.Equal((ReasonCodes.StatedDobConflict, (int?)null, IdentityDecision.NoMatch), (id.HardConflict, id.Stage3Row, id.Decision));
         Assert.Equal((Direction.Conflict, ReasonCodes.NewsBirthDateDifference), (id.Evidence[EvidenceGroup.StatedBirthDate].Direction, id.Evidence[EvidenceGroup.StatedBirthDate].Detail));
@@ -460,7 +460,7 @@ public class AugmentedCaseTests
         // The reviewer is told: the two sources disagree, so the news may be another person's, and the pair is not first in line.
         Assert.Equal(ReviewPriority.Normal, Hit21(a).ReviewPriority);
         Assert.Contains(AssessmentPolicy.AttachedNewsDisagreesWithProfile, Hit21(a).PairReasonCodes);
-        var summary = Aml.Core.Explanation.ExplanationBuilder.Build(input, a).Hits.Single(h => h.ProfileKey == Hit21(a).Profile.ProfileKey).Summary;
+        var summary = Aml.Core.Cases.Explanation.ExplanationBuilder.Build(input, a).Hits.Single(h => h.ProfileKey == Hit21(a).Profile.ProfileKey).Summary;
         Assert.EndsWith("來源不一致：新聞所載出生日期與名單記錄不同，附加新聞可能不是這位名單人物的。", summary.AgreementsAndDifferences);
         Assert.Contains("ATTACHED_NEWS_DISAGREES_WITH_PROFILE", summary.Conclusion);
     }
@@ -705,7 +705,7 @@ public class AugmentedCaseTests
         Assert.Equal([ReasonCodes.ImpossibleAgeAtReportedEvent, ReasonCodes.SourceQualityDowngrade], chairman.ReasonCodes);
         Assert.Equal(IdentityDecision.NoMatch, Identity(a, "DJ:90000002").Decision); // the other Profile is unaffected
         // The explanation says the conflict was held for review, not that it excludes.
-        var gaps = Core.Explanation.ExplanationBuilder.Build(input, a).Hits.Single(h => h.ProfileKey == "DJ:90000001").Summary.KeyEvidenceOrGaps;
+        var gaps = Core.Cases.Explanation.ExplanationBuilder.Build(input, a).Hits.Single(h => h.ProfileKey == "DJ:90000001").Summary.KeyEvidenceOrGaps;
         Assert.StartsWith("硬衝突 IMPOSSIBLE_AGE_AT_REPORTED_EVENT，但來源品質有疑慮", gaps, StringComparison.Ordinal);
         Assert.DoesNotContain("足以排除", gaps, StringComparison.Ordinal);
     }

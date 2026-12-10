@@ -1,8 +1,8 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using Aml.Core.Screening.Stage;
-using Aml.Core.Shared;
+using Aml.Core.PublicTextReading.Stages;
+using Aml.Core.SharedKernel;
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
 
@@ -147,7 +147,7 @@ public sealed partial class OnnxStageClassifier : IStageReader, IDisposable
     /// <summary>The run-time stand-in for "a form of an annotated person": a Profile form, or an accused's name (被告王大同).</summary>
     internal static bool NamesAPerson(string sentence, IReadOnlyList<string> forms) =>
         forms.Any(f => sentence.Contains(f, StringComparison.Ordinal))
-        || Accused().Matches(sentence).Any(m => Aml.Core.Screening.Stage.StageText.IsCommonSurname(m.Groups["surname"].Value[0]));
+        || Accused().Matches(sentence).Any(m => Aml.Core.PublicTextReading.Stages.StageText.IsCommonSurname(m.Groups["surname"].Value[0]));
 
     // prep_stage.py SENT.
     private static List<(int Start, int End)> Sentences(string text)

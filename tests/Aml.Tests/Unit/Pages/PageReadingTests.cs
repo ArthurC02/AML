@@ -111,7 +111,7 @@ public class PageReadingTests
     public void The_summary_view_keeps_who_is_named_and_their_stage_and_leaves_out_text_identifiers_stated_values_and_events()
     {
         var reading = PageReadings.Read("p", Text, null, [new Fixed("classifier", LegalStage.Indicted)]);
-        var page = new PageRecord("p", "https://news.example.test/a", PageStatus.Read, DateTimeOffset.UnixEpoch, "j", "b", Text: Text,
+        var page = new PageRecord("p", "https://news.example.test/a", PageStatus.Read, DateTimeOffset.UnixEpoch, Text: Text,
             Persons: reading.Persons, OtherEvents: reading.OtherEvents, Model: reading.Model);
         var summary = PageReadings.Summary(page);
         Assert.Null(summary.Text);
@@ -129,7 +129,7 @@ public class PageReadingTests
         const string quote = "遭臺北地檢署提起公訴";
         var reading = PageReadings.Read("p", Text, null, [new Fixed("classifier", LegalStage.Indicted, quote), new Fixed("llm", LegalStage.Indicted, quote)]);
         Assert.Contains(reading.Persons[0].StageReaders!, r => r.Quote == quote);
-        var summary = PageReadings.Summary(new PageRecord("p", "https://news.example.test/a", PageStatus.Read, DateTimeOffset.UnixEpoch, "j", "b",
+        var summary = PageReadings.Summary(new PageRecord("p", "https://news.example.test/a", PageStatus.Read, DateTimeOffset.UnixEpoch,
             Persons: reading.Persons, OtherEvents: reading.OtherEvents, Model: reading.Model));
         Assert.Equal("STAGE_VOTE_UNANIMOUS", summary.Persons![0].StageBasis);
         Assert.DoesNotContain(quote, System.Text.Json.JsonSerializer.Serialize(summary, CaseJson.Options), StringComparison.Ordinal);

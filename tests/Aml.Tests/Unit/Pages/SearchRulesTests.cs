@@ -370,7 +370,7 @@ public class SearchRulesTests
     {
         var judgment = judged is null ? null : new PageJudgment(EnumCodes.ParseCode<PageJudgmentStatus>(judged), null, false,
             tier is null ? null : EnumCodes.ParseCode<PageTier>(tier), [], "v");
-        var page = new PageRecord(new string('a', 64), "https://news.example.com/a", EnumCodes.ParseCode<PageStatus>(status), DateTimeOffset.UnixEpoch, null, null,
+        var page = new PageRecord(new string('a', 64), "https://news.example.com/a", EnumCodes.ParseCode<PageStatus>(status), DateTimeOffset.UnixEpoch,
             FinalUrl: finalUrl, Judgment: judgment);
         var settled = FoundPages.Settle(new SearchResult(1, 1, page.Url, null, SearchResultOutcome.Kept, PageId: page.PageId), page, ["news.example.com"], waitOver);
         Assert.Equal((status, judged, tier, use), (EnumCodes.Code(settled.PageStatus!.Value), settled.JudgmentStatus is { } j ? EnumCodes.Code(j) : null,
@@ -432,7 +432,7 @@ public class SearchRulesTests
         const string url = "https://news.example.com/a";
         var id = PageUrl.PageId(url);
         var reading = PageReadings.Read(id, text, null, []);
-        return new PageRecord(id, url, PageStatus.Read, DateTimeOffset.UnixEpoch, null, null, FinalUrl: url, MediaType: "text/html",
+        return new PageRecord(id, url, PageStatus.Read, DateTimeOffset.UnixEpoch, FinalUrl: url, MediaType: "text/html",
             FetchedAt: DateTimeOffset.UnixEpoch, ContentHash: PageSnapshots.TextHash(text), Text: text, Persons: reading.Persons, OtherEvents: reading.OtherEvents);
     }
 }

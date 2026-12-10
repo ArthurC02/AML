@@ -205,7 +205,7 @@ public static class ReceivedPagesTestExtensions
     public static async Task<Aml.Core.Pages.PageReceipt> SubmitOneAsync(this Aml.Core.Pages.IReceivedPages pages, string canonicalUrl, bool transient, CancellationToken ct) =>
         Assert.Single(await pages.SubmitAsync([canonicalUrl], transient, ct));
 
-    /// <summary>Test helper: one URL submitted, then its page as stored (with its fetch job's ids), read by the id its receipt names.</summary>
+    /// <summary>Test helper: one URL submitted, then its page as stored, read by the id its receipt names.</summary>
     public static async Task<Aml.Core.Pages.PageRecord> SubmittedPageAsync(this Aml.Core.Pages.IReceivedPages pages, string canonicalUrl, bool transient, CancellationToken ct) =>
         (await pages.GetAsync((await pages.SubmitOneAsync(canonicalUrl, transient, ct)).PageId, ct))!;
 }
@@ -227,6 +227,9 @@ public sealed class LocalPages(Aml.Services.Ports.IPageStore store, Func<Uri, Ca
     public Task ReleaseAsync(IReadOnlyList<string> pageIds, CancellationToken ct) => Receiver.ReleaseAsync(pageIds, ct);
 
     public Task<Aml.Core.Pages.PageRecord?> GetAsync(string pageId, CancellationToken ct) => Receiver.GetAsync(pageId, ct);
+
+    /// <summary>The store's record of a stored page: the page with the fetch job and batch it is queued under.</summary>
+    public async Task<Aml.Services.Ports.PageUnderJob> StoredAsync(string pageId, CancellationToken ct) => (await store.GetAsync(pageId, ct))!;
 
     public IAsyncEnumerable<Aml.Core.Pages.SettledPage> GetAllAsync(IReadOnlyList<string> pageIds, TimeSpan wait, CancellationToken ct) =>
         Receiver.GetAllAsync(pageIds, wait, ct);

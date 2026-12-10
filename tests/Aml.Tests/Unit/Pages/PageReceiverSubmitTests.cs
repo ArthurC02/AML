@@ -19,9 +19,9 @@ public class PageReceiverSubmitTests
     {
         public List<PageReceipt> Queued { get; } = [];
 
-        public Task<PageRecord?> GetAsync(string pageId, CancellationToken ct) => throw new NotSupportedException();
+        public Task<PageUnderJob?> GetAsync(string pageId, CancellationToken ct) => throw new NotSupportedException();
 
-        public Task<IReadOnlyList<PageRecord>> GetAllAsync(IReadOnlyList<string> pageIds, CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyList<PageUnderJob>> GetAllAsync(IReadOnlyList<string> pageIds, CancellationToken ct) => throw new NotSupportedException();
 
         public Task<IReadOnlyList<PageReceipt>> GetReceiptsAsync(IReadOnlyList<string> pageIds, CancellationToken ct) => throw new NotSupportedException();
 
@@ -34,7 +34,7 @@ public class PageReceiverSubmitTests
             return Task.FromResult<IReadOnlyList<PageReceipt>>([.. pages.Select(p => queued ?? p.Page)]);
         }
 
-        public Task<bool> SaveAsync(PageRecord page, CancellationToken ct) => throw new NotSupportedException();
+        public Task<bool> SaveAsync(PageUnderJob stored, CancellationToken ct) => throw new NotSupportedException();
 
         public Task<int> QueueStrandedAsync(DateTimeOffset before, Func<PageReceipt, NewJob> job, CancellationToken ct) => throw new NotSupportedException();
 
@@ -92,12 +92,12 @@ public class PageReceiverSubmitTests
     /// <summary>Holds a page under whatever id is asked: what a store of an earlier database could answer.</summary>
     private sealed class AnyIdStore : IPageStore
     {
-        private static PageRecord Page(string pageId) => new(pageId, Url, PageStatus.Read, T0, "j-1", "b-1", FetchedAt: T0);
+        private static PageUnderJob Page(string pageId) => new(new(pageId, Url, PageStatus.Read, T0, FetchedAt: T0), "j-1", "b-1");
 
-        public Task<PageRecord?> GetAsync(string pageId, CancellationToken ct) => Task.FromResult<PageRecord?>(Page(pageId));
+        public Task<PageUnderJob?> GetAsync(string pageId, CancellationToken ct) => Task.FromResult<PageUnderJob?>(Page(pageId));
 
-        public Task<IReadOnlyList<PageRecord>> GetAllAsync(IReadOnlyList<string> pageIds, CancellationToken ct) =>
-            Task.FromResult<IReadOnlyList<PageRecord>>([.. pageIds.Select(Page)]);
+        public Task<IReadOnlyList<PageUnderJob>> GetAllAsync(IReadOnlyList<string> pageIds, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<PageUnderJob>>([.. pageIds.Select(Page)]);
 
         public Task<IReadOnlyList<PageReceipt>> GetReceiptsAsync(IReadOnlyList<string> pageIds, CancellationToken ct) => throw new NotSupportedException();
 
@@ -105,7 +105,7 @@ public class PageReceiverSubmitTests
 
         public Task<IReadOnlyList<PageReceipt>> QueueAsync(IReadOnlyList<(PageReceipt Page, NewJob Job)> pages, bool transient, CancellationToken ct) => throw new NotSupportedException();
 
-        public Task<bool> SaveAsync(PageRecord page, CancellationToken ct) => throw new NotSupportedException();
+        public Task<bool> SaveAsync(PageUnderJob stored, CancellationToken ct) => throw new NotSupportedException();
 
         public Task<int> QueueStrandedAsync(DateTimeOffset before, Func<PageReceipt, NewJob> job, CancellationToken ct) => throw new NotSupportedException();
 

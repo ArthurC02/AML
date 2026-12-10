@@ -172,7 +172,7 @@ public class StageReadingRequestsTests
         };
         foreach (var f in fillers) profiles[f] = Fraud with { ProfileKey = "DJ:" + f };
         const string Person = "張文華";
-        var page = new PageRecord(PageId, "https://news.example.test/a/1", PageStatus.Read, new DateTimeOffset(2026, 11, 20, 0, 0, 0, TimeSpan.Zero), "j", "b", null,
+        var page = new PageRecord(PageId, "https://news.example.test/a/1", PageStatus.Read, new DateTimeOffset(2026, 11, 20, 0, 0, 0, TimeSpan.Zero), null,
             "https://news.example.test/a/1", "text/html", "詐欺案起訴", new DateTimeOffset(2026, 11, 20, 8, 0, 0, TimeSpan.Zero), "C0FFEE", "檢方今日起訴張文華。",
             [new($"WEB:{PageId}-1", Person, [Person], [], null, [], [], null, [], null, LegalStage.Indicted, StageBasis.Keyword, null, [], [], PersonReadBy.RuleRead)], []);
         return new CaseInput(Subject,

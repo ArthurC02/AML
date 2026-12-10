@@ -1170,18 +1170,6 @@
             "type": "string",
             "format": "date-time"
           },
-          "jobId": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "batchId": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
           "problem": {
             "type": [
               "null",

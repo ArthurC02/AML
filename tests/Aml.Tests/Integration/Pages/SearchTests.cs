@@ -448,7 +448,7 @@ public sealed class SearchTests : ServiceTestBase
         var pages = Pages();
         var url = $"https://{Host}/s/1";
         var queued = await pages.SubmittedPageAsync(url, transient: false, ct);
-        await pages.FetchAsync(new PageJob(queued.PageId, url), queued.JobId!, lastAttempt: true, () => Task.CompletedTask, ct);
+        await pages.FetchAsync(new PageJob(queued.PageId, url), (await pages.StoredAsync(queued.PageId, ct)).JobId!, lastAttempt: true, () => Task.CompletedTask, ct);
         _clock.Advance(TimeSpan.FromHours(23));
         var searches = Search(pages, new FakeSearch(_ => Results(url)), Host);
         var run = (await searches.SubmitAsync(caseId, ct))!;
@@ -536,7 +536,7 @@ public sealed class SearchTests : ServiceTestBase
     private static async Task ReadAsync(LocalPages pages, string url, CancellationToken ct)
     {
         var queued = await pages.SubmittedPageAsync(url, transient: false, ct);
-        await pages.FetchAsync(new PageJob(queued.PageId, url), queued.JobId!, lastAttempt: true, () => Task.CompletedTask, ct);
+        await pages.FetchAsync(new PageJob(queued.PageId, url), (await pages.StoredAsync(queued.PageId, ct)).JobId!, lastAttempt: true, () => Task.CompletedTask, ct);
     }
 
     private static Task<(string CaseId, int? Revision)> RunAsync(SearchService searches, SearchRun run, CancellationToken ct, Func<Task>? beforeWrite = null) =>
@@ -689,7 +689,7 @@ public sealed class SearchTests : ServiceTestBase
     {
         var queued = (await pages.GetAsync(PageUrl.PageId(url), ct))!;
         Assert.Equal(PageStatus.Pending, queued.Status);
-        await pages.FetchAsync(new PageJob(queued.PageId, url), queued.JobId!, lastAttempt: true, () => Task.CompletedTask, ct);
+        await pages.FetchAsync(new PageJob(queued.PageId, url), (await pages.StoredAsync(queued.PageId, ct)).JobId!, lastAttempt: true, () => Task.CompletedTask, ct);
     }
 
     // Two runs of two Cases keep the same URL (external-sources.md#where-the-page-lives): the first to end releases the page;

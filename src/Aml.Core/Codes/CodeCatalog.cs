@@ -12,7 +12,7 @@ public sealed record CodeEntry(string Code, string Kind, string Name, string Des
 /// <summary>The single source of every emitted code's meaning (GET /api/codes); values joined with "；" are looked up one by one.</summary>
 public static class CodeCatalog
 {
-    public const string Version = "codes-51";
+    public const string Version = "codes-52";
 
     private const string Sources = "docs/feature/external-sources.md";
     private const string Identity = "docs/feature/identity-adjudication.md";
@@ -36,12 +36,12 @@ public static class CodeCatalog
         ("IDENTITY_REASON", "DOCUMENT_IDENTITY_CONFLICT", "同類證件不符", "同類型、同發證國的有效證件號碼不同；第三階段第 1 列，REVIEW，包含只有一或兩個位置不同的有效台灣身分證字號。符合 NATIONAL_ID_CONFLICT 條件時改報該碼。", "EvidenceBuilder.DocumentEvidence", Identity + "#stage-3-table"),
         ("IDENTITY_REASON", "NATIONAL_ID_CONFLICT", "身分證字號不符", "雙方皆為人物，客戶及名單每個 TW_NATIONAL_ID 都是有效台灣身分證字號（類型即為台灣，載明他國者不適用），逐字比對，每個名單字號都與客戶的字號至少有三個位置不同，且名單任何證件或其他識別碼均無客戶字號。格式或檢查碼不符的字號視為缺值。排除身分（NO_MATCH），各名單類型皆同；名單有兩個不同的有效身分證字號、任一方的性別碼與其性別欄位矛盾，或其他來源品質疑慮時，維持 REVIEW（SOURCE_QUALITY_DOWNGRADE）。", "HardConflictGate.Check", Identity + "#hard-conflict-gate"),
         ("IDENTITY_REASON", "DEATH_BEFORE_CUSTOMER_BIRTH", "名單人物死於受檢對象出生前", "依雙方日期精度，名單人物的最晚可能死亡日仍早於受檢對象的最早可能出生日逾兩年。排除身分（NO_MATCH），各名單類型皆同；名單標示未死亡、出生日期分散或其他來源品質疑慮時，維持 REVIEW（SOURCE_QUALITY_DOWNGRADE）。", "HardConflictGate.Check", Identity + "#hard-conflict-gate"),
-        ("IDENTITY_REASON", "DOB_CONFLICT", "出生日期相差逾兩年", "名單所有出生日期都與受檢對象相差超過 2 年（以較粗的精度比，可能不逾 2 年就不算），且雙方沒有共同的完整日期；使用者 2026-11-27 決定放行的硬衝突，排除身分（NO_MATCH），各名單類型皆同，除非來源品質降級。名單合併時另指沒有任何相符的出生日期，合併被拒絕。", "HardConflictGate.Check", Identity + "#hard-conflict-gate"),
+        ("IDENTITY_REASON", "DOB_CONFLICT", "出生日期相差逾兩年", "名單所有出生日期都與受檢對象相差超過 2 年（以較粗的精度比，可能不逾 2 年就不算），且雙方沒有共同的完整日期；使用者 2026-11-27 決定放行的硬衝突，排除身分（NO_MATCH），各名單類型皆同，除非來源品質降級。", "HardConflictGate.Check", Identity + "#hard-conflict-gate"),
         ("IDENTITY_REASON", "STATED_DOB_CONFLICT", "所載出生日期或年齡相差逾兩年", "附加新聞或收到網頁在此人姓名旁所載、可比對的出生日期與年齡（依報導或發布日期推算的出生區間）都與受檢對象的出生日期相差超過 2 年，且名單本身沒有出生日期；使用者 2026-11-27 決定放行的硬衝突，排除身分（NO_MATCH），除非來源品質降級。相差未逾 2 年、缺日期或無法比對的值，或名單本身的出生日期相符時，不會排除。", "HardConflictGate.Check", Identity + "#hard-conflict-gate"),
         ("IDENTITY_REASON", "BIRTH_YEAR_MATCH_FULL_DATE_NOT_COMPARABLE", "出生年相符，完整日期無法比對", "出生年相同，但至少一方只有年份。", "EvidenceBuilder.Build", Identity + "#reason-code-registry"),
         ("IDENTITY_REASON", "DOB_AGREES_WITHIN_TOLERANCE", "出生日期在兩年容許內相符", "名單出生日期與受檢對象不同，但相差未逾 2 年；依出生日期容許規則（使用者 2026-11-27）視為相符，是最弱的出生日期佐證（LOW，與只相符到年同級），說明寫出相差多少。", "EvidenceBuilder.DateOfBirthEvidence", Identity + "#birth-date-tolerance"),
         ("IDENTITY_REASON", "DOB_CALENDAR_YEAR_PATTERN", "出生年恰差紀年換算年數", "雙方都有完整出生日期，名單出生日期與受檢對象月日相同、出生年恰相差 11 年，符合民國兩位數年份誤當西元 19xx 年的誤植樣態；依使用者 2026-12-03 決定不算出生日期衝突，也不是佐證（中性），維持 REVIEW，說明寫出雙方日期與相差年數。", "EvidenceBuilder.DateOfBirthEvidence", Identity + "#birth-date-tolerance"),
-        ("IDENTITY_REASON", "GENDER_CONFLICT", "性別不符", "客戶性別與名單本身的性別欄位不同（雙方都有性別，且為人物記錄）；使用者 2026-11-28 決定放行的硬衝突，排除身分（NO_MATCH），各名單類型皆同，除非來源品質降級（SOURCE_QUALITY_DOWNGRADE，例如同類證件相符），此時維持 REVIEW。新聞所載性別不同另見 NEWS_GENDER_DIFFERENCE，不會排除。也用於拒絕性別矛盾的名單合併。", "HardConflictGate.Check", Identity + "#hard-conflict-gate"),
+        ("IDENTITY_REASON", "GENDER_CONFLICT", "性別不符", "客戶性別與名單本身的性別欄位不同（雙方都有性別，且為人物記錄）；使用者 2026-11-28 決定放行的硬衝突，排除身分（NO_MATCH），各名單類型皆同，除非來源品質降級（SOURCE_QUALITY_DOWNGRADE，例如同類證件相符），此時維持 REVIEW。新聞所載性別不同另見 NEWS_GENDER_DIFFERENCE，不會排除。", "HardConflictGate.Check", Identity + "#hard-conflict-gate"),
         ("IDENTITY_REASON", "SOURCE_QUALITY_DOWNGRADE", "來源品質降級", "因來源品質疑慮而維持 REVIEW；已驗證的硬衝突不自動排除，名單死亡日期或身分證資料有疑慮時，證件相符也不自動認定。", "HardConflictGate.SourceQualityConcern", Identity + "#hard-conflict-gate"),
         ("IDENTITY_REASON", "NON_PERSON_SUBJECT_REVIEW", "非自然人記錄待複核", "名單是組織、船舶等非自然人記錄，沒有可比對的實體識別碼、同名的高階管理人或相符的組織名稱（名稱不同不判定 NO_MATCH），或受檢對象是自然人；REVIEW。", "IdentityDecisionPolicy.EntityDecision", Identity + "#reason-code-registry"),
         ("IDENTITY_REASON", "NO_BILATERAL_DIRECT_IDENTIFIER", "雙方沒有共同直接識別資料", "雙方沒有同時具備完整出生日期或可比對的證件。", "IdentityDecisionPolicy.Decide", Identity + "#hit-prerequisites-and-direct-identifiers"),
@@ -219,6 +219,8 @@ public static class CodeCatalog
         ("MERGE", "SHARED_DOCUMENT_KEY", "共同證件鍵", "兩筆名單有相同的可比對證件，合併為一組。", "ProfileMerge", Identity + "#profile-level-deduplication"),
         ("MERGE", "RECORDED_SOURCE_LINK", "來源記錄的連結", "來源明載兩筆名單為同一人，合併為一組。", "ProfileMerge", Identity + "#profile-level-deduplication"),
         ("MERGE", "OVERSIZED_GROUP", "合併群組過大", "連結會使超過十筆名單成為一組，不合併；需人工檢視被拒的連結。", "ProfileMerge", Identity + "#reason-code-registry"),
+        ("MERGE", "MERGE_GENDER_CONFLICT", "合併群組內性別相反", "連結會合成的一組中，有兩筆名單的性別欄位相反（雙方都有性別）；整組不合併，所有連結列為被拒，附上依鍵順序第一對矛盾的名單，需人工檢視。", "ProfileMerge", Identity + "#profile-level-deduplication"),
+        ("MERGE", "MERGE_DOB_CONFLICT", "合併群組內沒有相符的出生日期", "連結會合成的一組中，有兩筆名單都有出生日期，但沒有任何一組在雙方共同精度內相同（年相同，雙方都有月、日時也相同）；不套用身分比對的兩年容許，相差一天也算不符。整組不合併，所有連結列為被拒，附上依鍵順序第一對矛盾的名單，需人工檢視。", "ProfileMerge", Identity + "#profile-level-deduplication"),
 
         ("RETRIEVAL_ROUTE", "EXACT_ALIAS", "別名完全相符", "正規化後的別名與查詢完全相同；永不截斷。", "ProfileIndex.Search", Identity + "#retrieval-modes"),
         ("RETRIEVAL_ROUTE", "BM25", "詞彙檢索", "以 BM25 依詞彙排序。", "ProfileIndex.Search", Identity + "#retrieval-modes"),

@@ -20,9 +20,9 @@ public sealed class PageStore(SqliteDatabase db) : IPageStore
     /// <summary>The ids of one IN list: any number of ids is read in statements of this many.</summary>
     public const int IdsPerStatement = 500;
 
-    public async Task<PageRecord?> GetAsync(string pageId, CancellationToken ct) => (await GetAllAsync([pageId], ct).ConfigureAwait(false)).SingleOrDefault();
+    public async Task<PageUnderJob?> GetAsync(string pageId, CancellationToken ct) => (await GetAllAsync([pageId], ct).ConfigureAwait(false)).SingleOrDefault();
 
-    public async Task<IReadOnlyList<PageRecord>> GetAllAsync(IReadOnlyList<string> pageIds, CancellationToken ct)
+    public async Task<IReadOnlyList<PageUnderJob>> GetAllAsync(IReadOnlyList<string> pageIds, CancellationToken ct)
     {
         if (pageIds.Count == 0) return [];
         await using var c = await db.OpenAsync(ct).ConfigureAwait(false);
@@ -30,10 +30,10 @@ public sealed class PageStore(SqliteDatabase db) : IPageStore
         return [.. rows.Select(row =>
         {
             var reading = row.ReadingJson is null ? null : JsonSerializer.Deserialize<PageReading>(row.ReadingJson, CaseJson.Options);
-            return new PageRecord(row.PageId, row.CanonicalUrl, EnumCodes.ParseCode<PageStatus>(row.Status), ParseTime(row.RequestedAt), row.JobId, row.BatchId,
+            return new PageUnderJob(new PageRecord(row.PageId, row.CanonicalUrl, EnumCodes.ParseCode<PageStatus>(row.Status), ParseTime(row.RequestedAt),
                 row.Problem, row.FinalUrl, row.MediaType, row.Title, row.FetchedAt is null ? null : ParseTime(row.FetchedAt), row.ContentHash, row.MainText,
                 reading?.Persons, reading?.OtherEvents, reading?.Model, PartialDate.Parse(row.PublishedOn),
-                row.PublishedOnSource is null ? null : EnumCodes.ParseCode<PublicationSource>(row.PublishedOnSource), reading?.Judgment);
+                row.PublishedOnSource is null ? null : EnumCodes.ParseCode<PublicationSource>(row.PublishedOnSource), reading?.Judgment), row.JobId, row.BatchId);
         })];
     }
 
@@ -166,10 +166,11 @@ public sealed class PageStore(SqliteDatabase db) : IPageStore
         await using (var c = await db.OpenAsync(ct).ConfigureAwait(false))
             ids = [.. await c.QueryAsync<string>(new CommandDefinition(db.Sql["Page.StrandedPages"], new { before = FormatTime(before) }, cancellationToken: ct)).ConfigureAwait(false)];
         if (ids.Count == 0) return 0;
-        var jobs = (await GetAllAsync(ids, ct).ConfigureAwait(false)).Where(p => p is { Status: PageStatus.Pending, JobId: not null }).Select(p =>
+        var jobs = (await GetAllAsync(ids, ct).ConfigureAwait(false)).Where(s => s is { Page.Status: PageStatus.Pending, JobId: not null }).Select(s =>
         {
+            var p = s.Page;
             var built = job(new PageReceipt(p.PageId, p.Url, PageStatus.Pending, p.RequestedAt));
-            return (p.PageId, Job: built with { JobId = p.JobId!, BatchId = p.BatchId ?? built.BatchId }, Now: FormatTime(p.RequestedAt));
+            return (p.PageId, Job: built with { JobId = s.JobId!, BatchId = s.BatchId ?? built.BatchId }, Now: FormatTime(p.RequestedAt));
         }).ToList();
         return await db.WriteAsync(async (c, tx) =>
         {
@@ -190,11 +191,13 @@ public sealed class PageStore(SqliteDatabase db) : IPageStore
         return await c.ExecuteAsync(new CommandDefinition(db.Sql["Page.PageUnderKeyJob"], args, tx, cancellationToken: ct)).ConfigureAwait(false) == 1;
     }
 
-    public Task<bool> SaveAsync(PageRecord page, CancellationToken ct) =>
-        db.WriteAsync(async (c, tx) => await c.ExecuteAsync(new CommandDefinition(db.Sql["Page.SavePage"], new
+    public Task<bool> SaveAsync(PageUnderJob stored, CancellationToken ct)
+    {
+        var page = stored.Page;
+        return db.WriteAsync(async (c, tx) => await c.ExecuteAsync(new CommandDefinition(db.Sql["Page.SavePage"], new
         {
             pageId = page.PageId,
-            jobId = page.JobId,
+            jobId = stored.JobId,
             status = EnumCodes.Code(page.Status),
             problem = page.Problem,
             finalUrl = page.FinalUrl,
@@ -207,4 +210,5 @@ public sealed class PageStore(SqliteDatabase db) : IPageStore
             publishedOnSource = page.PublishedOnSource is { } source ? EnumCodes.Code(source) : null,
             readingJson = page.Persons is null ? null : JsonSerializer.Serialize(new PageReading(page.Persons, page.OtherEvents ?? [], page.Model, page.Judgment), CaseJson.Options),
         }, tx, cancellationToken: ct)).ConfigureAwait(false) == 1, ct);
+    }
 }

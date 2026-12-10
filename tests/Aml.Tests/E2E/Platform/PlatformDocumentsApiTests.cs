@@ -66,12 +66,12 @@ public sealed class PlatformDocumentsApiTests
             return Fail ? throw new InvalidOperationException("The store failed.") : Inner.GetReceiptsAsync(pageIds, ct);
         }
 
-        public Task<PageRecord?> GetAsync(string pageId, CancellationToken ct) => Inner.GetAsync(pageId, ct);
-        public Task<IReadOnlyList<PageRecord>> GetAllAsync(IReadOnlyList<string> pageIds, CancellationToken ct) => Inner.GetAllAsync(pageIds, ct);
+        public Task<PageUnderJob?> GetAsync(string pageId, CancellationToken ct) => Inner.GetAsync(pageId, ct);
+        public Task<IReadOnlyList<PageUnderJob>> GetAllAsync(IReadOnlyList<string> pageIds, CancellationToken ct) => Inner.GetAllAsync(pageIds, ct);
         public Task<IReadOnlyList<StoredPage>> SubmittedAsync(IReadOnlyList<string> pageIds, bool transient, DateTimeOffset before, CancellationToken ct) =>
             Inner.SubmittedAsync(pageIds, transient, before, ct);
         public Task<IReadOnlyList<PageReceipt>> QueueAsync(IReadOnlyList<(PageReceipt Page, NewJob Job)> pages, bool transient, CancellationToken ct) => Inner.QueueAsync(pages, transient, ct);
-        public Task<bool> SaveAsync(PageRecord page, CancellationToken ct) => Inner.SaveAsync(page, ct);
+        public Task<bool> SaveAsync(PageUnderJob stored, CancellationToken ct) => Inner.SaveAsync(stored, ct);
         public Task<int> QueueStrandedAsync(DateTimeOffset before, Func<PageReceipt, NewJob> job, CancellationToken ct) => Inner.QueueStrandedAsync(before, job, ct);
         public Task ReleaseAsync(IReadOnlyList<string> pageIds, DateTimeOffset before, CancellationToken ct) => Inner.ReleaseAsync(pageIds, before, ct);
     }
@@ -181,7 +181,7 @@ public sealed class PlatformDocumentsApiTests
             (u, c) => WebPages.ReadAsync(new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), Web(Article()), clock), u, c), clock, stageReaders: [reader]);
         await oneApplication.SubmitOneAsync(canonical, transient: false, ct);
         await new BatchService(new JobStore(oneApplicationDb.Db), null, new BatchOptions(), clock, pages: oneApplication.Fetcher).RunOnceAsync(ct);
-        var stored = (await oneApplication.GetAsync(pageId, ct))! with { JobId = null, BatchId = null };
+        var stored = (await oneApplication.GetAsync(pageId, ct))!;
         Assert.Equal(PageStatus.Read, stored.Status);
         Assert.True(JsonNode.DeepEquals(JsonSerializer.SerializeToNode(stored, CaseJson.Options), read["document"]), read.ToJsonString());
         Assert.Equal(2, (int)read["schemaVersion"]!);

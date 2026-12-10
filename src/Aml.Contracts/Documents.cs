@@ -28,10 +28,7 @@ public sealed record DocumentResponse(int SchemaVersion, PageRecord Document)
     /// <summary>Of every documents answer and line; any other is refused, not half-read.</summary>
     public const int CurrentSchemaVersion = 2;
 
-    public static DocumentResponse Of(PageRecord page) => new(CurrentSchemaVersion, Bare(page));
-
-    // Its job ids mean nothing to the bank's job table.
-    internal static PageRecord Bare(PageRecord page) => page with { JobId = null, BatchId = null };
+    public static DocumentResponse Of(PageRecord page) => new(CurrentSchemaVersion, page);
 }
 
 public sealed record DocumentLine(int SchemaVersion, string PageId,
@@ -39,7 +36,7 @@ public sealed record DocumentLine(int SchemaVersion, string PageId,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] PageRecord? Document)
 {
     public static DocumentLine Of(SettledPage page) =>
-        new(DocumentResponse.CurrentSchemaVersion, page.PageId, page.Page is { } stored ? DocumentResponse.Bare(stored) : null);
+        new(DocumentResponse.CurrentSchemaVersion, page.PageId, page.Page);
 }
 
 public sealed record DocumentsWaiting(int SchemaVersion, IReadOnlyList<string> Waiting);

@@ -62,7 +62,8 @@ public sealed class PageTests : ServiceTestBase
     {
         var ct = TestContext.Current.CancellationToken;
         var options = new BatchOptions { RetryDelay = TimeSpan.Zero };
-        var queued = await Pages().SubmittedPageAsync(Url, transient: false, ct);
+        var pages = Pages();
+        var queued = await pages.SubmittedPageAsync(Url, transient: false, ct);
         var bankInPlatformMode = new BatchService(_jobs, new CaseAnalysisJob(_caseService, Aml.Infra.Txt.TxtCaseReader.ReadFiles), options, _clock, pages: null);
         Assert.Equal(1, await bankInPlatformMode.RunOnceAsync(ct));
 
@@ -70,7 +71,7 @@ public sealed class PageTests : ServiceTestBase
         var submitted = await platform.SubmitAsync([new BatchItemRequest("s-1", "e-1", CaseFiles())], ct);
         Assert.Equal(1, await platform.RunOnceAsync(ct));
 
-        foreach (var batchId in new[] { queued.BatchId!, submitted.BatchId })
+        foreach (var batchId in new[] { (await pages.StoredAsync(queued.PageId, ct)).BatchId!, submitted.BatchId })
         {
             var batch = (await platform.GetAsync(batchId, ct))!;
             Assert.Equal((0, 0, 0, 1), (batch.Pending, batch.Running, batch.Succeeded, batch.DeadLetter));
@@ -92,7 +93,7 @@ public sealed class PageTests : ServiceTestBase
 
         // The payload names the page and its URL, nothing else.
         await using (var c = await _db.OpenAsync(ct))
-            Assert.Equal($"{{\"pageId\":\"{queued.PageId}\",\"url\":\"{Url}\"}}", await c.QuerySingleAsync<string>("SELECT payload FROM job WHERE job_id = @id", new { id = queued.JobId }));
+            Assert.Equal($"{{\"pageId\":\"{queued.PageId}\",\"url\":\"{Url}\"}}", await c.QuerySingleAsync<string>("SELECT payload FROM job WHERE job_id = @id", new { id = (await pages.StoredAsync(queued.PageId, ct)).JobId }));
 
         Assert.Equal(1, await Worker(pages).RunOnceAsync(ct));
         var page = (await pages.GetAsync(queued.PageId, ct))!;
@@ -105,7 +106,7 @@ public sealed class PageTests : ServiceTestBase
             JsonSerializer.Serialize(new PageReading(page.Persons!, page.OtherEvents!, page.Model), CaseJson.Options));
         Assert.Null(page.Judgment); // no judge configured: not judged, which is not UNANSWERED
 
-        var item = Assert.Single((await Worker(pages).GetAsync(queued.BatchId!, ct))!.Items);
+        var item = Assert.Single((await Worker(pages).GetAsync((await pages.StoredAsync(queued.PageId, ct)).BatchId!, ct))!.Items);
         Assert.Equal((JobStatus.Succeeded, (string?)null, (int?)null), (item.Status, item.CaseId, item.AnalysisRevision));
     }
 
@@ -124,7 +125,7 @@ public sealed class PageTests : ServiceTestBase
         var pages = new LocalPages(_pages, (url, token) => WebPages.ReadAsync(_fetcher, url, token), _clock, model);
         var queued = await pages.SubmittedPageAsync(Url, transient: false, ct);
 
-        await pages.FetchAsync(new PageJob(queued.PageId, Url), queued.JobId!, lastAttempt: true, () => Task.CompletedTask, ct);
+        await pages.FetchAsync(new PageJob(queued.PageId, Url), (await pages.StoredAsync(queued.PageId, ct)).JobId!, lastAttempt: true, () => Task.CompletedTask, ct);
 
         var page = (await pages.GetAsync(queued.PageId, ct))!;
         var person = Assert.Single(page.Model!.Entities);
@@ -210,9 +211,9 @@ public sealed class PageTests : ServiceTestBase
     {
         var ct = TestContext.Current.CancellationToken;
         var pages = Pages();
-        var first = (await pages.SubmittedPageAsync(Url, transient: false, ct));
-        var again = await pages.SubmittedPageAsync(Url, transient: false, ct);
-        Assert.Equal((first.JobId, PageStatus.Pending), (again.JobId, again.Status));
+        var first = await pages.StoredAsync((await pages.SubmitOneAsync(Url, transient: false, ct)).PageId, ct);
+        var again = await pages.StoredAsync((await pages.SubmitOneAsync(Url, transient: false, ct)).PageId, ct);
+        Assert.Equal((first.JobId, PageStatus.Pending), (again.JobId, again.Page.Status));
 
         await Worker(pages).RunOnceAsync(ct);
         _clock.Advance(PageReceiver.MaxAge - TimeSpan.FromSeconds(1));
@@ -268,12 +269,12 @@ public sealed class PageTests : ServiceTestBase
         _clock.Advance(PageReceiver.MaxAge);
 
         var receipt = await pages.SubmitOneAsync(Url, transient: true, ct);
-        var requeued = (await pages.GetAsync(pageId, ct))!;
+        var requeued = await pages.StoredAsync(pageId, ct);
         await new BatchService(_jobs, new CaseAnalysisJob(_caseService, Aml.Infra.Txt.TxtCaseReader.ReadFiles), new BatchOptions(), _clock, pages: null).RunOnceAsync(ct);
 
         Assert.Equal((new PageReceipt(pageId, Url, PageStatus.Pending, _clock.GetUtcNow()), 1), (receipt, await PageJobsAsync(ct)));
-        Assert.Equal(new PageRecord(pageId, Url, PageStatus.Failed, _clock.GetUtcNow(), requeued.JobId, requeued.BatchId, "JOB_NOT_ON_THIS_HOST", FetchedAt: _clock.GetUtcNow()),
-            await pages.GetAsync(pageId, ct));
+        Assert.Equal(new PageUnderJob(new PageRecord(pageId, Url, PageStatus.Failed, _clock.GetUtcNow(), "JOB_NOT_ON_THIS_HOST", FetchedAt: _clock.GetUtcNow()),
+            requeued.JobId, requeued.BatchId), await pages.StoredAsync(pageId, ct));
     }
 
     // One request of many URLs (readUrls, POST /api/pages): each URL answered at its place, a stored page as stored, a new one
@@ -309,8 +310,8 @@ public sealed class PageTests : ServiceTestBase
     {
         public List<string> Calls { get; } = [];
 
-        public Task<PageRecord?> GetAsync(string pageId, CancellationToken ct) { Calls.Add(nameof(GetAsync)); return inner.GetAsync(pageId, ct); }
-        public Task<IReadOnlyList<PageRecord>> GetAllAsync(IReadOnlyList<string> pageIds, CancellationToken ct) { Calls.Add(nameof(GetAllAsync)); return inner.GetAllAsync(pageIds, ct); }
+        public Task<PageUnderJob?> GetAsync(string pageId, CancellationToken ct) { Calls.Add(nameof(GetAsync)); return inner.GetAsync(pageId, ct); }
+        public Task<IReadOnlyList<PageUnderJob>> GetAllAsync(IReadOnlyList<string> pageIds, CancellationToken ct) { Calls.Add(nameof(GetAllAsync)); return inner.GetAllAsync(pageIds, ct); }
         public Task<IReadOnlyList<PageReceipt>> GetReceiptsAsync(IReadOnlyList<string> pageIds, CancellationToken ct) { Calls.Add(nameof(GetReceiptsAsync)); return inner.GetReceiptsAsync(pageIds, ct); }
         public Task<IReadOnlyList<StoredPage>> SubmittedAsync(IReadOnlyList<string> pageIds, bool transient, DateTimeOffset before, CancellationToken ct)
         {
@@ -322,7 +323,7 @@ public sealed class PageTests : ServiceTestBase
             Calls.Add(nameof(QueueAsync));
             return inner.QueueAsync(pages, transient, ct);
         }
-        public Task<bool> SaveAsync(PageRecord page, CancellationToken ct) { Calls.Add(nameof(SaveAsync)); return inner.SaveAsync(page, ct); }
+        public Task<bool> SaveAsync(PageUnderJob stored, CancellationToken ct) { Calls.Add(nameof(SaveAsync)); return inner.SaveAsync(stored, ct); }
         public Task<int> QueueStrandedAsync(DateTimeOffset before, Func<PageReceipt, NewJob> job, CancellationToken ct) { Calls.Add(nameof(QueueStrandedAsync)); return inner.QueueStrandedAsync(before, job, ct); }
         public Task ReleaseAsync(IReadOnlyList<string> pageIds, DateTimeOffset before, CancellationToken ct) { Calls.Add(nameof(ReleaseAsync)); return inner.ReleaseAsync(pageIds, before, ct); }
     }
@@ -357,14 +358,14 @@ public sealed class PageTests : ServiceTestBase
         var worker = Worker(pages, maxAttempts: 2);
 
         await worker.RunOnceAsync(ct);
-        var item = Assert.Single((await worker.GetAsync(queued.BatchId!, ct))!.Items);
+        var item = Assert.Single((await worker.GetAsync((await pages.StoredAsync(queued.PageId, ct)).BatchId!, ct))!.Items);
         Assert.Equal((JobStatus.Pending, 1, "HTTP_STATUS:503"), (item.Status, item.AttemptCount, item.ErrorCode));
         Assert.Equal(PageStatus.Pending, (await pages.GetAsync(queued.PageId, ct))!.Status);
 
         await worker.RunOnceAsync(ct);
         var page = (await pages.GetAsync(queued.PageId, ct))!;
         Assert.Equal((PageStatus.Failed, "HTTP_STATUS:503", (IReadOnlyList<PagePerson>?)null), (page.Status, page.Problem, page.Persons));
-        Assert.Equal(JobStatus.Succeeded, Assert.Single((await worker.GetAsync(queued.BatchId!, ct))!.Items).Status);
+        Assert.Equal(JobStatus.Succeeded, Assert.Single((await worker.GetAsync((await pages.StoredAsync(queued.PageId, ct)).BatchId!, ct))!.Items).Status);
     }
 
     [Fact]
@@ -379,7 +380,7 @@ public sealed class PageTests : ServiceTestBase
         var page = (await pages.GetAsync(queued.PageId, ct))!;
         Assert.Equal((PageStatus.Refused, "URL_NOT_ALLOWED", (string?)null), (page.Status, page.Problem, page.Text));
         Assert.DoesNotContain(_stub.RequestedUrls, u => u.Host == "169.254.169.254");
-        var item = Assert.Single((await Worker(pages).GetAsync(queued.BatchId!, ct))!.Items);
+        var item = Assert.Single((await Worker(pages).GetAsync((await pages.StoredAsync(queued.PageId, ct)).BatchId!, ct))!.Items);
         Assert.Equal((JobStatus.Succeeded, 1), (item.Status, item.AttemptCount));
     }
 
@@ -392,7 +393,7 @@ public sealed class PageTests : ServiceTestBase
         var worker = Worker(pages, maxAttempts: 2);
 
         await worker.RunOnceAsync(ct);
-        Assert.Equal("STAGE_NO_ANSWER", Assert.Single((await worker.GetAsync(queued.BatchId!, ct))!.Items).ErrorCode);
+        Assert.Equal("STAGE_NO_ANSWER", Assert.Single((await worker.GetAsync((await pages.StoredAsync(queued.PageId, ct)).BatchId!, ct))!.Items).ErrorCode);
         Assert.Equal(PageStatus.Pending, (await pages.GetAsync(queued.PageId, ct))!.Status);
 
         await worker.RunOnceAsync(ct);
@@ -404,10 +405,11 @@ public sealed class PageTests : ServiceTestBase
     public async Task An_outcome_of_a_job_the_page_is_no_longer_queued_under_is_not_stored()
     {
         var ct = TestContext.Current.CancellationToken;
-        var queued = await Pages().SubmittedPageAsync(Url, transient: false, ct);
-        Assert.False(await _pages.SaveAsync(queued with { JobId = "another", Status = PageStatus.Refused, Problem = "ROBOTS_DISALLOWED" }, ct));
-        Assert.True(await _pages.SaveAsync(queued with { Status = PageStatus.Refused, Problem = "ROBOTS_DISALLOWED", FetchedAt = T0 }, ct));
-        var page = (await _pages.GetAsync(queued.PageId, ct))!;
+        var pages = Pages();
+        var queued = await pages.StoredAsync((await pages.SubmitOneAsync(Url, transient: false, ct)).PageId, ct);
+        Assert.False(await _pages.SaveAsync(queued with { JobId = "another", Page = queued.Page with { Status = PageStatus.Refused, Problem = "ROBOTS_DISALLOWED" } }, ct));
+        Assert.True(await _pages.SaveAsync(queued with { Page = queued.Page with { Status = PageStatus.Refused, Problem = "ROBOTS_DISALLOWED", FetchedAt = T0 } }, ct));
+        var page = (await _pages.GetAsync(queued.Page.PageId, ct))!.Page;
         Assert.Equal((PageStatus.Refused, "ROBOTS_DISALLOWED"), (page.Status, page.Problem));
     }
 
@@ -426,13 +428,13 @@ public sealed class PageTests : ServiceTestBase
             token.ThrowIfCancellationRequested();
             return Task.FromResult(new PageFetch(null, null, null, null, null));
         }, _clock);
-        var queued = (await pages.SubmittedPageAsync(Url, transient: false, ct));
+        var queued = await pages.StoredAsync((await pages.SubmitOneAsync(Url, transient: false, ct)).PageId, ct);
 
         await new BatchService(_jobs, new CaseAnalysisJob(_caseService, Aml.Infra.Txt.TxtCaseReader.ReadFiles), options, _clock, pages.Fetcher).RunOnceAsync(ct);
         var item = Assert.Single(await _jobs.ListItemsAsync(queued.BatchId!, ct));
         Assert.Equal((JobStatus.DeadLetter, code), (item.Status, item.ErrorCode));
-        var page = (await pages.GetAsync(queued.PageId, ct))!;
-        Assert.Equal((PageStatus.Failed, code, queued.JobId, _clock.GetUtcNow()), (page.Status, page.Problem, page.JobId, page.FetchedAt));
+        var stored = await pages.StoredAsync(queued.Page.PageId, ct);
+        Assert.Equal((PageStatus.Failed, code, queued.JobId, _clock.GetUtcNow()), (stored.Page.Status, stored.Page.Problem, stored.JobId, stored.Page.FetchedAt));
     }
 
     /// <summary>
@@ -455,7 +457,7 @@ public sealed class PageTests : ServiceTestBase
             token.ThrowIfCancellationRequested();
             return Task.FromResult(new PageFetch(null, null, null, null, null));
         }, _clock);
-        var queued = (await pages.SubmittedPageAsync(Url, transient: false, ct));
+        var queued = await pages.StoredAsync((await pages.SubmitOneAsync(Url, transient: false, ct)).PageId, ct);
         switch (code)
         {
             case "LEASE_EXPIRED":
@@ -475,8 +477,8 @@ public sealed class PageTests : ServiceTestBase
 
         var item = Assert.Single(await _jobs.ListItemsAsync(queued.BatchId!, ct));
         Assert.Equal((JobStatus.DeadLetter, code), (item.Status, item.ErrorCode));
-        var page = (await pages.GetAsync(queued.PageId, ct))!;
-        Assert.Equal((PageStatus.Failed, code, queued.JobId, _clock.GetUtcNow()), (page.Status, page.Problem, page.JobId, page.FetchedAt));
+        var stored = await pages.StoredAsync(queued.Page.PageId, ct);
+        Assert.Equal((PageStatus.Failed, code, queued.JobId, _clock.GetUtcNow()), (stored.Page.Status, stored.Page.Problem, stored.JobId, stored.Page.FetchedAt));
         var again = await pages.SubmitOneAsync(Url, transient: false, ct);
         Assert.Equal((PageStatus.Failed, 1), (again.Status, await PageJobsAsync(ct)));
     }
@@ -488,18 +490,18 @@ public sealed class PageTests : ServiceTestBase
     {
         var ct = TestContext.Current.CancellationToken;
         var pages = Pages();
-        var queued = (await pages.SubmittedPageAsync(Url, transient: false, ct));
+        var queued = await pages.StoredAsync((await pages.SubmitOneAsync(Url, transient: false, ct)).PageId, ct);
         await new BatchService(_jobs, new CaseAnalysisJob(_caseService, Aml.Infra.Txt.TxtCaseReader.ReadFiles), new BatchOptions(), _clock, pages: null).RunOnceAsync(ct);
 
         Assert.Equal(1, await _jobs.RerunAsync(queued.BatchId!, _clock.GetUtcNow(), ct));
-        var pending = (await pages.GetAsync(queued.PageId, ct))!;
+        var pending = (await pages.GetAsync(queued.Page.PageId, ct))!;
         Assert.Equal((PageStatus.Failed, "JOB_NOT_ON_THIS_HOST"), (pending.Status, pending.Problem));
         Assert.Equal(PageStatus.Failed, (await pages.SubmitOneAsync(Url, transient: false, ct)).Status);
 
         Assert.Equal(1, await Worker(pages).RunOnceAsync(ct));
 
-        var page = (await pages.GetAsync(queued.PageId, ct))!;
-        Assert.Equal((PageStatus.Read, (string?)null, queued.JobId, "王大明"), (page.Status, page.Problem, page.JobId, Assert.Single(page.Persons!).Name));
+        var stored = await pages.StoredAsync(queued.Page.PageId, ct);
+        Assert.Equal((PageStatus.Read, (string?)null, queued.JobId, "王大明"), (stored.Page.Status, stored.Page.Problem, stored.JobId, Assert.Single(stored.Page.Persons!).Name));
         Assert.Equal(JobStatus.Succeeded, Assert.Single(await _jobs.ListItemsAsync(queued.BatchId!, ct)).Status);
     }
 
@@ -516,11 +518,11 @@ public sealed class PageTests : ServiceTestBase
         Assert.Equal(PageStatus.Failed, (await pages.GetAsync(first.PageId, ct))!.Status);
 
         _clock.Advance(PageReceiver.MaxAge);
-        var requeued = (await pages.SubmittedPageAsync(Url, transient: false, ct));
+        var requeued = await pages.StoredAsync((await pages.SubmitOneAsync(Url, transient: false, ct)).PageId, ct);
         await new BatchService(_jobs, new CaseAnalysisJob(_caseService, Aml.Infra.Txt.TxtCaseReader.ReadFiles), new BatchOptions(), _clock, pages: null).RunOnceAsync(ct);
 
-        Assert.Equal(new PageRecord(first.PageId, Url, PageStatus.Failed, _clock.GetUtcNow(), requeued.JobId, requeued.BatchId, "JOB_NOT_ON_THIS_HOST", FetchedAt: _clock.GetUtcNow()),
-            await pages.GetAsync(first.PageId, ct));
+        Assert.Equal(new PageUnderJob(new PageRecord(first.PageId, Url, PageStatus.Failed, _clock.GetUtcNow(), "JOB_NOT_ON_THIS_HOST", FetchedAt: _clock.GetUtcNow()),
+            requeued.JobId, requeued.BatchId), await pages.StoredAsync(first.PageId, ct));
     }
 
     // A crash after the page is stored and before its job is completed: the job's lease expires, it runs again, and stores
@@ -533,15 +535,16 @@ public sealed class PageTests : ServiceTestBase
         var queued = (await pages.SubmittedPageAsync(Url, transient: false, ct));
         var claimed = Assert.Single(await _jobs.ClaimAsync("crashed-worker", 1, T0, T0.AddMinutes(5), ct));
         await pages.FetchAsync(new PageJob(queued.PageId, Url), claimed.JobId, lastAttempt: false, () => Task.CompletedTask, ct);
-        var stored = (await pages.GetAsync(queued.PageId, ct))!;
-        Assert.Equal(PageStatus.Read, stored.Status);
+        var stored = await pages.StoredAsync(queued.PageId, ct);
+        Assert.Equal((PageStatus.Read, claimed.JobId), (stored.Page.Status, stored.JobId));
 
         _clock.Advance(TimeSpan.FromMinutes(6)); // the lease has expired; its retry delay is zero
         Assert.Equal(1, await Worker(pages).RunOnceAsync(ct)); // reclaimed and, its retry delay zero, run again
 
-        var replayed = (await pages.GetAsync(queued.PageId, ct))!;
-        Assert.Equal(JsonSerializer.Serialize(stored with { FetchedAt = null }, CaseJson.Options), JsonSerializer.Serialize(replayed with { FetchedAt = null }, CaseJson.Options));
-        var item = Assert.Single(await _jobs.ListItemsAsync(queued.BatchId!, ct));
+        var replayed = await pages.StoredAsync(queued.PageId, ct);
+        Assert.Equal(claimed.JobId, replayed.JobId);
+        Assert.Equal(JsonSerializer.Serialize(stored.Page with { FetchedAt = null }, CaseJson.Options), JsonSerializer.Serialize(replayed.Page with { FetchedAt = null }, CaseJson.Options));
+        var item = Assert.Single(await _jobs.ListItemsAsync((await pages.StoredAsync(queued.PageId, ct)).BatchId!, ct));
         Assert.Equal((JobStatus.Succeeded, 2), (item.Status, item.AttemptCount));
         await using var c = await _db.OpenAsync(ct);
         Assert.Equal((1, 1), (await c.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM web_page"), await c.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM job WHERE job_type = 'FETCH_PAGE'")));
@@ -591,7 +594,7 @@ public sealed class PageTests : ServiceTestBase
         var worker = Worker(pages, maxAttempts: 2);
 
         await worker.RunOnceAsync(ct);
-        Assert.Equal("STAGE_NO_ANSWER", Assert.Single((await worker.GetAsync(queued.BatchId!, ct))!.Items).ErrorCode);
+        Assert.Equal("STAGE_NO_ANSWER", Assert.Single((await worker.GetAsync((await pages.StoredAsync(queued.PageId, ct)).BatchId!, ct))!.Items).ErrorCode);
         Assert.Equal(PageStatus.Pending, (await pages.GetAsync(queued.PageId, ct))!.Status);
 
         await worker.RunOnceAsync(ct);
@@ -640,7 +643,7 @@ public sealed class PageTests : ServiceTestBase
         var pages = Judged(judge);
         var queued = (await pages.SubmittedPageAsync(Url, transient: false, ct));
 
-        await pages.FetchAsync(new PageJob(queued.PageId, Url), queued.JobId!, lastAttempt: true, () => Task.CompletedTask, ct,
+        await pages.FetchAsync(new PageJob(queued.PageId, Url), (await pages.StoredAsync(queued.PageId, ct)).JobId!, lastAttempt: true, () => Task.CompletedTask, ct,
             deadline: _clock.GetUtcNow() + TimeSpan.FromSeconds(secondsLeft));
 
         Assert.Equal(limits.Select(s => TimeSpan.FromSeconds(s)), judge.Limits);
@@ -658,7 +661,7 @@ public sealed class PageTests : ServiceTestBase
         var pages = Judged(judge);
         var queued = (await pages.SubmittedPageAsync(Url, transient: false, ct));
 
-        await pages.FetchAsync(new PageJob(queued.PageId, Url), queued.JobId!, lastAttempt: true, () => Task.CompletedTask, ct, deadline: _clock.GetUtcNow() + TimeSpan.FromSeconds(16));
+        await pages.FetchAsync(new PageJob(queued.PageId, Url), (await pages.StoredAsync(queued.PageId, ct)).JobId!, lastAttempt: true, () => Task.CompletedTask, ct, deadline: _clock.GetUtcNow() + TimeSpan.FromSeconds(16));
 
         // The first piece got 16 − 5 = 11 s; the second would get 6 − 5 = 1 s, under the minimum, and is not asked.
         Assert.Equal([TimeSpan.FromSeconds(11)], judge.Limits);
@@ -679,7 +682,7 @@ public sealed class PageTests : ServiceTestBase
 
         await Worker(pages, maxAttempts: 1).RunOnceAsync(ct);
 
-        var item = Assert.Single((await Worker(pages).GetAsync(queued.BatchId!, ct))!.Items);
+        var item = Assert.Single((await Worker(pages).GetAsync((await pages.StoredAsync(queued.PageId, ct)).BatchId!, ct))!.Items);
         Assert.Equal((JobStatus.Succeeded, (string?)null), (item.Status, item.ErrorCode));
         var page = (await pages.GetAsync(queued.PageId, ct))!;
         Assert.Equal((PageStatus.Read, PageJudgmentStatus.Unanswered, "王大明"), (page.Status, page.Judgment!.Status, Assert.Single(page.Persons!).Name));
@@ -693,13 +696,13 @@ public sealed class PageTests : ServiceTestBase
         using var job = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var judge = new PageJudge(new PageJudgeAnswer(PageCategory.Crime, false, []), onCall: _ => job.Cancel());
         var pages = Judged(judge);
-        var queued = (await pages.SubmittedPageAsync(Url, transient: false, ct));
+        var queued = await pages.StoredAsync((await pages.SubmitOneAsync(Url, transient: false, ct)).PageId, ct);
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            pages.FetchAsync(new PageJob(queued.PageId, Url), queued.JobId!, lastAttempt: true, () => Task.CompletedTask, job.Token));
+            pages.FetchAsync(new PageJob(queued.Page.PageId, Url), queued.JobId!, lastAttempt: true, () => Task.CompletedTask, job.Token));
 
         Assert.Single(judge.Sent);
-        Assert.Equal(PageStatus.Pending, (await pages.GetAsync(queued.PageId, ct))!.Status);
+        Assert.Equal(PageStatus.Pending, (await pages.GetAsync(queued.Page.PageId, ct))!.Status);
         Assert.Empty(_judgments);
     }
 
@@ -707,7 +710,7 @@ public sealed class PageTests : ServiceTestBase
     private static async Task<string> ReadNowAsync(LocalPages pages, string url, bool transient, CancellationToken ct)
     {
         var queued = await pages.SubmittedPageAsync(url, transient, ct);
-        await pages.FetchAsync(new PageJob(queued.PageId, url), queued.JobId!, lastAttempt: true, () => Task.CompletedTask, ct);
+        await pages.FetchAsync(new PageJob(queued.PageId, url), (await pages.StoredAsync(queued.PageId, ct)).JobId!, lastAttempt: true, () => Task.CompletedTask, ct);
         return queued.PageId;
     }
 
@@ -724,7 +727,7 @@ public sealed class PageTests : ServiceTestBase
         var found = await _pages.GetAllAsync(ids, ct);
         var receipts = await _pages.GetReceiptsAsync(ids, ct);
 
-        Assert.Equal(urls.Select(PageUrl.PageId).Order(StringComparer.Ordinal), found.Select(p => p.PageId).Order(StringComparer.Ordinal));
+        Assert.Equal(urls.Select(PageUrl.PageId).Order(StringComparer.Ordinal), found.Select(p => p.Page.PageId).Order(StringComparer.Ordinal));
         Assert.Equal(urls.Select(PageUrl.PageId).Order(StringComparer.Ordinal), receipts.Select(p => p.PageId).Order(StringComparer.Ordinal));
     }
 
@@ -776,7 +779,7 @@ public sealed class PageTests : ServiceTestBase
         var pages = Pages();
         var queued = await pages.SubmittedPageAsync(Url, transient: true, ct);
         Assert.Equal(PageStatus.Pending, (await pages.SubmitOneAsync(Url, transient: false, ct)).Status);
-        await pages.FetchAsync(new PageJob(queued.PageId, Url), queued.JobId!, lastAttempt: true, () => Task.CompletedTask, ct);
+        await pages.FetchAsync(new PageJob(queued.PageId, Url), (await pages.StoredAsync(queued.PageId, ct)).JobId!, lastAttempt: true, () => Task.CompletedTask, ct);
 
         await pages.ReleaseAsync([queued.PageId], ct);
 

@@ -72,7 +72,7 @@ public sealed class PageStopTests : IDisposable
         Assert.Equal([$"{PageId}|PENDING"], half.Select(s => string.Join('|', s.Split('|')[..2]))); // the page, no job
         Assert.Equal(await StateAsync(_uninterrupted, ct), await StateAsync(_stopped, ct));
         Assert.Equal((new PageReceipt(PageId, Url, PageStatus.Pending, T0), uninterrupted), (receipt, uninterrupted));
-        var page = (await stopped.GetAsync(PageId, ct))!;
+        var page = await stopped.StoredAsync(PageId, ct);
         Assert.Contains($"{page.JobId}|{page.BatchId}|FETCH_PAGE:{PageId}:2026-11-04|PENDING|", (await StateAsync(_stopped, ct))[1], StringComparison.Ordinal);
 
         await stopped.SubmitAsync([Url], transient: false, ct);
@@ -90,7 +90,7 @@ public sealed class PageStopTests : IDisposable
         await StopBeforeAsync(_stopped, "INSERT ON job", ct);
         await Assert.ThrowsAsync<SqliteException>(() => stopped.SubmitAsync([Url], transient: false, ct));
         await RestartAsync(_stopped, ct);
-        var jobId = (await stopped.GetAsync(PageId, ct))!.JobId;
+        var jobId = (await stopped.StoredAsync(PageId, ct)).JobId;
         var worker = new BatchService(new JobStore(_stopped.Db), null, new BatchOptions(), clock, pages: stopped.Fetcher);
 
         var reading = stopped.GetAllAsync([PageId], TimeSpan.FromMinutes(10), ct).ToListAsync(ct).AsTask();
@@ -102,7 +102,7 @@ public sealed class PageStopTests : IDisposable
 
         // Real time bounds only a failure: a page that never arrives would otherwise leave the read polling the manual clock.
         var settled = Assert.Single(await reading.WaitAsync(TimeSpan.FromSeconds(10), TimeProvider.System, ct));
-        Assert.Equal((PageId, PageStatus.Read, jobId), (settled.PageId, settled.Page?.Status, settled.Page?.JobId));
+        Assert.Equal((PageId, PageStatus.Read, jobId), (settled.PageId, settled.Page?.Status, (await stopped.StoredAsync(PageId, ct)).JobId));
         await using var c = await _stopped.Db.OpenAsync(ct);
         Assert.Equal([$"{jobId}|SUCCEEDED"], await c.QueryAsync<string>("SELECT job_id || '|' || status FROM job"));
     }
@@ -137,7 +137,8 @@ public sealed class PageStopTests : IDisposable
         Assert.Equal(bySubmit ? [] : [1, 0], repairs);
         Assert.Equal(repaired.Skip(bySubmit ? 1 : 0), (await StateAsync(_stopped, ct)).Skip(bySubmit ? 1 : 0));
         Assert.Equal(2, repaired.Length); // the page and the one job
-        Assert.Equal(("j-earlier", "b-earlier"), ((await pages.GetAsync(PageId, ct))!.JobId, (await pages.GetAsync(PageId, ct))!.BatchId));
+        var stored = await pages.StoredAsync(PageId, ct);
+        Assert.Equal(("j-earlier", "b-earlier"), (stored.JobId, stored.BatchId));
         await new BatchService(new JobStore(_stopped.Db), null, new BatchOptions(), clock, pages: pages.Fetcher).RunOnceAsync(ct);
         Assert.Equal(PageStatus.Read, (await pages.GetAsync(PageId, ct))!.Status);
     }
@@ -165,8 +166,8 @@ public sealed class PageStopTests : IDisposable
         Assert.Equal(repaired, await StateAsync(_stopped, ct));
         await new BatchService(new JobStore(_stopped.Db), null, new BatchOptions(), clock, pages: pages.Fetcher).RunOnceAsync(ct);
 
-        var page = (await pages.GetAsync(PageId, ct))!;
-        Assert.Equal((PageStatus.Read, "j-earlier", "b-earlier"), (page.Status, page.JobId, page.BatchId));
+        var page = await pages.StoredAsync(PageId, ct);
+        Assert.Equal((PageStatus.Read, "j-earlier", "b-earlier"), (page.Page.Status, page.JobId, page.BatchId));
         await using var read = await _stopped.Db.OpenAsync(ct);
         Assert.Equal(["j-earlier|SUCCEEDED|1|0|"], await read.QueryAsync<string>(
             "SELECT job_id || '|' || status || '|' || attempt_count || '|' || release_count || '|' || IFNULL(error_code, '') FROM job"));
@@ -200,8 +201,8 @@ public sealed class PageStopTests : IDisposable
 
         Assert.Equal(1, await pages.Fetcher.QueueStrandedAsync(ct));
 
-        var page = (await pages.GetAsync(PageId, ct))!;
-        Assert.Equal((PageStatus.Pending, "j-earlier", "b-earlier"), (page.Status, page.JobId, page.BatchId));
+        var page = await pages.StoredAsync(PageId, ct);
+        Assert.Equal((PageStatus.Pending, "j-earlier", "b-earlier"), (page.Page.Status, page.JobId, page.BatchId));
         Assert.Equal([$"j-earlier|{status}|1|1|{leaseOwner}|{leaseExpiry}|2026-11-04T00:00:20.0000000+00:00|TIMEOUT|"], job);
         Assert.Equal(job, await JobRowsAsync(_stopped, ct));
     }
@@ -216,14 +217,14 @@ public sealed class PageStopTests : IDisposable
         var pages = Pages(_stopped, clock);
         await pages.SubmitAsync([Url], transient: false, ct);
         await new BatchService(new JobStore(_stopped.Db), null, new BatchOptions(), clock, pages: pages.Fetcher).RunOnceAsync(ct);
-        var page = (await pages.GetAsync(PageId, ct))!;
+        var page = await pages.StoredAsync(PageId, ct);
         var job = await JobRowsAsync(_stopped, ct);
 
         await using var c = await _stopped.Db.OpenAsync(ct);
         var requeued = await c.ExecuteAsync(_stopped.Db.Sql["Job.RequeueKeyJob"],
             new { pageId = PageId, jobId = "j-other", idempotencyKey = $"FETCH_PAGE:{PageId}:2026-11-04", now = "2026-11-04T00:01:00.0000000+00:00" });
 
-        Assert.Equal((PageStatus.Read, 0), (page.Status, requeued));
+        Assert.Equal((PageStatus.Read, 0), (page.Page.Status, requeued));
         Assert.StartsWith($"{page.JobId}|SUCCEEDED|1|0|", Assert.Single(job), StringComparison.Ordinal);
         Assert.Equal(job, await JobRowsAsync(_stopped, ct));
     }
@@ -267,7 +268,7 @@ public sealed class PageStopTests : IDisposable
         foreach (var url in new[] { Url, "https://news.example.test/a/3" })
         {
             var queued = await pages.SubmittedPageAsync(url, transient: true, ct);
-            await pages.FetchAsync(new PageJob(queued.PageId, url), queued.JobId!, lastAttempt: true, () => Task.CompletedTask, ct);
+            await pages.FetchAsync(new PageJob(queued.PageId, url), (await pages.StoredAsync(queued.PageId, ct)).JobId!, lastAttempt: true, () => Task.CompletedTask, ct);
         }
         await using (var c = await _stopped.Db.OpenAsync(ct))
             await c.ExecuteAsync($"DELETE FROM job WHERE idempotency_key LIKE 'FETCH_PAGE:{PageId}:%'");
@@ -294,7 +295,7 @@ public sealed class PageStopTests : IDisposable
         foreach (var url in new[] { Url, Second })
         {
             var queued = await pages.SubmittedPageAsync(url, transient: true, ct);
-            await pages.FetchAsync(new PageJob(queued.PageId, url), queued.JobId!, lastAttempt: true, () => Task.CompletedTask, ct);
+            await pages.FetchAsync(new PageJob(queued.PageId, url), (await pages.StoredAsync(queued.PageId, ct)).JobId!, lastAttempt: true, () => Task.CompletedTask, ct);
             clock.Advance(TimeSpan.FromSeconds(1));
         }
         clock.Advance(PageReceiver.MaxAge);
@@ -326,7 +327,7 @@ public sealed class PageStopTests : IDisposable
         foreach (var pages in new[] { stopped, uninterrupted })
         {
             var queued = await pages.SubmittedPageAsync(Url, transient: true, ct);
-            await pages.FetchAsync(new PageJob(PageId, Url), queued.JobId!, lastAttempt: true, () => Task.CompletedTask, ct);
+            await pages.FetchAsync(new PageJob(PageId, Url), (await pages.StoredAsync(queued.PageId, ct)).JobId!, lastAttempt: true, () => Task.CompletedTask, ct);
         }
         if (!released)
         {

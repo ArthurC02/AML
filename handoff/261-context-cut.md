@@ -50,7 +50,7 @@ IA `IdentityAdjudication`, CA `Cases`. Core's order, each using only those befor
 | `Identity/RegistrationNumbers.cs` | whole file (document-number checks) | `SharedKernel/Normalization/RegistrationNumbers.cs` |
 | `NameStatistics/*` | the judgement numbers and what concludes from them (`NameFrequencySettings`' dependence factor and namesake limit, `NameFrequencyPolicy`) | `IdentityAdjudication/`; the statistics, how a name splits and `Estimate` stay PL |
 | `Pages/PageReading.cs` | the literal `WEB:` key prefix | one definition in SK (`Shared/WebKeys.cs` today), read by PL and PTR |
-| `PageRecord.JobId`, `BatchId` | job plumbing in a PTR record | decide in step 1: a record of the store beside the page, or stays with its reason written |
+| `PageRecord.JobId`, `BatchId` | job plumbing in a PTR record | built in change 267: removed from `PageRecord`; the store's `PageUnderJob` (`Services/Ports/IPageStore.cs`) holds them, and the bank API's `GET /api/pages/{pageId}` adds them on a host that keeps its own pages (`Api/Endpoints/PagesEndpoints.cs` `ReceivedPage`) |
 
 ### Dependencies to break
 

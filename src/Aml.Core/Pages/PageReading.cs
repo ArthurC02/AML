@@ -6,13 +6,11 @@ namespace Aml.Core.Pages;
 
 public enum PageStatus { Pending, Read, Refused, Failed }
 
-public sealed record PageRecord(
+public record PageRecord(
     string PageId,
     string Url,
     PageStatus Status,
     DateTimeOffset RequestedAt,
-    string? JobId,
-    string? BatchId,
     string? Problem = null,
     string? FinalUrl = null,
     string? MediaType = null,

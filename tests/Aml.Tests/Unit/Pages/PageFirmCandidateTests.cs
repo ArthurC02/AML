@@ -44,7 +44,7 @@ public class PageFirmCandidateTests
     ];
 
     private static PageRecord Page(PageJudgment? judgment) =>
-        new(PageId, Url, PageStatus.Read, new DateTimeOffset(2026, 11, 20, 0, 0, 0, TimeSpan.Zero), null, null, null, Url, "text/html", "吸金案起訴",
+        new(PageId, Url, PageStatus.Read, new DateTimeOffset(2026, 11, 20, 0, 0, 0, TimeSpan.Zero), null, Url, "text/html", "吸金案起訴",
             new DateTimeOffset(2026, 11, 20, 8, 0, 0, TimeSpan.Zero), "C0FFEE", Text, PageReadings.Read(PageId, Text, null, []).Persons, [], Judgment: judgment);
 
     private static CaseInput Input(PageRecord page, ScreenedSubject subject) =>

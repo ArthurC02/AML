@@ -51,20 +51,21 @@ public class ProfileMergeTests
         var forward = ProfileMerge.Resolve(profiles);
         Assert.Empty(forward.Groups);
         Assert.Equal(rejected, forward.Rejected.Select(e => $"{e.A[3..]}-{e.B[3..]}"));
-        Assert.All(forward.Rejected, e => Assert.Equal($"{ReasonCodes.GenderConflict}(DJ:A,DJ:C)", e.Conflict));
+        Assert.All(forward.Rejected, e => Assert.Equal("MERGE_GENDER_CONFLICT(DJ:A,DJ:C)", e.Conflict));
 
         Assert.Equal(Json(forward), Json(ProfileMerge.Resolve(Enumerable.Reverse(profiles))));
         Assert.Equal(Json(forward), Json(ProfileMerge.Resolve([.. profiles.Skip(1), profiles[0]])));
     }
 
     // Two Profiles sharing a passport contradict each other on birth dates only when both give some and none agrees
-    // (DOB_CONFLICT); a side without any, or one agreeing date among several, is no contradiction. Dates of DJ:1 | DJ:2.
+    // (MERGE_DOB_CONFLICT, no two-year tolerance); a side without any, or one agreeing date among several, is no contradiction. Dates of DJ:1 | DJ:2.
     [Theory]
     [InlineData("1980-05-20", "", null)]
     [InlineData("", "1980-05-20", null)]
     [InlineData("1980-05-20,1990-01-01", "1980-05-20", null)]
     [InlineData("1980-05-20", "1990-01-01,1980-05-20", null)]
-    [InlineData("1980-05-20", "1990-01-01", "DOB_CONFLICT(DJ:1,DJ:2)")]
+    [InlineData("1980-05-20", "1990-01-01", "MERGE_DOB_CONFLICT(DJ:1,DJ:2)")]
+    [InlineData("1980-05-20", "1980-05-21", "MERGE_DOB_CONFLICT(DJ:1,DJ:2)")]
     public void Birth_dates_refuse_a_merge_only_when_both_give_some_and_none_agrees(string first, string second, string? conflict)
     {
         static PartialDate[] Dates(string s) =>

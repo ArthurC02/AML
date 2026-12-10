@@ -35,7 +35,7 @@ public class PageCandidateTests
             stageCodes ?? [], [], readBy);
 
     private static PageRecord Page(string text) =>
-        new(PageId, Url, PageStatus.Read, new DateTimeOffset(2026, 11, 20, 0, 0, 0, TimeSpan.Zero), "j", "b", null, Url, "text/html", "詐欺案起訴",
+        new(PageId, Url, PageStatus.Read, new DateTimeOffset(2026, 11, 20, 0, 0, 0, TimeSpan.Zero), null, Url, "text/html", "詐欺案起訴",
             new DateTimeOffset(2026, 11, 20, 8, 0, 0, TimeSpan.Zero), "C0FFEE", text, PageReadings.Read(PageId, text, null, []).Persons, []);
 
     private static CaseInput Input(PageRecord page, ScreenedSubject? subject = null) =>
@@ -300,12 +300,17 @@ public class PageCandidateTests
         Assert.Equal("王大明", Assert.Single(e.NewsDigest!.People).Name);
     }
 
-    [Fact]
-    public void A_page_snapshot_in_the_case_files_is_read_as_the_page_with_its_hash_and_never_as_an_attachment()
+    // A file pinned before the page lost its job ids may still name them, null: it reads as the same page.
+    [Theory]
+    [InlineData("")]
+    [InlineData("\"jobId\":null,\"batchId\":null,")]
+    public void A_page_snapshot_in_the_case_files_is_read_as_the_page_with_its_hash_and_never_as_an_attachment(string earlierProperties)
     {
+        var written = PageSnapshots.Write(Page("被告王大明涉嫌詐欺。"));
+        Assert.DoesNotContain("jobId", written, StringComparison.Ordinal);
         var files = new Dictionary<string, string>(SyntheticCaseGenerator.Generate()[0].Files)
         {
-            [PageSnapshots.FileName(PageId)] = PageSnapshots.Write(Page("被告王大明涉嫌詐欺。")),
+            [PageSnapshots.FileName(PageId)] = "{" + earlierProperties + written[1..],
         };
 
         var input = TxtCaseReader.ReadFiles(files);

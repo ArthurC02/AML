@@ -51,8 +51,11 @@ public sealed class PageReceiver(IPageStore store, TimeProvider clock) : IReceiv
     public Task ReleaseAsync(IReadOnlyList<string> pageIds, CancellationToken ct) =>
         store.ReleaseAsync([.. pageIds.Where(PageUrl.IsPageId)], clock.GetUtcNow() - MaxAge, ct);
 
-    public Task<PageRecord?> GetAsync(string pageId, CancellationToken ct) =>
-        PageUrl.IsPageId(pageId) ? store.GetAsync(pageId, ct) : Task.FromResult<PageRecord?>(null);
+    public async Task<PageRecord?> GetAsync(string pageId, CancellationToken ct) => (await GetWithJobAsync(pageId, ct).ConfigureAwait(false))?.Page;
+
+    /// <summary>With the FETCH_PAGE job it is queued under: only this host's own store knows it, the platform's client does not.</summary>
+    public async Task<PageUnderJob?> GetWithJobAsync(string pageId, CancellationToken ct) =>
+        PageUrl.IsPageId(pageId) ? await store.GetAsync(pageId, ct).ConfigureAwait(false) : null;
 
     /// <summary>Bounds the memory of a many-page read (a page's text is at most 5,242,880 characters).</summary>
     public const int PagesPerRead = 20;
@@ -91,7 +94,7 @@ public sealed class PageReceiver(IPageStore store, TimeProvider clock) : IReceiv
     private async Task<List<SettledPage>> ReadSettledAsync(string[] ids, List<string> pending, CancellationToken ct)
     {
         var shaped = ids.Where(PageUrl.IsPageId).ToList();
-        var found = (shaped.Count == 0 ? [] : await store.GetAllAsync(shaped, ct).ConfigureAwait(false)).ToDictionary(p => p.PageId, StringComparer.Ordinal);
+        var found = (shaped.Count == 0 ? [] : await store.GetAllAsync(shaped, ct).ConfigureAwait(false)).ToDictionary(s => s.Page.PageId, s => s.Page, StringComparer.Ordinal);
         var settled = new List<SettledPage>(ids.Length);
         foreach (var id in ids)
             if (found.GetValueOrDefault(id) is { Status: PageStatus.Pending }) pending.Add(id);

@@ -29,7 +29,7 @@ public class PlatformDocumentsTests
     private const string Person = """{"profileKey":"WEB:{id}-1","name":"張文華","forms":["張文華"],"roles":["被告"],"mentions":[{"at":2,"length":3}],"identifiers":[],"statedBirthDates":[],"stage":"INDICTED","stageReasonCodes":[],"events":[],"readBy":"RULE_READ"}""";
 
     private static string ReadPage(string? id = null) =>
-        """{"pageId":"{id}","url":"https://news.example.test/case/7","status":"READ","requestedAt":"2026-12-05T00:00:00+00:00","jobId":"j-1","batchId":"b-1","fetchedAt":"2026-12-05T00:00:00+00:00","contentHash":"{hash}","text":"被告張文華涉嫌詐欺，遭起訴。","persons":[{person}],"otherEvents":[],"publishedOn":{"year":2026,"month":12,"day":4},"publishedOnSource":"METADATA"}"""
+        """{"pageId":"{id}","url":"https://news.example.test/case/7","status":"READ","requestedAt":"2026-12-05T00:00:00+00:00","fetchedAt":"2026-12-05T00:00:00+00:00","contentHash":"{hash}","text":"被告張文華涉嫌詐欺，遭起訴。","persons":[{person}],"otherEvents":[],"publishedOn":{"year":2026,"month":12,"day":4},"publishedOnSource":"METADATA"}"""
             .Replace("{person}", Person, StringComparison.Ordinal).Replace("{id}", id ?? PageId, StringComparison.Ordinal).Replace("{hash}", Hash, StringComparison.Ordinal);
 
     private static readonly string Hash = new('a', 64);
@@ -128,7 +128,7 @@ public class PlatformDocumentsTests
         var (request, body) = Assert.Single(platform.Sent);
         Assert.Equal((HttpMethod.Get, $"http://platform.test/v1/documents/{PageId}", ""), (request.Method, request.RequestUri!.AbsoluteUri, body));
         Assert.Equal(["Accept"], request.Headers.Select(h => h.Key));
-        Assert.Equal((PageStatus.Read, (string?)null), (page!.Status, page.JobId));
+        Assert.Equal(PageStatus.Read, page!.Status);
         Assert.Equal([("getDocument", (int?)200)], observed);
     }
 
@@ -317,7 +317,7 @@ public class PlatformDocumentsTests
             [new StageReaderResult(StageReaderNames.Rules, LegalStage.Indicted, "STAGE_KEYWORD"), new StageReaderResult(StageReaderNames.LanguageModel, LegalStage.Indicted, Quote: "遭起訴", QuoteInText: true)],
             [], [new PageEvent(indictment, 17)], PersonReadBy.RuleRead);
         var model = new NewsModelReadout("v1", [new NewsModelEntity("張文華", [], false, NewsParty.Suspect, true, 1, [new NewsModelEvent(NewsEventType.Indictment, NewsCertainty.Stated, 0.9, "遭起訴。")], [])]);
-        var page = new PageRecord(PageId, Url, PageStatus.Read, T0, "j-1", "b-1", null, Url, "text/html", "詐欺案", T0, Hash, RichText, [person], [], model,
+        var page = new PageRecord(PageId, Url, PageStatus.Read, T0, null, Url, "text/html", "詐欺案", T0, Hash, RichText, [person], [], model,
             new PartialDate(2026, 12, 4), PublicationSource.Metadata);
         return JsonNode.Parse(System.Text.Json.JsonSerializer.Serialize(page, CaseJson.Options))!.AsObject();
     }

@@ -38,9 +38,8 @@ public sealed class PageFetcher(IPageStore store, Func<Uri, CancellationToken, T
         var published = PageReadings.Published(fetched, fetchedAt);
         var reading = await reader.ReadAsync(job.PageId, fetched, fetchedAt, published, lastAttempt, deadline, ct).ConfigureAwait(false);
         var stored = await store.GetAsync(job.PageId, ct).ConfigureAwait(false) ?? throw new InvalidOperationException($"Page {job.PageId} is not stored");
-        var outcome = stored with
+        var outcome = stored.Page with
         {
-            JobId = jobId,
             Status = reading is not null ? PageStatus.Read : fetched.Transient ? PageStatus.Failed : PageStatus.Refused,
             Problem = fetched.Problem,
             FinalUrl = fetched.FinalUrl,
@@ -59,7 +58,7 @@ public sealed class PageFetcher(IPageStore store, Func<Uri, CancellationToken, T
         ct.ThrowIfCancellationRequested();
         await beforeWrite().ConfigureAwait(false);
         // False when the page was queued again under another job since; that job stores its own outcome.
-        await store.SaveAsync(outcome, ct).ConfigureAwait(false);
+        await store.SaveAsync(stored with { Page = outcome, JobId = jobId }, ct).ConfigureAwait(false);
     }
 }
 

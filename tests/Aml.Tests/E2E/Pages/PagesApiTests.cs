@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json.Nodes;
+using Aml.Core.Pages;
 using Aml.Infra.Web;
 using Aml.Tests.Synthetic;
 using Microsoft.AspNetCore.TestHost;
@@ -55,6 +56,42 @@ public sealed class PagesApiTests(ApiHost api) : IClassFixture<ApiHost>
         // its first 16 digits name no page.
         Assert.Equal("0a19321d829332193f4b2fdf8349753a4411e557bea94406edafde4397f92cbf", pageId);
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/pages/{pageId[..16]}", ct)).StatusCode);
+    }
+
+    // A FETCH_PAGE job that dies leaves its page FAILED with the job's code; the page names that job and its batch, and the
+    // batch's rerun reads the page under the same job (external-sources.md#received-url-source-2).
+    [Fact]
+    public async Task A_dead_page_job_is_named_on_the_page_and_a_rerun_of_its_batch_reads_the_page()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var stub = new WebStub(u => u.AbsolutePath == "/robots.txt" ? (HttpStatusCode.NotFound, "text/plain", []) : (HttpStatusCode.OK, "text/html", Encoding.UTF8.GetBytes(Page)));
+        var breaks = 1;
+        await using var host = api.WithWebHostBuilder(b =>
+        {
+            b.UseSetting("Batch:MaxAttempts", "1");
+            b.ConfigureTestServices(s =>
+            {
+                var fetcher = new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), stub);
+                s.AddSingleton<Func<Uri, CancellationToken, Task<PageFetch>>>((url, token) =>
+                    Interlocked.Exchange(ref breaks, 0) == 1 ? throw new InvalidOperationException("reader broke") : WebPages.ReadAsync(fetcher, url, token));
+            });
+        });
+        using var client = host.CreateClient();
+        var posted = await client.PostAsJsonAsync("/api/pages", Urls("https://news.example.test/case/11"), ct);
+        var pageId = (string)JsonNode.Parse(await posted.Content.ReadAsStringAsync(ct))!["pages"]![0]!["receipt"]!["pageId"]!;
+
+        var failed = await Wait.UntilAsync(async () => JsonNode.Parse(await client.GetStringAsync($"/api/pages/{pageId}", ct))!,
+            p => (string?)p["status"] != "PENDING", "the page job to die", ct);
+        Assert.Equal(("FAILED", "EXCEPTION:InvalidOperationException"), ((string)failed["status"]!, (string)failed["problem"]!));
+        var (jobId, batchId) = ((string)failed["jobId"]!, (string)failed["batchId"]!);
+        var item = JsonNode.Parse(await client.GetStringAsync($"/api/batches/{batchId}?view=full", ct))!["items"]![0]!;
+        Assert.Equal((jobId, "DEAD_LETTER"), ((string)item["jobId"]!, (string)item["status"]!));
+
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsync($"/api/batches/{batchId}/rerun", null, ct)).StatusCode);
+
+        var read = await Wait.UntilAsync(async () => JsonNode.Parse(await client.GetStringAsync($"/api/pages/{pageId}", ct))!,
+            p => (string?)p["status"] == "READ", "the rerun to read the page", ct);
+        Assert.Equal((jobId, batchId), ((string)read["jobId"]!, (string)read["batchId"]!));
     }
 
     // A URL that cannot be fetched is its own entry naming the rule; a request without URLs or with more than 500 is refused

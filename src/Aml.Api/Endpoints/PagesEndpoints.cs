@@ -1,7 +1,10 @@
+using System.Text.Json.Serialization;
 using Aml.Contracts;
 using Aml.Core.Pages;
 using Aml.Services;
+using Aml.Services.Ports;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Mvc;
 
 namespace Aml.Api.Endpoints;
 
@@ -24,18 +27,37 @@ internal static class PagesEndpoints
         .WithName("fetchPages")
         .WithTags(Tags.Sources);
 
-        pages.MapGet("/{pageId}", async Task<Results<Ok<PageRecord>, NotFound, ProblemHttpResult>> (string pageId, string? view, IReceivedPages service, CancellationToken ct) =>
+        // PageReceiver is composed only where this host keeps the pages; with Platform:Url the page comes without a job.
+        pages.MapGet("/{pageId}", async Task<Results<Ok<ReceivedPage>, NotFound, ProblemHttpResult>> (string pageId, string? view, IReceivedPages service,
+            [FromServices] PageReceiver? local, CancellationToken ct) =>
         {
             if (view is not (null or "summary" or "full"))
                 return Problems.Of(Problems.InvalidRequest, $"Unknown view '{view}'.", "Send view=summary (default) or view=full.", new { parameter = "view" });
-            if (await service.GetAsync(pageId, ct) is not { } page) return TypedResults.NotFound();
-            return TypedResults.Ok(view == "full" ? page : PageReadings.Summary(page));
+            var found = local is not null ? await local.GetWithJobAsync(pageId, ct)
+                : await service.GetAsync(pageId, ct) is { } platformPage ? new PageUnderJob(platformPage, null, null) : null;
+            if (found is null) return TypedResults.NotFound();
+            return TypedResults.Ok(new ReceivedPage(view == "full" ? found.Page : PageReadings.Summary(found.Page), found.JobId, found.BatchId));
         })
         .WithSummary("A received page: status (PENDING, READ, REFUSED or FAILED with its problem) and, once READ, the persons it names")
-        .WithDescription("Each person is read by the rules of the news digest, and by the news models and stage models when configured: profileKey (WEB:<pageId>-<n>), name and the forms written, roles, party, every mention's offset in the text, and the legal stage with its basis (and each stage reader when models vote). view=summary (default) leaves out the text, the identifiers written next to a name, the stated age, birth dates and gender, the events and the readers' quotes; view=full adds them, each identifier and event with its offset. A page decides nothing: it is not matched against anyone here. A problem is a PAGE_PROBLEM code in /api/codes, or, for a FAILED page whose FETCH_PAGE job was dead-lettered, that job's JOB_ERROR code (TIMEOUT, EXCEPTION:<type>, LEASE_EXPIRED, RELEASE_LIMIT, INVALID_PAYLOAD, JOB_NOT_ON_THIS_HOST). With Platform:Url set the page is asked of the public-data platform: jobId and batchId are null, and a platform that cannot be reached or does not answer in time is 503 PLATFORM_UNAVAILABLE.")
+        .WithDescription("Each person is read by the rules of the news digest, and by the news models and stage models when configured: profileKey (WEB:<pageId>-<n>), name and the forms written, roles, party, every mention's offset in the text, and the legal stage with its basis (and each stage reader when models vote). view=summary (default) leaves out the text, the identifiers written next to a name, the stated age, birth dates and gender, the events and the readers' quotes; view=full adds them, each identifier and event with its offset. A page decides nothing: it is not matched against anyone here. A problem is a PAGE_PROBLEM code in /api/codes, or, for a FAILED page whose FETCH_PAGE job was dead-lettered, that job's JOB_ERROR code (TIMEOUT, EXCEPTION:<type>, LEASE_EXPIRED, RELEASE_LIMIT, INVALID_PAYLOAD, JOB_NOT_ON_THIS_HOST). jobId and batchId name the FETCH_PAGE job the page is queued under and its batch (POST /api/batches/{batchId}/rerun reruns a dead one). With Platform:Url set the page is asked of the public-data platform, its job runs there and jobId and batchId are left out, and a platform that cannot be reached or does not answer in time is 503 PLATFORM_UNAVAILABLE.")
         .WithName("getPage")
         .WithTags(Tags.Sources);
     }
+}
+
+/// <summary>The page with the job it is queued under, which the page record does not hold (external-sources.md#received-url-source-2).</summary>
+internal sealed record ReceivedPage : PageRecord
+{
+    public ReceivedPage(PageRecord page, string? jobId, string? batchId) : base(page) => (JobId, BatchId) = (jobId, batchId);
+
+    // How JSON reads it: its parameters are the page's positional ones, so the schema requires what PageRecord's does.
+    [JsonConstructor]
+    private ReceivedPage(string pageId, string url, PageStatus status, DateTimeOffset requestedAt, string? jobId, string? batchId)
+        : this(new PageRecord(pageId, url, status, requestedAt), jobId, batchId) { }
+
+    public string? JobId { get; init; }
+
+    public string? BatchId { get; init; }
 }
 
 /// <summary>The URLs of one request; at most <see cref="MaxUrls"/>, what the platform's readUrls takes in one request.</summary>

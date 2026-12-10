@@ -55,7 +55,7 @@ public class SyntheticPageCaseTests
             var fetchedAt = new DateTimeOffset(AsOf.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
             var (publishedOn, publishedFrom) = PageReadings.Published(fetched, fetchedAt);
             Count($"publication date {EnumCodes.Code(publishedFrom)}" + (publishedOn == f.PublishedOn ? "" : $", truth {f.PublishedOn?.ToString() ?? "none"}"));
-            var record = new PageRecord(pageId, canonical!, PageStatus.Read, default, null, null, null, fetched.FinalUrl, fetched.MediaType, fetched.Title,
+            var record = new PageRecord(pageId, canonical!, PageStatus.Read, default, null, fetched.FinalUrl, fetched.MediaType, fetched.Title,
                 fetchedAt, fetched.ContentHash, fetched.Text, reading.Persons, reading.OtherEvents, reading.Model, publishedOn, publishedFrom);
             var input = TxtCaseReader.ReadFiles(new Dictionary<string, string>(cases[f.CustomerCase].Files) { [PageSnapshots.FileName(pageId)] = PageSnapshots.Write(record) });
             var analysis = CaseAnalyzer.Analyze(input, asOf: AsOf);

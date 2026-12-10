@@ -96,7 +96,7 @@ The rules for merging Profiles that describe the same person (across Profile IDs
 
 - `SHARED_DOCUMENT_KEY`: the same document type, issuing country and number, compared as the [direct document match](#direct-document-match) compares them (type in any case, the country as its code, a `TW_` type without a country is Taiwan's, an IMO number without a country). The numbers that comparison refuses (blank, a placeholder, shorter than four characters, one repeated character, a Taiwan ID failing its check digit …) are listed in [documents](extraction-and-normalization.md#documents); an issuing jurisdiction that is an unmapped raw string is an unknown country. The known types are `TW_NATIONAL_ID`, `PASSPORT`, `TW_RESIDENT_CERTIFICATE` (issued to one natural person) and `REGISTRATION_NUMBER`, `IMO_NUMBER` (an entity's).
 - `RECORDED_SOURCE_LINK`: a relationship the source labels as the same person (Same As, Duplicate, Duplicate Of, Alias Profile, 同一人).
-- The links join Profiles into would-be groups (union-find, iterative, union by size). A contradiction is opposite genders (`GENDER_CONFLICT`) or no agreeing DOB (`DOB_CONFLICT`); a refused link is listed under `rejected` with the group's first contradicting pair in key order. So A (female, document X), E (X and Z), F (Y and Z) and C (male, Y) give no group, and neither do A, B (X and Y), C and D (Y), though D contradicts no one (the briefing session's ruling, 2026-12-08). A Profile key given twice keeps its last record, as the list index does.
+- The links join Profiles into would-be groups (union-find, iterative, union by size). A contradiction is opposite genders (`MERGE_GENDER_CONFLICT`) or no agreeing DOB (`MERGE_DOB_CONFLICT`: both Profiles give dates and no two agree at their common precision, so a one-day difference contradicts, without the two-year tolerance); these codes are the merge's own, not identity adjudication's `GENDER_CONFLICT` and `DOB_CONFLICT` ([each Context owns the codes it emits](../domain/contexts-and-boundaries.md)). A refused link is listed under `rejected` with the group's first contradicting pair in key order. So A (female, document X), E (X and Z), F (Y and Z) and C (male, Y) give no group, and neither do A, B (X and Y), C and D (Y), though D contradicts no one (the briefing session's ruling, 2026-12-08). A Profile key given twice keeps its last record, as the list index does.
 - Every accepted merge is kept as an edge with its own basis and document key.
 - The group-size limit is ten Profiles: the links of a larger would-be group are refused with `OVERSIZED_GROUP` before any pair is compared (the comparison is pairwise, so the limit bounds it); the group-size and document-length limits are judgement calls pending real list volumes.
 
@@ -211,7 +211,7 @@ The boundary is computed by `PartialDate.IsMoreThanYearsApart`. Examples:
 - coarser values: years 1980 and 1982 are within, 1980 and 1983 a conflict; 1980-05 and 1982-05 within, 1982-06 a conflict; 1980-05-20 against the year 1982 within, against 1983 a conflict;
 - 民國69年 = 1980.
 
-A conflict with all of scattered Profile DOBs is downgraded with `SOURCE_QUALITY_DOWNGRADE`; an agreement within tolerance with one of them is `PROFILE_MULTIPLE_DOB`. Profile merges refuse a merge only on no agreeing DOB (`DOB_CONFLICT` there keeps its merge meaning).
+A conflict with all of scattered Profile DOBs is downgraded with `SOURCE_QUALITY_DOWNGRADE`; an agreement within tolerance with one of them is `PROFILE_MULTIPLE_DOB`. The tolerance does not apply to Profile merges, which refuse a merge only on no agreeing DOB, with their own code (`MERGE_DOB_CONFLICT`, [Profile-level deduplication](#profile-level-deduplication)).
 
 Its cost, stated plainly:
 
@@ -717,6 +717,8 @@ Comparison findings are evidence details, not decision reason codes; they explai
 | `NOT_COMPARABLE` | DOCUMENT or EMPLOYMENT | a value is present but cannot be compared (another document type or country; occupation category only); does not block row 4 |
 | `SAME_ORGANIZATION_POSSIBLE_PERIOD` | EMPLOYMENT, UNCERTAIN | same organization; the periods might overlap, but not under every reading; no support, score or block on row 4 |
 | `OVERSIZED_GROUP` | refused Profile merge link | its would-be group has more than ten Profiles, so nothing merges; a person resolves the links |
+| `MERGE_GENDER_CONFLICT` | refused Profile merge link | two Profiles of its would-be group state opposite genders, so nothing merges; a person resolves the links |
+| `MERGE_DOB_CONFLICT` | refused Profile merge link | two Profiles of its would-be group both give a date of birth and none agrees at the precision both have (no two-year tolerance), so nothing merges; a person resolves the links |
 
 ## Explainability
 

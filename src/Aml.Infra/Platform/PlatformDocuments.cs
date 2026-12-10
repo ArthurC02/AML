@@ -266,7 +266,7 @@ public sealed class PlatformDocuments(HttpClient http, TimeSpan timeout, TimePro
         // A SHA-256 of the fetched body, as the fetcher writes it; the bank cannot recompute it, it never sees those bytes.
         if (page.ContentHash is { } hash && !(hash.Length == 64 && hash.All(char.IsAsciiHexDigitLower))) throw Lacks("contentHash");
         if (!PublishedAsRead(page)) throw Lacks("publishedOn");
-        return page with { JobId = null, BatchId = null, Persons = page.Persons?.Select((p, i) => p with { ProfileKey = PageReadings.PersonKey(pageId, i + 1) }).ToList() };
+        return page with { Persons = page.Persons?.Select((p, i) => p with { ProfileKey = PageReadings.PersonKey(pageId, i + 1) }).ToList() };
     }
 
     // As PageReadings.Published gives them: a date without its source would be weighed as a publication the platform never read.

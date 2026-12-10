@@ -20,6 +20,8 @@ public static class ProfileMerge
     public const string SharedDocument = "SHARED_DOCUMENT_KEY";
     public const string SourceLink = "RECORDED_SOURCE_LINK";
     public const string OversizedGroup = "OVERSIZED_GROUP";
+    public const string GenderConflict = "MERGE_GENDER_CONFLICT";
+    public const string DobConflict = "MERGE_DOB_CONFLICT";
 
     // ponytail: a judgement call; revisit with real list volumes.
     private const int MaxGroupSize = 10;
@@ -108,7 +110,7 @@ public static class ProfileMerge
     private static bool IsRecognisedType(DocumentType type) => type.IsPersonUnique || type.IsEntity;
 
     private static string? Conflict(SourceProfile x, SourceProfile y) =>
-        x.Gender is { } g && y.Gender is { } h && g != h ? ReasonCodes.GenderConflict
-        : x.DatesOfBirth.Count > 0 && y.DatesOfBirth.Count > 0 && !x.DatesOfBirth.Any(d => y.DatesOfBirth.Any(d.AgreesWith)) ? ReasonCodes.DobConflict
+        x.Gender is { } g && y.Gender is { } h && g != h ? GenderConflict
+        : x.DatesOfBirth.Count > 0 && y.DatesOfBirth.Count > 0 && !x.DatesOfBirth.Any(d => y.DatesOfBirth.Any(d.AgreesWith)) ? DobConflict
         : null;
 }

@@ -18,7 +18,7 @@ public class PageReceiverReadTests
     private static string Id(int n) => n.ToString("x64", System.Globalization.CultureInfo.InvariantCulture);
 
     private static PageRecord Page(string id, PageStatus status) =>
-        new(id, $"https://news.example.test/{id[^4..]}", status, T0, "j-1", "b-1", Problem: status is PageStatus.Refused or PageStatus.Failed ? "ROBOTS_DISALLOWED" : null,
+        new(id, $"https://news.example.test/{id[^4..]}", status, T0, Problem: status is PageStatus.Refused or PageStatus.Failed ? "ROBOTS_DISALLOWED" : null,
             FetchedAt: status == PageStatus.Pending ? null : T0);
 
     /// <summary>Pages in memory; every read counted, with its number of ids.</summary>
@@ -34,10 +34,10 @@ public class PageReceiverReadTests
         private int _polls;
         public int Polls => Volatile.Read(ref _polls);
 
-        public Task<IReadOnlyList<PageRecord>> GetAllAsync(IReadOnlyList<string> pageIds, CancellationToken ct)
+        public Task<IReadOnlyList<PageUnderJob>> GetAllAsync(IReadOnlyList<string> pageIds, CancellationToken ct)
         {
             Reads.Enqueue(pageIds.Count);
-            return Task.FromResult<IReadOnlyList<PageRecord>>([.. pageIds.Where(Pages.ContainsKey).Select(id => Pages[id])]);
+            return Task.FromResult<IReadOnlyList<PageUnderJob>>([.. pageIds.Where(Pages.ContainsKey).Select(id => new PageUnderJob(Pages[id], "j-1", "b-1"))]);
         }
 
         public Task<IReadOnlyList<PageReceipt>> GetReceiptsAsync(IReadOnlyList<string> pageIds, CancellationToken ct)
@@ -48,10 +48,10 @@ public class PageReceiverReadTests
             return Task.FromResult(receipts);
         }
 
-        public Task<PageRecord?> GetAsync(string pageId, CancellationToken ct) => throw new NotSupportedException();
+        public Task<PageUnderJob?> GetAsync(string pageId, CancellationToken ct) => throw new NotSupportedException();
         public Task<IReadOnlyList<StoredPage>> SubmittedAsync(IReadOnlyList<string> pageIds, bool transient, DateTimeOffset before, CancellationToken ct) => throw new NotSupportedException();
         public Task<IReadOnlyList<PageReceipt>> QueueAsync(IReadOnlyList<(PageReceipt Page, NewJob Job)> pages, bool transient, CancellationToken ct) => throw new NotSupportedException();
-        public Task<bool> SaveAsync(PageRecord page, CancellationToken ct) => throw new NotSupportedException();
+        public Task<bool> SaveAsync(PageUnderJob stored, CancellationToken ct) => throw new NotSupportedException();
         public Task<int> QueueStrandedAsync(DateTimeOffset before, Func<PageReceipt, NewJob> job, CancellationToken ct) => throw new NotSupportedException();
         public Task ReleaseAsync(IReadOnlyList<string> pageIds, DateTimeOffset before, CancellationToken ct) => throw new NotSupportedException();
     }

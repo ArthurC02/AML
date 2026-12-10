@@ -30,7 +30,7 @@ public sealed class PageFirmBoundaryTests : ServiceTestBase
     private static readonly PageJudgment Judgment = new(PageJudgmentStatus.Judged, PageCategory.Crime, false, PageTier.Key,
         [new("王大明", PagePartyKind.Person), new("鼎盛資產管理公司", PagePartyKind.Firm), new("宏遠投資股份有限公司", PagePartyKind.Firm)], "test:0123456789ab");
 
-    private static readonly PageRecord Page = new(PageId, Url, PageStatus.Read, new DateTimeOffset(2026, 11, 1, 0, 0, 0, TimeSpan.Zero), null, null, null, Url,
+    private static readonly PageRecord Page = new(PageId, Url, PageStatus.Read, new DateTimeOffset(2026, 11, 1, 0, 0, 0, TimeSpan.Zero), null, Url,
         "text/html", "吸金案起訴", new DateTimeOffset(2026, 11, 1, 8, 0, 0, TimeSpan.Zero), "C0FFEE", Text, PageReadings.Read(PageId, Text, null, []).Persons, [],
         Judgment: Judgment);
 

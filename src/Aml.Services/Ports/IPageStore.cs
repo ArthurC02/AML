@@ -7,10 +7,10 @@ namespace Aml.Services.Ports;
 /// (a page left without its job, <see cref="QueueStrandedAsync"/> too).</summary>
 public interface IPageStore
 {
-    Task<PageRecord?> GetAsync(string pageId, CancellationToken ct);
+    Task<PageUnderJob?> GetAsync(string pageId, CancellationToken ct);
 
     /// <summary>In no order, any number of ids (500 a statement).</summary>
-    Task<IReadOnlyList<PageRecord>> GetAllAsync(IReadOnlyList<string> pageIds, CancellationToken ct);
+    Task<IReadOnlyList<PageUnderJob>> GetAllAsync(IReadOnlyList<string> pageIds, CancellationToken ct);
 
     Task<IReadOnlyList<PageReceipt>> GetReceiptsAsync(IReadOnlyList<string> pageIds, CancellationToken ct);
 
@@ -30,7 +30,7 @@ public interface IPageStore
     Task<int> QueueStrandedAsync(DateTimeOffset before, Func<PageReceipt, NewJob> job, CancellationToken ct);
 
     /// <summary>False (nothing changed) when the page has since been queued under another job.</summary>
-    Task<bool> SaveAsync(PageRecord page, CancellationToken ct);
+    Task<bool> SaveAsync(PageUnderJob stored, CancellationToken ct);
 
     /// <summary>A page's fetch jobs go before the page. A kept page, a page still PENDING, and a page past the bound
     /// requested again since it was found are left as they are.</summary>
@@ -38,3 +38,6 @@ public interface IPageStore
 }
 
 public sealed record StoredPage(PageReceipt Page, bool Kept);
+
+/// <summary>The stored page with the FETCH_PAGE job and batch it is queued under: the store's, never part of the page.</summary>
+public sealed record PageUnderJob(PageRecord Page, string? JobId, string? BatchId);

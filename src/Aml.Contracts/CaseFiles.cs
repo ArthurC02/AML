@@ -9,8 +9,7 @@ public static class PageSnapshotJson
 {
     extension(PageSnapshots)
     {
-        /// <summary>Without the job ids, which mean something only on the host that ran it: the same reading pins the same file.</summary>
-        public static string Write(PageRecord page) => JsonSerializer.Serialize(page with { JobId = null, BatchId = null }, CaseJson.Options);
+        public static string Write(PageRecord page) => JsonSerializer.Serialize(page, CaseJson.Options);
 
         public static PageRecord Read(string json) =>
             JsonSerializer.Deserialize<PageRecord>(json, CaseJson.Options) is { Status: PageStatus.Read, Text: not null } page

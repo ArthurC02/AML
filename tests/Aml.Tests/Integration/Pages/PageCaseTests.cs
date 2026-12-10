@@ -42,7 +42,7 @@ public sealed class PageCaseTests : ServiceTestBase
     {
         _served = text;
         var queued = await _pageService.SubmittedPageAsync(Url, transient: false, ct);
-        await _pageService.FetchAsync(new PageJob(queued.PageId, Url), queued.JobId!, lastAttempt: true, () => Task.CompletedTask, ct);
+        await _pageService.FetchAsync(new PageJob(queued.PageId, Url), (await _pageService.StoredAsync(queued.PageId, ct)).JobId!, lastAttempt: true, () => Task.CompletedTask, ct);
         return (await _pageService.GetAsync(queued.PageId, ct))!;
     }
 

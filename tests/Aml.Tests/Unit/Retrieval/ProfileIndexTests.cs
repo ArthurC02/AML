@@ -56,8 +56,8 @@ public class ProfileIndexTests
         Assert.Empty(result.Groups);
         Assert.Equal(
             [
-                new MergeEdge("DJ:A", "DJ:B", ProfileMerge.SharedDocument, "TW_NATIONAL_ID|TW|A123456789", $"{ReasonCodes.GenderConflict}(DJ:A,DJ:C)"),
-                new MergeEdge("DJ:B", "DJ:C", ProfileMerge.SourceLink, null, $"{ReasonCodes.GenderConflict}(DJ:A,DJ:C)"),
+                new MergeEdge("DJ:A", "DJ:B", ProfileMerge.SharedDocument, "TW_NATIONAL_ID|TW|A123456789", "MERGE_GENDER_CONFLICT(DJ:A,DJ:C)"),
+                new MergeEdge("DJ:B", "DJ:C", ProfileMerge.SourceLink, null, "MERGE_GENDER_CONFLICT(DJ:A,DJ:C)"),
             ], result.Rejected);
     }
 
@@ -66,7 +66,7 @@ public class ProfileIndexTests
     {
         var refused = ProfileMerge.Resolve([Profile("1", ["甲"], docs: [Id], dobs: [new(1970)]), Profile("2", ["乙"], docs: [Id], dobs: [new(1980, 1, 2)])]);
         Assert.Empty(refused.Groups);
-        Assert.StartsWith(ReasonCodes.DobConflict, Assert.Single(refused.Rejected).Conflict);
+        Assert.Equal("MERGE_DOB_CONFLICT(DJ:1,DJ:2)", Assert.Single(refused.Rejected).Conflict);
 
         var merged = ProfileMerge.Group([Profile("1", ["甲"], docs: [Id], dobs: [new(1970)]), Profile("2", ["乙"], docs: [Id], dobs: [new(1970, 5, 1)])]);
         Assert.Equal(["DJ:1", "DJ:2"], Assert.Single(merged).ProfileKeys);

@@ -34,7 +34,7 @@ public sealed class StageReadAheadPageTests : ServiceTestBase
     private static async Task<PageRecord> Fetch(LocalPages pages, bool lastAttempt, CancellationToken ct, string url = Url)
     {
         var queued = await pages.SubmittedPageAsync(url, transient: false, ct);
-        await pages.FetchAsync(new PageJob(queued.PageId, url), queued.JobId!, lastAttempt, () => Task.CompletedTask, ct);
+        await pages.FetchAsync(new PageJob(queued.PageId, url), (await pages.StoredAsync(queued.PageId, ct)).JobId!, lastAttempt, () => Task.CompletedTask, ct);
         return (await pages.GetAsync(queued.PageId, ct))!;
     }
 

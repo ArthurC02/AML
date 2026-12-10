@@ -430,7 +430,7 @@ public sealed class JobTests : ServiceTestBase
     public async Task A_job_that_lost_its_lease_before_writing_stores_no_revision()
     {
         var ct = TestContext.Current.CancellationToken;
-        var batch = new BatchService(new LeaseLostQueue(_jobs), new BatchOptions { RetryDelay = TimeSpan.Zero }, TimeProvider.System,
+        var batch = new BatchService(new ScriptedQueue(_jobs, leaseLost: true), new BatchOptions { RetryDelay = TimeSpan.Zero }, TimeProvider.System,
             new CaseAnalysisJob(_caseService, TxtCaseReader.ReadFiles));
         var b = await batch.SubmitAsync([new BatchItemRequest("subject-11", "event-11", CaseFiles())], ct);
 
@@ -443,17 +443,73 @@ public sealed class JobTests : ServiceTestBase
         Assert.Equal(0, await conn.ExecuteScalarAsync<long>("SELECT current_revision FROM aml_case"));
     }
 
-    /// <summary>The job table as seen by a worker whose lease has passed to another worker: renewing it fails.</summary>
-    private sealed class LeaseLostQueue(IJobStore inner) : IJobStore
+    /// <summary>Its attempt makes the host stop, then ends as given; its failures map as the search job's do.</summary>
+    private sealed class StopsThenEnds(CancellationTokenSource stopping, Exception? thrown) : IJobHandler
     {
-        public Task<bool> RenewLeaseAsync(string jobId, string leaseOwner, DateTimeOffset leaseExpiry, CancellationToken ct) => Task.FromResult(false);
+        public string JobType => "TEST_STOPS";
+
+        public async Task<JobOutcome> RunAsync(JobAttempt attempt, CancellationToken ct)
+        {
+            await stopping.CancelAsync();
+            return thrown is null ? new JobOutcome.Done() : throw thrown;
+        }
+
+        public JobOutcome? Outcome(Exception e) => SearchService.Outcome(e);
+    }
+
+    // pipeline-api-and-batch.md#job-handlers: while the host stops, only the stop itself (or an error wrapping it) releases the
+    // job; anything else, the completion write's failure included, is recorded as when the host is not stopping.
+    [Theory]
+    [InlineData("cancel", "", JobStatus.Pending, null, 0, false)]
+    [InlineData("wrapped", "", JobStatus.Pending, null, 0, false)]
+    [InlineData("two cancellations", "", JobStatus.Pending, null, 0, false)]
+    // A real fault beside a cancellation is not the stop, and is the exception judged.
+    [InlineData("cancellation and provider", "", JobStatus.DeadLetter, "SEARCH_PROVIDER_FAULT", 1, false)]
+    [InlineData("provider", "", JobStatus.DeadLetter, "SEARCH_PROVIDER_FAULT", 1, false)]
+    [InlineData("other", "", JobStatus.Pending, "EXCEPTION:InvalidOperationException", 1, false)]
+    [InlineData("", "complete", JobStatus.Pending, "EXCEPTION:IOException", 1, false)]
+    // The failure cannot be recorded either: the warning is written and the job waits for its lease to expire.
+    [InlineData("", "complete+fail", JobStatus.Running, null, 1, true)]
+    public async Task A_stopping_host_releases_only_a_job_the_stop_interrupted(string thrown, string writesFailing, JobStatus status, string? code, int attempts, bool warned)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var stopping = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        Exception? exception = thrown switch
+        {
+            "cancel" => new OperationCanceledException(stopping.Token),
+            "wrapped" => new AggregateException(new InvalidOperationException("store", new TaskCanceledException())),
+            "two cancellations" => new AggregateException(new OperationCanceledException(), new TaskCanceledException()),
+            "cancellation and provider" => new AggregateException(new TaskCanceledException(), new Aml.Core.Search.WebSearchProviderFaultException("refused")),
+            "provider" => new Aml.Core.Search.WebSearchProviderFaultException("refused"),
+            "other" => new InvalidOperationException("bug"),
+            _ => null,
+        };
+        await _jobs.EnqueueAsync("j1", "TEST_STOPS", "b1", "k1", "{}", T0, ct);
+        var queue = new ScriptedQueue(_jobs, completeThrows: writesFailing.StartsWith("complete", StringComparison.Ordinal),
+            failThrows: writesFailing.EndsWith("fail", StringComparison.Ordinal));
+        var warnings = new List<string>();
+        var batch = new BatchService(queue, new BatchOptions(), TimeProvider.System, new StopsThenEnds(stopping, exception)) { Warn = warnings.Add };
+
+        Assert.Equal(1, await batch.RunOnceAsync(stopping.Token));
+        await batch.DrainAsync(ct);
+
+        var item = Assert.Single(await _jobs.ListItemsAsync("b1", ct));
+        Assert.Equal((status, code, attempts), (item.Status, item.ErrorCode, item.AttemptCount));
+        Assert.Equal(warned, warnings.Any(w => w.Contains("outcome not recorded (IOException)", StringComparison.Ordinal)));
+    }
+
+    /// <summary>The job table as a worker may meet it: its lease passed to another worker (renewing fails), or a write failing.</summary>
+    private sealed class ScriptedQueue(IJobStore inner, bool leaseLost = false, bool completeThrows = false, bool failThrows = false) : IJobStore
+    {
+        public Task<bool> RenewLeaseAsync(string jobId, string leaseOwner, DateTimeOffset leaseExpiry, CancellationToken ct) =>
+            leaseLost ? Task.FromResult(false) : inner.RenewLeaseAsync(jobId, leaseOwner, leaseExpiry, ct);
         public Task<IReadOnlyList<string>> EnqueueAsync(IReadOnlyList<NewJob> jobs, DateTimeOffset now, CancellationToken ct) => inner.EnqueueAsync(jobs, now, ct);
         public Task<IReadOnlyList<ClaimedJob>> ClaimAsync(string leaseOwner, int take, DateTimeOffset now, DateTimeOffset leaseExpiry, CancellationToken ct) =>
             inner.ClaimAsync(leaseOwner, take, now, leaseExpiry, ct);
         public Task<bool> CompleteAsync(string jobId, string leaseOwner, string? caseId, int? revision, DateTimeOffset now, CancellationToken ct) =>
-            inner.CompleteAsync(jobId, leaseOwner, caseId, revision, now, ct);
+            completeThrows ? throw new IOException("disk") : inner.CompleteAsync(jobId, leaseOwner, caseId, revision, now, ct);
         public Task<bool> FailAsync(string jobId, string leaseOwner, bool deadLetter, string errorCode, DateTimeOffset nextAttemptAt, DateTimeOffset now, CancellationToken ct) =>
-            inner.FailAsync(jobId, leaseOwner, deadLetter, errorCode, nextAttemptAt, now, ct);
+            failThrows ? throw new IOException("disk") : inner.FailAsync(jobId, leaseOwner, deadLetter, errorCode, nextAttemptAt, now, ct);
         public Task<bool> DeferAsync(string jobId, string leaseOwner, string errorCode, DateTimeOffset nextAttemptAt, CancellationToken ct) =>
             inner.DeferAsync(jobId, leaseOwner, errorCode, nextAttemptAt, ct);
         public Task<JobStatus?> ReleaseAsync(string jobId, string leaseOwner, int maxReleases, int maxAttempts, DateTimeOffset now, CancellationToken ct) => inner.ReleaseAsync(jobId, leaseOwner, maxReleases, maxAttempts, now, ct);

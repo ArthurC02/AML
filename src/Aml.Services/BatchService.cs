@@ -180,30 +180,63 @@ public sealed class BatchService(IJobStore queue, BatchOptions options, TimeProv
         {
             var attempt = new JobAttempt(job.JobId, job.Payload, job.AttemptCount >= options.MaxAttempts, due, () => RenewLeaseBeforeWriteAsync(job, ct));
             outcome = await handler.RunAsync(attempt, linked.Token).ConfigureAwait(false);
-            // Inside the try: a failed completion write is an attempt failed, as any other.
-            if (outcome is JobOutcome.Done)
-            {
-                await RecordAsync(job, outcome).ConfigureAwait(false);
-                return;
-            }
         }
-#pragma warning disable CA1031 // whatever the stop surfaced as (a cancellation, or a database error wrapping one), the job is not at fault
-        catch (Exception) when (ct.IsCancellationRequested)
+#pragma warning disable CA1031 // a cancellation, or an error wrapping only cancellations, is taken as the stop (pipeline-api-and-batch.md#job-handlers)
+        catch (Exception e) when (ct.IsCancellationRequested && IsCancellation(e))
 #pragma warning restore CA1031
         {
-            var released = await queue.ReleaseAsync(job.JobId, job.LeaseOwner, options.MaxReleases, options.MaxAttempts, clock.GetUtcNow(), CancellationToken.None).ConfigureAwait(false);
-            if (released is null) Warn?.Invoke($"Job {job.JobId}: not released on shutdown, its lease had passed to another worker");
-            if (released == JobStatus.DeadLetter) JobTelemetry.JobAttempts.Add(1, new("outcome", "DEAD_LETTER"), new("error_code", ReleaseLimit));
-            else JobTelemetry.JobAttempts.Add(1, new KeyValuePair<string, object?>("outcome", "RELEASED"));
+            await ReleaseAsync(job).ConfigureAwait(false);
             return;
         }
 #pragma warning disable CA1031 // failure isolation: one item's error must not stop the batch
         catch (Exception e)
 #pragma warning restore CA1031
         {
-            outcome = FailureOutcome(job, handler, e);
+            outcome = FailureOutcome(job, handler, ct.IsCancellationRequested ? FirstNotCancelled(e) : e);
+        }
+        // Outside the stop's catch: the completion write takes no token, so its failure is an attempt failed, never the stop.
+        if (outcome is JobOutcome.Done)
+        {
+            if (await CompletionFailureAsync(job, handler, outcome).ConfigureAwait(false) is not { } failure) return;
+            outcome = failure;
         }
         await RecordAsync(job, outcome).ConfigureAwait(false);
+    }
+
+    private static bool IsCancellation(Exception? e) => e switch
+    {
+        null => false,
+        OperationCanceledException => true,
+        AggregateException a => a.InnerExceptions.Count > 0 && a.InnerExceptions.All(IsCancellation),
+        _ => IsCancellation(e.InnerException),
+    };
+
+    // While stopping, an aggregate's cancellations are the stop's, so its first other inner is what failed. Only on that path:
+    // elsewhere an aggregate is judged whole, as it always was.
+    private static Exception FirstNotCancelled(Exception e) =>
+        e is AggregateException a ? a.InnerExceptions.FirstOrDefault(i => !IsCancellation(i)) ?? e : e;
+
+    private async Task ReleaseAsync(ClaimedJob job)
+    {
+        var released = await queue.ReleaseAsync(job.JobId, job.LeaseOwner, options.MaxReleases, options.MaxAttempts, clock.GetUtcNow(), CancellationToken.None).ConfigureAwait(false);
+        if (released is null) Warn?.Invoke($"Job {job.JobId}: not released on shutdown, its lease had passed to another worker");
+        if (released == JobStatus.DeadLetter) JobTelemetry.JobAttempts.Add(1, new("outcome", "DEAD_LETTER"), new("error_code", ReleaseLimit));
+        else JobTelemetry.JobAttempts.Add(1, new KeyValuePair<string, object?>("outcome", "RELEASED"));
+    }
+
+    private async Task<JobOutcome?> CompletionFailureAsync(ClaimedJob job, IJobHandler handler, JobOutcome done)
+    {
+        try
+        {
+            await RecordAsync(job, done).ConfigureAwait(false);
+            return null;
+        }
+#pragma warning disable CA1031 // failure isolation, as for the attempt itself
+        catch (Exception e)
+#pragma warning restore CA1031
+        {
+            return FailureOutcome(job, handler, e);
+        }
     }
 
     // A handler's mapping that throws, or calls a failed attempt done, is its defect: the job's own exception is recorded.

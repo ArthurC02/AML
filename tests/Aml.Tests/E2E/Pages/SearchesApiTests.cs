@@ -120,7 +120,9 @@ public sealed class SearchesApiTests(ApiHost api) : IClassFixture<ApiHost>
 
         // A run is read only under its own Case; the log names the run by its id, never by the name searched.
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/cases/other-case/searches/{searchId}", ct)).StatusCode);
-        Assert.Contains(log.Written, l => l.StartsWith($"Search {searchId}: Completed", StringComparison.Ordinal));
+        // The run is stored before its change is logged (SearchService.CompleteAsync), so COMPLETED can be read first.
+        await Wait.UntilAsync(() => Task.FromResult(log.Written.Any(l => l.StartsWith($"Search {searchId}: Completed", StringComparison.Ordinal))),
+            seen => seen, "the completed run to be logged", ct);
         Assert.DoesNotContain(log.Written, l => l.Contains(Name, StringComparison.Ordinal));
     }
 }

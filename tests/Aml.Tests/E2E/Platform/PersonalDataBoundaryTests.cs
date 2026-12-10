@@ -243,6 +243,9 @@ public sealed class PersonalDataBoundaryTests
         var run = await Wait.UntilAsync(async () => JsonNode.Parse(await client.GetStringAsync($"/api/cases/{caseId}/searches/{searchId}", ct))!,
             r => (string?)r["status"] is "COMPLETED" or "FAILED", "the search to complete", ct);
         Assert.Equal(("COMPLETED", "https://news.example.test/boundary/2"), ((string)run["status"]!, (string?)run["results"]![0]!["url"]));
+        // The run is stored before its change is logged (SearchService.CompleteAsync): the log is read once it holds the run's end.
+        await Wait.UntilAsync(() => Task.FromResult(log.Written.Any(l => l.StartsWith($"Search {searchId}: Completed", StringComparison.Ordinal))),
+            seen => seen, "the completed run to be logged", ct);
 
         var sent = recorded.ToList();
         var queries = run["queries"]!.AsArray().Where(q => (string?)q!["outcome"] == "SENT").Select(q => (string)q!["text"]!).ToList();

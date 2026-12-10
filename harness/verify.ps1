@@ -102,7 +102,7 @@ try {
     if ($first.Names.Count -eq 0) { Write-Host '  (no failing test in the TRX report: the run itself failed, see test.log)' }
     $first.Names | ForEach-Object { Write-Host "  $_" }
     Write-Host "Logs: $logs"
-    $lines += "$t  total $($first.Total), passed $($first.Passed), failed $($first.Failed)" + $(if ($rc2 -eq 0) { '  FLAKY' } else { '' })
+    $lines += "$t  total $($first.Total), passed $($first.Passed), failed $($first.Failed)" + $(if ($rc2 -eq 0) { "  FLAKY (rerun: total $($second.Total), passed $($second.Passed), failed $($second.Failed), skipped $($second.Skipped))" } else { '' })
   }
   if (-not $failed) { $lines | ForEach-Object { Write-Host $_ }; Write-Host 'VERIFIED'; $code = 0 }
 } catch {

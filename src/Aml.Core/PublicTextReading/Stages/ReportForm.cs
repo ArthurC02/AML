@@ -11,8 +11,6 @@ internal static class ReportForm
         return new(sentence, own, own || !bystander);
     }
 
-    internal static bool IsMine(string clause, IReadOnlyList<string> names) => StageText.MentionsAnyName(clause, names);
-
     /// <summary>A clause ending with 宣判 is read with the next (今日宣判，張文華無罪 is one ruling); Clause is the clause as written.</summary>
     internal static IEnumerable<(string Read, string Clause)> Clauses(string news, int start, int length)
     {

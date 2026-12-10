@@ -24,7 +24,7 @@ internal static class LegalStageReading
             var other = false; // from a clause opening on a co-defendant to the next naming the person
             foreach (var (clause, written) in ReportForm.Clauses(news, start, length))
             {
-                var mine = ReportForm.IsMine(clause, names);
+                var mine = StageText.MentionsAnyName(clause, names);
                 other = !mine && (other || ReportForm.OpensOnOther(written));
                 var scope = new ClauseScope(clause, mine, sentence, bystander, other, unnamed);
                 if (DecisionList.FirstOf(Transitions, scope) is { } next) (stage, basis) = (next.Stage, next.Code);

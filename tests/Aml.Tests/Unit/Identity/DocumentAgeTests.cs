@@ -18,19 +18,19 @@ namespace Aml.Tests.Unit.Identity;
 /// </summary>
 public class DocumentAgeTests
 {
-    private static readonly PartialDate On = new(2017, 5, 9);
-    private static readonly PartialDate Child = new(2006, 7, 15); // 10 on 2017-05-09
+    internal static readonly PartialDate On = new(2017, 5, 9);
+    internal static readonly PartialDate Child = new(2006, 7, 15); // 10 on 2017-05-09
 
     private const string Director = "範例地方法院今天判決範例公司負責人林大華、董事張文華等4人各有期徒刑四月。";
     private const string Release = "臺灣高等法院有關105年度上訴字第1234號被告張文華等貪污案件之新聞稿。\n本院審理被告張文華等貪污案件，上訴駁回，於今(9日)宣判。";
 
-    private static ScreenedSubject Customer(PartialDate dob, Document? document = null) =>
+    internal static ScreenedSubject Customer(PartialDate dob, Document? document = null) =>
         new(SubjectRole.Customer, null, ["張文華"], Gender.Male, dob, ["TW"], document, null, null, null, [], []);
 
-    private static SourceProfile Profile(params string[] names) =>
+    internal static SourceProfile Profile(params string[] names) =>
         new("DJ:1", Gender.Male, names.Length == 0 ? ["張文華"] : names, [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
 
-    private static NewsItem Item(string text, PartialDate? on = null) => new("1", null, "標題", "某報", on ?? On, text);
+    internal static NewsItem Item(string text, PartialDate? on = null) => new("1", null, "標題", "某報", on ?? On, text);
 
     private static IdentityResult Decide(PartialDate dob, params NewsItem[] news) => IdentityDecisionPolicy.Decide(Customer(dob), Profile(), news);
 

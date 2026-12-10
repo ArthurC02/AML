@@ -1,7 +1,6 @@
 using Aml.Core.Cases;
 using Aml.Core.Cases.Codes;
 using Aml.Core.Cases.Explanation;
-using Aml.Core.Cases.Scoring;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.PartiesAndLists;
 using Aml.Core.SharedKernel;

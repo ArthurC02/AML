@@ -1,20 +1,13 @@
-using System;
-using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Globalization;
-using System.IO;
-using System.Linq;
-using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Text;
 
 namespace Aml.Analyzers;
 
-/// <summary>
-/// The repository as one compilation sees it (Directory.Build.props): its root, the project's folder, the source files under
-/// a path, and the rule files under build/Aml.Analyzers/Rules. Paths are relative to the root, with '/'.
-/// </summary>
+/// <summary>The repository as one compilation sees it (Directory.Build.props): its root, the project's folder, the source
+/// files under a path, and the rule files under build/Aml.Analyzers/Rules. Paths are relative to the root, with '/'.</summary>
 public sealed class Repository
 {
     public const string RulesFolder = "build/Aml.Analyzers/Rules/";

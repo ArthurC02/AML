@@ -16,7 +16,6 @@ public static partial class PublishedDates
     private const int FirstLines = 3;
     // A label may follow a letterhead of up to four lines (a PDF's office name, its English name split in two).
     private const int FirstLabelLines = 5;
-    private const int FirstGregorianYear = 1000;
     private const string RocEra = "民國";
 
     // Each value is cut to this before any match. No pattern nests a repetition, so a match is linear and needs no timeout:
@@ -200,7 +199,7 @@ public static partial class PublishedDates
     private static PartialDate? Parse(Match m)
     {
         var (y, mo, d) = (m.Groups["y"].Value, m.Groups["m"].Value, m.Groups["d"].Value);
-        var date = m.Groups["roc"].Success || int.Parse(y, CultureInfo.InvariantCulture) < FirstGregorianYear
+        var date = m.Groups["roc"].Success || int.Parse(y, CultureInfo.InvariantCulture) < PartialDate.FirstGregorianYear
             ? PartialDate.Parse($"{RocEra}{y}年{mo}月{d}日") : PartialDate.Parse($"{y}/{mo}/{d}");
         return date is { Precision: DatePrecision.Day } ? date : null;
     }

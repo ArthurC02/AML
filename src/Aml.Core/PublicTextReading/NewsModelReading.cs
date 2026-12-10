@@ -181,7 +181,7 @@ public static partial class NewsModelReading
     // The model reads the closing statutes as steps it would give every defendant.
     private static readonly System.Text.RegularExpressions.Regex ClosingFormula = new("(?:判決|裁定)如主文[。．.]?$");
 
-    private static bool IsRelease(List<string> sentences) => RulingReading.IsCourtRelease(string.Join('\n', sentences.Take(ReleaseHeadSentences)));
+    private static bool IsRelease(List<string> sentences) => RulingForm.IsCourtRelease(string.Join('\n', sentences.Take(ReleaseHeadSentences)));
 
     // In this order, as the limit cuts the last: named sentences and those carried over, then unnamed ones, case-only last.
     private static IEnumerable<Question> Asked(List<string> sentences, List<Entity> entities, bool release)

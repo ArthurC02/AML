@@ -3,7 +3,6 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel;
-using Aml.Core.SharedKernel.Normalization;
 
 namespace Aml.Core.PublicTextReading;
 
@@ -330,7 +329,7 @@ public static partial class NewsDigests
         if (AbsoluteDate().Match(t) is { Success: true } a)
         {
             var year = Number(a.Groups["y"]);
-            if (a.Groups["roc"].Success || year < 1000) year += 1911;
+            if (a.Groups["roc"].Success || year < PartialDate.FirstGregorianYear) year += 1911;
             return latestYear is not { } latest || year <= latest + 1 ? Day(year, Number(a.Groups["m"]), a.Groups["d"].Success ? Number(a.Groups["d"]) : null) : null;
         }
         if (published is not { } p || p.Year < 1800) return null;

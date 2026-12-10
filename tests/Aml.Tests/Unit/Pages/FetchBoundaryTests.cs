@@ -2,7 +2,6 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using Aml.Core.PublicTextReading.Pages;
-using Aml.Infra.Platform;
 using Aml.Infra.Web;
 
 namespace Aml.Tests.Unit.Pages;

@@ -1,6 +1,5 @@
 using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Conditions;
-using Aml.Core.Cases.Scoring;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.SharedKernel;
 using Aml.Infra.Models;

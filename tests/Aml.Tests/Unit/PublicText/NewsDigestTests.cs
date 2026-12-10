@@ -7,7 +7,7 @@ namespace Aml.Tests.Unit.PublicText;
 /// <summary>The news digest on made-up news: people, roles, events with their slots, and the fixed-pattern summary.</summary>
 public class NewsDigestTests
 {
-    private static NewsDigest Digest(string text, params string[] names) =>
+    internal static NewsDigest Digest(string text, params string[] names) =>
         NewsDigests.Build(new NewsItem("1", "d1", "測試新聞", "某報", null, text), names.Length > 0 ? names : ["王大明"], "S2")!;
 
     [Fact]

@@ -279,7 +279,7 @@ public sealed class FlowMeasurements : IDisposable
 
 /// <summary>
 /// The activities that stopped while this lives, of the source named (every source when null) and admitted by
-/// <paramref name="keep"/>. An ActivityListener hears every test running in the process, so other tests keep adding while one
+/// keep. An ActivityListener hears every test running in the process, so other tests keep adding while one
 /// reads: they go into a concurrent queue, and <see cref="Seen"/> is a copy. Its sampling also makes the source's
 /// StartActivity return an activity, which a test needing only an ambient activity uses it for.
 /// </summary>

@@ -56,9 +56,7 @@ public static class NativeNames
 
     public static bool In(Evidence? name) => name?.Detail?.Split('；').Contains(ReasonCodes.NativeNameConflict) == true;
 
-    private static bool HasHan(string name) => NameComparison.NameKey(name).EnumerateRunes().Any(IsHan);
-
-    private static bool IsHan(Rune r) => CjkText.IsHanIdeograph(r);
+    private static bool HasHan(string name) => NameComparison.NameKey(name).EnumerateRunes().Any(CjkText.IsHanIdeograph);
 
     private static int Length(string name) => NameComparison.NameKey(name).EnumerateRunes().Count();
 

@@ -1,5 +1,4 @@
 using Aml.Core.PartiesAndLists;
-using Aml.Core.PublicTextReading;
 using Aml.Core.SharedKernel;
 
 namespace Aml.Core.IdentityAdjudication;

@@ -1,7 +1,4 @@
-using System;
-using System.Collections.Generic;
 using System.Collections.Immutable;
-using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
 
@@ -55,7 +52,7 @@ public sealed class ModuleMapAnalyzer : DiagnosticAnalyzer
                 context.At(Rule, map.At(row), $"{module} has no tests");
     }
 
-    /// <summary>The product files below src/, given relative to it as "Aml.Core\Identity\Data\x.json|…", outside bin and obj.</summary>
+    /// <summary>The product files below src/, given relative to it as "Aml.Core\IdentityAdjudication\Data\x.json|…", outside bin and obj.</summary>
     public static IEnumerable<string> Files(string listed) =>
         listed.Split('|').Select(f => f.Trim().Replace('\\', '/')).Where(f => f.Length > 0)
             .Where(f => f.Split('/') is { Length: >= 2 } parts && parts[1] is not ("bin" or "obj")).Select(f => "src/" + f);

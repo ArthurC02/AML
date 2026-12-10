@@ -7,8 +7,6 @@ namespace Aml.Core.PublicTextReading;
 
 internal static partial class NewsBirthDates
 {
-    private const int FirstGregorianYear = 1000;
-
     /// <summary>民國70年1月1日生, 70年1月生, 1981年1月1日出生, 70年次: a year under 1000 is a ROC year, as news and judgments in Taiwan write it.</summary>
     internal static PartialDate? Parse(string text)
     {
@@ -17,7 +15,7 @@ internal static partial class NewsBirthDates
         var (y, mo, d) = (m.Groups["y"], m.Groups["m"], m.Groups["d"]);
         // Read in its CJK form, so a 0 month or day is unparseable in both eras.
         var date = $"{y.Value}年" + (mo.Success ? $"{mo.Value}月" : "") + (d.Success ? $"{d.Value}日" : "");
-        return PartialDate.Parse(int.Parse(y.Value, CultureInfo.InvariantCulture) < FirstGregorianYear ? "民國" + date : date);
+        return PartialDate.Parse(int.Parse(y.Value, CultureInfo.InvariantCulture) < PartialDate.FirstGregorianYear ? "民國" + date : date);
     }
 
     // [0-9], not \d: extraction-and-normalization.md#text-cleaning.

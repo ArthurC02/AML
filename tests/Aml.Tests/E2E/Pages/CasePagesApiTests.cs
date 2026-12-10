@@ -5,7 +5,6 @@ using System.Text.Json.Nodes;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Infra.Web;
 using Aml.Tests.Synthetic;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 

@@ -1,8 +1,4 @@
-using Aml.Core.Cases;
 using Aml.Core.PublicTextReading.Stages;
-using Aml.Infra.Jobs;
-using Aml.Infra.Persistence;
-using Aml.Infra.Persistence.Repositories;
 using Aml.Infra.Txt;
 using Aml.Services;
 using Aml.Services.Ports;

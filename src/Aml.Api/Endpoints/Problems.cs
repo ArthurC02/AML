@@ -1,3 +1,4 @@
+using Aml.Core.SharedKernel;
 using Aml.Hosting;
 using Aml.Services;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -10,12 +11,11 @@ internal static class Problems
 {
     public const string InvalidRequest = ProblemResponses.InvalidRequest;
     public const string UnsupportedFile = "UNSUPPORTED_FILE";
-    public const string PlatformUnavailableCode = "PLATFORM_UNAVAILABLE";
 
     public static ProblemHttpResult PlatformUnavailable() =>
-        Of(StatusCodes.Status503ServiceUnavailable, PlatformUnavailableCode,
+        Of(StatusCodes.Status503ServiceUnavailable, PlatformUnavailableException.Code,
             "The public-data platform that reads the attached news and keeps the received pages could not be reached or did not answer in time; this host analysed and queued nothing.",
-            "Send the same request again later; the request need not change.", new { problem = PlatformUnavailableCode });
+            "Send the same request again later; the request need not change.", new { problem = PlatformUnavailableException.Code });
 
     public static ProblemHttpResult Of(string code, string detail, string fix, params object[] errors) => ProblemResponses.Of(code, detail, fix, errors);
 

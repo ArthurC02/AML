@@ -19,9 +19,6 @@ public static partial class TaiwanAddresses
     private static string CurrentCityAndDistrict(Match oldCounty) =>
         MergedCounties[oldCounty.Groups["county"].Value.Replace('台', '臺')] + oldCounty.Groups["town"].Value + "區";
 
-    /// <summary>For reference only: HISTORICAL_ADMIN_DIVISION is recorded without it.</summary>
-    public const string AdminDivisionTable = "tw-admin-2014-12-25";
-
     private static readonly Dictionary<string, string> MergedCounties = new()
     {
         ["臺北縣"] = "新北市",

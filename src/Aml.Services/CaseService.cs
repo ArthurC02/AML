@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using Aml.Core.Cases;
-using Aml.Core.Cases.Conditions;
 using Aml.Core.Cases.Explanation;
 using Aml.Core.Cases.State;
 using Aml.Core.IdentityAdjudication;

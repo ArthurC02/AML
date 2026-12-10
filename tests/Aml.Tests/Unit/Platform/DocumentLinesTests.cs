@@ -1,7 +1,6 @@
 extern alias platform;
 using System.Text;
 using System.Threading.Channels;
-using Aml.Contracts;
 using Aml.Core.PublicTextReading.Pages;
 using platform::Aml.Platform;
 

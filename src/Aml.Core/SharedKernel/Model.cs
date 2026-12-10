@@ -19,6 +19,7 @@ public readonly partial record struct PartialDate(int Year, int? Month = null, i
 {
     private const string RocEraMarker = "民國";
     private const int RocYearOffset = 1911;
+    public const int FirstGregorianYear = 1000;
     private const int EarliestYear = 1800;
     private const int SentinelYear = 9999;
     private const int LastMonth = 12;

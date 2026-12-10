@@ -1,8 +1,7 @@
 using System.Net;
-using System.Text.Json;
-using System.Text.Json.Nodes;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Infra.Models;
+using static Aml.Tests.OllamaStandIn;
 
 namespace Aml.Tests.Unit.Pages;
 
@@ -10,31 +9,6 @@ namespace Aml.Tests.Unit.Pages;
 /// reply, and the kind of each failure it reports.</summary>
 public class OllamaPageJudgeTests
 {
-    private sealed class Server(Func<HttpRequestMessage, CancellationToken, HttpResponseMessage> reply) : HttpMessageHandler
-    {
-        public JsonNode? Body { get; private set; }
-        public Uri? Uri { get; private set; }
-
-        protected override HttpResponseMessage Send(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            (Uri, Body) = (request.RequestUri, JsonNode.Parse(request.Content!.ReadAsStream(cancellationToken)));
-            return reply(request, cancellationToken);
-        }
-
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(Send(request, cancellationToken));
-    }
-
-    private static HttpResponseMessage Reply(string content, HttpStatusCode status = HttpStatusCode.OK) =>
-        new(status) { Content = new StringContent(JsonSerializer.Serialize(new { model = "gemma4", message = new { role = "assistant", content }, done = true })) };
-
-    private static HttpResponseMessage Held(CancellationToken ct)
-    {
-        // Never answers: only the call's cancellation ends it, so no reply can come before a late timer. The minute only
-        // ends a hang (a limit that never fires) with its own failure.
-        if (!ct.WaitHandle.WaitOne(TimeSpan.FromMinutes(1))) Assert.Fail("The request was not cancelled within a minute");
-        throw new OperationCanceledException(ct);
-    }
 
     private static async Task<(PageJudgeAnswer? Answer, Server Server, List<string> Failures)> Judge(Func<HttpRequestMessage, CancellationToken, HttpResponseMessage> reply,
         TimeSpan? limit = null)

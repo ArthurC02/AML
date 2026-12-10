@@ -1,5 +1,4 @@
 using Aml.Core.Cases.Conditions;
-using Aml.Core.IdentityAdjudication;
 using Aml.Core.PartiesAndLists;
 using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Stages;
@@ -42,7 +41,7 @@ public class ReadingFoldDirectCallTests
         Same(judgment, t => RulingReading.Read(t, ["李小明"]).Stage, LegalStage.Acquitted);
         // A release whose case number is written in full-width digits: the release test and the ruling form give one answer.
         var release = "本院１１４年度訴字第１號被告張文華詐欺案件，於今日宣判。\n張文華犯詐欺取財罪，處有期徒刑1年。";
-        Same(release, t => (RulingReading.IsCourtRelease(t), RulingForm.Parse(t, ["張文華"])?.Release), (true, (bool?)true));
+        Same(release, t => (RulingForm.IsCourtRelease(t), RulingForm.Parse(t, ["張文華"])?.Release), (true, (bool?)true));
     }
 
     [Fact]

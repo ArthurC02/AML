@@ -5,7 +5,6 @@ using Aml.Core.IdentityAdjudication;
 using Aml.Core.PartiesAndLists;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel;
-using Aml.Core.SharedKernel.Normalization;
 
 namespace Aml.Tests.Unit.Screening;
 

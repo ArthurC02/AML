@@ -1,7 +1,6 @@
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.PartiesAndLists;
 using Aml.Core.SharedKernel;
-using Aml.Tests.Synthetic;
 
 namespace Aml.Tests.Unit.Sets;
 

@@ -45,7 +45,6 @@ public sealed class BatchService(IJobStore queue, BatchOptions options, TimeProv
     public const string Timeout = "TIMEOUT";
     public const string LeaseExpired = "LEASE_EXPIRED"; // written by the job store when it reclaims an expired lease
     public const string ReleaseLimit = "RELEASE_LIMIT"; // written by the job store when a job interrupted past Batch:MaxReleases spends its attempts
-    public const string PlatformUnavailable = "PLATFORM_UNAVAILABLE"; // the public-data platform did not answer; retried as any failed attempt
     public const string JobNotOnThisHost = "JOB_NOT_ON_THIS_HOST"; // a job type this host does not run (a FETCH_PAGE left on the bank host after the switch to Platform:Url)
 
     public static string ExceptionCode(Exception e) => "EXCEPTION:" + e.GetType().Name;
@@ -230,7 +229,7 @@ public sealed class BatchService(IJobStore queue, BatchOptions options, TimeProv
     {
         PlatformRequestRejectedException => new JobOutcome.DeadLetter(ExceptionCode(e)),
         OperationCanceledException => new JobOutcome.Retry(Timeout),
-        PlatformUnavailableException => new JobOutcome.Retry(PlatformUnavailable),
+        PlatformUnavailableException => new JobOutcome.Retry(PlatformUnavailableException.Code),
         _ => new JobOutcome.Retry(ExceptionCode(e)),
     };
 

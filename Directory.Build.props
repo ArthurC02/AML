@@ -10,6 +10,17 @@
     <!-- CA1716: names such as NotesEvents.Event are the domain's; VB keyword clashes do not matter here. -->
     <NoWarn>$(NoWarn);CA1716</NoWarn>
   </PropertyGroup>
+  <!-- An unused using fails the build (IDE0005, error in .editorconfig); the compiler reports it only with a documentation
+       file. With it a malformed XML comment or an unresolved cref or paramref (CS1570-CS1587) fails the build too; only the
+       missing-comment warnings are off. The file stays in obj/: beside a referenced assembly the OpenAPI generator would
+       read it into the served document. -->
+  <PropertyGroup Condition="!$(MSBuildProjectDirectory.StartsWith('$(MSBuildThisFileDirectory)tools'))">
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <CopyDocumentationFileToOutputDirectory>false</CopyDocumentationFileToOutputDirectory>
+    <PublishDocumentationFiles>false</PublishDocumentationFiles>
+    <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
+  </PropertyGroup>
   <!-- The repository's own analyzers (AML0001 comment share, AML0002-AML0020 structure rules), in every project but themselves
        and the tools. Each rule reads its data from build/Aml.Analyzers/Rules, and a project only the files its rules read:
        Aml.Core every project and build file (AML0003-AML0005, AML0008, AML0016-AML0018 and AML0020 answer there for all

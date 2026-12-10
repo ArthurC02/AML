@@ -19,8 +19,6 @@ public sealed record PinnedPages(IReadOnlyDictionary<string, string> Files, IRea
 
 public static class PagePinning
 {
-    private const string NotFound = "NOT_FOUND";
-
     public static async Task<PinnedPages> PinAsync(this IReceivedPages pages, IEnumerable<string> pageIds, CancellationToken ct)
     {
         var files = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -34,7 +32,7 @@ public static class PagePinning
             switch (read.TryGetValue(id, out var stored) ? stored : null)
             {
                 case null when !read.ContainsKey(id): notReady.Add(id); break;
-                case null: unusable.Add(new(id, NotFound, null)); break;
+                case null: unusable.Add(new(id, ProblemCodes.NotFound, null)); break;
                 case { Status: PageStatus.Read } page: files[PageSnapshots.FileName(id)] = PageSnapshots.Write(page); break;
                 case var page: unusable.Add(new(id, EnumCodes.Code(page.Status), page.Problem)); break;
             }

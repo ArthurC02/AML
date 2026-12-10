@@ -1,23 +1,13 @@
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.PartiesAndLists;
-using Aml.Core.SharedKernel;
 using Aml.Infra.Html;
+using static Aml.Tests.Unit.Identity.NotesAgeTests;
 
 namespace Aml.Tests.Unit.Identity;
 
 [Collection("Wall-clock bounded tests")]
 public class NotesAgeWallClockTests
 {
-    private static readonly PartialDate Child = new(2002, 6, 15);
-
-    private static ScreenedSubject Customer(Document? document = null, PartialDate? dob = null) =>
-        new(SubjectRole.Customer, null, ["張文華"], Gender.Male, dob ?? Child, ["TW"], document, null, null, null, [], []);
-
-    private static SourceProfile Profile(string text, string? label = "Profile", string latin = "Chang Wen-hua", string? other = null) =>
-        new("DJ:1", Gender.Male, ["張文華", latin], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], [],
-            Notes: new ProfileNotes($"Last Reviewed Date: 14-Sep-2026 {(other is null ? "" : $"Keywords: {other} ")}Profile: {text}", "名單資料_1.txt:20",
-                [new ProfileNotePart("Last Reviewed Date", "14-Sep-2026"), .. other is null ? Array.Empty<ProfileNotePart>() : [new ProfileNotePart("Keywords", other)], new ProfileNotePart(label, text)]));
-
     [Fact]
     public void Notes_with_many_dates_are_silent_and_read_in_linear_time()
     {

@@ -191,18 +191,4 @@ public sealed class StageReadAheadPageTests : ServiceTestBase
         public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(string text, IReadOnlyList<(string Mention, string Sentence)> pairs) =>
             [.. pairs.Select(_ => (IReadOnlyDictionary<string, float>)new Dictionary<string, float>())];
     }
-
-    // Cancels the caller on its first call, then waits for the cancellation to reach it.
-    private sealed class HeldServer(CancellationTokenSource caller) : HttpMessageHandler
-    {
-        public int Calls { get; private set; }
-
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            Calls++;
-            await caller.CancelAsync();
-            await Task.Delay(Timeout.Infinite, cancellationToken);
-            throw new InvalidOperationException("not reached");
-        }
-    }
 }

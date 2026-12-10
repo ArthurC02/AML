@@ -66,7 +66,7 @@ Api ─────► Hosting ◄───── Platform
 Prefix agent shell commands with `rtk`; use `rtk proxy` for passthrough. `rtk dotnet test` can report "Zero tests ran"; run the suite as `rtk proxy dotnet test --solution Aml.slnx`. The local reference is `C:\Users\a8022\.codex\RTK.md`. Apply that prefix when executing the commands below.
 
 ```bash
-dotnet build Aml.slnx --no-incremental          # must be 0 warnings (TreatWarningsAsErrors)
+dotnet build Aml.slnx --no-incremental          # must be 0 warnings (TreatWarningsAsErrors); an unused using fails it (IDE0005) in every project except `tools/`
 dotnet format Aml.slnx --verify-no-changes
 powershell -File harness/verify.ps1             # before a commit: the staged change alone in a temporary worktree (build, format, tests; failing tests rerun once); -Head for the last commit
 dotnet test --solution Aml.slnx                 # whole suite, under a minute (agents: rtk proxy dotnet test ...)

@@ -1,7 +1,5 @@
 using System.Globalization;
 using Aml.Core.PartiesAndLists;
-using Aml.Core.PartiesAndLists.Retrieval;
-using Aml.Core.PublicTextReading;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Normalization;
 

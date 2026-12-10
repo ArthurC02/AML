@@ -127,18 +127,4 @@ public class StageReadAheadCaseTests : ServiceTestBase
         Assert.Equal(1, server.Calls);
         Assert.Equal(0, (await _cases.GetAsync("c-cancel", TestContext.Current.CancellationToken))!.CurrentRevision);
     }
-
-    // Cancels the caller on its first call, then waits for the cancellation to reach it.
-    private sealed class HeldServer(CancellationTokenSource caller) : HttpMessageHandler
-    {
-        public int Calls { get; private set; }
-
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            Calls++;
-            await caller.CancelAsync();
-            await Task.Delay(Timeout.Infinite, cancellationToken);
-            throw new InvalidOperationException("not reached");
-        }
-    }
 }

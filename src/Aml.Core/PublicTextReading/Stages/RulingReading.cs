@@ -18,8 +18,6 @@ internal static class RulingReading
     internal static IReadOnlyList<(string Code, LegalStage? Stage)> Trace(string news, IReadOnlyList<string> names) =>
         RulingForm.Parse(news, names) is { } text ? DecisionList.AllOf(Readers, text) : [];
 
-    internal static bool IsCourtRelease(string news) => RulingForm.IsCourtRelease(news);
-
     // The order of this list is the precedence.
     private static readonly StageRule<RulingText>[] Readers =
     [

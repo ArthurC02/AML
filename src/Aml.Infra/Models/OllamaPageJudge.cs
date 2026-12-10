@@ -18,7 +18,7 @@ namespace Aml.Infra.Models;
 /// <param name="http">A client whose BaseAddress is the Ollama endpoint and whose Timeout is one call's timeout.</param>
 public sealed class OllamaPageJudge(HttpClient http, string model, Action<string>? failed = null) : IPageJudge
 {
-    internal static readonly string Prompt = OllamaStageReader.LoadPrompt("page-judgment-prompt.txt");
+    internal static readonly string Prompt = OllamaChat.LoadPrompt("page-judgment-prompt.txt");
 
     private static readonly string PromptHash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(Prompt)))[..12];
 
@@ -35,7 +35,7 @@ public sealed class OllamaPageJudge(HttpClient http, string model, Action<string
         string reply;
         try
         {
-            reply = await OllamaStageReader.PostChatAsync(http, Body(text), timeout, "The language model did not judge the page in time", ct).ConfigureAwait(false);
+            reply = await OllamaChat.PostAsync(http, Body(text), timeout, "The language model did not judge the page in time", ct).ConfigureAwait(false);
         }
         catch (Exception e) when ((e is TimeoutException or HttpRequestException or IOException) && !ct.IsCancellationRequested)
         {
@@ -56,7 +56,7 @@ public sealed class OllamaPageJudge(HttpClient http, string model, Action<string
     }
 
     internal JsonObject Body(string text) =>
-        OllamaStageReader.ChatBody(model, Prompt.Replace("{{TEXT}}", text, StringComparison.Ordinal), Schema(), contextTokens: 16384, answerTokens: 1024);
+        OllamaChat.Body(model, Prompt.Replace("{{TEXT}}", text, StringComparison.Ordinal), Schema(), contextTokens: 16384, answerTokens: 1024);
 
     private static JsonObject Schema() => new()
     {
@@ -64,7 +64,7 @@ public sealed class OllamaPageJudge(HttpClient http, string model, Action<string
         ["required"] = new JsonArray("category", "organised", "parties"),
         ["properties"] = new JsonObject
         {
-            ["category"] = Choice([.. Categories.Keys.Where(k => k != "NONE"), "NONE"]),
+            ["category"] = OllamaChat.Choice([.. Categories.Keys.Where(k => k != "NONE"), "NONE"]),
             ["organised"] = new JsonObject { ["type"] = "boolean" },
             ["parties"] = new JsonObject
             {
@@ -74,7 +74,7 @@ public sealed class OllamaPageJudge(HttpClient http, string model, Action<string
                 {
                     ["type"] = "object",
                     ["required"] = new JsonArray("name", "kind"),
-                    ["properties"] = new JsonObject { ["name"] = new JsonObject { ["type"] = "string" }, ["kind"] = Choice(Kinds.Keys) },
+                    ["properties"] = new JsonObject { ["name"] = new JsonObject { ["type"] = "string" }, ["kind"] = OllamaChat.Choice(Kinds.Keys) },
                 },
             },
         },
@@ -82,7 +82,7 @@ public sealed class OllamaPageJudge(HttpClient http, string model, Action<string
 
     internal static PageJudgeAnswer? Parse(string reply)
     {
-        var content = OllamaStageReader.ReadMessageContent(reply);
+        var content = OllamaChat.ReadMessageContent(reply);
         using var inner = Json(content);
         if (inner is null) return null;
         var root = inner.RootElement;
@@ -123,6 +123,4 @@ public sealed class OllamaPageJudge(HttpClient http, string model, Action<string
     // The names as the Case's JSON writes them (SNAKE_CASE_UPPER), in the enum's order (the schema lists NONE last).
     private static Dictionary<string, T> Names<T>() where T : struct, Enum =>
         Enum.GetValues<T>().ToDictionary(v => JsonNamingPolicy.SnakeCaseUpper.ConvertName(v.ToString()), StringComparer.Ordinal);
-
-    private static JsonObject Choice(IEnumerable<string> choices) => new() { ["type"] = "string", ["enum"] = new JsonArray([.. choices.Select(s => (JsonNode)s)]) };
 }

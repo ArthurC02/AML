@@ -14,7 +14,7 @@ public sealed class OllamaStageReader(HttpClient http, string model, TimeProvide
     internal const string CutMark = "\n（中間省略）\n";
     private const string PersonId = "1";
 
-    internal static readonly string Prompt = LoadPrompt("stage-prompt.txt");
+    internal static readonly string Prompt = OllamaChat.LoadPrompt("stage-prompt.txt");
 
     private static readonly string[] Stages = ["CONVICTED", "ACQUITTED", "DISMISSED", "INDICTED", "WANTED", "ALLEGED", "UNKNOWN"];
 
@@ -45,32 +45,9 @@ public sealed class OllamaStageReader(HttpClient http, string model, TimeProvide
 
     /// <summary>The caller's cancellation throws <see cref="OperationCanceledException"/>, not a <see cref="TimeoutException"/>.</summary>
     public async Task<StageAnswer?> ReadAsync(string text, IReadOnlyList<string> names, TimeSpan timeout, CancellationToken ct) =>
-        Parse(await PostChatAsync(http, Body(text, names), timeout, TimeoutMessage, ct).ConfigureAwait(false));
+        Parse(await OllamaChat.PostAsync(http, Body(text, names), timeout, TimeoutMessage, ct).ConfigureAwait(false));
 
-    internal static async Task<string> PostChatAsync(HttpClient http, JsonObject body, TimeSpan timeout, string timeoutMessage, CancellationToken ct)
-    {
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        limit.CancelAfter(timeout);
-        try
-        {
-            using var request = ChatRequest(body);
-            using var response = await http.SendAsync(request, limit.Token).ConfigureAwait(false);
-            response.EnsureSuccessStatusCode();
-            using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(limit.Token).ConfigureAwait(false));
-            return await reader.ReadToEndAsync(limit.Token).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-        {
-            throw new TimeoutException(timeoutMessage);
-        }
-    }
-
-    private HttpRequestMessage Request(string text, IReadOnlyList<string> names) => ChatRequest(Body(text, names));
-
-    private static HttpRequestMessage ChatRequest(JsonObject body) => new(HttpMethod.Post, "api/chat")
-    {
-        Content = new StringContent(body.ToJsonString(), System.Text.Encoding.UTF8, "application/json"),
-    };
+    private HttpRequestMessage Request(string text, IReadOnlyList<string> names) => OllamaChat.Request(Body(text, names));
 
     private const string TimeoutMessage = "The language model did not answer in time";
 
@@ -78,50 +55,24 @@ public sealed class OllamaStageReader(HttpClient http, string model, TimeProvide
 
     private static StageAnswer Parse(string reply)
     {
-        var content = ReadMessageContent(reply);
+        var content = OllamaChat.ReadMessageContent(reply);
         try
         {
             return Answer(content);
         }
         catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException)
         {
-            throw UnreadableReply();
+            throw OllamaChat.UnreadableReply();
         }
     }
-
-    internal static string ReadMessageContent(string reply)
-    {
-        try
-        {
-            using var outer = JsonDocument.Parse(reply);
-            return outer.RootElement.GetProperty("message").GetProperty("content").GetString() ?? throw UnreadableReply();
-        }
-        catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException)
-        {
-            throw UnreadableReply();
-        }
-    }
-
-    // The underlying exception may quote the reply.
-    private static InvalidDataException UnreadableReply() => new("The language model's reply cannot be read");
 
     internal JsonObject Body(string text, IReadOnlyList<string> names)
     {
         if (text.Length > LongText) text = text[..Head] + CutMark + text[^Tail..];
         var persons = PersonId + "：" + string.Join("、", names.Where(n => n.Length > 0).Distinct(StringComparer.Ordinal));
         var prompt = Prompt.Replace("{{PERSONS}}", persons, StringComparison.Ordinal).Replace("{{TEXT}}", text, StringComparison.Ordinal);
-        return ChatBody(model, prompt, Schema());
+        return OllamaChat.Body(model, prompt, Schema());
     }
-
-    internal static JsonObject ChatBody(string model, string prompt, JsonObject schema, int contextTokens = 24576, int answerTokens = 4096) => new()
-    {
-        ["model"] = model,
-        ["messages"] = new JsonArray(new JsonObject { ["role"] = "user", ["content"] = prompt }),
-        ["stream"] = false,
-        ["format"] = schema,
-        ["options"] = new JsonObject { ["temperature"] = 0, ["seed"] = 1, ["num_ctx"] = contextTokens, ["num_predict"] = answerTokens },
-        ["think"] = false,
-    };
 
     private static JsonObject Schema() => new()
     {
@@ -139,7 +90,7 @@ public sealed class OllamaStageReader(HttpClient http, string model, TimeProvide
                     ["properties"] = new JsonObject
                     {
                         ["id"] = new JsonObject { ["type"] = "string" },
-                        ["stage"] = new JsonObject { ["type"] = "string", ["enum"] = new JsonArray([.. Stages.Select(s => (JsonNode)s)]) },
+                        ["stage"] = OllamaChat.Choice(Stages),
                         ["quote"] = new JsonObject { ["type"] = "string" },
                     },
                 },
@@ -162,13 +113,5 @@ public sealed class OllamaStageReader(HttpClient http, string model, TimeProvide
             return new(Enum.Parse<LegalStage>(stage, ignoreCase: true), quote.Length > 0 ? quote : null);
         }
         return unreadable ? throw new InvalidOperationException("No known stage for person 1") : new(LegalStage.Unknown);
-    }
-
-    internal static string LoadPrompt(string file)
-    {
-        using var stream = typeof(OllamaStageReader).Assembly.GetManifestResourceStream("Models." + file)
-            ?? throw new InvalidOperationException($"Embedded resource Models.{file} is missing");
-        using var reader = new StreamReader(stream);
-        return reader.ReadToEnd().Replace("\r\n", "\n", StringComparison.Ordinal); // a checkout with CRLF line ends still sends the measured prompt
     }
 }

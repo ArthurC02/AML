@@ -54,9 +54,6 @@ public static partial class SourceValues
     internal static IReadOnlyList<string> TypedCountries(string raw) =>
         Countries.IsAlpha2(raw.Trim()) ? [raw.Trim()] : CountryValues(raw).Codes;
 
-    internal static string? TypedCountry(string raw) =>
-        Countries.IsAlpha2(raw.Trim()) ? raw.Trim() : Country(raw);
-
     internal static string? IdentifierCountry(string raw) =>
         Countries.IsAlpha2(raw.Trim()) ? raw.Trim() : CountryValues(raw, strict: true) is ([var code], false) ? code : null;
 

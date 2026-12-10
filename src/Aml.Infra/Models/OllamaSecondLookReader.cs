@@ -9,12 +9,12 @@ namespace Aml.Infra.Models;
 /// <summary>The measured factual and verification questions, on the same Ollama endpoint as the stage reader.</summary>
 public sealed partial class OllamaSecondLookReader(HttpClient http, string model)
 {
-    internal static readonly string FactPrompt = OllamaStageReader.LoadPrompt("second-look-prompt.txt");
-    internal static readonly string VerifyPrompt = OllamaStageReader.LoadPrompt("second-look-verify-prompt.txt");
+    internal static readonly string FactPrompt = OllamaChat.LoadPrompt("second-look-prompt.txt");
+    internal static readonly string VerifyPrompt = OllamaChat.LoadPrompt("second-look-verify-prompt.txt");
     private static readonly string[] Answers = ["yes", "no", "not_stated"], Subjects = ["yes", "other_person", "no"], Statuses = ["happened", "not_happened"];
 
     public async Task<SecondLookReply?> ReadAsync(SecondLookQuestion question, TimeSpan timeout, CancellationToken ct) =>
-        Parse(await OllamaStageReader.PostChatAsync(http, Body(question), timeout,
+        Parse(await OllamaChat.PostAsync(http, Body(question), timeout,
             "The language model did not answer the second look in time", ct).ConfigureAwait(false), question.Verify);
 
     internal JsonObject Body(SecondLookQuestion question)
@@ -25,14 +25,14 @@ public sealed partial class OllamaSecondLookReader(HttpClient http, string model
             "QUESTION" => question.Question,
             _ => question.Passage,
         });
-        return OllamaStageReader.ChatBody(model, prompt, Schema(question.Verify));
+        return OllamaChat.Body(model, prompt, Schema(question.Verify));
     }
 
     private static JsonObject Schema(bool verify)
     {
         JsonObject properties = verify
-            ? new() { ["subject"] = Choice(Subjects), ["status"] = Choice(Statuses) }
-            : new() { ["answer"] = Choice(Answers) };
+            ? new() { ["subject"] = OllamaChat.Choice(Subjects), ["status"] = OllamaChat.Choice(Statuses) }
+            : new() { ["answer"] = OllamaChat.Choice(Answers) };
         properties["quote"] = new JsonObject { ["type"] = "string" };
         return new()
         {
@@ -40,13 +40,11 @@ public sealed partial class OllamaSecondLookReader(HttpClient http, string model
             ["required"] = new JsonArray([.. properties.Select(p => (JsonNode)p.Key)]),
             ["properties"] = properties,
         };
-
-        static JsonObject Choice(string[] choices) => new() { ["type"] = "string", ["enum"] = new JsonArray([.. choices.Select(s => (JsonNode)s)]) };
     }
 
     internal static SecondLookReply? Parse(string body, bool verify)
     {
-        var content = OllamaStageReader.ReadMessageContent(body);
+        var content = OllamaChat.ReadMessageContent(body);
         try
         {
             using var inner = JsonDocument.Parse(content);

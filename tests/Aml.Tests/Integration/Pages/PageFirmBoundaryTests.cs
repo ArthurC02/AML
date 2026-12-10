@@ -2,11 +2,9 @@ using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aml.Core.Cases;
-using Aml.Core.Cases.Conditions;
 using Aml.Core.PartiesAndLists;
 using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Pages;
-using Aml.Core.SharedKernel;
 using Aml.Infra.Platform;
 using Aml.Services;
 

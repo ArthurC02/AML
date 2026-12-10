@@ -3,7 +3,6 @@ using System.Text.Json.Nodes;
 using Aml.Api;
 using Aml.Core.Cases;
 using Aml.Core.Cases.Assessment;
-using Aml.Core.Cases.Conditions;
 using Aml.Core.Cases.State;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Infra.Models;

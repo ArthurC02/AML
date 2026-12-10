@@ -1,0 +1,17 @@
+# AML0008. No file under the path (its project file included) names the Core namespace ("<path> <namespace of Aml.Core>"):
+# the platform decides nothing about a customer, and the contracts carry Core's records without its decisions.
+src/Aml.Platform/ Identity
+src/Aml.Platform/ Assessment
+src/Aml.Platform/ Scoring
+src/Aml.Platform/ Explanation
+src/Aml.Platform/ CaseState
+src/Aml.Platform/ Cases
+src/Aml.Platform/ Screening
+src/Aml.Contracts/ Identity
+src/Aml.Contracts/ Assessment
+src/Aml.Contracts/ Scoring
+src/Aml.Contracts/ Explanation
+src/Aml.Contracts/ CaseState
+# The platform's clients are public text reading's: the code catalog their answer checks need is the Case's, given to them by
+# the composition root.
+src/Aml.Infra/Platform/ Codes

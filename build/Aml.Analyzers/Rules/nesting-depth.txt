@@ -1,0 +1,22 @@
+# AML0010. No control statement nests deeper than the limit.
+limit 2
+
+# The ratchet: one row a file that today has a method deeper than the limit, its count of methods one level over it and
+# two or more over ("<file> <one over> <two or more over>"). A row may only be lowered.
+src/Aml.Core/Normalization/NameComparison.cs 1 0
+src/Aml.Core/Normalization/Similarity.cs 1 0
+src/Aml.Core/PublicText/NewsIdentifiers.cs 2 0
+src/Aml.Core/PublicText/NewsStated.cs 1 0
+src/Aml.Core/Retrieval/AliasProfiles.cs 1 0
+src/Aml.Core/Retrieval/ProfileIndex.cs 1 0
+src/Aml.Core/Screening/Stage/LegalStageReading.cs 1 0
+src/Aml.Core/Screening/Stage/RulingForm.cs 1 0
+src/Aml.Core/Screening/Stage/SecondLook.cs 2 0
+src/Aml.Core/Screening/Stage/StageText.cs 1 0
+src/Aml.Core/Subjects/Subjects.cs 3 0
+# HtmlExport.CheckDepth: a tree walk that keeps elements only; the filter could only move into an enumeration that
+# allocates per node.
+src/Aml.Infra/Html/HtmlExport.cs 1 0
+# BertWordPiece.Words: the tokenizer's character loop is an iterator; a word's end yields from inside it, which no method
+# of its own can do.
+src/Aml.Infra/Models/BertWordPiece.cs 1 0

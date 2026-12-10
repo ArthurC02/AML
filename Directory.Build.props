@@ -10,8 +10,42 @@
     <!-- CA1716: Core/Shared is the agreed folder name; VB keyword clashes do not matter here. -->
     <NoWarn>$(NoWarn);CA1716</NoWarn>
   </PropertyGroup>
-  <!-- The repository's own analyzers (AML0001 comment share), in every project but themselves and the tools. -->
+  <!-- The repository's own analyzers (AML0001 comment share, AML0002-AML0020 structure rules), in every project but themselves
+       and the tools. Each rule reads its data from build/Aml.Analyzers/Rules, and a project only the files its rules read:
+       Aml.Core every project and build file (AML0003-AML0005, AML0008, AML0016-AML0018 and AML0020 answer there for all
+       projects), the test project the module map, the product files and the analyzers' own sources. -->
+  <PropertyGroup>
+    <AmlRepositoryRoot>$(MSBuildThisFileDirectory)</AmlRepositoryRoot>
+  </PropertyGroup>
   <ItemGroup Condition="'$(MSBuildProjectName)' != 'Aml.Analyzers' and !$(MSBuildProjectDirectory.StartsWith('$(MSBuildThisFileDirectory)tools'))">
     <ProjectReference Include="$(MSBuildThisFileDirectory)build/Aml.Analyzers/Aml.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <CompilerVisibleProperty Include="AmlRepositoryRoot;AmlProductFiles;AmlAnalyzers" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)build/Aml.Analyzers/Rules/*.txt;$(MSBuildProjectFullPath)" />
   </ItemGroup>
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'Aml.Core'">
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)Directory.*;$(MSBuildThisFileDirectory)src/**/*.csproj;$(MSBuildThisFileDirectory)tests/**/*.csproj;$(MSBuildThisFileDirectory)tests/**/Directory.Build.*"
+                     Exclude="$(MSBuildProjectFullPath);$(MSBuildThisFileDirectory)tests/*/bin/**;$(MSBuildThisFileDirectory)tests/*/obj/**" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'Aml.Core' or '$(MSBuildProjectName)' == 'Aml.Tests'">
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)src/**/Directory.Build.*"
+                     Exclude="$(MSBuildThisFileDirectory)src/*/bin/**;$(MSBuildThisFileDirectory)src/*/obj/**" />
+  </ItemGroup>
+  <!-- AML0001 counts the analyzers' own sources in the test project: a project cannot load itself as an analyzer. -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'Aml.Tests'">
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)harness/test-modules.txt" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)build/Aml.Analyzers/**/*.cs"
+                     Exclude="$(MSBuildThisFileDirectory)build/Aml.Analyzers/bin/**;$(MSBuildThisFileDirectory)build/Aml.Analyzers/obj/**" />
+  </ItemGroup>
+  <!-- AML0018 reads the product files in the test project: every file below src/, relative to it, joined by |
+       (an .editorconfig value ends at ; or #). The analyzers the compiler is given at that point are written beside them,
+       for RepositoryFilesTests to read. -->
+  <Target Name="AmlProductFiles" BeforeTargets="GenerateMSBuildEditorConfigFileCore" Condition="'$(MSBuildProjectName)' == 'Aml.Tests'">
+    <ItemGroup>
+      <_AmlProductFile Include="$(MSBuildThisFileDirectory)src/**" Exclude="$(MSBuildThisFileDirectory)src/*/bin/**;$(MSBuildThisFileDirectory)src/*/obj/**" />
+    </ItemGroup>
+    <PropertyGroup>
+      <AmlProductFiles>@(_AmlProductFile->'%(RecursiveDir)%(Filename)%(Extension)', '|')</AmlProductFiles>
+      <AmlAnalyzers>@(Analyzer->'%(Filename)', '|')</AmlAnalyzers>
+    </PropertyGroup>
+  </Target>
 </Project>

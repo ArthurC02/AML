@@ -22,7 +22,8 @@ public sealed class CommentShareAnalyzer : DiagnosticAnalyzer
 
     private static readonly DiagnosticDescriptor Rule = new(Id, "Comments above 10% of lines",
         "{0}: {1} comment lines, {2} code lines, {3}% comments, over the limit of {4}%; most comment lines: {5}",
-        "Maintainability", DiagnosticSeverity.Warning, isEnabledByDefault: true, customTags: WellKnownDiagnosticTags.CompilationEnd);
+        "Maintainability", DiagnosticSeverity.Error, isEnabledByDefault: true,
+        customTags: [WellKnownDiagnosticTags.CompilationEnd, WellKnownDiagnosticTags.NotConfigurable]);
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Rule);
 
@@ -35,21 +36,32 @@ public sealed class CommentShareAnalyzer : DiagnosticAnalyzer
 
     private static void Analyze(CompilationAnalysisContext context)
     {
-        var files = context.Compilation.SyntaxTrees.Where(t => !IsGenerated(t, context.CancellationToken))
-            .Select(t => (Tree: t, Lines: CommentShare.Count(t, context.CancellationToken)))
+        var ct = context.CancellationToken;
+        Check(context, context.Compilation.AssemblyName, context.Compilation.SyntaxTrees.Where(t => !IsGenerated(t, ct)),
+            at => (Limit(context.Options.AnalyzerConfigOptionsProvider, at), Location.Create(at, new TextSpan(0, 0))));
+        // A project cannot load itself as an analyzer: this project's sources come to the test project as additional files
+        // (Directory.Build.props) and are counted there, at the default limit.
+        var own = context.Options.AdditionalFiles.Where(f => f.Path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
+            .Select(f => CSharpSyntaxTree.ParseText(f.GetText(ct)!, path: f.Path, cancellationToken: ct));
+        Check(context, "Aml.Analyzers", own,
+            at => (DefaultLimit, Location.Create(at.FilePath, new TextSpan(0, 0), new LinePositionSpan(default, default))));
+    }
+
+    private static void Check(CompilationAnalysisContext context, string? project, IEnumerable<SyntaxTree> trees,
+        Func<SyntaxTree, (int Limit, Location At)> reportAt)
+    {
+        var files = trees.Select(t => (Tree: t, Lines: CommentShare.Count(t, context.CancellationToken)))
             .OrderByDescending(f => f.Lines.Comment).ThenBy(f => f.Tree.FilePath, StringComparer.Ordinal)
             .ToList();
         if (files.Count == 0) return;
         var code = files.Sum(f => f.Lines.Code);
         var comment = files.Sum(f => f.Lines.Comment);
-        // Reported on the file with the most comment lines: a diagnostic with a location takes its severity from .editorconfig.
-        var at = files[0].Tree;
-        var limit = Limit(context.Options.AnalyzerConfigOptionsProvider, at);
+        // Reported on, and the limit read for, the file with the most comment lines.
+        var (limit, at) = reportAt(files[0].Tree);
         if (!CommentShare.Exceeds(code, comment, limit)) return;
         var share = (100.0 * comment / (code + comment)).ToString("0.0", CultureInfo.InvariantCulture);
         var most = string.Join(", ", files.Take(5).Select(f => $"{Path.GetFileName(f.Tree.FilePath)} ({f.Lines.Comment})"));
-        context.ReportDiagnostic(Diagnostic.Create(Rule, Location.Create(at, new TextSpan(0, 0)),
-            context.Compilation.AssemblyName, comment, code, share, limit, most));
+        context.ReportDiagnostic(Diagnostic.Create(Rule, at, project, comment, code, share, limit, most));
     }
 
     private static int Limit(AnalyzerConfigOptionsProvider options, SyntaxTree tree) =>

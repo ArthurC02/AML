@@ -1,0 +1,24 @@
+# AML0020. No build file the analyzed projects read (every project file and Directory.Build.* of src/ and tests/, and the
+# root's Directory.* files) switches the build's rules off. tools/ builds without the rules and is not read: the one condition
+# the analyzers' reference stands under in Directory.Build.props.
+reference build/Aml.Analyzers/Aml.Analyzers.csproj
+condition '$(MSBuildProjectName)' != 'Aml.Analyzers' and !$(MSBuildProjectDirectory.StartsWith('$(MSBuildThisFileDirectory)tools'))
+
+# A setting no build file names, as an element, an attribute's value or a value.
+setting RunAnalyzers
+setting RunAnalyzersDuringBuild
+setting RunCodeAnalysis
+setting ImportDirectoryBuildProps
+setting ImportDirectoryBuildTargets
+
+# A warning switch that may not name these ids.
+quiet NoWarn
+quiet WarningsNotAsErrors
+quiet WarningsAsMessages
+id AML
+id AD0001
+
+# The suppression attributes a source may hold (RepositoryFilesTests): its file, the one diagnostic it names, and why.
+attribute src/Aml.Infra/Persistence/SqliteDatabase.cs CA1001 the writer slot lives as long as the database and never creates a wait handle
+attribute src/Aml.Infra/Web/PoliteFetcher.cs CA1001 the gates never create a wait handle; a dropped site's gates are left to the collector
+attribute src/Aml.Services/BatchService.cs CA1001 the slot semaphore holds no handle and must outlive a drain that overruns the host's shutdown timeout

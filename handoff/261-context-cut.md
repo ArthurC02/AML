@@ -113,8 +113,8 @@ read golden-case folders or write temp files.
 Each a change of its own, verified and merged before the next; steps 1 to 3 run alone (they rewrite usings everywhere).
 
 1. Member splits in today's folders (the tables above), the four dependency fixes, the SQL modules.
-2. Core renamed Context by Context, bottom up, each with `CoreDirectionTests.Order`, `ProjectDirectionTests`
-   (allowed uses, the forbidden-namespace rules of Platform and Contracts), `Aml.Core.csproj` globs,
+2. Core renamed Context by Context, bottom up, each with the build's rule data (`core-namespace-order.txt`, AML0003;
+   the allowed uses `core-ambient-uses.txt`, AML0009; the forbidden-namespace rows of Platform and Contracts `deciding-names.txt`, AML0008), `Aml.Core.csproj` globs,
    `harness/test-modules.txt`, `tools/` usings (asked of aml-codex by handoff where a tool's own code needs more
    than a using), stryker paths, docs (`docs/plan/poc-delivery-plan.md#namespace-order`, AGENTS.md).
 3. The other projects' folders and namespaces, a project a worktree.
@@ -129,7 +129,7 @@ Each a change of its own, verified and merged before the next; steps 1 to 3 run 
 
 ## Acceptance
 
-`harness/verify.ps1` per step; at the end `CoreDirectionTests` holds the six-name order, no file under `src/` sits
+`harness/verify.ps1` per step; at the end `core-namespace-order.txt` (AML0003) holds the six-name order, no file under `src/` sits
 outside a Context or a named cross-cutting folder, and `harness/test.ps1 -Module <Context>` runs each Context alone.
 
 The measure of the tests' efficiency is the time mutation testing takes (user, 2026-12-10): Stryker on the same

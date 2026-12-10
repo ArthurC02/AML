@@ -1,0 +1,5 @@
+# AML0017. The test project and its pyramid ("<layer> >= <n> x <layer above>"). The ratios are a guard, not a target; raise
+# them if a layer starts to grow out of shape.
+project tests/Aml.Tests/
+Integration >= 2 x E2E
+Unit >= 3 x Integration

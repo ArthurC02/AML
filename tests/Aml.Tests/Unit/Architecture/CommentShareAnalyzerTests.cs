@@ -47,20 +47,21 @@ public class CommentShareAnalyzerTests
             (d.Id, d.GetMessage(System.Globalization.CultureInfo.InvariantCulture)));
     }
 
-    // A project cannot load itself as an analyzer, so the analyzer's own source is counted here, at the default limit.
-    [Fact]
-    public async Task The_analyzer_project_keeps_the_limit_itself()
+    // A project cannot load itself as an analyzer, so the analyzer's own sources, given as additional files, are counted as a
+    // project of their own at the default limit.
+    [Theory]
+    [InlineData(9, false)]
+    [InlineData(8, true)]
+    public async Task The_analyzer_project_keeps_the_limit_itself(int codeLines, bool reported)
     {
-        var ct = TestContext.Current.CancellationToken;
-        var trees = Directory.EnumerateFiles(Path.Combine(CoreDirectionTests.RepositoryRoot(), "build", "Aml.Analyzers"), "*.cs", SearchOption.AllDirectories)
-            .Where(p => !p.Replace('\\', '/').Contains("/obj/", StringComparison.Ordinal) && !p.Replace('\\', '/').Contains("/bin/", StringComparison.Ordinal))
-            .Select(p => CSharpSyntaxTree.ParseText(File.ReadAllText(p), path: p, cancellationToken: ct)).ToList();
-        var compilation = CSharpCompilation.Create("Aml.Analyzers", trees);
+        var own = "// one comment\n" + string.Concat(Enumerable.Range(0, codeLines).Select(i => $"class C{i} {{ }}\n"));
 
-        var diagnostics = await compilation.WithAnalyzers([new CommentShareAnalyzer()], new AnalyzerOptions([], new Options(null))).GetAnalyzerDiagnosticsAsync(ct);
+        var diagnostics = await AnalyzerRun.Diagnostics(new CommentShareAnalyzer(), "tests/Aml.Tests/", [("tests/Aml.Tests/T.cs", "class T { }")],
+            [("build/Aml.Analyzers/Own.cs", own), ("build/Aml.Analyzers/Rules/r.txt", "// x\n// y")]);
 
-        Assert.NotEmpty(trees);
-        Assert.Empty(diagnostics);
+        Assert.Equal(reported
+            ? ["AML0001 build/Aml.Analyzers/Own.cs:1: Aml.Analyzers: 1 comment lines, 8 code lines, 11.1% comments, over the limit of 10%; most comment lines: Own.cs (1)"]
+            : [], diagnostics);
     }
 
     private sealed class Options(string? limit) : AnalyzerConfigOptionsProvider

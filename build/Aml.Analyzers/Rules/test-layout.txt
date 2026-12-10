@@ -1,0 +1,6 @@
+# AML0016. The test project, its layers and modules (one namespace Aml.Tests.<Layer>.<Module> a test class), and the
+# namespaces its other types may use.
+project tests/Aml.Tests/
+layers Unit Integration E2E
+modules Identity Screening PublicText Pages Retrieval Extraction Cases Platform Architecture Sets
+support Aml.Tests Aml.Tests.Synthetic

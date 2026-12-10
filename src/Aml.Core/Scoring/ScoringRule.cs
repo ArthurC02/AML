@@ -84,7 +84,7 @@ public sealed record ScoringPolicy
     };
 }
 
-/// <summary>It decides nothing: no deciding code reads it (AnalysisReadsNoScoreTests; user, 2026-12-07).</summary>
+/// <summary>It decides nothing: no deciding code reads it (the build's AML0012; user, 2026-12-07).</summary>
 public static class ScoringRule
 {
     public const string DobDay = "SCORE_DOB_DAY";

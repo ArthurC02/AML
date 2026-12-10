@@ -1,0 +1,10 @@
+# AML0015. The deciding files of the source condition.
+file src/Aml.Core/Screening/SourceConditions.cs
+file src/Aml.Core/Screening/PredicateOffences.cs
+
+# The thin overloads for a caller with the texts and the stage readers ("allow <file>: <a fragment of the line as written>").
+# Determine's and DetermineWithNews's stage readers, passed on to the reader
+allow SourceConditions.cs: IReadOnlyList<IStageReader>? stageReaders = null) =>
+allow SourceConditions.cs: ListFlags? flags = null, IReadOnlyList<IStageReader>? stageReaders = null)
+# the adapter: DetermineWithNews reads the texts into their stage reading, only when an ADVERSE_MEDIA condition takes it
+allow SourceConditions.cs: ? NewsStageReading.Read(news, profile.Names, stageReaders ?? []) : null;

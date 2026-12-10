@@ -1,0 +1,26 @@
+# AML0014. The identity folder and the one adapter that turns the attached items' texts into readings.
+folder src/Aml.Core/Identity
+adapter src/Aml.Core/Identity/PairTexts.cs
+
+# The uses of .Text in the folder that are not an attached item's text ("allow <file>: <a fragment of the line as written>").
+# System.Text namespaces
+allow FellegiSunter.cs: using System.Text.Json;
+allow FellegiSunter.cs: using System.Text.Json.Serialization;
+allow NativeNames.cs: using System.Text;
+allow NotesEvents.cs: using System.Text.RegularExpressions;
+# an embedded table's content
+allow FellegiSunter.cs: EmbeddedTables.Text("fs-synthetic-2-t1.json")
+# a NewsIdentifier's value, out of the stated reading
+allow NewsStatedCheck.cs: KeepBirthDate(i.Text, asOf, findings)
+allow NewsStatedCheck.cs: !string.IsNullOrEmpty(i.Text)).Select(i => i.Text!)
+# the Profile's own notes (ProfileNotePart.Text) and their sentence spans: list data, read where it is
+allow NotesEvents.cs: if (!MayHoldBirth(part.Text) && !MayHoldBirth(text)) continue;
+allow NotesEvents.cs: var spans = SentenceSpans(part.Text, cjkEnds: true).ToList();
+allow NotesEvents.cs: .SelectMany(part => Sentences(part.Text).Select(
+allow NotesEvents.cs: where first.Text is not null
+allow NotesEvents.cs: select (starts[l], first.Text);
+allow NotesEvents.cs: var at = flat.IndexOf(p.Text, from, StringComparison.Ordinal);
+allow NotesEvents.cs: if (at < 0) return p.Text;
+allow NotesEvents.cs: from = at + p.Text.Length;
+allow NotesEvents.cs: return notes.Raw.Substring(at, p.Text.Length);
+allow NotesEvents.cs: SentenceSpans(text, lineEnds).Select(s => s.Text);

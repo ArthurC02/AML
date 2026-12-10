@@ -1,4 +1,4 @@
-# Which test modules a changed path runs: harness/test.ps1 -Changed reads this file, ModuleMapTests guards it.
+# Which test modules a changed path runs: harness/test.ps1 -Changed reads this file, the build guards it (AML0018).
 # One line a path prefix (from the repository root) and its modules, comma-separated; "shared" runs every module.
 # The longest matching prefix wins. A path no prefix matches runs every module. A test under
 # tests/Aml.Tests/<Layer>/<Module>/ runs its own module without a line here.

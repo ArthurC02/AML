@@ -1,0 +1,248 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Globalization;
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Xml;
+using System.Xml.Linq;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.Diagnostics;
+
+namespace Aml.Analyzers;
+
+/// <summary>
+/// AML0003: the namespaces of Aml.Core form one order (Rules/core-namespace-order.txt, poc-delivery-plan.md#namespace-order):
+/// every namespace is listed once, and each file uses only the namespaces before its own, by a using, a qualified name
+/// (Aml.Core.X.Type, Core.X.Type, or X.Type from inside Aml.Core), or, in a nested namespace, a type of its parent named
+/// without either; the forbid rows keep apart pairs the order allows; project &lt;Using&gt; items name no Aml.Core.*.
+/// Read over the text with comments and literals masked and identifier escapes decoded.
+/// </summary>
+[DiagnosticAnalyzer(LanguageNames.CSharp)]
+public sealed class CoreNamespaceOrderAnalyzer : DiagnosticAnalyzer
+{
+    public const string Id = "AML0003";
+    public const string RuleFileName = "core-namespace-order.txt";
+    private static readonly DiagnosticDescriptor Rule = Report.Rule(Id, "Core namespace order");
+    private static readonly Regex UnicodeEscape = new(@"\\(?:u|U0000)([0-9A-Fa-f]{4})");
+    private static readonly Regex NamespaceToken = new(@"(?<![^\r\n])[ \t]*#[ \t]*(?<branch>if|elif|else|endif)\b[^\r\n]*|"
+        + @"\bnamespace\s+(?<name>@?[\p{L}_]\w*(?:\s*\.\s*@?[\p{L}_]\w*)*)\s*(?<end>[;{])|[{}]");
+
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Rule);
+
+    public override void Initialize(AnalysisContext context)
+    {
+        context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
+        context.EnableConcurrentExecution();
+        context.RegisterCompilationAction(Report.Guarded(Rule, Analyze));
+    }
+
+    private static void Analyze(CompilationAnalysisContext context, Repository repo)
+    {
+        if (!repo.IsCore) return;
+        var rules = repo.Rules(RuleFileName);
+        var data = Data.Read(rules);
+        var sources = repo.Sources(CoreLayoutAnalyzer.Core)
+            .Select(f => Source.Read(f.Path, f.Tree, f.Tree.GetText(context.CancellationToken).ToString())).ToList();
+        foreach (var (location, message) in Listed(context.Compilation, rules, data)
+            .Concat(Violations(sources, data, TypeNames(context.Compilation)))
+            .Concat(ProjectUsings(repo, context.CancellationToken)))
+            context.At(Rule, location, message);
+        foreach (var (row, file, text) in data.AllowRows.Where(a => !data.Used.Contains((a.File, a.Text))))
+            context.At(Rule, rules.At(row), $"{RuleFileName}: allowed {text} in {file} is no longer found: remove its row");
+        foreach (var (row, name) in data.ForbidRows.Where(f => !data.Names.Contains(f.Source) || !data.Names.Contains(f.Forbidden)).Select(f => (f.Row, f.Source)))
+            context.At(Rule, rules.At(row), $"{RuleFileName}: a forbid row names a namespace not in the order: {row.Text}");
+    }
+
+    public sealed class Data
+    {
+        public List<(RuleRow Row, string Name)> Order { get; } = [];
+        public List<(RuleRow Row, string File, string Text)> AllowRows { get; } = [];
+        public List<(RuleRow Row, string Source, string Forbidden)> ForbidRows { get; } = [];
+        public HashSet<(string File, string Text)> Used { get; } = [];
+
+        public HashSet<(string File, string Text)> Allowed => [.. AllowRows.Select(a => (a.File, a.Text))];
+        public IEnumerable<(string Source, string Forbidden)> Forbidden => ForbidRows.Select(f => (f.Source, f.Forbidden));
+        public string[] Names => Order.Select(o => o.Name).ToArray();
+
+        public static Data Read(RuleFile rules)
+        {
+            var data = new Data();
+            foreach (var row in rules.Rows)
+            {
+                var key = row.Fields[0];
+                if (key is "allow" or "forbid")
+                {
+                    var fields = rules.Fields(row, 3);
+                    if (key == "allow") data.AllowRows.Add((row, fields[1], fields[2]));
+                    else data.ForbidRows.Add((row, fields[1], fields[2]));
+                }
+                else data.Order.Add((row, rules.Fields(row, 1)[0]));
+            }
+            return data;
+        }
+    }
+
+    // Every namespace of Aml.Core with a type is listed, and listed once.
+    private static IEnumerable<(Location, string)> Listed(Compilation compilation, RuleFile rules, Data data)
+    {
+        var declared = Namespaces(compilation.Assembly.GlobalNamespace)
+            .Select(n => (Name: n.ToDisplayString(), Namespace: n))
+            .Where(n => n.Name.StartsWith("Aml.Core.", StringComparison.Ordinal))
+            .ToDictionary(n => n.Name.Substring("Aml.Core.".Length), n => n.Namespace);
+        foreach (var name in declared.Keys.Where(n => !data.Names.Contains(n)).OrderBy(n => n, StringComparer.Ordinal))
+            yield return (declared[name].GetTypeMembers().First().Locations.First(), $"Aml.Core.{name} is not in {RuleFileName}: place it in the order");
+        foreach (var (row, name) in data.Order.Where(o => !declared.ContainsKey(o.Name)))
+            yield return (rules.At(row), $"{RuleFileName} lists {name}, which no type of Aml.Core declares");
+        foreach (var group in data.Order.GroupBy(o => o.Name).Where(g => g.Count() > 1))
+            yield return (rules.At(group.Last().Row), $"{RuleFileName} lists {group.Key} {group.Count()} times");
+    }
+
+    private static IEnumerable<INamespaceSymbol> Namespaces(INamespaceSymbol root) =>
+        root.GetNamespaceMembers().SelectMany(n => Namespaces(n).Prepend(n)).Where(n => n.GetTypeMembers().Length > 0);
+
+    // The simple names of the top-level types of each Aml.Core namespace, as a nested namespace sees its parent's.
+    private static ILookup<string, string> TypeNames(Compilation compilation) =>
+        Namespaces(compilation.Assembly.GlobalNamespace)
+            .SelectMany(n => n.GetTypeMembers().Where(t => !t.IsFileLocal).Select(t => (Namespace: n.ToDisplayString(), t.Name)))
+            .ToLookup(t => t.Namespace, t => Regex.Escape(t.Name));
+
+    public static IEnumerable<(Location, string)> Violations(IReadOnlyList<Source> sources, Data data, ILookup<string, string> typeNames)
+    {
+        var order = data.Names;
+        var allowed = data.Allowed;
+        return order.SelectMany((source, i) => References(sources, order, source, order.Skip(i + 1), allowed, data.Used))
+            .Concat(ParentLookups(sources, order, typeNames))
+            .Concat(data.Forbidden.SelectMany(f => References(sources, order, f.Source, [f.Forbidden], allowed, data.Used)));
+    }
+
+    private static IEnumerable<(Location, string)> References(IReadOnlyList<Source> sources, string[] order, string source,
+        IEnumerable<string> forbidden, HashSet<(string File, string Text)> allowed, HashSet<(string File, string Text)> used)
+    {
+        const string import = @"\busing\s+(?:(?:static|unsafe)\s+)*(?:@?\w+\s*=\s*)?";
+        const string member = @"\s*\.(?:\s*@?[\p{L}_]\w*)?";
+        var patterns = forbidden.Select(name =>
+        {
+            // Aml.Core.Screening.Stage is its own namespace, not a reference to Aml.Core.Screening.
+            var children = order.Where(n => n.StartsWith(name + ".", StringComparison.Ordinal)).Select(n => Qualified(n.Substring(name.Length + 1))).ToList();
+            var notChild = children.Count == 0 ? "" : $@"(?!\s*\.\s*(?:{string.Join("|", children)})\b)";
+            // Aml.Core.X, global::Aml.Core.X, or Core.X, which inside any Aml.* namespace resolves to Aml.Core.X.
+            var absolute = $@"(?:\bglobal\s*::\s*@?Aml\s*\.\s*|(?<![\p{{L}}\p{{Nd}}_.@:])(?:@?Aml\s*\.\s*)?){Qualified($"Core.{name}")}{notChild}";
+            return (Name: name, Pattern: new Regex($@"(?<global>\bglobal\s+)?{import}{absolute}(?:\s*;|{member})|{absolute}{member}|"
+                + $@"(?<relative>(?<![\p{{L}}\p{{Nd}}_.@]){Qualified(name)}{notChild}{member})"));
+        }).ToList();
+        foreach (var file in sources)
+        {
+            var inSource = file.Namespaces.Contains($"Aml.Core.{source}");
+            if (!inSource && file.Code.IndexOf("global", StringComparison.Ordinal) < 0) continue;
+            foreach (var (name, pattern) in patterns)
+                foreach (Match match in pattern.Matches(file.Code))
+                {
+                    if (!inSource && !match.Groups["global"].Success) continue;
+                    var start = file.OriginalIndex(match.Index);
+                    var matched = file.Text.Substring(start, file.OriginalIndex(match.Index + match.Length) - start).Trim();
+                    if (match.Groups["relative"].Success && allowed.Contains((file.Path, matched)))
+                    {
+                        used.Add((file.Path, matched));
+                        continue;
+                    }
+                    yield return (file.At(start), $"{file.Path}: Aml.Core.{source} may not use Aml.Core.{name}: {matched}");
+                }
+        }
+    }
+
+    // A nested namespace sees its parent's types by their simple names; where the parent comes later, naming one is a reference.
+    private static IEnumerable<(Location, string)> ParentLookups(IReadOnlyList<Source> sources, string[] order, ILookup<string, string> typeNames)
+    {
+        for (var i = 0; i < order.Length; i++)
+        {
+            var nested = order[i];
+            var dot = nested.LastIndexOf('.');
+            if (dot < 0 || Array.IndexOf(order, nested.Substring(0, dot)) < i) continue;
+            var parent = nested.Substring(0, dot);
+            var names = new Regex($@"(?<![\w.@])(?:{string.Join("|", typeNames[$"Aml.Core.{parent}"].Distinct())})\b");
+            foreach (var file in sources.Where(f => f.Namespaces.Contains($"Aml.Core.{nested}")))
+                foreach (Match m in names.Matches(file.Code))
+                    yield return (file.At(file.OriginalIndex(m.Index)), $"{file.Path}: Aml.Core.{nested} may not use Aml.Core.{parent}: {m.Value}");
+        }
+    }
+
+    // Project <Using> items, in Aml.Core's project file and the Directory.Build.props files that apply to it, may not name Aml.Core.*.
+    private static IEnumerable<(Location, string)> ProjectUsings(Repository repo, System.Threading.CancellationToken cancellationToken)
+    {
+        var files = repo.Files(CoreLayoutAnalyzer.Core + "Aml.Core.csproj", "")
+            .Concat(repo.Files("", "Directory.Build.props").Where(f => CoreLayoutAnalyzer.Core.StartsWith(f.Path.Substring(0, f.Path.Length - "Directory.Build.props".Length), StringComparison.Ordinal)));
+        foreach (var (path, file) in files)
+        {
+            if (file.GetText(cancellationToken) is not { } text) continue;
+            foreach (var item in XDocument.Parse(text.ToString(), LoadOptions.SetLineInfo).Descendants().Where(IsUsingItem))
+                if (item.Attribute("Include")?.Value.Split(';').Select(n => n.Trim()).Any(n => Regex.IsMatch(n, @"^(?:global::)?Aml\.Core\.")) == true)
+                {
+                    var line = ((IXmlLineInfo)item).LineNumber - 1;
+                    var span = text.Lines[line].Span;
+                    yield return (Location.Create(file.Path, span, text.Lines.GetLinePositionSpan(span)), $"{path}: {item.ToString(SaveOptions.DisableFormatting)}");
+                }
+        }
+    }
+
+    private static bool IsUsingItem(XElement e) =>
+        e.Name.LocalName == "Using" && e.Parent?.Name.LocalName == "ItemGroup"
+        && e.Parent.Ancestors().All(p => p.Name.LocalName is "Project" or "Choose" or "When" or "Otherwise" or "Target");
+
+    private static string Qualified(string name) => "@?" + name.Replace(".", @"\s*\.\s*@?");
+
+    /// <summary>A Core file: its text, its code with comments and literals masked and identifier escapes decoded, and the namespaces it declares.</summary>
+    public sealed class Source
+    {
+        private readonly SyntaxTree? _tree;
+        private readonly List<(int At, int Extra)> _escapes = [];
+
+        private Source(string path, SyntaxTree? tree, string text)
+        {
+            Path = path;
+            _tree = tree;
+            Text = text;
+            Code = UnicodeEscape.Replace(CSharpText.Mask(text), m =>
+            {
+                var c = (char)Convert.ToInt32(m.Groups[1].Value, 16);
+                if (!(c is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9' or '_')) return m.Value;
+                _escapes.Add((m.Index, m.Length - 1));
+                return c.ToString(CultureInfo.InvariantCulture);
+            });
+            Namespaces = Declared(Code);
+        }
+
+        public string Path { get; }
+        public string Text { get; }
+        public string Code { get; }
+        public HashSet<string> Namespaces { get; }
+
+        public static Source Read(string path, SyntaxTree? tree, string text) => new(path, tree, text);
+
+        public int OriginalIndex(int index) => _escapes.Aggregate(index, (i, e) => e.At < i ? i + e.Extra : i);
+
+        public Location At(int index) => _tree is null ? Location.None : Report.At(_tree, index);
+    }
+
+    // Every namespace a file declares, nested ones by their full name; every #if branch is read.
+    private static HashSet<string> Declared(string code)
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        var scopes = new Stack<(int Depth, string Name)>();
+        var branches = new Stack<(int Depth, (int Depth, string Name)[] Scopes)>();
+        var depth = 0;
+        foreach (Match token in NamespaceToken.Matches(code))
+        {
+            var branch = token.Groups["branch"].Value;
+            if (branch == "if") { branches.Push((depth, scopes.Reverse().ToArray())); continue; }
+            if (branch is "else" or "elif") { (depth, var saved) = branches.Peek(); scopes = new(saved); continue; }
+            if (branch == "endif") { branches.Pop(); continue; }
+            if (token.Value == "{") { depth++; continue; }
+            if (token.Value == "}") { if (scopes.Count > 0 && scopes.Peek().Depth == depth) scopes.Pop(); depth--; continue; }
+            var name = (scopes.Count > 0 ? scopes.Peek().Name + "." : "") + Regex.Replace(token.Groups["name"].Value, @"[\s@]", "");
+            names.Add(name);
+            if (token.Groups["end"].Value == "{") scopes.Push((++depth, name));
+        }
+        return names;
+    }
+}

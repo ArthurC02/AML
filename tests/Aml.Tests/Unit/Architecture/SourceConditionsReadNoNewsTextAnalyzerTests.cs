@@ -1,0 +1,38 @@
+using Aml.Analyzers;
+
+namespace Aml.Tests.Unit.Architecture;
+
+public class SourceConditionsReadNoNewsTextAnalyzerTests
+{
+    private const string Rules = "build/Aml.Analyzers/Rules/source-conditions-read-no-news-text.txt";
+    private const string Data = """
+        file src/Aml.Core/Screening/SourceConditions.cs
+        file src/Aml.Core/Screening/Gone.cs
+        allow SourceConditions.cs: ? NewsStageReading.Read(news, readers) : null;
+        """;
+
+    [Fact]
+    public async Task The_deciding_files_read_no_text_but_on_an_allowed_line()
+    {
+        (string, string)[] sources =
+        [
+            ("src/Aml.Core/Screening/SourceConditions.cs", """
+                class SourceConditions
+                {
+                    object R(bool a) => a ? NewsStageReading.Read(news, readers) : null;
+                    bool S(Item i) => i.Text.Length > 0;
+                    bool T() => Regex.IsMatch("", "");
+                }
+                """),
+            ("src/Aml.Core/Screening/Other.cs", "class Other { bool S(Item i) => i.Text.Length > 0; }"),
+        ];
+
+        Assert.Equal(
+            [
+                $"AML0015 {Rules}:2: src/Aml.Core/Screening/Gone.cs: no such file: update its row",
+                "AML0015 src/Aml.Core/Screening/SourceConditions.cs:4: src/Aml.Core/Screening/SourceConditions.cs: .Text in bool S(Item i) => i.Text.Length > 0;",
+                "AML0015 src/Aml.Core/Screening/SourceConditions.cs:5: src/Aml.Core/Screening/SourceConditions.cs: Regex in bool T() => Regex.IsMatch(\"\", \"\");",
+            ],
+            await AnalyzerRun.Diagnostics(new SourceConditionsReadNoNewsTextAnalyzer(), "src/Aml.Core/", sources, [(Rules, Data)]));
+    }
+}

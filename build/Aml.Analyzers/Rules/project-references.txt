@@ -1,0 +1,12 @@
+# AML0004. One row a project under src/: the projects it references directly ("<project>: <projects>").
+Aml.Core:
+Aml.Contracts: Aml.Core
+Aml.Services: Aml.Contracts Aml.Core
+Aml.Infra: Aml.Core Aml.Services
+Aml.Hosting: Aml.Infra Aml.Services
+Aml.Api: Aml.Hosting Aml.Infra Aml.Services
+Aml.Platform: Aml.Hosting
+
+# The two hosts never reach each other through any chain of references ("never <project> <project it may not reach>").
+never Aml.Api Aml.Platform
+never Aml.Platform Aml.Api

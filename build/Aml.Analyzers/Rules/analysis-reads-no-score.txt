@@ -1,0 +1,28 @@
+# AML0012. The names of the score ("name <type or namespace segment>").
+name Scoring
+name ScoringRule
+name ScoringPolicy
+name IdentityScore
+name ConditionScore
+name EvidenceScore
+name ScoreItem
+name SourceKind
+
+# The files that may carry or print the account, each for the one reason given ("allow <file>").
+# the score itself
+allow src/Aml.Core/Scoring/ScoringRule.cs
+# the explanation record carrying it
+allow src/Aml.Core/Explanation/Explanation.cs
+# builds it from the decided analysis
+allow src/Aml.Core/Explanation/ExplanationBuilder.cs
+# names its policy version
+allow src/Aml.Core/Cases/AnalysisLineage.cs
+# the doc path constant of its codes
+allow src/Aml.Core/Codes/CodeCatalog.cs
+# prints it
+allow src/Aml.Infra/Excel/CaseWorkbook.cs
+
+# The analysis ("<type> <method>"), the record it must return, and the score's namespace, which it neither takes nor returns.
+analysis Aml.Core.Cases.CaseAnalyzer Analyze
+result Aml.Core.Cases.CaseAnalysis
+score Aml.Core.Scoring

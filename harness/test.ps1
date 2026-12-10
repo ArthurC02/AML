@@ -39,8 +39,6 @@ if ($Changed) {
   foreach ($path in $paths) {
     $mods = Get-PathModules $path $map
     if ($mods -contains 'shared' -or $mods -contains 'unmapped') { $all = $true; Write-Host "  $path -> every module ($mods)"; continue }
-    # The Architecture guards read every source file, so any source change runs them.
-    if ($path.StartsWith('src/')) { $mods = @($mods) + 'Architecture' }
     $Module += $mods; Write-Host "  $path -> $($mods -join ', ')"
   }
   $Module = @($Module | Sort-Object -Unique)

@@ -13,7 +13,7 @@ Judged independently by Claude, Codex and Antigravity (user, 2026-12-09), then j
 | A ruling and its reason | `docs/decisions.md`, the sections in force | the user's dated decisions; superseded entries are not cited |
 | A term, a domain rule, an invariant, a context boundary | the dedicated documents under `docs/domain/` (below), once the passage has moved there; until then the feature spec that holds it | the feature specs change often for reasons other than the domain (12, 9, 9 and 8 changes of four of them in 40 commits, mostly build status, renames and proposed notes), and every such change would report an unchanged rule as stale |
 | A promise between processes | the contract snapshots under `tests/Aml.Tests/E2E/` (OpenAPI document, JSON Schemas, the platform contract's) and `docs/feature/platform-contract.md` for the operations built | versioned and machine-checked; they say the shape, not the business meaning |
-| An enforced boundary | the architecture guard tests (`CoreDirectionTests` and its neighbours) | a direction a check enforces |
+| An enforced boundary | the build's checks (`AML0002`–`AML0018`, [build checks](poc-delivery-plan.md#build-checks)) | a direction a check enforces |
 | Current executable behaviour | `src/Aml.Core` (decision rules, assessment tables, the code catalog), `src/Aml.Services` (who writes Case state, job transitions) | evidence that a rule is implemented; where code and an approved rule disagree, the code is a defect candidate, not a new rule |
 | That a behaviour is checked | a focused assertion in `tests/Aml.Tests` | a fixture or an unasserted example states no rule |
 

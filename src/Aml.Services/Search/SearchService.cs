@@ -62,7 +62,7 @@ public sealed class SearchService(ISearchStore store, IReceivedPages pages, Sear
         if (!Configured) throw new InvalidOperationException("No web search provider is configured.");
         var searchId = Guid.NewGuid().ToString();
         var job = new NewJob(Guid.CreateVersion7().ToString(), JobTypes.SearchWeb, Guid.CreateVersion7().ToString(), $"{JobTypes.SearchWeb}:{searchId}",
-            JsonSerializer.Serialize(new SearchJob(searchId), CaseJson.Options));
+            JsonSerializer.Serialize(new SearchJob(searchId), AmlJson.Options));
         var run = new SearchRun(searchId, caseId, SearchRunStatus.Queued, null, job.JobId, job.BatchId, clock.GetUtcNow());
         await store.QueueAsync(run, job, ct).ConfigureAwait(false);
         observe?.Invoke(searchId, run.Status, 0, 0);

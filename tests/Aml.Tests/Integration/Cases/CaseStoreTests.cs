@@ -91,7 +91,7 @@ public sealed class CaseStoreTests : IDisposable
         Assert.True(await _store.AcceptAnalysisAsync(Analysis(c.CaseId, 2) with { CaseResult = ScreeningAssessment.NotEvaluated }, CaseStatus.InReview, null, ct));
 
         var loaded = (await _store.GetAnalysisAsync(c.CaseId, 1, ct))!;
-        Assert.Equal(JsonSerializer.Serialize(stored, CaseJson.Options), JsonSerializer.Serialize(loaded, CaseJson.Options));
+        Assert.Equal(JsonSerializer.Serialize(stored, AmlJson.Options), JsonSerializer.Serialize(loaded, AmlJson.Options));
         Assert.Equal([(1, true), (2, false)], (await _store.RevisionsAsync(c.CaseId, ct)).Select(r => (r.Revision, r.Effective)));
 
         Assert.Equal(other.CaseId, Assert.Single(await _store.SearchAsync(null, "evt-2", null, 10, ct)).CaseId);

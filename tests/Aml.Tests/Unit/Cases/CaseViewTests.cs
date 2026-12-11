@@ -29,7 +29,7 @@ public class CaseViewTests
     public void A_case_without_an_effective_revision_leaves_effective_out()
     {
         var c = new CaseRecord("c1", "s1", "e1", CaseStatus.Open, 0, null, T0, T0);
-        var json = JsonSerializer.SerializeToElement(new CaseDetail(c, null, "/api/cases/c1/revisions"), CaseJson.Options);
+        var json = JsonSerializer.SerializeToElement(new CaseDetail(c, null, "/api/cases/c1/revisions"), AmlJson.Options);
         Assert.Equal(["case", "revisions"], json.EnumerateObject().Select(p => p.Name));
     }
 
@@ -64,14 +64,14 @@ public class CaseViewTests
         var (c, rev) = Stored(gc);
         var summary = CaseViews.Summary(c, rev);
         // Not escaped, so a Chinese name or address in a view reads as itself rather than as escape sequences.
-        var plain = new JsonSerializerOptions(CaseJson.Options) { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+        var plain = new JsonSerializerOptions(AmlJson.Options) { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
         var views = JsonSerializer.Serialize(summary, plain)
             + string.Concat(rev.Explanation!.Hits.Select(h => JsonSerializer.Serialize(CaseViews.Hit(c.CaseId, 1, h), plain)));
 
         var identifiers = Identifiers(rev);
         Assert.NotEmpty(identifiers);
         foreach (var value in identifiers) Assert.DoesNotContain(value, views, StringComparison.Ordinal);
-        Assert.True(JsonSerializer.Serialize(summary, CaseJson.Options).Length <= 0.3 * JsonSerializer.Serialize(rev, CaseJson.Options).Length);
+        Assert.True(JsonSerializer.Serialize(summary, AmlJson.Options).Length <= 0.3 * JsonSerializer.Serialize(rev, AmlJson.Options).Length);
     }
 
     // A comparison cell is IDENTIFIER whatever it compares. Each whole cell over one character (男, 女) is checked, and

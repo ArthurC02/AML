@@ -86,7 +86,7 @@ public sealed class NewsModelWarmUpTests : ServiceTestBase
     {
         await service.CreateAsync("s-" + key, "e-" + key, Input(), ct, caseId: "c-" + key);
         var stored = (await _cases.GetAnalysisAsync("c-" + key, 1, ct))!;
-        return (JsonSerializer.Serialize(stored.Result, CaseJson.Options), JsonSerializer.Serialize(stored.Explanation, CaseJson.Options), stored.Lineage!.NewsModelVersion);
+        return (JsonSerializer.Serialize(stored.Result, AmlJson.Options), JsonSerializer.Serialize(stored.Explanation, AmlJson.Options), stored.Lineage!.NewsModelVersion);
     }
 
     private static async Task<bool> Completes(Task task, CancellationToken ct)

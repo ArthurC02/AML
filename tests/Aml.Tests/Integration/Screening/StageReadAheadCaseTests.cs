@@ -84,7 +84,7 @@ public class StageReadAheadCaseTests : ServiceTestBase
             observeStageReader: r => new LoggingStageReader(r, log, clock), observeStageCall: LoggingStageReader.ObserveCalls(log, clock));
         var key = $"{shape}-{script}-{ahead}";
         await service.CreateAsync("s-" + key, "e-" + key, Input(shape), ct, caseId: "c-" + key);
-        return (JsonSerializer.Serialize((await _cases.GetAnalysisAsync("c-" + key, 1, ct))!.Result, CaseJson.Options), calls, log.Messages);
+        return (JsonSerializer.Serialize((await _cases.GetAnalysisAsync("c-" + key, 1, ct))!.Result, AmlJson.Options), calls, log.Messages);
     }
 
     /// <param name="limits">Each call's limit in seconds, in order (timeout 60 s, budget 90 s).</param>
@@ -107,7 +107,7 @@ public class StageReadAheadCaseTests : ServiceTestBase
         Assert.Equal(inline.Calls, readAhead.Calls); // once per question, in the same order
         Assert.Equal(inline.Log, readAhead.Log);
         Assert.Equal(inline.Result, readAhead.Result);
-        var hits = JsonSerializer.Deserialize<CaseAnalysis>(readAhead.Result, CaseJson.Options)!.Hits;
+        var hits = JsonSerializer.Deserialize<CaseAnalysis>(readAhead.Result, AmlJson.Options)!.Hits;
         Assert.Equal(noAnswer, hits.Count(h => h.Conditions.Any(c => c.ReasonCodes.Contains(StageVote.ReaderNoAnswer))));
     }
 

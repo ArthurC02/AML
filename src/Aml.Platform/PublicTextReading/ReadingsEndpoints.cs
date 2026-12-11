@@ -30,7 +30,7 @@ internal static class ReadingsEndpoints
             ReadTextRequest? request;
             try
             {
-                request = await JsonSerializer.DeserializeAsync<ReadTextRequest>(http.Body, CaseJson.Options, ct);
+                request = await JsonSerializer.DeserializeAsync<ReadTextRequest>(http.Body, AmlJson.Options, ct);
             }
             catch (Exception e) when (e is JsonException or ArgumentOutOfRangeException) // a date its type cannot hold (month 13)
             {

@@ -132,7 +132,7 @@ public class PageReadingTests
         var summary = PageReadings.Summary(new PageRecord("p", "https://news.example.test/a", PageStatus.Read, DateTimeOffset.UnixEpoch,
             Persons: reading.Persons, OtherEvents: reading.OtherEvents, Model: reading.Model));
         Assert.Equal("STAGE_VOTE_UNANIMOUS", summary.Persons![0].StageBasis);
-        Assert.DoesNotContain(quote, System.Text.Json.JsonSerializer.Serialize(summary, CaseJson.Options), StringComparison.Ordinal);
+        Assert.DoesNotContain(quote, System.Text.Json.JsonSerializer.Serialize(summary, AmlJson.Options), StringComparison.Ordinal);
     }
 
     private sealed class Fixed(string name, LegalStage? stage, string? quote = null) : IStageReader

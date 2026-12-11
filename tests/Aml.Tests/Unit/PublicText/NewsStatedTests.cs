@@ -62,11 +62,11 @@ public class NewsStatedTests
     {
         var r = NewsStated.Read("被告張文華（男，民國69年5月20日生，身分證統一編號：A123456789號），45歲的張文華遭起訴。", ["張文華"]);
 
-        var json = JsonSerializer.Serialize(r, CaseJson.Options);
-        var back = JsonSerializer.Deserialize<NewsStated>(json, CaseJson.Options)!;
+        var json = JsonSerializer.Serialize(r, AmlJson.Options);
+        var back = JsonSerializer.Deserialize<NewsStated>(json, AmlJson.Options)!;
 
         Assert.Equivalent(r, back, strict: true);
-        Assert.Equal(json, JsonSerializer.Serialize(back, CaseJson.Options));
+        Assert.Equal(json, JsonSerializer.Serialize(back, AmlJson.Options));
         Assert.Contains("\"BIRTH_DATE\"", json, StringComparison.Ordinal);
     }
 }

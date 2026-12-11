@@ -4,7 +4,7 @@ using System.Text.Json.Serialization.Metadata;
 
 namespace Aml.Contracts.Json;
 
-public static class CaseJson
+public static class AmlJson
 {
     public static readonly JsonSerializerOptions Options = Create();
 

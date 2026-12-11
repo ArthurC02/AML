@@ -323,7 +323,7 @@ public class ScoringRuleTests
         Assert.All(codes, c => Assert.NotNull(CodeCatalog.Find(c)));
         Assert.DoesNotContain(CodeCatalog.All.Keys, k => k.StartsWith("SCORE_BAND", StringComparison.Ordinal) || k.EndsWith("_BAND", StringComparison.Ordinal));
         Assert.Contains(RulesDecide, account.Note, StringComparison.Ordinal);
-        var strings = Strings(JsonSerializer.SerializeToElement(account, CaseJson.Options)).Select(s => s.Replace(RulesDecide, "", StringComparison.Ordinal)).ToList();
+        var strings = Strings(JsonSerializer.SerializeToElement(account, AmlJson.Options)).Select(s => s.Replace(RulesDecide, "", StringComparison.Ordinal)).ToList();
         Assert.DoesNotContain(strings, decisionCodes.Contains);
         Assert.All(strings, s => Assert.DoesNotContain(displayNames.Concat(bandWords), w => s.Contains(w, StringComparison.OrdinalIgnoreCase)));
     }

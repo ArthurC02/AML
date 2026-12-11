@@ -65,13 +65,13 @@ public class EvidenceScoreTests
     public void The_block_round_trips_and_a_stored_explanation_without_it_still_reads()
     {
         var (_, e) = Build("GC-03");
-        var json = JsonSerializer.Serialize(e, CaseJson.Options);
+        var json = JsonSerializer.Serialize(e, AmlJson.Options);
         Assert.Contains("\"evidenceScore\":{", json, StringComparison.Ordinal);
-        Assert.Equal(json, JsonSerializer.Serialize(JsonSerializer.Deserialize<CaseExplanation>(json, CaseJson.Options), CaseJson.Options));
+        Assert.Equal(json, JsonSerializer.Serialize(JsonSerializer.Deserialize<CaseExplanation>(json, AmlJson.Options), AmlJson.Options));
 
         var old = JsonNode.Parse(json)!;
         foreach (var h in old["hits"]!.AsArray()) h!.AsObject().Remove("evidenceScore");
-        var read = JsonSerializer.Deserialize<CaseExplanation>(old.ToJsonString(), CaseJson.Options)!;
+        var read = JsonSerializer.Deserialize<CaseExplanation>(old.ToJsonString(), AmlJson.Options)!;
         Assert.Null(Assert.Single(read.Hits).EvidenceScore);
         Assert.Equal(e.Hits[0].Summary, read.Hits[0].Summary);
     }

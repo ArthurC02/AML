@@ -31,7 +31,7 @@ public sealed class SearchStore(SqliteDatabase db) : ISearchStore, IJobOwner
         var row = await c.QuerySingleOrDefaultAsync<Row>(new CommandDefinition(db.Sql["Search.GetRun"], new { searchId }, cancellationToken: ct)).ConfigureAwait(false);
         if (row is null) return null;
         // The columns win over the JSON: the job store fails a run behind a dead job in them alone.
-        return JsonSerializer.Deserialize<SearchRun>(row.RunJson, CaseJson.Options)! with
+        return JsonSerializer.Deserialize<SearchRun>(row.RunJson, AmlJson.Options)! with
         {
             Status = EnumCodes.ParseCode<SearchRunStatus>(row.Status),
             Problem = row.Problem,
@@ -57,6 +57,6 @@ public sealed class SearchStore(SqliteDatabase db) : ISearchStore, IJobOwner
         jobId = run.JobId,
         requestedAt = FormatTime(run.RequestedAt),
         completedAt = run.CompletedAt is { } at ? FormatTime(at) : null,
-        runJson = JsonSerializer.Serialize(run, CaseJson.Options),
+        runJson = JsonSerializer.Serialize(run, AmlJson.Options),
     };
 }

@@ -27,7 +27,7 @@ public class ApiExampleTests
             ["gc-03-case-summary.json"] = summary with { Hits = [.. summary.Hits!.Select(l => l with { ProfileName = ProfileName })] },
             ["gc-03-hit-summary.json"] = CaseViews.Hit(CaseId, rev.Revision, hit) with { ProfileName = ProfileName },
         };
-        var plain = new JsonSerializerOptions(CaseJson.Options) { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, WriteIndented = true };
+        var plain = new JsonSerializerOptions(AmlJson.Options) { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, WriteIndented = true };
 
         var update = Environment.GetEnvironmentVariable("AML_UPDATE_SNAPSHOTS") == "1";
         Assert.False(update && Environment.GetEnvironmentVariable("CI") is not null, "AML_UPDATE_SNAPSHOTS is for local runs only.");

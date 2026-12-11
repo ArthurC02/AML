@@ -732,7 +732,7 @@ public class ScreeningPolicyTests
     {
         var input = TxtCaseReader.Read(Unit.Cases.GoldenCaseTests.Folder("GC-01"));
         var analysis = CaseAnalyzer.Analyze(input, TestDates.AsOf);
-        foreach (var json in new[] { JsonSerializer.Serialize(analysis, CaseJson.Options), JsonSerializer.Serialize(ExplanationBuilder.Build(input, analysis), CaseJson.Options) })
+        foreach (var json in new[] { JsonSerializer.Serialize(analysis, AmlJson.Options), JsonSerializer.Serialize(ExplanationBuilder.Build(input, analysis), AmlJson.Options) })
         {
             var dispositions = JsonDocument.Parse(json).RootElement.GetProperty("hits").EnumerateArray().Select(h => h.GetProperty("disposition")).ToList();
             Assert.NotEmpty(dispositions);

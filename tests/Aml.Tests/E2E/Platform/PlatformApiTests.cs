@@ -109,12 +109,12 @@ public sealed class PlatformApiTests
         Assert.Equal(HttpStatusCode.OK, answer.StatusCode);
         Assert.Equal("no-store", answer.Headers.CacheControl?.ToString());
         var body = JsonNode.Parse(await answer.Content.ReadAsStringAsync(ct))!;
-        var expected = JsonSerializer.SerializeToNode(Items.Select(i => NewsStageReading.Read(i.Texts, i.Names, readers)), CaseJson.Options);
+        var expected = JsonSerializer.SerializeToNode(Items.Select(i => NewsStageReading.Read(i.Texts, i.Names, readers)), AmlJson.Options);
         Assert.Equal(2, (int)body["schemaVersion"]!);
         Assert.True(JsonNode.DeepEquals(expected, body["readings"]), body["readings"]!.ToJsonString());
         Assert.Equal(["INDICTED", "CONVICTED"], body["readings"]!.AsArray().Select(r => (string?)r!["stage"]));
         // Without a news model or dates, each text's digest is read by the rules alone, without a publication or analysis date.
-        var digests = JsonSerializer.SerializeToNode(Items.Select(i => i.Texts.Select(t => NewsDigests.ReadDigest(t, i.Names))), CaseJson.Options);
+        var digests = JsonSerializer.SerializeToNode(Items.Select(i => i.Texts.Select(t => NewsDigests.ReadDigest(t, i.Names))), AmlJson.Options);
         Assert.True(JsonNode.DeepEquals(digests, body["digests"]), body["digests"]!.ToJsonString());
     }
 
@@ -144,7 +144,7 @@ public sealed class PlatformApiTests
             [NewsDigests.ReadDigest("檢方5月20日起訴張文華。", ["張文華"], model, new PartialDate(2026, 5, 21), asOf), NewsDigests.ReadDigest("張文華去年遭搜索。", ["張文華"], model, null, asOf)],
             [NewsDigests.ReadDigest("法院判處張文華有期徒刑一年。", ["張文華"], model, null, asOf)],
         ];
-        Assert.True(JsonNode.DeepEquals(JsonSerializer.SerializeToNode(expected, CaseJson.Options), read["digests"]), read["digests"]!.ToJsonString());
+        Assert.True(JsonNode.DeepEquals(JsonSerializer.SerializeToNode(expected, AmlJson.Options), read["digests"]), read["digests"]!.ToJsonString());
         Assert.Equal(("ner:test ev:test", 2026, 5), ((string?)read["digests"]![0]![0]!["model"]!["version"], (int)read["digests"]![0]![0]!["events"]![0]!["dateValue"]!["year"]!,
             (int)read["digests"]![0]![0]!["events"]![0]!["dateValue"]!["month"]!));
         Assert.Null(read["readings"]![1]);

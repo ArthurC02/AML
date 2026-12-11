@@ -196,7 +196,7 @@ public class StageReadingRequestsTests
 
         Assert.Equal("D", request.ReadingKey);
         Assert.Equal(2, analysis.Hits.Count);
-        Assert.Equal(JsonSerializer.Serialize(analysis.Hits[0].Conditions, CaseJson.Options), JsonSerializer.Serialize(analysis.Hits[1].Conditions, CaseJson.Options));
+        Assert.Equal(JsonSerializer.Serialize(analysis.Hits[0].Conditions, AmlJson.Options), JsonSerializer.Serialize(analysis.Hits[1].Conditions, AmlJson.Options));
         var e = await Assert.ThrowsAsync<ArgumentException>(() => new InProcessNewsStageReadings([], TimeProvider.System).ReadAsync([request, request], TestDates.AsOf, ct));
         Assert.Equal("requests", e.ParamName);
     }

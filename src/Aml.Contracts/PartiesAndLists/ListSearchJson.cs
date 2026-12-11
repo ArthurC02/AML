@@ -8,10 +8,10 @@ public static class ListSearchJson
 {
     extension(ListSearch)
     {
-        public static string Write(ListSearchSnapshot snapshot) => JsonSerializer.Serialize(snapshot, CaseJson.Options);
+        public static string Write(ListSearchSnapshot snapshot) => JsonSerializer.Serialize(snapshot, AmlJson.Options);
 
         public static ListSearchSnapshot Read(string json) =>
-            JsonSerializer.Deserialize<ListSearchSnapshot>(json, CaseJson.Options) is { Candidates: not null } snapshot
+            JsonSerializer.Deserialize<ListSearchSnapshot>(json, AmlJson.Options) is { Candidates: not null } snapshot
                 ? snapshot : throw new JsonException("Not a list search snapshot");
     }
 }

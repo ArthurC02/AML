@@ -25,7 +25,7 @@ public sealed class CaseAnalysisJob(CaseService cases, CaseFilesReader read, Cas
 
     /// <summary>One job per item, all under <paramref name="batchId"/>.</summary>
     public static IReadOnlyList<NewJob> Jobs(string batchId, IEnumerable<BatchItemRequest> items) =>
-        [.. items.Select(item => new NewJob(Guid.CreateVersion7().ToString(), JobTypes.AnalyzeCase, batchId, IdempotencyKey(item), JsonSerializer.Serialize(item, CaseJson.Options)))];
+        [.. items.Select(item => new NewJob(Guid.CreateVersion7().ToString(), JobTypes.AnalyzeCase, batchId, IdempotencyKey(item), JsonSerializer.Serialize(item, AmlJson.Options)))];
 
     /// <summary>Unusable files are refused: retrying them cannot help. What the reader throws is its own fault, not the files'.</summary>
     public async Task<JobOutcome> RunAsync(JobAttempt attempt, CancellationToken ct)

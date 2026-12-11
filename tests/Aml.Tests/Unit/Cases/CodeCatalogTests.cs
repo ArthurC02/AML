@@ -55,7 +55,7 @@ public class CodeCatalogTests
             .. Enum.GetValues<Aml.Core.PublicTextReading.NewsEventType>().Cast<Enum>(), .. Enum.GetValues<Aml.Core.PublicTextReading.NewsCertainty>().Cast<Enum>(),
             .. Enum.GetValues<Aml.Core.PublicTextReading.NewsMatch>().Cast<Enum>(), .. Enum.GetValues<Aml.Core.PublicTextReading.NewsSource>().Cast<Enum>(),
             .. Enum.GetValues<Aml.Core.PublicTextReading.NewsParty>().Cast<Enum>(), .. Enum.GetValues<Aml.Core.PublicTextReading.Pages.PersonReadBy>().Cast<Enum>()];
-        Assert.All(values, v => Assert.NotNull(CodeCatalog.Find(System.Text.Json.JsonSerializer.Serialize(v, v.GetType(), CaseJson.Options).Trim('"'))));
+        Assert.All(values, v => Assert.NotNull(CodeCatalog.Find(System.Text.Json.JsonSerializer.Serialize(v, v.GetType(), AmlJson.Options).Trim('"'))));
     }
 
     // The page judgment's values (external-sources.md#page-judgment): each its own entry of its own kind, all of them and no other.
@@ -70,7 +70,7 @@ public class CodeCatalogTests
     [InlineData(typeof(Aml.Core.Search.PageOutcome), "PAGE_OUTCOME")]
     public void Every_page_judgment_value_is_in_the_catalog_as_its_own_kind(Type type, string kind)
     {
-        var codes = Enum.GetValues(type).Cast<Enum>().Select(v => System.Text.Json.JsonSerializer.Serialize(v, type, CaseJson.Options).Trim('"')).Order().ToList();
+        var codes = Enum.GetValues(type).Cast<Enum>().Select(v => System.Text.Json.JsonSerializer.Serialize(v, type, AmlJson.Options).Trim('"')).Order().ToList();
         Assert.Equal(codes, CodeCatalog.All.Values.Where(e => e.Kind == kind).Select(e => e.Code).Order());
     }
 

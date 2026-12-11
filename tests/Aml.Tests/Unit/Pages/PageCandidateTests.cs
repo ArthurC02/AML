@@ -195,7 +195,7 @@ public class PageCandidateTests
 
         Assert.Same(judgment, Assert.Single(judged.Pages!).Judgment);
         Assert.Null(Assert.Single(plain.Pages!).Judgment);
-        static string Json(object o) => System.Text.Json.JsonSerializer.Serialize(o, CaseJson.Options);
+        static string Json(object o) => System.Text.Json.JsonSerializer.Serialize(o, AmlJson.Options);
         Assert.Equal(Json(plain), Json(judged with { Pages = plain.Pages }));
         Assert.Equal(Json(ExplanationBuilder.Build(Input(page), plain)), Json(ExplanationBuilder.Build(judgedInput, judged)));
     }

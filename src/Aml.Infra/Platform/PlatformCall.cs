@@ -13,7 +13,7 @@ namespace Aml.Infra.Platform;
 /// Case's calls would tie them together on the platform.</summary>
 internal static class PlatformCall
 {
-    /// <summary>The Case's JSON made strict, so what the checks see is what is used: case-exact names, no duplicate, an enum
+    /// <summary>AmlJson's options made strict, so what the checks see is what is used: case-exact names, no duplicate, an enum
     /// exactly one of its names, no quoted numeral, no unknown property (a new field comes with a new schemaVersion).</summary>
     public static readonly JsonSerializerOptions Wire = CreateWire();
 
@@ -22,7 +22,7 @@ internal static class PlatformCall
 
     private static JsonSerializerOptions CreateWire()
     {
-        var o = new JsonSerializerOptions(CaseJson.Options)
+        var o = new JsonSerializerOptions(AmlJson.Options)
         {
             PropertyNameCaseInsensitive = false,
             AllowDuplicateProperties = false,
@@ -37,7 +37,7 @@ internal static class PlatformCall
 
     private static JsonSerializerOptions CreateOutbound()
     {
-        var o = new JsonSerializerOptions(CaseJson.Options) { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+        var o = new JsonSerializerOptions(AmlJson.Options) { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
         o.MakeReadOnly(populateMissingResolver: true);
         return o;
     }

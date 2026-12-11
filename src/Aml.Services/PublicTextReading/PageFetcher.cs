@@ -26,7 +26,7 @@ public sealed class PageFetcher(IPageStore store, Func<Uri, CancellationToken, T
         var key = $"{JobTypes.FetchPage}:{page.PageId}:{page.RequestedAt.UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}";
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(key));
         return new NewJob(new Guid(hash.AsSpan(0, 16)).ToString(), JobTypes.FetchPage, new Guid(hash.AsSpan(16, 16)).ToString(), key,
-            JsonSerializer.Serialize(new PageJob(page.PageId, page.Url), CaseJson.Options));
+            JsonSerializer.Serialize(new PageJob(page.PageId, page.Url), AmlJson.Options));
     }
 
     public Task<int> QueueStrandedAsync(CancellationToken ct) => store.QueueStrandedAsync(clock.GetUtcNow() - StrandedAfter, Job, ct);

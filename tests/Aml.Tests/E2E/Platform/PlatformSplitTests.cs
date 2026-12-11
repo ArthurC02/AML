@@ -120,8 +120,8 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
         var store = split.Services.GetRequiredService<ICaseStore>();
         var (viaPlatformAnalysis, inProcessAnalysis) = ((await store.GetAnalysisAsync(splitId, 1, ct))!, (await store.GetAnalysisAsync(oneId, 1, ct))!);
         Assert.Equal(1, counting.Calls);
-        Assert.Equal(JsonSerializer.Serialize(inProcessAnalysis.Result, CaseJson.Options), JsonSerializer.Serialize(viaPlatformAnalysis.Result, CaseJson.Options));
-        Assert.Equal(JsonSerializer.Serialize(inProcessAnalysis.Explanation, CaseJson.Options), JsonSerializer.Serialize(viaPlatformAnalysis.Explanation, CaseJson.Options));
+        Assert.Equal(JsonSerializer.Serialize(inProcessAnalysis.Result, AmlJson.Options), JsonSerializer.Serialize(viaPlatformAnalysis.Result, AmlJson.Options));
+        Assert.Equal(JsonSerializer.Serialize(inProcessAnalysis.Explanation, AmlJson.Options), JsonSerializer.Serialize(viaPlatformAnalysis.Explanation, AmlJson.Options));
         // The readers' results came from the platform: the bank host in the platform mode has no stage reader.
         Assert.Contains(viaPlatformAnalysis.Result.Hits, h => h.Conditions.Any(c => c.StageReaders?.Any(r => r.Reader == StageReaderNames.Classifier) == true));
         Assert.Equal(secondLook, viaPlatformAnalysis.Result.Hits.Any(h => h.Conditions.Any(c => c.StageReaders?.Any(r => r.Reader == StageReaderNames.SecondLook) == true)));
@@ -238,10 +238,10 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
         var (viaPlatformAnalysis, inProcessAnalysis) = ((await store.GetAnalysisAsync(splitId, 1, ct))!, (await store.GetAnalysisAsync(oneId, 1, ct))!);
         Assert.Null(split.Services.GetService<INewsModel>());
         Assert.Equal(variant == "no-news" ? 0 : 1, counting.Calls);
-        Assert.Equal(JsonSerializer.Serialize(inProcessAnalysis.Result, CaseJson.Options), JsonSerializer.Serialize(viaPlatformAnalysis.Result, CaseJson.Options));
-        Assert.Equal(JsonSerializer.Serialize(inProcessAnalysis.Explanation, CaseJson.Options), JsonSerializer.Serialize(viaPlatformAnalysis.Explanation, CaseJson.Options));
-        Assert.Equal(JsonSerializer.Serialize(inProcessAnalysis.Quality, CaseJson.Options), JsonSerializer.Serialize(viaPlatformAnalysis.Quality, CaseJson.Options));
-        Assert.Equal(JsonSerializer.Serialize(inProcessAnalysis.Lineage, CaseJson.Options), JsonSerializer.Serialize(viaPlatformAnalysis.Lineage, CaseJson.Options));
+        Assert.Equal(JsonSerializer.Serialize(inProcessAnalysis.Result, AmlJson.Options), JsonSerializer.Serialize(viaPlatformAnalysis.Result, AmlJson.Options));
+        Assert.Equal(JsonSerializer.Serialize(inProcessAnalysis.Explanation, AmlJson.Options), JsonSerializer.Serialize(viaPlatformAnalysis.Explanation, AmlJson.Options));
+        Assert.Equal(JsonSerializer.Serialize(inProcessAnalysis.Quality, AmlJson.Options), JsonSerializer.Serialize(viaPlatformAnalysis.Quality, AmlJson.Options));
+        Assert.Equal(JsonSerializer.Serialize(inProcessAnalysis.Lineage, AmlJson.Options), JsonSerializer.Serialize(viaPlatformAnalysis.Lineage, AmlJson.Options));
         // The comparison is of something: the digests are there, with the model's readout and version when it is configured.
         var digests = viaPlatformAnalysis.Explanation!.Hits.SelectMany(h => h.AllNewsDigests).ToList();
         Assert.Equal(variant == "no-news", digests.Count == 0);
@@ -562,9 +562,9 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Equal(pageId, samePageId);
         var store = oneApplication.Services.GetRequiredService<ICaseStore>();
         var (viaPlatformAnalysis, inProcessAnalysis) = ((await store.GetAnalysisAsync(splitId, 1, ct))!, (await store.GetAnalysisAsync(oneId, 1, ct))!);
-        Assert.Equal(JsonSerializer.Serialize(inProcessAnalysis.Result, CaseJson.Options), JsonSerializer.Serialize(viaPlatformAnalysis.Result, CaseJson.Options));
-        Assert.Equal(JsonSerializer.Serialize(inProcessAnalysis.Explanation, CaseJson.Options), JsonSerializer.Serialize(viaPlatformAnalysis.Explanation, CaseJson.Options));
-        Assert.Equal(JsonSerializer.Serialize(inProcessAnalysis.Lineage!.Pages, CaseJson.Options), JsonSerializer.Serialize(viaPlatformAnalysis.Lineage!.Pages, CaseJson.Options));
+        Assert.Equal(JsonSerializer.Serialize(inProcessAnalysis.Result, AmlJson.Options), JsonSerializer.Serialize(viaPlatformAnalysis.Result, AmlJson.Options));
+        Assert.Equal(JsonSerializer.Serialize(inProcessAnalysis.Explanation, AmlJson.Options), JsonSerializer.Serialize(viaPlatformAnalysis.Explanation, AmlJson.Options));
+        Assert.Equal(JsonSerializer.Serialize(inProcessAnalysis.Lineage!.Pages, AmlJson.Options), JsonSerializer.Serialize(viaPlatformAnalysis.Lineage!.Pages, AmlJson.Options));
         Assert.Equal(inProcessAnalysis.Lineage.NewsModelVersion, viaPlatformAnalysis.Lineage.NewsModelVersion);
         // The page person's digest came from the platform, with the model's readout when it is configured.
         var pageDigest = viaPlatformAnalysis.Explanation!.Hits.Single(h => h.ProfileKey == $"WEB:{pageId}-1").NewsDigest!;
@@ -611,8 +611,8 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
 
         var store = oneApplication.Services.GetRequiredService<ICaseStore>();
         var (viaPlatform, inProcess) = ((await store.GetAnalysisAsync(splitId, 1, ct))!, (await store.GetAnalysisAsync(oneId, 1, ct))!);
-        Assert.Equal(JsonSerializer.Serialize(inProcess.Result, CaseJson.Options), JsonSerializer.Serialize(viaPlatform.Result, CaseJson.Options));
-        Assert.Equal(JsonSerializer.Serialize(inProcess.Explanation, CaseJson.Options), JsonSerializer.Serialize(viaPlatform.Explanation, CaseJson.Options));
+        Assert.Equal(JsonSerializer.Serialize(inProcess.Result, AmlJson.Options), JsonSerializer.Serialize(viaPlatform.Result, AmlJson.Options));
+        Assert.Equal(JsonSerializer.Serialize(inProcess.Explanation, AmlJson.Options), JsonSerializer.Serialize(viaPlatform.Explanation, AmlJson.Options));
 
         var firm = Assert.Single(Assert.Single(viaPlatform.Result.Pages!).Firms!);
         Assert.Equal(($"WEB:{pageId}-F1", "鼎盛資產管理公司", Core.SharedKernel.OrganisationNameLevel.Stem, (int?)6, true),

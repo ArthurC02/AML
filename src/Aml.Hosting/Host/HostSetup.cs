@@ -37,7 +37,7 @@ public static class HostSetup
         builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = builder.Configuration.GetValue<long?>("Api:MaxRequestBytes") ?? DefaultMaxRequestBytes);
         // A query holds a searched name or a subjectRef: personal data.
         RequestLineLogging.Silence(builder.Logging);
-        // A null field is left out of the JSON (CaseJson), so it is never required unless [JsonRequired].
+        // A null field is left out of the JSON (AmlJson), so it is never required unless [JsonRequired].
         builder.Services.AddOpenApi(o => o.AddSchemaTransformer((schema, ctx, ct) =>
         {
             foreach (var property in ctx.JsonTypeInfo.Properties)

@@ -306,7 +306,7 @@ public class PlatformDocumentsTests
     private const string RichText = "被告張文華（男，45歲）涉嫌詐欺，遭起訴。";
 
     /// <summary>A READ page with every nested member a reading gives: a person with an identifier, stage readers with a quote,
-    /// an event, and the news models' readout; as the platform stores it (CaseJson).</summary>
+    /// an event, and the news models' readout; as the platform stores it (AmlJson).</summary>
     private static JsonObject RichPage()
     {
         var indictment = new NewsEvent(NewsEventType.Indictment, NewsCertainty.Stated, NewsSource.Media, "張文華", NewsMatch.OtherPerson, null, null, null, ["詐欺"], [],
@@ -318,7 +318,7 @@ public class PlatformDocumentsTests
         var model = new NewsModelReadout("v1", [new NewsModelEntity("張文華", [], false, NewsParty.Suspect, true, 1, [new NewsModelEvent(NewsEventType.Indictment, NewsCertainty.Stated, 0.9, "遭起訴。")], [])]);
         var page = new PageRecord(PageId, Url, PageStatus.Read, T0, null, Url, "text/html", "詐欺案", T0, Hash, RichText, [person], [], model,
             new PartialDate(2026, 12, 4), PublicationSource.Metadata);
-        return JsonNode.Parse(System.Text.Json.JsonSerializer.Serialize(page, CaseJson.Options))!.AsObject();
+        return JsonNode.Parse(System.Text.Json.JsonSerializer.Serialize(page, AmlJson.Options))!.AsObject();
     }
 
     private static Task<PageRecord?> GetRich(JsonObject document) =>

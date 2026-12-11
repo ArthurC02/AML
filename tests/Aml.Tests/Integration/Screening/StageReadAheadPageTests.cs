@@ -69,8 +69,8 @@ public sealed class StageReadAheadPageTests : ServiceTestBase
         var page = await Fetch(Pages(new ManualTimeProvider(T0), null, null, new Classifier(), Llm(step, aheadCalls, ahead: true)), true, ct);
 
         // The two pages differ only in their ids (two URLs, one text).
-        Assert.Equal(JsonSerializer.Serialize(inline.Persons, CaseJson.Options).Replace(inline.PageId, page.PageId, StringComparison.Ordinal),
-            JsonSerializer.Serialize(page.Persons, CaseJson.Options));
+        Assert.Equal(JsonSerializer.Serialize(inline.Persons, AmlJson.Options).Replace(inline.PageId, page.PageId, StringComparison.Ordinal),
+            JsonSerializer.Serialize(page.Persons, AmlJson.Options));
         // The page read ahead awaits every call and makes none inside the reading; the inline one the reverse.
         Assert.Equal((0, 1), (aheadCalls.Sync.Count, aheadCalls.Awaited.Count));
         Assert.Equal((1, 0), (inlineCalls.Sync.Count, inlineCalls.Awaited.Count));

@@ -30,7 +30,7 @@ builder.Services.AddJobWorker(batchOptions);
 // FETCH_PAGE's handler alone (AddPageReading): the other job types are dead-lettered JOB_NOT_ON_THIS_HOST, an unknown type INVALID_PAYLOAD.
 builder.Services.ConfigureHttpJsonOptions(o =>
 {
-    foreach (var c in CaseJson.Options.Converters) o.SerializerOptions.Converters.Add(c);
+    foreach (var c in AmlJson.Options.Converters) o.SerializerOptions.Converters.Add(c);
     o.SerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
 });
 

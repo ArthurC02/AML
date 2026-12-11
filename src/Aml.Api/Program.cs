@@ -119,7 +119,7 @@ builder.Services.AddRateLimiter(o =>
 
 builder.Services.ConfigureHttpJsonOptions(o =>
 {
-    foreach (var c in CaseJson.Options.Converters) o.SerializerOptions.Converters.Add(c);
+    foreach (var c in AmlJson.Options.Converters) o.SerializerOptions.Converters.Add(c);
 });
 
 var app = builder.Build();

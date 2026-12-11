@@ -87,8 +87,8 @@ public sealed class CaseStore(SqliteDatabase db) : ICaseStore
                 caseId = analysis.CaseId,
                 revision = analysis.Revision,
                 caseResult = Code(analysis.CaseResult),
-                resultJson = JsonSerializer.Serialize(analysis.Result, CaseJson.Options),
-                explanationJson = analysis.Explanation is null ? null : JsonSerializer.Serialize(analysis.Explanation, CaseJson.Options),
+                resultJson = JsonSerializer.Serialize(analysis.Result, AmlJson.Options),
+                explanationJson = analysis.Explanation is null ? null : JsonSerializer.Serialize(analysis.Explanation, AmlJson.Options),
                 now,
             }, tx, cancellationToken: ct)).ConfigureAwait(false);
         }
@@ -159,7 +159,7 @@ public sealed class CaseStore(SqliteDatabase db) : ICaseStore
     }
 
     // A stored record that no longer reads as its type means the format changed: rebuild the PoC database (no old formats are read).
-    private static T Read<T>(string json) => JsonSerializer.Deserialize<T>(json, CaseJson.Options)
+    private static T Read<T>(string json) => JsonSerializer.Deserialize<T>(json, AmlJson.Options)
         ?? throw new InvalidOperationException($"Stored {typeof(T).Name} is empty");
 
     private async Task InsertFactsAsync(SqliteConnection c, System.Data.Common.DbTransaction tx, AnalysisRecord a, CancellationToken ct)
@@ -176,11 +176,11 @@ public sealed class CaseStore(SqliteDatabase db) : ICaseStore
                 codeCatalogVersion = l.CodeCatalogVersion,
                 appVersion = l.AppVersion,
                 asOf = l.AsOf.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-                inputFilesJson = JsonSerializer.Serialize(l.InputFiles, CaseJson.Options),
-                profilesJson = JsonSerializer.Serialize(l.Profiles, CaseJson.Options),
+                inputFilesJson = JsonSerializer.Serialize(l.InputFiles, AmlJson.Options),
+                profilesJson = JsonSerializer.Serialize(l.Profiles, AmlJson.Options),
                 newsModelVersion = l.NewsModelVersion,
-                pagesJson = l.Pages is null ? null : JsonSerializer.Serialize(l.Pages, CaseJson.Options),
-                nameFrequencyJson = l.NameFrequency is null ? null : JsonSerializer.Serialize(l.NameFrequency, CaseJson.Options),
+                pagesJson = l.Pages is null ? null : JsonSerializer.Serialize(l.Pages, AmlJson.Options),
+                nameFrequencyJson = l.NameFrequency is null ? null : JsonSerializer.Serialize(l.NameFrequency, AmlJson.Options),
                 matchWeightParameters = l.MatchWeightParameters,
                 scorePolicyVersion = l.ScorePolicyVersion,
             }).ConfigureAwait(false);
@@ -195,7 +195,7 @@ public sealed class CaseStore(SqliteDatabase db) : ICaseStore
                 uncertainCells = q.UncertainCells,
                 conflictCells = q.ConflictCells,
                 notEvaluated = q.NotEvaluatedProfiles,
-                findingsJson = JsonSerializer.Serialize(q.FindingCounts, CaseJson.Options),
+                findingsJson = JsonSerializer.Serialize(q.FindingCounts, AmlJson.Options),
             }).ConfigureAwait(false);
 
         var hits = a.Result.Hits.Select((h, i) => (Number: i + 1, Hit: h)).ToList();

@@ -94,7 +94,7 @@ public sealed class CasePagesTests : ServiceTestBase
     private async Task<CasePagesJob> PayloadAsync(CancellationToken ct)
     {
         await using var c = await _db.OpenAsync(ct);
-        return JsonSerializer.Deserialize<CasePagesJob>(await c.QuerySingleAsync<string>("SELECT payload FROM job WHERE job_type = 'PIN_CASE_PAGES'"), CaseJson.Options)!;
+        return JsonSerializer.Deserialize<CasePagesJob>(await c.QuerySingleAsync<string>("SELECT payload FROM job WHERE job_type = 'PIN_CASE_PAGES'"), AmlJson.Options)!;
     }
 
     private static (string? Status, string? Use) Outcome(RequestedPage p) => (p.Status is { } s ? EnumCodes.Code(s) : null, p.Use is { } u ? EnumCodes.Code(u) : null);

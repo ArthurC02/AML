@@ -133,7 +133,7 @@ public class PageFirmCandidateTests
         Assert.DoesNotContain(hit.Identity.Evidence.Keys, g => g is EvidenceGroup.StatedAge or EvidenceGroup.StatedBirthDate or EvidenceGroup.StatedGender or EvidenceGroup.TemporalRole);
 
         var e = Assert.Single(ExplanationBuilder.Build(input, analysis, asOf: AsOf).Hits);
-        var json = System.Text.Json.JsonSerializer.Serialize(e, CaseJson.Options);
+        var json = System.Text.Json.JsonSerializer.Serialize(e, AmlJson.Options);
         Assert.DoesNotContain("45 歲", json, StringComparison.Ordinal);
         Assert.DoesNotContain("45歲", json, StringComparison.Ordinal);
         Assert.DoesNotContain("年齡 45", json, StringComparison.Ordinal);
@@ -276,7 +276,7 @@ public class PageFirmCandidateTests
 
         Assert.Null(Assert.Single(a.Pages!).Firms);
         Assert.Equal([$"WEB:{PageId}-1"], a.Hits.Select(h => h.Profile.ProfileKey));
-        static string Json(object o) => System.Text.Json.JsonSerializer.Serialize(o, CaseJson.Options);
+        static string Json(object o) => System.Text.Json.JsonSerializer.Serialize(o, AmlJson.Options);
         Assert.Equal(Json(b), Json(a with { Pages = b.Pages }));
         Assert.Equal(Json(ExplanationBuilder.Build(withoutFirms, b)), Json(ExplanationBuilder.Build(withFirms, a)));
         // No reading is asked for a firm, with or without a legal-person subject.

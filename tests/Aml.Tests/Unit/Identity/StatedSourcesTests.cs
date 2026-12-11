@@ -142,17 +142,17 @@ public class StatedSourcesTests
     public void Sources_round_trip_and_a_stored_evidence_without_them_reads()
     {
         var with = new Evidence(EvidenceGroup.StatedGender, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.NewsGenderDifference, "新聞所載性別 女", ["DJ:1#news", "PAGE-1"]);
-        var json = JsonSerializer.Serialize(with, CaseJson.Options);
+        var json = JsonSerializer.Serialize(with, AmlJson.Options);
         Assert.Contains("\"sources\":[\"DJ:1#news\",\"PAGE-1\"]", json, StringComparison.Ordinal);
-        Assert.Equal(with, JsonSerializer.Deserialize<Evidence>(json, CaseJson.Options));
+        Assert.Equal(with, JsonSerializer.Deserialize<Evidence>(json, AmlJson.Options));
 
         var without = with with { Sources = null };
-        var plain = JsonSerializer.Serialize(without, CaseJson.Options);
+        var plain = JsonSerializer.Serialize(without, AmlJson.Options);
         Assert.DoesNotContain("sources", plain, StringComparison.Ordinal);
-        Assert.Equal(without, JsonSerializer.Deserialize<Evidence>(plain, CaseJson.Options));
+        Assert.Equal(without, JsonSerializer.Deserialize<Evidence>(plain, AmlJson.Options));
 
         const string stored = """{"group":"STATED_AGE","direction":"CONFLICT","status":"CONFLICT","strength":"NONE","detail":"AGE_DIFFERENCE_AT_REPORT","note":"x","isSupport":false}""";
-        var read = JsonSerializer.Deserialize<Evidence>(stored, CaseJson.Options)!;
+        var read = JsonSerializer.Deserialize<Evidence>(stored, AmlJson.Options)!;
         Assert.Equal((EvidenceGroup.StatedAge, ReasonCodes.AgeDifferenceAtReport, (IReadOnlyList<string>?)null), (read.Group, read.Detail, read.Sources));
     }
 }

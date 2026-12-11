@@ -107,7 +107,7 @@ internal static class DocumentsEndpoints
                 "Send the body as application/json.", new { parameter = "body", problem = "TYPE" }));
         try
         {
-            return (await JsonSerializer.DeserializeAsync<T>(http.Body, CaseJson.Options, ct), null);
+            return (await JsonSerializer.DeserializeAsync<T>(http.Body, AmlJson.Options, ct), null);
         }
         catch (JsonException)
         {

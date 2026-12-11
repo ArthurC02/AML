@@ -99,7 +99,7 @@ public class NewsStageReadingTests
     {
         var r = NewsStageReading.Read(["〔記者丙／台北報導〕張文華酒駕。", Convicts], Names, [Classifier(_ => Convicted), Llm(_ => null)])!;
 
-        var back = JsonSerializer.Deserialize<NewsStageReading>(JsonSerializer.Serialize(r, CaseJson.Options), CaseJson.Options)!;
+        var back = JsonSerializer.Deserialize<NewsStageReading>(JsonSerializer.Serialize(r, AmlJson.Options), AmlJson.Options)!;
 
         Assert.Equal((r.Stage, r.Basis, r.Relevance), (back.Stage, back.Basis, back.Relevance));
         Assert.Equal([StageVote.ReadersDisagree, StageVote.ReaderNoAnswer], back.ReasonCodes);
@@ -116,11 +116,11 @@ public class NewsStageReadingTests
     {
         string[] news = [Indicts, Convicts];
         var fromTexts = SourceConditions.DetermineWithNews(Fraud, false, news, stageReaders: [Classifier(AsRules), Llm(AsRules)], asOf: TestDates.AsOf);
-        var json = JsonSerializer.Serialize(NewsStageReading.Read(news, Fraud.Names, [Classifier(AsRules), Llm(AsRules)]), CaseJson.Options);
-        var fromReading = SourceConditions.DetermineFromReading(Fraud, false, JsonSerializer.Deserialize<NewsStageReading>(json, CaseJson.Options), asOf: TestDates.AsOf);
+        var json = JsonSerializer.Serialize(NewsStageReading.Read(news, Fraud.Names, [Classifier(AsRules), Llm(AsRules)]), AmlJson.Options);
+        var fromReading = SourceConditions.DetermineFromReading(Fraud, false, JsonSerializer.Deserialize<NewsStageReading>(json, AmlJson.Options), asOf: TestDates.AsOf);
 
         Assert.Equal(6, Assert.Single(fromTexts).StageReaders!.Count);
-        Assert.Equal(JsonSerializer.Serialize(fromTexts, CaseJson.Options), JsonSerializer.Serialize(fromReading, CaseJson.Options));
+        Assert.Equal(JsonSerializer.Serialize(fromTexts, AmlJson.Options), JsonSerializer.Serialize(fromReading, AmlJson.Options));
     }
 
     private static CaseInput TwoProfiles()
@@ -148,7 +148,7 @@ public class NewsStageReadingTests
         Assert.Equal(3, asked);
         Assert.Equal(asked, classifier.Calls);
         Assert.Equal(6, byReaders.Hits[0].Conditions.Single(c => c.Type == ListType.AdverseMedia).StageReaders!.Count);
-        Assert.Equal(JsonSerializer.Serialize(byReaders, CaseJson.Options), JsonSerializer.Serialize(byReadings, CaseJson.Options));
+        Assert.Equal(JsonSerializer.Serialize(byReaders, AmlJson.Options), JsonSerializer.Serialize(byReadings, AmlJson.Options));
     }
 
     [Fact]
@@ -177,7 +177,7 @@ public class NewsStageReadingTests
         var byReadings = CaseAnalyzer.Analyze(input, TestDates.AsOf, readings);
 
         Assert.Equal([ListType.Sanction], byReaders.Hits[1].Conditions.Select(c => c.Type));
-        Assert.Equal(JsonSerializer.Serialize(byReaders, CaseJson.Options), JsonSerializer.Serialize(byReadings, CaseJson.Options));
+        Assert.Equal(JsonSerializer.Serialize(byReaders, AmlJson.Options), JsonSerializer.Serialize(byReadings, AmlJson.Options));
     }
 
     /// <summary>

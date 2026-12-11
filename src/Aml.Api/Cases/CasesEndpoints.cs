@@ -229,7 +229,7 @@ internal static class CasesEndpoints
         return (item with { Files = all }, input, all, null);
     }
 
-    private static JsonHttpResult<T> View<T>(T value, int status = StatusCodes.Status200OK) => TypedResults.Json(value, CaseJson.Options, statusCode: status);
+    private static JsonHttpResult<T> View<T>(T value, int status = StatusCodes.Status200OK) => TypedResults.Json(value, AmlJson.Options, statusCode: status);
 }
 
 /// <summary>OpenAPI description only.</summary>

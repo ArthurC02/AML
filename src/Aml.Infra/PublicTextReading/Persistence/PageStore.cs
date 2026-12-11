@@ -31,7 +31,7 @@ public sealed class PageStore(SqliteDatabase db) : IPageStore, IJobOwner
         var rows = await QueryAsync<Row>(c, null, "Page.GetPages", pageIds, ct).ConfigureAwait(false);
         return [.. rows.Select(row =>
         {
-            var reading = row.ReadingJson is null ? null : JsonSerializer.Deserialize<PageReading>(row.ReadingJson, CaseJson.Options);
+            var reading = row.ReadingJson is null ? null : JsonSerializer.Deserialize<PageReading>(row.ReadingJson, AmlJson.Options);
             return new PageUnderJob(new PageRecord(row.PageId, row.CanonicalUrl, EnumCodes.ParseCode<PageStatus>(row.Status), ParseTime(row.RequestedAt),
                 row.Problem, row.FinalUrl, row.MediaType, row.Title, row.FetchedAt is null ? null : ParseTime(row.FetchedAt), row.ContentHash, row.MainText,
                 reading?.Persons, reading?.OtherEvents, reading?.Model, PartialDate.Parse(row.PublishedOn),
@@ -212,7 +212,7 @@ public sealed class PageStore(SqliteDatabase db) : IPageStore, IJobOwner
             mainText = page.Text,
             publishedOn = page.PublishedOn?.ToString(),
             publishedOnSource = page.PublishedOnSource is { } source ? EnumCodes.Code(source) : null,
-            readingJson = page.Persons is null ? null : JsonSerializer.Serialize(new PageReading(page.Persons, page.OtherEvents ?? [], page.Model, page.Judgment), CaseJson.Options),
+            readingJson = page.Persons is null ? null : JsonSerializer.Serialize(new PageReading(page.Persons, page.OtherEvents ?? [], page.Model, page.Judgment), AmlJson.Options),
         }, tx, cancellationToken: ct)).ConfigureAwait(false) == 1, ct);
     }
 }

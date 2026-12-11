@@ -11,15 +11,15 @@ public static class PageSnapshotJson
 {
     extension(PageSnapshots)
     {
-        public static string Write(PageRecord page) => JsonSerializer.Serialize(page, CaseJson.Options);
+        public static string Write(PageRecord page) => JsonSerializer.Serialize(page, AmlJson.Options);
 
         /// <summary>A found page's file, naming the search run that pinned it; null names none, as a file stored before.</summary>
         public static string Write(PageRecord page, string? searchId)
         {
             if (searchId is null) return PageSnapshots.Write(page);
-            var json = JsonSerializer.SerializeToNode(page, CaseJson.Options)!.AsObject();
+            var json = JsonSerializer.SerializeToNode(page, AmlJson.Options)!.AsObject();
             json["searchId"] = searchId;
-            return json.ToJsonString(CaseJson.Options);
+            return json.ToJsonString(AmlJson.Options);
         }
 
         /// <summary>Null for a file naming no run, a malformed one or one not an object included: never throws, so the Case
@@ -37,7 +37,7 @@ public static class PageSnapshotJson
         }
 
         public static PageRecord Read(string json) =>
-            JsonSerializer.Deserialize<PageRecord>(json, CaseJson.Options) is { Status: PageStatus.Read, Text: not null } page
+            JsonSerializer.Deserialize<PageRecord>(json, AmlJson.Options) is { Status: PageStatus.Read, Text: not null } page
                 ? page : throw new JsonException("Not a page read with its text");
     }
 }
@@ -46,10 +46,10 @@ public static class RequestedPagesJson
 {
     extension(RequestedPages)
     {
-        public static string Write(IReadOnlyList<RequestedPage> pages) => JsonSerializer.Serialize(pages, CaseJson.Options);
+        public static string Write(IReadOnlyList<RequestedPage> pages) => JsonSerializer.Serialize(pages, AmlJson.Options);
 
         public static IReadOnlyList<RequestedPage> Read(string json) =>
-            JsonSerializer.Deserialize<List<RequestedPage>>(json, CaseJson.Options) is { } pages && pages.All(p => p?.PageId is not null)
+            JsonSerializer.Deserialize<List<RequestedPage>>(json, AmlJson.Options) is { } pages && pages.All(p => p?.PageId is not null)
                 ? pages : throw new JsonException("Not the pages of a Case's URLs");
 
         public static IReadOnlyList<RequestedPage> In(IReadOnlyDictionary<string, string> files) =>

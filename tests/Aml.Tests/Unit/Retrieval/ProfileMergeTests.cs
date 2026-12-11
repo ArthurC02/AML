@@ -19,7 +19,7 @@ public class ProfileMergeTests
     private static SourceProfile Profile(string id, Gender? gender, params Document[] docs) =>
         new("DJ:" + id, gender, ["張文華"], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], [], docs);
 
-    private static string Json(MergeResult r) => JsonSerializer.Serialize(r, CaseJson.Options);
+    private static string Json(MergeResult r) => JsonSerializer.Serialize(r, AmlJson.Options);
 
     [Fact]
     public void A_profile_given_twice_keeps_its_last_record()

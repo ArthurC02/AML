@@ -166,7 +166,7 @@ public class StageReaderCaseTests : ServiceTestBase
         Assert.Equal(rulesOnly.CaseResult, voted.CaseResult);
         Assert.Contains("各讀取者：rules INDICTED、classifier CONVICTED、llm CONVICTED", Assert.Single(voted.Explanation!.Hits).Summary.ExternalData, StringComparison.Ordinal);
         // The stored record still meets its published schema.
-        var json = JsonSerializer.Serialize(voted.Result, CaseJson.Options);
+        var json = JsonSerializer.Serialize(voted.Result, AmlJson.Options);
         Assert.Empty(Unit.Cases.SchemaCheck.Errors(CaseSchemas.Schema(typeof(CaseAnalysis)), JsonNode.Parse(json), "$"));
     }
 

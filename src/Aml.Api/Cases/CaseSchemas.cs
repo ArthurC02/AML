@@ -27,7 +27,7 @@ public static class CaseSchemas
         ["case-page"] = typeof(CasePage),
     };
 
-    public static JsonNode Schema(Type type) => CaseJson.Options.GetJsonSchemaAsNode(type, new JsonSchemaExporterOptions
+    public static JsonNode Schema(Type type) => AmlJson.Options.GetJsonSchemaAsNode(type, new JsonSchemaExporterOptions
     {
         TransformSchemaNode = (ctx, node) =>
         {

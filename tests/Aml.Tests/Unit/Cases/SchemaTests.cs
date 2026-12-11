@@ -22,9 +22,9 @@ public class SchemaTests
 
         foreach (var (value, type) in new (object, Type)[] { (analysis, typeof(CaseAnalysis)), (explanation, typeof(CaseExplanation)) })
         {
-            var json = JsonSerializer.Serialize(value, type, CaseJson.Options);
+            var json = JsonSerializer.Serialize(value, type, AmlJson.Options);
             Assert.Empty(SchemaCheck.Errors(CaseSchemas.Schema(type), JsonNode.Parse(json), "$"));
-            Assert.Equal(json, JsonSerializer.Serialize(JsonSerializer.Deserialize(json, type, CaseJson.Options), type, CaseJson.Options));
+            Assert.Equal(json, JsonSerializer.Serialize(JsonSerializer.Deserialize(json, type, AmlJson.Options), type, AmlJson.Options));
         }
     }
 }

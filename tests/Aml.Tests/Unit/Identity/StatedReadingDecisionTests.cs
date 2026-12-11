@@ -26,7 +26,7 @@ public class StatedReadingDecisionTests
     {
         List<NewsItem> news = [new("1", null, "標題", "某報", new PartialDate(2026, 5, 20), text)];
         var carried = JsonSerializer.Deserialize<List<NewsStated>>(
-            JsonSerializer.Serialize(news.Select(n => NewsStated.Read(n.Text, Profile.Names)).ToList(), CaseJson.Options), CaseJson.Options)!;
+            JsonSerializer.Serialize(news.Select(n => NewsStated.Read(n.Text, Profile.Names)).ToList(), AmlJson.Options), AmlJson.Options)!;
 
         var fromText = IdentityDecisionPolicy.Decide(Customer, Profile, news);
         var fromReading = IdentityDecisionPolicy.Decide(Customer, Profile, [.. news.Select(n => n with { Text = "" })], carried);

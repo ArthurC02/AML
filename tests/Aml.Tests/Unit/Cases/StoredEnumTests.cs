@@ -22,10 +22,10 @@ public class StoredEnumTests
     [InlineData("evidence.NAME.direction")]
     public void A_missing_required_enum_fails_the_read(string path)
     {
-        var node = JsonNode.Parse(JsonSerializer.Serialize(Result, CaseJson.Options))!.AsObject();
+        var node = JsonNode.Parse(JsonSerializer.Serialize(Result, AmlJson.Options))!.AsObject();
         var parts = path.Split('.');
         var parent = parts[..^1].Aggregate(node, (o, p) => o[p]!.AsObject());
         Assert.True(parent.Remove(parts[^1]));
-        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<IdentityResult>(node.ToJsonString(), CaseJson.Options));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<IdentityResult>(node.ToJsonString(), AmlJson.Options));
     }
 }

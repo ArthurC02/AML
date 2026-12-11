@@ -105,8 +105,8 @@ public sealed class PageTests : ServiceTestBase
         var wang = Assert.Single(page.Persons!);
         Assert.Equal(($"WEB:{queued.PageId}-1", "王大明", 45, LegalStage.Indicted), (wang.ProfileKey, wang.Name, wang.StatedAge, wang.Stage));
         // Stored and read back whole.
-        Assert.Equal(JsonSerializer.Serialize(PageReadings.Read(queued.PageId, page.Text!, null, []), CaseJson.Options),
-            JsonSerializer.Serialize(new PageReading(page.Persons!, page.OtherEvents!, page.Model), CaseJson.Options));
+        Assert.Equal(JsonSerializer.Serialize(PageReadings.Read(queued.PageId, page.Text!, null, []), AmlJson.Options),
+            JsonSerializer.Serialize(new PageReading(page.Persons!, page.OtherEvents!, page.Model), AmlJson.Options));
         Assert.Null(page.Judgment); // no judge configured: not judged, which is not UNANSWERED
 
         var item = Assert.Single((await Worker(pages).GetAsync((await pages.StoredAsync(queued.PageId, ct)).BatchId!, ct))!.Items);
@@ -547,7 +547,7 @@ public sealed class PageTests : ServiceTestBase
 
         var replayed = await pages.StoredAsync(queued.PageId, ct);
         Assert.Equal(claimed.JobId, replayed.JobId);
-        Assert.Equal(JsonSerializer.Serialize(stored.Page with { FetchedAt = null }, CaseJson.Options), JsonSerializer.Serialize(replayed.Page with { FetchedAt = null }, CaseJson.Options));
+        Assert.Equal(JsonSerializer.Serialize(stored.Page with { FetchedAt = null }, AmlJson.Options), JsonSerializer.Serialize(replayed.Page with { FetchedAt = null }, AmlJson.Options));
         var item = Assert.Single(await _jobs.ListItemsAsync((await pages.StoredAsync(queued.PageId, ct)).BatchId!, ct));
         Assert.Equal((JobStatus.Succeeded, 2), (item.Status, item.AttemptCount));
         await using var c = await _db.OpenAsync(ct);
@@ -616,8 +616,8 @@ public sealed class PageTests : ServiceTestBase
         Assert.Equal(["被告王大明（男，45歲）涉嫌詐欺，遭臺北地檢署提起公訴。"], judge.Sent);
         Assert.Equal([new BatchOptions().Timeout - PageReader.JudgmentMargin], judge.Limits); // the job's deadline less the margin
         Assert.Equal([(queued.PageId, 1, PageJudgmentStatus.Judged)], _judgments);
-        Assert.Equal(JsonSerializer.Serialize(PageReadings.Read(queued.PageId, page.Text!, null, []), CaseJson.Options),
-            JsonSerializer.Serialize(new PageReading(page.Persons!, page.OtherEvents!, page.Model), CaseJson.Options));
+        Assert.Equal(JsonSerializer.Serialize(PageReadings.Read(queued.PageId, page.Text!, null, []), AmlJson.Options),
+            JsonSerializer.Serialize(new PageReading(page.Persons!, page.OtherEvents!, page.Model), AmlJson.Options));
     }
 
     [Fact]

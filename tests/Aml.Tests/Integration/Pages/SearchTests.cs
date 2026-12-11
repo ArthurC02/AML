@@ -498,7 +498,7 @@ public sealed class SearchTests : ServiceTestBase
         Assert.All(provider.Queries, q => Assert.Contains(Name, q, StringComparison.Ordinal));
         await using var c = await _db.OpenAsync(ct);
         // Stored JSON writes the name escaped (\uXXXX): both spellings are looked for.
-        var escaped = System.Text.Json.JsonSerializer.Serialize(Name, CaseJson.Options).Trim('"');
+        var escaped = System.Text.Json.JsonSerializer.Serialize(Name, AmlJson.Options).Trim('"');
         var runJson = await c.QuerySingleAsync<string>("SELECT run_json FROM search_run WHERE search_id = @id", new { id = run.SearchId });
         Assert.Equal(!providerThrows, runJson.Contains(escaped, StringComparison.Ordinal));
         Assert.Equal($"{{\"searchId\":\"{run.SearchId}\"}}", await c.QuerySingleAsync<string>("SELECT payload FROM job WHERE job_id = @id", new { id = run.JobId }));
@@ -508,7 +508,7 @@ public sealed class SearchTests : ServiceTestBase
         var pageRows = (await c.QueryAsync("SELECT * FROM web_page")).Cast<IDictionary<string, object>>().ToList();
         Assert.Empty(pageRows);
         var elsewhere = jobs.Concat(pageRows).SelectMany(r => r.Select(col => $"{col.Key}={col.Value}")).ToList();
-        elsewhere.Add(System.Text.Json.JsonSerializer.Serialize((await worker.GetAsync(run.BatchId, ct))!.Items, CaseJson.Options));
+        elsewhere.Add(System.Text.Json.JsonSerializer.Serialize((await worker.GetAsync(run.BatchId, ct))!.Items, AmlJson.Options));
         Assert.All(elsewhere.Concat(warnings).Concat(_observed.Select(o => o.ToString())), s =>
         {
             Assert.DoesNotContain(Name, s, StringComparison.Ordinal);

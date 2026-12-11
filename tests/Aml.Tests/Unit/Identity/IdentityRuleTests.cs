@@ -281,7 +281,7 @@ public class IdentityRuleTests
     }
 
     // On a typed record an exact upper-case ISO alpha-2 code is that country: NO is Norway, NA
-    // Namibia, for a document's issuing country and for nationality, also after a CaseJson round trip.
+    // Namibia, for a document's issuing country and for nationality, also after a AmlJson round trip.
     [Theory]
     [InlineData("NO", "NO", Exact, IdentityDecision.Match)]
     [InlineData("NA", "NA", Exact, IdentityDecision.Match)]
@@ -313,7 +313,7 @@ public class IdentityRuleTests
     }
 
     private static T RoundTrip<T>(T value) =>
-        System.Text.Json.JsonSerializer.Deserialize<T>(System.Text.Json.JsonSerializer.Serialize(value, CaseJson.Options), CaseJson.Options)!;
+        System.Text.Json.JsonSerializer.Deserialize<T>(System.Text.Json.JsonSerializer.Serialize(value, AmlJson.Options), AmlJson.Options)!;
 
     [Theory]
     [InlineData("subject document absent", IdentityDecision.Review, Stage3Rows.NoSupport)]

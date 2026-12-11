@@ -51,7 +51,7 @@ public static class JobPayload
     {
         try
         {
-            return JsonSerializer.Deserialize<T>(payload, CaseJson.Options);
+            return JsonSerializer.Deserialize<T>(payload, AmlJson.Options);
         }
         catch (Exception e) when (e is JsonException or ArgumentNullException or NotSupportedException)
         {

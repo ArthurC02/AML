@@ -69,7 +69,7 @@ public sealed class StageReadingsPortTests : ServiceTestBase
 
         var expected = CaseAnalyzer.Analyze(input, AsOf, Stages(await port.ReadAsync(CaseAnalyzer.StageReadingRequests(input), AsOf, ct)));
         var stored = (await _cases.GetAnalysisAsync("c-port", 1, ct))!.Result;
-        Assert.Equal(JsonSerializer.Serialize(expected, CaseJson.Options), JsonSerializer.Serialize(stored, CaseJson.Options));
+        Assert.Equal(JsonSerializer.Serialize(expected, AmlJson.Options), JsonSerializer.Serialize(stored, AmlJson.Options));
         Assert.Equal((0, 2), (configured.Calls, port.Calls));
     }
 
@@ -83,8 +83,8 @@ public sealed class StageReadingsPortTests : ServiceTestBase
         await Service(Prepared(Readers())).CreateAsync("s-fake", "e-fake", Input(), ct, caseId: "c-fake");
 
         var (inProcess, fake) = ((await _cases.GetAnalysisAsync("c-inproc", 1, ct))!, (await _cases.GetAnalysisAsync("c-fake", 1, ct))!);
-        Assert.Equal(JsonSerializer.Serialize(fake.Result, CaseJson.Options), JsonSerializer.Serialize(inProcess.Result, CaseJson.Options));
-        Assert.Equal(JsonSerializer.Serialize(fake.Explanation, CaseJson.Options), JsonSerializer.Serialize(inProcess.Explanation, CaseJson.Options));
+        Assert.Equal(JsonSerializer.Serialize(fake.Result, AmlJson.Options), JsonSerializer.Serialize(inProcess.Result, AmlJson.Options));
+        Assert.Equal(JsonSerializer.Serialize(fake.Explanation, AmlJson.Options), JsonSerializer.Serialize(inProcess.Explanation, AmlJson.Options));
         Assert.Contains(inProcess.Result.Hits, h => h.Conditions.Any(c => c.StageReaders is { Count: > 0 }));
     }
 

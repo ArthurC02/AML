@@ -120,7 +120,7 @@ public sealed class OllamaPageJudge(HttpClient http, string model, Action<string
         || !p.TryGetProperty("kind", out var k) || k.ValueKind != JsonValueKind.String || !Kinds.TryGetValue(k.GetString()!, out var kind)
             ? null : new(name.GetString()!, kind);
 
-    // The names as the Case's JSON writes them (SNAKE_CASE_UPPER), in the enum's order (the schema lists NONE last).
+    // The names as AmlJson writes them (SNAKE_CASE_UPPER), in the enum's order (the schema lists NONE last).
     private static Dictionary<string, T> Names<T>() where T : struct, Enum =>
         Enum.GetValues<T>().ToDictionary(v => JsonNamingPolicy.SnakeCaseUpper.ConvertName(v.ToString()), StringComparer.Ordinal);
 }

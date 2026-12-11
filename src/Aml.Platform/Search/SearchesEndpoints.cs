@@ -36,7 +36,7 @@ internal static class SearchesEndpoints
             SearchWebRequest? request;
             try
             {
-                request = await JsonSerializer.DeserializeAsync<SearchWebRequest>(http.Body, CaseJson.Options, ct);
+                request = await JsonSerializer.DeserializeAsync<SearchWebRequest>(http.Body, AmlJson.Options, ct);
             }
             catch (JsonException)
             {

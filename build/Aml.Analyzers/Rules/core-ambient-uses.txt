@@ -11,7 +11,7 @@ System.IO src/Aml.Core/SharedKernel/Normalization/EmbeddedTables.cs new StreamRe
 System.Net src/Aml.Core/Search/SearchRules.cs System.Net.IPAddress.TryParse
 System.Net src/Aml.Core/Search/SearchRules.cs System.Net.IPAddress.TryParse
 
-# How a record is written is Aml.Contracts' (CaseJson); these remain, each for the reason given.
+# How a record is written is Aml.Contracts' (AmlJson); these remain, each for the reason given.
 # JsonIgnore: a computed view of the hit's digests
 System.Text.Json src/Aml.Core/Cases/Explanation/Explanation.cs System.Text.Json.Serialization.JsonIgnore
 # the match weight's parameter file is JSON, read by the rule

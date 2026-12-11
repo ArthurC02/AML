@@ -41,7 +41,7 @@ public class PlatformNewsStageReadingsTests
     private static NewsDigestReading[][] Digests(IReadOnlyList<NewsStageRequest> requests) => [.. requests.Select(r => r.Texts.Select(_ => Empty).ToArray())];
 
     private static string Answer(int schemaVersion, params NewsStageReading[] readings) =>
-        JsonSerializer.Serialize(new { schemaVersion, readings, digests = Digests(Requests) }, CaseJson.Options);
+        JsonSerializer.Serialize(new { schemaVersion, readings, digests = Digests(Requests) }, AmlJson.Options);
 
     private static PlatformNewsStageReadings Client(PlatformStub platform, TimeProvider? clock = null, Action<int, int?, TimeSpan>? observe = null) =>
         new(PlatformStub.Client(platform), Timeout, clock ?? new ManualTimeProvider(T0), PlatformStub.KnownCode, observe);
@@ -56,7 +56,7 @@ public class PlatformNewsStageReadingsTests
             Requests[1] with { PublishedOn = [null], DigestOnly = true },
         ];
         var platform = PlatformStub.Replying(HttpStatusCode.OK,
-            JsonSerializer.Serialize(new { schemaVersion = 2, readings = new[] { Reading(LegalStage.Indicted), null }, digests = Digests(requests) }, CaseJson.Options));
+            JsonSerializer.Serialize(new { schemaVersion = 2, readings = new[] { Reading(LegalStage.Indicted), null }, digests = Digests(requests) }, AmlJson.Options));
         using var source = new ActivitySource("platform-client-test");
         using var listener = new StoppedActivities(source.Name);
         using var activity = source.StartActivity("analysis")!;
@@ -67,7 +67,7 @@ public class PlatformNewsStageReadingsTests
         var (request, body) = Assert.Single(platform.Sent);
         Assert.Equal((HttpMethod.Post, "http://platform.test/v1/readings"), (request.Method, request.RequestUri!.AbsoluteUri));
         // A list of dates none of which is known is left out, as is digestOnly when false.
-        var date = JsonSerializer.Serialize(new PartialDate(2026, 5, 20), CaseJson.Options); // the date as the Case writes it
+        var date = JsonSerializer.Serialize(new PartialDate(2026, 5, 20), AmlJson.Options); // the date as the Case writes it
         Assert.Equal($$"""{"items":[{"texts":["Prosecutors indicted Chang Wen-hua.","A court heard the case."],"names":["Chang Wen-hua"],"publishedOn":[{{date}},null]},"""
             + """{"texts":["Chang Wen-hua was convicted."],"names":["Chang Wen-hua","CHANG WEN HUA"],"digestOnly":true}],"asOf":"2026-12-05"}""", body);
         Assert.Equal(["Accept"], request.Headers.Select(h => h.Key));

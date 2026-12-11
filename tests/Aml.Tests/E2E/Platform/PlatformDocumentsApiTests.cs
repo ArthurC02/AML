@@ -181,7 +181,7 @@ public sealed class PlatformDocumentsApiTests
         await new BatchService(JobStoreExtensions.Jobs(oneApplicationDb.Db), new BatchOptions(), clock, oneApplication.Fetcher).RunOnceAsync(ct);
         var stored = (await oneApplication.GetAsync(pageId, ct))!;
         Assert.Equal(PageStatus.Read, stored.Status);
-        Assert.True(JsonNode.DeepEquals(JsonSerializer.SerializeToNode(stored, CaseJson.Options), read["document"]), read.ToJsonString());
+        Assert.True(JsonNode.DeepEquals(JsonSerializer.SerializeToNode(stored, AmlJson.Options), read["document"]), read.ToJsonString());
         Assert.Equal(2, (int)read["schemaVersion"]!);
 
         // The page asked again, at once and 400 days later: 200 with its receipt as stored (kept and READ, nothing of its text

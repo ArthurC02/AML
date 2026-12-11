@@ -39,7 +39,7 @@ public sealed class CaseNewsTests
         var fallback = ExplanationBuilder.Build(input, analysis, digests: null);
         var supplied = ExplanationBuilder.Build(input, analysis, digests: CaseNews.Digests(input, analysis));
 
-        Assert.Equal(JsonSerializer.Serialize(fallback, CaseJson.Options), JsonSerializer.Serialize(supplied, CaseJson.Options));
+        Assert.Equal(JsonSerializer.Serialize(fallback, AmlJson.Options), JsonSerializer.Serialize(supplied, AmlJson.Options));
     }
 
     [Theory]

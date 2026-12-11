@@ -45,7 +45,7 @@ public sealed class PageFirmBoundaryTests : ServiceTestBase
             schemaVersion = 2,
             readings = items.Select(_ => (NewsStageReading?)null).ToArray(),
             digests = items.Select(i => i!["texts"]!.AsArray().Select(_ => new NewsDigestReading([], [])).ToArray()).ToArray(),
-        }, CaseJson.Options);
+        }, AmlJson.Options);
         return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(answer, System.Text.Encoding.UTF8, "application/json") });
     });
 

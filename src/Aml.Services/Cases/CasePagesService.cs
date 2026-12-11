@@ -58,7 +58,7 @@ public sealed class CasePagesService(IJobStore jobs, ICaseStore cases, CaseServi
         if (pending.Count == 0) return;
         var now = clock.GetUtcNow();
         var job = new NewJob(Guid.CreateVersion7().ToString(), JobTypes.PinCasePages, Guid.CreateVersion7().ToString(), IdempotencyKey(caseId),
-            JsonSerializer.Serialize(new CasePagesJob(caseId, pending, now), CaseJson.Options), caseId);
+            JsonSerializer.Serialize(new CasePagesJob(caseId, pending, now), AmlJson.Options), caseId);
         await jobs.EnqueueAsync([job], now, ct).ConfigureAwait(false);
     }
 

@@ -42,8 +42,8 @@ public sealed class StoredFormatTests : IDisposable
         var read = (await store.GetAnalysisAsync(c.CaseId, 1, ct))!;
 
         Assert.Equal(ScreeningAssessment.Hit, read.CaseResult);
-        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(Result), JsonSerializer.SerializeToNode(read.Result, CaseJson.Options)));
-        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(Explanation), JsonSerializer.SerializeToNode(read.Explanation, CaseJson.Options)));
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(Result), JsonSerializer.SerializeToNode(read.Result, AmlJson.Options)));
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(Explanation), JsonSerializer.SerializeToNode(read.Explanation, AmlJson.Options)));
     }
 
     [Theory]
@@ -51,7 +51,7 @@ public sealed class StoredFormatTests : IDisposable
     [InlineData(typeof(SearchJob), """{"searchId":"s1"}""")]
     [InlineData(typeof(CasePagesJob), """{"caseId":"c1","pageIds":["p1","p2"],"requestedAt":"2026-12-01T00:00:00+00:00"}""")]
     public void A_stored_job_payload_reads_back_and_writes_the_same_bytes(Type type, string payload) =>
-        Assert.Equal(payload, JsonSerializer.Serialize(JsonSerializer.Deserialize(payload, type, CaseJson.Options), type, CaseJson.Options));
+        Assert.Equal(payload, JsonSerializer.Serialize(JsonSerializer.Deserialize(payload, type, AmlJson.Options), type, AmlJson.Options));
 
     [Fact]
     public void A_stored_pages_file_of_a_Case_reads_back_and_writes_the_same_bytes()

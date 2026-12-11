@@ -73,7 +73,7 @@ public static class DocumentLines
 
     private static async Task LineAsync<T>(Stream body, T line, CancellationToken ct)
     {
-        await JsonSerializer.SerializeAsync(body, line, CaseJson.Options, ct).ConfigureAwait(false);
+        await JsonSerializer.SerializeAsync(body, line, AmlJson.Options, ct).ConfigureAwait(false);
         await body.WriteAsync(NewLine, ct).ConfigureAwait(false);
         await body.FlushAsync(ct).ConfigureAwait(false);
     }

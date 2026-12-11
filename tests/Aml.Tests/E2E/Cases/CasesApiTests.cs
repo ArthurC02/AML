@@ -278,7 +278,7 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         meters.Start();
         using var workbook = await client.GetAsync($"/api/cases/{caseId}/workbook?revision=1", ct);
         Assert.Equal(HttpStatusCode.OK, workbook.StatusCode);
-        Assert.Equal(Infra.Excel.Xlsx.ContentType, workbook.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(Infra.Cases.Excel.Xlsx.ContentType, workbook.Content.Headers.ContentType?.MediaType);
         Assert.Equal(("attachment", $"case-{caseId}-revision-1.xlsx"), (workbook.Content.Headers.ContentDisposition?.DispositionType, workbook.Content.Headers.ContentDisposition?.FileName));
         Assert.NotNull(workbook.Content.Headers.ContentLength);
         Assert.Empty(workbook.Content.Headers.ContentEncoding);
@@ -344,7 +344,7 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
             {
                 var proxy = System.Reflection.DispatchProxy.Create<Services.Ports.ICaseStore, Gated>();
                 var gate = (Gated)(object)proxy;
-                (gate.Inner, gate.Entered, gate.Open) = (ActivatorUtilities.CreateInstance<Infra.Persistence.Repositories.CaseStore>(sp), entered, open);
+                (gate.Inner, gate.Entered, gate.Open) = (ActivatorUtilities.CreateInstance<Infra.Cases.Persistence.CaseStore>(sp), entered, open);
                 return proxy;
             })));
         using var client = limited.CreateClient();

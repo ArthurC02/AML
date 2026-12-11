@@ -1,7 +1,7 @@
 using System.Globalization;
 using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Retrieval;
-using Aml.Infra.Txt;
+using Aml.Infra.Cases.Txt;
 using Aml.Tests.Synthetic;
 
 namespace Aml.MatchEval;

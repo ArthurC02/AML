@@ -68,7 +68,7 @@ resource "google_compute_router_nat" "platform" {
 }
 
 # ---- Egress firewall: the platform reaches web servers on the internet, nothing else ----
-# The page fetcher's own SSRF guard (src/Aml.Infra/Web/UrlGuard.cs, every hop) is the first line; these rules are the second,
+# The page fetcher's own SSRF guard (src/Aml.Infra/PublicTextReading/Web/UrlGuard.cs, every hop) is the first line; these rules are the second,
 # for a defect or a bypass of it. A received URL on any port but 80 or 443 cannot be fetched. Google always lets an instance
 # reach its metadata server (169.254.169.254, which also answers DNS), whatever these rules say. Revisit the private ranges
 # when the bank's network is joined to this one: the bank's addresses must stay denied.

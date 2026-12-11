@@ -8,7 +8,7 @@ using Aml.Core.PartiesAndLists;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Normalization;
-using Aml.Infra.Txt;
+using Aml.Infra.Cases.Txt;
 
 namespace Aml.Tests.Unit.Screening;
 

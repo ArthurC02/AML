@@ -1,6 +1,6 @@
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Infra.Jobs;
-using Aml.Infra.Persistence.Repositories;
+using Aml.Infra.PublicTextReading.Persistence;
 using Aml.Services.Jobs;
 using Aml.Services.PublicTextReading;
 using Dapper;

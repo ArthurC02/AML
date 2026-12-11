@@ -7,7 +7,7 @@ using System.Text.Json;
 using Aml.Core.PartiesAndLists;
 using Aml.Core.PublicTextReading;
 using Aml.Core.SharedKernel;
-using Aml.Infra.Models;
+using Aml.Infra.PublicTextReading.Models;
 using Aml.StageEval;
 
 Console.OutputEncoding = System.Text.Encoding.UTF8;
@@ -58,13 +58,13 @@ if (args.FirstOrDefault(a => a.StartsWith("rawpages=")) is { } pages)
         var files = extensions.Select(ext => Path.Combine(folder, d.Name + ext)).Where(File.Exists).ToList();
         if (files.Count != 1) throw new InvalidDataException("Expected one archived page per document");
         var file = files[0];
-        var read = Aml.Infra.Web.WebPages.ReadBody(File.ReadAllBytes(file), file.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) ? "application/pdf" : "text/html");
+        var read = Aml.Infra.PublicTextReading.Web.WebPages.ReadBody(File.ReadAllBytes(file), file.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) ? "application/pdf" : "text/html");
         if (string.IsNullOrWhiteSpace(read.Text)) throw new InvalidDataException("Empty archived page");
         return d with { Text = read.Text, TableRows = read.TableRows };
     }).ToList();
 }
 if (args.Contains("old")) docs = docs.Where(d => d.Old).ToList();
-if (args.Contains("unwrap")) docs = docs.Select(d => d with { Text = Aml.Infra.Web.PdfText.Unwrap(d.Text) }).ToList();
+if (args.Contains("unwrap")) docs = docs.Select(d => d with { Text = Aml.Infra.PublicTextReading.Web.PdfText.Unwrap(d.Text) }).ToList();
 docs = docs.Select(d => d.ForReading()).ToList();
 var idsReferenceFile = args.FirstOrDefault(a => a.StartsWith("idsref=", StringComparison.Ordinal))?[7..];
 var idsReference = idsReferenceFile is null ? null : File.ReadLines(idsReferenceFile).Select(line =>

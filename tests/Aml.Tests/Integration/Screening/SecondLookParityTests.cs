@@ -1,6 +1,6 @@
 using System.Text.Json;
 using Aml.Core.PublicTextReading.Stages;
-using Aml.Infra.Models;
+using Aml.Infra.PublicTextReading.Models;
 
 namespace Aml.Tests.Integration.Screening;
 

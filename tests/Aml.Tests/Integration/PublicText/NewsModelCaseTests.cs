@@ -2,8 +2,8 @@ using System.Text.Json;
 using Aml.Core.Cases.State;
 using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Stages;
-using Aml.Infra.Models;
-using Aml.Infra.Txt;
+using Aml.Infra.Cases.Txt;
+using Aml.Infra.PublicTextReading.Models;
 using Aml.Services.Cases;
 
 namespace Aml.Tests.Integration.PublicText;

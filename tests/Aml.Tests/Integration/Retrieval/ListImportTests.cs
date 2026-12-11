@@ -1,5 +1,5 @@
 using Aml.Services.Ports;
-using Aml.Infra.Txt;
+using Aml.Infra.PartiesAndLists.Txt;
 using Aml.Services.PartiesAndLists;
 
 namespace Aml.Tests.Integration.Retrieval;

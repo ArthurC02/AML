@@ -2,8 +2,8 @@ using System.Net;
 using System.Text;
 using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Pages;
-using Aml.Infra.Models;
-using Aml.Infra.Web;
+using Aml.Infra.PublicTextReading.Models;
+using Aml.Infra.PublicTextReading.Web;
 using Aml.Tests.Synthetic;
 
 namespace Aml.Tests.Unit.Sets;

@@ -10,6 +10,6 @@ allow src/Aml.Core/SharedKernel/Normalization/ChineseNumerals.cs 〇
 # the retrieval tiers read 〇 as punctuation, the numeral zero (臺北一〇一)
 allow src/Aml.Core/PartiesAndLists/Retrieval/ProfileIndex.cs 〇
 # the BERT tokenizer's own ranges and U+FFFD, as the models were trained
-allow src/Aml.Infra/Models/BertWordPiece.cs ideograph range
+allow src/Aml.Infra/PublicTextReading/Models/BertWordPiece.cs ideograph range
 # counts the numbers a value holds: tokens, not cleaning
 allow src/Aml.Core/SharedKernel/Normalization/DocumentNumbers.cs white-space split

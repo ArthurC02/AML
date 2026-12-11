@@ -4,7 +4,7 @@ using Aml.Core.IdentityAdjudication;
 using Aml.Core.PartiesAndLists;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Normalization;
-using Aml.Infra.Txt;
+using Aml.Infra.Cases.Txt;
 using Aml.Tests.Synthetic;
 
 namespace Aml.Tests.Unit.Sets;

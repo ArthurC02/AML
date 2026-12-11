@@ -10,6 +10,7 @@ using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel;
 using Aml.Infra.Platform;
+using Aml.Infra.PublicTextReading.Platform;
 
 namespace Aml.Tests.Unit.Platform;
 

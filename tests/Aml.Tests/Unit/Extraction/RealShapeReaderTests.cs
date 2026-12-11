@@ -4,7 +4,8 @@ using Aml.Core.Cases.Explanation;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel;
-using Aml.Infra.Txt;
+using Aml.Infra.Cases.Txt;
+using Aml.Infra.PartiesAndLists.Txt;
 
 namespace Aml.Tests.Unit.Extraction;
 

@@ -6,8 +6,8 @@ using System.Text.Json.Nodes;
 using Aml.Core.Cases;
 using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Stages;
-using Aml.Infra.Platform;
-using Aml.Infra.Txt;
+using Aml.Infra.Cases.Txt;
+using Aml.Infra.PublicTextReading.Platform;
 using Aml.Services.Ports;
 using Aml.Services.PublicTextReading;
 using Aml.Tests.Synthetic;
@@ -468,7 +468,7 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
         // The platform reads the page and its persons' digests, the one application all of it, with the same news model or none.
         void Web(IServiceCollection s)
         {
-            s.AddSingleton<TimeProvider>(clock).AddSingleton(new Infra.Web.PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), web, clock));
+            s.AddSingleton<TimeProvider>(clock).AddSingleton(new Infra.PublicTextReading.Web.PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), web, clock));
             // The page judgment, on whichever host reads the page.
             s.AddSingleton<Core.PublicTextReading.Pages.IPageJudge>(new FixedJudge(customer.Subject.Names[0]));
             if (newsModel) s.AddSingleton<INewsModel>(NewsModel([customer.Subject.Names[0], "張文華"]));
@@ -542,7 +542,7 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
         var files = ListSearchFiles.Case("鼎盛資產管理股份有限公司", taxId: "12345675");
         const string article = "<html><body><article><p>〔本報記者／臺北報導〕鼎盛資產管理公司涉嫌違法吸金，遭臺北地檢署提起公訴。</p></article></body></html>";
         var web = new WebStub(u => u.AbsolutePath == "/robots.txt" ? (HttpStatusCode.NotFound, "text/plain", []) : (HttpStatusCode.OK, "text/html", Encoding.UTF8.GetBytes(article)));
-        void Web(IServiceCollection s) => s.AddSingleton<TimeProvider>(clock).AddSingleton(new Infra.Web.PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), web, clock))
+        void Web(IServiceCollection s) => s.AddSingleton<TimeProvider>(clock).AddSingleton(new Infra.PublicTextReading.Web.PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), web, clock))
             .AddSingleton<Core.PublicTextReading.Pages.IPageJudge>(new FixedJudge("鼎盛資產管理公司", Core.PublicTextReading.Pages.PagePartyKind.Firm));
         await using var platform = new PlatformHost(Web);
         await using var bank = new ApiHost();

@@ -7,7 +7,7 @@ using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel;
-using Aml.Infra.Platform;
+using Aml.Infra.PublicTextReading.Platform;
 using Aml.Services.Cases;
 using Aml.Services.PublicTextReading;
 

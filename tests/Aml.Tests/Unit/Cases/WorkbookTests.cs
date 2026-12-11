@@ -4,7 +4,7 @@ using Aml.Core.Cases;
 using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Codes;
 using Aml.Core.IdentityAdjudication;
-using Aml.Infra.Excel;
+using Aml.Infra.Cases.Excel;
 using static Aml.Core.SharedKernel.EnumCodes;
 
 namespace Aml.Tests.Unit.Cases;

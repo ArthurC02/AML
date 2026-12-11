@@ -1,4 +1,4 @@
-using Aml.Infra.Html;
+using Aml.Infra.SharedKernel.Html;
 using static Aml.Tests.Unit.PublicText.NewsDigestTests;
 
 namespace Aml.Tests.Unit.PublicText;

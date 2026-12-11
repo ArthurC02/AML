@@ -250,8 +250,8 @@ The rules above are one of up to three readers of the stage. Two models may read
 | Reader | Name on the condition | What it is | Configuration |
 |---|---|---|---|
 | The rules | `rules` | `LegalStageReading.FromNews`, as above | always |
-| Person-stage classifier | `classifier` | `Infra/Models/OnnxStageClassifier`: bert-base-chinese fine-tuned on (document, person) pairs, a 7-way head on [CLS], run with ONNX Runtime | `StageModels:ClassifierDirectory` (below) |
-| Large language model | `llm` | `Infra/Models/OllamaStageReader`: Gemma 4 12B (q4_K_M) on an Ollama server inside the bank, one `/api/chat` call per document | `StageModels:Llm*` (below) |
+| Person-stage classifier | `classifier` | `Infra/PublicTextReading/Models/OnnxStageClassifier`: bert-base-chinese fine-tuned on (document, person) pairs, a 7-way head on [CLS], run with ONNX Runtime | `StageModels:ClassifierDirectory` (below) |
+| Large language model | `llm` | `Infra/PublicTextReading/Models/OllamaStageReader`: Gemma 4 12B (q4_K_M) on an Ollama server inside the bank, one `/api/chat` call per document | `StageModels:Llm*` (below) |
 
 - `StageModels:ClassifierDirectory`: a folder with `model.onnx`, `vocab.txt` and `labels.json` (label order, `max_length`).
 - `StageModels:LlmUrl` (the server's root) and `StageModels:LlmModel` (required with it); `StageModels:LlmTimeoutSeconds` (60, one call); `StageModels:LlmBudgetSeconds` (90, all calls of one analysis; see cost below).
@@ -307,7 +307,7 @@ The embedding parity test takes the measured export and the house examples in `A
 
 **The language model's input** is the measured run's:
 
-- the fixed prompt (`Infra/Models/stage-prompt.txt`, which holds no name), with `{{PERSONS}}` the line `1：` and the Profile's names joined by `、`, and `{{TEXT}}` the news (over 16,000 characters: the first 10,000, a line `（中間省略）`, the last 6,000);
+- the fixed prompt (`Infra/PublicTextReading/Models/stage-prompt.txt`, which holds no name), with `{{PERSONS}}` the line `1：` and the Profile's names joined by `、`, and `{{TEXT}}` the news (over 16,000 characters: the first 10,000, a line `（中間省略）`, the last 6,000);
 - `stream` false, `think` false, `format` the JSON schema `{persons: [{id, stage (the seven codes), quote}]}`, options temperature 0, seed 1, `num_ctx` 24576, `num_predict` 4096;
 - the first answer for id 1 with one of the seven codes counts.
 
@@ -434,7 +434,7 @@ What a hit's digest is, that it decides nothing and how its summary cites, have 
 
 When `NewsModels:Directory` is configured on the host that reads the digest (the bank host in the one-application mode, the platform's with `Platform:Url`), the digest also carries `model`: what the two small models read from the same news ([decisions: sources and list types](../decisions.md#sources-and-list-types), [decisions: licences](../decisions.md#licences)). It sits beside the rule results, never mixes with them and feeds no decision, with one exception: on a received page, a person only the models found (`MODEL_READ`) becomes a name-only candidate with an identity decision like any page person ([external sources](external-sources.md#common-path), steps 3 to 5). Without the setting `model` is absent.
 
-- **Models.** Both are `bert-base-chinese` fine-tuned on the bank's annotated judgments and press releases, exported to ONNX, and run by `Infra/Models/OnnxNewsModel` with ONNX Runtime. The directory, outside the repository, holds `ner/` and `ev/`, each with `model.onnx`, `config.json` and `vocab.txt`.
+- **Models.** Both are `bert-base-chinese` fine-tuned on the bank's annotated judgments and press releases, exported to ONNX, and run by `Infra/PublicTextReading/Models/OnnxNewsModel` with ONNX Runtime. The directory, outside the repository, holds `ner/` and `ev/`, each with `model.onnx`, `config.json` and `vocab.txt`.
   - The tokenizer reproduces the training one (Hugging Face BertNormalizer without lower-casing, BertPreTokenizer, WordPiece) and keeps each token's place in the text; each character is first NFKC-normalised when that keeps it one character.
   - The tagger reads windows of 510 tokens every 384, averages each token's label probabilities over its windows, and decodes the most probable valid BIO sequence (Viterbi: an `I-` only after a `B-` or `I-` of its role) into spans with a role (`PER-` or `ORG-` with `Suspect`, `Victim`, `Official` or `Other`).
   - `aml_ner_ascii_lower: true`, set explicitly in a NER config, lowercases ASCII letters after NFKC and before tokenization, keeping original offsets and uppercase party codes distinguishable. Only for a checkpoint trained with that feature mode. The default stays the cased tokenizer; event inputs keep their normalization. The lineage adds `:ascii-lower`, so identical weights with different features have different versions.

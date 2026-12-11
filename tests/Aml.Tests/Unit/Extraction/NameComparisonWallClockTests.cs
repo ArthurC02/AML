@@ -1,6 +1,6 @@
 using Aml.Core.PublicTextReading;
 using Aml.Core.SharedKernel.Normalization;
-using Aml.Infra.Html;
+using Aml.Infra.SharedKernel.Html;
 
 namespace Aml.Tests.Unit.Extraction;
 

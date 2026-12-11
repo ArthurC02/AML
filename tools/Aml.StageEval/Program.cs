@@ -2,7 +2,7 @@
 // with the news attached), readers = [OnnxStageClassifier, replayed language model answers]. Prints counts only, never text.
 using System.Text.Json;
 using Aml.Core.Cases.Conditions;
-using Aml.Infra.Models;
+using Aml.Infra.PublicTextReading.Models;
 using Aml.StageEval;
 
 Console.OutputEncoding = System.Text.Encoding.UTF8;

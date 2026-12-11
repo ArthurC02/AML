@@ -2,7 +2,7 @@ using Aml.Core.Cases;
 using Aml.Core.Cases.Codes;
 using Aml.Core.Cases.Conditions;
 using Aml.Core.PublicTextReading.Stages;
-using Aml.Infra.Txt;
+using Aml.Infra.Cases.Txt;
 using Aml.Services.Cases;
 using Aml.Services.Jobs;
 using Aml.Services.PublicTextReading;
@@ -81,7 +81,7 @@ public class CodeCatalogTests
     {
         Assert.All(Enum.GetValues<Aml.Core.Cases.Scoring.SourceKind>(), v => Assert.Equal("SCORE_SOURCE", CodeCatalog.Find(Aml.Core.SharedKernel.EnumCodes.Code(v))?.Kind));
         Assert.Equal(4, CodeCatalog.All.Values.Count(e => e.Kind == "SCORE_SOURCE"));
-        Assert.Equal("SCORE_SUBJECT", CodeCatalog.Find(Aml.Infra.Excel.CaseWorkbook.IdentityRows)?.Kind);
+        Assert.Equal("SCORE_SUBJECT", CodeCatalog.Find(Aml.Infra.Cases.Excel.CaseWorkbook.IdentityRows)?.Kind);
     }
 
     [Fact]

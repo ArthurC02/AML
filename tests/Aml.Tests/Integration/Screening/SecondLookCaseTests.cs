@@ -3,7 +3,7 @@ using Aml.Core.Cases;
 using Aml.Core.PartiesAndLists;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel;
-using Aml.Infra.Models;
+using Aml.Infra.PublicTextReading.Models;
 using Aml.Services.Cases;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;

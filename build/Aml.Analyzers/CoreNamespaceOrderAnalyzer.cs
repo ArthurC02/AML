@@ -9,10 +9,10 @@ using Microsoft.CodeAnalysis.Diagnostics;
 namespace Aml.Analyzers;
 
 /// <summary>
-/// AML0003: the namespaces of Aml.Core, and those of Aml.Services, each form one order (Rules/core-namespace-order.txt,
-/// services-namespace-order.txt, poc-delivery-plan.md#namespace-order): every namespace under the project's root is listed
+/// AML0003: the namespaces of Aml.Core, of Aml.Services and of Aml.Infra each form one order (Rules/core-namespace-order.txt,
+/// services-namespace-order.txt, infra-namespace-order.txt, poc-delivery-plan.md#namespace-order): every namespace under the project's root is listed
 /// once and the root holds no type, and each file uses only the namespaces before its own, by a using, a qualified name
-/// (Aml.Core.X.Type, Core.X.Type, or X.Type from inside Aml.Core), or, in a nested namespace, a type of its parent named
+/// (Aml.Core.X.Type, Core.X.Type, or X.Type relative to the file's namespace or any namespace enclosing it), or, in a nested namespace, a type of its parent named
 /// without either; the forbid rows keep apart pairs the order allows; project &lt;Using&gt; items name no namespace under the root.
 /// Read over the text with comments and literals masked and identifier escapes decoded.
 /// </summary>
@@ -22,8 +22,10 @@ public sealed class CoreNamespaceOrderAnalyzer : DiagnosticAnalyzer
     public const string Id = "AML0003";
     public const string RuleFileName = "core-namespace-order.txt";
     public const string ServicesRuleFileName = "services-namespace-order.txt";
+    public const string InfraRuleFileName = "infra-namespace-order.txt";
     private static readonly (string Project, string Root, string RuleFile)[] Ordered =
-        [(CoreLayoutAnalyzer.Core, "Core", RuleFileName), (CoreLayoutAnalyzer.Services, "Services", ServicesRuleFileName)];
+        [(CoreLayoutAnalyzer.Core, "Core", RuleFileName), (CoreLayoutAnalyzer.Services, "Services", ServicesRuleFileName),
+         (CoreLayoutAnalyzer.Infra, "Infra", InfraRuleFileName)];
     private static readonly DiagnosticDescriptor Rule = Report.Rule(Id, "Namespace order");
     private static readonly Regex UnicodeEscape = new(@"\\(?:u|U0000)([0-9A-Fa-f]{4})");
     private static readonly Regex NamespaceToken = new(@"(?<![^\r\n])[ \t]*#[ \t]*(?<branch>if|elif|else|endif)\b[^\r\n]*|"
@@ -125,6 +127,8 @@ public sealed class CoreNamespaceOrderAnalyzer : DiagnosticAnalyzer
     {
         const string import = @"\busing\s+(?:(?:static|unsafe)\s+)*(?:@?\w+\s*=\s*)?";
         const string member = @"\s*\.(?:\s*@?[\p{L}_]\w*)?";
+        var parts = source.Split('.');
+        var enclosing = Enumerable.Range(0, parts.Length + 1).Select(i => string.Join(".", parts.Take(i)) + ".").ToList();
         var patterns = forbidden.Select(name =>
         {
             // Aml.Core.Cases.Conditions is its own namespace, not a reference to Aml.Core.Cases.
@@ -132,8 +136,10 @@ public sealed class CoreNamespaceOrderAnalyzer : DiagnosticAnalyzer
             var notChild = children.Count == 0 ? "" : $@"(?!\s*\.\s*(?:{string.Join("|", children)})\b)";
             // Aml.<root>.X, global::Aml.<root>.X, or <root>.X, which inside any Aml.* namespace resolves to Aml.<root>.X.
             var absolute = $@"(?:\bglobal\s*::\s*@?Aml\s*\.\s*|(?<![\p{{L}}\p{{Nd}}_.@:])(?:@?Aml\s*\.\s*)?){Qualified($"{root}.{name}")}{notChild}";
+            var relative = string.Join("|", enclosing.Where(e => e == "." || name.StartsWith(e, StringComparison.Ordinal))
+                .Select(e => Qualified(e == "." ? name : name.Substring(e.Length))));
             return (Name: name, Pattern: new Regex($@"(?<global>\bglobal\s+)?{import}{absolute}(?:\s*;|{member})|{absolute}{member}|"
-                + $@"(?<relative>(?<![\p{{L}}\p{{Nd}}_.@]){Qualified(name)}{notChild}{member})"));
+                + $@"(?<relative>(?<![\p{{L}}\p{{Nd}}_.@])(?:{relative}){notChild}{member})"));
         }).ToList();
         foreach (var file in sources)
         {

@@ -4,7 +4,7 @@ using Aml.Core.Cases;
 using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.State;
 using Aml.Core.PublicTextReading.Pages;
-using Aml.Infra.Persistence.Repositories;
+using Aml.Infra.Cases.Persistence;
 using Aml.Services.Cases;
 using Aml.Services.PublicTextReading;
 using Aml.Services.Search;

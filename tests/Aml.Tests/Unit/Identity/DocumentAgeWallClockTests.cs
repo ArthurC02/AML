@@ -1,5 +1,5 @@
 using Aml.Core.IdentityAdjudication;
-using Aml.Infra.Html;
+using Aml.Infra.SharedKernel.Html;
 using static Aml.Tests.Unit.Identity.DocumentAgeTests;
 
 namespace Aml.Tests.Unit.Identity;

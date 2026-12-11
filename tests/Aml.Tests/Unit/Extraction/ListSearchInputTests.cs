@@ -1,4 +1,4 @@
-using Aml.Infra.Txt;
+using Aml.Infra.Cases.Txt;
 using static Aml.Tests.ListSearchFiles;
 
 namespace Aml.Tests.Unit.Extraction;

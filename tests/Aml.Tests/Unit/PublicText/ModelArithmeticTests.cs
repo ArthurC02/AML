@@ -1,4 +1,4 @@
-using Aml.Infra.Models;
+using Aml.Infra.PublicTextReading.Models;
 using Microsoft.ML.OnnxRuntime.Tensors;
 
 namespace Aml.Tests.Unit.PublicText;

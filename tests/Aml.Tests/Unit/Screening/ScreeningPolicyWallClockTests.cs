@@ -2,7 +2,7 @@ using Aml.Core.Cases.Conditions;
 using Aml.Core.PartiesAndLists;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel;
-using Aml.Infra.Html;
+using Aml.Infra.SharedKernel.Html;
 
 namespace Aml.Tests.Unit.Screening;
 

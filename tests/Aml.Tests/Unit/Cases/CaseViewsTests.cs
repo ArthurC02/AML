@@ -7,7 +7,7 @@ using Aml.Core.Cases.Explanation;
 using Aml.Core.Cases.State;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.SharedKernel;
-using Aml.Infra.Txt;
+using Aml.Infra.Cases.Txt;
 using Aml.Services.Host;
 
 namespace Aml.Tests.Unit.Cases;

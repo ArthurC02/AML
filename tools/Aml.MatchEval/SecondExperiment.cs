@@ -4,7 +4,7 @@ using System.Text.Json.Nodes;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.PartiesAndLists.NameStatistics;
 using Aml.Core.SharedKernel;
-using Aml.Infra.Txt;
+using Aml.Infra.Cases.Txt;
 
 namespace Aml.MatchEval;
 

@@ -19,14 +19,14 @@ public class CoreLayoutAnalyzerTests
         Assert.Equal(message is null ? ((string, int)?)null : (message, index), CoreLayoutAnalyzer.Violation(CSharpText.Mask(source)));
 
     [Fact]
-    public async Task Only_Aml_Core_files_are_read()
+    public async Task Build_output_and_projects_outside_the_layout_are_not_read()
     {
         (string, string)[] sources = [("src/Aml.Core/Shared/A.cs", "class A { }"), ("src/Aml.Core/obj/G.cs", "class G { }")];
 
         Assert.Equal(
             [$"AML0002 src/Aml.Core/Shared/A.cs:1: src/Aml.Core/Shared/A.cs: {NamespaceError}"],
             await AnalyzerRun.Diagnostics(new CoreLayoutAnalyzer(), "src/Aml.Core/", sources, []));
-        Assert.Empty(await AnalyzerRun.Diagnostics(new CoreLayoutAnalyzer(), "src/Aml.Infra/", [("src/Aml.Infra/A.cs", "class A { }")], []));
+        Assert.Empty(await AnalyzerRun.Diagnostics(new CoreLayoutAnalyzer(), "src/Aml.Api/", [("src/Aml.Api/A.cs", "class A { }")], []));
     }
 
     [Theory]
@@ -34,7 +34,9 @@ public class CoreLayoutAnalyzerTests
     [InlineData("src/Aml.Services/", "src/Aml.Services/Cases/A.cs", "namespace Aml.Services.Cases;\nclass A { }", null)]
     [InlineData("src/Aml.Services/", "src/Aml.Services/Cases/A.cs", "namespace Aml.Core.Cases;\nclass A { }", "expected exactly one file-scoped Aml.Services.<Name> namespace.")]
     [InlineData("src/Aml.Core/", "src/Aml.Core/Cases/State/A.cs", "namespace Aml.Core.Cases;\nclass A { }", "namespace Aml.Core.Cases is not its folder's, Aml.Core.Cases.State.")]
-    public async Task The_namespace_is_its_folder_in_core_and_services(string project, string path, string source, string? message) =>
+    [InlineData("src/Aml.Infra/", "src/Aml.Infra/Cases/Txt/A.cs", "namespace Aml.Infra.Txt;\nclass A { }", "namespace Aml.Infra.Txt is not its folder's, Aml.Infra.Cases.Txt.")]
+    [InlineData("src/Aml.Infra/", "src/Aml.Infra/Cases/Txt/A.cs", "namespace Aml.Infra.Cases.Txt;\nclass A { }", null)]
+    public async Task The_namespace_is_its_folder_in_core_services_and_infra(string project, string path, string source, string? message) =>
         Assert.Equal(message is null ? [] : [$"AML0002 {path}:1: {path}: {message}"],
             await AnalyzerRun.Diagnostics(new CoreLayoutAnalyzer(), project, [(path, source)], []));
 }

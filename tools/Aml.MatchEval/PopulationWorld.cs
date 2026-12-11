@@ -6,7 +6,8 @@ using Aml.Core.PartiesAndLists.NameStatistics;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Normalization;
-using Aml.Infra.Txt;
+using Aml.Infra.Cases.Txt;
+using Aml.Infra.PartiesAndLists.Txt;
 
 namespace Aml.MatchEval;
 

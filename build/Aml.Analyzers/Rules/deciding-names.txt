@@ -8,9 +8,11 @@ src/Aml.Contracts/ Cases.Assessment
 src/Aml.Contracts/ Cases.Scoring
 src/Aml.Contracts/ Cases.Explanation
 src/Aml.Contracts/ Cases.State
-# The platform's clients are public text reading's: the code catalog their answer checks need is the Case's, given to them by
-# the composition root.
+# The platform's clients (public text reading's and the search's) and their shared transport: the code catalog their answer
+# checks need is the Case's, given to them by the composition root.
 src/Aml.Infra/Platform/ Cases.Codes
+src/Aml.Infra/PublicTextReading/Platform/ Cases.Codes
+src/Aml.Infra/Search/PlatformWebSearch.cs Cases.Codes
 # The shared hosting takes the problem texts as a delegate: the code catalog is the bank host's to give.
 src/Aml.Hosting/ Cases.Codes
 # The search is the Search Context's; the Case half of its job is CaseSearchJob.

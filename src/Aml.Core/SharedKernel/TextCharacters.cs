@@ -23,7 +23,7 @@ public static class TextCharacters
         !s.IsEmpty && (last ? Rune.DecodeLastFromUtf16(s, out var r, out _) : Rune.DecodeFromUtf16(s, out r, out _)) == System.Buffers.OperationStatus.Done
         && IsDecimalDigit(r);
 
-    // Five ideograph ranges, each kept for its users; the news models' tokenizer has a sixth, BERT's, in Infra/Models/BertWordPiece.
+    // Five ideograph ranges, each kept for its users; the news models' tokenizer has a sixth, BERT's, in Infra/PublicTextReading/Models/BertWordPiece.
 
     /// <summary>U+3400..U+9FFF in one UTF-16 unit, the Yijing hexagrams included.</summary>
     public static bool IsCjk(char c) => c is >= '㐀' and <= '鿿';

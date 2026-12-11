@@ -5,8 +5,8 @@ using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel;
-using Aml.Infra.Persistence.Repositories;
-using Aml.Infra.Web;
+using Aml.Infra.PublicTextReading.Persistence;
+using Aml.Infra.PublicTextReading.Web;
 using Aml.Services.Cases;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
@@ -52,7 +52,7 @@ public sealed class PageTests : ServiceTestBase
         new(_pages, (url, ct) => WebPages.ReadAsync(_fetcher, url, ct), _clock, pageJudge: judge,
             observeJudgment: (pageId, pieces, judgment, _) => _judgments.Add((pageId, pieces, judgment.Status)));
 
-    private CaseAnalysisJob Analyses() => new(_caseService, Aml.Infra.Txt.TxtCaseReader.ReadFiles);
+    private CaseAnalysisJob Analyses() => new(_caseService, Aml.Infra.Cases.Txt.TxtCaseReader.ReadFiles);
 
     private BatchService Worker(LocalPages pages, int maxAttempts = 3) =>
         new(_jobs, new BatchOptions { MaxAttempts = maxAttempts, RetryDelay = TimeSpan.Zero }, _clock, Analyses(), pages.Fetcher);

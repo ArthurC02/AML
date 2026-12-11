@@ -9,7 +9,7 @@ using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel;
-using Aml.Infra.Txt;
+using Aml.Infra.Cases.Txt;
 using Aml.Tests.Synthetic;
 using Aml.Tests.Unit.Cases;
 

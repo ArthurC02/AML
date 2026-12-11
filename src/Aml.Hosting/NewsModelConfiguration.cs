@@ -1,5 +1,5 @@
 using Aml.Core.PublicTextReading;
-using Aml.Infra.Models;
+using Aml.Infra.PublicTextReading.Models;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 

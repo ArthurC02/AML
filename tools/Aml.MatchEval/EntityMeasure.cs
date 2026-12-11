@@ -3,7 +3,7 @@ using Aml.Core.Cases;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.SharedKernel;
-using Aml.Infra.Txt;
+using Aml.Infra.Cases.Txt;
 using Aml.Tests.Synthetic;
 
 namespace Aml.MatchEval;

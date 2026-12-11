@@ -1,0 +1,18 @@
+# AML0003. The namespaces of Aml.Infra in their order, one a line (docs/plan/poc-delivery-plan.md#namespace-order): each
+# may use only those above it. First the cross-cutting folders: the database, the platform's transport, the job store; then
+# the Contexts in Core's order (SharedKernel, PartiesAndLists, PublicTextReading, Search, Cases), each with its technology
+# folders below it.
+Persistence
+Platform
+Jobs
+SharedKernel.Html
+PartiesAndLists.Txt
+PartiesAndLists.Persistence
+PublicTextReading.Models
+PublicTextReading.Web
+PublicTextReading.Platform
+PublicTextReading.Persistence
+Search
+Cases.Txt
+Cases.Excel
+Cases.Persistence

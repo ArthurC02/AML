@@ -3,7 +3,7 @@ using Aml.Core.IdentityAdjudication;
 using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.SharedKernel;
-using Aml.Infra.Txt;
+using Aml.Infra.Cases.Txt;
 
 namespace Aml.Tests.Unit.Retrieval;
 

@@ -20,7 +20,7 @@ allow src/Aml.Core/Cases/AnalysisLineage.cs
 # the doc path constant of its codes
 allow src/Aml.Core/Cases/Codes/CodeCatalog.cs
 # prints it
-allow src/Aml.Infra/Excel/CaseWorkbook.cs
+allow src/Aml.Infra/Cases/Excel/CaseWorkbook.cs
 
 # The analysis ("<type> <method>"), the record it must return, and the score's namespace, which it neither takes nor returns.
 analysis Aml.Core.Cases.CaseAnalyzer Analyze

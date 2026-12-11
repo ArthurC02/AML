@@ -1,6 +1,6 @@
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.PartiesAndLists;
-using Aml.Infra.Html;
+using Aml.Infra.SharedKernel.Html;
 using static Aml.Tests.Unit.Identity.NotesAgeTests;
 
 namespace Aml.Tests.Unit.Identity;

@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 using Aml.Core.PublicTextReading.Pages;
-using Aml.Infra.Txt;
+using Aml.Infra.Cases.Txt;
 
 namespace Aml.MatchEval;
 

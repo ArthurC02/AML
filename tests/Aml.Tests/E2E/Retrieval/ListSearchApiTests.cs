@@ -163,7 +163,7 @@ public sealed class ListSearchApiTests(ApiHost api) : IClassFixture<ApiHost>
         // The server runs each request in this test's flow, so FlowMeasurements hears this test's answers only.
         await using var changing = api.WithWebHostBuilder(b => b
             .ConfigureTestServices(s => s.AddSingleton<ILoggerProvider>(logs).AddSingleton<Services.Ports.IListStore>(sp =>
-                new AlwaysChangingStore(ActivatorUtilities.CreateInstance<Infra.Persistence.Repositories.ListStore>(sp)))
+                new AlwaysChangingStore(ActivatorUtilities.CreateInstance<Infra.PartiesAndLists.Persistence.ListStore>(sp)))
                 .Configure<Microsoft.AspNetCore.TestHost.TestServerOptions>(o => o.PreserveExecutionContext = true)));
         using var http = changing.CreateClient();
         using var platformUnavailable = new FlowMeasurements("aml.platform.unavailable");

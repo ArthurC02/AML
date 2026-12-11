@@ -325,12 +325,12 @@ public static class Wait
 
 /// <summary>
 /// A count of the processor work the calling thread has done, for a ratio between two measures where the processor time
-/// (<see cref="Aml.Infra.Html.ThreadTime"/>) is too coarse (Windows charges it a scheduler tick, 15.6 ms, at a time): the
+/// (<see cref="Aml.Infra.SharedKernel.Html.ThreadTime"/>) is too coarse (Windows charges it a scheduler tick, 15.6 ms, at a time): the
 /// thread's cycles on Windows, its processor time in 100 ns units elsewhere. Only a ratio of two such counts means anything.
 /// </summary>
 public static class ThreadWork
 {
-    public static long Count => !OperatingSystem.IsWindows() ? Aml.Infra.Html.ThreadTime.Now.Ticks
+    public static long Count => !OperatingSystem.IsWindows() ? Aml.Infra.SharedKernel.Html.ThreadTime.Now.Ticks
         : QueryThreadCycleTime(GetCurrentThread(), out var cycles) ? (long)cycles : throw new InvalidOperationException("QueryThreadCycleTime failed");
 
     [System.Runtime.InteropServices.DllImport("kernel32", SetLastError = true)]

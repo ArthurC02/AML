@@ -5,8 +5,9 @@ using Aml.Core.Cases.Explanation;
 using Aml.Core.PartiesAndLists;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Normalization;
-using Aml.Infra.Html;
-using Aml.Infra.Txt;
+using Aml.Infra.Cases.Txt;
+using Aml.Infra.PartiesAndLists.Txt;
+using Aml.Infra.SharedKernel.Html;
 using Aml.Tests.Unit.Cases;
 
 namespace Aml.Tests.Unit.Extraction;
@@ -194,7 +195,7 @@ public class CaseReaderTests
     [Fact]
     public void Utf8_bom_is_dropped_and_every_file_still_reads()
     {
-        Assert.Equal(("基本資料\n", false), (Aml.Infra.Html.TextFiles.Decode([.. Encoding.UTF8.Preamble, .. Encoding.UTF8.GetBytes("基本資料\n")], out var fallback), fallback));
+        Assert.Equal(("基本資料\n", false), (Aml.Infra.SharedKernel.Html.TextFiles.Decode([.. Encoding.UTF8.Preamble, .. Encoding.UTF8.GetBytes("基本資料\n")], out var fallback), fallback));
 
         var withBom = Directory.GetFiles(GoldenCaseTests.Folder("GC-11"), "*.txt")
             .ToDictionary(f => Path.GetFileName(f), f => (byte[])[.. Encoding.UTF8.Preamble, .. File.ReadAllBytes(f)]);
@@ -284,8 +285,7 @@ public class CaseReaderTests
 
     // HTML pages.
 
-    private static string[] Lines(string html, HtmlExport.Kind kind = HtmlExport.Kind.Customer) =>
-        HtmlExport.ToExportText(html, kind).Split('\n');
+    private static string[] Lines(string html) => HtmlExport.ToExportText(html, HtmlExport.Plain).Split('\n');
 
     [Theory]
     [InlineData("big5 bytes")]
@@ -335,7 +335,7 @@ public class CaseReaderTests
     [Fact]
     public void Html_colspan_repeats_across_and_rowspan_carries_down() =>
         Assert.Equal(["R\tA\tA\tB", "R\tx\ty\tz", ""],
-            Lines("<table><tr><td rowspan=\"2\">R</td><td colspan=\"2\">A</td><td>B</td></tr><tr><td>x</td><td>y</td><td>z</td></tr></table>", HtmlExport.Kind.CaseTable));
+            Lines("<table><tr><td rowspan=\"2\">R</td><td colspan=\"2\">A</td><td>B</td></tr><tr><td>x</td><td>y</td><td>z</td></tr></table>"));
 
     [Fact]
     public void Html_blank_field_is_written_blank_not_dash()

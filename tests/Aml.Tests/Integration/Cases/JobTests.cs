@@ -1,5 +1,5 @@
 using Aml.Core.PublicTextReading.Stages;
-using Aml.Infra.Txt;
+using Aml.Infra.Cases.Txt;
 using Aml.Services.Cases;
 using Aml.Services.Host;
 using Aml.Services.Jobs;

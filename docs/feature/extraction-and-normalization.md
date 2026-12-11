@@ -6,7 +6,7 @@
 
 Extractors report what the source states. They do not decide identity or screening outcomes. Which facts are worth extracting, and the fields a real Case carries on each side: [what evidence is worth reading](system-overview.md#what-evidence-is-worth-reading).
 
-Source acquisition sits behind replaceable adapters ([decisions: sources and list types](../decisions.md#sources-and-list-types)). The PoC reads the bank's `.txt` exports and HTML pages of the same files with `Infra/Txt/ProfileExportReader` (a list Profile and its attached news), `Infra/Txt/TxtCaseReader` (the Case's files, each Profile through the former) and `Infra/Html/HtmlExport` (AngleSharp); normalization rules live in Core (`Aml.Core.SharedKernel.Normalization`: `NameComparison`, `Romanization`, `SourceValues`, `TaiwanAddresses`, `ChineseNumerals`).
+Source acquisition sits behind replaceable adapters ([decisions: sources and list types](../decisions.md#sources-and-list-types)). The PoC reads the bank's `.txt` exports and HTML pages of the same files with `Infra/PartiesAndLists/Txt/ProfileExportReader` (a list Profile and its attached news), `Infra/Cases/Txt/TxtCaseReader` (the Case's files, each Profile through the former) and `Infra/SharedKernel/Html/HtmlExport` (AngleSharp); normalization rules live in Core (`Aml.Core.SharedKernel.Normalization`: `NameComparison`, `Romanization`, `SourceValues`, `TaiwanAddresses`, `ChineseNumerals`).
 
 ## Sources and refresh
 
@@ -27,7 +27,7 @@ Steps 1 to 3 of the [operating architecture](system-overview.md#operating-archit
 
 Input files are read as raw bytes, so the reader decides the encoding:
 
-- an export `.txt` is decoded as UTF-16 when a UTF-16 byte order mark says so, else as strict UTF-8 (a BOM is dropped); bytes that are not valid UTF-8 are decoded as CP950 (Big5) and an `ENCODING_FALLBACK:<file>` finding is recorded (one decoder, `Infra/Html/TextFiles.Decode`, for the Case's files, an uploaded page and a Profile import; the Case reader records the finding);
+- an export `.txt` is decoded as UTF-16 when a UTF-16 byte order mark says so, else as strict UTF-8 (a BOM is dropped); bytes that are not valid UTF-8 are decoded as CP950 (Big5) and an `ENCODING_FALLBACK:<file>` finding is recorded (one decoder, `Infra/SharedKernel/Html/TextFiles.Decode`, for the Case's files, an uploaded page and a Profile import; the Case reader records the finding);
 - an HTML page is decoded by the same rules before it is parsed; its `<meta charset>` is not followed. The upload keeps the bytes but a stored copy, or a file sent as JSON, is text re-encoded as UTF-8, and both must read the same: a Big5 page saying `<meta charset=big5>` would otherwise be read as Big5 a second time and garbled;
 - every input file's SHA-256 is taken on the bytes as uploaded, before any decoding or conversion, and kept as `CaseInput.SourceHashes`.
 
@@ -46,11 +46,12 @@ An HTML source is processed in this order:
 
 Do not flatten the entire HTML to text before interpreting table and control relationships. Checkbox states, dropdown selections, input values, links and merged headers are all read.
 
-In the PoC, `Infra/Html/HtmlExport` covers steps 3 and 4 by converting each page (`.html`/`.htm` in any letter case, or a `.txt` holding page source, under the export file names) into the export layout in memory, which the `.txt` reader then maps and normalizes (steps 5 to 8):
+In the PoC, `Infra/SharedKernel/Html/HtmlExport` covers steps 3 and 4 by converting each page (`.html`/`.htm` in any letter case, or a `.txt` holding page source, under the export file names) into the export layout in memory, which the `.txt` reader then maps and normalizes (steps 5 to 8):
 
 - a cell keeps its text and its control values in document order: a checkbox reads 是 or 否, a checked radio its label (else its value), a select its selected options, an input or textarea its value; the label text of a checkbox or radio is not repeated;
 - `<br>` and block elements (`p`, `div`, `li`, table cells …) break lines;
 - colspan repeats the cell across, rowspan carries it down;
+- a two-cell label/value row is written in the layout of its export file, which the reader names, not the converter: a Profile writes `label:<tab>value` and each headed table as a section without the heading line (`PartiesAndLists/Txt/ProfileExportReader.ProfileDialect`), the related-party file writes `label ：` then the value, and the case table, customer and news files write label and value on two lines (`Cases/Txt/CaseExport.DialectOf`, by file name);
 - a page is refused as `MALFORMED` when its parse takes more than 5 s of processor time (`HtmlExport.ParseBudget`), nests elements deeper than 256 levels (the read recurses per level, and a stack overflow cannot be caught), or its tables spread into more than 200,000 cells or 20 million characters across the page. The parse budget is the parsing thread's own processor time, never the elapsed time, so a page reads the same on a busy machine as on an idle one, and pages parsed side by side do not share it. It stops what no counted limit bounds: deep nesting parses in time quadratic in its depth (40,000 levels took 6 s, 200,000 minutes), the parser counts no work a limit could be set on, and the depth limit is checked on the parsed tree. The 5 s are about four times the 1.3 s a 5 MB table page takes on one core, for a slower processor. The parse asks for its thread's time at most every 10 ms, so it stops within the budget and a few milliseconds more. Reading the parsed page costs linear time: which label names a control and which elements hold a table or heading are worked out once per page;
 - hidden content is not read: the `hidden` attribute, an inline `display:none` or `visibility:hidden` style, `script`, `style`, `template`, `noscript`, buttons and hidden inputs; hiding by stylesheet class is not detected;
 - a blank field is written blank, never as `-`, so it is recorded as `FIELD_BLANK`, not `PLACEHOLDER_DASH` ([missing values](#missing-values)).

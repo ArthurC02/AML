@@ -3,7 +3,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json.Nodes;
-using Aml.Infra.Platform;
+using Aml.Infra.PublicTextReading.Platform;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -121,7 +121,7 @@ public sealed class PersonalDataBoundaryTests
         var ct = TestContext.Current.CancellationToken;
         const string article = "<html><body><article><p>〔本報記者／臺北報導〕被告林志強涉嫌詐欺，遭臺北地檢署提起公訴。</p></article></body></html>";
         var web = new WebStub(u => u.AbsolutePath == "/robots.txt" ? (HttpStatusCode.NotFound, "text/plain", []) : (HttpStatusCode.OK, "text/html", Encoding.UTF8.GetBytes(article)));
-        await using var platform = new PlatformHost(s => s.AddSingleton(new Infra.Web.PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), web)));
+        await using var platform = new PlatformHost(s => s.AddSingleton(new Infra.PublicTextReading.Web.PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), web)));
         var recorded = new ConcurrentQueue<Sent>();
         var log = new Lines();
         await using var bank = new ApiHost();
@@ -139,7 +139,7 @@ public sealed class PersonalDataBoundaryTests
         });
         using var client = split.CreateClient();
         // No other way out: with Platform:Url the bank host composes no fetcher, page judge or stage model (each its own HttpClient).
-        Assert.Null(split.Services.GetService<Infra.Web.PoliteFetcher>());
+        Assert.Null(split.Services.GetService<Infra.PublicTextReading.Web.PoliteFetcher>());
         Assert.Null(split.Services.GetService<Core.PublicTextReading.Pages.IPageJudge>());
         Assert.Empty(split.Services.GetServices<Core.PublicTextReading.Stages.IStageReader>());
 
@@ -230,7 +230,7 @@ public sealed class PersonalDataBoundaryTests
                 // The composed provider with the test's resolver in place of the system DNS; its client is the host's own.
                 s.AddSingleton<Core.Search.IWebSearch>(sp => new Infra.Search.GeminiWebSearch(sp.GetRequiredService<IHttpClientFactory>().CreateClient(Infra.Search.GeminiWebSearch.HttpClientName),
                     Infra.Search.GeminiWebSearch.Settings("gemini", key, "test-model", "https://gemini.example.test/")!, WebStub.Dns(), TimeProvider.System));
-                s.AddSingleton(new Infra.Web.PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), site));
+                s.AddSingleton(new Infra.PublicTextReading.Web.PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), site));
                 s.AddSingleton<ILoggerProvider>(log);
             });
         });
@@ -305,7 +305,7 @@ public sealed class PersonalDataBoundaryTests
         {
             s.AddSingleton<Core.Search.IWebSearch>(new Infra.Search.GeminiWebSearch(new HttpClient(gemini),
                 Infra.Search.GeminiWebSearch.Settings("gemini", "test-key-split", "test-model", "https://gemini.example.test/")!, WebStub.Dns(), TimeProvider.System));
-            s.AddSingleton(new Infra.Web.PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), site));
+            s.AddSingleton(new Infra.PublicTextReading.Web.PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), site));
             s.AddSingleton<ILoggerProvider>(platformLog);
         }, "Trace");
         var recorded = new ConcurrentQueue<Sent>();
@@ -417,7 +417,7 @@ public sealed class PersonalDataBoundaryTests
             gate.Wait(TimeSpan.FromSeconds(30)); // the page stays PENDING until the Case is created
             return (HttpStatusCode.OK, "text/html", Encoding.UTF8.GetBytes(article));
         });
-        await using var platform = new PlatformHost(s => s.AddSingleton(new Infra.Web.PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), web)));
+        await using var platform = new PlatformHost(s => s.AddSingleton(new Infra.PublicTextReading.Web.PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), web)));
         var recorded = new ConcurrentQueue<Sent>();
         var log = new Lines();
         await using var bank = new ApiHost();

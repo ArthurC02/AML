@@ -16,7 +16,7 @@ src/Aml.Core/PublicTextReading/Stages/StageText.cs 1 0
 src/Aml.Core/PartiesAndLists/Subjects.cs 3 0
 # HtmlExport.CheckDepth: a tree walk that keeps elements only; the filter could only move into an enumeration that
 # allocates per node.
-src/Aml.Infra/Html/HtmlExport.cs 1 0
+src/Aml.Infra/SharedKernel/Html/HtmlExport.cs 1 0
 # BertWordPiece.Words: the tokenizer's character loop is an iterator; a word's end yields from inside it, which no method
 # of its own can do.
-src/Aml.Infra/Models/BertWordPiece.cs 1 0
+src/Aml.Infra/PublicTextReading/Models/BertWordPiece.cs 1 0

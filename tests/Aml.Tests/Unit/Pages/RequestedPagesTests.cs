@@ -4,7 +4,7 @@ using Aml.Core.Cases.State;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.Search;
 using Aml.Core.SharedKernel;
-using Aml.Infra.Txt;
+using Aml.Infra.Cases.Txt;
 using Aml.Services.Cases;
 
 namespace Aml.Tests.Unit.Pages;

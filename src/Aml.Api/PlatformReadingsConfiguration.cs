@@ -2,7 +2,8 @@ using Aml.Core.Cases.Codes;
 using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.Search;
-using Aml.Infra.Platform;
+using Aml.Infra.PublicTextReading.Platform;
+using Aml.Infra.Search;
 using Aml.Services.Jobs;
 
 namespace Aml.Api;

@@ -1,5 +1,5 @@
 using Aml.Core.PublicTextReading.Stages;
-using Aml.Infra.Html;
+using Aml.Infra.SharedKernel.Html;
 
 namespace Aml.Tests.Unit.Screening;
 

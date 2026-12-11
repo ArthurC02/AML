@@ -3,7 +3,7 @@ using System.Text.Json;
 using Aml.Core.Cases;
 using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Stages;
-using Aml.Infra.Txt;
+using Aml.Infra.Cases.Txt;
 using Aml.Services.Cases;
 using Aml.Services.PublicTextReading;
 

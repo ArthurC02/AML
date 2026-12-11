@@ -1,7 +1,7 @@
 using System.Text;
 using Aml.Core.Cases;
 using Aml.Core.PublicTextReading.Pages;
-using Aml.Infra.Txt;
+using Aml.Infra.Cases.Txt;
 using Aml.Services.Cases;
 using Aml.Services.PartiesAndLists;
 using Microsoft.AspNetCore.Http.HttpResults;

@@ -7,7 +7,7 @@ public class TextCleaningAnalyzerTests
     private static readonly HashSet<(string File, string Rule)> Allowed =
     [
         ("src/Aml.Core/Normalization/ChineseNumerals.cs", "〇"),
-        ("src/Aml.Infra/Models/BertWordPiece.cs", "ideograph range"),
+        ("src/Aml.Infra/PublicTextReading/Models/BertWordPiece.cs", "ideograph range"),
         ("src/Aml.Core/Normalization/DocumentNumbers.cs", "white-space split"),
     ];
 
@@ -45,8 +45,8 @@ public class TextCleaningAnalyzerTests
     [Theory]
     [InlineData("src/Aml.Core/Normalization/ChineseNumerals.cs", "s.TrimStart('〇');", 0)]
     [InlineData("src/Sample.cs", "s.TrimStart('〇');", 1)]
-    [InlineData("src/Aml.Infra/Models/BertWordPiece.cs", "var h = cp is >= 0x4E00 and <= 0x9FFF || cp == 0xFFFD;", 0)]
-    [InlineData("src/Aml.Infra/Models/BertWordPiece.cs", "var n = s.Normalize(NormalizationForm.FormKC);", 1)]
+    [InlineData("src/Aml.Infra/PublicTextReading/Models/BertWordPiece.cs", "var h = cp is >= 0x4E00 and <= 0x9FFF || cp == 0xFFFD;", 0)]
+    [InlineData("src/Aml.Infra/PublicTextReading/Models/BertWordPiece.cs", "var n = s.Normalize(NormalizationForm.FormKC);", 1)]
     [InlineData("src/Aml.Core/Normalization/DocumentNumbers.cs", "var w = t.Split((char[]?)null);", 0)]
     [InlineData("src/Aml.Core/Normalization/DocumentNumbers.cs", "var c = (char)(x - 0xFEE0);", 1)]
     public void An_allowance_holds_only_in_its_file_and_for_its_rule(string path, string code, int expected) =>

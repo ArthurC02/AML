@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 using Aml.Core.Cases;
 using Aml.Core.Cases.Explanation;
 using Aml.Core.IdentityAdjudication;
-using Aml.Infra.Txt;
+using Aml.Infra.Cases.Txt;
 using Aml.Tests.Unit.Cases;
 
 namespace Aml.Tests.Unit.Identity;

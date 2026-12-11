@@ -1,7 +1,7 @@
 using System.Net;
 using System.Text;
 using Aml.Core.PublicTextReading.Pages;
-using Aml.Infra.Web;
+using Aml.Infra.PublicTextReading.Web;
 
 namespace Aml.Tests.Unit.Pages;
 

@@ -6,7 +6,7 @@ using Microsoft.CodeAnalysis.Diagnostics;
 namespace Aml.Analyzers;
 
 /// <summary>
-/// AML0002: every Aml.Core file, and every Aml.Services file, has exactly one file-scoped Aml.&lt;Root&gt;.&lt;Name&gt; namespace,
+/// AML0002: every Aml.Core, Aml.Services and Aml.Infra file has exactly one file-scoped Aml.&lt;Root&gt;.&lt;Name&gt; namespace,
 /// no using after it, and that namespace is its folder (Aml.Services/Cases/X.cs declares Aml.Services.Cases). Every #if
 /// branch is checked, even when inactive. A type of the root namespace would be visible to every file of the project by its
 /// simple name, so no file declares it.
@@ -17,7 +17,8 @@ public sealed class CoreLayoutAnalyzer : DiagnosticAnalyzer
     public const string Id = "AML0002";
     public const string Core = "src/Aml.Core/";
     public const string Services = "src/Aml.Services/";
-    private static readonly (string Project, string Root)[] Roots = [(Core, "Core"), (Services, "Services")];
+    public const string Infra = "src/Aml.Infra/";
+    private static readonly (string Project, string Root)[] Roots = [(Core, "Core"), (Services, "Services"), (Infra, "Infra")];
     private static readonly DiagnosticDescriptor Rule = Report.Rule(Id, "File layout");
 
     private const string IdentifierCharacters = @"\w\p{Nl}\p{Cf}";

@@ -1,8 +1,8 @@
 using System.Reflection;
 using Aml.Infra.Jobs;
 using Aml.Infra.Persistence;
-using Aml.Infra.Persistence.Repositories;
-using Aml.Infra.Txt;
+using Aml.Infra.Cases.Persistence;
+using Aml.Infra.Cases.Txt;
 using Aml.Services.Cases;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
@@ -218,7 +218,7 @@ public sealed class BatchTests : IDisposable
     public async Task Transient_failures_retry_until_the_budget_is_spent()
     {
         var ct = TestContext.Current.CancellationToken;
-        var input = Aml.Infra.Txt.TxtCaseReader.Read(Unit.Cases.GoldenCaseTests.Folder("GC-01"));
+        var input = Aml.Infra.Cases.Txt.TxtCaseReader.Read(Unit.Cases.GoldenCaseTests.Folder("GC-01"));
         var batch = new BatchService(_jobs, new BatchOptions { MaxAttempts = 2, RetryDelay = TimeSpan.Zero }, TimeProvider.System,
             new CaseAnalysisJob(new CaseService(new UnavailableStore(), TimeProvider.System, TestDates.Taipei, "test"), _ => input));
 
@@ -237,7 +237,7 @@ public sealed class BatchTests : IDisposable
     public async Task A_failed_job_is_not_claimable_before_its_backoff_has_passed()
     {
         var ct = TestContext.Current.CancellationToken;
-        var input = Aml.Infra.Txt.TxtCaseReader.Read(Unit.Cases.GoldenCaseTests.Folder("GC-01"));
+        var input = Aml.Infra.Cases.Txt.TxtCaseReader.Read(Unit.Cases.GoldenCaseTests.Folder("GC-01"));
         var clock = new ManualTimeProvider(T0);
         var batch = new BatchService(_jobs, new BatchOptions { MaxAttempts = 3, RetryDelay = TimeSpan.FromSeconds(10) }, clock,
             new CaseAnalysisJob(new CaseService(new UnavailableStore(), clock, TestDates.Taipei, "test"), _ => input));

@@ -2,7 +2,8 @@ using Aml.Core.Cases;
 using Aml.Core.Cases.Codes;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel;
-using Aml.Infra.Txt;
+using Aml.Infra.Cases.Txt;
+using Aml.Infra.PartiesAndLists.Txt;
 using Dapper;
 
 namespace Aml.Tests.Integration.Cases;

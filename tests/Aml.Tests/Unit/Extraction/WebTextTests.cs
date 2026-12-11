@@ -1,6 +1,6 @@
 using System.Net;
 using System.Text;
-using Aml.Infra.Web;
+using Aml.Infra.PublicTextReading.Web;
 
 namespace Aml.Tests.Unit.Extraction;
 

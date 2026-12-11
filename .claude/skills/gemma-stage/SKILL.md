@@ -13,7 +13,7 @@ description: Use when running or changing the language-model stage reader (Gemma
 - Measure through `tools/Aml.StageEval` only, and adopt a change only by the rule in `docs/plan/model-training.md#stage-readers`
   (unanimous-vote precision not below the current one on each development set, coverage up where intended; held-back
   sets once, at the end).
-- The prompt is the runtime prompt: changing it means changing `src/Aml.Infra/Models/stage-prompt.txt` and re-measuring. Never keep a second copy of the prompt.
+- The prompt is the runtime prompt: changing it means changing `src/Aml.Infra/PublicTextReading/Models/stage-prompt.txt` and re-measuring. Never keep a second copy of the prompt.
 - Privacy: data, downloads and models stay outside the repo; print counts only; no names, quotes or document text in
   logs, code, docs or commit messages; never print or move credentials.
 

@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 using System.Net;
-using Aml.Infra.Web;
+using Aml.Infra.PublicTextReading.Web;
 
 namespace Aml.Tests.Unit.Pages;
 

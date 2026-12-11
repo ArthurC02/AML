@@ -7,9 +7,9 @@ using Aml.Core.IdentityAdjudication;
 using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.SharedKernel;
-using Aml.Infra.Models;
-using Aml.Infra.Txt;
-using Aml.Infra.Web;
+using Aml.Infra.Cases.Txt;
+using Aml.Infra.PublicTextReading.Models;
+using Aml.Infra.PublicTextReading.Web;
 using Aml.Tests.Synthetic;
 
 namespace Aml.Tests.Unit.Sets;

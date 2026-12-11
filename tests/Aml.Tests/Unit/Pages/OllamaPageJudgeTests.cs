@@ -1,6 +1,6 @@
 using System.Net;
 using Aml.Core.PublicTextReading.Pages;
-using Aml.Infra.Models;
+using Aml.Infra.PublicTextReading.Models;
 using static Aml.Tests.OllamaStandIn;
 
 namespace Aml.Tests.Unit.Pages;

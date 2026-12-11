@@ -5,7 +5,7 @@ using Aml.Core.Cases;
 using Aml.Core.PartiesAndLists;
 using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Pages;
-using Aml.Infra.Platform;
+using Aml.Infra.PublicTextReading.Platform;
 using Aml.Services.Cases;
 
 namespace Aml.Tests.Integration.Pages;

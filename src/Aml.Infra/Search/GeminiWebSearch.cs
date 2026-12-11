@@ -4,7 +4,7 @@ using System.Text;
 using System.Text.Json;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.Search;
-using Aml.Infra.Web;
+using Aml.Infra.PublicTextReading.Web;
 
 namespace Aml.Infra.Search;
 

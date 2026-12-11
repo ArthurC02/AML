@@ -1,6 +1,6 @@
 using System.Net;
 using Aml.Core.PublicTextReading.Stages;
-using Aml.Infra.Models;
+using Aml.Infra.PublicTextReading.Models;
 using static Aml.Tests.OllamaStandIn;
 
 namespace Aml.Tests.Unit.Screening;

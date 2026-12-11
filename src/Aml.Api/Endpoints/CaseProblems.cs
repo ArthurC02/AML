@@ -1,4 +1,4 @@
-using Aml.Infra.Txt;
+using Aml.Infra.Cases.Txt;
 using Microsoft.AspNetCore.Http.HttpResults;
 using static Aml.Api.Endpoints.Problems;
 

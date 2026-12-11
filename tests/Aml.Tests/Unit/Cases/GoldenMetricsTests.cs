@@ -5,7 +5,7 @@ using Aml.Core.Cases.Scoring;
 using Aml.Core.Cases.State;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.SharedKernel;
-using Aml.Infra.Txt;
+using Aml.Infra.Cases.Txt;
 
 namespace Aml.Tests.Unit.Cases;
 

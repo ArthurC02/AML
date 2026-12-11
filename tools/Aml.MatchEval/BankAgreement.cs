@@ -3,7 +3,7 @@ using System.Text;
 using Aml.Api;
 using Aml.Core.Cases;
 using Aml.Core.PartiesAndLists.Retrieval;
-using Aml.Infra.Txt;
+using Aml.Infra.Cases.Txt;
 
 namespace Aml.MatchEval;
 

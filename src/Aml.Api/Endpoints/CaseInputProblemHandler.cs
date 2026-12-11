@@ -1,4 +1,4 @@
-using Aml.Infra.Txt;
+using Aml.Infra.Cases.Txt;
 using Microsoft.AspNetCore.Diagnostics;
 
 namespace Aml.Api.Endpoints;

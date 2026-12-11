@@ -1,7 +1,7 @@
 using System.Net;
 using Aml.Core.PublicTextReading.Pages;
-using Aml.Infra.Persistence.Repositories;
-using Aml.Infra.Web;
+using Aml.Infra.PublicTextReading.Persistence;
+using Aml.Infra.PublicTextReading.Web;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
 using Aml.Services.PublicTextReading;

@@ -1,5 +1,5 @@
 using System.Text;
-using Aml.Infra.Html;
+using Aml.Infra.SharedKernel.Html;
 using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace Aml.Api.Endpoints;

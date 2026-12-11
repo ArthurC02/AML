@@ -2,7 +2,7 @@ using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Conditions;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.SharedKernel;
-using Aml.Infra.Models;
+using Aml.Infra.PublicTextReading.Models;
 using Aml.Tests.Synthetic;
 
 namespace Aml.Tests.Unit.Sets;

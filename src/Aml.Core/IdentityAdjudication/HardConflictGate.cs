@@ -55,12 +55,6 @@ public static partial class HardConflictGate
         || p.DatesOfBirth.Any(d => d.MaxAgeAt(from) < MinimumRoleAge);
 
     /// <summary>The first rule that fires, in the gate's order; the pending impossible role last, so it never hides a validated one.</summary>
-    internal static string? Check(ScreenedSubject s, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence>? evidence = null, NewsItem? news = null) =>
-        Check(s, p, evidence, news is null ? [] : [news]);
-
-    internal static string? Check(ScreenedSubject s, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence>? evidence, IReadOnlyList<NewsItem> news) =>
-        Check(s, p, evidence, news, PairTexts.Of(PairTexts.ReadNews(p, news)), CompareNationalIds(s, p));
-
     internal static string? Check(ScreenedSubject s, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence>? evidence, IReadOnlyList<NewsItem> news,
         PairTexts texts, NationalIds ids, DateOnly? asOf = null)
     {

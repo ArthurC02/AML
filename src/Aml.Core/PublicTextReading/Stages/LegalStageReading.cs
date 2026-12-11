@@ -47,8 +47,4 @@ internal static class DecisionList
             if (rule.Read(text) is { } stage) return (stage, rule.Code);
         return null;
     }
-
-    /// <summary>For measuring rules and finding where two disagree; decisions use <see cref="FirstOf{T}"/>.</summary>
-    internal static IReadOnlyList<(string Code, LegalStage? Stage)> AllOf<T>(StageRule<T>[] rules, T text) =>
-        [.. rules.Select(r => (r.Code, r.Read(text)))];
 }

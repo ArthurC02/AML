@@ -27,8 +27,6 @@ public static class ProfileMerge
     // ponytail: relation labels that record "this is the same person" in the exports seen so far; extend with new sources.
     private static readonly HashSet<string> SameAs = new(StringComparer.OrdinalIgnoreCase) { "Same As", "Duplicate", "Duplicate Of", "Alias Profile", "同一人" };
 
-    public static IReadOnlyList<MergedProfile> Group(IEnumerable<SourceProfile> profiles) => Resolve(profiles).Groups;
-
     /// <summary>The same for any input order; a ProfileKey given twice keeps its last Profile, as the list index does.</summary>
     public static MergeResult Resolve(IEnumerable<SourceProfile> profiles)
     {

@@ -89,9 +89,5 @@ public sealed class PageFetcher(IPageStore store, Func<Uri, CancellationToken, T
 
 public sealed class PageFetchRetryException : Exception
 {
-    public PageFetchRetryException() : base(PageProblems.Unreachable) { }
-
     public PageFetchRetryException(string problem) : base(problem) { }
-
-    public PageFetchRetryException(string message, Exception inner) : base(message, inner) { }
 }

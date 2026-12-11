@@ -200,9 +200,5 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, TimeZoneIn
 
 public sealed class CaseInputSupersededException : Exception
 {
-    public CaseInputSupersededException() : base("Another analysis took this re-analysis's revision; its input may be older and was not written") { }
-
     public CaseInputSupersededException(string message) : base(message) { }
-
-    public CaseInputSupersededException(string message, Exception inner) : base(message, inner) { }
 }

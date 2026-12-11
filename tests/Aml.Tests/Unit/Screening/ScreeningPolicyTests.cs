@@ -436,25 +436,26 @@ public class ScreeningPolicyTests
     private const string CounselOnTwoLines = "被 告 張文華\n義務辯護人 林美玲\n      王大同\n上列被告因詐欺案件，本院判決如下：\n主 文\nA03犯詐欺罪，處有期徒刑一年。\nA07無罪。\n事 實\nx";
     private const string CodedFacts = "\n事 實\n一、A03與A07及真實姓名年籍不詳之人共同詐欺，A12（另行審結）提供帳戶。";
 
-    // The trace of the ruling readers agrees with the decision: its first reader that speaks is the reading, with its code.
+    private const string SentencedAndProceedsTaken = "本院114年度訴字第1號被告張文華詐欺案件，於今日宣判。\n壹、判決主文：\n張文華犯詐欺取財罪，處有期徒刑1年。\n張文華犯罪所得新臺幣2萬元沒收。\n貳、理由摘要：\n略。";
+
+    // The ruling readers in their order (watchlist-and-adverse-information.md#stage-from-attached-news): the first that speaks
+    // gives the stage and its code; an appeal dismissed, or a person tried elsewhere, gives none.
     [Theory]
-    [InlineData(OrderedJudgment)]
-    [InlineData(OutsideTheHeading)]
-    [InlineData(ListedAppellant)]
-    [InlineData(OnlyDefendantAppealed)]
-    [InlineData(AppealOfTheirPart)]
-    [InlineData(ProceedsTaken)]
-    [InlineData(SentencedByNumber)]
-    [InlineData(TriedInAnotherCase)]
-    [InlineData(ProsecutorAppealed)]
-    public void ruling_trace_first_speaker_is_the_reading(string news)
+    [InlineData(OrderedJudgment, LegalStage.Convicted, StageBasis.OrderUnderHeading)]
+    [InlineData(OutsideTheHeading, LegalStage.Convicted, StageBasis.ReleaseWholeText)]
+    [InlineData(ListedAppellant, null, null)]
+    [InlineData(OnlyDefendantAppealed, null, null)]
+    [InlineData(AppealOfTheirPart, null, null)]
+    [InlineData(ProceedsTaken, LegalStage.Convicted, StageBasis.ProceedsConfiscated)]
+    [InlineData(SentencedByNumber, LegalStage.Convicted, StageBasis.SentencedByRowNumber)]
+    [InlineData(TriedInAnotherCase, null, null)]
+    [InlineData(ProsecutorAppealed, null, null)]
+    [InlineData(SentencedAndProceedsTaken, LegalStage.Convicted, StageBasis.OrderUnderHeading)]
+    public void ruling_reading_takes_the_first_reader_that_speaks(string news, LegalStage? expectedStage, string? expectedBasis)
     {
         string[] names = ["張文華"];
         var reading = RulingReading.Read(news, names);
-        var trace = RulingReading.Trace(news, names);
-        Assert.Equal(4, trace.Count);
-        var first = trace.FirstOrDefault(r => r.Stage is not null);
-        Assert.Equal((first.Stage, first.Code), (reading.Stage, reading.Basis));
+        Assert.Equal((expectedStage, expectedBasis), (reading.Stage, reading.Basis));
         var stage = LegalStageReading.FromNews(news, names);
         Assert.Equal(stage.Stage == LegalStage.Unknown, stage.Basis is null);
     }

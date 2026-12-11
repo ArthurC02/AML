@@ -266,7 +266,7 @@ public class CaseReaderTests
         var input = TxtCaseReader.ReadFiles(files);
 
         Assert.Contains("A" + id, input.Profiles.Keys);
-        Assert.Contains($"{TxtCaseReader.UnsupportedAttachment}:名單資料_A{id}.txt", input.Subject.Findings);
+        Assert.Contains($"{CaseExport.UnsupportedAttachment}:名單資料_A{id}.txt", input.Subject.Findings);
     }
 
     [Fact]

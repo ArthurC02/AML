@@ -21,8 +21,6 @@ public static class NativeNames
     }
 
     /// <summary>Wider than name equality (IdentityAdjudication/Data/possibly-same-characters.txt joins variants transitively), and used only to silence.</summary>
-    public static bool MayBeSameCharacter(Rune a, Rune b) => Class(a) == Class(b);
-
     private static bool MayBeSame(string a, string b) =>
         NameComparison.NameKeys(a).Any(x => NameComparison.NameKeys(b).Any(y => x.EnumerateRunes().Select(Class).SequenceEqual(y.EnumerateRunes().Select(Class))));
 

@@ -163,7 +163,6 @@ public static partial class TxtCaseReader
         return imported;
     }
 
-    public const string UnsupportedAttachment = CaseExport.UnsupportedAttachment;
     private const string LegacyRecordBoundaryUnclear = "LEGACY_RECORD_BOUNDARY_UNCLEAR";
     private const string FieldConflict = Findings.FieldConflict;
     private const string Malformed = "MALFORMED";

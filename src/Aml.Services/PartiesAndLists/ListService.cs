@@ -158,9 +158,5 @@ public sealed class ListService(
 
 public sealed class ListChangingException : Exception
 {
-    public ListChangingException() : base("The list database kept changing while it was read.") { }
-
     public ListChangingException(string message) : base(message) { }
-
-    public ListChangingException(string message, Exception inner) : base(message, inner) { }
 }

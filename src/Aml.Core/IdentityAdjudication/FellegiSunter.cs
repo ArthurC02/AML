@@ -243,9 +243,6 @@ public static class FellegiSunter
     public const string NameNear = "NAME:PARTIAL_NEAR";
     public const string NameFar = "NAME:PARTIAL_FAR";
 
-    public static IReadOnlyList<string> Levels(IReadOnlyDictionary<EvidenceGroup, Evidence> evidence, ScreenedSubject s, SourceProfile p, FellegiSunterParameters? parameters = null) =>
-        [.. Classified(evidence, s, p, parameters ?? FellegiSunterParameters.Default).Where(x => x.Restates is null).Select(x => x.Level)];
-
     public const string NameExact = "NAME:EXACT";
     public const string NameStatisticsSource = "NAME_STATISTICS";
 

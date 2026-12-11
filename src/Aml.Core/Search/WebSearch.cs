@@ -34,31 +34,19 @@ public interface IWebSearch
 /// <summary>The provider could not answer now: retried. The message never holds the query, a key or the answer.</summary>
 public sealed class WebSearchUnavailableException : Exception
 {
-    public WebSearchUnavailableException() { }
-
     public WebSearchUnavailableException(string message) : base(message) { }
-
-    public WebSearchUnavailableException(string message, Exception inner) : base(message, inner) { }
 }
 
 /// <summary>The provider refused the query itself: the same query meets it again, so the job is dead-lettered, not retried.</summary>
 public sealed class WebSearchRejectedException : Exception
 {
-    public WebSearchRejectedException() { }
-
     public WebSearchRejectedException(string message) : base(message) { }
-
-    public WebSearchRejectedException(string message, Exception inner) : base(message, inner) { }
 }
 
 /// <summary>The provider refused this host's settings, not the query: dead-lettered as SEARCH_PROVIDER_FAULT, never blamed on the query.</summary>
 public sealed class WebSearchProviderFaultException : Exception
 {
-    public WebSearchProviderFaultException() { }
-
     public WebSearchProviderFaultException(string message) : base(message) { }
-
-    public WebSearchProviderFaultException(string message, Exception inner) : base(message, inner) { }
 }
 
 /// <summary>The search's failure codes, the platform's searchWeb answers among them; listed in the code catalog.</summary>

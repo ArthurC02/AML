@@ -37,8 +37,6 @@ public static class PageReceiving
 public sealed class PagesPendingException : Exception
 {
     public PagesPendingException(string errorCode) : base(errorCode) { }
-
-    public PagesPendingException(string message, Exception inner) : base(message, inner) { }
 }
 
 /// <summary>Pages received by URL, in process (external-sources.md#received-url-source-2): the receipts, the stored pages

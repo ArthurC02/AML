@@ -204,7 +204,7 @@ public class PoliteFetcherSiteTests
 
     /// <summary>
     /// At the cap the sites no fetch uses and whose delay has passed are dropped (their robots.txt is fetched again);
-    /// a site still inside its Crawl-delay is kept with its rules.
+    /// a site still inside its Crawl-delay is kept with its rules. Below the cap an idle site past its delay is kept.
     /// </summary>
     [Fact]
     public async Task At_the_cap_idle_sites_are_dropped_and_a_site_inside_its_delay_is_kept()
@@ -217,17 +217,22 @@ public class PoliteFetcherSiteTests
         });
         using var fetcher = new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), web, clock);
         Assert.Equal("ROBOTS_DISALLOWED", (await fetcher.GetAsync(new Uri("https://keep.example.test/secret"), Ct)).Problem);
-        for (var i = 0; i < PoliteFetcher.MaxHosts - 1; i++)
+        for (var i = 0; i < PoliteFetcher.MaxHosts - 2; i++)
             Assert.NotNull((await fetcher.GetAsync(new Uri($"https://h{i}.example.test/p"), Ct)).Page);
-        Assert.Equal(PoliteFetcher.MaxHosts, fetcher.HostCount);
+
+        Assert.NotNull((await fetcher.GetAsync(new Uri("https://h0.example.test/p"), Ct)).Page);
+        Assert.Single(web.Requested, "https://h0.example.test/robots.txt");
+        Assert.NotNull((await fetcher.GetAsync(new Uri($"https://h{PoliteFetcher.MaxHosts - 2}.example.test/p"), Ct)).Page);
 
         Assert.NotNull((await fetcher.GetAsync(new Uri("https://new.example.test/p"), Ct)).Page);
 
-        Assert.Equal(2, fetcher.HostCount);
         Assert.Equal("ROBOTS_DISALLOWED", (await fetcher.GetAsync(new Uri("https://keep.example.test/secret"), Ct)).Problem);
-        Assert.Single(web.Requested, "https://keep.example.test/robots.txt");
-        Assert.NotNull((await fetcher.GetAsync(new Uri("https://h0.example.test/p"), Ct)).Page);
-        Assert.Equal(2, web.Requested.Count(u => u == "https://h0.example.test/robots.txt"));
+        for (var i = 0; i < PoliteFetcher.MaxHosts - 1; i++)
+            Assert.NotNull((await fetcher.GetAsync(new Uri($"https://h{i}.example.test/p"), Ct)).Page);
+        int Robots(string host) => web.Requested.Count(u => u == $"https://{host}.example.test/robots.txt");
+        Assert.All(Enumerable.Range(0, PoliteFetcher.MaxHosts - 1), i => Assert.Equal(2, Robots($"h{i}")));
+        Assert.Equal((1, 1), (Robots("keep"), Robots("new")));
+        Assert.Equal(2 * (PoliteFetcher.MaxHosts - 1) + 2, web.Requested.Count(u => u.EndsWith("/robots.txt", StringComparison.Ordinal)));
     }
 
     /// <summary>The web from memory: a reply given by the function, or, where it gives none, held until the test releases it.</summary>

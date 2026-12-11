@@ -46,8 +46,6 @@ public sealed class PoliteFetcher : IDisposable
 
     public void Dispose() => _http.Dispose();
 
-    internal int HostCount { get { lock (_hosts) return _hosts.Count; } }
-
     public async Task<FetchResult> GetAsync(Uri url, CancellationToken ct = default)
     {
         try

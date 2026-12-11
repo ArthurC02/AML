@@ -72,7 +72,6 @@ public class NativeNameTests
         string[] s = [$"林{pair[0]}明", "Lin Chih-Ming"], p = ["Lin Chih-Ming", $"林{pair[1]}明"];
         Assert.Null(NativeNames.Find(s, p, ComparisonStatus.Exact, null));
         Assert.Null(NativeNames.Find(p, s, ComparisonStatus.Exact, null));
-        Assert.True(NativeNames.MayBeSameCharacter(new(pair[0]), new(pair[1])));
     }
 
     [Fact]

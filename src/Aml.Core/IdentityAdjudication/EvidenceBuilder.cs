@@ -7,14 +7,6 @@ namespace Aml.Core.IdentityAdjudication;
 
 public static class EvidenceBuilder
 {
-    internal static IReadOnlyDictionary<EvidenceGroup, Evidence> Build(ScreenedSubject s, SourceProfile p, NewsItem? news = null) => Build(s, p, news is null ? [] : [news]);
-
-    internal static IReadOnlyDictionary<EvidenceGroup, Evidence> Build(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news)
-    {
-        var pair = CandidatePair.Of(s, p, news, PairTexts.ReadNews(p, news), asOf: null);
-        return Build(pair.Subject, pair.Profile, pair.News, pair.Texts, pair.Ids);
-    }
-
     internal static IReadOnlyDictionary<EvidenceGroup, Evidence> Build(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news,
         PairTexts texts, HardConflictGate.NationalIds ids, List<string>? findings = null)
     {
@@ -121,12 +113,9 @@ public static class EvidenceBuilder
             : new(g, Direction.Neutral, ComparisonStatus.Uncertain);
     }
 
-    /// <summary>Age at every dated event against the role constraints; TEMPORALLY_PLAUSIBLE is never support.</summary>
-    internal static Evidence? TemporalEvidence(ScreenedSubject s, SourceProfile p, NewsItem? news) => TemporalEvidence(s, p, news is null ? [] : [news]);
-
     public const string NotesHintPrefix = "名單附註";
 
-    /// <inheritdoc cref="TemporalEvidence(ScreenedSubject, SourceProfile, NewsItem?)"/>
+    /// <summary>Age at every dated event against the role constraints; TEMPORALLY_PLAUSIBLE is never support.</summary>
     /// <param name="hint">False leaves out the advisory AGE_IMPLAUSIBLE_AT_DOCUMENT (a pair a hard conflict decides).</param>
     public static Evidence? TemporalEvidence(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, bool hint = true) =>
         TemporalEvidence(s, p, news, hint, hint ? PairTexts.Read(s, p, news) : null);

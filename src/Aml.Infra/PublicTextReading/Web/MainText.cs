@@ -26,8 +26,6 @@ public static partial class MainText
         return From(HtmlExport.Parse((parser, ct) => parser.ParseDocumentAsync(stream, ct)));
     }
 
-    public static PageText FromHtml(string html) => From(HtmlExport.Parse((parser, ct) => parser.ParseDocumentAsync(html, ct)));
-
     private sealed record Counts(int Visible, int Links, int Commas)
     {
         public static Counts Of(IElement e, Dictionary<IElement, Counts> counts)

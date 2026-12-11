@@ -103,8 +103,4 @@ public static class UrlGuard
 public sealed class AddressRefusedException : Exception
 {
     public AddressRefusedException() : base("The host resolves to an address that is not public.") { }
-
-    public AddressRefusedException(string message) : base(message) { }
-
-    public AddressRefusedException(string message, Exception inner) : base(message, inner) { }
 }

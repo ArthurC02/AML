@@ -91,13 +91,6 @@ public sealed class BatchService(IJobStore queue, BatchOptions options, TimeProv
 
     public async Task<int> FillAsync(CancellationToken ct) => (await StartAsync(ct).ConfigureAwait(false)).Count;
 
-    public async Task<int> RunOnceAsync(CancellationToken ct)
-    {
-        var running = await StartAsync(ct).ConfigureAwait(false);
-        await Task.WhenAll(running).ConfigureAwait(false);
-        return running.Count;
-    }
-
     public async Task DrainAsync(CancellationToken ct)
     {
         for (var taken = 0; taken < options.MaxWorkers; taken++) await _slots.WaitAsync(ct).ConfigureAwait(false);
@@ -212,8 +205,7 @@ public sealed class BatchService(IJobStore queue, BatchOptions options, TimeProv
         _ => IsCancellation(e.InnerException),
     };
 
-    // While stopping, an aggregate's cancellations are the stop's, so its first other inner, nested aggregates flattened, is
-    // what failed. Only on that path: elsewhere an aggregate is judged whole, as it always was.
+    // Only while stopping: an aggregate's cancellations are the stop's, so its first other inner (flattened) is what failed.
     private static Exception FirstNotCancelled(Exception e) =>
         e is AggregateException a ? a.Flatten().InnerExceptions.FirstOrDefault(i => !IsCancellation(i)) ?? e : e;
 

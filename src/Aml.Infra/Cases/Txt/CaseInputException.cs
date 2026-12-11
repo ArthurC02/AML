@@ -13,12 +13,6 @@ public sealed class CaseInputException : Exception
     public CaseInputException(string file, string? table, string problem, string message, Exception? inner = null) : base(message, inner) =>
         (File, Table, Problem) = (file, table, problem);
 
-    public CaseInputException() : this("", null, Malformed, "Unreadable input") { }
-
-    public CaseInputException(string message) : this("", null, Malformed, message) { }
-
-    public CaseInputException(string message, Exception inner) : this("", null, Malformed, message, inner) { }
-
     public string File { get; }
     public string? Table { get; }
 

@@ -11,9 +11,6 @@ public static partial class HardConflictGate
     public sealed record DocumentAge(int Item, PartialDate On, string Role, int MaxAge);
 
     /// <summary>Silent for an item whose stated age or birth date fits the customer's: the item may be about the customer.</summary>
-    public static DocumentAge? ImplausibleAgeAtDocument(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news) =>
-        ImplausibleAgeAtDocument(s, p, news, PairTexts.Of(PairTexts.ReadNews(p, news)));
-
     internal static DocumentAge? ImplausibleAgeAtDocument(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, PairTexts texts)
     {
         if (s.DateOfBirth is not { Precision: DatePrecision.Day } dob || p.DatesOfBirth.Count > 0) return null;
@@ -31,8 +28,6 @@ public static partial class HardConflictGate
     public sealed record NotesAge(PartialDate On, string Act, int MaxAge, string Location);
 
     /// <summary>Silent when the notes state an age of the person: its reference date is not read.</summary>
-    public static NotesAge? ImplausibleAgeInNotes(ScreenedSubject s, SourceProfile p) => ImplausibleAgeInNotes(s, p, ReadNotes(s, p));
-
     internal static NotesAge? ImplausibleAgeInNotes(ScreenedSubject s, SourceProfile p, NotesEvents.Reading? notes)
     {
         if (s.DateOfBirth is not { Precision: DatePrecision.Day } dob || p.DatesOfBirth.Count > 0 || p.Notes is null) return null;

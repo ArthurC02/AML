@@ -1,0 +1,8 @@
+# AML0003. The namespaces of Aml.Contracts in their order, one a line (docs/plan/poc-delivery-plan.md#namespace-order): each
+# may use only those above it. First the cross-cutting folder: the JSON options every record is written with; then the
+# Contexts in Core's order (PartiesAndLists, PublicTextReading, Search, Cases).
+Json
+PartiesAndLists
+PublicTextReading
+Search
+Cases

@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
-using Aml.Contracts;
+using Aml.Contracts.PublicTextReading;
 using Aml.Core.PublicTextReading;
 using Aml.Core.SharedKernel;
 using Aml.Infra.Platform;

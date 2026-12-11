@@ -1,8 +1,12 @@
 using System.Text.Json.Serialization;
-using Aml.Contracts;
+using Aml.Contracts.Json;
 using Aml.Core.PublicTextReading;
-using Aml.Hosting;
-using Aml.Platform;
+using Aml.Hosting.Host;
+using Aml.Hosting.PublicTextReading;
+using Aml.Hosting.Search;
+using Aml.Platform.Host;
+using Aml.Platform.PublicTextReading;
+using Aml.Platform.Search;
 using Aml.Services.Jobs;
 using Aml.Services.PublicTextReading;
 

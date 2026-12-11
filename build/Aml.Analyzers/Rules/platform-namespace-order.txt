@@ -1,0 +1,7 @@
+# AML0003. The namespaces of Aml.Platform in their order, one a line (docs/plan/poc-delivery-plan.md#namespace-order): each
+# may use only those above it. First the cross-cutting folder: the problem texts; then the Contexts in Core's order
+# (PublicTextReading, Search). The composition root Program.cs names every folder: it is in no namespace and outside the
+# order (AML0002).
+Host
+PublicTextReading
+Search

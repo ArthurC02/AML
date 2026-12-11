@@ -2,7 +2,7 @@ using System.Text.Json;
 using Aml.Core.Cases;
 using Aml.Core.PartiesAndLists;
 using Aml.Core.PublicTextReading.Stages;
-using Aml.Hosting;
+using Aml.Hosting.PublicTextReading;
 using Aml.Infra.Cases.Txt;
 using Aml.Infra.PublicTextReading.Models;
 using Aml.Services.Cases;

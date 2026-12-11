@@ -6,7 +6,7 @@ namespace Aml.Infra.PublicTextReading.Models;
 
 /// <summary>The language model reader (watchlist-and-adverse-information.md#three-readers). Only the news text and the
 /// Profile's names are sent (system-overview.md#security-and-privacy). A failure throws one exception type per kind; the
-/// host logs its type name (Aml.Hosting.LoggingStageReader), never its message, which may quote the reply.</summary>
+/// host's stage-reader logging writes its type name, never its message, which may quote the reply.</summary>
 public sealed class OllamaStageReader(HttpClient http, string model, TimeProvider? time = null) : IStageReader
 {
     // As the measured run sent them (watchlist-and-adverse-information.md#three-readers).

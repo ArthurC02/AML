@@ -1,6 +1,6 @@
 # llm-stage
 
-Gemma reads one suspect per call through Ollama using the runtime prompt. Run inference on [Colab](../colab/README.md) and measure answers with [Aml.StageEval](../Aml.StageEval/). See the [stage-reader plan](../../docs/plan/model-training.md#stage-readers).
+Gemma reads one suspect per call through Ollama using the [runtime prompt](../../src/Aml.Infra/PublicTextReading/Models/stage-prompt.txt). Run inference on [Colab](../colab/README.md) and measure answers with [Aml.StageEval](../Aml.StageEval/). See the [stage-reader plan](../../docs/plan/model-training.md#stage-readers).
 
 The data holds real names. It stays outside the repo; the scripts print counts and hashes only, and the VM side writes
 counts, timings and server status to `log.txt`, never text. Run Python in isolated mode (`python -I -X utf8`).

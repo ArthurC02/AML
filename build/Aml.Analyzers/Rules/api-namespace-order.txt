@@ -1,0 +1,10 @@
+# AML0003. The namespaces of Aml.Api in their order, one a line (docs/plan/poc-delivery-plan.md#namespace-order): each may
+# use only those above it. First the cross-cutting folder: problem basics, tags, examples, uploads, the platform's clients;
+# then the Contexts in Core's order (PartiesAndLists, PublicTextReading, Search, IdentityAdjudication, Cases). The
+# composition root Program.cs names every folder: it is in no namespace and outside the order (AML0002).
+Host
+PartiesAndLists
+PublicTextReading
+Search
+IdentityAdjudication
+Cases

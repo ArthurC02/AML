@@ -1,5 +1,5 @@
 using Aml.Core.PublicTextReading.Pages;
-using Aml.Hosting;
+using Aml.Hosting.PublicTextReading;
 using Aml.Services.Jobs;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;

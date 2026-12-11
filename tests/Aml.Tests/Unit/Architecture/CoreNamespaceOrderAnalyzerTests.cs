@@ -91,12 +91,39 @@ public class CoreNamespaceOrderAnalyzerTests
                 [("src/Aml.Infra/Jobs/J.cs", "namespace Aml.Infra.Jobs;\npublic class J { }")], [(Rules, Order)]));
 
     [Theory]
+    [InlineData("Contracts", "contracts")]
+    [InlineData("Hosting", "hosting")]
+    [InlineData("Api", "api")]
+    [InlineData("Platform", "platform")]
+    public async Task A_missing_order_fails_its_project(string root, string rule) =>
+        Assert.Equal([$"AML0003 :1: build/Aml.Analyzers/Rules/{rule}-namespace-order.txt is missing or has no row: the rule's data is required"],
+            await AnalyzerRun.Diagnostics(new CoreNamespaceOrderAnalyzer(), $"src/Aml.{root}/",
+                [($"src/Aml.{root}/Host/H.cs", $"namespace Aml.{root}.Host;\npublic class H {{ }}")], [(Rules, Order)]));
+
+    [Fact]
+    public async Task The_composition_root_names_every_folder_and_a_cross_cutting_folder_names_no_context() =>
+        Assert.Equal(
+            ["AML0003 src/Aml.Api/Host/H.cs:1: src/Aml.Api/Host/H.cs: Aml.Api.Host may not use Aml.Api.Cases: using Aml.Api.Cases;"],
+            await AnalyzerRun.Diagnostics(new CoreNamespaceOrderAnalyzer(), "src/Aml.Api/",
+                [
+                    ("src/Aml.Api/Program.cs", "using Aml.Api.Cases;\nusing Aml.Api.Host;\nvar c = new C();\nvar h = new H();\npublic partial class Program;"),
+                    ("src/Aml.Api/Host/H.cs", "using Aml.Api.Cases;\nnamespace Aml.Api.Host;\npublic class H { C? c; }"),
+                    ("src/Aml.Api/Cases/C.cs", "using Aml.Api.Host;\nnamespace Aml.Api.Cases;\npublic class C { H? h; }"),
+                ],
+                [("build/Aml.Analyzers/Rules/api-namespace-order.txt", "Host\nCases\n"), (Rules, Order)]));
+
+    [Theory]
     [InlineData("Core", "core", "Web", false)]
     [InlineData("Core", "core", "Late", true)]
     [InlineData("Services", "services", "Web", false)]
     [InlineData("Services", "services", "Late", true)]
     [InlineData("Infra", "infra", "Web", false)]
     [InlineData("Infra", "infra", "Late", true)]
+    [InlineData("Contracts", "contracts", "Late", true)]
+    [InlineData("Hosting", "hosting", "Late", true)]
+    [InlineData("Api", "api", "Web", false)]
+    [InlineData("Api", "api", "Late", true)]
+    [InlineData("Platform", "platform", "Late", true)]
     public async Task A_sibling_named_relative_to_the_enclosing_namespace_is_held_to_the_order(string root, string rule, string sibling, bool reported)
     {
         var file = $"src/Aml.{root}/Reading/Platform/P.cs";

@@ -1,0 +1,6 @@
+# AML0003. The namespaces of Aml.Hosting in their order, one a line (docs/plan/poc-delivery-plan.md#namespace-order): each
+# may use only those above it. First the cross-cutting folder: host defaults, problems, database, job worker, request log;
+# then the Contexts in Core's order (PublicTextReading, Search).
+Host
+PublicTextReading
+Search

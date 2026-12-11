@@ -28,8 +28,8 @@ public class CodeCatalogTests
     [Fact]
     public void Every_problem_code_of_the_bank_host_has_a_catalog_text()
     {
-        var codes = ProblemCodeConstants.Of(typeof(Program).Assembly, typeof(Aml.Hosting.ProblemResponses).Assembly)
-            .Concat(Enumerable.Range(400, 200).Select(Aml.Hosting.ProblemResponses.CodeOf)).Distinct().ToList();
+        var codes = ProblemCodeConstants.Of(typeof(Program).Assembly, typeof(Aml.Hosting.Host.ProblemResponses).Assembly)
+            .Concat(Enumerable.Range(400, 200).Select(Aml.Hosting.Host.ProblemResponses.CodeOf)).Distinct().ToList();
         Assert.Contains("PAGE_UNUSABLE", codes);
         Assert.All(codes, c => Assert.True(CodeCatalog.All.ContainsKey(c), c));
     }

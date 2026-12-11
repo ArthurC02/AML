@@ -1,5 +1,5 @@
 using System.Security.Cryptography;
-using Aml.Contracts;
+using Aml.Contracts.PublicTextReading;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Infra.SharedKernel.Html;
 

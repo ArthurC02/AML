@@ -1,5 +1,5 @@
 using System.Text.Json;
-using Aml.Contracts;
+using Aml.Contracts.Json;
 using Aml.Core.Search;
 using Aml.Core.SharedKernel;
 using Aml.Infra.Jobs;

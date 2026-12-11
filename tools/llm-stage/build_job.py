@@ -8,7 +8,7 @@ import gold, paths
 sys.path.insert(0, str(REPO / "tools" / "colab"))
 from colabjob import HOME, bash
 
-PROMPT_FILE = REPO / "src" / "Aml.Infra" / "Models" / "stage-prompt.txt"  # the runtime prompt, as measured
+PROMPT_FILE = REPO / "src" / "Aml.Infra" / "PublicTextReading" / "Models" / "stage-prompt.txt"
 JOBS = HERE / "jobs"
 # infer.py's order: the six development sets, then the held-back v11 and accept5 (computed, never looked at)
 SETS = ["dev", "dev2", "v9", "accept", "accept3", "accept4", "v11", "accept5"]

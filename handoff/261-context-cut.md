@@ -121,7 +121,14 @@ Each a change of its own, verified and merged before the next; steps 1 to 3 run 
    since a namespace `Aml.Core.Cases.SourceConditions` would hide the class `SourceConditions` from every file under
    `Aml.Core.Cases`; the stored format's version is `SharedKernel/StoredFormat.Version` (was
    `AnalysisLineage.CurrentSchemaVersion`), read by the Case and by the cross-cutting database without naming the Case.
-3. The other projects' folders and namespaces, a project a worktree.
+3. ~~The other projects' folders and namespaces, a project a worktree.~~ Built in changes 276 (Services), 277 (Infra)
+   and 279 (Contracts, Api, Hosting, Platform), one after another. Every project under `src/` keeps folder =
+   namespace (AML0002) and one namespace order (AML0003, a rule file a project); no file needed splitting but
+   `HtmlExport.Kind`, whose dialects went to the readers that own them. Left for a change of their own, since they
+   change behaviour or a stored format: a job and its owner in the stores (`Ports/IPageStore` and `ISearchStore`
+   name `NewJob`; `SearchRun` carries `CaseId`, `JobId`, `BatchId`; `JobStore` runs `Page.*` and `Search.*`
+   statements and `PageStore` `Job.*` ones) with the `SEARCH_WEB` retry gap; the name `CaseJson`; the two Api
+   configuration readers `tools/Aml.MatchEval` compiles by path.
 4. Tests to the new modules, the two-Context classes split, guards and runner updated.
 
 ## Rules

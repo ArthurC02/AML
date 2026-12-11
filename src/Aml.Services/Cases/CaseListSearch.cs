@@ -1,4 +1,4 @@
-using Aml.Contracts;
+using Aml.Contracts.PartiesAndLists;
 using Aml.Core.Cases;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.PartiesAndLists;

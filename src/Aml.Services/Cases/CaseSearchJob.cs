@@ -1,4 +1,4 @@
-using Aml.Contracts;
+using Aml.Contracts.Cases;
 using Aml.Core.Cases;
 using Aml.Services.Host;
 using Aml.Services.Jobs;

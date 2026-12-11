@@ -17,7 +17,7 @@ src/Aml.Infra/Search/PlatformWebSearch.cs Cases.Codes
 src/Aml.Hosting/ Cases.Codes
 # The search is the Search Context's; the Case half of its job is CaseSearchJob.
 src/Aml.Services/Search/ Cases
-src/Aml.Api/SearchRunConfiguration.cs Cases
+src/Aml.Api/Search/ Cases
 # The job dispatcher and its handler shape are cross-cutting: they name nothing of Core but SharedKernel.
 src/Aml.Services/Jobs/ SharedKernel.Normalization
 src/Aml.Services/Jobs/ PartiesAndLists

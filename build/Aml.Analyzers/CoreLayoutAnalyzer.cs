@@ -6,19 +6,29 @@ using Microsoft.CodeAnalysis.Diagnostics;
 namespace Aml.Analyzers;
 
 /// <summary>
-/// AML0002: every Aml.Core, Aml.Services and Aml.Infra file has exactly one file-scoped Aml.&lt;Root&gt;.&lt;Name&gt; namespace,
-/// no using after it, and that namespace is its folder (Aml.Services/Cases/X.cs declares Aml.Services.Cases). Every #if
-/// branch is checked, even when inactive. A type of the root namespace would be visible to every file of the project by its
-/// simple name, so no file declares it.
+/// AML0002: every file of a project under src/ has exactly one file-scoped Aml.&lt;Root&gt;.&lt;Name&gt; namespace, no using after
+/// it, and that namespace is its folder (Aml.Services/Cases/X.cs declares Aml.Services.Cases); every #if branch is checked. A
+/// type of the root namespace would be visible to every file of the project by its simple name, so no file declares it. A
+/// host's composition root (Program.cs at its root) names every folder: top-level statements, no namespace, no type but public partial class Program.
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class CoreLayoutAnalyzer : DiagnosticAnalyzer
 {
     public const string Id = "AML0002";
     public const string Core = "src/Aml.Core/";
+    public const string Contracts = "src/Aml.Contracts/";
     public const string Services = "src/Aml.Services/";
     public const string Infra = "src/Aml.Infra/";
-    private static readonly (string Project, string Root)[] Roots = [(Core, "Core"), (Services, "Services"), (Infra, "Infra")];
+    public const string Hosting = "src/Aml.Hosting/";
+    public const string Api = "src/Aml.Api/";
+    public const string Platform = "src/Aml.Platform/";
+    public const string CompositionRoot = "Program.cs";
+    private static readonly (string Project, string Root)[] Roots =
+        [(Core, "Core"), (Contracts, "Contracts"), (Services, "Services"), (Infra, "Infra"), (Hosting, "Hosting"), (Api, "Api"), (Platform, "Platform")];
+    private static readonly string[] Hosts = [Api, Platform];
+    private static readonly Regex NamespaceKeyword = new($"{KeywordStart}namespace{KeywordEnd}");
+    private static readonly Regex ProgramDeclaration = new($@"{KeywordStart}public\s+partial\s+class\s+Program\s*;");
+    private static readonly Regex TypeKeyword = new($"{KeywordStart}(?:class|struct|record|enum|interface|delegate){KeywordEnd}");
     private static readonly DiagnosticDescriptor Rule = Report.Rule(Id, "File layout");
 
     private const string IdentifierCharacters = @"\w\p{Nl}\p{Cf}";
@@ -46,9 +56,21 @@ public sealed class CoreLayoutAnalyzer : DiagnosticAnalyzer
         foreach (var (path, tree) in repo.Sources(repo.Project))
         {
             var code = CSharpText.Mask(tree.GetText(context.CancellationToken).ToString());
-            if ((Violation(code, root) ?? Folder(code, root, path.Substring(repo.Project.Length))) is { } violation)
-                context.At(Rule, Report.At(tree, violation.Index), $"{path}: {violation.Message}");
+            var violation = Hosts.Contains(repo.Project) && path == repo.Project + CompositionRoot
+                ? CompositionRootViolation(code)
+                : Violation(code, root) ?? Folder(code, root, path.Substring(repo.Project.Length));
+            if (violation is { } v) context.At(Rule, Report.At(tree, v.Index), $"{path}: {v.Message}");
         }
+    }
+
+    public static (string Message, int Index)? CompositionRootViolation(string code)
+    {
+        if (NamespaceKeyword.Match(code) is { Success: true } n)
+            return ($"the composition root {CompositionRoot} is top-level statements and declares no namespace.", n.Index);
+        var rest = ProgramDeclaration.Replace(code, m => new string(' ', m.Length), 1);
+        return TypeKeyword.Match(rest) is { Success: true } t
+            ? ($"the composition root {CompositionRoot} declares no type but public partial class Program;.", t.Index)
+            : null;
     }
 
     /// <summary>The one namespace a valid layout declares, against the file's folder under the project.</summary>

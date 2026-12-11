@@ -9,9 +9,9 @@ using Microsoft.CodeAnalysis.Diagnostics;
 namespace Aml.Analyzers;
 
 /// <summary>
-/// AML0003: the namespaces of Aml.Core, of Aml.Services and of Aml.Infra each form one order (Rules/core-namespace-order.txt,
-/// services-namespace-order.txt, infra-namespace-order.txt, poc-delivery-plan.md#namespace-order): every namespace under the project's root is listed
-/// once and the root holds no type, and each file uses only the namespaces before its own, by a using, a qualified name
+/// AML0003: the namespaces of each project under src/ form one order (Rules/&lt;project&gt;-namespace-order.txt,
+/// poc-delivery-plan.md#namespace-order; a host's composition root, in no namespace, is outside it): every namespace under the
+/// project's root is listed once and the root holds no type, and each file uses only the namespaces before its own, by a using, a qualified name
 /// (Aml.Core.X.Type, Core.X.Type, or X.Type relative to the file's namespace or any namespace enclosing it), or, in a nested namespace, a type of its parent named
 /// without either; the forbid rows keep apart pairs the order allows; project &lt;Using&gt; items name no namespace under the root.
 /// Read over the text with comments and literals masked and identifier escapes decoded.
@@ -23,9 +23,15 @@ public sealed class CoreNamespaceOrderAnalyzer : DiagnosticAnalyzer
     public const string RuleFileName = "core-namespace-order.txt";
     public const string ServicesRuleFileName = "services-namespace-order.txt";
     public const string InfraRuleFileName = "infra-namespace-order.txt";
+    public const string ContractsRuleFileName = "contracts-namespace-order.txt";
+    public const string HostingRuleFileName = "hosting-namespace-order.txt";
+    public const string ApiRuleFileName = "api-namespace-order.txt";
+    public const string PlatformRuleFileName = "platform-namespace-order.txt";
     private static readonly (string Project, string Root, string RuleFile)[] Ordered =
-        [(CoreLayoutAnalyzer.Core, "Core", RuleFileName), (CoreLayoutAnalyzer.Services, "Services", ServicesRuleFileName),
-         (CoreLayoutAnalyzer.Infra, "Infra", InfraRuleFileName)];
+        [(CoreLayoutAnalyzer.Core, "Core", RuleFileName), (CoreLayoutAnalyzer.Contracts, "Contracts", ContractsRuleFileName),
+         (CoreLayoutAnalyzer.Services, "Services", ServicesRuleFileName), (CoreLayoutAnalyzer.Infra, "Infra", InfraRuleFileName),
+         (CoreLayoutAnalyzer.Hosting, "Hosting", HostingRuleFileName), (CoreLayoutAnalyzer.Api, "Api", ApiRuleFileName),
+         (CoreLayoutAnalyzer.Platform, "Platform", PlatformRuleFileName)];
     private static readonly DiagnosticDescriptor Rule = Report.Rule(Id, "Namespace order");
     private static readonly Regex UnicodeEscape = new(@"\\(?:u|U0000)([0-9A-Fa-f]{4})");
     private static readonly Regex NamespaceToken = new(@"(?<![^\r\n])[ \t]*#[ \t]*(?<branch>if|elif|else|endif)\b[^\r\n]*|"

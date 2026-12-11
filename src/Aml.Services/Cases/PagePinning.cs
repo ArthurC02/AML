@@ -1,4 +1,4 @@
-using Aml.Contracts;
+using Aml.Contracts.Cases;
 using Aml.Core.Cases;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.SharedKernel;

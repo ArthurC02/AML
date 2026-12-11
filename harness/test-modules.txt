@@ -51,25 +51,24 @@ src/Aml.Services/PublicTextReading/         Cases,Pages,PublicText,Screening
 src/Aml.Services/Search/                    Pages
 src/Aml.Services/Cases/                     Cases,Pages,Retrieval
 
-src/Aml.Api/Endpoints/                      Cases
-src/Aml.Api/Endpoints/CaseSearchesEndpoints.cs Cases,Pages
-src/Aml.Api/Endpoints/ListProblems.cs       Retrieval,Cases
-src/Aml.Api/Endpoints/PagesEndpoints.cs     Pages
-src/Aml.Api/Endpoints/ProfilesEndpoints.cs  Retrieval
-src/Aml.Api/Endpoints/SearchesEndpoints.cs  Pages
+src/Aml.Api/Host/                           Cases
+src/Aml.Api/Host/PlatformReadingsConfiguration.cs Platform
+src/Aml.Api/PartiesAndLists/                Retrieval,Cases
+src/Aml.Api/PartiesAndLists/ProfilesEndpoints.cs Retrieval
+src/Aml.Api/PublicTextReading/              Pages
+src/Aml.Api/Search/                         Pages
+src/Aml.Api/IdentityAdjudication/           Identity
+src/Aml.Api/IdentityAdjudication/NameFrequencyConfiguration.cs Retrieval
+src/Aml.Api/Cases/                          Cases
+src/Aml.Api/Cases/CaseSearchesEndpoints.cs  Cases,Pages
+src/Aml.Api/Cases/AnalysisConfiguration.cs  shared
 src/Aml.Api/Examples/                       Cases
-src/Aml.Api/CaseSchemas.cs                  Cases
-src/Aml.Api/MatchWeightConfiguration        Identity
-src/Aml.Api/NameFrequencyConfiguration.cs   Retrieval
-src/Aml.Api/PlatformReadingsConfiguration.cs Platform
-src/Aml.Api/SearchRunConfiguration.cs       Pages
 
-src/Aml.Contracts/CaseFiles.cs              Cases
-src/Aml.Contracts/CaseJson.cs               Cases
-src/Aml.Contracts/Documents.cs              Platform
-src/Aml.Contracts/ListSearchJson.cs         Retrieval,Cases
-src/Aml.Contracts/ReadText.cs               Platform
-src/Aml.Contracts/SearchWeb.cs              Platform
+src/Aml.Contracts/Json/                     Cases
+src/Aml.Contracts/PartiesAndLists/          Retrieval,Cases
+src/Aml.Contracts/PublicTextReading/        Platform
+src/Aml.Contracts/Search/                   Platform
+src/Aml.Contracts/Cases/                    Cases
 
 src/Aml.Platform/                           Platform
 src/Aml.Hosting/                            shared

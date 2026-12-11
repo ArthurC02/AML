@@ -1,5 +1,5 @@
 using System.Text.Json.Nodes;
-using Aml.Api;
+using Aml.Api.Cases;
 using Aml.Core.Cases;
 using Aml.Core.SharedKernel;
 

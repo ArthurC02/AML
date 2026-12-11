@@ -1,6 +1,6 @@
 using System.Net;
 using System.Text.Json;
-using Aml.Contracts;
+using Aml.Contracts.Search;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.Search;
 using Aml.Infra.Platform;

@@ -1,7 +1,8 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
-using Aml.Contracts;
+using Aml.Contracts.Cases;
+using Aml.Contracts.PartiesAndLists;
 using Aml.Core.Cases;
 using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Retrieval;

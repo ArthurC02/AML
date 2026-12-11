@@ -1,6 +1,6 @@
 extern alias platform;
-using Aml.Hosting;
-using platform::Aml.Platform;
+using Aml.Hosting.Host;
+using platform::Aml.Platform.Host;
 
 namespace Aml.Tests.Unit.Platform;
 

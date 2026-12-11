@@ -1,0 +1,50 @@
+using Aml.Infra.Cases.Txt;
+using Microsoft.AspNetCore.Http.HttpResults;
+using static Aml.Api.Host.Problems;
+
+namespace Aml.Api.Cases;
+
+internal static class CaseProblems
+{
+    public const string InputIncomplete = "INPUT_INCOMPLETE";
+    public const string InputUnreadable = "INPUT_UNREADABLE";
+    public const string PageNotReady = "PAGE_NOT_READY";
+    public const string PageUnusable = "PAGE_UNUSABLE";
+
+    public static ProblemHttpResult? Pages(Aml.Services.Cases.PinnedPages pinned) =>
+        pinned.Unusable.Count > 0
+            ? Of(PageUnusable, "Some named pages cannot be used.", "Name only pages that GET /api/pages/{pageId} returns READ; a REFUSED or FAILED page can be sent to POST /api/pages again on a later day.",
+                [.. pinned.Unusable.Select(p => (object)new { parameter = "pageIds", pageId = p.PageId, status = p.Status, problem = p.Problem })])
+        : pinned.NotReady.Count > 0
+            ? Of(StatusCodes.Status409Conflict, PageNotReady, "Some named pages are still being fetched.", "Wait until GET /api/pages/{pageId} returns READ, then send the request again.",
+                [.. pinned.NotReady.Select(id => (object)new { parameter = "pageIds", pageId = id, status = "PENDING" })])
+        : null;
+
+    private static readonly string PageUrlsFix = $"Send pageUrls with at most {Core.Cases.PageUrls.Max} URLs, each an absolute http or https URL, without a user name or password, "
+        + $"on port 80 or 443, of at most {Core.PublicTextReading.Pages.PageUrl.MaxLength} characters.";
+
+    /// <summary>Each URL by its index and rule, never the URL.</summary>
+    public static IEnumerable<object> PageUrlErrors(Core.Cases.PageUrls urls, int? item = null) => urls.TooMany
+        ? [Item(new { parameter = "pageUrls", problem = "COUNT" }, item)]
+        : urls.Broken.Select(b => Item(new { parameter = "pageUrls", index = b.Index, rule = b.Rule }, item));
+
+    public static ProblemHttpResult PageUrlsRefused(IEnumerable<object> errors) =>
+        Of(InvalidRequest, $"Some page URLs cannot be taken: at most {Core.Cases.PageUrls.Max}, each fetchable.", PageUrlsFix, [.. errors]);
+
+    private static object Item(object error, int? item) => item is { } i ? new { item = i, error } : error;
+
+    public static ProblemHttpResult Input(CaseInputException e) => e.Problem switch
+    {
+        CaseInputException.Missing => Of(InputIncomplete, e.Message,
+            $"Upload {e.File}: every Case needs exactly one 案件資訊*.txt and the subject's own file (客戶-背景資料.txt or 客戶-關聯人背景資料.txt).", Error(e)),
+        CaseInputException.Duplicate => Of(InputIncomplete, e.Message,
+            $"Send exactly one file that reads as {e.File}; remove the others.", Error(e)),
+        TxtCaseReader.ProfileIdMismatch => Of(InputUnreadable, e.Message,
+            $"Send {e.File} under the name of the Profile_ID its body declares, or the file of the Profile its name gives.", Error(e)),
+        TxtCaseReader.NotInCaseTable => Of(InputUnreadable, e.Message,
+            $"Remove {e.File}: with searchList only the Profiles of the candidate table take files from the request; a Profile the search finds is read from the list database.", Error(e)),
+        _ => Of(InputUnreadable, e.Message, $"Send {e.File} as exported, in the .txt layout or as the HTML page.", Error(e)),
+    };
+
+    private static object Error(CaseInputException e) => new { file = e.File, table = e.Table, problem = e.Problem };
+}

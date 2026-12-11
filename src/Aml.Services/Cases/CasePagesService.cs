@@ -1,5 +1,6 @@
 using System.Text.Json;
-using Aml.Contracts;
+using Aml.Contracts.Cases;
+using Aml.Contracts.Json;
 using Aml.Core.Cases;
 using Aml.Core.Cases.State;
 using Aml.Core.PublicTextReading.Pages;

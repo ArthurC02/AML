@@ -1,5 +1,5 @@
 using System.Text.Json;
-using Aml.Contracts;
+using Aml.Contracts.Json;
 
 namespace Aml.Services.Jobs;
 

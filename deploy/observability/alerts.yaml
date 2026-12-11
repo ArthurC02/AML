@@ -2,7 +2,7 @@
 # Every threshold and window is a placeholder, to be measured.
 #
 # How the names arrive. The hosts export OTLP over gRPC (port 4317) when OTEL_EXPORTER_OTLP_ENDPOINT is set, traces, metrics
-# and logs to that one endpoint (Aml.Hosting/HostSetup.cs, UseOtlpExporter), with the .NET SDK's default cumulative
+# and logs to that one endpoint (Aml.Hosting/Host/HostSetup.cs, UseOtlpExporter), with the .NET SDK's default cumulative
 # temporality. That endpoint is an OpenTelemetry Collector, not Prometheus: Prometheus's own OTLP receiver takes metrics only,
 # over OTLP/HTTP. The collector passes the metrics on to Prometheus, which names them by the OpenTelemetry-Prometheus
 # convention (UnderscoreEscapingWithSuffixes): dots become underscores, the unit is appended as a word, a counter gets _total.
@@ -28,7 +28,7 @@ groups:
   - name: aml-bank
     rules:
       # 1. The platform cannot answer: requests the bank host answered 503 PLATFORM_UNAVAILABLE
-      # (src/Aml.Api/Endpoints/PlatformUnavailableProblemHandler.cs), or batch attempts that failed with it
+      # (src/Aml.Api/Host/PlatformUnavailableProblemHandler.cs), or batch attempts that failed with it
       # (src/Aml.Services/Jobs/BatchService.cs, FailAsync). Each failure is in one of the two, never both. A batch attempt is
       # counted here only when Platform__TimeoutSeconds is below Batch:Timeout (deploy/onprem/bank.yaml); a hung platform
       # is otherwise recorded as TIMEOUT. Fires on at least two failures within 15 minutes (2: to be measured), not on one;
@@ -63,7 +63,7 @@ groups:
           summary: Jobs reached DEAD_LETTER with {{ $labels.error_code }} on {{ $labels.job }}.
 
       # 3. Missing model answers: per host and stage reader, the share of calls without an answer (outcome other than
-      # ANSWERED; src/Aml.Hosting/LoggingStageReader.cs, which sees every call of a voting stage reader on both hosts,
+      # ANSWERED; src/Aml.Hosting/PublicTextReading/LoggingStageReader.cs, which sees every call of a voting stage reader on both hosts,
       # synchronous analyses, batch attempts and page readings alike). The second look after the vote is not counted.
       # Fires when over 5% of at least 20 calls in the last hour (20: to be measured) gave no answer, held for 30 minutes,
       # so a few failures in a quiet hour do not; it can still fire after the failures stopped, while the hour holds them.

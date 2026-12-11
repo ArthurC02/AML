@@ -4,7 +4,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using Aml.Contracts;
+using Aml.Contracts.Json;
 using Aml.Core.SharedKernel;
 
 namespace Aml.Infra.Platform;

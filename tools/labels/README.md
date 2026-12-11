@@ -63,3 +63,7 @@ and `product_labels.py label <blind> <pass-b> claude-sonnet-5-5-medium` independ
 reports only counts, and keeps exactly agreed spans and links. Train and score only rows
 with complete agreement unless the remaining labels are adjudicated. Keep the files under
 AML_DATA. Leave the held-out split out of training and development.
+
+When a source has fewer candidate documents than the sample size, `prepare --fill`
+uses non-candidates in document hash order for the remaining places. They form their
+own group for the same train, dev and held-out split. The default samples only candidates.

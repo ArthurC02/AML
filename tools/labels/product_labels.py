@@ -62,12 +62,14 @@ def prepare(args):
             kinds = {k for k, _, _ in candidates(row["text"])}
             body = row["text"].partition("\n")[2] if "agency" in row else row["text"]
             key = digest(re.sub(r"\s+", "", body))
-            if kinds and row["doc"] not in pool and not text_keys(row["text"]) & seen_text:
+            if (kinds or args.fill) and row["doc"] not in pool and not text_keys(row["text"]) & seen_text:
                 pool[row["doc"]] = row["text"], kinds, key
                 seen_text.update(text_keys(row["text"]))
     frequency = Counter(k for _, kinds, _ in pool.values() for k in kinds)
     pools = {}
     for doc in sorted(pool, key=digest):
+        if not pool[doc][1]:
+            continue
         primary = min(pool[doc][1], key=lambda k: (frequency[k], k))
         pools.setdefault(primary, []).append(doc)
     selected, quotas = [], Counter()
@@ -83,6 +85,10 @@ def prepare(args):
             quotas.update(limited)
         if len(selected) == args.limit:
             break
+    if args.fill and len(selected) < args.limit:
+        extras = sorted((doc for doc in pool if not pool[doc][1]), key=digest)
+        selected.extend(extras[:args.limit - len(selected)])
+        print("without candidates", sum(not pool[doc][1] for doc in selected))
     while over := {kind for kind in DOMINANT if 3 * quotas[kind] > len(selected)}:
         doc = next(doc for doc in reversed(selected) if pool[doc][1] & over)
         selected.remove(doc)
@@ -93,7 +99,7 @@ def prepare(args):
     groups = {}
     for doc in selected:
         kinds = pool[doc][1]
-        primary = min(kinds, key=lambda k: (frequency[k], k))
+        primary = min(kinds, key=lambda k: (frequency[k], k), default="NO_CANDIDATE")
         groups.setdefault(primary, []).append(doc)
     split = {}
     for group in groups.values():
@@ -258,6 +264,7 @@ if __name__ == "__main__":
     p.add_argument("--rows", type=Path, nargs="+", required=True)
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--limit", type=int, default=120)
+    p.add_argument("--fill", action="store_true", help="fill remaining slots from non-candidates by document hash")
     p.add_argument("--exclude", type=Path, nargs="*", default=[])
     p = sub.add_parser("label")
     p.add_argument("blind", type=Path)

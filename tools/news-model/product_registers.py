@@ -202,14 +202,14 @@ class Register:
         return "absent"
 
 
-def eligible(labels):
+def eligible_records(labels, selected=("train", "dev")):
     # product_labels.py writes mixed batches. Decode only eligible records.
     # A merged value contains arrays of offsets and tags, no nested objects.
     splits = json.loads((labels / "split.json").read_bytes())
     merged = (labels / "merged.json").read_bytes()
     remaining = {}
     for doc, split in splits.items():
-        if split not in ("train", "dev"):
+        if split not in ("train", "dev") or split not in selected:
             continue
         key = json.dumps(doc, ensure_ascii=False).encode()
         start = merged.index(key + b": {") + len(key) + 2
@@ -233,10 +233,15 @@ def eligible(labels):
             if not match:
                 raise ValueError("unexpected document format")
             label = remaining.pop(key)
-            gold = {(a, b, kind) for a, b, tag, kind in label["spans"] if tag == "PRODUCT"}
-            yield label["split"], json.loads(match.group()), gold
+            yield json.loads(key), json.loads(match.group()), label
     if remaining:
         raise ValueError("incomplete input")
+
+
+def eligible(labels):
+    for _, text, label in eligible_records(labels):
+        gold = {(a, b, kind) for a, b, tag, kind in label["spans"] if tag == "PRODUCT"}
+        yield label["split"], text, gold
 
 
 def measure(directory, labels):

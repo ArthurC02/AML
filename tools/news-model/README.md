@@ -216,3 +216,49 @@ then once per contributing register and role in the length breakdown. Length exc
 An uncovered kind has no loaded source. For covered kinds, a below-minimum mention or
 proper substring of a same-kind name is a short-form proxy. An exact entry lost to a
 boundary or overlap counts as other. Remaining misses count as absent from that kind.
+
+### Product reading with Gemma
+
+Use external directories for all inputs and results. The [Colab runner](../colab/README.md)
+needs its signed-in container and AML_COLAB_HOME. Package an eligible round once under
+a fresh job name. The job contains the fixed [label brief](../labels/product_labels.py),
+an empty-answer example, text, split and hashed keys. Labels stay on the host.
+
+```text
+python -I -B -X utf8 tools/news-model/product_score.py --selfcheck
+python -I -B -X utf8 tools/news-model/product_ollama.py <round> <job>
+python -I tools/colab/colabjob.py package <job> <name> --alive infer.py
+python -I tools/colab/colabjob.py check <name>
+bash tools/colab/run_job.sh <name> L4 <download> --require-file=out/config.json
+python -I -B -X utf8 tools/news-model/product_score.py <round> <download>/out
+```
+
+The same prompt runs train first, then dev, only on complete agreements. Each text gets
+one request to the VM's Ollama, up to three attempts for transport errors or empty
+answers. A saved missing answer stays in the denominator. A missing result file means
+an incomplete download. Reproduce scores from the download without repeating inference.
+For round 03 append `--long-context` to the product_ollama.py command. This raises the
+context from 24,576 to 65,536 tokens. The prompt and 4,096-token output cap stay fixed.
+
+Exact matches consume both items first. Then pair remaining items one to one by identical
+offsets with differing kinds, then by intersecting offsets. Both directed endpoints must
+qualify for a link. Exact links also require the link kind and endpoint labels and kinds.
+Each tier maximizes pair count. Matched items count under the agreed kind. Unpaired
+predictions count as false under the predicted kind. Identifier spans and their links
+are separate. A malformed answer counts once per document, with separate counts for
+non-JSON, bad spans (including unaligned quotes) and bad links. Only valid items score.
+One document is sent per call. Either a single JSON object or a one-element array with
+that object is valid. Both require the exact document key and both lists. The scorer
+reports single-object responses separately.
+An empty document has no agreed product. Its rate counts false mentions per 100 documents.
+Omitted counters are zero. Timing includes model load and retries. The per-kind document,
+error and timing columns use documents with that agreed kind. A document may enter
+several such groups.
+
+For the first Statementdog collection on Windows, run
+`python -I -B -X utf8 tools/news-model/statementdog.py <new folder> --limit <remaining pages>`.
+The collector reads the declared sitemap, requests public blog archives by descending
+archive number, waits 2.1 seconds between requests and follows no redirects. It stops at
+two refusals or a challenge. Keep counts.json and documents.jsonl together. Use
+`product_counts.py --rows <folder>/documents.jsonl` then the [blind passes](../labels/README.md#product-labels)
+with `prepare --limit 150 --fill`. Use the same Gemma steps on the merged round.

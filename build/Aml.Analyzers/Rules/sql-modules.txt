@@ -1,0 +1,10 @@
+# AML0021. A file uses only the SQL statements of the module it owns ("<file> <module of Sql.sqlite.xml>"): each store reads
+# its own Context's statements, and the job queue's store knows no Context (pipeline-api-and-batch.md#sql-catalog). A file
+# not listed here uses no statement, and a listed file uses at least one.
+src/Aml.Infra/Persistence/SqliteDatabase.cs System
+src/Aml.Hosting/Host/DatabaseConfiguration.cs System
+src/Aml.Infra/Jobs/JobStore.cs Job
+src/Aml.Infra/Cases/Persistence/CaseStore.cs Case
+src/Aml.Infra/PartiesAndLists/Persistence/ListStore.cs List
+src/Aml.Infra/PublicTextReading/Persistence/PageStore.cs Page
+src/Aml.Infra/Search/SearchStore.cs Search

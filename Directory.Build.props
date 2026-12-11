@@ -21,10 +21,11 @@
     <PublishDocumentationFiles>false</PublishDocumentationFiles>
     <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
   </PropertyGroup>
-  <!-- The repository's own analyzers (AML0001 comment share, AML0002-AML0020 structure rules), in every project but themselves
+  <!-- The repository's own analyzers (AML0001 comment share, AML0002-AML0021 structure rules), in every project but themselves
        and the tools. Each rule reads its data from build/Aml.Analyzers/Rules, and a project only the files its rules read:
        Aml.Core every project and build file (AML0003-AML0005, AML0008, AML0016-AML0018 and AML0020 answer there for all
-       projects), the test project the module map, the product files and the analyzers' own sources. -->
+       projects), each project under src/ the SQL catalog (AML0021), the test project the module map, the product files and
+       the analyzers' own sources. -->
   <PropertyGroup>
     <AmlRepositoryRoot>$(MSBuildThisFileDirectory)</AmlRepositoryRoot>
   </PropertyGroup>
@@ -32,6 +33,9 @@
     <ProjectReference Include="$(MSBuildThisFileDirectory)build/Aml.Analyzers/Aml.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <CompilerVisibleProperty Include="AmlRepositoryRoot;AmlProductFiles;AmlAnalyzers" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)build/Aml.Analyzers/Rules/*.txt;$(MSBuildProjectFullPath)" />
+  </ItemGroup>
+  <ItemGroup Condition="$(MSBuildProjectDirectory.StartsWith('$(MSBuildThisFileDirectory)src'))">
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)src/Aml.Infra/Persistence/Sql/Sql.sqlite.xml" />
   </ItemGroup>
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'Aml.Core'">
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)Directory.*;$(MSBuildThisFileDirectory)src/**/*.csproj;$(MSBuildThisFileDirectory)tests/**/*.csproj;$(MSBuildThisFileDirectory)tests/**/Directory.Build.*"

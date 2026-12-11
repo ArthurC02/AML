@@ -27,6 +27,7 @@ public class RuleDataTests
     [InlineData(typeof(TestPyramidAnalyzer), "AML0017", "test-pyramid.txt")]
     [InlineData(typeof(ModuleMapAnalyzer), "AML0018", "test-layout.txt")]
     [InlineData(typeof(BuildSwitchesAnalyzer), "AML0020", "build-switches.txt")]
+    [InlineData(typeof(SqlModulesAnalyzer), "AML0021", "sql-modules.txt")]
     public async Task A_missing_rule_file_fails_the_project_the_rule_answers_in(Type analyzer, string id, string file) =>
         Assert.Equal([$"{id} :1: {Repository.RulesFolder}{file} is missing or has no row: the rule's data is required"],
             await AnalyzerRun.Diagnostics((DiagnosticAnalyzer)Activator.CreateInstance(analyzer)!, Core, [("src/Aml.Core/Shared/A.cs", Shared)], []));

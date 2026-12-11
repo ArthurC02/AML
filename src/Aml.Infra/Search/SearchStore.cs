@@ -42,6 +42,17 @@ public sealed class SearchStore(SqliteDatabase db) : ISearchStore, IJobOwner
     public Task SaveAsync(SearchRun run, CancellationToken ct) =>
         db.WriteAsync((c, tx) => c.ExecuteAsync(new CommandDefinition(db.Sql["Search.SaveRun"], Args(run), tx, cancellationToken: ct)), ct);
 
+    public Task SaveIntentAsync(string searchId, SearchWriteIntent intent, CancellationToken ct) =>
+        db.WriteAsync((c, tx) => c.ExecuteAsync(new CommandDefinition(db.Sql["Search.SaveWriteIntent"],
+            new { searchId, writeIntent = JsonSerializer.Serialize(intent, AmlJson.Options) }, tx, cancellationToken: ct)), ct);
+
+    public async Task<SearchWriteIntent?> GetIntentAsync(string searchId, CancellationToken ct)
+    {
+        await using var c = await db.OpenAsync(ct).ConfigureAwait(false);
+        var json = await c.QuerySingleOrDefaultAsync<string?>(new CommandDefinition(db.Sql["Search.GetWriteIntent"], new { searchId }, cancellationToken: ct)).ConfigureAwait(false);
+        return json is null ? null : JsonSerializer.Deserialize<SearchWriteIntent>(json, AmlJson.Options);
+    }
+
     Task IJobOwner.FailDeadLetteredAsync(SqliteConnection c, SqliteTransaction tx, CancellationToken ct) =>
         c.ExecuteAsync(new CommandDefinition(db.Sql["Search.FailDeadLettered"], null, tx, cancellationToken: ct));
 

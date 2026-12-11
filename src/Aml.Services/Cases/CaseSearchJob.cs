@@ -29,18 +29,33 @@ public sealed class CaseSearchJob(SearchService searches, ICaseStore cases, Case
         var (basis, files) = await CasePageReanalysis.ReadCaseAsync(cases, run.CaseId, ct).ConfigureAwait(false);
         run = await searches.SearchOnceAsync(run, () => readCase(files).Subject, beforeWrite, ct).ConfigureAwait(false);
         var settled = await searches.SettleAsync(run, ct).ConfigureAwait(false);
-        var revision = Written(files, run.SearchId) is { Count: > 0 } written
-            ? await CasePageReanalysis.RevisionWrittenAsync(cases, run.CaseId, basis.CurrentRevision,
-                earlier => earlier.Lineage?.InputFiles.Any(f => written.Contains((f.Name, f.Sha256))) == true, ct).ConfigureAwait(false)
-            : await CasePageReanalysis.ReanalyzeAsync(analyses, readCase, basis, files, Found(files, settled.Pinned, run.SearchId), beforeWrite, lastAttempt, ct).ConfigureAwait(false);
+        var revision = await WrittenAsync(run.CaseId, run.SearchId, basis.CurrentRevision, ct).ConfigureAwait(false)
+            ?? await WriteAsync(run.SearchId, basis, files, Found(files, settled.Pinned, run.SearchId), beforeWrite, lastAttempt, ct).ConfigureAwait(false);
         await searches.CompleteAsync(settled, revision, beforeWrite, ct).ConfigureAwait(false);
         return (run.CaseId, revision);
     }
 
-    // The found files naming this run, by name and hash as a revision's lineage holds them: only this run's revision wrote
-    // them, and no client file can (Uploads.Accepted refuses .json).
-    private static HashSet<(string Name, string Sha256)> Written(IReadOnlyDictionary<string, string> files, string searchId) =>
-        [.. files.Where(f => PageSnapshots.IsFound(f.Key) && PageSnapshots.SearchId(f.Value) == searchId).Select(f => (f.Key, PageSnapshots.TextHash(f.Value)))];
+    // The intent in its own write before the Case's: a retry then knows what this attempt set out to write.
+    private async Task<int?> WriteAsync(string searchId, Core.Cases.State.CaseRecord basis, IReadOnlyDictionary<string, string> files,
+        Dictionary<string, string> updated, Func<Task> beforeWrite, bool lastAttempt, CancellationToken ct)
+    {
+        List<WrittenFile> written = [.. updated.Where(f => !files.TryGetValue(f.Key, out var held) || held != f.Value)
+            .Select(f => new WrittenFile(f.Key, PageSnapshots.TextHash(f.Value)))];
+        if (written.Count > 0) await searches.SaveIntentAsync(searchId, new SearchWriteIntent(basis.CurrentRevision, written), beforeWrite, ct).ConfigureAwait(false);
+        return await CasePageReanalysis.ReanalyzeAsync(analyses, readCase, basis, files, updated, beforeWrite, lastAttempt, ct).ConfigureAwait(false);
+    }
+
+    // The earliest revision after the intent's basis holding one of its files, each naming the run (no client file can:
+    // Uploads.Accepted refuses .json); none, the intended write never happened.
+    // ponytail: one whole-analysis read a revision after the basis, as ICaseStore has nothing lighter.
+    private async Task<int?> WrittenAsync(string caseId, string searchId, int current, CancellationToken ct)
+    {
+        if (await searches.IntentAsync(searchId, ct).ConfigureAwait(false) is not { } intent) return null;
+        for (var revision = intent.BasisRevision + 1; revision <= current; revision++)
+            if ((await cases.GetAnalysisAsync(caseId, revision, ct).ConfigureAwait(false))?.Lineage?.InputFiles.Any(f => intent.Files.Contains(new WrittenFile(f.Name, f.Sha256))) == true)
+                return revision;
+        return null;
+    }
 
     // A page the Case already names as a received page stays that (SOURCE_PAGE); a found page held as it is keeps its file and
     // the run that wrote it, so pages already in the input as they are write no revision.

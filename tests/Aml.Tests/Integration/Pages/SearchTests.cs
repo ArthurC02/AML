@@ -737,19 +737,176 @@ public sealed class SearchTests : ServiceTestBase
         var pages = Pages();
         await ReadAsync(pages, $"https://{Host}/s/1", ct);
         var searches = Search(pages, new FakeSearch(_ => Results($"https://{Host}/s/1")), Host);
-        var run = (await searches.SubmitAsync(caseId, ct))!;
-        Assert.Equal(2, (await RunAsync(searches, run, ct)).Revision);
+        Assert.Equal(2, (await RunAsync(searches, (await searches.SubmitAsync(caseId, ct))!, ct)).Revision);
         var name = PageSnapshots.FoundFileName(PageUrl.PageId($"https://{Host}/s/1"));
         var stored = new Dictionary<string, string>((await _cases.LatestInputAsync(caseId, ct))!);
         stored[name] = PageSnapshots.Write(PageSnapshots.Read(stored[name]));
         Assert.Equal(3, (await _caseService.ReanalyzeAsync(caseId, TxtCaseReader.ReadFiles(stored), ct, stored))!.CurrentRevision);
+        var run = (await searches.SubmitAsync(caseId, ct))!;
+        Assert.Null((await RunAsync(searches, run, ct)).Revision);
 
-        await _searches.SaveAsync((await _searches.GetAsync(run.SearchId, ct))! with { Status = SearchRunStatus.Waiting, Revision = null, CompletedAt = null }, ct);
+        await StoppedBeforeCompletionAsync(run, ct);
         Assert.Null((await RunAsync(searches, run, ct)).Revision);
 
         Assert.Equal((SearchRunStatus.Completed, (int?)null, 3), ((await _searches.GetAsync(run.SearchId, ct))!.Status, (await _searches.GetAsync(run.SearchId, ct))!.Revision,
             (await _cases.GetAsync(caseId, ct))!.CurrentRevision));
         Assert.Null(PageSnapshots.SearchId((await _cases.LatestInputAsync(caseId, ct))![name]));
+    }
+
+    // The attempt that wrote a run's revision stopped before recording COMPLETED.
+    private async Task StoppedBeforeCompletionAsync(SearchRun run, CancellationToken ct) =>
+        await _searches.SaveAsync((await _searches.GetAsync(run.SearchId, ct))! with { Status = SearchRunStatus.Waiting, Revision = null, CompletedAt = null }, ct);
+
+    // A re-analysis on request whose files leave out the found pages: the input replaced, the search's files gone from it.
+    private async Task<int> ReanalyseWithoutFoundFilesAsync(CaseService analyses, string caseId, CancellationToken ct)
+    {
+        var files = (await _cases.LatestInputAsync(caseId, ct))!.Where(f => !PageSnapshots.IsFound(f.Key)).ToDictionary();
+        return (await analyses.ReanalyzeAsync(caseId, TxtCaseReader.ReadFiles(files), ct, files))!.CurrentRevision;
+    }
+
+    // Two inputs on request between a run's attempts, neither holding its found file: the retry finds the revision it wrote
+    // (2) and writes nothing, so the Case keeps its 4 revisions.
+    [Fact]
+    public async Task A_retry_past_two_replaced_inputs_records_the_revision_it_wrote()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var caseId = await CaseAsync(ct);
+        var pages = Pages();
+        await ReadAsync(pages, $"https://{Host}/s/1", ct);
+        var searches = Search(pages, new FakeSearch(_ => Results($"https://{Host}/s/1")), Host);
+        var run = (await searches.SubmitAsync(caseId, ct))!;
+        Assert.Equal(2, (await RunAsync(searches, run, ct)).Revision);
+        await StoppedBeforeCompletionAsync(run, ct);
+        Assert.Equal(3, await ReanalyseWithoutFoundFilesAsync(_caseService, caseId, ct));
+        Assert.Equal(4, await ReanalyseWithoutFoundFilesAsync(_caseService, caseId, ct));
+
+        Assert.Equal(2, (await RunAsync(searches, run, ct)).Revision);
+
+        Assert.Equal((SearchRunStatus.Completed, (int?)2, 4), ((await _searches.GetAsync(run.SearchId, ct))!.Status, (await _searches.GetAsync(run.SearchId, ct))!.Revision,
+            (await _cases.GetAsync(caseId, ct))!.CurrentRevision));
+    }
+
+    // The first write after the run's intent is saved fails: the Case write the intent announced.
+    private Func<Task> FailsAfterIntent(SearchRun run, CancellationToken ct)
+    {
+        var failed = false;
+        return async () =>
+        {
+            if (failed || await _searches.GetIntentAsync(run.SearchId, ct) is null) return;
+            failed = true;
+            throw new IOException("disk");
+        };
+    }
+
+    // The page's record changed, as a page read again has.
+    private async Task ChangePageAsync(string url, CancellationToken ct)
+    {
+        await using var c = await _db.OpenAsync(ct);
+        Assert.Equal(1, await c.ExecuteAsync("UPDATE web_page SET title = '另一標題' WHERE page_id = @pageId", new { pageId = PageUrl.PageId(url) }));
+    }
+
+    // A's intent announced a write that failed; B then wrote revision 2 holding a file of the same name, naming B. A's retry
+    // does not take it for its own: it finds the page held as it is by B's file and writes nothing, recording no revision.
+    [Fact]
+    public async Task Another_run_s_file_of_the_same_name_is_not_taken_for_the_retry_s_own()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var caseId = await CaseAsync(ct);
+        var pages = Pages();
+        await ReadAsync(pages, $"https://{Host}/s/1", ct);
+        var searches = Search(pages, new FakeSearch(_ => Results($"https://{Host}/s/1")), Host);
+        var a = (await searches.SubmitAsync(caseId, ct))!;
+        await Assert.ThrowsAsync<IOException>(() => RunAsync(searches, a, ct, FailsAfterIntent(a, ct)));
+        var b = (await searches.SubmitAsync(caseId, ct))!;
+        Assert.Equal(2, (await RunAsync(searches, b, ct)).Revision);
+
+        Assert.Null((await RunAsync(searches, a, ct)).Revision);
+
+        Assert.Equal(((int?)null, (int?)2, 2), ((await _searches.GetAsync(a.SearchId, ct))!.Revision, (await _searches.GetAsync(b.SearchId, ct))!.Revision,
+            (await _cases.GetAsync(caseId, ct))!.CurrentRevision));
+    }
+
+    // The input replaced between the attempts and the page read again since (its record changed): the retry still finds the
+    // revision its intent announced, records 2 and writes nothing.
+    [Fact]
+    public async Task A_retry_past_a_replaced_input_with_its_page_changed_records_the_revision_it_wrote()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var caseId = await CaseAsync(ct);
+        var pages = Pages();
+        var url = $"https://{Host}/s/1";
+        await ReadAsync(pages, url, ct);
+        var searches = Search(pages, new FakeSearch(_ => Results(url)), Host);
+        var run = (await searches.SubmitAsync(caseId, ct))!;
+        Assert.Equal(2, (await RunAsync(searches, run, ct)).Revision);
+        await StoppedBeforeCompletionAsync(run, ct);
+        Assert.Equal(3, await ReanalyseWithoutFoundFilesAsync(_caseService, caseId, ct));
+        await ChangePageAsync(url, ct);
+
+        Assert.Equal(2, (await RunAsync(searches, run, ct)).Revision);
+
+        Assert.Equal(3, (await _cases.GetAsync(caseId, ct))!.CurrentRevision);
+    }
+
+    // The intent saved, the Case write it announced failed: no revision holds its files, so the retry writes, once.
+    [Fact]
+    public async Task A_retry_after_its_announced_write_failed_writes_one_revision()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var caseId = await CaseAsync(ct);
+        var pages = Pages();
+        await ReadAsync(pages, $"https://{Host}/s/1", ct);
+        var searches = Search(pages, new FakeSearch(_ => Results($"https://{Host}/s/1")), Host);
+        var run = (await searches.SubmitAsync(caseId, ct))!;
+        await Assert.ThrowsAsync<IOException>(() => RunAsync(searches, run, ct, FailsAfterIntent(run, ct)));
+        Assert.Equal(1, (await _cases.GetAsync(caseId, ct))!.CurrentRevision);
+
+        Assert.Equal(2, (await RunAsync(searches, run, ct)).Revision);
+
+        Assert.Equal(((int?)2, 2, 1), ((await _searches.GetAsync(run.SearchId, ct))!.Revision, (await _cases.GetAsync(caseId, ct))!.CurrentRevision,
+            (await _searches.GetIntentAsync(run.SearchId, ct))!.BasisRevision));
+    }
+
+    // Dead-lettered after its write (its completion failed on its only attempt), then the input replaced and the page read
+    // again: the operator's rerun keeps the intent and completes with revision 2, writing nothing.
+    [Fact]
+    public async Task A_rerun_from_dead_letter_after_its_write_records_that_revision()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var caseId = await CaseAsync(ct);
+        var pages = Pages();
+        var url = $"https://{Host}/s/1";
+        await ReadAsync(pages, url, ct);
+        var searches = Job(new SearchService(new CompletionFailsOnce(_searches), pages, new SearchOptions { PageWait = TimeSpan.Zero, AllowedHosts = [Host] }, _clock,
+            new FakeSearch(_ => Results(url))));
+        var run = (await searches.SubmitAsync(caseId, ct))!;
+        var worker = Worker(pages, searches, maxAttempts: 1);
+        await worker.RunOnceAsync(ct);
+        Assert.Equal((SearchRunStatus.Failed, 2), ((await _searches.GetAsync(run.SearchId, ct))!.Status, (await _cases.GetAsync(caseId, ct))!.CurrentRevision));
+        Assert.Equal(3, await ReanalyseWithoutFoundFilesAsync(_caseService, caseId, ct));
+        await ChangePageAsync(url, ct);
+
+        Assert.Equal(1, await worker.RerunAsync(run.BatchId, ct));
+        var done = await RunUntilSettledAsync(worker, run.SearchId, ct);
+
+        Assert.Equal((SearchRunStatus.Completed, (int?)2, 3), (done.Status, done.Revision, (await _cases.GetAsync(caseId, ct))!.CurrentRevision));
+    }
+
+    // The intent is stored apart from the run's state: a run never meant to write reads none, and a save of the run keeps it.
+    [Fact]
+    public async Task A_write_intent_round_trips_and_a_run_without_one_reads_null()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var caseId = await CaseAsync(ct);
+        var run = (await Search(Pages(), new FakeSearch(_ => []), Host).SubmitAsync(caseId, ct))!;
+        Assert.Null(await _searches.GetIntentAsync(run.SearchId, ct));
+
+        await _searches.SaveIntentAsync(run.SearchId, new SearchWriteIntent(3, [new("搜尋網頁_a.json", "AB"), new("搜尋網頁_b.json", "CD")]), ct);
+        await _searches.SaveAsync(run with { Status = SearchRunStatus.Waiting }, ct);
+
+        var read = (await _searches.GetIntentAsync(run.SearchId, ct))!;
+        Assert.Equal(3, read.BasisRevision);
+        Assert.Equal([new("搜尋網頁_a.json", "AB"), new("搜尋網頁_b.json", "CD")], read.Files);
     }
 
     /// <summary>The search store, whose first save of a run COMPLETED fails as a full disk does.</summary>
@@ -761,6 +918,8 @@ public sealed class SearchTests : ServiceTestBase
         public Task<SearchRun?> GetAsync(string searchId, CancellationToken ct) => inner.GetAsync(searchId, ct);
         public Task SaveAsync(SearchRun run, CancellationToken ct) =>
             run.Status == SearchRunStatus.Completed && Interlocked.Decrement(ref _failures) >= 0 ? throw new IOException("disk") : inner.SaveAsync(run, ct);
+        public Task SaveIntentAsync(string searchId, SearchWriteIntent intent, CancellationToken ct) => inner.SaveIntentAsync(searchId, intent, ct);
+        public Task<SearchWriteIntent?> GetIntentAsync(string searchId, CancellationToken ct) => inner.GetIntentAsync(searchId, ct);
     }
 
     // Reads the page the day's job is queued under, as that job would.

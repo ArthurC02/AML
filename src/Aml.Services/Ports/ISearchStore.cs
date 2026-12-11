@@ -2,6 +2,11 @@ using Aml.Core.Search;
 
 namespace Aml.Services.Ports;
 
+public sealed record WrittenFile(string Name, string Sha256);
+
+/// <summary>Saved before a run's job writes: the revision it read and the files naming the run, as a lineage holds them.</summary>
+public sealed record SearchWriteIntent(int BasisRevision, IReadOnlyList<WrittenFile> Files);
+
 /// <summary>Stored with the Case, inside the bank (external-sources.md#grounding-search-source-3).</summary>
 public interface ISearchStore
 {
@@ -12,4 +17,8 @@ public interface ISearchStore
     Task<SearchRun?> GetAsync(string searchId, CancellationToken ct);
 
     Task SaveAsync(SearchRun run, CancellationToken ct);
+
+    Task SaveIntentAsync(string searchId, SearchWriteIntent intent, CancellationToken ct);
+
+    Task<SearchWriteIntent?> GetIntentAsync(string searchId, CancellationToken ct);
 }

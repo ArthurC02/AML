@@ -137,6 +137,8 @@ public sealed class SearchesApiTests(ApiHost api) : IClassFixture<ApiHost>
         public Task<SearchRun?> GetAsync(string searchId, CancellationToken ct) => inner.GetAsync(searchId, ct);
         public Task SaveAsync(SearchRun run, CancellationToken ct) =>
             run.Status == SearchRunStatus.Completed && Interlocked.Exchange(ref _hook, null) is { } once ? FailAfterAsync(once) : inner.SaveAsync(run, ct);
+        public Task SaveIntentAsync(string searchId, SearchWriteIntent intent, CancellationToken ct) => inner.SaveIntentAsync(searchId, intent, ct);
+        public Task<SearchWriteIntent?> GetIntentAsync(string searchId, CancellationToken ct) => inner.GetIntentAsync(searchId, ct);
 
         private static async Task FailAfterAsync(Func<Task> once)
         {
@@ -145,11 +147,11 @@ public sealed class SearchesApiTests(ApiHost api) : IClassFixture<ApiHost>
         }
     }
 
-    // The stated limit of "one revision a SEARCH_WEB job" (pipeline-api-and-batch.md#controls, checkpoint): the run writes
-    // revision 2 and fails before its save; a re-analysis on request replaces the input without the found file (revision 3);
-    // the retry finds no file naming its run, pins its page again and writes revision 4, which the run records.
+    // One revision a SEARCH_WEB job (pipeline-api-and-batch.md#controls, checkpoint): the run writes revision 2 and fails
+    // before its save; a re-analysis on request replaces the input without the found file (revision 3); the retry finds its
+    // file in revision 2 and writes nothing, so the run records 2 and the Case stays at 3.
     [Fact]
-    public async Task A_reanalysis_on_request_between_a_search_s_attempts_leaves_its_retry_one_more_revision()
+    public async Task A_reanalysis_on_request_between_a_search_s_attempts_leaves_its_retry_no_revision_to_write()
     {
         var ct = TestContext.Current.CancellationToken;
         var article = $"<html><body><article><p>〔本報記者／臺北報導〕被告{Name}涉嫌詐欺，遭臺北地檢署提起公訴。</p></article></body></html>";
@@ -187,8 +189,8 @@ public sealed class SearchesApiTests(ApiHost api) : IClassFixture<ApiHost>
             r => (string?)r["status"] is "COMPLETED" or "FAILED", "the search to complete", ct);
 
         revisions.Add((int)JsonNode.Parse(await client.GetStringAsync($"/api/cases/{caseId}?view=summary", ct))!["currentRevision"]!);
-        Assert.Equal(("COMPLETED", 4), ((string)run["status"]!, (int)run["revision"]!));
-        Assert.Equal([2, 3, 4], revisions);
+        Assert.Equal(("COMPLETED", 2), ((string)run["status"]!, (int)run["revision"]!));
+        Assert.Equal([2, 3, 3], revisions);
         client.Dispose();
     }
 }

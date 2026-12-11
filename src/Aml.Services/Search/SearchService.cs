@@ -135,6 +135,14 @@ public sealed class SearchService(ISearchStore store, IReceivedPages pages, Sear
         return new SettledSearch(run, kept, settled, pinned);
     }
 
+    public async Task SaveIntentAsync(string searchId, SearchWriteIntent intent, Func<Task> beforeWrite, CancellationToken ct)
+    {
+        await beforeWrite().ConfigureAwait(false);
+        await store.SaveIntentAsync(searchId, intent, ct).ConfigureAwait(false);
+    }
+
+    public Task<SearchWriteIntent?> IntentAsync(string searchId, CancellationToken ct) => store.GetIntentAsync(searchId, ct);
+
     public async Task CompleteAsync(SettledSearch settled, int? revision, Func<Task> beforeWrite, CancellationToken ct)
     {
         var run = settled.Run with

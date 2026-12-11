@@ -575,6 +575,24 @@
       ]]></sql>
     </statement>
 
+    <statement id="Search.SaveWriteIntent" kind="Update">
+      <description>A run's write intent, saved by its SEARCH_WEB job before it writes a Case revision: the revision it read and the found files it writes, replacing an earlier intent.</description>
+      <sql><![CDATA[
+        UPDATE search_run
+        SET write_intent = @writeIntent
+        WHERE search_id = @searchId
+      ]]></sql>
+    </statement>
+
+    <statement id="Search.GetWriteIntent" kind="Select">
+      <description>A run's write intent; null when its job never set out to write.</description>
+      <sql><![CDATA[
+        SELECT s.write_intent
+        FROM search_run s
+        WHERE s.search_id = @searchId
+      ]]></sql>
+    </statement>
+
     <statement id="Search.FailDeadLettered" kind="Update">
       <description>Every grounding search run not COMPLETED whose SEARCH_WEB job is in DEAD_LETTER becomes FAILED with the job's error code and dead-letter time; run by the search store, as a job owner, in the job store's write of each statement that can dead-letter a job, so no run is left waiting behind a dead job.</description>
       <sql><![CDATA[

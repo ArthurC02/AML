@@ -73,8 +73,7 @@ public sealed class CasePagesService(IJobStore jobs, ICaseStore cases, CaseServi
         activity?.SetTag("aml.case_id", job.CaseId);
         var (basis, files) = await CasePageReanalysis.ReadCaseAsync(cases, job.CaseId, ct).ConfigureAwait(false);
         if (Settled(RequestedPages.In(files), job.PageIds))
-            return (job.CaseId, await CasePageReanalysis.RevisionWrittenAsync(cases, job.CaseId, basis.CurrentRevision,
-                earlier => Settled(earlier.Result.RequestedPages, job.PageIds), ct).ConfigureAwait(false));
+            return (job.CaseId, await RevisionWrittenAsync(job, basis.CurrentRevision, ct).ConfigureAwait(false));
         var waitOver = clock.GetUtcNow() >= job.RequestedAt + options.MaxWait;
         var found = await pages.SettleAsync(job.PageIds, waitOver ? TimeSpan.Zero : options.PageWait, ct).ConfigureAwait(false);
         if (!waitOver && job.PageIds.Any(id => !found.ContainsKey(id))) throw new PagesPendingException(PagesPending);
@@ -96,6 +95,15 @@ public sealed class CasePagesService(IJobStore jobs, ICaseStore cases, CaseServi
     private static bool Settled(IReadOnlyList<RequestedPage>? requested, IReadOnlyList<string> pageIds) =>
         requested is not null && pageIds.All(id => requested.Any(p => p.PageId == id && p.Use is not null));
 
+    // The revision an earlier attempt wrote, its pages settled in the latest input: the earliest of the latest revisions that all settle them.
+    // ponytail: one whole-analysis read a revision walked back, as ICaseStore has nothing lighter; few, as a retry is prompt.
+    private async Task<int> RevisionWrittenAsync(CasePagesJob job, int current, CancellationToken ct)
+    {
+        var revision = current;
+        while (revision > 1 && await cases.GetAnalysisAsync(job.CaseId, revision - 1, ct).ConfigureAwait(false) is { } earlier
+            && Settled(earlier.Result.RequestedPages, job.PageIds)) revision--;
+        return revision;
+    }
 
     // An id missing from found is still PENDING.
     private static Dictionary<string, string> Files(IEnumerable<string> pageIds, Dictionary<string, PageRecord?> found, bool waitOver,

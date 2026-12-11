@@ -5,6 +5,8 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Aml.Core.Search;
 using Aml.Infra.PublicTextReading.Web;
+using Aml.Infra.Search;
+using Aml.Services.Ports;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -124,5 +126,69 @@ public sealed class SearchesApiTests(ApiHost api) : IClassFixture<ApiHost>
         await Wait.UntilAsync(() => Task.FromResult(log.Written.Any(l => l.StartsWith($"Search {searchId}: Completed", StringComparison.Ordinal))),
             seen => seen, "the completed run to be logged", ct);
         Assert.DoesNotContain(log.Written, l => l.Contains(Name, StringComparison.Ordinal));
+    }
+
+    /// <summary>The search store, which runs <paramref name="hook"/> before the first save of a run COMPLETED, then fails it as a full disk does.</summary>
+    private sealed class FailingCompletion(ISearchStore inner, Func<Task> hook) : ISearchStore
+    {
+        private Func<Task>? _hook = hook;
+
+        public Task QueueAsync(SearchRun run, NewJob job, CancellationToken ct) => inner.QueueAsync(run, job, ct);
+        public Task<SearchRun?> GetAsync(string searchId, CancellationToken ct) => inner.GetAsync(searchId, ct);
+        public Task SaveAsync(SearchRun run, CancellationToken ct) =>
+            run.Status == SearchRunStatus.Completed && Interlocked.Exchange(ref _hook, null) is { } once ? FailAfterAsync(once) : inner.SaveAsync(run, ct);
+
+        private static async Task FailAfterAsync(Func<Task> once)
+        {
+            await once();
+            throw new IOException("disk");
+        }
+    }
+
+    // The stated limit of "one revision a SEARCH_WEB job" (pipeline-api-and-batch.md#controls, checkpoint): the run writes
+    // revision 2 and fails before its save; a re-analysis on request replaces the input without the found file (revision 3);
+    // the retry finds no file naming its run, pins its page again and writes revision 4, which the run records.
+    [Fact]
+    public async Task A_reanalysis_on_request_between_a_search_s_attempts_leaves_its_retry_one_more_revision()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var article = $"<html><body><article><p>〔本報記者／臺北報導〕被告{Name}涉嫌詐欺，遭臺北地檢署提起公訴。</p></article></body></html>";
+        var stub = new WebStub(u => u.AbsolutePath == "/robots.txt" ? (HttpStatusCode.NotFound, "text/plain", []) : (HttpStatusCode.OK, "text/html", Encoding.UTF8.GetBytes(article)));
+        var files = ListSearchFiles.Case(Name);
+        HttpClient? client = null;
+        string? caseId = null;
+        var revisions = new List<int>();
+        async Task ReanalyseOnRequest()
+        {
+            revisions.Add((int)JsonNode.Parse(await client!.GetStringAsync($"/api/cases/{caseId}?view=summary", ct))!["currentRevision"]!);
+            using var form = new MultipartFormDataContent();
+            foreach (var (file, text) in files) form.Add(new StringContent(text), "files", file);
+            using var reanalysed = await client.PostAsync($"/api/cases/{caseId}/analyses", form, ct);
+            revisions.Add((int)JsonNode.Parse(await reanalysed.Content.ReadAsStringAsync(ct))!["currentRevision"]!);
+        }
+        await using var host = api.WithWebHostBuilder(b =>
+        {
+            b.UseSetting("Search:AllowedHosts:0", "news.example.test");
+            b.UseSetting("Batch:RetryDelay", "00:00:00.010");
+            b.ConfigureTestServices(s =>
+            {
+                s.AddSingleton(new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), stub));
+                s.AddSingleton<IWebSearch, FakeSearch>();
+                s.AddSingleton<ISearchStore>(sp => new FailingCompletion(sp.GetRequiredService<SearchStore>(), ReanalyseOnRequest));
+            });
+        });
+        client = host.CreateClient();
+        using var created = await client.PostAsJsonAsync("/api/cases", new { subjectRef = "s-search-limit", triggerEventId = "e-search-limit", files }, ct);
+        caseId = (string)JsonNode.Parse(await created.Content.ReadAsStringAsync(ct))!["caseId"]!;
+
+        using var posted = await client.PostAsync($"/api/cases/{caseId}/searches", null, ct);
+        var searchId = (string)JsonNode.Parse(await posted.Content.ReadAsStringAsync(ct))!["searchId"]!;
+        var run = await Wait.UntilAsync(async () => JsonNode.Parse(await client.GetStringAsync($"/api/cases/{caseId}/searches/{searchId}", ct))!,
+            r => (string?)r["status"] is "COMPLETED" or "FAILED", "the search to complete", ct);
+
+        revisions.Add((int)JsonNode.Parse(await client.GetStringAsync($"/api/cases/{caseId}?view=summary", ct))!["currentRevision"]!);
+        Assert.Equal(("COMPLETED", 4), ((string)run["status"]!, (int)run["revision"]!));
+        Assert.Equal([2, 3, 4], revisions);
+        client.Dispose();
     }
 }

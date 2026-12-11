@@ -4,7 +4,6 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.PublicTextReading.Stages;
-using Aml.Infra.Jobs;
 using Aml.Infra.PublicTextReading.Persistence;
 using Aml.Infra.PublicTextReading.Web;
 using Aml.Services.Jobs;
@@ -179,7 +178,7 @@ public sealed class PlatformDocumentsApiTests
         var oneApplication = new LocalPages(new PageStore(oneApplicationDb.Db),
             (u, c) => WebPages.ReadAsync(new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), Web(Article()), clock), u, c), clock, stageReaders: [reader]);
         await oneApplication.SubmitOneAsync(canonical, transient: false, ct);
-        await new BatchService(new JobStore(oneApplicationDb.Db), new BatchOptions(), clock, oneApplication.Fetcher).RunOnceAsync(ct);
+        await new BatchService(JobStoreExtensions.Jobs(oneApplicationDb.Db), new BatchOptions(), clock, oneApplication.Fetcher).RunOnceAsync(ct);
         var stored = (await oneApplication.GetAsync(pageId, ct))!;
         Assert.Equal(PageStatus.Read, stored.Status);
         Assert.True(JsonNode.DeepEquals(JsonSerializer.SerializeToNode(stored, CaseJson.Options), read["document"]), read.ToJsonString());

@@ -13,6 +13,7 @@ using Aml.Hosting.PublicTextReading;
 using Aml.Hosting.Search;
 using Aml.Infra.Cases.Persistence;
 using Aml.Infra.Cases.Txt;
+using Aml.Infra.Jobs;
 using Aml.Infra.PartiesAndLists.Persistence;
 using Aml.Infra.PartiesAndLists.Txt;
 using Aml.Infra.Search;
@@ -52,9 +53,15 @@ if (!builder.Services.AddPlatformReadings(builder.Configuration, batchOptions))
     builder.Services.AddPageReading();
     builder.Services.AddWebSearchProvider(builder.Configuration);
 }
+else
+{
+    builder.Services.AddPageJobOwner();
+}
 // The search run and a Case's PIN_CASE_PAGES job are this host's in either mode.
 builder.Services.AddSearchRuns(builder.Configuration, batchOptions);
-builder.Services.AddSingleton<ISearchStore, SearchStore>();
+builder.Services.AddSingleton<SearchStore>();
+builder.Services.AddSingleton<ISearchStore>(sp => sp.GetRequiredService<SearchStore>());
+builder.Services.AddSingleton<IJobOwner>(sp => sp.GetRequiredService<SearchStore>());
 var casePages = builder.Configuration.GetSection("CasePages");
 var casePagesOptions = new CasePagesOptions
 {

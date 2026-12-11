@@ -1,5 +1,4 @@
 using Aml.Core.PublicTextReading.Pages;
-using Aml.Infra.Jobs;
 using Aml.Infra.PublicTextReading.Persistence;
 using Aml.Services.Jobs;
 using Aml.Services.PublicTextReading;
@@ -92,7 +91,7 @@ public sealed class PageStopTests : IDisposable
         await Assert.ThrowsAsync<SqliteException>(() => stopped.SubmitAsync([Url], transient: false, ct));
         await RestartAsync(_stopped, ct);
         var jobId = (await stopped.StoredAsync(PageId, ct)).JobId;
-        var worker = new BatchService(new JobStore(_stopped.Db), new BatchOptions(), clock, stopped.Fetcher);
+        var worker = new BatchService(JobStoreExtensions.Jobs(_stopped.Db), new BatchOptions(), clock, stopped.Fetcher);
 
         var reading = stopped.GetAllAsync([PageId], TimeSpan.FromMinutes(10), ct).ToListAsync(ct).AsTask();
         await PollSetAsync(clock, ct);
@@ -140,7 +139,7 @@ public sealed class PageStopTests : IDisposable
         Assert.Equal(2, repaired.Length); // the page and the one job
         var stored = await pages.StoredAsync(PageId, ct);
         Assert.Equal(("j-earlier", "b-earlier"), (stored.JobId, stored.BatchId));
-        await new BatchService(new JobStore(_stopped.Db), new BatchOptions(), clock, pages.Fetcher).RunOnceAsync(ct);
+        await new BatchService(JobStoreExtensions.Jobs(_stopped.Db), new BatchOptions(), clock, pages.Fetcher).RunOnceAsync(ct);
         Assert.Equal(PageStatus.Read, (await pages.GetAsync(PageId, ct))!.Status);
     }
 
@@ -165,7 +164,7 @@ public sealed class PageStopTests : IDisposable
         var repaired = await StateAsync(_stopped, ct);
         Assert.Equal(0, await pages.Fetcher.QueueStrandedAsync(ct));
         Assert.Equal(repaired, await StateAsync(_stopped, ct));
-        await new BatchService(new JobStore(_stopped.Db), new BatchOptions(), clock, pages.Fetcher).RunOnceAsync(ct);
+        await new BatchService(JobStoreExtensions.Jobs(_stopped.Db), new BatchOptions(), clock, pages.Fetcher).RunOnceAsync(ct);
 
         var page = await pages.StoredAsync(PageId, ct);
         Assert.Equal((PageStatus.Read, "j-earlier", "b-earlier"), (page.Page.Status, page.JobId, page.BatchId));
@@ -208,7 +207,7 @@ public sealed class PageStopTests : IDisposable
         Assert.Equal(job, await JobRowsAsync(_stopped, ct));
     }
 
-    // Job.RequeueKeyJob queues a finished job again only where its page is PENDING under the id given: a page already
+    // Page.RequeueFetchJob queues a finished job again only where its page is PENDING under the id given: a page already
     // READ under the finished job that holds its key leaves that job finished.
     [Fact]
     public async Task A_finished_job_holding_a_key_stays_finished_when_its_page_is_not_pending_under_the_id_given()
@@ -217,12 +216,12 @@ public sealed class PageStopTests : IDisposable
         var clock = new ManualTimeProvider(T0);
         var pages = Pages(_stopped, clock);
         await pages.SubmitAsync([Url], transient: false, ct);
-        await new BatchService(new JobStore(_stopped.Db), new BatchOptions(), clock, pages.Fetcher).RunOnceAsync(ct);
+        await new BatchService(JobStoreExtensions.Jobs(_stopped.Db), new BatchOptions(), clock, pages.Fetcher).RunOnceAsync(ct);
         var page = await pages.StoredAsync(PageId, ct);
         var job = await JobRowsAsync(_stopped, ct);
 
         await using var c = await _stopped.Db.OpenAsync(ct);
-        var requeued = await c.ExecuteAsync(_stopped.Db.Sql["Job.RequeueKeyJob"],
+        var requeued = await c.ExecuteAsync(_stopped.Db.Sql["Page.RequeueFetchJob"],
             new { pageId = PageId, jobId = "j-other", idempotencyKey = $"FETCH_PAGE:{PageId}:2026-11-04", now = "2026-11-04T00:01:00.0000000+00:00" });
 
         Assert.Equal((PageStatus.Read, 0), (page.Page.Status, requeued));

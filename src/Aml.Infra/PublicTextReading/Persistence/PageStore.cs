@@ -2,6 +2,7 @@ using System.Text.Json;
 using Aml.Contracts.Json;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.SharedKernel;
+using Aml.Infra.Jobs;
 using Aml.Infra.Persistence;
 using Aml.Services.Ports;
 using Dapper;
@@ -10,7 +11,7 @@ using static Aml.Infra.Persistence.SqliteValues;
 
 namespace Aml.Infra.PublicTextReading.Persistence;
 
-public sealed class PageStore(SqliteDatabase db) : IPageStore
+public sealed class PageStore(SqliteDatabase db) : IPageStore, IJobOwner
 {
     private sealed record Row(string PageId, string CanonicalUrl, string Status, string? Problem, string RequestedAt, string? JobId, string? BatchId,
         string? FinalUrl, string? MediaType, string? Title, string? FetchedAt, string? ContentHash, string? MainText, string? ReadingJson,
@@ -106,8 +107,7 @@ public sealed class PageStore(SqliteDatabase db) : IPageStore
         return answered;
     }
 
-    // A plain INSERT whose key is already there reads as "already there" (only that statement is undone); the job's id follows
-    // from its key, so a job queued again violates either.
+    // A plain INSERT whose key is already there reads as "already there" (only that statement is undone).
     private async Task<bool> InsertedAsync(SqliteConnection c, SqliteTransaction tx, string statement, object args, CancellationToken ct)
     {
         try
@@ -147,7 +147,7 @@ public sealed class PageStore(SqliteDatabase db) : IPageStore
         List<Removal> removable = [.. released.Distinct(StringComparer.Ordinal).Select(id => new Removal(id, null)),
             .. expired.Except(released, StringComparer.Ordinal).Select(id => new Removal(id, bound))];
         if (removable.Count > 0)
-            await db.WriteAsync((c, tx) => c.ExecuteAsync(new CommandDefinition(db.Sql["Job.DeletePageJobs"],
+            await db.WriteAsync((c, tx) => c.ExecuteAsync(new CommandDefinition(db.Sql["Page.DeleteFetchJobs"],
                 removable.Select(r => new { pageId = r.PageId, before = r.Before }), tx, cancellationToken: ct)), ct).ConfigureAwait(false);
         return removable;
     }
@@ -186,11 +186,14 @@ public sealed class PageStore(SqliteDatabase db) : IPageStore
     // was inserted or the page moved.
     private async Task<bool> QueueJobAsync(SqliteConnection c, SqliteTransaction tx, string pageId, NewJob job, string now, CancellationToken ct)
     {
-        var args = new { pageId, jobId = job.JobId, jobType = job.JobType, batchId = job.BatchId, idempotencyKey = job.IdempotencyKey, payload = job.Payload, caseId = (string?)null, now };
-        if (await InsertedAsync(c, tx, "Job.Enqueue", args, ct).ConfigureAwait(false)) return true;
-        await c.ExecuteAsync(new CommandDefinition(db.Sql["Job.RequeueKeyJob"], args, tx, cancellationToken: ct)).ConfigureAwait(false);
+        if (await JobStore.TryEnqueueAsync(db, c, tx, job with { CaseId = null }, now, ct).ConfigureAwait(false)) return true;
+        var args = new { pageId, jobId = job.JobId, idempotencyKey = job.IdempotencyKey, now };
+        await c.ExecuteAsync(new CommandDefinition(db.Sql["Page.RequeueFetchJob"], args, tx, cancellationToken: ct)).ConfigureAwait(false);
         return await c.ExecuteAsync(new CommandDefinition(db.Sql["Page.PageUnderKeyJob"], args, tx, cancellationToken: ct)).ConfigureAwait(false) == 1;
     }
+
+    Task IJobOwner.FailDeadLetteredAsync(SqliteConnection c, SqliteTransaction tx, CancellationToken ct) =>
+        c.ExecuteAsync(new CommandDefinition(db.Sql["Page.FailDeadLettered"], null, tx, cancellationToken: ct));
 
     public Task<bool> SaveAsync(PageUnderJob stored, CancellationToken ct)
     {

@@ -669,8 +669,8 @@ public sealed class SearchTests : ServiceTestBase
         Assert.DoesNotContain(PageSnapshots.FoundFileName(done.Results[1].PageId!), input.Keys);
     }
 
-    // A run's revision is the one it wrote, or none: not a retry's after its revision was written (the pages are in the input
-    // already), and not another run's that pinned the same page.
+    // A run's revision is the one it wrote, or none: a retry after its revision was written finds its found file naming it and
+    // records that revision, past a later re-analysis of the same input; another run pinning the same page as it is records none.
     [Fact]
     public async Task A_run_records_only_the_revision_it_wrote_itself()
     {
@@ -681,16 +681,86 @@ public sealed class SearchTests : ServiceTestBase
         var searches = Search(pages, new FakeSearch(_ => Results($"https://{Host}/s/1")), Host);
         var first = (await searches.SubmitAsync(caseId, ct))!;
         Assert.Equal(2, (await RunAsync(searches, first, ct)).Revision);
+        var stored = (await _cases.LatestInputAsync(caseId, ct))!;
+        Assert.Equal(3, (await _caseService.ReanalyzeAsync(caseId, TxtCaseReader.ReadFiles(stored), ct, stored))!.CurrentRevision);
 
-        // The attempt that wrote revision 2 stopped before recording COMPLETED: its retry writes nothing and records none.
+        // The attempt that wrote revision 2 stopped before recording COMPLETED: its retry writes nothing and records revision 2.
         await _searches.SaveAsync((await _searches.GetAsync(first.SearchId, ct))! with { Status = SearchRunStatus.Waiting, Revision = null, CompletedAt = null }, ct);
-        Assert.Null((await RunAsync(searches, first, ct)).Revision);
+        Assert.Equal(2, (await RunAsync(searches, first, ct)).Revision);
         var second = (await searches.SubmitAsync(caseId, ct))!;
         Assert.Null((await RunAsync(searches, second, ct)).Revision);
 
-        Assert.Equal((SearchRunStatus.Completed, (int?)null), ((await _searches.GetAsync(first.SearchId, ct))!.Status, (await _searches.GetAsync(first.SearchId, ct))!.Revision));
+        Assert.Equal((SearchRunStatus.Completed, (int?)2), ((await _searches.GetAsync(first.SearchId, ct))!.Status, (await _searches.GetAsync(first.SearchId, ct))!.Revision));
         Assert.Equal(("PINNED", (int?)null), (Outcome((await _searches.GetAsync(second.SearchId, ct))!.Results![0]).Use, (await _searches.GetAsync(second.SearchId, ct))!.Revision));
-        Assert.Equal(2, (await _cases.GetAsync(caseId, ct))!.CurrentRevision);
+        Assert.Equal(3, (await _cases.GetAsync(caseId, ct))!.CurrentRevision);
+        Assert.Equal(first.SearchId, PageSnapshots.SearchId((await _cases.LatestInputAsync(caseId, ct))![PageSnapshots.FoundFileName(PageUrl.PageId($"https://{Host}/s/1"))]));
+    }
+
+    // The job fails after its revision is written and before its run is saved COMPLETED; the retry, its page as it was or its
+    // record changed since, writes no second revision: one revision in all, named by the run and by the job.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_search_job_failing_between_its_revision_and_its_run_writes_one_revision(bool pageChanged)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var caseId = await CaseAsync(ct);
+        var pages = Pages();
+        var url = $"https://{Host}/s/1";
+        await ReadAsync(pages, url, ct);
+        var store = new CompletionFailsOnce(_searches);
+        var searches = Job(new SearchService(store, pages, new SearchOptions { PageWait = TimeSpan.Zero, AllowedHosts = [Host] }, _clock, new FakeSearch(_ => Results(url))));
+        var run = (await searches.SubmitAsync(caseId, ct))!;
+        var worker = Worker(pages, searches);
+
+        await worker.RunOnceAsync(ct);
+        Assert.Equal((2, SearchRunStatus.Waiting), ((await _cases.GetAsync(caseId, ct))!.CurrentRevision, (await _searches.GetAsync(run.SearchId, ct))!.Status));
+        if (pageChanged)
+        {
+            await using var c = await _db.OpenAsync(ct);
+            Assert.Equal(1, await c.ExecuteAsync("UPDATE web_page SET title = '另一標題' WHERE page_id = @pageId", new { pageId = PageUrl.PageId(url) }));
+        }
+        var done = await RunUntilSettledAsync(worker, run.SearchId, ct);
+
+        var job = Assert.Single((await worker.GetAsync(run.BatchId, ct))!.Items);
+        Assert.Equal((SearchRunStatus.Completed, (int?)2, 2, JobStatus.Succeeded, (int?)2),
+            (done.Status, done.Revision, (await _cases.GetAsync(caseId, ct))!.CurrentRevision, job.Status, job.AnalysisRevision));
+    }
+
+    // A found file stored before the files named their run is never taken for this run's: its retry, the page held as it is,
+    // writes nothing and records no revision.
+    [Fact]
+    public async Task A_found_file_naming_no_run_is_not_taken_for_the_retry_s_own()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var caseId = await CaseAsync(ct);
+        var pages = Pages();
+        await ReadAsync(pages, $"https://{Host}/s/1", ct);
+        var searches = Search(pages, new FakeSearch(_ => Results($"https://{Host}/s/1")), Host);
+        var run = (await searches.SubmitAsync(caseId, ct))!;
+        Assert.Equal(2, (await RunAsync(searches, run, ct)).Revision);
+        var name = PageSnapshots.FoundFileName(PageUrl.PageId($"https://{Host}/s/1"));
+        var stored = new Dictionary<string, string>((await _cases.LatestInputAsync(caseId, ct))!);
+        stored[name] = PageSnapshots.Write(PageSnapshots.Read(stored[name]));
+        Assert.Equal(3, (await _caseService.ReanalyzeAsync(caseId, TxtCaseReader.ReadFiles(stored), ct, stored))!.CurrentRevision);
+
+        await _searches.SaveAsync((await _searches.GetAsync(run.SearchId, ct))! with { Status = SearchRunStatus.Waiting, Revision = null, CompletedAt = null }, ct);
+        Assert.Null((await RunAsync(searches, run, ct)).Revision);
+
+        Assert.Equal((SearchRunStatus.Completed, (int?)null, 3), ((await _searches.GetAsync(run.SearchId, ct))!.Status, (await _searches.GetAsync(run.SearchId, ct))!.Revision,
+            (await _cases.GetAsync(caseId, ct))!.CurrentRevision));
+        Assert.Null(PageSnapshots.SearchId((await _cases.LatestInputAsync(caseId, ct))![name]));
+    }
+
+    /// <summary>The search store, whose first save of a run COMPLETED fails as a full disk does.</summary>
+    private sealed class CompletionFailsOnce(ISearchStore inner) : ISearchStore
+    {
+        private int _failures = 1;
+
+        public Task QueueAsync(SearchRun run, NewJob job, CancellationToken ct) => inner.QueueAsync(run, job, ct);
+        public Task<SearchRun?> GetAsync(string searchId, CancellationToken ct) => inner.GetAsync(searchId, ct);
+        public Task SaveAsync(SearchRun run, CancellationToken ct) =>
+            run.Status == SearchRunStatus.Completed && Interlocked.Decrement(ref _failures) >= 0 ? throw new IOException("disk") : inner.SaveAsync(run, ct);
     }
 
     // Reads the page the day's job is queued under, as that job would.

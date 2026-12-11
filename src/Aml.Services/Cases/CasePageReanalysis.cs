@@ -27,6 +27,16 @@ public static class CasePageReanalysis
         updated.Count == files.Count && updated.All(f => files.TryGetValue(f.Key, out var v) && v == f.Value) ? null
             : (await analyses.ReanalyzeOnAsync(basis, readCase(updated), updated, beforeWrite, writeIfStageAnswerMissing: lastAttempt, ct).ConfigureAwait(false)).CurrentRevision;
 
+    /// <summary>The revision a job wrote on an earlier attempt, its work held by the latest input: the earliest of the latest
+    /// revisions that all hold it.</summary>
+    // ponytail: one whole-analysis read a revision walked back, as ICaseStore has nothing lighter; few, as a retry is prompt.
+    public static async Task<int> RevisionWrittenAsync(ICaseStore cases, string caseId, int current, Func<AnalysisRecord, bool> holds, CancellationToken ct)
+    {
+        var revision = current;
+        while (revision > 1 && await cases.GetAnalysisAsync(caseId, revision - 1, ct).ConfigureAwait(false) is { } earlier && holds(earlier)) revision--;
+        return revision;
+    }
+
     public static JobOutcome? Outcome(Exception e) => e switch
     {
         StageAnswerMissingException => new JobOutcome.Retry(StageAnswerMissingException.Code),

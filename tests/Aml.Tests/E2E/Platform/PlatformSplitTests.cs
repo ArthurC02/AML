@@ -435,6 +435,53 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
             n => n == 1, "the stranded page's job", ct);
     }
 
+    // The job store's owners are the stores whose table can hold rows behind its jobs (pipeline-api-and-batch.md#sql-catalog):
+    // the bank host has the page store in either mode, as pages kept before a switch to Platform:Url stay in its database;
+    // the platform's host composes no search store and never holds a run.
+    [Theory]
+    [InlineData("bank", "PageStore,SearchStore")]
+    [InlineData("bank with Platform:Url", "PageStore,SearchStore")]
+    [InlineData("platform", "PageStore")]
+    public async Task The_job_store_of_each_host_is_given_the_owners_of_the_tables_it_holds(string composition, string owners)
+    {
+        await using var bank = new ApiHost();
+        await using var split = bank.WithWebHostBuilder(b => b.UseSetting("Platform:Url", "http://platform.test"));
+        await using var platform = new PlatformHost();
+        var services = composition switch { "bank" => bank.Services, "platform" => platform.Services, _ => split.Services };
+
+        Assert.Equal(owners, string.Join(',', services.GetServices<Infra.Jobs.IJobOwner>().Select(o => o.GetType().Name)));
+    }
+
+    // A database run in process, then switched to Platform:Url, keeps a page PENDING under its FETCH_PAGE job; that job, on a
+    // host that runs no FETCH_PAGE, is dead-lettered JOB_NOT_ON_THIS_HOST, and the page fails with that code.
+    [Fact]
+    public async Task A_page_pending_under_a_job_dead_lettered_on_the_bank_host_with_a_platform_fails_with_the_job_s_code()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var bank = new ApiHost();
+        await using var split = bank.WithWebHostBuilder(b => b.UseSetting("Platform:Url", "http://platform.test"));
+        var db = split.Services.GetRequiredService<Infra.Persistence.SqliteDatabase>();
+        await using var c = await db.OpenAsync(ct);
+        const string url = "https://127.0.0.1/left-behind";
+        var pageId = Core.PublicTextReading.Pages.PageUrl.PageId(url);
+        await Dapper.SqlMapper.ExecuteAsync(c, "INSERT INTO web_page (page_id, canonical_url, status, requested_at, job_id, batch_id) " +
+            "VALUES (@pageId, @url, 'PENDING', '2026-01-01T00:00:00.0000000Z', 'j-left', 'b-left')", new { pageId, url });
+        await Dapper.SqlMapper.ExecuteAsync(c, db.Sql["Job.Enqueue"], new
+        {
+            jobId = "j-left",
+            jobType = "FETCH_PAGE",
+            batchId = "b-left",
+            idempotencyKey = $"FETCH_PAGE:{pageId}:2026-01-01",
+            caseId = (string?)null,
+            payload = "{}",
+            now = "2026-01-01T00:00:00.0000000Z",
+        });
+
+        var page = await Wait.UntilAsync(() => Dapper.SqlMapper.QuerySingleAsync<(string Status, string? Problem)>(c, "SELECT status, problem FROM web_page WHERE page_id = @pageId", new { pageId }),
+            p => p.Status != "PENDING", "the page behind the dead job", ct);
+        Assert.Equal(("FAILED", "JOB_NOT_ON_THIS_HOST"), page);
+    }
+
     // The bank host's own tables a received page would be written to in the one-application mode.
     private static async Task<(long Pages, long PageJobs)> BankPageRowsAsync(WebApplicationFactory<Program> host, CancellationToken ct)
     {

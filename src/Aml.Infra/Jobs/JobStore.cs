@@ -8,8 +8,10 @@ using static Aml.Infra.Persistence.SqliteValues;
 
 namespace Aml.Infra.Jobs;
 
-public sealed class JobStore(SqliteDatabase db) : IJobStore
+public sealed class JobStore(SqliteDatabase db, IEnumerable<IJobOwner> owners) : IJobStore
 {
+    private readonly IReadOnlyList<IJobOwner> _owners = [.. owners];
+
     private sealed record ClaimedRow(string JobId, string JobType, long AttemptCount, string Payload);
 
     private sealed record ItemRow(string JobId, string IdempotencyKey, string Status, long AttemptCount,
@@ -32,7 +34,8 @@ public sealed class JobStore(SqliteDatabase db) : IJobStore
             return queued;
         }, ct);
 
-    /// <summary>Inserts a pending job; false when one is already queued under its idempotency key (only this statement is rolled back).</summary>
+    /// <summary>The one way any store enqueues: a pending job; false when one is already queued under its idempotency key or
+    /// its id (only this statement is rolled back).</summary>
     internal static async Task<bool> TryEnqueueAsync(SqliteDatabase db, SqliteConnection c, DbTransaction? tx, NewJob job, string now, CancellationToken ct)
     {
         try
@@ -49,7 +52,7 @@ public sealed class JobStore(SqliteDatabase db) : IJobStore
             }, tx, cancellationToken: ct)).ConfigureAwait(false);
             return true;
         }
-        catch (SqliteException e) when (e.SqliteExtendedErrorCode == SqliteDatabase.SqliteUniqueViolation)
+        catch (SqliteException e) when (e.SqliteExtendedErrorCode is SqliteDatabase.SqliteUniqueViolation or SqliteDatabase.SqlitePrimaryKeyViolation)
         {
             return false;
         }
@@ -97,12 +100,10 @@ public sealed class JobStore(SqliteDatabase db) : IJobStore
             return changed;
         }, ct);
 
-    // Every path that dead-letters a job calls this in its transaction: a dead FETCH_PAGE job's page and a dead SEARCH_WEB
-    // job's run are FAILED with the job's error code, never left PENDING.
-    private async Task FailWorkOfDeadJobsAsync(SqliteConnection c, DbTransaction tx, CancellationToken ct)
+    // Every path that dead-letters a job calls this in its transaction, so no owner's row is left waiting behind a dead job.
+    private async Task FailWorkOfDeadJobsAsync(SqliteConnection c, SqliteTransaction tx, CancellationToken ct)
     {
-        await c.ExecuteAsync(new CommandDefinition(db.Sql["Page.FailDeadLettered"], null, tx, cancellationToken: ct)).ConfigureAwait(false);
-        await c.ExecuteAsync(new CommandDefinition(db.Sql["Search.FailDeadLettered"], null, tx, cancellationToken: ct)).ConfigureAwait(false);
+        foreach (var owner in _owners) await owner.FailDeadLetteredAsync(c, tx, ct).ConfigureAwait(false);
     }
 
     public Task<bool> DeferAsync(string jobId, string leaseOwner, string errorCode, DateTimeOffset nextAttemptAt, CancellationToken ct) =>
@@ -162,11 +163,11 @@ public sealed class JobStore(SqliteDatabase db) : IJobStore
         return rows.ToDictionary(r => ParseCode<JobStatus>(r.Status), r => (int)r.Items);
     }
 
-    // Before the jobs leave DEAD_LETTER, in the same transaction, so GET never shows FAILED for a search run being retried.
+    // The owners before the jobs leave DEAD_LETTER, in the same transaction, so GET never shows FAILED for a search run being retried.
     public Task<int> RerunAsync(string batchId, DateTimeOffset now, CancellationToken ct) =>
         db.WriteAsync(async (c, tx) =>
         {
-            await c.ExecuteAsync(new CommandDefinition(db.Sql["Search.RequeueRerun"], new { batchId }, tx, cancellationToken: ct)).ConfigureAwait(false);
+            foreach (var owner in _owners) await owner.RequeueRerunAsync(c, tx, batchId, ct).ConfigureAwait(false);
             return await c.ExecuteAsync(new CommandDefinition(db.Sql["Job.Rerun"], new { batchId, now = FormatTime(now) }, tx, cancellationToken: ct)).ConfigureAwait(false);
         }, ct);
 }

@@ -235,7 +235,7 @@
     </statement>
 
     <statement id="Job.Enqueue" kind="Insert">
-      <description>New job; a duplicate idempotency key raises a unique violation (item already queued). case_id is set for a job that works on a Case from its start (PIN_CASE_PAGES), else NULL until the job completes.</description>
+      <description>New job; a duplicate idempotency key or job id raises a unique or primary key violation (item already queued: each job id is a fresh v7 GUID or a hash of its key, so an id already there is this job, never an error hidden). case_id is set for a job that works on a Case from its start (PIN_CASE_PAGES), else NULL until the job completes.</description>
       <sql><![CDATA[
         INSERT INTO job (job_id, job_type, batch_id, idempotency_key, case_id, payload, status, priority, attempt_count, next_attempt_at, created_at)
         VALUES (@jobId, @jobType, @batchId, @idempotencyKey, @caseId, @payload, 'PENDING', 0, 0, @now, @now)
@@ -354,27 +354,6 @@
         WHERE batch_id = @batchId AND status = 'DEAD_LETTER'
       ]]></sql>
     </statement>
-
-    <statement id="Job.DeletePageJobs" kind="Delete">
-      <description>The FETCH_PAGE jobs of a page being removed (their payload holds its URL), by their idempotency key FETCH_PAGE:&lt;pageId&gt;:&lt;day&gt;, so the page submitted again the same day is queued anew; only while the page is still removable as it was found (transient, not PENDING, and with @before, past the bound): a submit since then keeps them.</description>
-      <sql><![CDATA[
-        DELETE FROM job
-        WHERE job_type = 'FETCH_PAGE'
-          AND idempotency_key > 'FETCH_PAGE:' || @pageId || ':' AND idempotency_key < 'FETCH_PAGE:' || @pageId || ';'
-          AND EXISTS (SELECT 1 FROM web_page p WHERE p.page_id = @pageId AND p.transient = 1 AND p.status <> 'PENDING'
-                        AND (@before IS NULL OR p.requested_at <= @before))
-      ]]></sql>
-    </statement>
-
-    <statement id="Job.RequeueKeyJob" kind="Update">
-      <description>Run before Page.PageUnderKeyJob, with its arguments and only where that statement will move the page: the job under another id holding @idempotencyKey, when it has finished (SUCCEEDED or DEAD_LETTER), back to PENDING with a fresh retry budget as Job.Rerun gives one, due at @now, so the page put under it is fetched. A job PENDING or RUNNING is left as it is: it stores the page's outcome itself.</description>
-      <sql><![CDATA[
-        UPDATE job
-        SET status = 'PENDING', attempt_count = 0, release_count = 0, next_attempt_at = @now, error_code = NULL, completed_at = NULL
-        WHERE idempotency_key = @idempotencyKey AND job_id <> @jobId AND status IN ('SUCCEEDED', 'DEAD_LETTER')
-          AND EXISTS (SELECT 1 FROM web_page p WHERE p.page_id = @pageId AND p.status = 'PENDING' AND p.job_id = @jobId)
-      ]]></sql>
-    </statement>
   </module>
 
   <module name="List">
@@ -484,8 +463,19 @@
       ]]></sql>
     </statement>
 
+    <statement id="Page.DeleteFetchJobs" kind="Delete">
+      <description>The page store's own FETCH_PAGE jobs of a page being removed (their payload holds its URL), by their idempotency key FETCH_PAGE:&lt;pageId&gt;:&lt;day&gt;, so the page submitted again the same day is queued anew; only while the page is still removable as it was found (transient, not PENDING, and with @before, past the bound): a submit since then keeps them.</description>
+      <sql><![CDATA[
+        DELETE FROM job
+        WHERE job_type = 'FETCH_PAGE'
+          AND idempotency_key > 'FETCH_PAGE:' || @pageId || ':' AND idempotency_key < 'FETCH_PAGE:' || @pageId || ';'
+          AND EXISTS (SELECT 1 FROM web_page p WHERE p.page_id = @pageId AND p.transient = 1 AND p.status <> 'PENDING'
+                        AND (@before IS NULL OR p.requested_at <= @before))
+      ]]></sql>
+    </statement>
+
     <statement id="Page.ReleasePages" kind="Delete">
-      <description>The pages of the given ids removed, by the primary key, after their jobs, when still as Job.DeletePageJobs found them.</description>
+      <description>The pages of the given ids removed, by the primary key, after their jobs, when still as Page.DeleteFetchJobs found them.</description>
       <sql><![CDATA[
         DELETE FROM web_page
         WHERE page_id IN @pageIds AND transient = 1 AND status <> 'PENDING' AND (@before IS NULL OR requested_at <= @before)
@@ -493,7 +483,7 @@
     </statement>
 
     <statement id="Page.StrandedPages" kind="Select">
-      <description>The ids of the pages PENDING since at or before @before whose job id names no job, from the partial index ix_web_page_pending alone (0011), which holds every column read here: no page row is read. A FETCH_PAGE job row is deleted only by Job.DeletePageJobs, never while its page is PENDING, and stays when its job finishes: a PENDING page with no row under its job id was never given its job.</description>
+      <description>The ids of the pages PENDING since at or before @before whose job id names no job, from the partial index ix_web_page_pending alone (0011), which holds every column read here: no page row is read. A FETCH_PAGE job row is deleted only by Page.DeleteFetchJobs, never while its page is PENDING, and stays when its job finishes: a PENDING page with no row under its job id was never given its job.</description>
       <sql><![CDATA[
         SELECT p.page_id
         FROM web_page p
@@ -502,8 +492,18 @@
       ]]></sql>
     </statement>
 
+    <statement id="Page.RequeueFetchJob" kind="Update">
+      <description>The page store's own FETCH_PAGE job, run before Page.PageUnderKeyJob, with its arguments and only where that statement will move the page: the job under another id holding @idempotencyKey, when it has finished (SUCCEEDED or DEAD_LETTER), back to PENDING with a fresh retry budget as Job.Rerun gives one, due at @now, so the page put under it is fetched. A job PENDING or RUNNING is left as it is: it stores the page's outcome itself.</description>
+      <sql><![CDATA[
+        UPDATE job
+        SET status = 'PENDING', attempt_count = 0, release_count = 0, next_attempt_at = @now, error_code = NULL, completed_at = NULL
+        WHERE idempotency_key = @idempotencyKey AND job_id <> @jobId AND status IN ('SUCCEEDED', 'DEAD_LETTER')
+          AND EXISTS (SELECT 1 FROM web_page p WHERE p.page_id = @pageId AND p.status = 'PENDING' AND p.job_id = @jobId)
+      ]]></sql>
+    </statement>
+
     <statement id="Page.PageUnderKeyJob" kind="Update">
-      <description>A page PENDING under @jobId whose job could not be queued because a job under another id holds its key (a store written before job ids followed from the key) put under that job and its batch, which then stores the page's outcome (queued again first by Job.RequeueKeyJob when it had finished). No row when no other job holds the key.</description>
+      <description>A page PENDING under @jobId whose job could not be queued because a job under another id holds its key (a store written before job ids followed from the key) put under that job and its batch, which then stores the page's outcome (queued again first by Page.RequeueFetchJob when it had finished). No row when no other job holds the key.</description>
       <sql><![CDATA[
         UPDATE web_page
         SET job_id = (SELECT j.job_id FROM job j WHERE j.idempotency_key = @idempotencyKey),
@@ -534,7 +534,7 @@
     </statement>
 
     <statement id="Page.FailDeadLettered" kind="Update">
-      <description>Every page still PENDING under a FETCH_PAGE job in DEAD_LETTER becomes FAILED with the job's error code and dead-letter time, nothing of an earlier fetch kept; run by the job store in the transaction of each statement that can dead-letter a job, so no page is left PENDING behind a dead job.</description>
+      <description>Every page still PENDING under a FETCH_PAGE job in DEAD_LETTER becomes FAILED with the job's error code and dead-letter time, nothing of an earlier fetch kept; run by the page store, as a job owner, in the job store's write of each statement that can dead-letter a job, so no page is left PENDING behind a dead job.</description>
       <sql><![CDATA[
         UPDATE web_page
         SET status = 'FAILED',
@@ -576,7 +576,7 @@
     </statement>
 
     <statement id="Search.FailDeadLettered" kind="Update">
-      <description>Every grounding search run not COMPLETED whose SEARCH_WEB job is in DEAD_LETTER becomes FAILED with the job's error code and dead-letter time; run by the job store with Page.FailDeadLettered, so no run is left waiting behind a dead job.</description>
+      <description>Every grounding search run not COMPLETED whose SEARCH_WEB job is in DEAD_LETTER becomes FAILED with the job's error code and dead-letter time; run by the search store, as a job owner, in the job store's write of each statement that can dead-letter a job, so no run is left waiting behind a dead job.</description>
       <sql><![CDATA[
         UPDATE search_run
         SET status = 'FAILED',
@@ -588,7 +588,7 @@
     </statement>
 
     <statement id="Search.RequeueRerun" kind="Update">
-      <description>Run by the job store with Job.Rerun, before it: each FAILED search run of a dead-lettered SEARCH_WEB job of the batch goes back to WAITING when it had searched, else QUEUED, its problem and completion cleared.</description>
+      <description>Run by the search store, as a job owner, in the job store's rerun write, before Job.Rerun: each FAILED search run of a dead-lettered SEARCH_WEB job of the batch goes back to WAITING when it had searched, else QUEUED, its problem and completion cleared.</description>
       <sql><![CDATA[
         UPDATE search_run
         SET status = CASE WHEN json_extract(run_json, '$.searchedAt') IS NULL THEN 'QUEUED' ELSE 'WAITING' END,

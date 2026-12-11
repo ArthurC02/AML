@@ -6,11 +6,12 @@ using Aml.Infra.Jobs;
 using Aml.Infra.Persistence;
 using Aml.Services.Ports;
 using Dapper;
+using Microsoft.Data.Sqlite;
 using static Aml.Infra.Persistence.SqliteValues;
 
 namespace Aml.Infra.Search;
 
-public sealed class SearchStore(SqliteDatabase db) : ISearchStore
+public sealed class SearchStore(SqliteDatabase db) : ISearchStore, IJobOwner
 {
     private sealed record Row(string Status, string? Problem, string? CompletedAt, string RunJson);
 
@@ -40,6 +41,12 @@ public sealed class SearchStore(SqliteDatabase db) : ISearchStore
 
     public Task SaveAsync(SearchRun run, CancellationToken ct) =>
         db.WriteAsync((c, tx) => c.ExecuteAsync(new CommandDefinition(db.Sql["Search.SaveRun"], Args(run), tx, cancellationToken: ct)), ct);
+
+    Task IJobOwner.FailDeadLetteredAsync(SqliteConnection c, SqliteTransaction tx, CancellationToken ct) =>
+        c.ExecuteAsync(new CommandDefinition(db.Sql["Search.FailDeadLettered"], null, tx, cancellationToken: ct));
+
+    Task IJobOwner.RequeueRerunAsync(SqliteConnection c, SqliteTransaction tx, string batchId, CancellationToken ct) =>
+        c.ExecuteAsync(new CommandDefinition(db.Sql["Search.RequeueRerun"], new { batchId }, tx, cancellationToken: ct));
 
     private static object Args(SearchRun run) => new
     {

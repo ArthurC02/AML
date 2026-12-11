@@ -21,7 +21,7 @@ public sealed class BatchTests : IDisposable
     public BatchTests()
     {
         _db = _test.Db;
-        _jobs = new JobStore(_db);
+        _jobs = JobStoreExtensions.Jobs(_db);
     }
 
     public void Dispose() => _test.Dispose();

@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using Aml.Analyzers;
 using Microsoft.CodeAnalysis.Text;
 
@@ -5,7 +7,7 @@ namespace Aml.Tests.Unit.Architecture;
 
 // What the build's rules cannot see about themselves, read from the files on disk: a build file that switches off the
 // analyzer meant to read it, a suppression attribute (which the compiler honours on any diagnostic), the test project's
-// real wiring, and module map lines outside src/.
+// real wiring, module map lines outside src/, and the tables the SQL catalog's Job module names.
 public class RepositoryFilesTests
 {
     private static readonly DirectoryInfo Root = FindRoot();
@@ -52,6 +54,25 @@ public class RepositoryFilesTests
     public void Every_module_map_line_outside_src_names_a_file_or_folder() =>
         Assert.All(File.ReadLines(Full("harness/test-modules.txt")).Select(l => l.Trim()).Where(l => l.Length > 0 && l[0] != '#')
             .Select(l => l.Split(' ', 2)[0]).Where(p => !p.StartsWith("src/", StringComparison.Ordinal)), p => Assert.True(Exists(p), p));
+
+    // The queue knows no Context (pipeline-api-and-batch.md#sql-catalog): a Job statement names, as a whole word, no table the
+    // schema scripts create but job, however it is joined.
+    [Fact]
+    public void Every_job_statement_names_only_the_job_table()
+    {
+        var tables = Files("src/Aml.Infra/Persistence/Scripts/Sqlite/", "*.sql")
+            .SelectMany(f => Regex.Matches(File.ReadAllText(Full(f)), @"CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(\w+)", RegexOptions.IgnoreCase))
+            .Select(m => m.Groups[1].Value.ToLowerInvariant()).Distinct().ToList();
+        var catalog = XDocument.Load(Full("src/Aml.Infra/Persistence/Sql/Sql.sqlite.xml"));
+        XNamespace ns = "urn:aml:sql:v1";
+        var job = catalog.Root!.Elements(ns + "module").Single(m => (string?)m.Attribute("name") == "Job").Elements(ns + "statement").ToList();
+
+        Assert.Contains("job", tables);
+        Assert.Contains("web_page", tables);
+        Assert.NotEmpty(job);
+        Assert.Empty(job.SelectMany(s => tables.Where(t => t != "job" && Regex.IsMatch((string)s.Element(ns + "sql")!, $@"\b{t}\b", RegexOptions.IgnoreCase))
+            .Select(t => $"{s.Attribute("id")}: {t}")));
+    }
 
     private static bool Exists(string prefix)
     {

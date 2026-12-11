@@ -33,7 +33,7 @@ public abstract class ServiceTestBase : IDisposable
         _db = _test.Db;
         _cases = new CaseStore(_db);
         _lists = new ListStore(_db);
-        _jobs = new JobStore(_db);
+        _jobs = JobStoreExtensions.Jobs(_db);
         _caseService = new CaseService(_cases, TimeProvider.System, TestDates.Taipei, "test", _lists, ProfileExportReader.ProfileExportText);
         _listService = new ListService(_lists, ProfileExportReader.ParseProfile, ProfileExportReader.IsUnreadable, TimeProvider.System, ProfileExportReader.ProfileExportText);
         _caseCandidates = new CaseCandidates(_cases, TxtCaseReader.ReadFiles);

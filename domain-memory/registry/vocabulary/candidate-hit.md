@@ -5,7 +5,7 @@ status: draft
 owner: ArthurC
 sources:
   - resource: "docs/domain/glossary.md#L7-7"
-    excerpt_sha256: "sha256:fe5937bf4ae7ab440822410ddb5892506412e601e8ebdd81e21eb394a46ecb47"
+    excerpt_sha256: "sha256:ca0f5918012fc7d2c7e5a130eb02e23dd5ce38cd8fd1ce4a42513c89047cd215"
 ---
 One retrieval occurrence from a name or route.
 

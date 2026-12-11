@@ -5,7 +5,7 @@ status: draft
 owner: ArthurC
 sources:
   - resource: "docs/domain/glossary.md#L27-27"
-    excerpt_sha256: "sha256:c5ab2564093eb434f6e9c9425088468294675680511105e1293cbff154e9a545"
+    excerpt_sha256: "sha256:9ea944247eb9f177d5a18f022406b33d36d577ac4a55d140308c95078cfe2837"
 ---
 A state-owned or state-invested enterprise.
 

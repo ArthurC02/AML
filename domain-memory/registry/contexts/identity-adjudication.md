@@ -4,12 +4,12 @@ title: Identity adjudication
 status: draft
 subdomain: core
 sources:
-  - resource: "docs/domain/contexts-and-boundaries.md#L21-21"
-    excerpt_sha256: "sha256:00853a28b090b7714fa134f1fa74a2ecddbf1b7d96167b30fd8d13eb40aa4d51"
-  - resource: "src/Aml.Core/Identity/IdentityResult.cs#L6-6"
-    excerpt_sha256: "sha256:fad692d0e8dc37d8e6cbb2703cacd4ca1c612b1b430456640b5aa07400e9fd39"
+  - resource: "docs/domain/contexts-and-boundaries.md#L20-20"
+    excerpt_sha256: "sha256:298dfbc2cabd265c05700ab1494f6b29614d0a4289f0995abb3227c743d1d0cc"
+  - resource: "src/Aml.Core/IdentityAdjudication/IdentityResult.cs#L6-6"
+    excerpt_sha256: "sha256:50fc4862b638838093551c008ad188873a51da64440b0d38cdf7cbba7e10ee34"
 ---
-Decide whether a screened subject and a candidate Profile are the same person: NO_MATCH, REVIEW, PROBABLE_MATCH or MATCH, each on its evidence.
+Decide whether a screened subject and a candidate Profile are the same person: NO_MATCH, REVIEW, PROBABLE_MATCH or MATCH, each on its evidence; read a Profile's notes for the birth dates and events the identity rules weigh; hold the judgement numbers applied to a name's estimate (dependence factor, namesake limit).
 
 # Implementation paths
-- src/Aml.Core/Identity
+- src/Aml.Core/IdentityAdjudication

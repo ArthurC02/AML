@@ -5,7 +5,7 @@ status: draft
 owner: ArthurC
 sources:
   - resource: "docs/domain/glossary.md#L18-18"
-    excerpt_sha256: "sha256:4cd20c96249c92b719dd1c2a0dff118410110d062ac0a561ee2cdc887712645e"
+    excerpt_sha256: "sha256:496ef15abd932a55ffdfbfb013703105c8657e9193e2fd98be38782f6aaa3d2b"
 ---
 The customer or related party actually compared with a Profile; comparisons use only that person's data. Other people in the Case are case context only.
 

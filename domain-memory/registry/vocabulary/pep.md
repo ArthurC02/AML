@@ -5,7 +5,7 @@ status: draft
 owner: ArthurC
 sources:
   - resource: "docs/domain/glossary.md#L25-25"
-    excerpt_sha256: "sha256:fd85ef0a4b5b76f4676cdef0ac87f62e561b179286bed2452315c2f64970021d"
+    excerpt_sha256: "sha256:d3278f7f920138626896371a95250c67bcb4a97a3deb39abdb4475e2bcfcaf38"
 ---
 A politically exposed person.
 

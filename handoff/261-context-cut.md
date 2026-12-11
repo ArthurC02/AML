@@ -124,11 +124,15 @@ Each a change of its own, verified and merged before the next; steps 1 to 3 run 
 3. ~~The other projects' folders and namespaces, a project a worktree.~~ Built in changes 276 (Services), 277 (Infra)
    and 279 (Contracts, Api, Hosting, Platform), one after another. Every project under `src/` keeps folder =
    namespace (AML0002) and one namespace order (AML0003, a rule file a project); no file needed splitting but
-   `HtmlExport.Kind`, whose dialects went to the readers that own them. Left for a change of their own, since they
-   change behaviour or a stored format: a job and its owner in the stores (`Ports/IPageStore` and `ISearchStore`
-   name `NewJob`; `SearchRun` carries `CaseId`, `JobId`, `BatchId`; `JobStore` runs `Page.*` and `Search.*`
-   statements and `PageStore` `Job.*` ones) with the `SEARCH_WEB` retry gap; the name `CaseJson`; the two Api
-   configuration readers `tools/Aml.MatchEval` compiles by path.
+   `HtmlExport.Kind`, whose dialects went to the readers that own them. What it left, settled since: a job and
+   its owner in the stores and the `SEARCH_WEB` retry gap (change 282: the queue names no Context, a store whose rows
+   wait behind its jobs is its `IJobOwner`); the name `CaseJson` (change 284, `AmlJson`). Kept as they are, by rule
+   and not by omission: `SearchRun` names its `JobId` and `BatchId` (a Context may use the queue, the direction 282
+   allows) and its `CaseId`, `Revision` and each result's `Use` (the domain gives Search "whether a found page may
+   enter the Case" and "Search supplies the Case with the found pages it lets in",
+   [contexts](../docs/domain/contexts-and-boundaries.md)); `tools/Aml.MatchEval` compiles the two
+   `Api/IdentityAdjudication` configuration readers by path (a tool reading the product's own reader so that it
+   measures what the product configures; a moved file fails the tool's build in CI).
 4. Tests to the new modules, the two-Context classes split, guards and runner updated.
 
 ## Rules

@@ -5,7 +5,7 @@ status: draft
 owner: ArthurC
 sources:
   - resource: "docs/domain/glossary.md#L29-29"
-    excerpt_sha256: "sha256:f6982eef222676fb9d8e24c10a428a105525f5ee66160984de9984bdb9f73d2f"
+    excerpt_sha256: "sha256:098f3559d1f5021e8cac783ea66b01366f674325e25495d92cd20009fddb3ebb"
 ---
 A crime producing proceeds that can be laundered; counts as AML-related.
 

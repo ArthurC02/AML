@@ -5,7 +5,7 @@ status: draft
 owner: ArthurC
 sources:
   - resource: "docs/domain/glossary.md#L20-20"
-    excerpt_sha256: "sha256:440fe47ba1b6739c0d25dbf58104c6114661c6edaad14656c5d333ba6cedca3a"
+    excerpt_sha256: "sha256:d8b397352df6be942dcb2a1c1978f2121c6d23b24ef8e1ae51a9f2ed6c33bfe1"
 ---
 One distinct Profile matched by the customer or a related party; aliases and repeated rows do not add hits.
 

@@ -4,10 +4,10 @@ title: Search
 status: draft
 subdomain: supporting
 sources:
-  - resource: "docs/domain/contexts-and-boundaries.md#L20-20"
-    excerpt_sha256: "sha256:e9f76ebbd6e36815cce3d04e505815ab6411adfe0f67ce3e8ad4d4ac06b495d2"
+  - resource: "docs/domain/contexts-and-boundaries.md#L19-19"
+    excerpt_sha256: "sha256:cb37e62fd25fbd2dccd3bd155e7d35e5470e3d06237d1920a5a220cbc35fae31"
 ---
-Hold the grounding search's rules: the queries built from the screened subject's names, the filtering of results by the allowlist, and which found pages may enter the Case.
+Hold the grounding search's rules: the queries built from the screened subject's names, the filtering of results by the allowlist, and whether a found page may enter the Case.
 
 # Implementation paths
-- src/Aml.Core/Pages
+- src/Aml.Core/Search

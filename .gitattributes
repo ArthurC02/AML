@@ -3,3 +3,6 @@
 *.tmpl text eol=lf
 # The Domain Memory Registry is written and hashed by its own tool: keep its bytes as written.
 domain-memory/** -text
+# Cited by the Domain Memory Registry, whose hashes are over the working copy's bytes: the same bytes on every host.
+docs/domain/** text eol=lf
+src/Aml.Core/** text eol=lf

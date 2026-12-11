@@ -5,7 +5,7 @@ status: draft
 owner: ArthurC
 sources:
   - resource: "docs/domain/glossary.md#L21-21"
-    excerpt_sha256: "sha256:f23cbdddb6ec0d628bb97eb7f8dc421d51199e966a88b0fe13ce504dff0cf0c8"
+    excerpt_sha256: "sha256:c522701f2fccfcb0601f7501d186e1bb1e753d9fe9accce6b5293d2b9e365d4a"
 ---
 NAME, NATIONALITY, GENDER; compared and shown, never counted as support.
 

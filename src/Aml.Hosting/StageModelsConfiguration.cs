@@ -1,7 +1,8 @@
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Infra.Models;
-using Aml.Services;
+using Aml.Services.Jobs;
+using Aml.Services.PublicTextReading;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;

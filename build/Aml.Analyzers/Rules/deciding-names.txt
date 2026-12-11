@@ -14,18 +14,12 @@ src/Aml.Infra/Platform/ Cases.Codes
 # The shared hosting takes the problem texts as a delegate: the code catalog is the bank host's to give.
 src/Aml.Hosting/ Cases.Codes
 # The search is the Search Context's; the Case half of its job is CaseSearchJob.
-src/Aml.Services/SearchService.cs Cases
+src/Aml.Services/Search/ Cases
 src/Aml.Api/SearchRunConfiguration.cs Cases
 # The job dispatcher and its handler shape are cross-cutting: they name nothing of Core but SharedKernel.
-src/Aml.Services/BatchService.cs SharedKernel.Normalization
-src/Aml.Services/BatchService.cs PartiesAndLists
-src/Aml.Services/BatchService.cs PublicTextReading
-src/Aml.Services/BatchService.cs Search
-src/Aml.Services/BatchService.cs IdentityAdjudication
-src/Aml.Services/BatchService.cs Cases
-src/Aml.Services/JobHandler.cs SharedKernel.Normalization
-src/Aml.Services/JobHandler.cs PartiesAndLists
-src/Aml.Services/JobHandler.cs PublicTextReading
-src/Aml.Services/JobHandler.cs Search
-src/Aml.Services/JobHandler.cs IdentityAdjudication
-src/Aml.Services/JobHandler.cs Cases
+src/Aml.Services/Jobs/ SharedKernel.Normalization
+src/Aml.Services/Jobs/ PartiesAndLists
+src/Aml.Services/Jobs/ PublicTextReading
+src/Aml.Services/Jobs/ Search
+src/Aml.Services/Jobs/ IdentityAdjudication
+src/Aml.Services/Jobs/ Cases

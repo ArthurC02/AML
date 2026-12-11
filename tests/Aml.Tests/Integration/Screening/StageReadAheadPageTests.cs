@@ -7,7 +7,7 @@ using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel;
 using Aml.Infra.Models;
 using Aml.Infra.Persistence.Repositories;
-using Aml.Services;
+using Aml.Services.PublicTextReading;
 using Aml.Tests.Unit.Screening;
 
 namespace Aml.Tests.Integration.Screening;

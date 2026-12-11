@@ -1,5 +1,5 @@
 using Aml.Infra.Txt;
-using Aml.Services;
+using Aml.Services.Cases;
 using Aml.Tests.Synthetic;
 
 namespace Aml.Tests.Integration.Sets;

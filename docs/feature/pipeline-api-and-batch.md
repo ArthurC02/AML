@@ -461,7 +461,7 @@ Job statuses: `PENDING`, `RUNNING`, `SUCCEEDED` (with `caseId` and `analysisRevi
 
 ### Job handlers
 
-`BatchService` is the dispatcher: it claims, leases, times and records jobs, and hands each to the `IJobHandler` its host registered for the job's type (`Services/JobHandler.cs`). It names no owner of a job type; each owner registers its handler where its host composes it and translates its own exceptions.
+`BatchService` is the dispatcher: it claims, leases, times and records jobs, and hands each to the `IJobHandler` its host registered for the job's type (`Services/Jobs/JobHandler.cs`). It names no owner of a job type; each owner registers its handler where its host composes it and translates its own exceptions.
 
 | Type | Handler (registered by) |
 |---|---|

@@ -5,7 +5,8 @@ using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel;
 using Aml.Infra.Txt;
-using Aml.Services;
+using Aml.Services.Cases;
+using Aml.Services.PublicTextReading;
 
 namespace Aml.Tests.Integration.PublicText;
 

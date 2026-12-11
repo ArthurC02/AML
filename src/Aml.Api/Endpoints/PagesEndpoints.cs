@@ -1,8 +1,8 @@
 using System.Text.Json.Serialization;
 using Aml.Contracts;
 using Aml.Core.PublicTextReading.Pages;
-using Aml.Services;
 using Aml.Services.Ports;
+using Aml.Services.PublicTextReading;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 

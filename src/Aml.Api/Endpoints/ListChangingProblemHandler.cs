@@ -1,4 +1,4 @@
-using Aml.Services;
+using Aml.Services.PartiesAndLists;
 using Microsoft.AspNetCore.Diagnostics;
 
 namespace Aml.Api.Endpoints;

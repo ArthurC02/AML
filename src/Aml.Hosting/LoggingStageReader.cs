@@ -1,6 +1,6 @@
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel;
-using Aml.Services;
+using Aml.Services.PublicTextReading;
 using Microsoft.Extensions.Logging;
 
 namespace Aml.Hosting;

@@ -5,7 +5,9 @@ using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.State;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Infra.Persistence.Repositories;
-using Aml.Services;
+using Aml.Services.Cases;
+using Aml.Services.PublicTextReading;
+using Aml.Services.Search;
 using Dapper;
 using Microsoft.Data.Sqlite;
 

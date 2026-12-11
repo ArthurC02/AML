@@ -3,7 +3,8 @@ using Aml.Infra.Jobs;
 using Aml.Infra.Persistence;
 using Aml.Infra.Persistence.Repositories;
 using Aml.Infra.Txt;
-using Aml.Services;
+using Aml.Services.Cases;
+using Aml.Services.Jobs;
 using Aml.Services.Ports;
 using Dapper;
 

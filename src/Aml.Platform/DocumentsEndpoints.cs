@@ -2,7 +2,7 @@ using System.Text.Json;
 using Aml.Contracts;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Hosting;
-using Aml.Services;
+using Aml.Services.PublicTextReading;
 using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace Aml.Platform;

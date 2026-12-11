@@ -1,5 +1,5 @@
 using Aml.Core.PublicTextReading;
-using Aml.Services;
+using Aml.Services.PublicTextReading;
 
 namespace Aml.Tests.Unit.PublicText;
 

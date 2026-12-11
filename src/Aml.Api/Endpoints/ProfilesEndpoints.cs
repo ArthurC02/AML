@@ -1,6 +1,6 @@
 using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Retrieval;
-using Aml.Services;
+using Aml.Services.PartiesAndLists;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.OpenApi;
 using static Aml.Api.Endpoints.Uploads;

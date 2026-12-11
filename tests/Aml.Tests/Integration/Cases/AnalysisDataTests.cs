@@ -65,7 +65,7 @@ public sealed class AnalysisDataTests : ServiceTestBase
         const string profile = "名單資料_90000031.txt";
         // 2026-12-07T18:00Z is 2026-12-08 02:00 in Taipei, inside the eight hours each day when the UTC and the bank's dates differ.
         var at = new DateTimeOffset(2026, 12, 7, 18, 0, 0, TimeSpan.Zero);
-        var c = await new Services.CaseService(_cases, new ManualTimeProvider(at), TestDates.Taipei, "test", _lists, ProfileExportReader.ProfileExportText)
+        var c = await new Services.Cases.CaseService(_cases, new ManualTimeProvider(at), TestDates.Taipei, "test", _lists, ProfileExportReader.ProfileExportText)
             .CreateAsync("s-3", "e-3", TxtCaseReader.ReadFiles(files), ct, files);
 
         var first = (await _cases.GetAnalysisAsync(c.CaseId, 1, ct))!;
@@ -100,7 +100,7 @@ public sealed class AnalysisDataTests : ServiceTestBase
         var news = new Core.PartiesAndLists.NewsItem("90000031", "d1", "測試新聞", "某報", null, "王大明遭起訴。");
         var withNews = input with { NewsByProfileId = new Dictionary<string, IReadOnlyList<Core.PartiesAndLists.NewsItem>> { ["90000031"] = [news] } };
         var model = new FakeNewsModel(new Dictionary<string, string> { ["王大明"] = "PER-Suspect" });
-        var service = new Services.CaseService(_cases, TimeProvider.System, TestDates.Taipei, "test", newsModel: model);
+        var service = new Services.Cases.CaseService(_cases, TimeProvider.System, TestDates.Taipei, "test", newsModel: model);
 
         var read = await service.CreateAsync("s-n", "e-n", withNews, ct, files);
         var none = await service.CreateAsync("s-0", "e-0", input with { NewsByProfileId = new Dictionary<string, IReadOnlyList<Core.PartiesAndLists.NewsItem>>() }, ct, files);

@@ -76,7 +76,7 @@ public sealed class RevisionTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         var files = CaseFiles();
         var c = await _cases.CreateAsync(new CaseRecord($"case-taken-{taken}", "s", $"e-{taken}", CaseStatus.Open, 0, null, T0, T0), ct);
-        var service = new Aml.Services.CaseService(new TakenFirst(_cases, taken), TimeProvider.System, TestDates.Taipei, "test");
+        var service = new Aml.Services.Cases.CaseService(new TakenFirst(_cases, taken), TimeProvider.System, TestDates.Taipei, "test");
 
         var analysis = service.ReanalyzeAsync(c.CaseId, TxtCaseReader.ReadFiles(files), ct, files);
 

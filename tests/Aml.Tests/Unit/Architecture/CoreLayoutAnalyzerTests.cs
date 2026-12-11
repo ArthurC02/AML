@@ -28,4 +28,13 @@ public class CoreLayoutAnalyzerTests
             await AnalyzerRun.Diagnostics(new CoreLayoutAnalyzer(), "src/Aml.Core/", sources, []));
         Assert.Empty(await AnalyzerRun.Diagnostics(new CoreLayoutAnalyzer(), "src/Aml.Infra/", [("src/Aml.Infra/A.cs", "class A { }")], []));
     }
+
+    [Theory]
+    [InlineData("src/Aml.Services/", "src/Aml.Services/Cases/A.cs", "namespace Aml.Services.Jobs;\nclass A { }", "namespace Aml.Services.Jobs is not its folder's, Aml.Services.Cases.")]
+    [InlineData("src/Aml.Services/", "src/Aml.Services/Cases/A.cs", "namespace Aml.Services.Cases;\nclass A { }", null)]
+    [InlineData("src/Aml.Services/", "src/Aml.Services/Cases/A.cs", "namespace Aml.Core.Cases;\nclass A { }", "expected exactly one file-scoped Aml.Services.<Name> namespace.")]
+    [InlineData("src/Aml.Core/", "src/Aml.Core/Cases/State/A.cs", "namespace Aml.Core.Cases;\nclass A { }", "namespace Aml.Core.Cases is not its folder's, Aml.Core.Cases.State.")]
+    public async Task The_namespace_is_its_folder_in_core_and_services(string project, string path, string source, string? message) =>
+        Assert.Equal(message is null ? [] : [$"AML0002 {path}:1: {path}: {message}"],
+            await AnalyzerRun.Diagnostics(new CoreLayoutAnalyzer(), project, [(path, source)], []));
 }

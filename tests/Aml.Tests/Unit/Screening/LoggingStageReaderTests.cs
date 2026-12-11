@@ -1,6 +1,6 @@
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Hosting;
-using Aml.Services;
+using Aml.Services.PublicTextReading;
 using Microsoft.Extensions.Logging;
 
 namespace Aml.Tests.Unit.Screening;

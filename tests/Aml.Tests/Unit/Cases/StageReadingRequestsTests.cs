@@ -8,7 +8,7 @@ using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Normalization;
-using Aml.Services;
+using Aml.Services.PublicTextReading;
 
 namespace Aml.Tests.Unit.Cases;
 

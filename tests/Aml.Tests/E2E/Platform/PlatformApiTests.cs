@@ -9,7 +9,7 @@ using System.Text.Json.Nodes;
 using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel;
-using Aml.Services;
+using Aml.Services.PublicTextReading;
 using Aml.Tests.E2E.Cases;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;

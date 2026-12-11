@@ -44,6 +44,36 @@ public class CoreNamespaceOrderAnalyzerTests
     }
 
     [Fact]
+    public async Task The_services_order_holds_its_folders_and_its_root_holds_no_type()
+    {
+        (string, string)[] sources =
+        [
+            ("src/Aml.Services/Jobs/J.cs", "using Aml.Services.Cases;\nnamespace Aml.Services.Jobs;\npublic class J { C? c; }"),
+            ("src/Aml.Services/Cases/C.cs", "using Aml.Services.Jobs;\nnamespace Aml.Services.Cases;\npublic class C { J? j; }"),
+            ("src/Aml.Services/Extra/E.cs", "namespace Aml.Services.Extra;\npublic class E { }"),
+            ("src/Aml.Services/Root.cs", "namespace Aml.Services;\npublic class Root { }"),
+        ];
+        (string, string) project = ("src/Aml.Services/Aml.Services.csproj",
+            "<Project Sdk=\"Microsoft.NET.Sdk\">\n  <ItemGroup>\n    <Using Include=\"Aml.Services.Jobs\" />\n  </ItemGroup>\n</Project>");
+
+        Assert.Equal(
+            [
+                "AML0003 src/Aml.Services/Aml.Services.csproj:3: src/Aml.Services/Aml.Services.csproj: <Using Include=\"Aml.Services.Jobs\" />",
+                "AML0003 src/Aml.Services/Extra/E.cs:2: Aml.Services.Extra is not in services-namespace-order.txt: place it in the order",
+                "AML0003 src/Aml.Services/Jobs/J.cs:1: src/Aml.Services/Jobs/J.cs: Aml.Services.Jobs may not use Aml.Services.Cases: using Aml.Services.Cases;",
+                "AML0003 src/Aml.Services/Root.cs:2: Root is a type of Aml.Services itself: place it in a namespace of services-namespace-order.txt",
+            ],
+            await AnalyzerRun.Diagnostics(new CoreNamespaceOrderAnalyzer(), "src/Aml.Services/", sources,
+                [("build/Aml.Analyzers/Rules/services-namespace-order.txt", "Jobs\nCases\n"), (Rules, Order), project]));
+    }
+
+    [Fact]
+    public async Task A_missing_services_order_fails_the_services_project() =>
+        Assert.Equal(["AML0003 :1: build/Aml.Analyzers/Rules/services-namespace-order.txt is missing or has no row: the rule's data is required"],
+            await AnalyzerRun.Diagnostics(new CoreNamespaceOrderAnalyzer(), "src/Aml.Services/",
+                [("src/Aml.Services/Jobs/J.cs", "namespace Aml.Services.Jobs;\npublic class J { }")], [(Rules, Order)]));
+
+    [Fact]
     public async Task An_allow_row_holds_one_text_in_one_file()
     {
         var with = await AnalyzerRun.Diagnostics(new CoreNamespaceOrderAnalyzer(), "src/Aml.Core/", Sources, [(Rules, Order + Allow)]);

@@ -1,6 +1,6 @@
 using Aml.Core.SharedKernel;
 using Aml.Hosting;
-using Aml.Services;
+using Aml.Services.Host;
 using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace Aml.Api.Endpoints;

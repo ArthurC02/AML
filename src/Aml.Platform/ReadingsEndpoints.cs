@@ -4,7 +4,7 @@ using Aml.Contracts;
 using Aml.Core.PublicTextReading;
 using Aml.Core.SharedKernel;
 using Aml.Hosting;
-using Aml.Services;
+using Aml.Services.PublicTextReading;
 using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace Aml.Platform;

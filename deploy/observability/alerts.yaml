@@ -29,7 +29,7 @@ groups:
     rules:
       # 1. The platform cannot answer: requests the bank host answered 503 PLATFORM_UNAVAILABLE
       # (src/Aml.Api/Endpoints/PlatformUnavailableProblemHandler.cs), or batch attempts that failed with it
-      # (src/Aml.Services/BatchService.cs, FailAsync). Each failure is in one of the two, never both. A batch attempt is
+      # (src/Aml.Services/Jobs/BatchService.cs, FailAsync). Each failure is in one of the two, never both. A batch attempt is
       # counted here only when Platform__TimeoutSeconds is below Batch:Timeout (deploy/onprem/bank.yaml); a hung platform
       # is otherwise recorded as TIMEOUT. Fires on at least two failures within 15 minutes (2: to be measured), not on one;
       # the first failure after a process start may not be counted. Stays firing until 15 minutes after the last.
@@ -81,7 +81,7 @@ groups:
         annotations:
           summary: Over 5% of the calls of stage reader {{ $labels.reader }} on {{ $labels.job }} gave no answer.
 
-      # 4. Case analysis duration (src/Aml.Services/CaseService.cs, CaseTelemetry.AnalysisDuration): the share of analyses
+      # 4. Case analysis duration (src/Aml.Services/Cases/CaseService.cs, CaseTelemetry.AnalysisDuration): the share of analyses
       # over 10 s, the highest default bucket bound, over 5% in 15 minutes and held for 15 minutes.
       - alert: AmlAnalysisSlow
         expr: |

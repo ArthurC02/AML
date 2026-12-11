@@ -1,7 +1,8 @@
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Infra.Jobs;
 using Aml.Infra.Persistence.Repositories;
-using Aml.Services;
+using Aml.Services.Jobs;
+using Aml.Services.PublicTextReading;
 using Dapper;
 using Microsoft.Data.Sqlite;
 

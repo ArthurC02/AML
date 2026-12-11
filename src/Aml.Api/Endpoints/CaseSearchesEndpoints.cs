@@ -1,5 +1,5 @@
 using Aml.Core.Search;
-using Aml.Services;
+using Aml.Services.Cases;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 

@@ -7,8 +7,10 @@ using Aml.Core.Cases.State;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Infra.Models;
 using Aml.Infra.Txt;
-using Aml.Services;
+using Aml.Services.Cases;
+using Aml.Services.Jobs;
 using Aml.Services.Ports;
+using Aml.Services.PublicTextReading;
 using Aml.Tests.Integration.PublicText;
 
 namespace Aml.Tests.Integration.Screening;

@@ -1,5 +1,5 @@
 using Aml.Core.PartiesAndLists.Retrieval;
-using Aml.Services;
+using Aml.Services.Cases;
 using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace Aml.Api.Endpoints;

@@ -4,7 +4,7 @@ using System.Text.Json.Nodes;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.Search;
 using Aml.Infra.Platform;
-using Aml.Services;
+using Aml.Services.Search;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 

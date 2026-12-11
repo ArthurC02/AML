@@ -7,8 +7,10 @@ using Aml.Core.SharedKernel;
 using Aml.Infra.Persistence;
 using Aml.Infra.Persistence.Repositories;
 using Aml.Infra.Txt;
-using Aml.Services;
+using Aml.Services.Cases;
+using Aml.Services.Jobs;
 using Aml.Services.Ports;
+using Aml.Services.PublicTextReading;
 using Dapper;
 
 namespace Aml.Tests.Integration.Pages;

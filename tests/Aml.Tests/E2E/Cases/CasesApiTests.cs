@@ -268,7 +268,7 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         // The workbook renders the effective revision, or ?revision=, and is never cached. Each one is counted by view.
         var counted = new System.Collections.Concurrent.ConcurrentBag<(string Instrument, object? View)>();
         using var meters = new System.Diagnostics.Metrics.MeterListener();
-        meters.InstrumentPublished = (i, l) => { if (i.Meter.Name == Services.AmlTelemetry.Name && i.Name.StartsWith("aml.workbook", StringComparison.Ordinal)) l.EnableMeasurementEvents(i); };
+        meters.InstrumentPublished = (i, l) => { if (i.Meter.Name == Services.Host.AmlTelemetry.Name && i.Name.StartsWith("aml.workbook", StringComparison.Ordinal)) l.EnableMeasurementEvents(i); };
         void Seen<T>(System.Diagnostics.Metrics.Instrument i, T _, ReadOnlySpan<KeyValuePair<string, object?>> tags, object? __)
         {
             foreach (var t in tags) if (t.Key == "view") counted.Add((i.Name, t.Value));

@@ -5,7 +5,8 @@ using Aml.Core.PublicTextReading.Stages;
 using Aml.Hosting;
 using Aml.Infra.Models;
 using Aml.Infra.Txt;
-using Aml.Services;
+using Aml.Services.Cases;
+using Aml.Services.PublicTextReading;
 using Microsoft.Extensions.Logging;
 
 namespace Aml.Tests.Integration.Screening;

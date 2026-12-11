@@ -21,4 +21,4 @@ id AD0001
 # The suppression attributes a source may hold (RepositoryFilesTests): its file, the one diagnostic it names, and why.
 attribute src/Aml.Infra/Persistence/SqliteDatabase.cs CA1001 the writer slot lives as long as the database and never creates a wait handle
 attribute src/Aml.Infra/Web/PoliteFetcher.cs CA1001 the gates never create a wait handle; a dropped site's gates are left to the collector
-attribute src/Aml.Services/BatchService.cs CA1001 the slot semaphore holds no handle and must outlive a drain that overruns the host's shutdown timeout
+attribute src/Aml.Services/Jobs/BatchService.cs CA1001 the slot semaphore holds no handle and must outlive a drain that overruns the host's shutdown timeout

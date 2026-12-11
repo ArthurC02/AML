@@ -28,4 +28,4 @@ parameter Aml.Core.PublicTextReading.NewsReading
 parameter Aml.Core.PublicTextReading.NewsModelReadout
 
 # The service that gives the analysis the stage readings of the port's answer alone, never its digests.
-service src/Aml.Services/CaseService.cs
+service src/Aml.Services/Cases/CaseService.cs

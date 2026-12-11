@@ -11,7 +11,7 @@ internal static class CaseProblems
     public const string PageNotReady = "PAGE_NOT_READY";
     public const string PageUnusable = "PAGE_UNUSABLE";
 
-    public static ProblemHttpResult? Pages(Aml.Services.PinnedPages pinned) =>
+    public static ProblemHttpResult? Pages(Aml.Services.Cases.PinnedPages pinned) =>
         pinned.Unusable.Count > 0
             ? Of(PageUnusable, "Some named pages cannot be used.", "Name only pages that GET /api/pages/{pageId} returns READ; a REFUSED or FAILED page can be sent to POST /api/pages again on a later day.",
                 [.. pinned.Unusable.Select(p => (object)new { parameter = "pageIds", pageId = p.PageId, status = p.Status, problem = p.Problem })])

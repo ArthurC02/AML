@@ -213,13 +213,13 @@ public static class ReceivedPagesTestExtensions
 /// <summary>Test helper: the in-process page side over one store, its receiver and its fetcher composed as a host composes them.</summary>
 public sealed class LocalPages(Aml.Services.Ports.IPageStore store, Func<Uri, CancellationToken, Task<Aml.Core.PublicTextReading.Pages.PageFetch>> fetch, TimeProvider clock,
     Aml.Core.PublicTextReading.INewsModel? newsModel = null, IEnumerable<Aml.Core.PublicTextReading.Stages.IStageReader>? stageReaders = null,
-    Aml.Services.StageReaderObserver? observeStageReader = null, Aml.Services.StageCallObserver? observeStageCall = null,
-    Aml.Core.PublicTextReading.Pages.IPageJudge? pageJudge = null, Aml.Services.PageJudgmentObserver? observeJudgment = null) : Aml.Core.PublicTextReading.Pages.IReceivedPages
+    Aml.Services.PublicTextReading.StageReaderObserver? observeStageReader = null, Aml.Services.PublicTextReading.StageCallObserver? observeStageCall = null,
+    Aml.Core.PublicTextReading.Pages.IPageJudge? pageJudge = null, Aml.Services.PublicTextReading.PageJudgmentObserver? observeJudgment = null) : Aml.Core.PublicTextReading.Pages.IReceivedPages
 {
-    public Aml.Services.PageReceiver Receiver { get; } = new(store, clock);
+    public Aml.Services.PublicTextReading.PageReceiver Receiver { get; } = new(store, clock);
 
-    public Aml.Services.PageFetcher Fetcher { get; } = new(store, fetch,
-        new Aml.Services.PageReader(clock, newsModel, stageReaders, observeStageReader, observeStageCall, pageJudge, observeJudgment), clock);
+    public Aml.Services.PublicTextReading.PageFetcher Fetcher { get; } = new(store, fetch,
+        new Aml.Services.PublicTextReading.PageReader(clock, newsModel, stageReaders, observeStageReader, observeStageCall, pageJudge, observeJudgment), clock);
 
     public Task<IReadOnlyList<Aml.Core.PublicTextReading.Pages.PageReceipt>> SubmitAsync(IReadOnlyList<string> canonicalUrls, bool transient, CancellationToken ct) =>
         Receiver.SubmitAsync(canonicalUrls, transient, ct);
@@ -234,7 +234,7 @@ public sealed class LocalPages(Aml.Services.Ports.IPageStore store, Func<Uri, Ca
     public IAsyncEnumerable<Aml.Core.PublicTextReading.Pages.SettledPage> GetAllAsync(IReadOnlyList<string> pageIds, TimeSpan wait, CancellationToken ct) =>
         Receiver.GetAllAsync(pageIds, wait, ct);
 
-    public Task FetchAsync(Aml.Services.PageJob job, string jobId, bool lastAttempt, Func<Task> beforeWrite, CancellationToken ct, DateTimeOffset? deadline = null) =>
+    public Task FetchAsync(Aml.Services.PublicTextReading.PageJob job, string jobId, bool lastAttempt, Func<Task> beforeWrite, CancellationToken ct, DateTimeOffset? deadline = null) =>
         Fetcher.FetchAsync(job, jobId, lastAttempt, beforeWrite, ct, deadline);
 }
 
@@ -260,7 +260,7 @@ public sealed class FlowMeasurements : IDisposable
     public FlowMeasurements(string instrument)
     {
         Current.Value = [.. Current.Value ?? [], this]; // set in a constructor, a synchronous call: it stays in the caller's flow
-        _listener.InstrumentPublished = (i, l) => { if (i.Meter.Name == Services.AmlTelemetry.Name && i.Name == instrument) l.EnableMeasurementEvents(i); };
+        _listener.InstrumentPublished = (i, l) => { if (i.Meter.Name == Services.Host.AmlTelemetry.Name && i.Name == instrument) l.EnableMeasurementEvents(i); };
         _listener.SetMeasurementEventCallback<long>((_, value, tags, _) =>
         {
             if (Current.Value?.Contains(this) != true) return;

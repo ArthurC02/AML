@@ -1,5 +1,5 @@
 using Aml.Core.Cases;
-using Aml.Services;
+using Aml.Services.Cases;
 
 namespace Aml.Tests.Unit.Pages;
 

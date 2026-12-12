@@ -20,7 +20,8 @@ if (args is ["--help"] or ["-h"])
 if (args.Length == 0 || args.Skip(1).Any(a => a.Split('=', 2) switch
     {
         [var flag] => flag is not ("dev" or "train" or "test" or "old" or "unwrap" or "cached" or "e2e" or "profile"
-            or "stage" or "idents" or "stated" or "frag" or "tagcache" or "ids" or "evids" or "bench" or "read" or "tagger" or "perlabel"),
+            or "stage" or "idents" or "stated" or "frag" or "tagcache" or "ids" or "evids" or "bench" or "read" or "tagger" or "perlabel"
+            or "profile-members"),
         [var key, _] => key is not ("out" or "cache" or "docs" or "rawpages" or "idsref" or "stageout" or "fpout" or "fnout"
             or "rowdump" or "kyc" or "labels" or "min" or "kyc-counts" or "dump" or "identities" or "prior"),
         _ => true
@@ -315,8 +316,12 @@ if (args.Contains("profile"))
     // Persons sharing a written form are one. Events per (document, person, label), and the legal stage they imply.
     var min = double.Parse(args.FirstOrDefault(a => a.StartsWith("min="))?[4..] ?? "0.3", System.Globalization.CultureInfo.InvariantCulture);
     int tp = 0, fp = 0, fn = 0, n = 0, sameStage = 0, unfound = 0, anyBoth = 0, goldNone = 0; var conf = new Dictionary<string, int>(); var rows = new List<string>();
+    bool includeMembers = args.Contains("profile-members");
+    if (includeMembers && min != 0.4)
+        throw new ArgumentException("The profile-members gate dump requires min=0.4.");
     foreach (var d in docs)
     {
+        var before = n;
         var done = new HashSet<string>();
         foreach (var p in d.People.Where(p => p.Role == "PER-Suspect"))
         {
@@ -336,8 +341,11 @@ if (args.Contains("profile"))
             tp += gold.Intersect(pred).Count(); fp += pred.Except(gold).Count(); fn += gold.Except(pred).Count();
             int a = ReferenceStage.Rank(gold), b = ReferenceStage.Rank(pred); if (a == b) sameStage++; else conf[$"{a}->{b}"] = conf.GetValueOrDefault($"{a}->{b}") + 1;
             if ((a > 0) == (b > 0)) anyBoth++;
-            rows.Add($"{d.Name}\t{p.Id}\t{mine.Count}\t{a}\t{b}\t{string.Join(",", gold.Order())}\t{string.Join(",", pred.Order())}");
+            var row = $"{d.Name}\t{p.Id}\t{mine.Count}\t{a}\t{b}\t{string.Join(",", gold.Order())}\t{string.Join(",", pred.Order())}";
+            rows.Add(includeMembers ? $"{row}\t{string.Join(",", ids.Order(StringComparer.Ordinal))}" : row);
         }
+        if (includeMembers)
+            rows.Add($"#\t{d.Name}\t{n - before}");
     }
     Console.WriteLine($"PROFILE: persons {n} (no gold event {goldNone}; reader gave no Profile entity {unfound}) | events P {tp / (double)Math.Max(tp + fp, 1):F3} R {tp / (double)Math.Max(tp + fn, 1):F3} F1 {2.0 * tp / Math.Max(2 * tp + fp + fn, 1):F4} (tp {tp} fp {fp} fn {fn}) | stage same {sameStage} ({sameStage / (double)Math.Max(n, 1):F3}) | any step agrees {anyBoth} ({anyBoth / (double)Math.Max(n, 1):F3})");
     Console.WriteLine("   stage errors gold->model (6 convicted 5 acquitted 4 dismissed 3 indicted 2 wanted 1 alleged 0 none): " + string.Join(" ", conf.OrderByDescending(x => x.Value).Select(x => $"{x.Key}:{x.Value}")));

@@ -1,7 +1,9 @@
 <#
   verify.ps1: verifies a change alone, in a temporary git worktree of HEAD, without the rest of
   the working tree: dotnet build (--no-incremental), dotnet format --verify-no-changes, dotnet test.
-  A failing test run is rerun once (FAILED or FLAKY, with the failing test names).
+  A failing test run is rerun once (FAILED or FLAKY, with the failing test names). A Unit case over the unit time
+  limit fails the run unless it passes within it on the warm rerun, and so does a run without an xunit XML report
+  (unit-time.ps1).
   Runs from anywhere inside the repository, under Windows PowerShell 5.1 or PowerShell 7.
 
     harness/verify.ps1          verify the staged change (git diff --cached) applied on HEAD
@@ -15,7 +17,9 @@ $ErrorActionPreference = 'Stop'
 
 $repo = git rev-parse --show-toplevel
 if ($LASTEXITCODE -ne 0) { Write-Host 'verify: run this inside the git repository.'; exit 2 }
-$id = (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0, 6)
+. (Join-Path $PSScriptRoot 'test-modules.ps1')
+Assert-NoTestSubset 'verify'
+$id =(Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N').Substring(0, 6)
 $tmp = [IO.Path]::GetTempPath()
 $dir = Join-Path $tmp "aml-verify-$id"
 $logs = Join-Path (Join-Path $tmp 'aml-verify-logs') $id
@@ -48,6 +52,11 @@ function Read-Trx([string]$resultsDir) {
   return $r
 }
 
+. (Join-Path $PSScriptRoot 'unit-time.ps1')
+function Get-XunitReports([string]$resultsDir) {
+  , @(Get-ChildItem $resultsDir -Recurse -Filter '*.xml' -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+}
+
 # The script's own dotnet commands must leave no build servers behind, or the worktree cannot be removed.
 $envNames = 'MSBUILDDISABLENODEREUSE', 'DOTNET_CLI_USE_MSBUILD_SERVER', 'UseSharedCompilation', 'DOTNET_CLI_TELEMETRY_OPTOUT'
 $saved = @{}; foreach ($n in $envNames) { $saved[$n] = [Environment]::GetEnvironmentVariable($n) }
@@ -75,7 +84,7 @@ try {
   $steps = @(
     @{ Name = 'build'; Args = @('build', 'Aml.slnx', '--no-incremental', '--disable-build-servers', '-p:UseSharedCompilation=false') },
     @{ Name = 'format'; Args = @('format', 'Aml.slnx', '--verify-no-changes') },
-    @{ Name = 'test'; Args = @('test', '--solution', 'Aml.slnx', '--no-build', '--report-xunit-trx', '--results-directory', (Join-Path $logs 'test')) }
+    @{ Name = 'test'; Args = @('test', '--solution', 'Aml.slnx', '--no-build', '--report-xunit-trx', '--report-xunit-xml', '--results-directory', (Join-Path $logs 'test')) }
   )
   $lines = @(); $failed = $false
   foreach ($s in $steps) {
@@ -92,12 +101,20 @@ try {
       $lines += $t; continue
     }
     $first = Read-Trx (Join-Path $logs 'test')
-    if ($rc -eq 0) { $lines += "$t  total $($first.Total), passed $($first.Passed), failed 0, skipped $($first.Skipped)"; continue }
+    $dll = Join-Path $dir 'tests/Aml.Tests/bin/Debug/net10.0/Aml.Tests.dll'
+    if ($rc -eq 0) {
+      $lines += "$t  total $($first.Total), passed $($first.Passed), failed 0, skipped $($first.Skipped)"
+      if (-not (Test-UnitTime (Get-XunitReports (Join-Path $logs 'test')) $dll $logs)) { Write-Host "Logs: $logs"; $failed = $true; break }
+      continue
+    }
     Write-Host "  test failed (exit $rc, $($first.Failed) failing); rerunning once ..."
     $rerun = $s.Args[0..($s.Args.Count - 2)] + (Join-Path $logs 'test-rerun')
     $rc2 = Invoke-Logged 'test-rerun' $rerun
     $second = Read-Trx (Join-Path $logs 'test-rerun')
-    if ($rc2 -eq 0) { Write-Host '!!!!! FLAKY: tests failed, then passed on the rerun. Failing in the first run:' -ForegroundColor Yellow }
+    if ($rc2 -eq 0) {
+      Write-Host '!!!!! FLAKY: tests failed, then passed on the rerun. Failing in the first run:' -ForegroundColor Yellow
+      if (-not (Test-UnitTime (Get-XunitReports (Join-Path $logs 'test-rerun')) $dll $logs)) { $failed = $true }
+    }
     else { Write-Host "FAILED: tests failed twice ($($second.Failed) failing in the rerun). Failing in the first run:" -ForegroundColor Red; $failed = $true }
     if ($first.Names.Count -eq 0) { Write-Host '  (no failing test in the TRX report: the run itself failed, see test.log)' }
     $first.Names | ForEach-Object { Write-Host "  $_" }

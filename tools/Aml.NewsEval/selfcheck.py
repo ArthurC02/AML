@@ -68,6 +68,23 @@ class ReadingFoldTests(unittest.TestCase):
         output = self.evaluate("cached", "kyc=dev2", "min=0.4", f"labels={self.root / 'labels'}")
         self.assertIn("PAGE ROLE dev2 Victim TP=1 FP=0 FN=0", output)
 
+    def test_kyc_undetermined_event_does_not_score_either_way(self):
+        docs_file = self.root / "train.jsonl"
+        json_lines(docs_file, [json.loads(docs_file.read_text().splitlines()[0])])
+        label_path = self.root / "labels/v10/ver/one.json"
+        label = json.loads(label_path.read_bytes())
+        event = label["events"][0]
+        event["undetermined"] = True
+        label["events"].append({**event, "type": "Search"})
+        label_path.write_text(json.dumps(label), encoding="utf-8")
+        args = ("cached", "kyc=dev2", "min=0.4", f"labels={self.root / 'labels'}")
+
+        self.assertIn("KYC dev2 all TP=1 FP=0 FN=0", self.evaluate(*args))
+
+        label["events"].append({**event, "undetermined": False})
+        label_path.write_text(json.dumps(label), encoding="utf-8")
+        self.assertIn("KYC dev2 all TP=2 FP=0 FN=0", self.evaluate(*args))
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)

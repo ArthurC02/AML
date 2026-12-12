@@ -6,6 +6,7 @@ using Aml.Core.SharedKernel;
 
 namespace Aml.Tests.Unit.Cases;
 
+[Unit(typeof(CaseLifecycle))]
 public sealed class CaseLifecycleTests
 {
     [Theory]

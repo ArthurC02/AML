@@ -21,7 +21,7 @@ The data holds real names. It stays outside the repo; the scripts print counts a
 | `score_rows.py <model dir> <rows.jsonl> [thr]` | row-level F1 of an event model on a rows file (made-up or held-out rows) | | stdout |
 | `e2e.sh <tag> [pair]` | the strict and working end-to-end measures on both dev sets at 0.40 (builds and runs `tools/Aml.NewsEval`) | documents in `AML_EVAL`, the pair | dumps in `AML_EVAL`, stdout |
 | `gold_merge.py dev\|dev2 <dump> [thr] [fixdir]` | scores an evaluator dump against every labelled event (strict, fragment, written-name measure) | labels, split | stdout |
-| `score_role_event.py dev\|dev2 <dump.pv>` | strict person/role/event F1 at 0.40; called by `e2e.sh` | evaluator probability dump and gold | stdout |
+| `score_role_event.py dev\|dev2 <dump.pv> [--profile <dump.tsv>]` | Profile-person gate, strict person/role/event F1 and historical recall at 0.40; omit `--profile` for the strict score alone | evaluator dumps and gold | stdout |
 | `selfcheck.py` | asserts on `prep`, `build_job`, `paths` helpers with made-up inputs; no data, no GPU | | `selfcheck OK` |
 
 `build_job.py ev --include-case-only` appends unnamed case-only train rows with loss on case-step heads. For partial supervision, list unresolved, active, nonpositive heads in the train row's `unknown_heads`; the builder validates the mask and the reviewed trainer excludes those cells from loss.
@@ -54,6 +54,15 @@ pair and caches as absolute paths. Run `--help` for the console syntax. Modes in
 Profile person), `stage` (the rules' legal stage against the annotated one; `stageout=sg-<set>-r17.tsv` writes the rows
 `tools/stage-model/score.py` reads), `idents`, `stated`, `frag`, `tagcache`, `ids`, `evids`, `rowdump=`, `bench`, `read`.
 In `e2e` mode, `identities=<file>` writes entity roles, hashed name forms, scoring IDs and event offsets and probabilities as JSONL.
+To score a frozen annotation revision, add `profile-members min=0.4 dump=profile.tsv` to the evaluator's `profile`
+mode and pass that TSV with `--profile` to `score_role_event.py` alongside the same pair's strict `.pv` dump.
+Set `AML_DATA` to the frozen label root. The Profile-person gate uses the evaluator's recorded group of party IDs
+and the selected revision's labels. The strict score uses the union of typed links in both case scopes and a
+separate prior marker per party. Historical recall separately counts recovered prior-only typed keys and prior
+markers, without inferring a case scope for the reader's typed prediction.
+An event marked `"undetermined": true` carries uncertain ownership for its party. In each scoring view a key
+supported solely by such an event contributes nothing whether emitted or absent. Definite evidence for the
+same key takes precedence, including after Profile aliases or KYC case facts are grouped.
 The evaluator compares Core names, identifier values and quotes in the product’s length-preserving reading fold.
 Annotation IDs and exact gold event ownership stay as supplied. Cached tag spans are selected by document ID;
 legacy event entries are matched by folded mention and sentence. The fragment scorer folds archived text before

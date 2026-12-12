@@ -8,6 +8,7 @@ using Aml.Core.PublicTextReading.Stages;
 
 namespace Aml.Tests.Unit.Cases;
 
+[Unit(typeof(CaseNews))]
 public sealed class CaseNewsTests
 {
     private const string Name = "Morgan Vale";

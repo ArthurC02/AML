@@ -5,6 +5,45 @@
     <!-- test naming, public test classes, and fixture state shared with derived test classes -->
     <NoWarn>$(NoWarn);CA1707;CA1515;CA1051</NoWarn>
   </PropertyGroup>
+  <!-- A subset build (docs/plan/poc-delivery-plan.md#measuring-the-tests): harness/mutate.ps1 sets AmlTestKind and
+       AmlTestModule, each one name or a ;-list, in its Stryker run's environment only, and the project compiles Support,
+       Synthetic and the <Kind>/<Module> folders chosen. A value of only ; and blanks is unset; _AmlTestSubset is what the
+       analyzers read (Directory.Build.props). -->
+  <PropertyGroup>
+    <_AmlTestChosen>$([System.String]::Copy('$(AmlTestKind)$(AmlTestModule)').Replace(';', '').Trim())</_AmlTestChosen>
+    <_AmlTestSubset Condition="'$(_AmlTestChosen)' != ''">true</_AmlTestSubset>
+  </PropertyGroup>
+  <Target Name="AmlTestSubset" BeforeTargets="BeforeBuild" Condition="'$(_AmlTestSubset)' == 'true'">
+    <PropertyGroup>
+      <_AmlSelection>AmlTestKind '$(AmlTestKind)', AmlTestModule '$(AmlTestModule)'</_AmlSelection>
+    </PropertyGroup>
+    <Error Condition="'$(CI)' != '' or '$(GITHUB_ACTIONS)' != ''" Text="$(_AmlSelection): a subset build of the tests under CI; only harness/mutate.ps1 sets them." />
+    <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(AmlTestKind)$(AmlTestModule)', '^[A-Za-z0-9;\s]*$'))"
+           Text="$(_AmlSelection): each value is folder names of letters and digits, split by ;" />
+    <ItemGroup>
+      <_AmlKind Include="$(AmlTestKind)" />
+      <_AmlModule Include="$(AmlTestModule)" />
+      <_AmlBadKind Include="@(_AmlKind)" Condition="!Exists('%(Identity)') or '%(Identity)' == 'Support' or '%(Identity)' == 'Synthetic' or '%(Identity)' == 'bin' or '%(Identity)' == 'obj'" />
+    </ItemGroup>
+    <Error Condition="'@(_AmlBadKind)' != ''" Text="AmlTestKind: @(_AmlBadKind, ', ') is no kind folder of tests/Aml.Tests" />
+    <ItemGroup>
+      <_AmlPair Include="@(_AmlKind)" Module="%(_AmlModule.Identity)" Condition="'@(_AmlKind)' != '' and '@(_AmlModule)' != ''" />
+      <_AmlSelected Include="%(_AmlKind.Identity)/**/*.cs" Condition="'%(_AmlKind.Identity)' != '' and '@(_AmlModule)' == ''" />
+      <_AmlSelected Include="*/%(_AmlModule.Identity)/**/*.cs" Module="%(_AmlModule.Identity)" Exclude="Support/**;Synthetic/**;bin/**;obj/**" Condition="'%(_AmlModule.Identity)' != '' and '@(_AmlKind)' == ''" />
+      <_AmlSelected Include="%(_AmlPair.Identity)/%(_AmlPair.Module)/**/*.cs" Module="%(_AmlPair.Module)" Condition="'%(_AmlPair.Identity)' != ''" />
+      <_AmlChosenModule Include="%(_AmlSelected.Module)" Condition="'%(_AmlSelected.Module)' != ''" />
+      <_AmlMissingModule Include="@(_AmlModule)" Exclude="@(_AmlChosenModule)" />
+    </ItemGroup>
+    <Error Condition="'@(_AmlMissingModule)' != ''" Text="AmlTestModule: @(_AmlMissingModule, ', ') is no module folder under the kinds chosen" />
+    <Error Condition="'@(_AmlSelected)' == ''" Text="$(_AmlSelection): no test file is chosen" />
+    <ItemGroup>
+      <_AmlFolder Include="$([System.Text.RegularExpressions.Regex]::Match('%(_AmlSelected.Identity)', '^[^\\/]+[\\/][^\\/]+').Value.Replace('\', '/'))" />
+      <_AmlKept Include="Support/**/*.cs;Synthetic/**/*.cs;@(_AmlSelected)" />
+      <_AmlDropped Include="@(Compile)" Exclude="@(_AmlKept)" />
+      <Compile Remove="@(_AmlDropped)" />
+    </ItemGroup>
+    <Message Importance="high" Text="Aml.Tests: a subset build ($(_AmlSelection)) compiles Support, Synthetic and @(_AmlFolder->Distinct(), ', ')" />
+  </Target>
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
     <Using Include="Xunit" />

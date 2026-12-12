@@ -11,6 +11,7 @@ namespace Aml.Analyzers;
 public sealed class Repository
 {
     public const string RulesFolder = "build/Aml.Analyzers/Rules/";
+    public const string TestSubsetProperty = "build_property._AmlTestSubset";
     private readonly string _root;
     private readonly Compilation _compilation;
     private readonly ImmutableArray<AdditionalText> _files;
@@ -34,17 +35,24 @@ public sealed class Repository
 
     public bool IsCore => Project == CoreLayoutAnalyzer.Core;
 
-    public static Repository? Of(CompilationAnalysisContext context)
+    public static Repository? Of(CompilationAnalysisContext context) => Of(context.Options, context.Compilation, context.CancellationToken);
+
+    public static Repository? Of(AnalyzerOptions analyzerOptions, Compilation compilation, CancellationToken cancellationToken)
     {
-        var options = context.Options.AnalyzerConfigOptionsProvider.GlobalOptions;
+        var options = analyzerOptions.AnalyzerConfigOptionsProvider.GlobalOptions;
         if (!options.TryGetValue("build_property.AmlRepositoryRoot", out var root) || string.IsNullOrWhiteSpace(root)
             || !options.TryGetValue("build_property.ProjectDir", out var project) || string.IsNullOrWhiteSpace(project))
             return null;
         root = Slashes(root).TrimEnd('/') + "/";
         project = Slashes(project).TrimEnd('/') + "/";
         if (!project.StartsWith(root, StringComparison.OrdinalIgnoreCase)) return null;
-        return new Repository(root, project.Substring(root.Length), context.Compilation, context.Options.AdditionalFiles, context.CancellationToken);
+        return new Repository(root, project.Substring(root.Length), compilation, analyzerOptions.AdditionalFiles, cancellationToken);
     }
+
+    /// <summary>A subset build of the test project, as Aml.Tests.csproj alone decides it: no whole-project count judges its tests.</summary>
+    public static bool IsTestSubset(AnalyzerOptions analyzerOptions) =>
+        analyzerOptions.AnalyzerConfigOptionsProvider.GlobalOptions.TryGetValue(TestSubsetProperty, out var value)
+        && string.Equals(value.Trim(), "true", StringComparison.OrdinalIgnoreCase);
 
     public string Relative(string path)
     {

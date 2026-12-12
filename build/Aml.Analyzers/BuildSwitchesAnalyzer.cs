@@ -21,6 +21,8 @@ public sealed class BuildSwitchesAnalyzer : DiagnosticAnalyzer
     // Spelt in two parts so that this file is not itself a source naming the attribute.
     public const string SuppressionName = "Suppress" + "Message";
     private static readonly DiagnosticDescriptor Rule = Report.Rule(Id, "Build files keep the rules on");
+    private const string SubsetOnly = "only harness/mutate.ps1 chooses a subset build of the tests";
+    private static readonly string[] BuildExtensions = [".csproj", ".props", ".targets", ".rsp", ".globalconfig"];
     private static readonly Regex NamedId = new(@"\G(?:Attribute)?\s*\(\s*""[^""]*""\s*,\s*""(?<id>[^""]+)""");
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Rule);
@@ -51,13 +53,16 @@ public sealed class BuildSwitchesAnalyzer : DiagnosticAnalyzer
     {
         var name = path.Substring(path.LastIndexOf('/') + 1);
         return !path.StartsWith("tools/", StringComparison.Ordinal)
-            && (path.EndsWith(".csproj", StringComparison.Ordinal) || name.StartsWith("Directory.Build.", StringComparison.Ordinal) || name == "Directory.Packages.props");
+            && (name.StartsWith("Directory.Build.", StringComparison.Ordinal) || name == ".editorconfig" || BuildExtensions.Any(e => name.EndsWith(e, StringComparison.Ordinal)));
     }
 
     /// <summary>What in one build file can switch a rule off, each with its line.</summary>
     public static IEnumerable<(int Line, string Message)> Find(string path, string text, Switches switches)
     {
         if (path.EndsWith(".rsp", StringComparison.Ordinal)) return [(1, $"{path}: a response file can set any property: none is read")];
+        if (path.EndsWith("config", StringComparison.Ordinal))
+            return [.. text.Split('\n').Select((line, i) => (Line: i + 1, Name: switches.Subset.FirstOrDefault(s => line.IndexOf("build_property." + s.Name, StringComparison.OrdinalIgnoreCase) >= 0).Name))
+                .Where(f => f.Name is not null).Select(f => (f.Line, $"{path}: names build_property.{f.Name}: {SubsetOnly}"))];
         var found = Suppressions(text).Select(s => (s.Line, $"{path}: names the {SuppressionName} attribute")).ToList();
         XDocument document;
         try { document = XDocument.Parse(text, LoadOptions.SetLineInfo); }
@@ -73,6 +78,9 @@ public sealed class BuildSwitchesAnalyzer : DiagnosticAnalyzer
         var name = e.Name.LocalName;
         if (switches.Settings.FirstOrDefault(s => name == s || e.Attributes().Any(a => a.Value.Contains(s)) || (!e.HasElements && e.Value.Contains(s))) is { } setting)
             yield return $"{path}: {setting} can switch the analyzers off";
+        foreach (var (subset, _) in switches.Subset.Where(s => s.File != path && (string.Equals(name, s.Name, StringComparison.OrdinalIgnoreCase)
+                     || e.Attributes().Any(a => Regex.IsMatch(a.Value, $@"(?<!\w){s.Name}\s*=", RegexOptions.IgnoreCase)))))
+            yield return $"{path}: sets {subset}: {SubsetOnly}";
         if (name == "TreatWarningsAsErrors" && !string.Equals(e.Value.Trim(), "true", StringComparison.OrdinalIgnoreCase))
             yield return $"{path}: TreatWarningsAsErrors is {e.Value.Trim()}";
         if (switches.Quiet.Contains(name) && switches.Ids.FirstOrDefault(id => e.Value.IndexOf(id, StringComparison.OrdinalIgnoreCase) >= 0) is { } quieted)
@@ -106,7 +114,8 @@ public sealed class Switches
 {
     private Switches(RuleFile rules)
     {
-        rules.OnlyKeys("reference", "condition", "setting", "quiet", "id", "attribute");
+        rules.OnlyKeys("reference", "condition", "setting", "quiet", "id", "attribute", "subset");
+        Subset = [.. rules.Keyed("subset").Select(s => (s.Row.Fields[1], s.Row.Fields.Length > 2 ? s.Row.Fields[2] : null))];
         Reference = rules.One("reference").Value;
         Condition = rules.One("condition").Value;
         Settings = [.. rules.Values("setting")];
@@ -123,6 +132,9 @@ public sealed class Switches
     public IReadOnlyList<string> Quiet { get; }
     public IReadOnlyList<string> Ids { get; }
     public IReadOnlyList<(RuleRow Row, string Path, string Id)> Attributes { get; }
+
+    /// <summary>The subset build's properties, each with the one build file that may set it, if any.</summary>
+    public IReadOnlyList<(string Name, string? File)> Subset { get; }
 
     public static Switches Read(RuleFile rules) => new(rules);
 }

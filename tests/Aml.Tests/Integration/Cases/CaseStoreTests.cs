@@ -4,12 +4,11 @@ using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.State;
 using Aml.Core.SharedKernel;
 using Aml.Infra.Cases.Persistence;
-using Dapper;
-using Microsoft.Data.Sqlite;
 
 namespace Aml.Tests.Integration.Cases;
 
 /// <summary>Repository contract: the same suite must pass on SQL Server or Oracle before either replaces SQLite.</summary>
+[Integration(typeof(CaseStore))]
 public sealed class CaseStoreTests : IDisposable
 {
     private readonly TestDatabase _test = new();
@@ -28,24 +27,6 @@ public sealed class CaseStoreTests : IDisposable
 
     private static AnalysisRecord Analysis(string caseId, int revision) =>
         new(caseId, revision, ScreeningAssessment.Review, new CaseAnalysis([], [], []), null, null, null, T0.AddMinutes(revision));
-
-    [Theory]
-    [InlineData(0)] // an earlier release, before the format was recorded
-    [InlineData(11)] // the last version without the MATCH decision
-    [InlineData(StoredFormat.Version + 1)]
-    public void A_database_of_another_format_is_refused_and_this_format_upgrades_again(int other)
-    {
-        _test.Db.Upgrade();
-        using (var c = new SqliteConnection(_test.ConnectionString))
-        {
-            c.Open();
-            Assert.Equal(StoredFormat.Version, c.ExecuteScalar<long>("PRAGMA user_version;"));
-            c.Execute($"PRAGMA user_version = {other};");
-        }
-
-        var e = Assert.Throws<InvalidOperationException>(_test.Db.Upgrade);
-        Assert.Contains("Delete the database file", e.Message, StringComparison.Ordinal);
-    }
 
     [Fact]
     public async Task Round_trip_and_idempotent_create()

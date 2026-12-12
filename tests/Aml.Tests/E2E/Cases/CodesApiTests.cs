@@ -1,9 +1,11 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using Aml.Core.Cases.Codes;
 using Aml.Core.SharedKernel;
 
 namespace Aml.Tests.E2E.Cases;
 
+[EndToEnd(typeof(CodeCatalog))]
 public sealed class CodesApiTests(ApiHost api) : IClassFixture<ApiHost>
 {
     [Fact]

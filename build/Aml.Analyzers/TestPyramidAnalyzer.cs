@@ -5,9 +5,10 @@ using Microsoft.CodeAnalysis.Diagnostics;
 namespace Aml.Analyzers;
 
 /// <summary>
-/// AML0017: each layer has fewer tests than the one under it, by the ratios of Rules/test-pyramid.txt: E2E drives the API,
-/// Integration runs services and repositories on SQLite, Unit runs in process. A test is a [Fact] or [Theory] method,
-/// counted once whatever its rows, by its class's namespace segment Aml.Tests.&lt;Layer&gt;; every layer named has a test.
+/// AML0017: each kind of the pyramid has fewer tests than the one under it, by the ratios of Rules/test-pyramid.txt: E2E
+/// drives a host, Integration runs components together or a real resource, Unit one rule or type in memory; Architecture
+/// and Performance stand outside it. A test is a [Fact] or [Theory] method, counted once whatever its rows, by its class's
+/// namespace segment Aml.Tests.&lt;Kind&gt;; every kind named has a test. A subset build of the test project skips the counts.
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class TestPyramidAnalyzer : DiagnosticAnalyzer
@@ -32,6 +33,7 @@ public sealed class TestPyramidAnalyzer : DiagnosticAnalyzer
         if (ratios.Count == 0) throw rules.Error(rules.Start, "no \"<layer> >= <n> x <layer>\" row");
         if (ratios.FirstOrDefault(r => r.Fields.Length != 5 || r.Fields[1] != ">=" || r.Fields[3] != "x") is { } odd)
             throw rules.Error(rules.At(odd), $"expected \"<layer> >= <n> x <layer above>\": {odd.Text}");
+        if (Repository.IsTestSubset(context.Options)) return;
         var counts = TestClasses.AllTypes(context.Compilation.Assembly.GlobalNamespace)
             .SelectMany(t => TestClasses.FactMethods(t).Select(_ => Layer(t)))
             .GroupBy(l => l).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);

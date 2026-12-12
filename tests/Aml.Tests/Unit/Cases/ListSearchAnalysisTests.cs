@@ -11,6 +11,7 @@ namespace Aml.Tests.Unit.Cases;
 /// when the table has it, one of its own with no rows otherwise; a candidate without its Profile file, or past the limit of
 /// 100, is not evaluated, never dropped. Invented names.
 /// </summary>
+[Unit(typeof(CaseAnalyzer))]
 public class ListSearchAnalysisTests
 {
     private static readonly ScreenedSubject Customer = new(SubjectRole.Customer, null, ["張文華"], Gender.Male, new PartialDate(1980, 5, 20), ["TW"], null, null, null, null, [], []);

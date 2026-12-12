@@ -236,4 +236,70 @@ if "--training-loss" in sys.argv:
     clean = torch.zeros_like(targets)
     torch.testing.assert_close(training_loss(clean, targets, None, None),
                                torch.nn.functional.binary_cross_entropy_with_logits(clean, targets))
+def check_profile_gate():
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+    from score_role_event import profile_counts
+
+    # The second alias's event belongs to the Profile group. Keep event and
+    # prior marker as separate labels, and reject exact equality at the gate.
+    typed = [f"Event{i}" for i in range(18)]
+    gold = {("doc", "p2", "Suspect", event) for event in typed}
+    gold.add(("doc", "p2", "Suspect", "prior"))
+    parties = {("doc", "p1"), ("doc", "p2")}
+    emitted = ",".join(typed + ["prior", "extra"])
+    with TemporaryDirectory() as folder:
+        path = Path(folder) / "profile.tsv"
+        row = f"doc\tp1\t1\t0\t0\t\t{emitted}\tp1,p2\n#\tdoc\t1\n"
+        path.write_text(row, encoding="utf-8")
+        assert profile_counts(path, gold, parties, {"doc"}) == dict(
+            persons=1, passes_gate=True, tp=19, fp=1, fn=0, f1=38 / 39
+        )
+        undecided = {("doc", "p1", "Suspect", label) for label in ("prior", "extra", "absent")}
+        assert profile_counts(path, gold, parties, {"doc"}, undecided) == dict(
+            persons=1, passes_gate=True, tp=19, fp=0, fn=0, f1=1.0
+        )
+        path.write_text(row.replace(",extra", ",extra,second"), encoding="utf-8")
+        assert profile_counts(path, gold, parties, {"doc"}) == dict(
+            persons=1, passes_gate=False, tp=19, fp=2, fn=0, f1=0.95
+        )
+        path.write_text("#\tdoc\t1\n", encoding="utf-8")
+        try:
+            profile_counts(path, gold, parties, {"doc"})
+        except ValueError as error:
+            assert str(error) == "Incomplete Profile-person dump or unexpected split"
+        else:
+            raise AssertionError("Dropped Profile-person row was accepted")
+
+
+def check_undetermined_reference():
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+    from score_role_event import reference
+
+    events = [
+        dict(persons=["p1"], orgs=[], type=kind, certainty="Stated",
+             prior=is_prior, undetermined=uncertain)
+        for kind, is_prior, uncertain in [
+            ("Arrest", False, True),
+            ("Arrest", False, False),
+            ("Search", False, True),
+            ("Conviction", True, True),
+            ("Bail", True, False),
+        ]
+    ]
+    label = dict(persons=[dict(id="p1", party="Suspect")], orgs=[], events=events)
+    with TemporaryDirectory() as folder:
+        root = Path(folder)
+        (root / "doc.json").write_text(json.dumps(label), encoding="utf8")
+        gold, history, markers, _, undecided = reference({"doc"}, root, ["."])
+        key = ("doc", "p1", "Suspect")
+        assert gold == {(*key, event) for event in ("Arrest", "Bail", "prior")}
+        assert history == {(*key, "Bail")}
+        assert markers == {(*key, "prior")}
+        assert undecided == {(*key, event) for event in ("Search", "Conviction")}
+
+
+check_profile_gate()
+check_undetermined_reference()
 print("selfcheck OK")

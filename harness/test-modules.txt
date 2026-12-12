@@ -1,80 +1,23 @@
 # Which test modules a changed path runs: harness/test.ps1 -Changed reads this file, the build guards it (AML0018).
-# One line a path prefix (from the repository root) and its modules, comma-separated; "shared" runs every module.
-# The longest matching prefix wins. A path no prefix matches runs every module. A test under
-# tests/Aml.Tests/<Layer>/<Module>/ runs its own module without a line here.
+# A product path src/<project>/<Context>/... runs that Context's module (the Contexts of test-layout.txt, SharedKernel and
+# PartiesAndLists included) and needs no line; a test under tests/Aml.Tests/<Kind>/<Module>/ runs its own module. Here:
+# the cross-cutting module Host, the build, and the shared resources that run every module ("all"). One line a path
+# prefix (from the repository root, a "*" segment matching any one segment) and its modules, comma-separated; the
+# longest matching prefix wins. A path nothing maps runs every module. -Changed is the inner loop; the commit gate runs
+# everything.
 
-src/Aml.Core/SharedKernel/                              shared
-src/Aml.Core/PartiesAndLists/                           shared
-src/Aml.Core/PartiesAndLists/NameStatistics/            Retrieval
-src/Aml.Core/PartiesAndLists/Retrieval/                 Retrieval
-src/Aml.Core/PartiesAndLists/Retrieval/ListSearch.cs    Retrieval,Cases
-src/Aml.Core/PublicTextReading/                         PublicText
-src/Aml.Core/PublicTextReading/Stages/                  Screening
-src/Aml.Core/PublicTextReading/Pages/                   Pages
-src/Aml.Core/Search/                                    Pages
-src/Aml.Core/IdentityAdjudication/                      Identity
-src/Aml.Core/Cases/                                     Cases
-src/Aml.Core/Cases/Conditions/                          Screening
-src/Aml.Core/Cases/Scoring/                             Identity
-src/Aml.Core/Cases/Codes/                               shared
-src/Aml.Core/Cases/ListSearchFile.cs                    Cases,Retrieval
-src/Aml.Core/Cases/PageCandidates.cs                    Pages
-src/Aml.Core/Cases/PageUrls.cs                          Pages
-src/Aml.Core/Cases/RequestedPages.cs                    Pages
+src/*/Persistence/              all
+src/*/Ports/                    all
+src/*/Jobs/                     Host
+src/*/Platform/                 Host
+src/*/Host/                     Host
+src/*/Json/                     Host
+src/Aml.Api/Examples/           Cases
+src/Aml.Api/Program.cs          Host
+src/Aml.Platform/Program.cs     Host
 
-src/Aml.Infra/Persistence/                  Cases,Pages,Retrieval
-src/Aml.Infra/Platform/                     Platform
-src/Aml.Infra/Jobs/                         Cases
-src/Aml.Infra/SharedKernel/                 Extraction
-src/Aml.Infra/PartiesAndLists/              Retrieval
-src/Aml.Infra/PartiesAndLists/Txt/          Extraction
-src/Aml.Infra/PublicTextReading/            Extraction,Pages,Platform,PublicText,Screening
-src/Aml.Infra/PublicTextReading/Models/     Screening,PublicText
-src/Aml.Infra/PublicTextReading/Models/OllamaPageJudge.cs       Pages
-src/Aml.Infra/PublicTextReading/Models/page-judgment-prompt.txt Pages
-src/Aml.Infra/PublicTextReading/Web/        Pages
-src/Aml.Infra/PublicTextReading/Web/MainText                    Extraction
-src/Aml.Infra/PublicTextReading/Web/PdfText.cs                  Extraction
-src/Aml.Infra/PublicTextReading/Web/RepeatedLines.cs            Extraction
-src/Aml.Infra/PublicTextReading/Platform/   Platform
-src/Aml.Infra/PublicTextReading/Persistence/ Pages
-src/Aml.Infra/Search/                       Pages
-src/Aml.Infra/Search/PlatformWebSearch.cs   Platform
-src/Aml.Infra/Cases/                        Cases
-src/Aml.Infra/Cases/Txt/                    Extraction
-
-src/Aml.Services/Ports/                     Cases,Pages,Retrieval
-src/Aml.Services/Host/                      shared
-src/Aml.Services/Jobs/                      Cases,Pages
-src/Aml.Services/PartiesAndLists/           Retrieval
-src/Aml.Services/PublicTextReading/         Cases,Pages,PublicText,Screening
-src/Aml.Services/Search/                    Pages
-src/Aml.Services/Cases/                     Cases,Pages,Retrieval
-
-src/Aml.Api/Host/                           Cases
-src/Aml.Api/Host/PlatformReadingsConfiguration.cs Platform
-src/Aml.Api/PartiesAndLists/                Retrieval,Cases
-src/Aml.Api/PartiesAndLists/ProfilesEndpoints.cs Retrieval
-src/Aml.Api/PublicTextReading/              Pages
-src/Aml.Api/Search/                         Pages
-src/Aml.Api/IdentityAdjudication/           Identity
-src/Aml.Api/IdentityAdjudication/NameFrequencyConfiguration.cs Retrieval
-src/Aml.Api/Cases/                          Cases
-src/Aml.Api/Cases/CaseSearchesEndpoints.cs  Cases,Pages
-src/Aml.Api/Cases/AnalysisConfiguration.cs  shared
-src/Aml.Api/Examples/                       Cases
-
-src/Aml.Contracts/Json/                     Cases
-src/Aml.Contracts/PartiesAndLists/          Retrieval,Cases
-src/Aml.Contracts/PublicTextReading/        Platform
-src/Aml.Contracts/Search/                   Platform
-src/Aml.Contracts/Cases/                    Cases
-
-src/Aml.Platform/                           Platform
-src/Aml.Hosting/                            shared
-build/                                      shared
-Directory.Build.props                       shared
-Directory.Packages.props                    shared
-
-tests/Aml.Tests/Support/                    shared
-tests/Aml.Tests/Synthetic/                  Sets
+build/                          Build
+Directory.Build.props           all
+Directory.Packages.props        all
+tests/Aml.Tests/Support/        all
+tests/Aml.Tests/Synthetic/      all

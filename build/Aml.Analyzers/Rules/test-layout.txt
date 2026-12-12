@@ -1,6 +1,13 @@
-# AML0016. The test project, its layers and modules (one namespace Aml.Tests.<Layer>.<Module> a test class), and the
-# namespaces its other types may use.
+# AML0016. The test project; each kind with its tag attribute; the modules: the Contexts, the namespace segments that are
+# the cross-cutting module Host, and the namespace that is the module Build. A test class is in Aml.Tests.<Kind>.<Module>
+# and carries one tag attribute of that kind naming objects of that module. The other types' namespaces are the support's.
 project tests/Aml.Tests/
-layers Unit Integration E2E
-modules Identity Screening PublicText Pages Retrieval Extraction Cases Platform Architecture Sets
+kind Unit Aml.Tests.UnitAttribute
+kind Integration Aml.Tests.IntegrationAttribute
+kind E2E Aml.Tests.EndToEndAttribute
+kind Architecture Aml.Tests.ArchitectureAttribute
+kind Performance Aml.Tests.PerformanceAttribute
+contexts SharedKernel PartiesAndLists PublicTextReading Search IdentityAdjudication Cases
+host Persistence Jobs Platform Host Ports Json
+build Aml.Analyzers
 support Aml.Tests Aml.Tests.Synthetic

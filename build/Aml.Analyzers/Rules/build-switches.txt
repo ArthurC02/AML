@@ -1,5 +1,5 @@
-# AML0020. No build file the analyzed projects read (every project file and Directory.Build.* of src/ and tests/, and the
-# root's Directory.* files) switches the build's rules off. tools/ builds without the rules and is not read: the one condition
+# AML0020. No build file the analyzed projects read (every project file, .props, .targets, .rsp, .editorconfig and
+# .globalconfig of src/ and tests/, and the root's) switches the build's rules off. tools/ builds without the rules and is not read: the one condition
 # the analyzers' reference stands under in Directory.Build.props.
 reference build/Aml.Analyzers/Aml.Analyzers.csproj
 condition '$(MSBuildProjectName)' != 'Aml.Analyzers' and !$(MSBuildProjectDirectory.StartsWith('$(MSBuildThisFileDirectory)tools'))
@@ -10,6 +10,13 @@ setting RunAnalyzersDuringBuild
 setting RunCodeAnalysis
 setting ImportDirectoryBuildProps
 setting ImportDirectoryBuildTargets
+
+# The subset build's properties (tests/Aml.Tests/Aml.Tests.csproj), each with the one file that may set it: AmlTestKind and
+# AmlTestModule come only from harness/mutate.ps1's Stryker run. No build file sets one, as an element or a "name=" in an
+# attribute, and no .editorconfig or .globalconfig names its build_property.
+subset AmlTestKind
+subset AmlTestModule
+subset _AmlTestSubset tests/Aml.Tests/Aml.Tests.csproj
 
 # A warning switch that may not name these ids.
 quiet NoWarn

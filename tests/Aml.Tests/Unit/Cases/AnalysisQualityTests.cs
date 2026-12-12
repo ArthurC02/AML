@@ -1,11 +1,12 @@
-using Aml.Core.Cases;
-using Aml.Core.Cases.Explanation;
 using Aml.Core.Cases.State;
-using Aml.Infra.Cases.Txt;
 
 namespace Aml.Tests.Unit.Cases;
 
-/// <summary>A revision without hits has no rates and counts the subject's findings once each, by catalog key.</summary>
+/// <summary>
+/// Analysis quality from counts: each cell count divided by the total cells, no rates without comparison cells or hits,
+/// and the subject's findings counted once each, by catalog key.
+/// </summary>
+[Unit(typeof(AnalysisQuality))]
 public class AnalysisQualityTests
 {
     [Fact]
@@ -41,15 +42,4 @@ public class AnalysisQualityTests
         Assert.Equal(new Dictionary<string, int> { ["ENCODING_FALLBACK"] = 1, ["PLACEHOLDER_DASH"] = 1 }, q.FindingCounts);
     }
 
-    [Fact]
-    public void Each_finding_key_counts_once_per_hit()
-    {
-        var input = TxtCaseReader.Read(GoldenCaseTests.Folder("GC-11"));
-        var golden = ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, TestDates.AsOf)).Hits[0];
-        var hit = golden with { DataQualityFindings = ["ENCODING_FALLBACK:a.txt", "ENCODING_FALLBACK:b.txt", "PLACEHOLDER_DASH"] };
-
-        var q = AnalysisQuality.Of([hit, hit], ["SUBJECT_ONLY"], notEvaluated: 0);
-
-        Assert.Equal(new Dictionary<string, int> { ["ENCODING_FALLBACK"] = 2, ["PLACEHOLDER_DASH"] = 2 }, q.FindingCounts);
-    }
 }

@@ -40,13 +40,18 @@
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'Aml.Core'">
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)Directory.*;$(MSBuildThisFileDirectory)src/**/*.csproj;$(MSBuildThisFileDirectory)tests/**/*.csproj;$(MSBuildThisFileDirectory)tests/**/Directory.Build.*"
                      Exclude="$(MSBuildProjectFullPath);$(MSBuildThisFileDirectory)tests/*/bin/**;$(MSBuildThisFileDirectory)tests/*/obj/**" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory).editorconfig;$(MSBuildThisFileDirectory)*.globalconfig;$(MSBuildThisFileDirectory)*.rsp;$(MSBuildThisFileDirectory)*.targets;$(MSBuildThisFileDirectory)src/**/.editorconfig;$(MSBuildThisFileDirectory)src/**/*.globalconfig;$(MSBuildThisFileDirectory)src/**/*.rsp;$(MSBuildThisFileDirectory)src/**/*.props;$(MSBuildThisFileDirectory)src/**/*.targets;$(MSBuildThisFileDirectory)tests/**/.editorconfig;$(MSBuildThisFileDirectory)tests/**/*.globalconfig;$(MSBuildThisFileDirectory)tests/**/*.rsp;$(MSBuildThisFileDirectory)tests/**/*.props;$(MSBuildThisFileDirectory)tests/**/*.targets"
+                     Exclude="$(MSBuildThisFileDirectory)Directory.*;$(MSBuildThisFileDirectory)src/**/Directory.Build.*;$(MSBuildThisFileDirectory)tests/**/Directory.Build.*;$(MSBuildThisFileDirectory)src/*/bin/**;$(MSBuildThisFileDirectory)src/*/obj/**;$(MSBuildThisFileDirectory)tests/*/bin/**;$(MSBuildThisFileDirectory)tests/*/obj/**" />
   </ItemGroup>
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'Aml.Core' or '$(MSBuildProjectName)' == 'Aml.Tests'">
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)src/**/Directory.Build.*"
                      Exclude="$(MSBuildThisFileDirectory)src/*/bin/**;$(MSBuildThisFileDirectory)src/*/obj/**" />
   </ItemGroup>
-  <!-- AML0001 counts the analyzers' own sources in the test project: a project cannot load itself as an analyzer. -->
+  <!-- AML0001 counts the analyzers' own sources in the test project: a project cannot load itself as an analyzer.
+       _AmlTestSubset is true when AmlTestKind or AmlTestModule is non-blank (Aml.Tests.csproj); AML0001 and AML0016-AML0018
+       then skip their counts over the whole test project. -->
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'Aml.Tests'">
+    <CompilerVisibleProperty Include="_AmlTestSubset" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)harness/test-modules.txt" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)build/Aml.Analyzers/**/*.cs"
                      Exclude="$(MSBuildThisFileDirectory)build/Aml.Analyzers/bin/**;$(MSBuildThisFileDirectory)build/Aml.Analyzers/obj/**" />

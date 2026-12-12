@@ -152,7 +152,7 @@ Decisions:
 
 - **Full objects by default.** `GET /api/cases/{caseId}`, `…/hits/{hit}` and `GET /api/profiles/{profileId}` return the full object; `view=summary` returns pure functions over the stored records, without identifier values and, of personal data, only names. A Case write returns the Case summary with its links; other writes return their own record ([REST resources](feature/pipeline-api-and-batch.md#rest-resources)).
 - **Operations.** One tag per operation by business area (`Cases`, `Batches`, `Profiles`, `Sources`, `Reference data`), a unique stable `operationId`, and a description of what it does and its business rules. RFC 9457 problems with a code-catalog `type`, `errors[]` and `fix`; key paging with `nextPageToken`; `top` and `truncated` on candidate lists.
-- **Contracts.** The OpenAPI document and every published JSON Schema are snapshots in `tests/Aml.Tests/E2E/Cases/Contracts`; any difference fails a test.
+- **Contracts.** The OpenAPI document and every published JSON Schema are snapshots in `tests/Aml.Tests/E2E/Host/Contracts`; any difference fails a test.
 - **AI-ready data**, each condition checked by a test:
 
 | Use | Condition |

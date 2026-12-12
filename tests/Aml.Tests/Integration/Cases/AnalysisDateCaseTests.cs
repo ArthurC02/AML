@@ -10,6 +10,7 @@ namespace Aml.Tests.Integration.Cases;
 /// The analysis date is the bank's local date (Analysis:TimeZone, default Asia/Taipei, UTC+8), not the UTC date
 /// (identity-adjudication.md#real-dates; user, 2026-12-08: 「台北時間」). Invented customer 張文華, passport P00123456 (TW).
 /// </summary>
+[Integration(typeof(CaseService))]
 public sealed class AnalysisDateCaseTests : ServiceTestBase
 {
     private static readonly Document Passport = new("PASSPORT", "P00123456", "TW");

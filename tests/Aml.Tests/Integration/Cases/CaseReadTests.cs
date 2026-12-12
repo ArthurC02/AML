@@ -8,6 +8,7 @@ using Aml.Services.Host;
 namespace Aml.Tests.Integration.Cases;
 
 /// <summary>Reading Cases back: the revision list and keyset-paged search.</summary>
+[Integration(typeof(CaseService))]
 public sealed class CaseReadTests : ServiceTestBase
 {
     [Fact]

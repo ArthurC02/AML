@@ -1,0 +1,83 @@
+using System.Net;
+using Aml.Core.PublicTextReading;
+using Aml.Core.SharedKernel;
+using Aml.Infra.PublicTextReading.Platform;
+
+namespace Aml.Tests.Architecture.PublicTextReading;
+
+/// <summary>
+/// The bank side's client of readText (platform-contract.md) on failure: the platform's unavailability (unreachable,
+/// 5xx, not JSON) one exception, JSON of another shape and a refusal of the request (4xx) a defect.
+/// </summary>
+[Architecture(typeof(PlatformNewsStageReadings))]
+public class PlatformNewsStageReadingsFailureTests
+{
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(120);
+    private static readonly DateTimeOffset T0 = new(2026, 12, 5, 0, 0, 0, TimeSpan.Zero);
+    private static readonly DateOnly AsOf = new(2026, 12, 5);
+
+    private static readonly NewsStageRequest[] Requests =
+    [
+        new("P-2", ["Prosecutors indicted Chang Wen-hua.", "A court heard the case."], ["Chang Wen-hua"]),
+        new("P-1", ["Chang Wen-hua was convicted."], ["Chang Wen-hua", "CHANG WEN HUA"]),
+    ];
+
+    private static PlatformNewsStageReadings Client(PlatformStub platform, TimeProvider? clock = null, Action<int, int?, TimeSpan>? observe = null) =>
+        new(PlatformStub.Client(platform), Timeout, clock ?? new ManualTimeProvider(T0), PlatformStub.KnownCode, observe);
+
+    [Theory]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    [InlineData(HttpStatusCode.RequestTimeout)]
+    [InlineData(HttpStatusCode.TooManyRequests)]
+    public async Task A_server_error_is_the_platform_unavailable(HttpStatusCode status)
+    {
+        var e = await Assert.ThrowsAsync<PlatformUnavailableException>(() =>
+            Client(PlatformStub.Replying(status)).ReadAsync(Requests, AsOf, TestContext.Current.CancellationToken));
+
+        Assert.Equal($"The platform answered {(int)status}.", e.Message);
+    }
+
+    // Something between the hosts answered 200 with a page of its own: not the platform's answer, so not a defect.
+    [Theory]
+    [InlineData("text/html", "<html><body>Proxy</body></html>", "the answer is not JSON")]
+    [InlineData("text/plain", "{\"schemaVersion\":2,\"readings\":[]}", "the answer is not JSON")]
+    [InlineData("application/json", "<html><body>Proxy</body></html>", "the answer does not parse as JSON")]
+    [InlineData("application/json", "{\"schemaVersion\":2,", "the answer does not parse as JSON")]
+    public async Task A_200_that_is_not_JSON_is_the_platform_unavailable(string mediaType, string body, string message)
+    {
+        var e = await Assert.ThrowsAsync<PlatformUnavailableException>(() =>
+            Client(PlatformStub.Replying(HttpStatusCode.OK, body, mediaType)).ReadAsync(Requests, AsOf, TestContext.Current.CancellationToken));
+
+        Assert.EndsWith(message + ".", e.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task JSON_of_another_shape_is_a_defect_not_unavailability()
+    {
+        var platform = PlatformStub.Replying(HttpStatusCode.OK, """{"schemaVersion":2,"readings":"none","digests":[]}""");
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => Client(platform).ReadAsync(Requests, AsOf, TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest)]
+    [InlineData(HttpStatusCode.NotFound)]
+    [InlineData(HttpStatusCode.TemporaryRedirect)]
+    public async Task A_refused_request_is_a_defect_of_the_client_not_unavailability(HttpStatusCode status)
+    {
+        var e = await Assert.ThrowsAsync<PlatformRequestRejectedException>(() =>
+            Client(PlatformStub.Replying(status)).ReadAsync(Requests, AsOf, TestContext.Current.CancellationToken));
+
+        Assert.Equal($"The platform refused the request with {(int)status}.", e.Message);
+    }
+
+    [Fact]
+    public async Task A_platform_that_cannot_be_reached_is_unavailable()
+    {
+        var platform = new PlatformStub((_, _) => throw new HttpRequestException(HttpRequestError.ConnectionError, "refused"));
+
+        var e = await Assert.ThrowsAsync<PlatformUnavailableException>(() => Client(platform).ReadAsync(Requests, AsOf, TestContext.Current.CancellationToken));
+
+        Assert.Equal("The platform could not be reached (ConnectionError).", e.Message);
+    }
+}

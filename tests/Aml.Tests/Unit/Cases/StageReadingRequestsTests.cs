@@ -20,6 +20,7 @@ namespace Aml.Tests.Unit.Cases;
 /// received page's person is not asked: its stage is stored with the page (external-sources.md#common-path). Invented
 /// Profiles and texts.
 /// </summary>
+[Unit(typeof(CaseAnalyzer))]
 public class StageReadingRequestsTests
 {
     private static readonly SourceProfile Fraud =

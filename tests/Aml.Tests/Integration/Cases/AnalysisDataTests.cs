@@ -5,10 +5,12 @@ using Aml.Core.SharedKernel;
 using Aml.Infra.Cases.Txt;
 using Aml.Infra.PartiesAndLists.Txt;
 using Dapper;
+using Aml.Services.Cases;
 
 namespace Aml.Tests.Integration.Cases;
 
 /// <summary>AI-ready data of a stored revision: the fact tables agree with the JSON, and the lineage names what it was computed from.</summary>
+[Integration(typeof(CaseService))]
 public sealed class AnalysisDataTests : ServiceTestBase
 {
     private static Dictionary<string, string> Files(string gc) => GoldenCaseFiles.Read(gc);

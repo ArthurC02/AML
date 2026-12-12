@@ -64,15 +64,18 @@ internal static class KycScore
                     owners.Add(id, owner);
                 }
             var gold = new HashSet<Fact>();
+            var undetermined = new HashSet<Fact>();
             var pred = new HashSet<Fact>();
             foreach (var ev in labels.GetProperty("events").EnumerateArray())
             {
                 var prior = ev.TryGetProperty("prior", out var flag) && flag.ValueKind == JsonValueKind.True;
                 var type = prior ? "PriorRecord" : ev.GetProperty("type").GetString()!;
                 var certainty = ev.GetProperty("certainty").GetString()!;
+                var target = ev.TryGetProperty("undetermined", out var uncertain) && uncertain.GetBoolean()
+                    ? undetermined : gold;
                 foreach (var key in new[] { "persons", "orgs" })
                     foreach (var who in ev.GetProperty(key).EnumerateArray())
-                        gold.Add(Event(owners[who.GetString()!].Id, type, certainty));
+                        target.Add(Event(owners[who.GetString()!].Id, type, certainty));
             }
             foreach (var owner in owners.Values.Distinct())
             {
@@ -126,6 +129,8 @@ internal static class KycScore
                 var fact = Event("", ev.Type.ToString(), ev.Certainty.ToString());
                 if (fact.Group == "case") pred.Add(fact);
             }
+            undetermined.ExceptWith(gold);
+            pred.ExceptWith(undetermined);
             documentCounts?.Add(JsonSerializer.Serialize(new
             {
                 doc = doc.Name,

@@ -7,7 +7,8 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace Aml.Analyzers;
 
-/// <summary>AML0001: whole-line comments above a project's limit (AGENTS.md, Rules for changes, Comments).</summary>
+/// <summary>AML0001: whole-line comments above a project's limit (AGENTS.md, Rules for changes, Comments); a subset build of the
+/// test project counts only the analyzers' sources.</summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class CommentShareAnalyzer : DiagnosticAnalyzer
 {
@@ -32,8 +33,12 @@ public sealed class CommentShareAnalyzer : DiagnosticAnalyzer
     private static void Analyze(CompilationAnalysisContext context)
     {
         var ct = context.CancellationToken;
-        Check(context, context.Compilation.AssemblyName, context.Compilation.SyntaxTrees.Where(t => !IsGenerated(t, ct)),
-            at => (Limit(context.Options.AnalyzerConfigOptionsProvider, at), Location.Create(at, new TextSpan(0, 0))));
+        if (!Repository.IsTestSubset(context.Options))
+        {
+            var sources = context.Compilation.SyntaxTrees.Where(t => !IsGenerated(t, ct));
+            Check(context, context.Compilation.AssemblyName, sources,
+                at => (Limit(context.Options.AnalyzerConfigOptionsProvider, at), Location.Create(at, new TextSpan(0, 0))));
+        }
         // A project cannot load itself as an analyzer: this project's sources come to the test project as additional files
         // (Directory.Build.props) and are counted there, at the default limit.
         var own = context.Options.AdditionalFiles.Where(f => f.Path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))

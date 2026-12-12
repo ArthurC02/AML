@@ -118,11 +118,14 @@
         "tests/Aml.Tests/Integration/Screening/StageReadAheadPageTests.cs",
         "tests/Aml.Tests/Integration/Screening/StageReaderCaseTests.cs",
         "tests/Aml.Tests/Integration/Sets/SyntheticCaseServiceTests.cs",
+        "tests/Aml.Tests/Support/BatchServiceExtensions.cs",
         "tests/Aml.Tests/Support/EmittedCodes.cs",
         "tests/Aml.Tests/Support/FakeNewsModel.cs",
+        "tests/Aml.Tests/Support/IdentityShortcuts.cs",
         "tests/Aml.Tests/Support/JobStoreExtensions.cs",
         "tests/Aml.Tests/Support/ListSearchFiles.cs",
         "tests/Aml.Tests/Support/ProblemCodeConstants.cs",
+        "tests/Aml.Tests/Support/ProductShortcuts.cs",
         "tests/Aml.Tests/Support/ScriptedQueue.cs",
         "tests/Aml.Tests/Support/ServiceTestBase.cs",
         "tests/Aml.Tests/Support/StandInServers.cs",
@@ -154,6 +157,7 @@
         "tests/Aml.Tests/Unit/Architecture/RepositoryFilesTests.cs",
         "tests/Aml.Tests/Unit/Architecture/RuleDataTests.cs",
         "tests/Aml.Tests/Unit/Architecture/SourceConditionsReadNoNewsTextAnalyzerTests.cs",
+        "tests/Aml.Tests/Unit/Architecture/SqlModulesAnalyzerTests.cs",
         "tests/Aml.Tests/Unit/Architecture/TestLayoutAnalyzerTests.cs",
         "tests/Aml.Tests/Unit/Architecture/TestPyramidAnalyzerTests.cs",
         "tests/Aml.Tests/Unit/Architecture/TextCleaningAnalyzerTests.cs",
@@ -166,6 +170,7 @@
         "tests/Aml.Tests/Unit/Cases/CaseViewsTests.cs",
         "tests/Aml.Tests/Unit/Cases/CodeCatalogTests.cs",
         "tests/Aml.Tests/Unit/Cases/ExplanationTests.cs",
+        "tests/Aml.Tests/Unit/Cases/FoundPageFileTests.cs",
         "tests/Aml.Tests/Unit/Cases/GoldenCaseTests.cs",
         "tests/Aml.Tests/Unit/Cases/GoldenMetricsTests.cs",
         "tests/Aml.Tests/Unit/Cases/ListSearchAnalysisTests.cs",
@@ -295,8 +300,8 @@
     "tests"
   ],
   "source_policy_report": {
-    "files": 531,
-    "total_bytes": 6579768,
+    "files": 538,
+    "total_bytes": 6624649,
     "oversized_files": [],
     "errors": []
   },
@@ -307,9 +312,9 @@
   },
   "git_state": {
     "tracked_objects": {
-      "docs": "c22163a61eca32b12c262a5f821e37415e1bd146",
-      "src": "00627b70b61f0e701b316854c4899d4eca604304",
-      "tests": "2bb388dc14d54c259223df9a5b57e4402d89d156"
+      "docs": "e6ee8023311a2c2edecc1d9d3acc68b646923f70",
+      "src": "8b0381a5ea9c31e0b470facf4262436e73c91ddb",
+      "tests": "3dbd0ac6041a472c7b4f291b8564091d28d27d12"
     },
     "dirty_sources": []
   },
@@ -317,20 +322,20 @@
     {
       "path": "docs",
       "file_count": 21,
-      "digest": "sha256:ebf00ae436f2b4454e339eb65b479327324bc2049d8006b0ef7b46090cec5084",
+      "digest": "sha256:07c541b931fc7a6925ec077e306b257dfd82239fc3bbf53e7a1159f6900a2fdd",
       "listing_sha256": "sha256:02f79987f3cbb7ff8fe88d44efaad4bdbc1b829478ebd6faacf3c9e1f99f2eab"
     },
     {
       "path": "src",
-      "file_count": 298,
-      "digest": "sha256:84a3eee55f487a58d8155d259169b46d857d7e17408d47591a9e0aa68aa9bb29",
-      "listing_sha256": "sha256:023d035edc899c614ec9c3bcb3bd8b3f7200cccefb806bf294128306d31d4b8f"
+      "file_count": 300,
+      "digest": "sha256:b1db8e1b66b60081b10ddbf72e93bb7eedc76eed1fc3ca843a8a3dbdeee1ae80",
+      "listing_sha256": "sha256:0f0dac503c0716d77427f110761fd1ba87b12305ea4a1c234ce546aaabc8beef"
     },
     {
       "path": "tests",
-      "file_count": 212,
-      "digest": "sha256:66444521d729244158b108c4f20aaef2d271c859dda0945261e5374e8c75ba7a",
-      "listing_sha256": "sha256:f33de291bb0902b05041c110253acdd829e1e62399ccbf6704e767e1033f7517"
+      "file_count": 217,
+      "digest": "sha256:7fbf88d055a30aab12a42e6215a1f3cd8d68928cf2eed31049c3155aef3c0a7a",
+      "listing_sha256": "sha256:962440892388d410a6c8b7a6a3b3129ad7a6e9f5bb33f8212984d6650231e089"
     }
   ]
 }

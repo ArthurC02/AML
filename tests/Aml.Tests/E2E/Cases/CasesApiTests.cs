@@ -1,13 +1,14 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Aml.Services.Cases;
 using Aml.Tests.Synthetic;
-using Aml.Tests.Unit.Cases;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Aml.Tests.E2E.Cases;
 
+[EndToEnd(typeof(CaseService))]
 public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
 {
 
@@ -118,7 +119,7 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         var evidence = Assert.Single(view.GetProperty("decisiveEvidence").EnumerateArray());
         Assert.Equal(("DOCUMENT", "EXACT", "UNIQUE"), (Str(evidence, "group"), Str(evidence, "status"), Str(evidence, "strength")));
 
-        var workbook = WorkbookTests.Read(await client.GetByteArrayAsync($"/api/cases/{caseId}/workbook", ct));
+        var workbook = WorkbookSheets.Read(await client.GetByteArrayAsync($"/api/cases/{caseId}/workbook", ct));
         var rows = workbook.Single(sheet => sheet.Name == "命中").Rows;
         var exported = Assert.Single(rows.Skip(1));
         Assert.Equal("MATCH", exported[Array.IndexOf(rows[0], "身分判斷")]);
@@ -286,9 +287,9 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Empty(workbook.Headers.AcceptRanges);
         Assert.True(workbook.Headers.CacheControl?.NoStore);
         Assert.Equal(["nosniff"], workbook.Headers.GetValues("X-Content-Type-Options"));
-        var sheets = WorkbookTests.Read(await workbook.Content.ReadAsByteArrayAsync(ct));
+        var sheets = WorkbookSheets.Read(await workbook.Content.ReadAsByteArrayAsync(ct));
         Assert.Equal(["說明", "命中", "比對", "證據", "證據分數", "來源", "新聞人物", "新聞事件", "模型人物", "模型事件", "變更", "代碼"], sheets.Select(s => s.Name)); // pipeline-api-and-batch.md#case-workbook
-        var fullBook = WorkbookTests.Read(await client.GetByteArrayAsync($"/api/cases/{caseId}/workbook?view=full", ct));
+        var fullBook = WorkbookSheets.Read(await client.GetByteArrayAsync($"/api/cases/{caseId}/workbook?view=full", ct));
         Assert.Contains("受檢對象的值", fullBook.Single(s => s.Name == "比對").Rows[0]);
         Assert.DoesNotContain("受檢對象的值", sheets.Single(s => s.Name == "比對").Rows[0]);
         // Revision 1 is no longer effective, so its conclusion only points to the effective one.
@@ -329,47 +330,6 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         var content = openApi.GetProperty("paths").GetProperty("/api/cases").GetProperty("post").GetProperty("requestBody").GetProperty("content");
         Assert.True(content.TryGetProperty("multipart/form-data", out _));
         Assert.True(content.TryGetProperty("application/json", out _));
-    }
-
-    [Fact]
-    public async Task Workbooks_past_the_concurrency_limit_are_refused_with_429_and_other_endpoints_are_not()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        // One permit and no queue; the Case store holds the first request until the test opens it.
-        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var open = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        await using var limited = api.WithWebHostBuilder(b => b
-            .UseSetting("Api:WorkbookConcurrency", "1").UseSetting("Api:WorkbookQueue", "0")
-            .ConfigureTestServices(s => s.AddSingleton<Services.Ports.ICaseStore>(sp =>
-            {
-                var proxy = System.Reflection.DispatchProxy.Create<Services.Ports.ICaseStore, Gated>();
-                var gate = (Gated)(object)proxy;
-                (gate.Inner, gate.Entered, gate.Open) = (ActivatorUtilities.CreateInstance<Infra.Cases.Persistence.CaseStore>(sp), entered, open);
-                return proxy;
-            })));
-        using var client = limited.CreateClient();
-
-        var held = client.GetAsync("/api/cases/unknown/workbook", ct);
-        try
-        {
-            await entered.Task.WaitAsync(TimeSpan.FromSeconds(30), ct);
-            using var refused = await client.GetAsync("/api/cases/unknown/workbook", ct);
-            Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
-            Assert.Equal(["1"], refused.Headers.GetValues("Retry-After"));
-            var problem = await refused.Content.ReadFromJsonAsync<JsonElement>(ct);
-            Assert.Equal(("/api/codes/HTTP_ERROR", 429), (problem.GetProperty("type").GetString(), problem.GetProperty("status").GetInt32()));
-            Assert.Contains("Retry-After", problem.GetProperty("fix").GetString(), StringComparison.Ordinal);
-            using var other = await client.GetAsync("/api/codes/HTTP_ERROR", ct);
-            Assert.Equal(HttpStatusCode.OK, other.StatusCode);
-        }
-        finally
-        {
-            open.TrySetResult(); // a failed assertion must not leave the held request hanging the host's disposal
-        }
-        using var first = await held;
-        Assert.Equal(HttpStatusCode.NotFound, first.StatusCode);
-        using var again = await client.GetAsync("/api/cases/unknown/workbook", ct);
-        Assert.Equal(HttpStatusCode.NotFound, again.StatusCode);
     }
 
     /// <summary>Settings that cannot work stop the start; the message names the setting. A language model's timeout must stay

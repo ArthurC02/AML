@@ -19,7 +19,7 @@ public sealed class NameFrequencyLineageTests : ServiceTestBase
     {
         var born = new PartialDate(1980, 5, 20);
         var s = new ScreenedSubject(SubjectRole.Customer, null, ["阮彥澄"], Gender.Male, born, ["TW"], null, null, null, null, [], []);
-        var p = new SourceProfile("DJ:1", Gender.Male, ["阮彥澄"], profileBirthDate ? [born] : [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
+        var p = new SourceProfile(ProfileKey.Of("DJ:1"), Gender.Male, ["阮彥澄"], profileBirthDate ? [born] : [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
         return new CaseInput(s, [new CandidateRow("阮彥澄", "1", null, false)], new Dictionary<string, SourceProfile> { ["1"] = p },
             new Dictionary<string, IReadOnlyList<NewsItem>>(), []);
     }

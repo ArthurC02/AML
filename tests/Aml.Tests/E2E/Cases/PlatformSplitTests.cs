@@ -338,7 +338,7 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
         var db = split.Services.GetRequiredService<Infra.Persistence.SqliteDatabase>();
         await using var c = await db.OpenAsync(ct);
         const string url = "https://127.0.0.1/left-behind";
-        var pageId = Core.PublicTextReading.Pages.PageUrl.PageId(url);
+        var pageId = Core.PublicTextReading.Pages.PageId.Of(url).ToString();
         await Dapper.SqlMapper.ExecuteAsync(c, "INSERT INTO web_page (page_id, canonical_url, status, requested_at, job_id, batch_id) " +
             "VALUES (@pageId, @url, 'PENDING', '2026-01-01T00:00:00.0000000Z', 'j-left', 'b-left')", new { pageId, url });
         await Dapper.SqlMapper.ExecuteAsync(c, db.Sql["Job.Enqueue"], new
@@ -442,11 +442,11 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Equal(JsonSerializer.Serialize(inProcessAnalysis.Lineage!.Pages, AmlJson.Options), JsonSerializer.Serialize(viaPlatformAnalysis.Lineage!.Pages, AmlJson.Options));
         Assert.Equal(inProcessAnalysis.Lineage.NewsModelVersion, viaPlatformAnalysis.Lineage.NewsModelVersion);
         // The page person's digest came from the platform, with the model's readout when it is configured.
-        var pageDigest = viaPlatformAnalysis.Explanation!.Hits.Single(h => h.ProfileKey == $"WEB:{pageId}-1").NewsDigest!;
+        var pageDigest = viaPlatformAnalysis.Explanation!.Hits.Single(h => h.ProfileKey.ToString() == $"WEB:{pageId}-1").NewsDigest!;
         Assert.Equal(newsModel, pageDigest.Model is not null);
-        var snapshot = Core.Cases.PageSnapshots.FileName(pageId);
+        var snapshot = Core.Cases.PageSnapshots.FileName(Core.PublicTextReading.Pages.PageId.Parse(pageId));
         Assert.Equal((await store.LatestInputAsync(oneId, ct))![snapshot], (await store.LatestInputAsync(splitId, ct))![snapshot]);
-        Assert.Contains(viaPlatformAnalysis.Result.Hits, h => h.Profile.ProfileKey == $"WEB:{pageId}-1");
+        Assert.Contains(viaPlatformAnalysis.Result.Hits, h => h.Profile.ProfileKey.ToString() == $"WEB:{pageId}-1");
         // The judgment read on the platform reaches the Case's pages[], shown beside the page's persons.
         var judgment = Assert.Single(viaPlatformAnalysis.Result.Pages!).Judgment!;
         Assert.Equal((Core.PublicTextReading.Pages.PageCategory.Crime, Core.PublicTextReading.Pages.PageTier.Key, customer.Subject.Names[0]),
@@ -491,11 +491,11 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
 
         var firm = Assert.Single(Assert.Single(viaPlatform.Result.Pages!).Firms!);
         Assert.Equal(($"WEB:{pageId}-F1", "鼎盛資產管理公司", Core.SharedKernel.OrganisationNameLevel.Stem, (int?)6, true),
-            (firm.ProfileKey, firm.Name, firm.NameStatus, firm.StemLength, firm.Candidate));
+            (firm.ProfileKey.ToString(), firm.Name, firm.NameStatus, firm.StemLength, firm.Candidate));
         var hit = Assert.Single(viaPlatform.Result.Hits);
         Assert.Equal(($"WEB:{pageId}-F1", Core.IdentityAdjudication.IdentityDecision.Review, "ENTITY_NAME_AGREEMENT", "PAGE_FIRM_STAGE_NOT_READ",
                 Core.Cases.Assessment.ScreeningAssessment.Review, (Core.Cases.Assessment.ReviewPriority?)Core.Cases.Assessment.ReviewPriority.Normal),
-            (hit.Profile.ProfileKey, hit.Identity.Decision, Assert.Single(hit.Identity.ReasonCodes), Assert.Single(Assert.Single(hit.Conditions).ReasonCodes),
+            (hit.Profile.ProfileKey.ToString(), hit.Identity.Decision, Assert.Single(hit.Identity.ReasonCodes), Assert.Single(Assert.Single(hit.Conditions).ReasonCodes),
                 hit.PairResult, hit.ReviewPriority));
         var explained = Assert.Single(viaPlatform.Explanation!.Hits);
         Assert.StartsWith($"收到網頁的公司 WEB:{pageId}-F1", explained.Summary.ExternalData, StringComparison.Ordinal);

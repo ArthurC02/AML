@@ -60,7 +60,7 @@ public sealed class StageReadAheadPageRetryTests : ServiceTestBase
         var calls = new Calls();
         var pages = Pages(new ManualTimeProvider(T0), null, null, new Classifier(), Llm("N", calls, ahead: true));
         await Assert.ThrowsAsync<StageAnswerMissingException>(() => Fetch(pages, lastAttempt: false, ct));
-        Assert.Equal(PageStatus.Pending, (await pages.GetAsync(PageUrl.PageId(Url), ct))!.Status);
+        Assert.Equal(PageStatus.Pending, (await pages.GetAsync(PageId.Of(Url), ct))!.Status);
         Assert.Equal((0, 1), (calls.Sync.Count, calls.Awaited.Count));
     }
 
@@ -77,7 +77,7 @@ public sealed class StageReadAheadPageRetryTests : ServiceTestBase
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Fetch(pages, lastAttempt: true, cts.Token));
 
         Assert.Equal(1, server.Calls);
-        Assert.Equal(PageStatus.Pending, (await pages.GetAsync(PageUrl.PageId(Url), TestContext.Current.CancellationToken))!.Status);
+        Assert.Equal(PageStatus.Pending, (await pages.GetAsync(PageId.Of(Url), TestContext.Current.CancellationToken))!.Status);
     }
 
     private sealed class Classifier : IStageReader

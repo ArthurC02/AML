@@ -14,7 +14,7 @@ using Aml.Services.PublicTextReading;
 namespace Aml.Services.Cases;
 
 /// <summary>The PIN_CASE_PAGES job's payload: never a URL, a name or anything else of the customer.</summary>
-public sealed record CasePagesJob(string CaseId, IReadOnlyList<string> PageIds, DateTimeOffset RequestedAt);
+public sealed record CasePagesJob(string CaseId, IReadOnlyList<PageId> PageIds, DateTimeOffset RequestedAt);
 
 public sealed record CasePagesOptions
 {
@@ -46,9 +46,9 @@ public sealed class CasePagesService(IJobStore jobs, ICaseStore cases, CaseServi
         var all = urls.SelectMany(u => u.Canonical).ToList();
         if (all.Count == 0) return [.. urls.Select(_ => new Dictionary<string, string>())];
         await pages.SubmitAsync(all, transient: false, ct).ConfigureAwait(false);
-        var found = await pages.SettleAsync(all.Select(PageUrl.PageId), TimeSpan.Zero, ct).ConfigureAwait(false);
+        var found = await pages.SettleAsync(all.Select(PageId.Of), TimeSpan.Zero, ct).ConfigureAwait(false);
         return [.. urls.Select(u => u.Canonical.Count == 0 ? new Dictionary<string, string>()
-            : Files(u.Canonical.Select(PageUrl.PageId), found, waitOver: false, new Dictionary<string, string>(StringComparer.Ordinal), null))];
+            : Files(u.Canonical.Select(PageId.Of), found, waitOver: false, new Dictionary<string, string>(StringComparer.Ordinal), null))];
     }
 
     public async Task QueueAsync(string caseId, IReadOnlyDictionary<string, string>? files, CancellationToken ct)
@@ -77,7 +77,7 @@ public sealed class CasePagesService(IJobStore jobs, ICaseStore cases, CaseServi
         var waitOver = clock.GetUtcNow() >= job.RequestedAt + options.MaxWait;
         var found = await pages.SettleAsync(job.PageIds, waitOver ? TimeSpan.Zero : options.PageWait, ct).ConfigureAwait(false);
         if (!waitOver && job.PageIds.Any(id => !found.ContainsKey(id))) throw new PagesPendingException(PagesPending);
-        var updated = Files(job.PageIds.Distinct(StringComparer.Ordinal), found, waitOver: true, new Dictionary<string, string>(files),
+        var updated = Files(job.PageIds.Distinct(), found, waitOver: true, new Dictionary<string, string>(files),
             files.Any(f => RequestedPages.IsFile(f.Key)) ? RequestedPages.In(files) : null);
         return (job.CaseId, await CasePageReanalysis.ReanalyzeAsync(analyses, readCase, basis, files, updated, beforeWrite, lastAttempt, ct).ConfigureAwait(false));
     }
@@ -92,7 +92,7 @@ public sealed class CasePagesService(IJobStore jobs, ICaseStore cases, CaseServi
     public JobOutcome? Outcome(Exception e) => CasePageReanalysis.Outcome(e);
 
     // One job a Case (IdempotencyKey) settles its pages, no client file can (Uploads.Accepted refuses .json): all settled, it wrote.
-    private static bool Settled(IReadOnlyList<RequestedPage>? requested, IReadOnlyList<string> pageIds) =>
+    private static bool Settled(IReadOnlyList<RequestedPage>? requested, IReadOnlyList<PageId> pageIds) =>
         requested is not null && pageIds.All(id => requested.Any(p => p.PageId == id && p.Use is not null));
 
     // The revision an earlier attempt wrote, its pages settled in the latest input: the earliest of the latest revisions that all settle them.
@@ -106,10 +106,10 @@ public sealed class CasePagesService(IJobStore jobs, ICaseStore cases, CaseServi
     }
 
     // An id missing from found is still PENDING.
-    private static Dictionary<string, string> Files(IEnumerable<string> pageIds, Dictionary<string, PageRecord?> found, bool waitOver,
+    private static Dictionary<string, string> Files(IEnumerable<PageId> pageIds, Dictionary<PageId, PageRecord?> found, bool waitOver,
         Dictionary<string, string> files, IReadOnlyList<RequestedPage>? current)
     {
-        var requested = pageIds.Distinct(StringComparer.Ordinal)
+        var requested = pageIds.Distinct()
             .Select(id => RequestedPages.Of(id, found.TryGetValue(id, out var page), page, waitOver)).ToList();
         foreach (var page in requested.Where(p => p.Use == PageOutcome.Pinned))
             files[PageSnapshots.FileName(page.PageId)] = PageSnapshots.Write(found[page.PageId]!);

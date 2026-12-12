@@ -14,7 +14,7 @@ namespace Aml.Tests.Unit.Cases;
 public class PagePinningTests
 {
     private const string Url = "https://news.example.test/case/7";
-    private static readonly string PageId = PageUrl.PageId(Url);
+    private static readonly string Id = PageId.Of(Url).ToString();
     private static readonly DateTimeOffset T0 = new(2026, 12, 5, 0, 0, 0, TimeSpan.Zero);
 
     private static PlatformDocuments Client(PlatformStub platform, Action<string, int?, TimeSpan>? observe = null) =>
@@ -26,7 +26,7 @@ public class PagePinningTests
     {
         var platform = PlatformStub.Replying(HttpStatusCode.ServiceUnavailable);
 
-        await Assert.ThrowsAsync<PlatformUnavailableException>(() => Client(platform).PinAsync([PageId, new string('f', 64)], TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<PlatformUnavailableException>(() => Client(platform).PinAsync([Id, new string('f', 64)], TestContext.Current.CancellationToken));
 
         Assert.Equal(["/v1/documents/lookup"], platform.Sent.Select(s => s.Request.RequestUri!.AbsolutePath));
     }

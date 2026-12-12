@@ -109,20 +109,21 @@ public static partial class TxtCaseReader
 
     /// <summary>A Profile file describes the Profile its name gives (full-width digits read as half-width): one whose body declares another Profile_ID is an input error.</summary>
     private static SourceProfile OfItsFile(string profileId, string file, SourceProfile profile) =>
-        Core.PartiesAndLists.Retrieval.ProfileKeys.KeyOf(CjkText.HalfWidth(profile.ProfileKey)) == Core.PartiesAndLists.Retrieval.ProfileKeys.KeyOf(CjkText.HalfWidth(profileId))
-            ? profile with { ProfileKey = Core.PartiesAndLists.Retrieval.ProfileKeys.KeyOf(profileId) }
-            : throw new CaseInputException(file, null, ProfileIdMismatch,
-                $"{file} declares Profile_ID {Core.PartiesAndLists.Retrieval.ProfileKeys.IdOf(profile.ProfileKey)}, not {profileId}.");
+        ProfileKey.Of(CjkText.HalfWidth(profile.ProfileKey.ToString())) == ProfileKey.Of(CjkText.HalfWidth(profileId))
+            ? profile with { ProfileKey = ProfileKey.Of(profileId) }
+            : throw new CaseInputException(file, null, ProfileIdMismatch, $"{file} declares Profile_ID {profile.ProfileKey.Id}, not {profileId}.");
 
     /// <summary>The text of a Profile only the search found always comes from the list database
     /// (identity-adjudication.md#the-list-search-of-a-case).</summary>
     public static void RequireFilesOfTableRows(CaseInput input, IEnumerable<string> requestFileNames)
     {
         var rows = input.Rows.Select(r => r.ProfileId).ToHashSet(StringComparer.Ordinal);
-        foreach (var name in requestFileNames.Select(Path.GetFileName).OfType<string>().Order(StringComparer.Ordinal))
-            if (Core.PartiesAndLists.Retrieval.ProfileFileNames.Parse(name) is { } file && !rows.Contains(file.ProfileId))
-                throw new CaseInputException(name, null, NotInCaseTable,
-                    $"{name} is for Profile {file.ProfileId}, which is no row of the candidate table; with searchList a Profile found only by the search is read from the list database.");
+        var (name, file) = requestFileNames.Select(Path.GetFileName).OfType<string>().Order(StringComparer.Ordinal)
+            .Select(n => (Name: n, File: Core.PartiesAndLists.Retrieval.ProfileFileNames.Parse(n)))
+            .FirstOrDefault(x => x.File is { } f && !rows.Contains(f.ProfileId));
+        if (file is not null)
+            throw new CaseInputException(name, null, NotInCaseTable,
+                $"{name} is for Profile {file.ProfileId}, which is no row of the candidate table; with searchList a Profile found only by the search is read from the list database.");
     }
 
     private static bool IsCaseInfoFile(string name) => name.StartsWith(CaseInfoPrefix, StringComparison.Ordinal) && name.EndsWith(".txt", StringComparison.Ordinal);
@@ -221,10 +222,11 @@ public static partial class TxtCaseReader
 
         var findings = new List<string>();
         var header = ReadCandidateHeader(lines, sectionStart, sectionEnd, findings);
-        var rows = new List<CandidateRow>();
-        for (var i = header.FirstRowLine; i < sectionEnd; i++)
-            if (!string.IsNullOrWhiteSpace(lines[i]) && ReadCandidateRow(Cells(lines[i]), header, lineNumber: i + 1, findings) is { } row)
-                rows.Add(row);
+        var rows = Enumerable.Range(header.FirstRowLine, Math.Max(0, sectionEnd - header.FirstRowLine))
+            .Where(i => !string.IsNullOrWhiteSpace(lines[i]))
+            .Select(i => ReadCandidateRow(Cells(lines[i]), header, lineNumber: i + 1, findings))
+            .OfType<CandidateRow>()
+            .ToList();
 
         var (records, recordFindings) = recordStart < 0 ? (new List<string>(), new List<string>()) : ReadProcessingRecord(lines[(recordStart + 1)..]);
         return (subject, rows, records, [.. findings, .. recordFindings]);
@@ -356,14 +358,17 @@ public static partial class TxtCaseReader
     {
         // A block without a name is null, so its 類型 does not land on the person before it.
         var blocks = new List<Relative?>();
-        foreach (var (key, value) in ReadKeyValueLines(lines))
-        {
-            if (key == RelatedPartyName)
-                blocks.Add(SourceValues.NullIfPlaceholder(value) is { } name ? new Relative(name, RelatedPartyRelation) : null);
-            else if (key == "類型" && blocks.Count > 0 && blocks[^1] is { } person && SourceValues.NullIfPlaceholder(value) is { } type)
-                blocks[^1] = person with { IsEntity = ScreenedSubject.IsEntityType(type) };
-        }
+        foreach (var (key, value) in ReadKeyValueLines(lines)) ReadRelatedPartyField(blocks, key, value);
         return [.. blocks.OfType<Relative>()];
+    }
+
+    // A name opens the next party's block; its 類型 says whether the party is a legal person.
+    private static void ReadRelatedPartyField(List<Relative?> blocks, string key, string? value)
+    {
+        if (key == RelatedPartyName)
+            blocks.Add(SourceValues.NullIfPlaceholder(value) is { } name ? new Relative(name, RelatedPartyRelation) : null);
+        else if (key == "類型" && blocks.Count > 0 && blocks[^1] is { } person && SourceValues.NullIfPlaceholder(value) is { } type)
+            blocks[^1] = person with { IsEntity = ScreenedSubject.IsEntityType(type) };
     }
 
     private const string CountryHeadingSuffix = "(國家)";
@@ -374,11 +379,12 @@ public static partial class TxtCaseReader
     private static List<Address> ReadContactAddresses(string[] lines, List<string> findings)
     {
         var contact = lines.Select(l => l.Trim()).ToArray();
-        var addresses = new List<Address>();
-        for (var i = 0; i + 2 < contact.Length; i++)
-            if (IsCountryHeading(contact[i]) && contact[i + 1] == "地址" && SourceValues.NullIfPlaceholder(contact[i + 2]) is { } raw)
-                addresses.Add(MakeAddress(contact[i][..^CountryHeadingSuffix.Length], raw, BlockCountry(contact, i), findings));
-        return addresses;
+        return Enumerable.Range(0, Math.Max(0, contact.Length - 2))
+            .Where(i => IsCountryHeading(contact[i]) && contact[i + 1] == "地址")
+            .Select(i => (Heading: i, Raw: SourceValues.NullIfPlaceholder(contact[i + 2])))
+            .Where(x => x.Raw is not null)
+            .Select(x => MakeAddress(contact[x.Heading][..^CountryHeadingSuffix.Length], x.Raw!, BlockCountry(contact, x.Heading), findings))
+            .ToList();
     }
 
     private static string? BlockCountry(string[] contact, int heading)
@@ -405,11 +411,7 @@ public static partial class TxtCaseReader
     private static (List<(string Key, string? Value)> Fields, string? Finding) SubjectBlock(List<(string Key, string? Value)> fields, string? reference)
     {
         var blocks = new List<List<(string Key, string? Value)>> { new() };
-        foreach (var field in fields)
-        {
-            if (field.Key == ReferenceKey && blocks[^1].Count > 0) blocks.Add([]);
-            blocks[^1].Add(field);
-        }
+        foreach (var field in fields) AddToPartyBlock(blocks, field);
         static string? Fold(string? r) => SourceValues.NullIfPlaceholder(r) is { } v ? TextFolding.HalfWidthAscii(v).Trim() : null;
         string? BlockReference(List<(string Key, string? Value)> b) => b.Count > 0 && b[0].Key == ReferenceKey ? Fold(b[0].Value) : null;
         var mine = Fold(reference) is { } wanted ? blocks.Where(b => BlockReference(b) == wanted).ToList() : [];
@@ -419,6 +421,13 @@ public static partial class TxtCaseReader
         var block = mine[0];
         var spills = block.GroupBy(f => f.Key).Any(g => g.Count() > 1) || block.Skip(1).Any(f => f.Key.StartsWith(ReferenceKey, StringComparison.Ordinal));
         return mine.Skip(1).Any(b => !b.SequenceEqual(block)) || spills ? ([], $"{Ambiguous}:{ReferenceKey}") : (block, null);
+    }
+
+    // A reference opens the next party's block, unless the current one is still empty.
+    private static void AddToPartyBlock(List<List<(string Key, string? Value)>> blocks, (string Key, string? Value) field)
+    {
+        if (field.Key == ReferenceKey && blocks[^1].Count > 0) blocks.Add([]);
+        blocks[^1].Add(field);
     }
 
     private static ScreenedSubject ReadRelatedParty(string[] lines, string relationship, string? referenceNumber)
@@ -454,15 +463,16 @@ public static partial class TxtCaseReader
     private static List<(string Key, string? Value)> ReadKeyValueLines(string[] lines)
     {
         var fields = new List<(string Key, string? Value)>();
-        foreach (var line in lines)
-        {
-            var trimmed = line.Trim();
-            if (trimmed.EndsWith('：') || trimmed.EndsWith(':')) fields.Add((trimmed[..^1].Trim(), null));
-            // A reference written with its value on one line (參考號碼：R1) is kept as a key of its own, never joined into a value.
-            else if (trimmed.StartsWith(ReferenceKey, StringComparison.Ordinal)) fields.Add((trimmed, null));
-            else if (fields.Count > 0 && trimmed.Length > 0) fields[^1] = (fields[^1].Key, fields[^1].Value is { } v ? $"{v} {trimmed}" : trimmed);
-        }
+        foreach (var line in lines) ReadKeyValueLine(fields, line.Trim());
         return fields;
+    }
+
+    private static void ReadKeyValueLine(List<(string Key, string? Value)> fields, string trimmed)
+    {
+        if (trimmed.EndsWith('：') || trimmed.EndsWith(':')) fields.Add((trimmed[..^1].Trim(), null));
+        // A reference written with its value on one line (參考號碼：R1) is kept as a key of its own, never joined into a value.
+        else if (trimmed.StartsWith(ReferenceKey, StringComparison.Ordinal)) fields.Add((trimmed, null));
+        else if (fields.Count > 0 && trimmed.Length > 0) fields[^1] = (fields[^1].Key, fields[^1].Value is { } v ? $"{v} {trimmed}" : trimmed);
     }
 
     [GeneratedRegex("^(永久地址|通訊位址) \\d$")]

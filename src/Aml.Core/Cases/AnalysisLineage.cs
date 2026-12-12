@@ -3,6 +3,7 @@ using Aml.Core.Cases.Codes;
 using Aml.Core.Cases.Conditions;
 using Aml.Core.Cases.Scoring;
 using Aml.Core.IdentityAdjudication;
+using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.SharedKernel;
 
 namespace Aml.Core.Cases;
@@ -18,7 +19,7 @@ public sealed record ProfileUse(
     [property: Description("正規化匯出文字的 SHA-256，與名單庫的內容雜湊同一算法")] string? ContentHash);
 
 public sealed record PageUse(
-    [property: Description("網頁編號")] string PageId,
+    [property: Description("網頁編號")] PageId PageId,
     [property: Description("正規化網址")] string Url,
     [property: Description("取得時間")] DateTimeOffset? FetchedAt,
     [property: Description("回應內容的 SHA-256")] string? ContentHash,

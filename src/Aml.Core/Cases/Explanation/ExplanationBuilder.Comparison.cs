@@ -1,5 +1,4 @@
 using Aml.Core.PartiesAndLists;
-using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Normalization;
 
@@ -53,7 +52,7 @@ public static partial class ExplanationBuilder
                 NullIfEmpty(string.Join("；", new[] { s.ReferenceNumber is null ? null : EvidenceDetails.NotADocument }.Concat(other.Select(x => x.Detail)).OfType<string>().Distinct()))),
         ];
         // A firm on a page has its name alone: every other row says it is not read for a firm, the Profile side empty.
-        return ProfileKeys.IsPageFirm(p.ProfileKey) ? [.. rows.Take(2), .. rows.Skip(2).Select(r => r with { ProfileValue = null, Status = ComparisonStatus.ProfileMissing, Difference = null, Note = PageFirmFieldNotRead })]
+        return p.ProfileKey.IsPageFirm ? [.. rows.Take(2), .. rows.Skip(2).Select(r => r with { ProfileValue = null, Status = ComparisonStatus.ProfileMissing, Difference = null, Note = PageFirmFieldNotRead })]
             : rows;
     }
 

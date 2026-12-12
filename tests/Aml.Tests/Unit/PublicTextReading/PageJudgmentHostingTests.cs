@@ -48,7 +48,7 @@ public class PageJudgmentHostingTests
         Assert.DoesNotContain(services, d => d.ServiceType == typeof(IPageJudge));
     }
 
-    private const string PageId = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    private static readonly PageId PageId = PageId.Parse("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
     private const string Party = "獨特當事人名稱甲乙丙";
 
     [Theory]

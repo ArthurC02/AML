@@ -59,14 +59,11 @@ public static class IdentityDecisionPolicy
         var notesGaps = HardConflictGate.NotesGaps(pair);
         List<string> againstMatch = [.. recorded, .. notesGaps];
 
-        List<string> blockedBy = [];
-        if (!s.IsEntity && DirectDocumentMatch.Holds(p, e, hardConflict: null, reasonCodes: []))
-        {
-            // Strong counter-evidence the rules record without a conflict status keeps the pair on stage 3, said in its codes.
-            blockedBy = DirectDocumentMatch.Against(e, againstMatch);
-            if (blockedBy.Count == 0)
-                return new IdentityResult(e, null, null, IdentityDecision.Match, [DirectDocumentMatch.Reason, ReasonCodes.UniqueIdentifierAgreement]);
-        }
+        var documentMatch = !s.IsEntity && DirectDocumentMatch.Holds(p, e, hardConflict: null, reasonCodes: []);
+        // Strong counter-evidence the rules record without a conflict status keeps the pair on stage 3, said in its codes.
+        List<string> blockedBy = documentMatch ? DirectDocumentMatch.Against(e, againstMatch) : [];
+        if (documentMatch && blockedBy.Count == 0)
+            return new IdentityResult(e, null, null, IdentityDecision.Match, [DirectDocumentMatch.Reason, ReasonCodes.UniqueIdentifierAgreement]);
 
         var nameBirth = DirectNameBirthMatch.Read(pair, e, recorded, nameFrequency);
         if (nameBirth?.Note is { } note) e = new Dictionary<EvidenceGroup, Evidence>(e) { [EvidenceGroup.Name] = e[EvidenceGroup.Name] with { Note = note } };
@@ -81,35 +78,39 @@ public static class IdentityDecisionPolicy
 
         var deathFirst = deathBeforeOpening && !HardConflictGate.HasStrongSupport(e);
         var (row, decision, code) = Stage3(e, deathFirst);
+        var reasons = Stage3Reasons(pair, e, row, code, deathFirst, [.. blockedBy, .. notesCode], nameBirth);
+        if (s.IsEntity) return new IdentityResult(e, null, row, decision, reasons);
+
+        var weight = FellegiSunter.Weigh(e, s, p, weights, nameFrequency);
+        var weightMatch = WeightConcludesMatch(weight, e, p, ids.Suspect, weights, [.. reasons, .. againstMatch]);
+        if (weightMatch && nameBirth is null)
+            return new IdentityResult(e, null, null, IdentityDecision.Match, [ReasonCodes.FsWeightMatch, .. reasons]) { MatchWeight = weight };
+        // The direct name and birth match applied and refused the pair: that closes the weight's MATCH; the row decides.
+        if (weightMatch && nameBirth is { Verdict: DirectNameBirthMatch.Verdict.Declined }) reasons.Add(DirectNameBirthMatch.NotMet);
+        reasons.AddRange(notesGaps.Where(c => !reasons.Contains(c)));
+        var weightNoMatch = WeightConcludesNoMatch(weight, e, p, ids.Suspect, weights);
+        var oneDocument = weightNoMatch && NegativesRestOnOneDocument(weight, e, weights);
+        if (weightNoMatch && !oneDocument)
+            return new IdentityResult(e, null, row, IdentityDecision.NoMatch, [ReasonCodes.FsWeightNoMatch, .. reasons]) { MatchWeight = weight };
+        if (oneDocument) reasons.Add(ReasonCodes.FsWeightNegativesOneDocument);
+        return new IdentityResult(e, null, row, decision, reasons) { MatchWeight = weight };
+    }
+
+    private static List<string> Stage3Reasons(CandidatePair pair, IReadOnlyDictionary<EvidenceGroup, Evidence> e, int row, string code, bool deathFirst,
+        IReadOnlyList<string> held, DirectNameBirthMatch.Outcome? nameBirth)
+    {
         var reasons = new List<string> { code };
-        if (ids.Suspect) reasons.Add(ReasonCodes.SourceQualityDowngrade);
+        if (pair.Ids.Suspect) reasons.Add(ReasonCodes.SourceQualityDowngrade);
         if (e.GetValueOrDefault(EvidenceGroup.StatedGender)?.Status == ComparisonStatus.Conflict) reasons.Add(ReasonCodes.NewsGenderDifference);
         if (NativeNames.In(e[EvidenceGroup.Name])) reasons.Add(ReasonCodes.NativeNameConflict);
         if (CalendarYearPattern(e)) reasons.Add(ReasonCodes.DobCalendarYearPattern);
         if (deathFirst) reasons.Add(ReasonCodes.DeathBeforeAccountOpening);
         if (row == Stage3Rows.UniqueIdentifier)
             reasons.AddRange(NewsGroupsWithConflictCode.Select(g => e.GetValueOrDefault(g)).Where(v => v?.Status == ComparisonStatus.Conflict).Select(v => v!.Detail!));
-        reasons.AddRange(blockedBy.Concat(notesCode).Distinct().Where(c => !reasons.Contains(c)));
+        reasons.AddRange(held.Distinct().Where(c => !reasons.Contains(c)));
         if (NoBilateralDirectIdentifier(pair)) reasons.Add(ReasonCodes.NoBilateralDirectIdentifier);
         if (nameBirth is { Verdict: DirectNameBirthMatch.Verdict.Common }) reasons.Add(DirectNameBirthMatch.CommonName);
-        if (s.IsEntity) return new IdentityResult(e, null, row, decision, reasons);
-
-        var weight = FellegiSunter.Weigh(e, s, p, weights, nameFrequency);
-        if (WeightConcludesMatch(weight, e, p, ids.Suspect, weights, [.. reasons, .. againstMatch]))
-        {
-            if (nameBirth is null)
-                return new IdentityResult(e, null, null, IdentityDecision.Match, [ReasonCodes.FsWeightMatch, .. reasons]) { MatchWeight = weight };
-            // The direct name and birth match applied and refused the pair: that closes the weight's MATCH; the row decides.
-            if (nameBirth.Verdict == DirectNameBirthMatch.Verdict.Declined) reasons.Add(DirectNameBirthMatch.NotMet);
-        }
-        reasons.AddRange(notesGaps.Where(c => !reasons.Contains(c)));
-        if (WeightConcludesNoMatch(weight, e, p, ids.Suspect, weights))
-        {
-            if (!NegativesRestOnOneDocument(weight, e, weights))
-                return new IdentityResult(e, null, row, IdentityDecision.NoMatch, [ReasonCodes.FsWeightNoMatch, .. reasons]) { MatchWeight = weight };
-            reasons.Add(ReasonCodes.FsWeightNegativesOneDocument);
-        }
-        return new IdentityResult(e, null, row, decision, reasons) { MatchWeight = weight };
+        return reasons;
     }
 
     /// <summary>docs/domain/identity-rules.md#match-by-the-weight.</summary>
@@ -180,42 +181,50 @@ public static class IdentityDecisionPolicy
         var subject = SubjectEntityIdentifiers(s);
         var profile = (p.Documents ?? []).Where(d => d.DocumentType.IsEntity).ToList();
         var comparable = subject.SelectMany(a => profile.Where(b => EvidenceBuilder.AreComparable(a, b)), (a, b) => (a, b)).ToList();
-        if (comparable.Count == 0)
-        {
-            e[g] = new(g, Direction.Neutral, subject.Count == 0 ? ComparisonStatus.SubjectMissing : profile.Count == 0 ? ComparisonStatus.ProfileMissing : ComparisonStatus.Uncertain);
-            // A senior manager of the same name on both sides is partial support: a person still decides, but sooner.
-            if (e.GetValueOrDefault(EvidenceGroup.Relationship)?.Detail == EvidenceDetails.SameNamedSeniorManager)
-                return new IdentityResult(e, null, Stage3Rows.PartialSupport, IdentityDecision.Review, [ReasonCodes.EntitySeniorManagerAgreement]);
-            // A name alone concludes nothing (user: name-only agreement stays REVIEW until measured); differing names are no NO_MATCH.
-            return e[EvidenceGroup.Name].OrganisationNames?.Names is { Agrees: true } names
-                ? new IdentityResult(e, null, names.Level == OrganisationNameLevel.ShortStem ? null : Stage3Rows.PartialSupport, IdentityDecision.Review,
-                    [ReasonCodes.EntityNameAgreement])
-                : new IdentityResult(e, null, null, IdentityDecision.Review, [ReasonCodes.NonPersonSubjectReview]);
-        }
+        if (comparable.Count == 0) return NoComparableIdentifier(e, subject, profile);
         var equal = comparable.Where(x => x.a.ComparableNumber(person: false) == x.b.ComparableNumber(person: false)).ToList();
-        if (equal.Count > 0)
+        if (equal.Count > 0) return EqualIdentifiers(pair, e, equal, comparable, subject, profile);
+        e[g] = new(g, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.EntityIdentifierConflict);
+        return new IdentityResult(e, null, Stage3Rows.Conflict, IdentityDecision.Review, [ReasonCodes.EntityIdentifierConflict]);
+    }
+
+    private static IdentityResult NoComparableIdentifier(Dictionary<EvidenceGroup, Evidence> e, List<Document> subject, List<Document> profile)
+    {
+        const EvidenceGroup g = EvidenceGroup.EntityIdentifier;
+        e[g] = new(g, Direction.Neutral, subject.Count == 0 ? ComparisonStatus.SubjectMissing : profile.Count == 0 ? ComparisonStatus.ProfileMissing : ComparisonStatus.Uncertain);
+        // A senior manager of the same name on both sides is partial support: a person still decides, but sooner.
+        if (e.GetValueOrDefault(EvidenceGroup.Relationship)?.Detail == EvidenceDetails.SameNamedSeniorManager)
+            return new IdentityResult(e, null, Stage3Rows.PartialSupport, IdentityDecision.Review, [ReasonCodes.EntitySeniorManagerAgreement]);
+        // A name alone concludes nothing (user: name-only agreement stays REVIEW until measured); differing names are no NO_MATCH.
+        return e[EvidenceGroup.Name].OrganisationNames?.Names is { Agrees: true } names
+            ? new IdentityResult(e, null, names.Level == OrganisationNameLevel.ShortStem ? null : Stage3Rows.PartialSupport, IdentityDecision.Review,
+                [ReasonCodes.EntityNameAgreement])
+            : new IdentityResult(e, null, null, IdentityDecision.Review, [ReasonCodes.NonPersonSubjectReview]);
+    }
+
+    private static IdentityResult EqualIdentifiers(CandidatePair pair, Dictionary<EvidenceGroup, Evidence> e, List<(Document a, Document b)> equal,
+        List<(Document a, Document b)> comparable, List<Document> subject, List<Document> profile)
+    {
+        const EvidenceGroup g = EvidenceGroup.EntityIdentifier;
+        var (s, p) = (pair.Subject, pair.Profile);
+        var identifiers = equal.GroupBy(x => (Type: x.a.DocumentType, Key: x.a.ComparableNumber(person: false)!, Country: x.a.KeyCountry()))
+            .Select(g => (g.Key.Type, g.Key.Key, g.Key.Country,
+                Labelled: g.Any(x => DocumentNumbers.IsUniformNumberLabel(x.a.TypeAsWritten) && DocumentNumbers.IsUniformNumberLabel(x.b.TypeAsWritten)),
+                Other: OtherNumberOfKind(g.Key.Type, g.Key.Key, g.Key.Country, subject, profile, p) ?? OtherKindDiffers(g.Key.Type, comparable))).ToList();
+        // A record is never both a vessel and an organisation, so one kind decides; anything else is UNIQUE support on row 2.
+        var deciding = identifiers.Where(i => i.Other is null && (i.Type.IsImo
+            ? s.IsVessel && p.IsVesselRecord && RegistrationNumbers.IsValidImo(i.Key)
+            : s.IsLegalPerson && p.IsOrganisationRecord && RegistrationNumbers.IsValid(i.Key, i.Country)
+                && (i.Country != TaiwanIdentity.RegistrationCountry || i.Labelled))).Select(i => i.Type).ToList();
+        if (deciding.Count == 0)
         {
-            var identifiers = equal.GroupBy(x => (Type: x.a.DocumentType, Key: x.a.ComparableNumber(person: false)!, Country: x.a.KeyCountry()))
-                .Select(g => (g.Key.Type, g.Key.Key, g.Key.Country,
-                    Labelled: g.Any(x => DocumentNumbers.IsUniformNumberLabel(x.a.TypeAsWritten) && DocumentNumbers.IsUniformNumberLabel(x.b.TypeAsWritten)),
-                    Other: OtherNumberOfKind(g.Key.Type, g.Key.Key, g.Key.Country, subject, profile, p) ?? OtherKindDiffers(g.Key.Type, comparable))).ToList();
-            // A record is never both a vessel and an organisation, so one kind decides; anything else is UNIQUE support on row 2.
-            var deciding = identifiers.Where(i => i.Other is null && (i.Type.IsImo
-                ? s.IsVessel && p.IsVesselRecord && RegistrationNumbers.IsValidImo(i.Key)
-                : s.IsLegalPerson && p.IsOrganisationRecord && RegistrationNumbers.IsValid(i.Key, i.Country)
-                    && (i.Country != TaiwanIdentity.RegistrationCountry || i.Labelled))).Select(i => i.Type).ToList();
-            if (deciding.Count > 0)
-            {
-                var imo = !deciding.Exists(t => t.IsRegistration);
-                e[g] = new(g, Direction.Support, ComparisonStatus.Exact, Strength.Unique, imo ? EvidenceDetails.SameImoNumber : null,
-                    NamesDiffer(pair, e[EvidenceGroup.Name], imo ? "船舶 IMO 號碼" : "登記號碼"));
-                return new IdentityResult(e, null, null, IdentityDecision.Match, [ReasonCodes.DirectEntityIdentifierMatch, ReasonCodes.EntityIdentifierAgreement]);
-            }
             e[g] = new(g, Direction.Support, ComparisonStatus.Exact, Strength.Unique, Note: identifiers.Select(i => i.Other).FirstOrDefault(n => n is not null));
             return new IdentityResult(e, null, Stage3Rows.UniqueIdentifier, IdentityDecision.ProbableMatch, [ReasonCodes.EntityIdentifierAgreement]);
         }
-        e[g] = new(g, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.EntityIdentifierConflict);
-        return new IdentityResult(e, null, Stage3Rows.Conflict, IdentityDecision.Review, [ReasonCodes.EntityIdentifierConflict]);
+        var imo = !deciding.Exists(t => t.IsRegistration);
+        e[g] = new(g, Direction.Support, ComparisonStatus.Exact, Strength.Unique, imo ? EvidenceDetails.SameImoNumber : null,
+            NamesDiffer(pair, e[EvidenceGroup.Name], imo ? "船舶 IMO 號碼" : "登記號碼"));
+        return new IdentityResult(e, null, null, IdentityDecision.Match, [ReasonCodes.DirectEntityIdentifierMatch, ReasonCodes.EntityIdentifierAgreement]);
     }
 
     // A note beside the MATCH; it blocks nothing.

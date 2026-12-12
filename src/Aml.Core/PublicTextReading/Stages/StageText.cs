@@ -13,8 +13,7 @@ public static class StageText
         var end = from + length;
         for (var start = from; start <= end;)
         {
-            var next = text.IndexOfAny(separators, start, end - start);
-            if (next < 0) next = end;
+            var next = text.IndexOfAny(separators, start, end - start) is >= 0 and var at ? at : end;
             yield return (start, next - start);
             start = next + 1;
         }
@@ -27,16 +26,23 @@ public static class StageText
 
     internal static bool ContainsAny(string text, string[] words)
     {
-        foreach (var w in words)
-            if (text.Contains(w, StringComparison.Ordinal)) return true;
-        return false;
+        var i = 0;
+        while (i < words.Length && !text.Contains(words[i], StringComparison.Ordinal)) i++;
+        return i < words.Length;
     }
 
     internal static bool StartsWithAny(ReadOnlySpan<char> text, string[] words)
     {
-        foreach (var w in words)
-            if (text.StartsWith(w, StringComparison.Ordinal)) return true;
-        return false;
+        var i = 0;
+        while (i < words.Length && !text.StartsWith(words[i], StringComparison.Ordinal)) i++;
+        return i < words.Length;
+    }
+
+    private static bool EndsWithAny(ReadOnlySpan<char> text, string[] words)
+    {
+        var i = 0;
+        while (i < words.Length && !text.EndsWith(words[i], StringComparison.Ordinal)) i++;
+        return i < words.Length;
     }
 
     public static bool IsCommonSurname(char c) => StageGlossary.CommonSurnames.Contains(c, StringComparison.Ordinal);
@@ -48,15 +54,22 @@ public static class StageText
     /// <summary>Every writing of the forms goes on with 的 / 之 and a relation word: the sentence speaks of the relative.</summary>
     internal static bool OnlyAsRelation(string sentence, IEnumerable<string> forms)
     {
-        var any = false;
-        foreach (var f in forms.Where(f => f.Length > 1))
-            for (var at = sentence.IndexOf(f, StringComparison.Ordinal); at >= 0; at = sentence.IndexOf(f, at + 1, StringComparison.Ordinal))
-            {
-                if (StagePatterns.Relation().Match(sentence, at + f.Length) is not { Success: true } m || m.Index != at + f.Length) return false;
-                any = true;
-            }
-        return any;
+        var writings = 0;
+        foreach (var f in forms.Where(f => f.Length > 1)) writings = writings < 0 ? -1 : writings + RelationWritings(sentence, f);
+        return writings > 0;
     }
+
+    // The count of the form's writings, each going on with a relation; int.MinValue when one does not.
+    private static int RelationWritings(string sentence, string form)
+    {
+        var count = 0;
+        var at = sentence.IndexOf(form, StringComparison.Ordinal);
+        for (; at >= 0 && GoesOnWithRelation(sentence, at + form.Length); at = sentence.IndexOf(form, at + 1, StringComparison.Ordinal)) count++;
+        return at < 0 ? count : int.MinValue;
+    }
+
+    private static bool GoesOnWithRelation(string sentence, int at) =>
+        StagePatterns.Relation().Match(sentence, at) is { Success: true } m && m.Index == at;
 
     // int.MaxValue when there is none.
     internal static int FirstModalEnd(string clause) => FirstModalEnd(clause, StageGlossary.Modals);
@@ -70,24 +83,27 @@ public static class StageText
 
     private static int ModalEnd(string clause, (string Modal, string NotBefore, string NotAfter) modal, int before)
     {
-        var (word, notBefore, notAfter) = modal;
-        for (var at = clause.IndexOf(word, StringComparison.Ordinal); at >= 0 && at + word.Length < before; at = clause.IndexOf(word, at + 1, StringComparison.Ordinal))
-        {
-            var next = at + word.Length;
-            if (at > 0 && notBefore.Contains(clause[at - 1], StringComparison.Ordinal)) continue;
-            if (next < clause.Length && notAfter.Contains(clause[next], StringComparison.Ordinal)) continue;
-            return next;
-        }
-        return before;
+        var word = modal.Modal;
+        var at = clause.IndexOf(word, StringComparison.Ordinal);
+        while (at >= 0 && at + word.Length < before && InsideAnotherWord(clause, at, modal)) at = clause.IndexOf(word, at + 1, StringComparison.Ordinal);
+        return at >= 0 && at + word.Length < before ? at + word.Length : before;
     }
 
-    internal static bool Negated(string clause, int keyword)
+    private static bool InsideAnotherWord(string clause, int at, (string Modal, string NotBefore, string NotAfter) modal)
     {
-        var before = clause.AsSpan(0, keyword);
-        foreach (var passive in StageGlossary.Passives)
-            if (before.EndsWith(passive, StringComparison.Ordinal)) { before = before[..^passive.Length]; break; }
-        foreach (var negation in StageGlossary.Negations)
-            if (before.EndsWith(negation, StringComparison.Ordinal)) return true;
-        return false;
+        var next = at + modal.Modal.Length;
+        return (at > 0 && modal.NotBefore.Contains(clause[at - 1], StringComparison.Ordinal))
+            || (next < clause.Length && modal.NotAfter.Contains(clause[next], StringComparison.Ordinal));
+    }
+
+    // At most one passive is read past, the first that ends the text before the keyword.
+    internal static bool Negated(string clause, int keyword) => EndsWithAny(WithoutPassive(clause.AsSpan(0, keyword)), StageGlossary.Negations);
+
+    private static ReadOnlySpan<char> WithoutPassive(ReadOnlySpan<char> before)
+    {
+        var passives = StageGlossary.Passives;
+        var i = 0;
+        while (i < passives.Length && !before.EndsWith(passives[i], StringComparison.Ordinal)) i++;
+        return i < passives.Length ? before[..^passives[i].Length] : before;
     }
 }

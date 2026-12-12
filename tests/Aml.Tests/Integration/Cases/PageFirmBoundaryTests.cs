@@ -21,7 +21,7 @@ namespace Aml.Tests.Integration.Cases;
 [Integration(typeof(CaseService))]
 public sealed class PageFirmBoundaryTests : ServiceTestBase
 {
-    private const string PageId = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    private static readonly PageId PageId = PageId.Parse("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
     private const string Url = "https://news.example.test/a/1";
     private const string Text = "鼎盛資產管理公司涉嫌違法吸金 負責人王大明遭臺北地檢署提起公訴 宏遠投資股份有限公司亦遭搜索";
     private const string Reference = "REF-MARKER-4711";
@@ -58,7 +58,7 @@ public sealed class PageFirmBoundaryTests : ServiceTestBase
         var service = new CaseService(_cases, clock, TestDates.Taipei, "test", stageReadings: new PlatformNewsStageReadings(PlatformStub.Client(platform), TimeSpan.FromSeconds(30), clock, PlatformStub.KnownCode));
         await service.CreateAsync($"s-{caseId}", $"e-{caseId}", Input(company), ct, caseId: caseId);
         var (request, body) = Assert.Single(platform.Sent);
-        var hits = (await _cases.GetAnalysisAsync(caseId, 1, ct))!.Result.Hits.Select(h => h.Profile.ProfileKey).ToList();
+        var hits = (await _cases.GetAnalysisAsync(caseId, 1, ct))!.Result.Hits.Select(h => h.Profile.ProfileKey.ToString()).ToList();
         var headers = string.Join("|", request.Headers.Concat(request.Content!.Headers).Select(h => $"{h.Key}: {string.Join(",", h.Value)}"));
         return ($"{request.Method} {request.RequestUri} {headers} {body}", hits);
     }

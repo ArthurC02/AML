@@ -191,7 +191,7 @@ public class SearchRulesTests
     {
         var result = Assert.Single(SearchFilter.Filter([(1, [new WebSearchResult(1, url, "t", "snippet")])], entry is null ? [] : [SearchFilter.Entry(entry)!]));
         Assert.Equal((outcome, rule), (EnumCodes.Code(result.Outcome), result.Rule));
-        Assert.Equal(outcome == "KEPT" ? PageUrl.PageId(PageUrl.Read(url).Canonical!) : null, result.PageId);
+        Assert.Equal(outcome == "KEPT" ? PageId.Of(PageUrl.Read(url).Canonical!) : null, result.PageId);
     }
 
     // Queries in order; each query's first ten results as the provider gave them, then by rank; one result per canonical
@@ -211,7 +211,7 @@ public class SearchRulesTests
         Assert.Equal([(1, 1, "KEPT"), (1, 2, "KEPT")], results.Take(2).Select(r => (r.Query, r.Rank, EnumCodes.Code(r.Outcome))));
         Assert.Equal(Enumerable.Range(1, 10), results.Where(r => r.Query == 1).Select(r => r.Rank));
         Assert.Equal([(2, 1, "DUPLICATE_URL"), (2, 2, "NOT_ALLOWED"), (2, 3, "NOT_ALLOWED")], results.Skip(10).Select(r => (r.Query, r.Rank, EnumCodes.Code(r.Outcome))));
-        Assert.Equal(PageUrl.PageId("https://news.example.com/a"), results[0].PageId);
+        Assert.Equal(PageId.Of("https://news.example.com/a"), results[0].PageId);
     }
 
     [Theory]
@@ -308,7 +308,7 @@ public class SearchRulesTests
     {
         var judgment = judged is null ? null : new PageJudgment(EnumCodes.ParseCode<PageJudgmentStatus>(judged), null, false,
             tier is null ? null : EnumCodes.ParseCode<PageTier>(tier), [], "v");
-        var page = new PageRecord(new string('a', 64), "https://news.example.com/a", EnumCodes.ParseCode<PageStatus>(status), DateTimeOffset.UnixEpoch,
+        var page = new PageRecord(PageId.Parse(new string('a', 64)), "https://news.example.com/a", EnumCodes.ParseCode<PageStatus>(status), DateTimeOffset.UnixEpoch,
             FinalUrl: finalUrl, Judgment: judgment);
         var settled = FoundPages.Settle(new SearchResult(1, 1, page.Url, null, SearchResultOutcome.Kept, PageId: page.PageId), page, ["news.example.com"], waitOver);
         Assert.Equal((status, judged, tier, use), (EnumCodes.Code(settled.PageStatus!.Value), settled.JudgmentStatus is { } j ? EnumCodes.Code(j) : null,

@@ -19,7 +19,7 @@ public class ScreeningTests
 
     private static SourceProfile Profile(string category, string? sub = null, OfficialListEntry? list = null,
         IReadOnlyList<PartialDate>? dobs = null, IReadOnlyList<ProfileRole>? roles = null) =>
-        new("DJ:1", Gender.Male, ["張文華"], dobs ?? [], ["TW"], [], [new SourceCategory(category, sub)], [], roles ?? [], [], list, [], []);
+        new(ProfileKey.Of("DJ:1"), Gender.Male, ["張文華"], dobs ?? [], ["TW"], [], [new SourceCategory(category, sub)], [], roles ?? [], [], list, [], []);
 
     private static HitResult Analyze(SourceProfile p, bool isRca = false) =>
         CaseAnalyzer.Analyze(new CaseInput(Subject(), [new CandidateRow("張文華", "1", null, isRca)],
@@ -174,11 +174,11 @@ public class ScreeningTests
             new Dictionary<string, SourceProfile> { ["1"] = Profile("Special Interest Person (SIP)", "Fraud") }, new Dictionary<string, IReadOnlyList<NewsItem>>(), []);
         var a = CaseAnalyzer.Analyze(input, TestDates.AsOf);
 
-        Assert.Equal(["DJ:2"], a.NotEvaluatedProfiles);
+        Assert.Equal(["DJ:2"], a.NotEvaluatedProfiles.Select(k => k.ToString()));
         Assert.Equal(ScreeningAssessment.NotEvaluated, CaseLifecycle.Aggregate(a));
     }
 
-    private static PairSnapshot Pair(ScreeningAssessment result, IdentityDecision identity, params string[] reasons) => new("DJ:1", result, identity, reasons);
+    private static PairSnapshot Pair(ScreeningAssessment result, IdentityDecision identity, params string[] reasons) => new(ProfileKey.Of("DJ:1"), result, identity, reasons);
 
     [Fact]
     public void Revision_changes_list_each_transition_of_a_pair()
@@ -187,17 +187,17 @@ public class ScreeningTests
         IReadOnlyList<PairChange> Compare(params PairSnapshot[] now) => RevisionChanges.Compare([was], now);
 
         Assert.Empty(Compare(Pair(ScreeningAssessment.Review, IdentityDecision.Review, "A")));
-        Assert.Equal([new PairChange("2", "DJ:2", PairChangeKind.Added, null, "NO_HIT")],
-            Compare(was, new PairSnapshot("DJ:2", ScreeningAssessment.NoHit, IdentityDecision.NoMatch, [])));
-        Assert.Equal([new PairChange("1", "DJ:1", PairChangeKind.Removed, "REVIEW", null)], Compare());
-        Assert.Equal([new PairChange("1", "DJ:1", PairChangeKind.ResultChanged, "REVIEW", "NOT_APPLICABLE")],
+        Assert.Equal([new PairChange("2", ProfileKey.Of("DJ:2"), PairChangeKind.Added, null, "NO_HIT")],
+            Compare(was, new PairSnapshot(ProfileKey.Of("DJ:2"), ScreeningAssessment.NoHit, IdentityDecision.NoMatch, [])));
+        Assert.Equal([new PairChange("1", ProfileKey.Of("DJ:1"), PairChangeKind.Removed, "REVIEW", null)], Compare());
+        Assert.Equal([new PairChange("1", ProfileKey.Of("DJ:1"), PairChangeKind.ResultChanged, "REVIEW", "NOT_APPLICABLE")],
             Compare(Pair(ScreeningAssessment.NotApplicable, IdentityDecision.Review, "A")));
-        Assert.Equal([new PairChange("1", "DJ:1", PairChangeKind.IdentityChanged, "REVIEW", "PROBABLE_MATCH")],
+        Assert.Equal([new PairChange("1", ProfileKey.Of("DJ:1"), PairChangeKind.IdentityChanged, "REVIEW", "PROBABLE_MATCH")],
             Compare(Pair(ScreeningAssessment.Review, IdentityDecision.ProbableMatch, "A")));
         // A result and identity that change together are both listed.
-        Assert.Equal([new PairChange("1", "DJ:1", PairChangeKind.ResultChanged, "REVIEW", "NO_HIT"), new PairChange("1", "DJ:1", PairChangeKind.IdentityChanged, "REVIEW", "NO_MATCH")],
+        Assert.Equal([new PairChange("1", ProfileKey.Of("DJ:1"), PairChangeKind.ResultChanged, "REVIEW", "NO_HIT"), new PairChange("1", ProfileKey.Of("DJ:1"), PairChangeKind.IdentityChanged, "REVIEW", "NO_MATCH")],
             Compare(Pair(ScreeningAssessment.NoHit, IdentityDecision.NoMatch, "A")));
-        Assert.Equal([new PairChange("1", "DJ:1", PairChangeKind.ReasonsChanged, "A", "A,B")],
+        Assert.Equal([new PairChange("1", ProfileKey.Of("DJ:1"), PairChangeKind.ReasonsChanged, "A", "A,B")],
             Compare(Pair(ScreeningAssessment.Review, IdentityDecision.Review, "A", "B")));
     }
 

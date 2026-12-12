@@ -15,7 +15,7 @@ public sealed class PageReader(TimeProvider clock, INewsModel? newsModel = null,
 
     private readonly IStageReader[] stageModels = [.. stageReaders ?? []];
 
-    public async Task<PageReading?> ReadAsync(string pageId, PageFetch fetched, DateTimeOffset fetchedAt, (PartialDate? On, PublicationSource Source) published,
+    public async Task<PageReading?> ReadAsync(PageId pageId, PageFetch fetched, DateTimeOffset fetchedAt, (PartialDate? On, PublicationSource Source) published,
         bool lastAttempt, DateTimeOffset? deadline, CancellationToken ct)
     {
         if (fetched.Text is not { } text) return null;
@@ -35,7 +35,7 @@ public sealed class PageReader(TimeProvider clock, INewsModel? newsModel = null,
         return reading with { Judgment = judgment };
     }
 
-    private async Task<PageJudgment> JudgeAsync(IPageJudge judge, string pageId, string text, DateTimeOffset? deadline, CancellationToken ct)
+    private async Task<PageJudgment> JudgeAsync(IPageJudge judge, PageId pageId, string text, DateTimeOffset? deadline, CancellationToken ct)
     {
         var started = clock.GetTimestamp();
         var asked = 0;

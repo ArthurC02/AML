@@ -18,7 +18,7 @@ public class CalendarPatternCaseTests
             null, null, null, null, [], []);
 
     private static SourceProfile Profile(params PartialDate[] dobs) =>
-        new("DJ:1", Gender.Male, ["張文華"], dobs, ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")],
+        new(ProfileKey.Of("DJ:1"), Gender.Male, ["張文華"], dobs, ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")],
             [], [], [], null, [], []);
 
     [Fact]

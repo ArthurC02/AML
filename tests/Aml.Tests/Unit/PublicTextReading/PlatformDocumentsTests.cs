@@ -20,14 +20,14 @@ namespace Aml.Tests.Unit.PublicTextReading;
 public class PlatformDocumentsTests
 {
     private const string Url = "https://news.example.test/case/7";
-    private static readonly string PageId = PageUrl.PageId(Url);
+    private static readonly PageId PageId = PageId.Of(Url);
     private static readonly DateTimeOffset T0 = new(2026, 12, 5, 0, 0, 0, TimeSpan.Zero);
 
     private const string Person = """{"profileKey":"WEB:{id}-1","name":"張文華","forms":["張文華"],"roles":["被告"],"mentions":[{"at":2,"length":3}],"identifiers":[],"statedBirthDates":[],"stage":"INDICTED","stageReasonCodes":[],"events":[],"readBy":"RULE_READ"}""";
 
     private static string ReadPage(string? id = null) =>
         """{"pageId":"{id}","url":"https://news.example.test/case/7","status":"READ","requestedAt":"2026-12-05T00:00:00+00:00","fetchedAt":"2026-12-05T00:00:00+00:00","contentHash":"{hash}","text":"被告張文華涉嫌詐欺，遭起訴。","persons":[{person}],"otherEvents":[],"publishedOn":{"year":2026,"month":12,"day":4},"publishedOnSource":"METADATA"}"""
-            .Replace("{person}", Person, StringComparison.Ordinal).Replace("{id}", id ?? PageId, StringComparison.Ordinal).Replace("{hash}", Hash, StringComparison.Ordinal);
+            .Replace("{person}", Person, StringComparison.Ordinal).Replace("{id}", id ?? PageId.ToString(), StringComparison.Ordinal).Replace("{hash}", Hash, StringComparison.Ordinal);
 
     private static readonly string Hash = new('a', 64);
 
@@ -37,7 +37,7 @@ public class PlatformDocumentsTests
     private static string Answer(string document, int schemaVersion = 2) => $$"""{"schemaVersion":{{schemaVersion}},"document":{{document}}}""";
 
     /// <summary>A getDocuments page line: the page id and its document's JSON, or null.</summary>
-    private static string Line(string pageId, string? document) => $$"""{"schemaVersion":2,"pageId":"{{pageId}}","document":{{document ?? "null"}}}""";
+    private static string Line(PageId pageId, string? document) => $$"""{"schemaVersion":2,"pageId":"{{pageId}}","document":{{document ?? "null"}}}""";
 
     /// <summary>The last line of a getDocuments answer, naming the ids still pending.</summary>
     private static string End(params string[] pending) =>
@@ -107,15 +107,15 @@ public class PlatformDocumentsTests
         Assert.Equal([("getDocument", (int?)200)], observed);
     }
 
-    // releaseDocument: one DELETE a page id, the id in the path, no body; an id of another shape is not sent.
+    // releaseDocument: one DELETE a page id, the id in the path, no body.
     [Fact]
     public async Task ReleaseDocument_deletes_each_page_by_its_id_alone_and_is_observed()
     {
         var observed = new List<(string, int?)>();
         var platform = PlatformStub.Replying(HttpStatusCode.NoContent);
-        var other = new string('b', 64);
+        var other = PageId.Parse(new string('b', 64));
 
-        await Client(platform, (operation, status, _) => observed.Add((operation, status))).ReleaseAsync([PageId, "../readings/ab12", other], TestContext.Current.CancellationToken);
+        await Client(platform, (operation, status, _) => observed.Add((operation, status))).ReleaseAsync([PageId, other], TestContext.Current.CancellationToken);
 
         Assert.Equal([(HttpMethod.Delete, $"http://platform.test/v1/documents/{PageId}", ""), (HttpMethod.Delete, $"http://platform.test/v1/documents/{other}", "")],
             platform.Sent.Select(s => (s.Request.Method, s.Request.RequestUri!.AbsoluteUri, s.Body)));
@@ -127,8 +127,8 @@ public class PlatformDocumentsTests
     [Fact]
     public async Task ReleaseDocument_tries_every_page_and_throws_the_first_failure_after()
     {
-        var other = new string('b', 64);
-        var platform = new PlatformStub(r => new HttpResponseMessage(r.RequestUri!.AbsolutePath.EndsWith(PageId, StringComparison.Ordinal) ? HttpStatusCode.ServiceUnavailable : HttpStatusCode.NoContent));
+        var other = PageId.Parse(new string('b', 64));
+        var platform = new PlatformStub(r => new HttpResponseMessage(r.RequestUri!.AbsolutePath.EndsWith(PageId.ToString(), StringComparison.Ordinal) ? HttpStatusCode.ServiceUnavailable : HttpStatusCode.NoContent));
 
         var e = await Assert.ThrowsAsync<PlatformUnavailableException>(() => Client(platform).ReleaseAsync([PageId, other], TestContext.Current.CancellationToken));
 
@@ -142,20 +142,6 @@ public class PlatformDocumentsTests
         var platform = PlatformStub.Replying(HttpStatusCode.NotFound, """{"type":"/api/codes/NOT_FOUND"}""", "application/problem+json");
 
         Assert.Null(await Client(platform).GetAsync(PageId, TestContext.Current.CancellationToken));
-    }
-
-    [Theory]
-    [InlineData("0000")]
-    [InlineData("ABCDEF0123456789")]
-    [InlineData("0123456789abcdef0")]
-    [InlineData("../readings/ab12")]
-    [InlineData("0123456789abcdeg")]
-    public async Task A_page_id_of_another_shape_names_no_page_and_nothing_is_sent(string pageId)
-    {
-        var platform = PlatformStub.Replying(HttpStatusCode.OK, Answer(ReadPage()));
-
-        Assert.Null(await Client(platform).GetAsync(pageId, TestContext.Current.CancellationToken));
-        Assert.Empty(platform.Sent);
     }
 
     // A missing or unknown value would read as a default (an empty text, stage UNKNOWN): the whole answer is refused.
@@ -373,8 +359,7 @@ public class PlatformDocumentsTests
     }
 
     // The pages of one Case or batch in one getDocuments request, the distinct page ids alone in its body (waitSeconds only
-    // when there is a wait): the page's id in the earlier 16-digit form (no page id) yielded null at once and not sent, then
-    // each line as the platform gives it, an unknown page null.
+    // when there is a wait), then each line as the platform gives it, an unknown page null.
     [Theory]
     [InlineData(0, "")]
     [InlineData(30, ",\"waitSeconds\":30")]
@@ -382,13 +367,13 @@ public class PlatformDocumentsTests
     {
         var ct = TestContext.Current.CancellationToken;
         var observed = new List<(string, int?)>();
-        var unknown = new string('0', 64);
+        var unknown = PageId.Parse(new string('0', 64));
         var platform = new PlatformStub(_ => Streamed(Line(unknown, null), Line(PageId, ReadPage()), End()));
 
         var pages = await Client(platform, (operation, status, _) => observed.Add((operation, status)))
-            .GetAllAsync([unknown, PageId[..16], PageId, PageId], TimeSpan.FromSeconds(waitSeconds), ct).ToListAsync(ct);
+            .GetAllAsync([unknown, PageId, PageId], TimeSpan.FromSeconds(waitSeconds), ct).ToListAsync(ct);
 
-        Assert.Equal([(PageId[..16], (string?)null), (unknown, null), (PageId, PageId)], pages.Select(p => (p.PageId, p.Page?.PageId)));
+        Assert.Equal([(unknown, (PageId?)null), (PageId, PageId)], pages.Select(p => (p.PageId, p.Page?.PageId)));
         var (request, body) = Assert.Single(platform.Sent);
         Assert.Equal((HttpMethod.Post, "http://platform.test/v1/documents/lookup", $$"""{"pageIds":["{{unknown}}","{{PageId}}"]{{waitField}}}"""), (request.Method, request.RequestUri!.AbsoluteUri, body));
         Assert.Equal(["Accept"], request.Headers.Select(h => h.Key));
@@ -413,12 +398,12 @@ public class PlatformDocumentsTests
     public async Task A_bad_line_after_a_valid_one_fails_the_read_and_the_valid_page_stays_yielded(string bad, string exception, string message)
     {
         var ct = TestContext.Current.CancellationToken;
-        var other = new string('f', 64);
+        var other = PageId.Parse(new string('f', 64));
         string[] lines = bad switch
         {
             "cut" => [Line(other, null)],
             "html" => [Line(other, null), "<html>busy</html>"],
-            "another" => [Line(other, null), Line(new string('e', 64), null)],
+            "another" => [Line(other, null), Line(PageId.Parse(new string('e', 64)), null)],
             "twice" => [Line(other, null), Line(other, null)],
             "pending" => [Line(other, null), Line(PageId, PendingReceipt)],
             "unfaithful" => [Line(other, null), Line(PageId, ReadPage().Replace("\"name\":\"張文華\"", "\"name\":\"李四\"", StringComparison.Ordinal))],
@@ -428,7 +413,7 @@ public class PlatformDocumentsTests
             "heartbeat-version" => [Line(other, null), $$"""{"schemaVersion":3,"waiting":["{{PageId}}"]}"""],
             _ => [Line(other, null), $$"""{"pageId":"{{PageId}}","document":null}"""],
         };
-        var yielded = new List<string>();
+        var yielded = new List<PageId>();
 
         var e = await Assert.ThrowsAnyAsync<Exception>(async () =>
         {
@@ -463,6 +448,7 @@ public class PlatformDocumentsTests
     [InlineData("""{"schemaVersion":"2","document":{}}""", "no valid schemaVersion")]
     [InlineData("""{"schemaVersion":2}""", "lacks a valid document")]
     [InlineData("""{"schemaVersion":2,"document":{"url":"x"}}""", "lacks a valid pageId")]
+    [InlineData("""{"schemaVersion":2,"document":{"pageId":"QZMARK7","url":"x","status":"PENDING","requestedAt":"2026-12-05T00:00:00+00:00"}}""", "another page than the one asked for")]
     [InlineData("""{"schemaVersion":2,"document":{"pageId":"0000000000000000000000000000000000000000000000000000000000000000","url":"x","status":"PENDING","requestedAt":"2026-12-05T00:00:00+00:00"}}""", "another page than the one asked for")]
     public async Task An_answer_of_another_schema_or_page_is_refused(string answer, string message)
     {
@@ -493,7 +479,7 @@ public class PlatformDocumentsTests
             "two" => Receipts(PendingReceipt, PendingReceipt),
             "rule" => """{"schemaVersion":2,"pages":[{"rule":"not http or https"}]}""",
             "null" => """{"schemaVersion":2,"pages":[null]}""",
-            "other" => Receipts(PendingReceipt.Replace(PageId, new string('f', 64), StringComparison.Ordinal)),
+            "other" => Receipts(PendingReceipt.Replace(PageId.ToString(), new string('f', 64), StringComparison.Ordinal)),
             "url" => Receipts(PendingReceipt.Replace("case/7", "case/8", StringComparison.Ordinal)),
             "fetched" => Receipts(PendingReceipt.Replace("PENDING", "READ", StringComparison.Ordinal)),
             "problem" => Receipts(PendingReceipt.Replace("\"PENDING\"", "\"FAILED\",\"fetchedAt\":\"2026-12-05T00:00:00+00:00\"", StringComparison.Ordinal)),

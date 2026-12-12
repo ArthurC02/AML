@@ -46,7 +46,7 @@ public sealed class PageTests : ServiceTestBase
         new(_pages, (url, ct) => WebPages.ReadAsync(_fetcher, url, ct), _clock, stageReaders: stageReaders);
 
     // Each page judgment as the host's log is told it: the page, the pieces asked, the outcome.
-    private readonly List<(string PageId, int Pieces, PageJudgmentStatus Status)> _judgments = [];
+    private readonly List<(PageId PageId, int Pieces, PageJudgmentStatus Status)> _judgments = [];
 
     private LocalPages Judged(IPageJudge judge) =>
         new(_pages, (url, ct) => WebPages.ReadAsync(_fetcher, url, ct), _clock, pageJudge: judge,
@@ -91,7 +91,7 @@ public sealed class PageTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         var pages = Pages();
         var receipt = await pages.SubmitOneAsync(Url, transient: false, ct);
-        Assert.Equal(new PageReceipt(PageUrl.PageId(Url), Url, PageStatus.Pending, T0), receipt);
+        Assert.Equal(new PageReceipt(PageId.Of(Url), Url, PageStatus.Pending, T0), receipt);
         var queued = (await pages.GetAsync(receipt.PageId, ct))!;
 
         // The payload names the page and its URL, nothing else.
@@ -184,7 +184,7 @@ public sealed class PageTests : ServiceTestBase
         var pages = Pages();
         await ReadNowAsync(pages, Url, transient: true, ct);
         _clock.Advance(TimeSpan.FromHours(1));
-        var read = new PageReceipt(PageUrl.PageId(Url), Url, PageStatus.Read, T0, FetchedAt: T0);
+        var read = new PageReceipt(PageId.Of(Url), Url, PageStatus.Read, T0, FetchedAt: T0);
 
         Assert.Equal(read, await pages.SubmitOneAsync(Url, transient: false, ct));
         _clock.Advance(TimeSpan.FromDays(30));
@@ -210,7 +210,7 @@ public sealed class PageTests : ServiceTestBase
 
         Assert.Equal(new (PageStatus?, string?)[] { (PageStatus.Pending, null), (PageStatus.Read, null), (null, "not http or https"), (PageStatus.Pending, null), (PageStatus.Pending, null), (null, "no URL") },
             first.Select(r => (r.Receipt?.Status, r.Rule)));
-        Assert.Equal((first[0].Receipt, PageUrl.PageId(Second), 3), (first[4].Receipt, first[4].Receipt!.PageId, await PageJobsAsync(ct)));
+        Assert.Equal((first[0].Receipt, PageId.Of(Second), 3), (first[4].Receipt, first[4].Receipt!.PageId, await PageJobsAsync(ct)));
         var again = await pages.ReceiveAsync(urls, transient: false, ct);
         Assert.Equal(first, again);
         Assert.Equal(3, await PageJobsAsync(ct));
@@ -289,9 +289,9 @@ public sealed class PageTests : ServiceTestBase
 
         await using (var c = await _db.OpenAsync(ct))
         {
-            var json = System.Text.Json.Nodes.JsonNode.Parse(await c.QuerySingleAsync<string>("SELECT reading_json FROM web_page WHERE page_id = @id", new { id = queued.PageId }))!.AsObject();
+            var json = System.Text.Json.Nodes.JsonNode.Parse(await c.QuerySingleAsync<string>("SELECT reading_json FROM web_page WHERE page_id = @id", new { id = queued.PageId.ToString() }))!.AsObject();
             Assert.True(json.Remove("judgment"));
-            await c.ExecuteAsync("UPDATE web_page SET reading_json = @json WHERE page_id = @id", new { json = json.ToJsonString(), id = queued.PageId });
+            await c.ExecuteAsync("UPDATE web_page SET reading_json = @json WHERE page_id = @id", new { json = json.ToJsonString(), id = queued.PageId.ToString() });
         }
 
         var page = (await pages.GetAsync(queued.PageId, ct))!;
@@ -299,7 +299,7 @@ public sealed class PageTests : ServiceTestBase
     }
 
     // Submits the URL as given and reads it at once, as its FETCH_PAGE job would.
-    private static async Task<string> ReadNowAsync(LocalPages pages, string url, bool transient, CancellationToken ct)
+    private static async Task<PageId> ReadNowAsync(LocalPages pages, string url, bool transient, CancellationToken ct)
     {
         var queued = await pages.SubmittedPageAsync(url, transient, ct);
         await pages.FetchAsync(new PageJob(queued.PageId, url), (await pages.StoredAsync(queued.PageId, ct)).JobId!, lastAttempt: true, () => Task.CompletedTask, ct);
@@ -313,7 +313,7 @@ public sealed class PageTests : ServiceTestBase
     }
 
     // A page the grounding search kept is transient (external-sources.md#where-the-page-lives): released, it is gone with its
-    // fetch job, and the same URL submitted again that day is queued anew; a kept page released stays, as an unknown id is no error.
+    // fetch job, and the same URL submitted again that day is queued anew; a kept page released stays, and an unknown id is no error.
     [Theory]
     [InlineData(true, false)]
     [InlineData(false, true)]
@@ -323,7 +323,7 @@ public sealed class PageTests : ServiceTestBase
         var pages = Pages();
         var pageId = await ReadNowAsync(pages, Url, transient, ct);
 
-        await pages.ReleaseAsync([pageId, new string('0', 64), "not-a-page-id"], ct);
+        await pages.ReleaseAsync([pageId, PageId.Parse(new string('0', 64))], ct);
 
         Assert.Equal((stays, stays ? 1 : 0), ((await pages.GetAsync(pageId, ct)) is not null, await PageJobsAsync(ct)));
         Assert.Equal(stays ? PageStatus.Read : PageStatus.Pending, (await pages.SubmitOneAsync(Url, transient, ct)).Status);
@@ -382,7 +382,7 @@ public sealed class PageTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         var pages = Pages();
         var pageId = await ReadNowAsync(pages, Url, transient: true, ct);
-        var otherId = PageUrl.PageId("https://news.example.test/a/2");
+        var otherId = PageId.Of("https://news.example.test/a/2");
         await _jobs.EnqueueAsync("j-earlier", JobTypes.FetchPage, "b-earlier", $"{JobTypes.FetchPage}:{pageId}:2026-11-03", "{}", T0, ct);
         await _jobs.EnqueueAsync("j-other", JobTypes.FetchPage, "b-other", $"{JobTypes.FetchPage}:{otherId}:2026-11-04", "{}", T0, ct);
         await using (var c = await _db.OpenAsync(ct))

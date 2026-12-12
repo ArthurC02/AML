@@ -88,13 +88,13 @@ internal static class FsTextWorld
             for (int i = 0; i < u.Length; i++) u[i] = rng.NextDouble();
             stats.Profiles++;
             var p = original;
-            var list = pop.Attachments![p.ProfileKey].List;
-            var facts = pop.Facts![p.ProfileKey];
+            var list = pop.Attachments![p.ProfileKey.ToString()].List;
+            var facts = pop.Facts![p.ProfileKey.ToString()];
             var own = new Person(facts.Birth, facts.Female);
             var other = new Person(DateOnly.FromDayNumber(first.DayNumber + (int)(u[15] * (last.DayNumber - first.DayNumber + 1))), u[14] < femaleChance);
             bool generated = false;
 
-            if (news.TryGetValue(p.ProfileKey, out var items) && items.Count > 0 && items[0].PublishedOn is { Precision: DatePrecision.Day } on)
+            if (news.TryGetValue(p.ProfileKey.ToString(), out var items) && items.Count > 0 && items[0].PublishedOn is { Precision: DatePrecision.Day } on)
             {
                 bool misattributed = u[4] < errorRate;
                 var person = misattributed ? other : own;
@@ -140,7 +140,7 @@ internal static class FsTextWorld
                     generated = true;
                     var name = p.Names.Count > 0 ? p.Names[0] : "當事人";
                     var item = items[0] with { Text = items[0].Text + "\n" + name + "（" + string.Join("，", parts) + "）。" };
-                    news[p.ProfileKey] = [item, .. items.Skip(1)];
+                    news[p.ProfileKey.ToString()] = [item, .. items.Skip(1)];
                     foreach (var probe in probes) probe(item);
                 }
             }
@@ -223,7 +223,7 @@ internal static class FsTextWorld
     private static SourceProfile Bare(SourceProfile p) => p with { Gender = null, DatesOfBirth = [], Roles = [], Notes = null, Documents = [] };
 
     private static SourceProfile Alone(SourceProfile p, string sentence) =>
-        Bare(p) with { Notes = new("Profile: " + sentence, p.ProfileKey, [new("Profile", sentence)]) };
+        Bare(p) with { Notes = new("Profile: " + sentence, p.ProfileKey.ToString(), [new("Profile", sentence)]) };
 
     private static IdentityResult Decide(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, DateOnly asOf) =>
         IdentityDecisionPolicy.Decide(s, p, news, asOf);
@@ -276,7 +276,7 @@ internal static class FsTextWorld
             if (a.Count != b.Count) { unmatched += Math.Abs(a.Count - b.Count); continue; }
             for (int i = 0; i < a.Count; i++)
             {
-                var plain = b[i].Pairs.ToDictionary(p => p.Profile.ProfileKey, StringComparer.Ordinal);
+                var plain = b[i].Pairs.ToDictionary(p => p.Profile.ProfileKey);
                 foreach (var p in a[i].Pairs)
                 {
                     if (!plain.TryGetValue(p.Profile.ProfileKey, out var q)) { unmatched++; continue; }
@@ -293,7 +293,7 @@ internal static class FsTextWorld
         // A Court Profile with a stated gender and birth date, a News Profile with a stated age, a Sanction Profile with both
         // notes sentences: every written value must be read back, and the same seed must write the same text.
         NewsItem Item(string id) => new(id, null, "刑事判決", null, new PartialDate(2025, 11, 1), "刑事判決\n張文華本院受理案件。");
-        SourceProfile Listed(string key, string[] names) => new(key, null, names, [], [], [], [], [], [], [], null, [], []);
+        SourceProfile Listed(string key, string[] names) => new(ProfileKey.Of(key), null, names, [], [], [], [], [], [], [], null, [], []);
         var sanction = Listed("DJ:000002", ["張文華", "Chang Wen-hua"]) with { Notes = new("Profile: 張文華列入名冊。", "DJ:000002", [new("Profile", "張文華列入名冊。")]) };
         var pop = new FunnelPopulation([Listed("DJ:000001", ["張文華"]), sanction, Listed("DJ:000003", ["張文華"])], [],
             News: new Dictionary<string, IReadOnlyList<NewsItem>> { ["DJ:000001"] = [Item("000001")], ["DJ:000003"] = [Item("000003")] },

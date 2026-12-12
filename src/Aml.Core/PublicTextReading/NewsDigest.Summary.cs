@@ -13,14 +13,17 @@ public static partial class NewsDigests
         if (people.Count > 0) lines.Add($"報導人物：{string.Join("、", people.Select(PersonLabel))}。");
         // The people in their order, then any actor past the people cap, then events with nobody named.
         var actors = people.Select(p => p.Name).Concat(events.Select(e => e.Actor).OfType<string>()).Distinct(StringComparer.Ordinal).Select(a => (string?)a).Append(null);
-        foreach (var actor in actors)
-        {
-            var own = events.Where(e => e.Actor == actor).DistinctBy(e => (e.Type, e.Certainty)).Take(MaxPhrases).ToList();
-            if (own.TrueForAll(e => e.DateValue is not null)) own = [.. own.OrderBy(e => e.DateValue!.Value.LatestDay)];
-            if (own.Count > 0) lines.Add($"{actor ?? "未指明對象"}：{string.Join("；", own.Select(Phrase))}{cite}。");
-        }
+        lines.AddRange(actors.Select(actor => ActorLine(actor, events, cite)).OfType<string>());
         if (events.Count == 0) lines.Add("報導中未讀到偵查、起訴、判決等事件。");
         return lines;
+    }
+
+    private static string? ActorLine(string? actor, IReadOnlyList<NewsEvent> events, string cite)
+    {
+        var own = events.Where(e => e.Actor == actor).DistinctBy(e => (e.Type, e.Certainty)).Take(MaxPhrases).ToList();
+        if (own.Count == 0) return null;
+        if (own.TrueForAll(e => e.DateValue is not null)) own = [.. own.OrderBy(e => e.DateValue!.Value.LatestDay)];
+        return $"{actor ?? "未指明對象"}：{string.Join("；", own.Select(Phrase))}{cite}。";
     }
 
     private static string PersonLabel(NewsPerson p)

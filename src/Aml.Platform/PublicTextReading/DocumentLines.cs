@@ -14,26 +14,49 @@ public static class DocumentLines
     public static async Task WriteAsync(Stream body, IReadOnlyList<string> pageIds, IAsyncEnumerable<SettledPage> pages, TimeProvider clock, CancellationToken ct)
     {
         var answer = new Answer(body, pageIds.Distinct(StringComparer.Ordinal).ToList(), clock, ct);
-        // The enumeration is cancelled on any way out, a failed write too, so it never holds the request to its wait.
-        using var reading = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        var settled = pages.GetAsyncEnumerator(reading.Token);
-        var next = settled.MoveNextAsync().AsTask();
-        try
+        await answer.NoPagesAsync().ConfigureAwait(false);
+        await SettledPagesAsync(answer, pages, ct).ConfigureAwait(false);
+        await answer.EndAsync().ConfigureAwait(false);
+    }
+
+    private static async Task SettledPagesAsync(Answer answer, IAsyncEnumerable<SettledPage> pages, CancellationToken ct)
+    {
+        var settling = new Settling(pages, ct);
+        await using var scope = settling.ConfigureAwait(false);
+        while (await answer.NextAsync(settling.Next).ConfigureAwait(false))
         {
-            while (await answer.NextAsync(next).ConfigureAwait(false))
-            {
-                await answer.PageAsync(settled.Current).ConfigureAwait(false);
-                next = settled.MoveNextAsync().AsTask();
-            }
+            await answer.PageAsync(settling.Current).ConfigureAwait(false);
+            settling.Advance();
         }
-        finally
+    }
+
+    /// <summary>The enumeration is cancelled on any way out, a failed write too, so it never holds the request to its wait.</summary>
+    private sealed class Settling : IAsyncDisposable
+    {
+        private readonly CancellationTokenSource _reading;
+        private readonly IAsyncEnumerator<SettledPage> _settled;
+
+        public Settling(IAsyncEnumerable<SettledPage> pages, CancellationToken ct)
+        {
+            _reading = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            _settled = pages.GetAsyncEnumerator(_reading.Token);
+            Next = _settled.MoveNextAsync().AsTask();
+        }
+
+        public Task<bool> Next { get; private set; }
+
+        public SettledPage Current => _settled.Current;
+
+        public void Advance() => Next = _settled.MoveNextAsync().AsTask();
+
+        public async ValueTask DisposeAsync()
         {
             // The enumeration may still be running: cancelled and let finish before it is disposed.
-            await reading.CancelAsync().ConfigureAwait(false);
-            await next.ContinueWith(static _ => { }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default).ConfigureAwait(false);
-            await settled.DisposeAsync().ConfigureAwait(false);
+            await _reading.CancelAsync().ConfigureAwait(false);
+            await Next.ContinueWith(static _ => { }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default).ConfigureAwait(false);
+            await _settled.DisposeAsync().ConfigureAwait(false);
+            _reading.Dispose();
         }
-        await answer.EndAsync().ConfigureAwait(false);
     }
 
     private sealed class Answer(Stream body, List<string> asked, TimeProvider clock, CancellationToken ct)
@@ -62,8 +85,18 @@ public static class DocumentLines
 
         public async Task PageAsync(SettledPage page)
         {
-            _yielded.Add(page.PageId);
+            _yielded.Add(page.PageId.ToString());
             await LineAsync(body, DocumentLine.Of(page), ct).ConfigureAwait(false);
+        }
+
+        /// <summary>The ids of another shape, which no page has: answered first, as asked.</summary>
+        public async Task NoPagesAsync()
+        {
+            foreach (var id in asked.Where(id => !PageId.TryParse(id, out _)).ToList())
+            {
+                _yielded.Add(id);
+                await LineAsync(body, DocumentLine.NoPage(id), ct).ConfigureAwait(false);
+            }
         }
 
         public Task EndAsync() => LineAsync(body, new DocumentsEnd(DocumentResponse.CurrentSchemaVersion, true, Unanswered()), ct);

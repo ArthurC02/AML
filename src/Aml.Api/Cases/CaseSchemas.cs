@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Reflection;
 using System.Text.Json.Nodes;
 using System.Text.Json.Schema;
+using System.Text.Json.Serialization.Metadata;
 using Aml.Contracts.Json;
 using Aml.Core.Cases;
 using Aml.Core.Cases.Explanation;
@@ -31,15 +32,39 @@ public static class CaseSchemas
     {
         TransformSchemaNode = (ctx, node) =>
         {
+            if (AmlJson.WritesAsString(ctx.TypeInfo.Type)) node = StringSchema(Nullable.GetUnderlyingType(ctx.TypeInfo.Type) is not null);
             if (node is not JsonObject o) return node;
             var member = ctx.PropertyInfo?.AttributeProvider as MemberInfo;
             if (member?.GetCustomAttribute<DescriptionAttribute>() is { } d) o.Insert(0, "description", d.Description);
             if (member?.GetCustomAttribute<SensitivityAttribute>() is { } s) o["x-sensitivity"] = EnumCodes.Code(s.Level);
             if (ctx.PropertyInfo is null && ctx.Path.IsEmpty) o.Insert(0, "$id", $"aml:{type.Name}:v{StoredFormat.Version}");
+            IdProperties(o, ctx.TypeInfo);
             RequireOnlyNonNullable(o);
             return o;
         },
     });
+
+    private static JsonObject StringSchema(bool nullable) => new() { ["type"] = TypeOf(nullable) };
+
+    private static JsonNode TypeOf(bool nullable) => nullable ? new JsonArray("string", "null") : "string";
+
+    // The exporter passes over what holds an id: a list's items are left out, and a property with a default value gets
+    // neither type nor description. A list's items are written as a list of text's were.
+    private static void IdProperties(JsonObject schema, JsonTypeInfo type)
+    {
+        if (schema["properties"] is not JsonObject props) return;
+        foreach (var p in type.Properties)
+            IdProperty(props[p.Name] as JsonObject, p);
+    }
+
+    private static void IdProperty(JsonObject? node, JsonPropertyInfo p)
+    {
+        if (node is null) return;
+        if (AmlJson.ListsAsStrings(p.PropertyType) && !node.ContainsKey("items")) node["items"] = StringSchema(true);
+        if (!AmlJson.WritesAsString(p.PropertyType) || node.ContainsKey("type")) return;
+        node.Insert(0, "type", TypeOf(Nullable.GetUnderlyingType(p.PropertyType) is not null));
+        if ((p.AttributeProvider as MemberInfo)?.GetCustomAttribute<DescriptionAttribute>() is { } d) node.Insert(0, "description", d.Description);
+    }
 
     // Options leave nulls out when writing (WhenWritingNull), so a nullable field may be absent.
     private static void RequireOnlyNonNullable(JsonObject schema)

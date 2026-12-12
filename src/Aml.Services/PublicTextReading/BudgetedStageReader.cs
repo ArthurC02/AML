@@ -31,19 +31,7 @@ public sealed class BudgetedStageReader(string name, Func<string, IReadOnlyList<
         foreach (var (text, names) in questions)
         {
             ct.ThrowIfCancellationRequested();
-            Task<StageAnswer?> Call() => spending.CallAsync((limit, token) => readAsync!(text, names, limit, token), ct);
-            StageAnswer? answer;
-            try
-            {
-                answer = await (observe is null ? Call() : observe(name, Call, ct)).ConfigureAwait(false);
-            }
-#pragma warning disable CA1031 // as StageVote: a call that throws is a missing answer; only a cancellation by the caller stops the analysis
-            catch (Exception e) when (e is not OutOfMemoryException && !ct.IsCancellationRequested)
-#pragma warning restore CA1031
-            {
-                answer = null;
-            }
-            answers.Add(text, names, answer);
+            answers.Add(text, names, await AnswerOrMissingAsync(spending, text, names, observe, ct).ConfigureAwait(false));
         }
         return new(answers, secondLook is null ? null : RevisitAsync);
 
@@ -55,6 +43,22 @@ public sealed class BudgetedStageReader(string name, Func<string, IReadOnlyList<
                 (question, caller) => spending.CallAsync((limit, linked) => model.Read(question, limit, linked), caller), token,
                 e => model.ObserveFailure?.Invoke(e, clock.GetElapsedTime(started))).ConfigureAwait(false);
             return result.Entry;
+        }
+    }
+
+    private async Task<StageAnswer?> AnswerOrMissingAsync(Spending spending, string text, IReadOnlyList<string> names, StageCallObserver? observe,
+        CancellationToken ct)
+    {
+        Task<StageAnswer?> Call() => spending.CallAsync((limit, token) => readAsync!(text, names, limit, token), ct);
+        try
+        {
+            return await (observe is null ? Call() : observe(name, Call, ct)).ConfigureAwait(false);
+        }
+#pragma warning disable CA1031 // as StageVote: a call that throws is a missing answer; only a cancellation by the caller stops the analysis
+        catch (Exception e) when (e is not OutOfMemoryException && !ct.IsCancellationRequested)
+#pragma warning restore CA1031
+        {
+            return null;
         }
     }
 

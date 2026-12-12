@@ -18,7 +18,7 @@ public class ProfileMergeTests
     private static readonly Document Z = new("PASSPORT", "P00777777", "TW");
 
     private static SourceProfile Profile(string id, Gender? gender, params Document[] docs) =>
-        new("DJ:" + id, gender, ["張文華"], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], [], docs);
+        new(ProfileKey.Of("DJ:" + id), gender, ["張文華"], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], [], docs);
 
     private static string Json(MergeResult r) => JsonSerializer.Serialize(r, AmlJson.Options);
 
@@ -26,7 +26,7 @@ public class ProfileMergeTests
     public void A_profile_given_twice_keeps_its_last_record()
     {
         var r = ProfileMerge.Resolve([Profile("1", null, X), Profile("1", null, Y), Profile("2", null, Y)]);
-        Assert.Equal(["DJ:1", "DJ:2"], Assert.Single(r.Groups).ProfileKeys);
+        Assert.Equal(["DJ:1", "DJ:2"], Assert.Single(r.Groups).ProfileKeys.Select(k => k.ToString()));
     }
 
     // A would-be group holding a contradiction merges nothing, in any order; every link in it is refused with the group's
@@ -50,7 +50,7 @@ public class ProfileMergeTests
     {
         var forward = ProfileMerge.Resolve(profiles);
         Assert.Empty(forward.Groups);
-        Assert.Equal(rejected, forward.Rejected.Select(e => $"{e.A[3..]}-{e.B[3..]}"));
+        Assert.Equal(rejected, forward.Rejected.Select(e => $"{e.A.Id}-{e.B.Id}"));
         Assert.All(forward.Rejected, e => Assert.Equal("MERGE_GENDER_CONFLICT(DJ:A,DJ:C)", e.Conflict));
 
         Assert.Equal(Json(forward), Json(ProfileMerge.Resolve(Enumerable.Reverse(profiles))));
@@ -91,7 +91,7 @@ public class ProfileMergeTests
         ]);
 
         Assert.Equal(
-            [new MergeEdge("DJ:1", "DJ:2", ProfileMerge.SharedDocument, "PASSPORT|TW|P00123456"), new MergeEdge("DJ:1", "DJ:3", ProfileMerge.SourceLink)],
+            [new MergeEdge(ProfileKey.Of("DJ:1"), ProfileKey.Of("DJ:2"), ProfileMerge.SharedDocument, "PASSPORT|TW|P00123456"), new MergeEdge(ProfileKey.Of("DJ:1"), ProfileKey.Of("DJ:3"), ProfileMerge.SourceLink)],
             Assert.Single(r.Groups).Edges);
         Assert.Empty(r.Rejected);
     }

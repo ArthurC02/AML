@@ -190,7 +190,7 @@ In a Case, each person is a `SourceProfile` made when the Case is analysed (`Pag
 
 *Proposed:* publisher (the host's allowlist entry), kind (`JUDGMENT`, `PRESS_RELEASE`, `NEWS`), and a stored source Profile with citizenship, roles and the events as notes.
 
-A source Profile's key names the namespace (`ProfileKeys`: `IdOf` strips either built namespace, `IsWeb` tells a page person):
+A source Profile's key names the namespace (the value `PartiesAndLists/ProfileKey`: `Of` reads a key or an id, the namespace in any case; `Id` strips either built namespace; `IsWeb` tells a page person or firm; written in JSON as its text, ordered ordinally):
 
 | Namespace | Key | From |
 |---|---|---|

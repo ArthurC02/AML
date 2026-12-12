@@ -20,7 +20,7 @@ public class NewsStatedCheckTests
         new(SubjectRole.Customer, null, ["張文華"], gender, dob, ["TW"], null, reference, null, null, [], []);
 
     private static SourceProfile Profile(Gender? gender = Gender.Male, params PartialDate[] dobs) =>
-        new("DJ:1", gender, ["張文華"], dobs, ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
+        new(ProfileKey.Of("DJ:1"), gender, ["張文華"], dobs, ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
 
     private static NewsItem News(string text) => new("1", "DOC1", "標題", "某報", null, text);
 
@@ -300,7 +300,7 @@ public class NewsStatedCheckTests
 
     // A person read from a received page, as PageCandidates.Profile maps it: names only.
     private static readonly SourceProfile PageProfile =
-        new("WEB:P1-1", null, ["張文華"], [], [], [], [], [], [], [], null, [], []);
+        new(ProfileKey.Of("WEB:P1-1"), null, ["張文華"], [], [], [], [], [], [], [], null, [], []);
 
     [Fact]
     public void A_news_birth_date_conflict_is_the_reason_of_row_1_and_stays_in_review()

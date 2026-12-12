@@ -1,5 +1,4 @@
 using Aml.Core.PartiesAndLists;
-using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.PublicTextReading;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Normalization;
@@ -53,7 +52,7 @@ public static class NewsStatedCheck
             var differing = From(d => !dob.AgreesWith(d));
             return profileAgrees
                 ? new(g, Direction.Neutral, ComparisonStatus.Uncertain, Strength.None, ReasonCodes.NewsBirthDateDifference, note, differing)
-                : ProfileKeys.IsWeb(p.ProfileKey) && stated.Exists(d => !dob.IsMoreThanYearsApart(d, EvidenceBuilder.DobToleranceYears))
+                : p.ProfileKey.IsWeb && stated.Exists(d => !dob.IsMoreThanYearsApart(d, EvidenceBuilder.DobToleranceYears))
                 ? new(g, Direction.Neutral, ComparisonStatus.Partial, Strength.None, ReasonCodes.PageBirthDateWithinTolerance, note, differing)
                 : new(g, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.NewsBirthDateDifference, note, differing);
         }

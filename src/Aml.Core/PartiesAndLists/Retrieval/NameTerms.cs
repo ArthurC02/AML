@@ -16,17 +16,8 @@ internal static class NameTerms
     public static string Key(string name) => NameComparison.NameKey(name, true);
 
     /// <summary>A Chinese word becomes one term per character.</summary>
-    public static string[] Tokens(string name)
-    {
-        var tokens = new List<string>();
-        foreach (var word in name.Split(WordSeparators, StringSplitOptions.RemoveEmptyEntries))
-        {
-            var key = Key(word);
-            if (key.Length == 0) continue;
-            tokens.AddRange(WordTerms(key));
-        }
-        return [.. tokens];
-    }
+    public static string[] Tokens(string name) =>
+        [.. name.Split(WordSeparators, StringSplitOptions.RemoveEmptyEntries).Select(Key).Where(key => key.Length > 0).SelectMany(WordTerms)];
 
     private static IEnumerable<string> WordTerms(string key) => IsCjk(key) ? key.EnumerateRunes().Select(r => r.ToString()) : [key];
 
@@ -50,8 +41,8 @@ internal static class NameTerms
         var n = cjk ? CjkGramLength : LatinGramLength;
         for (var i = 0; i + n <= codePoints; i++) grams.Add(marked[starts[i]..starts[i + n]]);
         var keyCodePoints = codePoints - 2;
-        if (cjk && keyCodePoints <= MaxCjkNameLengthWithUnigrams)
-            for (var i = 1; i <= keyCodePoints; i++) grams.Add(marked[starts[i]..starts[i + 1]]);
+        if (!cjk || keyCodePoints > MaxCjkNameLengthWithUnigrams) return grams;
+        for (var i = 1; i <= keyCodePoints; i++) grams.Add(marked[starts[i]..starts[i + 1]]);
         return grams;
     }
 

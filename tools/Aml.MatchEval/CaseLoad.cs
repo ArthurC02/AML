@@ -65,7 +65,7 @@ internal static partial class CaseLoad
             foreach (var initial in original.Profiles)
             {
                 var p = initial;
-                var key = p.ProfileKey;
+                var key = p.ProfileKey.ToString();
                 var (list, row) = original.Attachments?[key] ?? (source == "tw-cec" ? "Election" : "Sanction", null);
                 bool official = original.Attachments == null;
                 int scenario = official ? 0 : rng.Next(10);
@@ -109,7 +109,7 @@ internal static partial class CaseLoad
                 items.Add(p);
             }
             var pop = original with { Profiles = items, News = news };
-            var lookup = items.ToDictionary(p => p.ProfileKey);
+            var lookup = items.ToDictionary(p => p.ProfileKey.ToString());
             LayerScreen.RunSecond(pop, cfg, (q, pairs) =>
             {
                 cases++;

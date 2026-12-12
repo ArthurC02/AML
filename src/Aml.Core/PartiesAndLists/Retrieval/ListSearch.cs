@@ -5,7 +5,7 @@ namespace Aml.Core.PartiesAndLists.Retrieval;
 
 public sealed record RetrievedProfile(
     [property: Description("名單編號（不含 DJ: 前綴）")] string ProfileId,
-    [property: Description("名單鍵（DJ:<名單編號>）")] string ProfileKey,
+    [property: Description("名單鍵（DJ:<名單編號>）")] ProfileKey ProfileKey,
     [property: Description("找到此名單的姓名（DOCUMENT 時為名單的第一個姓名）")][property: Sensitivity(Sensitivity.Personal)] string MatchedName,
     [property: Description("找到的途徑：DOCUMENT（同一可比對證件）、EXACT_ALIAS（姓名鍵相同）、READING（整個姓名讀音相同）或 ORG_STEM（受檢對象是法人：組織記錄的名稱主體相同，去除分支機構與一個公司類型後）")] string Route,
     [property: Description("檢索方式：INDEX_SEARCH（系統搜尋名單資料庫）")] RetrievalMode Mode = RetrievalMode.IndexSearch,

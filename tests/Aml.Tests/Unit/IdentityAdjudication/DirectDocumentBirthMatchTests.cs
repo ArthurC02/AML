@@ -22,7 +22,7 @@ public class DirectDocumentBirthMatchTests
         new(SubjectRole.Customer, null, ["阮彥澄"], Gender.Male, Born, ["TW"], null, null, null, null, [], []) { Document = Passport };
 
     private static SourceProfile Profile() =>
-        new("DJ:1", Gender.Male, ["阮彥誠"], [Born], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []) { Documents = [Passport] };
+        new(ProfileKey.Of("DJ:1"), Gender.Male, ["阮彥誠"], [Born], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []) { Documents = [Passport] };
 
     private static readonly ProfileNotes CutNotes =
         new("Profile: Juan Yen-Chang was charged in 2005.", "名單資料_1.txt:20", [new ProfileNotePart("Profile", "Juan Yen-Chang was charged in 2005.")]);

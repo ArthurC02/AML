@@ -43,16 +43,17 @@ public sealed class PlatformWebSearch(HttpClient http, TimeSpan timeout, TimePro
     private static string? Unfaithful(SearchWebResponse answer, int count)
     {
         if (answer.Results.Count > count) return "$.results";
-        for (var i = 0; i < answer.Results.Count; i++)
-        {
-            var r = answer.Results[i];
-            var at = $"$.results[{i.ToString(System.Globalization.CultureInfo.InvariantCulture)}]";
-            if (r.Rank != i + 1) return $"{at}.rank";
-            if (r.Url is { } url && (string.IsNullOrWhiteSpace(url) || url.Length > SearchWebResponse.MaxUrlLength)) return $"{at}.url";
-            if (r.Title is { } title && (string.IsNullOrWhiteSpace(title) || title.Length > SearchWebResponse.MaxTitleLength)) return $"{at}.title";
-            if (r.Unresolved is { } why && (r.Url is not null || !Unresolvable(why))) return $"{at}.unresolved";
-        }
-        return answer.SearchSuggestions is { Length: > SearchWebResponse.MaxSuggestionsLength } ? "$.searchSuggestions" : null;
+        return answer.Results.Select(ResultUnfaithful).FirstOrDefault(at => at is not null)
+            ?? (answer.SearchSuggestions is { Length: > SearchWebResponse.MaxSuggestionsLength } ? "$.searchSuggestions" : null);
+    }
+
+    private static string? ResultUnfaithful(SearchWebResult r, int i)
+    {
+        var at = $"$.results[{i.ToString(System.Globalization.CultureInfo.InvariantCulture)}]";
+        if (r.Rank != i + 1) return $"{at}.rank";
+        if (r.Url is { } url && (string.IsNullOrWhiteSpace(url) || url.Length > SearchWebResponse.MaxUrlLength)) return $"{at}.url";
+        if (r.Title is { } title && (string.IsNullOrWhiteSpace(title) || title.Length > SearchWebResponse.MaxTitleLength)) return $"{at}.title";
+        return r.Unresolved is { } why && (r.Url is not null || !Unresolvable(why)) ? $"{at}.unresolved" : null;
     }
 
     private static bool Unresolvable(string why) =>

@@ -18,7 +18,7 @@ public class StatedReadingDecisionTests
         new(SubjectRole.Customer, null, ["張文華"], Gender.Male, new PartialDate(1980, 5, 20), ["TW"], null, null, null, null, [], []);
 
     private static readonly SourceProfile Profile =
-        new("DJ:1", Gender.Male, ["張文華"], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
+        new(ProfileKey.Of("DJ:1"), Gender.Male, ["張文華"], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
 
     [Theory]
     [InlineData("張文華（70歲）涉嫌詐欺。", IdentityDecision.NoMatch, ReasonCodes.StatedDobConflict, ReasonCodes.AgeDifferenceAtReport)]

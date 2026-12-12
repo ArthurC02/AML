@@ -4,7 +4,7 @@ using Aml.Core.Cases.Codes;
 using Aml.Core.Cases.Conditions;
 using Aml.Core.Cases.Explanation;
 using Aml.Core.IdentityAdjudication;
-using Aml.Core.PartiesAndLists.Retrieval;
+using Aml.Core.PartiesAndLists;
 using Aml.Core.Search;
 using Aml.Core.SharedKernel;
 
@@ -13,7 +13,7 @@ namespace Aml.Core.Cases.State;
 public sealed record HitLine(
     [property: Description("hit 編號")] int HitNumber,
     [property: Description("名單編號（/api/profiles 路由使用）")] string ProfileId,
-    [property: Description("名單鍵（DJ:<名單編號>）")] string ProfileKey,
+    [property: Description("名單鍵（DJ:<名單編號>）")] ProfileKey ProfileKey,
     [property: Description("名單主要姓名")][property: Sensitivity(Sensitivity.Personal)] string? ProfileName,
     [property: Description("此組合的對外結果")] ScreeningAssessment PairResult,
     [property: Description("複核優先序")] ReviewPriority? ReviewPriority,
@@ -57,7 +57,7 @@ public sealed record CaseSummary(
     [property: Description("結論句")] string Conclusion,
     [property: Description("各 hit 一行，依優先序再依編號，最多 10 筆")] IReadOnlyList<HitLine>? Hits,
     [property: Description("未列出的 hit 數")] int? Omitted,
-    [property: Description("缺名單資料，或名單搜尋超過 100 筆上限，而無法評估的名單鍵")] IReadOnlyList<string>? NotEvaluatedProfiles,
+    [property: Description("缺名單資料，或名單搜尋超過 100 筆上限，而無法評估的名單鍵")] IReadOnlyList<ProfileKey>? NotEvaluatedProfiles,
     [property: Description("完整紀錄：生效 revision，沒有時為最新 revision")] string? Revision,
     [property: Description("revision 清單的連結")] string Revisions,
     [property: Description("建立案件時收到的網址（pageUrls）：已固定、仍在讀取與未讀入的網頁數；只在建立案件的回應中")] PageUrlCounts? PageUrls = null,
@@ -73,7 +73,7 @@ public sealed record HitSummary(
     [property: Description("hit 編號")] int HitNumber,
     [property: Description("所屬 revision")] int Revision,
     [property: Description("名單編號（/api/profiles 路由使用）")] string ProfileId,
-    [property: Description("名單鍵（DJ:<名單編號>）")] string ProfileKey,
+    [property: Description("名單鍵（DJ:<名單編號>）")] ProfileKey ProfileKey,
     [property: Description("名單主要姓名")][property: Sensitivity(Sensitivity.Personal)] string? ProfileName,
     [property: Description("成立（HIT）的名單條件類型")] IReadOnlyList<ListType>? SourceConditions,
     [property: Description("系統身分判斷")] IdentityDecision IdentityDecision,
@@ -135,7 +135,7 @@ public static class CaseViews
     // A HIT pair first: it is never left out while a REVIEW or lower pair is shown.
     private static List<HitLine> HitLinesByPriority(string caseId, int revision, IReadOnlyList<HitExplanation> hits) =>
         hits.OrderBy(h => h.PairResult != ScreeningAssessment.Hit).ThenBy(h => h.ReviewPriority ?? (ReviewPriority)int.MaxValue).ThenBy(h => h.HitNumber)
-            .Select(h => new HitLine(h.HitNumber, ProfileKeys.IdOf(h.ProfileKey), h.ProfileKey, h.ProfileName, h.PairResult, h.ReviewPriority, h.IdentityDecision, HitLink(caseId, h.HitNumber, revision)))
+            .Select(h => new HitLine(h.HitNumber, h.ProfileKey.Id, h.ProfileKey, h.ProfileName, h.PairResult, h.ReviewPriority, h.IdentityDecision, HitLink(caseId, h.HitNumber, revision)))
             .ToList();
 
     private static string Conclusion(CaseRecord c, AnalysisRecord effective, IReadOnlyList<HitExplanation> hits, bool newerRevisionIncomplete)
@@ -150,7 +150,7 @@ public static class CaseViews
     public static HitSummary Hit(string caseId, int revision, HitExplanation h)
     {
         var decisive = DecisiveEvidence(h);
-        return new(h.HitNumber, revision, ProfileKeys.IdOf(h.ProfileKey), h.ProfileKey, h.ProfileName,
+        return new(h.HitNumber, revision, h.ProfileKey.Id, h.ProfileKey, h.ProfileName,
             NullIfEmpty(h.SourceConditions.Where(s => s.Status == ConditionStatus.Hit).Select(s => s.Type).ToList()),
             h.IdentityDecision, h.HardConflict, h.Stage3Row, h.PairResult, h.ReviewPriority, NullIfEmpty(h.ReasonCodes), NullIfEmpty(decisive),
             decisive.Count == 0 && h.Stage3Row == Stage3Rows.NoSupport ? "僅前提條件相符" : null, NullIfEmpty(h.WouldChangeIf),

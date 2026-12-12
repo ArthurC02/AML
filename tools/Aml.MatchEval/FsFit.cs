@@ -199,7 +199,7 @@ internal sealed class FsFit
         const string level = "DATE_OF_BIRTH:DAY";
         var dob = new PartialDate(1980, 5, 20);
         ScreenedSubject customer = new(SubjectRole.Customer, null, ["Fixture"], null, dob, [], null, null, null, null, [], []);
-        SourceProfile profile = new("1", null, ["Fixture"], [dob, new(1980, 6, 20)], [], [], [], [], [], [], null, [], []);
+        SourceProfile profile = new(ProfileKey.Of("1"), null, ["Fixture"], [dob, new(1980, 6, 20)], [], [], [], [], [], [], null, [], []);
         var date = new DateOnly(2026, 11, 26);
         var identity = IdentityDecisionPolicy.Decide(customer, profile, asOf: date);
         var pair = new FsPair(profile, [], identity, 0, "PEP", ConditionStatus.Hit, ConditionStatus.Hit, default);

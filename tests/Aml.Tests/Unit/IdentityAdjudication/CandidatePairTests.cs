@@ -20,7 +20,7 @@ public class CandidatePairTests
         new(SubjectRole.Customer, null, ["張文華"], Gender.Male, dob, ["TW"], null, null, null, null, [], []);
 
     private static SourceProfile Profile(params PartialDate[] dobs) =>
-        new("DJ:1", Gender.Male, ["張文華", "Chang Wen-hua"], dobs, ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
+        new(ProfileKey.Of("DJ:1"), Gender.Male, ["張文華", "Chang Wen-hua"], dobs, ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
 
     private static NewsItem News(PartialDate? on) => new("1", null, "標題", "某報", on, StatedAfter);
 

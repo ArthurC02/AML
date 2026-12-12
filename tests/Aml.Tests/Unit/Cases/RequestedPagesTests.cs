@@ -16,9 +16,9 @@ namespace Aml.Tests.Unit.Cases;
 [Unit(typeof(RequestedPages))]
 public class RequestedPagesTests
 {
-    private static readonly string A = new('a', 64), B = new('b', 64), C = new('c', 64);
+    private static readonly PageId A = PageId.Parse(new('a', 64)), B = PageId.Parse(new('b', 64)), C = PageId.Parse(new('c', 64)), D = PageId.Parse(new('d', 64));
 
-    private static PageRecord Page(string id, PageStatus status) => new(id, "https://news.example.test/a", status, new DateTimeOffset(2026, 12, 9, 0, 0, 0, TimeSpan.Zero), null, null);
+    private static PageRecord Page(PageId id, PageStatus status) => new(id, "https://news.example.test/a", status, new DateTimeOffset(2026, 12, 9, 0, 0, 0, TimeSpan.Zero), null, null);
 
     // A page as read × whether the wait is over: PENDING has no use while it may be waited for and is PAGE_NOT_SETTLED once it
     // may not; READ is PINNED; REFUSED, FAILED and no page are PAGE_NOT_READ, whatever the wait.
@@ -44,10 +44,10 @@ public class RequestedPagesTests
     {
         IReadOnlyList<RequestedPage> current = [new(A, PageStatus.Read, PageOutcome.Pinned), new(B, PageStatus.Pending), new(C, PageStatus.Pending)];
 
-        var merged = RequestedPages.Merge(current, [new(C, PageStatus.Read, PageOutcome.Pinned), new(B, PageStatus.Failed, PageOutcome.PageNotRead), new("d", null, PageOutcome.PageNotRead)]);
+        var merged = RequestedPages.Merge(current, [new(C, PageStatus.Read, PageOutcome.Pinned), new(B, PageStatus.Failed, PageOutcome.PageNotRead), new(D, null, PageOutcome.PageNotRead)]);
 
         Assert.Equal([new(A, PageStatus.Read, PageOutcome.Pinned), new(B, PageStatus.Failed, PageOutcome.PageNotRead), new(C, PageStatus.Read, PageOutcome.Pinned),
-            new RequestedPage("d", null, PageOutcome.PageNotRead)], merged);
+            new RequestedPage(D, null, PageOutcome.PageNotRead)], merged);
         Assert.Equal([new(B, PageStatus.Pending)], RequestedPages.Merge(null, [new(B, PageStatus.Pending)]));
     }
 
@@ -79,6 +79,7 @@ public class RequestedPagesTests
     [InlineData("{}")]
     [InlineData("[{}]")]
     [InlineData("[{\"status\":\"READ\"}]")]
+    [InlineData("[{\"pageId\":\"QZMARK7\",\"status\":\"READ\"}]")]
     public void A_file_that_is_no_list_of_pages_is_refused(string json) =>
         Assert.ThrowsAny<JsonException>(() => RequestedPages.Read(json));
 

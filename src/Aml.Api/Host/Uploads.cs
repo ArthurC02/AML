@@ -24,13 +24,13 @@ internal static class Uploads
     public static IEnumerable<object> FileErrors(IReadOnlyList<(string Name, long Size)> files)
     {
         var repeated = files.GroupBy(f => f.Name, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        foreach (var (name, size) in files)
-        {
-            var problem = !Accepted(name) ? "TYPE" : size < 0 ? "MISSING" : size > MaxBytes ? "SIZE"
-                : !IsPlainFileName(name) ? "NAME" : repeated.Contains(name) ? "DUPLICATE" : null;
-            if (problem is not null) yield return new { file = Aml.Core.SharedKernel.TextCharacters.Head(name, MaxShownNameLength), size = Math.Max(size, 0), problem };
-        }
+        return files.Select(f => (f.Name, f.Size, Problem: FileProblem(f.Name, f.Size, repeated))).Where(f => f.Problem is not null)
+            .Select(f => (object)new { file = Aml.Core.SharedKernel.TextCharacters.Head(f.Name, MaxShownNameLength), size = Math.Max(f.Size, 0), problem = f.Problem });
     }
+
+    private static string? FileProblem(string name, long size, HashSet<string> repeated) =>
+        !Accepted(name) ? "TYPE" : size < 0 ? "MISSING" : size > MaxBytes ? "SIZE"
+        : !IsPlainFileName(name) ? "NAME" : repeated.Contains(name) ? "DUPLICATE" : null;
 
     // A control or format character (U+200B, U+202E …): invisible in a log or a screen, so "A" and "A​" would look alike.
     public static bool IsInvisible(char c) => char.IsControl(c) || char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.Format;

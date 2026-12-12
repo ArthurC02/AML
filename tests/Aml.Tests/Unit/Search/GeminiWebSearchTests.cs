@@ -27,14 +27,14 @@ public class GeminiWebSearchTests
     /// <summary>Answers the API call with <paramref name="api"/> and each other URL with <paramref name="web"/>, recording every request.</summary>
     private sealed class Fake(Func<HttpResponseMessage> api, Func<Uri, CancellationToken, Task<HttpResponseMessage>>? web = null) : HttpMessageHandler
     {
-        public List<Sent> Requests { get; } = [];
+        public System.Collections.Concurrent.ConcurrentQueue<Sent> Requests { get; } = new();
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var headers = request.Headers.Concat(request.Content?.Headers ?? Enumerable.Empty<KeyValuePair<string, IEnumerable<string>>>())
                 .Select(h => $"{h.Key}: {string.Join(",", h.Value)}").ToList();
             var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken);
-            lock (Requests) Requests.Add(new(request.Method.Method, request.RequestUri!.AbsoluteUri, headers, body));
+            Requests.Enqueue(new(request.Method.Method, request.RequestUri!.AbsoluteUri, headers, body));
             return request.RequestUri.Host == "gemini.example.test" ? api()
                 : web is null ? new HttpResponseMessage(HttpStatusCode.NotFound) : await web(request.RequestUri, cancellationToken);
         }
@@ -92,7 +92,7 @@ public class GeminiWebSearchTests
         Assert.Equal("<div>suggestions</div>", answer.SearchSuggestions);
         Assert.Equal(["1|https://news.example.test/a|news.example.test||"], answer.Results.Select(Row));
         Assert.Equal(2, fake.Requests.Count);
-        var api = fake.Requests[0];
+        var api = fake.Requests.ElementAt(0);
         Assert.Equal(("POST", "https://gemini.example.test/v1beta/models/test-model:generateContent"), (api.Method, api.Url));
         Assert.Equal([$"x-goog-api-key: {Key}", "Accept: application/json", "Content-Type: application/json; charset=utf-8"], api.Headers);
         var expected = JsonNode.Parse("""{"contents":[{"parts":[{"text":""}]}],"tools":[{"google_search":{}}]}""")!;
@@ -100,7 +100,7 @@ public class GeminiWebSearchTests
         Assert.True(JsonNode.DeepEquals(expected, JsonNode.Parse(api.Body)), api.Body);
         Assert.Contains("王大明", api.Body, StringComparison.Ordinal); // UTF-8, not escaped
         Assert.DoesNotContain(Key, api.Url, StringComparison.Ordinal);
-        var hop = fake.Requests[1];
+        var hop = fake.Requests.ElementAt(1);
         Assert.Equal(("GET", Redirect + "a", 0, ""), (hop.Method, hop.Url, hop.Headers.Count, hop.Body));
     }
 

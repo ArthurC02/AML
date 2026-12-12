@@ -33,7 +33,7 @@ public sealed class SearchTests : ServiceTestBase
     private readonly SearchStore _searches;
     private readonly Dictionary<string, string> _texts = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _redirects = new(StringComparer.Ordinal);
-    private readonly List<(string SearchId, SearchRunStatus Status, int Sent, int Kept)> _observed = [];
+    private readonly System.Collections.Concurrent.ConcurrentQueue<(string SearchId, SearchRunStatus Status, int Sent, int Kept)> _observed = new();
 
     public SearchTests()
     {
@@ -45,12 +45,12 @@ public sealed class SearchTests : ServiceTestBase
     /// <summary>Answers every query with the results given, and records each query sent.</summary>
     private sealed class FakeSearch(Func<string, IReadOnlyList<WebSearchResult>> answer) : IWebSearch
     {
-        public List<string> Queries { get; } = [];
+        public System.Collections.Concurrent.ConcurrentQueue<string> Queries { get; } = new();
         public string Provider => "fake";
 
         public Task<WebSearchAnswer> SearchAsync(string query, int count, CancellationToken ct)
         {
-            lock (Queries) Queries.Add(query);
+            Queries.Enqueue(query);
             return Task.FromResult(new WebSearchAnswer(answer(query)));
         }
     }
@@ -76,7 +76,7 @@ public sealed class SearchTests : ServiceTestBase
 
     private CaseSearchJob Search(LocalPages pages, IWebSearch? search, ICaseStore cases, Func<IReadOnlyDictionary<string, string>, CaseInput> readCase, params string[] allowed) =>
         Job(new SearchService(_searches, pages, new SearchOptions { PageWait = TimeSpan.Zero, AllowedHosts = allowed }, _clock, search,
-            (id, status, sent, kept) => { lock (_observed) _observed.Add((id, status, sent, kept)); }), cases, readCase);
+            (id, status, sent, kept) => _observed.Enqueue((id, status, sent, kept))), cases, readCase);
 
     private CaseSearchJob Job(SearchService searches, ICaseStore? cases = null, Func<IReadOnlyDictionary<string, string>, CaseInput>? readCase = null) =>
         new(searches, cases ?? _cases, _caseService, readCase ?? TxtCaseReader.ReadFiles);
@@ -136,7 +136,7 @@ public sealed class SearchTests : ServiceTestBase
         var person = Assert.Single(Assert.Single(revision.Result.Pages!).Persons);
         Assert.Equal((Name, RetrievalMode.SourceSearch, true), (person.Name, person.Mode, person.Candidate));
         Assert.Contains(revision.Result.Hits, h => h.Profile.ProfileKey == person.ProfileKey);
-        Assert.Contains(revision.Lineage!.InputFiles, f => f.Name == PageSnapshots.FoundFileName(done.Results![0].PageId!));
+        Assert.Contains(revision.Lineage!.InputFiles, f => f.Name == PageSnapshots.FoundFileName(done.Results![0].PageId!.Value));
         // The page was submitted transient and released once the revision held it: no page row and no fetch job are left.
         await using (var c = await _db.OpenAsync(ct))
             Assert.Equal((0, 0), (await c.QuerySingleAsync<int>("SELECT COUNT(*) FROM web_page"), await c.QuerySingleAsync<int>("SELECT COUNT(*) FROM job WHERE job_type = 'FETCH_PAGE'")));
@@ -334,9 +334,9 @@ public sealed class SearchTests : ServiceTestBase
         var provider = new FakeSearch(q => providerThrows ? throw new HttpRequestException($"provider refused {q}") : Results($"https://{Host}/s/1"));
         var pages = Pages();
         var searches = Search(pages, provider, Host);
-        var warnings = new List<string>();
+        var warnings = new System.Collections.Concurrent.ConcurrentQueue<string>();
         var worker = Worker(pages, searches, maxAttempts: 1);
-        worker.Warn = w => { lock (warnings) warnings.Add(w); };
+        worker.Warn = warnings.Enqueue;
         var run = (await searches.SubmitAsync(caseId, ct))!;
 
         var done = await RunUntilSettledAsync(worker, run.SearchId, ct);
@@ -386,7 +386,7 @@ public sealed class SearchTests : ServiceTestBase
         Assert.Equal((SearchRunStatus.Completed, 2), (done.Status, done.Revision));
         Assert.Equal([("KEPT", "PAGE_OFF_ALLOWLIST"), ("KEPT", "PINNED")], done.Results!.Take(2).Select(Outcome));
         var input = (await _cases.LatestInputAsync(caseId, ct))!;
-        Assert.Equal([PageSnapshots.FoundFileName(done.Results![1].PageId!)], input.Keys.Where(PageSnapshots.IsFile));
+        Assert.Equal([PageSnapshots.FoundFileName(done.Results![1].PageId!.Value)], input.Keys.Where(PageSnapshots.IsFile));
     }
 
     // Read a page now, as its FETCH_PAGE job would, so a search finds it READ: received by URL, so kept.
@@ -419,7 +419,7 @@ public sealed class SearchTests : ServiceTestBase
     // Reads the page the day's job is queued under, as that job would.
     private static async Task FetchQueuedAsync(LocalPages pages, string url, CancellationToken ct)
     {
-        var queued = (await pages.GetAsync(PageUrl.PageId(url), ct))!;
+        var queued = (await pages.GetAsync(PageId.Of(url), ct))!;
         Assert.Equal(PageStatus.Pending, queued.Status);
         await pages.FetchAsync(new PageJob(queued.PageId, url), (await pages.StoredAsync(queued.PageId, ct)).JobId!, lastAttempt: true, () => Task.CompletedTask, ct);
     }
@@ -449,7 +449,7 @@ public sealed class SearchTests : ServiceTestBase
         _clock.Advance(TimeSpan.FromMinutes(minutesBeforeA));
 
         Assert.Equal(2, (await RunAsync(searches, runA, ct)).Revision);
-        Assert.Null(await pages.GetAsync(PageUrl.PageId(url), ct)); // released by A
+        Assert.Null(await pages.GetAsync(PageId.Of(url), ct)); // released by A
         await Assert.ThrowsAsync<PagesPendingException>(() => RunAsync(searches, runB, ct)); // submitted again, PENDING
         await Assert.ThrowsAsync<PagesPendingException>(() => RunAsync(searches, runB, ct)); // still PENDING: still waited for
         await FetchQueuedAsync(pages, url, ct);
@@ -458,7 +458,7 @@ public sealed class SearchTests : ServiceTestBase
 
         Assert.Equal([(SearchRunStatus.Completed, 2), (SearchRunStatus.Completed, 2)],
             new[] { runA, runB }.Select(r => _searches.GetAsync(r.SearchId, ct).GetAwaiter().GetResult()!).Select(r => (r.Status, r.Revision)));
-        Assert.Null(await pages.GetAsync(PageUrl.PageId(url), ct)); // released by B
+        Assert.Null(await pages.GetAsync(PageId.Of(url), ct)); // released by B
         var stored = (await _cases.LatestInputAsync(caseA, ct))!;
         var again = (await _caseService.ReanalyzeAsync(caseA, TxtCaseReader.ReadFiles(stored), ct, stored))!;
         var person = Assert.Single(Assert.Single((await _cases.GetAnalysisAsync(caseA, again.CurrentRevision, ct))!.Result.Pages!).Persons);
@@ -469,9 +469,9 @@ public sealed class SearchTests : ServiceTestBase
     private sealed class ReleaseFails(IReceivedPages inner) : IReceivedPages
     {
         public Task<IReadOnlyList<PageReceipt>> SubmitAsync(IReadOnlyList<string> canonicalUrls, bool transient, CancellationToken ct) => inner.SubmitAsync(canonicalUrls, transient, ct);
-        public Task<PageRecord?> GetAsync(string pageId, CancellationToken ct) => inner.GetAsync(pageId, ct);
-        public IAsyncEnumerable<SettledPage> GetAllAsync(IReadOnlyList<string> pageIds, TimeSpan wait, CancellationToken ct) => inner.GetAllAsync(pageIds, wait, ct);
-        public Task ReleaseAsync(IReadOnlyList<string> pageIds, CancellationToken ct) =>
+        public Task<PageRecord?> GetAsync(PageId pageId, CancellationToken ct) => inner.GetAsync(pageId, ct);
+        public IAsyncEnumerable<SettledPage> GetAllAsync(IReadOnlyList<PageId> pageIds, TimeSpan wait, CancellationToken ct) => inner.GetAllAsync(pageIds, wait, ct);
+        public Task ReleaseAsync(IReadOnlyList<PageId> pageIds, CancellationToken ct) =>
             throw new Aml.Core.SharedKernel.PlatformUnavailableException("The platform could not be reached (ConnectionError).");
     }
 
@@ -494,7 +494,7 @@ public sealed class SearchTests : ServiceTestBase
         var job = Assert.Single((await Worker(pages, searches).GetAsync(run.BatchId, ct))!.Items);
         Assert.Equal((JobStatus.Succeeded, 1), (job.Status, job.AttemptCount));
         Assert.Equal([(run.SearchId, "PlatformUnavailableException")], told);
-        var pageId = PageUrl.PageId($"https://{Host}/s/1");
+        var pageId = PageId.Of($"https://{Host}/s/1");
         Assert.NotNull(await pages.GetAsync(pageId, ct));
         _clock.Advance(PageReceiver.MaxAge);
         await pages.SubmitOneAsync($"https://{Host}/s/2", transient: false, ct);
@@ -515,10 +515,10 @@ public sealed class SearchTests : ServiceTestBase
             return inner.SubmitAsync(canonicalUrls, transient, ct);
         }
 
-        public Task<PageRecord?> GetAsync(string pageId, CancellationToken ct) => inner.GetAsync(pageId, ct);
-        public Task ReleaseAsync(IReadOnlyList<string> pageIds, CancellationToken ct) => inner.ReleaseAsync(pageIds, ct);
+        public Task<PageRecord?> GetAsync(PageId pageId, CancellationToken ct) => inner.GetAsync(pageId, ct);
+        public Task ReleaseAsync(IReadOnlyList<PageId> pageIds, CancellationToken ct) => inner.ReleaseAsync(pageIds, ct);
 
-        public async IAsyncEnumerable<SettledPage> GetAllAsync(IReadOnlyList<string> pageIds, TimeSpan wait,
+        public async IAsyncEnumerable<SettledPage> GetAllAsync(IReadOnlyList<PageId> pageIds, TimeSpan wait,
             [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
         {
             Waits.Add(wait);

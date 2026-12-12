@@ -34,8 +34,10 @@ internal static class PagesEndpoints
         {
             if (view is not (null or "summary" or "full"))
                 return Problems.Of(Problems.InvalidRequest, $"Unknown view '{view}'.", "Send view=summary (default) or view=full.", new { parameter = "view" });
-            var found = local is not null ? await local.GetWithJobAsync(pageId, ct)
-                : await service.GetAsync(pageId, ct) is { } platformPage ? new PageUnderJob(platformPage, null, null) : null;
+            // Bound as text, so an id of another shape is the unknown page's 404, not a binding failure.
+            if (!PageId.TryParse(pageId, out var id)) return TypedResults.NotFound();
+            var found = local is not null ? await local.GetWithJobAsync(id, ct)
+                : await service.GetAsync(id, ct) is { } platformPage ? new PageUnderJob(platformPage, null, null) : null;
             if (found is null) return TypedResults.NotFound();
             return TypedResults.Ok(new ReceivedPage(view == "full" ? found.Page : PageReadings.Summary(found.Page), found.JobId, found.BatchId));
         })
@@ -53,7 +55,7 @@ internal sealed record ReceivedPage : PageRecord
 
     // How JSON reads it: its parameters are the page's positional ones, so the schema requires what PageRecord's does.
     [JsonConstructor]
-    private ReceivedPage(string pageId, string url, PageStatus status, DateTimeOffset requestedAt, string? jobId, string? batchId)
+    private ReceivedPage(PageId pageId, string url, PageStatus status, DateTimeOffset requestedAt, string? jobId, string? batchId)
         : this(new PageRecord(pageId, url, status, requestedAt), jobId, batchId) { }
 
     public string? JobId { get; init; }

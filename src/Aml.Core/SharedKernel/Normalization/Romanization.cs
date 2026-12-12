@@ -34,18 +34,27 @@ public static class Romanization
     private static bool HasHanzi(string name)
     {
         if (Ascii.IsValid(name)) return false;
-        foreach (var r in name.EnumerateRunes())
-            if (HanziReadings.ContainsKey(r.Value)) return true;
-        return false;
+        var runes = name.EnumerateRunes();
+        var found = false;
+        while (!found && runes.MoveNext()) found = HanziReadings.ContainsKey(runes.Current.Value);
+        return found;
     }
 
     private static List<string> HanziReadingKeys(string name)
     {
         var sets = new List<string[]>();
-        foreach (var r in name.EnumerateRunes())
-            if (HanziReadings.TryGetValue(r.Value, out var p)) sets.Add(p);
-            else if (IsUnreadUnknownOrOtherScript(r)) return [];
-        return Product(sets).Take(MaxReadingKeys).ToList();
+        var runes = name.EnumerateRunes();
+        var readable = true;
+        while (readable && runes.MoveNext()) readable = AddReadings(runes.Current, sets);
+        return readable ? Product(sets).Take(MaxReadingKeys).ToList() : [];
+    }
+
+    // White space and punctuation add nothing; false for a character that leaves the name unread.
+    private static bool AddReadings(Rune r, List<string[]> sets)
+    {
+        if (!HanziReadings.TryGetValue(r.Value, out var readings)) return !IsUnreadUnknownOrOtherScript(r);
+        sets.Add(readings);
+        return true;
     }
 
     private static bool IsUnreadUnknownOrOtherScript(Rune r) =>
@@ -56,14 +65,22 @@ public static class Romanization
         if (options.Any(o => o.Length == 0)) yield break;
         var pick = new int[options.Count];
         var parts = new string[options.Count];
-        while (true)
-        {
-            for (var i = 0; i < options.Count; i++) parts[i] = options[i][pick[i]];
-            yield return string.Concat(parts);
-            var last = options.Count - 1;
-            while (last >= 0 && ++pick[last] == options[last].Length) pick[last--] = 0;
-            if (last < 0) yield break;
-        }
+        do yield return Picked(options, pick, parts);
+        while (NextPick(options, pick));
+    }
+
+    private static string Picked(IReadOnlyList<string[]> options, int[] pick, string[] parts)
+    {
+        for (var i = 0; i < options.Count; i++) parts[i] = options[i][pick[i]];
+        return string.Concat(parts);
+    }
+
+    // Counts the picks on like an odometer, the last option fastest; false once every pick has wrapped.
+    private static bool NextPick(IReadOnlyList<string[]> options, int[] pick)
+    {
+        var last = options.Count - 1;
+        while (last >= 0 && ++pick[last] == options[last].Length) pick[last--] = 0;
+        return last >= 0;
     }
 
     private static List<SyllableReadings[]>? SyllableReadingsPerWordOrder(string name)
@@ -74,9 +91,13 @@ public static class Romanization
         // the upgrade if reviewed cases show misses.
         var taiwanStyle = words.Any(w => w.Contains('-', StringComparison.Ordinal));
         var readingsPerWord = new List<SyllableReadings[]>();
-        foreach (var w in words)
-            if (Syllables(w) is { } s) readingsPerWord.Add(Array.ConvertAll(s, x => taiwanStyle ? ReadingsOf[x].TaiwanStyle : ReadingsOf[x].Pinyin));
-            else return null;
+        var read = 0;
+        while (read < words.Length && Syllables(words[read]) is { } s)
+        {
+            readingsPerWord.Add(Array.ConvertAll(s, x => taiwanStyle ? ReadingsOf[x].TaiwanStyle : ReadingsOf[x].Pinyin));
+            read++;
+        }
+        if (read < words.Length) return null;
         return WordOrders(readingsPerWord).Select(o => o.SelectMany(x => x).ToArray()).ToList();
     }
 
@@ -91,12 +112,16 @@ public static class Romanization
     private static string[]? Syllables(string word)
     {
         var acc = new List<string>();
-        foreach (var hyphenPart in word.Split('-', StringSplitOptions.RemoveEmptyEntries))
-        {
-            var key = NameComparison.NameKey(hyphenPart);
-            if (key.Length is 0 or > MaxWordLetters || !key.All(char.IsAsciiLetter) || !Split(key, 0, acc, new bool[key.Length])) return null;
-        }
-        return acc.Count == 0 ? null : [.. acc];
+        var parts = word.Split('-', StringSplitOptions.RemoveEmptyEntries);
+        var split = 0;
+        while (split < parts.Length && AddSyllables(parts[split], acc)) split++;
+        return split == parts.Length && acc.Count > 0 ? [.. acc] : null;
+    }
+
+    private static bool AddSyllables(string hyphenPart, List<string> acc)
+    {
+        var key = NameComparison.NameKey(hyphenPart);
+        return key.Length is > 0 and <= MaxWordLetters && key.All(char.IsAsciiLetter) && Split(key, 0, acc, new bool[key.Length]);
     }
 
     /// <summary>A longer word is no romanized Chinese name, and the split recurses once per syllable.</summary>
@@ -107,15 +132,21 @@ public static class Romanization
     {
         if (i == s.Length) return true;
         if (failed[i]) return false;
-        for (var n = Math.Min(LongestSyllable, s.Length - i); n > 0; n--)
-        {
-            var candidate = s.AsSpan(i, n);
-            if (!PinyinBySpan.TryGetValue(candidate, out var syllable) && !SpellingsBySpan.TryGetValue(candidate, out syllable, out _)) continue;
-            acc.Add(syllable);
-            if (Split(s, i + n, acc, failed)) return true;
-            acc.RemoveAt(acc.Count - 1);
-        }
+        var n = Math.Min(LongestSyllable, s.Length - i);
+        while (n > 0 && !SplitAfterSyllable(s, i, n, acc, failed)) n--;
+        if (n > 0) return true;
         failed[i] = true;
+        return false;
+    }
+
+    // The n letters at i are a syllable and the rest of the word splits after it.
+    private static bool SplitAfterSyllable(string s, int i, int n, List<string> acc, bool[] failed)
+    {
+        var candidate = s.AsSpan(i, n);
+        if (!PinyinBySpan.TryGetValue(candidate, out var syllable) && !SpellingsBySpan.TryGetValue(candidate, out syllable, out _)) return false;
+        acc.Add(syllable);
+        if (Split(s, i + n, acc, failed)) return true;
+        acc.RemoveAt(acc.Count - 1);
         return false;
     }
 
@@ -157,15 +188,10 @@ public static class Romanization
     // Data/hanzi-pinyin.txt rows: Pinyin, then every character with that reading.
     private static readonly Dictionary<int, string[]> HanziReadings = BuildHanzi();
 
-    private static Dictionary<int, string[]> BuildHanzi()
-    {
-        var map = new Dictionary<int, List<string>>();
-        foreach (var l in EmbeddedTables.Lines("hanzi-pinyin.txt"))
-        {
-            var tab = l.IndexOf('\t', StringComparison.Ordinal);
-            foreach (var r in l[(tab + 1)..].EnumerateRunes())
-                (map.TryGetValue(r.Value, out var list) ? list : map[r.Value] = []).Add(l[..tab]);
-        }
-        return map.ToDictionary(e => e.Key, e => e.Value.ToArray());
-    }
+    private static Dictionary<int, string[]> BuildHanzi() =>
+        EmbeddedTables.Lines("hanzi-pinyin.txt")
+            .Select(l => l.Split('\t', 2))
+            .SelectMany(row => row[1].EnumerateRunes(), (row, r) => (Character: r.Value, Reading: row[0]))
+            .GroupBy(x => x.Character, x => x.Reading)
+            .ToDictionary(g => g.Key, g => g.ToArray());
 }

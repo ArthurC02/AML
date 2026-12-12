@@ -22,7 +22,7 @@ internal static class TermOverlap
     public static int SharedCount(ReadOnlySpan<bool> isQueryTerm, ReadOnlySpan<int> aliasTerms)
     {
         var shared = 0;
-        foreach (var id in aliasTerms) if (isQueryTerm[id]) shared++;
+        foreach (var id in aliasTerms) shared += isQueryTerm[id] ? 1 : 0;
         return shared;
     }
 }

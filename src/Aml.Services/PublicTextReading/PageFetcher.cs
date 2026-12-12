@@ -10,7 +10,7 @@ using Aml.Services.Ports;
 namespace Aml.Services.PublicTextReading;
 
 /// <summary>The FETCH_PAGE job's payload: never customer data.</summary>
-public sealed record PageJob(string PageId, string Url);
+public sealed record PageJob(PageId PageId, string Url);
 
 public sealed class PageFetcher(IPageStore store, Func<Uri, CancellationToken, Task<PageFetch>> fetch, PageReader reader, TimeProvider clock) : IJobHandler
 {
@@ -37,7 +37,7 @@ public sealed class PageFetcher(IPageStore store, Func<Uri, CancellationToken, T
 
     public async Task<JobOutcome> RunAsync(JobAttempt attempt, CancellationToken ct)
     {
-        if (JobPayload.Read<PageJob>(attempt.Payload) is not { PageId: not null, Url: not null } page) return new JobOutcome.DeadLetter(BatchService.InvalidPayload);
+        if (JobPayload.Read<PageJob>(attempt.Payload) is not { Url: not null } page) return new JobOutcome.DeadLetter(BatchService.InvalidPayload);
         await FetchAsync(page, attempt.JobId, attempt.LastAttempt, attempt.BeforeWrite, ct, attempt.Due).ConfigureAwait(false);
         return new JobOutcome.Done();
     }

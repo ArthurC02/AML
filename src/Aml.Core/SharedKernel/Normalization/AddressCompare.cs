@@ -17,14 +17,16 @@ public static partial class AddressCompare
     private static HashSet<string> Tokens(string text)
     {
         var tokens = new HashSet<string>();
-        foreach (Match w in Word().Matches(CjkText.HalfWidth(text)))
-        {
-            var t = NameComparison.NameKey(w.Value);
-            if (t.Length == 0) continue;
-            if (t.Any(CjkText.IsCjk) && t.Length > 1) tokens.UnionWith(CharacterBigrams(t));
-            else tokens.Add(t);
-        }
+        foreach (Match w in Word().Matches(CjkText.HalfWidth(text))) AddWordTokens(tokens, NameComparison.NameKey(w.Value));
         return tokens;
+    }
+
+    // A CJK word of two or more characters as its character bigrams, any other word whole.
+    private static void AddWordTokens(HashSet<string> tokens, string t)
+    {
+        if (t.Length == 0) return;
+        if (t.Any(CjkText.IsCjk) && t.Length > 1) tokens.UnionWith(CharacterBigrams(t));
+        else tokens.Add(t);
     }
 
     private static IEnumerable<string> CharacterBigrams(string t) => Enumerable.Range(0, t.Length - 1).Select(i => t.Substring(i, 2));

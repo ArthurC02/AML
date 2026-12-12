@@ -35,7 +35,7 @@ internal static class TextIdentityEvidence
         // StatedAges splits sentences itself. Its full-form option gives Latin names word
         // boundaries, but excludes anonymised CJK names, which this measurement also counts.
         var profiles = forms.GroupBy(f => !f.Any(CjkText.IsCjk)).Select(group =>
-            (Latin: group.Key, Profile: new SourceProfile("", null, group.ToArray(), [], [], [], [], [], [], [], null, [], []))).ToArray();
+            (Latin: group.Key, Profile: new SourceProfile(ProfileKey.Of(""), null, group.ToArray(), [], [], [], [], [], [], [], null, [], []))).ToArray();
         bool HasAge(string passage) => profiles.Any(p => StatedAgeCheck.Check(EmptySubject, p.Profile,
             new NewsItem("", null, "", null, null, passage), fullFormsOnly: p.Latin) is not null);
         var result = new EvidenceFlags(Age: HasAge(text), MaskedName: maskedName);

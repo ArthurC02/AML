@@ -11,8 +11,9 @@ public sealed record FetchResult(Fetched? Page, string? Problem = null, bool Tra
 /// <summary>A well-behaved crawler (external-sources.md#fetching). It follows redirects itself so every hop is checked against
 /// its own site's robots.txt and delay; every request, robots.txt included, passes the <see cref="UrlGuard"/> first.</summary>
 /// <remarks>
-/// Lock order: a site's robots gate, then one request gate (that site's or, for a robots.txt redirect, another's); a
-/// request gate is held only around one request and its reply, so no fetch ever holds two request gates.
+/// Gate order: a site's robots gate, then one request gate (that site's or, for a robots.txt redirect, another's); a
+/// request gate is held only around one request and its reply, so no fetch ever holds two request gates. The hosts gate
+/// is taken last and never waits on another.
 /// </remarks>
 public sealed class PoliteFetcher : IDisposable
 {
@@ -33,7 +34,9 @@ public sealed class PoliteFetcher : IDisposable
     private readonly TimeSpan _delay;
     private readonly Func<string, CancellationToken, Task<IPAddress[]>> _resolve;
     private readonly TimeProvider _clock;
-    // Every Host field is read and written under this lock, never held across an await.
+    // _hosts and every Host field are read and written holding this gate, never across an await; it is not re-entrant, so
+    // nothing called while holding it takes it again.
+    private readonly SemaphoreSlim _hostsGate = new(1, 1);
     private readonly Dictionary<string, Host> _hosts = new(StringComparer.OrdinalIgnoreCase);
 
     public PoliteFetcher(string agent, TimeSpan delay, Func<string, CancellationToken, Task<IPAddress[]>> resolve, HttpMessageHandler? handler = null,
@@ -44,15 +47,14 @@ public sealed class PoliteFetcher : IDisposable
         (_agent, _delay, _resolve, _clock) = (agent, delay, resolve, clock ?? TimeProvider.System);
     }
 
+    // The hosts gate is not disposed: a fetch still in flight leaves its site through it, and it holds no wait handle.
     public void Dispose() => _http.Dispose();
 
     public async Task<FetchResult> GetAsync(Uri url, CancellationToken ct = default)
     {
         try
         {
-            FetchResult? result = null;
-            for (var hop = 0; hop <= MaxRedirects && result is null; hop++) (result, url) = await HopAsync(url, ct).ConfigureAwait(false);
-            return result ?? Problem(PageProblems.TooManyRedirects);
+            return await FollowAsync(url, ct).ConfigureAwait(false);
         }
         catch (HttpRequestException e) when (e.InnerException is AddressRefusedException)
         {
@@ -63,6 +65,13 @@ public sealed class PoliteFetcher : IDisposable
         {
             return Problem(PageProblems.Unreachable);
         }
+    }
+
+    private async Task<FetchResult> FollowAsync(Uri url, CancellationToken ct)
+    {
+        FetchResult? result = null;
+        for (var hop = 0; hop <= MaxRedirects && result is null; hop++) (result, url) = await HopAsync(url, ct).ConfigureAwait(false);
+        return result ?? Problem(PageProblems.TooManyRedirects);
     }
 
     private async Task<(FetchResult? Result, Uri Next)> HopAsync(Uri url, CancellationToken ct)
@@ -96,21 +105,13 @@ public sealed class PoliteFetcher : IDisposable
     // site wait on its robots gate, so its robots.txt is fetched once.
     private async Task<(Robots? Robots, string? Problem)> RobotsOf(Uri url, CancellationToken ct)
     {
-        lock (_hosts)
-            if (Fresh(_hosts.GetValueOrDefault(url.Authority)) is { } known) return (known, null);
+        if (Known(url.Authority) is { } known) return (known, null);
         using var gate = await EnterAsync(url.Authority, robotsGate: true, ct).ConfigureAwait(false);
-        lock (_hosts)
-            if (Fresh(gate.Host) is { } known) return (known, null);
-        Robots? robots = null;
+        if (Known(gate.Host) is { } remembered) return (remembered, null);
+        (Robots? Robots, string? Problem) read;
         try
         {
-            // RFC 9309 §2.3.1.2: up to five redirects are followed; a redirect left over counts as no robots.txt.
-            var at = new Uri(url, "/robots.txt");
-            string? problem = null;
-            for (var hop = 0; hop <= MaxRedirects && robots is null && problem is null; hop++)
-                (robots, problem, at) = await RobotsHopAsync(at, hop, ct).ConfigureAwait(false);
-            if (problem is not null) return (null, problem);
-            robots ??= Robots.AllowAll;
+            read = await FetchRobotsAsync(url, ct).ConfigureAwait(false);
         }
         catch (HttpRequestException e) when (e.InnerException is AddressRefusedException)
         {
@@ -120,13 +121,27 @@ public sealed class PoliteFetcher : IDisposable
         {
             return (null, PageProblems.RobotsUnavailable);
         }
-        lock (_hosts)
-        {
-            // The site's Crawl-delay holds from the robots.txt request on.
-            if (robots.CrawlDelay is { } d && d > _delay) Later(gate.Host, _clock.GetUtcNow() + d);
-            (gate.Host.Robots, gate.Host.RobotsUntil) = (robots, _clock.GetUtcNow() + RobotsMaxAge);
-        }
-        return (robots, null);
+        if (read.Robots is { } robots) Remember(gate.Host, robots);
+        return read;
+    }
+
+    // RFC 9309 §2.3.1.2: up to five redirects are followed; a redirect left over counts as no robots.txt.
+    private async Task<(Robots? Robots, string? Problem)> FetchRobotsAsync(Uri url, CancellationToken ct)
+    {
+        var at = new Uri(url, "/robots.txt");
+        Robots? robots = null;
+        string? problem = null;
+        for (var hop = 0; hop <= MaxRedirects && robots is null && problem is null; hop++)
+            (robots, problem, at) = await RobotsHopAsync(at, hop, ct).ConfigureAwait(false);
+        return problem is not null ? (null, problem) : (robots ?? Robots.AllowAll, null);
+    }
+
+    private void Remember(Host host, Robots robots)
+    {
+        using var held = HoldHosts();
+        // The site's Crawl-delay holds from the robots.txt request on.
+        if (robots.CrawlDelay is { } d && d > _delay) Later(host, _clock.GetUtcNow() + d);
+        (host.Robots, host.RobotsUntil) = (robots, _clock.GetUtcNow() + RobotsMaxAge);
     }
 
     // A robots.txt redirect may lead to another site: that hop waits its turn there.
@@ -148,15 +163,32 @@ public sealed class PoliteFetcher : IDisposable
         return status is >= 300 and < 500 and not 429 ? (Robots.AllowAll, null, at) : (null, PageProblems.RobotsUnavailable, at);
     }
 
-    // Under the lock.
+    private Robots? Known(string authority)
+    {
+        using var held = HoldHosts();
+        return Fresh(_hosts.GetValueOrDefault(authority));
+    }
+
+    private Robots? Known(Host host)
+    {
+        using var held = HoldHosts();
+        return Fresh(host);
+    }
+
+    // Holding the hosts gate.
     private Robots? Fresh(Host? host) => host?.Robots is { } robots && _clock.GetUtcNow() < host.RobotsUntil ? robots : null;
 
     // Both called with the request gate of the url's site held: the wait and the request are that site's only one.
     private async Task WaitTurnAsync(Host host, CancellationToken ct)
     {
-        TimeSpan wait;
-        lock (_hosts) wait = host.Next - _clock.GetUtcNow();
+        var wait = Until(host);
         if (wait > TimeSpan.Zero) await Task.Delay(wait, _clock, ct).ConfigureAwait(false);
+    }
+
+    private TimeSpan Until(Host host)
+    {
+        using var held = HoldHosts();
+        return host.Next - _clock.GetUtcNow();
     }
 
     private async Task<HttpResponseMessage> SendAsync(Uri url, Host host, Robots robots, CancellationToken ct)
@@ -170,7 +202,8 @@ public sealed class PoliteFetcher : IDisposable
         finally
         {
             var gap = robots.CrawlDelay is { } d && d > _delay ? d : _delay;
-            lock (_hosts) Later(host, _clock.GetUtcNow() + gap);
+            using var held = HoldHosts();
+            Later(host, _clock.GetUtcNow() + gap);
         }
     }
 
@@ -182,12 +215,7 @@ public sealed class PoliteFetcher : IDisposable
 
     private async Task<Site> EnterAsync(string authority, bool robotsGate, CancellationToken ct)
     {
-        Host host;
-        lock (_hosts)
-        {
-            host = HostOf(authority);
-            host.Users++;
-        }
+        var host = Use(authority);
         var gate = robotsGate ? host.RobotsGate : host.Gate;
         try
         {
@@ -195,13 +223,33 @@ public sealed class PoliteFetcher : IDisposable
         }
         catch
         {
-            lock (_hosts) host.Users--;
+            Leave(host);
             throw;
         }
         return new Site(this, host, gate);
     }
 
-    // Under the lock.
+    private Host Use(string authority)
+    {
+        using var held = HoldHosts();
+        var host = HostOf(authority);
+        host.Users++;
+        return host;
+    }
+
+    private void Leave(Host host)
+    {
+        using var held = HoldHosts();
+        host.Users--;
+    }
+
+    private Held HoldHosts()
+    {
+        _hostsGate.Wait();
+        return new Held(_hostsGate);
+    }
+
+    // Holding the hosts gate.
     private Host HostOf(string authority)
     {
         if (_hosts.TryGetValue(authority, out var host)) return host;
@@ -209,12 +257,11 @@ public sealed class PoliteFetcher : IDisposable
         return _hosts[authority] = new Host();
     }
 
-    // Under the lock. Only sites past their next request time, so a dropped site's next request still keeps the delay.
+    // Holding the hosts gate. Only sites past their next request time, so a dropped site's next request still keeps the delay.
     private void Evict()
     {
         var now = _clock.GetUtcNow();
-        foreach (var (key, host) in _hosts.ToArray())
-            if (host.Users == 0 && host.Next <= now) _hosts.Remove(key);
+        foreach (var key in _hosts.Where(h => h.Value.Users == 0 && h.Value.Next <= now).Select(h => h.Key).ToArray()) _hosts.Remove(key);
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001", Justification = "The gates never create a wait handle; a dropped site's gates are left to the collector.")]
@@ -233,8 +280,13 @@ public sealed class PoliteFetcher : IDisposable
         public void Dispose()
         {
             gate.Release();
-            lock (owner._hosts) host.Users--;
+            owner.Leave(host);
         }
+    }
+
+    private readonly struct Held(SemaphoreSlim gate) : IDisposable
+    {
+        public void Dispose() => gate.Release();
     }
 
     /// <summary>Null past <paramref name="max"/>, or cut at it with <paramref name="truncate"/>.</summary>
@@ -244,17 +296,10 @@ public sealed class PoliteFetcher : IDisposable
         using var copy = new MemoryStream();
         var buffer = new byte[81920];
         int read;
-        while ((read = await stream.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
-        {
-            if (copy.Length + read <= max)
-            {
-                copy.Write(buffer, 0, read);
-                continue;
-            }
-            if (!truncate) return null;
-            copy.Write(buffer, 0, max - (int)copy.Length);
-            break;
-        }
+        while ((read = await stream.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0 && copy.Length + read <= max) copy.Write(buffer, 0, read);
+        if (read == 0) return copy.ToArray();
+        if (!truncate) return null;
+        copy.Write(buffer, 0, max - (int)copy.Length);
         return copy.ToArray();
     }
 }

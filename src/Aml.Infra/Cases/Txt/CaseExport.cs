@@ -44,9 +44,9 @@ internal sealed partial class CaseExport
     public static CaseExport Of(IEnumerable<(string Name, byte[] Content)> sources)
     {
         var ordered = sources.OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase).ToList();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (name, _) in ordered)
-            if (!seen.Add(name)) throw new CaseInputException(name, null, CaseInputException.Duplicate, $"Two input files named {name}");
+        // In this order two names equal ignoring case stand side by side.
+        if (ordered.Zip(ordered.Skip(1)).FirstOrDefault(p => string.Equals(p.First.Name, p.Second.Name, StringComparison.OrdinalIgnoreCase)).Second.Name is { } name)
+            throw new CaseInputException(name, null, CaseInputException.Duplicate, $"Two input files named {name}");
         return new CaseExport(ordered);
     }
 
@@ -56,18 +56,19 @@ internal sealed partial class CaseExport
         var target = known ? ExportName(name) : name;
         if (Contains(target))
             throw new CaseInputException(target, null, CaseInputException.Duplicate, $"Two input files read as {target}");
-        if (!known) _attachments[target] = content;
-        else
+        if (!known)
         {
-            // A page is decoded by the same rules as a text file, not by its meta charset: the upload keeps the bytes, a
-            // stored or JSON copy is text re-encoded as UTF-8, and both must read the same (a Big5 page with
-            // <meta charset=big5>, re-encoded, would otherwise be read as Big5 again and garbled).
-            var text = TextFiles.Decode(content, out var fallback);
-            if (fallback) _findings.Add($"{EncodingFallback}:{name}");
-            _exportTexts[target] = IsHtmlName(name) || LooksLikeMarkup(text)
-                ? CaseInputException.ReadOrMalformed(name, () => HtmlExport.ToExportText(text, DialectOf(Path.GetFileNameWithoutExtension(target)))).TrimStart(ByteOrderMark)
-                : text;
+            _attachments[target] = content;
+            return;
         }
+        // A page is decoded by the same rules as a text file, not by its meta charset: the upload keeps the bytes, a
+        // stored or JSON copy is text re-encoded as UTF-8, and both must read the same (a Big5 page with
+        // <meta charset=big5>, re-encoded, would otherwise be read as Big5 again and garbled).
+        var text = TextFiles.Decode(content, out var fallback);
+        if (fallback) _findings.Add($"{EncodingFallback}:{name}");
+        _exportTexts[target] = IsHtmlName(name) || LooksLikeMarkup(text)
+            ? CaseInputException.ReadOrMalformed(name, () => HtmlExport.ToExportText(text, DialectOf(Path.GetFileNameWithoutExtension(target)))).TrimStart(ByteOrderMark)
+            : text;
     }
 
     // The case table, customer and news exports share the plain layout.

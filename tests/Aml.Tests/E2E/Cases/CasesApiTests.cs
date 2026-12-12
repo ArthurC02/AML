@@ -664,7 +664,7 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         // JSON follows the same rules: a folder in a name or a name repeated in another letter case is UNSUPPORTED_FILE, and so is
         // a file named as the search's found page, which only the SEARCH_WEB job writes.
         foreach (var files in new[] { new Dictionary<string, string> { ["d/a.txt"] = "x" }, new() { ["A.txt"] = "x", ["a.TXT"] = "y" },
-            new() { [Aml.Core.Cases.PageSnapshots.FoundFileName("ab")] = "{}" } })
+            new() { [Aml.Core.Cases.PageSnapshots.FoundFileName(Aml.Core.PublicTextReading.Pages.PageId.Parse(new string('a', 64)))] = "{}" } })
         {
             using var json = await client.PostAsJsonAsync("/api/cases", new { subjectRef = "s", triggerEventId = "t", files }, ct);
             await Problem(json, HttpStatusCode.BadRequest, "UNSUPPORTED_FILE", ct);

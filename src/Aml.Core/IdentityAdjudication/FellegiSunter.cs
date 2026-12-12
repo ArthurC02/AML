@@ -89,9 +89,8 @@ public sealed record FellegiSunterParameters
         public override T Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
         {
             if (reader.TokenType != JsonTokenType.String) throw new JsonException();
-            foreach (var v in Enum.GetValues<T>())
-                if (reader.ValueTextEquals(EnumCodes.Code(v))) return v;
-            throw new JsonException();
+            var code = reader.GetString();
+            return Enum.GetValues<T>().Where(v => EnumCodes.Code(v) == code).Select(v => (T?)v).FirstOrDefault() ?? throw new JsonException();
         }
 
         public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options) => writer.WriteStringValue(EnumCodes.Code(value));
@@ -125,26 +124,51 @@ public sealed record FellegiSunterParameters
         if (ReferenceEquals(Levels, NoLevelsGiven)) return (this with { Levels = Default.Levels }).Validated();
         if (string.IsNullOrWhiteSpace(Version)) throw new InvalidOperationException("The Fellegi-Sunter parameter set has no version.");
         if (Levels is null) throw new InvalidOperationException("The Fellegi-Sunter parameter set has no levels: 'levels' is null; give an object of GROUP:LEVEL to { m, u }.");
-        foreach (var (level, p) in Levels)
-        {
-            if (!FellegiSunter.AllLevels.Contains(level))
-                throw new InvalidOperationException($"'{level}' is not a Fellegi-Sunter level; the levels are {string.Join(", ", FellegiSunter.AllLevels)}.");
-            if (p is null)
-                throw new InvalidOperationException($"Fellegi-Sunter level {level} is null; give {{ \"m\": ..., \"u\": ... }}.");
-            // The comparisons fail for NaN; the bounds keep out both infinities.
-            if (!(p.M is > 0 and < 1) || !(p.U is > 0 and < 1))
-                throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,
-                    $"Fellegi-Sunter level {level}: m and u must each be in (0, 1), not m {p.M}, u {p.U}."));
-            var sense = FellegiSunter.Senses[level];
-            if ((sense == LevelSense.Agrees && p.M < p.U) || (sense == LevelSense.Differs && p.M > p.U))
-                throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,
-                    $"Fellegi-Sunter level {level} states {(sense == LevelSense.Agrees ? "an agreement and may not weigh against a match (m below u)" : "a difference and may not weigh toward a match (m above u)")}, not m {p.M}, u {p.U}."));
-        }
+        foreach (var (level, p) in Levels) ValidateLevel(level, p);
+        ValidateFarName();
+        ValidateThresholds();
+        if (!Enum.IsDefined(NoMatchBlockingSupport) || NoMatchBlockingSupport > Strength.High)
+            throw new InvalidOperationException($"NoMatchBlockingSupport must be NONE, LOW, MEDIUM or HIGH (strong support always blocks a NO_MATCH), not {Code(NoMatchBlockingSupport)}.");
+        if (MatchSupportStrength is not (Strength.High or Strength.Unique))
+            throw new InvalidOperationException($"MatchSupportStrength must be HIGH or UNIQUE (a MATCH needs direct evidence), not {Code(MatchSupportStrength)}.");
+        if (DiscriminatingGroups is null || DiscriminatingGroups.Count == 0)
+            throw new InvalidOperationException("DiscriminatingGroups must name at least one evidence group.");
+        foreach (var g in DiscriminatingGroups) ValidateDiscriminatingGroup(g);
+        ValidateFacts();
+        if (!(SeveralDatesUBound is > 0 and < 1))
+            throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture, $"SeveralDatesUBound must be in (0, 1), not {SeveralDatesUBound}."));
+        if (NearNameEditDistance is < 0 or > 2)
+            throw new InvalidOperationException($"NearNameEditDistance must be from 0 to 2, not {NearNameEditDistance}.");
+        return this;
+    }
+
+    private static void ValidateLevel(string level, FellegiSunterLevel? p)
+    {
+        if (!FellegiSunter.AllLevels.Contains(level))
+            throw new InvalidOperationException($"'{level}' is not a Fellegi-Sunter level; the levels are {string.Join(", ", FellegiSunter.AllLevels)}.");
+        if (p is null)
+            throw new InvalidOperationException($"Fellegi-Sunter level {level} is null; give {{ \"m\": ..., \"u\": ... }}.");
+        // The comparisons fail for NaN; the bounds keep out both infinities.
+        if (!(p.M is > 0 and < 1) || !(p.U is > 0 and < 1))
+            throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,
+                $"Fellegi-Sunter level {level}: m and u must each be in (0, 1), not m {p.M}, u {p.U}."));
+        var sense = FellegiSunter.Senses[level];
+        if ((sense == LevelSense.Agrees && p.M < p.U) || (sense == LevelSense.Differs && p.M > p.U))
+            throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,
+                $"Fellegi-Sunter level {level} states {(sense == LevelSense.Agrees ? "an agreement and may not weigh against a match (m below u)" : "a difference and may not weigh toward a match (m above u)")}, not m {p.M}, u {p.U}."));
+    }
+
+    private void ValidateFarName()
+    {
         var near = Levels.GetValueOrDefault(FellegiSunter.NameNear);
         if (Levels.TryGetValue(FellegiSunter.NameFar, out var far)
             && FellegiSunter.AgreementWeight(far.M, far.U) > (near is null ? 0 : FellegiSunter.AgreementWeight(near.M, near.U)))
             throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,
                 $"Fellegi-Sunter level {FellegiSunter.NameFar} may not weigh more toward a match than {FellegiSunter.NameNear} (a farther name is no better agreement), not m {far.M}, u {far.U} beside {(near is null ? $"{FellegiSunter.NameNear} not given (weight 0)" : string.Create(CultureInfo.InvariantCulture, $"m {near.M}, u {near.U}"))}."));
+    }
+
+    private void ValidateThresholds()
+    {
         Finite(nameof(NoMatchAtOrBelow), NoMatchAtOrBelow);
         Finite(nameof(MatchAtOrAbove), MatchAtOrAbove);
         Finite(nameof(InformativeNegativeWeight), InformativeNegativeWeight);
@@ -158,20 +182,19 @@ public sealed record FellegiSunterParameters
             throw new InvalidOperationException($"MinimumNegativeGroups must be at least 2 (the name alone never concludes), not {MinimumNegativeGroups}.");
         if (!(InformativeNegativeWeight < 0))
             throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture, $"InformativeNegativeWeight must be below 0, not {InformativeNegativeWeight}."));
-        if (!Enum.IsDefined(NoMatchBlockingSupport) || NoMatchBlockingSupport > Strength.High)
-            throw new InvalidOperationException($"NoMatchBlockingSupport must be NONE, LOW, MEDIUM or HIGH (strong support always blocks a NO_MATCH), not {Code(NoMatchBlockingSupport)}.");
-        if (MatchSupportStrength is not (Strength.High or Strength.Unique))
-            throw new InvalidOperationException($"MatchSupportStrength must be HIGH or UNIQUE (a MATCH needs direct evidence), not {Code(MatchSupportStrength)}.");
-        if (DiscriminatingGroups is null || DiscriminatingGroups.Count == 0)
-            throw new InvalidOperationException("DiscriminatingGroups must name at least one evidence group.");
-        foreach (var g in DiscriminatingGroups)
-        {
-            Defined(nameof(DiscriminatingGroups), g);
-            if (FellegiSunter.PrerequisiteGroups.Contains(g))
-                throw new InvalidOperationException($"DiscriminatingGroups cannot hold {Code(g)}: the name, gender and nationality alone never conclude.");
-            if (FellegiSunter.StatedGroups.Contains(g))
-                throw new InvalidOperationException($"DiscriminatingGroups cannot hold {Code(g)}: what news states is supplementary and never concludes a MATCH.");
-        }
+    }
+
+    private static void ValidateDiscriminatingGroup(EvidenceGroup g)
+    {
+        Defined(nameof(DiscriminatingGroups), g);
+        if (FellegiSunter.PrerequisiteGroups.Contains(g))
+            throw new InvalidOperationException($"DiscriminatingGroups cannot hold {Code(g)}: the name, gender and nationality alone never conclude.");
+        if (FellegiSunter.StatedGroups.Contains(g))
+            throw new InvalidOperationException($"DiscriminatingGroups cannot hold {Code(g)}: what news states is supplementary and never concludes a MATCH.");
+    }
+
+    private void ValidateFacts()
+    {
         var families = FellegiSunter.RestatementFamilies;
         static bool Holds(IReadOnlyList<EvidenceGroup>? fact, IReadOnlyList<EvidenceGroup> family) =>
             fact is not null && fact.Count == family.Count && fact[0] == family[0] && family.All(fact.Contains);
@@ -179,11 +202,6 @@ public sealed record FellegiSunterParameters
             throw new InvalidOperationException("Facts must hold exactly one fact per family, gender [GENDER, STATED_GENDER] and birth "
                 + "[DATE_OF_BIRTH, STATED_BIRTH_DATE, STATED_AGE], each with all of its groups and no other, the structured group first; "
                 + "only the order of the stated groups may change.");
-        if (!(SeveralDatesUBound is > 0 and < 1))
-            throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture, $"SeveralDatesUBound must be in (0, 1), not {SeveralDatesUBound}."));
-        if (NearNameEditDistance is < 0 or > 2)
-            throw new InvalidOperationException($"NearNameEditDistance must be from 0 to 2, not {NearNameEditDistance}.");
-        return this;
     }
 
     private static string Code<T>(T value) where T : struct, Enum => Enum.IsDefined(value) ? EnumCodes.Code(value) : value.ToString();
@@ -287,15 +305,8 @@ public static class FellegiSunter
         var levels = evidence.Values.OrderBy(e => e.Group)
             .Select(e => (e.Group, Level: LevelOf(e, () => NameComparison.LowestEditDistance(s.Names, p.Names), set)))
             .Where(x => x.Level is not null).ToList();
-        string? Restates(EvidenceGroup g)
-        {
-            foreach (var x in set.Facts.FirstOrDefault(f => f.Contains(g)) ?? [])
-            {
-                if (x == g) return null;
-                if (levels.Any(l => l.Group == x)) return EnumCodes.Code(x);
-            }
-            return null;
-        }
+        string? Restates(EvidenceGroup g) => (set.Facts.FirstOrDefault(f => f.Contains(g)) ?? []).TakeWhile(x => x != g)
+            .Where(x => levels.Any(l => l.Group == x)).Select(x => EnumCodes.Code(x)).FirstOrDefault();
         return [.. levels.Select(x => (x.Level!, Restates(x.Group)))];
     }
 

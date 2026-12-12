@@ -4,6 +4,7 @@ using Aml.Core.Cases;
 using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Codes;
 using Aml.Core.IdentityAdjudication;
+using Aml.Core.PartiesAndLists;
 using Aml.Infra.Cases.Excel;
 using static Aml.Core.SharedKernel.EnumCodes;
 
@@ -146,11 +147,11 @@ public class WorkbookGoldenTests
                 Hits = [.. stored.Explanation.Hits.Select(h => h with { IdentityDecision = identity, PairResult = pair })],
                 ChangesFromPreviousRevision =
                 [
-                    new("1", "DJ:1", PairChangeKind.Added, null, Code(pair)),
-                    new("2", "DJ:2", PairChangeKind.Removed, Code(pair), null),
-                    new("3", "DJ:3", PairChangeKind.ResultChanged, "NO_HIT", Code(pair)),
-                    new("3", "DJ:3", PairChangeKind.IdentityChanged, "REVIEW", "MATCH"),
-                    new("4", "DJ:4", PairChangeKind.ResultChanged, "NOT_A_RESULT", null),
+                    new("1", ProfileKey.Of("DJ:1"), PairChangeKind.Added, null, Code(pair)),
+                    new("2", ProfileKey.Of("DJ:2"), PairChangeKind.Removed, Code(pair), null),
+                    new("3", ProfileKey.Of("DJ:3"), PairChangeKind.ResultChanged, "NO_HIT", Code(pair)),
+                    new("3", ProfileKey.Of("DJ:3"), PairChangeKind.IdentityChanged, "REVIEW", "MATCH"),
+                    new("4", ProfileKey.Of("DJ:4"), PairChangeKind.ResultChanged, "NOT_A_RESULT", null),
                 ],
             },
         };

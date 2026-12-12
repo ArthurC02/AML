@@ -28,28 +28,29 @@ public static class NativeNames
 
     private static int Fold(Rune r) => Rune.GetRuneAt(NameComparison.NameKey(r.ToString(), foldVariants: true), 0).Value;
 
-    private static int Class(Rune r)
+    private static int Class(Rune r) => Root(Parent, Fold(r));
+
+    private static int Root(Dictionary<int, int> parent, int c)
     {
-        var c = Fold(r);
-        while (Parent.TryGetValue(c, out var p) && p != c) c = p;
+        while (parent.TryGetValue(c, out var p) && p != c) c = p;
         return c;
     }
 
     private static Dictionary<int, int> BuildClasses()
     {
         var parent = new Dictionary<int, int>();
-        int Root(int c)
-        {
-            while (parent.TryGetValue(c, out var p) && p != c) c = p;
-            return c;
-        }
         foreach (var line in EmbeddedTables.Lines("possibly-same-characters.txt"))
         {
             var pair = line.EnumerateRunes().Select(Fold).ToArray();
-            var (x, y) = (Root(pair[0]), Root(pair[1]));
-            if (x != y) parent[x] = y;
+            Join(parent, pair[0], pair[1]);
         }
         return parent;
+    }
+
+    private static void Join(Dictionary<int, int> parent, int a, int b)
+    {
+        var (x, y) = (Root(parent, a), Root(parent, b));
+        if (x != y) parent[x] = y;
     }
 
     public static bool In(Evidence? name) => name?.Detail?.Split('；').Contains(ReasonCodes.NativeNameConflict) == true;

@@ -8,7 +8,7 @@ namespace Aml.Core.PartiesAndLists.Retrieval;
 public enum RetrievalMode { DirectReference, ControlledSet, IndexSearch, SourcePage, SourceSearch }
 
 /// <summary>The score only ranks: never an identity probability, never evidence (docs/decisions.md#identity-and-identification).</summary>
-public sealed record RetrievedCandidate(string ProfileId, string ProfileKey, string MatchedName, string Route, double Score, RetrievalMode Mode, bool Truncated = false);
+public sealed record RetrievedCandidate(string ProfileId, ProfileKey ProfileKey, string MatchedName, string Route, double Score, RetrievalMode Mode, bool Truncated = false);
 
 /// <summary>The exact and Pinyin reading tiers are never cut; BM25 and n-gram Dice rank the rest. Counted by Profile, not alias.</summary>
 public sealed class ProfileIndex
@@ -32,10 +32,10 @@ public sealed class ProfileIndex
     // Fusion order: on equal rank the earlier route names the match.
     private static readonly string[] RouteNames = [Bm25, NGram];
 
-    private sealed record AliasTerms(string ProfileKey, string Name, string Key, bool Cjk, string[] Tokens, string[] Grams, string[] ReadingKeys, string[] ExactKeys);
+    private sealed record AliasTerms(ProfileKey ProfileKey, string Name, string Key, bool Cjk, string[] Tokens, string[] Grams, string[] ReadingKeys, string[] ExactKeys);
 
     // Tokens with repeats (term frequency), grams distinct; reading keys are only posted, the reading tier needs no score.
-    private sealed record Alias(string ProfileKey, string Name, string Key, bool Cjk, int[] TokenIds, int[] GramIds)
+    private sealed record Alias(ProfileKey ProfileKey, string Name, string Key, bool Cjk, int[] TokenIds, int[] GramIds)
     {
         public ulong GramSignature { get; } = TermOverlap.Signature(GramIds);
     }
@@ -50,13 +50,13 @@ public sealed class ProfileIndex
     private readonly TermPostings _tokens;
     private readonly TermPostings _grams;
     private readonly TermPostings _readings;
-    private readonly FrozenDictionary<string, (string ProfileKey, string Name)[]> _profilesByDocumentKey;
-    private readonly FrozenDictionary<string, (string ProfileKey, string Name)[]> _organisationsByStem;
+    private readonly FrozenDictionary<string, (ProfileKey ProfileKey, string Name)[]> _profilesByDocumentKey;
+    private readonly FrozenDictionary<string, (ProfileKey ProfileKey, string Name)[]> _organisationsByStem;
 
     /// <param name="profiles">A ProfileKey given twice keeps its last Profile only.</param>
     public ProfileIndex(IEnumerable<SourceProfile> profiles)
     {
-        var unique = profiles.GroupBy(p => p.ProfileKey, StringComparer.Ordinal).Select(g => g.Last()).ToList();
+        var unique = profiles.GroupBy(p => p.ProfileKey).Select(g => g.Last()).ToList();
         var terms = unique
             .SelectMany(p => p.Names.Distinct().Select(name => (p.ProfileKey, Name: name)))
             .AsParallel().AsOrdered()
@@ -69,22 +69,22 @@ public sealed class ProfileIndex
         _aliases = [.. terms.Select((t, i) => new Alias(t.ProfileKey, t.Name, t.Key, t.Cjk, tokenIds[i], gramIds[i]))];
         var (profileOf, profileCount) = ProfileNumbers(_aliases);
         _aliasProfiles = new AliasProfiles(profileOf, profileCount, NameOrder(_aliases));
-        _aliasPositionsByKey = Postings(_aliases, at => terms[at].ExactKeys);
+        _aliasPositionsByKey = ExactKeyPostings(terms);
         _bm25 = new Bm25Scorer(_tokens, _aliases.Length, AverageTokenCount(cjk: false), AverageTokenCount(cjk: true));
         _profilesByDocumentKey = unique
             .SelectMany(p => (p.Documents ?? []).Select(d => (Key: d.DocumentKey(), p.ProfileKey, Name: p.Names.Count > 0 ? p.Names[0] : "")))
             .Where(x => x.Key is not null).Distinct()
             .GroupBy(x => x.Key!, StringComparer.Ordinal)
-            .ToFrozenDictionary(g => g.Key, g => g.Select(x => (x.ProfileKey, x.Name)).OrderBy(x => x.ProfileKey, StringComparer.Ordinal).ToArray(), StringComparer.Ordinal);
+            .ToFrozenDictionary(g => g.Key, g => g.Select(x => (x.ProfileKey, x.Name)).OrderBy(x => x.ProfileKey).ToArray(), StringComparer.Ordinal);
         _organisationsByStem = unique.Where(p => p.IsOrganisationRecord)
             .SelectMany(p => p.Names.Distinct().Select(name => (Stem: OrganisationNames.Stem(name), p.ProfileKey, Name: name)))
             .Where(x => x.Stem is { Length: >= OrganisationNameWords.ShortStemBelow })
             .GroupBy(x => x.Stem!, StringComparer.Ordinal)
-            .ToFrozenDictionary(g => g.Key, g => g.Select(x => (x.ProfileKey, x.Name)).OrderBy(x => x.Name, StringComparer.Ordinal).ThenBy(x => x.ProfileKey, StringComparer.Ordinal).ToArray(),
+            .ToFrozenDictionary(g => g.Key, g => g.Select(x => (x.ProfileKey, x.Name)).OrderBy(x => x.Name, StringComparer.Ordinal).ThenBy(x => x.ProfileKey).ToArray(),
                 StringComparer.Ordinal);
     }
 
-    private static AliasTerms? TermsOf(string profileKey, string name)
+    private static AliasTerms? TermsOf(ProfileKey profileKey, string name)
     {
         var key = NameTerms.Key(name);
         var punctuationOnly = key.Length == 0 || !NameComparison.IsName(name);
@@ -104,7 +104,7 @@ public sealed class ProfileIndex
 
     private static (int[] ProfileOf, int Count) ProfileNumbers(Alias[] aliases)
     {
-        var numbers = new Dictionary<string, int>(StringComparer.Ordinal);
+        var numbers = new Dictionary<ProfileKey, int>();
         var profileOf = aliases.Select(a => numbers.TryGetValue(a.ProfileKey, out var n) ? n : numbers[a.ProfileKey] = numbers.Count).ToArray();
         return (profileOf, numbers.Count);
     }
@@ -112,7 +112,7 @@ public sealed class ProfileIndex
     private static int[] NameOrder(Alias[] aliases)
     {
         var byName = Enumerable.Range(0, aliases.Length)
-            .OrderBy(i => aliases[i].Name, StringComparer.Ordinal).ThenBy(i => aliases[i].ProfileKey, StringComparer.Ordinal).ToArray();
+            .OrderBy(i => aliases[i].Name, StringComparer.Ordinal).ThenBy(i => aliases[i].ProfileKey).ToArray();
         var order = new int[aliases.Length];
         for (var rank = 0; rank < byName.Length; rank++) order[byName[rank]] = rank;
         return order;
@@ -121,13 +121,10 @@ public sealed class ProfileIndex
     private double AverageTokenCount(bool cjk) =>
         _aliases.Where(a => a.Cjk == cjk).Select(a => (double)a.TokenIds.Length).DefaultIfEmpty(1).Average();
 
-    private static FrozenDictionary<string, int[]> Postings(Alias[] aliases, Func<int, IEnumerable<string>> terms)
-    {
-        var postings = new Dictionary<string, List<int>>(StringComparer.Ordinal);
-        for (var at = 0; at < aliases.Length; at++)
-            foreach (var t in terms(at)) (postings.TryGetValue(t, out var list) ? list : postings[t] = []).Add(at);
-        return postings.ToFrozenDictionary(t => t.Key, t => t.Value.ToArray(), StringComparer.Ordinal);
-    }
+    private static FrozenDictionary<string, int[]> ExactKeyPostings(AliasTerms[] terms) =>
+        terms.SelectMany((t, at) => t.ExactKeys.Select(key => (Key: key, At: at)))
+            .GroupBy(x => x.Key, StringComparer.Ordinal)
+            .ToFrozenDictionary(g => g.Key, g => g.Select(x => x.At).ToArray(), StringComparer.Ordinal);
 
     public IReadOnlyList<RetrievedCandidate> Search(string name, int top = 10)
     {
@@ -149,7 +146,7 @@ public sealed class ProfileIndex
             .GroupBy(f => _aliasProfiles.ProfileOf(f.Alias))
             .Select(g => g.OrderByDescending(f => f.Score).ThenBy(f => _aliases[f.Alias].Name, StringComparer.Ordinal).First())
             .OrderByDescending(f => f.Score).ThenBy(f => _aliases[f.Alias].Name, StringComparer.Ordinal)
-            .ThenBy(f => _aliases[f.Alias].ProfileKey, StringComparer.Ordinal)
+            .ThenBy(f => _aliases[f.Alias].ProfileKey)
             .Take(take).Select(Candidate).ToList();
         var truncated = exact.Count + reading.Count + fusedProfiles.Count > top;
         return exact.Concat(reading).Concat(rest)
@@ -174,9 +171,9 @@ public sealed class ProfileIndex
     {
         ArgumentNullException.ThrowIfNull(names);
         ArgumentNullException.ThrowIfNull(documents);
-        var byDocument = documents.SelectMany(ByDocument).DistinctBy(c => c.ProfileKey, StringComparer.Ordinal)
-            .OrderBy(c => c.MatchedName, StringComparer.Ordinal).ThenBy(c => c.ProfileKey, StringComparer.Ordinal).ToList();
-        var found = byDocument.Select(c => c.ProfileKey).ToHashSet(StringComparer.Ordinal);
+        var byDocument = documents.SelectMany(ByDocument).DistinctBy(c => c.ProfileKey)
+            .OrderBy(c => c.MatchedName, StringComparer.Ordinal).ThenBy(c => c.ProfileKey).ToList();
+        var found = byDocument.Select(c => c.ProfileKey).ToHashSet();
         var (_, exact, reading, _) = Tiers(names, confirmReadings: true);
         List<RetrievedCandidate> result = [.. byDocument, .. exact.Concat(reading).Where(c => !found.Contains(c.ProfileKey))];
         if (!organisations) return result;
@@ -188,16 +185,16 @@ public sealed class ProfileIndex
     public const int MaxCandidates = 100;
 
     // A short stem is no key (identity-adjudication.md#organisation-name-comparison).
-    private List<RetrievedCandidate> ByOrganisationStem(IReadOnlyCollection<string> names, HashSet<string> excluded)
+    private List<RetrievedCandidate> ByOrganisationStem(IReadOnlyCollection<string> names, HashSet<ProfileKey> excluded)
     {
         var all = names.Select(OrganisationNames.Stem).OfType<string>().Distinct(StringComparer.Ordinal)
             .SelectMany(stem => _organisationsByStem.GetValueOrDefault(stem) ?? [])
             .Where(h => !excluded.Contains(h.ProfileKey))
-            .GroupBy(h => h.ProfileKey, StringComparer.Ordinal)
+            .GroupBy(h => h.ProfileKey)
             .Select(g => g.MinBy(h => h.Name, StringComparer.Ordinal))
-            .OrderBy(h => h.Name, StringComparer.Ordinal).ThenBy(h => h.ProfileKey, StringComparer.Ordinal)
+            .OrderBy(h => h.Name, StringComparer.Ordinal).ThenBy(h => h.ProfileKey)
             .ToList();
-        return [.. all.Take(MaxCandidates).Select(h => new RetrievedCandidate(ProfileKeys.IdOf(h.ProfileKey), h.ProfileKey, h.Name, OrganisationStem, 1, RetrievalMode.IndexSearch, all.Count > MaxCandidates))];
+        return [.. all.Take(MaxCandidates).Select(h => new RetrievedCandidate(h.ProfileKey.Id, h.ProfileKey, h.Name, OrganisationStem, 1, RetrievalMode.IndexSearch, all.Count > MaxCandidates))];
     }
 
     /// <summary>Same type, issuing country and number, as the direct document match compares them.</summary>
@@ -205,7 +202,7 @@ public sealed class ProfileIndex
     {
         ArgumentNullException.ThrowIfNull(document);
         return document.DocumentKey() is { } key && _profilesByDocumentKey.TryGetValue(key, out var holders)
-            ? [.. holders.Select(h => new RetrievedCandidate(ProfileKeys.IdOf(h.ProfileKey), h.ProfileKey, h.Name, Document, 1, RetrievalMode.IndexSearch))]
+            ? [.. holders.Select(h => new RetrievedCandidate(h.ProfileKey.Id, h.ProfileKey, h.Name, Document, 1, RetrievalMode.IndexSearch))]
             : [];
     }
 
@@ -214,11 +211,13 @@ public sealed class ProfileIndex
     private int[] ReadingAliases(IEnumerable<string> names, HashSet<int> excluded, bool confirm)
     {
         var found = new HashSet<int>();
-        foreach (var (name, at) in names.SelectMany(name => _readings.AliasesWithAny(TierReadingKeys(name)), (name, at) => (name, at)))
-            if (!excluded.Contains(_aliasProfiles.ProfileOf(at)) && !found.Contains(at) && (!confirm || Confirms(name, _aliases[at])))
-                found.Add(at);
+        var hits = names.SelectMany(name => _readings.AliasesWithAny(TierReadingKeys(name)), (name, at) => (Name: name, At: at));
+        foreach (var hit in hits.Where(h => !found.Contains(h.At) && Admits(h.Name, h.At, excluded, confirm))) found.Add(hit.At);
         return [.. found];
     }
+
+    private bool Admits(string name, int at, HashSet<int> excluded, bool confirm) =>
+        !excluded.Contains(_aliasProfiles.ProfileOf(at)) && (!confirm || Confirms(name, _aliases[at]));
 
     private static bool Confirms(string name, Alias alias) =>
         (alias.Cjk && NameTerms.IsCjk(NameTerms.Key(name))) || ComparisonAccepts(name, alias.Name);
@@ -234,8 +233,8 @@ public sealed class ProfileIndex
         positions.Select(at => _aliases[at])
             .GroupBy(a => a.ProfileKey)
             .Select(g => g.MinBy(a => a.Name, StringComparer.Ordinal)!)
-            .OrderBy(a => a.Name, StringComparer.Ordinal).ThenBy(a => a.ProfileKey, StringComparer.Ordinal)
-            .Select(a => new RetrievedCandidate(ProfileKeys.IdOf(a.ProfileKey), a.ProfileKey, a.Name, route, 1, RetrievalMode.IndexSearch))
+            .OrderBy(a => a.Name, StringComparer.Ordinal).ThenBy(a => a.ProfileKey)
+            .Select(a => new RetrievedCandidate(a.ProfileKey.Id, a.ProfileKey, a.Name, route, 1, RetrievalMode.IndexSearch))
             .ToList();
 
     private List<FusedProfile> TopFusedProfiles(string name, HashSet<int> tiered, int take, HashSet<int> fusedProfiles)
@@ -314,33 +313,62 @@ public sealed class ProfileIndex
     private RetrievedCandidate Candidate(FusedProfile fused)
     {
         var a = _aliases[fused.Alias];
-        return new RetrievedCandidate(ProfileKeys.IdOf(a.ProfileKey), a.ProfileKey, a.Name, RouteNames[fused.Route], fused.Score, RetrievalMode.IndexSearch);
+        return new RetrievedCandidate(a.ProfileKey.Id, a.ProfileKey, a.Name, RouteNames[fused.Route], fused.Score, RetrievalMode.IndexSearch);
     }
 
     // Scoring only the posted aliases loses nothing: every route scores 0 on an alias sharing no term.
     private int CollectReached(Query query, HashSet<int> tiered, PooledArray<int> reached)
     {
         using var seen = new PooledArray<bool>(_aliases.Length, clear: true);
-        var count = 0;
-        Collect(_tokens, query.TokenIds, seen.Span, reached.Span, ref count);
-        Collect(_grams, query.GramIds, seen.Span, reached.Span, ref count);
-        return count;
+        var reach = new ReachedAliases(seen.Span, reached.Span, tiered, _aliasProfiles);
+        reach.Add(_tokens, query.TokenIds);
+        reach.Add(_grams, query.GramIds);
+        return reach.Count;
+    }
 
-        void Collect(TermPostings postings, IReadOnlyList<int> ids, Span<bool> seenAt, Span<int> reachedAt, ref int count)
+    /// <summary>Each alias once, in the order first posted, none of a Profile a tier already holds.</summary>
+    private ref struct ReachedAliases
+    {
+        private readonly Span<bool> _seen;
+        private readonly Span<int> _reached;
+        private readonly HashSet<int> _tiered;
+        private readonly AliasProfiles _profiles;
+
+        public ReachedAliases(Span<bool> seen, Span<int> reached, HashSet<int> tiered, AliasProfiles profiles)
         {
-            foreach (var id in ids)
-                foreach (var at in postings.AliasesWith(id))
-                    if (!seenAt[at] && !tiered.Contains(_aliasProfiles.ProfileOf(at)))
-                    {
-                        seenAt[at] = true;
-                        reachedAt[count++] = at;
-                    }
+            _seen = seen;
+            _reached = reached;
+            _tiered = tiered;
+            _profiles = profiles;
+        }
+
+        public int Count { get; private set; }
+
+        public void Add(TermPostings postings, IReadOnlyList<int> ids)
+        {
+            foreach (var id in ids) AddPosting(postings.AliasesWith(id));
+        }
+
+        private void AddPosting(ReadOnlySpan<int> aliases)
+        {
+            foreach (var at in aliases) Add(at);
+        }
+
+        private void Add(int at)
+        {
+            if (_seen[at] || _tiered.Contains(_profiles.ProfileOf(at))) return;
+            _seen[at] = true;
+            _reached[Count++] = at;
         }
     }
 
     private static void ForEachIndex(int count, bool parallel, Action<int> body)
     {
-        if (parallel) Parallel.For(0, count, body);
-        else for (var i = 0; i < count; i++) body(i);
+        if (parallel)
+        {
+            Parallel.For(0, count, body);
+            return;
+        }
+        for (var i = 0; i < count; i++) body(i);
     }
 }

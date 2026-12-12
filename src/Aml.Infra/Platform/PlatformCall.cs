@@ -31,6 +31,7 @@ internal static class PlatformCall
         };
         o.Converters.Clear();
         o.Converters.Add(new ExactEnums());
+        foreach (var id in AmlJson.Ids) o.Converters.Add(id);
         o.MakeReadOnly(populateMissingResolver: true);
         return o;
     }
@@ -92,18 +93,14 @@ internal static class PlatformCall
             return $"{path}.{twice.Key}";
         var nullability = new System.Reflection.NullabilityInfoContext();
         // Only what is read: a property set by its constructor or a setter, not one computed from them (a date's precision).
-        foreach (var property in info.Properties.Where(p => p.AssociatedParameter is not null || p.Set is not null))
-            if (Absent(element, property, nullability, path) is { } at) return at;
-        return null;
+        return info.Properties.Where(p => p.AssociatedParameter is not null || p.Set is not null)
+            .Select(property => Absent(element, property, nullability, path)).FirstOrDefault(at => at is not null);
     }
 
-    private static string? AbsentInItems(JsonElement list, Type itemType, string path)
-    {
-        var i = 0;
-        foreach (var item in list.EnumerateArray())
-            if (Absent(item, itemType, $"{path}[{i++.ToString(CultureInfo.InvariantCulture)}]") is { } at) return at;
-        return null;
-    }
+    private static string? AbsentInItems(JsonElement list, Type itemType, string path) =>
+        list.EnumerateArray().Select((item, i) => Absent(item, itemType, $"{path}[{N(i)}]")).FirstOrDefault(at => at is not null);
+
+    private static string N(int i) => i.ToString(CultureInfo.InvariantCulture);
 
     private static string? Absent(JsonElement element, System.Text.Json.Serialization.Metadata.JsonPropertyInfo property,
         System.Reflection.NullabilityInfoContext nullability, string path)
@@ -126,34 +123,23 @@ internal static class PlatformCall
             case null or string or Enum:
                 return null;
             case System.Collections.IDictionary map:
-                return InvalidEntry(map, path);
+                return Entries(map).Select(entry => InvalidEntry(entry.Value, $"{path}[{entry.Key}]")).FirstOrDefault(at => at is not null);
             case System.Collections.IEnumerable items:
-                return InvalidItem(items, path);
+                return items.Cast<object?>().Select((item, i) => InvalidEntry(item, $"{path}[{N(i)}]")).FirstOrDefault(at => at is not null);
         }
         // Only the properties the wire carries, by their wire names; a type read by a converter of its own (a date) has none.
         var info = Wire.GetTypeInfo(value.GetType());
         if (info.Kind != System.Text.Json.Serialization.Metadata.JsonTypeInfoKind.Object) return null;
-        foreach (var property in info.Properties)
-            if (property.Get is { } get && Invalid(get(value), $"{path}.{property.Name}") is { } at) return at;
-        return null;
+        return info.Properties.Where(property => property.Get is not null)
+            .Select(property => Invalid(property.Get!(value), $"{path}.{property.Name}")).FirstOrDefault(at => at is not null);
     }
 
-    private static string? InvalidEntry(System.Collections.IDictionary map, string path)
-    {
-        foreach (System.Collections.DictionaryEntry entry in map)
-            if ((entry.Value is null ? $"{path}[{entry.Key}]" : Invalid(entry.Value, $"{path}[{entry.Key}]")) is { } at) return at;
-        return null;
-    }
+    private static string? InvalidEntry(object? entry, string path) => entry is null ? path : Invalid(entry, path);
 
-    private static string? InvalidItem(System.Collections.IEnumerable items, string path)
+    // Through IDictionary's own enumerator: a generic dictionary's plain one gives key-value pairs, not entries.
+    private static IEnumerable<System.Collections.DictionaryEntry> Entries(System.Collections.IDictionary map)
     {
-        var i = 0;
-        foreach (var item in items)
-        {
-            var itemPath = $"{path}[{i++.ToString(CultureInfo.InvariantCulture)}]";
-            if ((item is null ? itemPath : Invalid(item, itemPath)) is { } at) return at;
-        }
-        return null;
+        foreach (System.Collections.DictionaryEntry entry in map) yield return entry;
     }
 
     public static HttpRequestMessage Request(HttpMethod method, string path, string? json = null)
@@ -172,32 +158,41 @@ internal static class PlatformCall
     {
         using var deadline = new CancellationTokenSource(timeout, clock);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token);
-        var started = clock.GetTimestamp();
-        int? status = null;
+        using var observation = new Observation(clock, observe);
+        using var response = await Send(http, message, linked.Token, ct).ConfigureAwait(false);
+        var status = (int)response.StatusCode;
+        observation.Status = status;
+        if (Unavailable(response.StatusCode)) throw new PlatformUnavailableException($"The platform answered {status}.");
+        if (response.StatusCode == bodilessAnswer) return (response.StatusCode, null);
+        if (!response.IsSuccessStatusCode)
+            throw new PlatformRequestRejectedException($"The platform refused the request with {status}.");
+        var answer = await BodyAsync(response, linked.Token, ct).ConfigureAwait(false);
+        return (response.StatusCode, Json(response.Content.Headers.ContentType?.MediaType, answer));
+    }
+
+    private static async Task<string> BodyAsync(HttpResponseMessage response, CancellationToken linked, CancellationToken ct)
+    {
         try
         {
-            using var response = await Send(http, message, linked.Token, ct).ConfigureAwait(false);
-            status = (int)response.StatusCode;
-            if (response.StatusCode is >= HttpStatusCode.InternalServerError or HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests)
-                throw new PlatformUnavailableException($"The platform answered {status}.");
-            if (response.StatusCode == bodilessAnswer) return (response.StatusCode, null);
-            if (!response.IsSuccessStatusCode)
-                throw new PlatformRequestRejectedException($"The platform refused the request with {status}.");
-            string answer;
-            try
-            {
-                answer = await response.Content.ReadAsStringAsync(linked.Token).ConfigureAwait(false);
-            }
-            catch (Exception e) when (!ct.IsCancellationRequested && e is HttpRequestException or IOException or OperationCanceledException)
-            {
-                throw new PlatformUnavailableException("The platform's answer was cut off.", e);
-            }
-            return (response.StatusCode, Json(response.Content.Headers.ContentType?.MediaType, answer));
+            return await response.Content.ReadAsStringAsync(linked).ConfigureAwait(false);
         }
-        finally
+        catch (Exception e) when (!ct.IsCancellationRequested && e is HttpRequestException or IOException or OperationCanceledException)
         {
-            observe?.Invoke(status, clock.GetElapsedTime(started));
+            throw new PlatformUnavailableException("The platform's answer was cut off.", e);
         }
+    }
+
+    private static bool Unavailable(HttpStatusCode status) =>
+        status is >= HttpStatusCode.InternalServerError or HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests;
+
+    /// <summary>A call's status, if one came, and its time, given to its observer however the call ends.</summary>
+    public sealed class Observation(TimeProvider clock, Action<int?, TimeSpan>? observe) : IDisposable
+    {
+        private readonly long started = clock.GetTimestamp();
+
+        public int? Status { get; set; }
+
+        public void Dispose() => observe?.Invoke(Status, clock.GetElapsedTime(started));
     }
 
     /// <summary>A newer version is not half-read.</summary>
@@ -212,22 +207,13 @@ internal static class PlatformCall
     }
 
     /// <summary>The body not read: the caller reads it under <paramref name="linked"/> and disposes the response.</summary>
-    public static async Task<HttpResponseMessage> SendStreamedAsync(HttpClient http, HttpRequestMessage message, string mediaType, Action<int> seen,
+    public static async Task<HttpResponseMessage> SendStreamedAsync(HttpClient http, HttpRequestMessage message, string mediaType, Observation observation,
         CancellationToken linked, CancellationToken ct)
     {
         var response = await Send(http, message, linked, ct, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
         try
         {
-            var status = (int)response.StatusCode;
-            seen(status);
-            if (response.StatusCode is >= HttpStatusCode.InternalServerError or HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests)
-                throw new PlatformUnavailableException($"The platform answered {status}.");
-            if (!response.IsSuccessStatusCode)
-                throw new PlatformRequestRejectedException($"The platform refused the request with {status}.");
-            if (response.StatusCode != HttpStatusCode.OK)
-                throw new InvalidDataException($"The platform answered with {status}; the contract answers 200.");
-            if (!string.Equals(response.Content.Headers.ContentType?.MediaType, mediaType, StringComparison.OrdinalIgnoreCase))
-                throw new PlatformUnavailableException($"Something other than the platform answered: the answer is not {mediaType}.");
+            RequireStream(response, mediaType, observation);
             return response;
         }
         catch
@@ -235,6 +221,19 @@ internal static class PlatformCall
             response.Dispose();
             throw;
         }
+    }
+
+    private static void RequireStream(HttpResponseMessage response, string mediaType, Observation observation)
+    {
+        var status = (int)response.StatusCode;
+        observation.Status = status;
+        if (Unavailable(response.StatusCode)) throw new PlatformUnavailableException($"The platform answered {status}.");
+        if (!response.IsSuccessStatusCode)
+            throw new PlatformRequestRejectedException($"The platform refused the request with {status}.");
+        if (response.StatusCode != HttpStatusCode.OK)
+            throw new InvalidDataException($"The platform answered with {status}; the contract answers 200.");
+        if (!string.Equals(response.Content.Headers.ContentType?.MediaType, mediaType, StringComparison.OrdinalIgnoreCase))
+            throw new PlatformUnavailableException($"Something other than the platform answered: the answer is not {mediaType}.");
     }
 
     // The caller's cancellation passes as OperationCanceledException; everything else that kept the answer away is unavailability.

@@ -11,7 +11,7 @@ public sealed partial class JobWorker(BatchService batches, ILogger<JobWorker> l
         batches.Warn = message => JobWarning(log, message);
         try
         {
-            while (!stoppingToken.IsCancellationRequested) await RoundAsync(stoppingToken).ConfigureAwait(false);
+            await RoundsAsync(stoppingToken).ConfigureAwait(false);
         }
         finally
         {
@@ -22,6 +22,11 @@ public sealed partial class JobWorker(BatchService batches, ILogger<JobWorker> l
             var seconds = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalSeconds;
             Drained(log, seconds);
         }
+    }
+
+    private async Task RoundsAsync(CancellationToken stoppingToken)
+    {
+        while (!stoppingToken.IsCancellationRequested) await RoundAsync(stoppingToken).ConfigureAwait(false);
     }
 
     private async Task RoundAsync(CancellationToken stoppingToken)

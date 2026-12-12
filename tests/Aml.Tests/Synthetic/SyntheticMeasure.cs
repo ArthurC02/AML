@@ -41,7 +41,7 @@ public static class SyntheticMeasure
             foreach (var t in c.Candidates)
             {
                 var errors = subjectErrors.Concat(ProfileErrors(t, input)).ToList();
-                var hit = analysis.Hits.FirstOrDefault(h => h.Profile.ProfileKey == t.ProfileKey);
+                var hit = analysis.Hits.FirstOrDefault(h => h.Profile.ProfileKey.ToString() == t.ProfileKey);
                 if (hit is null)
                 {
                     outcomes.Add(new(c, t, null, null, errors, false, null, "candidate: no hit", "-"));
@@ -64,7 +64,7 @@ public static class SyntheticMeasure
     /// factor here too. The generated records are Person records.
     /// </summary>
     public static IdentityScore Score(CandidateTruth t, IdentityResult identity, ScoringPolicy? policy = null) =>
-        ScoringRule.Account(identity, [], entityRecord: false, fromPage: Aml.Core.PartiesAndLists.Retrieval.ProfileKeys.IsWeb(t.ProfileKey), policy).Identity;
+        ScoringRule.Account(identity, [], entityRecord: false, fromPage: Aml.Core.PartiesAndLists.ProfileKey.Of(t.ProfileKey).IsWeb, policy).Identity;
 
     public static bool IsAutomatic(ScreeningAssessment? r) => r is ScreeningAssessment.Hit or ScreeningAssessment.NoHit or ScreeningAssessment.NotApplicable;
 

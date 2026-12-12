@@ -33,10 +33,10 @@ public sealed class CasePagesTests : ServiceTestBase
 
     private static string Url(int n) => $"https://{Host}/a/{n}";
 
-    private static string Id(int n) => PageUrl.PageId(Url(n));
+    private static PageId Id(int n) => PageId.Of(Url(n));
 
     // Pages 1 and 2 in the order of their ids (b79d… before e622…), as their snapshot files are read.
-    private static readonly string[] Both = [Id(2), Id(1)];
+    private static readonly PageId[] Both = [Id(2), Id(1)];
 
     // A page naming the subject as indicted; a URL not served is refused by robots.txt.
     private void Serve(params int[] pages)
@@ -150,7 +150,7 @@ public sealed class CasePagesTests : ServiceTestBase
         Assert.Equal([("READ", "PINNED"), ("READ", "PINNED")], second.Result.RequestedPages!.Select(Outcome));
         Assert.Equal(Both, second.Result.Pages!.Select(p => p.PageId));
         Assert.Equal(Both, second.Lineage!.Pages!.Select(p => p.PageId));
-        Assert.Contains(second.Result.Hits, h => h.Profile.ProfileKey == $"WEB:{Id(2)}-1");
+        Assert.Contains(second.Result.Hits, h => h.Profile.ProfileKey.ToString() == $"WEB:{Id(2)}-1");
     }
 
     /// <summary>The pages of <paramref name="inner"/>, the platform refusing every many-page read while <see cref="Refusing"/> is set.</summary>
@@ -161,12 +161,12 @@ public sealed class CasePagesTests : ServiceTestBase
         public Task<IReadOnlyList<PageReceipt>> SubmitAsync(IReadOnlyList<string> canonicalUrls, bool transient, CancellationToken ct) =>
             inner.SubmitAsync(canonicalUrls, transient, ct);
 
-        public IAsyncEnumerable<SettledPage> GetAllAsync(IReadOnlyList<string> pageIds, TimeSpan wait, CancellationToken ct) =>
+        public IAsyncEnumerable<SettledPage> GetAllAsync(IReadOnlyList<PageId> pageIds, TimeSpan wait, CancellationToken ct) =>
             Refusing ? throw new Aml.Core.SharedKernel.PlatformRequestRejectedException("HTTP 400") : inner.GetAllAsync(pageIds, wait, ct);
 
-        public Task<PageRecord?> GetAsync(string pageId, CancellationToken ct) => inner.GetAsync(pageId, ct);
+        public Task<PageRecord?> GetAsync(PageId pageId, CancellationToken ct) => inner.GetAsync(pageId, ct);
 
-        public Task ReleaseAsync(IReadOnlyList<string> pageIds, CancellationToken ct) => inner.ReleaseAsync(pageIds, ct);
+        public Task ReleaseAsync(IReadOnlyList<PageId> pageIds, CancellationToken ct) => inner.ReleaseAsync(pageIds, ct);
     }
 
     // The platform refuses the job's read: dead-lettered at its first attempt, not retried, its view naming the batch it is

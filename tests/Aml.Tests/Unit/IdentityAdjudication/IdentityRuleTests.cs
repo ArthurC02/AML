@@ -14,7 +14,7 @@ public class IdentityRuleTests
             null, null, null, null, [], []);
 
     private static SourceProfile Profile(params string[] names) =>
-        new("DJ:1", Gender.Male, names, [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")],
+        new(ProfileKey.Of("DJ:1"), Gender.Male, names, [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")],
             [], [], [], null, [], []);
 
     private static NewsItem News(string text, PartialDate? on = null) =>

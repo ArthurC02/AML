@@ -19,7 +19,7 @@ internal static class MeasurementProfile
     public static SourceProfile For(IReadOnlyList<string> forms)
     {
         var longer = forms.Where(m => m.EnumerateRunes().Count() >= 2).ToList();
-        return new SourceProfile("DJ:1", null, longer.Count > 0 ? longer : forms, [], ["TW"], [],
+        return new SourceProfile(ProfileKey.Of("DJ:1"), null, longer.Count > 0 ? longer : forms, [], ["TW"], [],
             [new SourceCategory("Adverse Media", null)], [], [], [], null, [], []);
     }
 }

@@ -14,7 +14,7 @@ namespace Aml.Tests.Unit.Cases;
 public class ScreeningBoundaryTests
 {
     private static SourceProfile Profile(params SourceCategory[] categories) =>
-        new("DJ:1", Gender.Male, ["張文華"], [], ["VN"], [], categories, [], [], [], null, [], []);
+        new(ProfileKey.Of("DJ:1"), Gender.Male, ["張文華"], [], ["VN"], [], categories, [], [], [], null, [], []);
 
     private static readonly SourceCategory Pep = new("Politically Exposed Person", "Minister");
     private static readonly SourceCategory Fraud = new("Special Interest Person (SIP)", "Fraud");

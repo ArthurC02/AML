@@ -77,14 +77,14 @@ public sealed class CaseNewsTests
         var explanation = ExplanationBuilder.Build(input, analysis, digests: digests);
 
         Assert.Equal([First, Second, Third], model.Texts);
-        Assert.Equal([("DJ:9", 2), ("DJ:1", 0), ("WEB:test-1", 1)], explanation.Hits.Select(h => (h.ProfileKey, h.AllNewsDigests.Count())));
+        Assert.Equal([("DJ:9", 2), ("DJ:1", 0), ($"WEB:{new string('7', 64)}-1", 1)], explanation.Hits.Select(h => (h.ProfileKey.ToString(), h.AllNewsDigests.Count())));
         Assert.All(explanation.Hits.SelectMany(h => h.AllNewsDigests), d => Assert.Equal(model.Version, d.Model?.Version));
     }
 
     private static (CaseInput Input, CaseAnalysis Analysis) CaseWithNews(bool includePage = false)
     {
         var subject = new ScreenedSubject(SubjectRole.Customer, null, [Name], null, null, [], null, null, null, null, [], []);
-        var profile = new SourceProfile("DJ:9", null, [Name], [], [], [], [], [], [], [], null, [],
+        var profile = new SourceProfile(ProfileKey.Of("DJ:9"), null, [Name], [], [], [], [], [], [], [], null, [],
             [new("P1", "Profile source 1", null, null, null), new("P2", "Profile source 2", null, null, null)],
             Notes: new("No additional facts.", "profile:1", []));
         var news = new Dictionary<string, IReadOnlyList<NewsItem>>
@@ -92,14 +92,14 @@ public sealed class CaseNewsTests
             ["9"] = [new("9", "N1", "First", "Test publisher", null, First), new("9", "N2", "Second", "Test publisher", null, Second)]
         };
         var input = new CaseInput(subject, [new(Name, "9", null, false), new(Name, "1", null, false)],
-            new Dictionary<string, SourceProfile> { ["1"] = profile with { ProfileKey = "DJ:1", Sources = [], Notes = null }, ["9"] = profile },
+            new Dictionary<string, SourceProfile> { ["1"] = profile with { ProfileKey = ProfileKey.Of("DJ:1"), Sources = [], Notes = null }, ["9"] = profile },
             news, [], Pages: includePage ? [Page()] : null);
         return (input, CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 11, 27)));
     }
 
     private static PageRecord Page() =>
-        new("test", "https://example.test/article", PageStatus.Read, DateTimeOffset.UnixEpoch, null, null, Text: Third,
-            Persons: [new("WEB:test-1", Name, [Name], [], null, [], [], null, [], null, LegalStage.Unknown, null, null, [], [], PersonReadBy.RuleRead)]);
+        new(PageId.Parse(new string('7', 64)), "https://example.test/article", PageStatus.Read, DateTimeOffset.UnixEpoch, null, null, Text: Third,
+            Persons: [new($"WEB:{new string('7', 64)}-1", Name, [Name], [], null, [], [], null, [], null, LegalStage.Unknown, null, null, [], [], PersonReadBy.RuleRead)]);
 
     private sealed class CountingModel : INewsModel
     {

@@ -13,25 +13,25 @@ namespace Aml.Tests.Architecture.PublicTextReading;
 public class PlatformDocumentsStreamTests
 {
     private const string Url = "https://news.example.test/case/7";
-    private static readonly string PageId = PageUrl.PageId(Url);
+    private static readonly PageId PageId = PageId.Of(Url);
     private static readonly DateTimeOffset T0 = new(2026, 12, 5, 0, 0, 0, TimeSpan.Zero);
 
     private const string Person = """{"profileKey":"WEB:{id}-1","name":"張文華","forms":["張文華"],"roles":["被告"],"mentions":[{"at":2,"length":3}],"identifiers":[],"statedBirthDates":[],"stage":"INDICTED","stageReasonCodes":[],"events":[],"readBy":"RULE_READ"}""";
 
     private static string ReadPage(string? id = null) =>
         """{"pageId":"{id}","url":"https://news.example.test/case/7","status":"READ","requestedAt":"2026-12-05T00:00:00+00:00","fetchedAt":"2026-12-05T00:00:00+00:00","contentHash":"{hash}","text":"被告張文華涉嫌詐欺，遭起訴。","persons":[{person}],"otherEvents":[],"publishedOn":{"year":2026,"month":12,"day":4},"publishedOnSource":"METADATA"}"""
-            .Replace("{person}", Person, StringComparison.Ordinal).Replace("{id}", id ?? PageId, StringComparison.Ordinal).Replace("{hash}", Hash, StringComparison.Ordinal);
+            .Replace("{person}", Person, StringComparison.Ordinal).Replace("{id}", id ?? PageId.ToString(), StringComparison.Ordinal).Replace("{hash}", Hash, StringComparison.Ordinal);
 
     private static readonly string Hash = new('a', 64);
 
     /// <summary>A getDocuments page line: the page id and its document's JSON, or null.</summary>
-    private static string Line(string pageId, string? document) => $$"""{"schemaVersion":2,"pageId":"{{pageId}}","document":{{document ?? "null"}}}""";
+    private static string Line(PageId pageId, string? document) => $$"""{"schemaVersion":2,"pageId":"{{pageId}}","document":{{document ?? "null"}}}""";
 
     /// <summary>The last line of a getDocuments answer, naming the ids still pending.</summary>
     private static string End(params string[] pending) =>
         $$"""{"schemaVersion":2,"complete":true,"pending":[{{string.Join(',', pending.Select(p => $"\"{p}\""))}}]}""";
 
-    private static string Id(int n) => n.ToString("x64", System.Globalization.CultureInfo.InvariantCulture);
+    private static PageId Id(int n) => PageId.Parse(n.ToString("x64", System.Globalization.CultureInfo.InvariantCulture));
 
     /// <summary>A getDocuments answer whose lines the test writes one at a time; or, given a body, that body. Its reads are
     /// counted, so a test knows the client is waiting on its next line.</summary>

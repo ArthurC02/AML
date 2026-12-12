@@ -238,6 +238,6 @@ internal static partial class OpenData
     }
 
     private static SourceProfile Profile(int i, IEnumerable<string> names, PartialDate[] dates, string[] countries, Gender? gender, Document[] docs)
-        => new("DJ:" + i.ToString(CultureInfo.InvariantCulture), gender, names.Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),
+        => new(ProfileKey.Of("DJ:" + i.ToString(CultureInfo.InvariantCulture)), gender, names.Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),
             dates, countries, [], [], [], [], [], null, [], [], docs);
 }

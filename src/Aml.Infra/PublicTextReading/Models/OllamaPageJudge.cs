@@ -91,13 +91,8 @@ public sealed class OllamaPageJudge(HttpClient http, string model, Action<string
             || !root.TryGetProperty("organised", out var o) || o.ValueKind is not (JsonValueKind.True or JsonValueKind.False)
             || !root.TryGetProperty("parties", out var list) || list.ValueKind != JsonValueKind.Array)
             return null;
-        var parties = new List<PageParty>();
-        foreach (var p in list.EnumerateArray())
-        {
-            if (Party(p) is not { } party) return null;
-            parties.Add(party);
-        }
-        return new(category, o.GetBoolean(), parties);
+        var parties = list.EnumerateArray().Select(Party).ToList();
+        return parties.Contains(null) ? null : new(category, o.GetBoolean(), parties.ConvertAll(p => p!));
     }
 
     // The model's content as JSON; none when it is not JSON (no answer).

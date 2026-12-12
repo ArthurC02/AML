@@ -17,10 +17,13 @@ public static partial class NewsModelReading
 
     private static bool AsDefendant(string s, string form)
     {
-        for (var at = s.IndexOf("被告" + form, StringComparison.Ordinal); at >= 0; at = s.IndexOf("被告" + form, at + 1, StringComparison.Ordinal))
-            if (!(at >= 2 && s.AsSpan(at - 2, 2) is "同案" or "另案")) return true;
-        return false;
+        var written = "被告" + form;
+        var at = s.IndexOf(written, StringComparison.Ordinal);
+        while (at >= 0 && TriedElsewhere(s, at)) at = s.IndexOf(written, at + 1, StringComparison.Ordinal);
+        return at >= 0;
     }
+
+    private static bool TriedElsewhere(string s, int at) => at >= 2 && s.AsSpan(at - 2, 2) is "同案" or "另案";
 
     private static readonly (NewsEventType Step, System.Text.RegularExpressions.Regex Words)[] OrderSteps =
     [
@@ -43,12 +46,16 @@ public static partial class NewsModelReading
         {
             var s = sentences[k];
             var named = defendants.Where(i => entities[i].Forms.Any(f => s.Contains(f, StringComparison.Ordinal))).ToList();
-            if (named.Count > 0) last = named;
-            var steps = StepsStated(s);
-            if (steps.Count == 0) continue;
-            foreach (var i in last) (stated.TryGetValue(i, out var set) ? set : stated[i] = []).UnionWith(steps);
+            last = named.Count > 0 ? named : last;
+            AddSteps(stated, last, StepsStated(s));
         }
         return stated;
+    }
+
+    private static void AddSteps(Dictionary<int, HashSet<NewsEventType>> stated, List<int> defendants, List<NewsEventType> steps)
+    {
+        if (steps.Count == 0) return;
+        foreach (var i in defendants) (stated.TryGetValue(i, out var set) ? set : stated[i] = []).UnionWith(steps);
     }
 
     private static List<NewsEventType> StepsStated(string sentence) => [.. OrderSteps.Where(x => x.Words.IsMatch(sentence)).Select(x => x.Step)];

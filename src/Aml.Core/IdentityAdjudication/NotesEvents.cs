@@ -27,53 +27,58 @@ public static partial class NotesEvents
     public static Reading? Read(ProfileNotes notes, IReadOnlyList<string> latinNames, DateOnly? asOf = null)
     {
         if (notes.Raw.Length > ProfileNotes.MaxCharacters) return null;
-        var events = new List<Event>();
-        var births = new List<PartialDate>();
-        var personBirths = new List<Event>();
-        var dates = 0;
         // Over the whole notes whatever the part or subject: it can only silence the hint.
         var statesAge = StatedAge().IsMatch(notes.Raw);
-        // Births are read generously, since they only block an automatic MATCH: a line break may be a wrapped line or a
-        // sentence end, so every reading counts; dates are counted on the first only.
-        foreach (var (part, text) in notes.Parts.Zip(WithLineBreaks(notes)))
+        var births = new BirthMentions(notes, latinNames);
+        foreach (var (part, text) in notes.Parts.Zip(WithLineBreaks(notes))) births.ReadPart(part, text);
+        var acts = NarrativeActs(notes, latinNames);
+        // Birth and event mentions together make the maximum, one that NotADate drops too.
+        var dates = births.Dates + acts.Sum(x => DateMention().Count(x.Sentence));
+        var events = acts.SelectMany(x => Event.In(x.Sentence, x.Act, Place(notes, x.Part, x.Number)));
+        var years = Digits().Matches(notes.Raw).Where(m => m.Length == 4).Select(m => int.Parse(m.ValueSpan, provider: CultureInfo.InvariantCulture)).ToList();
+        var over = dates > NotesEventWords.MaxDates;
+        return new(over ? [] : [.. events.Where(e => e.On.IsRealDate(asOf))], [.. births.All.Where(b => b.IsRealDate(asOf))], statesAge,
+            [.. births.OfPerson.Where(e => e.On.IsRealDate(asOf)).Distinct()], years);
+    }
+
+    private static List<(ProfileNotePart Part, int Number, string Sentence, string Act)> NarrativeActs(ProfileNotes notes, IReadOnlyList<string> latinNames) =>
+        [.. notes.Parts.Where(x => NotesEventWords.ReadLabels.Contains(x.Label))
+            .SelectMany(part => Sentences(part.Text).Select((sentence, i) => (Part: part, Number: i + 1, Sentence: sentence, Act: EventAct(sentence, latinNames))))
+            .Where(x => x.Act is not null).Select(x => (x.Part, x.Number, x.Sentence, x.Act!.Value.Word))];
+
+    /// <summary>
+    /// Births are read generously, since they only block an automatic MATCH: a line break may be a wrapped line or a sentence
+    /// end, so every reading counts; dates are counted on the first only.
+    /// </summary>
+    private sealed class BirthMentions(ProfileNotes notes, IReadOnlyList<string> latinNames)
+    {
+        public int Dates { get; private set; }
+        public List<PartialDate> All { get; } = [];
+        public List<Event> OfPerson { get; } = [];
+
+        public void ReadPart(ProfileNotePart part, string withLineBreaks)
         {
             // Skipping a part with no birth word changes nothing but the cost.
-            if (!MayHoldBirth(part.Text) && !MayHoldBirth(text)) continue;
+            if (!MayHoldBirth(part.Text) && !MayHoldBirth(withLineBreaks)) return;
             var spans = SentenceSpans(part.Text, cjkEnds: true).ToList();
             // Ascending, so a sentence's place is found by binary search and the reading stays linear.
             var froms = spans.Select(s => s.From).ToArray();
-            foreach (var (from, sentence) in spans) ReadBirth(part, froms, from, sentence, counted: true);
-            foreach (var (from, sentence) in SentenceSpans(text, lineEnds: true, cjkEnds: true).Concat(LineOpenings(text)))
-                ReadBirth(part, froms, from, sentence, counted: false);
+            foreach (var (from, sentence) in spans) ReadSentence(part, froms, from, sentence, counted: true);
+            foreach (var (from, sentence) in SentenceSpans(withLineBreaks, lineEnds: true, cjkEnds: true).Concat(LineOpenings(withLineBreaks)))
+                ReadSentence(part, froms, from, sentence, counted: false);
         }
 
-        void ReadBirth(ProfileNotePart part, int[] froms, int at, string sentence, bool counted)
+        private void ReadSentence(ProfileNotePart part, int[] froms, int at, string sentence, bool counted)
         {
             if (!HasAny(sentence, NotesEventWords.Births)) return;
-            foreach (Match m in AnyDate().Matches(sentence))
-            {
-                if (counted) dates++;
-                births.AddRange(ToDates(m));
-            }
+            var mentions = AnyDate().Matches(sentence);
+            if (counted) Dates += mentions.Count;
+            All.AddRange(mentions.SelectMany(ToDates));
             if (!NotesEventWords.ReadLabels.Contains(part.Label) || PersonBirth(sentence, latinNames) is not var (word, on)) return;
             var found = Array.BinarySearch(froms, at);
             var n = Math.Max(1, found >= 0 ? found + 1 : ~found);
-            personBirths.AddRange(on.Select(d => new Event(d, word, Place(notes, part, n))));
+            OfPerson.AddRange(on.Select(d => new Event(d, word, Place(notes, part, n))));
         }
-
-        var narrative = notes.Parts.Where(x => NotesEventWords.ReadLabels.Contains(x.Label))
-            .SelectMany(part => Sentences(part.Text).Select((sentence, i) => (Part: part, Number: i + 1, Sentence: sentence)));
-        foreach (var (part, n, sentence) in narrative)
-        {
-            if (EventAct(sentence, latinNames) is not { } act) continue;
-            // Birth and event mentions together make the maximum, one that NotADate drops too.
-            dates += DateMention().Count(sentence);
-            events.AddRange(Event.In(sentence, act.Word, Place(notes, part, n)));
-        }
-        var years = Digits().Matches(notes.Raw).Where(m => m.Length == 4).Select(m => int.Parse(m.ValueSpan, provider: CultureInfo.InvariantCulture)).ToList();
-        var over = dates > NotesEventWords.MaxDates;
-        return new(over ? [] : [.. events.Where(e => e.On.IsRealDate(asOf))], [.. births.Where(b => b.IsRealDate(asOf))], statesAge,
-            [.. personBirths.Where(e => e.On.IsRealDate(asOf)).Distinct()], years);
     }
 
     /// <summary>The reader joins wrapped lines with a space; the breaks are taken back from <see cref="ProfileNotes.Raw"/>.</summary>
@@ -150,18 +155,16 @@ public static partial class NotesEvents
     // "Sample Co. was" and "His father, Mr. Chang …" stay whole: a wrong split could drop a person reference.
     private static IEnumerable<(int From, string Text)> SentenceSpans(string text, bool lineEnds = false, bool cjkEnds = false)
     {
-        var from = 0;
-        for (var i = 0; i < text.Length; i++)
-        {
-            var c = text[i];
-            var end = c is ';' || (lineEnds && c == '\n') || (cjkEnds && TextCharacters.IsCjkSentenceEnd(c))
-                || (c is '.' or '!' or '?' && i + 2 < text.Length && char.IsWhiteSpace(text[i + 1]) && (char.IsUpper(text[i + 2]) || text[i + 2] is '"' or '(')
-                    && !(c == '.' && IsAbbreviationDot(text, i)));
-            if (!end) continue;
-            if (i > from) yield return (from, text[from..i]);
-            from = i + 1;
-        }
-        if (from < text.Length) yield return (from, text[from..]);
+        int[] ends = [.. Enumerable.Range(0, text.Length).Where(i => EndsSentence(text, i, lineEnds, cjkEnds)), text.Length];
+        return ends.Select((to, k) => (From: k == 0 ? 0 : ends[k - 1] + 1, To: to)).Where(s => s.To > s.From).Select(s => (s.From, text[s.From..s.To]));
+    }
+
+    private static bool EndsSentence(string text, int i, bool lineEnds, bool cjkEnds)
+    {
+        var c = text[i];
+        return c is ';' || (lineEnds && c == '\n') || (cjkEnds && TextCharacters.IsCjkSentenceEnd(c))
+            || (c is '.' or '!' or '?' && i + 2 < text.Length && char.IsWhiteSpace(text[i + 1]) && (char.IsUpper(text[i + 2]) || text[i + 2] is '"' or '(')
+                && !(c == '.' && IsAbbreviationDot(text, i)));
     }
 
     private const int MaxLineStartLookAhead = 300;
@@ -191,31 +194,29 @@ public static partial class NotesEvents
 
     private static bool HasAny(string sentence, string[] words) => FirstAt(sentence, words) is not null;
 
+    // A span cannot be captured by a query's lambda.
     private static bool MayHoldBirth(ReadOnlySpan<char> text)
     {
-        foreach (var w in NotesEventWords.Births)
-            if (text.Contains(w, StringComparison.OrdinalIgnoreCase)) return true;
-        return false;
+        var words = NotesEventWords.Births;
+        var i = 0;
+        while (i < words.Length && !text.Contains(words[i], StringComparison.OrdinalIgnoreCase)) i++;
+        return i < words.Length;
     }
 
+    /// <summary>The word found earliest in the sentence; of two at one place, the one listed first.</summary>
     private static (string Word, int At)? FirstAt(string sentence, string[] words)
     {
-        (string Word, int At)? first = null;
-        foreach (var w in words)
-        {
-            var at = Whole(sentence, w, StringComparison.OrdinalIgnoreCase).FirstOrDefault(-1);
-            if (at >= 0 && (first is null || at < first.Value.At)) first = (w, at);
-        }
-        return first;
+        var found = words.Select(w => (Word: w, At: Whole(sentence, w, StringComparison.OrdinalIgnoreCase).FirstOrDefault(-1))).Where(x => x.At >= 0).ToList();
+        return found.Count == 0 ? null : found.MinBy(x => x.At);
     }
 
-    private static IEnumerable<int> Whole(string s, string w, StringComparison comparison)
+    private static IEnumerable<int> Whole(string s, string w, StringComparison comparison) =>
+        Occurrences(s, w, comparison).Where(at => (at == 0 || !char.IsLetterOrDigit(s[at - 1]))
+            && (at + w.Length == s.Length || !char.IsLetterOrDigit(s[at + w.Length]) || !char.IsLetterOrDigit(w[^1])));
+
+    private static IEnumerable<int> Occurrences(string s, string w, StringComparison comparison)
     {
-        for (var at = s.IndexOf(w, comparison); at >= 0; at = s.IndexOf(w, at + 1, comparison))
-        {
-            var end = at + w.Length;
-            if ((at == 0 || !char.IsLetterOrDigit(s[at - 1])) && (end == s.Length || !char.IsLetterOrDigit(s[end]) || !char.IsLetterOrDigit(w[^1]))) yield return at;
-        }
+        for (var at = s.IndexOf(w, comparison); at >= 0; at = s.IndexOf(w, at + 1, comparison)) yield return at;
     }
 
     private static IEnumerable<PartialDate> ToDates(Match m)
@@ -223,12 +224,9 @@ public static partial class NotesEvents
         int? month = m.Groups["m"].Success ? Array.IndexOf(Months, m.Groups["m"].Value[..3].ToUpperInvariant()) + 1
             : m.Groups["n"].Success ? int.Parse(m.Groups["n"].ValueSpan, provider: CultureInfo.InvariantCulture) : null;
         int? day = m.Groups["d"].Success ? int.Parse(m.Groups["d"].ValueSpan, provider: CultureInfo.InvariantCulture) : null;
-        foreach (var g in YearGroups.Where(g => m.Groups[g].Success))
-        {
-            var year = m.Groups[g].Value;
-            var text = month is null ? year : day is null ? $"{year}-{month}" : $"{year}-{month}-{day}";
-            if (PartialDate.Parse(text) is { } on) yield return on;
-        }
+        return YearGroups.Where(g => m.Groups[g].Success).Select(g => m.Groups[g].Value)
+            .Select(year => PartialDate.Parse(month is null ? year : day is null ? $"{year}-{month}" : $"{year}-{month}-{day}"))
+            .OfType<PartialDate>();
     }
 
     private static readonly string[] YearGroups = ["y", "y2"];

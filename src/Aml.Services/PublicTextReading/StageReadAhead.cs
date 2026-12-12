@@ -55,20 +55,23 @@ internal static class StageReadAhead
         foreach (var (text, names) in questions)
         {
             ct.ThrowIfCancellationRequested();
-            StageAnswer? answer;
-            try
-            {
-                answer = reader.Read(text, names);
-            }
-#pragma warning disable CA1031 // As the vote: a model failure is a missing answer, not an analysis failure.
-            catch (Exception e) when (e is not OutOfMemoryException && !ct.IsCancellationRequested)
-#pragma warning restore CA1031
-            {
-                answer = null;
-            }
-            answers.Add(text, names, answer);
+            answers.Add(text, names, AnswerOrMissing(reader, text, names, ct));
         }
         return answers;
+    }
+
+    private static StageAnswer? AnswerOrMissing(IStageReader reader, string text, IReadOnlyList<string> names, CancellationToken ct)
+    {
+        try
+        {
+            return reader.Read(text, names);
+        }
+#pragma warning disable CA1031 // As the vote: a model failure is a missing answer, not an analysis failure.
+        catch (Exception e) when (e is not OutOfMemoryException && !ct.IsCancellationRequested)
+#pragma warning restore CA1031
+        {
+            return null;
+        }
     }
 
     private static async Task<Queue<CompletedGroup>> RevisitAsync(IReadOnlyList<Group> groups, IStageReader classifier,
@@ -97,8 +100,7 @@ internal static class StageReadAhead
     {
         var answers = new StageReaderResult?[plan.Count];
         for (var i = 0; i < plan.Count; i++)
-            if (plan[i] is { } request)
-                answers[i] = await revisit(request, ct).ConfigureAwait(false);
+            answers[i] = plan[i] is { } request ? await revisit(request, ct).ConfigureAwait(false) : null;
         return answers;
     }
 

@@ -44,7 +44,7 @@ public class ListSearchInputTests
         var files = Case("張文華", tableRows: ["701"]);
         files[FileName("701")] = Profile("７０１", ["張文華"], []);
 
-        Assert.Equal("DJ:701", TxtCaseReader.ReadFiles(files).Profiles["701"].ProfileKey);
+        Assert.Equal("DJ:701", TxtCaseReader.ReadFiles(files).Profiles["701"].ProfileKey.ToString());
     }
 
     [Fact]

@@ -2,10 +2,10 @@ using Aml.Core.SharedKernel.Normalization;
 
 namespace Aml.Core.PartiesAndLists.Retrieval;
 
-public sealed record MergeEdge(string A, string B, string Basis, string? DocumentKey = null, string? Conflict = null);
+public sealed record MergeEdge(ProfileKey A, ProfileKey B, string Basis, string? DocumentKey = null, string? Conflict = null);
 
 /// <summary>Each Profile keeps its own ID and sources; every merge edge is kept.</summary>
-public sealed record MergedProfile(IReadOnlyList<string> ProfileIds, IReadOnlyList<string> ProfileKeys, IReadOnlyList<MergeEdge> Edges)
+public sealed record MergedProfile(IReadOnlyList<string> ProfileIds, IReadOnlyList<ProfileKey> ProfileKeys, IReadOnlyList<MergeEdge> Edges)
 {
     public IReadOnlyList<string> Basis => Edges.Select(e => e.Basis).Distinct().Order(StringComparer.Ordinal).ToList();
 }
@@ -30,66 +30,65 @@ public static class ProfileMerge
     /// <summary>The same for any input order; a ProfileKey given twice keeps its last Profile, as the list index does.</summary>
     public static MergeResult Resolve(IEnumerable<SourceProfile> profiles)
     {
-        var byKey = new Dictionary<string, SourceProfile>(StringComparer.Ordinal);
+        var byKey = new Dictionary<ProfileKey, SourceProfile>();
         foreach (var p in profiles) byKey[p.ProfileKey] = p;
-        var list = byKey.Values.OrderBy(p => p.ProfileKey, StringComparer.Ordinal).ToList();
-
-        var documentLinks = list
-            .SelectMany(p => (p.Documents ?? []).Where(d => IsRecognisedType(d.DocumentType)).Select(d => (Key: d.DocumentKey(), p.ProfileKey)))
-            .Where(x => x.Key is not null).Distinct()
-            .GroupBy(x => x.Key!, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal)
-            .Select(g => (Basis: SharedDocument, DocumentKey: (string?)g.Key, Holders: g.Select(x => x.ProfileKey).Order(StringComparer.Ordinal).ToList()));
-        var sourceLinks = list
-            .SelectMany(p => p.Relationships.Where(r => SameAs.Contains(r.Relation.Trim())).Select(r => ProfileKeys.KeyOf(r.ProfileId))
-                .Where(other => other != p.ProfileKey && byKey.ContainsKey(other))
-                .Select(other => string.CompareOrdinal(p.ProfileKey, other) < 0 ? (A: p.ProfileKey, B: other) : (A: other, B: p.ProfileKey)))
-            .Distinct().OrderBy(x => x.A, StringComparer.Ordinal).ThenBy(x => x.B, StringComparer.Ordinal)
-            .Select(x => (Basis: SourceLink, DocumentKey: (string?)null, Holders: new List<string> { x.A, x.B }));
-        var links = documentLinks.Concat(sourceLinks).Where(l => l.Holders.Count > 1).ToList();
+        var list = byKey.Values.OrderBy(p => p.ProfileKey).ToList();
+        var links = DocumentLinks(list).Concat(SourceLinks(list, byKey)).Where(l => l.Holders.Count > 1).ToList();
 
         var components = Components(list.Select(p => p.ProfileKey), links.Select(l => l.Holders)).Where(m => m.Count > 1).ToList();
-        var refused = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var (m, reason) in components.Select(m => (m, Refusal(m, byKey))).Where(x => x.Item2 is not null))
-            foreach (var k in m) refused[k] = reason!;
+        var refused = components.Select(m => (Members: m, Reason: Refusal(m, byKey))).Where(x => x.Reason is not null)
+            .SelectMany(x => x.Members.Select(k => (Key: k, Reason: x.Reason!)))
+            .ToDictionary(x => x.Key, x => x.Reason);
 
-        var (edges, rejected) = (new List<MergeEdge>(), new List<MergeEdge>());
-        foreach (var (basis, documentKey, holders) in links)
-        {
-            var star = holders.Skip(1).Select(other => new MergeEdge(holders[0], other, basis, documentKey));
-            if (refused.TryGetValue(holders[0], out var reason)) rejected.AddRange(star.Select(e => e with { Conflict = reason }));
-            else edges.AddRange(star);
-        }
+        var star = links.SelectMany(l => l.Edges()).ToList();
+        var edges = star.Where(e => !refused.ContainsKey(e.A)).ToList();
+        var rejected = star.Where(e => refused.ContainsKey(e.A)).Select(e => e with { Conflict = refused[e.A] }).ToList();
 
         var groups = components.Where(m => !refused.ContainsKey(m[0]))
-            .Select(m => new MergedProfile(m.Select(ProfileKeys.IdOf).ToList(), m, edges.Where(e => m.Contains(e.A)).ToList()))
+            .Select(m => new MergedProfile(m.Select(k => k.Id).ToList(), m, edges.Where(e => m.Contains(e.A)).ToList()))
             .ToList();
         return new MergeResult(groups, rejected);
     }
 
-    private static string? Refusal(List<string> group, Dictionary<string, SourceProfile> byKey)
+    /// <summary>Holders in key order; every edge runs from the first holder.</summary>
+    private sealed record Link(string Basis, string? DocumentKey, List<ProfileKey> Holders)
     {
-        if (group.Count > MaxGroupSize) return OversizedGroup;
-        // ponytail: every pair is compared, quadratic; MaxGroupSize, checked first, bounds it at 45 pairs.
-        foreach (var (a, b) in Pairs(group))
-            if (Conflict(byKey[a], byKey[b]) is { } c) return $"{c}({a},{b})";
-        return null;
+        public IEnumerable<MergeEdge> Edges() => Holders.Skip(1).Select(other => new MergeEdge(Holders[0], other, Basis, DocumentKey));
     }
 
-    private static IEnumerable<(string A, string B)> Pairs(List<string> group) =>
+    private static IEnumerable<Link> DocumentLinks(List<SourceProfile> list) => list
+        .SelectMany(p => (p.Documents ?? []).Where(d => IsRecognisedType(d.DocumentType)).Select(d => (Key: d.DocumentKey(), p.ProfileKey)))
+        .Where(x => x.Key is not null).Distinct()
+        .GroupBy(x => x.Key!, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal)
+        .Select(g => new Link(SharedDocument, g.Key, g.Select(x => x.ProfileKey).Order().ToList()));
+
+    private static IEnumerable<Link> SourceLinks(List<SourceProfile> list, Dictionary<ProfileKey, SourceProfile> byKey) => list
+        .SelectMany(p => p.Relationships.Where(r => SameAs.Contains(r.Relation.Trim())).Select(r => ProfileKey.Of(r.ProfileId))
+            .Where(other => other != p.ProfileKey && byKey.ContainsKey(other))
+            .Select(other => p.ProfileKey.CompareTo(other) < 0 ? (A: p.ProfileKey, B: other) : (A: other, B: p.ProfileKey)))
+        .Distinct().OrderBy(x => x.A).ThenBy(x => x.B)
+        .Select(x => new Link(SourceLink, null, [x.A, x.B]));
+
+    // ponytail: every pair is compared, quadratic; MaxGroupSize, checked first, bounds it at 45 pairs.
+    private static string? Refusal(List<ProfileKey> group, Dictionary<ProfileKey, SourceProfile> byKey) =>
+        group.Count > MaxGroupSize ? OversizedGroup
+        : Pairs(group).Select(pair => Conflict(byKey[pair.A], byKey[pair.B]) is { } c ? $"{c}({pair.A},{pair.B})" : null).FirstOrDefault(r => r is not null);
+
+    private static IEnumerable<(ProfileKey A, ProfileKey B)> Pairs(List<ProfileKey> group) =>
         group.SelectMany((a, i) => group.Skip(i + 1), (a, b) => (a, b));
 
     // Union-find, union by size; the sets in key order, ordered by their first key.
-    private static List<List<string>> Components(IEnumerable<string> keys, IEnumerable<List<string>> links)
+    private static List<List<ProfileKey>> Components(IEnumerable<ProfileKey> keys, IEnumerable<List<ProfileKey>> links)
     {
-        var all = keys.Order(StringComparer.Ordinal).ToList();
-        var parent = all.ToDictionary(k => k, k => k, StringComparer.Ordinal);
-        var size = all.ToDictionary(k => k, _ => 1, StringComparer.Ordinal);
-        string Find(string k)
+        var all = keys.Order().ToList();
+        var parent = all.ToDictionary(k => k, k => k);
+        var size = all.ToDictionary(k => k, _ => 1);
+        ProfileKey Find(ProfileKey k)
         {
             while (parent[k] != k) k = parent[k] = parent[parent[k]];
             return k;
         }
-        void Union(string a, string b)
+        void Union(ProfileKey a, ProfileKey b)
         {
             var (ra, rb) = (Find(a), Find(b));
             if (ra == rb) return;
@@ -97,8 +96,7 @@ public static class ProfileMerge
             parent[rb] = ra;
             size[ra] += size[rb];
         }
-        foreach (var link in links)
-            foreach (var other in link.Skip(1)) Union(link[0], other);
+        foreach (var (first, other) in links.SelectMany(link => link.Skip(1), (link, other) => (link[0], other))) Union(first, other);
         return [.. all.GroupBy(Find).Select(g => g.ToList())];
     }
 

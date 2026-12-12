@@ -21,7 +21,7 @@ namespace Aml.Tests.Unit.Cases;
 [Unit(typeof(PageCandidates))]
 public class PageCandidateTests
 {
-    private const string PageId = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    private static readonly PageId PageId = PageId.Parse("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
     private const string Url = "https://news.example.test/a/1";
 
     private static ScreenedSubject Subject(string name = "王大明") =>
@@ -55,7 +55,7 @@ public class PageCandidateTests
         var person = Assert.Single(PageCandidates.Screen(Subject(subject), page).Persons);
 
         Assert.Equal(($"WEB:{PageId}-1", written[0], status, detail, RetrievalMode.SourcePage, candidate),
-            (person.ProfileKey, person.Name, EnumCodes.Code(person.NameStatus), person.NameDetail, person.Mode, person.Candidate));
+            (person.ProfileKey.ToString(), person.Name, EnumCodes.Code(person.NameStatus), person.NameDetail, person.Mode, person.Candidate));
     }
 
     [Fact]
@@ -67,12 +67,12 @@ public class PageCandidateTests
 
         var profile = PageCandidates.Profile(person);
         Assert.Equal(($"WEB:{PageId}-1", "王大明,王男", "Person", Findings.ModelRead),
-            (profile.ProfileKey, string.Join(",", profile.Names), profile.RecordType, string.Join(",", profile.Findings)));
+            (profile.ProfileKey.ToString(), string.Join(",", profile.Names), profile.RecordType, string.Join(",", profile.Findings)));
         Assert.True(profile.Gender is null && profile.DatesOfBirth.Count == 0 && profile.Citizenship.Count == 0 && profile.Categories.Count == 0 && profile.Sources.Count == 0);
         Assert.Empty(PageCandidates.Profile(person with { ReadBy = PersonReadBy.RuleRead }).Findings);
 
         var news = PageCandidates.News(page, person);
-        Assert.Equal(($"{PageId}-1", PageId, "詐欺案起訴", "news.example.test", (PartialDate?)new PartialDate(2026, 11, 19), (PartialDate?)null, page.Text, Url, "2026-11-20"),
+        Assert.Equal(($"{PageId}-1", PageId.ToString(), "詐欺案起訴", "news.example.test", (PartialDate?)new PartialDate(2026, 11, 19), (PartialDate?)null, page.Text, Url, "2026-11-20"),
             (news.ProfileId, news.DocumentId, news.Title, news.Publisher, news.PublishedOn, news.UpdatedOn, news.Text, news.Url, news.RetrievedOn));
         var bare = PageCandidates.News(page with { Title = null, Text = null }, person);
         Assert.Equal(("", ""), (bare.Title, bare.Text));
@@ -84,16 +84,16 @@ public class PageCandidateTests
     [Fact]
     public void A_web_key_finds_the_page_that_holds_its_person_or_firm()
     {
-        const string OtherId = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210";
+        var otherId = PageId.Parse("fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210");
         var judged = new PageJudgment(PageJudgmentStatus.Judged, PageCategory.Crime, false, PageTier.Key, [new PageParty("鼎盛資產管理公司", PagePartyKind.Firm)], "test:0123456789ab");
-        var firmPage = Page("y") with { PageId = OtherId, Persons = null, Judgment = judged };
+        var firmPage = Page("y") with { PageId = otherId, Persons = null, Judgment = judged };
         var personPage = Page("x") with { Persons = [Person("王大明", ["王大明"])] };
         var input = Input(personPage) with { Pages = [firmPage, personPage] };
 
-        Assert.Same(personPage, PageCandidates.Find(input, $"WEB:{PageId}-1"));
-        Assert.Same(firmPage, PageCandidates.Find(input, $"WEB:{OtherId}-F1"));
-        Assert.Null(PageCandidates.Find(input, $"WEB:{OtherId}-9"));
-        Assert.Null(PageCandidates.Find(input with { Pages = null }, $"WEB:{PageId}-1"));
+        Assert.Same(personPage, PageCandidates.Find(input, ProfileKey.Of($"WEB:{PageId}-1")));
+        Assert.Same(firmPage, PageCandidates.Find(input, ProfileKey.Of($"WEB:{otherId}-F1")));
+        Assert.Null(PageCandidates.Find(input, ProfileKey.Of($"WEB:{otherId}-9")));
+        Assert.Null(PageCandidates.Find(input with { Pages = null }, ProfileKey.Of($"WEB:{PageId}-1")));
         // A page without persons screens none.
         Assert.Empty(PageCandidates.Screen(Subject(), firmPage).Persons);
     }
@@ -150,7 +150,7 @@ public class PageCandidateTests
         var a = CaseAnalyzer.Analyze(Input(page), asOf: new DateOnly(2026, 11, 27));
 
         var hit = Assert.Single(a.Hits);
-        Assert.Equal(($"WEB:{PageId}-1", 0, decision, row, reason), (hit.Profile.ProfileKey, hit.CandidateRows, EnumCodes.Code(hit.Identity.Decision), hit.Identity.Stage3Row, hit.Identity.ReasonCodes[0]));
+        Assert.Equal(($"WEB:{PageId}-1", 0, decision, row, reason), (hit.Profile.ProfileKey.ToString(), hit.CandidateRows, EnumCodes.Code(hit.Identity.Decision), hit.Identity.Stage3Row, hit.Identity.ReasonCodes[0]));
         Assert.Equal(("EXACT", "PROFILE_MISSING", "PROFILE_MISSING"), (EnumCodes.Code(hit.Identity.Evidence[EvidenceGroup.Name].Status),
             EnumCodes.Code(hit.Identity.Evidence[EvidenceGroup.Gender].Status), EnumCodes.Code(hit.Identity.Evidence[EvidenceGroup.Nationality].Status)));
         Assert.Equal(statedCode, hit.Identity.Evidence.Values.FirstOrDefault(e => e.Group is EvidenceGroup.StatedBirthDate or EvidenceGroup.StatedGender)?.Detail);
@@ -224,10 +224,10 @@ public class PageCandidateTests
         // evidence rests on the page, named by its id, the item's on the item (<key>#news).
         var attached = new NewsItem("1", null, "詐欺案起訴", "news.example.test", on, text);
         Assert.Equal(StatedAgeCheck.Check(Subject(), hit.Profile, attached)! with { Sources = null }, evidence with { Sources = null });
-        Assert.Equal(PageId, Assert.Single(evidence.Sources!));
+        Assert.Equal(PageId.ToString(), Assert.Single(evidence.Sources!));
         Assert.Equal(decision, hit.Identity.Decision);
         Assert.Equal(decision == IdentityDecision.NoMatch ? ReasonCodes.StatedDobConflict : null, hit.Identity.HardConflict);
-        var asNews = IdentityDecisionPolicy.Decide(Subject(), hit.Profile with { ProfileKey = "DJ:1" }, attached);
+        var asNews = IdentityDecisionPolicy.Decide(Subject(), hit.Profile with { ProfileKey = ProfileKey.Of("DJ:1") }, attached);
         Assert.Equal((decision, hit.Identity.HardConflict), (asNews.Decision, asNews.HardConflict));
     }
 
@@ -292,8 +292,8 @@ public class PageCandidateTests
         var e = Assert.Single(ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 11, 27))).Hits);
 
         var source = Assert.Single(e.Sources);
-        Assert.Equal(("S1", PageId, "news.example.test：詐欺案起訴", Url, "2026-11-20", SourceUse.LegalStage), (source.Ref, source.Id, source.Name, source.Url, source.RetrievedOn, source.UsedFor));
-        Assert.Equal(($"{PageId}-1", $"WEB:{PageId}-1", true), (e.ProfileId, e.ProfileKey, e.AttachedNews));
+        Assert.Equal(("S1", PageId.ToString(), "news.example.test：詐欺案起訴", Url, "2026-11-20", SourceUse.LegalStage), (source.Ref, source.Id, source.Name, source.Url, source.RetrievedOn, source.UsedFor));
+        Assert.Equal(($"{PageId}-1", $"WEB:{PageId}-1", true), (e.ProfileId, e.ProfileKey.ToString(), e.AttachedNews));
         Assert.StartsWith($"收到網頁的人物 WEB:{PageId}-1[S1]判定為 ", e.Summary.ExternalData, StringComparison.Ordinal);
         Assert.Equal("王大明", Assert.Single(e.NewsDigest!.People).Name);
     }

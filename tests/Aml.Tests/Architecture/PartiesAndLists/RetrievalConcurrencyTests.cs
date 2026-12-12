@@ -10,7 +10,7 @@ public class RetrievalConcurrencyTests
 {
     private static SourceProfile Profile(string key, string[] names, IReadOnlyList<Document>? docs = null,
         IReadOnlyList<ProfileRelationship>? links = null, string recordType = "Person") =>
-        new("DJ:" + key, Gender.Male, names, [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")],
+        new(ProfileKey.Of("DJ:" + key), Gender.Male, names, [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")],
             [], [], links ?? [], null, [], [], docs, RecordType: recordType);
 
     [Fact]
@@ -21,7 +21,7 @@ public class RetrievalConcurrencyTests
             .Select(i => Profile($"{i}", [$"陳{(char)('一' + i % 50)}{(char)('一' + i / 50 % 50)}"])).ToList());
         var first = index.Search("陳一明", 25);
         Assert.Equal(25, first.Count);
-        Assert.Equal(first.OrderByDescending(c => c.Score).ThenBy(c => c.MatchedName, StringComparer.Ordinal).ThenBy(c => c.ProfileKey, StringComparer.Ordinal), first);
+        Assert.Equal(first.OrderByDescending(c => c.Score).ThenBy(c => c.MatchedName, StringComparer.Ordinal).ThenBy(c => c.ProfileKey.ToString(), StringComparer.Ordinal), first);
         for (var run = 0; run < 5; run++) Assert.Equal(first, index.Search("陳一明", 25));
     }
 }

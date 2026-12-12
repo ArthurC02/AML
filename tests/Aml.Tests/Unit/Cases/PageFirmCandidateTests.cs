@@ -18,7 +18,7 @@ namespace Aml.Tests.Unit.Cases;
 [Unit(typeof(PageCandidates))]
 public class PageFirmCandidateTests
 {
-    private const string PageId = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    private static readonly PageId PageId = PageId.Parse("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
     private const string Url = "https://news.example.test/a/1";
     private const string Text = "〔本報記者／臺北報導〕鼎盛資產管理公司涉嫌違法吸金，負責人王大明遭臺北地檢署提起公訴。宏遠投資股份有限公司亦遭搜索，鼎盛保本基金停售。";
     private static readonly DateOnly AsOf = new(2026, 11, 27);
@@ -48,7 +48,7 @@ public class PageFirmCandidateTests
     private static CaseInput Input(PageRecord page, ScreenedSubject subject) =>
         new(subject, [], new Dictionary<string, SourceProfile>(), new Dictionary<string, IReadOnlyList<NewsItem>>(), [], Pages: [page]);
 
-    private static string Key(int n) => $"WEB:{PageId}-F{n}";
+    private static ProfileKey Key(int n) => ProfileKey.Of($"WEB:{PageId}-F{n}");
 
     [Fact]
     public void A_legal_person_s_page_lists_every_firm_party_and_the_ones_whose_name_agrees_are_hits_reviewed_by_their_own_reason()
@@ -58,7 +58,7 @@ public class PageFirmCandidateTests
         var firms = Assert.Single(analysis.Pages!).Firms!;
         // Two parties agree by a stem of the same length: the earlier is the candidate, the later the same as it.
         Assert.Equal(
-            [(Key(1), "鼎盛資產管理公司", OrganisationNameLevel.Stem, (int?)6, true, (string?)null),
+            [(Key(1), "鼎盛資產管理公司", OrganisationNameLevel.Stem, (int?)6, true, (ProfileKey?)null),
              (Key(2), "宏遠投資股份有限公司", OrganisationNameLevel.Different, null, false, null),
              (Key(3), "鼎盛資產管理股份有限公司高雄分公司", OrganisationNameLevel.Stem, 6, false, Key(1))],
             firms.Select(f => (f.ProfileKey, f.Name, f.NameStatus, f.StemLength, f.Candidate, f.SameAs)));
@@ -156,7 +156,7 @@ public class PageFirmCandidateTests
         var analysis = CaseAnalyzer.Analyze(Input(Page(judgment), subject), AsOf);
 
         Assert.Equal(
-            [(Key(1), OrganisationNameLevel.Stem, (int?)6, false, (string?)Key(2)),
+            [(Key(1), OrganisationNameLevel.Stem, (int?)6, false, (ProfileKey?)Key(2)),
              (Key(2), OrganisationNameLevel.Full, null, true, null),
              (Key(3), OrganisationNameLevel.Stem, 24, false, Key(2))],
             Assert.Single(analysis.Pages!).Firms!.Select(f => (f.ProfileKey, f.NameStatus, f.StemLength, f.Candidate, f.SameAs)));
@@ -167,7 +167,7 @@ public class PageFirmCandidateTests
         // Without the full name: of two stems the longer is the candidate, though listed later.
         var stems = Judged(PageTier.Key, new PageParty("鼎盛資產管理公司", PagePartyKind.Firm), new PageParty("Dingsheng Asset Management Ltd", PagePartyKind.Firm));
         Assert.Equal(
-            [(Key(1), OrganisationNameLevel.Stem, (int?)6, false, (string?)Key(2)),
+            [(Key(1), OrganisationNameLevel.Stem, (int?)6, false, (ProfileKey?)Key(2)),
              (Key(2), OrganisationNameLevel.Stem, 24, true, null)],
             Assert.Single(CaseAnalyzer.Analyze(Input(Page(stems), subject), AsOf).Pages!).Firms!.Select(f => (f.ProfileKey, f.NameStatus, f.StemLength, f.Candidate, f.SameAs)));
     }
@@ -178,7 +178,7 @@ public class PageFirmCandidateTests
         var judgment = Judged(PageTier.Key, new PageParty("宏遠投資股份有限公司", PagePartyKind.Firm), new PageParty("鼎盛資產管理公司", PagePartyKind.Firm));
         var analysis = CaseAnalyzer.Analyze(Input(Page(judgment), Company()), AsOf);
 
-        Assert.Equal([(Key(1), false, (string?)null), (Key(2), true, null)], Assert.Single(analysis.Pages!).Firms!.Select(f => (f.ProfileKey, f.Candidate, f.SameAs)));
+        Assert.Equal([(Key(1), false, (ProfileKey?)null), (Key(2), true, null)], Assert.Single(analysis.Pages!).Firms!.Select(f => (f.ProfileKey, f.Candidate, f.SameAs)));
         Assert.Equal([Key(2)], analysis.Hits.Select(h => h.Profile.ProfileKey));
     }
 
@@ -275,7 +275,7 @@ public class PageFirmCandidateTests
         var (a, b) = (CaseAnalyzer.Analyze(withFirms, AsOf), CaseAnalyzer.Analyze(withoutFirms, AsOf));
 
         Assert.Null(Assert.Single(a.Pages!).Firms);
-        Assert.Equal([$"WEB:{PageId}-1"], a.Hits.Select(h => h.Profile.ProfileKey));
+        Assert.Equal([$"WEB:{PageId}-1"], a.Hits.Select(h => h.Profile.ProfileKey.ToString()));
         static string Json(object o) => System.Text.Json.JsonSerializer.Serialize(o, AmlJson.Options);
         Assert.Equal(Json(b), Json(a with { Pages = b.Pages }));
         Assert.Equal(Json(ExplanationBuilder.Build(withoutFirms, b)), Json(ExplanationBuilder.Build(withFirms, a)));

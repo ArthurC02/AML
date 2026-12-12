@@ -20,13 +20,13 @@ public class PageReceiverDayBoundTests
     {
         public List<PageReceipt> Queued { get; } = [];
 
-        public Task<PageUnderJob?> GetAsync(string pageId, CancellationToken ct) => throw new NotSupportedException();
+        public Task<PageUnderJob?> GetAsync(PageId pageId, CancellationToken ct) => throw new NotSupportedException();
 
-        public Task<IReadOnlyList<PageUnderJob>> GetAllAsync(IReadOnlyList<string> pageIds, CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyList<PageUnderJob>> GetAllAsync(IReadOnlyList<PageId> pageIds, CancellationToken ct) => throw new NotSupportedException();
 
-        public Task<IReadOnlyList<PageReceipt>> GetReceiptsAsync(IReadOnlyList<string> pageIds, CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyList<PageReceipt>> GetReceiptsAsync(IReadOnlyList<PageId> pageIds, CancellationToken ct) => throw new NotSupportedException();
 
-        public Task<IReadOnlyList<StoredPage>> SubmittedAsync(IReadOnlyList<string> pageIds, bool transient, DateTimeOffset before, CancellationToken ct) =>
+        public Task<IReadOnlyList<StoredPage>> SubmittedAsync(IReadOnlyList<PageId> pageIds, bool transient, DateTimeOffset before, CancellationToken ct) =>
             Task.FromResult<IReadOnlyList<StoredPage>>(stored is null ? [] : [stored]);
 
         public Task<IReadOnlyList<PageReceipt>> QueueAsync(IReadOnlyList<(PageReceipt Page, NewJob Job)> pages, bool transient, CancellationToken ct)
@@ -39,7 +39,7 @@ public class PageReceiverDayBoundTests
 
         public Task<int> QueueStrandedAsync(DateTimeOffset before, Func<PageReceipt, NewJob> job, CancellationToken ct) => throw new NotSupportedException();
 
-        public Task ReleaseAsync(IReadOnlyList<string> pageIds, DateTimeOffset before, CancellationToken ct) => throw new NotSupportedException();
+        public Task ReleaseAsync(IReadOnlyList<PageId> pageIds, DateTimeOffset before, CancellationToken ct) => throw new NotSupportedException();
     }
 
     // A kept page READ is answered as stored whatever its age (decisions.md, sources and list types: the platform keeps what it
@@ -65,7 +65,7 @@ public class PageReceiverDayBoundTests
     public async Task A_kept_page_read_is_reused_whatever_its_age_any_other_within_a_day(bool kept, bool transient, PageStatus status, int secondsOld, bool queued)
     {
         var now = T0.AddSeconds(Math.Max(secondsOld, 0));
-        var page = new PageReceipt(PageUrl.PageId(Url), Url, status, T0, FetchedAt: secondsOld < 0 ? null : T0);
+        var page = new PageReceipt(PageId.Of(Url), Url, status, T0, FetchedAt: secondsOld < 0 ? null : T0);
         var store = new Store(new StoredPage(page, kept));
         var pages = new PageReceiver(store, new ManualTimeProvider(now));
 

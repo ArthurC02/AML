@@ -57,22 +57,24 @@ public static partial class ProblemResponses
         {
             var problem = ctx.ProblemDetails;
             var writtenByFramework = problem.Type is null || problem.Type.StartsWith("https://", StringComparison.Ordinal);
-            if (!writtenByFramework)
-            {
-                if (problem.Type!.StartsWith(TypePrefix, StringComparison.Ordinal)) problem.Title = Title(texts, problem.Type[TypePrefix.Length..], ctx.HttpContext);
-                return;
-            }
-            var status = problem.Status ?? ctx.HttpContext.Response.StatusCode;
-            var code = CodeOf(status);
-            (problem.Type, problem.Title) = (Type(code), Title(texts, code, ctx.HttpContext));
-            problem.Detail ??= texts(code)?.Description;
-            var method = ctx.HttpContext.Request.Method;
-            problem.Extensions.TryAdd("errors", echoPath
-                ? new object[] { new { method, path = ctx.HttpContext.Request.Path.Value } }
-                : [new { method, route = (ctx.HttpContext.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText }]);
-            problem.Extensions.TryAdd("fix", Fix(status));
-            if (!echoPath) problem.Instance = null;
+            if (writtenByFramework) CompleteFrameworkProblem(ctx, texts, echoPath);
+            else if (problem.Type!.StartsWith(TypePrefix, StringComparison.Ordinal)) problem.Title = Title(texts, problem.Type[TypePrefix.Length..], ctx.HttpContext);
         });
+
+    private static void CompleteFrameworkProblem(ProblemDetailsContext ctx, ProblemCodeTexts texts, bool echoPath)
+    {
+        var problem = ctx.ProblemDetails;
+        var status = problem.Status ?? ctx.HttpContext.Response.StatusCode;
+        var code = CodeOf(status);
+        (problem.Type, problem.Title) = (Type(code), Title(texts, code, ctx.HttpContext));
+        problem.Detail ??= texts(code)?.Description;
+        var method = ctx.HttpContext.Request.Method;
+        problem.Extensions.TryAdd("errors", echoPath
+            ? new object[] { new { method, path = ctx.HttpContext.Request.Path.Value } }
+            : [new { method, route = (ctx.HttpContext.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText }]);
+        problem.Extensions.TryAdd("fix", Fix(status));
+        if (!echoPath) problem.Instance = null;
+    }
 
     // A code without a text is a defect each host's text test finds; the response is still written, titled by the code.
     private static string Title(ProblemCodeTexts texts, string code, HttpContext http)

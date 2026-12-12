@@ -22,7 +22,7 @@ public sealed record CaseInput(
     IReadOnlyDictionary<string, string>? SourceHashes = null,
     IReadOnlyList<PageRecord>? Pages = null,
     ListSearchSnapshot? Retrieved = null,
-    IReadOnlyList<string>? FoundPageIds = null,
+    IReadOnlyList<PageId>? FoundPageIds = null,
     IReadOnlyList<RequestedPage>? RequestedPages = null);
 
 public sealed record HitResult(
@@ -37,7 +37,7 @@ public sealed record HitResult(
 
 public sealed record CaseAnalysis(
     [property: Description("每筆名單一個 hit")] IReadOnlyList<HitResult> Hits,
-    [property: Description("缺名單資料，或名單搜尋超過 100 筆上限，而無法評估的名單鍵；有任何一筆時 revision 不完整")] IReadOnlyList<string> NotEvaluatedProfiles,
+    [property: Description("缺名單資料，或名單搜尋超過 100 筆上限，而無法評估的名單鍵；有任何一筆時 revision 不完整")] IReadOnlyList<ProfileKey> NotEvaluatedProfiles,
     [property: Description("自輸入檔讀入的舊決定")] IReadOnlyList<ImportedDecision> ImportedDecisions,
     [property: Description("分析所用的收到網頁：每頁每個人與受檢對象姓名的比對，候選人與非候選人都列出；沒有網頁時省略")] IReadOnlyList<PageScreening>? Pages = null,
     [property: Description("名單搜尋（searchList）找到的候選名單與途徑；案件未要求搜尋時省略")] IReadOnlyList<RetrievedProfile>? Retrieved = null,
@@ -102,19 +102,18 @@ public static class CaseAnalyzer
         return new CaseAnalysis(hits, notEvaluated, input.ImportedDecisions, pages, input.Retrieved?.Candidates, input.RequestedPages);
     }
 
-    private static (List<(string ProfileId, IReadOnlyList<CandidateRow> Rows)> Hits, List<string> NotEvaluated) ListHits(CaseInput input)
+    private static (List<(string ProfileId, IReadOnlyList<CandidateRow> Rows)> Hits, List<ProfileKey> NotEvaluated) ListHits(CaseInput input)
     {
         var rowsByProfile = input.Rows.GroupBy(r => r.ProfileId).ToList();
         var hits = rowsByProfile.Where(g => input.Profiles.ContainsKey(g.Key)).Select(g => (g.Key, (IReadOnlyList<CandidateRow>)[.. g])).ToList();
-        var notEvaluated = rowsByProfile.Where(g => !input.Profiles.ContainsKey(g.Key)).Select(g => ProfileKeys.KeyOf(g.Key)).ToList();
+        var notEvaluated = rowsByProfile.Where(g => !input.Profiles.ContainsKey(g.Key)).Select(g => ProfileKey.Of(g.Key)).ToList();
         // A list search candidate without its Profile file, or past the limit, is not evaluated, never dropped.
         var inTable = rowsByProfile.Select(g => g.Key).ToHashSet(StringComparer.Ordinal);
-        foreach (var (candidate, at) in (input.Retrieved?.Candidates ?? []).Select((c, i) => (c, i)).Where(x => !inTable.Contains(x.c.ProfileId)))
-        {
-            if (at < ProfileIndex.MaxCandidates && input.Profiles.ContainsKey(candidate.ProfileId))
-                hits.Add((candidate.ProfileId, []));
-            else notEvaluated.Add(candidate.ProfileKey);
-        }
+        var searched = (input.Retrieved?.Candidates ?? []).Select((c, i) => (Candidate: c, At: i))
+            .Where(x => !inTable.Contains(x.Candidate.ProfileId))
+            .Select(x => (x.Candidate, Evaluated: x.At < ProfileIndex.MaxCandidates && input.Profiles.ContainsKey(x.Candidate.ProfileId))).ToList();
+        hits.AddRange(searched.Where(x => x.Evaluated).Select(x => (x.Candidate.ProfileId, (IReadOnlyList<CandidateRow>)[])));
+        notEvaluated.AddRange(searched.Where(x => !x.Evaluated).Select(x => x.Candidate.ProfileKey));
         return (hits, notEvaluated);
     }
 

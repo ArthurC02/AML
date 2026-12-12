@@ -43,7 +43,7 @@ public class PlatformNewsStageReadingsWireTests
             activity.TraceStateString = "aml=c-1";
             using var http = new HttpClient(PlatformNewsStageReadings.Handler()) { BaseAddress = new Uri($"http://127.0.0.1:{port}/") };
 
-            Assert.Null(await new PlatformDocuments(http, Timeout, TimeProvider.System, PlatformStub.KnownCode).GetAsync(new string('a', 64), ct));
+            Assert.Null(await new PlatformDocuments(http, Timeout, TimeProvider.System, PlatformStub.KnownCode).GetAsync(Aml.Core.PublicTextReading.Pages.PageId.Parse(new string('a', 64)), ct));
 
             var sent = (await head).ToLowerInvariant();
             Assert.StartsWith($"get /v1/documents/{new string('a', 64)} http/1.1", sent, StringComparison.Ordinal);

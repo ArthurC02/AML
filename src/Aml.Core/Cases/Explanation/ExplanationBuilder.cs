@@ -3,7 +3,6 @@ using Aml.Core.Cases.Conditions;
 using Aml.Core.Cases.Scoring;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.PartiesAndLists;
-using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.PublicTextReading;
 using Aml.Core.SharedKernel;
 
@@ -22,7 +21,7 @@ public static partial class ExplanationBuilder
         if (digests.Count != analysis.Hits.Count)
             throw new ArgumentException("Expected one digest list per hit.", nameof(digests));
 
-        var rowsByProfile = input.Rows.ToLookup(r => ProfileKeys.KeyOf(r.ProfileId));
+        var rowsByProfile = input.Rows.ToLookup(r => ProfileKey.Of(r.ProfileId));
         return new(CaseLifecycle.Aggregate(analysis),
             analysis.Hits.Select((h, i) => Hit(i + 1, input, h, rowsByProfile[h.Profile.ProfileKey].ToList(), digests[i], asOf, nameFrequency, weights)).ToList(),
             analysis.NotEvaluatedProfiles,
@@ -51,7 +50,7 @@ public static partial class ExplanationBuilder
         return new HitExplanation(
             HitNumber: number,
             ScreenedSubject: subject,
-            ProfileId: ProfileKeys.IdOf(p.ProfileKey),
+            ProfileId: p.ProfileKey.Id,
             ProfileKey: p.ProfileKey,
             ProfileName: p.Names.Count > 0 ? p.Names[0] : null,
             MatchedNames: candidateRows.Select(r => r.MatchedName).Distinct().ToList(),
@@ -86,7 +85,7 @@ public static partial class ExplanationBuilder
         {
             MoreNewsDigests = digests.Count > 1 ? digests.Skip(1).ToList() : null,
             // From the same identity result and conditions the decision used; it decides nothing.
-            EvidenceScore = ScoringRule.Account(h.Identity, h.Conditions, entityRecord: !p.IsPersonRecord, fromPage: ProfileKeys.IsWeb(p.ProfileKey)),
+            EvidenceScore = ScoringRule.Account(h.Identity, h.Conditions, entityRecord: !p.IsPersonRecord, fromPage: p.ProfileKey.IsWeb),
         };
     }
 

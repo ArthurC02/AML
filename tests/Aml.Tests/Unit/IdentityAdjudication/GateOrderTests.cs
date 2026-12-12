@@ -81,7 +81,7 @@ public class GateOrderTests
         // The national ID three positions from the customer's, valid, its gender digit the Profile's own; the death more than
         // two years before the customer's birth.
         IReadOnlyList<Document>? documents = On(Id) ? [new Document("TW_NATIONAL_ID", female ? "A223456772" : "A124556788")] : null;
-        var p = new SourceProfile("DJ:1", female ? Core.SharedKernel.Gender.Female : Core.SharedKernel.Gender.Male, ["張文華"],
+        var p = new SourceProfile(ProfileKey.Of("DJ:1"), female ? Core.SharedKernel.Gender.Female : Core.SharedKernel.Gender.Male, ["張文華"],
             On(Dob) ? [new PartialDate(1950, 1, 1)] : [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], roles, [], null, [], [],
             Documents: documents, DateOfDeath: On(Death) ? new PartialDate(2001, 1, 1) : null);
         // 60 at the report date 2020-01-01, where the customer was 15.

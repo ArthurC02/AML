@@ -21,7 +21,7 @@ internal static partial class SearchMeasure
             ? new ProbeName(surname, [.. name.Skip(1).Select(c => Given[c])]) : null;
 
     private static SourceProfile Profile(string key, IReadOnlyList<string> names) =>
-        new(key, null, names, [], [], [], [], [], [], [], null, [], []);
+        new(ProfileKey.Of(key), null, names, [], [], [], [], [], [], [], null, [], []);
 
     public static object Run(IReadOnlyDictionary<string, string> options)
     {
@@ -40,7 +40,7 @@ internal static partial class SearchMeasure
                 foreach (var truth in item.Candidates)
                 {
                     if (!input.Profiles.TryGetValue(truth.ProfileKey, out var p) && !input.Profiles.TryGetValue(truth.ProfileId, out p)) continue;
-                    var key = "DJ:" + prefix + p.ProfileKey[3..];
+                    var key = "DJ:" + prefix + p.ProfileKey.Id;
                     fixtures[key] = Profile(key, p.Names);
                     if (truth.SamePerson) pairs.TryAdd(key, [.. input.Subject.Names]);
                 }
@@ -62,7 +62,7 @@ internal static partial class SearchMeasure
             targets.Add(new($"DJ:P{i:0000}", new(SearchNameTables.SurnamesA[random.Next(SearchNameTables.SurnamesA.Length)], given)));
         }
         var keys = targets.Select(t => t.Key).ToHashSet(StringComparer.Ordinal);
-        var other = fixtures.Values.Where(p => !keys.Contains(p.ProfileKey)).Take(size - syntheticTargets).ToArray();
+        var other = fixtures.Values.Where(p => !keys.Contains(p.ProfileKey.ToString())).Take(size - syntheticTargets).ToArray();
         var rows = new List<Row>();
         foreach (var heavy in new[] { true, false })
         {
@@ -72,8 +72,8 @@ internal static partial class SearchMeasure
             var naturalIndex = new ProfileIndex(background.Concat(natural));
             var naturalProbes = targets.Take(syntheticTargets).Select(target => pairs[target.Key].Select(name =>
                 (Han: name.Any(c => c is >= '㐀' and <= '鿿'),
-                 Search: naturalIndex.Search(name, top).Any(c => c.ProfileKey == target.Key),
-                 Candidates: ListSearch.Candidates(naturalIndex, NameOnly(name), Aml.Core.IdentityAdjudication.IdentityDecisionPolicy.SearchDocuments(NameOnly(name))).Any(c => c.ProfileKey == target.Key))).ToArray()).ToArray();
+                 Search: naturalIndex.Search(name, top).Any(c => c.ProfileKey.ToString() == target.Key),
+                 Candidates: ListSearch.Candidates(naturalIndex, NameOnly(name), Aml.Core.IdentityAdjudication.IdentityDecisionPolicy.SearchDocuments(NameOnly(name))).Any(c => c.ProfileKey.ToString() == target.Key))).ToArray()).ToArray();
             var forms = naturalProbes.SelectMany(q => q).ToArray();
             void AddNatural(string label, IEnumerable<(bool Search, bool Candidates)> readings)
             {
@@ -103,8 +103,8 @@ internal static partial class SearchMeasure
                 }
                 var answers = queries.Select(q => q.Name).Distinct(StringComparer.Ordinal).AsParallel()
                     .WithDegreeOfParallelism(Math.Min(8, Environment.ProcessorCount))
-                    .ToDictionary(q => q, q => (Search: index.Search(q, top).Select(c => c.ProfileKey).ToHashSet(StringComparer.Ordinal),
-                        Candidates: ListSearch.Candidates(index, NameOnly(q), Aml.Core.IdentityAdjudication.IdentityDecisionPolicy.SearchDocuments(NameOnly(q))).Select(c => c.ProfileKey).ToHashSet(StringComparer.Ordinal)), StringComparer.Ordinal);
+                    .ToDictionary(q => q, q => (Search: index.Search(q, top).Select(c => c.ProfileKey.ToString()).ToHashSet(StringComparer.Ordinal),
+                        Candidates: ListSearch.Candidates(index, NameOnly(q), Aml.Core.IdentityAdjudication.IdentityDecisionPolicy.SearchDocuments(NameOnly(q))).Select(c => c.ProfileKey.ToString()).ToHashSet(StringComparer.Ordinal)), StringComparer.Ordinal);
                 foreach (var kind in group)
                 {
                     var tested = queries.Where(q => q.Kind == kind.Kind).ToArray();

@@ -23,55 +23,43 @@ internal static class ReadingFaithfulness
         string basisPath, string codesPath, string readersPath, Func<string, string, bool> knownCode)
     {
         if (!Known(basis, "LEGAL_STAGE_BASIS", knownCode)) return basisPath;
-        for (var k = 0; k < codes.Count; k++)
-            if (!NewsStages.ReasonCodes.Contains(codes[k])) return $"{codesPath}[{N(k)}]";
-        for (var k = 0; k < (readers?.Count ?? 0); k++)
-        {
-            var r = readers![k];
-            var at = $"{readersPath}[{N(k)}]";
-            if (!ReaderNames.Contains(r.Reader)) return $"{at}.reader";
-            if (r.Item is < 1 || r.Item > texts.Count) return $"{at}.item";
-            if (!Known(r.Basis, "LEGAL_STAGE_BASIS", knownCode)) return $"{at}.basis";
-            if (!Known(r.Pattern, "STAGE_SECOND_LOOK_PATTERN", knownCode)) return $"{at}.pattern";
-            if (!Known(r.Outcome, "STAGE_SECOND_LOOK_OUTCOME", knownCode)) return $"{at}.outcome";
-            // The item's text; without an item number (one text, as the reading gives it), any of the texts.
-            if (r.QuoteInText == true && (r.Quote is not { } quote || !(r.Item is { } item ? [texts[item - 1]] : texts).Any(t => NewsStages.QuoteFound(quote, t))))
-                return $"{at}.quote";
-        }
-        return null;
+        return Enumerable.Range(0, codes.Count).Where(k => !NewsStages.ReasonCodes.Contains(codes[k])).Select(k => $"{codesPath}[{N(k)}]").FirstOrDefault()
+            ?? Enumerable.Range(0, readers?.Count ?? 0).Select(k => ReaderUnfaithful(readers![k], texts, $"{readersPath}[{N(k)}]", knownCode)).FirstOrDefault(at => at is not null);
+    }
+
+    private static string? ReaderUnfaithful(StageReaderResult r, IReadOnlyList<string> texts, string at, Func<string, string, bool> knownCode)
+    {
+        if (!ReaderNames.Contains(r.Reader)) return $"{at}.reader";
+        if (r.Item is < 1 || r.Item > texts.Count) return $"{at}.item";
+        if (!Known(r.Basis, "LEGAL_STAGE_BASIS", knownCode)) return $"{at}.basis";
+        if (!Known(r.Pattern, "STAGE_SECOND_LOOK_PATTERN", knownCode)) return $"{at}.pattern";
+        if (!Known(r.Outcome, "STAGE_SECOND_LOOK_OUTCOME", knownCode)) return $"{at}.outcome";
+        // The item's text; without an item number (one text, as the reading gives it), any of the texts.
+        return r.QuoteInText == true && (r.Quote is not { } quote || !(r.Item is { } item ? [texts[item - 1]] : texts).Any(t => NewsStages.QuoteFound(quote, t)))
+            ? $"{at}.quote" : null;
     }
 
     /// <summary><paramref name="text"/> already in its reading fold; a rule's quote cut at its limit ends with an ellipsis.</summary>
-    public static string? EventsUnfaithful(IEnumerable<NewsEvent> events, string text, string path)
-    {
-        foreach (var (e, i) in events.Select((x, i) => (x, i)))
-        {
-            if (!InText(e.Quote, text)) return $"{path}[{N(i)}].quote";
-            if (e.Actor is { } actor && !Written(actor, text)) return $"{path}[{N(i)}].actor";
-        }
-        return null;
-    }
+    public static string? EventsUnfaithful(IEnumerable<NewsEvent> events, string text, string path) =>
+        events.Select((e, i) => EventUnfaithful(e, text, $"{path}[{N(i)}]")).FirstOrDefault(at => at is not null);
+
+    private static string? EventUnfaithful(NewsEvent e, string text, string at) =>
+        !InText(e.Quote, text) ? $"{at}.quote" : e.Actor is { } actor && !Written(actor, text) ? $"{at}.actor" : null;
 
     /// <summary>An entity named by the merged masked form of its forms stands for one of them.</summary>
-    public static string? ModelUnfaithful(NewsModelReadout? model, string text, string path)
-    {
-        foreach (var (entity, e) in (model?.Entities ?? []).Select((x, i) => (x, i)))
-            if (EntityUnfaithful(entity, text, $"{path}.entities[{N(e)}]") is { } wrong) return wrong;
-        return null;
-    }
+    public static string? ModelUnfaithful(NewsModelReadout? model, string text, string path) =>
+        (model?.Entities ?? []).Select((entity, e) => EntityUnfaithful(entity, text, $"{path}.entities[{N(e)}]")).FirstOrDefault(at => at is not null);
 
     private static string? EntityUnfaithful(NewsModelEntity entity, string text, string at)
     {
         if (!Written(entity.Name, text) && !entity.OtherForms.Any(f => Written(f, text) && CjkText.MaskedForm(f) == entity.Name)) return $"{at}.name";
         if (entity.OtherForms.Select((f, k) => (f, k)).FirstOrDefault(x => !Written(x.f, text)) is { f: not null } form) return $"{at}.otherForms[{N(form.k)}]";
         if (entity.Mentions < 1) return $"{at}.mentions";
-        foreach (var (v, k) in entity.Events.Select((x, k) => (x, k)))
-        {
-            if (!InText(v.Quote, text)) return $"{at}.events[{N(k)}].quote";
-            if (v.Probability is < 0 or > 1 || double.IsNaN(v.Probability)) return $"{at}.events[{N(k)}].probability";
-        }
-        return null;
+        return entity.Events.Select((v, k) => EntityEventUnfaithful(v, text, $"{at}.events[{N(k)}]")).FirstOrDefault(path => path is not null);
     }
+
+    private static string? EntityEventUnfaithful(NewsModelEvent v, string text, string at) =>
+        !InText(v.Quote, text) ? $"{at}.quote" : v.Probability is < 0 or > 1 || double.IsNaN(v.Probability) ? $"{at}.probability" : null;
 
     public static bool InText(string quote, string text) =>
         quote.Length > 0 && (text.Contains(quote, StringComparison.Ordinal) || (quote.Length > 1 && quote[^1] == '…' && text.Contains(quote[..^1], StringComparison.Ordinal)));

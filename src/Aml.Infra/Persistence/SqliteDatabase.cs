@@ -58,7 +58,8 @@ public sealed class SqliteDatabase
         await _writer.WaitAsync(CancellationToken.None).ConfigureAwait(false);
         try
         {
-            if (!pending.Done.Task.IsCompleted) await CommitPendingAsync().ConfigureAwait(false);
+            // Another holder of the slot may already have committed this write in its batch.
+            await (pending.Done.Task.IsCompleted ? Task.CompletedTask : CommitPendingAsync()).ConfigureAwait(false);
         }
         finally
         {
@@ -92,18 +93,29 @@ public sealed class SqliteDatabase
 #pragma warning restore CA1031
             {
                 failure = e;
-                try
-                {
-                    tx.Rollback(WriteSavepoint);
-                }
-                catch (SqliteException)
-                {
-                    // SQLite already rolled the whole transaction back (a full disk, an I/O error): the batch fails with the cause.
-                    System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(e);
-                }
+                Undo(tx, e);
             }
             tx.Release(WriteSavepoint);
             return failure;
+        }
+
+        public void Settle(Exception? failure)
+        {
+            if (failure is null) Done.TrySetResult();
+            else Done.TrySetException(failure);
+        }
+
+        private static void Undo(SqliteTransaction tx, Exception cause)
+        {
+            try
+            {
+                tx.Rollback(WriteSavepoint);
+            }
+            catch (SqliteException)
+            {
+                // SQLite already rolled the whole transaction back (a full disk, an I/O error): the batch fails with the cause.
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(cause);
+            }
         }
     }
 
@@ -111,26 +123,36 @@ public sealed class SqliteDatabase
     {
         var batch = new List<PendingWrite>();
         while (_pending.TryDequeue(out var next)) batch.Add(next);
+        var failures = await CommitBatchAsync(batch).ConfigureAwait(false);
+        for (var i = 0; i < batch.Count; i++) batch[i].Settle(failures[i]);
+    }
+
+    // Each write's own failure; where nothing of the batch was stored, every write's is the batch's cause.
+    private async Task<Exception?[]> CommitBatchAsync(List<PendingWrite> batch)
+    {
         var failures = new Exception?[batch.Count];
         try
         {
-            await using var c = await OpenAsync(CancellationToken.None).ConfigureAwait(false);
-            // Set on every batch: a pooled connection keeps the value of its last batch.
-            await c.ExecuteAsync(Sql[batch.Any(w => w.Durable) ? "System.SyncFull" : "System.SyncNormal"]).ConfigureAwait(false);
-            await using var tx = (SqliteTransaction)await c.BeginTransactionAsync(CancellationToken.None).ConfigureAwait(false);
-            for (var i = 0; i < batch.Count; i++) failures[i] = await batch[i].RunAsync(c, tx).ConfigureAwait(false);
-            await tx.CommitAsync(CancellationToken.None).ConfigureAwait(false);
+            await RunInOneTransactionAsync(batch, failures).ConfigureAwait(false);
         }
 #pragma warning disable CA1031 // nothing of the batch was stored: every write fails with the cause
         catch (Exception e)
 #pragma warning restore CA1031
         {
-            foreach (var w in batch) w.Done.TrySetException(e);
-            return;
+            Array.Fill(failures, e);
         }
-        for (var i = 0; i < batch.Count; i++)
-            if (failures[i] is { } e) batch[i].Done.TrySetException(e);
-            else batch[i].Done.TrySetResult();
+        return failures;
+    }
+
+    // The connection and transaction are disposed when this returns or throws, before the batch's writes are settled.
+    private async Task RunInOneTransactionAsync(List<PendingWrite> batch, Exception?[] failures)
+    {
+        await using var c = await OpenAsync(CancellationToken.None).ConfigureAwait(false);
+        // Set on every batch: a pooled connection keeps the value of its last batch.
+        await c.ExecuteAsync(Sql[batch.Any(w => w.Durable) ? "System.SyncFull" : "System.SyncNormal"]).ConfigureAwait(false);
+        await using var tx = (SqliteTransaction)await c.BeginTransactionAsync(CancellationToken.None).ConfigureAwait(false);
+        for (var i = 0; i < batch.Count; i++) failures[i] = await batch[i].RunAsync(c, tx).ConfigureAwait(false);
+        await tx.CommitAsync(CancellationToken.None).ConfigureAwait(false);
     }
 
     /// <summary>Creates or upgrades the schema in one transaction; a database of another format is refused, to be rebuilt (decisions.md#business-api-data-and-workbook).</summary>

@@ -319,7 +319,7 @@ Golden Case material records design test scenarios. It is not a legal finding an
 
 - **L1 Data Integration**: acquire source data, preserve snapshots, technical formats and indexes.
 - **L2 Business Capability**: extract business fields, adjudicate identity, evaluate source policy and manage Case decisions.
-- **L3 API**: validate request, route Manage/Analyze/Explain operations and return contracts. Authentication is not built (identity provider pending).
+- **L3 API**: validate request, route Manage/Analyze/Explain operations and return contracts. Authentication is not built (the bank's Entra ID, [decisions](../decisions.md#application-persistence-and-batch)).
 
 ## L2 modules
 

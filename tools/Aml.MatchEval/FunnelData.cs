@@ -33,15 +33,15 @@ internal static class FunnelData
         {
             var c = MatchEval.World.Generate(plan, rng, table, population);
             var input = Add(c, plan.List);
-            var own = input.Profiles.Values.OrderBy(p => p.ProfileKey, StringComparer.Ordinal)
-                .Zip(c.Truth).ToDictionary(pair => pair.First.ProfileKey, pair => pair.Second, StringComparer.Ordinal);
+            var own = input.Profiles.Values.OrderBy(p => p.ProfileKey)
+                .Zip(c.Truth).ToDictionary(pair => pair.First.ProfileKey.ToString(), pair => pair.Second, StringComparer.Ordinal);
             if (bankLists.Next(10) == 0)
             {
                 // A second supplied list record may refer to the same person. Use its own source material.
                 string secondList = plan.List == "Sanction" ? "News" : "Sanction";
                 var supplied = new WorldCase(c.Customer, [c.Profiles[0] with { Narrative = null }], [c.Truth[0]]);
                 var extra = Add(supplied, secondList);
-                own.Add(extra.Profiles.Values.Single().ProfileKey, supplied.Truth[0]);
+                own.Add(extra.Profiles.Values.Single().ProfileKey.ToString(), supplied.Truth[0]);
             }
             queries.Add(new(input.Subject, plan.Kind, plan.Edge, own));
         }
@@ -58,8 +58,8 @@ internal static class FunnelData
                     templates.Add(category, template = PopulationWorld.BackgroundTemplate.For(category));
                 var background = WorldOrdinary.PopulationBackground(category, rng, table, population);
                 list.Add(PopulationWorld.Background(background, list.Count + 1, template, news));
-                facts.Add(list[^1].ProfileKey, new(background.PersonBirth, background.HanStyle, background.PersonFemale));
-                attachments.Add(list[^1].ProfileKey, (category, null));
+                facts.Add(list[^1].ProfileKey.ToString(), new(background.PersonBirth, background.HanStyle, background.PersonFemale));
+                attachments.Add(list[^1].ProfileKey.ToString(), (category, null));
             }
         }
         return new(list, queries, News: news, Attachments: attachments, Facts: facts);
@@ -70,14 +70,14 @@ internal static class FunnelData
             if (input.Profiles.Count != c.Truth.Length) throw new InvalidDataException("Incomplete funnel Case.");
             for (int i = 0; i < c.Profiles.Length; i++)
             {
-                var key = ProfileKeys.KeyOf((list.Count + i + 1).ToString("D6", System.Globalization.CultureInfo.InvariantCulture));
+                var key = ProfileKey.Of((list.Count + i + 1).ToString("D6", System.Globalization.CultureInfo.InvariantCulture)).ToString();
                 var person = c.Truth[i] == true ? c.Customer : c.Profiles[i];
                 var profile = c.Profiles[i];
                 facts.Add(key, new(person.PersonBirth, profile.HanStyle, person.PersonFemale));
             }
             list.AddRange(input.Profiles.Values);
-            foreach (var row in input.Rows) attachments.Add(ProfileKeys.KeyOf(row.ProfileId), (category, row));
-            foreach (var (id, items) in input.NewsByProfileId) news.Add(ProfileKeys.KeyOf(id), items);
+            foreach (var row in input.Rows) attachments.Add(ProfileKey.Of(row.ProfileId).ToString(), (category, row));
+            foreach (var (id, items) in input.NewsByProfileId) news.Add(ProfileKey.Of(id).ToString(), items);
             return input;
         }
     }

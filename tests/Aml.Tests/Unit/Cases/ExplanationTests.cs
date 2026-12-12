@@ -19,7 +19,7 @@ public class ExplanationTests
     {
         // A role from age 9: the validated rule excludes the identity and the PEP pair closes (no blanket human review).
         var subject = new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], Gender.Male, new PartialDate(1980, 5, 20), ["TW"], null, null, null, null, [], []);
-        var profile = new SourceProfile("DJ:1", Gender.Male, ["張文華"], [], ["TW"], [],
+        var profile = new SourceProfile(ProfileKey.Of("DJ:1"), Gender.Male, ["張文華"], [], ["TW"], [],
             [new SourceCategory("Politically Exposed Person (PEP)", null)], [], [new ProfileRole("部長", "某部", new PartialDate(1990, 1))], [], null, [], []);
         var input = new CaseInput(subject, [new CandidateRow("張文華", "1", null, false)], new Dictionary<string, SourceProfile> { ["1"] = profile },
             new Dictionary<string, IReadOnlyList<NewsItem>>(), []);
@@ -35,7 +35,7 @@ public class ExplanationTests
     {
         // A director at 17 under the pre-2023 adult age of 20: the role rule fires, but it is not validated, so the pair stays REVIEW.
         var subject = new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], Gender.Male, new PartialDate(1980, 5, 20), ["TW"], null, null, null, null, [], []);
-        var profile = new SourceProfile("DJ:1", Gender.Male, ["張文華"], [], ["TW"], [],
+        var profile = new SourceProfile(ProfileKey.Of("DJ:1"), Gender.Male, ["張文華"], [], ["TW"], [],
             [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [new ProfileRole("董事", "某公司", new PartialDate(1998, 1))], [], null, [], []);
         var input = new CaseInput(subject, [new CandidateRow("張文華", "1", null, false)], new Dictionary<string, SourceProfile> { ["1"] = profile },
             new Dictionary<string, IReadOnlyList<NewsItem>>(), []);
@@ -49,7 +49,7 @@ public class ExplanationTests
     public void A_stated_age_keeps_codes_in_difference_and_the_reckoning_in_note()
     {
         var subject = new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], Gender.Male, new PartialDate(1980, 5, 20), ["TW"], null, null, null, null, [], []);
-        var profile = new SourceProfile("DJ:1", Gender.Male, ["張文華"], [new PartialDate(1980)], ["TW"], [],
+        var profile = new SourceProfile(ProfileKey.Of("DJ:1"), Gender.Male, ["張文華"], [new PartialDate(1980)], ["TW"], [],
             [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
         var input = new CaseInput(subject, [new CandidateRow("張文華", "1", null, false)], new Dictionary<string, SourceProfile> { ["1"] = profile },
             new Dictionary<string, IReadOnlyList<NewsItem>> { ["1"] = [new("1", "DOC1", "標題", "某報", new PartialDate(2026, 3, 1), "張文華（45歲）涉案。")] }, []);
@@ -69,7 +69,7 @@ public class ExplanationTests
     {
         var subject = new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], Gender.Male, new PartialDate(1980, 5, 20), ["TW"], null, null, null, null, [], []);
         PartialDate[] dates = [new(1980, 5, 20), new(second, 5, 20), .. third is { } t ? new[] { new PartialDate(t, 5, 20) } : []];
-        var profile = new SourceProfile("DJ:1", Gender.Male, ["張文華"], dates, ["TW"], [],
+        var profile = new SourceProfile(ProfileKey.Of("DJ:1"), Gender.Male, ["張文華"], dates, ["TW"], [],
             [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [Findings.ProfileMultipleDob], []);
         var input = new CaseInput(subject, [new CandidateRow("張文華", "1", null, false)], new Dictionary<string, SourceProfile> { ["1"] = profile },
             new Dictionary<string, IReadOnlyList<NewsItem>>(), []);
@@ -87,7 +87,7 @@ public class ExplanationTests
         var subject = new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], Gender.Male, new PartialDate(1980, 5, 20), ["TW"], null, null,
             new FieldValue("12345678", ValueState.Present), null, [new Address("戶籍", "臺北市某路1號", null, "TW")], [])
         { Relatives = [new Relative("許雅婷", "配偶")] };
-        var profile = new SourceProfile("DJ:1", Gender.Male, ["張文華"], [new PartialDate(1980)], ["TW"], ["US"],
+        var profile = new SourceProfile(ProfileKey.Of("DJ:1"), Gender.Male, ["張文華"], [new PartialDate(1980)], ["TW"], ["US"],
             [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [new ProfileRelationship("2", "許雅婷", "Wife")], null, [], []);
         var input = new CaseInput(subject, [new CandidateRow("張文華", "1", null, false)], new Dictionary<string, SourceProfile> { ["1"] = profile },
             new Dictionary<string, IReadOnlyList<NewsItem>>(), []);
@@ -110,7 +110,7 @@ public class ExplanationTests
         var company = new ScreenedSubject(SubjectRole.Customer, null, ["宏遠投資股份有限公司"], null, null, ["TW"], null, null,
             new FieldValue("12345678", ValueState.Present), null, [], [], PartyType: "法人")
         { Relatives = [new Relative("張文華", "負責人")] };
-        var record = new SourceProfile("DJ:1", null, ["宏遠投資股份有限公司"], [], [], [], [new SourceCategory("Special Interest Entity (SIE)", "Fraud")],
+        var record = new SourceProfile(ProfileKey.Of("DJ:1"), null, ["宏遠投資股份有限公司"], [], [], [], [new SourceCategory("Special Interest Entity (SIE)", "Fraud")],
             [], [], [new ProfileRelationship("2", "張文華", "Director")], null, [], [], RecordType: "Entity");
         var input = new CaseInput(company, [new CandidateRow("宏遠投資股份有限公司", "1", null, false)], new Dictionary<string, SourceProfile> { ["1"] = record },
             new Dictionary<string, IReadOnlyList<NewsItem>>(), []);

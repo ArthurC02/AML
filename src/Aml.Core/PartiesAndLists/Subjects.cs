@@ -111,27 +111,14 @@ public sealed partial record ScreenedSubject(
     public bool IsLegalPerson => PartyType is { } t && IsLegalPersonType(t);
 
     /// <summary>A natural-person word outside a legal-person phrase (個人獨資) makes it none.</summary>
-    public static bool IsLegalPersonType(string partyType)
+    public static bool IsLegalPersonType(string partyType) => TypeWords.Holds(TypeWords.Tokens(partyType), LegalWord);
+
+    private static TypeWords.Word? LegalWord(List<string> tokens, int i)
     {
-        var legal = false;
-        var tokens = TypeWords.Tokens(partyType);
-        for (var i = 0; i < tokens.Count; i++)
-        {
-            var t = tokens[i];
-            if (char.IsAsciiLetter(t[0]))
-            {
-                var at = i;
-                if (LegalLatinPhrases.FirstOrDefault(p => tokens.Skip(at).Take(p.Length).SequenceEqual(p)) is { } phrase)
-                {
-                    legal = true;
-                    i += phrase.Length - 1;
-                }
-                else if (!LegalAllowedLatinWords.Contains(t) && !(t == "non" && i + 1 < tokens.Count && tokens[i + 1] == "resident")) return false;
-            }
-            else if (TypeWords.CjkWords(t, LegalCjkWords) is { } holdsLegal) legal |= holdsLegal;
-            else return false;
-        }
-        return legal;
+        var t = tokens[i];
+        if (!char.IsAsciiLetter(t[0])) return TypeWords.CjkWords(t, LegalCjkWords) is { } marks ? new(marks, 1) : null;
+        if (LegalLatinPhrases.FirstOrDefault(p => tokens.Skip(i).Take(p.Length).SequenceEqual(p)) is { } phrase) return new(true, phrase.Length);
+        return LegalAllowedLatinWords.Contains(t) || TypeWords.IsNonResident(tokens, i) ? new(false, 1) : null;
     }
 
     /// <summary>A sole proprietor's business number never identifies a natural person.</summary>
@@ -162,24 +149,33 @@ internal static partial class TypeWords
         ["本國", "本国", "外國", "外国", "境內", "境内", "境外", "國內", "国内", "國外", "国外", "居民", "非居民", "外籍", "本籍", "本行", "居住", "高資產",
         "一般", "戶", "户", "客戶", "客户", "帳戶", "账户"];
 
-    internal static bool HoldsNaturalPerson(string value)
+    /// <summary>A word of a type value: whether it marks the type, and how many tokens it spans.</summary>
+    internal readonly record struct Word(bool Marks, int Length);
+
+    /// <summary>Whether every word of the value is allowed (a null word refuses it) and one marks it.</summary>
+    internal static bool Holds(List<string> tokens, Func<List<string>, int, Word?> wordAt)
     {
-        var natural = false;
-        var tokens = Tokens(value);
-        for (var i = 0; i < tokens.Count; i++)
+        var (marked, at) = (false, 0);
+        while (at < tokens.Count && wordAt(tokens, at) is { } word)
         {
-            var t = tokens[i];
-            if (char.IsAsciiLetter(t[0]))
-            {
-                if (NaturalLatinWords.Contains(t)) natural = true;
-                // non only as non-resident: Non-individual, Non Person are no natural person.
-                else if (!AllowedLatinWords.Contains(t) && !(t == "non" && i + 1 < tokens.Count && tokens[i + 1] == "resident")) return false;
-            }
-            else if (CjkWords(t, NaturalCjkWords) is { } holdsNatural) natural |= holdsNatural;
-            else return false;
+            marked |= word.Marks;
+            at += word.Length;
         }
-        return natural;
+        return at >= tokens.Count && marked;
     }
+
+    internal static bool HoldsNaturalPerson(string value) => Holds(Tokens(value), NaturalWord);
+
+    private static Word? NaturalWord(List<string> tokens, int i)
+    {
+        var t = tokens[i];
+        if (!char.IsAsciiLetter(t[0])) return CjkWords(t, NaturalCjkWords) is { } marks ? new(marks, 1) : null;
+        if (NaturalLatinWords.Contains(t)) return new(true, 1);
+        return AllowedLatinWords.Contains(t) || IsNonResident(tokens, i) ? new(false, 1) : null;
+    }
+
+    // non only as non-resident: Non-individual, Non Person are no natural person.
+    internal static bool IsNonResident(List<string> tokens, int i) => tokens[i] == "non" && i + 1 < tokens.Count && tokens[i + 1] == "resident";
 
     internal static List<string> Tokens(string value) =>
         [.. Separators().Split(TextFolding.Nfkc(value).ToLowerInvariant()).SelectMany(piece => LatinOrOther().Matches(piece).Select(m => m.Value))];
@@ -189,11 +185,17 @@ internal static partial class TypeWords
     {
         var best = new bool?[run.Length + 1];
         best[run.Length] = false;
-        for (var i = run.Length - 1; i >= 0; i--)
-            foreach (var w in marked.Concat(AllowedCjkWords))
-                if (i + w.Length <= run.Length && string.CompareOrdinal(run, i, w, 0, w.Length) == 0 && best[i + w.Length] is { } rest)
-                    best[i] = (best[i] ?? false) || rest || marked.Contains(w);
+        for (var i = run.Length - 1; i >= 0; i--) best[i] = SplitFrom(run, i, marked, best);
         return best[0];
+    }
+
+    // best already holds every later position's split.
+    private static bool? SplitFrom(string run, int at, string[] marked, bool?[] best)
+    {
+        bool? split = null;
+        foreach (var w in marked.Concat(AllowedCjkWords).Where(w => at + w.Length <= run.Length && string.CompareOrdinal(run, at, w, 0, w.Length) == 0))
+            split = best[at + w.Length] is { } rest ? (split ?? false) || rest || marked.Contains(w) : split;
+        return split;
     }
 
     // Any other character (a symbol such as ¬ or ≠) must be part of an allowed word, so it makes the value no natural person.
@@ -230,7 +232,7 @@ public sealed record OfficialListEntry(
     [property: Description("罪名")] string? Offence);
 
 public sealed record SourceProfile(
-    [property: Description("名單鍵（DJ:<名單編號>）")] string ProfileKey,
+    [property: Description("名單鍵（DJ:<名單編號>）")] ProfileKey ProfileKey,
     [property: Description("性別")] Gender? Gender,
     [property: Description("姓名與別名")][property: Sensitivity(Sensitivity.Personal)] IReadOnlyList<string> Names,
     [property: Description("出生日期（可能只有年或年月）")][property: Sensitivity(Sensitivity.Personal)] IReadOnlyList<PartialDate> DatesOfBirth,
@@ -298,12 +300,12 @@ public sealed record NewsItem(string ProfileId, string? DocumentId, string Title
     string? Url = null, string? RetrievedOn = null, PartialDate? UpdatedOn = null)
 {
     /// <summary>Never blank: the guard NegativesRestOnOneDocument treats a blank source as no source.</summary>
-    public string SourceId(string profileKey, int index) =>
+    public string SourceId(ProfileKey profileKey, int index) =>
         !string.IsNullOrWhiteSpace(DocumentId) ? DocumentId : index == 0 ? $"{profileKey}#news" : $"{profileKey}#news-{index + 1}";
 
-    public static string NotesSourceId(string profileKey) => $"{profileKey}#notes";
+    public static string NotesSourceId(ProfileKey profileKey) => $"{profileKey}#notes";
 
-    public static IReadOnlyList<string> SourceIds(string profileKey, IReadOnlyList<NewsItem> news) => [.. news.Select((n, i) => n.SourceId(profileKey, i))];
+    public static IReadOnlyList<string> SourceIds(ProfileKey profileKey, IReadOnlyList<NewsItem> news) => [.. news.Select((n, i) => n.SourceId(profileKey, i))];
 }
 
 // Is RCA? is kept as read, so a NO can be told from a blank, but it is not one of the three list flags.

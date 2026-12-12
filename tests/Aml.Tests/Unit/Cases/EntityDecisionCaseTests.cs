@@ -39,7 +39,7 @@ public class EntityDecisionCaseTests
     private static SourceProfile Ship(params Document[] documents) => Entity(documents) with { RecordType = "Vessel" };
 
     private static SourceProfile Entity(params Document[] documents) =>
-        new("DJ:9", null, [Firm], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], [],
+        new(ProfileKey.Of("DJ:9"), null, [Firm], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], [],
             documents, RecordType: "Entity");
 
     // A1: names that differ are never listed as agreeing. The explanation lists the Chinese name row under 衝突, never under

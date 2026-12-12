@@ -17,8 +17,7 @@ public sealed partial class LoggingStageReader(IStageReader inner, ILogger logge
         try
         {
             var answer = inner.Read(text, names);
-            if (answer is null) NoAnswer(logger, inner.Name, "no answer", clock.GetElapsedTime(started).TotalMilliseconds);
-            else Answered(inner.Name);
+            Settled(logger, clock, started, inner.Name, answer, discarded: false);
             return answer;
         }
         catch (Exception e) when (e is not OutOfMemoryException)
@@ -35,8 +34,7 @@ public sealed partial class LoggingStageReader(IStageReader inner, ILogger logge
         try
         {
             var answer = await call().ConfigureAwait(false);
-            if (answer is not null) Answered(reader);
-            else if (!ct.IsCancellationRequested) NoAnswer(logger, reader, "no answer", clock.GetElapsedTime(started).TotalMilliseconds);
+            Settled(logger, clock, started, reader, answer, discarded: ct.IsCancellationRequested);
             return answer;
         }
         catch (Exception e) when (e is not OutOfMemoryException && !ct.IsCancellationRequested)
@@ -45,6 +43,13 @@ public sealed partial class LoggingStageReader(IStageReader inner, ILogger logge
             throw;
         }
     };
+
+    // A discarded analysis's missing answer is neither logged nor counted.
+    private static void Settled(ILogger logger, TimeProvider clock, long started, string reader, StageAnswer? answer, bool discarded)
+    {
+        if (answer is not null) Answered(reader);
+        else if (!discarded) NoAnswer(logger, reader, "no answer", clock.GetElapsedTime(started).TotalMilliseconds);
+    }
 
     private static void Answered(string reader) =>
         ReadingTelemetry.StageReaderCalls.Add(1, new("reader", reader), new("outcome", "ANSWERED"));
@@ -66,7 +71,7 @@ public sealed partial class LoggingStageReader(IStageReader inner, ILogger logge
 
     [LoggerMessage(EventName = "PageJudgment", Level = LogLevel.Information,
         Message = "Page {PageId} judged: {Pieces} pieces asked, {Outcome}, category {Category}, tier {Tier}, {Parties} parties, {ElapsedMs:0} ms")]
-    private static partial void LogPageJudgment(ILogger logger, string pageId, int pieces, string outcome, string category, string tier, int parties, double elapsedMs);
+    private static partial void LogPageJudgment(ILogger logger, Aml.Core.PublicTextReading.Pages.PageId pageId, int pieces, string outcome, string category, string tier, int parties, double elapsedMs);
 
     public static Action<string> ObservePageJudgeFailures(ILogger logger) => failure => PageJudgeNoAnswer(logger, failure);
 

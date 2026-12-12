@@ -30,14 +30,7 @@ public static partial class Xlsx
     public static void Write(Stream output, IReadOnlyList<Sheet> sheets, DateTimeOffset stamp)
     {
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var s in sheets)
-        {
-            // Excel's rules: 1 to 31 characters, none of []:*?/\, no leading or trailing apostrophe, not "History", unique ignoring case.
-            if (s.Name.Length is 0 or > 31 || s.Name.AsSpan().ContainsAny(SheetNameForbidden) || s.Name.StartsWith('\'') || s.Name.EndsWith('\'')
-                || s.Name.Equals("History", StringComparison.OrdinalIgnoreCase) || !names.Add(s.Name))
-                throw new ArgumentException($"Excel refuses the sheet name '{s.Name}'.", nameof(sheets));
-            if (s.Rows.Count + 1 > MaxRows) throw new ArgumentException($"Sheet '{s.Name}' has more rows than Excel holds.", nameof(sheets));
-        }
+        foreach (var s in sheets) RequireExcelAccepts(s, names, nameof(sheets));
         // Zip entry times are DOS times (1980-2107), local to no zone; the stamp keeps the bytes reproducible.
         var entryTime = new DateTimeOffset(Math.Clamp(stamp.UtcDateTime.Ticks, new DateTime(1980, 1, 2).Ticks, new DateTime(2107, 12, 31).Ticks), TimeSpan.Zero);
         using var zip = new ZipArchive(output, ZipArchiveMode.Create, leaveOpen: true);
@@ -63,6 +56,15 @@ public static partial class Xlsx
             var first = i == 0;
             Part($"xl/worksheets/sheet{i + 1}.xml", x => Worksheet(x, sheet, first));
         }
+    }
+
+    private static void RequireExcelAccepts(Sheet s, HashSet<string> names, string argument)
+    {
+        // Excel's rules: 1 to 31 characters, none of []:*?/\, no leading or trailing apostrophe, not "History", unique ignoring case.
+        if (s.Name.Length is 0 or > 31 || s.Name.AsSpan().ContainsAny(SheetNameForbidden) || s.Name.StartsWith('\'') || s.Name.EndsWith('\'')
+            || s.Name.Equals("History", StringComparison.OrdinalIgnoreCase) || !names.Add(s.Name))
+            throw new ArgumentException($"Excel refuses the sheet name '{s.Name}'.", argument);
+        if (s.Rows.Count + 1 > MaxRows) throw new ArgumentException($"Sheet '{s.Name}' has more rows than Excel holds.", argument);
     }
 
     private static void ContentTypes(XmlWriter x, int sheetCount)
@@ -239,33 +241,41 @@ public static partial class Xlsx
     {
         x.WriteStartElement("row", Main);
         x.WriteAttributeString("r", row.ToString(CultureInfo.InvariantCulture));
-        for (var c = 0; c < cells.Count; c++)
+        for (var c = 0; c < cells.Count; c++) Cell(x, row, c, cells[c], style);
+        x.WriteEndElement();
+    }
+
+    // A null value is no cell.
+    private static void Cell(XmlWriter x, int row, int column, object? value, int? style)
+    {
+        if (value is null) return;
+        x.WriteStartElement("c", Main);
+        x.WriteAttributeString("r", Column(column) + row.ToString(CultureInfo.InvariantCulture));
+        switch (value)
         {
-            if (cells[c] is not { } value) continue;
-            x.WriteStartElement("c", Main);
-            x.WriteAttributeString("r", Column(c) + row.ToString(CultureInfo.InvariantCulture));
-            switch (value)
-            {
-                case DateTimeOffset t:
-                    x.WriteAttributeString("s", TimeStyle.ToString(CultureInfo.InvariantCulture));
-                    x.WriteElementString("v", Main, t.UtcDateTime.ToOADate().ToString("R", CultureInfo.InvariantCulture));
-                    break;
-                case int or long or double or decimal:
-                    x.WriteElementString("v", Main, Convert.ToDouble(value, CultureInfo.InvariantCulture).ToString("R", CultureInfo.InvariantCulture));
-                    break;
-                default:
-                    x.WriteAttributeString("s", (style ?? TextStyle).ToString(CultureInfo.InvariantCulture));
-                    x.WriteAttributeString("t", "inlineStr");
-                    x.WriteStartElement("is", Main);
-                    x.WriteStartElement("t", Main);
-                    x.WriteAttributeString("xml", "space", null, "preserve");
-                    x.WriteString(Escaped(CellText(value.ToString() ?? "")));
-                    x.WriteEndElement();
-                    x.WriteEndElement();
-                    break;
-            }
-            x.WriteEndElement();
+            case DateTimeOffset t:
+                x.WriteAttributeString("s", TimeStyle.ToString(CultureInfo.InvariantCulture));
+                x.WriteElementString("v", Main, t.UtcDateTime.ToOADate().ToString("R", CultureInfo.InvariantCulture));
+                break;
+            case int or long or double or decimal:
+                x.WriteElementString("v", Main, Convert.ToDouble(value, CultureInfo.InvariantCulture).ToString("R", CultureInfo.InvariantCulture));
+                break;
+            default:
+                InlineText(x, value.ToString() ?? "", style ?? TextStyle);
+                break;
         }
+        x.WriteEndElement();
+    }
+
+    private static void InlineText(XmlWriter x, string text, int style)
+    {
+        x.WriteAttributeString("s", style.ToString(CultureInfo.InvariantCulture));
+        x.WriteAttributeString("t", "inlineStr");
+        x.WriteStartElement("is", Main);
+        x.WriteStartElement("t", Main);
+        x.WriteAttributeString("xml", "space", null, "preserve");
+        x.WriteString(Escaped(CellText(text)));
+        x.WriteEndElement();
         x.WriteEndElement();
     }
 
@@ -273,16 +283,25 @@ public static partial class Xlsx
     public static string CellText(string text)
     {
         var kept = new StringBuilder(text.Length);
-        for (var i = 0; i < text.Length; i++)
-        {
-            var ch = text[i];
-            if (char.IsHighSurrogate(ch) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1])) kept.Append(ch).Append(text[++i]);
-            else if (XmlConvert.IsXmlChar(ch)) kept.Append(ch);
-        }
+        var i = 0;
+        while (i < text.Length) i += KeepXmlChar(text, i, kept);
         if (kept.Length <= MaxCellText) return kept.ToString();
         var cut = MaxCellText - CutNote.Length;
         if (char.IsHighSurrogate(kept[cut - 1])) cut--; // never split a pair
         return kept.ToString(0, cut) + CutNote;
+    }
+
+    // Keeps a surrogate pair whole, drops a lone surrogate and any other character XML cannot carry; returns the characters read.
+    private static int KeepXmlChar(string text, int i, StringBuilder kept)
+    {
+        var ch = text[i];
+        if (char.IsHighSurrogate(ch) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
+        {
+            kept.Append(ch).Append(text[i + 1]);
+            return 2;
+        }
+        if (XmlConvert.IsXmlChar(ch)) kept.Append(ch);
+        return 1;
     }
 
     /// <summary>

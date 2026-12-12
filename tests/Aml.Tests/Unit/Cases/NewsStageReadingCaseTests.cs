@@ -38,7 +38,7 @@ public class NewsStageReadingCaseTests
     private static LegalStage? AsRules(string text) => text.Contains("判處", StringComparison.Ordinal) ? Convicted : Indicted;
 
     private static readonly SourceProfile Fraud =
-        new("DJ:1", null, ["張文華", "Chang Wen-hua"], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
+        new(ProfileKey.Of("DJ:1"), null, ["張文華", "Chang Wen-hua"], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
 
     [Fact]
     public void Conditions_from_a_reading_carried_as_json_are_the_conditions_from_the_texts()
@@ -56,7 +56,7 @@ public class NewsStageReadingCaseTests
     {
         NewsItem Item(string id, string text) => new(id, null, "標題", "某報", new PartialDate(2026, 5, 20), text);
         var subject = new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], null, null, ["TW"], null, null, null, null, [], []);
-        var sanction = Fraud with { ProfileKey = "DJ:2", Categories = [new SourceCategory("Sanctions Lists", "")], OfficialList = new("OFAC", "SDN List", "Active", null) };
+        var sanction = Fraud with { ProfileKey = ProfileKey.Of("DJ:2"), Categories = [new SourceCategory("Sanctions Lists", "")], OfficialList = new("OFAC", "SDN List", "Active", null) };
         return new(subject, [new("張文華", "1", null, false), new("張文華", "2", null, false, new ListFlags(FlagValue.Missing, FlagValue.Missing, FlagValue.Yes))],
             new Dictionary<string, SourceProfile> { ["1"] = Fraud, ["2"] = sanction },
             new Dictionary<string, IReadOnlyList<NewsItem>> { ["1"] = [Item("1", Indicts), Item("1", Convicts)], ["2"] = [Item("2", Indicts)] }, []);

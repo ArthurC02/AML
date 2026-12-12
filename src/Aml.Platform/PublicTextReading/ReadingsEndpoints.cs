@@ -23,44 +23,13 @@ internal static class ReadingsEndpoints
         var model = app.ServiceProvider.GetService<INewsModel>();
         app.MapPost("/v1/readings", async Task<Results<Ok<ReadTextResponse>, ProblemHttpResult>> (HttpRequest http, INewsStageReadings readings, CancellationToken ct) =>
         {
-            // Not bound by the framework, which logs a parser's message quoting the character it stopped at.
-            if (!http.HasJsonContentType())
-                return ProblemResponses.Of(StatusCodes.Status415UnsupportedMediaType, ProblemResponses.HttpError, "The body is not JSON.",
-                    "Send the body as application/json.", new { parameter = "body", problem = "TYPE" });
-            ReadTextRequest? request;
-            try
-            {
-                request = await JsonSerializer.DeserializeAsync<ReadTextRequest>(http.Body, AmlJson.Options, ct);
-            }
-            catch (Exception e) when (e is JsonException or ArgumentOutOfRangeException) // a date its type cannot hold (month 13)
-            {
-                return ProblemResponses.Of(ProblemResponses.InvalidRequest, "The body is not readable JSON.", Fix, new { parameter = "body", problem = "MALFORMED" });
-            }
+            var (request, refused) = await ReadBodyAsync(http, ct);
+            if (refused is not null) return refused;
             if (Errors(request) is { Count: > 0 } errors)
                 return ProblemResponses.Of(ProblemResponses.InvalidRequest, "Some items cannot be read.", Fix, [.. errors]);
             var requests = request!.Items!.Select((item, i) => new NewsStageRequest(i.ToString(CultureInfo.InvariantCulture), [.. item!.Texts!.Select(t => t!)],
                 [.. item.Names!.Select(n => n!)], item.PublishedOn, item.DigestOnly == true)).ToList();
-            // The digests are read while the stage readings are awaited; a cancelled request or a failed stage reading stops them.
-            using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            var reader = model is null ? null : new NewsModelMemo(model).Until(stop.Token);
-            var asOf = request.AsOf;
-            var digesting = Task.Run(() => requests.Select(r => (IReadOnlyList<NewsDigestReading>)[.. r.Texts.Select((text, t) =>
-            {
-                stop.Token.ThrowIfCancellationRequested();
-                return NewsDigests.ReadDigest(text, r.Names, reader, r.PublishedOn?[t], asOf);
-            })]).ToList(), CancellationToken.None);
-            IReadOnlyDictionary<string, NewsReading> read;
-            try
-            {
-                read = await readings.ReadAsync(requests, asOf ?? default, ct);
-            }
-            catch
-            {
-                await stop.CancelAsync();
-                await ((Task)digesting).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-                throw;
-            }
-            var digests = await digesting;
+            var (read, digests) = await ReadAsync(requests, request.AsOf, readings, model, ct);
             return TypedResults.Ok(new ReadTextResponse(ReadTextResponse.CurrentSchemaVersion, [.. requests.Select(r => read[r.ReadingKey].Stage)], digests));
         })
         .Accepts<ReadTextRequest>("application/json")
@@ -80,26 +49,66 @@ internal static class ReadingsEndpoints
         .WithTags(Tag);
     }
 
+    // Not bound by the framework, which logs a parser's message quoting the character it stopped at.
+    private static async Task<(ReadTextRequest? Request, ProblemHttpResult? Refused)> ReadBodyAsync(HttpRequest http, CancellationToken ct)
+    {
+        if (!http.HasJsonContentType())
+            return (null, ProblemResponses.Of(StatusCodes.Status415UnsupportedMediaType, ProblemResponses.HttpError, "The body is not JSON.",
+                "Send the body as application/json.", new { parameter = "body", problem = "TYPE" }));
+        try
+        {
+            return (await JsonSerializer.DeserializeAsync<ReadTextRequest>(http.Body, AmlJson.Options, ct), null);
+        }
+        catch (Exception e) when (e is JsonException or ArgumentOutOfRangeException) // a date its type cannot hold (month 13)
+        {
+            return (null, ProblemResponses.Of(ProblemResponses.InvalidRequest, "The body is not readable JSON.", Fix, new { parameter = "body", problem = "MALFORMED" }));
+        }
+    }
+
+    // The digests are read while the stage readings are awaited; a cancelled request or a failed stage reading stops them.
+    private static async Task<(IReadOnlyDictionary<string, NewsReading> Read, List<IReadOnlyList<NewsDigestReading>> Digests)> ReadAsync(
+        List<NewsStageRequest> requests, DateOnly? asOf, INewsStageReadings readings, INewsModel? model, CancellationToken ct)
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var reader = model is null ? null : new NewsModelMemo(model).Until(stop.Token);
+        var digesting = Task.Run(() => requests.Select(r => (IReadOnlyList<NewsDigestReading>)[.. r.Texts.Select((text, t) =>
+        {
+            stop.Token.ThrowIfCancellationRequested();
+            return NewsDigests.ReadDigest(text, r.Names, reader, r.PublishedOn?[t], asOf);
+        })]).ToList(), CancellationToken.None);
+        IReadOnlyDictionary<string, NewsReading> read;
+        try
+        {
+            read = await readings.ReadAsync(requests, asOf ?? default, ct);
+        }
+        catch
+        {
+            await stop.CancelAsync();
+            await ((Task)digesting).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            throw;
+        }
+        return (read, await digesting);
+    }
+
     // Never a value of the request.
     private static List<object> Errors(ReadTextRequest? request)
     {
         if (request?.Items is not { Count: > 0 } items) return [new { parameter = "items", problem = "MISSING" }];
-        var errors = new List<object>();
-        for (var i = 0; i < items.Count; i++)
-        {
-            if (items[i] is not { } item)
-            {
-                errors.Add(new { item = i, parameter = "item", problem = "MISSING" });
-                continue;
-            }
-            if (item.Texts is not { Count: > 0 } texts || texts.Any(t => t is null)) errors.Add(new { item = i, parameter = "texts", problem = "MISSING" });
-            else if (texts.Any(t => t!.Length > HostSetup.MaxFileBytes)) errors.Add(new { item = i, parameter = "texts", problem = "SIZE" });
-            if (item.Names is not { } names || names.Any(string.IsNullOrWhiteSpace)) errors.Add(new { item = i, parameter = "names", problem = "MISSING" });
-            if (item.PublishedOn is { } dates && dates.Count != (item.Texts?.Count ?? 0)) errors.Add(new { item = i, parameter = "publishedOn", problem = "COUNT" });
-            // A date the bank would never send (it drops them) is refused, not read.
-            else if (item.PublishedOn?.Any(d => d is { } x && !x.IsRealPublicationDate()) == true) errors.Add(new { item = i, parameter = "publishedOn", problem = "RANGE" });
-        }
+        var errors = items.SelectMany(ItemErrors).ToList();
         if (request.AsOf is { Year: < PartialDate.EarliestPublication }) errors.Add(new { parameter = "asOf", problem = "RANGE" });
+        return errors;
+    }
+
+    private static List<object> ItemErrors(ReadTextItem? item, int i)
+    {
+        if (item is null) return [new { item = i, parameter = "item", problem = "MISSING" }];
+        var errors = new List<object>();
+        if (item.Texts is not { Count: > 0 } texts || texts.Any(t => t is null)) errors.Add(new { item = i, parameter = "texts", problem = "MISSING" });
+        else if (texts.Any(t => t!.Length > HostSetup.MaxFileBytes)) errors.Add(new { item = i, parameter = "texts", problem = "SIZE" });
+        if (item.Names is not { } names || names.Any(string.IsNullOrWhiteSpace)) errors.Add(new { item = i, parameter = "names", problem = "MISSING" });
+        if (item.PublishedOn is { } dates && dates.Count != (item.Texts?.Count ?? 0)) errors.Add(new { item = i, parameter = "publishedOn", problem = "COUNT" });
+        // A date the bank would never send (it drops them) is refused, not read.
+        else if (item.PublishedOn?.Any(d => d is { } x && !x.IsRealPublicationDate()) == true) errors.Add(new { item = i, parameter = "publishedOn", problem = "RANGE" });
         return errors;
     }
 }

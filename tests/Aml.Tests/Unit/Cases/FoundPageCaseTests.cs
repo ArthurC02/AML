@@ -31,7 +31,7 @@ public class FoundPageCaseTests
         var read = TxtCaseReader.ReadFiles(input);
         var screened = Assert.Single(CaseAnalyzer.Analyze(read, TestDates.AsOf).Pages!);
 
-        Assert.Equal((1, (IReadOnlyList<string>?)null), (read.Pages!.Count, read.FoundPageIds));
+        Assert.Equal((1, (IReadOnlyList<PageId>?)null), (read.Pages!.Count, read.FoundPageIds));
         Assert.Equal([(name, RetrievalMode.SourcePage)], screened.Persons.Select(p => (p.Name, p.Mode)));
         Assert.DoesNotContain(PageSnapshots.FoundFileName(page.PageId), read.SourceHashes!.Keys);
         Assert.Contains(PageSnapshots.FileName(page.PageId), read.SourceHashes.Keys);
@@ -56,13 +56,13 @@ public class FoundPageCaseTests
 
         Assert.Equal([page.PageId], read.FoundPageIds);
         Assert.True(Assert.Single(Assert.Single(analysis.Pages!).Firms!).Candidate);
-        Assert.Contains(analysis.Hits, h => h.Profile.ProfileKey == $"WEB:{page.PageId}-F1");
+        Assert.Contains(analysis.Hits, h => h.Profile.ProfileKey.ToString() == $"WEB:{page.PageId}-F1");
     }
 
     private static PageRecord Page(string text)
     {
         const string url = "https://news.example.com/a";
-        var id = PageUrl.PageId(url);
+        var id = PageId.Of(url);
         var reading = PageReadings.Read(id, text, null, []);
         return new PageRecord(id, url, PageStatus.Read, DateTimeOffset.UnixEpoch, FinalUrl: url, MediaType: "text/html",
             FetchedAt: DateTimeOffset.UnixEpoch, ContentHash: PageSnapshots.TextHash(text), Text: text, Persons: reading.Persons, OtherEvents: reading.OtherEvents);

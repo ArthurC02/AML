@@ -43,49 +43,69 @@ public sealed partial record NewsStated(
     {
         text = TextFolding.ForReading(text);
         fullNames = [.. fullNames.Select(TextFolding.ForReading)];
-        // Each sentence's cues are checked once: linear in the text, whatever the mentions.
-        var ends = new List<int>();
-        for (var i = text.AsSpan().IndexOfAny(DocumentAgeWords.SentenceEnds); i >= 0;)
-        {
-            ends.Add(i);
-            var next = text.AsSpan(i + 1).IndexOfAny(DocumentAgeWords.SentenceEnds);
-            i = next < 0 ? -1 : i + 1 + next;
-        }
-        var cueBySentence = new Dictionary<int, bool>();
-        bool SentenceHasCue(int at)
-        {
-            var k = ends.BinarySearch(at);
-            k = k < 0 ? ~k : k; // the sentence ends at ends[k], or at the text's end
-            if (cueBySentence.TryGetValue(k, out var hit)) return hit;
-            var from = k == 0 ? 0 : ends[k - 1] + 1;
-            var sentence = text.AsSpan(from, (k < ends.Count ? ends[k] : text.Length) - from);
-            hit = false;
-            foreach (var c in DocumentAgeWords.SentenceCues) hit |= sentence.Contains(c, StringComparison.Ordinal);
-            return cueBySentence[k] = hit;
-        }
-
-        string? basis = null;
-        var mentions = 0;
-        foreach (var name in fullNames)
-        {
-            var how = name.All(StatedAges.HasNoCaseEquivalent) ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
-            for (var at = text.IndexOf(name, how); at >= 0; at = text.IndexOf(name, at + name.Length, how))
-            {
-                if (++mentions > DocumentAgeWords.MaxMentions) return null;
-                // Any such mention blocks, whole or not.
-                if (WordBefore(text, at, DocumentAgeWords.Disqualifying) is not null || WordBefore(text, at, DocumentAgeWords.Kinship) is not null) return null;
-                if (!StatedAges.IsWholeMention(text, at, at + name.Length) || WordBefore(text, at, DocumentAgeWords.Qualifying) is not { } word) continue;
-                var wordAt = at - word.Length;
-                if (WordBefore(text, wordAt, DocumentAgeWords.Kinship) is not null) return null; // 兒子董事張文華
-                if (basis is not null) continue;
-                if (wordAt > 0 && text[wordAt - 1] == DocumentAgeWords.NegationBeforeRole) continue; // 非董事張文華
-                if (WordBefore(text, wordAt, DocumentAgeWords.NotRolePrefixes) is not null) continue; // 原被告, 準被告: another word
-                if (SentenceHasCue(at)) continue;
-                basis = word;
-            }
-        }
+        // One mention past the bound is enough to know it is passed; any blocking mention gives null, wherever it stands.
+        var mentions = fullNames.SelectMany(name => Mentions(text, name)).Take(DocumentAgeWords.MaxMentions + 1).ToList();
+        if (mentions.Count > DocumentAgeWords.MaxMentions || mentions.Exists(m => Blocks(text, m.At, m.Length))) return null;
+        var cues = new SentenceCues(text);
+        var basis = mentions.Select(m => Basis(text, m.At, m.Length, cues)).FirstOrDefault(word => word is not null);
         // Looked for only once a mention qualifies: the item is silent either way.
         return basis is null || text.AsSpan().ContainsAny(DocumentAgeWords.SilentCues) || StatesMinorAge(text) ? null : basis;
+    }
+
+    private static IEnumerable<(int At, int Length)> Mentions(string text, string name)
+    {
+        var how = name.All(StatedAges.HasNoCaseEquivalent) ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+        for (var at = text.IndexOf(name, how); at >= 0; at = text.IndexOf(name, at + name.Length, how)) yield return (at, name.Length);
+    }
+
+    // Any victim, witness, child or official word before a mention blocks, whole or not; so does kinship before its role (兒子董事張文華).
+    private static bool Blocks(string text, int at, int length)
+    {
+        if (WordBefore(text, at, DocumentAgeWords.Disqualifying) is not null || WordBefore(text, at, DocumentAgeWords.Kinship) is not null) return true;
+        return QualifyingWord(text, at, length) is { } word && WordBefore(text, at - word.Length, DocumentAgeWords.Kinship) is not null;
+    }
+
+    private static string? QualifyingWord(string text, int at, int length) =>
+        StatedAges.IsWholeMention(text, at, at + length) ? WordBefore(text, at, DocumentAgeWords.Qualifying) : null;
+
+    private static string? Basis(string text, int at, int length, SentenceCues cues)
+    {
+        if (QualifyingWord(text, at, length) is not { } word) return null;
+        var wordAt = at - word.Length;
+        if (wordAt > 0 && text[wordAt - 1] == DocumentAgeWords.NegationBeforeRole) return null; // 非董事張文華
+        if (WordBefore(text, wordAt, DocumentAgeWords.NotRolePrefixes) is not null) return null; // 原被告, 準被告: another word
+        return cues.HasCue(at) ? null : word;
+    }
+
+    /// <summary>Each sentence's cues are checked once: linear in the text, whatever the mentions.</summary>
+    private sealed class SentenceCues
+    {
+        private readonly string _text;
+        private readonly List<int> _ends = [];
+        private readonly Dictionary<int, bool> _bySentence = [];
+
+        public SentenceCues(string text)
+        {
+            _text = text;
+            for (var i = text.AsSpan().IndexOfAny(DocumentAgeWords.SentenceEnds); i >= 0;)
+            {
+                _ends.Add(i);
+                var next = text.AsSpan(i + 1).IndexOfAny(DocumentAgeWords.SentenceEnds);
+                i = next < 0 ? -1 : i + 1 + next;
+            }
+        }
+
+        public bool HasCue(int at)
+        {
+            var k = _ends.BinarySearch(at);
+            k = k < 0 ? ~k : k; // the sentence ends at ends[k], or at the text's end
+            if (_bySentence.TryGetValue(k, out var hit)) return hit;
+            var from = k == 0 ? 0 : _ends[k - 1] + 1;
+            var sentence = _text.AsSpan(from, (k < _ends.Count ? _ends[k] : _text.Length) - from);
+            hit = false;
+            foreach (var c in DocumentAgeWords.SentenceCues) hit |= sentence.Contains(c, StringComparison.Ordinal);
+            return _bySentence[k] = hit;
+        }
     }
 
     // ponytail: the first MaxMentions ages only; a longer list is no article.
@@ -96,12 +116,5 @@ public sealed partial record NewsStated(
     [GeneratedRegex("(?<under>未滿)?\\s?(?<n>" + StatedAges.AsciiDigits + "|[〇零一二兩三四五六七八九十廿]{1,4})\\s?(?:足|周|週)?歲|年僅\\s?(?<n>" + StatedAges.AsciiDigits + "|[〇零一二兩三四五六七八九十廿]{1,4})")]
     private static partial Regex AgeAnywhere();
 
-    private static string? WordBefore(string text, int at, string[] words)
-    {
-        var before = text.AsSpan(0, at);
-        foreach (var w in words)
-            if (before.EndsWith(w, StringComparison.Ordinal))
-                return before.Length > w.Length && before[^(w.Length + 1)] == '前' ? "前" + w : w;
-        return null;
-    }
+    private static string? WordBefore(string text, int at, string[] words) => NewsDigests.WordBefore(text, at, words);
 }

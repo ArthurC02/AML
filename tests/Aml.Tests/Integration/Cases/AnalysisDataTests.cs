@@ -48,7 +48,7 @@ public sealed class AnalysisDataTests : ServiceTestBase
         Assert.Equal(legalStages, string.Join(",", hits.Select(h => h.LegalStage)));
         foreach (var (h, i) in result.Hits.Select((h, i) => (h, i + 1)))
         {
-            Assert.Equal(new HitRow(i, h.Profile.ProfileKey[3..], string.Join(",", h.Conditions.Select(k => E(k.Type))),
+            Assert.Equal(new HitRow(i, h.Profile.ProfileKey.Id, string.Join(",", h.Conditions.Select(k => E(k.Type))),
                 E(h.Conditions.Select(k => k.LegalStage).FirstOrDefault(s => s != LegalStage.Unknown)), E(h.Identity.Decision), h.Identity.Stage3Row, h.Identity.HardConflict, E(h.PairResult),
                 h.ReviewPriority is { } p ? E(p) : null), hits[i - 1]);
             Assert.Equal(h.Identity.Evidence.Values.Select(e => new EvidenceRow(i, E(e.Group), E(e.Direction), E(e.Status), E(e.Strength),

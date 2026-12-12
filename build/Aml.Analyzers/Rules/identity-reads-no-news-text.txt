@@ -14,7 +14,7 @@ allow FellegiSunter.cs: EmbeddedTables.Text("fs-synthetic-2-t1.json")
 allow NewsStatedCheck.cs: KeepBirthDate(i.Text, asOf, findings)
 allow NewsStatedCheck.cs: !string.IsNullOrEmpty(i.Text)).Select(i => i.Text!)
 # the Profile's own notes (ProfileNotePart.Text) and their sentence spans: list data, read where it is
-allow NotesEvents.cs: if (!MayHoldBirth(part.Text) && !MayHoldBirth(text)) continue;
+allow NotesEvents.cs: if (!MayHoldBirth(part.Text) && !MayHoldBirth(withLineBreaks)) return;
 allow NotesEvents.cs: var spans = SentenceSpans(part.Text, cjkEnds: true).ToList();
 allow NotesEvents.cs: .SelectMany(part => Sentences(part.Text).Select(
 allow NotesEvents.cs: where first.Text is not null

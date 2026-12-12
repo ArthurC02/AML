@@ -44,12 +44,9 @@ internal static class ListCategories
     internal static List<string> AdverseMediaRiskCategories(SourceProfile profile) =>
         SipCrimeRisks(profile).Concat(KeywordRisks(profile)).Distinct().ToList();
 
-    private static IEnumerable<string> SipCrimeRisks(SourceProfile profile)
-    {
-        foreach (var c in profile.Categories)
-            if (MapCategory(c) == ListType.AdverseMedia && c.Subcategory is { } sub && SipRiskCategories.TryGetValue(sub, out var r))
-                yield return r;
-    }
+    private static IEnumerable<string> SipCrimeRisks(SourceProfile profile) =>
+        profile.Categories.Where(c => MapCategory(c) == ListType.AdverseMedia && c.Subcategory is not null)
+            .Select(c => SipRiskCategories.GetValueOrDefault(c.Subcategory!)).OfType<string>();
 
     private static IEnumerable<string> KeywordRisks(SourceProfile profile) =>
         profile.Keywords.Select(k => KeywordRiskCategories.GetValueOrDefault(k)).OfType<string>();

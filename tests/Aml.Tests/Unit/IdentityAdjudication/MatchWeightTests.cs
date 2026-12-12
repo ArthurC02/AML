@@ -42,7 +42,7 @@ public class MatchWeightTests
         new(SubjectRole.Customer, null, ["Chang Wen-hua"], gender, Born, ["TW"], null, null, null, null, [], []);
 
     private static SourceProfile ListPerson(string name = "Chang Wen-ming", string country = "JP", params PartialDate[] dobs) =>
-        new("DJ:1", null, [name], dobs, [country], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
+        new(ProfileKey.Of("DJ:1"), null, [name], dobs, [country], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
 
     // Levels: evidence in, key out; a row with no key gives no term.
 

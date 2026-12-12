@@ -31,12 +31,15 @@ public sealed record DocumentResponse(int SchemaVersion, PageRecord Document)
     public static DocumentResponse Of(PageRecord page) => new(CurrentSchemaVersion, page);
 }
 
+/// <summary>PageId is the text asked for, so an id that is no page id is answered as asked.</summary>
 public sealed record DocumentLine(int SchemaVersion, string PageId,
     [property: JsonRequired]
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] PageRecord? Document)
 {
     public static DocumentLine Of(SettledPage page) =>
-        new(DocumentResponse.CurrentSchemaVersion, page.PageId, page.Page);
+        new(DocumentResponse.CurrentSchemaVersion, page.PageId.ToString(), page.Page);
+
+    public static DocumentLine NoPage(string asked) => new(DocumentResponse.CurrentSchemaVersion, asked, null);
 }
 
 public sealed record DocumentsWaiting(int SchemaVersion, IReadOnlyList<string> Waiting);

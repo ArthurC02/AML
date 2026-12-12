@@ -6,7 +6,6 @@ using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Codes;
 using Aml.Core.Cases.Explanation;
 using Aml.Core.Cases.State;
-using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Infra.Persistence;
 using Aml.Services.Ports;
@@ -204,7 +203,7 @@ public sealed class CaseStore(SqliteDatabase db) : ICaseStore
             caseId,
             revision,
             hitNumber = x.Number,
-            profileId = ProfileKeys.IdOf(x.Hit.Profile.ProfileKey),
+            profileId = x.Hit.Profile.ProfileKey.Id,
             conditionTypes = string.Join(",", x.Hit.Conditions.Select(k => Code(k.Type))),
             legalStage = Code(x.Hit.Conditions.Select(k => k.LegalStage).FirstOrDefault(s => s != LegalStage.Unknown)),
             identityDecision = Code(x.Hit.Identity.Decision),

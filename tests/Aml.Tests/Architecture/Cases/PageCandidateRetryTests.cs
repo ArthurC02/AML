@@ -15,7 +15,7 @@ namespace Aml.Tests.Architecture.Cases;
 [Architecture(typeof(PageCandidates))]
 public class PageCandidateRetryTests
 {
-    private const string PageId = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    private static readonly PageId PageId = PageId.Parse("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
     private const string Url = "https://news.example.test/a/1";
 
     private static ScreenedSubject Subject(string name = "王大明") =>

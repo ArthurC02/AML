@@ -4,7 +4,6 @@ using Aml.Core.Cases.Codes;
 using Aml.Core.Cases.Scoring;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.PartiesAndLists;
-using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.SharedKernel;
 
 namespace Aml.MatchEval;
@@ -57,7 +56,7 @@ internal sealed class BankPairCounts
     internal void Add(BankCounts counts, CaseInput input, CaseAnalysis analysis, DateOnly date,
         NameFrequencyPolicy nameFrequency, FellegiSunterParameters parameters)
     {
-        var rows = input.Rows.ToLookup(r => ProfileKeys.KeyOf(r.ProfileId), StringComparer.Ordinal);
+        var rows = input.Rows.ToLookup(r => ProfileKey.Of(r.ProfileId));
         foreach (var hit in analysis.Hits.DistinctBy(h => h.Profile.ProfileKey))
         {
             var candidates = rows[hit.Profile.ProfileKey];

@@ -74,30 +74,31 @@ public static class PageJudgments
     {
         if (length <= WholeTextLimit) return [(0, length)];
         var pieces = new List<(int, int)>();
-        for (var start = 0; ; start += PieceLength - PieceOverlap)
-        {
-            if (start + PieceLength + PieceOverlap >= length) { pieces.Add((start, length - start)); return pieces; }
+        var start = 0;
+        for (; start + PieceLength + PieceOverlap < length; start += PieceLength - PieceOverlap)
             pieces.Add((start, PieceLength));
-        }
+        pieces.Add((start, length - start));
+        return pieces;
     }
 
     /// <summary>The first missing answer makes the page UNANSWERED and no further piece is asked.</summary>
     public static async Task<PageJudgment> JudgeAsync(string text, Func<string, Task<PageJudgeAnswer?>> ask, string version)
     {
         text = TextFolding.ForReading(text);
+        var pieces = Pieces(text.Length);
+        Task<PageJudgeAnswer?> AskPiece(int i) => ask(text.Substring(pieces[i].Start, pieces[i].Length));
         var answers = new List<PageJudgeAnswer>();
-        foreach (var (start, length) in Pieces(text.Length))
-        {
-            if (await ask(text.Substring(start, length)).ConfigureAwait(false) is not { } answer)
-                return new(PageJudgmentStatus.Unanswered, null, false, null, [], version);
+        while (answers.Count < pieces.Count && await AskPiece(answers.Count).ConfigureAwait(false) is { } answer)
             answers.Add(answer);
-        }
+        if (answers.Count < pieces.Count) return new(PageJudgmentStatus.Unanswered, null, false, null, [], version);
         var chosen = answers.MinBy(Rank)!;
         var organised = chosen.Category == PageCategory.ScamClaim && chosen.Organised;
-        var parties = answers.Where(a => a.Category != PageCategory.None).SelectMany(a => a.Parties)
+        return new(PageJudgmentStatus.Judged, chosen.Category, organised, Tier(chosen.Category, organised), PartiesWrittenIn(text, answers), version);
+    }
+
+    private static List<PageParty> PartiesWrittenIn(string text, IEnumerable<PageJudgeAnswer> answers) =>
+        answers.Where(a => a.Category != PageCategory.None).SelectMany(a => a.Parties)
             .Select(p => p with { Name = p.Name.Trim() })
             .Where(p => p.Name.Length > 0 && text.Contains(p.Name, StringComparison.OrdinalIgnoreCase))
             .Distinct().Take(MaxParties).ToList();
-        return new(PageJudgmentStatus.Judged, chosen.Category, organised, Tier(chosen.Category, organised), parties, version);
-    }
 }

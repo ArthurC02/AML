@@ -106,10 +106,10 @@ public sealed class StageReadingsPortTests : ServiceTestBase
         static NewsItem Item(string id, string text) => new(id, null, "標題", "某報", new PartialDate(2026, 5, 20), text);
         static IReadOnlyList<NewsItem> Items(string id) => [Item(id, "張文華遭列入制裁名單。"), Item(id, "檢方今日起訴張文華。")];
         var subject = new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], null, null, ["TW"], null, null, null, null, [], []);
-        var profile = new SourceProfile("DJ:1", null, ["張文華"], [], ["TW"], [], [new SourceCategory("Sanctions Lists", "")], [], [], [],
+        var profile = new SourceProfile(ProfileKey.Of("DJ:1"), null, ["張文華"], [], ["TW"], [], [new SourceCategory("Sanctions Lists", "")], [], [], [],
             new("OFAC", "SDN List", "Active", null), [], []);
         return new(subject, [new("張文華", "1", null, false), new("張文華", "2", null, false)],
-            new Dictionary<string, SourceProfile> { ["1"] = profile, ["2"] = profile with { ProfileKey = "DJ:2" } },
+            new Dictionary<string, SourceProfile> { ["1"] = profile, ["2"] = profile with { ProfileKey = ProfileKey.Of("DJ:2") } },
             new Dictionary<string, IReadOnlyList<NewsItem>> { ["1"] = Items("1"), ["2"] = Items("2") }, []);
     }
 

@@ -182,7 +182,7 @@ public sealed class PersonalDataBoundaryTests
         [
             "https://news.example.test/boundary/1", pageId, (string)page["text"]!, Files(relatedParty)[$"新聞資訊_{ProfileId}.txt"],
             .. page["persons"]!.AsArray().SelectMany(p => p!["forms"]!.AsArray().Select(f => (string)f!).Append((string)p["name"]!)),
-            .. hits.Result.Hits.Where(h => h.Profile.ProfileKey == $"DJ:{ProfileId}").SelectMany(h => h.Profile.Names),
+            .. hits.Result.Hits.Where(h => h.Profile.ProfileKey.ToString() == $"DJ:{ProfileId}").SelectMany(h => h.Profile.Names),
             hits.Lineage!.AsOf.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
         ];
         Assert.All(strings, v => Assert.Contains(v, publicInputs));
@@ -367,7 +367,7 @@ public sealed class PersonalDataBoundaryTests
         // The kept page was asked for by one readUrls with the URL and transient: true alone, waited for by getDocuments with
         // its page id and the job's wait (Search:PageWaitSeconds, 30) alone, and released at the run's end by releaseDocument,
         // its id in the path and no body: the platform keeps no page of the search (and no fetch job of it).
-        var pageId = Core.PublicTextReading.Pages.PageUrl.PageId("https://news.example.test/boundary/3");
+        var pageId = Core.PublicTextReading.Pages.PageId.Of("https://news.example.test/boundary/3").ToString();
         var readUrls = Assert.Single(sent, s => s is { Method: "POST", Url: "http://platform.test/v1/documents" });
         Assert.Equal("""{"urls":["https://news.example.test/boundary/3"],"transient":true}""", readUrls.Body);
         var lookups = sent.Where(s => s.Url == "http://platform.test/v1/documents/lookup").ToList();
@@ -449,7 +449,7 @@ public sealed class PersonalDataBoundaryTests
 
         // readUrls once with the URL alone (kept: no transient), getDocuments with the page id alone when the Case is created and
         // with the job's wait after; readText for the analyses; no header but the media types.
-        var pageId = Core.PublicTextReading.Pages.PageUrl.PageId(url);
+        var pageId = Core.PublicTextReading.Pages.PageId.Of(url).ToString();
         var sent = recorded.ToList();
         Assert.All(sent, s => Assert.StartsWith("http://platform.test/v1/", s.Url, StringComparison.Ordinal));
         Assert.All(sent.SelectMany(s => s.Headers), h => Assert.Contains(h, Headers));

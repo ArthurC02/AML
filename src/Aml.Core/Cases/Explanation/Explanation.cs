@@ -3,6 +3,7 @@ using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Conditions;
 using Aml.Core.Cases.Scoring;
 using Aml.Core.IdentityAdjudication;
+using Aml.Core.PartiesAndLists;
 using Aml.Core.PublicTextReading;
 using Aml.Core.SharedKernel;
 
@@ -35,7 +36,7 @@ public sealed record HitExplanation(
     [property: Description("hit 編號，從 1 開始")] int HitNumber,
     [property: Description("受檢對象：客戶或關聯人（關係）與姓名")][property: Sensitivity(Sensitivity.Personal)] string ScreenedSubject,
     [property: Description("名單編號（/api/profiles 路由使用）")] string ProfileId,
-    [property: Description("名單鍵（DJ:<名單編號>）")] string ProfileKey,
+    [property: Description("名單鍵（DJ:<名單編號>）")] ProfileKey ProfileKey,
     [property: Description("名單主要姓名")][property: Sensitivity(Sensitivity.Personal)] string? ProfileName,
     [property: Description("疑似名單表中命中的姓名")][property: Sensitivity(Sensitivity.Personal)] IReadOnlyList<string> MatchedNames,
     [property: Description("疑似名單表標示 Is RCA? = YES")] bool IsRca,
@@ -85,7 +86,7 @@ public sealed record ExplanationSource(
 public sealed record CaseExplanation(
     [property: Description("案件層級結果")] ScreeningAssessment CaseResult,
     [property: Description("每組受檢對象與名單的解釋")] IReadOnlyList<HitExplanation> Hits,
-    [property: Description("缺名單資料，或名單搜尋超過 100 筆上限，而無法評估的名單鍵")] IReadOnlyList<string> NotEvaluatedProfiles,
+    [property: Description("缺名單資料，或名單搜尋超過 100 筆上限，而無法評估的名單鍵")] IReadOnlyList<ProfileKey> NotEvaluatedProfiles,
     [property: Description("自輸入檔讀入的舊決定，從不成為系統判斷")] IReadOnlyList<ImportedDecision> ImportedDecisions,
     [property: Description("與前一個生效 revision 的差異；第一次分析為 null")] IReadOnlyList<PairChange>? ChangesFromPreviousRevision)
 {

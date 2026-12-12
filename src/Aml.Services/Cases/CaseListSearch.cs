@@ -17,9 +17,8 @@ public static class CaseListSearch
         var found = await lists.SearchAsync(subject, IdentityDecisionPolicy.SearchDocuments(subject), ct).ConfigureAwait(false);
         var sent = sentFileNames.Select(ProfileFiles.IdOf).OfType<string>().ToHashSet(StringComparer.Ordinal);
         var files = new Dictionary<string, string>(StringComparer.Ordinal) { [ListSearchFile.FileName] = ListSearch.Write(found.Snapshot) };
-        foreach (var c in found.Snapshot.Candidates.Where(c => !sent.Contains(c.ProfileId)))
-            if (found.Texts.TryGetValue(c.ProfileId, out var text))
-                files[ProfileFiles.FileName(c.ProfileId)] = text;
+        foreach (var c in found.Snapshot.Candidates.Where(c => !sent.Contains(c.ProfileId) && found.Texts.ContainsKey(c.ProfileId)))
+            files[ProfileFiles.FileName(c.ProfileId)] = found.Texts[c.ProfileId];
         return files;
     }
 }

@@ -14,12 +14,7 @@ internal sealed class TermPostings
         var ids = new Dictionary<string, int>(StringComparer.Ordinal);
         var aliasesWith = new List<List<int>>();
         idsPerAlias = new int[termsPerAlias.Count][];
-        for (var alias = 0; alias < termsPerAlias.Count; alias++)
-        {
-            var terms = termsPerAlias[alias];
-            var aliasIds = idsPerAlias[alias] = new int[terms.Length];
-            for (var t = 0; t < terms.Length; t++) aliasIds[t] = Post(terms[t], alias);
-        }
+        for (var alias = 0; alias < termsPerAlias.Count; alias++) idsPerAlias[alias] = Array.ConvertAll(termsPerAlias[alias], term => Post(term, alias));
         _ids = ids.ToFrozenDictionary(StringComparer.Ordinal);
         _aliasesWith = [.. aliasesWith.Select(a => a.ToArray())];
 

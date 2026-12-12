@@ -1,4 +1,5 @@
 extern alias platform;
+using System.Collections.Concurrent;
 using System.Text;
 using System.Threading.Channels;
 using Aml.Core.PublicTextReading.Pages;
@@ -21,29 +22,22 @@ public class DocumentLinesTests
     /// <summary>A body keeping what was written; only whole lines are read back.</summary>
     private sealed class Sink : Stream
     {
-        private readonly StringBuilder _text = new();
-        private readonly Lock _gate = new();
+        private readonly ConcurrentQueue<string> _text = new();
 
         public string[] Lines
         {
             get
             {
-                lock (_gate)
-                {
-                    var text = _text.ToString();
-                    return text[..(text.LastIndexOf('\n') + 1)].Split('\n', StringSplitOptions.RemoveEmptyEntries);
-                }
+                var text = string.Concat(_text);
+                return text[..(text.LastIndexOf('\n') + 1)].Split('\n', StringSplitOptions.RemoveEmptyEntries);
             }
         }
 
-        public override void Write(byte[] buffer, int offset, int count)
-        {
-            lock (_gate) _text.Append(Encoding.UTF8.GetString(buffer, offset, count));
-        }
+        public override void Write(byte[] buffer, int offset, int count) => _text.Enqueue(Encoding.UTF8.GetString(buffer, offset, count));
 
         public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
         {
-            lock (_gate) _text.Append(Encoding.UTF8.GetString(buffer.Span));
+            _text.Enqueue(Encoding.UTF8.GetString(buffer.Span));
             return ValueTask.CompletedTask;
         }
 
@@ -77,6 +71,23 @@ public class DocumentLinesTests
 
     private static string Page(string id) => $$"""{"schemaVersion":2,"pageId":"{{id}}","document":null}""";
 
+    private static SettledPage None(string id) => new(PageId.Parse(id), null);
+
+    // An id of another shape, which no page has, is answered first and as asked, never pending; then the pages as they come.
+    [Fact]
+    public async Task An_id_of_another_shape_is_answered_first_as_asked()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var pages = Channel.CreateUnbounded<SettledPage>();
+        var sink = new Sink();
+        await pages.Writer.WriteAsync(None(A), ct);
+        pages.Writer.Complete();
+
+        await DocumentLines.WriteAsync(sink, [A, "QZMARK7", ""], pages.Reader.ReadAllAsync(ct), new ManualTimeProvider(T0), ct);
+
+        Assert.Equal([Page("QZMARK7"), Page(""), Page(A), """{"schemaVersion":2,"complete":true,"pending":[]}"""], sink.Lines);
+    }
+
     // A page at once, then nothing: a heartbeat at 10 s and at 20 s naming the id not yet answered (none at 19 s), then the
     // second page as it comes and the last line with none pending.
     [Fact]
@@ -86,7 +97,7 @@ public class DocumentLinesTests
         var clock = new ManualTimeProvider(T0);
         var pages = Channel.CreateUnbounded<SettledPage>();
         var sink = new Sink();
-        await pages.Writer.WriteAsync(new(A, null), ct);
+        await pages.Writer.WriteAsync(None(A), ct);
 
         var writing = DocumentLines.WriteAsync(sink, [A, B], pages.Reader.ReadAllAsync(ct), clock, ct);
         await LinesAsync(sink, 1, ct);
@@ -96,7 +107,7 @@ public class DocumentLinesTests
         Assert.Equal(2, sink.Lines.Length);
         clock.Advance(TimeSpan.FromSeconds(1));
         await LinesAsync(sink, 3, ct);
-        await pages.Writer.WriteAsync(new(B, null), ct);
+        await pages.Writer.WriteAsync(None(B), ct);
         pages.Writer.Complete();
         await writing;
 
@@ -111,7 +122,7 @@ public class DocumentLinesTests
         var ct = TestContext.Current.CancellationToken;
         var pages = Channel.CreateUnbounded<SettledPage>();
         var sink = new Sink();
-        await pages.Writer.WriteAsync(new(A, null), ct);
+        await pages.Writer.WriteAsync(None(A), ct);
         pages.Writer.Complete();
 
         await DocumentLines.WriteAsync(sink, [A, B, B], pages.Reader.ReadAllAsync(ct), new ManualTimeProvider(T0), ct);
@@ -169,7 +180,7 @@ public class DocumentLinesTests
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         var pages = Channel.CreateUnbounded<SettledPage>();
         var sink = new Sink();
-        await pages.Writer.WriteAsync(new(A, null), cancel.Token);
+        await pages.Writer.WriteAsync(None(A), cancel.Token);
 
         var writing = DocumentLines.WriteAsync(sink, [A, B], pages.Reader.ReadAllAsync(cancel.Token), new ManualTimeProvider(T0), cancel.Token);
         await LinesAsync(sink, 1, TestContext.Current.CancellationToken);

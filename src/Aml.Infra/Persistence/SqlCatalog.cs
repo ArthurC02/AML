@@ -26,9 +26,8 @@ public sealed class SqlCatalog
             .ToDictionary(n => n["Sql.Sql.".Length..^".xml".Length], n => Parse(asm.GetManifestResourceStream(n)!, schemas, n));
 
         var reference = catalogs.Values.First().Keys.ToHashSet();
-        foreach (var (name, statements) in catalogs)
-            if (!reference.SetEquals(statements.Keys))
-                throw new InvalidOperationException($"Sql.{name}.xml does not define the same statement ids as the other catalogs");
+        if (catalogs.FirstOrDefault(c => !reference.SetEquals(c.Value.Keys)).Key is { } name)
+            throw new InvalidOperationException($"Sql.{name}.xml does not define the same statement ids as the other catalogs");
 
         return catalogs.TryGetValue(provider.ToLowerInvariant(), out var chosen)
             ? new SqlCatalog(chosen)
@@ -42,24 +41,27 @@ public sealed class SqlCatalog
             var settings = new XmlReaderSettings { ValidationType = ValidationType.Schema, Schemas = schemas, DtdProcessing = DtdProcessing.Prohibit };
             settings.ValidationEventHandler += (_, e) => throw new InvalidOperationException($"{name}: {e.Message}", e.Exception);
             using var reader = XmlReader.Create(stream, settings);
-            var doc = XDocument.Load(reader);
-
-            var result = new Dictionary<string, string>();
-            foreach (var (id, sql) in doc.Root!.Elements(Ns + "module").SelectMany(module => Statements(module, name)))
-                result[id] = sql;
-            return result;
+            return Statements(XDocument.Load(reader), name);
         }
     }
 
-    // A module's statements in document order, each id prefixed by the module's name.
-    private static IEnumerable<(string Id, string Sql)> Statements(XElement module, string name)
+    private static Dictionary<string, string> Statements(XDocument doc, string name)
     {
-        foreach (var st in module.Elements(Ns + "statement"))
-        {
-            var id = (string)st.Attribute("id")!;
-            if (!id.StartsWith((string)module.Attribute("name")! + ".", StringComparison.Ordinal))
-                throw new InvalidOperationException($"{name}: statement '{id}' is not prefixed by its module");
-            yield return (id, ((string)st.Element(Ns + "sql")!).Trim());
-        }
+        var result = new Dictionary<string, string>();
+        foreach (var (id, sql) in doc.Root!.Elements(Ns + "module").SelectMany(module => Statements(module, name)))
+            result[id] = sql;
+        return result;
+    }
+
+    // A module's statements in document order, each id prefixed by the module's name.
+    private static IEnumerable<(string Id, string Sql)> Statements(XElement module, string name) =>
+        module.Elements(Ns + "statement").Select(st => Statement(st, (string)module.Attribute("name")!, name));
+
+    private static (string Id, string Sql) Statement(XElement st, string module, string name)
+    {
+        var id = (string)st.Attribute("id")!;
+        if (!id.StartsWith(module + ".", StringComparison.Ordinal))
+            throw new InvalidOperationException($"{name}: statement '{id}' is not prefixed by its module");
+        return (id, ((string)st.Element(Ns + "sql")!).Trim());
     }
 }

@@ -13,29 +13,34 @@ public static partial class NewsDigests
         int? latestYear, List<int> at)
     {
         var events = new List<NewsEvent>();
-        var triggers = StageText.Spans(blanked, 0, blanked.Length, StageText.SentenceEnds).Where(x => x.Length > 0)
+        using var triggers = StageText.Spans(blanked, 0, blanked.Length, StageText.SentenceEnds).Where(x => x.Length > 0)
             .SelectMany(x => new Sentence(text, blanked, x.Start, x.Length, published, latestYear).Clauses())
             .SelectMany(c => c.Triggers(), (c, t) => (Clause: c, t.Type, t.Match))
-            .Take(MaxTriggers);
-        foreach (var (clause, type, m) in triggers)
-        {
-            var sentence = clause.Sentence;
-            var actor = Actor(mentions, sentence.Start, clause.Start, clause.Length, clause.Start + m.Index, clause.HasPronoun);
-            var certainty = Certainty(clause.Blanked, m, clause.ModalEnd, clause.UnderCondition);
-            if (!sentence.Seen.Add((type, actor?.Key, certainty))) continue;
-            // A date belongs to its own clause; the penalty, probation and finality run over clauses, so they come from the sentence.
-            // ponytail: two people sentenced in one sentence share its penalties; split by clause if that shows up.
-            var (own, all) = (clause.Slots, sentence.Slots);
-            events.Add(new NewsEvent(type, certainty, Source(blanked, sentence.Start, clause.Start + m.Index), actor is null ? null : shownAs[actor.Key], actor?.Match,
-                own.Date, own.DateValue, own.Agency ?? all.Agency, all.Offences, all.Categories, own.Amount ?? all.Amount,
-                type == NewsEventType.Conviction ? all.Penalty : null,
-                type == NewsEventType.Indictment ? own.RequestedPenalty ?? all.RequestedPenalty : null,
-                type is NewsEventType.Conviction or NewsEventType.Acquittal or NewsEventType.NonIndictment && certainty == NewsCertainty.Stated && all.Final,
-                Quote(sentence.Text)));
-            at.Add(sentence.Start + (sentence.Text.Length - sentence.Text.TrimStart().Length)); // where the quote starts: Quote trims the sentence
-            if (events.Count == MaxEvents) return events;
-        }
+            .Take(MaxTriggers).GetEnumerator();
+        // The count is checked before the next trigger is read, so no clause past the last event is read.
+        while (events.Count < MaxEvents && triggers.MoveNext())
+            AddEvent(events, at, blanked, mentions, shownAs, triggers.Current);
         return events;
+    }
+
+    private static void AddEvent(List<NewsEvent> events, List<int> at, string blanked, List<Mention> mentions, Dictionary<string, string> shownAs,
+        (Clause Clause, NewsEventType Type, Match Match) trigger)
+    {
+        var (clause, type, m) = trigger;
+        var sentence = clause.Sentence;
+        var actor = Actor(mentions, sentence.Start, clause.Start, clause.Length, clause.Start + m.Index, clause.HasPronoun);
+        var certainty = Certainty(clause.Blanked, m, clause.ModalEnd, clause.UnderCondition);
+        if (!sentence.Seen.Add((type, actor?.Key, certainty))) return;
+        // A date belongs to its own clause; the penalty, probation and finality run over clauses, so they come from the sentence.
+        // ponytail: two people sentenced in one sentence share its penalties; split by clause if that shows up.
+        var (own, all) = (clause.Slots, sentence.Slots);
+        events.Add(new NewsEvent(type, certainty, Source(blanked, sentence.Start, clause.Start + m.Index), actor is null ? null : shownAs[actor.Key], actor?.Match,
+            own.Date, own.DateValue, own.Agency ?? all.Agency, all.Offences, all.Categories, own.Amount ?? all.Amount,
+            type == NewsEventType.Conviction ? all.Penalty : null,
+            type == NewsEventType.Indictment ? own.RequestedPenalty ?? all.RequestedPenalty : null,
+            type is NewsEventType.Conviction or NewsEventType.Acquittal or NewsEventType.NonIndictment && certainty == NewsCertainty.Stated && all.Final,
+            Quote(sentence.Text)));
+        at.Add(sentence.Start + (sentence.Text.Length - sentence.Text.TrimStart().Length)); // where the quote starts: Quote trims the sentence
     }
 
     /// <summary>Slots read once, when an event first needs them; one event per type, actor and certainty.</summary>
@@ -53,42 +58,48 @@ public static partial class NewsDigests
         public IEnumerable<Clause> Clauses()
         {
             var conditional = false;
-            foreach (var (c, cl) in StageText.Spans(blanked, start, length, StageText.ClauseEnds))
+            foreach (var (c, cl) in StageText.Spans(blanked, start, length, StageText.ClauseEnds).Where(x => x.Length > 0))
             {
-                if (cl == 0) continue;
                 var clause = blanked.Substring(c, cl);
                 conditional = UnderCondition(conditional, clause);
-                var found = Triggers.SelectMany(t => t.Pattern.Matches(clause).Take(MaxTriggers).Select(m => (t.Type, m))).OrderBy(x => x.m.Index).ToList();
-                if (found.Count > 0) yield return new Clause(this, text, c, clause, conditional, found, published, latestYear);
+                yield return new Clause(this, text, c, clause, conditional, published, latestYear);
             }
         }
     }
 
-    private sealed class Clause(Sentence sentence, string text, int start, string blanked, bool underCondition, List<(NewsEventType Type, Match Match)> found,
-        PartialDate? published, int? latestYear)
+    private sealed class Clause(Sentence sentence, string text, int start, string blanked, bool underCondition, PartialDate? published, int? latestYear)
     {
         private Slots? _slots;
+        private int? _modalEnd;
+        private bool? _hasPronoun;
 
         public Sentence Sentence => sentence;
         public int Start => start;
         public int Length => blanked.Length;
         public string Blanked => blanked;
         public bool UnderCondition => underCondition;
-        public int ModalEnd { get; } = StageText.FirstModalEnd(blanked);
-        public bool HasPronoun { get; } = Pronoun().IsMatch(blanked);
+        public int ModalEnd => _modalEnd ??= StageText.FirstModalEnd(blanked);
+        public bool HasPronoun => _hasPronoun ??= Pronoun().IsMatch(blanked);
         public Slots Slots => _slots ??= Slots.Of(Head(text.Substring(start, blanked.Length)), published, latestYear, withOffences: false);
 
         /// <summary>One event a place: 不起訴 is not also 起訴, and the 起訴 of 起訴書 is none.</summary>
-        public IEnumerable<(NewsEventType Type, Match Match)> Triggers()
+        public List<(NewsEventType Type, Match Match)> Triggers()
         {
+            var found = NewsDigests.Triggers.SelectMany(t => t.Pattern.Matches(blanked).Take(MaxTriggers).Select(m => (t.Type, m))).OrderBy(x => x.m.Index);
+            var placed = new List<(NewsEventType Type, Match Match)>();
             var end = 0;
-            foreach (var (type, m) in found)
-            {
-                if (m.Index < end) continue;
-                end = m.Index + m.Length;
-                if (type == NewsEventType.Indictment && end < blanked.Length && blanked[end] == '書') continue;
-                yield return (type, m);
-            }
+            foreach (var trigger in found) end = Place(trigger, end, placed);
+            return placed;
+        }
+
+        // The end of the place the trigger takes, or the place before it when the trigger falls inside that one.
+        private int Place((NewsEventType Type, Match Match) trigger, int end, List<(NewsEventType Type, Match Match)> placed)
+        {
+            var (type, m) = trigger;
+            if (m.Index < end) return end;
+            var after = m.Index + m.Length;
+            if (!(type == NewsEventType.Indictment && after < blanked.Length && blanked[after] == '書')) placed.Add(trigger);
+            return after;
         }
     }
 
@@ -104,16 +115,19 @@ public static partial class NewsDigests
 
     private static bool StartsWithAny(ReadOnlySpan<char> s, string[] words)
     {
-        foreach (var w in words)
-            if (s.StartsWith(w, StringComparison.Ordinal)) return true;
-        return false;
+        var i = 0;
+        while (i < words.Length && !s.StartsWith(words[i], StringComparison.Ordinal)) i++;
+        return i < words.Length;
     }
 
-    private static bool EndsWithAny(ReadOnlySpan<char> s, string[] words)
+    internal static bool EndsWithAny(ReadOnlySpan<char> s, string[] words) => EndingWord(s, words) is not null;
+
+    /// <summary>The first of the words that ends the text, in the words' order.</summary>
+    internal static string? EndingWord(ReadOnlySpan<char> s, string[] words)
     {
-        foreach (var w in words)
-            if (s.EndsWith(w, StringComparison.Ordinal)) return true;
-        return false;
+        var i = 0;
+        while (i < words.Length && !s.EndsWith(words[i], StringComparison.Ordinal)) i++;
+        return i < words.Length ? words[i] : null;
     }
 
     private static readonly string[] Conditions = ["若", "如果", "倘若", "假如", "一旦"];
@@ -138,12 +152,8 @@ public static partial class NewsDigests
         return requested && !after.ContainsAny(Granted) ? NewsCertainty.Requested : NewsCertainty.Stated;
     }
 
-    private static ReadOnlySpan<char> WithoutPassive(ReadOnlySpan<char> before)
-    {
-        foreach (var passive in Passives)
-            if (before.EndsWith(passive, StringComparison.Ordinal)) return before[..^passive.Length];
-        return before;
-    }
+    private static ReadOnlySpan<char> WithoutPassive(ReadOnlySpan<char> before) =>
+        EndingWord(before, Passives) is { } passive ? before[..^passive.Length] : before;
 
     private static readonly string[] Denials = ["不予", "不得", "免予", "無須", "不准"];
 
@@ -158,14 +168,21 @@ public static partial class NewsDigests
         var from = Math.Max(sentence, trigger - CueWindow);
         var window = blanked.AsSpan(from, trigger - from);
         var (at, source) = (-1, NewsSource.Media);
-        foreach (var (cue, kind) in AttributionCues)
-            if (window.LastIndexOf(cue, StringComparison.Ordinal) is var i && i > at) (at, source) = (i, kind);
+        foreach (var (cue, kind) in AttributionCues) (at, source) = Nearer((at, source), (window.LastIndexOf(cue, StringComparison.Ordinal), kind));
         if (at < 0) return NewsSource.Media;
         // A denial (否認犯行，…) is the defendant's own clause, not what the report goes on to say.
         if (source == NewsSource.Defence && window[at..].IndexOfAny('，', ',') >= 0) return NewsSource.Media;
-        foreach (var contrast in Contrasts)
-            if (window.LastIndexOf("，" + contrast, StringComparison.Ordinal) > at) return NewsSource.Media;
-        return source;
+        return ContrastAfter(window, at) ? NewsSource.Media : source;
+    }
+
+    // On a tie the cue listed first stays.
+    private static (int At, NewsSource Source) Nearer((int At, NewsSource Source) kept, (int At, NewsSource Source) cue) => cue.At > kept.At ? cue : kept;
+
+    private static bool ContrastAfter(ReadOnlySpan<char> window, int at)
+    {
+        var i = 0;
+        while (i < Contrasts.Length && window.LastIndexOf("，" + Contrasts[i], StringComparison.Ordinal) <= at) i++;
+        return i < Contrasts.Length;
     }
 
     // Source-introducing predicates (FactBank, PARC): whose claim the event is.
@@ -198,21 +215,34 @@ public static partial class NewsDigests
 
     private static Mention? Actor(List<Mention> mentions, int sentence, int clause, int clauseLength, int trigger, bool pronoun, bool skipBystanders)
     {
-        bool Counts(Mention m) => !(skipBystanders && m.Role is { } role && Bystanders.Contains(role.TrimStart('前')));
+        // The last counted mention of the clause before the trigger, else the first at or after it.
         var first = FirstAtOrAfter(mentions, clause);
-        Mention? before = null, after = null;
-        for (var i = first; i < mentions.Count && mentions[i].At < clause + clauseLength; i++)
+        var end = clause + clauseLength;
+        var at = NextCounted(mentions, first, end, skipBystanders);
+        Mention? before = null;
+        while (at >= 0 && mentions[at].At < trigger)
         {
-            var m = mentions[i];
-            if (!Counts(m)) continue;
-            if (m.At < trigger) before = m;
-            else { after = m; break; }
+            before = mentions[at];
+            at = NextCounted(mentions, at + 1, end, skipBystanders);
         }
-        if ((before ?? after) is { } inClause) return inClause;
-        Mention? earlier = null;
-        for (var i = first - 1; i >= 0; i--)
-            if (Counts(mentions[i])) { earlier = mentions[i]; break; }
+        if ((before ?? (at >= 0 ? mentions[at] : null)) is { } inClause) return inClause;
+        var earlier = PreviousCounted(mentions, first - 1, skipBystanders) is var k and >= 0 ? mentions[k] : null;
         return pronoun ? earlier : earlier is { } e && e.At >= sentence ? e : null;
+    }
+
+    private static bool Counts(Mention m, bool skipBystanders) => !(skipBystanders && m.Role is { } role && Bystanders.Contains(role.TrimStart('前')));
+
+    // The index of the first counted mention from i that starts before end, or -1.
+    private static int NextCounted(List<Mention> mentions, int i, int end, bool skipBystanders)
+    {
+        while (i < mentions.Count && mentions[i].At < end && !Counts(mentions[i], skipBystanders)) i++;
+        return i < mentions.Count && mentions[i].At < end ? i : -1;
+    }
+
+    private static int PreviousCounted(List<Mention> mentions, int i, bool skipBystanders)
+    {
+        while (i >= 0 && !Counts(mentions[i], skipBystanders)) i--;
+        return i;
     }
 
     private static int FirstAtOrAfter(List<Mention> mentions, int at)
@@ -221,7 +251,7 @@ public static partial class NewsDigests
         while (lo < hi)
         {
             var mid = (lo + hi) / 2;
-            if (mentions[mid].At < at) lo = mid + 1; else hi = mid;
+            (lo, hi) = mentions[mid].At < at ? (mid + 1, hi) : (lo, mid);
         }
         return lo;
     }
@@ -250,9 +280,7 @@ public static partial class NewsDigests
         {
             var before = text.AsSpan(0, m.Index);
             if (before.Length >= 2 && before[^1] == '年' && char.IsAsciiDigit(before[^2])) return true; // the text is read folded: no full-width digit
-            foreach (var word in TermWords)
-                if (before.EndsWith(word, StringComparison.Ordinal)) return true;
-            return false;
+            return EndsWithAny(before, TermWords);
         }
 
         private static readonly string[] TermWords =
@@ -267,32 +295,37 @@ public static partial class NewsDigests
     private static List<(string Word, string? Category)> Offences(string sentence)
     {
         sentence = WithoutInnocentCompounds(sentence);
-        var found = new List<(int At, string Word, string? Category)>();
         var covered = new bool[sentence.Length];
-        foreach (var (word, category) in OffenceWords)
-            if (Cover(sentence, word, covered) is var at and >= 0 && !found.Exists(f => f.Word == word)) found.Add((at, word, category));
-        return found.OrderBy(f => f.At).Take(MaxOffences).Select(f => (f.Word, f.Category)).ToList();
+        // Every word covers its places in the table's order, before the found ones are ordered by place.
+        return OffenceWords.Select(w => (At: Cover(sentence, w.Word, covered), w.Word, w.Category)).Where(f => f.At >= 0)
+            .DistinctBy(f => f.Word, StringComparer.Ordinal).OrderBy(f => f.At).Take(MaxOffences).Select(f => (f.Word, f.Category)).ToList();
     }
 
     private static int Cover(string sentence, string word, bool[] covered)
     {
         var first = -1;
         for (var at = sentence.IndexOf(word, StringComparison.Ordinal); at >= 0; at = sentence.IndexOf(word, at + word.Length, StringComparison.Ordinal))
-        {
-            if (covered.AsSpan(at, word.Length).Contains(true)) continue;
-            covered.AsSpan(at, word.Length).Fill(true);
-            if (first < 0) first = at;
-        }
+            first = Claim(covered, at, word.Length) && first < 0 ? at : first;
         return first;
     }
 
-    // Blanked, same length, before OffenceWords match, so places in the text stay where they were.
-    private static readonly string[] InnocentCompounds = ["企圖利用", "意圖利用", "自行車手", "賽車手", "情緒勒索", "道德綁架"];
+    // A place already covered by a longer word is not claimed again.
+    private static bool Claim(bool[] covered, int at, int length)
+    {
+        var place = covered.AsSpan(at, length);
+        if (place.Contains(true)) return false;
+        place.Fill(true);
+        return true;
+    }
 
+    // Blanked, same length, before OffenceWords match, so places in the text stay where they were.
+    private static readonly (string Phrase, string Blank)[] InnocentCompounds =
+        [.. new[] { "企圖利用", "意圖利用", "自行車手", "賽車手", "情緒勒索", "道德綁架" }.Select(p => (p, TextSpacing.Blank(p.Length)))];
+
+    // Replace returns the same string where the phrase is absent.
     internal static string WithoutInnocentCompounds(string text)
     {
-        foreach (var phrase in InnocentCompounds)
-            if (text.Contains(phrase, StringComparison.Ordinal)) text = text.Replace(phrase, TextSpacing.Blank(phrase.Length), StringComparison.Ordinal);
+        foreach (var (phrase, blank) in InnocentCompounds) text = text.Replace(phrase, blank, StringComparison.Ordinal);
         return text;
     }
 
@@ -326,65 +359,73 @@ public static partial class NewsDigests
     {
         if (raw is null) return null;
         var t = raw.Replace('（', '(').Replace('）', ')'); // the text is read folded: its digits are ASCII
-        if (AbsoluteDate().Match(t) is { Success: true } a)
-        {
-            var year = Number(a.Groups["y"]);
-            if (a.Groups["roc"].Success || year < PartialDate.FirstGregorianYear) year += 1911;
-            return latestYear is not { } latest || year <= latest + 1 ? Day(year, Number(a.Groups["m"]), a.Groups["d"].Success ? Number(a.Groups["d"]) : null) : null;
-        }
+        if (AbsoluteDate().Match(t) is { Success: true } a) return AbsoluteDay(a, latestYear);
         if (published is not { } p || p.Year < 1800) return null;
-        if (MonthDay().Match(t) is { Success: true } md)
-        {
-            var month = Number(md.Groups["m"]);
-            int? day = md.Groups["d"].Success ? Number(md.Groups["d"]) : null;
-            if (md.Groups["rel"].Success) return Day(md.Groups["rel"].Value == "去" ? p.Year - 1 : p.Year, month, day);
-            var year = p.Month is { } pm && (month > pm || month == pm && day > (p.Day ?? 31)) ? p.Year - 1 : p.Year;
-            return LatestYearWith(year, month, day);
-        }
+        if (MonthDay().Match(t) is { Success: true } md) return MonthDayBefore(md, p);
         if (DayOfMonth().Match(t) is { Success: true } dm && p is { Month: { } m0, Day: { } d0 })
         {
             var day = Number(dm.Groups["d"]);
             var month = new DateOnly(p.Year, m0, 1);
             return LatestMonthWith(day > d0 ? month.AddMonths(-1) : month, day);
         }
-        if (p is { Month: { } mm, Day: { } dd })
-        {
-            var today = new DateOnly(p.Year, mm, dd);
-            DateOnly? back = t switch { "昨天" or "昨日" => today.AddDays(-1), "今天" or "今日" => today, "前天" or "前日" => today.AddDays(-2), _ => null };
-            if (back is { } b) return new PartialDate(b.Year, b.Month, b.Day);
-        }
-        return t switch
-        {
-            "去年" => new PartialDate(p.Year - 1),
-            "今年" => new PartialDate(p.Year),
-            "上月" when p.Month is { } um => um == 1 ? new PartialDate(p.Year - 1, 12) : new PartialDate(p.Year, um - 1),
-            "本月" when p.Month is { } bm => new PartialDate(p.Year, bm),
-            _ => null,
-        };
-
-        static int Number(Group g) => int.Parse(g.Value, NumberStyles.None, CultureInfo.InvariantCulture);
-
-        // 2月29日 goes back to the last leap year.
-        static PartialDate? LatestYearWith(int year, int month, int? day)
-        {
-            for (var back = 0; back < 8; back++)
-                if (Day(year - back, month, day) is { } found) return found;
-            return null;
-        }
-
-        // 31日 published on 1 March is 31 January.
-        static PartialDate? LatestMonthWith(DateOnly month, int day)
-        {
-            for (var back = 0; back < 3; back++, month = month.AddMonths(-1))
-                if (Day(month.Year, month.Month, day) is { } found) return found;
-            return null;
-        }
-
-        static PartialDate? Day(int year, int month, int? day) =>
-            month is < 1 or > 12 || year is < 1800 or > 9999 ? null
-            : day is null ? new PartialDate(year, month)
-            : day >= 1 && day <= DateTime.DaysInMonth(year, month) ? new PartialDate(year, month, day) : null;
+        return RelativeDay(t, p) ?? RelativeYearOrMonth(t, p);
     }
+
+    private static PartialDate? AbsoluteDay(Match a, int? latestYear)
+    {
+        var year = Number(a.Groups["y"]);
+        if (a.Groups["roc"].Success || year < PartialDate.FirstGregorianYear) year += 1911;
+        return latestYear is not { } latest || year <= latest + 1 ? Day(year, Number(a.Groups["m"]), a.Groups["d"].Success ? Number(a.Groups["d"]) : null) : null;
+    }
+
+    private static PartialDate? MonthDayBefore(Match md, PartialDate p)
+    {
+        var month = Number(md.Groups["m"]);
+        int? day = md.Groups["d"].Success ? Number(md.Groups["d"]) : null;
+        if (md.Groups["rel"].Success) return Day(md.Groups["rel"].Value == "去" ? p.Year - 1 : p.Year, month, day);
+        var year = p.Month is { } pm && (month > pm || month == pm && day > (p.Day ?? 31)) ? p.Year - 1 : p.Year;
+        return LatestYearWith(year, month, day);
+    }
+
+    private static PartialDate? RelativeDay(string t, PartialDate p)
+    {
+        if (p is not { Month: { } mm, Day: { } dd }) return null;
+        var today = new DateOnly(p.Year, mm, dd);
+        DateOnly? back = t switch { "昨天" or "昨日" => today.AddDays(-1), "今天" or "今日" => today, "前天" or "前日" => today.AddDays(-2), _ => null };
+        return back is { } b ? new PartialDate(b.Year, b.Month, b.Day) : null;
+    }
+
+    private static PartialDate? RelativeYearOrMonth(string t, PartialDate p) => t switch
+    {
+        "去年" => new PartialDate(p.Year - 1),
+        "今年" => new PartialDate(p.Year),
+        "上月" when p.Month is { } um => um == 1 ? new PartialDate(p.Year - 1, 12) : new PartialDate(p.Year, um - 1),
+        "本月" when p.Month is { } bm => new PartialDate(p.Year, bm),
+        _ => null,
+    };
+
+    private static int Number(Group g) => int.Parse(g.Value, NumberStyles.None, CultureInfo.InvariantCulture);
+
+    // 2月29日 goes back to the last leap year.
+    private static PartialDate? LatestYearWith(int year, int month, int? day)
+    {
+        PartialDate? found = null;
+        for (var back = 0; back < 8 && found is null; back++) found = Day(year - back, month, day);
+        return found;
+    }
+
+    // 31日 published on 1 March is 31 January.
+    private static PartialDate? LatestMonthWith(DateOnly month, int day)
+    {
+        PartialDate? found = null;
+        for (var back = 0; back < 3 && found is null; back++, month = month.AddMonths(-1)) found = Day(month.Year, month.Month, day);
+        return found;
+    }
+
+    private static PartialDate? Day(int year, int month, int? day) =>
+        month is < 1 or > 12 || year is < 1800 or > 9999 ? null
+        : day is null ? new PartialDate(year, month)
+        : day >= 1 && day <= DateTime.DaysInMonth(year, month) ? new PartialDate(year, month, day) : null;
 
     // [0-9], not \d (the date is read half-width): extraction-and-normalization.md#text-cleaning.
     [GeneratedRegex(@"^(?<roc>民國)?(?<y>[0-9]{2,4})年(?<m>[0-9]{1,2})月(?:(?<d>[0-9]{1,2})日)?$")]

@@ -33,7 +33,7 @@ public sealed class CasePagesRetryTests : ServiceTestBase
 
     private static string Url(int n) => $"https://{Host}/a/{n}";
 
-    private static string Id(int n) => PageUrl.PageId(Url(n));
+    private static PageId Id(int n) => PageId.Of(Url(n));
 
     // A page naming the subject as indicted; a URL not served is refused by robots.txt.
     private void Serve(params int[] pages)
@@ -104,19 +104,19 @@ public sealed class CasePagesRetryTests : ServiceTestBase
             return inner.SubmitAsync(canonicalUrls, transient, ct);
         }
 
-        public IAsyncEnumerable<SettledPage> GetAllAsync(IReadOnlyList<string> pageIds, TimeSpan wait, CancellationToken ct)
+        public IAsyncEnumerable<SettledPage> GetAllAsync(IReadOnlyList<PageId> pageIds, TimeSpan wait, CancellationToken ct)
         {
             Reads.Add((pageIds.Count, wait));
             return inner.GetAllAsync(pageIds, wait, ct);
         }
 
-        public Task<PageRecord?> GetAsync(string pageId, CancellationToken ct)
+        public Task<PageRecord?> GetAsync(PageId pageId, CancellationToken ct)
         {
             Gets++;
             return inner.GetAsync(pageId, ct);
         }
 
-        public Task ReleaseAsync(IReadOnlyList<string> pageIds, CancellationToken ct) => inner.ReleaseAsync(pageIds, ct);
+        public Task ReleaseAsync(IReadOnlyList<PageId> pageIds, CancellationToken ct) => inner.ReleaseAsync(pageIds, ct);
     }
 
     // 300 URLs are one submit and one read as they stand; the job's attempt is one read of its 300 ids: never a call a URL.
@@ -133,7 +133,7 @@ public sealed class CasePagesRetryTests : ServiceTestBase
         Assert.Equal([300], counted.Submits);
         Assert.Equal([(300, TimeSpan.Zero)], counted.Reads);
         var job = await PayloadAsync(ct);
-        Assert.Equal(urls.Select(PageUrl.PageId), job.PageIds);
+        Assert.Equal(urls.Select(PageId.Of), job.PageIds);
         await using (var c = await _db.OpenAsync(ct))
             Assert.DoesNotContain(Host, await c.QuerySingleAsync<string>("SELECT payload FROM job WHERE job_type = 'PIN_CASE_PAGES'"), StringComparison.Ordinal);
 

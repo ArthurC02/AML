@@ -103,7 +103,7 @@ internal static class KycScore
                     }
                 }
             }
-            var page = Aml.Core.PublicTextReading.Pages.PageReadings.Read(doc.Name, doc.Text, model, []);
+            var page = Aml.Core.PublicTextReading.Pages.PageReadings.Read(Aml.Core.PublicTextReading.Pages.PageId.Of(doc.Name), doc.Text, model, []);
             var pageEntities = page.Model?.Entities ?? [];
             var goldRoles = owners.Values.Distinct().SelectMany(o => o.Parties.Select(role => (o.Id, Role: role))).ToHashSet();
             var readRoles = new HashSet<(string Id, string Role)>();

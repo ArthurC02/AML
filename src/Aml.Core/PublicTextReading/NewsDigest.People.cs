@@ -14,42 +14,51 @@ public static partial class NewsDigests
         var shown = names.FirstOrDefault(n => text.Contains(n, StringComparison.OrdinalIgnoreCase));
         foreach (var name in names.OrderByDescending(n => n.Length))
             AddAll(found, text, name, ProfileKey, shown ?? name, NewsMatch.ProfileName);
-
-        var others = new List<string>();
-        foreach (var m in RoleThenName().Matches(text).Take(MaxMentions).Concat(ClauseOpeningName().Matches(text).Take(MaxMentions)))
-            if (TrimName(m.Groups["name"].Value) is { } name && !HoldsOrganisation(text, m.Groups["name"].Index, name.Length)) others.Add(name);
-        foreach (Match m in DottedName().Matches(text).Take(MaxMentions))
-            if (Dotted(m) is { } name) others.Add(name);
-        foreach (Match m in Pseudonym().Matches(text).Take(MaxMentions)) others.Add(m.Groups["name"].Value);
-        foreach (Match m in LetteredParty().Matches(text).Take(MaxMentions)) others.Add(m.Value);
-        foreach (var name in others.Distinct(StringComparer.Ordinal).Take(MaxPeople))
+        foreach (var name in OtherNames(text).Distinct(StringComparer.Ordinal).Take(MaxPeople))
         {
             // Only the Profile's own name is theirs: 王明 is not 王明華.
             var profile = names.Contains(name, StringComparer.OrdinalIgnoreCase);
             AddAll(found, text, name, profile ? ProfileKey : name, profile ? shown ?? name : name, profile ? NewsMatch.ProfileName : NewsMatch.OtherPerson);
         }
+        // The count is checked after the next match is read, as a loop that breaks at the bound reads it.
+        foreach (var m in NativeNameForms.Anonymised().Matches(text).TakeWhile(_ => found.Count < MaxFound)) AddAnonymous(found, text, m, surnames);
+        return LinkAliases(OnePerPlace(text, found));
+    }
 
-        foreach (Match m in NativeNameForms.Anonymised().Matches(text))
-        {
-            if (found.Count >= MaxFound) break;
-            var surname = m.Groups["surname"].Value;
-            if (surname.Length == 1 && !StageGlossary.CommonSurnames.Contains(surname[0], StringComparison.Ordinal)) continue;
-            if (!m.Groups["named"].Success && !StandsAlone(text, m)) continue;
-            found.Add(new(m.Index, m.Length, "~" + surname, m.Value, surnames.Contains(surname) ? NewsMatch.ProfileSurname : NewsMatch.OtherPerson,
-                AnonymousRole(m.Groups["kind"].Value), Anonymous: true));
-        }
+    private static List<string> OtherNames(string text) =>
+    [
+        .. RoleThenName().Matches(text).Take(MaxMentions).Concat(ClauseOpeningName().Matches(text).Take(MaxMentions))
+            .Select(m => (Name: TrimName(m.Groups["name"].Value), At: m.Groups["name"].Index))
+            .Where(x => x.Name is not null && !HoldsOrganisation(text, x.At, x.Name.Length)).Select(x => x.Name!),
+        .. DottedName().Matches(text).Take(MaxMentions).Select(Dotted).OfType<string>(),
+        .. Pseudonym().Matches(text).Take(MaxMentions).Select(m => m.Groups["name"].Value),
+        .. LetteredParty().Matches(text).Take(MaxMentions).Select(m => m.Value),
+    ];
 
-        // One mention per place, the longest; then the role written just before it.
+    private static void AddAnonymous(List<Mention> found, string text, Match m, HashSet<string> surnames)
+    {
+        var surname = m.Groups["surname"].Value;
+        if (surname.Length == 1 && !StageGlossary.CommonSurnames.Contains(surname[0], StringComparison.Ordinal)) return;
+        if (!m.Groups["named"].Success && !StandsAlone(text, m)) return;
+        found.Add(new(m.Index, m.Length, "~" + surname, m.Value, surnames.Contains(surname) ? NewsMatch.ProfileSurname : NewsMatch.OtherPerson,
+            AnonymousRole(m.Groups["kind"].Value), Anonymous: true));
+    }
+
+    // One mention per place, the longest; then the role written just before it.
+    private static List<Mention> OnePerPlace(string text, List<Mention> found)
+    {
         var kept = new List<Mention>();
         var end = 0;
-        foreach (var m in found.OrderBy(m => m.At).ThenByDescending(m => m.Length))
-        {
-            if (m.At < end) continue;
-            kept.Add(m with { Role = m.Role ?? RoleBefore(text, m.At) });
-            end = m.At + m.Length;
-            if (kept.Count == MaxMentions) break;
-        }
-        return LinkAliases(kept);
+        foreach (var m in found.OrderBy(m => m.At).ThenByDescending(m => m.Length).TakeWhile(_ => kept.Count < MaxMentions)) end = Keep(kept, text, m, end);
+        return kept;
+    }
+
+    // The end of the place the mention takes, or of the place before it when the mention falls inside that one.
+    private static int Keep(List<Mention> kept, string text, Mention m, int end)
+    {
+        if (m.At < end) return end;
+        kept.Add(m with { Role = m.Role ?? RoleBefore(text, m.At) });
+        return m.At + m.Length;
     }
 
     // 王男 is the person named in full with that surname only when exactly one is, as Taiwanese reporting splits them.
@@ -67,15 +76,27 @@ public static partial class NewsDigests
     private static void AddAll(List<Mention> found, string text, string name, string key, string shown, NewsMatch match)
     {
         var added = 0;
-        for (var at = text.IndexOf(name, StringComparison.OrdinalIgnoreCase); at >= 0 && added < MaxPerName;
-             at = text.IndexOf(name, at + name.Length, StringComparison.OrdinalIgnoreCase))
+        // At the cap nothing more is searched: the rest of a long text may hold only longer names.
+        for (var at = NextMention(text, name, 0); at >= 0; at = added < MaxPerName ? NextMention(text, name, at + name.Length) : -1)
         {
-            var next = at + name.Length;
-            if (name.Length == 2 && next < text.Length && CjkText.IsCjk(text[next]) && !AfterName.Contains(text[next], StringComparison.Ordinal)
-                && !Roles.Any(r => text.AsSpan(next).StartsWith(r, StringComparison.Ordinal))) continue;
             found.Add(new(at, name.Length, key, shown, match, null));
             added++;
         }
+    }
+
+    private static int NextMention(string text, string name, int from)
+    {
+        var at = text.IndexOf(name, from, StringComparison.OrdinalIgnoreCase);
+        while (at >= 0 && GoesOnAsLongerName(text, name, at)) at = text.IndexOf(name, at + name.Length, StringComparison.OrdinalIgnoreCase);
+        return at;
+    }
+
+    // A two-character name followed by an ideograph that neither follows a name nor starts a role.
+    private static bool GoesOnAsLongerName(string text, string name, int at)
+    {
+        var next = at + name.Length;
+        return name.Length == 2 && next < text.Length && CjkText.IsCjk(text[next]) && !AfterName.Contains(text[next], StringComparison.Ordinal)
+            && !StartsWithAny(text.AsSpan(next), Roles);
     }
 
     // 被告王明涉嫌 reads 王明涉 as a name, cut a character earlier.
@@ -96,13 +117,13 @@ public static partial class NewsDigests
     // An organisation word starts inside the candidate or right after it (林口分局); an asset word anywhere in it.
     private static bool HoldsOrganisation(string text, int at, int length)
     {
-        for (var k = 0; k <= length && at + k < text.Length; k++)
-        {
-            var rest = text.AsSpan(at + k);
-            if ((k > 0 && StartsWithAny(rest, OrganisationWords)) || (k < length && StartsWithAny(rest, AssetWords))) return true;
-        }
-        return false;
+        var k = 0;
+        while (k <= length && at + k < text.Length && !OrganisationOrAssetAt(text.AsSpan(at + k), k, length)) k++;
+        return k <= length && at + k < text.Length;
     }
+
+    private static bool OrganisationOrAssetAt(ReadOnlySpan<char> rest, int k, int length) =>
+        (k > 0 && StartsWithAny(rest, OrganisationWords)) || (k < length && StartsWithAny(rest, AssetWords));
 
     private static readonly string[] AssetWords =
         ["帳戶", "帳號", "金融", "資產", "財產", "田產", "房產", "地產", "金條", "金飾", "存款", "股票", "股份", "車輛", "名下"];
@@ -157,13 +178,14 @@ public static partial class NewsDigests
             && (!CjkText.IsCjk(after) || AfterName.Contains(after, StringComparison.Ordinal));
     }
 
-    private static string? RoleBefore(string text, int at)
+    private static string? RoleBefore(string text, int at) => WordBefore(text, at, Roles);
+
+    /// <summary>The first of the words that ends the text before at, with a 前 written before it.</summary>
+    internal static string? WordBefore(string text, int at, string[] words)
     {
         var before = text.AsSpan(0, at);
-        foreach (var role in Roles)
-            if (before.EndsWith(role, StringComparison.Ordinal))
-                return before.Length > role.Length && before[^(role.Length + 1)] == '前' ? "前" + role : role;
-        return null;
+        if (EndingWord(before, words) is not { } word) return null;
+        return before.Length > word.Length && before[^(word.Length + 1)] == '前' ? "前" + word : word;
     }
 
     // Longest first.
@@ -174,12 +196,7 @@ public static partial class NewsDigests
         "鄉長", "里長", "部長", "局長", "處長", "署長", "院長", "主任", "警員", "員警", "警官", "證人", "理專", "經理", "主管",
     ];
 
-    internal static bool EndsWithRoleWord(ReadOnlySpan<char> text)
-    {
-        foreach (var role in Roles)
-            if (text.EndsWith(role, StringComparison.Ordinal)) return true;
-        return false;
-    }
+    internal static bool EndsWithRoleWord(ReadOnlySpan<char> text) => EndsWithAny(text, Roles);
 
     private static readonly HashSet<string> SuspectRoles = new(["被告", "共同被告", "嫌犯", "犯嫌", "嫌疑人"], StringComparer.Ordinal);
     private static readonly HashSet<string> VictimRoles = new(["被害人", "告訴人"], StringComparer.Ordinal);

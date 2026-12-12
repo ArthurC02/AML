@@ -66,7 +66,7 @@ public sealed partial class OnnxStageClassifier : IStageReader, IDisposable
         var logits = results[0].AsEnumerable<float>().ToArray();
         if (logits.Length != labels.Length) throw new InvalidDataException("Stage logits differ from labels.json");
         var best = 0;
-        for (var i = 1; i < logits.Length; i++) if (logits[i] > logits[best]) best = i;
+        for (var i = 1; i < logits.Length; i++) best = logits[i] > logits[best] ? i : best;
         return labels[best];
     }
 
@@ -85,11 +85,15 @@ public sealed partial class OnnxStageClassifier : IStageReader, IDisposable
     internal List<long> Encode(string s)
     {
         var ids = new List<long>();
-        foreach (var piece in Marker().Split(s))
-            if (piece == Open) ids.Add(OpenMark);
-            else if (piece == Close) ids.Add(CloseMark);
-            else if (piece.Length > 0) ids.AddRange(tokenizer.Encode(piece).Select(t => (long)t.Id));
+        foreach (var piece in Marker().Split(s)) AddPiece(ids, piece);
         return ids;
+    }
+
+    private void AddPiece(List<long> ids, string piece)
+    {
+        if (piece == Open) ids.Add(OpenMark);
+        else if (piece == Close) ids.Add(CloseMark);
+        else if (piece.Length > 0) ids.AddRange(tokenizer.Encode(piece).Select(t => (long)t.Id));
     }
 
     /// <summary>prep_stage.py row(). The one difference from training: whether the next sentence names a person was asked of
@@ -97,14 +101,7 @@ public sealed partial class OnnxStageClassifier : IStageReader, IDisposable
     internal static string Evidence(string text, IReadOnlyList<string> forms, int budget, Func<string, int> tokens, Func<string, bool> namesAPerson)
     {
         var sentences = Sentences(text);
-        var own = sentences.Select(s => forms.Any(f => text.AsSpan(s.Start, s.End - s.Start).Contains(f, StringComparison.Ordinal))).ToList();
-        var keep = new SortedSet<int>();
-        for (var i = 0; i < sentences.Count; i++)
-        {
-            if (!own[i]) continue;
-            keep.Add(i);
-            if (i + 1 < sentences.Count && !namesAPerson(text[sentences[i + 1].Start..sentences[i + 1].End])) keep.Add(i + 1);
-        }
+        var keep = KeptSentences(text, sentences, forms, namesAPerson);
         var head = CharsOfRunes(text, HeadChars);
         var units = new List<(int Start, int End)> { (0, head) };
         units.AddRange(keep.Select(i => sentences[i]).Where(s => s.End > head).Select(s => (Math.Max(s.Start, head), s.End)));
@@ -113,31 +110,52 @@ public sealed partial class OnnxStageClassifier : IStageReader, IDisposable
         var lengths = pieces.Select(p => tokens(p) + 1).ToList();
         var chosen = Enumerable.Range(0, units.Count).ToList();
         if (lengths.Sum() > budget) chosen = WithinBudget(lengths, budget);
+        return Joined(text, units, pieces, chosen);
+    }
+
+    // Each sentence naming a form, and the sentence after it unless that one names a person.
+    private static SortedSet<int> KeptSentences(string text, List<(int Start, int End)> sentences, IReadOnlyList<string> forms, Func<string, bool> namesAPerson)
+    {
+        var own = sentences.Select(s => forms.Any(f => text.AsSpan(s.Start, s.End - s.Start).Contains(f, StringComparison.Ordinal))).ToList();
+        var keep = new SortedSet<int>();
+        for (var i = 0; i < sentences.Count; i++) KeepOwnSentence(text, sentences, i, own[i], namesAPerson, keep);
+        return keep;
+    }
+
+    private static void KeepOwnSentence(string text, List<(int Start, int End)> sentences, int i, bool own, Func<string, bool> namesAPerson, SortedSet<int> keep)
+    {
+        if (!own) return;
+        keep.Add(i);
+        if (i + 1 < sentences.Count && !namesAPerson(text[sentences[i + 1].Start..sentences[i + 1].End])) keep.Add(i + 1);
+    }
+
+    // The chosen pieces in order; a gap between units is a space where the text skipped is blank, else an ellipsis.
+    private static string Joined(string text, List<(int Start, int End)> units, List<string> pieces, List<int> chosen)
+    {
         var evidence = new StringBuilder();
         int? previous = null;
         foreach (var i in chosen)
         {
-            if (previous is { } p && units[i].Start > units[p].End)
-                evidence.Append(string.IsNullOrWhiteSpace(text[units[p].End..units[i].Start]) ? " " : "…");
+            evidence.Append(previous is { } p && units[i].Start > units[p].End ? Gap(text, units[p].End, units[i].Start) : "");
             evidence.Append(pieces[i]);
             previous = i;
         }
         return evidence.ToString();
     }
 
+    private static string Gap(string text, int from, int to) => string.IsNullOrWhiteSpace(text[from..to]) ? " " : "…";
+
     internal static List<int> WithinBudget(List<int> lengths, int budget)
     {
         List<int> chosen = [0];
         var used = lengths[0];
-        for (var i = 1; i < lengths.Count; i++)
+        for (var i = 1; i < lengths.Count && used + lengths[i] <= 0.6 * budget; i++)
         {
-            if (used + lengths[i] > 0.6 * budget) break;
             chosen.Add(i); used += lengths[i];
         }
         var tail = new List<int>();
-        for (var i = lengths.Count - 1; i > chosen[^1]; i--)
+        for (var i = lengths.Count - 1; i > chosen[^1] && used + lengths[i] <= budget; i--)
         {
-            if (used + lengths[i] > budget) break;
             tail.Insert(0, i); used += lengths[i];
         }
         chosen.AddRange(tail);
@@ -153,40 +171,51 @@ public sealed partial class OnnxStageClassifier : IStageReader, IDisposable
     private static List<(int Start, int End)> Sentences(string text)
     {
         var sentences = new List<(int, int)>();
-        for (var i = 0; i < text.Length;)
-        {
-            if (text[i] == '\n') { i++; continue; }
-            var start = i;
-            while (i < text.Length && text[i] != '\n' && !TextCharacters.IsSentenceEnd(text[i])) i++;
-            if (i < text.Length && TextCharacters.IsSentenceEnd(text[i])) i++;
-            if (!string.IsNullOrWhiteSpace(text[start..i])) sentences.Add((start, i));
-        }
+        var i = 0;
+        while (i < text.Length) i = text[i] == '\n' ? i + 1 : ReadSentence(text, i, sentences);
         return sentences;
+    }
+
+    // The sentence from start up to a line end (not taken) or past a sentence end, added unless blank: where it ends.
+    private static int ReadSentence(string text, int start, List<(int, int)> sentences)
+    {
+        var i = start;
+        while (i < text.Length && text[i] != '\n' && !TextCharacters.IsSentenceEnd(text[i])) i++;
+        if (i < text.Length && TextCharacters.IsSentenceEnd(text[i])) i++;
+        if (!string.IsNullOrWhiteSpace(text[start..i])) sentences.Add((start, i));
+        return i;
     }
 
     // prep_stage.py spans().
     private static List<(int Start, int End)> Marks(string text, IReadOnlyList<string> forms)
     {
         var candidates = new List<(int Start, int End)>();
-        foreach (var f in forms)
-            for (var at = text.IndexOf(f, StringComparison.Ordinal); at >= 0; at = text.IndexOf(f, at + 1, StringComparison.Ordinal))
-                candidates.Add((at, at + f.Length));
+        foreach (var f in forms) AddOccurrences(text, f, candidates);
         var taken = new List<(int Start, int End)>();
-        foreach (var c in candidates.OrderByDescending(c => c.End - c.Start).ThenBy(c => c.Start))
-            if (!taken.Any(t => c.Start < t.End && t.Start < c.End)) taken.Add(c);
+        foreach (var c in candidates.OrderByDescending(c => c.End - c.Start).ThenBy(c => c.Start)) TakeUnlessOverlapping(taken, c);
         return [.. taken.OrderBy(t => t.Start)];
+    }
+
+    private static void AddOccurrences(string text, string form, List<(int Start, int End)> spans)
+    {
+        for (var at = text.IndexOf(form, StringComparison.Ordinal); at >= 0; at = text.IndexOf(form, at + 1, StringComparison.Ordinal))
+            spans.Add((at, at + form.Length));
+    }
+
+    private static void TakeUnlessOverlapping(List<(int Start, int End)> taken, (int Start, int End) c)
+    {
+        if (!taken.Any(t => c.Start < t.End && t.Start < c.End)) taken.Add(c);
     }
 
     private static string Render(string text, (int Start, int End) unit, List<(int Start, int End)> marks)
     {
         var b = new StringBuilder();
         var at = unit.Start;
-        foreach (var (s, e) in marks)
-            if (unit.Start <= s && e <= unit.End)
-            {
-                b.Append(text, at, s - at).Append(Open).Append(text, s, e - s).Append(Close);
-                at = e;
-            }
+        foreach (var (s, e) in marks.Where(m => unit.Start <= m.Start && m.End <= unit.End))
+        {
+            b.Append(text, at, s - at).Append(Open).Append(text, s, e - s).Append(Close);
+            at = e;
+        }
         return b.Append(text, at, unit.End - at).ToString();
     }
 
@@ -194,11 +223,8 @@ public sealed partial class OnnxStageClassifier : IStageReader, IDisposable
     private static int CharsOfRunes(string text, int n)
     {
         var at = 0;
-        foreach (var rune in text.EnumerateRunes())
-        {
-            if (n-- == 0) break;
-            at += rune.Utf16SequenceLength;
-        }
+        var runes = text.EnumerateRunes();
+        while (n-- != 0 && runes.MoveNext()) at += runes.Current.Utf16SequenceLength;
         return at;
     }
 

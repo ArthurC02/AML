@@ -24,102 +24,127 @@ public static partial class NewsIdentifiers
     {
         // The reading fold: every value below is cut from this text, so its digits are already ASCII.
         text = TextFolding.ForReading(text);
-        var found = new List<NewsIdentifier>();
-        void Add(NewsIdentifierKind kind, string value)
+        var found = new Collected(bounded);
+        var distinct = forms.Where(f => f.Length >= 2).Select(TextFolding.ForReading).Distinct(StringComparer.Ordinal).ToList();
+        if (distinct.Count > MaxForms) bounded?.Invoke();
+        foreach (var form in distinct.Take(MaxForms)) ReadForm(text, form, wholeWords, wholeMentions, found, bounded);
+        return found.Items;
+    }
+
+    /// <summary>What one read keeps: distinct values, an ID number masked, at most MaxFound.</summary>
+    private sealed class Collected(Action? bounded)
+    {
+        public List<NewsIdentifier> Items { get; } = [];
+        public bool Full => Items.Count >= MaxFound;
+
+        public void Add(NewsIdentifierKind kind, string value)
         {
             value = value.Trim();
             if (kind == NewsIdentifierKind.IdNumber) value = CjkText.Mask(IdCore().Match(value).Value);
             // An ID number is only ever kept masked, in its own field: any other item holding one is dropped.
             else if (IdCore().IsMatch(value)) return;
-            if (value.Length == 0 || found.Exists(f => f.Kind == kind && (f.Text ?? f.Number) == value)) return;
-            if (found.Count >= MaxFound) { bounded?.Invoke(); return; }
-            found.Add(kind == NewsIdentifierKind.IdNumber ? new(kind, null, value) : new(kind, value));
+            if (value.Length == 0 || Items.Exists(f => f.Kind == kind && (f.Text ?? f.Number) == value)) return;
+            if (Full) { bounded?.Invoke(); return; }
+            Items.Add(kind == NewsIdentifierKind.IdNumber ? new(kind, null, value) : new(kind, value));
         }
-        var distinct = forms.Where(f => f.Length >= 2).Select(TextFolding.ForReading).Distinct(StringComparer.Ordinal).ToList();
-        if (distinct.Count > MaxForms) bounded?.Invoke();
-        foreach (var form in distinct.Take(MaxForms))
+
+        /// <summary>An item kept only when it is an identifier by itself.</summary>
+        public void AddItem(string item)
         {
-            if (text.Contains(form, StringComparison.Ordinal) && AnonymisedGender().Match(form) is { Success: true } g) Add(NewsIdentifierKind.Gender, g.Groups["g"].Value);
-            var at = 0;
-            var asWord = wholeWords && !form.Any(CjkText.IsCjk);
-            for (var n = 0; n < MaxPerForm && found.Count < MaxFound && (at = text.IndexOf(form, at, StringComparison.Ordinal)) >= 0; n++, at += form.Length)
-            {
-                if (asWord && (InWord(text, at - 1) || InWord(text, at + form.Length))) continue;
-                if (wholeMentions && !StatedAges.IsWholeMention(text, at, at + form.Length)) continue;
-                After(text, at + form.Length, Add, bounded);
-                PartyLines(text, at + form.Length, Add);
-                Before(text[Math.Max(0, at - MaxBefore)..at], Add);
-                Engaged(text, at + form.Length, Add);
-            }
-            if (at >= 0 && text.IndexOf(form, at, StringComparison.Ordinal) >= 0) bounded?.Invoke();
+            if (Kind(item) is { } kind) Add(kind, item);
         }
-        return found;
+    }
+
+    private static void ReadForm(string text, string form, bool wholeWords, bool wholeMentions, Collected found, Action? bounded)
+    {
+        if (text.Contains(form, StringComparison.Ordinal) && AnonymisedGender().Match(form) is { Success: true } g) found.Add(NewsIdentifierKind.Gender, g.Groups["g"].Value);
+        var at = 0;
+        var asWord = wholeWords && !form.Any(CjkText.IsCjk);
+        for (var n = 0; n < MaxPerForm && !found.Full && (at = text.IndexOf(form, at, StringComparison.Ordinal)) >= 0; n++, at += form.Length)
+            ReadMention(text, at, form.Length, asWord, wholeMentions, found, bounded);
+        if (at >= 0 && text.IndexOf(form, at, StringComparison.Ordinal) >= 0) bounded?.Invoke();
+    }
+
+    private static void ReadMention(string text, int at, int length, bool asWord, bool wholeMentions, Collected found, Action? bounded)
+    {
+        var end = at + length;
+        if (asWord && (InWord(text, at - 1) || InWord(text, end))) return;
+        if (wholeMentions && !StatedAges.IsWholeMention(text, at, end)) return;
+        After(text, end, found, bounded);
+        PartyLines(text, end, found);
+        Before(text[Math.Max(0, at - MaxBefore)..at], found);
+        Engaged(text, end, found);
     }
 
     private static bool InWord(string text, int i) =>
         i >= 0 && i < text.Length && (char.IsLetterOrDigit(text[i]) || text[i] is '-' or '\'' or '’' || char.GetUnicodeCategory(text[i]) == System.Globalization.UnicodeCategory.NonSpacingMark);
 
-    private static void After(string text, int end, Action<NewsIdentifierKind, string> add, Action? bounded)
+    private static void After(string text, int end, Collected found, Action? bounded)
     {
         var cut = text.Length - end > MaxAfter;
         var rest = text.AsSpan(end, Math.Min(MaxAfter, text.Length - end)).ToString();
         var spaced = rest.Length > 0 && char.IsWhiteSpace(rest[0]) && rest[0] != '\n';
         rest = rest.TrimStart(InlineSpaces);
         if (rest.Length == 0) return;
-        if (rest[0] is '（' or '(')
-        {
-            var close = rest.IndexOfAny(['）', ')'], 1);
-            var inside = rest[1..(close < 0 ? rest.Length : close)];
-            var stop = inside.AsSpan().IndexOfAny(SentenceEnds);
-            if (stop >= 0) inside = inside[..stop];
-            else if (close < 0 && cut) bounded?.Invoke();
-            var items = inside.Split(ItemSeparators);
-            if (items.Length > MaxBracketItems) bounded?.Invoke();
-            foreach (var item in items.Take(MaxBracketItems))
-                if (Kind(item) is { } k) add(k, item);
-            return;
-        }
-        if (rest[0] is '，' or ',' || spaced)
-        {
-            // Only items that are identifiers by themselves: the first other clause ends the list.
-            var list = rest[0] is '，' or ',' ? rest[1..] : rest;
-            var stop = list.AsSpan().IndexOfAny(ListEnds);
-            if (stop >= 0) list = list[..stop];
-            var items = list.Split(ListSeparators, StringSplitOptions.RemoveEmptyEntries);
-            foreach (var item in items.Take(MaxCommaItems))
-            {
-                if (Kind(item) is not { } k || k is NewsIdentifierKind.Occupation or NewsIdentifierKind.Employer) return;
-                add(k, item);
-            }
-            if (items.Length > MaxCommaItems || (stop < 0 && cut)) bounded?.Invoke();
-            return;
-        }
-        if (AgeRightAfter().Match(rest) is { Success: true } a) add(NewsIdentifierKind.Age, a.Groups["a"].Value);
-        else if (OccupationAfter().Match(rest) is { Success: true } o) add(NewsIdentifierKind.Occupation, o.Value);
-        else if (HomeAt().Match(rest) is { Success: true } h && !NotAHome().IsMatch(h.Groups["p"].Value)) add(NewsIdentifierKind.Residence, h.Groups["p"].Value);
+        if (rest[0] is '（' or '(') { Bracketed(rest, cut, found, bounded); return; }
+        if (rest[0] is '，' or ',' || spaced) { Listed(rest, cut, found, bounded); return; }
+        if (AgeRightAfter().Match(rest) is { Success: true } a) found.Add(NewsIdentifierKind.Age, a.Groups["a"].Value);
+        else if (OccupationAfter().Match(rest) is { Success: true } o) found.Add(NewsIdentifierKind.Occupation, o.Value);
+        else if (HomeAt().Match(rest) is { Success: true } h && !NotAHome().IsMatch(h.Groups["p"].Value)) found.Add(NewsIdentifierKind.Residence, h.Groups["p"].Value);
     }
 
+    private static void Bracketed(string rest, bool cut, Collected found, Action? bounded)
+    {
+        var close = rest.IndexOfAny(['）', ')'], 1);
+        var inside = rest[1..(close < 0 ? rest.Length : close)];
+        var stop = inside.AsSpan().IndexOfAny(SentenceEnds);
+        if (stop >= 0) inside = inside[..stop];
+        else if (close < 0 && cut) bounded?.Invoke();
+        var items = inside.Split(ItemSeparators);
+        if (items.Length > MaxBracketItems) bounded?.Invoke();
+        foreach (var item in items.Take(MaxBracketItems)) found.AddItem(item);
+    }
+
+    // Only items that are identifiers by themselves: the first other clause ends the list, and then no bound was met.
+    private static void Listed(string rest, bool cut, Collected found, Action? bounded)
+    {
+        var list = rest[0] is '，' or ',' ? rest[1..] : rest;
+        var stop = list.AsSpan().IndexOfAny(ListEnds);
+        if (stop >= 0) list = list[..stop];
+        var items = list.Split(ListSeparators, StringSplitOptions.RemoveEmptyEntries);
+        var count = Math.Min(items.Length, MaxCommaItems);
+        var read = 0;
+        while (read < count && ListItemKind(items[read]) is { } kind) found.Add(kind, items[read++]);
+        if (read == count && (items.Length > MaxCommaItems || (stop < 0 && cut))) bounded?.Invoke();
+    }
+
+    private static NewsIdentifierKind? ListItemKind(string item) =>
+        Kind(item) is { } kind && kind is not (NewsIdentifierKind.Occupation or NewsIdentifierKind.Employer) ? kind : null;
+
     // A judgment writes a party over several lines: the next ones, while they are an ID number or a residence.
-    private static void PartyLines(string text, int end, Action<NewsIdentifierKind, string> add)
+    private static void PartyLines(string text, int end, Collected found)
     {
         var at = text.IndexOf('\n', end);
         if (at - end > MaxPartyLine) return;
-        for (var n = 0; n < MaxPartyLines && at >= 0; n++)
-        {
-            var next = text.IndexOf('\n', at + 1);
-            var line = text[(at + 1)..(next < 0 ? text.Length : next)].Trim();
-            if (Kind(line) is null && line.AsSpan().IndexOfAny(PartyLineEnds) is var stop and >= 0) line = line[..stop];
-            var kind = Kind(line);
-            // A bare place on a line of its own is a heading or a dateline, not the party's home.
-            if (kind is not (NewsIdentifierKind.IdNumber or NewsIdentifierKind.Residence) || (kind == NewsIdentifierKind.Residence && !HomeWord().IsMatch(line))) return;
-            add(kind.Value, line);
-            at = next;
-        }
+        for (var n = 0; n < MaxPartyLines && at >= 0; n++) at = AddPartyLine(text, at, found);
+    }
+
+    // The line after the break at `at`; the next break, or -1 when the line is no ID number or residence and ends the party.
+    private static int AddPartyLine(string text, int at, Collected found)
+    {
+        var next = text.IndexOf('\n', at + 1);
+        var line = text[(at + 1)..(next < 0 ? text.Length : next)].Trim();
+        if (Kind(line) is null && line.AsSpan().IndexOfAny(PartyLineEnds) is var stop and >= 0) line = line[..stop];
+        var kind = Kind(line);
+        // A bare place on a line of its own is a heading or a dateline, not the party's home.
+        if (kind is not (NewsIdentifierKind.IdNumber or NewsIdentifierKind.Residence) || (kind == NewsIdentifierKind.Residence && !HomeWord().IsMatch(line))) return -1;
+        found.Add(kind.Value, line);
+        return next;
     }
 
     // A judgment's sentencing reasons (從事水電工作), in the clause naming the person; a role in the offence (車手) or a
     // relative's job is not an occupation.
-    private static void Engaged(string text, int end, Action<NewsIdentifierKind, string> add)
+    private static void Engaged(string text, int end, Collected found)
     {
         var sentence = text.AsSpan(end, Math.Min(MaxEngaged, text.Length - end));
         if (sentence.IndexOfAny(EngagedEnds) is var stop and >= 0) sentence = sentence[..stop];
@@ -128,25 +153,28 @@ public static partial class NewsIdentifiers
         var job = m.Groups["o"].Value;
         // 從事虛擬貨幣買賣 is conduct, 從事水電工作 and 擔任營業員 an occupation.
         if (!m.Groups["work"].Success && !Occupations.Any(o => job.EndsWith(o, StringComparison.Ordinal)) && !TradeEnd().IsMatch(job)) return;
-        add(EmployerItem().IsMatch(job) ? NewsIdentifierKind.Employer : NewsIdentifierKind.Occupation, job);
+        found.Add(EmployerItem().IsMatch(job) ? NewsIdentifierKind.Employer : NewsIdentifierKind.Occupation, job);
     }
 
     // 臺中市 | 45歲 | 男子 | 王大明; spaces dropped, as judgments space out titles (法　官).
-    private static void Before(string before, Action<NewsIdentifierKind, string> add)
+    private static void Before(string before, Collected found)
     {
         var cut = before.AsSpan().LastIndexOfAny(ClauseBreaks);
-        var run = TextSpacing.RemoveWhiteSpace(before[(cut + 1)..]).TrimEnd('的');
-        for (var i = 0; i < MaxPeel && run.Length > 0; i++)
-        {
-            Match m;
-            if ((m = GenderBefore().Match(run)).Success) add(NewsIdentifierKind.Gender, m.Value[..1]);
-            else if ((m = AgeBefore().Match(run)).Success) add(NewsIdentifierKind.Age, m.Groups["a"].Value);
-            else if ((m = NationalityBefore().Match(run)).Success) add(NewsIdentifierKind.Nationality, m.Value);
-            else if ((m = PlaceBefore().Match(run)).Success) add(NewsIdentifierKind.Residence, m.Groups["p"].Value);
-            else if ((m = OccupationBefore().Match(run)).Success) add(NewsIdentifierKind.Occupation, m.Value);
-            else return;
-            run = run[..m.Index].TrimEnd('的');
-        }
+        string? run = TextSpacing.RemoveWhiteSpace(before[(cut + 1)..]).TrimEnd('的');
+        for (var i = 0; i < MaxPeel && run is { Length: > 0 }; i++) run = Peeled(run, found);
+    }
+
+    // The run before the identifier read off its end, or null when its end is none.
+    private static string? Peeled(string run, Collected found)
+    {
+        Match m;
+        if ((m = GenderBefore().Match(run)).Success) found.Add(NewsIdentifierKind.Gender, m.Value[..1]);
+        else if ((m = AgeBefore().Match(run)).Success) found.Add(NewsIdentifierKind.Age, m.Groups["a"].Value);
+        else if ((m = NationalityBefore().Match(run)).Success) found.Add(NewsIdentifierKind.Nationality, m.Value);
+        else if ((m = PlaceBefore().Match(run)).Success) found.Add(NewsIdentifierKind.Residence, m.Groups["p"].Value);
+        else if ((m = OccupationBefore().Match(run)).Success) found.Add(NewsIdentifierKind.Occupation, m.Value);
+        else return null;
+        return run[..m.Index].TrimEnd('的');
     }
 
     private static NewsIdentifierKind? Kind(string item)

@@ -6,7 +6,7 @@ namespace Aml.Core.PublicTextReading.Pages;
 public enum PageStatus { Pending, Read, Refused, Failed }
 
 public record PageRecord(
-    string PageId,
+    PageId PageId,
     string Url,
     PageStatus Status,
     DateTimeOffset RequestedAt,
@@ -69,10 +69,10 @@ public static class PageReadings
     private const int MaxOccurrences = 1000;
 
     /// <summary><paramref name="n"/> from 1, in the page's order.</summary>
-    public static string PersonKey(string pageId, int n) => $"{WebKeys.Prefix}{pageId}-{n.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
+    public static string PersonKey(PageId pageId, int n) => $"{WebKeys.Prefix}{pageId}-{n.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
 
     /// <param name="asOf">The fetch date: bounds a written year when the page has no report date.</param>
-    public static PageReading Read(string pageId, string text, INewsModel? model, IReadOnlyList<IStageReader> stageReaders, IReadOnlyList<DefendantRow>? tableRows = null,
+    public static PageReading Read(PageId pageId, string text, INewsModel? model, IReadOnlyList<IStageReader> stageReaders, IReadOnlyList<DefendantRow>? tableRows = null,
         PartialDate? publishedOn = null, DateOnly? asOf = null)
     {
         // The reading fold keeps length, so every offset here is one into the stored text.
@@ -80,48 +80,58 @@ public static class PageReadings
         var (people, digestEvents, eventsAt, readout, mentions) = NewsDigests.Read(text, [], model, tableRows, publishedOn, asOf);
         // At the place the digest read it: two equal quotes keep their own places.
         var located = digestEvents.Select((e, i) => new PageEvent(e, eventsAt[i])).ToList();
-        var persons = new List<PagePerson>();
-        PagePerson Person(string name, IReadOnlyList<(int At, int Length)> spans, IReadOnlyList<string> roles, NewsParty? party,
-            IReadOnlyList<NewsIdentifier> identifiers, IReadOnlyList<PageEvent> events, PersonReadBy readBy)
-        {
-            var forms = spans.Select(m => text.Substring(m.At, m.Length)).Distinct(StringComparer.Ordinal).ToList();
-            var ((stage, basis), codes, readers) = NewsStages.Read([text], forms, stageReaders);
-            return new PagePerson(PersonKey(pageId, persons.Count + 1), name, forms, roles, party, [.. spans.Select(m => new PageMention(m.At, m.Length))],
-                [.. identifiers.Select(id => new PageIdentifier(id.Kind, id.Text, id.Number, Locate(text, id.Text, spans)))],
-                StatedAges.FindStatedAge(text, forms),
-                [.. Stated(identifiers, NewsIdentifierKind.BirthDate).Select(NewsBirthDates.Parse).OfType<PartialDate>().Distinct()],
-                Stated(identifiers, NewsIdentifierKind.Gender).Select(t => t[0]).Where(c => c is '男' or '女').Distinct().ToList() is [var g] ? (g == '男' ? Gender.Male : Gender.Female) : null,
-                stage, basis, readers, codes, events, readBy);
-        }
-        foreach (var (p, spans) in people.Zip(mentions))
-            persons.Add(Person(p.Name, spans, p.Roles, p.Party, p.Identifiers, [.. located.Where(e => e.Event.Actor == p.Name)], PersonReadBy.RuleRead));
-        // Longer forms claim their places first, so 陳明 inside 陳明華 is skipped there rather than dropping the other person.
-        var taken = mentions.SelectMany(s => s).ToList();
+        var found = people.Zip(mentions, (p, spans) => new FoundPerson(p.Name, spans, p.Roles, p.Party, p.Identifiers,
+                [.. located.Where(e => e.Event.Actor == p.Name)], PersonReadBy.RuleRead))
+            .Concat(ModelPersons(text, readout, mentions))
+            .ToList();
+        var persons = found.Select((f, i) => ReadPerson(pageId, text, stageReaders, f, i + 1)).ToList();
+        var named = persons.Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
+        return new PageReading(persons, [.. located.Where(e => e.Event.Actor is null || !named.Contains(e.Event.Actor))], readout);
+    }
+
+    private sealed record FoundPerson(string Name, IReadOnlyList<(int At, int Length)> Spans, IReadOnlyList<string> Roles, NewsParty? Party,
+        IReadOnlyList<NewsIdentifier> Identifiers, IReadOnlyList<PageEvent> Events, PersonReadBy ReadBy);
+
+    // Longer forms claim their places first, so 陳明 inside 陳明華 is skipped there rather than dropping the other person.
+    private static List<FoundPerson> ModelPersons(string text, NewsModelReadout? readout, IEnumerable<IEnumerable<(int At, int Length)>> ruleMentions)
+    {
+        var taken = ruleMentions.SelectMany(s => s).ToList();
         var entities = (readout?.Entities ?? []).Where(e => !e.Organisation).ToList();
         var spansOf = new List<(int At, int Length)>[entities.Count];
         var modelTaken = new List<(int At, int Length)>();
         foreach (var i in Enumerable.Range(0, entities.Count).OrderByDescending(i => entities[i].OtherForms.Append(entities[i].Name).Max(f => f.Length)))
             modelTaken.AddRange(spansOf[i] = Occurrences(text, [entities[i].Name, .. entities[i].OtherForms], taken, modelTaken));
-        for (var i = 0; i < entities.Count; i++)
-            if (spansOf[i].Count > 0)
-                persons.Add(Person(entities[i].Name, spansOf[i], [], entities[i].Party, entities[i].Identifiers, [], PersonReadBy.ModelRead));
-        var named = persons.Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
-        return new PageReading(persons, [.. located.Where(e => e.Event.Actor is null || !named.Contains(e.Event.Actor))], readout);
+        return [.. Enumerable.Range(0, entities.Count).Where(i => spansOf[i].Count > 0)
+            .Select(i => new FoundPerson(entities[i].Name, spansOf[i], [], entities[i].Party, entities[i].Identifiers, [], PersonReadBy.ModelRead))];
     }
+
+    private static PagePerson ReadPerson(PageId pageId, string text, IReadOnlyList<IStageReader> stageReaders, FoundPerson found, int n)
+    {
+        var spans = found.Spans;
+        var forms = spans.Select(m => text.Substring(m.At, m.Length)).Distinct(StringComparer.Ordinal).ToList();
+        var ((stage, basis), codes, readers) = NewsStages.Read([text], forms, stageReaders);
+        return new PagePerson(PersonKey(pageId, n), found.Name, forms, found.Roles, found.Party, [.. spans.Select(m => new PageMention(m.At, m.Length))],
+            [.. found.Identifiers.Select(id => new PageIdentifier(id.Kind, id.Text, id.Number, Locate(text, id.Text, spans)))],
+            StatedAges.FindStatedAge(text, forms),
+            [.. Stated(found.Identifiers, NewsIdentifierKind.BirthDate).Select(NewsBirthDates.Parse).OfType<PartialDate>().Distinct()],
+            StatedGender(found.Identifiers), stage, basis, readers, codes, found.Events, found.ReadBy);
+    }
+
+    private static Gender? StatedGender(IReadOnlyList<NewsIdentifier> identifiers) =>
+        Stated(identifiers, NewsIdentifierKind.Gender).Select(t => t[0]).Where(c => c is '男' or '女').Distinct().ToList() is [var g] ? (g == '男' ? Gender.Male : Gender.Female) : null;
 
     // None at all when any place overlaps a rule person's: the rules read that person there.
     private static List<(int At, int Length)> Occurrences(string text, IEnumerable<string> forms, List<(int At, int Length)> taken, List<(int At, int Length)> skip)
     {
         static bool Overlaps((int At, int Length) a, (int At, int Length) b) => a.At < b.At + b.Length && b.At < a.At + a.Length;
-        var found = new List<(int At, int Length)>();
         var places = forms.Where(f => f.Length > 0).Distinct(StringComparer.Ordinal).OrderByDescending(f => f.Length)
-            .SelectMany(form => Places(text, form).Take(MaxOccurrences), (form, at) => (At: at, form.Length));
-        foreach (var place in places)
-        {
-            if (taken.Exists(t => Overlaps(t, place))) return [];
-            if (skip.Exists(t => Overlaps(t, place))) continue;
-            if (!found.Exists(f => Overlaps(f, place))) found.Add(place);
-        }
+            .SelectMany(form => Places(text, form).Take(MaxOccurrences), (form, at) => (At: at, form.Length)).ToList();
+        if (places.Exists(place => taken.Exists(t => Overlaps(t, place)))) return [];
+        var found = new List<(int At, int Length)>();
+        bool Free((int At, int Length) place) => !skip.Exists(t => Overlaps(t, place)) && !found.Exists(f => Overlaps(f, place));
+        // Free reads found as it grows: a place overlapping one kept before it is dropped.
+        foreach (var place in places.Where(Free))
+            found.Add(place);
         return [.. found.OrderBy(f => f.At)];
     }
 
@@ -152,14 +162,16 @@ public static class PageReadings
     private static IEnumerable<string> Stated(IReadOnlyList<NewsIdentifier> identifiers, NewsIdentifierKind kind) =>
         identifiers.Where(i => i.Kind == kind && !string.IsNullOrEmpty(i.Text)).Select(i => i.Text!);
 
+    private static int? Locate(string text, string? value, IReadOnlyList<(int At, int Length)> spans) =>
+        string.IsNullOrEmpty(value) ? null : NearestOccurrence(text, value, spans);
+
     // ponytail: the first MaxOccurrences occurrences only (a gender 男 in a long text); an offset from the reader would be exact.
-    private static int? Locate(string text, string? value, IReadOnlyList<(int At, int Length)> spans)
+    private static int? NearestOccurrence(string text, string value, IReadOnlyList<(int At, int Length)> spans)
     {
-        if (string.IsNullOrEmpty(value)) return null;
         (int? At, int Distance) best = (null, int.MaxValue);
         var at = text.IndexOf(value, StringComparison.Ordinal);
         for (var n = 0; at >= 0 && n < MaxOccurrences; n++, at = text.IndexOf(value, at + 1, StringComparison.Ordinal))
-            if (Distance(at, spans) is var d && d < best.Distance) best = (at, d);
+            best = Distance(at, spans) is var d && d < best.Distance ? (at, d) : best;
         return best.At;
     }
 

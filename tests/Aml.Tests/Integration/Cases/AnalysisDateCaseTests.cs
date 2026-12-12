@@ -18,7 +18,7 @@ public sealed class AnalysisDateCaseTests : ServiceTestBase
     private static CaseInput Input(PartialDate born, PartialDate? opened, PartialDate? death)
     {
         var s = new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], Gender.Male, born, ["TW"], Passport, null, null, null, [], []) { AccountOpenedOn = opened };
-        var p = new SourceProfile("DJ:1", Gender.Male, ["張文華"], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], [],
+        var p = new SourceProfile(ProfileKey.Of("DJ:1"), Gender.Male, ["張文華"], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], [],
             Documents: [Passport], DateOfDeath: death);
         return new CaseInput(s, [new CandidateRow("張文華", "1", null, false)], new Dictionary<string, SourceProfile> { ["1"] = p },
             new Dictionary<string, IReadOnlyList<NewsItem>>(), []);

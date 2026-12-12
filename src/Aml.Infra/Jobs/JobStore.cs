@@ -28,10 +28,9 @@ public sealed class JobStore(SqliteDatabase db, IEnumerable<IJobOwner> owners) :
         db.WriteAsync<IReadOnlyList<string>>(async (c, tx) =>
         {
             var at = FormatTime(now);
-            var queued = new List<string>();
-            foreach (var job in jobs)
-                if (await TryEnqueueAsync(db, c, tx, job, at, ct).ConfigureAwait(false)) queued.Add(job.JobId);
-            return queued;
+            var tried = new List<(string JobId, bool Queued)>();
+            foreach (var job in jobs) tried.Add((job.JobId, await TryEnqueueAsync(db, c, tx, job, at, ct).ConfigureAwait(false)));
+            return [.. tried.Where(t => t.Queued).Select(t => t.JobId)];
         }, ct);
 
     /// <summary>The one way any store enqueues: a pending job; false when one is already queued under its idempotency key or
@@ -62,18 +61,20 @@ public sealed class JobStore(SqliteDatabase db, IEnumerable<IJobOwner> owners) :
         db.WriteAsync<IReadOnlyList<ClaimedJob>>(async (c, tx) =>
         {
             var ids = await c.QueryAsync<string>(new CommandDefinition(db.Sql["Job.ListClaimable"], new { now = FormatTime(now), take }, tx, cancellationToken: ct)).ConfigureAwait(false);
-            var claimed = new List<ClaimedJob>();
-            foreach (var jobId in ids)
-            {
-                // Optimistic claim: another process may have taken it since the list was read.
-                var won = await c.ExecuteAsync(new CommandDefinition(db.Sql["Job.Claim"],
-                    new { jobId, leaseOwner, leaseExpiry = FormatTime(leaseExpiry) }, tx, cancellationToken: ct)).ConfigureAwait(false);
-                if (won != 1) continue;
-                var row = await c.QuerySingleAsync<ClaimedRow>(new CommandDefinition(db.Sql["Job.GetClaimed"], new { jobId }, tx, cancellationToken: ct)).ConfigureAwait(false);
-                claimed.Add(new ClaimedJob(row.JobId, row.JobType, (int)row.AttemptCount, row.Payload, leaseOwner));
-            }
-            return claimed;
+            var claimed = new List<ClaimedJob?>();
+            foreach (var jobId in ids) claimed.Add(await TryClaimAsync(c, tx, jobId, leaseOwner, leaseExpiry, ct).ConfigureAwait(false));
+            return [.. claimed.OfType<ClaimedJob>()];
         }, ct);
+
+    // Optimistic claim: another process may have taken it since the list was read; null then.
+    private async Task<ClaimedJob?> TryClaimAsync(SqliteConnection c, SqliteTransaction tx, string jobId, string leaseOwner, DateTimeOffset leaseExpiry, CancellationToken ct)
+    {
+        var won = await c.ExecuteAsync(new CommandDefinition(db.Sql["Job.Claim"],
+            new { jobId, leaseOwner, leaseExpiry = FormatTime(leaseExpiry) }, tx, cancellationToken: ct)).ConfigureAwait(false);
+        if (won != 1) return null;
+        var row = await c.QuerySingleAsync<ClaimedRow>(new CommandDefinition(db.Sql["Job.GetClaimed"], new { jobId }, tx, cancellationToken: ct)).ConfigureAwait(false);
+        return new ClaimedJob(row.JobId, row.JobType, (int)row.AttemptCount, row.Payload, leaseOwner);
+    }
 
     public Task<bool> RenewLeaseAsync(string jobId, string leaseOwner, DateTimeOffset leaseExpiry, CancellationToken ct) =>
         ChangesOneAsync("Job.RenewLease", new { jobId, leaseOwner, leaseExpiry = FormatTime(leaseExpiry) }, ct);

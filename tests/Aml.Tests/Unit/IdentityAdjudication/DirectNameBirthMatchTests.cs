@@ -31,7 +31,7 @@ public class DirectNameBirthMatchTests
         new(SubjectRole.Customer, null, [Han, Roman], Gender.Male, Born, ["TW"], null, null, null, null, [], []);
 
     private static SourceProfile Profile() =>
-        new("DJ:1", Gender.Male, [Roman, Han], [Born], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
+        new(ProfileKey.Of("DJ:1"), Gender.Male, [Roman, Han], [Born], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
 
     private static NewsItem News(string text) => new("1", "DOC1", "標題", "某報", new PartialDate(2026, 3, 1), text);
 

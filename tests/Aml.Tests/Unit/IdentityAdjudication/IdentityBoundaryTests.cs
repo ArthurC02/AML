@@ -15,7 +15,7 @@ public class IdentityBoundaryTests
             null, null, null, null, [], []);
 
     private static SourceProfile Profile() =>
-        new("DJ:1", Gender.Male, ["張文華"], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")],
+        new(ProfileKey.Of("DJ:1"), Gender.Male, ["張文華"], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")],
             [], [], [], null, [], []);
 
     private static PartialDate D(int y, int? m = null, int? d = null) => new(y, m, d);

@@ -42,20 +42,26 @@ internal static class CaseUploads
     {
         var (bytes, error) = await ReadBytesAsync(files, ct);
         if (bytes is null) return (null, null, error);
-        foreach (var (name, text) in pages) bytes[name] = Encoding.UTF8.GetBytes(text);
+        PutTexts(bytes, pages);
         var input = TxtCaseReader.ReadFiles(bytes);
         if (search is not null)
         {
             TxtCaseReader.RequireFilesOfTableRows(input, bytes.Keys);
-            foreach (var (name, text) in await CaseListSearch.FilesAsync(search, input.Subject, bytes.Keys, ct)) bytes[name] = Encoding.UTF8.GetBytes(text);
+            PutTexts(bytes, await CaseListSearch.FilesAsync(search, input.Subject, bytes.Keys, ct));
             input = TxtCaseReader.ReadFiles(bytes);
         }
         if (casePages is not null && urls is { Canonical.Count: > 0 })
         {
-            foreach (var (name, text) in (await casePages.ReceiveAsync([urls], ct))[0]) bytes[name] = Encoding.UTF8.GetBytes(text);
+            PutTexts(bytes, (await casePages.ReceiveAsync([urls], ct))[0]);
             input = TxtCaseReader.ReadFiles(bytes);
         }
         return (input, DecodeAll(bytes), null);
+    }
+
+    // A text under a name already uploaded replaces that file.
+    private static void PutTexts(Dictionary<string, byte[]> bytes, IReadOnlyDictionary<string, string> texts)
+    {
+        foreach (var (name, text) in texts) bytes[name] = Encoding.UTF8.GetBytes(text);
     }
 
     public static Task<(IReadOnlyDictionary<string, string> Files, CaseInput Input)> SearchListAsync(IReadOnlyDictionary<string, string> files, ListService lists, CancellationToken ct) =>

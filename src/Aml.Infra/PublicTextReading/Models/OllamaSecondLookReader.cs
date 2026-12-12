@@ -48,19 +48,23 @@ public sealed partial class OllamaSecondLookReader(HttpClient http, string model
         try
         {
             using var inner = JsonDocument.Parse(content);
-            var root = inner.RootElement;
-            if (!TryString(root, "quote", out var quote)) return null;
-            if (!verify)
-                return TryString(root, "answer", out var answer) && Answers.Contains(answer)
-                    ? new SecondLookReply.Fact(answer, quote) : null;
-            return TryString(root, "subject", out var subject) && Subjects.Contains(subject)
-                && TryString(root, "status", out var status) && Statuses.Contains(status)
-                ? new SecondLookReply.Verification(subject, status, quote) : null;
+            return Reply(inner.RootElement, verify);
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException)
         {
             return null;
         }
+    }
+
+    private static SecondLookReply? Reply(JsonElement root, bool verify)
+    {
+        if (!TryString(root, "quote", out var quote)) return null;
+        if (!verify)
+            return TryString(root, "answer", out var answer) && Answers.Contains(answer)
+                ? new SecondLookReply.Fact(answer, quote) : null;
+        return TryString(root, "subject", out var subject) && Subjects.Contains(subject)
+            && TryString(root, "status", out var status) && Statuses.Contains(status)
+            ? new SecondLookReply.Verification(subject, status, quote) : null;
     }
 
     private static bool TryString(JsonElement obj, string name, [NotNullWhen(true)] out string? value)

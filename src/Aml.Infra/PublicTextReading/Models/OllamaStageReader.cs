@@ -102,16 +102,15 @@ public sealed class OllamaStageReader(HttpClient http, string model, TimeProvide
     private static StageAnswer Answer(string content)
     {
         using var inner = JsonDocument.Parse(content);
-        var unreadable = false;
-        foreach (var person in inner.RootElement.GetProperty("persons").EnumerateArray())
-        {
-            var id = person.TryGetProperty("id", out var i) ? i.ToString() : "";
-            if (id != PersonId) continue;
-            var stage = person.TryGetProperty("stage", out var s) && s.ValueKind == JsonValueKind.String ? s.GetString() : null;
-            if (stage is null || !Stages.Contains(stage)) { unreadable = true; continue; }
-            var quote = person.TryGetProperty("quote", out var q) ? q.ToString() : "";
-            return new(Enum.Parse<LegalStage>(stage, ignoreCase: true), quote.Length > 0 ? quote : null);
-        }
-        return unreadable ? throw new InvalidOperationException("No known stage for person 1") : new(LegalStage.Unknown);
+        var personOne = inner.RootElement.GetProperty("persons").EnumerateArray().Where(p => (p.TryGetProperty("id", out var i) ? i.ToString() : "") == PersonId);
+        var (person, stage) = personOne.Select(p => (Person: p, Stage: KnownStage(p))).FirstOrDefault(x => x.Stage is not null);
+        if (stage is not null) return new(Enum.Parse<LegalStage>(stage, ignoreCase: true), Quote(person));
+        return personOne.Any() ? throw new InvalidOperationException("No known stage for person 1") : new(LegalStage.Unknown);
     }
+
+    private static string? KnownStage(JsonElement person) =>
+        person.TryGetProperty("stage", out var s) && s.ValueKind == JsonValueKind.String && Stages.Contains(s.GetString()) ? s.GetString() : null;
+
+    private static string? Quote(JsonElement person) =>
+        (person.TryGetProperty("quote", out var q) ? q.ToString() : "") is { Length: > 0 } quote ? quote : null;
 }

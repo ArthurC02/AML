@@ -45,7 +45,7 @@ public sealed class PageRetryTests : ServiceTestBase
         new(_pages, (url, ct) => WebPages.ReadAsync(_fetcher, url, ct), _clock, stageReaders: stageReaders);
 
     // Each page judgment as the host's log is told it: the page, the pieces asked, the outcome.
-    private readonly List<(string PageId, int Pieces, PageJudgmentStatus Status)> _judgments = [];
+    private readonly List<(PageId PageId, int Pieces, PageJudgmentStatus Status)> _judgments = [];
 
     private LocalPages Judged(IPageJudge judge) =>
         new(_pages, (url, ct) => WebPages.ReadAsync(_fetcher, url, ct), _clock, pageJudge: judge,
@@ -122,7 +122,7 @@ public sealed class PageRetryTests : ServiceTestBase
 
         var again = await pages.SubmitOneAsync(Url, transient: false, ct);
 
-        Assert.Equal((new PageReceipt(PageUrl.PageId(Url), Url, PageStatus.Read, T0, FetchedAt: T0), 1), (again, await PageJobsAsync(ct)));
+        Assert.Equal((new PageReceipt(PageId.Of(Url), Url, PageStatus.Read, T0, FetchedAt: T0), 1), (again, await PageJobsAsync(ct)));
     }
 
     // A transient page READ past the one-day bound is removed by the next submit and queued anew; its new fetch failing
@@ -149,10 +149,10 @@ public sealed class PageRetryTests : ServiceTestBase
     {
         public List<string> Calls { get; } = [];
 
-        public Task<PageUnderJob?> GetAsync(string pageId, CancellationToken ct) { Calls.Add(nameof(GetAsync)); return inner.GetAsync(pageId, ct); }
-        public Task<IReadOnlyList<PageUnderJob>> GetAllAsync(IReadOnlyList<string> pageIds, CancellationToken ct) { Calls.Add(nameof(GetAllAsync)); return inner.GetAllAsync(pageIds, ct); }
-        public Task<IReadOnlyList<PageReceipt>> GetReceiptsAsync(IReadOnlyList<string> pageIds, CancellationToken ct) { Calls.Add(nameof(GetReceiptsAsync)); return inner.GetReceiptsAsync(pageIds, ct); }
-        public Task<IReadOnlyList<StoredPage>> SubmittedAsync(IReadOnlyList<string> pageIds, bool transient, DateTimeOffset before, CancellationToken ct)
+        public Task<PageUnderJob?> GetAsync(PageId pageId, CancellationToken ct) { Calls.Add(nameof(GetAsync)); return inner.GetAsync(pageId, ct); }
+        public Task<IReadOnlyList<PageUnderJob>> GetAllAsync(IReadOnlyList<PageId> pageIds, CancellationToken ct) { Calls.Add(nameof(GetAllAsync)); return inner.GetAllAsync(pageIds, ct); }
+        public Task<IReadOnlyList<PageReceipt>> GetReceiptsAsync(IReadOnlyList<PageId> pageIds, CancellationToken ct) { Calls.Add(nameof(GetReceiptsAsync)); return inner.GetReceiptsAsync(pageIds, ct); }
+        public Task<IReadOnlyList<StoredPage>> SubmittedAsync(IReadOnlyList<PageId> pageIds, bool transient, DateTimeOffset before, CancellationToken ct)
         {
             Calls.Add(nameof(SubmittedAsync));
             return inner.SubmittedAsync(pageIds, transient, before, ct);
@@ -164,7 +164,7 @@ public sealed class PageRetryTests : ServiceTestBase
         }
         public Task<bool> SaveAsync(PageUnderJob stored, CancellationToken ct) { Calls.Add(nameof(SaveAsync)); return inner.SaveAsync(stored, ct); }
         public Task<int> QueueStrandedAsync(DateTimeOffset before, Func<PageReceipt, NewJob> job, CancellationToken ct) { Calls.Add(nameof(QueueStrandedAsync)); return inner.QueueStrandedAsync(before, job, ct); }
-        public Task ReleaseAsync(IReadOnlyList<string> pageIds, DateTimeOffset before, CancellationToken ct) { Calls.Add(nameof(ReleaseAsync)); return inner.ReleaseAsync(pageIds, before, ct); }
+        public Task ReleaseAsync(IReadOnlyList<PageId> pageIds, DateTimeOffset before, CancellationToken ct) { Calls.Add(nameof(ReleaseAsync)); return inner.ReleaseAsync(pageIds, before, ct); }
     }
 
     // The store cost of one request of 500 stored kept pages READ: one store call, SubmittedAsync (the one-day bound's read
@@ -476,7 +476,7 @@ public sealed class PageRetryTests : ServiceTestBase
     }
 
     // Submits the URL as given and reads it at once, as its FETCH_PAGE job would.
-    private static async Task<string> ReadNowAsync(LocalPages pages, string url, bool transient, CancellationToken ct)
+    private static async Task<PageId> ReadNowAsync(LocalPages pages, string url, bool transient, CancellationToken ct)
     {
         var queued = await pages.SubmittedPageAsync(url, transient, ct);
         await pages.FetchAsync(new PageJob(queued.PageId, url), (await pages.StoredAsync(queued.PageId, ct)).JobId!, lastAttempt: true, () => Task.CompletedTask, ct);
@@ -491,13 +491,14 @@ public sealed class PageRetryTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         string[] urls = [.. Enumerable.Range(1, 1000).Select(i => $"https://news.example.test/many/{i}")];
         await Pages().SubmitAsync(urls, transient: false, ct);
-        string[] ids = [.. urls.Select(PageUrl.PageId), .. Enumerable.Range(1, 200).Select(i => i.ToString("x64", System.Globalization.CultureInfo.InvariantCulture))];
+        PageId[] ids = [.. urls.Select(PageId.Of), .. Enumerable.Range(1, 200).Select(i => PageId.Parse(i.ToString("x64", System.Globalization.CultureInfo.InvariantCulture)))];
 
         var found = await _pages.GetAllAsync(ids, ct);
         var receipts = await _pages.GetReceiptsAsync(ids, ct);
 
-        Assert.Equal(urls.Select(PageUrl.PageId).Order(StringComparer.Ordinal), found.Select(p => p.Page.PageId).Order(StringComparer.Ordinal));
-        Assert.Equal(urls.Select(PageUrl.PageId).Order(StringComparer.Ordinal), receipts.Select(p => p.PageId).Order(StringComparer.Ordinal));
+        var stored = urls.Select(u => PageId.Of(u).ToString()).Order(StringComparer.Ordinal);
+        Assert.Equal(stored, found.Select(p => p.Page.PageId.ToString()).Order(StringComparer.Ordinal));
+        Assert.Equal(stored, receipts.Select(p => p.PageId.ToString()).Order(StringComparer.Ordinal));
     }
 
     private async Task<int> PageJobsAsync(CancellationToken ct)
@@ -535,7 +536,7 @@ public sealed class PageRetryTests : ServiceTestBase
         var pageId = await ReadNowAsync(pages, Url, transient: true, ct);
         _clock.Advance(PageReceiver.MaxAge);
 
-        await pages.ReleaseAsync([new string('0', 64)], ct);
+        await pages.ReleaseAsync([PageId.Parse(new string('0', 64))], ct);
 
         Assert.Equal((false, 0), ((await pages.GetAsync(pageId, ct)) is not null, await PageJobsAsync(ct)));
     }

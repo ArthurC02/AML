@@ -19,12 +19,12 @@ public sealed class PlatformSearchApiCancellationTests
     /// it with the call's cancellation.</summary>
     private sealed class FakeProvider(Func<WebSearchAnswer> answer, Func<CancellationToken, Task>? wait = null) : IWebSearch
     {
-        public List<(string Query, int Count)> Asked { get; } = [];
+        public System.Collections.Concurrent.ConcurrentQueue<(string Query, int Count)> Asked { get; } = new();
         public string Provider => "fake";
 
         public async Task<WebSearchAnswer> SearchAsync(string query, int count, CancellationToken ct)
         {
-            lock (Asked) Asked.Add((query, count));
+            Asked.Enqueue((query, count));
             if (wait is not null) await wait(ct);
             return answer();
         }

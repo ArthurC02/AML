@@ -14,7 +14,7 @@ public class ContrastTests
         new(SubjectRole.Customer, null, ["張文華"], Gender.Male, dob ?? Born, ["TW"], document, null, null, null, [], [], jobs);
 
     private static SourceProfile Profile(PartialDate[]? dobs = null, Gender gender = Gender.Male) =>
-        new("DJ:1", gender, ["張文華"], dobs ?? [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")],
+        new(ProfileKey.Of("DJ:1"), gender, ["張文華"], dobs ?? [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")],
             [], [], [], null, [], []);
 
     private static void Check(int row, string[] expected, ScreenedSubject s, SourceProfile p)

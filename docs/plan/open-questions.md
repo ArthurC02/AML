@@ -113,7 +113,7 @@ Questions that need a bank decision. When one is answered, the answer goes into 
 
 - Is .NET approved for production support?
 - Will production use Microsoft SQL Server or Oracle, and which version?
-- Which container platform, identity provider and CI/CD controls are standard?
+- Which container platform and CI/CD controls are standard? (The identity provider is the bank's Entra ID, [decisions](../decisions.md#application-persistence-and-batch).)
 - List data refreshes on a schedule or on an event ([operating architecture](../feature/system-overview.md#operating-architecture)). What schedule, and which source events trigger a refresh?
 - Should the fused (BM25 and n-gram) results of the list search also become a Case's candidates, and with which Top N? Today only the document, exact-name and reading matches do, by the requester's choice from the [measured recall](../feature/identity-adjudication.md#measured-recall-of-the-index-search).
 - The match weight's guards ([calibration weight](../feature/identity-adjudication.md#calibration-weight)): the guards of both rules, parameters with today's values as defaults, are the requester's reading and await the user's confirmation. Its upper threshold is decided (user, 2026-12-06, [decisions](../decisions.md#identity-and-identification)).

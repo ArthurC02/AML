@@ -44,8 +44,8 @@ public static partial class PublishedDates
             values.Add(e.GetAttribute("datetime") ?? e.GetAttribute("content") ?? e.TextContent);
         // A <time> written inside a sentence dates what the sentence tells, one in a list, sidebar, menu or footer
         // another article's: neither is the page's.
-        foreach (var t in doc.QuerySelectorAll("time[datetime]:not([itemprop])"))
-            if (t.Closest("p,li,aside,nav,footer") is null) values.Add(t.GetAttribute("datetime"));
+        values.AddRange(doc.QuerySelectorAll("time[datetime]:not([itemprop])").Where(t => t.Closest("p,li,aside,nav,footer") is null)
+            .Select(t => t.GetAttribute("datetime")));
         return Parsed(values);
     }
 
@@ -56,9 +56,13 @@ public static partial class PublishedDates
             .Where(m => names.Contains(m.GetAttribute("property") ?? m.GetAttribute("name") ?? m.GetAttribute("itemprop") ?? ""))
             .Select(m => m.GetAttribute("content"));
 
-    private static List<PartialDate>? Parsed(IEnumerable<string?> values)
+    private static List<PartialDate>? Parsed(IEnumerable<string?> values) =>
+        Readable(values.Where(v => !string.IsNullOrWhiteSpace(v)).Select(v => PartialDate.Parse(Cut(v!.Trim(), MaxLine))));
+
+    // Null (MISSING) when any date found is unreadable.
+    private static List<PartialDate>? Readable(IEnumerable<PartialDate?> found)
     {
-        var dates = values.Where(v => !string.IsNullOrWhiteSpace(v)).Select(v => PartialDate.Parse(Cut(v!.Trim(), MaxLine))).ToList();
+        var dates = found.ToList();
         return dates.Contains(null) ? null : [.. dates.OfType<PartialDate>()];
     }
 
@@ -66,16 +70,13 @@ public static partial class PublishedDates
     /// not a valid day, or one line holds both a publication and an update label (which is which is not guessed).</summary>
     public static List<PartialDate>? FromText(string text, bool update = false)
     {
-        var found = new List<PartialDate>();
-        var lines = text.Split('\n', FirstLabelLines + 1).Take(FirstLabelLines).Select(l => l.Trim()).ToList();
-        for (var i = 0; i < lines.Count; i++)
-        {
-            var line = CjkText.HalfWidth(Cut(lines[i], MaxLine));
-            if (PublishedLabel().IsMatch(line) && UpdateLabel().IsMatch(line)) return null;
-            if (!AddLineDates(LineMatches(lines[i], line, i, update), found)) return null;
-        }
-        return found;
+        var written = text.Split('\n', FirstLabelLines + 1).Take(FirstLabelLines).Select(l => l.Trim()).ToList();
+        var lines = written.ConvertAll(l => CjkText.HalfWidth(Cut(l, MaxLine)));
+        if (lines.Exists(BothLabels)) return null;
+        return Readable(written.SelectMany((w, i) => LineMatches(w, lines[i], i, update)).Select(Parse));
     }
+
+    private static bool BothLabels(string text) => PublishedLabel().IsMatch(text) && UpdateLabel().IsMatch(text);
 
     // A label line is short: one cut from a longer paragraph could end on a date of the sentence.
     private static IEnumerable<Match> LineMatches(string written, string line, int i, bool update)
@@ -85,34 +86,19 @@ public static partial class PublishedDates
         return bare.Append(labelled).Where(m => m.Success);
     }
 
-    private static bool AddLineDates(IEnumerable<Match> matches, List<PartialDate> found)
-    {
-        foreach (var m in matches)
-            if (Parse(m) is { } d) found.Add(d);
-            else return false;
-        return true;
-    }
-
     /// <summary>A label in a list, sidebar, link, boilerplate-named container or another article's card dates another article
     /// and is not read.</summary>
     public static List<PartialDate>? Labelled(IHtmlDocument doc, bool update = false)
     {
-        var found = new List<PartialDate>();
-        if (doc.Body is not { } body) return found;
+        if (doc.Body is not { } body) return [];
         var label = update ? UpdateLabel() : PublishedLabel();
         var line = update ? UpdateLine() : LabelledLine();
         var cards = HeadingHolders(body);
-        var labels = body.GetDescendants().OfType<IText>()
+        var stated = body.GetDescendants().OfType<IText>()
             .Where(t => label.IsMatch(Cut(t.Data, MaxLine)) && t.ParentElement is { } p
                 && p.Closest("a,li,aside,nav,footer,script,style,template,noscript") is null && !InBoilerplate(p) && !InCard(p, cards))
-            .Take(MaxLabels).ToList();
-        foreach (var t in labels)
-        {
-            var stated = LabelDate.Of(t, line);
-            if (stated.Unreadable) return null;
-            if (stated.Date is { } d) found.Add(d);
-        }
-        return found;
+            .Take(MaxLabels).Select(t => LabelDate.Of(t, line)).ToList();
+        return stated.Exists(s => s.Unreadable) ? null : [.. stated.Select(s => s.Date).OfType<PartialDate>()];
     }
 
     // The date in the shortest element holding the label and its date, up to the label's grandparent (the label in its own cell).
@@ -122,15 +108,21 @@ public static partial class PublishedDates
 
         public static LabelDate Of(IText label, Regex line)
         {
-            for (var (e, up) = (label.ParentElement, 0); e is not null && up < LabelLevels; (e, up) = (e.ParentElement, up + 1))
-            {
-                if (ShortText(e) is not { } s) return None;
-                var text = CjkText.HalfWidth(s);
-                if (PublishedLabel().IsMatch(text) && UpdateLabel().IsMatch(text)) return new(null, true);
-                var m = line.Match(text);
-                if (m.Success && m.Index == 0) return Parse(m) is { } d ? new(d, false) : new(null, true);
-            }
-            return None;
+            LabelDate? stated = null;
+            for (var (e, up) = (label.ParentElement, 0); stated is null && e is not null && up < LabelLevels; (e, up) = (e.ParentElement, up + 1))
+                stated = In(e, line);
+            return stated ?? None;
+        }
+
+        // Null when the element holds the label but not its date first: the next one up is read.
+        private static LabelDate? In(IElement e, Regex line)
+        {
+            if (ShortText(e) is not { } s) return None;
+            var text = CjkText.HalfWidth(s);
+            if (BothLabels(text)) return new(null, true);
+            var m = line.Match(text);
+            if (!m.Success || m.Index != 0) return null;
+            return Parse(m) is { } d ? new(d, false) : new(null, true);
         }
     }
 
@@ -147,34 +139,30 @@ public static partial class PublishedDates
 
     private static void MarkHolders(Dictionary<IElement, int> holders, IElement? from, int kind)
     {
-        for (var at = from; at is not null; at = at.ParentElement)
-        {
-            var known = holders.GetValueOrDefault(at);
-            if ((known & kind) != 0) break;
-            holders[at] = known | kind;
-        }
+        for (var at = from; at is not null && (holders.GetValueOrDefault(at) & kind) == 0; at = at.ParentElement)
+            holders[at] = holders.GetValueOrDefault(at) | kind;
     }
 
     // Another article's card (最新消息, 延伸閱讀), whatever it is named: the nearest block holding a heading holds only link headings.
-    private static bool InCard(IElement e, Dictionary<IElement, int> holders)
-    {
-        for (var at = e; at is not null; at = at.ParentElement)
-            if (holders.TryGetValue(at, out var kinds)) return kinds == LinkHeading;
-        return false;
-    }
+    private static bool InCard(IElement e, Dictionary<IElement, int> holders) =>
+        Nearest(e, holders.ContainsKey) is { } holder && holders[holder] == LinkHeading;
 
-    private static bool InBoilerplate(IElement e)
+    private static bool InBoilerplate(IElement e) => Nearest(e, MainText.NamedBoilerplate) is not null;
+
+    // The element itself or its nearest ancestor that holds.
+    private static IElement? Nearest(IElement e, Func<IElement, bool> holds)
     {
-        for (var at = e; at is not null; at = at.ParentElement)
-            if (MainText.NamedBoilerplate(at)) return true;
-        return false;
+        IElement? at = e;
+        while (at is not null && !holds(at)) at = at.ParentElement;
+        return at;
     }
 
     private static string? ShortText(IElement e)
     {
         var sb = new StringBuilder();
-        foreach (var t in e.GetDescendants().OfType<IText>())
-            if (sb.Append(t.Data).Length > MaxLine * 2) return null;
+        using var texts = e.GetDescendants().OfType<IText>().GetEnumerator();
+        while (sb.Length <= MaxLine * 2 && texts.MoveNext()) sb.Append(texts.Current.Data);
+        if (sb.Length > MaxLine * 2) return null;
         var s = TextSpacing.CollapseWhiteSpace(sb.ToString());
         return s.Length > MaxLine ? null : s;
     }

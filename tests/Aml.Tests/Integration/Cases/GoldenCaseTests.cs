@@ -32,7 +32,7 @@ public class GoldenCaseTests
         var (input, a) = Run("GC-01");
 
         Assert.Equal(3, input.Rows.Count);
-        Assert.Equal(["DJ:90000001", "DJ:90000002"], a.Hits.Select(h => h.Profile.ProfileKey));
+        Assert.Equal(["DJ:90000001", "DJ:90000002"], a.Hits.Select(h => h.Profile.ProfileKey.ToString()));
         Assert.Equal([2, 1], a.Hits.Select(h => h.CandidateRows));
         foreach (var hit in a.Hits)
         {

@@ -183,7 +183,7 @@ public class CaseReaderFileTests
             .ToDictionary(f => Path.GetFileName(f), f => (byte[])[.. Encoding.UTF8.Preamble, .. File.ReadAllBytes(f)]);
         var input = TxtCaseReader.ReadFiles(withBom);
         Assert.Equal(["鐘仁聲", "JONG JENN SHENG"], input.Subject.Names);
-        Assert.Equal("DJ:90000011", input.Profiles["90000011"].ProfileKey);
+        Assert.Equal("DJ:90000011", input.Profiles["90000011"].ProfileKey.ToString());
         Assert.Equal(2, input.Rows.Count);
         Assert.DoesNotContain(input.Subject.Findings, f => f.StartsWith("ENCODING_FALLBACK", StringComparison.Ordinal));
     }

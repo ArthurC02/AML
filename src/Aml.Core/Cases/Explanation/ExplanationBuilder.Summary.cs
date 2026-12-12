@@ -5,7 +5,6 @@ using Aml.Core.Cases.Codes;
 using Aml.Core.Cases.Conditions;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.PartiesAndLists;
-using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel;
 
@@ -20,11 +19,11 @@ public static partial class ExplanationBuilder
     {
         var p = h.Profile;
         var hasNews = news.Count > 0;
-        if (ProfileKeys.IsPageFirm(p.ProfileKey))
+        if (p.ProfileKey.IsPageFirm)
             return $"收到網頁的公司 {p.ProfileKey}{Cite(sources)}由網頁判斷的模型列為負面事件的當事人（網頁類別 {OrMissing(judgment?.Category is { } c ? EnumCodes.Code(c) : null)}，"
                 + $"層級 {OrMissing(judgment?.Tier is { } t ? EnumCodes.Code(t) : null)}），判定為 {Join(h.Conditions.Select(Condition))}；網頁沒有此公司的識別碼或其他欄位，只比對名稱；"
                 + "模型列出的當事人只是候選，不是此事件屬於此公司的證據。";
-        if (ProfileKeys.IsWeb(p.ProfileKey))
+        if (p.ProfileKey.IsWeb)
             return $"收到網頁的人物 {p.ProfileKey}{Cite(sources)}判定為 {Join(h.Conditions.Select(Condition))}；網頁除姓名旁所載者外沒有出生日期、國籍或性別欄位"
                 + ((hasNews ? news[0].UpdatedOn : null) is { } updated ? $"；網頁未載發布日期，只載更新日期 {updated}（UPDATE_DATE），不作報導日期，所載年齡不比對" : "")
                 + (p.Findings.Contains(Findings.ModelRead) ? $"；此人由新聞模型讀出（{Findings.ModelRead}）" : "") + "。";
@@ -176,7 +175,7 @@ public static partial class ExplanationBuilder
                 : h.Identity.ReasonCodes.Contains(ReasonCodes.SourceQualityDowngrade) ? "，但來源品質有疑慮（SOURCE_QUALITY_DOWNGRADE），維持人工複核，不自動排除。"
                 : "，足以排除。"));
         sb.Append(support.Count == 0
-            ? ProfileKeys.IsPageFirm(h.Profile.ProfileKey) ? "網頁只列公司名稱，沒有識別碼或其他欄位；除名稱外，沒有任何佐證。" : "除姓名、國籍、性別等前提條件外，沒有任何佐證。"
+            ? h.Profile.ProfileKey.IsPageFirm ? "網頁只列公司名稱，沒有識別碼或其他欄位；除名稱外，沒有任何佐證。" : "除姓名、國籍、性別等前提條件外，沒有任何佐證。"
             : "佐證：" + Join(support.Select(v => $"{GroupWords(v.Group)}（{EnumCodes.Code(v.Group)}，強度 {EnumCodes.Code(v.Strength)}{(v.Detail is null ? "" : "，" + Named(v.Detail))}）")) + "。");
         if (h.Identity.ReasonCodes.Contains(ReasonCodes.NoBilateralDirectIdentifier))
             sb.Append("雙方沒有可共同比對的直接識別資料（完整出生日期或證件）。");

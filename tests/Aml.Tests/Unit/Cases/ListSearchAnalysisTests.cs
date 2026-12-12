@@ -17,9 +17,9 @@ public class ListSearchAnalysisTests
     private static readonly ScreenedSubject Customer = new(SubjectRole.Customer, null, ["張文華"], Gender.Male, new PartialDate(1980, 5, 20), ["TW"], null, null, null, null, [], []);
 
     private static SourceProfile Profile(string id) =>
-        new("DJ:" + id, Gender.Male, ["張文華"], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
+        new(ProfileKey.Of("DJ:" + id), Gender.Male, ["張文華"], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
 
-    private static RetrievedProfile Found(string id) => new(id, "DJ:" + id, "張文華", ProfileIndex.ExactAlias);
+    private static RetrievedProfile Found(string id) => new(id, ProfileKey.Of("DJ:" + id), "張文華", ProfileIndex.ExactAlias);
 
     private static CaseInput Input(IEnumerable<string> withFiles, IReadOnlyList<CandidateRow> rows, params string[] retrieved) =>
         new(Customer, rows, withFiles.ToDictionary(id => id, Profile), new Dictionary<string, IReadOnlyList<NewsItem>>(), [],
@@ -31,8 +31,8 @@ public class ListSearchAnalysisTests
         var input = Input(["1", "2"], [new CandidateRow("張文華", "1", null, false), new CandidateRow("張文華", "1", null, false)], "2", "1", "3");
         var a = CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 12, 2));
 
-        Assert.Equal([("DJ:1", 2), ("DJ:2", 0)], a.Hits.Select(h => (h.Profile.ProfileKey, h.CandidateRows)));
-        Assert.Equal(["DJ:3"], a.NotEvaluatedProfiles);
+        Assert.Equal([("DJ:1", 2), ("DJ:2", 0)], a.Hits.Select(h => (h.Profile.ProfileKey.ToString(), h.CandidateRows)));
+        Assert.Equal(["DJ:3"], a.NotEvaluatedProfiles.Select(k => k.ToString()));
         Assert.Equal(input.Retrieved!.Candidates, a.Retrieved);
         Assert.Equal(ScreeningAssessment.NotEvaluated, CaseLifecycle.Aggregate(a));
     }
@@ -45,7 +45,7 @@ public class ListSearchAnalysisTests
 
         Assert.Equal(100, ProfileIndex.MaxCandidates);
         Assert.Equal(ProfileIndex.MaxCandidates + 1, a.Hits.Count); // the first 100 and the table's
-        Assert.Equal(["DJ:101"], a.NotEvaluatedProfiles);
+        Assert.Equal(["DJ:101"], a.NotEvaluatedProfiles.Select(k => k.ToString()));
     }
 
     // Exactly 100 candidates are all evaluated; the 101st is the first not evaluated.

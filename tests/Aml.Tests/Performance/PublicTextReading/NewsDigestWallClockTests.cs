@@ -8,6 +8,23 @@ namespace Aml.Tests.Performance.PublicTextReading;
 [Performance(typeof(NewsDigest))]
 public class NewsDigestWallClockTests
 {
+    [Fact]
+    public void Empty_clauses_preserve_the_condition_without_allocating_a_trigger_search_for_each_separator()
+    {
+        const string start = "一旦罪證確鑿";
+        const string end = "王大明即遭羈押，但王大明獲判無罪。";
+        var text = start + string.Concat(Enumerable.Repeat("，,", 500)) + end;
+        Digest(start + "，" + end); // Warm up the same readers before counting allocations.
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var digest = Digest(text);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal([(NewsEventType.Detention, NewsCertainty.Hedged), (NewsEventType.Acquittal, NewsCertainty.Stated)],
+            digest.Events.Select(e => (e.Type, e.Certainty)));
+        Assert.True(allocated < 1_048_576, $"Reading 1,000 clause separators allocated {allocated} bytes");
+    }
+
     [Theory]
     [InlineData("digits")]
     [InlineData("clauses")]

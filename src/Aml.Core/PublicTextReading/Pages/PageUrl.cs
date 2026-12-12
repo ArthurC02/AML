@@ -1,6 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
-
 namespace Aml.Core.PublicTextReading.Pages;
 
 /// <summary>Whether the host may be reached is the fetcher's URL guard, on every hop (external-sources.md#received-url-source-2).</summary>
@@ -32,10 +29,6 @@ public static class PageUrl
         var host = url.HostNameType == UriHostNameType.IPv6 ? url.Host : url.IdnHost;
         return $"{url.Scheme}://{host}{(url.IsDefaultPort ? "" : ":" + url.Port)}{url.AbsolutePath}{(query.Length > 0 ? "?" + query : "")}";
     }
-
-    public static string PageId(string canonical) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));
-
-    public static bool IsPageId(string? text) => text is { Length: 64 } && text.All(char.IsAsciiHexDigitLower);
 }
 
 /// <summary>Kind PAGE_PROBLEM in /api/codes.</summary>

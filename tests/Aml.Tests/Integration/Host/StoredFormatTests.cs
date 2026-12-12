@@ -47,19 +47,28 @@ public sealed class StoredFormatTests : IDisposable
         Assert.True(JsonNode.DeepEquals(JsonNode.Parse(Explanation), JsonSerializer.SerializeToNode(read.Explanation, AmlJson.Options)));
     }
 
+    private const string P1 = "1111111111111111111111111111111111111111111111111111111111111111", P2 = "2222222222222222222222222222222222222222222222222222222222222222";
+
     [Theory]
-    [InlineData(typeof(PageJob), """{"pageId":"p1","url":"https://example.test/a"}""")]
+    [InlineData(typeof(PageJob), $$"""{"pageId":"{{P1}}","url":"https://example.test/a"}""")]
     [InlineData(typeof(SearchJob), """{"searchId":"s1"}""")]
-    [InlineData(typeof(CasePagesJob), """{"caseId":"c1","pageIds":["p1","p2"],"requestedAt":"2026-12-01T00:00:00+00:00"}""")]
+    [InlineData(typeof(CasePagesJob), $$"""{"caseId":"c1","pageIds":["{{P1}}","{{P2}}"],"requestedAt":"2026-12-01T00:00:00+00:00"}""")]
     public void A_stored_job_payload_reads_back_and_writes_the_same_bytes(Type type, string payload) =>
         Assert.Equal(payload, JsonSerializer.Serialize(JsonSerializer.Deserialize(payload, type, AmlJson.Options), type, AmlJson.Options));
+
+    // A page id is held as its text and read back only as an id: other text in a stored payload is refused.
+    [Theory]
+    [InlineData(typeof(PageJob), """{"pageId":"p1","url":"https://example.test/a"}""")]
+    [InlineData(typeof(CasePagesJob), """{"caseId":"c1","pageIds":["p1"],"requestedAt":"2026-12-01T00:00:00+00:00"}""")]
+    public void A_stored_job_payload_whose_page_id_is_no_id_is_refused(Type type, string payload) =>
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(payload, type, AmlJson.Options));
 
     [Fact]
     public void A_stored_pages_file_of_a_Case_reads_back_and_writes_the_same_bytes()
     {
-        const string file = """[{"pageId":"p1","status":"PENDING"},{"pageId":"p2","status":"READ"}]""";
+        const string file = $$"""[{"pageId":"{{P1}}","status":"PENDING"},{"pageId":"{{P2}}","status":"READ"}]""";
         var pages = RequestedPages.Read(file);
-        Assert.Equal([new RequestedPage("p1", PageStatus.Pending), new RequestedPage("p2", PageStatus.Read)], pages);
+        Assert.Equal([new RequestedPage(PageId.Parse(P1), PageStatus.Pending), new RequestedPage(PageId.Parse(P2), PageStatus.Read)], pages);
         Assert.Equal(file, RequestedPages.Write(pages));
     }
 }

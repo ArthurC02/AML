@@ -1,3 +1,5 @@
+using System.Buffers;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -14,29 +16,39 @@ public static partial class TextSpacing
     /// <summary>Offsets: the index in <paramref name="s"/> of each character kept, so a match maps back to the text as written.</summary>
     public static (string Text, List<int> Offsets) RemoveWhiteSpaceAndInformationSeparatorsWithOffsets(string s)
     {
-        var compact = new StringBuilder(s.Length);
         var offsets = new List<int>(s.Length);
+        CollectionsMarshal.SetCount(offsets, s.Length);
+        var at = CollectionsMarshal.AsSpan(offsets);
+        var compact = ArrayPool<char>.Shared.Rent(s.Length);
+        var kept = 0;
+        // Every character is written at the next free place and only a kept one moves it on: no branch per character.
         for (var i = 0; i < s.Length; i++)
-            if (!TextCharacters.IsWhiteSpaceOrInformationSeparator(s[i]))
-            {
-                compact.Append(s[i]);
-                offsets.Add(i);
-            }
-        return (compact.ToString(), offsets);
+        {
+            compact[kept] = s[i];
+            at[kept] = i;
+            kept += TextCharacters.IsWhiteSpaceOrInformationSeparator(s[i]) ? 0 : 1;
+        }
+        CollectionsMarshal.SetCount(offsets, kept);
+        var text = new string(compact, 0, kept);
+        ArrayPool<char>.Shared.Return(compact);
+        return (text, offsets);
     }
 
     public static string CollapseWhiteSpace(string s)
     {
         var sb = new StringBuilder(s.Length);
         var space = false;
-        foreach (var ch in s.Trim())
-        {
-            var white = char.IsWhiteSpace(ch);
-            if (!white) sb.Append(ch);
-            else if (!space) sb.Append(' ');
-            space = white;
-        }
+        foreach (var ch in s.Trim()) space = AppendCollapsed(sb, ch, space);
         return sb.ToString();
+    }
+
+    // The first white space of a run becomes one space, the rest add nothing; true when ch is white space.
+    private static bool AppendCollapsed(StringBuilder sb, char ch, bool afterSpace)
+    {
+        var white = char.IsWhiteSpace(ch);
+        if (!white) sb.Append(ch);
+        else if (!afterSpace) sb.Append(' ');
+        return white;
     }
 
     /// <summary>Unlike <see cref="CollapseWhiteSpace"/>, LF, the ideographic space and other Unicode spaces inside stay.</summary>
@@ -51,23 +63,27 @@ public static partial class TextSpacing
     public static string CompactNotes(string text)
     {
         var sb = new StringBuilder(text.Length);
-        var (inRun, lineBreak) = (false, false);
+        var run = default(NotesBlankRun);
         for (var i = 0; i < text.Length;)
         {
             var valid = Rune.DecodeFromUtf16(text.AsSpan(i), out var r, out var used) == System.Buffers.OperationStatus.Done;
-            var at = i;
+            run = AppendNotes(sb, run, valid ? r : null, text, i, used);
             i += used;
-            if (valid && TextCharacters.IsFormat(r)) continue;
-            if (valid && TextCharacters.IsNotesBlank(r))
-            {
-                (inRun, lineBreak) = (true, lineBreak || TextCharacters.IsNotesLineSeparator(r));
-                continue;
-            }
-            if (inRun && sb.Length > 0) sb.Append(lineBreak ? '\n' : ' ');
-            (inRun, lineBreak) = (false, false);
-            sb.Append(text, at, used);
         }
         return sb.ToString();
+    }
+
+    // The blanks since the last character kept; LineBreak once one of them separates lines.
+    private readonly record struct NotesBlankRun(bool Open, bool LineBreak);
+
+    // r is null for a lone surrogate, which is kept as written.
+    private static NotesBlankRun AppendNotes(StringBuilder sb, NotesBlankRun run, Rune? r, string text, int at, int used)
+    {
+        if (r is { } format && TextCharacters.IsFormat(format)) return run;
+        if (r is { } blank && TextCharacters.IsNotesBlank(blank)) return new(true, run.LineBreak || TextCharacters.IsNotesLineSeparator(blank));
+        if (run.Open && sb.Length > 0) sb.Append(run.LineBreak ? '\n' : ' ');
+        sb.Append(text, at, used);
+        return default;
     }
 
     /// <summary>Blanks a span so no rule reads it while every offset stays.</summary>

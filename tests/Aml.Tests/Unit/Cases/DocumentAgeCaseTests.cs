@@ -75,7 +75,7 @@ public class DocumentAgeCaseTests
 
     // ---- A received page: its publication date counts, an update date never ----
 
-    private const string PageId = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    private static readonly PageId PageId = PageId.Parse("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
 
     private static PageRecord Page(PartialDate on, PublicationSource source)
     {

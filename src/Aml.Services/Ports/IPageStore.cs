@@ -7,16 +7,16 @@ namespace Aml.Services.Ports;
 /// (a page left without its job, <see cref="QueueStrandedAsync"/> too).</summary>
 public interface IPageStore
 {
-    Task<PageUnderJob?> GetAsync(string pageId, CancellationToken ct);
+    Task<PageUnderJob?> GetAsync(PageId pageId, CancellationToken ct);
 
     /// <summary>In no order, any number of ids (500 a statement).</summary>
-    Task<IReadOnlyList<PageUnderJob>> GetAllAsync(IReadOnlyList<string> pageIds, CancellationToken ct);
+    Task<IReadOnlyList<PageUnderJob>> GetAllAsync(IReadOnlyList<PageId> pageIds, CancellationToken ct);
 
-    Task<IReadOnlyList<PageReceipt>> GetReceiptsAsync(IReadOnlyList<string> pageIds, CancellationToken ct);
+    Task<IReadOnlyList<PageReceipt>> GetReceiptsAsync(IReadOnlyList<PageId> pageIds, CancellationToken ct);
 
     /// <summary>The transient pages requested at or before <paramref name="before"/> removed as by <see cref="ReleaseAsync"/>;
     /// a kept submit makes the pages kept; then the receipts.</summary>
-    Task<IReadOnlyList<StoredPage>> SubmittedAsync(IReadOnlyList<string> pageIds, bool transient, DateTimeOffset before, CancellationToken ct);
+    Task<IReadOnlyList<StoredPage>> SubmittedAsync(IReadOnlyList<PageId> pageIds, bool transient, DateTimeOffset before, CancellationToken ct);
 
     /// <summary>Each page PENDING under its job unless already under it, then the job of each page PENDING queued unless its
     /// key is; a key held by a job under another id puts the page under that job, queued again first if it has finished. A
@@ -33,7 +33,7 @@ public interface IPageStore
 
     /// <summary>A page's fetch jobs go before the page. A kept page, a page still PENDING, and a page past the bound
     /// requested again since it was found are left as they are.</summary>
-    Task ReleaseAsync(IReadOnlyList<string> pageIds, DateTimeOffset before, CancellationToken ct);
+    Task ReleaseAsync(IReadOnlyList<PageId> pageIds, DateTimeOffset before, CancellationToken ct);
 }
 
 public sealed record StoredPage(PageReceipt Page, bool Kept);

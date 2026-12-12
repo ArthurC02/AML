@@ -80,7 +80,7 @@ public sealed class PlatformCompositionTests(ApiHost api) : IClassFixture<ApiHos
         await using var c = await services.GetRequiredService<Infra.Persistence.SqliteDatabase>().OpenAsync(ct);
         const string url = "https://127.0.0.1/stranded";
         await Dapper.SqlMapper.ExecuteAsync(c, "INSERT INTO web_page (page_id, canonical_url, status, requested_at, job_id, batch_id) " +
-            "VALUES (@pageId, @url, 'PENDING', '2026-01-01T00:00:00.0000000Z', 'j-stranded', 'b-stranded')", new { pageId = Core.PublicTextReading.Pages.PageUrl.PageId(url), url });
+            "VALUES (@pageId, @url, 'PENDING', '2026-01-01T00:00:00.0000000Z', 'j-stranded', 'b-stranded')", new { pageId = Core.PublicTextReading.Pages.PageId.Of(url).ToString(), url });
 
         await Wait.UntilAsync(() => Dapper.SqlMapper.ExecuteScalarAsync<long>(c, "SELECT COUNT(*) FROM job WHERE job_id = 'j-stranded' AND job_type = 'FETCH_PAGE'"),
             n => n == 1, "the stranded page's job", ct);

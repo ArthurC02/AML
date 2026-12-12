@@ -94,14 +94,11 @@ public sealed class GeminiWebSearch(HttpClient http, GeminiSettings settings, Fu
     private async Task<List<WebSearchResult>> ResultsAsync(List<(string? Link, string? Title, string? Snippet)> sources, CancellationToken ct)
     {
         var resolved = new Dictionary<string, (string? Url, string? Unresolved)>(StringComparer.Ordinal);
-        var results = new List<WebSearchResult>();
-        foreach (var (link, title, snippet) in sources)
-        {
-            if (link is not null && !resolved.ContainsKey(link)) resolved[link] = await ResolveAsync(link, ct).ConfigureAwait(false);
-            var (url, unresolved) = link is null ? (null, null) : resolved[link];
-            results.Add(new WebSearchResult(results.Count + 1, url, title, snippet, unresolved));
-        }
-        return results;
+        foreach (var link in sources.Select(s => s.Link).OfType<string>().Distinct(StringComparer.Ordinal))
+            resolved[link] = await ResolveAsync(link, ct).ConfigureAwait(false);
+        return [.. sources.Select((s, i) => s.Link is { } link
+            ? new WebSearchResult(i + 1, resolved[link].Url, s.Title, s.Snippet, resolved[link].Unresolved)
+            : new WebSearchResult(i + 1, null, s.Title, s.Snippet, null))];
     }
 
     public static bool IsHeaderValue(string value) => value.Length > 0 && value.All(c => c is > ' ' and < '\u007f');
@@ -120,18 +117,25 @@ public sealed class GeminiWebSearch(HttpClient http, GeminiSettings settings, Fu
         using var reply = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
         var status = (int)reply.StatusCode;
         if (status is 408 or 429 or >= 500) throw new WebSearchUnavailableException($"Gemini answered {status}.");
-        if (status == 400)
-        {
-            // The query's only for INVALID_ARGUMENT without a host reason (an invalid key is INVALID_ARGUMENT with
-            // API_KEY_INVALID); a 400 not known to be either is retried, never blamed on the query or the settings.
-            var (error, reason) = await ErrorAsync(reply, ct).ConfigureAwait(false);
-            if (reason is not null && HostReasons.Contains(reason)) throw new WebSearchProviderFaultException($"Gemini refused this host's request with 400 ({reason}).");
-            if (error == "FAILED_PRECONDITION") throw new WebSearchProviderFaultException("Gemini refused this host's request with 400 (FAILED_PRECONDITION).");
-            if (error == "INVALID_ARGUMENT") throw new WebSearchRejectedException("Gemini refused the query with 400.");
-            throw new WebSearchUnavailableException($"Gemini answered 400 with an error it could not classify ({error ?? "none readable"}).");
-        }
+        if (status == 400) throw await BadRequestAsync(reply, ct).ConfigureAwait(false);
         // Every other refusal (401, 403, 404, another 4xx, a 3xx) is about this host's key, model or project.
         if (!reply.IsSuccessStatusCode) throw new WebSearchProviderFaultException($"Gemini refused this host's request with {status}.");
+        return Parsed(await AnswerAsync(reply, ct).ConfigureAwait(false));
+    }
+
+    // The query's only for INVALID_ARGUMENT without a host reason (an invalid key is INVALID_ARGUMENT with
+    // API_KEY_INVALID); a 400 not known to be either is retried, never blamed on the query or the settings.
+    private static async Task<Exception> BadRequestAsync(HttpResponseMessage reply, CancellationToken ct)
+    {
+        var (error, reason) = await ErrorAsync(reply, ct).ConfigureAwait(false);
+        if (reason is not null && HostReasons.Contains(reason)) return new WebSearchProviderFaultException($"Gemini refused this host's request with 400 ({reason}).");
+        if (error == "FAILED_PRECONDITION") return new WebSearchProviderFaultException("Gemini refused this host's request with 400 (FAILED_PRECONDITION).");
+        if (error == "INVALID_ARGUMENT") return new WebSearchRejectedException("Gemini refused the query with 400.");
+        return new WebSearchUnavailableException($"Gemini answered 400 with an error it could not classify ({error ?? "none readable"}).");
+    }
+
+    private static async Task<byte[]> AnswerAsync(HttpResponseMessage reply, CancellationToken ct)
+    {
         byte[]? bytes;
         try
         {
@@ -141,7 +145,11 @@ public sealed class GeminiWebSearch(HttpClient http, GeminiSettings settings, Fu
         {
             throw new WebSearchUnavailableException("Gemini's answer was cut off.");
         }
-        if (bytes is null) throw new WebSearchUnavailableException($"Gemini's answer is over {MaxAnswerBytes} bytes.");
+        return bytes ?? throw new WebSearchUnavailableException($"Gemini's answer is over {MaxAnswerBytes} bytes.");
+    }
+
+    private static JsonDocument Parsed(byte[] bytes)
+    {
         try
         {
             return JsonDocument.Parse(bytes);
@@ -167,57 +175,62 @@ public sealed class GeminiWebSearch(HttpClient http, GeminiSettings settings, Fu
         var finish = Field(candidate, "finishReason", JsonValueKind.String)?.GetString();
         var metadata = Field(candidate, "groundingMetadata", JsonValueKind.Object);
         var suggestions = Field(Field(metadata, "searchEntryPoint", JsonValueKind.Object), "renderedContent", JsonValueKind.String)?.GetString();
-
-        // By their index among all chunks: the index the supports cite.
-        var webChunks = new List<(int Index, JsonElement Web)>();
-        var n = 0;
-        foreach (var chunk in Items(Field(metadata, "groundingChunks", JsonValueKind.Array)))
-        {
-            var i = n++;
-            if (chunk.ValueKind != JsonValueKind.Object) throw Malformed();
-            // A source that is not a web page (an image, a map place) is no result.
-            if (Field(chunk, "web", JsonValueKind.Object) is { } web) webChunks.Add((i, web));
-        }
+        var webChunks = WebChunks(metadata);
         if (webChunks.Count == 0)
             return finish is null or "STOP" or "MAX_TOKENS" ? ([], suggestions) : throw new WebSearchUnavailableException($"Gemini's answer ended {Code(finish)} without sources.");
-
         var cited = new Dictionary<int, List<string>>();
         foreach (var support in Items(Field(metadata, "groundingSupports", JsonValueKind.Array))) Cite(support, cited);
-
-        var sources = new List<(string?, string?, string?)>();
-        foreach (var (i, web) in webChunks.Take(count)) // count 0 or below: none
-            sources.Add((Text(Field(web, "uri", JsonValueKind.String)), Text(Field(web, "title", JsonValueKind.String)),
-                cited.TryGetValue(i, out var texts) ? Aml.Core.SharedKernel.TextCharacters.Head(string.Join(" ", texts), MaxSnippetLength) : null));
-        return (sources, suggestions);
+        // count 0 or below: none
+        return ([.. webChunks.Take(count).Select(c => Source(c.Web, cited.GetValueOrDefault(c.Index)))], suggestions);
     }
+
+    // By their index among all chunks: the index the supports cite. A source that is not a web page (an image, a map place)
+    // is no result.
+    private static List<(int Index, JsonElement Web)> WebChunks(JsonElement? metadata) =>
+        [.. Items(Field(metadata, "groundingChunks", JsonValueKind.Array)).Select((chunk, i) => (Index: i, Web: Web(chunk)))
+            .Where(c => c.Web is not null).Select(c => (c.Index, c.Web!.Value))];
+
+    private static JsonElement? Web(JsonElement chunk) => chunk.ValueKind == JsonValueKind.Object ? Field(chunk, "web", JsonValueKind.Object) : throw Malformed();
+
+    private static (string? Link, string? Title, string? Snippet) Source(JsonElement web, List<string>? texts) =>
+        (Text(Field(web, "uri", JsonValueKind.String)), Text(Field(web, "title", JsonValueKind.String)),
+            texts is null ? null : Aml.Core.SharedKernel.TextCharacters.Head(string.Join(" ", texts), MaxSnippetLength));
 
     private static void Cite(JsonElement support, Dictionary<int, List<string>> cited)
     {
         if (support.ValueKind != JsonValueKind.Object) throw Malformed();
         var text = Field(Field(support, "segment", JsonValueKind.Object), "text", JsonValueKind.String)?.GetString();
-        foreach (var index in Items(Field(support, "groundingChunkIndices", JsonValueKind.Array)))
-        {
-            // An index must be a whole number; one that names no chunk cites nothing.
-            if (index.ValueKind != JsonValueKind.Number || !index.TryGetInt32(out var i)) throw Malformed();
-            if (text is not { Length: > 0 }) continue;
-            if (!cited.TryGetValue(i, out var texts)) cited[i] = texts = [];
-            if (!texts.Contains(text)) texts.Add(text);
-        }
+        foreach (var chunk in Items(Field(support, "groundingChunkIndices", JsonValueKind.Array)).Select(ChunkIndex)) Cite(cited, chunk, text);
+    }
+
+    // An index must be a whole number; one that names no chunk cites nothing.
+    private static int ChunkIndex(JsonElement index) =>
+        index.ValueKind == JsonValueKind.Number && index.TryGetInt32(out var i) ? i : throw Malformed();
+
+    private static void Cite(Dictionary<int, List<string>> cited, int chunk, string? text)
+    {
+        if (text is not { Length: > 0 }) return;
+        if (!cited.TryGetValue(chunk, out var texts)) cited[chunk] = texts = [];
+        if (!texts.Contains(text)) texts.Add(text);
     }
 
     // Hop by hop, each through the guard, and the URL reached is guarded too.
     private async Task<(string? Url, string? Unresolved)> ResolveAsync(string link, CancellationToken ct)
     {
         if (!Uri.TryCreate(link, UriKind.Absolute, out var url)) return (null, PageProblems.UrlNotAllowed);
-        for (var hop = 0; ; hop++)
-        {
-            if (await UrlGuard.RefusalAsync(url, resolve, ct).ConfigureAwait(false) is { } refused) return (null, refused);
-            if (!url.Host.Equals(RedirectHost, StringComparison.OrdinalIgnoreCase)) return (url.AbsoluteUri, null);
-            if (hop == PoliteFetcher.MaxRedirects) return (null, PageProblems.TooManyRedirects);
-            var (next, problem) = await RedirectAsync(url, ct).ConfigureAwait(false);
-            if (next is null) return (null, problem);
-            url = next;
-        }
+        (Uri? Next, string? Url, string? Unresolved) hop = (url, null, null);
+        for (var n = 0; hop.Next is { } next; n++) hop = await HopAsync(next, n, ct).ConfigureAwait(false);
+        return (hop.Url, hop.Unresolved);
+    }
+
+    // The next URL to follow, or none and where the link ended.
+    private async Task<(Uri? Next, string? Url, string? Unresolved)> HopAsync(Uri url, int hop, CancellationToken ct)
+    {
+        if (await UrlGuard.RefusalAsync(url, resolve, ct).ConfigureAwait(false) is { } refused) return (null, null, refused);
+        if (!url.Host.Equals(RedirectHost, StringComparison.OrdinalIgnoreCase)) return (null, url.AbsoluteUri, null);
+        if (hop == PoliteFetcher.MaxRedirects) return (null, null, PageProblems.TooManyRedirects);
+        var (next, problem) = await RedirectAsync(url, ct).ConfigureAwait(false);
+        return (next, null, next is null ? problem : null);
     }
 
     private async Task<(Uri? Next, string? Problem)> RedirectAsync(Uri url, CancellationToken ct)
@@ -227,8 +240,7 @@ public sealed class GeminiWebSearch(HttpClient http, GeminiSettings settings, Fu
             using var request = new HttpRequestMessage(HttpMethod.Get, url) { Version = HttpVersion.Version11 };
             using var reply = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
             var status = (int)reply.StatusCode;
-            if (status is not (>= 300 and < 400) || reply.Headers.Location is not { } location) return (null, PageProblems.HttpStatus(status));
-            return (new Uri(url, location), null);
+            return status is not (>= 300 and < 400) || reply.Headers.Location is not { } location ? (null, PageProblems.HttpStatus(status)) : (new Uri(url, location), null);
         }
         catch (HttpRequestException e) when (e.InnerException is AddressRefusedException)
         {
@@ -272,24 +284,29 @@ public sealed class GeminiWebSearch(HttpClient http, GeminiSettings settings, Fu
     {
         try
         {
-            if (await PoliteFetcher.ReadAtMost(reply, MaxErrorBytes, ct).ConfigureAwait(false) is not { } bytes) return (null, null);
-            using var document = JsonDocument.Parse(bytes);
-            if (document.RootElement.ValueKind != JsonValueKind.Object || !document.RootElement.TryGetProperty("error", out var e) || e.ValueKind != JsonValueKind.Object)
-                return (null, null);
-            var status = e.TryGetProperty("status", out var s) && s.ValueKind == JsonValueKind.String ? Code(s.GetString()) : null;
-            var reason = e.TryGetProperty("details", out var details) && details.ValueKind == JsonValueKind.Array
-                ? details.EnumerateArray().Where(d => d.ValueKind == JsonValueKind.Object
-                        && d.TryGetProperty("@type", out var t) && t.ValueKind == JsonValueKind.String && t.GetString() == "type.googleapis.com/google.rpc.ErrorInfo"
-                        && d.TryGetProperty("domain", out var dm) && dm.ValueKind == JsonValueKind.String && dm.GetString() == "googleapis.com"
-                        && d.TryGetProperty("reason", out var r) && r.ValueKind == JsonValueKind.String)
-                    .Select(d => Code(d.GetProperty("reason").GetString())).FirstOrDefault()
-                : null;
-            return (status, reason);
+            var bytes = await PoliteFetcher.ReadAtMost(reply, MaxErrorBytes, ct).ConfigureAwait(false);
+            return bytes is null ? (null, null) : ErrorCodes(bytes);
         }
         catch (Exception e) when (e is JsonException or IOException or HttpRequestException)
         {
             return (null, null);
         }
+    }
+
+    private static (string? Status, string? Reason) ErrorCodes(byte[] bytes)
+    {
+        using var document = JsonDocument.Parse(bytes);
+        if (document.RootElement.ValueKind != JsonValueKind.Object || !document.RootElement.TryGetProperty("error", out var e) || e.ValueKind != JsonValueKind.Object)
+            return (null, null);
+        var status = e.TryGetProperty("status", out var s) && s.ValueKind == JsonValueKind.String ? Code(s.GetString()) : null;
+        var reason = e.TryGetProperty("details", out var details) && details.ValueKind == JsonValueKind.Array
+            ? details.EnumerateArray().Where(d => d.ValueKind == JsonValueKind.Object
+                    && d.TryGetProperty("@type", out var t) && t.ValueKind == JsonValueKind.String && t.GetString() == "type.googleapis.com/google.rpc.ErrorInfo"
+                    && d.TryGetProperty("domain", out var dm) && dm.ValueKind == JsonValueKind.String && dm.GetString() == "googleapis.com"
+                    && d.TryGetProperty("reason", out var r) && r.ValueKind == JsonValueKind.String)
+                .Select(d => Code(d.GetProperty("reason").GetString())).FirstOrDefault()
+            : null;
+        return (status, reason);
     }
 
     private static WebSearchUnavailableException Malformed() => new("Gemini's answer is not of its documented shape.");

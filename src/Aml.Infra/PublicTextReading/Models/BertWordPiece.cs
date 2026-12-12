@@ -25,60 +25,66 @@ internal sealed class BertWordPiece
 
     public readonly record struct Token(int Id, int Start, int End);
 
+    // Words: runs between whitespace, punctuation and CJK ideographs; each punctuation mark and each CJK ideograph is a
+    // word of its own. The word being read is its kept text and the index in the input of each kept UTF-16 unit.
     public List<Token> Encode(string text)
     {
         var tokens = new List<Token>();
-        foreach (var (word, at) in Words(text)) Pieces(word, at, tokens);
+        var word = new StringBuilder();
+        var at = new List<int>();
+        var i = 0;
+        while (i < text.Length) i += ReadUnit(text, i, word, at, tokens);
+        EndWord(word, at, tokens);
         return tokens;
     }
 
-    // Words: runs between whitespace, punctuation and CJK ideographs; each punctuation mark and each CJK ideograph is a
-    // word of its own. As clean_text does first, U+0000, U+FFFD, control characters other than \t \n \r, and a lone
-    // surrogate are removed: they split nothing, so AB<U+200B>CD is one word ABCD. Each word is (its kept text, the index
-    // in the input of each kept UTF-16 unit).
-    private static IEnumerable<(string Word, List<int> At)> Words(string text)
+    // The rune at i, or a lone surrogate: the UTF-16 units it takes.
+    private int ReadUnit(string text, int i, StringBuilder word, List<int> at, List<Token> tokens)
     {
-        var word = new StringBuilder();
-        var at = new List<int>();
-        for (var i = 0; i < text.Length;)
+        if (!Rune.TryGetRuneAt(text, i, out var rune)) return 1;
+        var n = rune.Utf16SequenceLength;
+        if (IsRemoved(rune)) return n;
+        if (Rune.IsWhiteSpace(rune)) { EndWord(word, at, tokens); return n; }
+        if (IsPunctuation(rune) || IsCjk(rune.Value))
         {
-            if (!Rune.TryGetRuneAt(text, i, out var rune)) { i++; continue; }
-            var n = rune.Utf16SequenceLength;
-            var cp = rune.Value;
-            if (cp == 0 || cp == 0xFFFD || (cp is not ('\t' or '\n' or '\r') && IsControl(rune))) { i += n; continue; }
-            if (Rune.IsWhiteSpace(rune) || IsPunctuation(rune) || IsCjk(cp))
-            {
-                if (word.Length > 0) { yield return (word.ToString(), [.. at]); word.Clear(); at.Clear(); }
-                if (!Rune.IsWhiteSpace(rune)) yield return (text.Substring(i, n), [.. Enumerable.Range(i, n)]);
-            }
-            else
-            {
-                word.Append(text, i, n);
-                at.AddRange(Enumerable.Range(i, n));
-            }
-            i += n;
+            EndWord(word, at, tokens);
+            Pieces(text.Substring(i, n), n == 1 ? [i] : [i, i + 1], tokens);
+            return n;
         }
-        if (word.Length > 0) yield return (word.ToString(), at);
+        word.Append(text, i, n);
+        at.Add(i);
+        if (n == 2) at.Add(i + 1);
+        return n;
     }
+
+    private void EndWord(StringBuilder word, List<int> at, List<Token> tokens)
+    {
+        if (word.Length == 0) return;
+        Pieces(word.ToString(), at, tokens);
+        word.Clear();
+        at.Clear();
+    }
+
+    // As clean_text does first, U+0000, U+FFFD and control characters other than \t \n \r are removed: they split nothing,
+    // so AB<U+200B>CD is one word ABCD. A lone surrogate is removed by ReadUnit.
+    private static bool IsRemoved(Rune r) =>
+        r.Value == 0 || r.Value == 0xFFFD || (r.Value is not ('\t' or '\n' or '\r') && IsControl(r));
 
     // Greedy longest match from the left; a word with a part outside the vocabulary is one [UNK].
     private void Pieces(string word, List<int> at, List<Token> tokens)
     {
-        int start = at[0], end = at[^1] + 1;
+        var unknown = new Token(Unknown, at[0], at[^1] + 1);
+        if (word.EnumerateRunes().Count() > MaxWordChars) { tokens.Add(unknown); return; }
         var first = tokens.Count;
-        if (word.EnumerateRunes().Count() > MaxWordChars) { tokens.Add(new(Unknown, start, end)); return; }
-        for (var from = 0; from < word.Length;)
+        var from = 0;
+        while (from < word.Length && LongestPiece(word, from) is var (to, id) && id >= 0)
         {
-            var (to, id) = LongestPiece(word, from);
-            if (id < 0)
-            {
-                tokens.RemoveRange(first, tokens.Count - first);
-                tokens.Add(new(Unknown, start, end));
-                return;
-            }
             tokens.Add(new(id, at[from], at[to - 1] + 1));
             from = to;
         }
+        if (from == word.Length) return;
+        tokens.RemoveRange(first, tokens.Count - first);
+        tokens.Add(unknown);
     }
 
     // The longest piece of the word from `from` in the vocabulary (after the word's start written with ##), shortened a
@@ -86,15 +92,12 @@ internal sealed class BertWordPiece
     private (int To, int Id) LongestPiece(string word, int from)
     {
         var to = word.Length;
-        while (to > from)
-        {
-            var piece = from > 0 ? "##" + word[from..to] : word[from..to];
-            if (vocab.TryGetValue(piece, out var id)) return (to, id);
-            to--;
-            if (to > from && char.IsLowSurrogate(word[to])) to--;
-        }
-        return (to, -1);
+        var id = -1;
+        while (to > from && !vocab.TryGetValue(from > 0 ? "##" + word[from..to] : word[from..to], out id)) to = Shorter(word, from, to);
+        return (to, to > from ? id : -1);
     }
+
+    private static int Shorter(string word, int from, int to) => to - 1 > from && char.IsLowSurrogate(word[to - 1]) ? to - 2 : to - 1;
 
     private static bool IsControl(Rune r) =>
         Rune.GetUnicodeCategory(r) is UnicodeCategory.Control or UnicodeCategory.Format or UnicodeCategory.Surrogate

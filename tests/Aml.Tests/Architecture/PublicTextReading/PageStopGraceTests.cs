@@ -17,7 +17,7 @@ public sealed class PageStopGraceTests : IDisposable
 {
     private const string Url = "https://news.example.test/a/1";
     private static readonly DateTimeOffset T0 = new(2026, 11, 4, 0, 0, 0, TimeSpan.Zero);
-    private static readonly string PageId = PageUrl.PageId(Url);
+    private static readonly PageId PageId = PageId.Of(Url);
 
     private readonly TestDatabase _stopped = new();
     private readonly TestDatabase _uninterrupted = new();

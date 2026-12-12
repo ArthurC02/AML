@@ -10,7 +10,7 @@ public class RetrievalAndScoringTests
 {
     private static SourceProfile Profile(string key, string[] names, IReadOnlyList<Document>? docs = null,
         IReadOnlyList<ProfileRelationship>? links = null, string recordType = "Person") =>
-        new("DJ:" + key, Gender.Male, names, [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")],
+        new(ProfileKey.Of("DJ:" + key), Gender.Male, names, [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")],
             [], [], links ?? [], null, [], [], docs, RecordType: recordType);
 
     private static readonly ProfileIndex Index = new(
@@ -25,7 +25,7 @@ public class RetrievalAndScoringTests
     public void Exact_alias_after_variant_folding_ranks_first_and_counts_once_per_profile()
     {
         var hits = Index.Search("鍾仁聲");
-        Assert.Equal(("DJ:1", ProfileIndex.ExactAlias), (hits[0].ProfileKey, hits[0].Route));
+        Assert.Equal(("DJ:1", ProfileIndex.ExactAlias), (hits[0].ProfileKey.ToString(), hits[0].Route));
         Assert.Equal(hits.Count, hits.Select(h => h.ProfileKey).Distinct().Count()); // by Profile, not alias row
     }
 
@@ -33,7 +33,7 @@ public class RetrievalAndScoringTests
     public void Bm25_and_ngram_rank_the_closer_name_first_and_top_n_caps_profiles()
     {
         var hits = Index.Search("張文華先生");
-        Assert.Equal(["DJ:2", "DJ:3"], hits.Take(2).Select(h => h.ProfileKey)); // 張文華 shares more characters than 張文成
+        Assert.Equal(["DJ:2", "DJ:3"], hits.Take(2).Select(h => h.ProfileKey.ToString())); // 張文華 shares more characters than 張文成
         Assert.Single(Index.Search("張文華先生", top: 1));
         Assert.Equal(Index.Search("張文華先生", top: 100), Index.Search("張文華先生", top: int.MaxValue)); // an unbounded top returns every match
         Assert.All(hits, h => Assert.Equal(RetrievalMode.IndexSearch, h.Mode));
@@ -52,7 +52,7 @@ public class RetrievalAndScoringTests
             Profile("5", ["Lin Mei-Ling"]),
         ]);
         Assert.Equal(2, groups.Count);
-        Assert.Contains(groups, g => g.ProfileKeys.SequenceEqual(["DJ:1", "DJ:2"]) && g.Basis.SequenceEqual([ProfileMerge.SharedDocument]));
-        Assert.Contains(groups, g => g.ProfileKeys.SequenceEqual(["DJ:4", "DJ:5"]) && g.Basis.SequenceEqual([ProfileMerge.SourceLink]));
+        Assert.Contains(groups, g => g.ProfileKeys.Select(k => k.ToString()).SequenceEqual(["DJ:1", "DJ:2"]) && g.Basis.SequenceEqual([ProfileMerge.SharedDocument]));
+        Assert.Contains(groups, g => g.ProfileKeys.Select(k => k.ToString()).SequenceEqual(["DJ:4", "DJ:5"]) && g.Basis.SequenceEqual([ProfileMerge.SourceLink]));
     }
 }

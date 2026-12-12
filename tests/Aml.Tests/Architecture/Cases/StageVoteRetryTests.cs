@@ -25,7 +25,7 @@ public class StageVoteRetryTests
     }
 
     private static readonly SourceProfile Person =
-        new("DJ:1", null, ["張文華"], [], [], [], [new("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
+        new(ProfileKey.Of("DJ:1"), null, ["張文華"], [], [], [], [new("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
 
     // The 負面新聞 flag sets the adverse-media condition's status; the model is asked whatever it is, and a missing answer is
     // marked on the condition every time. Only a raised condition (HIT or UNKNOWN) makes a batch job retry: a NOT_HIT

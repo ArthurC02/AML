@@ -53,20 +53,12 @@ public static class DispositionPolicy
             return new(Recommendation.NotOnList, [.. reasons, IdentityNoMatch], pending);
 
         // Default rows for a MATCH; ① is a presumption for insufficient data and never applies to one.
-        if (identity.Decision == IdentityDecision.Match)
-            return counted.Any(c => c.Status == ConditionStatus.Hit) ? new(Recommendation.OnList, [.. reasons, IdentityMatch], pending)
-                : conditions.Count > 0 && counted.All(c => c.Status == ConditionStatus.NotHit) ? new(Recommendation.NotOnList, [.. reasons, NoConditionHit], pending)
-                : new(null, [.. reasons, NotDetermined], pending);
+        if (identity.Decision == IdentityDecision.Match) return MatchRecommendation(conditions, counted, reasons, pending);
 
         // Article 22 ①, on nationality-labelled fields only.
-        if (RaisesPossiblePep(conditions, counted))
-        {
-            var (subject, profile) = (Classify(s.Nationalities, s.Findings, "國籍"), Classify(p.Citizenship, p.Findings, "Citizenship"));
-            if (subject == Nationality.Foreign && profile == Nationality.Foreign)
-                return new(Recommendation.OnList, [.. reasons, ForeignPepPresumption], pending);
-            if (subject != Nationality.Taiwan && profile != Nationality.Taiwan)
-                pending = [ConfirmNationality, .. pending];
-        }
+        PepNationalities? nationalities = RaisesPossiblePep(conditions, counted) ? PepNationalities.Of(s, p) : null;
+        if (nationalities is { BothForeign: true }) return new(Recommendation.OnList, [.. reasons, ForeignPepPresumption], pending);
+        if (nationalities is { NeitherTaiwan: true }) pending = [ConfirmNationality, .. pending];
 
         if (reasons.Count > 0 && counted.All(c => c.Status == ConditionStatus.NotHit))
             return new(Recommendation.NotOnList, reasons, pending);
@@ -75,6 +67,22 @@ public static class DispositionPolicy
 
         // Article 22 ③
         return new(null, [.. reasons, NotDetermined], pending);
+    }
+
+    private static DispositionRecommendation MatchRecommendation(IReadOnlyList<SourceCondition> conditions, List<SourceCondition> counted, List<string> reasons,
+        List<string> pending) =>
+        counted.Any(c => c.Status == ConditionStatus.Hit) ? new(Recommendation.OnList, [.. reasons, IdentityMatch], pending)
+        : conditions.Count > 0 && counted.All(c => c.Status == ConditionStatus.NotHit) ? new(Recommendation.NotOnList, [.. reasons, NoConditionHit], pending)
+        : new(null, [.. reasons, NotDetermined], pending);
+
+    private readonly record struct PepNationalities(Nationality Subject, Nationality Profile)
+    {
+        public static PepNationalities Of(ScreenedSubject s, SourceProfile p) =>
+            new(Classify(s.Nationalities, s.Findings, "國籍"), Classify(p.Citizenship, p.Findings, "Citizenship"));
+
+        public bool BothForeign => Subject == Nationality.Foreign && Profile == Nationality.Foreign;
+
+        public bool NeitherTaiwan => Subject != Nationality.Taiwan && Profile != Nationality.Taiwan;
     }
 
     private static bool RaisesPossiblePep(IReadOnlyList<SourceCondition> all, IReadOnlyList<SourceCondition> counted)

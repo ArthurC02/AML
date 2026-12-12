@@ -268,6 +268,6 @@ public class RelatedPartyBlockTests
         var input = Read(FirmA(), RefA, "鼎盛資產管理股份有限公司", FirmPid);
 
         var found = Assert.Single(new ProfileIndex(input.Profiles.Values).Candidates([], IdentityDecisionPolicy.SearchDocuments(input.Subject)));
-        Assert.Equal(($"DJ:{FirmPid}", ProfileIndex.Document), (found.ProfileKey, found.Route));
+        Assert.Equal(($"DJ:{FirmPid}", ProfileIndex.Document), (found.ProfileKey.ToString(), found.Route));
     }
 }

@@ -73,7 +73,7 @@ internal static class ProfilesEndpoints
 
         profiles.MapGet("/{profileId}/versions", async Task<Results<Ok<IReadOnlyList<ProfileVersionResponse>>, NotFound>> (string profileId, ListService service, CancellationToken ct) =>
             await service.HistoryAsync(profileId, ct) is { Count: > 0 } history
-                ? TypedResults.Ok<IReadOnlyList<ProfileVersionResponse>>(history.Select(v => new ProfileVersionResponse(v.ProfileId, ProfileKeys.KeyOf(v.ProfileId), v.Version, v.ContentHash, v.CapturedAt)).ToList())
+                ? TypedResults.Ok<IReadOnlyList<ProfileVersionResponse>>(history.Select(v => new ProfileVersionResponse(v.ProfileId, ProfileKey.Of(v.ProfileId), v.Version, v.ContentHash, v.CapturedAt)).ToList())
                 : TypedResults.NotFound())
         .WithSummary("Every captured version of one Profile, with its content hash")
         .WithDescription("When a Profile changed; the content of a version is at GET /api/profiles/{profileId}?version=.")
@@ -82,4 +82,4 @@ internal static class ProfilesEndpoints
     }
 }
 
-internal sealed record ProfileVersionResponse(string ProfileId, string ProfileKey, int Version, string ContentHash, DateTimeOffset CapturedAt);
+internal sealed record ProfileVersionResponse(string ProfileId, ProfileKey ProfileKey, int Version, string ContentHash, DateTimeOffset CapturedAt);

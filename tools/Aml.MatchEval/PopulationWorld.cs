@@ -234,7 +234,7 @@ internal static class PopulationWorld
                 string name = p.Names[0];
                 double sampler = Probability(name);
                 if (sampler <= 0) continue;
-                double assumed = world.Facts != null && !world.Facts[p.ProfileKey].HanStyle ? 0 : scoreShare(name, p.Gender) ?? 0;
+                double assumed = world.Facts != null && !world.Facts[p.ProfileKey.ToString()].HanStyle ? 0 : scoreShare(name, p.Gender) ?? 0;
                 ratios.Add((assumed > 0 ? assumed : fallback) / sampler);
             }
             ratios.Sort();
@@ -285,7 +285,7 @@ internal static class PopulationWorld
             _ => throw new InvalidDataException("Unmapped generated document.")
         }, f.DocNumber, Country(f.DocCountry!))];
         var id = index.ToString("D6", CultureInfo.InvariantCulture);
-        var key = ProfileKeys.KeyOf(id);
+        var key = ProfileKey.Of(id).ToString();
         var text = f.Names[0] + f.Narrative;
         ProfileNotes? notes = null;
         if (template.News is { } article)
@@ -299,7 +299,7 @@ internal static class PopulationWorld
             (false, true) => [ProfileExportReader.PlaceholderDash + ":職位.機構"],
             _ => []
         };
-        return new(key,
+        return new(ProfileKey.Of(key),
             f.Gender switch { "Male" => Gender.Male, "Female" => Gender.Female, _ => null }, f.Names,
             Array.ConvertAll(f.Dobs, Dob), Array.ConvertAll(f.Countries, Country), WorldExport.HasTaiwanAddress(f.Address) ? ["TW"] : [], template.Profile.Categories, [],
             f.Employer is null && f.Title is null ? [] : [new(f.Title ?? "-", f.Employer ?? "", null)],

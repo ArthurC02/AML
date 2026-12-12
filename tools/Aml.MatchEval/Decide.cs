@@ -74,15 +74,15 @@ internal static class Decide
             var input = inputs[i];
             var sameKeys = cases[i].Candidates.Where(t => t.SamePerson).Select(t => t.ProfileKey).ToHashSet(StringComparer.Ordinal);
             var original = ListSearch.Candidates(index, input.Subject, IdentityDecisionPolicy.SearchDocuments(input.Subject));
-            var originalKeys = original.Select(c => c.ProfileKey).ToHashSet(StringComparer.Ordinal);
+            var originalKeys = original.Select(c => c.ProfileKey.ToString()).ToHashSet(StringComparer.Ordinal);
             var evaluated = new Dictionary<string, Observation>(StringComparer.Ordinal);
             foreach (var n in tops)
             {
-                var combined = original.Concat(index.Search(input.Subject.Names, n).Where(c => !originalKeys.Contains(c.ProfileKey))).ToArray();
+                var combined = original.Concat(index.Search(input.Subject.Names, n).Where(c => !originalKeys.Contains(c.ProfileKey.ToString()))).ToArray();
                 var admitted = combined.Take(ProfileIndex.MaxCandidates).ToArray();
                 sizes[n].Add(admitted.Length);
                 capped[n] += combined.Length - admitted.Length;
-                var unseen = admitted.Where(c => !evaluated.ContainsKey(c.ProfileKey)).ToArray();
+                var unseen = admitted.Where(c => !evaluated.ContainsKey(c.ProfileKey.ToString())).ToArray();
                 if (unseen.Length > 0)
                 {
                     var analysis = CaseAnalyzer.Analyze(input with
@@ -94,13 +94,13 @@ internal static class Decide
                     }, asOf: AsOf);
                     foreach (var hit in analysis.Hits)
                     {
-                        var key = hit.Profile.ProfileKey;
+                        var key = hit.Profile.ProfileKey.ToString();
                         evaluated.Add(key, Observe(hit, sameKeys.Contains(key), SyntheticMeasure.Score(truthByKey[key], hit.Identity).Total));
                     }
                 }
-                added[n].AddRange(admitted.Where(c => !originalKeys.Contains(c.ProfileKey)).Select(c => evaluated[c.ProfileKey]));
+                added[n].AddRange(admitted.Where(c => !originalKeys.Contains(c.ProfileKey.ToString())).Select(c => evaluated[c.ProfileKey.ToString()]));
             }
-            baseline.AddRange(original.Take(ProfileIndex.MaxCandidates).Select(c => evaluated[c.ProfileKey]));
+            baseline.AddRange(original.Take(ProfileIndex.MaxCandidates).Select(c => evaluated[c.ProfileKey.ToString()]));
         }
         return new
         {
@@ -143,7 +143,7 @@ internal static class Decide
             if (File.Exists(truthFile))
             {
                 truth = ReadTruth(truthFile);
-                if (!truth.Keys.ToHashSet(StringComparer.Ordinal).SetEquals(analysis.Hits.Select(h => h.Profile.ProfileKey)))
+                if (!truth.Keys.ToHashSet(StringComparer.Ordinal).SetEquals(analysis.Hits.Select(h => h.Profile.ProfileKey.ToString())))
                     throw new InvalidDataException("Truth keys must match evaluated pairs.");
                 withTruth++;
             }
@@ -151,7 +151,7 @@ internal static class Decide
             {
                 var score = ScoringRule.Identity(hit.Identity, !string.Equals(hit.Profile.RecordType, "Person", StringComparison.OrdinalIgnoreCase),
                     ScoringPolicy.Proposed);
-                rows.Add(Observe(hit, truth?[hit.Profile.ProfileKey], score.Total));
+                rows.Add(Observe(hit, truth?[hit.Profile.ProfileKey.ToString()], score.Total));
             }
             notEvaluated += analysis.NotEvaluatedProfiles.Count;
         }

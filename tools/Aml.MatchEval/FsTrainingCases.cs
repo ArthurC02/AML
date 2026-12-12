@@ -43,7 +43,7 @@ internal static class FsTrainingCases
             {
                 outside++;
                 int same = intake.Pairs.Where(p => p.IdentityTruth == 0)
-                    .Select(p => p.Profile.ProfileKey).Distinct(StringComparer.Ordinal).Count();
+                    .Select(p => p.Profile.ProfileKey.ToString()).Distinct(StringComparer.Ordinal).Count();
                 if (same > 0) samePairs += same;
                 else noNear++;
             }
@@ -82,7 +82,7 @@ internal static class FsTrainingCases
         var chosen = SingleList([Customer(hit, stranger, pep, pep with { IdentityTruth = 1 }), Customer()], 31);
         if (chosen.Count != 1 || chosen[0].Pairs.Count != 2 || chosen[0].Pairs[0].List != chosen[0].Pairs[1].List)
             throw new InvalidDataException("A nonempty customer contributes all candidates on exactly one represented list.");
-        var otherSame = sameNoHit with { Profile = profile with { ProfileKey = profile.ProfileKey + "-second" } };
+        var otherSame = sameNoHit with { Profile = profile with { ProfileKey = ProfileKey.Of(profile.ProfileKey + "-second") } };
         var sample = new[] { Customer(hit), Customer(sameNoHit, sameNoHit, otherSame), Customer(stranger),
             Customer(hit, stranger with { IdentityTruth = 2 }), Customer(stranger with { Strict = StrictGrade.None }) };
         if (!SingleList(sample, 31).Any(c => c.Pairs.Contains(sameNoHit)))

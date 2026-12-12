@@ -49,7 +49,7 @@ public static class RequestedPagesJson
         public static string Write(IReadOnlyList<RequestedPage> pages) => JsonSerializer.Serialize(pages, AmlJson.Options);
 
         public static IReadOnlyList<RequestedPage> Read(string json) =>
-            JsonSerializer.Deserialize<List<RequestedPage>>(json, AmlJson.Options) is { } pages && pages.All(p => p?.PageId is not null)
+            JsonSerializer.Deserialize<List<RequestedPage>>(json, AmlJson.Options) is { } pages && pages.All(p => p is not null)
                 ? pages : throw new JsonException("Not the pages of a Case's URLs");
 
         public static IReadOnlyList<RequestedPage> In(IReadOnlyDictionary<string, string> files) =>

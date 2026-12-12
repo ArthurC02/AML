@@ -63,19 +63,24 @@ public static class SearchQueries
 
     public static string Clean(string name)
     {
-        var visible = new StringBuilder(name.Length);
-        for (var i = 0; i < name.Length;)
-        {
-            if (Rune.DecodeFromUtf16(name.AsSpan(i), out var r, out var used) != System.Buffers.OperationStatus.Done) { i++; continue; }
-            i += used;
-            if (Rune.GetUnicodeCategory(r) is not (UnicodeCategory.Format or UnicodeCategory.OtherNotAssigned or UnicodeCategory.PrivateUse))
-                visible.Append(r.ToString());
-        }
-        var kept = new StringBuilder(visible.Length);
-        foreach (var c in TextFolding.Nfkc(visible.ToString()))
-            if (!Quotes.Contains(c, StringComparison.Ordinal) && c is not ('\\' or '|') && !char.IsControl(c) && !TextCharacters.IsLineBreak(c)) kept.Append(c);
-        return TextSpacing.CollapseWhiteSpace(kept.ToString());
+        var visible = string.Concat(Decoded(name).Where(x => x.WellFormed && IsVisible(x.Rune)).Select(x => x.Rune.ToString()));
+        return TextSpacing.CollapseWhiteSpace(new string(TextFolding.Nfkc(visible).Where(MayStandInQuery).ToArray()));
     }
+
+    // An ill-formed code unit is skipped alone, never replaced.
+    private static IEnumerable<(bool WellFormed, Rune Rune)> Decoded(string text)
+    {
+        for (var i = 0; i < text.Length;)
+        {
+            var wellFormed = Rune.DecodeFromUtf16(text.AsSpan(i), out var r, out var used) == System.Buffers.OperationStatus.Done;
+            i += wellFormed ? used : 1;
+            yield return (wellFormed, r);
+        }
+    }
+
+    private static bool IsVisible(Rune r) => Rune.GetUnicodeCategory(r) is not (UnicodeCategory.Format or UnicodeCategory.OtherNotAssigned or UnicodeCategory.PrivateUse);
+
+    private static bool MayStandInQuery(char c) => !Quotes.Contains(c, StringComparison.Ordinal) && c is not ('\\' or '|') && !char.IsControl(c) && !TextCharacters.IsLineBreak(c);
 
     /// <summary>A search operator as a word (an operator prefix after leading non-letters such as 「) or a parenthesis refuses it.</summary>
     public static bool Refused(string form) =>
@@ -140,18 +145,21 @@ public static class SearchFilter
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var results = new List<SearchResult>();
-        foreach (var (query, list) in found)
-            foreach (var r in list.Take(SearchQueries.ResultsPerQuery).OrderBy(r => r.Rank))
-            {
-                var (canonical, broken) = r.Unresolved is null ? PageUrl.Read(r.Url) : (null, r.Unresolved);
-                var result = new SearchResult(query, r.Rank, r.Url is null ? null : TextCharacters.Head(r.Url, PageUrl.MaxLength), r.Title is null ? null : TextCharacters.Head(r.Title, MaxTitleLength),
-                    r.Unresolved is null ? SearchResultOutcome.UrlRefused : SearchResultOutcome.LinkUnresolved, broken);
-                results.Add(canonical is null ? result
-                    : !Allowed(canonical, entries) ? result with { Outcome = SearchResultOutcome.NotAllowed, Rule = null }
-                    : !seen.Add(canonical) ? result with { Outcome = SearchResultOutcome.DuplicateUrl, Rule = null }
-                    : result with { Outcome = SearchResultOutcome.Kept, Rule = null, PageId = PageUrl.PageId(canonical) });
-            }
+        foreach (var (query, r) in found.SelectMany(f => f.Results.Take(SearchQueries.ResultsPerQuery).OrderBy(r => r.Rank).Select(r => (f.Query, r))))
+            results.Add(Judged(query, r, entries, seen));
         return results;
+    }
+
+    /// <param name="seen">The canonical URLs kept so far: a later result for one of them is a duplicate.</param>
+    private static SearchResult Judged(int query, WebSearchResult r, IReadOnlyCollection<string> entries, HashSet<string> seen)
+    {
+        var (canonical, broken) = r.Unresolved is null ? PageUrl.Read(r.Url) : (null, r.Unresolved);
+        var result = new SearchResult(query, r.Rank, r.Url is null ? null : TextCharacters.Head(r.Url, PageUrl.MaxLength), r.Title is null ? null : TextCharacters.Head(r.Title, MaxTitleLength),
+            r.Unresolved is null ? SearchResultOutcome.UrlRefused : SearchResultOutcome.LinkUnresolved, broken);
+        return canonical is null ? result
+            : !Allowed(canonical, entries) ? result with { Outcome = SearchResultOutcome.NotAllowed, Rule = null }
+            : !seen.Add(canonical) ? result with { Outcome = SearchResultOutcome.DuplicateUrl, Rule = null }
+            : result with { Outcome = SearchResultOutcome.Kept, Rule = null, PageId = PageId.Of(canonical) };
     }
 
     public static string Canonical(SearchResult kept) => PageUrl.Read(kept.Url).Canonical!;

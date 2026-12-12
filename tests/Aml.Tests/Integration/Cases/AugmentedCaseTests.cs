@@ -55,7 +55,7 @@ public class AugmentedCaseTests
     private static (string, string, string) Before(string file, string anchor, string inserted) => (file, anchor, inserted + "\n" + anchor);
 
     private static IdentityResult Identity(CaseAnalysis a, string profile = "DJ:90000011") =>
-        a.Hits.Single(h => h.Profile.ProfileKey == profile).Identity;
+        a.Hits.Single(h => h.Profile.ProfileKey.ToString() == profile).Identity;
 
     // GC-11: customer born 1973/6/12, TW national ID A123456789; Profile has year-only DOBs 1973 and 1972, no document.
 
@@ -74,7 +74,7 @@ public class AugmentedCaseTests
     public void AUG_11_02_national_ids_three_positions_apart_conclude_no_match()
     {
         var (_, a) = Augment("GC-11", [Before(Profile11, "狀態:\tActive", "身分證明:\n編號\t類型\t號碼\t國家\n1\tNational ID\tA124556788\tTaiwan")]);
-        var hit = a.Hits.Single(h => h.Profile.ProfileKey == "DJ:90000011");
+        var hit = a.Hits.Single(h => h.Profile.ProfileKey.ToString() == "DJ:90000011");
         Assert.Equal((ReasonCodes.NationalIdConflict, IdentityDecision.NoMatch, ScreeningAssessment.NoHit), (hit.Identity.HardConflict, hit.Identity.Decision, hit.PairResult));
         Assert.Equal([ReasonCodes.NationalIdConflict], hit.Identity.ReasonCodes);
         Assert.Equal(ReasonCodes.NationalIdConflict, hit.Identity.Evidence[EvidenceGroup.Document].Detail);
@@ -120,7 +120,7 @@ public class AugmentedCaseTests
             (Profile11, "已故?:\tFalse", "已故?:\tTrue"),
             (Profile11, "2\tDate of Birth\t1972", "2\tDate of Birth\t1972\n3\tDate of Death\t1970"),
         ]);
-        var hit = a.Hits.Single(h => h.Profile.ProfileKey == "DJ:90000011");
+        var hit = a.Hits.Single(h => h.Profile.ProfileKey.ToString() == "DJ:90000011");
         Assert.Equal((ReasonCodes.DeathBeforeCustomerBirth, IdentityDecision.Review), (hit.Identity.HardConflict, hit.Identity.Decision));
         Assert.Equal([ReasonCodes.DeathBeforeCustomerBirth, ReasonCodes.SourceQualityDowngrade], hit.Identity.ReasonCodes);
         Assert.Equal(CaseStatus.InReview, CaseLifecycle.AfterAnalysis(a, CaseStatus.Open));
@@ -292,7 +292,7 @@ public class AugmentedCaseTests
     private const string Profile21 = "名單資料_90000021.txt";
     private const string News21 = "新聞資訊_90000021.txt";
 
-    private static HitResult Hit21(CaseAnalysis a) => a.Hits.Single(h => h.Profile.ProfileKey == "DJ:90000021");
+    private static HitResult Hit21(CaseAnalysis a) => a.Hits.Single(h => h.Profile.ProfileKey.ToString() == "DJ:90000021");
 
     [Fact]
     public void AUG_02_01_month_precision_dob_agreement_is_medium_support_row_4()
@@ -706,7 +706,7 @@ public class AugmentedCaseTests
         Assert.Equal([ReasonCodes.ImpossibleAgeAtReportedEvent, ReasonCodes.SourceQualityDowngrade], chairman.ReasonCodes);
         Assert.Equal(IdentityDecision.NoMatch, Identity(a, "DJ:90000002").Decision); // the other Profile is unaffected
         // The explanation says the conflict was held for review, not that it excludes.
-        var gaps = Core.Cases.Explanation.ExplanationBuilder.Build(input, a).Hits.Single(h => h.ProfileKey == "DJ:90000001").Summary.KeyEvidenceOrGaps;
+        var gaps = Core.Cases.Explanation.ExplanationBuilder.Build(input, a).Hits.Single(h => h.ProfileKey.ToString() == "DJ:90000001").Summary.KeyEvidenceOrGaps;
         Assert.StartsWith("硬衝突 IMPOSSIBLE_AGE_AT_REPORTED_EVENT，但來源品質有疑慮", gaps, StringComparison.Ordinal);
         Assert.DoesNotContain("足以排除", gaps, StringComparison.Ordinal);
     }

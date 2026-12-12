@@ -49,7 +49,7 @@ internal static class Sweep
                 var input = TxtCaseReader.ReadFiles(fixture.Files);
                 Dictionary<string, IdentityResult> Decisions(FellegiSunterParameters policy) =>
                     CaseAnalyzer.Analyze(input, SyntheticAssumptions.Default.AsOf, matchWeight: policy).Hits
-                        .ToDictionary(h => h.Profile.ProfileKey, h => h.Identity);
+                        .ToDictionary(h => h.Profile.ProfileKey.ToString(), h => h.Identity);
                 var baseline = Decisions(BeforeWeight);
                 var current = Decisions(Default);
                 var match = Decisions(OpenMatch);

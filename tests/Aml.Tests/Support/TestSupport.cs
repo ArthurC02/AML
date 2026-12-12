@@ -73,32 +73,47 @@ public sealed class ApiHost : WebApplicationFactory<Program>
 /// <summary>A clock that moves only when the test says so. Its timers (a deadline's CancellationTokenSource) fire in Advance.</summary>
 public sealed class ManualTimeProvider(DateTimeOffset start) : TimeProvider
 {
-    private readonly Lock _gate = new();
+    // One gate for every manual clock, living for the test process (an instance gate would make the clock disposable at each
+    // of its many uses); held only for a few field reads and writes. Not re-entrant: nothing called while holding it takes it.
+    private static readonly SemaphoreSlim Gate = new(1, 1);
     private readonly List<ManualTimer> _timers = [];
     private DateTimeOffset _now = start;
 
-    public override DateTimeOffset GetUtcNow() { lock (_gate) return _now; }
+    public override DateTimeOffset GetUtcNow() { using var held = Hold(); return _now; }
     // The monotonic clock moves with Advance too (GetElapsedTime).
     public override long GetTimestamp() => GetUtcNow().UtcTicks;
     public override long TimestampFrequency => TimeSpan.TicksPerSecond;
 
     /// <summary>How many timers wait to fire: a test advances once the code under it has set its timer.</summary>
-    public int TimersPending { get { lock (_gate) return _timers.Count; } }
+    public int TimersPending { get { using var held = Hold(); return _timers.Count; } }
 
     /// <summary>Whether a timer fires within <paramref name="span"/> from now: a host with timers of its own (job deadlines, a
     /// heartbeat) is advanced once the timer the test steps is set.</summary>
-    public bool FiresWithin(TimeSpan span) { lock (_gate) return _timers.Any(t => t.Due <= _now + span); }
+    public bool FiresWithin(TimeSpan span) { using var held = Hold(); return _timers.Any(t => t.Due <= _now + span); }
 
     public void Advance(TimeSpan by)
     {
-        List<ManualTimer> due;
-        lock (_gate)
-        {
-            _now += by;
-            due = [.. _timers.Where(t => t.Due <= _now)];
-            _timers.RemoveAll(due.Contains);
-        }
-        foreach (var t in due) t.Fire();
+        foreach (var t in Due(by)) t.Fire();
+    }
+
+    private List<ManualTimer> Due(TimeSpan by)
+    {
+        using var held = Hold();
+        _now += by;
+        List<ManualTimer> due = [.. _timers.Where(t => t.Due <= _now)];
+        _timers.RemoveAll(due.Contains);
+        return due;
+    }
+
+    private static Held Hold()
+    {
+        Gate.Wait();
+        return new Held(Gate);
+    }
+
+    private readonly struct Held(SemaphoreSlim gate) : IDisposable
+    {
+        public void Dispose() => gate.Release();
     }
 
     public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
@@ -117,14 +132,19 @@ public sealed class ManualTimeProvider(DateTimeOffset start) : TimeProvider
 
         public bool Change(TimeSpan dueTime, TimeSpan period)
         {
-            lock (clock._gate)
-            {
-                clock._timers.Remove(this);
-                if (dueTime == Timeout.InfiniteTimeSpan) return true;
-                Due = clock._now + dueTime;
-                clock._timers.Add(this);
-            }
+            if (!Schedule(dueTime)) return true;
             if (dueTime <= TimeSpan.Zero) clock.Advance(TimeSpan.Zero);
+            return true;
+        }
+
+        // False for a timer stopped (an infinite due time).
+        private bool Schedule(TimeSpan dueTime)
+        {
+            using var held = Hold();
+            clock._timers.Remove(this);
+            if (dueTime == Timeout.InfiniteTimeSpan) return false;
+            Due = clock._now + dueTime;
+            clock._timers.Add(this);
             return true;
         }
 
@@ -156,17 +176,14 @@ public sealed class WebStub(Func<Uri, (HttpStatusCode Status, string Type, byte[
         (host, _) => failing?.GetValueOrDefault(host) is { } e ? Task.FromException<IPAddress[]>(e)
             : Task.FromResult(hosts?.GetValueOrDefault(host) is { } a ? a.Select(IPAddress.Parse).ToArray() : [Public]);
 
-    public List<string> Requested { get; } = [];
+    public ConcurrentQueue<string> Requested { get; } = new();
 
-    public List<Uri> RequestedUrls { get; } = [];
+    public ConcurrentQueue<Uri> RequestedUrls { get; } = new();
 
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        lock (Requested)
-        {
-            Requested.Add(request.RequestUri!.AbsolutePath);
-            RequestedUrls.Add(request.RequestUri);
-        }
+        Requested.Enqueue(request.RequestUri!.AbsolutePath);
+        RequestedUrls.Enqueue(request.RequestUri);
         var (status, type, body) = reply(request.RequestUri);
         var response = new HttpResponseMessage(status) { RequestMessage = request, Content = new ByteArrayContent(body) };
         if (type.StartsWith("location:", StringComparison.Ordinal)) response.Headers.Location = new Uri(type["location:".Length..], UriKind.RelativeOrAbsolute);
@@ -224,14 +241,14 @@ public sealed class LocalPages(Aml.Services.Ports.IPageStore store, Func<Uri, Ca
     public Task<IReadOnlyList<Aml.Core.PublicTextReading.Pages.PageReceipt>> SubmitAsync(IReadOnlyList<string> canonicalUrls, bool transient, CancellationToken ct) =>
         Receiver.SubmitAsync(canonicalUrls, transient, ct);
 
-    public Task ReleaseAsync(IReadOnlyList<string> pageIds, CancellationToken ct) => Receiver.ReleaseAsync(pageIds, ct);
+    public Task ReleaseAsync(IReadOnlyList<Aml.Core.PublicTextReading.Pages.PageId> pageIds, CancellationToken ct) => Receiver.ReleaseAsync(pageIds, ct);
 
-    public Task<Aml.Core.PublicTextReading.Pages.PageRecord?> GetAsync(string pageId, CancellationToken ct) => Receiver.GetAsync(pageId, ct);
+    public Task<Aml.Core.PublicTextReading.Pages.PageRecord?> GetAsync(Aml.Core.PublicTextReading.Pages.PageId pageId, CancellationToken ct) => Receiver.GetAsync(pageId, ct);
 
     /// <summary>The store's record of a stored page: the page with the fetch job and batch it is queued under.</summary>
-    public async Task<Aml.Services.Ports.PageUnderJob> StoredAsync(string pageId, CancellationToken ct) => (await store.GetAsync(pageId, ct))!;
+    public async Task<Aml.Services.Ports.PageUnderJob> StoredAsync(Aml.Core.PublicTextReading.Pages.PageId pageId, CancellationToken ct) => (await store.GetAsync(pageId, ct))!;
 
-    public IAsyncEnumerable<Aml.Core.PublicTextReading.Pages.SettledPage> GetAllAsync(IReadOnlyList<string> pageIds, TimeSpan wait, CancellationToken ct) =>
+    public IAsyncEnumerable<Aml.Core.PublicTextReading.Pages.SettledPage> GetAllAsync(IReadOnlyList<Aml.Core.PublicTextReading.Pages.PageId> pageIds, TimeSpan wait, CancellationToken ct) =>
         Receiver.GetAllAsync(pageIds, wait, ct);
 
     public Task FetchAsync(Aml.Services.PublicTextReading.PageJob job, string jobId, bool lastAttempt, Func<Task> beforeWrite, CancellationToken ct, DateTimeOffset? deadline = null) =>

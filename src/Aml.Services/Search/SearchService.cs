@@ -78,19 +78,8 @@ public sealed class SearchService(ISearchStore store, IReceivedPages pages, Sear
         if (run.SearchedAt is not null) return run;
         var screened = subject();
         var queries = SearchQueries.Build(screened.Names, screened.IsEntity, options.MaxQueries).ToList();
-        var found = new List<(int, IReadOnlyList<WebSearchResult>)>();
-        for (var i = 0; i < queries.Count; i++)
-        {
-            if (queries[i].Outcome != SearchQueryOutcome.Sent) continue;
-            var answer = await search!.SearchAsync(queries[i].Text, SearchQueries.ResultsPerQuery, ct).ConfigureAwait(false);
-            found.Add((i + 1, answer.Results));
-            // Kept with the query for display beside its results, as the provider requires.
-            queries[i] = queries[i] with { SearchSuggestions = answer.SearchSuggestions };
-        }
-        var filtered = SearchFilter.Filter(found, entries).ToList();
-        var submitted = new Queue<PageReceipt>(await pages.SubmitAsync(
-            [.. filtered.Where(r => r.Outcome == SearchResultOutcome.Kept).Select(SearchFilter.Canonical)], transient: true, ct).ConfigureAwait(false));
-        var results = filtered.Select(r => r.Outcome == SearchResultOutcome.Kept ? r with { PageStatus = submitted.Dequeue().Status } : r).ToList();
+        var found = await SendAsync(queries, ct).ConfigureAwait(false);
+        var results = await SubmitKeptAsync(SearchFilter.Filter(found, entries).ToList(), ct).ConfigureAwait(false);
         run = run with
         {
             Status = SearchRunStatus.Waiting,
@@ -107,27 +96,56 @@ public sealed class SearchService(ISearchStore store, IReceivedPages pages, Sear
         return run;
     }
 
+    // Each query sent, in order, numbered from 1 among all the queries built.
+    private async Task<List<(int, IReadOnlyList<WebSearchResult>)>> SendAsync(List<SearchQuery> queries, CancellationToken ct)
+    {
+        var found = new List<(int, IReadOnlyList<WebSearchResult>)>();
+        foreach (var i in Enumerable.Range(0, queries.Count).Where(i => queries[i].Outcome == SearchQueryOutcome.Sent))
+        {
+            var answer = await search!.SearchAsync(queries[i].Text, SearchQueries.ResultsPerQuery, ct).ConfigureAwait(false);
+            found.Add((i + 1, answer.Results));
+            // Kept with the query for display beside its results, as the provider requires.
+            queries[i] = queries[i] with { SearchSuggestions = answer.SearchSuggestions };
+        }
+        return found;
+    }
+
+    private async Task<List<SearchResult>> SubmitKeptAsync(List<SearchResult> filtered, CancellationToken ct)
+    {
+        var submitted = new Queue<PageReceipt>(await pages.SubmitAsync(
+            [.. filtered.Where(r => r.Outcome == SearchResultOutcome.Kept).Select(SearchFilter.Canonical)], transient: true, ct).ConfigureAwait(false));
+        return filtered.Select(r => r.Outcome == SearchResultOutcome.Kept ? r with { PageStatus = submitted.Dequeue().Status } : r).ToList();
+    }
+
     /// <summary>Throws <see cref="PagesPendingException"/> while a kept page is still to wait for.</summary>
     public async Task<SettledSearch> SettleAsync(SearchRun run, CancellationToken ct)
     {
         var kept = run.Results!.Where(r => r.Outcome == SearchResultOutcome.Kept).ToList();
         var waitOver = clock.GetUtcNow() >= run.SearchedAt!.Value + options.MaxWait;
-        var found = await pages.SettleAsync(kept.Select(r => r.PageId!), waitOver ? TimeSpan.Zero : options.PageWait, ct).ConfigureAwait(false);
+        var found = await pages.SettleAsync(kept.Select(r => r.PageId!.Value), waitOver ? TimeSpan.Zero : options.PageWait, ct).ConfigureAwait(false);
         // Past the wait each is read as it stands: whether it was queued again after the search decides whether it is waited for.
-        var pending = kept.Select(r => r.PageId!).Where(id => !found.ContainsKey(id)).Distinct(StringComparer.Ordinal).ToList();
-        if (waitOver)
-            foreach (var id in pending) found[id] = await pages.GetAsync(id, ct).ConfigureAwait(false);
+        var pending = kept.Select(r => r.PageId!.Value).Where(id => !found.ContainsKey(id)).Distinct().ToList();
+        if (waitOver) await ReadAsTheyStandAsync(found, pending, ct).ConfigureAwait(false);
         // A kept page gone since (released by another run, or past the one-day bound) is submitted again and waited for even
         // past MaxWait, as is any page queued again after the search: it had settled before it went. Its own FETCH_PAGE job,
         // which ends within its retries, bounds that wait.
-        var gone = kept.Where(r => found.TryGetValue(r.PageId!, out var page) && page is null).ToList();
+        var gone = kept.Where(r => found.TryGetValue(r.PageId!.Value, out var page) && page is null).ToList();
         if (gone.Count > 0)
         {
             await pages.SubmitAsync([.. gone.Select(SearchFilter.Canonical)], transient: true, ct).ConfigureAwait(false);
             throw new PagesPendingException(PagesPending);
         }
         if (!waitOver && pending.Count > 0) throw new PagesPendingException(PagesPending);
-        var read = kept.Select(r => found[r.PageId!]).ToList();
+        return Settled(run, kept, [.. kept.Select(r => found[r.PageId!.Value])], waitOver);
+    }
+
+    private async Task ReadAsTheyStandAsync(Dictionary<PageId, PageRecord?> found, List<PageId> pending, CancellationToken ct)
+    {
+        foreach (var id in pending) found[id] = await pages.GetAsync(id, ct).ConfigureAwait(false);
+    }
+
+    private SettledSearch Settled(SearchRun run, List<SearchResult> kept, List<PageRecord?> read, bool waitOver)
+    {
         var requeued = read.Select(p => p!.RequestedAt > run.SearchedAt!.Value).ToList();
         if (read.Select((p, i) => p is { Status: PageStatus.Pending } && (!waitOver || requeued[i])).Any(wait => wait)) throw new PagesPendingException(PagesPending);
         var settled = kept.Zip(read).ToDictionary(x => x.First, x => FoundPages.Settle(x.First, x.Second!, entries, waitOver));
@@ -171,7 +189,7 @@ public sealed class SearchService(ISearchStore store, IReceivedPages pages, Sear
     {
         try
         {
-            await pages.ReleaseAsync([.. kept.Select(r => r.PageId!)], ct).ConfigureAwait(false);
+            await pages.ReleaseAsync([.. kept.Select(r => r.PageId!.Value)], ct).ConfigureAwait(false);
         }
 #pragma warning disable CA1031 // whatever the release met, the run has ended and stays so
         catch (Exception e)

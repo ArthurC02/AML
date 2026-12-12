@@ -14,14 +14,15 @@ public static partial class HardConflictGate
     internal static DocumentAge? ImplausibleAgeAtDocument(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, PairTexts texts)
     {
         if (s.DateOfBirth is not { Precision: DatePrecision.Day } dob || p.DatesOfBirth.Count > 0) return null;
-        for (var i = 0; i < news.Count; i++)
-        {
-            if (news[i].PublishedOn is not { Precision: DatePrecision.Day } on || dob.MaxAgeAt(on) >= MinimumRoleAge) continue;
-            if (StatedAgeCheck.HoldsOpen(s, [news[i]], [texts.News[i]])
-                || NewsStatedCheck.CheckBirthDate(s, p, [texts.Stated[i]], null)?.Detail == ReasonCodes.NewsBirthDateAgrees) continue;
-            if (texts.News[i].ChildRole is { } role) return new(i + 1, on, role, dob.MaxAgeAt(on));
-        }
-        return null;
+        return Enumerable.Range(0, news.Count).Select(i => ImplausibleAgeInItem(s, p, dob, news, texts, i)).FirstOrDefault(a => a is not null);
+    }
+
+    private static DocumentAge? ImplausibleAgeInItem(ScreenedSubject s, SourceProfile p, PartialDate dob, IReadOnlyList<NewsItem> news, PairTexts texts, int i)
+    {
+        if (news[i].PublishedOn is not { Precision: DatePrecision.Day } on || dob.MaxAgeAt(on) >= MinimumRoleAge) return null;
+        if (StatedAgeCheck.HoldsOpen(s, [news[i]], [texts.News[i]])
+            || NewsStatedCheck.CheckBirthDate(s, p, [texts.Stated[i]], null)?.Detail == ReasonCodes.NewsBirthDateAgrees) return null;
+        return texts.News[i].ChildRole is { } role ? new(i + 1, on, role, dob.MaxAgeAt(on)) : null;
     }
 
     /// <summary>MaxAge negative: the customer was not yet born.</summary>

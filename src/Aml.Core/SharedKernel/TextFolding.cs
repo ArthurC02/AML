@@ -32,14 +32,15 @@ public static class TextFolding
     {
         var letter = s.AsSpan().IndexOfAny(FullWidthLettersAndDigits);
         var end = letter < 0 ? s.Length : letter;
-        for (var from = 0; ;)
-        {
-            var at = s.AsSpan(from, end - from).IndexOfAnyInRange(CompatibilityIdeographsStart, CompatibilityIdeographsEnd);
-            if (at < 0) return letter;
-            at += from;
-            if (ReadingFold(s[at]) != s[at]) return at;
-            from = at + 1;
-        }
+        var at = NextCompatibilityIdeograph(s, 0, end);
+        while (at >= 0 && ReadingFold(s[at]) == s[at]) at = NextCompatibilityIdeograph(s, at + 1, end);
+        return at < 0 ? letter : at;
+    }
+
+    private static int NextCompatibilityIdeograph(string s, int from, int end)
+    {
+        var at = s.AsSpan(from, end - from).IndexOfAnyInRange(CompatibilityIdeographsStart, CompatibilityIdeographsEnd);
+        return at < 0 ? -1 : at + from;
     }
 
     // The exact set: a range over the whole full-width block would stop at ，：；？ in every Chinese sentence.
@@ -66,9 +67,9 @@ public static class TextFolding
 
     public static bool IsNormalizationInvariant(string s)
     {
-        foreach (var c in s)
-            if (!char.IsAscii(c) && !TextCharacters.IsCjkUnified(c)) return false;
-        return true;
+        var i = 0;
+        while (i < s.Length && (char.IsAscii(s[i]) || TextCharacters.IsCjkUnified(s[i]))) i++;
+        return i == s.Length;
     }
 
     /// <summary>As the news models' training data was prepared; <paramref name="lowerAsciiLetters"/> lowers a one-letter result only.</summary>
@@ -77,16 +78,24 @@ public static class TextFolding
         var b = new StringBuilder(text.Length);
         for (var i = 0; i < text.Length;)
         {
-            var valid = Rune.DecodeFromUtf16(text.AsSpan(i), out var rune, out var used) == OperationStatus.Done && !TextCharacters.IsNoncharacter(rune);
-            var s = text.Substring(i, used);
+            var valid = IsNormalizable(text, i, out var used);
+            AppendKeepingLength(b, text.Substring(i, used), valid, lowerAsciiLetters);
             i += used;
-            var n = valid ? s.Normalize(NormalizationForm.FormKC) : s;
-            var value = n.Length == s.Length ? n : s;
-            if (lowerAsciiLetters && value.Length == 1 && value[0] is >= 'A' and <= 'Z') b.Append((char)(value[0] + ('a' - 'A')));
-            else b.Append(value);
         }
         return b.ToString();
     }
+
+    // A rune whose form changes its length is kept as written.
+    private static void AppendKeepingLength(StringBuilder b, string s, bool valid, bool lowerAsciiLetters)
+    {
+        var n = valid ? s.Normalize(NormalizationForm.FormKC) : s;
+        var value = n.Length == s.Length ? n : s;
+        if (lowerAsciiLetters && value.Length == 1 && value[0] is >= 'A' and <= 'Z') b.Append((char)(value[0] + ('a' - 'A')));
+        else b.Append(value);
+    }
+
+    private static bool IsNormalizable(string s, int i, out int used) =>
+        Rune.DecodeFromUtf16(s.AsSpan(i), out var rune, out used) == OperationStatus.Done && !TextCharacters.IsNoncharacter(rune);
 
     public static string Nfd(string s) => Normalize(s, NormalizationForm.FormD);
 
@@ -98,18 +107,23 @@ public static class TextFolding
     {
         StringBuilder? b = null;
         var start = 0;
-        for (var i = 0; i < s.Length;)
+        var (at, used) = NextUnnormalizable(s, 0);
+        while (at >= 0)
         {
-            var valid = Rune.DecodeFromUtf16(s.AsSpan(i), out var rune, out var used) == OperationStatus.Done && !TextCharacters.IsNoncharacter(rune);
-            if (!valid)
-            {
-                b ??= new StringBuilder(s.Length);
-                b.Append(s[start..i].Normalize(form)).Append(s, i, used);
-                start = i + used;
-            }
-            i += used;
+            b ??= new StringBuilder(s.Length);
+            b.Append(s[start..at].Normalize(form)).Append(s, at, used);
+            start = at + used;
+            (at, used) = NextUnnormalizable(s, start);
         }
         return b is null ? s.Normalize(form) : b.Append(s[start..].Normalize(form)).ToString();
+    }
+
+    // The next lone surrogate or noncharacter at or after from, and its length; -1 when there is none.
+    private static (int At, int Used) NextUnnormalizable(string s, int from)
+    {
+        var used = 0;
+        while (from < s.Length && IsNormalizable(s, from, out used)) from += used;
+        return from < s.Length ? (from, used) : (-1, 0);
     }
 
     private const int FullWidthOffset = 0xFEE0;

@@ -53,7 +53,7 @@ internal static partial class OpenData
         var heldProfiles = data.People.Select(p => HoldOut(p.Profile)).ToArray();
         var aliasIndex = new ProfileIndex(heldProfiles);
         var results = new List<Trial>();
-        var held = heldProfiles.ToDictionary(p => p.ProfileKey, StringComparer.Ordinal);
+        var held = heldProfiles.ToDictionary(p => p.ProfileKey);
         foreach (var trial in Queries(data, targets, seed, token))
         {
             var key = trial.Target.ProfileKey;
@@ -84,7 +84,7 @@ internal static partial class OpenData
             token.ThrowIfCancellationRequested();
             var candidates = ListSearch.Candidates(index, subject, IdentityDecisionPolicy.SearchDocuments(subject));
             var top = index.Search(query, 10);
-            string id = ProfileKeys.IdOf(target.ProfileKey);
+            string id = target.ProfileKey.Id;
             var input = new CaseInput(subject, [new(query, id, null, false)], new Dictionary<string, SourceProfile> { [id] = target },
                 new Dictionary<string, IReadOnlyList<NewsItem>>(), []);
             var identity = CaseAnalyzer.Analyze(input, asOf: data.Date ?? new DateOnly(2026, 12, 2)).Hits.Single().Identity;
@@ -102,7 +102,7 @@ internal static partial class OpenData
             Queries(data, targets, seed, token).GroupBy(q => q.HeldOut).Select(group => new FunnelPopulation(
                 data.People.Select(p => group.Key ? HoldOut(p.Profile) : p.Profile).ToArray(),
                 group.Select(q => new FunnelQuery(q.Subject, q.Kind, false,
-                    new Dictionary<string, bool?> { [q.Target.ProfileKey] = q.Same })).ToArray(), SourceHash: hash, PublicationDate: date)).ToArray(), token);
+                    new Dictionary<string, bool?> { [q.Target.ProfileKey.ToString()] = q.Same })).ToArray(), SourceHash: hash, PublicationDate: date)).ToArray(), token);
     }
 
     private static SourceProfile HoldOut(SourceProfile profile) =>

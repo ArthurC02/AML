@@ -1,4 +1,5 @@
 using Aml.Core.Cases;
+using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Services.Ports;
 
@@ -18,7 +19,7 @@ public sealed class CaseCandidates(ICaseStore caseStore, Func<IReadOnlyDictionar
             CandidateSource.ListSearch => (readCase(input).Retrieved?.Candidates ?? [])
                 .Select(c => new RetrievedCandidate(c.ProfileId, c.ProfileKey, c.MatchedName, c.Route, 1, c.Mode)).ToList(),
             _ => readCase(input).Rows.GroupBy(r => r.ProfileId)
-                .Select(g => new RetrievedCandidate(g.Key, ProfileKeys.KeyOf(g.Key), g.First().MatchedName, "CASE_TABLE", 1, RetrievalMode.ControlledSet)).ToList(),
+                .Select(g => new RetrievedCandidate(g.Key, ProfileKey.Of(g.Key), g.First().MatchedName, "CASE_TABLE", 1, RetrievalMode.ControlledSet)).ToList(),
         };
         return all.Take(top).Select(c => c with { Truncated = all.Count > top }).ToList();
     }

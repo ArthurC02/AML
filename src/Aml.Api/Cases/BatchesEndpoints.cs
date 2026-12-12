@@ -19,12 +19,7 @@ internal static class BatchesEndpoints
         batches.MapPost("/", async Task<Results<Accepted<BatchSubmitted>, ProblemHttpResult>> (BatchItemRequest[] items, BatchService service, IReceivedPages pages,
             CasePagesService casePages, ListService lists, CancellationToken ct) =>
         {
-            var fix = $"Give every item subjectRef, triggerEventId and files: file name → text of a .txt, .html or .htm file up to {Uploads.MaxSizeText}.";
-            if (items.Length == 0) return Problems.Of(Problems.InvalidRequest, "No items", fix, new { parameter = "body" });
-            // The rules of POST /api/cases, so an item accepted here does not dead-letter later on its names.
-            var invalid = items.SelectMany((item, index) => CaseUploads.ItemErrors(item).Select(error => new { item = index, error })).ToArray();
-            if (invalid.Length > 0)
-                return Problems.Of(Problems.InvalidRequest, $"Every item needs subjectRef and triggerEventId (up to {CaseUploads.MaxRefLength} characters) and readable files", fix, invalid);
+            if (ItemsProblem(items) is { } itemsProblem) return itemsProblem;
             var urls = items.Select(i => PageUrls.Read(i.PageUrls)).ToList();
             if (urls.SelectMany((u, index) => CaseProblems.PageUrlErrors(u, index)).ToList() is { Count: > 0 } urlErrors) return CaseProblems.PageUrlsRefused(urlErrors);
             // The pages are pinned now: each job carries the version it was submitted with, as a Case's input does. A platform
@@ -34,7 +29,7 @@ internal static class BatchesEndpoints
             items = [.. items.Select(i => i with { Files = pinned.Join(i.Files, i.PageIds), PageUrls = null })];
             // The list search too: an item asking for it carries the candidates found at submission.
             for (var i = 0; i < items.Length; i++)
-                if (items[i].SearchList && await CaseUploads.SearchedFilesAsync(items[i].Files, lists, ct) is { } searched) items[i] = items[i] with { Files = searched };
+                items[i] = await WithListSearchAsync(items[i], lists, ct);
             // Every check done, every item's URLs submitted in one call and read as they stand: each item's job carries the
             // pages READ and the ids of those still being read (its Case's PIN_CASE_PAGES job pins them), not the URLs.
             var received = await casePages.ReceiveAsync(urls, ct);
@@ -52,13 +47,7 @@ internal static class BatchesEndpoints
         {
             if (view is not (null or "summary" or "full"))
                 return Problems.Of(Problems.InvalidRequest, $"Unknown view '{view}'.", "Send view=summary (items not yet succeeded) or view=full (every item).", new { parameter = "view" });
-            JobStatus? only = null;
-            if (status is not null)
-            {
-                if (!EnumCodes.TryParseCode<JobStatus>(status, out var parsed))
-                    return Problems.Of(Problems.InvalidRequest, $"Unknown status '{status}'.", "Send status=PENDING, RUNNING, SUCCEEDED or DEAD_LETTER.", new { parameter = "status" });
-                only = parsed;
-            }
+            if (StatusFilter(status, out var only) is { } statusProblem) return statusProblem;
             if (Problems.Paging(pageSize, pageToken, out var size, out var after) is { } paging) return paging;
             var batch = await service.GetAsync(batchId, ct, view == "full" ? BatchView.Every : BatchView.NotYetSucceeded, only, size, after);
             return batch is null ? TypedResults.NotFound() : TypedResults.Ok(batch);
@@ -74,6 +63,30 @@ internal static class BatchesEndpoints
         .WithDescription("For transient failures (TIMEOUT, LEASE_EXPIRED, RELEASE_LIMIT, EXCEPTION:<type>) after their cause is fixed. Every dead-lettered item is requeued; INVALID_INPUT and INVALID_PAYLOAD fail the same way again, so fixed files for INVALID_INPUT go to POST /api/cases. Returns how many items were requeued.")
         .WithName("rerunBatch")
         .WithTags(Tags.Batches);
+    }
+
+    // The rules of POST /api/cases, so an item accepted here does not dead-letter later on its names.
+    private static ProblemHttpResult? ItemsProblem(BatchItemRequest[] items)
+    {
+        var fix = $"Give every item subjectRef, triggerEventId and files: file name → text of a .txt, .html or .htm file up to {Uploads.MaxSizeText}.";
+        if (items.Length == 0) return Problems.Of(Problems.InvalidRequest, "No items", fix, new { parameter = "body" });
+        var invalid = items.SelectMany((item, index) => CaseUploads.ItemErrors(item).Select(error => new { item = index, error })).ToArray();
+        return invalid.Length > 0
+            ? Problems.Of(Problems.InvalidRequest, $"Every item needs subjectRef and triggerEventId (up to {CaseUploads.MaxRefLength} characters) and readable files", fix, invalid)
+            : null;
+    }
+
+    private static async Task<BatchItemRequest> WithListSearchAsync(BatchItemRequest item, ListService lists, CancellationToken ct) =>
+        item.SearchList && await CaseUploads.SearchedFilesAsync(item.Files, lists, ct) is { } searched ? item with { Files = searched } : item;
+
+    private static ProblemHttpResult? StatusFilter(string? status, out JobStatus? only)
+    {
+        only = null;
+        if (status is null) return null;
+        if (!EnumCodes.TryParseCode<JobStatus>(status, out var parsed))
+            return Problems.Of(Problems.InvalidRequest, $"Unknown status '{status}'.", "Send status=PENDING, RUNNING, SUCCEEDED or DEAD_LETTER.", new { parameter = "status" });
+        only = parsed;
+        return null;
     }
 }
 

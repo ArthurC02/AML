@@ -54,7 +54,7 @@ public class NationalIdElsewhereTests
             Document = new Document("TW_NATIONAL_ID", Own),
         };
         var national = new Document("TW_NATIONAL_ID", ProfileId);
-        var p = new SourceProfile("DJ:1", Gender.Male, ["張文華"], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")],
+        var p = new SourceProfile(ProfileKey.Of("DJ:1"), Gender.Male, ["張文華"], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")],
             [], [], [], null, [], [], Documents: [national]);
         p = where switch
         {
@@ -82,7 +82,7 @@ public class NationalIdElsewhereTests
     {
         var s = new ScreenedSubject(SubjectRole.Customer, null, ["Chang Wen-hua"], Gender.Male, Born, ["TW"], new Document("TW_NATIONAL_ID", Own),
             "R39284", null, null, [], []);
-        var p = new SourceProfile("DJ:1", Gender.Male, ["Chang Wen-hua"], [Born], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")],
+        var p = new SourceProfile(ProfileKey.Of("DJ:1"), Gender.Male, ["Chang Wen-hua"], [Born], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")],
             [], [], [], null, [], [], Documents: [new Document("TW_NATIONAL_ID", ProfileId)],
             OtherIdentifiers: [new OtherIdentifier("Reference", "R39284"), .. written is null ? [] : new[] { new OtherIdentifier("Reference", written) }]);
 

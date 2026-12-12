@@ -126,17 +126,19 @@ public static class ScoringRule
         var p = policy ?? ScoringPolicy.Proposed;
         var e = r.Evidence;
         var items = e.Values.OrderBy(v => v.Group).Select(v => Item(v, p, record, text)).ToList();
-        var applied = new List<string>();
-        if (r.HardConflict is { } hard)
-        {
-            applied.Add(hard);
-            if (r.Decision == IdentityDecision.NoMatch) return new(items, applied, items.Sum(i => i.Points));
-            applied.AddRange(r.ReasonCodes.Where(c => c == ReasonCodes.SourceQualityDowngrade));
-            applied.Add(HeldPendingValidation);
-        }
-
+        if (r.HardConflict is { } hard && r.Decision == IdentityDecision.NoMatch) return new(items, new List<string> { hard }, items.Sum(i => i.Points));
         // The concluding rule is named: its points alone may look small or large.
-        if (r.Decision is IdentityDecision.Match or IdentityDecision.NoMatch) applied.AddRange(r.ReasonCodes.Where(Concluding.Contains));
+        IEnumerable<string> concluding = r.Decision is IdentityDecision.Match or IdentityDecision.NoMatch ? r.ReasonCodes.Where(Concluding.Contains) : [];
+        return new(items, [.. HeldHardConflict(r), .. concluding, .. Caps(r, entityRecord)], items.Sum(i => i.Points));
+    }
+
+    private static List<string> HeldHardConflict(IdentityResult r) =>
+        r.HardConflict is { } hard ? [hard, .. r.ReasonCodes.Where(c => c == ReasonCodes.SourceQualityDowngrade), HeldPendingValidation] : [];
+
+    private static List<string> Caps(IdentityResult r, bool entityRecord)
+    {
+        var e = r.Evidence;
+        var applied = new List<string>();
         bool Is(EvidenceGroup g, ComparisonStatus s) => e.GetValueOrDefault(g)?.Status == s;
         if (entityRecord) applied.Add(CappedEntityRecord);
         if (Is(Document, ComparisonStatus.Conflict)) applied.Add(CappedProfileConflict);
@@ -146,7 +148,7 @@ public static class ScoringRule
         if (IdentityDecisionPolicy.NotesBirthDiffers(e)) applied.Add(CappedNotesBirthDateConflict);
         if (r.ReasonCodes.Contains(ReasonCodes.DeathBeforeAccountOpening)) applied.Add(CappedDeathBeforeAccountOpening);
         if (IdentityDecisionPolicy.CalendarYearPattern(e)) applied.Add(CappedDobCalendarYearPattern);
-        return new(items, applied, items.Sum(i => i.Points));
+        return applied;
     }
 
     // A DOB conflict is a veto outside the sum. AGE_IMPLAUSIBLE_AT_DOCUMENT gives 0: a weight for it would be a new

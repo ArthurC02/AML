@@ -72,7 +72,7 @@ internal static partial class LayerScreen
         {
             token.ThrowIfCancellationRequested();
             var p = pop.Profiles[pi];
-            byKey.Add(p.ProfileKey, pi);
+            byKey.Add(p.ProfileKey.ToString(), pi);
             var ids = profileForms[pi] = Ids(p.Names);
             var bd = births[pi] = [.. p.DatesOfBirth.Where(d => d.IsRealDate(date)).Distinct()];
             foreach (var d in bd)
@@ -104,7 +104,7 @@ internal static partial class LayerScreen
         var baseline = new ProfileIndex(baselinePool);
         var keys = new ulong[pop.Profiles.Count];
         for (var i = 0; i < keys.Length; i++)
-            keys[i] = System.Buffers.Binary.BinaryPrimitives.ReadUInt64BigEndian(SHA256.HashData(Encoding.UTF8.GetBytes(pop.Profiles[i].ProfileKey)));
+            keys[i] = System.Buffers.Binary.BinaryPrimitives.ReadUInt64BigEndian(SHA256.HashData(Encoding.UTF8.GetBytes(pop.Profiles[i].ProfileKey.ToString())));
 
         var cases = Enumerable.Range(0, pop.Queries.Count).AsParallel().AsOrdered()
             .WithDegreeOfParallelism(Math.Min(4, Environment.ProcessorCount)).WithCancellation(token).WithMergeOptions(ParallelMergeOptions.NotBuffered);
@@ -122,7 +122,7 @@ internal static partial class LayerScreen
             }
             var docs = IdentityDecisionPolicy.SearchDocuments(s);
             foreach (var d in docs)
-                foreach (var hit in baseline.ByDocument(d)) Include(byKey[hit.ProfileKey]).DocumentHit = true;
+                foreach (var hit in baseline.ByDocument(d)) Include(byKey[hit.ProfileKey.ToString()]).DocumentHit = true;
             foreach (var f in own)
                 foreach (var k in RouteKeys(f))
                     foreach (var pi in names[k]) Include(pi);
@@ -166,8 +166,8 @@ internal static partial class LayerScreen
             foreach (var (pi, m) in members) m.Grade = Grade(own, profileForms[pi].Select(i => forms[i]).ToArray(), config);
             var rank = 0;
             foreach (var (pi, m) in members.OrderByDescending(kv => kv.Value.DocumentHit).ThenByDescending(kv => kv.Value.Grade)
-                .ThenBy(kv => keys[kv.Key]).ThenBy(kv => pop.Profiles[kv.Key].ProfileKey, StringComparer.Ordinal)) m.Rank = ++rank;
-            foreach (var hit in ListSearch.Candidates(baseline, s, IdentityDecisionPolicy.SearchDocuments(s))) Include(byKey[hit.ProfileKey]).BaselineCandidate = true;
+                .ThenBy(kv => keys[kv.Key]).ThenBy(kv => pop.Profiles[kv.Key].ProfileKey.ToString(), StringComparer.Ordinal)) m.Rank = ++rank;
+            foreach (var hit in ListSearch.Candidates(baseline, s, IdentityDecisionPolicy.SearchDocuments(s))) Include(byKey[hit.ProfileKey.ToString()]).BaselineCandidate = true;
             var result = new List<LayerPair>(members.Count);
             foreach (var (pi, m) in members)
             {
@@ -178,9 +178,9 @@ internal static partial class LayerScreen
                 var grade = StrictName(own, profileForms[pi].Select(id => forms[id]).ToArray(), config);
                 // Only exact names and one near name can be attached to the corrected Case.
                 if (!exact && grade is not (StrictGrade.OneError or StrictGrade.SameReading)) continue;
-                var identity = IdentityDecisionPolicy.Decide(s, p, pop.News?.GetValueOrDefault(p.ProfileKey) ?? [], date);
+                var identity = IdentityDecisionPolicy.Decide(s, p, pop.News?.GetValueOrDefault(p.ProfileKey.ToString()) ?? [], date);
                 bool nameDiffers = (m.Grade is 0 or 2) && own.Length > 0 && profileForms[pi].Length > 0;
-                result.Add(new(p.ProfileKey, m.Rank, grade, exact, nameDiffers, identity));
+                result.Add(new(p.ProfileKey.ToString(), m.Rank, grade, exact, nameDiffers, identity));
             }
             return (q, result);
         })) consume(row.q, row.result);

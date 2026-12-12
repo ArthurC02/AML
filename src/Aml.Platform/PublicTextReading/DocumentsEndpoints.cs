@@ -56,7 +56,8 @@ internal static class DocumentsEndpoints
             if (request!.WaitSeconds is < 0 or > GetDocumentsRequest.MaxWaitSeconds)
                 return ProblemResponses.Of(ProblemResponses.InvalidRequest, "The request's waitSeconds is out of its range.", PageIdsFix, new { parameter = "waitSeconds", problem = "RANGE" });
             IReadOnlyList<string> ids = [.. request.PageIds!.Select(id => id ?? "")];
-            return new DocumentStream(ids, pages.GetAllAsync(ids, TimeSpan.FromSeconds(request.WaitSeconds ?? 0), ct), clock);
+            IReadOnlyList<PageId> shaped = [.. ids.Select(id => PageId.TryParse(id, out var pageId) ? pageId : (PageId?)null).OfType<PageId>()];
+            return new DocumentStream(ids, pages.GetAllAsync(shaped, TimeSpan.FromSeconds(request.WaitSeconds ?? 0), ct), clock);
         })
         .Accepts<GetDocumentsRequest>("application/json")
         .WithSummary("The received pages of one request by their ids, streamed a page a line as they settle")
@@ -75,7 +76,7 @@ internal static class DocumentsEndpoints
 
         // Only a page id's shape is ever looked up; any other path segment is 404 as an unknown page is.
         app.MapGet(Route + "/{pageId}", async Task<Results<Ok<DocumentResponse>, NotFound>> (string pageId, PageReceiver pages, CancellationToken ct) =>
-            !PageUrl.IsPageId(pageId) || await pages.GetAsync(pageId, ct) is not { } page ? TypedResults.NotFound() : TypedResults.Ok(DocumentResponse.Of(page)))
+            !PageId.TryParse(pageId, out var id) || await pages.GetAsync(id, ct) is not { } page ? TypedResults.NotFound() : TypedResults.Ok(DocumentResponse.Of(page)))
         .WithSummary("A received page in full: status, text, persons, stated values, events and readers")
         .WithDescription("The page as stored, {schemaVersion: 2, document}: PENDING while its job runs, then READ with its text and the persons it names (each with profileKey "
             + "WEB:<pageId>-<n>, forms, roles, party, mentions, identifiers, stated age, birth dates and gender, legal stage with its basis and each stage reader, events), "
@@ -88,7 +89,8 @@ internal static class DocumentsEndpoints
         // Always 204: whether a page was there, transient or kept, is not told.
         app.MapDelete(Route + "/{pageId}", async Task<NoContent> (string pageId, PageReceiver pages, CancellationToken ct) =>
         {
-            await pages.ReleaseAsync([pageId], ct);
+            // Any id runs the release, as the one-day bound is run with it.
+            await pages.ReleaseAsync(PageId.TryParse(pageId, out var id) ? [id] : [], ct);
             return TypedResults.NoContent();
         })
         .WithSummary("Release a transient page: the bank has taken it")
@@ -149,11 +151,15 @@ internal sealed class DocumentStream(IReadOnlyList<string> pageIds, IAsyncEnumer
             var document = context.Document!;
             var shapes = new List<Microsoft.OpenApi.IOpenApiSchema>();
             foreach (var type in new[] { typeof(DocumentLine), typeof(DocumentsWaiting), typeof(DocumentsEnd) })
-            {
-                if (document.Components?.Schemas?.ContainsKey(type.Name) != true)
-                    document.AddComponent(type.Name, await context.GetOrCreateSchemaAsync(type, null, ct));
-                shapes.Add(new Microsoft.OpenApi.OpenApiSchemaReference(type.Name, document));
-            }
+                shapes.Add(await LineShapeAsync(context, document, type, ct));
             media.Schema = new Microsoft.OpenApi.OpenApiSchema { OneOf = shapes };
         }));
+
+    private static async Task<Microsoft.OpenApi.IOpenApiSchema> LineShapeAsync(Microsoft.AspNetCore.OpenApi.OpenApiOperationTransformerContext context,
+        Microsoft.OpenApi.OpenApiDocument document, Type type, CancellationToken ct)
+    {
+        if (document.Components?.Schemas?.ContainsKey(type.Name) != true)
+            document.AddComponent(type.Name, await context.GetOrCreateSchemaAsync(type, null, ct));
+        return new Microsoft.OpenApi.OpenApiSchemaReference(type.Name, document);
+    }
 }

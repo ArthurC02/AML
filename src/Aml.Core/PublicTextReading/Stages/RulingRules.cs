@@ -35,19 +35,22 @@ internal static class RulingRules
     private static LegalStage? Outcome(RulingText t, string[] rows)
     {
         LegalStage? read = null;
-        foreach (var said in RulingForm.SaidOfPerson(t, rows))
-        {
-            if (StagePatterns.OrderSentence().IsMatch(said)) return LegalStage.Convicted;
-            // 無罪部分…撤銷 names a part of the judgment below, not an outcome.
-            if (StagePatterns.RevokedAcquittal().Replace(said, "").Contains(StageGlossary.Acquitted, StringComparison.Ordinal)) read = LegalStage.Acquitted;
-        }
+        using var said = RulingForm.SaidOfPerson(t, rows).GetEnumerator();
+        while (read != LegalStage.Convicted && said.MoveNext()) read = SentenceOutcome(said.Current) ?? read;
         return read;
     }
 
+    private static LegalStage? SentenceOutcome(string said) =>
+        StagePatterns.OrderSentence().IsMatch(said) ? LegalStage.Convicted
+        // 無罪部分…撤銷 names a part of the judgment below, not an outcome.
+        : StagePatterns.RevokedAcquittal().Replace(said, "").Contains(StageGlossary.Acquitted, StringComparison.Ordinal) ? LegalStage.Acquitted
+        : null;
+
     private static bool ProceedsOf(string sentence, string name)
     {
-        foreach (var after in StageGlossary.ProceedsAfterName)
-            if (sentence.Contains(name + after, StringComparison.OrdinalIgnoreCase)) return true;
-        return false;
+        var afters = StageGlossary.ProceedsAfterName;
+        var i = 0;
+        while (i < afters.Length && !sentence.Contains(name + afters[i], StringComparison.OrdinalIgnoreCase)) i++;
+        return i < afters.Length;
     }
 }

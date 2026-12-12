@@ -82,11 +82,18 @@ public static partial class HtmlExport
     {
         var pending = new Stack<(INode Node, int Depth)>();
         pending.Push((root, 0));
-        while (pending.TryPop(out var at))
-        {
-            if (at.Depth > MaxDepth) throw new FormatException($"The page nests elements deeper than {MaxDepth} levels.");
-            foreach (var child in at.Node.ChildNodes) if (child is IElement) pending.Push((child, at.Depth + 1));
-        }
+        while (pending.TryPop(out var at)) PushChildElements(pending, at.Node, at.Depth);
+    }
+
+    private static void PushChildElements(Stack<(INode Node, int Depth)> pending, INode node, int depth)
+    {
+        if (depth > MaxDepth) throw new FormatException($"The page nests elements deeper than {MaxDepth} levels.");
+        foreach (var child in node.ChildNodes) PushElement(pending, child, depth + 1);
+    }
+
+    private static void PushElement(Stack<(INode Node, int Depth)> pending, INode child, int depth)
+    {
+        if (child is IElement) pending.Push((child, depth));
     }
 
     // Everything that looks across the page from each element is worked out once, up front, so reading is linear in the
@@ -105,12 +112,20 @@ public static partial class HtmlExport
         {
             _dialect = dialect;
             var byId = new Dictionary<string, IElement>(StringComparer.Ordinal);
-            foreach (var e in doc.All) if (e.Id is { Length: > 0 } id) byId.TryAdd(id, e);
-            foreach (var e in doc.All)
-            {
-                if (e is IHtmlTableElement || IsHeading(e)) HoldsTableOrHeading(e.ParentElement);
-                if (e is IHtmlLabelElement label) Link(label, byId);
-            }
+            foreach (var e in doc.All) AddId(byId, e);
+            foreach (var e in doc.All) Mark(e, byId);
+        }
+
+        // The first element of an id is the one it names.
+        private static void AddId(Dictionary<string, IElement> byId, IElement e)
+        {
+            if (e.Id is { Length: > 0 } id) byId.TryAdd(id, e);
+        }
+
+        private void Mark(IElement e, Dictionary<string, IElement> byId)
+        {
+            if (e is IHtmlTableElement || IsHeading(e)) HoldsTableOrHeading(e.ParentElement);
+            if (e is IHtmlLabelElement label) Link(label, byId);
         }
 
         // The walk up stops at one already marked, so each element is marked once.
@@ -141,32 +156,35 @@ public static partial class HtmlExport
 
         private void Walk(INode node, string? heading)
         {
-            foreach (var child in node.ChildNodes)
+            foreach (var child in node.ChildNodes) heading = Visit(child, heading);
+        }
+
+        // The heading that stands over the next sibling.
+        private string? Visit(INode child, string? heading)
+        {
+            switch (child)
             {
-                switch (child)
-                {
-                    case IElement e when Hidden(e):
-                        break;
-                    case IHtmlTableElement table:
-                        Table(table, table.Caption is { } caption && Value(caption) is { Length: > 0 } c ? c : heading);
-                        heading = null;
-                        break;
-                    case IElement e when IsHeading(e):
-                        heading = Heading(e);
-                        break;
-                    case IElement e when _holdsTableOrHeading.Contains(e):
-                        Walk(e, heading);
-                        break;
-                    case IElement e when e.LocalName == "dl":
-                        DescriptionList(e);
-                        break;
-                    case IElement e:
-                        _lines.AddRange(VisibleText(e).Split('\n').Select(TextSpacing.CollapseWhiteSpace).Where(l => l.Length > 0));
-                        break;
-                    case IText t when TextSpacing.CollapseWhiteSpace(t.Text) is { Length: > 0 } text:
-                        _lines.Add(text);
-                        break;
-                }
+                case IElement e when Hidden(e):
+                    return heading;
+                case IHtmlTableElement table:
+                    Table(table, table.Caption is { } caption && Value(caption) is { Length: > 0 } c ? c : heading);
+                    return null;
+                case IElement e when IsHeading(e):
+                    return Heading(e);
+                case IElement e when _holdsTableOrHeading.Contains(e):
+                    Walk(e, heading);
+                    return heading;
+                case IElement e when e.LocalName == "dl":
+                    DescriptionList(e);
+                    return heading;
+                case IElement e:
+                    _lines.AddRange(VisibleText(e).Split('\n').Select(TextSpacing.CollapseWhiteSpace).Where(l => l.Length > 0));
+                    return heading;
+                case IText t when TextSpacing.CollapseWhiteSpace(t.Text) is { Length: > 0 } text:
+                    _lines.Add(text);
+                    return heading;
+                default:
+                    return heading;
             }
         }
 
@@ -186,14 +204,19 @@ public static partial class HtmlExport
         private void Table(IHtmlTableElement table, string? heading)
         {
             var grid = Grid(table);
-            var isSection = heading is not null && _dialect.HeadedSections;
-            var isLabelValueForm = !isSection && grid.All(r => r.Count == 2);
-            if (isLabelValueForm)
-            {
-                foreach (var r in grid) Pair(r[0], r[1]);
-                return;
-            }
-            if (isSection) _lines.Add(heading!.TrimEnd(':', '：') + ":");
+            var section = _dialect.HeadedSections ? heading : null;
+            if (section is null && grid.All(r => r.Count == 2)) LabelValueForm(grid);
+            else Rows(grid, section);
+        }
+
+        private void LabelValueForm(List<List<string>> grid)
+        {
+            foreach (var r in grid) Pair(r[0], r[1]);
+        }
+
+        private void Rows(List<List<string>> grid, string? section)
+        {
+            if (section is not null) _lines.Add(section.TrimEnd(':', '：') + ":");
             _lines.AddRange(grid.Select(r => string.Join('\t', r)));
         }
 
@@ -203,9 +226,15 @@ public static partial class HtmlExport
             switch (_dialect.Pair)
             {
                 case PairLayout.Tab: _lines.Add($"{label}:\t{value}"); break;
-                case PairLayout.ColonLines: _lines.Add($"{label} ："); if (value.Length > 0) _lines.Add(value); break;
+                case PairLayout.ColonLines: ColonPair(label, value); break;
                 default: _lines.Add(label); _lines.Add(value); break;
             }
+        }
+
+        private void ColonPair(string label, string value)
+        {
+            _lines.Add($"{label} ：");
+            if (value.Length > 0) _lines.Add(value);
         }
 
         // Spans repeat a cell's text; a few kilobytes of colspan and rowspan would otherwise spread into millions of cells.
@@ -214,18 +243,20 @@ public static partial class HtmlExport
         {
             var grid = new List<List<string>>();
             var carried = new Dictionary<int, (string Value, int Rows)>();
-            foreach (var tableRow in table.Rows.Where(r => !Hidden(r)))
-            {
-                var row = new GridRow(this, carried);
-                foreach (var cell in tableRow.Cells)
-                {
-                    row.CarryRowSpansDown();
-                    row.Add(cell, Value(cell));
-                }
-                row.CarryRowSpansDown();
-                grid.Add(row.Cells);
-            }
+            foreach (var tableRow in table.Rows.Where(r => !Hidden(r))) grid.Add(Row(tableRow, carried));
             return grid;
+        }
+
+        private List<string> Row(IHtmlTableRowElement tableRow, Dictionary<int, (string Value, int Rows)> carried)
+        {
+            var row = new GridRow(this, carried);
+            foreach (var cell in tableRow.Cells)
+            {
+                row.CarryRowSpansDown();
+                row.Add(cell, Value(cell));
+            }
+            row.CarryRowSpansDown();
+            return row.Cells;
         }
 
         private void Count(string value)
@@ -240,20 +271,25 @@ public static partial class HtmlExport
 
             public void Add(IHtmlTableCellElement cell, string value)
             {
-                for (var i = 0; i < Math.Max(1, cell.ColumnSpan); i++)
-                {
-                    if (cell.RowSpan > 1) carried[Cells.Count] = (value, cell.RowSpan - 1);
-                    Add(value);
-                }
+                for (var i = 0; i < Math.Max(1, cell.ColumnSpan); i++) AddColumn(value, cell.RowSpan);
             }
 
             public void CarryRowSpansDown()
             {
-                while (carried.TryGetValue(Cells.Count, out var c))
-                {
-                    if (c.Rows <= 1) carried.Remove(Cells.Count); else carried[Cells.Count] = (c.Value, c.Rows - 1);
-                    Add(c.Value);
-                }
+                while (carried.TryGetValue(Cells.Count, out var c)) CarryDown(c);
+            }
+
+            // A value spanning rows is carried into the rows below at the column it takes here.
+            private void AddColumn(string value, int rowSpan)
+            {
+                if (rowSpan > 1) carried[Cells.Count] = (value, rowSpan - 1);
+                Add(value);
+            }
+
+            private void CarryDown((string Value, int Rows) c)
+            {
+                if (c.Rows <= 1) carried.Remove(Cells.Count); else carried[Cells.Count] = (c.Value, c.Rows - 1);
+                Add(c.Value);
             }
 
             private void Add(string value)
@@ -276,8 +312,10 @@ public static partial class HtmlExport
         {
             switch (node)
             {
-                case IText t:
-                    if (!insideChoiceControlLabel) sb.Append(t.Text);
+                case IText t when !insideChoiceControlLabel:
+                    sb.Append(t.Text);
+                    return;
+                case IText:
                     return;
                 case IElement e when Hidden(e):
                     return;
@@ -287,8 +325,10 @@ public static partial class HtmlExport
                 case IHtmlInputElement { Type: "checkbox" } box:
                     sb.Append(box.IsChecked ? " 是 " : " 否 ");
                     return;
-                case IHtmlInputElement { Type: "radio" } radio:
-                    if (radio.IsChecked) sb.Append(' ').Append(_labelOf.GetValueOrDefault(radio)?.TextContent.Trim() is { Length: > 0 } l ? l : radio.Value).Append(' ');
+                case IHtmlInputElement { Type: "radio", IsChecked: true } radio:
+                    sb.Append(' ').Append(_labelOf.GetValueOrDefault(radio)?.TextContent.Trim() is { Length: > 0 } l ? l : radio.Value).Append(' ');
+                    return;
+                case IHtmlInputElement { Type: "radio" }:
                     return;
                 case IHtmlInputElement input:
                     sb.Append(' ').Append(input.Value).Append(' ');
@@ -300,15 +340,25 @@ public static partial class HtmlExport
                     sb.Append(' ').Append(area.Value).Append(' ');
                     return;
                 case IHtmlLabelElement label when _controlOf.GetValueOrDefault(label) is IHtmlInputElement { Type: "checkbox" or "radio" }:
-                    foreach (var child in label.ChildNodes) Append(child, sb, true);
+                    AppendChildren(label, sb, true);
                     return;
                 case IElement e:
-                    var block = BlockElements.Contains(e.LocalName);
-                    if (block) sb.Append('\n');
-                    foreach (var child in e.ChildNodes) Append(child, sb, insideChoiceControlLabel);
-                    if (block) sb.Append('\n');
+                    AppendElement(e, sb, insideChoiceControlLabel);
                     return;
             }
+        }
+
+        private void AppendElement(IElement e, StringBuilder sb, bool insideChoiceControlLabel)
+        {
+            var block = BlockElements.Contains(e.LocalName);
+            if (block) sb.Append('\n');
+            AppendChildren(e, sb, insideChoiceControlLabel);
+            if (block) sb.Append('\n');
+        }
+
+        private void AppendChildren(INode node, StringBuilder sb, bool insideChoiceControlLabel)
+        {
+            foreach (var child in node.ChildNodes) Append(child, sb, insideChoiceControlLabel);
         }
     }
 

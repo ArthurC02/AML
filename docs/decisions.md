@@ -174,7 +174,9 @@ Consequences:
 - Each stored hit carries its match weight and the lineage its parameter version; only hits are stored, so a parameter set is trained on generated Cases, not on stored revisions. Each stored hit explanation carries its evidence score and the lineage the scoring policy version; a revision stored before them reads them as null.
 - A workbook is a copy outside the system: access control stops at the download, and each issue is logged. There is no batch workbook.
 
-## Application, persistence and batch
+## Application, persistence and batch
+
+- **Identity and authorization come from the bank's Entra ID** (the user, 2026-12-12: 「身份授權來自銀行的EtraId，屆時會需要整合」; Microsoft Entra ID is the reading of the name as typed). Callers, people and services alike, are known by its tokens; the integration is built when the user says, and until then nothing in `src` authenticates, so both hosts run only on a closed network. What a caller may do and which Case it may read are still [asked](plan/architecture-review.md#decisions-asked-for).
 
 - **Each Case is judged as a new Case, independent of the subject's earlier Cases** (the user, 2026-12-09: 「每次Case交給你判定都是新的Case，與過去無關。這有種Stateless的概念」). The bank raises Cases on events (a Sanction or PEP list change, the customer changing their own data) and, for a customer judged MATCH, periodically as its means of tracking; so the same customer recurs across Cases by design. The system therefore does not look up, compare with, reuse the conclusion of or re-analyse a subject's other Cases, and a change of customer data, of a list Profile or of a policy version starts nothing by itself: the re-analysis of the Cases that used a changed Profile, built earlier, was removed for this ruling (2026-12-09). Revisions and their comparison stay within one Case. Rule: [case and explanation: what a Case is](domain/case-and-explanation.md#what-a-case-is).
 

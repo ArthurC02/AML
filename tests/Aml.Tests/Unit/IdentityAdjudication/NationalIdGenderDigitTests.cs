@@ -30,7 +30,7 @@ public class NationalIdGenderDigitTests
     {
         var id = new Document("TW_NATIONAL_ID", number);
         var s = new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], null, null, ["TW"], null, null, null, null, [], []);
-        var p = new SourceProfile("DJ:1", null, ["張文華"], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")],
+        var p = new SourceProfile(ProfileKey.Of("DJ:1"), null, ["張文華"], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")],
             [], [], [], null, [], []);
         (s, p) = customerSide ? (s with { Document = id, Gender = stated }, p) : (s, p with { Documents = [id], Gender = stated });
         Assert.Equal(suspect, HardConflictGate.CompareNationalIds(s, p).Suspect);

@@ -96,7 +96,7 @@ public sealed record SearchResult(
     [property: Description("搜尋服務給的標題，最多 300 字；不是證據")] string? Title,
     [property: Description("KEPT 保留；NOT_ALLOWED 主機不在允許清單；DUPLICATE_URL 與較前的結果正規化網址相同；URL_REFUSED 網址不符網頁網址規則；LINK_UNRESOLVED 搜尋服務的轉址連結未能解析為通過網址檢查的真實網址")] SearchResultOutcome Outcome,
     [property: Description("URL_REFUSED 時不符的規則；LINK_UNRESOLVED 時的網頁問題碼（URL_NOT_ALLOWED、UNREACHABLE、TOO_MANY_REDIRECTS、HTTP_STATUS:<狀態碼>）；其他時省略")] string? Rule = null,
-    [property: Description("KEPT 時的網頁編號（正規化網址的 SHA-256）")] string? PageId = null,
+    [property: Description("KEPT 時的網頁編號（正規化網址的 SHA-256）")] PageId? PageId = null,
     [property: Description("KEPT 時網頁的狀態：PENDING、READ、REFUSED、FAILED")] PageStatus? PageStatus = null,
     [property: Description("網頁判斷的狀態：JUDGED 或 UNANSWERED；主機未設定判斷模型或網頁未讀時省略")] PageJudgmentStatus? JudgmentStatus = null,
     [property: Description("網頁判斷的層級；JUDGED 時才有")] PageTier? Tier = null,

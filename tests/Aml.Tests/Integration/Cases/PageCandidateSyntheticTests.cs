@@ -12,7 +12,7 @@ namespace Aml.Tests.Integration.Cases;
 [Integration(typeof(PageCandidates))]
 public class PageCandidateSyntheticTests
 {
-    private const string PageId = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    private static readonly PageId PageId = PageId.Parse("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
     private const string Url = "https://news.example.test/a/1";
 
     private static PageRecord Page(string text) =>

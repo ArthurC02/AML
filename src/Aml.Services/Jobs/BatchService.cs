@@ -106,16 +106,7 @@ public sealed class BatchService(IJobStore queue, BatchOptions options, TimeProv
         IReadOnlyList<ClaimedJob> jobs;
         try
         {
-            var now = clock.GetUtcNow();
-            // A reclaimed job waits a retry delay: if it crashed its worker, the next one is not taken down at once with it.
-            var (reclaimed, deadLettered) = await queue.ReclaimExpiredAsync(options.MaxAttempts, now, now + options.RetryDelay, ct).ConfigureAwait(false);
-            if (reclaimed + deadLettered > 0)
-                Warn?.Invoke($"{reclaimed + deadLettered} job(s) whose worker stopped without a word were reclaimed ({LeaseExpired})");
-            if (reclaimed > 0) JobTelemetry.JobAttempts.Add(reclaimed, new KeyValuePair<string, object?>("outcome", "RECLAIMED"));
-            if (deadLettered > 0) JobTelemetry.JobAttempts.Add(deadLettered, new("outcome", "DEAD_LETTER"), new("error_code", LeaseExpired));
-            await UpkeepAsync(ct).ConfigureAwait(false);
-            // No token: a claim cancelled after its commit would leave jobs RUNNING with no task to run or release them.
-            jobs = await queue.ClaimAsync(NewLeaseOwner(), free, now, now + options.Lease, CancellationToken.None).ConfigureAwait(false);
+            jobs = await ReclaimAndClaimAsync(free, ct).ConfigureAwait(false);
         }
         catch
         {
@@ -127,10 +118,34 @@ public sealed class BatchService(IJobStore queue, BatchOptions options, TimeProv
         return jobs.Select(j => Task.Run(() => RunInSlotAsync(j, ct), CancellationToken.None)).ToList();
     }
 
+    private async Task<IReadOnlyList<ClaimedJob>> ReclaimAndClaimAsync(int free, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        // A reclaimed job waits a retry delay: if it crashed its worker, the next one is not taken down at once with it.
+        var (reclaimed, deadLettered) = await queue.ReclaimExpiredAsync(options.MaxAttempts, now, now + options.RetryDelay, ct).ConfigureAwait(false);
+        ReportReclaimed(reclaimed, deadLettered);
+        await UpkeepAsync(ct).ConfigureAwait(false);
+        // No token: a claim cancelled after its commit would leave jobs RUNNING with no task to run or release them.
+        return await queue.ClaimAsync(NewLeaseOwner(), free, now, now + options.Lease, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    private void ReportReclaimed(int reclaimed, int deadLettered)
+    {
+        if (reclaimed + deadLettered > 0)
+            Warn?.Invoke($"{reclaimed + deadLettered} job(s) whose worker stopped without a word were reclaimed ({LeaseExpired})");
+        if (reclaimed > 0) JobTelemetry.JobAttempts.Add(reclaimed, new KeyValuePair<string, object?>("outcome", "RECLAIMED"));
+        if (deadLettered > 0) JobTelemetry.JobAttempts.Add(deadLettered, new("outcome", "DEAD_LETTER"), new("error_code", LeaseExpired));
+    }
+
     private async Task UpkeepAsync(CancellationToken ct)
     {
         foreach (var handler in _handlers.Values)
-            if (await handler.UpkeepAsync(ct).ConfigureAwait(false) is { } warning) Warn?.Invoke(warning);
+            WarnIfAny(await handler.UpkeepAsync(ct).ConfigureAwait(false));
+    }
+
+    private void WarnIfAny(string? warning)
+    {
+        if (warning is not null) Warn?.Invoke(warning);
     }
 
     private async Task<int> TakeEveryFreeSlotAsync(CancellationToken ct)
@@ -189,12 +204,8 @@ public sealed class BatchService(IJobStore queue, BatchOptions options, TimeProv
             outcome = FailureOutcome(job, handler, ct.IsCancellationRequested ? FirstNotCancelled(e) : e);
         }
         // Outside the stop's catch: the completion write takes no token, so its failure is an attempt failed, never the stop.
-        if (outcome is JobOutcome.Done)
-        {
-            if (await CompletionFailureAsync(job, handler, outcome).ConfigureAwait(false) is not { } failure) return;
-            outcome = failure;
-        }
-        await RecordAsync(job, outcome).ConfigureAwait(false);
+        var unrecorded = outcome is JobOutcome.Done ? await CompletionFailureAsync(job, handler, outcome).ConfigureAwait(false) : outcome;
+        if (unrecorded is not null) await RecordAsync(job, unrecorded).ConfigureAwait(false);
     }
 
     private static bool IsCancellation(Exception? e) => e switch
@@ -274,11 +285,7 @@ public sealed class BatchService(IJobStore queue, BatchOptions options, TimeProv
                 await FailAsync(job, r.Code, deadLetter: job.AttemptCount >= options.MaxAttempts).ConfigureAwait(false);
                 break;
             case JobOutcome.Defer d:
-                // Never spends the attempt budget or dead-letters.
-                JobTelemetry.JobAttempts.Add(1, new("outcome", "DEFERRED"), new("error_code", d.Code));
-                var after = d.Backoff ? ExponentialBackoff(job.AttemptCount) : options.RetryDelay;
-                if (!await queue.DeferAsync(job.JobId, job.LeaseOwner, d.Code, clock.GetUtcNow() + after, CancellationToken.None).ConfigureAwait(false))
-                    Warn?.Invoke($"Job {job.JobId}: deferral not recorded, its lease had passed to another worker");
+                await DeferAsync(job, d).ConfigureAwait(false);
                 break;
             default:
                 throw new System.Diagnostics.UnreachableException($"Job outcome {outcome.GetType().Name} has no record");
@@ -291,6 +298,15 @@ public sealed class BatchService(IJobStore queue, BatchOptions options, TimeProv
         if (!await queue.CompleteAsync(job.JobId, job.LeaseOwner, done.CaseId, done.Revision, clock.GetUtcNow(), CancellationToken.None).ConfigureAwait(false))
             Warn?.Invoke($"Job {job.JobId}: completed, but its lease had passed to another worker; the job state was left to that worker");
         JobTelemetry.JobAttempts.Add(1, new KeyValuePair<string, object?>("outcome", "SUCCEEDED"));
+    }
+
+    // Never spends the attempt budget or dead-letters.
+    private async Task DeferAsync(ClaimedJob job, JobOutcome.Defer d)
+    {
+        JobTelemetry.JobAttempts.Add(1, new("outcome", "DEFERRED"), new("error_code", d.Code));
+        var after = d.Backoff ? ExponentialBackoff(job.AttemptCount) : options.RetryDelay;
+        if (!await queue.DeferAsync(job.JobId, job.LeaseOwner, d.Code, clock.GetUtcNow() + after, CancellationToken.None).ConfigureAwait(false))
+            Warn?.Invoke($"Job {job.JobId}: deferral not recorded, its lease had passed to another worker");
     }
 
     private async Task RenewLeaseBeforeWriteAsync(ClaimedJob job, CancellationToken ct)

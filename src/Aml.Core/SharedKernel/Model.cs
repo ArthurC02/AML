@@ -83,38 +83,51 @@ public readonly partial record struct PartialDate(int Year, int? Month = null, i
         var text = TextFolding.HalfWidthAsciiAndSpace(s).Trim();
         var dates = new List<PartialDate>();
         var at = 0;
-        while (true)
-        {
-            var m = OneDate().Match(text, at);
-            if (!m.Success || Read(m) is not { } date) return null;
-            if (!dates.Contains(date)) dates.Add(date);
-            at = m.Index + m.Length;
-            if (at == text.Length) return dates;
-            var separator = DateSeparator().Match(text, at);
-            if (separator.Success) at = separator.Index + separator.Length;
-            else if (!char.IsWhiteSpace(text[at - 1])) return null;
-        }
+        while (at >= 0 && at < text.Length) at = ReadDate(text, at, dates);
+        return at < 0 ? null : dates;
+    }
+
+    // Adds the date at at; the next date's start, the text's length after the last date, -1 when anything else is there.
+    private static int ReadDate(string text, int at, List<PartialDate> dates)
+    {
+        var m = OneDate().Match(text, at);
+        if (!m.Success || Read(m) is not { } date) return -1;
+        if (!dates.Contains(date)) dates.Add(date);
+        var end = m.Index + m.Length;
+        return end == text.Length ? end : NextDateStart(text, end);
+    }
+
+    // After a separator, or after the white space the date's own match took; -1 when neither is there or nothing follows.
+    private static int NextDateStart(string text, int at)
+    {
+        var separator = DateSeparator().Match(text, at);
+        var next = separator.Success ? separator.Index + separator.Length : char.IsWhiteSpace(text[at - 1]) ? at : -1;
+        return next == text.Length ? -1 : next;
     }
 
     private static PartialDate? Read(Match m)
     {
-        int? Number(string group) => m.Groups[group].Success ? int.Parse(m.Groups[group].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture) : null;
-        var month = m.Groups["mon"].Success ? MonthOf(m.Groups["mon"].Value) : Number("m");
+        var month = m.Groups["mon"].Success ? MonthOf(m.Groups["mon"].Value) : Number(m, "m");
         if (month is null && m.Groups["mon"].Success) return null;
-        int year;
-        if (Number("roc") is { } roc)
-        {
-            if (roc == 0) return null;
-            year = roc + RocYearOffset;
-        }
-        else year = Number("y")!.Value;
-        var day = Number("d");
+        if (YearOf(m) is not { } year) return null;
+        var day = Number(m, "d");
         if (year < EarliestYear || year >= SentinelYear) return null;
         // Only the numeric form with - or / writes an unknown month or day as 00.
         if ((month == 0 || day == 0) && !(m.Groups["s"].Value is "-" or "/" && PaddedOrNonZero(m.Groups["m"].Value) && PaddedOrNonZero(m.Groups["d"].Value)))
             return null;
         return FromParts(year, month, day) is { } real && real.IsRealDate() ? real : null;
     }
+
+    private static int? Number(Match m, string group) =>
+        m.Groups[group].Success ? int.Parse(m.Groups[group].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture) : null;
+
+    // ROC year 0 does not exist.
+    private static int? YearOf(Match m) => Number(m, "roc") switch
+    {
+        0 => null,
+        { } roc => roc + RocYearOffset,
+        null => Number(m, "y"),
+    };
 
     private static readonly string[] MonthNames =
         ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];

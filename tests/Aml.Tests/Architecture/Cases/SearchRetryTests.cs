@@ -31,7 +31,7 @@ public sealed class SearchRetryTests : ServiceTestBase
     private readonly SearchStore _searches;
     private readonly Dictionary<string, string> _texts = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _redirects = new(StringComparer.Ordinal);
-    private readonly List<(string SearchId, SearchRunStatus Status, int Sent, int Kept)> _observed = [];
+    private readonly System.Collections.Concurrent.ConcurrentQueue<(string SearchId, SearchRunStatus Status, int Sent, int Kept)> _observed = new();
 
     public SearchRetryTests()
     {
@@ -43,12 +43,12 @@ public sealed class SearchRetryTests : ServiceTestBase
     /// <summary>Answers every query with the results given, and records each query sent.</summary>
     private sealed class FakeSearch(Func<string, IReadOnlyList<WebSearchResult>> answer) : IWebSearch
     {
-        public List<string> Queries { get; } = [];
+        public System.Collections.Concurrent.ConcurrentQueue<string> Queries { get; } = new();
         public string Provider => "fake";
 
         public Task<WebSearchAnswer> SearchAsync(string query, int count, CancellationToken ct)
         {
-            lock (Queries) Queries.Add(query);
+            Queries.Enqueue(query);
             return Task.FromResult(new WebSearchAnswer(answer(query)));
         }
     }
@@ -65,7 +65,7 @@ public sealed class SearchRetryTests : ServiceTestBase
 
     private CaseSearchJob Search(LocalPages pages, IWebSearch? search, ICaseStore cases, Func<IReadOnlyDictionary<string, string>, CaseInput> readCase, params string[] allowed) =>
         Job(new SearchService(_searches, pages, new SearchOptions { PageWait = TimeSpan.Zero, AllowedHosts = allowed }, _clock, search,
-            (id, status, sent, kept) => { lock (_observed) _observed.Add((id, status, sent, kept)); }), cases, readCase);
+            (id, status, sent, kept) => _observed.Enqueue((id, status, sent, kept))), cases, readCase);
 
     private CaseSearchJob Job(SearchService searches, ICaseStore? cases = null, Func<IReadOnlyDictionary<string, string>, CaseInput>? readCase = null) =>
         new(searches, cases ?? _cases, _caseService, readCase ?? TxtCaseReader.ReadFiles);
@@ -130,9 +130,9 @@ public sealed class SearchRetryTests : ServiceTestBase
             Submits.Add((canonicalUrls, transient));
             return inner.SubmitAsync(canonicalUrls, transient, ct);
         }
-        public Task<PageRecord?> GetAsync(string pageId, CancellationToken ct) => inner.GetAsync(pageId, ct);
-        public IAsyncEnumerable<SettledPage> GetAllAsync(IReadOnlyList<string> pageIds, TimeSpan wait, CancellationToken ct) => inner.GetAllAsync(pageIds, wait, ct);
-        public Task ReleaseAsync(IReadOnlyList<string> pageIds, CancellationToken ct) => inner.ReleaseAsync(pageIds, ct);
+        public Task<PageRecord?> GetAsync(PageId pageId, CancellationToken ct) => inner.GetAsync(pageId, ct);
+        public IAsyncEnumerable<SettledPage> GetAllAsync(IReadOnlyList<PageId> pageIds, TimeSpan wait, CancellationToken ct) => inner.GetAllAsync(pageIds, wait, ct);
+        public Task ReleaseAsync(IReadOnlyList<PageId> pageIds, CancellationToken ct) => inner.ReleaseAsync(pageIds, ct);
     }
 
     // The kept pages of one search are submitted in one call (one readUrls request in the split), transient, in the results'
@@ -280,7 +280,7 @@ public sealed class SearchRetryTests : ServiceTestBase
         Assert.Equal(3, (await RunAsync(a, runA, ct)).Revision);
 
         var input = (await _cases.LatestInputAsync(caseId, ct))!;
-        Assert.Equal(Enumerable.Range(1, 2).Select(i => PageSnapshots.FoundFileName(PageUrl.PageId($"https://{Host}/s/{i}"))).Order(StringComparer.Ordinal),
+        Assert.Equal(Enumerable.Range(1, 2).Select(i => PageSnapshots.FoundFileName(PageId.Of($"https://{Host}/s/{i}"))).Order(StringComparer.Ordinal),
             input.Keys.Where(PageSnapshots.IsFile).Order(StringComparer.Ordinal));
     }
 
@@ -296,7 +296,7 @@ public sealed class SearchRetryTests : ServiceTestBase
         Assert.Equal(3, (await RunAsync(searches, run, ct)).Revision);
 
         var input = (await _cases.LatestInputAsync(caseId, ct))!;
-        Assert.Equal((changed[ChangedProfile], true), (input[ChangedProfile], input.ContainsKey(PageSnapshots.FoundFileName(PageUrl.PageId($"https://{Host}/s/1")))));
+        Assert.Equal((changed[ChangedProfile], true), (input[ChangedProfile], input.ContainsKey(PageSnapshots.FoundFileName(PageId.Of($"https://{Host}/s/1")))));
     }
 
     // On its last attempt a SEARCH_WEB job overtaken by a newer revision is deferred with the attempt given back, not
@@ -317,7 +317,7 @@ public sealed class SearchRetryTests : ServiceTestBase
         var done = Assert.Single((await worker.GetAsync(run.BatchId, ct))!.Items);
         var input = (await _cases.LatestInputAsync(caseId, ct))!;
         Assert.Equal((JobStatus.Succeeded, 1, (int?)3, changed[ChangedProfile], true),
-            (done.Status, done.AttemptCount, done.AnalysisRevision, input[ChangedProfile], input.ContainsKey(PageSnapshots.FoundFileName(PageUrl.PageId($"https://{Host}/s/1")))));
+            (done.Status, done.AttemptCount, done.AnalysisRevision, input[ChangedProfile], input.ContainsKey(PageSnapshots.FoundFileName(PageId.Of($"https://{Host}/s/1")))));
     }
 
     private static readonly string ChangedProfile = ListSearchFiles.FileName("90000188");
@@ -369,7 +369,7 @@ public sealed class SearchRetryTests : ServiceTestBase
         Assert.Equal([("KEPT", "PINNED"), ("KEPT", "PAGE_NOT_SETTLED")], done.Results!.Take(2).Select(Outcome));
         Assert.Equal((SearchRunStatus.Completed, PageStatus.Pending), (done.Status, done.Results![1].PageStatus));
         var input = (await _cases.LatestInputAsync(caseId, ct))!;
-        Assert.DoesNotContain(PageSnapshots.FoundFileName(done.Results[1].PageId!), input.Keys);
+        Assert.DoesNotContain(PageSnapshots.FoundFileName(done.Results[1].PageId!.Value), input.Keys);
     }
 
     // A run's revision is the one it wrote, or none: a retry after its revision was written finds its found file naming it and
@@ -396,7 +396,7 @@ public sealed class SearchRetryTests : ServiceTestBase
         Assert.Equal((SearchRunStatus.Completed, (int?)2), ((await _searches.GetAsync(first.SearchId, ct))!.Status, (await _searches.GetAsync(first.SearchId, ct))!.Revision));
         Assert.Equal(("PINNED", (int?)null), (Outcome((await _searches.GetAsync(second.SearchId, ct))!.Results![0]).Use, (await _searches.GetAsync(second.SearchId, ct))!.Revision));
         Assert.Equal(3, (await _cases.GetAsync(caseId, ct))!.CurrentRevision);
-        Assert.Equal(first.SearchId, PageSnapshots.SearchId((await _cases.LatestInputAsync(caseId, ct))![PageSnapshots.FoundFileName(PageUrl.PageId($"https://{Host}/s/1"))]));
+        Assert.Equal(first.SearchId, PageSnapshots.SearchId((await _cases.LatestInputAsync(caseId, ct))![PageSnapshots.FoundFileName(PageId.Of($"https://{Host}/s/1"))]));
     }
 
     // The job fails after its revision is written and before its run is saved COMPLETED; the retry, its page as it was or its
@@ -421,7 +421,7 @@ public sealed class SearchRetryTests : ServiceTestBase
         if (pageChanged)
         {
             await using var c = await _db.OpenAsync(ct);
-            Assert.Equal(1, await c.ExecuteAsync("UPDATE web_page SET title = '另一標題' WHERE page_id = @pageId", new { pageId = PageUrl.PageId(url) }));
+            Assert.Equal(1, await c.ExecuteAsync("UPDATE web_page SET title = '另一標題' WHERE page_id = @pageId", new { pageId = PageId.Of(url).ToString() }));
         }
         var done = await RunUntilSettledAsync(worker, run.SearchId, ct);
 
@@ -441,7 +441,7 @@ public sealed class SearchRetryTests : ServiceTestBase
         await ReadAsync(pages, $"https://{Host}/s/1", ct);
         var searches = Search(pages, new FakeSearch(_ => Results($"https://{Host}/s/1")), Host);
         Assert.Equal(2, (await RunAsync(searches, (await searches.SubmitAsync(caseId, ct))!, ct)).Revision);
-        var name = PageSnapshots.FoundFileName(PageUrl.PageId($"https://{Host}/s/1"));
+        var name = PageSnapshots.FoundFileName(PageId.Of($"https://{Host}/s/1"));
         var stored = new Dictionary<string, string>((await _cases.LatestInputAsync(caseId, ct))!);
         stored[name] = PageSnapshots.Write(PageSnapshots.Read(stored[name]));
         Assert.Equal(3, (await _caseService.ReanalyzeAsync(caseId, TxtCaseReader.ReadFiles(stored), ct, stored))!.CurrentRevision);
@@ -505,7 +505,7 @@ public sealed class SearchRetryTests : ServiceTestBase
     private async Task ChangePageAsync(string url, CancellationToken ct)
     {
         await using var c = await _db.OpenAsync(ct);
-        Assert.Equal(1, await c.ExecuteAsync("UPDATE web_page SET title = '另一標題' WHERE page_id = @pageId", new { pageId = PageUrl.PageId(url) }));
+        Assert.Equal(1, await c.ExecuteAsync("UPDATE web_page SET title = '另一標題' WHERE page_id = @pageId", new { pageId = PageId.Of(url).ToString() }));
     }
 
     // A's intent announced a write that failed; B then wrote revision 2 holding a file of the same name, naming B. A's retry
@@ -611,7 +611,7 @@ public sealed class SearchRetryTests : ServiceTestBase
     // Reads the page the day's job is queued under, as that job would.
     private static async Task FetchQueuedAsync(LocalPages pages, string url, CancellationToken ct)
     {
-        var queued = (await pages.GetAsync(PageUrl.PageId(url), ct))!;
+        var queued = (await pages.GetAsync(PageId.Of(url), ct))!;
         Assert.Equal(PageStatus.Pending, queued.Status);
         await pages.FetchAsync(new PageJob(queued.PageId, url), (await pages.StoredAsync(queued.PageId, ct)).JobId!, lastAttempt: true, () => Task.CompletedTask, ct);
     }
@@ -630,10 +630,10 @@ public sealed class SearchRetryTests : ServiceTestBase
             return inner.SubmitAsync(canonicalUrls, transient, ct);
         }
 
-        public Task<PageRecord?> GetAsync(string pageId, CancellationToken ct) => inner.GetAsync(pageId, ct);
-        public Task ReleaseAsync(IReadOnlyList<string> pageIds, CancellationToken ct) => inner.ReleaseAsync(pageIds, ct);
+        public Task<PageRecord?> GetAsync(PageId pageId, CancellationToken ct) => inner.GetAsync(pageId, ct);
+        public Task ReleaseAsync(IReadOnlyList<PageId> pageIds, CancellationToken ct) => inner.ReleaseAsync(pageIds, ct);
 
-        public async IAsyncEnumerable<SettledPage> GetAllAsync(IReadOnlyList<string> pageIds, TimeSpan wait,
+        public async IAsyncEnumerable<SettledPage> GetAllAsync(IReadOnlyList<PageId> pageIds, TimeSpan wait,
             [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
         {
             Waits.Add(wait);
@@ -714,7 +714,7 @@ public sealed class SearchRetryTests : ServiceTestBase
         var run = (await searches.SubmitAsync(caseId, ct))!;
         await Assert.ThrowsAsync<PagesPendingException>(() => RunAsync(searches, run, ct));
         foreach (var url in urls) await FetchQueuedAsync(inner, url, ct);
-        await inner.ReleaseAsync([.. urls.Select(PageUrl.PageId)], ct);
+        await inner.ReleaseAsync([.. urls.Select(PageId.Of)], ct);
 
         await Assert.ThrowsAsync<PagesPendingException>(() => RunAsync(searches, run, ct));
         Assert.Equal([urls, urls], pages.Submits);

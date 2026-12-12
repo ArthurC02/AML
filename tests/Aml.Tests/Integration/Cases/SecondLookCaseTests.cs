@@ -152,7 +152,7 @@ public sealed class SecondLookCaseTests : ServiceTestBase
     private static CaseInput Input(params string[] news)
     {
         var customer = new ScreenedSubject(SubjectRole.Customer, null, [Name], Gender.Male, null, ["TW"], null, null, null, null, [], []);
-        var profile = new SourceProfile("DJ:1", Gender.Male, [Name], [], ["TW"], [], [new("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
+        var profile = new SourceProfile(ProfileKey.Of("DJ:1"), Gender.Male, [Name], [], ["TW"], [], [new("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
         return new(customer, [new(Name, "1", null, false)], new Dictionary<string, SourceProfile> { ["1"] = profile },
             new Dictionary<string, IReadOnlyList<NewsItem>> { ["1"] = [.. news.Select(t => new NewsItem("1", null, "", null, new PartialDate(2026, 5, 20), t))] }, []);
     }

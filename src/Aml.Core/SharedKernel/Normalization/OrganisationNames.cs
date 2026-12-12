@@ -49,28 +49,29 @@ public static class OrganisationNames
     // Never drops the last word.
     private static string WithoutLatinLegalForms(string name)
     {
-        var words = new List<string>();
-        var start = 0;
-        for (var i = 0; i <= name.Length; i++)
-        {
-            if (i < name.Length && !char.IsWhiteSpace(name[i]) && Array.IndexOf(Separators, name[i]) < 0) continue;
-            if (i > start) words.Add(name[start..i]);
-            start = i + 1;
-        }
+        var words = NameComparison.Words<WordSeparator>(name);
         var keep = words.Count;
         while (keep > 1 && LatinForms.Contains(TextFolding.Nfkc(words[keep - 1]).ToUpperInvariant())) keep--;
         return string.Join(' ', words.Take(keep));
+    }
+
+    private readonly struct WordSeparator : IWordSeparator
+    {
+        public static bool IsSeparator(char c) => char.IsWhiteSpace(c) || Array.IndexOf(Separators, c) >= 0;
     }
 
     // A tail of 1 to MaxBranchTail characters ending in a marker, after a head-office word: the whole tail; else the marker alone.
     private static string WithoutBranch(string key)
     {
         if (Markers.FirstOrDefault(m => key.Length > m.Length && key.EndsWith(m, StringComparison.Ordinal)) is not { } marker) return key;
-        for (var tail = 1; tail <= Math.Min(OrganisationNameWords.MaxBranchTail, key.Length - 1); tail++)
-            if (Heads.Any(h => key.AsSpan(0, key.Length - tail).EndsWith(h, StringComparison.Ordinal)))
-                return key[..^tail];
-        return key[..^marker.Length];
+        var tail = BranchTailAfterHeadOffice(key);
+        return tail > 0 ? key[..^tail] : key[..^marker.Length];
     }
+
+    // The shortest such tail; 0 when no head-office word comes before one.
+    private static int BranchTailAfterHeadOffice(string key) =>
+        Enumerable.Range(1, Math.Min(OrganisationNameWords.MaxBranchTail, key.Length - 1))
+            .FirstOrDefault(tail => Heads.Any(h => key.AsSpan(0, key.Length - tail).EndsWith(h, StringComparison.Ordinal)));
 
     // Removed only if it leaves something.
     private static string WithoutLegalForm(string key) =>

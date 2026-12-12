@@ -61,38 +61,35 @@ public sealed class PlatformNewsStageReadings(HttpClient http, TimeSpan timeout,
             throw new InvalidDataException($"The platform answered {read?.Readings?.Count ?? 0} readings and {read?.Digests?.Count ?? 0} digest lists for {requests.Count} items.");
         var byKey = new Dictionary<string, NewsReading>(StringComparer.Ordinal);
         for (var i = 0; i < requests.Count; i++)
-        {
-            var at = $"$.readings[{i.ToString(CultureInfo.InvariantCulture)}]";
-            if ((readings[i] is null) != requests[i].DigestOnly)
-                throw new InvalidDataException($"The platform's answer holds no valid value at {at}.");
-            if (digests[i] is not { } own || own.Count != requests[i].Texts.Count)
-                throw new InvalidDataException($"The platform answered {digests[i]?.Count ?? 0} digests for the {requests[i].Texts.Count} texts of item {i.ToString(CultureInfo.InvariantCulture)}.");
-            if ((PlatformCall.Invalid(readings[i], at) ?? PlatformCall.Invalid(own, $"$.digests[{i.ToString(CultureInfo.InvariantCulture)}]")
-                ?? (readings[i] is { } r ? ReadingFaithfulness.StageUnfaithful(r.Basis, r.ReasonCodes, r.StageReaders, requests[i].Texts, $"{at}.basis", $"{at}.reasonCodes", $"{at}.stageReaders", knownCode) : null)
-                ?? Unfaithful(own, requests[i].Texts, i)) is { } invalid)
-                throw new InvalidDataException($"The platform's answer holds no valid value at {invalid}.");
-            byKey.Add(requests[i].ReadingKey, new NewsReading(readings[i], own));
-        }
+            byKey.Add(requests[i].ReadingKey, Reading(requests[i], readings[i], digests[i], i, knownCode));
         return byKey;
     }
 
-    // What a value cannot be checked against: platform-contract.md#operations.
-    private static string? Unfaithful(IReadOnlyList<NewsDigestReading> digests, IReadOnlyList<string> texts, int item)
+    // The item's reading and digests, checked against what was sent for it.
+    private static NewsReading Reading(NewsStageRequest request, NewsStageReading? reading, IReadOnlyList<NewsDigestReading>? digests, int i, Func<string, string, bool> knownCode)
     {
-        for (var t = 0; t < digests.Count; t++)
-            if (Unfaithful(digests[t], TextFolding.ForReading(texts[t]), $"$.digests[{N(item)}][{N(t)}]") is { } path) return path;
-        return null;
+        var at = $"$.readings[{N(i)}]";
+        if ((reading is null) != request.DigestOnly)
+            throw new InvalidDataException($"The platform's answer holds no valid value at {at}.");
+        if (digests is not { } own || own.Count != request.Texts.Count)
+            throw new InvalidDataException($"The platform answered {digests?.Count ?? 0} digests for the {request.Texts.Count} texts of item {N(i)}.");
+        if ((PlatformCall.Invalid(reading, at) ?? PlatformCall.Invalid(own, $"$.digests[{N(i)}]")
+            ?? (reading is { } r ? ReadingFaithfulness.StageUnfaithful(r.Basis, r.ReasonCodes, r.StageReaders, request.Texts, $"{at}.basis", $"{at}.reasonCodes", $"{at}.stageReaders", knownCode) : null)
+            ?? Unfaithful(own, request.Texts, i)) is { } invalid)
+            throw new InvalidDataException($"The platform's answer holds no valid value at {invalid}.");
+        return new NewsReading(reading, own);
     }
 
-    private static string? Unfaithful(NewsDigestReading digest, string text, string at)
-    {
-        foreach (var (person, i) in digest.People.Select((x, i) => (x, i)))
-        {
-            if (!ReadingFaithfulness.Written(person.Name, text)) return $"{at}.people[{N(i)}].name";
-            if (person.Mentions < 1) return $"{at}.people[{N(i)}].mentions";
-        }
-        return ReadingFaithfulness.EventsUnfaithful(digest.Events, text, $"{at}.events") ?? ReadingFaithfulness.ModelUnfaithful(digest.Model, text, $"{at}.model");
-    }
+    // What a value cannot be checked against: platform-contract.md#operations.
+    private static string? Unfaithful(IReadOnlyList<NewsDigestReading> digests, IReadOnlyList<string> texts, int item) =>
+        Enumerable.Range(0, digests.Count).Select(t => Unfaithful(digests[t], TextFolding.ForReading(texts[t]), $"$.digests[{N(item)}][{N(t)}]")).FirstOrDefault(path => path is not null);
+
+    private static string? Unfaithful(NewsDigestReading digest, string text, string at) =>
+        digest.People.Select((person, i) => PersonUnfaithful(person, text, $"{at}.people[{N(i)}]")).FirstOrDefault(path => path is not null)
+        ?? ReadingFaithfulness.EventsUnfaithful(digest.Events, text, $"{at}.events") ?? ReadingFaithfulness.ModelUnfaithful(digest.Model, text, $"{at}.model");
+
+    private static string? PersonUnfaithful(NewsPerson person, string text, string at) =>
+        !ReadingFaithfulness.Written(person.Name, text) ? $"{at}.name" : person.Mentions < 1 ? $"{at}.mentions" : null;
 
     private static string N(int i) => i.ToString(CultureInfo.InvariantCulture);
 
@@ -100,9 +97,8 @@ public sealed class PlatformNewsStageReadings(HttpClient http, TimeSpan timeout,
     private static (int Index, string Field)? Incomplete(JsonElement root)
     {
         if (!root.TryGetProperty("readings", out var rows) || rows.ValueKind != JsonValueKind.Array) return null;
-        foreach (var (row, index) in rows.EnumerateArray().Select((r, i) => (r, i)))
-            if (row.ValueKind != JsonValueKind.Null && Missing(row) is { } field) return (index, field);
-        return null;
+        return rows.EnumerateArray().Select((row, index) => (Index: index, Field: row.ValueKind == JsonValueKind.Null ? null : Missing(row)))
+            .Where(gap => gap.Field is not null).Select(gap => ((int, string)?)(gap.Index, gap.Field!)).FirstOrDefault();
     }
 
     private static string? Missing(JsonElement row)
@@ -111,14 +107,17 @@ public sealed class PlatformNewsStageReadings(HttpClient http, TimeSpan timeout,
         if (!row.TryGetProperty("stage", out var stage) || stage.ValueKind != JsonValueKind.String || !ReadingFaithfulness.StageNames.Contains(stage.GetString()!)) return "stage";
         if (!row.TryGetProperty("reasonCodes", out var codes) || codes.ValueKind != JsonValueKind.Array) return "reasonCodes";
         if (!row.TryGetProperty("relevance", out var relevance) || relevance.ValueKind != JsonValueKind.Object) return "relevance";
-        foreach (var fact in new[] { "datelineStatesJurisdiction", "mentionsPredicateOffence", "namedInNonPredicateConduct" })
-            if (!relevance.TryGetProperty(fact, out var value) || value.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) return "relevance." + fact;
-        if (row.TryGetProperty("stageReaders", out var readers) && readers.ValueKind != JsonValueKind.Null)
-        {
-            if (readers.ValueKind != JsonValueKind.Array) return "stageReaders";
-            if (readers.EnumerateArray().Any(r => r.ValueKind != JsonValueKind.Object || !r.TryGetProperty("reader", out var name) || name.ValueKind != JsonValueKind.String))
-                return "stageReaders[].reader";
-        }
-        return null;
+        if (RelevanceFacts.FirstOrDefault(fact => !relevance.TryGetProperty(fact, out var value) || value.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) is { } missing)
+            return "relevance." + missing;
+        return row.TryGetProperty("stageReaders", out var readers) && readers.ValueKind != JsonValueKind.Null ? MissingFromReaders(readers) : null;
+    }
+
+    private static readonly string[] RelevanceFacts = ["datelineStatesJurisdiction", "mentionsPredicateOffence", "namedInNonPredicateConduct"];
+
+    private static string? MissingFromReaders(JsonElement readers)
+    {
+        if (readers.ValueKind != JsonValueKind.Array) return "stageReaders";
+        return readers.EnumerateArray().Any(r => r.ValueKind != JsonValueKind.Object || !r.TryGetProperty("reader", out var name) || name.ValueKind != JsonValueKind.String)
+            ? "stageReaders[].reader" : null;
     }
 }

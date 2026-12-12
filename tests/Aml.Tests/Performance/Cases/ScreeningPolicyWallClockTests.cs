@@ -11,7 +11,7 @@ namespace Aml.Tests.Performance.Cases;
 public class ScreeningPolicyWallClockTests
 {
     private static SourceProfile Profile(string category, string? sub = null) =>
-        new("DJ:1", Gender.Male, ["張文華"], [], ["TW"], [], [new SourceCategory(category, sub)], [], [], [], null, [], []);
+        new(ProfileKey.Of("DJ:1"), Gender.Male, ["張文華"], [], ["TW"], [], [new SourceCategory(category, sub)], [], [], [], null, [], []);
 
     [Fact]
     public void a_clause_of_many_keywords_is_read_in_linear_time()

@@ -7,12 +7,12 @@ public interface IReceivedPages
     Task<IReadOnlyList<PageReceipt>> SubmitAsync(IReadOnlyList<string> canonicalUrls, bool transient, CancellationToken ct);
 
     /// <summary>A page kept or still PENDING is not removed; an unknown id is no error.</summary>
-    Task ReleaseAsync(IReadOnlyList<string> pageIds, CancellationToken ct);
+    Task ReleaseAsync(IReadOnlyList<PageId> pageIds, CancellationToken ct);
 
-    Task<PageRecord?> GetAsync(string pageId, CancellationToken ct);
+    Task<PageRecord?> GetAsync(PageId pageId, CancellationToken ct);
 
     /// <summary>Ids never yielded are PENDING only when the enumeration ended without an exception.</summary>
-    IAsyncEnumerable<SettledPage> GetAllAsync(IReadOnlyList<string> pageIds, TimeSpan wait, CancellationToken ct);
+    IAsyncEnumerable<SettledPage> GetAllAsync(IReadOnlyList<PageId> pageIds, TimeSpan wait, CancellationToken ct);
 
     /// <summary>One getDocuments request's, as the wait is one request's.</summary>
     public const int MaxWaitedPageIds = 500;
@@ -25,4 +25,4 @@ public interface IReceivedPages
 }
 
 /// <summary>Page null when no page has the id.</summary>
-public sealed record SettledPage(string PageId, PageRecord? Page);
+public sealed record SettledPage(PageId PageId, PageRecord? Page);

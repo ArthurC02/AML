@@ -35,7 +35,7 @@ What is built, how it is validated and what was measured: the state of the PoC, 
 | the domain allowlist's content | the mechanism is built (`Search:AllowedHosts`); the domains are the maintainers' and open ([external lookups](../feature/system-overview.md#external-lookups)) |
 | the target architecture's two systems (flows A and C, the cloud platform) | a plan; what the PoC has of it: [target architecture](../feature/system-overview.md#what-the-poc-has-of-it) |
 | entity Profiles beyond REVIEW, other than MATCH on an equal valid registration number of an organisation record or an equal valid IMO number between a ship and a vessel record | the entity rules are not validated ([decisions: validation backlog and deferred capabilities](../decisions.md#validation-backlog-and-deferred-capabilities)) |
-| authentication and authorization | the identity provider is pending ([service](#service)) |
+| authentication and authorization | the identity provider is the bank's Entra ID, integrated when the user says ([decisions](../decisions.md#application-persistence-and-batch)) |
 
 **Waiting for an owner decision** (the list of record is [open questions](open-questions.md)):
 
@@ -919,7 +919,7 @@ The Gate D draft runbook. It describes the PoC as built; items marked **Pending*
 | Outbound web | A received URL is fetched from the API process (`FETCH_PAGE`): system DNS, no proxy, ports 80 and 443 to public addresses only (URL guard). The host needs that egress; a deployment behind a proxy needs the guard extended first |
 | Health | `GET /health` returns `Healthy` when the database answers `System.Ping` |
 | Telemetry | OpenTelemetry traces, metrics and logs: ASP.NET Core plus the `Aml` source and meter (`aml.analyses`, `aml.analysis.duration`, `aml.job.attempts`, `aml.platform.unavailable`, `aml.stage.reader.calls`, `aml.page.judgment.calls`, `aml.workbooks`, `aml.workbook.duration`, `aml.workbook.size`), on both hosts; set `OTEL_EXPORTER_OTLP_ENDPOINT` to export them. `aml.job.attempts` is tagged `outcome` (`SUCCEEDED`, `RETRY`, `DEFERRED`, `RECLAIMED`, `RELEASED`, `DEAD_LETTER`) and `error_code`; `DEAD_LETTER` counts every job reaching it once, the store's own `LEASE_EXPIRED` and `RELEASE_LIMIT` included, and `RECLAIMED` / `RELEASED` never count a job dead-lettered. `aml.platform.unavailable` counts the bank host's `503 PLATFORM_UNAVAILABLE` answers (no tag; a batch job's is in `aml.job.attempts`). `aml.stage.reader.calls` counts stage reader calls by `reader` and `outcome` (`ANSWERED` or the failure kind, [three readers](../feature/watchlist-and-adverse-information.md#three-readers)). `aml.page.judgment.calls` counts page judgments by `outcome` (`JUDGED`, `UNANSWERED`; [page judgment](../feature/external-sources.md#page-judgment)). Alerting rules: `deploy/observability/alerts.yaml` |
-| Authentication | **Pending:** OIDC identity provider; not wired. Until then, run only on a closed network |
+| Authentication | **Pending:** the bank's Entra ID ([decisions](../decisions.md#application-persistence-and-batch)); not wired. Until then, run only on a closed network |
 
 ### Routine checks
 
@@ -994,7 +994,7 @@ Agreed for PoC Phase 1, subject to bank technology governance.
 | Structure | modular monolith in four projects: Core / Services / Infra / Api; beside them the platform's host (`Aml.Platform`) and the composition both hosts share (`Aml.Hosting`) | [application](../decisions.md#application-persistence-and-batch) |
 | Libraries | no commercially licensed packages | [licences](../decisions.md#licences) |
 | Validation | explicit application validation | |
-| Identity and authorization | OpenID Connect / OAuth 2.0 and policy-based authorization once the identity provider is known; not built | |
+| Identity and authorization | OpenID Connect / OAuth 2.0 and policy-based authorization against the bank's Entra ID ([decisions](../decisions.md#application-persistence-and-batch)); not built | |
 | Observability | OpenTelemetry | |
 | Deployment | Linux container on an approved Kubernetes / OpenShift / server platform | the two images and the local compose file exist (`deploy/`); no cluster or cloud definition yet |
 | Supply chain | Central Package Management, lock files, package source mapping, NuGet Audit, SBOM, SAST/SCA, container scanning | |
@@ -1226,7 +1226,7 @@ Most rules read the text with comments and literals masked (`CSharpText`), as th
 | `AML0007` | `Aml.Infra` names nothing of `Aml.Services` but `Ports` | none | `Aml.Infra` |
 | `AML0008` | no file under a row's path (its project file included) names the row's Core namespace or one nested in it: the platform neither `IdentityAdjudication` nor `Cases`, the contracts no deciding namespace (`IdentityAdjudication`, `Cases.Assessment`, `Cases.Scoring`, `Cases.Explanation`, `Cases.State`), the platform's clients and the shared hosting not the code catalog (`Cases.Codes`), the search (`Services/Search/`, `SearchRunConfiguration`) not `Aml.Core.Cases`, the job dispatcher (`Services/Jobs/`) no Core namespace but `SharedKernel`. The rule guards Core namespaces only; an `Aml.Services` type of a later Context (`CaseService`, `CaseAnalysisJob`) is kept out of these folders by the Services order (`AML0003`), while the storage ports (`ICaseStore` among them) stand before every Context there and stay nameable | `deciding-names.txt` | the project holding the path |
 | `AML0009` | Core reaches no clock, chance, file, network, process, console or `System.Text.Json` but the listed uses, a row an occurrence in a file (a ratchet: a new use, one more of a listed use, or a listed use the code no longer has fails) | `core-ambient-uses.txt` | `Aml.Core` |
-| `AML0010` | no control statement nests deeper than the limit, but the ratchet's counts, which may only be lowered | `nesting-depth.txt` | every `src/` project |
+| `AML0010` | Control statements nest at most one level deep (user, 2026-12-12). The ratchet is empty. All 304 methods in 99 files that exceeded the limit now comply. Independent reviewers checked each change. A second model family reviewed the deciding path (IdentityAdjudication, Cases, Search) and the news readers and found three cases of unnecessary work. The fixes filter duplicate Profiles before lookup, stop searching at the mention cap and skip empty clauses before matching event triggers. The [digest performance test](../../tests/Aml.Tests/Performance/PublicTextReading/NewsDigestWallClockTests.cs) checks that 1,000 consecutive separators cost less than 1 MiB of allocations after warm-up. MatchEval reports and 656 synthetic news records matched byte for byte. The two development sets yielded identical results for 624 digests and 4,542 person readings. Separate comparisons of the ONNX readers outside CI agreed for five news pairs, the stage classifier and the embedding | `nesting-depth.txt` | every `src/` project |
 | `AML0011` | text cleaning outside its module files, but the allowed file and rule pairs ([text cleaning](../feature/extraction-and-normalization.md#text-cleaning)) | `text-cleaning.txt` | every `src/` project |
 | `AML0012` | only the listed files name the score, and the analysis takes and returns none ([scoring rule](../feature/scoring-rule.md)) | `analysis-reads-no-score.txt` | every `src/` project |
 | `AML0013` | the deciding code names no digest, the analysis takes none, and the case service gives it the stage readings alone | `analysis-reads-no-digest.txt` | every `src/` project |
@@ -1248,7 +1248,7 @@ Versions are pinned only in `Directory.Packages.props`; Core and Services have n
 
 Deferred:
 
-- `Microsoft.AspNetCore.Authentication.JwtBearer` once the identity provider is known;
+- `Microsoft.AspNetCore.Authentication.JwtBearer` when the Entra ID integration is built;
 - SBOM tooling (CycloneDX or Microsoft.Sbom.Targets) once CI/CD is known;
 - `Microsoft.Data.SqlClient` + `dbup-sqlserver`, or `Oracle.ManagedDataAccess.Core` + `dbup-oracle`, when the target database is chosen;
 - Quartz.NET only if timed triggers are required.

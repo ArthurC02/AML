@@ -38,7 +38,7 @@ public class SyntheticPageTests
             var fetched = await WebPages.ReadAsync(fetcher, new Uri(canonical!), TestContext.Current.CancellationToken);
             if (fetched.Text is null) { Miss("page not read: " + fetched.Problem); continue; }
             pagesRead++;
-            var reading = PageReadings.Read(PageUrl.PageId(canonical!), fetched.Text, model, []);
+            var reading = PageReadings.Read(PageId.Of(canonical!), fetched.Text, model, []);
             // The truth states no age, birth date or gender: any stated value is read from nowhere.
             stated += reading.Persons.Count(p => p.StatedAge is not null || p.StatedBirthDates.Count > 0 || p.StatedGender is not null);
             extra += reading.Persons.Count(p => !f.Persons.Any(t => p.Forms.Contains(t.WrittenName)));

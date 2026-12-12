@@ -1,9 +1,16 @@
 using System.Buffers;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.RegularExpressions;
 
 namespace Aml.Core.SharedKernel.Normalization;
+
+/// <summary>A struct's static rule, so the word scan calls it directly per character.</summary>
+internal interface IWordSeparator
+{
+    static abstract bool IsSeparator(char c);
+}
 
 public static partial class NameComparison
 {
@@ -44,23 +51,28 @@ public static partial class NameComparison
         var capacity = d.Length * 2;
         char[]? rented = null;
         var key = capacity <= MaxStackallocChars ? stackalloc char[capacity] : (rented = ArrayPool<char>.Shared.Rent(capacity));
-        try
+        var length = 0;
+        for (var i = 0; i < d.Length;)
         {
-            var length = 0;
-            for (var i = 0; i < d.Length;)
-            {
-                Rune.DecodeFromUtf16(d.AsSpan(i), out var r, out var used);
-                if (TextCharacters.IsUnrenderable(r)) key[length++] = UnknownCharacter;
-                else if (IsKeyCharacter(r, keepDiacritics))
-                    length += (fold && CjkVariants.TryGetValue(r.Value, out var v) ? new Rune(v) : Rune.ToUpperInvariant(r)).EncodeToUtf16(key[length..]);
-                i += used;
-            }
-            return new string(key[..length]);
+            Rune.DecodeFromUtf16(d.AsSpan(i), out var r, out var used);
+            var k = KeyRune(r, fold, keepDiacritics);
+            length += k.Value == 0 ? 0 : k.EncodeToUtf16(key[length..]);
+            i += used;
         }
-        finally
-        {
-            if (rented is not null) ArrayPool<char>.Shared.Return(rented);
-        }
+        var result = new string(key[..length]);
+        // No finally: a buffer an exception leaves unreturned is only collected, and a try around the loop would nest it.
+        if (rented is not null) ArrayPool<char>.Shared.Return(rented);
+        return result;
+    }
+
+    // An unrenderable rune is unknown, a rune outside the key is dropped (U+0000, never a key character), a key rune
+    // upper-cased or folded.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Rune KeyRune(Rune r, bool fold, bool keepDiacritics)
+    {
+        if (TextCharacters.IsUnrenderable(r)) return new Rune(UnknownCharacter);
+        if (!IsKeyCharacter(r, keepDiacritics)) return default;
+        return fold && CjkVariants.TryGetValue(r.Value, out var v) ? new Rune(v) : Rune.ToUpperInvariant(r);
     }
 
     private static string MarkMasks(string d)
@@ -69,11 +81,17 @@ public static partial class NameComparison
         for (var i = 0; i < d.Length;)
         {
             Rune.DecodeFromUtf16(d.AsSpan(i), out var r, out var used);
-            if (IsMask(r) || IsLetterMaskBetweenIdeographs(d, i)) marked.Append(UnknownCharacter);
-            else marked.Append(d, i, used);
+            AppendMarked(marked, d, i, used, IsMask(r) || IsLetterMaskBetweenIdeographs(d, i));
             i += used;
         }
         return marked.ToString();
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void AppendMarked(StringBuilder marked, string d, int at, int used, bool masked)
+    {
+        if (masked) marked.Append(UnknownCharacter);
+        else marked.Append(d, at, used);
     }
 
     // đ has no canonical decomposition. A kana voicing mark (ゴ is コ + U+3099, パ is ハ + U+309A) is no accent: it makes
@@ -114,22 +132,37 @@ public static partial class NameComparison
         Rune.IsLetterOrDigit(r) || Rune.GetUnicodeCategory(r) == UnicodeCategory.PrivateUse
         || (keepDiacritics && Rune.GetUnicodeCategory(r) == UnicodeCategory.NonSpacingMark);
 
-    internal static string[] NameTokens(string name)
+    internal static string[] NameTokens(string name) => [.. Words<NameSeparator>(TextFolding.Nfkc(name))];
+
+    private readonly struct NameSeparator : IWordSeparator
     {
-        var n = TextFolding.Nfkc(name);
-        var tokens = new List<string>();
-        var start = -1;
-        for (var i = 0; i <= n.Length; i++)
+        public static bool IsSeparator(char c) => TextCharacters.IsNameSeparator(c);
+    }
+
+    /// <summary>The runs of <paramref name="text"/> between separators, none empty.</summary>
+    internal static List<string> Words<TSeparator>(string text) where TSeparator : struct, IWordSeparator
+    {
+        var words = new List<string>();
+        var start = WordStart<TSeparator>(text, 0);
+        while (start < text.Length)
         {
-            var separator = i == n.Length || TextCharacters.IsNameSeparator(n[i]);
-            if (!separator && start < 0) start = i;
-            else if (separator && start >= 0)
-            {
-                tokens.Add(n[start..i]);
-                start = -1;
-            }
+            var end = WordEnd<TSeparator>(text, start);
+            words.Add(text[start..end]);
+            start = WordStart<TSeparator>(text, end);
         }
-        return [.. tokens];
+        return words;
+    }
+
+    private static int WordStart<TSeparator>(string text, int from) where TSeparator : struct, IWordSeparator
+    {
+        while (from < text.Length && TSeparator.IsSeparator(text[from])) from++;
+        return from;
+    }
+
+    private static int WordEnd<TSeparator>(string text, int from) where TSeparator : struct, IWordSeparator
+    {
+        while (from < text.Length && !TSeparator.IsSeparator(text[from])) from++;
+        return from;
     }
 
     public static IEnumerable<string> NameKeys(string name, bool foldVariants = false) => Keys(name, foldVariants, false, reorder: true, masks: false);
@@ -147,9 +180,16 @@ public static partial class NameComparison
         yield return Key(tokens[^1] + " " + string.Join(' ', tokens[..^1]), fold, keepDiacritics, masks);
     }
 
-    private static readonly (bool Order, bool Strip, bool Fold)[] RelaxationsFewestFirst =
-        [(false, false, false), (true, false, false), (false, true, false), (false, false, true),
-         (true, true, false), (true, false, true), (false, true, true), (true, true, true)];
+    private readonly record struct Relaxation(bool Order, bool Strip, bool Fold)
+    {
+        public string? Detail => Fold || Strip || Order
+            ? string.Join("；", new[] { Fold ? Findings.VariantCharacters : null, Strip ? DiacriticVariant : null, Order ? NameOrderVariant : null }.OfType<string>())
+            : null;
+    }
+
+    private static readonly Relaxation[] RelaxationsFewestFirst =
+        [new(false, false, false), new(true, false, false), new(false, true, false), new(false, false, true),
+         new(true, true, false), new(true, false, true), new(false, true, true), new(true, true, true)];
 
     /// <summary>docs/feature/identity-adjudication.md#name-comparison. Similarity only grades PARTIAL; it is never support.</summary>
     public static (ComparisonStatus Status, string? Detail) CompareNames(IEnumerable<string> subject, IEnumerable<string> profile)
@@ -169,18 +209,17 @@ public static partial class NameComparison
 
     private static bool IsExact(List<string> s, List<string> p, out string? relaxationsUsed)
     {
-        IEnumerable<string> Comparable(List<string> names, (bool Order, bool Strip, bool Fold) x) =>
-            names.SelectMany(n => Keys(n, x.Fold, !x.Strip, x.Order, masks: true)).Where(k => k.Length > 0 && !k.Contains(UnknownCharacter, StringComparison.Ordinal));
-        foreach (var x in RelaxationsFewestFirst)
-            if (Comparable(s, x).Intersect(Comparable(p, x)).Any())
-            {
-                string?[] found = [x.Fold ? Findings.VariantCharacters : null, x.Strip ? DiacriticVariant : null, x.Order ? NameOrderVariant : null];
-                relaxationsUsed = found.Any(f => f is not null) ? string.Join("；", found.OfType<string>()) : null;
-                return true;
-            }
-        relaxationsUsed = null;
-        return false;
+        var used = 0;
+        while (used < RelaxationsFewestFirst.Length && !ShareAKey(s, p, RelaxationsFewestFirst[used])) used++;
+        var exact = used < RelaxationsFewestFirst.Length;
+        relaxationsUsed = exact ? RelaxationsFewestFirst[used].Detail : null;
+        return exact;
     }
+
+    private static bool ShareAKey(List<string> s, List<string> p, Relaxation x) => Comparable(s, x).Intersect(Comparable(p, x)).Any();
+
+    private static IEnumerable<string> Comparable(List<string> names, Relaxation x) =>
+        names.SelectMany(n => Keys(n, x.Fold, !x.Strip, x.Order, masks: true)).Where(k => k.Length > 0 && !k.Contains(UnknownCharacter, StringComparison.Ordinal));
 
     public static int? LowestEditDistance(IEnumerable<string> subject, IEnumerable<string> profile) =>
         ComparablePairs([.. subject.Where(IsName)], [.. profile.Where(IsName)]) is { Count: > 0 } pairs ? pairs.Min(x => Similarity.Levenshtein(x.a, x.b)) : null;
@@ -324,11 +363,12 @@ public static partial class NameComparison
     private static Dictionary<int, int> BuildVariants()
     {
         var map = EmbeddedTables.Lines("hans-hant.txt").Select(l => l.EnumerateRunes().ToArray()).ToDictionary(r => r[0].Value, r => r[1].Value);
-        foreach (var c in DistinctSurnamesNeverFolded)
-            foreach (var k in map.Where(x => x.Key == c || x.Value == c).Select(x => x.Key).ToList()) map.Remove(k);
+        foreach (var k in map.Where(x => DistinctSurnamesNeverFolded.Any(c => x.Key == c || x.Value == c)).Select(x => x.Key).ToList()) map.Remove(k);
         foreach (var (k, v) in ControlledVariants) map[k] = v;
-        foreach (var k in map.Keys.ToList())
-            if (map[k] <= char.MaxValue && ControlledVariants.TryGetValue((char)map[k], out var target)) map[k] = target;
+        foreach (var k in map.Keys.ToList()) map[k] = ThroughControlledVariant(map[k]);
         return map;
     }
+
+    private static int ThroughControlledVariant(int target) =>
+        target <= char.MaxValue && ControlledVariants.TryGetValue((char)target, out var next) ? next : target;
 }

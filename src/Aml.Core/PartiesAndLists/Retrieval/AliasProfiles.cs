@@ -33,18 +33,22 @@ internal sealed class AliasProfiles
         var scoreSpan = scores.Span[..reachedCount];
         best.Fill(-1);
         var count = 0;
-        for (var i = 0; i < reachedSpan.Length; i++)
-        {
-            var score = scoreSpan[i];
-            if (!(score > 0 && score >= floor)) continue;
-            var p = _profileOf[reachedSpan[i]];
-            if (best[p] < 0) winner[count++] = p;
-            if (best[p] < 0 || Before(scoreSpan, reachedSpan, i, best[p])) best[p] = i;
-        }
+        for (var i = 0; i < reachedSpan.Length; i++) count = Offer(i, floor, scoreSpan, reachedSpan, best, winner, count);
         var order = winner[..count];
         for (var w = 0; w < order.Length; w++) order[w] = best[order[w]];
         SortByScoreThenName(order, scoreSpan, reachedSpan);
         for (var w = 0; w < order.Length; w++) ranked[w] = reachedSpan[order[w]];
+        return count;
+    }
+
+    // The first scoring alias of a Profile makes it a winner; a later one replaces its best only when it ranks before it.
+    private int Offer(int i, double floor, ReadOnlySpan<double> scores, ReadOnlySpan<int> reached, Span<int> best, Span<int> winner, int count)
+    {
+        var score = scores[i];
+        if (!(score > 0 && score >= floor)) return count;
+        var p = _profileOf[reached[i]];
+        if (best[p] < 0) winner[count++] = p;
+        if (best[p] < 0 || Before(scores, reached, i, best[p])) best[p] = i;
         return count;
     }
 
@@ -60,16 +64,17 @@ internal sealed class AliasProfiles
         for (var w = 0; w < order.Length; w++) byScore[w] = -scores[order[w]];
         byScore.Sort(order);
         var byName = nameBuffer.Span;
-        for (var start = 0; start < order.Length;)
-        {
-            var end = start + 1;
-            while (end < order.Length && byScore[end] == byScore[start]) end++;
-            if (end - start > 1)
-            {
-                for (var w = start; w < end; w++) byName[w] = _nameOrder[reached[order[w]]];
-                byName[start..end].Sort(order[start..end]);
-            }
-            start = end;
-        }
+        for (var start = 0; start < order.Length;) start = SortTieByName(start, order, byScore, byName, reached);
+    }
+
+    /// <returns>Where the next run of equal scores starts.</returns>
+    private int SortTieByName(int start, Span<int> order, ReadOnlySpan<double> byScore, Span<int> byName, ReadOnlySpan<int> reached)
+    {
+        var end = start + 1;
+        while (end < order.Length && byScore[end] == byScore[start]) end++;
+        if (end - start == 1) return end;
+        for (var w = start; w < end; w++) byName[w] = _nameOrder[reached[order[w]]];
+        byName[start..end].Sort(order[start..end]);
+        return end;
     }
 }

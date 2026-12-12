@@ -23,7 +23,7 @@ public class IdentityGuardTests
         new(SubjectRole.Customer, null, names.Length == 0 ? ["張文華"] : names, Gender.Male, Born, ["TW"], null, null, null, null, [], []);
 
     private static SourceProfile Profile(params string[] names) =>
-        new("DJ:1", Gender.Male, names.Length == 0 ? ["張文華"] : names, [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")],
+        new(ProfileKey.Of("DJ:1"), Gender.Male, names.Length == 0 ? ["張文華"] : names, [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")],
             [], [], [], null, [], []);
 
     private static NewsItem News(string id, string text, PartialDate on) => new("1", id, "標題", "某報", on, text);
@@ -83,7 +83,7 @@ public class IdentityGuardTests
     {
         var matchSide = cell.StartsWith("MATCH", StringComparison.Ordinal);
         var s = new ScreenedSubject(SubjectRole.Customer, null, ["Chang Wen-hua"], null, Born, ["TW"], null, null, null, null, [], []);
-        var p = new SourceProfile("DJ:1", null, [matchSide ? "Chang Wen-huai" : "Chang Wen-ming"], matchSide ? [Born] : [], [matchSide ? "TW" : "JP"], [],
+        var p = new SourceProfile(ProfileKey.Of("DJ:1"), null, [matchSide ? "Chang Wen-huai" : "Chang Wen-ming"], matchSide ? [Born] : [], [matchSide ? "TW" : "JP"], [],
             [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
         var id = new Document("TW_NATIONAL_ID", "A123456789");
         (s, p) = cell switch

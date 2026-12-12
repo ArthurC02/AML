@@ -25,14 +25,14 @@ public class GeminiWebSearchFailureTests
     /// <summary>Answers the API call with <paramref name="api"/> and each other URL with <paramref name="web"/>, recording every request.</summary>
     private sealed class Fake(Func<HttpResponseMessage> api, Func<Uri, CancellationToken, Task<HttpResponseMessage>>? web = null) : HttpMessageHandler
     {
-        public List<Sent> Requests { get; } = [];
+        public System.Collections.Concurrent.ConcurrentQueue<Sent> Requests { get; } = new();
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var headers = request.Headers.Concat(request.Content?.Headers ?? Enumerable.Empty<KeyValuePair<string, IEnumerable<string>>>())
                 .Select(h => $"{h.Key}: {string.Join(",", h.Value)}").ToList();
             var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken);
-            lock (Requests) Requests.Add(new(request.Method.Method, request.RequestUri!.AbsoluteUri, headers, body));
+            Requests.Enqueue(new(request.Method.Method, request.RequestUri!.AbsoluteUri, headers, body));
             return request.RequestUri.Host == "gemini.example.test" ? api()
                 : web is null ? new HttpResponseMessage(HttpStatusCode.NotFound) : await web(request.RequestUri, cancellationToken);
         }

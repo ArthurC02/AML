@@ -20,7 +20,7 @@ public class DeathBeforeAccountOpeningCaseTests
         new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], Gender.Male, new PartialDate(1980, 5, 20), ["TW"], null, null, null, null, [], []) { AccountOpenedOn = opened };
 
     private static SourceProfile Profile(PartialDate? death, params PartialDate[] dobs) =>
-        new("DJ:1", Gender.Male, ["張文華"], dobs, ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], [], DateOfDeath: death);
+        new(ProfileKey.Of("DJ:1"), Gender.Male, ["張文華"], dobs, ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], [], DateOfDeath: death);
 
     [Fact]
     public void It_rules_out_row_four_and_is_noted_beside_the_points()

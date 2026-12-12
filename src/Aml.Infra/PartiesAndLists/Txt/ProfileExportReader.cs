@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Aml.Core.PartiesAndLists;
-using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Normalization;
 using Aml.Infra.SharedKernel.Html;
@@ -154,7 +153,7 @@ public static partial class ProfileExportReader
         if (scalars.TryGetValue("性別", out var genderCell)) findings.AddRange(MissingFieldFindings([("性別", true, genderCell)]));
 
         return new SourceProfile(
-            ProfileKey: ProfileKeys.KeyOf(scalars[ProfileIdKey]),
+            ProfileKey: ProfileKey.Of(scalars[ProfileIdKey]),
             Gender: gender,
             Names: names.Distinct().ToList(),
             DatesOfBirth: datesOfBirth,
@@ -196,33 +195,42 @@ public static partial class ProfileExportReader
 
     private static (Dictionary<string, string> Scalars, Dictionary<string, List<string[]>> Tables, NotesLines? Notes) ReadProfileSections(string content)
     {
-        var scalars = new Dictionary<string, string>();
-        var tables = new Dictionary<string, List<string[]>>();
-        string? section = null;
-        NotesLines? notes = null;
-        var inNotes = false;
+        var sections = new ProfileSections();
         var all = content.ReplaceLineEndings("\n").Split('\n');
-        for (var i = 0; i < all.Length; i++)
+        for (var i = 0; i < all.Length; i++) sections.Read(all, i);
+        return (sections.Scalars, sections.Tables, sections.Notes);
+    }
+
+    // Where the reading stands: in a key's table (section), in the notes, or between them.
+    private sealed class ProfileSections
+    {
+        private string? _section;
+        private bool _inNotes;
+
+        public Dictionary<string, string> Scalars { get; } = [];
+        public Dictionary<string, List<string[]>> Tables { get; } = [];
+        public NotesLines? Notes { get; private set; }
+
+        public void Read(string[] all, int i)
         {
             var line = all[i];
             // A second notes heading continues the same notes: nothing written under either is dropped.
             if (NotesStart().Match(line) is { Success: true } start)
             {
-                (notes ??= new NotesLines(i + 1, [])).Lines.Add(start.Groups[1].Value.Trim());
-                (inNotes, section) = (true, null);
-                continue;
+                (Notes ??= new NotesLines(i + 1, [])).Lines.Add(start.Groups[1].Value.Trim());
+                (_inNotes, _section) = (true, null);
+                return;
             }
             var m = KeyLine().Match(line);
-            if (inNotes && !(m.Success && EndsNotes(m, all.ElementAtOrDefault(i + 1))))
+            if (_inNotes && !(m.Success && EndsNotes(m, all.ElementAtOrDefault(i + 1))))
             {
-                notes!.Lines.Add(line.Trim());
-                continue;
+                Notes!.Lines.Add(line.Trim());
+                return;
             }
-            inNotes = false;
-            if (m.Success) section = ReadKey(m, scalars, tables);
-            else if (section is not null && line.Contains('\t', StringComparison.Ordinal)) tables[section].Add(Cells(line));
+            _inNotes = false;
+            if (m.Success) _section = ReadKey(m, Scalars, Tables);
+            else if (_section is not null && line.Contains('\t', StringComparison.Ordinal)) Tables[_section].Add(Cells(line));
         }
-        return (scalars, tables, notes);
     }
 
     // One Profile a file: a second, different Profile_ID would mix another record's tables into this one.
@@ -293,10 +301,10 @@ public static partial class ProfileExportReader
 
     private static List<string> TableNames(ProfileTables tables, string key)
     {
-        var names = new List<string>();
-        foreach (var row in tables.Table(key).Where(r => IsNumberedRow(r) || r[0] == OriginalScriptNameRow))
-            if (ReadName(row, key, tables.Findings) is { } name) names.Add(name);
-        return names;
+        return tables.Table(key).Where(r => IsNumberedRow(r) || r[0] == OriginalScriptNameRow)
+            .Select(row => ReadName(row, key, tables.Findings))
+            .OfType<string>()
+            .ToList();
     }
 
     private static string? ReadName(string[] row, string key, List<string> findings)

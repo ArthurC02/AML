@@ -40,14 +40,12 @@ internal sealed class Bm25Scorer
         public double Score(ReadOnlySpan<int> tokenIds, bool cjk)
         {
             var averageLength = cjk ? scorer._averageLengthCjk : scorer._averageLengthLatin;
+            var lengthNorm = 1 - B + B * tokenIds.Length / averageLength;
             var score = 0.0;
-            for (var q = 0; q < ids.Length; q++)
-            {
-                var tf = tokenIds.Count(ids[q]);
-                if (tf == 0) continue;
-                score += idf[q] * tf * (K1 + 1) / (tf + K1 * (1 - B + B * tokenIds.Length / averageLength));
-            }
+            for (var q = 0; q < ids.Length; q++) score += TermWeight(idf[q], tokenIds.Count(ids[q]), lengthNorm);
             return score;
         }
+
+        private static double TermWeight(double idf, int tf, double lengthNorm) => tf == 0 ? 0 : idf * tf * (K1 + 1) / (tf + K1 * lengthNorm);
     }
 }

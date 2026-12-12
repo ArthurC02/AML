@@ -51,25 +51,26 @@ public sealed class CaseSearchJob(SearchService searches, ICaseStore cases, Case
     private async Task<int?> WrittenAsync(string caseId, string searchId, int current, CancellationToken ct)
     {
         if (await searches.IntentAsync(searchId, ct).ConfigureAwait(false) is not { } intent) return null;
-        for (var revision = intent.BasisRevision + 1; revision <= current; revision++)
-            if ((await cases.GetAnalysisAsync(caseId, revision, ct).ConfigureAwait(false))?.Lineage?.InputFiles.Any(f => intent.Files.Contains(new WrittenFile(f.Name, f.Sha256))) == true)
-                return revision;
-        return null;
+        var revision = intent.BasisRevision + 1;
+        while (revision <= current && !await HoldsIntendedFileAsync(caseId, revision, intent, ct).ConfigureAwait(false)) revision++;
+        return revision <= current ? revision : null;
     }
+
+    private async Task<bool> HoldsIntendedFileAsync(string caseId, int revision, SearchWriteIntent intent, CancellationToken ct) =>
+        (await cases.GetAnalysisAsync(caseId, revision, ct).ConfigureAwait(false))?.Lineage?.InputFiles.Any(f => intent.Files.Contains(new WrittenFile(f.Name, f.Sha256))) == true;
 
     // A page the Case already names as a received page stays that (SOURCE_PAGE); a found page held as it is keeps its file and
     // the run that wrote it, so pages already in the input as they are write no revision.
     private static Dictionary<string, string> Found(IReadOnlyDictionary<string, string> files, IReadOnlyList<PageRecord> pinned, string searchId)
     {
         var updated = new Dictionary<string, string>(files);
-        foreach (var page in pinned.Where(p => !files.ContainsKey(PageSnapshots.FileName(p.PageId))))
-        {
-            var name = PageSnapshots.FoundFileName(page.PageId);
-            if (!files.TryGetValue(name, out var held) || held != PageSnapshots.Write(page, PageSnapshots.SearchId(held)))
-                updated[name] = PageSnapshots.Write(page, searchId);
-        }
+        foreach (var page in pinned.Where(p => !files.ContainsKey(PageSnapshots.FileName(p.PageId)) && !HeldAsItIs(files, p)))
+            updated[PageSnapshots.FoundFileName(page.PageId)] = PageSnapshots.Write(page, searchId);
         return updated;
     }
+
+    private static bool HeldAsItIs(IReadOnlyDictionary<string, string> files, PageRecord page) =>
+        files.TryGetValue(PageSnapshots.FoundFileName(page.PageId), out var held) && held == PageSnapshots.Write(page, PageSnapshots.SearchId(held));
 
     public async Task<JobOutcome> RunAsync(JobAttempt attempt, CancellationToken ct)
     {

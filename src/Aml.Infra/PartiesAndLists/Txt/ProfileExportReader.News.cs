@@ -65,15 +65,7 @@ public static partial class ProfileExportReader
     private static NewsItem? ReadCourtRelease(string profileId, string[] lines)
     {
         var headerEnd = -1;
-        for (var i = 0; i < lines.Length; i++)
-        {
-            var l = lines[i];
-            var header = l.Length == 0 || l.StartsWith("名單資料編號", StringComparison.Ordinal) || ReleaseDateLabel().IsMatch(l)
-                || ReleaseUnit().IsMatch(l) || ReleaseTitle().IsMatch(l) || ReleaseDownload().IsMatch(l)
-                || (i > 0 && ReleaseDownload().IsMatch(lines[i - 1]) && AttachmentName().IsMatch(l));
-            if (!header) break;
-            headerEnd = i;
-        }
+        while (headerEnd + 1 < lines.Length && IsReleaseHeaderLine(lines, headerEnd + 1)) headerEnd++;
         var head = lines[..(headerEnd + 1)];
         var dateIndex = Array.FindIndex(head, l => ReleaseDate().IsMatch(l));
         if (dateIndex < 0) return null;
@@ -81,6 +73,14 @@ public static partial class ProfileExportReader
             head.FirstOrDefault(label.IsMatch) is { } l ? SourceValues.NullIfPlaceholder(label.Match(l).Groups["v"].Value.Trim()) : null;
         var title = Labelled(ReleaseTitle()) ?? "";
         return new NewsItem(profileId, null, title, Labelled(ReleaseUnit()), ReleaseDateOf(ReleaseDate().Match(head[dateIndex])), Body(title, lines[(headerEnd + 1)..]));
+    }
+
+    private static bool IsReleaseHeaderLine(string[] lines, int i)
+    {
+        var l = lines[i];
+        return l.Length == 0 || l.StartsWith("名單資料編號", StringComparison.Ordinal) || ReleaseDateLabel().IsMatch(l)
+            || ReleaseUnit().IsMatch(l) || ReleaseTitle().IsMatch(l) || ReleaseDownload().IsMatch(l)
+            || (i > 0 && ReleaseDownload().IsMatch(lines[i - 1]) && AttachmentName().IsMatch(l));
     }
 
     // A dotted three-part date is read as 民國 only here, after the 公告日 label; a four-digit year is a Gregorian one.

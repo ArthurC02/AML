@@ -34,27 +34,29 @@ public sealed class OnnxStageEmbedding : IStageEmbedding, IDisposable
     public IReadOnlyList<float[]> Embed(IReadOnlyList<string> inputs, CancellationToken ct)
     {
         var result = new List<float[]>(inputs.Count);
-        foreach (var batch in inputs.Chunk(BatchSize))
-        {
-            ct.ThrowIfCancellationRequested();
-            var tokens = batch.Select(TokenIds).ToArray();
-            var (ids, mask) = Inputs(tokens);
-            NamedOnnxValue[] values = [NamedOnnxValue.CreateFromTensor("input_ids", ids), NamedOnnxValue.CreateFromTensor("attention_mask", mask)];
-            using var options = new RunOptions();
-            using var stop = ct.Register(() => options.Terminate = true);
-            try
-            {
-                using var output = _session.Run(values, [Output], options);
-                AddEmbeddings(output.Single().AsTensor<float>(), tokens.Length, result);
-            }
-            catch (OnnxRuntimeException) when (ct.IsCancellationRequested)
-            {
-                ct.ThrowIfCancellationRequested();
-                throw;
-            }
-        }
+        foreach (var batch in inputs.Chunk(BatchSize)) EmbedBatch(batch, result, ct);
         ct.ThrowIfCancellationRequested();
         return result;
+    }
+
+    private void EmbedBatch(string[] batch, List<float[]> result, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var tokens = batch.Select(TokenIds).ToArray();
+        var (ids, mask) = Inputs(tokens);
+        NamedOnnxValue[] values = [NamedOnnxValue.CreateFromTensor("input_ids", ids), NamedOnnxValue.CreateFromTensor("attention_mask", mask)];
+        using var options = new RunOptions();
+        using var stop = ct.Register(() => options.Terminate = true);
+        try
+        {
+            using var output = _session.Run(values, [Output], options);
+            AddEmbeddings(output.Single().AsTensor<float>(), tokens.Length, result);
+        }
+        catch (OnnxRuntimeException) when (ct.IsCancellationRequested)
+        {
+            ct.ThrowIfCancellationRequested();
+            throw;
+        }
     }
 
     // A batch's input: each input's token ids in its row, padded with zeros to the longest, and the attention mask marking the
@@ -65,13 +67,17 @@ public sealed class OnnxStageEmbedding : IStageEmbedding, IDisposable
         var shape = new[] { tokens.Length, length };
         var ids = new DenseTensor<long>(shape);
         var mask = new DenseTensor<long>(shape);
-        for (var i = 0; i < tokens.Length; i++)
-            for (var j = 0; j < tokens[i].Length; j++)
-            {
-                ids[i, j] = tokens[i][j];
-                mask[i, j] = 1;
-            }
+        for (var i = 0; i < tokens.Length; i++) WriteRow(ids, mask, i, tokens[i]);
         return (ids, mask);
+    }
+
+    private static void WriteRow(DenseTensor<long> ids, DenseTensor<long> mask, int row, long[] tokens)
+    {
+        for (var j = 0; j < tokens.Length; j++)
+        {
+            ids[row, j] = tokens[j];
+            mask[row, j] = 1;
+        }
     }
 
     // The batch's output, one embedding a row of `count`, each scaled to unit length and appended to `result` in order.

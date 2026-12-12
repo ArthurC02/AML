@@ -87,7 +87,7 @@ if (args.Contains("stated"))
     foreach (var d in docs)
         foreach (var p in d.People.Where(p => p.Role.StartsWith("PER-") && p.Party == "Suspect"))
         {
-            var profile = new SourceProfile("DJ:1", null, p.Forms.ToList(), [], ["TW"], [], [], [], [], [], null, [], []);
+            var profile = new SourceProfile(ProfileKey.Of("DJ:1"), null, p.Forms.ToList(), [], ["TW"], [], [], [], [], [], null, [], []);
             var news = new NewsItem("1", null, "", null, null, d.Text);
             string Show(Aml.Core.SharedKernel.Evidence? e) => e is null ? "no reading" : $"{e.Direction} {e.Detail ?? e.Status.ToString()} {e.Strength}";
             var births = (p.Descriptors ?? []).Where(x => x.Kind == "BIRTH_DATE").Select(x => NewsBirthDates.Parse(x.Text)).OfType<Aml.Core.SharedKernel.PartialDate>().OrderByDescending(x => x.Precision).ToList();
@@ -133,7 +133,7 @@ if (args.Contains("stage"))
         {
             var mine = d.Events.Where(e => p.Mentions.Contains(e.Mention)).ToList();
             var gold = ReferenceStage.Of(mine.Where(e => !e.Labels.Contains("prior")).SelectMany(e => e.Labels));
-            var profile = new SourceProfile("DJ:1", null, p.Forms.ToList(), [], ["TW"], [], [new SourceCategory("Adverse Media", null)], [], [], [], null, [], []);
+            var profile = new SourceProfile(ProfileKey.Of("DJ:1"), null, p.Forms.ToList(), [], ["TW"], [], [new SourceCategory("Adverse Media", null)], [], [], [], null, [], []);
             var condition = Aml.Core.Cases.Conditions.SourceConditions.Determine(profile, false, d.Text, DateOnly.FromDateTime(DateTime.UtcNow)).Single();
             var rule = condition.LegalStage.ToString(); var basis = condition.LegalStageBasis ?? "(none)";
             c[(gold, rule)] = c.GetValueOrDefault((gold, rule)) + 1;

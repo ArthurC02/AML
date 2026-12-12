@@ -47,9 +47,9 @@ public sealed class ListSearchCaseTests : ServiceTestBase
 
         var a = await LatestAsync(c.CaseId);
         var hit = Assert.Single(a.Result.Hits);
-        Assert.Equal(("DJ:701", 0, IdentityDecision.Match), (hit.Profile.ProfileKey, hit.CandidateRows, hit.Identity.Decision));
+        Assert.Equal(("DJ:701", 0, IdentityDecision.Match), (hit.Profile.ProfileKey.ToString(), hit.CandidateRows, hit.Identity.Decision));
         Assert.Contains(DirectDocumentMatch.Reason, hit.Identity.ReasonCodes);
-        Assert.Equal([("DJ:701", ProfileIndex.Document, RetrievalMode.IndexSearch)], a.Result.Retrieved!.Select(r => (r.ProfileKey, r.Route, r.Mode)));
+        Assert.Equal([("DJ:701", ProfileIndex.Document, RetrievalMode.IndexSearch)], a.Result.Retrieved!.Select(r => (r.ProfileKey.ToString(), r.Route, r.Mode)));
         Assert.Equal(ScreeningAssessment.Hit, a.CaseResult);
     }
 
@@ -61,7 +61,7 @@ public sealed class ListSearchCaseTests : ServiceTestBase
 
         var a = await LatestAsync(c.CaseId);
         var hit = Assert.Single(a.Result.Hits);
-        Assert.Equal(("DJ:711", ProfileIndex.Reading), (hit.Profile.ProfileKey, Assert.Single(a.Result.Retrieved!).Route));
+        Assert.Equal(("DJ:711", ProfileIndex.Reading), (hit.Profile.ProfileKey.ToString(), Assert.Single(a.Result.Retrieved!).Route));
         // Same DOB and gender, names across scripts, no document on the Profile: the rules leave it to a reviewer.
         Assert.Equal(IdentityDecision.Review, hit.Identity.Decision);
     }
@@ -84,7 +84,7 @@ public sealed class ListSearchCaseTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         await ImportAsync(("731", Profile("731", ["張文華"], [])));
         var c = await CreateWithSearchAsync(Case("張文華"), "s-pinned");
-        Assert.Equal(["DJ:731"], (await LatestAsync(c.CaseId)).Result.Hits.Select(h => h.Profile.ProfileKey));
+        Assert.Equal(["DJ:731"], (await LatestAsync(c.CaseId)).Result.Hits.Select(h => h.Profile.ProfileKey.ToString()));
 
         // A namesake enters the list; the stored files are sent again without searchList: the pinned search stands.
         await ImportAsync(("732", Profile("732", ["張文華"], [])));
@@ -93,9 +93,9 @@ public sealed class ListSearchCaseTests : ServiceTestBase
 
         Assert.Equal(2, after.CurrentRevision);
         var a = await LatestAsync(c.CaseId);
-        Assert.Equal(["DJ:731"], a.Result.Hits.Select(h => h.Profile.ProfileKey));
-        Assert.Equal(["DJ:731"], a.Result.Retrieved!.Select(r => r.ProfileKey));
-        Assert.Equal(["DJ:731"], (await _caseCandidates.GetAsync(c.CaseId, CandidateSource.ListSearch, 10, ct))!.Select(r => r.ProfileKey));
+        Assert.Equal(["DJ:731"], a.Result.Hits.Select(h => h.Profile.ProfileKey.ToString()));
+        Assert.Equal(["DJ:731"], a.Result.Retrieved!.Select(r => r.ProfileKey.ToString()));
+        Assert.Equal(["DJ:731"], (await _caseCandidates.GetAsync(c.CaseId, CandidateSource.ListSearch, 10, ct))!.Select(r => r.ProfileKey.ToString()));
     }
 
     // The bank raises a new Case for every event (decisions.md#application-persistence-and-batch): a changed Profile writes
@@ -156,7 +156,7 @@ public sealed class ListSearchCaseTests : ServiceTestBase
         var c = await CreateWithSearchAsync(Case("範例公司", "Formosa Trading Co.", taxId: "24536817"), "s-entity");
 
         var a = await LatestAsync(c.CaseId);
-        Assert.Equal([("DJ:761", ProfileIndex.Document)], a.Result.Retrieved!.Select(r => (r.ProfileKey, r.Route)));
+        Assert.Equal([("DJ:761", ProfileIndex.Document)], a.Result.Retrieved!.Select(r => (r.ProfileKey.ToString(), r.Route)));
         // The equal registration number (24536817, a valid 統一編號: 2,8,5,6,6,16→7,4,7 = 45) of an Entity record is MATCH
         // whatever the names (user, 2026-12-08), the SIP condition HIT: MATCH × HIT is HIT, the Case HIT and in review, and the
         // identifier's note says the names differ.
@@ -183,12 +183,12 @@ public sealed class ListSearchCaseTests : ServiceTestBase
         var c = await CreateWithSearchAsync(Case("鼎盛資產管理股份有限公司", "Dingsheng Asset Management Co., Ltd.", taxId: "53917462"), "s-org-name");
 
         var a = await LatestAsync(c.CaseId);
-        Assert.Equal([("DJ:801", ProfileIndex.ExactAlias), ("DJ:802", ProfileIndex.OrganisationStem)], a.Result.Retrieved!.Select(r => (r.ProfileKey, r.Route)));
+        Assert.Equal([("DJ:801", ProfileIndex.ExactAlias), ("DJ:802", ProfileIndex.OrganisationStem)], a.Result.Retrieved!.Select(r => (r.ProfileKey.ToString(), r.Route)));
         // A name alone concludes nothing: REVIEW, ENTITY_NAME_AGREEMENT on row 5, the organisation name comparison in the NAME evidence.
         Assert.Equal(
             [("DJ:801", IdentityDecision.Review, (int?)Stage3Rows.PartialSupport, ReasonCodes.EntityNameAgreement, ComparisonStatus.Exact, EvidenceDetails.OrgNameFull),
              ("DJ:802", IdentityDecision.Review, Stage3Rows.PartialSupport, ReasonCodes.EntityNameAgreement, ComparisonStatus.Partial, EvidenceDetails.OrgNameStem)],
-            a.Result.Hits.Select(h => (h.Profile.ProfileKey, h.Identity.Decision, h.Identity.Stage3Row, string.Join(",", h.Identity.ReasonCodes),
+            a.Result.Hits.Select(h => (h.Profile.ProfileKey.ToString(), h.Identity.Decision, h.Identity.Stage3Row, string.Join(",", h.Identity.ReasonCodes),
                 h.Identity.Evidence[EvidenceGroup.Name].Status, h.Identity.Evidence[EvidenceGroup.Name].Detail)));
     }
 
@@ -236,7 +236,7 @@ public sealed class ListSearchCaseTests : ServiceTestBase
         Assert.Equal(await _lists.VersionAsync(ct), snapshot.ListVersion);
         var latest = (await _lists.LatestAsync(ct)).ToDictionary(r => r.ProfileId, r => r.SourceText);
         var expected = new ProfileIndex(latest.Values.Select(ProfileExportReader.ParseProfile)).Candidates(["張文華"], [new Aml.Core.PartiesAndLists.Document("TW_NATIONAL_ID", NationalId)]);
-        Assert.Equal(expected.Select(c => c.ProfileKey), snapshot.Candidates.Select(c => c.ProfileKey));
+        Assert.Equal(expected.Select(c => c.ProfileKey.ToString()), snapshot.Candidates.Select(c => c.ProfileKey.ToString()));
         foreach (var c in snapshot.Candidates) Assert.Equal(latest[c.ProfileId], added[FileName(c.ProfileId)]);
     }
 
@@ -265,7 +265,7 @@ public sealed class ListSearchCaseTests : ServiceTestBase
 
         var added = await CaseListSearch.FilesAsync(service, TxtCaseReader.ReadFiles(Case("張文華")).Subject, [], ct);
         await AssertOneVersionAsync(added);
-        Assert.Equal(["DJ:782"], ListSearch.Read(added[ListSearchFile.FileName]).Candidates.Select(c => c.ProfileKey));
+        Assert.Equal(["DJ:782"], ListSearch.Read(added[ListSearchFile.FileName]).Candidates.Select(c => c.ProfileKey.ToString()));
     }
 
     [Fact]
@@ -302,7 +302,7 @@ public sealed class ListSearchCaseTests : ServiceTestBase
 
         var a = await LatestAsync(c.CaseId);
         var hit = Assert.Single(a.Result.Hits);
-        Assert.Equal(("DJ:741", 0, RetrievalMode.IndexSearch), (hit.Profile.ProfileKey, hit.CandidateRows, Assert.Single(a.Result.Retrieved!).Mode));
+        Assert.Equal(("DJ:741", 0, RetrievalMode.IndexSearch), (hit.Profile.ProfileKey.ToString(), hit.CandidateRows, Assert.Single(a.Result.Retrieved!).Mode));
         Assert.Equal(decision, hit.Identity.Decision);
         Assert.Contains(code, hit.Identity.ReasonCodes);
         Assert.DoesNotContain("FS_WEIGHT_MATCH", hit.Identity.ReasonCodes);

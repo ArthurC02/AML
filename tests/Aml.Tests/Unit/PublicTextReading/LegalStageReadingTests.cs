@@ -36,6 +36,7 @@ public class LegalStageReadingTests
 
     private const string SentencedAndProceedsTaken = "本院114年度訴字第1號被告張文華詐欺案件，於今日宣判。\n壹、判決主文：\n張文華犯詐欺取財罪，處有期徒刑1年。\n張文華犯罪所得新臺幣2萬元沒收。\n貳、理由摘要：\n略。";
     private const string SentenceOnlyInReasons = "被告 張文華\n上列被告因詐欺案件，本院判決如下：\n主 文\n上訴駁回。\n理 由\n張文華犯詐欺取財罪，處有期徒刑一年，原審量刑並無不當。";
+    private const string AcquittedThenSentenced = "被告 張文華\n上列被告因詐欺案件，本院判決如下：\n主 文\n張文華被訴竊盜部分無罪。\n張文華犯詐欺取財罪，處有期徒刑一年。\n理 由\n略。";
     private const string JudgmentTakesProceeds = "被告 張文華\n上列被告因詐欺案件，本院判決如下：\n主 文\n張文華犯罪所得新臺幣2萬元沒收。\n理 由\n略。";
     private const string ReleaseOpening = "本院114年度訴字第1號被告張文華詐欺案件，於今日宣判。\n壹、判決主文：\n";
     private const string ProceedsReturned = ReleaseOpening + "張文華犯罪所得新臺幣2萬元已發還被害人，不予沒收。\n貳、理由摘要：\n略。";
@@ -60,6 +61,7 @@ public class LegalStageReadingTests
     [InlineData(ProsecutorAppealed, null, null)]
     [InlineData(SentencedAndProceedsTaken, LegalStage.Convicted, StageBasis.OrderUnderHeading)]
     [InlineData(SentenceOnlyInReasons, null, null)] // a judgment is read in its order only
+    [InlineData(AcquittedThenSentenced, LegalStage.Convicted, StageBasis.OrderUnderHeading)] // a sentence after an acquittal still convicts
     [InlineData(JudgmentTakesProceeds, null, null)] // proceeds count only in a release
     [InlineData(ProceedsReturned, null, null)]
     [InlineData(ObjectConfiscated, null, null)] // not their proceeds

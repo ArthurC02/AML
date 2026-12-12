@@ -19,14 +19,19 @@ public static partial class PdfText
     {
         try
         {
-            using var doc = PdfDocument.Open(pdf);
-            if (doc.NumberOfPages > MaxPages) throw new FormatException($"The PDF has more than {MaxPages} pages.");
-            return string.Join('\n', WithoutRunningLines(PageTexts(doc)));
+            return Read(pdf);
         }
         catch (Exception e) when (e is not (FormatException or OutOfMemoryException or OperationCanceledException))
         {
             throw new FormatException("The PDF could not be read.", e);
         }
+    }
+
+    private static string Read(byte[] pdf)
+    {
+        using var doc = PdfDocument.Open(pdf);
+        if (doc.NumberOfPages > MaxPages) throw new FormatException($"The PDF has more than {MaxPages} pages.");
+        return string.Join('\n', WithoutRunningLines(PageTexts(doc)));
     }
 
     // Each page's text in content order, no more than MaxCharacters in all.
@@ -37,11 +42,14 @@ public static partial class PdfText
         foreach (var page in doc.GetPages())
         {
             var text = ContentOrderTextExtractor.GetText(page);
-            if ((total += text.Length) > MaxCharacters) throw new FormatException($"The PDF holds more than {MaxCharacters} characters.");
+            total = WithinCharacters(total + text.Length);
             pages.Add(text);
         }
         return pages;
     }
+
+    private static int WithinCharacters(int total) =>
+        total > MaxCharacters ? throw new FormatException($"The PDF holds more than {MaxCharacters} characters.") : total;
 
     /// <summary>
     /// The pages' lines, less any line (digits aside) found on at least half the pages, and at least two, of a document
@@ -61,27 +69,35 @@ public static partial class PdfText
     public static string Unwrap(string text)
     {
         var lines = text.Split('\n');
-        var measured = lines.Where(l => Width(l) >= 10).ToList();
-        if (measured.Count < 3 || measured.Count(l => SentenceEnd().IsMatch(l.TrimEnd())) >= measured.Count * 0.7) return text;
-        var widths = measured.Select(Width).Order().ToList();
-        // The usual full line is the 80th percentile, so a few overlong lines do not set it.
-        var full = widths[(int)(widths.Count * 0.8)] * 0.8;
+        if (FullLineWidth(lines) is not { } full) return text;
         var sb = new System.Text.StringBuilder(lines[0]);
-        for (var i = 1; i < lines.Length; i++)
-        {
-            string prev = lines[i - 1].TrimEnd(), next = lines[i].TrimStart();
-            if (Width(prev) < full || next.Length == 0 || SentenceEnd().IsMatch(prev) || ListItem().IsMatch(next))
-            {
-                sb.Append('\n').Append(lines[i]);
-                continue;
-            }
-            sb.Length -= lines[i - 1].Length - prev.Length;
-            // Latin words keep a space between them; Chinese, and a number split across lines (新臺幣1 / 00萬元), join without.
-            char a = prev[^1], b = next[0];
-            var space = char.IsAsciiLetterOrDigit(a) && char.IsAsciiLetterOrDigit(b) && !(char.IsAsciiDigit(a) && char.IsAsciiDigit(b));
-            sb.Append(space ? " " : "").Append(next);
-        }
+        for (var i = 1; i < lines.Length; i++) AppendLine(sb, lines[i - 1], lines[i], full);
         return sb.ToString();
+    }
+
+    // Null when the text is not wrapped. The usual full line is the 80th percentile, so a few overlong lines do not set it.
+    private static double? FullLineWidth(string[] lines)
+    {
+        var measured = lines.Where(l => Width(l) >= 10).ToList();
+        if (measured.Count < 3 || measured.Count(l => SentenceEnd().IsMatch(l.TrimEnd())) >= measured.Count * 0.7) return null;
+        var widths = measured.Select(Width).Order().ToList();
+        return widths[(int)(widths.Count * 0.8)] * 0.8;
+    }
+
+    // The previous line is already written: a join takes back its trailing white space.
+    private static void AppendLine(System.Text.StringBuilder sb, string previous, string line, double full)
+    {
+        string prev = previous.TrimEnd(), next = line.TrimStart();
+        if (Width(prev) < full || next.Length == 0 || SentenceEnd().IsMatch(prev) || ListItem().IsMatch(next))
+        {
+            sb.Append('\n').Append(line);
+            return;
+        }
+        sb.Length -= previous.Length - prev.Length;
+        // Latin words keep a space between them; Chinese, and a number split across lines (新臺幣1 / 00萬元), join without.
+        char a = prev[^1], b = next[0];
+        var space = char.IsAsciiLetterOrDigit(a) && char.IsAsciiLetterOrDigit(b) && !(char.IsAsciiDigit(a) && char.IsAsciiDigit(b));
+        sb.Append(space ? " " : "").Append(next);
     }
 
     // Chinese, full-width forms and the symbols a Chinese font sets full-width (○ for a masked name, ※, —, “”) count two;

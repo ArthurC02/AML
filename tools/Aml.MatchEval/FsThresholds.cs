@@ -334,7 +334,7 @@ internal static class FsThresholds
         var date = new DateOnly(2026, 5, 20);
         FsPair Listed(string key, string name, string country, int truth, ConditionStatus sourceRead)
         {
-            var profile = new SourceProfile(key, null, [name], [], [country], [], [], [], [], [], null, [], []);
+            var profile = new SourceProfile(ProfileKey.Of(key), null, [name], [], [country], [], [], [], [], [], null, [], []);
             return new(profile, [], IdentityDecisionPolicy.Decide(customer, profile, [], date), truth,
                 "Sanction", sourceRead, ConditionStatus.Hit, StrictGrade.OneError);
         }

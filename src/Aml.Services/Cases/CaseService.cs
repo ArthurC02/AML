@@ -120,70 +120,94 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, TimeZoneIn
         // The warm-up, the explanation's repeated questions and a retried write meet one answer (a model's exception included).
         var memo = newsModel is null || digestsRead ? null : new NewsModelMemo(newsModel);
         INewsModel? model = memo;
-        Task? warmUp = null;
-        using var stopWarmUp = new CancellationTokenSource();
-        var explained = false;
-        CaseAnalysis analysis;
-        IReadOnlyDictionary<string, NewsReading> made = NoReadings;
-        try
-        {
-            if (requests.Count > 0)
-            {
-                var pending = readings.ReadAsync(requests, asOf, ct);
-                warmUp = WarmUp(memo, pending, input, asOf, stopWarmUp);
-                made = await pending.ConfigureAwait(false);
-            }
-            var stages = made.Where(r => r.Value.Stage is not null).ToDictionary(r => r.Key, r => r.Value.Stage!, StringComparer.Ordinal);
-            analysis = CaseAnalyzer.Analyze(input, asOf, stages, nameFrequency, matchWeight);
-            if (!writeIfStageAnswerMissing && CaseLifecycle.StageAnswerMissing(analysis)) throw new StageAnswerMissingException();
-            explained = true;
-        }
-        finally
-        {
-            // The warm-up never outlives the analysis. Its exception is not thrown here: the memo keeps it for the real
-            // explanation to meet at the same call.
-            if (!explained) await stopWarmUp.CancelAsync().ConfigureAwait(false);
-            if (warmUp is not null) await warmUp.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-        }
+        var (analysis, made) = await ReadAndAnalyzeAsync(input, asOf, requests, memo, writeIfStageAnswerMissing, ct).ConfigureAwait(false);
         var lineage = AnalysisLineage.Of(input, await ProfileUsesAsync(input, files, ct).ConfigureAwait(false), asOf, appVersion, nameFrequency, matchWeight);
         var read = digestsRead ? made.ToDictionary(r => r.Key, r => r.Value.Digests!, StringComparer.Ordinal) : null;
 
-        for (var attempt = 1; ; attempt++)
-        {
-            var revision = current.CurrentRevision + 1;
-            var status = CaseLifecycle.AfterAnalysis(analysis, current.Status);
-            var changes = await ChangesSinceEffectiveRevisionAsync(current, analysis, ct).ConfigureAwait(false);
-            var digests = CaseNews.Digests(input, analysis, model, asOf, read);
-            var explanation = ExplanationBuilder.Build(input, analysis, changes, digests, asOf, nameFrequency, matchWeight);
-            var quality = AnalysisQuality.Of(explanation.Hits, input.Subject.Findings, analysis.NotEvaluatedProfiles.Count);
-            var modelVersion = explanation.Hits.Select(h => h.NewsDigest?.Model?.Version).FirstOrDefault(v => v is not null);
-            var record = new AnalysisRecord(current.CaseId, revision, CaseLifecycle.Aggregate(analysis),
-                analysis, explanation, lineage with { NewsModelVersion = modelVersion }, quality, clock.GetUtcNow());
+        // Wrote is null while the revision was taken by another analysis and the next attempt is due.
+        (CaseRecord Case, bool? Wrote) outcome = (current, null);
+        for (var attempt = 1; outcome.Wrote is null; attempt++)
+            outcome = await AttemptAsync(outcome.Case, attempt).ConfigureAwait(false);
+        return (outcome.Case, outcome.Wrote.Value);
 
+        async Task<(CaseRecord Case, bool? Wrote)> AttemptAsync(CaseRecord basis, int attempt)
+        {
+            var status = CaseLifecycle.AfterAnalysis(analysis, basis.Status);
+            var changes = await ChangesSinceEffectiveRevisionAsync(basis, analysis, ct).ConfigureAwait(false);
+            var record = Record(basis, input, analysis, changes, CaseNews.Digests(input, analysis, model, asOf, read), asOf, lineage);
             // CaseAnalyzer ignores the token: a run that overran its deadline is not written.
             ct.ThrowIfCancellationRequested();
             if (beforeWrite is not null) await beforeWrite().ConfigureAwait(false);
-            if (await store.AcceptAnalysisAsync(record, status, files, ct).ConfigureAwait(false))
-            {
-                CaseTelemetry.AnalysisDuration.Record(Stopwatch.GetElapsedTime(started).TotalMilliseconds);
-                CaseTelemetry.Analyses.Add(1, new KeyValuePair<string, object?>("case_result", record.CaseResult.ToString()));
-                activity?.SetTag("aml.revision", revision);
-                activity?.SetTag("aml.case_result", record.CaseResult.ToString());
-                return (current with
-                {
-                    CurrentRevision = revision,
-                    EffectiveRevision = CaseLifecycle.EffectiveRevision(record.CaseResult, revision, current.EffectiveRevision),
-                    Status = status,
-                    UpdatedAt = record.CreatedAt,
-                }, true);
-            }
+            if (await store.AcceptAnalysisAsync(record, status, files, ct).ConfigureAwait(false)) return (Written(basis, record, status, started, activity), true);
             if (supersededOnConflict)
-                throw new CaseInputSupersededException($"Case {current.CaseId}: revision {revision} was written by another analysis; this re-analysis's input may be older and was not written");
+                throw new CaseInputSupersededException($"Case {basis.CaseId}: revision {record.Revision} was written by another analysis; this re-analysis's input may be older and was not written");
             if (attempt == MaxRevisionAttempts)
-                throw new InvalidOperationException($"Case {current.CaseId}: revision {revision} was taken by another analysis {attempt} times");
-            current = await store.GetAsync(current.CaseId, ct).ConfigureAwait(false) ?? throw new InvalidOperationException($"Case {current.CaseId} not found");
-            if (yieldToConcurrentFirstRevision && current.CurrentRevision > 0) return (current, false);
+                throw new InvalidOperationException($"Case {basis.CaseId}: revision {record.Revision} was taken by another analysis {attempt} times");
+            var latest = await store.GetAsync(basis.CaseId, ct).ConfigureAwait(false) ?? throw new InvalidOperationException($"Case {basis.CaseId} not found");
+            return (latest, yieldToConcurrentFirstRevision && latest.CurrentRevision > 0 ? false : null);
         }
+    }
+
+    private async Task<(CaseAnalysis Analysis, IReadOnlyDictionary<string, NewsReading> Made)> ReadAndAnalyzeAsync(CaseInput input, DateOnly asOf,
+        IReadOnlyList<NewsStageRequest> requests, NewsModelMemo? memo, bool writeIfStageAnswerMissing, CancellationToken ct)
+    {
+        Task? warmUp = null;
+        using var stopWarmUp = new CancellationTokenSource();
+        var explained = false;
+        try
+        {
+            var pending = requests.Count > 0 ? readings.ReadAsync(requests, asOf, ct) : Task.FromResult(NoReadings);
+            warmUp = WarmUp(memo, pending, input, asOf, stopWarmUp);
+            var made = await pending.ConfigureAwait(false);
+            var analysis = Analyze(input, asOf, made, writeIfStageAnswerMissing);
+            explained = true;
+            return (analysis, made);
+        }
+        finally
+        {
+            await EndWarmUpAsync(warmUp, stopWarmUp, explained).ConfigureAwait(false);
+        }
+    }
+
+    private CaseAnalysis Analyze(CaseInput input, DateOnly asOf, IReadOnlyDictionary<string, NewsReading> made, bool writeIfStageAnswerMissing)
+    {
+        var stages = made.Where(r => r.Value.Stage is not null).ToDictionary(r => r.Key, r => r.Value.Stage!, StringComparer.Ordinal);
+        var analysis = CaseAnalyzer.Analyze(input, asOf, stages, nameFrequency, matchWeight);
+        if (!writeIfStageAnswerMissing && CaseLifecycle.StageAnswerMissing(analysis)) throw new StageAnswerMissingException();
+        return analysis;
+    }
+
+    // The warm-up never outlives the analysis. Its exception is not thrown here: the memo keeps it for the real
+    // explanation to meet at the same call.
+    private static async Task EndWarmUpAsync(Task? warmUp, CancellationTokenSource stop, bool explained)
+    {
+        if (!explained) await stop.CancelAsync().ConfigureAwait(false);
+        if (warmUp is not null) await warmUp.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+    }
+
+    private AnalysisRecord Record(CaseRecord basis, CaseInput input, CaseAnalysis analysis, IReadOnlyList<PairChange>? changes,
+        IReadOnlyList<IReadOnlyList<NewsDigest>>? digests, DateOnly asOf, AnalysisLineage lineage)
+    {
+        var explanation = ExplanationBuilder.Build(input, analysis, changes, digests, asOf, nameFrequency, matchWeight);
+        var quality = AnalysisQuality.Of(explanation.Hits, input.Subject.Findings, analysis.NotEvaluatedProfiles.Count);
+        var modelVersion = explanation.Hits.Select(h => h.NewsDigest?.Model?.Version).FirstOrDefault(v => v is not null);
+        return new AnalysisRecord(basis.CaseId, basis.CurrentRevision + 1, CaseLifecycle.Aggregate(analysis),
+            analysis, explanation, lineage with { NewsModelVersion = modelVersion }, quality, clock.GetUtcNow());
+    }
+
+    private static CaseRecord Written(CaseRecord basis, AnalysisRecord record, CaseStatus status, long started, Activity? activity)
+    {
+        CaseTelemetry.AnalysisDuration.Record(Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+        CaseTelemetry.Analyses.Add(1, new KeyValuePair<string, object?>("case_result", record.CaseResult.ToString()));
+        activity?.SetTag("aml.revision", record.Revision);
+        activity?.SetTag("aml.case_result", record.CaseResult.ToString());
+        return basis with
+        {
+            CurrentRevision = record.Revision,
+            EffectiveRevision = CaseLifecycle.EffectiveRevision(record.CaseResult, record.Revision, basis.EffectiveRevision),
+            Status = status,
+            UpdatedAt = record.CreatedAt,
+        };
     }
 
     // While the readings are awaited, the news models fill the memo. A digest does not depend on the decision, so no analysis runs for it.

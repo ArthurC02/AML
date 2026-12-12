@@ -21,7 +21,7 @@ public class DirectDocumentBirthMatchCaseTests
         new(SubjectRole.Customer, null, ["阮彥澄"], Gender.Male, Born, ["TW"], null, null, null, null, [], []) { Document = Passport };
 
     private static SourceProfile Profile() =>
-        new("DJ:1", Gender.Male, ["阮彥誠"], [Born], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []) { Documents = [Passport] };
+        new(ProfileKey.Of("DJ:1"), Gender.Male, ["阮彥誠"], [Born], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []) { Documents = [Passport] };
 
     [Fact]
     public void The_explanation_names_the_document_the_full_birth_date_and_the_differing_name()

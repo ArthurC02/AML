@@ -15,11 +15,11 @@ namespace Aml.Tests.Architecture.PublicTextReading;
 public class PlatformDocumentsBoundTests
 {
     private const string Url = "https://news.example.test/case/7";
-    private static readonly string PageId = PageUrl.PageId(Url);
+    private static readonly PageId PageId = PageId.Of(Url);
     private static readonly DateTimeOffset T0 = new(2026, 12, 5, 0, 0, 0, TimeSpan.Zero);
 
     /// <summary>A getDocuments page line: the page id and its document's JSON, or null.</summary>
-    private static string Line(string pageId, string? document) => $$"""{"schemaVersion":2,"pageId":"{{pageId}}","document":{{document ?? "null"}}}""";
+    private static string Line(PageId pageId, string? document) => $$"""{"schemaVersion":2,"pageId":"{{pageId}}","document":{{document ?? "null"}}}""";
 
     /// <summary>The last line of a getDocuments answer, naming the ids still pending.</summary>
     private static string End(params string[] pending) =>
@@ -48,7 +48,7 @@ public class PlatformDocumentsBoundTests
         var platform = new PlatformStub(r =>
         {
             var sent = System.Text.Json.JsonDocument.Parse(r.Content!.ReadAsStringAsync().GetAwaiter().GetResult()).RootElement.GetProperty("urls").EnumerateArray().Select(u => u.GetString()!);
-            var body = Receipts([.. sent.Select(u => $$"""{"pageId":"{{PageUrl.PageId(u)}}","url":"{{u}}","status":"PENDING","requestedAt":"2026-12-05T00:00:00+00:00"}""")]);
+            var body = Receipts([.. sent.Select(u => $$"""{"pageId":"{{PageId.Of(u)}}","url":"{{u}}","status":"PENDING","requestedAt":"2026-12-05T00:00:00+00:00"}""")]);
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
         });
 
@@ -58,7 +58,7 @@ public class PlatformDocumentsBoundTests
         Assert.Equal(requests, platform.Sent.Count);
     }
 
-    private static string Id(int n) => n.ToString("x64", System.Globalization.CultureInfo.InvariantCulture);
+    private static PageId Id(int n) => PageId.Parse(n.ToString("x64", System.Globalization.CultureInfo.InvariantCulture));
 
     // Many pages are one request each 500 (GetDocumentsRequest.MaxPageIds), one after another; no page id is no request.
     [Theory]
@@ -68,11 +68,11 @@ public class PlatformDocumentsBoundTests
     public async Task GetDocuments_sends_one_request_each_500_page_ids(int count, int requests)
     {
         var ct = TestContext.Current.CancellationToken;
-        string[] ids = [.. Enumerable.Range(1, count).Select(Id)];
+        PageId[] ids = [.. Enumerable.Range(1, count).Select(Id)];
         var platform = new PlatformStub(r =>
         {
             var sent = System.Text.Json.JsonDocument.Parse(r.Content!.ReadAsStringAsync().GetAwaiter().GetResult()).RootElement.GetProperty("pageIds").EnumerateArray().Select(e => e.GetString()!);
-            return Streamed([.. sent.Select(id => Line(id, null)), End()]);
+            return Streamed([.. sent.Select(id => Line(PageId.Parse(id), null)), End()]);
         });
 
         var pages = await Client(platform).GetAllAsync(ids, TimeSpan.Zero, ct).ToListAsync(ct);
@@ -309,7 +309,7 @@ public class PlatformDocumentsBoundTests
         var platform = new PlatformStub(r =>
         {
             var sent = System.Text.Json.JsonDocument.Parse(r.Content!.ReadAsStringAsync().GetAwaiter().GetResult()).RootElement.GetProperty("pageIds").EnumerateArray().Select(e => e.GetString()!);
-            return Streamed([.. sent.Select(id => Line(id, null)), End()]);
+            return Streamed([.. sent.Select(id => Line(PageId.Parse(id), null)), End()]);
         });
         var reading = Client(platform).GetAllAsync([.. Enumerable.Range(1, count).Select(Id)], TimeSpan.FromSeconds(waitSeconds), ct).ToListAsync(ct).AsTask();
 

@@ -7,14 +7,14 @@ using Aml.Services.Ports;
 
 namespace Aml.Services.PartiesAndLists;
 
-public sealed record ProfileImport(string ProfileId, string ProfileKey, int Version, bool Changed);
+public sealed record ProfileImport(string ProfileId, ProfileKey ProfileKey, int Version, bool Changed);
 
-public sealed record ProfileView(string ProfileId, string ProfileKey, int Version, int LatestVersion, string ContentHash, DateTimeOffset CapturedAt, SourceProfile Profile);
+public sealed record ProfileView(string ProfileId, ProfileKey ProfileKey, int Version, int LatestVersion, string ContentHash, DateTimeOffset CapturedAt, SourceProfile Profile);
 
 /// <summary>No identifier values and, of personal data, only names (docs/decisions.md#business-api-data-and-workbook); the whole Profile is at the full link.</summary>
 public sealed record ProfileSummary(
     [property: Description("名單編號（不含 DJ: 前綴）")] string ProfileId,
-    [property: Description("名單鍵（DJ:<名單編號>）")] string ProfileKey,
+    [property: Description("名單鍵（DJ:<名單編號>）")] ProfileKey ProfileKey,
     [property: Description("此版本")] int Version,
     [property: Description("最新版本")] int LatestVersion,
     [property: Description("內容 SHA-256")] string ContentHash,
@@ -60,26 +60,22 @@ public sealed class ListService(
         foreach (var (id, content) in accepted)
         {
             var (current, changed) = await lists.CaptureAsync(id, Hash(content), content, clock.GetUtcNow(), ct).ConfigureAwait(false);
-            imported.Add(new ProfileImport(current.ProfileId, ProfileKeys.KeyOf(current.ProfileId), current.Version, changed));
+            imported.Add(new ProfileImport(current.ProfileId, ProfileKey.Of(current.ProfileId), current.Version, changed));
         }
         return new ImportReport(imported, rejected);
     }
 
     private (List<(string Id, string Content)> Accepted, List<string> Rejected) SplitImportable(IReadOnlyDictionary<string, string> files)
     {
-        var accepted = new List<(string Id, string Content)>();
-        var rejected = new List<string>();
-        foreach (var group in files.GroupBy(f => ProfileFiles.IdOf(f.Key)))
-            if (IsOneFileDescribingItsProfile(group)) accepted.Add((group.Key!, group.First().Value));
-            else rejected.AddRange(group.Select(f => f.Key));
-        return (accepted, rejected);
+        var byImportable = files.GroupBy(f => ProfileFiles.IdOf(f.Key)).ToLookup(IsOneFileDescribingItsProfile);
+        return ([.. byImportable[true].Select(g => (g.Key!, g.First().Value))], [.. byImportable[false].SelectMany(g => g.Select(f => f.Key))]);
     }
 
     private bool IsOneFileDescribingItsProfile(IGrouping<string?, KeyValuePair<string, string>> filesOfOneProfile) =>
         filesOfOneProfile.Key is { } profileId && filesOfOneProfile.Count() == 1 && Describes(profileId, filesOfOneProfile.First().Value);
 
     public async Task<IReadOnlyList<ListProfileRecord>> HistoryAsync(string profileId, CancellationToken ct) =>
-        await lists.HistoryAsync(ProfileKeys.IdOf(profileId), ct).ConfigureAwait(false);
+        await lists.HistoryAsync(ProfileKey.Of(profileId).Id, ct).ConfigureAwait(false);
 
     public async Task<IReadOnlyList<RetrievedCandidate>> SearchAsync(string name, int top, CancellationToken ct) =>
         (await IndexForCurrentListVersionAsync(ct).ConfigureAwait(false)).Index.Search(name, top);
@@ -91,17 +87,16 @@ public sealed class ListService(
         var (version, index, texts) = await IndexForCurrentListVersionAsync(ct).ConfigureAwait(false);
         var candidates = ListSearch.Candidates(index, subject, searchDocuments);
         var evaluated = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var c in candidates.Take(ProfileIndex.MaxCandidates))
-            if (texts.TryGetValue(c.ProfileId, out var text))
-                evaluated[c.ProfileId] = text;
+        foreach (var c in candidates.Take(ProfileIndex.MaxCandidates).Where(c => texts.ContainsKey(c.ProfileId)))
+            evaluated[c.ProfileId] = texts[c.ProfileId];
         return new SubjectSearch(ListSearch.Of(version, candidates), evaluated);
     }
 
     public async Task<ProfileView?> GetProfileAsync(string profileId, int? version, CancellationToken ct)
     {
-        var history = await lists.HistoryAsync(ProfileKeys.IdOf(profileId), ct).ConfigureAwait(false);
+        var history = await lists.HistoryAsync(ProfileKey.Of(profileId).Id, ct).ConfigureAwait(false);
         var r = version is { } v ? history.FirstOrDefault(h => h.Version == v) : history.Count > 0 ? history[^1] : null;
-        return r is null ? null : new ProfileView(r.ProfileId, ProfileKeys.KeyOf(r.ProfileId), r.Version, history[^1].Version, r.ContentHash, r.CapturedAt, parseProfile(r.SourceText));
+        return r is null ? null : new ProfileView(r.ProfileId, ProfileKey.Of(r.ProfileId), r.Version, history[^1].Version, r.ContentHash, r.CapturedAt, parseProfile(r.SourceText));
     }
 
     public async Task<MergeResult> MergesAsync(CancellationToken ct) =>
@@ -111,18 +106,23 @@ public sealed class ListService(
     // are read again, never cached under the earlier label.
     private async Task<CachedIndex> IndexForCurrentListVersionAsync(CancellationToken ct)
     {
-        for (var attempt = 0; attempt < SnapshotAttempts; attempt++)
-        {
-            var version = await lists.VersionAsync(ct).ConfigureAwait(false);
-            if (_index is { } cached && cached.Version == version) return cached;
-            var records = await lists.LatestAsync(ct).ConfigureAwait(false);
-            if (await lists.VersionAsync(ct).ConfigureAwait(false) != version) continue;
-            var index = new CachedIndex(version, new ProfileIndex(ParseInListOrder(records)),
-                records.ToFrozenDictionary(r => r.ProfileId, r => r.SourceText, StringComparer.Ordinal));
-            _index = index;
-            return index;
-        }
-        throw new ListChangingException($"The list database changed during each of {SnapshotAttempts} reads; retry the request.");
+        CachedIndex? index = null;
+        for (var attempt = 0; attempt < SnapshotAttempts && index is null; attempt++)
+            index = await IndexOfOneVersionAsync(ct).ConfigureAwait(false);
+        return index ?? throw new ListChangingException($"The list database changed during each of {SnapshotAttempts} reads; retry the request.");
+    }
+
+    // Null when a capture came between the two version reads.
+    private async Task<CachedIndex?> IndexOfOneVersionAsync(CancellationToken ct)
+    {
+        var version = await lists.VersionAsync(ct).ConfigureAwait(false);
+        if (_index is { } cached && cached.Version == version) return cached;
+        var records = await lists.LatestAsync(ct).ConfigureAwait(false);
+        if (await lists.VersionAsync(ct).ConfigureAwait(false) != version) return null;
+        var index = new CachedIndex(version, new ProfileIndex(ParseInListOrder(records)),
+            records.ToFrozenDictionary(r => r.ProfileId, r => r.SourceText, StringComparer.Ordinal));
+        _index = index;
+        return index;
     }
 
     // ponytail: three reads of a quiet list is a judgement call; an import storm longer than that fails the request (retry later).
@@ -145,7 +145,7 @@ public sealed class ListService(
     {
         try
         {
-            return parseProfile(content).ProfileKey == ProfileKeys.KeyOf(profileId);
+            return parseProfile(content).ProfileKey == ProfileKey.Of(profileId);
         }
         catch (Exception e) when (unreadable(e))
         {

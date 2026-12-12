@@ -17,7 +17,7 @@ namespace Aml.Tests.Architecture.PublicTextReading;
 public class PlatformDocumentsFailureTests
 {
     private const string Url = "https://news.example.test/case/7";
-    private static readonly string PageId = PageUrl.PageId(Url);
+    private static readonly PageId PageId = PageId.Of(Url);
     private static readonly DateTimeOffset T0 = new(2026, 12, 5, 0, 0, 0, TimeSpan.Zero);
 
     /// <summary>The last line of a getDocuments answer, naming the ids still pending.</summary>

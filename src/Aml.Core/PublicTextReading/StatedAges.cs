@@ -85,33 +85,34 @@ internal static partial class StatedAges
     {
         found.AddRange(AgesFromRespectivelyLists(sentence, search.List, invalidAge).Select(a => (a.Age, false, a.Uncertain)));
         if (!AgeMarker().IsMatch(sentence)) return;
-        foreach (var m in search.Matchers)
-        {
-            if (!CanAppearIn(sentence, m.Name)) continue;
-            if (reuse?.TryGetValue((m.Name, m.AsWord), out var known) == true)
-            {
-                found.AddRange(known.Ages);
-                continue;
-            }
-            if (m.AsWord && reuse?.TryGetValue((m.Name, false), out var loose) == true && !loose.Matched) continue;
-            var mine = new List<(int, bool, bool)>();
-            var matched = false;
-            // Two passes, so one mention between two ages (30歲的張文華（45歲）) gives both.
-            foreach (Match match in m.After.Value.Matches(sentence))
-                Add(match, !IsWholeOnLeft(sentence, match.Index));
-            foreach (Match match in m.Before.Value.Matches(sentence))
-                Add(match, !IsWholeOnRight(sentence, match.Index + match.Length));
-            found.AddRange(mine);
-            if (store is not null) store[(m.Name, m.AsWord)] = new(mine, matched);
+        foreach (var m in search.Matchers) ReadName(sentence, m, found, invalidAge, store, reuse);
+    }
 
-            void Add(Match match, bool uncertain)
-            {
-                matched = true;
-                if (TouchesOtherDigit(sentence, match.Groups["n"])) return;
-                if (StatedAge(match) is var (age, atEvent)) mine.Add((age, atEvent, uncertain));
-                else invalidAge?.Invoke();
-            }
+    private static void ReadName(string sentence, Matcher m, List<(int Age, bool StatedAtEventTime, bool Uncertain)> found, Action? invalidAge,
+        Dictionary<(string, bool), NameAges>? store, Dictionary<(string, bool), NameAges>? reuse)
+    {
+        if (!CanAppearIn(sentence, m.Name)) return;
+        if (reuse?.TryGetValue((m.Name, m.AsWord), out var known) == true)
+        {
+            found.AddRange(known.Ages);
+            return;
         }
+        if (m.AsWord && reuse?.TryGetValue((m.Name, false), out var loose) == true && !loose.Matched) return;
+        var mine = new List<(int, bool, bool)>();
+        // Two passes, so one mention between two ages (30歲的張文華（45歲）) gives both.
+        var after = m.After.Value.Matches(sentence);
+        foreach (Match match in after) AddAge(sentence, match, !IsWholeOnLeft(sentence, match.Index), mine, invalidAge);
+        var before = m.Before.Value.Matches(sentence);
+        foreach (Match match in before) AddAge(sentence, match, !IsWholeOnRight(sentence, match.Index + match.Length), mine, invalidAge);
+        found.AddRange(mine);
+        if (store is not null) store[(m.Name, m.AsWord)] = new(mine, after.Count + before.Count > 0);
+    }
+
+    private static void AddAge(string sentence, Match match, bool uncertain, List<(int, bool, bool)> mine, Action? invalidAge)
+    {
+        if (TouchesOtherDigit(sentence, match.Groups["n"])) return;
+        if (StatedAge(match) is var (age, atEvent)) mine.Add((age, atEvent, uncertain));
+        else invalidAge?.Invoke();
     }
 
     /// <summary>Only then may the ages conclude: which forms a longer Profile's search covers depends on their order.</summary>
@@ -153,12 +154,8 @@ internal static partial class StatedAges
     internal static bool IsWholeOnRight(string text, int end)
     {
         Rune next = default;
-        while (end < text.Length)
-        {
-            Rune.DecodeFromUtf16(text.AsSpan(end), out next, out var used);
-            if (!IsSkipped(next)) break;
-            end += used;
-        }
+        var used = 0;
+        while (end < text.Length && IsSkippedFirst(text.AsSpan(end), out next, out used)) end += used;
         if (end >= text.Length) return true;
         if (JoinsName(next)) return false;
         return !IsNameCharacter(next) || SafeFollowers.Any(f => text.AsSpan(end).StartsWith(f, StringComparison.Ordinal));
@@ -169,20 +166,25 @@ internal static partial class StatedAges
     {
         var before = text.AsSpan(0, start);
         Rune previous = default;
-        while (!before.IsEmpty)
-        {
-            Rune.DecodeLastFromUtf16(before, out previous, out var used);
-            if (!IsSkipped(previous)) break;
-            before = before[..^used];
-        }
+        var used = 0;
+        while (!before.IsEmpty && IsSkippedLast(before, out previous, out used)) before = before[..^used];
         if (before.IsEmpty) return true;
         if (JoinsName(previous)) return false;
         if (!IsNameCharacter(previous)) return true;
         if (start < text.Length && CjkText.IsCjk(text[start]) && previous.IsAscii) return true;
-        if (NewsDigests.EndsWithRoleWord(before)) return true;
-        foreach (var p in SafePreceders)
-            if (before.EndsWith(p, StringComparison.Ordinal)) return true;
-        return false;
+        return NewsDigests.EndsWithRoleWord(before) || NewsDigests.EndsWithAny(before, SafePreceders);
+    }
+
+    private static bool IsSkippedFirst(ReadOnlySpan<char> text, out Rune first, out int used)
+    {
+        Rune.DecodeFromUtf16(text, out first, out used);
+        return IsSkipped(first);
+    }
+
+    private static bool IsSkippedLast(ReadOnlySpan<char> text, out Rune last, out int used)
+    {
+        Rune.DecodeLastFromUtf16(text, out last, out used);
+        return IsSkipped(last);
     }
 
     private static bool IsSkipped(Rune r) => Rune.GetUnicodeCategory(r) is UnicodeCategory.Format or UnicodeCategory.NonSpacingMark or UnicodeCategory.EnclosingMark;
@@ -220,12 +222,13 @@ internal static partial class StatedAges
     {
         var all = new List<(int Age, bool Uncertain)>();
         for (var at = sentence.IndexOf(Respectively, StringComparison.Ordinal); at >= 0; at = sentence.IndexOf(Respectively, at + Respectively.Length, StringComparison.Ordinal))
-            if (at > 0) all.AddRange(AgesFromRespectivelyList(sentence, at, names, invalidAge));
+            all.AddRange(AgesFromRespectivelyList(sentence, at, names, invalidAge));
         return all;
     }
 
     private static List<(int Age, bool Uncertain)> AgesFromRespectivelyList(string sentence, int at, IReadOnlyList<string> names, Action? invalidAge)
     {
+        if (at == 0) return []; // nothing before 分別 names anyone
         var who = Regex.Match(sentence[..at], "[\\p{IsCJKUnifiedIdeographs}、和及與]+$").Value.Split('、', '和', '及', '與');
         var list = sentence[(at + Respectively.Length)..].TrimStart('為', ' ');
         var found = Regex.Matches(list, $"\\G{AgeNumber}(?:{AgeUnit})?\\s?[、，,和及]?\\s?");

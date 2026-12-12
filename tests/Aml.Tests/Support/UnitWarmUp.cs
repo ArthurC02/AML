@@ -25,7 +25,7 @@ public sealed class UnitWarmUp
         if (Environment.GetEnvironmentVariable(Switch) != "1") return;
         var born = new PartialDate(1980, 5, 20);
         var subject = new ScreenedSubject(SubjectRole.Customer, null, ["王大明"], Gender.Male, born, ["TW"], null, null, null, null, [], []);
-        var profile = new SourceProfile("DJ:1", Gender.Male, ["王大明", "Wang Ta-Ming"], [born], ["TW"], [],
+        var profile = new SourceProfile(ProfileKey.Of("DJ:1"), Gender.Male, ["王大明", "Wang Ta-Ming"], [born], ["TW"], [],
             [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
         var asOf = new DateOnly(2026, 12, 1);
 
@@ -36,7 +36,7 @@ public sealed class UnitWarmUp
         const string text = "臺北地檢署偵結一起詐欺案，被告王大明涉嫌以投資名義吸收資金，依詐欺及洗錢罪嫌提起公訴。";
         var page = MainText.FromHtml(System.Text.Encoding.UTF8.GetBytes(
             $"<html><head><meta property='article:published_time' content='2026-11-20'></head><body><article><p>{text}</p></article></body></html>"));
-        var id = new string('0', 64);
+        var id = PageId.Parse(new string('0', 64));
         var record = new PageRecord(id, "https://news.example.test/a", PageStatus.Read, DateTimeOffset.UnixEpoch, null, "https://news.example.test/a",
             "text/html", "詐欺案", DateTimeOffset.UnixEpoch, "C0FFEE", page.Text, PageReadings.Read(id, page.Text, null, []).Persons, []);
         _ = PageCandidates.Screen(subject, record);

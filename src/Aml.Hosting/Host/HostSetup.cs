@@ -1,10 +1,12 @@
 using System.Reflection;
 using System.Text.Json.Serialization.Metadata;
+using Aml.Contracts.Json;
 using Aml.Services.Host;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.OpenApi;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -37,23 +39,29 @@ public static class HostSetup
         builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = builder.Configuration.GetValue<long?>("Api:MaxRequestBytes") ?? DefaultMaxRequestBytes);
         // A query holds a searched name or a subjectRef: personal data.
         RequestLineLogging.Silence(builder.Logging);
-        // A null field is left out of the JSON (AmlJson), so it is never required unless [JsonRequired].
-        builder.Services.AddOpenApi(o => o.AddSchemaTransformer((schema, ctx, ct) =>
-        {
-            foreach (var property in ctx.JsonTypeInfo.Properties)
-            {
-                if (property.IsGetNullable && !property.IsRequired) schema.Required?.Remove(property.Name);
-                NullableItems.Mark(schema, property);
-            }
-            // An enum component is shared: a parameter default of whichever record reached it first is not the enum's default.
-            if (ctx.JsonTypeInfo.Type.IsEnum) schema.Default = null;
-            return Task.CompletedTask;
-        }).AddDocumentTransformer((document, _, _) =>
+        builder.Services.AddOpenApi(o => o.AddSchemaTransformer(DescribeSchema).AddDocumentTransformer((document, _, _) =>
         {
             NullableItems.Apply(document);
             return Task.CompletedTask;
-        }));
+        }).CreateSchemaReferenceId = t => AmlJson.WritesAsString(t.Type) ? null : OpenApiOptions.CreateDefaultSchemaReferenceId(t));
         builder.Services.AddCodedProblemDetails(codeTexts, echoRequestPath);
+        AddTelemetry(builder, serviceName, echoRequestPath);
+    }
+
+    // A null field is left out of the JSON (AmlJson), so it is never required unless [JsonRequired].
+    private static Task DescribeSchema(OpenApiSchema schema, OpenApiSchemaTransformerContext ctx, CancellationToken ct)
+    {
+        if (AmlJson.WritesAsString(ctx.JsonTypeInfo.Type)) AsString(schema, ctx);
+        if (AmlJson.ListsAsStrings(ctx.JsonTypeInfo.Type)) schema.Items ??= new OpenApiSchema { Type = JsonSchemaType.String };
+        foreach (var property in ctx.JsonTypeInfo.Properties.Where(p => p.IsGetNullable && !p.IsRequired)) schema.Required?.Remove(property.Name);
+        foreach (var property in ctx.JsonTypeInfo.Properties) NullableItems.Mark(schema, property);
+        // An enum component is shared: a parameter default of whichever record reached it first is not the enum's default.
+        if (ctx.JsonTypeInfo.Type.IsEnum) schema.Default = null;
+        return Task.CompletedTask;
+    }
+
+    private static void AddTelemetry(WebApplicationBuilder builder, string serviceName, bool echoRequestPath)
+    {
         var otel = builder.Services.AddOpenTelemetry()
             .ConfigureResource(r => r.AddService(serviceName))
             // No HttpClient instrumentation: a call to the platform carries no trace context (PlatformCall).
@@ -64,6 +72,14 @@ public static class HostSetup
             .WithMetrics(m => m.AddAspNetCoreInstrumentation().AddMeter(AmlTelemetry.Name))
             .WithLogging();
         if (!string.IsNullOrEmpty(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"])) otel.UseOtlpExporter();
+    }
+
+    /// <summary>An id written as its text (AmlJson.Ids) is that string where it stands: the framework, seeing a converter, gives
+    /// it no type, and drops the property's description when it is nullable.</summary>
+    private static void AsString(OpenApiSchema schema, OpenApiSchemaTransformerContext ctx)
+    {
+        schema.Type = Nullable.GetUnderlyingType(ctx.JsonTypeInfo.Type) is null ? JsonSchemaType.String : JsonSchemaType.String | JsonSchemaType.Null;
+        schema.Description ??= (ctx.JsonPropertyInfo?.AttributeProvider as MemberInfo)?.GetCustomAttribute<System.ComponentModel.DescriptionAttribute>()?.Description;
     }
 
     /// <summary>A <see cref="BadHttpRequestException"/> is the client's, not a server error: its own status, no log entry.</summary>

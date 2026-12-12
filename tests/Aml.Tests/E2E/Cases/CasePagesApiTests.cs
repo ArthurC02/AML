@@ -53,7 +53,7 @@ public sealed class CasePagesApiTests(ApiHost api) : IClassFixture<ApiHost>
         await using var host = Offline(Web(gate));
         using var client = host.CreateClient();
         var (fast, slow) = ($"{Site}/fast/1", $"{Site}/slow/2");
-        var (fastId, slowId) = (PageUrl.PageId(fast), PageUrl.PageId(slow));
+        var (fastId, slowId) = (PageId.Of(fast).ToString(), PageId.Of(slow).ToString());
         await client.PostAsJsonAsync("/api/pages", new { urls = new[] { fast } }, ct);
         await Wait.UntilAsync(async () => JsonNode.Parse(await client.GetStringAsync($"/api/pages/{fastId}", ct))!, p => (string?)p["status"] == "READ", "page 1 to be read", ct);
 
@@ -128,14 +128,14 @@ public sealed class CasePagesApiTests(ApiHost api) : IClassFixture<ApiHost>
         var item = await Wait.UntilAsync(async () => JsonNode.Parse(await client.GetStringAsync($"/api/batches/{batchId}?view=full", ct))!["items"]![0]!,
             i => (string?)i["status"] == "SUCCEEDED", "the batch item to succeed", ct);
         var caseId = (string)item["caseId"]!;
-        Assert.Equal([(PageUrl.PageId(slow), "PENDING", null)], Outcomes(JsonNode.Parse(await client.GetStringAsync($"/api/cases/{caseId}/revisions/1", ct))!["result"]!));
+        Assert.Equal([(PageId.Of(slow).ToString(), "PENDING", null)], Outcomes(JsonNode.Parse(await client.GetStringAsync($"/api/cases/{caseId}/revisions/1", ct))!["result"]!));
 
         gate.Set();
         var summary = await Wait.UntilAsync(async () => JsonNode.Parse(await client.GetStringAsync($"/api/cases/{caseId}?view=summary", ct))!,
             s => (string?)s["pageReading"]?["status"] == "SUCCEEDED", "the Case's page job to succeed", ct);
 
         Assert.Equal(2, (int)summary["pageReading"]!["revision"]!);
-        Assert.Equal([(PageUrl.PageId(slow), "READ", "PINNED")], Outcomes(JsonNode.Parse(await client.GetStringAsync($"/api/cases/{caseId}/revisions/2", ct))!["result"]!));
+        Assert.Equal([(PageId.Of(slow).ToString(), "READ", "PINNED")], Outcomes(JsonNode.Parse(await client.GetStringAsync($"/api/cases/{caseId}/revisions/2", ct))!["result"]!));
     }
 
     // A URL that breaks a rule, or more than 500, refuses the whole request naming the index and the rule, never the URL:
@@ -172,12 +172,12 @@ public sealed class CasePagesApiTests(ApiHost api) : IClassFixture<ApiHost>
         string[] valid = url == "501" ? urls : [urls[0]];
         foreach (var u in new[] { valid[0], valid[^1] }.Distinct())
         {
-            using var page = await client.GetAsync($"/api/pages/{PageUrl.PageId(u)}", ct);
+            using var page = await client.GetAsync($"/api/pages/{PageId.Of(u)}", ct);
             Assert.Equal(HttpStatusCode.NotFound, page.StatusCode);
         }
         // Nothing of this request is fetched, the refused URL included wherever it parses as a URI.
         var own = urls.Select(u => Uri.TryCreate(u, UriKind.Absolute, out var parsed) ? parsed.AbsolutePath : null).OfType<string>().ToHashSet(StringComparer.Ordinal);
-        lock (stub.Requested) Assert.DoesNotContain(stub.Requested, own.Contains);
+        Assert.DoesNotContain(stub.Requested, own.Contains);
         Assert.Empty(JsonNode.Parse(await client.GetStringAsync($"/api/cases?triggerEventId={trigger}", ct))!["items"]!.AsArray());
     }
 
@@ -206,11 +206,11 @@ public sealed class CasePagesApiTests(ApiHost api) : IClassFixture<ApiHost>
 
         var problem = JsonNode.Parse(await response.Content.ReadAsStringAsync(ct))!;
         Assert.Equal((HttpStatusCode.BadRequest, $"/api/codes/{code}"), (response.StatusCode, (string?)problem["type"]));
-        using var page = await client.GetAsync($"/api/pages/{PageUrl.PageId(url)}", ct);
+        using var page = await client.GetAsync($"/api/pages/{PageId.Of(url)}", ct);
         Assert.Equal(HttpStatusCode.NotFound, page.StatusCode);
         // The fixture's database (and its job table) is shared by every test's host, so this host's worker may fetch other
         // tests' pages: only this test's own URL is its to check.
-        lock (stub.Requested) Assert.DoesNotContain(new Uri(url).AbsolutePath, stub.Requested);
+        Assert.DoesNotContain(new Uri(url).AbsolutePath, stub.Requested);
         Assert.Empty(JsonNode.Parse(await client.GetStringAsync($"/api/cases?triggerEventId={trigger}", ct))!["items"]!.AsArray());
     }
 

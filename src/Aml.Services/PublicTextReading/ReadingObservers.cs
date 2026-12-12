@@ -9,4 +9,4 @@ public delegate Task<StageAnswer?> StageCallObserver(string reader, Func<Task<St
 public delegate IStageReader StageReaderObserver(IStageReader reader);
 
 /// <summary>Never the text or a party's name.</summary>
-public delegate void PageJudgmentObserver(string pageId, int piecesAsked, Aml.Core.PublicTextReading.Pages.PageJudgment judgment, TimeSpan elapsed);
+public delegate void PageJudgmentObserver(Aml.Core.PublicTextReading.Pages.PageId pageId, int piecesAsked, Aml.Core.PublicTextReading.Pages.PageJudgment judgment, TimeSpan elapsed);

@@ -218,7 +218,7 @@ public class RealShapeReaderTests
             ["案件資訊.txt"] = CaseTable,
             [$"名單資料_{InDigits(Pid, '０')}.txt"] = Profile(),
         });
-        Assert.Equal("DJ:" + Pid, input.Profiles[Pid].ProfileKey);
+        Assert.Equal("DJ:" + Pid, input.Profiles[Pid].ProfileKey.ToString());
         Assert.DoesNotContain(input.Subject.Findings, f => f.StartsWith("UNSUPPORTED_ATTACHMENT", StringComparison.Ordinal));
     }
 

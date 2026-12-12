@@ -1,5 +1,4 @@
 using Aml.Core.PartiesAndLists;
-using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.PublicTextReading;
 
 namespace Aml.Core.Cases;
@@ -8,10 +7,10 @@ public static class CaseNews
 {
     public static IReadOnlyList<NewsItem> Of(CaseInput input, SourceProfile profile) =>
         PageCandidates.Find(input, profile.ProfileKey) is { } page ? [PageCandidates.News(page, profile.ProfileKey)]
-        : input.NewsByProfileId.GetValueOrDefault(ProfileKeys.IdOf(profile.ProfileKey)) ?? [];
+        : input.NewsByProfileId.GetValueOrDefault(profile.ProfileKey.Id) ?? [];
 
     public static string ReadingKey(SourceProfile profile) =>
-        ProfileKeys.IsWeb(profile.ProfileKey) ? profile.ProfileKey : ProfileKeys.IdOf(profile.ProfileKey);
+        profile.ProfileKey.IsWeb ? profile.ProfileKey.ToString() : profile.ProfileKey.Id;
 
     /// <param name="read">Read elsewhere (the platform); null: read here with <paramref name="model"/>.</param>
     public static IReadOnlyList<IReadOnlyList<NewsDigest>> Digests(CaseInput input, CaseAnalysis analysis, INewsModel? model = null, DateOnly? asOf = null,
@@ -28,7 +27,7 @@ public static class CaseNews
         {
             var news = Of(input, profile);
             // A page firm's page is cited, not read for it: no reading is asked for a firm.
-            digests.Add(ProfileKeys.IsPageFirm(profile.ProfileKey)
+            digests.Add(profile.ProfileKey.IsPageFirm
                 ? news.Select((item, i) => NewsDigests.Cite(item, NotRead, SourceRef(profile, i))).ToList()
                 : read is null || news.Count == 0
                 ? news.Select((item, i) => NewsDigests.Build(item, profile.Names, SourceRef(profile, i), model, asOf)!).ToList()

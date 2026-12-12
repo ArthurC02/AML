@@ -13,7 +13,7 @@ internal static class DocumentAgeInputs
         new(SubjectRole.Customer, null, ["張文華"], Gender.Male, dob, ["TW"], document, null, null, null, [], []);
 
     internal static SourceProfile Profile(params string[] names) =>
-        new("DJ:1", Gender.Male, names.Length == 0 ? ["張文華"] : names, [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
+        new(ProfileKey.Of("DJ:1"), Gender.Male, names.Length == 0 ? ["張文華"] : names, [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
 
     internal static NewsItem Item(string text, PartialDate? on = null) => new("1", null, "標題", "某報", on ?? On, text);
 }

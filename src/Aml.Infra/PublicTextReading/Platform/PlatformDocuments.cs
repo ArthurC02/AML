@@ -29,15 +29,18 @@ public sealed class PlatformDocuments(HttpClient http, TimeSpan timeout, TimePro
         {
             var receipts = new List<PageReceipt>(canonicalUrls.Count);
             foreach (var urls in canonicalUrls.Chunk(ReadUrlsRequest.MaxUrls))
-            {
-                using var message = PlatformCall.Request(HttpMethod.Post, Path, JsonSerializer.Serialize(new ReadUrlsRequest(urls, transient ? true : null), PlatformCall.Outbound));
-                var (status, answer) = await PlatformCall.SendAsync(http, message, timeout, clock, Observer(ReadUrls), within).ConfigureAwait(false);
-                using var document = answer!;
-                if (status != HttpStatusCode.OK) throw new InvalidDataException($"The platform answered readUrls with {(int)status}; the contract answers 200.");
-                receipts.AddRange(Receipts(document, [.. urls.Select(PageUrl.PageId)]));
-            }
+                receipts.AddRange(await ReadUrlsAsync(urls, transient, within).ConfigureAwait(false));
             return receipts;
         }, ct);
+
+    private async Task<IReadOnlyList<PageReceipt>> ReadUrlsAsync(string[] urls, bool transient, CancellationToken within)
+    {
+        using var message = PlatformCall.Request(HttpMethod.Post, Path, JsonSerializer.Serialize(new ReadUrlsRequest(urls, transient ? true : null), PlatformCall.Outbound));
+        var (status, answer) = await PlatformCall.SendAsync(http, message, timeout, clock, Observer(ReadUrls), within).ConfigureAwait(false);
+        using var document = answer!;
+        if (status != HttpStatusCode.OK) throw new InvalidDataException($"The platform answered readUrls with {(int)status}; the contract answers 200.");
+        return Receipts(document, [.. urls.Select(PageId.Of)]);
+    }
 
     // A call of many chunks ends PLATFORM_UNAVAILABLE at one bound, not one a chunk.
     private async Task<T> WithinTimeoutAsync<T>(Func<CancellationToken, Task<T>> calls, CancellationToken ct)
@@ -54,9 +57,8 @@ public sealed class PlatformDocuments(HttpClient http, TimeSpan timeout, TimePro
         }
     }
 
-    public async Task<PageRecord?> GetAsync(string pageId, CancellationToken ct)
+    public async Task<PageRecord?> GetAsync(PageId pageId, CancellationToken ct)
     {
-        if (!PageUrl.IsPageId(pageId)) return null;
         using var message = PlatformCall.Request(HttpMethod.Get, $"{Path}/{pageId}");
         var (status, answer) = await PlatformCall.SendAsync(http, message, timeout, clock, Observer(GetDocument), ct, bodilessAnswer: HttpStatusCode.NotFound).ConfigureAwait(false);
         if (answer is null) return null;
@@ -73,49 +75,44 @@ public sealed class PlatformDocuments(HttpClient http, TimeSpan timeout, TimePro
     /// cut off, a bound passed, 5xx, 408, 429, another media type or an unparseable line is <see cref="PlatformUnavailableException"/>;
     /// another 4xx <see cref="PlatformRequestRejectedException"/>; a line breaking the contract <see cref="InvalidDataException"/>; the
     /// caller's own cancellation passes as itself.</summary>
-    public async IAsyncEnumerable<SettledPage> GetAllAsync(IReadOnlyList<string> pageIds, TimeSpan wait,
+    public async IAsyncEnumerable<SettledPage> GetAllAsync(IReadOnlyList<PageId> pageIds, TimeSpan wait,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {
         if (wait < TimeSpan.Zero || wait > TimeSpan.FromSeconds(GetDocumentsRequest.MaxWaitSeconds)) throw new ArgumentOutOfRangeException(nameof(wait));
         // A part of a second is the caller's error, never dropped.
         if (wait.Ticks % TimeSpan.TicksPerSecond != 0) throw new ArgumentException("A wait on the platform is whole seconds.", nameof(wait));
-        var ids = pageIds.Distinct(StringComparer.Ordinal).ToList();
+        var ids = pageIds.Distinct().ToList();
         IReceivedPages.CheckWaited(ids.Count, wait);
-        var shaped = ids.Where(PageUrl.IsPageId).ToList();
-        foreach (var id in ids.Where(id => !PageUrl.IsPageId(id))) yield return new(id, null);
         var waitSeconds = (int)wait.TotalSeconds;
         using var overall = new CancellationTokenSource(wait + timeout, clock);
         using var idle = new CancellationTokenSource(Timeout.InfiniteTimeSpan, clock);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, overall.Token, idle.Token);
-        foreach (var chunk in shaped.Chunk(GetDocumentsRequest.MaxPageIds))
-            await foreach (var page in RequestAsync(chunk, waitSeconds, idle, linked.Token, ct).ConfigureAwait(false))
-                yield return page;
+        var pages = ids.Chunk(GetDocumentsRequest.MaxPageIds).ToAsyncEnumerable().SelectMany(chunk => RequestAsync(chunk, waitSeconds, idle, linked.Token, ct));
+        await foreach (var page in pages.ConfigureAwait(false))
+            yield return page;
     }
 
-    private async IAsyncEnumerable<SettledPage> RequestAsync(string[] chunk, int waitSeconds, CancellationTokenSource idle, CancellationToken bounded,
+    private async IAsyncEnumerable<SettledPage> RequestAsync(PageId[] chunk, int waitSeconds, CancellationTokenSource idle, CancellationToken bounded,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {
+        string[] texts = [.. chunk.Select(id => id.ToString())];
         using var message = PlatformCall.Request(HttpMethod.Post, LookupPath,
-            JsonSerializer.Serialize(new GetDocumentsRequest(chunk, waitSeconds == 0 ? null : waitSeconds), PlatformCall.Outbound));
-        var asked = chunk.ToHashSet(StringComparer.Ordinal);
-        var started = clock.GetTimestamp();
-        int? status = null;
+            JsonSerializer.Serialize(new GetDocumentsRequest(texts, waitSeconds == 0 ? null : waitSeconds), PlatformCall.Outbound));
+        var asked = texts.ToHashSet(StringComparer.Ordinal);
+        using var observation = new PlatformCall.Observation(clock, Observer(GetDocuments));
         // The platform starts its answer at once: the status and headers are due within the idle bound too.
         idle.CancelAfter(IdleBound);
-        try
-        {
-            using var response = await PlatformCall.SendStreamedAsync(http, message, GetDocumentsRequest.MediaType, s => status = s, bounded, ct).ConfigureAwait(false);
-            using var reader = new StreamReader(await ReadingAsync(() => response.Content.ReadAsStreamAsync(bounded), ct).ConfigureAwait(false), System.Text.Encoding.UTF8);
-            await foreach (var page in PagesAsync(reader, asked, idle, bounded, ct).ConfigureAwait(false))
-                yield return page;
-        }
-        finally
-        {
-            observe?.Invoke(GetDocuments, status, clock.GetElapsedTime(started));
-        }
+        using var response = await PlatformCall.SendStreamedAsync(http, message, GetDocumentsRequest.MediaType, observation, bounded, ct).ConfigureAwait(false);
+        using var reader = new StreamReader(await ReadingAsync(() => response.Content.ReadAsStreamAsync(bounded), ct).ConfigureAwait(false), System.Text.Encoding.UTF8);
+        await foreach (var page in PagesAsync(reader, asked, idle, bounded, ct).ConfigureAwait(false))
+            yield return page;
     }
 
-    private async IAsyncEnumerable<SettledPage> PagesAsync(StreamReader reader, HashSet<string> asked, CancellationTokenSource idle,
+    // A heartbeat is no page, and the last line ends the answer: no line is read after it.
+    private IAsyncEnumerable<SettledPage> PagesAsync(StreamReader reader, HashSet<string> asked, CancellationTokenSource idle, CancellationToken bounded, CancellationToken ct) =>
+        LinesAsync(reader, asked, idle, bounded, ct).TakeWhile(line => !line.Ended).Where(line => line.Page is not null).Select(line => line.Page!);
+
+    private async IAsyncEnumerable<(bool Ended, SettledPage? Page)> LinesAsync(StreamReader reader, HashSet<string> asked, CancellationTokenSource idle,
         CancellationToken bounded, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {
         var yielded = new HashSet<string>(StringComparer.Ordinal);
@@ -124,9 +121,7 @@ public sealed class PlatformDocuments(HttpClient http, TimeSpan timeout, TimePro
             idle.CancelAfter(IdleBound);
             var text = await ReadingAsync(() => reader.ReadLineAsync(bounded).AsTask(), ct).ConfigureAwait(false);
             idle.CancelAfter(Timeout.InfiniteTimeSpan);
-            var (ended, page) = Line(text, asked, yielded);
-            if (ended) yield break;
-            if (page is not null) yield return page;
+            yield return Line(text, asked, yielded);
         }
     }
 
@@ -149,32 +144,48 @@ public sealed class PlatformDocuments(HttpClient http, TimeSpan timeout, TimePro
         PlatformCall.RequireSchemaVersion(root, DocumentResponse.CurrentSchemaVersion);
         if (root.TryGetProperty("complete", out _))
         {
-            if (PlatformCall.Absent(root, typeof(DocumentsEnd)) is { } missing) throw new InvalidDataException($"The platform's document lacks a valid {missing}.");
-            var end = PlatformCall.Read<DocumentsEnd>(line, GetDocuments) ?? throw Lacks("complete");
-            if (!end.Complete || end.Pending.Count != end.Pending.Distinct(StringComparer.Ordinal).Count()
-                || end.Pending.Any(id => !asked.Contains(id) || yielded.Contains(id)) || end.Pending.Count + yielded.Count != asked.Count)
-                throw new InvalidDataException("The platform's last line does not name every page asked for and not answered.");
+            RequireEnd(Strict<DocumentsEnd>(line, GetDocuments, "complete"), asked, yielded);
             return (true, null);
         }
         if (root.TryGetProperty("waiting", out _))
         {
-            if (PlatformCall.Absent(root, typeof(DocumentsWaiting)) is { } missing) throw new InvalidDataException($"The platform's document lacks a valid {missing}.");
-            var beat = PlatformCall.Read<DocumentsWaiting>(line, GetDocuments) ?? throw Lacks("waiting");
-            if (beat.Waiting.Any(id => !asked.Contains(id) || yielded.Contains(id)))
-                throw new InvalidDataException("The platform's heartbeat names a page not asked for or already answered.");
+            RequireHeartbeat(Strict<DocumentsWaiting>(line, GetDocuments, "waiting"), asked, yielded);
             return (false, null);
         }
+        return (false, Settled(line, asked, yielded));
+    }
+
+    private static void RequireEnd(DocumentsEnd end, HashSet<string> asked, HashSet<string> yielded)
+    {
+        if (!end.Complete || end.Pending.Count != end.Pending.Distinct(StringComparer.Ordinal).Count()
+            || end.Pending.Any(id => !asked.Contains(id) || yielded.Contains(id)) || end.Pending.Count + yielded.Count != asked.Count)
+            throw new InvalidDataException("The platform's last line does not name every page asked for and not answered.");
+    }
+
+    private static void RequireHeartbeat(DocumentsWaiting beat, HashSet<string> asked, HashSet<string> yielded)
+    {
+        if (beat.Waiting.Any(id => !asked.Contains(id) || yielded.Contains(id)))
+            throw new InvalidDataException("The platform's heartbeat names a page not asked for or already answered.");
+    }
+
+    private SettledPage Settled(JsonDocument line, HashSet<string> asked, HashSet<string> yielded)
+    {
+        var root = line.RootElement;
         if (!root.TryGetProperty("pageId", out var id) || id.ValueKind != JsonValueKind.String) throw Lacks("pageId");
         var pageId = id.GetString()!;
         if (!asked.Contains(pageId)) throw new InvalidDataException("The platform answered with another page than the one asked for.");
         if (!yielded.Add(pageId)) throw new InvalidDataException("The platform answered a page twice.");
         if (!root.TryGetProperty("document", out var document)) throw Lacks("document");
         if (document.ValueKind != JsonValueKind.Null) Shape(document, pageId, Missing);
-        if (PlatformCall.Absent(root, typeof(DocumentLine)) is { } absent) throw new InvalidDataException($"The platform's document lacks a valid {absent}.");
-        var read = PlatformCall.Read<DocumentLine>(line, GetDocuments) ?? throw Lacks("document");
+        var read = Strict<DocumentLine>(line, GetDocuments, "document");
         if (read.Document is { Status: PageStatus.Pending }) throw new InvalidDataException("The platform answered a page still PENDING as settled.");
-        return (false, new(pageId, read.Document is { } page ? Checked(page, pageId, "$.document") : null));
+        var asId = PageId.Parse(pageId);
+        return new(asId, read.Document is { } page ? Checked(page, asId, "$.document") : null);
     }
+
+    // Every mandatory value checked on the wire first: a value type left out would read as its default.
+    private static T Strict<T>(JsonDocument answer, string operation, string field) where T : class =>
+        PlatformCall.Absent(answer.RootElement, typeof(T)) is { } absent ? throw Lacks(absent) : PlatformCall.Read<T>(answer, operation) ?? throw Lacks(field);
 
     private static JsonDocument ParsedLine(string? text)
     {
@@ -190,26 +201,33 @@ public sealed class PlatformDocuments(HttpClient http, TimeSpan timeout, TimePro
     }
 
     /// <summary>Every page is tried, so one that fails leaves none of the others unreleased; the first failure is thrown after.</summary>
-    public async Task ReleaseAsync(IReadOnlyList<string> pageIds, CancellationToken ct)
+    public async Task ReleaseAsync(IReadOnlyList<PageId> pageIds, CancellationToken ct)
     {
         Exception? first = null;
-        foreach (var pageId in pageIds.Where(PageUrl.IsPageId))
+        foreach (var pageId in pageIds)
         {
-            try
-            {
-                await ReleaseAsync(pageId, ct).ConfigureAwait(false);
-            }
-#pragma warning disable CA1031 // kept and thrown after the other pages are tried
-            catch (Exception e) when (!ct.IsCancellationRequested)
-#pragma warning restore CA1031
-            {
-                first ??= e;
-            }
+            var failure = await ReleaseFailureAsync(pageId, ct).ConfigureAwait(false);
+            first ??= failure;
         }
         if (first is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(first);
     }
 
-    private async Task ReleaseAsync(string pageId, CancellationToken ct)
+    private async Task<Exception?> ReleaseFailureAsync(PageId pageId, CancellationToken ct)
+    {
+        try
+        {
+            await ReleaseAsync(pageId, ct).ConfigureAwait(false);
+            return null;
+        }
+#pragma warning disable CA1031 // kept and thrown after the other pages are tried
+        catch (Exception e) when (!ct.IsCancellationRequested)
+#pragma warning restore CA1031
+        {
+            return e;
+        }
+    }
+
+    private async Task ReleaseAsync(PageId pageId, CancellationToken ct)
     {
         using var message = PlatformCall.Request(HttpMethod.Delete, $"{Path}/{pageId}");
         var (status, answer) = await PlatformCall.SendAsync(http, message, timeout, clock, Observer(ReleaseDocument), ct, bodilessAnswer: HttpStatusCode.NoContent).ConfigureAwait(false);
@@ -220,34 +238,34 @@ public sealed class PlatformDocuments(HttpClient http, TimeSpan timeout, TimePro
     private Action<int?, TimeSpan>? Observer(string operation) => observe is null ? null : (status, elapsed) => observe(operation, status, elapsed);
 
     // Never a rule: the bank sends canonical URLs only. Read strictly: a text or reading in a receipt refuses the answer.
-    private static IReadOnlyList<PageReceipt> Receipts(JsonDocument answer, string[] pageIds)
+    private static IReadOnlyList<PageReceipt> Receipts(JsonDocument answer, PageId[] pageIds)
     {
         var root = answer.RootElement;
         PlatformCall.RequireSchemaVersion(root, DocumentResponse.CurrentSchemaVersion);
         if (!root.TryGetProperty("pages", out var list) || list.ValueKind != JsonValueKind.Array) throw Lacks("pages");
         if (list.GetArrayLength() != pageIds.Length) throw new InvalidDataException("The platform answered readUrls for another number of pages than asked.");
-        foreach (var (entry, pageId) in list.EnumerateArray().Zip(pageIds))
-        {
-            if (entry.ValueKind == JsonValueKind.Object && entry.TryGetProperty("rule", out var rule) && rule.ValueKind != JsonValueKind.Null)
-                throw new InvalidDataException("The platform answered a rule for a URL sent canonical.");
-            if (entry.ValueKind != JsonValueKind.Object || !entry.TryGetProperty("receipt", out var receipt) || receipt.ValueKind != JsonValueKind.Object) throw Lacks("receipt");
-            Shape(receipt, pageId, MissingFromReceipt);
-        }
-        if (PlatformCall.Absent(root, typeof(ReadUrlsResponse)) is { } absent) throw new InvalidDataException($"The platform's document lacks a valid {absent}.");
-        var read = PlatformCall.Read<ReadUrlsResponse>(answer, ReadUrls) ?? throw Lacks("pages");
+        foreach (var (entry, pageId) in list.EnumerateArray().Zip(pageIds)) RequireReceipt(entry, pageId);
+        var read = Strict<ReadUrlsResponse>(answer, ReadUrls, "pages");
         return [.. read.Pages.Select((entry, i) => entry.Receipt is { } receipt && receipt.PageId == pageIds[i]
-            && PageUrl.Read(receipt.Url).Canonical == receipt.Url && PageUrl.PageId(receipt.Url) == pageIds[i] ? receipt : throw Lacks("url"))];
+            && PageUrl.Read(receipt.Url).Canonical == receipt.Url && PageId.Of(receipt.Url) == pageIds[i] ? receipt : throw Lacks("url"))];
     }
 
-    // Checked on the wire (every mandatory value: a value type left out would read as its default), then read strictly and the
-    // page itself checked. Each person's key is the bank's own, never taken from the platform.
-    private PageRecord Document(JsonDocument answer, string pageId)
+    private static void RequireReceipt(JsonElement entry, PageId pageId)
+    {
+        if (entry.ValueKind == JsonValueKind.Object && entry.TryGetProperty("rule", out var rule) && rule.ValueKind != JsonValueKind.Null)
+            throw new InvalidDataException("The platform answered a rule for a URL sent canonical.");
+        if (entry.ValueKind != JsonValueKind.Object || !entry.TryGetProperty("receipt", out var receipt) || receipt.ValueKind != JsonValueKind.Object) throw Lacks("receipt");
+        Shape(receipt, pageId.ToString(), MissingFromReceipt);
+    }
+
+    // Checked on the wire, then read strictly and the page itself checked. Each person's key is the bank's own, never taken
+    // from the platform.
+    private PageRecord Document(JsonDocument answer, PageId pageId)
     {
         PlatformCall.RequireSchemaVersion(answer.RootElement, DocumentResponse.CurrentSchemaVersion);
         if (!answer.RootElement.TryGetProperty("document", out var document) || document.ValueKind != JsonValueKind.Object) throw Lacks("document");
-        Shape(document, pageId, Missing);
-        if (PlatformCall.Absent(answer.RootElement, typeof(DocumentResponse)) is { } absent) throw new InvalidDataException($"The platform's document lacks a valid {absent}.");
-        var page = PlatformCall.Read<DocumentResponse>(answer, "document")?.Document ?? throw Lacks("document");
+        Shape(document, pageId.ToString(), Missing);
+        var page = Strict<DocumentResponse>(answer, "document", "document").Document ?? throw Lacks("document");
         return Checked(page, pageId, "$.document");
     }
 
@@ -259,11 +277,11 @@ public sealed class PlatformDocuments(HttpClient http, TimeSpan timeout, TimePro
         if (missing(page) is { } field) throw Lacks(field);
     }
 
-    private PageRecord Checked(PageRecord page, string pageId, string path)
+    private PageRecord Checked(PageRecord page, PageId pageId, string path)
     {
         if (page.PageId != pageId) throw new InvalidDataException("The platform answered with another page than the one asked for.");
         if ((PlatformCall.Invalid(page, path) ?? Unfaithful(page, path) ?? JudgmentUnfaithful(page, path)) is { } at) throw new InvalidDataException($"The platform's document holds no valid value at {at}.");
-        if (PageUrl.Read(page.Url).Canonical != page.Url || PageUrl.PageId(page.Url) != pageId) throw Lacks("url");
+        if (PageUrl.Read(page.Url).Canonical != page.Url || PageId.Of(page.Url) != pageId) throw Lacks("url");
         // A SHA-256 of the fetched body, as the fetcher writes it; the bank cannot recompute it, it never sees those bytes.
         if (page.ContentHash is { } hash && !(hash.Length == 64 && hash.All(char.IsAsciiHexDigitLower))) throw Lacks("contentHash");
         if (!PublishedAsRead(page)) throw Lacks("publishedOn");
@@ -280,35 +298,39 @@ public sealed class PlatformDocuments(HttpClient http, TimeSpan timeout, TimePro
     // may be the merged masked form of one of the forms, as a models' entity is named.
     private string? Unfaithful(PageRecord page, string path)
     {
-        static string N(int i) => i.ToString(System.Globalization.CultureInfo.InvariantCulture);
         if (page.Status != PageStatus.Read) return null;
         if (page.Text!.Length > ReadTextItem.MaxTextLength) return $"{path}.text";
         var text = Aml.Core.SharedKernel.TextFolding.ForReading(page.Text);
-        bool Within(int at, int length) => at >= 0 && length >= 0 && at <= text.Length - length;
-        foreach (var (p, i) in page.Persons!.Select((x, i) => (x, i)))
-        {
-            var at = $"{path}.persons[{N(i)}]";
-            if (p.Forms.Select((f, k) => (f, k)).FirstOrDefault(x => string.IsNullOrWhiteSpace(x.f) || !ReadingFaithfulness.Written(x.f, text)) is { f: not null } form)
-                return $"{at}.forms[{N(form.k)}]";
-            if (string.IsNullOrWhiteSpace(p.Name) || !(ReadingFaithfulness.Written(p.Name, text) || p.Forms.Any(f => Aml.Core.SharedKernel.Normalization.CjkText.MaskedForm(f) == p.Name)))
-                return $"{at}.name";
-            if (p.Mentions.Select((m, k) => (m, k)).FirstOrDefault(x => x.m.Length < 1 || !Within(x.m.At, x.m.Length) || !p.Forms.Contains(text.Substring(x.m.At, x.m.Length)))
-                is { m: not null } mention)
-                return $"{at}.mentions[{N(mention.k)}]";
-            if (p.Identifiers.Select((d, k) => (d, k)).FirstOrDefault(x => x.d.At is { } a
-                && !(x.d.Text is { Length: > 0 } t && Within(a, t.Length) && string.CompareOrdinal(text, a, t, 0, t.Length) == 0)) is { d: not null } identifier)
-                return $"{at}.identifiers[{N(identifier.k)}].at";
-            if (p.Events.Select((e, k) => (e, k)).FirstOrDefault(x => x.e.At is { } a && !Within(a, 1)) is { e: not null } located)
-                return $"{at}.events[{N(located.k)}].at";
-            if ((ReadingFaithfulness.StageUnfaithful(p.StageBasis, p.StageReasonCodes, p.StageReaders, [page.Text], $"{at}.stageBasis", $"{at}.stageReasonCodes", $"{at}.stageReaders", knownCode)
-                ?? ReadingFaithfulness.EventsUnfaithful(p.Events.Select(e => e.Event), text, $"{at}.events")) is { } wrong)
-                return wrong;
-        }
-        if ((page.OtherEvents ?? []).Select((e, k) => (e, k)).FirstOrDefault(x => x.e.At is { } a && !Within(a, 1)) is { e: not null } other)
+        if (page.Persons!.Select((p, i) => PersonUnfaithful(p, page.Text, text, $"{path}.persons[{N(i)}]")).FirstOrDefault(wrong => wrong is not null) is { } person)
+            return person;
+        if ((page.OtherEvents ?? []).Select((e, k) => (e, k)).FirstOrDefault(x => x.e.At is { } a && !Within(text, a, 1)) is { e: not null } other)
             return $"{path}.otherEvents[{N(other.k)}].at";
         return ReadingFaithfulness.EventsUnfaithful((page.OtherEvents ?? []).Select(e => e.Event), text, $"{path}.otherEvents")
             ?? ReadingFaithfulness.ModelUnfaithful(page.Model, text, $"{path}.model");
     }
+
+    // pageText as sent, text in its reading fold.
+    private string? PersonUnfaithful(PagePerson p, string pageText, string text, string at)
+    {
+        if (p.Forms.Select((f, k) => (f, k)).FirstOrDefault(x => string.IsNullOrWhiteSpace(x.f) || !ReadingFaithfulness.Written(x.f, text)) is { f: not null } form)
+            return $"{at}.forms[{N(form.k)}]";
+        if (string.IsNullOrWhiteSpace(p.Name) || !(ReadingFaithfulness.Written(p.Name, text) || p.Forms.Any(f => Aml.Core.SharedKernel.Normalization.CjkText.MaskedForm(f) == p.Name)))
+            return $"{at}.name";
+        if (p.Mentions.Select((m, k) => (m, k)).FirstOrDefault(x => x.m.Length < 1 || !Within(text, x.m.At, x.m.Length) || !p.Forms.Contains(text.Substring(x.m.At, x.m.Length)))
+            is { m: not null } mention)
+            return $"{at}.mentions[{N(mention.k)}]";
+        if (p.Identifiers.Select((d, k) => (d, k)).FirstOrDefault(x => x.d.At is { } a
+            && !(x.d.Text is { Length: > 0 } t && Within(text, a, t.Length) && string.CompareOrdinal(text, a, t, 0, t.Length) == 0)) is { d: not null } identifier)
+            return $"{at}.identifiers[{N(identifier.k)}].at";
+        if (p.Events.Select((e, k) => (e, k)).FirstOrDefault(x => x.e.At is { } a && !Within(text, a, 1)) is { e: not null } located)
+            return $"{at}.events[{N(located.k)}].at";
+        return ReadingFaithfulness.StageUnfaithful(p.StageBasis, p.StageReasonCodes, p.StageReaders, [pageText], $"{at}.stageBasis", $"{at}.stageReasonCodes", $"{at}.stageReaders", knownCode)
+            ?? ReadingFaithfulness.EventsUnfaithful(p.Events.Select(e => e.Event), text, $"{at}.events");
+    }
+
+    private static bool Within(string text, int at, int length) => at >= 0 && length >= 0 && at <= text.Length - length;
+
+    private static string N(int i) => i.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     // The path of the first value PageJudgments.JudgeAsync cannot have given (external-sources.md#page-judgment).
     private static string? JudgmentUnfaithful(PageRecord page, string path)
@@ -324,7 +346,6 @@ public sealed class PlatformDocuments(HttpClient http, TimeSpan timeout, TimePro
         if (j.Tier != PageJudgments.Tier(category, j.Organised)) return $"{at}.tier";
         if (j.Parties.Count > PageJudgments.MaxParties || (category == PageCategory.None && j.Parties.Count > 0)) return $"{at}.parties";
         var text = Aml.Core.SharedKernel.TextFolding.ForReading(page.Text!);
-        static string N(int k) => k.ToString(System.Globalization.CultureInfo.InvariantCulture);
         if (j.Parties.Select((p, k) => (p, k)).FirstOrDefault(x => string.IsNullOrWhiteSpace(x.p.Name) || !ReadingFaithfulness.Written(x.p.Name, text)) is { p: not null } unwritten)
             return $"{at}.parties[{N(unwritten.k)}].name";
         var seen = new HashSet<(string, PagePartyKind)>();
@@ -351,19 +372,19 @@ public sealed class PlatformDocuments(HttpClient http, TimeSpan timeout, TimePro
     {
         if (MissingFromReceipt(document) is { } lacking) return lacking;
         if (document.GetProperty("status").GetString() != "READ") return null;
-        foreach (var field in new[] { "text", "contentHash" })
-            if (!Is(document, field, JsonValueKind.String)) return field;
+        if (ReadTexts.FirstOrDefault(field => !Is(document, field, JsonValueKind.String)) is { } text) return text;
         if (!document.TryGetProperty("persons", out var persons) || persons.ValueKind != JsonValueKind.Array) return "persons";
-        foreach (var person in persons.EnumerateArray())
-            if (MissingFromPerson(person) is { } lacked) return lacked;
-        return null;
+        return persons.EnumerateArray().Select(MissingFromPerson).FirstOrDefault(lacked => lacked is not null);
     }
+
+    private static readonly string[] ReadTexts = ["text", "contentHash"];
+
+    private static readonly string[] PersonTexts = ["profileKey", "name", "readBy"];
 
     private static string? MissingFromPerson(JsonElement person)
     {
         if (person.ValueKind != JsonValueKind.Object) return "persons[]";
-        foreach (var field in new[] { "profileKey", "name", "readBy" })
-            if (!Is(person, field, JsonValueKind.String)) return "persons[]." + field;
+        if (PersonTexts.FirstOrDefault(field => !Is(person, field, JsonValueKind.String)) is { } text) return "persons[]." + text;
         if (!person.TryGetProperty("stage", out var stage) || stage.ValueKind != JsonValueKind.String || !ReadingFaithfulness.StageNames.Contains(stage.GetString()!))
             return "persons[].stage";
         return PersonLists.FirstOrDefault(list => !Is(person, list, JsonValueKind.Array)) is { } list ? "persons[]." + list : null;

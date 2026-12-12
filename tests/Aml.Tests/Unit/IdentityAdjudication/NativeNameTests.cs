@@ -18,7 +18,7 @@ public class NativeNameTests
         new(SubjectRole.Customer, null, names, Gender.Male, dob ?? new PartialDate(1980, 5, 20), ["TW"], document, reference, null, null, [], []);
 
     private static SourceProfile Profile(string[] names, PartialDate[]? dobs = null, Document? document = null, string? reference = null) =>
-        new("DJ:1", Gender.Male, names, dobs ?? [new PartialDate(1980)], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")],
+        new(ProfileKey.Of("DJ:1"), Gender.Male, names, dobs ?? [new PartialDate(1980)], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")],
             [], [], [], null, [], [], Documents: document is null ? null : [document], OtherIdentifiers: reference is null ? null : [new OtherIdentifier("Ref", reference)]);
 
     /// <summary>Customer forms | Profile forms (separated by /) | the contrasted pair, or empty for silence.</summary>

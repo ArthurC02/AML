@@ -17,7 +17,7 @@ public class ReadingFoldConditionTests
     private const string Li = "\U0000F9E1"; // the compatibility form of 李
 
     private static SourceProfile Person(string name) =>
-        new("DJ:1", null, [name], [], [], [], [new("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
+        new(ProfileKey.Of("DJ:1"), null, [name], [], [], [], [new("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
 
     private static void Same<T>(string raw, Func<string, T> read, T expected)
     {

@@ -19,7 +19,7 @@ public sealed class PageStopTests : IDisposable
 {
     private const string Url = "https://news.example.test/a/1";
     private static readonly DateTimeOffset T0 = new(2026, 11, 4, 0, 0, 0, TimeSpan.Zero);
-    private static readonly string PageId = PageUrl.PageId(Url);
+    private static readonly PageId PageId = PageId.Of(Url);
 
     private readonly TestDatabase _stopped = new();
     private readonly TestDatabase _uninterrupted = new();
@@ -103,7 +103,7 @@ public sealed class PageStopTests : IDisposable
 
         await using var c = await _stopped.Db.OpenAsync(ct);
         var requeued = await c.ExecuteAsync(_stopped.Db.Sql["Page.RequeueFetchJob"],
-            new { pageId = PageId, jobId = "j-other", idempotencyKey = $"FETCH_PAGE:{PageId}:2026-11-04", now = "2026-11-04T00:01:00.0000000+00:00" });
+            new { pageId = PageId.ToString(), jobId = "j-other", idempotencyKey = $"FETCH_PAGE:{PageId}:2026-11-04", now = "2026-11-04T00:01:00.0000000+00:00" });
 
         Assert.Equal((PageStatus.Read, 0), (page.Page.Status, requeued));
         Assert.StartsWith($"{page.JobId}|SUCCEEDED|1|0|", Assert.Single(job), StringComparison.Ordinal);
@@ -143,7 +143,7 @@ public sealed class PageStopTests : IDisposable
     {
         var ct = TestContext.Current.CancellationToken;
         const string Second = "https://news.example.test/a/2";
-        var secondId = PageUrl.PageId(Second);
+        var secondId = PageId.Of(Second).ToString();
         var clock = new ManualTimeProvider(T0);
         var pages = Pages(_stopped, clock);
         foreach (var url in new[] { Url, Second })

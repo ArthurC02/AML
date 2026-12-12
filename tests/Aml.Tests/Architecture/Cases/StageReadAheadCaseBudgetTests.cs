@@ -51,7 +51,7 @@ public class StageReadAheadCaseBudgetTests : ServiceTestBase
         return one with
         {
             Rows = [.. one.Rows.Where(r => r.ProfileId != id), .. ids.SelectMany(i => one.Rows.Where(r => r.ProfileId == id).Select(r => r with { ProfileId = i }))],
-            Profiles = ids.ToDictionary(i => i, i => one.Profiles[id] with { ProfileKey = Core.PartiesAndLists.Retrieval.ProfileKeys.Prefix + i }),
+            Profiles = ids.ToDictionary(i => i, i => one.Profiles[id] with { ProfileKey = Core.PartiesAndLists.ProfileKey.Of("DJ:" + i) }),
             NewsByProfileId = shape == "none" ? new Dictionary<string, IReadOnlyList<NewsItem>>()
                 : ids.ToDictionary(i => i, i => (IReadOnlyList<NewsItem>)[.. news.Select(n => n with { ProfileId = i })]),
         };

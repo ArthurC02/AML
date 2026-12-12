@@ -26,11 +26,15 @@ public static partial class SecondLook
         var votes = items.Select(i => StageVote.Decide(new(i.Rules, null), [i.Classifier, i.LanguageModel])).ToArray();
         if (votes.Any(v => v.Missing || v.Stage != LegalStage.Unknown)) return plan;
 
-        for (var i = 0; i < items.Count; i++)
-            if (items[i] is { Classifier: { } a } item && item.LanguageModel == a && item.Rules != a && SecondLookGlossary.Fact(a) is not null)
-                plan[i] = new(TextFolding.ForReading(item.Text), forms, a, item.Rules); // text and forms in their reading fold
+        for (var i = 0; i < items.Count; i++) plan[i] = Question(items[i], forms);
         return plan;
     }
+
+    // Only the measured split: the two models agree on a stage with a fact, against the rules.
+    private static SecondLookRequest? Question(SecondLookItem item, string[] forms) =>
+        item is { Classifier: { } a } && item.LanguageModel == a && item.Rules != a && SecondLookGlossary.Fact(a) is not null
+            ? new(TextFolding.ForReading(item.Text), forms, a, item.Rules) // text and forms in their reading fold
+            : null;
 
     internal static void Apply(StageVoteResult[] votes, IReadOnlyList<string> texts, IReadOnlyList<string> names, IReadOnlyList<IStageReader> models)
     {
@@ -39,18 +43,15 @@ public static partial class SecondLook
             v.Readers.Single(r => r.Reader == Classifier).Stage, v.Readers.Single(r => r.Reader == LanguageModel).Stage)).ToArray();
         var results = replay.Revisit(items, names);
         if (results.Count != votes.Length) throw new InvalidOperationException("The second look did not replay the same group of votes.");
-        for (var i = 0; i < votes.Length; i++)
-            if (results[i] is { } result)
-            {
-                var vote = votes[i];
-                votes[i] = vote with
-                {
-                    Reading = result.Stage is { } stage ? new(stage, StageBasis.SecondLookConfirmed) : vote.Reading,
-                    NoAnswer = vote.NoAnswer || result.Outcome == NoAnswer,
-                    Readers = [.. vote.Readers, result],
-                };
-            }
+        for (var i = 0; i < votes.Length; i++) votes[i] = results[i] is { } result ? Revisited(votes[i], result) : votes[i];
     }
+
+    private static StageVoteResult Revisited(StageVoteResult vote, StageReaderResult result) => vote with
+    {
+        Reading = result.Stage is { } stage ? new(stage, StageBasis.SecondLookConfirmed) : vote.Reading,
+        NoAnswer = vote.NoAnswer || result.Outcome == NoAnswer,
+        Readers = [.. vote.Readers, result],
+    };
 
     /// <summary>Read the proposed fact, rule out the competing fact if it can be asked, and verify on the original text.</summary>
     public static async Task<(LegalStage? Proposed, StageReaderResult Entry)> ReadAsync(SecondLookRequest request, IStageEmbedding embedding,
@@ -60,30 +61,13 @@ public static partial class SecondLook
         var forms = NonBlankForms(request.Names);
         if (forms.Length == 0) return (null, Result(NotConfirmed));
         var text = TextFolding.ForReading(request.Text); // with the forms, in their reading fold: a direct caller reads as the Case does
+        var names = string.Join('、', forms);
         LegalStage? proposed = null;
         try
         {
-            var passages = new Passages(text, forms, embedding);
-            var names = string.Join('、', forms);
-            var first = await ReadFact(fact, passages, names, ask, ct).ConfigureAwait(false);
-            if (first is not { Answer: "yes", Quote: { } factQuote }) return (null, Result(NotConfirmed));
-
-            if (SecondLookGlossary.Fact(request.Competing) is { } competing
-                && await ReadFact(competing, passages, names, ask, ct).ConfigureAwait(false) is not { Answer: "no" or "not_stated" })
-                return (null, Result(NotConfirmed));
-
-            proposed = request.Proposed;
-            var context = VerificationContext(text, factQuote);
-            ct.ThrowIfCancellationRequested();
-            var verified = await ask(new(names, fact.Verification, context, Verify: true), ct).ConfigureAwait(false);
-            if (verified is not SecondLookReply.Verification { Subject: "yes" or "other_person" or "no", Happened: "happened" or "not_happened" } reply)
-                return (proposed, Result(NotConfirmed));
-            var quote = string.IsNullOrWhiteSpace(reply.Quote) ? null : reply.Quote;
-            var grounded = quote is not null && Grounded(quote, context);
-            bool? inArticle = quote is null ? null : grounded || Grounded(quote, text);
-            return (proposed, reply is { Subject: "yes", Happened: "happened" } && grounded
-                ? Result(Confirmed, request.Proposed, quote, inArticle)
-                : Result(NotConfirmed, quote: quote, grounded: inArticle));
+            var factQuote = await ProposedFactQuote(request, fact, new Passages(text, forms, embedding), names, ask, ct).ConfigureAwait(false);
+            proposed = factQuote is null ? null : request.Proposed;
+            return factQuote is null ? (null, Result(NotConfirmed)) : (proposed, await Verify(request.Proposed, fact, factQuote, text, names, ask, ct).ConfigureAwait(false));
         }
 #pragma warning disable CA1031 // An unavailable reader never decides a vote; caller cancellation still stops the entire analysis.
         catch (Exception e) when (e is not OutOfMemoryException && !ct.IsCancellationRequested)
@@ -92,6 +76,32 @@ public static partial class SecondLook
             observeFailure?.Invoke(e);
             return (proposed, Result(NoAnswer));
         }
+    }
+
+    // The proposed fact's quote when it is read and the competing fact, where it can be asked, is ruled out; else null.
+    private static async Task<string?> ProposedFactQuote(SecondLookRequest request, StageFact fact, Passages passages, string names,
+        Func<SecondLookQuestion, CancellationToken, Task<SecondLookReply?>> ask, CancellationToken ct)
+    {
+        if (await ReadFact(fact, passages, names, ask, ct).ConfigureAwait(false) is not { Answer: "yes", Quote: { } factQuote }) return null;
+        return SecondLookGlossary.Fact(request.Competing) is not { } competing
+            || await ReadFact(competing, passages, names, ask, ct).ConfigureAwait(false) is { Answer: "no" or "not_stated" } ? factQuote : null;
+    }
+
+    // Asked on the original text around the fact's quote: confirmed only by the person, a fact that happened and a grounded quote.
+    private static async Task<StageReaderResult> Verify(LegalStage proposed, StageFact fact, string factQuote, string text, string names,
+        Func<SecondLookQuestion, CancellationToken, Task<SecondLookReply?>> ask, CancellationToken ct)
+    {
+        var context = VerificationContext(text, factQuote);
+        ct.ThrowIfCancellationRequested();
+        var verified = await ask(new(names, fact.Verification, context, Verify: true), ct).ConfigureAwait(false);
+        if (verified is not SecondLookReply.Verification { Subject: "yes" or "other_person" or "no", Happened: "happened" or "not_happened" } reply)
+            return Result(NotConfirmed);
+        var quote = string.IsNullOrWhiteSpace(reply.Quote) ? null : reply.Quote;
+        var grounded = quote is not null && Grounded(quote, context);
+        bool? inArticle = quote is null ? null : grounded || Grounded(quote, text);
+        return reply is { Subject: "yes", Happened: "happened" } && grounded
+            ? Result(Confirmed, proposed, quote, inArticle)
+            : Result(NotConfirmed, quote: quote, grounded: inArticle);
     }
 
     private static StageReaderResult Result(string outcome, LegalStage? stage = null, string? quote = null, bool? grounded = null) =>
@@ -139,87 +149,106 @@ public static partial class SecondLook
             var choices = Enumerable.Range(0, _sentences.Length).Where(i => !exclude.Contains(i)).ToArray();
             if (choices.Length == 0) return null;
             // Exclusion affects selection and rendering, not the measured sentence vectors or name proximity.
-            int[] Neighbours(int i) => [.. Enumerable.Range(Math.Max(0, i - 1), Math.Min(_sentences.Length - 1, i + 1) - Math.Max(0, i - 1) + 1)];
             var neighbours = choices.ToDictionary(i => i, Neighbours);
-            var inputs = choices.Select(i =>
-            {
-                var n = neighbours[i];
-                return "title: none | text: " + text[_sentences[n[0]].Start.Value.._sentences[n[^1]].End.Value]
-                    .ReplaceLineEndings(" ").Replace('\v', ' ');
-            }).ToArray();
+            var inputs = choices.Select(i => Input(neighbours[i])).ToArray();
             var question = "task: search result | query: " + query.Replace("{n}", queryNames, StringComparison.Ordinal);
-            var missing = inputs.Append(question).Distinct(StringComparer.Ordinal).Where(s => !_embeddings.ContainsKey(s)).ToArray();
-            if (missing.Length > 0)
-            {
-                var vectors = embedding.Embed(missing, ct);
-                if (vectors.Count != missing.Length) throw new InvalidDataException("The stage embedding returned the wrong number of vectors.");
-                for (var i = 0; i < missing.Length; i++) _embeddings.Add(missing[i], vectors[i]);
-            }
+            Embed(inputs.Append(question), ct);
             var ranked = choices.Select((i, j) => (Index: i, Score: Dot(_embeddings[inputs[j]], _embeddings[question])))
                 .OrderByDescending(x => x.Score).Select(x => x.Index).ToArray();
             var near = ranked.Where(i => neighbours[i].Any(HasName)).Take(SecondLookGlossary.TopPassages).ToArray();
             var selected = near.Length >= SecondLookGlossary.MinNearName ? near : ranked.Take(SecondLookGlossary.TopPassages).ToArray();
-            for (var keep = selected.Length; keep > 0; keep--)
-            {
-                var included = selected.Take(keep).SelectMany(i => neighbours[i]).Where(i => !exclude.Contains(i)).Distinct().Order().ToArray();
-                var passage = new StringBuilder();
-                var previous = -1;
-                foreach (var i in included)
-                {
-                    if (previous != -1)
-                    {
-                        var gap = Trim(text, _sentences[previous].End.Value, _sentences[i].Start.Value);
-                        passage.Append(previous + 1 == i && gap.Start.Value == gap.End.Value ? ' ' : '…');
-                    }
-                    passage.Append(text.AsSpan(_sentences[i]));
-                    previous = i;
-                }
-                var joined = passage.ToString();
-                var end = Advance(joined, 0, SecondLookGlossary.MaxPassageChars);
-                if (end < joined.Length && keep > 1) continue;
-                return new(joined[..end], [.. included]);
-            }
-            return null;
+            Passage? passage = null;
+            for (var keep = selected.Length; keep > 0 && passage is null; keep--) passage = Fitting(selected, keep, neighbours, exclude);
+            return passage;
         }
+
+        private int[] Neighbours(int i) => [.. Enumerable.Range(Math.Max(0, i - 1), Math.Min(_sentences.Length - 1, i + 1) - Math.Max(0, i - 1) + 1)];
+
+        private string Input(int[] neighbours) =>
+            "title: none | text: " + text[_sentences[neighbours[0]].Start.Value.._sentences[neighbours[^1]].End.Value].ReplaceLineEndings(" ").Replace('\v', ' ');
+
+        private void Embed(IEnumerable<string> inputs, CancellationToken ct)
+        {
+            var missing = inputs.Distinct(StringComparer.Ordinal).Where(s => !_embeddings.ContainsKey(s)).ToArray();
+            if (missing.Length == 0) return;
+            var vectors = embedding.Embed(missing, ct);
+            if (vectors.Count != missing.Length) throw new InvalidDataException("The stage embedding returned the wrong number of vectors.");
+            for (var i = 0; i < missing.Length; i++) _embeddings.Add(missing[i], vectors[i]);
+        }
+
+        // The first keep selected sentences with their neighbours, if they fit; the first alone is cut to fit.
+        private Passage? Fitting(int[] selected, int keep, Dictionary<int, int[]> neighbours, HashSet<int> exclude)
+        {
+            var included = selected.Take(keep).SelectMany(i => neighbours[i]).Where(i => !exclude.Contains(i)).Distinct().Order().ToArray();
+            var joined = Joined(included);
+            var end = Advance(joined, 0, SecondLookGlossary.MaxPassageChars);
+            return end < joined.Length && keep > 1 ? null : new(joined[..end], [.. included]);
+        }
+
+        private string Joined(int[] included)
+        {
+            var passage = new StringBuilder();
+            var previous = -1;
+            foreach (var i in included)
+            {
+                passage.Append(Gap(previous, i)).Append(text.AsSpan(_sentences[i]));
+                previous = i;
+            }
+            return passage.ToString();
+        }
+
+        // Adjacent sentences with nothing between them join with a space; any other gap is marked.
+        private string Gap(int previous, int next) =>
+            previous == -1 ? ""
+            : previous + 1 == next && Trim(text, _sentences[previous].End.Value, _sentences[next].Start.Value) is var gap && gap.Start.Value == gap.End.Value ? " "
+            : "…";
 
         private bool HasName(int i)
         {
             var sentence = text.AsSpan(_sentences[i]);
-            foreach (var name in names)
-                if (sentence.Contains(name, StringComparison.Ordinal)) return true;
-            return false;
+            var n = 0;
+            while (n < names.Count && !sentence.Contains(names[n], StringComparison.Ordinal)) n++;
+            return n < names.Count;
         }
     }
 
     private static string VerificationContext(string text, string quote)
     {
         var (compact, offsets) = TextSpacing.RemoveWhiteSpaceAndInformationSeparatorsWithOffsets(TextFolding.ForReading(text));
-        foreach (var part in Parts(quote).OrderByDescending(p => CodePointCount(p)))
-        {
-            var key = Compact(part);
-            var match = compact.IndexOf(key, StringComparison.Ordinal);
-            if (match < 0) continue;
-            var start = offsets[match];
-            var last = Retreat(text, offsets[match + key.Length - 1] + 1);
-            var left = start;
-            var right = last;
-            var final = Retreat(text, text.Length);
-            for (var i = 0; i < SecondLookGlossary.ContextSentences; i++)
-            {
-                while (left > 0 && !TextCharacters.IsSentenceOrLineEnd(text[left - 1])) left--;
-                if (left > 0) left--;
-                while (right < final && !TextCharacters.IsSentenceOrLineEnd(text[right])) right++;
-                if (right < final) right++;
-            }
-            var context = text[Trim(text, left, Advance(text, right, 1))];
-            if (Advance(context, 0, SecondLookGlossary.MaxContextChars) == context.Length) return context;
+        // The longest part of the quote found in the text.
+        var (key, match) = Parts(quote).OrderByDescending(p => CodePointCount(p)).Select(Compact)
+            .Select(k => (Key: k, At: compact.IndexOf(k, StringComparison.Ordinal))).FirstOrDefault(k => k.At >= 0);
+        return key is null ? "" : ContextAround(text, offsets[match], Retreat(text, offsets[match + key.Length - 1] + 1));
+    }
 
-            // The frozen crop offsets the stripped window using the midpoint in the unstripped text.
-            var center = CodePointCount(text.AsSpan(left, start - left)) + CodePointCount(text.AsSpan(start, last - start)) / 2;
-            var from = Advance(context, 0, Math.Max(0, center - SecondLookGlossary.ContextCentre));
-            return context[from..Advance(context, from, SecondLookGlossary.MaxContextChars)];
-        }
-        return "";
+    // The sentences around text[start..last], cropped to the longest context the verification is asked on.
+    private static string ContextAround(string text, int start, int last)
+    {
+        var left = start;
+        var right = last;
+        var final = Retreat(text, text.Length);
+        for (var i = 0; i < SecondLookGlossary.ContextSentences; i++) (left, right) = (SentenceBefore(text, left), SentenceAfter(text, right, final));
+        var context = text[Trim(text, left, Advance(text, right, 1))];
+        if (Advance(context, 0, SecondLookGlossary.MaxContextChars) == context.Length) return context;
+
+        // The frozen crop offsets the stripped window using the midpoint in the unstripped text.
+        var center = CodePointCount(text.AsSpan(left, start - left)) + CodePointCount(text.AsSpan(start, last - start)) / 2;
+        var from = Advance(context, 0, Math.Max(0, center - SecondLookGlossary.ContextCentre));
+        return context[from..Advance(context, from, SecondLookGlossary.MaxContextChars)];
+    }
+
+    // Back to the end of the sentence before, and past it.
+    private static int SentenceBefore(string text, int left)
+    {
+        while (left > 0 && !TextCharacters.IsSentenceOrLineEnd(text[left - 1])) left--;
+        return left > 0 ? left - 1 : left;
+    }
+
+    // On to the end of this sentence, and past it.
+    private static int SentenceAfter(string text, int right, int final)
+    {
+        while (right < final && !TextCharacters.IsSentenceOrLineEnd(text[right])) right++;
+        return right < final ? right + 1 : right;
     }
 
     internal static bool Grounded(string quote, string text, IReadOnlyList<string>? names = null)
@@ -234,15 +263,11 @@ public static partial class SecondLook
             return keys.All(k => content.Contains(k, StringComparison.Ordinal));
         }
 
+        // Every part is in the text, and one of them near a name.
         var (compact, offsets) = TextSpacing.RemoveWhiteSpaceAndInformationSeparatorsWithOffsets(TextFolding.ForReading(text));
-        var byName = false;
-        foreach (var key in keys)
-        {
-            var match = compact.IndexOf(key, StringComparison.Ordinal);
-            if (match < 0) return false;
-            if (!byName) byName = NearName(text, offsets[match], offsets[match + key.Length - 1], names);
-        }
-        return byName;
+        var matches = Array.ConvertAll(keys, k => compact.IndexOf(k, StringComparison.Ordinal));
+        return Array.IndexOf(matches, -1) < 0
+            && Enumerable.Range(0, keys.Length).Any(i => NearName(text, offsets[matches[i]], offsets[matches[i] + keys[i].Length - 1], names));
     }
 
     private static bool NearName(string text, int start, int end, IReadOnlyList<string> names)
@@ -274,17 +299,24 @@ public static partial class SecondLook
     // A quote and the text it is grounded in are compared through the reading fold: a model may quote either form.
     private static string Compact(string s) => TextSpacing.RemoveWhiteSpaceAndInformationSeparators(TextFolding.ForReading(s));
 
-    private static IEnumerable<Range> Sentences(string text)
+    private static IEnumerable<Range> Sentences(string text) => Pieces(text).Where(p => p.End.Value > p.Start.Value);
+
+    // A sentence end stays with its sentence, a line break with neither; blank pieces too.
+    private static IEnumerable<Range> Pieces(string text)
     {
-        var start = 0;
-        for (var i = 0; i <= text.Length; i++)
+        for (var start = 0; start <= text.Length;)
         {
-            if (i < text.Length && !TextCharacters.IsLineBreak(text[i]) && !TextCharacters.IsSentenceEnd(text[i])) continue;
-            var end = i < text.Length && !TextCharacters.IsLineBreak(text[i]) ? i + 1 : i;
-            var piece = Trim(text, start, end);
-            if (piece.End.Value > piece.Start.Value) yield return piece;
+            var i = PieceEnd(text, start);
+            yield return Trim(text, start, i < text.Length && !TextCharacters.IsLineBreak(text[i]) ? i + 1 : i);
             start = i + 1;
         }
+    }
+
+    // The first line break or sentence end at or after start; the text's length when there is none.
+    private static int PieceEnd(string text, int start)
+    {
+        while (start < text.Length && !TextCharacters.IsLineBreak(text[start]) && !TextCharacters.IsSentenceEnd(text[start])) start++;
+        return start;
     }
 
     private static bool IsPassageEnd(char c) => TextCharacters.IsSentenceOrLineEnd(c) || c == '…';

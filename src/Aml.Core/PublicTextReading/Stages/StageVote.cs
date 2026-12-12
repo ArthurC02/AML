@@ -26,16 +26,15 @@ internal static class StageVote
         // A model may quote either form of a full-width letter or a compatibility ideograph: both sides are read folded.
         var squashed = TextSpacing.RemoveWhiteSpace(TextFolding.ForReading(news));
         var readers = new List<StageReaderResult> { new(StageReaderNames.Rules, rules.Stage, rules.Basis) };
-        foreach (var model in models)
-            if (Ask(model, news, names) is { } answer)
-            {
-                var quote = string.IsNullOrEmpty(answer.Quote) ? null : answer.Quote;
-                readers.Add(new(model.Name, answer.Stage, Quote: quote, QuoteInText: quote is null ? null : TextSpacing.RemoveWhiteSpace(TextFolding.ForReading(quote)) is { Length: > 0 } q && squashed.Contains(q, StringComparison.Ordinal)));
-            }
-            else
-                readers.Add(new(model.Name, null));
+        foreach (var model in models) readers.Add(Ask(model, news, names) is { } answer ? Answered(model.Name, answer, squashed) : new(model.Name, null));
         var (stage, basis, disagree, missing) = Decide(rules, [.. readers.Skip(1).Select(r => r.Stage)]);
         return new(new(stage, basis), disagree, missing, readers);
+    }
+
+    private static StageReaderResult Answered(string reader, StageAnswer answer, string squashed)
+    {
+        var quote = string.IsNullOrEmpty(answer.Quote) ? null : answer.Quote;
+        return new(reader, answer.Stage, Quote: quote, QuoteInText: quote is null ? null : TextSpacing.RemoveWhiteSpace(TextFolding.ForReading(quote)) is { Length: > 0 } q && squashed.Contains(q, StringComparison.Ordinal));
     }
 
     // Any failure is a missing answer; no caller token reaches here, so a cancellation is the reader's own timeout.

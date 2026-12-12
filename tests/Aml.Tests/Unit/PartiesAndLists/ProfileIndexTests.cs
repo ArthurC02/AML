@@ -11,7 +11,7 @@ public class ProfileIndexTests
 {
     private static SourceProfile Profile(string key, string[] names, Gender? gender = Gender.Male, IReadOnlyList<Document>? docs = null,
         IReadOnlyList<ProfileRelationship>? links = null, IReadOnlyList<PartialDate>? dobs = null) =>
-        new("DJ:" + key, gender, names, dobs ?? [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")],
+        new(ProfileKey.Of("DJ:" + key), gender, names, dobs ?? [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")],
             [], [], links ?? [], null, [], [], docs);
 
     private static readonly Document Id = new("TW_NATIONAL_ID", "A123456789", "TW");
@@ -57,8 +57,8 @@ public class ProfileIndexTests
         Assert.Empty(result.Groups);
         Assert.Equal(
             [
-                new MergeEdge("DJ:A", "DJ:B", ProfileMerge.SharedDocument, "TW_NATIONAL_ID|TW|A123456789", "MERGE_GENDER_CONFLICT(DJ:A,DJ:C)"),
-                new MergeEdge("DJ:B", "DJ:C", ProfileMerge.SourceLink, null, "MERGE_GENDER_CONFLICT(DJ:A,DJ:C)"),
+                new MergeEdge(ProfileKey.Of("DJ:A"), ProfileKey.Of("DJ:B"), ProfileMerge.SharedDocument, "TW_NATIONAL_ID|TW|A123456789", "MERGE_GENDER_CONFLICT(DJ:A,DJ:C)"),
+                new MergeEdge(ProfileKey.Of("DJ:B"), ProfileKey.Of("DJ:C"), ProfileMerge.SourceLink, null, "MERGE_GENDER_CONFLICT(DJ:A,DJ:C)"),
             ], result.Rejected);
     }
 
@@ -70,7 +70,7 @@ public class ProfileIndexTests
         Assert.Equal("MERGE_DOB_CONFLICT(DJ:1,DJ:2)", Assert.Single(refused.Rejected).Conflict);
 
         var merged = ProfileMerge.Group([Profile("1", ["甲"], docs: [Id], dobs: [new(1970)]), Profile("2", ["乙"], docs: [Id], dobs: [new(1970, 5, 1)])]);
-        Assert.Equal(["DJ:1", "DJ:2"], Assert.Single(merged).ProfileKeys);
+        Assert.Equal(["DJ:1", "DJ:2"], Assert.Single(merged).ProfileKeys.Select(k => k.ToString()));
         Assert.Equal(["1", "2"], merged[0].ProfileIds);
     }
 
@@ -117,7 +117,7 @@ public class ProfileIndexTests
         ];
         var index = new ProfileIndex(others.Select((n, i) => Profile($"M{i}", [n])).Append(Profile("T", ["Mohamed Alrashid"])));
         var hits = index.Search("Mohammed Al-Rashid");
-        Assert.Contains(hits, h => h.ProfileKey == "DJ:T");
+        Assert.Contains(hits, h => h.ProfileKey.ToString() == "DJ:T");
         Assert.Equal(10, hits.Count);
         Assert.All(hits, h => Assert.True(h.Truncated)); // eleven Profiles matched, ten returned
     }
@@ -131,7 +131,7 @@ public class ProfileIndexTests
         Assert.All(hits, h => Assert.Equal((ProfileIndex.ExactAlias, true), (h.Route, h.Truncated)));
 
         var few = index.Search("張文成", top: 20);
-        Assert.Equal("DJ:X", few[0].ProfileKey);
+        Assert.Equal("DJ:X", few[0].ProfileKey.ToString());
         Assert.All(few, h => Assert.False(h.Truncated));
     }
 
@@ -156,7 +156,7 @@ public class ProfileIndexTests
     {
         Assert.True(RetrievalMeasures.NGramScore(query, alias) >= ProfileIndex.NGramFloorCjk);
         var index = new ProfileIndex([Profile("1", [alias]), Profile("2", ["林美玲"])]);
-        Assert.Equal("DJ:1", Assert.Single(index.Search(query)).ProfileKey);
+        Assert.Equal("DJ:1", Assert.Single(index.Search(query)).ProfileKey.ToString());
     }
 
     // 〇 is a mask for the identity comparison, but retrieval reads it as before (the numeral zero, dropped from the key): a
@@ -166,7 +166,7 @@ public class ProfileIndexTests
     {
         var index = new ProfileIndex([Profile("1", ["臺北一〇一投資"]), Profile("2", ["林美玲"])]);
         var hit = Assert.Single(index.Candidates(["臺北一〇一投資"], []));
-        Assert.Equal(("DJ:1", ProfileIndex.ExactAlias), (hit.ProfileKey, hit.Route));
+        Assert.Equal(("DJ:1", ProfileIndex.ExactAlias), (hit.ProfileKey.ToString(), hit.Route));
         Assert.Equal(ComparisonStatus.Partial, NameComparison.CompareNames(["臺北一〇一投資"], ["臺北一〇一投資"]).Status);
     }
 
@@ -195,7 +195,7 @@ public class ProfileIndexTests
     {
         var index = new ProfileIndex([Profile("1", [alias]), Profile("2", ["林美玲", "Lin Mei-ling"])]);
         var hit = Assert.Single(index.Search(query));
-        Assert.Equal(("DJ:1", ProfileIndex.Reading), (hit.ProfileKey, hit.Route));
+        Assert.Equal(("DJ:1", ProfileIndex.Reading), (hit.ProfileKey.ToString(), hit.Route));
     }
 
     [Fact]
@@ -206,7 +206,7 @@ public class ProfileIndexTests
         var hits = index.Search("張文華");
         Assert.Equal(
             [("DJ:E", ProfileIndex.ExactAlias, 1.0), ("DJ:R", ProfileIndex.Reading, 1.0), ("DJ:G", ProfileIndex.Bm25, 2.0 / 61)],
-            hits.Select(h => (h.ProfileKey, h.Route, h.Score)));
+            hits.Select(h => (h.ProfileKey.ToString(), h.Route, h.Score)));
     }
 
     // Thirty-two Profiles sharing the surname 張 / Chang with the house example, in both scripts, none reading the same.
@@ -227,7 +227,7 @@ public class ProfileIndexTests
         var index = new ProfileIndex(SameSurnameCrowd().Append(Profile("T", [listName])));
         var hits = index.Search(query, top: 3);
         Assert.Equal(3, hits.Count);
-        Assert.Equal(("DJ:T", ProfileIndex.Reading, listName, 1.0), (hits[0].ProfileKey, hits[0].Route, hits[0].MatchedName, hits[0].Score));
+        Assert.Equal(("DJ:T", ProfileIndex.Reading, listName, 1.0), (hits[0].ProfileKey.ToString(), hits[0].Route, hits[0].MatchedName, hits[0].Score));
         Assert.All(hits.Skip(1), h => Assert.Contains(h.Route, new[] { ProfileIndex.Bm25, ProfileIndex.NGram }));
         Assert.All(hits, h => Assert.True(h.Truncated));
     }
@@ -236,7 +236,7 @@ public class ProfileIndexTests
     public void A_profile_with_an_exact_and_a_reading_alias_appears_once_as_exact()
     {
         var hit = Assert.Single(new ProfileIndex([Profile("1", ["張文華", "Chang Wen-hua"])]).Search("張文華"));
-        Assert.Equal(("DJ:1", ProfileIndex.ExactAlias, "張文華"), (hit.ProfileKey, hit.Route, hit.MatchedName));
+        Assert.Equal(("DJ:1", ProfileIndex.ExactAlias, "張文華"), (hit.ProfileKey.ToString(), hit.Route, hit.MatchedName));
     }
 
     [Fact]
@@ -251,7 +251,7 @@ public class ProfileIndexTests
 
         var all = index.Search("張文華", top: 10);
         Assert.Equal(6, all.Count);
-        Assert.Equal(("DJ:X", ProfileIndex.Bm25), (all[5].ProfileKey, all[5].Route));
+        Assert.Equal(("DJ:X", ProfileIndex.Bm25), (all[5].ProfileKey.ToString(), all[5].Route));
         Assert.All(all, h => Assert.False(h.Truncated));
     }
 
@@ -267,7 +267,7 @@ public class ProfileIndexTests
         Assert.Equal(
             [("DJ:A", ProfileIndex.ExactAlias, "David Chang"), ("DJ:C", ProfileIndex.ExactAlias, "David Chang"),
              ("DJ:D", ProfileIndex.ExactAlias, "David Chang"), ("DJ:B", ProfileIndex.Reading, "Chang Wen-hua")],
-            hits.Select(h => (h.ProfileKey, h.Route, h.MatchedName)));
+            hits.Select(h => (h.ProfileKey.ToString(), h.Route, h.MatchedName)));
     }
 
     [Fact]
@@ -284,7 +284,7 @@ public class ProfileIndexTests
         const string unread = "張華"; // a bank-defined character has no reading
         Assert.Empty(Aml.Core.SharedKernel.Normalization.Romanization.ReadingKeys(unread));
         var hits = new ProfileIndex([Profile("X", [unread]), Profile("Y", ["張明"])]).Search(unread);
-        Assert.Equal([("DJ:X", ProfileIndex.ExactAlias), ("DJ:Y", ProfileIndex.Bm25)], hits.Select(h => (h.ProfileKey, h.Route)));
+        Assert.Equal([("DJ:X", ProfileIndex.ExactAlias), ("DJ:Y", ProfileIndex.Bm25)], hits.Select(h => (h.ProfileKey.ToString(), h.Route)));
     }
 
     // ---- a Case's candidates ----
@@ -305,7 +305,7 @@ public class ProfileIndexTests
         Assert.Equal(
             [("DJ:D", ProfileIndex.Document, "Chang Wen-hua"), ("DJ:G", ProfileIndex.Document, "張文民"), ("DJ:E", ProfileIndex.ExactAlias, "張文華"),
              ("DJ:R", ProfileIndex.Reading, "章文華")],
-            hits.Select(h => (h.ProfileKey, h.Route, h.MatchedName)));
+            hits.Select(h => (h.ProfileKey.ToString(), h.Route, h.MatchedName)));
         Assert.All(hits, h => Assert.Equal((RetrievalMode.IndexSearch, false, 1.0), (h.Mode, h.Truncated, h.Score)));
     }
 
@@ -315,7 +315,7 @@ public class ProfileIndexTests
         var hits = CandidateIndex().Candidates(["張文華", "  "], []);
         Assert.Equal(
             [("DJ:E", ProfileIndex.ExactAlias), ("DJ:D", ProfileIndex.Reading), ("DJ:R", ProfileIndex.Reading)],
-            hits.Select(h => (h.ProfileKey, h.Route)));
+            hits.Select(h => (h.ProfileKey.ToString(), h.Route)));
         Assert.Empty(CandidateIndex().Candidates([], []));
     }
 
@@ -354,15 +354,15 @@ public class ProfileIndexTests
         Assert.Equal(
             [("DJ:O1", ProfileIndex.ExactAlias, "鼎盛資產管理股份有限公司"), ("DJ:O3", ProfileIndex.OrganisationStem, "Dingsheng Asset Management Co., Ltd."),
              ("DJ:O2", ProfileIndex.OrganisationStem, "鼎盛資產管理有限公司")],
-            hits.Select(h => (h.ProfileKey, h.Route, h.MatchedName)));
+            hits.Select(h => (h.ProfileKey.ToString(), h.Route, h.MatchedName)));
         Assert.All(hits, h => Assert.Equal((RetrievalMode.IndexSearch, false, 1.0), (h.Mode, h.Truncated, h.Score)));
     }
 
     [Fact]
     public void A_natural_person_beside_a_same_stem_organisation_gets_no_stem_candidate()
     {
-        Assert.Equal(["DJ:O1"], CaseSearch(Subject("個人", Dingsheng)).Select(h => h.ProfileKey));
-        Assert.Equal(["DJ:O1"], OrganisationIndex().Candidates(Dingsheng, []).Select(h => h.ProfileKey));
+        Assert.Equal(["DJ:O1"], CaseSearch(Subject("個人", Dingsheng)).Select(h => h.ProfileKey.ToString()));
+        Assert.Equal(["DJ:O1"], OrganisationIndex().Candidates(Dingsheng, []).Select(h => h.ProfileKey.ToString()));
     }
 
     // A short stem (2 or 3 characters) is no key: on the business registration data such a stem is another firm's in 32.6%
@@ -384,7 +384,7 @@ public class ProfileIndexTests
         var index = new ProfileIndex(Enumerable.Range(0, records).Select(i => Organisation($"{i:D3}", [$"鼎盛資產管理有限公司{i:D3}營業處"])));
         var hits = index.Candidates(["鼎盛資產管理股份有限公司"], [], organisations: true);
 
-        Assert.Equal(Enumerable.Range(0, ProfileIndex.MaxCandidates).Select(i => $"DJ:{i:D3}"), hits.Select(h => h.ProfileKey));
+        Assert.Equal(Enumerable.Range(0, ProfileIndex.MaxCandidates).Select(i => $"DJ:{i:D3}"), hits.Select(h => h.ProfileKey.ToString()));
         Assert.All(hits, h => Assert.Equal((ProfileIndex.OrganisationStem, truncated), (h.Route, h.Truncated)));
         Assert.All(ListSearch.Read(ListSearch.Write(ListSearch.Of(1, hits))).Candidates, c => Assert.Equal(truncated, c.Truncated));
     }
@@ -399,7 +399,7 @@ public class ProfileIndexTests
     public void A_name_the_comparison_accepts_is_a_candidate(string searched, string listed, string route)
     {
         var hit = Assert.Single(new ProfileIndex([Profile("1", [listed]), Profile("2", ["林美玲"])]).Candidates([searched], []));
-        Assert.Equal(("DJ:1", route), (hit.ProfileKey, hit.Route));
+        Assert.Equal(("DJ:1", route), (hit.ProfileKey.ToString(), hit.Route));
     }
 
     [Theory]
@@ -423,7 +423,7 @@ public class ProfileIndexTests
     {
         var index = new ProfileIndex([Profile("1", ["張文華"]), Profile("2", ["張華"]), Profile("3", [masked])]);
         Assert.Empty(index.Candidates([masked], []));
-        Assert.DoesNotContain(index.Candidates(["張華"], []), h => h.ProfileKey == "DJ:3");
+        Assert.DoesNotContain(index.Candidates(["張華"], []), h => h.ProfileKey.ToString() == "DJ:3");
         Assert.DoesNotContain(index.Search(masked), h => h.Route is ProfileIndex.ExactAlias or ProfileIndex.Reading);
     }
 
@@ -449,7 +449,7 @@ public class ProfileIndexTests
         Assert.Equal(ComparisonStatus.Exact, NameComparison.CompareNames([name], [name]).Status);
         Assert.NotEmpty(NameComparison.ExactKeys(name));
         var hit = Assert.Single(new ProfileIndex([Profile("1", [name])]).Candidates([name], []));
-        Assert.Equal(("DJ:1", ProfileIndex.ExactAlias), (hit.ProfileKey, hit.Route));
+        Assert.Equal(("DJ:1", ProfileIndex.ExactAlias), (hit.ProfileKey.ToString(), hit.Route));
     }
 
     // Han characters that read the same are a candidate the comparison does not accept: a homophone written for the right character.
@@ -458,7 +458,7 @@ public class ProfileIndexTests
     {
         Assert.Equal(ComparisonStatus.Partial, NameComparison.CompareNames(["張文華"], ["章文華"]).Status);
         var hit = Assert.Single(new ProfileIndex([Profile("1", ["章文華"])]).Candidates(["張文華"], []));
-        Assert.Equal(("DJ:1", ProfileIndex.Reading), (hit.ProfileKey, hit.Route));
+        Assert.Equal(("DJ:1", ProfileIndex.Reading), (hit.ProfileKey.ToString(), hit.Route));
     }
 
     // A Latin reading the comparison does not accept is no candidate: one syllable, or four words in another rotation.
@@ -490,7 +490,7 @@ public class ProfileIndexTests
     {
         var entity = Profile("9", ["福爾摩沙貿易有限公司"], null, docs: [new Document("REGISTRATION_NUMBER", "24536817", "TW")]);
         var hit = Assert.Single(new ProfileIndex([entity]).Candidates(["Formosa Trading Co."], [new Document("REGISTRATION_NUMBER", "24536817", "TW")]));
-        Assert.Equal(("DJ:9", ProfileIndex.Document), (hit.ProfileKey, hit.Route));
+        Assert.Equal(("DJ:9", ProfileIndex.Document), (hit.ProfileKey.ToString(), hit.Route));
     }
 
     // ---- document route ----
@@ -509,12 +509,12 @@ public class ProfileIndexTests
     public void A_document_finds_the_profile_holding_the_same_type_country_and_number()
     {
         var hit = Assert.Single(DocumentIndex().ByDocument(Passport));
-        Assert.Equal(new RetrievedCandidate("P", "DJ:P", "Chang Wen-hua", ProfileIndex.Document, 1, RetrievalMode.IndexSearch), hit);
+        Assert.Equal(new RetrievedCandidate("P", ProfileKey.Of("DJ:P"), "Chang Wen-hua", ProfileIndex.Document, 1, RetrievalMode.IndexSearch), hit);
     }
 
     [Fact]
     public void A_taiwan_id_without_issuing_country_finds_every_profile_holding_it_in_profile_key_order() =>
-        Assert.Equal(["DJ:A", "DJ:B"], DocumentIndex().ByDocument(new("TW_NATIONAL_ID", "A123456789")).Select(h => h.ProfileKey));
+        Assert.Equal(["DJ:A", "DJ:B"], DocumentIndex().ByDocument(new("TW_NATIONAL_ID", "A123456789")).Select(h => h.ProfileKey.ToString()));
 
     [Theory]
     [InlineData("ARC", "P12345678", "TW")] // same number, other type
@@ -529,7 +529,7 @@ public class ProfileIndexTests
     public void Each_profile_is_ranked_by_its_closest_alias()
     {
         var hits = new ProfileIndex([Profile("1", ["Lee Xu Zed Qa", "Lee Al Bo"]), Profile("2", ["Lee Mo"])]).Search("Lee Al Bo Cy");
-        Assert.Equal([("DJ:1", "Lee Al Bo", ProfileIndex.Bm25), ("DJ:2", "Lee Mo", ProfileIndex.Bm25)], hits.Select(h => (h.ProfileKey, h.MatchedName, h.Route)));
+        Assert.Equal([("DJ:1", "Lee Al Bo", ProfileIndex.Bm25), ("DJ:2", "Lee Mo", ProfileIndex.Bm25)], hits.Select(h => (h.ProfileKey.ToString(), h.MatchedName, h.Route)));
     }
 
     // Latin trigram Dice: 12 / 26 sits on the floor 2 × 0.3 / 1.3, 10 / 26 below it. No token or reading key is shared.
@@ -541,7 +541,7 @@ public class ProfileIndexTests
         Assert.Equal(dice, RetrievalMeasures.NGramScore("Vandersteenko", alias), 12);
         var hits = new ProfileIndex([Profile("1", [alias])]).Search("Vandersteenko");
         var expected = retrieved ? new[] { ("DJ:1", ProfileIndex.NGram) } : [];
-        Assert.Equal(expected, hits.Select(h => (h.ProfileKey, h.Route)));
+        Assert.Equal(expected, hits.Select(h => (h.ProfileKey.ToString(), h.Route)));
     }
 
     // CJK bigram Dice exactly 0.3 (6 / 20) still counts as an n-gram route next to BM25; 0.2 does not.
@@ -560,11 +560,11 @@ public class ProfileIndexTests
     {
         var index = new ProfileIndex([Profile("1", ["張文華"]), Profile("2", ["張文成"]), Profile("3", ["王文成"])]);
         var exactlyK = index.Search("張文強", top: 3);
-        Assert.Equal(["DJ:2", "DJ:1", "DJ:3"], exactlyK.Select(h => h.ProfileKey));
+        Assert.Equal(["DJ:2", "DJ:1", "DJ:3"], exactlyK.Select(h => h.ProfileKey.ToString()));
         Assert.All(exactlyK, h => Assert.False(h.Truncated));
 
         var cut = index.Search("張文強", top: 2);
-        Assert.Equal(["DJ:2", "DJ:1"], cut.Select(h => h.ProfileKey));
+        Assert.Equal(["DJ:2", "DJ:1"], cut.Select(h => h.ProfileKey.ToString()));
         Assert.All(cut, h => Assert.True(h.Truncated));
     }
 
@@ -625,7 +625,7 @@ public class ProfileIndexTests
         foreach (var row in Labelled)
         {
             var (kind, query, target, worstRank) = row.Data;
-            var rank = index.Search(query, top: 10).Select(h => h.ProfileKey).ToList().IndexOf(target) + 1;
+            var rank = index.Search(query, top: 10).Select(h => h.ProfileKey.ToString()).ToList().IndexOf(target) + 1;
             if (rank == 0) misses.Add($"{kind}: {query} → {target}");
             else if (rank > worstRank) ranked.Add($"{kind}: {query} → {target} at rank {rank}, expected {worstRank} or better");
         }
@@ -641,6 +641,6 @@ public class ProfileIndexTests
 
         Assert.Empty(index.Search("王建宏"));
         var hit = Assert.Single(index.Search("李大華"));
-        Assert.Equal(("DJ:7", "EXACT_ALIAS"), (hit.ProfileKey, hit.Route));
+        Assert.Equal(("DJ:7", "EXACT_ALIAS"), (hit.ProfileKey.ToString(), hit.Route));
     }
 }

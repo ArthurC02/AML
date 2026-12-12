@@ -20,13 +20,13 @@ public class PageReceiverSubmitTests
     {
         public List<PageReceipt> Queued { get; } = [];
 
-        public Task<PageUnderJob?> GetAsync(string pageId, CancellationToken ct) => throw new NotSupportedException();
+        public Task<PageUnderJob?> GetAsync(PageId pageId, CancellationToken ct) => throw new NotSupportedException();
 
-        public Task<IReadOnlyList<PageUnderJob>> GetAllAsync(IReadOnlyList<string> pageIds, CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyList<PageUnderJob>> GetAllAsync(IReadOnlyList<PageId> pageIds, CancellationToken ct) => throw new NotSupportedException();
 
-        public Task<IReadOnlyList<PageReceipt>> GetReceiptsAsync(IReadOnlyList<string> pageIds, CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyList<PageReceipt>> GetReceiptsAsync(IReadOnlyList<PageId> pageIds, CancellationToken ct) => throw new NotSupportedException();
 
-        public Task<IReadOnlyList<StoredPage>> SubmittedAsync(IReadOnlyList<string> pageIds, bool transient, DateTimeOffset before, CancellationToken ct) =>
+        public Task<IReadOnlyList<StoredPage>> SubmittedAsync(IReadOnlyList<PageId> pageIds, bool transient, DateTimeOffset before, CancellationToken ct) =>
             Task.FromResult<IReadOnlyList<StoredPage>>(stored is null ? [] : [stored]);
 
         public Task<IReadOnlyList<PageReceipt>> QueueAsync(IReadOnlyList<(PageReceipt Page, NewJob Job)> pages, bool transient, CancellationToken ct)
@@ -39,7 +39,7 @@ public class PageReceiverSubmitTests
 
         public Task<int> QueueStrandedAsync(DateTimeOffset before, Func<PageReceipt, NewJob> job, CancellationToken ct) => throw new NotSupportedException();
 
-        public Task ReleaseAsync(IReadOnlyList<string> pageIds, DateTimeOffset before, CancellationToken ct) => throw new NotSupportedException();
+        public Task ReleaseAsync(IReadOnlyList<PageId> pageIds, DateTimeOffset before, CancellationToken ct) => throw new NotSupportedException();
     }
 
     [Theory]
@@ -49,47 +49,11 @@ public class PageReceiverSubmitTests
     [InlineData(PageStatus.Pending)]
     public async Task A_page_the_day_s_job_left_is_answered_as_that_job_left_it(PageStatus left)
     {
-        var page = new PageReceipt(PageUrl.PageId(Url), Url, left, T0, FetchedAt: left == PageStatus.Pending ? null : T0);
+        var page = new PageReceipt(PageId.Of(Url), Url, left, T0, FetchedAt: left == PageStatus.Pending ? null : T0);
         var pages = new PageReceiver(new Store(queued: page), new ManualTimeProvider(T0));
 
         var answer = Assert.Single(await pages.SubmitAsync([Url], transient: false, TestContext.Current.CancellationToken));
 
         Assert.Equal(left, answer.Status);
-    }
-
-    /// <summary>Holds a page under whatever id is asked: what a store of an earlier database could answer.</summary>
-    private sealed class AnyIdStore : IPageStore
-    {
-        private static PageUnderJob Page(string pageId) => new(new(pageId, Url, PageStatus.Read, T0, FetchedAt: T0), "j-1", "b-1");
-
-        public Task<PageUnderJob?> GetAsync(string pageId, CancellationToken ct) => Task.FromResult<PageUnderJob?>(Page(pageId));
-
-        public Task<IReadOnlyList<PageUnderJob>> GetAllAsync(IReadOnlyList<string> pageIds, CancellationToken ct) =>
-            Task.FromResult<IReadOnlyList<PageUnderJob>>([.. pageIds.Select(Page)]);
-
-        public Task<IReadOnlyList<PageReceipt>> GetReceiptsAsync(IReadOnlyList<string> pageIds, CancellationToken ct) => throw new NotSupportedException();
-
-        public Task<IReadOnlyList<StoredPage>> SubmittedAsync(IReadOnlyList<string> pageIds, bool transient, DateTimeOffset before, CancellationToken ct) => throw new NotSupportedException();
-
-        public Task<IReadOnlyList<PageReceipt>> QueueAsync(IReadOnlyList<(PageReceipt Page, NewJob Job)> pages, bool transient, CancellationToken ct) => throw new NotSupportedException();
-
-        public Task<bool> SaveAsync(PageUnderJob stored, CancellationToken ct) => throw new NotSupportedException();
-
-        public Task<int> QueueStrandedAsync(DateTimeOffset before, Func<PageReceipt, NewJob> job, CancellationToken ct) => throw new NotSupportedException();
-
-        public Task ReleaseAsync(IReadOnlyList<string> pageIds, DateTimeOffset before, CancellationToken ct) => throw new NotSupportedException();
-    }
-
-    // getDocument, getDocuments and the pinning of a Case's pages: only the 64-digit form is looked up; the earlier 16-digit form names no page.
-    [Theory]
-    [InlineData("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", true)]
-    [InlineData("0123456789abcdef", false)]
-    [InlineData("0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF", false)]
-    public async Task Only_a_page_id_s_shape_is_looked_up(string pageId, bool found)
-    {
-        var pages = new PageReceiver(new AnyIdStore(), new ManualTimeProvider(T0));
-        var ct = TestContext.Current.CancellationToken;
-
-        Assert.Equal((found, found), ((await pages.GetAsync(pageId, ct)) is not null, Assert.Single(await pages.GetAllAsync([pageId], TimeSpan.Zero, ct).ToListAsync(ct)).Page is not null));
     }
 }

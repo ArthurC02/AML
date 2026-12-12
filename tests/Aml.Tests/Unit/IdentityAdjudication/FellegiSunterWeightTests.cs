@@ -10,7 +10,7 @@ public class FellegiSunterWeightTests
 {
     private static SourceProfile Profile(string key, string[] names, IReadOnlyList<Document>? docs = null,
         IReadOnlyList<ProfileRelationship>? links = null, string recordType = "Person") =>
-        new("DJ:" + key, Gender.Male, names, [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")],
+        new(ProfileKey.Of("DJ:" + key), Gender.Male, names, [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")],
             [], [], links ?? [], null, [], [], docs, RecordType: recordType);
 
     private static ScreenedSubject Customer() => new(SubjectRole.Customer, null, ["Chang Wen-hua"], null, null, [], null, null, null, null, [], []);

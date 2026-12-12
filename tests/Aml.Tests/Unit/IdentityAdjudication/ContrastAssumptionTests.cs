@@ -16,7 +16,7 @@ public class ContrastAssumptionTests
         new(SubjectRole.Customer, null, ["張文華"], Gender.Male, dob, ["TW"], null, null, null, null, [], [], PartyType: partyType);
 
     private static SourceProfile Profile(params PartialDate[] dobs) =>
-        new("DJ:1", Gender.Male, ["張文華", "Chang Wen-hua"], dobs, ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
+        new(ProfileKey.Of("DJ:1"), Gender.Male, ["張文華", "Chang Wen-hua"], dobs, ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
 
     private static WouldChangeIf Only(EvidenceGroup field, Assumption assumption, ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news,
         FellegiSunterParameters? set = null)

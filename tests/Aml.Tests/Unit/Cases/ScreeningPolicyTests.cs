@@ -24,7 +24,7 @@ public class ScreeningPolicyTests
 
     private static SourceProfile Profile(string category, string? sub = null, OfficialListEntry? list = null,
         IReadOnlyList<ProfileRole>? roles = null, params string[] citizenship) =>
-        new("DJ:1", Gender.Male, ["張文華"], [], citizenship.Length == 0 ? ["TW"] : citizenship, [], [new SourceCategory(category, sub)], [],
+        new(ProfileKey.Of("DJ:1"), Gender.Male, ["張文華"], [], citizenship.Length == 0 ? ["TW"] : citizenship, [], [new SourceCategory(category, sub)], [],
             roles ?? [], [], list, [], []);
 
     private static HitResult Analyze(SourceProfile p, ListFlags? flags = null, bool isRca = false, ScreenedSubject? subject = null, DateOnly? asOf = null) =>

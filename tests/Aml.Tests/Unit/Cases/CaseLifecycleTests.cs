@@ -22,7 +22,7 @@ public sealed class CaseLifecycleTests
 
     // One pair each: its result and the identity's hard conflict and reason codes (first: the deciding one).
     private static HitResult Pair(ScreeningAssessment result, string? hardConflict = null, params string[] reasons) =>
-        new(new SourceProfile("DJ:1", null, ["王大明"], [], [], [], [], [], [], [], null, [], []), 1, [],
+        new(new SourceProfile(ProfileKey.Of("DJ:1"), null, ["王大明"], [], [], [], [], [], [], [], null, [], []), 1, [],
             new IdentityResult(new Dictionary<EvidenceGroup, Evidence>(), hardConflict, null,
                 result == ScreeningAssessment.NoHit ? IdentityDecision.NoMatch : IdentityDecision.Review, reasons),
             result, null, [], new DispositionRecommendation(null, [], []));
@@ -58,7 +58,7 @@ public sealed class CaseLifecycleTests
             "match weight not first" => [Pair(ScreeningAssessment.NoHit, null, ReasonCodes.NonPersonSubjectReview, ReasonCodes.FsWeightNoMatch)],
             _ => [Validated()],
         };
-        var analysis = new CaseAnalysis(hits, scenario == "not evaluated" ? ["DJ:9"] : [], []);
+        var analysis = new CaseAnalysis(hits, scenario == "not evaluated" ? [ProfileKey.Of("DJ:9")] : [], []);
 
         Assert.Equal(EnumCodes.ParseCode<CaseStatus>(expected), CaseLifecycle.AfterAnalysis(analysis, EnumCodes.ParseCode<CaseStatus>(current)));
     }

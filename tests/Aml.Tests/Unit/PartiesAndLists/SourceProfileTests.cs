@@ -9,7 +9,7 @@ public class SourceProfileTests
     private const string Firm = "鼎盛資產管理股份有限公司";
 
     private static SourceProfile Entity() =>
-        new("DJ:9", null, [Firm], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], [],
+        new(ProfileKey.Of("DJ:9"), null, [Firm], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], [],
             RecordType: "Entity");
 
     // A Person record (identity-adjudication.md, a Profile's record type read three ways): a non-blank type holding a

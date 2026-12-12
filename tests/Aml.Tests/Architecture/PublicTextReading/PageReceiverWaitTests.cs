@@ -16,32 +16,32 @@ public class PageReceiverWaitTests
 {
     private static readonly DateTimeOffset T0 = new(2026, 12, 5, 0, 0, 0, TimeSpan.Zero);
 
-    private static string Id(int n) => n.ToString("x64", System.Globalization.CultureInfo.InvariantCulture);
+    private static PageId Id(int n) => PageId.Parse(n.ToString("x64", System.Globalization.CultureInfo.InvariantCulture));
 
-    private static PageRecord Page(string id, PageStatus status) =>
-        new(id, $"https://news.example.test/{id[^4..]}", status, T0, Problem: status is PageStatus.Refused or PageStatus.Failed ? "ROBOTS_DISALLOWED" : null,
+    private static PageRecord Page(PageId id, PageStatus status) =>
+        new(id, $"https://news.example.test/{id.ToString()[^4..]}", status, T0, Problem: status is PageStatus.Refused or PageStatus.Failed ? "ROBOTS_DISALLOWED" : null,
             FetchedAt: status == PageStatus.Pending ? null : T0);
 
     /// <summary>Pages in memory; every read counted, with its number of ids.</summary>
     private sealed class Store : IPageStore
     {
-        public ConcurrentDictionary<string, PageRecord> Pages { get; } = new(StringComparer.Ordinal);
+        public ConcurrentDictionary<PageId, PageRecord> Pages { get; } = new();
         public ConcurrentQueue<int> Reads { get; } = new();
 
         /// <summary>The status the next receipt of a page says, once, whatever the page is by the time it is read: a page
         /// queued again between its receipt and its read.</summary>
-        public ConcurrentDictionary<string, PageStatus> ReceiptStatus { get; } = new(StringComparer.Ordinal);
+        public ConcurrentDictionary<PageId, PageStatus> ReceiptStatus { get; } = new();
 
         private int _polls;
         public int Polls => Volatile.Read(ref _polls);
 
-        public Task<IReadOnlyList<PageUnderJob>> GetAllAsync(IReadOnlyList<string> pageIds, CancellationToken ct)
+        public Task<IReadOnlyList<PageUnderJob>> GetAllAsync(IReadOnlyList<PageId> pageIds, CancellationToken ct)
         {
             Reads.Enqueue(pageIds.Count);
             return Task.FromResult<IReadOnlyList<PageUnderJob>>([.. pageIds.Where(Pages.ContainsKey).Select(id => new PageUnderJob(Pages[id], "j-1", "b-1"))]);
         }
 
-        public Task<IReadOnlyList<PageReceipt>> GetReceiptsAsync(IReadOnlyList<string> pageIds, CancellationToken ct)
+        public Task<IReadOnlyList<PageReceipt>> GetReceiptsAsync(IReadOnlyList<PageId> pageIds, CancellationToken ct)
         {
             IReadOnlyList<PageReceipt> receipts = [.. pageIds.Where(Pages.ContainsKey).Select(id => Pages[id])
                 .Select(p => new PageReceipt(p.PageId, p.Url, ReceiptStatus.TryRemove(p.PageId, out var said) ? said : p.Status, p.RequestedAt, p.Problem, p.FetchedAt))];
@@ -49,12 +49,12 @@ public class PageReceiverWaitTests
             return Task.FromResult(receipts);
         }
 
-        public Task<PageUnderJob?> GetAsync(string pageId, CancellationToken ct) => throw new NotSupportedException();
-        public Task<IReadOnlyList<StoredPage>> SubmittedAsync(IReadOnlyList<string> pageIds, bool transient, DateTimeOffset before, CancellationToken ct) => throw new NotSupportedException();
+        public Task<PageUnderJob?> GetAsync(PageId pageId, CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyList<StoredPage>> SubmittedAsync(IReadOnlyList<PageId> pageIds, bool transient, DateTimeOffset before, CancellationToken ct) => throw new NotSupportedException();
         public Task<IReadOnlyList<PageReceipt>> QueueAsync(IReadOnlyList<(PageReceipt Page, NewJob Job)> pages, bool transient, CancellationToken ct) => throw new NotSupportedException();
         public Task<bool> SaveAsync(PageUnderJob stored, CancellationToken ct) => throw new NotSupportedException();
         public Task<int> QueueStrandedAsync(DateTimeOffset before, Func<PageReceipt, NewJob> job, CancellationToken ct) => throw new NotSupportedException();
-        public Task ReleaseAsync(IReadOnlyList<string> pageIds, DateTimeOffset before, CancellationToken ct) => throw new NotSupportedException();
+        public Task ReleaseAsync(IReadOnlyList<PageId> pageIds, DateTimeOffset before, CancellationToken ct) => throw new NotSupportedException();
     }
 
     private static PageReceiver Service(Store store, ManualTimeProvider clock) => new(store, clock);
@@ -136,7 +136,7 @@ public class PageReceiverWaitTests
     {
         var ct = TestContext.Current.CancellationToken;
         var store = new Store();
-        string[] ids = [.. Enumerable.Range(1, 500).Select(Id)];
+        PageId[] ids = [.. Enumerable.Range(1, 500).Select(Id)];
         foreach (var id in ids) store.Pages[id] = Page(id, PageStatus.Read);
 
         var read = await Service(store, new ManualTimeProvider(T0)).GetAllAsync(ids, TimeSpan.Zero, ct).ToListAsync(ct);
@@ -155,7 +155,7 @@ public class PageReceiverWaitTests
     {
         var ct = TestContext.Current.CancellationToken;
         var store = new Store();
-        string[] ids = [.. Enumerable.Range(1, count).Select(Id), Id(1)];
+        PageId[] ids = [.. Enumerable.Range(1, count).Select(Id), Id(1)];
         foreach (var id in ids) store.Pages[id] = Page(id, PageStatus.Read);
 
         var reading = Service(store, new ManualTimeProvider(T0)).GetAllAsync(ids, TimeSpan.FromSeconds(waitSeconds), ct).ToListAsync(ct).AsTask();

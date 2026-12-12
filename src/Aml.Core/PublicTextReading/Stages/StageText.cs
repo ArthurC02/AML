@@ -38,11 +38,14 @@ public static class StageText
         return i < words.Length;
     }
 
-    private static bool EndsWithAny(ReadOnlySpan<char> text, string[] words)
+    internal static bool EndsWithAny(ReadOnlySpan<char> text, string[] words) => EndingWord(text, words) is not null;
+
+    /// <summary>The first of the words that ends the text, in the words' order.</summary>
+    internal static string? EndingWord(ReadOnlySpan<char> text, string[] words)
     {
         var i = 0;
         while (i < words.Length && !text.EndsWith(words[i], StringComparison.Ordinal)) i++;
-        return i < words.Length;
+        return i < words.Length ? words[i] : null;
     }
 
     public static bool IsCommonSurname(char c) => StageGlossary.CommonSurnames.Contains(c, StringComparison.Ordinal);
@@ -99,7 +102,7 @@ public static class StageText
     // At most one passive is read past, the first that ends the text before the keyword.
     internal static bool Negated(string clause, int keyword) => EndsWithAny(WithoutPassive(clause.AsSpan(0, keyword)), StageGlossary.Negations);
 
-    private static ReadOnlySpan<char> WithoutPassive(ReadOnlySpan<char> before)
+    internal static ReadOnlySpan<char> WithoutPassive(ReadOnlySpan<char> before)
     {
         var passives = StageGlossary.Passives;
         var i = 0;

@@ -1586,10 +1586,7 @@
       "description": "缺名單資料，或名單搜尋超過 100 筆上限，而無法評估的名單鍵",
       "type": "array",
       "items": {
-        "type": [
-          "string",
-          "null"
-        ]
+        "type": "string"
       }
     },
     "importedDecisions": {

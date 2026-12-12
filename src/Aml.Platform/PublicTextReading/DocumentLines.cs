@@ -21,7 +21,9 @@ public static class DocumentLines
 
     private static async Task SettledPagesAsync(Answer answer, IAsyncEnumerable<SettledPage> pages, CancellationToken ct)
     {
-        var settling = new Settling(pages, ct);
+        // Disposed after the settling, and also when the settling's construction throws.
+        using var reading = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var settling = new Settling(pages, reading);
         await using var scope = settling.ConfigureAwait(false);
         while (await answer.NextAsync(settling.Next).ConfigureAwait(false))
         {
@@ -36,9 +38,9 @@ public static class DocumentLines
         private readonly CancellationTokenSource _reading;
         private readonly IAsyncEnumerator<SettledPage> _settled;
 
-        public Settling(IAsyncEnumerable<SettledPage> pages, CancellationToken ct)
+        public Settling(IAsyncEnumerable<SettledPage> pages, CancellationTokenSource reading)
         {
-            _reading = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            _reading = reading;
             _settled = pages.GetAsyncEnumerator(_reading.Token);
             Next = _settled.MoveNextAsync().AsTask();
         }
@@ -55,7 +57,6 @@ public static class DocumentLines
             await _reading.CancelAsync().ConfigureAwait(false);
             await Next.ContinueWith(static _ => { }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default).ConfigureAwait(false);
             await _settled.DisposeAsync().ConfigureAwait(false);
-            _reading.Dispose();
         }
     }
 

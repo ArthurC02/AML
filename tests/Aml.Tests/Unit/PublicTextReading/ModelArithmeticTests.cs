@@ -5,11 +5,13 @@ namespace Aml.Tests.Unit.PublicTextReading;
 
 /// <summary>
 /// The pieces of the model readers' arithmetic and decoding, each on invented tensors and labels: the encoder windows' states
-/// and their average, the Viterbi step, a mention's features and its role biases, the event contexts' anchors and token
-/// cover (OnnxNewsModel); a batch's input and unit embeddings (OnnxStageEmbedding); the evidence kept within the token
-/// budget (OnnxStageClassifier). The models are absent here; these pin what runs around them.
+/// and their average (NerReader), the Viterbi step (NerTags), a mention's features and its role biases (DocumentRoles), the
+/// event contexts' anchors (QueryAnchors) and token cover (MentionContexts); a batch's input and unit embeddings
+/// (OnnxStageEmbedding); the evidence kept within the token budget (OnnxStageClassifier). The models are absent here;
+/// these pin what runs around them.
 /// </summary>
-[Unit(typeof(OnnxNewsModel), typeof(OnnxStageEmbedding), typeof(OnnxStageClassifier))]
+[Unit(typeof(NerReader), typeof(NerTags), typeof(DocumentRoles), typeof(QueryAnchors), typeof(MentionContexts), typeof(OnnxStageEmbedding),
+    typeof(OnnxStageClassifier))]
 public class ModelArithmeticTests
 {
     [Fact]
@@ -19,8 +21,8 @@ public class ModelArithmeticTests
         // Window of tokens 1 to 3 ([CLS] t1 t2 [SEP]), two states a position.
         float[] states = [9, 9, 1, 2, 3, 4, 9, 9];
 
-        OnnxNewsModel.AddWindowStates(hidden, states, 1, 3, 4, 2);
-        OnnxNewsModel.AddWindowStates(hidden, states, 1, 3, 4, 2);
+        NerReader.AddWindowStates(hidden, states, 1, 3, 4, 2);
+        NerReader.AddWindowStates(hidden, states, 1, 3, 4, 2);
 
         Assert.Equal(new float[] { 0, 0, 2, 4, 6, 8, 0, 0 }, hidden.Cast<float>());
     }
@@ -29,14 +31,14 @@ public class ModelArithmeticTests
     [InlineData(false)]
     [InlineData(true)]
     public void States_of_another_size_than_the_window_are_refused(bool missing) =>
-        Assert.Throws<InvalidDataException>(() => OnnxNewsModel.AddWindowStates(new float[4, 2], missing ? null : new float[7], 1, 3, 4, 2));
+        Assert.Throws<InvalidDataException>(() => NerReader.AddWindowStates(new float[4, 2], missing ? null : new float[7], 1, 3, 4, 2));
 
     [Fact]
     public void Each_row_is_divided_by_its_windows_up_to_the_columns_given()
     {
         var sums = new float[,] { { 2, 4, 9 }, { 3, 6, 9 } };
 
-        OnnxNewsModel.Average(sums, [2, 3], 2, 2);
+        NerReader.Average(sums, [2, 3], 2, 2);
 
         Assert.Equal(new float[] { 1, 2, 9, 1, 2, 9 }, sums.Cast<float>());
     }
@@ -49,7 +51,7 @@ public class ModelArithmeticTests
     {
         string[] tags = ["O", "B-X", "I-X", "B-Y"];
 
-        Assert.Equal((best, arg), OnnxNewsModel.BestBefore([0.5, 1.0, 2.0, 3.0], tags, to));
+        Assert.Equal((best, arg), NerTags.BestBefore([0.5, 1.0, 2.0, 3.0], tags, to));
     }
 
     [Fact]
@@ -57,8 +59,8 @@ public class ModelArithmeticTests
     {
         string[] tags = ["O", "B-X"];
 
-        Assert.Equal((1.0, 0), OnnxNewsModel.BestBefore([1, 1], tags, 1));
-        Assert.Equal((double.NegativeInfinity, 0), OnnxNewsModel.BestBefore([double.NegativeInfinity, double.NegativeInfinity], tags, 1));
+        Assert.Equal((1.0, 0), NerTags.BestBefore([1, 1], tags, 1));
+        Assert.Equal((double.NegativeInfinity, 0), NerTags.BestBefore([double.NegativeInfinity, double.NegativeInfinity], tags, 1));
     }
 
     [Fact]
@@ -69,7 +71,7 @@ public class ModelArithmeticTests
         // O, B-X, I-X.
         var probabilities = new float[,] { { 0.5f, 0.25f, 0.25f }, { 1, 0, 0 }, { 0, 1, 0 } };
 
-        OnnxNewsModel.AddMentionFeatures(features, 1, 0, (0, 2), hidden, probabilities, 1, 1);
+        DocumentRoles.AddMentionFeatures(features, 1, 0, (0, 2), hidden, probabilities, 1, 1);
 
         Assert.Equal(new float[] { 0, 0, 0, 0, 0, 0, 3, 0.75f, 0.25f, 0, 0, 0 }, features.Cast<float>());
     }
@@ -81,7 +83,7 @@ public class ModelArithmeticTests
         var probabilities = new float[,] { { 0.5f, 0.25f, 0.25f }, { 0.2f, 0.3f, 0.5f } };
         float[] biases = [9, 9, 0, MathF.Log(2)];
 
-        OnnxNewsModel.ApplyRoleBias(probabilities, (0, 1), biases, 1, new float[3]);
+        DocumentRoles.ApplyRoleBias(probabilities, (0, 1), biases, 1, new float[3]);
 
         Assert.All(new[] { probabilities[0, 0], probabilities[0, 1], probabilities[0, 2] }, p => Assert.Equal(1 / 3f, p, 6));
         Assert.Equal((0.2f, 0.3f, 0.5f), (probabilities[1, 0], probabilities[1, 1], probabilities[1, 2]));
@@ -90,7 +92,7 @@ public class ModelArithmeticTests
     [Fact]
     public void Each_context_row_is_followed_by_its_three_anchor_flags()
     {
-        var augmented = OnnxNewsModel.WithAnchors(new float[,] { { 1, 2 }, { 3, 4 } }, new float[,] { { 0, 1, 0 }, { 1, 0, 1 } });
+        var augmented = QueryAnchors.WithAnchors(new float[,] { { 1, 2 }, { 3, 4 } }, new float[,] { { 0, 1, 0 }, { 1, 0, 1 } });
 
         Assert.Equal(new float[] { 1, 2, 0, 1, 0, 3, 4, 1, 0, 1 }, augmented.Cast<float>());
     }
@@ -104,7 +106,7 @@ public class ModelArithmeticTests
     {
         var tokens = new List<BertWordPiece.Token> { new(1, 0, 1), new(1, 1, 3), new(1, 4, 5), new(1, 6, 7), new(1, 7, 9) };
 
-        Assert.Equal((from, to), OnnxNewsModel.Covering(tokens, start, end));
+        Assert.Equal((from, to), MentionContexts.Covering(tokens, start, end));
     }
 
     [Fact]
@@ -112,7 +114,7 @@ public class ModelArithmeticTests
     {
         var flags = new float[4, 3];
 
-        OnnxNewsModel.MarkAnchors(flags, [(0, 1), (7, 8), (14, 15)], 7, 13);
+        QueryAnchors.MarkAnchors(flags, [(0, 1), (7, 8), (14, 15)], 7, 13);
 
         Assert.Equal(new float[] { 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 1 }, flags.Cast<float>());
     }

@@ -4,6 +4,7 @@ using System.Net;
 using Aml.Infra.Persistence;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
 
 namespace Aml.Tests;
@@ -55,6 +56,7 @@ public sealed class ApiHost : WebApplicationFactory<Program>
         builder.UseSetting("Database:ConnectionString", _db.ConnectionString);
         builder.UseSetting("Batch:PollInterval", "00:00:00.020");
         builder.UseSetting("Logging:LogLevel:Default", "Warning");
+        builder.ConfigureTestServices(RealTimeJobWorker.Use);
     }
 
     public override async ValueTask DisposeAsync()

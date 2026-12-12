@@ -3,7 +3,7 @@ using Aml.Infra.SharedKernel.Html;
 namespace Aml.Tests.Performance.SharedKernel;
 
 [Collection("Wall-clock bounded tests")]
-[Performance(typeof(HtmlExport))]
+[Performance(typeof(HtmlExport), typeof(HtmlParse), typeof(NestingDepth), typeof(TableGrid))]
 public class CaseReaderWallClockTests
 {
     [Fact]
@@ -24,13 +24,13 @@ public class CaseReaderWallClockTests
         }, read =>
         {
             var started = ThreadTime.Now;
-            Assert.Throws<HtmlExport.ParseBudgetException>(read);
+            Assert.Throws<HtmlParse.ParseBudgetException>(read);
             var took = ThreadTime.Now - started;
-            Assert.True(took >= HtmlExport.ParseBudget && took < HtmlExport.ParseBudget + TimeSpan.FromSeconds(1), $"took {took} of processor time");
+            Assert.True(took >= HtmlParse.ParseBudget && took < HtmlParse.ParseBudget + TimeSpan.FromSeconds(1), $"took {took} of processor time");
         });
-        Assert.Throws<FormatException>(() => HtmlExport.ToExportText(Nested(HtmlExport.MaxDepth + 10), HtmlExport.Plain));
+        Assert.Throws<FormatException>(() => HtmlExport.ToExportText(Nested(NestingDepth.Max + 10), HtmlExport.Plain));
         Assert.Throws<FormatException>(() => HtmlExport.ToExportText(string.Concat(Enumerable.Repeat("<table><tr><td>", 100)), HtmlExport.Plain));
-        Assert.Equal(["a", "b", ""], HtmlExport.ToExportText(Nested(HtmlExport.MaxDepth - 10), HtmlExport.Plain).Split('\n'));
+        Assert.Equal(["a", "b", ""], HtmlExport.ToExportText(Nested(NestingDepth.Max - 10), HtmlExport.Plain).Split('\n'));
         Assert.Equal(["x", ""], HtmlExport.ToExportText(string.Concat(Enumerable.Repeat("<p><br>", 10_000)) + "x", HtmlExport.Plain).Split('\n'));
         Assert.Throws<FormatException>(() => HtmlExport.ToExportText($"<table><tr><td colspan=\"1000\">{new string('x', 100_000)}</td></tr></table>", HtmlExport.Plain));
         var table = $"<table><tr><td colspan=\"100\">{new string('x', 100_000)}</td></tr></table>";

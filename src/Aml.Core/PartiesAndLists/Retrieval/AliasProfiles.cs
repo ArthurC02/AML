@@ -16,6 +16,29 @@ internal sealed class AliasProfiles
         if (_profileOf.Any(p => p < 0 || p >= profileCount)) throw new ArgumentOutOfRangeException(nameof(profileOf));
     }
 
+    /// <summary>Profiles numbered in the order their first alias comes.</summary>
+    public static AliasProfiles Of(Alias[] aliases)
+    {
+        var (profileOf, profileCount) = ProfileNumbers(aliases);
+        return new AliasProfiles(profileOf, profileCount, NameOrder(aliases));
+    }
+
+    private static (int[] ProfileOf, int Count) ProfileNumbers(Alias[] aliases)
+    {
+        var numbers = new Dictionary<ProfileKey, int>();
+        var profileOf = aliases.Select(a => numbers.TryGetValue(a.ProfileKey, out var n) ? n : numbers[a.ProfileKey] = numbers.Count).ToArray();
+        return (profileOf, numbers.Count);
+    }
+
+    private static int[] NameOrder(Alias[] aliases)
+    {
+        var byName = Enumerable.Range(0, aliases.Length)
+            .OrderBy(i => aliases[i].Name, StringComparer.Ordinal).ThenBy(i => aliases[i].ProfileKey).ToArray();
+        var order = new int[aliases.Length];
+        for (var rank = 0; rank < byName.Length; rank++) order[byName[rank]] = rank;
+        return order;
+    }
+
     public int ProfileCount { get; }
 
     public int ProfileOf(int alias) => _profileOf[alias];

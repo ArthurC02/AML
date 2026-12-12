@@ -1,0 +1,58 @@
+using AngleSharp.Dom;
+using AngleSharp.Html.Dom;
+
+namespace Aml.Infra.SharedKernel.Html;
+
+// Everything that looks across the page from each element is worked out once, up front, so reading is linear in the
+// page; looked up per element it grows as elements × labels or elements × depth (extraction-and-normalization.md#html-processing).
+internal sealed class PageSurvey
+{
+    private readonly HashSet<IElement> _holdsTableOrHeading = [];
+    private readonly Dictionary<IHtmlLabelElement, IElement?> _controlOf = [];
+    private readonly Dictionary<IElement, IHtmlLabelElement> _labelOf = [];
+
+    public PageSurvey(IHtmlDocument doc)
+    {
+        var byId = new Dictionary<string, IElement>(StringComparer.Ordinal);
+        foreach (var e in doc.All) AddId(byId, e);
+        foreach (var e in doc.All) Mark(e, byId);
+    }
+
+    public bool HoldsTableOrHeading(IElement e) => _holdsTableOrHeading.Contains(e);
+
+    public IElement? ControlOf(IHtmlLabelElement label) => _controlOf.GetValueOrDefault(label);
+
+    public IHtmlLabelElement? LabelOf(IElement control) => _labelOf.GetValueOrDefault(control);
+
+    public static bool IsHeading(IElement e) => e.LocalName is "h1" or "h2" or "h3" or "h4" or "h5" or "h6";
+
+    // The first element of an id is the one it names.
+    private static void AddId(Dictionary<string, IElement> byId, IElement e)
+    {
+        if (e.Id is { Length: > 0 } id) byId.TryAdd(id, e);
+    }
+
+    private void Mark(IElement e, Dictionary<string, IElement> byId)
+    {
+        if (e is IHtmlTableElement || IsHeading(e)) MarkHolders(e.ParentElement);
+        if (e is IHtmlLabelElement label) Link(label, byId);
+    }
+
+    // The walk up stops at one already marked, so each element is marked once.
+    private void MarkHolders(IElement? element)
+    {
+        for (var up = element; up is not null && _holdsTableOrHeading.Add(up); up = up.ParentElement) { }
+    }
+
+    // AngleSharp's Labels misses for=.
+    private void Link(IHtmlLabelElement label, Dictionary<string, IElement> byId)
+    {
+        var control = (label.HtmlFor is { Length: > 0 } f && byId.GetValueOrDefault(f) is { } target && IsLabelable(target) ? target : null)
+            ?? label.QuerySelector("input");
+        _controlOf[label] = control;
+        if (control is not null) _labelOf.TryAdd(control, label);
+    }
+
+    private static bool IsLabelable(IElement e) => e is IHtmlInputElement or IHtmlSelectElement or IHtmlTextAreaElement or IHtmlButtonElement
+        || e.LocalName is "meter" or "output" or "progress";
+}

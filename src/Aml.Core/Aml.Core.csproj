@@ -2,6 +2,7 @@
   <!-- Zero dependencies: all decision logic is pure code. -->
   <ItemGroup>
     <InternalsVisibleTo Include="Aml.Tests" />
+    <InternalsVisibleTo Include="Aml.NewsEval" />
   </ItemGroup>
   <ItemGroup>
     <!-- Public reference tables (attribution, source and license in each file's header lines). -->

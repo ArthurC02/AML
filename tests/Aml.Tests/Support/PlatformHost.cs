@@ -1,10 +1,13 @@
 extern alias platform;
 
 using System.Collections.Concurrent;
+using Aml.Hosting.Host;
+using Aml.Services.Jobs;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 namespace Aml.Tests;
@@ -26,6 +29,7 @@ public sealed class PlatformHost(Action<IServiceCollection>? services = null, st
         builder.UseSetting("Logging:LogLevel:Default", logLevel);
         foreach (var (key, value) in settings) builder.UseSetting(key, value);
         if (services is not null) builder.ConfigureTestServices(services);
+        builder.ConfigureTestServices(RealTimeJobWorker.Use);
     }
 
     public override async ValueTask DisposeAsync()
@@ -38,6 +42,18 @@ public sealed class PlatformHost(Action<IServiceCollection>? services = null, st
     {
         base.Dispose(disposing);
         if (disposing) _db.Dispose();
+    }
+}
+
+/// <summary>The worker waits on the host's TimeProvider; a test that gives a host a manual clock steps it for the waits it
+/// measures only, so the test hosts' 20 ms poll stays on real time.</summary>
+public static class RealTimeJobWorker
+{
+    public static void Use(IServiceCollection s)
+    {
+        foreach (var d in s.Where(d => !d.IsKeyedService && d.ImplementationType == typeof(JobWorker)).ToList()) s.Remove(d);
+        s.AddHostedService(sp => new JobWorker(sp.GetRequiredService<JobDispatcher>(), sp.GetRequiredService<BatchOptions>(), TimeProvider.System,
+            sp.GetRequiredService<ILogger<JobWorker>>()));
     }
 }
 

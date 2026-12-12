@@ -14,7 +14,7 @@ public class PublishedDateWallClockTests
         + "檢察官調查發現，被告陸續向數十名投資人招攬，並將款項轉入人頭帳戶，再層轉至境外。";
 
     [Theory]
-    // A label inside 200 nested elements is read; a page nesting deeper than HtmlExport.MaxDepth is refused for its depth
+    // A label inside 200 nested elements is read; a page nesting deeper than NestingDepth.Max is refused for its depth
     // (a FormatException, not the parse budget's), with a thousand labels on it. Either within a bound of processor time.
     [InlineData(200, "2026-11-20")]
     [InlineData(5_000, null)]
@@ -24,7 +24,7 @@ public class PublishedDateWallClockTests
             + string.Concat(Enumerable.Repeat("<span>發布日期：115-11-20</span>", 1_000)) + $"<p>{Article}</p></body></html>";
         var started = ThreadTime.Now;
 
-        if (on is null) Assert.Throws<FormatException>(() => MainText.FromHtml(html)); // the exact type: not HtmlExport.ParseBudgetException
+        if (on is null) Assert.Throws<FormatException>(() => MainText.FromHtml(html)); // the exact type: not HtmlParse.ParseBudgetException
         else Assert.Equal(on, MainText.FromHtml(html).PublishedOn?.ToString());
         var took = ThreadTime.Now - started;
         Assert.True(took < TimeSpan.FromSeconds(5), $"took {took} of processor time");

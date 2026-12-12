@@ -9,7 +9,7 @@ public static class NewsStages
     public static readonly IReadOnlySet<string> ReasonCodes =
         new HashSet<string>([StageVote.ReadersDisagree, StageVote.ReaderNoAnswer, NewsItemsDiffer, StageBasis.SecondLookConfirmed], StringComparer.Ordinal);
 
-    public static bool QuoteFound(string quote, string text) => SecondLook.Grounded(quote, text);
+    public static bool QuoteFound(string quote, string text) => QuoteGrounding.Grounded(quote, text);
 
     /// <summary>Items that read a stage must agree; a missing answer in any item is UNKNOWN. Texts come in their reading fold.</summary>
     internal static (StageReading Reading, IReadOnlyList<string> Codes, IReadOnlyList<StageReaderResult>? Readers) Read(

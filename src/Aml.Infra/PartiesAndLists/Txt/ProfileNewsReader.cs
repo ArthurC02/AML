@@ -5,7 +5,8 @@ using Aml.Core.SharedKernel.Normalization;
 
 namespace Aml.Infra.PartiesAndLists.Txt;
 
-public static partial class ProfileExportReader
+/// <summary>A Profile's attached news file: a media article or a court press release, its header read and its text folded.</summary>
+internal static partial class ProfileNewsReader
 {
     private const int MaxProviderLine = 60;
 
@@ -16,7 +17,7 @@ public static partial class ProfileExportReader
     // for a headline or section that wraps. Past it the text is body.
     private const int MediaHeaderLines = 8;
 
-    internal static NewsItem ReadNews(string profileId, string[] rawLines)
+    internal static NewsItem Read(string profileId, string[] rawLines)
     {
         var lines = rawLines.Select(l => l.Trim()).ToArray();
         // The media date line is read in the header block only, so a body line that is just a date never becomes the

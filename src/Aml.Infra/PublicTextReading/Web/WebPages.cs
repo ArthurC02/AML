@@ -17,7 +17,7 @@ public static class WebPages
         {
             read = ReadBody(page.Body, page.MediaType);
         }
-        catch (HtmlExport.ParseBudgetException)
+        catch (HtmlParse.ParseBudgetException)
         {
             return Refused(page, PageProblems.ParseOverBudget);
         }

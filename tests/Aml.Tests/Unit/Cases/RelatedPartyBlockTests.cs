@@ -10,7 +10,7 @@ namespace Aml.Tests.Unit.Cases;
 /// case table's 關聯方參考號碼 is the subject's, and no value of another party is ever read as the subject's
 /// (extraction-and-normalization.md#file-layouts). A Profile file is likewise one record. Invented parties only.
 /// </summary>
-[Unit(typeof(TxtCaseReader))]
+[Unit(typeof(RelatedPartyReader))]
 public class RelatedPartyBlockTests
 {
     private const string RefA = "R0000001";

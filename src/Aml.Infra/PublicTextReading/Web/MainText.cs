@@ -23,7 +23,7 @@ public static partial class MainText
     public static PageText FromHtml(byte[] html)
     {
         using var stream = new MemoryStream(html, writable: false);
-        return From(HtmlExport.Parse((parser, ct) => parser.ParseDocumentAsync(stream, ct)));
+        return From(HtmlParse.Parse((parser, ct) => parser.ParseDocumentAsync(stream, ct)));
     }
 
     // An element missing from the counts counts nothing.
@@ -49,7 +49,7 @@ public static partial class MainText
     private static PageText From(IHtmlDocument doc)
     {
         if (doc.Body is not { } body) return new PageText(Clean(doc.Title), "");
-        HtmlExport.CheckDepth(body);
+        NestingDepth.Check(body);
         // Dates the template states are read before boilerplate is removed.
         var stated = TemplateDates.Of(doc);
         var pageH1 = body.QuerySelectorAll("h1").FirstOrDefault(h => h.Closest("header,nav") is null);

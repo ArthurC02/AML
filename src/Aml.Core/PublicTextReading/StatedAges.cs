@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Normalization;
 
@@ -172,7 +173,7 @@ internal static partial class StatedAges
         if (JoinsName(previous)) return false;
         if (!IsNameCharacter(previous)) return true;
         if (start < text.Length && CjkText.IsCjk(text[start]) && previous.IsAscii) return true;
-        return NewsDigests.EndsWithRoleWord(before) || NewsDigests.EndsWithAny(before, SafePreceders);
+        return NewsDigests.EndsWithRoleWord(before) || StageText.EndsWithAny(before, SafePreceders);
     }
 
     private static bool IsSkippedFirst(ReadOnlySpan<char> text, out Rune first, out int used)

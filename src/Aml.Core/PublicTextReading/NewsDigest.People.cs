@@ -96,7 +96,7 @@ public static partial class NewsDigests
     {
         var next = at + name.Length;
         return name.Length == 2 && next < text.Length && CjkText.IsCjk(text[next]) && !AfterName.Contains(text[next], StringComparison.Ordinal)
-            && !StartsWithAny(text.AsSpan(next), Roles);
+            && !StageText.StartsWithAny(text.AsSpan(next), Roles);
     }
 
     // 被告王明涉嫌 reads 王明涉 as a name, cut a character earlier.
@@ -123,7 +123,7 @@ public static partial class NewsDigests
     }
 
     private static bool OrganisationOrAssetAt(ReadOnlySpan<char> rest, int k, int length) =>
-        (k > 0 && StartsWithAny(rest, OrganisationWords)) || (k < length && StartsWithAny(rest, AssetWords));
+        (k > 0 && StageText.StartsWithAny(rest, OrganisationWords)) || (k < length && StageText.StartsWithAny(rest, AssetWords));
 
     private static readonly string[] AssetWords =
         ["帳戶", "帳號", "金融", "資產", "財產", "田產", "房產", "地產", "金條", "金飾", "存款", "股票", "股份", "車輛", "名下"];
@@ -184,7 +184,7 @@ public static partial class NewsDigests
     internal static string? WordBefore(string text, int at, string[] words)
     {
         var before = text.AsSpan(0, at);
-        if (EndingWord(before, words) is not { } word) return null;
+        if (StageText.EndingWord(before, words) is not { } word) return null;
         return before.Length > word.Length && before[^(word.Length + 1)] == '前' ? "前" + word : word;
     }
 
@@ -196,7 +196,7 @@ public static partial class NewsDigests
         "鄉長", "里長", "部長", "局長", "處長", "署長", "院長", "主任", "警員", "員警", "警官", "證人", "理專", "經理", "主管",
     ];
 
-    internal static bool EndsWithRoleWord(ReadOnlySpan<char> text) => EndsWithAny(text, Roles);
+    internal static bool EndsWithRoleWord(ReadOnlySpan<char> text) => StageText.EndsWithAny(text, Roles);
 
     private static readonly HashSet<string> SuspectRoles = new(["被告", "共同被告", "嫌犯", "犯嫌", "嫌疑人"], StringComparer.Ordinal);
     private static readonly HashSet<string> VictimRoles = new(["被害人", "告訴人"], StringComparer.Ordinal);

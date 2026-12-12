@@ -18,7 +18,7 @@ public sealed partial record AmlRelevanceStated(bool DatelineStatesJurisdiction,
     ];
 
     private static readonly string[] PredicateConduct =
-        [.. NewsDigests.OffenceWords.Where(w => w.Category is not null).Select(w => w.Word), .. OtherPredicateConduct];
+        [.. OffenceWords.Table.Where(w => w.Category is not null).Select(w => w.Word), .. OtherPredicateConduct];
 
     // 刑法 185-3 II, 185-4: these consequences carry six months or more, so they are predicate offences whatever the conduct.
     private static readonly string[] SeriousConsequence =
@@ -47,7 +47,7 @@ public sealed partial record AmlRelevanceStated(bool DatelineStatesJurisdiction,
     {
         text = TextFolding.ForReading(text);
         names = [.. names.Select(TextFolding.ForReading)];
-        var offenceText = NewsDigests.WithoutInnocentCompounds(text);
+        var offenceText = OffenceWords.WithoutInnocentCompounds(text);
         return new(Dateline().IsMatch(text),
             MentionsPredicateWord(offenceText) || ThreatForProperty().IsMatch(offenceText),
             CjkText.Sentences(text).Where(s => StageText.MentionsAnyName(s, names)).Any(MentionsNonPredicateWord));

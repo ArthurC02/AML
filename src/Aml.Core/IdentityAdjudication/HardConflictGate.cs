@@ -109,7 +109,7 @@ public static partial class HardConflictGate
         if (pair.Texts.Notes is not { PersonBirths.Count: > 0, StatesAge: false } r
             || r.Years.Any(y => Math.Abs(y - dob.Year) <= EvidenceBuilder.DobToleranceYears)) return null;
         bool Far(PartialDate d) => dob.IsMoreThanYearsApart(d, EvidenceBuilder.DobToleranceYears);
-        // Redundant with the r.Years check for notes ProfileExportReader built; the only check for a part whose text holds a date its Raw does not.
+        // Redundant with the r.Years check for notes ProfileNotesReader built; the only check for a part whose text holds a date its Raw does not.
         return r.BirthDates.All(Far) && r.PersonBirths.All(b => Far(b.On)) ? r.PersonBirths[0] : null;
     }
 

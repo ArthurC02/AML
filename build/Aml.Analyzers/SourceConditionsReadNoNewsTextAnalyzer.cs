@@ -22,7 +22,7 @@ public sealed class SourceConditionsReadNoNewsTextAnalyzer : DiagnosticAnalyzer
     private static readonly DiagnosticDescriptor Rule = Report.Rule(Id, "Source conditions read no news text");
 
     private static readonly Regex TextRead = new(
-        @"\b(?:NewsStages|LegalStageReading|StageVote|SecondLook|IStageReader|IStageSecondLook|TextFolding|TextSpacing|CjkText|NewsDigests|StageText|Regex)\b"
+        @"\b(?:NewsStages|LegalStageReading|StageVote|SecondLook\w*|QuoteGrounding|IStageReader|IStageSecondLook|TextFolding|TextSpacing|CjkText|NewsDigests|StageText|Regex)\b"
         + @"|\.\s*Read\s*\(|\.\s*Text\b|\bText\s*:");
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Rule);

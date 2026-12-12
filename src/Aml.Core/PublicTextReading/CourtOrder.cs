@@ -1,12 +1,13 @@
 using Aml.Core.SharedKernel;
+using static Aml.Core.PublicTextReading.TaggedEntities;
 
 namespace Aml.Core.PublicTextReading;
 
-public static partial class NewsModelReading
+internal static class CourtOrder
 {
     // A judgment lists its defendants before 主文; a court's release has no such list, so its defendants are the suspects
     // it writes as 被告 and the name (never 同案被告 or 另案被告, tried elsewhere).
-    private static List<int> Defendants(List<string> sentences, List<Entity> entities, bool release)
+    internal static List<int> Defendants(List<string> sentences, List<Entity> entities, bool release)
     {
         var order = sentences.FindIndex(s => TextSpacing.RemoveWhiteSpace(s) == "主文");
         if (order < 0 && release)
@@ -36,7 +37,7 @@ public static partial class NewsModelReading
 
     // The order (主文 to the 事實 / 理由 heading) has a fixed form, read by rule; it alone gives a sentenced defendant's fine
     // and confiscation, as the event model gives those the reasons discuss to all.
-    private static Dictionary<int, HashSet<NewsEventType>> Order(List<string> sentences, List<Entity> entities, List<int> defendants)
+    internal static Dictionary<int, HashSet<NewsEventType>> Order(List<string> sentences, List<Entity> entities, List<int> defendants)
     {
         var stated = new Dictionary<int, HashSet<NewsEventType>>();
         var start = sentences.FindIndex(s => TextSpacing.RemoveWhiteSpace(s) == "主文");

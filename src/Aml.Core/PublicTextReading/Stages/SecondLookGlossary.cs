@@ -14,6 +14,13 @@ internal static class SecondLookGlossary
     /// <summary>Where the quote's midpoint sits in a context cropped to <see cref="MaxContextChars"/>.</summary>
     public const int ContextCentre = 700;
 
+    // The embedding model's measured prompt forms, the question's person line and how name forms are joined.
+    public const string QueryPrompt = "task: search result | query: ";
+    public const string PassagePrompt = "title: none | text: ";
+    public const string NamePlaceholder = "{n}";
+    public const string PersonLabel = "1：";
+    public const char NameSeparator = '、';
+
     public static StageFact? Fact(LegalStage stage) => stage switch
     {
         LegalStage.Wanted => new("{n} 遭通緝、通緝在案", "檢察官發布通緝 {n} 逃亡未到案",

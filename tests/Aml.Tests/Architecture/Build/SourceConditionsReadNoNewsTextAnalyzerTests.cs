@@ -23,6 +23,8 @@ public class SourceConditionsReadNoNewsTextAnalyzerTests
                     object R(bool a) => a ? NewsStageReading.Read(news, readers) : null;
                     bool S(Item i) => i.Text.Length > 0;
                     bool T() => Regex.IsMatch("", "");
+                    bool U() => QuoteGrounding.Grounded("", "");
+                    object V() => SecondLookFacts.Quote;
                 }
                 """),
             ("src/Aml.Core/Screening/Other.cs", "class Other { bool S(Item i) => i.Text.Length > 0; }"),
@@ -33,6 +35,8 @@ public class SourceConditionsReadNoNewsTextAnalyzerTests
                 $"AML0015 {Rules}:2: src/Aml.Core/Screening/Gone.cs: no such file: update its row",
                 "AML0015 src/Aml.Core/Screening/SourceConditions.cs:4: src/Aml.Core/Screening/SourceConditions.cs: .Text in bool S(Item i) => i.Text.Length > 0;",
                 "AML0015 src/Aml.Core/Screening/SourceConditions.cs:5: src/Aml.Core/Screening/SourceConditions.cs: Regex in bool T() => Regex.IsMatch(\"\", \"\");",
+                "AML0015 src/Aml.Core/Screening/SourceConditions.cs:6: src/Aml.Core/Screening/SourceConditions.cs: QuoteGrounding in bool U() => QuoteGrounding.Grounded(\"\", \"\");",
+                "AML0015 src/Aml.Core/Screening/SourceConditions.cs:7: src/Aml.Core/Screening/SourceConditions.cs: SecondLookFacts in object V() => SecondLookFacts.Quote;",
             ],
             await AnalyzerRun.Diagnostics(new SourceConditionsReadNoNewsTextAnalyzer(), "src/Aml.Core/", sources, [(Rules, Data)]));
     }

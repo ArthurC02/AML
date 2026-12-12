@@ -3,7 +3,7 @@ using Aml.Infra.SharedKernel.Html;
 namespace Aml.Tests.Unit.SharedKernel;
 
 /// <summary>An HTML export page as the readers' text: cells, breaks and hidden content.</summary>
-[Unit(typeof(HtmlExport))]
+[Unit(typeof(HtmlExport), typeof(VisibleText), typeof(HiddenContent), typeof(TableGrid))]
 public class HtmlExportTests
 {
     private static string[] Lines(string html) => HtmlExport.ToExportText(html, HtmlExport.Plain).Split('\n');

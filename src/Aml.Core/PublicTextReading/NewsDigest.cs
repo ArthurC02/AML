@@ -63,10 +63,9 @@ public sealed record NewsDigestReading(IReadOnlyList<NewsPerson> People, IReadOn
 public static partial class NewsDigests
 {
     private const string ProfileKey = "#profile";
-    private const int MaxMentions = 2000, MaxPerName = 500, MaxFound = 50_000, MaxPeople = 50, MaxEvents = 100, MaxTriggers = 1000,
-        MaxQuote = 200, MaxPhrases = 8, MaxOffences = 5, CueWindow = 200, MaxSlotText = 2000, MaxDates = 10;
+    private const int MaxMentions = 2000, MaxPerName = 500, MaxFound = 50_000, MaxPeople = 50, MaxEvents = 100, MaxQuote = 200, MaxPhrases = 8;
 
-    private sealed record Mention(int At, int Length, string Key, string Name, NewsMatch Match, string? Role, bool Anonymous = false);
+    internal sealed record Mention(int At, int Length, string Key, string Name, NewsMatch Match, string? Role, bool Anonymous = false);
 
     /// <param name="asOf">The analysis date: bounds a written year when the news item has no publication date.</param>
     public static NewsDigest? Build(NewsItem? news, IReadOnlyList<string> profileNames, string sourceRef, INewsModel? model = null, DateOnly? asOf = null) =>

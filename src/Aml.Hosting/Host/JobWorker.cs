@@ -4,7 +4,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Aml.Hosting.Host;
 
-public sealed partial class JobWorker(JobDispatcher dispatcher, BatchOptions options, ILogger<JobWorker> log) : BackgroundService
+public sealed partial class JobWorker(JobDispatcher dispatcher, BatchOptions options, TimeProvider clock, ILogger<JobWorker> log) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -42,7 +42,7 @@ public sealed partial class JobWorker(JobDispatcher dispatcher, BatchOptions opt
         {
             RoundFailed(log, e);
         }
-        if (started == 0) await Task.Delay(options.PollInterval, stoppingToken).ConfigureAwait(false);
+        if (started == 0) await Task.Delay(options.PollInterval, clock, stoppingToken).ConfigureAwait(false);
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Job worker stopping: waiting for running jobs")]

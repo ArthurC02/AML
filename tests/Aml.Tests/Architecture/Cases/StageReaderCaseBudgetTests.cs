@@ -52,7 +52,7 @@ public class StageReaderCaseBudgetTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(T0);
         var given = new List<TimeSpan>();
-        var service = new CaseService(_cases, clock, TestDates.Taipei, "test", stageReaders: [Slow(clock, given, answers: true)]);
+        var service = new CaseService(_cases, clock, TestDates.Taipei, "test", new ProfileLineage(), stageReaders: [Slow(clock, given, answers: true)]);
         var created = await service.CreateAsync("s-budget", "e-budget", ThreeHits(), ct);
 
         Assert.Equal(1, created.CurrentRevision);
@@ -92,27 +92,29 @@ public class StageReaderCaseBudgetTests : ServiceTestBase
             clock.Advance(timeout);
             return null;
         }, TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(90));
-        var service = new CaseService(_cases, clock, TestDates.Taipei, "test", stageReaders: [new Reader("classifier", LegalStage.Indicted), llm]);
-        var batch = new BatchService(_jobs, options, clock, new CaseAnalysisJob(service, _ => ThreeHits()));
+        var service = new CaseService(_cases, clock, TestDates.Taipei, "test", new ProfileLineage(), stageReaders: [new Reader("classifier", LegalStage.Indicted), llm]);
+        var stored = new StoredCases(_cases);
+        var dispatcher = new JobDispatcher(_jobs, options, clock, new CaseAnalysisJob(service, _ => ThreeHits()));
+        var batch = new BatchService(_jobs, clock);
         var b = await batch.SubmitAsync([new BatchItemRequest("s-retry-" + answersOnAttempt3, "e-retry", new Dictionary<string, string>())], ct);
 
         for (attempt = 1; attempt <= 2; attempt++)
         {
             var start = clock.GetUtcNow();
-            Assert.Equal(1, await batch.RunOnceAsync(ct));
+            Assert.Equal(1, await dispatcher.RunOnceAsync(ct));
             Assert.True(clock.GetUtcNow() - start < options.Timeout);
             var failed = Assert.Single((await batch.GetAsync(b.BatchId, ct))!.Items);
             Assert.Equal((JobStatus.Pending, StageAnswerMissingException.Code, attempt, (string?)null, (int?)null),
                 (failed.Status, failed.ErrorCode, failed.AttemptCount, failed.CaseId, failed.AnalysisRevision));
             // While the job retries, its Case (the job's id) exists unanalysed: what GET /api/cases/{caseId} and its revisions show.
-            var summary = (await service.GetSummaryAsync(failed.JobId, ct))!;
+            var summary = (await stored.GetSummaryAsync(failed.JobId, ct))!;
             Assert.Equal((CaseStatus.Open, 0, (int?)null, (ScreeningAssessment?)null, "尚未分析", (IReadOnlyList<HitLine>?)null, (string?)null),
                 (summary.Status, summary.CurrentRevision, summary.EffectiveRevision, summary.Result, summary.Conclusion, summary.Hits, summary.Revision));
-            Assert.Null((await service.GetDetailAsync(failed.JobId, ct))!.Effective);
-            Assert.Empty((await service.GetRevisionsAsync(failed.JobId, ct))!);
+            Assert.Null((await stored.GetDetailAsync(failed.JobId, ct))!.Effective);
+            Assert.Empty((await stored.GetRevisionsAsync(failed.JobId, ct))!);
             clock.Advance(TimeSpan.FromMinutes(1)); // past the backoff (10 s, then 20 s)
         }
-        Assert.Equal(1, await batch.RunOnceAsync(ct));
+        Assert.Equal(1, await dispatcher.RunOnceAsync(ct));
 
         var item = Assert.Single((await batch.GetAsync(b.BatchId, ct))!.Items);
         Assert.Equal((JobStatus.Succeeded, 3, (int?)1), (item.Status, item.AttemptCount, item.AnalysisRevision));

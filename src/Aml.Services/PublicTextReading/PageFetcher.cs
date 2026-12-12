@@ -37,7 +37,7 @@ public sealed class PageFetcher(IPageStore store, Func<Uri, CancellationToken, T
 
     public async Task<JobOutcome> RunAsync(JobAttempt attempt, CancellationToken ct)
     {
-        if (JobPayload.Read<PageJob>(attempt.Payload) is not { Url: not null } page) return new JobOutcome.DeadLetter(BatchService.InvalidPayload);
+        if (JobPayload.Read<PageJob>(attempt.Payload) is not { Url: not null } page) return new JobOutcome.DeadLetter(JobOutcome.InvalidPayload);
         await FetchAsync(page, attempt.JobId, attempt.LastAttempt, attempt.BeforeWrite, ct, attempt.Due).ConfigureAwait(false);
         return new JobOutcome.Done();
     }

@@ -1,0 +1,43 @@
+using Aml.Core.Cases.Explanation;
+using Aml.Core.Cases.State;
+using Aml.Services.Host;
+using Aml.Services.Ports;
+
+namespace Aml.Services.Cases;
+
+/// <summary>The read side of Case state: Cases, their revisions and hits as stored.</summary>
+public sealed class StoredCases(ICaseStore store)
+{
+    public Task<CaseRecord?> GetAsync(string caseId, CancellationToken ct) => store.GetAsync(caseId, ct);
+
+    public Task<AnalysisRecord?> GetAnalysisAsync(string caseId, int revision, CancellationToken ct) => store.GetAnalysisAsync(caseId, revision, ct);
+
+    public async Task<CaseSummary?> GetSummaryAsync(string caseId, CancellationToken ct) =>
+        await GetDetailAsync(caseId, ct).ConfigureAwait(false) is { } d ? CaseViews.Summary(d.Case, d.Effective) : null;
+
+    public async Task<CaseDetail?> GetDetailAsync(string caseId, CancellationToken ct)
+    {
+        var c = await store.GetAsync(caseId, ct).ConfigureAwait(false);
+        if (c is null) return null;
+        var effective = c.EffectiveRevision is { } rev ? await store.GetAnalysisAsync(caseId, rev, ct).ConfigureAwait(false) : null;
+        return new CaseDetail(c, effective, CaseViews.RevisionsLink(caseId));
+    }
+
+    public async Task<(int Revision, HitExplanation Hit)?> GetHitAsync(string caseId, int hitNumber, int? revision, CancellationToken ct)
+    {
+        var rev = revision ?? (await store.GetAsync(caseId, ct).ConfigureAwait(false))?.EffectiveRevision;
+        if (rev is not { } r) return null;
+        var hit = (await store.GetAnalysisAsync(caseId, r, ct).ConfigureAwait(false))?.Explanation?.Hits.FirstOrDefault(h => h.HitNumber == hitNumber);
+        return hit is null ? null : (r, hit);
+    }
+
+    public async Task<IReadOnlyList<RevisionLine>?> GetRevisionsAsync(string caseId, CancellationToken ct) =>
+        await store.GetAsync(caseId, ct).ConfigureAwait(false) is null ? null : await store.RevisionsAsync(caseId, ct).ConfigureAwait(false);
+
+    public async Task<CasePage> SearchAsync(string? subjectRef, string? triggerEventId, int pageSize, (DateTimeOffset At, string Id)? after, CancellationToken ct)
+    {
+        var rows = await store.SearchAsync(subjectRef, triggerEventId, after, pageSize + 1, ct).ConfigureAwait(false);
+        var (page, next) = PageToken.Page(rows, pageSize, c => (c.CreatedAt, c.CaseId));
+        return new CasePage(page, next);
+    }
+}

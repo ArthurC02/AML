@@ -48,7 +48,7 @@ public sealed class StageReadingsPortRetryTests : ServiceTestBase
         requests.ToDictionary(r => r.ReadingKey, r => new NewsReading(NewsStageReading.Read(r.Texts, r.Names, readers)!))));
 
     private CaseService Service(INewsStageReadings port, IStageReader? reader = null, INewsModel? newsModel = null) =>
-        new(_cases, new ManualTimeProvider(T0), TestDates.Taipei, "test", newsModel: newsModel, stageReaders: reader is null ? null : [reader], stageReadings: port);
+        new(_cases, new ManualTimeProvider(T0), TestDates.Taipei, "test", new ProfileLineage(), newsModel: newsModel, stageReaders: reader is null ? null : [reader], stageReadings: port);
 
     [Fact]
     public async Task A_reading_with_a_missing_model_answer_is_not_written_when_the_caller_retries()

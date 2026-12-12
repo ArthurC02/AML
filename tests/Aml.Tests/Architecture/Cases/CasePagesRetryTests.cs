@@ -51,7 +51,7 @@ public sealed class CasePagesRetryTests : ServiceTestBase
     private CasePagesService CasePages(IReceivedPages pages, ICaseStore? cases = null) =>
         new(_jobs, cases ?? _cases, _caseService, pages, TxtCaseReader.ReadFiles, new CasePagesOptions { PageWait = TimeSpan.Zero }, _clock);
 
-    private BatchService Worker(LocalPages pages, CasePagesService casePages, int maxAttempts = 3, IJobStore? queue = null) =>
+    private JobDispatcher Worker(LocalPages pages, CasePagesService casePages, int maxAttempts = 3, IJobStore? queue = null) =>
         new(queue ?? _jobs, new BatchOptions { MaxAttempts = maxAttempts, RetryDelay = TimeSpan.Zero }, _clock,
             new CaseAnalysisJob(_caseService, TxtCaseReader.ReadFiles, casePages), pages.Fetcher, casePages);
 
@@ -67,7 +67,7 @@ public sealed class CasePagesRetryTests : ServiceTestBase
 
     private async Task<JobItem?> JobAsync(string caseId, CancellationToken ct) => (await _jobs.GetByKeyAsync(CasePagesService.IdempotencyKey(caseId), ct))?.Item;
 
-    private async Task<JobItem> RunUntilDoneAsync(BatchService worker, string caseId, CancellationToken ct)
+    private async Task<JobItem> RunUntilDoneAsync(JobDispatcher worker, string caseId, CancellationToken ct)
     {
         for (var round = 0; round < 6 && (await JobAsync(caseId, ct))!.Status is JobStatus.Pending or JobStatus.Running; round++) await worker.RunOnceAsync(ct);
         return (await JobAsync(caseId, ct))!;

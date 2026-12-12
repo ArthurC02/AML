@@ -75,13 +75,17 @@ public sealed class SearchTests : ServiceTestBase
     private CaseSearchJob Search(LocalPages pages, IWebSearch? search, params string[] allowed) => Search(pages, search, _cases, TxtCaseReader.ReadFiles, allowed);
 
     private CaseSearchJob Search(LocalPages pages, IWebSearch? search, ICaseStore cases, Func<IReadOnlyDictionary<string, string>, CaseInput> readCase, params string[] allowed) =>
-        Job(new SearchService(_searches, pages, new SearchOptions { PageWait = TimeSpan.Zero, AllowedHosts = allowed }, _clock, search,
-            (id, status, sent, kept) => _observed.Enqueue((id, status, sent, kept))), cases, readCase);
+        Job(pages, new SearchOptions { PageWait = TimeSpan.Zero, AllowedHosts = allowed }, search,
+            (id, status, sent, kept) => _observed.Enqueue((id, status, sent, kept)), cases: cases, readCase: readCase);
 
-    private CaseSearchJob Job(SearchService searches, ICaseStore? cases = null, Func<IReadOnlyDictionary<string, string>, CaseInput>? readCase = null) =>
-        new(searches, cases ?? _cases, _caseService, readCase ?? TxtCaseReader.ReadFiles);
+    private CaseSearchJob Job(IReceivedPages pages, SearchOptions options, IWebSearch? search, SearchObserver? observe = null,
+        Action<string, string>? releaseFailed = null, ICaseStore? cases = null, Func<IReadOnlyDictionary<string, string>, CaseInput>? readCase = null)
+    {
+        var kept = new KeptPages(pages, options, _clock, releaseFailed);
+        return new(new SearchService(_searches, kept, options, _clock, search, observe), kept, cases ?? _cases, _caseService, readCase ?? TxtCaseReader.ReadFiles);
+    }
 
-    private BatchService Worker(LocalPages pages, CaseSearchJob searches, int maxAttempts = 3) =>
+    private JobDispatcher Worker(LocalPages pages, CaseSearchJob searches, int maxAttempts = 3) =>
         new(_jobs, new BatchOptions { MaxAttempts = maxAttempts, RetryDelay = TimeSpan.Zero }, _clock, new CaseAnalysisJob(_caseService, TxtCaseReader.ReadFiles), pages.Fetcher, searches);
 
     private async Task<string> CaseAsync(CancellationToken ct)
@@ -90,7 +94,7 @@ public sealed class SearchTests : ServiceTestBase
         return (await _caseService.CreateAsync("s-search", "e-search", TxtCaseReader.ReadFiles(files), ct, files)).CaseId;
     }
 
-    private async Task<SearchRun> RunUntilSettledAsync(BatchService worker, string searchId, CancellationToken ct)
+    private async Task<SearchRun> RunUntilSettledAsync(JobDispatcher worker, string searchId, CancellationToken ct)
     {
         for (var round = 0; round < 6; round++)
         {
@@ -122,7 +126,7 @@ public sealed class SearchTests : ServiceTestBase
         Assert.Equal([$"\"{Name}\" (詐欺 OR 洗錢 OR 貪污 OR 賄賂 OR 背信)", $"\"{Name}\" (起訴 OR 判決 OR 通緝 OR 羈押 OR 地檢署)"], provider.Queries);
         Assert.Equal([("KEPT", null), ("NOT_ALLOWED", null), ("DUPLICATE_URL", null), ("NOT_ALLOWED", null)], waiting.Results!.Select(Outcome));
         Assert.Equal(PageStatus.Pending, waiting.Results![0].PageStatus);
-        var job = Assert.Single((await worker.GetAsync(run.BatchId, ct))!.Items);
+        var job = Assert.Single((await Batches(_clock).GetAsync(run.BatchId, ct))!.Items);
         Assert.Equal((JobStatus.Pending, "SEARCH_PAGES_PENDING", 0), (job.Status, job.ErrorCode, job.AttemptCount));
 
         var done = await RunUntilSettledAsync(worker, run.SearchId, ct);
@@ -130,7 +134,7 @@ public sealed class SearchTests : ServiceTestBase
         Assert.Equal((SearchRunStatus.Completed, 2, (string?)null), (done.Status, done.Revision, done.Problem));
         Assert.Equal([("KEPT", "PINNED"), ("NOT_ALLOWED", null), ("DUPLICATE_URL", null), ("NOT_ALLOWED", null)], done.Results!.Select(Outcome));
         Assert.Equal(PageStatus.Read, done.Results![0].PageStatus);
-        job = Assert.Single((await worker.GetAsync(run.BatchId, ct))!.Items);
+        job = Assert.Single((await Batches(_clock).GetAsync(run.BatchId, ct))!.Items);
         Assert.Equal((JobStatus.Succeeded, caseId, 2, 1), (job.Status, job.CaseId, job.AnalysisRevision, job.AttemptCount));
         var revision = (await _cases.GetAnalysisAsync(caseId, 2, ct))!;
         var person = Assert.Single(Assert.Single(revision.Result.Pages!).Persons);
@@ -240,7 +244,7 @@ public sealed class SearchTests : ServiceTestBase
 
         // The rerun puts a run never searched back to QUEUED with its job, the problem and completion cleared.
         down = false;
-        Assert.Equal(1, await worker.RerunAsync(run.BatchId, ct));
+        Assert.Equal(1, await Batches(_clock).RerunAsync(run.BatchId, ct));
         var requeued = (await _searches.GetAsync(run.SearchId, ct))!;
         Assert.Equal((SearchRunStatus.Queued, (string?)null, (DateTimeOffset?)null), (requeued.Status, requeued.Problem, requeued.CompletedAt));
         var done = await RunUntilSettledAsync(worker, run.SearchId, ct);
@@ -265,7 +269,7 @@ public sealed class SearchTests : ServiceTestBase
         Assert.Equal((SearchRunStatus.Failed, "EXCEPTION:InvalidDataException", true), (failed.Status, failed.Problem, failed.SearchedAt is not null));
 
         var worker = Worker(pages, Search(pages, new FakeSearch(_ => Results($"https://{Host}/s/1")), Host), maxAttempts: 1);
-        Assert.Equal(1, await worker.RerunAsync(run.BatchId, ct));
+        Assert.Equal(1, await Batches(_clock).RerunAsync(run.BatchId, ct));
         var waiting = (await _searches.GetAsync(run.SearchId, ct))!;
         Assert.Equal((SearchRunStatus.Waiting, (string?)null, (DateTimeOffset?)null), (waiting.Status, waiting.Problem, waiting.CompletedAt));
         var done = await RunUntilSettledAsync(worker, run.SearchId, ct);
@@ -356,7 +360,7 @@ public sealed class SearchTests : ServiceTestBase
         var pageRows = (await c.QueryAsync("SELECT * FROM web_page")).Cast<IDictionary<string, object>>().ToList();
         Assert.Empty(pageRows);
         var elsewhere = jobs.Concat(pageRows).SelectMany(r => r.Select(col => $"{col.Key}={col.Value}")).ToList();
-        elsewhere.Add(System.Text.Json.JsonSerializer.Serialize((await worker.GetAsync(run.BatchId, ct))!.Items, AmlJson.Options));
+        elsewhere.Add(System.Text.Json.JsonSerializer.Serialize((await Batches(_clock).GetAsync(run.BatchId, ct))!.Items, AmlJson.Options));
         Assert.All(elsewhere.Concat(warnings).Concat(_observed.Select(o => o.ToString())), s =>
         {
             Assert.DoesNotContain(Name, s, StringComparison.Ordinal);
@@ -484,14 +488,14 @@ public sealed class SearchTests : ServiceTestBase
         var caseId = await CaseAsync(ct);
         var pages = Pages();
         var told = new List<(string, string)>();
-        var searches = Job(new SearchService(_searches, new ReleaseFails(pages), new SearchOptions { PageWait = TimeSpan.Zero, AllowedHosts = [Host] }, _clock,
-            new FakeSearch(_ => Results($"https://{Host}/s/1")), releaseFailed: (id, error) => told.Add((id, error))));
+        var searches = Job(new ReleaseFails(pages), new SearchOptions { PageWait = TimeSpan.Zero, AllowedHosts = [Host] },
+            new FakeSearch(_ => Results($"https://{Host}/s/1")), releaseFailed: (id, error) => told.Add((id, error)));
         var run = (await searches.SubmitAsync(caseId, ct))!;
 
         var done = await RunUntilSettledAsync(Worker(pages, searches), run.SearchId, ct);
 
         Assert.Equal((SearchRunStatus.Completed, 2), (done.Status, done.Revision));
-        var job = Assert.Single((await Worker(pages, searches).GetAsync(run.BatchId, ct))!.Items);
+        var job = Assert.Single((await Batches(_clock).GetAsync(run.BatchId, ct))!.Items);
         Assert.Equal((JobStatus.Succeeded, 1), (job.Status, job.AttemptCount));
         Assert.Equal([(run.SearchId, "PlatformUnavailableException")], told);
         var pageId = PageId.Of($"https://{Host}/s/1");

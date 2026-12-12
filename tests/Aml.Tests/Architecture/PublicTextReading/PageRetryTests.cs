@@ -53,7 +53,7 @@ public sealed class PageRetryTests : ServiceTestBase
 
     private CaseAnalysisJob Analyses() => new(_caseService, Aml.Infra.Cases.Txt.TxtCaseReader.ReadFiles);
 
-    private BatchService Worker(LocalPages pages, int maxAttempts = 3) =>
+    private JobDispatcher Worker(LocalPages pages, int maxAttempts = 3) =>
         new(_jobs, new BatchOptions { MaxAttempts = maxAttempts, RetryDelay = TimeSpan.Zero }, _clock, Analyses(), pages.Fetcher);
 
     [Fact]
@@ -137,7 +137,7 @@ public sealed class PageRetryTests : ServiceTestBase
 
         var receipt = await pages.SubmitOneAsync(Url, transient: true, ct);
         var requeued = await pages.StoredAsync(pageId, ct);
-        await new BatchService(_jobs, new BatchOptions(), _clock, Analyses()).RunOnceAsync(ct);
+        await new JobDispatcher(_jobs, new BatchOptions(), _clock, Analyses()).RunOnceAsync(ct);
 
         Assert.Equal((new PageReceipt(pageId, Url, PageStatus.Pending, _clock.GetUtcNow()), 1), (receipt, await PageJobsAsync(ct)));
         Assert.Equal(new PageUnderJob(new PageRecord(pageId, Url, PageStatus.Failed, _clock.GetUtcNow(), "JOB_NOT_ON_THIS_HOST", FetchedAt: _clock.GetUtcNow()),
@@ -197,14 +197,14 @@ public sealed class PageRetryTests : ServiceTestBase
         var worker = Worker(pages, maxAttempts: 2);
 
         await worker.RunOnceAsync(ct);
-        var item = Assert.Single((await worker.GetAsync((await pages.StoredAsync(queued.PageId, ct)).BatchId!, ct))!.Items);
+        var item = Assert.Single((await Batches(_clock).GetAsync((await pages.StoredAsync(queued.PageId, ct)).BatchId!, ct))!.Items);
         Assert.Equal((JobStatus.Pending, 1, "HTTP_STATUS:503"), (item.Status, item.AttemptCount, item.ErrorCode));
         Assert.Equal(PageStatus.Pending, (await pages.GetAsync(queued.PageId, ct))!.Status);
 
         await worker.RunOnceAsync(ct);
         var page = (await pages.GetAsync(queued.PageId, ct))!;
         Assert.Equal((PageStatus.Failed, "HTTP_STATUS:503", (IReadOnlyList<PagePerson>?)null), (page.Status, page.Problem, page.Persons));
-        Assert.Equal(JobStatus.Succeeded, Assert.Single((await worker.GetAsync((await pages.StoredAsync(queued.PageId, ct)).BatchId!, ct))!.Items).Status);
+        Assert.Equal(JobStatus.Succeeded, Assert.Single((await Batches(_clock).GetAsync((await pages.StoredAsync(queued.PageId, ct)).BatchId!, ct))!.Items).Status);
     }
 
     [Fact]
@@ -219,7 +219,7 @@ public sealed class PageRetryTests : ServiceTestBase
         var page = (await pages.GetAsync(queued.PageId, ct))!;
         Assert.Equal((PageStatus.Refused, "URL_NOT_ALLOWED", (string?)null), (page.Status, page.Problem, page.Text));
         Assert.DoesNotContain(_stub.RequestedUrls, u => u.Host == "169.254.169.254");
-        var item = Assert.Single((await Worker(pages).GetAsync((await pages.StoredAsync(queued.PageId, ct)).BatchId!, ct))!.Items);
+        var item = Assert.Single((await Batches(_clock).GetAsync((await pages.StoredAsync(queued.PageId, ct)).BatchId!, ct))!.Items);
         Assert.Equal((JobStatus.Succeeded, 1), (item.Status, item.AttemptCount));
     }
 
@@ -232,7 +232,7 @@ public sealed class PageRetryTests : ServiceTestBase
         var worker = Worker(pages, maxAttempts: 2);
 
         await worker.RunOnceAsync(ct);
-        Assert.Equal("STAGE_NO_ANSWER", Assert.Single((await worker.GetAsync((await pages.StoredAsync(queued.PageId, ct)).BatchId!, ct))!.Items).ErrorCode);
+        Assert.Equal("STAGE_NO_ANSWER", Assert.Single((await Batches(_clock).GetAsync((await pages.StoredAsync(queued.PageId, ct)).BatchId!, ct))!.Items).ErrorCode);
         Assert.Equal(PageStatus.Pending, (await pages.GetAsync(queued.PageId, ct))!.Status);
 
         await worker.RunOnceAsync(ct);
@@ -270,7 +270,7 @@ public sealed class PageRetryTests : ServiceTestBase
         }, _clock);
         var queued = await pages.StoredAsync((await pages.SubmitOneAsync(Url, transient: false, ct)).PageId, ct);
 
-        await new BatchService(_jobs, options, _clock, Analyses(), pages.Fetcher).RunOnceAsync(ct);
+        await new JobDispatcher(_jobs, options, _clock, Analyses(), pages.Fetcher).RunOnceAsync(ct);
         var item = Assert.Single(await _jobs.ListItemsAsync(queued.BatchId!, ct));
         Assert.Equal((JobStatus.DeadLetter, code), (item.Status, item.ErrorCode));
         var stored = await pages.StoredAsync(queued.Page.PageId, ct);
@@ -303,15 +303,15 @@ public sealed class PageRetryTests : ServiceTestBase
             case "LEASE_EXPIRED":
                 Assert.Single(await _jobs.ClaimAsync("dead-worker", 1, T0, T0.AddMinutes(1), ct)); // attempt 1 of 1, its worker gone
                 _clock.Advance(TimeSpan.FromMinutes(2));
-                Assert.Equal(0, await new BatchService(_jobs, options, _clock, Analyses(), pages.Fetcher).RunOnceAsync(ct));
+                Assert.Equal(0, await new JobDispatcher(_jobs, options, _clock, Analyses(), pages.Fetcher).RunOnceAsync(ct));
                 break;
             case "RELEASE_LIMIT":
-                var worker = new BatchService(_jobs, options, _clock, Analyses(), pages.Fetcher);
+                var worker = new JobDispatcher(_jobs, options, _clock, Analyses(), pages.Fetcher);
                 Assert.Equal(1, await worker.RunOnceAsync(stopping.Token));
                 await worker.DrainAsync(ct);
                 break;
             default:
-                Assert.Equal(1, await new BatchService(_jobs, options, _clock, Analyses()).RunOnceAsync(ct));
+                Assert.Equal(1, await new JobDispatcher(_jobs, options, _clock, Analyses()).RunOnceAsync(ct));
                 break;
         }
 
@@ -337,7 +337,7 @@ public sealed class PageRetryTests : ServiceTestBase
 
         _clock.Advance(PageReceiver.MaxAge);
         var requeued = await pages.StoredAsync((await pages.SubmitOneAsync(Url, transient: false, ct)).PageId, ct);
-        await new BatchService(_jobs, new BatchOptions(), _clock, Analyses()).RunOnceAsync(ct);
+        await new JobDispatcher(_jobs, new BatchOptions(), _clock, Analyses()).RunOnceAsync(ct);
 
         Assert.Equal(new PageUnderJob(new PageRecord(first.PageId, Url, PageStatus.Failed, _clock.GetUtcNow(), "JOB_NOT_ON_THIS_HOST", FetchedAt: _clock.GetUtcNow()),
             requeued.JobId, requeued.BatchId), await pages.StoredAsync(first.PageId, ct));
@@ -362,7 +362,7 @@ public sealed class PageRetryTests : ServiceTestBase
         var judge = new PageJudge(new PageJudgeAnswer(PageCategory.Crime, false, []));
         var pages = Judged(judge);
         var queued = await pages.StoredAsync((await pages.SubmitOneAsync(Url, transient: false, ct)).PageId, ct);
-        var worker = new BatchService(new ScriptedQueue(_jobs, completeFailures: 1), new BatchOptions { RetryDelay = TimeSpan.Zero }, _clock, Analyses(), pages.Fetcher);
+        var worker = new JobDispatcher(new ScriptedQueue(_jobs, completeFailures: 1), new BatchOptions { RetryDelay = TimeSpan.Zero }, _clock, Analyses(), pages.Fetcher);
         Answer(first);
         Assert.Equal(1, await worker.RunOnceAsync(ct));
         Answer(second);
@@ -385,7 +385,7 @@ public sealed class PageRetryTests : ServiceTestBase
         var worker = Worker(pages, maxAttempts: 2);
 
         await worker.RunOnceAsync(ct);
-        Assert.Equal("STAGE_NO_ANSWER", Assert.Single((await worker.GetAsync((await pages.StoredAsync(queued.PageId, ct)).BatchId!, ct))!.Items).ErrorCode);
+        Assert.Equal("STAGE_NO_ANSWER", Assert.Single((await Batches(_clock).GetAsync((await pages.StoredAsync(queued.PageId, ct)).BatchId!, ct))!.Items).ErrorCode);
         Assert.Equal(PageStatus.Pending, (await pages.GetAsync(queued.PageId, ct))!.Status);
 
         await worker.RunOnceAsync(ct);
@@ -451,7 +451,7 @@ public sealed class PageRetryTests : ServiceTestBase
 
         await Worker(pages, maxAttempts: 1).RunOnceAsync(ct);
 
-        var item = Assert.Single((await Worker(pages).GetAsync((await pages.StoredAsync(queued.PageId, ct)).BatchId!, ct))!.Items);
+        var item = Assert.Single((await Batches(_clock).GetAsync((await pages.StoredAsync(queued.PageId, ct)).BatchId!, ct))!.Items);
         Assert.Equal((JobStatus.Succeeded, (string?)null), (item.Status, item.ErrorCode));
         var page = (await pages.GetAsync(queued.PageId, ct))!;
         Assert.Equal((PageStatus.Read, PageJudgmentStatus.Unanswered, "王大明"), (page.Status, page.Judgment!.Status, Assert.Single(page.Persons!).Name));

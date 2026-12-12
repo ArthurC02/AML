@@ -36,7 +36,7 @@ public sealed class JobPagingTests : ServiceTestBase
     public async Task Batch_items_page_oldest_first_and_filter_by_view_or_status()
     {
         var ct = TestContext.Current.CancellationToken;
-        var batch = Batch();
+        var batch = Batches();
         string[] ids = ["j0", "j1", "j2", "j3", "j4"];
         int[] seconds = [0, 1, 2, 2, 3]; // j2 and j3 tie on created_at: the job id breaks it
         foreach (var (id, s) in ids.Zip(seconds))

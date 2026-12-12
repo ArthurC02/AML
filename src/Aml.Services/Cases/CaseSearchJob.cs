@@ -9,7 +9,7 @@ using Aml.Services.Search;
 namespace Aml.Services.Cases;
 
 /// <summary>The SEARCH_WEB job's Case half (external-sources.md#grounding-search-source-3).</summary>
-public sealed class CaseSearchJob(SearchService searches, ICaseStore cases, CaseService analyses,
+public sealed class CaseSearchJob(SearchService searches, KeptPages keptPages, ICaseStore cases, CaseService analyses,
     Func<IReadOnlyDictionary<string, string>, CaseInput> readCase) : IJobHandler
 {
     public string JobType => JobTypes.SearchWeb;
@@ -28,7 +28,7 @@ public sealed class CaseSearchJob(SearchService searches, ICaseStore cases, Case
         if (run.Status == Core.Search.SearchRunStatus.Completed) return (run.CaseId, run.Revision);
         var (basis, files) = await CasePageReanalysis.ReadCaseAsync(cases, run.CaseId, ct).ConfigureAwait(false);
         run = await searches.SearchOnceAsync(run, () => readCase(files).Subject, beforeWrite, ct).ConfigureAwait(false);
-        var settled = await searches.SettleAsync(run, ct).ConfigureAwait(false);
+        var settled = await keptPages.SettleAsync(run, ct).ConfigureAwait(false);
         var revision = await WrittenAsync(run.CaseId, run.SearchId, basis.CurrentRevision, ct).ConfigureAwait(false)
             ?? await WriteAsync(run.SearchId, basis, files, Found(files, settled.Pinned, run.SearchId), beforeWrite, lastAttempt, ct).ConfigureAwait(false);
         await searches.CompleteAsync(settled, revision, beforeWrite, ct).ConfigureAwait(false);
@@ -74,8 +74,8 @@ public sealed class CaseSearchJob(SearchService searches, ICaseStore cases, Case
 
     public async Task<JobOutcome> RunAsync(JobAttempt attempt, CancellationToken ct)
     {
-        if (!Configured) return new JobOutcome.DeadLetter(BatchService.JobNotOnThisHost);
-        if (JobPayload.Read<SearchJob>(attempt.Payload) is not { SearchId: not null } job) return new JobOutcome.DeadLetter(BatchService.InvalidPayload);
+        if (!Configured) return new JobOutcome.DeadLetter(JobOutcome.JobNotOnThisHost);
+        if (JobPayload.Read<SearchJob>(attempt.Payload) is not { SearchId: not null } job) return new JobOutcome.DeadLetter(JobOutcome.InvalidPayload);
         var (caseId, revision) = await RunAsync(job, attempt.BeforeWrite, attempt.LastAttempt, ct).ConfigureAwait(false);
         return new JobOutcome.Done(caseId, revision);
     }

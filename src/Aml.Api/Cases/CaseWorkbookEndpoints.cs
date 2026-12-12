@@ -17,7 +17,7 @@ internal static partial class CaseWorkbookEndpoints
     {
         var workbookLog = app.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("Aml.Api.Workbook");
         cases.MapGet("/{caseId}/workbook", async Task<Results<FileContentHttpResult, NotFound, ProblemHttpResult>> (
-            string caseId, string? view, int? revision, CaseService service, CancellationToken ct) =>
+            string caseId, string? view, int? revision, StoredCases stored, CancellationToken ct) =>
         {
             if (view is not (null or "summary" or "full"))
                 return Problems.Of(Problems.InvalidRequest, $"Unknown view '{view}'.", "Send view=summary or view=full.", new { parameter = "view" });
@@ -26,8 +26,8 @@ internal static partial class CaseWorkbookEndpoints
             activity?.SetTag("aml.view", shown);
             // Measured from the reads on; time waiting for a permit is in aspnetcore.rate_limiting.request.time_in_queue.
             var started = Stopwatch.GetTimestamp();
-            if (await service.GetAsync(caseId, ct) is not { } c || (revision ?? c.EffectiveRevision) is not { } rev
-                || await service.GetAnalysisAsync(caseId, rev, ct) is not { } a)
+            if (await stored.GetAsync(caseId, ct) is not { } c || (revision ?? c.EffectiveRevision) is not { } rev
+                || await stored.GetAnalysisAsync(caseId, rev, ct) is not { } a)
                 return TypedResults.NotFound();
             activity?.SetTag("aml.case_id", c.CaseId); // only an id that exists, never a probed one
             using var bytes = new MemoryStream();

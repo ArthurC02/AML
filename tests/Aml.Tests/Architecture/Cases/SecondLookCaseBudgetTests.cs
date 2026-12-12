@@ -36,15 +36,15 @@ public sealed class SecondLookCaseBudgetTests : ServiceTestBase
             return Task.FromResult<SecondLookReply?>(null);
         }, firstSeconds: 45, failure: e => failures.Add(e.GetType()),
             embedding: new Embedding(_ => { embedded++; return 1f; }));
-        var cases = new CaseService(_cases, clock, TestDates.Taipei, "test", stageReaders: [classifier, llm]);
-        var batch = new BatchService(_jobs, new BatchOptions(), clock, new CaseAnalysisJob(cases, _ => Input(ItemOne, ItemTwo)));
+        var cases = new CaseService(_cases, clock, TestDates.Taipei, "test", new ProfileLineage(), stageReaders: [classifier, llm]);
+        var batch = new BatchService(_jobs, clock);
         var queued = await batch.SubmitAsync([new BatchItemRequest("budget", "analyze", new Dictionary<string, string>())], ct);
 
-        Assert.Equal(1, await batch.RunOnceAsync(ct));
+        Assert.Equal(1, await new JobDispatcher(_jobs, new BatchOptions(), clock, new CaseAnalysisJob(cases, _ => Input(ItemOne, ItemTwo))).RunOnceAsync(ct));
 
         var item = Assert.Single((await batch.GetAsync(queued.BatchId, ct))!.Items);
         Assert.Equal((JobStatus.Pending, StageAnswerMissingException.Code), (item.Status, item.ErrorCode));
-        Assert.Equal(0, (await cases.GetAsync(item.JobId, ct))!.CurrentRevision);
+        Assert.Equal(0, (await _cases.GetAsync(item.JobId, ct))!.CurrentRevision);
         Assert.Equal(0, asked);
         Assert.Equal(0, embedded);
         Assert.Equal([typeof(StageBudgetSpentException), typeof(StageBudgetSpentException)], failures);
@@ -63,10 +63,10 @@ public sealed class SecondLookCaseBudgetTests : ServiceTestBase
             token.ThrowIfCancellationRequested();
             return null;
         });
-        var cases = new CaseService(_cases, clock, TestDates.Taipei, "test", stageReaders: [classifier, llm]);
+        var cases = new CaseService(_cases, clock, TestDates.Taipei, "test", new ProfileLineage(), stageReaders: [classifier, llm]);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cases.CreateAsync("cancel", "analyze", Input(ItemOne, ItemTwo), cts.Token, caseId: "cancel"));
         Assert.Equal(1, calls);
-        Assert.Equal(0, (await cases.GetAsync("cancel", TestContext.Current.CancellationToken))!.CurrentRevision);
+        Assert.Equal(0, (await _cases.GetAsync("cancel", TestContext.Current.CancellationToken))!.CurrentRevision);
     }
 
     private static CaseInput Input(params string[] news)
@@ -120,10 +120,10 @@ public sealed class SecondLookCaseBudgetTests : ServiceTestBase
             return Task.FromResult<SecondLookReply?>(q.Verify ? new SecondLookReply.Verification(verifies ? "yes" : "other_person", "happened", Indicts)
                 : new SecondLookReply.Fact(seen.Count == 1 ? "yes" : "no", Indicts));
         }, firstSeconds: 30);
-        var service = new CaseService(_cases, clock, TestDates.Taipei, "test", stageReaders: [classifier, llm]);
+        var service = new CaseService(_cases, clock, TestDates.Taipei, "test", new ProfileLineage(), stageReaders: [classifier, llm]);
         var input = Input(Indicts);
         var c = await service.CreateAsync("follow-up", "analyze", input, ct);
-        var revision = (await service.GetAnalysisAsync(c.CaseId, 1, ct))!;
+        var revision = (await _cases.GetAnalysisAsync(c.CaseId, 1, ct))!;
         var stored = Assert.Single(revision.Result.Hits);
         var condition = Assert.Single(stored.Conditions);
 

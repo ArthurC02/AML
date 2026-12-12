@@ -97,7 +97,7 @@ public sealed class PageStopTests : IDisposable
         var clock = new ManualTimeProvider(T0);
         var pages = Pages(_stopped, clock);
         await pages.SubmitAsync([Url], transient: false, ct);
-        await new BatchService(JobStoreExtensions.Jobs(_stopped.Db), new BatchOptions(), clock, pages.Fetcher).RunOnceAsync(ct);
+        await new JobDispatcher(JobStoreExtensions.Jobs(_stopped.Db), new BatchOptions(), clock, pages.Fetcher).RunOnceAsync(ct);
         var page = await pages.StoredAsync(PageId, ct);
         var job = await JobRowsAsync(_stopped, ct);
 

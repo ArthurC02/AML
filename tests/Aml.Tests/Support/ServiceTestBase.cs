@@ -22,6 +22,7 @@ public abstract class ServiceTestBase : IDisposable
     protected readonly ListStore _lists;
     protected readonly JobStore _jobs;
     protected readonly CaseService _caseService;
+    protected readonly StoredCases _storedCases;
     protected readonly ListService _listService;
     protected readonly CaseCandidates _caseCandidates;
     protected static readonly DateTimeOffset T0 = new(2026, 11, 4, 0, 0, 0, TimeSpan.Zero);
@@ -34,7 +35,8 @@ public abstract class ServiceTestBase : IDisposable
         _cases = new CaseStore(_db);
         _lists = new ListStore(_db);
         _jobs = JobStoreExtensions.Jobs(_db);
-        _caseService = new CaseService(_cases, TimeProvider.System, TestDates.Taipei, "test", _lists, ProfileExportReader.ProfileExportText);
+        _caseService = new CaseService(_cases, TimeProvider.System, TestDates.Taipei, "test", new ProfileLineage(_lists, ProfileExportReader.ProfileExportText));
+        _storedCases = new StoredCases(_cases);
         _listService = new ListService(_lists, ProfileExportReader.ParseProfile, ProfileExportReader.IsUnreadable, TimeProvider.System, ProfileExportReader.ProfileExportText);
         _caseCandidates = new CaseCandidates(_cases, TxtCaseReader.ReadFiles);
     }
@@ -47,7 +49,9 @@ public abstract class ServiceTestBase : IDisposable
 
     protected static Dictionary<string, string> CaseFiles() => GoldenCaseFiles.Read("GC-11");
 
-    protected BatchService Batch(BatchOptions? options = null) =>
+    protected BatchService Batches(TimeProvider? clock = null) => new(_jobs, clock ?? TimeProvider.System);
+
+    protected JobDispatcher Dispatcher(BatchOptions? options = null) =>
         new(_jobs, options ?? new BatchOptions(), TimeProvider.System, new CaseAnalysisJob(_caseService, TxtCaseReader.ReadFiles));
 
     protected static AnalysisRecord Partial(string caseId, int revision) =>

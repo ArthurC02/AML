@@ -11,7 +11,7 @@ namespace Aml.Tests.Integration.Host;
 /// Jobs on the job table: an unreadable payload dead-lettered at once, a batch item's Case taking its job's id, every
 /// write replayable, and a finished job taking no further outcome.
 /// </summary>
-[Integration(typeof(BatchService), typeof(JobStore))]
+[Integration(typeof(JobDispatcher), typeof(JobStore))]
 public sealed class JobControlTests : ServiceTestBase
 {
     [Theory]
@@ -25,27 +25,27 @@ public sealed class JobControlTests : ServiceTestBase
     {
         var ct = TestContext.Current.CancellationToken;
         await _jobs.EnqueueAsync("j1", jobType, "b1", "k1", payload, T0, ct);
-        var batch = Batch();
-        Assert.Equal(1, await batch.RunOnceAsync(ct));
-        Assert.Equal(0, await batch.RunOnceAsync(ct)); // never claimed again
+        var dispatcher = Dispatcher();
+        Assert.Equal(1, await dispatcher.RunOnceAsync(ct));
+        Assert.Equal(0, await dispatcher.RunOnceAsync(ct)); // never claimed again
         var item = Assert.Single(await _jobs.ListItemsAsync("b1", ct));
-        Assert.Equal((JobStatus.DeadLetter, BatchService.InvalidPayload, 1), (item.Status, item.ErrorCode, item.AttemptCount));
+        Assert.Equal((JobStatus.DeadLetter, JobOutcome.InvalidPayload, 1), (item.Status, item.ErrorCode, item.AttemptCount));
     }
 
     [Fact]
     public async Task A_batch_items_Case_takes_its_jobs_id_so_a_replay_stores_the_same_Case()
     {
         var ct = TestContext.Current.CancellationToken;
-        var batch = Batch();
+        var (batch, dispatcher) = (Batches(), Dispatcher());
         var b = await batch.SubmitAsync([new BatchItemRequest("subject-12", "event-12", CaseFiles())], ct);
-        await batch.RunOnceAsync(ct);
+        await dispatcher.RunOnceAsync(ct);
         var first = (await batch.GetAsync(b.BatchId, ct))!.Items[0];
         Assert.Equal((JobStatus.Succeeded, first.JobId), (first.Status, first.CaseId));
 
         // A power loss took the job's outcome but kept its Case: the job is due again and runs again.
         await using (var conn = await _db.OpenAsync(ct))
             await conn.ExecuteAsync("UPDATE job SET status = 'PENDING', case_id = NULL, analysis_revision = NULL, completed_at = NULL WHERE job_id = @id", new { id = first.JobId });
-        await batch.RunOnceAsync(ct);
+        await dispatcher.RunOnceAsync(ct);
 
         var replayed = (await batch.GetAsync(b.BatchId, ct))!.Items[0];
         Assert.Equal((JobStatus.Succeeded, first.JobId, 1), (replayed.Status, replayed.CaseId, replayed.AnalysisRevision));
@@ -59,11 +59,11 @@ public sealed class JobControlTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         var seen = new System.Collections.Concurrent.ConcurrentBag<(string Call, bool Replayable)>();
         var queue = Record<IJobStore>(_jobs, seen);
-        var batch = new BatchService(queue, new BatchOptions(), TimeProvider.System,
-            new CaseAnalysisJob(new CaseService(Record<ICaseStore>(_cases, seen), TimeProvider.System, TestDates.Taipei, "test"), TxtCaseReader.ReadFiles));
-        await batch.SubmitAsync([new BatchItemRequest("subject-13", "event-13", CaseFiles())], ct);
+        var dispatcher = new JobDispatcher(queue, new BatchOptions(), TimeProvider.System,
+            new CaseAnalysisJob(new CaseService(Record<ICaseStore>(_cases, seen), TimeProvider.System, TestDates.Taipei, "test", new ProfileLineage()), TxtCaseReader.ReadFiles));
+        await new BatchService(queue, TimeProvider.System).SubmitAsync([new BatchItemRequest("subject-13", "event-13", CaseFiles())], ct);
         seen.Clear();
-        await batch.RunOnceAsync(ct);
+        await dispatcher.RunOnceAsync(ct);
 
         Assert.Contains(seen, s => s.Call == nameof(ICaseStore.AcceptAnalysisAsync));
         Assert.Contains(seen, s => s.Call == nameof(IJobStore.CompleteAsync));

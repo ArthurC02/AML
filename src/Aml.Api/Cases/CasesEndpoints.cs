@@ -21,15 +21,15 @@ internal static class CasesEndpoints
     {
         var cases = app.MapGroup("/api/cases").DisableAntiforgery(); // token-based API, no cookies
 
-        cases.MapPost("/", async Task<Results<JsonHttpResult<CaseSummary>, ProblemHttpResult>> (HttpRequest request, CaseService service, IReceivedPages pages, CasePagesService casePages,
-            ListService lists, CancellationToken ct) =>
+        cases.MapPost("/", async Task<Results<JsonHttpResult<CaseSummary>, ProblemHttpResult>> (HttpRequest request, CaseService service, StoredCases stored, IReceivedPages pages,
+            CasePagesService casePages, ListService lists, CancellationToken ct) =>
         {
             var (item, input, contents, error) = request.HasFormContentType ? await ReadFormAsync(request, pages, casePages, lists, ct) : await ReadJsonAsync(request, pages, casePages, lists, ct);
             if (input is null) return error!;
             var (c, inserted) = await service.CreateOrGetAsync(item!.SubjectRef, item.TriggerEventId, input, ct, contents);
             // The pages still being read go to the Case's job; a Case that already existed is asked of its stored input.
             if (item.PageUrls is { Count: > 0 }) await casePages.QueueAsync(c.CaseId, inserted ? contents : null, ct);
-            var summary = (await service.GetSummaryAsync(c.CaseId, ct))! with
+            var summary = (await stored.GetSummaryAsync(c.CaseId, ct))! with
             {
                 PageUrls = inserted ? CasePagesService.Counts(contents!) : null,
                 PageReading = await casePages.JobAsync(c.CaseId, ct),
@@ -56,7 +56,8 @@ internal static class CasesEndpoints
         .WithTags(Tags.Cases);
 
         cases.MapPost("/{caseId}/analyses", async Task<Results<JsonHttpResult<CaseSummary>, NotFound, ProblemHttpResult>> (
-            string caseId, IFormFileCollection files, HttpRequest request, CaseService service, IReceivedPages pages, ListService lists, CancellationToken ct) =>
+            string caseId, IFormFileCollection files, HttpRequest request, CaseService service, StoredCases stored, IReceivedPages pages, ListService lists,
+            CancellationToken ct) =>
         {
             var form = await request.ReadFormAsync(ct);
             if (SearchListField(form, out var searchList) is { } searchError) return searchError;
@@ -65,7 +66,7 @@ internal static class CasesEndpoints
             var (input, contents, error) = await ReadUploadAsync(files, pinned.Files, searchList ? lists : null, ct);
             if (input is null) return error!;
             var c = await service.ReanalyzeAsync(caseId, input, ct, contents);
-            return c is null ? TypedResults.NotFound() : View((await service.GetSummaryAsync(c.CaseId, ct))!);
+            return c is null ? TypedResults.NotFound() : View((await stored.GetSummaryAsync(c.CaseId, ct))!);
         })
         .AddOpenApiOperationTransformer(async (op, ctx, ct) => op.RequestBody = new OpenApiRequestBody
         {
@@ -82,12 +83,12 @@ internal static class CasesEndpoints
         .WithTags(Tags.Cases);
 
         cases.MapGet("/", async Task<Results<JsonHttpResult<CasePage>, ProblemHttpResult>> (
-            string? subjectRef, string? triggerEventId, int? pageSize, string? pageToken, CaseService service, CancellationToken ct) =>
+            string? subjectRef, string? triggerEventId, int? pageSize, string? pageToken, StoredCases stored, CancellationToken ct) =>
         {
             if (string.IsNullOrEmpty(subjectRef) && string.IsNullOrEmpty(triggerEventId))
                 return Problems.Of(Problems.InvalidRequest, "Give subjectRef, triggerEventId or both.", "Add ?subjectRef= or ?triggerEventId=.", new { parameter = "subjectRef" });
             if (Problems.Paging(pageSize, pageToken, out var size, out var after) is { } paging) return paging;
-            return View(await service.SearchAsync(NullIfEmpty(subjectRef), NullIfEmpty(triggerEventId), size, after, ct));
+            return View(await stored.SearchAsync(NullIfEmpty(subjectRef), NullIfEmpty(triggerEventId), size, after, ct));
         })
         .Produces<CasePage>()
         .WithSummary("Find Cases by subject and/or trigger event, oldest first, one page at a time")
@@ -96,15 +97,15 @@ internal static class CasesEndpoints
         .WithTags(Tags.Cases);
 
         cases.MapGet("/{caseId}", async Task<Results<JsonHttpResult<CaseDetail>, JsonHttpResult<CaseSummary>, NotFound, ProblemHttpResult>> (
-            string caseId, string? view, CaseService service, CasePagesService casePages, CancellationToken ct) =>
+            string caseId, string? view, StoredCases stored, CasePagesService casePages, CancellationToken ct) =>
         {
             if (view is not (null or "full" or "summary"))
                 return Problems.Of(Problems.InvalidRequest, $"Unknown view '{view}'.", "Send view=full or view=summary.", new { parameter = "view" });
             // The job before the Case: a job read as done has written its revision, which the Case read after it holds.
             var job = await casePages.JobAsync(caseId, ct);
             if (view == "summary")
-                return await service.GetSummaryAsync(caseId, ct) is { } s ? View(s with { PageReading = job }) : TypedResults.NotFound();
-            return await service.GetDetailAsync(caseId, ct) is { } d ? View(d with { PageReading = job }) : TypedResults.NotFound();
+                return await stored.GetSummaryAsync(caseId, ct) is { } s ? View(s with { PageReading = job }) : TypedResults.NotFound();
+            return await stored.GetDetailAsync(caseId, ct) is { } d ? View(d with { PageReading = job }) : TypedResults.NotFound();
         })
         .Produces<CaseDetail>()
         .WithOkOneOfByView(nameof(CaseDetail), nameof(CaseSummary))
@@ -115,11 +116,11 @@ internal static class CasesEndpoints
         .WithTags(Tags.Cases);
 
         cases.MapGet("/{caseId}/hits/{hit:int}", async Task<Results<JsonHttpResult<HitExplanation>, JsonHttpResult<HitSummary>, NotFound, ProblemHttpResult>> (
-            string caseId, int hit, string? view, int? revision, CaseService service, CancellationToken ct) =>
+            string caseId, int hit, string? view, int? revision, StoredCases stored, CancellationToken ct) =>
         {
             if (view is not (null or "detail" or "summary"))
                 return Problems.Of(Problems.InvalidRequest, $"Unknown view '{view}'.", "Send view=detail or view=summary.", new { parameter = "view" });
-            if (await service.GetHitAsync(caseId, hit, revision, ct) is not var (rev, h)) return TypedResults.NotFound();
+            if (await stored.GetHitAsync(caseId, hit, revision, ct) is not var (rev, h)) return TypedResults.NotFound();
             return view == "summary" ? View(CaseViews.Hit(caseId, rev, h)) : View(h);
         })
         .Produces<HitSummary>()
@@ -132,16 +133,16 @@ internal static class CasesEndpoints
 
         cases.MapCaseCandidates();
 
-        cases.MapGet("/{caseId}/revisions", async Task<Results<JsonHttpResult<IReadOnlyList<RevisionLine>>, NotFound>> (string caseId, CaseService service, CancellationToken ct) =>
-            await service.GetRevisionsAsync(caseId, ct) is { } list ? View(list) : TypedResults.NotFound())
+        cases.MapGet("/{caseId}/revisions", async Task<Results<JsonHttpResult<IReadOnlyList<RevisionLine>>, NotFound>> (string caseId, StoredCases stored, CancellationToken ct) =>
+            await stored.GetRevisionsAsync(caseId, ct) is { } list ? View(list) : TypedResults.NotFound())
         .Produces<IReadOnlyList<RevisionLine>>()
         .WithSummary("Every analysis revision: time, result, whether it is effective and how many changes it made")
         .WithDescription("The analysis history of a Case and which revision is effective.")
         .WithName("listRevisions")
         .WithTags(Tags.Cases);
 
-        cases.MapGet("/{caseId}/revisions/{revision:int}", async Task<Results<JsonHttpResult<AnalysisRecord>, NotFound>> (string caseId, int revision, CaseService service, CancellationToken ct) =>
-            await service.GetAnalysisAsync(caseId, revision, ct) is { } a ? View(a) : TypedResults.NotFound())
+        cases.MapGet("/{caseId}/revisions/{revision:int}", async Task<Results<JsonHttpResult<AnalysisRecord>, NotFound>> (string caseId, int revision, StoredCases stored, CancellationToken ct) =>
+            await stored.GetAnalysisAsync(caseId, revision, ct) is { } a ? View(a) : TypedResults.NotFound())
         .Produces<AnalysisRecord>()
         .WithSummary("The full record of one revision: result, explanation, lineage and data quality")
         .WithDescription("The audit record: nothing is left out, so it holds identifier values. Lineage gives the input file hashes, the Profile versions and the rule versions. Field meanings are in /api/schemas/revision, codes at /api/codes/{code}.")

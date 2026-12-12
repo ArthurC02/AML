@@ -13,7 +13,7 @@ public sealed record CodeEntry(string Code, string Kind, string Name, string Des
 /// <summary>The single source of every emitted code's meaning (GET /api/codes); values joined with "；" are looked up one by one.</summary>
 public static class CodeCatalog
 {
-    public const string Version = "codes-53";
+    public const string Version = "codes-54";
 
     private const string Sources = "docs/feature/external-sources.md";
     private const string Identity = "docs/feature/identity-adjudication.md";
@@ -327,15 +327,15 @@ public static class CodeCatalog
         ("NEWS_MATCH", "PROFILE_SURNAME", "同姓匿稱", "匿稱（王姓男子、王男）的姓氏與名單人物相同；是否同一人需人工判斷。", "NewsDigests.Build", Watchlist + "#news-digest"),
         ("NEWS_MATCH", "OTHER_PERSON", "其他人", "報導中的其他人物。", "NewsDigests.Build", Watchlist + "#news-digest"),
         ("JOB_ERROR", "INVALID_INPUT", "輸入不可用", "批次項目的檔案不完整或不是匯出版面；重跑會同樣失敗，同一 triggerEventId 與 subjectRef 再送批次也只會列為重複。修正檔案後以 POST /api/cases 建立。", "CaseAnalysisJob", Api + "#durable-batch-execution"),
-        ("JOB_ERROR", "INVALID_PAYLOAD", "工作內容無法讀取", "未知的工作類型、無法解析的 JSON 或缺欄位；立即進入 DEAD_LETTER，重跑會同樣失敗。", "BatchService", Api + "#durable-batch-execution"),
-        ("JOB_ERROR", "JOB_NOT_ON_THIS_HOST", "此主機不執行此工作類型", "主機沒有執行此工作類型的服務：設定 Platform:Url 的銀行主機不執行 FETCH_PAGE（切換前留在工作表中的網頁工作，網頁改由平台讀取），平台主機只執行 FETCH_PAGE；立即進入 DEAD_LETTER，在此主機重跑會同樣失敗。以 POST /api/pages 重新送出網址。", "BatchService", Api + "#durable-batch-execution"),
-        ("JOB_ERROR", "TIMEOUT", "逾時", "工作超過 Batch:Timeout，不寫入 revision；依重試預算重試。", "BatchService", Api + "#durable-batch-execution"),
+        ("JOB_ERROR", "INVALID_PAYLOAD", "工作內容無法讀取", "未知的工作類型、無法解析的 JSON 或缺欄位；立即進入 DEAD_LETTER，重跑會同樣失敗。", "JobDispatcher", Api + "#durable-batch-execution"),
+        ("JOB_ERROR", "JOB_NOT_ON_THIS_HOST", "此主機不執行此工作類型", "主機沒有執行此工作類型的服務：設定 Platform:Url 的銀行主機不執行 FETCH_PAGE（切換前留在工作表中的網頁工作，網頁改由平台讀取），平台主機只執行 FETCH_PAGE；立即進入 DEAD_LETTER，在此主機重跑會同樣失敗。以 POST /api/pages 重新送出網址。", "JobDispatcher", Api + "#durable-batch-execution"),
+        ("JOB_ERROR", "TIMEOUT", "逾時", "工作超過 Batch:Timeout，不寫入 revision；依重試預算重試。", "JobOutcomeRecorder", Api + "#durable-batch-execution"),
         ("JOB_ERROR", "STAGE_NO_ANSWER","模型回答缺值", "已設定的法律階段模型在 HIT 或 UNKNOWN 條件上有回答缺值（STAGE_READER_NO_ANSWER），或 FETCH_PAGE 工作中網頁判斷的模型回答缺值（UNANSWERED）；不寫入 revision 或網頁結果，依重試預算重試。最後一次嘗試照常寫入（該 hit 階段為 UNKNOWN 並帶 STAGE_READER_NO_ANSWER；網頁判斷為 UNANSWERED），工作成功，不進入 DEAD_LETTER。", "StageAnswerMissingException", Api + "#durable-batch-execution"),
         ("JOB_ERROR", "INPUT_SUPERSEDED", "輸入已被較新 revision 取代", "SEARCH_WEB 或 PIN_CASE_PAGES 的重新分析寫入前，另一個分析已寫入較新的 revision（可能帶較新的輸入），本次不寫入 revision；退避後以最新輸入重跑，本次不計入嘗試，不進入 DEAD_LETTER。", "CasePageReanalysis", Api + "#durable-batch-execution"),
         WebSearchCodes.ProviderFaultEntry,
-        ("JOB_ERROR", "SEARCH_PAGES_PENDING", "搜尋找到的網頁仍在讀取", "SEARCH_WEB 工作保留的網頁仍為 PENDING（由各自的 FETCH_PAGE 工作讀取）；退避（Batch:RetryDelay）後再看，本次不計入嘗試，不進入 DEAD_LETTER。", "SearchService.SettleAsync", Api + "#durable-batch-execution"),
+        ("JOB_ERROR", "SEARCH_PAGES_PENDING", "搜尋找到的網頁仍在讀取", "SEARCH_WEB 工作保留的網頁仍為 PENDING（由各自的 FETCH_PAGE 工作讀取）；退避（Batch:RetryDelay）後再看，本次不計入嘗試，不進入 DEAD_LETTER。", "KeptPages.SettleAsync", Api + "#durable-batch-execution"),
         ("JOB_ERROR", "CASE_PAGES_PENDING", "案件網址的網頁仍在讀取", "PIN_CASE_PAGES 工作等待的案件網址（pageUrls）網頁仍為 PENDING（由各自的 FETCH_PAGE 工作讀取），且未超過 CasePages:MaxWaitMinutes；退避（Batch:RetryDelay）後再看，本次不計入嘗試，不進入 DEAD_LETTER。", "CasePagesService", Api + "#durable-batch-execution"),
-        ("JOB_ERROR", "EXCEPTION","未預期的例外", "EXCEPTION:<例外型別>，例如資料庫錯誤；依重試預算重試，預算用盡後修正原因再以 rerun 重跑。", "BatchService", Api + "#durable-batch-execution"),
+        ("JOB_ERROR", "EXCEPTION","未預期的例外", "EXCEPTION:<例外型別>，例如資料庫錯誤；依重試預算重試，預算用盡後修正原因再以 rerun 重跑。", "JobOutcomeRecorder", Api + "#durable-batch-execution"),
         ("JOB_ERROR", "LEASE_EXPIRED", "租約逾期", "工作者中途停止，租約到期後工作回到佇列；預算用盡則進入 DEAD_LETTER。", "JobStore.ReclaimExpiredAsync", Api + "#durable-batch-execution"),
         ("JOB_ERROR", "RELEASE_LIMIT", "停機中斷過多", "主機停機時中斷超過 Batch:MaxReleases 次後，每次中斷都計入嘗試；預算用盡則進入 DEAD_LETTER。確認工作為何拖住停機後再以 rerun 重跑。", "JobStore.ReleaseAsync", Api + "#durable-batch-execution"),
         // Who found a person on a received page (readBy); a finding, never a verdict.

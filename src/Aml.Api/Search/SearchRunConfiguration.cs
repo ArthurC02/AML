@@ -23,9 +23,13 @@ internal static partial class SearchRunConfiguration
         services.AddSingleton(sp =>
         {
             var logger = sp.GetRequiredService<ILogger<SearchService>>();
-            return new SearchService(sp.GetRequiredService<ISearchStore>(), sp.GetRequiredService<IReceivedPages>(), options,
-                sp.GetRequiredService<TimeProvider>(), sp.GetService<IWebSearch>(), (id, status, sent, kept) => Changed(logger, id, status, sent, kept),
-                (id, error) => NotReleased(logger, id, error));
+            return new KeptPages(sp.GetRequiredService<IReceivedPages>(), options, sp.GetRequiredService<TimeProvider>(), (id, error) => NotReleased(logger, id, error));
+        });
+        services.AddSingleton(sp =>
+        {
+            var logger = sp.GetRequiredService<ILogger<SearchService>>();
+            return new SearchService(sp.GetRequiredService<ISearchStore>(), sp.GetRequiredService<KeptPages>(), options,
+                sp.GetRequiredService<TimeProvider>(), sp.GetService<IWebSearch>(), (id, status, sent, kept) => Changed(logger, id, status, sent, kept));
         });
     }
 

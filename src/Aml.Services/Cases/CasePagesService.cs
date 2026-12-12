@@ -84,7 +84,7 @@ public sealed class CasePagesService(IJobStore jobs, ICaseStore cases, CaseServi
 
     public async Task<JobOutcome> RunAsync(JobAttempt attempt, CancellationToken ct)
     {
-        if (JobPayload.Read<CasePagesJob>(attempt.Payload) is not { CaseId: not null, PageIds: [_, ..] } job) return new JobOutcome.DeadLetter(BatchService.InvalidPayload);
+        if (JobPayload.Read<CasePagesJob>(attempt.Payload) is not { CaseId: not null, PageIds: [_, ..] } job) return new JobOutcome.DeadLetter(JobOutcome.InvalidPayload);
         var (caseId, revision) = await RunAsync(job, attempt.BeforeWrite, attempt.LastAttempt, ct).ConfigureAwait(false);
         return new JobOutcome.Done(caseId, revision);
     }

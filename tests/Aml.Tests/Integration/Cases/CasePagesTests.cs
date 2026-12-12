@@ -54,7 +54,7 @@ public sealed class CasePagesTests : ServiceTestBase
     private CasePagesService CasePages(IReceivedPages pages, ICaseStore? cases = null) =>
         new(_jobs, cases ?? _cases, _caseService, pages, TxtCaseReader.ReadFiles, new CasePagesOptions { PageWait = TimeSpan.Zero }, _clock);
 
-    private BatchService Worker(LocalPages pages, CasePagesService casePages, int maxAttempts = 3, IJobStore? queue = null) =>
+    private JobDispatcher Worker(LocalPages pages, CasePagesService casePages, int maxAttempts = 3, IJobStore? queue = null) =>
         new(queue ?? _jobs, new BatchOptions { MaxAttempts = maxAttempts, RetryDelay = TimeSpan.Zero }, _clock,
             new CaseAnalysisJob(_caseService, TxtCaseReader.ReadFiles, casePages), pages.Fetcher, casePages);
 
@@ -77,7 +77,7 @@ public sealed class CasePagesTests : ServiceTestBase
 
     private async Task<JobItem?> JobAsync(string caseId, CancellationToken ct) => (await _jobs.GetByKeyAsync(CasePagesService.IdempotencyKey(caseId), ct))?.Item;
 
-    private async Task<JobItem> RunUntilDoneAsync(BatchService worker, string caseId, CancellationToken ct)
+    private async Task<JobItem> RunUntilDoneAsync(JobDispatcher worker, string caseId, CancellationToken ct)
     {
         for (var round = 0; round < 6 && (await JobAsync(caseId, ct))!.Status is JobStatus.Pending or JobStatus.Running; round++) await worker.RunOnceAsync(ct);
         return (await JobAsync(caseId, ct))!;
@@ -193,7 +193,7 @@ public sealed class CasePagesTests : ServiceTestBase
         Assert.Equal(new PageReadingJob(dead.JobId, batchId, "DEAD_LETTER", null, "EXCEPTION:PlatformRequestRejectedException"), view);
         refused.Refusing = false;
 
-        Assert.Equal(1, await worker.RerunAsync(view.BatchId, ct));
+        Assert.Equal(1, await Batches(_clock).RerunAsync(view.BatchId, ct));
         var done = await RunUntilDoneAsync(worker, caseId, ct);
 
         Assert.Equal((JobStatus.Succeeded, 2), (done.Status, done.AnalysisRevision));
@@ -263,7 +263,7 @@ public sealed class CasePagesTests : ServiceTestBase
         Assert.Equal(1, await Worker(pages, casePages).RunOnceAsync(ct));
 
         var item = Assert.Single(await _jobs.ListItemsAsync("b1", ct));
-        Assert.Equal((JobStatus.DeadLetter, BatchService.InvalidPayload, 1), (item.Status, item.ErrorCode, item.AttemptCount));
+        Assert.Equal((JobStatus.DeadLetter, JobOutcome.InvalidPayload, 1), (item.Status, item.ErrorCode, item.AttemptCount));
     }
 
 }

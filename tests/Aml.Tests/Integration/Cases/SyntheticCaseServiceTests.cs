@@ -18,7 +18,7 @@ public sealed class SyntheticCaseServiceTests : ServiceTestBase
     {
         var ct = TestContext.Current.CancellationToken;
         var asOf = SyntheticAssumptions.Default.AsOf;
-        var service = new CaseService(_cases, new ManualTimeProvider(new DateTimeOffset(asOf.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero)), TestDates.Taipei, "test", _lists, ProfileExportReader.ProfileExportText);
+        var service = new CaseService(_cases, new ManualTimeProvider(new DateTimeOffset(asOf.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero)), TestDates.Taipei, "test", new ProfileLineage(_lists, ProfileExportReader.ProfileExportText));
         var all = SyntheticCaseGenerator.Generate();
         var chosen = all.GroupBy(c => c.Candidates[0].Kind).SelectMany(g => g.Where(c => c.Html).Take(1).Append(g.First(c => !c.Html))).ToList();
         var measured = SyntheticMeasure.Run(chosen, asOf);
@@ -27,7 +27,7 @@ public sealed class SyntheticCaseServiceTests : ServiceTestBase
         foreach (var c in chosen)
         {
             var created = await service.CreateAsync("syn-" + c.Id, "evt-" + c.Id, TxtCaseReader.ReadFiles(c.Files), ct, c.Files);
-            var detail = (await service.GetDetailAsync(created.CaseId, ct))!;
+            var detail = (await _storedCases.GetDetailAsync(created.CaseId, ct))!;
             var stored = detail.Effective!.Result.Hits.Select(h => (h.Profile.ProfileKey.ToString(), h.Identity.Decision, h.PairResult, string.Join(",", h.Conditions.Select(x => $"{x.Type}:{x.Status}:{x.LegalStage}"))));
             var expected = measured.Where(o => o.Case == c).Select(o => (o.Truth.ProfileKey, o.Hit!.Identity.Decision, o.Hit.PairResult, string.Join(",", o.Hit.Conditions.Select(x => $"{x.Type}:{x.Status}:{x.LegalStage}"))));
             Assert.Equal(expected, stored);

@@ -8,7 +8,7 @@ using Aml.Services.Host;
 namespace Aml.Tests.Integration.Cases;
 
 /// <summary>Reading Cases back: the revision list and keyset-paged search.</summary>
-[Integration(typeof(CaseService))]
+[Integration(typeof(StoredCases), typeof(CaseService))]
 public sealed class CaseReadTests : ServiceTestBase
 {
     [Fact]
@@ -25,13 +25,13 @@ public sealed class CaseReadTests : ServiceTestBase
         Assert.True(await _cases.AcceptAnalysisAsync(second with { Revision = 4, Explanation = second.Explanation! with { ChangesFromPreviousRevision = [change, change] } },
             CaseStatus.InReview, null, ct));
 
-        var list = (await _caseService.GetRevisionsAsync(c.CaseId, ct))!;
+        var list = (await _storedCases.GetRevisionsAsync(c.CaseId, ct))!;
 
         Assert.Equal([1, 2, 3, 4], list.Select(r => r.Revision));
         Assert.Equal([false, false, false, true], list.Select(r => r.Effective));
         Assert.Equal([null, 0, null, 2], list.Select(r => r.Changes));
         Assert.Equal(ScreeningAssessment.NotEvaluated, list[2].CaseResult);
-        Assert.Null(await _caseService.GetRevisionsAsync("no-such-case", ct));
+        Assert.Null(await _storedCases.GetRevisionsAsync("no-such-case", ct));
     }
 
     [Fact]
@@ -90,7 +90,7 @@ public sealed class CaseReadTests : ServiceTestBase
         (DateTimeOffset, string)? after = null;
         for (var pages = 0; ; pages++)
         {
-            var page = await _caseService.SearchAsync("subject-a", null, 2, after, ct);
+            var page = await _storedCases.SearchAsync("subject-a", null, 2, after, ct);
             seen.AddRange(page.Items.Select(i => i.CaseId));
             if (page.NextPageToken is null) break;
             Assert.True(PageToken.TryDecode(page.NextPageToken, out var key));
@@ -99,7 +99,7 @@ public sealed class CaseReadTests : ServiceTestBase
         }
 
         Assert.Equal(["case-0", "case-1", "case-2", "case-3", "case-4"], seen);
-        Assert.Equal(["case-0", "case-other"], (await _caseService.SearchAsync(null, "evt-0", 10, null, ct)).Items.Select(i => i.CaseId));
-        Assert.Equal(["case-other"], (await _caseService.SearchAsync("subject-b", "evt-0", 10, null, ct)).Items.Select(i => i.CaseId));
+        Assert.Equal(["case-0", "case-other"], (await _storedCases.SearchAsync(null, "evt-0", 10, null, ct)).Items.Select(i => i.CaseId));
+        Assert.Equal(["case-other"], (await _storedCases.SearchAsync("subject-b", "evt-0", 10, null, ct)).Items.Select(i => i.CaseId));
     }
 }

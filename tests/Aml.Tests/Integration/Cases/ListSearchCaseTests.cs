@@ -293,7 +293,7 @@ public sealed class ListSearchCaseTests : ServiceTestBase
     {
         var ct = TestContext.Current.CancellationToken;
         await ImportAsync(("741", Profile("741", ["阮彥澄"], ["Yen-cheng|Juan"])));
-        var service = new CaseService(_cases, TimeProvider.System, TestDates.Taipei, "test", _lists, ProfileExportReader.ProfileExportText,
+        var service = new CaseService(_cases, TimeProvider.System, TestDates.Taipei, "test", new ProfileLineage(_lists, ProfileExportReader.ProfileExportText),
             nameFrequency: limit is { } l ? NameFrequencyPolicy.Default.With("TW", new NameFrequencySettings(5, l)) : null);
         var files = Case("阮彥澄", "JUAN YEN CHENG");
         var added = await CaseListSearch.FilesAsync(_listService, TxtCaseReader.ReadFiles(files).Subject, files.Keys, ct);

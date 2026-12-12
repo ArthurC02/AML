@@ -14,7 +14,7 @@ public static class JobWorkerConfiguration
     {
         services.AddSingleton<IJobStore, JobStore>();
         services.AddSingleton(batchOptions);
-        services.AddSingleton<BatchService>();
+        services.AddSingleton<JobDispatcher>();
         // Long enough for running jobs to settle (JobWorker drains them); the host's default of 30 s is shorter than one job's deadline.
         services.Configure<HostOptions>(o => o.ShutdownTimeout = batchOptions.ShutdownTimeout);
         services.AddHostedService<JobWorker>();

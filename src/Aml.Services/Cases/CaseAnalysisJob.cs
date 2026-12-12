@@ -31,7 +31,7 @@ public sealed class CaseAnalysisJob(CaseService cases, CaseFilesReader read, Cas
     public async Task<JobOutcome> RunAsync(JobAttempt attempt, CancellationToken ct)
     {
         if (JobPayload.Read<BatchItemRequest>(attempt.Payload) is not { SubjectRef: not null, TriggerEventId: not null, Files: not null } item)
-            return new JobOutcome.DeadLetter(BatchService.InvalidPayload);
+            return new JobOutcome.DeadLetter(JobOutcome.InvalidPayload);
         if (read(item.Files) is not { } input) return new JobOutcome.DeadLetter(InvalidInput);
         var record = await cases.CreateAsync(item.SubjectRef, item.TriggerEventId, input, ct, item.Files, attempt.BeforeWrite, attempt.JobId, attempt.LastAttempt).ConfigureAwait(false);
         // Queued once: a re-run of this job after a lost write queues none.

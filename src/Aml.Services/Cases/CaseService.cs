@@ -6,7 +6,6 @@ using Aml.Core.IdentityAdjudication;
 using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Services.Host;
-using Aml.Services.PartiesAndLists;
 using Aml.Services.Ports;
 using Aml.Services.PublicTextReading;
 
@@ -14,8 +13,8 @@ namespace Aml.Services.Cases;
 
 /// <summary>Sole writer of Case state.</summary>
 /// <remarks>ponytail: POST /api/cases analyzes inline; high-volume callers use POST /api/batches.</remarks>
-public sealed class CaseService(ICaseStore store, TimeProvider clock, TimeZoneInfo timeZone, string appVersion, IListStore? lists = null,
-    ProfileExportText? exportText = null, INewsModel? newsModel = null, IEnumerable<IStageReader>? stageReaders = null,
+public sealed class CaseService(ICaseStore store, TimeProvider clock, TimeZoneInfo timeZone, string appVersion, ProfileLineage profiles,
+    INewsModel? newsModel = null, IEnumerable<IStageReader>? stageReaders = null,
     StageReaderObserver? observeStageReader = null, StageCallObserver? observeStageCall = null, NameFrequencyPolicy? nameFrequency = null,
     FellegiSunterParameters? matchWeight = null, INewsStageReadings? stageReadings = null)
 {
@@ -55,57 +54,8 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, TimeZoneIn
         Func<Task> beforeWrite, bool writeIfStageAnswerMissing, CancellationToken ct) =>
         (await AnalyzeAsync(basis, input, files, beforeWrite, writeIfStageAnswerMissing, ct, supersededOnConflict: true).ConfigureAwait(false)).Case;
 
-    public Task<CaseRecord?> GetAsync(string caseId, CancellationToken ct) => store.GetAsync(caseId, ct);
-
-    public Task<AnalysisRecord?> GetAnalysisAsync(string caseId, int revision, CancellationToken ct) => store.GetAnalysisAsync(caseId, revision, ct);
-
-    public async Task<CaseSummary?> GetSummaryAsync(string caseId, CancellationToken ct) =>
-        await GetDetailAsync(caseId, ct).ConfigureAwait(false) is { } d ? CaseViews.Summary(d.Case, d.Effective) : null;
-
-    public async Task<CaseDetail?> GetDetailAsync(string caseId, CancellationToken ct)
-    {
-        var c = await store.GetAsync(caseId, ct).ConfigureAwait(false);
-        if (c is null) return null;
-        var effective = c.EffectiveRevision is { } rev ? await store.GetAnalysisAsync(caseId, rev, ct).ConfigureAwait(false) : null;
-        return new CaseDetail(c, effective, CaseViews.RevisionsLink(caseId));
-    }
-
-    public async Task<(int Revision, HitExplanation Hit)?> GetHitAsync(string caseId, int hitNumber, int? revision, CancellationToken ct)
-    {
-        var rev = revision ?? (await store.GetAsync(caseId, ct).ConfigureAwait(false))?.EffectiveRevision;
-        if (rev is not { } r) return null;
-        var hit = (await store.GetAnalysisAsync(caseId, r, ct).ConfigureAwait(false))?.Explanation?.Hits.FirstOrDefault(h => h.HitNumber == hitNumber);
-        return hit is null ? null : (r, hit);
-    }
-
-    public async Task<IReadOnlyList<RevisionLine>?> GetRevisionsAsync(string caseId, CancellationToken ct) =>
-        await store.GetAsync(caseId, ct).ConfigureAwait(false) is null ? null : await store.RevisionsAsync(caseId, ct).ConfigureAwait(false);
-
-    public async Task<CasePage> SearchAsync(string? subjectRef, string? triggerEventId, int pageSize, (DateTimeOffset At, string Id)? after, CancellationToken ct)
-    {
-        var rows = await store.SearchAsync(subjectRef, triggerEventId, after, pageSize + 1, ct).ConfigureAwait(false);
-        var (page, next) = PageToken.Page(rows, pageSize, c => (c.CreatedAt, c.CaseId));
-        return new CasePage(page, next);
-    }
-
     private async Task<IReadOnlyList<PairSnapshot>> SnapshotAsync(string caseId, int revision, CancellationToken ct) =>
         await store.GetAnalysisAsync(caseId, revision, ct).ConfigureAwait(false) is { } stored ? RevisionChanges.Snapshot(stored.Result) : [];
-
-    private async Task<IReadOnlyList<ProfileUse>> ProfileUsesAsync(CaseInput input, IReadOnlyDictionary<string, string>? files, CancellationToken ct)
-    {
-        var hashes = input.Profiles.Keys.Order(StringComparer.Ordinal).Select(id =>
-        {
-            var content = files?.FirstOrDefault(f => ProfileFiles.IdOf(f.Key) == id).Value;
-            return (Id: id, Hash: content is null ? null : ProfileFiles.Hash(content, exportText));
-        }).ToList();
-        var withFiles = hashes.Where(h => h.Hash is not null).Select(h => h.Id).ToList();
-        // One query for the whole Case: the latest list version holding each content, without the texts.
-        var listVersions = lists is null || withFiles.Count == 0 ? []
-            : (await lists.ContentVersionsAsync(withFiles, ct).ConfigureAwait(false)).ToDictionary(v => (v.ProfileId, v.ContentHash), v => v.Version);
-        return hashes.Select(h => h.Hash is not null && listVersions.TryGetValue((h.Id, h.Hash), out var version)
-            ? new ProfileUse(h.Id, AnalysisLineage.ListDatabase, version, h.Hash)
-            : new ProfileUse(h.Id, AnalysisLineage.CaseFiles, null, h.Hash)).ToList();
-    }
 
     private async Task<(CaseRecord Case, bool Wrote)> AnalyzeAsync(CaseRecord current, CaseInput input, IReadOnlyDictionary<string, string>? files, Func<Task>? beforeWrite,
         bool writeIfStageAnswerMissing, CancellationToken ct, bool yieldToConcurrentFirstRevision = false, bool supersededOnConflict = false)
@@ -121,7 +71,7 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, TimeZoneIn
         var memo = newsModel is null || digestsRead ? null : new NewsModelMemo(newsModel);
         INewsModel? model = memo;
         var (analysis, made) = await ReadAndAnalyzeAsync(input, asOf, requests, memo, writeIfStageAnswerMissing, ct).ConfigureAwait(false);
-        var lineage = AnalysisLineage.Of(input, await ProfileUsesAsync(input, files, ct).ConfigureAwait(false), asOf, appVersion, nameFrequency, matchWeight);
+        var lineage = AnalysisLineage.Of(input, await profiles.UsesAsync(input, files, ct).ConfigureAwait(false), asOf, appVersion, nameFrequency, matchWeight);
         var read = digestsRead ? made.ToDictionary(r => r.Key, r => r.Value.Digests!, StringComparer.Ordinal) : null;
 
         // Wrote is null while the revision was taken by another analysis and the next attempt is due.

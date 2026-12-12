@@ -37,9 +37,9 @@ public sealed class SecondLookCaseTests : ServiceTestBase
         var clock = new ManualTimeProvider(T0);
         var failures = new List<Exception>();
         var (llm, classifier) = Readers(clock, _ => Convicted, transport.ReadAsync, failure: failures.Add);
-        var service = new CaseService(_cases, clock, TestDates.Taipei, "test", stageReaders: [classifier, llm]);
+        var service = new CaseService(_cases, clock, TestDates.Taipei, "test", new ProfileLineage(), stageReaders: [classifier, llm]);
         var c = await service.CreateAsync("bad-reply", "analyze", Input(Indicts), ct);
-        var condition = Assert.Single(Assert.Single((await service.GetAnalysisAsync(c.CaseId, 1, ct))!.Result.Hits).Conditions);
+        var condition = Assert.Single(Assert.Single((await _cases.GetAnalysisAsync(c.CaseId, 1, ct))!.Result.Hits).Conditions);
 
         Assert.Equal((Unknown, StageBasis.VoteMajority), (condition.LegalStage, condition.LegalStageBasis));
         Assert.Equal(outcome, Assert.Single(condition.StageReaders!, r => r.Reader == "second-look").Outcome);
@@ -97,7 +97,7 @@ public sealed class SecondLookCaseTests : ServiceTestBase
             using var classifier = Assert.Single(host.Services.GetServices<IStageReader>().OfType<OnnxStageClassifier>());
             var service = host.Services.GetRequiredService<CaseService>();
             var c = await service.CreateAsync("second-look-off", "analyze", Input(Indicts), ct);
-            var condition = Assert.Single(Assert.Single((await service.GetAnalysisAsync(c.CaseId, 1, ct))!.Result.Hits).Conditions);
+            var condition = Assert.Single(Assert.Single((await host.Services.GetRequiredService<StoredCases>().GetAnalysisAsync(c.CaseId, 1, ct))!.Result.Hits).Conditions);
 
             Assert.Equal(1, calls);
             Assert.Equal((Unknown, StageBasis.VoteMajority), (condition.LegalStage, condition.LegalStageBasis));
@@ -135,9 +135,9 @@ public sealed class SecondLookCaseTests : ServiceTestBase
                 : new SecondLookReply.Fact("yes", q.Passage));
         });
 
-        var service = new CaseService(_cases, clock, TestDates.Taipei, "test", stageReaders: [classifier, llm]);
+        var service = new CaseService(_cases, clock, TestDates.Taipei, "test", new ProfileLineage(), stageReaders: [classifier, llm]);
         var c = await service.CreateAsync(scenario, "analyze", Input(first, ItemTwo), ct);
-        var condition = Assert.Single(Assert.Single((await service.GetAnalysisAsync(c.CaseId, 1, ct))!.Result.Hits).Conditions);
+        var condition = Assert.Single(Assert.Single((await _cases.GetAnalysisAsync(c.CaseId, 1, ct))!.Result.Hits).Conditions);
         Assert.Equal((stage, basis), (condition.LegalStage, condition.LegalStageBasis));
         Assert.Equal(codes, condition.ReasonCodes);
         Assert.Equal(2, classifier.Calls);

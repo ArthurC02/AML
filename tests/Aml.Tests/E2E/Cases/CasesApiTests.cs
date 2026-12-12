@@ -8,7 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Aml.Tests.E2E.Cases;
 
-[EndToEnd(typeof(CaseService))]
+[EndToEnd(typeof(CaseService), typeof(StoredCases))]
 public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
 {
 

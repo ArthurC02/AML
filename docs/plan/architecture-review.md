@@ -102,7 +102,7 @@ flowchart TB
     hs[models, search provider, page reading, job worker, problem answers, telemetry]
   end
   subgraph Svc[Aml.Services: application services]
-    cs[CaseService] --- bs[BatchService] --- ls[ListService] --- ss[SearchService] --- pr[PageReceiver] --- pf[PageFetcher]
+    cs[CaseService] --- bs[BatchService] --- jd[JobDispatcher] --- ls[ListService] --- ss[SearchService] --- pr[PageReceiver] --- pf[PageFetcher]
   end
   subgraph Core[Aml.Core: domain]
     an[CaseAnalyzer] --> id[IdentityAdjudication] & sc[Cases.Conditions] & asm[Cases.Assessment]
@@ -121,7 +121,7 @@ flowchart TB
 
 - **Held.** `Aml.Core` references no package. Its 17 namespaces form one order, each using only those before it, held by the build (`AML0003`) with three further forbidden pairs. The build's checks ([build checks](poc-delivery-plan.md#build-checks)) hold the rules that matter (the deciding code reads no score, no digest, no news text; text cleaning in one place; the personal data boundary).
 - **Held: project references.** Each project references exactly its row's projects and the two hosts reach each other through no chain (`AML0004`); the platform names neither `IdentityAdjudication` nor `Cases` (`AML0008`).
-- **Gap: the application services are wide.** Constructor parameters: `CaseService` 12, `SearchService` 7, `CasePagesService` 7, `BatchService` 4 (its job handlers one parameter). The received pages are three types by responsibility: `PageReceiver` 2 (the receipts and the reuse rule, the release, the read as the pages settle; the port `IReceivedPages`), `PageFetcher` 4 (the `FETCH_PAGE` job: fetch, store the outcome under the job) and `PageReader` 7 (a fetched text into persons and judgment); they share only the store port.
+- **Gap: the application services are wide.** Constructor parameters: `CaseService` 12 (the writer only: the read side is `StoredCases` 1, the Profiles' lineage `ProfileLineage` 2), `SearchService` 6, `CasePagesService` 7, `JobDispatcher` 4 (its job handlers one parameter). The grounding search is two types: `SearchService` 6 (the run: queries, provider, record, write intent) and `KeptPages` 4 (a run's kept pages: submit, wait and gate, release). The job table is three types by responsibility: `BatchService` 2 (a batch as its caller sees it: submit, read, rerun), `JobDispatcher` 4 (claim, lease, deadline, the slots, the stop) and `JobOutcomeRecorder` 4 (an attempt's outcome written under its lease, the backoff, an unmapped exception's outcome), which the dispatcher alone builds and shares its warning sink with. The received pages are three types by responsibility: `PageReceiver` 2 (the receipts and the reuse rule, the release, the read as the pages settle; the port `IReceivedPages`), `PageFetcher` 4 (the `FETCH_PAGE` job: fetch, store the outcome under the job) and `PageReader` 7 (a fetched text into persons and judgment); they share only the store port.
 
 ### Platform host
 

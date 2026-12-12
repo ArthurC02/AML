@@ -54,7 +54,7 @@ public sealed class PageTests : ServiceTestBase
 
     private CaseAnalysisJob Analyses() => new(_caseService, Aml.Infra.Cases.Txt.TxtCaseReader.ReadFiles);
 
-    private BatchService Worker(LocalPages pages, int maxAttempts = 3) =>
+    private JobDispatcher Worker(LocalPages pages, int maxAttempts = 3) =>
         new(_jobs, new BatchOptions { MaxAttempts = maxAttempts, RetryDelay = TimeSpan.Zero }, _clock, Analyses(), pages.Fetcher);
 
     // Each host runs the job types it has the services for (pipeline-api-and-batch.md#durable-batch-execution): a FETCH_PAGE
@@ -67,16 +67,17 @@ public sealed class PageTests : ServiceTestBase
         var options = new BatchOptions { RetryDelay = TimeSpan.Zero };
         var pages = Pages();
         var queued = await pages.SubmittedPageAsync(Url, transient: false, ct);
-        var bankInPlatformMode = new BatchService(_jobs, options, _clock, Analyses());
+        var bankInPlatformMode = new JobDispatcher(_jobs, options, _clock, Analyses());
         Assert.Equal(1, await bankInPlatformMode.RunOnceAsync(ct));
 
-        var platform = new BatchService(_jobs, options, _clock, Pages().Fetcher);
-        var submitted = await platform.SubmitAsync([new BatchItemRequest("s-1", "e-1", CaseFiles())], ct);
+        var platform = new JobDispatcher(_jobs, options, _clock, Pages().Fetcher);
+        var batches = new BatchService(_jobs, _clock);
+        var submitted = await batches.SubmitAsync([new BatchItemRequest("s-1", "e-1", CaseFiles())], ct);
         Assert.Equal(1, await platform.RunOnceAsync(ct));
 
         foreach (var batchId in new[] { (await pages.StoredAsync(queued.PageId, ct)).BatchId!, submitted.BatchId })
         {
-            var batch = (await platform.GetAsync(batchId, ct))!;
+            var batch = (await batches.GetAsync(batchId, ct))!;
             Assert.Equal((0, 0, 0, 1), (batch.Pending, batch.Running, batch.Succeeded, batch.DeadLetter));
             var item = Assert.Single(batch.Items);
             Assert.Equal((JobStatus.DeadLetter, "JOB_NOT_ON_THIS_HOST", 1, (string?)null), (item.Status, item.ErrorCode, item.AttemptCount, item.CaseId));
@@ -109,7 +110,7 @@ public sealed class PageTests : ServiceTestBase
             JsonSerializer.Serialize(new PageReading(page.Persons!, page.OtherEvents!, page.Model), AmlJson.Options));
         Assert.Null(page.Judgment); // no judge configured: not judged, which is not UNANSWERED
 
-        var item = Assert.Single((await Worker(pages).GetAsync((await pages.StoredAsync(queued.PageId, ct)).BatchId!, ct))!.Items);
+        var item = Assert.Single((await Batches(_clock).GetAsync((await pages.StoredAsync(queued.PageId, ct)).BatchId!, ct))!.Items);
         Assert.Equal((JobStatus.Succeeded, (string?)null, (int?)null), (item.Status, item.CaseId, item.AnalysisRevision));
     }
 
@@ -228,7 +229,7 @@ public sealed class PageTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         var pages = Pages();
         var queued = await pages.StoredAsync((await pages.SubmitOneAsync(Url, transient: false, ct)).PageId, ct);
-        await new BatchService(_jobs, new BatchOptions(), _clock, Analyses()).RunOnceAsync(ct);
+        await new JobDispatcher(_jobs, new BatchOptions(), _clock, Analyses()).RunOnceAsync(ct);
 
         Assert.Equal(1, await _jobs.RerunAsync(queued.BatchId!, _clock.GetUtcNow(), ct));
         var pending = (await pages.GetAsync(queued.Page.PageId, ct))!;

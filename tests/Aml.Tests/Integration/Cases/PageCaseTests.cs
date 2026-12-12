@@ -124,10 +124,10 @@ public sealed class PageCaseTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         var page = await FetchAsync($"〔本報記者／臺北報導〕被害人{Customer}報案後，警方約談詐欺集團成員張文華，依詐欺罪嫌移送地檢署偵辦。", ct);
         var files = With(_case.Files, (await _pageService.PinAsync([page.PageId.ToString()], ct)).Files);
-        var batch = Batch();
+        var batch = Batches();
         var submitted = await batch.SubmitAsync([new BatchItemRequest("s-batch", "e-batch", files, [page.PageId.ToString()])], ct);
 
-        Assert.Equal(2, await batch.RunOnceAsync(ct)); // this item, and the page's own FETCH_PAGE job, which was run by hand above
+        Assert.Equal(2, await Dispatcher().RunOnceAsync(ct)); // this item, and the page's own FETCH_PAGE job, which was run by hand above
 
         var item = Assert.Single((await batch.GetAsync(submitted.BatchId, ct))!.Items);
         var hit = (await _cases.GetAnalysisAsync(item.CaseId!, 1, ct))!.Result.Hits.Single(h => h.Profile.ProfileKey.IsWeb);

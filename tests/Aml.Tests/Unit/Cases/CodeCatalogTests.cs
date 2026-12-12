@@ -18,10 +18,10 @@ public class CodeCatalogTests
     [Fact]
     public void Every_job_error_code_is_in_the_catalog()
     {
-        string[] codes = [CaseAnalysisJob.InvalidInput, BatchService.InvalidPayload, BatchService.Timeout, BatchService.LeaseExpired,
-            BatchService.ReleaseLimit, BatchService.JobNotOnThisHost, StageAnswerMissingException.Code,
-            CasePageReanalysis.InputSuperseded, SearchService.PagesPending, CasePagesService.PagesPending, Core.Search.WebSearchCodes.ProviderFault,
-            BatchService.ExceptionCode(new InvalidOperationException())];
+        string[] codes = [CaseAnalysisJob.InvalidInput, JobOutcome.InvalidPayload, JobOutcome.Timeout, JobOutcome.LeaseExpired,
+            JobOutcome.ReleaseLimit, JobOutcome.JobNotOnThisHost, StageAnswerMissingException.Code,
+            CasePageReanalysis.InputSuperseded, KeptPages.PagesPending, CasePagesService.PagesPending, Core.Search.WebSearchCodes.ProviderFault,
+            JobOutcome.ExceptionCode(new InvalidOperationException())];
         Assert.All(codes, c => Assert.Equal("JOB_ERROR", CodeCatalog.Find(c)?.Kind));
     }
 

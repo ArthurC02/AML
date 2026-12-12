@@ -19,11 +19,12 @@ public sealed class CaseAnalysisJobTests : ServiceTestBase
     public async Task Invalid_input_dead_letters_at_once_and_duplicates_are_not_queued()
     {
         var ct = TestContext.Current.CancellationToken;
-        var cases = new CaseService(new CaseStore(_db), TimeProvider.System, TestDates.Taipei, "test");
-        var batch = new BatchService(_jobs, new BatchOptions(), TimeProvider.System, new CaseAnalysisJob(cases, _ => null)); // unusable files
+        var cases = new CaseService(new CaseStore(_db), TimeProvider.System, TestDates.Taipei, "test", new ProfileLineage());
+        var dispatcher = new JobDispatcher(_jobs, new BatchOptions(), TimeProvider.System, new CaseAnalysisJob(cases, _ => null)); // unusable files
+        var batch = Batches();
 
         var b = await batch.SubmitAsync([Item("a.txt")], ct);
-        Assert.Equal(1, await batch.RunOnceAsync(ct));
+        Assert.Equal(1, await dispatcher.RunOnceAsync(ct));
         var item = (await batch.GetAsync(b.BatchId, ct))!.Items[0];
         Assert.Equal((JobStatus.DeadLetter, CaseAnalysisJob.InvalidInput, 1), (item.Status, item.ErrorCode, item.AttemptCount));
 

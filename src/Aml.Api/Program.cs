@@ -72,8 +72,11 @@ casePagesOptions.Validate(batchOptions.Timeout);
 builder.Services.AddSingleton(casePagesOptions);
 builder.Services.AddSingleton<CasePagesService>();
 builder.Services.AddSingleton<CaseSearchJob>();
+builder.Services.AddSingleton<ProfileLineage>();
 builder.Services.AddSingleton(sp => ActivatorUtilities.CreateInstance<CaseService>(sp, HostSetup.AppVersion));
+builder.Services.AddSingleton<StoredCases>();
 builder.Services.AddJobWorker(batchOptions);
+builder.Services.AddSingleton<BatchService>();
 builder.Services.AddSingleton<Func<IReadOnlyDictionary<string, string>, CaseInput>>(TxtCaseReader.ReadFiles);
 builder.Services.AddSingleton<CaseFilesReader>(files =>
 {

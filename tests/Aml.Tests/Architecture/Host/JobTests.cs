@@ -13,7 +13,7 @@ namespace Aml.Tests.Architecture.Host;
 /// Job controls on the job table: faults retried under the attempts, deadlines, lease ownership and reclaim, release
 /// caps, and a stopping host.
 /// </summary>
-[Architecture(typeof(BatchService), typeof(JobStore))]
+[Architecture(typeof(JobDispatcher), typeof(JobOutcomeRecorder), typeof(JobStore))]
 public sealed class JobTests : ServiceTestBase
 {
     /// <summary>Its payload's reading fails with what no handler names.</summary>
@@ -33,9 +33,9 @@ public sealed class JobTests : ServiceTestBase
     {
         var ct = TestContext.Current.CancellationToken;
         await _jobs.EnqueueAsync("j1", "TEST_PAYLOAD_THROWS", "b1", "k1", "{}", T0, ct);
-        var batch = new BatchService(_jobs, new BatchOptions { MaxAttempts = maxAttempts }, TimeProvider.System, new PayloadReadThrows());
+        var dispatcher = new JobDispatcher(_jobs, new BatchOptions { MaxAttempts = maxAttempts }, TimeProvider.System, new PayloadReadThrows());
 
-        Assert.Equal(1, await batch.RunOnceAsync(ct));
+        Assert.Equal(1, await dispatcher.RunOnceAsync(ct));
         var item = Assert.Single(await _jobs.ListItemsAsync("b1", ct));
         Assert.Equal((status, "EXCEPTION:InvalidOperationException", 1), (item.Status, item.ErrorCode, item.AttemptCount));
     }
@@ -60,9 +60,9 @@ public sealed class JobTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         await _jobs.EnqueueAsync("j1", "TEST_OUTCOME_BROKEN", "b1", "k1", "{}", T0, ct);
         var warnings = new List<string>();
-        var batch = new BatchService(_jobs, new BatchOptions { MaxAttempts = 2 }, TimeProvider.System, new OutcomeBroken(outcomeThrows)) { Warn = warnings.Add };
+        var dispatcher = new JobDispatcher(_jobs, new BatchOptions { MaxAttempts = 2 }, TimeProvider.System, new OutcomeBroken(outcomeThrows)) { Warn = warnings.Add };
 
-        Assert.Equal(1, await batch.RunOnceAsync(ct));
+        Assert.Equal(1, await dispatcher.RunOnceAsync(ct));
         var item = Assert.Single(await _jobs.ListItemsAsync("b1", ct));
         Assert.Equal((JobStatus.Pending, "EXCEPTION:InvalidOperationException", 1), (item.Status, item.ErrorCode, item.AttemptCount));
         Assert.Contains(warning, Assert.Single(warnings), StringComparison.Ordinal);
@@ -72,12 +72,12 @@ public sealed class JobTests : ServiceTestBase
     public async Task An_analysis_past_its_deadline_is_not_written()
     {
         var ct = TestContext.Current.CancellationToken;
-        var batch = Batch(new BatchOptions { Timeout = TimeSpan.Zero, RetryDelay = TimeSpan.Zero });
+        var batch = Batches();
         var b = await batch.SubmitAsync([new BatchItemRequest("subject-11", "event-11", CaseFiles())], ct);
-        await batch.RunOnceAsync(ct);
+        await Dispatcher(new BatchOptions { Timeout = TimeSpan.Zero, RetryDelay = TimeSpan.Zero }).RunOnceAsync(ct);
 
         var item = (await batch.GetAsync(b.BatchId, ct))!.Items[0];
-        Assert.Equal((JobStatus.Pending, BatchService.Timeout), (item.Status, item.ErrorCode));
+        Assert.Equal((JobStatus.Pending, JobOutcome.Timeout), (item.Status, item.ErrorCode));
         await using var conn = await _db.OpenAsync(ct);
         Assert.Equal(0, await conn.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM case_analysis"));
     }
@@ -97,15 +97,15 @@ public sealed class JobTests : ServiceTestBase
     /// TIMEOUT and not written, one that takes 1 min is written.</summary>
     [Theory]
     [InlineData(1, JobStatus.Succeeded, null, 1)]
-    [InlineData(3, JobStatus.Pending, BatchService.Timeout, 0)]
+    [InlineData(3, JobStatus.Pending, JobOutcome.Timeout, 0)]
     public async Task The_deadline_runs_on_the_injected_clock(int minutes, JobStatus status, string? error, long analyses)
     {
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(T0);
-        var service = new CaseService(_cases, clock, TestDates.Taipei, "test", stageReaders: [new Slow(clock, TimeSpan.FromMinutes(minutes))]);
-        var batch = new BatchService(_jobs, new BatchOptions(), clock, new CaseAnalysisJob(service, TxtCaseReader.ReadFiles));
+        var service = new CaseService(_cases, clock, TestDates.Taipei, "test", new ProfileLineage(), stageReaders: [new Slow(clock, TimeSpan.FromMinutes(minutes))]);
+        var batch = new BatchService(_jobs, clock);
         var b = await batch.SubmitAsync([new BatchItemRequest("subject-15", "event-15", CaseFiles())], ct);
-        await batch.RunOnceAsync(ct);
+        await new JobDispatcher(_jobs, new BatchOptions(), clock, new CaseAnalysisJob(service, TxtCaseReader.ReadFiles)).RunOnceAsync(ct);
 
         var item = Assert.Single((await batch.GetAsync(b.BatchId, ct))!.Items);
         Assert.Equal((status, error), (item.Status, item.ErrorCode));
@@ -159,7 +159,7 @@ public sealed class JobTests : ServiceTestBase
         for (var i = 0; i < 5; i++) outcomes.Add(await ClaimAndRelease());
         // Two releases refunded, then each interruption counts until the third attempt is spent.
         Assert.Equal([(0, JobStatus.Pending, null), (0, JobStatus.Pending, null), (1, JobStatus.Pending, null), (2, JobStatus.Pending, null),
-            (3, JobStatus.DeadLetter, BatchService.ReleaseLimit)], outcomes);
+            (3, JobStatus.DeadLetter, JobOutcome.ReleaseLimit)], outcomes);
 
         await _jobs.RerunAsync("b1", T0, ct);
         Assert.Equal((0, JobStatus.Pending, null), await ClaimAndRelease()); // a fresh budget, releases included
@@ -190,12 +190,12 @@ public sealed class JobTests : ServiceTestBase
                 CREATE TRIGGER record_claim AFTER UPDATE OF status ON job WHEN NEW.status = 'RUNNING'
                 BEGIN INSERT INTO claim_owner VALUES (NEW.job_id, NEW.lease_owner); END;
                 """);
-        var batch = Batch();
+        var dispatcher = Dispatcher();
         await _jobs.EnqueueAsync("j1", "T", "b1", "k1", "{}", T0, ct);
         await _jobs.EnqueueAsync("j2", "T", "b1", "k2", "{}", T0, ct);
-        await batch.RunOnceAsync(ct); // both dead-letter (unreadable payload), each claimed once
+        await dispatcher.RunOnceAsync(ct); // both dead-letter (unreadable payload), each claimed once
         await _jobs.RerunAsync("b1", T0, ct);
-        await batch.RunOnceAsync(ct); // claimed again, back at attempt 1, by the same process
+        await dispatcher.RunOnceAsync(ct); // claimed again, back at attempt 1, by the same process
 
         await using var check = await _db.OpenAsync(ct);
         var owners = (await check.QueryAsync<(string JobId, string Owner)>("SELECT job_id, owner FROM claim_owner ORDER BY rowid")).ToList();
@@ -214,11 +214,11 @@ public sealed class JobTests : ServiceTestBase
             stopping.Cancel(); // the host stops while the job runs
             return input;
         }
-        var batch = new BatchService(_jobs, new BatchOptions(), TimeProvider.System, new CaseAnalysisJob(_caseService, ReadThenStop));
-        var b = await batch.SubmitAsync([new BatchItemRequest("subject-14", "event-14", CaseFiles())], ct);
+        var dispatcher = new JobDispatcher(_jobs, new BatchOptions(), TimeProvider.System, new CaseAnalysisJob(_caseService, ReadThenStop));
+        var b = await Batches().SubmitAsync([new BatchItemRequest("subject-14", "event-14", CaseFiles())], ct);
 
-        Assert.Equal(1, await batch.RunOnceAsync(stopping.Token));
-        await batch.DrainAsync(ct);
+        Assert.Equal(1, await dispatcher.RunOnceAsync(stopping.Token));
+        await dispatcher.DrainAsync(ct);
 
         var item = Assert.Single(await _jobs.ListItemsAsync(b.BatchId, ct));
         Assert.Equal((JobStatus.Pending, 0), (item.Status, item.AttemptCount));
@@ -227,7 +227,7 @@ public sealed class JobTests : ServiceTestBase
             Assert.Equal(0, await conn.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM case_analysis"));
             Assert.Equal(1, await conn.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM job WHERE lease_owner IS NULL AND lease_expiry IS NULL"));
         }
-        Assert.Equal(1, await batch.RunOnceAsync(ct)); // due at once, not after a lease or a backoff
+        Assert.Equal(1, await dispatcher.RunOnceAsync(ct)); // due at once, not after a lease or a backoff
         Assert.Equal((JobStatus.Succeeded, 1), Assert.Single(await _jobs.ListItemsAsync(b.BatchId, ct)) is var done ? (done.Status, done.AttemptCount) : default);
     }
 
@@ -236,7 +236,7 @@ public sealed class JobTests : ServiceTestBase
     // this test's flow only (the worker's job tasks inherit it), so other tests' jobs are never counted here.
 
     [Theory]
-    [InlineData(1, "DEAD_LETTER", BatchService.LeaseExpired)] // attempt 1 of 1 spent
+    [InlineData(1, "DEAD_LETTER", JobOutcome.LeaseExpired)] // attempt 1 of 1 spent
     [InlineData(2, "RECLAIMED", null)]
     public async Task A_lease_reclaimed_past_its_attempts_is_counted_once_as_a_dead_letter(int maxAttempts, string outcome, string? errorCode)
     {
@@ -244,11 +244,11 @@ public sealed class JobTests : ServiceTestBase
         await _jobs.EnqueueAsync("j1", "T", "b1", "k1", "{}", T0, ct);
         Assert.Single(await _jobs.ClaimAsync("dead-worker", 1, T0, T0.AddMinutes(1), ct));
         var clock = new ManualTimeProvider(T0.AddMinutes(2)); // the lease has expired
-        var batch = new BatchService(_jobs, new BatchOptions { MaxAttempts = maxAttempts }, clock, new CaseAnalysisJob(_caseService, TxtCaseReader.ReadFiles));
+        var dispatcher = new JobDispatcher(_jobs, new BatchOptions { MaxAttempts = maxAttempts }, clock, new CaseAnalysisJob(_caseService, TxtCaseReader.ReadFiles));
         using var attempts = new FlowMeasurements("aml.job.attempts");
 
-        Assert.Equal(0, await batch.RunOnceAsync(ct)); // a reclaimed job waits its retry delay
-        Assert.Equal(0, await batch.RunOnceAsync(ct)); // and nothing is counted twice
+        Assert.Equal(0, await dispatcher.RunOnceAsync(ct)); // a reclaimed job waits its retry delay
+        Assert.Equal(0, await dispatcher.RunOnceAsync(ct)); // and nothing is counted twice
 
         Assert.Equal([(1L, outcome, errorCode)], attempts.Seen.Select(m => (m.Value, (string)m.Tags["outcome"]!, (string?)m.Tags.GetValueOrDefault("error_code"))));
         var item = Assert.Single(await _jobs.ListItemsAsync("b1", ct));
@@ -256,7 +256,7 @@ public sealed class JobTests : ServiceTestBase
     }
 
     [Theory]
-    [InlineData(0, "DEAD_LETTER", BatchService.ReleaseLimit)] // no release given back, attempt 1 of 1 spent
+    [InlineData(0, "DEAD_LETTER", JobOutcome.ReleaseLimit)] // no release given back, attempt 1 of 1 spent
     [InlineData(5, "RELEASED", null)]
     public async Task A_job_released_past_the_limit_is_counted_once_as_a_dead_letter(int maxReleases, string outcome, string? errorCode)
     {
@@ -268,13 +268,14 @@ public sealed class JobTests : ServiceTestBase
             stopping.Cancel(); // the host stops while the job runs
             return input;
         }
-        var batch = new BatchService(_jobs, new BatchOptions { MaxAttempts = 1, MaxReleases = maxReleases }, new ManualTimeProvider(T0),
+        var clock = new ManualTimeProvider(T0);
+        var dispatcher = new JobDispatcher(_jobs, new BatchOptions { MaxAttempts = 1, MaxReleases = maxReleases }, clock,
             new CaseAnalysisJob(_caseService, ReadThenStop));
-        var b = await batch.SubmitAsync([new BatchItemRequest("subject-14", "event-14", CaseFiles())], ct);
+        var b = await new BatchService(_jobs, clock).SubmitAsync([new BatchItemRequest("subject-14", "event-14", CaseFiles())], ct);
         using var attempts = new FlowMeasurements("aml.job.attempts");
 
-        Assert.Equal(1, await batch.RunOnceAsync(stopping.Token));
-        await batch.DrainAsync(ct);
+        Assert.Equal(1, await dispatcher.RunOnceAsync(stopping.Token));
+        await dispatcher.DrainAsync(ct);
 
         Assert.Equal([(1L, outcome, errorCode)], attempts.Seen.Select(m => (m.Value, (string)m.Tags["outcome"]!, (string?)m.Tags.GetValueOrDefault("error_code"))));
         var item = Assert.Single(await _jobs.ListItemsAsync(b.BatchId, ct));
@@ -306,11 +307,12 @@ public sealed class JobTests : ServiceTestBase
     public async Task A_job_that_lost_its_lease_before_writing_stores_no_revision()
     {
         var ct = TestContext.Current.CancellationToken;
-        var batch = new BatchService(new ScriptedQueue(_jobs, leaseLost: true), new BatchOptions { RetryDelay = TimeSpan.Zero }, TimeProvider.System,
+        var queue = new ScriptedQueue(_jobs, leaseLost: true);
+        var dispatcher = new JobDispatcher(queue, new BatchOptions { RetryDelay = TimeSpan.Zero }, TimeProvider.System,
             new CaseAnalysisJob(_caseService, TxtCaseReader.ReadFiles));
-        var b = await batch.SubmitAsync([new BatchItemRequest("subject-11", "event-11", CaseFiles())], ct);
+        var b = await new BatchService(queue, TimeProvider.System).SubmitAsync([new BatchItemRequest("subject-11", "event-11", CaseFiles())], ct);
 
-        Assert.Equal(1, await batch.RunOnceAsync(ct));
+        Assert.Equal(1, await dispatcher.RunOnceAsync(ct));
 
         var item = Assert.Single(await _jobs.ListItemsAsync(b.BatchId, ct));
         Assert.Equal((JobStatus.Pending, 1, null), (item.Status, item.AttemptCount, item.AnalysisRevision));
@@ -367,10 +369,10 @@ public sealed class JobTests : ServiceTestBase
         var queue = new ScriptedQueue(_jobs, completeFailures: writesFailing.StartsWith("complete", StringComparison.Ordinal) ? 1 : 0,
             failThrows: writesFailing.EndsWith("fail", StringComparison.Ordinal));
         var warnings = new List<string>();
-        var batch = new BatchService(queue, new BatchOptions(), TimeProvider.System, new StopsThenEnds(stopping, exception)) { Warn = warnings.Add };
+        var dispatcher = new JobDispatcher(queue, new BatchOptions(), TimeProvider.System, new StopsThenEnds(stopping, exception)) { Warn = warnings.Add };
 
-        Assert.Equal(1, await batch.RunOnceAsync(stopping.Token));
-        await batch.DrainAsync(ct);
+        Assert.Equal(1, await dispatcher.RunOnceAsync(stopping.Token));
+        await dispatcher.DrainAsync(ct);
 
         var item = Assert.Single(await _jobs.ListItemsAsync("b1", ct));
         Assert.Equal((status, code, attempts), (item.Status, item.ErrorCode, item.AttemptCount));

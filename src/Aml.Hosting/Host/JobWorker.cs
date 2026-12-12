@@ -4,11 +4,11 @@ using Microsoft.Extensions.Logging;
 
 namespace Aml.Hosting.Host;
 
-public sealed partial class JobWorker(BatchService batches, ILogger<JobWorker> log) : BackgroundService
+public sealed partial class JobWorker(JobDispatcher dispatcher, BatchOptions options, ILogger<JobWorker> log) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        batches.Warn = message => JobWarning(log, message);
+        dispatcher.Warn = message => JobWarning(log, message);
         try
         {
             await RoundsAsync(stoppingToken).ConfigureAwait(false);
@@ -18,7 +18,7 @@ public sealed partial class JobWorker(BatchService batches, ILogger<JobWorker> l
             // Before the database closes. A drain logged as started but never as done outlived Batch:ShutdownTimeout.
             DrainStarted(log);
             var started = System.Diagnostics.Stopwatch.GetTimestamp();
-            await batches.DrainAsync(CancellationToken.None).ConfigureAwait(false);
+            await dispatcher.DrainAsync(CancellationToken.None).ConfigureAwait(false);
             var seconds = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalSeconds;
             Drained(log, seconds);
         }
@@ -34,7 +34,7 @@ public sealed partial class JobWorker(BatchService batches, ILogger<JobWorker> l
         var started = 0;
         try
         {
-            started = await batches.FillAsync(stoppingToken).ConfigureAwait(false);
+            started = await dispatcher.FillAsync(stoppingToken).ConfigureAwait(false);
         }
 #pragma warning disable CA1031 // a database hiccup must not stop the worker; the next round retries
         catch (Exception e) when (!stoppingToken.IsCancellationRequested)
@@ -42,7 +42,7 @@ public sealed partial class JobWorker(BatchService batches, ILogger<JobWorker> l
         {
             RoundFailed(log, e);
         }
-        if (started == 0) await Task.Delay(batches.Options.PollInterval, stoppingToken).ConfigureAwait(false);
+        if (started == 0) await Task.Delay(options.PollInterval, stoppingToken).ConfigureAwait(false);
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Job worker stopping: waiting for running jobs")]

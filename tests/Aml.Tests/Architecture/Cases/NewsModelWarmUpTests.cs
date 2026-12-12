@@ -81,7 +81,7 @@ public sealed class NewsModelWarmUpTests : ServiceTestBase
     }
 
     private CaseService Service(INewsModel model, BudgetedStageReader llm) =>
-        new(_cases, new ManualTimeProvider(T0), TestDates.Taipei, "test", newsModel: model, stageReaders: [new Classifier(), llm]);
+        new(_cases, new ManualTimeProvider(T0), TestDates.Taipei, "test", new ProfileLineage(), newsModel: model, stageReaders: [new Classifier(), llm]);
 
     private async Task<(string Result, string Explanation, string? Version)> Stored(CaseService service, string key, CancellationToken ct)
     {

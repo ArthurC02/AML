@@ -11,7 +11,7 @@ namespace Aml.Tests.Unit.IdentityAdjudication;
 /// informative negative facts beside the name not all to rest on one document. Invented persons: the customer 張文華, a man
 /// born 1980-05-20 (民國69年), Taiwanese; the Profile 張文懷, no birth date.
 /// </summary>
-[Unit(typeof(IdentityDecisionPolicy), typeof(FellegiSunter))]
+[Unit(typeof(IdentityDecisionPolicy), typeof(FellegiSunter), typeof(NoMatchByWeight))]
 public class StatedSourcesTests
 {
     private static readonly PartialDate Born = new(1980, 5, 20);
@@ -108,7 +108,7 @@ public class StatedSourcesTests
             terms.Add(new($"{code}:DIFFERENT", 0.1, 0.8, weight));
         }
         var w = new MatchWeight("fs-test", terms.Sum(t => t.Weight), terms);
-        Assert.Equal(closed, IdentityDecisionPolicy.NegativesRestOnOneDocument(w, e, FellegiSunterParameters.Default));
+        Assert.Equal(closed, NoMatchByWeight.NegativesRestOnOneDocument(w, e, FellegiSunterParameters.Default));
     }
 
     // The second model family's pair: the Profile's name one character off (NAME:PARTIAL_NEAR −2.35), its gender missing,

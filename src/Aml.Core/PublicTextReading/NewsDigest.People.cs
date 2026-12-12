@@ -52,6 +52,4 @@ public static partial class NewsDigests
                 return (person, (IReadOnlyList<(int, int)>)g.Select(m => (m.At, m.Length)).ToList());
             })
             .ToList();
-
-    internal static bool EndsWithRoleWord(ReadOnlySpan<char> text) => NewsRoles.EndsWithRoleWord(text);
 }

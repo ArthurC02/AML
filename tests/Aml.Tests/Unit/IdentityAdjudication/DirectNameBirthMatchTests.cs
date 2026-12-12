@@ -243,7 +243,7 @@ public class DirectNameBirthMatchTests
         };
         var r = IdentityDecisionPolicy.Decide(s, p, [], AsOf);
         Assert.Equal((decision, (int?)row), (r.Decision, r.Stage3Row));
-        var agree = Assert.Single(IdentityDecisionPolicy.Contrast(r, s, p, [], AsOf), c => c is { Field: EvidenceGroup.DateOfBirth, Assumption: Assumption.Agree });
+        var agree = Assert.Single(DecisionContrast.Of(r, s, p, [], AsOf), c => c is { Field: EvidenceGroup.DateOfBirth, Assumption: Assumption.Agree });
         Assert.Equal((IdentityDecision.Match, (int?)null, DirectNameBirthMatch.Reason, "若完整出生日期相符：身分判斷為姓名與出生日期直接相符 DIRECT_NAME_BIRTH_MATCH（MATCH）"),
             (agree.Decision, agree.Stage3Row, agree.ReasonCode, agree.Text));
         // What Decide gives once both sides supply that date.
@@ -274,7 +274,7 @@ public class DirectNameBirthMatchTests
         var supplied = IdentityDecisionPolicy.Decide(s with { DateOfBirth = born }, p, news, AsOf, matchWeight: NoThresholds);
         Assert.NotEqual(IdentityDecision.Match, supplied.Decision);
 
-        var agree = IdentityDecisionPolicy.Contrast(r, s, p, news, AsOf, matchWeight: NoThresholds).Where(c => c is { Field: EvidenceGroup.DateOfBirth, Assumption: Assumption.Agree }).ToList();
+        var agree = DecisionContrast.Of(r, s, p, news, AsOf, matchWeight: NoThresholds).Where(c => c is { Field: EvidenceGroup.DateOfBirth, Assumption: Assumption.Agree }).ToList();
         Assert.All(agree, c => Assert.Equal((supplied.Decision, supplied.Stage3Row, supplied.ReasonCodes[0]), (c.Decision, c.Stage3Row, c.ReasonCode)));
         Assert.Equal((supplied.Decision, supplied.Stage3Row) != (r.Decision, r.Stage3Row), agree.Count == 1);
     }
@@ -285,7 +285,7 @@ public class DirectNameBirthMatchTests
         var p = Profile() with { DatesOfBirth = [] };
         var stricter = NameFrequencyPolicy.Default.With("TW", new NameFrequencySettings(5, 40)); // 阮彥澄 is 43.2
         var r = IdentityDecisionPolicy.Decide(Customer(), p, [], AsOf, stricter, NoThresholds);
-        Assert.DoesNotContain(IdentityDecisionPolicy.Contrast(r, Customer(), p, [], AsOf, stricter, NoThresholds), c => c.ReasonCode == DirectNameBirthMatch.Reason);
+        Assert.DoesNotContain(DecisionContrast.Of(r, Customer(), p, [], AsOf, stricter, NoThresholds), c => c.ReasonCode == DirectNameBirthMatch.Reason);
         Assert.Equal(IdentityDecision.ProbableMatch, IdentityDecisionPolicy.Decide(Customer(), Profile(), [], AsOf, stricter, NoThresholds).Decision);
     }
 

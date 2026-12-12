@@ -9,7 +9,7 @@ namespace Aml.Tests.Unit.IdentityAdjudication;
 /// customer gives none to the day, a re-run that stays REVIEW without a row, and an entity subject's document assumption,
 /// which no match weight decides. Invented person 張文華; the customer has no birth date unless a row gives one.
 /// </summary>
-[Unit(typeof(IdentityDecisionPolicy))]
+[Unit(typeof(DecisionContrast), typeof(IdentityDecisionPolicy))]
 public class ContrastAssumptionTests
 {
     private static ScreenedSubject Customer(PartialDate? dob = null, string? partyType = null) =>
@@ -23,7 +23,7 @@ public class ContrastAssumptionTests
     {
         var r = IdentityDecisionPolicy.Decide(s, p, news, matchWeight: set);
         Assert.Equal(Stage3Rows.NoSupport, r.Stage3Row);
-        return Assert.Single(IdentityDecisionPolicy.Contrast(r, s, p, news, matchWeight: set), c => c.Field == field && c.Assumption == assumption);
+        return Assert.Single(DecisionContrast.Of(r, s, p, news, matchWeight: set), c => c.Field == field && c.Assumption == assumption);
     }
 
     // The Profile's one full date goes to the customer, who is then 13 at the start of the Profile's role on 1994-05-10 (14

@@ -11,7 +11,7 @@ namespace Aml.Tests.Unit.IdentityAdjudication;
 /// computed by hand from <see cref="Set"/>, whose ratios are powers of two. Invented person: 張文華 / Chang Wen-hua, born
 /// 1980-05-20, TW; the Profile person Chang Wen-ming, JP. What a concluding pair shows on its Case: Unit/Cases/MatchWeightCaseTests.
 /// </summary>
-[Unit(typeof(FellegiSunter), typeof(IdentityDecisionPolicy))]
+[Unit(typeof(FellegiSunter), typeof(IdentityDecisionPolicy), typeof(MatchByWeight), typeof(NoMatchByWeight))]
 public class MatchWeightTests
 {
     // log2(m/u): NAME:EXACT 6, NAME:PARTIAL_NEAR −1, NAME:PARTIAL_FAR −3, NATIONALITY:EXACT 2, NATIONALITY:DIFFERENT −6,
@@ -847,7 +847,7 @@ public class MatchWeightTests
         var (s, p) = (Customer(), WithNotes(ListPerson("Chang Wen-huai", "TW"), gap));
         var r = IdentityDecisionPolicy.Decide(s, p, [], AsOf, matchWeight: set);
         Assert.Equal(6, r.Stage3Row);
-        var agree = Assert.Single(IdentityDecisionPolicy.Contrast(r, s, p, [], AsOf, matchWeight: set), c => c is { Field: EvidenceGroup.Document, Assumption: Assumption.Agree });
+        var agree = Assert.Single(DecisionContrast.Of(r, s, p, [], AsOf, matchWeight: set), c => c is { Field: EvidenceGroup.Document, Assumption: Assumption.Agree });
         Assert.Equal(((int?)Stage3Rows.UniqueIdentifier, IdentityDecision.ProbableMatch), (agree.Stage3Row, agree.Decision));
     }
 
@@ -860,7 +860,7 @@ public class MatchWeightTests
         var (s, p) = (Customer(), ListPerson("Chang Wen-huai", "TW"));
         var r = IdentityDecisionPolicy.Decide(s, p, [], AsOf, matchWeight: set);
         Assert.Equal(6, r.Stage3Row);
-        var agree = Assert.Single(IdentityDecisionPolicy.Contrast(r, s, p, [], AsOf, matchWeight: set), c => c is { Field: EvidenceGroup.Document, Assumption: Assumption.Agree });
+        var agree = Assert.Single(DecisionContrast.Of(r, s, p, [], AsOf, matchWeight: set), c => c is { Field: EvidenceGroup.Document, Assumption: Assumption.Agree });
         Assert.Equal(((int?)null, IdentityDecision.Match, ReasonCodes.FsWeightMatch, $"若同類證件相符：身分判斷依比對權重為同一人 {ReasonCodes.FsWeightMatch}（MATCH）"),
             (agree.Stage3Row, agree.Decision, agree.ReasonCode, agree.Text));
     }
@@ -875,7 +875,7 @@ public class MatchWeightTests
         var (s, p) = (Customer() with { Document = new Document("PASSPORT", "P1234567", "TW") }, ListPerson("Chang Wen-hua", "JP"));
         var r = IdentityDecisionPolicy.Decide(s, p, [], AsOf, matchWeight: set);
         Assert.Equal((IdentityDecision.Review, (int?)6, 0.0), (r.Decision, r.Stage3Row, r.MatchWeight!.Total));
-        var conflict = Assert.Single(IdentityDecisionPolicy.Contrast(r, s, p, [], AsOf, matchWeight: set), c => c is { Field: EvidenceGroup.Document, Assumption: Assumption.Conflict });
+        var conflict = Assert.Single(DecisionContrast.Of(r, s, p, [], AsOf, matchWeight: set), c => c is { Field: EvidenceGroup.Document, Assumption: Assumption.Conflict });
         Assert.Equal(((int?)1, IdentityDecision.NoMatch, ReasonCodes.FsWeightNoMatch, $"若同類證件不符：身分判斷依比對權重為不是同一人 {ReasonCodes.FsWeightNoMatch}（NO_MATCH）"),
             (conflict.Stage3Row, conflict.Decision, conflict.ReasonCode, conflict.Text));
     }

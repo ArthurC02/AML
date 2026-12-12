@@ -145,9 +145,9 @@ public static class ScoringRule
         if (Is(EvidenceGroup.Gender, ComparisonStatus.Conflict) || Is(StatedGender, ComparisonStatus.Conflict)) applied.Add(CappedGenderConflict);
         // As stage 3: an agreeing document keeps its row (row 2), the conflict then only listed as its item.
         if (NativeNames.In(e.GetValueOrDefault(Name)) && e.GetValueOrDefault(Document)?.IsSupport != true) applied.Add(CappedNativeNameConflict);
-        if (IdentityDecisionPolicy.NotesBirthDiffers(e)) applied.Add(CappedNotesBirthDateConflict);
+        if (EvidenceBuilder.NotesBirthDiffers(e)) applied.Add(CappedNotesBirthDateConflict);
         if (r.ReasonCodes.Contains(ReasonCodes.DeathBeforeAccountOpening)) applied.Add(CappedDeathBeforeAccountOpening);
-        if (IdentityDecisionPolicy.CalendarYearPattern(e)) applied.Add(CappedDobCalendarYearPattern);
+        if (EvidenceBuilder.CalendarYearPattern(e)) applied.Add(CappedDobCalendarYearPattern);
         return applied;
     }
 

@@ -72,7 +72,7 @@ public sealed class OnnxNewsModel : INewsModel, IDisposable
 
     private Dictionary<string, float> EventFromSentence(string mention, string sentence, string? caption)
     {
-        var (ids, types) = EventInput(mention, sentence);
+        var (ids, types) = EventQuery.Input(tokenizer, mention, sentence);
         if (eventCaptionVersion == 1) (ids, types) = EventQuery.CaptionObservation(ids, types, caption, mention);
         var logits = EncoderSession.Run(ev, ids, types);
         return EventProbabilities(i => logits[i]);
@@ -91,7 +91,7 @@ public sealed class OnnxNewsModel : INewsModel, IDisposable
     {
         var mention = Normalize(rawMention);
         var values = QueryAnchors.Anchored(eventContextVersion, document.ContextsOf(mention), document.Normalized, mention, sentence);
-        var (ids, types) = EventInput(rawMention, sentence);
+        var (ids, types) = EventQuery.Input(tokenizer, rawMention, sentence);
         var logits = EncoderSession.Run(ev, ids, types, out var pooled, "pooled");
         if (pooled is null || pooled.Length != eventHiddenSize) throw new InvalidDataException("Invalid event query representation");
         var bias = ContextBias(pooled, values);
@@ -111,8 +111,6 @@ public sealed class OnnxNewsModel : INewsModel, IDisposable
 
     private Dictionary<string, float> EventProbabilities(Func<int, float> logit) =>
         eventLabels.Select((label, i) => (label, value: 1f / (1f + MathF.Exp(-logit(i))))).ToDictionary(v => v.label, v => v.value, StringComparer.Ordinal);
-
-    private (long[] Ids, long[] Types) EventInput(string mention, string sentence) => EventQuery.Input(tokenizer, mention, sentence);
 
     public void Dispose()
     {

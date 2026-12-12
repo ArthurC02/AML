@@ -8,8 +8,6 @@ public static class ProfileExportReader
 {
     private const char ByteOrderMark = '\uFEFF';
 
-    public const string PlaceholderDash = ExportCells.PlaceholderDash;
-
     /// <summary>The text a Profile file's content hash is taken on: an HTML page converted, an export as it is.</summary>
     public static string ProfileExportText(string content) =>
         content.AsSpan().TrimStart([ByteOrderMark, ' ', '\t', '\r', '\n']).StartsWith('<') ? HtmlExport.ToExportText(content, ProfileDialect) : content;

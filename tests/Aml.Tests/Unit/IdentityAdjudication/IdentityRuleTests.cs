@@ -6,7 +6,7 @@ using static Aml.Core.SharedKernel.ComparisonStatus;
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
 /// <summary>Rules without a dedicated Golden Case yet, tested on minimal synthetic data.</summary>
-[Unit(typeof(IdentityDecisionPolicy))]
+[Unit(typeof(IdentityDecisionPolicy), typeof(Stage3Table))]
 public class IdentityRuleTests
 {
     private static ScreenedSubject Subject(string name, PartialDate? dob = null) =>
@@ -626,7 +626,7 @@ public class IdentityRuleTests
         Assert.Equal((IdentityDecision.Review, null, Stage3Rows.NoSupport), (result.Decision, result.HardConflict, result.Stage3Row));
         Assert.Equal((Uncertain, Direction.Neutral, Strength.None),
             (result.Evidence[EvidenceGroup.Document].Status, result.Evidence[EvidenceGroup.Document].Direction, result.Evidence[EvidenceGroup.Document].Strength));
-        Assert.DoesNotContain(IdentityDecisionPolicy.Contrast(result, subject, profile, []),
+        Assert.DoesNotContain(DecisionContrast.Of(result, subject, profile, []),
             c => c is { Field: EvidenceGroup.Document, Assumption: Assumption.Conflict });
     }
 

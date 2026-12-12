@@ -165,7 +165,7 @@ public class DirectDocumentBirthMatchTests
         var (s, p) = (Customer() with { Document = new Document("REGISTRATION_NUMBER", "24536817", "TW") }, Profile() with { Documents = [] });
         var r = IdentityDecisionPolicy.Decide(s, p, [], AsOf, matchWeight: NoThresholds);
         Assert.Equal((IdentityDecision.Review, (int?)Stage3Rows.PartialSupport), (r.Decision, r.Stage3Row));
-        Assert.DoesNotContain(IdentityDecisionPolicy.Contrast(r, s, p, [], AsOf, matchWeight: NoThresholds), c => c is { Field: EvidenceGroup.Document, Assumption: Assumption.Agree });
+        Assert.DoesNotContain(DecisionContrast.Of(r, s, p, [], AsOf, matchWeight: NoThresholds), c => c is { Field: EvidenceGroup.Document, Assumption: Assumption.Agree });
     }
 
     [Fact]
@@ -174,7 +174,7 @@ public class DirectDocumentBirthMatchTests
         var (s, p) = (Customer() with { Document = null }, Profile() with { Documents = [] });
         var r = IdentityDecisionPolicy.Decide(s, p, [], AsOf, matchWeight: NoThresholds);
         Assert.Equal((IdentityDecision.Review, (int?)Stage3Rows.PartialSupport), (r.Decision, r.Stage3Row));
-        var agree = Assert.Single(IdentityDecisionPolicy.Contrast(r, s, p, [], AsOf, matchWeight: NoThresholds), c => c is { Field: EvidenceGroup.Document, Assumption: Assumption.Agree });
+        var agree = Assert.Single(DecisionContrast.Of(r, s, p, [], AsOf, matchWeight: NoThresholds), c => c is { Field: EvidenceGroup.Document, Assumption: Assumption.Agree });
         Assert.Equal((IdentityDecision.Match, (int?)null, Rule, $"若同類證件相符：身分判斷為證件與完整出生日期直接相符 {Rule}（MATCH）"),
             (agree.Decision, agree.Stage3Row, agree.ReasonCode, agree.Text));
     }

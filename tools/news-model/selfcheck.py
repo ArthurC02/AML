@@ -131,7 +131,7 @@ assert [t[s:e] for s, e in prep.sentences(t)] == ["陳志明被起訴。", "李�
 # prep.event_label: type, with "-certainty" unless Stated
 assert prep.event_label({"type": "Indictment", "certainty": "Stated"}) == "Indictment"
 assert prep.event_label({"type": "Conviction", "certainty": "Negated"}) == "Conviction-Negated"
-# prep.GROUP (NewsModelReading.Group): 等N人 / 等人 names a group; 平等, 相等 do not
+# prep.GROUP (EventQuestions.Group): 等N人 / 等人 names a group; 平等, 相等 do not
 assert prep.GROUP.search("陳志明等3人") and prep.GROUP.search("李小四等人") and prep.GROUP.search("陳志明等共五名被告")
 assert not prep.GROUP.search("平等人權") and not prep.GROUP.search("相等人數")
 # prep.event_rows: the rows of the party whose sentence span holds the trigger, at every verbatim repeat of the sentence

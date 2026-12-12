@@ -33,7 +33,7 @@ internal static class WholeMentions
         if (JoinsName(previous)) return false;
         if (!IsNameCharacter(previous)) return true;
         if (start < text.Length && CjkText.IsCjk(text[start]) && previous.IsAscii) return true;
-        return NewsDigests.EndsWithRoleWord(before) || StageText.EndsWithAny(before, SafePreceders);
+        return NewsRoles.EndsWithRoleWord(before) || StageText.EndsWithAny(before, SafePreceders);
     }
 
     private static bool IsSkippedFirst(ReadOnlySpan<char> text, out Rune first, out int used)

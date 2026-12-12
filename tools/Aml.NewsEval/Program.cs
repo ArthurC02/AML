@@ -6,6 +6,7 @@
 using System.Text.Json;
 using Aml.Core.PartiesAndLists;
 using Aml.Core.PublicTextReading;
+using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel;
 using Aml.Infra.PublicTextReading.Models;
 using Aml.StageEval;
@@ -121,9 +122,16 @@ if (args.Contains("stage"))
         return $"order={(o >= 0 ? 1 : 0)} listed={(listed ? 1 : 0)} ownInd={ownInd} anyInd={anyInd} ownSent={ownSent}";
     }
     var c = new SortedDictionary<(string, string), int>(); var outFile = args.FirstOrDefault(a => a.StartsWith("stageout="))?[9..];
-    // Which rule gave the stage, and what every ruling reader says (reflection: RulingReading is internal). Counts only.
-    var trace = typeof(Aml.Core.Cases.Conditions.SourceConditions).Assembly.GetType("Aml.Core.PublicTextReading.Stages.RulingReading", true)!
-        .GetMethod("Trace", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public)!;
+    // RulingReading stops at the first answer. For diagnostics ask all four rules in its precedence order.
+    static IReadOnlyList<(string Code, LegalStage? Stage)> Trace(string news, IReadOnlyList<string> names) =>
+        RulingForm.Parse(news, names) is { } text
+            ? [
+                (StageBasis.OrderUnderHeading, RulingRules.OrderUnderHeading(text)),
+                (StageBasis.ReleaseWholeText, RulingRules.WholeRelease(text)),
+                (StageBasis.ProceedsConfiscated, RulingRules.ProceedsConfiscated(text)),
+                (StageBasis.SentencedByRowNumber, RulingRules.SentencedByRowNumber(text))
+            ]
+            : [];
     var basisCounts = new Dictionary<string, (int N, int Correct)>();
     var readerCounts = new Dictionary<string, (int N, int Agrees)>(); var readerOrder = new List<string>();
     var conflicts = new Dictionary<(string, string, string, string), int>(); var conflictPersons = 0;
@@ -138,7 +146,7 @@ if (args.Contains("stage"))
             var rule = condition.LegalStage.ToString(); var basis = condition.LegalStageBasis ?? "(none)";
             c[(gold, rule)] = c.GetValueOrDefault((gold, rule)) + 1;
             var bc = basisCounts.GetValueOrDefault(basis); basisCounts[basis] = (bc.N + 1, bc.Correct + (gold == rule ? 1 : 0));
-            var said = ((IEnumerable<(string Code, Aml.Core.PublicTextReading.Stages.LegalStage? Stage)>)trace.Invoke(null, [d.Text, (IReadOnlyList<string>)profile.Names])!).ToList();
+            var said = Trace(d.Text, profile.Names);
             foreach (var (code, _) in said) if (!readerOrder.Contains(code)) readerOrder.Add(code);
             var speaking = said.Where(x => x.Stage is not null).ToList();
             foreach (var (code, stage) in speaking) { var rc = readerCounts.GetValueOrDefault(code); readerCounts[code] = (rc.N + 1, rc.Agrees + (stage.ToString() == gold ? 1 : 0)); }
@@ -195,14 +203,12 @@ if (args.Contains("frag"))
     // document, from cached tagger spans. Counts only, never text.
     var split = args.Contains("dev") ? "dev" : args.Contains("train") ? "train" : "test";
     var cache = File.ReadLines(Path.Combine(cacheRoot, $"tags-{split}.jsonl")).Select(l => JsonSerializer.Deserialize<TagCache>(l, Json.Options)!).ToDictionary(t => t.Doc);
-    var entitiesOf = typeof(NewsModelReading).GetMethod("Entities", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
     var c = new SortedDictionary<string, int>();
     void Count(string k) => c[k] = c.GetValueOrDefault(k) + 1;
     foreach (var d in docs)
     {
         var spans = cache[d.Name].Spans.Select(s => new Aml.Core.PublicTextReading.TaggedSpan(s[0], s[1], cache[d.Name].Roles[s[2]])).ToList();
-        var ents = ((System.Collections.IEnumerable)entitiesOf.Invoke(null, [d.Text, spans])!).Cast<object>()
-            .Select(e => (Name: (string)e.GetType().GetProperty("Name")!.GetValue(e)!, Forms: (IReadOnlyList<string>)e.GetType().GetProperty("Forms")!.GetValue(e)!, Role: (string)e.GetType().GetProperty("Role")!.GetValue(e)!)).ToList();
+        var ents = TaggedEntities.Entities(d.Text, spans);
         var matched = ents.Select(e => e.Forms.Select(f => d.FormOwners.GetValueOrDefault(f)).FirstOrDefault(x => x is not null)).ToList();
         var matchedIds = matched.OfType<string>().ToHashSet();
         foreach (var (e, m) in ents.Zip(matched))
@@ -243,11 +249,10 @@ if (args.Contains("tagcache"))
 Console.WriteLine($"{docs.Count} documents, model {model.Version}");
 
 // 1. Token ids must equal the Python tokenizer's.
-var tok = typeof(OnnxNewsModel).GetMethod("Tokens", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
 var same = 0; var firstDiff = new List<string>(); var netIds = new Dictionary<string, List<int>>();
 foreach (var d in docs)
 {
-    var ids = ((System.Collections.IEnumerable)tok.Invoke(model, [d.Text])!).Cast<object>().Select(t => (int)t.GetType().GetProperty("Id")!.GetValue(t)!).ToList();
+    var ids = model.Tokens(d.Text).Select(t => t.Id).ToList();
     IReadOnlyList<int> expected = idsReference is null ? d.Ids : idsReference[d.Name];
     if (ids.SequenceEqual(expected)) { same++; continue; }
     netIds[d.Name] = ids;
@@ -260,13 +265,13 @@ if (args.Contains("ids")) return;
 if (args.Contains("evids"))
 {
     // The event input (ids and segment boundary) must equal train_ev.pair_ids.
-    var ei = typeof(OnnxNewsModel).GetMethod("EventInput", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+    var tokenizer = new BertWordPiece(Path.Combine(args[0], "ner", "vocab.txt"));
     int ok = 0, bad = 0;
     foreach (var line in File.ReadLines("evids-dev.jsonl"))
     {
         using var j = JsonDocument.Parse(line);
         var want = j.RootElement.GetProperty("ids").EnumerateArray().Select(x => x.GetInt64()).ToArray();
-        var (ids, types) = ((long[], long[]))ei.Invoke(model, [j.RootElement.GetProperty("mention").GetString()!, j.RootElement.GetProperty("sentence").GetString()!])!;
+        var (ids, types) = EventQuery.Input(tokenizer, j.RootElement.GetProperty("mention").GetString()!, j.RootElement.GetProperty("sentence").GetString()!);
         if (ids.SequenceEqual(want) && Array.IndexOf(types, 1L) == j.RootElement.GetProperty("seg").GetInt32()) ok++;
         else if (bad++ < 3) Console.WriteLine($"  differs: len {ids.Length} vs {want.Length}, first diff at {Enumerable.Range(0, Math.Min(ids.Length, want.Length)).FirstOrDefault(i => ids[i] != want[i], -1)}");
     }
@@ -422,7 +427,7 @@ if (args.Contains("e2e"))
                 rows.Add($"{d.Name}\t{dumpId}\t{l}\t{prob.GetValueOrDefault((k, l)).ToString(System.Globalization.CultureInfo.InvariantCulture)}\t{(g.Contains(l) ? 1 : 0)}\t");
             foreach (var l in g.Except(q))
             {
-                var sents = NewsModelReadingSentences(d.Text).ToList();
+                var sents = EventQuestions.Sentences(d.Text);
                 var mine = d.Events.Where(e => who.GetValueOrDefault(e.Mention) == k && e.Labels.Contains(l)).ToList();
                 var namedRows = mine.Where(e => e.Sentence.Contains(e.Form)).ToList();
                 double best = -1; var split = "none";
@@ -534,6 +539,9 @@ if (args.FirstOrDefault(a => a.StartsWith("prior=")) is { } priorOption)
 static string EventLabel(NewsModelEvent e) => e.Type == NewsEventType.PriorRecord ? "prior"
     : e.Certainty == NewsCertainty.Stated ? e.Type.ToString() : $"{e.Type}-{e.Certainty}";
 
+static IEnumerable<(string Name, string Role)> Merged(string text, IReadOnlyList<TaggedSpan> spans) =>
+    TaggedEntities.Entities(text, spans).Select(e => (e.Name, e.Role));
+
 static IEnumerable<(string Name, string Role)> Rules(Doc d)
 {
     var digest = NewsDigests.Build(new NewsItem("p", null, "", null, null, d.Text), [], "S1");
@@ -583,7 +591,7 @@ static void Errors(List<Doc> docs, Func<Doc, IEnumerable<(string Name, string Ro
             var longer = all.Where(a => name.Contains(a.m)).ToList(); var shorter = all.Where(a => a.m.Contains(name)).ToList();
             var shape = name.Contains('姓') ? "X姓" : name.Any(c => c == '某' || c == '○' || c == 'O') ? "masked" : name.Length switch { 2 => "len2", 3 => "len3", 4 => "len4", _ => "len5+" };
             if (longer.Count > 0) Add($"extra too long (+{name.Length - longer.Max(a => a.m.Length)}) {role[..3]}");
-            else if (shorter.Count > 0) Add($"extra too short {role[..3]} {shape}" + (pred.Keys.Any(k => k != name && k.Contains(name)) ? " inside-pred" : "") + (shorter.All(a => a.m.StartsWith(name)) ? " prefix" : shorter.All(a => a.m.EndsWith(name)) ? " suffix" : " middle") + (name.Length >= 2 && SurnameProbe.Common(name[0]) ? " surname" : ""));
+            else if (shorter.Count > 0) Add($"extra too short {role[..3]} {shape}" + (pred.Keys.Any(k => k != name && k.Contains(name)) ? " inside-pred" : "") + (shorter.All(a => a.m.StartsWith(name)) ? " prefix" : shorter.All(a => a.m.EndsWith(name)) ? " suffix" : " middle") + (name.Length >= 2 && StageGlossary.CommonSurnames.Contains(name[0]) ? " surname" : ""));
             else Add($"extra unrelated {role} {shape}" + (role.StartsWith("ORG") ? " ..." + name[^1] : ""));
         }
     }
@@ -656,20 +664,6 @@ record Doc([property: System.Text.Json.Serialization.JsonPropertyName("doc")] st
 static class Json
 {
     public static readonly JsonSerializerOptions Options = new() { PropertyNameCaseInsensitive = true };
-}
-
-static class SurnameProbe
-{
-    static readonly string S = (string)typeof(Aml.Core.Cases.Conditions.SourceConditions).Assembly.GetType("Aml.Core.PublicTextReading.Stages.StageGlossary")!.GetField("CommonSurnames", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
-    public static bool Common(char c) => S.Contains(c);
-}
-
-static partial class Program
-{
-    static readonly System.Reflection.MethodInfo EntitiesMethod = typeof(NewsModelReading).GetMethod("Entities", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
-    static IEnumerable<(string, string)> Merged(string text, IReadOnlyList<TaggedSpan> spans) =>
-        ((System.Collections.IEnumerable)EntitiesMethod.Invoke(null, [text, spans])!).Cast<object>()
-            .Select(e => ((string)e.GetType().GetProperty("Name")!.GetValue(e)!, (string)e.GetType().GetProperty("Role")!.GetValue(e)!));
 }
 
 record TagCache(string Doc, List<string> Roles, List<int[]> Spans);
@@ -755,9 +749,4 @@ sealed class CachedOutputs(OnnxNewsModel inner, List<Doc> docs, string tags, str
         }
         return pairs.Select(p => (IReadOnlyDictionary<string, float>)memo[Key(p)]).ToList();
     }
-}
-
-static partial class Program
-{
-    internal static List<string> NewsModelReadingSentences(string t) => (List<string>)typeof(NewsModelReading).GetMethod("Sentences", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.Invoke(null, [t])!;
 }

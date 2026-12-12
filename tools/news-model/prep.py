@@ -19,7 +19,7 @@ from label_text import event_label, normalise, occurrences
 
 # Each round is split on its own, so adding a round leaves the earlier splits (and their test set) unchanged.
 ROUNDS = [("v3", "v4"), ("v5",)]
-CARRY = 1  # NewsModelReading.CarryOver
+CARRY = 1  # EventQuestions.CarryOver
 
 
 def raw_text(doc):
@@ -39,7 +39,7 @@ def event_rows(raw, sentence, trigger, pid, rows):
             and any(row['span'][0] <= at < row['span'][1] for at in positions)}
 
 
-GROUP = re.compile(r"(?<![平同相對])等共?[0-9０-９一二兩三四五六七八九十百餘多數]*(?:人|名|位|嫌|被告)")  # NewsModelReading.Group
+GROUP = re.compile(r"(?<![平同相對])等共?[0-9０-９一二兩三四五六七八九十百餘多數]*(?:人|名|位|嫌|被告)")  # EventQuestions.Group
 SENT = re.compile(r"[^。！？；!?;\n]*[。！？；!?;]?")
 
 
@@ -137,12 +137,12 @@ def main(LABEL_DIRS, OUT, only_train=False):
                 persons = {x["id"] for x in lab.get("persons", [])}
                 suspects = sorted(p for p in persons if parties[p]["party"] == "Suspect")
                 fullname = {p: max((m for m in parties[p]["mentions"] if m in raw), key=len, default=parties[p]["mentions"][0]) for p in suspects}
-                # NewsModelReading.Asked: a judgment's whole-case sentences are for the defendants listed before 主文.
+                # EventQuestions.Asked: a judgment's whole-case sentences are for the defendants listed before 主文.
                 lines = raw.split(chr(10))
                 order = next((sum(len(x) + 1 for x in lines[:k]) for k, x in enumerate(lines) if "".join(x.split()) == "主文"), 0)
                 defendants = [p for p in suspects if any(m in raw[:order] for m in parties[p]["mentions"])]
                 whole = defendants or suspects
-                last, since = None, 0  # mirrors NewsModelReading.Asked: one sentence naming no person is asked for the last-named person
+                last, since = None, 0  # mirrors EventQuestions.Asked: one sentence naming no person is asked for the last-named person
                 for s, e in sentences(raw):
                     sent = raw[s:e]
                     named = []
@@ -155,7 +155,7 @@ def main(LABEL_DIRS, OUT, only_train=False):
                     if named: _, _, lp, lm = max(named); last, since = ((lp, lm) if parties[lp]["party"] == "Suspect" else None), 0
                     elif last and since < CARRY:
                         since += 1; rows[(last[0], s)] = {"mention": last[1], "span": (s, e), "labels": set()}
-                    # NewsModelReading.Asked: a sentence naming no suspect is asked for each suspect, by name (any number of suspects).
+                    # EventQuestions.Asked: a sentence naming no suspect is asked for each suspect, by name (any number of suspects).
                     add_whole_questions(rows, whole, fullname, s, e, sent,
                                         any(parties[q]["party"] == "Suspect" for _, _, q, _ in named))
                 label_event_rows(raw, rows, lab.get("events", []), stats)

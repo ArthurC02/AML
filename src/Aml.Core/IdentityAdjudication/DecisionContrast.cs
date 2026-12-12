@@ -1,0 +1,147 @@
+using Aml.Core.PartiesAndLists;
+using Aml.Core.SharedKernel;
+
+namespace Aml.Core.IdentityAdjudication;
+
+/// <summary>docs/feature/identity-adjudication.md#contrastive-explanation: the decision re-asked under each assumed document or birth date.</summary>
+internal static class DecisionContrast
+{
+    /// <param name="r">What Decide gave this pair with the same arguments: its codes are trusted, not read again.</param>
+    internal static IReadOnlyList<WouldChangeIf> Of(IdentityResult r, ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, DateOnly? asOf = null,
+        NameFrequencyPolicy? nameFrequency = null, FellegiSunterParameters? matchWeight = null)
+    {
+        if (r.Stage3Row is not (Stage3Rows.StrongSupport or Stage3Rows.ConsistentAtPrecision or Stage3Rows.PartialSupport or Stage3Rows.NoSupport)) return [];
+        if (r.Evidence.ContainsKey(EvidenceGroup.EntityIdentifier)) return [];
+        var dob = r.Evidence.GetValueOrDefault(EvidenceGroup.DateOfBirth);
+        if (dob?.Detail == Findings.ProfileMultipleDob) return [];
+
+        var real = RealDates.Keep(s, p, news, asOf);
+        // Scattered DOBs give no contrast also when one fits the calendar pattern (its code then stands for the DOB evidence).
+        if (EvidenceBuilder.ProfileDatesScattered(real.Profile)) return [];
+        var decided = new DecidedPair(r, s, p, real.Subject, real.Profile, HardConflictGate.CompareNationalIds(real.Subject, real.Profile), news, asOf, nameFrequency, matchWeight);
+        return [.. Assumptions(dob).Select(decided.WouldChange).OfType<WouldChangeIf>()];
+    }
+
+    private sealed record AssumedEvidence(Evidence Evidence, Assumption Assumption, string Label)
+    {
+        public WouldChangeIf Gives(int? row, IdentityDecision decision, string code, string? hard = null) => Says(row, decision, code, Describe(Label, decision, row, code, hard));
+
+        public WouldChangeIf Says(int? row, IdentityDecision decision, string code, string text) => new(Evidence.Group, Assumption, row, decision, code, text);
+    }
+
+    private sealed record DecidedPair(IdentityResult Result, ScreenedSubject SuppliedSubject, SourceProfile SuppliedProfile, ScreenedSubject Subject, SourceProfile Profile,
+        HardConflictGate.NationalIds Ids, IReadOnlyList<NewsItem> News, DateOnly? AsOf, NameFrequencyPolicy? NameFrequency, FellegiSunterParameters? MatchWeight)
+    {
+        public WouldChangeIf? WouldChange(AssumedEvidence a) => a.Evidence switch
+        {
+            // A conflicting full DOB is the validated stage 1 rule, not a stage 3 row.
+            { Group: EvidenceGroup.DateOfBirth, Direction: Direction.Conflict } => a.Gives(null, IdentityDecision.NoMatch, a.Evidence.Detail!, a.Evidence.Detail),
+            { Group: EvidenceGroup.DateOfBirth, Direction: Direction.Support } => UnderAgreeingBirth(a),
+            { Group: EvidenceGroup.Document, Direction: Direction.Conflict } => UnderConflictingDocument(a),
+            { Group: EvidenceGroup.Document, Direction: Direction.Support } => UnderAgreeingDocument(a),
+            _ => AtStage3(a),
+        };
+
+        private Dictionary<EvidenceGroup, Evidence> EvidenceUnder(AssumedEvidence a) => new(Result.Evidence) { [a.Evidence.Group] = a.Evidence };
+
+        // The whole decision re-run with the date supplied, so every direct match is asked too.
+        private WouldChangeIf? UnderAgreeingBirth(AssumedEvidence a)
+        {
+            var (customer, profile) = AssumedBirth(SuppliedSubject, SuppliedProfile);
+            var would = IdentityDecisionPolicy.Decide(customer, profile, News, AsOf, NameFrequency, MatchWeight);
+            return (would.Decision, would.Stage3Row) == (Result.Decision, Result.Stage3Row) ? null
+                : a.Gives(would.Stage3Row, would.Decision, would.ReasonCodes[0], would.HardConflict);
+        }
+
+        private WouldChangeIf? UnderConflictingDocument(AssumedEvidence a)
+        {
+            if (Ids.SharesNumber) return null;
+            if (!HardConflictGate.NationalIdConflictWouldApply(Subject, Profile)) return AtStage3(a);
+            const string far = "若有效身分證字號至少三個字元不同且與名單性別不矛盾";
+            var downgraded = HardConflictGate.SourceQualityConcern(Profile, EvidenceUnder(a), ReasonCodes.NationalIdConflict);
+            return a.Says(null, downgraded ? IdentityDecision.Review : IdentityDecision.NoMatch, ReasonCodes.NationalIdConflict,
+                downgraded ? $"{far}：第一階段硬衝突 {ReasonCodes.NationalIdConflict}，因來源品質降級仍需覆核"
+                    : $"{far}：身分判斷為第一階段硬衝突 {ReasonCodes.NationalIdConflict}");
+        }
+
+        // The assumed document is the customer's type: UNIQUE support only for a type issued to one natural person.
+        private WouldChangeIf? UnderAgreeingDocument(AssumedEvidence a)
+        {
+            if (Subject.Document is { } held && !held.DocumentType.IsPersonUnique) return null;
+            if (Subject.Document is { } own && HardConflictGate.CompareNationalIds(Subject, Profile with { Documents = [.. Profile.Documents ?? [], own] }).Suspect)
+                return a.Says(null, IdentityDecision.Review, ReasonCodes.SourceQualityDowngrade, $"若{a.Label}：因來源品質降級仍需覆核 {ReasonCodes.SourceQualityDowngrade}");
+            var e = EvidenceUnder(a);
+            if (DirectMatchWould(Result, Subject, Profile, e)) return a.Gives(null, IdentityDecision.Match, DirectDocumentMatch.Reason);
+            if (DirectDocumentBirthMatch.Holds(Subject, Profile, e, CodesWithRecorded(Result, Subject, Profile), DirectNameBirthMatch.SuppliedBirth.Of(SuppliedSubject, SuppliedProfile)))
+                return a.Gives(null, IdentityDecision.Match, DirectDocumentBirthMatch.Reason);
+            return AtStage3(a);
+        }
+
+        // The direct name and birth match's refusal cannot arise here: an agreeing document is already the direct match.
+        // The outcome always differs from the result's: the contrast runs on rows 3 to 6, an assumed document makes row 1 or 2.
+        private WouldChangeIf AtStage3(AssumedEvidence a)
+        {
+            var e = EvidenceUnder(a);
+            var (row, decision, code) = Stage3Table.Row(e);
+            var weights = MatchWeight ?? FellegiSunterParameters.Default;
+            var weight = Subject.IsEntity ? null : FellegiSunter.Weigh(e, Subject, Profile, weights, NameFrequency);
+            if (weight is not null && MatchByWeight.Holds(weight, e, Profile, Ids.Suspect, weights, CodesWithRecorded(Result, Subject, Profile)))
+                return a.Gives(null, IdentityDecision.Match, ReasonCodes.FsWeightMatch);
+            if (weight is not null && NoMatchByWeight.Holds(weight, e, Profile, Ids.Suspect, weights) && !NoMatchByWeight.NegativesRestOnOneDocument(weight, e, weights))
+                return a.Gives(row, IdentityDecision.NoMatch, ReasonCodes.FsWeightNoMatch);
+            return a.Gives(row, decision, code);
+        }
+    }
+
+    // Any real date will do where neither side gives a real one: the assumption is that both agree.
+    private static readonly PartialDate AnyFullBirthDate = new(1970, 1, 1);
+
+    private static (ScreenedSubject Customer, SourceProfile Profile) AssumedBirth(ScreenedSubject s, SourceProfile p)
+    {
+        if (s.DateOfBirth is { Precision: DatePrecision.Day } own) return (s, p with { DatesOfBirth = [own] });
+        if (p.DatesOfBirth.Where(d => d.Precision == DatePrecision.Day).Distinct().ToList() is [var one]) return (s with { DateOfBirth = one }, p);
+        var stand = (s.DateOfBirth ?? (p.DatesOfBirth.Count > 0 ? p.DatesOfBirth[0] : null)) is { } partial && partial.IsRealDate()
+            ? new PartialDate(partial.Year, partial.Month ?? 1, 1) : AnyFullBirthDate;
+        return (s with { DateOfBirth = stand }, p with { DatesOfBirth = [stand] });
+    }
+
+    private static string Describe(string label, IdentityDecision decision, int? row, string code, string? hard = null) => decision switch
+    {
+        IdentityDecision.Match => code switch
+        {
+            DirectDocumentMatch.Reason => $"若{label}：身分判斷為證件直接相符 {code}（MATCH）",
+            DirectNameBirthMatch.Reason => $"若{label}：身分判斷為姓名與出生日期直接相符 {code}（MATCH）",
+            DirectDocumentBirthMatch.Reason => $"若{label}：身分判斷為證件與完整出生日期直接相符 {code}（MATCH）",
+            ReasonCodes.FsWeightMatch => $"若{label}：身分判斷依比對權重為同一人 {code}（MATCH）",
+            _ => throw new InvalidOperationException($"No MATCH rule is named {code}."),
+        },
+        IdentityDecision.NoMatch when code == ReasonCodes.FsWeightNoMatch => $"若{label}：身分判斷依比對權重為不是同一人 {code}（NO_MATCH）",
+        _ when row is { } r => $"若{label}：身分判斷移至第三階段第 {r} 列 {code}",
+        IdentityDecision.NoMatch when hard is not null => $"若{label}：身分判斷為第一階段硬衝突 {hard}",
+        _ => $"若{label}：仍需覆核 {code}",
+    };
+
+    private static bool DirectMatchWould(IdentityResult r, ScreenedSubject s, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence> e) =>
+        !s.IsEntity && DirectDocumentMatch.NameHolds(e) && DirectDocumentMatch.NothingAgainst(p, e, r.HardConflict, r.ReasonCodes)
+        && DirectDocumentMatch.Against(e, CodesWithRecorded(r, s, p)).Count == 0;
+
+    // What IdentityDecisionPolicy.Decide hands the MATCH paths: r lists DEATH_BEFORE_ACCOUNT_OPENING only without HIGH or UNIQUE support, so add it.
+    private static IReadOnlyList<string> CodesWithRecorded(IdentityResult r, ScreenedSubject s, SourceProfile p) =>
+        HardConflictGate.DeathBeforeAccountOpening(s, p) ? [.. r.ReasonCodes, ReasonCodes.DeathBeforeAccountOpening] : r.ReasonCodes;
+
+    private static List<AssumedEvidence> Assumptions(Evidence? dob)
+    {
+        var assumptions = new List<AssumedEvidence>
+        {
+            new(new(EvidenceGroup.Document, Direction.Support, ComparisonStatus.Exact, Strength.Unique), Assumption.Agree, "同類證件相符"),
+            new(new(EvidenceGroup.Document, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.DocumentIdentityConflict), Assumption.Conflict, "同類證件不符"),
+        };
+        if (dob?.Status != ComparisonStatus.Exact)
+        {
+            assumptions.Add(new(new(EvidenceGroup.DateOfBirth, Direction.Support, ComparisonStatus.Exact, Strength.High), Assumption.Agree, "完整出生日期相符"));
+            assumptions.Add(new(new(EvidenceGroup.DateOfBirth, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.FullDobConflict), Assumption.Conflict,
+                $"完整出生日期相差逾 {EvidenceBuilder.DobToleranceYears} 年"));
+        }
+        return assumptions;
+    }
+}

@@ -46,7 +46,7 @@ internal static class DirectNameBirthMatch
         if (agreeing.Count == 0 && e[EvidenceGroup.Name].Status != ComparisonStatus.Exact) return null;
         if (country is null || agreeing.Count == 0 || !BirthAgrees(s, p, pair.Supplied) || e[EvidenceGroup.Gender].Status != ComparisonStatus.Exact
             || !DirectDocumentMatch.NothingAgainst(p, e, hardConflict: null, reasonCodes: [])
-            || IdentityDecisionPolicy.IsUnsettled(e.GetValueOrDefault(EvidenceGroup.Document))
+            || Stage3Table.IsUnsettled(e.GetValueOrDefault(EvidenceGroup.Document))
             || DirectDocumentMatch.Against(e, recorded).Count > 0) return new(Verdict.Declined);
 
         // A full-name-table name counts as the most common, so the verdict never calls it uncommon. NameEstimateOf

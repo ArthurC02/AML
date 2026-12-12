@@ -48,7 +48,7 @@ public class ReportGoldenTests
         Assert.Equal(hits.Sum(h => h.EvidenceScore!.Identity.Items.Count + h.EvidenceScore.Conditions.Sum(c => c.Items.Count)), sheets["證據分數"].Count - 1);
         Assert.Contains(sheets["說明"], row => row.SequenceEqual(["沿革", "評分規則版本（證據分數，提案未核准）", "score-proposal-0.4"]));
         // The sheet's note, where its reader looks; its 問題 and 來源種類 values in the 代碼 sheet as their own kinds.
-        var note = Assert.Single(sheets["說明"], row => row[0] == "工作表" && row[1] == "證據分數")[2];
+        var note = Assert.Single(sheets["說明"], row => row[0] == "表" && row[1] == "證據分數")[2];
         Assert.Contains("身分與名單條件由規則判定", note, StringComparison.Ordinal);
         Assert.Contains("分數不判定任何結果", note, StringComparison.Ordinal);
         Assert.Contains(sheets["代碼"], row => row[0] == "IDENTITY" && row[1] == "SCORE_SUBJECT");

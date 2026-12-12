@@ -76,7 +76,7 @@ def locked_dev_threshold(record, fingerprints, model):
 
 
 def decode_bio(probabilities, labels):
-    """Mirror OnnxNewsModel.Decode; report alongside greedy F1 without changing the acceptance metric."""
+    """Mirror NerTags.Decode; report alongside greedy F1 without changing the acceptance metric."""
     p = np.asarray(probabilities, dtype=np.float64)
     assert p.ndim == 2 and p.shape[1] == len(labels)
     if not len(p):

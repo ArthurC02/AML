@@ -24,7 +24,7 @@ public static partial class HardConflictGate
             ReasonCodes.GenderConflict => false,
             ReasonCodes.NationalIdConflict => suspectNationalIds,
             null or ReasonCodes.ImpossibleAgeAtReportedEvent or ReasonCodes.StatedDobConflict => SuspectRoleDate(p),
-            // A pending rule never reaches here (IdentityDecisionPolicy holds it at REVIEW first): the same role-date concern.
+            // A pending rule never reaches here (Decision holds it at REVIEW first): the same role-date concern.
             _ => SuspectRoleDate(p),
         })
         || SharedSourceQualityConcern(p, evidence);
@@ -67,6 +67,14 @@ public static partial class HardConflictGate
         if (role == ReasonCodes.ImpossibleAgeAtReportedEvent) return role;
         return EvidenceBuilder.DateOfBirthEvidence(s, p) is { Direction: Direction.Conflict, Detail: { } dobConflict } ? dobConflict
             : StatedConflict(s, dob, p, evidence, news, texts, asOf) ?? GenderConflict(s, p) ?? idConflict ?? role;
+    }
+
+    internal static IdentityResult Decision(CandidatePair pair, IReadOnlyDictionary<EvidenceGroup, Evidence> e, string hard)
+    {
+        if (!ValidatedReasonCodes.Contains(hard)) return new IdentityResult(e, hard, null, IdentityDecision.Review, [hard]);
+        if (SourceQualityConcern(pair.Profile, e, hard, pair.Ids.Suspect))
+            return new IdentityResult(e, hard, null, IdentityDecision.Review, [hard, ReasonCodes.SourceQualityDowngrade]);
+        return new IdentityResult(e, hard, null, IdentityDecision.NoMatch, [hard]);
     }
 
     /// <summary>docs/domain/identity-rules.md#opposite-genders (user, 2026-11-28).</summary>

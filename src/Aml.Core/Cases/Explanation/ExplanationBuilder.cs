@@ -65,7 +65,7 @@ public static partial class ExplanationBuilder
             UnknownFields: unknown,
             HardConflict: h.Identity.HardConflict,
             Stage3Row: h.Identity.Stage3Row,
-            WouldChangeIf: IdentityDecisionPolicy.Contrast(h.Identity, s, p, news, asOf, nameFrequency, weights),
+            WouldChangeIf: DecisionContrast.Of(h.Identity, s, p, news, asOf, nameFrequency, weights),
             IdentityDecision: h.Identity.Decision,
             PairResult: h.PairResult,
             ReviewPriority: h.ReviewPriority,

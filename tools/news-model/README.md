@@ -11,7 +11,7 @@ The data holds real names. It stays outside the repo; the scripts print counts a
 
 | Script | Does | Reads | Writes |
 |---|---|---|---|
-| `prep.py [--round r12\|r11] [--out DIR] [--train-only]` | labels to rows, mirroring `NewsModelReading.Asked`; the split is fixed (`DIR/split.json` must exist) | label dirs of the round, source texts | `DIR/{ner,ev}-{train,dev,test}.jsonl`, `split.json`; stdout = `stats.txt` |
+| `prep.py [--round r12\|r11] [--out DIR] [--train-only]` | labels to rows, mirroring `EventQuestions.Asked`; the split is fixed (`DIR/split.json` must exist) | label dirs of the round, source texts | `DIR/{ner,ev}-{train,dev,test}.jsonl`, `split.json`; stdout = `stats.txt` |
 | `build_job.py ev\|ner <name> ...` | a job folder for `tools/colab`, checked (label set, parent rows, every row through the job's reader) | a round dir, start model, `--parent` job, `--add` rows | `AML_COLAB_HOME/job<name>/` |
 | `event_balance.py <job>` | counts row and document support and computes pairwise correlations | prepared event job | aggregate JSON on stdout |
 | `train_ev_reviewed.py` (+ `train_ev.py`, `event_pooling.py`, `gpu_smoke_reviewed.py`) | EV: continue a CLS checkpoint, asked name masked in half the rows; per-epoch dev arrays, last epoch kept | job `data/`, `models/` | job `models/ev/` |
@@ -53,6 +53,8 @@ path argument (`dump=`, `stageout=`, `rowdump=`, `fpout=`, `fnout=`) and `net-id
 pair and caches as absolute paths. Run `--help` for the console syntax. Modes include `e2e` (what `e2e.sh` runs), `profile` (each labelled suspect in turn as the
 Profile person), `stage` (the rules' legal stage against the annotated one; `stageout=sg-<set>-r17.tsv` writes the rows
 `tools/stage-model/score.py` reads), `idents`, `stated`, `frag`, `tagcache`, `ids`, `evids`, `rowdump=`, `bench`, `read`.
+The `stage` diagnostic calls every ruling rule to count disagreements. Keep its
+trace in the same order as `RulingReading`, which stops at the first answer.
 In `e2e` mode, `identities=<file>` writes entity roles, hashed name forms, scoring IDs and event offsets and probabilities as JSONL.
 To score a frozen annotation revision, add `profile-members min=0.4 dump=profile.tsv` to the evaluator's `profile`
 mode and pass that TSV with `--profile` to `score_role_event.py` alongside the same pair's strict `.pv` dump.
@@ -158,8 +160,8 @@ NER20 / event43; its frozen inputs (paths relative to `AML_TRAIN`) hash:
 | `measurements/aml43-pair/ev/model.onnx` | `2a21be0c03a3db7a4b7e0cb9953299b369817a1630d997bad2bcd4697c5bd422` |
 | `measurements/aml43-pair/ner/model.onnx` | `5fe102bb56cb0a5025c334888f178c0f5ab0940dff7134088affb491d90d9df1` |
 
-The runtime side of the contract is guarded by `tests/Aml.Tests/Unit/PublicText/NewsModelTokensTests.cs` (tokens,
-offsets, role adjustment) and `tests/Aml.Tests/Unit/PublicText/NewsModelReadingTests.cs` (context, anchor and caption
+The runtime side of the contract is guarded by `tests/Aml.Tests/Integration/PublicTextReading/NewsModelTokensTests.cs` (tokens,
+offsets, role adjustment) and `tests/Aml.Tests/Unit/PublicTextReading/NewsModelReadingTests.cs` (context, anchor and caption
 behaviour, the same document forwarded). `INewsModel.Events` always takes the source text with the pairs: it
 is an inference input for models that use document context, not a decision input, and pair-only models ignore it.
 

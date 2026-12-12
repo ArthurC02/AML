@@ -14,7 +14,7 @@ public sealed partial record CaseReport
         if (r.Lineage is { } l) rows.AddRange(LineageItems(l));
         if (r.Quality is { } q) rows.AddRange(QualityItems(q));
         // The evidence score table's own note, where a reader of that table looks for what it means.
-        rows.Add(Item("工作表", "證據分數", ScoringRule.Note));
+        rows.Add(Item("表", "證據分數", ScoringRule.Note));
         rows.AddRange(tables.SelectMany(t => t.Columns.Select(col => Item("欄位", $"{t.Name}．{col.Header}", $"{col.Field}：{col.Meaning}"))));
         return new("說明", [new("類別", "", ""), new("項目", "", ""), new("值", "", "")], rows);
     }

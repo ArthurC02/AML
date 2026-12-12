@@ -25,6 +25,16 @@ public static partial class HardConflictGate
         return texts.News[i].ChildRole is { } role ? new(i + 1, on, role, dob.MaxAgeAt(on)) : null;
     }
 
+    /// <summary>The hint asks for a review that the hard conflict already settles.</summary>
+    internal static IReadOnlyDictionary<EvidenceGroup, Evidence> WithoutAgeHint(CandidatePair pair, IReadOnlyDictionary<EvidenceGroup, Evidence> e)
+    {
+        if (e.GetValueOrDefault(EvidenceGroup.TemporalRole)?.Detail != ReasonCodes.AgeImplausibleAtDocument) return e;
+        var without = new Dictionary<EvidenceGroup, Evidence>(e);
+        if (EvidenceBuilder.TemporalEvidence(pair.Subject, pair.Profile, pair.News, hint: false) is { } plain) without[EvidenceGroup.TemporalRole] = plain;
+        else without.Remove(EvidenceGroup.TemporalRole);
+        return without;
+    }
+
     /// <summary>MaxAge negative: the customer was not yet born.</summary>
     public sealed record NotesAge(PartialDate On, string Act, int MaxAge, string Location);
 

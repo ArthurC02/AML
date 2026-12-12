@@ -14,7 +14,7 @@ namespace Aml.Tests.Unit.IdentityAdjudication;
 /// code, and a block on the direct document match. Invented text; the customer is born 1980-05-20, the Profile 張文華 /
 /// Chang Wen-hua has no birth date. The score and the explanation: Unit/Cases/NotesBirthCaseTests.
 /// </summary>
-[Unit(typeof(IdentityDecisionPolicy))]
+[Unit(typeof(IdentityDecisionPolicy), typeof(EvidenceBuilder))]
 public class NotesBirthTests
 {
     private static readonly PartialDate Born = new(1980, 5, 20);
@@ -220,7 +220,7 @@ public class NotesBirthTests
     {
         var evidence = new Dictionary<EvidenceGroup, Evidence>();
         if (group is { } g) evidence[g] = new(g, Direction.Neutral, ComparisonStatus.ProfileMissing, Detail: detail);
-        Assert.Equal(differs, IdentityDecisionPolicy.NotesBirthDiffers(evidence));
+        Assert.Equal(differs, EvidenceBuilder.NotesBirthDiffers(evidence));
     }
 
     [Theory]
@@ -255,7 +255,7 @@ public class NotesBirthTests
         };
         var r = IdentityDecisionPolicy.Decide(Customer(), p, []);
         Assert.Equal(IdentityDecision.Review, r.Decision);
-        var agree = Assert.Single(IdentityDecisionPolicy.Contrast(r, Customer(), p, []), c => c is { Field: EvidenceGroup.Document, Assumption: Assumption.Agree });
+        var agree = Assert.Single(DecisionContrast.Of(r, Customer(), p, []), c => c is { Field: EvidenceGroup.Document, Assumption: Assumption.Agree });
         Assert.Equal((decision, row, code), (agree.Decision, agree.Stage3Row, agree.ReasonCode));
     }
 

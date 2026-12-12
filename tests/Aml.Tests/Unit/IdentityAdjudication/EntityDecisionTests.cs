@@ -22,7 +22,7 @@ namespace Aml.Tests.Unit.IdentityAdjudication;
 /// valid without the + 1. 10000071: 1 + 10 + 1 = 12, + 1 = 13, invalid. 24536817 (a second number): 2,8,5,6,6,16→7,4,7 = 45, valid.
 /// The explanation and the Case view: Unit/Cases/EntityDecisionCaseTests.
 /// </summary>
-[Unit(typeof(IdentityDecisionPolicy))]
+[Unit(typeof(IdentityDecisionPolicy), typeof(EntityDecision))]
 public class EntityDecisionTests
 {
     private const string Firm = "鼎盛資產管理股份有限公司";

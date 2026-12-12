@@ -52,13 +52,13 @@ public static partial class ExplanationBuilder
         conflicts.AddRange(NewsStated.Where(n => e.GetValueOrDefault(n.Group)?.Status == ComparisonStatus.Conflict).Select(n => n.Label));
         if (e.GetValueOrDefault(EvidenceGroup.Name) is { Note: { } native } name && NativeNames.In(name))
             said.Add($"{native}（{ReasonCodes.NativeNameConflict}）");
-        if (IdentityDecisionPolicy.NotesBirthDiffers(e))
+        if (EvidenceBuilder.NotesBirthDiffers(e))
         {
             said.Add($"{e[EvidenceGroup.DateOfBirth].Note}（{ReasonCodes.NotesBirthDateConflict}）");
             // Noted on the DOB row, whose status stays PROFILE_MISSING.
             conflicts.Add("名單附註所載出生日期");
         }
-        if (IdentityDecisionPolicy.CalendarYearPattern(e))
+        if (EvidenceBuilder.CalendarYearPattern(e))
             said.Add($"{e[EvidenceGroup.DateOfBirth].Note}（{ReasonCodes.DobCalendarYearPattern}）");
         if (deathFirst is not null)
         {

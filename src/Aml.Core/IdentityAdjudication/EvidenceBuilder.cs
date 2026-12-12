@@ -312,6 +312,12 @@ public static class EvidenceBuilder
 
     internal static bool ProfileDatesScattered(SourceProfile p) => AreScattered(ProfileDatesOfBirth(p));
 
+    internal static bool NotesBirthDiffers(IReadOnlyDictionary<EvidenceGroup, Evidence> e) =>
+        e.GetValueOrDefault(EvidenceGroup.DateOfBirth)?.Detail == ReasonCodes.NotesBirthDateConflict;
+
+    internal static bool CalendarYearPattern(IReadOnlyDictionary<EvidenceGroup, Evidence> e) =>
+        e.GetValueOrDefault(EvidenceGroup.DateOfBirth)?.Detail == ReasonCodes.DobCalendarYearPattern;
+
     private static Strength SupportStrength(DatePrecision agreedPrecision) => agreedPrecision switch
     {
         DatePrecision.Day => Strength.High,

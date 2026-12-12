@@ -13,7 +13,7 @@ public sealed partial record CaseReport
 
     private static ReportTable Hits(IReadOnlyList<HitExplanation> hits) => new("命中",
     [
-        new("命中編號", "hitNumber", "hit 編號，各工作表以此對應"),
+        new("命中編號", "hitNumber", "hit 編號，各表以此對應"),
         new("受檢對象", "screenedSubject", "客戶或關聯人（關係）與姓名", Identifying: true),
         new("名單編號", "profileId", "名單編號"),
         new("名單鍵", "profileKey", "名單鍵（DJ:<名單編號>）"),
@@ -38,12 +38,12 @@ public sealed partial record CaseReport
         new("無法比對項目", "unknownFields", "缺值或不確定的比對項目"),
         new("若條件改變", "wouldChangeIf[].text", "若證件或完整出生日期可比對，身分判斷會移到哪一列；不代表對外結果"),
         new("摘要：內部資料", "summary.internalData", "受檢對象的姓名、出生日期、國籍、性別與證件是否提供", Identifying: true),
-        new("摘要：外部資料", "summary.externalData", "名單類別、條件、出生日期、國籍、性別與新聞，[S#] 引用來源工作表", Identifying: true),
+        new("摘要：外部資料", "summary.externalData", "名單類別、條件、出生日期、國籍、性別與新聞，[S#] 引用來源表", Identifying: true),
         new("摘要：相符與差異", "summary.agreementsAndDifferences", "相符、衝突與無法比對的項目"),
         new("摘要：關鍵佐證或缺口", "summary.keyEvidenceOrGaps", "關鍵佐證或缺口"),
         new("摘要：結論", "summary.conclusion", "身分判斷、對外結果、理由碼與第 22 條建議"),
-        new("新聞摘要", "newsDigest.summary", "附加新聞的人物與事件，依固定句型組成，逐句換行；[S#] 引用來源工作表，細節見新聞人物、新聞事件", Identifying: true),
-        new("證據分數：身分合計", "evidenceScore.identity.total", "身分各項證據分數的總和，各項見證據分數工作表；只說明證據，不判定"),
+        new("新聞摘要", "newsDigest.summary", "附加新聞的人物與事件，依固定句型組成，逐句換行；[S#] 引用來源表，細節見新聞人物、新聞事件", Identifying: true),
+        new("證據分數：身分合計", "evidenceScore.identity.total", "身分各項證據分數的總和，各項見證據分數表；只說明證據，不判定"),
         new("證據分數：註記", "evidenceScore.identity.applied / conditions[].applied", "規則所做而分數未顯示的事的代碼：作成結論的規則、否決、上限與暫停註記；不是判定"),
     ], hits.Select(h => (IReadOnlyList<object?>)
     [
@@ -95,7 +95,7 @@ public sealed partial record CaseReport
         new("來源種類", "items[].source", "值的來源種類"),
         new("可信度", "items[].reliability", "來源可信度（提案表）"),
         new("分數", "items[].points", "分數，已乘來源可信度；只說明證據，不判定"),
-        new("依據文件", "items[].sources", "此項所依據的文件，對應來源工作表的來源編號"),
+        new("依據文件", "items[].sources", "此項所依據的文件，對應來源表的來源編號"),
     ], hits.Where(h => h.EvidenceScore is not null).SelectMany(h =>
         h.EvidenceScore!.Identity.Items.Select(i => (Of: IdentityRows, Item: i))
             .Concat(h.EvidenceScore.Conditions.SelectMany(c => c.Items.Select(i => (Of: Code(c.Type), Item: i))))

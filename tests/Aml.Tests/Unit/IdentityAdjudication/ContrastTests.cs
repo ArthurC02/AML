@@ -5,7 +5,7 @@ using Aml.Core.SharedKernel;
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
 /// <summary>wouldChangeIf: stage 3 re-run with a document or full DOB assumed to agree or conflict.</summary>
-[Unit(typeof(IdentityDecisionPolicy))]
+[Unit(typeof(DecisionContrast), typeof(IdentityDecisionPolicy))]
 public class ContrastTests
 {
     private static readonly PartialDate Born = new(1980, 5, 20);
@@ -21,7 +21,7 @@ public class ContrastTests
     {
         var r = IdentityDecisionPolicy.Decide(s, p);
         Assert.Equal(row, r.Stage3Row);
-        Assert.Equal(expected, IdentityDecisionPolicy.Contrast(r, s, p, []).Select(c => $"{c.Field}:{c.Assumption}→{c.Stage3Row}:{c.ReasonCode}"));
+        Assert.Equal(expected, DecisionContrast.Of(r, s, p, []).Select(c => $"{c.Field}:{c.Assumption}→{c.Stage3Row}:{c.ReasonCode}"));
     }
 
     private const string DocAgree = $"Document:Agree→:{DirectDocumentMatch.Reason}"; // the direct match, no row
@@ -40,7 +40,7 @@ public class ContrastTests
                 $"若完整出生日期相符：身分判斷移至第三階段第 4 列 {ReasonCodes.ConsistentAtAvailablePrecision}",
                 $"若完整出生日期相差逾 2 年：身分判斷為第一階段硬衝突 {ReasonCodes.FullDobConflict}",
             ],
-            IdentityDecisionPolicy.Contrast(IdentityDecisionPolicy.Decide(Subject(), Profile()), Subject(), Profile(), []).Select(c => c.Text));
+            DecisionContrast.Of(IdentityDecisionPolicy.Decide(Subject(), Profile()), Subject(), Profile(), []).Select(c => c.Text));
     }
 
     [Fact]
@@ -66,7 +66,7 @@ public class ContrastTests
             : (Subject() with { AccountOpenedOn = new PartialDate(2020, 1, 1) }, Profile() with { DateOfDeath = new PartialDate(2010, 1, 1) });
         var r = IdentityDecisionPolicy.Decide(s, p);
         Assert.Equal(6, r.Stage3Row);
-        var agree = Assert.Single(IdentityDecisionPolicy.Contrast(r, s, p, []), c => c is { Field: EvidenceGroup.Document, Assumption: Assumption.Agree });
+        var agree = Assert.Single(DecisionContrast.Of(r, s, p, []), c => c is { Field: EvidenceGroup.Document, Assumption: Assumption.Agree });
         Assert.Equal((2, IdentityDecision.ProbableMatch, ReasonCodes.UniqueIdentifierAgreement), (agree.Stage3Row, agree.Decision, agree.ReasonCode));
     }
 
@@ -86,7 +86,7 @@ public class ContrastTests
         if (profileIdOtherCountry) p = p with { Documents = [new("TW_NATIONAL_ID", "B123456780", "JP")] };
         var r = IdentityDecisionPolicy.Decide(s, p);
         Assert.Equal(row, r.Stage3Row);
-        var conflict = Assert.Single(IdentityDecisionPolicy.Contrast(r, s, p, []), c => c is { Field: EvidenceGroup.Document, Assumption: Assumption.Conflict });
+        var conflict = Assert.Single(DecisionContrast.Of(r, s, p, []), c => c is { Field: EvidenceGroup.Document, Assumption: Assumption.Conflict });
         Assert.Equal((code == ReasonCodes.NationalIdConflict ? null : 1, decision, code), (conflict.Stage3Row, conflict.Decision, conflict.ReasonCode));
         Assert.Equal(code != ReasonCodes.NationalIdConflict ? $"若同類證件不符：身分判斷移至第三階段第 1 列 {ReasonCodes.DocumentIdentityConflict}"
             : decision == IdentityDecision.NoMatch ? $"若有效身分證字號至少三個字元不同且與名單性別不矛盾：身分判斷為第一階段硬衝突 {ReasonCodes.NationalIdConflict}"
@@ -101,7 +101,7 @@ public class ContrastTests
         var p = Profile();
         var result = IdentityDecisionPolicy.Decide(s, p);
         Assert.Equal(6, result.Stage3Row);
-        var agree = Assert.Single(IdentityDecisionPolicy.Contrast(result, s, p, []), c => c is { Field: EvidenceGroup.Document, Assumption: Assumption.Agree });
+        var agree = Assert.Single(DecisionContrast.Of(result, s, p, []), c => c is { Field: EvidenceGroup.Document, Assumption: Assumption.Agree });
         Assert.Equal((null, IdentityDecision.Review, ReasonCodes.SourceQualityDowngrade, $"若同類證件相符：因來源品質降級仍需覆核 {ReasonCodes.SourceQualityDowngrade}"),
             (agree.Stage3Row, agree.Decision, agree.ReasonCode, agree.Text));
     }
@@ -122,6 +122,6 @@ public class ContrastTests
     {
         var r = IdentityDecisionPolicy.Decide(s, p);
         Assert.True(why != "scattered DOBs" || r.Stage3Row == 6, "the scattered-DOB case must reach the DOB check, not stop on its row");
-        Assert.Empty(IdentityDecisionPolicy.Contrast(r, s, p, []));
+        Assert.Empty(DecisionContrast.Of(r, s, p, []));
     }
 }

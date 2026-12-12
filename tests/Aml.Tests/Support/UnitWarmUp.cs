@@ -30,7 +30,7 @@ public sealed class UnitWarmUp
         var asOf = new DateOnly(2026, 12, 1);
 
         var decision = IdentityDecisionPolicy.Decide(subject, profile, [], asOf);
-        _ = IdentityDecisionPolicy.Contrast(decision, subject, profile, [], asOf);
+        _ = DecisionContrast.Of(decision, subject, profile, [], asOf);
         _ = new ProfileIndex([profile]).Search("王大明");
 
         const string text = "臺北地檢署偵結一起詐欺案，被告王大明涉嫌以投資名義吸收資金，依詐欺及洗錢罪嫌提起公訴。";

@@ -7,7 +7,6 @@ using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Normalization;
 using Aml.Infra.Cases.Txt;
-using Aml.Infra.PartiesAndLists.Txt;
 
 namespace Aml.MatchEval;
 
@@ -292,11 +291,12 @@ internal static class PopulationWorld
             news.Add(key, [article with { ProfileId = id, Text = article.Title + "\n" + text }]);
         else if (f.Narrative is not null)
             notes = new("Profile: " + text, key, [new("Profile", text)]);
+        const string missingEmployer = "PLACEHOLDER_DASH:職位.機構";
         IReadOnlyList<string> findings = (f.Dobs.Length > 1, f.Title is not null && f.Employer is null) switch
         {
-            (true, true) => [Findings.ProfileMultipleDob, ProfileExportReader.PlaceholderDash + ":職位.機構"],
+            (true, true) => [Findings.ProfileMultipleDob, missingEmployer],
             (true, false) => [Findings.ProfileMultipleDob],
-            (false, true) => [ProfileExportReader.PlaceholderDash + ":職位.機構"],
+            (false, true) => [missingEmployer],
             _ => []
         };
         return new(ProfileKey.Of(key),

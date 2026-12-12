@@ -243,7 +243,7 @@ public class IdentityEvidenceTests
         var p = Profile(new PartialDate(1950, 1, 1), new PartialDate(1970, 3, 5));
         var r = IdentityDecisionPolicy.Decide(s, p);
         Assert.Equal(ReasonCodes.DobCalendarYearPattern, r.Evidence[EvidenceGroup.DateOfBirth].Detail);
-        Assert.Empty(IdentityDecisionPolicy.Contrast(r, s, p, []));
+        Assert.Empty(DecisionContrast.Of(r, s, p, []));
     }
 
     [Fact]

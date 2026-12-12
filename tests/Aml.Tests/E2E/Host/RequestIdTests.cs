@@ -1,0 +1,95 @@
+using System.Net;
+using Aml.Hosting.Host;
+using Aml.Infra.Platform;
+using Aml.Infra.PublicTextReading.Platform;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+
+namespace Aml.Tests.E2E.Host;
+
+/// <summary>The bank's request id across the boundary (platform-contract.md#request-id): the platform's request line carries a
+/// well-formed id and records anything else as absent, answering as it would without it; the id the bank logged before
+/// sending is the one on the platform's line for that call.</summary>
+[EndToEnd(typeof(RequestLineLogging), typeof(PlatformRequestIds))]
+public sealed class RequestIdTests
+{
+    private const string Id = "0123456789abcdef0123456789abcdef";
+
+    // An unknown page: the platform's getDocument answers 404, whatever the header.
+    private static readonly string UnknownPage = new('a', 64);
+
+    private static PlatformHost Platform(EveryLog log) =>
+        new(s => s.AddSingleton<ILoggerProvider>(log), settings: ("Logging:LogLevel:" + typeof(RequestLineLogging).FullName, "Information"));
+
+    private static Task<string> LineAsync(EveryLog log, CancellationToken ct) =>
+        Wait.UntilAsync(() => Task.FromResult(log.Entries.FirstOrDefault(e => e.Contains("| Request getDocument: status 404", StringComparison.Ordinal))),
+            e => e is not null, "the platform's request line", ct)!;
+
+    private static async Task<HttpStatusCode> GetAsync(HttpClient client, string? requestId, CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"/v1/documents/{UnknownPage}");
+        if (requestId is not null) Assert.True(request.Headers.TryAddWithoutValidation(PlatformRequestIds.Header, requestId));
+        using var response = await client.SendAsync(request, ct);
+        return response.StatusCode;
+    }
+
+    [Fact]
+    public async Task The_platform_s_request_line_carries_a_well_formed_id()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var log = new EveryLog();
+        await using var platform = Platform(log);
+        using var client = platform.CreateClient();
+
+        Assert.Equal(HttpStatusCode.NotFound, await GetAsync(client, Id, ct));
+
+        Assert.Contains($"| Request getDocument: status 404, request id {Id} | ", await LineAsync(log, ct), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("0123456789abcdef0123456789abcde")]
+    [InlineData("0123456789abcdef0123456789abcdef0")]
+    [InlineData("0123456789ABCDEF0123456789ABCDEF")]
+    [InlineData("0123456789abcdef0123456789abcde\n")]
+    [InlineData("0123456789abcdef 123456789abcdef")]
+    public async Task Any_other_header_is_recorded_as_absent_and_the_answer_is_unchanged(string? requestId)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var log = new EveryLog();
+        await using var platform = Platform(log);
+        using var client = platform.CreateClient();
+
+        Assert.Equal(HttpStatusCode.NotFound, await GetAsync(client, requestId, ct));
+
+        Assert.Contains("| Request getDocument: status 404, request id (null) | ", await LineAsync(log, ct), StringComparison.Ordinal);
+        Assert.DoesNotContain(log.Entries, e => requestId is { Length: > 0 } && e.Contains(requestId.Trim(), StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task The_id_the_bank_logged_is_the_one_on_the_platform_s_line()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var platformLog = new EveryLog();
+        var bankLog = new EveryLog();
+        await using var platform = Platform(platformLog);
+        await using var bank = new ApiHost();
+        await using var split = bank.WithWebHostBuilder(b =>
+        {
+            b.UseSetting("Platform:Url", "http://platform.test");
+            b.UseSetting("Logging:LogLevel:" + typeof(PlatformRequestIds).FullName, "Information");
+            b.ConfigureTestServices(s => s.AddSingleton<ILoggerProvider>(bankLog)
+                .AddHttpClient(PlatformNewsStageReadings.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => platform.Server.CreateHandler()));
+        });
+        using var client = split.CreateClient();
+
+        using var page = await client.GetAsync($"/api/pages/{UnknownPage}", ct);
+
+        Assert.Equal(HttpStatusCode.NotFound, page.StatusCode);
+        var sent = Assert.Single(bankLog.Entries, e => e.Contains("| Platform getDocument: sending request ", StringComparison.Ordinal));
+        var id = sent.Split("RequestId=")[1][..32];
+        Assert.True(PlatformRequestIds.IsWellFormed(id), sent);
+        Assert.Contains($"| Request getDocument: status 404, request id {id} | ", await LineAsync(platformLog, ct), StringComparison.Ordinal);
+    }
+}

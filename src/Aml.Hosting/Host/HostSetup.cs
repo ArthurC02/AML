@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Text.Json.Serialization.Metadata;
 using Aml.Contracts.Json;
+using Aml.Infra.Platform;
 using Aml.Services.Host;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Diagnostics;
@@ -34,7 +35,9 @@ public static class HostSetup
 
     /// <param name="codeTexts">The names and descriptions of the codes the host's problems carry.</param>
     /// <param name="echoRequestPath">False on the platform, whose callers' URLs are not its data.</param>
-    public static void AddHostDefaults(this WebApplicationBuilder builder, string serviceName, ProblemCodeTexts codeTexts, bool echoRequestPath = true)
+    /// <param name="recordRequestId">True on the platform: its operations take the bank's request id (platform-contract.md#request-id).</param>
+    public static void AddHostDefaults(this WebApplicationBuilder builder, string serviceName, ProblemCodeTexts codeTexts, bool echoRequestPath = true,
+        bool recordRequestId = false)
     {
         builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = builder.Configuration.GetValue<long?>("Api:MaxRequestBytes") ?? DefaultMaxRequestBytes);
         // A query holds a searched name or a subjectRef: personal data.
@@ -42,10 +45,30 @@ public static class HostSetup
         builder.Services.AddOpenApi(o => o.AddSchemaTransformer(DescribeSchema).AddDocumentTransformer((document, _, _) =>
         {
             NullableItems.Apply(document);
+            if (recordRequestId) DeclareRequestId(document);
             return Task.CompletedTask;
         }).CreateSchemaReferenceId = t => AmlJson.WritesAsString(t.Type) ? null : OpenApiOptions.CreateDefaultSchemaReferenceId(t));
         builder.Services.AddCodedProblemDetails(codeTexts, echoRequestPath);
-        AddTelemetry(builder, serviceName, echoRequestPath);
+        AddTelemetry(builder, serviceName, echoRequestPath, recordRequestId);
+    }
+
+    private const string RequestIdParameter = "RequestId";
+
+    // One component, referenced by every operation.
+    private static void DeclareRequestId(OpenApiDocument document)
+    {
+        document.Components ??= new OpenApiComponents();
+        document.Components.Parameters ??= new Dictionary<string, IOpenApiParameter>();
+        document.Components.Parameters[RequestIdParameter] = new OpenApiParameter
+        {
+            Name = PlatformRequestIds.Header,
+            In = ParameterLocation.Header,
+            Description = "The caller's id of this request: 32 lowercase hexadecimal characters, random. Recorded with what the platform did; "
+                + "any other value is recorded as absent and does not refuse the request.",
+            Schema = new OpenApiSchema { Type = JsonSchemaType.String, Pattern = "^[0-9a-f]{32}$" },
+        };
+        foreach (var operation in document.Paths.Values.SelectMany(p => p.Operations?.Values ?? Enumerable.Empty<OpenApiOperation>()))
+            (operation.Parameters ??= []).Add(new OpenApiParameterReference(RequestIdParameter, document));
     }
 
     // A null field is left out of the JSON (AmlJson), so it is never required unless [JsonRequired].
@@ -60,15 +83,17 @@ public static class HostSetup
         return Task.CompletedTask;
     }
 
-    private static void AddTelemetry(WebApplicationBuilder builder, string serviceName, bool echoRequestPath)
+    private static void AddTelemetry(WebApplicationBuilder builder, string serviceName, bool echoRequestPath, bool recordRequestId)
     {
         var otel = builder.Services.AddOpenTelemetry()
             .ConfigureResource(r => r.AddService(serviceName))
             // No HttpClient instrumentation: a call to the platform carries no trace context (PlatformCall).
-            .WithTracing(t => t.AddAspNetCoreInstrumentation(o =>
-                o.EnrichWithHttpRequest = echoRequestPath
-                    ? (activity, _) => activity.SetTag("url.query", null)
-                    : (activity, _) => activity.SetTag("url.path", null).SetTag("url.query", null)).AddSource(AmlTelemetry.Name))
+            .WithTracing(t => t.AddAspNetCoreInstrumentation(o => o.EnrichWithHttpRequest = (activity, request) =>
+            {
+                activity.SetTag("url.query", null);
+                if (!echoRequestPath) activity.SetTag("url.path", null);
+                if (recordRequestId) activity.SetTag(PlatformRequestIds.Tag, RequestLineLogging.RequestId(request));
+            }).AddSource(AmlTelemetry.Name))
             .WithMetrics(m => m.AddAspNetCoreInstrumentation().AddMeter(AmlTelemetry.Name))
             .WithLogging();
         if (!string.IsNullOrEmpty(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"])) otel.UseOtlpExporter();

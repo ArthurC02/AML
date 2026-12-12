@@ -15,7 +15,7 @@ What is stated as fact was read in the code (commit `9084106`, then the streamed
 | DDD | the namespace order is a usable context map; the platform names nothing of the Case context (`AML0008`) | one `Aml.Core` assembly serves both deployables |
 | Core as POCO | no package, no I/O, no clock, no JSON options or converters of the stored or wire formats; storage ports and the ambient flag in the application layer | six files still name `System.Text.Json`, held by a ratchet on each file's uses (each name matched and how often): serialization marks on records, the match weight's parameter file with its own options and converter, and the spelling of codes |
 | Identity and authorization | none anywhere | everything below depends on it |
-| Observability | traces, metrics, logs exported; four alert rules | no actor, no audit trail, no request correlation across the boundary |
+| Observability | traces, metrics, logs exported; four alert rules; a platform request joined to its bank call by the caller's request id | no actor, no audit trail |
 | Cost allocation | nothing that can be reconciled | no usage record, no caller to allocate to |
 
 The order that follows from it is in [order of work](#order-of-work).
@@ -232,19 +232,19 @@ Not typed, on purpose: Case id (Core has no rule about it), country code (`Count
 
 ## Observability
 
-**As built.** One activity source and one meter. Three spans in code (analysis, search, workbook) besides the request spans. Nine instruments, among them analyses by result, job attempts by outcome, stage reader calls by reader and outcome, analysis duration. Logs are structured and carry ids, never a name or URL. Trace context does not leave the bank host, by a propagator that writes nothing and a test. Four alert rules whose thresholds are placeholders and whose expressions no tool has checked.
+**As built.** One activity source and one meter. Three spans in code (analysis, search, workbook) besides the request spans. Nine instruments, among them analyses by result, job attempts by outcome, stage reader calls by reader and outcome, analysis duration. Logs are structured and carry ids, never a name or URL. Trace context does not leave the bank host, by a propagator that writes nothing and a test; a random request id does (proposal 1). Four alert rules whose thresholds are placeholders and whose expressions no tool has checked.
 
 **Gaps.**
 
 1. **No actor on anything**: no span, metric or log says who asked.
-2. **No correlation across the boundary.** Trace context rightly stays in the bank, so a platform request and the bank call that caused it cannot be joined at all.
+2. **No correlation across the boundary.** *Closed* by proposal 1, built: trace context still stays in the bank, and a platform request is joined to the bank call that caused it by the caller's request id.
 3. **No audit trail distinct from telemetry.** Telemetry is sampled and lossy by design; who read which Case must be neither.
 4. **Unmeasured work.** No instrument for the news models, the second look, bytes fetched, a search provider call, or the model's token counts. No sampler is set. No resource attribute but the service name.
 5. **Alerts are unverified** and none watches a caller's quota or cost.
 
 **Proposed.**
 
-1. **A request id the caller makes.** The bank's client sends each platform request with an id that is random and derived from nothing (not a trace id, not from the Case), and logs it beside its own trace and Case id before sending. The platform records it with what it did. The join happens inside the bank only; and because the caller holds the id before the call, a request that times out after the platform did the work can still be joined. This adds one header to what crosses, so it needs an entry in the personal data boundary's list and a test that the id is random.
+1. **A request id the caller makes.** **Built** ([request id](../feature/platform-contract.md#request-id)): the bank's client sends each platform request with an id that is random and derived from nothing (not a trace id, not from the Case), and logs it beside its own trace and Case id before sending. The platform records it with what it did. The join happens inside the bank only; and because the caller holds the id before the call, a request that times out after the platform did the work can still be joined. It adds one header to what crosses; its entry in the personal data boundary's list is the user's to add (`docs/domain/`).
 2. **Caller on every platform span and log**, as a low-cardinality attribute (the service or Agent).
 3. **An audit event store** on the bank host, append-only: who (caller, actor, subject), what operation, on what (Case id, search id, page id), when, outcome. On the platform the audit record names the service or Agent and the operation only (point 2 of the identity proposals). Where the store has no transaction with the write it describes, the event is written first and the write refers to it, so a write without an event cannot exist.
 4. **Instruments for the units cost is counted in** (next section), and a stated sampler.

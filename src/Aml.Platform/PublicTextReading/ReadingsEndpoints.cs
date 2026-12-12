@@ -42,7 +42,7 @@ internal static class ReadingsEndpoints
             + "reader's result when models are configured, and the Article 22 relevance facts; and digests, per item the digest reading of each text in the texts' order: the "
             + "people, the legal events and, when a news model is configured, its readout with its version. The caller cites and summarises each digest itself. "
             + "The items of one request are read as one analysis: the language model's single time budget is spent across them and its questions are asked "
-            + "in item order. Answered synchronously; nothing of the request is kept, logged or traced; a news model that fails answers 500. No items, an item without a text, without "
+            + "in item order. Answered synchronously; nothing of the request is kept, logged or traced but its request id; a news model that fails answers 500. No items, an item without a text, without "
             + "its names, with a blank name, with a text over 5,242,880 characters, with a publishedOn list of another length than its texts or with a publication date that is not a "
             + "real one (before 1990, a placeholder) is INVALID_REQUEST, errors[] naming the item by index, and so is an asOf before 1990; a body that is not readable JSON is INVALID_REQUEST with a fixed detail that quotes nothing of it, and a body that is not application/json is HTTP_ERROR (415).")
         .WithName("readText")

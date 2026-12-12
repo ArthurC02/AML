@@ -11,8 +11,13 @@
           "Readings"
         ],
         "summary": "Read the stage and the digests of the news attached to list Profiles and received-page persons: per item, in the items' order",
-        "description": "Each item is one Profile's attached news texts, in file order, the Profile's names, optionally each text's publication date (publishedOn, null where it has none) and digestOnly (true: the item's stage is not read); the request may give the analysis date (asOf), which bounds a written year of an undated text. Nothing else is sent: no key, no Profile, no Case, nothing of a customer. The answer, with schemaVersion 2, gives in the items' order (the caller matches by position): readings, one stage reading per item, null for a digestOnly item: the stage, its basis, the condition reason codes (STAGE_READERS_DISAGREE, STAGE_READER_NO_ANSWER, STAGE_NEWS_ITEMS_DIFFER, STAGE_SECOND_LOOK_CONFIRMED), each stage reader's result when models are configured, and the Article 22 relevance facts; and digests, per item the digest reading of each text in the texts' order: the people, the legal events and, when a news model is configured, its readout with its version. The caller cites and summarises each digest itself. The items of one request are read as one analysis: the language model's single time budget is spent across them and its questions are asked in item order. Answered synchronously; nothing of the request is kept, logged or traced; a news model that fails answers 500. No items, an item without a text, without its names, with a blank name, with a text over 5,242,880 characters, with a publishedOn list of another length than its texts or with a publication date that is not a real one (before 1990, a placeholder) is INVALID_REQUEST, errors[] naming the item by index, and so is an asOf before 1990; a body that is not readable JSON is INVALID_REQUEST with a fixed detail that quotes nothing of it, and a body that is not application/json is HTTP_ERROR (415).",
+        "description": "Each item is one Profile's attached news texts, in file order, the Profile's names, optionally each text's publication date (publishedOn, null where it has none) and digestOnly (true: the item's stage is not read); the request may give the analysis date (asOf), which bounds a written year of an undated text. Nothing else is sent: no key, no Profile, no Case, nothing of a customer. The answer, with schemaVersion 2, gives in the items' order (the caller matches by position): readings, one stage reading per item, null for a digestOnly item: the stage, its basis, the condition reason codes (STAGE_READERS_DISAGREE, STAGE_READER_NO_ANSWER, STAGE_NEWS_ITEMS_DIFFER, STAGE_SECOND_LOOK_CONFIRMED), each stage reader's result when models are configured, and the Article 22 relevance facts; and digests, per item the digest reading of each text in the texts' order: the people, the legal events and, when a news model is configured, its readout with its version. The caller cites and summarises each digest itself. The items of one request are read as one analysis: the language model's single time budget is spent across them and its questions are asked in item order. Answered synchronously; nothing of the request is kept, logged or traced but its request id; a news model that fails answers 500. No items, an item without a text, without its names, with a blank name, with a text over 5,242,880 characters, with a publishedOn list of another length than its texts or with a publication date that is not a real one (before 1990, a placeholder) is INVALID_REQUEST, errors[] naming the item by index, and so is an asOf before 1990; a body that is not readable JSON is INVALID_REQUEST with a fixed detail that quotes nothing of it, and a body that is not application/json is HTTP_ERROR (415).",
         "operationId": "readText",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -45,6 +50,11 @@
         "summary": "Receive the URLs of one request: each page's receipt, as stored when it is reused, else its fetch queued",
         "description": "Each URL is canonicalised (lower-case host, no default port, no fragment, no utm_* parameter); pageId is its whole SHA-256 as 64 lower-case hex digits. The answer is 200 {schemaVersion: 2, pages}, one entry per URL in the request's order; the same URL twice is one page, answered at both places. An entry is {receipt}: the page's pageId, url, status, requestedAt, and its problem and fetchedAt when it has them, never its text or reading (getDocuments answers the page). A page is answered as stored when it is reused: a kept page READ whatever its age, and any other outcome (REFUSED, FAILED, a transient page's READ) fetched within a day; else it is PENDING, its FETCH_PAGE job queued now or already today (a URL is fetched at most once a day). The job here fetches it through the URL guard (every request and redirect hop must resolve to public addresses only, port 80 or 443, no credentials), follows robots.txt, reads the main text and keeps the page and its reading. Asking again with the same URLs answers each page's receipt as stored now; getDocuments with waitSeconds answers the pages as they settle. A URL that is not absolute http(s), holds a user name or password, uses another port or is over 2,048 characters is the entry {rule} naming the rule, never the URL, and nothing is queued for it. transient: true (pages the bank's grounding search kept; absent or false: received URLs) holds a page only until releaseDocument removes it, else until the one-day bound does (run with the next readUrls or releaseDocument; never while PENDING); a page submitted without it, before or after, is kept. No urls, an empty list or more than 500 URLs is INVALID_REQUEST; a body that is not readable JSON is INVALID_REQUEST with a fixed detail, and a body that is not application/json is HTTP_ERROR (415).",
         "operationId": "readUrls",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -77,6 +87,11 @@
         "summary": "The received pages of one request by their ids, streamed a page a line as they settle",
         "description": "200 application/x-ndjson: the status and headers are sent at once, then one JSON object a line, each written as soon as it is known; the schema is that of one line, one of three shapes. First a page line {schemaVersion: 2, pageId, document} for every page already settled (READ, REFUSED, FAILED: the page as getDocument answers its document) and every id no page has (document null; also an id that is not 64 lower-case hex digits, or null, named \"\"), each distinct id once; then, while waitSeconds (absent: 0) has not passed, a page line for each page that settles meanwhile; whenever no line was written for 10 seconds, a heartbeat line {schemaVersion: 2, waiting}, the ids not yet answered, which answers nothing; then the last line {schemaVersion: 2, complete: true, pending}, the ids still PENDING. A stream without its last line is incomplete: an error after the status was sent cannot change it, so the stream just ends. The fetches are FETCH_PAGE jobs queued by readUrls; a caller that goes away stops the writing only, and asking again answers the pages as they then stand. No pageIds, an empty list or more than 500 ids is INVALID_REQUEST (COUNT), and so is a waitSeconds below 0 or above 300 (RANGE); a body that is not readable JSON is INVALID_REQUEST with a fixed detail, and a body that is not application/json is HTTP_ERROR (415). Nothing is compared with anyone here.",
         "operationId": "getDocuments",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -127,6 +142,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/RequestId"
           }
         ],
         "responses": {
@@ -160,6 +178,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/RequestId"
           }
         ],
         "responses": {
@@ -175,8 +196,13 @@
           "Searches"
         ],
         "summary": "Search the web for one query: the provider's ranked results, nothing kept",
-        "description": "The body is {query, count}: one query string (a name form quoted with a fixed keyword list, as the bank builds it) and how many results, 1 to 10; nothing else is sent: no Case, no customer field, no trace context. The query is asked of this host's provider (Search:Provider: gemini, Gemini with Google Search grounding, its cited web sources the results, each Google redirect link resolved here to its real URL through the URL guard), within its time limit (Search:TimeoutSeconds). The answer, with schemaVersion 1, gives results in rank order (rank from 1, at most count): url (the real URL, cut to 2049 characters; absent when none was given or resolved), title (cut to 300 characters) and unresolved (URL_NOT_ALLOWED, UNREACHABLE, TOO_MANY_REDIRECTS or HTTP_STATUS:<n>, when the provider's link gave no URL); no snippet; and searchSuggestions, the provider's HTML block, returned as data: this system never renders it, and a consumer must sanitise it before rendering. Nothing is filtered here: the bank applies its allowlist and fetches the pages it keeps through readUrls. Answered synchronously; nothing of the request or the answer is kept, logged or traced. A missing or blank query, a query over 500 characters, or a missing count or one out of range is INVALID_REQUEST naming the parameter, never its value; a body that is not readable JSON is INVALID_REQUEST with a fixed detail, and a body that is not application/json is HTTP_ERROR (415). A host with no provider answers 501 SEARCH_NOT_CONFIGURED without reading the body; a provider that cannot answer now (unreachable, past its time limit, 408, 429, 5xx, an answer it cannot read, a 400 it cannot classify) 503 SEARCH_UNAVAILABLE; a provider that refuses the query (a 400 INVALID_ARGUMENT naming no host reason, the query blocked) 422 SEARCH_REJECTED; a provider that refuses this host (401, 403, 404, another 4xx, a 400 FAILED_PRECONDITION or naming a host reason such as API_KEY_INVALID, a key that is no header value) 424 SEARCH_PROVIDER_FAULT.",
+        "description": "The body is {query, count}: one query string (a name form quoted with a fixed keyword list, as the bank builds it) and how many results, 1 to 10; nothing else is sent but the request id: no Case, no customer field, no trace context. The query is asked of this host's provider (Search:Provider: gemini, Gemini with Google Search grounding, its cited web sources the results, each Google redirect link resolved here to its real URL through the URL guard), within its time limit (Search:TimeoutSeconds). The answer, with schemaVersion 1, gives results in rank order (rank from 1, at most count): url (the real URL, cut to 2049 characters; absent when none was given or resolved), title (cut to 300 characters) and unresolved (URL_NOT_ALLOWED, UNREACHABLE, TOO_MANY_REDIRECTS or HTTP_STATUS:<n>, when the provider's link gave no URL); no snippet; and searchSuggestions, the provider's HTML block, returned as data: this system never renders it, and a consumer must sanitise it before rendering. Nothing is filtered here: the bank applies its allowlist and fetches the pages it keeps through readUrls. Answered synchronously; nothing of the request or the answer is kept, logged or traced but the request id. A missing or blank query, a query over 500 characters, or a missing count or one out of range is INVALID_REQUEST naming the parameter, never its value; a body that is not readable JSON is INVALID_REQUEST with a fixed detail, and a body that is not application/json is HTTP_ERROR (415). A host with no provider answers 501 SEARCH_NOT_CONFIGURED without reading the body; a provider that cannot answer now (unreachable, past its time limit, 408, 429, 5xx, an answer it cannot read, a 400 it cannot classify) 503 SEARCH_UNAVAILABLE; a provider that refuses the query (a 400 INVALID_ARGUMENT naming no host reason, the query blocked) 422 SEARCH_REJECTED; a provider that refuses this host (401, 403, 404, another 4xx, a 400 FAILED_PRECONDITION or naming a host reason such as API_KEY_INVALID, a key that is no header value) 424 SEARCH_PROVIDER_FAULT.",
         "operationId": "searchWeb",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RequestId"
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -1687,6 +1713,17 @@
             ],
             "description": "第二次判讀的原文查核結果；僅 second-look 有，見 /api/codes"
           }
+        }
+      }
+    },
+    "parameters": {
+      "RequestId": {
+        "name": "X-Request-Id",
+        "in": "header",
+        "description": "The caller's id of this request: 32 lowercase hexadecimal characters, random. Recorded with what the platform did; any other value is recorded as absent and does not refuse the request.",
+        "schema": {
+          "pattern": "^[0-9a-f]{32}$",
+          "type": "string"
         }
       }
     }

@@ -78,7 +78,7 @@ Phase 1 baseline:
 - the bank's ASP.NET Core host (`Aml.Api`), which alone holds Cases and decides; by default it also reads attached news, fetches received pages and asks the search provider itself, as one application, and with `Platform:Url` set takes all three from the public-data platform's host (`Aml.Platform`: `readText`, the stage and the digests of attached news, which keeps nothing of a request, `readUrls` / `getDocument` / `getDocuments` / `releaseDocument`, which keep the received page, public data (a page the grounding search kept only until released), and `searchWeb`, the grounding search's query run on the platform's provider, which keeps nothing of a request; [platform contract](platform-contract.md));
 - one relational database: SQLite in the PoC, replaced by Microsoft SQL Server or Oracle ([persistence](pipeline-api-and-batch.md));
 - one durable job table;
-- OpenTelemetry traces, metrics and structured logs;
+- OpenTelemetry traces, metrics and structured logs; trace context stays inside the bank host, and a platform request is joined to the bank call that caused it, inside the bank only, by a random [request id](platform-contract.md#request-id) the bank makes and logs before sending;
 - containerized deployment to approved Kubernetes/OpenShift or server platform.
 
 The deployment the system is headed for, decided by the user, puts the two halves in two systems: Runtime Query on-premises inside the bank, and Data Processing for the public sources on a platform in the cloud. It is a plan; [what the PoC has of it](#what-the-poc-has-of-it) says, component by component, what exists. The rules of each part stay in the feature documents; this section says where each part runs and what crosses between the two.

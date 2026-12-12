@@ -72,6 +72,28 @@ public sealed class PlatformSpanTests
         Assert.False(own.Spans.Any(s => s.Contains(Marker, StringComparison.Ordinal)), string.Join("\n", own.Spans));
     }
 
+    // platform-contract.md#request-id: a well-formed id is the span's tag, an upper-case one no tag at all.
+    [Fact]
+    public async Task The_platform_s_request_span_carries_a_well_formed_request_id_only()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const string id = "0123456789abcdef0123456789abcdef";
+        using var own = new OwnSpans();
+        await using var host = new PlatformHost();
+        using var client = host.CreateClient();
+        own.Send(client);
+
+        foreach (var sent in new[] { id, id.ToUpperInvariant() })
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"/v1/documents/{new string('a', 64)}") { Headers = { { "X-Request-Id", sent } } };
+            Assert.Equal(HttpStatusCode.NotFound, (await client.SendAsync(request, ct)).StatusCode);
+        }
+
+        await own.WaitAsync(2, ct);
+        Assert.Equal(1, own.Spans.Count(s => s.Contains($"aml.platform.request_id={id}", StringComparison.Ordinal)));
+        Assert.Equal(1, own.Spans.Count(s => s.Contains("aml.platform.request_id", StringComparison.Ordinal)));
+    }
+
     // The bank host's query holds a searched name or a subjectRef: no request span records it (url.query), not even redacted.
     [Fact]
     public async Task The_bank_host_s_request_spans_carry_no_query()

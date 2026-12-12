@@ -1,12 +1,51 @@
+using Aml.Infra.Platform;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace Aml.Hosting.Host;
 
 /// <summary>The framework categories that write a request's path, query or body, and the lowest level they write it at: a
-/// bank query holds a searched name or a subjectRef, and a caller's URL is not the platform's to keep.</summary>
-public static class RequestLineLogging
+/// bank query holds a searched name or a subjectRef, and a caller's URL is not the platform's to keep. The platform's own
+/// request line names the operation instead (<see cref="UseRequestLine"/>).</summary>
+public static partial class RequestLineLogging
 {
+    /// <summary>The caller's request id, or null when it is absent, given twice or not exactly <see cref="PlatformRequestIds.IsWellFormed"/>:
+    /// untrusted text is never written to a log or tag.</summary>
+    public static string? RequestId(HttpRequest request) =>
+        request.Headers.TryGetValue(PlatformRequestIds.Header, out var values) && values is [var id] && PlatformRequestIds.IsWellFormed(id) ? id : null;
+
+    /// <summary>One line a request, written when it ends: its operation (the endpoint's name), status and the caller's request
+    /// id (platform-contract.md#request-id); never its path.</summary>
+    public static void UseRequestLine(this WebApplication app)
+    {
+        var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(RequestLineLogging).FullName!);
+        app.Use(async (context, next) =>
+        {
+            try
+            {
+                await next(context).ConfigureAwait(false);
+            }
+            finally
+            {
+                WriteLine(logger, context);
+            }
+        });
+    }
+
+    private static void WriteLine(ILogger logger, HttpContext context)
+    {
+        if (!logger.IsEnabled(LogLevel.Information)) return;
+        var operation = context.GetEndpoint()?.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName;
+        var requestId = RequestId(context.Request);
+        Served(logger, operation, context.Response.StatusCode, requestId);
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Request {Operation}: status {Status}, request id {RequestId}")]
+    private static partial void Served(ILogger logger, string? operation, int status, string? requestId);
+
     public static readonly IReadOnlyList<(string Category, LogLevel Level)> Categories =
     [
         // "Request starting": enabled at any level it begins the request's scope, whose RequestPath every line carries.

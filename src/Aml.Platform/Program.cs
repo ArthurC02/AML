@@ -11,7 +11,7 @@ using Aml.Services.Jobs;
 using Aml.Services.PublicTextReading;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.AddHostDefaults("aml-platform", PlatformProblemTexts.Of, echoRequestPath: false);
+builder.AddHostDefaults("aml-platform", PlatformProblemTexts.Of, echoRequestPath: false, recordRequestId: true);
 DocumentStream.AddDocumentLinesSchema(builder.Services);
 builder.Services.AddSingleton(TimeProvider.System);
 // Batch:Timeout also bounds the language-model budget: the bank's analysis awaits this answer within its own deadline.
@@ -36,6 +36,7 @@ builder.Services.ConfigureHttpJsonOptions(o =>
 
 var app = builder.Build();
 RequestLineLogging.ThrowIfOn(app.Services.GetRequiredService<ILoggerFactory>());
+app.UseRequestLine();
 // No operation takes a query, and a query may hold anything: it is refused before anything is read.
 app.Use((context, next) => context.Request.QueryString.HasValue
     ? ProblemResponses.Of(ProblemResponses.InvalidRequest, "The request has a query string; no operation takes one.", "Send the request without a query string.",

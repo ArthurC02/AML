@@ -2,6 +2,7 @@ using Aml.Core.Cases.Codes;
 using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.Search;
+using Aml.Infra.Platform;
 using Aml.Infra.PublicTextReading.Platform;
 using Aml.Infra.Search;
 using Aml.Services.Jobs;
@@ -32,6 +33,11 @@ internal static partial class PlatformReadingsConfiguration
                 c.Timeout = Timeout.InfiniteTimeSpan;
             })
             .ConfigurePrimaryHttpMessageHandler(PlatformNewsStageReadings.Handler)
+            .AddHttpMessageHandler(sp =>
+            {
+                var logger = sp.GetRequiredService<ILogger<PlatformRequestIds>>();
+                return new PlatformRequestIds((operation, id) => Sending(logger, operation, id));
+            })
             .RemoveAllLoggers();
         // The client sends no credentials (docs/plan/architecture-review.md#identity-and-authorization).
         services.AddSingleton<INewsStageReadings>(sp =>
@@ -62,6 +68,9 @@ internal static partial class PlatformReadingsConfiguration
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Platform readText: {Items} items, status {Status}, {ElapsedMs:0} ms")]
     private static partial void Called(ILogger logger, int items, int? status, double elapsedMs);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Platform {Operation}: sending request {RequestId}")]
+    private static partial void Sending(ILogger logger, string operation, string requestId);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Platform {Operation}: status {Status}, {ElapsedMs:0} ms")]
     private static partial void DocumentCalled(ILogger logger, string operation, int? status, double elapsedMs);

@@ -83,7 +83,8 @@ What is sent and what it shows:
 - One request groups a Case's texts: the platform sees which Profiles and pages one analysis read together.
 - A re-analysis asks again with the same public inputs, so the platform sees the same request again.
 - No title, publisher, document id, Profile id, Case id or customer field is sent, and no trace context or cookie.
-- The platform's requests and a Case are tied together only by their time.
+- The platform's requests and a Case are tied together only by their time and, inside the bank alone, by the request id.
+- Every request to the platform, of every operation, carries a request id (`X-Request-Id`): 128 random bits written as 32 lower-case hex digits, made by the bank for that one request and derived from nothing (no trace id, nothing of a Case, customer, URL, time or counter). The bank logs it beside the Case before sending; the platform records it with the operation and the status and can tie it to nothing ([request id](../feature/platform-contract.md#request-id)).
 - A digest's citation and summary are made in the bank.
 
 ### What never leaves
@@ -102,7 +103,7 @@ What is sent and what it shows:
 
 ### What the platform keeps
 
-- Of a keyword search: nothing, its results included; it keeps and logs nothing of a query (keeping the results would be a new decision).
+- Of a keyword search: nothing, its results included; it keeps and logs nothing of a query, its request line holding the operation, the status and the request id (keeping the results would be a new decision).
 - Of the pages the bank kept from a search's results: they carry no query and no name of the customer, and the platform never learns which of them, or which person or firm on them, resembled the customer.
 - Of a lookup: nothing.
 - Of a request carrying list data with a Case: [nothing that ties it to a Case](#list-data-that-leaves-with-a-case).

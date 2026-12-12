@@ -25,6 +25,8 @@ public class SourceConditionsReadNoNewsTextAnalyzerTests
                     bool T() => Regex.IsMatch("", "");
                     bool U() => QuoteGrounding.Grounded("", "");
                     object V() => SecondLookFacts.Quote;
+                    object W() => NewsNames.OtherNames("") ?? NameCandidates.TrimName("");
+                    object X() => AnonymisedForms.LinkAliases([]) ?? NewsRoles.Party([]) ?? NameOccurrences.Any;
                 }
                 """),
             ("src/Aml.Core/Screening/Other.cs", "class Other { bool S(Item i) => i.Text.Length > 0; }"),
@@ -37,6 +39,11 @@ public class SourceConditionsReadNoNewsTextAnalyzerTests
                 "AML0015 src/Aml.Core/Screening/SourceConditions.cs:5: src/Aml.Core/Screening/SourceConditions.cs: Regex in bool T() => Regex.IsMatch(\"\", \"\");",
                 "AML0015 src/Aml.Core/Screening/SourceConditions.cs:6: src/Aml.Core/Screening/SourceConditions.cs: QuoteGrounding in bool U() => QuoteGrounding.Grounded(\"\", \"\");",
                 "AML0015 src/Aml.Core/Screening/SourceConditions.cs:7: src/Aml.Core/Screening/SourceConditions.cs: SecondLookFacts in object V() => SecondLookFacts.Quote;",
+                "AML0015 src/Aml.Core/Screening/SourceConditions.cs:8: src/Aml.Core/Screening/SourceConditions.cs: NameCandidates in object W() => NewsNames.OtherNames(\"\") ?? NameCandidates.TrimName(\"\");",
+                "AML0015 src/Aml.Core/Screening/SourceConditions.cs:8: src/Aml.Core/Screening/SourceConditions.cs: NewsNames in object W() => NewsNames.OtherNames(\"\") ?? NameCandidates.TrimName(\"\");",
+                "AML0015 src/Aml.Core/Screening/SourceConditions.cs:9: src/Aml.Core/Screening/SourceConditions.cs: AnonymisedForms in object X() => AnonymisedForms.LinkAliases([]) ?? NewsRoles.Party([]) ?? NameOccurrences.Any;",
+                "AML0015 src/Aml.Core/Screening/SourceConditions.cs:9: src/Aml.Core/Screening/SourceConditions.cs: NameOccurrences in object X() => AnonymisedForms.LinkAliases([]) ?? NewsRoles.Party([]) ?? NameOccurrences.Any;",
+                "AML0015 src/Aml.Core/Screening/SourceConditions.cs:9: src/Aml.Core/Screening/SourceConditions.cs: NewsRoles in object X() => AnonymisedForms.LinkAliases([]) ?? NewsRoles.Party([]) ?? NameOccurrences.Any;",
             ],
             await AnalyzerRun.Diagnostics(new SourceConditionsReadNoNewsTextAnalyzer(), "src/Aml.Core/", sources, [(Rules, Data)]));
     }

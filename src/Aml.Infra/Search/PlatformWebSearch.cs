@@ -22,7 +22,7 @@ public sealed class PlatformWebSearch(HttpClient http, TimeSpan timeout, TimePro
     public async Task<WebSearchAnswer> SearchAsync(string query, int count, CancellationToken ct)
     {
         IWebSearch.Require(query, count);
-        using var message = PlatformCall.Request(HttpMethod.Post, Path, JsonSerializer.Serialize(new SearchWebRequest(query, count), PlatformCall.Outbound));
+        using var message = PlatformCall.Request(HttpMethod.Post, Path, JsonSerializer.Serialize(new SearchWebRequest(query, count), PlatformJson.Outbound));
         var (status, answer) = await PlatformCall.SendAsync(http, message, timeout, clock, observe, ct, bodilessAnswer: HttpStatusCode.FailedDependency).ConfigureAwait(false);
         if (status == HttpStatusCode.FailedDependency) throw new WebSearchProviderFaultException("The platform's search provider refused the platform's request (424).");
         using var document = answer!;
@@ -32,10 +32,10 @@ public sealed class PlatformWebSearch(HttpClient http, TimeSpan timeout, TimePro
 
     private static WebSearchAnswer Answer(JsonDocument answer, int count)
     {
-        PlatformCall.RequireSchemaVersion(answer.RootElement, SearchWebResponse.CurrentSchemaVersion);
-        if (PlatformCall.Absent(answer.RootElement, typeof(SearchWebResponse)) is { } absent) throw new InvalidDataException($"The platform's search answer lacks a valid {absent}.");
-        var read = PlatformCall.Read<SearchWebResponse>(answer, SearchWeb) ?? throw new InvalidDataException("The platform's search answer lacks a valid $.");
-        if ((PlatformCall.Invalid(read) ?? Unfaithful(read, count)) is { } at) throw new InvalidDataException($"The platform's search answer holds no valid value at {at}.");
+        PlatformAnswer.RequireSchemaVersion(answer.RootElement, SearchWebResponse.CurrentSchemaVersion);
+        if (PlatformAnswer.Absent(answer.RootElement, typeof(SearchWebResponse)) is { } absent) throw new InvalidDataException($"The platform's search answer lacks a valid {absent}.");
+        var read = PlatformAnswer.Read<SearchWebResponse>(answer, SearchWeb) ?? throw new InvalidDataException("The platform's search answer lacks a valid $.");
+        if ((PlatformAnswer.Invalid(read) ?? Unfaithful(read, count)) is { } at) throw new InvalidDataException($"The platform's search answer holds no valid value at {at}.");
         return new WebSearchAnswer([.. read.Results.Select(r => new WebSearchResult(r.Rank, r.Url, r.Title, null, r.Unresolved))], read.SearchSuggestions);
     }
 

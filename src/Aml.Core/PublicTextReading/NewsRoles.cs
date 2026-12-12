@@ -1,0 +1,41 @@
+using Aml.Core.PublicTextReading.Stages;
+
+namespace Aml.Core.PublicTextReading;
+
+/// <summary>A person's role words in a news text and the party they give (watchlist-and-adverse-information.md#news-digest).</summary>
+internal static class NewsRoles
+{
+    internal static string? RoleBefore(string text, int at) => WordBefore(text, at, Roles);
+
+    /// <summary>The first of the words that ends the text before at, with a 前 written before it.</summary>
+    internal static string? WordBefore(string text, int at, string[] words)
+    {
+        var before = text.AsSpan(0, at);
+        if (StageText.EndingWord(before, words) is not { } word) return null;
+        return before.Length > word.Length && before[^(word.Length + 1)] == '前' ? "前" + word : word;
+    }
+
+    // Longest first.
+    internal static readonly string[] Roles =
+    [
+        "主任檢察官", "共同被告", "立法委員", "副董事長", "嫌疑人", "檢察官", "審判長", "辯護人", "董事長", "總經理", "負責人", "執行長",
+        "監察人", "被害人", "告訴人", "業務員", "被告", "嫌犯", "犯嫌", "法官", "律師", "董事", "會計", "立委", "議員", "市長", "縣長",
+        "鄉長", "里長", "部長", "局長", "處長", "署長", "院長", "主任", "警員", "員警", "警官", "證人", "理專", "經理", "主管",
+    ];
+
+    internal static bool EndsWithRoleWord(ReadOnlySpan<char> text) => StageText.EndsWithAny(text, Roles);
+
+    private static readonly HashSet<string> SuspectRoles = new(["被告", "共同被告", "嫌犯", "犯嫌", "嫌疑人"], StringComparer.Ordinal);
+    private static readonly HashSet<string> VictimRoles = new(["被害人", "告訴人"], StringComparer.Ordinal);
+    private static readonly HashSet<string> OfficialRoles = new(["主任檢察官", "檢察官", "審判長", "法官", "律師", "辯護人", "警員", "員警", "警官"], StringComparer.Ordinal);
+
+    // No one is a suspect by default.
+    internal static NewsParty? Party(IReadOnlyList<string> roles)
+    {
+        var plain = roles.Select(r => r.TrimStart('前')).ToList();
+        if (plain.Exists(SuspectRoles.Contains)) return NewsParty.Suspect;
+        if (plain.Exists(VictimRoles.Contains)) return NewsParty.Victim;
+        if (plain.Contains("證人")) return NewsParty.Witness;
+        return plain.Exists(OfficialRoles.Contains) ? NewsParty.Official : null;
+    }
+}

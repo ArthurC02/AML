@@ -12,7 +12,7 @@ internal static class DocumentShape
 
     // Every mandatory value checked on the wire first: a value type left out would read as its default.
     public static T Strict<T>(JsonDocument answer, string operation, string field) where T : class =>
-        PlatformCall.Absent(answer.RootElement, typeof(T)) is { } absent ? throw Lacks(absent) : PlatformCall.Read<T>(answer, operation) ?? throw Lacks(field);
+        PlatformAnswer.Absent(answer.RootElement, typeof(T)) is { } absent ? throw Lacks(absent) : PlatformAnswer.Read<T>(answer, operation) ?? throw Lacks(field);
 
     public static void RequireReceipt(JsonElement entry, PageId pageId)
     {

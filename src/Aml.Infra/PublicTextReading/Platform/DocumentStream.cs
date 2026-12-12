@@ -49,7 +49,7 @@ internal static class DocumentStream
     {
         using var line = ParsedLine(text);
         var root = line.RootElement;
-        PlatformCall.RequireSchemaVersion(root, DocumentResponse.CurrentSchemaVersion);
+        PlatformAnswer.RequireSchemaVersion(root, DocumentResponse.CurrentSchemaVersion);
         if (root.TryGetProperty("complete", out _))
         {
             RequireEnd(DocumentShape.Strict<DocumentsEnd>(line, PlatformDocuments.GetDocuments, "complete"), asked, yielded);

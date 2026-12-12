@@ -128,13 +128,13 @@ public class GeminiWebSearchCapTests
     public async Task An_answer_is_read_up_to_its_size_cap(int over, bool declared, bool refused)
     {
         const string head = "{\"candidates\":[{\"finishReason\":\"STOP\"}],\"pad\":\"";
-        var body = Encoding.UTF8.GetBytes(head + new string('a', GeminiWebSearch.MaxAnswerBytes + over - head.Length - 2) + "\"}");
-        Assert.Equal(GeminiWebSearch.MaxAnswerBytes + over, body.Length);
+        var body = Encoding.UTF8.GetBytes(head + new string('a', GenerateContentCall.MaxAnswerBytes + over - head.Length - 2) + "\"}");
+        Assert.Equal(GenerateContentCall.MaxAnswerBytes + over, body.Length);
         var fake = new Fake(() => new HttpResponseMessage(HttpStatusCode.OK) { Content = declared ? new ByteArrayContent(body) : new UndeclaredLength(body) });
 
         var call = Search(fake).SearchAsync(Query, 10, TestContext.Current.CancellationToken);
 
-        if (refused) Assert.Equal($"Gemini's answer is over {GeminiWebSearch.MaxAnswerBytes} bytes.", (await Assert.ThrowsAsync<WebSearchUnavailableException>(() => call)).Message);
+        if (refused) Assert.Equal($"Gemini's answer is over {GenerateContentCall.MaxAnswerBytes} bytes.", (await Assert.ThrowsAsync<WebSearchUnavailableException>(() => call)).Message);
         else Assert.Empty((await call).Results);
     }
 

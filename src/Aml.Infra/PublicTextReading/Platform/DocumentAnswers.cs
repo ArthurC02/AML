@@ -13,7 +13,7 @@ internal static class DocumentAnswers
     public static IReadOnlyList<PageReceipt> Receipts(JsonDocument answer, PageId[] pageIds)
     {
         var root = answer.RootElement;
-        PlatformCall.RequireSchemaVersion(root, DocumentResponse.CurrentSchemaVersion);
+        PlatformAnswer.RequireSchemaVersion(root, DocumentResponse.CurrentSchemaVersion);
         if (!root.TryGetProperty("pages", out var list) || list.ValueKind != JsonValueKind.Array) throw DocumentShape.Lacks("pages");
         if (list.GetArrayLength() != pageIds.Length) throw new InvalidDataException("The platform answered readUrls for another number of pages than asked.");
         foreach (var (entry, pageId) in list.EnumerateArray().Zip(pageIds)) DocumentShape.RequireReceipt(entry, pageId);
@@ -26,7 +26,7 @@ internal static class DocumentAnswers
     // from the platform.
     public static PageRecord Document(JsonDocument answer, PageId pageId, Func<string, string, bool> knownCode)
     {
-        PlatformCall.RequireSchemaVersion(answer.RootElement, DocumentResponse.CurrentSchemaVersion);
+        PlatformAnswer.RequireSchemaVersion(answer.RootElement, DocumentResponse.CurrentSchemaVersion);
         if (!answer.RootElement.TryGetProperty("document", out var document) || document.ValueKind != JsonValueKind.Object) throw DocumentShape.Lacks("document");
         DocumentShape.Shape(document, pageId.ToString(), DocumentShape.Missing);
         var page = DocumentShape.Strict<DocumentResponse>(answer, "document", "document").Document ?? throw DocumentShape.Lacks("document");
@@ -36,7 +36,7 @@ internal static class DocumentAnswers
     public static PageRecord Checked(PageRecord page, PageId pageId, string path, Func<string, string, bool> knownCode)
     {
         if (page.PageId != pageId) throw new InvalidDataException("The platform answered with another page than the one asked for.");
-        if ((PlatformCall.Invalid(page, path) ?? DocumentFaithfulness.Unfaithful(page, path, knownCode) ?? DocumentFaithfulness.JudgmentUnfaithful(page, path)) is { } at)
+        if ((PlatformAnswer.Invalid(page, path) ?? DocumentFaithfulness.Unfaithful(page, path, knownCode) ?? DocumentFaithfulness.JudgmentUnfaithful(page, path)) is { } at)
             throw new InvalidDataException($"The platform's document holds no valid value at {at}.");
         if (PageUrl.Read(page.Url).Canonical != page.Url || PageId.Of(page.Url) != pageId) throw DocumentShape.Lacks("url");
         // A SHA-256 of the fetched body, as the fetcher writes it; the bank cannot recompute it, it never sees those bytes.

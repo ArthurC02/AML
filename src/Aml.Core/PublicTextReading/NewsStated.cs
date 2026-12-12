@@ -26,7 +26,7 @@ public sealed partial record NewsStated(
         var identifiers = NewsIdentifiers.Read(text, names, bounded: () => complete = false);
         var invalid = 0;
         var (ages, fullAges) = StatedAges.FindBoth(text, names, invalidAge: () => invalid++);
-        var full = names.Where(StatedAges.IsFullForm).ToList();
+        var full = names.Where(SearchedNameForms.IsFullForm).ToList();
         // A complete read of every form with no birth date means no full form has one either.
         var fullBirthDates = complete && !identifiers.Any(i => i.Kind == NewsIdentifierKind.BirthDate) ? []
             : NewsIdentifiers.Read(text, full, wholeWords: true, wholeMentions: true)
@@ -54,7 +54,7 @@ public sealed partial record NewsStated(
 
     private static IEnumerable<(int At, int Length)> Mentions(string text, string name)
     {
-        var how = name.All(StatedAges.HasNoCaseEquivalent) ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+        var how = name.All(SearchedNameForms.HasNoCaseEquivalent) ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
         for (var at = text.IndexOf(name, how); at >= 0; at = text.IndexOf(name, at + name.Length, how)) yield return (at, name.Length);
     }
 
@@ -66,7 +66,7 @@ public sealed partial record NewsStated(
     }
 
     private static string? QualifyingWord(string text, int at, int length) =>
-        StatedAges.IsWholeMention(text, at, at + length) ? WordBefore(text, at, DocumentAgeWords.Qualifying) : null;
+        WholeMentions.IsWholeMention(text, at, at + length) ? WordBefore(text, at, DocumentAgeWords.Qualifying) : null;
 
     private static string? Basis(string text, int at, int length, SentenceCues cues)
     {
@@ -110,11 +110,11 @@ public sealed partial record NewsStated(
 
     // ponytail: the first MaxMentions ages only; a longer list is no article.
     private static bool StatesMinorAge(string text) =>
-        AgeAnywhere().Matches(text).Take(DocumentAgeWords.MaxMentions).Where(m => !StatedAges.TouchesOtherDigit(text, m.Groups["n"]))
+        AgeAnywhere().Matches(text).Take(DocumentAgeWords.MaxMentions).Where(m => !StatedAgeValue.TouchesOtherDigit(text, m.Groups["n"]))
             .Any(m => m.Groups["under"].Success || ChineseNumerals.Parse(m.Groups["n"].Value) is < DocumentAgeWords.MinorAge);
 
-    [GeneratedRegex("(?<under>未滿)?\\s?(?<n>" + StatedAges.AsciiDigits + "|[〇零一二兩三四五六七八九十廿]{1,4})\\s?(?:足|周|週)?歲|年僅\\s?(?<n>" + StatedAges.AsciiDigits + "|[〇零一二兩三四五六七八九十廿]{1,4})")]
+    [GeneratedRegex("(?<under>未滿)?\\s?(?<n>" + StatedAgeForms.AsciiDigits + "|[〇零一二兩三四五六七八九十廿]{1,4})\\s?(?:足|周|週)?歲|年僅\\s?(?<n>" + StatedAgeForms.AsciiDigits + "|[〇零一二兩三四五六七八九十廿]{1,4})")]
     private static partial Regex AgeAnywhere();
 
-    private static string? WordBefore(string text, int at, string[] words) => NewsDigests.WordBefore(text, at, words);
+    private static string? WordBefore(string text, int at, string[] words) => NewsRoles.WordBefore(text, at, words);
 }

@@ -192,7 +192,7 @@ public class GeminiWebSearchFailureTests
     public void The_time_limit_is_read_with_the_settings(double? seconds, string expected)
     {
         var timeout = seconds is { } s ? TimeSpan.FromSeconds(s) : (TimeSpan?)null;
-        var read = Record.Exception(() => Assert.Equal(expected, GeminiWebSearch.Settings("gemini", Key, "m", null, timeout)!.Timeout.ToString()));
+        var read = Record.Exception(() => Assert.Equal(expected, GeminiSettings.Read("gemini", Key, "m", null, timeout)!.Timeout.ToString()));
 
         if (read is InvalidOperationException e) Assert.Equal(expected, e.Message);
         else Assert.Null(read);

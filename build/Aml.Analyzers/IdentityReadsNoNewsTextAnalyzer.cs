@@ -20,7 +20,7 @@ public sealed class IdentityReadsNoNewsTextAnalyzer : DiagnosticAnalyzer
     private static readonly DiagnosticDescriptor Rule = Report.Rule(Id, "Identity reads no news text");
 
     private static readonly Regex TextRead = new(
-        @"\bNewsIdentifiers\s*\.\s*Read\s*\(|\bStatedAges\s*\.\s*Find(?:All|Both)\s*\(|\bNewsStated\s*\.\s*Read\s*\(|\bRoleAChildCannotHold\s*\(");
+        @"\bNewsIdentifiers\s*\.\s*Read\s*\(|\bStatedAges\s*\.\s*Find(?:All|Both)\s*\(|\bNewsStated\s*\.\s*Read\s*\(|\bRoleAChildCannotHold\s*\(|\b(?:IdentifierItem|IdentifiersAfterName|IdentifiersBeforeName|JudgmentPartyLines|EngagedOccupation|CollectedIdentifiers|SentenceAges|StatedAgeForms|StatedAgeValue|RespectivelyAges|SearchedNameForms|WholeMentions)\b");
 
     private static readonly Regex TextMember = new(@"\.\s*Text\b|\bText\s*:");
 

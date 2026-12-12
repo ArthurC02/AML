@@ -167,7 +167,7 @@ public class PlatformNewsStageReadingsTests
         Assert.Equal($"Reading 1 of the platform's answer lacks a valid {field}.", e.Message);
     }
 
-    // What the outer shape allows but the contract does not, read with the documents' strict reading (PlatformCall.Wire): an
+    // What the outer shape allows but the contract does not, read with the documents' strict reading (PlatformJson.Wire): an
     // enum other than exactly one of its names, a null or other entry in a list of strings, a property given twice (also in
     // another casing, below).
     [Theory]
@@ -333,9 +333,9 @@ public class PlatformNewsStageReadingsTests
     [Fact]
     public void A_null_entry_of_a_map_is_named_by_its_key()
     {
-        Assert.Equal("$[b]", PlatformCall.Invalid(new Dictionary<string, string?> { ["a"] = "x", ["b"] = null }));
-        Assert.Equal("$.m[k][1]", PlatformCall.Invalid(new Dictionary<string, List<string?>> { ["k"] = ["x", null] }, "$.m"));
-        Assert.Null(PlatformCall.Invalid(new Dictionary<string, string> { ["a"] = "x" }));
+        Assert.Equal("$[b]", PlatformAnswer.Invalid(new Dictionary<string, string?> { ["a"] = "x", ["b"] = null }));
+        Assert.Equal("$.m[k][1]", PlatformAnswer.Invalid(new Dictionary<string, List<string?>> { ["k"] = ["x", null] }, "$.m"));
+        Assert.Null(PlatformAnswer.Invalid(new Dictionary<string, string> { ["a"] = "x" }));
     }
 
     // What the digest legitimately writes that is no exact span: a Profile name matched ignoring case (as the digest matches

@@ -147,7 +147,7 @@ public static partial class PublishedDates
     private static bool InCard(IElement e, Dictionary<IElement, int> holders) =>
         Nearest(e, holders.ContainsKey) is { } holder && holders[holder] == LinkHeading;
 
-    private static bool InBoilerplate(IElement e) => Nearest(e, MainText.NamedBoilerplate) is not null;
+    private static bool InBoilerplate(IElement e) => Nearest(e, Boilerplate.Named) is not null;
 
     // The element itself or its nearest ancestor that holds.
     private static IElement? Nearest(IElement e, Func<IElement, bool> holds)

@@ -231,7 +231,7 @@ public sealed class PersonalDataBoundaryTests
                 s.AddHttpClient(Infra.Search.GeminiWebSearch.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => gemini);
                 // The composed provider with the test's resolver in place of the system DNS; its client is the host's own.
                 s.AddSingleton<Core.Search.IWebSearch>(sp => new Infra.Search.GeminiWebSearch(sp.GetRequiredService<IHttpClientFactory>().CreateClient(Infra.Search.GeminiWebSearch.HttpClientName),
-                    Infra.Search.GeminiWebSearch.Settings("gemini", key, "test-model", "https://gemini.example.test/")!, WebStub.Dns(), TimeProvider.System));
+                    Infra.Search.GeminiSettings.Read("gemini", key, "test-model", "https://gemini.example.test/")!, WebStub.Dns(), TimeProvider.System));
                 s.AddSingleton(new Infra.PublicTextReading.Web.PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), site));
                 s.AddSingleton<ILoggerProvider>(log);
             });
@@ -306,7 +306,7 @@ public sealed class PersonalDataBoundaryTests
         await using var platform = new PlatformHost(s =>
         {
             s.AddSingleton<Core.Search.IWebSearch>(new Infra.Search.GeminiWebSearch(new HttpClient(gemini),
-                Infra.Search.GeminiWebSearch.Settings("gemini", "test-key-split", "test-model", "https://gemini.example.test/")!, WebStub.Dns(), TimeProvider.System));
+                Infra.Search.GeminiSettings.Read("gemini", "test-key-split", "test-model", "https://gemini.example.test/")!, WebStub.Dns(), TimeProvider.System));
             s.AddSingleton(new Infra.PublicTextReading.Web.PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), site));
             s.AddSingleton<ILoggerProvider>(platformLog);
         }, "Trace");

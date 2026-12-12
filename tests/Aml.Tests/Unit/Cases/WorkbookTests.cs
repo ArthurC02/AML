@@ -26,17 +26,17 @@ public class WorkbookTests
         Assert.All(cells, c => Assert.Equal(("inlineStr", "3"), ((string?)c.Attribute("t"), (string?)c.Attribute("s"))));
         Assert.Equal([formula, "0012"], cells.Select(c => c.Value));
 
-        var cut = Xlsx.CellText(new string('x', Xlsx.MaxCellText - Xlsx.CutNote.Length - 1) + "😀" + new string('y', 100));
-        Assert.Equal(Xlsx.MaxCellText - 1, cut.Length);
-        Assert.EndsWith("x" + Xlsx.CutNote, cut, StringComparison.Ordinal);
-        Assert.Equal("ok", Xlsx.CellText("ok"));
+        var cut = InlineString.CellText(new string('x', InlineString.MaxCellText - InlineString.CutNote.Length - 1) + "😀" + new string('y', 100));
+        Assert.Equal(InlineString.MaxCellText - 1, cut.Length);
+        Assert.EndsWith("x" + InlineString.CutNote, cut, StringComparison.Ordinal);
+        Assert.Equal("ok", InlineString.CellText("ok"));
         Assert.Throws<ArgumentException>(() => Xlsx.Write(Stream.Null, [new Sheet("a/b", [], [])], DateTimeOffset.UnixEpoch));
         foreach (var bad in new[] { new string('s', 32), "'a", "a'", "history", "" })
             Assert.Throws<ArgumentException>(() => Xlsx.Write(Stream.Null, [new Sheet(bad, [], [])], DateTimeOffset.UnixEpoch));
         Assert.Throws<ArgumentException>(() => Xlsx.Write(Stream.Null, [new Sheet("A", [], []), new Sheet("a", [], [])], DateTimeOffset.UnixEpoch));
 
         // Excel would show "_x0041_" as "A"; the escaped underscore keeps the text as given.
-        Assert.Equal("_x005F_x0041_ and _x005F_x005F_ but _x12_", Xlsx.Escaped("_x0041_ and _x005F_ but _x12_"));
+        Assert.Equal("_x005F_x0041_ and _x005F_x005F_ but _x12_", InlineString.Escaped("_x0041_ and _x005F_ but _x12_"));
         using var escaped = new MemoryStream();
         Xlsx.Write(escaped, [new Sheet("s", ["_x0041_"], [["a_x0041_"]])], DateTimeOffset.UnixEpoch);
         Assert.Equal(["_x005F_x0041_", "a_x005F_x0041_"], Read(escaped.ToArray())[0].Rows.Select(r => r[0]));

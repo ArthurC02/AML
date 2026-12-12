@@ -74,7 +74,7 @@ public class NewsIdentifiersTests
         Assert.Equal(expected, string.Join("|", NewsIdentifiers.Read(text, [form]).Select(i => $"{Code(i.Kind)}:{i.Text ?? i.Number}")));
 
     // Read only at whole mentions: every birth-date form stands after the name behind a bracket, a comma or a space, so the
-    // left side is the open one (StatedAges.IsWholeOnLeft). Text → what is read with, without the flag.
+    // left side is the open one (WholeMentions.IsWholeOnLeft). Text → what is read with, without the flag.
     [Theory]
     [InlineData("歐陽張文華（1995年3月1日生）涉嫌詐欺。", "", "BIRTH_DATE:1995年3月1日生")]
     [InlineData("歐陽張文華，民國84年3月1日出生。", "", "BIRTH_DATE:民國84年3月1日出生")]

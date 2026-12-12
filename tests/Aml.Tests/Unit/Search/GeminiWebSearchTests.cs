@@ -364,7 +364,7 @@ public class GeminiWebSearchTests
     {
         try
         {
-            var settings = GeminiWebSearch.Settings(provider, key, model, baseUrl);
+            var settings = GeminiSettings.Read(provider, key, model, baseUrl);
             Assert.Equal(expected, settings?.BaseUrl.AbsoluteUri ?? "none");
             if (settings is not null) Assert.Equal((key, model), (settings.ApiKey, settings.Model));
             Assert.DoesNotContain("SECRET", settings?.ToString() ?? "", StringComparison.Ordinal);

@@ -61,10 +61,10 @@ public class ProfileKeyJsonTests
     [Fact]
     public void The_platform_wire_writes_and_reads_the_same_text()
     {
-        var json = JsonSerializer.Serialize(Web, PlatformCall.Wire);
+        var json = JsonSerializer.Serialize(Web, PlatformJson.Wire);
 
         Assert.Equal("\"WEB:0a19-1\"", json);
-        Assert.Equal(Web, JsonSerializer.Deserialize<ProfileKey>(json, PlatformCall.Wire));
+        Assert.Equal(Web, JsonSerializer.Deserialize<ProfileKey>(json, PlatformJson.Wire));
     }
 
     // Read as ProfileKey.Of reads text: the namespace in any case, a bare id a list key.

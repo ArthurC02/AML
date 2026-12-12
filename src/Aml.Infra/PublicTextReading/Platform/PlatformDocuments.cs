@@ -33,7 +33,7 @@ public sealed class PlatformDocuments(HttpClient http, TimeSpan timeout, TimePro
 
     private async Task<IReadOnlyList<PageReceipt>> ReadUrlsAsync(string[] urls, bool transient, CancellationToken within)
     {
-        using var message = PlatformCall.Request(HttpMethod.Post, Path, JsonSerializer.Serialize(new ReadUrlsRequest(urls, transient ? true : null), PlatformCall.Outbound));
+        using var message = PlatformCall.Request(HttpMethod.Post, Path, JsonSerializer.Serialize(new ReadUrlsRequest(urls, transient ? true : null), PlatformJson.Outbound));
         var (status, answer) = await PlatformCall.SendAsync(http, message, timeout, clock, Observer(ReadUrls), within).ConfigureAwait(false);
         using var document = answer!;
         if (status != HttpStatusCode.OK) throw new InvalidDataException($"The platform answered readUrls with {(int)status}; the contract answers 200.");
@@ -95,7 +95,7 @@ public sealed class PlatformDocuments(HttpClient http, TimeSpan timeout, TimePro
     {
         string[] texts = [.. chunk.Select(id => id.ToString())];
         using var message = PlatformCall.Request(HttpMethod.Post, LookupPath,
-            JsonSerializer.Serialize(new GetDocumentsRequest(texts, waitSeconds == 0 ? null : waitSeconds), PlatformCall.Outbound));
+            JsonSerializer.Serialize(new GetDocumentsRequest(texts, waitSeconds == 0 ? null : waitSeconds), PlatformJson.Outbound));
         var asked = texts.ToHashSet(StringComparer.Ordinal);
         using var observation = new PlatformCall.Observation(clock, Observer(GetDocuments));
         // The platform starts its answer at once: the status and headers are due within the idle bound too.

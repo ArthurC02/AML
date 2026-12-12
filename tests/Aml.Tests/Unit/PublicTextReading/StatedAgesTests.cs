@@ -98,7 +98,7 @@ public class StatedAgesTests
     [InlineData("25歲的張文華，", 7, true)]
     [InlineData("25歲的張文華明遭起訴", 7, false)] // a longer name
     public void A_whole_mention_ends_at_punctuation_the_end_or_a_safe_follower(string text, int end, bool whole) =>
-        Assert.Equal(whole, StatedAges.IsWholeOnRight(text, end));
+        Assert.Equal(whole, WholeMentions.IsWholeOnRight(text, end));
 
     // On the left: the start, punctuation, a role word or a safe preceder; another ideograph may begin a longer name.
     // Text with the name 張文華 at the marked place (SUP: a supplementary ideograph U+21619, VS: U+FE00) → whole on the left.
@@ -117,7 +117,7 @@ public class StatedAgesTests
     public void A_whole_mention_starts_at_the_start_punctuation_a_role_word_or_a_safe_preceder(string text, bool whole)
     {
         text = text.Replace("SUP", char.ConvertFromUtf32(0x21619), StringComparison.Ordinal).Replace("VS", char.ConvertFromUtf32(0xFE00), StringComparison.Ordinal);
-        Assert.Equal(whole, StatedAges.IsWholeOnLeft(text, text.IndexOf("張文華", StringComparison.Ordinal)));
+        Assert.Equal(whole, WholeMentions.IsWholeOnLeft(text, text.IndexOf("張文華", StringComparison.Ordinal)));
         Assert.Equal([(30, false, !whole)], StatedAges.FindAll(text, ["張文華"]));
     }
 
@@ -210,5 +210,5 @@ public class StatedAgesTests
     [InlineData("林俊男", true)] // a real name ending in 男 is not an anonymised form
     [InlineData("王勝男", true)]
     [InlineData("Xavier Ono", true)]
-    public void A_full_form_names_somebody(string name, bool full) => Assert.Equal(full, StatedAges.IsFullForm(name));
+    public void A_full_form_names_somebody(string name, bool full) => Assert.Equal(full, SearchedNameForms.IsFullForm(name));
 }

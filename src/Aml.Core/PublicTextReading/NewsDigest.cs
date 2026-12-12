@@ -63,7 +63,8 @@ public sealed record NewsDigestReading(IReadOnlyList<NewsPerson> People, IReadOn
 public static partial class NewsDigests
 {
     private const string ProfileKey = "#profile";
-    private const int MaxMentions = 2000, MaxPerName = 500, MaxFound = 50_000, MaxPeople = 50, MaxEvents = 100, MaxQuote = 200, MaxPhrases = 8;
+    internal const int MaxMentions = 2000, MaxPerName = 500;
+    private const int MaxFound = 50_000, MaxPeople = 50, MaxEvents = 100, MaxQuote = 200, MaxPhrases = 8;
 
     internal sealed record Mention(int At, int Length, string Key, string Name, NewsMatch Match, string? Role, bool Anonymous = false);
 

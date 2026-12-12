@@ -39,7 +39,7 @@ public sealed class PlatformNewsStageReadings(HttpClient http, TimeSpan timeout,
         if (requests.Count == 0) return None;
 
         var body = JsonSerializer.Serialize(new ReadTextRequest([.. requests.Select(r => new ReadTextItem([.. r.Texts], [.. r.Names],
-            r.PublishedOn is { } dates && dates.Any(d => d is not null) ? [.. dates] : null, r.DigestOnly ? true : null))], asOf), PlatformCall.Outbound);
+            r.PublishedOn is { } dates && dates.Any(d => d is not null) ? [.. dates] : null, r.DigestOnly ? true : null))], asOf), PlatformJson.Outbound);
         using var message = PlatformCall.Request(HttpMethod.Post, Path, body);
         var (_, answer) = await PlatformCall.SendAsync(http, message, timeout, clock,
             observe is null ? null : (status, elapsed) => observe(requests.Count, status, elapsed), ct).ConfigureAwait(false);
@@ -50,13 +50,13 @@ public sealed class PlatformNewsStageReadings(HttpClient http, TimeSpan timeout,
     private static Dictionary<string, NewsReading> Map(IReadOnlyList<NewsStageRequest> requests, JsonDocument document, Func<string, string, bool> knownCode)
     {
         var root = document.RootElement;
-        PlatformCall.RequireSchemaVersion(root, ReadTextResponse.CurrentSchemaVersion);
+        PlatformAnswer.RequireSchemaVersion(root, ReadTextResponse.CurrentSchemaVersion);
         // An omitted field would deserialise to a default (stage UNKNOWN, relevance false) the Case would take as read.
         if (Incomplete(root) is { } gap)
             throw new InvalidDataException($"Reading {gap.Index.ToString(CultureInfo.InvariantCulture)} of the platform's answer lacks a valid {gap.Field}.");
-        if (PlatformCall.Absent(root, typeof(ReadTextResponse)) is { } absent)
+        if (PlatformAnswer.Absent(root, typeof(ReadTextResponse)) is { } absent)
             throw new InvalidDataException($"The platform's answer lacks a valid {absent}.");
-        var read = PlatformCall.Read<ReadTextResponse>(document, "readText");
+        var read = PlatformAnswer.Read<ReadTextResponse>(document, "readText");
         if (read?.Readings is not { } readings || read.Digests is not { } digests || readings.Count != requests.Count || digests.Count != requests.Count)
             throw new InvalidDataException($"The platform answered {read?.Readings?.Count ?? 0} readings and {read?.Digests?.Count ?? 0} digest lists for {requests.Count} items.");
         var byKey = new Dictionary<string, NewsReading>(StringComparer.Ordinal);
@@ -73,7 +73,7 @@ public sealed class PlatformNewsStageReadings(HttpClient http, TimeSpan timeout,
             throw new InvalidDataException($"The platform's answer holds no valid value at {at}.");
         if (digests is not { } own || own.Count != request.Texts.Count)
             throw new InvalidDataException($"The platform answered {digests?.Count ?? 0} digests for the {request.Texts.Count} texts of item {N(i)}.");
-        if ((PlatformCall.Invalid(reading, at) ?? PlatformCall.Invalid(own, $"$.digests[{N(i)}]")
+        if ((PlatformAnswer.Invalid(reading, at) ?? PlatformAnswer.Invalid(own, $"$.digests[{N(i)}]")
             ?? (reading is { } r ? ReadingFaithfulness.StageUnfaithful(r.Basis, r.ReasonCodes, r.StageReaders, request.Texts, $"{at}.basis", $"{at}.reasonCodes", $"{at}.stageReaders", knownCode) : null)
             ?? Unfaithful(own, request.Texts, i)) is { } invalid)
             throw new InvalidDataException($"The platform's answer holds no valid value at {invalid}.");

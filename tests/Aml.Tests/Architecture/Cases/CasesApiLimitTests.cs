@@ -11,14 +11,14 @@ namespace Aml.Tests.Architecture.Cases;
 public sealed class CasesApiLimitTests(ApiHost api) : IClassFixture<ApiHost>
 {
     [Fact]
-    public async Task Workbooks_past_the_concurrency_limit_are_refused_with_429_and_other_endpoints_are_not()
+    public async Task Reports_past_the_concurrency_limit_are_refused_with_429_and_other_endpoints_are_not()
     {
         var ct = TestContext.Current.CancellationToken;
         // One permit and no queue; the Case store holds the first request until the test opens it.
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var open = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         await using var limited = api.WithWebHostBuilder(b => b
-            .UseSetting("Api:WorkbookConcurrency", "1").UseSetting("Api:WorkbookQueue", "0")
+            .UseSetting("Api:ReportConcurrency", "1").UseSetting("Api:ReportQueue", "0")
             .ConfigureTestServices(s => s.AddSingleton<Services.Ports.ICaseStore>(sp =>
             {
                 var proxy = System.Reflection.DispatchProxy.Create<Services.Ports.ICaseStore, Gated>();
@@ -28,11 +28,11 @@ public sealed class CasesApiLimitTests(ApiHost api) : IClassFixture<ApiHost>
             })));
         using var client = limited.CreateClient();
 
-        var held = client.GetAsync("/api/cases/unknown/workbook", ct);
+        var held = client.GetAsync("/api/cases/unknown/report", ct);
         try
         {
             await entered.Task.WaitAsync(TimeSpan.FromSeconds(30), ct);
-            using var refused = await client.GetAsync("/api/cases/unknown/workbook", ct);
+            using var refused = await client.GetAsync("/api/cases/unknown/report", ct);
             Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
             Assert.Equal(["1"], refused.Headers.GetValues("Retry-After"));
             var problem = await refused.Content.ReadFromJsonAsync<JsonElement>(ct);
@@ -47,7 +47,7 @@ public sealed class CasesApiLimitTests(ApiHost api) : IClassFixture<ApiHost>
         }
         using var first = await held;
         Assert.Equal(HttpStatusCode.NotFound, first.StatusCode);
-        using var again = await client.GetAsync("/api/cases/unknown/workbook", ct);
+        using var again = await client.GetAsync("/api/cases/unknown/report", ct);
         Assert.Equal(HttpStatusCode.NotFound, again.StatusCode);
     }
 

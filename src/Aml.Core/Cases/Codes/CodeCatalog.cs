@@ -98,7 +98,7 @@ public static class CodeCatalog
         ("SCORE_SOURCE", "COURT_JUDGMENT", "判決", "證據分數的來源種類：值來自法院判決，可信度 1.0。", "ScoringRule.Identity", Scoring + "#proposal-table"),
         ("SCORE_SOURCE", "PRESS_RELEASE", "官方新聞稿", "證據分數的來源種類：值來自官方機關的新聞稿，可信度 0.8。", "ScoringRule.Identity", Scoring + "#proposal-table"),
         ("SCORE_SOURCE", "ALLOWLISTED_NEWS", "新聞", "證據分數的來源種類：值來自新聞（附加新聞或收到的網頁），可信度 0.6；附加新聞未記錄它是新聞稿或判決，一律以此計。", "ScoringRule.Identity", Scoring + "#proposal-table"),
-        ("SCORE_SUBJECT", "IDENTITY", "身分", "證據分數的問題欄：此列屬於身分（是否同一人）的證據；名單條件的列在此欄寫名單類型。", "CaseWorkbook", Scoring + "#explanation"),
+        ("SCORE_SUBJECT", "IDENTITY", "身分", "證據分數的問題欄：此列屬於身分（是否同一人）的證據；名單條件的列在此欄寫名單類型。", "CaseReport", Scoring + "#explanation"),
         ("PAIR_REASON", "SOURCE_CONDITION_UNKNOWN", "名單條件未知", "名單條件無法確定（UNKNOWN）；身分 NO_MATCH 時為 NO_HIT（各名單類型皆同），否則為 REVIEW。", "AssessmentPolicy.Assess", Api + "#combination-matrix"),
         ("PAIR_REASON", "ATTACHED_NEWS_DISAGREES_WITH_PROFILE", "附加新聞與名單記錄不一致", "附加新聞在名單人物姓名旁所載的出生日期或性別與客戶不同，而名單本身的欄位與客戶相符：兩個來源互相不一致，新聞可能不是這位名單人物的。身分判斷不變；PROBABLE_MATCH 的複核優先序由 HIGH 降為 NORMAL（Sanction 仍為 HIGH）。", "AssessmentPolicy.Assess", Identity + "#birth-date-and-gender-stated-in-a-source"),
 

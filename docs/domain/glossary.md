@@ -28,6 +28,8 @@ The words of the domain and the values its states take, one statement a line or 
 - **SIP**: Dow Jones Special Interest Person; mapped by subcategory, not SIE.
 - **Predicate offence**: a crime producing proceeds that can be laundered; counts as AML-related.
 - **Delivered judgment (已宣判)**: any instance has ruled, final or not; indictment, procedural rulings and investigation do not count.
+- **Case report (案件報告)**: one analysis revision of a Case restated as named tables for a person to read, joined by the hit number; it adds nothing and decides nothing. The summary view holds no identifying column, the full view holds them. It knows no file format.
+- **Report sink**: what writes a Case report in one format (xlsx today). The report is built once; each sink writes it its own way, and a new format is one more sink.
 - **Query** and **lookup**: [contexts and boundaries: terms](contexts-and-boundaries.md#terms).
 
 ## States

@@ -9,9 +9,9 @@ public static class CaseTelemetry
 
     public static readonly Histogram<double> AnalysisDuration = AmlTelemetry.Meter.CreateHistogram<double>("aml.analysis.duration", "ms");
 
-    public static readonly Counter<long> Workbooks = AmlTelemetry.Meter.CreateCounter<long>("aml.workbooks");
+    public static readonly Counter<long> Reports = AmlTelemetry.Meter.CreateCounter<long>("aml.reports");
 
-    public static readonly Histogram<double> WorkbookDuration = AmlTelemetry.Meter.CreateHistogram<double>("aml.workbook.duration", "ms");
+    public static readonly Histogram<double> ReportDuration = AmlTelemetry.Meter.CreateHistogram<double>("aml.report.duration", "ms");
 
-    public static readonly Histogram<long> WorkbookSize = AmlTelemetry.Meter.CreateHistogram<long>("aml.workbook.size", "By");
+    public static readonly Histogram<long> ReportSize = AmlTelemetry.Meter.CreateHistogram<long>("aml.report.size", "By");
 }

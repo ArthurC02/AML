@@ -85,7 +85,7 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
     }
 
     [Fact]
-    public async Task A_direct_match_is_stored_and_published_as_a_hit_in_the_views_and_workbook()
+    public async Task A_direct_match_is_stored_and_published_as_a_hit_in_the_views_and_report()
     {
         var ct = TestContext.Current.CancellationToken;
         using var client = api.CreateClient();
@@ -119,12 +119,12 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         var evidence = Assert.Single(view.GetProperty("decisiveEvidence").EnumerateArray());
         Assert.Equal(("DOCUMENT", "EXACT", "UNIQUE"), (Str(evidence, "group"), Str(evidence, "status"), Str(evidence, "strength")));
 
-        var workbook = WorkbookSheets.Read(await client.GetByteArrayAsync($"/api/cases/{caseId}/workbook", ct));
-        var rows = workbook.Single(sheet => sheet.Name == "命中").Rows;
+        var report = XlsxSheets.Read(await client.GetByteArrayAsync($"/api/cases/{caseId}/report", ct));
+        var rows = report.Single(sheet => sheet.Name == "命中").Rows;
         var exported = Assert.Single(rows.Skip(1));
         Assert.Equal("MATCH", exported[Array.IndexOf(rows[0], "身分判斷")]);
         Assert.Equal((Core.Cases.Assessment.ResultLabels.Of(Core.Cases.Assessment.ScreeningAssessment.Hit), "HIT"), (exported[Array.IndexOf(rows[0], "結果")], exported[Array.IndexOf(rows[0], "結果代碼")]));
-        var reasons = workbook.Single(sheet => sheet.Name == "代碼").Rows;
+        var reasons = report.Single(sheet => sheet.Name == "代碼").Rows;
         Assert.Contains(reasons, row => row[0] == "DIRECT_DOCUMENT_MATCH");
     }
 
@@ -266,10 +266,10 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Equal(revision.GetRawText(), full.GetProperty("effective").GetRawText());
         Assert.Equal(full.GetRawText(), (await client.GetFromJsonAsync<JsonElement>($"/api/cases/{caseId}?view=full", ct)).GetRawText());
 
-        // The workbook renders the effective revision, or ?revision=, and is never cached. Each one is counted by view.
+        // The report renders the effective revision, or ?revision=, and is never cached. Each one is counted by view.
         var counted = new System.Collections.Concurrent.ConcurrentBag<(string Instrument, object? View)>();
         using var meters = new System.Diagnostics.Metrics.MeterListener();
-        meters.InstrumentPublished = (i, l) => { if (i.Meter.Name == Services.Host.AmlTelemetry.Name && i.Name.StartsWith("aml.workbook", StringComparison.Ordinal)) l.EnableMeasurementEvents(i); };
+        meters.InstrumentPublished = (i, l) => { if (i.Meter.Name == Services.Host.AmlTelemetry.Name && i.Name.StartsWith("aml.report", StringComparison.Ordinal)) l.EnableMeasurementEvents(i); };
         void Seen<T>(System.Diagnostics.Metrics.Instrument i, T _, ReadOnlySpan<KeyValuePair<string, object?>> tags, object? __)
         {
             foreach (var t in tags) if (t.Key == "view") counted.Add((i.Name, t.Value));
@@ -277,28 +277,31 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         meters.SetMeasurementEventCallback<long>(Seen);
         meters.SetMeasurementEventCallback<double>(Seen);
         meters.Start();
-        using var workbook = await client.GetAsync($"/api/cases/{caseId}/workbook?revision=1", ct);
-        Assert.Equal(HttpStatusCode.OK, workbook.StatusCode);
-        Assert.Equal(Infra.Cases.Excel.Xlsx.ContentType, workbook.Content.Headers.ContentType?.MediaType);
-        Assert.Equal(("attachment", $"case-{caseId}-revision-1.xlsx"), (workbook.Content.Headers.ContentDisposition?.DispositionType, workbook.Content.Headers.ContentDisposition?.FileName));
-        Assert.NotNull(workbook.Content.Headers.ContentLength);
-        Assert.Empty(workbook.Content.Headers.ContentEncoding);
-        Assert.Equal((null, null), (workbook.Headers.ETag, workbook.Content.Headers.LastModified));
-        Assert.Empty(workbook.Headers.AcceptRanges);
-        Assert.True(workbook.Headers.CacheControl?.NoStore);
-        Assert.Equal(["nosniff"], workbook.Headers.GetValues("X-Content-Type-Options"));
-        var sheets = WorkbookSheets.Read(await workbook.Content.ReadAsByteArrayAsync(ct));
-        Assert.Equal(["說明", "命中", "比對", "證據", "證據分數", "來源", "新聞人物", "新聞事件", "模型人物", "模型事件", "變更", "代碼"], sheets.Select(s => s.Name)); // pipeline-api-and-batch.md#case-workbook
-        var fullBook = WorkbookSheets.Read(await client.GetByteArrayAsync($"/api/cases/{caseId}/workbook?view=full", ct));
-        Assert.Contains("受檢對象的值", fullBook.Single(s => s.Name == "比對").Rows[0]);
+        using var report = await client.GetAsync($"/api/cases/{caseId}/report?revision=1", ct);
+        Assert.Equal(HttpStatusCode.OK, report.StatusCode);
+        Assert.Equal("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", report.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(("attachment", $"case-{caseId}-revision-1.xlsx"), (report.Content.Headers.ContentDisposition?.DispositionType, report.Content.Headers.ContentDisposition?.FileName));
+        Assert.NotNull(report.Content.Headers.ContentLength);
+        Assert.Empty(report.Content.Headers.ContentEncoding);
+        Assert.Equal((null, null), (report.Headers.ETag, report.Content.Headers.LastModified));
+        Assert.Empty(report.Headers.AcceptRanges);
+        Assert.True(report.Headers.CacheControl?.NoStore);
+        Assert.Equal(["nosniff"], report.Headers.GetValues("X-Content-Type-Options"));
+        var bytes = await report.Content.ReadAsByteArrayAsync(ct);
+        var sheets = XlsxSheets.Read(bytes);
+        Assert.Equal(["說明", "命中", "比對", "證據", "證據分數", "來源", "新聞人物", "新聞事件", "模型人物", "模型事件", "變更", "代碼"], sheets.Select(s => s.Name)); // pipeline-api-and-batch.md#case-report
+        // format=xlsx is the default asked for by name: the same file.
+        Assert.Equal(bytes, await client.GetByteArrayAsync($"/api/cases/{caseId}/report?revision=1&format=xlsx", ct));
+        var fullReport = XlsxSheets.Read(await client.GetByteArrayAsync($"/api/cases/{caseId}/report?view=full", ct));
+        Assert.Contains("受檢對象的值", fullReport.Single(s => s.Name == "比對").Rows[0]);
         Assert.DoesNotContain("受檢對象的值", sheets.Single(s => s.Name == "比對").Rows[0]);
         // Revision 1 is no longer effective, so its conclusion only points to the effective one.
         Assert.Contains(sheets[0].Rows, row => row[1] == "結論" && row[2]!.Contains("生效 revision 為 2", StringComparison.Ordinal));
-        using var noRevision = await client.GetAsync($"/api/cases/{caseId}/workbook?revision=9", ct);
+        using var noRevision = await client.GetAsync($"/api/cases/{caseId}/report?revision=9", ct);
         Assert.Equal(HttpStatusCode.NotFound, noRevision.StatusCode);
-        // One measurement per workbook issued and none for the 404. Only the endpoint records them, and tests of one class run in turn.
-        foreach (var instrument in new[] { "aml.workbooks", "aml.workbook.duration", "aml.workbook.size" })
-            Assert.Equal(["full", "summary"], counted.Where(m => m.Instrument == instrument).Select(m => m.View as string).Order());
+        // One measurement per report issued and none for the 404. Only the endpoint records them, and tests of one class run in turn.
+        foreach (var instrument in new[] { "aml.reports", "aml.report.duration", "aml.report.size" })
+            Assert.Equal(["full", "summary", "summary"], counted.Where(m => m.Instrument == instrument).Select(m => m.View as string).Order());
 
         var found = await client.GetFromJsonAsync<JsonElement>("/api/cases?subjectRef=subject-GC-03", ct);
         Assert.Contains(found.GetProperty("items").EnumerateArray(), i => i.GetProperty("caseId").GetString() == caseId);
@@ -336,8 +339,8 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
     /// below the batch deadline, and so must the budget of all its calls in one analysis, else slow answers time the job out
     /// instead of dropping the reader (docs/decisions.md#sources-and-list-types).</summary>
     [Theory]
-    [InlineData("Api:WorkbookConcurrency", "Api:WorkbookConcurrency=0", "Api:WorkbookQueue=64")]
-    [InlineData("Api:WorkbookConcurrency", "Api:WorkbookConcurrency=16", "Api:WorkbookQueue=-1")]
+    [InlineData("Api:ReportConcurrency", "Api:ReportConcurrency=0", "Api:ReportQueue=64")]
+    [InlineData("Api:ReportConcurrency", "Api:ReportConcurrency=16", "Api:ReportQueue=-1")]
     [InlineData("StageModels:LlmTimeoutSeconds", "StageModels:LlmUrl=http://127.0.0.1:9/", "StageModels:LlmModel=m", "StageModels:LlmTimeoutSeconds=120")]
     [InlineData("StageModels:LlmTimeoutSeconds", "StageModels:LlmUrl=http://127.0.0.1:9/", "StageModels:LlmModel=m", "StageModels:LlmTimeoutSeconds=0")]
     [InlineData("StageModels:LlmTimeoutSeconds", "StageModels:LlmUrl=http://127.0.0.1:9/", "StageModels:LlmModel=m", "Batch:Timeout=00:00:30")]
@@ -749,8 +752,9 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
     [InlineData("GET", "/api/cases/unknown?view=table", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
     [InlineData("GET", "/api/cases/unknown/revisions", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
     [InlineData("GET", "/api/cases/unknown/revisions/1", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
-    [InlineData("GET", "/api/cases/unknown/workbook", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
-    [InlineData("GET", "/api/cases/unknown/workbook?view=table", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
+    [InlineData("GET", "/api/cases/unknown/report", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
+    [InlineData("GET", "/api/cases/unknown/report?view=table", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
+    [InlineData("GET", "/api/cases/unknown/report?format=docx", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
     [InlineData("GET", "/api/cases", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
     [InlineData("GET", "/api/cases?subjectRef=s&pageSize=101", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
     [InlineData("GET", "/api/cases?subjectRef=s&pageSize=abc", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")] // binding failure

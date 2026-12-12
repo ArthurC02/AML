@@ -18,6 +18,7 @@ Cases.Codes
 Cases
 Cases.Explanation
 Cases.State
+Cases.Report
 
 # Stricter than the order: pairs the order allows but the design keeps apart ("forbid <namespace> <namespace it may not use>").
 forbid PublicTextReading PartiesAndLists.Retrieval

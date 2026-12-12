@@ -2,7 +2,7 @@ using System.IO.Compression;
 using System.Text;
 using System.Xml;
 
-namespace Aml.Infra.Cases.Excel;
+namespace Aml.Infra.Cases.Report.Xlsx;
 
 internal sealed class XlsxPackage : IDisposable
 {

@@ -3,7 +3,7 @@ using System.Xml.Linq;
 
 namespace Aml.Tests;
 
-internal static class WorkbookSheets
+internal static class XlsxSheets
 {
     internal static readonly XNamespace Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
     private static readonly XNamespace R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";

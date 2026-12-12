@@ -155,7 +155,7 @@ public sealed class SqliteDatabase
         await tx.CommitAsync(CancellationToken.None).ConfigureAwait(false);
     }
 
-    /// <summary>Creates or upgrades the schema in one transaction; a database of another format is refused, to be rebuilt (decisions.md#business-api-data-and-workbook).</summary>
+    /// <summary>Creates or upgrades the schema in one transaction; a database of another format is refused, to be rebuilt (decisions.md#business-api-data-and-case-report).</summary>
     public void Upgrade()
     {
         RefuseDatabaseOfAnotherFormat();

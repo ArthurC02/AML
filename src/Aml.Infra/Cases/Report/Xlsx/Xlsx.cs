@@ -1,6 +1,6 @@
-using static Aml.Infra.Cases.Excel.OpenXmlNamespaces;
+using static Aml.Infra.Cases.Report.Xlsx.OpenXmlNamespaces;
 
-namespace Aml.Infra.Cases.Excel;
+namespace Aml.Infra.Cases.Report.Xlsx;
 
 /// <summary>
 /// An .xlsx workbook (ECMA-376) written with the standard library, one plain table per sheet so it reads as data. Text is

@@ -149,7 +149,7 @@ internal static class CasesEndpoints
         .WithName("getRevision")
         .WithTags(Tags.Cases);
 
-        cases.MapCaseWorkbook(app);
+        cases.MapCaseReport(app);
     }
 
     // Each schema is referenced, not registered: registering one here inlines its nested types. ContractTests fails if a reference dangles.

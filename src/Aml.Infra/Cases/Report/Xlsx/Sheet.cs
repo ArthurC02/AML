@@ -1,4 +1,4 @@
-namespace Aml.Infra.Cases.Excel;
+namespace Aml.Infra.Cases.Report.Xlsx;
 
 /// <summary>One worksheet: a header row and data rows. A cell is text, a number, a time or null (no cell).</summary>
 public sealed record Sheet(string Name, IReadOnlyList<string> Header, IReadOnlyList<IReadOnlyList<object?>> Rows)

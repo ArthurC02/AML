@@ -1,9 +1,9 @@
 using System.Globalization;
 using System.Text;
 using System.Xml;
-using static Aml.Infra.Cases.Excel.OpenXmlNamespaces;
+using static Aml.Infra.Cases.Report.Xlsx.OpenXmlNamespaces;
 
-namespace Aml.Infra.Cases.Excel;
+namespace Aml.Infra.Cases.Report.Xlsx;
 
 internal static partial class InlineString
 {

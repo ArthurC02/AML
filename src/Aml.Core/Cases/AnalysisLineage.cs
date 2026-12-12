@@ -37,7 +37,7 @@ public sealed record NameFrequencyUse(
 }
 
 // Records only what ran: the rule sets, the match weight's parameter set, and the news models when they read an attached
-// article (docs/decisions.md#business-api-data-and-workbook).
+// article (docs/decisions.md#business-api-data-and-case-report).
 public sealed record AnalysisLineage(
     [property: Description("輸入檔與其雜湊")] IReadOnlyList<InputFile> InputFiles,
     [property: Description("分析用到的每一筆名單與其來源版本")] IReadOnlyList<ProfileUse> Profiles,

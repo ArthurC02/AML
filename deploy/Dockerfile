@@ -21,7 +21,7 @@ FROM ${RUNTIME} AS runtime
 USER $APP_UID
 WORKDIR /app
 
-# On-premises: Cases, the list index, comparison, decision, the workbook. Its database is a file under /data (a volume).
+# On-premises: Cases, the list index, comparison, decision, the Case report. Its database is a file under /data (a volume).
 FROM runtime AS bank
 USER root
 RUN mkdir /data && chown $APP_UID /data

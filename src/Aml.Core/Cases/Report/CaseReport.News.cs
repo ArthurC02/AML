@@ -2,11 +2,11 @@ using Aml.Core.Cases.Explanation;
 using Aml.Core.PublicTextReading;
 using static Aml.Core.SharedKernel.EnumCodes;
 
-namespace Aml.Infra.Cases.Excel;
+namespace Aml.Core.Cases.Report;
 
-public static partial class CaseWorkbook
+public sealed partial record CaseReport
 {
-    private static Table NewsPeople(IReadOnlyList<HitExplanation> hits) => new("新聞人物",
+    private static ReportTable NewsPeople(IReadOnlyList<HitExplanation> hits) => new("新聞人物",
     [
         new("命中編號", "hitNumber", "hit 編號"),
         new("姓名", "newsDigest.people[].name", "報導中的姓名或匿稱", Identifying: true),
@@ -19,7 +19,7 @@ public static partial class CaseWorkbook
         [h.HitNumber, p.Name, Code(p.Match), Joined(p.Roles), p.Party is { } party ? Code(party) : null, p.Mentions,
          Joined(p.Identifiers.Select(i => $"{Code(i.Kind)} {i.Text ?? i.Number}"))])));
 
-    private static Table NewsEvents(IReadOnlyList<HitExplanation> hits) => new("新聞事件",
+    private static ReportTable NewsEvents(IReadOnlyList<HitExplanation> hits) => new("新聞事件",
     [
         new("命中編號", "hitNumber", "hit 編號"),
         new("事件", "newsDigest.events[].type", "事件類型"),
@@ -41,7 +41,7 @@ public static partial class CaseWorkbook
         [h.HitNumber, Code(e.Type), Code(e.Certainty), Code(e.Source), e.Actor, e.ActorMatch is { } m ? Code(m) : null, e.Date, e.DateValue?.ToString(), e.Agency,
          Joined(e.Offences), Joined(e.OffenceCategories), e.Amount, e.Penalty, e.RequestedPenalty, YesNo(e.Final), e.Quote])));
 
-    private static Table ModelEntities(IReadOnlyList<HitExplanation> hits) => new("模型人物",
+    private static ReportTable ModelEntities(IReadOnlyList<HitExplanation> hits) => new("模型人物",
     [
         new("命中編號", "hitNumber", "hit 編號"),
         new("名稱", "newsDigest.model.entities[].name", "新聞模型找到的姓名或機構名", Identifying: true),
@@ -54,7 +54,7 @@ public static partial class CaseWorkbook
     ], hits.SelectMany(h => h.AllNewsDigests.Select(n => n.Model).OfType<NewsModelReadout>().SelectMany(m => m.Entities.Select(e => (IReadOnlyList<object?>)
         [h.HitNumber, e.Name, Joined(e.OtherForms), YesNo(e.Organisation), e.Party is { } p ? Code(p) : null, YesNo(e.ProfileName), e.Mentions, m.Version]))));
 
-    private static Table ModelEvents(IReadOnlyList<HitExplanation> hits) => new("模型事件",
+    private static ReportTable ModelEvents(IReadOnlyList<HitExplanation> hits) => new("模型事件",
     [
         new("命中編號", "hitNumber", "hit 編號"),
         new("名稱", "newsDigest.model.entities[].name", "事件當事人，對應模型人物", Identifying: true),

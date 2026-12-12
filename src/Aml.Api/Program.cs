@@ -12,6 +12,7 @@ using Aml.Hosting.Host;
 using Aml.Hosting.PublicTextReading;
 using Aml.Hosting.Search;
 using Aml.Infra.Cases.Persistence;
+using Aml.Infra.Cases.Report.Xlsx;
 using Aml.Infra.Cases.Txt;
 using Aml.Infra.Jobs;
 using Aml.Infra.PartiesAndLists.Persistence;
@@ -26,11 +27,11 @@ using Microsoft.AspNetCore.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddHostDefaults("aml-api", code => Aml.Core.Cases.Codes.CodeCatalog.All.TryGetValue(code, out var entry) ? (entry.Name, entry.Description) : null);
-var workbookConcurrency = builder.Configuration.GetValue<int?>("Api:WorkbookConcurrency") ?? 16;
-var workbookQueue = builder.Configuration.GetValue<int?>("Api:WorkbookQueue") ?? 64;
-// Checked at the start: a limit that cannot work would turn every workbook request into a 500.
-if (workbookConcurrency < 1 || workbookQueue < 0)
-    throw new InvalidOperationException("Api:WorkbookConcurrency must be at least 1 and Api:WorkbookQueue at least 0.");
+var reportConcurrency = builder.Configuration.GetValue<int?>("Api:ReportConcurrency") ?? 16;
+var reportQueue = builder.Configuration.GetValue<int?>("Api:ReportQueue") ?? 64;
+// Checked at the start: a limit that cannot work would turn every report request into a 500.
+if (reportConcurrency < 1 || reportQueue < 0)
+    throw new InvalidOperationException("Api:ReportConcurrency must be at least 1 and Api:ReportQueue at least 0.");
 
 // In memory: a temp file would hold customer data in plain text and outlive a crash. A larger file is buffered until refused.
 builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(o => o.MemoryBufferThreshold = Uploads.MaxBytes);
@@ -100,6 +101,8 @@ builder.Services.AddSingleton<UnreadableInput>(ProfileExportReader.IsUnreadable)
 builder.Services.AddSingleton<ProfileExportText>(ProfileExportReader.ProfileExportText);
 builder.Services.AddSingleton<ListService>();
 builder.Services.AddSingleton<CaseCandidates>();
+// The Case report's sinks, a format each (GET /api/cases/{caseId}/report?format=).
+builder.Services.AddSingleton<ICaseReportSink, XlsxReportSink>();
 builder.Services.AddExceptionHandler<CaseInputProblemHandler>();
 builder.Services.AddExceptionHandler<ListChangingProblemHandler>();
 builder.Services.AddExceptionHandler<PlatformUnavailableProblemHandler>();
@@ -112,10 +115,10 @@ builder.Services.AddRateLimiter(o =>
         ctx.HttpContext.Response.Headers.RetryAfter = "1";
         return ValueTask.CompletedTask;
     };
-    o.AddConcurrencyLimiter(CaseWorkbookEndpoints.WorkbookLimit, l =>
+    o.AddConcurrencyLimiter(CaseReportEndpoints.ReportLimit, l =>
     {
-        l.PermitLimit = workbookConcurrency;
-        l.QueueLimit = workbookQueue;
+        l.PermitLimit = reportConcurrency;
+        l.QueueLimit = reportQueue;
         l.QueueProcessingOrder = System.Threading.RateLimiting.QueueProcessingOrder.OldestFirst;
     });
 });

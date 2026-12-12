@@ -49,7 +49,7 @@ A requirement is listed here only if it forces a structural choice. *Measured* m
 
 ```mermaid
 flowchart LR
-  officer[Case officer] -->|reads the workbook, disposes| kyc
+  officer[Case officer] -->|reads the Case report, disposes| kyc
   aml[Bank AML system] -->|Cases: customer + candidate list records| kyc[KYC Screener]
   agent[Agent, later] -->|queries, URLs| kyc
   kyc -->|one query string| search[Search provider: Gemini with Google Search]
@@ -65,7 +65,7 @@ flowchart LR
 ```mermaid
 flowchart LR
   subgraph bank[Inside the bank]
-    api[Bank host, Aml.Api: Cases, lists, profiles, batches, pages, searches, workbooks]
+    api[Bank host, Aml.Api: Cases, lists, profiles, batches, pages, searches, reports]
     bdb[(SQLite: Cases, revisions, lists, jobs, search runs)]
     api --- bdb
   end
@@ -109,7 +109,7 @@ flowchart TB
     ex[Cases.Explanation] --> an
   end
   subgraph Infra[Aml.Infra: adapters]
-    st[Persistence] --- rd[Txt / Html / Excel readers] --- pc[Platform clients] --- md[Models] --- sr[Search provider]
+    st[Persistence] --- rd[Txt / Html readers, xlsx report sink] --- pc[Platform clients] --- md[Models] --- sr[Search provider]
   end
   ep --> Host --> Svc --> Core
   Host --> Infra --> Core
@@ -217,22 +217,22 @@ Not typed, on purpose: Case id (Core has no rule about it), country code (`Count
 
 ## Identity and authorization
 
-**As built: none.** No authentication or authorization call exists in `src`. The bank's client sends the platform one header, `Accept`. The platform's Cloud Run definition admits only the bank's identity, which the client does not present, so the two cannot talk as defined. No stored row names who created a Case, started a search, imported a list or downloaded a workbook. The bank host's request limit is per instance because, as its comment says, a per-user limit needs authentication.
+**As built: none.** No authentication or authorization call exists in `src`. The bank's client sends the platform one header, `Accept`. The platform's Cloud Run definition admits only the bank's identity, which the client does not present, so the two cannot talk as defined. No stored row names who created a Case, started a search, imported a list or downloaded a report. The bank host's request limit is per instance because, as its comment says, a per-user limit needs authentication.
 
 **Proposed.**
 
 1. **Three kinds of principal**, each a validated token, never a header the caller writes: a *person* at the bank host (the bank's OIDC provider, as [planned](../feature/pipeline-api-and-batch.md)); a *service* (the bank host calling the platform; a batch client calling the bank host); an *Agent acting for a person*, a token that carries both the Agent (actor) and the person it acts for (subject), obtained by token exchange.
 2. **The platform sees a service or an Agent, never a person.** The person an Agent acts for is known to the bank host only; no token, tag or record that reaches the platform names a bank employee, as none names a customer. The list of what may leave the bank ([personal data boundary](../domain/contexts-and-boundaries.md#personal-data-boundary)) gains nothing from this proposal.
-3. **Authorization by operation and by resource.** A scope per operation family on each host (bank: read Cases, write Cases, import lists, submit pages, run searches, download workbooks; platform: read text, read URLs, search). On top of it, a rule of *which* resources: on the bank host which Cases a person or an Agent may read (the bank's own entitlement, a decision asked for below), and an Agent never more than the person it acts for; on the platform a transient page belongs to the caller that submitted it, so only that caller reads or releases it (a kept page is public data and shared). A policy per endpoint; no check inside domain code.
+3. **Authorization by operation and by resource.** A scope per operation family on each host (bank: read Cases, write Cases, import lists, submit pages, run searches, download reports; platform: read text, read URLs, search). On top of it, a rule of *which* resources: on the bank host which Cases a person or an Agent may read (the bank's own entitlement, a decision asked for below), and an Agent never more than the person it acts for; on the platform a transient page belongs to the caller that submitted it, so only that caller reads or releases it (a kept page is public data and shared). A policy per endpoint; no check inside domain code.
 4. **Bank to platform.** A Google-signed identity token for the platform's audience, from workload identity federation on the bank's cluster, checked by Cloud Run before the request reaches the code and again by the platform to learn *which* caller it is.
 5. **The caller as a value the application layer receives.** A small record made by the host from the validated token and passed to the application services; Core never sees it.
 6. **Quota per caller on the platform**, counted in the units queued (URLs, queries), not in requests, held in a counter that is updated atomically with the acceptance of the work and is separate from the usage ledger; refused with a problem code of its own. A ledger read at request time would be slow and would let a burst through before its rows are visible.
 7. **Fair use of the fetch queue.** Work is taken by caller in turn, interactive before bulk, so one caller's 500 URLs do not hold another's ten.
-8. **Who did what.** Each stored write names its caller; reads of Cases and workbook downloads leave an audit event, on the bank host.
+8. **Who did what.** Each stored write names its caller; reads of Cases and report downloads leave an audit event, on the bank host.
 
 ## Observability
 
-**As built.** One activity source and one meter. Three spans in code (analysis, search, workbook) besides the request spans. Nine instruments, among them analyses by result, job attempts by outcome, stage reader calls by reader and outcome, analysis duration. Logs are structured and carry ids, never a name or URL. Trace context does not leave the bank host, by a propagator that writes nothing and a test; a random request id does (proposal 1). Four alert rules whose thresholds are placeholders and whose expressions no tool has checked.
+**As built.** One activity source and one meter. Three spans in code (analysis, search, report) besides the request spans. Nine instruments, among them analyses by result, job attempts by outcome, stage reader calls by reader and outcome, analysis duration. Logs are structured and carry ids, never a name or URL. Trace context does not leave the bank host, by a propagator that writes nothing and a test; a random request id does (proposal 1). Four alert rules whose thresholds are placeholders and whose expressions no tool has checked.
 
 **Gaps.**
 
@@ -270,7 +270,7 @@ Not typed, on purpose: Case id (Core has no rule about it), country code (`Count
 - **No free-text tag crosses.** A caller-declared allocation tag would be a channel for Case-derived values and a key that joins a customer's search, URLs and readings on the platform. The platform records the caller and the request id; allocation finer than the caller (a Case, a segment, a business line, a cost centre) is done by the caller in its own systems by joining on the request id. If a tag on the platform is ever wanted, it is one of a short list registered with the caller's identity, never text the request supplies.
 - **What a record cannot hold** is the platform's own running cost (instances, storage, query scans): that is shared out by each caller's share of the recorded units.
 - **On the platform** the records go to an append-only table beside the fact store; allocation is a query joining usage to a price table by provider and date. The quota does not read this table (identity proposal 6).
-- **On the bank host** the same record covers the work done in the bank (model compute in the one-application mode, analyses, workbooks), and there it may name the Case.
+- **On the bank host** the same record covers the work done in the bank (model compute in the one-application mode, analyses, reports), and there it may name the Case.
 - **The record type is plain data; writing it is a port** of the application layer, designed for a store without transactions: an append that is safe to repeat under the same id.
 - **Kept work nobody collects.** The platform finishes every queued fetch whether or not the caller returns (user, 2026-12-09); the usage record is what shows that cost and whom it belongs to.
 

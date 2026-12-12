@@ -1,4 +1,4 @@
-namespace Aml.Infra.Cases.Excel;
+namespace Aml.Infra.Cases.Report.Xlsx;
 
 internal static class CellReference
 {

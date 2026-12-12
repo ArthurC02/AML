@@ -61,7 +61,7 @@ Decisions:
 | 65% probability threshold | `NO_BILATERAL_DIRECT_IDENTIFIER`; the 2026-10-14 ruling is an [open question](plan/open-questions.md#article-22) |
 | case probability not lower than any hit | [case-level precedence](feature/pipeline-api-and-batch.md#case-level-result) |
 | LLM reads news, judges AML relevance | [sources](#sources-and-list-types) |
-| four-sheet Excel report | [case workbook](#business-api-data-and-workbook) |
+| four-sheet Excel report | [Case report](#business-api-data-and-case-report) |
 | PDF page images, repair loops, 100-point rubric | none |
 | photo appearance never used | kept as a rule; `PHOTO` is not an evidence group |
 
@@ -142,11 +142,11 @@ Consequences:
 - Phase 1 behaviour is unchanged for every Golden Case. Thresholds and the entity rules other than the equal registration number are placeholders until calibrated or approved, each marked in code, and the scoring rule's points are proposed (they describe the evidence and decide nothing); the match weight's m and u are the trained default set's (the bullet on the match weight in [identity and identification](#identity-and-identification)).
 - Case-table candidates remain the input of `POST /api/cases`; the list search adds to them only when a request asks for it (`searchList`).
 
-## Business API, data and workbook
+## Business API, data and case report
 
 The API is integrated by the bank's business systems and reviewers' tools. They read whole business objects and look operations up by business area. The stored results will calibrate thresholds, monitor review rates and missing data, and reproduce any revision for audit; each of those properties is real only if a test fails when it is lost. Provenance practice records what a run actually used (W3C PROV).
 
-Reviewers also read, filter and file cases in Excel. Spreadsheet practice (Broman and Woo, 2018) is one table per sheet, one header row, one value per cell, no meaning carried by colour, and a data dictionary. Text a spreadsheet takes as a formula runs when opened (OWASP CSV injection, CWE-1236).
+Reviewers also read, filter and file cases in spreadsheets. Spreadsheet practice (Broman and Woo, 2018) is one table per sheet, one header row, one value per cell, no meaning carried by colour, and a data dictionary. Text a spreadsheet takes as a formula runs when opened (OWASP CSV injection, CWE-1236).
 
 Decisions:
 
@@ -163,7 +163,7 @@ Decisions:
 | Minimization | `x-sensitivity` (`PERSONAL`, `IDENTIFIER`) on schema fields |
 
 - **One source of meaning, no old formats.** The code catalog (`GET /api/codes`) and schema descriptions (`GET /api/schemas`) are the one source of meaning. A record change raises `StoredFormat.Version`, changes the schema script `0001`, and rebuilds the PoC database. A new table, a new index, or a new nullable column read as null on rows stored before it, that changes no stored record is an add-only script after it (`0002` to `0007` today), applied to an existing database without a rebuild.
-- **Case workbook.** `GET /api/cases/{caseId}/workbook?view=summary|full&revision=` renders one revision as `.xlsx`. It restates the stored revision and adds no finding. Each sheet is one table with a frozen, filterable header; the hit number joins the sheets. **Each fact appears on one sheet only**; other sheets refer to it by hit number, `[S#]` or code (not built: the 命中 sheet's summary columns still restate 比對 and 證據). `view=full` adds identifying values. Text is a text cell, never a formula; text past 32,767 characters is cut with a note. Written with the .NET standard library; the same revision gives the same bytes. `Cache-Control: no-store`.
+- **Case report.** `GET /api/cases/{caseId}/report?view=summary|full&revision=&format=` gives one revision as its report: named tables a person reads, restating the stored revision and adding no finding; the hit number joins the tables. **Each fact appears in one table only**; other tables refer to it by hit number, `[S#]` or code (not built: the 命中 table's summary columns still restate 比對 and 證據). `view=full` adds identifying values. The report is named by what it is, not by a file format (the user, 2026-12-13): it is built once, format-free (`Core/Cases/Report`), and a format is a **sink** that writes it, as a Serilog sink writes a log event, several able to stand side by side (`ICaseReportSink`). One sink is built, `xlsx` (the default): a sheet a table with a frozen, filterable header; text a text cell, never a formula; text past 32,767 characters cut with a note; written with the .NET standard library; the same revision gives the same bytes. `Cache-Control: no-store`.
 - **Three result labels.** A pair or Case result is worded for a person as exactly one of three labels, in the user's words (2026-12-09): 符合, 不符合 and 待審核. Which result takes which label: [result labels](domain/screening-and-sources.md#result-labels).
 
 Consequences:
@@ -172,9 +172,10 @@ Consequences:
 - A route, field or description change updates the snapshots in the same commit (`AML_UPDATE_SNAPSHOTS=1`).
 - A schema change other than a new table, index or nullable column costs a database rebuild in the PoC; before production, add-only migrations from the current schema.
 - Each stored hit carries its match weight and the lineage its parameter version; only hits are stored, so a parameter set is trained on generated Cases, not on stored revisions. Each stored hit explanation carries its evidence score and the lineage the scoring policy version; a revision stored before them reads them as null.
-- A workbook is a copy outside the system: access control stops at the download, and each issue is logged. There is no batch workbook.
+- A report is a copy outside the system: access control stops at the download, and each issue is logged. There is no batch report.
+- A new format (Word or text, say) is one more sink and adds nothing to the report; none but `xlsx` is built.
 
-## Application, persistence and batch
+## Application, persistence and batch
 
 - **Identity and authorization come from the bank's Entra ID** (the user, 2026-12-12: 「身份授權來自銀行的EtraId，屆時會需要整合」; Microsoft Entra ID is the reading of the name as typed). Callers, people and services alike, are known by its tokens; the integration is built when the user says, and until then nothing in `src` authenticates, so both hosts run only on a closed network. What a caller may do and which Case it may read are still [asked](plan/architecture-review.md#decisions-asked-for).
 
@@ -187,7 +188,7 @@ The PoC needs a database that runs anywhere with no setup; production will use S
 Decisions (the application structure and stack are subject to bank technology governance):
 
 - **One deployable.** The six L2 modules are logical boundaries (folders and namespaces), deployed as one application unless measured capacity or operations justify separation. Only Case and Adjudication Management publishes Case state; other modules return typed results ([who writes Case state](domain/case-and-explanation.md#who-writes-case-state)).
-- **Two systems after the PoC** (user, 2026-11-28). Beside the rule above, the two halves are separated by personal data: Runtime Query runs inside the bank, and Data Processing for the public sources runs on a platform in the cloud (GCP Taiwan), reached through one service API ([target architecture](feature/system-overview.md#deployment)). The PoC runs as one application by default; a second host, `Aml.Platform`, serves the platform's first operation, and the bank host calls it when `Platform:Url` is set ([platform contract](feature/platform-contract.md)). Both hosts are built from the same Core, Services and Infra under the same dependency rules. The user ruled on 2026-12-05 that the bank side only ever compares, decides and produces the final result (the Excel workbook), and that the news attached to a Case, with the list Profile's names, is sent to the platform to be read there: analysing text and extracting fields is the platform's work, so no model runs inside the bank in the target. The split is to be built next, with its infrastructure as code and its observability defined with it. The user's design of the same day for what the bank asks the platform: the platform only answers queries, and a query key is never sensitive data; for adverse news the key is a hash of the page's URL (the user's first proposal, open to a better key). The two exits that carry the customer's name stay as ruled on 2026-11-28: the keyword search and the lookup of collected judgments cannot be made without the name (user, 2026-12-05); everything else is asked by a document key.
+- **Two systems after the PoC** (user, 2026-11-28). Beside the rule above, the two halves are separated by personal data: Runtime Query runs inside the bank, and Data Processing for the public sources runs on a platform in the cloud (GCP Taiwan), reached through one service API ([target architecture](feature/system-overview.md#deployment)). The PoC runs as one application by default; a second host, `Aml.Platform`, serves the platform's first operation, and the bank host calls it when `Platform:Url` is set ([platform contract](feature/platform-contract.md)). Both hosts are built from the same Core, Services and Infra under the same dependency rules. The user ruled on 2026-12-05 that the bank side only ever compares, decides and produces the final result (the Case report, written today as an .xlsx file), and that the news attached to a Case, with the list Profile's names, is sent to the platform to be read there: analysing text and extracting fields is the platform's work, so no model runs inside the bank in the target. The split is to be built next, with its infrastructure as code and its observability defined with it. The user's design of the same day for what the bank asks the platform: the platform only answers queries, and a query key is never sensitive data; for adverse news the key is a hash of the page's URL (the user's first proposal, open to a better key). The two exits that carry the customer's name stay as ruled on 2026-11-28: the keyword search and the lookup of collected judgments cannot be made without the name (user, 2026-12-05); everything else is asked by a document key.
 - **Stack.** C# on bank-approved .NET LTS (.NET 10 for the PoC), ASP.NET Core, a relational database, Linux containers.
 - **API only.** The PoC delivers an API documented with OpenAPI; no UI is built. Sensitive evidence is returned only by authorized Case endpoints.
 - **Four projects, one-way dependencies:**
@@ -253,6 +254,6 @@ Consequences:
 | 0001, 0002, 0003, 0018, 0019; 0004, 0017, 0020 | [Identity and identification](#identity-and-identification) |
 | 0005, 0016; 0012, 0028 | [Sources and list types](#sources-and-list-types) |
 | 0008, 0021 | [Validation backlog and deferred capabilities](#validation-backlog-and-deferred-capabilities) |
-| 0023, 0022, 0024, 0025, 0027 | [Business API, data and workbook](#business-api-data-and-workbook) |
+| 0023, 0022, 0024, 0025, 0027 | [Business API, data and case report](#business-api-data-and-case-report) |
 | 0006, 0007, 0009, 0013; 0010, 0011, 0014, 0026 | [Application, persistence and batch](#application-persistence-and-batch) |
 | 0015, 0029 | [Licences](#licences) |

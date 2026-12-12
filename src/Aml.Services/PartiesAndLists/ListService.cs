@@ -11,7 +11,7 @@ public sealed record ProfileImport(string ProfileId, ProfileKey ProfileKey, int 
 
 public sealed record ProfileView(string ProfileId, ProfileKey ProfileKey, int Version, int LatestVersion, string ContentHash, DateTimeOffset CapturedAt, SourceProfile Profile);
 
-/// <summary>No identifier values and, of personal data, only names (docs/decisions.md#business-api-data-and-workbook); the whole Profile is at the full link.</summary>
+/// <summary>No identifier values and, of personal data, only names (docs/decisions.md#business-api-data-and-case-report); the whole Profile is at the full link.</summary>
 public sealed record ProfileSummary(
     [property: Description("名單編號（不含 DJ: 前綴）")] string ProfileId,
     [property: Description("名單鍵（DJ:<名單編號>）")] ProfileKey ProfileKey,

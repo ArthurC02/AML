@@ -76,14 +76,14 @@ public class CodeCatalogTests
         Assert.Equal(codes, CodeCatalog.All.Values.Where(e => e.Kind == kind).Select(e => e.Code).Order());
     }
 
-    // The evidence score writes each row's source kind, and the workbook's 證據分數 sheet marks identity rows IDENTITY: each is
+    // The evidence score writes each row's source kind, and the report's 證據分數 table marks identity rows IDENTITY: each is
     // its own entry, never another kind's code of the same spelling.
     [Fact]
     public void Every_score_source_kind_and_the_identity_marker_is_in_the_catalog_as_its_own_kind()
     {
         Assert.All(Enum.GetValues<Aml.Core.Cases.Scoring.SourceKind>(), v => Assert.Equal("SCORE_SOURCE", CodeCatalog.Find(Aml.Core.SharedKernel.EnumCodes.Code(v))?.Kind));
         Assert.Equal(4, CodeCatalog.All.Values.Count(e => e.Kind == "SCORE_SOURCE"));
-        Assert.Equal("SCORE_SUBJECT", CodeCatalog.Find(Aml.Infra.Cases.Excel.CaseWorkbook.IdentityRows)?.Kind);
+        Assert.Equal("SCORE_SUBJECT", CodeCatalog.Find(Aml.Core.Cases.Report.CaseReport.IdentityRows)?.Kind);
     }
 
     [Fact]

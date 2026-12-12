@@ -1,25 +1,22 @@
-using System.IO.Compression;
-using System.Xml.Linq;
 using Aml.Core.Cases;
 using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Codes;
+using Aml.Core.Cases.Report;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.PartiesAndLists;
-using Aml.Infra.Cases.Excel;
+using Aml.Infra.Cases.Report.Xlsx;
 using static Aml.Core.SharedKernel.EnumCodes;
+using static Aml.Tests.XlsxSheets;
 
 namespace Aml.Tests.Integration.Cases;
 
 /// <summary>
-/// The case workbook of Golden Cases: twelve tables joined by the hit number, no identifier values in the default view,
-/// and each result worded with its label beside its codes.
+/// The Case report of Golden Cases, read back from its xlsx: twelve tables joined by the hit number, no identifier values
+/// in the default view, and each result worded with its label beside its codes.
 /// </summary>
-[Integration(typeof(CaseWorkbook))]
-public class WorkbookGoldenTests
+[Integration(typeof(CaseReport), typeof(XlsxReportSink))]
+public class ReportGoldenTests
 {
-    private static readonly XNamespace Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
-    private static readonly XNamespace R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-
     // Tags the first three characters of a news text as a suspect and reads one indictment wherever they are written.
     private sealed class FirstWordsModel : Core.PublicTextReading.INewsModel
     {
@@ -33,34 +30,13 @@ public class WorkbookGoldenTests
     {
         var (c, rev) = CaseViewGoldenTests.Stored(gc, model);
         using var output = new MemoryStream();
-        CaseWorkbook.Write(output, c, rev, full);
+        new XlsxReportSink().Emit(CaseReport.Of(c, rev, full ? ReportView.Full : ReportView.Summary), output);
         return output.ToArray();
-    }
-
-    /// <summary>Each sheet by name, in workbook order, as rows of cell text (null where no cell); every part must be well-formed XML.</summary>
-    internal static List<(string Name, List<string?[]> Rows)> Read(byte[] xlsx)
-    {
-        using var zip = new ZipArchive(new MemoryStream(xlsx), ZipArchiveMode.Read);
-        XDocument Part(string name) { using var s = zip.GetEntry(name)!.Open(); return XDocument.Load(s); }
-        foreach (var entry in zip.Entries) Part(entry.FullName);
-
-        var rels = Part("xl/_rels/workbook.xml.rels").Root!.Elements().ToDictionary(e => (string)e.Attribute("Id")!, e => (string)e.Attribute("Target")!);
-        return [.. Part("xl/workbook.xml").Root!.Element(Main + "sheets")!.Elements(Main + "sheet").Select(s =>
-        {
-            var rows = Part("xl/" + rels[(string)s.Attribute(R + "id")!]).Root!.Element(Main + "sheetData")!.Elements(Main + "row").Select(row =>
-            {
-                var cells = row.Elements(Main + "c").ToDictionary(cell => Column((string)cell.Attribute("r")!), cell => cell.Value);
-                return Enumerable.Range(0, cells.Count == 0 ? 0 : cells.Keys.Max() + 1).Select(i => cells.GetValueOrDefault(i)).ToArray();
-            }).ToList();
-            return ((string)s.Attribute("name")!, rows);
-        })];
-
-        static int Column(string reference) => reference.TakeWhile(char.IsLetter).Aggregate(0, (n, ch) => n * 26 + ch - 'A' + 1) - 1;
     }
 
     [Theory]
     [MemberData(nameof(SchemaTests.Cases), MemberType = typeof(SchemaTests))]
-    public void The_workbook_has_twelve_tables_joined_by_the_hit_number(string gc)
+    public void The_report_has_twelve_tables_joined_by_the_hit_number(string gc)
     {
         var model = new FirstWordsModel();
         var (_, rev) = CaseViewGoldenTests.Stored(gc, model);
@@ -156,7 +132,7 @@ public class WorkbookGoldenTests
             },
         };
         using var output = new MemoryStream();
-        CaseWorkbook.Write(output, c, rev, withIdentifierValues: false);
+        new XlsxReportSink().Emit(CaseReport.Of(c, rev, ReportView.Summary), output);
         var sheets = Read(output.ToArray()).ToDictionary(s => s.Name, s => s.Rows);
 
         var header = sheets["命中"][0].ToList();

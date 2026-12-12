@@ -1,0 +1,68 @@
+using System.Diagnostics;
+using Aml.Api.Host;
+using Aml.Core.Cases.Report;
+using Aml.Services.Cases;
+using Aml.Services.Host;
+using Aml.Services.Ports;
+using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.OpenApi;
+
+namespace Aml.Api.Cases;
+
+internal static partial class CaseReportEndpoints
+{
+    /// <summary>The rate-limiting policy of the report endpoint: a concurrency limit with a queue.</summary>
+    public const string ReportLimit = "report";
+
+    public static void MapCaseReport(this RouteGroupBuilder cases, IEndpointRouteBuilder app)
+    {
+        var reportLog = app.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("Aml.Api.Report");
+        // A format has one sink: a second of the same name fails the start.
+        var sinks = app.ServiceProvider.GetServices<ICaseReportSink>().ToDictionary(s => s.Format.Name, StringComparer.Ordinal);
+        cases.MapGet("/{caseId}/report", async Task<Results<FileContentHttpResult, NotFound, ProblemHttpResult>> (
+            string caseId, string? view, string? format, int? revision, StoredCases stored, CancellationToken ct) =>
+        {
+            if (view is not (null or "summary" or "full"))
+                return Problems.Of(Problems.InvalidRequest, $"Unknown view '{view}'.", "Send view=summary or view=full.", new { parameter = "view" });
+            if (!sinks.TryGetValue(format ?? "xlsx", out var sink))
+                return Problems.Of(Problems.InvalidRequest, $"Unknown format '{format}'.", $"Send format={string.Join(" or format=", sinks.Keys)}.", new { parameter = "format" });
+            var shown = view ?? "summary";
+            using var activity = AmlTelemetry.Source.StartActivity("BuildCaseReport");
+            activity?.SetTag("aml.view", shown);
+            // Measured from the reads on; time waiting for a permit is in aspnetcore.rate_limiting.request.time_in_queue.
+            var started = Stopwatch.GetTimestamp();
+            if (await stored.GetAsync(caseId, ct) is not { } c || (revision ?? c.EffectiveRevision) is not { } rev
+                || await stored.GetAnalysisAsync(caseId, rev, ct) is not { } a)
+                return TypedResults.NotFound();
+            activity?.SetTag("aml.case_id", c.CaseId); // only an id that exists, never a probed one
+            using var bytes = new MemoryStream();
+            sink.Emit(CaseReport.Of(c, a, view == "full" ? ReportView.Full : ReportView.Summary), bytes);
+            // A report is a copy outside the system: record which Case, revision and view left, never its content.
+            ReportIssued(reportLog, caseId, rev, shown);
+            KeyValuePair<string, object?> tag = new("view", shown);
+            CaseTelemetry.Reports.Add(1, tag);
+            CaseTelemetry.ReportDuration.Record(Stopwatch.GetElapsedTime(started).TotalMilliseconds, tag);
+            CaseTelemetry.ReportSize.Record(bytes.Length, tag);
+            activity?.SetTag("aml.revision", rev);
+            return TypedResults.File(bytes.ToArray(), sink.Format.MediaType, $"case-{caseId}-revision-{rev}.{sink.Format.Extension}");
+        })
+        .RequireRateLimiting(ReportLimit)
+        .AddOpenApiOperationTransformer((op, context, _) =>
+        {
+            op.Responses!["200"] = new OpenApiResponse
+            {
+                Description = "OK",
+                Content = context.ApplicationServices.GetServices<ICaseReportSink>().ToDictionary(s => s.Format.MediaType,
+                    _ => new OpenApiMediaType { Schema = new OpenApiSchema { Type = JsonSchemaType.String, Format = "binary" } }),
+            };
+            return Task.CompletedTask;
+        })
+        .WithSummary("The report of one revision (the effective one, or ?revision=), twelve tables: 說明, 命中, 比對, 證據, 證據分數, 來源, 新聞人物, 新聞事件, 模型人物, 模型事件, 變更 and 代碼, in the format asked for (format=xlsx, the default: a sheet a table)")
+        .WithDescription("Each table has one header row; the hit number joins them. The report restates the stored revision and adds nothing. view=summary (default) holds no identifier values, compared values or source titles and, of personal data, only the Profile's main name; view=full adds them, as GET /api/cases/{caseId}/revisions/{revision}. In xlsx each sheet has a frozen, filterable header and text is never a formula. An unknown format is refused as an unknown view is. The response is not cached (Cache-Control: no-store). Reports are built a few at a time (Api:ReportConcurrency, default 16, with Api:ReportQueue, default 64, waiting); past that the answer is 429 with Retry-After.")
+        .WithName("getCaseReport")
+        .WithTags(Tags.Cases);
+    }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Case report issued: case {CaseId}, revision {Revision}, view {View}")]
+    private static partial void ReportIssued(ILogger logger, string caseId, int revision, string view);
+}

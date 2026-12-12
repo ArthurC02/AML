@@ -1,8 +1,8 @@
 using System.Globalization;
 using System.Xml;
-using static Aml.Infra.Cases.Excel.OpenXmlNamespaces;
+using static Aml.Infra.Cases.Report.Xlsx.OpenXmlNamespaces;
 
-namespace Aml.Infra.Cases.Excel;
+namespace Aml.Infra.Cases.Report.Xlsx;
 
 internal static class WorkbookPart
 {

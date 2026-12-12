@@ -14,5 +14,5 @@ PublicTextReading.Platform
 PublicTextReading.Persistence
 Search
 Cases.Txt
-Cases.Excel
+Cases.Report.Xlsx
 Cases.Persistence

@@ -415,7 +415,7 @@
   "missing_groups": [
     "contracts"
   ],
-  "selection_status": "agent-asserted",
+  "selection_status": "developer-confirmed",
   "governance_candidates": {
     "ci_tools": [
       "github-actions"
@@ -467,5 +467,7 @@
       "digest": "sha256:8c6ee144a21a99b74d61cc7262e0d3a80ab3790c2346ef9660a347ad8e53425c",
       "listing_sha256": "sha256:30f89ba645cb2880365da59266cc7daab3a06ee851dc268bdaf4abc1e319e131"
     }
-  ]
+  ],
+  "confirmed_by": "ArthurC",
+  "confirmed_at": "2026-12-12T23:46:59.141362Z"
 }

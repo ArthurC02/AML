@@ -12,6 +12,7 @@ src/*/Jobs/                     Host
 src/*/Platform/                 Host
 src/*/Host/                     Host
 src/*/Json/                     Host
+src/Aml.Infra/Net/              Host,PublicTextReading,Search
 src/Aml.Api/Examples/           Cases
 src/Aml.Api/Program.cs          Host
 src/Aml.Platform/Program.cs     Host

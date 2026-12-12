@@ -2,7 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel;
-using Aml.Infra.PublicTextReading.Models;
+using Aml.Infra.PublicTextReading.Onnx;
 
 namespace Aml.StageEval;
 

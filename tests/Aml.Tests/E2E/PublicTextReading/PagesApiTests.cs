@@ -2,8 +2,8 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json.Nodes;
-using Aml.Core.PublicTextReading.Pages;
 using Aml.Infra.PublicTextReading.Web;
+using Aml.Services.Ports;
 using Aml.Services.PublicTextReading;
 using Aml.Tests.Synthetic;
 using Microsoft.AspNetCore.TestHost;
@@ -74,8 +74,8 @@ public sealed class PagesApiTests(ApiHost api) : IClassFixture<ApiHost>
             b.ConfigureTestServices(s =>
             {
                 var fetcher = new PoliteFetcher("test-agent", TimeSpan.Zero, WebStub.Dns(), stub);
-                s.AddSingleton<Func<Uri, CancellationToken, Task<PageFetch>>>((url, token) =>
-                    Interlocked.Exchange(ref breaks, 0) == 1 ? throw new InvalidOperationException("reader broke") : WebPages.ReadAsync(fetcher, url, token));
+                s.AddSingleton<IPublicPages>(new FakePublicPages((url, token) =>
+                    Interlocked.Exchange(ref breaks, 0) == 1 ? throw new InvalidOperationException("reader broke") : WebPages.ReadAsync(fetcher, url, token)));
             });
         });
         using var client = host.CreateClient();

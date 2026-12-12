@@ -17,11 +17,7 @@ public static class PageReadingConfiguration
         services.AddPageJobOwner();
         services.AddSingleton<IPageStore>(sp => sp.GetRequiredService<PageStore>());
         services.AddSingleton(_ => new PoliteFetcher("Mozilla/5.0 (compatible; AmlPoC-research/0.1)", TimeSpan.FromSeconds(1), Dns.GetHostAddressesAsync));
-        services.AddSingleton<Func<Uri, CancellationToken, Task<PageFetch>>>(sp =>
-        {
-            var fetcher = sp.GetRequiredService<PoliteFetcher>();
-            return (url, ct) => WebPages.ReadAsync(fetcher, url, ct);
-        });
+        services.AddSingleton<IPublicPages, WebPages>();
         services.AddSingleton<PageReader>();
         services.AddSingleton<PageFetcher>();
         services.AddSingleton<IJobHandler>(sp => sp.GetRequiredService<PageFetcher>());

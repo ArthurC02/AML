@@ -4,7 +4,7 @@ using Aml.Core.PartiesAndLists;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Hosting.PublicTextReading;
 using Aml.Infra.Cases.Txt;
-using Aml.Infra.PublicTextReading.Models;
+using Aml.Infra.PublicTextReading.Ollama;
 using Aml.Services.Cases;
 using Aml.Services.PublicTextReading;
 using Microsoft.Extensions.Logging;

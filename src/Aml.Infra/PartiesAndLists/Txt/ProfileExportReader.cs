@@ -1,12 +1,15 @@
 using Aml.Core.PartiesAndLists;
 using Aml.Infra.SharedKernel.Html;
+using Aml.Services.Ports;
 
 namespace Aml.Infra.PartiesAndLists.Txt;
 
 /// <summary>Reads one list Profile in the bank's export layout, each section by its own reader.</summary>
-public static class ProfileExportReader
+public sealed class ProfileExportReader : IProfileExports
 {
     private const char ByteOrderMark = '\uFEFF';
+
+    SourceProfile IProfileExports.Read(string export) => ParseProfile(export);
 
     /// <summary>The text a Profile file's content hash is taken on: an HTML page converted, an export as it is.</summary>
     public static string ProfileExportText(string content) =>

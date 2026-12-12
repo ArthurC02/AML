@@ -1,6 +1,6 @@
 using System.Net;
 using Aml.Core.Search;
-using Aml.Infra.Search;
+using Aml.Infra.Search.Gemini;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 

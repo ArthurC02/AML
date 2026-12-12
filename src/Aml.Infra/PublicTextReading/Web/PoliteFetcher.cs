@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using Aml.Core.PublicTextReading.Pages;
+using Aml.Infra.Net;
 
 namespace Aml.Infra.PublicTextReading.Web;
 
@@ -13,7 +14,7 @@ namespace Aml.Infra.PublicTextReading.Web;
 /// </remarks>
 public sealed class PoliteFetcher : IDisposable
 {
-    public const int MaxBytes = 10 * 1024 * 1024, MaxRedirects = 5;
+    public const int MaxBytes = 10 * 1024 * 1024;
 
     /// <summary>To the end of the body; a site's wait before it not counted.</summary>
     public static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(30);
@@ -63,7 +64,7 @@ public sealed class PoliteFetcher : IDisposable
     private async Task<FetchResult> FollowAsync(Uri url, CancellationToken ct)
     {
         FetchResult? result = null;
-        for (var hop = 0; hop <= MaxRedirects && result is null; hop++) (result, url) = await HopAsync(url, ct).ConfigureAwait(false);
+        for (var hop = 0; hop <= Replies.MaxRedirects && result is null; hop++) (result, url) = await HopAsync(url, ct).ConfigureAwait(false);
         return result ?? Problem(PageProblems.TooManyRedirects);
     }
 
@@ -86,25 +87,11 @@ public sealed class PoliteFetcher : IDisposable
         if (type == "application/x-pdf") type = "application/pdf";
         if (type is not ("text/html" or "application/xhtml+xml" or "application/pdf")) return (Problem(PageProblems.UnsupportedMediaType), url);
         if (reply.Content.Headers.ContentLength > MaxBytes) return (Problem(PageProblems.TooLarge), url);
-        var body = await ReadAtMost(reply, MaxBytes, request.Token).ConfigureAwait(false);
+        var body = await Replies.ReadAtMost(reply, MaxBytes, request.Token).ConfigureAwait(false);
         return (body is null ? Problem(PageProblems.TooLarge) : new FetchResult(new Fetched(url, type, body)), url);
     }
 
     // ROBOTS_UNAVAILABLE and UNREACHABLE are transient: the fetch job retries them; every other problem refuses the page.
     private static FetchResult Problem(string problem) =>
         new(null, problem, problem is PageProblems.RobotsUnavailable or PageProblems.Unreachable);
-
-    /// <summary>Null past <paramref name="max"/>, or cut at it with <paramref name="truncate"/>.</summary>
-    internal static async Task<byte[]?> ReadAtMost(HttpResponseMessage reply, int max, CancellationToken ct, bool truncate = false)
-    {
-        await using var stream = await reply.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
-        using var copy = new MemoryStream();
-        var buffer = new byte[81920];
-        int read;
-        while ((read = await stream.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0 && copy.Length + read <= max) copy.Write(buffer, 0, read);
-        if (read == 0) return copy.ToArray();
-        if (!truncate) return null;
-        copy.Write(buffer, 0, max - (int)copy.Length);
-        return copy.ToArray();
-    }
 }

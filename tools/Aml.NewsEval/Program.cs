@@ -8,7 +8,7 @@ using Aml.Core.PartiesAndLists;
 using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel;
-using Aml.Infra.PublicTextReading.Models;
+using Aml.Infra.PublicTextReading.Onnx;
 using Aml.StageEval;
 
 Console.OutputEncoding = System.Text.Encoding.UTF8;

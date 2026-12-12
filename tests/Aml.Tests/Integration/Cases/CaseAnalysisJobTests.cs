@@ -20,7 +20,7 @@ public sealed class CaseAnalysisJobTests : ServiceTestBase
     {
         var ct = TestContext.Current.CancellationToken;
         var cases = new CaseService(new CaseStore(_db), TimeProvider.System, TestDates.Taipei, "test", new ProfileLineage());
-        var dispatcher = new JobDispatcher(_jobs, new BatchOptions(), TimeProvider.System, new CaseAnalysisJob(cases, _ => null)); // unusable files
+        var dispatcher = new JobDispatcher(_jobs, new BatchOptions(), TimeProvider.System, new CaseAnalysisJob(cases, FakeCaseInputFiles.Unusable));
         var batch = Batches();
 
         var b = await batch.SubmitAsync([Item("a.txt")], ct);

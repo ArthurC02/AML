@@ -51,7 +51,7 @@ public sealed class PageRetryTests : ServiceTestBase
         new(_pages, (url, ct) => WebPages.ReadAsync(_fetcher, url, ct), _clock, pageJudge: judge,
             observeJudgment: (pageId, pieces, judgment, _) => _judgments.Add((pageId, pieces, judgment.Status)));
 
-    private CaseAnalysisJob Analyses() => new(_caseService, Aml.Infra.Cases.Txt.TxtCaseReader.ReadFiles);
+    private CaseAnalysisJob Analyses() => new(_caseService, new Aml.Infra.Cases.Txt.TxtCaseReader());
 
     private JobDispatcher Worker(LocalPages pages, int maxAttempts = 3) =>
         new(_jobs, new BatchOptions { MaxAttempts = maxAttempts, RetryDelay = TimeSpan.Zero }, _clock, Analyses(), pages.Fetcher);

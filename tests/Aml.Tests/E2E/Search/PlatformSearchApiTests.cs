@@ -3,7 +3,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.Search;
-using Aml.Infra.Search;
+using Aml.Infra.Search.Platform;
 using Aml.Services.Search;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -154,7 +154,7 @@ public sealed class PlatformSearchApiTests
         var ct = TestContext.Current.CancellationToken;
         var answer = $$$"""{"candidates":[{"finishReason":"STOP","groundingMetadata":{"groundingChunks":[{"web":{"uri":" https://news.example.test/s/1 ","title":"{{{new string(' ', 300)}}}標題"}},{"web":{"uri":"  ","title":"　"}}]}}]}""";
         var api = new PlatformStub(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = Json(answer) });
-        var gemini = new Aml.Infra.Search.GeminiWebSearch(PlatformStub.Client(api), new("test-key", "test-model", new Uri("https://gemini.example.test/"), TimeSpan.FromSeconds(10)),
+        var gemini = new Aml.Infra.Search.Gemini.GeminiWebSearch(PlatformStub.Client(api), new("test-key", "test-model", new Uri("https://gemini.example.test/"), TimeSpan.FromSeconds(10)),
             WebStub.Dns(), TimeProvider.System);
         await using var host = Platform(gemini);
         var bank = new PlatformWebSearch(host.CreateClient(), TimeSpan.FromSeconds(30), TimeProvider.System);

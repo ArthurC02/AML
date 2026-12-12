@@ -29,7 +29,7 @@ public sealed record CasePagesOptions
 
 /// <summary>A Case's pageUrls (external-sources.md#received-url-source-2): the request never waits for a fetch.</summary>
 public sealed class CasePagesService(IJobStore jobs, ICaseStore cases, CaseService analyses, IReceivedPages pages,
-    Func<IReadOnlyDictionary<string, string>, CaseInput> readCase, CasePagesOptions options, TimeProvider clock) : IJobHandler
+    ICaseInputFiles caseFiles, CasePagesOptions options, TimeProvider clock) : IJobHandler
 {
     public const string PagesPending = "CASE_PAGES_PENDING";
 
@@ -79,7 +79,7 @@ public sealed class CasePagesService(IJobStore jobs, ICaseStore cases, CaseServi
         if (!waitOver && job.PageIds.Any(id => !found.ContainsKey(id))) throw new PagesPendingException(PagesPending);
         var updated = Files(job.PageIds.Distinct(), found, waitOver: true, new Dictionary<string, string>(files),
             files.Any(f => RequestedPages.IsFile(f.Key)) ? RequestedPages.In(files) : null);
-        return (job.CaseId, await CasePageReanalysis.ReanalyzeAsync(analyses, readCase, basis, files, updated, beforeWrite, lastAttempt, ct).ConfigureAwait(false));
+        return (job.CaseId, await CasePageReanalysis.ReanalyzeAsync(analyses, caseFiles, basis, files, updated, beforeWrite, lastAttempt, ct).ConfigureAwait(false));
     }
 
     public async Task<JobOutcome> RunAsync(JobAttempt attempt, CancellationToken ct)

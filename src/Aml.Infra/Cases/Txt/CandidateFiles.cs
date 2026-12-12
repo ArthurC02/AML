@@ -3,6 +3,7 @@ using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.SharedKernel.Normalization;
 using Aml.Infra.PartiesAndLists.Txt;
+using Aml.Services.Ports;
 using static Aml.Infra.PartiesAndLists.Txt.ExportCells;
 
 namespace Aml.Infra.Cases.Txt;
@@ -15,7 +16,7 @@ internal static class CandidateFiles
     {
         var profiles = ReadPerProfileFilesPresent(export, profileIds, "名單資料", (id, file) => OfItsFile(id, file, ProfileExportReader.ParseProfile(export.Text(file))));
         var read = profileIds
-            .Select(id => (id, Items: NewsFilesOf(export, id).Select(file => (File: file, Item: CaseInputException.ReadOrMalformed(file, () => ProfileNewsReader.Read(id, export.Lines(file))))).ToList()))
+            .Select(id => (id, Items: NewsFilesOf(export, id).Select(file => (File: file, Item: CaseExport.ReadOrMalformed(file, () => ProfileNewsReader.Read(id, export.Lines(file))))).ToList()))
             .Where(x => x.Items.Count > 0)
             .ToList();
         var news = read.ToDictionary(x => x.id, x => (IReadOnlyList<NewsItem>)[.. x.Items.Select(i => i.Item)]);
@@ -35,7 +36,7 @@ internal static class CandidateFiles
         profileIds
             .Select(id => (id, file: $"{filePrefix}_{id}.txt"))
             .Where(x => export.Contains(x.file))
-            .ToDictionary(x => x.id, x => CaseInputException.ReadOrMalformed(x.file, () => read(x.id, x.file)));
+            .ToDictionary(x => x.id, x => CaseExport.ReadOrMalformed(x.file, () => read(x.id, x.file)));
 
     // 新聞資訊_<id>.txt first, then 新聞資訊1_<id>.txt, 新聞資訊2_<id>.txt … by number: one Profile's news items in a stable order.
     // Names as ProfileFileNames reads them (full-width digits as half-width; the number is at most six ASCII digits).

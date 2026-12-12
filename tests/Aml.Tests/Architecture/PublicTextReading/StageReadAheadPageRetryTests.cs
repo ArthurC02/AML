@@ -1,7 +1,7 @@
 using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.PublicTextReading.Stages;
-using Aml.Infra.PublicTextReading.Models;
+using Aml.Infra.PublicTextReading.Ollama;
 using Aml.Infra.PublicTextReading.Persistence;
 using Aml.Services.PublicTextReading;
 

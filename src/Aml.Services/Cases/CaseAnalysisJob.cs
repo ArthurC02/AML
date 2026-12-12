@@ -10,11 +10,8 @@ namespace Aml.Services.Cases;
 public sealed record BatchItemRequest(string SubjectRef, string TriggerEventId, IReadOnlyDictionary<string, string> Files, IReadOnlyList<string>? PageIds = null,
     bool SearchList = false, IReadOnlyList<string?>? PageUrls = null);
 
-/// <summary>Null for unusable input (INVALID_INPUT); anything else it throws is a fault.</summary>
-public delegate CaseInput? CaseFilesReader(IReadOnlyDictionary<string, string> files);
-
 /// <summary>The ANALYZE_CASE job: one Case's first analysis, run by the job worker.</summary>
-public sealed class CaseAnalysisJob(CaseService cases, CaseFilesReader read, CasePagesService? casePages = null) : IJobHandler
+public sealed class CaseAnalysisJob(CaseService cases, ICaseInputFiles caseFiles, CasePagesService? casePages = null) : IJobHandler
 {
     public const string InvalidInput = "INVALID_INPUT";
 
@@ -27,16 +24,28 @@ public sealed class CaseAnalysisJob(CaseService cases, CaseFilesReader read, Cas
     public static IReadOnlyList<NewJob> Jobs(string batchId, IEnumerable<BatchItemRequest> items) =>
         [.. items.Select(item => new NewJob(Guid.CreateVersion7().ToString(), JobTypes.AnalyzeCase, batchId, IdempotencyKey(item), JsonSerializer.Serialize(item, AmlJson.Options)))];
 
-    /// <summary>Unusable files are refused: retrying them cannot help. What the reader throws is its own fault, not the files'.</summary>
+    /// <summary>Unusable files are refused: retrying them cannot help. What else the reader throws is its own fault, not the files'.</summary>
     public async Task<JobOutcome> RunAsync(JobAttempt attempt, CancellationToken ct)
     {
         if (JobPayload.Read<BatchItemRequest>(attempt.Payload) is not { SubjectRef: not null, TriggerEventId: not null, Files: not null } item)
             return new JobOutcome.DeadLetter(JobOutcome.InvalidPayload);
-        if (read(item.Files) is not { } input) return new JobOutcome.DeadLetter(InvalidInput);
+        if (Read(item.Files) is not { } input) return new JobOutcome.DeadLetter(InvalidInput);
         var record = await cases.CreateAsync(item.SubjectRef, item.TriggerEventId, input, ct, item.Files, attempt.BeforeWrite, attempt.JobId, attempt.LastAttempt).ConfigureAwait(false);
         // Queued once: a re-run of this job after a lost write queues none.
         if (casePages is not null) await casePages.QueueAsync(record.CaseId, item.Files, ct).ConfigureAwait(false);
         return new JobOutcome.Done(record.CaseId, record.CurrentRevision);
+    }
+
+    private CaseInput? Read(IReadOnlyDictionary<string, string> files)
+    {
+        try
+        {
+            return caseFiles.Read(files);
+        }
+        catch (CaseInputException)
+        {
+            return null;
+        }
     }
 
     public JobOutcome? Outcome(Exception e) => e is StageAnswerMissingException ? new JobOutcome.Retry(StageAnswerMissingException.Code) : null;

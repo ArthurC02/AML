@@ -1,7 +1,7 @@
 using System.Net;
 using Aml.Core.Search;
 using Aml.Core.SharedKernel;
-using Aml.Infra.Search;
+using Aml.Infra.Search.Platform;
 
 namespace Aml.Tests.Architecture.Search;
 

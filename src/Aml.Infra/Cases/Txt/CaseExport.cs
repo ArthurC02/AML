@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Infra.PartiesAndLists.Txt;
 using Aml.Infra.SharedKernel.Html;
+using Aml.Services.Ports;
 
 namespace Aml.Infra.Cases.Txt;
 
@@ -67,8 +68,21 @@ internal sealed partial class CaseExport
         var text = TextFiles.Decode(content, out var fallback);
         if (fallback) _findings.Add($"{EncodingFallback}:{name}");
         _exportTexts[target] = IsHtmlName(name) || LooksLikeMarkup(text)
-            ? CaseInputException.ReadOrMalformed(name, () => HtmlExport.ToExportText(text, DialectOf(Path.GetFileNameWithoutExtension(target)))).TrimStart(ByteOrderMark)
+            ? ReadOrMalformed(name, () => HtmlExport.ToExportText(text, DialectOf(Path.GetFileNameWithoutExtension(target)))).TrimStart(ByteOrderMark)
             : text;
+    }
+
+    /// <summary>Runs a read of <paramref name="file"/>, turning the failures a layout mismatch causes into a MALFORMED input problem.</summary>
+    internal static T ReadOrMalformed<T>(string file, Func<T> read)
+    {
+        try
+        {
+            return read();
+        }
+        catch (Exception e) when (ProfileExportReader.IsUnreadable(e))
+        {
+            throw new CaseInputException(file, null, CaseInputException.Malformed, $"{file} is not in the export layout.", e);
+        }
     }
 
     // The case table, customer and news exports share the plain layout.

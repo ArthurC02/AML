@@ -13,7 +13,7 @@ public sealed record CodeEntry(string Code, string Kind, string Name, string Des
 /// <summary>The single source of every emitted code's meaning (GET /api/codes); values joined with "；" are looked up one by one.</summary>
 public static class CodeCatalog
 {
-    public const string Version = "codes-54";
+    public const string Version = "codes-55";
 
     private const string Sources = "docs/feature/external-sources.md";
     private const string Identity = "docs/feature/identity-adjudication.md";
@@ -376,7 +376,7 @@ public static class CodeCatalog
         ("SEARCH_RESULT_OUTCOME", "NOT_ALLOWED", "主機不在允許清單", "正規化網址的主機不等於允許清單的任何主機，也不在任何以點開頭的項目之下；不讀取。", "SearchFilter.Filter", Sources + "#grounding-search-source-3"),
         ("SEARCH_RESULT_OUTCOME", "DUPLICATE_URL", "網址重複", "較前的查詢或名次已保留同一正規化網址；不再讀取。", "SearchFilter.Filter", Sources + "#grounding-search-source-3"),
         ("SEARCH_RESULT_OUTCOME", "URL_REFUSED", "網址不符規則", "網址不是絕對 http／https、含帳號密碼、埠不是 80／443 或超過 2,048 字（記錄時截為 2,048 字）；rule 為不符的規則，不讀取；搜尋服務未給網址時 rule 為 no URL，網址為 null。", "SearchFilter.Filter", Sources + "#grounding-search-source-3"),
-        ("SEARCH_RESULT_OUTCOME", "LINK_UNRESOLVED", "連結未能解析", "搜尋服務引用的轉址連結未解析為真實網址：轉址的某一步或最終網址未通過網址檢查（URL_NOT_ALLOWED：非 http／https、私有位址等）、主機查不到或連線失敗（UNREACHABLE）、轉址超過 5 次（TOO_MANY_REDIRECTS）或回應不是轉址（HTTP_STATUS:<狀態碼>）；rule 為該網頁問題碼，網址為 null（轉址連結不保存），不讀取。", "RedirectLinks.ResultsAsync", Sources + "#grounding-search-source-3"),
+        ("SEARCH_RESULT_OUTCOME", "LINK_UNRESOLVED", "連結未能解析", "搜尋服務引用的轉址連結未解析為真實網址：轉址的某一步或最終網址未通過網址檢查（URL_NOT_ALLOWED：非 http／https、私有位址等）、主機查不到或連線失敗（UNREACHABLE）、轉址超過 5 次（TOO_MANY_REDIRECTS）或回應不是轉址（HTTP_STATUS:<狀態碼>）；rule 為該網頁問題碼，網址為 null（轉址連結不保存），不讀取。", "SearchFilter.Filter", Sources + "#grounding-search-source-3"),
         ("PAGE_OUTCOME", "PINNED", "固定為案件輸入", "搜尋的網頁：已讀（READ），轉址後的最終網址主機在允許清單，且網頁判斷不是 NOT_NEGATIVE（含 UNANSWERED 與未設定判斷模型）；固定為案件輸入（搜尋網頁_<pageId>.json），網頁上的人以檢索方式 SOURCE_SEARCH 比對。案件網址（pageUrls）的網頁已讀即固定為案件輸入（網頁_<pageId>.json），以 SOURCE_PAGE 比對。", "FoundPages.Use", Sources + "#grounding-search-source-3"),
         ("PAGE_OUTCOME", "JUDGED_NOT_NEGATIVE", "判斷為非負面，不讀入", "搜尋的網頁判斷為 NOT_NEGATIVE：只記錄，不讀入案件，網頁上的人不比對（與收到網址不同：收到網址仍完整讀入）。", "FoundPages.Use", Sources + "#grounding-search-source-3"),
         ("PAGE_OUTCOME", "PAGE_NOT_READ", "網頁未讀到", "網頁為 REFUSED 或 FAILED（問題見 GET /api/pages/{pageId}），或案件網址（pageUrls）沒有此編號的網頁；不讀入案件。", "FoundPages.Use", Sources + "#grounding-search-source-3"),

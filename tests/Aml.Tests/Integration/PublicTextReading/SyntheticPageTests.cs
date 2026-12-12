@@ -2,7 +2,7 @@ using System.Net;
 using System.Text;
 using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Pages;
-using Aml.Infra.PublicTextReading.Models;
+using Aml.Infra.PublicTextReading.Onnx;
 using Aml.Infra.PublicTextReading.Web;
 using Aml.Tests.Synthetic;
 

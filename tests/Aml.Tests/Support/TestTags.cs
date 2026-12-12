@@ -41,7 +41,7 @@ public sealed class PerformanceAttribute(params Type[] objects) : TestTagAttribu
 public static class TestModules
 {
     public static readonly string[] Contexts = ["SharedKernel", "PartiesAndLists", "PublicTextReading", "Search", "IdentityAdjudication", "Cases"];
-    public static readonly string[] Host = ["Persistence", "Jobs", "Platform", "Host", "Ports", "Json"];
+    public static readonly string[] Host = ["Net", "Persistence", "Jobs", "Platform", "Host", "Ports", "Json"];
     public const string Build = "Aml.Analyzers";
 
     public static string? Of(string? ns) => ns?.Split('.') switch

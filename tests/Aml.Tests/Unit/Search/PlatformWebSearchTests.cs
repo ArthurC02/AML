@@ -1,7 +1,7 @@
 using System.Net;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.Search;
-using Aml.Infra.Search;
+using Aml.Infra.Search.Platform;
 
 namespace Aml.Tests.Unit.Search;
 
@@ -63,7 +63,7 @@ public class PlatformWebSearchTests
         query = query switch { "{501}" => new string('字', 501), "{500}" => new string('字', 500), _ => query };
         var stub = PlatformStub.Replying(HttpStatusCode.ServiceUnavailable);
         IWebSearch search = implementation == "platform" ? Client(stub)
-            : new Aml.Infra.Search.GeminiWebSearch(PlatformStub.Client(stub), new("test-key", "test-model", new Uri("https://gemini.example.test/"), TimeSpan.FromSeconds(10)),
+            : new Aml.Infra.Search.Gemini.GeminiWebSearch(PlatformStub.Client(stub), new("test-key", "test-model", new Uri("https://gemini.example.test/"), TimeSpan.FromSeconds(10)),
                 WebStub.Dns(), TimeProvider.System);
 
         var e = await Assert.ThrowsAnyAsync<Exception>(() => search.SearchAsync(query, count, TestContext.Current.CancellationToken));

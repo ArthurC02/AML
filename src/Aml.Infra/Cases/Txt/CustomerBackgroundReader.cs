@@ -56,7 +56,7 @@ internal static partial class CustomerBackgroundReader
         };
 
         var addresses = export.Contains(ContactAddressReader.FileName)
-            ? CaseInputException.ReadOrMalformed(ContactAddressReader.FileName, () => ContactAddressReader.Read(export.Lines(ContactAddressReader.FileName), findings))
+            ? CaseExport.ReadOrMalformed(ContactAddressReader.FileName, () => ContactAddressReader.Read(export.Lines(ContactAddressReader.FileName), findings))
             : [];
 
         var dob = Date("出生日期", Value("出生日期"), findings);
@@ -68,7 +68,7 @@ internal static partial class CustomerBackgroundReader
             null, taxId, Occupation(Value("職業")), Dedupe(addresses, out var dup), AddressFindings(addresses, dup, findings), PartyType: Value("客戶類型"))
         {
             Relatives = export.Contains(RelatedPartyReader.FileName)
-                ? CaseInputException.ReadOrMalformed(RelatedPartyReader.FileName, () => RelatedPartyReader.RelatedPeople(export.Lines(RelatedPartyReader.FileName)))
+                ? CaseExport.ReadOrMalformed(RelatedPartyReader.FileName, () => RelatedPartyReader.RelatedPeople(export.Lines(RelatedPartyReader.FileName)))
                 : null,
             Aliases = aliases,
             Title = Value("職位") ?? Value("職稱"),

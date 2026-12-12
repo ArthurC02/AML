@@ -105,7 +105,7 @@ public sealed class JobTests : ServiceTestBase
         var service = new CaseService(_cases, clock, TestDates.Taipei, "test", new ProfileLineage(), stageReaders: [new Slow(clock, TimeSpan.FromMinutes(minutes))]);
         var batch = new BatchService(_jobs, clock);
         var b = await batch.SubmitAsync([new BatchItemRequest("subject-15", "event-15", CaseFiles())], ct);
-        await new JobDispatcher(_jobs, new BatchOptions(), clock, new CaseAnalysisJob(service, TxtCaseReader.ReadFiles)).RunOnceAsync(ct);
+        await new JobDispatcher(_jobs, new BatchOptions(), clock, new CaseAnalysisJob(service, new TxtCaseReader())).RunOnceAsync(ct);
 
         var item = Assert.Single((await batch.GetAsync(b.BatchId, ct))!.Items);
         Assert.Equal((status, error), (item.Status, item.ErrorCode));
@@ -214,7 +214,7 @@ public sealed class JobTests : ServiceTestBase
             stopping.Cancel(); // the host stops while the job runs
             return input;
         }
-        var dispatcher = new JobDispatcher(_jobs, new BatchOptions(), TimeProvider.System, new CaseAnalysisJob(_caseService, ReadThenStop));
+        var dispatcher = new JobDispatcher(_jobs, new BatchOptions(), TimeProvider.System, new CaseAnalysisJob(_caseService, new FakeCaseInputFiles(ReadThenStop)));
         var b = await Batches().SubmitAsync([new BatchItemRequest("subject-14", "event-14", CaseFiles())], ct);
 
         Assert.Equal(1, await dispatcher.RunOnceAsync(stopping.Token));
@@ -244,7 +244,7 @@ public sealed class JobTests : ServiceTestBase
         await _jobs.EnqueueAsync("j1", "T", "b1", "k1", "{}", T0, ct);
         Assert.Single(await _jobs.ClaimAsync("dead-worker", 1, T0, T0.AddMinutes(1), ct));
         var clock = new ManualTimeProvider(T0.AddMinutes(2)); // the lease has expired
-        var dispatcher = new JobDispatcher(_jobs, new BatchOptions { MaxAttempts = maxAttempts }, clock, new CaseAnalysisJob(_caseService, TxtCaseReader.ReadFiles));
+        var dispatcher = new JobDispatcher(_jobs, new BatchOptions { MaxAttempts = maxAttempts }, clock, new CaseAnalysisJob(_caseService, new TxtCaseReader()));
         using var attempts = new FlowMeasurements("aml.job.attempts");
 
         Assert.Equal(0, await dispatcher.RunOnceAsync(ct)); // a reclaimed job waits its retry delay
@@ -270,7 +270,7 @@ public sealed class JobTests : ServiceTestBase
         }
         var clock = new ManualTimeProvider(T0);
         var dispatcher = new JobDispatcher(_jobs, new BatchOptions { MaxAttempts = 1, MaxReleases = maxReleases }, clock,
-            new CaseAnalysisJob(_caseService, ReadThenStop));
+            new CaseAnalysisJob(_caseService, new FakeCaseInputFiles(ReadThenStop)));
         var b = await new BatchService(_jobs, clock).SubmitAsync([new BatchItemRequest("subject-14", "event-14", CaseFiles())], ct);
         using var attempts = new FlowMeasurements("aml.job.attempts");
 
@@ -309,7 +309,7 @@ public sealed class JobTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         var queue = new ScriptedQueue(_jobs, leaseLost: true);
         var dispatcher = new JobDispatcher(queue, new BatchOptions { RetryDelay = TimeSpan.Zero }, TimeProvider.System,
-            new CaseAnalysisJob(_caseService, TxtCaseReader.ReadFiles));
+            new CaseAnalysisJob(_caseService, new TxtCaseReader()));
         var b = await new BatchService(queue, TimeProvider.System).SubmitAsync([new BatchItemRequest("subject-11", "event-11", CaseFiles())], ct);
 
         Assert.Equal(1, await dispatcher.RunOnceAsync(ct));

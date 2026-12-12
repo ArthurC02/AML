@@ -2,12 +2,15 @@ using System.Security.Cryptography;
 using Aml.Contracts.PublicTextReading;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Infra.SharedKernel.Html;
+using Aml.Services.Ports;
 
 namespace Aml.Infra.PublicTextReading.Web;
 
 /// <summary>A received URL's page as text (external-sources.md#common-path): fetched politely through the guard, HTML by <see cref="MainText"/>, PDF by <see cref="PdfText"/> then unwrapped.</summary>
-public static class WebPages
+public sealed class WebPages(PoliteFetcher fetcher) : IPublicPages
 {
+    public Task<PageFetch> FetchAsync(Uri url, CancellationToken ct) => ReadAsync(fetcher, url, ct);
+
     public static async Task<PageFetch> ReadAsync(PoliteFetcher fetcher, Uri url, CancellationToken ct)
     {
         var got = await fetcher.GetAsync(url, ct).ConfigureAwait(false);

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using Aml.Core.PublicTextReading.Pages;
+using Aml.Infra.Net;
 
 namespace Aml.Infra.PublicTextReading.Web;
 
@@ -46,7 +47,7 @@ internal sealed class SiteRobots
         var at = new Uri(url, "/robots.txt");
         Robots? robots = null;
         string? problem = null;
-        for (var hop = 0; hop <= PoliteFetcher.MaxRedirects && robots is null && problem is null; hop++)
+        for (var hop = 0; hop <= Replies.MaxRedirects && robots is null && problem is null; hop++)
             (robots, problem, at) = await RobotsHopAsync(at, hop, ct).ConfigureAwait(false);
         return problem is not null ? (null, problem) : (robots ?? Robots.AllowAll, null);
     }
@@ -61,10 +62,10 @@ internal sealed class SiteRobots
         using var request = CancellationTokenSource.CreateLinkedTokenSource(ct, limit.Token);
         using var reply = await _requests.SendAsync(at, site.Site, Robots.AllowAll, request.Token).ConfigureAwait(false);
         var status = (int)reply.StatusCode;
-        if (status is >= 300 and < 400 && reply.Headers.Location is { } location && hop < PoliteFetcher.MaxRedirects) return (null, null, new Uri(at, location));
+        if (status is >= 300 and < 400 && reply.Headers.Location is { } location && hop < Replies.MaxRedirects) return (null, null, new Uri(at, location));
         if (reply.IsSuccessStatusCode)
         {
-            var text = await PoliteFetcher.ReadAtMost(reply, Robots.MaxBytes, request.Token, truncate: true).ConfigureAwait(false);
+            var text = await Replies.ReadAtMost(reply, Robots.MaxBytes, request.Token, truncate: true).ConfigureAwait(false);
             return (Robots.Parse(System.Text.Encoding.UTF8.GetString(text!), _agent), null, at);
         }
         return status is >= 300 and < 500 and not 429 ? (Robots.AllowAll, null, at) : (null, PageProblems.RobotsUnavailable, at);

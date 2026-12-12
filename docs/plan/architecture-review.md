@@ -109,7 +109,7 @@ flowchart TB
     ex[Cases.Explanation] --> an
   end
   subgraph Infra[Aml.Infra: adapters]
-    st[Persistence] --- rd[Txt / Html readers, xlsx report sink] --- pc[Platform clients] --- md[Models] --- sr[Search provider]
+    st[Persistence] --- rd[Txt / Html readers, xlsx report sink] --- pc[Platform clients] --- md[Ollama, ONNX models] --- sr[Search provider]
   end
   ep --> Host --> Svc --> Core
   Host --> Infra --> Core
@@ -141,7 +141,7 @@ As built the platform is three endpoint files and a composition root over the sa
 
 The two sides, the six Contexts, each one's responsibility and side, and the relations between them have their home in [contexts and boundaries](../domain/contexts-and-boundaries.md); this section maps them to the code and records what is found there.
 
-**Between the deployables.** On the bank side the checks of every answer (`PlatformAnswer`'s strict reading, `ReadingFaithfulness`'s against the text sent) are the anti-corruption layer towards the platform's public data; `GeminiWebSearch` with its types (`Infra/Search/`) is the one towards the search provider. The Agent will be a second customer of the same published language, the [platform contract](../feature/platform-contract.md).
+**Between the deployables.** On the bank side the checks of every answer (`PlatformAnswer`'s strict reading, `ReadingFaithfulness`'s against the text sent) are the anti-corruption layer towards the platform's public data; `GeminiWebSearch` with its types (`Infra/Search/Gemini/`) is the one towards the search provider. The Agent will be a second customer of the same published language, the [platform contract](../feature/platform-contract.md).
 
 **Inside `Aml.Core`.** The 17 namespaces are the six Contexts, one folder each (the storage ports, application layer, are in `Aml.Services`):
 

@@ -37,8 +37,8 @@ public abstract class ServiceTestBase : IDisposable
         _jobs = JobStoreExtensions.Jobs(_db);
         _caseService = new CaseService(_cases, TimeProvider.System, TestDates.Taipei, "test", new ProfileLineage(_lists, ProfileExportReader.ProfileExportText));
         _storedCases = new StoredCases(_cases);
-        _listService = new ListService(_lists, ProfileExportReader.ParseProfile, ProfileExportReader.IsUnreadable, TimeProvider.System, ProfileExportReader.ProfileExportText);
-        _caseCandidates = new CaseCandidates(_cases, TxtCaseReader.ReadFiles);
+        _listService = new ListService(_lists, new ProfileExportReader(), ProfileExportReader.IsUnreadable, TimeProvider.System, ProfileExportReader.ProfileExportText);
+        _caseCandidates = new CaseCandidates(_cases, new TxtCaseReader());
     }
 
     public void Dispose()
@@ -52,7 +52,7 @@ public abstract class ServiceTestBase : IDisposable
     protected BatchService Batches(TimeProvider? clock = null) => new(_jobs, clock ?? TimeProvider.System);
 
     protected JobDispatcher Dispatcher(BatchOptions? options = null) =>
-        new(_jobs, options ?? new BatchOptions(), TimeProvider.System, new CaseAnalysisJob(_caseService, TxtCaseReader.ReadFiles));
+        new(_jobs, options ?? new BatchOptions(), TimeProvider.System, new CaseAnalysisJob(_caseService, new TxtCaseReader()));
 
     protected static AnalysisRecord Partial(string caseId, int revision) =>
         new(caseId, revision, ScreeningAssessment.NotEvaluated, new CaseAnalysis([], [], []), null, null, null, T0);

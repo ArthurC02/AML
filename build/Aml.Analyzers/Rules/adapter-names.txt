@@ -1,0 +1,26 @@
+# AML0022. A technology meets the core through a port (ports and adapters, user 2026-12-13): its name appears only in its
+# adapter and where an adapter is chosen. Read in every src/ project over the whole text, comments and literals included.
+# "composition <path>…": where every name may appear, the composition roots and the files that read settings and choose an adapter, each by name.
+# "<name> <path>…": a technology's or vendor's name and the adapters that hold it. A path ending in / is a folder, * one segment.
+composition src/Aml.Hosting/Host/DatabaseConfiguration.cs src/Aml.Hosting/PublicTextReading/NewsModelConfiguration.cs src/Aml.Hosting/PublicTextReading/StageModelsConfiguration.cs src/Aml.Hosting/Search/WebSearchConfiguration.cs src/Aml.Api/Program.cs src/Aml.Platform/Program.cs
+
+# the grounding search's provider
+gemini src/Aml.Infra/Search/Gemini/
+google src/Aml.Infra/Search/Gemini/
+# the language model's server: the stage reader, second look and page judge
+ollama src/Aml.Infra/PublicTextReading/Ollama/
+# the classifier, embedding and news models' runtime, and the embedding's tokenizer package
+onnx src/Aml.Infra/PublicTextReading/Onnx/
+huggingface src/Aml.Infra/PublicTextReading/Onnx/
+# the database: the connection and schema, each Context's store, and the job store, which is the queue's table in it
+sqlite src/Aml.Infra/Persistence/ src/Aml.Infra/*/Persistence/ src/Aml.Infra/Jobs/
+dapper src/Aml.Infra/Persistence/ src/Aml.Infra/*/Persistence/ src/Aml.Infra/Jobs/
+dbup src/Aml.Infra/Persistence/
+# the HTML parser: the export layout's reader and the web page reader
+anglesharp src/Aml.Infra/SharedKernel/Html/ src/Aml.Infra/PublicTextReading/Web/
+# the PDF text reader
+pdfpig src/Aml.Infra/PublicTextReading/Web/PdfText.cs
+# the Case report's workbook; xlsx is also the report format's name the endpoint takes (format=xlsx, its default)
+xlsx src/Aml.Infra/Cases/Report/Xlsx/ src/Aml.Api/Cases/CaseReportEndpoints.cs
+excel src/Aml.Infra/Cases/Report/Xlsx/
+openxml src/Aml.Infra/Cases/Report/Xlsx/

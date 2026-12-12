@@ -4,7 +4,7 @@ using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.Search;
 using Aml.Infra.Platform;
 using Aml.Infra.PublicTextReading.Platform;
-using Aml.Infra.Search;
+using Aml.Infra.Search.Platform;
 using Aml.Services.Jobs;
 
 namespace Aml.Api.Host;

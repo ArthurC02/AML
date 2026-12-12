@@ -4,7 +4,7 @@ namespace Aml.Services.Jobs;
 
 public sealed record BatchOptions
 {
-    public int MaxWorkers { get; init; } = 32; // without the ONNX models an analysis is about 0.6 ms of CPU and the jobs mostly wait on commits, which group commit shares; with them see pipeline-api-and-batch.md (bounded workers)
+    public int MaxWorkers { get; init; } = 32; // without the news and stage models an analysis is about 0.6 ms of CPU and the jobs mostly wait on commits, which group commit shares; with them see pipeline-api-and-batch.md (bounded workers)
     public int MaxAttempts { get; init; } = 3;
     public TimeSpan Timeout { get; init; } = TimeSpan.FromMinutes(2);
     public TimeSpan Lease { get; init; } = TimeSpan.FromMinutes(5);
@@ -79,7 +79,7 @@ public sealed class JobDispatcher
             throw;
         }
         if (jobs.Count < free) _slots.Release(free - jobs.Count);
-        // Task.Run: CPU-bound work and synchronous SQLite would otherwise run jobs one by one; no token, or an unstarted job keeps its slot.
+        // Task.Run: CPU-bound work and the store's synchronous calls would otherwise run jobs one by one; no token, or an unstarted job keeps its slot.
         return jobs.Select(j => Task.Run(() => RunInSlotAsync(j, ct), CancellationToken.None)).ToList();
     }
 

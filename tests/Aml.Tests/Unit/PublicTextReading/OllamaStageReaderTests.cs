@@ -1,5 +1,5 @@
 using Aml.Core.PublicTextReading.Stages;
-using Aml.Infra.PublicTextReading.Models;
+using Aml.Infra.PublicTextReading.Ollama;
 using static Aml.Tests.OllamaStandIn;
 
 namespace Aml.Tests.Unit.PublicTextReading;

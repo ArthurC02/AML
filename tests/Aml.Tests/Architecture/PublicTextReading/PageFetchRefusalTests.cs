@@ -10,7 +10,7 @@ namespace Aml.Tests.Architecture.PublicTextReading;
 /// depth and the parse budget; the refusal table's other rows are in PageFetchTests), and a robots.txt that cannot be read
 /// or redirects to a private address. Pages come from memory; hosts resolve from a table.
 /// </summary>
-[Architecture(typeof(UrlGuard), typeof(PageUrl), typeof(PoliteFetcher))]
+[Architecture(typeof(PageUrl), typeof(PoliteFetcher))]
 public class PageFetchRefusalTests
 {
     private const string Allowed = "https://news.example.test";

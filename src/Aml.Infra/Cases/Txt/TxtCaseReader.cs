@@ -5,14 +5,17 @@ using Aml.Core.Cases;
 using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Infra.PartiesAndLists.Txt;
+using Aml.Services.Ports;
 
 namespace Aml.Infra.Cases.Txt;
 
 /// <summary>Reads one case folder in the bank's .txt export layout (samples/golden/README.md): the case table, the subject's
 /// files and each candidate's files, each by its own reader, each Profile by <see cref="ProfileExportReader"/> and its news by ProfileNewsReader;
 /// HTML pages arrive converted by HtmlExport.</summary>
-public static class TxtCaseReader
+public sealed class TxtCaseReader : ICaseInputFiles
 {
+    CaseInput ICaseInputFiles.Read(IReadOnlyDictionary<string, string> files) => ReadFiles(files);
+
     private const string CustomerCategory = "客戶";
 
     public const string ProfileIdMismatch = "PROFILE_ID_MISMATCH";
@@ -83,7 +86,7 @@ public static class TxtCaseReader
             throw new CaseInputException(file, null, problem, $"{file}: {problem}");
     }
 
-    private static T ReadOrMalformed<T>(string file, Func<T> read) => CaseInputException.ReadOrMalformed(file, read);
+    private static T ReadOrMalformed<T>(string file, Func<T> read) => CaseExport.ReadOrMalformed(file, read);
 
     /// <param name="retrievedProfileIds">The list search's candidates: their Profile and news files are read like a table row's.</param>
     private static CaseInput ReadExport(CaseExport export, IEnumerable<string>? retrievedProfileIds = null)

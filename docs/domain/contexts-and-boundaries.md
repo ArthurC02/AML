@@ -36,6 +36,12 @@ Each Context owns the codes it emits; the code catalog, the Case's, lists them a
 - The other Contexts use the Shared kernel.
 - What the bank's Contexts take from the platform, they take through the platform contract.
 
+## Ports and adapters
+
+The core meets every external technology through a port: a contract in the domain's words, owned by the side that calls it (a stage reader and the web search by their Contexts, a Case store and a report sink by the orchestration), naming what is asked and what is answered, never how. An adapter is one technology's implementation of ports: a model runtime, a search provider, a database, a parser, a file format. It lives in a folder of its own in the infrastructure, names no other adapter of its Context, and is chosen only where the system is composed, from settings.
+
+So a technology's or vendor's name appears only in its adapter and at the composition root. The decision rules, the orchestration, the contracts and the texts a user reads name the role ("the search provider", "the store") and point to where the provider's settings are documented; a provider's own status word may be quoted where a text explains how its answer was read. A format that is itself part of what the domain exchanges is not a technology in this sense: the stored JSON, the bank's TXT export, and a report format a caller asks for by name.
+
 ## Personal data boundary
 
 ### Terms

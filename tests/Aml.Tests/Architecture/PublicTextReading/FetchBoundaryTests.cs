@@ -39,7 +39,7 @@ public class FetchBoundaryTests
         var got = await fetcher.GetAsync(new Uri("https://news.example.test/hop/0"), Ct);
 
         Assert.Equal((problem, problem is null, false), (got.Problem, got.Page is not null, got.Transient));
-        Assert.Equal(Math.Min(redirects, PoliteFetcher.MaxRedirects) + 1, stub.Requested.Count(p => p.StartsWith("/hop/", StringComparison.Ordinal)));
+        Assert.Equal(Math.Min(redirects, Aml.Infra.Net.Replies.MaxRedirects) + 1, stub.Requested.Count(p => p.StartsWith("/hop/", StringComparison.Ordinal)));
     }
 
     // RFC 9309 §2.3.1.2: five redirects of a robots.txt are followed; one left over counts as no robots.txt (§2.3.1.3, unavailable: all allowed).

@@ -5,8 +5,6 @@ using Aml.Api.PartiesAndLists;
 using Aml.Api.PublicTextReading;
 using Aml.Api.Search;
 using Aml.Contracts.Json;
-using Aml.Core.Cases;
-using Aml.Core.PartiesAndLists;
 using Aml.Core.PublicTextReading;
 using Aml.Hosting.Host;
 using Aml.Hosting.PublicTextReading;
@@ -17,7 +15,7 @@ using Aml.Infra.Cases.Txt;
 using Aml.Infra.Jobs;
 using Aml.Infra.PartiesAndLists.Persistence;
 using Aml.Infra.PartiesAndLists.Txt;
-using Aml.Infra.Search;
+using Aml.Infra.Search.Persistence;
 using Aml.Services.Cases;
 using Aml.Services.Jobs;
 using Aml.Services.PartiesAndLists;
@@ -78,25 +76,14 @@ builder.Services.AddSingleton(sp => ActivatorUtilities.CreateInstance<CaseServic
 builder.Services.AddSingleton<StoredCases>();
 builder.Services.AddJobWorker(batchOptions);
 builder.Services.AddSingleton<BatchService>();
-builder.Services.AddSingleton<Func<IReadOnlyDictionary<string, string>, CaseInput>>(TxtCaseReader.ReadFiles);
-builder.Services.AddSingleton<CaseFilesReader>(files =>
-{
-    try
-    {
-        return TxtCaseReader.ReadFiles(files);
-    }
-    catch (CaseInputException)
-    {
-        return null;
-    }
-});
+builder.Services.AddSingleton<ICaseInputFiles, TxtCaseReader>();
 builder.Services.AddSingleton<CaseAnalysisJob>();
 // The job handlers this host runs; FETCH_PAGE's comes with AddPageReading, in process only.
 builder.Services.AddSingleton<IJobHandler>(sp => sp.GetRequiredService<CaseAnalysisJob>());
 builder.Services.AddSingleton<IJobHandler>(sp => sp.GetRequiredService<CaseSearchJob>());
 builder.Services.AddSingleton<IJobHandler>(sp => sp.GetRequiredService<CasePagesService>());
 builder.Services.AddSingleton<IListStore, ListStore>();
-builder.Services.AddSingleton<Func<string, SourceProfile>>(ProfileExportReader.ParseProfile);
+builder.Services.AddSingleton<IProfileExports, ProfileExportReader>();
 builder.Services.AddSingleton<UnreadableInput>(ProfileExportReader.IsUnreadable);
 builder.Services.AddSingleton<ProfileExportText>(ProfileExportReader.ProfileExportText);
 builder.Services.AddSingleton<ListService>();

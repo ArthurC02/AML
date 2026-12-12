@@ -4,7 +4,7 @@ using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.Search;
 using Aml.Infra.Cases.Txt;
 using Aml.Infra.PublicTextReading.Persistence;
-using Aml.Infra.Search;
+using Aml.Infra.Search.Persistence;
 using Aml.Services.Cases;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
@@ -71,7 +71,7 @@ public sealed class SearchRetryTests : ServiceTestBase
         ICaseStore? cases = null, Func<IReadOnlyDictionary<string, string>, CaseInput>? readCase = null)
     {
         var kept = new KeptPages(pages, options, _clock);
-        return new(new SearchService(store, kept, options, _clock, search, observe), kept, cases ?? _cases, _caseService, readCase ?? TxtCaseReader.ReadFiles);
+        return new(new SearchService(store, kept, options, _clock, search, observe), kept, cases ?? _cases, _caseService, new FakeCaseInputFiles(readCase ?? TxtCaseReader.ReadFiles));
     }
 
     /// <summary>
@@ -105,7 +105,7 @@ public sealed class SearchRetryTests : ServiceTestBase
     }
 
     private JobDispatcher Worker(LocalPages pages, CaseSearchJob searches, int maxAttempts = 3) =>
-        new(_jobs, new BatchOptions { MaxAttempts = maxAttempts, RetryDelay = TimeSpan.Zero }, _clock, new CaseAnalysisJob(_caseService, TxtCaseReader.ReadFiles), pages.Fetcher, searches);
+        new(_jobs, new BatchOptions { MaxAttempts = maxAttempts, RetryDelay = TimeSpan.Zero }, _clock, new CaseAnalysisJob(_caseService, new TxtCaseReader()), pages.Fetcher, searches);
 
     private async Task<string> CaseAsync(CancellationToken ct)
     {

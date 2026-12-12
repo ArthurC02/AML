@@ -28,7 +28,7 @@ internal static class SearchesEndpoints
             // Without a provider the body is not even read.
             if (search is null)
                 return ProblemResponses.Of(StatusCodes.Status501NotImplemented, NotConfigured, "This host has no web search provider configured, so it searches nothing.",
-                    "Set Search:Provider (gemini) with Search:Gemini:ApiKey and Search:Gemini:Model on the platform.", new { problem = NotConfigured });
+                    "Set Search:Provider with the provider's settings on the platform (docs/feature/external-sources.md#grounding-search-source-3).", new { problem = NotConfigured });
             // Not bound by the framework, which logs a parser's message quoting the character it stopped at.
             if (!http.HasJsonContentType())
                 return ProblemResponses.Of(StatusCodes.Status415UnsupportedMediaType, ProblemResponses.HttpError, "The body is not JSON.",
@@ -62,14 +62,14 @@ internal static class SearchesEndpoints
             catch (WebSearchProviderFaultException)
             {
                 return ProblemResponses.Of(StatusCodes.Status424FailedDependency, ProviderFault, "The web search provider refused this host's request: its key, model, project or region.",
-                    "Fix the platform's Search:Gemini:* settings or the provider account; every query meets it until then.", new { problem = ProviderFault });
+                    "Fix the platform's search provider settings (docs/feature/external-sources.md#grounding-search-source-3) or the provider account; every query meets it until then.", new { problem = ProviderFault });
             }
         })
         .Accepts<SearchWebRequest>("application/json")
         .WithSummary("Search the web for one query: the provider's ranked results, nothing kept")
         .WithDescription("The body is {query, count}: one query string (a name form quoted with a fixed keyword list, as the bank builds it) and how many results, "
             + $"1 to {SearchWebRequest.MaxCount}; nothing else is sent but the request id: no Case, no customer field, no trace context. The query is asked of this host's provider "
-            + "(Search:Provider: gemini, Gemini with Google Search grounding, its cited web sources the results, each Google redirect link resolved here to its real URL "
+            + "(the configured search provider, Search:Provider, its settings in docs/feature/external-sources.md#grounding-search-source-3; its cited web sources the results, each of its redirect links resolved here to its real URL "
             + "through the URL guard), within its time limit (Search:TimeoutSeconds). The answer, with schemaVersion 1, gives results in rank order (rank from 1, at most "
             + $"count): url (the real URL, cut to {SearchWebResponse.MaxUrlLength} characters; absent when none was given or resolved), title (cut to "
             + $"{SearchWebResponse.MaxTitleLength} characters) and unresolved (URL_NOT_ALLOWED, UNREACHABLE, TOO_MANY_REDIRECTS or HTTP_STATUS:<n>, when the provider's "

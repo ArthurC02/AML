@@ -94,7 +94,7 @@ public class StageReaderCaseBudgetTests : ServiceTestBase
         }, TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(90));
         var service = new CaseService(_cases, clock, TestDates.Taipei, "test", new ProfileLineage(), stageReaders: [new Reader("classifier", LegalStage.Indicted), llm]);
         var stored = new StoredCases(_cases);
-        var dispatcher = new JobDispatcher(_jobs, options, clock, new CaseAnalysisJob(service, _ => ThreeHits()));
+        var dispatcher = new JobDispatcher(_jobs, options, clock, new CaseAnalysisJob(service, new FakeCaseInputFiles(_ => ThreeHits())));
         var batch = new BatchService(_jobs, clock);
         var b = await batch.SubmitAsync([new BatchItemRequest("s-retry-" + answersOnAttempt3, "e-retry", new Dictionary<string, string>())], ct);
 

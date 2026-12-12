@@ -41,10 +41,10 @@ public sealed record SubjectSearch(ListSearchSnapshot Snapshot, IReadOnlyDiction
 public sealed record ImportReport(IReadOnlyList<ProfileImport> Profiles, IReadOnlyList<string> Rejected);
 
 /// <summary>List database and retrieval; customer data stays in the Cases, and history is never overwritten.</summary>
-/// <param name="unreadable">Anything else <paramref name="parseProfile"/> throws is a fault and is not caught.</param>
+/// <param name="unreadable">Anything else <paramref name="exports"/> throws is a fault and is not caught.</param>
 public sealed class ListService(
     IListStore lists,
-    Func<string, SourceProfile> parseProfile, UnreadableInput unreadable, TimeProvider clock,
+    IProfileExports exports, UnreadableInput unreadable, TimeProvider clock,
     ProfileExportText? exportText = null)
 {
     // ponytail: the texts of the whole list are kept with the index so a search pins the version it searched; a store
@@ -96,7 +96,7 @@ public sealed class ListService(
     {
         var history = await lists.HistoryAsync(ProfileKey.Of(profileId).Id, ct).ConfigureAwait(false);
         var r = version is { } v ? history.FirstOrDefault(h => h.Version == v) : history.Count > 0 ? history[^1] : null;
-        return r is null ? null : new ProfileView(r.ProfileId, ProfileKey.Of(r.ProfileId), r.Version, history[^1].Version, r.ContentHash, r.CapturedAt, parseProfile(r.SourceText));
+        return r is null ? null : new ProfileView(r.ProfileId, ProfileKey.Of(r.ProfileId), r.Version, history[^1].Version, r.ContentHash, r.CapturedAt, exports.Read(r.SourceText));
     }
 
     public async Task<MergeResult> MergesAsync(CancellationToken ct) =>
@@ -133,11 +133,11 @@ public sealed class ListService(
     {
         try
         {
-            return records.AsParallel().AsOrdered().Select(r => parseProfile(r.SourceText)).ToList();
+            return records.AsParallel().AsOrdered().Select(r => exports.Read(r.SourceText)).ToList();
         }
         catch (AggregateException)
         {
-            return records.Select(r => parseProfile(r.SourceText)).ToList();
+            return records.Select(r => exports.Read(r.SourceText)).ToList();
         }
     }
 
@@ -145,7 +145,7 @@ public sealed class ListService(
     {
         try
         {
-            return parseProfile(content).ProfileKey == ProfileKey.Of(profileId);
+            return exports.Read(content).ProfileKey == ProfileKey.Of(profileId);
         }
         catch (Exception e) when (unreadable(e))
         {

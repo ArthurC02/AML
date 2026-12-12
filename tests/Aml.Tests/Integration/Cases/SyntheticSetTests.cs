@@ -2,7 +2,8 @@ using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Conditions;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.SharedKernel;
-using Aml.Infra.PublicTextReading.Models;
+using Aml.Infra.PublicTextReading.Ollama;
+using Aml.Infra.PublicTextReading.Onnx;
 using Aml.Tests.Synthetic;
 using static Aml.Tests.SyntheticEndToEndSet;
 

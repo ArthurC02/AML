@@ -1,6 +1,6 @@
 using System.Text.Json.Nodes;
 using Aml.Core.PublicTextReading.Stages;
-using Aml.Infra.PublicTextReading.Models;
+using Aml.Infra.PublicTextReading.Onnx;
 
 namespace Aml.Tests.Integration.PublicTextReading;
 

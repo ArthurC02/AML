@@ -60,7 +60,7 @@ public sealed class JobControlTests : ServiceTestBase
         var seen = new System.Collections.Concurrent.ConcurrentBag<(string Call, bool Replayable)>();
         var queue = Record<IJobStore>(_jobs, seen);
         var dispatcher = new JobDispatcher(queue, new BatchOptions(), TimeProvider.System,
-            new CaseAnalysisJob(new CaseService(Record<ICaseStore>(_cases, seen), TimeProvider.System, TestDates.Taipei, "test", new ProfileLineage()), TxtCaseReader.ReadFiles));
+            new CaseAnalysisJob(new CaseService(Record<ICaseStore>(_cases, seen), TimeProvider.System, TestDates.Taipei, "test", new ProfileLineage()), new TxtCaseReader()));
         await new BatchService(queue, TimeProvider.System).SubmitAsync([new BatchItemRequest("subject-13", "event-13", CaseFiles())], ct);
         seen.Clear();
         await dispatcher.RunOnceAsync(ct);

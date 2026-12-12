@@ -12,7 +12,7 @@ src/Aml.Contracts/ Cases.State
 # checks need is the Case's, given to them by the composition root.
 src/Aml.Infra/Platform/ Cases.Codes
 src/Aml.Infra/PublicTextReading/Platform/ Cases.Codes
-src/Aml.Infra/Search/PlatformWebSearch.cs Cases.Codes
+src/Aml.Infra/Search/Platform/PlatformWebSearch.cs Cases.Codes
 # The shared hosting takes the problem texts as a delegate: the code catalog is the bank host's to give.
 src/Aml.Hosting/ Cases.Codes
 # The search is the Search Context's; the Case half of its job is CaseSearchJob.

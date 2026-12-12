@@ -7,8 +7,8 @@ public class SqlModulesAnalyzerTests
 {
     private const string Infra = "src/Aml.Infra/";
     private const string Rules = "build/Aml.Analyzers/Rules/sql-modules.txt";
-    private const string Store = "src/Aml.Infra/Search/SearchStore.cs";
-    private const string WrongModule = "src/Aml.Infra/Search/SearchStore.cs uses Job.Claim, a statement of module Job: it may use only module Search's statements";
+    private const string Store = "src/Aml.Infra/Search/Persistence/SearchStore.cs";
+    private const string WrongModule = "src/Aml.Infra/Search/Persistence/SearchStore.cs uses Job.Claim, a statement of module Job: it may use only module Search's statements";
     private const string Catalog = """
         <sqlCatalog xmlns="urn:aml:sql:v1" version="1">
           <module name="Job"><statement id="Job.Claim" kind="Update"><sql>x</sql></statement></module>
@@ -17,22 +17,22 @@ public class SqlModulesAnalyzerTests
         """;
 
     [Theory]
-    [InlineData("src/Aml.Infra/Search/SearchStore.cs", "class S { string K = \"Search.GetRun\"; }", null)]
-    [InlineData("src/Aml.Infra/Search/SearchStore.cs", "class S { string K = \"Job.Claim\"; }",
-        "src/Aml.Infra/Search/SearchStore.cs uses Job.Claim, a statement of module Job: it may use only module Search's statements")]
+    [InlineData("src/Aml.Infra/Search/Persistence/SearchStore.cs", "class S { string K = \"Search.GetRun\"; }", null)]
+    [InlineData("src/Aml.Infra/Search/Persistence/SearchStore.cs", "class S { string K = \"Job.Claim\"; }",
+        "src/Aml.Infra/Search/Persistence/SearchStore.cs uses Job.Claim, a statement of module Job: it may use only module Search's statements")]
     [InlineData("src/Aml.Infra/Search/Other.cs", "class S { string K = \"Search.GetRun\"; }",
         "src/Aml.Infra/Search/Other.cs uses the SQL statement Search.GetRun but is not in sql-modules.txt: add its row with the module it owns")]
     [InlineData("src/Aml.Infra/Search/Other.cs", "class S { string A = \"Database:ConnectionString\", B = \"Search.Run\", C = \"Job.Claim.Old\"; }", null)]
-    [InlineData("src/Aml.Infra/Search/SearchStore.cs", "class S { string K = \"\"\"Job.Claim\"\"\"; }", WrongModule)]
-    [InlineData("src/Aml.Infra/Search/SearchStore.cs", "class S { string K = \"\"\"\n    Job.Claim\n    \"\"\"; }", WrongModule)]
-    [InlineData("src/Aml.Infra/Search/SearchStore.cs", "class S { void M() { var k = \"Job.Claim\"u8; } }", WrongModule)]
-    [InlineData("src/Aml.Infra/Search/SearchStore.cs", "class S { string K = $\"Job.Claim\"; }", WrongModule)]
+    [InlineData("src/Aml.Infra/Search/Persistence/SearchStore.cs", "class S { string K = \"\"\"Job.Claim\"\"\"; }", WrongModule)]
+    [InlineData("src/Aml.Infra/Search/Persistence/SearchStore.cs", "class S { string K = \"\"\"\n    Job.Claim\n    \"\"\"; }", WrongModule)]
+    [InlineData("src/Aml.Infra/Search/Persistence/SearchStore.cs", "class S { void M() { var k = \"Job.Claim\"u8; } }", WrongModule)]
+    [InlineData("src/Aml.Infra/Search/Persistence/SearchStore.cs", "class S { string K = $\"Job.Claim\"; }", WrongModule)]
     [InlineData("src/Aml.Infra/Search/Other.cs", "class S { string K = \"Job.\" + \"Claim\"; }",
         "src/Aml.Infra/Search/Other.cs builds a key of module Job from \"Job.\": a statement is named whole, as one literal")]
     [InlineData("src/Aml.Infra/Search/Other.cs", "class S { string K(string n) => $\"Job.{n}\"; }",
         "src/Aml.Infra/Search/Other.cs builds a key of module Job from \"Job.\": a statement is named whole, as one literal")]
-    [InlineData("src/Aml.Infra/Search/SearchStore.cs", "class S { public const string K = \"Search.GetRun\"; }",
-        "src/Aml.Infra/Search/SearchStore.cs keeps Search.GetRun in a field another file can read: a statement's key stays in the file that owns it")]
+    [InlineData("src/Aml.Infra/Search/Persistence/SearchStore.cs", "class S { public const string K = \"Search.GetRun\"; }",
+        "src/Aml.Infra/Search/Persistence/SearchStore.cs keeps Search.GetRun in a field another file can read: a statement's key stays in the file that owns it")]
     public async Task A_file_uses_only_the_statements_of_its_module(string path, string source, string? message)
     {
         (string, string)[] sources = path == Store ? [(path, source)] : [(path, source), (Store, "class Store { string K = \"Search.GetRun\"; }")];

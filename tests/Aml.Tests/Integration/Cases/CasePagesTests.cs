@@ -52,11 +52,11 @@ public sealed class CasePagesTests : ServiceTestBase
         : new PageFetch(url.AbsoluteUri, "text/html", null, null, null, PageProblems.RobotsDisallowed)), _clock);
 
     private CasePagesService CasePages(IReceivedPages pages, ICaseStore? cases = null) =>
-        new(_jobs, cases ?? _cases, _caseService, pages, TxtCaseReader.ReadFiles, new CasePagesOptions { PageWait = TimeSpan.Zero }, _clock);
+        new(_jobs, cases ?? _cases, _caseService, pages, new TxtCaseReader(), new CasePagesOptions { PageWait = TimeSpan.Zero }, _clock);
 
     private JobDispatcher Worker(LocalPages pages, CasePagesService casePages, int maxAttempts = 3, IJobStore? queue = null) =>
         new(queue ?? _jobs, new BatchOptions { MaxAttempts = maxAttempts, RetryDelay = TimeSpan.Zero }, _clock,
-            new CaseAnalysisJob(_caseService, TxtCaseReader.ReadFiles, casePages), pages.Fetcher, casePages);
+            new CaseAnalysisJob(_caseService, new TxtCaseReader(), casePages), pages.Fetcher, casePages);
 
     // What POST /api/cases does with pageUrls: the URLs received, the Case created with what they gave, its job queued.
     private async Task<string> CreateAsync(CasePagesService casePages, IReadOnlyList<string> urls, CancellationToken ct)

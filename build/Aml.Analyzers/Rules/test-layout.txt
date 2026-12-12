@@ -8,6 +8,6 @@ kind E2E Aml.Tests.EndToEndAttribute
 kind Architecture Aml.Tests.ArchitectureAttribute
 kind Performance Aml.Tests.PerformanceAttribute
 contexts SharedKernel PartiesAndLists PublicTextReading Search IdentityAdjudication Cases
-host Persistence Jobs Platform Host Ports Json
+host Net Persistence Jobs Platform Host Ports Json
 build Aml.Analyzers
 support Aml.Tests Aml.Tests.Synthetic

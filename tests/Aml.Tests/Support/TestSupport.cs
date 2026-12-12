@@ -237,7 +237,7 @@ public sealed class LocalPages(Aml.Services.Ports.IPageStore store, Func<Uri, Ca
 {
     public Aml.Services.PublicTextReading.PageReceiver Receiver { get; } = new(store, clock);
 
-    public Aml.Services.PublicTextReading.PageFetcher Fetcher { get; } = new(store, fetch,
+    public Aml.Services.PublicTextReading.PageFetcher Fetcher { get; } = new(store, new FakePublicPages(fetch),
         new Aml.Services.PublicTextReading.PageReader(clock, newsModel, stageReaders, observeStageReader, observeStageCall, pageJudge, observeJudgment), clock);
 
     public Task<IReadOnlyList<Aml.Core.PublicTextReading.Pages.PageReceipt>> SubmitAsync(IReadOnlyList<string> canonicalUrls, bool transient, CancellationToken ct) =>

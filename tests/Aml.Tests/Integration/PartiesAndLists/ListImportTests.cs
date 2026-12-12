@@ -48,7 +48,7 @@ public sealed class ListImportTests : ServiceTestBase
         Assert.Equal(["名單資料_123.txt"], unreadable.Rejected);
         Assert.Empty(unreadable.Profiles);
 
-        var faulty = new ListService(_lists, _ => throw new NotSupportedException("reader bug"), ProfileExportReader.IsUnreadable, TimeProvider.System);
+        var faulty = new ListService(_lists, new FakeProfileExports(_ => throw new NotSupportedException("reader bug")), ProfileExportReader.IsUnreadable, TimeProvider.System);
         await Assert.ThrowsAsync<NotSupportedException>(() => faulty.ImportAsync(new Dictionary<string, string> { ["名單資料_123.txt"] = ProfileTxt }, ct));
     }
 

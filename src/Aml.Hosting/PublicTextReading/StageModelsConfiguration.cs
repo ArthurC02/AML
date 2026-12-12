@@ -1,6 +1,7 @@
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.PublicTextReading.Stages;
-using Aml.Infra.PublicTextReading.Models;
+using Aml.Infra.PublicTextReading.Ollama;
+using Aml.Infra.PublicTextReading.Onnx;
 using Aml.Services.Jobs;
 using Aml.Services.PublicTextReading;
 using Microsoft.Extensions.Configuration;

@@ -10,7 +10,7 @@ namespace Aml.Services.Cases;
 
 /// <summary>The SEARCH_WEB job's Case half (external-sources.md#grounding-search-source-3).</summary>
 public sealed class CaseSearchJob(SearchService searches, KeptPages keptPages, ICaseStore cases, CaseService analyses,
-    Func<IReadOnlyDictionary<string, string>, CaseInput> readCase) : IJobHandler
+    ICaseInputFiles caseFiles) : IJobHandler
 {
     public string JobType => JobTypes.SearchWeb;
 
@@ -27,7 +27,7 @@ public sealed class CaseSearchJob(SearchService searches, KeptPages keptPages, I
         var run = await searches.GetAsync(job.SearchId, ct).ConfigureAwait(false);
         if (run.Status == Core.Search.SearchRunStatus.Completed) return (run.CaseId, run.Revision);
         var (basis, files) = await CasePageReanalysis.ReadCaseAsync(cases, run.CaseId, ct).ConfigureAwait(false);
-        run = await searches.SearchOnceAsync(run, () => readCase(files).Subject, beforeWrite, ct).ConfigureAwait(false);
+        run = await searches.SearchOnceAsync(run, () => caseFiles.Read(files).Subject, beforeWrite, ct).ConfigureAwait(false);
         var settled = await keptPages.SettleAsync(run, ct).ConfigureAwait(false);
         var revision = await WrittenAsync(run.CaseId, run.SearchId, basis.CurrentRevision, ct).ConfigureAwait(false)
             ?? await WriteAsync(run.SearchId, basis, files, Found(files, settled.Pinned, run.SearchId), beforeWrite, lastAttempt, ct).ConfigureAwait(false);
@@ -42,7 +42,7 @@ public sealed class CaseSearchJob(SearchService searches, KeptPages keptPages, I
         List<WrittenFile> written = [.. updated.Where(f => !files.TryGetValue(f.Key, out var held) || held != f.Value)
             .Select(f => new WrittenFile(f.Key, PageSnapshots.TextHash(f.Value)))];
         if (written.Count > 0) await searches.SaveIntentAsync(searchId, new SearchWriteIntent(basis.CurrentRevision, written), beforeWrite, ct).ConfigureAwait(false);
-        return await CasePageReanalysis.ReanalyzeAsync(analyses, readCase, basis, files, updated, beforeWrite, lastAttempt, ct).ConfigureAwait(false);
+        return await CasePageReanalysis.ReanalyzeAsync(analyses, caseFiles, basis, files, updated, beforeWrite, lastAttempt, ct).ConfigureAwait(false);
     }
 
     // The earliest revision after the intent's basis holding one of its files, each naming the run (no client file can:

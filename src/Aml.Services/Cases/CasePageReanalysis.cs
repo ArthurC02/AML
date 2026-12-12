@@ -1,4 +1,3 @@
-using Aml.Core.Cases;
 using Aml.Core.Cases.State;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
@@ -22,10 +21,10 @@ public static class CasePageReanalysis
     }
 
     /// <summary>Null when <paramref name="updated"/> is the input as it is, so the job writes one revision however often it runs.</summary>
-    public static async Task<int?> ReanalyzeAsync(CaseService analyses, Func<IReadOnlyDictionary<string, string>, CaseInput> readCase, CaseRecord basis,
+    public static async Task<int?> ReanalyzeAsync(CaseService analyses, ICaseInputFiles caseFiles, CaseRecord basis,
         IReadOnlyDictionary<string, string> files, IReadOnlyDictionary<string, string> updated, Func<Task> beforeWrite, bool lastAttempt, CancellationToken ct) =>
         updated.Count == files.Count && updated.All(f => files.TryGetValue(f.Key, out var v) && v == f.Value) ? null
-            : (await analyses.ReanalyzeOnAsync(basis, readCase(updated), updated, beforeWrite, writeIfStageAnswerMissing: lastAttempt, ct).ConfigureAwait(false)).CurrentRevision;
+            : (await analyses.ReanalyzeOnAsync(basis, caseFiles.Read(updated), updated, beforeWrite, writeIfStageAnswerMissing: lastAttempt, ct).ConfigureAwait(false)).CurrentRevision;
 
     public static JobOutcome? Outcome(Exception e) => e switch
     {

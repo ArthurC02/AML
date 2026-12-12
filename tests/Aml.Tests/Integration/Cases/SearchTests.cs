@@ -5,7 +5,7 @@ using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.Search;
 using Aml.Infra.Cases.Txt;
 using Aml.Infra.PublicTextReading.Persistence;
-using Aml.Infra.Search;
+using Aml.Infra.Search.Persistence;
 using Aml.Services.Cases;
 using Aml.Services.Host;
 using Aml.Services.Jobs;
@@ -82,11 +82,11 @@ public sealed class SearchTests : ServiceTestBase
         Action<string, string>? releaseFailed = null, ICaseStore? cases = null, Func<IReadOnlyDictionary<string, string>, CaseInput>? readCase = null)
     {
         var kept = new KeptPages(pages, options, _clock, releaseFailed);
-        return new(new SearchService(_searches, kept, options, _clock, search, observe), kept, cases ?? _cases, _caseService, readCase ?? TxtCaseReader.ReadFiles);
+        return new(new SearchService(_searches, kept, options, _clock, search, observe), kept, cases ?? _cases, _caseService, new FakeCaseInputFiles(readCase ?? TxtCaseReader.ReadFiles));
     }
 
     private JobDispatcher Worker(LocalPages pages, CaseSearchJob searches, int maxAttempts = 3) =>
-        new(_jobs, new BatchOptions { MaxAttempts = maxAttempts, RetryDelay = TimeSpan.Zero }, _clock, new CaseAnalysisJob(_caseService, TxtCaseReader.ReadFiles), pages.Fetcher, searches);
+        new(_jobs, new BatchOptions { MaxAttempts = maxAttempts, RetryDelay = TimeSpan.Zero }, _clock, new CaseAnalysisJob(_caseService, new TxtCaseReader()), pages.Fetcher, searches);
 
     private async Task<string> CaseAsync(CancellationToken ct)
     {
@@ -168,7 +168,7 @@ public sealed class SearchTests : ServiceTestBase
             : u.AbsolutePath.EndsWith("/1", StringComparison.Ordinal) ? (System.Net.HttpStatusCode.Found, $"location:https://{Host}/s/1", [])
             : u.AbsolutePath.EndsWith("/2", StringComparison.Ordinal) ? (System.Net.HttpStatusCode.Found, "location:https://blog.example.org/x", [])
             : (System.Net.HttpStatusCode.Found, "location:http://10.0.0.7/x", []));
-        var gemini = new Infra.Search.GeminiWebSearch(new HttpClient(web), new("test-key", "test-model", new Uri("https://gemini.example.test/"), TimeSpan.FromSeconds(10)), WebStub.Dns(), _clock);
+        var gemini = new Infra.Search.Gemini.GeminiWebSearch(new HttpClient(web), new("test-key", "test-model", new Uri("https://gemini.example.test/"), TimeSpan.FromSeconds(10)), WebStub.Dns(), _clock);
         var pages = Pages();
         var searches = Search(pages, gemini, Host);
         var run = (await searches.SubmitAsync(caseId, ct))!;

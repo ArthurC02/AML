@@ -12,7 +12,7 @@ namespace Aml.Services.PublicTextReading;
 /// <summary>The FETCH_PAGE job's payload: never customer data.</summary>
 public sealed record PageJob(PageId PageId, string Url);
 
-public sealed class PageFetcher(IPageStore store, Func<Uri, CancellationToken, Task<PageFetch>> fetch, PageReader reader, TimeProvider clock) : IJobHandler
+public sealed class PageFetcher(IPageStore store, IPublicPages pages, PageReader reader, TimeProvider clock) : IJobHandler
 {
     public string JobType => JobTypes.FetchPage;
 
@@ -53,7 +53,7 @@ public sealed class PageFetcher(IPageStore store, Func<Uri, CancellationToken, T
     {
         var stored = await store.GetAsync(job.PageId, ct).ConfigureAwait(false) ?? throw new InvalidOperationException($"Page {job.PageId} is not stored");
         if (StoredByJob(stored, jobId)) return;
-        var fetched = await fetch(new Uri(job.Url), ct).ConfigureAwait(false);
+        var fetched = await pages.FetchAsync(new Uri(job.Url), ct).ConfigureAwait(false);
         if (fetched.Transient && !lastAttempt) throw new PageFetchRetryException(fetched.Problem!);
         var fetchedAt = clock.GetUtcNow();
         var published = PageReadings.Published(fetched, fetchedAt);

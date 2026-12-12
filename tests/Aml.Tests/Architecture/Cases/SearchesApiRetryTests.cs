@@ -4,7 +4,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Aml.Core.Search;
 using Aml.Infra.PublicTextReading.Web;
-using Aml.Infra.Search;
+using Aml.Infra.Search.Persistence;
 using Aml.Services.Cases;
 using Aml.Services.Ports;
 using Microsoft.AspNetCore.TestHost;

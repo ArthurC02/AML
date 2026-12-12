@@ -5,7 +5,7 @@ using System.Text.Json;
 using Aml.Core.Cases.Conditions;
 using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Pages;
-using Aml.Infra.PublicTextReading.Models;
+using Aml.Infra.PublicTextReading.Onnx;
 
 namespace Aml.StageEval;
 

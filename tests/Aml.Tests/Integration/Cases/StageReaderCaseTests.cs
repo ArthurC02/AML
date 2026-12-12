@@ -5,7 +5,7 @@ using Aml.Core.Cases;
 using Aml.Core.Cases.State;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Infra.Cases.Txt;
-using Aml.Infra.PublicTextReading.Models;
+using Aml.Infra.PublicTextReading.Onnx;
 using Aml.Services.Cases;
 namespace Aml.Tests.Integration.Cases;
 

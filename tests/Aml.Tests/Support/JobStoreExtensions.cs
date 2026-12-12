@@ -1,7 +1,7 @@
 using Aml.Infra.Jobs;
 using Aml.Infra.Persistence;
 using Aml.Infra.PublicTextReading.Persistence;
-using Aml.Infra.Search;
+using Aml.Infra.Search.Persistence;
 using Aml.Services.Ports;
 
 namespace Aml.Tests;

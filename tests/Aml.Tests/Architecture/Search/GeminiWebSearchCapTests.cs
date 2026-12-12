@@ -2,7 +2,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
 using Aml.Core.Search;
-using Aml.Infra.Search;
+using Aml.Infra.Search.Gemini;
 
 namespace Aml.Tests.Architecture.Search;
 

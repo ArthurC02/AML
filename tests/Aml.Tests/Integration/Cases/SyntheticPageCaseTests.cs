@@ -8,7 +8,7 @@ using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.SharedKernel;
 using Aml.Infra.Cases.Txt;
-using Aml.Infra.PublicTextReading.Models;
+using Aml.Infra.PublicTextReading.Onnx;
 using Aml.Infra.PublicTextReading.Web;
 using Aml.Tests.Synthetic;
 

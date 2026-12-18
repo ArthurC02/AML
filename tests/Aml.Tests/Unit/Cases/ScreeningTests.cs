@@ -60,6 +60,16 @@ public class ScreeningTests
     public void Result_label_per_matrix_cell(ConditionStatus status, IdentityDecision identity, string expected) =>
         Assert.Equal(expected, ResultLabels.Of(AssessmentPolicy.Combine(status, identity)));
 
+    // screening-and-sources.md#result-labels: a REVIEW carrying the leaning reads 不符合（待審核） (user, 2026-12-18); the code alone changes nothing else.
+    [Theory]
+    [InlineData(ScreeningAssessment.Review, true, "不符合（待審核）")]
+    [InlineData(ScreeningAssessment.Review, false, "待審核")]
+    [InlineData(ScreeningAssessment.Hit, false, "符合")]
+    [InlineData(ScreeningAssessment.NoHit, false, "不符合")]
+    [InlineData(ScreeningAssessment.NotApplicable, false, "不符合")]
+    public void A_pair_result_is_worded_with_its_leaning(ScreeningAssessment result, bool leans, string expected) =>
+        Assert.Equal(expected, ResultLabels.Of(result, leans ? [AssessmentPolicy.SourceConditionUnknown, AssessmentPolicy.ReviewLeansNoMatch] : [AssessmentPolicy.SourceConditionUnknown]));
+
     // Every result has a label, NOT_EVALUATED (a partial analysis) included; a value outside the enum throws; counts run
     // 符合, 待審核, 不符合, exactly three (pipeline-api-and-batch.md#result-labels).
     [Fact]

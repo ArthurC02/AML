@@ -20,7 +20,14 @@ public static class ResultLabels
     public const string NoMatch = "不符合";
     public const string Review = "待審核";
 
+    /// <summary>A REVIEW that leans toward NO_MATCH (user, 2026-12-18): still REVIEW, worded so; its code stays REVIEW.</summary>
+    public const string ReviewLeaningNoMatch = $"{NoMatch}（{Review}）";
+
     public static readonly IReadOnlyList<string> InOrder = [Match, Review, NoMatch];
+
+    /// <summary>A pair's result: <see cref="ReviewLeaningNoMatch"/> where its reasons carry the leaning, else <see cref="Of(ScreeningAssessment)"/>.</summary>
+    public static string Of(ScreeningAssessment result, IReadOnlyList<string> pairReasonCodes) =>
+        result == ScreeningAssessment.Review && pairReasonCodes.Contains(AssessmentPolicy.ReviewLeansNoMatch) ? ReviewLeaningNoMatch : Of(result);
 
     // No discard arm: a new enum value fails the build (CS8509); a value outside the enum throws SwitchExpressionException.
 #pragma warning disable CS8524

@@ -25,6 +25,18 @@ public class CaseReportTests
         new AnalysisRecord("c1", 1, ScreeningAssessment.NoHit, new CaseAnalysis([], [], []), null, null, null, T0.AddMinutes(5)),
         view);
 
+    // 張文華, born 1981-03-05, against a list record Chang Wen-hua born 1970-03-05: no address on either side.
+    private static AnalysisRecord PairRevision()
+    {
+        var s = new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], Gender.Male, new PartialDate(1981, 3, 5), ["TW"], null, null, null, null, [], []);
+        var p = new SourceProfile(ProfileKey.Of("DJ:1"), Gender.Male, ["Chang Wen-hua"], [new PartialDate(1970, 3, 5)], ["TW"], [],
+            [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
+        var input = new CaseInput(s, [new CandidateRow("張文華", "1", null, false)], new Dictionary<string, SourceProfile> { ["1"] = p },
+            new Dictionary<string, IReadOnlyList<NewsItem>>(), []);
+        var analysis = CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 12, 3));
+        return new AnalysisRecord("c1", 1, ScreeningAssessment.Review, analysis, ExplanationBuilder.Build(input, analysis), null, null, T0);
+    }
+
     [Theory]
     [InlineData(ReportView.Summary)]
     [InlineData(ReportView.Full)]
@@ -69,18 +81,44 @@ public class CaseReportTests
              "複核優先序", "對外理由碼", "第 22 條建議", "第 22 條理由碼", "待查核事項", "資料品質", "無法比對項目", "若條件改變", "證據分數：身分合計", "證據分數：註記"],
             Report(ReportView.Summary).Tables.Single(t => t.Name == "命中").Columns.Select(c => c.Header));
 
+    // The 比對 table: a status as word（CODE）, the code in 代碼; a missing compared value reads 無資料 (the explanation keeps null).
+    [Fact]
+    public void The_comparison_table_words_its_statuses_and_says_when_a_value_is_missing()
+    {
+        var revision = PairRevision();
+        var table = CaseReport.Of(new CaseRecord("c1", "s1", "e1", CaseStatus.Open, 1, 1, T0, T0), revision, ReportView.Full).Tables;
+        var rows = table.Single(t => t.Name == "比對").Rows.ToDictionary(r => (string)r[1]!, r => (Subject: r[2], Profile: r[3], Status: r[4]));
+
+        Assert.Equal(("張文華", "無資料"), (rows["中文姓名"].Subject, rows["中文姓名"].Profile));
+        Assert.Equal(("無資料", "Chang Wen-hua"), (rows["英文姓名"].Subject, rows["英文姓名"].Profile));
+        Assert.Equal(("無資料", "無資料"), (rows["地址"].Subject, rows["地址"].Profile));
+        Assert.Equal("一致（EXACT）", rows["國籍／所在地國家"].Status);
+        // Years exactly 11 apart with the same month and day: the calendar pattern, uncertain (identity-rules.md#the-calendar-pattern).
+        Assert.Equal("無法判定（UNCERTAIN）", rows["年齡（出生日期）"].Status);
+        Assert.Null(revision.Explanation!.Hits[0].Comparison.Single(r => r.Field == "地址").SubjectValue);
+        Assert.Contains(table.Single(t => t.Name == "代碼").Rows, r => (string)r[0]! == "UNCERTAIN");
+    }
+
+    // The 說明 quality rows count statuses in the statuses' words, and the direction CONFLICT reads as its code's one catalog
+    // name (user, 2026-12-18).
+    [Fact]
+    public void Quality_rows_and_the_direction_column_use_the_status_words()
+    {
+        var quality = AnalysisQuality.FromCounts(1, 9, 3, 1, 2, 0, new Dictionary<string, int>());
+        var report = CaseReport.Of(new CaseRecord("c1", "s1", "e1", CaseStatus.Open, 1, 1, T0, T0), PairRevision() with { Quality = quality }, ReportView.Summary);
+        var items = report.Tables[0].Rows.Where(r => (string?)r[0] == "品質").Select(r => (string)r[1]!).ToList();
+
+        Assert.Equal(["hit 數", "比對格數", "無資料格數", "無法判定格數", "不一致格數", "無資料率", "無法判定率", "不一致率", "無法評估的名單數"], items);
+        Assert.Equal(["前提、支持、不一致或中性", "前提、支持、不一致或中性"],
+            report.Tables.Where(t => t.Name is "證據" or "證據分數").Select(t => t.Columns.Single(c => c.Header == "方向").Meaning));
+    }
+
     // A pair whose note quotes both birth dates (the calendar-year pattern): no cell of the summary view holds a date or the
     // customer's name; the full view does.
     [Fact]
     public void No_summary_view_cell_holds_a_compared_value_or_the_customers_name()
     {
-        var s = new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], Gender.Male, new PartialDate(1981, 3, 5), ["TW"], null, null, null, null, [], []);
-        var p = new SourceProfile(ProfileKey.Of("DJ:1"), Gender.Male, ["Chang Wen-hua"], [new PartialDate(1970, 3, 5)], ["TW"], [],
-            [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
-        var input = new CaseInput(s, [new CandidateRow("張文華", "1", null, false)], new Dictionary<string, SourceProfile> { ["1"] = p },
-            new Dictionary<string, IReadOnlyList<NewsItem>>(), []);
-        var analysis = CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 12, 3));
-        var revision = new AnalysisRecord("c1", 1, ScreeningAssessment.Review, analysis, ExplanationBuilder.Build(input, analysis), null, null, T0);
+        var revision = PairRevision();
         string[] Cells(ReportView view) => [.. CaseReport.Of(new CaseRecord("c1", "s1", "e1", CaseStatus.Open, 1, 1, T0, T0), revision, view)
             .Tables.SelectMany(t => t.Rows.SelectMany(r => r)).Select(v => Convert.ToString(v, CultureInfo.InvariantCulture) ?? "")];
         string[] personal = ["1981-03-05", "1970-03-05", "張文華"];

@@ -303,16 +303,16 @@ A pair whose result is REVIEW leans toward NO_MATCH, and carries `REVIEW_LEANS_N
 | REVIEW without that note | any | none |
 | PROBABLE_MATCH | any | none |
 
-- The leaning concludes nothing. The result stays REVIEW, its label 待審核, its review priority and the Case result unchanged; a person still reviews the pair.
+- The leaning concludes nothing. The result stays REVIEW, its review priority and the Case result unchanged; a person still reviews the pair. Only its wording changes: [result labels](#result-labels).
 - A pair that leans is not a decided pair: it never counts in the decided rate.
 - The rules give the leaning; the evidence score never does.
 - A pair with nothing to compare has no leaning: missing data is no evidence of a different person.
 - A list type other than adverse media has none, because a missed listed person costs the most there. It becomes a NO_MATCH only by a concluding rule with a measured error rate.
-- Beside the label it reads 待審核（REVIEW），傾向不符合（REVIEW_LEANS_NO_MATCH）.
+- It reads 不符合（待審核）（REVIEW）, and its code is among the reasons: 傾向不符合（REVIEW_LEANS_NO_MATCH）.
 
 ### Result labels
 
-- A pair or Case result is worded for a person as exactly one of three labels: 符合 (the system concludes the same party with the source condition holding), 不符合 (it concludes not: a different party, or a source condition that does not hold) and 待審核 (everything not concluded). No fourth word. A [leaning](#leaning-of-a-review) is no label: it stands beside 待審核.
+- A pair or Case result is worded for a person as exactly one of three labels: 符合 (the system concludes the same party with the source condition holding), 不符合 (it concludes not: a different party, or a source condition that does not hold) and 待審核 (everything not concluded). No fourth word. A REVIEW that [leans toward NO_MATCH](#leaning-of-a-review) is worded 不符合（待審核）: still 待審核, the result REVIEW, counted as REVIEW (user, 2026-12-18).
 - A label is the system's result, not a disposition: a person confirms it.
 - The machine values stay the result codes, and every wording keeps the code beside it.
 - The label follows the matrix cell by cell:
@@ -321,17 +321,17 @@ A pair whose result is REVIEW leans toward NO_MATCH, and carries `REVIEW_LEANS_N
 |---|---|---|---|
 | HIT | MATCH | HIT | 符合 |
 | HIT | NO_MATCH | NO_HIT | 不符合 |
-| HIT | REVIEW | REVIEW | 待審核 |
+| HIT | REVIEW | REVIEW | 待審核; 不符合（待審核） when it [leans](#leaning-of-a-review) |
 | HIT | PROBABLE_MATCH | REVIEW | 待審核 |
 | UNKNOWN | MATCH | REVIEW | 待審核 |
 | UNKNOWN | NO_MATCH | NO_HIT | 不符合 |
-| UNKNOWN | REVIEW | REVIEW | 待審核 |
+| UNKNOWN | REVIEW | REVIEW | 待審核; 不符合（待審核） when it [leans](#leaning-of-a-review) |
 | UNKNOWN | PROBABLE_MATCH | REVIEW | 待審核 |
 | NOT_HIT | any | NOT_APPLICABLE | 不符合 |
 
 - A Case result takes the label of the same result: HIT 符合, NO_HIT (a Case without candidates included) 不符合, REVIEW 待審核, NOT_EVALUATED (a partial analysis) 待審核, NOT_APPLICABLE 不符合.
 - NO_HIT and NOT_APPLICABLE share 不符合; the code beside the label tells them apart: 不符合（NO_HIT）, 不符合（NOT_APPLICABLE）.
-- Where results are counted, they are counted by label, each label once, in the order 符合, 待審核, 不符合; NO_HIT and NOT_APPLICABLE hits count together under 不符合.
+- Where results are counted, they are counted by label, each label once, in the order 符合, 待審核, 不符合; NO_HIT and NOT_APPLICABLE hits count together under 不符合; a leaning REVIEW counts under 待審核.
 
 ## Disposition recommendation
 

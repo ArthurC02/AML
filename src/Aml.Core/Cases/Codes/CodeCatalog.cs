@@ -105,7 +105,7 @@ public static class CodeCatalog
         ("SCORE_SUBJECT", "IDENTITY", "身分", "證據分數的問題欄：此列屬於身分（是否同一人）的證據；名單條件的列在此欄寫名單類型。", "CaseReport", Scoring + "#explanation"),
         ("PAIR_REASON", "SOURCE_CONDITION_UNKNOWN", "名單條件未知", "名單條件無法確定（UNKNOWN）；身分 NO_MATCH 時為 NO_HIT（各名單類型皆同），否則為 REVIEW。", "AssessmentPolicy.Assess", Api + "#combination-matrix"),
         ("PAIR_REASON", "ATTACHED_NEWS_DISAGREES_WITH_PROFILE", "附加新聞與名單記錄不一致", "附加新聞在名單人物姓名旁所載的出生日期或性別與客戶不同，而名單本身的欄位與客戶相符：兩個來源互相不一致，新聞可能不是這位名單人物的。身分判斷不變；PROBABLE_MATCH 的複核優先序由 HIGH 降為 NORMAL（Sanction 仍為 HIGH）。", "AssessmentPolicy.Assess", Identity + "#birth-date-and-gender-stated-in-a-source"),
-        ("PAIR_REASON", AssessmentPolicy.ReviewLeansNoMatch, "傾向不符合", "對外結果為待審核（REVIEW）的組合：身分判斷為 REVIEW 並帶 EVIDENCE_AGAINST_WITHOUT_SUPPORT（有不利事實且無支持），且至少一項名單條件為 HIT 或 UNKNOWN、每一項這樣的條件都是負面新聞（使用者 2026-12-16）。結果仍為待審核，不是判定，不計入已判定率；複核優先序與 Case 結果不變，仍由人員複核。PROBABLE_MATCH、沒有可比對的事實，或有 Sanction、PEP、RCA 等其他名單類型的條件時，不帶此碼。只由規則給出，證據分數不給。", "AssessmentPolicy.Assess", "docs/domain/screening-and-sources.md#leaning-of-a-review"),
+        ("PAIR_REASON", AssessmentPolicy.ReviewLeansNoMatch, "傾向不符合", $"對外結果為待審核（REVIEW）、寫成「{ResultLabels.ReviewLeaningNoMatch}」的組合：身分判斷為 REVIEW 並帶 EVIDENCE_AGAINST_WITHOUT_SUPPORT（有不利事實且無支持），且至少一項名單條件為 HIT 或 UNKNOWN、每一項這樣的條件都是負面新聞（使用者 2026-12-16）。結果仍為待審核，不是判定，不計入已判定率；複核優先序與 Case 結果不變，仍由人員複核。PROBABLE_MATCH、沒有可比對的事實，或有 Sanction、PEP、RCA 等其他名單類型的條件時，不帶此碼。只由規則給出，證據分數不給。", "AssessmentPolicy.Assess", "docs/domain/screening-and-sources.md#leaning-of-a-review"),
 
         ("DISPOSITION", "ART22_FOREIGN_PEP_PRESUMPTION", "第 22 條①：外國 PEP 推定", "依第 22 條第 1 款推定；身分判斷不變。", "DispositionPolicy.Recommend", Watchlist + "#article-22-1-foreign-pep-presumption"),
         ("DISPOSITION", "ART22_ADVERSE_UNRELATED", "第 22 條②：負面新聞與洗錢無關", "依第 22 條第 2 款，ADVERSE_MEDIA 條件不採計。", "DispositionPolicy.Recommend", Watchlist + "#article-22-2-adverse-news-unrelated-to-mltfpf"),
@@ -215,12 +215,12 @@ public static class CodeCatalog
         ("SOURCE_USE", "LEGAL_STAGE", "決定法律階段", "附加新聞決定了 ADVERSE_MEDIA 條件的法律階段。", "ExplanationBuilder", Api + "#explanation-contents"),
         ("SOURCE_USE", "CONTEXT", "背景資料", "附加新聞僅作為背景。", "ExplanationBuilder", Api + "#explanation-contents"),
 
-        ("COMPARISON_STATUS", "EXACT", "相符", "雙方值相同。", "EvidenceBuilder", Identity + "#comparison-rules"),
-        ("COMPARISON_STATUS", "PARTIAL", "部分相符", "在較粗的精度上相符，或部分相同。", "EvidenceBuilder", Identity + "#comparison-rules"),
-        ("COMPARISON_STATUS", "CONFLICT", "衝突", "雙方值互相矛盾。", "EvidenceBuilder", Identity + "#comparison-rules"),
-        ("COMPARISON_STATUS", "UNCERTAIN", "不確定", "雙方都有值，但無法判斷是否相同。", "EvidenceBuilder", Identity + "#comparison-rules"),
-        ("COMPARISON_STATUS", "SUBJECT_MISSING", "受檢對象缺值", "受檢對象沒有此項資料。", "EvidenceBuilder", Identity + "#comparison-rules"),
-        ("COMPARISON_STATUS", "PROFILE_MISSING", "名單缺值", "名單沒有此項資料。", "EvidenceBuilder", Identity + "#comparison-rules"),
+        ("COMPARISON_STATUS", "EXACT", "一致", "雙方值相同。", "EvidenceBuilder", Identity + "#comparison-rules"),
+        ("COMPARISON_STATUS", "PARTIAL", "部分一致", "在較粗的精度上相符，或部分相同。", "EvidenceBuilder", Identity + "#comparison-rules"),
+        ("COMPARISON_STATUS", "CONFLICT", "不一致", "作為比對狀態：雙方值互相矛盾。作為證據方向（direction）：此項證據指向不同人，只與比對狀態 CONFLICT 同時出現。", "EvidenceBuilder", Identity + "#comparison-rules"),
+        ("COMPARISON_STATUS", "UNCERTAIN", "無法判定", "雙方都有值，但無法判斷是否相同。", "EvidenceBuilder", Identity + "#comparison-rules"),
+        ("COMPARISON_STATUS", "SUBJECT_MISSING", "無資料", "受檢對象沒有此項資料。與 PROFILE_MISSING 同一用語，以代碼區分。", "EvidenceBuilder", Identity + "#comparison-rules"),
+        ("COMPARISON_STATUS", "PROFILE_MISSING", "無資料", "名單沒有此項資料。與 SUBJECT_MISSING 同一用語，以代碼區分。", "EvidenceBuilder", Identity + "#comparison-rules"),
 
         ("MERGE", "SHARED_DOCUMENT_KEY", "共同證件鍵", "兩筆名單有相同的可比對證件，合併為一組。", "ProfileMerge", Identity + "#profile-level-deduplication"),
         ("MERGE", "RECORDED_SOURCE_LINK", "來源記錄的連結", "來源明載兩筆名單為同一人，合併為一組。", "ProfileMerge", Identity + "#profile-level-deduplication"),

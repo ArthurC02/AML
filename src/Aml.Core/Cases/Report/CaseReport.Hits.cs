@@ -1,6 +1,8 @@
 using Aml.Core.Cases.Assessment;
+using Aml.Core.Cases.Codes;
 using Aml.Core.Cases.Conditions;
 using Aml.Core.Cases.Explanation;
+using Aml.Core.SharedKernel;
 using static Aml.Core.SharedKernel.EnumCodes;
 
 namespace Aml.Core.Cases.Report;
@@ -9,7 +11,18 @@ public sealed partial record CaseReport
 {
     // pipeline-api-and-batch.md#result-labels
     private static readonly string ResultMeaning = $"{ResultLabels.Match}、{ResultLabels.NoMatch}或{ResultLabels.Review}：系統的結果，由人員確認，不是處置；"
-        + $"身分不符或沒有候選名單（NO_HIT）與名單條件不成立（NOT_APPLICABLE）都是「{ResultLabels.NoMatch}」，由結果代碼區分";
+        + $"身分不符或沒有候選名單（NO_HIT）與名單條件不成立（NOT_APPLICABLE）都是「{ResultLabels.NoMatch}」，由結果代碼區分；"
+        + $"傾向不符合的待審核（{AssessmentPolicy.ReviewLeansNoMatch}）是「{ResultLabels.ReviewLeaningNoMatch}」，結果代碼仍為 REVIEW";
+
+    // A comparison status is worded by its catalog name, its code in brackets; an empty compared value by the missing status's
+    // name. The evidence direction CONFLICT shares the status's code, so its entry and its word.
+    private static string Named(ComparisonStatus s) => CodeCatalog.All[Code(s)].Name;
+
+    private static string Worded(ComparisonStatus s) => $"{Named(s)}（{Code(s)}）";
+
+    private static readonly string NoData = Named(ComparisonStatus.SubjectMissing);
+
+    private static readonly string Directions = $"前提、支持、{Named(ComparisonStatus.Conflict)}或中性";
 
     private static ReportTable Hits(IReadOnlyList<HitExplanation> hits) => new("命中",
     [
@@ -49,7 +62,7 @@ public sealed partial record CaseReport
     [
         h.HitNumber, h.ScreenedSubject, h.ProfileId, h.ProfileKey.ToString(), h.ProfileName, Joined(h.MatchedNames), Joined(h.SourceCategories),
         YesNo(h.IsRca), YesNo(h.AttachedNews), Joined(h.SourceConditions.Where(s => s.Status == ConditionStatus.Hit).Select(s => Code(s.Type))),
-        Code(h.IdentityDecision), h.Stage3Row, h.HardConflict, Joined(h.ReasonCodes), ResultLabels.Of(h.PairResult), Code(h.PairResult), h.ReviewPriority is { } p ? Code(p) : null,
+        Code(h.IdentityDecision), h.Stage3Row, h.HardConflict, Joined(h.ReasonCodes), ResultLabels.Of(h.PairResult, h.PairReasonCodes), Code(h.PairResult), h.ReviewPriority is { } p ? Code(p) : null,
         Joined(h.PairReasonCodes), h.Disposition.Recommendation is { } d ? Code(d) : null, Joined(h.Disposition.ReasonCodes), Joined(h.Disposition.PendingChecks),
         Joined(h.DataQualityFindings), Joined(h.UnknownFields), Joined(h.WouldChangeIf.Select(w => w.Text)),
         h.Summary.InternalData, h.Summary.ExternalData, h.Summary.AgreementsAndDifferences, h.Summary.KeyEvidenceOrGaps, h.Summary.Conclusion,
@@ -62,19 +75,20 @@ public sealed partial record CaseReport
     [
         new("命中編號", "hitNumber", "hit 編號"),
         new("比對項目", "comparison[].field", "固定順序：中文姓名、英文姓名、國籍／所在地國家、年齡（出生日期）、性別、證件號碼／統編、地址、職業／任職機構、其他可識別身分資訊"),
-        new("受檢對象的值", "comparison[].subjectValue", "受檢對象的值；證件與參考號碼已遮罩", Identifying: true),
-        new("名單的值", "comparison[].profileValue", "名單的值；證件已遮罩", Identifying: true),
-        new("比對狀態", "comparison[].status", "比對狀態"),
+        new("受檢對象的值", "comparison[].subjectValue", $"受檢對象的值；證件與參考號碼已遮罩；沒有值寫「{NoData}」", Identifying: true),
+        new("名單的值", "comparison[].profileValue", $"名單的值；證件已遮罩；沒有值寫「{NoData}」", Identifying: true),
+        new("比對狀態", "comparison[].status", "比對狀態，寫成名稱（代碼）"),
         new("差異碼", "comparison[].difference", "差異代碼，多個以「；」連接"),
         new("備註", "comparison[].note", "給複核人員的說明文字", Identifying: true),
     ], hits.SelectMany(h => h.Comparison.Select(row => (IReadOnlyList<object?>)
-        [h.HitNumber, row.Field, row.SubjectValue, row.ProfileValue, Code(row.Status), row.Difference, row.Note])));
+        [h.HitNumber, row.Field, row.SubjectValue ?? NoData, row.ProfileValue ?? NoData, Worded(row.Status), row.Difference, row.Note])),
+        hits.SelectMany(h => h.Comparison.Select(row => Code(row.Status))));
 
     private static ReportTable Evidence(IReadOnlyList<HitExplanation> hits) => new("證據",
     [
         new("命中編號", "hitNumber", "hit 編號"),
         new("證據群組", "support[] / conflicts[].group", "證據群組"),
-        new("方向", "direction", "前提、支持、衝突或中性"),
+        new("方向", "direction", Directions),
         new("比對狀態", "status", "比對狀態"),
         new("強度", "strength", "支持強度（UNIQUE > HIGH > MEDIUM > LOW > NONE）"),
         new("細節代碼", "detail", "細節代碼"),
@@ -88,7 +102,7 @@ public sealed partial record CaseReport
         new("命中編號", "hitNumber", "hit 編號"),
         new("問題", "evidenceScore.identity / conditions[].type", "IDENTITY（身分）或名單類型（名單條件）"),
         new("項目", "items[].of", "證據群組、名單類型或法律階段"),
-        new("方向", "items[].direction", "前提、支持、衝突或中性"),
+        new("方向", "items[].direction", Directions),
         new("比對狀態", "items[].status", "比對狀態；缺值也列出"),
         new("強度", "items[].level", "支持強度"),
         new("代碼", "items[].code", "此項的代碼；不給分的項目為空白"),

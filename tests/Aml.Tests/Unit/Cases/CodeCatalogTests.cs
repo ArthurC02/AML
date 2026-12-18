@@ -49,6 +49,17 @@ public class CodeCatalogTests
         }
     }
 
+    // pipeline-api-and-batch.md#case-report: a comparison status is named in the words the report prints (user, 2026-12-18); UNCERTAIN 無法判定.
+    [Theory]
+    [InlineData(Core.SharedKernel.ComparisonStatus.Exact, "一致")]
+    [InlineData(Core.SharedKernel.ComparisonStatus.Partial, "部分一致")]
+    [InlineData(Core.SharedKernel.ComparisonStatus.Conflict, "不一致")]
+    [InlineData(Core.SharedKernel.ComparisonStatus.Uncertain, "無法判定")]
+    [InlineData(Core.SharedKernel.ComparisonStatus.SubjectMissing, "無資料")]
+    [InlineData(Core.SharedKernel.ComparisonStatus.ProfileMissing, "無資料")]
+    public void Every_comparison_status_is_named_in_words(Core.SharedKernel.ComparisonStatus status, string expected) =>
+        Assert.Equal(("COMPARISON_STATUS", expected), (CodeCatalog.Find(Core.SharedKernel.EnumCodes.Code(status))?.Kind, CodeCatalog.Find(Core.SharedKernel.EnumCodes.Code(status))?.Name));
+
     [Fact]
     public void Every_source_condition_value_is_in_the_catalog()
     {

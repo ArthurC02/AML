@@ -2,6 +2,7 @@ using System.Globalization;
 using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Scoring;
 using Aml.Core.Cases.State;
+using Aml.Core.SharedKernel;
 using static Aml.Core.SharedKernel.EnumCodes;
 
 namespace Aml.Core.Cases.Report;
@@ -63,12 +64,12 @@ public sealed partial record CaseReport
     [
         Item("品質", "hit 數", q.Hits),
         Item("品質", "比對格數", q.ComparisonCells),
-        Item("品質", "缺值格數", q.MissingCells),
-        Item("品質", "不確定格數", q.UncertainCells),
-        Item("品質", "衝突格數", q.ConflictCells),
-        Item("品質", "缺值率", q.MissingRate),
-        Item("品質", "不確定率", q.UncertainRate),
-        Item("品質", "衝突率", q.ConflictRate),
+        Item("品質", $"{NoData}格數", q.MissingCells),
+        Item("品質", $"{Named(ComparisonStatus.Uncertain)}格數", q.UncertainCells),
+        Item("品質", $"{Named(ComparisonStatus.Conflict)}格數", q.ConflictCells),
+        Item("品質", $"{NoData}率", q.MissingRate),
+        Item("品質", $"{Named(ComparisonStatus.Uncertain)}率", q.UncertainRate),
+        Item("品質", $"{Named(ComparisonStatus.Conflict)}率", q.ConflictRate),
         Item("品質", "無法評估的名單數", q.NotEvaluatedProfiles),
         .. q.FindingCounts.OrderBy(f => f.Key, StringComparer.Ordinal).Select(f => Item("品質", $"finding {f.Key}", f.Value)),
     ];

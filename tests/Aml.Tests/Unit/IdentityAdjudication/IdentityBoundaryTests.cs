@@ -200,14 +200,27 @@ public class IdentityBoundaryTests
             EvidenceBuilder.Build(Subject(D(2000, 1, 1)), Profile(), new NewsItem("1", "DOC1", "標題", "某報", D(2026, 3, 1), "x"))[EvidenceGroup.TemporalRole].Detail);
     }
 
-    [Fact]
-    public void Stated_ages_pair_up_only_when_every_name_has_one()
+    // An uncertain span (40多歲: 40–49 on 2026-03-01) allows every birth of its ages and two years either side, so births
+    // from 1974-03-02 to 1988-03-01 (identity-rules.md#age-stated-in-a-source). Customer DOB → stated age detail.
+    [Theory]
+    [InlineData(1974, 1, 1, ReasonCodes.AgeDifferenceAtReport)]
+    [InlineData(1974, 4, 1, ReasonCodes.AgeCompatibleAtReport)]
+    [InlineData(1988, 1, 1, ReasonCodes.AgeCompatibleAtReport)]
+    [InlineData(1988, 4, 1, ReasonCodes.AgeDifferenceAtReport)]
+    public void An_uncertain_span_is_far_only_outside_its_births(int year, int month, int day, string detail)
     {
-        Assert.Null(StatedAges.FindStatedAge("張文華、林美玲分別為45歲", ["張文華"]));
-        Assert.Null(StatedAges.FindStatedAge("某人45歲", ["", "張文華"])); // an empty name matches nothing
-        Assert.Null(StatedAges.FindStatedAge("張文華、林美玲分別為45歲、三四歲", ["張文華"])); // one age unreadable
+        var news = new NewsItem("1", "DOC1", "標題", "某報", D(2026, 3, 1), "張文華（40多歲）");
+        var age = StatedAgeCheck.Check(Subject(D(year, month, day)), Profile(), news);
+        Assert.Equal(detail, age?.Detail);
+        Assert.StartsWith("報導年齡 40–49 歲；", age?.Note, StringComparison.Ordinal);
+    }
 
-        var news = new NewsItem("1", "DOC1", "標題", "某報", D(2026, 3, 1), "張文華、林美玲分別為45歲、40歲");
+    [Fact]
+    public void A_stated_age_is_noted_with_its_birth_arithmetic()
+    {
+        Assert.Null(StatedAges.FindStatedAge("某人45歲", ["", "張文華"])); // an empty name matches nothing
+
+        var news = new NewsItem("1", "DOC1", "標題", "某報", D(2026, 3, 1), "張文華（45歲）");
         var age = StatedAgeCheck.Check(Subject(), Profile(), news);
         Assert.Equal((ReasonCodes.AgeCompatibleAtReport, "報導年齡 45 歲；依報導日期 2026-03-01 推算 45 歲"), (age?.Detail, age?.Note));
 

@@ -228,12 +228,13 @@ The customer's date of birth against the Profile's own date-of-birth field (user
 ### Age stated in a source
 
 - Only an age explicitly stated for a named person counts, read adjacent to the Profile person's name in the same sentence.
-- An age needs its unit and lies from 1 to 120; a number without its unit, an approximation, a range, a threshold or a statistic is no stated age.
-- The age belongs to the person the sentence refers to, never by default to the Profile's person; a list of names and ages gives one age a person in order, and nothing when their numbers differ.
+- An age needs its unit and lies from 1 to 120; a number without its unit, a range or a statistic is no stated age; an approximation or a threshold of one number is an uncertain one, as below.
+- The age belongs to the person the sentence refers to, never by default to the Profile's person; a list of names and ages (分別) pairs nobody with an age.
 - Ages are compared at the same time point: the one the source states, else the report date. Today's age is never compared with an old report.
 - The comparison needs a full customer date of birth and a report date; otherwise the age is not comparable.
 - The report date of attached news is its published date; of a received page, the publication date the page states. A page without one, or dated only by its update date, has no report date, and its ages are not comparable.
-- An age stated as the age when the reported event happened (時年) is never compared with the report date and is not comparable.
+- An age stated as the age when the reported event happened (時年 before it, or 時 after its unit: 45歲時) is never compared with the report date and is not comparable.
+- An age is read only in a closed form beside the name. After the name: an optional bracket or comma, the number and its unit, then a closing bracket, a clause mark or the sentence's end (張文華（45歲）, 張文華，45歲，). Before the name: the number and its unit starting a clause, then the name (45歲的張文華); a number after another number, a unit, a range or choice mark, 、 or a decimal point starts no clause (30歲及40歲的, 2.5歲的). The English forms are the same. An age followed by 的 and a noun (張文華，30歲的李四, 張文華，45歲的被告) may be that noun's: it is no closed form.
 - An age N at the report date stands for the births it allows; it is compatible when those births are within two years of the customer's full date of birth, as for birth dates, and different when they are more than two years from it.
 - A compatible age is not support.
 - An age read next to a mention that is not a whole name on its open side is uncertain: it may be another person's.
@@ -241,6 +242,8 @@ The customer's date of birth against the Profile's own date-of-birth field (user
 - One far age read, certain or uncertain, blocks every automatic MATCH.
 - The stated-value conflict needs at least one certain far age read next to a full name form, and no compatible age of any kind anywhere.
 - So an uncertain far age alone, or a far age beside a compatible one, ends at REVIEW (PROBABLE_MATCH beside an agreeing document), never MATCH, never NO_MATCH.
+- Any age marker in a sentence that names the Profile person, left unread by the closed forms, is an age the text states that the rules did not read. The stated-value conflict never concludes on a text that holds one, wherever it stands in the sentence and whatever its number.
+- Such an unread age close to a Profile name form is an uncertain span from the least to the greatest number written before its unit, an indefinite one (40多歲, in his 40s) reaching nine further: far when the customer's births lie more than two years outside the span's, it blocks every automatic MATCH; otherwise it holds the pair open; it never concludes. An event age (時年, 歲時), a number that does not parse and an age in months, weeks or days give none.
 
 ### Birth date stated in a source
 
@@ -392,10 +395,10 @@ Each of these is recorded for the reviewer, never concludes NO_MATCH, and blocks
 ### Death before account opening
 
 - A Profile date of death before the customer's account opening is recorded as a note, not a hard conflict, and never gives NO_MATCH (user, 2026-11-27).
-- It is recorded only when the screened subject is the customer with an account-opening date, the record is a person, every day the date of death can stand for precedes every day the opening date can stand for, no HIGH or UNIQUE support agrees, and no rule of the gate fires.
+- It is recorded only when the screened subject is the customer with an account-opening date, the record is a person, every day the date of death can stand for precedes every day the opening date can stand for, no HIGH or UNIQUE support agrees (except as the last point here says), and no rule of the gate fires.
 - A deceased flag without a date of death gives nothing.
 - It rules out stage 3 rows 3 and 4.
-- Beside an agreeing document it is read whatever the support (the support condition above does not apply there), and blocks an automatic MATCH; which row follows depends on the support, as the [stage 3 table](#stage-3-table) says.
+- Beside an agreeing document, and where the [direct name and birth match](#direct-name-and-birth-match) applies to the pair, it is read whatever the support (the support condition above does not apply there), blocks the automatic MATCH and is among the pair's reason codes, so the reviewer sees why no MATCH followed; which row follows depends on the support, as the [stage 3 table](#stage-3-table) says.
 
 ## Direct matches
 

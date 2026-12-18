@@ -18,4 +18,14 @@ public class OtherIdentifierEvidenceTests
         Assert.Equal(ComparisonStatus.ProfileMissing, EvidenceBuilder.OtherIdentifierEvidence("B123456780", [])!.Status);
         Assert.Null(EvidenceBuilder.OtherIdentifierEvidence(null, []));
     }
+
+    // A placeholder written as a number (one digit repeated, a plain run) agrees with nothing, even with itself.
+    [Theory]
+    [InlineData("B123456780", "B123456780", Direction.Support)]
+    [InlineData("0000000", "0000000", Direction.Neutral)]
+    [InlineData("R1111111", "R1111111", Direction.Neutral)]
+    [InlineData("1234567", "1234567", Direction.Neutral)]
+    [InlineData("ABCD1", "ABCD1", Direction.Support)]
+    public void A_placeholder_number_never_supports(string subject, string profile, Direction direction) =>
+        Assert.Equal(direction, EvidenceBuilder.OtherIdentifierEvidence(subject, [new OtherIdentifier("Reference", profile)])!.Direction);
 }

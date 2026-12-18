@@ -23,6 +23,7 @@ public class ScoringRuleTests
     {
         ["DocAgree"] = new(EvidenceGroup.Document, Direction.Support, Exact, Strength.Unique),
         ["DocConflict"] = new(EvidenceGroup.Document, Direction.Conflict, Conflict, Strength.None, ReasonCodes.DocumentIdentityConflict),
+        ["DocNationalId"] = new(EvidenceGroup.Document, Direction.Conflict, Conflict, Strength.None, ReasonCodes.NationalIdConflict),
         ["DocNotComparable"] = new(EvidenceGroup.Document, Direction.Neutral, Uncertain, Strength.None, EvidenceDetails.NotComparable),
         ["DocMissing"] = new(EvidenceGroup.Document, Direction.Neutral, ProfileMissing),
         ["DobDay"] = new(EvidenceGroup.DateOfBirth, Direction.Support, Exact, Strength.High),
@@ -169,6 +170,18 @@ public class ScoringRuleTests
         Assert.Equal((15m, 5m), (Row(s, EvidenceGroup.Employment).Points, Row(s, EvidenceGroup.OtherIdentifier).Points));
         Assert.Equal((20m, 20m), (s.Total, s.Items.Sum(i => i.Points)));
         Assert.Equal([ReasonCodes.FullDobConflict], s.Applied);
+    }
+
+    // A veto's own group is a row at 0 points, outside the sum, its conflict row kept; held, the conflict keeps its −40.
+    [Theory]
+    [InlineData("DocNationalId", ReasonCodes.NationalIdConflict, IdentityDecision.NoMatch, "0", "25")]
+    [InlineData("DocConflict", ReasonCodes.DocumentIdentityConflict, IdentityDecision.NoMatch, "0", "25")]
+    [InlineData("DocNationalId", ReasonCodes.NationalIdConflict, IdentityDecision.Review, "-40", "-15")]
+    public void A_vetoing_document_conflict_is_a_row_at_zero(string evidence, string hard, IdentityDecision decision, string row, string total)
+    {
+        var s = ScoringRule.Identity(Pair([evidence, "DobDay"], hard, decision, hard), entityRecord: false);
+        Assert.Equal((Direction.Conflict, Conflict, D(row)), (Row(s, EvidenceGroup.Document).Direction, Row(s, EvidenceGroup.Document).Status, Row(s, EvidenceGroup.Document).Points));
+        Assert.Equal((D(total), D(total)), (s.Total, s.Items.Sum(i => i.Points)));
     }
 
     // Caps and holds: listed by code beside the points; no band, no threshold.

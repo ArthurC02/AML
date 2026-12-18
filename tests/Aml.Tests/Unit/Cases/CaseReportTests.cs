@@ -1,7 +1,13 @@
+using System.Globalization;
 using Aml.Core.Cases;
 using Aml.Core.Cases.Assessment;
+using Aml.Core.Cases.Explanation;
 using Aml.Core.Cases.Report;
 using Aml.Core.Cases.State;
+using Aml.Core.PartiesAndLists;
+using Aml.Core.PartiesAndLists.Parties;
+using Aml.Core.PartiesAndLists.Profiles;
+using Aml.Core.SharedKernel;
 
 namespace Aml.Tests.Unit.Cases;
 
@@ -34,7 +40,7 @@ public class CaseReportTests
     // The columns view=full adds, by table, as the case report section lists them; every other table is the same in both views.
     [Theory]
     [InlineData("說明")]
-    [InlineData("命中", "受檢對象", "命中的姓名", "摘要：內部資料", "摘要：外部資料", "新聞摘要")]
+    [InlineData("命中", "受檢對象", "命中的姓名", "摘要：內部資料", "摘要：外部資料", "摘要：相符與差異", "摘要：關鍵佐證或缺口", "摘要：結論", "新聞摘要")]
     [InlineData("比對", "受檢對象的值", "名單的值", "備註")]
     [InlineData("證據", "說明")]
     [InlineData("證據分數")]
@@ -53,5 +59,33 @@ public class CaseReportTests
         Assert.DoesNotContain(summary, c => c.Identifying);
         Assert.Equal(added, full.Where(c => c.Identifying).Select(c => c.Header));
         Assert.Equal(full.Where(c => !c.Identifying).Select(c => c.Header), summary.Select(c => c.Header));
+    }
+
+    // The summary view's hits table: no summary sentence, since they quote compared values and notes (case report section).
+    [Fact]
+    public void The_summary_views_hits_table_holds_the_documented_columns() =>
+        Assert.Equal(
+            ["命中編號", "名單編號", "名單鍵", "名單名稱", "名單類別", "RCA", "附新聞", "名單條件", "身分判斷", "第三階段列號", "硬衝突", "身分理由碼", "結果", "結果代碼",
+             "複核優先序", "對外理由碼", "第 22 條建議", "第 22 條理由碼", "待查核事項", "資料品質", "無法比對項目", "若條件改變", "證據分數：身分合計", "證據分數：註記"],
+            Report(ReportView.Summary).Tables.Single(t => t.Name == "命中").Columns.Select(c => c.Header));
+
+    // A pair whose note quotes both birth dates (the calendar-year pattern): no cell of the summary view holds a date or the
+    // customer's name; the full view does.
+    [Fact]
+    public void No_summary_view_cell_holds_a_compared_value_or_the_customers_name()
+    {
+        var s = new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], Gender.Male, new PartialDate(1981, 3, 5), ["TW"], null, null, null, null, [], []);
+        var p = new SourceProfile(ProfileKey.Of("DJ:1"), Gender.Male, ["Chang Wen-hua"], [new PartialDate(1970, 3, 5)], ["TW"], [],
+            [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
+        var input = new CaseInput(s, [new CandidateRow("張文華", "1", null, false)], new Dictionary<string, SourceProfile> { ["1"] = p },
+            new Dictionary<string, IReadOnlyList<NewsItem>>(), []);
+        var analysis = CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 12, 3));
+        var revision = new AnalysisRecord("c1", 1, ScreeningAssessment.Review, analysis, ExplanationBuilder.Build(input, analysis), null, null, T0);
+        string[] Cells(ReportView view) => [.. CaseReport.Of(new CaseRecord("c1", "s1", "e1", CaseStatus.Open, 1, 1, T0, T0), revision, view)
+            .Tables.SelectMany(t => t.Rows.SelectMany(r => r)).Select(v => Convert.ToString(v, CultureInfo.InvariantCulture) ?? "")];
+        string[] personal = ["1981-03-05", "1970-03-05", "張文華"];
+
+        Assert.All(personal, value => Assert.Contains(Cells(ReportView.Full), c => c.Contains(value, StringComparison.Ordinal)));
+        Assert.All(personal, value => Assert.DoesNotContain(Cells(ReportView.Summary), c => c.Contains(value, StringComparison.Ordinal)));
     }
 }

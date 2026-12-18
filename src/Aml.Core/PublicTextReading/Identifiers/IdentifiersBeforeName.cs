@@ -38,7 +38,12 @@ internal static partial class IdentifiersBeforeName
     [GeneratedRegex($"(?:{GenderNouns})$")]
     private static partial Regex GenderBefore();
 
-    [GeneratedRegex($"{StatedAgeForms.NotThresholdOrApproximation}(?<a>{IdentifierItem.AgeNumber})$")]
+    // The digest reads an age off a run of identifiers (臺中市45歲男子), so a lookbehind, not a clause start, keeps a range's
+    // second number (30至40, 30歲至40歲, 三、四十) and a threshold (約, 不到 not after a verb, 不足, 至少, 高達, 幾十) out.
+    private const string NotThresholdOrApproximation =
+        $"(?<![\\d{StatedAgeForms.CjkNumerals}]|[\\d{StatedAgeForms.CjkNumerals}歲岁]\\s?[{StatedAgeForms.RangeMarks}]\\s?|(?<![找看想料得做辦買聽見遇拿收抓逮查追等接猜趕用吃睡])不到\\s?|(?:滿|約|逾|近|超過|未滿|年滿|不足|至少|高達|幾)\\s?)(?!(?<=[{StatedAgeForms.CjkNumerals}]、)[{StatedAgeForms.CjkNumerals}])";
+
+    [GeneratedRegex($"{NotThresholdOrApproximation}(?<a>{IdentifierItem.AgeNumber})$")]
     private static partial Regex AgeBefore();
 
     [GeneratedRegex($"(?:{Countries})籍$")]

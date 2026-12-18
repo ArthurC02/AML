@@ -80,7 +80,8 @@ public static class IdentityDecisionPolicy
 
         var deathFirst = deathBeforeOpening && !HardConflictGate.HasStrongSupport(e);
         var (row, decision, code) = Stage3Table.Row(e, deathFirst);
-        var reasons = Stage3Table.Reasons(pair, e, row, code, deathFirst, [.. blockedBy, .. notesCode], nameBirth);
+        // Where the name and birth match applies, a death before the opening is read whatever the support (identity-rules.md#death-before-account-opening).
+        var reasons = Stage3Table.Reasons(pair, e, row, code, deathFirst, [.. blockedBy, .. notesCode, .. nameBirth is null ? [] : recorded], nameBirth);
         if (s.IsEntity) return new IdentityResult(e, null, row, decision, reasons);
 
         var weight = FellegiSunter.Weigh(e, s, p, weights, nameFrequency);

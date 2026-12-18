@@ -7,8 +7,11 @@ using Aml.Core.SharedKernel.Normalization;
 
 namespace Aml.Core.PublicTextReading;
 
-/// <summary>An age read next to a name (<see cref="StatedAges.FindAll"/>): at the event (時年) or at the report date; uncertain when the mention is not whole.</summary>
-public sealed record StatedAge(int Age, bool StatedAtEventTime, bool Uncertain);
+/// <summary>
+/// An age read next to a name (<see cref="StatedAges.FindAll"/>): at the event (時年) or at the report date; uncertain when the
+/// mention is not whole, or when no closed form read it, then spanning Age to Upper.
+/// </summary>
+public sealed record StatedAge(int Age, bool StatedAtEventTime, bool Uncertain, int? Upper = null);
 
 /// <summary>
 /// Nothing of the customer, so the rules compare it without the text (platform-contract.md#the-document-reading); a birth
@@ -28,13 +31,13 @@ public sealed partial record NewsStated(
         var complete = true;
         var identifiers = NewsIdentifiers.Read(text, names, bounded: () => complete = false);
         var invalid = 0;
-        var (ages, fullAges) = StatedAges.FindBoth(text, names, invalidAge: () => invalid++);
+        var (ages, fullAges, intervals) = StatedAges.FindBoth(text, names, invalidAge: () => invalid++, unreadAge: () => complete = false);
         var full = names.Where(SearchedNameForms.IsFullForm).ToList();
         // A complete read of every form with no birth date means no full form has one either.
         var fullBirthDates = complete && !identifiers.Any(i => i.Kind == NewsIdentifierKind.BirthDate) ? []
             : NewsIdentifiers.Read(text, full, wholeWords: true, wholeMentions: true)
                 .Where(i => i.Kind == NewsIdentifierKind.BirthDate && !string.IsNullOrEmpty(i.Text)).Select(i => i.Text!).ToList();
-        return new(identifiers, complete, ToAges(ages), invalid, fullBirthDates, ToAges(fullAges),
+        return new(identifiers, complete, [.. ToAges(ages), .. intervals.Select(i => new StatedAge(i.Low, false, true, i.High))], invalid, fullBirthDates, ToAges(fullAges),
             full.Count == 0 ? null : RoleAChildCannotHold(text, full));
     }
 

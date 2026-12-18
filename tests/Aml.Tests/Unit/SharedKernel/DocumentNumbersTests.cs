@@ -18,6 +18,8 @@ public class DocumentNumbersTests
     [InlineData("8901234", "PASSPORT", true)]           // a run that wraps is not caught
     [InlineData("0000000A", "PASSPORT", true)]          // digits before a letter are not caught
     [InlineData("1234568", "PASSPORT", true)]
+    [InlineData("ABCD1", "PASSPORT", true)]             // one digit is no digit repeated
+    [InlineData("AB11", "PASSPORT", false)]
     [InlineData("A123456789", "TW_NATIONAL_ID", true)]  // a valid check digit is never caught
     [InlineData("F222222222", "TW_NATIONAL_ID", true)]
     [InlineData("J111111111", "TW_NATIONAL_ID", true)]

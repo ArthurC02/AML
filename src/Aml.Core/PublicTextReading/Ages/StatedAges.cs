@@ -21,20 +21,23 @@ internal static class StatedAges
         return found;
     }
 
-    /// <summary>Any name form and full forms only in one pass: a name searched the same way in both is matched once per sentence.</summary>
-    internal static (List<(int Age, bool StatedAtEventTime, bool Uncertain)> All, List<(int Age, bool StatedAtEventTime, bool Uncertain)> FullForms) FindBoth(
-        string text, IReadOnlyList<string> names, Action? invalidAge = null)
+    /// <summary>
+    /// Any name form and full forms only in one pass: a name searched the same way in both is matched once per sentence.
+    /// Intervals: the uncertain ages of expressions no closed form read (<see cref="UnreadAges"/>).
+    /// </summary>
+    internal static (List<(int Age, bool StatedAtEventTime, bool Uncertain)> All, List<(int Age, bool StatedAtEventTime, bool Uncertain)> FullForms, List<(int Low, int High)> Intervals) FindBoth(
+        string text, IReadOnlyList<string> names, Action? invalidAge = null, Action? unreadAge = null)
     {
         var (any, full) = (SentenceAges.Search(names, fullFormsOnly: false), SentenceAges.Search(names, fullFormsOnly: true));
-        var (all, fullForms) = (new List<(int, bool, bool)>(), new List<(int, bool, bool)>());
+        var (all, fullForms, intervals) = (new List<(int, bool, bool)>(), new List<(int, bool, bool)>(), new List<(int, int)>());
         var shared = new Dictionary<(string, bool), SentenceAges.NameAges>();
         foreach (var sentence in CjkText.Sentences(TextFolding.ForReading(text)))
         {
             shared.Clear();
-            SentenceAges.Read(sentence, any, all, invalidAge, store: shared, reuse: null);
+            SentenceAges.Read(sentence, any, all, invalidAge, store: shared, reuse: null, intervals, unreadAge);
             SentenceAges.Read(sentence, full, fullForms, invalidAge: null, store: null, reuse: shared);
         }
-        return (all, fullForms);
+        return (all, fullForms, intervals);
     }
 
     /// <summary>Only then may the ages conclude: which forms a longer Profile's search covers depends on their order.</summary>

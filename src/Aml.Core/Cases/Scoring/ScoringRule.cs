@@ -127,8 +127,11 @@ public static class ScoringRule
     {
         var p = policy ?? ScoringPolicy.Proposed;
         var e = r.Evidence;
-        var items = e.Values.OrderBy(v => v.Group).Select(v => Item(v, p, record, text)).ToList();
-        if (r.HardConflict is { } hard && r.Decision == IdentityDecision.NoMatch) return new(items, new List<string> { hard }, items.Sum(i => i.Points));
+        var veto = r.Decision == IdentityDecision.NoMatch ? r.HardConflict : null;
+        // A veto's own group, the one whose evidence carries its code, is a row at 0 (docs/feature/scoring-rule.md#how-todays-pieces-map).
+        var items = e.Values.OrderBy(v => v.Group)
+            .Select(v => veto is not null && v.Detail == veto ? Item(v, p, record, text) with { Code = null, Points = 0m } : Item(v, p, record, text)).ToList();
+        if (veto is not null) return new(items, new List<string> { veto }, items.Sum(i => i.Points));
         // The concluding rule is named: its points alone may look small or large.
         IEnumerable<string> concluding = r.Decision is IdentityDecision.Match or IdentityDecision.NoMatch ? r.ReasonCodes.Where(Concluding.Contains) : [];
         return new(items, [.. HeldHardConflict(r), .. concluding, .. Caps(r, entityRecord)], items.Sum(i => i.Points));

@@ -14,21 +14,32 @@ internal static class ProfileDateReader
     internal static List<PartialDate> DatesOfBirth(List<string[]> dates, List<string> findings)
     {
         // A cell may hold several dates ("1980/05/20 / 1950/01/01"): each is a birth date of its own.
-        var cells = dates.Where(r => r[1] == "Date of Birth").Select(r => PartialDate.ParseAll(r.ElementAtOrDefault(2))).ToList();
-        var parsed = cells.OfType<IReadOnlyList<PartialDate>>().SelectMany(d => d).ToList();
-        if (parsed.Count > 1) findings.Add(Findings.ProfileMultipleDob);
-        if (cells.Any(d => d is null)) findings.Add($"{Unparseable}:Date of Birth");
-        return parsed;
+        var births = Read(dates, "Date of Birth", findings, out var unparseable);
+        if (births.Count > 1) findings.Add(Findings.ProfileMultipleDob);
+        if (unparseable) findings.Add($"{Unparseable}:Date of Birth");
+        return births;
     }
 
     internal static List<PartialDate> DeathDates(List<string[]> dates, List<string> findings)
     {
-        var cells = dates.Where(r => r[1] == Findings.DateOfDeathField).Select(r => PartialDate.ParseAll(r.ElementAtOrDefault(2))).ToList();
-        if (cells.Any(d => d is null)) findings.Add($"{Unparseable}:{Findings.DateOfDeathField}");
-        var deaths = cells.OfType<IReadOnlyList<PartialDate>>().SelectMany(d => d).Distinct().ToList();
+        var deaths = Read(dates, Findings.DateOfDeathField, findings, out var unparseable);
+        if (unparseable) findings.Add($"{Unparseable}:{Findings.DateOfDeathField}");
         if (deaths.Count > 1) findings.Add($"{Ambiguous}:{Findings.DateOfDeathField}");
         return deaths;
     }
+
+    // A blank or placeholder cell is a missing date with its finding; a row without its date cell, and a sentinel date
+    // (1900-01-01, written with digits), stay UNPARSEABLE (docs/feature/extraction-and-normalization.md#date-precision).
+    private static List<PartialDate> Read(List<string[]> dates, string field, List<string> findings, out bool unparseable)
+    {
+        var cells = dates.Where(r => r[1] == field).Select(r => r.ElementAtOrDefault(2)).ToLookup(IsMissing);
+        findings.AddRange(MissingFieldFindings(cells[true].Select(raw => (field, true, raw))));
+        var read = cells[false].Select(PartialDate.ParseAll).ToList();
+        unparseable = read.Any(d => d is null);
+        return read.OfType<IReadOnlyList<PartialDate>>().SelectMany(d => d).Distinct().ToList();
+    }
+
+    private static bool IsMissing(string? raw) => raw is not null && SourceValues.NullIfPlaceholder(raw) is null && !raw.Any(char.IsAsciiDigit);
 
     // An unreadable flag is AMBIGUOUS, not UNPARSEABLE: the flag decides nothing, so it must not downgrade a hard conflict
     // as an unparsed Profile value does (HardConflictGate.SourceQualityConcern).

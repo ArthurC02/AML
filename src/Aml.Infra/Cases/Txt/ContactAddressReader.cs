@@ -1,6 +1,7 @@
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.SharedKernel.Normalization;
 using static Aml.Infra.Cases.Txt.SubjectFields;
+using static Aml.Infra.PartiesAndLists.Txt.ExportCells;
 
 namespace Aml.Infra.Cases.Txt;
 
@@ -11,15 +12,19 @@ internal static class ContactAddressReader
 
     private static bool IsCountryHeading(string line) => line.EndsWith(CountryHeadingSuffix, StringComparison.Ordinal);
 
-    // Contact file: a "<role>(國家)" heading, then "地址" and the address, then the block's own "國家" label and value.
+    // Contact file: a "<role>(國家)" heading, then "地址" and the address, then the block's own "國家" label and value; a
+    // blank address shows as that label.
     internal static List<Address> Read(string[] lines, List<string> findings)
     {
         var contact = lines.Select(l => l.Trim()).ToArray();
-        return Enumerable.Range(0, Math.Max(0, contact.Length - 2))
+        var blocks = Enumerable.Range(0, Math.Max(0, contact.Length - 2))
             .Where(i => IsCountryHeading(contact[i]) && contact[i + 1] == "地址")
-            .Select(i => (Heading: i, Raw: SourceValues.NullIfPlaceholder(contact[i + 2])))
-            .Where(x => x.Raw is not null)
-            .Select(x => MakeAddress(contact[x.Heading][..^CountryHeadingSuffix.Length], x.Raw!, BlockCountry(contact, x.Heading), findings))
+            .Select(i => (Heading: i, Role: contact[i][..^CountryHeadingSuffix.Length], Raw: contact[i + 2] == "國家" ? "" : contact[i + 2]))
+            .ToList();
+        findings.AddRange(MissingFieldFindings(blocks.Where(b => b.Raw.Length == 0).Select(b => (b.Role, true, (string?)b.Raw))));
+        return blocks
+            .Where(b => SourceValues.NullIfPlaceholder(b.Raw) is not null)
+            .Select(b => MakeAddress(b.Role, b.Raw, BlockCountry(contact, b.Heading), findings))
             .ToList();
     }
 

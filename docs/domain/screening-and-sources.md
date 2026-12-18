@@ -90,7 +90,7 @@ The mapping applies to every mapped category whose flag is `MISSING`, and so to 
 - An active wanted-list entry is OFFICIAL_WANTED_LIST, so the Sanction stays UNKNOWN with `SANCTION_MEASURE_NOT_CONFIRMED`.
 - UNKNOWN with `SANCTION_MEASURE_NOT_CONFIRMED` when no active, named measure is recorded (e.g. a delisted entry, or a Sanction category without an official-list entry).
 - UNKNOWN with `FLAG_CATEGORY_CONFLICT` when the category is Sanction, or the official-list entry names a sanction and its status does not say it is no longer in force, but 黑名單 = NO: the flag never clears either.
-- NOT_HIT only when 黑名單 = NO, the Profile has no Sanction category and its entry naming a sanction, if any, has a status saying it is no longer in force.
+- NOT_HIT only when 黑名單 = NO, the Profile has no Sanction category and its entry naming a sanction, if any, has a status saying it is no longer in force; with such an entry the NOT_HIT condition carries `SANCTION_MEASURE_NOT_CONFIRMED` too.
 - A generic `Active` Profile status is not automatically an active sanction measure.
 
 ### Other official list condition

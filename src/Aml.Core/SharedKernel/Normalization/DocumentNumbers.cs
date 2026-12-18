@@ -61,11 +61,11 @@ public static partial class DocumentNumbers
     /// P0000000 or 1234567. Not caught: a run after a letter (P1234567), a run that wraps (8901234). A valid Taiwan national
     /// ID is never caught (F222222222 is one).
     /// </summary>
-    private static bool IsPlaceholderNumber(string key)
+    internal static bool IsPlaceholderNumber(string key)
     {
         if (TaiwanNationalId.Read(key) is not null) return false;
         var digits = key.TrimStart("ABCDEFGHIJKLMNOPQRSTUVWXYZ".ToCharArray());
-        if (digits.Length == 0 || !digits.All(char.IsAsciiDigit)) return false;
+        if (digits.Length < 2 || !digits.All(char.IsAsciiDigit)) return false;
         if (digits.Distinct().Count() == 1) return true;
         if (digits.Length != key.Length) return false;
         var step = digits[1] - digits[0];

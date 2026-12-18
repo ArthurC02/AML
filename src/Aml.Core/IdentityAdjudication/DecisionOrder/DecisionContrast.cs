@@ -131,9 +131,10 @@ internal static class DecisionContrast
         !s.IsEntity && DirectDocumentMatch.NameHolds(e) && DirectDocumentMatch.NothingAgainst(p, e, r.HardConflict, r.ReasonCodes)
         && DirectDocumentMatch.Against(e, CodesWithRecorded(r, s, p)).Count == 0;
 
-    // What IdentityDecisionPolicy.Decide hands the MATCH paths: r lists DEATH_BEFORE_ACCOUNT_OPENING only without HIGH or UNIQUE support, so add it.
+    // What IdentityDecisionPolicy.Decide hands the MATCH paths: r may lack DEATH_BEFORE_ACCOUNT_OPENING beside HIGH or UNIQUE support, so add it once.
     private static IReadOnlyList<string> CodesWithRecorded(IdentityResult r, ScreenedSubject s, SourceProfile p) =>
-        HardConflictGate.DeathBeforeAccountOpening(s, p) ? [.. r.ReasonCodes, ReasonCodes.DeathBeforeAccountOpening] : r.ReasonCodes;
+        HardConflictGate.DeathBeforeAccountOpening(s, p) && !r.ReasonCodes.Contains(ReasonCodes.DeathBeforeAccountOpening)
+            ? [.. r.ReasonCodes, ReasonCodes.DeathBeforeAccountOpening] : r.ReasonCodes;
 
     private static List<AssumedEvidence> Assumptions(Evidence? dob)
     {

@@ -20,11 +20,8 @@ public class StatedAgesTests
     [InlineData("张文华（45岁）涉嫌诈骗", 45)]
     [InlineData("張文華（1歲）", 1)]
     [InlineData("張文華（120歲）", 120)]
-    [InlineData("王大同、張文華分別為44歲、45歲", 45)]
-    [InlineData("張文華與王大同分別44、45歲", 44)]
     [InlineData("張文華（４５歲）", 45)]                 // full-width digits read as their half-width value
     [InlineData("４５歲的張文華遭起訴", 45)]
-    [InlineData("王大同、張文華分別為４４歲、４５歲", 45)]
     [InlineData("Chang Wen-Hua, aged ４５, was indicted", 45)]
     [InlineData("25歲的張文華遭起訴", 25)]              // the age before a whole mention
     [InlineData("25歲的張文華。", 25)]
@@ -71,15 +68,6 @@ public class StatedAgesTests
     public void A_digit_run_touching_a_supplementary_plane_digit_is_no_age() =>
         Assert.Empty(StatedAges.FindAll("張文華（3𝟝歲）", ["張文華"]));
 
-    // A 分別 participant is a list element ending with the name; certain when the name is whole on the left there (the
-    // element itself, a role word or a safe preceder before it), uncertain (?) otherwise: 歐陽張文華 may be another person.
-    [Theory]
-    [InlineData("王大同、歐陽張文華分別為44歲、25歲。", "25?")]
-    [InlineData("王大同、被告張文華分別為44歲、25歲。", "25")]
-    [InlineData("張文華、李小明分別為45歲、30歲。", "45,30")]
-    public void A_respectively_participant_ends_with_the_name(string text, string ages) =>
-        Assert.Equal(ages, string.Join(",", StatedAges.FindAll(text, ["張文華", "李小明"]).Select(a => $"{a.Age}{(a.Uncertain ? "?" : "")}")));
-
     [Theory]
     [InlineData("張文華七八十歲")]           // approximation
     [InlineData("張文華20多歲")]             // range
@@ -92,6 +80,102 @@ public class StatedAgesTests
     [InlineData("張文華（٤٥歲）")]                    // digits of another script are no age
     public void Approximations_thresholds_and_other_people_are_not_stated_ages(string text) =>
         Assert.Null(StatedAges.FindStatedAge(text, ["張文華"]));
+
+    // An age followed by 的 is the noun's after it; an approximation, threshold or range is no stated age (identity-rules.md
+    // #age-stated-in-a-source).
+    [Theory]
+    [InlineData("被告張文華，30歲的李四為其友人。")]
+    [InlineData("張文華（25歲的兒子到場）")]
+    [InlineData("張文華（40歲左右）")]
+    [InlineData("張文華40歲上下")]
+    [InlineData("張文華65歲以上")]
+    [InlineData("張文華18歲以下")]
+    [InlineData("張文華30歲出頭")]
+    [InlineData("張文華40歲許")]
+    [InlineData("張文華30歲至40歲")]
+    [InlineData("張文華30歲到40歲")]
+    [InlineData("不到30歲的張文華")]
+    [InlineData("不足18歲的張文華")]
+    [InlineData("至少40歲的張文華")]
+    [InlineData("高達70歲的張文華")]
+    [InlineData("30至40歲的張文華")]
+    [InlineData("30到40歲的張文華")]
+    [InlineData("30～40歲的張文華")]
+    [InlineData("30-40歲的張文華")]
+    [InlineData("三、四十歲的張文華")]
+    [InlineData("幾十歲的張文華")]
+    [InlineData("張文華、李小明分別為44歲、2人")]   // a bare number after an age
+    [InlineData("Chang Wen-hua, aged 3 months, was found")]
+    [InlineData("Chang Wen-hua, aged 18 to 25, was found")]
+    [InlineData("張文華45歲至50")]
+    // No closed form: no terminator after the unit, or no clause start before the number.
+    [InlineData("張文華45歲到案說明。")]
+    [InlineData("張文華，45歲－退休教師。")]
+    [InlineData("Chang Wen-hua, aged 45 - a retired teacher")]
+    [InlineData("張文華，3歲女兒走失。")]
+    [InlineData("張文華，45歲前後。")]
+    [InlineData("快45歲的張文華")]
+    [InlineData("平均45歲的張文華")]
+    [InlineData("45歲或50歲的張文華")]
+    [InlineData("警方找不到25歲的張文華")]
+    [InlineData("Chang Wen-hua, aged 45 at the time")]
+    [InlineData("about 45-year-old Chang Wen-hua")]
+    [InlineData("張文華，二十五六歲。")]
+    [InlineData("30歲至40歲的張文華")]
+    [InlineData("30歲到40歲的張文華")]
+    [InlineData("30歲～40歲的張文華")]
+    [InlineData("30歲-40歲的張文華")]
+    [InlineData("不到 30 歲的張文華")]
+    [InlineData("約 30 歲的張文華")]
+    [InlineData("未滿 18 歲的張文華")]
+    [InlineData("時年約 30 歲的張文華")]
+    [InlineData("時年不到 30 歲的張文華")]
+    [InlineData("王大同、張文華分別為44歲、30歲至40歲。")]
+    [InlineData("王大同、張文華分別為44歲、30歲左右。")]
+    [InlineData("王大同、張文華分別為44歲、30歲時涉案。")]
+    [InlineData("王大同、張文華分別為44歲、30歲的兒子。")]
+    [InlineData("30–40歲的張文華")]
+    [InlineData("張文華30歲–40歲涉嫌詐欺")]
+    [InlineData("30-40-year-old Chang Wen-hua was indicted.")]
+    [InlineData("30 to 40-year-old Chang Wen-hua was indicted.")]
+    [InlineData("張文華45歲到50歲")]
+    [InlineData("張文華45歲～50")]
+    [InlineData("Chang Wen-hua, aged 18-25, was found")]
+    // 的 and a noun, or list numbering, before or after the age: no closed form; nor a number after a choice or list mark.
+    [InlineData("王大同、張文華分別為44歲、45歲")]
+    [InlineData("張文華與王大同分別44、45歲")]
+    [InlineData("張文華、李小明分別為44、42歲")]
+    [InlineData("據報張文華、王大同分別為30歲、40歲。")]
+    [InlineData("主嫌張文華與25歲的張文華明遭起訴")]
+    [InlineData("2.5歲的張文華")]
+    [InlineData("2.5-year-old Chang Wen-hua")]
+    [InlineData("30歲及40歲的張文華")]
+    [InlineData("張文華，45歲的他涉嫌詐欺。")]
+    [InlineData("張文華，45歲的被告否認。")]
+    [InlineData("張文華，45歲的男子涉嫌詐欺。")]
+    [InlineData("張文華，45歲的張男涉嫌詐欺。")]
+    [InlineData("一、25歲的張文華涉嫌詐欺。")]
+    [InlineData("1、25歲的張文華涉嫌詐欺。")]
+    [InlineData("30、40歲的張文華涉嫌詐欺。")]
+    [InlineData("30及40歲的張文華涉嫌詐欺。")]
+    [InlineData("30/40歲的張文華涉嫌詐欺。")]
+    [InlineData("30〜40歲的張文華涉嫌詐欺。")]
+    [InlineData("Chang Wen-hua, aged 3.5 months, was found.")]
+    [InlineData("Chang Wen-hua, aged 3٥, was found.")]
+    public void Ages_of_another_noun_approximations_and_ranges_are_not_read(string text) =>
+        Assert.Empty(StatedAges.FindAll(text, ["張文華", "李小明", "Chang Wen-hua"]));
+
+    [Theory]
+    [InlineData("張文華，45歲。", "張文華", "45")]
+    [InlineData("張文華，45歲，涉嫌詐欺", "張文華", "45")]
+    [InlineData("張文華（45歲）", "張文華", "45")]
+    [InlineData("45歲的張文華", "張文華", "45")]
+    [InlineData("被告張文華，30歲的李四為其友人。", "李四", "30")]
+    [InlineData("Chang Wen-hua, aged 45, was found", "Chang Wen-hua", "45")]
+    [InlineData("Chang Wen-hua, aged 45.", "Chang Wen-hua", "45")]
+    [InlineData("張文華45歲時因詐欺被捕", "張文華", "45@event")]   // 歲時: the age at the event, as 時年
+    public void Plain_ages_are_still_read(string text, string name, string ages) =>
+        Assert.Equal(ages, string.Join(",", StatedAges.FindAll(text, [name]).Select(a => $"{a.Age}{(a.StatedAtEventTime ? "@event" : "")}")));
 
     [Theory]
     [InlineData("張文華", 3, true)]            // the end of the text
@@ -122,21 +206,16 @@ public class StatedAgesTests
         Assert.Equal([(30, false, !whole)], StatedAges.FindAll(text, ["張文華"]));
     }
 
-    // Every 分別 statement of a sentence is read; two ages around one mention are both read.
+    // Two ages around one mention are both read.
     [Theory]
-    [InlineData("王大同、張文華分別為44歲、30歲. 王大同、張文華分別為44歲、45歲.", "30,45")]
-    [InlineData("王大同、張文華分別為44歲、30歲, 王大同、張文華分別為44歲、45歲", "30,45")]
     [InlineData("30歲的張文華（45歲）。", "45,30")]
     [InlineData("45歲的張文華（30歲）。", "30,45")]
-    [InlineData("據報張文華、王大同分別為30歲、40歲。", "30")]
-    [InlineData("王大同、歐陽張文華分別為44歲、25歲。", "25?")]
     public void Every_statement_and_both_sides_of_a_mention_are_read(string text, string ages) =>
         Assert.Equal(ages, string.Join(",", StatedAges.FindAll(text, ["張文華"]).Select(a => $"{a.Age}{(a.Uncertain ? "?" : "")}")));
 
     // Every age next to the name is read; one before a name that is not a whole mention is marked uncertain (?). The page
     // reader (FindStatedAge) shows an age only when exactly one distinct certain age is read.
     [Theory]
-    [InlineData("主嫌張文華與25歲的張文華明遭起訴", "25?", null)]
     [InlineData("45歲的張文華表示不知情", "45?", null)]
     [InlineData("25歲的張文華遭起訴", "25", 25)]
     [InlineData("張文華（45歲）表示", "45", 45)]
@@ -149,8 +228,7 @@ public class StatedAgesTests
     [InlineData("25歲的張文華PRIVATE遭起訴", "25?", null)]  // a private-use (造字) character, U+E000 written in below, after the name
     // Every age, in either order.
     [InlineData("25歲的張文華明。張文華（30歲）。", "25?,30", 30)]
-    [InlineData("主嫌張文華與25歲的張文華明遭起訴。張文華（60歲）稱不知情。", "25?,60", 60)]
-    [InlineData("張文華（60歲）稱不知情。主嫌張文華與25歲的張文華明遭起訴。", "60,25?", 60)]
+    [InlineData("主嫌張文華與張文華明遭起訴。張文華（60歲）稱不知情。", "60", 60)]
     [InlineData("張文華（60歲）稱不知情。張文華（45歲）否認。", "60,45", null)] // two certain ages: the page shows none
     public void Every_age_is_read_and_one_before_a_name_that_is_not_whole_is_uncertain(string text, string ages, int? pageAge)
     {

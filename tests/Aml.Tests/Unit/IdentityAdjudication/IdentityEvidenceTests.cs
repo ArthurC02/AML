@@ -394,7 +394,7 @@ public class IdentityEvidenceTests
     public void Age_at_the_event_is_not_compared_with_the_report_date()
     {
         var r = IdentityDecisionPolicy.Decide(Subject(), Profile(), News("張文華時年30歲時涉嫌詐欺。"));
-        Assert.Equal((Uncertain, ReasonCodes.AgeNotComparable, "報導年齡 30 歲（時年，事件當時）；事件日期未知，不與報導日期比較"),
+        Assert.Equal((Uncertain, ReasonCodes.AgeNotComparable, "報導年齡 30 歲（事件當時）；事件日期未知，不與報導日期比較"),
             (r.Evidence[EvidenceGroup.StatedAge].Status, r.Evidence[EvidenceGroup.StatedAge].Detail, r.Evidence[EvidenceGroup.StatedAge].Note));
         Assert.DoesNotContain(ReasonCodes.AgeDifferenceAtReport, r.ReasonCodes);
         Assert.Equal(30, StatedAges.FindStatedAge("張文華時年30歲時涉嫌詐欺。", ["張文華"]));

@@ -890,7 +890,7 @@ public class MatchWeightTests
     // or the age would make it 18 if counted; the pair stays at row 4.
     [Theory]
     [InlineData("負責人張文華（男）涉嫌", "STATED_GENDER")]
-    [InlineData("負責人張文華45歲涉嫌", "STATED_AGE")]
+    [InlineData("負責人張文華（45歲）涉嫌", "STATED_AGE")]
     public void A_news_value_restating_a_compared_field_does_not_reach_the_match_threshold(string text, string restating)
     {
         var s = Customer(Gender.Male);

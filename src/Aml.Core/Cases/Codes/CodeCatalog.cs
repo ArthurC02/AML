@@ -16,7 +16,7 @@ public sealed record CodeEntry(string Code, string Kind, string Name, string Des
 /// <summary>The single source of every emitted code's meaning (GET /api/codes); values joined with "；" are looked up one by one.</summary>
 public static class CodeCatalog
 {
-    public const string Version = "codes-56";
+    public const string Version = "codes-57";
 
     private const string Sources = "docs/feature/external-sources.md";
     private const string Identity = "docs/feature/identity-adjudication.md";
@@ -61,7 +61,7 @@ public static class CodeCatalog
         ("IDENTITY_REASON", "NO_NON_PREREQUISITE_SUPPORT", "僅前提條件相符", "除姓名、國籍、性別等前提條件外沒有任何佐證；第三階段第 6 列。", "Stage3Table.Row", Identity + "#stage-3-table"),
         ("IDENTITY_REASON", "AGE_COMPATIBLE_AT_REPORT", "報導年齡相容", "新聞所述年齡與推算年齡相差在 2 歲內；不是佐證。", "StatedAgeCheck.Check", Identity + "#age-stated-in-a-source"),
         ("IDENTITY_REASON", "AGE_DIFFERENCE_AT_REPORT", "報導年齡不符", "新聞所述年齡依報導日期推得的出生區間都與受檢對象的出生日期相差超過 2 年（即年齡相差超過 2 歲；2 月 29 日附近可差一天）；第三階段第 1 列，同類證件相符時為第 2 列，本代碼並列記錄。沒有其他相容的所載值、名單本身也沒有出生日期時，另以 STATED_DOB_CONFLICT 排除。", "StatedAgeCheck.Check", Identity + "#age-stated-in-a-source"),
-        ("IDENTITY_REASON", "AGE_NOT_COMPARABLE", "報導年齡無法比對", "新聞有年齡，但缺完整出生日期或報導日期，或年齡是事件當時（時年）。", "StatedAgeCheck.Check", Identity + "#age-stated-in-a-source"),
+        ("IDENTITY_REASON", "AGE_NOT_COMPARABLE", "報導年齡無法比對", "新聞有年齡，但缺完整出生日期或報導日期，或年齡是事件當時（時年、歲時）。", "StatedAgeCheck.Check", Identity + "#age-stated-in-a-source"),
         ("IDENTITY_REASON", "NEWS_BIRTH_DATE_AGREES", "新聞所載出生日期相符", "新聞在名單人物姓名旁所載的出生日期與受檢對象相符；名單本身沒有相符的出生日期時是佐證（完整日期 MEDIUM，其餘 LOW），不是直接識別資料。", "NewsStatedCheck.CheckBirthDate", Identity + "#birth-date-and-gender-stated-in-a-source"),
         ("IDENTITY_REASON", "NEWS_BIRTH_DATE_DIFFERENCE", "新聞所載出生日期不符", "新聞在名單人物姓名旁所載的出生日期都與受檢對象不符；軟衝突，第三階段第 1 列。同類證件相符時為第 2 列，本代碼並列記錄。名單本身的出生日期相符時只顯示，不是衝突。都相差超過 2 年、名單本身沒有出生日期時，另以 STATED_DOB_CONFLICT 排除。", "NewsStatedCheck.CheckBirthDate", Identity + "#birth-date-and-gender-stated-in-a-source"),
         ("IDENTITY_REASON", "NEWS_BIRTH_DATE_AMBIGUOUS", "新聞所載出生日期分歧", "同一寫法的姓名旁有分散的出生日期，其中之一與受檢對象相符；不是佐證。", "NewsStatedCheck.CheckBirthDate", Identity + "#birth-date-and-gender-stated-in-a-source"),
@@ -131,7 +131,7 @@ public static class CodeCatalog
         ("CONDITION_REASON", SourceConditions.PageFirmStageNotRead, "網頁公司未讀法律階段", "收到網頁判斷為負面，所列公司的程序階段沒有讀取，模型列出的當事人也只是候選、不是此事件屬於此公司的證據；ADVERSE_MEDIA 條件為 UNKNOWN，待複核閱讀網頁。不會是 HIT。", "SourceConditions.FromPageJudgment", Sources + "#a-firm-named-on-a-received-page"),
         ("CONDITION_REASON", "UNMAPPED_CATEGORY", "未對應的類別", "名單類別沒有對應的名單類型；UNKNOWN，待複核。", "SourceConditions.Determine", Watchlist + "#reason-codes"),
         ("CONDITION_REASON", SourceConditions.OfficialListEntryNotActive, "官方名單紀錄非有效", "官方名單紀錄載有狀態且不是 Active（例如已除名）；OTHER_OFFICIAL_LIST 條件不因此為 HIT：依類別或黑名單＝YES 時為 UNKNOWN，待複核；黑名單＝NO 時為 NOT_HIT，仍標示此碼。", "SourceConditions.Determine", Watchlist + "#reason-codes"),
-        ("CONDITION_REASON", "SANCTION_MEASURE_NOT_CONFIRMED", "制裁措施未確認", "制裁名單未確認現行措施；條件為 UNKNOWN。", "SourceConditions.Determine", Watchlist + "#sanction-condition"),
+        ("CONDITION_REASON", "SANCTION_MEASURE_NOT_CONFIRMED", "制裁措施未確認", "制裁名單未確認現行措施；條件為 UNKNOWN，但黑名單旗標為否且名單狀態表示措施已不再有效（例如已除名）時為 NOT_HIT。", "SourceConditions.Determine", Watchlist + "#sanction-condition"),
         ("CONDITION_REASON", "RCA_OUTSIDE_STATUTORY_SCOPE", "RCA 超出法定範圍", "關係不在法定 RCA 範圍內。", "SourceConditions.Determine", Watchlist + "#rca-relationship-scope"),
         ("CONDITION_REASON", StageVote.ReadersDisagree, "法律階段讀取者不一致", "有回答的法律階段讀取者讀出的階段不同。只設定一個模型時取規則的階段；設定兩個模型時，未經第二次判讀確認的不一致，須自行閱讀新聞判斷階段。各方讀出的階段見 stageReaders。", "StageVote.Decide", Watchlist + "#three-readers"),
         ("CONDITION_REASON", StageVote.ReaderNoAnswer, "法律階段模型回答缺值", "初次投票的模型回答缺值，或第二次判讀的呼叫失敗、逾時或時間用盡。缺值不以其他讀取者或規則補上，階段為 UNKNOWN；單則新聞的第二次判讀缺值保留原投票依據。缺值者列在 stageReaders 中，沒有階段（與回答 UNKNOWN 不同）。條件為 HIT 或 UNKNOWN 時，批次工作先重試，最後一次嘗試才寫入；NOT_HIT 條件照樣標示，但不重試。", "StageVote.Decide", Watchlist + "#three-readers"),

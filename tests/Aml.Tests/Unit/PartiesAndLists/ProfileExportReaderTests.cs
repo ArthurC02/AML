@@ -40,7 +40,8 @@ public class ProfileExportReaderTests
     }
 
     // A Profile birth or death date cell: the dates read and the date findings. Two dates in a cell are two values; any other
-    // remainder, a placeholder or ROC year 0 is unparseable; dates of death that differ leave none, AMBIGUOUS.
+    // remainder, a sentinel date or ROC year 0 is unparseable; a blank or placeholder cell is missing with its finding; dates
+    // of death that differ leave none, AMBIGUOUS.
     [Theory]
     [InlineData("Date of Birth", "1980-05-20", "1980-05-20", "")]
     [InlineData("Date of Birth", "1950-01-01 1980-05-20", "1950-01-01,1980-05-20", "PROFILE_MULTIPLE_DOB")]
@@ -61,10 +62,29 @@ public class ProfileExportReaderTests
     [InlineData("Date of Death", "1990-01-01 1995-03-04", "", "AMBIGUOUS:Date of Death")]
     [InlineData("Date of Death", "1900-01-01", "", "UNPARSEABLE:Date of Death")]
     [InlineData("Date of Death", "1990-01-01|1899-12-30", "1990-01-01", "UNPARSEABLE:Date of Death")]
+    [InlineData("Date of Birth", "", "", "FIELD_BLANK:Date of Birth")]
+    [InlineData("Date of Birth", "-", "", "PLACEHOLDER_DASH:Date of Birth")]
+    [InlineData("Date of Birth", "未提供", "", "PLACEHOLDER_TEXT:Date of Birth")]
+    [InlineData("Date of Birth", "N/A", "", "PLACEHOLDER_TEXT:Date of Birth")]
+    [InlineData("Date of Birth", "1980-05-20|-", "1980-05-20", "PLACEHOLDER_DASH:Date of Birth")]
+    [InlineData("Date of Death", "1990-01-01|未提供", "1990-01-01", "PLACEHOLDER_TEXT:Date of Death")]
+    [InlineData("Date of Birth", "1980-05-20|1980-05-20", "1980-05-20", "")]   // two rows of one date are one date
     public void A_profile_date_cell_reads_as_its_dates(string kind, string cells, string dates, string findings)
     {
         var p = ProfileWithDates(kind, cells);
         var read = kind == "Date of Birth" ? p.DatesOfBirth : p.DateOfDeath is { } death ? [death] : [];
         Assert.Equal((dates, findings), (string.Join(",", read), string.Join(",", p.Findings.Where(f => f.Contains("Date of", StringComparison.Ordinal) || f == Findings.ProfileMultipleDob))));
+    }
+
+    // A row is numbered only by digits, half or full width; a sign is no row number.
+    [Theory]
+    [InlineData("1", "1980-05-20")]
+    [InlineData("１", "1980-05-20")]
+    [InlineData("+1", "")]
+    [InlineData("-1", "")]
+    public void Only_a_row_numbered_by_digits_is_a_table_row(string number, string dates)
+    {
+        var p = ProfileExportReader.ParseProfile(string.Concat(ProfileHead.Append($"{number}\tDate of Birth\t1980-05-20").Select(l => l + "\n")));
+        Assert.Equal(dates, string.Join(",", p.DatesOfBirth));
     }
 }

@@ -37,18 +37,19 @@ public static class StatedAgeCheck
     internal static bool HoldsOpen(ScreenedSubject s, IReadOnlyList<NewsItem> news, IReadOnlyList<NewsStated> stated) =>
         Compared(s, news, stated, fullFormsOnly: false).Any(a => a.Evidence.Status == ComparisonStatus.Exact);
 
-    /// <summary>An uncertain age (next to a mention that is not whole) blocks and holds open, but never closes.</summary>
+    /// <summary>An uncertain age (next to a mention that is not whole, or unread) blocks and holds open, but never closes.</summary>
     internal static bool Concludes(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, IReadOnlyList<NewsStated> stated) =>
         StatedAges.SearchesEveryName(p.Names) && !HoldsOpen(s, news, stated)
         && Compared(s, news, stated, fullFormsOnly: true).Any(a => !a.Uncertain && a.Evidence.Status == ComparisonStatus.Conflict);
 
     private static IEnumerable<(Evidence Evidence, bool Uncertain, int Item)> Compared(ScreenedSubject s, IReadOnlyList<NewsItem> news, IReadOnlyList<NewsStated> stated, bool fullFormsOnly) =>
-        news.SelectMany((n, i) => (fullFormsOnly ? stated[i].FullFormAges : stated[i].Ages).Select(a => (Compare(s, n, a.Age, a.StatedAtEventTime), a.Uncertain, i)));
+        news.SelectMany((n, i) => (fullFormsOnly ? stated[i].FullFormAges : stated[i].Ages).Select(a => (Compare(s, n, a), a.Uncertain, i)));
 
-    private static Evidence Compare(ScreenedSubject s, NewsItem news, int stated, bool statedAtEventTime)
+    private static Evidence Compare(ScreenedSubject s, NewsItem news, StatedAge age)
     {
-        if (statedAtEventTime)
-            return NotComparable($"報導年齡 {stated} 歲（時年，事件當時）；事件日期未知，不與報導日期比較");
+        var stated = age.Upper is { } upper && upper > age.Age ? $"{age.Age}–{upper}" : $"{age.Age}";
+        if (age.StatedAtEventTime)
+            return NotComparable($"報導年齡 {stated} 歲（事件當時）；事件日期未知，不與報導日期比較");
         if (s.DateOfBirth is not { Precision: DatePrecision.Day } dob || news.PublishedOn is not { Precision: DatePrecision.Day } at)
             return NotComparable(s.DateOfBirth is { } partial && news.PublishedOn is { } on && partial.MaxAgeAt(on) >= 0
                 ? $"報導年齡 {stated} 歲；缺少完整出生日期或報導日期，依報導日期 {on} 可能為 {AgeRange(partial, on)}，不比較"
@@ -58,17 +59,17 @@ public static class StatedAgeCheck
         var note = $"報導年齡 {stated} 歲；依報導日期 {at} 推算 {exactAge} 歲";
         // The two-year rule of a birth date, on the births the age allows. Away from 29 February that is a ±2 age difference;
         // at it the two differ by a day.
-        return !BirthsMoreThanYearsFrom(dob, stated, at, EvidenceBuilder.DobToleranceYears)
+        return !BirthsMoreThanYearsFrom(dob, age.Age, age.Upper ?? age.Age, at, EvidenceBuilder.DobToleranceYears)
             ? new Evidence(EvidenceGroup.StatedAge, Direction.Neutral, ComparisonStatus.Exact, Strength.None, ReasonCodes.AgeCompatibleAtReport, note)
             : new Evidence(EvidenceGroup.StatedAge, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.AgeDifferenceAtReport, note);
     }
 
-    // An age reaching before year 1 is a misreading, never a conflict.
-    private static bool BirthsMoreThanYearsFrom(PartialDate dob, int age, PartialDate at, int years)
+    // An age reaching before year 1 is a misreading, never a conflict. An uncertain span allows the births of all its ages.
+    private static bool BirthsMoreThanYearsFrom(PartialDate dob, int low, int high, PartialDate at, int years)
     {
         var (on, born) = (at.LatestDay, dob.LatestDay);
-        if (age + 1 >= on.Year) return false;
-        var (earliest, latest) = (on.AddYears(-(age + 1)).AddDays(1), on.AddYears(-age));
+        if (high + 1 >= on.Year) return false;
+        var (earliest, latest) = (on.AddYears(-(high + 1)).AddDays(1), on.AddYears(-low));
         return born > latest.AddYears(years) || earliest > born.AddYears(years);
     }
 

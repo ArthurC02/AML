@@ -1,3 +1,4 @@
+using System.Globalization;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Normalization;
 
@@ -23,5 +24,5 @@ internal static class ExportCells
 
     internal static string[] Cells(string line) => line.Split('\t').Select(c => c.Trim()).ToArray();
 
-    internal static bool IsNumberedRow(string[] cells) => int.TryParse(CjkText.HalfWidth(cells[0]), out _);
+    internal static bool IsNumberedRow(string[] cells) => int.TryParse(CjkText.HalfWidth(cells[0]), NumberStyles.None, CultureInfo.InvariantCulture, out _);
 }

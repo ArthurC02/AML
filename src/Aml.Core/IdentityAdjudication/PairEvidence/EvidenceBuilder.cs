@@ -109,13 +109,15 @@ public static class EvidenceBuilder
             : new(g, Direction.Support, ComparisonStatus.Exact, Strength.Low, EvidenceDetails.SameIdentifierNatureUnconfirmed);
     }
 
-    /// <summary>A different number is never a conflict: the identifier's nature is unconfirmed.</summary>
+    /// <summary>A different number is never a conflict: the identifier's nature is unconfirmed. A placeholder number never
+    /// supports (docs/domain/identity-rules.md#missing-ambiguous-and-real-values).</summary>
     public static Evidence? OtherIdentifierEvidence(string? subject, IReadOnlyList<OtherIdentifier> profile)
     {
         const EvidenceGroup g = EvidenceGroup.OtherIdentifier;
         if (subject is null) return profile.Count > 0 ? new(g, Direction.Neutral, ComparisonStatus.SubjectMissing) : null;
         if (profile.Count == 0) return new(g, Direction.Neutral, ComparisonStatus.ProfileMissing);
-        return profile.Any(x => DocumentNumbers.Key(x.Number) == DocumentNumbers.Key(subject))
+        var key = DocumentNumbers.Key(subject);
+        return !DocumentNumbers.IsPlaceholderNumber(key) && profile.Any(x => DocumentNumbers.Key(x.Number) == key)
             ? new(g, Direction.Support, ComparisonStatus.Exact, Strength.Low, EvidenceDetails.SameIdentifierNatureUnconfirmed)
             : new(g, Direction.Neutral, ComparisonStatus.Uncertain);
     }

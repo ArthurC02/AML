@@ -105,6 +105,7 @@ public static class ReasonCodes
     public const string FsWeightNoMatch = "FS_WEIGHT_NO_MATCH";
     public const string FsWeightMatch = "FS_WEIGHT_MATCH";
     public const string FsWeightNegativesOneDocument = "FS_WEIGHT_NEGATIVES_ONE_DOCUMENT";
+    public const string EvidenceAgainstWithoutSupport = "EVIDENCE_AGAINST_WITHOUT_SUPPORT";
 }
 
 public static class EvidenceDetails

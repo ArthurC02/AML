@@ -11,6 +11,7 @@ The words of the domain and the values its states take, one statement a line or 
 - **EvidenceGroup**: correlated evidence for one identity dimension.
 - **HardConflict**: approved, source-supported conflict that can exclude a pair; the rules are listed in the [hard conflict gate](identity-rules.md#hard-conflict-gate).
 - **PROBABLE_MATCH**: internal high-priority REVIEW classification.
+- **Leaning**: what a REVIEW pair's evidence points to; concludes nothing ([leaning of a REVIEW](screening-and-sources.md#leaning-of-a-review)).
 - **ImportedDecision**: decision imported from a legacy or external process.
 - **SystemDecision**: automated result of the system's rules, as opposed to an ImportedDecision.
 - **GoldenCase**: fixed, versioned regression scenario.

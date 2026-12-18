@@ -120,11 +120,12 @@ public class StatedSourcesTests
     // (STATED_BIRTH_DATE:DIFFERENT −3.27, within two years, so no STATED_DOB_CONFLICT): total −7.93, three informative
     // negatives and no support. Under a supplied set with the measured lower threshold −7.07: in ONE article both differences
     // rest on one document, REVIEW, row 1, with FS_WEIGHT_NEGATIVES_ONE_DOCUMENT; in two articles the weight concludes
-    // NO_MATCH. The default set has no lower threshold: row 1 decides, neither code.
+    // NO_MATCH. The default set has no lower threshold: row 1 decides, neither code. Left at REVIEW without support, both carry
+    // EVIDENCE_AGAINST_WITHOUT_SUPPORT (identity-rules.md#evidence-against-without-support).
     [Theory]
-    [InlineData(false, true, IdentityDecision.Review, "NEWS_BIRTH_DATE_DIFFERENCE,NEWS_GENDER_DIFFERENCE,NO_BILATERAL_DIRECT_IDENTIFIER,FS_WEIGHT_NEGATIVES_ONE_DOCUMENT")]
+    [InlineData(false, true, IdentityDecision.Review, "NEWS_BIRTH_DATE_DIFFERENCE,NEWS_GENDER_DIFFERENCE,NO_BILATERAL_DIRECT_IDENTIFIER,FS_WEIGHT_NEGATIVES_ONE_DOCUMENT,EVIDENCE_AGAINST_WITHOUT_SUPPORT")]
     [InlineData(true, true, IdentityDecision.NoMatch, "FS_WEIGHT_NO_MATCH,NEWS_BIRTH_DATE_DIFFERENCE,NEWS_GENDER_DIFFERENCE,NO_BILATERAL_DIRECT_IDENTIFIER")]
-    [InlineData(true, false, IdentityDecision.Review, "NEWS_BIRTH_DATE_DIFFERENCE,NEWS_GENDER_DIFFERENCE,NO_BILATERAL_DIRECT_IDENTIFIER")]
+    [InlineData(true, false, IdentityDecision.Review, "NEWS_BIRTH_DATE_DIFFERENCE,NEWS_GENDER_DIFFERENCE,NO_BILATERAL_DIRECT_IDENTIFIER,EVIDENCE_AGAINST_WITHOUT_SUPPORT")]
     public void One_article_stating_both_differences_is_one_piece_of_evidence(bool twoArticles, bool lowerThreshold, IdentityDecision decision, string codes)
     {
         NewsItem[] news = twoArticles

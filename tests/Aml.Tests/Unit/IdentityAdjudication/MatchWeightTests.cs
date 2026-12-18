@@ -155,14 +155,16 @@ public class MatchWeightTests
     // The decision table under Set.
 
     private const string Base = "NO_NON_PREREQUISITE_SUPPORT,NO_BILATERAL_DIRECT_IDENTIFIER";
+    // Left at REVIEW with an informative difference and no support (identity-rules.md#evidence-against-without-support).
+    private const string Against = "," + ReasonCodes.EvidenceAgainstWithoutSupport;
 
     [Theory]
     // NAME:PARTIAL_FAR −3 and NATIONALITY:DIFFERENT −6: total −9, two informative negatives.
     [InlineData("concludes", IdentityDecision.NoMatch, 6, null, "FS_WEIGHT_NO_MATCH," + Base)]
-    [InlineData("total below, one informative negative", IdentityDecision.Review, 6, null, Base)]
+    [InlineData("total below, one informative negative", IdentityDecision.Review, 6, null, Base + Against)]
     // The cut-off at −3: NAME:PARTIAL_FAR −3 is at it, so still informative (−4 above: one negative; −1 below: "concludes").
     [InlineData("two negatives, one at the cut-off", IdentityDecision.NoMatch, 6, null, "FS_WEIGHT_NO_MATCH," + Base)]
-    [InlineData("two negatives, total above the threshold", IdentityDecision.Review, 6, null, Base)]
+    [InlineData("two negatives, total above the threshold", IdentityDecision.Review, 6, null, Base + Against)]
     // A Profile birth month agrees (MEDIUM, unweighted): total −9 but MEDIUM support.
     [InlineData("MEDIUM support", IdentityDecision.Review, 5, null, "PARTIAL_SUPPORT_ONLY,NO_BILATERAL_DIRECT_IDENTIFIER")]
     // A Profile birth year agrees (LOW, +3): total −6, at the threshold.
@@ -314,7 +316,7 @@ public class MatchWeightTests
     [InlineData(23.61, IdentityDecision.Match, null, "FS_WEIGHT_MATCH,PARTIAL_SUPPORT_ONLY")]
     [InlineData(23.60, IdentityDecision.Review, 5, "PARTIAL_SUPPORT_ONLY")]
     [InlineData(-7.07, IdentityDecision.NoMatch, 6, "FS_WEIGHT_NO_MATCH," + Base)]
-    [InlineData(-7.06, IdentityDecision.Review, 6, Base)]
+    [InlineData(-7.06, IdentityDecision.Review, 6, Base + Against)]
     public void The_default_thresholds_conclude_at_and_beyond_their_values(double total, IdentityDecision decision, int? row, string codes)
     {
         var (_, r) = total > 0

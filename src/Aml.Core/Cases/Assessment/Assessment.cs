@@ -41,6 +41,7 @@ public static class AssessmentPolicy
 {
     public const string SourceConditionUnknown = "SOURCE_CONDITION_UNKNOWN";
     public const string AttachedNewsDisagreesWithProfile = "ATTACHED_NEWS_DISAGREES_WITH_PROFILE";
+    public const string ReviewLeansNoMatch = "REVIEW_LEANS_NO_MATCH";
 
     public static ScreeningAssessment Combine(ConditionStatus status, IdentityDecision identity) => status switch
     {
@@ -59,6 +60,7 @@ public static class AssessmentPolicy
 
         var newsDisagrees = NewsDisagreesWithProfile(identity);
         if (newsDisagrees) reasons.Add(AttachedNewsDisagreesWithProfile);
+        if (result == ScreeningAssessment.Review && LeansNoMatch(conditions, identity)) reasons.Add(ReviewLeansNoMatch);
         return new PairAssessment(result, result == ScreeningAssessment.Review ? Priority(identity, conditions, newsDisagrees) : null, reasons);
     }
 
@@ -68,6 +70,11 @@ public static class AssessmentPolicy
             && e.Detail is SharedKernel.ReasonCodes.NewsBirthDateDifference or SharedKernel.ReasonCodes.NewsGenderDifference);
 
     private static bool IsRaised(SourceCondition c) => c.Status != ConditionStatus.NotHit;
+
+    /// <summary>docs/domain/screening-and-sources.md#leaning-of-a-review: concludes nothing; result and priority stay.</summary>
+    private static bool LeansNoMatch(IReadOnlyList<SourceCondition> conditions, IdentityResult identity) =>
+        identity.Decision == IdentityDecision.Review && identity.ReasonCodes.Contains(SharedKernel.ReasonCodes.EvidenceAgainstWithoutSupport)
+        && conditions.Any(IsRaised) && conditions.Where(IsRaised).All(c => c.Type == ListType.AdverseMedia);
 
     private static ReviewPriority Priority(IdentityResult identity, IReadOnlyList<SourceCondition> conditions, bool newsDisagrees) =>
         identity.Decision == IdentityDecision.Match || conditions.Any(c => c.Type == ListType.Sanction && IsRaised(c)) ? ReviewPriority.High

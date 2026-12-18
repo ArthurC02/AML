@@ -5,6 +5,7 @@ using Aml.Core.Cases.Scoring;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.IdentityAdjudication.DecisionOrder;
 using Aml.Core.PartiesAndLists.Retrieval;
+using Aml.Core.SharedKernel;
 using Aml.Infra.Cases.Txt;
 using Aml.Tests.Synthetic;
 
@@ -46,7 +47,7 @@ internal static class Decide
             IdentityDecision.NoMatch => "NO_MATCH",
             IdentityDecision.Review or IdentityDecision.ProbableMatch => "REVIEW",
             _ => throw new InvalidDataException("Unknown identity decision.")
-        }, score, hit.Identity.ReasonCodes[0]);
+        }, score, hit.Identity.ReasonCodes[0], hit.Identity.ReasonCodes.Contains(ReasonCodes.EvidenceAgainstWithoutSupport));
 
     internal static void SelfCheck()
     {

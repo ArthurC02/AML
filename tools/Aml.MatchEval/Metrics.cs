@@ -2,7 +2,8 @@ using Aml.Core.Cases.Scoring;
 
 namespace Aml.MatchEval;
 
-internal sealed record Observation(bool? Same, string Decision, decimal? Score, string Reason);
+/// <summary>Against: a REVIEW the product notes as evidence against without support (docs/domain/identity-rules.md#evidence-against-without-support).</summary>
+internal sealed record Observation(bool? Same, string Decision, decimal? Score, string Reason, bool Against);
 
 internal static class Metrics
 {
@@ -32,7 +33,15 @@ internal static class Metrics
             matchRecallAmongDecided = Rate(tp, tp + fn),
             noMatchPrecision = Rate(tn, tn + fn),
             noMatchRecallAmongDecided = Rate(tn, tn + fp),
+            reviewWithEvidenceAgainst = new
+            {
+                same = known.Count(x => x.Same == true && x.Against),
+                different = known.Count(x => x.Same == false && x.Against),
+                differentShare = Rate(known.Count(x => x.Same == false && x.Against), known.Count(x => x.Against))
+            },
             sameInReviewByFirstReason = known.Where(x => x.Same == true && x.Decision == "REVIEW")
+                .GroupBy(x => x.Reason).OrderBy(g => g.Key, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count()),
+            differentInReviewByFirstReason = known.Where(x => x.Same == false && x.Decision == "REVIEW")
                 .GroupBy(x => x.Reason).OrderBy(g => g.Key, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count()),
             proposedScore = Curve(known.Where(x => x.Score.HasValue).Select(x => (x.Score!.Value, x.Same!.Value))),
             decisionLevel = Curve(known.Select(x => (x.Decision switch
@@ -48,6 +57,7 @@ internal static class Metrics
             pairs = all.Length,
             decided,
             decidedRate = Rate(decided, all.Length),
+            reviewWithEvidenceAgainst = all.Count(x => x.Against),
             decisions,
             byConcludingRule = all.Where(x => x.Decision is "MATCH" or "NO_MATCH")
                 .GroupBy(x => (x.Decision, x.Reason)).OrderBy(g => g.Key.Decision, StringComparer.Ordinal)

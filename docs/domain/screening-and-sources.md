@@ -289,9 +289,30 @@ The mapping applies to every mapped category whose flag is `MISSING`, and so to 
 - Sanction, PEP and RCA pairs use the combination matrix as any other list type does; nothing holds them for human review by their list type.
 - A Sanction pair that stays in REVIEW (identity REVIEW or PROBABLE_MATCH) has review priority High whenever its Sanction condition is HIT or UNKNOWN; a NOT_HIT Sanction condition does not raise it.
 
+### Leaning of a REVIEW
+
+A pair whose result is REVIEW leans toward NO_MATCH, and carries `REVIEW_LEANS_NO_MATCH`, when all of these hold (user, 2026-12-16):
+
+- the identity decision is REVIEW with [evidence against without support](identity-rules.md#evidence-against-without-support);
+- at least one condition is HIT or UNKNOWN, and every such condition is adverse media.
+
+| Identity | Conditions HIT or UNKNOWN | Leaning |
+|---|---|---|
+| REVIEW, evidence against without support | adverse media only | toward NO_MATCH |
+| REVIEW, evidence against without support | a Sanction, PEP, RCA or any other list type among them | none |
+| REVIEW without that note | any | none |
+| PROBABLE_MATCH | any | none |
+
+- The leaning concludes nothing. The result stays REVIEW, its label 待審核, its review priority and the Case result unchanged; a person still reviews the pair.
+- A pair that leans is not a decided pair: it never counts in the decided rate.
+- The rules give the leaning; the evidence score never does.
+- A pair with nothing to compare has no leaning: missing data is no evidence of a different person.
+- A list type other than adverse media has none, because a missed listed person costs the most there. It becomes a NO_MATCH only by a concluding rule with a measured error rate.
+- Beside the label it reads 待審核（REVIEW），傾向不符合（REVIEW_LEANS_NO_MATCH）.
+
 ### Result labels
 
-- A pair or Case result is worded for a person as exactly one of three labels: 符合 (the system concludes the same party with the source condition holding), 不符合 (it concludes not: a different party, or a source condition that does not hold) and 待審核 (everything not concluded). No fourth word.
+- A pair or Case result is worded for a person as exactly one of three labels: 符合 (the system concludes the same party with the source condition holding), 不符合 (it concludes not: a different party, or a source condition that does not hold) and 待審核 (everything not concluded). No fourth word. A [leaning](#leaning-of-a-review) is no label: it stands beside 待審核.
 - A label is the system's result, not a disposition: a person confirms it.
 - The machine values stay the result codes, and every wording keeps the code beside it.
 - The label follows the matrix cell by cell:

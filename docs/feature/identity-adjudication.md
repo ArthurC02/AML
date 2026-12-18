@@ -579,6 +579,7 @@ The table, its rows and the notes on what rules a row out have their home in [id
 - With UNIQUE support, a stated-value conflict's code is recorded alongside row 2.
 - `NO_BILATERAL_DIRECT_IDENTIFIER` is recorded alongside whenever it applies.
 - After the row is found, the [match weight](#calibration-weight) may conclude: MATCH (`FS_WEIGHT_MATCH` first, the row's codes after it, no row) or NO_MATCH (`FS_WEIGHT_NO_MATCH` first, the row kept). Without a threshold in the parameter set the row's decision stands; so it does where the one-document guard closes the NO_MATCH (`FS_WEIGHT_NEGATIVES_ONE_DOCUMENT` after the row's codes).
+- A pair the row leaves at REVIEW may carry `EVIDENCE_AGAINST_WITHOUT_SUPPORT` last, `NoMatchByWeight.AgainstWithoutSupport`: [evidence against without support](../domain/identity-rules.md#evidence-against-without-support).
 
 Golden Case check:
 

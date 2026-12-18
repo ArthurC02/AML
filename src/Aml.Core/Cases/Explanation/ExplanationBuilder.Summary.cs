@@ -108,6 +108,7 @@ public static partial class ExplanationBuilder
                     : h.Identity.ReasonCodes is [ReasonCodes.FsWeightNoMatch, ..] ? $"比對權重 {ReasonCodes.FsWeightNoMatch}）"
                     : h.Identity.Stage3Row is { } row ? $"第三階段第 {row} 列）" : $"{h.Identity.ReasonCodes[0]}）"))
         + $"；對外結果：{ResultLabels.Of(h.PairResult)}（{EnumCodes.Code(h.PairResult)}）"
+        + (h.PairReasonCodes.Contains(AssessmentPolicy.ReviewLeansNoMatch) ? $"，傾向不符合（{AssessmentPolicy.ReviewLeansNoMatch}）" : "")
         + (h.ReviewPriority is { } pr ? $"，複核優先序{PriorityWords(pr)}（{EnumCodes.Code(pr)}）" : "")
         + $"；理由：{Join(h.Identity.ReasonCodes.Concat(h.PairReasonCodes).Select(Named))}。名單條件與身分判斷各自獨立。"
         + (h.Identity.Decision == IdentityDecision.Match ? "系統判定身分，由人員決定處置。" : "")

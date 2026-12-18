@@ -6,6 +6,7 @@ using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PartiesAndLists.Retrieval;
+using Aml.Core.SharedKernel;
 
 namespace Aml.MatchEval;
 
@@ -94,7 +95,8 @@ internal static partial class OpenData
             var decision = identity.Decision switch { IdentityDecision.NoMatch => "NO_MATCH", IdentityDecision.Match => "MATCH", _ => "REVIEW" };
             var score = ScoringRule.Identity(identity, false, ScoringPolicy.Proposed);
             results.Add(new(kind, candidates.Any(c => c.ProfileKey == target.ProfileKey), top.Any(c => c.ProfileKey == target.ProfileKey),
-                candidates.Count, new(same, decision, score.Total, identity.ReasonCodes.Count > 0 ? identity.ReasonCodes[0] : "MISSING")));
+                candidates.Count, new(same, decision, score.Total, identity.ReasonCodes.Count > 0 ? identity.ReasonCodes[0] : "MISSING",
+                    identity.ReasonCodes.Contains(ReasonCodes.EvidenceAgainstWithoutSupport))));
         }
     }
 

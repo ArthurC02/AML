@@ -95,6 +95,8 @@ public static class IdentityDecisionPolicy
         if (weightNoMatch && !oneDocument)
             return new IdentityResult(e, null, row, IdentityDecision.NoMatch, [ReasonCodes.FsWeightNoMatch, .. reasons]) { MatchWeight = weight };
         if (oneDocument) reasons.Add(ReasonCodes.FsWeightNegativesOneDocument);
+        if (decision == IdentityDecision.Review && NoMatchByWeight.AgainstWithoutSupport(weight, e, p, ids.Suspect, weights))
+            reasons.Add(ReasonCodes.EvidenceAgainstWithoutSupport);
         return new IdentityResult(e, null, row, decision, reasons) { MatchWeight = weight };
     }
 

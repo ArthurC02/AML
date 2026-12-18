@@ -122,7 +122,7 @@ public class IdentityGuardTests
         {
             "MATCH" => "MATCH|||DIRECT_DOCUMENT_MATCH,UNIQUE_IDENTIFIER_AGREEMENT",
             "NO_MATCH" => "NO_MATCH|STATED_DOB_CONFLICT||STATED_DOB_CONFLICT",
-            _ => "REVIEW||1|AGE_DIFFERENCE_AT_REPORT,NO_BILATERAL_DIRECT_IDENTIFIER",
+            _ => "REVIEW||1|AGE_DIFFERENCE_AT_REPORT,NO_BILATERAL_DIRECT_IDENTIFIER,EVIDENCE_AGAINST_WITHOUT_SUPPORT",
         }, expected);
         foreach (var order in new Func<IReadOnlyList<object>, IReadOnlyList<object>>[] { l => [.. l.Reverse()], l => l.Count == 0 ? l : [.. l.Skip(1), l[0]] })
         {

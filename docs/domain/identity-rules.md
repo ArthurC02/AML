@@ -614,6 +614,28 @@ The one-document guard: one article about a namesake can state several facts, an
 - Where the guard closes the NO_MATCH, the stage 3 row decides.
 - A NO_MATCH by the weight has no hard conflict; the stage 3 row is kept beside it.
 
+### Evidence against without support
+
+A person against a Person record that stage 3 leaves at REVIEW carries `EVIDENCE_AGAINST_WITHOUT_SUPPORT` when all of these hold (user, 2026-12-16):
+
+- at least one fact beside the name weighs informatively against the pair, counted as the [NO_MATCH by the weight](#no_match-by-the-weight) counts them: a zero-information term never counts, nor a term that restates another fact;
+- no evidence group is support, at any strength;
+- no source-quality concern (a suspect date of death, an unparseable Profile value) and no suspect national IDs;
+- the Profile's date of birth is not uncertain (the calendar pattern, several or scattered dates).
+
+| The pair at REVIEW | The note |
+|---|---|
+| nothing comparable beside the name | none: a missing value is not a difference |
+| one stated difference, no support | recorded |
+| a difference beside any support, LOW included | none: the evidence points both ways |
+| PROBABLE_MATCH | none |
+| the NO_MATCH by the weight closed by the one-document guard, no support | recorded |
+
+- It concludes nothing: the decision, the stage 3 row and the weight stay as they are. It needs no threshold and never reads the weight's sum.
+- It is never the deciding reason, so never the first reason code.
+- It stands beside the [review notes that conclude nothing](#review-notes-that-conclude-nothing): a death before account opening does not remove it.
+- What a pair's result makes of it: [leaning of a REVIEW](screening-and-sources.md#leaning-of-a-review).
+
 ### Safe bounds of the parameter set
 
 A parameter set may move a judgment within safe bounds only, since a wrong conclusion costs far more than a REVIEW; a set that does any of these is refused:

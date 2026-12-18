@@ -15,9 +15,11 @@ internal static partial class StatedAgeForms
     internal const string AgeUnit = "\\s?(?:足|周|週)?[歲岁]";
     // Every range mark, the en dash included: 30至40, 30–40.
     internal const string RangeMarks = "至到～~\\-－—–";
-    // The same as plain characters, with 〜 and +; and the marks that join a choice of numbers (30或40歲).
-    internal const string RangeCharacters = "至到～〜~-－—–+";
-    internal const string ChoiceCharacters = "和或及與跟/";
+    // The same as plain characters, with 〜 and +; and the marks that join a choice of numbers (30或40歲). Reading folds no
+    // punctuation, so each mark stands with its fullwidth twin.
+    internal const string Plus = "+＋";
+    internal const string RangeCharacters = "至到～〜~-－—–" + Plus;
+    internal const string ChoiceCharacters = "和或及與跟/／";
     // Before an age before the name: what starts a clause; any other symbol leaves it unread (SentenceAges.StartsClause).
     internal const string ClauseStarts = "，,。；;：:！？!?（(「『【[《〈“‘\"";
     // Letters that join numbers, so no age before the name follows them (30及40歲的, 30歲至40歲的).

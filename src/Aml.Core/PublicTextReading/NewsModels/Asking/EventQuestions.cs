@@ -9,6 +9,9 @@ namespace Aml.Core.PublicTextReading.NewsModels.Asking;
 internal static class EventQuestions
 {
     internal const int MaxQuote = 200;
+
+    /// <summary>The event model is asked at most this many questions a reading, re-reads included.</summary>
+    internal const int MaxClassifications = 1200;
     private const int ReleaseHeadSentences = 40;
     private static readonly char[] SentenceEnds = TextCharacters.SentenceOrLineEnds.ToCharArray();
 

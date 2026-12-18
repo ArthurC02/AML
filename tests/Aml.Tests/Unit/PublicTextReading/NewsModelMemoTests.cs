@@ -36,4 +36,39 @@ public sealed class NewsModelMemoTests
         // The same pairs from another text are another question.
         Assert.Equal((1, 2), (model.Tags, model.EventCalls));
     }
+
+    private sealed class WithEvidence(IEventEvidenceModels? evidence) : INewsModel
+    {
+        public string Version => "test";
+        public IEventEvidenceModels? EventEvidence => evidence;
+        public IReadOnlyList<TaggedSpan> Tag(string text) => [];
+        public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(string text, IReadOnlyList<(string Mention, string Sentence)> pairs) => [];
+    }
+
+    [Fact]
+    public void Without_evidence_models_the_memo_and_a_reader_have_none()
+    {
+        var memo = new NewsModelMemo(new WithEvidence(null));
+
+        Assert.Null(memo.EventEvidence);
+        Assert.Null(memo.Until(CancellationToken.None).EventEvidence);
+    }
+
+    [Fact]
+    public void Vectors_and_earlier_context_are_asked_once_an_input_and_the_rest_each_time()
+    {
+        var fake = new FakeEventEvidence();
+        var memo = new NewsModelMemo(new WithEvidence(fake));
+        var evidence = memo.Until(CancellationToken.None).EventEvidence!;
+
+        Assert.Same(evidence.Vectors("張文華遭起訴。"), memo.EventEvidence!.Vectors("張文華遭起訴。"));
+        evidence.Vectors("張文華遭羈押。");
+        Assert.Same(evidence.InEarlierContext("張文華", "遭起訴。", "張文華涉詐欺。"), evidence.InEarlierContext("張文華", "遭起訴。", "張文華涉詐欺。"));
+        evidence.InEarlierContext("張文華遭", "起訴。", "張文華涉詐欺。");
+        evidence.SubjectReader([1], 0);
+        evidence.SubjectReader([1], 0);
+
+        Assert.Equal((2, 2, 2), (fake.CallsTo("Vectors"), fake.CallsTo("InEarlierContext"), fake.CallsTo("SubjectReader")));
+        Assert.Equal((fake.Version, fake.AdditionBar), (evidence.Version, evidence.AdditionBar));
+    }
 }

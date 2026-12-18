@@ -2,7 +2,7 @@
 
 **Goal.** A second model family reads commits `1d7f80d2` and `60c14594` where it changes what can conclude NO_MATCH or block a MATCH.
 
-**Owner and status.** `aml-antigravity`, Orchestrator (Neon); requester `aml-claude`. Status: `ready` (fifth pass: the design is simpler in `872eb064`; the rules are in `docs/domain/identity-rules.md` "Age stated in a source" at that commit: closed forms only are certain; any other age marker in a sentence naming the person leaves the item unread; an unread expression within reach of the name is an uncertain span of its numbers; the 分別 list reader is deleted. By ruling, findings where the outcome is REVIEW instead of row 6 or MATCH are not defects. Read `872eb064` the same way).
+**Owner and status.** `aml-antigravity`, Orchestrator (Neon); requester `aml-claude`. Status: `ready` (sixth pass: the five fifth-pass findings are answered in `0ed4f74c`; the rules are in `docs/domain/identity-rules.md` "Age stated in a source" and `docs/feature/extraction-and-normalization.md` "Ages in source text" at that commit: an uncertain span is never wider than its expression; the walk stops at a mention; numbers apart by a list or choice mark are separate ages; an English marker takes its nearest number; an age before the name is read only at a clause start, a whitelist. By ruling, findings where the outcome is REVIEW instead of row 6 or MATCH are not defects. Read `0ed4f74c` the same way).
 
 **Scope.** Read-only. The only file that may change is this one (findings under Questions, then status `built`).
 
@@ -247,3 +247,52 @@ Review of commit `5aa6aa96` (diff `54d4e9cb..df9c3d4d`) against `docs/domain/ide
 - **Third-pass findings 1–8:** All 8 original test rows are answered and tested in `5aa6aa96`, including the quadratic `RespectivelyAges.NameList` loop fixed by `RestartAt(at + Respectively.Length)` (`RespectivelyAges.cs:33,83-87`).
 - **Regex and loop scaling:** No remaining superlinear regex or loop was found in `5aa6aa96`.
 - **`DEATH_BEFORE_ACCOUNT_OPENING`:** Untouched by `5aa6aa96`.
+
+---
+
+### Fifth pass (commit `872eb064`)
+
+Review of commit `872eb064` (diff `3532f89e..ff6d90b1`) against `docs/domain/identity-rules.md` ("Age stated in a source", "Two-year conflict on stated values"), `docs/feature/extraction-and-normalization.md` ("Ages in source text"), and the fifth-pass ruling (only wrong `NO_MATCH`, wrong `MATCH`, or unbounded/superlinear cost are reported; conservative `REVIEW` instead of row 6 or `MATCH` is excluded). All inputs and timings below were verified on .NET 10.
+
+1. **`src/Aml.Core/PublicTextReading/Ages/UnreadAges.cs:46,52-57,60-67,98-100` (`WalkStart`, `Near`, `IsWalked`) — when a Profile name ends in a CJK numeral or ASCII digit (`李四`, `張三`, `林百`, `張文1`), `WalkStart` walks into the name itself so `[from, to]` overlaps the mention and `Near` returns `false`, dropping the unread age completely (regression to wrong `MATCH`).**
+   `WalkStart` (`:52-57`) steps left over `CjkNumerals`, ASCII digits, whitespace, and `、` without stopping at a mention boundary. For a name ending in a numeral/digit followed by an unread age with no non-walked punctuation (`李四 60歲左右。`, `李四60歲到案說明。`, `張三、25歲左右。`, `林百 25歲左右。`, `張文1 60歲左右。`), `from` steps inside the mention (`from < ends[0]`). `Near` (`:62-63`) then evaluates `ends.BinarySearch(from + 1)` and subtracts `1`, yielding `before = -1`, while `starts.BinarySearch(to)` skips `starts[0] < to`, so `Near` returns `false` for an expression overlapping the Profile's own name and emits `Ages = []`. (Moreover, even if `Near` accepted overlap, walking into the name's numeral would widen `李四 60歲左右` to `4–60?` and `林百 25歲左右` to `25–100?`, still covering a 45-year-old customer.)
+   - *Input:* Customer & Profile `李四` (or `林百`, `張三`, `張文1`) with agreeing unique document, DOB `1980-05-20` (age 45 at report `2026-03-01`), news: `「李四 60歲左右。」` or `「李四60歲到案說明。」` or `「林百 25歲左右。」` or `「張三、25歲左右。」`.
+   - *Wrong outcome:* `Ages = []` -> concludes **`MATCH` (`DIRECT_DOCUMENT_MATCH`)** instead of blocking `MATCH` (**`PROBABLE_MATCH`**, as in `ff2db54c` and `5aa6aa96`).
+
+2. **`src/Aml.Core/PublicTextReading/Ages/UnreadAges.cs:16,52-57,69-78` (`Walked`, `WalkStart`, `Chinese`) — widening a far age's span across `、` into list numbering (`一、60歲`, `1、60歲`, `10、60歲`) or a shared-unit list (`分別為20、60歲`) makes the span cover the customer's age and unblocks `MATCH` (regression to wrong `MATCH`).**
+   `docs/feature/extraction-and-normalization.md:296` notes that list numbering widens the span (`一、25歲` -> `1–25`), assuming widening *"only blocks or holds open"*. That is only cautious for `NO_MATCH`; for `DIRECT_NAME_BIRTH_MATCH` and `DIRECT_DOCUMENT_MATCH`, widening a far age's span so it covers the customer's birth date turns `AGE_DIFFERENCE_AT_REPORT` into `AGE_COMPATIBLE_AT_REPORT` and removes the block on `MATCH`.
+   - Because `、` is in `Walked` (`:16`), `一、60歲的阮彥澄涉嫌詐欺。`, `1、60歲的阮彥澄涉嫌詐欺。`, `一、六十歲的阮彥澄涉嫌詐欺。` emit `1–60?` (and `10、60歲的阮彥澄涉嫌詐欺。` emits `10–60?`), which is compatible with every customer aged 1 to 62.
+   - Likewise, `王大同、阮彥澄分別為20、60歲。` merges two separate ages (neither within 2 years of 45) into contiguous span `20–60?`, covering 45.
+   - *Input:* Customer & Profile `阮彥澄` (uncommon name, agreeing full DOB `1980-05-20`, age 45), news published `2026-03-01`: `「一、60歲的阮彥澄涉嫌詐欺。」` (also `「1、60歲的阮彥澄涉嫌詐欺。」`, `「一、六十歲的阮彥澄涉嫌詐欺。」`, `「10、60歲的阮彥澄涉嫌詐欺。」`, `「王大同、阮彥澄分別為20、60歲。」`).
+   - *Wrong outcome:* Emits `AGE_COMPATIBLE_AT_REPORT` (`1–60` / `10–60` / `20–60`) -> concludes **`MATCH` (`DIRECT_NAME_BIRTH_MATCH`, and `DIRECT_DOCUMENT_MATCH` with an agreeing unique document)** instead of **`REVIEW` (row 1)** (all ended `REVIEW` before `872eb064`; `一、60歲` and `1、60歲` ended `REVIEW` in `1d7f80d2^`, `1d7f80d2`, `60c14594`, `ff2db54c`, and `5aa6aa96`).
+
+3. **`src/Aml.Core/PublicTextReading/Ages/UnreadAges.cs:85-95` (`English`) — merges unrelated 1–120 numbers within 24 characters of an unread English age marker (dates, counts, dollar amounts) into one wide span, covering the customer's age and unblocking `MATCH` (regression to wrong `MATCH`).**
+   `English` (`:90-94`) collects every `1–120` ASCII number within 24 characters after `age`/`aged` or before `years old`/`-year-old`/`y/o` without stopping at clause punctuation or non-age nouns, returning `(numbers.Min(), numbers.Max())`. Any unrelated date (`20 May`), charge count (`50 counts`), or amount (`$50 million`) on the opposite side of the customer's age widens the span across the customer's age.
+   - *Input:* Customer & Profile `Chang Wen-hua` with agreeing unique document, DOB `1980-05-20` (age 45), news published `2026-03-01`:
+     - `「Chang Wen-hua, age 60, was arrested on 20 May 2026.」` -> `20–60?`
+     - `「Chang Wen-hua, aged about 60, died 20 May.」` -> `20–60?`
+     - `「Chang Wen-hua, aged over 25, faces 50 counts.」` / `「Chang Wen-hua, aged about 25, stole $50 million.」` -> `25–50?`
+     - `「On May 20, Chang Wen-hua (60 years old) was indicted.」` / `「On May 20, Chang Wen-hua, 60 y/o, was indicted.」` -> `20–60?`
+   - *Wrong outcome:* Emits `AGE_COMPATIBLE_AT_REPORT` -> concludes **`MATCH` (`DIRECT_DOCUMENT_MATCH`)** instead of **`PROBABLE_MATCH`** (all six ended `PROBABLE_MATCH` in `ff2db54c` and `5aa6aa96`).
+
+4. **`src/Aml.Core/PublicTextReading/Ages/StatedAgeForms.cs:22,28,51` (`NotBeforeAge`, `NotRangeOrApproximation`, `AgeBeforeName`) & `SentenceAges.cs:67-76` (`StartsClause`) — closed `AgeBeforeName` still reads threshold/approximation symbols (`＞`, `>`, `≥`, `<`, `≈`, `＋`, `~`), spaced slash choices (`30 / 40-year-old`), `30〜40-year-old`, and unguarded English approximations (`roughly`, `approx.`, `more than`, `over-30-year-old`) as certain ages with `ReadsCompletely = true` (wrong `NO_MATCH`).**
+   - Chinese (`StatedAgeForms.cs:22`, `SentenceAges.cs:74-75`): `NotBeforeAge` omits `<`, `>`, `＜`, `＞`, `≤`, `≥`, `≦`, `≧`, `≈`, `≒`, and fullwidth `＋` (`U+FF0B`), all of which `WholeMentions.IsWholeOnLeft` accepts; so `＞30歲的張文華`, `≥30歲的張文華`, `<60歲的張文華`, `≈30歲的張文華`, and `＋30歲的張文華` are read as certain `30`/`60` with `ReadsCompletely = true`.
+   - English (`StatedAgeForms.cs:28,51`): `(?<![0-9][./．／])` requires no spaces around `/`, `[\s\-–—~+]` omits `/` and `〜`/`～`/`－`, both range lookbehinds require a preceding digit `[0-9]` (so standalone `~30-year-old` and `>30-year-old` pass), and the word lookbehind omits `roughly`, `approx.`, `than`, and hyphenated `over-30-year-old`.
+   - *Input:* Profile `張文華` / `Chang Wen-hua` (no DOB), news published `2026-03-01`:
+     - Customer `張文華`, DOB `1980-05-20` (age 45 — literally satisfies `＞30` and `<60`): `「＞30歲的張文華涉嫌詐欺。」` (also `>30歲…`, `≥30歲…`, `<60歲…`, `≈30歲…`, `＋30歲…`) or `「>30-year-old Chang Wen-hua was indicted.」` (also `~30-year-old`, `roughly 30-year-old`, `approx. 30-year-old`, `more than 30-year-old`, `over-30-year-old`).
+     - Customer `張文華`, DOB `1990-05-20` (age 35 — inside `30 / 40`): `「30 / 40-year-old Chang Wen-hua was indicted.」` or `「30〜40-year-old Chang Wen-hua was indicted.」`.
+   - *Wrong outcome:* Reads certain `30`/`60`/`40` with `ReadsCompletely = true` -> concludes **`NO_MATCH` (`STATED_DOB_CONFLICT`)** instead of `REVIEW`.
+
+5. **`src/Aml.Core/PublicTextReading/Ages/UnreadAges.cs:92` (`English`) — quadratic (`O(N²)`) regex scan when an unread English age marker has no ASCII digits after it.**
+   `EnglishNumber().Match(sentence, Math.Max(0, from))` passes no search length bound (checking `n.Index < to` only after `Match` returns). Whenever no ASCII digit appears after `from`, each unread `age`, `aged`, `years old`, or `y/o` marker within reach of a mention scans all the way to `sentence.Length`. (`StatedAgesWallClockTests.cs:67,71` missed this because every repeated unit contained digits: `45` after `aged` and `40s` after `y/o`.)
+   - *Input:* `string.Concat(Enumerable.Repeat("Chang Wen-hua aged ", n))` (or `"Chang Wen-hua y/o "`), measured on .NET 10:
+     - `n = 5,000` (len 95,000): `45.3 ms`
+     - `n = 10,000` (len 190,000): `120.2 ms`
+     - `n = 20,000` (len 380,000): `376.2 ms` (3.1× for 2× length)
+     - `n = 40,000` (len 760,000): `1,041.4 ms` (projects `> 6 s` at `StatedAgesWallClockTests`'s `100,000` repeats, exceeding its `5 s` bound).
+   - Bounding the `Match` window (while guarding against a multi-digit number straddling `to`) makes it linear.
+
+**Checked with no defect found in `872eb064`:**
+- **Fourth-pass findings 1–10:** All 10 original cases are addressed by the simplified design and covered by tests in `872eb064` (`RespectivelyAges` deleted, `AgeMarkers` broadened, `Near` rewritten, `AtEvent` narrowed to `runs[0]`, `SomeoneElses` removed, decimals/choices before name blocked except the remaining symbols/spacing in Finding 4).
+- **`NewsStated.StatedAge` (`Upper = null`) and `StatedAgeCheck.BirthsMoreThanYearsFrom`:** `NewsStated` is host-local (not on the platform wire); interval birth arithmetic handles `high + 1 >= on.Year` safely and never concludes via `FullFormAges`.
+- **`DEATH_BEFORE_ACCOUNT_OPENING`:** Untouched by `872eb064`.

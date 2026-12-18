@@ -553,6 +553,7 @@ directory containing labels/. Run from the repo root.
 dotnet run -c Release --project tools/Aml.NewsEval -- wi07 selftest
 dotnet run -c Release --project tools/Aml.NewsEval -- wi07
 dotnet run -c Release --project tools/Aml.NewsEval -- wi07 live
+dotnet run -c Release --project tools/Aml.NewsEval -- wi07 paired
 ```
 
 The first checks invented cases without a model. The second runs
@@ -568,6 +569,23 @@ membership before scoring each split. The inputs are measurements/aml43-pair
 and measurements/wi07-280/evaluation under AML_TRAIN. The latter's train.jsonl
 is the archived dev2 corpus, checked against the dev list in data-dev2.
 No held-back option exists here.
+
+The opt-in paired-evidence check is `wi07 paired`. Use the same revision-09 inputs.
+Under `AML_TRAIN/measurements` it needs the pair in `wi07-joint568/ner568-event43`,
+the manifest and eight files in `wi07-live536/evidence` and the pinned comparison
+file `wi07-live536/reference.json`. The latter combines the original AnyPair
+counts, Profile audit and pre-scoring event-set digests. The external
+`wi07-live536/ref536.py` verifies the four inputs before packing them.
+Every reading goes through the product with fresh model answers. Compare the
+whole set before excluding unknowns, the scored Profile labels after excluding
+unknowns, and the three counts per reading. A difference or a missing reading
+fails the run. Diagnostics use document and Profile ordinals (−1 for automatic)
+and counts. Reader input totals include repeated requests across readings.
+Agreement establishes parity on these reused development sets only. See the
+[measured results](../../docs/plan/model-training.md#news-models) and the
+[opt-in configuration](../../docs/feature/watchlist-and-adverse-information.md#paired-evidence-opt-in).
+The feature is off by default. Source rights for the complete training corpus
+remain unconfirmed. Confirm them before deployment or release approval.
 
 For a full output comparison run `wi07 parity`. It scores fresh answers
 and separately runs the pinned-cache path, including its in-memory

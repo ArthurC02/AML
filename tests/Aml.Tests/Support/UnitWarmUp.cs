@@ -5,6 +5,8 @@ using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PartiesAndLists.Retrieval;
+using Aml.Core.PublicTextReading.NewsModels;
+using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.SharedKernel;
 using Aml.Infra.PublicTextReading.Web.Html;
@@ -48,5 +50,25 @@ public sealed class UnitWarmUp
         var analysis = CaseAnalyzer.Analyze(input, asOf);
         _ = System.Text.Json.JsonSerializer.Serialize(analysis, AmlJson.Options);
         _ = System.Text.Json.JsonSerializer.Serialize(ExplanationBuilder.Build(input, analysis), AmlJson.Options);
+        WarmPairedEvidence();
+    }
+
+    // The opt-in news reading with every paired-evidence model answering, so each of its stages runs once.
+    private static void WarmPairedEvidence()
+    {
+        static List<TextToken> Characters(string t) => [.. t.Select((c, i) => (c, i)).Where(x => !char.IsWhiteSpace(x.c)).Select(x => new TextToken(100000 + x.c, x.i, x.i + 1))];
+        var evidence = new FakeEventEvidence
+        {
+            OnTokens = Characters,
+            OnVectors = t => new(Characters(t), new sbyte[Characters(t).Count * TokenVectors.Width]),
+            OnParticipants = (_, n, p) => ([.. Enumerable.Repeat(.5f, n * p)], new float[n]),
+            OnEarlierParticipants = (_, n, p) => [.. Enumerable.Repeat(.5f, n * p)],
+        };
+        var model = new FakeNewsModel(new Dictionary<string, string> { ["張文華"] = "PER-Suspect" }, ("張文華", "逮捕", "Arrest", .3f))
+        {
+            EventInputFits = (_, _) => true,
+            EventEvidence = evidence,
+        };
+        _ = NewsModelReading.Read("張文華昨日出庭，警方隨後逮捕。", ["張文華"], model);
     }
 }

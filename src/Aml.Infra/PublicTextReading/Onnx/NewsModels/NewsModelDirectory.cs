@@ -66,7 +66,7 @@ internal static class NewsModelDirectory
 
     private static string Hash(string file) => CompleteHash(file)[..12];
 
-    private static string CompleteHash(string file)
+    internal static string CompleteHash(string file)
     {
         using var stream = File.OpenRead(file);
         return Convert.ToHexStringLower(SHA256.HashData(stream));

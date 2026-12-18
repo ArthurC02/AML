@@ -68,6 +68,10 @@ internal static class EventAnswers
 
         internal void Remove((NewsEventType, NewsCertainty) key) => events.Remove(key);
 
+        internal IEnumerable<(NewsEventType, NewsCertainty)> Keys => events.Keys;
+
+        internal void Add((NewsEventType, NewsCertainty) key, double p, string quote) => events.Add(key, (p, quote));
+
         internal void AddStated(NewsEventType type, float probability, string quote) =>
             events.Add((type, NewsCertainty.Stated), (probability, quote));
 
@@ -102,7 +106,7 @@ internal static class EventAnswers
 
     internal static string Quote(string s) => TextCharacters.Head(s, MaxQuote);
 
-    private static (NewsEventType Type, NewsCertainty Certainty)? Label(string label)
+    internal static (NewsEventType Type, NewsCertainty Certainty)? Label(string label)
     {
         if (label == "prior") return (NewsEventType.PriorRecord, NewsCertainty.Stated);
         var dash = label.IndexOf('-', StringComparison.Ordinal);

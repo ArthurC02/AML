@@ -58,6 +58,8 @@ public class StatedAgesWallClockTests
     [InlineData("張文華，約45歲")]
     [InlineData("王大同、張文華為七八十歲、45歲到")]
     [InlineData("Chang Wen-hua y/o in his 40s 3 months old ")]
+    [InlineData("Chang Wen-hua aged ")]   // no digit after any marker: each search stays inside its window
+    [InlineData("Chang Wen-hua y/o ")]
     [InlineData("30-to-40-year-old Chang Wen-hua, aged about 45 ")]
     public void Repeated_mentions_and_ages_cost_linear_time(string unit)
     {

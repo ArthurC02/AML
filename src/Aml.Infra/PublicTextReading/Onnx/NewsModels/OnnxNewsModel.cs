@@ -19,7 +19,10 @@ public sealed class OnnxNewsModel : INewsModel, IDisposable
     private readonly int eventContextVersion;
     private readonly int eventCaptionVersion;
 
-    public OnnxNewsModel(string directory)
+    private readonly OnnxEventEvidence? evidence;
+
+    /// <param name="evidenceDirectory">The opt-in paired evidence's models (watchlist-and-adverse-information.md#paired-evidence-opt-in).</param>
+    public OnnxNewsModel(string directory, string? evidenceDirectory = null)
     {
         using var eventConfig = JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "ev", "config.json")));
         var evRoot = eventConfig.RootElement;
@@ -40,10 +43,24 @@ public sealed class OnnxNewsModel : INewsModel, IDisposable
             (eventContext, eventContextVersion, hiddenSize, eventHiddenSize) = NewsModelDirectory.LoadEventContext(directory, evRoot, nerRoot, tags, ner, ev, options);
         reader = new NerReader(ner, tokenizer, tags.Length, hiddenSize, nerAsciiLower);
         Version = NewsModelDirectory.ModelVersion(directory, nerAsciiLower, eventCaptionVersion, documentRoles is not null, eventContext is not null, eventContextVersion);
+        if (evidenceDirectory is null) return;
+        try
+        {
+            evidence = RequiresDocumentContext ? throw new InvalidDataException("Paired evidence needs an event model that reads sentences alone")
+                : new OnnxEventEvidence(evidenceDirectory, directory, tokenizer);
+        }
+        catch
+        {
+            // The pair's sessions are open by now; a failed evidence load closes them.
+            Dispose();
+            throw;
+        }
+        Version += $" evidence:{evidence.Version}";
     }
 
     public string Version { get; }
     public bool RequiresDocumentContext => eventContext is not null || eventCaptionVersion != 0;
+    public IEventEvidenceModels? EventEvidence => evidence;
 
     public Func<string, string, bool>? EventInputFits => RequiresDocumentContext ? null : Fits;
 
@@ -122,6 +139,7 @@ public sealed class OnnxNewsModel : INewsModel, IDisposable
         ev.Dispose();
         documentRoles?.Dispose();
         eventContext?.Dispose();
+        evidence?.Dispose();
     }
 
     internal List<BertWordPiece.Token> Tokens(string text) => reader.Tokens(text);

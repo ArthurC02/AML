@@ -69,6 +69,7 @@ if (args is ["wi07", ..])
     try
     {
         if (args is ["wi07", "selftest"]) NewsGate.SelfTest();
+        else if (args is ["wi07", "paired"]) NewsGate.EvidenceParity();
         else if (args is ["wi07", "diversity"] or ["wi07", "diversity", "export"]) NewsGate.Diversity(args.Length == 3);
         else if (args is ["wi07", "diversity", "review"] or ["wi07", "diversity", "review", "export"]) NewsGate.Diversity(args.Length == 4, NewsGate.DevelopmentView.Review);
         else if (args is ["wi07", "diversity", "contrasts"] or ["wi07", "diversity", "contrasts", "export"]) NewsGate.Diversity(args.Length == 4, NewsGate.DevelopmentView.Contrasts);
@@ -108,7 +109,7 @@ if (args is ["wi07", ..])
     }
     return;
 }
-const string usage = "Aml.NewsEval wi07 [diversity [review|contrasts|links|wording|gaps|priorities|questions|routes|sentences|rosters|boundaries] [export]|compare|families|challenge|roster|combined|live|parity|context|scope|local|reuse|selftest|evidence|coverage|trace]\nAml.NewsEval <models dir> [dev|train|test] [e2e|profile|stage|idents|stated|frag|tagcache|ids|evids|bench|read|tagger] [key=value ...]\nAml.NewsEval <models dir> eventpairs (redirected streams)";
+const string usage = "Aml.NewsEval wi07 [diversity [review|contrasts|links|wording|gaps|priorities|questions|routes|sentences|rosters|boundaries] [export]|compare|families|challenge|roster|combined|live|paired|parity|context|scope|local|reuse|selftest|evidence|coverage|trace]\nAml.NewsEval <models dir> [dev|train|test] [e2e|profile|stage|idents|stated|frag|tagcache|ids|evids|bench|read|tagger] [key=value ...]\nAml.NewsEval <models dir> eventpairs (redirected streams)";
 if (args is ["--help"] or ["-h"])
 {
     Console.WriteLine(usage);

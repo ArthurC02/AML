@@ -22,6 +22,11 @@ PublicTextReading.ProcedureEvents
 PublicTextReading.NewsModels.Asking
 PublicTextReading.NewsModels.Corrections
 PublicTextReading.NewsModels.AskingAgain
+PublicTextReading.NewsModels.Participants
+PublicTextReading.NewsModels.Owners
+PublicTextReading.NewsModels.SuspectClauses
+PublicTextReading.NewsModels.CrossSentence
+PublicTextReading.NewsModels.PairedEvidence
 PublicTextReading.NewsModels
 PublicTextReading.Digest
 PublicTextReading
@@ -59,6 +64,11 @@ forbid PublicTextReading.ProcedureEvents PartiesAndLists.Retrieval
 forbid PublicTextReading.NewsModels.Asking PartiesAndLists.Retrieval
 forbid PublicTextReading.NewsModels.Corrections PartiesAndLists.Retrieval
 forbid PublicTextReading.NewsModels.AskingAgain PartiesAndLists.Retrieval
+forbid PublicTextReading.NewsModels.Participants PartiesAndLists.Retrieval
+forbid PublicTextReading.NewsModels.Owners PartiesAndLists.Retrieval
+forbid PublicTextReading.NewsModels.SuspectClauses PartiesAndLists.Retrieval
+forbid PublicTextReading.NewsModels.CrossSentence PartiesAndLists.Retrieval
+forbid PublicTextReading.NewsModels.PairedEvidence PartiesAndLists.Retrieval
 forbid PublicTextReading.NewsModels PartiesAndLists.Retrieval
 forbid PublicTextReading.Digest PartiesAndLists.Retrieval
 forbid PublicTextReading PartiesAndLists.Retrieval

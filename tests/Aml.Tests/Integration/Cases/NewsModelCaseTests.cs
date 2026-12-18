@@ -211,4 +211,27 @@ public class NewsModelCaseTests : ServiceTestBase
         Assert.Matches(@"^ner:[0-9a-f]{12}\S* ev:[0-9a-f]{12}", withModels.Lineage!.NewsModelVersion); // both files by their hash, then the input options
         Assert.Equal(readout.Version, withModels.Lineage.NewsModelVersion);
     }
+
+    /// <summary>
+    /// The opt-in paired evidence with its bundle (AML_EVENT_EVIDENCE beside AML_NEWS_MODELS; skipped without both): the Case
+    /// completes, changes nothing but the readout, and the readout names the bundle (watchlist-and-adverse-information.md#paired-evidence-opt-in).
+    /// </summary>
+    [Fact]
+    public async Task The_paired_evidence_bundle_reads_a_case_and_leaves_it_as_it_is()
+    {
+        var directory = Environment.GetEnvironmentVariable("AML_NEWS_MODELS");
+        var evidence = Environment.GetEnvironmentVariable("AML_EVENT_EVIDENCE");
+        Assert.SkipWhen(string.IsNullOrEmpty(directory) || string.IsNullOrEmpty(evidence),
+            "AML_NEWS_MODELS or AML_EVENT_EVIDENCE is not set: the models and the evidence bundle are outside the repository");
+        var files = IndictedCase();
+        using var model = new OnnxNewsModel(directory!, evidence);
+
+        var rulesOnly = await Analyse(files, null, "rules");
+        var withModels = await Analyse(files, model, "evidence");
+
+        AssertSameCase(rulesOnly, withModels);
+        Assert.Contains(" evidence:", withModels.Lineage!.NewsModelVersion, StringComparison.Ordinal);
+        var first = Assert.Single(withModels.Explanation!.Hits).NewsDigest!.Model!.Entities[0];
+        Assert.Equal(("林美玲", true), (first.Name, first.ProfileName));
+    }
 }

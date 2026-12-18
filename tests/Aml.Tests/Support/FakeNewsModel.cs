@@ -12,6 +12,10 @@ internal sealed class FakeNewsModel(IReadOnlyDictionary<string, string> roles, p
 
     public int Classifications { get; private set; }
 
+    public Func<string, string, bool>? EventInputFits { get; set; }
+
+    public IEventEvidenceModels? EventEvidence { get; set; }
+
     // Like a tagger, one span per place: the longest wins.
     public IReadOnlyList<TaggedSpan> Tag(string text)
     {

@@ -61,18 +61,28 @@ internal static class SentenceAges
         if (store is not null) store[(m.Name, m.AsWord)] = new(mine, after.Count + before.Count > 0);
     }
 
-    // A Chinese age before the name starts a clause: the text's start, punctuation or white space, a role word or a safe
-    // preceder (WholeMentions); never a numeral, a mark of a range, choice, list or decimal, or another age (30、40歲,
-    // 30歲及40歲, 2.5歲) or another character (約45歲).
+    // An age before the name starts a clause: the sentence's start, clause punctuation or an opening bracket, or a word that
+    // joins no numbers (a role word or safe preceder for Chinese, WholeMentions; for English any but RangeOrApproximation's);
+    // any other symbol, a numeral or a decimal point leaves the form unread (＞30歲的, 2.5歲的, ~30-year-old).
     private static bool StartsClause(string sentence, Group n)
     {
-        if (sentence[n.Index + n.Length] == '-') return true; // N-year-old: its own guards
         var at = n.Index;
         while (at > 0 && char.IsWhiteSpace(sentence[at - 1])) at--;
-        if (at == 0) return true;
+        if (at == 0 || StatedAgeForms.ClauseStarts.Contains(sentence[at - 1], StringComparison.Ordinal)) return true;
         var previous = sentence[at - 1];
-        return !char.IsAsciiDigit(previous) && !StatedAgeForms.CjkNumerals.Contains(previous, StringComparison.Ordinal)
-            && !StatedAgeForms.NotBeforeAge.Contains(previous, StringComparison.Ordinal) && WholeMentions.IsWholeOnLeft(sentence, at);
+        if (!char.IsLetter(previous) || StatedAgeForms.CjkNumerals.Contains(previous, StringComparison.Ordinal) || StatedAgeForms.NotBeforeAge.Contains(previous, StringComparison.Ordinal)) return false;
+        return sentence[n.Index + n.Length] == '-' ? at < n.Index && !RangeOrApproximation.Contains(LastWord(sentence, at)) : WholeMentions.IsWholeOnLeft(sentence, at);
+    }
+
+    private static readonly HashSet<string> RangeOrApproximation = new(
+        ["to", "or", "and", "about", "nearly", "almost", "over", "under", "around", "approximately", "roughly", "least", "than", "circa", "some", "approx"],
+        StringComparer.OrdinalIgnoreCase);
+
+    private static string LastWord(string sentence, int end)
+    {
+        var start = end;
+        while (start > 0 && end - start < 16 && char.IsLetter(sentence[start - 1])) start--;
+        return sentence[start..end];
     }
 
     private static void AddAge(string sentence, Match match, bool uncertain, List<(int, bool, bool)> mine, Action? invalidAge, bool[]? read)

@@ -210,6 +210,7 @@ internal static partial class NewsGate
         FamilyComparison.SelfTest();
         DiversitySelfTest();
         FreshAnswers.SelfTest();
+        EvidenceSelfTest();
         ContextProbe.SelfTest();
         EvidenceProbe.SelfTest();
         AnswerCoverage.SelfTest();

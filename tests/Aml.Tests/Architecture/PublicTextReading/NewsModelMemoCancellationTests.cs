@@ -43,4 +43,19 @@ public sealed class NewsModelMemoCancellationTests
         Assert.Equal((1, 1), (model.Tags, model.EventCalls));
     }
 
+    [Fact]
+    public void A_stop_is_taken_at_the_next_evidence_call()
+    {
+        var evidence = new FakeEventEvidence();
+        var memo = new NewsModelMemo(new FakeNewsModel(new Dictionary<string, string>()) { EventInputFits = (_, _) => true, EventEvidence = evidence });
+        using var stop = new CancellationTokenSource();
+        var stopped = memo.Until(stop.Token).EventEvidence!;
+
+        stopped.Tokens("張文華遭起訴。");
+        stop.Cancel();
+
+        Assert.Throws<OperationCanceledException>(() => stopped.Vectors("張文華遭起訴。"));
+        Assert.Throws<OperationCanceledException>(() => stopped.SubjectReader([1], 0));
+        Assert.Equal((1, 0, 0), (evidence.CallsTo("Tokens"), evidence.CallsTo("Vectors"), evidence.CallsTo("SubjectReader")));
+    }
 }

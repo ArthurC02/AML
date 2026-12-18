@@ -18,14 +18,15 @@ internal static partial class StatedAgeForms
     // The same as plain characters, with 〜 and +; and the marks that join a choice of numbers (30或40歲).
     internal const string RangeCharacters = "至到～〜~-－—–+";
     internal const string ChoiceCharacters = "和或及與跟/";
-    // No age before the name starts after one of these (30、40歲的, 2.5歲的, 30歲及40歲的).
-    internal const string NotBeforeAge = RangeCharacters + ChoiceCharacters + "、.．／歲岁";
+    // Before an age before the name: what starts a clause; any other symbol leaves it unread (SentenceAges.StartsClause).
+    internal const string ClauseStarts = "，,。；;：:！？!?（(「『【[《〈“‘\"";
+    // Letters that join numbers, so no age before the name follows them (30及40歲的, 30歲至40歲的).
+    internal const string NotBeforeAge = "至到和或及與跟歲岁";
 
     // What may follow the unit of an age read after the name: a clause or bracket end.
     private const string Terminator = "[）)，,、；;！？!?\\r\\n]|$";
     // A full stop ends it, a decimal point (3.5) does not.
     private const string EnglishEnd = "(?=\\s?(?:[,)]|\\.(?![0-9]))|\\s*$)";
-    private const string NotRangeOrApproximation = "(?<![0-9][./．／])(?<![0-9][\\s\\-–—~+]{0,3}(?:(?:to|or|and)[\\s\\-–—~]{1,3})?)(?<!\\b(?:to|about|nearly|almost|over|under|around|approximately|least)\\s)";
 
     private const string GenderFirst = "(?:[男女][，,、]\\s?)?";
 
@@ -48,7 +49,7 @@ internal static partial class StatedAgeForms
     internal static Regex AgeBeforeName(string name, bool asWord)
     {
         var n = NamePattern(name, asWord);
-        return new Regex($@"(?:(?<event>時年)\s?)?{AgeNumber}{AgeUnit}的?{n}|{NotRangeOrApproximation}\b(?<n>{AsciiDigits})-year-old\s+{n}", RegexOptions.IgnoreCase);
+        return new Regex($@"(?:(?<event>時年)\s?)?{AgeNumber}{AgeUnit}的?{n}|\b(?<n>{AsciiDigits})-year-old\s+{n}", RegexOptions.IgnoreCase);
     }
 
     private static string NamePattern(string name, bool asWord) => asWord ? $"{WordBefore}{Regex.Escape(name)}{WordAfter}" : Regex.Escape(name);

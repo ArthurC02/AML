@@ -10,6 +10,17 @@ public static partial class TextSpacing
 {
     public static string RemoveWhiteSpace(string s) => string.Concat(s.Where(c => !char.IsWhiteSpace(c)));
 
+    /// <summary>For each index of <paramref name="s"/> and its end, how many characters before it are not white space.</summary>
+    public static int[] NonWhiteSpaceBefore(string s)
+    {
+        var counts = new int[s.Length + 1];
+        for (var i = 0; i < s.Length; i++) counts[i + 1] = counts[i] + (char.IsWhiteSpace(s[i]) ? 0 : 1);
+        return counts;
+    }
+
+    /// <summary><paramref name="s"/> without the full stops, exclamation and question marks at its end (the semicolon kept).</summary>
+    public static string TrimEndFullStops(string s) => s.TrimEnd('。', '！', '？');
+
     public static string RemoveWhiteSpaceAndInformationSeparators(string s) =>
         string.Concat(s.Where(c => !TextCharacters.IsWhiteSpaceOrInformationSeparator(c)));
 

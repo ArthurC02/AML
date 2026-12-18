@@ -63,8 +63,9 @@ def strict_predictions(dump, documents):
     return predicted
 
 
-def profile_counts(dump, gold, parties, documents, undetermined=()):
+def profile_keys(dump, gold, parties, documents, undetermined=()):
     # Use the exact grouping emitted by the evaluator after name resolution.
+    profiles = set()
     events = {}
     for doc, party, _, event in gold:
         events.setdefault((doc, party), set()).add(event)
@@ -90,6 +91,7 @@ def profile_counts(dump, gold, parties, documents, undetermined=()):
         members = {(doc, party) for party in fields[7].split(',')}
         if (doc, anchor) not in members or members - parties or used & members:
             raise ValueError('Invalid Profile-person group')
+        profiles.add((doc, anchor))
         used.update(members)
         actual[doc] += 1
         for member in members:
@@ -98,8 +100,25 @@ def profile_counts(dump, gold, parties, documents, undetermined=()):
         predicted.update((doc, anchor, event) for event in fields[6].split(',') if event)
     if manifest.keys() != documents or any(actual[doc] != total for doc, total in manifest.items()):
         raise ValueError('Incomplete Profile-person dump or unexpected split')
+    return profiles, expected, predicted, ignored
+
+
+def profile_counts(dump, gold, parties, documents, undetermined=()):
+    profiles, expected, predicted, ignored = profile_keys(dump, gold, parties, documents, undetermined)
     result = counts(expected, predicted - (ignored - expected))
-    return dict(persons=sum(actual.values()), passes_gate=2 * result['tp'] > 19 * (result['fp'] + result['fn']), **result)
+    return dict(persons=len(profiles), passes_gate=2 * result['tp'] > 19 * (result['fp'] + result['fn']), **result)
+
+
+def dev_reference(split):
+    import paths
+    if split == 'dev':
+        folder = Path(paths.round_dir(paths.ROUND))
+        sources = ['v6/ver', 'v6/npa/fin', 'v7/ver', 'review-current/fix']
+    else:
+        folder = Path(paths.DEV2)
+        sources = ['v10/ver']
+    documents = set(json.loads((folder / 'split.json').read_bytes())['dev'])
+    return documents, reference(documents, Path(paths.LABELS), sources)
 
 
 def main():
@@ -108,15 +127,7 @@ def main():
     parser.add_argument('dump', type=Path)
     parser.add_argument('--profile', type=Path, help='Profile-person dump at 0.40 with profile-members')
     args = parser.parse_args()
-    import paths
-    if args.split == 'dev':
-        folder = Path(paths.round_dir(paths.ROUND))
-        sources = ['v6/ver', 'v6/npa/fin', 'v7/ver', 'review-current/fix']
-    else:
-        folder = Path(paths.DEV2)
-        sources = ['v10/ver']
-    documents = set(json.loads((folder / 'split.json').read_bytes())['dev'])
-    gold, prior_only, markers, parties, undetermined = reference(documents, Path(paths.LABELS), sources)
+    documents, (gold, prior_only, markers, parties, undetermined) = dev_reference(args.split)
     predicted = strict_predictions(args.dump, documents)
     strict = dict(documents=len(documents), **counts(gold, predicted - undetermined))
     if args.profile is None:

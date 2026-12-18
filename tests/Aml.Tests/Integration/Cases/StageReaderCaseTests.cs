@@ -29,7 +29,7 @@ public class StageReaderCaseTests : ServiceTestBase
         var files = GoldenCaseFiles.Read("GC-02");
         const string News = "新聞資訊_90000021.txt";
         files[News] = files[News].Replace("檢方已分案偵辦。", "檢方已起訴林美玲。", StringComparison.Ordinal);
-        var created = await new CaseService(_cases, TimeProvider.System, TestDates.Taipei, "test", new ProfileLineage(), stageReaders: readers).CreateAsync("s-" + key, "e-" + key, TxtCaseReader.ReadFiles(files), ct, files);
+        var created = await new CaseService(_cases, TimeProvider.System, TestDates.Taipei, "test", new ProfileLineage(FakeProfileExports.AsIs), stageReaders: readers).CreateAsync("s-" + key, "e-" + key, TxtCaseReader.ReadFiles(files), ct, files);
         return (await _cases.GetAnalysisAsync(created.CaseId, 1, ct))!;
     }
 
@@ -78,7 +78,7 @@ public class StageReaderCaseTests : ServiceTestBase
         var files = GoldenCaseFiles.Read("GC-11");
         var input = TxtCaseReader.ReadFiles(files);
         var reader = new Recording();
-        await new CaseService(_cases, TimeProvider.System, TestDates.Taipei, "test", new ProfileLineage(), stageReaders: [reader]).CreateAsync("s-privacy", "e-privacy", input, ct, files);
+        await new CaseService(_cases, TimeProvider.System, TestDates.Taipei, "test", new ProfileLineage(FakeProfileExports.AsIs), stageReaders: [reader]).CreateAsync("s-privacy", "e-privacy", input, ct, files);
 
         var (profileId, news) = Assert.Single(input.NewsByProfileId);
         var (text, names) = Assert.Single(reader.Calls);
@@ -121,7 +121,7 @@ public class StageReaderCaseTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         using var classifier = new OnnxStageClassifier(directory!);
         var (files, input) = NewsModelCaseTests.CaseWith(key);
-        var created = await new CaseService(_cases, TimeProvider.System, TestDates.Taipei, "test", new ProfileLineage(), stageReaders: [classifier, new Echo(classifier)]).CreateAsync("s-guard-" + key, "e-guard-" + key, input, ct, files);
+        var created = await new CaseService(_cases, TimeProvider.System, TestDates.Taipei, "test", new ProfileLineage(FakeProfileExports.AsIs), stageReaders: [classifier, new Echo(classifier)]).CreateAsync("s-guard-" + key, "e-guard-" + key, input, ct, files);
         var c = Assert.Single(Assert.Single((await _cases.GetAnalysisAsync(created.CaseId, 1, ct))!.Result.Hits).Conditions);
 
         TestContext.Current.SendDiagnosticMessage($"{key}: {string.Join(", ", c.StageReaders!.Select(r => $"{r.Reader} {r.Stage}"))}");

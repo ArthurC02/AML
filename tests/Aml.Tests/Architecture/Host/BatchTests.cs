@@ -102,7 +102,7 @@ public sealed class BatchTests : IDisposable
     {
         var ct = TestContext.Current.CancellationToken;
         var dispatcher = new JobDispatcher(_jobs, new BatchOptions { MaxAttempts = 2, RetryDelay = TimeSpan.Zero }, TimeProvider.System,
-            new CaseAnalysisJob(new CaseService(new CaseStore(_db), TimeProvider.System, TestDates.Taipei, "test", new ProfileLineage()), new FakeCaseInputFiles(_ => throw new NotSupportedException("reader bug"))));
+            new CaseAnalysisJob(new CaseService(new CaseStore(_db), TimeProvider.System, TestDates.Taipei, "test", new ProfileLineage(FakeProfileExports.AsIs)), new FakeCaseInputFiles(_ => throw new NotSupportedException("reader bug"))));
         var batch = new BatchService(_jobs, TimeProvider.System);
         var b = await batch.SubmitAsync([Item("a.txt")], ct);
 
@@ -126,7 +126,7 @@ public sealed class BatchTests : IDisposable
         gate.Inner = _jobs;
         var clock = new ManualTimeProvider(T0);
         var dispatcher = new JobDispatcher(store, new BatchOptions { MaxWorkers = 4 }, clock,
-            new CaseAnalysisJob(new CaseService(new CaseStore(_db), clock, TestDates.Taipei, "test", new ProfileLineage()), FakeCaseInputFiles.Unusable));
+            new CaseAnalysisJob(new CaseService(new CaseStore(_db), clock, TestDates.Taipei, "test", new ProfileLineage(FakeProfileExports.AsIs)), FakeCaseInputFiles.Unusable));
         var submitted = await new BatchService(store, clock).SubmitAsync([.. Enumerable.Range(1, 4).Select(i => new BatchItemRequest("s1", $"e{i}", new Dictionary<string, string>()))], ct);
 
         var run = dispatcher.RunOnceAsync(ct);
@@ -167,7 +167,7 @@ public sealed class BatchTests : IDisposable
         var ct = TestContext.Current.CancellationToken;
         var input = Aml.Infra.Cases.Txt.TxtCaseReader.Read(GoldenCaseFiles.Folder("GC-01"));
         var dispatcher = new JobDispatcher(_jobs, new BatchOptions { MaxAttempts = 2, RetryDelay = TimeSpan.Zero }, TimeProvider.System,
-            new CaseAnalysisJob(new CaseService(new UnavailableStore(), TimeProvider.System, TestDates.Taipei, "test", new ProfileLineage()), new FakeCaseInputFiles(_ => input)));
+            new CaseAnalysisJob(new CaseService(new UnavailableStore(), TimeProvider.System, TestDates.Taipei, "test", new ProfileLineage(FakeProfileExports.AsIs)), new FakeCaseInputFiles(_ => input)));
         var batch = new BatchService(_jobs, TimeProvider.System);
 
         var b = await batch.SubmitAsync([Item("a.txt")], ct);
@@ -188,7 +188,7 @@ public sealed class BatchTests : IDisposable
         var input = Aml.Infra.Cases.Txt.TxtCaseReader.Read(GoldenCaseFiles.Folder("GC-01"));
         var clock = new ManualTimeProvider(T0);
         var dispatcher = new JobDispatcher(_jobs, new BatchOptions { MaxAttempts = 3, RetryDelay = TimeSpan.FromSeconds(10) }, clock,
-            new CaseAnalysisJob(new CaseService(new UnavailableStore(), clock, TestDates.Taipei, "test", new ProfileLineage()), new FakeCaseInputFiles(_ => input)));
+            new CaseAnalysisJob(new CaseService(new UnavailableStore(), clock, TestDates.Taipei, "test", new ProfileLineage(FakeProfileExports.AsIs)), new FakeCaseInputFiles(_ => input)));
         var batch = new BatchService(_jobs, clock);
         var b = await batch.SubmitAsync([Item("a.txt")], ct);
         Assert.Equal(1, await dispatcher.RunOnceAsync(ct));

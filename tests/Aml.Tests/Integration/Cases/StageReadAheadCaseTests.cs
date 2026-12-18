@@ -80,7 +80,7 @@ public class StageReadAheadCaseTests : ServiceTestBase
         var read = Script(script, clock, calls);
         var llm = new BudgetedStageReader("llm", read, TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(90),
             ahead ? (t, n, limit, _) => Task.FromResult(read(t, n, limit)) : null);
-        var service = new CaseService(_cases, clock, TestDates.Taipei, "test", new ProfileLineage(), stageReaders: [new Classifier(), llm],
+        var service = new CaseService(_cases, clock, TestDates.Taipei, "test", new ProfileLineage(FakeProfileExports.AsIs), stageReaders: [new Classifier(), llm],
             observeStageReader: r => new LoggingStageReader(r, log, clock), observeStageCall: LoggingStageReader.ObserveCalls(log, clock));
         var key = $"{shape}-{script}-{ahead}";
         await service.CreateAsync("s-" + key, "e-" + key, Input(shape), ct, caseId: "c-" + key);

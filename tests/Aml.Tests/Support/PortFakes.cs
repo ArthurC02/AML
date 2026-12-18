@@ -13,9 +13,17 @@ public sealed class FakeCaseInputFiles(Func<IReadOnlyDictionary<string, string>,
     public CaseInput Read(IReadOnlyDictionary<string, string> files) => read(files);
 }
 
+/// <summary>Hashes the content as it is, and takes every exception of <paramref name="read"/> for a fault.</summary>
 public sealed class FakeProfileExports(Func<string, SourceProfile> read) : IProfileExports
 {
+    /// <summary>For a lineage without the reader: never read, the content hashed as it is.</summary>
+    public static FakeProfileExports AsIs { get; } = new(_ => throw new NotSupportedException("not read"));
+
     public SourceProfile Read(string export) => read(export);
+
+    public string ExportText(string content) => content;
+
+    public bool IsUnreadable(Exception e) => false;
 }
 
 public sealed class FakePublicPages(Func<Uri, CancellationToken, Task<PageFetch>> fetch) : IPublicPages

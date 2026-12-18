@@ -5,14 +5,14 @@ using Aml.Services.Ports;
 namespace Aml.Services.Cases;
 
 /// <summary>Which list version each Profile file's content came from; without a list store every Profile is from the Case's files.</summary>
-public sealed class ProfileLineage(IListStore? lists = null, ProfileExportText? exportText = null)
+public sealed class ProfileLineage(IProfileExports exports, IListStore? lists = null)
 {
     public async Task<IReadOnlyList<ProfileUse>> UsesAsync(CaseInput input, IReadOnlyDictionary<string, string>? files, CancellationToken ct)
     {
         var hashes = input.Profiles.Keys.Order(StringComparer.Ordinal).Select(id =>
         {
             var content = files?.FirstOrDefault(f => ProfileFiles.IdOf(f.Key) == id).Value;
-            return (Id: id, Hash: content is null ? null : ProfileFiles.Hash(content, exportText));
+            return (Id: id, Hash: content is null ? null : ProfileFiles.Hash(content, exports));
         }).ToList();
         var withFiles = hashes.Where(h => h.Hash is not null).Select(h => h.Id).ToList();
         // One query for the whole Case: the latest list version holding each content, without the texts.

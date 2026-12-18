@@ -52,7 +52,7 @@ public class StageReaderCaseBudgetTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(T0);
         var given = new List<TimeSpan>();
-        var service = new CaseService(_cases, clock, TestDates.Taipei, "test", new ProfileLineage(), stageReaders: [Slow(clock, given, answers: true)]);
+        var service = new CaseService(_cases, clock, TestDates.Taipei, "test", new ProfileLineage(FakeProfileExports.AsIs), stageReaders: [Slow(clock, given, answers: true)]);
         var created = await service.CreateAsync("s-budget", "e-budget", ThreeHits(), ct);
 
         Assert.Equal(1, created.CurrentRevision);
@@ -92,7 +92,7 @@ public class StageReaderCaseBudgetTests : ServiceTestBase
             clock.Advance(timeout);
             return null;
         }, TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(90));
-        var service = new CaseService(_cases, clock, TestDates.Taipei, "test", new ProfileLineage(), stageReaders: [new Reader("classifier", LegalStage.Indicted), llm]);
+        var service = new CaseService(_cases, clock, TestDates.Taipei, "test", new ProfileLineage(FakeProfileExports.AsIs), stageReaders: [new Reader("classifier", LegalStage.Indicted), llm]);
         var stored = new StoredCases(_cases);
         var dispatcher = new JobDispatcher(_jobs, options, clock, new CaseAnalysisJob(service, new FakeCaseInputFiles(_ => ThreeHits())));
         var batch = new BatchService(_jobs, clock);

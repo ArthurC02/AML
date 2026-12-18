@@ -225,7 +225,7 @@ public sealed class ListSearchCaseTests : ServiceTestBase
     private (HookedListStore Store, ListService Service) Hooked()
     {
         var store = new HookedListStore(_lists);
-        return (store, new ListService(store, new ProfileExportReader(), ProfileExportReader.IsUnreadable, TimeProvider.System, ProfileExportReader.ProfileExportText));
+        return (store, new ListService(store, new ProfileExportReader(), TimeProvider.System));
     }
 
     /// <summary>The snapshot's version is the store's, and every candidate and pinned text is that version's.</summary>
@@ -293,7 +293,7 @@ public sealed class ListSearchCaseTests : ServiceTestBase
     {
         var ct = TestContext.Current.CancellationToken;
         await ImportAsync(("741", Profile("741", ["阮彥澄"], ["Yen-cheng|Juan"])));
-        var service = new CaseService(_cases, TimeProvider.System, TestDates.Taipei, "test", new ProfileLineage(_lists, ProfileExportReader.ProfileExportText),
+        var service = new CaseService(_cases, TimeProvider.System, TestDates.Taipei, "test", new ProfileLineage(new ProfileExportReader(), _lists),
             nameFrequency: limit is { } l ? NameFrequencyPolicy.Default.With("TW", new NameFrequencySettings(5, l)) : null);
         var files = Case("阮彥澄", "JUAN YEN CHENG");
         var added = await CaseListSearch.FilesAsync(_listService, TxtCaseReader.ReadFiles(files).Subject, files.Keys, ct);

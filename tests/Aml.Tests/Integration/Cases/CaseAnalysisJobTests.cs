@@ -19,7 +19,7 @@ public sealed class CaseAnalysisJobTests : ServiceTestBase
     public async Task Invalid_input_dead_letters_at_once_and_duplicates_are_not_queued()
     {
         var ct = TestContext.Current.CancellationToken;
-        var cases = new CaseService(new CaseStore(_db), TimeProvider.System, TestDates.Taipei, "test", new ProfileLineage());
+        var cases = new CaseService(new CaseStore(_db), TimeProvider.System, TestDates.Taipei, "test", new ProfileLineage(FakeProfileExports.AsIs));
         var dispatcher = new JobDispatcher(_jobs, new BatchOptions(), TimeProvider.System, new CaseAnalysisJob(cases, FakeCaseInputFiles.Unusable));
         var batch = Batches();
 

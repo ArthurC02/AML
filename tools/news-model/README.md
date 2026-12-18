@@ -75,6 +75,438 @@ quote locations, descriptor scoring and KYC roles on invented documents, run
 Use `kyc=dev` or `kyc=dev2` with `labels=<dir>` and `min=<threshold>` for the separate KYC measure. Without a mode it reports the tagger and the events per row. `cached` reads tagger spans and event answers through
 `cache=<dir>` (`tags-<split>.jsonl`, `evcache-<split>.tsv`; new answers are appended).
 
+### Which people do the frozen answers distinguish?
+
+Run `python -I -B -X utf8 tools/news-model/owner_probe.py dev profile.tsv` (or `dev2`)
+with the same label root and Profile dump as above. All counts use the Profile gate's
+union of current and historical labels. Unknown-only keys are ignored when scoring.
+Only the seven stated procedures from [WI-07](../../docs/plan/model-training.md#news-models)
+already emitted somewhere in that document may change. All other answers stay fixed.
+
+- `add_only` and `remove_only` test separate retrieval shortcuts. Hide the target procedure.
+  Within a document find the other Profiles with exactly the same nonempty set of remaining
+  procedures and the same prior flag. Try adding a missing answer if every such peer emitted it,
+  or in a separate comparison dropping an answer if none did. Require at least one peer.
+  All queries use original predictions, including unscored answers. Agreement alone supplies
+  no textual evidence of participation or exclusion.
+- `oracle` uses the answer key to bound F1 when a group must receive a single decision.
+  Group by document, target procedure and original yes/no (`document`), then subdivide
+  by the other six procedure flags (`steps`), also the prior flag (`steps_prior`), all
+  remaining predictions (`all_labels`), or each Profile separately (`individual`).
+  A mixed group contains scored keys both in and outside the reference. These are scoring
+  differences, not proof of explicit exclusions. The best group subset is a prefix by
+  decreasing reference-positive fraction. Adding a group increases F1 exactly when that
+  fraction exceeds half the current F1. These optimistic ceilings use gold even within
+  a document and must never be reported as model performance or used for training.
+
+### Offline comparison of retrieval on frozen event questions
+
+`owner_hybrid.py` needs Python 3.11+, the pinned 417 traces, 280 evaluation
+texts and Profile dumps under `AML_TRAIN/measurements`. The file called
+`train.jsonl` there is the pinned dev2 evaluation copy. Set `AML_DATA` to
+the revision 09 root and `AML_EMBEDDING_DIRECTORY` to the local EmbeddingGemma
+directory in [the notices](../../THIRD-PARTY-NOTICES.md). The first command
+needs numpy, tokenizers and onnxruntime. Keep the new ledger outside Git.
+
+```text
+python -I -B -X utf8 tools/news-model/owner_hybrid.py <new-ledger>
+python -I -B -X utf8 tools/news-model/owner_hybrid.py <ledger> --verify <printed-sha256>
+```
+
+Before opening reference labels, rank the person's own sentence questions and
+uniquely located table quotes, taking the maximum cached event43 score per
+span and procedure. Use the first observed primary form by position (then
+lexical order), falling back to the first observed alias. Skip a Profile when
+either the form or questions are absent. Each of the seven queries gets one
+span per method, including queries with no positive answer. Compare maximum
+score, literal matches (one point per distinct procedure phrase present plus
+one for the form), cosine similarity for form and phrases against the span
+(768 dimensions, 256 tokens, batches of 32 on CPU), and equal reciprocal rank
+fusion of lexical and cosine ranks with constant 60. Ties share the best rank,
+then the earliest span wins. The budget counts selected spans, not CPU time.
+
+The second command checks hashes, spans and cached scores and scores the
+frozen choices. Regenerate to check ranking itself. Append the stated type
+only at a selected raw score of at least 0.40, even if product aggregation had
+suppressed it. Keep the original Profile outputs, score all event labels and
+ignore only unresolved-only keys. This experimental relaxation can introduce
+false positives. Maximum score controls for relaxing the gate without semantic
+search. No new attribution or case check is made. The all-person reader and
+its historical recall are unchanged. Run `selfcheck.py` for synthetic cases.
+
+### Does a named sentence help with an unnamed procedure?
+
+Run `owner_context.py` after 421 using its original
+`AML_TRAIN/measurements/wi07-421/ranks.json`, the frozen 417 and 280
+inputs, revision 09 and the retained `measurements/aml43-pair`. All
+paths and ledgers with data stay outside Git. The first step needs
+.NET 10. Verification with `--audit` also needs numpy and the original
+label tree containing revision 09 and the v4/v5 near-duplicate groups.
+
+```text
+dotnet build tools/Aml.NewsEval/Aml.NewsEval.csproj -c Release
+python -I -B -X utf8 tools/news-model/owner_context.py <new-ledger> --dll tools/Aml.NewsEval/bin/Release/net10.0/Aml.NewsEval.dll
+python -I -B -X utf8 tools/news-model/owner_context.py <ledger> --verify <printed-sha256> --audit
+```
+
+For the hybrid and highest-score spans, use the same form as 421.
+If absent from the span, choose the nearest disjoint sentence where
+each occurrence of that form is clear of every other Profile's recorded
+forms. Ties by gap in code points go to the earlier sentence. Other
+names or aliases can still occur. Keep that form fixed. Compare:
+
+- `cached` uses the original score on the span. `eligible` limits
+  those additions to the paired subset with all four inputs usable.
+- `single` rereads the span alone. `name_only` reads the named sentence
+  alone. `source` and `reverse` join the two with a newline in document
+  order and reverse order respectively. They may be far apart.
+  `order_flip` counts disagreements at 0.40. The name-only and flip
+  rows are diagnostics even when scored as additions.
+- `both` requires both orders. `controlled` also requires a below-floor
+  name-only answer, so the named sentence cannot on its own give the
+  label at 0.40. `confirmed` additionally requires the 421 cached score
+  to reach 0.40. Every variant keeps all original product predictions.
+  None proves participation or current-case scope.
+
+The private `eventpairs` pipe sends ASCII-escaped triples from memory
+to the local event43 reader and returns threshold bits only. It skips
+an input if folding changes a mention marker position or the crop
+or token limit could truncate the input. Verification binds the frozen
+bits to the ordered input digest and row plan and reruns 421 checks.
+A fresh generation checks inference itself.
+
+The audit recreates 407's family assignment from the development copies,
+checking the hash against the original assignment, and 412's uniquely
+located current triggers on missed keys. Coverage means the selected
+span holds the exact trigger. For context variants only usable pairs count towards coverage.
+Recovery also requires adding that key.
+The paired percentile interval resamples whole families, 10,000 draws
+(seed 421) per split and pooled. Fold counts and intervals are diagnostic
+on reused development sets. Only Profile outputs change in this replay.
+
+### How far can another ranking take the same candidates?
+
+The same `--verify ... --audit` command reports the overlap of 421 hybrid
+and 422 highest-score confirmed additions as pairs of correct and false
+counts. `combined` adds either to the product baseline, counting shared
+keys once. Its interval uses the same family draws as 422. No single
+span represents a union, so it has no trigger coverage row.
+`new_after_confirming_both` counts additions unique to hybrid when both
+rankers require confirmation.
+
+The three `oracle` rows use the reference to discard every wrong addition
+while retaining **all** baseline outputs. They bound the union, any
+ranking over 421's own eligible cached spans at 0.40 (maximum score
+includes every eligible key), and all seven stated types without the
+score restriction. These are optimistic bounds, never model results.
+For each bound `remove_fp` and `recover_fn` give separate minimum numbers
+of further perfect corrections needed to exceed 0.95. A null means that
+even correcting all errors of that kind alone would fall short.
+One removed false positive closes 19 units of the strict inequality
+`2 TP > 19 (FP + FN)` and one recovered miss closes 21.
+
+### Local trigger and competing-person contrast
+
+`owner_local.py` tests additions and retractions. It uses the same local
+runtime, pinned development data and frozen retrieval ledgers as 422.
+Keep the new ledger outside Git. Scoring requires numpy.
+
+```text
+python -I -B -X utf8 tools/news-model/owner_local.py <new-ledger> --dll tools/Aml.NewsEval/bin/Release/net10.0/Aml.NewsEval.dll
+python -I -B -X utf8 tools/news-model/owner_local.py <ledger> --verify <printed-sha256>
+```
+
+Using a fixed experimental cue list, ask event43 about each recognized
+Profile form in the cue's clause. Use the first eligible form per Profile,
+at least two characters and clear of other Profiles' forms and of the
+cue. If the clause has no Profile form, include the preceding clause
+only across a single comma. Ask once more after deleting the cue.
+Use the same 0.40 threshold and input limits as 422. The second input
+is a perturbation, never a source citation.
+
+- `combined` reproduces the 424 union. Every comparison below starts
+  there. `local` adds a positive answer, `sensitive` additionally requires
+  a negative after deletion, and `direct` also requires a form in the
+  cue's own clause. Abstain on competing certainties in each comparison.
+- `bridge` considers labels outside the seven steps. For a label and
+  Profile, select the nearest non-overlapping form and trigger in
+  distinct clauses within a 460-code-point window. Break ties by
+  earlier trigger then earlier clause. Keep the complete text from
+  the first clause through the last, subject to 422's stricter model
+  input limits. Require the same positive to negative change after
+  cue deletion. `extended` tests these and direct candidates together.
+  These longer windows were tried after examining the local results.
+- `withdraw` challenges original product outputs only. Every supporting
+  question at the raw floor must have exactly one recognized cue of
+  that type. Its own clause must name only one other Profile, with no
+  detected group expression in the sentence. The rival's answer must
+  switch off with the cue removed and the original person's answer
+  must be negative on the intact clause. A positive local answer
+  elsewhere, table support, no floor support or prior marker blocks
+  withdrawal. `both` combines this challenge with `sensitive`.
+
+Two post-hoc controls use only the original sentence scores outside
+the seven procedures. `other_floor` adds any stated type at the floor
+except the prior marker, preserving any existing certainty.
+`other_unanchored` limits this to keys where all supporting questions
+are whole-case, unrestricted and from unanchored entities outside
+the many-suspects condition. These controls were chosen after seeing
+the error distribution and do not establish a decision rule.
+
+A second post-hoc comparison reproduces the 425 withdrawal test.
+`blanket` drops an original seven-step key when 422's highest-score
+span has a usable pair and neither order is positive. `indirect`
+additionally requires support at the floor, all of it carried or
+limited whole, with no explicit form, table or positive local answer.
+`direct_indirect` combines that withdrawal with `direct`. `guarded`
+also adds `other_unanchored` candidates where the combined and direct
+answers leave the type open. A lower-volume comparison, `conservative`,
+starts at the product, adds only 422's confirmed fusion candidates and
+the direct local candidates, then applies the same indirect withdrawals
+using the highest-score arm. These variants use no reference features
+but were chosen on the same development splits used to report them.
+
+The locations report checks how often the tested cues overlap or exactly coincide
+with a reference trigger on a remaining missed key. It uses 412's
+unique alignment, includes prior typed events for full-gate scoring
+and leaves the prior marker out of location matching. An exact cue
+on the same key does not establish who underwent the act.
+
+The script scores every Profile key, prints changes versus the union
+as correct and false additions then correct and false removals, each
+split between the seven steps and other labels. Intervals resample the
+same case families as 421. The vocabulary, punctuation boundaries and
+group check are incomplete. A local mention may perform or report an
+act or belong to a different case. Neither a negative model answer nor
+a cue deletion supplies explicit exclusion evidence. These comparisons
+are development diagnostics only.
+
+### Prior-case controls
+
+Append `--prior` to the local contrast **verification** command. This
+uses 426's frozen ledger, with no new model calls. For the guarded arm
+`owner_prior.py` separates the prior marker from a typed event present
+only in an earlier case. A type and certainty supported in both cases
+on the same Profile is outside the prior-only denominator. Check
+whether the Profile had a question covering any uniquely aligned
+reference trigger and whether any Profile reached the 0.40 floor on
+that label in a covering sentence. Overall floor counts include table
+support, which gives no sentence location. A sentence may contain several
+acts. Coverage does not identify which one the model answered.
+
+Four exploratory controls only challenge a predicted marker. Keep it
+if there is no support at the floor or any supporting table. Otherwise
+test retaining it when any supporting span contains a recognized form
+for the Profile (`named`), contains a prior cue from 426 (`cue`), or
+does either (`named_or_cue`). `joint` requires a supporting span shared
+with an emitted typed label at the floor for that Profile. Freeze
+these comparisons before loading the reference. Report correct
+markers lost and false ones saved by family and full Profile counts.
+No marker creates or withdraws a typed event. None of these tests
+proves a procedure happened to that person in an earlier case.
+
+### What changing the score floor could achieve
+
+Append `--limits` to the verification command above. It includes
+`--prior` and reads 417's sentence scores for the seven stated
+procedures. It keeps 426's guarded arm as the comparison throughout.
+No table scores or new inference. Freeze the maximum per Profile and
+label over sentences, and membership in each comparison, before
+joining the reference. An unpredicted stated label stays out if that
+Profile already has another certainty of the type. Unresolved-only
+keys are removed at scoring.
+
+- For missed prior-only keys in these seven types, report score bins
+  (inclusive lower endpoints) for the maximum and separately for
+  questions covering a located prior trigger. In the latter case take
+  the highest score, earlier span first on ties. Compare to the highest
+  score for a different Profile on exactly that span and type. A peer
+  need not be the correct person. A covering question can include
+  other acts. No score or answer moves between people.
+- `lower` only adds missing labels with a maximum between the printed
+  cut (inclusive) and 0.40 (exclusive). `marked` also requires the
+  existing prior marker for the Profile. These are sensitivity checks,
+  leaving all other answers intact.
+- `oracle` reports the highest **full Profile F1 on that split** for
+  three increasingly permissive ways to replace all scored seven-type
+  answers. Use one cutoff per type (1), also split by guarded prior
+  marker (2), then also by whether guarded emitted the key (3).
+  Predictions without a sentence score stay fixed. A cutoff may keep
+  everything or nothing. Equal scores in a group always move together.
+  Only (3) can always recreate guarded. The last comparison recomputes
+  (3) after dropping any families with prior-only typed misses.
+
+At a proposed F1 of n/d, maximizing `2d TP - n (gold count + predicted
+count)` separates by group. For each group take its best descending
+prefix, shortest on a tie. Update n/d to the resulting full F1 until
+the maximum difference is zero. Each change strictly improves the
+ratio over a finite set. These bounds use the answers on purpose.
+They neither estimate performance on unseen cases nor set a cutoff.
+No fitted settings or individual predictions are written.
+
+### Sensitivity to how a person is named
+
+`owner_spellings.py` uses the same event43 reader at 0.40 and the
+same frozen inputs as 426. It requires the original job43 training
+sources as in the next section and the Python environment of 426.
+Keep the answer file outside Git. It stores an input digest and
+answer bits only.
+
+```text
+python -I -B -X utf8 tools/news-model/owner_spellings.py <new-ledger> --dll tools/Aml.NewsEval/bin/Release/net10.0/Aml.NewsEval.dll
+python -I -B -X utf8 tools/news-model/owner_spellings.py <ledger> --verify <printed-sha256>
+```
+
+On development sentences from 417, require at least two Profiles,
+each with exactly one recognised interval in that sentence, a form
+of at least two characters occurring once, clear of every other
+Profile's intervals. Leave all ineligible forms unchanged. In source
+order assign distinct prefixes (甲, 乙, …) followed by 某 to fill
+each original length in code points, then rotate the prefixes by
+one place for the second control. Avoid prefixes already followed
+by 某. Ask the same position for its own spelling in each version.
+A change can reflect tokenization, the query prefix or other forms.
+It does not show which person underwent the procedure. A form may
+include a role word. The altered sentences are never citations.
+
+As a separate check on seen training material, repeat this test
+on 431's real training pairs. Collapse duplicate rows and exclude
+a spelling if its label sets disagree within a document and exact
+sentence. Require one literal occurrence of each
+form, at least two characters each, no overlap, different prior
+markers and a shared stated label among the seven steps. Replace
+only that pair. Exact means the prior marker on its original side
+only and each shared label positive on both sides. A row does not
+link the prior marker to a particular procedure. Counts over pairs
+are dependent within a document and do not estimate performance on
+new cases.
+
+Freeze the development responses before scoring. Skip comparisons
+with any unavailable read. Against the full guarded output of 426:
+
+- `original` adds positives on the unaltered sentence. `rotated`
+  requires both synthetic versions to agree on a positive at that
+  position. `stable` requires all three. Each variant preserves
+  existing certainty and abstains on competing new certainties.
+- `withdraw` challenges retained product outputs only. Require at
+  least one supporting question at the floor, no table, a positive
+  on the original and two negatives on every such span, and no
+  tested span where both rotations are positive. `peer` further
+  requires another Profile positive in all versions on each of those
+  spans. `both` combines the latter withdrawal with stable additions.
+  Changing a spelling does not supply exclusion evidence.
+
+For guarded misses, false keys and prior-only misses, report the
+total, number asked on any usable sentence for that Profile, number
+positive on any version, and number changing on at least one sentence.
+Separately check how many prior misses have a usable question covering
+a located trigger. Report Profile counts with family intervals.
+A correct Profile label does not establish a correct occurrence.
+These are offline sensitivity tests only.
+
+### Which occurrence is marked
+
+`owner_occurrences.py` tests repeated forms on the same 417 sentences
+and 426 guarded predictions. It uses the same local model and Python
+environment as the previous probe, without the training rows.
+Build the release console first. Store the input digest and answer
+bits outside the repository.
+
+```text
+dotnet build tools/Aml.NewsEval -c Release
+python -I -B -X utf8 tools/news-model/owner_occurrences.py <new-file> --dll tools/Aml.NewsEval/bin/Release/net10.0/Aml.NewsEval.dll
+python -I -B -X utf8 tools/news-model/owner_occurrences.py <file> --verify <printed-sha256>
+```
+
+Take every spelling of at least two characters that occurs twice or
+more in one sentence. Require all literal occurrences to be recorded
+for that Profile, disjoint from one another and from peer intervals.
+The private `eventoccurrences` pipe starts from the runtime token
+sequence. Retain all mention brackets, remove all brackets or retain
+one pair at a time in source order. The query prefix and unbracketed
+token content stay fixed. Removing brackets also shifts later token
+positions. Skip incomplete, cropped or misaligned inputs. Verify the
+all-marked answers against the ordinary `eventpairs` pipe across all
+labels before sealing the ledger.
+
+- `original`, `unmarked` and `single` add positives from the ordinary
+  reading, no brackets or any individually marked occurrence.
+  `selective` requires exactly one positive occurrence in a question
+  and a negative unmarked reading. Preserve existing certainty and
+  abstain on competing new certainties.
+- `withdraw` removes a retained product answer only with nonempty
+  floor support, no table and all supporting spans challenged. Every
+  repeated spelling tested on a supporting span must be usable and
+  challenged. Require the original positive, no unmarked or individual
+  positive for that question, and no positive individual reading of
+  that key anywhere tested. `both` combines this with `selective`.
+- The exploratory `confirmed` arm was added after the first replay.
+  Combine withdrawal with additions only where the same question is
+  positive both normally and for at least one single occurrence.
+
+The reach arrays give total keys, those tested and those positive
+under each of the four addition criteria before certainty checks.
+Coverage of a prior trigger requires a tested sentence containing the
+located trigger. Count separately those with a positive single on
+a covering sentence before certainty checks. Neither the full Profile metric nor sensitivity to
+a particular bracket identifies an act. A repeated spelling can
+denote different people. This is a development diagnostic only.
+
+### Asset restraint scores and wording
+
+`owner_assets.py` investigates a stated AssetRestraint on revision-09
+dev and dev2. Use the same local environment as the occurrence probe,
+including its sealed ledger. No training, product change or label edit.
+
+```text
+python -I -B -X utf8 tools/news-model/owner_assets.py <new-empty-directory> --dll tools/Aml.NewsEval/bin/Release/net10.0/Aml.NewsEval.dll
+python -I -B -X utf8 tools/news-model/owner_assets.py <directory> --verify <asset-sha256> <context-sha256>
+```
+
+For every 417 question join the pinned event43 cache on exact sentence,
+recorded spelling, primary and explicit flags, seven scores and the
+entire above-floor label set. Reject ambiguous joins. Eligibility here
+means that the sentence passes the whole-case and case-only restrictions
+for a restraint. The ordinary threshold is 0.40. A positive Profile can
+come from a different sentence than the one with the reference trigger.
+
+On sentences with a broad cue or strong score, replay the stored query,
+replace broad cues outside the name with a seizure verb, and delete
+those cues separately. Require ordinary parity on usable inputs. Save
+only request hash and bits in asset.json and context.json outside Git.
+The three digits in the audit
+are ordinary, replacement and deletion. Count questions covering a
+located reference trigger for true and missed keys, strong questions
+for false calls. A wording change can change the fact itself. Never
+treat this sensitivity test as evidence about an act or its owner.
+
+Compare full Profile predictions against 426 guarded. Additions keep
+conflicting certainty untouched. All arms affect AssetRestraint alone
+except the explicit comparisons with 433.
+
+- `low` and `very_low` add any eligible score at 0.01 and 0.001.
+  `rewrite` tests eligible 010 readings and `explicit` also requires
+  the name and an asset term in the original sentence.
+- With at least one strong support and no strong table, test withdrawal
+  if every strong question fails eligibility, if none mentions an
+  asset, or if additionally each mentions a potential evidence object.
+  `combined` uses the first or third condition. The terms are proxies.
+  Neither property nor ownership can be inferred from them alone.
+- `context` pairs an unnamed broad-cue sentence with the nearest
+  sentence containing a recorded form of that Profile, only if the
+  exact query name is there. Distance uses characters, earlier wins a
+  tie. Require an eligible negative original, a negative name sentence
+  and the two snippets together positive in source order. `stable`
+  also requires a positive in reverse order. Skip incomplete triples.
+  The context digits mean name sentence, source order and reversed.
+  Intervening text is omitted. Joining snippets cannot prove ownership.
+- `clause` tests eligible questions with the exact name and a broad
+  cue outside the name in the same punctuation-delimited clause.
+  `clause_low` also requires 0.01. This measures co-occurrence only.
+- `stacked` applies those same withdrawals to 433 confirmed. It is an
+  exploratory combination on reused splits. Report family intervals
+  and the number of changed families, with no selection on held-back data.
+
 ## Rebuild what the retained pair was trained on
 
 The retained pair is NER20 / event43 (`AML_TRAIN/measurements/aml43-pair`).

@@ -102,7 +102,7 @@ public sealed class JobTests : ServiceTestBase
     {
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(T0);
-        var service = new CaseService(_cases, clock, TestDates.Taipei, "test", new ProfileLineage(), stageReaders: [new Slow(clock, TimeSpan.FromMinutes(minutes))]);
+        var service = new CaseService(_cases, clock, TestDates.Taipei, "test", new ProfileLineage(FakeProfileExports.AsIs), stageReaders: [new Slow(clock, TimeSpan.FromMinutes(minutes))]);
         var batch = new BatchService(_jobs, clock);
         var b = await batch.SubmitAsync([new BatchItemRequest("subject-15", "event-15", CaseFiles())], ct);
         await new JobDispatcher(_jobs, new BatchOptions(), clock, new CaseAnalysisJob(service, new TxtCaseReader())).RunOnceAsync(ct);

@@ -12,7 +12,48 @@ using Aml.Infra.PublicTextReading.Onnx;
 using Aml.StageEval;
 
 Console.OutputEncoding = System.Text.Encoding.UTF8;
-const string usage = "Aml.NewsEval <models dir> [dev|train|test] [e2e|profile|stage|idents|stated|frag|tagcache|ids|evids|bench|read|tagger] [key=value ...]";
+if (args is [var occurrenceModels, "eventoccurrences"])
+{
+    Environment.ExitCode = OccurrenceProbe.Run(occurrenceModels);
+    return;
+}
+// Private pipe for the offline context ablation. Never print input or exception details.
+if (args is [var pairModels, "eventpairs"])
+{
+    try
+    {
+        if (!Console.IsInputRedirected || !Console.IsOutputRedirected) throw new InvalidDataException();
+        using var reader = new OnnxNewsModel(pairModels);
+        var tokens = new BertWordPiece(Path.Combine(pairModels, "ner", "vocab.txt"));
+        var cache = new Dictionary<(string, string), IReadOnlyDictionary<string, float>>();
+        while (Console.ReadLine() is { } row)
+        {
+            if (JsonSerializer.Deserialize<string[]>(row) is not [{ Length: > 0 } mention, { Length: > 0 } sentence, { Length: > 0 } label])
+                throw new InvalidDataException();
+            // Do not let a crop turn a two-sentence test into a one-sentence test.
+            var folded = TextFolding.NfkcKeepingLength(sentence);
+            var form = TextFolding.NfkcKeepingLength(mention);
+            if (sentence.Length > 460 || EventQuery.Input(tokens, mention, sentence).Ids.Length >= 512
+                || !folded.Split(form, StringSplitOptions.None).Select(part => part.Length)
+                    .SequenceEqual(sentence.Split(mention, StringSplitOptions.None).Select(part => part.Length)))
+            {
+                Console.WriteLine("-");
+                continue;
+            }
+            if (!cache.TryGetValue((mention, sentence), out var response))
+                cache[(mention, sentence)] = response = reader.Events([(mention, sentence)])[0];
+            if (!response.TryGetValue(label, out var value) || !float.IsFinite(value)) throw new InvalidDataException();
+            Console.WriteLine(value >= 0.4f ? "1" : "0");
+        }
+    }
+    catch (Exception ex) when (ex is IOException or JsonException or ArgumentException or InvalidOperationException or InvalidDataException)
+    {
+        Console.Error.WriteLine("Invalid event-pair input or model");
+        Environment.ExitCode = 64;
+    }
+    return;
+}
+const string usage = "Aml.NewsEval <models dir> [dev|train|test] [e2e|profile|stage|idents|stated|frag|tagcache|ids|evids|bench|read|tagger] [key=value ...]\nAml.NewsEval <models dir> eventpairs (redirected streams)";
 if (args is ["--help"] or ["-h"])
 {
     Console.WriteLine(usage);

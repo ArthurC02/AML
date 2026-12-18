@@ -41,11 +41,8 @@ public sealed record SubjectSearch(ListSearchSnapshot Snapshot, IReadOnlyDiction
 public sealed record ImportReport(IReadOnlyList<ProfileImport> Profiles, IReadOnlyList<string> Rejected);
 
 /// <summary>List database and retrieval; customer data stays in the Cases, and history is never overwritten.</summary>
-/// <param name="unreadable">Anything else <paramref name="exports"/> throws is a fault and is not caught.</param>
-public sealed class ListService(
-    IListStore lists,
-    IProfileExports exports, UnreadableInput unreadable, TimeProvider clock,
-    ProfileExportText? exportText = null)
+/// <param name="exports">What it throws beyond <see cref="IProfileExports.IsUnreadable"/> is a fault and is not caught.</param>
+public sealed class ListService(IListStore lists, IProfileExports exports, TimeProvider clock)
 {
     // ponytail: the texts of the whole list are kept with the index so a search pins the version it searched; a store
     // read of one version's texts by id is the upgrade when list volumes make this too large.
@@ -147,13 +144,13 @@ public sealed class ListService(
         {
             return exports.Read(content).ProfileKey == ProfileKey.Of(profileId);
         }
-        catch (Exception e) when (unreadable(e))
+        catch (Exception e) when (exports.IsUnreadable(e))
         {
             return false;
         }
     }
 
-    private string Hash(string content) => ProfileFiles.Hash(content, exportText);
+    private string Hash(string content) => ProfileFiles.Hash(content, exports);
 }
 
 public sealed class ListChangingException : Exception

@@ -84,8 +84,6 @@ builder.Services.AddSingleton<IJobHandler>(sp => sp.GetRequiredService<CaseSearc
 builder.Services.AddSingleton<IJobHandler>(sp => sp.GetRequiredService<CasePagesService>());
 builder.Services.AddSingleton<IListStore, ListStore>();
 builder.Services.AddSingleton<IProfileExports, ProfileExportReader>();
-builder.Services.AddSingleton<UnreadableInput>(ProfileExportReader.IsUnreadable);
-builder.Services.AddSingleton<ProfileExportText>(ProfileExportReader.ProfileExportText);
 builder.Services.AddSingleton<ListService>();
 builder.Services.AddSingleton<CaseCandidates>();
 // The Case report's sinks, a format each (GET /api/cases/{caseId}/report?format=).

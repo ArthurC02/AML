@@ -11,6 +11,10 @@ public sealed class ProfileExportReader : IProfileExports
 
     SourceProfile IProfileExports.Read(string export) => ParseProfile(export);
 
+    string IProfileExports.ExportText(string content) => ProfileExportText(content);
+
+    bool IProfileExports.IsUnreadable(Exception e) => IsUnreadable(e);
+
     /// <summary>The text a Profile file's content hash is taken on: an HTML page converted, an export as it is.</summary>
     public static string ProfileExportText(string content) =>
         content.AsSpan().TrimStart([ByteOrderMark, ' ', '\t', '\r', '\n']).StartsWith('<') ? HtmlExport.ToExportText(content, ProfileDialect) : content;

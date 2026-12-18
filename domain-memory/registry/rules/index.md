@@ -13,6 +13,7 @@
 - [direct-name-and-birth-match](/rules/direct-name-and-birth-match) — A natural-person subject against a Person record, without an agreeing document, is MATCH by name and full birth date when all hold: the customer's one national….
 - [every-code-in-the-catalog](/rules/every-code-in-the-catalog) — Every code the system emits has an entry in the code catalog; a code without a catalog entry is a bug.
 - [explicit-rules-conclude](/rules/explicit-rules-conclude) — Identity and the source condition are concluded by the explicit rules only.
+- [far-stated-age-blocks-automatic-match](/rules/far-stated-age-blocks-automatic-match) — One far age read for the Profile person in a source, certain or uncertain, blocks every automatic MATCH.
 - [gate-order-pending-never-hides-validated](/rules/gate-order-pending-never-hides-validated) — The gate checks in a fixed order, the first rule that fires winning: death before birth, impossible age, the date-of-birth conflict, the stated-value conflict,….
 - [identity-decision-is-deterministic](/rules/identity-decision-is-deterministic) — The identity decision comes from explicit, deterministic rules: the same inputs under the same rules give the same decision.
 - [implausible-age-is-advisory](/rules/implausible-age-is-advisory) — A customer under 14, or not yet born, at a dated fact of a Profile person without a date of birth of its own gives an advisory conflict that never concludes NO….
@@ -32,6 +33,7 @@
 - [order-of-the-identity-decision](/rules/order-of-the-identity-decision) — The identity decision runs in a fixed order: for a record that is not a Person record, the entity decision, before the gate; the hard conflict gate (NO_MATCH w….
 - [pending-gate-rules-hold-review](/rules/pending-gate-rules-hold-review) — An impossible role at an explicitly attributed event, and any comparable document conflict other than the national-ID conflict (same type and country, differen….
 - [record-concerns-hold-review](/rules/record-concerns-hold-review) — When no hard conflict fires, a suspect date of death or a death date contradicted by the deceased flag holds a person pair at REVIEW before any direct match is….
+- [review-leans-toward-no-match](/rules/review-leans-toward-no-match) — A pair whose result is REVIEW leans toward NO_MATCH when its identity decision is REVIEW with evidence against without support and every condition that is HIT….
 - [score-decides-nothing](/rules/score-decides-nothing) — The evidence score decides nothing and orders nothing: it concludes, holds and ranks no pair, and has no bands, no thresholds and no "would be MATCH by score".
 - [source-quality-downgrade](/rules/source-quality-downgrade) — A validated rule of the hard conflict gate is held at REVIEW, with the source-quality downgrade, when: the Profile has data the reader could not parse (except….
 - [stated-values-conflict-beyond-two-years](/rules/stated-values-conflict-beyond-two-years) — Every comparable value that attached news or a received page states next to the name (each stated birth date; the age at the report date) being more than two y….

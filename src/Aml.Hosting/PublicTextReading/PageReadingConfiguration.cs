@@ -3,9 +3,10 @@ using Aml.Core.PublicTextReading.Pages;
 using Aml.Infra.Jobs;
 using Aml.Infra.PublicTextReading.Persistence;
 using Aml.Infra.PublicTextReading.Web;
+using Aml.Infra.PublicTextReading.Web.Fetch;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
-using Aml.Services.PublicTextReading;
+using Aml.Services.PublicTextReading.Pages;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Aml.Hosting.PublicTextReading;

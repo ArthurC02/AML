@@ -1,4 +1,4 @@
-using Aml.Infra.PublicTextReading.Onnx;
+using Aml.Infra.PublicTextReading.Onnx.StageModels;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 

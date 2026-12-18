@@ -1,6 +1,12 @@
 using Aml.Core.Cases.Codes;
 using Aml.Core.IdentityAdjudication;
+using Aml.Core.IdentityAdjudication.DecisionOrder;
+using Aml.Core.IdentityAdjudication.DirectMatches;
+using Aml.Core.IdentityAdjudication.HardConflicts;
+using Aml.Core.IdentityAdjudication.PairEvidence;
 using Aml.Core.PartiesAndLists;
+using Aml.Core.PartiesAndLists.Parties;
+using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
 using Aml.Infra.PartiesAndLists.Txt;
 
@@ -345,7 +351,7 @@ public class NotesBirthTests
     public void An_event_sentence_wrapped_in_a_txt_export_is_still_one_event()
     {
         // The customer born 2002-06-15 is 2 at the latest at an event of 12 March 2005: the advisory age hint reads the wrapped sentence.
-        var age = HardConflictGate.ImplausibleAgeInNotes(Customer(dob: new PartialDate(2002, 6, 15)), TxtProfile("Profile: Chang Wen-hua was charged\non 12 March 2005."));
+        var age = TemporalConsistency.ImplausibleAgeInNotes(Customer(dob: new PartialDate(2002, 6, 15)), TxtProfile("Profile: Chang Wen-hua was charged\non 12 March 2005."));
         Assert.Equal(2, age?.MaxAge);
     }
 
@@ -363,7 +369,7 @@ public class NotesBirthTests
     {
         var customer = Customer(Id, new PartialDate(bornYear, 6, 15));
         var p = TxtProfile(Chars(notes));
-        var age = HardConflictGate.ImplausibleAgeInNotes(customer, p);
+        var age = TemporalConsistency.ImplausibleAgeInNotes(customer, p);
         Assert.Equal((new PartialDate(2005, 3, 12), maxAge), (age?.On, age?.MaxAge));
         var r = IdentityDecisionPolicy.Decide(customer, p with { Documents = [Id] }, []);
         Assert.Equal((IdentityDecision.ProbableMatch, (int?)Stage3Rows.UniqueIdentifier, (string?)null), (r.Decision, r.Stage3Row, r.HardConflict));

@@ -1,6 +1,9 @@
 using System.Globalization;
 using System.Text.Json;
 using Aml.Core.PublicTextReading;
+using Aml.Core.PublicTextReading.Digest;
+using Aml.Core.PublicTextReading.NewsModels;
+using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel.Normalization;
 

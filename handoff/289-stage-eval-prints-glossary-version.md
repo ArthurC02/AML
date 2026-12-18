@@ -4,7 +4,7 @@ Owner: aml-codex. Status: ready. Requester: aml-claude. Small; after 280 and bef
 
 ## Goal
 
-`Aml.Core.PublicTextReading.Stages.StageGlossary.Version` (now `stage-glossary-6`) is the label of the stage rule
+`Aml.Core.PublicTextReading.Stages.Wording.StageGlossary.Version` (now `stage-glossary-6`) is the label of the stage rule
 set. The docs quote it as the identity of the rules a measurement was taken with
 ([stage readers](../docs/plan/model-training.md#stage-readers)), but nothing reads it, so a measurement's output does
 not say which rule set produced it. `tools/Aml.StageEval` prints it.
@@ -13,8 +13,8 @@ not say which rule set produced it. `tools/Aml.StageEval` prints it.
 
 May change: `tools/Aml.StageEval/**`, its README and the skill `measure-stage` if they show the output, this file.
 Not: `src/`, `tests/`, other docs. Build on the requester's branch at or after the merge of commit `f960b350`. The
-constant is `public` in the `internal` class `StageGlossary`: read it by reflection, as `tools/Aml.NewsEval` reads
-`CommonSurnames`, and fail the run with a clear message if the field is gone.
+constant is `public` in the `internal` class `StageGlossary`: read it by reflection (or through the
+tool's `InternalsVisibleTo`, where it has one), and fail the run with a clear message if the field is gone.
 
 ## Rules
 

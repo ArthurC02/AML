@@ -2,6 +2,8 @@ using Aml.Core.Cases;
 using Aml.Core.Cases.Explanation;
 using Aml.Core.Cases.State;
 using Aml.Core.PartiesAndLists;
+using Aml.Core.PartiesAndLists.Parties;
+using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
 using static Aml.Core.SharedKernel.ComparisonStatus;
 

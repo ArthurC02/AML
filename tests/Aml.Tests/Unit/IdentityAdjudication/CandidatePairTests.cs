@@ -1,6 +1,8 @@
-using Aml.Core.IdentityAdjudication;
+using Aml.Core.IdentityAdjudication.PairEvidence;
 using Aml.Core.PartiesAndLists;
-using Aml.Core.PublicTextReading;
+using Aml.Core.PartiesAndLists.Parties;
+using Aml.Core.PartiesAndLists.Profiles;
+using Aml.Core.PublicTextReading.Identifiers;
 using Aml.Core.SharedKernel;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
@@ -88,6 +90,6 @@ public class CandidatePairTests
 
         var pair = Of(s, p, []);
 
-        Assert.Equal(conflict ? new HardConflictGate.NationalIds(false, true, false) : default, pair.Ids);
+        Assert.Equal(conflict ? new NationalIds(false, true, false) : default, pair.Ids);
     }
 }

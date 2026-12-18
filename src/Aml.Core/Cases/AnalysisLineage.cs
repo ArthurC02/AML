@@ -2,7 +2,8 @@ using System.ComponentModel;
 using Aml.Core.Cases.Codes;
 using Aml.Core.Cases.Conditions;
 using Aml.Core.Cases.Scoring;
-using Aml.Core.IdentityAdjudication;
+using Aml.Core.IdentityAdjudication.DirectMatches;
+using Aml.Core.IdentityAdjudication.MatchWeights;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.SharedKernel;
 

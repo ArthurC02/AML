@@ -3,7 +3,7 @@ using Aml.Contracts.Json;
 using Aml.Contracts.PublicTextReading;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Hosting.Host;
-using Aml.Services.PublicTextReading;
+using Aml.Services.PublicTextReading.Pages;
 using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace Aml.Platform.PublicTextReading;

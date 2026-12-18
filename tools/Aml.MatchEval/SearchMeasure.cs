@@ -1,5 +1,7 @@
 using System.Globalization;
 using Aml.Core.PartiesAndLists;
+using Aml.Core.PartiesAndLists.Parties;
+using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Infra.Cases.Txt;
 using Aml.Tests.Synthetic;
@@ -73,7 +75,7 @@ internal static partial class SearchMeasure
             var naturalProbes = targets.Take(syntheticTargets).Select(target => pairs[target.Key].Select(name =>
                 (Han: name.Any(c => c is >= '㐀' and <= '鿿'),
                  Search: naturalIndex.Search(name, top).Any(c => c.ProfileKey.ToString() == target.Key),
-                 Candidates: ListSearch.Candidates(naturalIndex, NameOnly(name), Aml.Core.IdentityAdjudication.IdentityDecisionPolicy.SearchDocuments(NameOnly(name))).Any(c => c.ProfileKey.ToString() == target.Key))).ToArray()).ToArray();
+                 Candidates: ListSearch.Candidates(naturalIndex, NameOnly(name), Aml.Core.IdentityAdjudication.DecisionOrder.IdentityDecisionPolicy.SearchDocuments(NameOnly(name))).Any(c => c.ProfileKey.ToString() == target.Key))).ToArray()).ToArray();
             var forms = naturalProbes.SelectMany(q => q).ToArray();
             void AddNatural(string label, IEnumerable<(bool Search, bool Candidates)> readings)
             {
@@ -104,7 +106,7 @@ internal static partial class SearchMeasure
                 var answers = queries.Select(q => q.Name).Distinct(StringComparer.Ordinal).AsParallel()
                     .WithDegreeOfParallelism(Math.Min(8, Environment.ProcessorCount))
                     .ToDictionary(q => q, q => (Search: index.Search(q, top).Select(c => c.ProfileKey.ToString()).ToHashSet(StringComparer.Ordinal),
-                        Candidates: ListSearch.Candidates(index, NameOnly(q), Aml.Core.IdentityAdjudication.IdentityDecisionPolicy.SearchDocuments(NameOnly(q))).Select(c => c.ProfileKey.ToString()).ToHashSet(StringComparer.Ordinal)), StringComparer.Ordinal);
+                        Candidates: ListSearch.Candidates(index, NameOnly(q), Aml.Core.IdentityAdjudication.DecisionOrder.IdentityDecisionPolicy.SearchDocuments(NameOnly(q))).Select(c => c.ProfileKey.ToString()).ToHashSet(StringComparer.Ordinal)), StringComparer.Ordinal);
                 foreach (var kind in group)
                 {
                     var tested = queries.Where(q => q.Kind == kind.Kind).ToArray();

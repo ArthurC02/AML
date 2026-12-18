@@ -9,13 +9,18 @@ internal static class EntityWorld
     internal const string LongStem = "long-stem", ShortStem = "short-stem";
     private static readonly string[] EdgeKinds = ["invalid-check", "foreign", "vessel", "text-number"];
 
-    internal static IEnumerable<(string Kind, WorldCase Case)> Generate(int count, int seed, JsonObject table)
+    internal const int RegressionSeed = 42;
+
+    internal static IEnumerable<(string Kind, WorldCase Case)> Generate(int count, int? seed, JsonObject table)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
-        var rng = new Random(seed);
+        var rng = new Random(seed ?? RegressionSeed);
         var mix = table["entity"]?.AsObject() ?? throw new InvalidDataException("Missing entity distribution.");
-        var kinds = WorldComposition.Allocate(count, mix);
-        rng.Shuffle(kinds);
+        // Keep the published regression quotas and random stream when no sample was requested.
+        var kinds = seed.HasValue
+            ? Enumerable.Range(0, count).Select(_ => WorldOrdinary.Draw(mix, rng)).ToArray()
+            : WorldComposition.Allocate(count, mix);
+        if (!seed.HasValue) rng.Shuffle(kinds);
         int edge = 0, twoNumbers = 0;
         foreach (var category in kinds)
         {

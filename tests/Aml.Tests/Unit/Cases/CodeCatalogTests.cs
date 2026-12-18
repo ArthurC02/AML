@@ -3,7 +3,7 @@ using Aml.Core.Cases.Conditions;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Services.Cases;
 using Aml.Services.Jobs;
-using Aml.Services.PublicTextReading;
+using Aml.Services.PublicTextReading.Stages;
 using Aml.Services.Search;
 
 namespace Aml.Tests.Unit.Cases;
@@ -54,9 +54,9 @@ public class CodeCatalogTests
     {
         Enum[] values = [.. Enum.GetValues<ListType>().Cast<Enum>(), .. Enum.GetValues<ConditionStatus>().Cast<Enum>(),
             .. Enum.GetValues<ConditionBasis>().Cast<Enum>(), .. Enum.GetValues<LegalStage>().Cast<Enum>(),
-            .. Enum.GetValues<Aml.Core.PublicTextReading.NewsEventType>().Cast<Enum>(), .. Enum.GetValues<Aml.Core.PublicTextReading.NewsCertainty>().Cast<Enum>(),
-            .. Enum.GetValues<Aml.Core.PublicTextReading.NewsMatch>().Cast<Enum>(), .. Enum.GetValues<Aml.Core.PublicTextReading.NewsSource>().Cast<Enum>(),
-            .. Enum.GetValues<Aml.Core.PublicTextReading.NewsParty>().Cast<Enum>(), .. Enum.GetValues<Aml.Core.PublicTextReading.Pages.PersonReadBy>().Cast<Enum>()];
+            .. Enum.GetValues<Aml.Core.PublicTextReading.ProcedureEvents.NewsEventType>().Cast<Enum>(), .. Enum.GetValues<Aml.Core.PublicTextReading.ProcedureEvents.NewsCertainty>().Cast<Enum>(),
+            .. Enum.GetValues<Aml.Core.PublicTextReading.NamedPersons.NewsMatch>().Cast<Enum>(), .. Enum.GetValues<Aml.Core.PublicTextReading.ProcedureEvents.NewsSource>().Cast<Enum>(),
+            .. Enum.GetValues<Aml.Core.PublicTextReading.NamedPersons.NewsParty>().Cast<Enum>(), .. Enum.GetValues<Aml.Core.PublicTextReading.Pages.PersonReadBy>().Cast<Enum>()];
         Assert.All(values, v => Assert.NotNull(CodeCatalog.Find(System.Text.Json.JsonSerializer.Serialize(v, v.GetType(), AmlJson.Options).Trim('"'))));
     }
 

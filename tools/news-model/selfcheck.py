@@ -691,6 +691,40 @@ def check_assets():
         assert case == ({}, {})
 
 
+def check_scope():
+    from owner_scope import alignment, challenges, propose, shared
+    docs = {'d': '甲乙均遭逮捕。甲乙訊問。'}
+    act, other = (0, 7), (7, 12)
+    key = ('d', 1, 'Arrest')
+    named = {('d', act): {1, 2}, ('d', other): {1, 2}}
+    actors = {('d', act, 'Arrest'): {2}, ('d', other, 'Questioning'): {1, 2}}
+    proposed = propose(docs, set(), actors, named)
+    for tag in ('peer', 'linked', 'joint', 'group', 'joint_word', 'joint_group'):
+        assert proposed[tag].get(key) == {(act, 2)}
+    blocked = {('d', 1, 'Arrest-Negated')}
+    assert not propose(docs, blocked, actors, named)['peer']
+    assert not propose(docs, set(), actors, {**named, ('d', act): {1}})['peer']
+    for label in ('prior', 'Arrest-Negated'):
+        altered = {('d', act, 'Arrest'): {2}, ('d', other, label): {1, 2}}
+        assert not propose(docs, set(), altered, named)['linked']
+    assert not shared([((6, 10), 'Questioning')], act, 'Arrest')
+    assert shared([(other, 'Questioning')], act, 'Arrest')
+    assert not challenges(docs, {key: {other}}, {key})[1]
+    assert not challenges(docs, {key: {act, other}}, set())[1]
+    assert challenges(docs, {key: {other}}, set())[1] == {key}
+    appeal = ('d', 1, 'Appeal-Negated')
+    for text, rejected in [('駁回上訴', False), ('上訴，另案駁回', True)]:
+        assert bool(challenges({'d': text}, {appeal: {(0, len(text))}}, set())[2]) == rejected
+    hits = {(act, 2)}
+    peer = ('d', 2, 'Arrest')
+    own = {key: {(4, 6, False)}}
+    assert alignment(key, hits, own) == (True, False)
+    assert alignment(key, hits, {**own, peer: {(4, 6, True)}}) == (True, False)
+    assert alignment(key, hits, {**own, peer: {(4, 6, False)}}) == (True, True)
+    assert alignment(key, {(other, 2)}, own) == (False, False)
+
+
+check_scope()
 check_assets()
 check_occurrences()
 check_spellings()

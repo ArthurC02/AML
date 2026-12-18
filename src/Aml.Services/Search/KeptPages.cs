@@ -1,6 +1,6 @@
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.Search;
-using Aml.Services.PublicTextReading;
+using Aml.Services.PublicTextReading.Pages;
 
 namespace Aml.Services.Search;
 

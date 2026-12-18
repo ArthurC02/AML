@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Infra.PublicTextReading.Web;
+using Aml.Infra.PublicTextReading.Web.Fetch;
 
 namespace Aml.Tests.Architecture.PublicTextReading;
 
@@ -139,7 +140,7 @@ public class FetchBoundaryTests
     {
         var text = "User-agent: *\n" + string.Concat(Enumerable.Range(0, before).Select(i => $"Disallow: /r{i}\n")) + "Disallow: /last";
 
-        Assert.Equal(allowed, Aml.Infra.PublicTextReading.Web.Robots.Parse(text, Agent).Allows("/last"));
+        Assert.Equal(allowed, Aml.Infra.PublicTextReading.Web.Fetch.Robots.Parse(text, Agent).Allows("/last"));
     }
 
     [Theory]
@@ -150,7 +151,7 @@ public class FetchBoundaryTests
         // Line 1 names the group; the rule is line before + 2.
         var text = "User-agent: *\n" + string.Concat(Enumerable.Repeat("#\n", before)) + "Disallow: /last";
 
-        Assert.Equal(allowed, Aml.Infra.PublicTextReading.Web.Robots.Parse(text, Agent).Allows("/last"));
+        Assert.Equal(allowed, Aml.Infra.PublicTextReading.Web.Fetch.Robots.Parse(text, Agent).Allows("/last"));
     }
 
     [Theory]
@@ -159,7 +160,7 @@ public class FetchBoundaryTests
     [InlineData("-1", null)]
     [InlineData("soon", null)]
     public void A_crawl_delay_is_at_most_a_minute_and_one_not_a_number_of_seconds_is_ignored(string value, int? seconds) =>
-        Assert.Equal(seconds is { } s ? TimeSpan.FromSeconds(s) : null, Aml.Infra.PublicTextReading.Web.Robots.Parse($"User-agent: *\nCrawl-delay: {value}", Agent).CrawlDelay);
+        Assert.Equal(seconds is { } s ? TimeSpan.FromSeconds(s) : null, Aml.Infra.PublicTextReading.Web.Fetch.Robots.Parse($"User-agent: *\nCrawl-delay: {value}", Agent).CrawlDelay);
 
     // RFC 9309 §2.4: a robots.txt is not used for more than 24 hours; past that it is read again and its new rules obeyed.
     [Theory]

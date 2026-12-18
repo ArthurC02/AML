@@ -1,4 +1,4 @@
-using Aml.Core.PublicTextReading.Stages;
+using Aml.Core.PublicTextReading.Stages.SecondLooks;
 
 namespace Aml.Tests;
 

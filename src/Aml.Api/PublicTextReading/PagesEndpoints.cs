@@ -3,7 +3,7 @@ using Aml.Api.Host;
 using Aml.Contracts.PublicTextReading;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Services.Ports;
-using Aml.Services.PublicTextReading;
+using Aml.Services.PublicTextReading.Pages;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 

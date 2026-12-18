@@ -1,5 +1,6 @@
 using System.Net;
-using Aml.Infra.PublicTextReading.Web;
+using Aml.Infra.PublicTextReading.Web.Fetch;
+using Aml.Infra.PublicTextReading.Web.Html;
 
 namespace Aml.Tests.Architecture.PublicTextReading;
 

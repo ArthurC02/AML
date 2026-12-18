@@ -1,5 +1,8 @@
 using System.Text.Json;
-using Aml.Core.PublicTextReading;
+using Aml.Core.PublicTextReading.NamedPersons;
+using Aml.Core.PublicTextReading.NewsModels;
+using Aml.Core.PublicTextReading.NewsModels.Asking;
+using Aml.Core.PublicTextReading.ProcedureEvents;
 
 internal static class KycScore
 {

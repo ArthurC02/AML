@@ -1,7 +1,7 @@
 using Aml.Contracts.PartiesAndLists;
 using Aml.Core.Cases;
-using Aml.Core.IdentityAdjudication;
-using Aml.Core.PartiesAndLists;
+using Aml.Core.IdentityAdjudication.DecisionOrder;
+using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Services.PartiesAndLists;
 

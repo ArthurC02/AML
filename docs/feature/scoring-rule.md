@@ -47,7 +47,7 @@ One combined number was rejected: a reader could not tell which question a point
 | entity records | rows from `ENTITY_IDENTIFIER` (an equal number +40, as a document); note `SCORE_CAPPED_ENTITY_RECORD` until an entity Golden Case, also beside a MATCH: the note marks the record type, whose points no Golden Case checks; an equal valid registration or IMO number concludes by its own rule ([direct entity identifier match](identity-adjudication.md#direct-entity-identifier-match)), not by the points |
 | `SourceConditions` (flags, category mapping) | condition rows: the basis gives the points |
 | three-reader stage vote | a rule over three readings, upstream of the score; its stage is the condition row of a received page's person ([three readers](watchlist-and-adverse-information.md#three-readers)) |
-| [`FellegiSunter`](../../src/Aml.Core/IdentityAdjudication/FellegiSunter.cs) | not part of the score: the match weight, a separate stage 3 rule that may decide under guards ([calibration weight](identity-adjudication.md#calibration-weight)); its codes are the decision's, not the score's |
+| [`FellegiSunter`](../../src/Aml.Core/IdentityAdjudication/MatchWeights/FellegiSunter.cs) | not part of the score: the match weight, a separate stage 3 rule that may decide under guards ([calibration weight](identity-adjudication.md#calibration-weight)); its codes are the decision's, not the score's |
 | retrieval score (BM25, n-gram, RRF) | not scored: ranks candidates only |
 
 ## Identity score
@@ -75,7 +75,7 @@ On the generated sets (2026-12-06, the product's code; [plan](../plan/poc-delive
 
 ## Candidate MATCH condition B′
 
-**B′ is approved and in force.** It is the direct-evidence condition (`Core/IdentityAdjudication/DirectDocumentMatch`), not a score; the rule has its home in [identity rules: direct document match](../domain/identity-rules.md#direct-document-match) and [strong counter-evidence](../domain/identity-rules.md#strong-counter-evidence), and how it is built in [direct document match](identity-adjudication.md#direct-document-match). The number is compared by `DocumentNumbers.ComparableKey` (at least 4 characters; masking marks and a run of three or more X or O give no key). The measured counts below hold with the checks as they were; the two notes findings (`UNPARSEABLE:ProfileNotes`, `FIELD_TRUNCATED:ProfileNotes`) were added after them (2026-12-08), and the counts were not measured again.
+**B′ is approved and in force.** It is the direct-evidence condition (`Core/IdentityAdjudication/DirectMatches/DirectDocumentMatch`), not a score; the rule has its home in [identity rules: direct document match](../domain/identity-rules.md#direct-document-match) and [strong counter-evidence](../domain/identity-rules.md#strong-counter-evidence), and how it is built in [direct document match](identity-adjudication.md#direct-document-match). The number is compared by `DocumentNumbers.ComparableKey` (at least 4 characters; masking marks and a run of three or more X or O give no key). The measured counts below hold with the checks as they were; the two notes findings (`UNPARSEABLE:ProfileNotes`, `FIELD_TRUNCATED:ProfileNotes`) were added after them (2026-12-08), and the counts were not measured again.
 
 For comparison only: B, the number agreeing whatever the type and country, with the same name prerequisite and nothing against it, and B′∅, B′ also accepting a document with no issuing country on either side.
 

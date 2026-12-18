@@ -2,7 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
-using Aml.Core.PublicTextReading.Stages;
+using Aml.Core.PublicTextReading.Stages.SecondLooks;
 
 namespace Aml.Infra.PublicTextReading.Ollama;
 

@@ -7,7 +7,7 @@ using Aml.Core.SharedKernel;
 using Aml.Infra.Cases.Txt;
 using Aml.Infra.PublicTextReading.Persistence;
 using Aml.Services.Cases;
-using Aml.Services.PublicTextReading;
+using Aml.Services.PublicTextReading.Pages;
 using Aml.Tests.Synthetic;
 using Dapper;
 

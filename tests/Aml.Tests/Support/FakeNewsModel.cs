@@ -1,4 +1,4 @@
-using Aml.Core.PublicTextReading;
+using Aml.Core.PublicTextReading.NewsModels.Asking;
 
 namespace Aml.Tests;
 

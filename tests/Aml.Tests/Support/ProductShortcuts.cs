@@ -1,7 +1,7 @@
 using System.Text;
-using Aml.Core.PartiesAndLists;
+using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PartiesAndLists.Retrieval;
-using Aml.Infra.PublicTextReading.Web;
+using Aml.Infra.PublicTextReading.Web.Html;
 
 namespace Aml.Tests;
 

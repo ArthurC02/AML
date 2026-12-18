@@ -1,5 +1,5 @@
 using System.Globalization;
-using Aml.Core.IdentityAdjudication;
+using Aml.Core.IdentityAdjudication.DirectMatches;
 using Aml.Core.SharedKernel;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;

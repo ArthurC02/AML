@@ -2,7 +2,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using Aml.Core.PublicTextReading.Pages;
-using Aml.Infra.PublicTextReading.Web;
+using Aml.Infra.PublicTextReading.Web.Fetch;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 

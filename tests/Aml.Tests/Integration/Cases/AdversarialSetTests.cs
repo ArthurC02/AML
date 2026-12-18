@@ -1,7 +1,9 @@
 using Aml.Core.Cases;
 using Aml.Core.Cases.Assessment;
 using Aml.Core.IdentityAdjudication;
-using Aml.Core.PartiesAndLists;
+using Aml.Core.IdentityAdjudication.DirectMatches;
+using Aml.Core.IdentityAdjudication.PairEvidence;
+using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Normalization;
 using Aml.Infra.Cases.Txt;

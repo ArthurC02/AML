@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Aml.Core.SharedKernel;
 using Aml.Infra.PublicTextReading.Onnx;
+using Aml.Infra.PublicTextReading.Onnx.NewsModels;
 using Microsoft.ML.OnnxRuntime;
 
 // Private development pipe. Change only the mention markers in EventQuery's token stream.
@@ -20,7 +21,7 @@ internal static class OccurrenceProbe
                 NewsModelDirectory.Enabled(settings.RootElement, "aml_event_document_context"))
                 throw new InvalidDataException();
             var labels = NewsModelDirectory.Labels(config);
-            using var options = OnnxStageClassifier.Options();
+            using var options = EncoderSession.Options();
             using var session = new InferenceSession(Path.Combine(directory, "ev", "model.onnx"), options);
             var tokenizer = new BertWordPiece(Path.Combine(directory, "ner", "vocab.txt"));
             while (Console.ReadLine() is { } line)

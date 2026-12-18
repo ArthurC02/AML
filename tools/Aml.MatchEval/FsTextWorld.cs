@@ -1,7 +1,11 @@
 using System.Globalization;
 using System.Text.Json;
 using Aml.Core.IdentityAdjudication;
+using Aml.Core.IdentityAdjudication.DecisionOrder;
+using Aml.Core.IdentityAdjudication.MatchWeights;
 using Aml.Core.PartiesAndLists;
+using Aml.Core.PartiesAndLists.Parties;
+using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
 
 namespace Aml.MatchEval;

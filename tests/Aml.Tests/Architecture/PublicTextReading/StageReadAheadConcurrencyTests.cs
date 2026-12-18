@@ -3,6 +3,7 @@ using System.Text.Json;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Infra.PublicTextReading.Ollama;
 using Aml.Services.PublicTextReading;
+using Aml.Services.PublicTextReading.Stages;
 
 namespace Aml.Tests.Architecture.PublicTextReading;
 

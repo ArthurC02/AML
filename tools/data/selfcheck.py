@@ -28,6 +28,35 @@ def py(*a):
     return subprocess.run([sys.executable, "-I", "-X", "utf8", "-B", *map(str, a)], capture_output=True, text=True, encoding="utf-8")
 
 
+def check_surnames():
+    import pseudonymise
+    root = T / "lookup"
+    folder = root / "src/Aml.Core/PublicTextReading"
+    old, new = folder / "Stages/Wording/Words.cs", folder / "NamedPersons/Surnames.cs"
+    declaration = 'internal const string CommonSurnames =\n    "王李";\n'
+
+    def expect_error(*parts):
+        try:
+            pseudonymise.common_surnames(root)
+        except SystemExit as error:
+            assert error.code and all(str(part) in str(error) for part in parts), error
+        else:
+            raise AssertionError(parts)
+
+    retired = "// " + declaration + "/*\n" + declaration + "*/\n"
+    w(old, retired)
+    expect_error("missing", folder)
+    w(old, declaration)
+    assert pseudonymise.common_surnames(root) == "王李"
+    w(new, declaration)
+    expect_error("ambiguous", old, new)
+    w(old, retired)
+    assert pseudonymise.common_surnames(root) == "王李"
+    w(new, declaration * 2)
+    expect_error("ambiguous", new)
+
+
+check_surnames()
 D, R = T / "src-data", T / "src-train"
 w(D / "labels/v6/ver/jd-0001.json", json.dumps({"doc": "jd-0001", "persons": [
     {"id": "P1", "party": "Suspect", "mentions": [FULL, "大明", "王○○"], "descriptors": []},

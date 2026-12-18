@@ -7,9 +7,18 @@ The agent skill `prune-rules` walks through it.
 
 ```bash
 A=<language model answers folder>      # the deployed model's replayed answers, as for tools/Aml.StageEval
-python -I -X utf8 tools/stage-rules/prune.py $A $A [only=Keyword,WantedNotice] [onnx=<dir>] [sets=<dir>]
+python -I -X utf8 tools/stage-rules/prune.py $A $A [only=Keyword,Subjectless] [onnx=<dir>] [sets=<dir>]
 python -I -X utf8 tools/stage-rules/prune.py --selfcheck
+python -I -X utf8 tools/stage-rules/prune.py --dry-run Keyword
 ```
+
+The tool searches all folders under `Stages/` by filename. Each decision list and each source named
+in `EXTRA` must exist exactly once. The [data pseudonymiser](../data/README.md) finds its surname list independently.
+A missing source stops the tool with its name. An ambiguous name stops it with the matching paths.
+
+`--selfcheck` compares the ordered patches on flat and nested copies, tries each patch and checks the error
+messages for missing and duplicate files. `--dry-run` applies one patch and builds the evaluator in a temporary
+copy. Neither command runs the evaluator or needs data or models.
 
 `prune.py` copies this checkout (`src/`, `build/`, `tests/`, `tools/Aml.StageEval`, `licenses/`, the root build files; no `bin`/`obj`) into a
 temporary folder, measures it unchanged, then for each rule unit applies one source patch, builds `Aml.StageEval` and

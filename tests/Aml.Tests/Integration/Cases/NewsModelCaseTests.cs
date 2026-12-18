@@ -1,9 +1,12 @@
 using System.Text.Json;
 using Aml.Core.Cases.State;
-using Aml.Core.PublicTextReading;
+using Aml.Core.PublicTextReading.NamedPersons;
+using Aml.Core.PublicTextReading.NewsModels;
+using Aml.Core.PublicTextReading.NewsModels.Asking;
+using Aml.Core.PublicTextReading.ProcedureEvents;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Infra.Cases.Txt;
-using Aml.Infra.PublicTextReading.Onnx;
+using Aml.Infra.PublicTextReading.Onnx.NewsModels;
 using Aml.Services.Cases;
 
 namespace Aml.Tests.Integration.Cases;
@@ -73,7 +76,7 @@ public class NewsModelCaseTests : ServiceTestBase
     {
         var files = IndictedCase();
         var read = TxtCaseReader.ReadFiles(files);
-        return (files, read with { NewsByProfileId = read.NewsByProfileId.ToDictionary(n => n.Key, n => (IReadOnlyList<Core.PartiesAndLists.NewsItem>)[.. n.Value.Select(v => v with { Text = Texts[key].ReplaceLineEndings("\n") })]) });
+        return (files, read with { NewsByProfileId = read.NewsByProfileId.ToDictionary(n => n.Key, n => (IReadOnlyList<Core.PartiesAndLists.Profiles.NewsItem>)[.. n.Value.Select(v => v with { Text = Texts[key].ReplaceLineEndings("\n") })]) });
     }
 
     /// <summary>

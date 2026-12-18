@@ -1,7 +1,7 @@
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.Search;
 using Aml.Core.SharedKernel;
-using Aml.Services.PublicTextReading;
+using Aml.Services.PublicTextReading.Pages;
 using Aml.Services.Search;
 
 namespace Aml.Tests.Unit.Search;

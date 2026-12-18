@@ -9,7 +9,7 @@ using Aml.Infra.PublicTextReading.Persistence;
 using Aml.Services.Cases;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
-using Aml.Services.PublicTextReading;
+using Aml.Services.PublicTextReading.Pages;
 using Dapper;
 
 namespace Aml.Tests.Architecture.Cases;

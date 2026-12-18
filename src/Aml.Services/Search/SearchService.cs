@@ -1,6 +1,6 @@
 using System.Text.Json;
 using Aml.Contracts.Json;
-using Aml.Core.PartiesAndLists;
+using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.Search;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;

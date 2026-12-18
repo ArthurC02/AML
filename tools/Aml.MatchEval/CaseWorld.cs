@@ -1,7 +1,8 @@
 using System.Text.Json;
 using Aml.Core.Cases.Conditions;
-using Aml.Core.IdentityAdjudication;
+using Aml.Core.IdentityAdjudication.PairEvidence;
 using Aml.Core.PartiesAndLists;
+using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
 
 namespace Aml.MatchEval;

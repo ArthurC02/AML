@@ -1,4 +1,6 @@
 using Aml.Core.PartiesAndLists;
+using Aml.Core.PartiesAndLists.Parties;
+using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Normalization;
@@ -343,7 +345,7 @@ public class ProfileIndexTests
         new(SubjectRole.Customer, null, names, null, null, ["TW"], null, null, null, null, [], [], PartyType: partyType);
 
     private static IReadOnlyList<RetrievedCandidate> CaseSearch(ScreenedSubject s) =>
-        ListSearch.Candidates(OrganisationIndex(), s, Aml.Core.IdentityAdjudication.IdentityDecisionPolicy.SearchDocuments(s));
+        ListSearch.Candidates(OrganisationIndex(), s, Aml.Core.IdentityAdjudication.DecisionOrder.IdentityDecisionPolicy.SearchDocuments(s));
 
     // Through the Case's entry (ListSearch.Candidates): the subject decides whether the stem route runs.
     [Fact]

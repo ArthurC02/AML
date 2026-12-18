@@ -1,7 +1,8 @@
 # AML0003. The namespaces of Aml.Infra in their order, one a line (docs/plan/poc-delivery-plan.md#namespace-order): each
 # may use only those above it. First the cross-cutting folders: the outbound requests' guard, the database, the platform's
 # transport, the job store; then the Contexts in Core's order (SharedKernel, PartiesAndLists, PublicTextReading, Search,
-# Cases), each with its technology folders below it.
+# Cases), each with its technology folders below it; a technology's own folders come before the folder they serve (Web)
+# and after the folder whose shared part they use (Onnx).
 Net
 Persistence
 Platform
@@ -11,6 +12,11 @@ PartiesAndLists.Txt
 PartiesAndLists.Persistence
 PublicTextReading.Ollama
 PublicTextReading.Onnx
+PublicTextReading.Onnx.NewsModels
+PublicTextReading.Onnx.StageModels
+PublicTextReading.Web.Fetch
+PublicTextReading.Web.Html
+PublicTextReading.Web.Pdf
 PublicTextReading.Web
 PublicTextReading.Platform
 PublicTextReading.Persistence
@@ -20,3 +26,8 @@ Search.Persistence
 Cases.Txt
 Cases.Report.Xlsx
 Cases.Persistence
+
+# Stricter than the order ("forbid <namespace> <namespace it may not use>"): the news models and the stage models share
+# only the runtime part at the Onnx root, and neither names the other.
+forbid PublicTextReading.Onnx.NewsModels PublicTextReading.Onnx.StageModels
+forbid PublicTextReading.Onnx.StageModels PublicTextReading.Onnx.NewsModels

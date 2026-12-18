@@ -1,5 +1,5 @@
 using System.Text.RegularExpressions;
-using Aml.Core.PartiesAndLists;
+using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
 
 namespace Aml.Infra.PartiesAndLists.Txt;

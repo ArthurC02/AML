@@ -1,4 +1,4 @@
-using Aml.Core.PartiesAndLists;
+using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PublicTextReading;
 
 namespace Aml.Core.Cases.Conditions;

@@ -4,7 +4,12 @@ using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Codes;
 using Aml.Core.Cases.Conditions;
 using Aml.Core.IdentityAdjudication;
-using Aml.Core.PartiesAndLists;
+using Aml.Core.IdentityAdjudication.DirectMatches;
+using Aml.Core.IdentityAdjudication.HardConflicts;
+using Aml.Core.IdentityAdjudication.MatchWeights;
+using Aml.Core.IdentityAdjudication.PairEvidence;
+using Aml.Core.PartiesAndLists.Parties;
+using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel;
 

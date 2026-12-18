@@ -5,6 +5,7 @@ using Aml.Core.Cases.Codes;
 using Aml.Core.Cases.Conditions;
 using Aml.Core.Cases.Scoring;
 using Aml.Core.IdentityAdjudication;
+using Aml.Core.IdentityAdjudication.DirectMatches;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel;
 using static Aml.Core.SharedKernel.ComparisonStatus;

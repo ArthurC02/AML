@@ -1,5 +1,5 @@
 using Aml.Core.Cases.Explanation;
-using Aml.Core.PublicTextReading;
+using Aml.Core.PublicTextReading.NewsModels;
 using static Aml.Core.SharedKernel.EnumCodes;
 
 namespace Aml.Core.Cases.Report;

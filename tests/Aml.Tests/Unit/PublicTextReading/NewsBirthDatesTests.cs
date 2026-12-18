@@ -1,4 +1,4 @@
-using Aml.Core.PublicTextReading;
+using Aml.Core.PublicTextReading.Identifiers;
 using Aml.Core.SharedKernel;
 
 namespace Aml.Tests.Unit.PublicTextReading;

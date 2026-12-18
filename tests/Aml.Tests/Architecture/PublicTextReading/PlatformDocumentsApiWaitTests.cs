@@ -5,9 +5,9 @@ using System.Text.Json.Nodes;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Infra.PublicTextReading.Persistence;
-using Aml.Infra.PublicTextReading.Web;
+using Aml.Infra.PublicTextReading.Web.Fetch;
 using Aml.Services.Ports;
-using Aml.Services.PublicTextReading;
+using Aml.Services.PublicTextReading.Pages;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 

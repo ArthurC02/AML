@@ -1,5 +1,5 @@
-using Aml.Core.PublicTextReading;
-using Aml.Infra.PublicTextReading.Onnx;
+using Aml.Core.PublicTextReading.NewsModels.Asking;
+using Aml.Infra.PublicTextReading.Onnx.NewsModels;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 

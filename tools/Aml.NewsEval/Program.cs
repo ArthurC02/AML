@@ -5,11 +5,22 @@
 // are written there. Pass absolute paths for the models dir and caches.
 using System.Text.Json;
 using Aml.Core.PartiesAndLists;
+using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PublicTextReading;
+using Aml.Core.PublicTextReading.Digest;
+using Aml.Core.PublicTextReading.Identifiers;
+using Aml.Core.PublicTextReading.NamedPersons;
+using Aml.Core.PublicTextReading.NewsModels;
+using Aml.Core.PublicTextReading.NewsModels.Asking;
+using Aml.Core.PublicTextReading.NewsModels.Corrections;
 using Aml.Core.PublicTextReading.Stages;
+using Aml.Core.PublicTextReading.Stages.Forms;
+using Aml.Core.PublicTextReading.Stages.Rules;
 using Aml.Core.SharedKernel;
 using Aml.Infra.PublicTextReading.Onnx;
+using Aml.Infra.PublicTextReading.Onnx.NewsModels;
 using Aml.StageEval;
+using static NewsGate;
 
 Console.OutputEncoding = System.Text.Encoding.UTF8;
 if (args is [var occurrenceModels, "eventoccurrences"])
@@ -53,7 +64,51 @@ if (args is [var pairModels, "eventpairs"])
     }
     return;
 }
-const string usage = "Aml.NewsEval <models dir> [dev|train|test] [e2e|profile|stage|idents|stated|frag|tagcache|ids|evids|bench|read|tagger] [key=value ...]\nAml.NewsEval <models dir> eventpairs (redirected streams)";
+if (args is ["wi07", ..])
+{
+    try
+    {
+        if (args is ["wi07", "selftest"]) NewsGate.SelfTest();
+        else if (args is ["wi07", "diversity"] or ["wi07", "diversity", "export"]) NewsGate.Diversity(args.Length == 3);
+        else if (args is ["wi07", "diversity", "review"] or ["wi07", "diversity", "review", "export"]) NewsGate.Diversity(args.Length == 4, NewsGate.DevelopmentView.Review);
+        else if (args is ["wi07", "diversity", "contrasts"] or ["wi07", "diversity", "contrasts", "export"]) NewsGate.Diversity(args.Length == 4, NewsGate.DevelopmentView.Contrasts);
+        else if (args is ["wi07", "diversity", "links"] or ["wi07", "diversity", "links", "export"]) NewsGate.Diversity(args.Length == 4, NewsGate.DevelopmentView.Links);
+        else if (args is ["wi07", "diversity", "wording"] or ["wi07", "diversity", "wording", "export"]) NewsGate.Diversity(args.Length == 4, NewsGate.DevelopmentView.Wording);
+        else if (args is ["wi07", "diversity", "gaps"] or ["wi07", "diversity", "gaps", "export"]) NewsGate.Diversity(args.Length == 4, NewsGate.DevelopmentView.Gaps);
+        else if (args is ["wi07", "diversity", "priorities"] or ["wi07", "diversity", "priorities", "export"]) NewsGate.Diversity(args.Length == 4, NewsGate.DevelopmentView.Priorities);
+        else if (args is ["wi07", "diversity", "questions"] or ["wi07", "diversity", "questions", "export"]) NewsGate.Diversity(args.Length == 4, NewsGate.DevelopmentView.Questions);
+        else if (args is ["wi07", "diversity", "routes"] or ["wi07", "diversity", "routes", "export"]) NewsGate.Diversity(args.Length == 4, NewsGate.DevelopmentView.Routes);
+        else if (args is ["wi07", "diversity", "sentences"] or ["wi07", "diversity", "sentences", "export"]) NewsGate.Diversity(args.Length == 4, NewsGate.DevelopmentView.Sentences);
+        else if (args is ["wi07", "diversity", "rosters"] or ["wi07", "diversity", "rosters", "export"]) NewsGate.Diversity(args.Length == 4, NewsGate.DevelopmentView.Rosters);
+        else if (args is ["wi07", "diversity", "boundaries"] or ["wi07", "diversity", "boundaries", "export"]) NewsGate.Diversity(args.Length == 4, NewsGate.DevelopmentView.Boundaries);
+        else NewsGate.Run(args switch
+        {
+            ["wi07"] => Mode.Standard,
+            ["wi07", "live"] => Mode.Live,
+            ["wi07", "compare"] => Mode.Compare,
+            ["wi07", "families"] => Mode.Families,
+            ["wi07", "challenge"] => Mode.Challenge,
+            ["wi07", "roster"] => Mode.Roster,
+            ["wi07", "combined"] => Mode.Combined,
+            ["wi07", "parity"] => Mode.Parity,
+            ["wi07", "coverage"] => Mode.Coverage,
+            ["wi07", "trace"] => Mode.Trace,
+            ["wi07", "evidence"] => Mode.Evidence,
+            ["wi07", "context"] => Mode.Context,
+            ["wi07", "scope"] => Mode.Scope,
+            ["wi07", "local"] => Mode.Local,
+            ["wi07", "reuse"] => Mode.Reuse,
+            _ => throw new ArgumentException("Invalid WI-07 mode.")
+        });
+    }
+    catch (Exception error)
+    {
+        Console.Error.WriteLine($"WI-07 failed ({error.GetType().Name})");
+        Environment.ExitCode = 64;
+    }
+    return;
+}
+const string usage = "Aml.NewsEval wi07 [diversity [review|contrasts|links|wording|gaps|priorities|questions|routes|sentences|rosters|boundaries] [export]|compare|families|challenge|roster|combined|live|parity|context|scope|local|reuse|selftest|evidence|coverage|trace]\nAml.NewsEval <models dir> [dev|train|test] [e2e|profile|stage|idents|stated|frag|tagcache|ids|evids|bench|read|tagger] [key=value ...]\nAml.NewsEval <models dir> eventpairs (redirected streams)";
 if (args is ["--help"] or ["-h"])
 {
     Console.WriteLine(usage);
@@ -107,7 +162,7 @@ if (args.FirstOrDefault(a => a.StartsWith("rawpages=")) is { } pages)
     }).ToList();
 }
 if (args.Contains("old")) docs = docs.Where(d => d.Old).ToList();
-if (args.Contains("unwrap")) docs = docs.Select(d => d with { Text = Aml.Infra.PublicTextReading.Web.PdfText.Unwrap(d.Text) }).ToList();
+if (args.Contains("unwrap")) docs = docs.Select(d => d with { Text = Aml.Infra.PublicTextReading.Web.Pdf.PdfText.Unwrap(d.Text) }).ToList();
 docs = docs.Select(d => d.ForReading()).ToList();
 var idsReferenceFile = args.FirstOrDefault(a => a.StartsWith("idsref=", StringComparison.Ordinal))?[7..];
 var idsReference = idsReferenceFile is null ? null : File.ReadLines(idsReferenceFile).Select(line =>
@@ -124,8 +179,8 @@ if (args.Contains("stated"))
     // then someone else with the same name (birth year + 7, the other gender). Counts only, never text.
     var c = new SortedDictionary<string, int>();
     void Count(string k) => c[k] = c.GetValueOrDefault(k) + 1;
-    static Aml.Core.PartiesAndLists.ScreenedSubject Subj(IReadOnlyList<string> names, Aml.Core.SharedKernel.Gender? g, Aml.Core.SharedKernel.PartialDate? dob) =>
-        new(Aml.Core.PartiesAndLists.SubjectRole.Customer, null, names, g, dob, ["TW"], null, null, null, null, [], []);
+    static Aml.Core.PartiesAndLists.Parties.ScreenedSubject Subj(IReadOnlyList<string> names, Aml.Core.SharedKernel.Gender? g, Aml.Core.SharedKernel.PartialDate? dob) =>
+        new(Aml.Core.PartiesAndLists.Parties.SubjectRole.Customer, null, names, g, dob, ["TW"], null, null, null, null, [], []);
     foreach (var d in docs)
         foreach (var p in d.People.Where(p => p.Role.StartsWith("PER-") && p.Party == "Suspect"))
         {
@@ -137,14 +192,14 @@ if (args.Contains("stated"))
             if (births.Count > 0)
             {
                 var b = births[0];
-                Count("birth, same person:  " + Show(Aml.Core.IdentityAdjudication.NewsStatedCheck.CheckBirthDate(Subj(profile.Names, null, b), profile, news, null)));
-                Count("birth, other person: " + Show(Aml.Core.IdentityAdjudication.NewsStatedCheck.CheckBirthDate(Subj(profile.Names, null, b with { Year = b.Year + 7 }), profile, news, null)));
+                Count("birth, same person:  " + Show(Aml.Core.IdentityAdjudication.PairEvidence.NewsStatedCheck.CheckBirthDate(Subj(profile.Names, null, b), profile, news, null)));
+                Count("birth, other person: " + Show(Aml.Core.IdentityAdjudication.PairEvidence.NewsStatedCheck.CheckBirthDate(Subj(profile.Names, null, b with { Year = b.Year + 7 }), profile, news, null)));
             }
             var gs = (p.Descriptors ?? []).Where(x => x.Kind == "GENDER").Select(x => x.Text.Contains('男') ? Aml.Core.SharedKernel.Gender.Male : x.Text.Contains('女') ? Aml.Core.SharedKernel.Gender.Female : (Aml.Core.SharedKernel.Gender?)null).OfType<Aml.Core.SharedKernel.Gender>().Distinct().ToList();
             if (gs.Count == 1)
             {
-                Count("gender, same person:  " + Show(Aml.Core.IdentityAdjudication.NewsStatedCheck.CheckGender(Subj(profile.Names, gs[0], null), profile, news)));
-                Count("gender, other person: " + Show(Aml.Core.IdentityAdjudication.NewsStatedCheck.CheckGender(Subj(profile.Names, gs[0] == Aml.Core.SharedKernel.Gender.Male ? Aml.Core.SharedKernel.Gender.Female : Aml.Core.SharedKernel.Gender.Male, null), profile, news)));
+                Count("gender, same person:  " + Show(Aml.Core.IdentityAdjudication.PairEvidence.NewsStatedCheck.CheckGender(Subj(profile.Names, gs[0], null), profile, news)));
+                Count("gender, other person: " + Show(Aml.Core.IdentityAdjudication.PairEvidence.NewsStatedCheck.CheckGender(Subj(profile.Names, gs[0] == Aml.Core.SharedKernel.Gender.Male ? Aml.Core.SharedKernel.Gender.Female : Aml.Core.SharedKernel.Gender.Male, null), profile, news)));
             }
         }
     foreach (var (k, v) in c) Console.WriteLine($"  {k}: {v}");
@@ -248,7 +303,7 @@ if (args.Contains("frag"))
     void Count(string k) => c[k] = c.GetValueOrDefault(k) + 1;
     foreach (var d in docs)
     {
-        var spans = cache[d.Name].Spans.Select(s => new Aml.Core.PublicTextReading.TaggedSpan(s[0], s[1], cache[d.Name].Roles[s[2]])).ToList();
+        var spans = cache[d.Name].Spans.Select(s => new TaggedSpan(s[0], s[1], cache[d.Name].Roles[s[2]])).ToList();
         var ents = TaggedEntities.Entities(d.Text, spans);
         var matched = ents.Select(e => e.Forms.Select(f => d.FormOwners.GetValueOrDefault(f)).FirstOrDefault(x => x is not null)).ToList();
         var matchedIds = matched.OfType<string>().ToHashSet();
@@ -368,16 +423,8 @@ if (args.Contains("profile"))
     foreach (var d in docs)
     {
         var before = n;
-        var done = new HashSet<string>();
-        foreach (var p in d.People.Where(p => p.Role == "PER-Suspect"))
+        foreach (var (p, names, ids) in NewsGate.Profiles(d))
         {
-            if (done.Contains(p.Id)) continue;
-            var group = new List<Person> { p };
-            for (var grew = true; grew;) { grew = false; foreach (var q in d.People.Where(q => q.Role.StartsWith("PER-") && !group.Contains(q) && group.Any(g => g.Mentions.Intersect(q.Mentions).Any()))) { group.Add(q); grew = true; } }
-            foreach (var g in group) done.Add(g.Id);
-            var names = group.SelectMany(g => g.Forms).Where(m => m.Length > 1).Distinct().ToList();
-            if (!names.Any(m => d.Text.Contains(m))) continue;
-            var ids = group.Select(g => g.Id).ToHashSet();
             var who = d.People.SelectMany(x => x.Mentions.Select(m => (m, x.Id))).GroupBy(x => x.m).ToDictionary(g => g.Key, g => g.First().Id);
             var gold = d.Events.Where(e => ids.Contains(who.GetValueOrDefault(e.Mention, "?"))).SelectMany(e => e.Labels).ToHashSet();
             var r = NewsModelReading.Read(d.Text, names, ModelFor(d), d.TableRows);
@@ -577,9 +624,6 @@ if (args.FirstOrDefault(a => a.StartsWith("prior=")) is { } priorOption)
     if (args.Contains("perlabel")) foreach (var (l, c) in per.OrderByDescending(x => x.Value[0])) Console.WriteLine($"    {l}: gold {c[0]}, found {c[1]}, extra {c[2]}");
 }
 
-static string EventLabel(NewsModelEvent e) => e.Type == NewsEventType.PriorRecord ? "prior"
-    : e.Certainty == NewsCertainty.Stated ? e.Type.ToString() : $"{e.Type}-{e.Certainty}";
-
 static IEnumerable<(string Name, string Role)> Merged(string text, IReadOnlyList<TaggedSpan> spans) =>
     TaggedEntities.Entities(text, spans).Select(e => (e.Name, e.Role));
 
@@ -632,7 +676,7 @@ static void Errors(List<Doc> docs, Func<Doc, IEnumerable<(string Name, string Ro
             var longer = all.Where(a => name.Contains(a.m)).ToList(); var shorter = all.Where(a => a.m.Contains(name)).ToList();
             var shape = name.Contains('姓') ? "X姓" : name.Any(c => c == '某' || c == '○' || c == 'O') ? "masked" : name.Length switch { 2 => "len2", 3 => "len3", 4 => "len4", _ => "len5+" };
             if (longer.Count > 0) Add($"extra too long (+{name.Length - longer.Max(a => a.m.Length)}) {role[..3]}");
-            else if (shorter.Count > 0) Add($"extra too short {role[..3]} {shape}" + (pred.Keys.Any(k => k != name && k.Contains(name)) ? " inside-pred" : "") + (shorter.All(a => a.m.StartsWith(name)) ? " prefix" : shorter.All(a => a.m.EndsWith(name)) ? " suffix" : " middle") + (name.Length >= 2 && StageGlossary.CommonSurnames.Contains(name[0]) ? " surname" : ""));
+            else if (shorter.Count > 0) Add($"extra too short {role[..3]} {shape}" + (pred.Keys.Any(k => k != name && k.Contains(name)) ? " inside-pred" : "") + (shorter.All(a => a.m.StartsWith(name)) ? " prefix" : shorter.All(a => a.m.EndsWith(name)) ? " suffix" : " middle") + (name.Length >= 2 && Surnames.IsCommonSurname(name[0]) ? " surname" : ""));
             else Add($"extra unrelated {role} {shape}" + (role.StartsWith("ORG") ? " ..." + name[^1] : ""));
         }
     }
@@ -709,7 +753,7 @@ static class Json
 
 record TagCache(string Doc, List<string> Roles, List<int[]> Spans);
 
-sealed class CachedOutputs(OnnxNewsModel inner, List<Doc> docs, string tags, string events)
+sealed class CachedOutputs(OnnxNewsModel inner, List<Doc> docs, string tags, string events, bool persist = true)
 {
     private readonly Dictionary<string, TagCache> tagged = File.ReadLines(tags)
         .Select(l => JsonSerializer.Deserialize<TagCache>(l, Json.Options)!).ToDictionary(t => t.Doc);
@@ -759,6 +803,7 @@ sealed class CachedOutputs(OnnxNewsModel inner, List<Doc> docs, string tags, str
     private sealed class DocumentModel(CachedOutputs cache, Doc doc) : INewsModel
     {
         public string Version => cache.Version;
+        public Func<string, string, bool>? EventInputFits => cache.EventInputFits;
 
         public IReadOnlyList<TaggedSpan> Tag(string text)
         {
@@ -771,6 +816,7 @@ sealed class CachedOutputs(OnnxNewsModel inner, List<Doc> docs, string tags, str
     }
 
     private string Version => inner.Version;
+    private Func<string, string, bool>? EventInputFits => inner.EventInputFits;
 
     private List<IReadOnlyDictionary<string, float>> Events(string text, IReadOnlyList<(string Mention, string Sentence)> pairs)
     {
@@ -780,12 +826,14 @@ sealed class CachedOutputs(OnnxNewsModel inner, List<Doc> docs, string tags, str
         if (missing.Count > 0)
         {
             var got = inner.Events(text, missing);
-            using var writer = File.AppendText(events);
+            using var writer = persist ? File.AppendText(events) : null;
             foreach (var (p, answer) in missing.Zip(got))
             {
                 var copy = answer.ToDictionary(x => x.Key, x => x.Value);
                 memo[Key(p)] = copy;
-                writer.WriteLine($"{prefix}{p.Mention.Replace('\t', ' ').Replace('\n', ' ')}\t{p.Sentence.Replace('\t', ' ').Replace('\n', ' ')}\t{JsonSerializer.Serialize(copy)}");
+                // A paired control contains a newline. Never flatten it into another query's TSV key.
+                if (writer is not null && !p.Mention.AsSpan().ContainsAny('\t', '\r', '\n') && !p.Sentence.AsSpan().ContainsAny('\t', '\r', '\n'))
+                    writer.WriteLine($"{prefix}{p.Mention}\t{p.Sentence}\t{JsonSerializer.Serialize(copy)}");
             }
         }
         return pairs.Select(p => (IReadOnlyDictionary<string, float>)memo[Key(p)]).ToList();

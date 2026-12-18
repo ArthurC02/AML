@@ -1,12 +1,12 @@
-using Aml.Core.IdentityAdjudication;
-using Aml.Core.PartiesAndLists;
+using Aml.Core.IdentityAdjudication.PairEvidence;
+using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Infra.SharedKernel.Html;
 using static Aml.Tests.NotesAgeInputs;
 
 namespace Aml.Tests.Performance.IdentityAdjudication;
 
 [Collection("Wall-clock bounded tests")]
-[Performance(typeof(HardConflictGate))]
+[Performance(typeof(TemporalConsistency))]
 public class NotesAgeWallClockTests
 {
     [Fact]
@@ -14,7 +14,7 @@ public class NotesAgeWallClockTests
     {
         var text = string.Concat(Enumerable.Repeat("Chang Wen-hua was charged in 2005. ", 500));
         var started = ThreadTime.Now;
-        Assert.Null(HardConflictGate.ImplausibleAgeInNotes(Customer(), Profile(text)));
+        Assert.Null(TemporalConsistency.ImplausibleAgeInNotes(Customer(), Profile(text)));
         var took = ThreadTime.Now - started;
         Assert.True(took < TimeSpan.FromSeconds(1), $"took {took} of processor time");
     }

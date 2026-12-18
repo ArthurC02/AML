@@ -1,6 +1,6 @@
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.SharedKernel;
-using Aml.Infra.PublicTextReading.Web;
+using Aml.Infra.PublicTextReading.Web.Html;
 using Aml.Infra.SharedKernel.Html;
 
 namespace Aml.Tests.Performance.PublicTextReading;

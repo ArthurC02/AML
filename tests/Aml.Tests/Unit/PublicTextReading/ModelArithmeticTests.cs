@@ -1,4 +1,6 @@
 using Aml.Infra.PublicTextReading.Onnx;
+using Aml.Infra.PublicTextReading.Onnx.NewsModels;
+using Aml.Infra.PublicTextReading.Onnx.StageModels;
 using Microsoft.ML.OnnxRuntime.Tensors;
 
 namespace Aml.Tests.Unit.PublicTextReading;

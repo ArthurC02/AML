@@ -1,4 +1,5 @@
 using Aml.Core.PublicTextReading.Stages;
+using Aml.Core.PublicTextReading.Stages.SecondLooks;
 using static Aml.Core.PublicTextReading.Stages.LegalStage;
 
 namespace Aml.Tests.Unit.PublicTextReading;

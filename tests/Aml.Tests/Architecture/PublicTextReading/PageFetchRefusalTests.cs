@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Infra.PublicTextReading.Web;
+using Aml.Infra.PublicTextReading.Web.Fetch;
 
 namespace Aml.Tests.Architecture.PublicTextReading;
 

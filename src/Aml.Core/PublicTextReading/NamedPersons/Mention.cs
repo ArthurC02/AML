@@ -1,0 +1,8 @@
+namespace Aml.Core.PublicTextReading.NamedPersons;
+
+public enum NewsMatch { ProfileName, ProfileSurname, OtherPerson }
+
+internal sealed record Mention(int At, int Length, string Key, string Name, NewsMatch Match, string? Role, bool Anonymous = false)
+{
+    internal const int MaxMentions = 2000, MaxPerName = 500;
+}

@@ -1,4 +1,11 @@
+using Aml.Core.PublicTextReading.Ages;
+using Aml.Core.PublicTextReading.Digest;
+using Aml.Core.PublicTextReading.Identifiers;
+using Aml.Core.PublicTextReading.NamedPersons;
+using Aml.Core.PublicTextReading.NewsModels;
+using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.PublicTextReading.Stages;
+using Aml.Core.PublicTextReading.Stages.Vote;
 using Aml.Core.SharedKernel;
 
 namespace Aml.Core.PublicTextReading.Pages;

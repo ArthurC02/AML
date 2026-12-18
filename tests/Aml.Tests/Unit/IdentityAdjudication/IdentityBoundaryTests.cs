@@ -1,13 +1,19 @@
 using Aml.Core.IdentityAdjudication;
+using Aml.Core.IdentityAdjudication.DecisionOrder;
+using Aml.Core.IdentityAdjudication.HardConflicts;
+using Aml.Core.IdentityAdjudication.PairEvidence;
 using Aml.Core.PartiesAndLists;
+using Aml.Core.PartiesAndLists.Parties;
+using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PublicTextReading;
+using Aml.Core.PublicTextReading.Ages;
 using Aml.Core.SharedKernel;
 using static Aml.Core.SharedKernel.ComparisonStatus;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
 /// <summary>Boundaries, vocabularies and several-value inputs of the evidence rules, each pinned so a changed rule fails.</summary>
-[Unit(typeof(EvidenceBuilder))]
+[Unit(typeof(EvidenceBuilder), typeof(RealDates), typeof(HardConflictGate))]
 public class IdentityBoundaryTests
 {
     private static ScreenedSubject Subject(PartialDate? dob = null) =>
@@ -32,7 +38,7 @@ public class IdentityBoundaryTests
     [InlineData(1990, 5, null, 1990, 5, 3, false)]
     [InlineData(1990, 5, 1, 1990, 5, null, false)]
     public void Before_holds_only_when_every_date_a_can_be_precedes_every_date_b_can(int ay, int? am, int? ad, int by, int? bm, int? bd, bool before) =>
-        Assert.Equal(before, HardConflictGate.Before(D(ay, am, ad), D(by, bm, bd)));
+        Assert.Equal(before, RealDates.Before(D(ay, am, ad), D(by, bm, bd)));
 
     [Theory]
     [InlineData(19, true)]

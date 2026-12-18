@@ -45,6 +45,12 @@ try
     switch (command)
     {
         case "selfcheck":
+            foreach (var input in new[] { "fs-synthetic-1.json", "fs-synthetic-2.json", "fs-text-world.json", "case-parameters.json", "world-table.json" })
+            {
+                if (File.Exists(Path.Combine(AppContext.BaseDirectory, input))) continue;
+                Console.Error.WriteLine($"Missing selfcheck input beside Aml.MatchEval: {input}");
+                return 2;
+            }
             BankAgreementCheck.Run();
             FsFit.SelfCheck();
             FsThresholds.SelfCheck();
@@ -107,6 +113,7 @@ try
     }
     Console.WriteLine("measurement\tvalue");
     Print("", report);
+    if (command == "selfcheck") Console.WriteLine("OK");
     if (command is not ("news-urls" or "entity-match")) Console.WriteLine($"elapsed_seconds\t{watch.Elapsed.TotalSeconds:F3}");
     return 0;
 }

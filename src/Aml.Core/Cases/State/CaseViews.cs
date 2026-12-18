@@ -4,6 +4,7 @@ using Aml.Core.Cases.Codes;
 using Aml.Core.Cases.Conditions;
 using Aml.Core.Cases.Explanation;
 using Aml.Core.IdentityAdjudication;
+using Aml.Core.IdentityAdjudication.DirectMatches;
 using Aml.Core.PartiesAndLists;
 using Aml.Core.Search;
 using Aml.Core.SharedKernel;

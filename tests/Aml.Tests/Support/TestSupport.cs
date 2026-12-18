@@ -231,14 +231,14 @@ public static class ReceivedPagesTestExtensions
 
 /// <summary>Test helper: the in-process page side over one store, its receiver and its fetcher composed as a host composes them.</summary>
 public sealed class LocalPages(Aml.Services.Ports.IPageStore store, Func<Uri, CancellationToken, Task<Aml.Core.PublicTextReading.Pages.PageFetch>> fetch, TimeProvider clock,
-    Aml.Core.PublicTextReading.INewsModel? newsModel = null, IEnumerable<Aml.Core.PublicTextReading.Stages.IStageReader>? stageReaders = null,
+    Aml.Core.PublicTextReading.NewsModels.Asking.INewsModel? newsModel = null, IEnumerable<Aml.Core.PublicTextReading.Stages.IStageReader>? stageReaders = null,
     Aml.Services.PublicTextReading.StageReaderObserver? observeStageReader = null, Aml.Services.PublicTextReading.StageCallObserver? observeStageCall = null,
     Aml.Core.PublicTextReading.Pages.IPageJudge? pageJudge = null, Aml.Services.PublicTextReading.PageJudgmentObserver? observeJudgment = null) : Aml.Core.PublicTextReading.Pages.IReceivedPages
 {
-    public Aml.Services.PublicTextReading.PageReceiver Receiver { get; } = new(store, clock);
+    public Aml.Services.PublicTextReading.Pages.PageReceiver Receiver { get; } = new(store, clock);
 
-    public Aml.Services.PublicTextReading.PageFetcher Fetcher { get; } = new(store, new FakePublicPages(fetch),
-        new Aml.Services.PublicTextReading.PageReader(clock, newsModel, stageReaders, observeStageReader, observeStageCall, pageJudge, observeJudgment), clock);
+    public Aml.Services.PublicTextReading.Pages.PageFetcher Fetcher { get; } = new(store, new FakePublicPages(fetch),
+        new Aml.Services.PublicTextReading.Pages.PageReader(clock, newsModel, stageReaders, observeStageReader, observeStageCall, pageJudge, observeJudgment), clock);
 
     public Task<IReadOnlyList<Aml.Core.PublicTextReading.Pages.PageReceipt>> SubmitAsync(IReadOnlyList<string> canonicalUrls, bool transient, CancellationToken ct) =>
         Receiver.SubmitAsync(canonicalUrls, transient, ct);
@@ -253,7 +253,7 @@ public sealed class LocalPages(Aml.Services.Ports.IPageStore store, Func<Uri, Ca
     public IAsyncEnumerable<Aml.Core.PublicTextReading.Pages.SettledPage> GetAllAsync(IReadOnlyList<Aml.Core.PublicTextReading.Pages.PageId> pageIds, TimeSpan wait, CancellationToken ct) =>
         Receiver.GetAllAsync(pageIds, wait, ct);
 
-    public Task FetchAsync(Aml.Services.PublicTextReading.PageJob job, string jobId, bool lastAttempt, Func<Task> beforeWrite, CancellationToken ct, DateTimeOffset? deadline = null) =>
+    public Task FetchAsync(Aml.Services.PublicTextReading.Pages.PageJob job, string jobId, bool lastAttempt, Func<Task> beforeWrite, CancellationToken ct, DateTimeOffset? deadline = null) =>
         Fetcher.FetchAsync(job, jobId, lastAttempt, beforeWrite, ct, deadline);
 }
 

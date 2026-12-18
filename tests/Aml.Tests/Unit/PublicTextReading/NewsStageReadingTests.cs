@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Stages;
+using Aml.Core.PublicTextReading.Stages.Vote;
 using static Aml.Core.PublicTextReading.Stages.LegalStage;
 
 namespace Aml.Tests.Unit.PublicTextReading;

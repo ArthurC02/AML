@@ -1,6 +1,6 @@
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Services.Ports;
-using Aml.Services.PublicTextReading;
+using Aml.Services.PublicTextReading.Pages;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 

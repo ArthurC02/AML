@@ -1,6 +1,9 @@
 using System.Security.Cryptography;
 using Aml.Contracts.PublicTextReading;
 using Aml.Core.PublicTextReading.Pages;
+using Aml.Infra.PublicTextReading.Web.Fetch;
+using Aml.Infra.PublicTextReading.Web.Html;
+using Aml.Infra.PublicTextReading.Web.Pdf;
 using Aml.Infra.SharedKernel.Html;
 using Aml.Services.Ports;
 

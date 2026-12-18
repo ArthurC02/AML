@@ -4,7 +4,7 @@ using Aml.Core.Cases.Conditions;
 using Aml.Core.Cases.Scoring;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.PartiesAndLists;
-using Aml.Core.PublicTextReading;
+using Aml.Core.PublicTextReading.Digest;
 using Aml.Core.SharedKernel;
 
 namespace Aml.Core.Cases.Explanation;

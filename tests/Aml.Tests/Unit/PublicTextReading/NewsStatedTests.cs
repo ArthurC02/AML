@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Aml.Core.PublicTextReading;
+using Aml.Core.PublicTextReading.Identifiers;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 

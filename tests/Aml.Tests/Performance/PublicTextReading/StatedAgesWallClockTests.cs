@@ -1,4 +1,4 @@
-using Aml.Core.PublicTextReading;
+using Aml.Core.PublicTextReading.Ages;
 using Aml.Infra.SharedKernel.Html;
 
 namespace Aml.Tests.Performance.PublicTextReading;

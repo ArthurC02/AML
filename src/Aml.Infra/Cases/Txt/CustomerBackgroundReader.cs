@@ -1,5 +1,5 @@
 using System.Text.RegularExpressions;
-using Aml.Core.PartiesAndLists;
+using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Normalization;
 using static Aml.Infra.Cases.Txt.SubjectFields;

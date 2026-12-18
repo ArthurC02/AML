@@ -5,6 +5,14 @@ namespace Aml.Infra.PublicTextReading.Onnx;
 
 internal static class EncoderSession
 {
+    /// Half the cores, idle threads sleeping: the fastest setting measured (watchlist-and-adverse-information.md#three-readers).
+    internal static SessionOptions Options()
+    {
+        var options = new SessionOptions { IntraOpNumThreads = Math.Max(1, Environment.ProcessorCount / 2) };
+        options.AddSessionConfigEntry("session.intra_op.allow_spinning", "0");
+        return options;
+    }
+
     internal static float[] Run(InferenceSession session, long[] ids, long[] types) => Run(session, ids, types, out _);
 
     internal static float[] Run(InferenceSession session, long[] ids, long[] types, out float[]? hidden, string stateName = "hidden")

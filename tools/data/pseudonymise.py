@@ -9,8 +9,8 @@ NER person spans of the rows (ner-*.jsonl PER-* spans), the classifier rows' nam
 --extend also the names the cue detector finds in the original raw texts (a surname and two characters right after a
 role word: 被告, 證人, 法官 ...), and the residual is printed before and after.
 Map (forms of 2+ characters; one-character forms are never replaced):
-  surname   each real surname -> one pseudonym surname everywhere: a common surname (the stage rules' list,
-            StageGlossary.CommonSurnames) -> another common one, a rarer one -> a rarer one, compound -> compound,
+  surname   each real surname -> one pseudonym surname everywhere: a common surname (the product's
+            CommonSurnames list) -> another common one, a rarer one -> a rarer one, compound -> compound,
             so the rules' "is this a surname" reading is unchanged; surname + mask (○ 〇 Ｏ ◯ Ｘ, and 某 姓 after
             a common or compound surname) is mapped for every known surname, so masked forms stay consistent with
             the full names
@@ -46,12 +46,22 @@ import bundle  # noqa: E402
 from label_text import normalise  # noqa: E402
 
 REPO = HERE.parents[1]
-GLOSSARY = REPO / "src" / "Aml.Core" / "Screening" / "Stage" / "StageGlossary.cs"
 
 
-def common_surnames():
-    m = re.search(r'CommonSurnames\s*=\s*"([^"]+)"', GLOSSARY.read_text(encoding="utf-8")) if GLOSSARY.exists() else None
-    return m.group(1) if m else "陳林黃張李王吳劉蔡楊許鄭謝郭洪曾邱廖賴周徐蘇葉莊呂江何蕭羅高潘簡朱鍾鐘游彭詹胡施沈余盧梁趙顏柯翁魏孫戴范方宋鄧杜傅侯曹薛丁卓阮馬董溫唐藍蔣石古紀姚連馮歐程湯田康姜白汪鄒尤巫黎涂龔嚴韓袁金童陸夏柳邵錢伍倪于譚駱熊任甘秦顧毛章史官萬俞雷粘饒"
+def common_surnames(root=REPO):
+    folder = root / "src/Aml.Core/PublicTextReading"
+    # Consume comments and literals before looking for the C# field, including a retired
+    # declaration inside a block comment. Only the field alternative captures a value.
+    token = re.compile(r'//[^\n]*|/\*[\s\S]*?\*/|"""[\s\S]*?"""|@"(?:""|[^"])*"|'
+                       r'''"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])+'|'''
+                       r'\bstring\s+CommonSurnames\s*=\s*"([^"\r\n]+)"\s*;')
+    matches = [(p, m[1]) for p in sorted(folder.rglob("*.cs")) if p.is_file()
+               for m in token.finditer(p.read_text(encoding="utf-8-sig")) if m[1] is not None]
+    if not matches:
+        sys.exit(f"missing CommonSurnames under {folder}")
+    if len(matches) != 1:
+        sys.exit("ambiguous CommonSurnames: " + ", ".join(str(p) for p, _ in matches))
+    return matches[0][1]
 
 
 COMMON = common_surnames()

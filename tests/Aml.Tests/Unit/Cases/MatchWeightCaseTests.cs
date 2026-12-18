@@ -2,6 +2,7 @@ using Aml.Core.Cases;
 using Aml.Core.Cases.Codes;
 using Aml.Core.Cases.Explanation;
 using Aml.Core.IdentityAdjudication;
+using Aml.Core.IdentityAdjudication.MatchWeights;
 using Aml.Core.SharedKernel;
 using Aml.Infra.Cases.Txt;
 

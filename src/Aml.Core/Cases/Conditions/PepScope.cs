@@ -1,5 +1,5 @@
 using System.Text.RegularExpressions;
-using Aml.Core.PartiesAndLists;
+using Aml.Core.PartiesAndLists.Profiles;
 using static Aml.Core.Cases.Conditions.SourceConditions;
 
 namespace Aml.Core.Cases.Conditions;

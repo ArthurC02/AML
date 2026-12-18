@@ -1,10 +1,12 @@
 using System.Text.Json;
-using Aml.Core.PublicTextReading;
+using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel;
 using Aml.Infra.PublicTextReading.Persistence;
 using Aml.Services.PublicTextReading;
+using Aml.Services.PublicTextReading.Pages;
+using Aml.Services.PublicTextReading.Stages;
 
 namespace Aml.Tests.Integration.PublicTextReading;
 

@@ -1,7 +1,8 @@
 using System.Text.Json;
 using Aml.Core.PublicTextReading.Stages;
+using Aml.Core.PublicTextReading.Stages.SecondLooks;
 using Aml.Infra.PublicTextReading.Ollama;
-using Aml.Infra.PublicTextReading.Onnx;
+using Aml.Infra.PublicTextReading.Onnx.StageModels;
 
 namespace Aml.Tests.Integration.PublicTextReading;
 

@@ -17,7 +17,7 @@ public class CaseViewGoldenTests
 {
     private static readonly DateTimeOffset T0 = new(2026, 11, 4, 0, 0, 0, TimeSpan.Zero);
 
-    internal static (CaseRecord Case, AnalysisRecord Revision) Stored(string gc, Core.PublicTextReading.INewsModel? newsModel = null)
+    internal static (CaseRecord Case, AnalysisRecord Revision) Stored(string gc, Core.PublicTextReading.NewsModels.Asking.INewsModel? newsModel = null)
     {
         var input = TxtCaseReader.Read(GoldenCaseFiles.Folder(gc));
         var analysis = CaseAnalyzer.Analyze(input, TestDates.AsOf);

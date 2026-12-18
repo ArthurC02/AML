@@ -1,4 +1,4 @@
-using Aml.Core.IdentityAdjudication;
+using Aml.Core.IdentityAdjudication.MatchWeights;
 
 namespace Aml.Api.IdentityAdjudication;
 

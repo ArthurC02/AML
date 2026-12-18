@@ -1,4 +1,5 @@
-using Aml.Core.PublicTextReading;
+using Aml.Core.PublicTextReading.Ages;
+using Aml.Core.PublicTextReading.NamedPersons;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 

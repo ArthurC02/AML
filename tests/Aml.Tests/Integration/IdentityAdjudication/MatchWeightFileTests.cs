@@ -1,4 +1,4 @@
-using Aml.Core.IdentityAdjudication;
+using Aml.Core.IdentityAdjudication.MatchWeights;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Normalization;
 

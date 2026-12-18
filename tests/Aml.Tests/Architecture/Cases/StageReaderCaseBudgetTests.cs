@@ -2,11 +2,12 @@ using Aml.Core.Cases;
 using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.State;
 using Aml.Core.PublicTextReading.Stages;
+using Aml.Core.PublicTextReading.Stages.Vote;
 using Aml.Infra.Cases.Txt;
 using Aml.Services.Cases;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
-using Aml.Services.PublicTextReading;
+using Aml.Services.PublicTextReading.Stages;
 namespace Aml.Tests.Architecture.Cases;
 
 /// <summary>
@@ -36,7 +37,7 @@ public class StageReaderCaseBudgetTests : ServiceTestBase
         {
             Rows = [.. one.Rows.Where(r => r.ProfileId != id), .. ids.SelectMany(i => one.Rows.Where(r => r.ProfileId == id).Select(r => r with { ProfileId = i }))],
             Profiles = ids.ToDictionary(i => i, i => one.Profiles[id] with { ProfileKey = Core.PartiesAndLists.ProfileKey.Of("DJ:" + i) }),
-            NewsByProfileId = ids.ToDictionary(i => i, i => (IReadOnlyList<Core.PartiesAndLists.NewsItem>)[.. news.Select(n => n with { ProfileId = i })]),
+            NewsByProfileId = ids.ToDictionary(i => i, i => (IReadOnlyList<Core.PartiesAndLists.Profiles.NewsItem>)[.. news.Select(n => n with { ProfileId = i })]),
         };
     }
 

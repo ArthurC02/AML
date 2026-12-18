@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text.Json;
 using Aml.Contracts.PublicTextReading;
 using Aml.Core.PublicTextReading;
+using Aml.Core.PublicTextReading.Digest;
 using Aml.Core.SharedKernel;
 using Aml.Infra.Platform;
 

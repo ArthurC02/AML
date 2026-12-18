@@ -1,5 +1,5 @@
-using Aml.Core.PublicTextReading;
-using Aml.Services.PublicTextReading;
+using Aml.Core.PublicTextReading.NewsModels.Asking;
+using Aml.Services.PublicTextReading.Stages;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 

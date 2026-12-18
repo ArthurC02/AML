@@ -1,8 +1,9 @@
 using Aml.Core.PartiesAndLists;
+using Aml.Core.PartiesAndLists.Profiles;
 
 namespace Aml.Tests.Unit.PartiesAndLists;
 
-/// <summary>A list Profile's record type read as a Person record (Subjects.cs).</summary>
+/// <summary>A list Profile's record type read as a Person record.</summary>
 [Unit(typeof(SourceProfile))]
 public class SourceProfileTests
 {

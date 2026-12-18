@@ -3,9 +3,10 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Aml.Core.Cases.Conditions;
-using Aml.Core.PublicTextReading;
+using Aml.Core.PublicTextReading.NamedPersons;
 using Aml.Core.PublicTextReading.Pages;
-using Aml.Infra.PublicTextReading.Onnx;
+using Aml.Infra.PublicTextReading.Onnx.NewsModels;
+using Aml.Infra.PublicTextReading.Onnx.StageModels;
 
 namespace Aml.StageEval;
 

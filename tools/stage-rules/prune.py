@@ -13,11 +13,17 @@ A unit is switched off by a source patch, never by a hook in src/:
 usage: prune.py <llm answers report> <llm answers court> [only=X,Y] [onnx=<dir>] [sets=<dir>]
        (the two answer folders and the options are Aml.StageEval's, save out=, which prune.py sets itself; the copy
        and its outputs are removed at the end)
+       prune.py --selfcheck
+       prune.py --dry-run <unit>   (patch and build only)
 """
 import os, re, shutil, subprocess, sys, tempfile
+from pathlib import Path
 
-REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-STAGE = "src/Aml.Core/PublicTextReading/Stages/"
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from stage_sources import STAGE, source  # noqa: E402
+
+REPO = str(Path(__file__).resolve().parents[2])
 DEV = ["dev", "dev2", "v9", "accept", "accept3", "accept4"]
 ENTRY = re.compile(r"new\(StageBasis\.(\w+), [\w.]+\),?\s*")
 EXTRA = {
@@ -34,30 +40,40 @@ EXTRA = {
 
 def units(copy):
     """{unit: (file, old, new)} for every list entry found and every EXTRA unit."""
+    required = {"LegalStageReading.cs", "RulingReading.cs"} | {f for f, _, _ in EXTRA.values()}
+    paths = {f: source(copy, f) for f in sorted(required)}
     found = {}
-    for f in sorted(os.listdir(copy + STAGE)):
-        text = open(copy + STAGE + f, encoding="utf-8", newline="").read()
-        for m in ENTRY.finditer(text):
-            found[m.group(1)] = (f, m.group(0), "")
-    return {**found, **EXTRA}
+    files = (p for p in (Path(copy) / STAGE).rglob("*.cs") if p.is_file())
+    for path in sorted(files, key=lambda p: p.name):
+        for m in ENTRY.finditer(path.read_bytes().decode("utf-8")):
+            if path.name not in paths:
+                paths[path.name] = source(copy, path.name)
+            found[m.group(1)] = (path, m.group(0), "")
+    for unit, (f, old, new) in EXTRA.items():
+        found[unit] = (paths[f], old, new)
+    return found
 
 
-def apply(copy, f, old, new):
-    p = copy + STAGE + f
-    text = open(p, encoding="utf-8", newline="").read()
+def apply(path, old, new):
+    text = path.read_bytes().decode("utf-8")
     if text.count(old) != 1: return None
-    open(p, "w", encoding="utf-8", newline="").write(text.replace(old, new))
+    path.write_bytes(text.replace(old, new).encode("utf-8"))
     return text
 
 
-def measure(copy, args):
-    """{set: (n, RULES, DECIDED, RIGHT)} of the copy as it is, or the reason it failed."""
-    proj = copy + "tools/Aml.StageEval/Aml.StageEval.csproj"
+def build(proj):
     # The copy is thrown away: a patch may leave an unused parameter, which is no reason to stop.
     b = subprocess.run(["dotnet", "build", proj, "-c", "Release", "-nologo", "-v", "q", "-p:TreatWarningsAsErrors=false"],
                        capture_output=True, text=True, encoding="utf-8", errors="replace")
     if b.returncode != 0:  # compiler messages hold code, never data
         return "build failed: " + "; ".join(sorted({l.strip() for l in b.stdout.splitlines() if " error " in l})[:3])
+
+
+def measure(copy, args):
+    """{set: (n, RULES, DECIDED, RIGHT)} of the copy as it is, or the reason it failed."""
+    proj = copy + "tools/Aml.StageEval/Aml.StageEval.csproj"
+    error = build(proj)
+    if error: return error
     r = subprocess.run(["dotnet", "run", "--no-build", "-c", "Release", "--project", proj, "--", *args, "out=" + copy + "eval-out"],
                        capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode != 0: return "evaluator failed (exit %d)" % r.returncode
@@ -91,7 +107,48 @@ def report(name, base, now):
     print(f"{name:<22} {verdict(base, now):<16} " + " | ".join(cells), flush=True)
 
 
+def check_sources():
+    def signature(root):
+        return [(k, p.name, old, new) for k, (p, old, new) in units(root).items()]
+
+    def expect_error(root, *parts):
+        try:
+            units(root)
+        except SystemExit as error:
+            assert all(str(part) in str(error) for part in parts), error
+        else:
+            raise AssertionError(parts)
+
+    expected = signature(REPO)
+    assert {"Keyword", "OrderUnderHeading"} <= {k for k, *_ in expected}
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp) / STAGE
+        folder.mkdir(parents=True)
+        for path in (Path(REPO) / STAGE).rglob("*.cs"):
+            if path.is_file():
+                shutil.copyfile(path, folder / path.name)
+        assert signature(tmp) == expected
+        for name, sub in (("ReportForm.cs", "Forms"),
+                          ("ReportRules.cs", "Rules"), ("RulingReading.cs", "Rules"), ("LegalStageReading.cs", "Rules")):
+            (folder / sub).mkdir(exist_ok=True)
+            (folder / name).rename(folder / sub / name)
+        assert signature(tmp) == expected
+        for unit, patch in units(tmp).items():
+            original = apply(*patch)
+            assert original is not None, unit
+            patch[0].write_bytes(original.encode("utf-8"))
+        form = folder / "Forms/ReportForm.cs"
+        other = folder / "ReportForm.cs"
+        shutil.copyfile(form, other)
+        expect_error(tmp, "ambiguous", form, other)
+        other.unlink()
+        form.unlink()
+        expect_error(tmp, "missing", "ReportForm.cs")
+    print(f"flat and nested: {len(expected)} units")
+
+
 def selfcheck():
+    check_sources()
     assert falls((10, 0, 10, 10), (10, 0, 11, 10)) and falls((10, 0, 10, 9), (10, 0, 9, 8)) and not falls((10, 0, 10, 9), (10, 0, 9, 9)) and not falls((10, 0, 5, 5), (10, 0, 0, 0))
     m = ENTRY.findall("[ new(StageBasis.Keyword, ReportRules.KeywordStage), new(StageBasis.MadeUp, ReportRules.MadeUpStage), ]")
     assert m == ["Keyword", "MadeUp"], m
@@ -102,14 +159,19 @@ def selfcheck():
 
 
 def main(argv):
-    if sys.argv[1:] == ["--help"]:
+    if argv == ["--help"]:
         print(__doc__)
         sys.exit(0)
     if argv == ["--selfcheck"]: return selfcheck()
-    only = next((a[5:].split(",") for a in argv if a.startswith("only=")), None)
-    args = [a for a in argv if not a.startswith("only=")]
-    if len([a for a in args if "=" not in a]) != 2 or "--heldback" in args: sys.exit(__doc__)
-    if any(a.startswith("out=") for a in args): sys.exit("out= is prune.py's own (a folder in its temporary copy, removed at the end)")
+    dry = argv[:1] == ["--dry-run"]
+    if dry:
+        if len(argv) != 2 or not argv[1].isidentifier(): sys.exit(__doc__)
+        only = [argv[1]]
+    else:
+        only = next((a[5:].split(",") for a in argv if a.startswith("only=")), None)
+        args = [a for a in argv if not a.startswith("only=")]
+        if len([a for a in args if "=" not in a]) != 2 or "--heldback" in args: sys.exit(__doc__)
+        if any(a.startswith("out=") for a in args): sys.exit("out= is prune.py's own (a folder in its temporary copy, removed at the end)")
     tmp = tempfile.mkdtemp(prefix="stage-prune-")
     try:
         copy = tmp.replace("\\", "/") + "/repo/"
@@ -121,15 +183,22 @@ def main(argv):
         if only:
             if set(only) - set(todo): sys.exit("no such unit: " + ", ".join(sorted(set(only) - set(todo))) + "; units: " + ", ".join(todo))
             todo = {k: v for k, v in todo.items() if k in only}
+        if dry:
+            name = only[0]
+            if apply(*todo[name]) is None: sys.exit(f"patch does not apply to {todo[name][0]}")
+            error = build(copy + "tools/Aml.StageEval/Aml.StageEval.csproj")
+            if error: sys.exit(error)
+            print(f"dry-run {name} OK")
+            return
         base = measure(copy, args)
         if isinstance(base, str): sys.exit("baseline: " + base)
         print("baseline " + " | ".join(f"{s} n {base[s][0]} rules {base[s][1]} decided {base[s][2]} right {base[s][3]}" for s in DEV))
         print("per unit, set: DECIDED/RIGHT delta ('!' = unanimous precision falls), rules-alone delta", flush=True)
         for name, (f, old, new) in todo.items():
-            text = apply(copy, f, old, new)
+            text = apply(f, old, new)
             if text is None: report(name, base, f"patch does not apply to {f}"); continue
             try: report(name, base, measure(copy, args))
-            finally: open(copy + STAGE + f, "w", encoding="utf-8", newline="").write(text)
+            finally: f.write_bytes(text.encode("utf-8"))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 

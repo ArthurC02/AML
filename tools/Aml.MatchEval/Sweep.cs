@@ -1,6 +1,8 @@
 using System.Globalization;
 using Aml.Core.Cases;
 using Aml.Core.IdentityAdjudication;
+using Aml.Core.IdentityAdjudication.DecisionOrder;
+using Aml.Core.IdentityAdjudication.MatchWeights;
 using Aml.Core.SharedKernel;
 using Aml.Infra.Cases.Txt;
 using Aml.Tests.Synthetic;

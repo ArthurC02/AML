@@ -100,7 +100,7 @@ public static class SyntheticReport
             .GroupBy(x => $"{(x.Truth.SamePerson ? "same" : "other")}{(x.Truth.Tags.Contains("dob:typo") ? " (one-day typo)" : "")}: {DobKind(x)}").OrderBy(g => g.Key, StringComparer.Ordinal))
             Line($"| {g.Key} | {g.Count()} | {Tally(g.Select(x => x.Hit!.Identity.Decision.ToString()))} |");
         var strangers = hits.Where(x => !x.Truth.SamePerson && x.Case.Subject.Dob is not null && x.Truth.Fields.Dobs.Count > 0).ToList();
-        Line($"| strangers with a DOB on both sides | {strangers.Count}; within two years (truth) {strangers.Count(x => x.Truth.Fields.Dobs.Any(d => !x.Case.Subject.Dob!.Value.IsMoreThanYearsApart(d, Core.IdentityAdjudication.EvidenceBuilder.DobToleranceYears)))} |");
+        Line($"| strangers with a DOB on both sides | {strangers.Count}; within two years (truth) {strangers.Count(x => x.Truth.Fields.Dobs.Any(d => !x.Case.Subject.Dob!.Value.IsMoreThanYearsApart(d, Core.IdentityAdjudication.PairEvidence.EvidenceBuilder.DobToleranceYears)))} |");
 
         foreach (var run in new[] { true, false })
         {

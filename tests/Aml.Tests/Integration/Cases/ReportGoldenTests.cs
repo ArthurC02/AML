@@ -18,15 +18,15 @@ namespace Aml.Tests.Integration.Cases;
 public class ReportGoldenTests
 {
     // Tags the first three characters of a news text as a suspect and reads one indictment wherever they are written.
-    private sealed class FirstWordsModel : Core.PublicTextReading.INewsModel
+    private sealed class FirstWordsModel : Core.PublicTextReading.NewsModels.Asking.INewsModel
     {
         public string Version => "ner:test ev:test";
-        public IReadOnlyList<Core.PublicTextReading.TaggedSpan> Tag(string text) => text.Length >= 3 ? [new(0, 3, "PER-Suspect")] : [];
+        public IReadOnlyList<Core.PublicTextReading.NewsModels.Asking.TaggedSpan> Tag(string text) => text.Length >= 3 ? [new(0, 3, "PER-Suspect")] : [];
         public IReadOnlyList<IReadOnlyDictionary<string, float>> Events(string text, IReadOnlyList<(string Mention, string Sentence)> pairs) =>
             [.. pairs.Select(_ => new Dictionary<string, float> { ["Indictment"] = 0.5f })];
     }
 
-    private static byte[] Bytes(string gc, bool full, Core.PublicTextReading.INewsModel? model = null)
+    private static byte[] Bytes(string gc, bool full, Core.PublicTextReading.NewsModels.Asking.INewsModel? model = null)
     {
         var (c, rev) = CaseViewGoldenTests.Stored(gc, model);
         using var output = new MemoryStream();

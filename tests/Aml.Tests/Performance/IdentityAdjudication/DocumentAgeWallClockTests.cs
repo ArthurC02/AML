@@ -1,11 +1,11 @@
-using Aml.Core.IdentityAdjudication;
+using Aml.Core.IdentityAdjudication.PairEvidence;
 using Aml.Infra.SharedKernel.Html;
 using static Aml.Tests.DocumentAgeInputs;
 
 namespace Aml.Tests.Performance.IdentityAdjudication;
 
 [Collection("Wall-clock bounded tests")]
-[Performance(typeof(HardConflictGate))]
+[Performance(typeof(TemporalConsistency))]
 public class DocumentAgeWallClockTests
 {
     [Fact]
@@ -13,7 +13,7 @@ public class DocumentAgeWallClockTests
     {
         var text = string.Concat(Enumerable.Repeat("被告張文華否認", 1_000_000 / 7));
         var started = ThreadTime.Now;
-        Assert.Null(HardConflictGate.ImplausibleAgeAtDocument(Customer(Child), Profile(), [Item(text)]));
+        Assert.Null(TemporalConsistency.ImplausibleAgeAtDocument(Customer(Child), Profile(), [Item(text)]));
         var took = ThreadTime.Now - started;
         Assert.True(took < TimeSpan.FromSeconds(1), $"took {took} of processor time");
     }

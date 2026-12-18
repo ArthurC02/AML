@@ -1,4 +1,4 @@
-using Aml.Core.IdentityAdjudication;
+using Aml.Core.IdentityAdjudication.PairEvidence;
 using Aml.Core.SharedKernel.Normalization;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
@@ -7,7 +7,7 @@ namespace Aml.Tests.Unit.IdentityAdjudication;
 /// Two Taiwan national IDs at least three positions apart are materially different (identity-rules.md#hard-conflict-gate).
 /// The ID as a value: Unit/SharedKernel/TaiwanNationalIdTests. Invented numbers.
 /// </summary>
-[Unit(typeof(HardConflictGate))]
+[Unit(typeof(NationalIdComparison))]
 public class NationalIdMaterialDifferenceTests
 {
     [Theory]

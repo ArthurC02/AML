@@ -11,7 +11,7 @@ internal static class WorldOrdinary
         .Concat(SearchNameTables.GivenExtra).Concat(SearchNameTables.MaleA).Concat(SearchNameTables.FemaleA)
         .DistinctBy(c => c.Hant).ToDictionary(c => c.Hant, StringComparer.Ordinal);
 
-    private static string Draw(JsonNode weights, Random rng, bool collision = false)
+    internal static string Draw(JsonNode weights, Random rng, bool collision = false)
     {
         var choices = weights.AsObject();
         double Weight(KeyValuePair<string, JsonNode?> item)

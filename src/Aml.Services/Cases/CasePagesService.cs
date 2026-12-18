@@ -9,7 +9,7 @@ using Aml.Core.SharedKernel;
 using Aml.Services.Host;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
-using Aml.Services.PublicTextReading;
+using Aml.Services.PublicTextReading.Pages;
 
 namespace Aml.Services.Cases;
 

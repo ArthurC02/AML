@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using Aml.Core.PublicTextReading.Stages;
+using Aml.Core.PublicTextReading.Stages.SecondLooks;
 using Aml.Infra.PublicTextReading.Ollama;
 
 namespace Aml.Tests.Unit.PublicTextReading;

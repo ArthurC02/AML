@@ -1,6 +1,11 @@
 using Aml.Core.Cases.Conditions;
 using Aml.Core.IdentityAdjudication;
+using Aml.Core.IdentityAdjudication.DecisionOrder;
+using Aml.Core.IdentityAdjudication.MatchWeights;
+using Aml.Core.IdentityAdjudication.PairEvidence;
 using Aml.Core.PartiesAndLists;
+using Aml.Core.PartiesAndLists.Parties;
+using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Normalization;
 
@@ -88,8 +93,7 @@ internal sealed class FsFit
         }.Validated(), estimates);
     }
 
-    // Reapply the candidate parameters through Decide. Date multiplicity and population name
-    // frequency can change an otherwise allowed term's sign on an individual observed pair.
+    // Reapply through Decide. Several dates or a common name can reduce an agreement to zero.
     internal static IReadOnlyDictionary<string, EffectiveRange> EffectiveWeights(IEnumerable<FsCase> cases,
         FellegiSunterParameters set, CancellationToken token)
     {
@@ -214,8 +218,9 @@ internal sealed class FsFit
         var estimate = new LevelEstimate(level, 1, 0, 1, 0, 0.6, 0.4, Math.Log2(1.5), "weighted");
         var result = FilterWeights(new(set, [estimate]), [new(customer, date, [pair])], CancellationToken.None);
         var range = result.Levels.Single().Effective;
-        if (result.Parameters.Levels.Count != 0 || range is not { Count: 1, Opposite: 1 } ||
-            Math.Abs(range.Minimum - Math.Log2(0.75)) > 1e-12 || range.Minimum != range.Maximum)
-            throw new InvalidDataException("Two Profile birth dates can reverse an agreeing term; the fitted level must be withheld.");
+        // The second date doubles u to 0.8. The agreement contributes zero on this pair and remains usable on others.
+        if (result.Parameters.Levels.GetValueOrDefault(level) != probabilities ||
+            range is not { Count: 1, Opposite: 0, Minimum: 0, Maximum: 0 })
+            throw new InvalidDataException("Two Profile birth dates must floor this agreement at zero and keep the fitted level.");
     }
 }

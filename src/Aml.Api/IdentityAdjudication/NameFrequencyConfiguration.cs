@@ -1,5 +1,5 @@
 using System.Globalization;
-using Aml.Core.IdentityAdjudication;
+using Aml.Core.IdentityAdjudication.DirectMatches;
 
 namespace Aml.Api.IdentityAdjudication;
 

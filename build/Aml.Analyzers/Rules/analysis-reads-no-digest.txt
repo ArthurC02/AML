@@ -8,24 +8,24 @@ input src/Aml.Core/PublicTextReading/NewsStageReading.cs
 input src/Aml.Core/PublicTextReading/AmlRelevanceStated.cs
 
 # What the deciding code may not name: a digest, its reading, a news model readout ("name <type>", "member <type> <member>", each type in full).
-# NewsDigests' word tables, which the relevance facts share with the digest, are words, not a digest.
-name Aml.Core.PublicTextReading.NewsDigest
-name Aml.Core.PublicTextReading.NewsDigestReading
+# OffenceWords, the table the relevance facts share with the digest's events, is words, not a digest.
+name Aml.Core.PublicTextReading.Digest.NewsDigest
+name Aml.Core.PublicTextReading.Digest.NewsDigestReading
 name Aml.Core.PublicTextReading.NewsReading
-name Aml.Core.PublicTextReading.NewsModelReadout
-name Aml.Core.PublicTextReading.NewsPerson
-name Aml.Core.PublicTextReading.NewsEvent
-name Aml.Core.PublicTextReading.NewsModelEntity
+name Aml.Core.PublicTextReading.NewsModels.NewsModelReadout
+name Aml.Core.PublicTextReading.Digest.NewsPerson
+name Aml.Core.PublicTextReading.Digest.NewsEvent
+name Aml.Core.PublicTextReading.NewsModels.NewsModelEntity
 member Aml.Core.Cases.CaseNews Digests
-member Aml.Core.PublicTextReading.NewsDigests ReadDigest
-member Aml.Core.PublicTextReading.NewsDigests Cite
+member Aml.Core.PublicTextReading.Digest.NewsDigests ReadDigest
+member Aml.Core.PublicTextReading.Digest.NewsDigests Cite
 
 # The analysis ("<type> <method>") takes none of these types.
 analysis Aml.Core.Cases.CaseAnalyzer Analyze
-parameter Aml.Core.PublicTextReading.NewsDigest
-parameter Aml.Core.PublicTextReading.NewsDigestReading
+parameter Aml.Core.PublicTextReading.Digest.NewsDigest
+parameter Aml.Core.PublicTextReading.Digest.NewsDigestReading
 parameter Aml.Core.PublicTextReading.NewsReading
-parameter Aml.Core.PublicTextReading.NewsModelReadout
+parameter Aml.Core.PublicTextReading.NewsModels.NewsModelReadout
 
 # The service that gives the analysis the stage readings of the port's answer alone, never its digests.
 service src/Aml.Services/Cases/CaseService.cs

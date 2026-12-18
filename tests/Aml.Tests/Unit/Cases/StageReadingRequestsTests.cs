@@ -2,13 +2,15 @@ using System.Text.Json;
 using Aml.Core.Cases;
 using Aml.Core.Cases.Conditions;
 using Aml.Core.PartiesAndLists;
+using Aml.Core.PartiesAndLists.Parties;
+using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Normalization;
-using Aml.Services.PublicTextReading;
+using Aml.Services.PublicTextReading.Stages;
 
 namespace Aml.Tests.Unit.Cases;
 

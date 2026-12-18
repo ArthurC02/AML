@@ -9,7 +9,7 @@ using Aml.Core.Cases.Conditions;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Infra.Cases.Txt;
 using Aml.Infra.PublicTextReading.Ollama;
-using Aml.Infra.PublicTextReading.Onnx;
+using Aml.Infra.PublicTextReading.Onnx.StageModels;
 using Aml.Tests.Synthetic;
 
 const string tag = "gemma4:12b-it-q4_K_M";

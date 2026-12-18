@@ -1,9 +1,11 @@
 using System.Net;
 using System.Text;
-using Aml.Core.PublicTextReading;
+using Aml.Core.PublicTextReading.NamedPersons;
+using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.PublicTextReading.Pages;
-using Aml.Infra.PublicTextReading.Onnx;
+using Aml.Infra.PublicTextReading.Onnx.NewsModels;
 using Aml.Infra.PublicTextReading.Web;
+using Aml.Infra.PublicTextReading.Web.Fetch;
 using Aml.Tests.Synthetic;
 
 namespace Aml.Tests.Integration.PublicTextReading;

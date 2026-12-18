@@ -295,7 +295,7 @@ def evaluate(root, inputs, controls, plans, answers):
     score_changes(inputs, ranks, baseline, choices, reach)
 
 
-def score_changes(inputs, ranks, baseline, choices, reach):
+def score_changes(inputs, ranks, baseline, choices, reach, reference='guarded', fold_methods=()):
     import numpy as np
     from owner_audit import families, interval
     from owner_prior import checked_locations
@@ -311,7 +311,9 @@ def score_changes(inputs, ranks, baseline, choices, reach):
             raise ValueError('Product changed')
         only, _ = checked_locations(s, data, docs, tr['roster'], expected)
         arms = {k: v - (ignored - expected) for k, v in choices[s].items()}
-        base = arms['guarded']
+        if next(iter(arms)) != reference:
+            raise ValueError('Paired baseline must be first')
+        base = arms[reference]
         reach(s, tr, only, expected, base)
         table = {fam[d][0]: np.zeros((len(arms), 3), dtype=np.int64) for d, _, _ in tr['roster']}
         if table.keys() & pooled.keys():
@@ -325,10 +327,14 @@ def score_changes(inputs, ranks, baseline, choices, reach):
                   len(add & expected), len(add - expected), len(drop & expected), len(drop - expected),
                   'prior-only added/lost', len(add & only.keys()), len(drop & only.keys()),
                   'families changed', len({fam[d][0] for d, _, _ in add | drop}))
+            if method in fold_methods:
+                changes = (add & expected, add - expected, drop & expected, drop - expected)
+                print(s, method, 'by fold, correct/false added, lost/saved',
+                      [[sum(fam[d][1] == fold for d, _, _ in keys) for keys in changes] for fold in (1, 2, 3)])
         pooled.update(table)
     for method, (t, f, n) in zip(arms, np.array(list(pooled.values())).sum(axis=0), strict=True):
         print('all', method, t, f, n, 2*t/(2*t+f+n))
-    print('paired vs guarded', dict(zip(list(arms)[1:], interval(pooled), strict=True)))
+    print('paired vs', reference, dict(zip(list(arms)[1:], interval(pooled), strict=True)))
 
 
 if __name__ == '__main__':

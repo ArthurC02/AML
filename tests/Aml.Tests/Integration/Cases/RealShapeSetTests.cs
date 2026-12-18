@@ -1,5 +1,7 @@
 using Aml.Core.Cases.Conditions;
 using Aml.Core.IdentityAdjudication;
+using Aml.Core.IdentityAdjudication.PairEvidence;
+using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel;
 using Aml.Infra.Cases.Txt;
@@ -141,11 +143,11 @@ public class RealShapeSetTests
         {
             var input = TxtCaseReader.ReadFiles(c.Case.Files);
             var t = c.Case.Candidates[0];
-            return (t.SamePerson, Age: HardConflictGate.ImplausibleAgeInNotes(input.Subject, input.Profiles[t.ProfileId])?.MaxAge);
+            return (t.SamePerson, Age: TemporalConsistency.ImplausibleAgeInNotes(input.Subject, input.Profiles[t.ProfileId])?.MaxAge);
         }).ToList();
         (int Right, int Wrong) WhatIf(int under) => (ages.Count(a => !a.SamePerson && a.Age < under), ages.Count(a => a.SamePerson && a.Age < under));
         Assert.Equal((1, 0), WhatIf(0));  // not yet born at the earliest event
-        Assert.Equal((3, 0), WhatIf(HardConflictGate.MinimumRoleAge)); // under 14
+        Assert.Equal((3, 0), WhatIf(TemporalConsistency.MinimumRoleAge)); // under 14
     }
 
     [Fact]

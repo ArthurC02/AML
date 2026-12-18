@@ -1,5 +1,6 @@
 using Aml.Api.Host;
 using Aml.Core.PartiesAndLists;
+using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Services.PartiesAndLists;
 using Microsoft.AspNetCore.Http.HttpResults;

@@ -1,6 +1,8 @@
 using Aml.Core.Cases;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.PartiesAndLists;
+using Aml.Core.PartiesAndLists.Parties;
+using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
 using Aml.Services.Cases;
 

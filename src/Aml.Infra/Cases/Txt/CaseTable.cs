@@ -1,5 +1,5 @@
 using Aml.Core.Cases;
-using Aml.Core.PartiesAndLists;
+using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel.Normalization;
 using Aml.Services.Ports;
 using static Aml.Infra.PartiesAndLists.Txt.ExportCells;

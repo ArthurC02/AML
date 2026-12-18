@@ -20,7 +20,7 @@ using Aml.Services.Cases;
 using Aml.Services.Jobs;
 using Aml.Services.PartiesAndLists;
 using Aml.Services.Ports;
-using Aml.Services.PublicTextReading;
+using Aml.Services.PublicTextReading.Stages;
 using Microsoft.AspNetCore.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -115,7 +115,7 @@ builder.Services.ConfigureHttpJsonOptions(o =>
 
 var app = builder.Build();
 RequestLineLogging.ThrowIfOn(app.Services.GetRequiredService<ILoggerFactory>());
-MatchWeightConfiguration.LogInForce(app.Logger, app.Services.GetRequiredService<Aml.Core.IdentityAdjudication.FellegiSunterParameters>());
+MatchWeightConfiguration.LogInForce(app.Logger, app.Services.GetRequiredService<Aml.Core.IdentityAdjudication.MatchWeights.FellegiSunterParameters>());
 // API answers hold personal data. Set as the response starts, since the exception handler clears headers set before it.
 app.Use((context, next) =>
 {

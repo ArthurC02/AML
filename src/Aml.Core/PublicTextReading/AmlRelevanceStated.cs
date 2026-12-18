@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
-using Aml.Core.PublicTextReading.Stages;
+using Aml.Core.PublicTextReading.ProcedureEvents;
+using Aml.Core.PublicTextReading.Sentences;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Normalization;
 
@@ -50,7 +51,7 @@ public sealed partial record AmlRelevanceStated(bool DatelineStatesJurisdiction,
         var offenceText = OffenceWords.WithoutInnocentCompounds(text);
         return new(Dateline().IsMatch(text),
             MentionsPredicateWord(offenceText) || ThreatForProperty().IsMatch(offenceText),
-            CjkText.Sentences(text).Where(s => StageText.MentionsAnyName(s, names)).Any(MentionsNonPredicateWord));
+            CjkText.Sentences(text).Where(s => SentenceText.MentionsAnyName(s, names)).Any(MentionsNonPredicateWord));
     }
 
     [GeneratedRegex("／\\p{IsCJKUnifiedIdeographs}{2,4}報導|中央社\\p{IsCJKUnifiedIdeographs}{2,4}\\d{1,2}日電")]

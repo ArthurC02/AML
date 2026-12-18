@@ -1,9 +1,9 @@
-using Aml.Core.PartiesAndLists;
+using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.SharedKernel;
 
 namespace Aml.Tests.Unit.PartiesAndLists;
 
-/// <summary>A screened party's type read as a natural person, an entity or a legal person (Subjects.cs), and its registration label.</summary>
+/// <summary>A screened party's type read as a natural person, an entity or a legal person, and its registration label.</summary>
 [Unit(typeof(ScreenedSubject))]
 public class ScreenedSubjectTests
 {
@@ -11,7 +11,7 @@ public class ScreenedSubjectTests
         new(SubjectRole.Customer, null, [name], Gender.Male, new PartialDate(1980, 5, 20), ["TW"],
             null, null, null, null, [], []);
 
-    // Two closed vocabularies (Subjects.cs): a natural person's type, and a legal person's, read affirmatively. Anything that
+    // Two closed vocabularies (TypeWords.cs): a natural person's type, and a legal person's, read affirmatively. Anything that
     // is no natural person takes the entity decision (entity); only an affirmative legal person concludes on a registration
     // number there (legal). Neither (entity, not legal): no person rule and no registration-number MATCH.
     [Theory]

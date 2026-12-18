@@ -3,7 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aml.Core.PublicTextReading.Stages;
-using Aml.Services.PublicTextReading;
+using Aml.Services.PublicTextReading.Stages;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Aml.Tests.Architecture.PublicTextReading;

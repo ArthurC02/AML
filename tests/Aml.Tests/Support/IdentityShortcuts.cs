@@ -1,5 +1,8 @@
-using Aml.Core.IdentityAdjudication;
-using Aml.Core.PartiesAndLists;
+using Aml.Core.IdentityAdjudication.HardConflicts;
+using Aml.Core.IdentityAdjudication.MatchWeights;
+using Aml.Core.IdentityAdjudication.PairEvidence;
+using Aml.Core.PartiesAndLists.Parties;
+using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
 
 namespace Aml.Tests;
@@ -25,14 +28,17 @@ internal static class IdentityShortcuts
         public static string? Check(ScreenedSubject s, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence>? evidence = null, NewsItem? news = null)
         {
             IReadOnlyList<NewsItem> items = news is null ? [] : [news];
-            return HardConflictGate.Check(s, p, evidence, items, PairTexts.Of(PairTexts.ReadNews(p, items)), HardConflictGate.CompareNationalIds(s, p));
+            return HardConflictGate.Check(s, p, evidence, items, PairTexts.Of(PairTexts.ReadNews(p, items)), NationalIdComparison.CompareNationalIds(s, p));
         }
+    }
 
-        public static HardConflictGate.DocumentAge? ImplausibleAgeAtDocument(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news) =>
-            HardConflictGate.ImplausibleAgeAtDocument(s, p, news, PairTexts.Of(PairTexts.ReadNews(p, news)));
+    extension(TemporalConsistency)
+    {
+        public static TemporalConsistency.DocumentAge? ImplausibleAgeAtDocument(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news) =>
+            TemporalConsistency.ImplausibleAgeAtDocument(s, p, news, PairTexts.Of(PairTexts.ReadNews(p, news)));
 
-        public static HardConflictGate.NotesAge? ImplausibleAgeInNotes(ScreenedSubject s, SourceProfile p) =>
-            HardConflictGate.ImplausibleAgeInNotes(s, p, HardConflictGate.ReadNotes(s, p));
+        public static TemporalConsistency.NotesAge? ImplausibleAgeInNotes(ScreenedSubject s, SourceProfile p) =>
+            TemporalConsistency.ImplausibleAgeInNotes(s, p, PairNotes.ReadNotes(s, p));
     }
 
     extension(FellegiSunter)

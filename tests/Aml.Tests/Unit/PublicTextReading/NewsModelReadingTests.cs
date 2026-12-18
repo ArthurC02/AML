@@ -1,5 +1,9 @@
-using Aml.Core.PartiesAndLists;
-using Aml.Core.PublicTextReading;
+using Aml.Core.PartiesAndLists.Profiles;
+using Aml.Core.PublicTextReading.Digest;
+using Aml.Core.PublicTextReading.NamedPersons;
+using Aml.Core.PublicTextReading.NewsModels;
+using Aml.Core.PublicTextReading.NewsModels.Asking;
+using Aml.Core.PublicTextReading.ProcedureEvents;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 

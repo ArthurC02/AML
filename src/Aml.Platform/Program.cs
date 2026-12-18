@@ -8,7 +8,7 @@ using Aml.Platform.Host;
 using Aml.Platform.PublicTextReading;
 using Aml.Platform.Search;
 using Aml.Services.Jobs;
-using Aml.Services.PublicTextReading;
+using Aml.Services.PublicTextReading.Stages;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddHostDefaults("aml-platform", PlatformProblemTexts.Of, echoRequestPath: false, recordRequestId: true);

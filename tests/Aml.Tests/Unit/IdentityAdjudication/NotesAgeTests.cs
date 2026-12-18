@@ -1,5 +1,8 @@
 using Aml.Core.IdentityAdjudication;
+using Aml.Core.IdentityAdjudication.DecisionOrder;
+using Aml.Core.IdentityAdjudication.PairEvidence;
 using Aml.Core.PartiesAndLists;
+using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
 using static Aml.Tests.NotesAgeInputs;
 
@@ -12,11 +15,11 @@ namespace Aml.Tests.Unit.IdentityAdjudication;
 /// conclusion. Invented text; the customer is born 2002-06-15, the Profile 張文華 / Chang Wen-hua has no birth date. The score
 /// and the explanation: Unit/Cases/NotesAgeCaseTests.
 /// </summary>
-[Unit(typeof(HardConflictGate))]
+[Unit(typeof(TemporalConsistency))]
 public class NotesAgeTests
 {
     private static int? MaxAge(string text, PartialDate? dob = null, string latin = "Chang Wen-hua", string? other = null) =>
-        HardConflictGate.ImplausibleAgeInNotes(Customer(dob: dob), Profile(text, latin: latin, other: other))?.MaxAge;
+        TemporalConsistency.ImplausibleAgeInNotes(Customer(dob: dob), Profile(text, latin: latin, other: other))?.MaxAge;
 
     // A sentence's place names its part's label, 附註 for the text before the first label, and its number in the part: for an
     // event and for the person's own birth date alike.
@@ -139,7 +142,7 @@ public class NotesAgeTests
     public void The_earliest_event_of_the_profile_person_under_fourteen_is_hinted(string text, int? maxAge)
     {
         var r = IdentityDecisionPolicy.Decide(Customer(), Profile(text), []);
-        Assert.Equal((maxAge is not null, maxAge), (Hints(r), HardConflictGate.ImplausibleAgeInNotes(Customer(), Profile(text))?.MaxAge));
+        Assert.Equal((maxAge is not null, maxAge), (Hints(r), TemporalConsistency.ImplausibleAgeInNotes(Customer(), Profile(text))?.MaxAge));
         Assert.NotEqual(IdentityDecision.NoMatch, r.Decision);
         Assert.Null(r.HardConflict);
     }
@@ -157,19 +160,19 @@ public class NotesAgeTests
     public void Only_narrative_parts_are_read()
     {
         foreach (var label in new[] { "Keywords", "Companies mentioned", "People mentioned", "Last Reviewed Date" })
-            Assert.Null(HardConflictGate.ImplausibleAgeInNotes(Customer(), Profile("Chang Wen-hua was charged in 2005.", label)));
-        Assert.NotNull(HardConflictGate.ImplausibleAgeInNotes(Customer(), Profile("Chang Wen-hua was charged in 2005.", null)));
-        Assert.NotNull(HardConflictGate.ImplausibleAgeInNotes(Customer(), Profile("Chang Wen-hua was charged in 2005.", "Comments")));
+            Assert.Null(TemporalConsistency.ImplausibleAgeInNotes(Customer(), Profile("Chang Wen-hua was charged in 2005.", label)));
+        Assert.NotNull(TemporalConsistency.ImplausibleAgeInNotes(Customer(), Profile("Chang Wen-hua was charged in 2005.", null)));
+        Assert.NotNull(TemporalConsistency.ImplausibleAgeInNotes(Customer(), Profile("Chang Wen-hua was charged in 2005.", "Comments")));
     }
 
     [Fact]
     public void Guards_a_profile_birth_date_a_far_birth_year_an_agreeing_document_and_an_imprecise_customer_birth_date()
     {
         const string text = "Chang Wen-hua was charged in 2005.";
-        Assert.Null(HardConflictGate.ImplausibleAgeInNotes(Customer(), Profile(text) with { DatesOfBirth = [new PartialDate(1970)] }));
-        Assert.Null(HardConflictGate.ImplausibleAgeInNotes(Customer() with { DateOfBirth = new PartialDate(2002) }, Profile(text)));
+        Assert.Null(TemporalConsistency.ImplausibleAgeInNotes(Customer(), Profile(text) with { DatesOfBirth = [new PartialDate(1970)] }));
+        Assert.Null(TemporalConsistency.ImplausibleAgeInNotes(Customer() with { DateOfBirth = new PartialDate(2002) }, Profile(text)));
         // A birth year the notes state far from the customer's leaves the hint: it only makes the stranger plainer.
-        Assert.NotNull(HardConflictGate.ImplausibleAgeInNotes(Customer(), Profile("Chang Wen-hua was born in 1960. " + text)));
+        Assert.NotNull(TemporalConsistency.ImplausibleAgeInNotes(Customer(), Profile("Chang Wen-hua was born in 1960. " + text)));
         // An agreeing document: row 2, the hint recorded alongside, as for an attached item.
         var id = new Document("TW_NATIONAL_ID", "A123456789", "TW");
         var r = IdentityDecisionPolicy.Decide(Customer(id), Profile(text) with { Documents = [id] }, []);

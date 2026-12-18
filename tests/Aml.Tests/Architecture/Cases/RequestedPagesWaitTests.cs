@@ -1,7 +1,7 @@
 using Aml.Core.Cases;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Services.Cases;
-using Aml.Services.PublicTextReading;
+using Aml.Services.PublicTextReading.Pages;
 
 namespace Aml.Tests.Architecture.Cases;
 

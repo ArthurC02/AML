@@ -1,4 +1,5 @@
 using Aml.Infra.PublicTextReading.Onnx;
+using Aml.Infra.PublicTextReading.Onnx.NewsModels;
 
 namespace Aml.Tests.Integration.PublicTextReading;
 
@@ -22,6 +23,15 @@ public sealed class NewsModelTokensTests : IDisposable
     public void Dispose() => File.Delete(vocab);
 
     private List<(int, int, int)> Encode(string text) => tokenizer.Encode(text).Select(t => (t.Id, t.Start, t.End)).ToList();
+
+    [Fact]
+    public void Ownership_controls_must_preserve_the_whole_query_and_the_mention_positions()
+    {
+        Assert.True(EventQuery.Fits(tokenizer, "王大明", "王大明出庭。\n全案移送。"));
+        Assert.False(EventQuery.Fits(tokenizer, "王大明", new string('王', 461)));
+        Assert.False(EventQuery.Fits(tokenizer, "王大", string.Concat(Enumerable.Repeat("王大", 150))));
+        Assert.False(EventQuery.Fits(tokenizer, "ab", "ａｂ出庭。"));
+    }
 
     [Fact]
     public void Each_ideograph_and_punctuation_mark_is_a_word_and_other_runs_are_word_pieces()

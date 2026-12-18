@@ -1,6 +1,8 @@
 using Aml.Core.PartiesAndLists;
-using Aml.Core.PublicTextReading;
+using Aml.Core.PublicTextReading.Identifiers;
+using Aml.Core.PublicTextReading.NamedPersons;
 using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.ProcedureEvents;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel;
 

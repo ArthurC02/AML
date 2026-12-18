@@ -1,4 +1,5 @@
-using Aml.Core.PublicTextReading;
+using Aml.Core.PublicTextReading.Digest;
+using Aml.Core.PublicTextReading.ProcedureEvents;
 using Aml.Infra.SharedKernel.Html;
 using static Aml.Tests.NewsDigestInputs;
 

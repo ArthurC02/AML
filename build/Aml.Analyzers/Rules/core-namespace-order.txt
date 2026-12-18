@@ -4,13 +4,37 @@
 SharedKernel
 SharedKernel.Normalization
 PartiesAndLists
+PartiesAndLists.Parties
+PartiesAndLists.Profiles
 PartiesAndLists.Retrieval
 PartiesAndLists.NameStatistics
+PublicTextReading.Sentences
 PublicTextReading.Stages
+PublicTextReading.Stages.Wording
+PublicTextReading.Stages.Forms
+PublicTextReading.Stages.Rules
+PublicTextReading.Stages.Vote
+PublicTextReading.Stages.SecondLooks
+PublicTextReading.NamedPersons
+PublicTextReading.Ages
+PublicTextReading.Identifiers
+PublicTextReading.ProcedureEvents
+PublicTextReading.NewsModels.Asking
+PublicTextReading.NewsModels.Corrections
+PublicTextReading.NewsModels.AskingAgain
+PublicTextReading.NewsModels
+PublicTextReading.Digest
 PublicTextReading
 PublicTextReading.Pages
 Search
 IdentityAdjudication
+IdentityAdjudication.PairEvidence
+IdentityAdjudication.LegalPersons
+IdentityAdjudication.HardConflicts
+IdentityAdjudication.DirectMatches
+IdentityAdjudication.Stage3
+IdentityAdjudication.MatchWeights
+IdentityAdjudication.DecisionOrder
 Cases.Conditions
 Cases.Assessment
 Cases.Scoring
@@ -21,6 +45,24 @@ Cases.State
 Cases.Report
 
 # Stricter than the order: pairs the order allows but the design keeps apart ("forbid <namespace> <namespace it may not use>").
+forbid PublicTextReading.Sentences PartiesAndLists.Retrieval
+forbid PublicTextReading.Stages PartiesAndLists.Retrieval
+forbid PublicTextReading.Stages.Wording PartiesAndLists.Retrieval
+forbid PublicTextReading.Stages.Forms PartiesAndLists.Retrieval
+forbid PublicTextReading.Stages.Rules PartiesAndLists.Retrieval
+forbid PublicTextReading.Stages.Vote PartiesAndLists.Retrieval
+forbid PublicTextReading.Stages.SecondLooks PartiesAndLists.Retrieval
+forbid PublicTextReading.NamedPersons PartiesAndLists.Retrieval
+forbid PublicTextReading.Ages PartiesAndLists.Retrieval
+forbid PublicTextReading.Identifiers PartiesAndLists.Retrieval
+forbid PublicTextReading.ProcedureEvents PartiesAndLists.Retrieval
+forbid PublicTextReading.NewsModels.Asking PartiesAndLists.Retrieval
+forbid PublicTextReading.NewsModels.Corrections PartiesAndLists.Retrieval
+forbid PublicTextReading.NewsModels.AskingAgain PartiesAndLists.Retrieval
+forbid PublicTextReading.NewsModels PartiesAndLists.Retrieval
+forbid PublicTextReading.Digest PartiesAndLists.Retrieval
 forbid PublicTextReading PartiesAndLists.Retrieval
 forbid PublicTextReading.Pages PartiesAndLists.Retrieval
 forbid PublicTextReading.Pages PartiesAndLists
+forbid PublicTextReading.Pages PartiesAndLists.Parties
+forbid PublicTextReading.Pages PartiesAndLists.Profiles

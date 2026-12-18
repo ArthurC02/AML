@@ -1,5 +1,6 @@
 using Aml.Core.Cases.Assessment;
 using Aml.Core.IdentityAdjudication;
+using Aml.Core.IdentityAdjudication.HardConflicts;
 
 namespace Aml.Core.Cases;
 
@@ -31,7 +32,7 @@ public static class CaseLifecycle
     /// <summary>A batch job retries; not for NOT_HIT nor a pinned page reading (pipeline-api-and-batch.md#durable-batch-execution).</summary>
     public static bool StageAnswerMissing(CaseAnalysis a) =>
         a.Hits.Any(h => h.Conditions.Any(c => c.Status != Cases.Conditions.ConditionStatus.NotHit && c.Basis != Cases.Conditions.ConditionBasis.PageReading
-            && c.ReasonCodes.Contains(PublicTextReading.Stages.StageVote.ReaderNoAnswer)));
+            && c.ReasonCodes.Contains(PublicTextReading.Stages.Vote.StageVote.ReaderNoAnswer)));
 
     private static bool IsIncomplete(CaseAnalysis a) => a.NotEvaluatedProfiles.Count > 0;
 

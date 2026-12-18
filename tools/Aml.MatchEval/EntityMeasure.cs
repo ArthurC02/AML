@@ -1,6 +1,7 @@
 using System.Globalization;
 using Aml.Core.Cases;
 using Aml.Core.IdentityAdjudication;
+using Aml.Core.IdentityAdjudication.DecisionOrder;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.SharedKernel;
 using Aml.Infra.Cases.Txt;
@@ -10,15 +11,13 @@ namespace Aml.MatchEval;
 
 internal static class EntityMeasure
 {
-    private const int DefaultSeed = 42;
-
     private sealed record Pair(string Kind, bool Same, IdentityDecision? Decision, string? FirstReason, string? Route);
 
     internal static object Run(IReadOnlyDictionary<string, string> options, CancellationToken token)
     {
         int count = int.Parse(options.GetValueOrDefault("pairs", "1200"), CultureInfo.InvariantCulture);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
-        int seed = options.TryGetValue("seed", out var value) ? int.Parse(value, CultureInfo.InvariantCulture) : DefaultSeed;
+        int? seed = options.TryGetValue("seed", out var value) ? int.Parse(value, CultureInfo.InvariantCulture) : null;
         var table = WorldComposition.Load(options.GetValueOrDefault("table"));
         var pairs = EntityWorld.Generate(count, seed, table).Select(row =>
         {
@@ -74,7 +73,7 @@ internal static class EntityMeasure
 
     internal static void SelfCheck()
     {
-        var random = new Random(DefaultSeed);
+        var random = new Random(EntityWorld.RegressionSeed);
         Pair Read(string kind) => Observe(kind, EntityWorld.Create(kind, random));
         var same = Read("same-valid");
         if (same.Decision != IdentityDecision.Match || same.FirstReason != ReasonCodes.DirectEntityIdentifierMatch)
@@ -93,7 +92,14 @@ internal static class EntityMeasure
             throw new InvalidDataException("A matching organisation stem must retrieve the Profile for a name-only REVIEW.");
         if (Read(EntityWorld.ShortStem) is not { Route: null, Decision: null })
             throw new InvalidDataException("A short organisation stem must leave the Profile unretrieved.");
-        foreach (var row in EntityWorld.Generate(100, DefaultSeed, WorldComposition.Load(null)))
+        var table = WorldComposition.Load(null);
+        string[] Kinds(int? seed) => EntityWorld.Generate(120, seed, table).Select(row => row.Kind).Order(StringComparer.Ordinal).ToArray();
+        var sampled = Kinds(42);
+        if (!sampled.SequenceEqual(Kinds(42)) || sampled.SequenceEqual(Kinds(7)))
+            throw new InvalidDataException("The entity kind counts must be reproducible and vary between the two sample seeds.");
+        if (Kinds(null).Count(kind => kind == "same-valid") != 50)
+            throw new InvalidDataException("The default entity cohort must retain the published registration-number quota.");
+        foreach (var row in EntityWorld.Generate(100, null, table))
         {
             var pair = Observe(row.Kind, row.Case);
             if (!pair.Same && pair.Decision == IdentityDecision.Match)

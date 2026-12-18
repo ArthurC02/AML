@@ -19,7 +19,7 @@ dbup src/Aml.Infra/Persistence/
 # the HTML parser: the export layout's reader and the web page reader
 anglesharp src/Aml.Infra/SharedKernel/Html/ src/Aml.Infra/PublicTextReading/Web/
 # the PDF text reader
-pdfpig src/Aml.Infra/PublicTextReading/Web/PdfText.cs
+pdfpig src/Aml.Infra/PublicTextReading/Web/Pdf/PdfText.cs
 # the Case report's workbook; xlsx is also the report format's name the endpoint takes (format=xlsx, its default)
 xlsx src/Aml.Infra/Cases/Report/Xlsx/ src/Aml.Api/Cases/CaseReportEndpoints.cs
 excel src/Aml.Infra/Cases/Report/Xlsx/

@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 using System.Net;
-using Aml.Infra.PublicTextReading.Web;
+using Aml.Infra.PublicTextReading.Web.Fetch;
 
 namespace Aml.Tests.Architecture.PublicTextReading;
 

@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using Aml.Core.IdentityAdjudication;
+using Aml.Core.IdentityAdjudication.DirectMatches;
 using Aml.Core.PartiesAndLists.NameStatistics;
 using Aml.Core.SharedKernel;
 using Aml.Infra.Cases.Txt;

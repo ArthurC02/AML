@@ -1,6 +1,12 @@
 using Aml.Core.IdentityAdjudication;
+using Aml.Core.IdentityAdjudication.DecisionOrder;
+using Aml.Core.IdentityAdjudication.HardConflicts;
+using Aml.Core.IdentityAdjudication.MatchWeights;
+using Aml.Core.IdentityAdjudication.PairEvidence;
 using Aml.Core.PartiesAndLists;
-using Aml.Core.PublicTextReading;
+using Aml.Core.PartiesAndLists.Parties;
+using Aml.Core.PartiesAndLists.Profiles;
+using Aml.Core.PublicTextReading.Ages;
 using Aml.Core.SharedKernel;
 using static Aml.Core.SharedKernel.ComparisonStatus;
 

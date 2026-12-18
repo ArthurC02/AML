@@ -1,4 +1,4 @@
-using Aml.Core.PartiesAndLists;
+using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel.Normalization;
@@ -167,7 +167,7 @@ public static class SourceConditions
     public static IReadOnlyList<SourceCondition> FromPage(PublicTextReading.Pages.PagePerson person, SourceProfile profile, AmlRelevanceStated stated)
     {
         var rulesReadNonSuspect = person.ReadBy == PublicTextReading.Pages.PersonReadBy.RuleRead
-            && person.Party is PublicTextReading.NewsParty.Victim or PublicTextReading.NewsParty.Official;
+            && person.Party is PublicTextReading.NamedPersons.NewsParty.Victim or PublicTextReading.NamedPersons.NewsParty.Official;
         var status = rulesReadNonSuspect ? ConditionStatus.NotHit : person.Stage == LegalStage.Unknown ? ConditionStatus.Unknown : ConditionStatus.Hit;
         var codes = person.StageReasonCodes.Append(status switch
         {

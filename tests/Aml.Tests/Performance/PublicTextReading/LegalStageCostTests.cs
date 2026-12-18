@@ -1,4 +1,4 @@
-using Aml.Core.PublicTextReading.Stages;
+using Aml.Core.PublicTextReading.Stages.Rules;
 using Aml.Infra.SharedKernel.Html;
 
 namespace Aml.Tests.Performance.PublicTextReading;

@@ -6,6 +6,8 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Aml.Core.PublicTextReading;
+using Aml.Core.PublicTextReading.Digest;
+using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel;
 using Microsoft.Extensions.DependencyInjection;

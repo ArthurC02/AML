@@ -1,11 +1,11 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
 using Aml.Core.Cases;
-using Aml.Core.PublicTextReading;
+using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Infra.Cases.Txt;
 using Aml.Services.Cases;
-using Aml.Services.PublicTextReading;
+using Aml.Services.PublicTextReading.Stages;
 
 namespace Aml.Tests.Architecture.Cases;
 

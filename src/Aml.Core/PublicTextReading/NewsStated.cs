@@ -1,4 +1,7 @@
 using System.Text.RegularExpressions;
+using Aml.Core.PublicTextReading.Ages;
+using Aml.Core.PublicTextReading.Identifiers;
+using Aml.Core.PublicTextReading.NamedPersons;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Normalization;
 

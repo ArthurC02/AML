@@ -1,4 +1,4 @@
-using Aml.Core.PublicTextReading;
+using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Hosting.Host;
 using Aml.Infra.PublicTextReading.Platform;

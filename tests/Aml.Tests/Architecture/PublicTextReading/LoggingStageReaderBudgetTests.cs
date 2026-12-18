@@ -1,6 +1,6 @@
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Hosting.PublicTextReading;
-using Aml.Services.PublicTextReading;
+using Aml.Services.PublicTextReading.Stages;
 using Microsoft.Extensions.Logging;
 
 namespace Aml.Tests.Architecture.PublicTextReading;

@@ -1,5 +1,9 @@
 using Aml.Core.IdentityAdjudication;
+using Aml.Core.IdentityAdjudication.DecisionOrder;
+using Aml.Core.IdentityAdjudication.PairEvidence;
 using Aml.Core.PartiesAndLists;
+using Aml.Core.PartiesAndLists.Parties;
+using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
@@ -12,7 +16,7 @@ namespace Aml.Tests.Unit.IdentityAdjudication;
 /// Notes and names are not read for it. Beside each written form stands a valid Profile national ID three positions away;
 /// in the first theory the Profile has no date of birth, so no agreeing date downgrades the conflict and the rest is REVIEW. Invented person 張文華, male, born 1980-05-20; invented check-digit-valid numbers.
 /// </summary>
-[Unit(typeof(HardConflictGate))]
+[Unit(typeof(NationalIdComparison))]
 public class NationalIdElsewhereTests
 {
     private static readonly DateOnly AsOf = new(2026, 12, 3);
@@ -65,7 +69,7 @@ public class NationalIdElsewhereTests
             _ => p with { Names = ["張文華", written] },
         };
 
-        var ids = HardConflictGate.CompareNationalIds(s, p);
+        var ids = NationalIdComparison.CompareNationalIds(s, p);
         var r = IdentityDecisionPolicy.Decide(s, p, [], AsOf);
         Assert.Equal((cancelled, !cancelled && hard is not null, decision, hard), (ids.SharesNumber, ids.Conflict, Code(r.Decision), r.HardConflict));
     }

@@ -1,11 +1,13 @@
 using Aml.Core.Cases;
 using Aml.Core.Cases.Explanation;
-using Aml.Core.IdentityAdjudication;
+using Aml.Core.IdentityAdjudication.DecisionOrder;
 using Aml.Core.PartiesAndLists;
+using Aml.Core.PartiesAndLists.Parties;
+using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.SharedKernel;
-using Aml.Infra.PublicTextReading.Web;
+using Aml.Infra.PublicTextReading.Web.Html;
 
 [assembly: AssemblyFixture(typeof(Aml.Tests.UnitWarmUp))]
 

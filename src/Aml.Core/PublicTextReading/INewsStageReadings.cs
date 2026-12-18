@@ -1,3 +1,4 @@
+using Aml.Core.PublicTextReading.Digest;
 using Aml.Core.SharedKernel;
 
 namespace Aml.Core.PublicTextReading;

@@ -2,6 +2,8 @@ using System.ComponentModel;
 using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Conditions;
 using Aml.Core.IdentityAdjudication;
+using Aml.Core.IdentityAdjudication.DirectMatches;
+using Aml.Core.IdentityAdjudication.PairEvidence;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel;
 using static Aml.Core.SharedKernel.EvidenceGroup;

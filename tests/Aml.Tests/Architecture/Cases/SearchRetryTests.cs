@@ -8,7 +8,8 @@ using Aml.Infra.Search.Persistence;
 using Aml.Services.Cases;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
-using Aml.Services.PublicTextReading;
+using Aml.Services.PublicTextReading.Pages;
+using Aml.Services.PublicTextReading.Stages;
 using Aml.Services.Search;
 using Dapper;
 

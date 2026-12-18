@@ -1,5 +1,11 @@
 using Aml.Core.IdentityAdjudication;
+using Aml.Core.IdentityAdjudication.DecisionOrder;
+using Aml.Core.IdentityAdjudication.DirectMatches;
+using Aml.Core.IdentityAdjudication.PairEvidence;
+using Aml.Core.IdentityAdjudication.Stage3;
 using Aml.Core.PartiesAndLists;
+using Aml.Core.PartiesAndLists.Parties;
+using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
 using static Aml.Core.SharedKernel.ComparisonStatus;
 
@@ -985,6 +991,6 @@ public class IdentityRuleTests
     {
         var s = new ScreenedSubject(SubjectRole.Customer, null, ["福爾摩沙貿易"], null, null, [], Passport, null,
             new FieldValue("24536817", ValueState.Present), null, [], [], PartyType: partyType);
-        Assert.Equal(documents, string.Join(";", Aml.Core.IdentityAdjudication.IdentityDecisionPolicy.SearchDocuments(s).Select(d => $"{d.Type}:{d.Number}:{d.Country}")));
+        Assert.Equal(documents, string.Join(";", Aml.Core.IdentityAdjudication.DecisionOrder.IdentityDecisionPolicy.SearchDocuments(s).Select(d => $"{d.Type}:{d.Number}:{d.Country}")));
     }
 }

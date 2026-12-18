@@ -3,13 +3,14 @@ using System.Text;
 using Aml.Core.Cases;
 using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Conditions;
-using Aml.Core.IdentityAdjudication;
-using Aml.Core.PublicTextReading;
+using Aml.Core.IdentityAdjudication.DecisionOrder;
+using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.SharedKernel;
 using Aml.Infra.Cases.Txt;
-using Aml.Infra.PublicTextReading.Onnx;
+using Aml.Infra.PublicTextReading.Onnx.NewsModels;
 using Aml.Infra.PublicTextReading.Web;
+using Aml.Infra.PublicTextReading.Web.Fetch;
 using Aml.Tests.Synthetic;
 
 namespace Aml.Tests.Integration.Cases;

@@ -1,9 +1,11 @@
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.PublicTextReading.Stages;
+using Aml.Core.PublicTextReading.Stages.SecondLooks;
 using Aml.Infra.PublicTextReading.Ollama;
-using Aml.Infra.PublicTextReading.Onnx;
+using Aml.Infra.PublicTextReading.Onnx.StageModels;
 using Aml.Services.Jobs;
 using Aml.Services.PublicTextReading;
+using Aml.Services.PublicTextReading.Stages;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;

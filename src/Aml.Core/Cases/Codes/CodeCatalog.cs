@@ -1,8 +1,11 @@
 using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Conditions;
-using Aml.Core.IdentityAdjudication;
+using Aml.Core.IdentityAdjudication.DirectMatches;
+using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.PublicTextReading.Stages;
+using Aml.Core.PublicTextReading.Stages.SecondLooks;
+using Aml.Core.PublicTextReading.Stages.Vote;
 using Aml.Core.Search;
 using Aml.Core.SharedKernel;
 

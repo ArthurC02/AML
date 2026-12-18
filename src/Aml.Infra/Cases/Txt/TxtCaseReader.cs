@@ -2,7 +2,7 @@ using System.Text;
 using Aml.Contracts.Cases;
 using Aml.Contracts.PartiesAndLists;
 using Aml.Core.Cases;
-using Aml.Core.PartiesAndLists;
+using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Infra.PartiesAndLists.Txt;
 using Aml.Services.Ports;

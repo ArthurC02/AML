@@ -1,5 +1,8 @@
 using Aml.Core.IdentityAdjudication;
+using Aml.Core.IdentityAdjudication.DecisionOrder;
+using Aml.Core.IdentityAdjudication.PairEvidence;
 using Aml.Core.PartiesAndLists;
+using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
 using static Aml.Tests.DocumentAgeInputs;
 
@@ -12,7 +15,7 @@ namespace Aml.Tests.Unit.IdentityAdjudication;
 /// (REVIEW); it never concludes. Invented text; the Profile 張文華 has no birth date of its own; the item is dated 2017-05-09.
 /// The score, the explanation and a Case's received pages: Unit/Cases/DocumentAgeCaseTests.
 /// </summary>
-[Unit(typeof(HardConflictGate))]
+[Unit(typeof(TemporalConsistency))]
 public class DocumentAgeTests
 {
     private const string Director = "範例地方法院今天判決範例公司負責人林大華、董事張文華等4人各有期徒刑四月。";
@@ -104,13 +107,13 @@ public class DocumentAgeTests
     [InlineData("文華", Director)] // a two-character alias may stand inside another person's name
     public void A_masked_anonymised_or_short_form_gives_no_hint(string name, string text)
     {
-        Assert.Null(HardConflictGate.ImplausibleAgeAtDocument(Customer(Child), Profile(name), [Item(text)]));
+        Assert.Null(TemporalConsistency.ImplausibleAgeAtDocument(Customer(Child), Profile(name), [Item(text)]));
     }
 
     [Fact]
     public void A_profile_birth_date_silences_the_hint_and_an_agreeing_document_leaves_it_alongside()
     {
-        Assert.Null(HardConflictGate.ImplausibleAgeAtDocument(Customer(Child), Profile() with { DatesOfBirth = [Child] }, [Item(Director)]));
+        Assert.Null(TemporalConsistency.ImplausibleAgeAtDocument(Customer(Child), Profile() with { DatesOfBirth = [Child] }, [Item(Director)]));
 
         var id = new Document("TW_NATIONAL_ID", "A123456789", "TW");
         var r = IdentityDecisionPolicy.Decide(Customer(Child, id), Profile() with { Documents = [id] }, [Item(Director)]);

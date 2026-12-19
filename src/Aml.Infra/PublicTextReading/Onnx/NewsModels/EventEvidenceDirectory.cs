@@ -12,8 +12,8 @@ internal static class EventEvidenceDirectory
 
     internal static readonly string[] Files = [Embedding, EarlierContext, SubjectReader, CastReader, Participants, EarlierParticipants, Owner, Addition];
 
-    /// <summary>Every file against the manifest's SHA-256, and the pair's two models against the hashes it was built for; the manifest's digest.</summary>
-    internal static string Check(string directory, string pairDirectory)
+    /// <summary>Every file, and the pair's two models' complete SHA-256, against the manifest's hashes; the manifest's digest.</summary>
+    internal static string Check(string directory, (string Ner, string Event) pair)
     {
         var manifestPath = Path.Combine(directory, Manifest);
         if (!File.Exists(manifestPath)) throw new InvalidDataException($"The event evidence directory has no {Manifest}");
@@ -22,8 +22,8 @@ internal static class EventEvidenceDirectory
         var root = manifest.RootElement;
         if (root.ValueKind != JsonValueKind.Object) throw new InvalidDataException($"{Manifest} is not a JSON object");
         foreach (var file in Files) CheckFile(directory, file, Expected(root, "files", file));
-        CheckFile(pairDirectory, "ner/model.onnx", Expected(root, "pair", "ner"));
-        CheckFile(pairDirectory, "ev/model.onnx", Expected(root, "pair", "ev"));
+        Compare($"{NewsModelDirectory.Ner}/{NewsModelDirectory.Model}", pair.Ner, Expected(root, "pair", NewsModelDirectory.Ner));
+        Compare($"{NewsModelDirectory.Event}/{NewsModelDirectory.Model}", pair.Event, Expected(root, "pair", NewsModelDirectory.Event));
         return Convert.ToHexStringLower(SHA256.HashData(bytes))[..12];
     }
 
@@ -47,7 +47,11 @@ internal static class EventEvidenceDirectory
     {
         var path = Path.Combine(directory, name);
         if (!File.Exists(path)) throw new InvalidDataException($"{name} is missing");
-        var actual = NewsModelDirectory.CompleteHash(path);
+        Compare(name, NewsModelDirectory.CompleteHash(path), expected);
+    }
+
+    private static void Compare(string name, string actual, string expected)
+    {
         if (!string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException($"{name} has SHA-256 {actual}; {Manifest} gives {expected}");
     }

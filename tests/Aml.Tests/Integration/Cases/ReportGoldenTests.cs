@@ -69,7 +69,7 @@ public class ReportGoldenTests
         var dictionary = sheets["說明"].Where(row => row[0] == "欄位").Select(row => row[1]).ToHashSet();
         foreach (var (name, rows) in sheets.Where(s => s.Key != "說明"))
             Assert.All(rows[0], header => Assert.Contains($"{name}．{header}", dictionary));
-        Assert.All(sheets["代碼"].Skip(1), row => Assert.NotNull(CodeCatalog.Find(row[0]!)));
+        Assert.All(sheets["代碼"].Skip(1), row => Assert.NotNull(CodeCatalog.Find(row[1]!, row[0]!)));
         Assert.True(sheets["代碼"].Count > 1);
     }
 

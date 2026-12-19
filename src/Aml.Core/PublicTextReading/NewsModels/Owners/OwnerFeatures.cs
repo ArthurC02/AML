@@ -1,22 +1,16 @@
 using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.PublicTextReading.ProcedureEvents;
-using static Aml.Core.PublicTextReading.NewsModels.Participants.FeatureScales;
+using static Aml.Core.PublicTextReading.NewsModels.Asking.FeatureScales;
 
 namespace Aml.Core.PublicTextReading.NewsModels.Owners;
 
-/// <summary>A subject with, for a target, each label's 122 features and whether the label is active (an empty row when not).</summary>
-internal sealed record SubjectOptions(EventSubject Who, bool Target, float[][] X, bool[] Active);
-
-/// <summary>What a target's rows read of its calls: the first asking's (<paramref name="Mine"/>), of them those in a sentence
-/// naming it (<paramref name="Direct"/>) and the rest (<paramref name="Carried"/>), and the later askings (<paramref name="Checks"/>).</summary>
-internal sealed record OwnerView(EventSubject Who, List<EventSubject> Peers, LoggedAnswer[] Mine, LoggedAnswer[] Direct, LoggedAnswer[] Carried,
-    LoggedAnswer[] Checks, List<int> Places, float[] Base);
-
-/// <summary>The owner model's 122 features of a subject and label, read from the reading's logged answers
+/// <summary>The owner model's features of a subject and label, read from the reading's logged answers
 /// (watchlist-and-adverse-information.md#owners).</summary>
 internal sealed class OwnerFeatures
 {
-    internal const int Width = 122, Prior = 24;
+    internal const int Width = 122;
+    private const float FirstAnswered = .015f, CheckedAgain = .05f, Weak = .1f;
+    private const double Listed = EventAnswers.EventThreshold;
     private static readonly IReadOnlyList<string> Labels = EventLabels.All;
 
     private OwnerFeatures(string text, List<EventSubject> nodes, IReadOnlyList<LoggedAnswer> answers, bool profileMode, bool tableRows)
@@ -62,10 +56,9 @@ internal sealed class OwnerFeatures
     private SubjectOptions Options(EventSubject a)
     {
         var target = Profile ? a == Nodes[0] : a.Suspect && !a.People[0].Organisation;
-        if (!target) return new(a, false, [], []);
+        if (!target) return new(a, false, []);
         var view = View(a);
-        var rows = Enumerable.Range(0, Labels.Count).Select(k => Row(view, k)).ToArray();
-        return new(a, true, [.. rows.Select(r => r ?? [])], [.. rows.Select(r => r is not null)]);
+        return new(a, true, [.. Enumerable.Range(0, Labels.Count).Select(k => Row(view, k) ?? [])]);
     }
 
     private OwnerView View(EventSubject a)
@@ -83,18 +76,19 @@ internal sealed class OwnerFeatures
         return new(a, peers, mine, direct, carried, checks, places, flags);
     }
 
-    // Active when the reading listed it, any first answer reached .015, a rival has it, or a later asking gave it .05.
+    // Active when the reading listed it, any first answer reached FirstAnswered, a rival has it, or a later asking gave it CheckedAgain.
     private float[]? Row(OwnerView v, int k)
     {
         var orig = v.Who.Original;
-        var kind = EventLabels.Kind(Labels[k]);
-        var rival = v.Peers.Where(b => b.Original[k] >= .40).ToList();
+        var label = new EventLabel(k);
+        var kind = label.Kind;
+        var rival = v.Peers.Where(b => b.Original[k] >= Listed).ToList();
         float raw = orig[k];
-        var visible = raw >= .40;
-        if (!(visible || High[k] >= .015f || rival.Count > 0 || v.Checks.Any(q => q.Probabilities[k] >= .05f))) return null;
+        var visible = raw >= Listed;
+        if (!(visible || High[k] >= FirstAnswered || rival.Count > 0 || v.Checks.Any(q => q.Probabilities[k] >= CheckedAgain))) return null;
         return [Flag(visible), raw, .. v.Base, .. Enumerable.Range(0, Labels.Count).Select(j => Flag(j == k)),
-            Count(orig.Where((u, i) => i != k && u >= .40).Count()), Flag(orig.Where((u, i) => i != k && u >= .40 && EventLabels.Kind(Labels[i]) == kind).Any()),
-            Count(rival.Count), Count(v.Peers.Count), High[k], Flag(Labels[k].Contains('-')), Flag(k == Prior), Flag(orig[Prior] >= .40),
+            Count(orig.Where((u, i) => i != k && u >= Listed).Count()), Flag(orig.Where((u, i) => i != k && u >= Listed && EventLabels.Kind(Labels[i]) == kind).Any()),
+            Count(rival.Count), Count(v.Peers.Count), High[k], Flag(label.IsCertainty), Flag(label.IsPrior), Flag(orig[EventLabels.PriorIndex] >= Listed),
             .. Stats(v.Direct, k), .. Stats(v.Carried, k), .. Stats(v.Checks, k),
             .. OwnerSentenceFeatures.Of(this, v, k, v.Direct), .. OwnerSentenceFeatures.Of(this, v, k, v.Carried), .. OwnerRivalFeatures.Of(this, v, k, rival)];
     }
@@ -102,6 +96,6 @@ internal sealed class OwnerFeatures
     private static float[] Stats(LoggedAnswer[] qs, int k)
     {
         var p = qs.Select(z => z.Probabilities[k]).OrderDescending().ToArray();
-        return [p.FirstOrDefault(), p.ElementAtOrDefault(1), Count(p.Count(z => z >= .4f)), Count(p.Count(z => z >= .1f)), (float)(1 - p.Aggregate(1d, (a, b) => a * (1 - b)))];
+        return [p.FirstOrDefault(), p.ElementAtOrDefault(1), Count(p.Count(z => z >= EventAnswers.EventThresholdAsFloat)), Count(p.Count(z => z >= Weak)), (float)(1 - p.Aggregate(1d, (a, b) => a * (1 - b)))];
     }
 }

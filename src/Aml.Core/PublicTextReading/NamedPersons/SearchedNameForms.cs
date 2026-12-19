@@ -19,6 +19,15 @@ internal static class SearchedNameForms
     internal static bool CanAppearIn(string sentence, string name) =>
         !name.All(HasNoCaseEquivalent) || sentence.Contains(name, StringComparison.Ordinal);
 
+    private static StringComparison Comparison(string name) => name.All(HasNoCaseEquivalent) ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+
+    /// <summary>Where the name starts in the text, left to right, each occurrence after the end of the one before.</summary>
+    internal static IEnumerable<int> Occurrences(string text, string name)
+    {
+        var how = Comparison(name);
+        for (var at = text.IndexOf(name, how); at >= 0; at = text.IndexOf(name, at + name.Length, how)) yield return at;
+    }
+
     internal static bool HasNoCaseEquivalent(char c) =>
         CjkText.IsCjk(c) || (!char.IsLetter(c) && char.ToUpperInvariant(c) == c && char.ToLowerInvariant(c) == c);
 }

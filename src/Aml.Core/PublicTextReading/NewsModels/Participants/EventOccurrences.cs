@@ -1,3 +1,5 @@
+using Aml.Core.PublicTextReading.NewsModels.Asking;
+
 namespace Aml.Core.PublicTextReading.NewsModels.Participants;
 
 /// <summary>Every occurrence of the reading: the asked sentences in the order first asked, then the others once each
@@ -20,19 +22,22 @@ internal sealed class EventOccurrences
         located = [.. roster.Entities.Select(e => sentences.Select((s, j) => (s, j))
             .Where(t => e.Forms.Any(f => f.Length > 1 && t.s.Contains(f, StringComparison.OrdinalIgnoreCase))).Select(t => t.j).ToArray())];
         mentions = [.. roster.Entities.Select((e, a) => located[a].SelectMany(j => e.Forms.Where(f => f.Length > 1)
-            .SelectMany(f => WordClasses.Places(sentences[j], f)).Select(i => positions.Position(j, i))).Distinct().Order().ToArray())];
+            .SelectMany(f => FormPlaces.Apart(sentences[j], f)).Select(i => positions.Position(j, i))).Distinct().Order().ToArray())];
         words = [.. sentences.Select(l => WordClasses.Of(l, roster.Entities).ToArray())];
     }
 
-    /// <summary>Null when the answers are not one a question.</summary>
-    internal static List<EventOccurrence>? Of(EventRoster roster, SentencePositions positions)
+    /// <summary>Null when the answers are not one a question, or when the occurrence rows (occurrences × persons) would pass
+    /// <paramref name="maxRows"/>, counted before any row is built.</summary>
+    internal static List<EventOccurrence>? Of(EventRoster roster, SentencePositions positions, int maxRows = EvidenceBounds.MaxOccurrenceRows)
     {
         if (roster.Questions.Count != roster.Answers.Count) return null;
         if (roster.Entities.Count == 0) return [];
         var reading = new EventOccurrences(roster, positions);
         var asked = Enumerable.Range(0, roster.Questions.Count).ToLookup(i => roster.Questions[i].Sentence);
-        return [.. asked.Select(t => t.Key).Concat(roster.Sentences.Where(t => !asked.Contains(t)).Distinct())
-            .SelectMany(s => reading.Sentence(s, [.. asked[s]]).Occurrences())];
+        var sentences = asked.Select(t => t.Key).Concat(roster.Sentences.Where(t => !asked.Contains(t)).Distinct())
+            .Select(s => reading.Sentence(s, [.. asked[s]])).ToList();
+        if ((long)sentences.Sum(s => s.Count) * roster.Entities.Count > maxRows) return null;
+        return [.. sentences.SelectMany(s => s.Occurrences())];
     }
 
     private OccurrenceSentence Sentence(string s, int[] part)

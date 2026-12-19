@@ -84,7 +84,7 @@ public sealed record HitSummary(
     [property: Description("複核優先序")] ReviewPriority? ReviewPriority,
     [property: Description("身分判斷的理由碼，見 /api/codes")] IReadOnlyList<string>? ReasonCodes,
     [property: Description("決定性證據，最多 3 筆：直接證件相符為證件；姓名與出生日期直接相符為出生日期；比對權重判定是同一人與第三階段第 2～5 列為依強度排序的支持；其他情況為細節代碼列在理由碼中的衝突，依理由碼順序")] IReadOnlyList<EvidenceLine>? DecisiveEvidence,
-    [property: Description("第三階段第 6 列且沒有衝突時的說明")] string? EvidenceNote,
+    [property: Description("第三階段第 6 列且沒有不一致時的說明")] string? EvidenceNote,
     [property: Description("對比式解釋，見 hit 明細")] IReadOnlyList<WouldChangeIf>? WouldChangeIf,
     [property: Description("hit 明細的連結")] string Detail);
 

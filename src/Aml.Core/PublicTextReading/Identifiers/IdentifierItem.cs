@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Aml.Core.PublicTextReading.Ages;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Normalization;
 
@@ -36,7 +37,7 @@ internal static partial class IdentifierItem
     internal static readonly string OccupationAlternatives =
         $"(?:副|前|代理|常務|政務|主任|執業|承辦)?(?:{string.Join('|', Occupations.OrderByDescending(o => o.Length))})";
 
-    internal const string AgeNumber = "(?:\\d{1,3}|[〇零一二兩三四五六七八九十廿卅百]{1,5})\\s?(?:足|周|週)?歲";
+    internal const string AgeNumber = StatedAgeForms.IdentifierAgeNumber + StatedAgeForms.AgeUnit;
     internal const string Places = "臺北|台北|新北|桃園|臺中|台中|臺南|台南|高雄|基隆|新竹|苗栗|彰化|南投|雲林|嘉義|屏東|宜蘭|花蓮|臺東|台東|澎湖|金門|連江|馬祖";
 
     [GeneratedRegex(@"^(?:從事|擔任|任職)?\p{IsCJKUnifiedIdeographs}{1,6}(?:業|工作|工)$")]

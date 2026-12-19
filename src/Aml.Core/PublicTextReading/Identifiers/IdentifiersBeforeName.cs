@@ -1,7 +1,7 @@
 using System.Buffers;
 using System.Text.RegularExpressions;
-using Aml.Core.PublicTextReading.Ages;
 using Aml.Core.SharedKernel;
+using static Aml.Core.PublicTextReading.Ages.StatedAgeWording;
 
 namespace Aml.Core.PublicTextReading.Identifiers;
 
@@ -41,7 +41,9 @@ internal static partial class IdentifiersBeforeName
     // The digest reads an age off a run of identifiers (臺中市45歲男子), so a lookbehind, not a clause start, keeps a range's
     // second number (30至40, 30歲至40歲, 三、四十) and a threshold (約, 不到 not after a verb, 不足, 至少, 高達, 幾十) out.
     private const string NotThresholdOrApproximation =
-        $"(?<![\\d{StatedAgeForms.CjkNumerals}]|[\\d{StatedAgeForms.CjkNumerals}歲岁]\\s?[{StatedAgeForms.RangeMarks}]\\s?|(?<![找看想料得做辦買聽見遇拿收抓逮查追等接猜趕用吃睡])不到\\s?|(?:滿|約|逾|近|超過|未滿|年滿|不足|至少|高達|幾)\\s?)(?!(?<=[{StatedAgeForms.CjkNumerals}]、)[{StatedAgeForms.CjkNumerals}])";
+        $"(?<![\\d{CjkNumerals}]|[\\d{CjkNumerals}{AgeUnits}]\\s?[{RangeMarks}]\\s?|(?<![找看想料得做辦買聽見遇拿收抓逮查追等接猜趕用吃睡])不到\\s?|(?:滿|約|逾|近|超過|未滿|年滿|不足|至少|高達|幾)\\s?)(?!(?<=[{CjkNumerals}]、)[{CjkNumerals}])";
+
+    private const string RangeMarks = "至到～~\\-－—–";
 
     [GeneratedRegex($"{NotThresholdOrApproximation}(?<a>{IdentifierItem.AgeNumber})$")]
     private static partial Regex AgeBefore();

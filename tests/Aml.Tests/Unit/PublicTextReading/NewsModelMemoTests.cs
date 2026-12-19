@@ -1,4 +1,5 @@
 using Aml.Core.PublicTextReading.NewsModels.Asking;
+using Aml.Core.PublicTextReading.Stages;
 using Aml.Services.PublicTextReading.Stages;
 
 namespace Aml.Tests.Unit.PublicTextReading;
@@ -70,5 +71,77 @@ public sealed class NewsModelMemoTests
 
         Assert.Equal((2, 2, 2), (fake.CallsTo("Vectors"), fake.CallsTo("InEarlierContext"), fake.CallsTo("SubjectReader")));
         Assert.Equal((fake.Version, fake.AdditionBar), (evidence.Version, evidence.AdditionBar));
+    }
+
+    [Fact]
+    public void A_reader_not_stopped_shares_the_memos_earlier_context_answers()
+    {
+        var fake = new FakeEventEvidence();
+        var memo = new NewsModelMemo(new WithEvidence(fake));
+
+        var first = memo.EventEvidence!.InEarlierContext("張文華", "遭起訴。", "張文華涉詐欺。");
+        var second = memo.Until(CancellationToken.None).EventEvidence!.InEarlierContext("張文華", "遭起訴。", "張文華涉詐欺。");
+
+        Assert.Same(first, second);
+        Assert.Equal(1, fake.CallsTo("InEarlierContext"));
+    }
+
+    [Fact]
+    public void Each_evidence_member_asked_twice_with_one_input_reaches_the_models_once_if_kept_and_twice_if_not()
+    {
+        var fake = new FakeEventEvidence();
+        var evidence = new NewsModelMemo(new WithEvidence(fake)).EventEvidence!;
+
+        for (var i = 0; i < 2; i++) AskEveryMember(evidence);
+
+        Assert.Equal(new Dictionary<string, int>
+        {
+            ["Tokens"] = 2,
+            ["Vectors"] = 1,
+            ["InEarlierContext"] = 1,
+            ["SubjectReader"] = 2,
+            ["CastReader"] = 2,
+            ["Participants"] = 2,
+            ["EarlierParticipants"] = 2,
+            ["Owner"] = 2,
+            ["Addition"] = 2,
+        }, Members.ToDictionary(m => m, fake.CallsTo));
+    }
+
+    private static readonly string[] Members = ["Tokens", "Vectors", "InEarlierContext", "SubjectReader", "CastReader", "Participants", "EarlierParticipants", "Owner", "Addition"];
+
+    private static void AskEveryMember(IEventEvidenceModels evidence)
+    {
+        evidence.Tokens("張文華遭起訴。");
+        evidence.Vectors("張文華遭起訴。");
+        evidence.InEarlierContext("張文華", "遭起訴。", "張文華涉詐欺。");
+        evidence.SubjectReader([1], 0);
+        evidence.CastReader([1], 0);
+        evidence.Participants([], 0, 0);
+        evidence.EarlierParticipants([], 0, 0);
+        evidence.Owner([], 0);
+        evidence.Addition([]);
+    }
+
+    private sealed class SynchronousReader : IStageReader
+    {
+        public string Name => "llm";
+        public StageAnswer? Read(string text, IReadOnlyList<string> names) => null;
+    }
+
+    [Fact]
+    public void A_reading_with_a_reader_asked_ahead_gets_a_memo_whose_evidence_keeps_the_vectors()
+    {
+        var fake = new FakeEventEvidence();
+        var model = new WithEvidence(fake);
+        var ahead = new BudgetedStageReader("llm", (_, _, _) => null, TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(90), (_, _, _, _) => Task.FromResult<StageAnswer?>(null));
+
+        var memo = Assert.IsType<NewsModelMemo>(NewsModelMemo.ForReading(model, [ahead], asksModels: true));
+        memo.EventEvidence!.Vectors("張文華遭起訴。");
+        memo.EventEvidence!.Vectors("張文華遭起訴。");
+
+        Assert.Equal(1, fake.CallsTo("Vectors"));
+        Assert.Same(model, NewsModelMemo.ForReading(model, [ahead], asksModels: false));
+        Assert.Same(model, NewsModelMemo.ForReading(model, [new SynchronousReader()], asksModels: true));
     }
 }

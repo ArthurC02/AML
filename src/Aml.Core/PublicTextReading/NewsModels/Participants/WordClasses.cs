@@ -4,9 +4,6 @@ using Aml.Core.PublicTextReading.ProcedureEvents;
 
 namespace Aml.Core.PublicTextReading.NewsModels.Participants;
 
-/// <summary>A word of the path round a trigger: its place, its class and, for a mention, the entity.</summary>
-internal readonly record struct Word(int At, int Class, int Actor);
-
 /// <summary>The word classes the participant models read (watchlist-and-adverse-information.md#paired-evidence-opt-in).</summary>
 internal static class WordClasses
 {
@@ -24,7 +21,7 @@ internal static class WordClasses
         Lexical.Matches(s).SelectMany(m => Enumerable.Range(1, m.Groups.Count - 1).Where(i => m.Groups[i].Success).Take(1)
                 .Select(i => new Word(m.Index, BeforeFirstGroup + i, -1)))
             .Concat(EventTriggers.Placed(s).Select(c => new Word(c.Match.Index, Trigger, -1)))
-            .Concat(roster.SelectMany((r, k) => r.Forms.Where(f => f.Length > 1).SelectMany(f => Places(s, f)).Distinct().Select(i => new Word(i, ClassOf(r.Role), k))));
+            .Concat(roster.SelectMany((r, k) => r.Forms.Where(f => f.Length > 1).SelectMany(f => FormPlaces.Apart(s, f)).Distinct().Select(i => new Word(i, ClassOf(r.Role), k))));
 
     private static int ClassOf(string role) => role switch
     {
@@ -33,10 +30,4 @@ internal static class WordClasses
         "PER-Official" => Official,
         _ => TaggedEntity.IsOrganisation(role) ? Organisation : OtherPerson,
     };
-
-    /// <summary>Each place the form is written, ignoring case, the next looked for after it.</summary>
-    internal static IEnumerable<int> Places(string s, string form)
-    {
-        for (var i = s.IndexOf(form, StringComparison.OrdinalIgnoreCase); i >= 0; i = s.IndexOf(form, i + form.Length, StringComparison.OrdinalIgnoreCase)) yield return i;
-    }
 }

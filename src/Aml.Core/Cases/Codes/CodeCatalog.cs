@@ -1,8 +1,11 @@
 using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Conditions;
+using Aml.Core.Cases.Scoring;
 using Aml.Core.IdentityAdjudication.DirectMatches;
 using Aml.Core.PublicTextReading;
+using Aml.Core.PublicTextReading.NamedPersons;
 using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.PublicTextReading.ProcedureEvents;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.PublicTextReading.Stages.SecondLooks;
 using Aml.Core.PublicTextReading.Stages.Vote;
@@ -16,7 +19,7 @@ public sealed record CodeEntry(string Code, string Kind, string Name, string Des
 /// <summary>The single source of every emitted code's meaning (GET /api/codes); values joined with "；" are looked up one by one.</summary>
 public static class CodeCatalog
 {
-    public const string Version = "codes-57";
+    public const string Version = "codes-59";
 
     private const string Sources = "docs/feature/external-sources.md";
     private const string Identity = "docs/feature/identity-adjudication.md";
@@ -24,13 +27,64 @@ public static class CodeCatalog
     private const string Watchlist = "docs/feature/watchlist-and-adverse-information.md";
     private const string Api = "docs/feature/pipeline-api-and-batch.md";
     private const string Scoring = "docs/feature/scoring-rule.md";
+    private const string StrengthDoc = "docs/domain/identity-rules.md#support-strength";
 
     /// <summary>Catalog key of an emitted value: SOFT_DIFFERENCE（Jaccard …） → SOFT_DIFFERENCE, ENCODING_FALLBACK:a.txt → ENCODING_FALLBACK.</summary>
     public static string Key(string value) => value.Split('（', ':')[0].Trim();
 
-    public static CodeEntry? Find(string value) => All.GetValueOrDefault(Key(value));
+    public static IReadOnlyList<CodeEntry> Entries(string value) => [.. ByCode[Key(value)]];
 
-    public static readonly IReadOnlyDictionary<string, CodeEntry> All = new (string Kind, string Code, string Name, string Description, string Rule, string Doc)[]
+    public static CodeEntry? Find(string value) => Entries(value) switch
+    {
+        [] => null,
+        [var entry] => entry,
+        var several => throw new InvalidOperationException($"{Key(value)} is a code of several kinds ({string.Join(", ", several.Select(e => e.Kind))}); name the kind."),
+    };
+
+    public static CodeEntry? Find(string kind, string value) => All.GetValueOrDefault((kind, Key(value)));
+
+    /// <summary>The kind follows from the enum's type; HIT and UNKNOWN are one entry for several enums, found by the code alone.</summary>
+    public static CodeEntry? Find<T>(T value) where T : struct, Enum =>
+        (EnumKinds.TryGetValue(typeof(T), out var kind) ? Find(kind, EnumCodes.Code(value)) : null) ?? Find(EnumCodes.Code(value));
+
+    /// <summary>For a person: 在可得精度內一致（CONSISTENT_AT_AVAILABLE_PRECISION）; a value without an entry as it is.</summary>
+    public static string Worded(string value) => Worded(Find(value), value);
+
+    public static string Worded<T>(T value) where T : struct, Enum => Worded(Find(value), EnumCodes.Code(value));
+
+    public static string Name<T>(T value) where T : struct, Enum => Find(value)?.Name ?? EnumCodes.Code(value);
+
+    private static string Worded(CodeEntry? entry, string value) => entry is null ? value : $"{entry.Name}（{value}）";
+
+    public static readonly IReadOnlyDictionary<Type, string> EnumKinds = new Dictionary<Type, string>
+    {
+        [typeof(ComparisonStatus)] = "COMPARISON_STATUS",
+        [typeof(Direction)] = "EVIDENCE_DIRECTION",
+        [typeof(Strength)] = "EVIDENCE_STRENGTH",
+        [typeof(ReviewPriority)] = "REVIEW_PRIORITY",
+        [typeof(ScreeningAssessment)] = "SCREENING_RESULT",
+        [typeof(ListType)] = "LIST_TYPE",
+        [typeof(ConditionStatus)] = "CONDITION_STATUS",
+        [typeof(ConditionBasis)] = "CONDITION_BASIS",
+        [typeof(LegalStage)] = "LEGAL_STAGE",
+        [typeof(SourceKind)] = "SCORE_SOURCE",
+        [typeof(NewsEventType)] = "NEWS_EVENT",
+        [typeof(NewsCertainty)] = "NEWS_CERTAINTY",
+        [typeof(NewsSource)] = "NEWS_SOURCE",
+        [typeof(NewsMatch)] = "NEWS_MATCH",
+        [typeof(NewsParty)] = "NEWS_PARTY",
+        [typeof(PersonReadBy)] = "PAGE_PERSON_READ_BY",
+        [typeof(PageJudgmentStatus)] = "PAGE_JUDGMENT_STATUS",
+        [typeof(PageCategory)] = "PAGE_CATEGORY",
+        [typeof(PageTier)] = "PAGE_TIER",
+        [typeof(PagePartyKind)] = "PAGE_PARTY_KIND",
+        [typeof(OrganisationNameLevel)] = "PAGE_FIRM_NAME_STATUS",
+        [typeof(SearchQueryOutcome)] = "SEARCH_QUERY_OUTCOME",
+        [typeof(SearchResultOutcome)] = "SEARCH_RESULT_OUTCOME",
+        [typeof(PageOutcome)] = "PAGE_OUTCOME",
+    };
+
+    public static readonly IReadOnlyDictionary<(string Kind, string Code), CodeEntry> All = new (string Kind, string Code, string Name, string Description, string Rule, string Doc)[]
     {
         ("IDENTITY_REASON", "TEMPORALLY_PLAUSIBLE", "時序合理", "受檢對象在報導事件或職務起始時的年齡可能成立；不是身分佐證。", "EvidenceBuilder.TemporalEvidence", Identity + "#temporal-and-role-consistency"),
         ("IDENTITY_REASON", "IMPOSSIBLE_AGE_AT_REPORTED_EVENT", "事件時年齡不可能", "受檢對象在名單記載的事件（職務開始）時未滿 14 歲；已由 GC-01 驗證的硬衝突，排除身分（NO_MATCH），各名單類型皆同，除非來源品質降級（SOURCE_QUALITY_DOWNGRADE）。", "HardConflictGate.Check", Identity + "#hard-conflict-gate"),
@@ -38,13 +92,13 @@ public static class CodeCatalog
         ("IDENTITY_REASON", "IMPOSSIBLE_ROLE_AT_REPORTED_EVENT", "事件時職務不可能", "受檢對象在職務起始時未達該職務的法定年齡；規則待驗證，維持 REVIEW。", "HardConflictGate.Check", Identity + "#hard-conflict-gate"),
         ("IDENTITY_REASON", "FULL_DOB_CONFLICT", "完整出生日期相差逾兩年", "雙方都有完整出生日期，名單所有出生日期都與受檢對象相差超過 2 年；使用者 2026-11-27 決定放行的硬衝突，排除身分（NO_MATCH），各名單類型皆同，除非來源品質降級（SOURCE_QUALITY_DOWNGRADE）。", "HardConflictGate.Check", Identity + "#hard-conflict-gate"),
         ("IDENTITY_REASON", "DOCUMENT_IDENTITY_CONFLICT", "同類證件不符", "同類型、同發證國的有效證件號碼不同；第三階段第 1 列，REVIEW，包含只有一或兩個位置不同的有效台灣身分證字號。符合 NATIONAL_ID_CONFLICT 條件時改報該碼。", "EvidenceBuilder.DocumentEvidence", Identity + "#stage-3-table"),
-        ("IDENTITY_REASON", "NATIONAL_ID_CONFLICT", "身分證字號不符", "雙方皆為人物，客戶及名單每個 TW_NATIONAL_ID 都是有效台灣身分證字號（類型即為台灣，載明他國者不適用），逐字比對，每個名單字號都與客戶的字號至少有三個位置不同，且名單任何證件或其他識別碼均無客戶字號。格式或檢查碼不符的字號視為缺值。排除身分（NO_MATCH），各名單類型皆同；名單有兩個不同的有效身分證字號、任一方的性別碼與其性別欄位矛盾，或其他來源品質疑慮時，維持 REVIEW（SOURCE_QUALITY_DOWNGRADE）。", "HardConflictGate.Check", Identity + "#hard-conflict-gate"),
+        ("IDENTITY_REASON", "NATIONAL_ID_CONFLICT", "身分證字號不符", "雙方皆為人物，客戶及名單每個 TW_NATIONAL_ID 都是有效台灣身分證字號（類型即為台灣，載明他國者不適用），逐字比對，每個名單字號都與客戶的字號至少有三個位置不同，且名單任何證件或其他識別碼均無客戶字號。格式或檢查碼不符的字號視為無資料。排除身分（NO_MATCH），各名單類型皆同；名單有兩個不同的有效身分證字號、任一方的性別碼與其性別欄位矛盾，或其他來源品質疑慮時，維持 REVIEW（SOURCE_QUALITY_DOWNGRADE）。", "HardConflictGate.Check", Identity + "#hard-conflict-gate"),
         ("IDENTITY_REASON", "DEATH_BEFORE_CUSTOMER_BIRTH", "名單人物死於受檢對象出生前", "依雙方日期精度，名單人物的最晚可能死亡日仍早於受檢對象的最早可能出生日逾兩年。排除身分（NO_MATCH），各名單類型皆同；名單標示未死亡、出生日期分散或其他來源品質疑慮時，維持 REVIEW（SOURCE_QUALITY_DOWNGRADE）。", "HardConflictGate.Check", Identity + "#hard-conflict-gate"),
         ("IDENTITY_REASON", "DOB_CONFLICT", "出生日期相差逾兩年", "名單所有出生日期都與受檢對象相差超過 2 年（以較粗的精度比，可能不逾 2 年就不算），且雙方沒有共同的完整日期；使用者 2026-11-27 決定放行的硬衝突，排除身分（NO_MATCH），各名單類型皆同，除非來源品質降級。", "HardConflictGate.Check", Identity + "#hard-conflict-gate"),
         ("IDENTITY_REASON", "STATED_DOB_CONFLICT", "所載出生日期或年齡相差逾兩年", "附加新聞或收到網頁在此人姓名旁所載、可比對的出生日期與年齡（依報導或發布日期推算的出生區間）都與受檢對象的出生日期相差超過 2 年，且名單本身沒有出生日期；使用者 2026-11-27 決定放行的硬衝突，排除身分（NO_MATCH），除非來源品質降級。相差未逾 2 年、缺日期或無法比對的值，或名單本身的出生日期相符時，不會排除。", "HardConflictGate.Check", Identity + "#hard-conflict-gate"),
         ("IDENTITY_REASON", "BIRTH_YEAR_MATCH_FULL_DATE_NOT_COMPARABLE", "出生年相符，完整日期無法比對", "出生年相同，但至少一方只有年份。", "EvidenceBuilder.Build", Identity + "#reason-code-registry"),
         ("IDENTITY_REASON", "DOB_AGREES_WITHIN_TOLERANCE", "出生日期在兩年容許內相符", "名單出生日期與受檢對象不同，但相差未逾 2 年；依出生日期容許規則（使用者 2026-11-27）視為相符，是最弱的出生日期佐證（LOW，與只相符到年同級），說明寫出相差多少。", "EvidenceBuilder.DateOfBirthEvidence", Identity + "#birth-date-tolerance"),
-        ("IDENTITY_REASON", "DOB_CALENDAR_YEAR_PATTERN", "出生年恰差紀年換算年數", "雙方都有完整出生日期，名單出生日期與受檢對象月日相同、出生年恰相差 11 年，符合民國兩位數年份誤當西元 19xx 年的誤植樣態；依使用者 2026-12-03 決定不算出生日期衝突，也不是佐證（中性），維持 REVIEW，說明寫出雙方日期與相差年數。", "EvidenceBuilder.DateOfBirthEvidence", Identity + "#birth-date-tolerance"),
+        ("IDENTITY_REASON", "DOB_CALENDAR_YEAR_PATTERN", "出生年恰差紀年換算年數", "雙方都有完整出生日期，名單出生日期與受檢對象月日相同、出生年恰相差 11 年，符合民國兩位數年份誤當西元 19xx 年的誤植樣態；依使用者 2026-12-03 決定出生日期不算不一致，也不是佐證（中性），維持 REVIEW，說明寫出雙方日期與相差年數。", "EvidenceBuilder.DateOfBirthEvidence", Identity + "#birth-date-tolerance"),
         ("IDENTITY_REASON", "GENDER_CONFLICT", "性別不符", "客戶性別與名單本身的性別欄位不同（雙方都有性別，且為人物記錄）；使用者 2026-11-28 決定放行的硬衝突，排除身分（NO_MATCH），各名單類型皆同，除非來源品質降級（SOURCE_QUALITY_DOWNGRADE，例如同類證件相符），此時維持 REVIEW。新聞所載性別不同另見 NEWS_GENDER_DIFFERENCE，不會排除。", "HardConflictGate.Check", Identity + "#hard-conflict-gate"),
         ("IDENTITY_REASON", "SOURCE_QUALITY_DOWNGRADE", "來源品質降級", "因來源品質疑慮而維持 REVIEW；已驗證的硬衝突不自動排除，名單死亡日期或身分證資料有疑慮時，證件相符也不自動認定。", "HardConflictGate.SourceQualityConcern", Identity + "#hard-conflict-gate"),
         ("IDENTITY_REASON", "NON_PERSON_SUBJECT_REVIEW", "非自然人記錄待複核", "名單是組織、船舶等非自然人記錄，沒有可比對的實體識別碼、同名的高階管理人或相符的組織名稱（名稱不同不判定 NO_MATCH），或受檢對象是自然人；REVIEW。", "EntityDecision.Decide", Identity + "#reason-code-registry"),
@@ -63,9 +117,9 @@ public static class CodeCatalog
         ("IDENTITY_REASON", "AGE_DIFFERENCE_AT_REPORT", "報導年齡不符", "新聞所述年齡依報導日期推得的出生區間都與受檢對象的出生日期相差超過 2 年（即年齡相差超過 2 歲；2 月 29 日附近可差一天）；第三階段第 1 列，同類證件相符時為第 2 列，本代碼並列記錄。沒有其他相容的所載值、名單本身也沒有出生日期時，另以 STATED_DOB_CONFLICT 排除。", "StatedAgeCheck.Check", Identity + "#age-stated-in-a-source"),
         ("IDENTITY_REASON", "AGE_NOT_COMPARABLE", "報導年齡無法比對", "新聞有年齡，但缺完整出生日期或報導日期，或年齡是事件當時（時年、歲時）。", "StatedAgeCheck.Check", Identity + "#age-stated-in-a-source"),
         ("IDENTITY_REASON", "NEWS_BIRTH_DATE_AGREES", "新聞所載出生日期相符", "新聞在名單人物姓名旁所載的出生日期與受檢對象相符；名單本身沒有相符的出生日期時是佐證（完整日期 MEDIUM，其餘 LOW），不是直接識別資料。", "NewsStatedCheck.CheckBirthDate", Identity + "#birth-date-and-gender-stated-in-a-source"),
-        ("IDENTITY_REASON", "NEWS_BIRTH_DATE_DIFFERENCE", "新聞所載出生日期不符", "新聞在名單人物姓名旁所載的出生日期都與受檢對象不符；軟衝突，第三階段第 1 列。同類證件相符時為第 2 列，本代碼並列記錄。名單本身的出生日期相符時只顯示，不是衝突。都相差超過 2 年、名單本身沒有出生日期時，另以 STATED_DOB_CONFLICT 排除。", "NewsStatedCheck.CheckBirthDate", Identity + "#birth-date-and-gender-stated-in-a-source"),
+        ("IDENTITY_REASON", "NEWS_BIRTH_DATE_DIFFERENCE", "新聞所載出生日期不符", "新聞在名單人物姓名旁所載的出生日期都與受檢對象不符；軟衝突，第三階段第 1 列。同類證件相符時為第 2 列，本代碼並列記錄。名單本身的出生日期相符時只顯示，不是不一致。都相差超過 2 年、名單本身沒有出生日期時，另以 STATED_DOB_CONFLICT 排除。", "NewsStatedCheck.CheckBirthDate", Identity + "#birth-date-and-gender-stated-in-a-source"),
         ("IDENTITY_REASON", "NEWS_BIRTH_DATE_AMBIGUOUS", "新聞所載出生日期分歧", "同一寫法的姓名旁有分散的出生日期，其中之一與受檢對象相符；不是佐證。", "NewsStatedCheck.CheckBirthDate", Identity + "#birth-date-and-gender-stated-in-a-source"),
-        ("IDENTITY_REASON", "PAGE_BIRTH_DATE_WITHIN_TOLERANCE", "網頁所載出生日期在兩年內", "收到網頁在此人姓名旁所載的出生日期與受檢對象不同，但有一個相差未逾 2 年；中性：不是佐證，也不是衝突（使用者 2026-11-27）。", "NewsStatedCheck.CheckBirthDate", Identity + "#birth-date-and-gender-stated-in-a-source"),
+        ("IDENTITY_REASON", "PAGE_BIRTH_DATE_WITHIN_TOLERANCE", "網頁所載出生日期在兩年內", "收到網頁在此人姓名旁所載的出生日期與受檢對象不同，但有一個相差未逾 2 年；中性：不是佐證，也不是不一致（使用者 2026-11-27）。", "NewsStatedCheck.CheckBirthDate", Identity + "#birth-date-and-gender-stated-in-a-source"),
         ("IDENTITY_REASON", "NEWS_GENDER_AGREES", "新聞所載性別相符", "新聞在名單人物姓名旁所載的性別與受檢對象相同；只顯示，不是佐證。", "NewsStatedCheck.CheckGender", Identity + "#birth-date-and-gender-stated-in-a-source"),
         ("IDENTITY_REASON", "NOTES_BIRTH_DATE_CONFLICT", "名單附註出生日期不符", "名單本身沒有出生日期，名單英文附註在以名單人物完整姓名開頭的句子載明出生日期，且附註中所有出生日期與年份都與受檢對象相差超過 2 年、未載年齡，也沒有相容的新聞所載值，且沒有其他硬衝突規則成立。覆核提示，不自動判定：記在出生日期證據上並列為理由碼，身分依其餘證據判斷（通常 REVIEW），並作為阻止證件直接相符的反面證據（第三階段第 2 列）。2026-12-03 曾決定此碼排除身分，三次獨立審查都構造出被排除的同一人，2026-12-04 撤回。", "HardConflictGate.NotesBirthFacts", Identity + "#birth-date-stated-in-the-profile-notes"),
         ("IDENTITY_REASON", "DEATH_BEFORE_ACCOUNT_OPENING", "死亡日期早於開戶日期", "受檢對象是客戶且有開戶日期，名單是自然人記錄，名單死亡日期可代表的每一天都早於開戶日期可代表的每一天（缺月或日的部分不排序），沒有高強度佐證，也沒有第一階段規則（已驗證或待驗證）成立：已故者不可能開戶，可能是另一人。排除第三階段第 3、4 列，不是硬衝突，不自動判定 NO_MATCH（使用者 2026-11-27 決定：在實際案件量測前只作提示）。同類證件相符時不論佐證強度仍會讀取，作為阻止證件直接相符的反面證據。", "IdentityDecisionPolicy.Decide", Identity + "#death-before-account-opening"),
@@ -73,8 +127,8 @@ public static class CodeCatalog
         ("IDENTITY_REASON", "NEWS_GENDER_DIFFERENCE", "新聞所載性別不符", "新聞在名單人物姓名旁所載的性別與受檢對象不同；排除第三階段第 3、4 列。名單本身的性別相符時只顯示。", "NewsStatedCheck.CheckGender", Identity + "#birth-date-and-gender-stated-in-a-source"),
         ("IDENTITY_REASON", ReasonCodes.FsWeightNoMatch, "比對權重判定不是同一人", "自然人受檢對象對人物記錄，沒有第一階段規則或直接相符成立時（第三階段）：參數集設有下限門檻（必須低於 0），比對權重（Fellegi-Sunter，各證據群組一項權重的總和（每項為 log2(m/u)，表示相符的層級最低為 0），不是機率）不高於門檻，至少參數集所定個數（不少於兩個）的證據群組各自的權重不高於參數集的不利門檻（必須低於 0），沒有達參數集所定強度（預設 MEDIUM，至多 HIGH）以上的佐證，沒有來源品質疑慮（含可疑的身分證字號），名單出生日期也不是紀年換算樣態或分散，且姓名以外的不利證據不全依據同一份文件（見 FS_WEIGHT_NEGATIVES_ONE_DOCUMENT）；排除身分（NO_MATCH，使用者 2026-12-03）。門檻、個數與強度取自生效中的參數集（Identity:FellegiSunterParameters，預設為內建的 fs-synthetic-2-t1：由合成案件訓練的 fs-synthetic-2 加上依既有資料統計訂定的上限門檻 23.61，使用者 2026-12-06，沒有下限門檻），版本記在沿革；各參數的允許範圍見規格的參數表。預設參數集沒有下限門檻（文件編號不代表獨立來源：同一則同名者報導的節錄或更新版可把所載事實分在不同文件），只有另行提供設有下限門檻的參數集時才會出現此碼。", "IdentityDecisionPolicy.Decide", Identity + "#calibration-weight"),
         ("IDENTITY_REASON", ReasonCodes.FsWeightNegativesOneDocument, "不利證據只依據同一份文件，比對權重不判定", "比對權重已達下限門檻並通過其他防護條件，但姓名以外的不利證據都讀自文字（新聞或收到網頁所載的性別、年齡、出生日期，或依名單附註、附加新聞的年齡提示），且有同一份文件是每一項的依據（或其中一項未記錄依據的文件）：一則誤歸的同名者報導只是一項證據，不論記載幾項事實。比對權重不據以判定不是同一人，身分判斷照第三階段列號（要求者訂定的防護；預設參數集沒有下限門檻，只有另行提供設有下限門檻的參數集時才會出現此碼）。另有名單結構欄位（姓名以外）的不利證據，或各項不利證據沒有共同的依據文件時，不適用。", "IdentityDecisionPolicy.Decide", Identity + "#calibration-weight"),
-        ("IDENTITY_REASON", ReasonCodes.EvidenceAgainstWithoutSupport, "有不利事實且無支持", "自然人受檢對象對人物記錄，第三階段維持 REVIEW（不含 PROBABLE_MATCH）：姓名以外至少一項事實的權重不高於參數集的不利門檻（不計權重為 0 的項目，也不計重述同一事實的項目；缺值不是差異），沒有任何強度的佐證（LOW 也算），沒有來源品質疑慮（含可疑的身分證字號），名單出生日期也不是紀年換算樣態或分散（使用者 2026-12-16）。只是註記，不判定：身分判斷、第三階段列號與比對權重都不變，不需門檻，也不讀比對權重的總和；永遠不是第一個理由碼。比對權重因不利證據只依據同一份文件而不判定時，仍可帶此碼。", "IdentityDecisionPolicy.Decide", "docs/domain/identity-rules.md#evidence-against-without-support"),
-        ("IDENTITY_REASON", ReasonCodes.FsWeightMatch, "比對權重判定是同一人", "自然人受檢對象對人物記錄，沒有第一階段規則或直接相符成立時（第三階段）：參數集設有上限門檻（必須高於 0），比對權重（各證據群組一項權重的總和（每項為 log2(m/u)，表示相符的層級最低為 0），不是機率；姓名相同時 u 預設取自客戶國籍的姓名統計，沒有統計時取參數集）不低於門檻，至少一項佐證在參數集列為具區辨力的證據群組（預設為前提條件與新聞所載值以外的所有群組；姓名、性別、國籍與新聞所載值永遠不在其中）且達參數集所定強度（預設 HIGH，只能是 HIGH 或 UNIQUE：完整出生日期、證件或其他高強度佐證），且沒有任何反面證據：沒有衝突、沒有阻止證件直接相符的反面證據、沒有中文姓名不同、沒有權重不高於參數集不利門檻（必須低於 0）的項目、沒有來源品質疑慮或可疑的身分證字號，名單出生日期也不是紀年換算樣態或分散，且姓名與出生日期直接相符規則適用時沒有拒絕此組（常見姓名或其他條件未成立時不判定，使用者 2026-12-06）；判定是同一人（MATCH，使用者 2026-12-03），不經第三階段列號。門檻、群組與強度取自生效中的參數集（Identity:FellegiSunterParameters，預設為內建的 fs-synthetic-2-t1：由合成案件訓練的 fs-synthetic-2 加上依既有資料統計訂定的上限門檻 23.61，使用者 2026-12-06，沒有下限門檻），版本記在沿革；各參數的允許範圍見規格的參數表。", "IdentityDecisionPolicy.Decide", Identity + "#calibration-weight"),
+        ("IDENTITY_REASON", ReasonCodes.EvidenceAgainstWithoutSupport, "有不利事實且無支持", "自然人受檢對象對人物記錄，第三階段維持 REVIEW（不含 PROBABLE_MATCH）：姓名以外至少一項事實的權重不高於參數集的不利門檻（不計權重為 0 的項目，也不計重述同一事實的項目；無資料不是差異），沒有任何強度的佐證（LOW 也算），沒有來源品質疑慮（含可疑的身分證字號），名單出生日期也不是紀年換算樣態或分散（使用者 2026-12-16）。只是註記，不判定：身分判斷、第三階段列號與比對權重都不變，不需門檻，也不讀比對權重的總和；永遠不是第一個理由碼。比對權重因不利證據只依據同一份文件而不判定時，仍可帶此碼。", "IdentityDecisionPolicy.Decide", "docs/domain/identity-rules.md#evidence-against-without-support"),
+        ("IDENTITY_REASON", ReasonCodes.FsWeightMatch, "比對權重判定是同一人", "自然人受檢對象對人物記錄，沒有第一階段規則或直接相符成立時（第三階段）：參數集設有上限門檻（必須高於 0），比對權重（各證據群組一項權重的總和（每項為 log2(m/u)，表示相符的層級最低為 0），不是機率；姓名相同時 u 預設取自客戶國籍的姓名統計，沒有統計時取參數集）不低於門檻，至少一項佐證在參數集列為具區辨力的證據群組（預設為前提條件與新聞所載值以外的所有群組；姓名、性別、國籍與新聞所載值永遠不在其中）且達參數集所定強度（預設 HIGH，只能是 HIGH 或 UNIQUE：完整出生日期、證件或其他高強度佐證），且沒有任何反面證據：沒有不一致、沒有阻止證件直接相符的反面證據、沒有中文姓名不同、沒有權重不高於參數集不利門檻（必須低於 0）的項目、沒有來源品質疑慮或可疑的身分證字號，名單出生日期也不是紀年換算樣態或分散，且姓名與出生日期直接相符規則適用時沒有拒絕此組（常見姓名或其他條件未成立時不判定，使用者 2026-12-06）；判定是同一人（MATCH，使用者 2026-12-03），不經第三階段列號。門檻、群組與強度取自生效中的參數集（Identity:FellegiSunterParameters，預設為內建的 fs-synthetic-2-t1：由合成案件訓練的 fs-synthetic-2 加上依既有資料統計訂定的上限門檻 23.61，使用者 2026-12-06，沒有下限門檻），版本記在沿革；各參數的允許範圍見規格的參數表。", "IdentityDecisionPolicy.Decide", Identity + "#calibration-weight"),
         ("IDENTITY_REASON", ReasonCodes.DirectEntityIdentifierMatch, "實體識別碼直接相符", "受檢對象是法人或其他非自然人，雙方的登記號碼或船舶 IMO 號碼完全相同；MATCH，決定的識別碼寫在結論句。登記號碼：名單是組織記錄（記錄類型 Entity、Organization 等；船舶、航空器等其他非自然人記錄不適用），類型與登記國皆相同（2026-12-08 使用者裁示：「法人統一編號完全相同就是MATCH」）。船舶 IMO 號碼：不看船旗國（2026-12-08 使用者裁示：「可以，他就是id」），識別碼證據的細節為 SAME_IMO_NUMBER；雙方都須是船舶（簡報方依第二模型家族審查所設）：名單記錄類型為 Vessel、Ship 或船舶，受檢對象的客戶類型也是其中之一（公司、航空器等記錄載有其營運船舶的 IMO 號碼時不適用）；銀行的客戶匯出目前只寫個人或法人，未標示船舶，因此在此之前沒有 IMO 號碼會自動判定。任一方另載同一登記處的其他登記號碼時不適用（2026-12-08 使用者裁示：「保守」）。以下限制為簡報方（briefing session）的解讀：「完全相同」指比對鍵相同（全形數字、IMO 字首與號碼內的分隔符號已統一；佔位值、遮罩、全為同一數字、連號或不含數字的值不比對）；登記號碼須符合該登記國的格式（台灣：8 位數字並通過統一編號檢查碼；未列格式的國家不適用）；IMO 號碼須為 7 位數字並通過 IMO 檢查碼；任一方另載其他 IMO 號碼，或雙方另一種識別碼可比對而不同（IMO 號碼相同而同一登記處的登記號碼不同，或反之）時不適用。受檢對象的稅號在其國籍未列台灣時不視為台灣統一編號。不設名稱條件：名稱不完全相同時仍為 MATCH，識別碼證據的附註寫出名稱差異。不適用時為 ENTITY_IDENTIFIER_AGREEMENT，第三階段第 2 列，PROBABLE_MATCH。", "EntityDecision.Decide", Identity + "#direct-entity-identifier-match"),
         ("IDENTITY_REASON", "ENTITY_IDENTIFIER_AGREEMENT", "實體識別碼相符", "非自然人記錄：雙方登記號碼或 IMO 號碼相同。DIRECT_ENTITY_IDENTIFIER_MATCH 成立時接在其後（MATCH）；否則單獨出現（號碼不符合登記國格式或 IMO 檢查碼、登記號碼相同而名單不是組織記錄、任一方另載同類（同一登記處）的其他號碼，或雙方另一種識別碼不同，後兩者寫在識別碼證據的附註），第三階段第 2 列，PROBABLE_MATCH（對外 REVIEW）。", "EntityDecision.Decide", Identity + "#reason-code-registry"),
         ("IDENTITY_REASON", "ENTITY_IDENTIFIER_CONFLICT", "實體識別碼不符", "非自然人記錄：同一種識別碼號碼不同。", "EntityDecision.Decide", Identity + "#reason-code-registry"),
@@ -88,11 +142,11 @@ public static class CodeCatalog
         ("SCORE", "SCORE_ASSOCIATION", "任職或關係相符", "證據分數（評分規則提案，未核准；只說明證據，不判定）：任職、關聯公司或明確的關係人在雙方相符，每個證據群組 +15。", "ScoringRule.Identity", Scoring + "#proposal-table"),
         ("SCORE", "SCORE_OTHER_IDENTIFIER", "其他識別碼相符", "證據分數（評分規則提案，未核准；只說明證據，不判定）：非證件的識別碼號碼相同，+5。", "ScoringRule.Identity", Scoring + "#proposal-table"),
         ("SCORE", "SCORE_HELD_PENDING_VALIDATION", "硬衝突待驗證或已降級", "證據分數（評分規則提案，未核准；只說明證據，不判定）：此組合有一項硬衝突，但其規則待驗證或經來源品質降級（SOURCE_QUALITY_DOWNGRADE），所以未排除此人；告訴讀者這項衝突仍在，與硬衝突代碼一起列出，分數不抵銷它。此註記不改變任何結果。", "ScoringRule.Identity", Scoring + "#identity-score"),
-        ("SCORE", "SCORE_CAPPED_PROFILE_CONFLICT", "名單證件衝突註記", "證據分數（評分規則提案，未核准；只說明證據，不判定）：名單本身的證件與客戶衝突（待驗證規則，第三階段第 1 列）；告訴讀者其他項目的分數不抵銷此衝突。出生日期衝突是已驗證的否決，不在此列。此註記不改變任何結果。", "ScoringRule.Identity", Scoring + "#identity-score"),
+        ("SCORE", "SCORE_CAPPED_PROFILE_CONFLICT", "名單證件不一致註記", "證據分數（評分規則提案，未核准；只說明證據，不判定）：名單本身的證件與客戶不一致（待驗證規則，第三階段第 1 列）；告訴讀者其他項目的分數不抵銷此不一致。出生日期衝突是已驗證的否決，不在此列。此註記不改變任何結果。", "ScoringRule.Identity", Scoring + "#identity-score"),
         ("SCORE", "SCORE_CAPPED_GENDER_CONFLICT", "性別不符註記", "證據分數（評分規則提案，未核准；只說明證據，不判定）：附加新聞所載性別與客戶不同，或名單性別不符（GENDER_CONFLICT）因來源品質降級而未排除；告訴讀者其他項目的分數不抵銷此差異。此註記不改變任何結果。", "ScoringRule.Identity", Scoring + "#identity-score"),
         ("SCORE", "SCORE_CAPPED_NOTES_BIRTH_DATE_CONFLICT", "名單附註出生日期不符註記", "證據分數（評分規則提案，未核准；只說明證據，不判定）：名單英文附註為名單人物所載的出生日期與受檢對象相差超過 2 年（NOTES_BIRTH_DATE_CONFLICT）；告訴讀者此差異沒有分數項目，總分看不出它。此註記不改變任何結果。", "ScoringRule.Identity", Scoring + "#identity-score"),
         ("SCORE", "SCORE_CAPPED_DEATH_BEFORE_ACCOUNT_OPENING", "死亡日期早於開戶日期註記", "證據分數（評分規則提案，未核准；只說明證據，不判定）：名單死亡日期早於客戶開戶日期（DEATH_BEFORE_ACCOUNT_OPENING）；告訴讀者此事實沒有分數項目，總分看不出它。此註記不改變任何結果。", "ScoringRule.Identity", Scoring + "#identity-score"),
-        ("SCORE", "SCORE_CAPPED_DOB_CALENDAR_YEAR_PATTERN", "出生年恰差紀年換算年數註記", "證據分數（評分規則提案，未核准；只說明證據，不判定）：名單完整出生日期與受檢對象月日相同、出生年恰相差 11 年（DOB_CALENDAR_YEAR_PATTERN）；告訴讀者出生日期為 0 分是因為不確定，不是相符也不是不符。此註記不改變任何結果。", "ScoringRule.Identity", Scoring + "#identity-score"),
+        ("SCORE", "SCORE_CAPPED_DOB_CALENDAR_YEAR_PATTERN", "出生年恰差紀年換算年數註記", "證據分數（評分規則提案，未核准；只說明證據，不判定）：名單完整出生日期與受檢對象月日相同、出生年恰相差 11 年（DOB_CALENDAR_YEAR_PATTERN）；告訴讀者出生日期為 0 分是因為無法判定，不是相符也不是不符。此註記不改變任何結果。", "ScoringRule.Identity", Scoring + "#identity-score"),
         ("SCORE", "SCORE_CAPPED_NATIVE_NAME_CONFLICT", "中文姓名不同註記", "證據分數（評分規則提案，未核准；只說明證據，不判定）：羅馬拼音姓名相符而中文姓名不同（NATIVE_NAME_CONFLICT，-15），且沒有相符的證件；告訴讀者其他項目的分數不抵銷此差異。此註記不改變任何結果。", "ScoringRule.Identity", Scoring + "#identity-score"),
         ("SCORE", "SCORE_CAPPED_ENTITY_RECORD", "非自然人記錄註記", "證據分數（評分規則提案，未核准；只說明證據，不判定）：名單記錄不是自然人；此註記標示記錄類型：在有實體 Golden Case 之前，這些分數未經驗證。有效登記號碼相同時由其本身的規則判定同一實體（DIRECT_ENTITY_IDENTIFIER_MATCH），不因分數或此註記。此註記不改變任何結果。", "ScoringRule.Identity", Scoring + "#identity-score"),
         ("SCORE", "SCORE_CONDITION_BASIS", "名單條件依據分數", "證據分數（評分規則提案，未核准；只說明證據，不判定）：名單條件依旗標或類別對應為 HIT 時 100、NOT_HIT 時 0，乘來源可信度。", "ScoringRule.Condition", Scoring + "#condition-score"),
@@ -172,14 +226,14 @@ public static class CodeCatalog
         ("EVIDENCE_DETAIL", "NOT_COMPARABLE", "無法比對", "雙方都有值但無法比對（不同證件類型或發證國；只有職業類別）；不阻擋第 4 列。", "EvidenceBuilder", Identity + "#reason-code-registry"),
         ("EVIDENCE_DETAIL", "NOT_A_DOCUMENT", "非身分證件", "參考號碼不是身分證件，不作證件比對。", "ExplanationBuilder.Comparison", Identity + "#evidence-groups"),
         ("EVIDENCE_DETAIL", "SAME_IDENTIFIER_NATURE_UNCONFIRMED", "相同號碼，性質未確認", "雙方有相同的非證件識別碼，或自然人雙方有相同號碼但證件類型不是核發給單一自然人者（身分證、護照、居留證以外，例如戶口名簿）；性質未確認，僅 LOW 佐證，不會直接認定。", "EvidenceBuilder.OtherIdentifierEvidence / EvidenceBuilder.DocumentEvidence", Identity + "#evidence-groups"),
-        ("EVIDENCE_DETAIL", "DIFFERENT_ORGANIZATION", "不同機構", "雙方任職機構不同；不是衝突。", "EvidenceBuilder.EmploymentEvidence", Identity + "#comparison-rules"),
+        ("EVIDENCE_DETAIL", "DIFFERENT_ORGANIZATION", "不同機構", "雙方任職機構不同；不是不一致（CONFLICT）。", "EvidenceBuilder.EmploymentEvidence", Identity + "#comparison-rules"),
         ("EVIDENCE_DETAIL", "SAME_ORGANIZATION_SAME_PERIOD", "同機構同期間", "雙方在重疊期間任職同一機構；MEDIUM 佐證。", "EvidenceBuilder.EmploymentEvidence", Identity + "#comparison-rules"),
         ("EVIDENCE_DETAIL", "SAME_ORGANIZATION_POSSIBLE_PERIOD", "同機構期間可能重疊", "雙方任職同一機構，所載期間可能重疊但無法確定（日期只到年或月，或缺結束日期）；不計分，供審查人員參考。", "EvidenceBuilder.EmploymentEvidence", Identity + "#comparison-rules"),
-        ("EVIDENCE_DETAIL", "SAME_ORGANIZATION_NO_COMMON_PERIOD", "同機構，無共同期間", "同一機構，但缺起始日期或期間確定不重疊；不確定。", "EvidenceBuilder.EmploymentEvidence", Identity + "#comparison-rules"),
+        ("EVIDENCE_DETAIL", "SAME_ORGANIZATION_NO_COMMON_PERIOD", "同機構，無共同期間", "同一機構，但缺起始日期或期間確定不重疊；無法判定（UNCERTAIN）。", "EvidenceBuilder.EmploymentEvidence", Identity + "#comparison-rules"),
         ("EVIDENCE_DETAIL", "SAME_NAMED_RELATIVE", "同名關係人", "雙方記載同名且同關係的關係人（冒號後為關係）；佐證。", "EvidenceBuilder.RelativeEvidence", Identity + "#evidence-groups"),
         ("EVIDENCE_DETAIL", "SAME_NAMED_SENIOR_MANAGER", "同名高階管理人", "法人件：雙方記載同名的高階管理人（職稱用語不必相同）；佐證。", "EvidenceBuilder.RelativeEvidence", Identity + "#evidence-groups"),
         ("EVIDENCE_DETAIL", "SAME_IMO_NUMBER", "船舶 IMO 號碼相同", "非自然人記錄：DIRECT_ENTITY_IDENTIFIER_MATCH 由雙方相同、通過檢查碼的船舶 IMO 號碼判定（不是登記號碼）；UNIQUE 佐證。", "EntityDecision.Decide", Identity + "#direct-entity-identifier-match"),
-        ("EVIDENCE_DETAIL", "SOFT_DIFFERENCE", "地址軟差異", "地址差異只是弱訊號，從不構成衝突；括號內為 Jaccard 相似度。", "EvidenceBuilder.AddressEvidence", Identity + "#comparison-rules"),
+        ("EVIDENCE_DETAIL", "SOFT_DIFFERENCE", "地址軟差異", "地址差異只是弱訊號，從不構成不一致（CONFLICT）；括號內為 Jaccard 相似度。", "EvidenceBuilder.AddressEvidence", Identity + "#comparison-rules"),
         ("EVIDENCE_DETAIL", "SAME_ADDRESS_NO_PERIOD", "相同地址，無期間", "地址結構鍵相同，但雙方都沒有居住期間；不是佐證。", "EvidenceBuilder.AddressEvidence", Identity + "#comparison-rules"),
         ("EVIDENCE_DETAIL", "NOT_IDENTICAL_AFTER_NORMALIZATION", "正規化後仍不同", "姓名正規化後不完全相同；括號內為相似度。", "NameComparison.CompareNames", Identity + "#name-comparison"),
         ("EVIDENCE_DETAIL", "NAME_ORDER_VARIANT", "姓名順序不同", "姓氏位置移動後姓名相同。", "NameComparison.CompareNames", Identity + "#name-comparison"),
@@ -188,7 +242,7 @@ public static class CodeCatalog
         ("EVIDENCE_DETAIL", EvidenceDetails.OrgNameFull, "公司名稱全名相同", "法人與名單組織記錄或收到網頁所列的公司：名稱的比對鍵相同（與姓名 EXACT 同一個鍵）；姓名證據為 EXACT。", "OrganisationNames.Compare", Identity + "#organisation-name-comparison"),
         ("EVIDENCE_DETAIL", EvidenceDetails.OrgNameStem, "公司名稱主體相同", "法人與名單組織記錄或收到網頁所列的公司：全名不同，去除分支機構與一個公司類型後的名稱主體相同，且至少 4 字；姓名證據為 PARTIAL。", "OrganisationNames.Compare", Identity + "#organisation-name-comparison"),
         ("EVIDENCE_DETAIL", EvidenceDetails.OrgNameStemShort, "公司名稱主體相同（短）", "法人與名單組織記錄或收到網頁所列的公司：全名不同，名稱主體相同但只有 2 或 3 字；短的名稱主體常與其他商號相同（量測：2 字時 32.6%），姓名證據為 PARTIAL，複核優先序 LOW；名單搜尋不以短的名稱主體找組織。", "OrganisationNames.Compare", Identity + "#organisation-name-comparison"),
-        ("EVIDENCE_DETAIL", EvidenceDetails.NotComparableCrossScript, "跨文字無法比對", "雙方姓名沒有共同的文字系統：自然人姓名為 PARTIAL；法人與組織記錄或網頁所列公司的名稱（一方只有中文寫法、另一方只有其他寫法，常見的譯名）為 UNCERTAIN，不算相符也不算衝突，名稱差異提示不列出。", "NameComparison.CompareNames, OrganisationNames.Compare", Identity + "#name-comparison"),
+        ("EVIDENCE_DETAIL", EvidenceDetails.NotComparableCrossScript, "跨文字無法比對", "雙方姓名沒有共同的文字系統：自然人姓名為 PARTIAL；法人與組織記錄或網頁所列公司的名稱（一方只有中文寫法、另一方只有其他寫法，常見的譯名）為無法判定（UNCERTAIN），不算相符也不算不一致，名稱差異提示不列出。", "NameComparison.CompareNames, OrganisationNames.Compare", Identity + "#name-comparison"),
         ("EVIDENCE_DETAIL", "VARIANT_CHARACTERS", "異體字", "受控異體字轉換後姓名相同。", "NameComparison.CompareNames", Identity + "#name-comparison"),
         ("EVIDENCE_DETAIL", "ROMANIZATION_VARIANT", "拼音系統差異", "羅馬拼音在不同拼音系統下讀音相同。", "NameComparison.CompareNames", Identity + "#name-comparison"),
         ("EVIDENCE_DETAIL", "PROFILE_MULTIPLE_DOB", "名單多個出生日期", "相符的出生日期只是名單眾多或分散的值之一；不是佐證。", "EvidenceBuilder.Build", Identity + "#reason-code-registry"),
@@ -217,10 +271,23 @@ public static class CodeCatalog
 
         ("COMPARISON_STATUS", "EXACT", "一致", "雙方值相同。", "EvidenceBuilder", Identity + "#comparison-rules"),
         ("COMPARISON_STATUS", "PARTIAL", "部分一致", "在較粗的精度上相符，或部分相同。", "EvidenceBuilder", Identity + "#comparison-rules"),
-        ("COMPARISON_STATUS", "CONFLICT", "不一致", "作為比對狀態：雙方值互相矛盾。作為證據方向（direction）：此項證據指向不同人，只與比對狀態 CONFLICT 同時出現。", "EvidenceBuilder", Identity + "#comparison-rules"),
+        ("COMPARISON_STATUS", "CONFLICT", "不一致", "雙方值互相矛盾。", "EvidenceBuilder", Identity + "#comparison-rules"),
         ("COMPARISON_STATUS", "UNCERTAIN", "無法判定", "雙方都有值，但無法判斷是否相同。", "EvidenceBuilder", Identity + "#comparison-rules"),
         ("COMPARISON_STATUS", "SUBJECT_MISSING", "無資料", "受檢對象沒有此項資料。與 PROFILE_MISSING 同一用語，以代碼區分。", "EvidenceBuilder", Identity + "#comparison-rules"),
         ("COMPARISON_STATUS", "PROFILE_MISSING", "無資料", "名單沒有此項資料。與 SUBJECT_MISSING 同一用語，以代碼區分。", "EvidenceBuilder", Identity + "#comparison-rules"),
+
+        ("EVIDENCE_DIRECTION", "PREREQUISITE", "前提", "證據方向：姓名、國籍與性別的證據，比對並列出，從不算作支持。", "EvidenceBuilder", Api + "#evidence"),
+        ("EVIDENCE_DIRECTION", "SUPPORT", "支持", "證據方向：此項證據支持是同一人。", "EvidenceBuilder", Api + "#evidence"),
+        ("EVIDENCE_DIRECTION", "NEUTRAL", "中性", "證據方向：此項證據既不支持也不反對是同一人，例如無法判定或無資料的比對。", "EvidenceBuilder", Api + "#evidence"),
+        ("EVIDENCE_DIRECTION", "CONFLICT", "不一致", "證據方向：此項證據指向不是同一人。", "EvidenceBuilder", Api + "#evidence"),
+        ("EVIDENCE_STRENGTH", "NONE", "無", "支持強度：此項證據不是佐證。", "EvidenceBuilder", StrengthDoc),
+        ("EVIDENCE_STRENGTH", "LOW", "低", "支持強度：偶然相符的機會最高的佐證，例如出生日期只相符到年。", "EvidenceBuilder", StrengthDoc),
+        ("EVIDENCE_STRENGTH", "MEDIUM", "中", "支持強度：偶然相符的機會較低的佐證，例如出生日期相符到月。", "EvidenceBuilder", StrengthDoc),
+        ("EVIDENCE_STRENGTH", "HIGH", "高", "支持強度：偶然相符的機會很低的佐證，例如雙方完整出生日期相符。", "EvidenceBuilder", StrengthDoc),
+        ("EVIDENCE_STRENGTH", "UNIQUE", "唯一", "支持強度：幾乎不會偶然相符的佐證：核發給單一自然人的同一證件號碼。", "EvidenceBuilder", StrengthDoc),
+        ("REVIEW_PRIORITY", "HIGH", "高", "複核優先序：最先複核，例如 PROBABLE_MATCH，或名單條件為 HIT 或 UNKNOWN 的 Sanction。", "AssessmentPolicy.Assess", Api + "#explanation-contents"),
+        ("REVIEW_PRIORITY", "NORMAL", "一般", "複核優先序：其次複核，例如只有部分佐證（第三階段第 5 列），或附加新聞與名單記錄不一致的 PROBABLE_MATCH。", "AssessmentPolicy.Assess", Api + "#explanation-contents"),
+        ("REVIEW_PRIORITY", "LOW", "低", "複核優先序：最後複核，其餘待審核的組合。", "AssessmentPolicy.Assess", Api + "#explanation-contents"),
 
         ("MERGE", "SHARED_DOCUMENT_KEY", "共同證件鍵", "兩筆名單有相同的可比對證件，合併為一組。", "ProfileMerge", Identity + "#profile-level-deduplication"),
         ("MERGE", "RECORDED_SOURCE_LINK", "來源記錄的連結", "來源明載兩筆名單為同一人，合併為一組。", "ProfileMerge", Identity + "#profile-level-deduplication"),
@@ -406,5 +473,7 @@ public static class CodeCatalog
         ("INPUT_PROBLEM", "MISSING_COLUMN", "缺少欄位", "疑似符合的名單資料缺少必要欄位。", "CaseTable.Read", Api + "#errors"),
         ("INPUT_PROBLEM", "PROFILE_ID_MISMATCH", "名單編號不符", "名單資料_<id> 檔內宣告的 Profile_ID 不是檔名的 id。", "TxtCaseReader.ReadFiles", Api + "#errors"),
         ("INPUT_PROBLEM", "NOT_IN_CASE_TABLE", "不在疑似名單表", "要求名單搜尋（searchList）時，請求送來的名單或新聞檔屬於疑似名單表以外的名單。", "TxtCaseReader.RequireFilesOfTableRows", Identity + "#the-list-search-of-a-case"),
-    }.ToDictionary(e => e.Code, e => new CodeEntry(e.Code, e.Kind, e.Name, e.Description, e.Rule, e.Doc), StringComparer.Ordinal);
+    }.ToDictionary(e => (e.Kind, e.Code), e => new CodeEntry(e.Code, e.Kind, e.Name, e.Description, e.Rule, e.Doc));
+
+    private static readonly ILookup<string, CodeEntry> ByCode = All.Values.OrderBy(e => e.Kind, StringComparer.Ordinal).ToLookup(e => e.Code, StringComparer.Ordinal);
 }

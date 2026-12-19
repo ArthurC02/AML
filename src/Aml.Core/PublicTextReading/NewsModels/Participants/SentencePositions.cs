@@ -19,9 +19,12 @@ internal sealed class SentencePositions
         this.map = map;
     }
 
-    /// <summary>Null when the sentences do not hold the text's characters other than white space, in order.</summary>
+    /// <summary>Null when the sentences do not hold the text's characters other than white space, in order, or a token does not
+    /// lie inside the text, its start not after its end nor before the start of the token ahead of it.</summary>
     internal static SentencePositions? Of(string text, IReadOnlyList<string> sentences, IReadOnlyList<TextToken> tokens)
     {
+        if (!Enumerable.Range(0, tokens.Count).All(i => tokens[i].Start >= (i == 0 ? 0 : tokens[i - 1].Start) && tokens[i].Start <= tokens[i].End && tokens[i].End <= text.Length))
+            return null;
         var counts = TextSpacing.NonWhiteSpaceBefore(text);
         var map = new int[sentences.Count][];
         var at = 0;

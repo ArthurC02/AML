@@ -79,6 +79,8 @@ public class DocumentAgeTests
     [InlineData("同名被告張文華並非本案張文華。")]
     [InlineData("董事張文華被害。")]
     [InlineData(Director + "另案國中生遭霸凌。")] // a child cue far from the name silences the item
+    [InlineData(Director + "另有一名12歲男子到案。")] // so does a minor's age stated anywhere, in either unit
+    [InlineData(Director + "另有一名12岁男子到案。")]
     // A guardian, a civil or inheritance matter, schooling or young age, a kinship word, a role word inside another word.
     [InlineData("董事張文華（由法定代理人代理）出席。")]
     [InlineData("被告張文華（法定代理人陳大同）涉詐欺。")]
@@ -119,6 +121,15 @@ public class DocumentAgeTests
         var r = IdentityDecisionPolicy.Decide(Customer(Child, id), Profile() with { Documents = [id] }, [Item(Director)]);
         Assert.Equal((IdentityDecision.ProbableMatch, 2, (string?)null), (r.Decision, r.Stage3Row, r.HardConflict));
         Assert.Contains(ReasonCodes.AgeImplausibleAtDocument, r.ReasonCodes);
+    }
+
+    // An adult's age stated elsewhere silences nothing; 卅五 is 35, not 5.
+    [Theory]
+    [InlineData(Director + "另有一名35歲男子到案。")]
+    [InlineData(Director + "另有一名卅五歲男子到案。")]
+    public void An_adult_age_stated_elsewhere_leaves_the_hint(string text)
+    {
+        Assert.True(Hints(Decide(Child, Item(text))));
     }
 
     [Fact]

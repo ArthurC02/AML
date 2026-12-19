@@ -209,7 +209,7 @@ public sealed class PlatformStub(Func<HttpRequestMessage, CancellationToken, Tas
     public static HttpClient Client(PlatformStub stub) => new(stub) { BaseAddress = new Uri("http://platform.test/") };
 
     /// <summary>The bank's code catalog, as the bank host gives it to its clients.</summary>
-    public static bool KnownCode(string code, string kind) => Aml.Core.Cases.Codes.CodeCatalog.All.TryGetValue(code, out var entry) && entry.Kind == kind;
+    public static bool KnownCode(string code, string kind) => Aml.Core.Cases.Codes.CodeCatalog.All.ContainsKey((kind, code));
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {

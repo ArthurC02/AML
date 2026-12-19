@@ -1,7 +1,7 @@
 using System.Text.RegularExpressions;
 using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.PublicTextReading.ProcedureEvents;
-using static Aml.Core.PublicTextReading.NewsModels.Participants.FeatureScales;
+using static Aml.Core.PublicTextReading.NewsModels.Asking.FeatureScales;
 
 namespace Aml.Core.PublicTextReading.NewsModels.Participants;
 
@@ -18,7 +18,7 @@ internal static class EventFrames
 
     private sealed record Named(int Person, string Form, int At);
 
-    /// <summary>Per occurrence and person the ten frame values; null when the event model does not give one answer a question.</summary>
+    /// <summary>Per occurrence and person the frame values; null when the event model does not give one answer a question.</summary>
     internal static float[][][]? Read(EventRoster roster, IReadOnlyList<EventOccurrence> occurrences, INewsModel model, Func<string, string, bool> fits)
     {
         var frames = occurrences.Select(o => o.People.Select(_ => Unframed()).ToArray()).ToArray();
@@ -73,11 +73,11 @@ internal static class EventFrames
         [1, Flag(index >= 0), Flag(joint && index >= 0), Flag(people == 1 && index >= 0), Flag(clause.Cross), Flag(multi), Count(people), clause.Depth / 2f,
             Flag(index >= 0 && index == people - 1), -1];
 
-    // The clauses the most persons share first, then across sentences, then the weaker answers; at most 12, and only what the
+    // The clauses the most persons share first, then across sentences, then the weaker answers; at most MaxRereads, and only what the
     // reading's classification limit leaves.
     private static bool Reread(EventRoster roster, List<Plan> plans, float[][][] frames, INewsModel model)
     {
-        var todo = plans.OrderByDescending(p => p.Shared).ThenByDescending(p => p.Cross).ThenBy(p => p.Probability >= .4f)
+        var todo = plans.OrderByDescending(p => p.Shared).ThenByDescending(p => p.Cross).ThenBy(p => p.Probability >= EventAnswers.EventThresholdAsFloat)
             .ThenBy(p => p.SentenceIndex).ThenBy(p => p.At).ThenBy(p => p.Name, StringComparer.Ordinal)
             .Select(p => (p.Name, p.Span)).Distinct().Take(Math.Min(MaxRereads, Math.Max(0, EventQuestions.MaxClassifications - roster.Questions.Count))).ToArray();
         if (todo.Length == 0) return true;

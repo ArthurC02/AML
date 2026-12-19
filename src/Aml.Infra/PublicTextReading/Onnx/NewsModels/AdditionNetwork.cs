@@ -11,8 +11,10 @@ internal sealed class AdditionNetwork
 
     internal AdditionNetwork(float[][][] nets, float bar)
     {
+        if (nets.Any(w => w is null || w.Any(a => a is null))) throw new InvalidDataException("null weights");
         if (nets.Length != 2 || nets.Any(w => !w.Select(a => a.Length).SequenceEqual([Features * Hidden, Hidden, Hidden, 1])))
             throw new InvalidDataException("The addition scorer needs two networks of 50 × 24 × 1 weights");
+        if (!float.IsFinite(bar)) throw new InvalidDataException("The addition scorer's bar is not finite");
         this.nets = nets;
         Bar = bar;
     }
@@ -25,9 +27,7 @@ internal sealed class AdditionNetwork
         {
             using var file = JsonDocument.Parse(File.ReadAllText(path));
             var root = file.RootElement;
-            var nets = root.GetProperty("nets").Deserialize<float[][][]>() ?? [];
-            return nets.Any(w => w is null || w.Any(a => a is null)) ? throw new InvalidDataException("null weights")
-                : new(nets, root.GetProperty("add").GetSingle());
+            return new(root.GetProperty("nets").Deserialize<float[][][]>() ?? [], root.GetProperty("add").GetSingle());
         }
         catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or FormatException or InvalidDataException)
         {

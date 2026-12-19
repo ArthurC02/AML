@@ -714,7 +714,7 @@ public class IdentityRuleTests
     [InlineData("1980-05-20", "2026-03-01", "張文華（30歲）與李四（45歲）涉嫌詐欺。", ReasonCodes.AgeDifferenceAtReport, null, 1, IdentityDecision.Review)]
     [InlineData("1980-05-20", "2026-03-01", "李四（45歲）、張文華（30歲）涉嫌詐欺。", ReasonCodes.AgeDifferenceAtReport, null, 1, IdentityDecision.Review)]
     [InlineData("1980-05-20", "2026-03-01", "王大同（45歲左右）涉嫌詐欺。|張文華（30歲）否認。", ReasonCodes.AgeDifferenceAtReport, ReasonCodes.StatedDobConflict, null, IdentityDecision.NoMatch)]
-    // handoff 535: an event age after 歲時 is not compared; an age the forms do not read never concludes.
+    // An event age after 歲時 is not compared; an age the forms do not read never concludes.
     [InlineData("1980-05-20", "2026-03-01", "張文華30歲時的照片昨日曝光。", ReasonCodes.AgeNotComparable, null, 6, IdentityDecision.Review)]
     [InlineData("1990-05-20", "2026-03-01", "30歲至40歲的張文華涉嫌詐欺。", ReasonCodes.AgeDifferenceAtReport, null, 1, IdentityDecision.Review)]
     [InlineData("1980-05-20", "2026-03-01", "時年約 30 歲的張文華涉嫌詐欺。", ReasonCodes.AgeDifferenceAtReport, null, 1, IdentityDecision.Review)]
@@ -798,10 +798,10 @@ public class IdentityRuleTests
     [InlineData("張文華|李小明", "\U0000F9E1小明（30歲）。", IdentityDecision.NoMatch, IdentityDecision.ProbableMatch)]
     [InlineData("張文華|\U0000F9E1小明", "李小明（30歲）。", IdentityDecision.NoMatch, IdentityDecision.ProbableMatch)]
     [InlineData("張文華|Chang Wen-hua", "Ｃｈａｎｇ Ｗｅｎ-ｈｕａ, aged 30, was indicted.", IdentityDecision.NoMatch, IdentityDecision.ProbableMatch)]
-    // Fourth pass: an uncertain far age blocks the document match.
+    // An uncertain far age blocks the document match.
     [InlineData("張文華|Chang Wen-hua", "Chang Wen-hua, age over 25, was indicted.", IdentityDecision.Review, IdentityDecision.ProbableMatch)]
     [InlineData("張文華|Chang Wen-hua", "25 years old, the defendant Chang Wen-hua was indicted.", IdentityDecision.Review, IdentityDecision.ProbableMatch)]
-    // Fifth pass: the age next to a name ending in a numeral, and the English number nearest its marker, block the document match.
+    // The age next to a name ending in a numeral, and the English number nearest its marker, block the document match.
     [InlineData("張文華|李四", "李四 60歲左右。", IdentityDecision.Review, IdentityDecision.ProbableMatch)]
     [InlineData("張文華|李四", "李四60歲到案說明。", IdentityDecision.Review, IdentityDecision.ProbableMatch)]
     [InlineData("張文華|林百", "林百 25歲左右。", IdentityDecision.Review, IdentityDecision.ProbableMatch)]
@@ -813,14 +813,31 @@ public class IdentityRuleTests
     [InlineData("張文華|Chang Wen-hua", "Chang Wen-hua, aged about 25, stole $50 million.", IdentityDecision.Review, IdentityDecision.ProbableMatch)]
     [InlineData("張文華|Chang Wen-hua", "On May 20, Chang Wen-hua (60 years old) was indicted.", IdentityDecision.Review, IdentityDecision.ProbableMatch)]
     [InlineData("張文華|Chang Wen-hua", "On May 20, Chang Wen-hua, 60 y/o, was indicted.", IdentityDecision.Review, IdentityDecision.ProbableMatch)]
-    // Sixth pass: and, or and a slash give separate ages, a date chain is no range; each far age blocks the document match.
+    // And, or and a slash give separate ages, a date chain is no range; each far age blocks the document match.
     [InlineData("張文華|Chang Wen-hua", "Chang Wen-hua and John Smith, aged 20 and 60 respectively.", IdentityDecision.Review, IdentityDecision.ProbableMatch)]
     [InlineData("張文華|Chang Wen-hua", "Chang Wen-hua, aged 20 or 60, was indicted.", IdentityDecision.Review, IdentityDecision.ProbableMatch)]
     [InlineData("張文華|Chang Wen-hua", "Chang Wen-hua, aged 20/60, was indicted.", IdentityDecision.Review, IdentityDecision.ProbableMatch)]
     [InlineData("張文華|Chang Wen-hua", "Chang Wen-hua, 20 or 60 years old, was indicted.", IdentityDecision.Review, IdentityDecision.ProbableMatch)]
     [InlineData("張文華|Chang Wen-hua", "20/60-year-old Chang Wen-hua was indicted.", IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    // A fullwidth slash links as a slash does: the far 60 beside the compatible 45 blocks the document match.
+    [InlineData("張文華|Chang Wen-hua", "Chang Wen-hua, aged 45／60, was indicted.", IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    // Every accepted link (words, every dash, &, a list's comma, a Chinese link) leaves the far 60 to block.
+    [InlineData("張文華|Chang Wen-hua", "45 through 60-year-old Chang Wen-hua was indicted.", IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("張文華|Chang Wen-hua", "45 thru 60-year-old Chang Wen-hua was indicted.", IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("張文華|Chang Wen-hua", "60－to－45-year-old Chang Wen-hua was indicted.", IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("張文華|Chang Wen-hua", "Chang Wen-hua, aged 45 through 60, was indicted.", IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("張文華|Chang Wen-hua", "Chang Wen-hua, aged 45‐60, was indicted.", IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("張文華|Chang Wen-hua", "Chang Wen-hua, aged 45–to–60, was indicted.", IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("張文華|Chang Wen-hua", "Chang Wen-hua and John Smith, aged 45 & 60 respectively.", IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("張文華|Chang Wen-hua", "Chang Wen-hua and two others, aged 45, 50 and 60.", IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("張文華|Chang Wen-hua", "Chang Wen-hua, aged 45, 50 and 60, were indicted.", IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("張文華|Chang Wen-hua", "Chang Wen-hua, aged 45至60, was indicted.", IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("張文華", "張文華，30‐45歲。", IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    // A number of another kind joined by a link is an uncertain age: it blocks, never concludes; one not joined stays out.
+    [InlineData("張文華|Chang Wen-hua", "Chang Wen-hua, aged 45 & 10 others, was indicted.", IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("張文華|Chang Wen-hua", "Chang Wen-hua, aged 45, sentenced to 10 years.", IdentityDecision.Review, IdentityDecision.Match)]
     [InlineData("張文華|Chang Wen-hua", "2026-03-01 — 60-year-old Chang Wen-hua was indicted.", IdentityDecision.Review, IdentityDecision.ProbableMatch)]
-    // Seventh pass: an implausible nearest number, a descending pair or a dateline before the age leaves the far age to block.
+    // An implausible nearest number, a descending pair or a dateline before the age leaves the far age to block.
     [InlineData("張文華|Chang Wen-hua", "Chang Wen-hua, 25 or 150 years old, was indicted.", IdentityDecision.Review, IdentityDecision.ProbableMatch)]
     [InlineData("張文華|Chang Wen-hua", "Chang Wen-hua, 25/150 years old, was indicted.", IdentityDecision.Review, IdentityDecision.ProbableMatch)]
     [InlineData("張文華|Chang Wen-hua", "Chang Wen-hua, aged 150 or 25, was indicted.", IdentityDecision.Review, IdentityDecision.ProbableMatch)]
@@ -843,6 +860,98 @@ public class IdentityRuleTests
         Assert.Equal(with, IdentityDecisionPolicy.Decide(s with { Document = NationalId }, p with { Documents = [new("TW_NATIONAL_ID", "A123456789", "TW")] }, news).Decision);
     }
 
+    // A customer aged 60 at the item (2026-03-01) and the linked 45 beside it: far and uncertain, it blocks the document
+    // match and never concludes.
+    [Theory]
+    [InlineData("45 through 60-year-old Chang Wen-hua was indicted.")]
+    [InlineData("45 thru 60-year-old Chang Wen-hua was indicted.")]
+    [InlineData("45−60-year-old Chang Wen-hua was indicted.")]
+    [InlineData("45 & 60-year-old Chang Wen-hua was indicted.")]
+    [InlineData("Chang Wen-hua, aged 45, 50 and 60, were indicted.")]
+    public void A_linked_far_age_blocks_the_customer_at_the_other_end(string text)
+    {
+        var p = Profile("張文華", "Chang Wen-hua");
+        var s = Subject("張文華", new PartialDate(1965, 5, 20));
+        IReadOnlyList<NewsItem> news = [News(text, new PartialDate(2026, 3, 1))];
+        Assert.Equal(IdentityDecision.Review, IdentityDecisionPolicy.Decide(s, p, news).Decision);
+        Assert.Equal(IdentityDecision.ProbableMatch, IdentityDecisionPolicy.Decide(s with { Document = NationalId }, p with { Documents = [new("TW_NATIONAL_ID", "A123456789", "TW")] }, news).Decision);
+    }
+
+    // For a customer aged 45 or 60 at the item (2026-03-01): linked ages never conclude NO_MATCH and never let the document
+    // match through; a single certain age concludes as before; a duration after aged reads no age, so nothing blocks the
+    // document match. Text, customer's birth year → without, with the agreeing document.
+    [Theory]
+    [InlineData("The court sentenced Chang Wen-hua, aged 60, to 6 months in prison.", 1980, IdentityDecision.NoMatch, IdentityDecision.ProbableMatch)]
+    [InlineData("The court sentenced Chang Wen-hua, aged 60, to 6 months in prison.", 1965, IdentityDecision.Review, IdentityDecision.Match)]
+    [InlineData("45, 60-year-old Chang Wen-hua was indicted.", 1980, IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("45, 60-year-old Chang Wen-hua was indicted.", 1965, IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("45，60歲的張文華涉嫌詐欺。", 1980, IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("45，60歲的張文華涉嫌詐欺。", 1965, IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("Chang Wen-hua, 60, 45 years old, was indicted.", 1980, IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("Chang Wen-hua, 60, 45 years old, was indicted.", 1965, IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("Chang Wen-hua, aged 45, 60 respectively.", 1980, IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("Chang Wen-hua, aged 45, 60 respectively.", 1965, IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("Chang Wen-hua, aged 45, & 60.", 1980, IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("Chang Wen-hua, aged 45, & 60.", 1965, IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("The court sentenced Chang Wen-hua, aged 45, to 10 years in prison.", 1980, IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("The court sentenced Chang Wen-hua, aged 45, to 10 years in prison.", 1965, IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("Chang Wen-hua, aged 45, 2024-05-01, was indicted.", 1980, IdentityDecision.Review, IdentityDecision.Match)]
+    [InlineData("Chang Wen-hua, aged 45, 2024-05-01, was indicted.", 1965, IdentityDecision.NoMatch, IdentityDecision.ProbableMatch)]
+    [InlineData("On May 20, 45-year-old Chang Wen-hua was indicted.", 1965, IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("Chang Wen-hua, aged 45, 60 — days later both were indicted.", 1980, IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("Chang Wen-hua, aged 45, 60 — days later both were indicted.", 1965, IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("Chang Wen-hua, aged 45, 50/55/60.", 1980, IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("Chang Wen-hua, aged 45, 50/55/60.", 1965, IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("May 45, 60-year-old Chang Wen-hua was indicted.", 1980, IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("May 45, 60-year-old Chang Wen-hua was indicted.", 1965, IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("Chang Wen-hua, aged 45, 150 and 60.", 1980, IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("Chang Wen-hua, aged 45, 150 and 60.", 1965, IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("張文華（四十五，五十，五十五，六十歲）涉嫌詐欺。", 1980, IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("張文華（四十五，五十，五十五，六十歲）涉嫌詐欺。", 1965, IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("Chang Wen-hua, aged 60 days after his arrest, confessed.", 1980, IdentityDecision.Review, IdentityDecision.Match)]
+    [InlineData("Chang Wen-hua, aged 3.5 months, was found.", 1980, IdentityDecision.Review, IdentityDecision.Match)]
+    [InlineData("四十五，六十歲的張文華涉嫌詐欺。", 1980, IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("四十五，六十歲的張文華涉嫌詐欺。", 1965, IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("Chang Wen-hua, aged 45, 05/01/2024, was indicted.", 1980, IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("Chang Wen-hua, aged 45, 05/01/2024, was indicted.", 1965, IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("Chang Wen-hua, aged 45, 2024—60.", 1965, IdentityDecision.NoMatch, IdentityDecision.ProbableMatch)]
+    [InlineData("Chang Wen-hua, aged 60—2024 fraud case.", 1980, IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("Chang Wen-hua, aged 45, 60—days later both were indicted.", 1965, IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("現年五，60歲的張文華涉嫌詐欺。", 1965, IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("被告周八，60歲的張文華涉嫌詐欺。", 1965, IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("被告周九，45歲的張文華涉嫌詐欺。", 1965, IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("涉案之五，60歲的張文華涉嫌詐欺。", 1965, IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("Chang Wen-hua, aged 45，was indicted.", 1980, IdentityDecision.Review, IdentityDecision.Match)]
+    [InlineData("Chang Wen-hua, aged 45，was indicted.", 1965, IdentityDecision.NoMatch, IdentityDecision.ProbableMatch)]
+    public void Linked_ages_never_conclude_and_a_single_certain_age_still_does(string text, int birthYear, IdentityDecision without, IdentityDecision with)
+    {
+        var p = Profile("張文華", "Chang Wen-hua");
+        var s = Subject("張文華", new PartialDate(birthYear, 5, 20));
+        IReadOnlyList<NewsItem> news = [News(text, new PartialDate(2026, 3, 1))];
+        Assert.Equal(without, IdentityDecisionPolicy.Decide(s, p, news).Decision);
+        Assert.Equal(with, IdentityDecisionPolicy.Decide(s with { Document = NationalId }, p with { Documents = [new("TW_NATIONAL_ID", "A123456789", "TW")] }, news).Decision);
+    }
+
+    // A name ending in a numeral is no neighbour of the age read after it: the single certain age still concludes.
+    [Theory]
+    [InlineData("張正一", "張正一，45歲，涉嫌詐欺。", 1965, IdentityDecision.NoMatch, IdentityDecision.ProbableMatch)]
+    [InlineData("張正一", "張正一，45歲，涉嫌詐欺。", 1980, IdentityDecision.Review, IdentityDecision.Match)]
+    [InlineData("林文九", "林文九, 45 years old, was indicted.", 1965, IdentityDecision.NoMatch, IdentityDecision.ProbableMatch)]
+    public void A_name_ending_in_a_numeral_leaves_its_age_certain(string name, string text, int birthYear, IdentityDecision without, IdentityDecision with)
+    {
+        var p = Profile(name);
+        var s = Subject(name, new PartialDate(birthYear, 5, 20));
+        IReadOnlyList<NewsItem> news = [News(text, new PartialDate(2026, 3, 1))];
+        Assert.Equal(without, IdentityDecisionPolicy.Decide(s, p, news).Decision);
+        Assert.Equal(with, IdentityDecisionPolicy.Decide(s with { Document = NationalId }, p with { Documents = [new("TW_NATIONAL_ID", "A123456789", "TW")] }, news).Decision);
+    }
+
+    // A Latin name beside Chinese characters is a mention: its uncertain compatible age keeps a NO_MATCH from concluding.
+    [Theory]
+    [InlineData("John Smith", "John Smith（45歲）涉嫌詐欺。被告John Smith年約60歲。", 1965, IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    public void A_latin_name_beside_chinese_characters_keeps_its_age(string name, string text, int birthYear, IdentityDecision without, IdentityDecision with) =>
+        A_name_ending_in_a_numeral_leaves_its_age_certain(name, text, birthYear, without, with);
+
     // A far single age blocks the direct name and birth match of the uncommon 阮彥澄 (both born on the customer DOB, item
     // dated 2026-03-01): in a closed form, or unread and so uncertain; each number of a range is its own age (extraction-and-normalization.md#ages-in-source-text).
     // Customer DOB, text → stated age detail, stage 3 row, decision.
@@ -861,7 +970,7 @@ public class IdentityRuleTests
     [InlineData("1980-05-20", "阮彥澄（約45歲）涉嫌詐欺。", ReasonCodes.AgeCompatibleAtReport, null, IdentityDecision.Match)]
     [InlineData("1990-05-20", "阮彥澄，30至40歲。", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
     [InlineData("1990-05-20", "阮彥澄30歲至40足歲涉嫌詐欺。", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
-    // handoff 535 third pass.
+    // An approximation, a respectively list or a choice of numbers next to the name: the far age blocks.
     [InlineData("1980-05-20", "阮彥澄（男，約25歲）涉嫌詐欺。", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
     [InlineData("1980-05-20", "阮彥澄（男，不到30歲）涉嫌詐欺。", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
     [InlineData("1980-05-20", "檢方指出，25歲左右的阮彥澄涉嫌詐欺。", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
@@ -875,7 +984,7 @@ public class IdentityRuleTests
     [InlineData("1990-05-20", "30及40歲的阮彥澄涉嫌詐欺。", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
     [InlineData("1990-05-20", "30/40歲的阮彥澄涉嫌詐欺。", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
     [InlineData("1990-05-20", "30〜40歲的阮彥澄涉嫌詐欺。", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
-    // Fourth pass.
+    // A fraction is dropped (2.5 is 2); a list, an age in a bracket before the name or after a list number stays uncertain.
     [InlineData("2023-09-01", "阮彥澄，2.5歲。", ReasonCodes.AgeCompatibleAtReport, null, IdentityDecision.Match)]
     [InlineData("1990-05-20", "30歲及40歲的阮彥澄涉嫌詐欺。", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
     [InlineData("1980-05-20", "王大同、阮彥澄分別為44歲、25歲，時任公司董事。", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
@@ -887,13 +996,13 @@ public class IdentityRuleTests
     [InlineData("1980-05-20", "一、二十五歲的阮彥澄涉嫌詐欺。", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
     [InlineData("1980-05-20", "10、25歲的阮彥澄涉嫌詐欺。", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
     [InlineData("1980-05-20", "阮彥澄，時年20歲，現25歲左右。", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
-    // Fifth pass: numbers apart by 、 or a choice are separate ages, each far.
+    // Numbers apart by 、 or a choice are separate ages, each far.
     [InlineData("1980-05-20", "一、60歲的阮彥澄涉嫌詐欺。", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
     [InlineData("1980-05-20", "1、60歲的阮彥澄涉嫌詐欺。", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
     [InlineData("1980-05-20", "一、六十歲的阮彥澄涉嫌詐欺。", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
     [InlineData("1980-05-20", "10、60歲的阮彥澄涉嫌詐欺。", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
     [InlineData("1980-05-20", "王大同、阮彥澄分別為20、60歲。", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
-    // Sixth pass: list numbering and a date before the age are separate ages; the age itself is far.
+    // List numbering and a date before the age are separate ages; the age itself is far.
     [InlineData("1980-05-20", "1. 60歲的阮彥澄涉嫌詐欺。", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
     [InlineData("1980-05-20", "2. 60歲的阮彥澄涉嫌詐欺。", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
     [InlineData("1980-05-20", "10. 60歲的阮彥澄涉嫌詐欺。", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
@@ -903,7 +1012,7 @@ public class IdentityRuleTests
     [InlineData("1980-05-20", "阮彥澄，114-05-20 25歲左右。", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
     [InlineData("1980-05-20", "阮彥澄，2025-05-20 60歲左右。", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
     [InlineData("1980-05-20", "2026-03-01 — 60歲的阮彥澄涉嫌詐欺。", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
-    // Seventh pass: every far number of the expression stays and blocks.
+    // Every far number of the expression stays and blocks.
     [InlineData("1980-05-20", "王大同、阮彥澄分別為25、五六十歲。", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
     [InlineData("1980-05-20", "阮彥澄，25或五六十歲。", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
     [InlineData("1980-05-20", "王大同、阮彥澄分別為25、150歲。", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
@@ -932,7 +1041,7 @@ public class IdentityRuleTests
     [InlineData("1980-05-20", "多數38歲的阮彥澄涉嫌詐欺。", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
     [InlineData("1980-05-20", "阮彥澄，25歲或45歲時涉嫌詐欺。", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
     [InlineData("1980-05-20", "阮彥澄，時年45歲或25歲。", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
-    // Eighth pass: a teen after 數 and an age with a fullwidth plus stay far.
+    // A teen after 數 and an age with a fullwidth plus stay far.
     [InlineData("2000-05-20", "阮彥澄等人全數十八歲。", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
     [InlineData("2000-05-20", "阮彥澄等人全數十四歲。", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
     [InlineData("2000-05-20", "被告阮彥澄等人多數十八歲。", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
@@ -949,7 +1058,7 @@ public class IdentityRuleTests
         Assert.Equal((detail, row, decision), (r.Evidence.GetValueOrDefault(EvidenceGroup.StatedAge)?.Detail, r.Stage3Row, r.Decision));
     }
 
-    // handoff 535 second pass: an age the closed forms do not read never lets a far age conclude, whatever else the sentence
+    // An age the closed forms do not read never lets a far age conclude, whatever else the sentence
     // reads; each number of a range is its own age, an unparsed numeral none (extraction-and-normalization.md#ages-in-source-text). Profile 張文華 /
     // Chang Wen-hua, no DOB, items dated 2026-03-01. Customer DOB, items (| between them) → stated age detail, row, decision.
     [Theory]
@@ -975,7 +1084,7 @@ public class IdentityRuleTests
     [InlineData("1980-05-20", "Chang Wen-hua, aged under 45, was indicted.|Chang Wen-hua, aged 30, denied.", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
     [InlineData("1988-05-20", "張文華、王大同分別為年滿 30 至 40 歲、50歲。|張文華（25歲）否認。", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
     [InlineData("1988-05-20", "張文華、王大同分別為超過三十五至四十歲、50歲。|張文華（25歲）否認。", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
-    // Third pass: nothing in the sentence cuts what the name's window holds.
+    // Nothing in the sentence cuts what the name's window holds.
     [InlineData("1980-05-20", "張文華（男，約45歲）涉嫌詐欺。|張文華（30歲）否認。", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
     [InlineData("1980-05-20", "張文華，30歲、約45歲。|張文華（30歲）否認。", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
     [InlineData("1980-05-20", "張文華（男，幾十歲）涉嫌詐欺。|張文華（30歲）否認。", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
@@ -1003,8 +1112,8 @@ public class IdentityRuleTests
     [InlineData("1990-05-20", "30及40歲的張文華涉嫌詐欺。", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
     [InlineData("1990-05-20", "30/40歲的張文華涉嫌詐欺。", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
     [InlineData("1990-05-20", "30〜40歲的張文華涉嫌詐欺。", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
-    [InlineData("1980-05-20", "Chang Wen-hua, aged 3.5 months, was found.", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
-    // Fourth pass.
+    [InlineData("1980-05-20", "Chang Wen-hua, aged 3.5 months, was found.", null, 6, IdentityDecision.Review)]
+    // Fractions, event ages, slashes, respectively lists and decades: the far age still blocks.
     [InlineData("1980-05-20", "2.5-year-old Chang Wen-hua was found.", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
     [InlineData("1980-05-20", "2.5歲的張文華被發現。", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
     [InlineData("1980-05-20", "2．5歲的張文華被發現。", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
@@ -1026,7 +1135,7 @@ public class IdentityRuleTests
     [InlineData("1980-05-20", "In their 40s, the suspect Chang Wen-hua was indicted.|Chang Wen-hua, aged 30, denied.", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
     [InlineData("1980-05-20", "45 years old, the defendant Chang Wen-hua was indicted.|Chang Wen-hua, aged 30, denied.", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
     [InlineData("1980-05-20", "張文華，時年20歲，現45歲左右。|張文華（30歲）否認。", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
-    // Fifth pass: a symbol or an approximation word before the number leaves the form unread.
+    // A symbol or an approximation word before the number leaves the form unread.
     [InlineData("1980-05-20", "＞30歲的張文華涉嫌詐欺。", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
     [InlineData("1980-05-20", ">30歲的張文華涉嫌詐欺。", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
     [InlineData("1980-05-20", "≥30歲的張文華涉嫌詐欺。", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
@@ -1041,7 +1150,7 @@ public class IdentityRuleTests
     [InlineData("1980-05-20", "over-30-year-old Chang Wen-hua was indicted.", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
     [InlineData("1990-05-20", "30 / 40-year-old Chang Wen-hua was indicted.", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
     [InlineData("1990-05-20", "30〜40-year-old Chang Wen-hua was indicted.", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
-    // Sixth pass: a range is two ages, so a customer strictly inside it differs from both.
+    // A range is two ages, so a customer strictly inside it differs from both.
     [InlineData("1990-05-20", "30-40歲的張文華涉嫌詐欺。", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
     [InlineData("1990-05-20", "30至40歲的張文華涉嫌詐欺。", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]
     [InlineData("1990-05-20", "Chang Wen-hua, aged 30 to 40, was indicted.", ReasonCodes.AgeDifferenceAtReport, 1, IdentityDecision.Review)]

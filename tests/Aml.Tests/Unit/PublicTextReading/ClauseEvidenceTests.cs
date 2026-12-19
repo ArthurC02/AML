@@ -19,7 +19,7 @@ public sealed class ClauseEvidenceTests
     [InlineData(false, .40f, false)]
     [InlineData(true, .39f, false)]
     public void Alone_when_a_clause_naming_no_other_suspect_answers_it(bool solo, float p, bool alone) =>
-        Assert.Equal(alone, OwnClauseEvidence.Of(Detention, [0], new[] { Window(0, 0, "張文華遭羈押", solo, true, ["Detention"], ("Detention", p)) }.ToLookup(r => r.V.A)).Alone);
+        Assert.Equal(alone, OwnClauseEvidence.Of(Detention, [0], new[] { Window(0, 0, "張文華遭羈押", solo, true, ["Detention"], ("Detention", p)) }.ToLookup(r => r.Window.Person)).Alone);
 
     [Theory]
     [InlineData(.90f, .80f, new string[0], true)]
@@ -28,7 +28,7 @@ public sealed class ClauseEvidenceTests
     [InlineData(.90f, .80f, new[] { "Detention" }, false)]
     public void Stated_twice_alone_without_the_labels_own_trigger(float first, float second, string[] types, bool twice)
     {
-        var bank = new[] { Window(0, 0, "張文華在家中", true, true, types, ("Detention", first)), Window(0, 0, "張文華在家中，隨後", true, true, [], ("Detention", second)) }.ToLookup(r => r.V.A);
+        var bank = new[] { Window(0, 0, "張文華在家中", true, true, types, ("Detention", first)), Window(0, 0, "張文華在家中，隨後", true, true, [], ("Detention", second)) }.ToLookup(r => r.Window.Person);
 
         Assert.Equal(twice, OwnClauseEvidence.Of(Detention, [0], bank).StatedTwiceAlone);
     }
@@ -36,7 +36,7 @@ public sealed class ClauseEvidenceTests
     private static RivalClauseEvidence Rival(string sentence, float rival, params ClauseReading[] own)
     {
         List<string> lines = [sentence];
-        var views = own.Append(Window(1, 0, "李大明遭羈押", true, true, ["Detention"], ("Detention", rival))).ToLookup(r => r.V.A);
+        var views = own.Append(Window(1, 0, "李大明遭羈押", true, true, ["Detention"], ("Detention", rival))).ToLookup(r => r.Window.Person);
         return RivalClauseEvidence.Of(Detention, [0], lines, People, [new Question(0, "張文華", sentence, false, false)], [new Dictionary<string, float> { ["Detention"] = .5f }], views)!;
     }
 
@@ -61,5 +61,5 @@ public sealed class ClauseEvidenceTests
 
     [Fact]
     public void Answers_not_one_a_question_give_nothing() =>
-        Assert.Null(RivalClauseEvidence.Of(Detention, [0], ["張文華遭羈押"], People, [], [new Dictionary<string, float>()], Array.Empty<ClauseReading>().ToLookup(r => r.V.A)));
+        Assert.Null(RivalClauseEvidence.Of(Detention, [0], ["張文華遭羈押"], People, [], [new Dictionary<string, float>()], Array.Empty<ClauseReading>().ToLookup(r => r.Window.Person)));
 }

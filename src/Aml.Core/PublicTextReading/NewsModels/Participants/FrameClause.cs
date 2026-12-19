@@ -19,7 +19,7 @@ internal sealed record FrameClause(IReadOnlyList<string> Sentences, int Sentence
         return new(sentences, j, left, right, line[left..right], 0, false);
     }
 
-    /// <summary>The clause before, joined; at a sentence's start the sentence before, of at most 160 characters, after which it
+    /// <summary>The clause before, joined; at a sentence's start the sentence before, of at most <see cref="MaxEarlierSentence"/> characters, after which it
     /// widens no more; null where it stops: a sentence end, a stop word or a trigger in what would be added.</summary>
     internal FrameClause? Extend()
     {
@@ -41,13 +41,13 @@ internal sealed record FrameClause(IReadOnlyList<string> Sentences, int Sentence
 
     private static int ClauseStart(string line, int i)
     {
-        while (i > 0 && !OccurrenceSentence.Cuts.Contains(line[i - 1])) i--;
+        while (i > 0 && !ClauseMarks.Cuts.Contains(line[i - 1])) i--;
         return i;
     }
 
     private static int ClauseEnd(string line, int i)
     {
-        while (i < line.Length && !OccurrenceSentence.Cuts.Contains(line[i])) i++;
+        while (i < line.Length && !ClauseMarks.Cuts.Contains(line[i])) i++;
         return i;
     }
 }

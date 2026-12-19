@@ -5,8 +5,9 @@ namespace Aml.Infra.PublicTextReading.Onnx.NewsModels;
 
 internal static class EventQuery
 {
-    private const int EventMaxTokens = 512, EventCrop = 460;
-    private const long MentionOpen = 1, MentionClose = 2; // [unused1], [unused2]
+    private const int EventMaxTokens = 512;
+    internal const int EventCrop = 460;
+    internal const long MentionOpen = 1, MentionClose = 2; // [unused1], [unused2]
 
     internal static bool Fits(BertWordPiece tokenizer, string form, string sentence)
     {

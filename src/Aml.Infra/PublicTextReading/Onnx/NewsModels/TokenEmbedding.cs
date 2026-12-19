@@ -8,7 +8,7 @@ internal static class TokenEmbedding
     internal const int Step = 192, Overlap = 24;
     private const int Width = TokenVectors.Width;
     private const float StdFloor = .001f;
-    private const int Limit = 126;
+    private const int Limit = 126, Scale = 4, CentreWeight = 2;
 
     internal static sbyte[] Vectors(int[] ids, int classification, int separator, Func<int[], float[]> encode)
     {
@@ -59,6 +59,6 @@ internal static class TokenEmbedding
     {
         int before = Math.Max(0, i - Width), after = Math.Min(h.Length - Width, i + Width);
         for (var j = 0; j < Width; j++)
-            vectors[i + j] = (sbyte)Math.Clamp(MathF.Round((h[before + j] + h[after + j] + 2 * h[i + j]) * 4), -Limit, Limit);
+            vectors[i + j] = (sbyte)Math.Clamp(MathF.Round((h[before + j] + h[after + j] + CentreWeight * h[i + j]) * Scale), -Limit, Limit);
     }
 }

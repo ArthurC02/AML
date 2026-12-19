@@ -32,11 +32,24 @@ public sealed class EventEvidenceBundle : IDisposable
 [Integration(typeof(OnnxEventEvidence), typeof(OnnxNewsModel))]
 public sealed class OnnxEventEvidenceParityTests(EventEvidenceBundle bundle) : IClassFixture<EventEvidenceBundle>
 {
+    // Largest difference allowed: a participant or owner score; an addition score; a reader's logit; an earlier-context probability.
+    private const float ScoreTolerance = 2e-5f, AdditionTolerance = 1e-4f, LogitTolerance = .003f, EarlierContextTolerance = .05f;
+
+    // Earlier-context probabilities allowed on the other side of the 0.40 cut from where they were exported.
+    private const int EarlierContextSideChanges = 2;
+
+    private static void RequireModels()
+    {
+        var (pair, evidence, _) = EventEvidenceBundle.Settings;
+        Assert.SkipWhen(string.IsNullOrEmpty(pair) || string.IsNullOrEmpty(evidence),
+            "AML_NEWS_MODELS or AML_EVENT_EVIDENCE is not set: the models are outside the repository");
+    }
+
     private static string File(string name)
     {
-        var (pair, evidence, parity) = EventEvidenceBundle.Settings;
-        Assert.SkipWhen(string.IsNullOrEmpty(pair) || string.IsNullOrEmpty(evidence) || string.IsNullOrEmpty(parity),
-            "AML_NEWS_MODELS, AML_EVENT_EVIDENCE or AML_EVENT_EVIDENCE_PARITY is not set: the models and their parity files are outside the repository");
+        RequireModels();
+        var parity = EventEvidenceBundle.Settings.Parity;
+        Assert.SkipWhen(string.IsNullOrEmpty(parity), "AML_EVENT_EVIDENCE_PARITY is not set: the parity files are outside the repository");
         return Path.Combine(parity!, name);
     }
 
@@ -72,7 +85,7 @@ public sealed class OnnxEventEvidenceParityTests(EventEvidenceBundle bundle) : I
 
         var (largest, sides) = (Math.Max(Largest(person), Largest(none)), Sides(person, .40) + Sides(none, .50));
         Report("participants", rows, largest, sides);
-        Assert.True(rows > 0 && largest < 2e-5f && sides == 0);
+        Assert.True(rows > 0 && largest < ScoreTolerance && sides == 0);
     }
 
     [Fact]
@@ -87,7 +100,7 @@ public sealed class OnnxEventEvidenceParityTests(EventEvidenceBundle bundle) : I
         List<(float, float)> pairs = [.. probability.Zip(rows.Select(r => (r[^2] + r[^1]) / 2))];
         var (largest, sides) = (Largest(pairs), Sides(pairs, .15, .40, .70));
         Report("owner", rows.Length, largest, sides);
-        Assert.True(rows.Length > 0 && largest <= 2e-5f && sides == 0);
+        Assert.True(rows.Length > 0 && largest <= ScoreTolerance && sides == 0);
     }
 
     [Fact]
@@ -99,7 +112,7 @@ public sealed class OnnxEventEvidenceParityTests(EventEvidenceBundle bundle) : I
         List<(float, float)> pairs = [.. rows.Select(r => (bundle.Evidence.Addition(r[..50]), r[50]))];
         var (largest, sides) = (Largest(pairs), Sides(pairs, .40, bundle.Evidence.AdditionBar));
         Report("addition", rows.Length, largest, sides);
-        Assert.True(rows.Length > 0 && largest <= 1e-4f && sides == 0);
+        Assert.True(rows.Length > 0 && largest <= AdditionTolerance && sides == 0);
     }
 
     private static List<(int[] Ids, int Segment)> Inputs(string name, Func<JsonNode, JsonNode> input) =>
@@ -119,7 +132,7 @@ public sealed class OnnxEventEvidenceParityTests(EventEvidenceBundle bundle) : I
         var (largest, sides) = (Largest(pairs), Sides(pairs.Select(p => (Sigmoid(p.Item1), Sigmoid(p.Item2))), .40));
         Report(name, inputs.Count, largest, sides);
         Assert.Equal(inputs.Count * OnnxEventEvidence.Logits, expected.Length);
-        Assert.True(inputs.Count > 0 && largest <= .003f && sides == 0);
+        Assert.True(inputs.Count > 0 && largest <= LogitTolerance && sides == 0);
     }
 
     [Fact]
@@ -132,13 +145,13 @@ public sealed class OnnxEventEvidenceParityTests(EventEvidenceBundle bundle) : I
         var (largest, sides) = (Largest(pairs), Sides(pairs, .40));
         Report("earlier-context", inputs.Count, largest, sides);
         Assert.Equal(inputs.Count * OnnxEventEvidence.Probabilities, expected.Length);
-        Assert.True(inputs.Count > 0 && largest <= .05f && sides <= 2);
+        Assert.True(inputs.Count > 0 && largest <= EarlierContextTolerance && sides <= EarlierContextSideChanges);
     }
 
     [Fact]
     public void A_text_gives_one_vector_of_768_a_token_and_the_version_names_the_bundle()
     {
-        File("participants.bin");
+        RequireModels();
         var vectors = bundle.Evidence.Vectors("臺北地檢署今日依詐欺罪嫌起訴張文華。");
 
         Assert.Equal(vectors.Tokens.Count * TokenVectors.Width, vectors.Values.Length);

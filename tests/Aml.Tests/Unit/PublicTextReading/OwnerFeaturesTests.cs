@@ -11,7 +11,7 @@ public sealed class OwnerFeaturesTests
     private const string Text = "張文華遭羈押。李大明到庭。";
     private static readonly float One = Participants(1);
 
-    private static float Participants(int n) => Aml.Core.PublicTextReading.NewsModels.Participants.FeatureScales.Count(n);
+    private static float Participants(int n) => Aml.Core.PublicTextReading.NewsModels.Asking.FeatureScales.Count(n);
 
     [Theory]
     [InlineData(.40, 0f, 0, 0f, true)]          // listed by the reading
@@ -27,8 +27,8 @@ public sealed class OwnerFeaturesTests
         var options = OwnerFeatures.Of(Text, [Suspect("張文華", (NewsEventType.Fine, own)), Suspect("李大明", (NewsEventType.Fine, rival))], false,
             [Asked("李大明", "李大明到庭。", true, "Fine", first), Asked("張文華", "李大明到庭。", false, "Fine", check)], false);
 
-        Assert.Equal(active, options[0].Active[Label("Fine")]);
-        Assert.Equal(active ? 122 : 0, options[0].X[Label("Fine")].Length);
+        Assert.Equal(active, options[0].Active(Label("Fine")));
+        Assert.Equal(active ? 122 : 0, options[0].Rows[Label("Fine")].Length);
     }
 
     [Fact]
@@ -37,7 +37,7 @@ public sealed class OwnerFeaturesTests
         var options = OwnerFeatures.Of(Text, [Suspect("張文華", (NewsEventType.Detention, .9)), Suspect("李大明")], false,
             [Asked("張文華", "張文華遭羈押。", true, "Detention", .9f), Asked("李大明", "張文華遭羈押。", true, "Detention", .2f),
                 Asked("張文華", "李大明到庭。", false, "Detention", .1f)], false);
-        var x = options[0].X[Label("Detention")];
+        var x = options[0].Rows[Label("Detention")];
 
         // 0-1 listed and its probability; 2 no Profile names; 3 suspect; 7 one form; 13 one later asking; 14 two subjects; 31 the one-hot.
         Assert.Equal([1f, .9f, 1f, 1f, One, One, Participants(2), 1f], new[] { x[0], x[1], x[2], x[3], x[7], x[13], x[14], x[20 + Label("Detention")] });
@@ -54,7 +54,7 @@ public sealed class OwnerFeaturesTests
     public void With_Profile_names_the_Profiles_subject_is_the_only_target_even_without_an_entity()
     {
         var options = OwnerFeatures.Of(Text, [Suspect("張文華"), Suspect("李大明")], true, [Asked("李大明", "李大明到庭。", true, "Fine", .5f)], false);
-        var x = options[0].X[Label("Fine")];
+        var x = options[0].Rows[Label("Fine")];
 
         Assert.Equal([true, false, false], options.Select(o => o.Target));
         Assert.Equal((0f, 0f, 1f), (x[2], x[3], x[19]));

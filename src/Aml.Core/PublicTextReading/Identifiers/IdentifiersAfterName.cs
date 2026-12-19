@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Text.RegularExpressions;
+using Aml.Core.PublicTextReading.Ages;
 using Aml.Core.SharedKernel;
 
 namespace Aml.Core.PublicTextReading.Identifiers;
@@ -56,7 +57,7 @@ internal static partial class IdentifiersAfterName
     private static readonly char[] InlineSpaces = TextCharacters.InlineSpaces.ToCharArray();
     private static readonly char[] ListSeparators = ['，', ',', .. InlineSpaces];
 
-    [GeneratedRegex($@"^\s?(?:今年|現年|時年)\s?(?<a>{IdentifierItem.AgeNumber})|^(?<a>\d{{1,3}}\s?歲)")]
+    [GeneratedRegex($@"^\s?(?:今年|現年|時年)\s?(?<a>{IdentifierItem.AgeNumber})|^(?<a>{StatedAgeForms.ThreeDigits}{StatedAgeForms.AgeUnit})")]
     private static partial Regex AgeRightAfter();
 
     private static readonly Regex OccupationAfterPattern = new($"^{IdentifierItem.OccupationAlternatives}");

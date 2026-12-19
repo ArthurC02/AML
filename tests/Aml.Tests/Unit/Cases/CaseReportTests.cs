@@ -25,11 +25,11 @@ public class CaseReportTests
         new AnalysisRecord("c1", 1, ScreeningAssessment.NoHit, new CaseAnalysis([], [], []), null, null, null, T0.AddMinutes(5)),
         view);
 
-    // 張文華, born 1981-03-05, against a list record Chang Wen-hua born 1970-03-05: no address on either side.
-    private static AnalysisRecord PairRevision()
+    // 張文華, born 1981-03-05, against a list record Chang Wen-hua born 1970-03-05 unless another date is given: no address on either side.
+    private static AnalysisRecord PairRevision(PartialDate? profileBorn = null)
     {
         var s = new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], Gender.Male, new PartialDate(1981, 3, 5), ["TW"], null, null, null, null, [], []);
-        var p = new SourceProfile(ProfileKey.Of("DJ:1"), Gender.Male, ["Chang Wen-hua"], [new PartialDate(1970, 3, 5)], ["TW"], [],
+        var p = new SourceProfile(ProfileKey.Of("DJ:1"), Gender.Male, ["Chang Wen-hua"], [profileBorn ?? new PartialDate(1970, 3, 5)], ["TW"], [],
             [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
         var input = new CaseInput(s, [new CandidateRow("張文華", "1", null, false)], new Dictionary<string, SourceProfile> { ["1"] = p },
             new Dictionary<string, IReadOnlyList<NewsItem>>(), []);
@@ -99,18 +99,73 @@ public class CaseReportTests
         Assert.Contains(table.Single(t => t.Name == "代碼").Rows, r => (string)r[0]! == "UNCERTAIN");
     }
 
-    // The 說明 quality rows count statuses in the statuses' words, and the direction CONFLICT reads as its code's one catalog
-    // name (user, 2026-12-18).
+    // The 說明 quality rows count statuses in the statuses' words (user, 2026-12-18).
     [Fact]
-    public void Quality_rows_and_the_direction_column_use_the_status_words()
+    public void Quality_rows_count_in_the_status_words()
     {
         var quality = AnalysisQuality.FromCounts(1, 9, 3, 1, 2, 0, new Dictionary<string, int>());
         var report = CaseReport.Of(new CaseRecord("c1", "s1", "e1", CaseStatus.Open, 1, 1, T0, T0), PairRevision() with { Quality = quality }, ReportView.Summary);
         var items = report.Tables[0].Rows.Where(r => (string?)r[0] == "品質").Select(r => (string)r[1]!).ToList();
 
         Assert.Equal(["hit 數", "比對格數", "無資料格數", "無法判定格數", "不一致格數", "無資料率", "無法判定率", "不一致率", "無法評估的名單數"], items);
-        Assert.Equal(["前提、支持、不一致或中性", "前提、支持、不一致或中性"],
-            report.Tables.Where(t => t.Name is "證據" or "證據分數").Select(t => t.Columns.Single(c => c.Header == "方向").Meaning));
+    }
+
+    // The direction columns name the four directions by their catalog names; CONFLICT reads 不一致 as the status does.
+    [Fact]
+    public void The_direction_columns_name_the_directions_in_the_catalogs_words() =>
+        Assert.Equal(["前提、支持、不一致或中性，寫成名稱（代碼）", "前提、支持、不一致或中性，寫成名稱（代碼）"],
+            Report(ReportView.Summary).Tables.Where(t => t.Name is "證據" or "證據分數").Select(t => t.Columns.Single(c => c.Header == "方向").Meaning));
+
+    // 證據 and 證據分數 word a direction and a status as 比對 words a status, name（CODE）, each code in 代碼.
+    [Fact]
+    public void The_evidence_tables_word_their_directions_and_statuses()
+    {
+        var agreeing = CaseReport.Of(new CaseRecord("c1", "s1", "e1", CaseStatus.Open, 1, 1, T0, T0), PairRevision(new PartialDate(1981, 3, 5)), ReportView.Summary).Tables;
+        var score = CaseReport.Of(new CaseRecord("c1", "s1", "e1", CaseStatus.Open, 1, 1, T0, T0), PairRevision(), ReportView.Summary).Tables;
+        var evidence = agreeing.Single(t => t.Name == "證據").Rows.Single(r => (string)r[1]! == "DATE_OF_BIRTH");
+        var scored = score.Single(t => t.Name == "證據分數").Rows.Where(r => (string)r[2]! is "NATIONALITY" or "DATE_OF_BIRTH").ToDictionary(r => (string)r[2]!, r => (r[3], r[4]));
+
+        Assert.Equal(("支持（SUPPORT）", "一致（EXACT）"), (evidence[2], evidence[3]));
+        Assert.Equal(("前提（PREREQUISITE）", "一致（EXACT）"), scored["NATIONALITY"]);
+        Assert.Equal(("中性（NEUTRAL）", "無法判定（UNCERTAIN）"), scored["DATE_OF_BIRTH"]);
+        Assert.Contains(agreeing.Single(t => t.Name == "代碼").Rows, r => (string)r[0]! == "SUPPORT");
+        Assert.Equal(["NEUTRAL", "PREREQUISITE"], score.Single(t => t.Name == "代碼").Rows.Select(r => (string)r[0]!).Where(c => c is "NEUTRAL" or "PREREQUISITE").Order());
+    }
+
+    // A strength and a review priority read as a status does, name（CODE）, each in 代碼 under its own kind (2026-12-19): the
+    // agreeing full birth date is HIGH support, the nationality a prerequisite of no strength, and a pair whose only
+    // non-prerequisite support it is stays stage 3 row 5, review priority NORMAL (identity-rules.md#stage-3-table).
+    [Fact]
+    public void Strengths_and_review_priorities_are_worded_and_listed_under_their_kinds()
+    {
+        var tables = CaseReport.Of(new CaseRecord("c1", "s1", "e1", CaseStatus.Open, 1, 1, T0, T0), PairRevision(new PartialDate(1981, 3, 5)), ReportView.Summary).Tables;
+        var evidence = tables.Single(t => t.Name == "證據").Rows.Single(r => (string)r[1]! == "DATE_OF_BIRTH");
+        var scored = tables.Single(t => t.Name == "證據分數").Rows.Where(r => (string)r[2]! is "NATIONALITY" or "DATE_OF_BIRTH").ToDictionary(r => (string)r[2]!, r => r[5]);
+        var hit = tables.Single(t => t.Name == "命中");
+        var codes = tables.Single(t => t.Name == "代碼").Rows.Select(r => ((string)r[0]!, (string)r[1]!, (string)r[2]!)).ToList();
+
+        Assert.Equal("高（HIGH）", evidence[4]);
+        Assert.Equal(("無（NONE）", "高（HIGH）"), (scored["NATIONALITY"], scored["DATE_OF_BIRTH"]));
+        Assert.Equal("一般（NORMAL）", hit.Rows.Single()[hit.Columns.ToList().FindIndex(c => c.Header == "複核優先序")]);
+        Assert.Subset(codes.ToHashSet(), new HashSet<(string, string, string)> { ("HIGH", "EVIDENCE_STRENGTH", "高"), ("NONE", "EVIDENCE_STRENGTH", "無"), ("NORMAL", "REVIEW_PRIORITY", "一般") });
+        Assert.DoesNotContain(codes, c => c.Item2 == "PAGE_CATEGORY");
+        Assert.Equal("支持強度，寫成名稱（代碼）：唯一 > 高 > 中 > 低 > 無", tables.Single(t => t.Name == "證據").Columns.Single(c => c.Header == "強度").Meaning);
+    }
+
+    // A pair that became a leaning REVIEW reads as every leaning REVIEW does (screening-and-sources.md#leaning-of-a-review).
+    [Fact]
+    public void The_changes_table_words_a_pair_that_became_a_leaning_REVIEW()
+    {
+        PairChange[] changes =
+        [
+            new("1", ProfileKey.Of("DJ:1"), PairChangeKind.ResultChanged, "NO_HIT", "REVIEW", ToLeansNoMatch: true),
+            new("2", ProfileKey.Of("DJ:2"), PairChangeKind.Added, null, "REVIEW", ToLeansNoMatch: true),
+        ];
+        var revision = new AnalysisRecord("c1", 2, ScreeningAssessment.Review, new CaseAnalysis([], [], []),
+            new CaseExplanation(ScreeningAssessment.Review, [], [], [], changes), null, null, T0);
+        var rows = CaseReport.Of(new CaseRecord("c1", "s1", "e1", CaseStatus.Open, 2, 1, T0, T0), revision, ReportView.Summary).Tables.Single(t => t.Name == "變更").Rows;
+
+        Assert.Equal([("不符合（NO_HIT）", "不符合（待審核）（REVIEW）"), (null, "不符合（待審核）（REVIEW）")], rows.Select(r => ((string?)r[3], (string?)r[4])));
     }
 
     // A pair whose note quotes both birth dates (the calendar-year pattern): no cell of the summary view holds a date or the

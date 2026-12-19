@@ -7,14 +7,16 @@ namespace Aml.Core.PublicTextReading.NewsModels.SuspectClauses;
 /// another such clause of the sentence at .8 (watchlist-and-adverse-information.md#clauses).</summary>
 internal sealed record OwnClauseEvidence(bool Alone, bool StatedTwiceAlone)
 {
+    private const float StatedFirst = .9f, StatedAgain = .8f;
+
     internal static OwnClauseEvidence Of(int k, int[] actors, ILookup<int, ClauseReading> bank)
     {
-        string h = EventLabels.All[k], kind = EventLabels.Kind(h);
+        var label = new EventLabel(k);
+        var h = label.Name;
         var own = actors.SelectMany(a => bank[a]).ToArray();
-        bool Cue(ClauseReading r) => ClauseWindows.Cue(r.V, k, kind);
-        var yes = own.Where(r => r.Prob.GetValueOrDefault(h) >= .4f).ToArray();
-        var free = yes.Any(r => r.V.Solo && r.V.Local && r.Prob[h] >= .9f && !Cue(r)
-            && yes.Any(t => t.V.J == r.V.J && t.V.Span != r.V.Span && t.V.Solo && t.Prob[h] >= .8f));
-        return new(yes.Any(r => r.V.Solo), free);
+        var yes = own.Where(r => r.Prob.GetValueOrDefault(h) >= EventAnswers.EventThresholdAsFloat).ToArray();
+        var free = yes.Any(r => r.Window.Solo && r.Window.Local && r.Prob[h] >= StatedFirst && !ClauseWindows.Cue(r.Window, label)
+            && yes.Any(t => t.Window.SentenceIndex == r.Window.SentenceIndex && t.Window.Span != r.Window.Span && t.Window.Solo && t.Prob[h] >= StatedAgain));
+        return new(yes.Any(r => r.Window.Solo), free);
     }
 }

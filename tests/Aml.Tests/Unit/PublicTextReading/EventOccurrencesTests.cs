@@ -8,10 +8,23 @@ namespace Aml.Tests.Unit.PublicTextReading;
 [Unit(typeof(EventOccurrences), typeof(OccurrenceSentence), typeof(OccurrenceAnchor), typeof(OccurrenceRow), typeof(WordPath), typeof(WordClasses))]
 public sealed class EventOccurrencesTests
 {
-    private static List<EventOccurrence> Read(string sentence, float first, float second) =>
-        Occurrences(Roster(sentence, [Suspect("張文華"), Suspect("李大明")],
+    private static EventRoster Asked(string sentence, float first, float second) =>
+        Roster(sentence, [Suspect("張文華"), Suspect("李大明")],
             [new Question(0, "張文華", sentence, false, false), new Question(1, "李大明", sentence, false, false)],
-            [Answer("Detention", first), Answer("Detention", second)]));
+            [Answer("Detention", first), Answer("Detention", second)]);
+
+    private static List<EventOccurrence> Read(string sentence, float first, float second) => Occurrences(Asked(sentence, first, second));
+
+    // Three occurrences (the Detention labels) of two persons are six rows.
+    [Theory]
+    [InlineData(6, 3)]
+    [InlineData(5, null)]
+    public void Rows_past_the_bound_give_no_occurrences(int maxRows, int? count)
+    {
+        var roster = Asked("張文華與李大明共同遭羈押。", .8f, .3f);
+
+        Assert.Equal(count, EventOccurrences.Of(roster, Positions(roster), maxRows)?.Count);
+    }
 
     [Fact]
     public void One_trigger_gives_an_occurrence_to_each_label_of_its_kind_with_a_row_of_117_a_person()

@@ -10,7 +10,8 @@ internal static class EventQuestions
 {
     internal const int MaxQuote = 200;
 
-    /// <summary>The event model is asked at most this many questions a reading, re-reads included.</summary>
+    /// <summary>The event model is asked at most this many questions a reading without the paired evidence, re-reads included; what the
+    /// evidence asks beyond it, and the second reading of a document it cannot read, are in watchlist-and-adverse-information.md#decision.</summary>
     internal const int MaxClassifications = 1200;
     private const int ReleaseHeadSentences = 40;
     private static readonly char[] SentenceEnds = TextCharacters.SentenceOrLineEnds.ToCharArray();
@@ -81,6 +82,7 @@ internal static class EventQuestions
         return Places(s, form).Any(at => !longer.Exists(l => l.At <= at && at + form.Length <= l.End));
     }
 
+    // Unlike FormPlaces.Apart, case counts and the next is looked for one character on.
     private static IEnumerable<int> Places(string s, string form)
     {
         for (var at = form.Length == 0 ? -1 : s.IndexOf(form, StringComparison.Ordinal); at >= 0; at = s.IndexOf(form, at + 1, StringComparison.Ordinal)) yield return at;

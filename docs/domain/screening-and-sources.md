@@ -288,6 +288,7 @@ The mapping applies to every mapped category whose flag is `MISSING`, and so to 
 
 - Sanction, PEP and RCA pairs use the combination matrix as any other list type does; nothing holds them for human review by their list type.
 - A Sanction pair that stays in REVIEW (identity REVIEW or PROBABLE_MATCH) has review priority High whenever its Sanction condition is HIT or UNKNOWN; a NOT_HIT Sanction condition does not raise it.
+- Only a pair in REVIEW has a review priority, the order of the review queue: HIGH first, then NORMAL, then LOW ([which pair takes which](../feature/pipeline-api-and-batch.md#explanation-contents)). For a person they are worded 高 (HIGH), 一般 (NORMAL) and 低 (LOW), the code beside the word (the words chosen by the Claude session, the user having left the choice to it, 2026-12-19).
 
 ### Leaning of a REVIEW
 
@@ -312,7 +313,7 @@ A pair whose result is REVIEW leans toward NO_MATCH, and carries `REVIEW_LEANS_N
 
 ### Result labels
 
-- A pair or Case result is worded for a person as exactly one of three labels: 符合 (the system concludes the same party with the source condition holding), 不符合 (it concludes not: a different party, or a source condition that does not hold) and 待審核 (everything not concluded). No fourth word. A REVIEW that [leans toward NO_MATCH](#leaning-of-a-review) is worded 不符合（待審核）: still 待審核, the result REVIEW, counted as REVIEW (user, 2026-12-18).
+- A pair or Case result is worded for a person as exactly one of three labels: 符合 (the system concludes the same party with the source condition holding), 不符合 (it concludes not: a different party, or a source condition that does not hold) and 待審核 (everything not concluded). No fourth word. A REVIEW that [leans toward NO_MATCH](#leaning-of-a-review) is worded 不符合（待審核）: still 待審核, the result REVIEW (user, 2026-12-18); how it is counted is below.
 - A label is the system's result, not a disposition: a person confirms it.
 - The machine values stay the result codes, and every wording keeps the code beside it.
 - The label follows the matrix cell by cell:

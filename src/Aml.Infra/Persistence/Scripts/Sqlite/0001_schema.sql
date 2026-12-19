@@ -149,5 +149,5 @@ CREATE TABLE list_profile (
     CONSTRAINT pk_list_profile PRIMARY KEY (profile_id, version)
 );
 
--- The format of this file; must equal AnalysisLineage.CurrentSchemaVersion (checked at startup and by CaseStoreTests).
-PRAGMA user_version = 14;
+-- The format of this file; must equal StoredFormat.Version (checked at startup and by SqliteDatabaseTests).
+PRAGMA user_version = 15;

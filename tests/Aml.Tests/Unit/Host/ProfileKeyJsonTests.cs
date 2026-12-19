@@ -21,7 +21,7 @@ public class ProfileKeyJsonTests
         var change = new PairChange("90000011", List, PairChangeKind.Added, null, "HIT");
         var json = JsonSerializer.Serialize(change, AmlJson.Options);
 
-        Assert.Equal("""{"profileId":"90000011","profileKey":"DJ:90000011","kind":"ADDED","to":"HIT"}""", json);
+        Assert.Equal("""{"profileId":"90000011","profileKey":"DJ:90000011","kind":"ADDED","to":"HIT","fromLeansNoMatch":false,"toLeansNoMatch":false}""", json);
         Assert.Equal(change, JsonSerializer.Deserialize<PairChange>(json, AmlJson.Options));
     }
 

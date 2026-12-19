@@ -433,7 +433,7 @@ public class AugmentedCaseTests
         var (input, a) = Augment("GC-02", [Stated("女，民國70年1月1日生")]);
         var id = Hit21(a).Identity;
         var summary = Assert.Single(Core.Cases.Explanation.ExplanationBuilder.Build(input, a).Hits).Summary.AgreementsAndDifferences;
-        Assert.Contains("衝突：新聞所載出生日期；", summary, StringComparison.Ordinal); // the reviewer is told what concluded
+        Assert.Contains("不一致：新聞所載出生日期；", summary, StringComparison.Ordinal); // the reviewer is told what concluded
         Assert.Equal((ReasonCodes.StatedDobConflict, (int?)null, IdentityDecision.NoMatch), (id.HardConflict, id.Stage3Row, id.Decision));
         Assert.Equal((Direction.Conflict, ReasonCodes.NewsBirthDateDifference), (id.Evidence[EvidenceGroup.StatedBirthDate].Direction, id.Evidence[EvidenceGroup.StatedBirthDate].Detail));
         Assert.Equal(ScreeningAssessment.NoHit, Hit21(a).PairResult);

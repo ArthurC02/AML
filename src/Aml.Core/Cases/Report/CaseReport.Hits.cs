@@ -14,16 +14,6 @@ public sealed partial record CaseReport
         + $"身分不符或沒有候選名單（NO_HIT）與名單條件不成立（NOT_APPLICABLE）都是「{ResultLabels.NoMatch}」，由結果代碼區分；"
         + $"傾向不符合的待審核（{AssessmentPolicy.ReviewLeansNoMatch}）是「{ResultLabels.ReviewLeaningNoMatch}」，結果代碼仍為 REVIEW";
 
-    // A comparison status is worded by its catalog name, its code in brackets; an empty compared value by the missing status's
-    // name. The evidence direction CONFLICT shares the status's code, so its entry and its word.
-    private static string Named(ComparisonStatus s) => CodeCatalog.All[Code(s)].Name;
-
-    private static string Worded(ComparisonStatus s) => $"{Named(s)}（{Code(s)}）";
-
-    private static readonly string NoData = Named(ComparisonStatus.SubjectMissing);
-
-    private static readonly string Directions = $"前提、支持、{Named(ComparisonStatus.Conflict)}或中性";
-
     private static ReportTable Hits(IReadOnlyList<HitExplanation> hits) => new("命中",
     [
         new("命中編號", "hitNumber", "hit 編號，各表以此對應"),
@@ -42,17 +32,17 @@ public sealed partial record CaseReport
         new("身分理由碼", "reasonCodes", "身分判斷的理由碼"),
         new("結果", "pairResult", ResultMeaning),
         new("結果代碼", "pairResult", "此組合結果的代碼"),
-        new("複核優先序", "reviewPriority", "複核優先序"),
+        new("複核優先序", "reviewPriority", "複核優先序，寫成名稱（代碼）"),
         new("對外理由碼", "pairReasonCodes", "對外結果的理由碼"),
         new("第 22 條建議", "disposition.recommendation", "第 22 條建議，僅供參考"),
         new("第 22 條理由碼", "disposition.reasonCodes", "第 22 條理由碼"),
         new("待查核事項", "disposition.pendingChecks", "尚未執行的查核事項"),
         new("資料品質", "dataQualityFindings", "資料品質 finding"),
-        new("無法比對項目", "unknownFields", "缺值或不確定的比對項目"),
+        new("無法比對項目", "unknownFields", $"{NoData}或{CatalogName(ComparisonStatus.Uncertain)}的比對項目"),
         new("若條件改變", "wouldChangeIf[].text", "若證件或完整出生日期可比對，身分判斷會移到哪一列；不代表對外結果"),
         new("摘要：內部資料", "summary.internalData", "受檢對象的姓名、出生日期、國籍、性別與證件是否提供", Identifying: true),
         new("摘要：外部資料", "summary.externalData", "名單類別、條件、出生日期、國籍、性別與新聞，[S#] 引用來源表", Identifying: true),
-        new("摘要：相符與差異", "summary.agreementsAndDifferences", "相符、衝突與無法比對的項目", Identifying: true),
+        new("摘要：相符與差異", "summary.agreementsAndDifferences", $"相符、{CatalogName(ComparisonStatus.Conflict)}與無法比對的項目", Identifying: true),
         new("摘要：關鍵佐證或缺口", "summary.keyEvidenceOrGaps", "關鍵佐證或缺口", Identifying: true),
         new("摘要：結論", "summary.conclusion", "身分判斷、對外結果、理由碼與第 22 條建議", Identifying: true),
         new("新聞摘要", "newsDigest.summary", "附加新聞的人物與事件，依固定句型組成，逐句換行；[S#] 引用來源表，細節見新聞人物、新聞事件", Identifying: true),
@@ -62,14 +52,14 @@ public sealed partial record CaseReport
     [
         h.HitNumber, h.ScreenedSubject, h.ProfileId, h.ProfileKey.ToString(), h.ProfileName, Joined(h.MatchedNames), Joined(h.SourceCategories),
         YesNo(h.IsRca), YesNo(h.AttachedNews), Joined(h.SourceConditions.Where(s => s.Status == ConditionStatus.Hit).Select(s => Code(s.Type))),
-        Code(h.IdentityDecision), h.Stage3Row, h.HardConflict, Joined(h.ReasonCodes), ResultLabels.Of(h.PairResult, h.PairReasonCodes), Code(h.PairResult), h.ReviewPriority is { } p ? Code(p) : null,
+        Code(h.IdentityDecision), h.Stage3Row, h.HardConflict, Joined(h.ReasonCodes), ResultLabels.Of(h.PairResult, h.LeansNoMatch), Code(h.PairResult), h.ReviewPriority is { } p ? Worded(p) : null,
         Joined(h.PairReasonCodes), h.Disposition.Recommendation is { } d ? Code(d) : null, Joined(h.Disposition.ReasonCodes), Joined(h.Disposition.PendingChecks),
         Joined(h.DataQualityFindings), Joined(h.UnknownFields), Joined(h.WouldChangeIf.Select(w => w.Text)),
         h.Summary.InternalData, h.Summary.ExternalData, h.Summary.AgreementsAndDifferences, h.Summary.KeyEvidenceOrGaps, h.Summary.Conclusion,
         h.NewsDigest is null ? null : string.Join("\n", h.AllNewsDigests.SelectMany(n => n.Summary)),
         h.EvidenceScore?.Identity.Total,
         h.EvidenceScore is { } score ? Joined(score.Identity.Applied.Concat(score.Conditions.SelectMany(c => c.Applied)).Distinct()) : null,
-    ]));
+    ]), hits.Select(h => h.ReviewPriority is { } p ? CodeCatalog.Find(p) : null));
 
     private static ReportTable Comparison(IReadOnlyList<HitExplanation> hits) => new("比對",
     [
@@ -82,19 +72,22 @@ public sealed partial record CaseReport
         new("備註", "comparison[].note", "給複核人員的說明文字", Identifying: true),
     ], hits.SelectMany(h => h.Comparison.Select(row => (IReadOnlyList<object?>)
         [h.HitNumber, row.Field, row.SubjectValue ?? NoData, row.ProfileValue ?? NoData, Worded(row.Status), row.Difference, row.Note])),
-        hits.SelectMany(h => h.Comparison.Select(row => Code(row.Status))));
+        hits.SelectMany(h => h.Comparison.Select(row => CodeCatalog.Find(row.Status))));
 
     private static ReportTable Evidence(IReadOnlyList<HitExplanation> hits) => new("證據",
     [
         new("命中編號", "hitNumber", "hit 編號"),
         new("證據群組", "support[] / conflicts[].group", "證據群組"),
-        new("方向", "direction", Directions),
-        new("比對狀態", "status", "比對狀態"),
-        new("強度", "strength", "支持強度（UNIQUE > HIGH > MEDIUM > LOW > NONE）"),
+        new("方向", "direction", $"{Directions}，寫成名稱（代碼）"),
+        new("比對狀態", "status", "比對狀態，寫成名稱（代碼）"),
+        new("強度", "strength", $"支持強度，寫成名稱（代碼）：{string.Join(" > ", Enum.GetValues<Strength>().Reverse().Select(CatalogName))}"),
         new("細節代碼", "detail", "細節代碼"),
         new("說明", "note", "給複核人員的說明文字", Identifying: true),
-    ], hits.SelectMany(h => h.Support.Concat(h.Conflicts).Select(e => (IReadOnlyList<object?>)
-        [h.HitNumber, Code(e.Group), Code(e.Direction), Code(e.Status), Code(e.Strength), e.Detail, e.Note])));
+    ], hits.SelectMany(h => EvidenceOf(h).Select(e => (IReadOnlyList<object?>)
+        [h.HitNumber, Code(e.Group), Worded(e.Direction), Worded(e.Status), Worded(e.Strength), e.Detail, e.Note])),
+        hits.SelectMany(h => EvidenceOf(h).SelectMany(e => new[] { CodeCatalog.Find(e.Direction), CodeCatalog.Find(e.Status), CodeCatalog.Find(e.Strength) })));
+
+    private static IEnumerable<SharedKernel.Evidence> EvidenceOf(HitExplanation h) => h.Support.Concat(h.Conflicts);
 
     // The evidence score (scoring-rule.md#explanation): one row per item, identity then each condition; it decides nothing.
     private static ReportTable Score(IReadOnlyList<HitExplanation> hits) => new("證據分數",
@@ -102,9 +95,9 @@ public sealed partial record CaseReport
         new("命中編號", "hitNumber", "hit 編號"),
         new("問題", "evidenceScore.identity / conditions[].type", "IDENTITY（身分）或名單類型（名單條件）"),
         new("項目", "items[].of", "證據群組、名單類型或法律階段"),
-        new("方向", "items[].direction", Directions),
-        new("比對狀態", "items[].status", "比對狀態；缺值也列出"),
-        new("強度", "items[].level", "支持強度"),
+        new("方向", "items[].direction", $"{Directions}，寫成名稱（代碼）"),
+        new("比對狀態", "items[].status", $"比對狀態，寫成名稱（代碼）；{NoData}也列出"),
+        new("強度", "items[].level", "支持強度，寫成名稱（代碼）"),
         new("代碼", "items[].code", "此項的代碼；不給分的項目為空白"),
         new("來源種類", "items[].source", "值的來源種類"),
         new("可信度", "items[].reliability", "來源可信度（提案表）"),
@@ -115,9 +108,11 @@ public sealed partial record CaseReport
             .Concat(h.EvidenceScore.Conditions.SelectMany(c => c.Items.Select(i => (Of: Code(c.Type), Item: i))))
             .Select(x => (IReadOnlyList<object?>)
             [
-                h.HitNumber, x.Of, x.Item.Of, x.Item.Direction is { } d ? Code(d) : null, x.Item.Status is { } s ? Code(s) : null,
-                x.Item.Level is { } l ? Code(l) : null, x.Item.Code, Code(x.Item.Source), x.Item.Reliability, x.Item.Points, Joined(x.Item.Sources ?? []),
-            ])));
+                h.HitNumber, x.Of, x.Item.Of, x.Item.Direction is { } d ? Worded(d) : null, x.Item.Status is { } s ? Worded(s) : null,
+                x.Item.Level is { } l ? Worded(l) : null, x.Item.Code, Code(x.Item.Source), x.Item.Reliability, x.Item.Points, Joined(x.Item.Sources ?? []),
+            ])),
+        hits.SelectMany(h => h.EvidenceScore?.Identity.Items.Concat(h.EvidenceScore.Conditions.SelectMany(c => c.Items)) ?? [])
+            .SelectMany(i => new[] { i.Direction is { } d ? CodeCatalog.Find(d) : null, i.Status is { } s ? CodeCatalog.Find(s) : null, i.Level is { } l ? CodeCatalog.Find(l) : null }));
 
     private static ReportTable Sources(IReadOnlyList<HitExplanation> hits) => new("來源",
     [

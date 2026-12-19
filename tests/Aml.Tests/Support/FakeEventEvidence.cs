@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Aml.Core.PublicTextReading.NewsModels.Asking;
 
 namespace Aml.Tests;
@@ -21,7 +22,10 @@ internal sealed class FakeEventEvidence : IEventEvidenceModels
     public Func<float[], int, float[]> OnOwner { get; set; } = (_, n) => new float[n];
     public Func<float[], float> OnAddition { get; set; } = _ => 0f;
 
-    public Dictionary<string, int> Calls { get; } = [];
+    // Counted safely when a test drives the members from several threads.
+    private readonly ConcurrentDictionary<string, int> calls = new(StringComparer.Ordinal);
+
+    public IReadOnlyDictionary<string, int> Calls => calls;
 
     public IReadOnlyList<TextToken> Tokens(string text) => Count(nameof(Tokens), OnTokens(text));
     public TokenVectors Vectors(string text) => Count(nameof(Vectors), OnVectors(text));
@@ -33,11 +37,11 @@ internal sealed class FakeEventEvidence : IEventEvidenceModels
     public float[] Owner(float[] rows, int count) => Count(nameof(Owner), OnOwner(rows, count));
     public float Addition(float[] features) => Count(nameof(Addition), OnAddition(features));
 
-    public int CallsTo(string member) => Calls.GetValueOrDefault(member);
+    public int CallsTo(string member) => calls.TryGetValue(member, out var n) ? n : 0;
 
     private T Count<T>(string member, T answer)
     {
-        Calls[member] = CallsTo(member) + 1;
+        calls.AddOrUpdate(member, 1, (_, n) => n + 1);
         return answer;
     }
 }

@@ -13,49 +13,49 @@ public sealed class OnnxNewsModel : INewsModel, IDisposable
     private readonly BertWordPiece tokenizer;
     private readonly string[] tags, eventLabels;
     private readonly NerReader reader;
-    private readonly InferenceSession? documentRoles;
-    private readonly InferenceSession? eventContext;
-    private readonly int eventHiddenSize;
-    private readonly int eventContextVersion;
-    private readonly int eventCaptionVersion;
-
+    private readonly InferenceSession? documentRoles, eventContext;
     private readonly OnnxEventEvidence? evidence;
+    private readonly int eventHiddenSize, eventContextVersion, eventCaptionVersion;
 
     /// <param name="evidenceDirectory">The opt-in paired evidence's models (watchlist-and-adverse-information.md#paired-evidence-opt-in).</param>
     public OnnxNewsModel(string directory, string? evidenceDirectory = null)
     {
-        using var eventConfig = JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "ev", "config.json")));
+        using var eventConfig = JsonDocument.Parse(File.ReadAllText(NewsModelDirectory.EventFile(directory, "config.json")));
         var evRoot = eventConfig.RootElement;
         eventCaptionVersion = NewsModelDirectory.CaptionVersion(evRoot);
+        // Refused from the configuration alone (it is what RequiresDocumentContext reads once loaded), before any session opens.
+        if (evidenceDirectory is not null && (eventCaptionVersion != 0 || NewsModelDirectory.Enabled(evRoot, "aml_event_document_context")))
+            throw new InvalidDataException("Paired evidence needs an event model that reads sentences alone");
         var options = EncoderSession.Options();
-        ner = new InferenceSession(Path.Combine(directory, "ner", "model.onnx"), options);
-        ev = new InferenceSession(Path.Combine(directory, "ev", "model.onnx"), options);
-        tokenizer = new BertWordPiece(Path.Combine(directory, "ner", "vocab.txt"));
-        tags = NewsModelDirectory.Labels(Path.Combine(directory, "ner", "config.json"));
-        using var nerConfig = JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "ner", "config.json")));
-        var nerRoot = nerConfig.RootElement;
-        var nerAsciiLower = NewsModelDirectory.Enabled(nerRoot, "aml_ner_ascii_lower");
-        var hiddenSize = 0;
-        if (NewsModelDirectory.Enabled(nerRoot, "aml_ner_document_roles"))
-            (documentRoles, hiddenSize) = NewsModelDirectory.LoadDocumentRoles(directory, nerRoot, tags, ner, options);
-        eventLabels = NewsModelDirectory.Labels(Path.Combine(directory, "ev", "config.json"));
-        if (NewsModelDirectory.Enabled(evRoot, "aml_event_document_context"))
-            (eventContext, eventContextVersion, hiddenSize, eventHiddenSize) = NewsModelDirectory.LoadEventContext(directory, evRoot, nerRoot, tags, ner, ev, options);
-        reader = new NerReader(ner, tokenizer, tags.Length, hiddenSize, nerAsciiLower);
-        Version = NewsModelDirectory.ModelVersion(directory, nerAsciiLower, eventCaptionVersion, documentRoles is not null, eventContext is not null, eventContextVersion);
-        if (evidenceDirectory is null) return;
+        var pair = EncoderSession.OpenAll<InferenceSession>([
+            () => new(NewsModelDirectory.NerFile(directory, NewsModelDirectory.Model), options),
+            () => new(NewsModelDirectory.EventFile(directory, NewsModelDirectory.Model), options)]);
+        (ner, ev) = (pair[0], pair[1]);
         try
         {
-            evidence = RequiresDocumentContext ? throw new InvalidDataException("Paired evidence needs an event model that reads sentences alone")
-                : new OnnxEventEvidence(evidenceDirectory, directory, tokenizer);
+            tokenizer = new BertWordPiece(NewsModelDirectory.NerFile(directory, "vocab.txt"));
+            tags = NewsModelDirectory.Labels(NewsModelDirectory.NerFile(directory, "config.json"));
+            using var nerConfig = JsonDocument.Parse(File.ReadAllText(NewsModelDirectory.NerFile(directory, "config.json")));
+            var nerRoot = nerConfig.RootElement;
+            var nerAsciiLower = NewsModelDirectory.Enabled(nerRoot, "aml_ner_ascii_lower");
+            var hashes = (Ner: NewsModelDirectory.CompleteHash(NewsModelDirectory.NerFile(directory, NewsModelDirectory.Model)),
+                Event: NewsModelDirectory.CompleteHash(NewsModelDirectory.EventFile(directory, NewsModelDirectory.Model)));
+            (documentRoles, var hiddenSize) = NewsModelDirectory.Enabled(nerRoot, "aml_ner_document_roles")
+                ? NewsModelDirectory.LoadDocumentRoles(directory, nerRoot, tags, ner, options) : (null, 0);
+            eventLabels = NewsModelDirectory.Labels(NewsModelDirectory.EventFile(directory, "config.json"));
+            (eventContext, eventContextVersion, hiddenSize, eventHiddenSize) = NewsModelDirectory.Enabled(evRoot, "aml_event_document_context")
+                ? NewsModelDirectory.LoadEventContext(directory, evRoot, nerRoot, tags, ner, ev, options, hashes.Ner) : (null, 0, hiddenSize, 0);
+            reader = new NerReader(ner, tokenizer, tags.Length, hiddenSize, nerAsciiLower);
+            evidence = evidenceDirectory is null ? null : new OnnxEventEvidence(evidenceDirectory, hashes, tokenizer);
+            Version = NewsModelDirectory.ModelVersion(directory, hashes, nerAsciiLower, eventCaptionVersion, documentRoles is not null, eventContext is not null, eventContextVersion)
+                + (evidence is null ? "" : $" evidence:{evidence.Version}");
         }
         catch
         {
-            // The pair's sessions are open by now; a failed evidence load closes them.
+            // Whatever opened before the failure is closed.
             Dispose();
             throw;
         }
-        Version += $" evidence:{evidence.Version}";
     }
 
     public string Version { get; }

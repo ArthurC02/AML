@@ -105,4 +105,12 @@ public sealed class MarkedInputTests
 
         Assert.Equal([Break, .. Enumerable.Repeat(T('乙'), 60), Sep], ids[4..seg]);
     }
+
+    [Fact]
+    public void The_marks_the_kinds_and_the_person_codes_do_not_overlap()
+    {
+        Assert.True(Open < FirstKind && Close < FirstKind);
+        Assert.True(FirstKind + Kinds.Length - 1 < Then);
+        Assert.True(LaterPhase < PersonCodes.First);
+    }
 }

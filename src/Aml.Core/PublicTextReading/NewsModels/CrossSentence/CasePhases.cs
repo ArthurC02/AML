@@ -32,23 +32,20 @@ internal static class CasePhases
 
     // The suspects among the names placed left to right, a name never inside an earlier one.
     private static HashSet<int> Named(string s, (int i, string f)[] unique, IReadOnlyList<TaggedEntity> people) =>
-        unique.SelectMany(t => Places(s, t.f).Select(b => (a: t.i, b, e: b + t.f.Length))).OrderBy(r => r.b).ThenByDescending(r => r.e)
-            .Aggregate(new List<(int a, int b, int e)>(), (names, t) =>
-            {
-                if (names.Count == 0 || names[^1].e <= t.b) names.Add(t);
-                return names;
-            }).Select(t => t.a).Where(a => people[a].Role == Suspect).ToHashSet();
+        unique.SelectMany(t => FormPlaces.Apart(s, t.f).Select(b => (a: t.i, b, e: b + t.f.Length))).OrderBy(r => r.b).ThenByDescending(r => r.e)
+            .Aggregate(new List<(int a, int b, int e)>(), KeepApart).Select(t => t.a).Where(a => people[a].Role == Suspect).ToHashSet();
 
-    private static IEnumerable<int> Places(string s, string f)
+    private static List<(int a, int b, int e)> KeepApart(List<(int a, int b, int e)> names, (int a, int b, int e) t)
     {
-        for (int b = s.IndexOf(f, StringComparison.OrdinalIgnoreCase); b >= 0; b = s.IndexOf(f, b + f.Length, StringComparison.OrdinalIgnoreCase)) yield return b;
+        if (names.Count == 0 || names[^1].e <= t.b) names.Add(t);
+        return names;
     }
 
     private static int Step(string s, HashSet<int> named, Carry carry)
     {
         int start = carry.Left > 0 && (named.Count == 0 || named.Overlaps(carry.Last)) ? 1 : 0;
         if (start == 0) carry.Left = 0;
-        var recent = Changes.Matches(s).LastOrDefault(t => t.Index <= s.Length);
+        var recent = Changes.Matches(s).LastOrDefault();
         var phase = recent == null ? start : Code(recent);
         if (phase == EarlierCase) carry.Last = named;
         carry.Left = phase == EarlierCase ? 2 : phase <= 0 ? 0 : carry.Left - 1;

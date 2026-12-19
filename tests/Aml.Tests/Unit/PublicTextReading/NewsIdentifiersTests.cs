@@ -27,6 +27,15 @@ public class NewsIdentifiersTests
     [InlineData("被告 王大明\n身分證統一編號 A123456789\n住臺北市", "王大明", "ID_NUMBER:A12*****89|RESIDENCE:住臺北市")]
     [InlineData("被告 王大明\n\n住臺北市", "王大明", "")] // an empty line ends the party's lines
     [InlineData("王大明今年45歲。", "王大明", "AGE:45歲")]
+    // 岁 is the unit 歲 is, in each place an age is read.
+    [InlineData("王大明今年45岁。", "王大明", "AGE:45岁")]
+    [InlineData("王大明，男，45岁，涉嫌詐欺。", "王大明", "GENDER:男|AGE:45岁")]
+    [InlineData("臺中市45岁男子王大明涉嫌詐欺。", "王大明", "GENDER:男|AGE:45岁|RESIDENCE:臺中市")]
+    [InlineData("王大明45岁涉嫌詐欺。", "王大明", "AGE:45岁")]
+    [InlineData("王大明45足歲涉嫌詐欺。", "王大明", "AGE:45足歲")]
+    // At most three digits: white space dropped, 114 45歲 reads 11445歲, no age.
+    [InlineData("案號114 45歲男子王大明涉嫌詐欺。", "王大明", "GENDER:男")]
+    [InlineData("王大明0912345678歲。", "王大明", "")]
     [InlineData("王姓男子遭起訴。", "王姓男子", "GENDER:男")]
     [InlineData("李姓女子遭起訴。", "王姓男子", "")] // a form the text does not hold says nothing
     [InlineData("被告王大明自陳高職畢業、從事水電工作。", "王大明", "OCCUPATION:水電")]

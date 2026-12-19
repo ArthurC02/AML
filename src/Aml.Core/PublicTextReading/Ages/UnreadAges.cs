@@ -1,67 +1,48 @@
 using System.Text.RegularExpressions;
-using Aml.Core.PublicTextReading.NamedPersons;
-using Aml.Core.SharedKernel;
-using Aml.Core.SharedKernel.Normalization;
+using static Aml.Core.PublicTextReading.Ages.StatedAgeWording;
 
 namespace Aml.Core.PublicTextReading.Ages;
 
-/// <summary>
-/// The age expressions of a sentence naming a Profile person that no closed form read: the item is then not read
-/// completely, and one within reach of a mention gives an uncertain age of each of its numbers, no two ever joined
-/// (extraction-and-normalization.md#ages-in-source-text).
-/// </summary>
-internal static partial class UnreadAges
+/// <summary>The age expressions no closed form read: the item is then not read completely, and one within reach of a mention
+/// gives an uncertain age of each number of its numbers' chains (extraction-and-normalization.md#ages-in-source-text).</summary>
+internal static class UnreadAges
 {
-    private const int CjkReach = 12, EnglishReach = 24, WalkReach = 16, Indefinite = 9;
-    private const string Walked = StatedAgeForms.RangeCharacters + StatedAgeForms.ChoiceCharacters + "、.．足周週" + VagueWords;
-    // Only after a number: 40多歲, 40餘歲, 四十幾歲, 十數歲, and a plus before the unit (60+歲); nothing before one widens it.
-    private const string VagueWords = "多餘余幾數";
+    private const int CjkReach = 12, EnglishReach = 24, WalkReach = 16, VagueWidening = 9;
+    private const string Walked = RangeCharacters + ChoiceCharacters + ListMark + DecimalPoints + FullYearMarks + VagueWords;
 
-    [GeneratedRegex("[0-9]+")]
-    private static partial Regex AsciiRun();
-
-    // Maximal runs of ASCII digits or of Chinese numerals.
-    [GeneratedRegex($"[0-9]+|[{StatedAgeForms.CjkNumerals}]+")]
-    private static partial Regex NumberRun();
-
-    // Numbers an English expression links (to, or, and, a dash, a slash): each is an age of its own.
-    [GeneratedRegex(@"^\s*(?:[-–—~〜～/]|-?\s*(?:to|or|and)\s*-?)\s*$", RegexOptions.IgnoreCase)]
-    private static partial Regex EnglishLink();
-
-    /// <summary>
-    /// <paramref name="read"/>: the characters every closed form read. Adds the spans of each unread expression next to a
-    /// mention; true when the sentence holds any unread one.
-    /// </summary>
-    internal static bool Read(string sentence, IReadOnlyList<string> names, bool[] read, List<(int Low, int High)> intervals)
+    /// <summary>Null when no searched form is named or no marker is left unread; each chain is given once.</summary>
+    internal static List<StatedAge>? Read(string sentence, NumberChains chains, MatchCollection markers, bool[] read)
     {
-        var unread = StatedAgeForms.AgeMarkers().Matches(sentence).Where(m => !read[m.Index]).ToList();
-        if (unread.Count == 0) return false;
-        var mentions = names.Where(n => n.Length > 0).SelectMany(n => Mentions(sentence, n)).ToList();
-        var (starts, ends) = (mentions.Select(m => m.Start).Distinct().Order().ToList(), mentions.Select(m => m.End).Distinct().Order().ToList());
-        var cover = sentence.Length;
-        for (var i = unread.Count - 1; i >= 0; i--) Collect(sentence, unread[i], starts, ends, ref cover, intervals);
-        return true;
+        var unread = markers.Where(m => !read[m.Index]).ToList();
+        if (unread.Count == 0 || chains.MentionStarts.Count == 0) return null;
+        var (cover, found, given) = (sentence.Length, new List<StatedAge>(), new HashSet<int>());
+        for (var i = unread.Count - 1; i >= 0; i--) Collect(sentence, chains, unread[i], ref cover, found, given);
+        return found;
     }
 
     // A unit inside the expression of a later one (the first 歲 of 30歲至40歲) is part of it: right to left, so linear. The
-    // walk stops at a mention's end (李四60歲 is 60).
-    private static void Collect(string sentence, Match m, List<int> starts, List<int> ends, ref int cover, List<(int Low, int High)> intervals)
+    // walk stops at a mention's end or a year (李四60歲, 22-2024-60歲 are 60); the reach is measured from the chain's nearest number.
+    private static void Collect(string sentence, NumberChains chains, Match m, ref int cover, List<StatedAge> found, HashSet<int> given)
     {
-        var cjk = m.Value is "歲" or "岁";
+        var cjk = AgeUnits.Contains(m.Value, StringComparison.Ordinal);
         if (cjk && m.Index >= cover) return;
-        var (lastEnd, nextStart) = (EndBefore(ends, m.Index), StartAfter(starts, m.Index + m.Length));
-        var from = cjk ? WalkStart(sentence, m.Index, Math.Max(lastEnd, 0)) : m.Index;
+        var (lastEnd, nextStart) = (EndBefore(chains.MentionEnds, m.Index), StartAfter(chains.MentionStarts, m.Index + m.Length));
+        var from = cjk ? WalkStart(sentence, chains, m.Index, Math.Max(lastEnd, 0)) : m.Index;
         if (cjk) cover = from;
+        var members = cjk ? Chinese(sentence, chains, from, m.Index, given) : English(sentence, chains, m, lastEnd, nextStart, given);
+        var start = members.Count == 0 ? from : Math.Min(from, chains[members[0]].Index);
+        var end = members.Count == 0 ? m.Index + m.Length : Math.Max(m.Index + m.Length, chains[members[^1]].End);
         var reach = cjk ? CjkReach : EnglishReach;
-        if (!(lastEnd >= 0 && from - lastEnd < reach || nextStart >= 0 && nextStart - m.Index - m.Length < reach)) return;
-        intervals.AddRange(cjk ? Chinese(sentence, from, m.Index) : English(sentence, m, lastEnd, nextStart));
+        if (!(lastEnd >= 0 && start - lastEnd < reach || nextStart >= 0 && nextStart - end < reach)) return;
+        given.UnionWith(members.Select(chains.ChainStart));
+        found.AddRange(char.IsAsciiDigit(m.Value[0]) ? [Uncertain((m.Value[0] - '0') * 10, (m.Value[0] - '0') * 10 + VagueWidening)] : Ages(sentence, chains, members));
     }
 
-    private static int WalkStart(string sentence, int unit, int floor)
+    private static int WalkStart(string sentence, NumberChains chains, int unit, int floor)
     {
         var from = unit;
-        while (from > floor && unit - from < WalkReach && IsWalked(sentence, from - 1)) from--;
-        return from;
+        while (from > floor && unit - from < WalkReach && IsWalked(sentence, from - 1) && !chains.IsYearAt(from - 1)) from--;
+        return chains.StartOf(from);
     }
 
     private static int EndBefore(List<int> ends, int at)
@@ -78,68 +59,45 @@ internal static partial class UnreadAges
         return i < starts.Count ? starts[i] : -1;
     }
 
-    // Every number is its own age, a range's two included (30至40歲 is 30 and 40): a join could turn a far age compatible.
-    private static List<(int, int)> Chinese(string sentence, int from, int unit)
+    // The expression's own numbers and every number chained to them (30至40歲 is 30 and 40). An age at the event (45歲時,
+    // 時年45歲) drops only its own number.
+    private static List<int> Chinese(string sentence, NumberChains chains, int from, int unit, HashSet<int> given)
     {
-        var runs = Runs(NumberRun(), sentence, from, unit);
-        // An age at the event (45歲時, 時年45歲) drops only its own number.
-        if (unit + 1 < sentence.Length && sentence[unit + 1] == '時' && runs.Count > 0) runs.RemoveAt(runs.Count - 1);
-        runs.RemoveAll(r => sentence.AsSpan(0, r.Index).TrimEnd().EndsWith("時年", StringComparison.Ordinal));
-        return Ages(sentence, runs);
+        var own = chains.Within(from, unit);
+        var members = own.Select(chains.ChainStart).Distinct().Where(s => !given.Contains(s)).SelectMany(chains.Chain).ToList();
+        if (own.Count > 0 && sentence.AsSpan(unit + 1).StartsWith(EventAfterUnit, StringComparison.Ordinal)) members.Remove(own[^1]);
+        members.RemoveAll(p => sentence.AsSpan(0, chains[p].Index).TrimEnd().EndsWith(EventBeforeNumber, StringComparison.Ordinal));
+        return members;
     }
 
-    // The number nearest the marker on its side (after age, aged; before the others) and those linked to it, each its own
-    // age, within the reach and short of a mention. N0s: N0 to N0+9; months, weeks, days: none.
-    private static List<(int, int)> English(string sentence, Match m, int lastEnd, int nextStart)
+    // Every number on the marker's side (after age, aged; before the others) within the reach and short of a mention, years and
+    // durations aside, and their chains whole (age (2024) 60 is 60). N0s: N0 to N0+9; months, weeks, days, a duration nearest: none.
+    private static List<int> English(string sentence, NumberChains chains, Match m, int lastEnd, int nextStart, HashSet<int> given)
     {
         var word = m.Value.ToLowerInvariant();
-        if (char.IsAsciiDigit(word[0])) return [((word[0] - '0') * 10, (word[0] - '0') * 10 + Indefinite)];
-        if (word.StartsWith("month", StringComparison.Ordinal) || word.StartsWith("week", StringComparison.Ordinal) || word.StartsWith("day", StringComparison.Ordinal)) return [];
-        var after = word.StartsWith("age", StringComparison.Ordinal);
+        if (char.IsAsciiDigit(word[0]) || ShortUnits.Any(u => word.StartsWith(u, StringComparison.Ordinal))) return [];
         var end = m.Index + m.Length;
-        var (from, to) = after ? (end, Math.Min(end + EnglishReach, nextStart >= 0 ? nextStart : sentence.Length)) : (Math.Max(m.Index - EnglishReach, Math.Max(lastEnd, 0)), m.Index);
-        var runs = Runs(AsciiRun(), sentence, from, to);
-        if (!after) runs.Reverse();
-        var linked = Math.Min(1, runs.Count);
-        while (linked < runs.Count && EnglishLink().IsMatch(Between(sentence, runs[linked - 1], runs[linked]))) linked++;
-        return Ages(sentence, [.. runs.Take(linked).OrderBy(r => r.Index)]);
+        var after = word.StartsWith(Age, StringComparison.Ordinal);
+        var window = after
+            ? chains.Within(end, Math.Min(end + EnglishReach, nextStart >= 0 ? nextStart : sentence.Length))
+            : chains.Within(Math.Max(m.Index - EnglishReach, Math.Max(lastEnd, 0)), m.Index);
+        var nearest = window.Where(p => chains[p].Kind != NumberKind.Year).Select(p => chains[p].Kind).ToList();
+        if (nearest.Count > 0 && (after ? nearest[0] : nearest[^1]) == NumberKind.Duration) return [];
+        return [.. window.Where(p => chains[p].Kind == NumberKind.Number).Select(chains.ChainStart).Distinct().Where(s => !given.Contains(s)).SelectMany(chains.Chain)];
     }
 
-    // In text order; a decimal's fraction dropped (2.5 is 2).
-    private static List<Match> Runs(Regex run, string sentence, int from, int to)
-    {
-        var runs = new List<Match>();
-        for (var r = run.Match(sentence, from, Math.Max(0, to - from)); r.Success; r = r.NextMatch()) runs.Add(r);
-        runs.RemoveAll(r => IsFraction(sentence, r.Index));
-        return runs;
-    }
+    private static List<StatedAge> Ages(string sentence, NumberChains chains, List<int> members) =>
+        [.. members.Select(p => chains[p]).Where(t => t.Age is not null).Select(t => Uncertain(t.Age!.Value, Vague(sentence, t.End) ? t.Age.Value + VagueWidening : t.Age.Value))];
 
-    // A number that does not parse, or is no age, drops only itself; a vague word next to a number adds nine to it.
-    private static List<(int, int)> Ages(string sentence, List<Match> runs) =>
-        [.. runs.Select(r => Number(sentence, r) is { } n ? ((int, int)?)(n, n + (Vague(sentence, r) ? Indefinite : 0)) : null).OfType<(int, int)>()];
+    // The widened span never passes the oldest age (identity-rules.md#age-stated-in-a-source).
+    private static StatedAge Uncertain(int low, int high) => new(low, StatedAtEventTime: false, Uncertain: true, Math.Min(high, StatedAgeValue.MaxAge));
 
-    private static bool Vague(string sentence, Match r) => r.Index + r.Length is var at && at < sentence.Length
+    private static bool Vague(string sentence, int at) => at < sentence.Length
         && (VagueWords.Contains(sentence[at], StringComparison.Ordinal)
-            || at + 1 < sentence.Length && StatedAgeForms.Plus.Contains(sentence[at], StringComparison.Ordinal) && sentence[at + 1] is '歲' or '岁');
-
-    private static ReadOnlySpan<char> Between(string sentence, Match a, Match b) =>
-        a.Index < b.Index ? sentence.AsSpan(a.Index + a.Length, b.Index - a.Index - a.Length) : Between(sentence, b, a);
-
-    // An ASCII run cut by its window touches a digit, so it is no number.
-    private static int? Number(string sentence, Match run) =>
-        char.IsAsciiDigit(run.Value[0]) && TextCharacters.TouchesDecimalDigit(sentence, run.Index, run.Length) ? null
-            : StatedAgeValue.Plausible(ChineseNumerals.Parse(run.Value));
-
-    private static bool IsFraction(string sentence, int at) => at >= 2 && sentence[at - 1] is '.' or '．' && char.IsAsciiDigit(sentence[at - 2]);
+            || at + 1 < sentence.Length && Plus.Contains(sentence[at], StringComparison.Ordinal) && AgeUnits.Contains(sentence[at + 1], StringComparison.Ordinal));
 
     // Another unit is crossed only when a range or choice mark follows it (30歲至40歲), not a list's 、 (44歲、25歲).
-    private static bool IsWalked(string sentence, int at) => sentence[at] is var c && (char.IsAsciiDigit(c) || StatedAgeForms.CjkNumerals.Contains(c, StringComparison.Ordinal)
+    private static bool IsWalked(string sentence, int at) => sentence[at] is var c && (char.IsAsciiDigit(c) || CjkNumerals.Contains(c, StringComparison.Ordinal)
         || char.IsWhiteSpace(c) || Walked.Contains(c, StringComparison.Ordinal)
-        || c is '歲' or '岁' && (StatedAgeForms.RangeCharacters + StatedAgeForms.ChoiceCharacters).Contains(sentence[at + 1], StringComparison.Ordinal));
-
-    private static IEnumerable<(int Start, int End)> Mentions(string sentence, string name)
-    {
-        var how = name.All(SearchedNameForms.HasNoCaseEquivalent) ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
-        for (var at = sentence.IndexOf(name, how); at >= 0; at = sentence.IndexOf(name, at + name.Length, how)) yield return (at, at + name.Length);
-    }
+        || AgeUnits.Contains(c, StringComparison.Ordinal) && (RangeCharacters + ChoiceCharacters).Contains(sentence[at + 1], StringComparison.Ordinal));
 }

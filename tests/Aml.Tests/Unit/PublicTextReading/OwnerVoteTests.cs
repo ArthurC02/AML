@@ -12,7 +12,7 @@ public sealed class OwnerVoteTests
     {
         var who = Subjects(Suspect("張文華", (NewsEventType.Fine, listed)))[0];
         var x = Enumerable.Range(0, 26).Select(k => k == Label("Fine") && active ? new float[122] : []).ToArray();
-        return [new(who, target, target ? x : [], target ? [.. x.Select(r => r.Length > 0)] : [])];
+        return [new(who, target, target ? x : [])];
     }
 
     // The score is a float and the bars are doubles: .70f lies below .70 and keeps nothing unlisted.

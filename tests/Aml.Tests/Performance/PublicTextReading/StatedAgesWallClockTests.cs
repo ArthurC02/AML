@@ -6,7 +6,7 @@ using Aml.Infra.SharedKernel.Html;
 namespace Aml.Tests.Performance.PublicTextReading;
 
 [Collection("Wall-clock bounded tests")]
-[Performance(typeof(StatedAges))]
+[Performance(typeof(StatedAges), typeof(NewsStated), typeof(UnreadAges))]
 public class StatedAgesWallClockTests
 {
     [Fact]
@@ -22,7 +22,7 @@ public class StatedAgesWallClockTests
     }
 
     // A long run of digits or Chinese numerals in every age-like form next to the name: each form tries a number only where a
-    // run starts, so the cost stays linear (handoff 535).
+    // run starts, so the cost stays linear.
     [Theory]
     [InlineData("張文華{0}歲", '1')]
     [InlineData("張文華，{0}歲左右", '1')]

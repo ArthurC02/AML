@@ -19,16 +19,14 @@ internal sealed class CastMarkedInput(SentenceMarks marks, int[][] codes, Asking
         var v = new List<int> { models.Classification };
         v.AddRange(codes[a]);
         v.Add(models.Separator);
-        var (prev, back) = !named && j > 0 ? Earlier(a, j) : ([], -1);
-        if (!named && j > 0) v.AddRange([.. prev, models.Separator]);
+        var back = -1;
+        if (!named && j > 0)
+        {
+            (var prev, back) = Earlier(a, j);
+            v.AddRange([.. prev, models.Separator]);
+        }
         int seg = v.Count;
-        if (marks.Phase[j] != 0) v.Add(marks.Phase[j] > 0 ? EarlierPhase : LaterPhase);
-        int room = MaxInput - v.Count - 1;
-        int center = Array.IndexOf(body, Open);
-        if (center < 0) center = Array.FindIndex(body, z => z >= FirstKind && z < Then);
-        int start = Math.Clamp(center - room / 3, 0, Math.Max(0, body.Length - room));
-        v.AddRange(body.Skip(start).Take(room));
-        v.Add(models.Separator);
+        AppendBody(v, body, marks.Phase[j], models);
         return (named || (back > 0 && back <= j)) && !v.Contains(Open) ? null : ([.. v], seg);
     }
 
@@ -56,14 +54,16 @@ internal sealed class CastMarkedInput(SentenceMarks marks, int[][] codes, Asking
     {
         if (memo.TryGetValue((j, a), out var existing)) return existing;
         var spans = marks.Spans[j];
-        var (v, from) = spans.Aggregate((v: new List<int>(), from: 0), (acc, r) =>
-        {
-            if (r.B < acc.from) return acc;
-            acc.v.AddRange(marks.Piece(j, acc.from, r.B));
-            acc.v.AddRange(spans.Any(t => t.B == r.B && t.End == r.End && t.A != r.A) ? [OtherPerson] : r.A == a ? [Open, .. codes[a], Close] : [OtherPerson, .. codes[r.A]]);
-            return (acc.v, r.End);
-        });
+        var (v, from) = spans.Aggregate((v: new List<int>(), from: 0), (acc, r) => Step(acc, r, spans, j, a));
         v.AddRange(marks.Piece(j, from, marks.Lines[j].Length));
         return memo[(j, a)] = [.. v];
+    }
+
+    private (List<int> v, int from) Step((List<int> v, int from) acc, PersonSpan r, PersonSpan[] spans, int j, int a)
+    {
+        if (r.Start < acc.from) return acc;
+        acc.v.AddRange(marks.Piece(j, acc.from, r.Start));
+        acc.v.AddRange(spans.Any(t => t.Start == r.Start && t.End == r.End && t.Person != r.Person) ? [OtherPerson] : r.Person == a ? [Open, .. codes[a], Close] : [OtherPerson, .. codes[r.Person]]);
+        return (acc.v, r.End);
     }
 }

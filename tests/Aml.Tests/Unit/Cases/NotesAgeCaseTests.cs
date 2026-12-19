@@ -44,6 +44,6 @@ public class NotesAgeCaseTests
         var a = CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 11, 27));
         var h = Assert.Single(ExplanationBuilder.Build(input, a).Hits);
         Assert.StartsWith("名單附註（名單資料_1.txt:20 Profile 第 1 句）記載名單人物「charged」於 2005，當時客戶最多 3 歲；未自動判定，請覆核。相符：", h.Summary.AgreementsAndDifferences, StringComparison.Ordinal);
-        Assert.Contains("衝突：名單附註事件時的年齡", h.Summary.AgreementsAndDifferences, StringComparison.Ordinal);
+        Assert.Contains("不一致：名單附註事件時的年齡", h.Summary.AgreementsAndDifferences, StringComparison.Ordinal);
     }
 }

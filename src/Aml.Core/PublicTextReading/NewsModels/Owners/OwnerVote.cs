@@ -6,16 +6,16 @@ namespace Aml.Core.PublicTextReading.NewsModels.Owners;
 /// (watchlist-and-adverse-information.md#owners).</summary>
 internal sealed record OwnerVote(HashSet<string>[] Kept, HashSet<string>[] Confident, Dictionary<(int Subject, int Label), float> Scores)
 {
-    internal const double Listed = .40, KeepListed = .15, KeepUnlisted = .70, Sure = .40;
+    internal const double Listed = EventAnswers.EventThreshold, KeepListed = .15, KeepUnlisted = .70, Sure = .40;
 
     /// <summary>A target's active label is kept at .15 when the reading listed it, else at .70; any other cell keeps what the
     /// reading listed. Null when the model does not give one score a row.</summary>
     internal static OwnerVote? Of(SubjectOptions[] options, IEventEvidenceModels models)
     {
         var labels = EventLabels.All;
-        var cells = options.SelectMany((o, s) => Enumerable.Range(0, labels.Count).Select(k => (s, k, Yes: o.Who.Original[k] >= Listed, Scored: o.Target && o.Active[k]))).ToArray();
+        var cells = options.SelectMany((o, s) => Enumerable.Range(0, labels.Count).Select(k => (s, k, Yes: o.Who.Original[k] >= Listed, Scored: o.Target && o.Active(k)))).ToArray();
         var scored = cells.Where(c => c.Scored).ToArray();
-        var rows = options.Where(o => o.Target).SelectMany(o => o.X.Where(x => x.Length > 0)).ToArray();
+        var rows = options.Where(o => o.Target).SelectMany(o => o.Rows.Where(x => x.Length > 0)).ToArray();
         if (rows.Length != scored.Length || rows.Any(x => x.Length != OwnerFeatures.Width)) return null;
         var scores = rows.Length == 0 ? [] : models.Owner([.. rows.SelectMany(x => x)], rows.Length);
         if (scores.Length != rows.Length) return null;

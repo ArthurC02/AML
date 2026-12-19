@@ -1,5 +1,4 @@
 using Aml.Core.Cases.Codes;
-using Aml.Core.Cases.Conditions;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Services.Cases;
 using Aml.Services.Jobs;
@@ -33,7 +32,7 @@ public class CodeCatalogTests
         var codes = ProblemCodeConstants.Of(typeof(Program).Assembly, typeof(Aml.Hosting.Host.ProblemResponses).Assembly)
             .Concat(Enumerable.Range(400, 200).Select(Aml.Hosting.Host.ProblemResponses.CodeOf)).Distinct().ToList();
         Assert.Contains("PAGE_UNUSABLE", codes);
-        Assert.All(codes, c => Assert.True(CodeCatalog.All.ContainsKey(c), c));
+        Assert.All(codes, c => Assert.True(CodeCatalog.Find(c) is not null, c));
     }
 
     // pipeline-api-and-batch.md#result-labels: every result code resolves, named by its label; HIT shares its entry with the condition status.
@@ -42,7 +41,7 @@ public class CodeCatalogTests
     {
         foreach (var r in Enum.GetValues<Core.Cases.Assessment.ScreeningAssessment>())
         {
-            var entry = CodeCatalog.Find(Core.SharedKernel.EnumCodes.Code(r));
+            var entry = CodeCatalog.Find(r);
             Assert.NotNull(entry);
             Assert.Equal(r == Core.Cases.Assessment.ScreeningAssessment.Hit ? ("CONDITION_STATUS", $"條件成立／{Core.Cases.Assessment.ResultLabels.Of(r)}") : ("SCREENING_RESULT", Core.Cases.Assessment.ResultLabels.Of(r)),
                 (entry.Kind, entry.Name));
@@ -58,43 +57,76 @@ public class CodeCatalogTests
     [InlineData(Core.SharedKernel.ComparisonStatus.SubjectMissing, "無資料")]
     [InlineData(Core.SharedKernel.ComparisonStatus.ProfileMissing, "無資料")]
     public void Every_comparison_status_is_named_in_words(Core.SharedKernel.ComparisonStatus status, string expected) =>
-        Assert.Equal(("COMPARISON_STATUS", expected), (CodeCatalog.Find(Core.SharedKernel.EnumCodes.Code(status))?.Kind, CodeCatalog.Find(Core.SharedKernel.EnumCodes.Code(status))?.Name));
+        Assert.Equal(("COMPARISON_STATUS", expected), (CodeCatalog.Find(status)?.Kind, CodeCatalog.Find(status)?.Name));
 
-    [Fact]
-    public void Every_source_condition_value_is_in_the_catalog()
-    {
-        Enum[] values = [.. Enum.GetValues<ListType>().Cast<Enum>(), .. Enum.GetValues<ConditionStatus>().Cast<Enum>(),
-            .. Enum.GetValues<ConditionBasis>().Cast<Enum>(), .. Enum.GetValues<LegalStage>().Cast<Enum>(),
-            .. Enum.GetValues<Aml.Core.PublicTextReading.ProcedureEvents.NewsEventType>().Cast<Enum>(), .. Enum.GetValues<Aml.Core.PublicTextReading.ProcedureEvents.NewsCertainty>().Cast<Enum>(),
-            .. Enum.GetValues<Aml.Core.PublicTextReading.NamedPersons.NewsMatch>().Cast<Enum>(), .. Enum.GetValues<Aml.Core.PublicTextReading.ProcedureEvents.NewsSource>().Cast<Enum>(),
-            .. Enum.GetValues<Aml.Core.PublicTextReading.NamedPersons.NewsParty>().Cast<Enum>(), .. Enum.GetValues<Aml.Core.PublicTextReading.Pages.PersonReadBy>().Cast<Enum>()];
-        Assert.All(values, v => Assert.NotNull(CodeCatalog.Find(System.Text.Json.JsonSerializer.Serialize(v, v.GetType(), AmlJson.Options).Trim('"'))));
-    }
-
-    // The page judgment's values (external-sources.md#page-judgment): each its own entry of its own kind, all of them and no other.
+    // The evidence direction, the support strength (identity-rules.md#support-strength) and the review priority
+    // (screening-and-sources.md#review-priority), each under its own kind, in its document's words (2026-12-19).
     [Theory]
-    [InlineData(typeof(Aml.Core.PublicTextReading.Pages.PageJudgmentStatus), "PAGE_JUDGMENT_STATUS")]
-    [InlineData(typeof(Aml.Core.PublicTextReading.Pages.PageCategory), "PAGE_CATEGORY")]
-    [InlineData(typeof(Aml.Core.PublicTextReading.Pages.PageTier), "PAGE_TIER")]
-    [InlineData(typeof(Aml.Core.PublicTextReading.Pages.PagePartyKind), "PAGE_PARTY_KIND")]
-    [InlineData(typeof(Aml.Core.SharedKernel.OrganisationNameLevel), "PAGE_FIRM_NAME_STATUS")]
-    [InlineData(typeof(Aml.Core.Search.SearchQueryOutcome), "SEARCH_QUERY_OUTCOME")]
-    [InlineData(typeof(Aml.Core.Search.SearchResultOutcome), "SEARCH_RESULT_OUTCOME")]
-    [InlineData(typeof(Aml.Core.Search.PageOutcome), "PAGE_OUTCOME")]
-    public void Every_page_judgment_value_is_in_the_catalog_as_its_own_kind(Type type, string kind)
+    [InlineData(Core.SharedKernel.Direction.Prerequisite, "前提")]
+    [InlineData(Core.SharedKernel.Direction.Support, "支持")]
+    [InlineData(Core.SharedKernel.Direction.Conflict, "不一致")]
+    [InlineData(Core.SharedKernel.Direction.Neutral, "中性")]
+    public void Every_evidence_direction_is_named_under_its_kind(Core.SharedKernel.Direction d, string expected) =>
+        Assert.Equal(("EVIDENCE_DIRECTION", expected), (CodeCatalog.Find(d)?.Kind, CodeCatalog.Find(d)?.Name));
+
+    [Theory]
+    [InlineData(Core.SharedKernel.Strength.None, "無")]
+    [InlineData(Core.SharedKernel.Strength.Low, "低")]
+    [InlineData(Core.SharedKernel.Strength.Medium, "中")]
+    [InlineData(Core.SharedKernel.Strength.High, "高")]
+    [InlineData(Core.SharedKernel.Strength.Unique, "唯一")]
+    public void Every_support_strength_is_named_under_its_kind(Core.SharedKernel.Strength s, string expected) =>
+        Assert.Equal(("EVIDENCE_STRENGTH", expected), (CodeCatalog.Find(s)?.Kind, CodeCatalog.Find(s)?.Name));
+
+    [Theory]
+    [InlineData(Core.Cases.Assessment.ReviewPriority.High, "高")]
+    [InlineData(Core.Cases.Assessment.ReviewPriority.Normal, "一般")]
+    [InlineData(Core.Cases.Assessment.ReviewPriority.Low, "低")]
+    public void Every_review_priority_is_named_under_its_kind(Core.Cases.Assessment.ReviewPriority p, string expected) =>
+        Assert.Equal(("REVIEW_PRIORITY", expected), (CodeCatalog.Find(p)?.Kind, CodeCatalog.Find(p)?.Name));
+
+    // Each enum the catalog covers: every value has an entry under the enum's kind and the kind holds nothing else; HIT and
+    // UNKNOWN are one entry, the condition status's, for every enum that has them (GET /api/codes).
+    [Fact]
+    public void Every_value_of_a_catalogued_enum_has_an_entry_under_its_kind_and_nothing_else_is_of_it()
     {
-        var codes = Enum.GetValues(type).Cast<Enum>().Select(v => System.Text.Json.JsonSerializer.Serialize(v, type, AmlJson.Options).Trim('"')).Order().ToList();
-        Assert.Equal(codes, CodeCatalog.All.Values.Where(e => e.Kind == kind).Select(e => e.Code).Order());
+        Assert.Subset(CodeCatalog.EnumKinds.Keys.ToHashSet(), new HashSet<Type> { typeof(Core.SharedKernel.Direction), typeof(Core.SharedKernel.Strength), typeof(Core.Cases.Assessment.ReviewPriority) });
+        Assert.All(CodeCatalog.EnumKinds, x =>
+        {
+            var codes = Enum.GetValues(x.Key).Cast<Enum>().Select(v => System.Text.Json.JsonSerializer.Serialize(v, x.Key, AmlJson.Options).Trim('"')).ToList();
+            var shared = x.Value == "CONDITION_STATUS" ? [] : codes.Intersect(["HIT", "UNKNOWN"]).ToList();
+            Assert.Equal(codes.Except(shared).Order(), CodeCatalog.All.Values.Where(e => e.Kind == x.Value).Select(e => e.Code).Order());
+            Assert.All(shared, c => Assert.Equal("CONDITION_STATUS", CodeCatalog.Find(c)?.Kind));
+        });
     }
 
-    // The evidence score writes each row's source kind, and the report's 證據分數 table marks identity rows IDENTITY: each is
-    // its own entry, never another kind's code of the same spelling.
-    [Fact]
-    public void Every_score_source_kind_and_the_identity_marker_is_in_the_catalog_as_its_own_kind()
+    // One spelling, several kinds: each found under its own kind; the code alone names none, so it is refused, never one picked.
+    [Theory]
+    [InlineData("CONFLICT", "COMPARISON_STATUS", "EVIDENCE_DIRECTION")]
+    [InlineData("NONE", "EVIDENCE_STRENGTH", "PAGE_CATEGORY")]
+    [InlineData("HIGH", "EVIDENCE_STRENGTH", "REVIEW_PRIORITY")]
+    [InlineData("LOW", "EVIDENCE_STRENGTH", "REVIEW_PRIORITY")]
+    public void A_code_of_two_kinds_is_found_under_each_and_refused_alone(string code, string first, string second)
     {
-        Assert.All(Enum.GetValues<Aml.Core.Cases.Scoring.SourceKind>(), v => Assert.Equal("SCORE_SOURCE", CodeCatalog.Find(Aml.Core.SharedKernel.EnumCodes.Code(v))?.Kind));
-        Assert.Equal(4, CodeCatalog.All.Values.Count(e => e.Kind == "SCORE_SOURCE"));
+        Assert.Equal([first, second], CodeCatalog.Entries(code).Select(e => e.Kind).Order());
+        Assert.Equal((first, second), (CodeCatalog.Find(first, code)?.Kind, CodeCatalog.Find(second, code)?.Kind));
+        Assert.Equal($"{code} is a code of several kinds ({first}, {second}); name the kind.",
+            Assert.Throws<InvalidOperationException>(() => CodeCatalog.Find(code)).Message);
+        Assert.Throws<InvalidOperationException>(() => CodeCatalog.Worded(code));
+    }
+
+    // The evidence score's 證據分數 table marks identity rows IDENTITY: its own entry, never another kind's code of the same spelling.
+    [Fact]
+    public void The_identity_marker_is_in_the_catalog_as_its_own_kind() =>
         Assert.Equal("SCORE_SUBJECT", CodeCatalog.Find(Aml.Core.Cases.Report.CaseReport.IdentityRows)?.Kind);
+
+    [Fact]
+    public void The_profile_conflict_note_is_named_for_the_list_document_not_a_conflict_with_the_customer()
+    {
+        var entry = CodeCatalog.Find("SCORE", Aml.Core.Cases.Scoring.ScoringRule.CappedProfileConflict)!;
+        Assert.Equal("名單證件不一致註記", entry.Name);
+        Assert.DoesNotContain("證件與客戶衝突", entry.Description, StringComparison.Ordinal);
+        Assert.DoesNotContain("此衝突", entry.Description, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -118,8 +150,8 @@ public class CodeCatalogTests
     public void Every_entry_has_a_name_a_description_and_its_own_key() =>
         Assert.All(CodeCatalog.All, kv =>
         {
-            Assert.Equal(kv.Key, kv.Value.Code);
-            Assert.False(string.IsNullOrWhiteSpace(kv.Value.Name) || string.IsNullOrWhiteSpace(kv.Value.Description), kv.Key);
+            Assert.Equal(kv.Key, (kv.Value.Kind, kv.Value.Code));
+            Assert.False(string.IsNullOrWhiteSpace(kv.Value.Name) || string.IsNullOrWhiteSpace(kv.Value.Description), kv.Key.Code);
         });
 
 }

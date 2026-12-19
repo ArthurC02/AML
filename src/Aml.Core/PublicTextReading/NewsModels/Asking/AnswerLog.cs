@@ -1,8 +1,5 @@
 namespace Aml.Core.PublicTextReading.NewsModels.Asking;
 
-/// <summary>An answer as the model gave it, in <see cref="EventLabels.All"/> order; <paramref name="First"/> when it came in the first asking that held pairs.</summary>
-internal sealed record LoggedAnswer(string Mention, string Sentence, bool First, float[] Probabilities);
-
 /// <summary>Records each event answer of one reading and passes everything through.</summary>
 internal sealed class AnswerLog(INewsModel inner) : INewsModel
 {

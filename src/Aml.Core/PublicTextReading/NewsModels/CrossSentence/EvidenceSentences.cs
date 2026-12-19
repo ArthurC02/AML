@@ -15,7 +15,7 @@ internal static class EvidenceSentences
     /// <summary>In each sentence written once, the pool (its suspects and the persons asked there) when a trigger of a label's
     /// kind is there, a pool person's answer or context answer reaches .01, or the sentence speaks of an earlier time or case: each
     /// pool person asked there or named there, ascending. Null when the answers are not one a question.</summary>
-    internal static List<(int A, int J)>? Of(IReadOnlyList<string> lines, IReadOnlyList<TaggedEntity> people, IReadOnlyList<Question> q,
+    internal static List<(int Person, int SentenceIndex)>? Of(IReadOnlyList<string> lines, IReadOnlyList<TaggedEntity> people, IReadOnlyList<Question> q,
         IReadOnlyList<IReadOnlyDictionary<string, float>> raw, IReadOnlyDictionary<(string Form, string Sentence), float[]> context)
     {
         if (q.Count != raw.Count) return null;

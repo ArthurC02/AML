@@ -79,7 +79,7 @@ public static partial class ExplanationBuilder
             .Select(n => n.Label));
         return string.Concat(said.Select(x => x + "。"))
             + $"相符：{OrMissing(Join(rows.Where(r => r.Status is ComparisonStatus.Exact or ComparisonStatus.Partial).Select(r => r.Field)), "無")}；"
-            + $"衝突：{OrMissing(Join(conflicts), "無")}；"
+            + $"不一致：{OrMissing(Join(conflicts), "無")}；"
             + $"無法比對：{OrMissing(Join(unknown), "無")}。"
             + (disagreeing.Length > 0 ? $"來源不一致：{disagreeing}與名單記錄不同，附加新聞可能不是這位名單人物的。" : "");
     }
@@ -107,14 +107,11 @@ public static partial class ExplanationBuilder
                 + (h.Identity.HardConflict is { } hc ? $"第一階段硬衝突 {hc}）"
                     : h.Identity.ReasonCodes is [ReasonCodes.FsWeightNoMatch, ..] ? $"比對權重 {ReasonCodes.FsWeightNoMatch}）"
                     : h.Identity.Stage3Row is { } row ? $"第三階段第 {row} 列）" : $"{h.Identity.ReasonCodes[0]}）"))
-        + $"；對外結果：{ResultLabels.Of(h.PairResult, h.PairReasonCodes)}（{EnumCodes.Code(h.PairResult)}）"
-        + (h.ReviewPriority is { } pr ? $"，複核優先序{PriorityWords(pr)}（{EnumCodes.Code(pr)}）" : "")
-        + $"；理由：{Join(h.Identity.ReasonCodes.Concat(h.PairReasonCodes).Select(Named))}。名單條件與身分判斷各自獨立。"
+        + $"；對外結果：{ResultLabels.Of(h.PairResult, h.LeansNoMatch)}（{EnumCodes.Code(h.PairResult)}）"
+        + (h.ReviewPriority is { } pr ? $"，複核優先序{CodeCatalog.Worded(pr)}" : "")
+        + $"；理由：{Join(h.Identity.ReasonCodes.Concat(h.PairReasonCodes).Select(CodeCatalog.Worded))}。名單條件與身分判斷各自獨立。"
         + (h.Identity.Decision == IdentityDecision.Match ? "系統判定身分，由人員決定處置。" : "")
         + Disposition(h.Disposition);
-
-    /// <summary>A code with its catalog name in front: 在可得精度內一致（CONSISTENT_AT_AVAILABLE_PRECISION).</summary>
-    private static string Named(string code) => CodeCatalog.Find(code) is { } entry ? $"{entry.Name}（{code}）" : code;
 
     // An entity record (the entity decision) is worded as an entity, a Person record as a person.
     private static string IdentityWords(IdentityDecision d, bool entity)
@@ -149,8 +146,6 @@ public static partial class ExplanationBuilder
         _ => EnumCodes.Code(g),
     };
 
-    private static string PriorityWords(ReviewPriority p) => p switch { ReviewPriority.High => "高", ReviewPriority.Normal => "一般", _ => "低" };
-
     private static string Cite(IEnumerable<ExplanationSource> sources) => string.Concat(sources.Select(x => $"[{x.Ref}]"));
 
     /// <summary>As a reader checks it: each deciding group's level and weight, the total against the threshold, the version.</summary>
@@ -181,7 +176,7 @@ public static partial class ExplanationBuilder
                 : "，足以排除。"));
         sb.Append(support.Count == 0
             ? h.Profile.ProfileKey.IsPageFirm ? "網頁只列公司名稱，沒有識別碼或其他欄位；除名稱外，沒有任何佐證。" : "除姓名、國籍、性別等前提條件外，沒有任何佐證。"
-            : "佐證：" + Join(support.Select(v => $"{GroupWords(v.Group)}（{EnumCodes.Code(v.Group)}，強度 {EnumCodes.Code(v.Strength)}{(v.Detail is null ? "" : "，" + Named(v.Detail))}）")) + "。");
+            : "佐證：" + Join(support.Select(v => $"{GroupWords(v.Group)}（{EnumCodes.Code(v.Group)}，強度 {EnumCodes.Code(v.Strength)}{(v.Detail is null ? "" : "，" + CodeCatalog.Worded(v.Detail))}）")) + "。");
         if (h.Identity.ReasonCodes.Contains(ReasonCodes.NoBilateralDirectIdentifier))
             sb.Append("雙方沒有可共同比對的直接識別資料（完整出生日期或證件）。");
         return sb.ToString();
@@ -190,9 +185,9 @@ public static partial class ExplanationBuilder
     // Advisory only: the final selection happens outside the system (docs/decisions.md#identity-and-identification).
     private static string Disposition(DispositionRecommendation d) =>
         (d.Recommendation is { } r
-            ? $"第 22 條建議：{(r == Recommendation.OnList ? "列為名單對象" : "不列為名單對象")}（{EnumCodes.Code(r)}；{Join(d.ReasonCodes.Select(Named))}），僅供參考。"
-            : $"第 22 條無法給建議（{Join(d.ReasonCodes.Select(Named))}）。")
-        + (d.PendingChecks.Count > 0 ? $"待查核（尚未執行）：{Join(d.PendingChecks.Select(Named))}。" : "");
+            ? $"第 22 條建議：{(r == Recommendation.OnList ? "列為名單對象" : "不列為名單對象")}（{EnumCodes.Code(r)}；{Join(d.ReasonCodes.Select(CodeCatalog.Worded))}），僅供參考。"
+            : $"第 22 條無法給建議（{Join(d.ReasonCodes.Select(CodeCatalog.Worded))}）。")
+        + (d.PendingChecks.Count > 0 ? $"待查核（尚未執行）：{Join(d.PendingChecks.Select(CodeCatalog.Worded))}。" : "");
 
     private static string Condition(SourceCondition c)
     {
@@ -200,15 +195,15 @@ public static partial class ExplanationBuilder
         if (c.RiskCategories.Count > 0) parts.Add(Join(c.RiskCategories));
         var stageShown = c.LegalStage != LegalStage.Unknown || c.StageReaders is not null;
         if (stageShown)
-            parts.Add("法律階段 " + EnumCodes.Code(c.LegalStage) + (c.LegalStageBasis is { } b ? $"（依據：{Named(b)}）" : ""));
+            parts.Add("法律階段 " + EnumCodes.Code(c.LegalStage) + (c.LegalStageBasis is { } b ? $"（依據：{CodeCatalog.Worded(b)}）" : ""));
         if (c.StageReaders is { } readers)
         {
             parts.Add("各讀取者：" + Join(readers.Select(r => (r.Item is { } item ? $"第 {item} 則新聞 " : "")
-                + $"{r.Reader} {(r.Stage is { } s ? EnumCodes.Code(s) : r.Outcome is { } outcome ? Named(outcome) : "回答缺值")}"
+                + $"{r.Reader} {(r.Stage is { } s ? EnumCodes.Code(s) : r.Outcome is { } outcome ? CodeCatalog.Worded(outcome) : "回答缺值")}"
                 + (r.Quote is { } q ? $"（引文「{q}」，{(r.QuoteInText == true ? "原文可查到" : "原文查無")}）" : ""))));
         }
         // Every reason code, by its catalog name: nothing is left out. A code already named as the stage basis is not repeated.
-        var codes = c.ReasonCodes.Where(code => !(stageShown && code == c.LegalStageBasis)).Select(Named).ToList();
+        var codes = c.ReasonCodes.Where(code => !(stageShown && code == c.LegalStageBasis)).Select(CodeCatalog.Worded).ToList();
         if (c.Status != ConditionStatus.Hit) parts.Add("條件狀態 " + EnumCodes.Code(c.Status) + (codes.Count > 0 ? "，" + Join(codes) : ""));
         else parts.AddRange(codes);
         return EnumCodes.Code(c.Type) + (parts.Count > 0 ? $"（{string.Join("；", parts)}）" : "");

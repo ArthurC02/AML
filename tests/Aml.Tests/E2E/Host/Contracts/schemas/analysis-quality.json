@@ -1,5 +1,5 @@
 {
-  "$id": "aml:AnalysisQuality:v14",
+  "$id": "aml:AnalysisQuality:v15",
   "type": [
     "object",
     "null"
@@ -22,7 +22,7 @@
       "pattern": "^-?(?:0|[1-9]\\d*)$"
     },
     "missingCells": {
-      "description": "一方缺值的格數",
+      "description": "無資料（SUBJECT_MISSING、PROFILE_MISSING）的格數",
       "type": [
         "string",
         "integer"
@@ -30,7 +30,7 @@
       "pattern": "^-?(?:0|[1-9]\\d*)$"
     },
     "uncertainCells": {
-      "description": "UNCERTAIN 的格數",
+      "description": "無法判定（UNCERTAIN）的格數",
       "type": [
         "string",
         "integer"
@@ -38,7 +38,7 @@
       "pattern": "^-?(?:0|[1-9]\\d*)$"
     },
     "conflictCells": {
-      "description": "CONFLICT 的格數",
+      "description": "不一致（CONFLICT）的格數",
       "type": [
         "string",
         "integer"
@@ -46,7 +46,7 @@
       "pattern": "^-?(?:0|[1-9]\\d*)$"
     },
     "missingRate": {
-      "description": "缺值率；沒有比對格時為 null",
+      "description": "無資料率；沒有比對格時為 null",
       "type": [
         "string",
         "number",
@@ -55,7 +55,7 @@
       "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$"
     },
     "uncertainRate": {
-      "description": "不確定率；沒有比對格時為 null",
+      "description": "無法判定率；沒有比對格時為 null",
       "type": [
         "string",
         "number",
@@ -64,7 +64,7 @@
       "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$"
     },
     "conflictRate": {
-      "description": "衝突率；沒有比對格時為 null",
+      "description": "不一致率；沒有比對格時為 null",
       "type": [
         "string",
         "number",

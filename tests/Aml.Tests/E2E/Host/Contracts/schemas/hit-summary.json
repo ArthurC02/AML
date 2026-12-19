@@ -1,5 +1,5 @@
 {
-  "$id": "aml:HitSummary:v14",
+  "$id": "aml:HitSummary:v15",
   "type": [
     "object",
     "null"
@@ -183,7 +183,7 @@
       }
     },
     "evidenceNote": {
-      "description": "第三階段第 6 列且沒有衝突時的說明",
+      "description": "第三階段第 6 列且沒有不一致時的說明",
       "type": [
         "string",
         "null"
@@ -222,7 +222,7 @@
             ]
           },
           "assumption": {
-            "description": "假設相符（AGREE）或衝突（CONFLICT）",
+            "description": "假設相符（AGREE）或不一致（CONFLICT）",
             "enum": [
               "AGREE",
               "CONFLICT"

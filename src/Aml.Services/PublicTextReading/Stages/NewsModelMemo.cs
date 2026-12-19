@@ -4,14 +4,14 @@ using Aml.Core.PublicTextReading.Stages;
 
 namespace Aml.Services.PublicTextReading.Stages;
 
-/// <summary>Each answer computed once per text (and pairs) for one analysis, page reading or readText request; an answer
-/// that throws throws the same exception to every caller, as the model would at that call.</summary>
+/// <summary>Tags, events, evidence vectors and earlier-context readings computed once per input for one analysis, page reading or readText
+/// request, the other evidence models asked each time; an answer that throws throws the same exception to every caller.</summary>
 public sealed class NewsModelMemo(INewsModel inner) : INewsModel
 {
     private readonly ConcurrentDictionary<string, Lazy<IReadOnlyList<TaggedSpan>>> _tags = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, Lazy<IReadOnlyList<IReadOnlyDictionary<string, float>>>> _events = new(StringComparer.Ordinal);
 
-    private readonly EvidenceMemo? _evidence = inner.EventEvidence is { } evidence ? new EvidenceMemo(evidence) : null;
+    private readonly Evidence? _evidence = inner.EventEvidence is { } evidence ? new Evidence(evidence) : null;
 
     public string Version => inner.Version;
     public Func<string, string, bool>? EventInputFits => inner.EventInputFits;
@@ -31,7 +31,7 @@ public sealed class NewsModelMemo(INewsModel inner) : INewsModel
 
     private sealed class Stoppable(NewsModelMemo memo, CancellationToken stop) : INewsModel
     {
-        private readonly StoppableEvidence? _evidence = memo.EventEvidence is { } evidence ? new StoppableEvidence(evidence, stop) : null;
+        private readonly Evidence? _evidence = memo._evidence?.Until(stop);
 
         public string Version => memo.Version;
         public Func<string, string, bool>? EventInputFits => memo.EventInputFits;
@@ -48,17 +48,28 @@ public sealed class NewsModelMemo(INewsModel inner) : INewsModel
         return _events.GetOrAdd(key, _ => new(events, LazyThreadSafetyMode.ExecutionAndPublication)).Value;
     }
 
-    // Every evidence call is a point where a stop is taken, before the memo is asked.
-    private sealed class StoppableEvidence(IEventEvidenceModels inner, CancellationToken stop) : IEventEvidenceModels
+    // The memo's evidence and each stoppable reader's share one cache; every call is a point where a stop is taken, before the cache is asked.
+    private sealed class Evidence(IEventEvidenceModels inner,
+        ConcurrentDictionary<string, Lazy<TokenVectors>> vectors, ConcurrentDictionary<string, Lazy<float[]?>> contexts, CancellationToken stop) : IEventEvidenceModels
     {
+        public Evidence(IEventEvidenceModels inner) : this(inner, new(StringComparer.Ordinal), new(StringComparer.Ordinal), CancellationToken.None) { }
+
+        public Evidence Until(CancellationToken stop) => new(inner, vectors, contexts, stop);
+
         public string Version => inner.Version;
         public int Classification => inner.Classification;
         public int Separator => inner.Separator;
         public int Unknown => inner.Unknown;
         public float AdditionBar => inner.AdditionBar;
         public IReadOnlyList<TextToken> Tokens(string text) => Checked(() => inner.Tokens(text));
-        public TokenVectors Vectors(string text) => Checked(() => inner.Vectors(text));
-        public float[]? InEarlierContext(string form, string sentence, string earlier) => Checked(() => inner.InEarlierContext(form, sentence, earlier));
+
+        public TokenVectors Vectors(string text) =>
+            Checked(() => vectors.GetOrAdd(text, t => new(() => inner.Vectors(t), LazyThreadSafetyMode.ExecutionAndPublication)).Value);
+
+        public float[]? InEarlierContext(string form, string sentence, string earlier) =>
+            Checked(() => contexts.GetOrAdd($"{form.Length}:{form}{sentence.Length}:{sentence}{earlier.Length}:{earlier}",
+                _ => new(() => inner.InEarlierContext(form, sentence, earlier), LazyThreadSafetyMode.ExecutionAndPublication)).Value);
+
         public float[] SubjectReader(int[] ids, int segment) => Checked(() => inner.SubjectReader(ids, segment));
         public float[] CastReader(int[] ids, int segment) => Checked(() => inner.CastReader(ids, segment));
         public (float[] Person, float[] None) Participants(float[] rows, int occurrences, int people) => Checked(() => inner.Participants(rows, occurrences, people));
@@ -71,32 +82,5 @@ public sealed class NewsModelMemo(INewsModel inner) : INewsModel
             stop.ThrowIfCancellationRequested();
             return call();
         }
-    }
-
-    private sealed class EvidenceMemo(IEventEvidenceModels inner) : IEventEvidenceModels
-    {
-        private readonly ConcurrentDictionary<string, Lazy<TokenVectors>> _vectors = new(StringComparer.Ordinal);
-        private readonly ConcurrentDictionary<string, Lazy<float[]?>> _earlier = new(StringComparer.Ordinal);
-
-        public string Version => inner.Version;
-        public int Classification => inner.Classification;
-        public int Separator => inner.Separator;
-        public int Unknown => inner.Unknown;
-        public float AdditionBar => inner.AdditionBar;
-        public IReadOnlyList<TextToken> Tokens(string text) => inner.Tokens(text);
-
-        public TokenVectors Vectors(string text) =>
-            _vectors.GetOrAdd(text, t => new(() => inner.Vectors(t), LazyThreadSafetyMode.ExecutionAndPublication)).Value;
-
-        public float[]? InEarlierContext(string form, string sentence, string earlier) =>
-            _earlier.GetOrAdd($"{form.Length}:{form}{sentence.Length}:{sentence}{earlier.Length}:{earlier}",
-                _ => new(() => inner.InEarlierContext(form, sentence, earlier), LazyThreadSafetyMode.ExecutionAndPublication)).Value;
-
-        public float[] SubjectReader(int[] ids, int segment) => inner.SubjectReader(ids, segment);
-        public float[] CastReader(int[] ids, int segment) => inner.CastReader(ids, segment);
-        public (float[] Person, float[] None) Participants(float[] rows, int occurrences, int people) => inner.Participants(rows, occurrences, people);
-        public float[] EarlierParticipants(float[] rows, int occurrences, int people) => inner.EarlierParticipants(rows, occurrences, people);
-        public float[] Owner(float[] rows, int count) => inner.Owner(rows, count);
-        public float Addition(float[] features) => inner.Addition(features);
     }
 }

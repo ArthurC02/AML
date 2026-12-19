@@ -13,6 +13,8 @@ public static class EventLabels
         "Search", "WantedNotice", "prior", "RegulatoryPenalty-Requested",
     ];
 
+    internal const int Count = 26, WithoutLast = 25, PriorIndex = 24;
+
     public static string Kind(string label) => label.Split('-')[0];
 
     public static string Of(NewsModelEvent e) => e.Type == NewsEventType.PriorRecord ? "prior"

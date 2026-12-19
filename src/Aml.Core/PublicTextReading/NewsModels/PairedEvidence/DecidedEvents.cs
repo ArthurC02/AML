@@ -15,9 +15,9 @@ internal sealed record DecidedEvents(int[] Entities, HashSet<string> Labels, IRe
         var who = d.Options[s].Who;
         var accepted = d.Core[s].Concat(actors.SelectMany(a => d.Supported[a])).ToHashSet();
         var bag = actors.SelectMany(a => d.Rows[a]).ToArray();
-        var subject = new Lazy<float[]>(() => BagScore.Read(bag.Select(r => ((int[], int)?)d.Subject.Build(r.A, r.J)), d.Models.SubjectReader)
+        var subject = new Lazy<float[]>(() => BagScore.Read(bag.Select(r => ((int[], int)?)d.Subject.Build(r.Person, r.SentenceIndex)), d.Models.SubjectReader)
             ?? throw new InvalidDataException("The subject reader's bag has an unexpected shape"));
-        var cast = new Lazy<float[]>(() => (d.Cast is null ? null : BagScore.Read(bag.Select(r => d.Cast.Build(r.A, r.J)), d.Models.CastReader))
+        var cast = new Lazy<float[]>(() => (d.Cast is null ? null : BagScore.Read(bag.Select(r => d.Cast.Build(r.Person, r.SentenceIndex)), d.Models.CastReader))
             ?? throw new InvalidDataException("The cast reader's bag has an unexpected shape"));
         var decided = Enumerable.Range(0, EventLabels.All.Count).Select(k => Decide(k, s, actors, who, accepted, d, auto, subject, cast))
             .Where(x => x.Listed).ToList();
@@ -34,7 +34,7 @@ internal sealed record DecidedEvents(int[] Entities, HashSet<string> Labels, IRe
         var verifier = d.Vote.Scores.GetValueOrDefault((s, k));
         var x = AdditionFeatures.Of(k, actors, who, d.Roster, d.Reading, d.Context, d.Core[s].Contains(h), found, verifier, auto);
         var score = x is null ? 0 : d.Models.Addition(x);
-        var (evidenced, paired) = EventSettlement.Witnessed(k, actors, d.Roster, d.Reading, d.Context);
+        var (evidenced, paired) = LabelWitnesses.Of(k, actors, d.Roster, d.Reading, d.Context);
         var rival = RivalClauseEvidence.Of(k, actors, d.Roster.Sentences, d.Roster.Entities, d.Roster.Questions, d.Roster.Answers, d.Views)
             ?? throw new InvalidDataException("The clause evidence has an unexpected shape");
         var settled = new EventSettlement(found, score, d.Models.AdditionBar, evidenced, paired, OwnClauseEvidence.Of(k, actors, d.Views), rival).Settled;
@@ -45,7 +45,8 @@ internal sealed record DecidedEvents(int[] Entities, HashSet<string> Labels, IRe
         var scores = d.Vote.Scores.TryGetValue((s, k), out var vote) ? [vote, score] : new[] { score };
         var agreements = d.Reading.Evidence.Where(t => t.Site.Label == h && actors.Contains(t.Site.Who) && t.Site.Paired).Select(t => t.Site.Agreement);
         var clauses = actors.SelectMany(a => d.Views[a]).Select(r => r.Prob.GetValueOrDefault(h));
-        var p = scores.Concat(agreements).Concat(clauses).Concat(readers).Where(float.IsFinite).Append(PairedEvidenceRule.Bar).Max();
+        // Never under the listing threshold, which is not a measured probability (watchlist-and-adverse-information.md#decision).
+        var p = scores.Concat(agreements).Concat(clauses).Concat(readers).Where(float.IsFinite).Append(EventAnswers.EventThresholdAsFloat).Max();
         return (k, true, p);
     }
 
@@ -59,7 +60,7 @@ internal sealed record DecidedEvents(int[] Entities, HashSet<string> Labels, IRe
             .OrderByDescending(t => t.Site.Agreement).Select(t => roster.Sentences[t.Site.SentenceIndex]);
         var asked = roster.Questions.Select((q, i) => (q, i)).Where(t => actors.Contains(t.q.Entity))
             .OrderByDescending(t => roster.Answers[t.i].GetValueOrDefault(h)).Select(t => t.q.Sentence);
-        var rows = actors.SelectMany(a => d.Rows[a]).Select(r => roster.Sentences[r.J]);
+        var rows = actors.SelectMany(a => d.Rows[a]).Select(r => roster.Sentences[r.SentenceIndex]);
         return site.Concat(asked).Concat(rows).Select(EventAnswers.Quote).FirstOrDefault();
     }
 }

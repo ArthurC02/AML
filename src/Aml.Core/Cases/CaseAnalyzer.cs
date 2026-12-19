@@ -38,6 +38,7 @@ public sealed record HitResult(
     [property: Description("此組合的對外結果")] ScreeningAssessment PairResult,
     [property: Description("複核優先序")] ReviewPriority? ReviewPriority,
     [property: Description("對外結果的理由碼")] IReadOnlyList<string> PairReasonCodes,
+    [property: Description("此組合待審核且傾向不符合（REVIEW_LEANS_NO_MATCH）：結果仍為 REVIEW，寫成不符合（待審核）")] bool LeansNoMatch,
     [property: Description("第 22 條建議，僅供參考")] DispositionRecommendation Disposition);
 
 public sealed record CaseAnalysis(
@@ -178,6 +179,6 @@ public static class CaseAnalyzer
         var identity = IdentityDecisionPolicy.Decide(subject, profile, readNews ? news : [], today, rules.NameFrequency, rules.MatchWeight);
         var pair = AssessmentPolicy.Assess(conditions, identity);
         var disposition = DispositionPolicy.Recommend(subject, profile, conditions, identity, news.Count > 0, today);
-        return new HitResult(profile, rows, conditions, identity, pair.Result, pair.Priority, pair.ReasonCodes, disposition);
+        return new HitResult(profile, rows, conditions, identity, pair.Result, pair.Priority, pair.ReasonCodes, pair.LeansNoMatch, disposition);
     }
 }

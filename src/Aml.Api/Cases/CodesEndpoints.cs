@@ -12,14 +12,20 @@ internal static class CodesEndpoints
         app.MapGet("/api/codes", (string? kind) => TypedResults.Ok(new CodeList(CodeCatalog.Version,
                 CodeCatalog.All.Values.Where(e => kind is null || e.Kind.Equals(kind, StringComparison.OrdinalIgnoreCase)).ToList())))
             .WithSummary("Every code the system emits: kind, Chinese name, meaning, the rule that emits it and its document section")
-            .WithDescription("Filter with kind (IDENTITY_REASON, EVIDENCE_DETAIL, DATA_QUALITY, PROBLEM, …). A value with detail attached (SOFT_DIFFERENCE（…）, ENCODING_FALLBACK:<file>) is listed under its key. HIT and UNKNOWN serve several kinds and are listed once, under CONDITION_STATUS.")
+            .WithDescription("Filter with kind (IDENTITY_REASON, EVIDENCE_DETAIL, DATA_QUALITY, PROBLEM, …). A value with detail attached (SOFT_DIFFERENCE（…）, ENCODING_FALLBACK:<file>) is listed under its key. HIT and UNKNOWN serve several kinds and are listed once, under CONDITION_STATUS; another code may be listed under several kinds, once a kind.")
             .WithName("listCodes")
             .WithTags(Tags.ReferenceData);
 
-        app.MapGet("/api/codes/{code}", Results<Ok<CodeEntry>, NotFound> (string code) =>
-                CodeCatalog.Find(code) is { } e ? TypedResults.Ok(e) : TypedResults.NotFound())
+        app.MapGet("/api/codes/{code}", Results<Ok<CodeEntry>, NotFound, ProblemHttpResult> (string code, string? kind) =>
+                CodeCatalog.Entries(code).Where(e => kind is null || e.Kind.Equals(kind, StringComparison.OrdinalIgnoreCase)).ToList() switch
+                {
+                    [] => TypedResults.NotFound(),
+                    [var e] => TypedResults.Ok(e),
+                    var several => Problems.Of(Problems.InvalidRequest, $"{CodeCatalog.Key(code)} is a code of several kinds: {string.Join(", ", several.Select(e => e.Kind))}.",
+                        "Send kind= with one of the kinds named.", new { parameter = "kind" }),
+                })
             .WithSummary("One code; a value with detail attached is looked up by its key")
-            .WithDescription("The meaning of a code found in a response: its kind, Chinese name, meaning, the rule that emits it and the document section that defines the rule in full.")
+            .WithDescription("The meaning of a code found in a response: its kind, Chinese name, meaning, the rule that emits it and the document section that defines the rule in full. A code that exists under several kinds (an evidence strength's HIGH and a review priority's, say) needs kind; without it the answer is an INVALID_REQUEST problem naming the kinds.")
             .WithName("getCode")
             .WithTags(Tags.ReferenceData);
 

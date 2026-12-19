@@ -1,5 +1,4 @@
 using Aml.Core.PublicTextReading.Ages;
-using Aml.Core.PublicTextReading.NamedPersons;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 
@@ -75,7 +74,7 @@ public class StatedAgesTests
     [InlineData("被害人平均年齡65歲，張文華否認")] // statistic, not adjacent
     [InlineData("王大同、李四分別為44歲、45歲")]  // the Profile person is not among them
     [InlineData("李小四（男，45歲）與張文華涉詐欺")] // another person's bracket
-    [InlineData("主嫌張文華與25歲的張文華明遭起訴")]   // the age stands before a longer name, another person's
+    [InlineData("主嫌張文華與25歲的張文華明遭起訴")]   // 與 joins numbers, so the 25 starts no clause: unread
     [InlineData("25歲的張文華宏遭起訴")]
     [InlineData("張文華（٤٥歲）")]                    // digits of another script are no age
     public void Approximations_thresholds_and_other_people_are_not_stated_ages(string text) =>
@@ -177,16 +176,7 @@ public class StatedAgesTests
     public void Plain_ages_are_still_read(string text, string name, string ages) =>
         Assert.Equal(ages, string.Join(",", StatedAges.FindAll(text, [name]).Select(a => $"{a.Age}{(a.StatedAtEventTime ? "@event" : "")}")));
 
-    [Theory]
-    [InlineData("張文華", 3, true)]            // the end of the text
-    [InlineData("25歲的張文華遭起訴", 7, true)]  // a particle that never starts a name
-    [InlineData("25歲的張文華，", 7, true)]
-    [InlineData("25歲的張文華明遭起訴", 7, false)] // a longer name
-    public void A_whole_mention_ends_at_punctuation_the_end_or_a_safe_follower(string text, int end, bool whole) =>
-        Assert.Equal(whole, WholeMentions.IsWholeOnRight(text, end));
-
-    // On the left: the start, punctuation, a role word or a safe preceder; another ideograph may begin a longer name.
-    // Text with the name 張文華 at the marked place (SUP: a supplementary ideograph U+21619, VS: U+FE00) → whole on the left.
+    // An age after a name that is not whole on the left is uncertain (rows as WholeMentionsTests' left side).
     [Theory]
     [InlineData("張文華（30歲）", true)]             // the start of the text
     [InlineData("報導，張文華（30歲）", true)]         // after punctuation
@@ -199,11 +189,10 @@ public class StatedAgesTests
     [InlineData("SUP張文華（30歲）", false)]
     [InlineData("歐VS張文華（30歲）", false)]           // a variation selector is skipped: 歐 decides
     [InlineData("和張文華（30歲）", false)]            // 和 is also a surname: not a safe preceder
-    public void A_whole_mention_starts_at_the_start_punctuation_a_role_word_or_a_safe_preceder(string text, bool whole)
+    public void An_age_after_a_name_not_whole_on_the_left_is_uncertain(string text, bool whole)
     {
         text = text.Replace("SUP", char.ConvertFromUtf32(0x21619), StringComparison.Ordinal).Replace("VS", char.ConvertFromUtf32(0xFE00), StringComparison.Ordinal);
-        Assert.Equal(whole, WholeMentions.IsWholeOnLeft(text, text.IndexOf("張文華", StringComparison.Ordinal)));
-        Assert.Equal([(30, false, !whole)], StatedAges.FindAll(text, ["張文華"]));
+        Assert.Equal([new StatedAge(30, false, !whole)], StatedAges.FindAll(text, ["張文華"]));
     }
 
     // Two ages around one mention are both read.
@@ -242,7 +231,7 @@ public class StatedAgesTests
     [InlineData("25-year-old Chang Wen-Huason was indicted.", true)] // a Latin name that continues
     [InlineData("25-year-old Chang Wen-Hua was indicted.", false)]
     public void The_english_age_before_a_name_is_uncertain_when_the_name_continues(string text, bool uncertain) =>
-        Assert.Equal([(25, false, uncertain)], StatedAges.FindAll(text, ["Chang Wen-Hua"]));
+        Assert.Equal([new StatedAge(25, false, uncertain)], StatedAges.FindAll(text, ["Chang Wen-Hua"]));
 
     // A name is searched in the text's width: full-width digits are half-width on both sides, so 張文１ and 張文1 are one name.
     [Theory]
@@ -264,30 +253,4 @@ public class StatedAgesTests
         Assert.Null(StatedAges.FindStatedAge("王姓男子（52歲）與張文華合作", ["張文華"]));
         Assert.Null(StatedAges.FindStatedAge("張文華遭起訴。另一名被告45歲。", ["張文華"]));
     }
-
-    // A full form names somebody. Anonymised forms (surname + 姓 + any noun, or surname + 男, 女, 嫌 …) and masked ones
-    // (○, Ｏ, O, ＊, *, Ｘ, X, 某) are not; 姓 counts only right after the surname, so a 姓 elsewhere stays a name character.
-    [Theory]
-    [InlineData("張文華", true)]
-    [InlineData("歐陽志明", true)]
-    [InlineData("志明", false)]
-    [InlineData("林姓男子", false)]
-    [InlineData("王姓女子", false)]
-    [InlineData("陳姓嫌犯", false)]
-    [InlineData("張姓負責人", false)]
-    [InlineData("林姓主嫌", false)]
-    [InlineData("歐陽姓男子", false)]
-    [InlineData("歐陽男", false)]
-    [InlineData("歐陽○明", false)]
-    [InlineData("歐陽Ｏ明", false)]
-    [InlineData("歐陽O明", false)]
-    [InlineData("歐陽＊明", false)]
-    [InlineData("歐陽*明", false)]
-    [InlineData("歐陽X明", false)]
-    [InlineData("陳某某", false)]
-    [InlineData("陳志姓", true)]
-    [InlineData("林俊男", true)] // a real name ending in 男 is not an anonymised form
-    [InlineData("王勝男", true)]
-    [InlineData("Xavier Ono", true)]
-    public void A_full_form_names_somebody(string name, bool full) => Assert.Equal(full, SearchedNameForms.IsFullForm(name));
 }

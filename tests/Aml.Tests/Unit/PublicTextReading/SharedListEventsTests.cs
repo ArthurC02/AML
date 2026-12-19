@@ -11,7 +11,7 @@ public sealed class SharedListEventsTests
 
     private static HashSet<string>[]? Core(string[][] kept, string[][] confident, params (string Mention, string Word, string Label, float P)[] answers)
     {
-        var options = Subjects(Suspect("張文華"), Suspect("李大明"), Suspect("王小明")).Select(s => new SubjectOptions(s, true, [], [])).ToArray();
+        var options = Subjects(Suspect("張文華"), Suspect("李大明"), Suspect("王小明")).Select(s => new SubjectOptions(s, true, [])).ToArray();
         var vote = new OwnerVote([.. kept.Select(k => k.ToHashSet())], [.. confident.Select(k => k.ToHashSet())], []);
         return SharedListEvents.Of(Text, options, vote, new FakeNewsModel(new Dictionary<string, string>(), answers), (_, _) => true);
     }

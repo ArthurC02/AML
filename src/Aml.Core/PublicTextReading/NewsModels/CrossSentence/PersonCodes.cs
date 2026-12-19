@@ -5,12 +5,12 @@ namespace Aml.Core.PublicTextReading.NewsModels.CrossSentence;
 /// <summary>Every person a two-token code (watchlist-and-adverse-information.md#cross-sentence-inputs).</summary>
 internal static class PersonCodes
 {
-    internal const int First = 31, Base = 60, MaxNames = 3600;
+    internal const int First = 31, Base = 60, MaxNames = Base * Base;
 
     internal static int[] Code(int n) => [First + n % Base, First + n / Base];
 
     /// <summary>Numbered by name: the document's tagged names in order, then a roster name not among them (a Profile name the reading
-    /// wrote in); null past 3,600 names or when two roster entities share a name.</summary>
+    /// wrote in); null past <see cref="MaxNames"/> names or when two roster entities share a name.</summary>
     internal static int[][]? Of(IEnumerable<string> tagged, IReadOnlyList<TaggedEntity> roster)
     {
         var slots = new Dictionary<string, int>(StringComparer.Ordinal);

@@ -7,8 +7,6 @@ namespace Aml.Core.PublicTextReading.NewsModels.Owners;
 /// named and the owner model is confident of it (watchlist-and-adverse-information.md#owners).</summary>
 internal static class SharedListEvents
 {
-    internal const double Bar = .40;
-
     private sealed record Support(ListSite Site, HashSet<string> Full, HashSet<string> Part);
 
     /// <summary>Per subject its core set; null past <paramref name="maxQuestions"/> questions, or when the event model does not give one
@@ -22,7 +20,7 @@ internal static class SharedListEvents
         if (pairs.Length > maxQuestions) return null;
         var answers = pairs.Length > 0 ? model.Events(text, pairs) : [];
         if (answers.Count != pairs.Length) return null;
-        var votes = pairs.Zip(answers).ToDictionary(t => t.First, t => t.Second.Where(kv => kv.Value >= Bar).Select(kv => kv.Key).ToHashSet());
+        var votes = pairs.Zip(answers).ToDictionary(t => t.First, t => t.Second.Where(kv => kv.Value >= EventAnswers.EventThreshold).Select(kv => kv.Key).ToHashSet());
         var info = qs.Select(q => new Support(q, votes[(q.Name, q.Whole)], votes[(q.Name, q.Local)])).ToArray();
         var at = info.ToLookup(q => (q.Site.J, q.Site.Who));
         var held = vote.Kept;

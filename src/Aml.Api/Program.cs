@@ -24,7 +24,7 @@ using Aml.Services.PublicTextReading.Stages;
 using Microsoft.AspNetCore.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.AddHostDefaults("aml-api", code => Aml.Core.Cases.Codes.CodeCatalog.All.TryGetValue(code, out var entry) ? (entry.Name, entry.Description) : null);
+builder.AddHostDefaults("aml-api", code => Aml.Core.Cases.Codes.CodeCatalog.Find(code) is { } entry ? (entry.Name, entry.Description) : null);
 var reportConcurrency = builder.Configuration.GetValue<int?>("Api:ReportConcurrency") ?? 16;
 var reportQueue = builder.Configuration.GetValue<int?>("Api:ReportQueue") ?? 64;
 // Checked at the start: a limit that cannot work would turn every report request into a 500.

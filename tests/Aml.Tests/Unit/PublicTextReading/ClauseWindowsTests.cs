@@ -16,10 +16,10 @@ public sealed class ClauseWindowsTests
 
         var w = ClauseWindows.Propose(lines, People, (_, _) => true).ToList();
 
-        Assert.Contains(w, t => t.J == 0 && t.A == 0 && t.Solo && t.Local && t.Types.Contains("Indictment") && t.Span == "張文華曾因涉案遭起訴");
-        Assert.Contains(w, t => t.J == 0 && t.A == 1 && t.Solo && t.Types.Contains("Bail"));
-        Assert.Contains(w, t => t.J == 2 && t.A == 0 && t.Carry && !t.Local && t.Span == "張文華被查獲\n隨後遭逮捕");
-        Assert.DoesNotContain(w, t => t.J == 3 && t.Carry);
+        Assert.Contains(w, t => t.SentenceIndex == 0 && t.Person == 0 && t.Solo && t.Local && t.Types.Contains("Indictment") && t.Span == "張文華曾因涉案遭起訴");
+        Assert.Contains(w, t => t.SentenceIndex == 0 && t.Person == 1 && t.Solo && t.Types.Contains("Bail"));
+        Assert.Contains(w, t => t.SentenceIndex == 2 && t.Person == 0 && t.Carry && !t.Local && t.Span == "張文華被查獲\n隨後遭逮捕");
+        Assert.DoesNotContain(w, t => t.SentenceIndex == 3 && t.Carry);
     }
 
     [Theory]
@@ -43,7 +43,7 @@ public sealed class ClauseWindowsTests
 
         var read = ClauseWindows.Read(lines[0], lines, People, model, (_, _) => true)!;
 
-        Assert.Equal((1, "張文華、張文華遭起訴"), (model.Classifications, read[0].Single().V.Span));
+        Assert.Equal((1, "張文華、張文華遭起訴"), (model.Classifications, read[0].Single().Window.Span));
     }
 
     [Fact]

@@ -3,7 +3,7 @@ using Aml.Core.PublicTextReading.NewsModels.Asking;
 namespace Aml.Tests.Unit.PublicTextReading;
 
 /// <summary>The paired-evidence models' label order (watchlist-and-adverse-information.md#paired-evidence-opt-in).</summary>
-[Unit(typeof(EventLabels), typeof(EventAnswers))]
+[Unit(typeof(EventLabels), typeof(EventLabel), typeof(EventAnswers))]
 public sealed class EventLabelsTests
 {
     [Fact]
@@ -14,6 +14,24 @@ public sealed class EventLabelsTests
             + "Conviction,Detention,Detention-Negated,Detention-Requested,Fine,Fine-Negated,Indictment,Investigation,NonIndictment,Questioning,"
             + "Referral,RegulatoryPenalty,Search,WantedNotice,prior,RegulatoryPenalty-Requested",
             string.Join(',', EventLabels.All));
+    }
+
+    [Fact]
+    public void The_label_places_are_those_of_the_order()
+    {
+        Assert.Equal((EventLabels.All.Count, EventLabels.All.Count - 1, EventLabels.All.ToList().IndexOf("prior")),
+            (EventLabels.Count, EventLabels.WithoutLast, EventLabels.PriorIndex));
+    }
+
+    [Theory]
+    [InlineData(3, "Arrest", "Arrest", false, false)]
+    [InlineData(13, "Detention-Requested", "Detention", true, false)]
+    [InlineData(24, "prior", "prior", false, true)]
+    public void A_label_by_its_place(int index, string name, string kind, bool certainty, bool prior)
+    {
+        var label = new EventLabel(index);
+
+        Assert.Equal((name, kind, certainty, prior), (label.Name, label.Kind, label.IsCertainty, label.IsPrior));
     }
 
     [Theory]

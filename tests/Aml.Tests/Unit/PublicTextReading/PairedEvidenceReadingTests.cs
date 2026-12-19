@@ -311,4 +311,20 @@ public sealed class PairedEvidenceReadingTests
         Assert.Equal(["Arrest"], Steps(ReadAt(size), "張文華"));
         Assert.Equal(Json(Read(text, Model(null, Answered))), Json(ReadAt(size - 1)));
     }
+
+    // A last token past the text's end: starting after it, or starting at it and ending after it.
+    [Theory]
+    [InlineData(1, 2)]
+    [InlineData(0, 1)]
+    public void A_token_outside_the_text_leaves_the_reading_as_read(int start, int end)
+    {
+        var models = Models(High);
+        models.OnVectors = t =>
+        {
+            List<TextToken> tokens = [.. Characters(t), new(0, t.Length + start, t.Length + end)];
+            return new(tokens, new sbyte[tokens.Count * TokenVectors.Width]);
+        };
+
+        Assert.Equal(Json(Read(Arrested, Model(null, Answered))), Json(Read(Arrested, Model(models, Answered))));
+    }
 }

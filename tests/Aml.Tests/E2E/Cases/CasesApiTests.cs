@@ -100,7 +100,7 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         var result = revision.GetProperty("result");
         var hit = Assert.Single(result.GetProperty("hits").EnumerateArray());
         var identity = hit.GetProperty("identity");
-        Assert.Equal(("MATCH", "HIT", 14), (Str(identity, "decision"), Str(hit, "pairResult"), result.GetProperty("schemaVersion").GetInt32()));
+        Assert.Equal(("MATCH", "HIT", 15), (Str(identity, "decision"), Str(hit, "pairResult"), result.GetProperty("schemaVersion").GetInt32()));
         Assert.False(identity.TryGetProperty("stage3Row", out _));
         Assert.False(hit.TryGetProperty("reviewPriority", out _));
         Assert.Equal(["DIRECT_DOCUMENT_MATCH", "UNIQUE_IDENTIFIER_AGREEMENT"], Strings(identity, "reasonCodes"));
@@ -697,7 +697,7 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.True(response.Headers.CacheControl?.NoStore); // every API answer, errors too
         Assert.Equal(["nosniff"], response.Headers.GetValues("X-Content-Type-Options"));
         var problem = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
-        Assert.Equal(($"/api/codes/{code}", (int)status, Aml.Core.Cases.Codes.CodeCatalog.All[code].Name),
+        Assert.Equal(($"/api/codes/{code}", (int)status, Aml.Core.Cases.Codes.CodeCatalog.Find(code)!.Name),
             (problem.GetProperty("type").GetString(), problem.GetProperty("status").GetInt32(), problem.GetProperty("title").GetString()));
         Assert.False(string.IsNullOrEmpty(problem.GetProperty("detail").GetString()));
         Assert.Equal(JsonValueKind.Array, problem.GetProperty("errors").ValueKind);

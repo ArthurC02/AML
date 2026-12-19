@@ -44,7 +44,7 @@ public class EntityDecisionCaseTests
         new(ProfileKey.Of("DJ:9"), null, [Firm], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], [],
             documents, RecordType: "Entity");
 
-    // A1: names that differ are never listed as agreeing. The explanation lists the Chinese name row under 衝突, never under
+    // A1: names that differ are never listed as agreeing. The explanation lists the Chinese name row under 不一致, never under
     // 相符, beside an equal valid uniform number (MATCH, the names noted) and with no number (REVIEW).
     [Theory]
     [InlineData(Number, "身分判斷：是同一實體（MATCH）")]
@@ -60,12 +60,12 @@ public class EntityDecisionCaseTests
         Assert.Equal((Conflict, (string?)null), (name.Status, name.Difference));
         var parts = hit.Summary.AgreementsAndDifferences.Split('；');
         Assert.DoesNotContain("姓名", parts[0], StringComparison.Ordinal);
-        Assert.Equal("衝突：中文姓名", parts[1]);
+        Assert.Equal("不一致：中文姓名", parts[1]);
         Assert.StartsWith(conclusion, hit.Summary.Conclusion, StringComparison.Ordinal);
     }
 
     // A translated name (the subject's only form Chinese, the record's only form Latin) is not compared: neither name row is
-    // under 相符 or 衝突 (the 中文姓名 row has no record name, the 英文姓名 row no subject name), and beside an equal valid
+    // under 相符 or 不一致 (the 中文姓名 row has no record name, the 英文姓名 row no subject name), and beside an equal valid
     // uniform number the MATCH carries no names-differ note.
     [Theory]
     [InlineData(Number, "身分判斷：是同一實體（MATCH）")]
@@ -81,7 +81,7 @@ public class EntityDecisionCaseTests
         Assert.Equal(SubjectMissing, Assert.Single(hit.Comparison, r => r.Field == "英文姓名").Status);
         var parts = hit.Summary.AgreementsAndDifferences.Split('；');
         Assert.DoesNotContain("姓名", parts[0], StringComparison.Ordinal);
-        Assert.Equal("衝突：無", parts[1]);
+        Assert.Equal("不一致：無", parts[1]);
         Assert.StartsWith(conclusion, hit.Summary.Conclusion, StringComparison.Ordinal);
         Assert.DoesNotContain("名稱不完全相同", hit.Summary.Conclusion + hit.Summary.AgreementsAndDifferences, StringComparison.Ordinal);
     }

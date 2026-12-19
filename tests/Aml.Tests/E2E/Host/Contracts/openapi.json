@@ -11,7 +11,7 @@
           "Reference data"
         ],
         "summary": "Every code the system emits: kind, Chinese name, meaning, the rule that emits it and its document section",
-        "description": "Filter with kind (IDENTITY_REASON, EVIDENCE_DETAIL, DATA_QUALITY, PROBLEM, …). A value with detail attached (SOFT_DIFFERENCE（…）, ENCODING_FALLBACK:<file>) is listed under its key. HIT and UNKNOWN serve several kinds and are listed once, under CONDITION_STATUS.",
+        "description": "Filter with kind (IDENTITY_REASON, EVIDENCE_DETAIL, DATA_QUALITY, PROBLEM, …). A value with detail attached (SOFT_DIFFERENCE（…）, ENCODING_FALLBACK:<file>) is listed under its key. HIT and UNKNOWN serve several kinds and are listed once, under CONDITION_STATUS; another code may be listed under several kinds, once a kind.",
         "operationId": "listCodes",
         "parameters": [
           {
@@ -42,13 +42,20 @@
           "Reference data"
         ],
         "summary": "One code; a value with detail attached is looked up by its key",
-        "description": "The meaning of a code found in a response: its kind, Chinese name, meaning, the rule that emits it and the document section that defines the rule in full.",
+        "description": "The meaning of a code found in a response: its kind, Chinese name, meaning, the rule that emits it and the document section that defines the rule in full. A code that exists under several kinds (an evidence strength's HIGH and a review priority's, say) needs kind; without it the answer is an INVALID_REQUEST problem naming the kinds.",
         "operationId": "getCode",
         "parameters": [
           {
             "name": "code",
             "in": "path",
             "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
             "schema": {
               "type": "string"
             }
@@ -1548,7 +1555,7 @@
               "integer",
               "string"
             ],
-            "description": "一方缺值的格數",
+            "description": "無資料（SUBJECT_MISSING、PROFILE_MISSING）的格數",
             "format": "int32"
           },
           "uncertainCells": {
@@ -1557,7 +1564,7 @@
               "integer",
               "string"
             ],
-            "description": "UNCERTAIN 的格數",
+            "description": "無法判定（UNCERTAIN）的格數",
             "format": "int32"
           },
           "conflictCells": {
@@ -1566,7 +1573,7 @@
               "integer",
               "string"
             ],
-            "description": "CONFLICT 的格數",
+            "description": "不一致（CONFLICT）的格數",
             "format": "int32"
           },
           "missingRate": {
@@ -1576,7 +1583,7 @@
               "number",
               "string"
             ],
-            "description": "缺值率；沒有比對格時為 null",
+            "description": "無資料率；沒有比對格時為 null",
             "format": "double"
           },
           "uncertainRate": {
@@ -1586,7 +1593,7 @@
               "number",
               "string"
             ],
-            "description": "不確定率；沒有比對格時為 null",
+            "description": "無法判定率；沒有比對格時為 null",
             "format": "double"
           },
           "conflictRate": {
@@ -1596,7 +1603,7 @@
               "number",
               "string"
             ],
-            "description": "衝突率；沒有比對格時為 null",
+            "description": "不一致率；沒有比對格時為 null",
             "format": "double"
           },
           "notEvaluatedProfiles": {
@@ -2493,7 +2500,7 @@
             "$ref": "#/components/schemas/EvidenceGroup"
           },
           "direction": {
-            "description": "方向：前提、支持、衝突或中性",
+            "description": "方向：前提、支持、不一致或中性",
             "$ref": "#/components/schemas/Direction"
           },
           "status": {
@@ -2690,7 +2697,7 @@
           },
           "agreementsAndDifferences": {
             "type": "string",
-            "description": "相符、衝突與無法比對的項目"
+            "description": "相符、不一致與無法比對的項目"
           },
           "keyEvidenceOrGaps": {
             "type": "string",
@@ -2729,6 +2736,7 @@
           "identityDecision",
           "pairResult",
           "pairReasonCodes",
+          "leansNoMatch",
           "disposition",
           "reasonCodes",
           "dataQualityFindings",
@@ -2820,14 +2828,14 @@
             "items": {
               "$ref": "#/components/schemas/Evidence"
             },
-            "description": "衝突的證據"
+            "description": "不一致的證據"
           },
           "unknownFields": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "缺值或不確定的比對項目"
+            "description": "無資料或無法判定的比對項目"
           },
           "hardConflict": {
             "type": [
@@ -2878,6 +2886,10 @@
               "type": "string"
             },
             "description": "對外結果的理由碼"
+          },
+          "leansNoMatch": {
+            "type": "boolean",
+            "description": "此組合待審核且傾向不符合（REVIEW_LEANS_NO_MATCH）：結果仍為 REVIEW，寫成不符合（待審核）"
           },
           "disposition": {
             "description": "第 22 條建議，僅供參考",
@@ -3010,6 +3022,7 @@
           "identity",
           "pairResult",
           "pairReasonCodes",
+          "leansNoMatch",
           "disposition"
         ],
         "type": "object",
@@ -3059,6 +3072,10 @@
               "type": "string"
             },
             "description": "對外結果的理由碼"
+          },
+          "leansNoMatch": {
+            "type": "boolean",
+            "description": "此組合待審核且傾向不符合（REVIEW_LEANS_NO_MATCH）：結果仍為 REVIEW，寫成不符合（待審核）"
           },
           "disposition": {
             "description": "第 22 條建議，僅供參考",
@@ -3182,7 +3199,7 @@
               "null",
               "string"
             ],
-            "description": "第三階段第 6 列且沒有衝突時的說明"
+            "description": "第三階段第 6 列且沒有不一致時的說明"
           },
           "wouldChangeIf": {
             "type": [
@@ -3287,7 +3304,7 @@
             "items": {
               "$ref": "#/components/schemas/ScoreItem"
             },
-            "description": "此組合的每一個證據群組一列，支持、衝突與缺值都列出"
+            "description": "此組合的每一個證據群組一列，支持、不一致與無資料都列出"
           },
           "applied": {
             "type": "array",
@@ -4839,6 +4856,16 @@
               "string"
             ],
             "description": "變更後"
+          },
+          "fromLeansNoMatch": {
+            "type": "boolean",
+            "description": "變更前的結果待審核且傾向不符合（REVIEW_LEANS_NO_MATCH），寫成不符合（待審核）",
+            "default": false
+          },
+          "toLeansNoMatch": {
+            "type": "boolean",
+            "description": "變更後的結果待審核且傾向不符合（REVIEW_LEANS_NO_MATCH），寫成不符合（待審核）",
+            "default": false
           }
         }
       },
@@ -5718,7 +5745,7 @@
               "null",
               "string"
             ],
-            "description": "此項的代碼，見 /api/codes；提案表不給分的項目（前提條件、缺值、否決本身的群組）為 null"
+            "description": "此項的代碼，見 /api/codes；提案表不給分的項目（前提條件、無資料、否決本身的群組）為 null"
           },
           "points": {
             "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
@@ -5770,7 +5797,7 @@
                 "type": "null"
               },
               {
-                "description": "方向：前提、支持、衝突或中性；名單條件項為 null",
+                "description": "方向：前提、支持、不一致或中性；名單條件項為 null",
                 "$ref": "#/components/schemas/Direction"
               }
             ]
@@ -6504,7 +6531,7 @@
             "$ref": "#/components/schemas/EvidenceGroup"
           },
           "assumption": {
-            "description": "假設相符（AGREE）或衝突（CONFLICT）",
+            "description": "假設相符（AGREE）或不一致（CONFLICT）",
             "$ref": "#/components/schemas/Assumption"
           },
           "stage3Row": {

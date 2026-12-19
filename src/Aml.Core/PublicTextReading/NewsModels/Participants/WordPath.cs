@@ -1,10 +1,12 @@
+using Aml.Core.PublicTextReading.NewsModels.Asking;
+
 namespace Aml.Core.PublicTextReading.NewsModels.Participants;
 
-/// <summary>The 34 path features: the 16 word classes before the trigger and 12 from it, and on each side the person's rank
+/// <summary>The path features: the word classes before the trigger and from it, and on each side the person's rank
 /// and distance among the mentions (watchlist-and-adverse-information.md#paired-evidence-opt-in).</summary>
 internal static class WordPath
 {
-    internal const int Before = 16, After = 12, Width = Before + After + 6;
+    private const int Before = 16, After = 12;
     private const float Reach = 24f;
 
     internal static IEnumerable<float> Of(Word[] words, int anchor, int actor)

@@ -8,6 +8,7 @@ namespace Aml.Core.PublicTextReading.NewsModels.Asking;
 internal static class EventAnswers
 {
     public const double EventThreshold = 0.4;
+    internal const float EventThresholdAsFloat = .4f;
 
     internal static bool Strong(double p) => p >= EventThreshold;
 

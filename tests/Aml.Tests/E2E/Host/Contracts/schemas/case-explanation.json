@@ -1,5 +1,5 @@
 {
-  "$id": "aml:CaseExplanation:v14",
+  "$id": "aml:CaseExplanation:v15",
   "type": [
     "object",
     "null"
@@ -434,7 +434,7 @@
                   ]
                 },
                 "direction": {
-                  "description": "方向：前提、支持、衝突或中性",
+                  "description": "方向：前提、支持、不一致或中性",
                   "enum": [
                     "PREREQUISITE",
                     "SUPPORT",
@@ -508,14 +508,14 @@
             }
           },
           "conflicts": {
-            "description": "衝突的證據",
+            "description": "不一致的證據",
             "type": "array",
             "items": {
               "$ref": "#/properties/hits/items/properties/support/items"
             }
           },
           "unknownFields": {
-            "description": "缺值或不確定的比對項目",
+            "description": "無資料或無法判定的比對項目",
             "type": "array",
             "items": {
               "type": [
@@ -570,7 +570,7 @@
                   ]
                 },
                 "assumption": {
-                  "description": "假設相符（AGREE）或衝突（CONFLICT）",
+                  "description": "假設相符（AGREE）或不一致（CONFLICT）",
                   "enum": [
                     "AGREE",
                     "CONFLICT"
@@ -649,6 +649,10 @@
                 "null"
               ]
             }
+          },
+          "leansNoMatch": {
+            "description": "此組合待審核且傾向不符合（REVIEW_LEANS_NO_MATCH）：結果仍為 REVIEW，寫成不符合（待審核）",
+            "type": "boolean"
           },
           "disposition": {
             "description": "第 22 條建議，僅供參考",
@@ -787,7 +791,7 @@
                 "x-sensitivity": "PERSONAL"
               },
               "agreementsAndDifferences": {
-                "description": "相符、衝突與無法比對的項目",
+                "description": "相符、不一致與無法比對的項目",
                 "type": "string"
               },
               "keyEvidenceOrGaps": {
@@ -1360,7 +1364,7 @@
                 "type": "object",
                 "properties": {
                   "items": {
-                    "description": "此組合的每一個證據群組一列，支持、衝突與缺值都列出",
+                    "description": "此組合的每一個證據群組一列，支持、不一致與無資料都列出",
                     "type": "array",
                     "items": {
                       "type": [
@@ -1373,7 +1377,7 @@
                           "type": "string"
                         },
                         "code": {
-                          "description": "此項的代碼，見 /api/codes；提案表不給分的項目（前提條件、缺值、否決本身的群組）為 null",
+                          "description": "此項的代碼，見 /api/codes；提案表不給分的項目（前提條件、無資料、否決本身的群組）為 null",
                           "type": [
                             "string",
                             "null"
@@ -1430,7 +1434,7 @@
                           "default": null
                         },
                         "direction": {
-                          "description": "方向：前提、支持、衝突或中性；名單條件項為 null",
+                          "description": "方向：前提、支持、不一致或中性；名單條件項為 null",
                           "enum": [
                             "PREREQUISITE",
                             "SUPPORT",
@@ -1574,6 +1578,7 @@
           "identityDecision",
           "pairResult",
           "pairReasonCodes",
+          "leansNoMatch",
           "disposition",
           "reasonCodes",
           "dataQualityFindings",
@@ -1670,6 +1675,16 @@
               "string",
               "null"
             ]
+          },
+          "fromLeansNoMatch": {
+            "description": "變更前的結果待審核且傾向不符合（REVIEW_LEANS_NO_MATCH），寫成不符合（待審核）",
+            "type": "boolean",
+            "default": false
+          },
+          "toLeansNoMatch": {
+            "description": "變更後的結果待審核且傾向不符合（REVIEW_LEANS_NO_MATCH），寫成不符合（待審核）",
+            "type": "boolean",
+            "default": false
           }
         },
         "required": [

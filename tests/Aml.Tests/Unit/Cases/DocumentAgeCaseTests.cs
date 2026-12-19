@@ -54,7 +54,7 @@ public class DocumentAgeCaseTests
         var a = CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 11, 27));
         var h = Assert.Single(ExplanationBuilder.Build(input, a).Hits);
         Assert.StartsWith("第 1 則附加新聞（報導日期 2017-05-09）稱名單人物為「董事」，當日客戶最多 10 歲；未自動判定，請覆核。相符：", h.Summary.AgreementsAndDifferences, StringComparison.Ordinal);
-        Assert.Contains("衝突：附加新聞日期時的年齡", h.Summary.AgreementsAndDifferences, StringComparison.Ordinal);
+        Assert.Contains("不一致：附加新聞日期時的年齡", h.Summary.AgreementsAndDifferences, StringComparison.Ordinal);
         // Row 1 REVIEW, as a stated difference: priority LOW (no raised Sanction here).
         Assert.Equal(ReviewPriority.Low, Assert.Single(a.Hits).ReviewPriority);
     }

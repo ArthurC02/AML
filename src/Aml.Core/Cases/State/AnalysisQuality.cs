@@ -8,12 +8,12 @@ namespace Aml.Core.Cases.State;
 public sealed record AnalysisQuality(
     [property: Description("hit 數")] int Hits,
     [property: Description("比對格數（每個 hit 9 格）")] int ComparisonCells,
-    [property: Description("一方缺值的格數")] int MissingCells,
-    [property: Description("UNCERTAIN 的格數")] int UncertainCells,
-    [property: Description("CONFLICT 的格數")] int ConflictCells,
-    [property: Description("缺值率；沒有比對格時為 null")] double? MissingRate,
-    [property: Description("不確定率；沒有比對格時為 null")] double? UncertainRate,
-    [property: Description("衝突率；沒有比對格時為 null")] double? ConflictRate,
+    [property: Description("無資料（SUBJECT_MISSING、PROFILE_MISSING）的格數")] int MissingCells,
+    [property: Description("無法判定（UNCERTAIN）的格數")] int UncertainCells,
+    [property: Description("不一致（CONFLICT）的格數")] int ConflictCells,
+    [property: Description("無資料率；沒有比對格時為 null")] double? MissingRate,
+    [property: Description("無法判定率；沒有比對格時為 null")] double? UncertainRate,
+    [property: Description("不一致率；沒有比對格時為 null")] double? ConflictRate,
     [property: Description("無法評估的名單數")] int NotEvaluatedProfiles,
     [property: Description("資料品質 finding 依代碼計數（每個 hit 計一次）")] IReadOnlyDictionary<string, int> FindingCounts)
 {

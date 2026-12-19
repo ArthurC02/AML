@@ -28,7 +28,7 @@ public sealed record RelatedParty(
 public sealed record ExplanationSummary(
     [property: Description("內部資料：受檢對象的姓名、出生日期、國籍、性別與證件是否提供")][property: Sensitivity(Sensitivity.Personal)] string InternalData,
     [property: Description("外部資料：名單類別、條件、出生日期、國籍、性別與新聞，[S#] 引用來源")][property: Sensitivity(Sensitivity.Personal)] string ExternalData,
-    [property: Description("相符、衝突與無法比對的項目")] string AgreementsAndDifferences,
+    [property: Description("相符、不一致與無法比對的項目")] string AgreementsAndDifferences,
     [property: Description("關鍵佐證或缺口")] string KeyEvidenceOrGaps,
     [property: Description("結論：身分判斷、對外結果、理由碼與第 22 條建議")] string Conclusion);
 
@@ -46,8 +46,8 @@ public sealed record HitExplanation(
     [property: Description("固定順序的比對表")] IReadOnlyList<ComparisonRow> Comparison,
     [property: Description("雙方記載的關係人")] IReadOnlyList<RelatedParty> RelatedParties,
     [property: Description("支持同一人的證據")] IReadOnlyList<Evidence> Support,
-    [property: Description("衝突的證據")] IReadOnlyList<Evidence> Conflicts,
-    [property: Description("缺值或不確定的比對項目")] IReadOnlyList<string> UnknownFields,
+    [property: Description("不一致的證據")] IReadOnlyList<Evidence> Conflicts,
+    [property: Description("無資料或無法判定的比對項目")] IReadOnlyList<string> UnknownFields,
     [property: Description("第一階段硬衝突代碼")] string? HardConflict,
     [property: Description("第三階段決策表列號（1～6）")] int? Stage3Row,
     [property: Description("對比式解釋：若證件或完整出生日期可比對，身分判斷會移到哪一列；不代表對外結果")] IReadOnlyList<WouldChangeIf> WouldChangeIf,
@@ -55,6 +55,7 @@ public sealed record HitExplanation(
     [property: Description("此組合的對外結果")] ScreeningAssessment PairResult,
     [property: Description("複核優先序")] ReviewPriority? ReviewPriority,
     [property: Description("對外結果的理由碼")] IReadOnlyList<string> PairReasonCodes,
+    [property: Description("此組合待審核且傾向不符合（REVIEW_LEANS_NO_MATCH）：結果仍為 REVIEW，寫成不符合（待審核）")] bool LeansNoMatch,
     [property: Description("第 22 條建議，僅供參考")] DispositionRecommendation Disposition,
     [property: Description("身分判斷的理由碼")] IReadOnlyList<string> ReasonCodes,
     [property: Description("資料品質 finding，見 /api/codes")] IReadOnlyList<string> DataQualityFindings,

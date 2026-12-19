@@ -11,16 +11,15 @@ public static class StatedAgeCheck
 {
     /// <summary>A difference when any age is far, else compatible when any is; whether the pair may close is <see cref="Concludes"/>.</summary>
     public static Evidence? Check(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, bool fullFormsOnly = false) =>
-        Check(s, news, PairTexts.ReadNews(p, news), fullFormsOnly, NewsItem.SourceIds(p.ProfileKey, news));
+        Check(s, news, PairTexts.ReadNews(p, news), findings: null, NewsItem.SourceIds(p.ProfileKey, news), fullFormsOnly);
 
-    internal static Evidence? Check(ScreenedSubject s, IReadOnlyList<NewsItem> news, IReadOnlyList<NewsStated> stated, List<string>? findings, IReadOnlyList<string>? ids = null)
+    public static Evidence? Check(ScreenedSubject s, SourceProfile p, NewsItem? news, bool fullFormsOnly = false) =>
+        news is null ? null : Check(s, p, [news], fullFormsOnly);
+
+    internal static Evidence? Check(ScreenedSubject s, IReadOnlyList<NewsItem> news, IReadOnlyList<NewsStated> stated, List<string>? findings,
+        IReadOnlyList<string>? ids = null, bool fullFormsOnly = false)
     {
         findings?.AddRange(stated.SelectMany(r => Enumerable.Repeat($"{Findings.Unparseable}:statedAge", Math.Max(0, r.InvalidAges))));
-        return Check(s, news, stated, fullFormsOnly: false, ids);
-    }
-
-    private static Evidence? Check(ScreenedSubject s, IReadOnlyList<NewsItem> news, IReadOnlyList<NewsStated> stated, bool fullFormsOnly, IReadOnlyList<string>? ids)
-    {
         var compared = Compared(s, news, stated, fullFormsOnly).ToList();
         var read = compared.Select(a => a.Evidence).ToList();
         if (read.Count == 0) return null;
@@ -31,19 +30,18 @@ public static class StatedAgeCheck
         return (notes.Count <= 1 ? stands : stands with { Note = string.Join("；", notes) }) with { Sources = sources };
     }
 
-    public static Evidence? Check(ScreenedSubject s, SourceProfile p, NewsItem? news, bool fullFormsOnly = false) =>
-        news is null ? null : Check(s, p, [news], fullFormsOnly);
-
     internal static bool HoldsOpen(ScreenedSubject s, IReadOnlyList<NewsItem> news, IReadOnlyList<NewsStated> stated) =>
         Compared(s, news, stated, fullFormsOnly: false).Any(a => a.Evidence.Status == ComparisonStatus.Exact);
 
     /// <summary>An uncertain age (next to a mention that is not whole, or unread) blocks and holds open, but never closes.</summary>
     internal static bool Concludes(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, IReadOnlyList<NewsStated> stated) =>
         StatedAges.SearchesEveryName(p.Names) && !HoldsOpen(s, news, stated)
-        && Compared(s, news, stated, fullFormsOnly: true).Any(a => !a.Uncertain && a.Evidence.Status == ComparisonStatus.Conflict);
+        && Compared(s, news, stated, fullFormsOnly: true).Any(a => !a.Age.Uncertain && a.Evidence.Status == ComparisonStatus.Conflict);
 
-    private static IEnumerable<(Evidence Evidence, bool Uncertain, int Item)> Compared(ScreenedSubject s, IReadOnlyList<NewsItem> news, IReadOnlyList<NewsStated> stated, bool fullFormsOnly) =>
-        news.SelectMany((n, i) => (fullFormsOnly ? stated[i].FullFormAges : stated[i].Ages).Select(a => (Compare(s, n, a), a.Uncertain, i)));
+    private readonly record struct ComparedAge(Evidence Evidence, StatedAge Age, int Item);
+
+    private static IEnumerable<ComparedAge> Compared(ScreenedSubject s, IReadOnlyList<NewsItem> news, IReadOnlyList<NewsStated> stated, bool fullFormsOnly) =>
+        news.SelectMany((n, i) => (fullFormsOnly ? stated[i].FullFormAges : stated[i].Ages).Select(a => new ComparedAge(Compare(s, n, a), a, i)));
 
     private static Evidence Compare(ScreenedSubject s, NewsItem news, StatedAge age)
     {
@@ -76,7 +74,7 @@ public static class StatedAgeCheck
     private static Evidence NotComparable(string note) =>
         new(EvidenceGroup.StatedAge, Direction.Neutral, ComparisonStatus.Uncertain, Strength.None, ReasonCodes.AgeNotComparable, note);
 
-    public static string AgeRange(PartialDate dob, PartialDate at)
+    internal static string AgeRange(PartialDate dob, PartialDate at)
     {
         var max = dob.MaxAgeAt(at);
         var min = Math.Max(0, dob.MinAgeAt(at));

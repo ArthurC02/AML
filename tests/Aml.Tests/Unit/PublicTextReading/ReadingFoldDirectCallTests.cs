@@ -1,5 +1,4 @@
 using Aml.Core.PartiesAndLists.Profiles;
-using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Ages;
 using Aml.Core.PublicTextReading.Digest;
 using Aml.Core.PublicTextReading.Identifiers;
@@ -17,7 +16,7 @@ namespace Aml.Tests.Unit.PublicTextReading;
 /// called directly with RAW text, holding a full-width name or a compatibility ideograph (李 U+F9E1), it reads what it reads
 /// in the folded text, so a folded name never meets unfolded text. The stage and relevance a news condition carries: Unit/Cases.
 /// </summary>
-[Unit(typeof(RulingReading), typeof(RulingForm), typeof(NewsDigest), typeof(NewsIdentifiers), typeof(StatedAges), typeof(NewsStated))]
+[Unit(typeof(RulingReading), typeof(RulingForm), typeof(NewsDigest), typeof(NewsIdentifiers), typeof(StatedAges), typeof(ImplausibleAgeAtDatedDocument))]
 public class ReadingFoldDirectCallTests
 {
     private const string Li = "\U0000F9E1"; // the compatibility form of 李
@@ -62,5 +61,5 @@ public class ReadingFoldDirectCallTests
     public void The_stated_age_reader() => Same(Li + "小四（４５歲）涉嫌詐欺。", t => StatedAges.FindStatedAge(t, ["李小四"]), (int?)45);
 
     [Fact]
-    public void The_age_hint() => Same("範例公司董事" + Li + "小明遭判刑。", t => NewsStated.RoleAChildCannotHold(t, ["李小明"]), "董事");
+    public void The_age_hint() => Same("範例公司董事" + Li + "小明遭判刑。", t => ImplausibleAgeAtDatedDocument.RoleAChildCannotHold(t, ["李小明"]), "董事");
 }

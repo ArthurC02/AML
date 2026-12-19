@@ -77,6 +77,8 @@ powershell -File harness/test.ps1 -Changed [-Base <rev>]   # inner loop: the mod
 powershell -File harness/test.ps1 -ChangedObjects [-Base <rev>]   # the classes naming a type the changed product or analyzer sources declare, and the changed test classes; any other changed path runs what -Changed runs for it
 AML_UPDATE_SNAPSHOTS=1 dotnet test --solution Aml.slnx   # only after an intended contract/example change; review the diff
 AML_NEWS_MODELS=<dir with ner/ and ev/> dotnet test --solution Aml.slnx   # also runs the trained news models on a Case (skipped without it)
+AML_NEWS_MODELS=<pair> AML_EVENT_EVIDENCE=<paired-evidence dir> dotnet test --solution Aml.slnx   # also loads the paired evidence beside the pair (OnnxEventEvidenceParityTests)
+AML_NEWS_MODELS=<pair> AML_EVENT_EVIDENCE=<dir> AML_EVENT_EVIDENCE_PARITY=<dir of exported answers> dotnet test --solution Aml.slnx   # also compares each evidence model with its exported answers
 AML_STAGE_MODEL=<classifier onnx dir> dotnet test --solution Aml.slnx      # also runs the stage classifier (StageReaderCaseTests; parity rows via AML_STAGE_PARITY_ROWS / _PRED, OnnxStageClassifierParityTests)
 AML_EMBEDDING_DIRECTORY=<embedding dir> AML_SECOND_LOOK_EMBED_PARITY=<rows> dotnet test --solution Aml.slnx   # embedding tokens and floats
 # SecondLookParityTests also accepts StageModels__EmbeddingDirectory; live parity needs AML_SECOND_LOOK_PARITY_ROWS, StageModels__LlmUrl and StageModels__LlmModel.

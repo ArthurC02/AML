@@ -94,4 +94,13 @@ public sealed class EventEvidenceArithmeticTests
         Assert.Throws<InvalidDataException>(() => new AdditionNetwork([Net(1f, 1f), [new float[50 * 24], new float[24], new float[23], [0f]]], .5f));
         Assert.Throws<InvalidDataException>(() => new AdditionNetwork([Net(1f, 1f), Net(1f, 1f)], .5f).Score(new float[49]));
     }
+
+    [Fact]
+    public void Null_weights_and_a_bar_not_finite_are_refused_however_the_network_is_made()
+    {
+        Assert.Equal("null weights", Assert.Throws<InvalidDataException>(() => new AdditionNetwork([Net(1f, 1f), null!], .5f)).Message);
+        Assert.Equal("null weights", Assert.Throws<InvalidDataException>(() => new AdditionNetwork([Net(1f, 1f), [new float[50 * 24], null!, new float[24], [0f]]], .5f)).Message);
+        Assert.All(new[] { float.NaN, float.PositiveInfinity, float.NegativeInfinity }, bar => Assert.Equal("The addition scorer's bar is not finite",
+            Assert.Throws<InvalidDataException>(() => new AdditionNetwork([Net(1f, 1f), Net(0f, 0f)], bar)).Message));
+    }
 }

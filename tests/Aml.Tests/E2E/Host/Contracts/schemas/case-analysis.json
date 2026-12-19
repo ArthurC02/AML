@@ -1,5 +1,5 @@
 {
-  "$id": "aml:CaseAnalysis:v14",
+  "$id": "aml:CaseAnalysis:v15",
   "type": [
     "object",
     "null"
@@ -926,7 +926,7 @@
                       ]
                     },
                     "direction": {
-                      "description": "方向：前提、支持、衝突或中性",
+                      "description": "方向：前提、支持、不一致或中性",
                       "enum": [
                         "PREREQUISITE",
                         "SUPPORT",
@@ -1179,6 +1179,10 @@
               ]
             }
           },
+          "leansNoMatch": {
+            "description": "此組合待審核且傾向不符合（REVIEW_LEANS_NO_MATCH）：結果仍為 REVIEW，寫成不符合（待審核）",
+            "type": "boolean"
+          },
           "disposition": {
             "description": "第 22 條建議，僅供參考",
             "type": "object",
@@ -1229,6 +1233,7 @@
           "identity",
           "pairResult",
           "pairReasonCodes",
+          "leansNoMatch",
           "disposition"
         ]
       }

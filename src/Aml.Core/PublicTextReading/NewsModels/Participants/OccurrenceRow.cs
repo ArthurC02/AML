@@ -1,9 +1,9 @@
 using Aml.Core.PublicTextReading.NewsModels.Asking;
-using static Aml.Core.PublicTextReading.NewsModels.Participants.FeatureScales;
+using static Aml.Core.PublicTextReading.NewsModels.Asking.FeatureScales;
 
 namespace Aml.Core.PublicTextReading.NewsModels.Participants;
 
-/// <summary>One person's place in an occurrence: the 117 features and the three token vectors they read; the feature map is in
+/// <summary>One person's place in an occurrence: the features and the three token vectors they read; the feature map is in
 /// watchlist-and-adverse-information.md#paired-evidence-opt-in.</summary>
 internal sealed record OccurrenceRow(float[] Features, int Centre, int Person, int Midpoint)
 {
@@ -13,6 +13,7 @@ internal sealed record OccurrenceRow(float[] Features, int Centre, int Person, i
     internal static OccurrenceRow Of(OccurrenceSentence sentence, OccurrenceAnchor place, int k, int a)
     {
         var (s, clause, starts, anchor, cues) = (sentence.Text, sentence.Clause, sentence.Starts, place.Anchor, place.Cues);
+        // The trained shape: only the anchor itself is a cue here, so the nearest is the anchor or none.
         var nearest = starts[a].SelectMany(b => cues.Where(t => t == anchor).Select(t => (At: b, Near: t, Dist: Math.Abs(t - b))))
             .DefaultIfEmpty((At: -1, Near: -1, Dist: int.MaxValue)).MinBy(x => x.Dist);
         var (at, near, dist) = nearest;
@@ -30,7 +31,7 @@ internal sealed record OccurrenceRow(float[] Features, int Centre, int Person, i
             near < 0 ? 0 : 1f / (1 + dist / 8f), near < 0 ? 0 : 1f / (1 + Math.Abs(clause[at] - clause[near])),
             Flag(near >= 0 && others.Any(v => v.Any(t => t > Math.Min(near, at) && t < Math.Max(near, at)))),
             Flag(near >= 0 && others.Any(v => v.Any(t => clause[t] == clause[near]))),
-            near < 0 ? 0 : near / (float)s.Length, Flag(EventLabels.All[k].Contains('-'))]);
+            near < 0 ? 0 : near / (float)s.Length, Flag(new EventLabel(k).IsCertainty)]);
         x.AddRange(Enumerable.Range(0, OccurrenceSentence.Labels).Select(h => Flag(k == h)));
         x.AddRange([Flag(anchor >= 0), Flag(place.Prior), Flag(place.OtherCase), Flag(place.Current), Flag(place.Joint),
             Count(cues.Count(t => t < anchor)), Count(cues.Count(t => t > anchor)), Count(place.Same.Count(t => t)),

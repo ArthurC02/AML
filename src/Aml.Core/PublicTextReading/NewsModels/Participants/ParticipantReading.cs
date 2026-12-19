@@ -32,8 +32,7 @@ internal sealed class ParticipantReading
         var vectors = evidence.Vectors(roster.Text);
         if (vectors.Values.Length != vectors.Tokens.Count * VectorWidth) return null;
         var positions = SentencePositions.Of(roster.Text, roster.Sentences, vectors.Tokens);
-        var occurrences = positions is null ? null : EventOccurrences.Of(roster, positions);
-        if (occurrences is not null && (long)occurrences.Count * roster.Entities.Count > maxRows) return null;
+        var occurrences = positions is null ? null : EventOccurrences.Of(roster, positions, maxRows);
         var frames = occurrences is null ? null : EventFrames.Read(roster, occurrences, model, fits);
         if (occurrences is null || frames is null || occurrences.Any(o => o.People.Any(r => Math.Max(r.Centre, Math.Max(r.Person, r.Midpoint)) > vectors.Tokens.Count)))
             return null;
@@ -56,7 +55,7 @@ internal sealed class ParticipantReading
 
     private static bool InRange(float score, float none) => float.IsFinite(score) && score >= 0 && score <= Tolerance && score + none <= Tolerance;
 
-    /// <summary>117 features, the three vectors and the first nine frame values.</summary>
+    /// <summary>The occurrence features, the three vectors and the frame values but the re-read.</summary>
     internal static IEnumerable<float> CurrentRow(OccurrenceRow row, float[] frame, TokenVectors vectors) =>
         row.Features.Concat(Vector(row.Centre, vectors)).Concat(Vector(row.Person, vectors)).Concat(Vector(row.Midpoint, vectors)).Concat(frame.Take(EventFrames.Width - 1));
 
@@ -75,6 +74,6 @@ internal sealed class ParticipantReading
         var site = new ParticipantEvidence(a, EventLabels.All[z.Label], z.SentenceIndex, z.Anchor, x[OccurrenceRow.SameClause] > SameRow,
             x[OccurrenceRow.JointCue] > SameRow || x[OccurrenceRow.GroupSentence] > SameRow, lost, x[OccurrenceRow.Probability], aScore, score);
         return new(site, frame[EventFrames.Inside] > SameRow, frame[EventFrames.Crossed] > SameRow,
-            frame[EventFrames.Multiple] > SameRow, frame[EventFrames.Again] >= ParticipantEvidence.Bar);
+            frame[EventFrames.Multiple] > SameRow, frame[EventFrames.Again] >= EventAnswers.EventThresholdAsFloat);
     }
 }

@@ -47,7 +47,7 @@ public sealed class CrossSentenceContextTests
         Assert.Null(EarlierContext.Read(lines, [q], new FakeEventEvidence { OnInEarlierContext = (_, _, _) => new float[26] }));
     }
 
-    private static List<(int A, int J)> Rows(string[] lines, float raw = 0, float context = 0, bool asked = true)
+    private static List<(int Person, int SentenceIndex)> Rows(string[] lines, float raw = 0, float context = 0, bool asked = true)
     {
         var q = asked ? new List<Question> { new(2, "王小明", lines[0], false, false) } : [];
         var answers = q.Select(_ => (IReadOnlyDictionary<string, float>)new Dictionary<string, float> { ["Fine"] = raw }).ToList();

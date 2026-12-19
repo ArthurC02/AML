@@ -1,6 +1,6 @@
 using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.PublicTextReading.ProcedureEvents;
-using static Aml.Core.PublicTextReading.NewsModels.Participants.FeatureScales;
+using static Aml.Core.PublicTextReading.NewsModels.Asking.FeatureScales;
 
 namespace Aml.Core.PublicTextReading.NewsModels.Participants;
 
@@ -8,12 +8,11 @@ namespace Aml.Core.PublicTextReading.NewsModels.Participants;
 internal readonly record struct PlacedTrigger(string Kind, int At, int End);
 
 /// <summary>What one sentence gives all its occurrences: words, questions, mentions, triggers, clauses, each person's answers
-/// and the 22 features of the person in the sentence (watchlist-and-adverse-information.md#paired-evidence-opt-in).</summary>
+/// and the features of the person in the sentence (watchlist-and-adverse-information.md#paired-evidence-opt-in).</summary>
 internal sealed class OccurrenceSentence
 {
-    internal const int Labels = 25, BaseWidth = 22;
+    internal const int Labels = EventLabels.WithoutLast;
     private const float Present = .001f;
-    internal const string Cuts = "，,；;：:。！？\n";
 
     internal OccurrenceSentence(EventRoster roster, SentencePositions positions, int[][] mentions, int[][] located, string s, int j, int[] part, Word[] words)
     {
@@ -26,7 +25,7 @@ internal sealed class OccurrenceSentence
         Words = words;
         var n = roster.Entities.Count;
         Asks = [.. Enumerable.Range(0, n).Select(a => part.Where(i => roster.Questions[i].Entity == a).ToArray())];
-        Starts = [.. roster.Entities.Select(e => e.Forms.Where(f => f.Length > 1).SelectMany(f => WordClasses.Places(s, f)).Distinct().Order().ToArray())];
+        Starts = [.. roster.Entities.Select(e => e.Forms.Where(f => f.Length > 1).SelectMany(f => FormPlaces.Apart(s, f)).Distinct().Order().ToArray())];
         Triggers = [.. EventTriggers.Placed(s).Select(t => new PlacedTrigger(t.Type.ToString(), t.Match.Index, t.Match.Index + t.Match.Length))];
         Clause = Clauses(s);
         Probabilities = [.. Asks.Select(ii => EventLabels.All.Take(Labels).Select(h => ii.Select(u => roster.Answers[u].GetValueOrDefault(h)).DefaultIfEmpty().Max()).ToArray())];
@@ -49,16 +48,18 @@ internal sealed class OccurrenceSentence
     internal float[][] Probabilities { get; }
     internal float[][] Base { get; }
 
-    /// <summary>Per place, the clause marks before it.</summary>
-    internal static int[] Clauses(string s)
+    private static int[] Clauses(string s)
     {
         var clause = new int[s.Length + 1];
-        for (var i = 0; i < s.Length; i++) clause[i + 1] = clause[i] + (Cuts.Contains(s[i]) ? 1 : 0);
+        for (var i = 0; i < s.Length; i++) clause[i + 1] = clause[i] + (ClauseMarks.Cuts.Contains(s[i]) ? 1 : 0);
         return clause;
     }
 
     internal IEnumerable<EventOccurrence> Occurrences() =>
         Enumerable.Range(0, Labels).SelectMany(k => Anchors(k).Select(anchor => Occurrence(k, anchor)));
+
+    /// <summary>How many occurrences <see cref="Occurrences"/> gives, without building their rows.</summary>
+    internal int Count => Enumerable.Range(0, Labels).Sum(k => Anchors(k).Count());
 
     // The label's triggers in order, one each; without one, the whole sentence when any person has an answer for the label.
     private IEnumerable<int> Anchors(int k)
@@ -69,7 +70,7 @@ internal sealed class OccurrenceSentence
 
     internal int[] Cues(int k)
     {
-        var kind = EventLabels.Kind(EventLabels.All[k]);
+        var kind = new EventLabel(k).Kind;
         return [.. Triggers.Where(t => t.Kind == kind).Select(t => t.At)];
     }
 
@@ -91,6 +92,6 @@ internal sealed class OccurrenceSentence
             Flag(e.Role == "PER-Suspect"), Flag(e.Role == "PER-Victim"), Flag(e.Role == "PER-Official"), Flag(TaggedEntity.IsOrganisation(e.Role)),
             Count(e.Mentions), Count(Starts[a].Length), Count(Roster.Entities.Count), Count(named), Flag(Roster.Release), Flag(group),
             Flag(prev >= 0), prev < 0 ? 0 : 1f / (j - prev), following < 0 ? 0 : 1f / (following - j), first < 0 ? 0 : first / (float)s.Length,
-            Count(Triggers.Length), Count(s.Length / 8), Count(Probabilities[a].Count(z => z >= .4)), Probabilities[a][24]];
+            Count(Triggers.Length), Count(s.Length / 8), Count(Probabilities[a].Count(z => z >= EventAnswers.EventThreshold)), Probabilities[a][EventLabels.PriorIndex]];
     }
 }

@@ -64,7 +64,7 @@ internal static partial class PlatformReadingsConfiguration
     }
 
     // The bank's code catalog, given to the readers' answer checks: the clients name no catalog of the Case's.
-    private static bool KnownCode(string code, string kind) => CodeCatalog.All.TryGetValue(code, out var entry) && entry.Kind == kind;
+    private static bool KnownCode(string code, string kind) => CodeCatalog.All.ContainsKey((kind, code));
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Platform readText: {Items} items, status {Status}, {ElapsedMs:0} ms")]
     private static partial void Called(ILogger logger, int items, int? status, double elapsedMs);

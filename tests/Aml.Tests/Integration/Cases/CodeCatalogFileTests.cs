@@ -12,7 +12,7 @@ public class CodeCatalogFileTests
 {
     internal static void AssertKnown(CaseInput input, CaseAnalysis a)
     {
-        var missing = EmittedCodes.Of(input, a).Where(c => !CodeCatalog.All.ContainsKey(c)).ToList();
+        var missing = EmittedCodes.Of(input, a).Where(c => CodeCatalog.Entries(c).Count == 0).ToList();
         Assert.True(missing.Count == 0, "Not in CodeCatalog: " + string.Join(", ", missing));
     }
 

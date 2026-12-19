@@ -53,7 +53,7 @@ public static class NewsModelReading
         List<bool> profile = [.. entities.Select(x => x.Profile)];
         var (best, roster) = Events(text, mentioned, profile, reader, tableRows, pooled: evidence is not null);
         // A document the paired evidence cannot read gets the reading it would have without it.
-        if (evidence is not null && !PairedEvidenceReading.Revise(best, roster, log!.Answers, taggedNames, profileNames.Count > 0, model, evidence, bounds))
+        if (evidence is not null && !PairedEvidenceReading.Revise(best, roster, log!.Answers, taggedNames, profileNames.Count > 0, new(model, evidence, bounds)))
             best = Events(text, mentioned, profile, model, tableRows, pooled: false).Best;
         return new NewsModelReadout(model.Version, entities.Select((x, i) => new NewsModelEntity(x.e.Name, x.e.Forms.Where(f => f != x.e.Name).ToList(),
             IsOrganisation(x.e.Role), Party(x.e.Role), x.Profile, x.e.Mentions, best[i].Ordered(),

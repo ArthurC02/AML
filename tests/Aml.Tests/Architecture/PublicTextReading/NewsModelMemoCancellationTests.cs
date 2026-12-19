@@ -58,4 +58,41 @@ public sealed class NewsModelMemoCancellationTests
         Assert.Throws<OperationCanceledException>(() => stopped.SubjectReader([1], 0));
         Assert.Equal((1, 0, 0), (evidence.CallsTo("Tokens"), evidence.CallsTo("Vectors"), evidence.CallsTo("SubjectReader")));
     }
+
+    private static readonly Dictionary<string, Action<IEventEvidenceModels>> Calls = new()
+    {
+        ["Tokens"] = e => e.Tokens("張文華遭起訴。"),
+        ["Vectors"] = e => e.Vectors("張文華遭起訴。"),
+        ["InEarlierContext"] = e => e.InEarlierContext("張文華", "遭起訴。", "張文華涉詐欺。"),
+        ["SubjectReader"] = e => e.SubjectReader([1], 0),
+        ["CastReader"] = e => e.CastReader([1], 0),
+        ["Participants"] = e => e.Participants([], 0, 0),
+        ["EarlierParticipants"] = e => e.EarlierParticipants([], 0, 0),
+        ["Owner"] = e => e.Owner([], 0),
+        ["Addition"] = e => e.Addition([]),
+    };
+
+    [Theory]
+    [InlineData("Tokens")]
+    [InlineData("Vectors")]
+    [InlineData("InEarlierContext")]
+    [InlineData("SubjectReader")]
+    [InlineData("CastReader")]
+    [InlineData("Participants")]
+    [InlineData("EarlierParticipants")]
+    [InlineData("Owner")]
+    [InlineData("Addition")]
+    public void Each_evidence_call_of_a_stopped_reader_asks_nothing(string member)
+    {
+        var evidence = new FakeEventEvidence();
+        var memo = new NewsModelMemo(new FakeNewsModel(new Dictionary<string, string>()) { EventInputFits = (_, _) => true, EventEvidence = evidence });
+        using var stop = new CancellationTokenSource();
+        stop.Cancel();
+
+        Assert.Throws<OperationCanceledException>(() => Calls[member](memo.Until(stop.Token).EventEvidence!));
+        Assert.Equal(0, evidence.CallsTo(member));
+
+        Calls[member](memo.EventEvidence!);
+        Assert.Equal(1, evidence.CallsTo(member));
+    }
 }

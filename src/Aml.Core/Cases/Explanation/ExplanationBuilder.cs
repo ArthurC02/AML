@@ -76,6 +76,7 @@ public static partial class ExplanationBuilder
             PairResult: h.PairResult,
             ReviewPriority: h.ReviewPriority,
             PairReasonCodes: h.PairReasonCodes,
+            LeansNoMatch: h.LeansNoMatch,
             Disposition: h.Disposition,
             ReasonCodes: h.Identity.ReasonCodes,
             DataQualityFindings: DataQualityFindings(real.Subject, real.Profile, h.Identity),

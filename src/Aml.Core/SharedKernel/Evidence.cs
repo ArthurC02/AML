@@ -39,7 +39,7 @@ public sealed record OrganisationNameEvidence(OrganisationNameComparison Names, 
 
 public sealed record Evidence(
     [property: Description("證據群組")] EvidenceGroup Group,
-    [property: Description("方向：前提、支持、衝突或中性")] Direction Direction,
+    [property: Description("方向：前提、支持、不一致或中性")] Direction Direction,
     [property: Description("比對狀態")] ComparisonStatus Status,
     [property: Description("支持強度（UNIQUE > HIGH > MEDIUM > LOW > NONE）")] Strength Strength = Strength.None,
     [property: Description("細節代碼，見 /api/codes")] string? Detail = null,

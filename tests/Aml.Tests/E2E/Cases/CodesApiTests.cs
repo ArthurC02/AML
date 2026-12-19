@@ -20,6 +20,14 @@ public sealed class CodesApiTests(ApiHost api) : IClassFixture<ApiHost>
         var soft = await client.GetFromJsonAsync<JsonElement>("/api/codes/" + Uri.EscapeDataString("SOFT_DIFFERENCE（Jaccard 0.40，DISSIMILAR）"), ct);
         Assert.Equal(("SOFT_DIFFERENCE", "EVIDENCE_DETAIL"), (soft.GetProperty("code").GetString(), soft.GetProperty("kind").GetString()));
 
+        // A code of several kinds needs kind (pipeline-api-and-batch.md#rest-resources): without it a problem names the kinds.
+        using var ambiguous = await client.GetAsync("/api/codes/HIGH", ct);
+        var problem = await ambiguous.Content.ReadFromJsonAsync<JsonElement>(ct);
+        Assert.Equal((System.Net.HttpStatusCode.BadRequest, "/api/codes/INVALID_REQUEST", "HIGH is a code of several kinds: EVIDENCE_STRENGTH, REVIEW_PRIORITY."),
+            (ambiguous.StatusCode, problem.GetProperty("type").GetString(), problem.GetProperty("detail").GetString()));
+        var priority = await client.GetFromJsonAsync<JsonElement>("/api/codes/HIGH?kind=review_priority", ct);
+        Assert.Equal(("REVIEW_PRIORITY", "高"), (priority.GetProperty("kind").GetString(), priority.GetProperty("name").GetString()));
+
         var schemas = await client.GetFromJsonAsync<JsonElement>("/api/schemas", ct);
         Assert.Contains(schemas.GetProperty("names").EnumerateArray(), n => n.GetString() == "case-explanation");
         using var schema = await client.GetAsync("/api/schemas/case-analysis", ct);

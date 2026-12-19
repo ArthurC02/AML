@@ -197,6 +197,7 @@
         "tests/Aml.Tests/Integration/Cases/PageFirmBoundaryTests.cs",
         "tests/Aml.Tests/Integration/Cases/RealShapeSetTests.cs",
         "tests/Aml.Tests/Integration/Cases/ReportGoldenTests.cs",
+        "tests/Aml.Tests/Integration/Cases/ReviewLeaningCaseTests.cs",
         "tests/Aml.Tests/Integration/Cases/RevisionTests.cs",
         "tests/Aml.Tests/Integration/Cases/SchemaTests.cs",
         "tests/Aml.Tests/Integration/Cases/ScreeningPolicyGoldenTests.cs",
@@ -219,6 +220,7 @@
         "tests/Aml.Tests/Integration/PartiesAndLists/ListImportTests.cs",
         "tests/Aml.Tests/Integration/PartiesAndLists/ProfileExportGoldenTests.cs",
         "tests/Aml.Tests/Integration/PublicTextReading/EventEvidenceFilesTests.cs",
+        "tests/Aml.Tests/Integration/PublicTextReading/LinkedAgeSweepTests.cs",
         "tests/Aml.Tests/Integration/PublicTextReading/NewsModelTokensTests.cs",
         "tests/Aml.Tests/Integration/PublicTextReading/OnnxEventEvidenceParityTests.cs",
         "tests/Aml.Tests/Integration/PublicTextReading/OnnxStageClassifierParityTests.cs",
@@ -377,13 +379,17 @@
         "tests/Aml.Tests/Unit/PublicTextReading/ClauseEvidenceTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/ClauseWindowsTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/CrossSentenceContextTests.cs",
+        "tests/Aml.Tests/Unit/PublicTextReading/EncoderSessionOpenAllTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/EventEvidenceArithmeticTests.cs",
+        "tests/Aml.Tests/Unit/PublicTextReading/EventEvidenceShapeTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/EventFramesTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/EventLabelsTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/EventOccurrencesTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/EventOwnershipTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/EventSettlementTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/FetchEdgeTests.cs",
+        "tests/Aml.Tests/Unit/PublicTextReading/IdentifiersBeforeNameTests.cs",
+        "tests/Aml.Tests/Unit/PublicTextReading/ImplausibleAgeAtDatedDocumentTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/LegalStageReadingTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/LoggingStageReaderTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/MarkedInputTests.cs",
@@ -399,6 +405,7 @@
         "tests/Aml.Tests/Unit/PublicTextReading/NewsStatedTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/OllamaPageJudgeTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/OllamaStageReaderTests.cs",
+        "tests/Aml.Tests/Unit/PublicTextReading/OnnxEventEvidenceChecksTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/OnnxEventEvidenceGuardTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/OwnerFeaturesTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/OwnerInputs.cs",
@@ -410,6 +417,7 @@
         "tests/Aml.Tests/Unit/PublicTextReading/PageReadingTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/PageReceiverReadTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/PageReceiverSubmitTests.cs",
+        "tests/Aml.Tests/Unit/PublicTextReading/PairedEvidenceCharacterisationTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/PairedEvidenceReadingTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/PairedEvidenceRuleTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/ParticipantInputs.cs",
@@ -419,6 +427,7 @@
         "tests/Aml.Tests/Unit/PublicTextReading/PublishedDateTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/ReadingFoldDirectCallTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/RepeatedSentencesTests.cs",
+        "tests/Aml.Tests/Unit/PublicTextReading/SearchedNameFormsTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/SecondLookTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/SecondLookTransportTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/SentencePositionsTests.cs",
@@ -430,6 +439,8 @@
         "tests/Aml.Tests/Unit/PublicTextReading/StatedAgesTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/SupportedEventsTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/WebTextTests.cs",
+        "tests/Aml.Tests/Unit/PublicTextReading/WholeMentionsTests.cs",
+        "tests/Aml.Tests/Unit/PublicTextReading/WordClassesTests.cs",
         "tests/Aml.Tests/Unit/Search/GeminiWebSearchTests.cs",
         "tests/Aml.Tests/Unit/Search/KeptPagesTests.cs",
         "tests/Aml.Tests/Unit/Search/PlatformWebSearchTests.cs",
@@ -465,8 +476,8 @@
     "tests"
   ],
   "source_policy_report": {
-    "files": 942,
-    "total_bytes": 7753589,
+    "files": 974,
+    "total_bytes": 7978467,
     "oversized_files": [],
     "errors": []
   },
@@ -477,9 +488,9 @@
   },
   "git_state": {
     "tracked_objects": {
-      "docs": "76314fa343ed0be0eeb0b23e671c42aa1d1fac7d",
-      "src": "29afd120889aa52ab4eb7771357f6731ea57a634",
-      "tests": "1aa54b29a5872206c08498e5a185b8a3835d2ff9"
+      "docs": "f2fba1eb024c096e66937bdbbd7945cfad223737",
+      "src": "1fb6e61e4b22c423110b565a9765a7cd1f43e596",
+      "tests": "2bc780879392d69651d14d25b4777bc07a4b4424"
     },
     "dirty_sources": []
   },
@@ -487,22 +498,22 @@
     {
       "path": "docs",
       "file_count": 21,
-      "digest": "sha256:b47d44b2696004e1548acc0f0151d5ad1f93a0610878e062d06a39aa5635f34c",
+      "digest": "sha256:2cf3582f2d4865bd8e9c3bf0a2816d7206bd85a6d842be8c5b8a1508efbdfec9",
       "listing_sha256": "sha256:02f79987f3cbb7ff8fe88d44efaad4bdbc1b829478ebd6faacf3c9e1f99f2eab"
     },
     {
       "path": "src",
-      "file_count": 539,
-      "digest": "sha256:be91f9302083dc1d506b0f1ddb0866d5122958bed16bebff4d18f2272deab471",
-      "listing_sha256": "sha256:7cec2a243ff6055ca3c73ec513e8703493a0ea82e1d7e8f0d63d2a2341cccc56"
+      "file_count": 560,
+      "digest": "sha256:3f1d0dbb0383f30490e8341776e619bbfec384e239881364599f8dceed26e479",
+      "listing_sha256": "sha256:934c563c8190e22cede97f488ea20880a9011da4ef5a661bf884019fa9670dc8"
     },
     {
       "path": "tests",
-      "file_count": 382,
-      "digest": "sha256:19aa1e8306a702163458575e62896c3f282c9ecb2c2fbb4c4655c9ab0f30f180",
-      "listing_sha256": "sha256:190b405643d709cd3b6e05e6da0f112ca4af170eac505aee54ad430b69e9ae02"
+      "file_count": 393,
+      "digest": "sha256:467d0e470b9424207ca5253f120449fed883ad2fd30882a5cc59b5f8c6979ea8",
+      "listing_sha256": "sha256:6585dc3e6dc063242a3a320bc963b578cac980aaf18255ad6092d0943ffe40ff"
     }
   ],
   "confirmed_by": "ArthurC",
-  "confirmed_at": "2026-12-18T08:39:21.618793Z"
+  "confirmed_at": "2026-12-19T20:25:25.758916Z"
 }

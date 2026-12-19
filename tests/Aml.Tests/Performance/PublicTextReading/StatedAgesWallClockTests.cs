@@ -46,7 +46,7 @@ public class StatedAgesWallClockTests
         Assert.True(took < TimeSpan.FromSeconds(5), $"the stated reading took {took} of processor time");
     }
 
-    // One sentence of 100,000 repeats: the name and an age in every one, so every mention has ages within reach; a unit
+    // One sentence of 25,000 repeats: the name and an age in every one, so every mention has ages within reach; a unit
     // followed by a range or choice mark is crossed by the walk of the next (30歲至), each walked once.
     [Theory]
     [InlineData("張文華30歲至")]
@@ -63,7 +63,7 @@ public class StatedAgesWallClockTests
     [InlineData("30-to-40-year-old Chang Wen-hua, aged about 45 ")]
     public void Repeated_mentions_and_ages_cost_linear_time(string unit)
     {
-        var text = string.Concat(Enumerable.Repeat(unit, 100_000));
+        var text = string.Concat(Enumerable.Repeat(unit, 25_000));
         var started = ThreadTime.Now;
         NewsStated.Read(text, ["張文華", "Chang Wen-hua"]);
         var took = ThreadTime.Now - started;

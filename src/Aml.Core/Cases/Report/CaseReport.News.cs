@@ -1,3 +1,4 @@
+using Aml.Core.Cases.Codes;
 using Aml.Core.Cases.Explanation;
 using Aml.Core.PublicTextReading.NewsModels;
 using static Aml.Core.SharedKernel.EnumCodes;
@@ -17,7 +18,8 @@ public sealed partial record CaseReport
         new("識別資訊", "newsDigest.people[].identifiers", "報導緊接姓名寫出的性別、年齡、出生日期、身分證字號（已遮罩）、國籍、住居地、職業與任職機構", Identifying: true),
     ], hits.SelectMany(h => h.AllNewsDigests.SelectMany(n => n.People).Select(p => (IReadOnlyList<object?>)
         [h.HitNumber, p.Name, Code(p.Match), Joined(p.Roles), p.Party is { } party ? Code(party) : null, p.Mentions,
-         Joined(p.Identifiers.Select(i => $"{Code(i.Kind)} {i.Text ?? i.Number}"))])));
+         Joined(p.Identifiers.Select(i => $"{Code(i.Kind)} {i.Text ?? i.Number}"))])),
+        hits.SelectMany(h => h.AllNewsDigests.SelectMany(n => n.People).SelectMany(p => p.Identifiers.Select(i => ("識別資訊", CodeCatalog.Find(i.Kind))))));
 
     private static ReportTable NewsEvents(IReadOnlyList<HitExplanation> hits) => new("新聞事件",
     [

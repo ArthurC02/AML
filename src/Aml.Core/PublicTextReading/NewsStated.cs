@@ -26,9 +26,9 @@ public sealed record NewsStated(
         var full = names.Where(SearchedNameForms.IsFullForm).ToList();
         // A complete read of every form with no birth date means no full form has one either.
         var fullBirthDates = complete && !identifiers.Any(i => i.Kind == NewsIdentifierKind.BirthDate) ? []
-            : NewsIdentifiers.Read(text, full, wholeWords: true, wholeMentions: true)
+            : NewsIdentifiers.Read(text, full, wholeWords: true, wholeMentions: true, among: names)
                 .Where(i => i.Kind == NewsIdentifierKind.BirthDate && !string.IsNullOrEmpty(i.Text)).Select(i => i.Text!).ToList();
         return new(identifiers, complete, ages.Ages, ages.InvalidAges, fullBirthDates, ages.FullFormAges,
-            full.Count == 0 ? null : ImplausibleAgeAtDatedDocument.RoleAChildCannotHold(text, full));
+            full.Count == 0 ? null : ImplausibleAgeAtDatedDocument.RoleAChildCannotHold(text, full, names));
     }
 }

@@ -328,7 +328,7 @@ public class ScoringRuleTests
             [new SourceCondition(ListType.Sanction, ConditionStatus.Hit, ConditionBasis.Flag, [], LegalStage.Unknown, null, "v", [])], entityRecord: false, fromPage: false);
         var decisionCodes = Enum.GetValues<IdentityDecision>().Select(EnumCodes.Code).Concat(Enum.GetValues<ScreeningAssessment>().Select(EnumCodes.Code))
             .Concat(Enum.GetValues<ConditionStatus>().Select(EnumCodes.Code)).ToHashSet();
-        var displayNames = decisionCodes.Select(CodeCatalog.Find).OfType<CodeEntry>().Select(e => e.Name).ToList();
+        var displayNames = decisionCodes.SelectMany(CodeCatalog.Entries).Select(e => e.Name).ToList();
         string[] bandWords = ["門檻", "BAND", "判定", "would be"];
         var codes = account.Identity.Items.Select(i => i.Code).OfType<string>().Concat(account.Identity.Applied)
             .Concat(account.Conditions.SelectMany(c => c.Items.Select(i => i.Code).OfType<string>().Concat(c.Applied))).ToList();

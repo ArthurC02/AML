@@ -228,10 +228,11 @@ public class StatedAgesTests
     }
 
     [Theory]
-    [InlineData("25-year-old Chang Wen-Huason was indicted.", true)] // a Latin name that continues
-    [InlineData("25-year-old Chang Wen-Hua was indicted.", false)]
-    public void The_english_age_before_a_name_is_uncertain_when_the_name_continues(string text, bool uncertain) =>
-        Assert.Equal([new StatedAge(25, false, uncertain)], StatedAges.FindAll(text, ["Chang Wen-Hua"]));
+    [InlineData("25-year-old Chang Wen-Huason was indicted.", "")] // a Latin name that continues is no mention
+    [InlineData("25-year-old Chang Wen-Hua was indicted.", "25")]
+    [InlineData("25-year-old Chang Wen-Hua-Lin was indicted.", "25?")]
+    public void The_english_age_before_a_name_is_read_only_beside_a_mention(string text, string ages) =>
+        Assert.Equal(ages, string.Join(",", StatedAges.FindAll(text, ["Chang Wen-Hua"]).Select(a => $"{a.Age}{(a.Uncertain ? "?" : "")}")));
 
     // A name is searched in the text's width: full-width digits are half-width on both sides, so 張文１ and 張文1 are one name.
     [Theory]

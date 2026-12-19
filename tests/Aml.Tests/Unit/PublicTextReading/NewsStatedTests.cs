@@ -51,6 +51,48 @@ public class NewsStatedTests
         Assert.Null(r.ChildRole);
     }
 
+    // Stated identifiers and the child role read beside a mention by the ages' rule; a full-form birth date as a whole word only.
+    [Theory]
+    [InlineData("John Smith", "JOHN SMITH（男，1980年1月1日生）涉嫌詐欺。", "Gender:男|BirthDate:1980年1月1日生", "1980年1月1日生", null)]
+    [InlineData("Chang Wen-hua", "被告Chang Wen-Hua（男，1980年1月1日生）涉嫌詐欺。", "Gender:男|BirthDate:1980年1月1日生", "", "被告")]
+    [InlineData("John Connor|Connor", "O'Connor（男，1980年1月1日生）涉嫌詐欺。", "Gender:男|BirthDate:1980年1月1日生", "", null)]
+    [InlineData("An Wen-hua|An", "McAn（男，1980年1月1日生）涉嫌詐欺。", "", "", null)]
+    [InlineData("Chang", "被害人chang未到庭。被告Chang涉嫌詐欺。", "", "", null)]
+    [InlineData("John Smith|Smith", "McJohn Smith（男，1980年1月1日生）涉嫌詐欺。", "Gender:男|BirthDate:1980年1月1日生", "", null)]
+    [InlineData("John Smith|Smith", "O'John Smith（男，1980年1月1日生）涉嫌詐欺。", "Gender:男|BirthDate:1980年1月1日生", "", null)]
+    [InlineData("Chang Wen-Hua|Chang", "被告Chang Wen-Huason涉嫌詐欺。", "", "", null)]
+    [InlineData("John Smith", "‘John Smith’（男，1980年1月1日生）涉嫌詐欺。", "Gender:男|BirthDate:1980年1月1日生", "", null)]
+    [InlineData("John Smith", "'John Smith'（男，1980年1月1日生）涉嫌詐欺。", "Gender:男|BirthDate:1980年1月1日生", "", null)]
+    [InlineData("John Connor|Connor", "O‘Connor（男，1980年1月1日生）涉嫌詐欺。", "Gender:男|BirthDate:1980年1月1日生", "", null)]
+    [InlineData("John Connor|Connor", "O＇Connor（男，1980年1月1日生）涉嫌詐欺。", "Gender:男|BirthDate:1980年1月1日生", "", null)]
+    [InlineData("張文華", "林-'張文華'（男，1980年1月1日生）涉嫌詐欺。", "Gender:男|BirthDate:1980年1月1日生", "", null)]
+    [InlineData("張文華", "林·'張文華'（男，1980年1月1日生）涉嫌詐欺。", "Gender:男|BirthDate:1980年1月1日生", "", null)]
+    [InlineData("An Chen|Chen An", "Police arrested man Chen An（男，1980年1月1日生）.", "Gender:男|BirthDate:1980年1月1日生", "1980年1月1日生", null)]
+    [InlineData("To An|An Li", "He spoke to An Li（男，1980年1月1日生）涉嫌詐欺。", "Gender:男|BirthDate:1980年1月1日生", "1980年1月1日生", null)]
+    [InlineData("John|John*", "被告John*涉嫌詐欺。", "", "", null)]
+    [InlineData("張文華", "「張文華（男，1980年1月1日生）涉嫌詐欺。」", "Gender:男|BirthDate:1980年1月1日生", "1980年1月1日生", null)]
+    [InlineData("張文華", "「被告張文華」涉嫌詐欺。", "", "", "被告")]
+    [InlineData("John Smith", "\"John Smith（男，1980年1月1日生）\"", "Gender:男|BirthDate:1980年1月1日生", "1980年1月1日生", null)]
+    [InlineData("John Smith", "被告「John Smith」（男，1980年1月1日生）涉嫌詐欺。", "Gender:男|BirthDate:1980年1月1日生", "1980年1月1日生", null)]
+    [InlineData("John Smith", "被告John Smith（男，1980年1月1日生）涉嫌詐欺。", "Gender:男|BirthDate:1980年1月1日生", "", "被告")]
+    [InlineData("An Chen|Chen", "Police arrested man Chen（男，1980年1月1日生）.", "Gender:男|BirthDate:1980年1月1日生", "", null)]
+    [InlineData("張文華", "法院認定「被害人係45歲女子」張文華否認。", "", "", null)]
+    [InlineData("張文華", "張文華「（男，1980年1月1日生）係他人」", "", "", null)]
+    public void Identifiers_and_the_child_role_are_read_beside_a_mention(string name, string text, string identifiers, string fullFormBirthDates, string? childRole)
+    {
+        var r = NewsStated.Read(text, name.Split('|'));
+        Assert.Equal(identifiers, Identifiers(r.Identifiers));
+        Assert.Equal(fullFormBirthDates, string.Join("|", r.FullFormBirthDates));
+        Assert.Equal(childRole, r.ChildRole);
+    }
+
+    // A number that is no age counts once, however many of the Profile's forms stand there.
+    [Theory]
+    [InlineData("Ou Wen-hua|OU WEN-HUA|Ou", "Ou Wen-hua, aged 150, was indicted.")]
+    [InlineData("張文華|張文華|文華", "張文華，150歲，涉嫌詐欺。")]
+    public void A_number_that_is_no_age_counts_once(string name, string text) =>
+        Assert.Equal(1, NewsStated.Read(text, name.Split('|')).InvalidAges);
+
     [Fact]
     public void A_text_without_the_name_gives_an_empty_complete_reading()
     {
@@ -787,6 +829,130 @@ public class NewsStatedTests
     [InlineData("John Smith", "John Smith（45歲）涉嫌詐欺。被告John Smith年約60歲。", "45,60?", false)]
     public void A_latin_name_beside_chinese_characters_is_a_mention(string name, string text, string ages, bool complete) =>
         AgesAre(name, text, ages, complete);
+
+    // The closed forms read beside a mention only, as the unread reading does; one stated number is one age, whichever forms
+    // read it. Ages | FullFormAges.
+    [Theory]
+    [InlineData("He Wen-hua|He", "His brother said he, aged 45, was innocent.", "", "", true)]
+    [InlineData("An Wen-hua|An", "Ryan, aged 45, was indicted.", "", "", true)]
+    [InlineData("Chang Wen-hua|Chang", "chang, aged 45, was indicted.", "", "", true)]
+    [InlineData("He Wen-hua|He", "He Wen-hua, aged 45, was indicted.", "45", "45", true)]
+    [InlineData("He Wen-hua|He", "He, aged 45, was indicted.", "45", "", true)]
+    [InlineData("Ou Wen-hua|Ou", "45-year-old Ou Wen-hua was indicted.", "45", "45", true)]
+    [InlineData("Ou Wen-hua|Ou", "45-year-old Ou Wen-hua and 45-year-old Ou Li were indicted.", "45,45?", "45", false)]
+    [InlineData("Ou Wen-hua|Ou", "Ou Wen-hua, aged 45, and Ou Li, aged 45, were indicted.", "45,45?", "45", false)]
+    [InlineData("Chang Wen-hua", "60歲的Chang Wen-hua涉嫌詐欺。", "60", "60", true)]
+    public void Every_reader_asks_one_mention_rule_and_reads_a_number_once(string name, string text, string ages, string fullFormAges, bool complete)
+    {
+        var r = NewsStated.Read(text, name.Split('|'));
+        Assert.Equal(complete, r.ReadsCompletely);
+        Assert.Equal(ages, string.Join(",", r.Ages.Select(a => $"{a.Age}{(a.Uncertain ? "?" : "")}")));
+        Assert.Equal(fullFormAges, string.Join(",", r.FullFormAges.Select(a => $"{a.Age}{(a.Uncertain ? "?" : "")}")));
+    }
+
+    // Only white space or listed punctuation, quotation marks included, bounds a name; an apostrophe, anything else or a possessive leaves it uncertain.
+    [Theory]
+    [InlineData("John Connor|Connor", "O'Connor, aged 45, was indicted.", "45?", "", true)]
+    [InlineData("John Connor|Connor", "O’Connor, aged 45, was indicted.", "45?", "", true)]
+    [InlineData("Marco Angelo|Angelo", "D'Angelo, aged 45, was indicted.", "45?", "", true)]
+    [InlineData("Patrick Brien|Brien", "O'Brien, aged 45, was indicted.", "45?", "", true)]
+    [InlineData("O Wen-hua|O", "45-year-old O'Brien was indicted.", "45?", "", true)]
+    [InlineData("John Smith", "45-year-old John Smith's brother was indicted.", "45?", "45?", true)]
+    [InlineData("John Smith", "45-year-old John Smith’s wife was indicted.", "45?", "45?", true)]
+    [InlineData("John Smith", "45歲的John Smith的兒子涉嫌詐欺。", "45?", "45?", true)]
+    [InlineData("張文華", "45歲的張文華的兒子涉嫌詐欺。", "45?", "45?", true)]
+    [InlineData("Chang Wen-hua", "45-year-old Chang Wen-hua̲ was indicted.", "45?", "45?", true)]
+    [InlineData("John Smith", "45-year-old John Smith was indicted.", "45", "45", true)]
+    [InlineData("張文華", "45歲的張文華涉嫌詐欺。", "45", "45", true)]
+    [InlineData("John Smith", "John Smith's lawyer, aged 45, was indicted.", "45?", "", false)]
+    [InlineData("John Smith", "'John Smith', aged 45, was indicted.", "45?", "", false)]
+    [InlineData("John Smith", "John Smith, aged 45, was indicted.", "45", "45", true)]
+    [InlineData("張文華", "該帳戶是45歲的張文華的。", "45", "45", true)]
+    [InlineData("張文華", "45歲的張文華的帳戶遭凍結。", "45?", "45?", true)]
+    [InlineData("John Jones", "45-year-old John Jones' brother was indicted.", "45?", "45?", true)]
+    [InlineData("James Adams", "45-year-old James Adams’ lawyer testified.", "45?", "45?", true)]
+    [InlineData("John Connor|Connor", "O‘Connor, aged 45, was indicted.", "45?", "", true)]
+    [InlineData("John Connor|Connor", "O＇Connor, aged 45, was indicted.", "45?", "", true)]
+    [InlineData("John Smith", "45-year-old John Smith‘s brother was indicted.", "45?", "45?", true)]
+    [InlineData("John Smith", "45-year-old John Smith＇s brother was indicted.", "45?", "45?", true)]
+    [InlineData("John Smith", "Chang-'John Smith', aged 45, was indicted.", "45?", "", false)]
+    [InlineData("John Smith", "45-year-old John Smith'-Lin was indicted.", "45?", "45?", true)]
+    [InlineData("張文華", "45歲的張文華的「乾兒子」涉嫌詐欺。", "45?", "45?", true)]
+    [InlineData("張文華", "45歲的張文華的「人頭」昨遭收押。", "45?", "45?", true)]
+    [InlineData("張文華", "45歲的張文華的（前）妻出庭作證。", "45?", "45?", true)]
+    [InlineData("張文華", "'張文華'，45歲，涉嫌詐欺。", "45?", "", false)]
+    [InlineData("張文華", "45歲的'張文華'涉嫌詐欺。", "45?", "", false)]
+    [InlineData("張文華", "「張文華」，45歲，涉嫌詐欺。", "45", "45", true)]
+    [InlineData("張文華", "45歲的「張文華」涉嫌詐欺。", "45", "45", true)]
+    [InlineData("John Smith", "'John Smith'（45歲）涉嫌詐欺。", "45?", "", false)]
+    [InlineData("John Smith", "'John Smith' (aged 45) was indicted.", "45?", "", false)]
+    [InlineData("John Smith", "45-year-old 'John Smith' was indicted.", "45?", "", false)]
+    [InlineData("John Smith", "“John Smith”（45歲）涉嫌詐欺。", "45", "45", true)]
+    [InlineData("John Smith", "“John Smith” (aged 45) was indicted.", "45", "45", true)]
+    [InlineData("John Smith", "45-year-old “John Smith” was indicted.", "45", "45", true)]
+    [InlineData("John Smith", "“John Smith”, aged 45, was indicted.", "45", "45", true)]
+    [InlineData("張文華", "檢方指出，「張文華，45歲，涉嫌詐欺。」", "45", "45", true)]
+    [InlineData("張文華", "「張文華（45歲）涉嫌詐欺。」", "45", "45", true)]
+    [InlineData("張文華", "檢方指稱「45歲的張文華」涉嫌詐欺。", "45", "45", true)]
+    [InlineData("張文華", "他說：“該帳戶是45歲的張文華的”。", "45", "45", true)]
+    [InlineData("John Smith", "Prosecutors said, \"John Smith, aged 45, was arrested.\"", "45", "45", true)]
+    [InlineData("John Smith", "The report quoted: “John Smith, 45 years old, denied the charge.”", "45", "45", true)]
+    [InlineData("John Smith", "Witnesses identified \"45-year-old John Smith\".", "45", "45", true)]
+    [InlineData("John Smith", "The court cited “45-year-old John Smith”.", "45", "45", true)]
+    [InlineData("John Jones", "45-year-old 'John Jones' brother' was indicted.", "45?", "", false)]
+    [InlineData("John Jones", "45-year-old ‘John Jones’ brother’ was indicted.", "45?", "", false)]
+    [InlineData("張文華", "張文華男45歲，涉嫌詐欺。", "45?", "", false)]
+    [InlineData("張文華", "張文華女45歲，涉嫌詐欺。", "45?", "", false)]
+    [InlineData("張文華", "張文華男45歲、60歲涉嫌詐欺。", "60?,45?", "", false)]
+    [InlineData("張文華", "張文華男友45歲，涉嫌詐欺。", "45?", "", false)]
+    [InlineData("張文華", "林張文華男45歲，涉嫌詐欺。", "45?", "", false)]
+    [InlineData("文華", "張文華男45歲，涉嫌詐欺。", "45?", "", false)]
+    [InlineData("張文華", "張文華男子45歲，涉嫌詐欺。", "45?", "", false)]
+    [InlineData("張文華", "張文華男，45歲、60歲涉嫌詐欺。", "45,60?", "45", false)]
+    [InlineData("張文華", "張文華（男45歲）涉嫌詐欺。", "45", "45", true)]
+    [InlineData("張文華", "張文華男今年45歲，涉嫌詐欺。", "45?", "", false)]
+    [InlineData("張文華", "張文華男45歲(住臺北市)涉嫌詐欺。", "45?", "", false)]
+    [InlineData("張文華", "張文華女45歲（無業）涉嫌詐欺。", "45?", "", false)]
+    [InlineData("張文華", "張文華，45歲(住臺北市)，涉嫌詐欺。", "45", "45", true)]
+    [InlineData("張文華", "張文華男45歲(60歲)涉嫌詐欺。", "60?,45?", "", false)]
+    [InlineData("張文華", "張文華男45歲(林大明60歲)涉嫌詐欺。", "60?,45?", "", false)]
+    [InlineData("文華", "張文華男45歲(住臺北市)涉嫌詐欺。", "45?", "", false)]
+    [InlineData("歐陽勝", "歐陽勝男今年45歲，涉嫌詐欺。", "45?", "", false)]
+    [InlineData("歐陽勝", "歐陽勝男45歲，涉嫌詐欺。", "45?", "", false)]
+    [InlineData("張文華", "張文華 男 45歲(住臺北市)涉嫌詐欺。", "45", "45", true)]
+    [InlineData("張文華", "張文華 男45歲，涉嫌詐欺。", "45", "45", true)]
+    [InlineData("張文華", "張文華男，45歲，涉嫌詐欺。", "45", "45", true)]
+    [InlineData("張文華", "張文華（男，45歲）涉嫌詐欺。", "45", "45", true)]
+    public void A_joined_or_possessive_name_leaves_its_age_uncertain(string name, string text, string ages, string fullFormAges, bool complete) =>
+        Every_reader_asks_one_mention_rule_and_reads_a_number_once(name, text, ages, fullFormAges, complete);
+
+    // A non-mention silences nothing; of overlapping mentions the longer alone, two as long both; one Latin word is no full form.
+    [Theory]
+    [InlineData("Chang Wen-hua|Chang", "45-year-old Chang Wen-hua-Lin was indicted.", "45?", "45?", true)]
+    [InlineData("Chang Wen-Hua|Chang", "45-year-old Chang Wen-Huason was indicted.", "45", "", true)]
+    [InlineData("張文坦|張文", "45歲的張文坦明涉嫌詐欺。", "45?", "45?", true)]
+    [InlineData("Ou Wen-hua|Ou", "45-year-old Ou Wen-hua was indicted.", "45", "45", true)]
+    [InlineData("Ou Wen-hua|Ou", "Ou, aged 45, was indicted.", "45", "", true)]
+    [InlineData("張文華|文華", "文華，45歲的張文華涉嫌詐欺。", "45", "45", true)]
+    [InlineData("Li Ming|Ming-hua Chen", "45-year-old Li Ming-hua Chen was indicted.", "45?", "", false)]
+    [InlineData("Chang Wen|Wen-hua", "Chang Wen-hua, aged 45, was indicted.", "45?", "", false)]
+    [InlineData("Chang Wen-hua|CHANG WEN-HUA", "Chang Wen-hua, aged 45, was indicted.", "45", "45", true)]
+    [InlineData("張文華|張文華", "張文華，45歲，涉嫌詐欺。", "45", "45", true)]
+    [InlineData("An Chen|Chen An", "Police arrested man Chen An, aged 45, in Taipei.", "45", "45", true)]
+    [InlineData("Ing Chen|Chen Wu", "Indicting Chen Wu, aged 45, prosecutors alleged fraud.", "45", "45", true)]
+    [InlineData("He Li|Li He", "The Li He, aged 45, was indicted.", "45", "45", true)]
+    [InlineData("Chen An|Chen", "45-year-old Chen and his partner were indicted.", "45", "", true)]
+    [InlineData("Wang En|Wang", "45-year-old Wang entered a guilty plea.", "45", "", true)]
+    [InlineData("An Chen|Chen", "Police arrested man Chen, aged 45, in Taipei.", "45", "", true)]
+    [InlineData("He Chen|Chen", "The Chen, aged 45, was indicted.", "45", "", true)]
+    [InlineData("Er Lin|Lin", "Prosecutors indicted lawyer Lin, aged 45.", "45", "", true)]
+    [InlineData("J. Smith", "45-year-old J. Smith was indicted.", "45", "", true)]
+    [InlineData("J Smith", "45-year-old J Smith was indicted.", "45", "", true)]
+    [InlineData("Chen X", "45-year-old Chen X was indicted.", "45", "", true)]
+    [InlineData("John XXX", "45-year-old John XXX was indicted.", "45", "", true)]
+    [InlineData("Mr. Smith", "Mr. Smith, aged 45, was indicted.", "45", "45", true)]
+    public void The_longest_occurrence_decides(string name, string text, string ages, string fullFormAges, bool complete) =>
+        Every_reader_asks_one_mention_rule_and_reads_a_number_once(name, text, ages, fullFormAges, complete);
 
     // A lower-case word equal to an alias names nobody: another person's age is not the Profile's.
     [Theory]

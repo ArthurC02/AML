@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Text;
 using Aml.Core.PublicTextReading.Sentences;
-using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Normalization;
 
 namespace Aml.Core.PublicTextReading.NamedPersons;
@@ -11,15 +10,20 @@ internal static class WholeMentions
 {
     internal static bool IsWholeMention(string text, int start, int end) => IsWholeOnLeft(text, start) && IsWholeOnRight(text, end);
 
-    /// <summary>A private-use (造字) character continues a name; format characters and combining marks are skipped.</summary>
+    internal const string QuotationMarks = "「」『』“”\"＂";
+
+    // Beside a non-name character only white space or these bound a name; an apostrophe-like mark, hyphen or symbol may continue it.
+    private const string Boundaries = ",.;:!?()[]{}，。、；：！？（）［］【】〔〕｛｝" + QuotationMarks;
+
+    /// <summary>A private-use (造字) character continues a name; format characters and variation selectors are skipped.</summary>
     internal static bool IsWholeOnRight(string text, int end)
     {
         Rune next = default;
         var used = 0;
         while (end < text.Length && IsSkippedFirst(text.AsSpan(end), out next, out used)) end += used;
         if (end >= text.Length) return true;
-        if (JoinsName(next)) return false;
-        return !IsNameCharacter(next) || SafeFollowers.Any(f => text.AsSpan(end).StartsWith(f, StringComparison.Ordinal));
+        if (!IsNameCharacter(next)) return IsBoundary(next);
+        return SafeFollowers.Any(f => text.AsSpan(end).StartsWith(f, StringComparison.Ordinal));
     }
 
     /// <summary>As <see cref="IsWholeOnRight"/>; a role word of the news digest (被告張文華) also ends what comes before.</summary>
@@ -30,8 +34,7 @@ internal static class WholeMentions
         var used = 0;
         while (!before.IsEmpty && IsSkippedLast(before, out previous, out used)) before = before[..^used];
         if (before.IsEmpty) return true;
-        if (JoinsName(previous)) return false;
-        if (!IsNameCharacter(previous)) return true;
+        if (!IsNameCharacter(previous)) return IsBoundary(previous);
         if (start < text.Length && CjkText.IsCjk(text[start]) && previous.IsAscii) return true;
         return NewsRoles.EndsWithRoleWord(before) || SentenceText.EndsWithAny(before, SafePreceders);
     }
@@ -48,11 +51,11 @@ internal static class WholeMentions
         return IsSkipped(last);
     }
 
-    private static bool IsSkipped(Rune r) => Rune.GetUnicodeCategory(r) is UnicodeCategory.Format or UnicodeCategory.NonSpacingMark or UnicodeCategory.EnclosingMark;
+    private static bool IsSkipped(Rune r) => Rune.GetUnicodeCategory(r) == UnicodeCategory.Format || IsVariationSelector(r);
 
-    // 阿里·張文華: a name separator other than white space, or a hyphen, continues the name.
-    private static bool JoinsName(Rune r) =>
-        r.IsBmp && ((TextCharacters.IsNameSeparator((char)r.Value) && !Rune.IsWhiteSpace(r)) || TextCharacters.IsNameHyphen(r));
+    private static bool IsVariationSelector(Rune r) => r.Value is >= 0xFE00 and <= 0xFE0F or >= 0xE0100 and <= 0xE01EF;
+
+    private static bool IsBoundary(Rune r) => Rune.IsWhiteSpace(r) || (r.IsBmp && Boundaries.Contains((char)r.Value, StringComparison.Ordinal));
 
     private static bool IsNameCharacter(Rune r) => Rune.IsLetterOrDigit(r) || Rune.GetUnicodeCategory(r) == UnicodeCategory.PrivateUse;
 

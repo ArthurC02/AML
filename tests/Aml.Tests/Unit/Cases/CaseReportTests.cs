@@ -26,13 +26,14 @@ public class CaseReportTests
         view);
 
     // 張文華, born 1981-03-05, against a list record Chang Wen-hua born 1970-03-05 unless another date is given: no address on either side.
-    private static AnalysisRecord PairRevision(PartialDate? profileBorn = null)
+    private static AnalysisRecord PairRevision(PartialDate? profileBorn = null, string? newsText = null)
     {
         var s = new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], Gender.Male, new PartialDate(1981, 3, 5), ["TW"], null, null, null, null, [], []);
         var p = new SourceProfile(ProfileKey.Of("DJ:1"), Gender.Male, ["Chang Wen-hua"], [profileBorn ?? new PartialDate(1970, 3, 5)], ["TW"], [],
             [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
-        var input = new CaseInput(s, [new CandidateRow("張文華", "1", null, false)], new Dictionary<string, SourceProfile> { ["1"] = p },
-            new Dictionary<string, IReadOnlyList<NewsItem>>(), []);
+        var news = new Dictionary<string, IReadOnlyList<NewsItem>>();
+        if (newsText is not null) news["1"] = [new NewsItem("1", null, "詐欺案起訴", "news.example.test", new PartialDate(2026, 11, 1), newsText)];
+        var input = new CaseInput(s, [new CandidateRow("張文華", "1", null, false)], new Dictionary<string, SourceProfile> { ["1"] = p }, news, []);
         var analysis = CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 12, 3));
         return new AnalysisRecord("c1", 1, ScreeningAssessment.Review, analysis, ExplanationBuilder.Build(input, analysis), null, null, T0);
     }
@@ -150,6 +151,63 @@ public class CaseReportTests
         Assert.Subset(codes.ToHashSet(), new HashSet<(string, string, string)> { ("HIGH", "EVIDENCE_STRENGTH", "高"), ("NONE", "EVIDENCE_STRENGTH", "無"), ("NORMAL", "REVIEW_PRIORITY", "一般") });
         Assert.DoesNotContain(codes, c => c.Item2 == "PAGE_CATEGORY");
         Assert.Equal("支持強度，寫成名稱（代碼）：唯一 > 高 > 中 > 低 > 無", tables.Single(t => t.Name == "證據").Columns.Single(c => c.Header == "強度").Meaning);
+    }
+
+    // A code spelled in several kinds is in 代碼 under the kind its value has, since a bare cell names none (2026-12-19): the
+    // pair's REVIEW as identity decision and as result, its evidence groups, the Case status and a news person's identifiers.
+    [Fact]
+    public void Codes_of_several_kinds_are_listed_under_the_kind_of_their_value()
+    {
+        var codes = CodesOf(ReportView.Full);
+
+        Assert.Subset(codes, new HashSet<(string, string, string)>
+        {
+            ("REVIEW", "IDENTITY_DECISION", "待審核"), ("REVIEW", "SCREENING_RESULT", "待審核"), ("GENDER", "EVIDENCE_GROUP", "性別"),
+            ("NATIONALITY", "EVIDENCE_GROUP", "國籍"), ("IN_REVIEW", "CASE_STATUS", "審查中"), ("GENDER", "NEWS_IDENTIFIER_KIND", "性別"),
+            ("AGE", "NEWS_IDENTIFIER_KIND", "年齡"),
+        });
+    }
+
+    // A column the summary view leaves out takes its codes with it: the news person's 識別資訊 names its identifier kinds
+    // in the full view only.
+    [Theory]
+    [InlineData(ReportView.Summary, false)]
+    [InlineData(ReportView.Full, true)]
+    public void A_left_out_column_takes_its_codes_out_of_the_code_table(ReportView view, bool listed) =>
+        Assert.Equal(listed, CodesOf(view).Any(c => c.Item2 == "NEWS_IDENTIFIER_KIND"));
+
+    // 說明's lineage prints each Profile's origin as a code; 代碼 names it under its kind.
+    [Fact]
+    public void Each_profile_origin_of_the_lineage_is_listed_under_its_kind()
+    {
+        var lineage = new AnalysisLineage([], [new ProfileUse("1", AnalysisLineage.ListDatabase, 2, "h1"), new ProfileUse("2", AnalysisLineage.CaseFiles, null, "h2")],
+            "policy", "codes", StoredFormat.Version, "app", new DateOnly(2026, 12, 1));
+        var revision = new AnalysisRecord("c1", 1, ScreeningAssessment.NoHit, new CaseAnalysis([], [], []), null, lineage, null, T0);
+        var codes = CaseReport.Of(new CaseRecord("c1", "s1", "e1", CaseStatus.Open, 1, 1, T0, T0), revision, ReportView.Summary).Tables
+            .Single(t => t.Name == "代碼").Rows.Select(r => ((string)r[0]!, (string)r[1]!, (string)r[2]!));
+
+        Assert.Subset(codes.ToHashSet(), new HashSet<(string, string, string)> { ("LIST_DATABASE", "PROFILE_ORIGIN", "名單庫"), ("CASE_FILES", "PROFILE_ORIGIN", "案件檔") });
+    }
+
+    [Fact]
+    public void A_code_of_a_column_the_table_does_not_have_is_refused() =>
+        Assert.Throws<ArgumentException>(() => new ReportTable("t", [new("a", "a", "a")], [], [("b", Core.Cases.Codes.CodeCatalog.Find(Gender.Male))]));
+
+    private static HashSet<(string, string, string)> CodesOf(ReportView view) =>
+        CaseReport.Of(new CaseRecord("c1", "s1", "e1", CaseStatus.InReview, 1, 1, T0, T0),
+                PairRevision(new PartialDate(1981, 3, 5), "地檢署起訴被告王大明，男，45歲，涉嫌詐欺。"), view).Tables
+            .Single(t => t.Name == "代碼").Rows.Select(r => ((string)r[0]!, (string)r[1]!, (string)r[2]!)).ToHashSet();
+
+    [Fact]
+    public void The_changes_table_lists_a_changed_identity_decision_under_its_kind()
+    {
+        PairChange[] changes = [new("1", ProfileKey.Of("DJ:1"), PairChangeKind.IdentityChanged, "REVIEW", "NO_MATCH")];
+        var revision = new AnalysisRecord("c1", 2, ScreeningAssessment.NoHit, new CaseAnalysis([], [], []),
+            new CaseExplanation(ScreeningAssessment.NoHit, [], [], [], changes), null, null, T0);
+        var codes = CaseReport.Of(new CaseRecord("c1", "s1", "e1", CaseStatus.Open, 2, 1, T0, T0), revision, ReportView.Summary).Tables
+            .Single(t => t.Name == "代碼").Rows.Select(r => ((string)r[0]!, (string)r[1]!)).Where(c => c.Item2 is "IDENTITY_DECISION" or "PAIR_CHANGE");
+
+        Assert.Equal([("IDENTITY_CHANGED", "PAIR_CHANGE"), ("NO_MATCH", "IDENTITY_DECISION"), ("REVIEW", "IDENTITY_DECISION")], codes.Order());
     }
 
     // A pair that became a leaning REVIEW reads as every leaning REVIEW does (screening-and-sources.md#leaning-of-a-review).

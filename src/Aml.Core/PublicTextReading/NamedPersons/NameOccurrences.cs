@@ -21,15 +21,15 @@ internal static class NameOccurrences
     private static int NextMention(string text, string name, int from)
     {
         var at = text.IndexOf(name, from, StringComparison.OrdinalIgnoreCase);
-        while (at >= 0 && GoesOnAsLongerName(text, name, at)) at = text.IndexOf(name, at + name.Length, StringComparison.OrdinalIgnoreCase);
+        while (at >= 0 && (GoesOnAsLongerName(text, name.Length, at) || !SearchedNameForms.IsMention(text, at, at + name.Length))) at = text.IndexOf(name, at + name.Length, StringComparison.OrdinalIgnoreCase);
         return at;
     }
 
     // A two-character name followed by an ideograph that neither follows a name nor starts a role.
-    private static bool GoesOnAsLongerName(string text, string name, int at)
+    internal static bool GoesOnAsLongerName(string text, int length, int at)
     {
-        var next = at + name.Length;
-        return name.Length == 2 && next < text.Length && CjkText.IsCjk(text[next]) && !NameCandidates.AfterName.Contains(text[next], StringComparison.Ordinal)
+        var next = at + length;
+        return length == 2 && next < text.Length && CjkText.IsCjk(text[next]) && !NameCandidates.AfterName.Contains(text[next], StringComparison.Ordinal)
             && !SentenceText.StartsWithAny(text.AsSpan(next), NewsRoles.Roles);
     }
 }

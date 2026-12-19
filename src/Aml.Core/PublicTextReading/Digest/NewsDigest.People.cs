@@ -11,8 +11,9 @@ public static partial class NewsDigests
     {
         var found = new List<Mention>();
         var shown = names.FirstOrDefault(n => text.Contains(n, StringComparison.OrdinalIgnoreCase));
-        foreach (var name in names.OrderByDescending(n => n.Length))
-            NameOccurrences.AddAll(found, text, name, ProfileKey, shown ?? name, NewsMatch.ProfileName);
+        var own = SearchedNameForms.Mentions(text, names).Where(o => !NameOccurrences.GoesOnAsLongerName(text, o.End - o.Start, o.Start))
+            .GroupBy(o => text[o.Start..o.End], StringComparer.OrdinalIgnoreCase).SelectMany(g => g.Take(Mention.MaxPerName));
+        found.AddRange(own.Select(o => new Mention(o.Start, o.End - o.Start, ProfileKey, shown ?? text[o.Start..o.End], NewsMatch.ProfileName, null)));
         foreach (var name in NewsNames.OtherNames(text).Distinct(StringComparer.Ordinal).Take(MaxPeople))
         {
             // Only the Profile's own name is theirs: 王明 is not 王明華.
@@ -24,21 +25,12 @@ public static partial class NewsDigests
         return AnonymisedForms.LinkAliases(OnePerPlace(text, found));
     }
 
-    // One mention per place, the longest; then the role written just before it.
+    // Of overlapping mentions the longest alone, the earlier of equal ones (the mention set keeps both); then the role before it.
     private static List<Mention> OnePerPlace(string text, List<Mention> found)
     {
-        var kept = new List<Mention>();
-        var end = 0;
-        foreach (var m in found.OrderBy(m => m.At).ThenByDescending(m => m.Length).TakeWhile(_ => kept.Count < Mention.MaxMentions)) end = Keep(kept, text, m, end);
-        return kept;
-    }
-
-    // The end of the place the mention takes, or of the place before it when the mention falls inside that one.
-    private static int Keep(List<Mention> kept, string text, Mention m, int end)
-    {
-        if (m.At < end) return end;
-        kept.Add(m with { Role = m.Role ?? NewsRoles.RoleBefore(text, m.At) });
-        return m.At + m.Length;
+        var covered = new bool[text.Length];
+        var kept = found.OrderByDescending(m => m.Length).ThenBy(m => m.At).Where(m => SearchedNameForms.Claims(covered, m.At, m.Length)).ToList();
+        return [.. kept.OrderBy(m => m.At).Take(Mention.MaxMentions).Select(m => m with { Role = m.Role ?? NewsRoles.RoleBefore(text, m.At) })];
     }
 
     private static List<(NewsPerson Person, IReadOnlyList<(int At, int Length)> Mentions)> People(string text, List<Mention> mentions) =>

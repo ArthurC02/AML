@@ -13,7 +13,7 @@ internal static class SentenceAges
     // Longer than any RangeOrApproximation word, so the tail of a longer word is never one of them.
     private const int LastWordReach = 16;
 
-    internal sealed record Matcher(string Name, bool AsWord, Lazy<Regex> After, Lazy<Regex> Before);
+    internal sealed record Matcher(string Name, Lazy<Regex> After, Lazy<Regex> Before);
 
     internal sealed record AgeSearch(IReadOnlyList<string> Names, Matcher[] Matchers)
     {
@@ -21,17 +21,16 @@ internal static class SentenceAges
         {
             // ponytail: the first 100 names only, since each name is searched in every sentence (cost names × text length,
             // identity-adjudication.md#evidence-groups). Such a Profile's ages never conclude (SearchesEveryName).
-            var list = names.Where(n => n.Length > 0 && (!fullFormsOnly || SearchedNameForms.IsFullForm(n))).Take(MaxNames).Select(TextFolding.ForReading).ToList();
-            return new(list, [.. list.Select(n => MatcherOf(n, asWord: fullFormsOnly && !SearchedNameForms.IsCjkName(n)))]);
+            var list = names.Where(n => n.Length > 0 && (!fullFormsOnly || SearchedNameForms.IsFullForm(n))).Select(TextFolding.ForReading).Distinct(StringComparer.OrdinalIgnoreCase).Take(MaxNames).ToList();
+            return new(list, [.. list.Select(MatcherOf)]);
         }
 
-        private static Matcher MatcherOf(string n, bool asWord) =>
-            new(n, asWord, new(() => StatedAgeForms.AgeAfterName(n, asWord), isThreadSafe: false), new(() => StatedAgeForms.AgeBeforeName(n, asWord), isThreadSafe: false));
+        private static Matcher MatcherOf(string n) =>
+            new(n, new(() => StatedAgeForms.AgeAfterName(n), isThreadSafe: false), new(() => StatedAgeForms.AgeBeforeName(n), isThreadSafe: false));
     }
 
-    internal sealed class NameAges(bool matched)
+    internal sealed class NameAges
     {
-        internal bool Matched => matched;
         internal List<StatedAge> Ages { get; } = [];
         internal List<Match> Read { get; } = [];
         internal int InvalidAges { get; private set; }
@@ -51,14 +50,11 @@ internal static class SentenceAges
 
     internal sealed class KeptAges
     {
-        private readonly Dictionary<(string Name, bool AsWord), NameAges> _byName = [];
+        private readonly Dictionary<string, NameAges> _byName = [];
 
-        internal void Keep(Matcher m, NameAges ages) => _byName[(m.Name, m.AsWord)] = ages;
+        internal void Keep(Matcher m, NameAges ages) => _byName[m.Name] = ages;
 
-        // Where a name matched nothing without word bounds, its whole-word search matches nothing either.
-        internal IEnumerable<StatedAge>? Reused(Matcher m) =>
-            _byName.TryGetValue((m.Name, m.AsWord), out var known) ? known.Ages
-            : m.AsWord && _byName.TryGetValue((m.Name, false), out var loose) && !loose.Matched ? [] : null;
+        internal NameAges? Reused(Matcher m) => _byName.GetValueOrDefault(m.Name);
     }
 
     /// <summary>Unread: the uncertain ages of the expressions no closed form read (<see cref="UnreadAges"/>).</summary>
@@ -72,25 +68,26 @@ internal static class SentenceAges
     {
         var markers = StatedAgeForms.AgeMarkers().Matches(sentence);
         if (markers.Count == 0) return null;
-        var (closed, invalid, read, kept) = (new List<StatedAge>(), 0, new bool[sentence.Length], new KeptAges());
+        var (invalid, read, kept) = (0, new bool[sentence.Length], new KeptAges());
         var chains = NumberChains.Of(sentence, search.Names);
+        var named = new List<NameAges>();
         foreach (var m in search.Matchers.Where(m => SearchedNameForms.CanAppearIn(sentence, m.Name)))
         {
             var ages = ReadName(sentence, m, chains);
-            closed.AddRange(ages.Ages);
+            named.Add(ages);
             invalid += ages.InvalidAges;
             Mark(read, ages.Read);
             kept.Keep(m, ages);
         }
         var unread = UnreadAges.Read(sentence, chains, markers, read);
-        return new(closed, unread ?? [], invalid, unread is not null, kept, chains);
+        return new([.. named.SelectMany(n => n.Ages)], unread ?? [], invalid, unread is not null, kept, chains);
     }
 
     /// <summary>The full forms' closed forms in a sentence <see cref="ReadAll"/> read, reusing what it kept.</summary>
     internal static IEnumerable<StatedAge> ReadAgain(string sentence, AgeSearch search, SentenceReading first) => Closed(sentence, search, first.Kept, first.Chains);
 
     private static IEnumerable<StatedAge> Closed(string sentence, AgeSearch search, KeptAges kept, NumberChains chains) =>
-        search.Matchers.Where(m => SearchedNameForms.CanAppearIn(sentence, m.Name)).SelectMany(m => kept.Reused(m) ?? ReadName(sentence, m, chains).Ages);
+        search.Matchers.Where(m => SearchedNameForms.CanAppearIn(sentence, m.Name)).SelectMany(m => (kept.Reused(m) ?? ReadName(sentence, m, chains)).Ages);
 
     private static void Mark(bool[] read, List<Match> matches)
     {
@@ -100,14 +97,18 @@ internal static class SentenceAges
     private static NameAges ReadName(string sentence, Matcher m, NumberChains chains)
     {
         // Two passes, so one mention between two ages (30歲的張文華（45歲）) gives both.
-        var after = m.After.Value.Matches(sentence).Where(x => !chains.IsLinked(x.Groups["n"])).ToList();
+        var after = m.After.Value.Matches(sentence).Where(x => chains.IsMention(x.Groups["name"]) && !chains.IsLinked(x.Groups["n"])).ToList();
         var before = m.Before.Value.Matches(sentence)
-            .Where(x => (x.Groups["event"].Success || StartsClause(sentence, x.Groups["n"])) && !chains.IsLinked(x.Groups["n"])).ToList();
-        var ages = new NameAges(after.Count + before.Count > 0);
+            .Where(x => chains.IsMention(x.Groups["name"]) && (x.Groups["event"].Success || StartsClause(sentence, x.Groups["n"])) && !chains.IsLinked(x.Groups["n"])).ToList();
+        var ages = new NameAges();
         foreach (var match in after) ages.Add(sentence, match, !WholeMentions.IsWholeOnLeft(sentence, match.Index));
-        foreach (var match in before) ages.Add(sentence, match, !WholeMentions.IsWholeOnRight(sentence, match.Index + match.Length));
+        foreach (var match in before) ages.Add(sentence, match, !WholeMentions.IsWholeOnRight(sentence, match.Index + match.Length) || Possessed(sentence, match));
         return ages;
     }
+
+    private static bool Possessed(string sentence, Match match) =>
+        sentence.AsSpan(match.Index + match.Length).TrimStart() is var rest && rest.StartsWith(Possessive, StringComparison.Ordinal)
+        && rest[Possessive.Length..].TrimStart() is { IsEmpty: false } owned && !ClosesAfterPossessive.Contains(owned[0], StringComparison.Ordinal);
 
     // An age before the name starts a clause: the sentence's start, clause punctuation or an opening bracket, or a word that
     // joins no numbers (a role word or safe preceder for Chinese, WholeMentions; for English any but RangeOrApproximation's);

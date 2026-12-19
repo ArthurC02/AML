@@ -128,17 +128,12 @@ public sealed class LinkedAgeSweepTests
         var r = NewsStated.Read(text, names.Split('|'));
         Assert.True(certain == r.ReadsCompletely, text);
         Assert.True(r.Ages.Concat(r.FullFormAges).All(a => !a.StatedAtEventTime && (a.Upper ?? a.Age) == a.Age), text);
-        // The full name and its alias each read the same closed form (45-year-old Ou Wen-hua is 45 twice): counted exactly
-        // on a single-name Profile only.
-        var single = !names.Contains('|');
-        Assert.Equal($"{text} {(durationFirst ? "" : $"{age}{(certain ? "" : "?")}")}", $"{text} {Show(r.Ages, single)}");
-        // A full form is searched as a whole word, and a Chinese character is a word character: 歲的Chang Wen-hua gives none.
-        var glued = names.Split('|')[0] is var full && Latin(full[0]) && form.Contains($"的{full}", StringComparison.Ordinal);
-        Assert.Equal($"{text} {(certain && !glued ? $"{age}" : "")}", $"{text} {Show(r.FullFormAges, single)}");
+        // One stated number is one age, however many of the Profile's forms read it (45-year-old Ou Wen-hua is 45 once).
+        Assert.Equal($"{text} {(durationFirst ? "" : $"{age}{(certain ? "" : "?")}")}", $"{text} {Show(r.Ages)}");
+        Assert.Equal($"{text} {(certain ? $"{age}" : "")}", $"{text} {Show(r.FullFormAges)}");
     }
 
-    private static string Show(IEnumerable<StatedAge> ages, bool exact) =>
-        string.Join(",", ages.Select(a => $"{a.Age}{(a.Uncertain ? "?" : "")}") is var shown && !exact ? shown.Distinct() : shown);
+    private static string Show(IEnumerable<StatedAge> ages) => string.Join(",", ages.Select(a => $"{a.Age}{(a.Uncertain ? "?" : "")}"));
 
     // An English marker reads every number on its side within its reach, short of a mention: the far chain is read whole when
     // its number nearest the marker lies inside. A Latin form touching a letter, or one lower-case word, is no mention.

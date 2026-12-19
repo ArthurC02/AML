@@ -16,7 +16,6 @@ internal readonly record struct NumberToken(NumberKind Kind, int Index, int End,
 internal sealed partial class NumberChains
 {
     private const int FirstYear = 1900, LastYear = 2100, YearDigits = 4;
-    private const char LastLatin = '\u024F', LatinAdditional = '\u1E00', LastLatinAdditional = '\u1EFF';
 
     [GeneratedRegex($"[0-9]+(?:[{DecimalPoints}][0-9]+)*|[{CjkNumerals}]+")]
     private static partial Regex NumberRun();
@@ -38,12 +37,15 @@ internal sealed partial class NumberChains
     private readonly List<int> _numberStarts;
     private readonly int[] _chainStart, _chainEnd;
 
+    private readonly HashSet<(int Start, int End)> _mentions;
+
     internal List<int> MentionStarts { get; }
     internal List<int> MentionEnds { get; }
 
-    private NumberChains(List<NumberToken> tokens, List<int> mentionStarts, List<int> mentionEnds)
+    private NumberChains(List<NumberToken> tokens, List<(int Start, int End)> mentions)
     {
-        (_tokens, MentionStarts, MentionEnds) = (tokens, mentionStarts, mentionEnds);
+        (_tokens, _mentions) = (tokens, [.. mentions]);
+        (MentionStarts, MentionEnds) = ([.. mentions.Select(m => m.Start).Distinct().Order()], [.. mentions.Select(m => m.End).Distinct().Order()]);
         _numberStarts = [.. tokens.Where((_, p) => p % 2 == 0).Select(t => t.Index)];
         (_chainStart, _chainEnd) = (new int[tokens.Count], new int[tokens.Count]);
         for (var p = 0; p < tokens.Count; p += 2) _chainStart[p] = p >= 2 && Joins(p - 2) ? _chainStart[p - 2] : p;
@@ -52,20 +54,14 @@ internal sealed partial class NumberChains
 
     internal static NumberChains Of(string sentence, IReadOnlyList<string> names)
     {
-        var mentions = names.Where(n => n.Length > 0).SelectMany(n => SearchedNameForms.Occurrences(sentence, n).Select(at => (Start: at, End: at + n.Length)))
-            .Where(o => IsMention(sentence, o.Start, o.End)).ToList();
+        var mentions = SearchedNameForms.Mentions(sentence, names);
         var inMention = new bool[sentence.Length];
         foreach (var (start, end) in mentions) Array.Fill(inMention, true, start, end - start);
-        return new(Classify(sentence, inMention), [.. mentions.Select(m => m.Start).Distinct().Order()], [.. mentions.Select(m => m.End).Distinct().Order()]);
+        return new(Classify(sentence, inMention), mentions);
     }
 
-    // No mention: a Latin form inside a Latin word (ou in about; 被告John stays one), or one lower-case word (more, he).
-    private static bool IsMention(string sentence, int start, int end) =>
-        !(IsLatin(sentence[start]) && start > 0 && IsLatin(sentence[start - 1]))
-        && !(IsLatin(sentence[end - 1]) && end < sentence.Length && IsLatin(sentence[end]))
-        && !sentence[start..end].All(char.IsLower);
+    internal bool IsMention(Group name) => _mentions.Contains((name.Index, name.Index + name.Length));
 
-    private static bool IsLatin(char c) => char.IsLetter(c) && (c <= LastLatin || c is >= LatinAdditional and <= LastLatinAdditional);
 
     internal NumberToken this[int position] => _tokens[position];
 

@@ -13,18 +13,21 @@ internal sealed class OnnxEventEvidence : IEventEvidenceModels, IDisposable
 
     internal sealed record ExpectedModel(string File, string[] Inputs, string[] Outputs);
 
+    private const string HiddenOutput = "hidden", LogitsOutput = "logits", MemberOutput = "member", EmptyOutput = "empty",
+        ProbabilityOutput = "probability", ComponentsOutput = "components";
+
     private static readonly string[] EncoderInputs = ["input_ids", "attention_mask", "token_type_ids"], RowInputs = ["x", "valid"], OwnerInputs = ["features"],
-        RowOutputs = ["member", "empty"], LogitsOutput = ["logits"];
+        RowOutputs = [MemberOutput, EmptyOutput], EncoderOutputs = [LogitsOutput];
 
     // Outputs are read by name; each model must declare exactly these, all float, in any order.
     internal static readonly ExpectedModel[] Models = [
-        new(EventEvidenceDirectory.Embedding, EncoderInputs, ["hidden"]),
-        new(EventEvidenceDirectory.EarlierContext, EncoderInputs, LogitsOutput),
-        new(EventEvidenceDirectory.SubjectReader, EncoderInputs, LogitsOutput),
-        new(EventEvidenceDirectory.CastReader, EncoderInputs, LogitsOutput),
+        new(EventEvidenceDirectory.Embedding, EncoderInputs, [HiddenOutput]),
+        new(EventEvidenceDirectory.EarlierContext, EncoderInputs, EncoderOutputs),
+        new(EventEvidenceDirectory.SubjectReader, EncoderInputs, EncoderOutputs),
+        new(EventEvidenceDirectory.CastReader, EncoderInputs, EncoderOutputs),
         new(EventEvidenceDirectory.Participants, RowInputs, RowOutputs),
         new(EventEvidenceDirectory.EarlierParticipants, RowInputs, RowOutputs),
-        new(EventEvidenceDirectory.Owner, OwnerInputs, ["probability", "components"])];
+        new(EventEvidenceDirectory.Owner, OwnerInputs, [ProbabilityOutput, ComponentsOutput])];
 
     private readonly InferenceSession embedding, earlierContext, subjectReader, castReader, participants, earlierParticipants, owner;
     private readonly AdditionNetwork addition;
@@ -56,11 +59,11 @@ internal sealed class OnnxEventEvidence : IEventEvidenceModels, IDisposable
         EarlierContextInput.Assemble(tokenizer, form, sentence, earlier) is { } input ? EarlierContext(input.Ids, input.Segment) : null);
 
     internal float[] EarlierContext(int[] ids, int segment) =>
-        [.. Encode(earlierContext, ids, segment, Probabilities, "logits").Select(v => 1f / (1f + MathF.Exp(-v)))];
+        [.. Encode(earlierContext, ids, segment, Probabilities, LogitsOutput).Select(v => 1f / (1f + MathF.Exp(-v)))];
 
-    public float[] SubjectReader(int[] ids, int segment) => Guarded(() => Encode(subjectReader, ids, segment, Logits, "logits"));
+    public float[] SubjectReader(int[] ids, int segment) => Guarded(() => Encode(subjectReader, ids, segment, Logits, LogitsOutput));
 
-    public float[] CastReader(int[] ids, int segment) => Guarded(() => Encode(castReader, ids, segment, Logits, "logits"));
+    public float[] CastReader(int[] ids, int segment) => Guarded(() => Encode(castReader, ids, segment, Logits, LogitsOutput));
 
     public (float[] Person, float[] None) Participants(float[] rows, int occurrences, int people) =>
         Guarded(() => ParticipantScores(Rows(rows, occurrences, people, ParticipantWidth), occurrences, people));
@@ -133,7 +136,7 @@ internal sealed class OnnxEventEvidence : IEventEvidenceModels, IDisposable
     {
         var tokens = TokensOf(text);
         var ids = tokens.Select(t => t.Id).ToArray();
-        return new TokenVectors(tokens, TokenEmbedding.Vectors(ids, Classification, Separator, x => Encode(embedding, x, x.Length, x.Length * TokenVectors.Width, "hidden")));
+        return new TokenVectors(tokens, TokenEmbedding.Vectors(ids, Classification, Separator, x => Encode(embedding, x, x.Length, x.Length * TokenVectors.Width, HiddenOutput)));
     }
 
     // Token types are 1 from the segment on.
@@ -144,13 +147,13 @@ internal sealed class OnnxEventEvidence : IEventEvidenceModels, IDisposable
     private (float[] Person, float[] None) ParticipantScores(List<NamedOnnxValue> rows, int occurrences, int people)
     {
         using var result = participants.Run(rows);
-        return (Output(result, "member", occurrences * people), Output(result, "empty", occurrences));
+        return (Output(result, MemberOutput, occurrences * people), Output(result, EmptyOutput, occurrences));
     }
 
     private float[] EarlierParticipantScores(List<NamedOnnxValue> rows, int length)
     {
         using var result = earlierParticipants.Run(rows);
-        return Output(result, "member", length);
+        return Output(result, MemberOutput, length);
     }
 
     private static float[] OwnerRows(float[] rows, int count)
@@ -162,7 +165,7 @@ internal sealed class OnnxEventEvidence : IEventEvidenceModels, IDisposable
     private float[] OwnerScores(float[] rows, int count)
     {
         using var result = owner.Run([NamedOnnxValue.CreateFromTensor("features", new DenseTensor<float>(rows, [count, OwnerWidth]))]);
-        return Output(result, "probability", count);
+        return Output(result, ProbabilityOutput, count);
     }
 
     private static List<NamedOnnxValue> Rows(float[] rows, int occurrences, int people, int width)

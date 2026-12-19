@@ -1,6 +1,7 @@
 using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Codes;
 using Aml.Core.Cases.State;
+using Aml.Core.IdentityAdjudication;
 using Aml.Core.SharedKernel;
 using static Aml.Core.SharedKernel.EnumCodes;
 
@@ -27,8 +28,10 @@ public sealed partial record CaseReport(IReadOnlyList<ReportTable> Tables, DateT
         var hits = r.Explanation?.Hits ?? [];
         var tables = new[] { Hits(hits), Comparison(hits), Evidence(hits), Score(hits), Sources(hits), NewsPeople(hits), NewsEvents(hits), ModelEntities(hits), ModelEvents(hits), Changes(r.Explanation?.ChangesFromPreviousRevision) }
             .Select(t => Shown(t, withIdentifierValues)).ToList();
-        // 說明 is written after 代碼 and names the Case result's code.
-        var codes = Codes(tables.Append(new ReportTable("", [], [], [CodeCatalog.Find(r.CaseResult)])));
+        // 說明 is written after 代碼 and names the Case result's and status's codes, and each Profile's origin.
+        CodeEntry?[] aboutCodes = [CodeCatalog.Find(r.CaseResult), CodeCatalog.Find("CASE_STATUS", Code(c.Status)),
+            .. (r.Lineage?.Profiles ?? []).Select(p => CodeCatalog.Find("PROFILE_ORIGIN", p.Origin))];
+        var codes = Codes(tables.Append(new ReportTable("", [new("值", "", "")], [], aboutCodes.Select(e => ("值", e)))));
         var about = About(c, r, withIdentifierValues, tables.Append(codes));
         return new([.. new[] { about }.Concat(tables).Append(codes)], r.CreatedAt);
     }
@@ -38,7 +41,13 @@ public sealed partial record CaseReport(IReadOnlyList<ReportTable> Tables, DateT
     {
         if (withIdentifierValues) return t;
         var keep = t.Columns.Select((col, i) => (col, i)).Where(x => !x.col.Identifying).Select(x => x.i).ToList();
-        return t with { Columns = [.. keep.Select(i => t.Columns[i])], Rows = [.. t.Rows.Select(row => (IReadOnlyList<object?>)[.. keep.Select(i => row[i])])] };
+        var shown = keep.Select(i => t.Columns[i]).ToList();
+        return t with
+        {
+            Columns = shown,
+            Rows = [.. t.Rows.Select(row => (IReadOnlyList<object?>)[.. keep.Select(i => row[i])])],
+            Codes = [.. t.Codes.Where(c => shown.Any(col => col.Header == c.Column))],
+        };
     }
 
     private static ReportTable Changes(IReadOnlyList<PairChange>? changes) => new("變更",
@@ -50,7 +59,11 @@ public sealed partial record CaseReport(IReadOnlyList<ReportTable> Tables, DateT
         new("變更後", "to", "變更後；結果寫成結果標示（代碼）"),
     ], (changes ?? []).Select(ch => (IReadOnlyList<object?>)
             [Code(ch.Kind), ch.ProfileId, ch.ProfileKey.ToString(), Changed(ch, ch.From, ch.FromLeansNoMatch), Changed(ch, ch.To, ch.ToLeansNoMatch)]),
-        (changes ?? []).SelectMany(ch => new[] { RevisionChanges.Result(ch, ch.From), RevisionChanges.Result(ch, ch.To) }).OfType<ScreeningAssessment>().Select(r => CodeCatalog.Find(r)));
+        (changes ?? []).SelectMany(ch => new[] { ("變更前", ChangedCode(ch, ch.From)), ("變更後", ChangedCode(ch, ch.To)) }));
+
+    private static CodeEntry? ChangedCode(PairChange ch, string? value) =>
+        RevisionChanges.Result(ch, value) is { } result ? CodeCatalog.Find(result)
+        : ch.Kind == PairChangeKind.IdentityChanged && value is not null && TryParseCode<IdentityDecision>(value, out var d) ? CodeCatalog.Find(d) : null;
 
     // A result is worded like every result (ResultLabels), its code kept in brackets; any other value as it is.
     private static string? Changed(PairChange ch, string? value, bool leansNoMatch) =>
@@ -66,11 +79,11 @@ public sealed partial record CaseReport(IReadOnlyList<ReportTable> Tables, DateT
         $"{string.Join("、", Enum.GetValues<Direction>().SkipLast(1).Select(CatalogName))}或{CatalogName(Enum.GetValues<Direction>()[^1])}";
 
     // Every catalogued code the other tables show, a value joined with "；" (or "," in a change) read as several codes, and
-    // the entries a table's worded cells carry; a bare code of several kinds names no kind, so only its worded cell lists it.
+    // the entries a table names from its values' types; a bare code of several kinds names no kind, so only those entries list it.
     private static ReportTable Codes(IEnumerable<ReportTable> tables)
     {
         var used = tables.SelectMany(t => t.Rows.SelectMany(row => row).OfType<string>().SelectMany(v => v.Split(['；', ',']))
-                .Select(v => CodeCatalog.Entries(v) is [var only] ? only : null).OfType<CodeEntry>().Concat(t.Codes))
+                .Select(v => CodeCatalog.Entries(v) is [var only] ? only : null).OfType<CodeEntry>().Concat(t.Codes.Select(c => c.Entry)))
             .Distinct().OrderBy(e => e.Kind, StringComparer.Ordinal).ThenBy(e => e.Code, StringComparer.Ordinal).ToList();
         return new("代碼",
         [

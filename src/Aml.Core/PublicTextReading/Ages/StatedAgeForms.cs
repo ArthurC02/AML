@@ -23,17 +23,15 @@ internal static partial class StatedAgeForms
     private const string EnglishEnd = $"(?=\\s?(?:[{EnglishEnds}]|\\{FullStop}(?![0-9]))|\\s*$)";
     internal const string YearOld = $"[{Dashes}]{Year}[{Dashes}]{Old}";
 
-    private const string GenderFirst = $"(?:[{Genders}][{GenderSeparators}]\\s?)?";
-
-    private const string WordBefore = $@"(?<![\p{{L}}\p{{M}}\p{{Nd}}{WordJoiners}])", WordAfter = $@"(?![\p{{L}}\p{{M}}\p{{Nd}}{WordJoiners}])";
+    private const string GenderFirst = $"(?:[{Genders}][{GenderSeparators}]\\s?|(?<=[\\s{AfterNameOpeners}])[{Genders}]\\s?)?";
 
     // Every age expression holds one of these; a decade (40s) not inside a year (1990s).
     [GeneratedRegex($"[{AgeUnits}]|\\b{Age}d?\\b|\\b{Year}s?[{Dashes}\\s]{Old}\\b|\\b{YearsOldShort}\\b|\\b(?:{Month}s?|{Week}s?|{Day}s?)[{Dashes}\\s]{Old}\\b|(?<![0-9])[1-9]0s\\b", RegexOptions.IgnoreCase)]
     internal static partial Regex AgeMarkers();
 
-    internal static Regex AgeAfterName(string name, bool asWord)
+    internal static Regex AgeAfterName(string name)
     {
-        var n = NamePattern(name, asWord);
+        var n = NamePattern(name);
         return new Regex(
             $@"{n}\s?[{AfterNameOpeners}]?\s?{GenderFirst}(?:{ThisYear}|{Now}|(?<event>{EventBeforeNumber}))?\s?{AgeNumber}{AgeUnit}(?:(?<event>{EventAfterUnit})|(?={Terminator}))"
             + $@"|{n}{Comma}?\s+{Age}d\s+(?<n>{AsciiDigits}){EnglishEnd}|{n}\s?\{OpenBracket}\s?{Age}d\s+(?<n>{AsciiDigits})\s?\{CloseBracket}"
@@ -42,11 +40,12 @@ internal static partial class StatedAgeForms
     }
 
     /// <summary>The number of a Chinese form must start a clause: <see cref="SentenceAges"/> checks what stands before it.</summary>
-    internal static Regex AgeBeforeName(string name, bool asWord)
+    internal static Regex AgeBeforeName(string name)
     {
-        var n = NamePattern(name, asWord);
+        var n = NamePattern(name);
         return new Regex($@"(?:(?<event>{EventBeforeNumber})\s?)?{AgeNumber}{AgeUnit}{Possessive}?{n}|\b(?<n>{AsciiDigits}){YearOld}\s+{n}", RegexOptions.IgnoreCase);
     }
 
-    private static string NamePattern(string name, bool asWord) => asWord ? $"{WordBefore}{Regex.Escape(name)}{WordAfter}" : Regex.Escape(name);
+    private static string NamePattern(string name) =>
+        $"(?:{string.Concat(QuotePairs.Select(p => $"{Regex.Escape(p[..1])}(?<name>{Regex.Escape(name)}){Regex.Escape(p[1..])}|"))}(?<name>{Regex.Escape(name)}))";
 }

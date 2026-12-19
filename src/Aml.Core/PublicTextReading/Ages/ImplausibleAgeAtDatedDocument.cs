@@ -20,12 +20,14 @@ internal static partial class ImplausibleAgeAtDatedDocument
     private static readonly SearchValues<char> SentenceEnds = SearchValues.Create(TextCharacters.SentenceOrLineEnds);
 
     /// <summary>Null when any mention follows a victim, witness or official word, or on any minor or nominal cue.</summary>
-    internal static string? RoleAChildCannotHold(string text, IReadOnlyList<string> fullNames)
+    internal static string? RoleAChildCannotHold(string text, IReadOnlyList<string> fullNames, IReadOnlyList<string>? names = null)
     {
         text = TextFolding.ForReading(text);
         fullNames = [.. fullNames.Select(TextFolding.ForReading)];
+        var all = names is null ? fullNames : [.. names.Select(TextFolding.ForReading)];
         // One mention past the bound is enough to know it is passed; any blocking mention gives null, wherever it stands.
-        var mentions = fullNames.SelectMany(name => SearchedNameForms.Occurrences(text, name).Select(at => (At: at, name.Length))).Take(MaxMatchesInItem + 1).ToList();
+        var mentions = SearchedNameForms.Mentions(text, all).Select(m => (At: m.Start, Length: m.End - m.Start))
+            .Where(m => fullNames.Any(f => text.AsSpan(m.At, m.Length).Equals(f, StringComparison.OrdinalIgnoreCase))).Take(MaxMatchesInItem + 1).ToList();
         if (mentions.Count > MaxMatchesInItem || mentions.Exists(m => Blocks(text, m.At, m.Length))) return null;
         var cues = new SentenceCueSpans(text);
         var basis = mentions.Select(m => Basis(text, m.At, m.Length, cues)).FirstOrDefault(word => word is not null);

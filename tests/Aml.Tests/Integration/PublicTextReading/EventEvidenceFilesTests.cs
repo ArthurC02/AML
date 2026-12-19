@@ -2,12 +2,15 @@ using System.Security.Cryptography;
 using System.Text;
 using Aml.Infra.PublicTextReading.Onnx;
 using Aml.Infra.PublicTextReading.Onnx.NewsModels;
+using Aml.Hosting.PublicTextReading;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Aml.Tests.Integration.PublicTextReading;
 
 /// <summary>The paired evidence's directory, manifest, addition weights and earlier-context input, on tiny made-up files
 /// (watchlist-and-adverse-information.md#paired-evidence-opt-in).</summary>
-[Integration(typeof(EventEvidenceDirectory), typeof(EarlierContextInput), typeof(AdditionNetwork), typeof(OnnxNewsModel))]
+[Integration(typeof(EventEvidenceDirectory), typeof(EarlierContextInput), typeof(AdditionNetwork), typeof(OnnxNewsModel), typeof(NewsModelConfiguration))]
 public sealed class EventEvidenceFilesTests : IDisposable
 {
     private readonly string root = Path.Combine(Path.GetTempPath(), $"aml-evidence-{Guid.NewGuid():N}");
@@ -84,6 +87,9 @@ public sealed class EventEvidenceFilesTests : IDisposable
 
         Assert.Equal("Paired evidence needs an event model that reads sentences alone",
             Assert.Throws<InvalidDataException>(() => new OnnxNewsModel(Pair, Evidence)).Message);
+        var settings = new Dictionary<string, string?> { ["NewsModels:Directory"] = Pair, ["NewsModels:EvidenceDirectory"] = Evidence };
+        Assert.Equal("NewsModels:EvidenceDirectory beside NewsModels:Directory: Paired evidence needs an event model that reads sentences alone; unset the one or point the other at a model that fits.",
+            Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddNewsModel(new ConfigurationBuilder().AddInMemoryCollection(settings).Build())).Message);
     }
 
     [Fact]

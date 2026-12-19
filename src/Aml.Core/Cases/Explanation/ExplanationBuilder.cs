@@ -1,4 +1,5 @@
 using Aml.Core.Cases.Assessment;
+using Aml.Core.Cases.Codes;
 using Aml.Core.Cases.Conditions;
 using Aml.Core.Cases.Scoring;
 using Aml.Core.IdentityAdjudication;
@@ -115,8 +116,8 @@ public static partial class ExplanationBuilder
         s.Findings.Concat(s.Addresses.Select(a => a.Detail).OfType<string>()).Concat(p.Findings).Concat(identity.Findings ?? []).Distinct().ToList();
 
     private static List<RelatedParty> RelatedParties(ScreenedSubject s, SourceProfile p) =>
-        (s.Relatives ?? []).Select(r => new RelatedParty("SUBJECT", r.Name, r.Relation, r.IsEntity))
-            .Concat(p.Relationships.Select(r => new RelatedParty("PROFILE", r.Name, r.Relation, r.IsEntity, r.ProfileId))).ToList();
+        (s.Relatives ?? []).Select(r => new RelatedParty(RelatedPartySide.Subject, r.Name, r.Relation, r.IsEntity))
+            .Concat(p.Relationships.Select(r => new RelatedParty(RelatedPartySide.Profile, r.Name, r.Relation, r.IsEntity, r.ProfileId))).ToList();
 
     // Text-read evidence names the same news source ids; the notes are part of the record itself.
     private static List<ExplanationSource> Sources(SourceProfile p, IReadOnlyList<NewsItem> news, IReadOnlyList<SourceCondition> conditions)
@@ -131,7 +132,7 @@ public static partial class ExplanationBuilder
         return sources;
     }
 
-    private static string? Gender(Gender? g) => g switch { SharedKernel.Gender.Male => "男", SharedKernel.Gender.Female => "女", _ => null };
+    private static string? Gender(Gender? g) => g is { } known ? CodeCatalog.Name(known) : null;
 
     private static string Join(IEnumerable<string> values) => string.Join("、", values);
 

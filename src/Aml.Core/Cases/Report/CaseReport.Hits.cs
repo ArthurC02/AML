@@ -59,7 +59,8 @@ public sealed partial record CaseReport
         h.NewsDigest is null ? null : string.Join("\n", h.AllNewsDigests.SelectMany(n => n.Summary)),
         h.EvidenceScore?.Identity.Total,
         h.EvidenceScore is { } score ? Joined(score.Identity.Applied.Concat(score.Conditions.SelectMany(c => c.Applied)).Distinct()) : null,
-    ]), hits.Select(h => h.ReviewPriority is { } p ? CodeCatalog.Find(p) : null));
+    ]), hits.SelectMany(h => new[] { ("身分判斷", CodeCatalog.Find(h.IdentityDecision)), ("結果代碼", CodeCatalog.Find(h.PairResult)),
+        ("複核優先序", h.ReviewPriority is { } p ? CodeCatalog.Find(p) : null), ("第 22 條建議", h.Disposition.Recommendation is { } d ? CodeCatalog.Find(d) : null) }));
 
     private static ReportTable Comparison(IReadOnlyList<HitExplanation> hits) => new("比對",
     [
@@ -72,7 +73,7 @@ public sealed partial record CaseReport
         new("備註", "comparison[].note", "給複核人員的說明文字", Identifying: true),
     ], hits.SelectMany(h => h.Comparison.Select(row => (IReadOnlyList<object?>)
         [h.HitNumber, row.Field, row.SubjectValue ?? NoData, row.ProfileValue ?? NoData, Worded(row.Status), row.Difference, row.Note])),
-        hits.SelectMany(h => h.Comparison.Select(row => CodeCatalog.Find(row.Status))));
+        hits.SelectMany(h => h.Comparison.Select(row => ("比對狀態", CodeCatalog.Find(row.Status)))));
 
     private static ReportTable Evidence(IReadOnlyList<HitExplanation> hits) => new("證據",
     [
@@ -85,7 +86,10 @@ public sealed partial record CaseReport
         new("說明", "note", "給複核人員的說明文字", Identifying: true),
     ], hits.SelectMany(h => EvidenceOf(h).Select(e => (IReadOnlyList<object?>)
         [h.HitNumber, Code(e.Group), Worded(e.Direction), Worded(e.Status), Worded(e.Strength), e.Detail, e.Note])),
-        hits.SelectMany(h => EvidenceOf(h).SelectMany(e => new[] { CodeCatalog.Find(e.Direction), CodeCatalog.Find(e.Status), CodeCatalog.Find(e.Strength) })));
+        hits.SelectMany(h => EvidenceOf(h).SelectMany(e => new[]
+        {
+            ("證據群組", CodeCatalog.Find(e.Group)), ("方向", CodeCatalog.Find(e.Direction)), ("比對狀態", CodeCatalog.Find(e.Status)), ("強度", CodeCatalog.Find(e.Strength)),
+        })));
 
     private static IEnumerable<SharedKernel.Evidence> EvidenceOf(HitExplanation h) => h.Support.Concat(h.Conflicts);
 
@@ -112,7 +116,9 @@ public sealed partial record CaseReport
                 x.Item.Level is { } l ? Worded(l) : null, x.Item.Code, Code(x.Item.Source), x.Item.Reliability, x.Item.Points, Joined(x.Item.Sources ?? []),
             ])),
         hits.SelectMany(h => h.EvidenceScore?.Identity.Items.Concat(h.EvidenceScore.Conditions.SelectMany(c => c.Items)) ?? [])
-            .SelectMany(i => new[] { i.Direction is { } d ? CodeCatalog.Find(d) : null, i.Status is { } s ? CodeCatalog.Find(s) : null, i.Level is { } l ? CodeCatalog.Find(l) : null }));
+            .SelectMany(i => new[] { ("項目", TryParseCode<EvidenceGroup>(i.Of, out var g) ? CodeCatalog.Find(g) : null),
+                ("方向", i.Direction is { } d ? CodeCatalog.Find(d) : null), ("比對狀態", i.Status is { } s ? CodeCatalog.Find(s) : null),
+                ("強度", i.Level is { } l ? CodeCatalog.Find(l) : null) }));
 
     private static ReportTable Sources(IReadOnlyList<HitExplanation> hits) => new("來源",
     [

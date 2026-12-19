@@ -43,7 +43,7 @@ internal static partial class IdentifiersBeforeName
     private const string NotThresholdOrApproximation =
         $"(?<![\\d{CjkNumerals}]|[\\d{CjkNumerals}{AgeUnits}]\\s?[{RangeMarks}]\\s?|(?<![找看想料得做辦買聽見遇拿收抓逮查追等接猜趕用吃睡])不到\\s?|(?:滿|約|逾|近|超過|未滿|年滿|不足|至少|高達|幾)\\s?)(?!(?<=[{CjkNumerals}]、)[{CjkNumerals}])";
 
-    private const string RangeMarks = "至到～~\\-－—–";
+    private const string RangeMarks = RangeSymbols + RangeWords;
 
     [GeneratedRegex($"{NotThresholdOrApproximation}(?<a>{IdentifierItem.AgeNumber})$")]
     private static partial Regex AgeBefore();

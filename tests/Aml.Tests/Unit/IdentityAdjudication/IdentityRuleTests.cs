@@ -921,6 +921,8 @@ public class IdentityRuleTests
     [InlineData("被告周八，60歲的張文華涉嫌詐欺。", 1965, IdentityDecision.Review, IdentityDecision.ProbableMatch)]
     [InlineData("被告周九，45歲的張文華涉嫌詐欺。", 1965, IdentityDecision.Review, IdentityDecision.ProbableMatch)]
     [InlineData("涉案之五，60歲的張文華涉嫌詐欺。", 1965, IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("60歲的Chang Wen-hua涉嫌詐欺。", 1980, IdentityDecision.NoMatch, IdentityDecision.ProbableMatch)]
+    [InlineData("60歲的Chang Wen-hua涉嫌詐欺。", 1965, IdentityDecision.Review, IdentityDecision.Match)]
     [InlineData("Chang Wen-hua, aged 45，was indicted.", 1980, IdentityDecision.Review, IdentityDecision.Match)]
     [InlineData("Chang Wen-hua, aged 45，was indicted.", 1965, IdentityDecision.NoMatch, IdentityDecision.ProbableMatch)]
     public void Linked_ages_never_conclude_and_a_single_certain_age_still_does(string text, int birthYear, IdentityDecision without, IdentityDecision with)
@@ -949,6 +951,10 @@ public class IdentityRuleTests
     // A Latin name beside Chinese characters is a mention: its uncertain compatible age keeps a NO_MATCH from concluding.
     [Theory]
     [InlineData("John Smith", "John Smith（45歲）涉嫌詐欺。被告John Smith年約60歲。", 1965, IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    // A name joined by an apostrophe, or before a possessive, leaves a far age uncertain.
+    [InlineData("Connor", "O'Connor, aged 45, was indicted.", 1965, IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("John Smith", "45-year-old John Smith's brother was indicted.", 1965, IdentityDecision.Review, IdentityDecision.ProbableMatch)]
+    [InlineData("張文華", "45歲的張文華的兒子涉嫌詐欺。", 1965, IdentityDecision.Review, IdentityDecision.ProbableMatch)]
     public void A_latin_name_beside_chinese_characters_keeps_its_age(string name, string text, int birthYear, IdentityDecision without, IdentityDecision with) =>
         A_name_ending_in_a_numeral_leaves_its_age_certain(name, text, birthYear, without, with);
 

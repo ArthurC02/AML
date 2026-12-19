@@ -143,6 +143,14 @@ public class NewsDigestTests
         Assert.Equal("未指明對象：昨（6）日 搜索[S2]。", d.Summary[^1]);
     }
 
+    // The Profile's mentions are the one mention set: a non-mention silences nothing; of overlapping mentions the longer.
+    [Theory]
+    [InlineData("被告Chang Wen-Huason涉嫌詐欺。", "Chang Wen-Hua|Chang", 1)]
+    [InlineData("被告Chang Wen-hua涉嫌詐欺。Chang另案審理。", "Chang Wen|Wen-hua", 1)]
+    [InlineData("被告Chang Wen-hua涉嫌詐欺。Chang另案審理。", "Chang Wen-hua|Chang", 2)]
+    public void The_profile_is_mentioned_where_the_one_mention_set_says(string text, string names, int mentions) =>
+        Assert.Equal(mentions, Digest(text, names.Split('|')).People.Where(p => p.Match == NewsMatch.ProfileName).Sum(p => p.Mentions));
+
     [Fact]
     public void A_name_that_only_starts_like_the_profile_name_is_another_person()
     {

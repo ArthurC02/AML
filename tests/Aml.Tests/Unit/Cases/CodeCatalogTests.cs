@@ -14,6 +14,16 @@ namespace Aml.Tests.Unit.Cases;
 [Unit(typeof(CodeCatalog))]
 public class CodeCatalogTests
 {
+    [Theory]
+    [InlineData(Core.PartiesAndLists.Retrieval.ProfileIndex.ExactAlias, "別名完全相符")]
+    [InlineData(Core.PartiesAndLists.Retrieval.ProfileIndex.Bm25, "詞彙檢索")]
+    [InlineData(Core.PartiesAndLists.Retrieval.ProfileIndex.NGram, "字元 n-gram")]
+    [InlineData(Core.PartiesAndLists.Retrieval.ProfileIndex.Reading, "讀音")]
+    [InlineData(Core.PartiesAndLists.Retrieval.ProfileIndex.Document, "同一可比對證件")]
+    [InlineData(Core.PartiesAndLists.Retrieval.ProfileIndex.OrganisationStem, "組織名稱主體相同")]
+    public void Every_retrieval_route_is_named_under_its_kind(string route, string expected) =>
+        Assert.Equal(expected, CodeCatalog.Find("RETRIEVAL_ROUTE", route)?.Name);
+
     [Fact]
     public void Every_job_error_code_is_in_the_catalog()
     {
@@ -24,15 +34,32 @@ public class CodeCatalogTests
         Assert.All(codes, c => Assert.Equal("JOB_ERROR", CodeCatalog.Find(c)?.Kind));
     }
 
+    // A closed set of string codes a stored record or the API writes is exactly its kind's entries.
+    [Theory]
+    [MemberData(nameof(StringCodeSets))]
+    public void Every_closed_string_code_set_is_exactly_its_kind(string kind, string[] codes) =>
+        Assert.Equal(codes.Order(StringComparer.Ordinal), CodeCatalog.All.Keys.Where(k => k.Kind == kind).Select(k => k.Code).Order(StringComparer.Ordinal));
+
+    public static TheoryData<string, string[]> StringCodeSets() => new()
+    {
+        { "JOB_TYPE", [.. JobTypes.All] },
+        { "PROFILE_ORIGIN", [Core.Cases.AnalysisLineage.ListDatabase, Core.Cases.AnalysisLineage.CaseFiles] },
+        { "SCORE_APPROVAL", [Core.Cases.Scoring.ScoringPolicy.ProposedApproval] },
+        { "U_SOURCE", [Core.IdentityAdjudication.MatchWeights.FellegiSunter.NameStatisticsSource] },
+        { "RELATED_PARTY_SIDE", [Core.Cases.Explanation.RelatedPartySide.Subject, Core.Cases.Explanation.RelatedPartySide.Profile] },
+        { "SOURCE_USE", [Core.Cases.Explanation.SourceUse.ProfileRecord, Core.Cases.Explanation.SourceUse.LegalStage, Core.Cases.Explanation.SourceUse.Context] },
+    };
+
     // pipeline-api-and-batch.md#errors: the bank host titles a problem from the catalog; every code its endpoints, problem
-    // handlers and the shared responses name (their upper-case constants), and the code of every status, has an entry.
+    // handlers and the shared responses name (their upper-case constants), and the code of every status, has a PROBLEM entry,
+    // the kind the host looks it up under.
     [Fact]
     public void Every_problem_code_of_the_bank_host_has_a_catalog_text()
     {
         var codes = ProblemCodeConstants.Of(typeof(Program).Assembly, typeof(Aml.Hosting.Host.ProblemResponses).Assembly)
             .Concat(Enumerable.Range(400, 200).Select(Aml.Hosting.Host.ProblemResponses.CodeOf)).Distinct().ToList();
         Assert.Contains("PAGE_UNUSABLE", codes);
-        Assert.All(codes, c => Assert.True(CodeCatalog.Find(c) is not null, c));
+        Assert.All(codes, c => Assert.True(CodeCatalog.Find("PROBLEM", c) is not null, c));
     }
 
     // pipeline-api-and-batch.md#result-labels: every result code resolves, named by its label; HIT shares its entry with the condition status.
@@ -90,7 +117,15 @@ public class CodeCatalogTests
     [Fact]
     public void Every_value_of_a_catalogued_enum_has_an_entry_under_its_kind_and_nothing_else_is_of_it()
     {
-        Assert.Subset(CodeCatalog.EnumKinds.Keys.ToHashSet(), new HashSet<Type> { typeof(Core.SharedKernel.Direction), typeof(Core.SharedKernel.Strength), typeof(Core.Cases.Assessment.ReviewPriority) });
+        Assert.Subset(CodeCatalog.EnumKinds.Keys.ToHashSet(), new HashSet<Type>
+        {
+            typeof(Core.SharedKernel.Direction), typeof(Core.SharedKernel.Strength), typeof(Core.Cases.Assessment.ReviewPriority),
+            typeof(Core.IdentityAdjudication.IdentityDecision), typeof(Core.SharedKernel.EvidenceGroup), typeof(Core.Cases.Assessment.Recommendation),
+            typeof(Core.PublicTextReading.Pages.PageStatus), typeof(Core.PublicTextReading.Pages.PublicationSource), typeof(Core.Search.SearchRunStatus),
+            typeof(Core.PublicTextReading.Identifiers.NewsIdentifierKind), typeof(Core.SharedKernel.Sensitivity),
+            typeof(Core.IdentityAdjudication.Assumption), typeof(Core.Cases.Conditions.AmlRelevance), typeof(Core.PartiesAndLists.Retrieval.RetrievalMode),
+            typeof(Core.SharedKernel.DatePrecision), typeof(Core.SharedKernel.Gender),
+        });
         Assert.All(CodeCatalog.EnumKinds, x =>
         {
             var codes = Enum.GetValues(x.Key).Cast<Enum>().Select(v => System.Text.Json.JsonSerializer.Serialize(v, x.Key, AmlJson.Options).Trim('"')).ToList();
@@ -100,20 +135,91 @@ public class CodeCatalogTests
         });
     }
 
+    // The enums a kind's entries come from but that the catalog's namespace cannot name (the Case's own records, and the job
+    // store's status in Aml.Services): the same rule, looked up by kind.
+    [Theory]
+    [InlineData(typeof(Aml.Services.Ports.JobStatus), "JOB_STATUS")]
+    [InlineData(typeof(Core.Cases.PairChangeKind), "PAIR_CHANGE")]
+    [InlineData(typeof(Core.Cases.CaseStatus), "CASE_STATUS")]
+    public void Every_value_of_an_enum_the_catalog_cannot_name_has_an_entry_under_its_kind_and_nothing_else_is_of_it(Type type, string kind)
+    {
+        var codes = Enum.GetValues(type).Cast<Enum>().Select(v => System.Text.Json.JsonSerializer.Serialize(v, type, AmlJson.Options).Trim('"'));
+        Assert.Equal(codes.Order(), CodeCatalog.All.Values.Where(e => e.Kind == kind).Select(e => e.Code).Order());
+    }
+
+    // The words the explanation's summary already gave each group, and the Article 22 sentence each recommendation, kept (2026-12-19).
+    [Theory]
+    [InlineData(Core.SharedKernel.EvidenceGroup.Name, "姓名")]
+    [InlineData(Core.SharedKernel.EvidenceGroup.Gender, "性別")]
+    [InlineData(Core.SharedKernel.EvidenceGroup.Nationality, "國籍")]
+    [InlineData(Core.SharedKernel.EvidenceGroup.DateOfBirth, "出生日期")]
+    [InlineData(Core.SharedKernel.EvidenceGroup.Document, "證件")]
+    [InlineData(Core.SharedKernel.EvidenceGroup.OtherIdentifier, "其他識別碼")]
+    [InlineData(Core.SharedKernel.EvidenceGroup.Employment, "任職機構")]
+    [InlineData(Core.SharedKernel.EvidenceGroup.Relationship, "關係人")]
+    [InlineData(Core.SharedKernel.EvidenceGroup.CompanyAssociation, "關聯公司")]
+    [InlineData(Core.SharedKernel.EvidenceGroup.Address, "地址")]
+    [InlineData(Core.SharedKernel.EvidenceGroup.StatedAge, "報導年齡")]
+    [InlineData(Core.SharedKernel.EvidenceGroup.TemporalRole, "時序")]
+    [InlineData(Core.SharedKernel.EvidenceGroup.EntityIdentifier, "登記號碼")]
+    [InlineData(Core.SharedKernel.EvidenceGroup.StatedBirthDate, "新聞所載出生日期")]
+    [InlineData(Core.SharedKernel.EvidenceGroup.StatedGender, "新聞所載性別")]
+    public void Every_evidence_group_is_named_under_its_kind(Core.SharedKernel.EvidenceGroup g, string expected) =>
+        Assert.Equal(("EVIDENCE_GROUP", expected), (CodeCatalog.Find(g)?.Kind, CodeCatalog.Find(g)?.Name));
+
+    [Theory]
+    [InlineData(Core.Cases.Assessment.Recommendation.OnList, "列為名單對象")]
+    [InlineData(Core.Cases.Assessment.Recommendation.NotOnList, "不列為名單對象")]
+    public void Every_recommendation_is_named_under_its_kind(Core.Cases.Assessment.Recommendation r, string expected) =>
+        Assert.Equal(("RECOMMENDATION", expected), (CodeCatalog.Find(r)?.Kind, CodeCatalog.Find(r)?.Name));
+
+    // The comparison table's gender words and the wouldChangeIf description's assumption words, kept (2026-12-19).
+    [Theory]
+    [InlineData(Core.SharedKernel.Gender.Male, "男")]
+    [InlineData(Core.SharedKernel.Gender.Female, "女")]
+    public void Every_gender_is_named_under_its_kind(Core.SharedKernel.Gender g, string expected) =>
+        Assert.Equal(("PERSON_GENDER", expected), (CodeCatalog.Find(g)?.Kind, CodeCatalog.Find(g)?.Name));
+
+    [Theory]
+    [InlineData(Core.IdentityAdjudication.Assumption.Agree, "假設相符")]
+    [InlineData(Core.IdentityAdjudication.Assumption.Conflict, "假設不一致")]
+    public void Every_assumption_is_named_under_its_kind(Core.IdentityAdjudication.Assumption a, string expected) =>
+        Assert.Equal(("ASSUMPTION", expected), (CodeCatalog.Find(a)?.Kind, CodeCatalog.Find(a)?.Name));
+
     // One spelling, several kinds: each found under its own kind; the code alone names none, so it is refused, never one picked.
     [Theory]
-    [InlineData("CONFLICT", "COMPARISON_STATUS", "EVIDENCE_DIRECTION")]
+    [InlineData("CONFLICT", "ASSUMPTION", "COMPARISON_STATUS", "EVIDENCE_DIRECTION")]
+    [InlineData("UNCERTAIN", "AML_RELEVANCE", "COMPARISON_STATUS")]
     [InlineData("NONE", "EVIDENCE_STRENGTH", "PAGE_CATEGORY")]
     [InlineData("HIGH", "EVIDENCE_STRENGTH", "REVIEW_PRIORITY")]
     [InlineData("LOW", "EVIDENCE_STRENGTH", "REVIEW_PRIORITY")]
-    public void A_code_of_two_kinds_is_found_under_each_and_refused_alone(string code, string first, string second)
+    [InlineData("REVIEW", "IDENTITY_DECISION", "SCREENING_RESULT")]
+    [InlineData("MISSING", "INPUT_PROBLEM", "PUBLICATION_SOURCE")]
+    [InlineData("PENDING", "JOB_STATUS", "PAGE_STATUS")]
+    [InlineData("FAILED", "PAGE_STATUS", "SEARCH_RUN_STATUS")]
+    [InlineData("GENDER", "EVIDENCE_GROUP", "NEWS_IDENTIFIER_KIND")]
+    [InlineData("NATIONALITY", "EVIDENCE_GROUP", "NEWS_IDENTIFIER_KIND")]
+    [InlineData("DOCUMENT", "EVIDENCE_GROUP", "RETRIEVAL_ROUTE")]
+    public void A_code_of_several_kinds_is_found_under_each_and_refused_alone(string code, params string[] kinds)
     {
-        Assert.Equal([first, second], CodeCatalog.Entries(code).Select(e => e.Kind).Order());
-        Assert.Equal((first, second), (CodeCatalog.Find(first, code)?.Kind, CodeCatalog.Find(second, code)?.Kind));
-        Assert.Equal($"{code} is a code of several kinds ({first}, {second}); name the kind.",
+        Assert.Equal(kinds, CodeCatalog.Entries(code).Select(e => e.Kind).Order());
+        Assert.Equal(kinds, kinds.Select(k => CodeCatalog.Find(k, code)?.Kind));
+        Assert.Equal($"{code} is a code of several kinds ({string.Join(", ", kinds)}); name the kind.",
             Assert.Throws<InvalidOperationException>(() => CodeCatalog.Find(code)).Message);
         Assert.Throws<InvalidOperationException>(() => CodeCatalog.Worded(code));
     }
+
+    // Every spelling of several kinds today: a new code spelled like another kind's fails here, so its author decides
+    // whether a bare Find(code) of it can be reached.
+    [Fact]
+    public void Only_these_codes_are_spelled_in_several_kinds() =>
+        Assert.Equal(
+            ["CONFLICT: ASSUMPTION, COMPARISON_STATUS, EVIDENCE_DIRECTION", "DOCUMENT: EVIDENCE_GROUP, RETRIEVAL_ROUTE", "FAILED: PAGE_STATUS, SEARCH_RUN_STATUS", "GENDER: EVIDENCE_GROUP, NEWS_IDENTIFIER_KIND",
+                "HIGH: EVIDENCE_STRENGTH, REVIEW_PRIORITY", "LOW: EVIDENCE_STRENGTH, REVIEW_PRIORITY", "MISSING: INPUT_PROBLEM, PUBLICATION_SOURCE",
+                "NATIONALITY: EVIDENCE_GROUP, NEWS_IDENTIFIER_KIND", "NONE: EVIDENCE_STRENGTH, PAGE_CATEGORY", "PENDING: JOB_STATUS, PAGE_STATUS",
+                "REVIEW: IDENTITY_DECISION, SCREENING_RESULT", "UNCERTAIN: AML_RELEVANCE, COMPARISON_STATUS"],
+            CodeCatalog.All.Values.GroupBy(e => e.Code).Where(g => g.Count() > 1)
+                .Select(g => $"{g.Key}: {string.Join(", ", g.Select(e => e.Kind).Order())}").Order());
 
     // The evidence score's 證據分數 table marks identity rows IDENTITY: its own entry, never another kind's code of the same spelling.
     [Fact]

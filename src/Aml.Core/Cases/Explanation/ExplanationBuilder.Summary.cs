@@ -126,25 +126,7 @@ public static partial class ExplanationBuilder
         };
     }
 
-    private static string GroupWords(EvidenceGroup g) => g switch
-    {
-        EvidenceGroup.Name => "姓名",
-        EvidenceGroup.Gender => "性別",
-        EvidenceGroup.Nationality => "國籍",
-        EvidenceGroup.DateOfBirth => "出生日期",
-        EvidenceGroup.Document => "證件",
-        EvidenceGroup.OtherIdentifier => "其他識別碼",
-        EvidenceGroup.Employment => "任職機構",
-        EvidenceGroup.Relationship => "關係人",
-        EvidenceGroup.CompanyAssociation => "關聯公司",
-        EvidenceGroup.Address => "地址",
-        EvidenceGroup.StatedAge => "報導年齡",
-        EvidenceGroup.TemporalRole => "時序",
-        EvidenceGroup.EntityIdentifier => "登記號碼",
-        EvidenceGroup.StatedBirthDate => "新聞所載出生日期",
-        EvidenceGroup.StatedGender => "新聞所載性別",
-        _ => EnumCodes.Code(g),
-    };
+    private static string GroupWords(EvidenceGroup g) => CodeCatalog.Name(g);
 
     private static string Cite(IEnumerable<ExplanationSource> sources) => string.Concat(sources.Select(x => $"[{x.Ref}]"));
 
@@ -185,7 +167,7 @@ public static partial class ExplanationBuilder
     // Advisory only: the final selection happens outside the system (docs/decisions.md#identity-and-identification).
     private static string Disposition(DispositionRecommendation d) =>
         (d.Recommendation is { } r
-            ? $"第 22 條建議：{(r == Recommendation.OnList ? "列為名單對象" : "不列為名單對象")}（{EnumCodes.Code(r)}；{Join(d.ReasonCodes.Select(CodeCatalog.Worded))}），僅供參考。"
+            ? $"第 22 條建議：{CodeCatalog.Name(r)}（{EnumCodes.Code(r)}；{Join(d.ReasonCodes.Select(CodeCatalog.Worded))}），僅供參考。"
             : $"第 22 條無法給建議（{Join(d.ReasonCodes.Select(CodeCatalog.Worded))}）。")
         + (d.PendingChecks.Count > 0 ? $"待查核（尚未執行）：{Join(d.PendingChecks.Select(CodeCatalog.Worded))}。" : "");
 

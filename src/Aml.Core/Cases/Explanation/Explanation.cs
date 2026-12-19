@@ -101,3 +101,9 @@ public static class SourceUse
     public const string LegalStage = "LEGAL_STAGE";
     public const string Context = "CONTEXT";
 }
+
+public static class RelatedPartySide
+{
+    public const string Subject = "SUBJECT";
+    public const string Profile = "PROFILE";
+}

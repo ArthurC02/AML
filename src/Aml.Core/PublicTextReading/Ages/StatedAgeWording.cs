@@ -14,8 +14,12 @@ internal static class StatedAgeWording
     internal const string AfterNameOpeners = "（(，,";
     internal const string Possessive = "的";
 
-    /// <summary>What may follow the unit of an age read after the name: a clause or bracket end (regex class content).</summary>
-    internal const string AgeEnds = "）)，,、；;！？!?\\r\\n";
+    internal const string ClosesAfterPossessive = "。，；：！？、）」』”.,;:!?)";
+
+    internal static readonly string[] QuotePairs = ["“”", "\"\"", "「」", "『』", "＂＂"];
+
+    /// <summary>What may follow the unit of an age read after the name: a clause end or a bracket (regex class content).</summary>
+    internal const string AgeEnds = "（(）)，,、；;！？!?\\r\\n";
 
     internal const string ClauseStarts = "，,。；;：:！？!?（(「『【[《〈“‘\"";
 
@@ -43,7 +47,7 @@ internal static class StatedAgeWording
     internal const string Month = "month", Week = "week", Day = "day";
     internal static readonly string[] ShortUnits = [Month, Week, Day];
 
-    internal const string Comma = ",", OpenBracket = "(", CloseBracket = ")", FullStop = ".", WordJoiners = "'’-";
+    internal const string Comma = ",", OpenBracket = "(", CloseBracket = ")", FullStop = ".";
     internal const string FullwidthComma = "，", FullwidthCloseBracket = "）", Semicolon = ";";
     internal const string EnglishEnds = Comma + CloseBracket + FullwidthComma + FullwidthCloseBracket + Semicolon;
 

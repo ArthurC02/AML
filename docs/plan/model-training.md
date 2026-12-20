@@ -335,7 +335,7 @@ The source audit found related releases, repeated passages and a byte-identical 
 
 ### Current candidate choice
 
-The retained development choice is **NER20 / event43**; its graphs are `AML_TRAIN/measurements/aml43-pair/` (see [where the artifacts live](#where-the-artifacts-and-entry-points-live)). A deployment supplies that directory as `NewsModels:Directory`; the model-gated tests read the one `AML_NEWS_MODELS` names.
+The retained development choice is **NER20 / event43**. Its graphs are in `AML_TRAIN/measurements/aml43-pair/` (see [where the artifacts live](#where-the-artifacts-and-entry-points-live)). A deployment supplies that directory as `NewsModels:Directory`. The optional [paired evidence uses a different NER](#which-pair-loads-the-evidence-bundle).
 
 | Measure | Selected candidate | TP / FP / FN | Dev F1 | Threshold | Gate |
 |---|---|---|---|---|---|
@@ -452,12 +452,14 @@ event43 is event37 continued one epoch at the same settings on the `data-r8` eve
 
 **WI-07 paired evidence, opt-in (2026-12-17).** The configuration built into the product as the [paired evidence](../feature/watchlist-and-adverse-information.md#paired-evidence-opt-in), off by default ([decision](../decisions.md#sources-and-list-types)). Its development-set counts (true/false/missed keys) as measured by the external evaluator, the external reference. The product's code gives the same four rows and the same label sets on all 491 readings (301 Profile, 190 automatic), compared stage by stage against the experiment on one live model without caches, and the evaluator's run of the built change through `NewsModelReading.Read` (`wi07 paired`, fresh model answers, 4 h 12 min for the 190 documents on this machine) ends with no reading unread or different:
 
-| Set | Counts | F1 |
-|---|---|---|
-| Profile dev | 497/46/48 | 0.913603 |
-| Profile dev2 | 341/27/17 | 0.939394 |
-| Automatic strict dev | 496/79/74 | 0.866376 |
-| Automatic strict dev2 | 347/70/36 | 0.867500 |
+| Set | TP/FP/FN in both runs | Previous F1 | F1 at `037d368d` |
+|---|---|---:|---:|
+| Profile dev | 497/46/48 | 0.913603 | 0.913603 |
+| Profile dev2 | 341/27/17 | 0.939394 | 0.939394 |
+| Automatic strict dev | 496/79/74 | 0.866376 | 0.866376 |
+| Automatic strict dev2 | 347/70/36 | 0.867500 | 0.867500 |
+
+The [NER568/event43 bundle](#which-pair-loads-the-evidence-bundle) reproduced all 491 reference decisions in a fresh C# run on revision 09 (190 documents, 5 h 44 min, zero unread). The two columns measure the same weights on the same development sets.
 
 Neither development set passes 0.95. The token encoder's int8 vectors drift from the reference: over 190 documents 3,492 of 215,100,672 components differ by one, and no decision changed in the external replay.
 
@@ -480,6 +482,21 @@ The reader's fixed rules ([news models](../feature/watchlist-and-adverse-informa
 | An appeal filed and dismissed is one event | 12 wrong removed on the 40 court releases; on dev three wrong removed for one right lost |
 | The ruling below gives no prior record (`RulingBelow`) | three wrong removed on the 40 court releases |
 | A judgment's closing formula not asked (`ClosingFormula`) | eight wrong events removed on dev, none lost |
+
+### Which pair loads the evidence bundle
+
+The retained **NER20/event43** pair and the optional **NER568/event43** pair have different taggers. The evidence readers consume people and roles from the tagger. The measured bundle pins NER568 and event43 together. Keep the loader's hash check. A different tagger needs its own evaluation, including how it changes the inputs to the trained readers.
+
+Run the [baseline suite](#model-enabled-tests-before-adoption) with the evidence variables unset. Its synthetic page test measures NER20. For the eight paired tests use a separate shell after the Debug build, with the exported answers directory supplied for this host:
+
+```powershell
+$env:AML_NEWS_MODELS = "$env:AML_TRAIN/measurements/wi07-joint568/ner568-event43"
+$env:AML_EVENT_EVIDENCE = "$env:AML_TRAIN/measurements/wi07-live536/evidence"
+$env:AML_EVENT_EVIDENCE_PARITY = "<the exported answers' directory on this host>"
+rtk proxy tests/Aml.Tests/bin/Debug/net10.0/Aml.Tests.exe -method "Aml.Tests.Integration.PublicTextReading.OnnxEventEvidenceParityTests.*" -method "Aml.Tests.Integration.Cases.NewsModelCaseTests.The_paired_evidence_bundle_reads_a_case_and_leaves_it_as_it_is"
+```
+
+To reproduce the bundle from existing exports, work under `AML_TRAIN/measurements`. The pair uses `wi07-joint568/pair/ner` and `aml43-pair/ev`, including the role head, configs and vocabularies. In an empty sibling of `wi07-live536`, copy its `provenance.json`, `embedding.onnx`, `participant.onnx` and `downstack/out/model.json` with their relative paths intact. Run `rtk proxy python -I ../wi07-live536/bundle.py` there with the other export directories in place. The packer verifies the pinned provenance and all 15 inputs, then writes eight files and `evidence.json` under `evidence/`. The reproduced manifest SHA-256 is `c50727a75fbf006df6ab42b5fa0e0f52416e926c697be259e0334aca38abdab2`. All nine files matched the measured bundle. The parity answers are separate exports. No weight or answer was regenerated. Training-text rights still need confirmation before deployment.
 
 ### Treat a candidate as a complete inference contract
 

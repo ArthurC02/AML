@@ -323,7 +323,7 @@ Golden Case material records design test scenarios. It is not a legal finding an
 
 ## L2 modules
 
-A modular monolith; the modules are folders and namespaces inside the four projects Core, Services, Infra and Api ([decisions: application, persistence and batch](../decisions.md#application-persistence-and-batch)). Beside them, `Aml.Platform` is the platform's host and `Aml.Hosting` the composition both hosts share; neither holds a module ([projects](../../AGENTS.md#projects-and-dependency-rules)).
+A modular monolith; the modules are folders and namespaces inside the five projects Core, Contracts, Services, Infra and Api ([decisions: application, persistence and batch](../decisions.md#application-persistence-and-batch)). Beside them, `Aml.Platform` is the platform's host and `Aml.Hosting` the composition both hosts share; neither holds a module ([projects](../../AGENTS.md#projects-and-dependency-rules)).
 
 ```text
 AML Screening Application

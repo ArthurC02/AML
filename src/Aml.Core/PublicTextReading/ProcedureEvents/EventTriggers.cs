@@ -24,7 +24,7 @@ internal static partial class EventTriggers
         var (type, m) = trigger;
         if (m.Index < end) return end;
         var after = m.Index + m.Length;
-        if (!(type == NewsEventType.Indictment && after < clause.Length && clause[after] == '書')) placed.Add(trigger);
+        if (!(type == NewsEventType.Indictment && after < clause.Length && clause[after] == EventWords.DocumentMark)) placed.Add(trigger);
         return after;
     }
 

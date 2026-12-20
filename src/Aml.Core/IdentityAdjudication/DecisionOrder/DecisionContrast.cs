@@ -16,7 +16,7 @@ internal static class DecisionContrast
 {
     /// <param name="r">What Decide gave this pair with the same arguments: its codes are trusted, not read again.</param>
     internal static IReadOnlyList<WouldChangeIf> Of(IdentityResult r, ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, DateOnly? asOf = null,
-        NameFrequencyPolicy? nameFrequency = null, FellegiSunterParameters? matchWeight = null)
+        IdentityRules? rules = null)
     {
         if (r.Stage3Row is not (Stage3Rows.StrongSupport or Stage3Rows.ConsistentAtPrecision or Stage3Rows.PartialSupport or Stage3Rows.NoSupport)) return [];
         if (r.Evidence.ContainsKey(EvidenceGroup.EntityIdentifier)) return [];
@@ -26,7 +26,7 @@ internal static class DecisionContrast
         var real = RealDates.Keep(s, p, news, asOf);
         // Scattered DOBs give no contrast also when one fits the calendar pattern (its code then stands for the DOB evidence).
         if (EvidenceBuilder.ProfileDatesScattered(real.Profile)) return [];
-        var decided = new DecidedPair(r, s, p, real.Subject, real.Profile, NationalIdComparison.CompareNationalIds(real.Subject, real.Profile), news, asOf, nameFrequency, matchWeight);
+        var decided = new DecidedPair(r, s, p, real.Subject, real.Profile, NationalIdComparison.CompareNationalIds(real.Subject, real.Profile), news, asOf, rules ?? IdentityRules.Default);
         return [.. Assumptions(dob).Select(decided.WouldChange).OfType<WouldChangeIf>()];
     }
 
@@ -38,7 +38,7 @@ internal static class DecisionContrast
     }
 
     private sealed record DecidedPair(IdentityResult Result, ScreenedSubject SuppliedSubject, SourceProfile SuppliedProfile, ScreenedSubject Subject, SourceProfile Profile,
-        NationalIds Ids, IReadOnlyList<NewsItem> News, DateOnly? AsOf, NameFrequencyPolicy? NameFrequency, FellegiSunterParameters? MatchWeight)
+        NationalIds Ids, IReadOnlyList<NewsItem> News, DateOnly? AsOf, IdentityRules Rules)
     {
         public WouldChangeIf? WouldChange(AssumedEvidence a) => a.Evidence switch
         {
@@ -56,7 +56,7 @@ internal static class DecisionContrast
         private WouldChangeIf? UnderAgreeingBirth(AssumedEvidence a)
         {
             var (customer, profile) = AssumedBirth(SuppliedSubject, SuppliedProfile);
-            var would = IdentityDecisionPolicy.Decide(customer, profile, News, AsOf, NameFrequency, MatchWeight);
+            var would = IdentityDecisionPolicy.Decide(customer, profile, News, AsOf, Rules);
             return (would.Decision, would.Stage3Row) == (Result.Decision, Result.Stage3Row) ? null
                 : a.Gives(would.Stage3Row, would.Decision, would.ReasonCodes[0], would.HardConflict);
         }
@@ -90,8 +90,8 @@ internal static class DecisionContrast
         {
             var e = EvidenceUnder(a);
             var (row, decision, code) = Stage3Table.Row(e);
-            var weights = MatchWeight ?? FellegiSunterParameters.Default;
-            var weight = Subject.IsEntity ? null : FellegiSunter.Weigh(e, Subject, Profile, weights, NameFrequency);
+            var weights = Rules.MatchWeight;
+            var weight = Subject.IsEntity ? null : FellegiSunter.Weigh(e, Subject, Profile, Rules);
             if (weight is not null && MatchByWeight.Holds(weight, e, Profile, Ids.Suspect, weights, CodesWithRecorded(Result, Subject, Profile)))
                 return a.Gives(null, IdentityDecision.Match, ReasonCodes.FsWeightMatch);
             if (weight is not null && NoMatchByWeight.Holds(weight, e, Profile, Ids.Suspect, weights) && !NoMatchByWeight.NegativesRestOnOneDocument(weight, e, weights))

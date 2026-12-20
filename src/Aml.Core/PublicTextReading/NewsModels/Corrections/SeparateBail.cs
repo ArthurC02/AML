@@ -62,14 +62,14 @@ internal static class SeparateBail
 
         var counted = Others.Match(rest);
         if (counted.Success) return Grant.IsMatch(rest[counted.Length..]);
-        if (!detained.StartsWith('除') || !rest.StartsWith('餘')) return false;
+        if (!detained.StartsWith(CorrectionText.ExceptMark) || !rest.StartsWith(CorrectionText.RemainderMark)) return false;
         var named = entities.Where(e => !ReferenceEquals(e, owner) && e.Forms.Any(rest.Contains)).ToList();
         return named is [{ Role: "PER-Suspect" } other] && other.Forms.Any(f => NamedRemainder(rest, f));
     }
 
     private static bool NamedRemainder(string rest, string form)
     {
-        var prefix = "餘" + form + "等";
+        var prefix = CorrectionText.RemainderMark + form + CorrectionText.AndOthersMark;
         if (!rest.StartsWith(prefix, StringComparison.Ordinal)) return false;
         var group = Group.Match(rest[prefix.Length..]);
         return group.Success && Grant.IsMatch(rest[(prefix.Length + group.Length)..]);

@@ -8,15 +8,14 @@ namespace Aml.Core.PartiesAndLists.NameStatistics;
 public sealed record NameEstimate(string Surname, string Given, int SurnameHolders, bool SurnameListed, int SurnameTableRows, int GivenHolders, bool GivenListed,
     int GivenTableRows, string? FullTableName, double Namesakes)
 {
-    public string Detail() => FullTableName is { } full
-        ? $"全名「{full}」在同性別常見姓名表內"
-        : string.Create(CultureInfo.InvariantCulture,
-            $"讀法 {Surname}＋{Given}：姓氏{Holders(SurnameHolders, SurnameListed, SurnameTableRows)}，名字{Holders(GivenHolders, GivenListed, GivenTableRows)}，估計同名同姓 {Namesakes:N1} 人");
+    public string Note() => FullTableName is { } full
+        ? NameEstimateWords.FullNameListed(full)
+        : NameEstimateWords.Reading(Surname, Given, Holders(SurnameHolders, SurnameListed, SurnameTableRows), Holders(GivenHolders, GivenListed, GivenTableRows), Namesakes);
 
     private static string Holders(int n, bool listed, int rows)
     {
         var count = n.ToString("N0", CultureInfo.InvariantCulture);
-        return listed ? $" {count} 人" : string.Create(CultureInfo.InvariantCulture, $"在前 {rows:N0} 名外（以 {count} 人計）");
+        return listed ? NameEstimateWords.Listed(count) : NameEstimateWords.BeyondTable(rows, count);
     }
 }
 

@@ -150,11 +150,11 @@ public sealed class CaseStore(SqliteDatabase db) : ICaseStore
     }
 
     // ponytail: "@x IS NULL OR" filters keep one statement; split per filter if the planner skips the indexes at volume.
-    public async Task<IReadOnlyList<CaseRecord>> SearchAsync(string? subjectRef, TriggerEventId? triggerEventId, (DateTimeOffset At, string Id)? after, int limit, CancellationToken ct)
+    public async Task<IReadOnlyList<CaseRecord>> SearchAsync(CaseQuery query, (DateTimeOffset At, string Id)? after, int limit, CancellationToken ct)
     {
         await using var c = await db.OpenAsync(ct).ConfigureAwait(false);
         var rows = await c.QueryAsync<CaseRow>(new CommandDefinition(db.Sql["Case.Search"],
-            new { subjectRef, triggerEventId = triggerEventId?.ToString(), afterAt = after is { } a ? FormatTime(a.At) : null, afterId = after?.Id, limit }, cancellationToken: ct)).ConfigureAwait(false);
+            new { subjectRef = query.SubjectRef, triggerEventId = query.TriggerEventId?.ToString(), afterAt = after is { } a ? FormatTime(a.At) : null, afterId = after?.Id, limit }, cancellationToken: ct)).ConfigureAwait(false);
         return rows.Select(Map).ToList();
     }
 

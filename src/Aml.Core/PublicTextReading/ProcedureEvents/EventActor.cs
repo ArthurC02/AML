@@ -28,7 +28,7 @@ internal static partial class EventActor
         return pronoun ? earlier : earlier is { } e && e.At >= sentence ? e : null;
     }
 
-    private static bool Counts(Mention m, bool skipBystanders) => !(skipBystanders && m.Role is { } role && Bystanders.Contains(role.TrimStart('前')));
+    private static bool Counts(Mention m, bool skipBystanders) => !(skipBystanders && m.Role is { } role && Bystanders.Contains(role.TrimStart(NewsRoles.FormerMark)));
 
     // The index of the first counted mention from i that starts before end, or -1.
     private static int NextCounted(List<Mention> mentions, int i, int end, bool skipBystanders)

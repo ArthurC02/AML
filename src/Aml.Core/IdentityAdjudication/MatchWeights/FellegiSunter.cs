@@ -231,13 +231,13 @@ public static class FellegiSunter
     public const string NameExact = "NAME:EXACT";
     public const string NameStatisticsSource = "NAME_STATISTICS";
 
-    public static MatchWeight Weigh(IReadOnlyDictionary<EvidenceGroup, Evidence> evidence, ScreenedSubject s, SourceProfile p, FellegiSunterParameters? parameters = null,
-        NameFrequencyPolicy? nameFrequency = null)
+    public static MatchWeight Weigh(IReadOnlyDictionary<EvidenceGroup, Evidence> evidence, ScreenedSubject s, SourceProfile p, IdentityRules? rules = null)
     {
-        var set = parameters ?? FellegiSunterParameters.Default;
+        rules ??= IdentityRules.Default;
+        var set = rules.MatchWeight;
         var profileDobCount = Math.Max(1, EvidenceBuilder.ProfileDatesOfBirth(p).Count);
         var terms = Classified(evidence, s, p, set).Select(x => Term(x.Level, x.Restates, set, profileDobCount,
-            () => set.NameFrequencyAsU ? NameFrequencyU(s, p, nameFrequency) : null)).ToList();
+            () => set.NameFrequencyAsU ? NameFrequencyU(s, p, rules.NameFrequency) : null)).ToList();
         return new MatchWeight(set.Version, terms.Sum(t => t.Weight), terms);
     }
 

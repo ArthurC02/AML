@@ -102,8 +102,8 @@ public sealed class SearchRetryTests : ServiceTestBase
             inner.AcceptAnalysisAsync(analysis, status, files, ct);
         public Task<AnalysisRecord?> GetAnalysisAsync(CaseId caseId, int revision, CancellationToken ct) => inner.GetAnalysisAsync(caseId, revision, ct);
         public Task<IReadOnlyList<RevisionLine>> RevisionsAsync(CaseId caseId, CancellationToken ct) => inner.RevisionsAsync(caseId, ct);
-        public Task<IReadOnlyList<CaseRecord>> SearchAsync(string? subjectRef, TriggerEventId? triggerEventId, (DateTimeOffset At, string Id)? after, int limit, CancellationToken ct) =>
-            inner.SearchAsync(subjectRef, triggerEventId, after, limit, ct);
+        public Task<IReadOnlyList<CaseRecord>> SearchAsync(CaseQuery query, (DateTimeOffset At, string Id)? after, int limit, CancellationToken ct) =>
+            inner.SearchAsync(query, after, limit, ct);
     }
 
     private JobDispatcher Worker(LocalPages pages, CaseSearchJob searches, int maxAttempts = 3) =>

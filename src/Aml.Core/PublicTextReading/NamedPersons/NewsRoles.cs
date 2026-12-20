@@ -14,8 +14,18 @@ internal static class NewsRoles
     {
         var before = text.AsSpan(0, at);
         if (SentenceText.EndingWord(before, words) is not { } word) return null;
-        return before.Length > word.Length && before[^(word.Length + 1)] == '前' ? "前" + word : word;
+        return before.Length > word.Length && before[^(word.Length + 1)] == FormerMark ? FormerMark + word : word;
     }
+
+    internal const char FormerMark = '前';
+
+    private const string Witness = "證人";
+
+    private static readonly (string Role, string[] Kinds)[] AnonymousKinds =
+        [("嫌犯", ["嫌", "嫌犯", "嫌疑人"]), ("被告", ["被告"]), ("董事長", ["董", "董事長"]), ("負責人", ["負責人"]), ("員警", ["員警"])];
+
+    internal static readonly Dictionary<string, string> AnonymousRoles =
+        AnonymousKinds.SelectMany(r => r.Kinds.Select(k => (Kind: k, r.Role))).ToDictionary(x => x.Kind, x => x.Role, StringComparer.Ordinal);
 
     // Longest first.
     internal static readonly string[] Roles =
@@ -34,10 +44,10 @@ internal static class NewsRoles
     // No one is a suspect by default.
     internal static NewsParty? Party(IReadOnlyList<string> roles)
     {
-        var plain = roles.Select(r => r.TrimStart('前')).ToList();
+        var plain = roles.Select(r => r.TrimStart(FormerMark)).ToList();
         if (plain.Exists(SuspectRoles.Contains)) return NewsParty.Suspect;
         if (plain.Exists(VictimRoles.Contains)) return NewsParty.Victim;
-        if (plain.Contains("證人")) return NewsParty.Witness;
+        if (plain.Contains(Witness)) return NewsParty.Witness;
         return plain.Exists(OfficialRoles.Contains) ? NewsParty.Official : null;
     }
 }

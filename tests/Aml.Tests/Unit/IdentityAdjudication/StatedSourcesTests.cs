@@ -132,7 +132,7 @@ public class StatedSourcesTests
             ? [Item("張文懷（女）涉嫌詐欺。"), Item("張文懷（民國70年5月20日生）遭起訴。")]
             : [Item("張文懷（女，民國70年5月20日生）涉嫌詐欺。")];
         var set = lowerThreshold ? FellegiSunterParameters.Default with { Version = "fs-measured-lower", NoMatchAtOrBelow = -7.07 } : null;
-        var r = IdentityDecisionPolicy.Decide(Customer(), Profile("張文懷"), news, matchWeight: set);
+        var r = IdentityDecisionPolicy.Decide(Customer(), Profile("張文懷"), news, rules: new(matchWeight: set));
         Assert.Equal("NAME:PARTIAL_NEAR,STATED_BIRTH_DATE:DIFFERENT,STATED_GENDER:DIFFERENT", // evidence-group order
             string.Join(",", r.MatchWeight!.Terms.Where(t => t.Weight <= -1).Select(t => t.Level)));
         Assert.Equal(-7.925, r.MatchWeight.Total, 3);

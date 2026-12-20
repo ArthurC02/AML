@@ -24,7 +24,7 @@ public static class CjkText
 
     /// <summary>王某某, 王○明, 王XX; a Latin name is never masked.</summary>
     public static bool IsMasked(string name) =>
-        name.Contains('某', StringComparison.Ordinal)
+        name.Contains(TextCharacters.WordMask, StringComparison.Ordinal)
         || (name.Any(IsCjk) && name.Any(TextCharacters.IsHiddenNameMask) && name.All(c => IsCjk(c) || TextCharacters.IsHiddenNameMask(c)));
 
     private const int MaskKeptPrefix = 3;

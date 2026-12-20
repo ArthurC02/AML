@@ -29,8 +29,8 @@ public sealed record NamesakeJudgement(NameEstimate Estimate, int Limit)
 {
     public bool Common => Estimate.FullTableName is not null || Estimate.Namesakes > Limit;
 
-    public string Detail() => Estimate.FullTableName is not null ? Estimate.Detail()
-        : DirectMatchWords.WithLimit(Estimate.Detail(), Limit);
+    public string Note() => Estimate.FullTableName is not null ? Estimate.Note()
+        : DirectMatchWords.WithLimit(Estimate.Note(), Limit);
 }
 
 /// <summary>A nationality without a profile is outside the direct name and birth match. Travels into the analysis as a value.</summary>

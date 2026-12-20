@@ -13,7 +13,6 @@ PartiesAndLists
 PartiesAndLists.Parties
 PartiesAndLists.Profiles
 PartiesAndLists.Retrieval.Terms
-PartiesAndLists.Retrieval.Pooling
 PartiesAndLists.Retrieval.Aliases
 PartiesAndLists.Retrieval
 PartiesAndLists.NameStatistics

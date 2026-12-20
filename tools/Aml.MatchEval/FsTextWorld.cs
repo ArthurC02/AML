@@ -252,7 +252,7 @@ internal static class FsTextWorld
                 if (p.IdentityTruth == 0)
                 {
                     var low = IdentityDecisionPolicy.Decide(c.Subject, p.Profile, p.News, c.Date,
-                        matchWeight: set with { NoMatchAtOrBelow = double.MaxValue, MatchAtOrAbove = null });
+                        new(matchWeight: set with { NoMatchAtOrBelow = double.MaxValue, MatchAtOrAbove = null }));
                     if (!low.ReasonCodes.Contains(ReasonCodes.FsWeightNoMatch)) continue;
                     sameByList[p.List] = sameByList.GetValueOrDefault(p.List) + 1;
                     var key = (p.List == "Sanction" ? "Sanction: " : "other: ") + string.Join(" + ",
@@ -262,7 +262,7 @@ internal static class FsTextWorld
                 else if (p.IdentityTruth == 1)
                 {
                     var high = IdentityDecisionPolicy.Decide(c.Subject, p.Profile, p.News, c.Date,
-                        matchWeight: set with { NoMatchAtOrBelow = null, MatchAtOrAbove = double.MinValue });
+                        new(matchWeight: set with { NoMatchAtOrBelow = null, MatchAtOrAbove = double.MinValue }));
                     if (!high.ReasonCodes.Contains(ReasonCodes.FsWeightMatch)) continue;
                     var key = string.Join(" + ", high.Evidence.Values.Where(e => e.IsSupport && e.Strength >= Strength.High)
                         .Select(e => EnumCodes.Code(e.Group)).Order(StringComparer.Ordinal)) + " / " + c.Kind;

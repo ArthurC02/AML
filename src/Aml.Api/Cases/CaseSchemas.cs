@@ -8,6 +8,7 @@ using Aml.Core.Cases;
 using Aml.Core.Cases.Explanation;
 using Aml.Core.Cases.State;
 using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Api.Cases;
 
@@ -37,6 +38,8 @@ public static class CaseSchemas
             var member = ctx.PropertyInfo?.AttributeProvider as MemberInfo;
             if (member?.GetCustomAttribute<DescriptionAttribute>() is { } d) o.Insert(0, "description", d.Description);
             if (member?.GetCustomAttribute<SensitivityAttribute>() is { } s) o["x-sensitivity"] = EnumCodes.Code(s.Level);
+            // Read without its constructor (AmlJson.CoreMembers), so the exporter sees no default of a PartialDate's optional parts.
+            if (ctx.PropertyInfo is { DeclaringType: var t, PropertyType: var pt } && t == typeof(PartialDate) && pt == typeof(int?)) o["default"] = null;
             if (ctx.PropertyInfo is null && ctx.Path.IsEmpty) o.Insert(0, "$id", $"aml:{type.Name}:v{StoredFormat.Version}");
             IdProperties(o, ctx.TypeInfo);
             RequireOnlyNonNullable(o);

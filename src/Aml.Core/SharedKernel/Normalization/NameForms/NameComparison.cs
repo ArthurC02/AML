@@ -185,7 +185,7 @@ public static partial class NameComparison
     private readonly record struct Relaxation(bool Order, bool Strip, bool Fold)
     {
         public string? Detail => Fold || Strip || Order
-            ? string.Join("；", new[] { Fold ? Findings.VariantCharacters : null, Strip ? DiacriticVariant : null, Order ? NameOrderVariant : null }.OfType<string>())
+            ? EvidenceDetails.Joined(new[] { Fold ? Findings.VariantCharacters : null, Strip ? DiacriticVariant : null, Order ? NameOrderVariant : null }.OfType<string>())
             : null;
     }
 
@@ -241,8 +241,7 @@ public static partial class NameComparison
         var jw = Similarity.JaroWinkler(best.a, best.b);
         var lev = pairs.Min(x => Similarity.Levenshtein(x.a, x.b));
         var threshold = best.Cjk ? NameSimilarityThresholdCjk : NameSimilarityThresholdLatin;
-        return string.Create(CultureInfo.InvariantCulture,
-            $"{EvidenceDetails.NotIdenticalAfterNormalization}（Jaro-Winkler {jw:0.00}，Levenshtein {lev}，{(jw >= threshold ? "SIMILAR" : "DISSIMILAR")}）");
+        return EvidenceDetails.NameNotIdentical(jw, lev, jw >= threshold ? "SIMILAR" : "DISSIMILAR");
     }
 
     // ponytail: placeholder thresholds, one per script, pending calibration from labelled cases (open question); they only

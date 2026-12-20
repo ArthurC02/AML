@@ -19,8 +19,11 @@ public interface ICaseStore
     /// <summary>Oldest first; empty for an unknown Case.</summary>
     Task<IReadOnlyList<RevisionLine>> RevisionsAsync(CaseId caseId, CancellationToken ct);
 
-    /// <summary>Null filters match all; ordered by (created at, id).</summary>
-    Task<IReadOnlyList<CaseRecord>> SearchAsync(string? subjectRef, TriggerEventId? triggerEventId, (DateTimeOffset At, string Id)? after, int limit, CancellationToken ct);
+    /// <summary>Ordered by (created at, id).</summary>
+    Task<IReadOnlyList<CaseRecord>> SearchAsync(CaseQuery query, (DateTimeOffset At, string Id)? after, int limit, CancellationToken ct);
 
     Task<IReadOnlyDictionary<string, string>?> LatestInputAsync(CaseId caseId, CancellationToken ct);
 }
+
+/// <summary>The Cases a caller asks for, by subject and trigger event; a null filter matches all.</summary>
+public sealed record CaseQuery(string? SubjectRef, TriggerEventId? TriggerEventId);

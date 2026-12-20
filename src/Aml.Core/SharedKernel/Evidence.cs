@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 namespace Aml.Core.SharedKernel;
 
 public enum EvidenceGroup { Name, Gender, Nationality, DateOfBirth, Document, OtherIdentifier, Employment, Relationship, CompanyAssociation, Address, StatedAge, TemporalRole, EntityIdentifier, StatedBirthDate, StatedGender }
@@ -128,6 +129,18 @@ public static class EvidenceDetails
     public const string OrgNameFull = "ORG_NAME_FULL";
     public const string OrgNameStem = "ORG_NAME_STEM";
     public const string OrgNameStemShort = "ORG_NAME_STEM_SHORT";
+
+    public const char Separator = '；';
+
+    public static string Joined(IEnumerable<string> codes) => string.Join(Separator, codes);
+
+    public static string WithCode(string? detail, string code) => detail is null ? code : $"{detail}{Separator}{code}";
+
+    public static string SoftAddressDifference(double jaccard, string similarity) =>
+        string.Create(CultureInfo.InvariantCulture, $"{SoftDifference}（Jaccard {jaccard:0.00}，{similarity}）");
+
+    public static string NameNotIdentical(double jaroWinkler, int levenshtein, string similarity) =>
+        string.Create(CultureInfo.InvariantCulture, $"{NotIdenticalAfterNormalization}（Jaro-Winkler {jaroWinkler:0.00}，Levenshtein {levenshtein}，{similarity}）");
 }
 
 public static class Findings

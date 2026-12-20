@@ -1,4 +1,3 @@
-using Aml.Core.Cases;
 using Aml.Core.Cases.Explanation;
 using Aml.Core.Cases.State;
 using Aml.Core.SharedKernel.Ids;
@@ -36,9 +35,9 @@ public sealed class StoredCases(ICaseStore store)
     public async Task<IReadOnlyList<RevisionLine>?> GetRevisionsAsync(CaseId caseId, CancellationToken ct) =>
         await store.GetAsync(caseId, ct).ConfigureAwait(false) is null ? null : await store.RevisionsAsync(caseId, ct).ConfigureAwait(false);
 
-    public async Task<CasePage> SearchAsync(string? subjectRef, TriggerEventId? triggerEventId, int pageSize, (DateTimeOffset At, string Id)? after, CancellationToken ct)
+    public async Task<CasePage> SearchAsync(CaseQuery query, int pageSize, (DateTimeOffset At, string Id)? after, CancellationToken ct)
     {
-        var rows = await store.SearchAsync(subjectRef, triggerEventId, after, pageSize + 1, ct).ConfigureAwait(false);
+        var rows = await store.SearchAsync(query, after, pageSize + 1, ct).ConfigureAwait(false);
         var (page, next) = PageToken.Page(rows, pageSize, c => (c.CreatedAt, c.CaseId.ToString()));
         return new CasePage(page, next);
     }

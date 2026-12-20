@@ -13,7 +13,7 @@ internal static class TaggedEntities
     {
         var found = spans.Where(s => s.Length > 1 && s.Start >= 0 && s.Start + s.Length <= text.Length)
             .Select(s => (Name: Clean(text.Substring(s.Start, s.Length), IsOrganisation(s.Role)), s.Role))
-            .Where(s => s.Name.Length > 1 && !(IsOrganisation(s.Role) && s.Name.EndsWith('戶')))
+            .Where(s => s.Name.Length > 1 && !(IsOrganisation(s.Role) && s.Name.EndsWith(CorrectionText.HouseholdMark)))
             .ToList();
         var canonical = Canonical(found);
         // The role is the majority over all mentions of all forms.
@@ -51,7 +51,7 @@ internal static class TaggedEntities
         foreach (var n in wellFormed)
         {
             var inside = wellFormed.Where(o => o.Length < n.Length && n.Contains(o, StringComparison.Ordinal)
-                && (o.Length >= 3 || (n.Length == 3 && n.StartsWith(o, StringComparison.Ordinal) && (n[2] == '犯' || NameCandidates.AfterName.Contains(n[2], StringComparison.Ordinal))))).ToList();
+                && (o.Length >= 3 || (n.Length == 3 && n.StartsWith(o, StringComparison.Ordinal) && (n[2] == CorrectionText.OffenderMark || NameCandidates.AfterName.Contains(n[2], StringComparison.Ordinal))))).ToList();
             canonical[n] = inside.Count == 1 ? inside[0] : n;
         }
     }

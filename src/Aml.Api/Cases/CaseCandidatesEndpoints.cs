@@ -17,13 +17,13 @@ internal static class CaseCandidatesEndpoints
         .WithTags(Tags.Cases);
 
     private static async Task<Results<Ok<IReadOnlyList<RetrievedCandidate>>, NotFound, ProblemHttpResult>> ListCaseCandidatesAsync(
-        string caseId, string? source, int? top, CaseCandidates candidates, CancellationToken ct)
+        CaseId caseId, string? source, int? top, CaseCandidates candidates, CancellationToken ct)
     {
         if (source is not (null or "table" or "search"))
             return Problems.Of(Problems.InvalidRequest, $"Unknown source '{source}'.", "Send source=table (the Case's candidate table) or source=search (the list search kept with its latest input).", new { parameter = "source" });
         if (ListProblems.Top(top) is { } invalid) return invalid;
         var from = source == "search" ? CandidateSource.ListSearch : CandidateSource.CaseTable;
-        var found = await candidates.GetAsync(new CaseId(caseId), from, top ?? ProfilesEndpoints.DefaultTop, ct);
+        var found = await candidates.GetAsync(caseId, from, top ?? ProfilesEndpoints.DefaultTop, ct);
         return found is null ? TypedResults.NotFound() : TypedResults.Ok(found);
     }
 }

@@ -133,7 +133,7 @@ public class MatchWeightTests
             [EvidenceGroup.DateOfBirth] = new(EvidenceGroup.DateOfBirth, Direction.Support, ComparisonStatus.Partial, Strength.Low),
             [EvidenceGroup.Address] = new(EvidenceGroup.Address, Direction.Neutral, ComparisonStatus.Uncertain),
         };
-        var w = FellegiSunter.Weigh(e, Customer(), ListPerson(dobs: [new PartialDate(1980)]), Set);
+        var w = FellegiSunter.Weigh(e, Customer(), ListPerson(dobs: [new PartialDate(1980)]), new(matchWeight: Set));
         Assert.Equal(
             [new MatchWeightTerm("NAME:EXACT", 0.8, 0.0125, 6), new MatchWeightTerm("GENDER:EXACT", null, null, 0),
              new MatchWeightTerm("NATIONALITY:EXACT", 0.8, 0.2, 2), new MatchWeightTerm("DATE_OF_BIRTH:YEAR", 0.8, 0.1, 3)],
@@ -149,7 +149,7 @@ public class MatchWeightTests
             [EvidenceGroup.Name] = new(EvidenceGroup.Name, Direction.Prerequisite, ComparisonStatus.Partial, Strength.None, EvidenceDetails.NotIdenticalAfterNormalization),
             [EvidenceGroup.Nationality] = new(EvidenceGroup.Nationality, Direction.Prerequisite, ComparisonStatus.Conflict),
         };
-        var w = FellegiSunter.Weigh(e, Customer(), ListPerson(), Set);
+        var w = FellegiSunter.Weigh(e, Customer(), ListPerson(), new(matchWeight: Set));
         Assert.Equal([("NAME:PARTIAL_FAR", -3.0), ("NATIONALITY:DIFFERENT", -6.0)], w.Terms.Select(t => (t.Level, Math.Round(t.Weight, 12))));
         Assert.Equal(-9, w.Total, 12);
     }
@@ -238,7 +238,7 @@ public class MatchWeightTests
             "discriminating DOCUMENT only: a full birth date" => (Customer(), ListPerson("Chang Wen-hua", "TW", Born), Set with { DiscriminatingGroups = [EvidenceGroup.Document] }),
             _ => (Customer(), ListPerson(), Set),
         };
-        var r = IdentityDecisionPolicy.Decide(s, p, [], AsOf, matchWeight: set);
+        var r = IdentityDecisionPolicy.Decide(s, p, [], AsOf, new(matchWeight: set));
         Assert.Equal((decision, row, hard, codes), (r.Decision, r.Stage3Row, r.HardConflict, string.Join(",", r.ReasonCodes)));
         Assert.Equal(cell == "non-person record" ? null : "fs-test-1", r.MatchWeight?.ParameterVersion);
     }
@@ -247,7 +247,7 @@ public class MatchWeightTests
     public void An_entity_subject_is_decided_as_without_the_weight_and_carries_none()
     {
         var s = Customer() with { PartyType = "公司" };
-        var r = IdentityDecisionPolicy.Decide(s, ListPerson(), [], AsOf, matchWeight: Set);
+        var r = IdentityDecisionPolicy.Decide(s, ListPerson(), [], AsOf, new(matchWeight: Set));
         var without = IdentityDecisionPolicy.Decide(s, ListPerson(), [], AsOf);
         Assert.Equal((without.Decision, without.Stage3Row, string.Join(",", without.ReasonCodes)), (r.Decision, r.Stage3Row, string.Join(",", r.ReasonCodes)));
         Assert.DoesNotContain(ReasonCodes.FsWeightNoMatch, r.ReasonCodes);
@@ -266,7 +266,7 @@ public class MatchWeightTests
         var e = new Dictionary<EvidenceGroup, Evidence> { [EvidenceGroup.Name] = new(EvidenceGroup.Name, Direction.Prerequisite, ComparisonStatus.Exact) };
         var s = Customer(Gender.Male) with { Names = [name], Nationalities = [country] };
         var p = ListPerson(name, country) with { Gender = Gender.Male };
-        var term = Assert.Single(FellegiSunter.Weigh(e, s, p, Set with { NameFrequencyAsU = frequencyAsU }).Terms);
+        var term = Assert.Single(FellegiSunter.Weigh(e, s, p, new(matchWeight: Set with { NameFrequencyAsU = frequencyAsU })).Terms);
         Assert.Equal(("NAME:EXACT", 0.8, source), (term.Level, term.M, term.USource));
         Assert.Equal(u, term.U!.Value, 15);
         Assert.Equal(Math.Log2(0.8 / u), term.Weight, 12);
@@ -301,7 +301,7 @@ public class MatchWeightTests
                 NameFrequencyAsU = false,
                 Levels = new Dictionary<string, FellegiSunterLevel>(others) { [level] = new(0.5, u) },
             };
-            var r = IdentityDecisionPolicy.Decide(s, p, [], AsOf, matchWeight: set);
+            var r = IdentityDecisionPolicy.Decide(s, p, [], AsOf, new(matchWeight: set));
             if (r.MatchWeight!.Total == total) return (set, r);
             u = r.MatchWeight.Total > total ? Math.BitIncrement(u) : Math.BitDecrement(u);
         }
@@ -335,7 +335,7 @@ public class MatchWeightTests
         var (set, r) = AtTotal(27, "DATE_OF_BIRTH:DAY", 30, new() { ["NAME:PARTIAL_NEAR"] = new(0.1, 0.8), ["NAME:PARTIAL_FAR"] = new(0.1, 0.8) },
             Customer(), ListPerson("Chang Wen-ming", "TW", Born));
         var without = IdentityDecisionPolicy.Decide(Customer(), ListPerson("Chang Wen-ming", "TW", Born), [], AsOf,
-            matchWeight: set with { NoMatchAtOrBelow = null, MatchAtOrAbove = null });
+            new(matchWeight: set with { NoMatchAtOrBelow = null, MatchAtOrAbove = null }));
         Assert.Equal((IdentityDecision.Review, (int?)5, "PARTIAL_SUPPORT_ONLY"), (r.Decision, r.Stage3Row, string.Join(",", r.ReasonCodes)));
         Assert.Equal((without.Decision, without.Stage3Row, string.Join(",", without.ReasonCodes)), (r.Decision, r.Stage3Row, string.Join(",", r.ReasonCodes)));
     }
@@ -529,7 +529,7 @@ public class MatchWeightTests
             InformativeNegativeWeight = -0.5,
             Levels = new Dictionary<string, FellegiSunterLevel> { ["DATE_OF_BIRTH:YEAR"] = new(0.2, 0.2), ["NAME:PARTIAL_NEAR"] = new(0.1, 0.8) },
         }.Validated();
-        var r = IdentityDecisionPolicy.Decide(Customer(), ListPerson("Chang Wen-huai", "TW", new PartialDate(1980), new PartialDate(1981)), [], AsOf, matchWeight: set);
+        var r = IdentityDecisionPolicy.Decide(Customer(), ListPerson("Chang Wen-huai", "TW", new PartialDate(1980), new PartialDate(1981)), [], AsOf, new(matchWeight: set));
         Assert.Equal((IdentityDecision.Review, (int?)5, "PARTIAL_SUPPORT_ONLY,NO_BILATERAL_DIRECT_IDENTIFIER"),
             (r.Decision, r.Stage3Row, string.Join(",", r.ReasonCodes)));
         Assert.Contains(new MatchWeightTerm("DATE_OF_BIRTH:YEAR", 0.2, 0.4, 0), r.MatchWeight!.Terms);
@@ -543,7 +543,7 @@ public class MatchWeightTests
         var set = new FellegiSunterParameters { Version = "v", Levels = new Dictionary<string, FellegiSunterLevel> { ["NAME:EXACT"] = new(0.00001, 0.00001) } }.Validated();
         var e = new Dictionary<EvidenceGroup, Evidence> { [EvidenceGroup.Name] = new(EvidenceGroup.Name, Direction.Prerequisite, ComparisonStatus.Exact) };
         var s = Customer(Gender.Male) with { Names = ["張文華"] };
-        var term = Assert.Single(FellegiSunter.Weigh(e, s, ListPerson("張文華", "TW") with { Gender = Gender.Male }, set).Terms);
+        var term = Assert.Single(FellegiSunter.Weigh(e, s, ListPerson("張文華", "TW") with { Gender = Gender.Male }, new(matchWeight: set)).Terms);
         Assert.Equal(new MatchWeightTerm("NAME:EXACT", 0.00001, 1_141.8 / 23_373_283, 0, "NAME_STATISTICS:TW"), term);
     }
 
@@ -693,7 +693,7 @@ public class MatchWeightTests
             Levels = new Dictionary<string, FellegiSunterLevel> { ["NAME:EXACT"] = new(0.9, 5e-324) },
         }.Validated();
         var e = new Dictionary<EvidenceGroup, Evidence> { [EvidenceGroup.Name] = new(EvidenceGroup.Name, Direction.Prerequisite, ComparisonStatus.Exact) };
-        var w = FellegiSunter.Weigh(e, Customer(), ListPerson("Chang Wen-hua"), set);
+        var w = FellegiSunter.Weigh(e, Customer(), ListPerson("Chang Wen-hua"), new(matchWeight: set));
         Assert.True(double.IsFinite(w.Total));
         Assert.Equal(Math.Log2(0.9) + 1074, w.Total, 9);
     }
@@ -724,7 +724,7 @@ public class MatchWeightTests
         {
             [EvidenceGroup.DateOfBirth] = new(EvidenceGroup.DateOfBirth, Direction.Support, ComparisonStatus.Partial, Strength.Low),
         };
-        var term = Assert.Single(FellegiSunter.Weigh(e, Customer(), ListPerson(dobs: [.. Enumerable.Range(1980, dates).Select(y => new PartialDate(y))]), set).Terms);
+        var term = Assert.Single(FellegiSunter.Weigh(e, Customer(), ListPerson(dobs: [.. Enumerable.Range(1980, dates).Select(y => new PartialDate(y))]), new(matchWeight: set)).Terms);
         Assert.Equal((used, weight), (term.U!.Value, Math.Round(term.Weight, 4)));
     }
 
@@ -776,7 +776,7 @@ public class MatchWeightTests
         var set = cell == "stated age before the birth date"
             ? (FactSet with { Facts = [[EvidenceGroup.Gender, EvidenceGroup.StatedGender], [EvidenceGroup.DateOfBirth, EvidenceGroup.StatedAge, EvidenceGroup.StatedBirthDate]] }).Validated()
             : FactSet;
-        var w = FellegiSunter.Weigh(e, Customer(Gender.Male), ListPerson(), set);
+        var w = FellegiSunter.Weigh(e, Customer(Gender.Male), ListPerson(), new(matchWeight: set));
         Assert.Equal(terms, string.Join(";", w.Terms.Select(t => $"{t.Level}={Math.Round(t.Weight, 12)}{(t.Restates is { } r ? $" restates {r}" : "")}")));
         Assert.Equal(w.Terms.Sum(t => t.Weight), w.Total);
     }
@@ -800,7 +800,7 @@ public class MatchWeightTests
             "far name has its own" => Set,
             _ => FellegiSunterParameters.Default with { FarNameTakesNearWeight = borrow },
         };
-        var term = Assert.Single(FellegiSunter.Weigh(e, Customer(), ListPerson("Chang Wen-ming"), set).Terms);
+        var term = Assert.Single(FellegiSunter.Weigh(e, Customer(), ListPerson("Chang Wen-ming"), new(matchWeight: set)).Terms);
         Assert.Equal(("NAME:PARTIAL_FAR", m, u, from), (term.Level, term.M, term.U, term.ParametersFrom));
         Assert.Equal(m is { } mm && u is { } uu ? Math.Log2(mm / uu) : 0, term.Weight, 12);
         if (cell == "trained set") Assert.Equal(-2.348, term.Weight, 3);
@@ -833,7 +833,7 @@ public class MatchWeightTests
         var set = Set with { MatchAtOrAbove = 5, InformativeNegativeWeight = -2 };
         var id = new Document("PASSPORT", "P1234567", "TW");
         var (s, p) = (Customer() with { Document = id }, WithNotes(ListPerson("Chang Wen-huai", "TW") with { Documents = [id] }, gap));
-        var r = IdentityDecisionPolicy.Decide(s, p, [], AsOf, matchWeight: set);
+        var r = IdentityDecisionPolicy.Decide(s, p, [], AsOf, new(matchWeight: set));
         Assert.Equal(7, r.MatchWeight!.Total, 12);
         if (GapCode(gap) is not { } code)
             Assert.Equal((IdentityDecision.Match, ReasonCodes.FsWeightMatch), (r.Decision, r.ReasonCodes[0]));
@@ -853,9 +853,9 @@ public class MatchWeightTests
     {
         var set = Set with { MatchAtOrAbove = 5, InformativeNegativeWeight = -2 };
         var (s, p) = (Customer(), WithNotes(ListPerson("Chang Wen-huai", "TW"), gap));
-        var r = IdentityDecisionPolicy.Decide(s, p, [], AsOf, matchWeight: set);
+        var r = IdentityDecisionPolicy.Decide(s, p, [], AsOf, new(matchWeight: set));
         Assert.Equal(6, r.Stage3Row);
-        var agree = Assert.Single(DecisionContrast.Of(r, s, p, [], AsOf, matchWeight: set), c => c is { Field: EvidenceGroup.Document, Assumption: Assumption.Agree });
+        var agree = Assert.Single(DecisionContrast.Of(r, s, p, [], AsOf, new(matchWeight: set)), c => c is { Field: EvidenceGroup.Document, Assumption: Assumption.Agree });
         Assert.Equal(((int?)Stage3Rows.UniqueIdentifier, IdentityDecision.ProbableMatch), (agree.Stage3Row, agree.Decision));
     }
 
@@ -866,9 +866,9 @@ public class MatchWeightTests
     {
         var set = Set with { MatchAtOrAbove = 5, InformativeNegativeWeight = -2 };
         var (s, p) = (Customer(), ListPerson("Chang Wen-huai", "TW"));
-        var r = IdentityDecisionPolicy.Decide(s, p, [], AsOf, matchWeight: set);
+        var r = IdentityDecisionPolicy.Decide(s, p, [], AsOf, new(matchWeight: set));
         Assert.Equal(6, r.Stage3Row);
-        var agree = Assert.Single(DecisionContrast.Of(r, s, p, [], AsOf, matchWeight: set), c => c is { Field: EvidenceGroup.Document, Assumption: Assumption.Agree });
+        var agree = Assert.Single(DecisionContrast.Of(r, s, p, [], AsOf, new(matchWeight: set)), c => c is { Field: EvidenceGroup.Document, Assumption: Assumption.Agree });
         Assert.Equal(((int?)null, IdentityDecision.Match, ReasonCodes.FsWeightMatch, $"若同類證件相符：身分判斷依比對權重為同一人 {ReasonCodes.FsWeightMatch}（MATCH）"),
             (agree.Stage3Row, agree.Decision, agree.ReasonCode, agree.Text));
     }
@@ -881,9 +881,9 @@ public class MatchWeightTests
     {
         var set = Set with { Levels = new Dictionary<string, FellegiSunterLevel>(Set.Levels) { ["DOCUMENT:DIFFERENT"] = new(0.0125, 0.8) } };
         var (s, p) = (Customer() with { Document = new Document("PASSPORT", "P1234567", "TW") }, ListPerson("Chang Wen-hua", "JP"));
-        var r = IdentityDecisionPolicy.Decide(s, p, [], AsOf, matchWeight: set);
+        var r = IdentityDecisionPolicy.Decide(s, p, [], AsOf, new(matchWeight: set));
         Assert.Equal((IdentityDecision.Review, (int?)6, 0.0), (r.Decision, r.Stage3Row, r.MatchWeight!.Total));
-        var conflict = Assert.Single(DecisionContrast.Of(r, s, p, [], AsOf, matchWeight: set), c => c is { Field: EvidenceGroup.Document, Assumption: Assumption.Conflict });
+        var conflict = Assert.Single(DecisionContrast.Of(r, s, p, [], AsOf, new(matchWeight: set)), c => c is { Field: EvidenceGroup.Document, Assumption: Assumption.Conflict });
         Assert.Equal(((int?)1, IdentityDecision.NoMatch, ReasonCodes.FsWeightNoMatch, $"若同類證件不符：身分判斷依比對權重為不是同一人 {ReasonCodes.FsWeightNoMatch}（NO_MATCH）"),
             (conflict.Stage3Row, conflict.Decision, conflict.ReasonCode, conflict.Text));
     }
@@ -897,7 +897,7 @@ public class MatchWeightTests
     {
         var s = Customer(Gender.Male);
         var p = ListPerson("Chang Wen-hua", "TW", Born) with { Names = ["Chang Wen-hua", "張文華"], Gender = Gender.Male };
-        var r = IdentityDecisionPolicy.Decide(s, p, [new NewsItem(new("1"), "DOC1", "標題", "某報", new PartialDate(2026, 3, 1), text)], AsOf, matchWeight: FactSet);
+        var r = IdentityDecisionPolicy.Decide(s, p, [new NewsItem(new("1"), "DOC1", "標題", "某報", new PartialDate(2026, 3, 1), text)], AsOf, new(matchWeight: FactSet));
         Assert.Equal((IdentityDecision.ProbableMatch, (int?)4), (r.Decision, r.Stage3Row));
         Assert.Equal(16, r.MatchWeight!.Total, 12);
         Assert.Contains(r.MatchWeight.Terms, t => t.Level.StartsWith(restating + ":", StringComparison.Ordinal) && t.Weight == 0 && t.Restates is not null);

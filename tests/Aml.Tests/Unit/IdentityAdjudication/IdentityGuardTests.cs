@@ -105,7 +105,7 @@ public class IdentityGuardTests
             "NO_MATCH, suspect national IDs" => (s with { Document = id }, p with { Documents = [id with { Number = "A123456798" }, id with { Number = "A124556788" }] }),
             _ => (s, p),
         };
-        var r = IdentityDecisionPolicy.Decide(s, p, [], AsOf, matchWeight: Set);
+        var r = IdentityDecisionPolicy.Decide(s, p, [], AsOf, new(matchWeight: Set));
         Assert.Equal((decision, row, first), (r.Decision, r.Stage3Row, r.ReasonCodes[0]));
     }
 

@@ -30,22 +30,14 @@ internal static class AnonymisedForms
 
     private static readonly SearchValues<char> Dots = SearchValues.Create(SharedKernel.TextCleaning.TextCharacters.NewsNameDots);
 
-    private static string? AnonymousRole(string kind) => kind switch
-    {
-        "嫌" or "嫌犯" or "嫌疑人" => "嫌犯",
-        "被告" => "被告",
-        "董" or "董事長" => "董事長",
-        "負責人" => "負責人",
-        "員警" => "員警",
-        _ => null,
-    };
+    private static string? AnonymousRole(string kind) => NewsRoles.AnonymousRoles.GetValueOrDefault(kind);
 
     // 王男 and 王嫌 are names only standing alone: not inside a word (主張男女), followed by what follows a name.
     private static bool StandsAlone(string text, Match m)
     {
         var before = m.Index > 0 ? text[m.Index - 1] : ' ';
         var after = m.Index + m.Length < text.Length ? text[m.Index + m.Length] : ' ';
-        return (!CjkText.IsCjk(before) || "與和及將由對向讓名的".Contains(before, StringComparison.Ordinal))
+        return (!CjkText.IsCjk(before) || NameCandidates.BeforeAnonymisedName.Contains(before, StringComparison.Ordinal))
             && (!CjkText.IsCjk(after) || NameCandidates.AfterName.Contains(after, StringComparison.Ordinal));
     }
 }

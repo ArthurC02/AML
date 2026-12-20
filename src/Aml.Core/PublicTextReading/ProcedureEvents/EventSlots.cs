@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Aml.Core.PublicTextReading.Identifiers;
 using Aml.Core.PublicTextReading.Sentences;
 using Aml.Core.SharedKernel.Dates;
 using Aml.Core.SharedKernel.TextCleaning;
@@ -32,7 +33,7 @@ internal sealed partial record EventSlots(string? Date, PartialDate? DateValue, 
     private static bool IsTerm(string text, Match m)
     {
         var before = text.AsSpan(0, m.Index);
-        if (before.Length >= 2 && before[^1] == '年' && char.IsAsciiDigit(before[^2])) return true; // the text is read folded: no full-width digit
+        if (before.Length >= 2 && before[^1] == IdentifierWords.YearMark && char.IsAsciiDigit(before[^2])) return true; // the text is read folded: no full-width digit
         return SentenceText.EndsWithAny(before, TermWords);
     }
 

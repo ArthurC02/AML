@@ -4,6 +4,7 @@ using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.State;
 using Aml.Core.SharedKernel;
 using Aml.Infra.Cases.Persistence;
+using Aml.Services.Ports;
 
 namespace Aml.Tests.Integration.Cases;
 
@@ -75,9 +76,9 @@ public sealed class CaseStoreTests : IDisposable
         Assert.Equal(JsonSerializer.Serialize(stored, AmlJson.Options), JsonSerializer.Serialize(loaded, AmlJson.Options));
         Assert.Equal([(1, true), (2, false)], (await _store.RevisionsAsync(c.CaseId, ct)).Select(r => (r.Revision, r.Effective)));
 
-        Assert.Equal(other.CaseId, Assert.Single(await _store.SearchAsync(null, new TriggerEventId("evt-2"), null, 10, ct)).CaseId);
-        var first = Assert.Single(await _store.SearchAsync("subject-1", null, null, 1, ct));
-        var next = Assert.Single(await _store.SearchAsync("subject-1", null, (first.CreatedAt, first.CaseId.ToString()), 10, ct));
+        Assert.Equal(other.CaseId, Assert.Single(await _store.SearchAsync(new CaseQuery(null, new TriggerEventId("evt-2")), null, 10, ct)).CaseId);
+        var first = Assert.Single(await _store.SearchAsync(new CaseQuery("subject-1", null), null, 1, ct));
+        var next = Assert.Single(await _store.SearchAsync(new CaseQuery("subject-1", null), (first.CreatedAt, first.CaseId.ToString()), 10, ct));
         Assert.Equal(new[] { c.CaseId.ToString(), other.CaseId.ToString() }.Order(StringComparer.Ordinal), new[] { first.CaseId.ToString(), next.CaseId.ToString() });
     }
 }

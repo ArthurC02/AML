@@ -305,6 +305,9 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
 
         var found = await client.GetFromJsonAsync<JsonElement>("/api/cases?subjectRef=subject-GC-03", ct);
         Assert.Contains(found.GetProperty("items").EnumerateArray(), i => i.GetProperty("caseId").GetString() == caseId);
+        // An empty triggerEventId asks for nothing: the subject's Cases, not those of an empty trigger.
+        var emptyTrigger = await client.GetFromJsonAsync<JsonElement>("/api/cases?subjectRef=subject-GC-03&triggerEventId=", ct);
+        Assert.Contains(emptyTrigger.GetProperty("items").EnumerateArray(), i => i.GetProperty("caseId").GetString() == caseId);
     }
 
     [Fact]
@@ -763,6 +766,7 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
     [InlineData("GET", "/api/cases/unknown/report?view=table", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
     [InlineData("GET", "/api/cases/unknown/report?format=docx", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
     [InlineData("GET", "/api/cases", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
+    [InlineData("GET", "/api/cases?triggerEventId=", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
     [InlineData("GET", "/api/cases?subjectRef=s&pageSize=101", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
     [InlineData("GET", "/api/cases?subjectRef=s&pageSize=abc", "none", HttpStatusCode.BadRequest, "INVALID_REQUEST")] // binding failure
     [InlineData("DELETE", "/api/cases", "none", HttpStatusCode.MethodNotAllowed, "HTTP_ERROR")]

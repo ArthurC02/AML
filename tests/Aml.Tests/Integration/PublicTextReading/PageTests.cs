@@ -85,7 +85,7 @@ public sealed class PageTests : ServiceTestBase
             Assert.Equal((JobStatus.DeadLetter, "JOB_NOT_ON_THIS_HOST", 1, (CaseId?)null), (item.Status, item.ErrorCode, item.AttemptCount, item.CaseId));
         }
         Assert.Empty(_stub.Requested);
-        Assert.Empty(await _cases.SearchAsync("s-1", new TriggerEventId("e-1"), null, 10, ct));
+        Assert.Empty(await _cases.SearchAsync(new CaseQuery("s-1", new TriggerEventId("e-1")), null, 10, ct));
     }
 
     [Fact]

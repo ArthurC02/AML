@@ -158,7 +158,7 @@ public class DirectDocumentBirthMatchTests
             "stated age differs" => [News("阮彥誠（70歲）")],
             _ => [],
         };
-        var r = IdentityDecisionPolicy.Decide(s, p, news, AsOf, matchWeight: NoThresholds);
+        var r = IdentityDecisionPolicy.Decide(s, p, news, AsOf, new(matchWeight: NoThresholds));
         Assert.Equal((decision, row, hard, first), (r.Decision, r.Stage3Row, r.HardConflict, r.ReasonCodes[0]));
         if (first == Rule) Assert.Equal([Rule, Unique], r.ReasonCodes);
         else Assert.DoesNotContain(Rule, r.ReasonCodes);
@@ -169,18 +169,18 @@ public class DirectDocumentBirthMatchTests
     public void The_contrast_assumes_no_agreeing_document_for_a_customer_without_a_persons_document()
     {
         var (s, p) = (Customer() with { Document = new Document("REGISTRATION_NUMBER", "24536817", "TW") }, Profile() with { Documents = [] });
-        var r = IdentityDecisionPolicy.Decide(s, p, [], AsOf, matchWeight: NoThresholds);
+        var r = IdentityDecisionPolicy.Decide(s, p, [], AsOf, new(matchWeight: NoThresholds));
         Assert.Equal((IdentityDecision.Review, (int?)Stage3Rows.PartialSupport), (r.Decision, r.Stage3Row));
-        Assert.DoesNotContain(DecisionContrast.Of(r, s, p, [], AsOf, matchWeight: NoThresholds), c => c is { Field: EvidenceGroup.Document, Assumption: Assumption.Agree });
+        Assert.DoesNotContain(DecisionContrast.Of(r, s, p, [], AsOf, new(matchWeight: NoThresholds)), c => c is { Field: EvidenceGroup.Document, Assumption: Assumption.Agree });
     }
 
     [Fact]
     public void The_contrast_says_an_agreeing_document_would_conclude_this_rule()
     {
         var (s, p) = (Customer() with { Document = null }, Profile() with { Documents = [] });
-        var r = IdentityDecisionPolicy.Decide(s, p, [], AsOf, matchWeight: NoThresholds);
+        var r = IdentityDecisionPolicy.Decide(s, p, [], AsOf, new(matchWeight: NoThresholds));
         Assert.Equal((IdentityDecision.Review, (int?)Stage3Rows.PartialSupport), (r.Decision, r.Stage3Row));
-        var agree = Assert.Single(DecisionContrast.Of(r, s, p, [], AsOf, matchWeight: NoThresholds), c => c is { Field: EvidenceGroup.Document, Assumption: Assumption.Agree });
+        var agree = Assert.Single(DecisionContrast.Of(r, s, p, [], AsOf, new(matchWeight: NoThresholds)), c => c is { Field: EvidenceGroup.Document, Assumption: Assumption.Agree });
         Assert.Equal((IdentityDecision.Match, (int?)null, Rule, $"若同類證件相符：身分判斷為證件與完整出生日期直接相符 {Rule}（MATCH）"),
             (agree.Decision, agree.Stage3Row, agree.ReasonCode, agree.Text));
     }

@@ -214,8 +214,8 @@ public static class SourceConditions
 
     // OFAC's Specially Designated Nationals list, and 制裁 as Taiwan's own lists write it.
     private static bool NamesSanction(OfficialListEntry e) =>
-        e.List.Contains("Sanction", StringComparison.OrdinalIgnoreCase) || e.List.Contains("Specially Designated", StringComparison.OrdinalIgnoreCase)
-        || e.List.Contains("制裁", StringComparison.Ordinal);
+        e.List.Contains(OfficialListWords.Sanction, StringComparison.OrdinalIgnoreCase) || e.List.Contains(OfficialListWords.SpeciallyDesignated, StringComparison.OrdinalIgnoreCase)
+        || e.List.Contains(OfficialListWords.SanctionInTaiwan, StringComparison.Ordinal);
 
     private static bool IsActive(OfficialListEntry e) => e.Status.Trim().Equals("Active", StringComparison.OrdinalIgnoreCase);
 
@@ -226,5 +226,5 @@ public static class SourceConditions
 
     private static bool IsActiveWantedList(OfficialListEntry? e) =>
         e is not null && IsActive(e)
-        && (e.List.Contains("Wanted", StringComparison.OrdinalIgnoreCase) || e.List.Contains("通緝", StringComparison.Ordinal));
+        && (e.List.Contains(OfficialListWords.Wanted, StringComparison.OrdinalIgnoreCase) || e.List.Contains(OfficialListWords.WantedInTaiwan, StringComparison.Ordinal));
 }

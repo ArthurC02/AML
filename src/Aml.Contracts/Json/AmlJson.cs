@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Reflection.Emit;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
@@ -7,6 +8,7 @@ using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.Search;
 using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Dates;
 using Aml.Core.SharedKernel.Ids;
 
 namespace Aml.Contracts.Json;
@@ -47,16 +49,45 @@ public static class AmlJson
     private static readonly (Type Type, string Member)[] DefaultLeftOut =
         [(typeof(Document), nameof(Document.IssuingCountryAmbiguous)), (typeof(Document), nameof(Document.TypeAsWritten))];
 
-    /// <summary>The members of Core's records that are never written or read, and those left out at their default (false,
-    /// null); every options instance that meets them carries it, the hosts' HTTP options included.</summary>
+    /// <summary>The members of Core's records that are never written or read, those left out at their default (false, null),
+    /// and how a PartialDate is read; every options instance that meets them carries it, the hosts' HTTP options included.</summary>
     public static void CoreMembers(JsonTypeInfo type)
     {
         foreach (var p in type.Properties.Where(p => Names(InProcessOnly, type, p)).ToList()) type.Properties.Remove(p);
         foreach (var p in type.Properties.Where(p => Names(DefaultLeftOut, type, p))) p.ShouldSerialize = (_, value) => value is not (null or false);
+        if (type.Type == typeof(PartialDate)) DateReadWhole(type);
     }
 
+    // Parts kept as read, the whole checked as the constructor checks it (a missing year throws there first); IsRequired serves the schemas only.
+    private static void DateReadWhole(JsonTypeInfo type)
+    {
+        foreach (var p in type.Properties)
+            p.Set = BackingField(p) is { } field ? Setter(field) : p.Set;
+        type.Properties.Single(p => Member(p) == nameof(PartialDate.Year)).IsRequired = true;
+        type.OnDeserialized = read => _ = read is PartialDate d ? new PartialDate(d.Year, d.Month, d.Day) : default;
+    }
+
+    private static FieldInfo? BackingField(JsonPropertyInfo p) =>
+        typeof(PartialDate).GetField($"<{Member(p)}>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance);
+
+    // Compiled once a member, as FieldInfo.SetValue made a stored Case's dates 1.6 times slower to read.
+    private static Action<object, object?> Setter(FieldInfo field)
+    {
+        var method = new DynamicMethod(field.Name, null, [typeof(object), typeof(object)], typeof(AmlJson).Module, skipVisibility: true);
+        var il = method.GetILGenerator();
+        il.Emit(OpCodes.Ldarg_0);
+        il.Emit(OpCodes.Unbox, typeof(PartialDate));
+        il.Emit(OpCodes.Ldarg_1);
+        il.Emit(OpCodes.Unbox_Any, field.FieldType);
+        il.Emit(OpCodes.Stfld, field);
+        il.Emit(OpCodes.Ret);
+        return method.CreateDelegate<Action<object, object?>>();
+    }
+
+    private static string Member(JsonPropertyInfo p) => (p.AttributeProvider as MemberInfo)?.Name ?? "";
+
     private static bool Names((Type Type, string Member)[] members, JsonTypeInfo type, JsonPropertyInfo p) =>
-        members.Contains((type.Type, (p.AttributeProvider as MemberInfo)?.Name ?? ""));
+        members.Contains((type.Type, Member(p)));
 
     // A required enum or id missing fails the read instead of reading as its default (an enum's first value, NO_MATCH; no page or Profile).
     private static void RequireValues(JsonTypeInfo type)

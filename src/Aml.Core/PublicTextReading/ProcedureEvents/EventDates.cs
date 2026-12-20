@@ -36,7 +36,7 @@ internal static partial class EventDates
     {
         var month = Number(md.Groups["m"]);
         int? day = md.Groups["d"].Success ? Number(md.Groups["d"]) : null;
-        if (md.Groups["rel"].Success) return Day(md.Groups["rel"].Value == "去" ? p.Year - 1 : p.Year, month, day);
+        if (md.Groups["rel"].Success) return Day(md.Groups["rel"].Value == EventWords.LastYearMark ? p.Year - 1 : p.Year, month, day);
         var year = p.Month is { } pm && (month > pm || month == pm && day > (p.Day ?? 31)) ? p.Year - 1 : p.Year;
         return LatestYearWith(year, month, day);
     }
@@ -45,16 +45,16 @@ internal static partial class EventDates
     {
         if (p is not { Month: { } mm, Day: { } dd }) return null;
         var today = new DateOnly(p.Year, mm, dd);
-        DateOnly? back = t switch { "昨天" or "昨日" => today.AddDays(-1), "今天" or "今日" => today, "前天" or "前日" => today.AddDays(-2), _ => null };
+        DateOnly? back = EventWords.DaysBack.TryGetValue(t, out var days) ? today.AddDays(-days) : null;
         return back is { } b ? new PartialDate(b.Year, b.Month, b.Day) : null;
     }
 
     private static PartialDate? RelativeYearOrMonth(string t, PartialDate p) => t switch
     {
-        "去年" => new PartialDate(p.Year - 1),
-        "今年" => new PartialDate(p.Year),
-        "上月" when p.Month is { } um => um == 1 ? new PartialDate(p.Year - 1, 12) : new PartialDate(p.Year, um - 1),
-        "本月" when p.Month is { } bm => new PartialDate(p.Year, bm),
+        EventWords.LastYear => new PartialDate(p.Year - 1),
+        EventWords.ThisYear => new PartialDate(p.Year),
+        EventWords.LastMonth when p.Month is { } um => um == 1 ? new PartialDate(p.Year - 1, 12) : new PartialDate(p.Year, um - 1),
+        EventWords.ThisMonth when p.Month is { } bm => new PartialDate(p.Year, bm),
         _ => null,
     };
 

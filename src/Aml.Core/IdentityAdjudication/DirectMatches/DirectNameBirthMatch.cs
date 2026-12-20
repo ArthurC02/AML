@@ -32,7 +32,6 @@ internal static class DirectNameBirthMatch
 
     // Every name a reader or RealDates gives a birth-date field in a finding.
     private static readonly string[] BirthDateFields = ["出生日期", RealDates.CustomerBirthField, "Date of Birth", RealDates.ProfileBirthField];
-    private const string CustomerNationalityField = "國籍";
     private const string ProfileCitizenshipField = "Citizenship";
 
     /// <summary>Null when the rule does not apply: an entity, no full birth date on both sides, or no agreeing name.</summary>
@@ -54,7 +53,7 @@ internal static class DirectNameBirthMatch
         var judged = agreeing.Select(n => country.Judge(n, s.Gender)).ToList();
         if (judged.Any(x => x is null)) return new(Verdict.Common, source + DirectMatchWords.NameNotSplit);
         var worst = judged.OfType<NamesakeJudgement>().MaxBy(x => x.Estimate.FullTableName is null ? x.Estimate.Namesakes : double.MaxValue)!;
-        return new(worst.Common ? Verdict.Common : Verdict.Match, source + worst.Detail());
+        return new(worst.Common ? Verdict.Common : Verdict.Match, source + worst.Note());
     }
 
     /// <summary>For the weight's u: without this rule's other conditions, so the term never exceeds what the commonest agreeing name allows.</summary>
@@ -79,7 +78,7 @@ internal static class DirectNameBirthMatch
 
     /// <summary>Only when every country value on either side was read wholly as countries.</summary>
     private static NameFrequencyCountry? Country(ScreenedSubject s, SourceProfile p, NameFrequencyPolicy names) =>
-        !Unreadable(s.Findings, CustomerNationalityField) && !Unreadable(p.Findings, ProfileCitizenshipField)
+        !Unreadable(s.Findings, FieldLabels.Nationality) && !Unreadable(p.Findings, ProfileCitizenshipField)
         && s.Nationalities.All(Typed) && p.Citizenship.All(Typed)
         && EvidenceBuilder.ComparedCountries(s.Nationalities) is { Count: 1 } own && names.For(own.Single()) is { } country
         && EvidenceBuilder.ComparedCountries(p.Citizenship).Contains(country.Profile.Country) ? country : null;

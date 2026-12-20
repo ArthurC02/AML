@@ -63,7 +63,7 @@ internal static class CountedDetention
     }
 
     private static bool MatchesCount(string line, int size, bool abbreviated) => line.Length <= MaxQuote &&
-        Count.Matches(line) is [var count] && (!abbreviated || count.Groups["prefix"].Value.StartsWith('等')) &&
+        Count.Matches(line) is [var count] && (!abbreviated || count.Groups["prefix"].Value.StartsWith(CorrectionText.AndOthersMark)) &&
         ChineseNumerals.Parse(count.Groups["n"].Value) == size;
 
     private static bool Mentions(TaggedEntity person, string text) =>
@@ -94,8 +94,8 @@ internal static class CountedDetention
         var spans = names.Select(n => (At: clause.IndexOf(n, StringComparison.Ordinal), n.Length)).OrderBy(x => x.At).ToArray();
         var end = spans[^1].At + spans[^1].Length;
         var count = Count.Match(clause);
-        if (count.Index < end || !Regex.IsMatch(clause[end..count.Index], "^(?:共|共計|合計|計)?$")) return false;
+        if (count.Index < end || !Regex.IsMatch(clause[end..count.Index], CorrectionText.CountLead)) return false;
         return spans.Zip(spans.Skip(1)).All(p => p.First.At + p.First.Length < p.Second.At &&
-            Regex.IsMatch(clause[(p.First.At + p.First.Length)..p.Second.At], @"^[、與及暨和\s]+$"));
+            Regex.IsMatch(clause[(p.First.At + p.First.Length)..p.Second.At], CorrectionText.NameJoiners));
     }
 }

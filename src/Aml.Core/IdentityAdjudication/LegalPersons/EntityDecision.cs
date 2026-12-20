@@ -121,5 +121,5 @@ internal static class EntityDecision
     private const string TaxFieldLabel = "稅號/統一編號";
 
     // The findings on a nationality cell that holds something but no one country: a value not mapped to a single country, or placeholder text.
-    private static readonly string[] NationalityUnread = [$"{Findings.Ambiguous}:國籍", "PLACEHOLDER_TEXT:國籍"];
+    private static readonly string[] NationalityUnread = [$"{Findings.Ambiguous}:{FieldLabels.Nationality}", $"PLACEHOLDER_TEXT:{FieldLabels.Nationality}"];
 }

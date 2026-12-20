@@ -90,7 +90,7 @@ public class EvidenceAgainstWithoutSupportTests
     {
         var (s, p, news, set) = Of(pair);
 
-        var r = IdentityDecisionPolicy.Decide(s, p, news, matchWeight: set);
+        var r = IdentityDecisionPolicy.Decide(s, p, news, rules: new(matchWeight: set));
 
         Assert.Equal((decision, noted, oneDocument),
             (r.Decision, r.ReasonCodes.Contains(ReasonCodes.EvidenceAgainstWithoutSupport), r.ReasonCodes.Contains(ReasonCodes.FsWeightNegativesOneDocument)));

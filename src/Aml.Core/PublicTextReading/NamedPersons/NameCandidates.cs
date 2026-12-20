@@ -48,4 +48,6 @@ internal static class NameCandidates
     private const string Organisation = "局會司署院校部處所隊組廠行社團";
 
     internal static readonly SearchValues<char> AfterNameChars = SearchValues.Create(AfterName);
+
+    internal const string BeforeAnonymisedName = "與和及將由對向讓名的";
 }

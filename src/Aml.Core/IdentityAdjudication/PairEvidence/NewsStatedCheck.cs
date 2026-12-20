@@ -92,7 +92,7 @@ public static class NewsStatedCheck
         if (stated.Count != 1) return null; // none, or both next to one written name: no reading
         var note = EvidenceNoteWords.NewsGender(stated[0]);
         IReadOnlyList<string>? sources = ids is null ? null : [.. ids.Where((_, i) => Genders([read[i]]).Any()).Distinct(StringComparer.Ordinal)];
-        if ((stated[0] == '男' ? Gender.Male : Gender.Female) == gender)
+        if ((stated[0] == IdentifierWords.Male ? Gender.Male : Gender.Female) == gender)
             return new(g, Direction.Neutral, ComparisonStatus.Exact, Strength.None, ReasonCodes.NewsGenderAgrees, note, sources);
         return p.Gender == gender // the Profile's own gender agrees: two sources disagree, not the customer
             ? new(g, Direction.Neutral, ComparisonStatus.Uncertain, Strength.None, ReasonCodes.NewsGenderDifference, note, sources)
@@ -100,7 +100,7 @@ public static class NewsStatedCheck
     }
 
     private static IEnumerable<char> Genders(IEnumerable<IReadOnlyList<NewsIdentifier>> read) =>
-        Values(read, NewsIdentifierKind.Gender).Select(t => t[0]).Where(c => c is '男' or '女');
+        Values(read, NewsIdentifierKind.Gender).Select(t => t[0]).Where(c => c is IdentifierWords.Male or IdentifierWords.Female);
 
     private static IEnumerable<string> Values(IEnumerable<IReadOnlyList<NewsIdentifier>> read, NewsIdentifierKind kind) =>
         read.SelectMany(r => r).Where(i => i.Kind == kind && !string.IsNullOrEmpty(i.Text)).Select(i => i.Text!);

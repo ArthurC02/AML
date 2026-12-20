@@ -1,4 +1,3 @@
-using System.Globalization;
 using Aml.Core.IdentityAdjudication.PairEvidence.Notes;
 using Aml.Core.IdentityAdjudication.PairEvidence.Parameters;
 using Aml.Core.PartiesAndLists;
@@ -72,7 +71,7 @@ public static class EvidenceBuilder
         return
         [
             native is var (c, n)
-                ? new(EvidenceGroup.Name, Direction.Prerequisite, nameStatus, Strength.None, nameDetail is null ? ReasonCodes.NativeNameConflict : $"{nameDetail}；{ReasonCodes.NativeNameConflict}",
+                ? new(EvidenceGroup.Name, Direction.Prerequisite, nameStatus, Strength.None, EvidenceDetails.WithCode(nameDetail, ReasonCodes.NativeNameConflict),
                     EvidenceNoteWords.NativeNameDiffers(c, p.ProfileKey, n))
                 : Prerequisite(EvidenceGroup.Name, nameStatus, nameDetail) with { OrganisationNames = organisation },
             Prerequisite(EvidenceGroup.Gender, gender, gender == ComparisonStatus.Conflict ? ReasonCodes.GenderConflict : null),
@@ -234,15 +233,7 @@ public static class EvidenceBuilder
                 seniorManagers ? EvidenceDetails.SameNamedSeniorManager : $"{EvidenceDetails.SameNamedRelative}:{CanonicalRelation(same.Relation)}");
     }
 
-    // ponytail: relation names seen in DJ exports and bank data; extend as new labels appear.
-    private static string CanonicalRelation(string raw) => raw.Trim().ToUpperInvariant() switch
-    {
-        "WIFE" or "HUSBAND" or "配偶" or "妻" or "夫" => "SPOUSE",
-        "FATHER" or "MOTHER" or "父" or "母" or "父親" or "母親" => "PARENT",
-        "SON" or "DAUGHTER" or "子" or "女" or "兒子" or "女兒" => "CHILD",
-        "BROTHER" or "SISTER" or "兄弟" or "姊妹" => "SIBLING",
-        var alreadyCanonicalOrUnseen => alreadyCanonicalOrUnseen,
-    };
+    private static string CanonicalRelation(string raw) => ProfileRelations.Of(raw);
 
     /// <summary>Never a conflict, and never support without validity periods on both sides, which neither source supplies.</summary>
     public static Evidence AddressEvidence(ScreenedSubject s, SourceProfile p)
@@ -263,7 +254,7 @@ public static class EvidenceBuilder
         var jaccard = subjectText.SelectMany(a => profileText, AddressCompare.Jaccard).Max();
         var similarity = jaccard >= AddressCompare.JaccardThreshold ? "SIMILAR" : "DISSIMILAR";
         return new(g, Direction.Neutral, ComparisonStatus.Uncertain, Strength.None,
-            string.Create(CultureInfo.InvariantCulture, $"{EvidenceDetails.SoftDifference}（Jaccard {jaccard:0.00}，{similarity}）"));
+            EvidenceDetails.SoftAddressDifference(jaccard, similarity));
     }
 
     /// <inheritdoc cref="IdentityParameters.DobToleranceYears"/>

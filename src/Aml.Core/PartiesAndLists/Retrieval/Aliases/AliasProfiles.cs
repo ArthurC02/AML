@@ -1,4 +1,4 @@
-using Aml.Core.PartiesAndLists.Retrieval.Pooling;
+using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Ids;
 
 namespace Aml.Core.PartiesAndLists.Retrieval.Aliases;

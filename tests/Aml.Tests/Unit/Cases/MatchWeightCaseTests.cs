@@ -65,11 +65,11 @@ public class MatchWeightCaseTests
         // at −2), NATIONALITY:EXACT 2, DATE_OF_BIRTH:DAY 6: total 7, at or above 5.
         var set = Set with { MatchAtOrAbove = 5, InformativeNegativeWeight = -2 };
         var input = ConcludingCase("Wen-huai", "Taiwan", "1980/5/20");
-        var analysis = CaseAnalyzer.Analyze(input, asOf: AsOf, matchWeight: set);
+        var analysis = CaseAnalyzer.Analyze(input, asOf: AsOf, rules: new(matchWeight: set));
         var identity = Assert.Single(analysis.Hits).Identity;
         Assert.Equal((IdentityDecision.Match, (int?)null, ReasonCodes.FsWeightMatch), (identity.Decision, identity.Stage3Row, identity.ReasonCodes[0]));
 
-        var hit = Assert.Single(ExplanationBuilder.Build(input, analysis, asOf: AsOf, matchWeight: set).Hits);
+        var hit = Assert.Single(ExplanationBuilder.Build(input, analysis, asOf: AsOf, rules: new(matchWeight: set)).Hits);
         Assert.Equal("比對權重判定是同一人（FS_WEIGHT_MATCH）：相符的證據為國籍（NATIONALITY:EXACT，2.00）、出生日期（DATE_OF_BIRTH:DAY，6.00）；"
             + "總權重 7.00，不低於門檻 5.00（參數版本 fs-test-1）；權重是各項權重的總和（每項為 log2(m/u)，表示相符的層級最低為 0），不是機率。"
             + "佐證：出生日期（DATE_OF_BIRTH，強度 HIGH）。", hit.Summary.KeyEvidenceOrGaps);
@@ -86,11 +86,11 @@ public class MatchWeightCaseTests
     public void A_concluding_weight_is_explained_scored_catalogued_and_closes_the_case()
     {
         var input = ConcludingCase();
-        var analysis = CaseAnalyzer.Analyze(input, asOf: AsOf, matchWeight: Set);
+        var analysis = CaseAnalyzer.Analyze(input, asOf: AsOf, rules: new(matchWeight: Set));
         var identity = Assert.Single(analysis.Hits).Identity;
         Assert.Equal((IdentityDecision.NoMatch, ReasonCodes.FsWeightNoMatch), (identity.Decision, identity.ReasonCodes[0]));
 
-        var hit = Assert.Single(ExplanationBuilder.Build(input, analysis, asOf: AsOf, matchWeight: Set).Hits);
+        var hit = Assert.Single(ExplanationBuilder.Build(input, analysis, asOf: AsOf, rules: new(matchWeight: Set)).Hits);
         Assert.Equal("比對權重判定不是同一人（FS_WEIGHT_NO_MATCH）：不利的證據為姓名（NAME:PARTIAL_FAR，-3.00）、國籍（NATIONALITY:DIFFERENT，-6.00）；"
             + "總權重 -9.00，不高於門檻 -6.00（參數版本 fs-test-1）；權重是各項權重的總和（每項為 log2(m/u)，表示相符的層級最低為 0），不是機率。"
             + "除姓名、國籍、性別等前提條件外，沒有任何佐證。雙方沒有可共同比對的直接識別資料（完整出生日期或證件）。", hit.Summary.KeyEvidenceOrGaps);
@@ -117,7 +117,7 @@ public class MatchWeightCaseTests
         Assert.Contains("至少一項佐證在參數集列為具區辨力的證據群組（預設為前提條件與新聞所載值以外的所有群組", CodeCatalog.Find(ReasonCodes.FsWeightMatch)!.Description, StringComparison.Ordinal);
 
         Assert.Equal(("fs-test-1", "fs-synthetic-2-t1"),
-            (AnalysisLineage.Of(input, [], AsOf, "test", matchWeight: Set).MatchWeightParameters, AnalysisLineage.Of(input, [], AsOf, "test").MatchWeightParameters));
+            (AnalysisLineage.Of(input, [], AsOf, "test", new(matchWeight: Set)).MatchWeightParameters, AnalysisLineage.Of(input, [], AsOf, "test").MatchWeightParameters));
     }
 
     // A set without NAME:PARTIAL_FAR whose NAME:PARTIAL_NEAR weighs log2(0.1/0.8) = −3: the far name borrows it, and the
@@ -129,9 +129,9 @@ public class MatchWeightCaseTests
         levels.Remove("NAME:PARTIAL_FAR");
         var set = (Set with { Version = "fs-test-borrow", Levels = levels }).Validated();
         var input = ConcludingCase();
-        var analysis = CaseAnalyzer.Analyze(input, asOf: AsOf, matchWeight: set);
+        var analysis = CaseAnalyzer.Analyze(input, asOf: AsOf, rules: new(matchWeight: set));
 
-        var hit = Assert.Single(ExplanationBuilder.Build(input, analysis, asOf: AsOf, matchWeight: set).Hits);
+        var hit = Assert.Single(ExplanationBuilder.Build(input, analysis, asOf: AsOf, rules: new(matchWeight: set)).Hits);
         Assert.StartsWith("比對權重判定不是同一人（FS_WEIGHT_NO_MATCH）：不利的證據為姓名（NAME:PARTIAL_FAR，-3.00，沿用 NAME:PARTIAL_NEAR 的參數）、國籍（NATIONALITY:DIFFERENT，-6.00）；"
             + "總權重 -9.00，不高於門檻 -6.00（參數版本 fs-test-borrow）；", hit.Summary.KeyEvidenceOrGaps, StringComparison.Ordinal);
     }

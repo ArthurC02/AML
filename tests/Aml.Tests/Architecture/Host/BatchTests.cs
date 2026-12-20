@@ -89,7 +89,7 @@ public sealed class BatchTests : IDisposable
         public Task<bool> AcceptAnalysisAsync(Aml.Core.Cases.State.AnalysisRecord analysis, Aml.Core.Cases.CaseStatus status, IReadOnlyDictionary<string, string>? files, CancellationToken ct) => throw new NotSupportedException();
         public Task<Aml.Core.Cases.State.AnalysisRecord?> GetAnalysisAsync(CaseId caseId, int revision, CancellationToken ct) => throw new NotSupportedException();
         public Task<IReadOnlyList<Aml.Core.Cases.State.RevisionLine>> RevisionsAsync(CaseId caseId, CancellationToken ct) => throw new NotSupportedException();
-        public Task<IReadOnlyList<Aml.Core.Cases.State.CaseRecord>> SearchAsync(string? subjectRef, Aml.Core.Cases.TriggerEventId? triggerEventId, (DateTimeOffset At, string Id)? after, int limit, CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyList<Aml.Core.Cases.State.CaseRecord>> SearchAsync(CaseQuery query, (DateTimeOffset At, string Id)? after, int limit, CancellationToken ct) => throw new NotSupportedException();
         public Task<IReadOnlyDictionary<string, string>?> LatestInputAsync(CaseId caseId, CancellationToken ct) => throw new NotSupportedException();
     }
 

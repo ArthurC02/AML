@@ -126,7 +126,7 @@ public static class PageReadings
     }
 
     private static Gender? StatedGender(IReadOnlyList<NewsIdentifier> identifiers) =>
-        Stated(identifiers, NewsIdentifierKind.Gender).Select(t => t[0]).Where(c => c is '男' or '女').Distinct().ToList() is [var g] ? (g == '男' ? Gender.Male : Gender.Female) : null;
+        Stated(identifiers, NewsIdentifierKind.Gender).Select(t => t[0]).Where(c => c is IdentifierWords.Male or IdentifierWords.Female).Distinct().ToList() is [var g] ? (g == IdentifierWords.Male ? Gender.Male : Gender.Female) : null;
 
     // None at all when any place overlaps a rule person's: the rules read that person there.
     private static List<(int At, int Length)> Occurrences(string text, IEnumerable<string> forms, List<(int At, int Length)> taken, List<(int At, int Length)> skip)

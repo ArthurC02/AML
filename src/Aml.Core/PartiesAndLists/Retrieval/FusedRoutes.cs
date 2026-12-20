@@ -1,6 +1,6 @@
 using Aml.Core.PartiesAndLists.Retrieval.Aliases;
-using Aml.Core.PartiesAndLists.Retrieval.Pooling;
 using Aml.Core.PartiesAndLists.Retrieval.Terms;
+using Aml.Core.SharedKernel;
 
 namespace Aml.Core.PartiesAndLists.Retrieval;
 

@@ -287,7 +287,7 @@ internal static class FsThresholds
             cases.Count(o => read(o) == ScreeningAssessment.Hit && o.Truth == ScreeningAssessment.NoHit));
 
     private static IdentityResult Decide(FsCase c, FsPair p, FellegiSunterParameters set) =>
-        IdentityDecisionPolicy.Decide(c.Subject, p.Profile, p.News, c.Date, matchWeight: set);
+        IdentityDecisionPolicy.Decide(c.Subject, p.Profile, p.News, c.Date, new(matchWeight: set));
 
     private static ScreeningAssessment Answer(ConditionStatus condition, IdentityDecision identity) =>
         AssessmentPolicy.Combine(condition, identity) switch { ScreeningAssessment.NotApplicable => ScreeningAssessment.NoHit, var answer => answer };

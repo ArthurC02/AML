@@ -3,7 +3,6 @@ using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Conditions;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.IdentityAdjudication.DecisionOrder;
-using Aml.Core.IdentityAdjudication.DirectMatches;
 using Aml.Core.IdentityAdjudication.MatchWeights;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
@@ -56,16 +55,14 @@ public sealed record CaseAnalysis(
 public static class CaseAnalyzer
 {
     /// <param name="asOf">The analysis never reads the machine's clock.</param>
-    public static CaseAnalysis Analyze(CaseInput input, DateOnly asOf, IReadOnlyList<IStageReader>? stageReaders = null,
-        NameFrequencyPolicy? nameFrequency = null, FellegiSunterParameters? matchWeight = null) =>
-        Analyze(input, asOf, new NewsReadings(stageReaders, null), new IdentityRules(nameFrequency, matchWeight));
+    public static CaseAnalysis Analyze(CaseInput input, DateOnly asOf, IReadOnlyList<IStageReader>? stageReaders = null, IdentityRules? rules = null) =>
+        Analyze(input, asOf, new NewsReadings(stageReaders, null), rules ?? IdentityRules.Default);
 
     /// <summary>From stage readings made elsewhere: no stage reader is asked.</summary>
     /// <param name="stageReadings">By Profile id; that each was read from that Profile's items is trusted, not checked.</param>
     /// <exception cref="ArgumentException">A Profile with attached news decides an ADVERSE_MEDIA condition and has no reading.</exception>
-    public static CaseAnalysis Analyze(CaseInput input, DateOnly asOf, IReadOnlyDictionary<string, NewsStageReading> stageReadings,
-        NameFrequencyPolicy? nameFrequency = null, FellegiSunterParameters? matchWeight = null) =>
-        Analyze(input, asOf, new NewsReadings(null, stageReadings), new IdentityRules(nameFrequency, matchWeight));
+    public static CaseAnalysis Analyze(CaseInput input, DateOnly asOf, IReadOnlyDictionary<string, NewsStageReading> stageReadings, IdentityRules? rules = null) =>
+        Analyze(input, asOf, new NewsReadings(null, stageReadings), rules ?? IdentityRules.Default);
 
     /// <summary>One request per list Profile id. A received page's persons are not asked: their stage is stored with the page.</summary>
     public static IReadOnlyList<NewsStageRequest> StageReadingRequests(CaseInput input) =>
@@ -137,8 +134,6 @@ public static class CaseAnalyzer
 
     private static ListFlags Flags(IReadOnlyList<CandidateRow> rows) => ListFlags.Merge(rows.Select(r => r.Flags ?? ListFlags.None));
 
-    private sealed record IdentityRules(NameFrequencyPolicy? NameFrequency, FellegiSunterParameters? MatchWeight);
-
     // Read here with these stage readers, or made elsewhere.
     private sealed record NewsReadings(IReadOnlyList<IStageReader>? StageReaders, IReadOnlyDictionary<string, NewsStageReading>? Made);
 
@@ -178,7 +173,7 @@ public static class CaseAnalyzer
     private static HitResult Pair(ScreenedSubject subject, UndecidedHit hit, DateOnly today, IdentityRules rules, bool readNews = true)
     {
         var (profile, rows, conditions, news) = hit;
-        var identity = IdentityDecisionPolicy.Decide(subject, profile, readNews ? news : [], today, rules.NameFrequency, rules.MatchWeight);
+        var identity = IdentityDecisionPolicy.Decide(subject, profile, readNews ? news : [], today, rules);
         var pair = AssessmentPolicy.Assess(conditions, identity);
         var disposition = DispositionPolicy.Recommend(subject, profile, conditions, identity, news.Count > 0, today);
         return new HitResult(profile, rows, conditions, identity, pair.Result, pair.Priority, pair.ReasonCodes, pair.LeansNoMatch, disposition);

@@ -128,7 +128,7 @@ internal static class BankAgreement
                     continue;
                 }
                 input = TxtCaseReader.ReadFiles(files);
-                analysis = CaseAnalyzer.Analyze(input, date, nameFrequency: names, matchWeight: parameters);
+                analysis = CaseAnalyzer.Analyze(input, date, rules: new(names, parameters));
             }
             catch (Exception error) when (error is not (OperationCanceledException or OutOfMemoryException))
             {

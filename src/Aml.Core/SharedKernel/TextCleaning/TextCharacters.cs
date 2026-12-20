@@ -97,6 +97,10 @@ public static class TextCharacters
 
     public const string StageNameMasks = "○";
 
+    public const char WordMask = '某';
+
+    public const char IdeographicZero = '〇';
+
     public static bool IsNameSeparator(char c) => char.IsWhiteSpace(c) || c is '·' or '‧' or '・' or '･';
 
     /// <summary>A transliterated name's dots in news: unlike <see cref="IsNameSeparator"/>, with ． and • and without ･.</summary>

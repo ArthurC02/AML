@@ -22,13 +22,13 @@ internal static class CaseSearchesEndpoints
         .WithTags(Tags.Sources);
     }
 
-    private static async Task<Results<Accepted<SearchRun>, NotFound, ProblemHttpResult>> SearchWebAsync(string caseId, [FromServices] CaseSearchJob? service, CancellationToken ct)
+    private static async Task<Results<Accepted<SearchRun>, NotFound, ProblemHttpResult>> SearchWebAsync(CaseId caseId, [FromServices] CaseSearchJob? service, CancellationToken ct)
     {
         if (service is not { Configured: true })
             return Problems.Of(StatusCodes.Status501NotImplemented, SearchNotConfigured, "This host has no web search provider configured, so it searches nothing.",
                 "Set Search:Provider with the provider's settings (docs/feature/external-sources.md#grounding-search-source-3), or Platform:Url to search through the public-data platform; until then screen the customer against received pages (POST /api/pages, pageIds).",
                 new { problem = SearchNotConfigured });
-        if (await service.SubmitAsync(new CaseId(caseId), ct) is not { } run) return TypedResults.NotFound();
+        if (await service.SubmitAsync(caseId, ct) is not { } run) return TypedResults.NotFound();
         return TypedResults.Accepted($"/api/cases/{caseId}/searches/{run.SearchId}", run);
     }
 }

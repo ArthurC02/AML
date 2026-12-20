@@ -25,6 +25,8 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, TimeZoneIn
 {
     private static DateOnly AnalysisDate(DateTimeOffset now, TimeZoneInfo zone) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, zone).DateTime);
 
+    private readonly IdentityRules rules = new(nameFrequency, matchWeight);
+
     private readonly INewsStageReadings readings = stageReadings ?? new InProcessNewsStageReadings(stageReaders ?? [], clock, observeStageReader, observeStageCall);
 
     private static readonly IReadOnlyDictionary<string, NewsReading> NoReadings = new Dictionary<string, NewsReading>();
@@ -79,7 +81,7 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, TimeZoneIn
         var memo = newsModel is null || digestsRead ? null : new NewsModelMemo(newsModel);
         INewsModel? model = memo;
         var (analysis, made) = await ReadAndAnalyzeAsync(input, asOf, requests, memo, writeIfStageAnswerMissing, ct).ConfigureAwait(false);
-        var lineage = AnalysisLineage.Of(input, await profiles.UsesAsync(input, files, ct).ConfigureAwait(false), asOf, appVersion, nameFrequency, matchWeight);
+        var lineage = AnalysisLineage.Of(input, await profiles.UsesAsync(input, files, ct).ConfigureAwait(false), asOf, appVersion, rules);
         var read = digestsRead ? made.ToDictionary(r => r.Key, r => r.Value.Digests!, StringComparer.Ordinal) : null;
 
         // Wrote is null while the revision was taken by another analysis and the next attempt is due.
@@ -130,7 +132,7 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, TimeZoneIn
     private CaseAnalysis Analyze(CaseInput input, DateOnly asOf, IReadOnlyDictionary<string, NewsReading> made, bool writeIfStageAnswerMissing)
     {
         var stages = made.Where(r => r.Value.Stage is not null).ToDictionary(r => r.Key, r => r.Value.Stage!, StringComparer.Ordinal);
-        var analysis = CaseAnalyzer.Analyze(input, asOf, stages, nameFrequency, matchWeight);
+        var analysis = CaseAnalyzer.Analyze(input, asOf, stages, rules);
         if (!writeIfStageAnswerMissing && CaseLifecycle.StageAnswerMissing(analysis)) throw new StageAnswerMissingException();
         return analysis;
     }
@@ -146,7 +148,7 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, TimeZoneIn
     private AnalysisRecord Record(CaseRecord basis, CaseInput input, CaseAnalysis analysis, IReadOnlyList<PairChange>? changes,
         IReadOnlyList<IReadOnlyList<NewsDigest>>? digests, DateOnly asOf, AnalysisLineage lineage)
     {
-        var explanation = ExplanationBuilder.Build(input, analysis, changes, digests, asOf, nameFrequency, matchWeight);
+        var explanation = ExplanationBuilder.Build(input, analysis, changes, digests, asOf, rules);
         var quality = AnalysisQuality.Of(explanation.Hits, input.Subject.Findings, analysis.NotEvaluatedProfiles.Count);
         var modelVersion = explanation.Hits.Select(h => h.NewsDigest?.Model?.Version).FirstOrDefault(v => v is not null);
         return new AnalysisRecord(basis.CaseId, basis.CurrentRevision + 1, CaseLifecycle.Aggregate(analysis),

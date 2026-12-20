@@ -25,9 +25,9 @@ public class ContrastAssumptionTests
     private static WouldChangeIf Only(EvidenceGroup field, Assumption assumption, ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news,
         FellegiSunterParameters? set = null)
     {
-        var r = IdentityDecisionPolicy.Decide(s, p, news, matchWeight: set);
+        var r = IdentityDecisionPolicy.Decide(s, p, news, rules: new(matchWeight: set));
         Assert.Equal(Stage3Rows.NoSupport, r.Stage3Row);
-        return Assert.Single(DecisionContrast.Of(r, s, p, news, matchWeight: set), c => c.Field == field && c.Assumption == assumption);
+        return Assert.Single(DecisionContrast.Of(r, s, p, news, rules: new(matchWeight: set)), c => c.Field == field && c.Assumption == assumption);
     }
 
     // The Profile's one full date goes to the customer, who is then 13 at the start of the Profile's role on 1994-05-10 (14

@@ -5,7 +5,7 @@ namespace Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
 internal static class CourtOrder
 {
     internal static int Heading(List<string> sentences) =>
-        sentences.FindIndex(s => TextSpacing.RemoveWhiteSpace(s) == "主文");
+        sentences.FindIndex(s => TextSpacing.RemoveWhiteSpace(s) == CourtOrderWords.Heading);
 
     // A judgment lists its defendants before 主文; a court's release has no such list, so its defendants are the suspects
     // it writes as 被告 and the name (never 同案被告 or 另案被告, tried elsewhere).
@@ -20,11 +20,11 @@ internal static class CourtOrder
 
     private static bool AsDefendant(string s, string form)
     {
-        var written = "被告" + form;
+        var written = CourtOrderWords.Defendant + form;
         var at = s.IndexOf(written, StringComparison.Ordinal);
         while (at >= 0 && TriedElsewhere(s, at)) at = s.IndexOf(written, at + 1, StringComparison.Ordinal);
         return at >= 0;
     }
 
-    private static bool TriedElsewhere(string s, int at) => at >= 2 && s.AsSpan(at - 2, 2) is "同案" or "另案";
+    private static bool TriedElsewhere(string s, int at) => at >= 2 && s.AsSpan(at - 2, 2) is CourtOrderWords.SameCase or CourtOrderWords.OtherCase;
 }

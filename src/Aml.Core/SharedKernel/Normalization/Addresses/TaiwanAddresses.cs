@@ -17,7 +17,11 @@ public static partial class TaiwanAddresses
         AddressNumeral().Replace(s, m => ChineseNumerals.Parse(m.Value)?.ToString(CultureInfo.InvariantCulture) ?? m.Value);
 
     private static string CurrentCityAndDistrict(Match oldCounty) =>
-        MergedCounties[oldCounty.Groups["county"].Value.Replace('台', '臺')] + oldCounty.Groups["town"].Value + "區";
+        MergedCounties[oldCounty.Groups["county"].Value.Replace(OldTai, Tai)] + oldCounty.Groups["town"].Value + District;
+
+    private const char OldTai = '台';
+    private const char Tai = '臺';
+    private const string District = "區";
 
     private static readonly Dictionary<string, string> MergedCounties = new()
     {
@@ -43,7 +47,7 @@ public static partial class TaiwanAddresses
     /// <summary>Null when the text does not parse down to the house number; village and neighborhood are left out.</summary>
     public static string? Key(string address)
     {
-        var m = KeyPattern().Match(Normalize(address).Normalized.Replace('台', '臺'));
+        var m = KeyPattern().Match(Normalize(address).Normalized.Replace(OldTai, Tai));
         if (!m.Success) return null;
         return string.Concat(KeyParts.Select(g => m.Groups[g].Value + "|"));
     }

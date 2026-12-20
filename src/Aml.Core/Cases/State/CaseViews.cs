@@ -129,7 +129,7 @@ public static class CaseViews
     {
         var neverAnalyzed = c.CurrentRevision == 0;
         return new(c.CaseId, c.SubjectRef, c.TriggerEventId, c.Status, c.CurrentRevision, null, null, false, null,
-            neverAnalyzed ? "尚未分析" : $"尚無生效的分析結果：最新 revision {c.CurrentRevision} 未完成",
+            neverAnalyzed ? CaseViewWords.NeverAnalyzed : CaseViewWords.NoEffectiveResult(c.CurrentRevision),
             null, null, null, neverAnalyzed ? null : RevisionLink(c.CaseId, c.CurrentRevision), RevisionsLink(c.CaseId));
     }
 
@@ -143,9 +143,9 @@ public static class CaseViews
     {
         // The hits counted by label, in the labels' own order, each label once.
         var counts = hits.CountBy(h => ResultLabels.Of(h.PairResult)).ToDictionary();
-        var byResult = ResultLabels.InOrder.Where(counts.ContainsKey).Select(label => $"，{label} {counts[label]} 個");
-        return $"案件結果 {ResultLabels.Of(effective.CaseResult)}（{EnumCodes.Code(effective.CaseResult)}，revision {effective.Revision}）：{hits.Count} 個 hit{string.Concat(byResult)}"
-            + (newerRevisionIncomplete ? $"；revision {c.CurrentRevision} 未完成，未取代此結果" : "");
+        var byResult = ResultLabels.InOrder.Where(counts.ContainsKey).Select(label => CaseViewWords.LabelCount(label, counts[label]));
+        return CaseViewWords.Conclusion(ResultLabels.Of(effective.CaseResult), EnumCodes.Code(effective.CaseResult), effective.Revision, hits.Count, string.Concat(byResult))
+            + (newerRevisionIncomplete ? CaseViewWords.NewerIncomplete(c.CurrentRevision) : "");
     }
 
     public static HitSummary Hit(CaseId caseId, int revision, HitExplanation h)
@@ -154,7 +154,7 @@ public static class CaseViews
         return new(h.HitNumber, revision, h.ProfileKey.Id, h.ProfileKey, h.ProfileName,
             NullIfEmpty(h.SourceConditions.Where(s => s.Status == ConditionStatus.Hit).Select(s => s.Type).ToList()),
             h.IdentityDecision, h.HardConflict, h.Stage3Row, h.PairResult, h.ReviewPriority, NullIfEmpty(h.ReasonCodes), NullIfEmpty(decisive),
-            decisive.Count == 0 && h.Stage3Row == Stage3Rows.NoSupport ? "僅前提條件相符" : null, NullIfEmpty(h.WouldChangeIf),
+            decisive.Count == 0 && h.Stage3Row == Stage3Rows.NoSupport ? CaseViewWords.PrerequisitesOnly : null, NullIfEmpty(h.WouldChangeIf),
             $"/api/cases/{caseId}/hits/{h.HitNumber}?view=detail&revision={revision}");
     }
 

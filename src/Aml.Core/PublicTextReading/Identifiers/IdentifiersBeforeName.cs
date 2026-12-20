@@ -13,7 +13,7 @@ internal static partial class IdentifiersBeforeName
     internal static void Before(string before, CollectedIdentifiers found)
     {
         var cut = before.AsSpan().LastIndexOfAny(ClauseBreaks);
-        string? run = TextSpacing.RemoveWhiteSpace(before[(cut + 1)..]).TrimEnd('的');
+        string? run = TextSpacing.RemoveWhiteSpace(before[(cut + 1)..]).TrimEnd(IdentifierWords.Possessive);
         for (var i = 0; i < MaxPeel && run is { Length: > 0 }; i++) run = Peeled(run, found);
     }
 
@@ -27,7 +27,7 @@ internal static partial class IdentifiersBeforeName
         else if ((m = PlaceBefore().Match(run)).Success) found.Add(NewsIdentifierKind.Residence, m.Groups["p"].Value);
         else if ((m = OccupationBefore().Match(run)).Success) found.Add(NewsIdentifierKind.Occupation, m.Value);
         else return null;
-        return run[..m.Index].TrimEnd('的');
+        return run[..m.Index].TrimEnd(IdentifierWords.Possessive);
     }
 
     private static readonly SearchValues<char> ClauseBreaks = SearchValues.Create(TextCharacters.CjkSentenceOrLineEnds + "，,、「」『』（）()：:");

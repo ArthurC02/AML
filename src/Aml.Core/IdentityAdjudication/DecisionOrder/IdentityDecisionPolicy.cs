@@ -18,26 +18,26 @@ public static class IdentityDecisionPolicy
     public static IdentityResult Decide(ScreenedSubject s, SourceProfile p, NewsItem? news = null, DateOnly? asOf = null) =>
         Decide(s, p, news is null ? [] : [news], asOf);
 
-    public static IdentityResult Decide(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, DateOnly? asOf = null, NameFrequencyPolicy? nameFrequency = null,
-        FellegiSunterParameters? matchWeight = null) =>
-        Decide(s, p, news, PairTexts.ReadNews(p, news), asOf, nameFrequency, matchWeight);
+    public static IdentityResult Decide(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, DateOnly? asOf = null, IdentityRules? rules = null) =>
+        Decide(s, p, news, PairTexts.ReadNews(p, news), asOf, rules);
 
     /// <summary>From stated readings made elsewhere, one per item; that each was read for the Profile's names is trusted, not checked.</summary>
     internal static IdentityResult Decide(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, IReadOnlyList<NewsStated> stated, DateOnly? asOf = null,
-        NameFrequencyPolicy? nameFrequency = null, FellegiSunterParameters? matchWeight = null)
+        IdentityRules? rules = null)
     {
         if (stated.Count != news.Count)
             throw new ArgumentException($"One stated reading per news item is needed: {stated.Count} readings for {news.Count} items.", nameof(stated));
         var pair = CandidatePair.Of(s, p, news, stated, asOf);
-        var weights = matchWeight ?? FellegiSunterParameters.Default;
-        var result = Decide(pair, nameFrequency ?? NameFrequencyPolicy.Default, weights);
+        rules ??= IdentityRules.Default;
+        var result = Decide(pair, rules);
         if (result.MatchWeight is null && !s.IsEntity && p.IsPersonRecord)
-            result = result with { MatchWeight = FellegiSunter.Weigh(result.Evidence, pair.Subject, pair.Profile, weights, nameFrequency) };
+            result = result with { MatchWeight = FellegiSunter.Weigh(result.Evidence, pair.Subject, pair.Profile, rules) };
         return pair.Findings.Count == 0 ? result : result with { Findings = pair.Findings.Distinct().ToList() };
     }
 
-    private static IdentityResult Decide(CandidatePair pair, NameFrequencyPolicy nameFrequency, FellegiSunterParameters weights)
+    private static IdentityResult Decide(CandidatePair pair, IdentityRules rules)
     {
+        var weights = rules.MatchWeight;
         var (s, p, ids) = (pair.Subject, pair.Profile, pair.Ids);
         var e = EvidenceBuilder.Build(pair);
         if (!p.IsPersonRecord)
@@ -67,7 +67,7 @@ public static class IdentityDecisionPolicy
         if (documentMatch && blockedBy.Count == 0)
             return new IdentityResult(e, null, null, IdentityDecision.Match, [DirectDocumentMatch.Reason, ReasonCodes.UniqueIdentifierAgreement]);
 
-        var nameBirth = DirectNameBirthMatch.Read(pair, e, recorded, nameFrequency);
+        var nameBirth = DirectNameBirthMatch.Read(pair, e, recorded, rules.NameFrequency);
         if (nameBirth?.Note is { } note) e = new Dictionary<EvidenceGroup, Evidence>(e) { [EvidenceGroup.Name] = e[EvidenceGroup.Name] with { Note = note } };
         if (nameBirth is { Match: true })
             return new IdentityResult(e, null, null, IdentityDecision.Match, [DirectNameBirthMatch.Reason]);
@@ -84,7 +84,7 @@ public static class IdentityDecisionPolicy
         var reasons = Stage3Table.Reasons(pair, e, row, code, deathFirst, [.. blockedBy, .. notesCode, .. nameBirth is null ? [] : recorded], nameBirth);
         if (s.IsEntity) return new IdentityResult(e, null, row, decision, reasons);
 
-        var weight = FellegiSunter.Weigh(e, s, p, weights, nameFrequency);
+        var weight = FellegiSunter.Weigh(e, s, p, rules);
         var weightMatch = MatchByWeight.Holds(weight, e, p, ids.Suspect, weights, [.. reasons, .. againstMatch]);
         if (weightMatch && nameBirth is null)
             return new IdentityResult(e, null, null, IdentityDecision.Match, [ReasonCodes.FsWeightMatch, .. reasons]) { MatchWeight = weight };

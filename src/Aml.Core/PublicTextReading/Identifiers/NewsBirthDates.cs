@@ -14,8 +14,8 @@ public static partial class NewsBirthDates
         if (!m.Success) return null;
         var (y, mo, d) = (m.Groups["y"], m.Groups["m"], m.Groups["d"]);
         // Read in its CJK form, so a 0 month or day is unparseable in both eras.
-        var date = $"{y.Value}年" + (mo.Success ? $"{mo.Value}月" : "") + (d.Success ? $"{d.Value}日" : "");
-        return PartialDate.Parse(int.Parse(y.Value, CultureInfo.InvariantCulture) < PartialDate.FirstGregorianYear ? "民國" + date : date);
+        var date = y.Value + IdentifierWords.YearMark + (mo.Success ? mo.Value + IdentifierWords.MonthMark : "") + (d.Success ? d.Value + IdentifierWords.DayMark : "");
+        return PartialDate.Parse(int.Parse(y.Value, CultureInfo.InvariantCulture) < PartialDate.FirstGregorianYear ? PartialDate.RocEraMarker + date : date);
     }
 
     // [0-9], not \d: extraction-and-normalization.md#text-cleaning.

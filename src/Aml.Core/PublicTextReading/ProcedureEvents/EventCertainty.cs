@@ -28,11 +28,11 @@ internal static class EventCertainty
         var to = Math.Min(clause.Length, m.Index + m.Length + CueWindow);
         var before = clause.AsSpan(from, m.Index - from);
         var after = clause.AsSpan(m.Index + m.Length, to - m.Index - m.Length);
-        var requested = !m.Value.StartsWith("聲請簡易", StringComparison.Ordinal)
-            && (m.Value == "聲押" || before.Contains("聲請", StringComparison.Ordinal) || after.Contains("聲請", StringComparison.Ordinal));
+        var requested = !m.Value.StartsWith(EventWords.SummaryJudgmentRequest, StringComparison.Ordinal)
+            && (m.Value == EventWords.DetentionRequest || before.Contains(EventWords.Request, StringComparison.Ordinal) || after.Contains(EventWords.Request, StringComparison.Ordinal));
         if (requested && clause.AsSpan(from, to - from).ContainsAny(Refused)) return NewsCertainty.Negated;
         var bare = SentenceText.WithoutPassive(before);
-        if (bare.EndsWith("是否", StringComparison.Ordinal) || before.Contains("未必", StringComparison.Ordinal) || before.Contains("不排除", StringComparison.Ordinal))
+        if (bare.EndsWith(EventWords.Whether, StringComparison.Ordinal) || before.Contains(EventWords.NotNecessarily, StringComparison.Ordinal) || before.Contains(EventWords.NotRuledOut, StringComparison.Ordinal))
             return NewsCertainty.Hedged;
         if (SentenceText.EndsWithAny(bare, Denials) || SentenceText.Negated(clause, m.Index)) return NewsCertainty.Negated;
         if (modalEnd <= m.Index || underCondition) return NewsCertainty.Hedged;

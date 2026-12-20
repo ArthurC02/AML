@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Normalization;
@@ -27,50 +28,68 @@ internal static partial class CustomerBackgroundReader
 
     private const int MinTaxIdLength = 8;
 
-    // Customer files: label line followed by value line; a blank value shows as the next label.
     internal static ScreenedSubject Read(CaseExport export)
     {
-        var background = export.Lines(FileName).Select(l => l.Trim()).ToArray();
-        string? RawValue(string label)
-        {
-            var at = Array.IndexOf(background, label);
-            if (at < 0 || at + 1 >= background.Length) return null;
-            var next = background[at + 1];
-            return CustomerLabels.Contains(next) ? string.Empty : next;
-        }
-        string? Value(string label) => SourceValues.NullIfPlaceholder(RawValue(label));
-
-        var findings = MissingFieldFindings(CustomerFields.Select(f => (f, Array.IndexOf(background, f) >= 0, RawValue(f)))).ToList();
-        findings.AddRange(MissingFieldFindings(OptionalCustomerFields
-            .Where(f => Array.IndexOf(background, f) >= 0).Select(f => (f, true, RawValue(f)))));
+        var background = new BackgroundFile(export.Lines(FileName).Select(l => l.Trim()).ToArray());
+        var findings = FieldFindings(background);
         // 客戶別名 is a name form of the customer, compared with the Profile's names like the others; "-" is no alias.
-        var aliases = new[] { Name("客戶別名", Value("客戶別名"), findings) }.OfType<string>().ToList();
-        var names = new[] { Name("本地名稱", Value("本地名稱"), findings), Name("客戶名稱", Value("客戶名稱"), findings) }.OfType<string>().Concat(aliases).Distinct().ToList();
-        var nationalities = ReadCountries("國籍 1", RawValue("國籍 1"), findings, strict: true)
-            .Concat(ReadCountries("國籍 2", RawValue("國籍 2"), findings, strict: true)).Distinct().ToList();
-        var taxId = TaxId(Value("稅號/統一編號"));
-
-        var addresses = export.Contains(ContactAddressReader.FileName)
-            ? CaseExport.ReadOrMalformed(ContactAddressReader.FileName, () => ContactAddressReader.Read(export.Lines(ContactAddressReader.FileName), findings))
-            : [];
-
-        var dob = Date("出生日期", Value("出生日期"), findings);
-        var opened = Date("開戶日期", Value("開戶日期"), findings);
+        var aliases = new[] { Name("客戶別名", background.Value("客戶別名"), findings) }.OfType<string>().ToList();
+        var names = new[] { Name("本地名稱", background.Value("本地名稱"), findings), Name("客戶名稱", background.Value("客戶名稱"), findings) }
+            .OfType<string>().Concat(aliases).Distinct().ToList();
+        var nationalities = ReadCountries("國籍 1", background.Raw("國籍 1"), findings, strict: true)
+            .Concat(ReadCountries("國籍 2", background.Raw("國籍 2"), findings, strict: true)).Distinct().ToList();
+        var addresses = Addresses(export, findings);
+        var dob = Date("出生日期", background.Value("出生日期"), findings);
+        var opened = Date("開戶日期", background.Value("開戶日期"), findings);
 
         return new ScreenedSubject(
-            SubjectRole.Customer, null, names, ReadGender(RawValue("性別"), findings), dob,
-            nationalities, ReadDocument(DocumentType(Value("證件種類")), RawValue("證件號碼"), RawValue("發照地"), "發照地", findings, Value("證件種類")),
-            null, taxId, Occupation(Value("職業")), Dedupe(addresses, out var dup), AddressFindings(addresses, dup, findings), PartyType: Value("客戶類型"))
+            SubjectRole.Customer, null, names, ReadGender(background.Raw("性別"), findings), dob, nationalities, CustomerDocument(background, findings),
+            null, TaxId(background.Value("稅號/統一編號")), Occupation(background.Value("職業")), Dedupe(addresses, out var dup), AddressFindings(addresses, dup, findings),
+            PartyType: background.Value("客戶類型"))
         {
-            Relatives = export.Contains(RelatedPartyReader.FileName)
-                ? CaseExport.ReadOrMalformed(RelatedPartyReader.FileName, () => RelatedPartyReader.RelatedPeople(export.Lines(RelatedPartyReader.FileName)))
-                : null,
+            Relatives = Relatives(export),
             Aliases = aliases,
-            Title = Value("職位") ?? Value("職稱"),
-            BirthPlace = Value("出生地點"),
+            Title = background.Value("職位") ?? background.Value("職稱"),
+            BirthPlace = background.Value("出生地點"),
             AccountOpenedOn = opened,
         };
     }
+
+    // Customer files: label line followed by value line; a blank value shows as the next label.
+    private sealed class BackgroundFile(string[] lines)
+    {
+        public bool Has(string label) => Array.IndexOf(lines, label) >= 0;
+
+        public string? Raw(string label)
+        {
+            var at = Array.IndexOf(lines, label);
+            if (at < 0 || at + 1 >= lines.Length) return null;
+            var next = lines[at + 1];
+            return CustomerLabels.Contains(next) ? string.Empty : next;
+        }
+
+        public string? Value(string label) => SourceValues.NullIfPlaceholder(Raw(label));
+    }
+
+    private static List<string> FieldFindings(BackgroundFile background)
+    {
+        var findings = MissingFieldFindings(CustomerFields.Select(f => (f, background.Has(f), background.Raw(f)))).ToList();
+        findings.AddRange(MissingFieldFindings(OptionalCustomerFields.Where(background.Has).Select(f => (f, true, background.Raw(f)))));
+        return findings;
+    }
+
+    private static List<Address> Addresses(CaseExport export, List<string> findings) =>
+        export.Contains(ContactAddressReader.FileName)
+            ? CaseExport.ReadOrMalformed(ContactAddressReader.FileName, () => ContactAddressReader.Read(export.Lines(ContactAddressReader.FileName), findings))
+            : [];
+
+    private static Document? CustomerDocument(BackgroundFile background, List<string> findings) =>
+        ReadDocument(DocumentType(background.Value("證件種類")), background.Raw("證件號碼"), background.Raw("發照地"), "發照地", findings, background.Value("證件種類"));
+
+    private static List<Relative>? Relatives(CaseExport export) =>
+        export.Contains(RelatedPartyReader.FileName)
+            ? CaseExport.ReadOrMalformed(RelatedPartyReader.FileName, () => RelatedPartyReader.RelatedPeople(export.Lines(RelatedPartyReader.FileName)))
+            : null;
 
     private static FieldValue? TaxId(string? value) => value switch
     {

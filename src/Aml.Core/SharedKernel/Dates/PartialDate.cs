@@ -1,16 +1,14 @@
 using System.ComponentModel;
 using System.Globalization;
-using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.SharedKernel.Dates;
 
 /// <summary>A month or a day that does not exist throws; whether it is a real date is <see cref="IsRealDate"/>.</summary>
-[method: JsonConstructor]
 public readonly partial record struct PartialDate(int Year, int? Month = null, int? Day = null)
 {
-    private const string RocEraMarker = "民國";
+    internal const string RocEraMarker = "民國";
     private const int RocYearOffset = 1911;
     public const int FirstGregorianYear = 1000;
     private const int EarliestYear = 1800;
@@ -41,14 +39,14 @@ public readonly partial record struct PartialDate(int Year, int? Month = null, i
     public int? Day { get; } = CheckedDay(Day, Year, Month);
 
     private static int CheckedYear(int year) => year is >= 1 and <= SentinelYear ? year
-        : throw new ArgumentOutOfRangeException(nameof(year), year, "年須為 1 至 9999");
+        : throw new ArgumentOutOfRangeException(nameof(year), year, PartialDateWords.YearOutOfRange);
 
     private static int? CheckedMonth(int? month) => month is null or (>= 1 and <= LastMonth) ? month
-        : throw new ArgumentOutOfRangeException(nameof(month), month, "月須為 1 至 12");
+        : throw new ArgumentOutOfRangeException(nameof(month), month, PartialDateWords.MonthOutOfRange);
 
     private static int? CheckedDay(int? day, int year, int? month) =>
         day is null || (year is >= 1 and <= SentinelYear && month is >= 1 and <= LastMonth && day >= 1 && day <= DateTime.DaysInMonth(year, month.Value)) ? day
-        : throw new ArgumentOutOfRangeException(nameof(day), day, "日須是該月存在的一天");
+        : throw new ArgumentOutOfRangeException(nameof(day), day, PartialDateWords.DayNotInMonth);
 
     [property: Description("精度：YEAR、MONTH 或 DAY")]
     public DatePrecision Precision => Day is not null ? DatePrecision.Day : Month is not null ? DatePrecision.Month : DatePrecision.Year;

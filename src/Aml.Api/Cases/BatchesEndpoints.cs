@@ -46,18 +46,18 @@ internal static class BatchesEndpoints
     }
 
     private static async Task<Results<Ok<BatchStatus>, NotFound, ProblemHttpResult>> GetBatchStatusAsync(
-        string batchId, string? view, string? status, int? pageSize, string? pageToken, BatchService service, CancellationToken ct)
+        BatchId batchId, string? view, string? status, int? pageSize, string? pageToken, BatchService service, CancellationToken ct)
     {
         if (view is not (null or "summary" or "full"))
             return Problems.Of(Problems.InvalidRequest, $"Unknown view '{view}'.", "Send view=summary (items not yet succeeded) or view=full (every item).", new { parameter = "view" });
         if (StatusFilter(status, out var only) is { } statusProblem) return statusProblem;
         if (Problems.Paging(pageSize, pageToken, out var size, out var after) is { } paging) return paging;
-        var batch = await service.GetAsync(new BatchId(batchId), ct, view == "full" ? BatchView.Every : BatchView.NotYetSucceeded, only, size, after);
+        var batch = await service.GetAsync(batchId, ct, view == "full" ? BatchView.Every : BatchView.NotYetSucceeded, only, size, after);
         return batch is null ? TypedResults.NotFound() : TypedResults.Ok(batch);
     }
 
-    private static async Task<Results<Ok<RerunResponse>, NotFound>> RerunBatchAsync(string batchId, BatchService service, CancellationToken ct) =>
-        await service.GetAsync(new BatchId(batchId), ct, pageSize: 1) is null ? TypedResults.NotFound() : TypedResults.Ok(new RerunResponse(await service.RerunAsync(new BatchId(batchId), ct)));
+    private static async Task<Results<Ok<RerunResponse>, NotFound>> RerunBatchAsync(BatchId batchId, BatchService service, CancellationToken ct) =>
+        await service.GetAsync(batchId, ct, pageSize: 1) is null ? TypedResults.NotFound() : TypedResults.Ok(new RerunResponse(await service.RerunAsync(batchId, ct)));
 
     // The rules of POST /api/cases, so an item accepted here does not dead-letter later on its names.
     private static ProblemHttpResult? ItemsProblem(BatchItemRequest[] items)

@@ -4,6 +4,7 @@ using Aml.Core.Cases.State;
 using Aml.Infra.Cases.Txt;
 using Aml.Services.Cases;
 using Aml.Services.Host;
+using Aml.Services.Ports;
 
 namespace Aml.Tests.Integration.Cases;
 
@@ -90,7 +91,7 @@ public sealed class CaseReadTests : ServiceTestBase
         (DateTimeOffset, string)? after = null;
         for (var pages = 0; ; pages++)
         {
-            var page = await _storedCases.SearchAsync("subject-a", null, 2, after, ct);
+            var page = await _storedCases.SearchAsync(new CaseQuery("subject-a", null), 2, after, ct);
             seen.AddRange(page.Items.Select(i => i.CaseId.ToString()));
             if (page.NextPageToken is null) break;
             Assert.True(PageToken.TryDecode(page.NextPageToken, out var key));
@@ -99,7 +100,7 @@ public sealed class CaseReadTests : ServiceTestBase
         }
 
         Assert.Equal(["case-0", "case-1", "case-2", "case-3", "case-4"], seen);
-        Assert.Equal(["case-0", "case-other"], (await _storedCases.SearchAsync(null, new TriggerEventId("evt-0"), 10, null, ct)).Items.Select(i => i.CaseId.ToString()));
-        Assert.Equal(["case-other"], (await _storedCases.SearchAsync("subject-b", new TriggerEventId("evt-0"), 10, null, ct)).Items.Select(i => i.CaseId.ToString()));
+        Assert.Equal(["case-0", "case-other"], (await _storedCases.SearchAsync(new CaseQuery(null, new TriggerEventId("evt-0")), 10, null, ct)).Items.Select(i => i.CaseId.ToString()));
+        Assert.Equal(["case-other"], (await _storedCases.SearchAsync(new CaseQuery("subject-b", new TriggerEventId("evt-0")), 10, null, ct)).Items.Select(i => i.CaseId.ToString()));
     }
 }

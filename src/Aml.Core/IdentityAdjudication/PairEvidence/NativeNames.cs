@@ -54,7 +54,7 @@ public static class NativeNames
         if (x != y) parent[x] = y;
     }
 
-    public static bool In(Evidence? name) => name?.Detail?.Split('；').Contains(ReasonCodes.NativeNameConflict) == true;
+    public static bool In(Evidence? name) => name?.Detail?.Split(EvidenceDetails.Separator).Contains(ReasonCodes.NativeNameConflict) == true;
 
     private static bool HasHan(string name) => NameComparison.NameKey(name).EnumerateRunes().Any(CjkText.IsHanIdeograph);
 

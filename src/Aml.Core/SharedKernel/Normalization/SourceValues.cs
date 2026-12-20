@@ -86,17 +86,13 @@ public static partial class SourceValues
     [GeneratedRegex(@"^\[([A-Za-z]{2,3})\]\s*([^,\u3001;/]*)$")]
     private static partial Regex BracketedCountry();
 
-    public static Gender? Gender(string? raw) => (NullIfPlaceholder(raw) is { } value ? TextFolding.Nfkc(value) : null)?.ToUpperInvariant() switch
-    {
-        "男" or "男性" or "M" or "MALE" => SharedKernel.Gender.Male,
-        "女" or "女性" or "F" or "FEMALE" => SharedKernel.Gender.Female,
-        _ => null,
-    };
+    public static Gender? Gender(string? raw) =>
+        (NullIfPlaceholder(raw) is { } value ? TextFolding.Nfkc(value) : null)?.ToUpperInvariant() is { } v && GenderValues.WrittenUpperCase.TryGetValue(v, out var g) ? g : null;
 
     internal static Gender? ComparedGender(Gender? value) => value is SharedKernel.Gender.Male or SharedKernel.Gender.Female ? value : null;
 
     internal static bool IsAbsentValueFinding(string finding) =>
-        finding is $"{Findings.Unparseable}:性別" or $"{Findings.Unparseable}:證件號碼";
+        finding is $"{Findings.Unparseable}:{FieldLabels.Gender}" or $"{Findings.Unparseable}:{FieldLabels.DocumentNumber}";
 
     public static string? NullIfPlaceholder(string? s) =>
         string.IsNullOrWhiteSpace(s) || IsPlaceholder(s) ? null : s.Trim();

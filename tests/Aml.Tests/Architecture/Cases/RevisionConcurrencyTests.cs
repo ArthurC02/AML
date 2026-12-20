@@ -103,8 +103,8 @@ public sealed class RevisionConcurrencyTests : ServiceTestBase
         public Task<CaseRecord?> GetAsync(CaseId caseId, CancellationToken ct) => inner.GetAsync(caseId, ct);
         public Task<AnalysisRecord?> GetAnalysisAsync(CaseId caseId, int revision, CancellationToken ct) => inner.GetAnalysisAsync(caseId, revision, ct);
         public Task<IReadOnlyList<RevisionLine>> RevisionsAsync(CaseId caseId, CancellationToken ct) => inner.RevisionsAsync(caseId, ct);
-        public Task<IReadOnlyList<CaseRecord>> SearchAsync(string? subjectRef, TriggerEventId? triggerEventId, (DateTimeOffset At, string Id)? after, int limit, CancellationToken ct) =>
-            inner.SearchAsync(subjectRef, triggerEventId, after, limit, ct);
+        public Task<IReadOnlyList<CaseRecord>> SearchAsync(Aml.Services.Ports.CaseQuery query, (DateTimeOffset At, string Id)? after, int limit, CancellationToken ct) =>
+            inner.SearchAsync(query, after, limit, ct);
         public Task<IReadOnlyDictionary<string, string>?> LatestInputAsync(CaseId caseId, CancellationToken ct) => inner.LatestInputAsync(caseId, ct);
     }
 

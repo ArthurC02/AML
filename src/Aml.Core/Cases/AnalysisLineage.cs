@@ -58,11 +58,11 @@ public sealed record AnalysisLineage(
 
     /// <param name="appVersion">The entry assembly's informational version.</param>
     public static AnalysisLineage Of(CaseInput input, IReadOnlyList<ProfileUse> profiles, DateOnly asOf, string appVersion,
-        NameFrequencyPolicy? nameFrequency = null, FellegiSunterParameters? matchWeight = null) => new(
+        IdentityRules? rules = null) => new(
         InputFilesByName(input), profiles, SourceConditions.PolicyVersion, CodeCatalog.Version, StoredFormat.Version, appVersion, asOf,
         Pages: input.Pages?.Select(p => new PageUse(p.PageId, p.Url, p.FetchedAt, p.ContentHash, PageSnapshots.TextHash(p.Text!))).ToList(),
-        NameFrequency: NameFrequencyUse.Of(nameFrequency ?? NameFrequencyPolicy.Default),
-        MatchWeightParameters: (matchWeight ?? FellegiSunterParameters.Default).Version,
+        NameFrequency: NameFrequencyUse.Of((rules ?? IdentityRules.Default).NameFrequency),
+        MatchWeightParameters: (rules ?? IdentityRules.Default).MatchWeight.Version,
         ScorePolicyVersion: ScoringPolicy.Proposed.Version);
 
     private static List<InputFile> InputFilesByName(CaseInput input) =>

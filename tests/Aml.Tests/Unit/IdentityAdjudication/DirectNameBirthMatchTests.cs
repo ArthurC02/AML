@@ -169,7 +169,7 @@ public class DirectNameBirthMatchTests
             "uncertain stated age differs" => [News($"72歲的{Han}表示不服判決") with { PublishedOn = new PartialDate(2025, 6, 1) }],
             _ => [],
         };
-        var r = IdentityDecisionPolicy.Decide(s, p, news, AsOf, matchWeight: NoThresholds);
+        var r = IdentityDecisionPolicy.Decide(s, p, news, AsOf, new(matchWeight: NoThresholds));
         Assert.Equal((decision, row, hard, first), (r.Decision, r.Stage3Row, r.HardConflict, r.ReasonCodes[0]));
         Assert.All(r.ReasonCodes, c => Assert.Equal(CodeCatalog.Key(c), c)); // every reason code is bare
         if (decision != IdentityDecision.Match) Assert.DoesNotContain(DirectNameBirthMatch.Reason, r.ReasonCodes);
@@ -182,7 +182,7 @@ public class DirectNameBirthMatchTests
     public void The_configured_limit_decides_whether_the_name_is_common()
     {
         var stricter = NameFrequencyPolicy.Default.With("TW", new NameFrequencySettings(5, 40));
-        var r = IdentityDecisionPolicy.Decide(Customer(), Profile(), [], nameFrequency: stricter, matchWeight: NoThresholds);
+        var r = IdentityDecisionPolicy.Decide(Customer(), Profile(), [], rules: new(stricter, NoThresholds));
         Assert.Equal((IdentityDecision.ProbableMatch, (int?)Stage3Rows.ConsistentAtPrecision), (r.Decision, r.Stage3Row));
         Assert.Contains(DirectNameBirthMatch.CommonName, r.ReasonCodes);
         Assert.Equal("依 TW 姓名統計，讀法 阮＋彥澄：姓氏 49,289 人，名字在前 100 名外（以 4,094 人計），估計同名同姓 43.2 人，上限 40", r.Evidence[EvidenceGroup.Name].Note);
@@ -220,7 +220,7 @@ public class DirectNameBirthMatchTests
     {
         var s = Customer() with { Names = [name], Nationalities = ["AQ"] };
         var p = Profile() with { Names = [name], Citizenship = ["AQ"] };
-        var r = IdentityDecisionPolicy.Decide(s, p, [], nameFrequency: NameFrequencyPolicy.Default.With(Invented));
+        var r = IdentityDecisionPolicy.Decide(s, p, [], rules: new(NameFrequencyPolicy.Default.With(Invented)));
         Assert.Equal(match ? IdentityDecision.Match : IdentityDecision.ProbableMatch, r.Decision);
         Assert.Contains(match ? DirectNameBirthMatch.Reason : DirectNameBirthMatch.CommonName, r.ReasonCodes);
         Assert.Equal(note, r.Evidence[EvidenceGroup.Name].Note);
@@ -276,11 +276,11 @@ public class DirectNameBirthMatchTests
             _ => throw new ArgumentOutOfRangeException(nameof(cell), cell, null),
         };
         IReadOnlyList<NewsItem> news = cell == "news stating another age" ? [News($"{Han}（30歲）涉嫌詐欺。")] : [];
-        var r = IdentityDecisionPolicy.Decide(s, p, news, AsOf, matchWeight: NoThresholds);
-        var supplied = IdentityDecisionPolicy.Decide(s with { DateOfBirth = born }, p, news, AsOf, matchWeight: NoThresholds);
+        var r = IdentityDecisionPolicy.Decide(s, p, news, AsOf, new(matchWeight: NoThresholds));
+        var supplied = IdentityDecisionPolicy.Decide(s with { DateOfBirth = born }, p, news, AsOf, new(matchWeight: NoThresholds));
         Assert.NotEqual(IdentityDecision.Match, supplied.Decision);
 
-        var agree = DecisionContrast.Of(r, s, p, news, AsOf, matchWeight: NoThresholds).Where(c => c is { Field: EvidenceGroup.DateOfBirth, Assumption: Assumption.Agree }).ToList();
+        var agree = DecisionContrast.Of(r, s, p, news, AsOf, new(matchWeight: NoThresholds)).Where(c => c is { Field: EvidenceGroup.DateOfBirth, Assumption: Assumption.Agree }).ToList();
         Assert.All(agree, c => Assert.Equal((supplied.Decision, supplied.Stage3Row, supplied.ReasonCodes[0]), (c.Decision, c.Stage3Row, c.ReasonCode)));
         Assert.Equal((supplied.Decision, supplied.Stage3Row) != (r.Decision, r.Stage3Row), agree.Count == 1);
     }
@@ -290,9 +290,9 @@ public class DirectNameBirthMatchTests
     {
         var p = Profile() with { DatesOfBirth = [] };
         var stricter = NameFrequencyPolicy.Default.With("TW", new NameFrequencySettings(5, 40)); // 阮彥澄 is 43.2
-        var r = IdentityDecisionPolicy.Decide(Customer(), p, [], AsOf, stricter, NoThresholds);
-        Assert.DoesNotContain(DecisionContrast.Of(r, Customer(), p, [], AsOf, stricter, NoThresholds), c => c.ReasonCode == DirectNameBirthMatch.Reason);
-        Assert.Equal(IdentityDecision.ProbableMatch, IdentityDecisionPolicy.Decide(Customer(), Profile(), [], AsOf, stricter, NoThresholds).Decision);
+        var r = IdentityDecisionPolicy.Decide(Customer(), p, [], AsOf, new(stricter, NoThresholds));
+        Assert.DoesNotContain(DecisionContrast.Of(r, Customer(), p, [], AsOf, new(stricter, NoThresholds)), c => c.ReasonCode == DirectNameBirthMatch.Reason);
+        Assert.Equal(IdentityDecision.ProbableMatch, IdentityDecisionPolicy.Decide(Customer(), Profile(), [], AsOf, new(stricter, NoThresholds)).Decision);
     }
 
     /// <summary>
@@ -330,8 +330,8 @@ public class DirectNameBirthMatchTests
         var weight = Math.Log2(0.7840165721761884 / (namesakes / people))
             + (gender ? Math.Log2(0.9954460774166839 / 0.8634208030350933) : 0)
             + Math.Log2(0.3263290607270435 / 0.003619331488183947);
-        var r = IdentityDecisionPolicy.Decide(s, p, [], AsOf, frequency);
-        var without = IdentityDecisionPolicy.Decide(s, p, [], AsOf, frequency, NoThresholds);
+        var r = IdentityDecisionPolicy.Decide(s, p, [], AsOf, new(frequency));
+        var without = IdentityDecisionPolicy.Decide(s, p, [], AsOf, new(frequency, NoThresholds));
         Assert.Equal(weight, r.MatchWeight!.Total, 9);
         Assert.Equal(cell == "common name", weight < 23.61);
         // The row decides as without thresholds; NOT_MET is added only where it closed the weight's MATCH.
@@ -356,7 +356,7 @@ public class DirectNameBirthMatchTests
                 ["GENDER:EXACT"] = new(0.9954460774166839, 0.8634208030350933),
             },
         };
-        var r = IdentityDecisionPolicy.Decide(Customer() with { Names = [Han] }, Profile() with { Names = ["阮彥誠"] }, [], AsOf, matchWeight: set);
+        var r = IdentityDecisionPolicy.Decide(Customer() with { Names = [Han] }, Profile() with { Names = ["阮彥誠"] }, [], AsOf, new(matchWeight: set));
         Assert.Equal(24 + Math.Log2(0.9954460774166839 / 0.8634208030350933), r.MatchWeight!.Total, 9);
         Assert.Equal((IdentityDecision.Match, ReasonCodes.FsWeightMatch), (r.Decision, r.ReasonCodes[0]));
         Assert.DoesNotContain(DirectNameBirthMatch.NotMet, r.ReasonCodes);

@@ -93,10 +93,10 @@ public class NamesakeJudgementTests
         var j = Taiwan.Judge(name, gender)!;
         var e = j.Estimate;
         Assert.Equal((found, true), (e.FullTableName, j.Common));
-        Assert.Equal($"全名「{found}」在同性別常見姓名表內", j.Detail());
+        Assert.Equal($"全名「{found}」在同性別常見姓名表內", j.Note());
     }
 
     [Fact]
-    public void The_detail_names_the_reading_and_the_numbers_used() =>
-        Assert.Equal("讀法 阮＋彥澄：姓氏 49,289 人，名字在前 100 名外（以 8,002 人計），估計同名同姓 84.4 人，上限 100", Taiwan.Judge("阮彥澄", Gender.Female)!.Detail());
+    public void The_note_names_the_reading_and_the_numbers_used() =>
+        Assert.Equal("讀法 阮＋彥澄：姓氏 49,289 人，名字在前 100 名外（以 8,002 人計），估計同名同姓 84.4 人，上限 100", Taiwan.Judge("阮彥澄", Gender.Female)!.Note());
 }

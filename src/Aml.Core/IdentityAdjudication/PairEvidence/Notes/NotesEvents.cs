@@ -19,7 +19,7 @@ public static partial class NotesEvents
                 .SelectMany(ToDates).Select(on => new Event(on, act, location));
     }
 
-    private static string Place(ProfileNotes notes, ProfileNotePart part, int number) => $"{notes.Location} {part.Label ?? "附註"} 第 {number} 句";
+    private static string Place(ProfileNotes notes, ProfileNotePart part, int number) => NotesEventWords.Place(notes.Location, part.Label, number);
 
     /// <summary>BirthDates whatever the sentence's subject (the guard); PersonBirths strictly the Profile person's.</summary>
     public sealed record Reading(IReadOnlyList<Event> Events, IReadOnlyList<PartialDate> BirthDates, bool StatesAge, IReadOnlyList<Event> PersonBirths, IReadOnlyList<int> Years);

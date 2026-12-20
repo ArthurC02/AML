@@ -106,7 +106,7 @@ internal sealed class FsFit
             foreach (var pair in customer.Pairs)
             {
                 if (pair.IdentityTruth is not (0 or 1) || pair.Identity.MatchWeight is null) continue;
-                var decision = IdentityDecisionPolicy.Decide(customer.Subject, pair.Profile, pair.News, customer.Date, matchWeight: set);
+                var decision = IdentityDecisionPolicy.Decide(customer.Subject, pair.Profile, pair.News, customer.Date, new(matchWeight: set));
                 foreach (var term in decision.MatchWeight!.Terms)
                 {
                     if (term.M is null) continue;

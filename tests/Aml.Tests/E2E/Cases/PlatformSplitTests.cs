@@ -243,7 +243,7 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, answer.StatusCode);
         Assert.Equal("/api/codes/PLATFORM_UNAVAILABLE", (string?)JsonNode.Parse(await answer.Content.ReadAsStringAsync(ct))!["type"]);
-        var stored = Assert.Single(await split.Services.GetRequiredService<ICaseStore>().SearchAsync("s-model-fails", new Core.Cases.TriggerEventId("evt-split"), null, 10, ct));
+        var stored = Assert.Single(await split.Services.GetRequiredService<ICaseStore>().SearchAsync(new CaseQuery("s-model-fails", new Core.Cases.TriggerEventId("evt-split")), null, 10, ct));
         Assert.Equal(0, stored.CurrentRevision);
     }
 
@@ -271,7 +271,7 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Equal(HttpStatusCode.ServiceUnavailable, answer.StatusCode);
         var problem = JsonNode.Parse(await answer.Content.ReadAsStringAsync(ct))!;
         Assert.Equal(("/api/codes/PLATFORM_UNAVAILABLE", "PLATFORM_UNAVAILABLE"), ((string?)problem["type"], (string?)problem["errors"]![0]!["problem"]));
-        var stored = Assert.Single(await split.Services.GetRequiredService<ICaseStore>().SearchAsync("s-down", new Core.Cases.TriggerEventId("evt-split"), null, 10, ct));
+        var stored = Assert.Single(await split.Services.GetRequiredService<ICaseStore>().SearchAsync(new CaseQuery("s-down", new Core.Cases.TriggerEventId("evt-split")), null, 10, ct));
         Assert.Equal((0, 1), (stored.CurrentRevision, down.Calls));
     }
 
@@ -292,7 +292,7 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, answer.StatusCode);
         Assert.Equal("/api/codes/PLATFORM_UNAVAILABLE", (string?)JsonNode.Parse(await answer.Content.ReadAsStringAsync(ct))!["type"]);
-        Assert.Empty(await split.Services.GetRequiredService<ICaseStore>().SearchAsync("s-urls-down", new Core.Cases.TriggerEventId("evt-split"), null, 10, ct));
+        Assert.Empty(await split.Services.GetRequiredService<ICaseStore>().SearchAsync(new CaseQuery("s-urls-down", new Core.Cases.TriggerEventId("evt-split")), null, 10, ct));
         Assert.Equal(1, down.Calls);
     }
 
@@ -323,7 +323,7 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Equal((HttpStatusCode.ServiceUnavailable, HttpStatusCode.Created, HttpStatusCode.OK), (failed.StatusCode, created.StatusCode, found.StatusCode));
         var id = await CreatedId(created, ct);
         Assert.Equal(($"/api/cases/{id}", (Uri?)null), (created.Headers.Location?.OriginalString, found.Headers.Location));
-        var stored = Assert.Single(await split.Services.GetRequiredService<ICaseStore>().SearchAsync("s-retry", new Core.Cases.TriggerEventId("evt-split"), null, 10, ct));
+        var stored = Assert.Single(await split.Services.GetRequiredService<ICaseStore>().SearchAsync(new CaseQuery("s-retry", new Core.Cases.TriggerEventId("evt-split")), null, 10, ct));
         Assert.Equal((id, 1), (stored.CaseId, stored.CurrentRevision));
     }
 
@@ -551,7 +551,7 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
         // Each 503 PLATFORM_UNAVAILABLE counted once, with no tag.
         Assert.Equal([1L, 1L, 1L, 1L], unavailable.Seen.Select(m => m.Value));
         Assert.All(unavailable.Seen, m => Assert.Empty(m.Tags));
-        Assert.Empty(await split.Services.GetRequiredService<ICaseStore>().SearchAsync("s-page-down", null, null, 10, ct));
+        Assert.Empty(await split.Services.GetRequiredService<ICaseStore>().SearchAsync(new CaseQuery("s-page-down", null), null, 10, ct));
         await using var c = await split.Services.GetRequiredService<Infra.Persistence.SqliteDatabase>().OpenAsync(ct);
         Assert.Equal(0, await Dapper.SqlMapper.ExecuteScalarAsync<long>(c, "SELECT COUNT(*) FROM job WHERE payload LIKE '%s-page-down%'"));
         Assert.Equal((0L, 0L), await BankPageRowsAsync(split, ct));

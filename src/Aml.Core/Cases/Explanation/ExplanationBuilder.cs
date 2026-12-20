@@ -19,16 +19,15 @@ namespace Aml.Core.Cases.Explanation;
 public static partial class ExplanationBuilder
 {
     /// <param name="asOf">Without it the age row says only the birth date.</param>
-    /// <param name="nameFrequency">As the analysis ran with: the contrast re-asks the direct name and birth match.</param>
+    /// <param name="rules">As the analysis ran with: the contrast re-asks the direct name and birth match.</param>
     public static CaseExplanation Build(CaseInput input, CaseAnalysis analysis, IReadOnlyList<PairChange>? changes = null,
-        IReadOnlyList<IReadOnlyList<NewsDigest>>? digests = null, DateOnly? asOf = null, NameFrequencyPolicy? nameFrequency = null, FellegiSunterParameters? matchWeight = null)
+        IReadOnlyList<IReadOnlyList<NewsDigest>>? digests = null, DateOnly? asOf = null, IdentityRules? rules = null)
     {
-        var weights = matchWeight ?? FellegiSunterParameters.Default;
         digests ??= CaseNews.Digests(input, analysis, asOf: asOf);
         if (digests.Count != analysis.Hits.Count)
             throw new ArgumentException("Expected one digest list per hit.", nameof(digests));
 
-        var explained = new ExplainedCase(input, input.Rows.ToLookup(r => ProfileKey.Of(r.ProfileId)), asOf, nameFrequency, weights);
+        var explained = new ExplainedCase(input, input.Rows.ToLookup(r => ProfileKey.Of(r.ProfileId)), asOf, rules ?? IdentityRules.Default);
         return new(CaseLifecycle.Aggregate(analysis),
             analysis.Hits.Select((h, i) => Hit(i + 1, h, digests[i], explained)).ToList(),
             analysis.NotEvaluatedProfiles,
@@ -36,47 +35,36 @@ public static partial class ExplanationBuilder
             changes);
     }
 
-    private sealed record ExplainedCase(CaseInput Input, ILookup<ProfileKey, CandidateRow> RowsByProfile, DateOnly? AsOf, NameFrequencyPolicy? NameFrequency,
-        FellegiSunterParameters Weights);
+    private sealed record ExplainedCase(CaseInput Input, ILookup<ProfileKey, CandidateRow> RowsByProfile, DateOnly? AsOf, IdentityRules Rules);
 
     private static HitExplanation Hit(int number, HitResult h, IReadOnlyList<NewsDigest> digests, ExplainedCase explained)
     {
-        var (input, rowsByProfile, asOf, nameFrequency, weights) = explained;
-        var s = input.Subject;
         var p = h.Profile;
-        var candidateRows = rowsByProfile[p.ProfileKey].ToList();
-        var news = CaseNews.Of(input, p);
+        var news = CaseNews.Of(explained.Input, p);
         if (digests.Count != news.Count)
             throw new ArgumentException($"Expected one digest per news item of hit {number}.", nameof(digests));
 
-        var e = h.Identity.Evidence;
-        var real = RealDates.Keep(s, p, news, asOf);
-        var rows = Comparison(real.Subject, real.Profile, e, asOf);
-        var subject = ScreenedSubjectLabel(s);
-        var categories = p.Categories.Select(c => c.Subcategory is null ? c.Category : $"{c.Category} / {c.Subcategory}").ToList();
-        var support = e.Values.Where(v => v.IsSupport).ToList();
-        var unknown = rows.Where(r => IsUnknown(r.Status)).Select(r => r.Field).ToList();
-        var sources = Sources(p, news, h.Conditions);
-
+        var c = Compared(h, news, explained);
+        var candidateRows = explained.RowsByProfile[p.ProfileKey].ToList();
         return new HitExplanation(
             HitNumber: number,
-            ScreenedSubject: subject,
+            ScreenedSubject: c.SubjectLabel,
             ProfileId: p.ProfileKey.Id,
             ProfileKey: p.ProfileKey,
             ProfileName: p.Names.Count > 0 ? p.Names[0] : null,
             MatchedNames: candidateRows.Select(r => r.MatchedName).Distinct().ToList(),
             IsRca: candidateRows.Any(r => r.IsRca),
-            SourceCategories: categories,
+            SourceCategories: c.Categories,
             SourceConditions: h.Conditions,
             AttachedNews: news.Count > 0,
-            Comparison: rows,
-            RelatedParties: RelatedParties(s, p),
-            Support: support,
-            Conflicts: e.Values.Where(v => v.Status == ComparisonStatus.Conflict).ToList(),
-            UnknownFields: unknown,
+            Comparison: c.Rows,
+            RelatedParties: RelatedParties(explained.Input.Subject, p),
+            Support: c.Support,
+            Conflicts: h.Identity.Evidence.Values.Where(v => v.Status == ComparisonStatus.Conflict).ToList(),
+            UnknownFields: c.Unknown,
             HardConflict: h.Identity.HardConflict,
             Stage3Row: h.Identity.Stage3Row,
-            WouldChangeIf: DecisionContrast.Of(h.Identity, s, p, news, asOf, nameFrequency, weights),
+            WouldChangeIf: DecisionContrast.Of(h.Identity, explained.Input.Subject, p, news, explained.AsOf, explained.Rules),
             IdentityDecision: h.Identity.Decision,
             PairResult: h.PairResult,
             ReviewPriority: h.ReviewPriority,
@@ -84,21 +72,43 @@ public static partial class ExplanationBuilder
             LeansNoMatch: h.LeansNoMatch,
             Disposition: h.Disposition,
             ReasonCodes: h.Identity.ReasonCodes,
-            DataQualityFindings: DataQualityFindings(real.Subject, real.Profile, h.Identity),
-            Sources: sources,
-            Summary: new ExplanationSummary(
-                InternalData: InternalData(real.Subject, subject),
-                ExternalData: ExternalData(h with { Profile = real.Profile }, categories, sources, news, PageCandidates.Find(input, p.ProfileKey)?.Judgment),
-                AgreementsAndDifferences: AgreementsAndDifferences(rows, unknown, h.Identity.Evidence, NewsItem.NotesSourceId(h.Profile.ProfileKey), h.PairReasonCodes.Contains(AssessmentPolicy.AttachedNewsDisagreesWithProfile),
-                    DeathBeforeAccountOpening(h.Identity, real), h.Identity.ReasonCodes.Contains(DirectNameBirthMatch.CommonName)),
-                KeyEvidenceOrGaps: KeyEvidence(h, support, weights),
-                Conclusion: Conclusion(h)),
+            DataQualityFindings: DataQualityFindings(c.Real.Subject, c.Real.Profile, h.Identity),
+            Sources: c.Sources,
+            Summary: Summary(c, explained),
             NewsDigest: digests.Count > 0 ? digests[0] : null)
         {
             MoreNewsDigests = digests.Count > 1 ? digests.Skip(1).ToList() : null,
             // From the same identity result and conditions the decision used; it decides nothing.
             EvidenceScore = ScoringRule.Account(h.Identity, h.Conditions, entityRecord: !p.IsPersonRecord, fromPage: p.ProfileKey.IsWeb),
         };
+    }
+
+    private sealed record ComparedHit(HitResult Hit, IReadOnlyList<NewsItem> News, RealDates.Pair Real, List<ComparisonRow> Rows, string SubjectLabel,
+        List<string> Categories, List<Evidence> Support, List<string> Unknown, List<ExplanationSource> Sources);
+
+    private static ComparedHit Compared(HitResult h, IReadOnlyList<NewsItem> news, ExplainedCase explained)
+    {
+        var p = h.Profile;
+        var real = RealDates.Keep(explained.Input.Subject, p, news, explained.AsOf);
+        var rows = Comparison(real.Subject, real.Profile, h.Identity.Evidence, explained.AsOf);
+        return new ComparedHit(h, news, real, rows, ScreenedSubjectLabel(explained.Input.Subject),
+            p.Categories.Select(c => c.Subcategory is null ? c.Category : $"{c.Category} / {c.Subcategory}").ToList(),
+            h.Identity.Evidence.Values.Where(v => v.IsSupport).ToList(),
+            rows.Where(r => IsUnknown(r.Status)).Select(r => r.Field).ToList(),
+            Sources(p, news, h.Conditions));
+    }
+
+    private static ExplanationSummary Summary(ComparedHit c, ExplainedCase explained)
+    {
+        var h = c.Hit;
+        return new ExplanationSummary(
+            InternalData: InternalData(c.Real.Subject, c.SubjectLabel),
+            ExternalData: ExternalData(h with { Profile = c.Real.Profile }, c.Categories, c.Sources, c.News, PageCandidates.Find(explained.Input, h.Profile.ProfileKey)?.Judgment),
+            AgreementsAndDifferences: AgreementsAndDifferences(c.Rows, c.Unknown, h.Identity.Evidence, NewsItem.NotesSourceId(h.Profile.ProfileKey),
+                h.PairReasonCodes.Contains(AssessmentPolicy.AttachedNewsDisagreesWithProfile),
+                DeathBeforeAccountOpening(h.Identity, c.Real), h.Identity.ReasonCodes.Contains(DirectNameBirthMatch.CommonName)),
+            KeyEvidenceOrGaps: KeyEvidence(h, c.Support, explained.Rules.MatchWeight),
+            Conclusion: Conclusion(h));
     }
 
     /// <summary>The DEATH_BEFORE_ACCOUNT_OPENING sentence, when the pair carries that code; else null.</summary>

@@ -1,4 +1,5 @@
 using Aml.Core.SharedKernel.Normalization.NameForms;
+using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.PartiesAndLists.Retrieval.Terms;
 
@@ -12,5 +13,5 @@ internal static class TierKeys
 
     // 〇 masks a name character but is also the numeral zero (臺北一〇一): the tiers read it as a character the key drops,
     // so no candidate is lost by it.
-    private static string ZeroAsPunctuation(string name) => name.Replace('〇', '-');
+    private static string ZeroAsPunctuation(string name) => name.Replace(TextCharacters.IdeographicZero, '-');
 }

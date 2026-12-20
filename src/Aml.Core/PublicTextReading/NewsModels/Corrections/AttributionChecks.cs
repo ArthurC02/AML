@@ -72,7 +72,7 @@ internal static class AttributionChecks
         if (SeparateInquiry.Count(sentence) != 1 || EventTriggers.InvestigationPattern().IsMatch(SeparateInquiry.Replace(sentence, " "))) return false;
         var parts = Clauses(sentence).Select(m => m.Value).ToList();
         int at = parts.FindIndex(s => SeparateInquiry.IsMatch(s));
-        if (at < 0 || Regex.IsMatch(parts[at], "本案|共同")) return false;
+        if (at < 0 || Regex.IsMatch(parts[at], CorrectionText.SameCaseWords)) return false;
         var subject = at == 0 ? parts[at] : parts[at - 1] + "，" + parts[at];
         if (WholeGroup.IsMatch(subject) || NamesGroup(subject)) return false;
         return entities.Any(e => e.Role == "PER-Suspect" && e.Forms.Any(f => subject.Contains(f, StringComparison.Ordinal)) &&

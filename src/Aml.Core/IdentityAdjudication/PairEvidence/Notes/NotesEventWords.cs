@@ -47,4 +47,6 @@ internal static class NotesEventWords
 
     /// <summary>No narrative dates a person a hundred times; the birth dates still block the direct match.</summary>
     public const int MaxDates = 100;
+
+    public static string Place(string location, string? label, int number) => $"{location} {label ?? "附註"} 第 {number} 句";
 }

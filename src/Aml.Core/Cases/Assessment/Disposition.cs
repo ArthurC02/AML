@@ -4,6 +4,7 @@ using Aml.Core.IdentityAdjudication;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Normalization;
 
 namespace Aml.Core.Cases.Assessment;
 
@@ -79,7 +80,7 @@ public static class DispositionPolicy
     private readonly record struct PepNationalities(Nationality Subject, Nationality Profile)
     {
         public static PepNationalities Of(ScreenedSubject s, SourceProfile p) =>
-            new(Classify(s.Nationalities, s.Findings, "國籍"), Classify(p.Citizenship, p.Findings, "Citizenship"));
+            new(Classify(s.Nationalities, s.Findings, FieldLabels.Nationality), Classify(p.Citizenship, p.Findings, "Citizenship"));
 
         public bool BothForeign => Subject == Nationality.Foreign && Profile == Nationality.Foreign;
 

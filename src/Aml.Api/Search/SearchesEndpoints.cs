@@ -20,6 +20,6 @@ internal static class SearchesEndpoints
         .WithTags(Tags.Sources);
     }
 
-    private static async Task<Results<Ok<SearchRun>, NotFound>> GetSearchAsync(string caseId, string searchId, ISearchStore store, CancellationToken ct) =>
-        await store.GetAsync(new SearchId(searchId), ct) is { } run && run.CaseId == new CaseId(caseId) ? TypedResults.Ok(run) : TypedResults.NotFound();
+    private static async Task<Results<Ok<SearchRun>, NotFound>> GetSearchAsync(CaseId caseId, SearchId searchId, ISearchStore store, CancellationToken ct) =>
+        await store.GetAsync(searchId, ct) is { } run && run.CaseId == caseId ? TypedResults.Ok(run) : TypedResults.NotFound();
 }

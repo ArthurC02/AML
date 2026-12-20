@@ -483,7 +483,7 @@
   ],
   "source_policy_report": {
     "files": 1010,
-    "total_bytes": 8086910,
+    "total_bytes": 8089550,
     "oversized_files": [],
     "errors": []
   },
@@ -494,7 +494,7 @@
   },
   "git_state": {
     "tracked_objects": {
-      "docs": "ada2a3d2b8f6ec287e4d5d593bd9a3382ba1aae8",
+      "docs": "158d54c5f59cff44d6dcf00fdc1a58952d5a1c8a",
       "src": "62f18350ef30ad9cfbba5357e273e4c145b4a8f5",
       "tests": "122f0064c2cd4854b4deb7399d416847eafbb7c9"
     },
@@ -504,7 +504,7 @@
     {
       "path": "docs",
       "file_count": 21,
-      "digest": "sha256:573979cec2eb07f79dcae5a9e8c24e9bfab6fdcb409ec996b0ba7bcd5bd9c248",
+      "digest": "sha256:ceab255a98cb3cb0b39f65d8e088afbb6ab37c5d07283e8330842b27c87b408f",
       "listing_sha256": "sha256:02f79987f3cbb7ff8fe88d44efaad4bdbc1b829478ebd6faacf3c9e1f99f2eab"
     },
     {
@@ -521,5 +521,5 @@
     }
   ],
   "confirmed_by": "ArthurC",
-  "confirmed_at": "2026-12-20T09:29:16.228610Z"
+  "confirmed_at": "2026-12-20T15:04:10.587956Z"
 }

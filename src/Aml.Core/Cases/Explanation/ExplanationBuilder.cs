@@ -28,19 +28,23 @@ public static partial class ExplanationBuilder
         if (digests.Count != analysis.Hits.Count)
             throw new ArgumentException("Expected one digest list per hit.", nameof(digests));
 
-        var rowsByProfile = input.Rows.ToLookup(r => ProfileKey.Of(r.ProfileId));
+        var explained = new ExplainedCase(input, input.Rows.ToLookup(r => ProfileKey.Of(r.ProfileId)), asOf, nameFrequency, weights);
         return new(CaseLifecycle.Aggregate(analysis),
-            analysis.Hits.Select((h, i) => Hit(i + 1, input, h, rowsByProfile[h.Profile.ProfileKey].ToList(), digests[i], asOf, nameFrequency, weights)).ToList(),
+            analysis.Hits.Select((h, i) => Hit(i + 1, h, digests[i], explained)).ToList(),
             analysis.NotEvaluatedProfiles,
             input.ImportedDecisions,
             changes);
     }
 
-    private static HitExplanation Hit(int number, CaseInput input, HitResult h, List<CandidateRow> candidateRows, IReadOnlyList<NewsDigest> digests, DateOnly? asOf,
-        NameFrequencyPolicy? nameFrequency, FellegiSunterParameters weights)
+    private sealed record ExplainedCase(CaseInput Input, ILookup<ProfileKey, CandidateRow> RowsByProfile, DateOnly? AsOf, NameFrequencyPolicy? NameFrequency,
+        FellegiSunterParameters Weights);
+
+    private static HitExplanation Hit(int number, HitResult h, IReadOnlyList<NewsDigest> digests, ExplainedCase explained)
     {
+        var (input, rowsByProfile, asOf, nameFrequency, weights) = explained;
         var s = input.Subject;
         var p = h.Profile;
+        var candidateRows = rowsByProfile[p.ProfileKey].ToList();
         var news = CaseNews.Of(input, p);
         if (digests.Count != news.Count)
             throw new ArgumentException($"Expected one digest per news item of hit {number}.", nameof(digests));
@@ -100,12 +104,12 @@ public static partial class ExplanationBuilder
     /// <summary>The DEATH_BEFORE_ACCOUNT_OPENING sentence, when the pair carries that code; else null.</summary>
     private static string? DeathBeforeAccountOpening(IdentityResult identity, RealDates.Pair real) =>
         identity.ReasonCodes.Contains(ReasonCodes.DeathBeforeAccountOpening)
-            ? $"名單記載死亡日期 {real.Profile.DateOfDeath}，早於客戶開戶日期 {real.Subject.AccountOpenedOn}；已故者不能開戶，可能是另一人，未自動判定，請覆核"
+            ? SummarySentences.DeathBeforeAccountOpening(real.Profile.DateOfDeath, real.Subject.AccountOpenedOn)
             : null;
 
     private static string ScreenedSubjectLabel(ScreenedSubject s)
     {
-        var role = s.Role == SubjectRole.Customer ? "客戶" : $"關聯人（{s.Relationship}）";
+        var role = s.Role == SubjectRole.Customer ? SummarySentences.Customer : SummarySentences.RelatedParty(s.Relationship);
         return $"{role} {string.Join(" / ", s.Names)}";
     }
 
@@ -125,7 +129,7 @@ public static partial class ExplanationBuilder
         var sources = p.Sources.Select((x, i) => new ExplanationSource($"S{i + 1}", x.Id, x.Name, x.Url, x.PublishedOn, x.RetrievedOn, SourceUse.ProfileRecord, true)).ToList();
         foreach (var (n, i) in news.Select((n, i) => (n, i)))
             sources.Add(new ExplanationSource(CaseNews.SourceRef(p, i), n.SourceId(p.ProfileKey, i),
-                $"{n.Publisher}：{n.Title}", n.Url, n.PublishedOn?.ToString(), n.RetrievedOn,
+                SummarySentences.NewsSource(n.Publisher, n.Title), n.Url, n.PublishedOn?.ToString(), n.RetrievedOn,
                 conditions.Any(c => c.Type == ListType.AdverseMedia) ? SourceUse.LegalStage : SourceUse.Context, true));
         if (p.Notes is not null)
             sources.Add(new ExplanationSource($"S{sources.Count + 1}", NewsItem.NotesSourceId(p.ProfileKey), "Watchlist ProfileNotes", null, null, null, SourceUse.ProfileRecord, true));
@@ -134,9 +138,9 @@ public static partial class ExplanationBuilder
 
     private static string? Gender(Gender? g) => g is { } known ? CodeCatalog.Name(known) : null;
 
-    private static string Join(IEnumerable<string> values) => string.Join("、", values);
+    private static string Join(IEnumerable<string> values) => string.Join(SummarySentences.ListSeparator, values);
 
     private static string? NullIfEmpty(string s) => s.Length == 0 ? null : s;
 
-    private static string OrMissing(string? s, string missing = "未提供") => string.IsNullOrEmpty(s) ? missing : s;
+    private static string OrMissing(string? s, string missing = SummarySentences.NotProvided) => string.IsNullOrEmpty(s) ? missing : s;
 }

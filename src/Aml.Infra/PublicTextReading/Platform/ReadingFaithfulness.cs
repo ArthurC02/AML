@@ -9,6 +9,9 @@ using Aml.Core.SharedKernel.Normalization;
 
 namespace Aml.Infra.PublicTextReading.Platform;
 
+/// <summary>A value of the platform's answer and its path in it, the path a check names when the value fails.</summary>
+internal readonly record struct AnswerValue<T>(T Value, string Path);
+
 /// <summary>Whether the platform can have given a reading for the texts sent (platform-contract.md#operations).</summary>
 internal static class ReadingFaithfulness
 {
@@ -22,12 +25,13 @@ internal static class ReadingFaithfulness
 
     /// <summary>The path of the first value of a stage reading the platform cannot have given for these texts (each in the
     /// form sent); <paramref name="knownCode"/> tells a code of a kind the bank knows, given by the composition root.</summary>
-    public static string? StageUnfaithful(string? basis, IReadOnlyList<string> codes, IReadOnlyList<StageReaderResult>? readers, IReadOnlyList<string> texts,
-        string basisPath, string codesPath, string readersPath, Func<string, string, bool> knownCode)
+    public static string? StageUnfaithful(AnswerValue<string?> basis, AnswerValue<IReadOnlyList<string>> codes, AnswerValue<IReadOnlyList<StageReaderResult>?> readers,
+        IReadOnlyList<string> texts, Func<string, string, bool> knownCode)
     {
-        if (!Known(basis, "LEGAL_STAGE_BASIS", knownCode)) return basisPath;
-        return Enumerable.Range(0, codes.Count).Where(k => !NewsStages.ReasonCodes.Contains(codes[k])).Select(k => $"{codesPath}[{N(k)}]").FirstOrDefault()
-            ?? Enumerable.Range(0, readers?.Count ?? 0).Select(k => ReaderUnfaithful(readers![k], texts, $"{readersPath}[{N(k)}]", knownCode)).FirstOrDefault(at => at is not null);
+        if (!Known(basis.Value, "LEGAL_STAGE_BASIS", knownCode)) return basis.Path;
+        var (given, read) = (codes.Value, readers.Value);
+        return Enumerable.Range(0, given.Count).Where(k => !NewsStages.ReasonCodes.Contains(given[k])).Select(k => $"{codes.Path}[{N(k)}]").FirstOrDefault()
+            ?? Enumerable.Range(0, read?.Count ?? 0).Select(k => ReaderUnfaithful(read![k], texts, $"{readers.Path}[{N(k)}]", knownCode)).FirstOrDefault(at => at is not null);
     }
 
     private static string? ReaderUnfaithful(StageReaderResult r, IReadOnlyList<string> texts, string at, Func<string, string, bool> knownCode)

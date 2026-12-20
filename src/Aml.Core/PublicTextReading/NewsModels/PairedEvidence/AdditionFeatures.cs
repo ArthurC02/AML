@@ -20,9 +20,10 @@ internal static class AdditionFeatures
 
     /// <summary>Null when nothing speaks for the label: not found, no owner score, no answer, no context answer, no occurrence and no
     /// participant evidence. Throws <see cref="InvalidDataException"/> on a value that is not finite.</summary>
-    internal static float[]? Of(int k, int[] actors, EventSubject who, EventRoster roster, ParticipantReading reading,
-        IReadOnlyDictionary<(string Form, string Sentence), float[]> context, bool core, bool found, float verifier, bool auto)
+    internal static float[]? Of(int k, int[] actors, EventSubject who, RosterReading read, LabelStanding standing, bool auto)
     {
+        var (roster, reading, context) = read;
+        var (core, found, verifier) = standing;
         var label = new EventLabel(k);
         var h = label.Name;
         var all = Enumerable.Range(0, reading.Occurrences.Count).Where(i => reading.Occurrences[i].Label == k).ToArray();

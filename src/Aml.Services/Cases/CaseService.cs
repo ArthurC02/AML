@@ -33,38 +33,41 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, TimeZoneIn
 
     /// <summary>Idempotent on (trigger, subject); a Case left at revision 0 by an interrupted attempt gets its first analysis.</summary>
     public async Task<CaseRecord> CreateAsync(string subjectRef, TriggerEventId triggerEventId, CaseInput input, CancellationToken ct,
-        IReadOnlyDictionary<string, string>? files = null, Func<Task>? beforeWrite = null, CaseId? caseId = null, bool writeIfStageAnswerMissing = true) =>
-        (await CreateOrGetAsync(subjectRef, triggerEventId, input, ct, files, beforeWrite, caseId, writeIfStageAnswerMissing).ConfigureAwait(false)).Case;
+        IReadOnlyDictionary<string, string>? files = null, RevisionWrite? write = null, CaseId? caseId = null) =>
+        (await CreateOrGetAsync(subjectRef, triggerEventId, input, ct, files, write, caseId).ConfigureAwait(false)).Case;
 
     public async Task<(CaseRecord Case, bool Inserted)> CreateOrGetAsync(string subjectRef, TriggerEventId triggerEventId, CaseInput input, CancellationToken ct,
-        IReadOnlyDictionary<string, string>? files = null, Func<Task>? beforeWrite = null, CaseId? caseId = null, bool writeIfStageAnswerMissing = true)
+        IReadOnlyDictionary<string, string>? files = null, RevisionWrite? write = null, CaseId? caseId = null)
     {
         var now = clock.GetUtcNow();
         var id = caseId ?? new CaseId(Guid.CreateVersion7().ToString());
         var record = new CaseRecord(id, subjectRef, triggerEventId, CaseStatus.Open, 0, null, now, now);
         var created = await store.CreateAsync(record, ct).ConfigureAwait(false);
         if (created.CurrentRevision > 0) return (created, false);
-        return await AnalyzeAsync(created, input, files, beforeWrite, writeIfStageAnswerMissing, ct, yieldToConcurrentFirstRevision: true).ConfigureAwait(false);
+        return await AnalyzeAsync(created, input, files, write ?? RevisionWrite.Unguarded, RevisionTaken.YieldToFirstRevision, ct).ConfigureAwait(false);
     }
 
     public async Task<CaseRecord?> ReanalyzeAsync(CaseId caseId, CaseInput input, CancellationToken ct,
-        IReadOnlyDictionary<string, string>? files = null, Func<Task>? beforeWrite = null, bool writeIfStageAnswerMissing = true)
+        IReadOnlyDictionary<string, string>? files = null, RevisionWrite? write = null)
     {
         var existing = await store.GetAsync(caseId, ct).ConfigureAwait(false);
-        return existing is null ? null : (await AnalyzeAsync(existing, input, files, beforeWrite, writeIfStageAnswerMissing, ct).ConfigureAwait(false)).Case;
+        return existing is null ? null : (await AnalyzeAsync(existing, input, files, write ?? RevisionWrite.Unguarded, RevisionTaken.Retry, ct).ConfigureAwait(false)).Case;
     }
 
     /// <summary>Another analysis that took <paramref name="basis"/>'s next revision may hold newer input: nothing is written.</summary>
-    public async Task<CaseRecord> ReanalyzeOnAsync(CaseRecord basis, CaseInput input, IReadOnlyDictionary<string, string> files,
-        Func<Task> beforeWrite, bool writeIfStageAnswerMissing, CancellationToken ct) =>
-        (await AnalyzeAsync(basis, input, files, beforeWrite, writeIfStageAnswerMissing, ct, supersededOnConflict: true).ConfigureAwait(false)).Case;
+    public async Task<CaseRecord> ReanalyzeOnAsync(CaseRecord basis, CaseInput input, IReadOnlyDictionary<string, string> files, RevisionWrite write, CancellationToken ct) =>
+        (await AnalyzeAsync(basis, input, files, write, RevisionTaken.Superseded, ct).ConfigureAwait(false)).Case;
 
     private async Task<IReadOnlyList<PairSnapshot>> SnapshotAsync(CaseId caseId, int revision, CancellationToken ct) =>
         await store.GetAnalysisAsync(caseId, revision, ct).ConfigureAwait(false) is { } stored ? RevisionChanges.Snapshot(stored.Result) : [];
 
-    private async Task<(CaseRecord Case, bool Wrote)> AnalyzeAsync(CaseRecord current, CaseInput input, IReadOnlyDictionary<string, string>? files, Func<Task>? beforeWrite,
-        bool writeIfStageAnswerMissing, CancellationToken ct, bool yieldToConcurrentFirstRevision = false, bool supersededOnConflict = false)
+    // What an analysis does when another took the revision it was to write.
+    private enum RevisionTaken { Retry, YieldToFirstRevision, Superseded }
+
+    private async Task<(CaseRecord Case, bool Wrote)> AnalyzeAsync(CaseRecord current, CaseInput input, IReadOnlyDictionary<string, string>? files, RevisionWrite write,
+        RevisionTaken onTaken, CancellationToken ct)
     {
+        var (beforeWrite, writeIfStageAnswerMissing) = (write.BeforeWrite, write.IfStageAnswerMissing);
         using var activity = AmlTelemetry.Source.StartActivity("AnalyzeCase");
         activity?.SetTag("aml.case_id", current.CaseId.ToString());
         var started = Stopwatch.GetTimestamp();
@@ -94,12 +97,12 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, TimeZoneIn
             ct.ThrowIfCancellationRequested();
             if (beforeWrite is not null) await beforeWrite().ConfigureAwait(false);
             if (await store.AcceptAnalysisAsync(record, status, files, ct).ConfigureAwait(false)) return (Written(basis, record, status, started, activity), true);
-            if (supersededOnConflict)
+            if (onTaken == RevisionTaken.Superseded)
                 throw new CaseInputSupersededException($"Case {basis.CaseId}: revision {record.Revision} was written by another analysis; this re-analysis's input may be older and was not written");
             if (attempt == MaxRevisionAttempts)
                 throw new InvalidOperationException($"Case {basis.CaseId}: revision {record.Revision} was taken by another analysis {attempt} times");
             var latest = await store.GetAsync(basis.CaseId, ct).ConfigureAwait(false) ?? throw new InvalidOperationException($"Case {basis.CaseId} not found");
-            return (latest, yieldToConcurrentFirstRevision && latest.CurrentRevision > 0 ? false : null);
+            return (latest, onTaken == RevisionTaken.YieldToFirstRevision && latest.CurrentRevision > 0 ? false : null);
         }
     }
 

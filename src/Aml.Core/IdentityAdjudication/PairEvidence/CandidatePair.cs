@@ -10,9 +10,8 @@ namespace Aml.Core.IdentityAdjudication.PairEvidence;
 /// </summary>
 internal sealed class CandidatePair
 {
-    private CandidatePair(ScreenedSubject subject, SourceProfile profile, IReadOnlyList<NewsItem> news, DateOnly? asOf, PairTexts texts,
-        NationalIds ids, SuppliedBirth supplied, List<string> findings) =>
-        (Subject, Profile, News, AsOf, Texts, Ids, Supplied, Findings) = (subject, profile, news, asOf, texts, ids, supplied, findings);
+    private CandidatePair(RealDates.Pair real, DateOnly? asOf, PairTexts texts, NationalIds ids, SuppliedBirth supplied, List<string> findings) =>
+        (Subject, Profile, News, AsOf, Texts, Ids, Supplied, Findings) = (real.Subject, real.Profile, real.News, asOf, texts, ids, supplied, findings);
 
     internal ScreenedSubject Subject { get; }
 
@@ -38,7 +37,7 @@ internal sealed class CandidatePair
         var findings = real.Findings.ToList();
         if (RealDates.SuspectDeathChronology(real.Profile)) findings.Add($"{SharedKernel.Findings.FieldConflict}:{SharedKernel.Findings.DateOfDeathField}");
         var texts = PairTexts.Of(stated, PairNotes.ReadNotes(real.Subject, real.Profile, asOf, findings), asOf, findings);
-        return new(real.Subject, real.Profile, real.News, asOf, texts, NationalIdComparison.CompareNationalIds(real.Subject, real.Profile),
+        return new(real, asOf, texts, NationalIdComparison.CompareNationalIds(real.Subject, real.Profile),
             SuppliedBirth.Of(s, p), findings);
     }
 }

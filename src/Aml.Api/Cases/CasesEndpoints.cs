@@ -4,11 +4,8 @@ using Aml.Contracts.Json;
 using Aml.Core.Cases;
 using Aml.Core.Cases.Explanation;
 using Aml.Core.Cases.State;
-using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.SharedKernel.Ids;
-using Aml.Infra.Cases.Txt;
 using Aml.Services.Cases;
-using Aml.Services.PartiesAndLists;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.OpenApi;
 using static Aml.Api.Cases.CaseUploads;
@@ -22,32 +19,8 @@ internal static class CasesEndpoints
     {
         var cases = app.MapGroup("/api/cases").DisableAntiforgery(); // token-based API, no cookies
 
-        cases.MapPost("/", async Task<Results<JsonHttpResult<CaseSummary>, ProblemHttpResult>> (HttpRequest request, CaseService service, StoredCases stored, IReceivedPages pages,
-            CasePagesService casePages, ListService lists, CancellationToken ct) =>
-        {
-            var (item, input, contents, error) = request.HasFormContentType ? await ReadFormAsync(request, pages, casePages, lists, ct) : await ReadJsonAsync(request, pages, casePages, lists, ct);
-            if (input is null) return error!;
-            var (c, inserted) = await service.CreateOrGetAsync(item!.SubjectRef, new TriggerEventId(item.TriggerEventId), input, ct, contents);
-            // The pages still being read go to the Case's job; a Case that already existed is asked of its stored input.
-            if (item.PageUrls is { Count: > 0 }) await casePages.QueueAsync(c.CaseId, inserted ? contents : null, ct);
-            var summary = (await stored.GetSummaryAsync(c.CaseId, ct))! with
-            {
-                PageUrls = inserted ? CasePagesService.Counts(contents!) : null,
-                PageReading = await casePages.JobAsync(c.CaseId, ct),
-            };
-            if (!inserted) return View(summary);
-            request.HttpContext.Response.Headers.Location = $"/api/cases/{c.CaseId}";
-            return View(summary, StatusCodes.Status201Created);
-        })
-        .AddOpenApiOperationTransformer(async (op, ctx, ct) => op.RequestBody = new OpenApiRequestBody
-        {
-            Required = true,
-            Content = new Dictionary<string, OpenApiMediaType>
-            {
-                ["multipart/form-data"] = new() { Schema = await ctx.GetOrCreateSchemaAsync(typeof(CaseUploadForm), cancellationToken: ct) },
-                ["application/json"] = new() { Schema = await ctx.GetOrCreateSchemaAsync(typeof(BatchItemRequest), cancellationToken: ct) },
-            },
-        })
+        cases.MapPost("/", CreateCaseAsync)
+        .WithRequestBody(typeof(CaseUploadForm), typeof(BatchItemRequest))
         .Produces<CaseSummary>(StatusCodes.Status201Created)
         .Produces<CaseSummary>()
         .WithSummary("Create a Case from the export files and run the first analysis; 201 when created, 200 when it already existed")
@@ -56,59 +29,22 @@ internal static class CasesEndpoints
         .WithName("createCase")
         .WithTags(Tags.Cases);
 
-        cases.MapPost("/{caseId}/analyses", async Task<Results<JsonHttpResult<CaseSummary>, NotFound, ProblemHttpResult>> (
-            string caseId, IFormFileCollection files, HttpRequest request, CaseService service, StoredCases stored, IReceivedPages pages, ListService lists,
-            CancellationToken ct) =>
-        {
-            var form = await request.ReadFormAsync(ct);
-            if (SearchListField(form, out var searchList) is { } searchError) return searchError;
-            var (pinned, pageError) = await PinAsync(pages, [.. form["pageIds"].OfType<string>()], ct);
-            if (pinned is null) return pageError!;
-            var (input, contents, error) = await ReadUploadAsync(files, pinned.Files, searchList ? lists : null, ct);
-            if (input is null) return error!;
-            var c = await service.ReanalyzeAsync(new CaseId(caseId), input, ct, contents);
-            return c is null ? TypedResults.NotFound() : View((await stored.GetSummaryAsync(c.CaseId, ct))!);
-        })
-        .AddOpenApiOperationTransformer(async (op, ctx, ct) => op.RequestBody = new OpenApiRequestBody
-        {
-            Required = true,
-            Content = new Dictionary<string, OpenApiMediaType>
-            {
-                ["multipart/form-data"] = new() { Schema = await ctx.GetOrCreateSchemaAsync(typeof(ReanalysisForm), cancellationToken: ct) },
-            },
-        })
+        cases.MapPost("/{caseId}/analyses", ReanalyzeCaseAsync)
+        .WithRequestBody(typeof(ReanalysisForm))
         .Produces<CaseSummary>()
         .WithSummary("Run a new analysis revision with updated input files; returns the Case summary")
         .WithDescription("Send the full set of export files again, as multipart, as for POST /api/cases, when the bank files of an existing Case changed, with pageIds again for every received page the revision is to use: a page is read as it is stored now, so a page fetched again since the last revision is used only here. searchList=true searches the list database again as it is now, as for POST /api/cases; without it the revision has no list search; a list still being imported answers 503 LIST_CHANGING with Retry-After. With Platform:Url set, a public-data platform that cannot read the attached news answers 503 PLATFORM_UNAVAILABLE and writes no revision. A revision that is not complete does not replace the effective result.")
         .WithName("reanalyzeCase")
         .WithTags(Tags.Cases);
 
-        cases.MapGet("/", async Task<Results<JsonHttpResult<CasePage>, ProblemHttpResult>> (
-            string? subjectRef, string? triggerEventId, int? pageSize, string? pageToken, StoredCases stored, CancellationToken ct) =>
-        {
-            if (string.IsNullOrEmpty(subjectRef) && string.IsNullOrEmpty(triggerEventId))
-                return Problems.Of(Problems.InvalidRequest, "Give subjectRef, triggerEventId or both.", "Add ?subjectRef= or ?triggerEventId=.", new { parameter = "subjectRef" });
-            if (Problems.Paging(pageSize, pageToken, out var size, out var after) is { } paging) return paging;
-            return View(await stored.SearchAsync(NullIfEmpty(subjectRef), NullIfEmpty(triggerEventId) is { } trigger ? new TriggerEventId(trigger) : null, size, after, ct));
-        })
+        cases.MapGet("/", FindCasesAsync)
         .Produces<CasePage>()
         .WithSummary("Find Cases by subject and/or trigger event, oldest first, one page at a time")
         .WithDescription("Give subjectRef, triggerEventId or both. Returns one page of Cases and nextPageToken when more follow; pass it back as pageToken.")
         .WithName("findCases")
         .WithTags(Tags.Cases);
 
-        cases.MapGet("/{caseId}", async Task<Results<JsonHttpResult<CaseDetail>, JsonHttpResult<CaseSummary>, NotFound, ProblemHttpResult>> (
-            string caseId, string? view, StoredCases stored, CasePagesService casePages, CancellationToken ct) =>
-        {
-            if (view is not (null or "full" or "summary"))
-                return Problems.Of(Problems.InvalidRequest, $"Unknown view '{view}'.", "Send view=full or view=summary.", new { parameter = "view" });
-            // The job before the Case: a job read as done has written its revision, which the Case read after it holds.
-            var id = new CaseId(caseId);
-            var job = await casePages.JobAsync(id, ct);
-            if (view == "summary")
-                return await stored.GetSummaryAsync(id, ct) is { } s ? View(s with { PageReading = job }) : TypedResults.NotFound();
-            return await stored.GetDetailAsync(id, ct) is { } d ? View(d with { PageReading = job }) : TypedResults.NotFound();
-        })
+        cases.MapGet("/{caseId}", GetCaseAsync)
         .Produces<CaseDetail>()
         .WithOkOneOfByView(nameof(CaseDetail), nameof(CaseSummary))
         .WithSummary("One Case: view=full (default) with the full record of its effective revision, view=summary with the result, a conclusion and one line per hit")
@@ -117,15 +53,7 @@ internal static class CasesEndpoints
         .WithName("getCase")
         .WithTags(Tags.Cases);
 
-        cases.MapGet("/{caseId}/hits/{hit:int}", async Task<Results<JsonHttpResult<HitExplanation>, JsonHttpResult<HitSummary>, NotFound, ProblemHttpResult>> (
-            string caseId, int hit, string? view, int? revision, StoredCases stored, CancellationToken ct) =>
-        {
-            if (view is not (null or "detail" or "summary"))
-                return Problems.Of(Problems.InvalidRequest, $"Unknown view '{view}'.", "Send view=detail or view=summary.", new { parameter = "view" });
-            var id = new CaseId(caseId);
-            if (await stored.GetHitAsync(id, hit, revision, ct) is not var (rev, h)) return TypedResults.NotFound();
-            return view == "summary" ? View(CaseViews.Hit(id, rev, h)) : View(h);
-        })
+        cases.MapGet("/{caseId}/hits/{hit:int}", GetHitAsync)
         .Produces<HitSummary>()
         .WithOkOneOfByView(nameof(HitExplanation), nameof(HitSummary))
         .WithSummary("One hit of the effective revision (or ?revision=): view=detail (default) with the full explanation, view=summary without compared values")
@@ -136,16 +64,14 @@ internal static class CasesEndpoints
 
         cases.MapCaseCandidates();
 
-        cases.MapGet("/{caseId}/revisions", async Task<Results<JsonHttpResult<IReadOnlyList<RevisionLine>>, NotFound>> (string caseId, StoredCases stored, CancellationToken ct) =>
-            await stored.GetRevisionsAsync(new CaseId(caseId), ct) is { } list ? View(list) : TypedResults.NotFound())
+        cases.MapGet("/{caseId}/revisions", ListRevisionsAsync)
         .Produces<IReadOnlyList<RevisionLine>>()
         .WithSummary("Every analysis revision: time, result, whether it is effective and how many changes it made")
         .WithDescription("The analysis history of a Case and which revision is effective.")
         .WithName("listRevisions")
         .WithTags(Tags.Cases);
 
-        cases.MapGet("/{caseId}/revisions/{revision:int}", async Task<Results<JsonHttpResult<AnalysisRecord>, NotFound>> (string caseId, int revision, StoredCases stored, CancellationToken ct) =>
-            await stored.GetAnalysisAsync(new CaseId(caseId), revision, ct) is { } a ? View(a) : TypedResults.NotFound())
+        cases.MapGet("/{caseId}/revisions/{revision:int}", GetRevisionAsync)
         .Produces<AnalysisRecord>()
         .WithSummary("The full record of one revision: result, explanation, lineage and data quality")
         .WithDescription("The audit record: nothing is left out, so it holds identifier values. Lineage gives the input file hashes, the Profile versions and the rule versions. Field meanings are in /api/schemas/revision, codes at /api/codes/{code}.")
@@ -154,6 +80,72 @@ internal static class CasesEndpoints
 
         cases.MapCaseReport(app);
     }
+
+    private static async Task<Results<JsonHttpResult<CaseSummary>, ProblemHttpResult>> CreateCaseAsync(HttpRequest request, CaseIntake intake, CancellationToken ct)
+    {
+        var (taken, error) = request.HasFormContentType ? await CreateFromFormAsync(request, intake, ct) : await CreateFromJsonAsync(request, intake, ct);
+        if (taken is null) return error!;
+        if (!taken.Created) return View(taken.Summary);
+        request.HttpContext.Response.Headers.Location = $"/api/cases/{taken.Summary.CaseId}";
+        return View(taken.Summary, StatusCodes.Status201Created);
+    }
+
+    private static async Task<Results<JsonHttpResult<CaseSummary>, NotFound, ProblemHttpResult>> ReanalyzeCaseAsync(
+        string caseId, IFormFileCollection files, HttpRequest request, CaseIntake intake, CancellationToken ct)
+    {
+        var form = await request.ReadFormAsync(ct);
+        if (SearchListField(form, out var searchList) is { } searchError) return searchError;
+        var upload = new UploadedFiles(files);
+        return (await intake.ReanalyzeAsync(new CaseId(caseId), new CaseUpload(upload.ReadAsync, [.. form["pageIds"].OfType<string>()], searchList, PageUrls.None), ct))
+            .Match<Results<JsonHttpResult<CaseSummary>, NotFound, ProblemHttpResult>>(
+                summary => summary is null ? TypedResults.NotFound() : View(summary), refusal => CaseProblems.Refused(refusal, upload.Problem));
+    }
+
+    private static async Task<Results<JsonHttpResult<CasePage>, ProblemHttpResult>> FindCasesAsync(
+        string? subjectRef, string? triggerEventId, int? pageSize, string? pageToken, StoredCases stored, CancellationToken ct)
+    {
+        if (string.IsNullOrEmpty(subjectRef) && string.IsNullOrEmpty(triggerEventId))
+            return Problems.Of(Problems.InvalidRequest, "Give subjectRef, triggerEventId or both.", "Add ?subjectRef= or ?triggerEventId=.", new { parameter = "subjectRef" });
+        if (Problems.Paging(pageSize, pageToken, out var size, out var after) is { } paging) return paging;
+        return View(await stored.SearchAsync(NullIfEmpty(subjectRef), NullIfEmpty(triggerEventId) is { } trigger ? new TriggerEventId(trigger) : null, size, after, ct));
+    }
+
+    private static async Task<Results<JsonHttpResult<CaseDetail>, JsonHttpResult<CaseSummary>, NotFound, ProblemHttpResult>> GetCaseAsync(
+        string caseId, string? view, StoredCases stored, CasePagesService casePages, CancellationToken ct)
+    {
+        if (view is not (null or "full" or "summary"))
+            return Problems.Of(Problems.InvalidRequest, $"Unknown view '{view}'.", "Send view=full or view=summary.", new { parameter = "view" });
+        // The job before the Case: a job read as done has written its revision, which the Case read after it holds.
+        var id = new CaseId(caseId);
+        var job = await casePages.JobAsync(id, ct);
+        if (view == "summary")
+            return await stored.GetSummaryAsync(id, ct) is { } s ? View(s with { PageReading = job }) : TypedResults.NotFound();
+        return await stored.GetDetailAsync(id, ct) is { } d ? View(d with { PageReading = job }) : TypedResults.NotFound();
+    }
+
+    private static async Task<Results<JsonHttpResult<HitExplanation>, JsonHttpResult<HitSummary>, NotFound, ProblemHttpResult>> GetHitAsync(
+        string caseId, int hit, string? view, int? revision, StoredCases stored, CancellationToken ct)
+    {
+        if (view is not (null or "detail" or "summary"))
+            return Problems.Of(Problems.InvalidRequest, $"Unknown view '{view}'.", "Send view=detail or view=summary.", new { parameter = "view" });
+        var id = new CaseId(caseId);
+        if (await stored.GetHitAsync(id, hit, revision, ct) is not var (rev, h)) return TypedResults.NotFound();
+        return view == "summary" ? View(CaseViews.Hit(id, rev, h)) : View(h);
+    }
+
+    private static async Task<Results<JsonHttpResult<IReadOnlyList<RevisionLine>>, NotFound>> ListRevisionsAsync(string caseId, StoredCases stored, CancellationToken ct) =>
+        await stored.GetRevisionsAsync(new CaseId(caseId), ct) is { } list ? View(list) : TypedResults.NotFound();
+
+    private static async Task<Results<JsonHttpResult<AnalysisRecord>, NotFound>> GetRevisionAsync(string caseId, int revision, StoredCases stored, CancellationToken ct) =>
+        await stored.GetAnalysisAsync(new CaseId(caseId), revision, ct) is { } a ? View(a) : TypedResults.NotFound();
+
+    private static RouteHandlerBuilder WithRequestBody(this RouteHandlerBuilder builder, Type form, Type? json = null) =>
+        builder.AddOpenApiOperationTransformer(async (op, ctx, ct) =>
+        {
+            var content = new Dictionary<string, OpenApiMediaType> { ["multipart/form-data"] = new() { Schema = await ctx.GetOrCreateSchemaAsync(form, cancellationToken: ct) } };
+            if (json is not null) content["application/json"] = new() { Schema = await ctx.GetOrCreateSchemaAsync(json, cancellationToken: ct) };
+            op.RequestBody = new OpenApiRequestBody { Required = true, Content = content };
+        });
 
     // Each schema is referenced, not registered: registering one here inlines its nested types. ContractTests fails if a reference dangles.
     private static RouteHandlerBuilder WithOkOneOfByView(this RouteHandlerBuilder builder, string defaultViewSchema, string summaryViewSchema) =>
@@ -172,8 +164,7 @@ internal static class CasesEndpoints
 
     private static readonly string ItemFix = $"Send subjectRef, triggerEventId and files: .txt, .html or .htm files up to {MaxSizeText} each.";
 
-    private static async Task<(BatchItemRequest? Item, CaseInput? Input, IReadOnlyDictionary<string, string>? Contents, ProblemHttpResult? Error)> ReadFormAsync(HttpRequest request, IReceivedPages pages,
-        CasePagesService casePages, ListService lists, CancellationToken ct)
+    private static async Task<(CaseTaken? Taken, ProblemHttpResult? Error)> CreateFromFormAsync(HttpRequest request, CaseIntake intake, CancellationToken ct)
     {
         IFormCollection form;
         try
@@ -184,30 +175,26 @@ internal static class CasesEndpoints
         // answers it with its own status (413, 408), not as a malformed form.
         catch (Exception e) when (e is InvalidDataException or IOException and not BadHttpRequestException)
         {
-            return (null, null, null, Problems.Of(Problems.InvalidRequest, "The body is not a readable multipart form.", ItemFix, new { parameter = "body" }));
+            return (null, Problems.Of(Problems.InvalidRequest, "The body is not a readable multipart form.", ItemFix, new { parameter = "body" }));
         }
         var (subjectRef, triggerEventId) = (form["subjectRef"].ToString(), form["triggerEventId"].ToString());
         var refErrors = RefErrors(subjectRef, triggerEventId);
         refErrors.AddRange(RefParameters.Where(p => form[p].Count > 1).Select(p => (object)new { parameter = p, problem = "REPEATED" }));
         if (refErrors.Count > 0)
-            return (null, null, null, Problems.Of(Problems.InvalidRequest, $"subjectRef and triggerEventId are required, once each, up to {MaxRefLength} characters.", ItemFix, [.. refErrors]));
-        if (SearchListField(form, out var searchList) is { } searchError) return (null, null, null, searchError);
-        var pageIds = form["pageIds"].OfType<string>().ToList();
-        IReadOnlyList<string?> pageUrls = form["pageUrls"].ToArray();
-        var urls = PageUrls.Read(pageUrls);
-        if (!urls.Taken) return (null, null, null, CaseProblems.PageUrlsRefused(CaseProblems.PageUrlErrors(urls)));
-        var (pinned, pageError) = await PinAsync(pages, pageIds, ct);
-        if (pinned is null) return (null, null, null, pageError);
-        var (input, contents, error) = await ReadUploadAsync(form.Files, pinned.Files, searchList ? lists : null, ct, casePages, urls);
-        return (new BatchItemRequest(subjectRef, triggerEventId, contents ?? [], pageIds, searchList, pageUrls), input, contents, error);
+            return (null, Problems.Of(Problems.InvalidRequest, $"subjectRef and triggerEventId are required, once each, up to {MaxRefLength} characters.", ItemFix, [.. refErrors]));
+        if (SearchListField(form, out var searchList) is { } searchError) return (null, searchError);
+        var urls = PageUrls.Read(form["pageUrls"].ToArray());
+        if (!urls.Taken) return (null, CaseProblems.PageUrlsRefused(CaseProblems.PageUrlErrors(urls)));
+        var upload = new UploadedFiles(form.Files);
+        var taken = await intake.CreateAsync(subjectRef, triggerEventId, new CaseUpload(upload.ReadAsync, [.. form["pageIds"].OfType<string>()], searchList, urls), ct);
+        return taken.Match<(CaseTaken?, ProblemHttpResult?)>(t => (t, null), refusal => (null, CaseProblems.Refused(refusal, upload.Problem)));
     }
 
     // The JSON files are text, hashed as their UTF-8 encoding.
-    private static async Task<(BatchItemRequest? Item, CaseInput? Input, IReadOnlyDictionary<string, string>? Contents, ProblemHttpResult? Error)> ReadJsonAsync(HttpRequest request, IReceivedPages pages,
-        CasePagesService casePages, ListService lists, CancellationToken ct)
+    private static async Task<(CaseTaken? Taken, ProblemHttpResult? Error)> CreateFromJsonAsync(HttpRequest request, CaseIntake intake, CancellationToken ct)
     {
         if (!request.HasJsonContentType())
-            return (null, null, null, Problems.Of(Problems.InvalidRequest, "Send multipart/form-data or application/json.", ItemFix, new { parameter = "Content-Type" }));
+            return (null, Problems.Of(Problems.InvalidRequest, "Send multipart/form-data or application/json.", ItemFix, new { parameter = "Content-Type" }));
         BatchItemRequest? item;
         try
         {
@@ -215,22 +202,17 @@ internal static class CasesEndpoints
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException)
         {
-            return (null, null, null, Problems.Of(Problems.InvalidRequest, "The body is not a JSON object with subjectRef, triggerEventId and files.", ItemFix, new { parameter = "body" }));
+            return (null, Problems.Of(Problems.InvalidRequest, "The body is not a JSON object with subjectRef, triggerEventId and files.", ItemFix, new { parameter = "body" }));
         }
         // The same rules as the multipart form: a missing or malformed ref is INVALID_REQUEST, an unreadable file UNSUPPORTED_FILE.
         var validation = CaseUploads.ValidateItem(item);
         if (item is null || validation.ReferenceErrorCount > 0 || !validation.HasFiles)
-            return (null, null, null, Problems.Of(Problems.InvalidRequest, $"subjectRef and triggerEventId (up to {MaxRefLength} characters) and files are required.", ItemFix, [.. validation.Errors]));
+            return (null, Problems.Of(Problems.InvalidRequest, $"subjectRef and triggerEventId (up to {MaxRefLength} characters) and files are required.", ItemFix, [.. validation.Errors]));
         if (validation.Errors.Count > 0)
-            return (null, null, null, Problems.Of(Problems.UnsupportedFile, "Some files cannot be read", FileFix, [.. validation.Errors]));
+            return (null, Problems.Of(Problems.UnsupportedFile, "Some files cannot be read", FileFix, [.. validation.Errors]));
         var urls = PageUrls.Read(item.PageUrls);
-        if (!urls.Taken) return (null, null, null, CaseProblems.PageUrlsRefused(CaseProblems.PageUrlErrors(urls)));
-        var (pinned, pageError) = await PinAsync(pages, item.PageIds, ct);
-        if (pinned is null) return (null, null, null, pageError);
-        var files = pinned.Join(item.Files, item.PageIds);
-        var (searched, read) = item.SearchList ? await SearchListAsync(files, lists, ct) : (files, TxtCaseReader.ReadFiles(files));
-        var (all, input) = await ReceiveUrlsAsync(casePages, urls, searched, read, ct);
-        return (item with { Files = all }, input, all, null);
+        if (!urls.Taken) return (null, CaseProblems.PageUrlsRefused(CaseProblems.PageUrlErrors(urls)));
+        return (await intake.CreateAsync(item, urls, ct)).Match<(CaseTaken?, ProblemHttpResult?)>(t => (t, null), refused => (null, CaseProblems.Pages(refused)));
     }
 
     private static JsonHttpResult<T> View<T>(T value, int status = StatusCodes.Status200OK) => TypedResults.Json(value, AmlJson.Options, statusCode: status);

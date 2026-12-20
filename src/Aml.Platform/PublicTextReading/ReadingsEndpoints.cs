@@ -3,8 +3,6 @@ using System.Text.Json;
 using Aml.Contracts.Json;
 using Aml.Contracts.PublicTextReading;
 using Aml.Core.PublicTextReading;
-using Aml.Core.PublicTextReading.Digest;
-using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.SharedKernel;
 using Aml.Hosting.Host;
 using Aml.Services.PublicTextReading.Stages;
@@ -22,18 +20,7 @@ internal static class ReadingsEndpoints
 
     public static void MapReadings(this IEndpointRouteBuilder app)
     {
-        var model = app.ServiceProvider.GetService<INewsModel>();
-        app.MapPost("/v1/readings", async Task<Results<Ok<ReadTextResponse>, ProblemHttpResult>> (HttpRequest http, INewsStageReadings readings, CancellationToken ct) =>
-        {
-            var (request, refused) = await ReadBodyAsync(http, ct);
-            if (refused is not null) return refused;
-            if (Errors(request) is { Count: > 0 } errors)
-                return ProblemResponses.Of(ProblemResponses.InvalidRequest, "Some items cannot be read.", Fix, [.. errors]);
-            var requests = request!.Items!.Select((item, i) => new NewsStageRequest(i.ToString(CultureInfo.InvariantCulture), [.. item!.Texts!.Select(t => t!)],
-                [.. item.Names!.Select(n => n!)], item.PublishedOn, item.DigestOnly == true)).ToList();
-            var (read, digests) = await ReadAsync(requests, request.AsOf, readings, model, ct);
-            return TypedResults.Ok(new ReadTextResponse(ReadTextResponse.CurrentSchemaVersion, [.. requests.Select(r => read[r.ReadingKey].Stage)], digests));
-        })
+        app.MapPost("/v1/readings", ReadTextAsync)
         .Accepts<ReadTextRequest>("application/json")
         .WithSummary("Read the stage and the digests of the news attached to list Profiles and received-page persons: per item, in the items' order")
         .WithDescription("Each item is one Profile's attached news texts, in file order, the Profile's names, optionally each text's publication date (publishedOn, null where "
@@ -51,6 +38,18 @@ internal static class ReadingsEndpoints
         .WithTags(Tag);
     }
 
+    private static async Task<Results<Ok<ReadTextResponse>, ProblemHttpResult>> ReadTextAsync(HttpRequest http, AttachedNewsReadings readings, CancellationToken ct)
+    {
+        var (request, refused) = await ReadBodyAsync(http, ct);
+        if (refused is not null) return refused;
+        if (Errors(request) is { Count: > 0 } errors)
+            return ProblemResponses.Of(ProblemResponses.InvalidRequest, "Some items cannot be read.", Fix, [.. errors]);
+        var requests = request!.Items!.Select((item, i) => new NewsStageRequest(i.ToString(CultureInfo.InvariantCulture), [.. item!.Texts!.Select(t => t!)],
+            [.. item.Names!.Select(n => n!)], item.PublishedOn, item.DigestOnly == true)).ToList();
+        var (read, digests) = await readings.ReadAsync(requests, request.AsOf, ct);
+        return TypedResults.Ok(new ReadTextResponse(ReadTextResponse.CurrentSchemaVersion, [.. requests.Select(r => read[r.ReadingKey].Stage)], digests));
+    }
+
     // Not bound by the framework, which logs a parser's message quoting the character it stopped at.
     private static async Task<(ReadTextRequest? Request, ProblemHttpResult? Refused)> ReadBodyAsync(HttpRequest http, CancellationToken ct)
     {
@@ -65,31 +64,6 @@ internal static class ReadingsEndpoints
         {
             return (null, ProblemResponses.Of(ProblemResponses.InvalidRequest, "The body is not readable JSON.", Fix, new { parameter = "body", problem = "MALFORMED" }));
         }
-    }
-
-    // The digests are read while the stage readings are awaited; a cancelled request or a failed stage reading stops them.
-    private static async Task<(IReadOnlyDictionary<string, NewsReading> Read, List<IReadOnlyList<NewsDigestReading>> Digests)> ReadAsync(
-        List<NewsStageRequest> requests, DateOnly? asOf, INewsStageReadings readings, INewsModel? model, CancellationToken ct)
-    {
-        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        var reader = model is null ? null : new NewsModelMemo(model).Until(stop.Token);
-        var digesting = Task.Run(() => requests.Select(r => (IReadOnlyList<NewsDigestReading>)[.. r.Texts.Select((text, t) =>
-        {
-            stop.Token.ThrowIfCancellationRequested();
-            return NewsDigests.ReadDigest(text, r.Names, reader, r.PublishedOn?[t], asOf);
-        })]).ToList(), CancellationToken.None);
-        IReadOnlyDictionary<string, NewsReading> read;
-        try
-        {
-            read = await readings.ReadAsync(requests, asOf ?? default, ct);
-        }
-        catch
-        {
-            await stop.CancelAsync();
-            await ((Task)digesting).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-            throw;
-        }
-        return (read, await digesting);
     }
 
     // Never a value of the request.

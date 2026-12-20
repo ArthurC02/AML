@@ -73,7 +73,7 @@ public class ModelArithmeticTests
         // O, B-X, I-X.
         var probabilities = new float[,] { { 0.5f, 0.25f, 0.25f }, { 1, 0, 0 }, { 0, 1, 0 } };
 
-        DocumentRoles.AddMentionFeatures(features, 1, 0, (0, 2), hidden, probabilities, 1, 1);
+        DocumentRoles.AddMentionFeatures(features, 1, 0, (0, 2), new(hidden, probabilities, Roles: 1));
 
         Assert.Equal(new float[] { 0, 0, 0, 0, 0, 0, 3, 0.75f, 0.25f, 0, 0, 0 }, features.Cast<float>());
     }

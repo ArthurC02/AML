@@ -22,33 +22,37 @@ internal static class EventAnswers
     {
         var said = entities.Select(_ => new SaidOverSentences()).ToList();
         var many = asked.Where(q => q.Whole && !q.CaseOnly).Select(q => q.Entity).Distinct().Count() > ManySuspects;
+        StepLimits Limits(Question q) => new(Organisation: IsOrganisation(entities[q.Entity].Role), ManySuspects: many, Release: release);
         foreach (var (q, labels) in asked.Zip(answers).Where(x => !x.First.Whole))
-            said[q.Entity].Add(q, labels, IsOrganisation(entities[q.Entity].Role), many, release);
+            said[q.Entity].Add(q, labels, Limits(q));
         var anchored = said.Select((d, i) => defendants.Contains(i) || d.ListsAny).ToList();
         foreach (var (q, labels) in asked.Zip(answers).Where(x => x.First.Whole && anchored[x.First.Entity]))
-            said[q.Entity].Add(q, labels, IsOrganisation(entities[q.Entity].Role), many, release);
+            said[q.Entity].Add(q, labels, Limits(q));
         return said;
     }
 
-    private static bool Gives(Question q, NewsEventType type, bool organisation, bool manySuspects, bool release) =>
-        (!organisation || OrganisationSteps.Contains(type))
-        && (!q.Whole || !manySuspects || WholeCaseSteps.Contains(type))
-        && (!q.CaseOnly || WholeCaseSteps.Contains(type))
-        && !(release && type == NewsEventType.PriorRecord && RulingBelow.IsMatch(q.Sentence));
+    internal readonly record struct StepLimits(bool Organisation, bool ManySuspects, bool Release)
+    {
+        internal bool Gives(Question q, NewsEventType type) =>
+            (!Organisation || OrganisationSteps.Contains(type))
+            && (!q.Whole || !ManySuspects || WholeCaseSteps.Contains(type))
+            && (!q.CaseOnly || WholeCaseSteps.Contains(type))
+            && !(Release && type == NewsEventType.PriorRecord && RulingBelow.IsMatch(q.Sentence));
+    }
 
     /// <summary>Noisy-or over the sentences (1 − Π(1 − p)): several weak sentences together can list a label.</summary>
     internal sealed class SaidOverSentences
     {
         private readonly Dictionary<(NewsEventType, NewsCertainty), (double None, double Top, string Quote)> _labels = [];
 
-        public void Add(Question q, IReadOnlyDictionary<string, float> answer, bool organisation, bool manySuspects, bool release)
+        public void Add(Question q, IReadOnlyDictionary<string, float> answer, StepLimits limits)
         {
-            foreach (var (label, p) in answer) Add(q, label, p, organisation, manySuspects, release);
+            foreach (var (label, p) in answer) Add(q, label, p, limits);
         }
 
-        private void Add(Question q, string label, float p, bool organisation, bool manySuspects, bool release)
+        private void Add(Question q, string label, float p, StepLimits limits)
         {
-            if (Label(label) is not { } key || !Gives(q, key.Type, organisation, manySuspects, release)) return;
+            if (Label(label) is not { } key || !limits.Gives(q, key.Type)) return;
             var (none, top, quote) = _labels.TryGetValue(key, out var f) ? f : (1.0, -1.0, "");
             _labels[key] = (none * (1.0 - p), Math.Max(top, p), p > top ? Quote(q.Sentence) : quote);
         }

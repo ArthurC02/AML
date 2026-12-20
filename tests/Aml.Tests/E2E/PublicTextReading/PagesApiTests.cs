@@ -145,6 +145,11 @@ public sealed class PagesApiTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Equal(HttpStatusCode.Conflict, early.StatusCode);
         var notReady = JsonNode.Parse(await early.Content.ReadAsStringAsync(ct))!;
         Assert.Equal(("/api/codes/PAGE_NOT_READY", pageId, "PENDING"), ((string)notReady["type"]!, (string)notReady["errors"]![0]!["pageId"]!, (string)notReady["errors"]![0]!["status"]!));
+        // A multipart request naming the page and sending no files: the pages are checked before the files.
+        using var noFiles = new MultipartFormDataContent { { new StringContent("s-page"), "subjectRef" }, { new StringContent("e-no-files"), "triggerEventId" }, { new StringContent(pageId), "pageIds" } };
+        using var withoutFiles = await client.PostAsync("/api/cases", noFiles, ct);
+        Assert.Equal((HttpStatusCode.Conflict, "/api/codes/PAGE_NOT_READY"),
+            (withoutFiles.StatusCode, (string?)JsonNode.Parse(await withoutFiles.Content.ReadAsStringAsync(ct))!["type"]));
 
         gate.Set();
         await Wait.UntilAsync(async () => JsonNode.Parse(await client.GetStringAsync($"/api/pages/{pageId}", ct))!, p => (string?)p["status"] == "READ", "the page to be read", ct);

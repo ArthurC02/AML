@@ -142,6 +142,8 @@ public static class CaseAnalyzer
     // Read here with these stage readers, or made elsewhere.
     private sealed record NewsReadings(IReadOnlyList<IStageReader>? StageReaders, IReadOnlyDictionary<string, NewsStageReading>? Made);
 
+    private sealed record UndecidedHit(SourceProfile Profile, int Rows, IReadOnlyList<SourceCondition> Conditions, IReadOnlyList<NewsItem> News);
+
     /// <param name="rows">None for a Profile only the list search found (not RCA, no list flags).</param>
     private static HitResult Hit(CaseInput input, string profileId, IReadOnlyList<CandidateRow> rows, DateOnly today, NewsReadings stageReadings,
         IdentityRules rules)
@@ -156,7 +158,7 @@ public static class CaseAnalyzer
         // A reading is used only by an ADVERSE_MEDIA condition: required there, and only there.
         if (stageReadings.Made is not null && news.Count > 0 && reading is null && conditions.Any(c => c.Type == ListType.AdverseMedia))
             throw new ArgumentException($"A stage reading is needed for the attached news of {profile.ProfileKey}, which has an ADVERSE_MEDIA condition.", nameof(stageReadings));
-        return Pair(input.Subject, profile, rows.Count, conditions, news, today, rules);
+        return Pair(input.Subject, new(profile, rows.Count, conditions, news), today, rules);
     }
 
     // The stage comes from the pinned page, so the models are not asked again; the relevance facts are read here, as the
@@ -165,17 +167,17 @@ public static class CaseAnalyzer
     {
         var profile = PageCandidates.Profile(person);
         var news = PageCandidates.News(page, person);
-        return Pair(input.Subject, profile, 0, SourceConditions.FromPage(person, profile, AmlRelevanceStated.Read(news.Text, profile.Names)), [news], today, rules);
+        return Pair(input.Subject, new(profile, 0, SourceConditions.FromPage(person, profile, AmlRelevanceStated.Read(news.Text, profile.Names)), [news]), today, rules);
     }
 
     // The identity reads nothing from the page text: no stated age, birth date, gender or identifier is a firm's.
     private static HitResult FirmHit(CaseInput input, PageRecord page, SourceProfile profile, DateOnly today, IdentityRules rules) =>
-        Pair(input.Subject, profile, 0, SourceConditions.FromPageJudgment(page.Judgment!), [PageCandidates.News(page, profile.ProfileKey)], today, rules, readNews: false);
+        Pair(input.Subject, new(profile, 0, SourceConditions.FromPageJudgment(page.Judgment!), [PageCandidates.News(page, profile.ProfileKey)]), today, rules, readNews: false);
 
     /// <param name="readNews">False: the news is the hit's source only.</param>
-    private static HitResult Pair(ScreenedSubject subject, SourceProfile profile, int rows, IReadOnlyList<SourceCondition> conditions, IReadOnlyList<NewsItem> news,
-        DateOnly today, IdentityRules rules, bool readNews = true)
+    private static HitResult Pair(ScreenedSubject subject, UndecidedHit hit, DateOnly today, IdentityRules rules, bool readNews = true)
     {
+        var (profile, rows, conditions, news) = hit;
         var identity = IdentityDecisionPolicy.Decide(subject, profile, readNews ? news : [], today, rules.NameFrequency, rules.MatchWeight);
         var pair = AssessmentPolicy.Assess(conditions, identity);
         var disposition = DispositionPolicy.Recommend(subject, profile, conditions, identity, news.Count > 0, today);

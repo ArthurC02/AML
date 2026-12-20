@@ -36,7 +36,8 @@ internal static class DocumentFaithfulness
             return $"{at}.identifiers[{N(identifier.k)}].at";
         if (p.Events.Select((e, k) => (e, k)).FirstOrDefault(x => x.e.At is { } a && !Within(text, a, 1)) is { e: not null } located)
             return $"{at}.events[{N(located.k)}].at";
-        return ReadingFaithfulness.StageUnfaithful(p.StageBasis, p.StageReasonCodes, p.StageReaders, [pageText], $"{at}.stageBasis", $"{at}.stageReasonCodes", $"{at}.stageReaders", knownCode)
+        return ReadingFaithfulness.StageUnfaithful(new(p.StageBasis, $"{at}.stageBasis"), new(p.StageReasonCodes, $"{at}.stageReasonCodes"),
+                new(p.StageReaders, $"{at}.stageReaders"), [pageText], knownCode)
             ?? ReadingFaithfulness.EventsUnfaithful(p.Events.Select(e => e.Event), text, $"{at}.events");
     }
 

@@ -24,6 +24,7 @@ builder.Services.AddSingleton<INewsStageReadings, InProcessNewsStageReadings>();
 // The bank's schema, but only the page and job tables are ever written: no Case, list or customer reaches it.
 builder.Services.AddDatabase(builder.Configuration, "aml-platform.db");
 builder.Services.AddNewsModel(builder.Configuration);
+builder.Services.AddSingleton<AttachedNewsReadings>();
 builder.Services.AddPageReading();
 // Nothing of a search is kept: the bank keeps the run, and fetches the pages it keeps by readUrls.
 builder.Services.AddWebSearchProvider(builder.Configuration);

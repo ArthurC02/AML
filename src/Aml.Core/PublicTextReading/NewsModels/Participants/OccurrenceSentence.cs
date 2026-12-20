@@ -14,11 +14,12 @@ internal sealed class OccurrenceSentence
     internal const int Labels = EventLabels.WithoutLast;
     private const float Present = .001f;
 
-    internal OccurrenceSentence(EventRoster roster, SentencePositions positions, int[][] mentions, int[][] located, string s, int j, int[] part, Word[] words)
+    internal OccurrenceSentence(EventRoster roster, SentencePositions positions, EntityPlaces places, string s, int j, int[] part, Word[] words)
     {
+        var located = places.Located;
         Roster = roster;
         Positions = positions;
-        Mentions = mentions;
+        Mentions = places.Mentions;
         Text = s;
         Index = j;
         Part = part;

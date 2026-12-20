@@ -8,9 +8,7 @@ namespace Aml.Core.PublicTextReading.Stages.Rules;
 internal static class ReportRules
 {
     // A judgment's non-defendant gets a stage only from the clause naming them; a co-defendant's clause is not theirs.
-    internal static LegalStage? KeywordStage(ClauseScope c) => c.Other ? null
-        : LastStageIn(c.Clause, c.Sentence.Attributable && (!c.Bystander || c.Mine), c.Sentence.Own && (!c.Bystander || c.Mine),
-            c.Unnamed && c.Sentence.Attributable);
+    internal static LegalStage? KeywordStage(ClauseScope c) => c.Other ? null : LastStageIn(c);
 
     // A judgment names many besides its defendants (witnesses, account holders): for them its subjectless 起訴 is the defendants'.
     internal static bool Bystander(RulingResult ruling) => ruling.Judgment && !ruling.Defendant;
@@ -29,8 +27,12 @@ internal static class ReportRules
 
     // A conviction or an acquittal only in a sentence naming them (a judgment names many people); 提起公訴 also where the
     // text names them nowhere.
-    private static LegalStage? LastStageIn(string clause, bool attributable, bool own, bool unnamed)
+    private static LegalStage? LastStageIn(ClauseScope c)
     {
+        var clause = c.Clause;
+        var attributable = c.Sentence.Attributable && (!c.Bystander || c.Mine);
+        var own = c.Sentence.Own && (!c.Bystander || c.Mine);
+        var unnamed = c.Unnamed && c.Sentence.Attributable;
         var found = new List<(int End, LegalStage Stage)>();
         if (attributable)
         {

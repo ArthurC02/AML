@@ -80,7 +80,8 @@ public sealed class CasePagesService(IJobStore jobs, ICaseStore cases, CaseServi
         if (!waitOver && job.PageIds.Any(id => !found.ContainsKey(id))) throw new PagesPendingException(PagesPending);
         var updated = Files(job.PageIds.Distinct(), found, waitOver: true, new Dictionary<string, string>(files),
             files.Any(f => RequestedPages.IsFile(f.Key)) ? RequestedPages.In(files) : null);
-        return (job.CaseId, await CasePageReanalysis.ReanalyzeAsync(analyses, caseFiles, basis, files, updated, beforeWrite, lastAttempt, ct).ConfigureAwait(false));
+        return (job.CaseId, await CasePageReanalysis.ReanalyzeAsync(analyses, caseFiles, basis, files, updated,
+            new RevisionWrite(beforeWrite, IfStageAnswerMissing: lastAttempt), ct).ConfigureAwait(false));
     }
 
     public async Task<JobOutcome> RunAsync(JobAttempt attempt, CancellationToken ct)

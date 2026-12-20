@@ -36,7 +36,7 @@ public sealed class AdditionFeaturesTests
         var context = new Dictionary<(string Form, string Sentence), float[]> { [("張文華", Text)] = new float[25] };
         context[("張文華", Text)][Label("Arrest")] = .7f;
 
-        var x = AdditionFeatures.Of(Label("Arrest"), [0], Subject(.5), roster, reading, context, core: true, found: false, verifier: .3f, auto: true)!;
+        var x = AdditionFeatures.Of(Label("Arrest"), [0], Subject(.5), new(roster, reading, context), new(Core: true, Found: false, Verifier: .3f), auto: true)!;
 
         var one = FeatureScales.Count(1);
         Assert.Equal(50, x.Length);
@@ -56,6 +56,6 @@ public sealed class AdditionFeaturesTests
     {
         var (roster, reading) = Read(0f);
 
-        Assert.Null(AdditionFeatures.Of(Label("Indictment"), [0], Subject(0), roster, reading, new Dictionary<(string, string), float[]>(), false, false, 0, true));
+        Assert.Null(AdditionFeatures.Of(Label("Indictment"), [0], Subject(0), new(roster, reading, new Dictionary<(string, string), float[]>()), new(Core: false, Found: false, Verifier: 0), auto: true));
     }
 }

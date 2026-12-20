@@ -58,7 +58,7 @@ public sealed class StageReadingsPortRetryTests : ServiceTestBase
         var port = Prepared(new Model(StageReaderNames.LanguageModel, null));
 
         await Assert.ThrowsAsync<StageAnswerMissingException>(() =>
-            Service(port).CreateAsync("s-missing", new TriggerEventId("e-missing"), Input(), ct, caseId: new CaseId("c-missing"), writeIfStageAnswerMissing: false));
+            Service(port).CreateAsync("s-missing", new TriggerEventId("e-missing"), Input(), ct, caseId: new CaseId("c-missing"), write: new RevisionWrite(null, IfStageAnswerMissing: false)));
 
         Assert.Equal(0, (await _cases.GetAsync(new CaseId("c-missing"), ct))!.CurrentRevision);
     }

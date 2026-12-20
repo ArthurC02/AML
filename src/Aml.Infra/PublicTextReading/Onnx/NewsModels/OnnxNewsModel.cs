@@ -40,15 +40,15 @@ public sealed class OnnxNewsModel : INewsModel, IDisposable
             var nerAsciiLower = NewsModelDirectory.Enabled(nerRoot, "aml_ner_ascii_lower");
             var hashes = (Ner: NewsModelDirectory.CompleteHash(NewsModelDirectory.NerFile(directory, NewsModelDirectory.Model)),
                 Event: NewsModelDirectory.CompleteHash(NewsModelDirectory.EventFile(directory, NewsModelDirectory.Model)));
+            var opened = new ModelPair(directory, nerRoot, evRoot, tags, ner, ev, options, hashes);
             (documentRoles, var hiddenSize) = NewsModelDirectory.Enabled(nerRoot, "aml_ner_document_roles")
-                ? NewsModelDirectory.LoadDocumentRoles(directory, nerRoot, tags, ner, options) : (null, 0);
+                ? NewsModelDirectory.LoadDocumentRoles(opened) : (null, 0);
             eventLabels = NewsModelDirectory.Labels(NewsModelDirectory.EventFile(directory, "config.json"));
             (eventContext, eventContextVersion, hiddenSize, eventHiddenSize) = NewsModelDirectory.Enabled(evRoot, "aml_event_document_context")
-                ? NewsModelDirectory.LoadEventContext(directory, evRoot, nerRoot, tags, ner, ev, options, hashes.Ner) : (null, 0, hiddenSize, 0);
+                ? NewsModelDirectory.LoadEventContext(opened) : (null, 0, hiddenSize, 0);
             reader = new NerReader(ner, tokenizer, tags.Length, hiddenSize, nerAsciiLower);
             evidence = evidenceDirectory is null ? null : new OnnxEventEvidence(evidenceDirectory, hashes, tokenizer);
-            Version = NewsModelDirectory.ModelVersion(directory, hashes, nerAsciiLower, eventCaptionVersion, documentRoles is not null, eventContext is not null, eventContextVersion)
-                + (evidence is null ? "" : $" evidence:{evidence.Version}");
+            Version = NewsModelDirectory.ModelVersion(opened) + (evidence is null ? "" : $" evidence:{evidence.Version}");
         }
         catch
         {

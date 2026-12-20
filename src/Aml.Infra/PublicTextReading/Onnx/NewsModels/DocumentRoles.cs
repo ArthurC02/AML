@@ -3,6 +3,12 @@ using Microsoft.ML.OnnxRuntime.Tensors;
 
 namespace Aml.Infra.PublicTextReading.Onnx.NewsModels;
 
+/// <summary>The encoder's hidden states and the tag probabilities of a text's tokens, with the count of roles the tags name.</summary>
+internal sealed record TokenStates(float[,] Hidden, float[,] Probabilities, int Roles)
+{
+    internal int Size => Hidden.GetLength(1);
+}
+
 internal static class DocumentRoles
 {
     internal static void Apply(InferenceSession session, string normalized, List<BertWordPiece.Token> tokens, float[,] probs, float[,] hidden, string[] tags)
@@ -24,28 +30,25 @@ internal static class DocumentRoles
         var groups = NerTags.Spans(greedy).GroupBy(s => text[tokens[s.From].Start..tokens[s.To - 1].End], StringComparer.Ordinal)
             .Select(g => g.Select(s => (s.From, s.To)).ToList()).ToList();
         var count = groups.Count == 0 ? 0 : groups.Max(g => g.Count);
-        var size = hidden.GetLength(1);
-        var roleCount = labels.Length / 2;
-        var features = new float[groups.Count, count, size + 1 + roleCount];
+        var states = new TokenStates(hidden, probabilities, labels.Length / 2);
+        var features = new float[groups.Count, count, states.Size + 1 + states.Roles];
         var mask = new float[groups.Count, count];
-        for (var g = 0; g < groups.Count; g++) AddGroupFeatures(features, mask, g, groups[g], hidden, probabilities, size, roleCount);
+        for (var g = 0; g < groups.Count; g++) AddGroupFeatures(features, mask, g, groups[g], states);
         return (groups, features, mask);
     }
 
-    private static void AddGroupFeatures(float[,,] features, float[,] mask, int g, List<(int From, int To)> group, float[,] hidden, float[,] probabilities,
-        int size, int roleCount)
+    private static void AddGroupFeatures(float[,,] features, float[,] mask, int g, List<(int From, int To)> group, TokenStates states)
     {
         for (var m = 0; m < group.Count; m++)
         {
             mask[g, m] = 1;
-            AddMentionFeatures(features, g, m, group[m], hidden, probabilities, size, roleCount);
+            AddMentionFeatures(features, g, m, group[m], states);
         }
     }
 
-    internal static void AddMentionFeatures(float[,,] features, int g, int m, (int From, int To) mention, float[,] hidden, float[,] probabilities,
-        int size, int roleCount)
+    internal static void AddMentionFeatures(float[,,] features, int g, int m, (int From, int To) mention, TokenStates states)
     {
-        var values = MentionMeans.Over(hidden, probabilities, mention.From, mention.To, size, roleCount, 0);
+        var values = MentionMeans.Over(states.Hidden, states.Probabilities, mention.From, mention.To, states.Size, states.Roles, 0);
         for (var j = 0; j < values.Length; j++) features[g, m, j] += values[j];
     }
 

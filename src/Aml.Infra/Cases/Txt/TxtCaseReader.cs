@@ -5,6 +5,7 @@ using Aml.Core.Cases;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Infra.PartiesAndLists.Txt;
+using Aml.Infra.SharedKernel.Html;
 using Aml.Services.Ports;
 
 namespace Aml.Infra.Cases.Txt;
@@ -15,6 +16,12 @@ namespace Aml.Infra.Cases.Txt;
 public sealed class TxtCaseReader : ICaseInputFiles
 {
     CaseInput ICaseInputFiles.Read(IReadOnlyDictionary<string, string> files) => ReadFiles(files);
+
+    CaseInput ICaseInputFiles.Read(IReadOnlyDictionary<string, byte[]> files) => ReadFiles(files);
+
+    string ICaseInputFiles.Text(byte[] file) => TextFiles.Decode(file, out _);
+
+    void ICaseInputFiles.RequireFilesOfTableRows(CaseInput input, IEnumerable<string> requestFileNames) => RequireFilesOfTableRows(input, requestFileNames);
 
     private const string CustomerCategory = "客戶";
 

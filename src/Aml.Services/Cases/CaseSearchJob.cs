@@ -45,7 +45,8 @@ public sealed class CaseSearchJob(SearchService searches, KeptPages keptPages, I
         List<WrittenFile> written = [.. updated.Where(f => !files.TryGetValue(f.Key, out var held) || held != f.Value)
             .Select(f => new WrittenFile(f.Key, PageSnapshots.TextHash(f.Value)))];
         if (written.Count > 0) await searches.SaveIntentAsync(searchId, new SearchWriteIntent(basis.CurrentRevision, written), beforeWrite, ct).ConfigureAwait(false);
-        return await CasePageReanalysis.ReanalyzeAsync(analyses, caseFiles, basis, files, updated, beforeWrite, lastAttempt, ct).ConfigureAwait(false);
+        return await CasePageReanalysis.ReanalyzeAsync(analyses, caseFiles, basis, files, updated, new RevisionWrite(beforeWrite, IfStageAnswerMissing: lastAttempt), ct)
+            .ConfigureAwait(false);
     }
 
     // The earliest revision after the intent's basis holding one of its files, each naming the run (no client file can:

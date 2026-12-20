@@ -1,6 +1,5 @@
 using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.PublicTextReading.NewsModels.CrossSentence;
-using Aml.Core.PublicTextReading.NewsModels.Owners;
 using Aml.Core.PublicTextReading.NewsModels.SuspectClauses;
 
 namespace Aml.Core.PublicTextReading.NewsModels.PairedEvidence;
@@ -19,35 +18,33 @@ internal sealed record DecidedEvents(int[] Entities, HashSet<string> Labels, IRe
             ?? throw new InvalidDataException("The subject reader's bag has an unexpected shape"));
         var cast = new Lazy<float[]>(() => (d.Cast is null ? null : BagScore.Read(bag.Select(r => d.Cast.Build(r.Person, r.SentenceIndex)), d.Models.CastReader))
             ?? throw new InvalidDataException("The cast reader's bag has an unexpected shape"));
-        var decided = Enumerable.Range(0, EventLabels.All.Count).Select(k => Decide(k, s, actors, who, accepted, d, auto, subject, cast))
-            .Where(x => x.Listed).ToList();
+        var decided = Enumerable.Range(0, EventLabels.All.Count).Select(Decide).Where(x => x.Listed).ToList();
         var admitted = decided.Select(x => (x.K, x.P, Quote: Quote(x.K, actors, d))).Where(x => x.Quote is not null)
             .ToDictionary(x => EventLabels.All[x.K], x => (x.P, x.Quote!));
         return new(actors, [.. decided.Select(x => EventLabels.All[x.K])], admitted);
-    }
 
-    private static (int K, bool Listed, double P) Decide(int k, int s, int[] actors, EventSubject who, HashSet<string> accepted, DocumentEvidence d, bool auto,
-        Lazy<float[]> subject, Lazy<float[]> cast)
-    {
-        string h = EventLabels.All[k];
-        var found = accepted.Contains(h);
-        var verifier = d.Vote.Scores.GetValueOrDefault((s, k));
-        var x = AdditionFeatures.Of(k, actors, who, d.Roster, d.Reading, d.Context, d.Core[s].Contains(h), found, verifier, auto);
-        var score = x is null ? 0 : d.Models.Addition(x);
-        var (evidenced, paired) = LabelWitnesses.Of(k, actors, d.Roster, d.Reading, d.Context);
-        var rival = RivalClauseEvidence.Of(k, actors, d.Roster.Sentences, d.Roster.Entities, d.Roster.Questions, d.Roster.Answers, d.Views)
-            ?? throw new InvalidDataException("The clause evidence has an unexpected shape");
-        var settled = new EventSettlement(found, score, d.Models.AdditionBar, evidenced, paired, OwnClauseEvidence.Of(k, actors, d.Views), rival).Settled;
-        var listed = PairedEvidenceRule.Lists(settled, paired, () => subject.Value[k], () => cast.Value[k]);
-        if (!listed) return (k, false, 0);
-        // The readers' scores are read only where the rule asked them, so reading them here asks nothing again.
-        float[] readers = settled ? [] : subject.Value[k] >= PairedEvidenceRule.Bar ? [subject.Value[k]] : [cast.Value[k]];
-        var scores = d.Vote.Scores.TryGetValue((s, k), out var vote) ? [vote, score] : new[] { score };
-        var agreements = d.Reading.Evidence.Where(t => t.Site.Label == h && actors.Contains(t.Site.Who) && t.Site.Paired).Select(t => t.Site.Agreement);
-        var clauses = actors.SelectMany(a => d.Views[a]).Select(r => r.Prob.GetValueOrDefault(h));
-        // Never under the listing threshold, which is not a measured probability (watchlist-and-adverse-information.md#decision).
-        var p = scores.Concat(agreements).Concat(clauses).Concat(readers).Where(float.IsFinite).Append(EventAnswers.EventThresholdAsFloat).Max();
-        return (k, true, p);
+        (int K, bool Listed, double P) Decide(int k)
+        {
+            string h = EventLabels.All[k];
+            var found = accepted.Contains(h);
+            var verifier = d.Vote.Scores.GetValueOrDefault((s, k));
+            var x = AdditionFeatures.Of(k, actors, who, d.RosterReading, new LabelStanding(d.Core[s].Contains(h), found, verifier), auto);
+            var score = x is null ? 0 : d.Models.Addition(x);
+            var (evidenced, paired) = LabelWitnesses.Of(k, actors, d.RosterReading);
+            var rival = RivalClauseEvidence.Of(k, actors, d.Roster.Sentences, d.Roster.Entities, d.Roster.Questions, d.Roster.Answers, d.Views)
+                ?? throw new InvalidDataException("The clause evidence has an unexpected shape");
+            var settled = new EventSettlement(found, score, d.Models.AdditionBar, evidenced, paired, OwnClauseEvidence.Of(k, actors, d.Views), rival).Settled;
+            var listed = PairedEvidenceRule.Lists(settled, paired, () => subject.Value[k], () => cast.Value[k]);
+            if (!listed) return (k, false, 0);
+            // The readers' scores are read only where the rule asked them, so reading them here asks nothing again.
+            float[] readers = settled ? [] : subject.Value[k] >= PairedEvidenceRule.Bar ? [subject.Value[k]] : [cast.Value[k]];
+            var scores = d.Vote.Scores.TryGetValue((s, k), out var vote) ? [vote, score] : new[] { score };
+            var agreements = d.Reading.Evidence.Where(t => t.Site.Label == h && actors.Contains(t.Site.Who) && t.Site.Paired).Select(t => t.Site.Agreement);
+            var clauses = actors.SelectMany(a => d.Views[a]).Select(r => r.Prob.GetValueOrDefault(h));
+            // Never under the listing threshold, which is not a measured probability (watchlist-and-adverse-information.md#decision).
+            var p = scores.Concat(agreements).Concat(clauses).Concat(readers).Where(float.IsFinite).Append(EventAnswers.EventThresholdAsFloat).Max();
+            return (k, true, p);
+        }
     }
 
     /// <summary>A sentence of the text for an added label: the subject's strongest participant evidence for it, else the subject's

@@ -11,9 +11,9 @@ internal static class LabelWitnesses
     /// <summary>Over the label's anchored occurrences and the subject's persons: <c>Evidenced</c> when the reading's answer, the
     /// widest context answer (−1 for the label without a context head), a participant pair or the clause asked again reaches .40;
     /// <c>Paired</c> when both participant models do.</summary>
-    internal static (bool Evidenced, bool Paired) Of(int k, int[] actors, EventRoster roster, ParticipantReading reading,
-        IReadOnlyDictionary<(string Form, string Sentence), float[]> context)
+    internal static (bool Evidenced, bool Paired) Of(int k, int[] actors, RosterReading read)
     {
+        var (roster, reading, context) = read;
         string h = EventLabels.All[k];
         var questions = roster.Questions;
         var cells = reading.Occurrences.Select((o, i) => (o, i)).Where(t => t.o.Label == k && t.o.Anchor >= 0 && t.o.SentenceIndex >= 0)

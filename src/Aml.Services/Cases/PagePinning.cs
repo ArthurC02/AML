@@ -9,8 +9,13 @@ namespace Aml.Services.Cases;
 
 public sealed record UnusablePage(string PageId, string Status, string? Problem);
 
+/// <summary>Named pages a Case cannot be given: unknown, REFUSED or FAILED ones, and those still PENDING.</summary>
+public sealed record PagesRefused(IReadOnlyList<UnusablePage> Unusable, IReadOnlyList<string> NotReady) : IntakeRefusal;
+
 public sealed record PinnedPages(IReadOnlyDictionary<string, string> Files, IReadOnlyList<UnusablePage> Unusable, IReadOnlyList<string> NotReady)
 {
+    public PagesRefused? Refused => Unusable.Count > 0 || NotReady.Count > 0 ? new(Unusable, NotReady) : null;
+
     public IReadOnlyDictionary<string, string> Join(IReadOnlyDictionary<string, string> files, IEnumerable<string>? pageIds)
     {
         var pages = pageIds?.Distinct(StringComparer.Ordinal).Select(PageId.Parse).Select(PageSnapshots.FileName)

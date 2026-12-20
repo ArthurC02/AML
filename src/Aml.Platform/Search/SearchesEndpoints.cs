@@ -23,48 +23,7 @@ internal static class SearchesEndpoints
     public static void MapSearches(this IEndpointRouteBuilder app)
     {
         var search = app.ServiceProvider.GetService<IWebSearch>();
-        app.MapPost("/v1/searches", async Task<Results<Ok<SearchWebResponse>, ProblemHttpResult>> (HttpRequest http, CancellationToken ct) =>
-        {
-            // Without a provider the body is not even read.
-            if (search is null)
-                return ProblemResponses.Of(StatusCodes.Status501NotImplemented, NotConfigured, "This host has no web search provider configured, so it searches nothing.",
-                    "Set Search:Provider with the provider's settings on the platform (docs/feature/external-sources.md#grounding-search-source-3).", new { problem = NotConfigured });
-            // Not bound by the framework, which logs a parser's message quoting the character it stopped at.
-            if (!http.HasJsonContentType())
-                return ProblemResponses.Of(StatusCodes.Status415UnsupportedMediaType, ProblemResponses.HttpError, "The body is not JSON.",
-                    "Send the body as application/json.", new { parameter = "body", problem = "TYPE" });
-            SearchWebRequest? request;
-            try
-            {
-                request = await JsonSerializer.DeserializeAsync<SearchWebRequest>(http.Body, AmlJson.Options, ct);
-            }
-            catch (JsonException)
-            {
-                return ProblemResponses.Of(ProblemResponses.InvalidRequest, "The body is not readable JSON.", Fix, new { parameter = "body", problem = "MALFORMED" });
-            }
-            if (Errors(request) is { Count: > 0 } errors)
-                return ProblemResponses.Of(ProblemResponses.InvalidRequest, "The request cannot be searched.", Fix, [.. errors]);
-            // The provider's exceptions are neither passed on nor logged.
-            try
-            {
-                return TypedResults.Ok(SearchWebResponse.Of(await search.SearchAsync(request!.Query!, request.Count!.Value, ct)));
-            }
-            catch (WebSearchUnavailableException)
-            {
-                return ProblemResponses.Of(StatusCodes.Status503ServiceUnavailable, Unavailable, "The web search provider could not answer now.",
-                    "Send the same request again later.", new { problem = Unavailable });
-            }
-            catch (WebSearchRejectedException)
-            {
-                return ProblemResponses.Of(StatusCodes.Status422UnprocessableEntity, Rejected, "The web search provider refused the query.",
-                    "The same query is refused again; do not resend it.", new { problem = Rejected });
-            }
-            catch (WebSearchProviderFaultException)
-            {
-                return ProblemResponses.Of(StatusCodes.Status424FailedDependency, ProviderFault, "The web search provider refused this host's request: its key, model, project or region.",
-                    "Fix the platform's search provider settings (docs/feature/external-sources.md#grounding-search-source-3) or the provider account; every query meets it until then.", new { problem = ProviderFault });
-            }
-        })
+        app.MapPost("/v1/searches", (HttpRequest http, CancellationToken ct) => SearchWebAsync(search, http, ct))
         .Accepts<SearchWebRequest>("application/json")
         .WithSummary("Search the web for one query: the provider's ranked results, nothing kept")
         .WithDescription("The body is {query, count}: one query string (a name form quoted with a fixed keyword list, as the bank builds it) and how many results, "
@@ -84,6 +43,49 @@ internal static class SearchesEndpoints
             + "host reason such as API_KEY_INVALID, a key that is no header value) 424 SEARCH_PROVIDER_FAULT.")
         .WithName("searchWeb")
         .WithTags(Tag);
+    }
+
+    private static async Task<Results<Ok<SearchWebResponse>, ProblemHttpResult>> SearchWebAsync(IWebSearch? search, HttpRequest http, CancellationToken ct)
+    {
+        // Without a provider the body is not even read.
+        if (search is null)
+            return ProblemResponses.Of(StatusCodes.Status501NotImplemented, NotConfigured, "This host has no web search provider configured, so it searches nothing.",
+                "Set Search:Provider with the provider's settings on the platform (docs/feature/external-sources.md#grounding-search-source-3).", new { problem = NotConfigured });
+        // Not bound by the framework, which logs a parser's message quoting the character it stopped at.
+        if (!http.HasJsonContentType())
+            return ProblemResponses.Of(StatusCodes.Status415UnsupportedMediaType, ProblemResponses.HttpError, "The body is not JSON.",
+                "Send the body as application/json.", new { parameter = "body", problem = "TYPE" });
+        SearchWebRequest? request;
+        try
+        {
+            request = await JsonSerializer.DeserializeAsync<SearchWebRequest>(http.Body, AmlJson.Options, ct);
+        }
+        catch (JsonException)
+        {
+            return ProblemResponses.Of(ProblemResponses.InvalidRequest, "The body is not readable JSON.", Fix, new { parameter = "body", problem = "MALFORMED" });
+        }
+        if (Errors(request) is { Count: > 0 } errors)
+            return ProblemResponses.Of(ProblemResponses.InvalidRequest, "The request cannot be searched.", Fix, [.. errors]);
+        // The provider's exceptions are neither passed on nor logged.
+        try
+        {
+            return TypedResults.Ok(SearchWebResponse.Of(await search.SearchAsync(request!.Query!, request.Count!.Value, ct)));
+        }
+        catch (WebSearchUnavailableException)
+        {
+            return ProblemResponses.Of(StatusCodes.Status503ServiceUnavailable, Unavailable, "The web search provider could not answer now.",
+                "Send the same request again later.", new { problem = Unavailable });
+        }
+        catch (WebSearchRejectedException)
+        {
+            return ProblemResponses.Of(StatusCodes.Status422UnprocessableEntity, Rejected, "The web search provider refused the query.",
+                "The same query is refused again; do not resend it.", new { problem = Rejected });
+        }
+        catch (WebSearchProviderFaultException)
+        {
+            return ProblemResponses.Of(StatusCodes.Status424FailedDependency, ProviderFault, "The web search provider refused this host's request: its key, model, project or region.",
+                "Fix the platform's search provider settings (docs/feature/external-sources.md#grounding-search-source-3) or the provider account; every query meets it until then.", new { problem = ProviderFault });
+        }
     }
 
     // Never a value of the request.

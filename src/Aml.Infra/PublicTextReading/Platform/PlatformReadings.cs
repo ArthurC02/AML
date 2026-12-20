@@ -75,7 +75,8 @@ public sealed class PlatformNewsStageReadings(HttpClient http, TimeSpan timeout,
         if (digests is not { } own || own.Count != request.Texts.Count)
             throw new InvalidDataException($"The platform answered {digests?.Count ?? 0} digests for the {request.Texts.Count} texts of item {N(i)}.");
         if ((PlatformAnswer.Invalid(reading, at) ?? PlatformAnswer.Invalid(own, $"$.digests[{N(i)}]")
-            ?? (reading is { } r ? ReadingFaithfulness.StageUnfaithful(r.Basis, r.ReasonCodes, r.StageReaders, request.Texts, $"{at}.basis", $"{at}.reasonCodes", $"{at}.stageReaders", knownCode) : null)
+            ?? (reading is { } r ? ReadingFaithfulness.StageUnfaithful(new(r.Basis, $"{at}.basis"), new(r.ReasonCodes, $"{at}.reasonCodes"),
+                new(r.StageReaders, $"{at}.stageReaders"), request.Texts, knownCode) : null)
             ?? Unfaithful(own, request.Texts, i)) is { } invalid)
             throw new InvalidDataException($"The platform's answer holds no valid value at {invalid}.");
         return new NewsReading(reading, own);

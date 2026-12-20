@@ -35,14 +35,15 @@ public static partial class NameComparison
     private static partial Regex DocumentNumberForm();
 
     /// <summary>Private-use (造字) characters are kept; unrenderable ones become <see cref="UnknownCharacter"/>.</summary>
-    public static string NameKey(string name, bool foldVariants = false) => Key(name, foldVariants, keepDiacritics: false, masks: false);
+    public static string NameKey(string name, bool foldVariants = false) => Key(name, new(Order: false, Strip: true, Fold: foldVariants), masks: false);
 
     private const int MaxStackallocChars = 512;
 
     /// <param name="masks">The equality test reads masks as unknown characters; retrieval keys (NameKey, NameKeys) drop a
     /// mask symbol and keep a letter mask as a letter.</param>
-    private static string Key(string name, bool fold, bool keepDiacritics, bool masks)
+    private static string Key(string name, Relaxation x, bool masks)
     {
+        var (fold, keepDiacritics) = (x.Fold, !x.Strip);
         var d = TextFolding.Nfkc(name);
         // Masks are read on the characters as written, before a fold could turn Ô beside an ideograph into the mask letter O.
         if (masks) d = MarkMasks(d);
@@ -165,19 +166,19 @@ public static partial class NameComparison
         return from;
     }
 
-    public static IEnumerable<string> NameKeys(string name, bool foldVariants = false) => Keys(name, foldVariants, false, reorder: true, masks: false);
+    public static IEnumerable<string> NameKeys(string name, bool foldVariants = false) => Keys(name, new(Order: true, Strip: true, Fold: foldVariants), masks: false);
 
     /// <summary>Two names share one exactly when <see cref="CompareNames"/> finds them EXACT; a masked name has none.</summary>
     public static IEnumerable<string> ExactKeys(string name) =>
-        Keys(name, fold: true, keepDiacritics: false, reorder: true, masks: true).Where(k => k.Length > 0 && !k.Contains(UnknownCharacter, StringComparison.Ordinal));
+        Keys(name, new(Order: true, Strip: true, Fold: true), masks: true).Where(k => k.Length > 0 && !k.Contains(UnknownCharacter, StringComparison.Ordinal));
 
-    private static IEnumerable<string> Keys(string name, bool fold, bool keepDiacritics, bool reorder, bool masks)
+    private static IEnumerable<string> Keys(string name, Relaxation x, bool masks)
     {
-        yield return Key(name, fold, keepDiacritics, masks);
+        yield return Key(name, x, masks);
         var tokens = NameTokens(name);
-        if (!reorder || tokens.Length < 2) yield break;
-        yield return Key(string.Join(' ', tokens[1..]) + " " + tokens[0], fold, keepDiacritics, masks);
-        yield return Key(tokens[^1] + " " + string.Join(' ', tokens[..^1]), fold, keepDiacritics, masks);
+        if (!x.Order || tokens.Length < 2) yield break;
+        yield return Key(string.Join(' ', tokens[1..]) + " " + tokens[0], x, masks);
+        yield return Key(tokens[^1] + " " + string.Join(' ', tokens[..^1]), x, masks);
     }
 
     private readonly record struct Relaxation(bool Order, bool Strip, bool Fold)
@@ -205,7 +206,7 @@ public static partial class NameComparison
     }
 
     internal static bool HasMask(string name) =>
-        Key(name, fold: false, keepDiacritics: true, masks: true).Contains(UnknownCharacter, StringComparison.Ordinal);
+        Key(name, new(Order: false, Strip: false, Fold: false), masks: true).Contains(UnknownCharacter, StringComparison.Ordinal);
 
     private static bool IsExact(List<string> s, List<string> p, out string? relaxationsUsed)
     {
@@ -219,7 +220,7 @@ public static partial class NameComparison
     private static bool ShareAKey(List<string> s, List<string> p, Relaxation x) => Comparable(s, x).Intersect(Comparable(p, x)).Any();
 
     private static IEnumerable<string> Comparable(List<string> names, Relaxation x) =>
-        names.SelectMany(n => Keys(n, x.Fold, !x.Strip, x.Order, masks: true)).Where(k => k.Length > 0 && !k.Contains(UnknownCharacter, StringComparison.Ordinal));
+        names.SelectMany(n => Keys(n, x, masks: true)).Where(k => k.Length > 0 && !k.Contains(UnknownCharacter, StringComparison.Ordinal));
 
     public static int? LowestEditDistance(IEnumerable<string> subject, IEnumerable<string> profile) =>
         ComparablePairs([.. subject.Where(IsName)], [.. profile.Where(IsName)]) is { Count: > 0 } pairs ? pairs.Min(x => Similarity.Levenshtein(x.a, x.b)) : null;

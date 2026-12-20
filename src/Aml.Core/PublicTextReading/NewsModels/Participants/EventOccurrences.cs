@@ -9,8 +9,7 @@ internal sealed class EventOccurrences
     private readonly EventRoster roster;
     private readonly SentencePositions positions;
     private readonly Dictionary<string, int> once;
-    private readonly int[][] located;
-    private readonly int[][] mentions;
+    private readonly EntityPlaces places;
     private readonly Word[][] words;
 
     private EventOccurrences(EventRoster roster, SentencePositions positions)
@@ -19,10 +18,11 @@ internal sealed class EventOccurrences
         this.positions = positions;
         var sentences = roster.Sentences;
         once = sentences.Select((line, j) => (line, j)).GroupBy(t => t.line).ToDictionary(t => t.Key, t => t.Count() == 1 ? t.First().j : -1);
-        located = [.. roster.Entities.Select(e => sentences.Select((s, j) => (s, j))
+        int[][] located = [.. roster.Entities.Select(e => sentences.Select((s, j) => (s, j))
             .Where(t => e.Forms.Any(f => f.Length > 1 && t.s.Contains(f, StringComparison.OrdinalIgnoreCase))).Select(t => t.j).ToArray())];
-        mentions = [.. roster.Entities.Select((e, a) => located[a].SelectMany(j => e.Forms.Where(f => f.Length > 1)
+        int[][] mentions = [.. roster.Entities.Select((e, a) => located[a].SelectMany(j => e.Forms.Where(f => f.Length > 1)
             .SelectMany(f => FormPlaces.Apart(sentences[j], f)).Select(i => positions.Position(j, i))).Distinct().Order().ToArray())];
+        places = new(located, mentions);
         words = [.. sentences.Select(l => WordClasses.Of(l, roster.Entities).ToArray())];
     }
 
@@ -43,7 +43,7 @@ internal sealed class EventOccurrences
     private OccurrenceSentence Sentence(string s, int[] part)
     {
         var j = once.GetValueOrDefault(s, -1);
-        return new(roster, positions, mentions, located, s, j, part, Words(s, j));
+        return new(roster, positions, places, s, j, part, Words(s, j));
     }
 
     // The sentence's words with the sentence before and after, each across a boundary word.
@@ -57,3 +57,5 @@ internal sealed class EventOccurrences
         return [.. stream.OrderBy(t => t.At)];
     }
 }
+
+internal sealed record EntityPlaces(int[][] Located, int[][] Mentions);

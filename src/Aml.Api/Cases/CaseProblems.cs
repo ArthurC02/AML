@@ -12,14 +12,20 @@ internal static class CaseProblems
     public const string PageNotReady = "PAGE_NOT_READY";
     public const string PageUnusable = "PAGE_UNUSABLE";
 
-    public static ProblemHttpResult? Pages(Aml.Services.Cases.PinnedPages pinned) =>
-        pinned.Unusable.Count > 0
+    /// <param name="upload">The problem the upload's own reading gave, for <see cref="Aml.Services.Cases.UploadRefused"/>.</param>
+    public static ProblemHttpResult Refused(Aml.Services.Cases.IntakeRefusal refusal, ProblemHttpResult? upload) => refusal switch
+    {
+        Aml.Services.Cases.PagesRefused pages => Pages(pages),
+        Aml.Services.Cases.UploadRefused => upload ?? throw new InvalidOperationException("An upload refused without the problem its reading gave."),
+        _ => throw new InvalidOperationException($"No problem for the refusal {refusal.GetType().Name}."),
+    };
+
+    public static ProblemHttpResult Pages(Aml.Services.Cases.PagesRefused refused) =>
+        refused.Unusable.Count > 0
             ? Of(PageUnusable, "Some named pages cannot be used.", "Name only pages that GET /api/pages/{pageId} returns READ; a REFUSED or FAILED page can be sent to POST /api/pages again on a later day.",
-                [.. pinned.Unusable.Select(p => (object)new { parameter = "pageIds", pageId = p.PageId, status = p.Status, problem = p.Problem })])
-        : pinned.NotReady.Count > 0
-            ? Of(StatusCodes.Status409Conflict, PageNotReady, "Some named pages are still being fetched.", "Wait until GET /api/pages/{pageId} returns READ, then send the request again.",
-                [.. pinned.NotReady.Select(id => (object)new { parameter = "pageIds", pageId = id, status = "PENDING" })])
-        : null;
+                [.. refused.Unusable.Select(p => (object)new { parameter = "pageIds", pageId = p.PageId, status = p.Status, problem = p.Problem })])
+            : Of(StatusCodes.Status409Conflict, PageNotReady, "Some named pages are still being fetched.", "Wait until GET /api/pages/{pageId} returns READ, then send the request again.",
+                [.. refused.NotReady.Select(id => (object)new { parameter = "pageIds", pageId = id, status = "PENDING" })]);
 
     private static readonly string PageUrlsFix = $"Send pageUrls with at most {Core.Cases.PageUrls.Max} URLs, each an absolute http or https URL, without a user name or password, "
         + $"on port 80 or 443, of at most {Core.PublicTextReading.Pages.PageUrl.MaxLength} characters.";

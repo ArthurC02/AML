@@ -102,7 +102,7 @@ flowchart TB
     hs[models, search provider, page reading, job worker, problem answers, telemetry]
   end
   subgraph Svc[Aml.Services: application services]
-    cs[CaseService] --- bs[BatchService] --- jd[JobDispatcher] --- ls[ListService] --- ss[SearchService] --- pr[PageReceiver] --- pf[PageFetcher]
+    cg[CaseInputGathering] --- ci[CaseIntake] --- cs[CaseService] --- bs[BatchService] --- jd[JobDispatcher] --- ls[ListService] --- ss[SearchService] --- pr[PageReceiver] --- pf[PageFetcher]
   end
   subgraph Core[Aml.Core: domain]
     an[CaseAnalyzer] --> id[IdentityAdjudication] & sc[Cases.Conditions] & asm[Cases.Assessment]
@@ -152,7 +152,7 @@ The two sides, the six Contexts, each one's responsibility and side, and the rel
 | Public text reading | `PublicTextReading.Sentences` (a text's sentences and clauses, which every reader shares), `PublicTextReading.Stages` with its wording, forms, rules, vote and second look, the readers of names, ages, identifiers, procedure events and the news models, `PublicTextReading.Digest`, `PublicTextReading`, `PublicTextReading.Pages` (a page's reading and judgment); `IdentityAdjudication.PairEvidence` and `.DecisionOrder` also use `PublicTextReading` on the bank for the values attached news states next to a Profile person's name |
 | Search | `Search` (queries, filter, found-page gate, run) |
 | Identity adjudication | `IdentityAdjudication` (the outcome), `.PairEvidence`, `.LegalPersons`, `.HardConflicts`, `.DirectMatches`, `.Stage3`, `.MatchWeights`, `.DecisionOrder` |
-| Case | `Cases.Conditions`, `Cases.Assessment`, `Cases.Scoring`, `Cases.Codes`, `Cases`, `Cases.Explanation`, `Cases.State`, `Cases.Report` |
+| Case | `Cases.Conditions`, `Cases.Assessment`, `Cases.Scoring`, `Cases.Codes`, `Cases`, `Cases.Explanation`, `Cases.State`, `Cases.Report`; the words a person reads are kept apart from the code that chooses them: the explanation's in `SummarySentences` and `ComparisonWords`, the report's in `CaseReport.Wording.cs` |
 
 Findings:
 

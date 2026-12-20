@@ -11,6 +11,12 @@ public sealed class FakeCaseInputFiles(Func<IReadOnlyDictionary<string, string>,
     public static FakeCaseInputFiles Unusable { get; } = new(_ => throw new CaseInputException("案件資訊.txt", null, CaseInputException.Missing, "unusable"));
 
     public CaseInput Read(IReadOnlyDictionary<string, string> files) => read(files);
+
+    public CaseInput Read(IReadOnlyDictionary<string, byte[]> files) => read(files.ToDictionary(f => f.Key, f => Text(f.Value)));
+
+    public string Text(byte[] file) => System.Text.Encoding.UTF8.GetString(file);
+
+    public void RequireFilesOfTableRows(CaseInput input, IEnumerable<string> requestFileNames) { }
 }
 
 /// <summary>Hashes the content as it is, and takes every exception of <paramref name="read"/> for a fault.</summary>

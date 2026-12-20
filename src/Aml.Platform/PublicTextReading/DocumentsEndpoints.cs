@@ -24,13 +24,7 @@ internal static class DocumentsEndpoints
 
     public static void MapDocuments(this IEndpointRouteBuilder app)
     {
-        app.MapPost(Route, async Task<Results<Ok<ReadUrlsResponse>, ProblemHttpResult>> (HttpRequest http, PageReceiver pages, CancellationToken ct) =>
-        {
-            var (request, refused) = await ReadAsync<ReadUrlsRequest>(http, UrlsFix, ct);
-            if (refused is not null) return refused;
-            if (Refused("urls", request?.Urls?.Count, ReadUrlsRequest.MaxUrls, UrlsFix) is { } wrong) return wrong;
-            return TypedResults.Ok(new ReadUrlsResponse(DocumentResponse.CurrentSchemaVersion, await pages.ReceiveAsync(request!.Urls!, request.Transient == true, ct)));
-        })
+        app.MapPost(Route, ReadUrlsAsync)
         .Accepts<ReadUrlsRequest>("application/json")
         .WithSummary("Receive the URLs of one request: each page's receipt, as stored when it is reused, else its fetch queued")
         .WithDescription("Each URL is canonicalised (lower-case host, no default port, no fragment, no utm_* parameter); pageId is its whole SHA-256 as 64 lower-case hex digits. "
@@ -49,17 +43,7 @@ internal static class DocumentsEndpoints
         .WithName("readUrls")
         .WithTags(Tag);
 
-        app.MapPost(Route + "/lookup", async Task<Results<DocumentStream, ProblemHttpResult>> (HttpRequest http, PageReceiver pages, TimeProvider clock, CancellationToken ct) =>
-        {
-            var (request, refused) = await ReadAsync<GetDocumentsRequest>(http, PageIdsFix, ct);
-            if (refused is not null) return refused;
-            if (Refused("pageIds", request?.PageIds?.Count, GetDocumentsRequest.MaxPageIds, PageIdsFix) is { } wrong) return wrong;
-            if (request!.WaitSeconds is < 0 or > GetDocumentsRequest.MaxWaitSeconds)
-                return ProblemResponses.Of(ProblemResponses.InvalidRequest, "The request's waitSeconds is out of its range.", PageIdsFix, new { parameter = "waitSeconds", problem = "RANGE" });
-            IReadOnlyList<string> ids = [.. request.PageIds!.Select(id => id ?? "")];
-            IReadOnlyList<PageId> shaped = [.. ids.Select(id => PageId.TryParse(id, out var pageId) ? pageId : (PageId?)null).OfType<PageId>()];
-            return new DocumentStream(ids, pages.GetAllAsync(shaped, TimeSpan.FromSeconds(request.WaitSeconds ?? 0), ct), clock);
-        })
+        app.MapPost(Route + "/lookup", GetDocumentsAsync)
         .Accepts<GetDocumentsRequest>("application/json")
         .WithSummary("The received pages of one request by their ids, streamed a page a line as they settle")
         .WithDescription($"200 {GetDocumentsRequest.MediaType}: the status and headers are sent at once, then one JSON object a line, each written as soon as it is known; "
@@ -75,9 +59,7 @@ internal static class DocumentsEndpoints
         .WithName("getDocuments")
         .WithTags(Tag);
 
-        // Only a page id's shape is ever looked up; any other path segment is 404 as an unknown page is.
-        app.MapGet(Route + "/{pageId}", async Task<Results<Ok<DocumentResponse>, NotFound>> (string pageId, PageReceiver pages, CancellationToken ct) =>
-            !PageId.TryParse(pageId, out var id) || await pages.GetAsync(id, ct) is not { } page ? TypedResults.NotFound() : TypedResults.Ok(DocumentResponse.Of(page)))
+        app.MapGet(Route + "/{pageId}", GetDocumentAsync)
         .WithSummary("A received page in full: status, text, persons, stated values, events and readers")
         .WithDescription("The page as stored, {schemaVersion: 2, document}: PENDING while its job runs, then READ with its text and the persons it names (each with profileKey "
             + "WEB:<pageId>-<n>, forms, roles, party, mentions, identifiers, stated age, birth dates and gender, legal stage with its basis and each stage reader, events), "
@@ -87,19 +69,44 @@ internal static class DocumentsEndpoints
         .WithName("getDocument")
         .WithTags(Tag);
 
-        // Always 204: whether a page was there, transient or kept, is not told.
-        app.MapDelete(Route + "/{pageId}", async Task<NoContent> (string pageId, PageReceiver pages, CancellationToken ct) =>
-        {
-            // Any id runs the release, as the one-day bound is run with it.
-            await pages.ReleaseAsync(PageId.TryParse(pageId, out var id) ? [id] : [], ct);
-            return TypedResults.NoContent();
-        })
+        app.MapDelete(Route + "/{pageId}", ReleaseDocumentAsync)
         .WithSummary("Release a transient page: the bank has taken it")
         .WithDescription("Removes the page and its fetch jobs when it was submitted with transient: true only and is no longer PENDING (a PENDING page is left to the one-day bound). "
             + "A kept page, a page still PENDING, an unknown pageId and a pageId that is not 64 lower-case hex digits are left as they are. Always 204 with no body, so the "
             + "call can be repeated.")
         .WithName("releaseDocument")
         .WithTags(Tag);
+    }
+
+    private static async Task<Results<Ok<ReadUrlsResponse>, ProblemHttpResult>> ReadUrlsAsync(HttpRequest http, PageReceiver pages, CancellationToken ct)
+    {
+        var (request, refused) = await ReadAsync<ReadUrlsRequest>(http, UrlsFix, ct);
+        if (refused is not null) return refused;
+        if (Refused("urls", request?.Urls?.Count, ReadUrlsRequest.MaxUrls, UrlsFix) is { } wrong) return wrong;
+        return TypedResults.Ok(new ReadUrlsResponse(DocumentResponse.CurrentSchemaVersion, await pages.ReceiveAsync(request!.Urls!, request.Transient == true, ct)));
+    }
+
+    private static async Task<Results<DocumentStream, ProblemHttpResult>> GetDocumentsAsync(HttpRequest http, PageReceiver pages, TimeProvider clock, CancellationToken ct)
+    {
+        var (request, refused) = await ReadAsync<GetDocumentsRequest>(http, PageIdsFix, ct);
+        if (refused is not null) return refused;
+        if (Refused("pageIds", request?.PageIds?.Count, GetDocumentsRequest.MaxPageIds, PageIdsFix) is { } wrong) return wrong;
+        if (request!.WaitSeconds is < 0 or > GetDocumentsRequest.MaxWaitSeconds)
+            return ProblemResponses.Of(ProblemResponses.InvalidRequest, "The request's waitSeconds is out of its range.", PageIdsFix, new { parameter = "waitSeconds", problem = "RANGE" });
+        IReadOnlyList<string> ids = [.. request.PageIds!.Select(id => id ?? "")];
+        IReadOnlyList<PageId> shaped = [.. ids.Select(id => PageId.TryParse(id, out var pageId) ? pageId : (PageId?)null).OfType<PageId>()];
+        return new DocumentStream(ids, pages.GetAllAsync(shaped, TimeSpan.FromSeconds(request.WaitSeconds ?? 0), ct), clock);
+    }
+
+    // Only a page id's shape is ever looked up; any other path segment is 404 as an unknown page is.
+    private static async Task<Results<Ok<DocumentResponse>, NotFound>> GetDocumentAsync(string pageId, PageReceiver pages, CancellationToken ct) =>
+        !PageId.TryParse(pageId, out var id) || await pages.GetAsync(id, ct) is not { } page ? TypedResults.NotFound() : TypedResults.Ok(DocumentResponse.Of(page));
+
+    // Always 204: whether a page was there, transient or kept, is not told. Any id runs the release, as the one-day bound is run with it.
+    private static async Task<NoContent> ReleaseDocumentAsync(string pageId, PageReceiver pages, CancellationToken ct)
+    {
+        await pages.ReleaseAsync(PageId.TryParse(pageId, out var id) ? [id] : [], ct);
+        return TypedResults.NoContent();
     }
 
     // Not bound by the framework, which logs a parser's message quoting the character it stopped at.

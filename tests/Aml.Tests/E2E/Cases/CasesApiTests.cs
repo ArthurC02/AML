@@ -568,6 +568,12 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         return form;
     }
 
+    private static MultipartFormDataContent WithField(MultipartFormDataContent form, string name, string value)
+    {
+        form.Add(new StringContent(value), name);
+        return form;
+    }
+
     /// <summary>A requested re-analysis with a changed Profile file creates a new revision whose changes are listed; an unchanged re-run lists none.</summary>
     [Fact]
     public async Task Reanalysis_lists_changes_from_the_previous_revision()
@@ -728,6 +734,7 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
     [InlineData("POST", "/api/cases", "json-charset", HttpStatusCode.BadRequest, "INVALID_REQUEST")]
     [InlineData("POST", "/api/cases", """{"subjectRef":"s","triggerEventId":"t","files":{"x/案件資訊.txt":"x"}}""", HttpStatusCode.BadRequest, "UNSUPPORTED_FILE")]
     [InlineData("POST", "/api/cases/unknown/analyses", "case-files", HttpStatusCode.NotFound, "NOT_FOUND")]
+    [InlineData("POST", "/api/cases/unknown/analyses", "case-files-unknown-page", HttpStatusCode.BadRequest, "PAGE_UNUSABLE")]
     [InlineData("GET", "/api/batches/unknown", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
     [InlineData("POST", "/api/batches/unknown/rerun", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
     [InlineData("GET", "/api/profiles/unknown/versions", "none", HttpStatusCode.NotFound, "NOT_FOUND")]
@@ -768,6 +775,8 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         {
             "none" => null,
             "case-files" => Files("GC-11"),
+            // The named pages are checked before the Case is looked up.
+            "case-files-unknown-page" => WithField(Files("GC-11"), "pageIds", new string('0', 64)),
             "no-files" => new MultipartFormDataContent { { new StringContent("s"), "subjectRef" }, { new StringContent("t"), "triggerEventId" } },
             "oversize" => new MultipartFormDataContent
             {

@@ -87,6 +87,8 @@ builder.Services.AddSingleton<IListStore, ListStore>();
 builder.Services.AddSingleton<IProfileExports, ProfileExportReader>();
 builder.Services.AddSingleton<ListService>();
 builder.Services.AddSingleton<CaseCandidates>();
+builder.Services.AddSingleton<CaseInputGathering>();
+builder.Services.AddSingleton<CaseIntake>();
 // The Case report's sinks, a format each (GET /api/cases/{caseId}/report?format=).
 builder.Services.AddSingleton<ICaseReportSink, XlsxReportSink>();
 builder.Services.AddExceptionHandler<CaseInputProblemHandler>();

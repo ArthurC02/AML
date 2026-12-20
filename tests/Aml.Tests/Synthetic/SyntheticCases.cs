@@ -3,6 +3,7 @@ using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Conditions;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Tests.Synthetic;
 

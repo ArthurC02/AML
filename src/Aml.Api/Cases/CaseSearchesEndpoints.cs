@@ -1,7 +1,7 @@
 using Aml.Api.Host;
 using Aml.Core.Search;
 using Aml.Core.SharedKernel.Ids;
-using Aml.Services.Cases;
+using Aml.Services.Cases.CaseJobs;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 

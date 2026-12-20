@@ -1,11 +1,12 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Aml.Core.PublicTextReading.NewsModels;
-using Aml.Core.PublicTextReading.NewsModels.Asking;
+using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
 using Aml.Core.PublicTextReading.NewsModels.Corrections;
 using Aml.Core.PublicTextReading.ProcedureEvents;
 using Aml.Core.SharedKernel;
-using Question = Aml.Core.PublicTextReading.NewsModels.Asking.EventQuestions.Question;
+using Aml.Core.SharedKernel.TextCleaning;
+using Question = Aml.Core.PublicTextReading.NewsModels.Asking.Questions.EventQuestions.Question;
 
 internal static partial class NewsGate
 {

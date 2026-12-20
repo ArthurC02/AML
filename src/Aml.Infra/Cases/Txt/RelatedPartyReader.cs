@@ -1,7 +1,7 @@
 using System.Text.RegularExpressions;
 using Aml.Core.PartiesAndLists.Parties;
-using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Normalization;
+using Aml.Core.SharedKernel.TextCleaning;
 using static Aml.Infra.Cases.Txt.SubjectFields;
 using static Aml.Infra.PartiesAndLists.Txt.ExportCells;
 using static Aml.Infra.PartiesAndLists.Txt.ExportValues;

@@ -25,7 +25,7 @@ internal static class Uploads
     {
         var repeated = files.GroupBy(f => f.Name, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
         return files.Select(f => (f.Name, f.Size, Problem: FileProblem(f.Name, f.Size, repeated))).Where(f => f.Problem is not null)
-            .Select(f => (object)new { file = Aml.Core.SharedKernel.TextCharacters.Head(f.Name, MaxShownNameLength), size = Math.Max(f.Size, 0), problem = f.Problem });
+            .Select(f => (object)new { file = Aml.Core.SharedKernel.TextCleaning.TextCharacters.Head(f.Name, MaxShownNameLength), size = Math.Max(f.Size, 0), problem = f.Problem });
     }
 
     private static string? FileProblem(string name, long size, HashSet<string> repeated) =>

@@ -1,4 +1,4 @@
-using Aml.Core.PublicTextReading.NewsModels.Asking;
+using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
 
 namespace Aml.Core.PublicTextReading.NewsModels.CrossSentence;
 

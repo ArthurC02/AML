@@ -1,5 +1,7 @@
 using Aml.Core.PublicTextReading.NamedPersons;
 using Aml.Core.PublicTextReading.NewsModels.Asking;
+using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
+using Aml.Core.PublicTextReading.NewsModels.EvidenceTerms;
 
 namespace Aml.Core.PublicTextReading.NewsModels.Owners;
 

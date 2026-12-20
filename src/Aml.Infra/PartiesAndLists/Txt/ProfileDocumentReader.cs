@@ -1,6 +1,7 @@
 using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel.Normalization;
+using Aml.Core.SharedKernel.Normalization.Documents;
 using static Aml.Infra.PartiesAndLists.Txt.ExportCells;
 using static Aml.Infra.PartiesAndLists.Txt.ExportValues;
 

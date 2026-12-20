@@ -5,7 +5,7 @@ using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.PublicTextReading.Stages;
-using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Dates;
 using Aml.Infra.Cases.Txt;
 using Aml.Services.Cases;
 using Aml.Services.PublicTextReading.Stages;

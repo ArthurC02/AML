@@ -1,7 +1,8 @@
-using Aml.Core.PublicTextReading.NewsModels.Asking;
+using Aml.Core.PublicTextReading.NewsModels.Asking.EvidenceModels;
 using Aml.Core.PublicTextReading.NewsModels.CrossSentence;
 using Aml.Core.PublicTextReading.NewsModels.Owners;
 using Aml.Core.PublicTextReading.NewsModels.Participants;
+using Aml.Core.PublicTextReading.NewsModels.Participants.Occurrences;
 using Aml.Core.PublicTextReading.NewsModels.SuspectClauses;
 
 namespace Aml.Core.PublicTextReading.NewsModels.PairedEvidence;

@@ -6,7 +6,7 @@ using Aml.Core.Search;
 using Aml.Infra.Cases.Txt;
 using Aml.Infra.PublicTextReading.Persistence;
 using Aml.Infra.Search.Persistence;
-using Aml.Services.Cases;
+using Aml.Services.Cases.CaseJobs;
 using Aml.Services.Host;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;

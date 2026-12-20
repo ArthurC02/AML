@@ -9,7 +9,7 @@ public class TextCleaningAnalyzerTests
     [
         ("src/Aml.Core/SharedKernel/Normalization/ChineseNumerals.cs", "〇"),
         ("src/Aml.Infra/PublicTextReading/Onnx/BertWordPiece.cs", "ideograph range"),
-        ("src/Aml.Core/SharedKernel/Normalization/DocumentNumbers.cs", "white-space split"),
+        ("src/Aml.Core/SharedKernel/Normalization/Documents/DocumentNumbers.cs", "white-space split"),
     ];
 
     // Each forbidden form is found, and the same text in a comment or a string is not.
@@ -48,19 +48,19 @@ public class TextCleaningAnalyzerTests
     [InlineData("src/Sample.cs", "s.TrimStart('〇');", 1)]
     [InlineData("src/Aml.Infra/PublicTextReading/Onnx/BertWordPiece.cs", "var h = cp is >= 0x4E00 and <= 0x9FFF || cp == 0xFFFD;", 0)]
     [InlineData("src/Aml.Infra/PublicTextReading/Onnx/BertWordPiece.cs", "var n = s.Normalize(NormalizationForm.FormKC);", 1)]
-    [InlineData("src/Aml.Core/SharedKernel/Normalization/DocumentNumbers.cs", "var w = t.Split((char[]?)null);", 0)]
-    [InlineData("src/Aml.Core/SharedKernel/Normalization/DocumentNumbers.cs", "var c = (char)(x - 0xFEE0);", 1)]
+    [InlineData("src/Aml.Core/SharedKernel/Normalization/Documents/DocumentNumbers.cs", "var w = t.Split((char[]?)null);", 0)]
+    [InlineData("src/Aml.Core/SharedKernel/Normalization/Documents/DocumentNumbers.cs", "var c = (char)(x - 0xFEE0);", 1)]
     public void An_allowance_holds_only_in_its_file_and_for_its_rule(string path, string code, int expected) =>
         Assert.Equal(expected, TextCleaningAnalyzer.Violations(path, code, Allowed).Count());
 
     [Fact]
     public async Task The_module_files_are_not_read_and_an_allow_row_names_a_file_and_a_rule()
     {
-        const string rules = "module src/Aml.Core/SharedKernel/TextFolding.cs\nallow src/Aml.Core/SharedKernel/Normalization/DocumentNumbers.cs white-space split\n";
+        const string rules = "module src/Aml.Core/SharedKernel/TextCleaning/TextFolding.cs\nallow src/Aml.Core/SharedKernel/Normalization/Documents/DocumentNumbers.cs white-space split\n";
         const string split = "class C { string[] W(string t) => t.Split((char[]?)null); }";
         (string, string)[] sources =
         [
-            ("src/Aml.Core/SharedKernel/TextFolding.cs", split), ("src/Aml.Core/SharedKernel/Normalization/DocumentNumbers.cs", split), ("src/Aml.Core/Cases/C.cs", split),
+            ("src/Aml.Core/SharedKernel/TextCleaning/TextFolding.cs", split), ("src/Aml.Core/SharedKernel/Normalization/Documents/DocumentNumbers.cs", split), ("src/Aml.Core/Cases/C.cs", split),
         ];
 
         Assert.Equal(["AML0011 src/Aml.Core/Cases/C.cs:1: src/Aml.Core/Cases/C.cs: white-space split: .Split((char[]?)null"],

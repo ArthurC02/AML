@@ -1,4 +1,9 @@
 using Aml.Core.PublicTextReading.NewsModels.Asking;
+using Aml.Core.PublicTextReading.NewsModels.Asking.EvidenceModels;
+using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
+using Aml.Core.PublicTextReading.NewsModels.EvidenceTerms;
+using Aml.Core.PublicTextReading.NewsModels.Participants.Frames;
+using Aml.Core.PublicTextReading.NewsModels.Participants.Occurrences;
 
 namespace Aml.Core.PublicTextReading.NewsModels.Participants;
 

@@ -1,4 +1,5 @@
 using Aml.Core.IdentityAdjudication.PairEvidence;
+using Aml.Core.IdentityAdjudication.PairEvidence.Notes;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Infra.SharedKernel.Html;
 using static Aml.Tests.NotesAgeInputs;

@@ -76,7 +76,7 @@ internal static class SecondExperiment
         var profile = input.Profiles.Values.Single();
         FsTrainingCases.SelfCheck(input.Subject, profile);
         if (input.Subject.Addresses.Single().Country != "TW" || !profile.AddressCountries.Contains("TW") ||
-            Aml.Core.SharedKernel.Normalization.TaiwanAddresses.Key(profile.AddressLines!.Single()) != Aml.Core.SharedKernel.Normalization.TaiwanAddresses.Key(fixture.Address) ||
+            Aml.Core.SharedKernel.Normalization.Addresses.TaiwanAddresses.Key(profile.AddressLines!.Single()) != Aml.Core.SharedKernel.Normalization.Addresses.TaiwanAddresses.Key(fixture.Address) ||
             input.Subject.Title != fixture.Title || !profile.Roles.Any(r => r.Title == fixture.Title && r.Organization == fixture.Employer))
             throw new InvalidDataException("Generated address or role did not survive the product reader.");
     }

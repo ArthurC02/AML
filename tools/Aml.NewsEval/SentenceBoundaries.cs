@@ -1,5 +1,6 @@
-using Aml.Core.PublicTextReading.NewsModels.Asking;
+using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
 using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.TextCleaning;
 
 internal static partial class NewsGate
 {

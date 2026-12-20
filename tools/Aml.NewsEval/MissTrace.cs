@@ -1,6 +1,7 @@
 using Aml.Core.PublicTextReading.NewsModels;
 using Aml.Core.PublicTextReading.NewsModels.Asking;
-using Aml.Core.SharedKernel;
+using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
+using Aml.Core.SharedKernel.TextCleaning;
 
 // Only the first prose batch contains the original questions. The later positive
 // and negative controls are not free-standing evidence for a missed event.

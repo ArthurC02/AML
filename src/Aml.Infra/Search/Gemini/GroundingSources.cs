@@ -40,7 +40,7 @@ internal static class GroundingSources
 
     private static (string? Link, string? Title, string? Snippet) Source(JsonElement web, List<string>? texts) =>
         (Text(Field(web, "uri", JsonValueKind.String)), Text(Field(web, "title", JsonValueKind.String)),
-            texts is null ? null : Aml.Core.SharedKernel.TextCharacters.Head(string.Join(" ", texts), MaxSnippetLength));
+            texts is null ? null : Aml.Core.SharedKernel.TextCleaning.TextCharacters.Head(string.Join(" ", texts), MaxSnippetLength));
 
     private static void Cite(JsonElement support, Dictionary<int, List<string>> cited)
     {

@@ -8,6 +8,7 @@ using Aml.Infra.Cases.Txt;
 using Aml.Infra.PartiesAndLists.Persistence;
 using Aml.Infra.PartiesAndLists.Txt;
 using Aml.Services.Cases;
+using Aml.Services.Cases.CaseJobs;
 using Aml.Services.Jobs;
 using Aml.Services.PartiesAndLists;
 

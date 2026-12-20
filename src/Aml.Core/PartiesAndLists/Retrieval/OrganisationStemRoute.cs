@@ -1,7 +1,7 @@
 using System.Collections.Frozen;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel.Ids;
-using Aml.Core.SharedKernel.Normalization;
+using Aml.Core.SharedKernel.Normalization.NameForms;
 
 namespace Aml.Core.PartiesAndLists.Retrieval;
 

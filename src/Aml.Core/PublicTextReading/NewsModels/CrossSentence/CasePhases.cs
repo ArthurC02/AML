@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
-using Aml.Core.PublicTextReading.NewsModels.Asking;
+using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
+using Aml.Core.PublicTextReading.NewsModels.Participants.Words;
 
 namespace Aml.Core.PublicTextReading.NewsModels.CrossSentence;
 

@@ -1,6 +1,6 @@
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.Search;
-using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Contracts.Search;
 

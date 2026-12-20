@@ -1,5 +1,5 @@
 using System.Text;
-using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.TextCleaning;
 using AngleSharp.Dom;
 using AngleSharp.Html.Dom;
 

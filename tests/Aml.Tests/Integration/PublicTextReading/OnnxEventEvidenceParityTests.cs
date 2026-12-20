@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
-using Aml.Core.PublicTextReading.NewsModels.Asking;
+using Aml.Core.PublicTextReading.NewsModels.Asking.EvidenceModels;
 using Aml.Infra.PublicTextReading.Onnx.NewsModels;
 
 namespace Aml.Tests.Integration.PublicTextReading;

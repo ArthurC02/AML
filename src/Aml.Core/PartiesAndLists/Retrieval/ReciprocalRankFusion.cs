@@ -1,3 +1,6 @@
+using Aml.Core.PartiesAndLists.Retrieval.Aliases;
+using Aml.Core.PartiesAndLists.Retrieval.Pooling;
+
 namespace Aml.Core.PartiesAndLists.Retrieval;
 
 /// <summary>The alias and route of its best rank, and its fused score.</summary>

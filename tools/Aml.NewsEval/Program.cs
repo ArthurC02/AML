@@ -12,12 +12,16 @@ using Aml.Core.PublicTextReading.Identifiers;
 using Aml.Core.PublicTextReading.NamedPersons;
 using Aml.Core.PublicTextReading.NewsModels;
 using Aml.Core.PublicTextReading.NewsModels.Asking;
+using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
 using Aml.Core.PublicTextReading.NewsModels.Corrections;
+using Aml.Core.PublicTextReading.NewsModels.EvidenceTerms;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.PublicTextReading.Stages.Forms;
 using Aml.Core.PublicTextReading.Stages.Rules;
 using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Dates;
 using Aml.Core.SharedKernel.Ids;
+using Aml.Core.SharedKernel.TextCleaning;
 using Aml.Infra.PublicTextReading.Onnx;
 using Aml.Infra.PublicTextReading.Onnx.NewsModels;
 using Aml.StageEval;
@@ -181,7 +185,7 @@ if (args.Contains("stated"))
     // then someone else with the same name (birth year + 7, the other gender). Counts only, never text.
     var c = new SortedDictionary<string, int>();
     void Count(string k) => c[k] = c.GetValueOrDefault(k) + 1;
-    static Aml.Core.PartiesAndLists.Parties.ScreenedSubject Subj(IReadOnlyList<string> names, Aml.Core.SharedKernel.Gender? g, Aml.Core.SharedKernel.PartialDate? dob) =>
+    static Aml.Core.PartiesAndLists.Parties.ScreenedSubject Subj(IReadOnlyList<string> names, Aml.Core.SharedKernel.Gender? g, Aml.Core.SharedKernel.Dates.PartialDate? dob) =>
         new(Aml.Core.PartiesAndLists.Parties.SubjectRole.Customer, null, names, g, dob, ["TW"], null, null, null, null, [], []);
     foreach (var d in docs)
         foreach (var p in d.People.Where(p => p.Role.StartsWith("PER-") && p.Party == "Suspect"))
@@ -189,7 +193,7 @@ if (args.Contains("stated"))
             var profile = new SourceProfile(ProfileKey.Of("DJ:1"), null, p.Forms.ToList(), [], ["TW"], [], [], [], [], [], null, [], []);
             var news = new NewsItem("1", null, "", null, null, d.Text);
             string Show(Aml.Core.SharedKernel.Evidence? e) => e is null ? "no reading" : $"{e.Direction} {e.Detail ?? e.Status.ToString()} {e.Strength}";
-            var births = (p.Descriptors ?? []).Where(x => x.Kind == "BIRTH_DATE").Select(x => NewsBirthDates.Parse(x.Text)).OfType<Aml.Core.SharedKernel.PartialDate>().OrderByDescending(x => x.Precision).ToList();
+            var births = (p.Descriptors ?? []).Where(x => x.Kind == "BIRTH_DATE").Select(x => NewsBirthDates.Parse(x.Text)).OfType<Aml.Core.SharedKernel.Dates.PartialDate>().OrderByDescending(x => x.Precision).ToList();
             if ((p.Descriptors ?? []).Any(x => x.Kind == "BIRTH_DATE") && births.Count == 0) Count("birth: gold text not parsed");
             if (births.Count > 0)
             {

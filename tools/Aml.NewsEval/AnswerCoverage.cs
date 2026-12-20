@@ -1,5 +1,6 @@
 using Aml.Core.PublicTextReading.NewsModels;
 using Aml.Core.PublicTextReading.NewsModels.Asking;
+using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
 
 // Read-only audit of the model answers that arrived at the product boundary.
 // Capture only the current Profile call. Do not infer a link from a peer's score.

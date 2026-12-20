@@ -1,6 +1,6 @@
 using System.Text;
 using System.Text.RegularExpressions;
-using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Tests.Unit.SharedKernel;
 
@@ -483,7 +483,7 @@ public class TextCleaningTests
     [InlineData("19{E0020}50", "1950")]                       // a format character outside the BMP is deleted too
     [InlineData("{20000} 葛{E0100}", "{20000} 葛{E0100}")]     // a supplementary ideograph and variation selector (Mn) survive whole
     public void Characters_that_occupy_no_space_are_deleted_from_the_notes(string text, string compact) =>
-        Assert.Equal(Chars(compact), Aml.Core.SharedKernel.TextSpacing.CompactNotes(Chars(text)));
+        Assert.Equal(Chars(compact), Aml.Core.SharedKernel.TextCleaning.TextSpacing.CompactNotes(Chars(text)));
 
     private static string Chars(string s) =>
         Regex.Replace(s, "\\{([0-9A-F]{4,5})\\}", m => char.ConvertFromUtf32(Convert.ToInt32(m.Groups[1].Value, 16)));

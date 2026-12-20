@@ -8,7 +8,7 @@ using Aml.Core.PublicTextReading.Identifiers;
 using Aml.Core.PublicTextReading.NamedPersons;
 using Aml.Core.PublicTextReading.ProcedureEvents;
 using Aml.Core.PublicTextReading.Stages;
-using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Dates;
 using Aml.Infra.Platform;
 using Aml.Infra.PublicTextReading.Platform;
 

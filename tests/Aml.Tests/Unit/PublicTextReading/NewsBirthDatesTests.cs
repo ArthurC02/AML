@@ -1,5 +1,5 @@
 using Aml.Core.PublicTextReading.Identifiers;
-using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 

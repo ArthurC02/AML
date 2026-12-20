@@ -9,7 +9,7 @@ using Aml.Core.SharedKernel;
 using Aml.Infra.PublicTextReading.Persistence;
 using Aml.Infra.PublicTextReading.Web;
 using Aml.Infra.PublicTextReading.Web.Fetch;
-using Aml.Services.Cases;
+using Aml.Services.Cases.CaseJobs;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
 using Aml.Services.PublicTextReading.Pages;

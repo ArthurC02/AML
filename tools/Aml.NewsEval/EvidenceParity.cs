@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using Aml.Core.PublicTextReading.NewsModels;
-using Aml.Core.PublicTextReading.NewsModels.Asking;
+using Aml.Core.PublicTextReading.NewsModels.EvidenceTerms;
 using Aml.Infra.PublicTextReading.Onnx.NewsModels;
 
 internal static partial class NewsGate

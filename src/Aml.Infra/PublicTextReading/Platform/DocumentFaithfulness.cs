@@ -12,7 +12,7 @@ internal static class DocumentFaithfulness
     {
         if (page.Status != PageStatus.Read) return null;
         if (page.Text!.Length > ReadTextItem.MaxTextLength) return $"{path}.text";
-        var text = Aml.Core.SharedKernel.TextFolding.ForReading(page.Text);
+        var text = Aml.Core.SharedKernel.TextCleaning.TextFolding.ForReading(page.Text);
         if (page.Persons!.Select((p, i) => PersonUnfaithful(p, page.Text, text, $"{path}.persons[{N(i)}]", knownCode)).FirstOrDefault(wrong => wrong is not null) is { } person)
             return person;
         if ((page.OtherEvents ?? []).Select((e, k) => (e, k)).FirstOrDefault(x => x.e.At is { } a && !Within(text, a, 1)) is { e: not null } other)
@@ -58,7 +58,7 @@ internal static class DocumentFaithfulness
         if (j.Organised && category != PageCategory.ScamClaim) return $"{at}.organised";
         if (j.Tier != PageJudgments.Tier(category, j.Organised)) return $"{at}.tier";
         if (j.Parties.Count > PageJudgments.MaxParties || (category == PageCategory.None && j.Parties.Count > 0)) return $"{at}.parties";
-        var text = Aml.Core.SharedKernel.TextFolding.ForReading(page.Text!);
+        var text = Aml.Core.SharedKernel.TextCleaning.TextFolding.ForReading(page.Text!);
         if (j.Parties.Select((p, k) => (p, k)).FirstOrDefault(x => string.IsNullOrWhiteSpace(x.p.Name) || !ReadingFaithfulness.Written(x.p.Name, text)) is { p: not null } unwritten)
             return $"{at}.parties[{N(unwritten.k)}].name";
         var seen = new HashSet<(string, PagePartyKind)>();

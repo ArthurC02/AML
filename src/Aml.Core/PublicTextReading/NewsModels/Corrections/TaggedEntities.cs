@@ -1,7 +1,9 @@
 using Aml.Core.PublicTextReading.NamedPersons;
 using Aml.Core.PublicTextReading.NewsModels.Asking;
+using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
 using Aml.Core.SharedKernel.Normalization;
-using static Aml.Core.PublicTextReading.NewsModels.Asking.TaggedEntity;
+using Aml.Core.SharedKernel.Normalization.NameForms;
+using static Aml.Core.PublicTextReading.NewsModels.Asking.Questions.TaggedEntity;
 
 namespace Aml.Core.PublicTextReading.NewsModels.Corrections;
 

@@ -1,4 +1,4 @@
-using Aml.Core.PublicTextReading.NewsModels.Asking;
+using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
 using Aml.Core.PublicTextReading.NewsModels.SuspectClauses;
 
 namespace Aml.Tests.Unit.PublicTextReading;

@@ -1,5 +1,5 @@
 using System.ComponentModel;
-using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Core.PartiesAndLists.Profiles;
 

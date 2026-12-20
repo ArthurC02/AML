@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
 using Aml.Core.SharedKernel.Normalization;
+using Aml.Core.SharedKernel.Normalization.Documents;
 
 namespace Aml.MatchEval;
 

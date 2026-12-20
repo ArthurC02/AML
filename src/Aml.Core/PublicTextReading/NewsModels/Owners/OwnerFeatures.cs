@@ -1,6 +1,8 @@
 using Aml.Core.PublicTextReading.NewsModels.Asking;
+using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
+using Aml.Core.PublicTextReading.NewsModels.EvidenceTerms;
 using Aml.Core.PublicTextReading.ProcedureEvents;
-using static Aml.Core.PublicTextReading.NewsModels.Asking.FeatureScales;
+using static Aml.Core.PublicTextReading.NewsModels.EvidenceTerms.FeatureScales;
 
 namespace Aml.Core.PublicTextReading.NewsModels.Owners;
 

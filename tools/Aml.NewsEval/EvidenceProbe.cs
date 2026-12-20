@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Aml.Core.PublicTextReading.NewsModels.Asking;
+using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
 
 // Experimental model adapter for the fixed text-only development gate.
 // It never sees reference owners, events, roles or labels. Keep the model's

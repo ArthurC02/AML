@@ -13,7 +13,7 @@ namespace Aml.Analyzers;
 /// poc-delivery-plan.md#namespace-order; a host's composition root, in no namespace, is outside it): every namespace under the
 /// project's root is listed once and the root holds no type, and each file uses only the namespaces before its own, by a using, a qualified name
 /// (Aml.Core.X.Type, Core.X.Type, or X.Type relative to the file's namespace or any namespace enclosing it), or, in a nested namespace, a type of its parent named
-/// without either; the forbid rows keep apart pairs the order allows; project &lt;Using&gt; items name no namespace under the root.
+/// without either; the forbid rows keep apart pairs the order allows, each side with the namespaces nested under it; project &lt;Using&gt; items name no namespace under the root.
 /// Read over the text with comments and literals masked and identifier escapes decoded.
 /// </summary>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
@@ -125,8 +125,14 @@ public sealed class CoreNamespaceOrderAnalyzer : DiagnosticAnalyzer
         var allowed = data.Allowed;
         return order.SelectMany((source, i) => References(sources, root, order, source, order.Skip(i + 1), allowed, data.Used))
             .Concat(ParentLookups(sources, root, order, typeNames))
-            .Concat(data.Forbidden.SelectMany(f => References(sources, root, order, f.Source, [f.Forbidden], allowed, data.Used)));
+            .Concat(ForbiddenPairs(order, data.Forbidden).SelectMany(p => References(sources, root, order, p.Source, [p.Forbidden], allowed, data.Used)));
     }
+
+    public static IEnumerable<(string Source, string Forbidden)> ForbiddenPairs(string[] order, IEnumerable<(string Source, string Forbidden)> rows) =>
+        rows.SelectMany(r => Nested(order, r.Source).SelectMany(s => Nested(order, r.Forbidden).Select(f => (s, f)))).Distinct();
+
+    private static IEnumerable<string> Nested(string[] order, string name) =>
+        order.Where(n => n == name || n.StartsWith(name + ".", StringComparison.Ordinal));
 
     private static IEnumerable<(Location, string)> References(IReadOnlyList<Source> sources, string root, string[] order, string source,
         IEnumerable<string> forbidden, HashSet<(string File, string Text)> allowed, HashSet<(string File, string Text)> used)

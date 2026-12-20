@@ -1,7 +1,7 @@
 using System.Text.Json;
 using Aml.Core.IdentityAdjudication;
-using Aml.Core.PartiesAndLists.Retrieval;
-using Aml.Core.SharedKernel.Normalization;
+using Aml.Core.PartiesAndLists.Retrieval.Terms;
+using Aml.Core.SharedKernel.Normalization.NameForms;
 
 namespace Aml.MatchEval;
 

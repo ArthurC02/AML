@@ -1,6 +1,6 @@
-using Aml.Core.PublicTextReading.NewsModels.Asking;
+using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
 using Aml.Core.PublicTextReading.ProcedureEvents;
-using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.PublicTextReading.NewsModels.Corrections;
 

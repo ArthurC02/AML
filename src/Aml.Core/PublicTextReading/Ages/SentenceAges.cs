@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 using Aml.Core.PublicTextReading.NamedPersons;
-using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.TextCleaning;
 using static Aml.Core.PublicTextReading.Ages.StatedAgeWording;
 
 namespace Aml.Core.PublicTextReading.Ages;

@@ -3,7 +3,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json.Nodes;
 using Aml.Infra.PublicTextReading.Web.Fetch;
-using Aml.Services.Cases;
+using Aml.Services.Cases.CaseJobs;
 using Aml.Tests.Synthetic;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;

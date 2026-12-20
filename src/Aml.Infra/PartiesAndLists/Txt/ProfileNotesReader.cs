@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Infra.PartiesAndLists.Txt;
 

@@ -1,4 +1,5 @@
 using Aml.Core.PublicTextReading.NewsModels.Asking;
+using Aml.Core.PublicTextReading.NewsModels.Asking.EvidenceModels;
 
 // Forward every request. The counters observe actual product calls without reusing a previous answer.
 internal sealed class EvidenceInputs(INewsModel reader) : INewsModel, IEventEvidenceModels

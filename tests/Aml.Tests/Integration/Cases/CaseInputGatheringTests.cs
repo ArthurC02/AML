@@ -1,7 +1,8 @@
 using Aml.Core.Cases;
 using Aml.Infra.Cases.Txt;
 using Aml.Infra.PublicTextReading.Persistence;
-using Aml.Services.Cases;
+using Aml.Services.Cases.CaseJobs;
+using Aml.Services.Cases.Intake;
 
 namespace Aml.Tests.Integration.Cases;
 
@@ -31,7 +32,7 @@ public sealed class CaseInputGatheringTests : ServiceTestBase
             return Task.FromResult<IReadOnlyDictionary<string, byte[]>?>(null);
         }, namesUnknownPage ? [Unknown] : [], SearchList: false, PageUrls.None);
 
-        var refusal = Assert.IsType<Intake<GatheredInput, IntakeRefusal>.Refused>(await gathering.GatherAsync(upload, ct)).Refusal;
+        var refusal = Assert.IsType<IntakeOutcome<GatheredInput, IntakeRefusal>.Refused>(await gathering.GatherAsync(upload, ct)).Refusal;
 
         Assert.Equal(!namesUnknownPage, read);
         if (!namesUnknownPage) Assert.IsType<UploadRefused>(refusal);

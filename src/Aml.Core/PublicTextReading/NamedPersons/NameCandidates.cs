@@ -1,6 +1,6 @@
 using System.Buffers;
 using Aml.Core.PublicTextReading.Sentences;
-using Aml.Core.SharedKernel.Normalization;
+using Aml.Core.SharedKernel.Normalization.NameForms;
 
 namespace Aml.Core.PublicTextReading.NamedPersons;
 

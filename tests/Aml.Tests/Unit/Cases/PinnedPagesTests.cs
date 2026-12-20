@@ -1,6 +1,6 @@
 using Aml.Core.Cases;
 using Aml.Core.PublicTextReading.Pages;
-using Aml.Services.Cases;
+using Aml.Services.Cases.Intake;
 
 namespace Aml.Tests.Unit.Cases;
 

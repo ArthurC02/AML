@@ -23,7 +23,7 @@ internal static class KycScore
 
     private sealed record Owner(string Id, HashSet<string> Parties, HashSet<string> Names)
     {
-        public HashSet<string> Forms { get; } = Names.Select(Aml.Core.SharedKernel.TextFolding.ForReading).ToHashSet();
+        public HashSet<string> Forms { get; } = Names.Select(Aml.Core.SharedKernel.TextCleaning.TextFolding.ForReading).ToHashSet();
     }
 
     public static void Run(List<Doc> docs, Func<Doc, INewsModel> modelFor, string split, string labelRoot, double threshold, string? countsFile)

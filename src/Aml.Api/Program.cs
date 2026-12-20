@@ -18,6 +18,8 @@ using Aml.Infra.PartiesAndLists.Persistence;
 using Aml.Infra.PartiesAndLists.Txt;
 using Aml.Infra.Search.Persistence;
 using Aml.Services.Cases;
+using Aml.Services.Cases.CaseJobs;
+using Aml.Services.Cases.Intake;
 using Aml.Services.Jobs;
 using Aml.Services.PartiesAndLists;
 using Aml.Services.Ports;

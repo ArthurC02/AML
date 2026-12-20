@@ -11,7 +11,7 @@ public sealed class OwnerFeaturesTests
     private const string Text = "張文華遭羈押。李大明到庭。";
     private static readonly float One = Participants(1);
 
-    private static float Participants(int n) => Aml.Core.PublicTextReading.NewsModels.Asking.FeatureScales.Count(n);
+    private static float Participants(int n) => Aml.Core.PublicTextReading.NewsModels.EvidenceTerms.FeatureScales.Count(n);
 
     [Theory]
     [InlineData(.40, 0f, 0, 0f, true)]          // listed by the reading

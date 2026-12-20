@@ -12,7 +12,7 @@ public enum Strength { None, Low, Medium, High, Unique }
 /// <summary>identity-adjudication.md#organisation-name-comparison.</summary>
 public enum OrganisationNameLevel { Full, Stem, ShortStem, Different, CrossScript, SubjectUnnamed, ProfileUnnamed }
 
-/// <summary>Decided only by <c>Normalization.OrganisationNames.Compare</c>.</summary>
+/// <summary>Decided only by <c>Normalization.NameForms.OrganisationNames.Compare</c>.</summary>
 public sealed record OrganisationNameComparison(
     [property: Description("比對層級")] OrganisationNameLevel Level,
     [property: Description("相同名稱主體的字數（STEM、SHORT_STEM）")] int? StemLength = null,

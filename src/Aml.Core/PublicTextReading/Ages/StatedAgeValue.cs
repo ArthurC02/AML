@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
-using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Normalization;
+using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.PublicTextReading.Ages;
 

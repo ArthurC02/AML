@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Aml.Core.PublicTextReading.NewsModels.Asking;
+using Aml.Core.PublicTextReading.NewsModels.Asking.EvidenceModels;
 using Aml.Core.PublicTextReading.Stages;
 
 namespace Aml.Services.PublicTextReading.Stages;

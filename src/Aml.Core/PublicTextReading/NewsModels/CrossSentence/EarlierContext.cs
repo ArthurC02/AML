@@ -1,5 +1,6 @@
-using Aml.Core.PublicTextReading.NewsModels.Asking;
-using static Aml.Core.PublicTextReading.NewsModels.Asking.EventQuestions;
+using Aml.Core.PublicTextReading.NewsModels.Asking.EvidenceModels;
+using Aml.Core.PublicTextReading.NewsModels.EvidenceTerms;
+using static Aml.Core.PublicTextReading.NewsModels.Asking.Questions.EventQuestions;
 
 namespace Aml.Core.PublicTextReading.NewsModels.CrossSentence;
 

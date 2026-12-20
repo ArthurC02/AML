@@ -1,5 +1,6 @@
-using Aml.Core.PublicTextReading.NewsModels.Asking;
+using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
 using Aml.Core.PublicTextReading.NewsModels.CrossSentence;
+using Aml.Core.PublicTextReading.NewsModels.EvidenceTerms;
 using Aml.Core.PublicTextReading.NewsModels.SuspectClauses;
 
 namespace Aml.Core.PublicTextReading.NewsModels.PairedEvidence;

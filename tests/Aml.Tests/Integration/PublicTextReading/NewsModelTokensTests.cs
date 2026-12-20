@@ -1,5 +1,6 @@
 using Aml.Infra.PublicTextReading.Onnx;
 using Aml.Infra.PublicTextReading.Onnx.NewsModels;
+using Aml.Infra.PublicTextReading.Onnx.NewsModels.Tagging;
 
 namespace Aml.Tests.Integration.PublicTextReading;
 

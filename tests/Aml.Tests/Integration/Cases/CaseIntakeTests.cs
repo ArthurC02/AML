@@ -2,7 +2,8 @@ using Aml.Core.Cases;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Infra.Cases.Txt;
 using Aml.Infra.PublicTextReading.Persistence;
-using Aml.Services.Cases;
+using Aml.Services.Cases.CaseJobs;
+using Aml.Services.Cases.Intake;
 using Aml.Services.Jobs;
 
 namespace Aml.Tests.Integration.Cases;
@@ -35,7 +36,7 @@ public sealed class CaseIntakeTests : ServiceTestBase
 
         var result = await intake.SubmitAsync(items, [PageUrls.Read([urlOfItem]), PageUrls.None], ct);
 
-        var refused = Assert.IsType<Intake<BatchSubmitted, PagesRefused>.Refused>(result).Refusal;
+        var refused = Assert.IsType<IntakeOutcome<BatchSubmitted, PagesRefused>.Refused>(result).Refusal;
         Assert.Equal([new UnusablePage(unknown, "NOT_FOUND", null)], refused.Unusable);
         Assert.Equal([pending], refused.NotReady);
         foreach (var item in items) Assert.Null(await _jobs.GetByKeyAsync(CaseAnalysisJob.IdempotencyKey(item), ct));

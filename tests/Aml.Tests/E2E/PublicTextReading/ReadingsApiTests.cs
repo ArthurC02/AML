@@ -9,7 +9,7 @@ using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Digest;
 using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.PublicTextReading.Stages;
-using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Dates;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 

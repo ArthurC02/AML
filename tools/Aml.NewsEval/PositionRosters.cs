@@ -1,5 +1,5 @@
 using System.Text.Json;
-using Aml.Core.PublicTextReading.NewsModels.Asking;
+using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
 
 internal static partial class NewsGate
 {

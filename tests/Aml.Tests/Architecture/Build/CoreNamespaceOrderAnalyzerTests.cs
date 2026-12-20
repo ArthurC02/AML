@@ -140,6 +140,54 @@ public class CoreNamespaceOrderAnalyzerTests
                 [($"build/Aml.Analyzers/Rules/{rule}-namespace-order.txt", "Reading.Web\nReading.Platform\nReading.Late\n")]));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_forbid_row_covers_the_namespaces_nested_under_each_side_and_an_order_row_does_not(bool forbid)
+    {
+        (string, string)[] sources =
+        [
+            ("src/Aml.Core/Low/L.cs", "namespace Aml.Core.Low;\npublic class L { Aml.Core.Low.Child.K? k; }"),
+            ("src/Aml.Core/Low/Child/K.cs", "namespace Aml.Core.Low.Child;\npublic class K { }"),
+            ("src/Aml.Core/High/H.cs", "using Aml.Core.Low.Child;\nnamespace Aml.Core.High;\npublic class H { K? k; }"),
+            ("src/Aml.Core/High/Part/P.cs", "using Aml.Core.Low;\nnamespace Aml.Core.High.Part;\npublic class P { L? l; }"),
+        ];
+        var order = "Low\nLow.Child\nHigh\nHigh.Part\n" + (forbid ? "forbid High Low\n" : "");
+        string[] orderOnly = ["AML0003 src/Aml.Core/Low/L.cs:2: src/Aml.Core/Low/L.cs: Aml.Core.Low may not use Aml.Core.Low.Child: Aml.Core.Low.Child.K"];
+        string[] covered =
+        [
+            "AML0003 src/Aml.Core/High/H.cs:1: src/Aml.Core/High/H.cs: Aml.Core.High may not use Aml.Core.Low.Child: using Aml.Core.Low.Child;",
+            "AML0003 src/Aml.Core/High/Part/P.cs:1: src/Aml.Core/High/Part/P.cs: Aml.Core.High.Part may not use Aml.Core.Low: using Aml.Core.Low;",
+        ];
+
+        Assert.Equal(forbid ? [.. covered, .. orderOnly] : orderOnly,
+            await AnalyzerRun.Diagnostics(new CoreNamespaceOrderAnalyzer(), "src/Aml.Core/", sources, [(Rules, order)]));
+    }
+
+    [Fact]
+    public async Task A_forbid_row_does_not_cover_a_namespace_whose_name_only_starts_with_a_side() =>
+        Assert.Equal(["AML0003 src/Aml.Core/High/H.cs:1: src/Aml.Core/High/H.cs: Aml.Core.High may not use Aml.Core.Low: using Aml.Core.Low;"],
+            await AnalyzerRun.Diagnostics(new CoreNamespaceOrderAnalyzer(), "src/Aml.Core/",
+                [
+                    ("src/Aml.Core/Low/L.cs", "namespace Aml.Core.Low;\npublic class L { }"),
+                    ("src/Aml.Core/LowX/X.cs", "namespace Aml.Core.LowX;\npublic class X { }"),
+                    ("src/Aml.Core/High/H.cs", "using Aml.Core.Low;\nusing Aml.Core.LowX;\nnamespace Aml.Core.High;\npublic class H { L? l; X? x; }"),
+                    ("src/Aml.Core/HighX/Y.cs", "using Aml.Core.Low;\nnamespace Aml.Core.HighX;\npublic class Y { L? l; }"),
+                ],
+                [(Rules, "Low\nLowX\nHigh\nHighX\nforbid High Low\n")]));
+
+    // Exact: a later namespace's child is its own row, so it may be used where that child is listed before the user.
+    [Fact]
+    public async Task An_order_row_refuses_a_later_namespace_but_not_its_child_listed_earlier() =>
+        Assert.Equal(["AML0003 src/Aml.Core/High/H.cs:2: src/Aml.Core/High/H.cs: Aml.Core.High may not use Aml.Core.Mid: using Aml.Core.Mid;"],
+            await AnalyzerRun.Diagnostics(new CoreNamespaceOrderAnalyzer(), "src/Aml.Core/",
+                [
+                    ("src/Aml.Core/Mid/Child/C.cs", "namespace Aml.Core.Mid.Child;\npublic class C { }"),
+                    ("src/Aml.Core/High/H.cs", "using Aml.Core.Mid.Child;\nusing Aml.Core.Mid;\nnamespace Aml.Core.High;\npublic class H { C? c; M? m; }"),
+                    ("src/Aml.Core/Mid/M.cs", "namespace Aml.Core.Mid;\npublic class M { }"),
+                ],
+                [(Rules, "Mid.Child\nHigh\nMid\n")]));
+
     [Fact]
     public async Task An_allow_row_holds_one_text_in_one_file()
     {

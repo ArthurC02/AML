@@ -2,8 +2,10 @@ using System.Text.RegularExpressions;
 using Aml.Core.PublicTextReading.NamedPersons;
 using Aml.Core.PublicTextReading.NewsModels;
 using Aml.Core.PublicTextReading.NewsModels.Asking;
+using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
+using Aml.Core.PublicTextReading.NewsModels.EvidenceTerms;
 using Aml.Core.PublicTextReading.ProcedureEvents;
-using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.TextCleaning;
 
 // Post-read sensitivity check on the text-only gate. The first batch is the original
 // sentence pass. Neither the paired controls nor their edited inputs count as support.

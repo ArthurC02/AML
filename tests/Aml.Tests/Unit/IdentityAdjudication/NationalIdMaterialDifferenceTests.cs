@@ -1,5 +1,5 @@
 using Aml.Core.IdentityAdjudication.PairEvidence;
-using Aml.Core.SharedKernel.Normalization;
+using Aml.Core.SharedKernel.Normalization.Documents;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 

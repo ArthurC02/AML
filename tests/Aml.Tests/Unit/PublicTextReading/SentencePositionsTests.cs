@@ -1,5 +1,5 @@
-using Aml.Core.PublicTextReading.NewsModels.Asking;
-using Aml.Core.PublicTextReading.NewsModels.Participants;
+using Aml.Core.PublicTextReading.NewsModels.Asking.EvidenceModels;
+using Aml.Core.PublicTextReading.NewsModels.Participants.Occurrences;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 

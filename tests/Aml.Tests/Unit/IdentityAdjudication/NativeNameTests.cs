@@ -5,6 +5,7 @@ using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;
 
@@ -56,7 +57,7 @@ public class NativeNameTests
     {
         var s = customer.Split('/');
         var p = profile.Split('/');
-        var (status, detail) = Core.SharedKernel.Normalization.NameComparison.CompareNames(s, p);
+        var (status, detail) = Core.SharedKernel.Normalization.NameForms.NameComparison.CompareNames(s, p);
         var found = NativeNames.Find(s, p, status, detail);
         Assert.Equal(expected, found is var (c, n) ? $"{c}|{n}" : "");
     }

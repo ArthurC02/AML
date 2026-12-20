@@ -5,7 +5,8 @@ using Aml.Core.IdentityAdjudication.DirectMatches;
 using Aml.Core.IdentityAdjudication.PairEvidence;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.SharedKernel;
-using Aml.Core.SharedKernel.Normalization;
+using Aml.Core.SharedKernel.Dates;
+using Aml.Core.SharedKernel.Normalization.Documents;
 using Aml.Infra.Cases.Txt;
 using Aml.Tests.Synthetic;
 

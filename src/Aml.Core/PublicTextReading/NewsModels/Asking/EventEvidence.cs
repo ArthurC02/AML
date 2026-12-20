@@ -1,4 +1,5 @@
-using static Aml.Core.PublicTextReading.NewsModels.Asking.EventQuestions;
+using static Aml.Core.PublicTextReading.NewsModels.Asking.Questions.EventQuestions;
+
 
 namespace Aml.Core.PublicTextReading.NewsModels.Asking;
 

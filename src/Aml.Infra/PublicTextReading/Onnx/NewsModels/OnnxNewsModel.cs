@@ -1,6 +1,8 @@
 using System.Text.Json;
 using Aml.Core.PublicTextReading.NewsModels.Asking;
-using Aml.Core.SharedKernel;
+using Aml.Core.PublicTextReading.NewsModels.Asking.EvidenceModels;
+using Aml.Core.SharedKernel.TextCleaning;
+using Aml.Infra.PublicTextReading.Onnx.NewsModels.Tagging;
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
 

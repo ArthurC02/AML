@@ -7,7 +7,7 @@ using Aml.Core.PublicTextReading.NewsModels;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.PublicTextReading.Stages.Forms;
 using Aml.Core.PublicTextReading.Stages.Rules;
-using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 

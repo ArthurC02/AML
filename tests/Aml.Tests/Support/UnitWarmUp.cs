@@ -5,9 +5,10 @@ using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.PublicTextReading.NewsModels;
-using Aml.Core.PublicTextReading.NewsModels.Asking;
+using Aml.Core.PublicTextReading.NewsModels.Asking.EvidenceModels;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Dates;
 using Aml.Infra.PublicTextReading.Web.Html;
 
 [assembly: AssemblyFixture(typeof(Aml.Tests.UnitWarmUp))]

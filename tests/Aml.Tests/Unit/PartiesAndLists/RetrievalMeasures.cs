@@ -1,4 +1,4 @@
-using Aml.Core.PartiesAndLists.Retrieval;
+using Aml.Core.PartiesAndLists.Retrieval.Terms;
 
 namespace Aml.Tests.Unit.PartiesAndLists;
 

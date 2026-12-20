@@ -2,6 +2,7 @@ using Aml.Core.PublicTextReading.NewsModels.CrossSentence;
 using Aml.Core.PublicTextReading.NewsModels.Owners;
 using Aml.Core.PublicTextReading.NewsModels.PairedEvidence;
 using Aml.Core.PublicTextReading.NewsModels.Participants;
+using Aml.Core.PublicTextReading.NewsModels.Participants.Occurrences;
 using Aml.Infra.PublicTextReading.Onnx.NewsModels;
 
 namespace Aml.Tests.Unit.PublicTextReading;

@@ -5,7 +5,7 @@ namespace Aml.Core.PublicTextReading.NewsModels.CrossSentence;
 /// <summary>The cast reader's input: every person by their code, the subject between marks 1 and 2, another person after 27, a
 /// span two persons share as 27 alone; when the subject is not named in the sentence, the nearest earlier sentence naming it and
 /// the tail of the sentence before (watchlist-and-adverse-information.md#cross-sentence-inputs).</summary>
-internal sealed class CastMarkedInput(SentenceMarks marks, int[][] codes, Asking.IEventEvidenceModels models)
+internal sealed class CastMarkedInput(SentenceMarks marks, int[][] codes, Asking.EvidenceModels.IEventEvidenceModels models)
 {
     internal const int Adjacent = 68, Farther = 36, Tail = 32, NeverNamedTail = 60;
 

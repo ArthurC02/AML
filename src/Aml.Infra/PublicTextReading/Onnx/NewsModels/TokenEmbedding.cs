@@ -1,4 +1,4 @@
-using Aml.Core.PublicTextReading.NewsModels.Asking;
+using Aml.Core.PublicTextReading.NewsModels.Asking.EvidenceModels;
 
 namespace Aml.Infra.PublicTextReading.Onnx.NewsModels;
 

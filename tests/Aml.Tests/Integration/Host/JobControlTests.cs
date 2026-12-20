@@ -1,6 +1,7 @@
 using Aml.Infra.Cases.Txt;
 using Aml.Infra.Jobs;
 using Aml.Services.Cases;
+using Aml.Services.Cases.CaseJobs;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
 using Dapper;

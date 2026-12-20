@@ -2,6 +2,7 @@ using System.Text.Json;
 using Aml.Contracts.Json;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Dates;
 using Aml.Core.SharedKernel.Ids;
 using Aml.Infra.Jobs;
 using Aml.Infra.Persistence;

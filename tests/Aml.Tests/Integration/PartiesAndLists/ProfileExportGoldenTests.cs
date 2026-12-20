@@ -1,4 +1,4 @@
-using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Dates;
 using Aml.Infra.PartiesAndLists.Txt;
 
 namespace Aml.Tests.Integration.PartiesAndLists;

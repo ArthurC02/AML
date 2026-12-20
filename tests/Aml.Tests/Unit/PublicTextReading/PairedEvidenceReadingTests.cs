@@ -1,7 +1,9 @@
 using System.Text.Json;
 using Aml.Core.PublicTextReading.NewsModels;
 using Aml.Core.PublicTextReading.NewsModels.Asking;
+using Aml.Core.PublicTextReading.NewsModels.Asking.EvidenceModels;
 using Aml.Core.PublicTextReading.NewsModels.CrossSentence;
+using Aml.Core.PublicTextReading.NewsModels.EvidenceTerms;
 using Aml.Core.PublicTextReading.NewsModels.PairedEvidence;
 using Aml.Core.PublicTextReading.ProcedureEvents;
 using static Aml.Tests.Unit.PublicTextReading.ParticipantInputs;

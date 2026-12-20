@@ -5,7 +5,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Aml.Core.Search;
 using Aml.Infra.PublicTextReading.Web.Fetch;
-using Aml.Services.Cases;
+using Aml.Services.Cases.CaseJobs;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;

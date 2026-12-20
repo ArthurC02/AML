@@ -1,12 +1,20 @@
 # AML0003. The namespaces of Aml.Core in their order, one a line (docs/plan/poc-delivery-plan.md#namespace-order): each may
 # use only those above it. A new namespace is placed here, inside its Context. The Contexts in their order: SharedKernel,
 # PartiesAndLists, PublicTextReading, Search, IdentityAdjudication, Cases.
+SharedKernel.TextCleaning
 SharedKernel
+SharedKernel.Dates
 SharedKernel.Ids
 SharedKernel.Normalization
+SharedKernel.Normalization.NameForms
+SharedKernel.Normalization.Documents
+SharedKernel.Normalization.Addresses
 PartiesAndLists
 PartiesAndLists.Parties
 PartiesAndLists.Profiles
+PartiesAndLists.Retrieval.Terms
+PartiesAndLists.Retrieval.Pooling
+PartiesAndLists.Retrieval.Aliases
 PartiesAndLists.Retrieval
 PartiesAndLists.NameStatistics
 PublicTextReading.Sentences
@@ -20,9 +28,15 @@ PublicTextReading.NamedPersons
 PublicTextReading.Ages
 PublicTextReading.Identifiers
 PublicTextReading.ProcedureEvents
+PublicTextReading.NewsModels.Asking.Questions
+PublicTextReading.NewsModels.EvidenceTerms
+PublicTextReading.NewsModels.Asking.EvidenceModels
 PublicTextReading.NewsModels.Asking
 PublicTextReading.NewsModels.Corrections
 PublicTextReading.NewsModels.AskingAgain
+PublicTextReading.NewsModels.Participants.Words
+PublicTextReading.NewsModels.Participants.Occurrences
+PublicTextReading.NewsModels.Participants.Frames
 PublicTextReading.NewsModels.Participants
 PublicTextReading.NewsModels.Owners
 PublicTextReading.NewsModels.SuspectClauses
@@ -34,6 +48,9 @@ PublicTextReading
 PublicTextReading.Pages
 Search
 IdentityAdjudication
+IdentityAdjudication.PairEvidence.Parameters
+IdentityAdjudication.PairEvidence.PairDates
+IdentityAdjudication.PairEvidence.Notes
 IdentityAdjudication.PairEvidence
 IdentityAdjudication.LegalPersons
 IdentityAdjudication.HardConflicts
@@ -50,30 +67,7 @@ Cases.Explanation
 Cases.State
 Cases.Report
 
-# Stricter than the order: pairs the order allows but the design keeps apart ("forbid <namespace> <namespace it may not use>").
-forbid PublicTextReading.Sentences PartiesAndLists.Retrieval
-forbid PublicTextReading.Stages PartiesAndLists.Retrieval
-forbid PublicTextReading.Stages.Wording PartiesAndLists.Retrieval
-forbid PublicTextReading.Stages.Forms PartiesAndLists.Retrieval
-forbid PublicTextReading.Stages.Rules PartiesAndLists.Retrieval
-forbid PublicTextReading.Stages.Vote PartiesAndLists.Retrieval
-forbid PublicTextReading.Stages.SecondLooks PartiesAndLists.Retrieval
-forbid PublicTextReading.NamedPersons PartiesAndLists.Retrieval
-forbid PublicTextReading.Ages PartiesAndLists.Retrieval
-forbid PublicTextReading.Identifiers PartiesAndLists.Retrieval
-forbid PublicTextReading.ProcedureEvents PartiesAndLists.Retrieval
-forbid PublicTextReading.NewsModels.Asking PartiesAndLists.Retrieval
-forbid PublicTextReading.NewsModels.Corrections PartiesAndLists.Retrieval
-forbid PublicTextReading.NewsModels.AskingAgain PartiesAndLists.Retrieval
-forbid PublicTextReading.NewsModels.Participants PartiesAndLists.Retrieval
-forbid PublicTextReading.NewsModels.Owners PartiesAndLists.Retrieval
-forbid PublicTextReading.NewsModels.SuspectClauses PartiesAndLists.Retrieval
-forbid PublicTextReading.NewsModels.CrossSentence PartiesAndLists.Retrieval
-forbid PublicTextReading.NewsModels.PairedEvidence PartiesAndLists.Retrieval
-forbid PublicTextReading.NewsModels PartiesAndLists.Retrieval
-forbid PublicTextReading.Digest PartiesAndLists.Retrieval
+# Stricter than the order: pairs the order allows but the design keeps apart ("forbid <namespace> <namespace it may not use>"),
+# each side with the namespaces nested under it.
 forbid PublicTextReading PartiesAndLists.Retrieval
-forbid PublicTextReading.Pages PartiesAndLists.Retrieval
 forbid PublicTextReading.Pages PartiesAndLists
-forbid PublicTextReading.Pages PartiesAndLists.Parties
-forbid PublicTextReading.Pages PartiesAndLists.Profiles

@@ -1,9 +1,11 @@
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.IdentityAdjudication.DecisionOrder;
 using Aml.Core.IdentityAdjudication.PairEvidence;
+using Aml.Core.IdentityAdjudication.PairEvidence.Notes;
 using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Dates;
 using static Aml.Tests.NotesAgeInputs;
 
 namespace Aml.Tests.Unit.IdentityAdjudication;

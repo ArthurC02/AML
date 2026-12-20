@@ -1,5 +1,5 @@
 using Aml.Core.PublicTextReading.Stages.Vote;
-using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.PublicTextReading.Stages.SecondLooks;
 

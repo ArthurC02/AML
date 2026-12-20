@@ -1,5 +1,6 @@
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Normalization;
+using Aml.Core.SharedKernel.Normalization.NameForms;
 using static Aml.Core.SharedKernel.ComparisonStatus;
 
 namespace Aml.Tests.Unit.SharedKernel;

@@ -4,7 +4,7 @@ using System.Text.Json;
 using Aml.Contracts.PublicTextReading;
 using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Digest;
-using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.TextCleaning;
 using Aml.Infra.Platform;
 
 namespace Aml.Infra.PublicTextReading.Platform;

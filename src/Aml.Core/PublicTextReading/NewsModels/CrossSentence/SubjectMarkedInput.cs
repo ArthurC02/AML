@@ -5,7 +5,7 @@ namespace Aml.Core.PublicTextReading.NewsModels.CrossSentence;
 /// <summary>The subject reader's input: the subject written as a stand-in name between marks 1 and 2, any other person as 27, and,
 /// when the subject is not named in the sentence, the sentences before it back to one naming it, at most three
 /// (watchlist-and-adverse-information.md#cross-sentence-inputs).</summary>
-internal sealed class SubjectMarkedInput(SentenceMarks marks, Asking.IEventEvidenceModels models)
+internal sealed class SubjectMarkedInput(SentenceMarks marks, Asking.EvidenceModels.IEventEvidenceModels models)
 {
     internal const string StandIn = "甲某";
     internal const int MaxBack = 3, MaxEarlier = 70, Lead = 17;

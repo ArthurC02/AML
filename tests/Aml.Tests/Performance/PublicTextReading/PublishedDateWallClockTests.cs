@@ -1,5 +1,5 @@
 using Aml.Core.PublicTextReading.Pages;
-using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Dates;
 using Aml.Infra.PublicTextReading.Web.Html;
 using Aml.Infra.SharedKernel.Html;
 

@@ -5,7 +5,7 @@ using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.State;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Infra.Cases.Persistence;
-using Aml.Services.Cases;
+using Aml.Services.Cases.CaseJobs;
 using Aml.Services.PublicTextReading.Pages;
 using Aml.Services.Search;
 using Dapper;

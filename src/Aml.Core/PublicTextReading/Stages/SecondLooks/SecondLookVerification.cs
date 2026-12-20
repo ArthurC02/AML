@@ -1,4 +1,4 @@
-using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.TextCleaning;
 using static Aml.Core.PublicTextReading.Stages.SecondLooks.QuoteGrounding;
 using static Aml.Core.PublicTextReading.Stages.SecondLooks.SecondLook;
 using static Aml.Core.PublicTextReading.Stages.SecondLooks.SecondLookText;

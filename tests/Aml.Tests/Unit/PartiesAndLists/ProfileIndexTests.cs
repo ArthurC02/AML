@@ -3,7 +3,8 @@ using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.SharedKernel;
-using Aml.Core.SharedKernel.Normalization;
+using Aml.Core.SharedKernel.Dates;
+using Aml.Core.SharedKernel.Normalization.NameForms;
 
 namespace Aml.Tests.Unit.PartiesAndLists;
 
@@ -284,7 +285,7 @@ public class ProfileIndexTests
     public void A_name_without_reading_keys_still_returns_its_exact_and_fused_results()
     {
         const string unread = "張華"; // a bank-defined character has no reading
-        Assert.Empty(Aml.Core.SharedKernel.Normalization.Romanization.ReadingKeys(unread));
+        Assert.Empty(Aml.Core.SharedKernel.Normalization.NameForms.Romanization.ReadingKeys(unread));
         var hits = new ProfileIndex([Profile("X", [unread]), Profile("Y", ["張明"])]).Search(unread);
         Assert.Equal([("DJ:X", ProfileIndex.ExactAlias), ("DJ:Y", ProfileIndex.Bm25)], hits.Select(h => (h.ProfileKey.ToString(), h.Route)));
     }

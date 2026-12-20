@@ -1,10 +1,14 @@
 using Aml.Core.PublicTextReading.NewsModels.Asking;
+using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
 using Aml.Core.PublicTextReading.NewsModels.CrossSentence;
+using Aml.Core.PublicTextReading.NewsModels.EvidenceTerms;
 using Aml.Core.PublicTextReading.NewsModels.Owners;
 using Aml.Core.PublicTextReading.NewsModels.Participants;
+using Aml.Core.PublicTextReading.NewsModels.Participants.Frames;
+using Aml.Core.PublicTextReading.NewsModels.Participants.Occurrences;
 using Aml.Core.PublicTextReading.NewsModels.SuspectClauses;
 using Aml.Core.PublicTextReading.ProcedureEvents;
-using static Aml.Core.PublicTextReading.NewsModels.Asking.TaggedEntity;
+using static Aml.Core.PublicTextReading.NewsModels.Asking.Questions.TaggedEntity;
 
 namespace Aml.Core.PublicTextReading.NewsModels.PairedEvidence;
 

@@ -1,6 +1,7 @@
-using Aml.Core.PublicTextReading.NewsModels.Asking;
+using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
+using Aml.Core.PublicTextReading.NewsModels.EvidenceTerms;
 using Aml.Core.PublicTextReading.NewsModels.SuspectClauses;
-using static Aml.Core.PublicTextReading.NewsModels.Asking.EventQuestions;
+using static Aml.Core.PublicTextReading.NewsModels.Asking.Questions.EventQuestions;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 

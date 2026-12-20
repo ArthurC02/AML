@@ -1,6 +1,6 @@
 using Aml.Core.PublicTextReading.ProcedureEvents;
-using static Aml.Core.PublicTextReading.NewsModels.Asking.EventAnswers;
-using static Aml.Core.PublicTextReading.NewsModels.Asking.EventQuestions;
+using static Aml.Core.PublicTextReading.NewsModels.Asking.Questions.EventAnswers;
+using static Aml.Core.PublicTextReading.NewsModels.Asking.Questions.EventQuestions;
 
 namespace Aml.Core.PublicTextReading.NewsModels.Corrections;
 

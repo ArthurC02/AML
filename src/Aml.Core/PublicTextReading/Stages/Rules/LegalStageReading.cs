@@ -1,6 +1,6 @@
 using Aml.Core.PublicTextReading.Sentences;
 using Aml.Core.PublicTextReading.Stages.Forms;
-using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Core.PublicTextReading.Stages.Rules;
 

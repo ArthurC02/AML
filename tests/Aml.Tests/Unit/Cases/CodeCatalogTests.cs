@@ -1,6 +1,6 @@
 using Aml.Core.Cases.Codes;
 using Aml.Core.PublicTextReading.Stages;
-using Aml.Services.Cases;
+using Aml.Services.Cases.CaseJobs;
 using Aml.Services.Jobs;
 using Aml.Services.PublicTextReading.Stages;
 using Aml.Services.Search;
@@ -124,7 +124,7 @@ public class CodeCatalogTests
             typeof(Core.PublicTextReading.Pages.PageStatus), typeof(Core.PublicTextReading.Pages.PublicationSource), typeof(Core.Search.SearchRunStatus),
             typeof(Core.PublicTextReading.Identifiers.NewsIdentifierKind), typeof(Core.SharedKernel.Sensitivity),
             typeof(Core.IdentityAdjudication.Assumption), typeof(Core.Cases.Conditions.AmlRelevance), typeof(Core.PartiesAndLists.Retrieval.RetrievalMode),
-            typeof(Core.SharedKernel.DatePrecision), typeof(Core.SharedKernel.Gender),
+            typeof(Core.SharedKernel.Dates.DatePrecision), typeof(Core.SharedKernel.Gender),
         });
         Assert.All(CodeCatalog.EnumKinds, x =>
         {

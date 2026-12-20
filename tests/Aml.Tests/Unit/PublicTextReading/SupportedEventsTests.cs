@@ -1,4 +1,4 @@
-using Aml.Core.PublicTextReading.NewsModels.Participants;
+using Aml.Core.PublicTextReading.NewsModels.Participants.Frames;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 

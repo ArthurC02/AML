@@ -1,7 +1,7 @@
 using System.Net;
 using Aml.Core.SharedKernel;
 using Aml.Infra.PublicTextReading.Platform;
-using Aml.Services.Cases;
+using Aml.Services.Cases.Intake;
 
 namespace Aml.Tests.Unit.Cases;
 

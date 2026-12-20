@@ -1,6 +1,7 @@
 using Aml.Core.Cases.Conditions;
 using Aml.Core.SharedKernel;
-using Aml.Core.SharedKernel.Normalization;
+using Aml.Core.SharedKernel.Dates;
+using Aml.Core.SharedKernel.Normalization.Documents;
 
 namespace Aml.Tests.Synthetic;
 

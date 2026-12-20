@@ -1,6 +1,6 @@
 using Aml.Core.PublicTextReading.Identifiers;
 using Aml.Core.PublicTextReading.NamedPersons;
-using Aml.Core.SharedKernel.Normalization;
+using Aml.Core.SharedKernel.Normalization.NameForms;
 
 namespace Aml.Core.PublicTextReading.Digest;
 

@@ -11,3 +11,5 @@ PublicTextReading.Stages
 PublicTextReading.Pages
 Search
 Cases
+Cases.CaseJobs
+Cases.Intake

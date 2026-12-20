@@ -12,15 +12,15 @@ internal static class CaseProblems
     public const string PageNotReady = "PAGE_NOT_READY";
     public const string PageUnusable = "PAGE_UNUSABLE";
 
-    /// <param name="upload">The problem the upload's own reading gave, for <see cref="Aml.Services.Cases.UploadRefused"/>.</param>
-    public static ProblemHttpResult Refused(Aml.Services.Cases.IntakeRefusal refusal, ProblemHttpResult? upload) => refusal switch
+    /// <param name="upload">The problem the upload's own reading gave, for <see cref="Aml.Services.Cases.Intake.UploadRefused"/>.</param>
+    public static ProblemHttpResult Refused(Aml.Services.Cases.Intake.IntakeRefusal refusal, ProblemHttpResult? upload) => refusal switch
     {
-        Aml.Services.Cases.PagesRefused pages => Pages(pages),
-        Aml.Services.Cases.UploadRefused => upload ?? throw new InvalidOperationException("An upload refused without the problem its reading gave."),
+        Aml.Services.Cases.Intake.PagesRefused pages => Pages(pages),
+        Aml.Services.Cases.Intake.UploadRefused => upload ?? throw new InvalidOperationException("An upload refused without the problem its reading gave."),
         _ => throw new InvalidOperationException($"No problem for the refusal {refusal.GetType().Name}."),
     };
 
-    public static ProblemHttpResult Pages(Aml.Services.Cases.PagesRefused refused) =>
+    public static ProblemHttpResult Pages(Aml.Services.Cases.Intake.PagesRefused refused) =>
         refused.Unusable.Count > 0
             ? Of(PageUnusable, "Some named pages cannot be used.", "Name only pages that GET /api/pages/{pageId} returns READ; a REFUSED or FAILED page can be sent to POST /api/pages again on a later day.",
                 [.. refused.Unusable.Select(p => (object)new { parameter = "pageIds", pageId = p.PageId, status = p.Status, problem = p.Problem })])

@@ -1,7 +1,9 @@
-using Aml.Core.PublicTextReading.NewsModels.Asking;
-using Aml.Core.PublicTextReading.NewsModels.Participants;
-using Aml.Core.SharedKernel;
-using static Aml.Core.PublicTextReading.NewsModels.Asking.EventQuestions;
+using Aml.Core.PublicTextReading.NewsModels.Asking.EvidenceModels;
+using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
+using Aml.Core.PublicTextReading.NewsModels.EvidenceTerms;
+using Aml.Core.PublicTextReading.NewsModels.Participants.Occurrences;
+using Aml.Core.SharedKernel.TextCleaning;
+using static Aml.Core.PublicTextReading.NewsModels.Asking.Questions.EventQuestions;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 

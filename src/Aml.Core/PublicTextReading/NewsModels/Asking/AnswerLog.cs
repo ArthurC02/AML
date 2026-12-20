@@ -1,3 +1,6 @@
+using Aml.Core.PublicTextReading.NewsModels.Asking.EvidenceModels;
+using Aml.Core.PublicTextReading.NewsModels.EvidenceTerms;
+
 namespace Aml.Core.PublicTextReading.NewsModels.Asking;
 
 /// <summary>Records each event answer of one reading and passes everything through.</summary>

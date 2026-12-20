@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 using Aml.Core.PublicTextReading.Sentences;
-using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Core.PublicTextReading.ProcedureEvents;
 

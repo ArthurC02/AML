@@ -4,7 +4,7 @@ using System.Text.Json.Nodes;
 using Aml.Core.Cases;
 using Aml.Infra.Cases.Txt;
 using Aml.Infra.PublicTextReading.Platform;
-using Aml.Services.Cases;
+using Aml.Services.Cases.CaseJobs;
 using Aml.Services.Ports;
 using Aml.Tests.Synthetic;
 using Microsoft.AspNetCore.Mvc.Testing;

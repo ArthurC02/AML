@@ -1,5 +1,5 @@
 using System.Collections.Concurrent;
-using Aml.Core.PublicTextReading.NewsModels.Asking;
+using Aml.Core.PublicTextReading.NewsModels.Asking.EvidenceModels;
 
 namespace Aml.Tests;
 

@@ -12,6 +12,7 @@ PartiesAndLists.Txt
 PartiesAndLists.Persistence
 PublicTextReading.Ollama
 PublicTextReading.Onnx
+PublicTextReading.Onnx.NewsModels.Tagging
 PublicTextReading.Onnx.NewsModels
 PublicTextReading.Onnx.StageModels
 PublicTextReading.Web.Fetch
@@ -28,7 +29,7 @@ Cases.Txt
 Cases.Report.Xlsx
 Cases.Persistence
 
-# Stricter than the order ("forbid <namespace> <namespace it may not use>"): the news models and the stage models share
-# only the runtime part at the Onnx root, and neither names the other.
-forbid PublicTextReading.Onnx.NewsModels PublicTextReading.Onnx.StageModels
+# Stricter than the order ("forbid <namespace> <namespace it may not use>", each side with the namespaces nested under it):
+# the news models and the stage models share only the runtime part at the Onnx root; the order keeps the news models
+# from the stage models, this row the stage models from the news models.
 forbid PublicTextReading.Onnx.StageModels PublicTextReading.Onnx.NewsModels

@@ -1,5 +1,5 @@
 using System.Text.Json;
-using Aml.Core.PublicTextReading.NewsModels.Asking;
+using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
 using Aml.Core.PublicTextReading.ProcedureEvents;
 
 // Reference-only sampling strata. Matching trigger offsets do not establish a shared act.

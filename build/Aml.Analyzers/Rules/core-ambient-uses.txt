@@ -13,5 +13,5 @@ System.Net src/Aml.Core/Search/SearchRules.cs System.Net.IPAddress.TryParse
 
 # How a record is written is Aml.Contracts' (AmlJson). JsonConstructor: which constructor reads a PartialDate (a struct
 # is read through its default constructor without it, and the resolver's modifiers cannot choose another)
-System.Text.Json src/Aml.Core/SharedKernel/PartialDate.cs System.Text.Json.Serialization
-System.Text.Json src/Aml.Core/SharedKernel/PartialDate.cs JsonConstructor
+System.Text.Json src/Aml.Core/SharedKernel/Dates/PartialDate.cs System.Text.Json.Serialization
+System.Text.Json src/Aml.Core/SharedKernel/Dates/PartialDate.cs JsonConstructor

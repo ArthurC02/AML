@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Text.RegularExpressions;
 using Aml.Core.SharedKernel.Normalization;
+using Aml.Core.SharedKernel.Normalization.NameForms;
 
 namespace Aml.Core.PublicTextReading.NamedPersons;
 
@@ -27,7 +28,7 @@ internal static class AnonymisedForms
             : m).ToList();
     }
 
-    private static readonly SearchValues<char> Dots = SearchValues.Create(SharedKernel.TextCharacters.NewsNameDots);
+    private static readonly SearchValues<char> Dots = SearchValues.Create(SharedKernel.TextCleaning.TextCharacters.NewsNameDots);
 
     private static string? AnonymousRole(string kind) => kind switch
     {

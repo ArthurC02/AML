@@ -1,5 +1,5 @@
-using Aml.Core.PublicTextReading.NewsModels.Asking;
-using Aml.Core.SharedKernel;
+using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
+using Aml.Core.SharedKernel.TextCleaning;
 using AngleSharp.Dom;
 using AngleSharp.Html.Dom;
 

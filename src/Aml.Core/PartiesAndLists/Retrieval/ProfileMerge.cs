@@ -1,6 +1,6 @@
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel.Ids;
-using Aml.Core.SharedKernel.Normalization;
+using Aml.Core.SharedKernel.Normalization.Documents;
 
 namespace Aml.Core.PartiesAndLists.Retrieval;
 

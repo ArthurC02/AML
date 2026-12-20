@@ -1,4 +1,4 @@
-using Aml.Core.SharedKernel.Normalization;
+using Aml.Core.SharedKernel.Normalization.NameForms;
 
 namespace Aml.Tests.Unit.SharedKernel;
 

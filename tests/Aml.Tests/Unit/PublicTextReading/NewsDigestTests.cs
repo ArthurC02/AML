@@ -2,7 +2,7 @@ using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PublicTextReading.Digest;
 using Aml.Core.PublicTextReading.NamedPersons;
 using Aml.Core.PublicTextReading.ProcedureEvents;
-using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Dates;
 using static Aml.Tests.NewsDigestInputs;
 
 namespace Aml.Tests.Unit.PublicTextReading;

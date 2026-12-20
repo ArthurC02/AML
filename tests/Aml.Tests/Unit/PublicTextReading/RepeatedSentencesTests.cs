@@ -1,5 +1,5 @@
-using Aml.Core.PublicTextReading.NewsModels.Asking;
-using static Aml.Core.PublicTextReading.NewsModels.Asking.EventQuestions;
+using Aml.Core.PublicTextReading.NewsModels.Asking.Questions;
+using static Aml.Core.PublicTextReading.NewsModels.Asking.Questions.EventQuestions;
 
 namespace Aml.Tests.Unit.PublicTextReading;
 

@@ -1,4 +1,5 @@
 using Aml.Core.PublicTextReading.NewsModels.Asking;
+using Aml.Core.PublicTextReading.NewsModels.Asking.EvidenceModels;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Services.PublicTextReading.Stages;
 

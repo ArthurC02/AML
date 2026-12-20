@@ -1,5 +1,5 @@
 using Aml.Core.PublicTextReading.Digest;
-using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Dates;
 
 namespace Aml.Core.PublicTextReading;
 

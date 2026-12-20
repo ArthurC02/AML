@@ -1,3 +1,4 @@
+using Aml.Core.SharedKernel.Ids;
 using Microsoft.Data.Sqlite;
 
 namespace Aml.Infra.Jobs;
@@ -10,5 +11,5 @@ public interface IJobOwner
     Task FailDeadLetteredAsync(SqliteConnection c, SqliteTransaction tx, CancellationToken ct);
 
     /// <summary>Before the batch's dead jobs leave DEAD_LETTER: its rows failed behind them, waiting again.</summary>
-    Task RequeueRerunAsync(SqliteConnection c, SqliteTransaction tx, string batchId, CancellationToken ct) => Task.CompletedTask;
+    Task RequeueRerunAsync(SqliteConnection c, SqliteTransaction tx, BatchId batchId, CancellationToken ct) => Task.CompletedTask;
 }

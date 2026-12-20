@@ -50,7 +50,7 @@ public class StageReadAheadCaseTests : ServiceTestBase
         return one with
         {
             Rows = [.. one.Rows.Where(r => r.ProfileId != id), .. ids.SelectMany(i => one.Rows.Where(r => r.ProfileId == id).Select(r => r with { ProfileId = i }))],
-            Profiles = ids.ToDictionary(i => i, i => one.Profiles[id] with { ProfileKey = Core.PartiesAndLists.ProfileKey.Of("DJ:" + i) }),
+            Profiles = ids.ToDictionary(i => i, i => one.Profiles[id] with { ProfileKey = ProfileKey.Of("DJ:" + i) }),
             NewsByProfileId = shape == "none" ? new Dictionary<string, IReadOnlyList<NewsItem>>()
                 : ids.ToDictionary(i => i, i => (IReadOnlyList<NewsItem>)[.. news.Select(n => n with { ProfileId = i })]),
         };
@@ -84,8 +84,8 @@ public class StageReadAheadCaseTests : ServiceTestBase
         var service = new CaseService(_cases, clock, TestDates.Taipei, "test", new ProfileLineage(FakeProfileExports.AsIs), stageReaders: [new Classifier(), llm],
             observeStageReader: r => new LoggingStageReader(r, log, clock), observeStageCall: LoggingStageReader.ObserveCalls(log, clock));
         var key = $"{shape}-{script}-{ahead}";
-        await service.CreateAsync("s-" + key, "e-" + key, Input(shape), ct, caseId: "c-" + key);
-        return (JsonSerializer.Serialize((await _cases.GetAnalysisAsync("c-" + key, 1, ct))!.Result, AmlJson.Options), calls, log.Messages);
+        await service.CreateAsync("s-" + key, new TriggerEventId("e-" + key), Input(shape), ct, caseId: new CaseId("c-" + key));
+        return (JsonSerializer.Serialize((await _cases.GetAnalysisAsync(new CaseId("c-" + key), 1, ct))!.Result, AmlJson.Options), calls, log.Messages);
     }
 
     /// <param name="limits">Each call's limit in seconds, in order (timeout 60 s, budget 90 s).</param>

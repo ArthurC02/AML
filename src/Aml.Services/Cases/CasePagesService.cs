@@ -6,6 +6,7 @@ using Aml.Core.Cases.State;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.Search;
 using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Ids;
 using Aml.Services.Host;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
@@ -14,7 +15,7 @@ using Aml.Services.PublicTextReading.Pages;
 namespace Aml.Services.Cases;
 
 /// <summary>The PIN_CASE_PAGES job's payload: never a URL, a name or anything else of the customer.</summary>
-public sealed record CasePagesJob(string CaseId, IReadOnlyList<PageId> PageIds, DateTimeOffset RequestedAt);
+public sealed record CasePagesJob(CaseId CaseId, IReadOnlyList<PageId> PageIds, DateTimeOffset RequestedAt);
 
 public sealed record CasePagesOptions
 {
@@ -35,7 +36,7 @@ public sealed class CasePagesService(IJobStore jobs, ICaseStore cases, CaseServi
 
     public string JobType => JobTypes.PinCasePages;
 
-    public static string IdempotencyKey(string caseId) => $"{JobTypes.PinCasePages}:{caseId}";
+    public static IdempotencyKey IdempotencyKey(CaseId caseId) => new($"{JobTypes.PinCasePages}:{caseId}");
 
     public static PageUrlCounts? Counts(IReadOnlyDictionary<string, string> files) =>
         RequestedPages.In(files) is { Count: > 0 } requested ? PageUrlCounts.Of(requested) : null;
@@ -51,26 +52,26 @@ public sealed class CasePagesService(IJobStore jobs, ICaseStore cases, CaseServi
             : Files(u.Canonical.Select(PageId.Of), found, waitOver: false, new Dictionary<string, string>(StringComparer.Ordinal), null))];
     }
 
-    public async Task QueueAsync(string caseId, IReadOnlyDictionary<string, string>? files, CancellationToken ct)
+    public async Task QueueAsync(CaseId caseId, IReadOnlyDictionary<string, string>? files, CancellationToken ct)
     {
         files ??= await cases.LatestInputAsync(caseId, ct).ConfigureAwait(false);
         var pending = RequestedPages.Pending(files is null ? [] : RequestedPages.In(files));
         if (pending.Count == 0) return;
         var now = clock.GetUtcNow();
-        var job = new NewJob(Guid.CreateVersion7().ToString(), JobTypes.PinCasePages, Guid.CreateVersion7().ToString(), IdempotencyKey(caseId),
+        var job = new NewJob(new JobId(Guid.CreateVersion7().ToString()), JobTypes.PinCasePages, new BatchId(Guid.CreateVersion7().ToString()), IdempotencyKey(caseId),
             JsonSerializer.Serialize(new CasePagesJob(caseId, pending, now), AmlJson.Options), caseId);
         await jobs.EnqueueAsync([job], now, ct).ConfigureAwait(false);
     }
 
-    public async Task<PageReadingJob?> JobAsync(string caseId, CancellationToken ct) =>
-        await jobs.GetByKeyAsync(IdempotencyKey(caseId), ct).ConfigureAwait(false) is { } row
-            ? new PageReadingJob(row.Item.JobId, row.BatchId, EnumCodes.Code(row.Item.Status), row.Item.AnalysisRevision, row.Item.ErrorCode)
+    public async Task<PageReadingJob?> JobAsync(CaseId caseId, CancellationToken ct) =>
+        await jobs.GetByKeyAsync(IdempotencyKey(caseId), ct).ConfigureAwait(false) is { BatchId: { } batchId, Item: var item }
+            ? new PageReadingJob(item.JobId, batchId, EnumCodes.Code(item.Status), item.AnalysisRevision, item.ErrorCode)
             : null;
 
-    public async Task<(string CaseId, int? Revision)> RunAsync(CasePagesJob job, Func<Task> beforeWrite, bool lastAttempt, CancellationToken ct)
+    public async Task<(CaseId CaseId, int? Revision)> RunAsync(CasePagesJob job, Func<Task> beforeWrite, bool lastAttempt, CancellationToken ct)
     {
         using var activity = AmlTelemetry.Source.StartActivity("PinCasePages");
-        activity?.SetTag("aml.case_id", job.CaseId);
+        activity?.SetTag("aml.case_id", job.CaseId.ToString());
         var (basis, files) = await CasePageReanalysis.ReadCaseAsync(cases, job.CaseId, ct).ConfigureAwait(false);
         if (Settled(RequestedPages.In(files), job.PageIds))
             return (job.CaseId, await RevisionWrittenAsync(job, basis.CurrentRevision, ct).ConfigureAwait(false));

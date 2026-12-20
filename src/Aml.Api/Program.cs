@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization.Metadata;
 using Aml.Api.Cases;
 using Aml.Api.Host;
 using Aml.Api.IdentityAdjudication;
@@ -111,6 +112,7 @@ builder.Services.AddRateLimiter(o =>
 builder.Services.ConfigureHttpJsonOptions(o =>
 {
     foreach (var c in AmlJson.Options.Converters) o.SerializerOptions.Converters.Add(c);
+    o.SerializerOptions.TypeInfoResolver = o.SerializerOptions.TypeInfoResolver?.WithAddedModifier(AmlJson.CoreMembers);
 });
 
 var app = builder.Build();

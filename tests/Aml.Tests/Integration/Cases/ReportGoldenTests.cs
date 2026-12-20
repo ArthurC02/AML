@@ -3,7 +3,6 @@ using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Codes;
 using Aml.Core.Cases.Report;
 using Aml.Core.IdentityAdjudication;
-using Aml.Core.PartiesAndLists;
 using Aml.Infra.Cases.Report.Xlsx;
 using static Aml.Core.SharedKernel.EnumCodes;
 using static Aml.Tests.XlsxSheets;

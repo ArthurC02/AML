@@ -96,10 +96,10 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
         throw new InvalidOperationException("No synthetic Case reaches the second look.");
     }
 
-    private static async Task<string> CreatedId(HttpResponseMessage created, CancellationToken ct)
+    private static async Task<CaseId> CreatedId(HttpResponseMessage created, CancellationToken ct)
     {
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-        return (await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("caseId").GetString()!;
+        return new((await created.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("caseId").GetString()!);
     }
 
     [Theory]
@@ -214,12 +214,12 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Equal(JsonSerializer.Serialize(inProcessAnalysis.Quality, AmlJson.Options), JsonSerializer.Serialize(viaPlatformAnalysis.Quality, AmlJson.Options));
         Assert.Equal(JsonSerializer.Serialize(inProcessAnalysis.Lineage, AmlJson.Options), JsonSerializer.Serialize(viaPlatformAnalysis.Lineage, AmlJson.Options));
         // The comparison is of something: the digests are there, with the model's readout and version when it is configured.
-        var digests = viaPlatformAnalysis.Explanation!.Hits.SelectMany(h => h.AllNewsDigests).ToList();
+        var digests = viaPlatformAnalysis.Explanation!.Hits.SelectMany(h => h.AllNewsDigests()).ToList();
         Assert.Equal(variant == "no-news", digests.Count == 0);
         Assert.Equal(newsModel && variant != "no-news", digests.Any(d => d.Model is not null));
         Assert.Equal(newsModel && variant != "no-news" ? "ner:test ev:test" : null, viaPlatformAnalysis.Lineage!.NewsModelVersion);
         if (variant == "several-items")
-            Assert.Contains(viaPlatformAnalysis.Explanation.Hits, h => h.AllNewsDigests.Count() == 2);
+            Assert.Contains(viaPlatformAnalysis.Explanation.Hits, h => h.AllNewsDigests().Count() == 2);
     }
 
     /// <summary>A news model that fails on every text.</summary>
@@ -243,7 +243,7 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, answer.StatusCode);
         Assert.Equal("/api/codes/PLATFORM_UNAVAILABLE", (string?)JsonNode.Parse(await answer.Content.ReadAsStringAsync(ct))!["type"]);
-        var stored = Assert.Single(await split.Services.GetRequiredService<ICaseStore>().SearchAsync("s-model-fails", "evt-split", null, 10, ct));
+        var stored = Assert.Single(await split.Services.GetRequiredService<ICaseStore>().SearchAsync("s-model-fails", new Core.Cases.TriggerEventId("evt-split"), null, 10, ct));
         Assert.Equal(0, stored.CurrentRevision);
     }
 
@@ -271,7 +271,7 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Equal(HttpStatusCode.ServiceUnavailable, answer.StatusCode);
         var problem = JsonNode.Parse(await answer.Content.ReadAsStringAsync(ct))!;
         Assert.Equal(("/api/codes/PLATFORM_UNAVAILABLE", "PLATFORM_UNAVAILABLE"), ((string?)problem["type"], (string?)problem["errors"]![0]!["problem"]));
-        var stored = Assert.Single(await split.Services.GetRequiredService<ICaseStore>().SearchAsync("s-down", "evt-split", null, 10, ct));
+        var stored = Assert.Single(await split.Services.GetRequiredService<ICaseStore>().SearchAsync("s-down", new Core.Cases.TriggerEventId("evt-split"), null, 10, ct));
         Assert.Equal((0, 1), (stored.CurrentRevision, down.Calls));
     }
 
@@ -292,7 +292,7 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, answer.StatusCode);
         Assert.Equal("/api/codes/PLATFORM_UNAVAILABLE", (string?)JsonNode.Parse(await answer.Content.ReadAsStringAsync(ct))!["type"]);
-        Assert.Empty(await split.Services.GetRequiredService<ICaseStore>().SearchAsync("s-urls-down", "evt-split", null, 10, ct));
+        Assert.Empty(await split.Services.GetRequiredService<ICaseStore>().SearchAsync("s-urls-down", new Core.Cases.TriggerEventId("evt-split"), null, 10, ct));
         Assert.Equal(1, down.Calls);
     }
 
@@ -323,7 +323,7 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Equal((HttpStatusCode.ServiceUnavailable, HttpStatusCode.Created, HttpStatusCode.OK), (failed.StatusCode, created.StatusCode, found.StatusCode));
         var id = await CreatedId(created, ct);
         Assert.Equal(($"/api/cases/{id}", (Uri?)null), (created.Headers.Location?.OriginalString, found.Headers.Location));
-        var stored = Assert.Single(await split.Services.GetRequiredService<ICaseStore>().SearchAsync("s-retry", "evt-split", null, 10, ct));
+        var stored = Assert.Single(await split.Services.GetRequiredService<ICaseStore>().SearchAsync("s-retry", new Core.Cases.TriggerEventId("evt-split"), null, 10, ct));
         Assert.Equal((id, 1), (stored.CaseId, stored.CurrentRevision));
     }
 
@@ -340,7 +340,7 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
         var db = split.Services.GetRequiredService<Infra.Persistence.SqliteDatabase>();
         await using var c = await db.OpenAsync(ct);
         const string url = "https://127.0.0.1/left-behind";
-        var pageId = Core.PublicTextReading.Pages.PageId.Of(url).ToString();
+        var pageId = PageId.Of(url).ToString();
         await Dapper.SqlMapper.ExecuteAsync(c, "INSERT INTO web_page (page_id, canonical_url, status, requested_at, job_id, batch_id) " +
             "VALUES (@pageId, @url, 'PENDING', '2026-01-01T00:00:00.0000000Z', 'j-left', 'b-left')", new { pageId, url });
         await Dapper.SqlMapper.ExecuteAsync(c, db.Sql["Job.Enqueue"], new
@@ -367,7 +367,7 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
             await Dapper.SqlMapper.ExecuteScalarAsync<long>(c, "SELECT COUNT(*) FROM job WHERE job_type = 'FETCH_PAGE'"));
     }
 
-    private static async Task<(string CaseId, string PageId)> PageCaseAsync(HttpClient client, string subjectRef, IReadOnlyDictionary<string, string> files, CancellationToken ct)
+    private static async Task<(CaseId CaseId, string PageId)> PageCaseAsync(HttpClient client, string subjectRef, IReadOnlyDictionary<string, string> files, CancellationToken ct)
     {
         using var posted = await client.PostAsJsonAsync("/api/pages", new { urls = new List<string> { "https://news.example.test/split/1" } }, ct);
         Assert.Equal(HttpStatusCode.OK, posted.StatusCode);
@@ -400,7 +400,8 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
         await using var platform = new PlatformHost(Web);
         // A bank database of its own: the counts below are of the whole database, and the class's shared one holds other tests' rows.
         await using var bank = new ApiHost();
-        string splitId, pageId;
+        CaseId splitId;
+        string pageId;
         // Stopped before the one-application host runs on the same database: its worker would dead-letter that host's FETCH_PAGE job.
         await using (var split = bank.WithWebHostBuilder(b =>
         {
@@ -446,7 +447,7 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
         // The page person's digest came from the platform, with the model's readout when it is configured.
         var pageDigest = viaPlatformAnalysis.Explanation!.Hits.Single(h => h.ProfileKey.ToString() == $"WEB:{pageId}-1").NewsDigest!;
         Assert.Equal(newsModel, pageDigest.Model is not null);
-        var snapshot = Core.Cases.PageSnapshots.FileName(Core.PublicTextReading.Pages.PageId.Parse(pageId));
+        var snapshot = Core.Cases.PageSnapshots.FileName(PageId.Parse(pageId));
         Assert.Equal((await store.LatestInputAsync(oneId, ct))![snapshot], (await store.LatestInputAsync(splitId, ct))![snapshot]);
         Assert.Contains(viaPlatformAnalysis.Result.Hits, h => h.Profile.ProfileKey.ToString() == $"WEB:{pageId}-1");
         // The judgment read on the platform reaches the Case's pages[], shown beside the page's persons.
@@ -470,7 +471,8 @@ public sealed class PlatformSplitTests(ApiHost api) : IClassFixture<ApiHost>
             .AddSingleton<Core.PublicTextReading.Pages.IPageJudge>(new FixedJudge("鼎盛資產管理公司", Core.PublicTextReading.Pages.PagePartyKind.Firm));
         await using var platform = new PlatformHost(Web);
         await using var bank = new ApiHost();
-        string splitId, pageId;
+        CaseId splitId;
+        string pageId;
         await using (var split = bank.WithWebHostBuilder(b =>
         {
             b.UseSetting("Platform:Url", "http://platform.test");

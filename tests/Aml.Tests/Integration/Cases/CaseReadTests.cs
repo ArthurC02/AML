@@ -17,11 +17,11 @@ public sealed class CaseReadTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         var files = CaseFiles();
         var input = TxtCaseReader.ReadFiles(files);
-        var c = await _caseService.CreateAsync("s", "e", input, ct, files);
+        var c = await _caseService.CreateAsync("s", new TriggerEventId("e"), input, ct, files);
         await _caseService.ReanalyzeAsync(c.CaseId, input, ct, files);
         Assert.True(await _cases.AcceptAnalysisAsync(Partial(c.CaseId, 3), CaseStatus.InReview, null, ct));
         var second = (await _cases.GetAnalysisAsync(c.CaseId, 2, ct))!;
-        PairChange change = new("1", Core.PartiesAndLists.ProfileKey.Of("DJ:1"), PairChangeKind.ResultChanged, "REVIEW", "HIT");
+        PairChange change = new("1", ProfileKey.Of("DJ:1"), PairChangeKind.ResultChanged, "REVIEW", "HIT");
         Assert.True(await _cases.AcceptAnalysisAsync(second with { Revision = 4, Explanation = second.Explanation! with { ChangesFromPreviousRevision = [change, change] } },
             CaseStatus.InReview, null, ct));
 
@@ -31,7 +31,7 @@ public sealed class CaseReadTests : ServiceTestBase
         Assert.Equal([false, false, false, true], list.Select(r => r.Effective));
         Assert.Equal([null, 0, null, 2], list.Select(r => r.Changes));
         Assert.Equal(ScreeningAssessment.NotEvaluated, list[2].CaseResult);
-        Assert.Null(await _storedCases.GetRevisionsAsync("no-such-case", ct));
+        Assert.Null(await _storedCases.GetRevisionsAsync(new CaseId("no-such-case"), ct));
     }
 
     [Fact]
@@ -40,14 +40,14 @@ public sealed class CaseReadTests : ServiceTestBase
         const CandidateSource source = CandidateSource.CaseTable;
         var ct = TestContext.Current.CancellationToken;
         var files = GoldenCaseFiles.Read("GC-01");
-        var created = await _caseService.CreateAsync("s", "e", TxtCaseReader.ReadFiles(files), ct, files);
+        var created = await _caseService.CreateAsync("s", new TriggerEventId("e"), TxtCaseReader.ReadFiles(files), ct, files);
 
         var all = (await _caseCandidates.GetAsync(created.CaseId, source, 10, ct))!;
         Assert.Equal(2, all.Count);
         Assert.All(all, c => Assert.False(c.Truncated));
         var cut = Assert.Single((await _caseCandidates.GetAsync(created.CaseId, source, 1, ct))!);
         Assert.True(cut.Truncated);
-        Assert.Null(await _caseCandidates.GetAsync("unknown", source, 10, ct));
+        Assert.Null(await _caseCandidates.GetAsync(new CaseId("unknown"), source, 10, ct));
     }
 
     [Fact]
@@ -57,20 +57,20 @@ public sealed class CaseReadTests : ServiceTestBase
         var files = CaseFiles();
         var input = TxtCaseReader.ReadFiles(files);
 
-        var (first, inserted) = await _caseService.CreateOrGetAsync("s", "e", input, ct, files);
+        var (first, inserted) = await _caseService.CreateOrGetAsync("s", new TriggerEventId("e"), input, ct, files);
         Assert.True(inserted);
-        var (again, insertedAgain) = await _caseService.CreateOrGetAsync("s", "e", input, ct, files);
+        var (again, insertedAgain) = await _caseService.CreateOrGetAsync("s", new TriggerEventId("e"), input, ct, files);
         Assert.Equal((first.CaseId, false, 1), (again.CaseId, insertedAgain, again.CurrentRevision));
 
         // A Case left at revision 0 (its first analysis failed) is still being created: the call that writes its first
         // revision creates it, and the next one finds it.
-        await _cases.CreateAsync(new CaseRecord("case-r0", "s", "e-r0", CaseStatus.Open, 0, null, T0, T0), ct);
-        var (resumed, insertedResumed) = await _caseService.CreateOrGetAsync("s", "e-r0", input, ct, files);
-        Assert.Equal(("case-r0", true, 1), (resumed.CaseId, insertedResumed, resumed.CurrentRevision));
-        Assert.False((await _caseService.CreateOrGetAsync("s", "e-r0", input, ct, files)).Inserted);
+        await _cases.CreateAsync(new CaseRecord(new CaseId("case-r0"), "s", new TriggerEventId("e-r0"), CaseStatus.Open, 0, null, T0, T0), ct);
+        var (resumed, insertedResumed) = await _caseService.CreateOrGetAsync("s", new TriggerEventId("e-r0"), input, ct, files);
+        Assert.Equal((new CaseId("case-r0"), true, 1), (resumed.CaseId, insertedResumed, resumed.CurrentRevision));
+        Assert.False((await _caseService.CreateOrGetAsync("s", new TriggerEventId("e-r0"), input, ct, files)).Inserted);
 
         // Concurrent creates: exactly one writes the first revision.
-        var race = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Task.Run(() => _caseService.CreateOrGetAsync("s", "e-race", input, ct, files), ct)));
+        var race = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Task.Run(() => _caseService.CreateOrGetAsync("s", new TriggerEventId("e-race"), input, ct, files), ct)));
         Assert.Single(race, r => r.Inserted);
         Assert.Single(race.Select(r => r.Case.CaseId).Distinct());
     }
@@ -83,15 +83,15 @@ public sealed class CaseReadTests : ServiceTestBase
         // token and the stored text keep full precision.
         DateTimeOffset[] times = [T0, T0.AddTicks(1), T0.AddTicks(1), T0.AddTicks(2), T0.AddTicks(3)];
         for (var i = 0; i < times.Length; i++)
-            await _cases.CreateAsync(new CaseRecord($"case-{i}", "subject-a", $"evt-{i}", CaseStatus.Open, 0, null, times[i], times[i]), ct);
-        await _cases.CreateAsync(new CaseRecord("case-other", "subject-b", "evt-0", CaseStatus.Open, 0, null, T0, T0), ct);
+            await _cases.CreateAsync(new CaseRecord(new CaseId($"case-{i}"), "subject-a", new TriggerEventId($"evt-{i}"), CaseStatus.Open, 0, null, times[i], times[i]), ct);
+        await _cases.CreateAsync(new CaseRecord(new CaseId("case-other"), "subject-b", new TriggerEventId("evt-0"), CaseStatus.Open, 0, null, T0, T0), ct);
 
         var seen = new List<string>();
         (DateTimeOffset, string)? after = null;
         for (var pages = 0; ; pages++)
         {
             var page = await _storedCases.SearchAsync("subject-a", null, 2, after, ct);
-            seen.AddRange(page.Items.Select(i => i.CaseId));
+            seen.AddRange(page.Items.Select(i => i.CaseId.ToString()));
             if (page.NextPageToken is null) break;
             Assert.True(PageToken.TryDecode(page.NextPageToken, out var key));
             after = key;
@@ -99,7 +99,7 @@ public sealed class CaseReadTests : ServiceTestBase
         }
 
         Assert.Equal(["case-0", "case-1", "case-2", "case-3", "case-4"], seen);
-        Assert.Equal(["case-0", "case-other"], (await _storedCases.SearchAsync(null, "evt-0", 10, null, ct)).Items.Select(i => i.CaseId));
-        Assert.Equal(["case-other"], (await _storedCases.SearchAsync("subject-b", "evt-0", 10, null, ct)).Items.Select(i => i.CaseId));
+        Assert.Equal(["case-0", "case-other"], (await _storedCases.SearchAsync(null, new TriggerEventId("evt-0"), 10, null, ct)).Items.Select(i => i.CaseId.ToString()));
+        Assert.Equal(["case-other"], (await _storedCases.SearchAsync("subject-b", new TriggerEventId("evt-0"), 10, null, ct)).Items.Select(i => i.CaseId.ToString()));
     }
 }

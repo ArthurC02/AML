@@ -1,7 +1,7 @@
 using System.ComponentModel;
-using System.Text.Json.Serialization;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Ids;
 
 namespace Aml.Core.PartiesAndLists.Profiles;
 
@@ -29,7 +29,6 @@ public sealed record SourceProfile(
     [property: Description("名單記載是否已故（已故?）；未記載或無法讀取時為 null")] bool? Deceased = null,
     [property: Description("名單的英文附註（Watchlist ProfileNotes），依原文保存並依標籤分段；只讀其中名單人物事件的日期，作身分的年齡提示（AGE_IMPLAUSIBLE_AT_DOCUMENT，不自動判定），以及為名單人物所載的出生日期，作覆核提示（NOTES_BIRTH_DATE_CONFLICT，相差逾 2 年時提示並阻止證件直接相符，不自動判定）；其餘不參與判斷。沒有附註時為 null")] ProfileNotes? Notes = null)
 {
-    [JsonIgnore]
     public IReadOnlyList<PartialDate>? DeathDateCandidates { get; init; }
 
     /// <summary>A blank type is not a person: the reader writes Person only when the field is absent, so an empty one says nothing.</summary>

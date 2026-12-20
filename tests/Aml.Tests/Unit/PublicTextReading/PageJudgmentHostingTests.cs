@@ -67,7 +67,7 @@ public class PageJudgmentHostingTests
         Assert.Equal(LogLevel.Information, level);
         Assert.Equal($"Page {PageId} judged: 2 pieces asked, {outcome}, category {category}, tier {tier}, {parties} parties, 1234 ms", message);
         Assert.Equal(
-            [("PageId", (object?)PageId), ("Pieces", 2), ("Outcome", outcome), ("Category", category), ("Tier", tier), ("Parties", parties), ("ElapsedMs", 1234d),
+            [("PageId", (object?)PageId.ToString()), ("Pieces", 2), ("Outcome", outcome), ("Category", category), ("Tier", tier), ("Parties", parties), ("ElapsedMs", 1234d),
                 ("{OriginalFormat}", "Page {PageId} judged: {Pieces} pieces asked, {Outcome}, category {Category}, tier {Tier}, {Parties} parties, {ElapsedMs:0} ms")],
             state.Select(kv => (kv.Key, kv.Value)));
         Assert.DoesNotContain(Party, message, StringComparison.Ordinal);

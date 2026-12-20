@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using Aml.Core.IdentityAdjudication.MatchWeights;
+using Aml.Infra.IdentityAdjudication.MatchWeights;
 
 namespace Aml.MatchEval;
 

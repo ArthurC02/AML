@@ -1,4 +1,3 @@
-using Aml.Core.PartiesAndLists;
 using Aml.Core.PublicTextReading.Identifiers;
 using Aml.Core.PublicTextReading.NamedPersons;
 using Aml.Core.PublicTextReading.Pages;
@@ -9,8 +8,7 @@ using Aml.Core.SharedKernel;
 namespace Aml.Tests.Unit.PublicTextReading;
 
 /// <summary>
-/// A received page's persons (external-sources.md#common-path): the news digest's rules, each value with its place in the text,
-/// and a page person's key beside a page firm's.
+/// A received page's persons (external-sources.md#common-path): the news digest's rules, each value with its place in the text.
 /// </summary>
 [Unit(typeof(PageReadings))]
 public class PageReadingTests
@@ -18,24 +16,6 @@ public class PageReadingTests
     private const string Text = "被告王大明（男，45歲）涉嫌詐欺，遭臺北地檢署提起公訴。\n證人李小華昨日到庭作證。";
     private const string IdText = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
     private static readonly PageId Id = PageId.Parse(IdText);
-
-    [Fact]
-    public void A_firm_key_and_a_person_key_of_the_same_page_never_collide()
-    {
-        Assert.Equal($"WEB:{IdText}-F1", ProfileKey.PageFirm(IdText, 1).ToString());
-        Assert.NotEqual(PageReadings.PersonKey(Id, 1), ProfileKey.PageFirm(IdText, 1).ToString());
-        Assert.Equal((true, true, false, false, false), (ProfileKey.PageFirm(IdText, 12).IsPageFirm, ProfileKey.PageFirm(IdText, 1).IsWeb,
-            ProfileKey.Of(PageReadings.PersonKey(Id, 1)).IsPageFirm, ProfileKey.Of(PageReadings.PersonKey(Id, 12)).IsPageFirm, ProfileKey.Of("DJ:1-F1").IsPageFirm));
-        Assert.Equal($"{IdText}-F1", ProfileKey.PageFirm(IdText, 1).Id);
-    }
-
-    [Fact]
-    public void A_profile_key_reads_back_the_key_a_page_person_was_written_with()
-    {
-        var key = PageReadings.PersonKey(Id, 3);
-        Assert.Equal(($"WEB:{IdText}-3", true, $"{IdText}-3", key),
-            (key, ProfileKey.Of(key).IsWeb, ProfileKey.Of(key).Id, ProfileKey.Of(key).ToString()));
-    }
 
     // Each event keeps the place the digest read it at: two statements whose quotes are equal, once folded (Ａ１ and A1) or as
     // written, are two places, each sentence's start (the first is 27 characters long).
@@ -52,7 +32,7 @@ public class PageReadingTests
     public void Every_person_the_page_names_is_read_with_the_places_of_the_name_and_of_what_is_stated_next_to_it()
     {
         var reading = PageReadings.Read(Id, Text, null, []);
-        Assert.Equal(["WEB:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef-1", "WEB:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef-2"], reading.Persons.Select(p => p.ProfileKey));
+        Assert.Equal(["WEB:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef-1", "WEB:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef-2"], reading.Persons.Select(p => p.ProfileKey.ToString()));
         var (wang, li) = (reading.Persons[0], reading.Persons[1]);
 
         Assert.Equal(("王大明", "王大明", "被告", NewsParty.Suspect), (wang.Name, string.Join(",", wang.Forms), string.Join(",", wang.Roles), wang.Party));
@@ -98,7 +78,7 @@ public class PageReadingTests
         var model = new FakeNewsModel(new Dictionary<string, string> { ["王大明"] = "PER-Suspect", ["陳小華"] = "PER-Suspect", ["檢方"] = "ORG-Other" });
         var reading = PageReadings.Read(Id, text, model, []);
         Assert.Equal([($"WEB:{IdText}-1", "王大明", PersonReadBy.RuleRead), ($"WEB:{IdText}-2", "陳小華", PersonReadBy.ModelRead)],
-            reading.Persons.Select(p => (p.ProfileKey, p.Name, p.ReadBy)));
+            reading.Persons.Select(p => (p.ProfileKey.ToString(), p.Name, p.ReadBy)));
         var chen = reading.Persons[1];
         Assert.Equal((NewsParty.Suspect, 0, LegalStage.Alleged), (chen.Party, chen.Roles.Count, chen.Stage));
         Assert.Equal([new PageMention(text.IndexOf("陳小華", StringComparison.Ordinal), 3)], chen.Mentions);

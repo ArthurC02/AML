@@ -24,9 +24,9 @@ public sealed partial record CaseReport
 
     private static List<IReadOnlyList<object?>> CaseItems(CaseRecord c, AnalysisRecord r, bool withIdentifierValues) =>
         [
-            Item("案件", "案件編號", c.CaseId),
+            Item("案件", "案件編號", c.CaseId.ToString()),
             Item("案件", "受檢對象參考碼", c.SubjectRef),
-            Item("案件", "觸發事件編號", c.TriggerEventId),
+            Item("案件", "觸發事件編號", c.TriggerEventId.ToString()),
             Item("案件", "案件狀態", Code(c.Status)),
             Item("案件", "revision", r.Revision),
             Item("案件", "生效 revision", c.EffectiveRevision),

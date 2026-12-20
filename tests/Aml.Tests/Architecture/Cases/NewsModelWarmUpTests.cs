@@ -85,8 +85,8 @@ public sealed class NewsModelWarmUpTests : ServiceTestBase
 
     private async Task<(string Result, string Explanation, string? Version)> Stored(CaseService service, string key, CancellationToken ct)
     {
-        await service.CreateAsync("s-" + key, "e-" + key, Input(), ct, caseId: "c-" + key);
-        var stored = (await _cases.GetAnalysisAsync("c-" + key, 1, ct))!;
+        await service.CreateAsync("s-" + key, new TriggerEventId("e-" + key), Input(), ct, caseId: new CaseId("c-" + key));
+        var stored = (await _cases.GetAnalysisAsync(new CaseId("c-" + key), 1, ct))!;
         return (JsonSerializer.Serialize(stored.Result, AmlJson.Options), JsonSerializer.Serialize(stored.Explanation, AmlJson.Options), stored.Lineage!.NewsModelVersion);
     }
 
@@ -115,7 +115,7 @@ public sealed class NewsModelWarmUpTests : ServiceTestBase
             return new(LegalStage.Convicted);
         });
 
-        await Service(new Model(onTag: () => tagged.TrySetResult()), llm).CreateAsync("s-overlap", "e-overlap", Input(), ct, caseId: "c-overlap");
+        await Service(new Model(onTag: () => tagged.TrySetResult()), llm).CreateAsync("s-overlap", new TriggerEventId("e-overlap"), Input(), ct, caseId: new CaseId("c-overlap"));
 
         Assert.True(taggedBeforeAnswer);
     }
@@ -151,9 +151,9 @@ public sealed class NewsModelWarmUpTests : ServiceTestBase
         {
             var warm = new Model(fail: new InvalidOperationException(Marker));
             var withWait = await Assert.ThrowsAnyAsync<Exception>(() => Service(warm, Llm(ahead: _ => Task.FromResult<StageAnswer?>(new(LegalStage.Convicted))))
-                .CreateAsync("s-warm", "e-warm", Input(), ct, caseId: "c-warm"));
+                .CreateAsync("s-warm", new TriggerEventId("e-warm"), Input(), ct, caseId: new CaseId("c-warm")));
             var without = await Assert.ThrowsAnyAsync<Exception>(() => Service(new Model(fail: new InvalidOperationException(Marker)), Llm())
-                .CreateAsync("s-inline", "e-inline", Input(), ct, caseId: "c-inline"));
+                .CreateAsync("s-inline", new TriggerEventId("e-inline"), Input(), ct, caseId: new CaseId("c-inline")));
             GC.Collect();
             GC.WaitForPendingFinalizers();
             GC.Collect();
@@ -161,7 +161,7 @@ public sealed class NewsModelWarmUpTests : ServiceTestBase
             Assert.Equal((typeof(InvalidOperationException), Marker), (without.GetType(), without.Message));
             Assert.Equal((without.GetType(), without.Message), (withWait.GetType(), withWait.Message));
             Assert.Equal(1, Assert.Single(warm.Asked).Value);
-            Assert.Equal(0, (await _cases.GetAsync("c-warm", ct))!.CurrentRevision);
+            Assert.Equal(0, (await _cases.GetAsync(new CaseId("c-warm"), ct))!.CurrentRevision);
             Assert.Empty(unobserved);
         }
         finally
@@ -193,7 +193,7 @@ public sealed class NewsModelWarmUpTests : ServiceTestBase
             throw new InvalidOperationException("not reached");
         });
 
-        var create = Service(model, llm).CreateAsync("s-cancel", "e-cancel", Input(), cts.Token, caseId: "c-cancel");
+        var create = Service(model, llm).CreateAsync("s-cancel", new TriggerEventId("e-cancel"), Input(), cts.Token, caseId: new CaseId("c-cancel"));
         await cancelled.Task.WaitAsync(Bound, ct);
         var activeAtEnd = create.ContinueWith(_ => model.Active, ct, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         release.TrySetResult();
@@ -202,7 +202,7 @@ public sealed class NewsModelWarmUpTests : ServiceTestBase
         Assert.Equal(0, await activeAtEnd);
         // The tagging in progress ended; whether the events were still asked depends on when the stop reached the reading.
         Assert.Equal(1, Assert.Single(model.Asked, a => a.Key.StartsWith('T')).Value);
-        Assert.Equal(0, (await _cases.GetAsync("c-cancel", ct))!.CurrentRevision);
+        Assert.Equal(0, (await _cases.GetAsync(new CaseId("c-cancel"), ct))!.CurrentRevision);
     }
 
     [Fact]
@@ -211,7 +211,7 @@ public sealed class NewsModelWarmUpTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         var order = new ConcurrentQueue<string>();
 
-        await Service(new Model(order: order), Llm(order)).CreateAsync("s-sync", "e-sync", Input(), ct, caseId: "c-sync");
+        await Service(new Model(order: order), Llm(order)).CreateAsync("s-sync", new TriggerEventId("e-sync"), Input(), ct, caseId: new CaseId("c-sync"));
 
         Assert.Equal(["llm", "tag"], order);
     }

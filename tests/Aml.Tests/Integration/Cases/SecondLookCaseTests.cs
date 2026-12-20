@@ -1,6 +1,5 @@
 using System.Net;
 using Aml.Core.Cases;
-using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PublicTextReading;
@@ -44,7 +43,7 @@ public sealed class SecondLookCaseTests : ServiceTestBase
         var failures = new List<Exception>();
         var (llm, classifier) = Readers(clock, _ => Convicted, transport.ReadAsync, failure: failures.Add);
         var service = new CaseService(_cases, clock, TestDates.Taipei, "test", new ProfileLineage(FakeProfileExports.AsIs), stageReaders: [classifier, llm]);
-        var c = await service.CreateAsync("bad-reply", "analyze", Input(Indicts), ct);
+        var c = await service.CreateAsync("bad-reply", new TriggerEventId("analyze"), Input(Indicts), ct);
         var condition = Assert.Single(Assert.Single((await _cases.GetAnalysisAsync(c.CaseId, 1, ct))!.Result.Hits).Conditions);
 
         Assert.Equal((Unknown, StageBasis.VoteMajority), (condition.LegalStage, condition.LegalStageBasis));
@@ -102,7 +101,7 @@ public sealed class SecondLookCaseTests : ServiceTestBase
                 })));
             using var classifier = Assert.Single(host.Services.GetServices<IStageReader>().OfType<OnnxStageClassifier>());
             var service = host.Services.GetRequiredService<CaseService>();
-            var c = await service.CreateAsync("second-look-off", "analyze", Input(Indicts), ct);
+            var c = await service.CreateAsync("second-look-off", new TriggerEventId("analyze"), Input(Indicts), ct);
             var condition = Assert.Single(Assert.Single((await host.Services.GetRequiredService<StoredCases>().GetAnalysisAsync(c.CaseId, 1, ct))!.Result.Hits).Conditions);
 
             Assert.Equal(1, calls);
@@ -142,7 +141,7 @@ public sealed class SecondLookCaseTests : ServiceTestBase
         });
 
         var service = new CaseService(_cases, clock, TestDates.Taipei, "test", new ProfileLineage(FakeProfileExports.AsIs), stageReaders: [classifier, llm]);
-        var c = await service.CreateAsync(scenario, "analyze", Input(first, ItemTwo), ct);
+        var c = await service.CreateAsync(scenario, new TriggerEventId("analyze"), Input(first, ItemTwo), ct);
         var condition = Assert.Single(Assert.Single((await _cases.GetAnalysisAsync(c.CaseId, 1, ct))!.Result.Hits).Conditions);
         Assert.Equal((stage, basis), (condition.LegalStage, condition.LegalStageBasis));
         Assert.Equal(codes, condition.ReasonCodes);

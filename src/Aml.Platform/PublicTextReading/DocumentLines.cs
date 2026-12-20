@@ -2,6 +2,7 @@ using System.Text.Json;
 using Aml.Contracts.Json;
 using Aml.Contracts.PublicTextReading;
 using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.SharedKernel.Ids;
 
 namespace Aml.Platform.PublicTextReading;
 

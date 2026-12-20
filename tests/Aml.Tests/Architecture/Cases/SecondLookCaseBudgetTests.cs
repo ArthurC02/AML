@@ -1,5 +1,4 @@
 using Aml.Core.Cases;
-using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PublicTextReading.Stages;
@@ -48,7 +47,7 @@ public sealed class SecondLookCaseBudgetTests : ServiceTestBase
 
         var item = Assert.Single((await batch.GetAsync(queued.BatchId, ct))!.Items);
         Assert.Equal((JobStatus.Pending, StageAnswerMissingException.Code), (item.Status, item.ErrorCode));
-        Assert.Equal(0, (await _cases.GetAsync(item.JobId, ct))!.CurrentRevision);
+        Assert.Equal(0, (await _cases.GetAsync(new CaseId(item.JobId.Value), ct))!.CurrentRevision);
         Assert.Equal(0, asked);
         Assert.Equal(0, embedded);
         Assert.Equal([typeof(StageBudgetSpentException), typeof(StageBudgetSpentException)], failures);
@@ -68,9 +67,9 @@ public sealed class SecondLookCaseBudgetTests : ServiceTestBase
             return null;
         });
         var cases = new CaseService(_cases, clock, TestDates.Taipei, "test", new ProfileLineage(FakeProfileExports.AsIs), stageReaders: [classifier, llm]);
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cases.CreateAsync("cancel", "analyze", Input(ItemOne, ItemTwo), cts.Token, caseId: "cancel"));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cases.CreateAsync("cancel", new TriggerEventId("analyze"), Input(ItemOne, ItemTwo), cts.Token, caseId: new CaseId("cancel")));
         Assert.Equal(1, calls);
-        Assert.Equal(0, (await _cases.GetAsync("cancel", TestContext.Current.CancellationToken))!.CurrentRevision);
+        Assert.Equal(0, (await _cases.GetAsync(new CaseId("cancel"), TestContext.Current.CancellationToken))!.CurrentRevision);
     }
 
     private static CaseInput Input(params string[] news)
@@ -126,7 +125,7 @@ public sealed class SecondLookCaseBudgetTests : ServiceTestBase
         }, firstSeconds: 30);
         var service = new CaseService(_cases, clock, TestDates.Taipei, "test", new ProfileLineage(FakeProfileExports.AsIs), stageReaders: [classifier, llm]);
         var input = Input(Indicts);
-        var c = await service.CreateAsync("follow-up", "analyze", input, ct);
+        var c = await service.CreateAsync("follow-up", new TriggerEventId("analyze"), input, ct);
         var revision = (await _cases.GetAnalysisAsync(c.CaseId, 1, ct))!;
         var stored = Assert.Single(revision.Result.Hits);
         var condition = Assert.Single(stored.Conditions);

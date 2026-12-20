@@ -264,7 +264,7 @@ public class PlatformDocumentsTests
     {
         var indictment = new NewsEvent(NewsEventType.Indictment, NewsCertainty.Stated, NewsSource.Media, "張文華", NewsMatch.OtherPerson, null, null, null, ["詐欺"], [],
             null, null, null, false, "遭起訴。");
-        var person = new PagePerson($"WEB:{PageId}-1", "張文華", ["張文華"], ["被告"], NewsParty.Suspect, [new PageMention(2, 3)],
+        var person = new PagePerson(ProfileKey.Of($"WEB:{PageId}-1"), "張文華", ["張文華"], ["被告"], NewsParty.Suspect, [new PageMention(2, 3)],
             [new PageIdentifier(NewsIdentifierKind.Gender, "男", null, 6)], 45, [], Gender.Male, LegalStage.Indicted, "STAGE_KEYWORD",
             [new StageReaderResult(StageReaderNames.Rules, LegalStage.Indicted, "STAGE_KEYWORD"), new StageReaderResult(StageReaderNames.LanguageModel, LegalStage.Indicted, Quote: "遭起訴", QuoteInText: true)],
             [], [new PageEvent(indictment, 17)], PersonReadBy.RuleRead);
@@ -286,7 +286,7 @@ public class PlatformDocumentsTests
         var page = await GetRich(document);
 
         var person = Assert.Single(page!.Persons!);
-        Assert.Equal(($"WEB:{PageId}-1", "遭起訴", 2, "v1"), (person.ProfileKey, person.StageReaders![1].Quote, person.Mentions[0].At, page.Model!.Version));
+        Assert.Equal(($"WEB:{PageId}-1", "遭起訴", 2, "v1"), (person.ProfileKey.ToString(), person.StageReaders![1].Quote, person.Mentions[0].At, page.Model!.Version));
     }
 
     // Two persons the platform gives one key, or keys out of order: the bank numbers them itself, in the page's order.
@@ -299,7 +299,7 @@ public class PlatformDocumentsTests
 
         var page = await GetRich(document);
 
-        Assert.Equal([$"WEB:{PageId}-1", $"WEB:{PageId}-2"], page!.Persons!.Select(p => p.ProfileKey));
+        Assert.Equal([$"WEB:{PageId}-1", $"WEB:{PageId}-2"], page!.Persons!.Select(p => p.ProfileKey.ToString()));
     }
 
     /// <param name="member">A path into the document, '/' between steps.</param>

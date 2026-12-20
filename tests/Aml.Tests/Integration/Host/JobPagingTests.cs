@@ -50,10 +50,10 @@ public sealed class JobPagingTests : ServiceTestBase
             (DateTimeOffset, string)? after = null;
             while (true)
             {
-                var page = (await batch.GetAsync("b1", ct, view, status, 2, after))!;
+                var page = (await batch.GetAsync(new("b1"), ct, view, status, 2, after))!;
                 Assert.InRange(page.Items.Count, 1, 2);
                 Assert.Equal((3, 0, 1, 1), (page.Pending, page.Running, page.Succeeded, page.DeadLetter));
-                seen.AddRange(page.Items.Select(i => i.JobId));
+                seen.AddRange(page.Items.Select(i => i.JobId.ToString()));
                 if (page.NextPageToken is null) return seen;
                 Assert.True(PageToken.TryDecode(page.NextPageToken, out var key));
                 after = key;
@@ -63,6 +63,6 @@ public sealed class JobPagingTests : ServiceTestBase
         Assert.Equal(ids, await All(BatchView.Every));
         Assert.Equal(["j1", "j2", "j3", "j4"], await All(BatchView.NotYetSucceeded));
         Assert.Equal(["j3"], await All(BatchView.Every, JobStatus.DeadLetter));
-        Assert.Null(await batch.GetAsync("unknown", ct));
+        Assert.Null(await batch.GetAsync(new("unknown"), ct));
     }
 }

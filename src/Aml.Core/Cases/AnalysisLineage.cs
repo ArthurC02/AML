@@ -4,8 +4,8 @@ using Aml.Core.Cases.Conditions;
 using Aml.Core.Cases.Scoring;
 using Aml.Core.IdentityAdjudication.DirectMatches;
 using Aml.Core.IdentityAdjudication.MatchWeights;
-using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Ids;
 
 namespace Aml.Core.Cases;
 

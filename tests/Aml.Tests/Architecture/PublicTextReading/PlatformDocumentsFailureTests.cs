@@ -43,7 +43,7 @@ public class PlatformDocumentsFailureTests
     {
         var indictment = new NewsEvent(NewsEventType.Indictment, NewsCertainty.Stated, NewsSource.Media, "張文華", NewsMatch.OtherPerson, null, null, null, ["詐欺"], [],
             null, null, null, false, "遭起訴。");
-        var person = new PagePerson($"WEB:{PageId}-1", "張文華", ["張文華"], ["被告"], NewsParty.Suspect, [new PageMention(2, 3)],
+        var person = new PagePerson(ProfileKey.Of($"WEB:{PageId}-1"), "張文華", ["張文華"], ["被告"], NewsParty.Suspect, [new PageMention(2, 3)],
             [new PageIdentifier(NewsIdentifierKind.Gender, "男", null, 6)], 45, [], Gender.Male, LegalStage.Indicted, "STAGE_KEYWORD",
             [new StageReaderResult(StageReaderNames.Rules, LegalStage.Indicted, "STAGE_KEYWORD"), new StageReaderResult(StageReaderNames.LanguageModel, LegalStage.Indicted, Quote: "遭起訴", QuoteInText: true)],
             [], [new PageEvent(indictment, 17)], PersonReadBy.RuleRead);

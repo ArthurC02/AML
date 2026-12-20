@@ -52,6 +52,7 @@
     <Using Include="Aml.Contracts.PublicTextReading" />
     <Using Include="Aml.Contracts.Search" />
     <Using Include="Aml.Contracts.Cases" />
+    <Using Include="Aml.Core.SharedKernel.Ids" />
     <PackageReference Include="xunit.runner.visualstudio" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />

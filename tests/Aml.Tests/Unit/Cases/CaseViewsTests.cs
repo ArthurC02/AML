@@ -9,7 +9,7 @@ public class CaseViewsTests
 {
     private static readonly DateTimeOffset T0 = new(2026, 11, 4, 0, 0, 0, TimeSpan.Zero);
 
-    private static CaseRecord Case(int current, int? effective) => new("c1", "s1", "e1", CaseStatus.InReview, current, effective, T0, T0);
+    private static CaseRecord Case(int current, int? effective) => new(new CaseId("c1"), "s1", new TriggerEventId("e1"), CaseStatus.InReview, current, effective, T0, T0);
 
     [Fact]
     public void Without_an_effective_revision_the_result_is_null_and_the_latest_revision_is_linked()

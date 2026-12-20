@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Ids;
 using Aml.Core.SharedKernel.Normalization;
 
 namespace Aml.Core.Search;

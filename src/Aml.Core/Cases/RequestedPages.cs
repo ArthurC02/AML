@@ -2,6 +2,7 @@ using System.ComponentModel;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.Search;
+using Aml.Core.SharedKernel.Ids;
 
 namespace Aml.Core.Cases;
 

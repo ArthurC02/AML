@@ -15,7 +15,7 @@ public class FoundPageFileTests
     [InlineData("""{"pageId":"ab","searchId":7}""", null)]
     [InlineData("""{"pageId":"ab","searchId":null}""", null)]
     public void A_found_file_names_the_run_only_by_a_string_searchId(string json, string? expected) =>
-        Assert.Equal(expected, PageSnapshots.SearchId(json));
+        Assert.Equal(expected, PageSnapshots.SearchId(json)?.ToString());
 
     // Each reader of a Case file name reads a name in a folder as it did with Path.GetFileName on Windows.
     [Theory]

@@ -1,5 +1,6 @@
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.Search;
+using Aml.Core.SharedKernel.Ids;
 using Aml.Services.PublicTextReading.Pages;
 
 namespace Aml.Services.Search;
@@ -9,7 +10,7 @@ public sealed record SettledSearch(SearchRun Run, IReadOnlyList<SearchResult> Ke
     IReadOnlyList<PageRecord> Pinned);
 
 /// <summary>A run's kept pages, transient until released (external-sources.md#where-the-page-lives).</summary>
-public sealed class KeptPages(IReceivedPages pages, SearchOptions options, TimeProvider clock, Action<string, string>? releaseFailed = null)
+public sealed class KeptPages(IReceivedPages pages, SearchOptions options, TimeProvider clock, Action<SearchId, string>? releaseFailed = null)
 {
     public const string PagesPending = "SEARCH_PAGES_PENDING";
 
@@ -60,7 +61,7 @@ public sealed class KeptPages(IReceivedPages pages, SearchOptions options, TimeP
     }
 
     // A failed release never fails or retries the run: the one-day bound removes what it leaves.
-    public async Task ReleaseAsync(string searchId, IReadOnlyList<SearchResult> kept, CancellationToken ct)
+    public async Task ReleaseAsync(SearchId searchId, IReadOnlyList<SearchResult> kept, CancellationToken ct)
     {
         try
         {

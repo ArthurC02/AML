@@ -17,6 +17,7 @@ using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.PublicTextReading.Stages.Forms;
 using Aml.Core.PublicTextReading.Stages.Rules;
 using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Ids;
 using Aml.Infra.PublicTextReading.Onnx;
 using Aml.Infra.PublicTextReading.Onnx.NewsModels;
 using Aml.StageEval;

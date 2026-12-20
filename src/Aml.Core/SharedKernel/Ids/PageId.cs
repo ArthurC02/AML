@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 
-namespace Aml.Core.PublicTextReading.Pages;
+namespace Aml.Core.SharedKernel.Ids;
 
 /// <summary>A received page's id: the SHA-256 of its canonical URL as 64 lower-case hex digits (external-sources.md#received-url-source-2).
 /// default(PageId) names no page: it equals no id made here, and writing it throws.</summary>

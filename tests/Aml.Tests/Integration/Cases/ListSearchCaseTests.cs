@@ -30,10 +30,10 @@ public sealed class ListSearchCaseTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         var added = await CaseListSearch.FilesAsync(_listService, TxtCaseReader.ReadFiles(files).Subject, files.Keys, ct);
         var all = files.Concat(added).ToDictionary(f => f.Key, f => f.Value);
-        return await _caseService.CreateAsync(subjectRef, "event", TxtCaseReader.ReadFiles(all), ct, all);
+        return await _caseService.CreateAsync(subjectRef, new TriggerEventId("event"), TxtCaseReader.ReadFiles(all), ct, all);
     }
 
-    private async Task<AnalysisRecord> LatestAsync(string caseId)
+    private async Task<AnalysisRecord> LatestAsync(CaseId caseId)
     {
         var ct = TestContext.Current.CancellationToken;
         var c = (await _cases.GetAsync(caseId, ct))!;
@@ -130,7 +130,7 @@ public sealed class ListSearchCaseTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         await ImportAsync(("741", Profile("741", ["張文華"], [], NationalId)));
         var files = Case("張文華", nationalId: NationalId);
-        var c = await _caseService.CreateAsync("s-off", "event", TxtCaseReader.ReadFiles(files), ct, files);
+        var c = await _caseService.CreateAsync("s-off", new TriggerEventId("event"), TxtCaseReader.ReadFiles(files), ct, files);
 
         var a = await LatestAsync(c.CaseId);
         Assert.Empty(a.Result.Hits);
@@ -299,7 +299,7 @@ public sealed class ListSearchCaseTests : ServiceTestBase
         var files = Case("阮彥澄", "JUAN YEN CHENG");
         var added = await CaseListSearch.FilesAsync(_listService, TxtCaseReader.ReadFiles(files).Subject, files.Keys, ct);
         var all = files.Concat(added).ToDictionary(f => f.Key, f => f.Value);
-        var c = await service.CreateAsync($"s-name-birth-{limit}", "event", TxtCaseReader.ReadFiles(all), ct, all);
+        var c = await service.CreateAsync($"s-name-birth-{limit}", new TriggerEventId("event"), TxtCaseReader.ReadFiles(all), ct, all);
 
         var a = await LatestAsync(c.CaseId);
         var hit = Assert.Single(a.Result.Hits);

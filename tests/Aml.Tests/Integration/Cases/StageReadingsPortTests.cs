@@ -1,6 +1,5 @@
 using System.Text.Json;
 using Aml.Core.Cases;
-using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PublicTextReading;
@@ -66,10 +65,10 @@ public sealed class StageReadingsPortTests : ServiceTestBase
         var port = Prepared(new Model(StageReaderNames.Classifier, LegalStage.Indicted), new Model(StageReaderNames.LanguageModel, LegalStage.Indicted));
         var configured = new Model(StageReaderNames.Classifier, LegalStage.Convicted);
 
-        await Service(port, configured).CreateAsync("s-port", "e-port", input, ct, caseId: "c-port");
+        await Service(port, configured).CreateAsync("s-port", new TriggerEventId("e-port"), input, ct, caseId: new CaseId("c-port"));
 
         var expected = CaseAnalyzer.Analyze(input, AsOf, Stages(await port.ReadAsync(CaseAnalyzer.StageReadingRequests(input), AsOf, ct)));
-        var stored = (await _cases.GetAnalysisAsync("c-port", 1, ct))!.Result;
+        var stored = (await _cases.GetAnalysisAsync(new CaseId("c-port"), 1, ct))!.Result;
         Assert.Equal(JsonSerializer.Serialize(expected, AmlJson.Options), JsonSerializer.Serialize(stored, AmlJson.Options));
         Assert.Equal((0, 2), (configured.Calls, port.Calls));
     }
@@ -80,10 +79,10 @@ public sealed class StageReadingsPortTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         IStageReader[] Readers() => [new Model(StageReaderNames.Classifier, LegalStage.Indicted), new Model(StageReaderNames.LanguageModel, LegalStage.Convicted)];
 
-        await new CaseService(_cases, new ManualTimeProvider(T0), TestDates.Taipei, "test", new ProfileLineage(FakeProfileExports.AsIs), stageReaders: Readers()).CreateAsync("s-inproc", "e-inproc", Input(), ct, caseId: "c-inproc");
-        await Service(Prepared(Readers())).CreateAsync("s-fake", "e-fake", Input(), ct, caseId: "c-fake");
+        await new CaseService(_cases, new ManualTimeProvider(T0), TestDates.Taipei, "test", new ProfileLineage(FakeProfileExports.AsIs), stageReaders: Readers()).CreateAsync("s-inproc", new TriggerEventId("e-inproc"), Input(), ct, caseId: new CaseId("c-inproc"));
+        await Service(Prepared(Readers())).CreateAsync("s-fake", new TriggerEventId("e-fake"), Input(), ct, caseId: new CaseId("c-fake"));
 
-        var (inProcess, fake) = ((await _cases.GetAnalysisAsync("c-inproc", 1, ct))!, (await _cases.GetAnalysisAsync("c-fake", 1, ct))!);
+        var (inProcess, fake) = ((await _cases.GetAnalysisAsync(new CaseId("c-inproc"), 1, ct))!, (await _cases.GetAnalysisAsync(new CaseId("c-fake"), 1, ct))!);
         Assert.Equal(JsonSerializer.Serialize(fake.Result, AmlJson.Options), JsonSerializer.Serialize(inProcess.Result, AmlJson.Options));
         Assert.Equal(JsonSerializer.Serialize(fake.Explanation, AmlJson.Options), JsonSerializer.Serialize(inProcess.Explanation, AmlJson.Options));
         Assert.Contains(inProcess.Result.Hits, h => h.Conditions.Any(c => c.StageReaders is { Count: > 0 }));
@@ -130,7 +129,7 @@ public sealed class StageReadingsPortTests : ServiceTestBase
         Assert.Empty(CaseAnalyzer.StageReadingRequests(input));
 
         await new CaseService(_cases, new ManualTimeProvider(T0), TestDates.Taipei, "test", new ProfileLineage(FakeProfileExports.AsIs), newsModel: news, stageReaders: [llm], stageReadings: port)
-            .CreateAsync("s-" + readings, "e-" + readings, input, ct, caseId: "c-" + readings);
+            .CreateAsync("s-" + readings, new TriggerEventId("e-" + readings), input, ct, caseId: new CaseId("c-" + readings));
 
         Assert.Equal(2, news.Tagged.Count);
         Assert.All(news.Tagged.Values, n => Assert.Equal(1, n));
@@ -143,7 +142,7 @@ public sealed class StageReadingsPortTests : ServiceTestBase
         var port = new Port((_, _) => throw new InvalidOperationException("not called"));
         var input = Input() with { NewsByProfileId = new Dictionary<string, IReadOnlyList<NewsItem>>() };
 
-        var created = await Service(port).CreateAsync("s-none", "e-none", input, ct, caseId: "c-none");
+        var created = await Service(port).CreateAsync("s-none", new TriggerEventId("e-none"), input, ct, caseId: new CaseId("c-none"));
 
         Assert.Equal((1, 0), (created.CurrentRevision, port.Calls));
     }

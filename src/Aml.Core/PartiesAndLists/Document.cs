@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Text.Json.Serialization;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Normalization;
 
@@ -15,11 +14,9 @@ public sealed record Document(
 
     // Kept through a JSON round trip, so a TW_ type never implies Taiwan for an ambiguous issuing country.
     [Description("發證國無法明確判讀（AMBIGUOUS）；此時不由證件類型推定 TW")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool IssuingCountryAmbiguous { get; init; }
 
     [Description("登記號碼在來源所載的證件種類原文（例如 統一編號、Registration Number）；台灣登記號碼須標為統一編號才可直接判定")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? TypeAsWritten { get; init; }
 
     [property: Description("發證國；台灣證件類型隱含 TW")]

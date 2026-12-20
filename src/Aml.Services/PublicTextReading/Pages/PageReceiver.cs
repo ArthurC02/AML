@@ -1,4 +1,5 @@
 using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.SharedKernel.Ids;
 using Aml.Services.Ports;
 
 namespace Aml.Services.PublicTextReading.Pages;

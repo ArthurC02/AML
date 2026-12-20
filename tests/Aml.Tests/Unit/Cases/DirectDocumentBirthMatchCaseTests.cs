@@ -37,7 +37,7 @@ public class DirectDocumentBirthMatchCaseTests
             + "姓名不完全相同（NOT_IDENTICAL_AFTER_NORMALIZATION（Jaro-Winkler 0.82，Levenshtein 1，DISSIMILAR））；", hit.Summary.Conclusion, StringComparison.Ordinal);
         Assert.Contains("系統判定身分，由人員決定處置。", hit.Summary.Conclusion, StringComparison.Ordinal);
         Assert.Equal([new EvidenceLine(EvidenceGroup.Document, ComparisonStatus.Exact, Strength.Unique, null), new EvidenceLine(EvidenceGroup.DateOfBirth, ComparisonStatus.Exact, Strength.High, null)],
-            CaseViews.Hit("C1", 1, hit).DecisiveEvidence);
+            CaseViews.Hit(new CaseId("C1"), 1, hit).DecisiveEvidence);
         // The DOCUMENT evidence's note is said in the conclusion only: a person's document row carries no note.
         Assert.Null(Assert.Single(hit.Comparison, r => r.Field == "證件號碼／統編").Note);
     }

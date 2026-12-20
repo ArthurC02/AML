@@ -58,9 +58,9 @@ public sealed class StageReadingsPortRetryTests : ServiceTestBase
         var port = Prepared(new Model(StageReaderNames.LanguageModel, null));
 
         await Assert.ThrowsAsync<StageAnswerMissingException>(() =>
-            Service(port).CreateAsync("s-missing", "e-missing", Input(), ct, caseId: "c-missing", writeIfStageAnswerMissing: false));
+            Service(port).CreateAsync("s-missing", new TriggerEventId("e-missing"), Input(), ct, caseId: new CaseId("c-missing"), writeIfStageAnswerMissing: false));
 
-        Assert.Equal(0, (await _cases.GetAsync("c-missing", ct))!.CurrentRevision);
+        Assert.Equal(0, (await _cases.GetAsync(new CaseId("c-missing"), ct))!.CurrentRevision);
     }
 
     // Tags nothing; runs onTag inside Tag, counting the calls in progress.
@@ -106,7 +106,7 @@ public sealed class StageReadingsPortRetryTests : ServiceTestBase
         var answer = new TaskCompletionSource<IReadOnlyDictionary<string, NewsReading>>();
         var port = new Port((_, _) => answer.Task);
 
-        var create = Service(port, newsModel: model).CreateAsync("s-cancel", "e-cancel", Input(), cts.Token, caseId: "c-cancel");
+        var create = Service(port, newsModel: model).CreateAsync("s-cancel", new TriggerEventId("e-cancel"), Input(), cts.Token, caseId: new CaseId("c-cancel"));
         await inTag.Task.WaitAsync(Bound, ct);
         await cts.CancelAsync();
         answer.TrySetCanceled(cts.Token);
@@ -116,6 +116,6 @@ public sealed class StageReadingsPortRetryTests : ServiceTestBase
         release.TrySetResult();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => create);
         Assert.Equal((0, 1, 1), (model.Active, model.Tagged, port.Calls));
-        Assert.Equal(0, (await _cases.GetAsync("c-cancel", ct))!.CurrentRevision);
+        Assert.Equal(0, (await _cases.GetAsync(new CaseId("c-cancel"), ct))!.CurrentRevision);
     }
 }

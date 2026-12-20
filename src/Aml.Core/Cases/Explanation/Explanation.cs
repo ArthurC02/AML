@@ -3,9 +3,9 @@ using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Conditions;
 using Aml.Core.Cases.Scoring;
 using Aml.Core.IdentityAdjudication;
-using Aml.Core.PartiesAndLists;
 using Aml.Core.PublicTextReading.Digest;
 using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Ids;
 
 namespace Aml.Core.Cases.Explanation;
 
@@ -70,8 +70,7 @@ public sealed record HitExplanation(
     public EvidenceScore? EvidenceScore { get; init; }
 
     /// <summary>Every news digest of the hit, in item order.</summary>
-    [System.Text.Json.Serialization.JsonIgnore]
-    public IEnumerable<NewsDigest> AllNewsDigests => new[] { NewsDigest }.OfType<NewsDigest>().Concat(MoreNewsDigests ?? []);
+    public IEnumerable<NewsDigest> AllNewsDigests() => new[] { NewsDigest }.OfType<NewsDigest>().Concat(MoreNewsDigests ?? []);
 }
 
 public sealed record ExplanationSource(

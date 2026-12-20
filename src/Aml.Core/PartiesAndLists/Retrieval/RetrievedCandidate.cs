@@ -1,3 +1,5 @@
+using Aml.Core.SharedKernel.Ids;
+
 namespace Aml.Core.PartiesAndLists.Retrieval;
 
 /// <summary>The score only ranks: never an identity probability, never evidence (docs/decisions.md#identity-and-identification).</summary>

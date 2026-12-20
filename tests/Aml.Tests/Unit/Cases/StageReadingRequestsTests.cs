@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Aml.Core.Cases;
 using Aml.Core.Cases.Conditions;
-using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PartiesAndLists.Retrieval;
@@ -147,7 +146,7 @@ public class StageReadingRequestsTests
     {
         var input = CandidatesInput();
         var page = input.Pages![0];
-        var masked = page.Persons![0] with { ProfileKey = $"WEB:{PageId}-2", Name = "王○明", Forms = ["王○明"] };
+        var masked = page.Persons![0] with { ProfileKey = ProfileKey.Of($"WEB:{PageId}-2"), Name = "王○明", Forms = ["王○明"] };
         var withPersons = page with { Persons = [page.Persons[0], masked] };
         var unread = page with { PageId = PageId.Parse(new string('f', 64)), Persons = null };
 
@@ -177,7 +176,7 @@ public class StageReadingRequestsTests
         const string Person = "張文華";
         var page = new PageRecord(PageId, "https://news.example.test/a/1", PageStatus.Read, new DateTimeOffset(2026, 11, 20, 0, 0, 0, TimeSpan.Zero), null,
             "https://news.example.test/a/1", "text/html", "詐欺案起訴", new DateTimeOffset(2026, 11, 20, 8, 0, 0, TimeSpan.Zero), "C0FFEE", "檢方今日起訴張文華。",
-            [new($"WEB:{PageId}-1", Person, [Person], [], null, [], [], null, [], null, LegalStage.Indicted, StageBasis.Keyword, null, [], [], PersonReadBy.RuleRead)], []);
+            [new(ProfileKey.Of($"WEB:{PageId}-1"), Person, [Person], [], null, [], [], null, [], null, LegalStage.Indicted, StageBasis.Keyword, null, [], [], PersonReadBy.RuleRead)], []);
         return new CaseInput(Subject,
             [new(Person, "B", null, false, none), new(Person, "U", null, false, unparseable), new(Person, "R", null, true), new(Person, "T", null, false)],
             profiles,

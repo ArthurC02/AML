@@ -8,6 +8,7 @@ using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Digest;
 using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.PublicTextReading.Stages;
+using Aml.Core.SharedKernel.Ids;
 using Aml.Services.Host;
 using Aml.Services.Ports;
 using Aml.Services.PublicTextReading;
@@ -31,22 +32,22 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, TimeZoneIn
     public const int MaxRevisionAttempts = 3;
 
     /// <summary>Idempotent on (trigger, subject); a Case left at revision 0 by an interrupted attempt gets its first analysis.</summary>
-    public async Task<CaseRecord> CreateAsync(string subjectRef, string triggerEventId, CaseInput input, CancellationToken ct,
-        IReadOnlyDictionary<string, string>? files = null, Func<Task>? beforeWrite = null, string? caseId = null, bool writeIfStageAnswerMissing = true) =>
+    public async Task<CaseRecord> CreateAsync(string subjectRef, TriggerEventId triggerEventId, CaseInput input, CancellationToken ct,
+        IReadOnlyDictionary<string, string>? files = null, Func<Task>? beforeWrite = null, CaseId? caseId = null, bool writeIfStageAnswerMissing = true) =>
         (await CreateOrGetAsync(subjectRef, triggerEventId, input, ct, files, beforeWrite, caseId, writeIfStageAnswerMissing).ConfigureAwait(false)).Case;
 
-    public async Task<(CaseRecord Case, bool Inserted)> CreateOrGetAsync(string subjectRef, string triggerEventId, CaseInput input, CancellationToken ct,
-        IReadOnlyDictionary<string, string>? files = null, Func<Task>? beforeWrite = null, string? caseId = null, bool writeIfStageAnswerMissing = true)
+    public async Task<(CaseRecord Case, bool Inserted)> CreateOrGetAsync(string subjectRef, TriggerEventId triggerEventId, CaseInput input, CancellationToken ct,
+        IReadOnlyDictionary<string, string>? files = null, Func<Task>? beforeWrite = null, CaseId? caseId = null, bool writeIfStageAnswerMissing = true)
     {
         var now = clock.GetUtcNow();
-        var id = caseId ?? Guid.CreateVersion7().ToString();
+        var id = caseId ?? new CaseId(Guid.CreateVersion7().ToString());
         var record = new CaseRecord(id, subjectRef, triggerEventId, CaseStatus.Open, 0, null, now, now);
         var created = await store.CreateAsync(record, ct).ConfigureAwait(false);
         if (created.CurrentRevision > 0) return (created, false);
         return await AnalyzeAsync(created, input, files, beforeWrite, writeIfStageAnswerMissing, ct, yieldToConcurrentFirstRevision: true).ConfigureAwait(false);
     }
 
-    public async Task<CaseRecord?> ReanalyzeAsync(string caseId, CaseInput input, CancellationToken ct,
+    public async Task<CaseRecord?> ReanalyzeAsync(CaseId caseId, CaseInput input, CancellationToken ct,
         IReadOnlyDictionary<string, string>? files = null, Func<Task>? beforeWrite = null, bool writeIfStageAnswerMissing = true)
     {
         var existing = await store.GetAsync(caseId, ct).ConfigureAwait(false);
@@ -58,14 +59,14 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, TimeZoneIn
         Func<Task> beforeWrite, bool writeIfStageAnswerMissing, CancellationToken ct) =>
         (await AnalyzeAsync(basis, input, files, beforeWrite, writeIfStageAnswerMissing, ct, supersededOnConflict: true).ConfigureAwait(false)).Case;
 
-    private async Task<IReadOnlyList<PairSnapshot>> SnapshotAsync(string caseId, int revision, CancellationToken ct) =>
+    private async Task<IReadOnlyList<PairSnapshot>> SnapshotAsync(CaseId caseId, int revision, CancellationToken ct) =>
         await store.GetAnalysisAsync(caseId, revision, ct).ConfigureAwait(false) is { } stored ? RevisionChanges.Snapshot(stored.Result) : [];
 
     private async Task<(CaseRecord Case, bool Wrote)> AnalyzeAsync(CaseRecord current, CaseInput input, IReadOnlyDictionary<string, string>? files, Func<Task>? beforeWrite,
         bool writeIfStageAnswerMissing, CancellationToken ct, bool yieldToConcurrentFirstRevision = false, bool supersededOnConflict = false)
     {
         using var activity = AmlTelemetry.Source.StartActivity("AnalyzeCase");
-        activity?.SetTag("aml.case_id", current.CaseId);
+        activity?.SetTag("aml.case_id", current.CaseId.ToString());
         var started = Stopwatch.GetTimestamp();
         // The bank's local day, not UTC: an account opened today is not after the analysis date at 02:00 in Taipei.
         var asOf = AnalysisDate(clock.GetUtcNow(), timeZone);

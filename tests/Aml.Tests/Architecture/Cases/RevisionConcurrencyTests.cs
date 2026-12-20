@@ -18,7 +18,7 @@ public sealed class RevisionConcurrencyTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         var files = CaseFiles();
         var input = TxtCaseReader.ReadFiles(files);
-        var c = await _cases.CreateAsync(new CaseRecord("case-p1", "s", "e", CaseStatus.Open, 0, null, T0, T0), ct);
+        var c = await _cases.CreateAsync(new CaseRecord(new CaseId("case-p1"), "s", new TriggerEventId("e"), CaseStatus.Open, 0, null, T0, T0), ct);
 
         var results = await Task.WhenAll(
             Task.Run(() => _caseService.ReanalyzeAsync(c.CaseId, input, ct, files), ct),
@@ -38,7 +38,7 @@ public sealed class RevisionConcurrencyTests : ServiceTestBase
         var input = TxtCaseReader.ReadFiles(files);
 
         var results = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ =>
-            Task.Run(() => _caseService.CreateAsync("s", "evt-race", input, ct, files), ct)));
+            Task.Run(() => _caseService.CreateAsync("s", new TriggerEventId("evt-race"), input, ct, files), ct)));
 
         Assert.Single(results.Select(r => r.CaseId).Distinct());
         Assert.All(results, r => Assert.Equal(1, r.CurrentRevision));
@@ -51,9 +51,9 @@ public sealed class RevisionConcurrencyTests : ServiceTestBase
     {
         var ct = TestContext.Current.CancellationToken;
         var files = CaseFiles();
-        var interrupted = await _cases.CreateAsync(new CaseRecord("case-r0", "s", "evt-r0", CaseStatus.Open, 0, null, T0, T0), ct);
+        var interrupted = await _cases.CreateAsync(new CaseRecord(new CaseId("case-r0"), "s", new TriggerEventId("evt-r0"), CaseStatus.Open, 0, null, T0, T0), ct);
 
-        var resumed = await _caseService.CreateAsync("s", "evt-r0", TxtCaseReader.ReadFiles(files), ct, files);
+        var resumed = await _caseService.CreateAsync("s", new TriggerEventId("evt-r0"), TxtCaseReader.ReadFiles(files), ct, files);
 
         Assert.Equal((interrupted.CaseId, 1), (resumed.CaseId, resumed.CurrentRevision));
     }
@@ -62,7 +62,7 @@ public sealed class RevisionConcurrencyTests : ServiceTestBase
     public async Task A_taken_revision_number_is_refused_and_nothing_is_stored()
     {
         var ct = TestContext.Current.CancellationToken;
-        var c = await _cases.CreateAsync(new CaseRecord("case-p1b", "s", "e", CaseStatus.Open, 0, null, T0, T0), ct);
+        var c = await _cases.CreateAsync(new CaseRecord(new CaseId("case-p1b"), "s", new TriggerEventId("e"), CaseStatus.Open, 0, null, T0, T0), ct);
         Assert.True(await _cases.AcceptAnalysisAsync(Partial(c.CaseId, 1), CaseStatus.Open, new Dictionary<string, string> { ["a"] = "first" }, ct));
         Assert.False(await _cases.AcceptAnalysisAsync(Partial(c.CaseId, 1), CaseStatus.Open, new Dictionary<string, string> { ["a"] = "second" }, ct));
         Assert.Equal("first", (await _cases.LatestInputAsync(c.CaseId, ct))!["a"]);
@@ -77,7 +77,7 @@ public sealed class RevisionConcurrencyTests : ServiceTestBase
     {
         var ct = TestContext.Current.CancellationToken;
         var files = CaseFiles();
-        var c = await _cases.CreateAsync(new CaseRecord($"case-taken-{taken}", "s", $"e-{taken}", CaseStatus.Open, 0, null, T0, T0), ct);
+        var c = await _cases.CreateAsync(new CaseRecord(new CaseId($"case-taken-{taken}"), "s", new TriggerEventId($"e-{taken}"), CaseStatus.Open, 0, null, T0, T0), ct);
         var service = new Aml.Services.Cases.CaseService(new TakenFirst(_cases, taken), TimeProvider.System, TestDates.Taipei, "test", new Aml.Services.Cases.ProfileLineage(FakeProfileExports.AsIs));
 
         var analysis = service.ReanalyzeAsync(c.CaseId, TxtCaseReader.ReadFiles(files), ct, files);
@@ -100,12 +100,12 @@ public sealed class RevisionConcurrencyTests : ServiceTestBase
         }
 
         public Task<CaseRecord> CreateAsync(CaseRecord record, CancellationToken ct) => inner.CreateAsync(record, ct);
-        public Task<CaseRecord?> GetAsync(string caseId, CancellationToken ct) => inner.GetAsync(caseId, ct);
-        public Task<AnalysisRecord?> GetAnalysisAsync(string caseId, int revision, CancellationToken ct) => inner.GetAnalysisAsync(caseId, revision, ct);
-        public Task<IReadOnlyList<RevisionLine>> RevisionsAsync(string caseId, CancellationToken ct) => inner.RevisionsAsync(caseId, ct);
-        public Task<IReadOnlyList<CaseRecord>> SearchAsync(string? subjectRef, string? triggerEventId, (DateTimeOffset At, string Id)? after, int limit, CancellationToken ct) =>
+        public Task<CaseRecord?> GetAsync(CaseId caseId, CancellationToken ct) => inner.GetAsync(caseId, ct);
+        public Task<AnalysisRecord?> GetAnalysisAsync(CaseId caseId, int revision, CancellationToken ct) => inner.GetAnalysisAsync(caseId, revision, ct);
+        public Task<IReadOnlyList<RevisionLine>> RevisionsAsync(CaseId caseId, CancellationToken ct) => inner.RevisionsAsync(caseId, ct);
+        public Task<IReadOnlyList<CaseRecord>> SearchAsync(string? subjectRef, TriggerEventId? triggerEventId, (DateTimeOffset At, string Id)? after, int limit, CancellationToken ct) =>
             inner.SearchAsync(subjectRef, triggerEventId, after, limit, ct);
-        public Task<IReadOnlyDictionary<string, string>?> LatestInputAsync(string caseId, CancellationToken ct) => inner.LatestInputAsync(caseId, ct);
+        public Task<IReadOnlyDictionary<string, string>?> LatestInputAsync(CaseId caseId, CancellationToken ct) => inner.LatestInputAsync(caseId, ct);
     }
 
 }

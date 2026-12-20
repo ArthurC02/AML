@@ -25,7 +25,7 @@ public class PinnedPageReadingRequestTests
 
     private static PageRecord Pinned(char id, string text, params string[] names) =>
         new(PageId.Parse(new string(id, 64)), $"https://news.example.test/a/{id}", PageStatus.Read, T0, null, $"https://news.example.test/a/{id}", "text/html", "詐欺案起訴",
-            T0, "C0FFEE", text, [.. names.Select((name, i) => new PagePerson($"WEB:{new string(id, 64)}-{i + 1}", name, [name], [], null, [], [], null, [], null,
+            T0, "C0FFEE", text, [.. names.Select((name, i) => new PagePerson(ProfileKey.Of($"WEB:{new string(id, 64)}-{i + 1}"), name, [name], [], null, [], [], null, [], null,
                 LegalStage.Indicted, StageBasis.Keyword, null, [], [], PersonReadBy.RuleRead))], []);
 
     // The body readText receives for a Case whose subject is written as names, with these pinned pages and nothing else.

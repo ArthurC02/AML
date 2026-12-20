@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using Aml.Contracts.Json;
 using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.SharedKernel.Ids;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
 using Aml.Services.PublicTextReading.Stages;
@@ -26,7 +27,7 @@ public sealed class PageFetcher(IPageStore store, IPublicPages pages, PageReader
     {
         var key = $"{JobTypes.FetchPage}:{page.PageId}:{page.RequestedAt.UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}";
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(key));
-        return new NewJob(new Guid(hash.AsSpan(0, 16)).ToString(), JobTypes.FetchPage, new Guid(hash.AsSpan(16, 16)).ToString(), key,
+        return new NewJob(new JobId(new Guid(hash.AsSpan(0, 16)).ToString()), JobTypes.FetchPage, new BatchId(new Guid(hash.AsSpan(16, 16)).ToString()), new IdempotencyKey(key),
             JsonSerializer.Serialize(new PageJob(page.PageId, page.Url), AmlJson.Options));
     }
 
@@ -50,7 +51,7 @@ public sealed class PageFetcher(IPageStore store, IPublicPages pages, PageReader
         _ => null,
     };
 
-    public async Task FetchAsync(PageJob job, string jobId, bool lastAttempt, Func<Task> beforeWrite, CancellationToken ct, DateTimeOffset? deadline = null)
+    public async Task FetchAsync(PageJob job, JobId jobId, bool lastAttempt, Func<Task> beforeWrite, CancellationToken ct, DateTimeOffset? deadline = null)
     {
         var stored = await store.GetAsync(job.PageId, ct).ConfigureAwait(false) ?? throw new InvalidOperationException($"Page {job.PageId} is not stored");
         if (StoredByJob(stored, jobId)) return;
@@ -84,7 +85,7 @@ public sealed class PageFetcher(IPageStore store, IPublicPages pages, PageReader
     }
 
     // A retry's replay (pipeline-api-and-batch.md#controls): FAILED comes only from a last attempt or a dead job, so a rerun refetches it.
-    private static bool StoredByJob(PageUnderJob stored, string jobId) =>
+    private static bool StoredByJob(PageUnderJob stored, JobId jobId) =>
         stored.JobId == jobId && stored.Page.Status is PageStatus.Read or PageStatus.Refused;
 }
 

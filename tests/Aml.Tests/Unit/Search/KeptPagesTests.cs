@@ -15,7 +15,7 @@ public class KeptPagesTests
     private const string Url = "https://news.example.com/a";
     private static readonly SearchOptions Options = new() { AllowedHosts = ["news.example.com"] };
 
-    private static SearchRun Run() => new("s1", "c1", SearchRunStatus.Waiting, null, "j1", "b1", SearchedAt, SearchedAt: SearchedAt,
+    private static SearchRun Run() => new(new SearchId("s1"), new CaseId("c1"), SearchRunStatus.Waiting, null, new JobId("j1"), new BatchId("b1"), SearchedAt, SearchedAt: SearchedAt,
         Results: [new SearchResult(1, 1, Url, "t", SearchResultOutcome.Kept, PageId: PageId.Of(Url), PageStatus: PageStatus.Pending)]);
 
     // Within the run's wait: a READ page on the allowlist is PINNED, a REFUSED one PAGE_NOT_READ; a page gone is submitted again,
@@ -61,13 +61,13 @@ public class KeptPagesTests
     public async Task A_failing_release_is_told_by_its_exception_type_and_not_thrown(bool fails, string? told)
     {
         var pages = new ScriptedPages { ReleaseFailure = fails ? new InvalidOperationException("down") : null };
-        var tells = new List<(string, string)>();
+        var tells = new List<(SearchId, string)>();
         var kept = new KeptPages(pages, Options, new ManualTimeProvider(SearchedAt), (id, type) => tells.Add((id, type)));
 
-        await kept.ReleaseAsync("s1", Run().Results!, TestContext.Current.CancellationToken);
+        await kept.ReleaseAsync(new SearchId("s1"), Run().Results!, TestContext.Current.CancellationToken);
 
         Assert.Equal([PageId.Of(Url)], Assert.Single(pages.Releases));
-        List<(string, string)> expected = told is null ? [] : [("s1", told)];
+        List<(SearchId, string)> expected = told is null ? [] : [(new SearchId("s1"), told)];
         Assert.Equal(expected, tells);
     }
 }

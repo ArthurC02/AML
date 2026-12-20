@@ -56,18 +56,18 @@ public sealed class CasePagesRetryTests : ServiceTestBase
             new CaseAnalysisJob(_caseService, new TxtCaseReader(), casePages), pages.Fetcher, casePages);
 
     // What POST /api/cases does with pageUrls: the URLs received, the Case created with what they gave, its job queued.
-    private async Task<string> CreateAsync(CasePagesService casePages, IReadOnlyList<string> urls, CancellationToken ct)
+    private async Task<CaseId> CreateAsync(CasePagesService casePages, IReadOnlyList<string> urls, CancellationToken ct)
     {
         var received = (await casePages.ReceiveAsync([PageUrls.Read(urls)], ct))[0];
         var files = ListSearchFiles.Case(Name).Concat(received).ToDictionary(f => f.Key, f => f.Value);
-        var created = await _caseService.CreateAsync("s-urls", "e-urls", TxtCaseReader.ReadFiles(files), ct, files);
+        var created = await _caseService.CreateAsync("s-urls", new TriggerEventId("e-urls"), TxtCaseReader.ReadFiles(files), ct, files);
         await casePages.QueueAsync(created.CaseId, files, ct);
         return created.CaseId;
     }
 
-    private async Task<JobItem?> JobAsync(string caseId, CancellationToken ct) => (await _jobs.GetByKeyAsync(CasePagesService.IdempotencyKey(caseId), ct))?.Item;
+    private async Task<JobItem?> JobAsync(CaseId caseId, CancellationToken ct) => (await _jobs.GetByKeyAsync(CasePagesService.IdempotencyKey(caseId), ct))?.Item;
 
-    private async Task<JobItem> RunUntilDoneAsync(JobDispatcher worker, string caseId, CancellationToken ct)
+    private async Task<JobItem> RunUntilDoneAsync(JobDispatcher worker, CaseId caseId, CancellationToken ct)
     {
         for (var round = 0; round < 6 && (await JobAsync(caseId, ct))!.Status is JobStatus.Pending or JobStatus.Running; round++) await worker.RunOnceAsync(ct);
         return (await JobAsync(caseId, ct))!;
@@ -89,7 +89,7 @@ public sealed class CasePagesRetryTests : ServiceTestBase
 
     private static (string? Status, string? Use) Outcome(RequestedPage p) => (p.Status is { } s ? EnumCodes.Code(s) : null, p.Use is { } u ? EnumCodes.Code(u) : null);
 
-    private async Task<AnalysisRecord> RevisionAsync(string caseId, int revision, CancellationToken ct) => (await _cases.GetAnalysisAsync(caseId, revision, ct))!;
+    private async Task<AnalysisRecord> RevisionAsync(CaseId caseId, int revision, CancellationToken ct) => (await _cases.GetAnalysisAsync(caseId, revision, ct))!;
 
     /// <summary>The pages of <paramref name="inner"/>, counting each submit's URLs and each many-page read's ids and wait.</summary>
     private sealed class Counted(IReceivedPages inner) : IReceivedPages
@@ -178,7 +178,7 @@ public sealed class CasePagesRetryTests : ServiceTestBase
 
         var done = await RunUntilDoneAsync(failing, caseId, ct);
 
-        Assert.Equal((JobStatus.Succeeded, caseId, (int?)2, 2), (done.Status, done.CaseId, done.AnalysisRevision, (await _cases.GetAsync(caseId, ct))!.CurrentRevision));
+        Assert.Equal((JobStatus.Succeeded, (CaseId?)caseId, (int?)2, 2), (done.Status, done.CaseId, done.AnalysisRevision, (await _cases.GetAsync(caseId, ct))!.CurrentRevision));
         Assert.Equal([(status, use)], (await RevisionAsync(caseId, 2, ct)).Result.RequestedPages!.Select(Outcome));
         Assert.Equal(2, (await casePages.JobAsync(caseId, ct))!.Revision);
     }
@@ -217,20 +217,20 @@ public sealed class CasePagesRetryTests : ServiceTestBase
 
         public void Arm(Func<Task> writeOnce) => _pending = writeOnce;
 
-        public async Task<CaseRecord?> GetAsync(string caseId, CancellationToken ct)
+        public async Task<CaseRecord?> GetAsync(CaseId caseId, CancellationToken ct)
         {
             var read = await inner.GetAsync(caseId, ct);
             if (Interlocked.Exchange(ref _pending, null) is { } write) await write();
             return read;
         }
 
-        public Task<IReadOnlyDictionary<string, string>?> LatestInputAsync(string caseId, CancellationToken ct) => inner.LatestInputAsync(caseId, ct);
+        public Task<IReadOnlyDictionary<string, string>?> LatestInputAsync(CaseId caseId, CancellationToken ct) => inner.LatestInputAsync(caseId, ct);
         public Task<CaseRecord> CreateAsync(CaseRecord record, CancellationToken ct) => inner.CreateAsync(record, ct);
         public Task<bool> AcceptAnalysisAsync(AnalysisRecord analysis, CaseStatus status, IReadOnlyDictionary<string, string>? files, CancellationToken ct) =>
             inner.AcceptAnalysisAsync(analysis, status, files, ct);
-        public Task<AnalysisRecord?> GetAnalysisAsync(string caseId, int revision, CancellationToken ct) => inner.GetAnalysisAsync(caseId, revision, ct);
-        public Task<IReadOnlyList<RevisionLine>> RevisionsAsync(string caseId, CancellationToken ct) => inner.RevisionsAsync(caseId, ct);
-        public Task<IReadOnlyList<CaseRecord>> SearchAsync(string? subjectRef, string? triggerEventId, (DateTimeOffset At, string Id)? after, int limit, CancellationToken ct) =>
+        public Task<AnalysisRecord?> GetAnalysisAsync(CaseId caseId, int revision, CancellationToken ct) => inner.GetAnalysisAsync(caseId, revision, ct);
+        public Task<IReadOnlyList<RevisionLine>> RevisionsAsync(CaseId caseId, CancellationToken ct) => inner.RevisionsAsync(caseId, ct);
+        public Task<IReadOnlyList<CaseRecord>> SearchAsync(string? subjectRef, TriggerEventId? triggerEventId, (DateTimeOffset At, string Id)? after, int limit, CancellationToken ct) =>
             inner.SearchAsync(subjectRef, triggerEventId, after, limit, ct);
     }
 

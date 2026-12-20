@@ -13,7 +13,7 @@ public class CaseViewTests
     [Fact]
     public void A_case_without_an_effective_revision_leaves_effective_out()
     {
-        var c = new CaseRecord("c1", "s1", "e1", CaseStatus.Open, 0, null, T0, T0);
+        var c = new CaseRecord(new CaseId("c1"), "s1", new TriggerEventId("e1"), CaseStatus.Open, 0, null, T0, T0);
         var json = JsonSerializer.SerializeToElement(new CaseDetail(c, null, "/api/cases/c1/revisions"), AmlJson.Options);
         Assert.Equal(["case", "revisions"], json.EnumerateObject().Select(p => p.Name));
     }

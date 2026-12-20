@@ -110,6 +110,6 @@ public class EntityDecisionCaseTests
             + "（船舶 IMO 號碼相同，但名稱不完全相同：受檢對象「鼎盛資產管理股份有限公司」；名單 DJ:9「宏遠投資股份有限公司」；依船舶 IMO 號碼判定為同一實體，請留意名稱差異（更名、譯名或分支機構））；",
             hit.Summary.Conclusion, StringComparison.Ordinal);
         Assert.Equal([new EvidenceLine(EvidenceGroup.EntityIdentifier, Exact, Strength.Unique, EvidenceDetails.SameImoNumber)],
-            CaseViews.Hit("c", 1, hit).DecisiveEvidence);
+            CaseViews.Hit(new CaseId("c"), 1, hit).DecisiveEvidence);
     }
 }

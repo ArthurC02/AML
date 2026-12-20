@@ -2,6 +2,7 @@ using Aml.Core.Cases;
 using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PartiesAndLists.Retrieval;
+using Aml.Core.SharedKernel.Ids;
 using Aml.Infra.Cases.Txt;
 
 namespace Aml.MatchEval;

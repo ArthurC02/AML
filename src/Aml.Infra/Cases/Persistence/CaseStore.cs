@@ -7,6 +7,7 @@ using Aml.Core.Cases.Codes;
 using Aml.Core.Cases.Explanation;
 using Aml.Core.Cases.State;
 using Aml.Core.PublicTextReading.Stages;
+using Aml.Core.SharedKernel.Ids;
 using Aml.Infra.Persistence;
 using Aml.Services.Ports;
 using Dapper;
@@ -44,7 +45,7 @@ public sealed class CaseStore(SqliteDatabase db) : ICaseStore
             try
             {
                 await c.ExecuteAsync(new CommandDefinition(db.Sql["Case.Insert"],
-                    new { caseId = record.CaseId, subjectRef = record.SubjectRef, triggerEventId = record.TriggerEventId, caseStatus = Code(record.Status), now = FormatTime(record.CreatedAt) },
+                    new { caseId = record.CaseId.ToString(), subjectRef = record.SubjectRef, triggerEventId = record.TriggerEventId.ToString(), caseStatus = Code(record.Status), now = FormatTime(record.CreatedAt) },
                     tx, cancellationToken: ct)).ConfigureAwait(false);
                 return record;
             }
@@ -59,14 +60,14 @@ public sealed class CaseStore(SqliteDatabase db) : ICaseStore
     private async Task<CaseRecord> ExistingCaseOfSameTriggerAndSubjectAsync(SqliteConnection c, SqliteTransaction tx, CaseRecord record, CancellationToken ct)
     {
         var row = await c.QuerySingleAsync<CaseRow>(new CommandDefinition(db.Sql["Case.GetByTrigger"],
-            new { triggerEventId = record.TriggerEventId, subjectRef = record.SubjectRef }, tx, cancellationToken: ct)).ConfigureAwait(false);
+            new { triggerEventId = record.TriggerEventId.ToString(), subjectRef = record.SubjectRef }, tx, cancellationToken: ct)).ConfigureAwait(false);
         return Map(row);
     }
 
-    public async Task<CaseRecord?> GetAsync(string caseId, CancellationToken ct)
+    public async Task<CaseRecord?> GetAsync(CaseId caseId, CancellationToken ct)
     {
         await using var c = await db.OpenAsync(ct).ConfigureAwait(false);
-        var row = await c.QuerySingleOrDefaultAsync<CaseRow>(new CommandDefinition(db.Sql["Case.GetById"], new { caseId }, cancellationToken: ct)).ConfigureAwait(false);
+        var row = await c.QuerySingleOrDefaultAsync<CaseRow>(new CommandDefinition(db.Sql["Case.GetById"], new { caseId = caseId.ToString() }, cancellationToken: ct)).ConfigureAwait(false);
         return row is null ? null : Map(row);
     }
 
@@ -83,7 +84,7 @@ public sealed class CaseStore(SqliteDatabase db) : ICaseStore
         {
             await c.ExecuteAsync(new CommandDefinition(db.Sql["Case.InsertAnalysis"], new
             {
-                caseId = analysis.CaseId,
+                caseId = analysis.CaseId.ToString(),
                 revision = analysis.Revision,
                 caseResult = Code(analysis.CaseResult),
                 resultJson = JsonSerializer.Serialize(analysis.Result, AmlJson.Options),
@@ -102,12 +103,12 @@ public sealed class CaseStore(SqliteDatabase db) : ICaseStore
         // Same transaction: a revision is never stored without the input it was run on.
         if (files is not null)
             await c.ExecuteAsync(new CommandDefinition(db.Sql["Case.InsertInput"],
-                new { caseId = analysis.CaseId, revision = analysis.Revision, filesJson = JsonSerializer.Serialize(files), now }, tx, cancellationToken: ct)).ConfigureAwait(false);
+                new { caseId = analysis.CaseId.ToString(), revision = analysis.Revision, filesJson = JsonSerializer.Serialize(files), now }, tx, cancellationToken: ct)).ConfigureAwait(false);
 
         var effectiveOnlyIfCompleted = CaseLifecycle.EffectiveRevision(analysis.CaseResult, analysis.Revision, current: null);
         var moved = await c.ExecuteAsync(new CommandDefinition(db.Sql["Case.AcceptAnalysis"], new
         {
-            caseId = analysis.CaseId,
+            caseId = analysis.CaseId.ToString(),
             revision = analysis.Revision,
             effectiveRevision = effectiveOnlyIfCompleted,
             caseStatus = Code(status),
@@ -117,15 +118,15 @@ public sealed class CaseStore(SqliteDatabase db) : ICaseStore
         return moved == 1; // a late revision stays stored as history
     }
 
-    public async Task<AnalysisRecord?> GetAnalysisAsync(string caseId, int revision, CancellationToken ct)
+    public async Task<AnalysisRecord?> GetAnalysisAsync(CaseId caseId, int revision, CancellationToken ct)
     {
         await using var c = await db.OpenAsync(ct).ConfigureAwait(false);
-        var args = new { caseId, revision };
+        var args = new { caseId = caseId.ToString(), revision };
         var row = await c.QuerySingleOrDefaultAsync<AnalysisRow>(new CommandDefinition(db.Sql["Case.GetAnalysis"], args, cancellationToken: ct)).ConfigureAwait(false);
         if (row is null) return null;
         var lineage = await c.QuerySingleOrDefaultAsync<LineageRow>(new CommandDefinition(db.Sql["Case.GetLineage"], args, cancellationToken: ct)).ConfigureAwait(false);
         var quality = await c.QuerySingleOrDefaultAsync<QualityRow>(new CommandDefinition(db.Sql["Case.GetQuality"], args, cancellationToken: ct)).ConfigureAwait(false);
-        return new AnalysisRecord(row.CaseId, (int)row.Revision, ParseCode<ScreeningAssessment>(row.CaseResult),
+        return new AnalysisRecord(new CaseId(row.CaseId), (int)row.Revision, ParseCode<ScreeningAssessment>(row.CaseResult),
             Read<CaseAnalysis>(row.ResultJson), row.ExplanationJson is null ? null : Read<CaseExplanation>(row.ExplanationJson),
             lineage is null ? null : new AnalysisLineage(Read<List<InputFile>>(lineage.InputFilesJson), Read<List<ProfileUse>>(lineage.ProfilesJson),
                 lineage.SourcePolicyVersion, lineage.CodeCatalogVersion, (int)lineage.SchemaVersion, lineage.AppVersion,
@@ -141,19 +142,19 @@ public sealed class CaseStore(SqliteDatabase db) : ICaseStore
         AnalysisQuality.FromCounts((int)quality.Hits, (int)quality.ComparisonCells, (int)quality.MissingCells, (int)quality.UncertainCells, (int)quality.ConflictCells,
             (int)quality.NotEvaluated, Read<Dictionary<string, int>>(quality.FindingsJson));
 
-    public async Task<IReadOnlyList<RevisionLine>> RevisionsAsync(string caseId, CancellationToken ct)
+    public async Task<IReadOnlyList<RevisionLine>> RevisionsAsync(CaseId caseId, CancellationToken ct)
     {
         await using var c = await db.OpenAsync(ct).ConfigureAwait(false);
-        var rows = await c.QueryAsync<RevisionRow>(new CommandDefinition(db.Sql["Case.Revisions"], new { caseId }, cancellationToken: ct)).ConfigureAwait(false);
+        var rows = await c.QueryAsync<RevisionRow>(new CommandDefinition(db.Sql["Case.Revisions"], new { caseId = caseId.ToString() }, cancellationToken: ct)).ConfigureAwait(false);
         return rows.Select(r => new RevisionLine((int)r.Revision, ParseTime(r.CreatedAt), ParseCode<ScreeningAssessment>(r.CaseResult), r.Effective, (int?)r.Changes)).ToList();
     }
 
     // ponytail: "@x IS NULL OR" filters keep one statement; split per filter if the planner skips the indexes at volume.
-    public async Task<IReadOnlyList<CaseRecord>> SearchAsync(string? subjectRef, string? triggerEventId, (DateTimeOffset At, string Id)? after, int limit, CancellationToken ct)
+    public async Task<IReadOnlyList<CaseRecord>> SearchAsync(string? subjectRef, TriggerEventId? triggerEventId, (DateTimeOffset At, string Id)? after, int limit, CancellationToken ct)
     {
         await using var c = await db.OpenAsync(ct).ConfigureAwait(false);
         var rows = await c.QueryAsync<CaseRow>(new CommandDefinition(db.Sql["Case.Search"],
-            new { subjectRef, triggerEventId, afterAt = after is { } a ? FormatTime(a.At) : null, afterId = after?.Id, limit }, cancellationToken: ct)).ConfigureAwait(false);
+            new { subjectRef, triggerEventId = triggerEventId?.ToString(), afterAt = after is { } a ? FormatTime(a.At) : null, afterId = after?.Id, limit }, cancellationToken: ct)).ConfigureAwait(false);
         return rows.Select(Map).ToList();
     }
 
@@ -164,7 +165,7 @@ public sealed class CaseStore(SqliteDatabase db) : ICaseStore
     private async Task InsertFactsAsync(SqliteConnection c, System.Data.Common.DbTransaction tx, AnalysisRecord a, CancellationToken ct)
     {
         Task Run(string id, object args) => c.ExecuteAsync(new CommandDefinition(db.Sql[id], args, tx, cancellationToken: ct));
-        var (caseId, revision) = (a.CaseId, a.Revision);
+        var (caseId, revision) = (a.CaseId.ToString(), a.Revision);
         if (a.Lineage is { } l)
             await Run("Case.InsertLineage", new
             {
@@ -229,13 +230,13 @@ public sealed class CaseStore(SqliteDatabase db) : ICaseStore
             .ToList()).ConfigureAwait(false);
     }
 
-    public async Task<IReadOnlyDictionary<string, string>?> LatestInputAsync(string caseId, CancellationToken ct)
+    public async Task<IReadOnlyDictionary<string, string>?> LatestInputAsync(CaseId caseId, CancellationToken ct)
     {
         await using var c = await db.OpenAsync(ct).ConfigureAwait(false);
-        var json = await c.QuerySingleOrDefaultAsync<string>(new CommandDefinition(db.Sql["Case.LatestInput"], new { caseId }, cancellationToken: ct)).ConfigureAwait(false);
+        var json = await c.QuerySingleOrDefaultAsync<string>(new CommandDefinition(db.Sql["Case.LatestInput"], new { caseId = caseId.ToString() }, cancellationToken: ct)).ConfigureAwait(false);
         return json is null ? null : JsonSerializer.Deserialize<Dictionary<string, string>>(json);
     }
 
-    private static CaseRecord Map(CaseRow r) => new(r.CaseId, r.SubjectRef, r.TriggerEventId, ParseCode<CaseStatus>(r.CaseStatus),
+    private static CaseRecord Map(CaseRow r) => new(new CaseId(r.CaseId), r.SubjectRef, new TriggerEventId(r.TriggerEventId), ParseCode<CaseStatus>(r.CaseStatus),
         (int)r.CurrentRevision, (int?)r.EffectiveRevision, ParseTime(r.CreatedAt), ParseTime(r.UpdatedAt));
 }

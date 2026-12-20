@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using Aml.Api.Host;
 using Aml.Contracts.PublicTextReading;
 using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.SharedKernel.Ids;
 using Aml.Services.Ports;
 using Aml.Services.PublicTextReading.Pages;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -51,16 +52,16 @@ internal static class PagesEndpoints
 /// <summary>The page with the job it is queued under, which the page record does not hold (external-sources.md#received-url-source-2).</summary>
 internal sealed record ReceivedPage : PageRecord
 {
-    public ReceivedPage(PageRecord page, string? jobId, string? batchId) : base(page) => (JobId, BatchId) = (jobId, batchId);
+    public ReceivedPage(PageRecord page, JobId? jobId, BatchId? batchId) : base(page) => (JobId, BatchId) = (jobId, batchId);
 
     // How JSON reads it: its parameters are the page's positional ones, so the schema requires what PageRecord's does.
     [JsonConstructor]
-    private ReceivedPage(PageId pageId, string url, PageStatus status, DateTimeOffset requestedAt, string? jobId, string? batchId)
+    private ReceivedPage(PageId pageId, string url, PageStatus status, DateTimeOffset requestedAt, JobId? jobId, BatchId? batchId)
         : this(new PageRecord(pageId, url, status, requestedAt), jobId, batchId) { }
 
-    public string? JobId { get; init; }
+    public JobId? JobId { get; init; }
 
-    public string? BatchId { get; init; }
+    public BatchId? BatchId { get; init; }
 }
 
 /// <summary>The URLs of one request; at most <see cref="MaxUrls"/>, what the platform's readUrls takes in one request.</summary>

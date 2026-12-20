@@ -8,23 +8,23 @@ internal sealed class ScriptedQueue(IJobStore inner, bool leaseLost = false, int
 {
     private int _completeFailures = completeFailures;
 
-    public Task<bool> RenewLeaseAsync(string jobId, string leaseOwner, DateTimeOffset leaseExpiry, CancellationToken ct) =>
+    public Task<bool> RenewLeaseAsync(JobId jobId, string leaseOwner, DateTimeOffset leaseExpiry, CancellationToken ct) =>
         leaseLost ? Task.FromResult(false) : inner.RenewLeaseAsync(jobId, leaseOwner, leaseExpiry, ct);
-    public Task<IReadOnlyList<string>> EnqueueAsync(IReadOnlyList<NewJob> jobs, DateTimeOffset now, CancellationToken ct) => inner.EnqueueAsync(jobs, now, ct);
+    public Task<IReadOnlyList<JobId>> EnqueueAsync(IReadOnlyList<NewJob> jobs, DateTimeOffset now, CancellationToken ct) => inner.EnqueueAsync(jobs, now, ct);
     public Task<IReadOnlyList<ClaimedJob>> ClaimAsync(string leaseOwner, int take, DateTimeOffset now, DateTimeOffset leaseExpiry, CancellationToken ct) =>
         inner.ClaimAsync(leaseOwner, take, now, leaseExpiry, ct);
-    public Task<bool> CompleteAsync(string jobId, string leaseOwner, string? caseId, int? revision, DateTimeOffset now, CancellationToken ct) =>
+    public Task<bool> CompleteAsync(JobId jobId, string leaseOwner, CaseId? caseId, int? revision, DateTimeOffset now, CancellationToken ct) =>
         Interlocked.Decrement(ref _completeFailures) >= 0 ? throw new IOException("disk") : inner.CompleteAsync(jobId, leaseOwner, caseId, revision, now, ct);
-    public Task<bool> FailAsync(string jobId, string leaseOwner, bool deadLetter, string errorCode, DateTimeOffset nextAttemptAt, DateTimeOffset now, CancellationToken ct) =>
+    public Task<bool> FailAsync(JobId jobId, string leaseOwner, bool deadLetter, string errorCode, DateTimeOffset nextAttemptAt, DateTimeOffset now, CancellationToken ct) =>
         failThrows ? throw new IOException("disk") : inner.FailAsync(jobId, leaseOwner, deadLetter, errorCode, nextAttemptAt, now, ct);
-    public Task<bool> DeferAsync(string jobId, string leaseOwner, string errorCode, DateTimeOffset nextAttemptAt, CancellationToken ct) =>
+    public Task<bool> DeferAsync(JobId jobId, string leaseOwner, string errorCode, DateTimeOffset nextAttemptAt, CancellationToken ct) =>
         inner.DeferAsync(jobId, leaseOwner, errorCode, nextAttemptAt, ct);
-    public Task<JobStatus?> ReleaseAsync(string jobId, string leaseOwner, int maxReleases, int maxAttempts, DateTimeOffset now, CancellationToken ct) => inner.ReleaseAsync(jobId, leaseOwner, maxReleases, maxAttempts, now, ct);
+    public Task<JobStatus?> ReleaseAsync(JobId jobId, string leaseOwner, int maxReleases, int maxAttempts, DateTimeOffset now, CancellationToken ct) => inner.ReleaseAsync(jobId, leaseOwner, maxReleases, maxAttempts, now, ct);
     public Task<(int Reclaimed, int DeadLettered)> ReclaimExpiredAsync(int maxAttempts, DateTimeOffset now, DateTimeOffset retryAt, CancellationToken ct) => inner.ReclaimExpiredAsync(maxAttempts, now, retryAt, ct);
-    public Task<IReadOnlyList<JobItem>> ListItemsAsync(string batchId, CancellationToken ct,
+    public Task<IReadOnlyList<JobItem>> ListItemsAsync(BatchId batchId, CancellationToken ct,
         IReadOnlyCollection<JobStatus>? statuses = null, (DateTimeOffset At, string Id)? after = null, int limit = int.MaxValue) =>
         inner.ListItemsAsync(batchId, ct, statuses, after, limit);
-    public Task<IReadOnlyDictionary<JobStatus, int>> CountsAsync(string batchId, CancellationToken ct) => inner.CountsAsync(batchId, ct);
-    public Task<int> RerunAsync(string batchId, DateTimeOffset now, CancellationToken ct) => inner.RerunAsync(batchId, now, ct);
-    public Task<(string BatchId, JobItem Item)?> GetByKeyAsync(string idempotencyKey, CancellationToken ct) => inner.GetByKeyAsync(idempotencyKey, ct);
+    public Task<IReadOnlyDictionary<JobStatus, int>> CountsAsync(BatchId batchId, CancellationToken ct) => inner.CountsAsync(batchId, ct);
+    public Task<int> RerunAsync(BatchId batchId, DateTimeOffset now, CancellationToken ct) => inner.RerunAsync(batchId, now, ct);
+    public Task<(BatchId? BatchId, JobItem Item)?> GetByKeyAsync(IdempotencyKey idempotencyKey, CancellationToken ct) => inner.GetByKeyAsync(idempotencyKey, ct);
 }

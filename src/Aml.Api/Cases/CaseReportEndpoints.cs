@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Aml.Api.Host;
 using Aml.Core.Cases.Report;
+using Aml.Core.SharedKernel.Ids;
 using Aml.Services.Cases;
 using Aml.Services.Host;
 using Aml.Services.Ports;
@@ -31,10 +32,10 @@ internal static partial class CaseReportEndpoints
             activity?.SetTag("aml.view", shown);
             // Measured from the reads on; time waiting for a permit is in aspnetcore.rate_limiting.request.time_in_queue.
             var started = Stopwatch.GetTimestamp();
-            if (await stored.GetAsync(caseId, ct) is not { } c || (revision ?? c.EffectiveRevision) is not { } rev
-                || await stored.GetAnalysisAsync(caseId, rev, ct) is not { } a)
+            if (await stored.GetAsync(new CaseId(caseId), ct) is not { } c || (revision ?? c.EffectiveRevision) is not { } rev
+                || await stored.GetAnalysisAsync(c.CaseId, rev, ct) is not { } a)
                 return TypedResults.NotFound();
-            activity?.SetTag("aml.case_id", c.CaseId); // only an id that exists, never a probed one
+            activity?.SetTag("aml.case_id", c.CaseId.ToString()); // only an id that exists, never a probed one
             using var bytes = new MemoryStream();
             sink.Emit(CaseReport.Of(c, a, view == "full" ? ReportView.Full : ReportView.Summary), bytes);
             // A report is a copy outside the system: record which Case, revision and view left, never its content.

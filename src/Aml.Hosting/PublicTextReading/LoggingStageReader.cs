@@ -65,13 +65,13 @@ public sealed partial class LoggingStageReader(IStageReader inner, ILogger logge
 
     public static PageJudgmentObserver ObservePageJudgments(ILogger logger) => (pageId, asked, judgment, elapsed) =>
     {
-        var (outcome, category, tier) = (EnumCodes.Code(judgment.Status), judgment.Category is { } c ? EnumCodes.Code(c) : "-", judgment.Tier is { } t ? EnumCodes.Code(t) : "-");
-        LogPageJudgment(logger, pageId, asked, outcome, category, tier, judgment.Parties.Count, elapsed.TotalMilliseconds);
+        var (id, outcome, category, tier) = (pageId.ToString(), EnumCodes.Code(judgment.Status), judgment.Category is { } c ? EnumCodes.Code(c) : "-", judgment.Tier is { } t ? EnumCodes.Code(t) : "-");
+        LogPageJudgment(logger, id, asked, outcome, category, tier, judgment.Parties.Count, elapsed.TotalMilliseconds);
     };
 
     [LoggerMessage(EventName = "PageJudgment", Level = LogLevel.Information,
         Message = "Page {PageId} judged: {Pieces} pieces asked, {Outcome}, category {Category}, tier {Tier}, {Parties} parties, {ElapsedMs:0} ms")]
-    private static partial void LogPageJudgment(ILogger logger, Aml.Core.PublicTextReading.Pages.PageId pageId, int pieces, string outcome, string category, string tier, int parties, double elapsedMs);
+    private static partial void LogPageJudgment(ILogger logger, string pageId, int pieces, string outcome, string category, string tier, int parties, double elapsedMs);
 
     public static Action<string> ObservePageJudgeFailures(ILogger logger) => failure => PageJudgeNoAnswer(logger, failure);
 

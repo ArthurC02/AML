@@ -4,12 +4,8 @@ adapter src/Aml.Core/IdentityAdjudication/PairEvidence/PairTexts.cs
 
 # The uses of .Text in the folder that are not an attached item's text ("allow <file>: <a fragment of the line as written>").
 # System.Text namespaces
-allow FellegiSunter.cs: using System.Text.Json;
-allow FellegiSunter.cs: using System.Text.Json.Serialization;
 allow NativeNames.cs: using System.Text;
 allow NotesEvents.cs: using System.Text.RegularExpressions;
-# an embedded table's content
-allow FellegiSunter.cs: EmbeddedTables.Text("fs-synthetic-2-t1.json")
 # a NewsIdentifier's value, out of the stated reading
 allow NewsStatedCheck.cs: KeepBirthDate(i.Text, asOf, findings)
 allow NewsStatedCheck.cs: !string.IsNullOrEmpty(i.Text)).Select(i => i.Text!)

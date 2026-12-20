@@ -31,11 +31,11 @@ public sealed class AnalysisDataTests : ServiceTestBase
     {
         var ct = TestContext.Current.CancellationToken;
         var files = Files(gc);
-        var c = await _caseService.CreateAsync("s-" + gc, "e-" + gc, TxtCaseReader.ReadFiles(files), ct, files);
+        var c = await _caseService.CreateAsync("s-" + gc, new TriggerEventId("e-" + gc), TxtCaseReader.ReadFiles(files), ct, files);
         var result = (await _cases.GetAnalysisAsync(c.CaseId, 1, ct))!.Result;
 
         await using var db = await _db.OpenAsync(ct);
-        var key = new { caseId = c.CaseId };
+        var key = new { caseId = c.CaseId.ToString() };
         var hits = (await db.QueryAsync<HitRow>("SELECT hit_number, profile_id, condition_types, legal_stage, identity_decision, stage3_row, hard_conflict, pair_result, review_priority FROM case_hit WHERE case_id = @caseId ORDER BY hit_number", key)).ToList();
         var evidence = (await db.QueryAsync<EvidenceRow>("SELECT hit_number, evidence_group, direction, comparison_status, strength, detail_code FROM hit_evidence WHERE case_id = @caseId", key)).ToList();
         var reasons = (await db.QueryAsync<ReasonRow>("SELECT hit_number, reason_kind, seq, reason_code FROM hit_reason WHERE case_id = @caseId ORDER BY hit_number, reason_kind, seq", key)).ToList();
@@ -69,7 +69,7 @@ public sealed class AnalysisDataTests : ServiceTestBase
         // 2026-12-07T18:00Z is 2026-12-08 02:00 in Taipei, inside the eight hours each day when the UTC and the bank's dates differ.
         var at = new DateTimeOffset(2026, 12, 7, 18, 0, 0, TimeSpan.Zero);
         var c = await new Services.Cases.CaseService(_cases, new ManualTimeProvider(at), TestDates.Taipei, "test", new Services.Cases.ProfileLineage(new ProfileExportReader(), _lists))
-            .CreateAsync("s-3", "e-3", TxtCaseReader.ReadFiles(files), ct, files);
+            .CreateAsync("s-3", new TriggerEventId("e-3"), TxtCaseReader.ReadFiles(files), ct, files);
 
         var first = (await _cases.GetAnalysisAsync(c.CaseId, 1, ct))!;
         var lineage = first.Lineage!;
@@ -105,8 +105,8 @@ public sealed class AnalysisDataTests : ServiceTestBase
         var model = new FakeNewsModel(new Dictionary<string, string> { ["王大明"] = "PER-Suspect" });
         var service = new Services.Cases.CaseService(_cases, TimeProvider.System, TestDates.Taipei, "test", new Services.Cases.ProfileLineage(FakeProfileExports.AsIs), newsModel: model);
 
-        var read = await service.CreateAsync("s-n", "e-n", withNews, ct, files);
-        var none = await service.CreateAsync("s-0", "e-0", input with { NewsByProfileId = new Dictionary<string, IReadOnlyList<Core.PartiesAndLists.Profiles.NewsItem>>() }, ct, files);
+        var read = await service.CreateAsync("s-n", new TriggerEventId("e-n"), withNews, ct, files);
+        var none = await service.CreateAsync("s-0", new TriggerEventId("e-0"), input with { NewsByProfileId = new Dictionary<string, IReadOnlyList<Core.PartiesAndLists.Profiles.NewsItem>>() }, ct, files);
 
         var revision = (await _cases.GetAnalysisAsync(read.CaseId, 1, ct))!;
         Assert.Equal("ner:test ev:test", revision.Lineage!.NewsModelVersion);

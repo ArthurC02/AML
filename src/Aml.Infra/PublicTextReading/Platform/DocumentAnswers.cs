@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Aml.Contracts.PublicTextReading;
 using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.SharedKernel.Ids;
 using Aml.Infra.Platform;
 
 namespace Aml.Infra.PublicTextReading.Platform;
@@ -28,7 +29,7 @@ internal static class DocumentAnswers
     {
         PlatformAnswer.RequireSchemaVersion(answer.RootElement, DocumentResponse.CurrentSchemaVersion);
         if (!answer.RootElement.TryGetProperty("document", out var document) || document.ValueKind != JsonValueKind.Object) throw DocumentShape.Lacks("document");
-        DocumentShape.Shape(document, pageId.ToString(), DocumentShape.Missing);
+        DocumentShape.Shape(document, pageId, DocumentShape.Missing);
         var page = DocumentShape.Strict<DocumentResponse>(answer, "document", "document").Document ?? throw DocumentShape.Lacks("document");
         return Checked(page, pageId, "$.document", knownCode);
     }
@@ -42,7 +43,7 @@ internal static class DocumentAnswers
         // A SHA-256 of the fetched body, as the fetcher writes it; the bank cannot recompute it, it never sees those bytes.
         if (page.ContentHash is { } hash && !(hash.Length == 64 && hash.All(char.IsAsciiHexDigitLower))) throw DocumentShape.Lacks("contentHash");
         if (!PublishedAsRead(page)) throw DocumentShape.Lacks("publishedOn");
-        return page with { Persons = page.Persons?.Select((p, i) => p with { ProfileKey = PageReadings.PersonKey(pageId, i + 1) }).ToList() };
+        return page with { Persons = page.Persons?.Select((p, i) => p with { ProfileKey = ProfileKey.PagePerson(pageId, i + 1) }).ToList() };
     }
 
     // As PageReadings.Published gives them: a date without its source would be weighed as a publication the platform never read.

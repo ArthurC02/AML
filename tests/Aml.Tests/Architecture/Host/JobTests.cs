@@ -36,7 +36,7 @@ public sealed class JobTests : ServiceTestBase
         var dispatcher = new JobDispatcher(_jobs, new BatchOptions { MaxAttempts = maxAttempts }, TimeProvider.System, new PayloadReadThrows());
 
         Assert.Equal(1, await dispatcher.RunOnceAsync(ct));
-        var item = Assert.Single(await _jobs.ListItemsAsync("b1", ct));
+        var item = Assert.Single(await _jobs.ListItemsAsync(new("b1"), ct));
         Assert.Equal((status, "EXCEPTION:InvalidOperationException", 1), (item.Status, item.ErrorCode, item.AttemptCount));
     }
 
@@ -63,7 +63,7 @@ public sealed class JobTests : ServiceTestBase
         var dispatcher = new JobDispatcher(_jobs, new BatchOptions { MaxAttempts = 2 }, TimeProvider.System, new OutcomeBroken(outcomeThrows)) { Warn = warnings.Add };
 
         Assert.Equal(1, await dispatcher.RunOnceAsync(ct));
-        var item = Assert.Single(await _jobs.ListItemsAsync("b1", ct));
+        var item = Assert.Single(await _jobs.ListItemsAsync(new("b1"), ct));
         Assert.Equal((JobStatus.Pending, "EXCEPTION:InvalidOperationException", 1), (item.Status, item.ErrorCode, item.AttemptCount));
         Assert.Contains(warning, Assert.Single(warnings), StringComparison.Ordinal);
     }
@@ -134,11 +134,11 @@ public sealed class JobTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         await _jobs.EnqueueAsync("j1", "T", "b1", "k1", "{}", T0, ct);
         await _jobs.ClaimAsync("a", 1, T0, T0.AddMinutes(1), ct);
-        Assert.False(await _jobs.RenewLeaseAsync("j1", "b", T0.AddMinutes(5), ct));
-        Assert.False(await _jobs.CompleteAsync("j1", "b", "c", 1, T0, ct));
-        Assert.False(await _jobs.FailAsync("j1", "b", true, "X", T0, T0, ct));
-        Assert.Null(await _jobs.ReleaseAsync("j1", "b", 5, 3, T0, ct));
-        Assert.True(await _jobs.RenewLeaseAsync("j1", "a", T0.AddMinutes(5), ct));
+        Assert.False(await _jobs.RenewLeaseAsync(new("j1"), "b", T0.AddMinutes(5), ct));
+        Assert.False(await _jobs.CompleteAsync(new("j1"), "b", new CaseId("c"), 1, T0, ct));
+        Assert.False(await _jobs.FailAsync(new("j1"), "b", true, "X", T0, T0, ct));
+        Assert.Null(await _jobs.ReleaseAsync(new("j1"), "b", 5, 3, T0, ct));
+        Assert.True(await _jobs.RenewLeaseAsync(new("j1"), "a", T0.AddMinutes(5), ct));
         Assert.Equal((0, 0), await _jobs.ReclaimExpiredAsync(3, T0.AddMinutes(2), T0.AddMinutes(2), ct)); // renewed past the original expiry
     }
 
@@ -150,8 +150,8 @@ public sealed class JobTests : ServiceTestBase
         async Task<(int, JobStatus, string?)> ClaimAndRelease()
         {
             Assert.Single(await _jobs.ClaimAsync("a", 1, T0, T0.AddMinutes(1), ct));
-            var released = await _jobs.ReleaseAsync("j1", "a", maxReleases: 2, maxAttempts: 3, T0, ct);
-            var item = Assert.Single(await _jobs.ListItemsAsync("b1", ct));
+            var released = await _jobs.ReleaseAsync(new("j1"), "a", maxReleases: 2, maxAttempts: 3, T0, ct);
+            var item = Assert.Single(await _jobs.ListItemsAsync(new("b1"), ct));
             Assert.Equal(item.Status, released); // the status it reports is the one it stored
             return (item.AttemptCount, item.Status, item.ErrorCode);
         }
@@ -161,7 +161,7 @@ public sealed class JobTests : ServiceTestBase
         Assert.Equal([(0, JobStatus.Pending, null), (0, JobStatus.Pending, null), (1, JobStatus.Pending, null), (2, JobStatus.Pending, null),
             (3, JobStatus.DeadLetter, JobOutcome.ReleaseLimit)], outcomes);
 
-        await _jobs.RerunAsync("b1", T0, ct);
+        await _jobs.RerunAsync(new("b1"), T0, ct);
         Assert.Equal((0, JobStatus.Pending, null), await ClaimAndRelease()); // a fresh budget, releases included
     }
 
@@ -177,7 +177,7 @@ public sealed class JobTests : ServiceTestBase
 
         var now = T0.AddMinutes(1).AddTicks(ticksPast);
         Assert.Equal((reclaimed, 0), await _jobs.ReclaimExpiredAsync(3, now, now, ct));
-        Assert.Equal(reclaimed == 1 ? JobStatus.Pending : JobStatus.Running, Assert.Single(await _jobs.ListItemsAsync("b1", ct)).Status);
+        Assert.Equal(reclaimed == 1 ? JobStatus.Pending : JobStatus.Running, Assert.Single(await _jobs.ListItemsAsync(new("b1"), ct)).Status);
     }
 
     [Fact]
@@ -194,7 +194,7 @@ public sealed class JobTests : ServiceTestBase
         await _jobs.EnqueueAsync("j1", "T", "b1", "k1", "{}", T0, ct);
         await _jobs.EnqueueAsync("j2", "T", "b1", "k2", "{}", T0, ct);
         await dispatcher.RunOnceAsync(ct); // both dead-letter (unreadable payload), each claimed once
-        await _jobs.RerunAsync("b1", T0, ct);
+        await _jobs.RerunAsync(new("b1"), T0, ct);
         await dispatcher.RunOnceAsync(ct); // claimed again, back at attempt 1, by the same process
 
         await using var check = await _db.OpenAsync(ct);
@@ -251,7 +251,7 @@ public sealed class JobTests : ServiceTestBase
         Assert.Equal(0, await dispatcher.RunOnceAsync(ct)); // and nothing is counted twice
 
         Assert.Equal([(1L, outcome, errorCode)], attempts.Seen.Select(m => (m.Value, (string)m.Tags["outcome"]!, (string?)m.Tags.GetValueOrDefault("error_code"))));
-        var item = Assert.Single(await _jobs.ListItemsAsync("b1", ct));
+        var item = Assert.Single(await _jobs.ListItemsAsync(new("b1"), ct));
         Assert.Equal(maxAttempts == 1 ? JobStatus.DeadLetter : JobStatus.Pending, item.Status);
     }
 
@@ -297,10 +297,10 @@ public sealed class JobTests : ServiceTestBase
 
         var claimed = await _jobs.ClaimAsync("a", 2, T0.AddMinutes(1), T0.AddMinutes(5), ct);
 
-        Assert.Equal(["j1"], claimed.Select(j => j.JobId));
-        Assert.All(await _jobs.ListItemsAsync("b1", ct), i => Assert.Equal((JobStatus.Running, 1), (i.Status, i.AttemptCount)));
-        Assert.False(await _jobs.RenewLeaseAsync("j2", "a", T0.AddMinutes(6), ct));
-        Assert.True(await _jobs.RenewLeaseAsync("j2", "b", T0.AddMinutes(6), ct));
+        Assert.Equal([new JobId("j1")], claimed.Select(j => j.JobId));
+        Assert.All(await _jobs.ListItemsAsync(new("b1"), ct), i => Assert.Equal((JobStatus.Running, 1), (i.Status, i.AttemptCount)));
+        Assert.False(await _jobs.RenewLeaseAsync(new("j2"), "a", T0.AddMinutes(6), ct));
+        Assert.True(await _jobs.RenewLeaseAsync(new("j2"), "b", T0.AddMinutes(6), ct));
     }
 
     [Fact]
@@ -374,7 +374,7 @@ public sealed class JobTests : ServiceTestBase
         Assert.Equal(1, await dispatcher.RunOnceAsync(stopping.Token));
         await dispatcher.DrainAsync(ct);
 
-        var item = Assert.Single(await _jobs.ListItemsAsync("b1", ct));
+        var item = Assert.Single(await _jobs.ListItemsAsync(new("b1"), ct));
         Assert.Equal((status, code, attempts), (item.Status, item.ErrorCode, item.AttemptCount));
         Assert.Equal(warned, warnings.Any(w => w.Contains("outcome not recorded (IOException)", StringComparison.Ordinal)));
     }

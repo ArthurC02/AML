@@ -56,7 +56,7 @@ public class DirectNameBirthMatchCaseTests
         Assert.Contains("系統判定身分，由人員決定處置。", byName.Summary.Conclusion, StringComparison.Ordinal);
         Assert.StartsWith("身分判斷：是同一人（MATCH），名單與受檢對象的證件號碼、類型及發證國相符；", byDocument.Summary.Conclusion, StringComparison.Ordinal);
 
-        var summary = CaseViews.Hit("C1", 1, byName);
+        var summary = CaseViews.Hit(new CaseId("C1"), 1, byName);
         Assert.Equal([new EvidenceLine(EvidenceGroup.DateOfBirth, ComparisonStatus.Exact, Strength.High, null)], summary.DecisiveEvidence);
     }
 }

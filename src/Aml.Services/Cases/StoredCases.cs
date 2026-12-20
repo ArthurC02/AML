@@ -1,5 +1,7 @@
+using Aml.Core.Cases;
 using Aml.Core.Cases.Explanation;
 using Aml.Core.Cases.State;
+using Aml.Core.SharedKernel.Ids;
 using Aml.Services.Host;
 using Aml.Services.Ports;
 
@@ -8,14 +10,14 @@ namespace Aml.Services.Cases;
 /// <summary>The read side of Case state: Cases, their revisions and hits as stored.</summary>
 public sealed class StoredCases(ICaseStore store)
 {
-    public Task<CaseRecord?> GetAsync(string caseId, CancellationToken ct) => store.GetAsync(caseId, ct);
+    public Task<CaseRecord?> GetAsync(CaseId caseId, CancellationToken ct) => store.GetAsync(caseId, ct);
 
-    public Task<AnalysisRecord?> GetAnalysisAsync(string caseId, int revision, CancellationToken ct) => store.GetAnalysisAsync(caseId, revision, ct);
+    public Task<AnalysisRecord?> GetAnalysisAsync(CaseId caseId, int revision, CancellationToken ct) => store.GetAnalysisAsync(caseId, revision, ct);
 
-    public async Task<CaseSummary?> GetSummaryAsync(string caseId, CancellationToken ct) =>
+    public async Task<CaseSummary?> GetSummaryAsync(CaseId caseId, CancellationToken ct) =>
         await GetDetailAsync(caseId, ct).ConfigureAwait(false) is { } d ? CaseViews.Summary(d.Case, d.Effective) : null;
 
-    public async Task<CaseDetail?> GetDetailAsync(string caseId, CancellationToken ct)
+    public async Task<CaseDetail?> GetDetailAsync(CaseId caseId, CancellationToken ct)
     {
         var c = await store.GetAsync(caseId, ct).ConfigureAwait(false);
         if (c is null) return null;
@@ -23,7 +25,7 @@ public sealed class StoredCases(ICaseStore store)
         return new CaseDetail(c, effective, CaseViews.RevisionsLink(caseId));
     }
 
-    public async Task<(int Revision, HitExplanation Hit)?> GetHitAsync(string caseId, int hitNumber, int? revision, CancellationToken ct)
+    public async Task<(int Revision, HitExplanation Hit)?> GetHitAsync(CaseId caseId, int hitNumber, int? revision, CancellationToken ct)
     {
         var rev = revision ?? (await store.GetAsync(caseId, ct).ConfigureAwait(false))?.EffectiveRevision;
         if (rev is not { } r) return null;
@@ -31,13 +33,13 @@ public sealed class StoredCases(ICaseStore store)
         return hit is null ? null : (r, hit);
     }
 
-    public async Task<IReadOnlyList<RevisionLine>?> GetRevisionsAsync(string caseId, CancellationToken ct) =>
+    public async Task<IReadOnlyList<RevisionLine>?> GetRevisionsAsync(CaseId caseId, CancellationToken ct) =>
         await store.GetAsync(caseId, ct).ConfigureAwait(false) is null ? null : await store.RevisionsAsync(caseId, ct).ConfigureAwait(false);
 
-    public async Task<CasePage> SearchAsync(string? subjectRef, string? triggerEventId, int pageSize, (DateTimeOffset At, string Id)? after, CancellationToken ct)
+    public async Task<CasePage> SearchAsync(string? subjectRef, TriggerEventId? triggerEventId, int pageSize, (DateTimeOffset At, string Id)? after, CancellationToken ct)
     {
         var rows = await store.SearchAsync(subjectRef, triggerEventId, after, pageSize + 1, ct).ConfigureAwait(false);
-        var (page, next) = PageToken.Page(rows, pageSize, c => (c.CreatedAt, c.CaseId));
+        var (page, next) = PageToken.Page(rows, pageSize, c => (c.CreatedAt, c.CaseId.ToString()));
         return new CasePage(page, next);
     }
 }

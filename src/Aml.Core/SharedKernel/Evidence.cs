@@ -50,7 +50,6 @@ public sealed record Evidence(
     public bool IsSupport => Direction == Direction.Support;
 
     /// <summary>On the NAME evidence of an organisation pair only; read in the process, not stored or compared.</summary>
-    [System.Text.Json.Serialization.JsonIgnore]
     public OrganisationNameEvidence? OrganisationNames { get; init; }
 
     // The sources compared as a sequence: a list compares by reference.

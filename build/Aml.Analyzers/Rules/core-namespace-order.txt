@@ -2,6 +2,7 @@
 # use only those above it. A new namespace is placed here, inside its Context. The Contexts in their order: SharedKernel,
 # PartiesAndLists, PublicTextReading, Search, IdentityAdjudication, Cases.
 SharedKernel
+SharedKernel.Ids
 SharedKernel.Normalization
 PartiesAndLists
 PartiesAndLists.Parties

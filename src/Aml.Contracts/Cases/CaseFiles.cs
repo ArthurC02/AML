@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Aml.Contracts.Json;
 using Aml.Core.Cases;
 using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.Search;
 
 namespace Aml.Contracts.Cases;
 
@@ -14,21 +15,21 @@ public static class PageSnapshotJson
         public static string Write(PageRecord page) => JsonSerializer.Serialize(page, AmlJson.Options);
 
         /// <summary>A found page's file, naming the search run that pinned it; null names none, as a file stored before.</summary>
-        public static string Write(PageRecord page, string? searchId)
+        public static string Write(PageRecord page, SearchId? searchId)
         {
-            if (searchId is null) return PageSnapshots.Write(page);
+            if (searchId is not { } run) return PageSnapshots.Write(page);
             var json = JsonSerializer.SerializeToNode(page, AmlJson.Options)!.AsObject();
-            json["searchId"] = searchId;
+            json["searchId"] = run.ToString();
             return json.ToJsonString(AmlJson.Options);
         }
 
         /// <summary>Null for a file naming no run, a malformed one or one not an object included: never throws, so the Case
         /// reader still reports a broken file.</summary>
-        public static string? SearchId(string json)
+        public static SearchId? SearchId(string json)
         {
             try
             {
-                return JsonNode.Parse(json) is JsonObject page && page["searchId"] is JsonValue id && id.TryGetValue<string>(out var searchId) ? searchId : null;
+                return JsonNode.Parse(json) is JsonObject page && page["searchId"] is JsonValue id && id.TryGetValue<string>(out var searchId) ? new SearchId(searchId) : null;
             }
             catch (JsonException)
             {

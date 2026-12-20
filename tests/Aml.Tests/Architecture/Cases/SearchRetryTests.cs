@@ -32,7 +32,7 @@ public sealed class SearchRetryTests : ServiceTestBase
     private readonly SearchStore _searches;
     private readonly Dictionary<string, string> _texts = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _redirects = new(StringComparer.Ordinal);
-    private readonly System.Collections.Concurrent.ConcurrentQueue<(string SearchId, SearchRunStatus Status, int Sent, int Kept)> _observed = new();
+    private readonly System.Collections.Concurrent.ConcurrentQueue<(SearchId SearchId, SearchRunStatus Status, int Sent, int Kept)> _observed = new();
 
     public SearchRetryTests()
     {
@@ -85,10 +85,10 @@ public sealed class SearchRetryTests : ServiceTestBase
 
         public void Arm(Func<Task> writeOnce) => _pending = writeOnce;
 
-        public async Task<IReadOnlyDictionary<string, string>?> LatestInputAsync(string caseId, CancellationToken ct) =>
+        public async Task<IReadOnlyDictionary<string, string>?> LatestInputAsync(CaseId caseId, CancellationToken ct) =>
             await AfterFirstRead(await inner.LatestInputAsync(caseId, ct));
 
-        public async Task<CaseRecord?> GetAsync(string caseId, CancellationToken ct) => await AfterFirstRead(await inner.GetAsync(caseId, ct));
+        public async Task<CaseRecord?> GetAsync(CaseId caseId, CancellationToken ct) => await AfterFirstRead(await inner.GetAsync(caseId, ct));
 
         private async Task<T> AfterFirstRead<T>(T read)
         {
@@ -99,22 +99,22 @@ public sealed class SearchRetryTests : ServiceTestBase
         public Task<CaseRecord> CreateAsync(CaseRecord record, CancellationToken ct) => inner.CreateAsync(record, ct);
         public Task<bool> AcceptAnalysisAsync(AnalysisRecord analysis, CaseStatus status, IReadOnlyDictionary<string, string>? files, CancellationToken ct) =>
             inner.AcceptAnalysisAsync(analysis, status, files, ct);
-        public Task<AnalysisRecord?> GetAnalysisAsync(string caseId, int revision, CancellationToken ct) => inner.GetAnalysisAsync(caseId, revision, ct);
-        public Task<IReadOnlyList<RevisionLine>> RevisionsAsync(string caseId, CancellationToken ct) => inner.RevisionsAsync(caseId, ct);
-        public Task<IReadOnlyList<CaseRecord>> SearchAsync(string? subjectRef, string? triggerEventId, (DateTimeOffset At, string Id)? after, int limit, CancellationToken ct) =>
+        public Task<AnalysisRecord?> GetAnalysisAsync(CaseId caseId, int revision, CancellationToken ct) => inner.GetAnalysisAsync(caseId, revision, ct);
+        public Task<IReadOnlyList<RevisionLine>> RevisionsAsync(CaseId caseId, CancellationToken ct) => inner.RevisionsAsync(caseId, ct);
+        public Task<IReadOnlyList<CaseRecord>> SearchAsync(string? subjectRef, TriggerEventId? triggerEventId, (DateTimeOffset At, string Id)? after, int limit, CancellationToken ct) =>
             inner.SearchAsync(subjectRef, triggerEventId, after, limit, ct);
     }
 
     private JobDispatcher Worker(LocalPages pages, CaseSearchJob searches, int maxAttempts = 3) =>
         new(_jobs, new BatchOptions { MaxAttempts = maxAttempts, RetryDelay = TimeSpan.Zero }, _clock, new CaseAnalysisJob(_caseService, new TxtCaseReader()), pages.Fetcher, searches);
 
-    private async Task<string> CaseAsync(CancellationToken ct)
+    private async Task<CaseId> CaseAsync(CancellationToken ct)
     {
         var files = ListSearchFiles.Case(Name);
-        return (await _caseService.CreateAsync("s-search", "e-search", TxtCaseReader.ReadFiles(files), ct, files)).CaseId;
+        return (await _caseService.CreateAsync("s-search", new TriggerEventId("e-search"), TxtCaseReader.ReadFiles(files), ct, files)).CaseId;
     }
 
-    private async Task<SearchRun> RunUntilSettledAsync(JobDispatcher worker, string searchId, CancellationToken ct)
+    private async Task<SearchRun> RunUntilSettledAsync(JobDispatcher worker, SearchId searchId, CancellationToken ct)
     {
         for (var round = 0; round < 6; round++)
         {
@@ -256,7 +256,7 @@ public sealed class SearchRetryTests : ServiceTestBase
         await pages.FetchAsync(new PageJob(queued.PageId, url), (await pages.StoredAsync(queued.PageId, ct)).JobId!, lastAttempt: true, () => Task.CompletedTask, ct);
     }
 
-    private static Task<(string CaseId, int? Revision)> RunAsync(CaseSearchJob searches, SearchRun run, CancellationToken ct, Func<Task>? beforeWrite = null) =>
+    private static Task<(CaseId CaseId, int? Revision)> RunAsync(CaseSearchJob searches, SearchRun run, CancellationToken ct, Func<Task>? beforeWrite = null) =>
         searches.RunAsync(new SearchJob(run.SearchId), beforeWrite ?? (() => Task.CompletedTask), lastAttempt: true, ct);
 
     // Two runs of one Case interleaved: A reads the Case and its input, B writes a revision with its found page, A writes. A's
@@ -329,12 +329,12 @@ public sealed class SearchRetryTests : ServiceTestBase
 
     // A Case on Profile 90000188 with a queued search finding one READ page; once armed, the Case store writes revision 2 (the
     // Profile file changed, sent on request) right after the search's first read of the Case or its input.
-    private async Task<(string CaseId, Dictionary<string, string> Changed, CaseSearchJob Searches, SearchRun Run)> SearchWithRevisionBetweenTheReadsAsync(CancellationToken ct)
+    private async Task<(CaseId CaseId, Dictionary<string, string> Changed, CaseSearchJob Searches, SearchRun Run)> SearchWithRevisionBetweenTheReadsAsync(CancellationToken ct)
     {
         const string id = "90000188";
         var files = ListSearchFiles.Case(Name, tableRows: [id]);
         files[ChangedProfile] = ListSearchFiles.Profile(id, [Name], []);
-        var caseId = (await _caseService.CreateAsync("s-search", "e-search", TxtCaseReader.ReadFiles(files), ct, files)).CaseId;
+        var caseId = (await _caseService.CreateAsync("s-search", new TriggerEventId("e-search"), TxtCaseReader.ReadFiles(files), ct, files)).CaseId;
         var changed = new Dictionary<string, string>(files) { [ChangedProfile] = ListSearchFiles.Profile(id, [Name], [], dob: "1980/5") };
         var pages = Pages();
         await ReadAsync(pages, $"https://{Host}/s/1", ct);
@@ -466,7 +466,7 @@ public sealed class SearchRetryTests : ServiceTestBase
         await _searches.SaveAsync((await _searches.GetAsync(run.SearchId, ct))! with { Status = SearchRunStatus.Waiting, Revision = null, CompletedAt = null }, ct);
 
     // A re-analysis on request whose files leave out the found pages: the input replaced, the search's files gone from it.
-    private async Task<int> ReanalyseWithoutFoundFilesAsync(CaseService analyses, string caseId, CancellationToken ct)
+    private async Task<int> ReanalyseWithoutFoundFilesAsync(CaseService analyses, CaseId caseId, CancellationToken ct)
     {
         var files = (await _cases.LatestInputAsync(caseId, ct))!.Where(f => !PageSnapshots.IsFound(f.Key)).ToDictionary();
         return (await analyses.ReanalyzeAsync(caseId, TxtCaseReader.ReadFiles(files), ct, files))!.CurrentRevision;
@@ -606,11 +606,11 @@ public sealed class SearchRetryTests : ServiceTestBase
         private int _failures = 1;
 
         public Task QueueAsync(SearchRun run, NewJob job, CancellationToken ct) => inner.QueueAsync(run, job, ct);
-        public Task<SearchRun?> GetAsync(string searchId, CancellationToken ct) => inner.GetAsync(searchId, ct);
+        public Task<SearchRun?> GetAsync(SearchId searchId, CancellationToken ct) => inner.GetAsync(searchId, ct);
         public Task SaveAsync(SearchRun run, CancellationToken ct) =>
             run.Status == SearchRunStatus.Completed && Interlocked.Decrement(ref _failures) >= 0 ? throw new IOException("disk") : inner.SaveAsync(run, ct);
-        public Task SaveIntentAsync(string searchId, SearchWriteIntent intent, CancellationToken ct) => inner.SaveIntentAsync(searchId, intent, ct);
-        public Task<SearchWriteIntent?> GetIntentAsync(string searchId, CancellationToken ct) => inner.GetIntentAsync(searchId, ct);
+        public Task SaveIntentAsync(SearchId searchId, SearchWriteIntent intent, CancellationToken ct) => inner.SaveIntentAsync(searchId, intent, ct);
+        public Task<SearchWriteIntent?> GetIntentAsync(SearchId searchId, CancellationToken ct) => inner.GetIntentAsync(searchId, ct);
     }
 
     // Reads the page the day's job is queued under, as that job would.

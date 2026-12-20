@@ -77,7 +77,7 @@ public class SyntheticPageCaseTests
                     else Count("another person: excluded (not read)");
                     continue;
                 }
-                var hit = analysis.Hits.FirstOrDefault(h => h.Profile.ProfileKey.ToString() == read.ProfileKey);
+                var hit = analysis.Hits.FirstOrDefault(h => h.Profile.ProfileKey == read.ProfileKey);
                 if (hit is null)
                 {
                     if (t.IsCustomer) Lose($"{who}: wrongly excluded by name");

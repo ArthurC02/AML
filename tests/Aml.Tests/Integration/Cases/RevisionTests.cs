@@ -19,7 +19,7 @@ public sealed class RevisionTests : ServiceTestBase
     public async Task A_failed_input_write_leaves_no_revision()
     {
         var ct = TestContext.Current.CancellationToken;
-        var c = await _cases.CreateAsync(new CaseRecord("case-p2", "s", "e", CaseStatus.Open, 0, null, T0, T0), ct);
+        var c = await _cases.CreateAsync(new CaseRecord(new CaseId("case-p2"), "s", new TriggerEventId("e"), CaseStatus.Open, 0, null, T0, T0), ct);
         await using (var conn = await _db.OpenAsync(ct))
             await conn.ExecuteAsync("CREATE TRIGGER fail_input BEFORE INSERT ON case_input BEGIN SELECT RAISE(ABORT, 'injected'); END;");
 
@@ -36,7 +36,7 @@ public sealed class RevisionTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         var files = CaseFiles();
         var input = TxtCaseReader.ReadFiles(files);
-        var c = await _caseService.CreateAsync("subject-11", "event-11", input, ct, files);
+        var c = await _caseService.CreateAsync("subject-11", new TriggerEventId("event-11"), input, ct, files);
         Assert.True(await _cases.AcceptAnalysisAsync(Partial(c.CaseId, 2), CaseStatus.InReview, files, ct));
 
         var after = await _caseService.ReanalyzeAsync(c.CaseId, input, ct, files);
@@ -51,7 +51,7 @@ public sealed class RevisionTests : ServiceTestBase
     {
         var ct = TestContext.Current.CancellationToken;
         var files = CaseFiles();
-        var c = await _cases.CreateAsync(new CaseRecord("case-p7", "s", "e", CaseStatus.Open, 0, null, T0, T0), ct);
+        var c = await _cases.CreateAsync(new CaseRecord(new CaseId("case-p7"), "s", new TriggerEventId("e"), CaseStatus.Open, 0, null, T0, T0), ct);
         Assert.True(await _cases.AcceptAnalysisAsync(Partial(c.CaseId, 1), CaseStatus.Open, files, ct));
 
         var after = await _caseService.ReanalyzeAsync(c.CaseId, TxtCaseReader.ReadFiles(files), ct, files);
@@ -63,7 +63,7 @@ public sealed class RevisionTests : ServiceTestBase
     {
         var ct = TestContext.Current.CancellationToken;
         var files = CaseFiles();
-        var c = await _caseService.CreateAsync("subject-11", "event-11", TxtCaseReader.ReadFiles(files), ct, files);
+        var c = await _caseService.CreateAsync("subject-11", new TriggerEventId("event-11"), TxtCaseReader.ReadFiles(files), ct, files);
         files.Remove(ProfileName); // the candidate Profile cannot be evaluated
 
         var after = await _caseService.ReanalyzeAsync(c.CaseId, TxtCaseReader.ReadFiles(files), ct, files);
@@ -79,7 +79,7 @@ public sealed class RevisionTests : ServiceTestBase
     {
         var ct = TestContext.Current.CancellationToken;
         var files = CaseFiles();
-        var c = await _caseService.CreateAsync("subject-11", "event-11", TxtCaseReader.ReadFiles(files), ct, files);
+        var c = await _caseService.CreateAsync("subject-11", new TriggerEventId("event-11"), TxtCaseReader.ReadFiles(files), ct, files);
         async Task<(string Schema, string Journal)> SnapshotAsync()
         {
             await using var conn = await _db.OpenAsync(ct);

@@ -1,6 +1,7 @@
 using Aml.Api.Host;
 using Aml.Api.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Retrieval;
+using Aml.Core.SharedKernel.Ids;
 using Aml.Services.Cases;
 using Microsoft.AspNetCore.Http.HttpResults;
 
@@ -16,7 +17,7 @@ internal static class CaseCandidatesEndpoints
                 return Problems.Of(Problems.InvalidRequest, $"Unknown source '{source}'.", "Send source=table (the Case's candidate table) or source=search (the list search kept with its latest input).", new { parameter = "source" });
             if (ListProblems.Top(top) is { } invalid) return invalid;
             var from = source == "search" ? CandidateSource.ListSearch : CandidateSource.CaseTable;
-            var found = await candidates.GetAsync(caseId, from, top ?? ProfilesEndpoints.DefaultTop, ct);
+            var found = await candidates.GetAsync(new CaseId(caseId), from, top ?? ProfilesEndpoints.DefaultTop, ct);
             return found is null ? TypedResults.NotFound() : TypedResults.Ok(found);
         })
         .WithSummary("A Case's candidate Profiles: source=table (CONTROLLED_SET, its own candidate table, the default) or source=search (INDEX_SEARCH, the list search kept with its latest input; empty when it asked for none)")

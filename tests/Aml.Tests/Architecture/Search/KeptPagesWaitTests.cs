@@ -28,7 +28,7 @@ public class KeptPagesWaitTests
         var id = PageId.Of(Url);
         var pages = new ScriptedPages();
         if (page != "GONE") pages.Pages[id] = new PageRecord(id, Url, PageStatus.Pending, SearchedAt.AddMinutes(page == "PENDING_AFTER" ? 1 : -1));
-        var run = new SearchRun("s1", "c1", SearchRunStatus.Waiting, null, "j1", "b1", SearchedAt, SearchedAt: SearchedAt,
+        var run = new SearchRun(new SearchId("s1"), new CaseId("c1"), SearchRunStatus.Waiting, null, new JobId("j1"), new BatchId("b1"), SearchedAt, SearchedAt: SearchedAt,
             Results: [new SearchResult(1, 1, Url, "t", SearchResultOutcome.Kept, PageId: id, PageStatus: PageStatus.Pending)]);
         var kept = new KeptPages(pages, Options, new ManualTimeProvider(SearchedAt.AddMinutes(minutesAfterSearch)));
 

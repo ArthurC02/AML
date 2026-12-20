@@ -1,6 +1,6 @@
 using Aml.Core.IdentityAdjudication.MatchWeights;
 using Aml.Core.SharedKernel;
-using Aml.Core.SharedKernel.Normalization;
+using Aml.Infra.IdentityAdjudication.MatchWeights;
 
 namespace Aml.Tests.Integration.IdentityAdjudication;
 
@@ -21,17 +21,16 @@ public class MatchWeightFileTests
         Assert.NotNull(root);
         static string Lf(string text) => text.ReplaceLineEndings("\n");
         var tool = Lf(File.ReadAllText(Path.Combine(root.FullName, "tools", "Aml.MatchEval", "fs-synthetic-2.json")));
-        var embedded = Lf(File.ReadAllText(Path.Combine(root.FullName, "src", "Aml.Core", "IdentityAdjudication", "Data", "fs-synthetic-2-t1.json")));
         var withThresholds = tool
             .Replace("\"version\": \"fs-synthetic-2\",", "\"version\": \"fs-synthetic-2-t1\",", StringComparison.Ordinal)
             .Replace("\"matchAtOrAbove\": null,", "\"matchAtOrAbove\": 23.61,", StringComparison.Ordinal);
         Assert.NotEqual(tool, withThresholds);
-        Assert.Equal(withThresholds, embedded);
-        Assert.Equal(embedded, Lf(EmbeddedTables.Text("fs-synthetic-2-t1.json")));
-        // Either line ending reads as the same set.
-        Assert.Equal(FellegiSunterParameters.FromJson(embedded).ToJson(), FellegiSunterParameters.FromJson(embedded.Replace("\n", "\r\n", StringComparison.Ordinal)).ToJson());
-
         var d = FellegiSunterParameters.Default;
+        Assert.Equal(withThresholds.TrimEnd('\n'), Lf(d.ToJson()));
+        // Either line ending reads as the same set.
+        Assert.Equal(d.ToJson(), FellegiSunterParameters.FromJson(withThresholds).ToJson());
+        Assert.Equal(d.ToJson(), FellegiSunterParameters.FromJson(withThresholds.Replace("\n", "\r\n", StringComparison.Ordinal)).ToJson());
+
         Assert.Equal(("fs-synthetic-2-t1", (double?)null, (double?)23.61, 12), (d.Version, d.NoMatchAtOrBelow, d.MatchAtOrAbove, d.Levels.Count));
         // NAME:EXACT as trained: m 0.7840165721761884, u 0.2805881848580983.
         Assert.Equal(new FellegiSunterLevel(0.7840165721761884, 0.2805881848580983), d.Levels["NAME:EXACT"]);

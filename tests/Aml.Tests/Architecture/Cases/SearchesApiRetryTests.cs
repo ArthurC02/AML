@@ -35,11 +35,11 @@ public sealed class SearchesApiRetryTests(ApiHost api) : IClassFixture<ApiHost>
         private Func<Task>? _hook = hook;
 
         public Task QueueAsync(SearchRun run, NewJob job, CancellationToken ct) => inner.QueueAsync(run, job, ct);
-        public Task<SearchRun?> GetAsync(string searchId, CancellationToken ct) => inner.GetAsync(searchId, ct);
+        public Task<SearchRun?> GetAsync(SearchId searchId, CancellationToken ct) => inner.GetAsync(searchId, ct);
         public Task SaveAsync(SearchRun run, CancellationToken ct) =>
             run.Status == SearchRunStatus.Completed && Interlocked.Exchange(ref _hook, null) is { } once ? FailAfterAsync(once) : inner.SaveAsync(run, ct);
-        public Task SaveIntentAsync(string searchId, SearchWriteIntent intent, CancellationToken ct) => inner.SaveIntentAsync(searchId, intent, ct);
-        public Task<SearchWriteIntent?> GetIntentAsync(string searchId, CancellationToken ct) => inner.GetIntentAsync(searchId, ct);
+        public Task SaveIntentAsync(SearchId searchId, SearchWriteIntent intent, CancellationToken ct) => inner.SaveIntentAsync(searchId, intent, ct);
+        public Task<SearchWriteIntent?> GetIntentAsync(SearchId searchId, CancellationToken ct) => inner.GetIntentAsync(searchId, ct);
 
         private static async Task FailAfterAsync(Func<Task> once)
         {

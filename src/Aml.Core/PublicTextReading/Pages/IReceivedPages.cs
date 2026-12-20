@@ -1,3 +1,5 @@
+using Aml.Core.SharedKernel.Ids;
+
 namespace Aml.Core.PublicTextReading.Pages;
 
 /// <summary>The source of a page, no store of the bank's, so not a storage port (platform-contract.md#operations).</summary>

@@ -28,7 +28,7 @@ public sealed class JobControlTests : ServiceTestBase
         var dispatcher = Dispatcher();
         Assert.Equal(1, await dispatcher.RunOnceAsync(ct));
         Assert.Equal(0, await dispatcher.RunOnceAsync(ct)); // never claimed again
-        var item = Assert.Single(await _jobs.ListItemsAsync("b1", ct));
+        var item = Assert.Single(await _jobs.ListItemsAsync(new("b1"), ct));
         Assert.Equal((JobStatus.DeadLetter, JobOutcome.InvalidPayload, 1), (item.Status, item.ErrorCode, item.AttemptCount));
     }
 
@@ -40,15 +40,15 @@ public sealed class JobControlTests : ServiceTestBase
         var b = await batch.SubmitAsync([new BatchItemRequest("subject-12", "event-12", CaseFiles())], ct);
         await dispatcher.RunOnceAsync(ct);
         var first = (await batch.GetAsync(b.BatchId, ct))!.Items[0];
-        Assert.Equal((JobStatus.Succeeded, first.JobId), (first.Status, first.CaseId));
+        Assert.Equal((JobStatus.Succeeded, (CaseId?)new CaseId(first.JobId.Value)), (first.Status, first.CaseId));
 
         // A power loss took the job's outcome but kept its Case: the job is due again and runs again.
         await using (var conn = await _db.OpenAsync(ct))
-            await conn.ExecuteAsync("UPDATE job SET status = 'PENDING', case_id = NULL, analysis_revision = NULL, completed_at = NULL WHERE job_id = @id", new { id = first.JobId });
+            await conn.ExecuteAsync("UPDATE job SET status = 'PENDING', case_id = NULL, analysis_revision = NULL, completed_at = NULL WHERE job_id = @id", new { id = first.JobId.ToString() });
         await dispatcher.RunOnceAsync(ct);
 
         var replayed = (await batch.GetAsync(b.BatchId, ct))!.Items[0];
-        Assert.Equal((JobStatus.Succeeded, first.JobId, 1), (replayed.Status, replayed.CaseId, replayed.AnalysisRevision));
+        Assert.Equal((JobStatus.Succeeded, (CaseId?)new CaseId(first.JobId.Value), 1), (replayed.Status, replayed.CaseId, replayed.AnalysisRevision));
         await using var check = await _db.OpenAsync(ct);
         Assert.Equal(1, await check.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM aml_case"));
     }
@@ -98,10 +98,10 @@ public sealed class JobControlTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         await _jobs.EnqueueAsync("j1", "T", "b1", "k1", "{}", T0, ct);
         await _jobs.ClaimAsync("a", 1, T0, T0.AddMinutes(1), ct);
-        Assert.True(await _jobs.CompleteAsync("j1", "a", "c", 1, T0, ct));
-        Assert.False(await _jobs.FailAsync("j1", "a", true, "X", T0, T0, ct));
-        Assert.Null(await _jobs.ReleaseAsync("j1", "a", 5, 3, T0, ct));
-        Assert.Equal((JobStatus.Succeeded, "c"), Assert.Single(await _jobs.ListItemsAsync("b1", ct)) is var i ? (i.Status, i.CaseId) : default);
+        Assert.True(await _jobs.CompleteAsync(new("j1"), "a", new CaseId("c"), 1, T0, ct));
+        Assert.False(await _jobs.FailAsync(new("j1"), "a", true, "X", T0, T0, ct));
+        Assert.Null(await _jobs.ReleaseAsync(new("j1"), "a", 5, 3, T0, ct));
+        Assert.Equal((JobStatus.Succeeded, (CaseId?)new CaseId("c")), Assert.Single(await _jobs.ListItemsAsync(new("b1"), ct)) is var i ? (i.Status, i.CaseId) : default);
     }
 
     // aml.job.attempts as the worker counts a job the store dead-letters itself: once, as DEAD_LETTER with the store's error

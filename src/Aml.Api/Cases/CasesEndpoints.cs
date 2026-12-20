@@ -5,6 +5,7 @@ using Aml.Core.Cases;
 using Aml.Core.Cases.Explanation;
 using Aml.Core.Cases.State;
 using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.SharedKernel.Ids;
 using Aml.Infra.Cases.Txt;
 using Aml.Services.Cases;
 using Aml.Services.PartiesAndLists;
@@ -26,7 +27,7 @@ internal static class CasesEndpoints
         {
             var (item, input, contents, error) = request.HasFormContentType ? await ReadFormAsync(request, pages, casePages, lists, ct) : await ReadJsonAsync(request, pages, casePages, lists, ct);
             if (input is null) return error!;
-            var (c, inserted) = await service.CreateOrGetAsync(item!.SubjectRef, item.TriggerEventId, input, ct, contents);
+            var (c, inserted) = await service.CreateOrGetAsync(item!.SubjectRef, new TriggerEventId(item.TriggerEventId), input, ct, contents);
             // The pages still being read go to the Case's job; a Case that already existed is asked of its stored input.
             if (item.PageUrls is { Count: > 0 }) await casePages.QueueAsync(c.CaseId, inserted ? contents : null, ct);
             var summary = (await stored.GetSummaryAsync(c.CaseId, ct))! with
@@ -65,7 +66,7 @@ internal static class CasesEndpoints
             if (pinned is null) return pageError!;
             var (input, contents, error) = await ReadUploadAsync(files, pinned.Files, searchList ? lists : null, ct);
             if (input is null) return error!;
-            var c = await service.ReanalyzeAsync(caseId, input, ct, contents);
+            var c = await service.ReanalyzeAsync(new CaseId(caseId), input, ct, contents);
             return c is null ? TypedResults.NotFound() : View((await stored.GetSummaryAsync(c.CaseId, ct))!);
         })
         .AddOpenApiOperationTransformer(async (op, ctx, ct) => op.RequestBody = new OpenApiRequestBody
@@ -88,7 +89,7 @@ internal static class CasesEndpoints
             if (string.IsNullOrEmpty(subjectRef) && string.IsNullOrEmpty(triggerEventId))
                 return Problems.Of(Problems.InvalidRequest, "Give subjectRef, triggerEventId or both.", "Add ?subjectRef= or ?triggerEventId=.", new { parameter = "subjectRef" });
             if (Problems.Paging(pageSize, pageToken, out var size, out var after) is { } paging) return paging;
-            return View(await stored.SearchAsync(NullIfEmpty(subjectRef), NullIfEmpty(triggerEventId), size, after, ct));
+            return View(await stored.SearchAsync(NullIfEmpty(subjectRef), NullIfEmpty(triggerEventId) is { } trigger ? new TriggerEventId(trigger) : null, size, after, ct));
         })
         .Produces<CasePage>()
         .WithSummary("Find Cases by subject and/or trigger event, oldest first, one page at a time")
@@ -102,10 +103,11 @@ internal static class CasesEndpoints
             if (view is not (null or "full" or "summary"))
                 return Problems.Of(Problems.InvalidRequest, $"Unknown view '{view}'.", "Send view=full or view=summary.", new { parameter = "view" });
             // The job before the Case: a job read as done has written its revision, which the Case read after it holds.
-            var job = await casePages.JobAsync(caseId, ct);
+            var id = new CaseId(caseId);
+            var job = await casePages.JobAsync(id, ct);
             if (view == "summary")
-                return await stored.GetSummaryAsync(caseId, ct) is { } s ? View(s with { PageReading = job }) : TypedResults.NotFound();
-            return await stored.GetDetailAsync(caseId, ct) is { } d ? View(d with { PageReading = job }) : TypedResults.NotFound();
+                return await stored.GetSummaryAsync(id, ct) is { } s ? View(s with { PageReading = job }) : TypedResults.NotFound();
+            return await stored.GetDetailAsync(id, ct) is { } d ? View(d with { PageReading = job }) : TypedResults.NotFound();
         })
         .Produces<CaseDetail>()
         .WithOkOneOfByView(nameof(CaseDetail), nameof(CaseSummary))
@@ -120,8 +122,9 @@ internal static class CasesEndpoints
         {
             if (view is not (null or "detail" or "summary"))
                 return Problems.Of(Problems.InvalidRequest, $"Unknown view '{view}'.", "Send view=detail or view=summary.", new { parameter = "view" });
-            if (await stored.GetHitAsync(caseId, hit, revision, ct) is not var (rev, h)) return TypedResults.NotFound();
-            return view == "summary" ? View(CaseViews.Hit(caseId, rev, h)) : View(h);
+            var id = new CaseId(caseId);
+            if (await stored.GetHitAsync(id, hit, revision, ct) is not var (rev, h)) return TypedResults.NotFound();
+            return view == "summary" ? View(CaseViews.Hit(id, rev, h)) : View(h);
         })
         .Produces<HitSummary>()
         .WithOkOneOfByView(nameof(HitExplanation), nameof(HitSummary))
@@ -134,7 +137,7 @@ internal static class CasesEndpoints
         cases.MapCaseCandidates();
 
         cases.MapGet("/{caseId}/revisions", async Task<Results<JsonHttpResult<IReadOnlyList<RevisionLine>>, NotFound>> (string caseId, StoredCases stored, CancellationToken ct) =>
-            await stored.GetRevisionsAsync(caseId, ct) is { } list ? View(list) : TypedResults.NotFound())
+            await stored.GetRevisionsAsync(new CaseId(caseId), ct) is { } list ? View(list) : TypedResults.NotFound())
         .Produces<IReadOnlyList<RevisionLine>>()
         .WithSummary("Every analysis revision: time, result, whether it is effective and how many changes it made")
         .WithDescription("The analysis history of a Case and which revision is effective.")
@@ -142,7 +145,7 @@ internal static class CasesEndpoints
         .WithTags(Tags.Cases);
 
         cases.MapGet("/{caseId}/revisions/{revision:int}", async Task<Results<JsonHttpResult<AnalysisRecord>, NotFound>> (string caseId, int revision, StoredCases stored, CancellationToken ct) =>
-            await stored.GetAnalysisAsync(caseId, revision, ct) is { } a ? View(a) : TypedResults.NotFound())
+            await stored.GetAnalysisAsync(new CaseId(caseId), revision, ct) is { } a ? View(a) : TypedResults.NotFound())
         .Produces<AnalysisRecord>()
         .WithSummary("The full record of one revision: result, explanation, lineage and data quality")
         .WithDescription("The audit record: nothing is left out, so it holds identifier values. Lineage gives the input file hashes, the Profile versions and the rule versions. Field meanings are in /api/schemas/revision, codes at /api/codes/{code}.")

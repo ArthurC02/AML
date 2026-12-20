@@ -35,10 +35,10 @@ public sealed class StoredFormatTests : IDisposable
         var ct = TestContext.Current.CancellationToken;
         var store = new CaseStore(_test.Db);
         var at = new DateTimeOffset(2026, 11, 2, 0, 0, 0, TimeSpan.Zero);
-        var c = await store.CreateAsync(new CaseRecord("case-stored-15", "subject-1", "evt-1", CaseStatus.Open, 0, null, at, at), ct);
+        var c = await store.CreateAsync(new CaseRecord(new CaseId("case-stored-15"), "subject-1", new TriggerEventId("evt-1"), CaseStatus.Open, 0, null, at, at), ct);
         using (var connection = new SqliteConnection(_test.ConnectionString))
             connection.Execute("INSERT INTO case_analysis (case_id, revision, case_result, result_json, explanation_json, created_at) VALUES (@id, 1, 'HIT', @r, @e, '2026-11-02T00:00:00.0000000+00:00');",
-                new { id = c.CaseId, r = Result, e = Explanation });
+                new { id = c.CaseId.ToString(), r = Result, e = Explanation });
 
         var read = (await store.GetAnalysisAsync(c.CaseId, 1, ct))!;
 

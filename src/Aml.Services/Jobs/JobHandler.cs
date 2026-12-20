@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Aml.Contracts.Json;
+using Aml.Core.SharedKernel.Ids;
 
 namespace Aml.Services.Jobs;
 
@@ -15,7 +16,7 @@ public static class JobTypes
 }
 
 /// <summary>Due: when Batch:Timeout passes. BeforeWrite renews the lease, so an attempt that lost it writes nothing.</summary>
-public sealed record JobAttempt(string JobId, string Payload, bool LastAttempt, DateTimeOffset Due, Func<Task> BeforeWrite);
+public sealed record JobAttempt(JobId JobId, string Payload, bool LastAttempt, DateTimeOffset Due, Func<Task> BeforeWrite);
 
 /// <summary>What one attempt came to (pipeline-api-and-batch.md#job-handlers): Done; DeadLetter, since running it again cannot
 /// help; Retry, the attempt spent; Defer, not ready yet, the attempt given back, after Batch:RetryDelay or the back-off.</summary>
@@ -31,7 +32,7 @@ public abstract record JobOutcome
 
     private JobOutcome() { }
 
-    public sealed record Done(string? CaseId = null, int? Revision = null) : JobOutcome;
+    public sealed record Done(CaseId? CaseId = null, int? Revision = null) : JobOutcome;
 
     public sealed record DeadLetter(string Code) : JobOutcome;
 

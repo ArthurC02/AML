@@ -52,13 +52,13 @@ public sealed class PageFirmBoundaryTests : ServiceTestBase
         return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(answer, System.Text.Encoding.UTF8, "application/json") });
     });
 
-    private async Task<(string Request, IReadOnlyList<string> Hits)> AnalyseAsync(string company, string caseId)
+    private async Task<(string Request, IReadOnlyList<string> Hits)> AnalyseAsync(string company, CaseId caseId)
     {
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(T0);
         var platform = Platform();
         var service = new CaseService(_cases, clock, TestDates.Taipei, "test", new ProfileLineage(FakeProfileExports.AsIs), stageReadings: new PlatformNewsStageReadings(PlatformStub.Client(platform), TimeSpan.FromSeconds(30), clock, PlatformStub.KnownCode));
-        await service.CreateAsync($"s-{caseId}", $"e-{caseId}", Input(company), ct, caseId: caseId);
+        await service.CreateAsync($"s-{caseId}", new TriggerEventId($"e-{caseId}"), Input(company), ct, caseId: caseId);
         var (request, body) = Assert.Single(platform.Sent);
         var hits = (await _cases.GetAnalysisAsync(caseId, 1, ct))!.Result.Hits.Select(h => h.Profile.ProfileKey.ToString()).ToList();
         var headers = string.Join("|", request.Headers.Concat(request.Content!.Headers).Select(h => $"{h.Key}: {string.Join(",", h.Value)}"));
@@ -69,8 +69,8 @@ public sealed class PageFirmBoundaryTests : ServiceTestBase
     public async Task What_the_platform_is_asked_is_the_same_whether_a_firm_on_the_page_resembled_the_customer_or_none_did()
     {
         const string Agrees = "鼎盛資產管理股份有限公司", AgreesWithNone = "永泰紡織股份有限公司";
-        var (resembled, firmHits) = await AnalyseAsync(Agrees, "c-firm");
-        var (none, noHits) = await AnalyseAsync(AgreesWithNone, "c-none");
+        var (resembled, firmHits) = await AnalyseAsync(Agrees, new CaseId("c-firm"));
+        var (none, noHits) = await AnalyseAsync(AgreesWithNone, new CaseId("c-none"));
 
         // The comparison ran in the bank: one firm of the page is a hit of the first subject, none of the second.
         Assert.Equal([$"WEB:{PageId}-F1"], firmHits);

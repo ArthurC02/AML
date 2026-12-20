@@ -36,7 +36,7 @@ public class StageReaderCaseBudgetTests : ServiceTestBase
         return one with
         {
             Rows = [.. one.Rows.Where(r => r.ProfileId != id), .. ids.SelectMany(i => one.Rows.Where(r => r.ProfileId == id).Select(r => r with { ProfileId = i }))],
-            Profiles = ids.ToDictionary(i => i, i => one.Profiles[id] with { ProfileKey = Core.PartiesAndLists.ProfileKey.Of("DJ:" + i) }),
+            Profiles = ids.ToDictionary(i => i, i => one.Profiles[id] with { ProfileKey = ProfileKey.Of("DJ:" + i) }),
             NewsByProfileId = ids.ToDictionary(i => i, i => (IReadOnlyList<Core.PartiesAndLists.Profiles.NewsItem>)[.. news.Select(n => n with { ProfileId = i })]),
         };
     }
@@ -54,7 +54,7 @@ public class StageReaderCaseBudgetTests : ServiceTestBase
         var clock = new ManualTimeProvider(T0);
         var given = new List<TimeSpan>();
         var service = new CaseService(_cases, clock, TestDates.Taipei, "test", new ProfileLineage(FakeProfileExports.AsIs), stageReaders: [Slow(clock, given, answers: true)]);
-        var created = await service.CreateAsync("s-budget", "e-budget", ThreeHits(), ct);
+        var created = await service.CreateAsync("s-budget", new TriggerEventId("e-budget"), ThreeHits(), ct);
 
         Assert.Equal(1, created.CurrentRevision);
         Assert.Equal([TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(30)], given); // the third hit's model is not asked
@@ -105,22 +105,24 @@ public class StageReaderCaseBudgetTests : ServiceTestBase
             Assert.Equal(1, await dispatcher.RunOnceAsync(ct));
             Assert.True(clock.GetUtcNow() - start < options.Timeout);
             var failed = Assert.Single((await batch.GetAsync(b.BatchId, ct))!.Items);
-            Assert.Equal((JobStatus.Pending, StageAnswerMissingException.Code, attempt, (string?)null, (int?)null),
+            Assert.Equal((JobStatus.Pending, StageAnswerMissingException.Code, attempt, (CaseId?)null, (int?)null),
                 (failed.Status, failed.ErrorCode, failed.AttemptCount, failed.CaseId, failed.AnalysisRevision));
             // While the job retries, its Case (the job's id) exists unanalysed: what GET /api/cases/{caseId} and its revisions show.
-            var summary = (await stored.GetSummaryAsync(failed.JobId, ct))!;
+            var caseId = new CaseId(failed.JobId.Value);
+            var summary = (await stored.GetSummaryAsync(caseId, ct))!;
             Assert.Equal((CaseStatus.Open, 0, (int?)null, (ScreeningAssessment?)null, "尚未分析", (IReadOnlyList<HitLine>?)null, (string?)null),
                 (summary.Status, summary.CurrentRevision, summary.EffectiveRevision, summary.Result, summary.Conclusion, summary.Hits, summary.Revision));
-            Assert.Null((await stored.GetDetailAsync(failed.JobId, ct))!.Effective);
-            Assert.Empty((await stored.GetRevisionsAsync(failed.JobId, ct))!);
+            Assert.Null((await stored.GetDetailAsync(caseId, ct))!.Effective);
+            Assert.Empty((await stored.GetRevisionsAsync(caseId, ct))!);
             clock.Advance(TimeSpan.FromMinutes(1)); // past the backoff (10 s, then 20 s)
         }
         Assert.Equal(1, await dispatcher.RunOnceAsync(ct));
 
         var item = Assert.Single((await batch.GetAsync(b.BatchId, ct))!.Items);
         Assert.Equal((JobStatus.Succeeded, 3, (int?)1), (item.Status, item.AttemptCount, item.AnalysisRevision));
-        Assert.Equal(1, (await _cases.GetAsync(item.CaseId!, ct))!.CurrentRevision);
-        var conditions = (await _cases.GetAnalysisAsync(item.CaseId!, 1, ct))!.Result.Hits.Select(h => Assert.Single(h.Conditions)).ToList();
+        var itemCase = item.CaseId!;
+        Assert.Equal(1, (await _cases.GetAsync(itemCase, ct))!.CurrentRevision);
+        var conditions = (await _cases.GetAnalysisAsync(itemCase, 1, ct))!.Result.Hits.Select(h => Assert.Single(h.Conditions)).ToList();
         Assert.Equal(3, conditions.Count);
         if (answersOnAttempt3)
             Assert.All(conditions, c => Assert.Equal((LegalStage.Indicted, StageBasis.VoteUnanimous, 0), (c.LegalStage, c.LegalStageBasis, c.ReasonCodes.Count)));

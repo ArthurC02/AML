@@ -103,7 +103,7 @@ public static class HostSetup
     /// it no type, and drops the property's description when it is nullable.</summary>
     private static void AsString(OpenApiSchema schema, OpenApiSchemaTransformerContext ctx)
     {
-        schema.Type = Nullable.GetUnderlyingType(ctx.JsonTypeInfo.Type) is null ? JsonSchemaType.String : JsonSchemaType.String | JsonSchemaType.Null;
+        schema.Type = ctx.JsonPropertyInfo?.IsGetNullable ?? Nullable.GetUnderlyingType(ctx.JsonTypeInfo.Type) is not null ? JsonSchemaType.String | JsonSchemaType.Null : JsonSchemaType.String;
         schema.Description ??= (ctx.JsonPropertyInfo?.AttributeProvider as MemberInfo)?.GetCustomAttribute<System.ComponentModel.DescriptionAttribute>()?.Description;
     }
 

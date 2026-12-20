@@ -1,5 +1,6 @@
 using Aml.Api.Host;
 using Aml.Core.Search;
+using Aml.Core.SharedKernel.Ids;
 using Aml.Services.Cases;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
@@ -20,7 +21,7 @@ internal static class CaseSearchesEndpoints
                 return Problems.Of(StatusCodes.Status501NotImplemented, SearchNotConfigured, "This host has no web search provider configured, so it searches nothing.",
                     "Set Search:Provider with the provider's settings (docs/feature/external-sources.md#grounding-search-source-3), or Platform:Url to search through the public-data platform; until then screen the customer against received pages (POST /api/pages, pageIds).",
                     new { problem = SearchNotConfigured });
-            if (await service.SubmitAsync(caseId, ct) is not { } run) return TypedResults.NotFound();
+            if (await service.SubmitAsync(new CaseId(caseId), ct) is not { } run) return TypedResults.NotFound();
             return TypedResults.Accepted($"/api/cases/{caseId}/searches/{run.SearchId}", run);
         })
         .WithSummary("Search the web for the Case's subject: queue a SEARCH_WEB job that searches, reads the pages found and re-analyses the Case")

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using Aml.Core.Cases;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.PublicTextReading.ProcedureEvents;
 using Aml.Core.PublicTextReading.Stages;
@@ -81,10 +82,10 @@ public sealed class PageTests : ServiceTestBase
             var batch = (await batches.GetAsync(batchId, ct))!;
             Assert.Equal((0, 0, 0, 1), (batch.Pending, batch.Running, batch.Succeeded, batch.DeadLetter));
             var item = Assert.Single(batch.Items);
-            Assert.Equal((JobStatus.DeadLetter, "JOB_NOT_ON_THIS_HOST", 1, (string?)null), (item.Status, item.ErrorCode, item.AttemptCount, item.CaseId));
+            Assert.Equal((JobStatus.DeadLetter, "JOB_NOT_ON_THIS_HOST", 1, (CaseId?)null), (item.Status, item.ErrorCode, item.AttemptCount, item.CaseId));
         }
         Assert.Empty(_stub.Requested);
-        Assert.Empty(await _cases.SearchAsync("s-1", "e-1", null, 10, ct));
+        Assert.Empty(await _cases.SearchAsync("s-1", new TriggerEventId("e-1"), null, 10, ct));
     }
 
     [Fact]
@@ -98,21 +99,21 @@ public sealed class PageTests : ServiceTestBase
 
         // The payload names the page and its URL, nothing else.
         await using (var c = await _db.OpenAsync(ct))
-            Assert.Equal($"{{\"pageId\":\"{queued.PageId}\",\"url\":\"{Url}\"}}", await c.QuerySingleAsync<string>("SELECT payload FROM job WHERE job_id = @id", new { id = (await pages.StoredAsync(queued.PageId, ct)).JobId }));
+            Assert.Equal($"{{\"pageId\":\"{queued.PageId}\",\"url\":\"{Url}\"}}", await c.QuerySingleAsync<string>("SELECT payload FROM job WHERE job_id = @id", new { id = (await pages.StoredAsync(queued.PageId, ct)).JobId!.ToString() }));
 
         Assert.Equal(1, await Worker(pages).RunOnceAsync(ct));
         var page = (await pages.GetAsync(queued.PageId, ct))!;
         Assert.Equal((PageStatus.Read, (string?)null, Url, "text/html", T0), (page.Status, page.Problem, page.FinalUrl, page.MediaType, page.FetchedAt));
         Assert.Equal("被告王大明（男，45歲）涉嫌詐欺，遭臺北地檢署提起公訴。", page.Text);
         var wang = Assert.Single(page.Persons!);
-        Assert.Equal(($"WEB:{queued.PageId}-1", "王大明", 45, LegalStage.Indicted), (wang.ProfileKey, wang.Name, wang.StatedAge, wang.Stage));
+        Assert.Equal(($"WEB:{queued.PageId}-1", "王大明", 45, LegalStage.Indicted), (wang.ProfileKey.ToString(), wang.Name, wang.StatedAge, wang.Stage));
         // Stored and read back whole.
         Assert.Equal(JsonSerializer.Serialize(PageReadings.Read(queued.PageId, page.Text!, null, []), AmlJson.Options),
             JsonSerializer.Serialize(new PageReading(page.Persons!, page.OtherEvents!, page.Model), AmlJson.Options));
         Assert.Null(page.Judgment); // no judge configured: not judged, which is not UNANSWERED
 
         var item = Assert.Single((await Batches(_clock).GetAsync((await pages.StoredAsync(queued.PageId, ct)).BatchId!, ct))!.Items);
-        Assert.Equal((JobStatus.Succeeded, (string?)null, (int?)null), (item.Status, item.CaseId, item.AnalysisRevision));
+        Assert.Equal((JobStatus.Succeeded, (CaseId?)null, (int?)null), (item.Status, item.CaseId, item.AnalysisRevision));
     }
 
     [Fact]
@@ -250,7 +251,7 @@ public sealed class PageTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         await _jobs.EnqueueAsync("j1", JobTypes.FetchPage, "b1", "k1", "{\"pageId\":null}", T0, ct);
         await Worker(Pages()).RunOnceAsync(ct);
-        var item = Assert.Single(await _jobs.ListItemsAsync("b1", ct));
+        var item = Assert.Single(await _jobs.ListItemsAsync(new("b1"), ct));
         Assert.Equal((JobStatus.DeadLetter, "INVALID_PAYLOAD"), (item.Status, item.ErrorCode));
     }
 

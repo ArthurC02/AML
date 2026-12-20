@@ -1,3 +1,5 @@
+using Aml.Core.SharedKernel.Ids;
+
 namespace Aml.Core.PublicTextReading.Pages;
 
 /// <summary>Never the page's text, persons or reading, so a request of many URLs answers a bounded size.</summary>

@@ -177,7 +177,7 @@ public sealed class PersonalDataBoundaryTests
         foreach (var s in sent.Where(s => s.Body.Length > 0)) Walk(JsonNode.Parse(s.Body), "", paths, strings);
         Assert.Equal(BodyPaths.Order(StringComparer.Ordinal), paths.Order(StringComparer.Ordinal));
         var page = JsonNode.Parse(await client.GetStringAsync($"/api/pages/{pageId}?view=full", ct))!;
-        var hits = (await split.Services.GetRequiredService<Services.Ports.ICaseStore>().GetAnalysisAsync(caseId, 2, ct))!;
+        var hits = (await split.Services.GetRequiredService<Services.Ports.ICaseStore>().GetAnalysisAsync(new CaseId(caseId), 2, ct))!;
         HashSet<string> publicInputs =
         [
             "https://news.example.test/boundary/1", pageId, (string)page["text"]!, Files(relatedParty)[$"新聞資訊_{ProfileId}.txt"],
@@ -345,7 +345,7 @@ public sealed class PersonalDataBoundaryTests
         var results = run["results"]!.AsArray().Select(r => ((string?)r!["url"], (string)r["outcome"]!, (string?)r["use"])).ToList();
         Assert.Equal(("https://news.example.test/boundary/3", "KEPT", "PINNED"), results[0]);
         Assert.Equal(("https://blog.example.org/x", "NOT_ALLOWED", (string?)null), results[1]);
-        var revision = (await split.Services.GetRequiredService<Services.Ports.ICaseStore>().GetAnalysisAsync(caseId, 2, ct))!;
+        var revision = (await split.Services.GetRequiredService<Services.Ports.ICaseStore>().GetAnalysisAsync(new CaseId(caseId), 2, ct))!;
         Assert.Contains(revision.Result.Pages!.Single().Persons, p => p.Name == Name && p.Mode == Core.PartiesAndLists.Retrieval.RetrievalMode.SourceSearch);
 
         // Every request went to the platform; each searchWeb body holds the query and the count alone, the queries the run
@@ -367,7 +367,7 @@ public sealed class PersonalDataBoundaryTests
         // The kept page was asked for by one readUrls with the URL and transient: true alone, waited for by getDocuments with
         // its page id and the job's wait (Search:PageWaitSeconds, 30) alone, and released at the run's end by releaseDocument,
         // its id in the path and no body: the platform keeps no page of the search (and no fetch job of it).
-        var pageId = Core.PublicTextReading.Pages.PageId.Of("https://news.example.test/boundary/3").ToString();
+        var pageId = PageId.Of("https://news.example.test/boundary/3").ToString();
         var readUrls = Assert.Single(sent, s => s is { Method: "POST", Url: "http://platform.test/v1/documents" });
         Assert.Equal("""{"urls":["https://news.example.test/boundary/3"],"transient":true}""", readUrls.Body);
         var lookups = sent.Where(s => s.Url == "http://platform.test/v1/documents/lookup").ToList();
@@ -449,7 +449,7 @@ public sealed class PersonalDataBoundaryTests
 
         // readUrls once with the URL alone (kept: no transient), getDocuments with the page id alone when the Case is created and
         // with the job's wait after; readText for the analyses; no header but the media types.
-        var pageId = Core.PublicTextReading.Pages.PageId.Of(url).ToString();
+        var pageId = PageId.Of(url).ToString();
         var sent = recorded.ToList();
         Assert.All(sent, s => Assert.StartsWith("http://platform.test/v1/", s.Url, StringComparison.Ordinal));
         Assert.All(sent.SelectMany(s => s.Headers), h => Assert.Contains(h, Headers));

@@ -67,7 +67,7 @@ public sealed class PageCaseTests : ServiceTestBase
         var pinned = await _pageService.PinAsync([page.PageId.ToString(), page.PageId.ToString()], ct);
         Assert.Equal((PageSnapshots.FileName(page.PageId), 0, 0), (Assert.Single(pinned.Files.Keys), pinned.Unusable.Count, pinned.NotReady.Count));
         var files = With(_case.Files, pinned.Files);
-        var c = await _caseService.CreateAsync("s-page", "e-page", TxtCaseReader.ReadFiles(files), ct, files);
+        var c = await _caseService.CreateAsync("s-page", new TriggerEventId("e-page"), TxtCaseReader.ReadFiles(files), ct, files);
 
         AnalysisRecord Revision(int n) => _cases.GetAnalysisAsync(c.CaseId, n, ct).GetAwaiter().GetResult()!;
         (string Key, string Stage, string Result, string TextHash) PageHit(int n)
@@ -96,7 +96,7 @@ public sealed class PageCaseTests : ServiceTestBase
         // The page record holds nothing of the Case: no Case id, subjectRef or trigger in its row.
         await using var conn = await _db.OpenAsync(ct);
         var row = string.Join("|", (await conn.QuerySingleAsync("SELECT * FROM web_page WHERE page_id = @id", new { id = page.PageId.ToString() }) as IDictionary<string, object>)!.Values);
-        Assert.DoesNotContain(c.CaseId, row, StringComparison.Ordinal);
+        Assert.DoesNotContain(c.CaseId.ToString(), row, StringComparison.Ordinal);
         Assert.DoesNotContain("s-page", row, StringComparison.Ordinal);
     }
 

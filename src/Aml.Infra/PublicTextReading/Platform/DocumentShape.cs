@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.SharedKernel.Ids;
 using Aml.Infra.Platform;
 
 namespace Aml.Infra.PublicTextReading.Platform;
@@ -19,14 +20,14 @@ internal static class DocumentShape
         if (entry.ValueKind == JsonValueKind.Object && entry.TryGetProperty("rule", out var rule) && rule.ValueKind != JsonValueKind.Null)
             throw new InvalidDataException("The platform answered a rule for a URL sent canonical.");
         if (entry.ValueKind != JsonValueKind.Object || !entry.TryGetProperty("receipt", out var receipt) || receipt.ValueKind != JsonValueKind.Object) throw Lacks("receipt");
-        Shape(receipt, pageId.ToString(), MissingFromReceipt);
+        Shape(receipt, pageId, MissingFromReceipt);
     }
 
-    public static void Shape(JsonElement page, string pageId, Func<JsonElement, string?> missing)
+    public static void Shape(JsonElement page, PageId pageId, Func<JsonElement, string?> missing)
     {
         if (page.ValueKind != JsonValueKind.Object) throw Lacks("document");
         if (!page.TryGetProperty("pageId", out var id) || id.ValueKind != JsonValueKind.String) throw Lacks("pageId");
-        if (id.GetString() != pageId) throw new InvalidDataException("The platform answered with another page than the one asked for.");
+        if (id.GetString() != pageId.ToString()) throw new InvalidDataException("The platform answered with another page than the one asked for.");
         if (missing(page) is { } field) throw Lacks(field);
     }
 

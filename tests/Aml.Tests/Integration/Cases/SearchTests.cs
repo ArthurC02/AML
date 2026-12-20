@@ -33,7 +33,7 @@ public sealed class SearchTests : ServiceTestBase
     private readonly SearchStore _searches;
     private readonly Dictionary<string, string> _texts = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _redirects = new(StringComparer.Ordinal);
-    private readonly System.Collections.Concurrent.ConcurrentQueue<(string SearchId, SearchRunStatus Status, int Sent, int Kept)> _observed = new();
+    private readonly System.Collections.Concurrent.ConcurrentQueue<(SearchId SearchId, SearchRunStatus Status, int Sent, int Kept)> _observed = new();
 
     public SearchTests()
     {
@@ -79,7 +79,7 @@ public sealed class SearchTests : ServiceTestBase
             (id, status, sent, kept) => _observed.Enqueue((id, status, sent, kept)), cases: cases, readCase: readCase);
 
     private CaseSearchJob Job(IReceivedPages pages, SearchOptions options, IWebSearch? search, SearchObserver? observe = null,
-        Action<string, string>? releaseFailed = null, ICaseStore? cases = null, Func<IReadOnlyDictionary<string, string>, CaseInput>? readCase = null)
+        Action<SearchId, string>? releaseFailed = null, ICaseStore? cases = null, Func<IReadOnlyDictionary<string, string>, CaseInput>? readCase = null)
     {
         var kept = new KeptPages(pages, options, _clock, releaseFailed);
         return new(new SearchService(_searches, kept, options, _clock, search, observe), kept, cases ?? _cases, _caseService, new FakeCaseInputFiles(readCase ?? TxtCaseReader.ReadFiles));
@@ -88,13 +88,13 @@ public sealed class SearchTests : ServiceTestBase
     private JobDispatcher Worker(LocalPages pages, CaseSearchJob searches, int maxAttempts = 3) =>
         new(_jobs, new BatchOptions { MaxAttempts = maxAttempts, RetryDelay = TimeSpan.Zero }, _clock, new CaseAnalysisJob(_caseService, new TxtCaseReader()), pages.Fetcher, searches);
 
-    private async Task<string> CaseAsync(CancellationToken ct)
+    private async Task<CaseId> CaseAsync(CancellationToken ct)
     {
         var files = ListSearchFiles.Case(Name);
-        return (await _caseService.CreateAsync("s-search", "e-search", TxtCaseReader.ReadFiles(files), ct, files)).CaseId;
+        return (await _caseService.CreateAsync("s-search", new TriggerEventId("e-search"), TxtCaseReader.ReadFiles(files), ct, files)).CaseId;
     }
 
-    private async Task<SearchRun> RunUntilSettledAsync(JobDispatcher worker, string searchId, CancellationToken ct)
+    private async Task<SearchRun> RunUntilSettledAsync(JobDispatcher worker, SearchId searchId, CancellationToken ct)
     {
         for (var round = 0; round < 6; round++)
         {
@@ -135,7 +135,7 @@ public sealed class SearchTests : ServiceTestBase
         Assert.Equal([("KEPT", "PINNED"), ("NOT_ALLOWED", null), ("DUPLICATE_URL", null), ("NOT_ALLOWED", null)], done.Results!.Select(Outcome));
         Assert.Equal(PageStatus.Read, done.Results![0].PageStatus);
         job = Assert.Single((await Batches(_clock).GetAsync(run.BatchId, ct))!.Items);
-        Assert.Equal((JobStatus.Succeeded, caseId, 2, 1), (job.Status, job.CaseId, job.AnalysisRevision, job.AttemptCount));
+        Assert.Equal((JobStatus.Succeeded, (CaseId?)caseId, 2, 1), (job.Status, job.CaseId, job.AnalysisRevision, job.AttemptCount));
         var revision = (await _cases.GetAnalysisAsync(caseId, 2, ct))!;
         var person = Assert.Single(Assert.Single(revision.Result.Pages!).Persons);
         Assert.Equal((Name, RetrievalMode.SourceSearch, true), (person.Name, person.Mode, person.Candidate));
@@ -281,9 +281,9 @@ public sealed class SearchTests : ServiceTestBase
     public async Task A_case_at_revision_0_gets_no_search()
     {
         var ct = TestContext.Current.CancellationToken;
-        await _cases.CreateAsync(new CaseRecord("case-r0", "s-r0", "e-r0", CaseStatus.Open, 0, null, T0, T0), ct);
+        await _cases.CreateAsync(new CaseRecord(new CaseId("case-r0"), "s-r0", new TriggerEventId("e-r0"), CaseStatus.Open, 0, null, T0, T0), ct);
 
-        Assert.Null(await Search(Pages(), new FakeSearch(_ => []), Host).SubmitAsync("case-r0", ct));
+        Assert.Null(await Search(Pages(), new FakeSearch(_ => []), Host).SubmitAsync(new CaseId("case-r0"), ct));
         await using var c = await _db.OpenAsync(ct);
         Assert.Equal(0, await c.QuerySingleAsync<int>("SELECT COUNT(*) FROM search_run"));
     }
@@ -317,7 +317,7 @@ public sealed class SearchTests : ServiceTestBase
 
         Assert.NotEqual(first.SearchId, second.SearchId);
         Assert.NotEqual(first.JobId, second.JobId);
-        Assert.Null(await searches.SubmitAsync("no-such-case", ct));
+        Assert.Null(await searches.SubmitAsync(new CaseId("no-such-case"), ct));
         await using var c = await _db.OpenAsync(ct);
         Assert.Equal(2, await c.QuerySingleAsync<int>("SELECT COUNT(*) FROM job WHERE job_type = 'SEARCH_WEB'"));
     }
@@ -351,9 +351,9 @@ public sealed class SearchTests : ServiceTestBase
         await using var c = await _db.OpenAsync(ct);
         // Stored JSON writes the name escaped (\uXXXX): both spellings are looked for.
         var escaped = System.Text.Json.JsonSerializer.Serialize(Name, AmlJson.Options).Trim('"');
-        var runJson = await c.QuerySingleAsync<string>("SELECT run_json FROM search_run WHERE search_id = @id", new { id = run.SearchId });
+        var runJson = await c.QuerySingleAsync<string>("SELECT run_json FROM search_run WHERE search_id = @id", new { id = run.SearchId.ToString() });
         Assert.Equal(!providerThrows, runJson.Contains(escaped, StringComparison.Ordinal));
-        Assert.Equal($"{{\"searchId\":\"{run.SearchId}\"}}", await c.QuerySingleAsync<string>("SELECT payload FROM job WHERE job_id = @id", new { id = run.JobId }));
+        Assert.Equal($"{{\"searchId\":\"{run.SearchId}\"}}", await c.QuerySingleAsync<string>("SELECT payload FROM job WHERE job_id = @id", new { id = run.JobId.ToString() }));
         var jobs = (await c.QueryAsync("SELECT * FROM job")).Cast<IDictionary<string, object>>().ToList();
         Assert.Contains(jobs, j => (string)j["error_code"] == (providerThrows ? "EXCEPTION:HttpRequestException" : null));
         // The page the run kept was released at its end, with its fetch job: no page row is left to scan.
@@ -400,7 +400,7 @@ public sealed class SearchTests : ServiceTestBase
         await pages.FetchAsync(new PageJob(queued.PageId, url), (await pages.StoredAsync(queued.PageId, ct)).JobId!, lastAttempt: true, () => Task.CompletedTask, ct);
     }
 
-    private static Task<(string CaseId, int? Revision)> RunAsync(CaseSearchJob searches, SearchRun run, CancellationToken ct, Func<Task>? beforeWrite = null) =>
+    private static Task<(CaseId CaseId, int? Revision)> RunAsync(CaseSearchJob searches, SearchRun run, CancellationToken ct, Func<Task>? beforeWrite = null) =>
         searches.RunAsync(new SearchJob(run.SearchId), beforeWrite ?? (() => Task.CompletedTask), lastAttempt: true, ct);
 
     // The intent is stored apart from the run's state: a run never meant to write reads none, and a save of the run keeps it.
@@ -442,7 +442,7 @@ public sealed class SearchTests : ServiceTestBase
         var url = $"https://{Host}/s/1";
         var caseA = await CaseAsync(ct);
         var filesB = ListSearchFiles.Case(Name);
-        var caseB = (await _caseService.CreateAsync("s-search-b", "e-search-b", TxtCaseReader.ReadFiles(filesB), ct, filesB)).CaseId;
+        var caseB = (await _caseService.CreateAsync("s-search-b", new TriggerEventId("e-search-b"), TxtCaseReader.ReadFiles(filesB), ct, filesB)).CaseId;
         var pages = Pages();
         var searches = Search(pages, new FakeSearch(_ => Results(url)), Host);
         var runA = (await searches.SubmitAsync(caseA, ct))!;
@@ -469,6 +469,22 @@ public sealed class SearchTests : ServiceTestBase
         Assert.Equal((3, Name, RetrievalMode.SourceSearch), (again.CurrentRevision, person.Name, person.Mode));
     }
 
+    // A job naming no run, its searchId missing or null, is a missing field: dead-lettered at once.
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("{\"searchId\":null}")]
+    public async Task A_job_naming_no_run_is_dead_lettered_as_an_invalid_payload(string payload)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var pages = Pages();
+        await _jobs.EnqueueAsync("j1", JobTypes.SearchWeb, "b1", "k1", payload, T0, ct);
+
+        Assert.Equal(1, await Worker(pages, Search(pages, new FakeSearch(_ => []), Host)).RunOnceAsync(ct));
+
+        var item = Assert.Single(await _jobs.ListItemsAsync(new("b1"), ct));
+        Assert.Equal((JobStatus.DeadLetter, JobOutcome.InvalidPayload, 1), (item.Status, item.ErrorCode, item.AttemptCount));
+    }
+
     /// <summary>The pages of <paramref name="inner"/>, whose release fails as an unreachable platform's does.</summary>
     private sealed class ReleaseFails(IReceivedPages inner) : IReceivedPages
     {
@@ -487,7 +503,7 @@ public sealed class SearchTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         var caseId = await CaseAsync(ct);
         var pages = Pages();
-        var told = new List<(string, string)>();
+        var told = new List<(SearchId, string)>();
         var searches = Job(new ReleaseFails(pages), new SearchOptions { PageWait = TimeSpan.Zero, AllowedHosts = [Host] },
             new FakeSearch(_ => Results($"https://{Host}/s/1")), releaseFailed: (id, error) => told.Add((id, error)));
         var run = (await searches.SubmitAsync(caseId, ct))!;

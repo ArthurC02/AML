@@ -4,7 +4,6 @@ using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Explanation;
 using Aml.Core.Cases.Report;
 using Aml.Core.Cases.State;
-using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
@@ -21,8 +20,8 @@ public class CaseReportTests
     private static readonly DateTimeOffset T0 = new(2026, 12, 1, 8, 0, 0, TimeSpan.Zero);
 
     private static CaseReport Report(ReportView view) => CaseReport.Of(
-        new CaseRecord("c1", "s1", "e1", CaseStatus.Open, 1, 1, T0, T0),
-        new AnalysisRecord("c1", 1, ScreeningAssessment.NoHit, new CaseAnalysis([], [], []), null, null, null, T0.AddMinutes(5)),
+        new CaseRecord(new CaseId("c1"), "s1", new TriggerEventId("e1"), CaseStatus.Open, 1, 1, T0, T0),
+        new AnalysisRecord(new CaseId("c1"), 1, ScreeningAssessment.NoHit, new CaseAnalysis([], [], []), null, null, null, T0.AddMinutes(5)),
         view);
 
     // 張文華, born 1981-03-05, against a list record Chang Wen-hua born 1970-03-05 unless another date is given: no address on either side.
@@ -35,7 +34,7 @@ public class CaseReportTests
         if (newsText is not null) news["1"] = [new NewsItem("1", null, "詐欺案起訴", "news.example.test", new PartialDate(2026, 11, 1), newsText)];
         var input = new CaseInput(s, [new CandidateRow("張文華", "1", null, false)], new Dictionary<string, SourceProfile> { ["1"] = p }, news, []);
         var analysis = CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 12, 3));
-        return new AnalysisRecord("c1", 1, ScreeningAssessment.Review, analysis, ExplanationBuilder.Build(input, analysis), null, null, T0);
+        return new AnalysisRecord(new CaseId("c1"), 1, ScreeningAssessment.Review, analysis, ExplanationBuilder.Build(input, analysis), null, null, T0);
     }
 
     [Theory]
@@ -87,7 +86,7 @@ public class CaseReportTests
     public void The_comparison_table_words_its_statuses_and_says_when_a_value_is_missing()
     {
         var revision = PairRevision();
-        var table = CaseReport.Of(new CaseRecord("c1", "s1", "e1", CaseStatus.Open, 1, 1, T0, T0), revision, ReportView.Full).Tables;
+        var table = CaseReport.Of(new CaseRecord(new CaseId("c1"), "s1", new TriggerEventId("e1"), CaseStatus.Open, 1, 1, T0, T0), revision, ReportView.Full).Tables;
         var rows = table.Single(t => t.Name == "比對").Rows.ToDictionary(r => (string)r[1]!, r => (Subject: r[2], Profile: r[3], Status: r[4]));
 
         Assert.Equal(("張文華", "無資料"), (rows["中文姓名"].Subject, rows["中文姓名"].Profile));
@@ -105,7 +104,7 @@ public class CaseReportTests
     public void Quality_rows_count_in_the_status_words()
     {
         var quality = AnalysisQuality.FromCounts(1, 9, 3, 1, 2, 0, new Dictionary<string, int>());
-        var report = CaseReport.Of(new CaseRecord("c1", "s1", "e1", CaseStatus.Open, 1, 1, T0, T0), PairRevision() with { Quality = quality }, ReportView.Summary);
+        var report = CaseReport.Of(new CaseRecord(new CaseId("c1"), "s1", new TriggerEventId("e1"), CaseStatus.Open, 1, 1, T0, T0), PairRevision() with { Quality = quality }, ReportView.Summary);
         var items = report.Tables[0].Rows.Where(r => (string?)r[0] == "品質").Select(r => (string)r[1]!).ToList();
 
         Assert.Equal(["hit 數", "比對格數", "無資料格數", "無法判定格數", "不一致格數", "無資料率", "無法判定率", "不一致率", "無法評估的名單數"], items);
@@ -121,8 +120,8 @@ public class CaseReportTests
     [Fact]
     public void The_evidence_tables_word_their_directions_and_statuses()
     {
-        var agreeing = CaseReport.Of(new CaseRecord("c1", "s1", "e1", CaseStatus.Open, 1, 1, T0, T0), PairRevision(new PartialDate(1981, 3, 5)), ReportView.Summary).Tables;
-        var score = CaseReport.Of(new CaseRecord("c1", "s1", "e1", CaseStatus.Open, 1, 1, T0, T0), PairRevision(), ReportView.Summary).Tables;
+        var agreeing = CaseReport.Of(new CaseRecord(new CaseId("c1"), "s1", new TriggerEventId("e1"), CaseStatus.Open, 1, 1, T0, T0), PairRevision(new PartialDate(1981, 3, 5)), ReportView.Summary).Tables;
+        var score = CaseReport.Of(new CaseRecord(new CaseId("c1"), "s1", new TriggerEventId("e1"), CaseStatus.Open, 1, 1, T0, T0), PairRevision(), ReportView.Summary).Tables;
         var evidence = agreeing.Single(t => t.Name == "證據").Rows.Single(r => (string)r[1]! == "DATE_OF_BIRTH");
         var scored = score.Single(t => t.Name == "證據分數").Rows.Where(r => (string)r[2]! is "NATIONALITY" or "DATE_OF_BIRTH").ToDictionary(r => (string)r[2]!, r => (r[3], r[4]));
 
@@ -139,7 +138,7 @@ public class CaseReportTests
     [Fact]
     public void Strengths_and_review_priorities_are_worded_and_listed_under_their_kinds()
     {
-        var tables = CaseReport.Of(new CaseRecord("c1", "s1", "e1", CaseStatus.Open, 1, 1, T0, T0), PairRevision(new PartialDate(1981, 3, 5)), ReportView.Summary).Tables;
+        var tables = CaseReport.Of(new CaseRecord(new CaseId("c1"), "s1", new TriggerEventId("e1"), CaseStatus.Open, 1, 1, T0, T0), PairRevision(new PartialDate(1981, 3, 5)), ReportView.Summary).Tables;
         var evidence = tables.Single(t => t.Name == "證據").Rows.Single(r => (string)r[1]! == "DATE_OF_BIRTH");
         var scored = tables.Single(t => t.Name == "證據分數").Rows.Where(r => (string)r[2]! is "NATIONALITY" or "DATE_OF_BIRTH").ToDictionary(r => (string)r[2]!, r => r[5]);
         var hit = tables.Single(t => t.Name == "命中");
@@ -182,8 +181,8 @@ public class CaseReportTests
     {
         var lineage = new AnalysisLineage([], [new ProfileUse("1", AnalysisLineage.ListDatabase, 2, "h1"), new ProfileUse("2", AnalysisLineage.CaseFiles, null, "h2")],
             "policy", "codes", StoredFormat.Version, "app", new DateOnly(2026, 12, 1));
-        var revision = new AnalysisRecord("c1", 1, ScreeningAssessment.NoHit, new CaseAnalysis([], [], []), null, lineage, null, T0);
-        var codes = CaseReport.Of(new CaseRecord("c1", "s1", "e1", CaseStatus.Open, 1, 1, T0, T0), revision, ReportView.Summary).Tables
+        var revision = new AnalysisRecord(new CaseId("c1"), 1, ScreeningAssessment.NoHit, new CaseAnalysis([], [], []), null, lineage, null, T0);
+        var codes = CaseReport.Of(new CaseRecord(new CaseId("c1"), "s1", new TriggerEventId("e1"), CaseStatus.Open, 1, 1, T0, T0), revision, ReportView.Summary).Tables
             .Single(t => t.Name == "代碼").Rows.Select(r => ((string)r[0]!, (string)r[1]!, (string)r[2]!));
 
         Assert.Subset(codes.ToHashSet(), new HashSet<(string, string, string)> { ("LIST_DATABASE", "PROFILE_ORIGIN", "名單庫"), ("CASE_FILES", "PROFILE_ORIGIN", "案件檔") });
@@ -194,7 +193,7 @@ public class CaseReportTests
         Assert.Throws<ArgumentException>(() => new ReportTable("t", [new("a", "a", "a")], [], [("b", Core.Cases.Codes.CodeCatalog.Find(Gender.Male))]));
 
     private static HashSet<(string, string, string)> CodesOf(ReportView view) =>
-        CaseReport.Of(new CaseRecord("c1", "s1", "e1", CaseStatus.InReview, 1, 1, T0, T0),
+        CaseReport.Of(new CaseRecord(new CaseId("c1"), "s1", new TriggerEventId("e1"), CaseStatus.InReview, 1, 1, T0, T0),
                 PairRevision(new PartialDate(1981, 3, 5), "地檢署起訴被告王大明，男，45歲，涉嫌詐欺。"), view).Tables
             .Single(t => t.Name == "代碼").Rows.Select(r => ((string)r[0]!, (string)r[1]!, (string)r[2]!)).ToHashSet();
 
@@ -202,9 +201,9 @@ public class CaseReportTests
     public void The_changes_table_lists_a_changed_identity_decision_under_its_kind()
     {
         PairChange[] changes = [new("1", ProfileKey.Of("DJ:1"), PairChangeKind.IdentityChanged, "REVIEW", "NO_MATCH")];
-        var revision = new AnalysisRecord("c1", 2, ScreeningAssessment.NoHit, new CaseAnalysis([], [], []),
+        var revision = new AnalysisRecord(new CaseId("c1"), 2, ScreeningAssessment.NoHit, new CaseAnalysis([], [], []),
             new CaseExplanation(ScreeningAssessment.NoHit, [], [], [], changes), null, null, T0);
-        var codes = CaseReport.Of(new CaseRecord("c1", "s1", "e1", CaseStatus.Open, 2, 1, T0, T0), revision, ReportView.Summary).Tables
+        var codes = CaseReport.Of(new CaseRecord(new CaseId("c1"), "s1", new TriggerEventId("e1"), CaseStatus.Open, 2, 1, T0, T0), revision, ReportView.Summary).Tables
             .Single(t => t.Name == "代碼").Rows.Select(r => ((string)r[0]!, (string)r[1]!)).Where(c => c.Item2 is "IDENTITY_DECISION" or "PAIR_CHANGE");
 
         Assert.Equal([("IDENTITY_CHANGED", "PAIR_CHANGE"), ("NO_MATCH", "IDENTITY_DECISION"), ("REVIEW", "IDENTITY_DECISION")], codes.Order());
@@ -219,9 +218,9 @@ public class CaseReportTests
             new("1", ProfileKey.Of("DJ:1"), PairChangeKind.ResultChanged, "NO_HIT", "REVIEW", ToLeansNoMatch: true),
             new("2", ProfileKey.Of("DJ:2"), PairChangeKind.Added, null, "REVIEW", ToLeansNoMatch: true),
         ];
-        var revision = new AnalysisRecord("c1", 2, ScreeningAssessment.Review, new CaseAnalysis([], [], []),
+        var revision = new AnalysisRecord(new CaseId("c1"), 2, ScreeningAssessment.Review, new CaseAnalysis([], [], []),
             new CaseExplanation(ScreeningAssessment.Review, [], [], [], changes), null, null, T0);
-        var rows = CaseReport.Of(new CaseRecord("c1", "s1", "e1", CaseStatus.Open, 2, 1, T0, T0), revision, ReportView.Summary).Tables.Single(t => t.Name == "變更").Rows;
+        var rows = CaseReport.Of(new CaseRecord(new CaseId("c1"), "s1", new TriggerEventId("e1"), CaseStatus.Open, 2, 1, T0, T0), revision, ReportView.Summary).Tables.Single(t => t.Name == "變更").Rows;
 
         Assert.Equal([("不符合（NO_HIT）", "不符合（待審核）（REVIEW）"), (null, "不符合（待審核）（REVIEW）")], rows.Select(r => ((string?)r[3], (string?)r[4])));
     }
@@ -232,7 +231,7 @@ public class CaseReportTests
     public void No_summary_view_cell_holds_a_compared_value_or_the_customers_name()
     {
         var revision = PairRevision();
-        string[] Cells(ReportView view) => [.. CaseReport.Of(new CaseRecord("c1", "s1", "e1", CaseStatus.Open, 1, 1, T0, T0), revision, view)
+        string[] Cells(ReportView view) => [.. CaseReport.Of(new CaseRecord(new CaseId("c1"), "s1", new TriggerEventId("e1"), CaseStatus.Open, 1, 1, T0, T0), revision, view)
             .Tables.SelectMany(t => t.Rows.SelectMany(r => r)).Select(v => Convert.ToString(v, CultureInfo.InvariantCulture) ?? "")];
         string[] personal = ["1981-03-05", "1970-03-05", "張文華"];
 

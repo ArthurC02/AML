@@ -2,6 +2,7 @@ using System.Text.Json;
 using Aml.Contracts.PublicTextReading;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Ids;
 using Aml.Infra.Platform;
 
 namespace Aml.Infra.PublicTextReading.Platform;
@@ -83,11 +84,11 @@ internal static class DocumentStream
         var pageId = id.GetString()!;
         if (!asked.Contains(pageId)) throw new InvalidDataException("The platform answered with another page than the one asked for.");
         if (!yielded.Add(pageId)) throw new InvalidDataException("The platform answered a page twice.");
+        var asId = PageId.Parse(pageId);
         if (!root.TryGetProperty("document", out var document)) throw DocumentShape.Lacks("document");
-        if (document.ValueKind != JsonValueKind.Null) DocumentShape.Shape(document, pageId, DocumentShape.Missing);
+        if (document.ValueKind != JsonValueKind.Null) DocumentShape.Shape(document, asId, DocumentShape.Missing);
         var read = DocumentShape.Strict<DocumentLine>(line, PlatformDocuments.GetDocuments, "document");
         if (read.Document is { Status: PageStatus.Pending }) throw new InvalidDataException("The platform answered a page still PENDING as settled.");
-        var asId = PageId.Parse(pageId);
         return new(asId, read.Document is { } page ? DocumentAnswers.Checked(page, asId, "$.document", knownCode) : null);
     }
 

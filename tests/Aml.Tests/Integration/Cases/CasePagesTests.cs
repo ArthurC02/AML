@@ -59,11 +59,11 @@ public sealed class CasePagesTests : ServiceTestBase
             new CaseAnalysisJob(_caseService, new TxtCaseReader(), casePages), pages.Fetcher, casePages);
 
     // What POST /api/cases does with pageUrls: the URLs received, the Case created with what they gave, its job queued.
-    private async Task<string> CreateAsync(CasePagesService casePages, IReadOnlyList<string> urls, CancellationToken ct)
+    private async Task<CaseId> CreateAsync(CasePagesService casePages, IReadOnlyList<string> urls, CancellationToken ct)
     {
         var received = (await casePages.ReceiveAsync([PageUrls.Read(urls)], ct))[0];
         var files = ListSearchFiles.Case(Name).Concat(received).ToDictionary(f => f.Key, f => f.Value);
-        var created = await _caseService.CreateAsync("s-urls", "e-urls", TxtCaseReader.ReadFiles(files), ct, files);
+        var created = await _caseService.CreateAsync("s-urls", new TriggerEventId("e-urls"), TxtCaseReader.ReadFiles(files), ct, files);
         await casePages.QueueAsync(created.CaseId, files, ct);
         return created.CaseId;
     }
@@ -75,9 +75,9 @@ public sealed class CasePagesTests : ServiceTestBase
         await Worker(pages, casePages).RunOnceAsync(ct);
     }
 
-    private async Task<JobItem?> JobAsync(string caseId, CancellationToken ct) => (await _jobs.GetByKeyAsync(CasePagesService.IdempotencyKey(caseId), ct))?.Item;
+    private async Task<JobItem?> JobAsync(CaseId caseId, CancellationToken ct) => (await _jobs.GetByKeyAsync(CasePagesService.IdempotencyKey(caseId), ct))?.Item;
 
-    private async Task<JobItem> RunUntilDoneAsync(JobDispatcher worker, string caseId, CancellationToken ct)
+    private async Task<JobItem> RunUntilDoneAsync(JobDispatcher worker, CaseId caseId, CancellationToken ct)
     {
         for (var round = 0; round < 6 && (await JobAsync(caseId, ct))!.Status is JobStatus.Pending or JobStatus.Running; round++) await worker.RunOnceAsync(ct);
         return (await JobAsync(caseId, ct))!;
@@ -99,7 +99,7 @@ public sealed class CasePagesTests : ServiceTestBase
 
     private static (string? Status, string? Use) Outcome(RequestedPage p) => (p.Status is { } s ? EnumCodes.Code(s) : null, p.Use is { } u ? EnumCodes.Code(u) : null);
 
-    private async Task<AnalysisRecord> RevisionAsync(string caseId, int revision, CancellationToken ct) => (await _cases.GetAnalysisAsync(caseId, revision, ct))!;
+    private async Task<AnalysisRecord> RevisionAsync(CaseId caseId, int revision, CancellationToken ct) => (await _cases.GetAnalysisAsync(caseId, revision, ct))!;
 
     [Fact]
     public async Task Urls_whose_pages_are_all_read_are_pinned_in_the_first_revision_and_queue_no_job()
@@ -138,14 +138,14 @@ public sealed class CasePagesTests : ServiceTestBase
         Assert.Equal([("READ", "PINNED"), ("PENDING", null)], first.Result.RequestedPages!.Select(Outcome));
         Assert.Equal([Id(1)], first.Result.Pages!.Select(p => p.PageId));
         var queued = (await JobAsync(caseId, ct))!;
-        Assert.Equal((JobStatus.Pending, caseId, (int?)null), (queued.Status, queued.CaseId, queued.AnalysisRevision));
+        Assert.Equal((JobStatus.Pending, (CaseId?)caseId, (int?)null), (queued.Status, queued.CaseId, queued.AnalysisRevision));
         var payload = await PayloadAsync(ct);
         Assert.Equal((caseId, T0), (payload.CaseId, payload.RequestedAt));
         Assert.Equal([Id(2)], payload.PageIds);
 
         var done = await RunUntilDoneAsync(Worker(pages, casePages), caseId, ct);
 
-        Assert.Equal((JobStatus.Succeeded, caseId, 2, (string?)null), (done.Status, done.CaseId, done.AnalysisRevision, done.ErrorCode));
+        Assert.Equal((JobStatus.Succeeded, (CaseId?)caseId, 2, (string?)null), (done.Status, done.CaseId, done.AnalysisRevision, done.ErrorCode));
         var second = await RevisionAsync(caseId, 2, ct);
         Assert.Equal([("READ", "PINNED"), ("READ", "PINNED")], second.Result.RequestedPages!.Select(Outcome));
         Assert.Equal(Both, second.Result.Pages!.Select(p => p.PageId));
@@ -190,7 +190,7 @@ public sealed class CasePagesTests : ServiceTestBase
             batchId = await c.QuerySingleAsync<string>("SELECT batch_id FROM job WHERE job_type = 'PIN_CASE_PAGES'");
         var view = (await casePages.JobAsync(caseId, ct))!;
         Assert.Equal((JobStatus.DeadLetter, 1), (dead.Status, dead.AttemptCount));
-        Assert.Equal(new PageReadingJob(dead.JobId, batchId, "DEAD_LETTER", null, "EXCEPTION:PlatformRequestRejectedException"), view);
+        Assert.Equal(new PageReadingJob(dead.JobId, new BatchId(batchId), "DEAD_LETTER", null, "EXCEPTION:PlatformRequestRejectedException"), view);
         refused.Refusing = false;
 
         Assert.Equal(1, await Batches(_clock).RerunAsync(view.BatchId, ct));
@@ -262,8 +262,39 @@ public sealed class CasePagesTests : ServiceTestBase
 
         Assert.Equal(1, await Worker(pages, casePages).RunOnceAsync(ct));
 
-        var item = Assert.Single(await _jobs.ListItemsAsync("b1", ct));
+        var item = Assert.Single(await _jobs.ListItemsAsync(new("b1"), ct));
         Assert.Equal((JobStatus.DeadLetter, JobOutcome.InvalidPayload, 1), (item.Status, item.ErrorCode, item.AttemptCount));
     }
 
+    // A stored job without a batch id cannot be rerun by its batch: the Case's views name no page reading job.
+    [Fact]
+    public async Task A_job_stored_without_a_batch_is_no_page_reading_job_of_the_case()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var casePages = CasePages(Pages());
+        var caseId = await CreateAsync(casePages, [Url(1)], ct);
+        Assert.NotNull(await casePages.JobAsync(caseId, ct));
+        await _db.WriteAsync((c, tx) => c.ExecuteAsync(new CommandDefinition(
+            "UPDATE job SET batch_id = NULL WHERE job_type = 'PIN_CASE_PAGES'", transaction: tx, cancellationToken: ct)), ct);
+
+        Assert.Null(await casePages.JobAsync(caseId, ct));
+        Assert.NotNull(await JobAsync(caseId, ct));
+    }
+
+    // A job naming no Case, its caseId missing or null, is a missing field: dead-lettered at once.
+    [Theory]
+    [InlineData("")]
+    [InlineData("\"caseId\":null,")]
+    public async Task A_job_naming_no_case_is_dead_lettered_as_an_invalid_payload(string caseId)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var pages = Pages();
+        var casePages = CasePages(pages);
+        await _jobs.EnqueueAsync("j1", JobTypes.PinCasePages, "b1", "k1", $"{{{caseId}\"pageIds\":[\"{Id(1)}\"],\"requestedAt\":\"{T0:O}\"}}", T0, ct);
+
+        Assert.Equal(1, await Worker(pages, casePages).RunOnceAsync(ct));
+
+        var item = Assert.Single(await _jobs.ListItemsAsync(new("b1"), ct));
+        Assert.Equal((JobStatus.DeadLetter, JobOutcome.InvalidPayload, 1), (item.Status, item.ErrorCode, item.AttemptCount));
+    }
 }

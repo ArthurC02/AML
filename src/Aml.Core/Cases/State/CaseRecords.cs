@@ -1,13 +1,14 @@
 using System.ComponentModel;
 using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Explanation;
+using Aml.Core.SharedKernel.Ids;
 
 namespace Aml.Core.Cases.State;
 
 public sealed record CaseRecord(
-    [property: Description("案件編號")] string CaseId,
+    [property: Description("案件編號")] CaseId CaseId,
     [property: Description("受檢對象參考碼：呼叫端的不透明參考，不得為客戶編號或證件號碼")] string SubjectRef,
-    [property: Description("觸發事件編號")] string TriggerEventId,
+    [property: Description("觸發事件編號")] TriggerEventId TriggerEventId,
     [property: Description("案件狀態")] CaseStatus Status,
     [property: Description("最新 revision")] int CurrentRevision,
     [property: Description("生效 revision；尚無完整分析時為 null")] int? EffectiveRevision,
@@ -15,7 +16,7 @@ public sealed record CaseRecord(
     [property: Description("更新時間")] DateTimeOffset UpdatedAt);
 
 public sealed record AnalysisRecord(
-    [property: Description("案件編號")] string CaseId,
+    [property: Description("案件編號")] CaseId CaseId,
     [property: Description("revision 編號")] int Revision,
     [property: Description("案件層級結果")] ScreeningAssessment CaseResult,
     [property: Description("分析結果")] CaseAnalysis Result,

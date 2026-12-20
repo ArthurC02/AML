@@ -1,5 +1,6 @@
 using System.Collections.Frozen;
 using Aml.Core.PartiesAndLists.Profiles;
+using Aml.Core.SharedKernel.Ids;
 
 namespace Aml.Core.PartiesAndLists.Retrieval;
 

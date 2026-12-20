@@ -5,7 +5,6 @@ using Aml.Core.Cases.Explanation;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.IdentityAdjudication.DecisionOrder;
 using Aml.Core.IdentityAdjudication.PairEvidence;
-using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PartiesAndLists.Retrieval;
@@ -34,7 +33,7 @@ public class PageCandidateTests
 
     private static PagePerson Person(string name, string[] forms, NewsParty? party = null, LegalStage stage = LegalStage.Alleged,
         PersonReadBy readBy = PersonReadBy.RuleRead, string[]? stageCodes = null) =>
-        new($"WEB:{PageId}-1", name, forms, [], party, [], [], null, [], null, stage, stage == LegalStage.Unknown ? null : StageBasis.Keyword, null,
+        new(ProfileKey.Of($"WEB:{PageId}-1"), name, forms, [], party, [], [], null, [], null, stage, stage == LegalStage.Unknown ? null : StageBasis.Keyword, null,
             stageCodes ?? [], [], readBy);
 
     private static PageRecord Page(string text) =>

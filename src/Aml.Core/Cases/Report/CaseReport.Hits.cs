@@ -56,7 +56,7 @@ public sealed partial record CaseReport
         Joined(h.PairReasonCodes), h.Disposition.Recommendation is { } d ? Code(d) : null, Joined(h.Disposition.ReasonCodes), Joined(h.Disposition.PendingChecks),
         Joined(h.DataQualityFindings), Joined(h.UnknownFields), Joined(h.WouldChangeIf.Select(w => w.Text)),
         h.Summary.InternalData, h.Summary.ExternalData, h.Summary.AgreementsAndDifferences, h.Summary.KeyEvidenceOrGaps, h.Summary.Conclusion,
-        h.NewsDigest is null ? null : string.Join("\n", h.AllNewsDigests.SelectMany(n => n.Summary)),
+        h.NewsDigest is null ? null : string.Join("\n", h.AllNewsDigests().SelectMany(n => n.Summary)),
         h.EvidenceScore?.Identity.Total,
         h.EvidenceScore is { } score ? Joined(score.Identity.Applied.Concat(score.Conditions.SelectMany(c => c.Applied)).Distinct()) : null,
     ]), hits.SelectMany(h => new[] { ("身分判斷", CodeCatalog.Find(h.IdentityDecision)), ("結果代碼", CodeCatalog.Find(h.PairResult)),

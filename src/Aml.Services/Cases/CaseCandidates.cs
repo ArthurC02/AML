@@ -1,5 +1,5 @@
-using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Retrieval;
+using Aml.Core.SharedKernel.Ids;
 using Aml.Services.Ports;
 
 namespace Aml.Services.Cases;
@@ -9,7 +9,7 @@ public enum CandidateSource { CaseTable, ListSearch }
 /// <summary>The candidate Profiles a Case was screened against, read from its latest input.</summary>
 public sealed class CaseCandidates(ICaseStore caseStore, ICaseInputFiles caseFiles)
 {
-    public async Task<IReadOnlyList<RetrievedCandidate>?> GetAsync(string caseId, CandidateSource source, int top, CancellationToken ct)
+    public async Task<IReadOnlyList<RetrievedCandidate>?> GetAsync(CaseId caseId, CandidateSource source, int top, CancellationToken ct)
     {
         var input = await caseStore.LatestInputAsync(caseId, ct).ConfigureAwait(false);
         if (input is null) return null;

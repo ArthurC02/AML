@@ -1,3 +1,4 @@
+using Aml.Core.Cases;
 using Aml.Infra.Cases.Txt;
 using Aml.Infra.PartiesAndLists.Txt;
 using Aml.Services.Cases;
@@ -26,7 +27,7 @@ public sealed class SyntheticCaseServiceTests : ServiceTestBase
 
         foreach (var c in chosen)
         {
-            var created = await service.CreateAsync("syn-" + c.Id, "evt-" + c.Id, TxtCaseReader.ReadFiles(c.Files), ct, c.Files);
+            var created = await service.CreateAsync("syn-" + c.Id, new TriggerEventId("evt-" + c.Id), TxtCaseReader.ReadFiles(c.Files), ct, c.Files);
             var detail = (await _storedCases.GetDetailAsync(created.CaseId, ct))!;
             var stored = detail.Effective!.Result.Hits.Select(h => (h.Profile.ProfileKey.ToString(), h.Identity.Decision, h.PairResult, string.Join(",", h.Conditions.Select(x => $"{x.Type}:{x.Status}:{x.LegalStage}"))));
             var expected = measured.Where(o => o.Case == c).Select(o => (o.Truth.ProfileKey, o.Hit!.Identity.Decision, o.Hit.PairResult, string.Join(",", o.Hit.Conditions.Select(x => $"{x.Type}:{x.Status}:{x.LegalStage}"))));

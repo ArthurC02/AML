@@ -419,19 +419,19 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
     /// The match weight's parameter file (identity-adjudication.md#calibration-weight): a valid set replaces the default and
     /// is named on the pair's weight and in the stored lineage; a file without levels keeps the default (trained) table; an
     /// invalid one stops the start with what is wrong. Without a file the default fs-synthetic-2-t1 is in force; neither it
-    /// nor any version the product embedded before it may name a supplied set.
+    /// nor any earlier default set's version may name a supplied set.
     /// </summary>
     [Theory]
-    [InlineData("""{"version":"fs-shadow-0.1"}""", "the version 'fs-shadow-0.1' was an earlier embedded default's; a supplied set needs a version of its own.", null, 0)]
-    [InlineData("""{"version":"fs-calibration-0.1"}""", "the version 'fs-calibration-0.1' was an earlier embedded default's; a supplied set needs a version of its own.", null, 0)]
-    [InlineData("""{"version":"fs-calibration-0.2"}""", "the version 'fs-calibration-0.2' was an earlier embedded default's; a supplied set needs a version of its own.", null, 0)]
-    [InlineData("""{"version":"fs-placeholder-0.3"}""", "the version 'fs-placeholder-0.3' was an earlier embedded default's; a supplied set needs a version of its own.", null, 0)]
+    [InlineData("""{"version":"fs-shadow-0.1"}""", "the version 'fs-shadow-0.1' was an earlier default set's; a supplied set needs a version of its own.", null, 0)]
+    [InlineData("""{"version":"fs-calibration-0.1"}""", "the version 'fs-calibration-0.1' was an earlier default set's; a supplied set needs a version of its own.", null, 0)]
+    [InlineData("""{"version":"fs-calibration-0.2"}""", "the version 'fs-calibration-0.2' was an earlier default set's; a supplied set needs a version of its own.", null, 0)]
+    [InlineData("""{"version":"fs-placeholder-0.3"}""", "the version 'fs-placeholder-0.3' was an earlier default set's; a supplied set needs a version of its own.", null, 0)]
     [InlineData("""{"version":"fs-api-test","levels":{"NAME:EXACT":{"m":0.8,"u":0.0125}}}""", null, "fs-api-test", 0.8)]
     [InlineData("""{"version":"fs-api-partial","noMatchAtOrBelow":-30}""", null, "fs-api-partial", 0.7840165721761884)]
     [InlineData(null, null, "fs-synthetic-2-t1", 0.7840165721761884)]
     [InlineData("""{"levels":{}}""", "The Fellegi-Sunter parameter set has no version.", null, 0)]
-    [InlineData("""{"version":"fs-synthetic-2-t1","matchAtOrAbove":12}""", "the version 'fs-synthetic-2-t1' is the embedded default's; a supplied set needs a version of its own.", null, 0)]
-    [InlineData("""{"version":"fs-synthetic-2","matchAtOrAbove":12}""", "the version 'fs-synthetic-2' was an earlier embedded default's; a supplied set needs a version of its own.", null, 0)]
+    [InlineData("""{"version":"fs-synthetic-2-t1","matchAtOrAbove":12}""", "the version 'fs-synthetic-2-t1' is the default set's; a supplied set needs a version of its own.", null, 0)]
+    [InlineData("""{"version":"fs-synthetic-2","matchAtOrAbove":12}""", "the version 'fs-synthetic-2' was an earlier default set's; a supplied set needs a version of its own.", null, 0)]
     [InlineData("""{"version":"v","levels":null}""", "The Fellegi-Sunter parameter set has no levels: 'levels' is null; give an object of GROUP:LEVEL to { m, u }.", null, 0)]
     public async Task The_configured_match_weight_parameters_reach_the_weight_and_the_lineage(string? json, string? error, string? version, double nameM)
     {
@@ -667,7 +667,7 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
         // JSON follows the same rules: a folder in a name or a name repeated in another letter case is UNSUPPORTED_FILE, and so is
         // a file named as the search's found page, which only the SEARCH_WEB job writes.
         foreach (var files in new[] { new Dictionary<string, string> { ["d/a.txt"] = "x" }, new() { ["A.txt"] = "x", ["a.TXT"] = "y" },
-            new() { [Aml.Core.Cases.PageSnapshots.FoundFileName(Aml.Core.PublicTextReading.Pages.PageId.Parse(new string('a', 64)))] = "{}" } })
+            new() { [Aml.Core.Cases.PageSnapshots.FoundFileName(PageId.Parse(new string('a', 64)))] = "{}" } })
         {
             using var json = await client.PostAsJsonAsync("/api/cases", new { subjectRef = "s", triggerEventId = "t", files }, ct);
             await Problem(json, HttpStatusCode.BadRequest, "UNSUPPORTED_FILE", ct);

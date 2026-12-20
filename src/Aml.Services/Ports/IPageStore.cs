@@ -1,4 +1,5 @@
 using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.SharedKernel.Ids;
 
 namespace Aml.Services.Ports;
 
@@ -39,4 +40,4 @@ public interface IPageStore
 public sealed record StoredPage(PageReceipt Page, bool Kept);
 
 /// <summary>The stored page with the FETCH_PAGE job and batch it is queued under: the store's, never part of the page.</summary>
-public sealed record PageUnderJob(PageRecord Page, string? JobId, string? BatchId);
+public sealed record PageUnderJob(PageRecord Page, JobId? JobId, BatchId? BatchId);

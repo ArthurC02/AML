@@ -135,7 +135,7 @@ public class RequestedPagesTests
     {
         Assert.Null(CasePagesService.Counts(ListSearchFiles.Case("張文華")));
         Assert.Equal(new PageUrlCounts(0, 1, 0), CasePagesService.Counts(new Dictionary<string, string> { [RequestedPages.FileName] = RequestedPages.Write([new(A, PageStatus.Pending)]) }));
-        Assert.Equal("PIN_CASE_PAGES:case-1", CasePagesService.IdempotencyKey("case-1"));
+        Assert.Equal(new IdempotencyKey("PIN_CASE_PAGES:case-1"), CasePagesService.IdempotencyKey(new CaseId("case-1")));
     }
 
     // Each reader of a Case file name reads a name in a folder as it did with Path.GetFileName on Windows.

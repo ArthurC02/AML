@@ -5,6 +5,7 @@ using System.Text.Json;
 using Aml.Core.Cases.Conditions;
 using Aml.Core.PublicTextReading.NamedPersons;
 using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.SharedKernel.Ids;
 using Aml.Infra.PublicTextReading.Onnx.NewsModels;
 using Aml.Infra.PublicTextReading.Onnx.StageModels;
 

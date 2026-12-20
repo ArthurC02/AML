@@ -1,4 +1,5 @@
 using Aml.Core.Cases.State;
+using Aml.Core.SharedKernel.Ids;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
 using Aml.Services.PublicTextReading.Pages;
@@ -14,7 +15,7 @@ public static class CasePageReanalysis
 
     /// <summary>The Case, then its input, in that order: a revision written between the two reads takes this re-analysis's
     /// number, so its write is refused rather than written over newer input.</summary>
-    public static async Task<(CaseRecord Basis, IReadOnlyDictionary<string, string> Files)> ReadCaseAsync(ICaseStore cases, string caseId, CancellationToken ct)
+    public static async Task<(CaseRecord Basis, IReadOnlyDictionary<string, string> Files)> ReadCaseAsync(ICaseStore cases, CaseId caseId, CancellationToken ct)
     {
         var basis = await cases.GetAsync(caseId, ct).ConfigureAwait(false) ?? throw new InvalidOperationException($"Case {caseId} is not stored");
         var files = await cases.LatestInputAsync(caseId, ct).ConfigureAwait(false) ?? throw new InvalidOperationException($"Case {caseId} has no stored input");

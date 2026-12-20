@@ -2,6 +2,7 @@ using Aml.Api.Host;
 using Aml.Core.Cases;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Ids;
 using Aml.Services.Cases;
 using Aml.Services.Jobs;
 using Aml.Services.PartiesAndLists;
@@ -49,7 +50,7 @@ internal static class BatchesEndpoints
                 return Problems.Of(Problems.InvalidRequest, $"Unknown view '{view}'.", "Send view=summary (items not yet succeeded) or view=full (every item).", new { parameter = "view" });
             if (StatusFilter(status, out var only) is { } statusProblem) return statusProblem;
             if (Problems.Paging(pageSize, pageToken, out var size, out var after) is { } paging) return paging;
-            var batch = await service.GetAsync(batchId, ct, view == "full" ? BatchView.Every : BatchView.NotYetSucceeded, only, size, after);
+            var batch = await service.GetAsync(new BatchId(batchId), ct, view == "full" ? BatchView.Every : BatchView.NotYetSucceeded, only, size, after);
             return batch is null ? TypedResults.NotFound() : TypedResults.Ok(batch);
         })
         .WithSummary("Batch progress: counts per status and one page of items with their Case, revision, attempts and error code")
@@ -58,7 +59,7 @@ internal static class BatchesEndpoints
         .WithTags(Tags.Batches);
 
         batches.MapPost("/{batchId}/rerun", async Task<Results<Ok<RerunResponse>, NotFound>> (string batchId, BatchService service, CancellationToken ct) =>
-            await service.GetAsync(batchId, ct, pageSize: 1) is null ? TypedResults.NotFound() : TypedResults.Ok(new RerunResponse(await service.RerunAsync(batchId, ct))))
+            await service.GetAsync(new BatchId(batchId), ct, pageSize: 1) is null ? TypedResults.NotFound() : TypedResults.Ok(new RerunResponse(await service.RerunAsync(new BatchId(batchId), ct))))
         .WithSummary("Operator re-run: dead-lettered items of the batch go back to the queue with a fresh retry budget")
         .WithDescription("For transient failures (TIMEOUT, LEASE_EXPIRED, RELEASE_LIMIT, EXCEPTION:<type>) after their cause is fixed. Every dead-lettered item is requeued; INVALID_INPUT and INVALID_PAYLOAD fail the same way again, so fixed files for INVALID_INPUT go to POST /api/cases. Returns how many items were requeued.")
         .WithName("rerunBatch")

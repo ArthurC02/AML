@@ -1,5 +1,4 @@
 using System.Net;
-using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.SharedKernel;
 using Aml.Infra.PublicTextReading.Platform;
 using Aml.Services.Cases;

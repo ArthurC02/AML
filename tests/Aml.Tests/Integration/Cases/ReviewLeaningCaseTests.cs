@@ -3,7 +3,6 @@ using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Explanation;
 using Aml.Core.Cases.Report;
 using Aml.Core.Cases.State;
-using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
@@ -32,8 +31,8 @@ public class ReviewLeaningCaseTests
         var explanation = ExplanationBuilder.Build(input, analysis);
         var hit = Assert.Single(explanation.Hits);
         var t0 = new DateTimeOffset(2026, 12, 16, 8, 0, 0, TimeSpan.Zero);
-        var hits = CaseReport.Of(new CaseRecord("c1", "s1", "e1", CaseStatus.Open, 1, 1, t0, t0),
-            new AnalysisRecord("c1", 1, ScreeningAssessment.Review, analysis, explanation, null, null, t0), ReportView.Summary).Tables.Single(t => t.Name == "命中");
+        var hits = CaseReport.Of(new CaseRecord(new CaseId("c1"), "s1", new TriggerEventId("e1"), CaseStatus.Open, 1, 1, t0, t0),
+            new AnalysisRecord(new CaseId("c1"), 1, ScreeningAssessment.Review, analysis, explanation, null, null, t0), ReportView.Summary).Tables.Single(t => t.Name == "命中");
         var row = Assert.Single(hits.Rows);
         object? Cell(string header) => row[hits.Columns.Select(c => c.Header).ToList().IndexOf(header)];
 

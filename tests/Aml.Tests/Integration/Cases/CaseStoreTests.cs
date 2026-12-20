@@ -23,9 +23,9 @@ public sealed class CaseStoreTests : IDisposable
     public void Dispose() => _test.Dispose();
 
     private static CaseRecord NewCase(string trigger = "evt-1") =>
-        new(Guid.CreateVersion7().ToString(), "subject-1", trigger, CaseStatus.Open, 0, null, T0, T0);
+        new(new CaseId(Guid.CreateVersion7().ToString()), "subject-1", new TriggerEventId(trigger), CaseStatus.Open, 0, null, T0, T0);
 
-    private static AnalysisRecord Analysis(string caseId, int revision) =>
+    private static AnalysisRecord Analysis(CaseId caseId, int revision) =>
         new(caseId, revision, ScreeningAssessment.Review, new CaseAnalysis([], [], []), null, null, null, T0.AddMinutes(revision));
 
     [Fact]
@@ -75,9 +75,9 @@ public sealed class CaseStoreTests : IDisposable
         Assert.Equal(JsonSerializer.Serialize(stored, AmlJson.Options), JsonSerializer.Serialize(loaded, AmlJson.Options));
         Assert.Equal([(1, true), (2, false)], (await _store.RevisionsAsync(c.CaseId, ct)).Select(r => (r.Revision, r.Effective)));
 
-        Assert.Equal(other.CaseId, Assert.Single(await _store.SearchAsync(null, "evt-2", null, 10, ct)).CaseId);
+        Assert.Equal(other.CaseId, Assert.Single(await _store.SearchAsync(null, new TriggerEventId("evt-2"), null, 10, ct)).CaseId);
         var first = Assert.Single(await _store.SearchAsync("subject-1", null, null, 1, ct));
-        var next = Assert.Single(await _store.SearchAsync("subject-1", null, (first.CreatedAt, first.CaseId), 10, ct));
-        Assert.Equal(new[] { c.CaseId, other.CaseId }.Order(StringComparer.Ordinal), new[] { first.CaseId, next.CaseId });
+        var next = Assert.Single(await _store.SearchAsync("subject-1", null, (first.CreatedAt, first.CaseId.ToString()), 10, ct));
+        Assert.Equal(new[] { c.CaseId.ToString(), other.CaseId.ToString() }.Order(StringComparer.Ordinal), new[] { first.CaseId.ToString(), next.CaseId.ToString() });
     }
 }

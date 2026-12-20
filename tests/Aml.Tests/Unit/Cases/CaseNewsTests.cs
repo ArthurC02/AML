@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Aml.Core.Cases;
 using Aml.Core.Cases.Explanation;
-using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PublicTextReading.Digest;
@@ -31,8 +30,8 @@ public sealed class CaseNewsTests
         Assert.Equal(["S3", "S4"], digests[0].Select(d => d.SourceRef));
         Assert.Equal([("S1", "P1"), ("S2", "P2"), ("S3", "N1"), ("S4", "N2"), ("S5", "DJ:9#notes")],
             hits[0].Sources.Select(s => (s.Ref, s.Id)));
-        Assert.Equal(["S3", "S4"], hits[0].AllNewsDigests.Select(d => d.SourceRef));
-        Assert.Empty(hits[1].AllNewsDigests);
+        Assert.Equal(["S3", "S4"], hits[0].AllNewsDigests().Select(d => d.SourceRef));
+        Assert.Empty(hits[1].AllNewsDigests());
     }
 
     [Fact]
@@ -80,8 +79,8 @@ public sealed class CaseNewsTests
         var explanation = ExplanationBuilder.Build(input, analysis, digests: digests);
 
         Assert.Equal([First, Second, Third], model.Texts);
-        Assert.Equal([("DJ:9", 2), ("DJ:1", 0), ($"WEB:{new string('7', 64)}-1", 1)], explanation.Hits.Select(h => (h.ProfileKey.ToString(), h.AllNewsDigests.Count())));
-        Assert.All(explanation.Hits.SelectMany(h => h.AllNewsDigests), d => Assert.Equal(model.Version, d.Model?.Version));
+        Assert.Equal([("DJ:9", 2), ("DJ:1", 0), ($"WEB:{new string('7', 64)}-1", 1)], explanation.Hits.Select(h => (h.ProfileKey.ToString(), h.AllNewsDigests().Count())));
+        Assert.All(explanation.Hits.SelectMany(h => h.AllNewsDigests()), d => Assert.Equal(model.Version, d.Model?.Version));
     }
 
     private static (CaseInput Input, CaseAnalysis Analysis) CaseWithNews(bool includePage = false)
@@ -102,7 +101,7 @@ public sealed class CaseNewsTests
 
     private static PageRecord Page() =>
         new(PageId.Parse(new string('7', 64)), "https://example.test/article", PageStatus.Read, DateTimeOffset.UnixEpoch, null, null, Text: Third,
-            Persons: [new($"WEB:{new string('7', 64)}-1", Name, [Name], [], null, [], [], null, [], null, LegalStage.Unknown, null, null, [], [], PersonReadBy.RuleRead)]);
+            Persons: [new(ProfileKey.Of($"WEB:{new string('7', 64)}-1"), Name, [Name], [], null, [], [], null, [], null, LegalStage.Unknown, null, null, [], [], PersonReadBy.RuleRead)]);
 
     private sealed class CountingModel : INewsModel
     {

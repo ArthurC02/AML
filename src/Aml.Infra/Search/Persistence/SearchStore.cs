@@ -2,6 +2,7 @@ using System.Text.Json;
 using Aml.Contracts.Json;
 using Aml.Core.Search;
 using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Ids;
 using Aml.Infra.Jobs;
 using Aml.Infra.Persistence;
 using Aml.Services.Ports;
@@ -25,10 +26,10 @@ public sealed class SearchStore(SqliteDatabase db) : ISearchStore, IJobOwner
             return 0;
         }, ct);
 
-    public async Task<SearchRun?> GetAsync(string searchId, CancellationToken ct)
+    public async Task<SearchRun?> GetAsync(SearchId searchId, CancellationToken ct)
     {
         await using var c = await db.OpenAsync(ct).ConfigureAwait(false);
-        var row = await c.QuerySingleOrDefaultAsync<Row>(new CommandDefinition(db.Sql["Search.GetRun"], new { searchId }, cancellationToken: ct)).ConfigureAwait(false);
+        var row = await c.QuerySingleOrDefaultAsync<Row>(new CommandDefinition(db.Sql["Search.GetRun"], new { searchId = searchId.ToString() }, cancellationToken: ct)).ConfigureAwait(false);
         if (row is null) return null;
         // The columns win over the JSON: the job store fails a run behind a dead job in them alone.
         return JsonSerializer.Deserialize<SearchRun>(row.RunJson, AmlJson.Options)! with
@@ -42,30 +43,30 @@ public sealed class SearchStore(SqliteDatabase db) : ISearchStore, IJobOwner
     public Task SaveAsync(SearchRun run, CancellationToken ct) =>
         db.WriteAsync((c, tx) => c.ExecuteAsync(new CommandDefinition(db.Sql["Search.SaveRun"], Args(run), tx, cancellationToken: ct)), ct);
 
-    public Task SaveIntentAsync(string searchId, SearchWriteIntent intent, CancellationToken ct) =>
+    public Task SaveIntentAsync(SearchId searchId, SearchWriteIntent intent, CancellationToken ct) =>
         db.WriteAsync((c, tx) => c.ExecuteAsync(new CommandDefinition(db.Sql["Search.SaveWriteIntent"],
-            new { searchId, writeIntent = JsonSerializer.Serialize(intent, AmlJson.Options) }, tx, cancellationToken: ct)), ct);
+            new { searchId = searchId.ToString(), writeIntent = JsonSerializer.Serialize(intent, AmlJson.Options) }, tx, cancellationToken: ct)), ct);
 
-    public async Task<SearchWriteIntent?> GetIntentAsync(string searchId, CancellationToken ct)
+    public async Task<SearchWriteIntent?> GetIntentAsync(SearchId searchId, CancellationToken ct)
     {
         await using var c = await db.OpenAsync(ct).ConfigureAwait(false);
-        var json = await c.QuerySingleOrDefaultAsync<string?>(new CommandDefinition(db.Sql["Search.GetWriteIntent"], new { searchId }, cancellationToken: ct)).ConfigureAwait(false);
+        var json = await c.QuerySingleOrDefaultAsync<string?>(new CommandDefinition(db.Sql["Search.GetWriteIntent"], new { searchId = searchId.ToString() }, cancellationToken: ct)).ConfigureAwait(false);
         return json is null ? null : JsonSerializer.Deserialize<SearchWriteIntent>(json, AmlJson.Options);
     }
 
     Task IJobOwner.FailDeadLetteredAsync(SqliteConnection c, SqliteTransaction tx, CancellationToken ct) =>
         c.ExecuteAsync(new CommandDefinition(db.Sql["Search.FailDeadLettered"], null, tx, cancellationToken: ct));
 
-    Task IJobOwner.RequeueRerunAsync(SqliteConnection c, SqliteTransaction tx, string batchId, CancellationToken ct) =>
-        c.ExecuteAsync(new CommandDefinition(db.Sql["Search.RequeueRerun"], new { batchId }, tx, cancellationToken: ct));
+    Task IJobOwner.RequeueRerunAsync(SqliteConnection c, SqliteTransaction tx, BatchId batchId, CancellationToken ct) =>
+        c.ExecuteAsync(new CommandDefinition(db.Sql["Search.RequeueRerun"], new { batchId = batchId.ToString() }, tx, cancellationToken: ct));
 
     private static object Args(SearchRun run) => new
     {
-        searchId = run.SearchId,
-        caseId = run.CaseId,
+        searchId = run.SearchId.ToString(),
+        caseId = run.CaseId.ToString(),
         status = EnumCodes.Code(run.Status),
         problem = run.Problem,
-        jobId = run.JobId,
+        jobId = run.JobId.ToString(),
         requestedAt = FormatTime(run.RequestedAt),
         completedAt = run.CompletedAt is { } at ? FormatTime(at) : null,
         runJson = JsonSerializer.Serialize(run, AmlJson.Options),

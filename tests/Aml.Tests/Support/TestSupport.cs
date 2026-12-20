@@ -243,18 +243,18 @@ public sealed class LocalPages(Aml.Services.Ports.IPageStore store, Func<Uri, Ca
     public Task<IReadOnlyList<Aml.Core.PublicTextReading.Pages.PageReceipt>> SubmitAsync(IReadOnlyList<string> canonicalUrls, bool transient, CancellationToken ct) =>
         Receiver.SubmitAsync(canonicalUrls, transient, ct);
 
-    public Task ReleaseAsync(IReadOnlyList<Aml.Core.PublicTextReading.Pages.PageId> pageIds, CancellationToken ct) => Receiver.ReleaseAsync(pageIds, ct);
+    public Task ReleaseAsync(IReadOnlyList<PageId> pageIds, CancellationToken ct) => Receiver.ReleaseAsync(pageIds, ct);
 
-    public Task<Aml.Core.PublicTextReading.Pages.PageRecord?> GetAsync(Aml.Core.PublicTextReading.Pages.PageId pageId, CancellationToken ct) => Receiver.GetAsync(pageId, ct);
+    public Task<Aml.Core.PublicTextReading.Pages.PageRecord?> GetAsync(PageId pageId, CancellationToken ct) => Receiver.GetAsync(pageId, ct);
 
     /// <summary>The store's record of a stored page: the page with the fetch job and batch it is queued under.</summary>
-    public async Task<Aml.Services.Ports.PageUnderJob> StoredAsync(Aml.Core.PublicTextReading.Pages.PageId pageId, CancellationToken ct) => (await store.GetAsync(pageId, ct))!;
+    public async Task<Aml.Services.Ports.PageUnderJob> StoredAsync(PageId pageId, CancellationToken ct) => (await store.GetAsync(pageId, ct))!;
 
-    public IAsyncEnumerable<Aml.Core.PublicTextReading.Pages.SettledPage> GetAllAsync(IReadOnlyList<Aml.Core.PublicTextReading.Pages.PageId> pageIds, TimeSpan wait, CancellationToken ct) =>
+    public IAsyncEnumerable<Aml.Core.PublicTextReading.Pages.SettledPage> GetAllAsync(IReadOnlyList<PageId> pageIds, TimeSpan wait, CancellationToken ct) =>
         Receiver.GetAllAsync(pageIds, wait, ct);
 
-    public Task FetchAsync(Aml.Services.PublicTextReading.Pages.PageJob job, string jobId, bool lastAttempt, Func<Task> beforeWrite, CancellationToken ct, DateTimeOffset? deadline = null) =>
-        Fetcher.FetchAsync(job, jobId, lastAttempt, beforeWrite, ct, deadline);
+    public Task FetchAsync(Aml.Services.PublicTextReading.Pages.PageJob job, JobId? jobId, bool lastAttempt, Func<Task> beforeWrite, CancellationToken ct, DateTimeOffset? deadline = null) =>
+        Fetcher.FetchAsync(job, jobId!, lastAttempt, beforeWrite, ct, deadline);
 }
 
 public static class GoldenCaseFiles

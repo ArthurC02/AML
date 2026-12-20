@@ -37,17 +37,17 @@ public sealed class BatchTests : IDisposable
         await _jobs.ClaimAsync("dead-worker", 1, T0, T0.AddMinutes(1), ct);
 
         Assert.Equal((1, 0), await _jobs.ReclaimExpiredAsync(maxAttempts: 2, T0.AddMinutes(2), retryAt: T0.AddMinutes(2.5), ct));
-        Assert.Equal(JobStatus.Pending, (await _jobs.ListItemsAsync("b1", ct))[0].Status);
+        Assert.Equal(JobStatus.Pending, (await _jobs.ListItemsAsync(new("b1"), ct))[0].Status);
 
         // Not claimable before its retry delay: a job that took its worker down does not take down the next one at once.
         Assert.Empty(await _jobs.ClaimAsync("next-worker", 1, T0.AddMinutes(2.4), T0.AddMinutes(3), ct));
         await _jobs.ClaimAsync("dead-worker", 1, T0.AddMinutes(2.5), T0.AddMinutes(3), ct); // attempt 2 of 2
         Assert.Equal((0, 1), await _jobs.ReclaimExpiredAsync(maxAttempts: 2, T0.AddMinutes(4), T0.AddMinutes(4), ct));
-        var item = (await _jobs.ListItemsAsync("b1", ct))[0];
+        var item = (await _jobs.ListItemsAsync(new("b1"), ct))[0];
         Assert.Equal((JobStatus.DeadLetter, JobOutcome.LeaseExpired), (item.Status, item.ErrorCode));
 
-        Assert.Equal(1, await _jobs.RerunAsync("b1", T0.AddMinutes(5), ct));
-        item = (await _jobs.ListItemsAsync("b1", ct))[0];
+        Assert.Equal(1, await _jobs.RerunAsync(new("b1"), T0.AddMinutes(5), ct));
+        item = (await _jobs.ListItemsAsync(new("b1"), ct))[0];
         Assert.Equal((JobStatus.Pending, 0, null), (item.Status, item.AttemptCount, item.ErrorCode));
     }
 
@@ -66,7 +66,7 @@ public sealed class BatchTests : IDisposable
                 new { jobId = "bad", jobType = "T", batchId = "b1", idempotencyKey = "bad", payload = "{}", now = T0.UtcDateTime.ToString("O") }, tx, cancellationToken: ct));
             throw new InvalidOperationException("fails after its insert");
         }, ct);
-        var duplicates = _jobs.EnqueueAsync([new NewJob("d1", "T", "b1", "k0", "{}"), new NewJob("d2", "T", "b1", "dk", "{}"), new NewJob("d3", "T", "b1", "dk", "{}")], T0, ct);
+        var duplicates = _jobs.EnqueueAsync([new NewJob(new("d1"), "T", new("b1"), new("k0"), "{}"), new NewJob(new("d2"), "T", new("b1"), new("dk"), "{}"), new NewJob(new("d3"), "T", new("b1"), new("dk"), "{}")], T0, ct);
         var last = _db.WriteAsync((c, tx) => Task.FromResult(tx), ct);
         release.SetResult();
 
@@ -75,21 +75,21 @@ public sealed class BatchTests : IDisposable
         Assert.All(await Task.WhenAll(writes), Assert.True);
         await Assert.ThrowsAsync<InvalidOperationException>(() => failing);
         var queued = await duplicates;
-        var items = await _jobs.ListItemsAsync("b1", ct);
+        var items = await _jobs.ListItemsAsync(new("b1"), ct);
         Assert.Equal(41, items.Count);
-        Assert.DoesNotContain(items, j => j.JobId == "bad");
-        Assert.Equal(["d2"], queued); // writes run in the order they were queued: j0 already holds k0, and dk is queued once
+        Assert.DoesNotContain(items, j => j.JobId == new JobId("bad"));
+        Assert.Equal([new JobId("d2")], queued); // writes run in the order they were queued: j0 already holds k0, and dk is queued once
     }
 
     private sealed class UnavailableStore : ICaseStore
     {
         public Task<Aml.Core.Cases.State.CaseRecord> CreateAsync(Aml.Core.Cases.State.CaseRecord record, CancellationToken ct) => throw new TimeoutException("database unavailable");
-        public Task<Aml.Core.Cases.State.CaseRecord?> GetAsync(string caseId, CancellationToken ct) => throw new NotSupportedException();
+        public Task<Aml.Core.Cases.State.CaseRecord?> GetAsync(CaseId caseId, CancellationToken ct) => throw new NotSupportedException();
         public Task<bool> AcceptAnalysisAsync(Aml.Core.Cases.State.AnalysisRecord analysis, Aml.Core.Cases.CaseStatus status, IReadOnlyDictionary<string, string>? files, CancellationToken ct) => throw new NotSupportedException();
-        public Task<Aml.Core.Cases.State.AnalysisRecord?> GetAnalysisAsync(string caseId, int revision, CancellationToken ct) => throw new NotSupportedException();
-        public Task<IReadOnlyList<Aml.Core.Cases.State.RevisionLine>> RevisionsAsync(string caseId, CancellationToken ct) => throw new NotSupportedException();
-        public Task<IReadOnlyList<Aml.Core.Cases.State.CaseRecord>> SearchAsync(string? subjectRef, string? triggerEventId, (DateTimeOffset At, string Id)? after, int limit, CancellationToken ct) => throw new NotSupportedException();
-        public Task<IReadOnlyDictionary<string, string>?> LatestInputAsync(string caseId, CancellationToken ct) => throw new NotSupportedException();
+        public Task<Aml.Core.Cases.State.AnalysisRecord?> GetAnalysisAsync(CaseId caseId, int revision, CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyList<Aml.Core.Cases.State.RevisionLine>> RevisionsAsync(CaseId caseId, CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyList<Aml.Core.Cases.State.CaseRecord>> SearchAsync(string? subjectRef, Aml.Core.Cases.TriggerEventId? triggerEventId, (DateTimeOffset At, string Id)? after, int limit, CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyDictionary<string, string>?> LatestInputAsync(CaseId caseId, CancellationToken ct) => throw new NotSupportedException();
     }
 
     private static BatchItemRequest Item(string file) => new("s1", "e1", new Dictionary<string, string> { [file] = "" });

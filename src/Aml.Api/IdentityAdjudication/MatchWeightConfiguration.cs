@@ -1,4 +1,5 @@
 using Aml.Core.IdentityAdjudication.MatchWeights;
+using Aml.Infra.IdentityAdjudication.MatchWeights;
 
 namespace Aml.Api.IdentityAdjudication;
 
@@ -29,11 +30,11 @@ internal static partial class MatchWeightConfiguration
         {
             throw new InvalidOperationException($"{Key} ('{path}'): {ex.Message}", ex);
         }
-        // The lineage names the set by its version: a supplied set must not pass for any embedded default.
+        // The lineage names the set by its version: a supplied set must not pass for any default set, current or earlier.
         if (read.Version == FellegiSunterParameters.Default.Version)
-            throw new InvalidOperationException($"{Key} ('{path}'): the version '{read.Version}' is the embedded default's; a supplied set needs a version of its own.");
+            throw new InvalidOperationException($"{Key} ('{path}'): the version '{read.Version}' is the default set's; a supplied set needs a version of its own.");
         if (FellegiSunterParameters.EarlierDefaultVersions.Contains(read.Version))
-            throw new InvalidOperationException($"{Key} ('{path}'): the version '{read.Version}' was an earlier embedded default's; a supplied set needs a version of its own.");
+            throw new InvalidOperationException($"{Key} ('{path}'): the version '{read.Version}' was an earlier default set's; a supplied set needs a version of its own.");
         return read;
     }
 }

@@ -25,13 +25,13 @@ public class CaseViewsGoldenTests
         return (analysis, ExplanationBuilder.Build(input, analysis).Hits[0]);
     });
 
-    private static CaseRecord Case(int current, int? effective) => new("c1", "s1", "e1", CaseStatus.InReview, current, effective, T0, T0);
+    private static CaseRecord Case(int current, int? effective) => new(new CaseId("c1"), "s1", new TriggerEventId("e1"), CaseStatus.InReview, current, effective, T0, T0);
 
     private static AnalysisRecord Revision(int number, IReadOnlyList<HitExplanation> hits)
     {
         var (analysis, _) = Gc03.Value;
         var explanation = new CaseExplanation(ScreeningAssessment.Review, hits, [], [], null);
-        return new AnalysisRecord("c1", number, ScreeningAssessment.Review, analysis, explanation, null, null, T0);
+        return new AnalysisRecord(new CaseId("c1"), number, ScreeningAssessment.Review, analysis, explanation, null, null, T0);
     }
 
     [Fact]
@@ -82,7 +82,7 @@ public class CaseViewsGoldenTests
     private static readonly Evidence Gender = E(EvidenceGroup.Gender, Strength.None, Direction.Conflict, ReasonCodes.GenderConflict);
     private static readonly Evidence Address = E(EvidenceGroup.Address, Strength.Low);
 
-    private static EvidenceGroup[] Decisive(HitExplanation h) => [.. CaseViews.Hit("c1", 1, h).DecisiveEvidence?.Select(e => e.Group) ?? []];
+    private static EvidenceGroup[] Decisive(HitExplanation h) => [.. CaseViews.Hit(new CaseId("c1"), 1, h).DecisiveEvidence?.Select(e => e.Group) ?? []];
 
     [Fact]
     public void On_rows_2_to_5_the_strongest_support_decides()
@@ -94,7 +94,7 @@ public class CaseViewsGoldenTests
             Conflicts = [Gender],
         };
         Assert.Equal([EvidenceGroup.Document, EvidenceGroup.DateOfBirth, EvidenceGroup.Employment], Decisive(hit));
-        Assert.Null(CaseViews.Hit("c1", 1, hit).EvidenceNote);
+        Assert.Null(CaseViews.Hit(new CaseId("c1"), 1, hit).EvidenceNote);
         Assert.Equal(EvidenceGroup.Document, Decisive(hit with { Stage3Row = 5 })[0]);
     }
 
@@ -124,14 +124,14 @@ public class CaseViewsGoldenTests
             Conflicts = [Conflict(EvidenceGroup.Gender, ReasonCodes.GenderConflict), Conflict(EvidenceGroup.TemporalRole, ReasonCodes.ImpossibleAgeAtReportedEvent)],
             ReasonCodes = [ReasonCodes.ImpossibleAgeAtReportedEvent, ReasonCodes.SourceQualityDowngrade],
         };
-        var h = CaseViews.Hit("c1", 1, hard);
+        var h = CaseViews.Hit(new CaseId("c1"), 1, hard);
         Assert.Equal([EvidenceGroup.TemporalRole], h.DecisiveEvidence!.Select(e => e.Group));
         Assert.Equal(ReasonCodes.ImpossibleAgeAtReportedEvent, h.HardConflict);
         Assert.Equal([ReasonCodes.ImpossibleAgeAtReportedEvent, ReasonCodes.SourceQualityDowngrade], h.ReasonCodes!);
         Assert.Null(h.EvidenceNote);
 
         // Rules with no evidence of their own list none: a death before the subject's birth, a non-Person subject.
-        var death = CaseViews.Hit("c1", 1, hit with
+        var death = CaseViews.Hit(new CaseId("c1"), 1, hit with
         {
             Stage3Row = null,
             HardConflict = ReasonCodes.DeathBeforeCustomerBirth,
@@ -141,7 +141,7 @@ public class CaseViewsGoldenTests
         });
         Assert.Null(death.DecisiveEvidence);
         Assert.Null(death.EvidenceNote);
-        var entity = CaseViews.Hit("c1", 1, hit with { Stage3Row = null, Support = [Address], Conflicts = [], ReasonCodes = [ReasonCodes.NonPersonSubjectReview] });
+        var entity = CaseViews.Hit(new CaseId("c1"), 1, hit with { Stage3Row = null, Support = [Address], Conflicts = [], ReasonCodes = [ReasonCodes.NonPersonSubjectReview] });
         Assert.Null(entity.DecisiveEvidence);
         Assert.Equal([ReasonCodes.NonPersonSubjectReview], entity.ReasonCodes!);
     }
@@ -152,7 +152,7 @@ public class CaseViewsGoldenTests
     public void A_stored_match_whose_first_code_names_no_current_rule_still_gives_a_view()
     {
         const string stored = "DIRECT_NAME_BIRTH_MATCH：姓名不常見";
-        var h = CaseViews.Hit("c1", 1, Gc03.Value.Hit with
+        var h = CaseViews.Hit(new CaseId("c1"), 1, Gc03.Value.Hit with
         {
             IdentityDecision = IdentityDecision.Match,
             Stage3Row = null,
@@ -166,7 +166,7 @@ public class CaseViewsGoldenTests
     [Fact]
     public void Row_6_without_conflicts_has_only_the_note()
     {
-        var none = CaseViews.Hit("c1", 1, Gc03.Value.Hit with { Stage3Row = 6, Support = [], Conflicts = [] });
+        var none = CaseViews.Hit(new CaseId("c1"), 1, Gc03.Value.Hit with { Stage3Row = 6, Support = [], Conflicts = [] });
         Assert.Null(none.DecisiveEvidence);
         Assert.Equal("僅前提條件相符", none.EvidenceNote);
         Assert.Equal("/api/cases/c1/hits/1?view=detail&revision=1", none.Detail);
@@ -177,7 +177,7 @@ public class CaseViewsGoldenTests
     {
         var c = Gc03.Value.Hit.SourceConditions[0];
         var hit = Gc03.Value.Hit with { SourceConditions = [c with { Type = ListType.Pep, Status = ConditionStatus.NotHit }, c with { Type = ListType.Sie, Status = ConditionStatus.Hit }] };
-        Assert.Equal([ListType.Sie], CaseViews.Hit("c1", 1, hit).SourceConditions!);
+        Assert.Equal([ListType.Sie], CaseViews.Hit(new CaseId("c1"), 1, hit).SourceConditions!);
     }
 
 }

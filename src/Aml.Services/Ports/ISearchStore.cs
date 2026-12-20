@@ -14,11 +14,11 @@ public interface ISearchStore
     Task QueueAsync(SearchRun run, NewJob job, CancellationToken ct);
 
     /// <summary>A run whose job was dead-lettered reads FAILED with the job's error code.</summary>
-    Task<SearchRun?> GetAsync(string searchId, CancellationToken ct);
+    Task<SearchRun?> GetAsync(SearchId searchId, CancellationToken ct);
 
     Task SaveAsync(SearchRun run, CancellationToken ct);
 
-    Task SaveIntentAsync(string searchId, SearchWriteIntent intent, CancellationToken ct);
+    Task SaveIntentAsync(SearchId searchId, SearchWriteIntent intent, CancellationToken ct);
 
-    Task<SearchWriteIntent?> GetIntentAsync(string searchId, CancellationToken ct);
+    Task<SearchWriteIntent?> GetIntentAsync(SearchId searchId, CancellationToken ct);
 }

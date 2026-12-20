@@ -23,7 +23,7 @@ internal static partial class SearchRunConfiguration
         services.AddSingleton(sp =>
         {
             var logger = sp.GetRequiredService<ILogger<SearchService>>();
-            return new KeptPages(sp.GetRequiredService<IReceivedPages>(), options, sp.GetRequiredService<TimeProvider>(), (id, error) => NotReleased(logger, id, error));
+            return new KeptPages(sp.GetRequiredService<IReceivedPages>(), options, sp.GetRequiredService<TimeProvider>(), (id, error) => NotReleased(logger, id.ToString(), error));
         });
         services.AddSingleton(sp =>
         {
@@ -33,8 +33,14 @@ internal static partial class SearchRunConfiguration
         });
     }
 
+    private static void Changed(ILogger logger, SearchId searchId, SearchRunStatus status, int queriesSent, int pagesKept)
+    {
+        var text = searchId.ToString();
+        LogChanged(logger, text, status, queriesSent, pagesKept);
+    }
+
     [LoggerMessage(Level = LogLevel.Information, Message = "Search {SearchId}: {Status}, {QueriesSent} queries sent, {PagesKept} pages kept")]
-    private static partial void Changed(ILogger logger, string searchId, SearchRunStatus status, int queriesSent, int pagesKept);
+    private static partial void LogChanged(ILogger logger, string searchId, SearchRunStatus status, int queriesSent, int pagesKept);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Search {SearchId}: its pages were not released ({Error}); the one-day bound removes them")]
     private static partial void NotReleased(ILogger logger, string searchId, string error);

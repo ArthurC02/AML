@@ -52,7 +52,7 @@ public class StageReadAheadCaseBudgetTests : ServiceTestBase
         return one with
         {
             Rows = [.. one.Rows.Where(r => r.ProfileId != id), .. ids.SelectMany(i => one.Rows.Where(r => r.ProfileId == id).Select(r => r with { ProfileId = i }))],
-            Profiles = ids.ToDictionary(i => i, i => one.Profiles[id] with { ProfileKey = Core.PartiesAndLists.ProfileKey.Of("DJ:" + i) }),
+            Profiles = ids.ToDictionary(i => i, i => one.Profiles[id] with { ProfileKey = ProfileKey.Of("DJ:" + i) }),
             NewsByProfileId = shape == "none" ? new Dictionary<string, IReadOnlyList<NewsItem>>()
                 : ids.ToDictionary(i => i, i => (IReadOnlyList<NewsItem>)[.. news.Select(n => n with { ProfileId = i })]),
         };
@@ -86,8 +86,8 @@ public class StageReadAheadCaseBudgetTests : ServiceTestBase
         var service = new CaseService(_cases, clock, TestDates.Taipei, "test", new ProfileLineage(FakeProfileExports.AsIs), stageReaders: [new Classifier(), llm],
             observeStageReader: r => new LoggingStageReader(r, log, clock), observeStageCall: LoggingStageReader.ObserveCalls(log, clock));
         var key = $"{shape}-{script}-{ahead}";
-        await service.CreateAsync("s-" + key, "e-" + key, Input(shape), ct, caseId: "c-" + key);
-        return (JsonSerializer.Serialize((await _cases.GetAnalysisAsync("c-" + key, 1, ct))!.Result, AmlJson.Options), calls, log.Messages);
+        await service.CreateAsync("s-" + key, new TriggerEventId("e-" + key), Input(shape), ct, caseId: new CaseId("c-" + key));
+        return (JsonSerializer.Serialize((await _cases.GetAnalysisAsync(new CaseId("c-" + key), 1, ct))!.Result, AmlJson.Options), calls, log.Messages);
     }
 
     /// <param name="limits">Each call's limit in seconds, in order (timeout 60 s, budget 90 s).</param>
@@ -120,9 +120,9 @@ public class StageReadAheadCaseBudgetTests : ServiceTestBase
         var llm = new BudgetedStageReader("llm", ollama.Read, TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(90), ollama.ReadAsync);
         var service = new CaseService(_cases, TimeProvider.System, TestDates.Taipei, "test", new ProfileLineage(FakeProfileExports.AsIs), stageReaders: [llm]);
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.CreateAsync("s-cancel", "e-cancel", Input("three"), cts.Token, caseId: "c-cancel"));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.CreateAsync("s-cancel", new TriggerEventId("e-cancel"), Input("three"), cts.Token, caseId: new CaseId("c-cancel")));
 
         Assert.Equal(1, server.Calls);
-        Assert.Equal(0, (await _cases.GetAsync("c-cancel", TestContext.Current.CancellationToken))!.CurrentRevision);
+        Assert.Equal(0, (await _cases.GetAsync(new CaseId("c-cancel"), TestContext.Current.CancellationToken))!.CurrentRevision);
     }
 }

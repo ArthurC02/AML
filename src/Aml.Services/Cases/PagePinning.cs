@@ -2,6 +2,7 @@ using Aml.Contracts.Cases;
 using Aml.Core.Cases;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Ids;
 using Aml.Services.PublicTextReading.Pages;
 
 namespace Aml.Services.Cases;

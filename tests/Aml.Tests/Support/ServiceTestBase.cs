@@ -54,6 +54,6 @@ public abstract class ServiceTestBase : IDisposable
     protected JobDispatcher Dispatcher(BatchOptions? options = null) =>
         new(_jobs, options ?? new BatchOptions(), TimeProvider.System, new CaseAnalysisJob(_caseService, new TxtCaseReader()));
 
-    protected static AnalysisRecord Partial(string caseId, int revision) =>
+    protected static AnalysisRecord Partial(CaseId caseId, int revision) =>
         new(caseId, revision, ScreeningAssessment.NotEvaluated, new CaseAnalysis([], [], []), null, null, null, T0);
 }

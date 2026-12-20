@@ -2,6 +2,7 @@ using System.Text.Json;
 using Aml.Contracts.Json;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Ids;
 using Aml.Infra.Jobs;
 using Aml.Infra.Persistence;
 using Aml.Services.Ports;
@@ -38,7 +39,7 @@ public sealed class PageStore(SqliteDatabase db) : IPageStore, IJobOwner
             return new PageUnderJob(new PageRecord(PageId.Parse(row.PageId), row.CanonicalUrl, EnumCodes.ParseCode<PageStatus>(row.Status), ParseTime(row.RequestedAt),
                 row.Problem, row.FinalUrl, row.MediaType, row.Title, row.FetchedAt is null ? null : ParseTime(row.FetchedAt), row.ContentHash, row.MainText,
                 reading?.Persons, reading?.OtherEvents, reading?.Model, PartialDate.Parse(row.PublishedOn),
-                row.PublishedOnSource is null ? null : EnumCodes.ParseCode<PublicationSource>(row.PublishedOnSource), reading?.Judgment), row.JobId, row.BatchId);
+                row.PublishedOnSource is null ? null : EnumCodes.ParseCode<PublicationSource>(row.PublishedOnSource), reading?.Judgment), row.JobId is null ? null : new JobId(row.JobId), row.BatchId is null ? null : new BatchId(row.BatchId));
         })];
     }
 
@@ -100,7 +101,7 @@ public sealed class PageStore(SqliteDatabase db) : IPageStore, IJobOwner
             for (var i = 0; i < pages.Count; i++)
             {
                 var (page, job) = pages[i];
-                var args = new { pageId = page.PageId.ToString(), canonicalUrl = page.Url, now = FormatTime(page.RequestedAt), jobId = job.JobId, batchId = job.BatchId, transient };
+                var args = new { pageId = page.PageId.ToString(), canonicalUrl = page.Url, now = FormatTime(page.RequestedAt), jobId = job.JobId.ToString(), batchId = job.BatchId.ToString(), transient };
                 marked[i] = await c.ExecuteAsync(new CommandDefinition(db.Sql["Page.QueuePage"], args, tx, cancellationToken: ct)).ConfigureAwait(false) == 1
                     || await InsertedAsync(c, tx, "Page.InsertPage", args, ct).ConfigureAwait(false);
             }
@@ -197,7 +198,7 @@ public sealed class PageStore(SqliteDatabase db) : IPageStore, IJobOwner
     private async Task<bool> QueueJobAsync(SqliteConnection c, SqliteTransaction tx, PageId pageId, NewJob job, string now, CancellationToken ct)
     {
         if (await JobStore.TryEnqueueAsync(db, c, tx, job with { CaseId = null }, now, ct).ConfigureAwait(false)) return true;
-        var args = new { pageId = pageId.ToString(), jobId = job.JobId, idempotencyKey = job.IdempotencyKey, now };
+        var args = new { pageId = pageId.ToString(), jobId = job.JobId.ToString(), idempotencyKey = job.IdempotencyKey.ToString(), now };
         await c.ExecuteAsync(new CommandDefinition(db.Sql["Page.RequeueFetchJob"], args, tx, cancellationToken: ct)).ConfigureAwait(false);
         return await c.ExecuteAsync(new CommandDefinition(db.Sql["Page.PageUnderKeyJob"], args, tx, cancellationToken: ct)).ConfigureAwait(false) == 1;
     }
@@ -211,7 +212,7 @@ public sealed class PageStore(SqliteDatabase db) : IPageStore, IJobOwner
         return db.WriteAsync(async (c, tx) => await c.ExecuteAsync(new CommandDefinition(db.Sql["Page.SavePage"], new
         {
             pageId = page.PageId.ToString(),
-            jobId = stored.JobId,
+            jobId = stored.JobId?.ToString(),
             status = EnumCodes.Code(page.Status),
             problem = page.Problem,
             finalUrl = page.FinalUrl,

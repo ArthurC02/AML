@@ -1,6 +1,4 @@
 using System.Globalization;
-using System.Text.Json;
-using System.Text.Json.Serialization;
 using Aml.Core.IdentityAdjudication.DirectMatches;
 using Aml.Core.IdentityAdjudication.PairEvidence;
 using Aml.Core.PartiesAndLists.Parties;
@@ -15,7 +13,7 @@ public sealed record FellegiSunterLevel(double M, double U);
 /// <summary>A partial level may honestly weigh either way.</summary>
 internal enum LevelSense { Agrees, Differs, Partial }
 
-/// <summary>A supplied <see cref="Levels"/> table replaces the default's whole table; each initial value equals the embedded file's (a test keeps them equal).</summary>
+/// <summary>A supplied <see cref="Levels"/> table replaces the default's whole table; each initial value equals the trained set's file (a test keeps them equal).</summary>
 public sealed record FellegiSunterParameters
 {
     // A levels table the file does not give: Validated puts the default set's table in its place.
@@ -63,47 +61,29 @@ public sealed record FellegiSunterParameters
     /// <summary>A farther name is never weaker evidence against than a nearer one: an unparameterised far name borrows the near name's term.</summary>
     public bool FarNameTakesNearWeight { get; init; } = true;
 
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    /// <summary>The trained set fs-synthetic-2 (tools/Aml.MatchEval/FS-SYNTHETIC-2.md, its file's table in its order) with MATCH at 23.61 and no lower threshold.</summary>
+    public static FellegiSunterParameters Default { get; } = new FellegiSunterParameters
     {
-        WriteIndented = true,
-        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
-        Converters = { new ExactCode<Strength>(), new ExactCode<EvidenceGroup>() },
-    };
-
-    // One exact code a value (MEDIUM, DATE_OF_BIRTH): no number, no other casing, no comma-separated list.
-    private sealed class ExactCode<T> : JsonConverter<T> where T : struct, Enum
-    {
-        public override T Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        Version = "fs-synthetic-2-t1",
+        Levels = new Dictionary<string, FellegiSunterLevel>
         {
-            if (reader.TokenType != JsonTokenType.String) throw new JsonException();
-            var code = reader.GetString();
-            return Enum.GetValues<T>().Where(v => EnumCodes.Code(v) == code).Select(v => (T?)v).FirstOrDefault() ?? throw new JsonException();
-        }
+            ["DATE_OF_BIRTH:DAY"] = new(0.3263290607270435, 0.003619331488183947),
+            ["DATE_OF_BIRTH:YEAR"] = new(0.41332212649716327, 0.02150308707685757),
+            ["DOCUMENT:DIFFERENT"] = new(0.5174506828528073, 0.9956803455723542),
+            ["GENDER:DIFFERENT"] = new(0.004346926102256262, 0.13647381178206344),
+            ["GENDER:EXACT"] = new(0.9954460774166839, 0.8634208030350933),
+            ["NAME:EXACT"] = new(0.7840165721761884, 0.2805881848580983),
+            ["NAME:PARTIAL_NEAR"] = new(0.13508504143044048, 0.6879447826459745),
+            ["STATED_AGE:AGREES"] = new(0.9286775631500743, 0.07900146842878121),
+            ["STATED_AGE:DIFFERENT"] = new(0.06983655274888559, 0.920704845814978),
+            ["STATED_BIRTH_DATE:DIFFERENT"] = new(0.10304789550072568, 0.9973640856672158),
+            ["STATED_GENDER:AGREES"] = new(0.9160545645330536, 0.5909247163973874),
+            ["STATED_GENDER:DIFFERENT"] = new(0.08289611752360965, 0.4087315228600894),
+        },
+    }.Validated();
 
-        public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options) => writer.WriteStringValue(EnumCodes.Code(value));
-    }
-
-    /// <summary>The trained set fs-synthetic-2 (tools/Aml.MatchEval/FS-SYNTHETIC-2.md) with MATCH at 23.61 and no lower threshold.</summary>
-    public static FellegiSunterParameters Default { get; } = FromJson(EmbeddedTables.Text("fs-synthetic-2-t1.json"));
-
-    /// <summary>Stored results may name these, so a supplied set may not; a new embedded default adds its predecessor here.</summary>
+    /// <summary>Stored results may name these, so a supplied set may not; a new default set adds its predecessor here.</summary>
     public static IReadOnlyList<string> EarlierDefaultVersions { get; } = ["fs-shadow-0.1", "fs-calibration-0.1", "fs-calibration-0.2", "fs-placeholder-0.3", "fs-synthetic-2"];
-
-    public string ToJson() => JsonSerializer.Serialize(this, Json);
-
-    public static FellegiSunterParameters FromJson(string json)
-    {
-        FellegiSunterParameters? read;
-        try
-        {
-            read = JsonSerializer.Deserialize<FellegiSunterParameters>(json, Json);
-        }
-        catch (JsonException ex)
-        {
-            throw new InvalidOperationException($"Not a Fellegi-Sunter parameter set: {ex.Message}", ex);
-        }
-        return (read ?? throw new InvalidOperationException("Not a Fellegi-Sunter parameter set: the file is empty.")).Validated();
-    }
 
     /// <summary>A set without a levels table takes the default's whole table, never a merge; a table given empty stays empty.</summary>
     public FellegiSunterParameters Validated()

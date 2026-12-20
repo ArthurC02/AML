@@ -5,9 +5,9 @@ using Aml.Core.Cases.Conditions;
 using Aml.Core.Cases.Explanation;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.IdentityAdjudication.DirectMatches;
-using Aml.Core.PartiesAndLists;
 using Aml.Core.Search;
 using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Ids;
 
 namespace Aml.Core.Cases.State;
 
@@ -39,16 +39,16 @@ public sealed record PageUrlCounts(
 
 /// <summary>The Case's PIN_CASE_PAGES job (external-sources.md#received-url-source-2), as its job row stands.</summary>
 public sealed record PageReadingJob(
-    [property: Description("工作編號")] string JobId,
-    [property: Description("工作所在的批次編號：工作為 DEAD_LETTER 時，以 POST /api/batches/{batchId}/rerun 重新執行")] string BatchId,
+    [property: Description("工作編號")] JobId JobId,
+    [property: Description("工作所在的批次編號：工作為 DEAD_LETTER 時，以 POST /api/batches/{batchId}/rerun 重新執行")] BatchId BatchId,
     [property: Description("工作狀態：PENDING（等待執行，或網頁仍在讀取而延後）、RUNNING、SUCCEEDED、DEAD_LETTER；PENDING 與 RUNNING 表示仍有網頁在讀取")] string Status,
     [property: Description("工作寫入的 revision；尚未完成或未寫入時為 null")] int? Revision,
     [property: Description("最近一次的錯誤或延後代碼（如 CASE_PAGES_PENDING），見 /api/codes；完成時為 null")] string? ErrorCode);
 
 public sealed record CaseSummary(
-    [property: Description("案件編號")] string CaseId,
+    [property: Description("案件編號")] CaseId CaseId,
     [property: Description("受檢對象參考碼：呼叫端的不透明參考，不得為客戶編號或證件號碼")] string SubjectRef,
-    [property: Description("觸發事件編號")] string TriggerEventId,
+    [property: Description("觸發事件編號")] TriggerEventId TriggerEventId,
     [property: Description("案件狀態")] CaseStatus Status,
     [property: Description("最新 revision")] int CurrentRevision,
     [property: Description("生效 revision；尚無完整分析時為 null")] int? EffectiveRevision,
@@ -105,11 +105,11 @@ public static class CaseViews
     public const int MaxHits = 10;
     public const int MaxEvidence = 3;
 
-    public static string HitLink(string caseId, int hit, int revision) => $"/api/cases/{caseId}/hits/{hit}?revision={revision}&view=summary";
+    public static string HitLink(CaseId caseId, int hit, int revision) => $"/api/cases/{caseId}/hits/{hit}?revision={revision}&view=summary";
 
-    public static string RevisionsLink(string caseId) => $"/api/cases/{caseId}/revisions";
+    public static string RevisionsLink(CaseId caseId) => $"/api/cases/{caseId}/revisions";
 
-    public static string RevisionLink(string caseId, int revision) => $"{RevisionsLink(caseId)}/{revision}";
+    public static string RevisionLink(CaseId caseId, int revision) => $"{RevisionsLink(caseId)}/{revision}";
 
     private static IReadOnlyList<T>? NullIfEmpty<T>(IReadOnlyList<T> items) => items.Count == 0 ? null : items;
 
@@ -134,7 +134,7 @@ public static class CaseViews
     }
 
     // A HIT pair first: it is never left out while a REVIEW or lower pair is shown.
-    private static List<HitLine> HitLinesByPriority(string caseId, int revision, IReadOnlyList<HitExplanation> hits) =>
+    private static List<HitLine> HitLinesByPriority(CaseId caseId, int revision, IReadOnlyList<HitExplanation> hits) =>
         hits.OrderBy(h => h.PairResult != ScreeningAssessment.Hit).ThenBy(h => h.ReviewPriority ?? (ReviewPriority)int.MaxValue).ThenBy(h => h.HitNumber)
             .Select(h => new HitLine(h.HitNumber, h.ProfileKey.Id, h.ProfileKey, h.ProfileName, h.PairResult, h.ReviewPriority, h.IdentityDecision, HitLink(caseId, h.HitNumber, revision)))
             .ToList();
@@ -148,7 +148,7 @@ public static class CaseViews
             + (newerRevisionIncomplete ? $"；revision {c.CurrentRevision} 未完成，未取代此結果" : "");
     }
 
-    public static HitSummary Hit(string caseId, int revision, HitExplanation h)
+    public static HitSummary Hit(CaseId caseId, int revision, HitExplanation h)
     {
         var decisive = DecisiveEvidence(h);
         return new(h.HitNumber, revision, h.ProfileKey.Id, h.ProfileKey, h.ProfileName,

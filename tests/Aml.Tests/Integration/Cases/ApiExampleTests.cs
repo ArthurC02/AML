@@ -13,14 +13,14 @@ namespace Aml.Tests.Integration.Cases;
 [Integration(typeof(CaseViews))]
 public class ApiExampleTests
 {
-    public const string CaseId = "0199a3c2-5b7e-7c3d-9f10-2a4b6c8d0e03";
+    private static readonly Core.SharedKernel.Ids.CaseId CaseId = new("0199a3c2-5b7e-7c3d-9f10-2a4b6c8d0e03");
     public const string ProfileName = "王大明";
 
     [Fact]
     public void The_openapi_examples_are_the_gc03_summaries()
     {
         var (stored, rev) = CaseViewGoldenTests.Stored("GC-03");
-        var c = stored with { CaseId = CaseId, SubjectRef = "CUST-REF-0003", TriggerEventId = "ALERT-0003" };
+        var c = stored with { CaseId = CaseId, SubjectRef = "CUST-REF-0003", TriggerEventId = new("ALERT-0003") };
         var hit = Assert.Single(rev.Explanation!.Hits);
         var summary = CaseViews.Summary(c, rev);
         var examples = new Dictionary<string, object>

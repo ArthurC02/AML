@@ -247,7 +247,7 @@ public sealed class PageRetryTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         var pages = Pages();
         var queued = await pages.StoredAsync((await pages.SubmitOneAsync(Url, transient: false, ct)).PageId, ct);
-        Assert.False(await _pages.SaveAsync(queued with { JobId = "another", Page = queued.Page with { Status = PageStatus.Refused, Problem = "ROBOTS_DISALLOWED" } }, ct));
+        Assert.False(await _pages.SaveAsync(queued with { JobId = new JobId("another"), Page = queued.Page with { Status = PageStatus.Refused, Problem = "ROBOTS_DISALLOWED" } }, ct));
         Assert.True(await _pages.SaveAsync(queued with { Page = queued.Page with { Status = PageStatus.Refused, Problem = "ROBOTS_DISALLOWED", FetchedAt = T0 } }, ct));
         Assert.False(await _pages.SaveAsync(queued with { Page = queued.Page with { Status = PageStatus.Failed, Problem = "HTTP_STATUS:503", FetchedAt = T0 } }, ct));
         var page = (await _pages.GetAsync(queued.Page.PageId, ct))!.Page;

@@ -66,7 +66,7 @@ public static class SyntheticMeasure
     /// factor here too. The generated records are Person records.
     /// </summary>
     public static IdentityScore Score(CandidateTruth t, IdentityResult identity, ScoringPolicy? policy = null) =>
-        ScoringRule.Account(identity, [], entityRecord: false, fromPage: Aml.Core.PartiesAndLists.ProfileKey.Of(t.ProfileKey).IsWeb, policy).Identity;
+        ScoringRule.Account(identity, [], entityRecord: false, fromPage: Aml.Core.SharedKernel.Ids.ProfileKey.Of(t.ProfileKey).IsWeb, policy).Identity;
 
     public static bool IsAutomatic(ScreeningAssessment? r) => r is ScreeningAssessment.Hit or ScreeningAssessment.NoHit or ScreeningAssessment.NotApplicable;
 

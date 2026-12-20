@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Aml.Contracts.Json;
 using Aml.Core.Cases;
+using Aml.Core.SharedKernel.Ids;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
 using Aml.Services.PublicTextReading.Stages;
@@ -18,11 +19,11 @@ public sealed class CaseAnalysisJob(CaseService cases, ICaseInputFiles caseFiles
     public string JobType => JobTypes.AnalyzeCase;
 
     /// <summary>The trigger's length goes first, so a ':' inside a ref cannot give two (trigger, subject) items one key.</summary>
-    public static string IdempotencyKey(BatchItemRequest item) => $"{JobTypes.AnalyzeCase}:{item.TriggerEventId.Length}:{item.TriggerEventId}:{item.SubjectRef}";
+    public static IdempotencyKey IdempotencyKey(BatchItemRequest item) => new($"{JobTypes.AnalyzeCase}:{item.TriggerEventId.Length}:{item.TriggerEventId}:{item.SubjectRef}");
 
     /// <summary>One job per item, all under <paramref name="batchId"/>.</summary>
-    public static IReadOnlyList<NewJob> Jobs(string batchId, IEnumerable<BatchItemRequest> items) =>
-        [.. items.Select(item => new NewJob(Guid.CreateVersion7().ToString(), JobTypes.AnalyzeCase, batchId, IdempotencyKey(item), JsonSerializer.Serialize(item, AmlJson.Options)))];
+    public static IReadOnlyList<NewJob> Jobs(BatchId batchId, IEnumerable<BatchItemRequest> items) =>
+        [.. items.Select(item => new NewJob(new JobId(Guid.CreateVersion7().ToString()), JobTypes.AnalyzeCase, batchId, IdempotencyKey(item), JsonSerializer.Serialize(item, AmlJson.Options)))];
 
     /// <summary>Unusable files are refused: retrying them cannot help. What else the reader throws is its own fault, not the files'.</summary>
     public async Task<JobOutcome> RunAsync(JobAttempt attempt, CancellationToken ct)
@@ -30,7 +31,7 @@ public sealed class CaseAnalysisJob(CaseService cases, ICaseInputFiles caseFiles
         if (JobPayload.Read<BatchItemRequest>(attempt.Payload) is not { SubjectRef: not null, TriggerEventId: not null, Files: not null } item)
             return new JobOutcome.DeadLetter(JobOutcome.InvalidPayload);
         if (Read(item.Files) is not { } input) return new JobOutcome.DeadLetter(InvalidInput);
-        var record = await cases.CreateAsync(item.SubjectRef, item.TriggerEventId, input, ct, item.Files, attempt.BeforeWrite, attempt.JobId, attempt.LastAttempt).ConfigureAwait(false);
+        var record = await cases.CreateAsync(item.SubjectRef, new TriggerEventId(item.TriggerEventId), input, ct, item.Files, attempt.BeforeWrite, new CaseId(attempt.JobId.Value), attempt.LastAttempt).ConfigureAwait(false);
         // Queued once: a re-run of this job after a lost write queues none.
         if (casePages is not null) await casePages.QueueAsync(record.CaseId, item.Files, ct).ConfigureAwait(false);
         return new JobOutcome.Done(record.CaseId, record.CurrentRevision);

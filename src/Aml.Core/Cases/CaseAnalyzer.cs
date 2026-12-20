@@ -5,7 +5,6 @@ using Aml.Core.IdentityAdjudication;
 using Aml.Core.IdentityAdjudication.DecisionOrder;
 using Aml.Core.IdentityAdjudication.DirectMatches;
 using Aml.Core.IdentityAdjudication.MatchWeights;
-using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PartiesAndLists.Retrieval;
@@ -13,6 +12,7 @@ using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Ids;
 
 namespace Aml.Core.Cases;
 
@@ -87,8 +87,8 @@ public static class CaseAnalyzer
         var pages = (input.Pages ?? [])
             .SelectMany(page => (page.Persons ?? []).Select(person => (Person: person, News: PageCandidates.News(page, person), PageCandidates.Profile(person).Names)))
             // A person written only in masked forms is never a candidate.
-            .Where(x => x.Names.Count > 0 && asked.Add(x.Person.ProfileKey))
-            .Select(x => new NewsStageRequest(x.Person.ProfileKey, [x.News.Text], x.Names, [x.News.PublishedOn], DigestOnly: true));
+            .Where(x => x.Names.Count > 0 && asked.Add(x.Person.ProfileKey.ToString()))
+            .Select(x => new NewsStageRequest(x.Person.ProfileKey.ToString(), [x.News.Text], x.Names, [x.News.PublishedOn], DigestOnly: true));
         return [.. staged, .. lists, .. pages];
     }
 

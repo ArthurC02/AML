@@ -3404,7 +3404,6 @@
       "JobItem": {
         "required": [
           "jobId",
-          "idempotencyKey",
           "status",
           "attemptCount",
           "createdAt"
@@ -3415,7 +3414,10 @@
             "type": "string"
           },
           "idempotencyKey": {
-            "type": "string"
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "status": {
             "$ref": "#/components/schemas/JobStatus"

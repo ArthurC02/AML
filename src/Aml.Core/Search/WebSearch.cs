@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Ids;
 
 namespace Aml.Core.Search;
 
@@ -103,12 +104,12 @@ public sealed record SearchResult(
     [property: Description("網頁對案件的用途：PINNED 固定為案件輸入並比對；JUDGED_NOT_NEGATIVE 判斷為非負面，只記錄；PAGE_NOT_READ 網頁 REFUSED 或 FAILED；PAGE_OFF_ALLOWLIST 轉址後的最終網址主機不在允許清單；PAGE_NOT_SETTLED 等待時限到時仍未讀完；網頁尚未讀完且仍在等待時省略")] PageOutcome? Use = null);
 
 public sealed record SearchRun(
-    [property: Description("搜尋編號（隨機）")] string SearchId,
-    [property: Description("案件編號")] string CaseId,
+    [property: Description("搜尋編號（隨機）")] SearchId SearchId,
+    [property: Description("案件編號")] CaseId CaseId,
     [property: Description("QUEUED 工作未執行；WAITING 已搜尋，等待網頁讀完；COMPLETED 完成；FAILED 工作進入 DEAD_LETTER，problem 為其錯誤碼（批次重跑時回到 WAITING 或 QUEUED）")] SearchRunStatus Status,
     [property: Description("FAILED 時工作的錯誤碼（JOB_ERROR）")] string? Problem,
-    [property: Description("SEARCH_WEB 工作")] string JobId,
-    [property: Description("工作所屬批次（GET /api/batches/{batchId}）")] string BatchId,
+    [property: Description("SEARCH_WEB 工作")] JobId JobId,
+    [property: Description("工作所屬批次（GET /api/batches/{batchId}）")] BatchId BatchId,
     [property: Description("收到搜尋要求的時間")] DateTimeOffset RequestedAt,
     [property: Description("搜尋服務名稱；搜尋前省略")] string? Provider = null,
     [property: Description("送出查詢的時間；搜尋前省略")] DateTimeOffset? SearchedAt = null,

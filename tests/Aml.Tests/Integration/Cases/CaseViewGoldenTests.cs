@@ -22,10 +22,10 @@ public class CaseViewGoldenTests
         var input = TxtCaseReader.Read(GoldenCaseFiles.Folder(gc));
         var analysis = CaseAnalyzer.Analyze(input, TestDates.AsOf);
         var explanation = ExplanationBuilder.Build(input, analysis, digests: CaseNews.Digests(input, analysis, newsModel));
-        var revision = new AnalysisRecord("c1", 1, CaseLifecycle.Aggregate(analysis), analysis, explanation,
+        var revision = new AnalysisRecord(new CaseId("c1"), 1, CaseLifecycle.Aggregate(analysis), analysis, explanation,
             AnalysisLineage.Of(input, [], DateOnly.FromDateTime(T0.UtcDateTime), "test"), AnalysisQuality.Of(explanation.Hits, input.Subject.Findings, analysis.NotEvaluatedProfiles.Count), T0);
         var effective = CaseLifecycle.EffectiveRevision(revision.CaseResult, 1, current: null);
-        return (new CaseRecord("c1", "s1", "e1", CaseLifecycle.AfterAnalysis(analysis, CaseStatus.Open), 1, effective, T0, T0), revision);
+        return (new CaseRecord(new CaseId("c1"), "s1", new TriggerEventId("e1"), CaseLifecycle.AfterAnalysis(analysis, CaseStatus.Open), 1, effective, T0, T0), revision);
     }
 
     [Theory]

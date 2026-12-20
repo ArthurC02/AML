@@ -1,6 +1,6 @@
 using Aml.Core.PublicTextReading.Pages;
 
-namespace Aml.Tests.Unit.PublicTextReading;
+namespace Aml.Tests.Unit.SharedKernel;
 
 /// <summary>A received page's id (external-sources.md#received-url-source-2): the whole SHA-256 of its canonical URL, 64
 /// lower-case hex digits; any other text is no id.</summary>

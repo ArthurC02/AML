@@ -7,6 +7,7 @@ using Aml.Core.PublicTextReading.NewsModels.Asking;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.PublicTextReading.Stages.Vote;
 using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Ids;
 
 namespace Aml.Core.PublicTextReading.Pages;
 
@@ -43,7 +44,7 @@ public sealed record PageReading(IReadOnlyList<PagePerson> Persons, IReadOnlyLis
 
 /// <summary>Every value as stated on the page next to the name; nothing here compares it with anyone.</summary>
 public sealed record PagePerson(
-    string ProfileKey,
+    ProfileKey ProfileKey,
     string Name,
     IReadOnlyList<string> Forms,
     IReadOnlyList<string> Roles,
@@ -74,9 +75,6 @@ public sealed record PageEvent(NewsEvent Event, int? At);
 public static class PageReadings
 {
     private const int MaxOccurrences = 1000;
-
-    /// <summary><paramref name="n"/> from 1, in the page's order.</summary>
-    public static string PersonKey(PageId pageId, int n) => $"{WebKeys.Prefix}{pageId}-{n.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
 
     /// <param name="asOf">The fetch date: bounds a written year when the page has no report date.</param>
     public static PageReading Read(PageId pageId, string text, INewsModel? model, IReadOnlyList<IStageReader> stageReaders, IReadOnlyList<DefendantRow>? tableRows = null,
@@ -117,7 +115,7 @@ public static class PageReadings
         var spans = found.Spans;
         var forms = spans.Select(m => text.Substring(m.At, m.Length)).Distinct(StringComparer.Ordinal).ToList();
         var ((stage, basis), codes, readers) = NewsStages.Read([text], forms, stageReaders);
-        return new PagePerson(PersonKey(pageId, n), found.Name, forms, found.Roles, found.Party, [.. spans.Select(m => new PageMention(m.At, m.Length))],
+        return new PagePerson(ProfileKey.PagePerson(pageId, n), found.Name, forms, found.Roles, found.Party, [.. spans.Select(m => new PageMention(m.At, m.Length))],
             [.. found.Identifiers.Select(id => new PageIdentifier(id.Kind, id.Text, id.Number, Locate(text, id.Text, spans)))],
             StatedAges.FindStatedAge(text, forms),
             [.. Stated(found.Identifiers, NewsIdentifierKind.BirthDate).Select(NewsBirthDates.Parse).OfType<PartialDate>().Distinct()],

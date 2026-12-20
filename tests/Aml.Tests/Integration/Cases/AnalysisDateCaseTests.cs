@@ -33,9 +33,9 @@ public sealed class AnalysisDateCaseTests : ServiceTestBase
     {
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(new DateTimeOffset(2026, 12, 7, 18, 0, 0, TimeSpan.Zero));
-        await new CaseService(_cases, clock, TestDates.Taipei, "9.9.9-host", new ProfileLineage(FakeProfileExports.AsIs)).CreateAsync("s-local", "e-local", Input(new PartialDate(1980, 5, 20), new PartialDate(2026, 12, 8), new PartialDate(2020, 1, 1)), ct, caseId: "c-local");
+        await new CaseService(_cases, clock, TestDates.Taipei, "9.9.9-host", new ProfileLineage(FakeProfileExports.AsIs)).CreateAsync("s-local", new TriggerEventId("e-local"), Input(new PartialDate(1980, 5, 20), new PartialDate(2026, 12, 8), new PartialDate(2020, 1, 1)), ct, caseId: new CaseId("c-local"));
 
-        var stored = (await _cases.GetAnalysisAsync("c-local", 1, ct))!;
+        var stored = (await _cases.GetAnalysisAsync(new CaseId("c-local"), 1, ct))!;
         var identity = Assert.Single(stored.Result.Hits).Identity;
         // The lineage records the version the host gave, the clock's local date as the analysis date.
         Assert.Equal((new DateOnly(2026, 12, 8), "9.9.9-host"), (stored.Lineage!.AsOf, stored.Lineage.AppVersion));
@@ -53,9 +53,9 @@ public sealed class AnalysisDateCaseTests : ServiceTestBase
     {
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualTimeProvider(new DateTimeOffset(2026, 12, 7, hour, minute, second, TimeSpan.Zero));
-        await new CaseService(_cases, clock, TestDates.Taipei, "test", new ProfileLineage(FakeProfileExports.AsIs)).CreateAsync("s-midnight", "e-midnight", Input(new PartialDate(1980, 12, 8), null, null), ct, caseId: "c-midnight");
+        await new CaseService(_cases, clock, TestDates.Taipei, "test", new ProfileLineage(FakeProfileExports.AsIs)).CreateAsync("s-midnight", new TriggerEventId("e-midnight"), Input(new PartialDate(1980, 12, 8), null, null), ct, caseId: new CaseId("c-midnight"));
 
-        var stored = (await _cases.GetAnalysisAsync("c-midnight", 1, ct))!;
+        var stored = (await _cases.GetAnalysisAsync(new CaseId("c-midnight"), 1, ct))!;
         Assert.Equal(DateOnly.Parse(asOf, System.Globalization.CultureInfo.InvariantCulture), stored.Lineage!.AsOf);
         Assert.Equal(shown, Assert.Single(stored.Explanation!.Hits).Comparison[3].SubjectValue);
     }

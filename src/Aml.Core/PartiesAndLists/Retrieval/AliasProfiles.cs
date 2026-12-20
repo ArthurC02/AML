@@ -1,3 +1,5 @@
+using Aml.Core.SharedKernel.Ids;
+
 namespace Aml.Core.PartiesAndLists.Retrieval;
 
 /// <summary>Never changed after construction; shared by concurrent searches.</summary>

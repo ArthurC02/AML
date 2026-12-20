@@ -11,8 +11,8 @@ internal static class JobStoreExtensions
     /// <summary>The job store as the bank host without Platform:Url composes it: the page and search stores its owners.</summary>
     public static JobStore Jobs(SqliteDatabase db) => new(db, [new PageStore(db), new SearchStore(db)]);
 
-    /// <summary>Queues one job through the product's list enqueue; false when its idempotency key is already queued.</summary>
+    /// <summary>Queues one job through the product's list enqueue, its ids given as their text; false when its idempotency key is already queued.</summary>
     public static async Task<bool> EnqueueAsync(this IJobStore jobs, string jobId, string jobType, string batchId, string idempotencyKey,
         string payload, DateTimeOffset now, CancellationToken ct) =>
-        (await jobs.EnqueueAsync([new NewJob(jobId, jobType, batchId, idempotencyKey, payload)], now, ct)).Count == 1;
+        (await jobs.EnqueueAsync([new NewJob(new(jobId), jobType, new(batchId), new(idempotencyKey), payload)], now, ct)).Count == 1;
 }

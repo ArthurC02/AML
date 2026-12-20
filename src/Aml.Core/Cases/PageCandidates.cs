@@ -1,12 +1,12 @@
 using System.ComponentModel;
 using System.Security.Cryptography;
 using System.Text;
-using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Ids;
 using Aml.Core.SharedKernel.Normalization;
 
 namespace Aml.Core.Cases;
@@ -55,16 +55,16 @@ public static class PageCandidates
     {
         var names = Names(p);
         var (status, detail) = names.Count == 0 ? (ComparisonStatus.ProfileMissing, EvidenceDetails.RedactedName) : NameComparison.CompareNames(subject.Names, names);
-        return new(ProfileKey.Of(p.ProfileKey), p.Name, p.ReadBy, status, detail, mode, status == ComparisonStatus.Exact);
+        return new(p.ProfileKey, p.Name, p.ReadBy, status, detail, mode, status == ComparisonStatus.Exact);
     }
 
     /// <summary>Its unmasked written names alone: nothing else is a field of the page.</summary>
     public static SourceProfile Profile(PagePerson p) =>
-        new(ProfileKey.Of(p.ProfileKey), Gender: null, Names(p), DatesOfBirth: [], Citizenship: [], AddressCountries: [], Categories: [], Keywords: [], Roles: [],
+        new(p.ProfileKey, Gender: null, Names(p), DatesOfBirth: [], Citizenship: [], AddressCountries: [], Categories: [], Keywords: [], Roles: [],
             Relationships: [], OfficialList: null, Findings: p.ReadBy == PersonReadBy.ModelRead ? [Findings.ModelRead] : [], Sources: []);
 
     /// <summary>Never the fetch date; an update date is shown only, as it can lie years from the report.</summary>
-    public static NewsItem News(PageRecord page, PagePerson p) => News(page, ProfileKey.Of(p.ProfileKey));
+    public static NewsItem News(PageRecord page, PagePerson p) => News(page, p.ProfileKey);
 
     public static NewsItem News(PageRecord page, ProfileKey profileKey)
     {
@@ -76,11 +76,11 @@ public static class PageCandidates
 
     public static PageRecord? Find(CaseInput input, ProfileKey profileKey) =>
         !profileKey.IsWeb ? null
-        : (input.Pages ?? []).FirstOrDefault(page => (page.Persons ?? []).Any(p => p.ProfileKey == profileKey.ToString()) || Firms(page).Any(f => f.Key == profileKey));
+        : (input.Pages ?? []).FirstOrDefault(page => (page.Persons ?? []).Any(p => p.ProfileKey == profileKey) || Firms(page).Any(f => f.Key == profileKey));
 
     public static IEnumerable<(ProfileKey Key, string Name)> Firms(PageRecord page) =>
         (page.Judgment is { Status: PageJudgmentStatus.Judged } j ? j.Parties : []).Where(p => p.Kind == PagePartyKind.Firm)
-            .Select((p, i) => (ProfileKey.PageFirm(page.PageId.ToString(), i + 1), p.Name));
+            .Select((p, i) => (ProfileKey.PageFirm(page.PageId, i + 1), p.Name));
 
     private static PageFirmScreening ScreenFirm(ScreenedSubject subject, (ProfileKey Key, string Name) firm)
     {

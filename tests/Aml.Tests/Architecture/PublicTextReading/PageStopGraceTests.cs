@@ -136,7 +136,7 @@ public sealed class PageStopGraceTests : IDisposable
         Assert.Equal(repaired.Skip(bySubmit ? 1 : 0), (await StateAsync(_stopped, ct)).Skip(bySubmit ? 1 : 0));
         Assert.Equal(2, repaired.Length); // the page and the one job
         var stored = await pages.StoredAsync(PageId, ct);
-        Assert.Equal(("j-earlier", "b-earlier"), (stored.JobId, stored.BatchId));
+        Assert.Equal(((JobId?)new JobId("j-earlier"), (BatchId?)new BatchId("b-earlier")), (stored.JobId, stored.BatchId));
         await new JobDispatcher(JobStoreExtensions.Jobs(_stopped.Db), new BatchOptions(), clock, pages.Fetcher).RunOnceAsync(ct);
         Assert.Equal(PageStatus.Read, (await pages.GetAsync(PageId, ct))!.Status);
     }
@@ -165,7 +165,7 @@ public sealed class PageStopGraceTests : IDisposable
         await new JobDispatcher(JobStoreExtensions.Jobs(_stopped.Db), new BatchOptions(), clock, pages.Fetcher).RunOnceAsync(ct);
 
         var page = await pages.StoredAsync(PageId, ct);
-        Assert.Equal((PageStatus.Read, "j-earlier", "b-earlier"), (page.Page.Status, page.JobId, page.BatchId));
+        Assert.Equal((PageStatus.Read, (JobId?)new JobId("j-earlier"), (BatchId?)new BatchId("b-earlier")), (page.Page.Status, page.JobId, page.BatchId));
         await using var read = await _stopped.Db.OpenAsync(ct);
         Assert.Equal(["j-earlier|SUCCEEDED|1|0|"], await read.QueryAsync<string>(
             "SELECT job_id || '|' || status || '|' || attempt_count || '|' || release_count || '|' || IFNULL(error_code, '') FROM job"));
@@ -192,7 +192,7 @@ public sealed class PageStopGraceTests : IDisposable
         Assert.Equal(1, await pages.Fetcher.QueueStrandedAsync(ct));
 
         var page = await pages.StoredAsync(PageId, ct);
-        Assert.Equal((PageStatus.Pending, "j-earlier", "b-earlier"), (page.Page.Status, page.JobId, page.BatchId));
+        Assert.Equal((PageStatus.Pending, (JobId?)new JobId("j-earlier"), (BatchId?)new BatchId("b-earlier")), (page.Page.Status, page.JobId, page.BatchId));
         Assert.Equal([$"j-earlier|{status}|1|1|{leaseOwner}|{leaseExpiry}|2026-11-04T00:00:20.0000000+00:00|TIMEOUT|"], job);
         Assert.Equal(job, await JobRowsAsync(_stopped, ct));
     }

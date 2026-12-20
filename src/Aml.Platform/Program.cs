@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 using Aml.Contracts.Json;
 using Aml.Core.PublicTextReading;
 using Aml.Hosting.Host;
@@ -31,6 +32,7 @@ builder.Services.AddJobWorker(batchOptions);
 builder.Services.ConfigureHttpJsonOptions(o =>
 {
     foreach (var c in AmlJson.Options.Converters) o.SerializerOptions.Converters.Add(c);
+    o.SerializerOptions.TypeInfoResolver = o.SerializerOptions.TypeInfoResolver?.WithAddedModifier(AmlJson.CoreMembers);
     o.SerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
 });
 

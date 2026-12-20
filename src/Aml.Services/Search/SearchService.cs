@@ -2,16 +2,17 @@ using System.Text.Json;
 using Aml.Contracts.Json;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.Search;
+using Aml.Core.SharedKernel.Ids;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
 
 namespace Aml.Services.Search;
 
 /// <summary>The SEARCH_WEB job's payload: never a name or anything else of the customer.</summary>
-public sealed record SearchJob(string SearchId);
+public sealed record SearchJob(SearchId SearchId);
 
 /// <summary>Never a query text or a name.</summary>
-public delegate void SearchObserver(string searchId, SearchRunStatus status, int queriesSent, int pagesKept);
+public delegate void SearchObserver(SearchId searchId, SearchRunStatus status, int queriesSent, int pagesKept);
 
 /// <summary>The grounding search, on the bank host in either mode (external-sources.md#grounding-search-source-3).</summary>
 public sealed class SearchService(ISearchStore store, KeptPages pages, SearchOptions options, TimeProvider clock,
@@ -19,11 +20,11 @@ public sealed class SearchService(ISearchStore store, KeptPages pages, SearchOpt
 {
     public bool Configured => search is not null;
 
-    public async Task<SearchRun> QueueAsync(string caseId, CancellationToken ct)
+    public async Task<SearchRun> QueueAsync(CaseId caseId, CancellationToken ct)
     {
         if (!Configured) throw new InvalidOperationException("No web search provider is configured.");
-        var searchId = Guid.NewGuid().ToString();
-        var job = new NewJob(Guid.CreateVersion7().ToString(), JobTypes.SearchWeb, Guid.CreateVersion7().ToString(), $"{JobTypes.SearchWeb}:{searchId}",
+        var searchId = new SearchId(Guid.NewGuid().ToString());
+        var job = new NewJob(new JobId(Guid.CreateVersion7().ToString()), JobTypes.SearchWeb, new BatchId(Guid.CreateVersion7().ToString()), new IdempotencyKey($"{JobTypes.SearchWeb}:{searchId}"),
             JsonSerializer.Serialize(new SearchJob(searchId), AmlJson.Options));
         var run = new SearchRun(searchId, caseId, SearchRunStatus.Queued, null, job.JobId, job.BatchId, clock.GetUtcNow());
         await store.QueueAsync(run, job, ct).ConfigureAwait(false);
@@ -31,7 +32,7 @@ public sealed class SearchService(ISearchStore store, KeptPages pages, SearchOpt
         return run;
     }
 
-    public async Task<SearchRun> GetAsync(string searchId, CancellationToken ct) =>
+    public async Task<SearchRun> GetAsync(SearchId searchId, CancellationToken ct) =>
         await store.GetAsync(searchId, ct).ConfigureAwait(false) ?? throw new InvalidOperationException($"Search {searchId} is not stored");
 
     /// <summary>A run searched already is returned as it is. Only the queries' text leaves, to the provider.</summary>
@@ -72,13 +73,13 @@ public sealed class SearchService(ISearchStore store, KeptPages pages, SearchOpt
         return found;
     }
 
-    public async Task SaveIntentAsync(string searchId, SearchWriteIntent intent, Func<Task> beforeWrite, CancellationToken ct)
+    public async Task SaveIntentAsync(SearchId searchId, SearchWriteIntent intent, Func<Task> beforeWrite, CancellationToken ct)
     {
         await beforeWrite().ConfigureAwait(false);
         await store.SaveIntentAsync(searchId, intent, ct).ConfigureAwait(false);
     }
 
-    public Task<SearchWriteIntent?> IntentAsync(string searchId, CancellationToken ct) => store.GetIntentAsync(searchId, ct);
+    public Task<SearchWriteIntent?> IntentAsync(SearchId searchId, CancellationToken ct) => store.GetIntentAsync(searchId, ct);
 
     public async Task CompleteAsync(SettledSearch settled, int? revision, Func<Task> beforeWrite, CancellationToken ct)
     {

@@ -32,7 +32,7 @@ public static class CaseSchemas
     {
         TransformSchemaNode = (ctx, node) =>
         {
-            if (AmlJson.WritesAsString(ctx.TypeInfo.Type)) node = StringSchema(Nullable.GetUnderlyingType(ctx.TypeInfo.Type) is not null);
+            if (AmlJson.WritesAsString(ctx.TypeInfo.Type)) node = StringSchema(ctx.PropertyInfo?.IsGetNullable ?? Nullable.GetUnderlyingType(ctx.TypeInfo.Type) is not null);
             if (node is not JsonObject o) return node;
             var member = ctx.PropertyInfo?.AttributeProvider as MemberInfo;
             if (member?.GetCustomAttribute<DescriptionAttribute>() is { } d) o.Insert(0, "description", d.Description);
@@ -49,7 +49,7 @@ public static class CaseSchemas
     private static JsonNode TypeOf(bool nullable) => nullable ? new JsonArray("string", "null") : "string";
 
     // The exporter passes over what holds an id: a list's items are left out, and a property with a default value gets
-    // neither type nor description. A list's items are non-null strings: the id converters refuse a null.
+    // neither type nor description. A list's items are non-null strings: they list page ids and Profile keys, whose converters refuse a null.
     private static void IdProperties(JsonObject schema, JsonTypeInfo type)
     {
         if (schema["properties"] is not JsonObject props) return;
@@ -62,7 +62,7 @@ public static class CaseSchemas
         if (node is null) return;
         if (AmlJson.ListsAsStrings(p.PropertyType) && !node.ContainsKey("items")) node["items"] = StringSchema(false);
         if (!AmlJson.WritesAsString(p.PropertyType) || node.ContainsKey("type")) return;
-        node.Insert(0, "type", TypeOf(Nullable.GetUnderlyingType(p.PropertyType) is not null));
+        node.Insert(0, "type", TypeOf(p.IsGetNullable));
         if ((p.AttributeProvider as MemberInfo)?.GetCustomAttribute<DescriptionAttribute>() is { } d) node.Insert(0, "description", d.Description);
     }
 

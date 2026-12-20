@@ -176,6 +176,8 @@
         "tests/Aml.Tests/Integration/Cases/ApiExampleTests.cs",
         "tests/Aml.Tests/Integration/Cases/AugmentedCaseTests.cs",
         "tests/Aml.Tests/Integration/Cases/CaseAnalysisJobTests.cs",
+        "tests/Aml.Tests/Integration/Cases/CaseInputGatheringTests.cs",
+        "tests/Aml.Tests/Integration/Cases/CaseIntakeTests.cs",
         "tests/Aml.Tests/Integration/Cases/CasePagesTests.cs",
         "tests/Aml.Tests/Integration/Cases/CaseReadTests.cs",
         "tests/Aml.Tests/Integration/Cases/CaseReaderFileTests.cs",
@@ -230,6 +232,7 @@
         "tests/Aml.Tests/Integration/PublicTextReading/SecondLookParityTests.cs",
         "tests/Aml.Tests/Integration/PublicTextReading/StageReadAheadPageTests.cs",
         "tests/Aml.Tests/Integration/PublicTextReading/SyntheticPageTests.cs",
+        "tests/Aml.Tests/Integration/SharedKernel/EnumCodesSweepTests.cs",
         "tests/Aml.Tests/Integration/SharedKernel/SimilaritySweepTests.cs",
         "tests/Aml.Tests/Integration/SharedKernel/TextCleaningSweepTests.cs",
         "tests/Aml.Tests/Performance/Cases/ScreeningPolicyWallClockTests.cs",
@@ -323,8 +326,10 @@
         "tests/Aml.Tests/Unit/Cases/StageVoteConditionTests.cs",
         "tests/Aml.Tests/Unit/Cases/StoredCasesTests.cs",
         "tests/Aml.Tests/Unit/Cases/XlsxTests.cs",
+        "tests/Aml.Tests/Unit/Host/IdTextJsonTests.cs",
         "tests/Aml.Tests/Unit/Host/PageIdJsonTests.cs",
         "tests/Aml.Tests/Unit/Host/PageTokenTests.cs",
+        "tests/Aml.Tests/Unit/Host/PartialDateJsonTests.cs",
         "tests/Aml.Tests/Unit/Host/PlatformProblemTextsTests.cs",
         "tests/Aml.Tests/Unit/Host/PlatformRequestIdsTests.cs",
         "tests/Aml.Tests/Unit/Host/ProfileKeyJsonTests.cs",
@@ -367,7 +372,6 @@
         "tests/Aml.Tests/Unit/PartiesAndLists/ProfileExportReaderTests.cs",
         "tests/Aml.Tests/Unit/PartiesAndLists/ProfileFileNameTests.cs",
         "tests/Aml.Tests/Unit/PartiesAndLists/ProfileIndexTests.cs",
-        "tests/Aml.Tests/Unit/PartiesAndLists/ProfileKeyTests.cs",
         "tests/Aml.Tests/Unit/PartiesAndLists/ProfileMergeTests.cs",
         "tests/Aml.Tests/Unit/PartiesAndLists/RetrievalAndScoringTests.cs",
         "tests/Aml.Tests/Unit/PartiesAndLists/RetrievalMeasures.cs",
@@ -411,7 +415,6 @@
         "tests/Aml.Tests/Unit/PublicTextReading/OwnerInputs.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/OwnerVoteTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/PageFetchTests.cs",
-        "tests/Aml.Tests/Unit/PublicTextReading/PageIdTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/PageJudgmentHostingTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/PageJudgmentTests.cs",
         "tests/Aml.Tests/Unit/PublicTextReading/PageReadingTests.cs",
@@ -446,11 +449,14 @@
         "tests/Aml.Tests/Unit/Search/PlatformWebSearchTests.cs",
         "tests/Aml.Tests/Unit/Search/SearchRulesTests.cs",
         "tests/Aml.Tests/Unit/SharedKernel/DocumentNumbersTests.cs",
+        "tests/Aml.Tests/Unit/SharedKernel/EnumCodesTests.cs",
         "tests/Aml.Tests/Unit/SharedKernel/ExtractionRuleTests.cs",
         "tests/Aml.Tests/Unit/SharedKernel/HtmlExportTests.cs",
         "tests/Aml.Tests/Unit/SharedKernel/NameComparisonTests.cs",
         "tests/Aml.Tests/Unit/SharedKernel/OrganisationNamesTests.cs",
+        "tests/Aml.Tests/Unit/SharedKernel/PageIdTests.cs",
         "tests/Aml.Tests/Unit/SharedKernel/PartialDateTests.cs",
+        "tests/Aml.Tests/Unit/SharedKernel/ProfileKeyTests.cs",
         "tests/Aml.Tests/Unit/SharedKernel/SimilarityTests.cs",
         "tests/Aml.Tests/Unit/SharedKernel/TaiwanNationalIdTests.cs",
         "tests/Aml.Tests/Unit/SharedKernel/TextCleaningTests.cs",
@@ -476,8 +482,8 @@
     "tests"
   ],
   "source_policy_report": {
-    "files": 974,
-    "total_bytes": 7978467,
+    "files": 1010,
+    "total_bytes": 8086910,
     "oversized_files": [],
     "errors": []
   },
@@ -488,9 +494,9 @@
   },
   "git_state": {
     "tracked_objects": {
-      "docs": "f2fba1eb024c096e66937bdbbd7945cfad223737",
-      "src": "1fb6e61e4b22c423110b565a9765a7cd1f43e596",
-      "tests": "2bc780879392d69651d14d25b4777bc07a4b4424"
+      "docs": "ada2a3d2b8f6ec287e4d5d593bd9a3382ba1aae8",
+      "src": "62f18350ef30ad9cfbba5357e273e4c145b4a8f5",
+      "tests": "122f0064c2cd4854b4deb7399d416847eafbb7c9"
     },
     "dirty_sources": []
   },
@@ -498,22 +504,22 @@
     {
       "path": "docs",
       "file_count": 21,
-      "digest": "sha256:2cf3582f2d4865bd8e9c3bf0a2816d7206bd85a6d842be8c5b8a1508efbdfec9",
+      "digest": "sha256:573979cec2eb07f79dcae5a9e8c24e9bfab6fdcb409ec996b0ba7bcd5bd9c248",
       "listing_sha256": "sha256:02f79987f3cbb7ff8fe88d44efaad4bdbc1b829478ebd6faacf3c9e1f99f2eab"
     },
     {
       "path": "src",
-      "file_count": 560,
-      "digest": "sha256:3f1d0dbb0383f30490e8341776e619bbfec384e239881364599f8dceed26e479",
-      "listing_sha256": "sha256:934c563c8190e22cede97f488ea20880a9011da4ef5a661bf884019fa9670dc8"
+      "file_count": 590,
+      "digest": "sha256:737e35c378cc47d77ef1669c3f509c68cbd13064ecee3414fa3cd505b026974d",
+      "listing_sha256": "sha256:328b4d60e457782c8851b7dc9c2cc2b274d7b815a54012da5f0d4b7df16963dc"
     },
     {
       "path": "tests",
-      "file_count": 393,
-      "digest": "sha256:467d0e470b9424207ca5253f120449fed883ad2fd30882a5cc59b5f8c6979ea8",
-      "listing_sha256": "sha256:6585dc3e6dc063242a3a320bc963b578cac980aaf18255ad6092d0943ffe40ff"
+      "file_count": 399,
+      "digest": "sha256:ec532bf2ea998fbe4f7e82bf1f4d02a54e13fe3950ad52d4b5a71ab6f74ebe0a",
+      "listing_sha256": "sha256:9bd5533edab3afd277c67a5f78ef500f75c15dc5ed716074d459d7d52c443d0a"
     }
   ],
   "confirmed_by": "ArthurC",
-  "confirmed_at": "2026-12-19T20:25:25.758916Z"
+  "confirmed_at": "2026-12-20T09:29:16.228610Z"
 }

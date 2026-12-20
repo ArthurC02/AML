@@ -4,8 +4,8 @@ title: Case
 status: draft
 subdomain: core
 sources:
-  - resource: "docs/domain/contexts-and-boundaries.md#L21-21"
-    excerpt_sha256: "sha256:01609a6d7dce17d7dc2d3fba3987a769238e651566d3d0c2f6438827ddbdfb87"
+  - resource: "docs/domain/contexts-and-boundaries.md#L22-22"
+    excerpt_sha256: "sha256:55cfd73972869db4b99ffd50277a9f1ca2e3267fbe7314c1f7a38470fae15255"
   - resource: "src/Aml.Core/Cases/Assessment/Assessment.cs#L18-29"
     excerpt_sha256: "sha256:0e163a6fcf94a1b0f7072c64596583cb42a222c3b5c1e24b5bac2b7b6e6a7e68"
 ---

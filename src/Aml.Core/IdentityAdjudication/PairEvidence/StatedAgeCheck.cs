@@ -28,7 +28,7 @@ public static class StatedAgeCheck
         var notes = read.Select(e => e.Note).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
         IReadOnlyList<string>? sources = ids is null ? null
             : [.. compared.Where(a => a.Evidence.Status == stands.Status).Select(a => ids[a.Item]).Distinct(StringComparer.Ordinal)];
-        return (notes.Count <= 1 ? stands : stands with { Note = string.Join("；", notes) }) with { Sources = sources };
+        return (notes.Count <= 1 ? stands : stands with { Note = EvidenceNoteWords.Joined(notes) }) with { Sources = sources };
     }
 
     internal static bool HoldsOpen(ScreenedSubject s, IReadOnlyList<NewsItem> news, IReadOnlyList<NewsStated> stated) =>
@@ -48,14 +48,14 @@ public static class StatedAgeCheck
     {
         var stated = age.Upper is { } upper && upper > age.Age ? $"{age.Age}–{upper}" : $"{age.Age}";
         if (age.StatedAtEventTime)
-            return NotComparable($"報導年齡 {stated} 歲（事件當時）；事件日期未知，不與報導日期比較");
+            return NotComparable(EvidenceNoteWords.AgeAtEventTime(stated));
         if (s.DateOfBirth is not { Precision: DatePrecision.Day } dob || news.PublishedOn is not { Precision: DatePrecision.Day } at)
             return NotComparable(s.DateOfBirth is { } partial && news.PublishedOn is { } on && partial.MaxAgeAt(on) >= 0
-                ? $"報導年齡 {stated} 歲；缺少完整出生日期或報導日期，依報導日期 {on} 可能為 {AgeRange(partial, on)}，不比較"
-                : $"報導年齡 {stated} 歲；缺少完整出生日期或報導日期，無法換算");
+                ? EvidenceNoteWords.AgeWithinRange(stated, on, AgeRange(partial, on))
+                : EvidenceNoteWords.AgeNotConvertible(stated));
 
         var exactAge = dob.MaxAgeAt(at);
-        var note = $"報導年齡 {stated} 歲；依報導日期 {at} 推算 {exactAge} 歲";
+        var note = EvidenceNoteWords.AgeAtReport(stated, at, exactAge);
         // The two-year rule of a birth date, on the births the age allows. Away from 29 February that is a ±2 age difference;
         // at it the two differ by a day.
         return !BirthsMoreThanYearsFrom(dob, age.Age, age.Upper ?? age.Age, at, EvidenceBuilder.DobToleranceYears)
@@ -79,6 +79,6 @@ public static class StatedAgeCheck
     {
         var max = dob.MaxAgeAt(at);
         var min = Math.Max(0, dob.MinAgeAt(at));
-        return min == max ? $"{max} 歲" : $"{min}～{max} 歲";
+        return EvidenceNoteWords.Ages(min, max);
     }
 }

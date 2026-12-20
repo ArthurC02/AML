@@ -39,7 +39,7 @@ public class DirectNameBirthMatchTests
     private static SourceProfile Profile() =>
         new(ProfileKey.Of("DJ:1"), Gender.Male, [Roman, Han], [Born], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
 
-    private static NewsItem News(string text) => new("1", "DOC1", "標題", "某報", new PartialDate(2026, 3, 1), text);
+    private static NewsItem News(string text) => new(new("1"), "DOC1", "標題", "某報", new PartialDate(2026, 3, 1), text);
 
     // The rule's own cells are decided without the match weight's thresholds, so that a pair the weight would conclude
     // still shows what this rule gives; what the default set adds is in The_default_weight_does_not_conclude_where_the_rule_refused.

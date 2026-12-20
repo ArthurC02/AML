@@ -117,7 +117,7 @@ internal sealed record CaseTable(CaseTable.SubjectRow Subject, List<CandidateRow
             : new ListFlags(SourceValues.Flag(Column("PEP")), SourceValues.Flag(Column("黑名單")), SourceValues.Flag(Column("負面新聞")), rca);
         // The row's own 是否符合名單？ cells as written: the one column, or its 全不符合 and 全符合 sub-columns.
         var decision = string.Join(" | ", ListMatchColumns.Select(Column).Select(SourceValues.NullIfPlaceholder).OfType<string>());
-        return new CandidateRow(Column("姓名/名稱")!, CjkText.HalfWidth(Column("名單資料編號")!), SourceValues.NullIfPlaceholder(Column("理由")), rca == FlagValue.Yes, flags,
+        return new CandidateRow(Column("姓名/名稱")!, new(CjkText.HalfWidth(Column("名單資料編號")!)), SourceValues.NullIfPlaceholder(Column("理由")), rca == FlagValue.Yes, flags,
             decision.Length > 0 ? decision : null);
     }
 

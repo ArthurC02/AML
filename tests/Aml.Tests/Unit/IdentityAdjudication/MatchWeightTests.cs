@@ -897,7 +897,7 @@ public class MatchWeightTests
     {
         var s = Customer(Gender.Male);
         var p = ListPerson("Chang Wen-hua", "TW", Born) with { Names = ["Chang Wen-hua", "張文華"], Gender = Gender.Male };
-        var r = IdentityDecisionPolicy.Decide(s, p, [new NewsItem("1", "DOC1", "標題", "某報", new PartialDate(2026, 3, 1), text)], AsOf, matchWeight: FactSet);
+        var r = IdentityDecisionPolicy.Decide(s, p, [new NewsItem(new("1"), "DOC1", "標題", "某報", new PartialDate(2026, 3, 1), text)], AsOf, matchWeight: FactSet);
         Assert.Equal((IdentityDecision.ProbableMatch, (int?)4), (r.Decision, r.Stage3Row));
         Assert.Equal(16, r.MatchWeight!.Total, 12);
         Assert.Contains(r.MatchWeight.Terms, t => t.Level.StartsWith(restating + ":", StringComparison.Ordinal) && t.Weight == 0 && t.Restates is not null);

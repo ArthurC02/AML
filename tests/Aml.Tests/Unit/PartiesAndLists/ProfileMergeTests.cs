@@ -87,9 +87,9 @@ public class ProfileMergeTests
     {
         var r = ProfileMerge.Resolve(
         [
-            Profile("1", null, X) with { Relationships = [new ProfileRelationship("1", "張文華", "Same As"), new ProfileRelationship("9", "張文華", "Same As"), new ProfileRelationship("3", "張文華", "Same As")] },
+            Profile("1", null, X) with { Relationships = [new ProfileRelationship(new("1"), "張文華", "Same As"), new ProfileRelationship(new("9"), "張文華", "Same As"), new ProfileRelationship(new("3"), "張文華", "Same As")] },
             Profile("2", null, X),
-            Profile("3", null) with { Relationships = [new ProfileRelationship("1", "張文華", "Duplicate")] },
+            Profile("3", null) with { Relationships = [new ProfileRelationship(new("1"), "張文華", "Duplicate")] },
         ]);
 
         Assert.Equal(

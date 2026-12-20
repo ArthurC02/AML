@@ -32,7 +32,7 @@ public class PinnedPageReadingRequestTests
     private static async Task<string> PagesBody(IReadOnlyList<PageRecord> pages, params string[] names)
     {
         var input = new CaseInput(new ScreenedSubject(SubjectRole.Customer, null, names, null, null, ["TW"], null, null, null, null, [], []),
-            [], new Dictionary<string, SourceProfile>(), new Dictionary<string, IReadOnlyList<NewsItem>>(), [], Pages: pages);
+            [], new Dictionary<ProfileId, SourceProfile>(), new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), [], Pages: pages);
         var platform = PlatformStub.Replying(HttpStatusCode.ServiceUnavailable);
         await Assert.ThrowsAsync<PlatformUnavailableException>(() =>
             Client(platform).ReadAsync(CaseAnalyzer.NewsReadingRequests(input), AsOf, TestContext.Current.CancellationToken));

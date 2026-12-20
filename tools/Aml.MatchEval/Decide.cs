@@ -63,8 +63,8 @@ internal static class Decide
             .Select(t => int.Parse(t, CultureInfo.InvariantCulture)).Distinct().Order().ToArray();
         if (tops.Any(t => t < 1)) throw new ArgumentException("Top must be positive.");
         var inputs = cases.Select(c => TxtCaseReader.ReadFiles(c.Files)).ToArray();
-        var profiles = inputs.SelectMany(c => c.Profiles).ToDictionary(StringComparer.Ordinal);
-        var news = inputs.SelectMany(c => c.NewsByProfileId).ToDictionary(StringComparer.Ordinal);
+        var profiles = inputs.SelectMany(c => c.Profiles).ToDictionary();
+        var news = inputs.SelectMany(c => c.NewsByProfileId).ToDictionary();
         var truthByKey = cases.SelectMany(c => c.Candidates).ToDictionary(t => t.ProfileKey, StringComparer.Ordinal);
         var index = new ProfileIndex(profiles.Values);
         var baseline = new List<Observation>();

@@ -188,7 +188,7 @@ internal static class CasesEndpoints
         var urls = PageUrls.Read(form["pageUrls"].ToArray());
         if (!urls.Taken) return (null, CaseProblems.PageUrlsRefused(CaseProblems.PageUrlErrors(urls)));
         var upload = new UploadedFiles(form.Files);
-        var taken = await intake.CreateAsync(subjectRef, triggerEventId, new CaseUpload(upload.ReadAsync, [.. form["pageIds"].OfType<string>()], searchList, urls), ct);
+        var taken = await intake.CreateAsync(subjectRef, new TriggerEventId(triggerEventId), new CaseUpload(upload.ReadAsync, [.. form["pageIds"].OfType<string>()], searchList, urls), ct);
         return taken.Match<(CaseTaken?, ProblemHttpResult?)>(t => (t, null), refusal => (null, CaseProblems.Refused(refusal, upload.Problem)));
     }
 

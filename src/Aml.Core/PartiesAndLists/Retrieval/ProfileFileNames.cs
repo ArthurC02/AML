@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Aml.Core.SharedKernel.Ids;
 using Aml.Core.SharedKernel.Normalization;
 
 namespace Aml.Core.PartiesAndLists.Retrieval;
@@ -7,7 +8,7 @@ namespace Aml.Core.PartiesAndLists.Retrieval;
 public static partial class ProfileFileNames
 {
     /// <param name="NewsNumber">"" for the unnumbered news file; null for a Profile file.</param>
-    public sealed record Parsed(string ProfileId, string? NewsNumber)
+    public sealed record Parsed(ProfileId ProfileId, string? NewsNumber)
     {
         public bool IsNews => NewsNumber is not null;
 
@@ -20,7 +21,7 @@ public static partial class ProfileFileNames
 
     public static Parsed? Parse(string fileName) =>
         Name().Match(CjkText.HalfWidth(LastSegment(fileName))) is { Success: true } m
-            ? new Parsed(m.Groups["id"].Value, m.Groups["news"].Success ? m.Groups["n"].Value : null)
+            ? new Parsed(new(m.Groups["id"].Value), m.Groups["news"].Success ? m.Groups["n"].Value : null)
             : null;
 
     [GeneratedRegex(@"^(?:名單資料|(?<news>新聞資訊)(?<n>[0-9]{0,6}))_(?<id>[0-9]+)\.(?:txt|html?)$", RegexOptions.IgnoreCase)]

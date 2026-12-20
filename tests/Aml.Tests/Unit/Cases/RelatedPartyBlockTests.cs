@@ -188,7 +188,7 @@ public class RelatedPartyBlockTests
 
         if (!unreadable)
         {
-            Assert.Contains("林美玲", read().Profiles[PersonPid].Names);
+            Assert.Contains("林美玲", read().Profiles[new(PersonPid)].Names);
             return;
         }
         var e = Assert.Throws<CaseInputException>(read);
@@ -259,7 +259,7 @@ public class RelatedPartyBlockTests
     {
         var profile = ListSearchFiles.EntityProfile(FirmPid, "鼎盛資產管理股份有限公司", "53917462", listedType, country);
 
-        var d = Assert.Single(Read(FirmA(), RefA, "鼎盛資產管理股份有限公司", FirmPid, profile).Profiles[FirmPid].Documents!);
+        var d = Assert.Single(Read(FirmA(), RefA, "鼎盛資產管理股份有限公司", FirmPid, profile).Profiles[new(FirmPid)].Documents!);
 
         Assert.Equal(expected, $"{d.Type} {d.IssuingCountry} {d.TypeAsWritten}");
     }

@@ -37,7 +37,7 @@ public sealed class PageFirmBoundaryTests : ServiceTestBase
 
     private static CaseInput Input(string company) =>
         new(new ScreenedSubject(SubjectRole.Customer, null, [company], null, null, ["TW"], null, Reference, null, null, [], [], PartyType: "法人"),
-            [], new Dictionary<string, SourceProfile>(), new Dictionary<string, IReadOnlyList<NewsItem>>(), [], Pages: [Page]);
+            [], new Dictionary<ProfileId, SourceProfile>(), new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), [], Pages: [Page]);
 
     // Answers readText with no stage reading and one empty digest per text of every item (each is read for its digests only).
     private static PlatformStub Platform() => new((request, ct) =>

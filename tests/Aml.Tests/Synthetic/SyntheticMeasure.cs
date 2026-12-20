@@ -127,7 +127,7 @@ public static class SyntheticMeasure
 
     private static List<string> ProfileErrors(CandidateTruth t, CaseInput input)
     {
-        if (!input.Profiles.TryGetValue(t.ProfileId, out var p)) return ["profile:not-read"];
+        if (!input.Profiles.TryGetValue(new(t.ProfileId), out var p)) return ["profile:not-read"];
         var e = t.Fields;
         var errors = new List<string>();
         if (!p.Names.ToHashSet().SetEquals(e.Names)) errors.Add("profile:names");
@@ -136,7 +136,7 @@ public static class SyntheticMeasure
         if (!p.Citizenship.SequenceEqual(e.Citizenship)) errors.Add("profile:citizenship");
         if (!(p.Documents ?? []).Select(d => d.Number).SequenceEqual(e.DocumentNumbers)) errors.Add("profile:document");
         if (p.OfficialList?.Status != e.OfficialListStatus) errors.Add("profile:official-list");
-        if (e.NewsPublished is { } published && (input.NewsByProfileId.GetValueOrDefault(t.ProfileId) is not [var first, ..] || first.PublishedOn != published)) errors.Add("news:published");
+        if (e.NewsPublished is { } published && (input.NewsByProfileId.GetValueOrDefault(new ProfileId(t.ProfileId)) is not [var first, ..] || first.PublishedOn != published)) errors.Add("news:published");
         return errors;
     }
 

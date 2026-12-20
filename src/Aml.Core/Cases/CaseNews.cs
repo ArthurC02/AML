@@ -11,7 +11,7 @@ public static class CaseNews
         : input.NewsByProfileId.GetValueOrDefault(profile.ProfileKey.Id) ?? [];
 
     public static string ReadingKey(SourceProfile profile) =>
-        profile.ProfileKey.IsWeb ? profile.ProfileKey.ToString() : profile.ProfileKey.Id;
+        profile.ProfileKey.IsWeb ? profile.ProfileKey.ToString() : profile.ProfileKey.Id.Value;
 
     /// <param name="read">Read elsewhere (the platform); null: read here with <paramref name="model"/>.</param>
     public static IReadOnlyList<IReadOnlyList<NewsDigest>> Digests(CaseInput input, CaseAnalysis analysis, INewsModel? model = null, DateOnly? asOf = null,

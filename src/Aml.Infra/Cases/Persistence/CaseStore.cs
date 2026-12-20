@@ -167,68 +167,77 @@ public sealed class CaseStore(SqliteDatabase db) : ICaseStore
         Task Run(string id, object args) => c.ExecuteAsync(new CommandDefinition(db.Sql[id], args, tx, cancellationToken: ct));
         var (caseId, revision) = (a.CaseId.ToString(), a.Revision);
         if (a.Lineage is { } l)
-            await Run("Case.InsertLineage", new
-            {
-                caseId,
-                revision,
-                schemaVersion = l.SchemaVersion,
-                sourcePolicyVersion = l.SourcePolicyVersion,
-                codeCatalogVersion = l.CodeCatalogVersion,
-                appVersion = l.AppVersion,
-                asOf = l.AsOf.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-                inputFilesJson = JsonSerializer.Serialize(l.InputFiles, AmlJson.Options),
-                profilesJson = JsonSerializer.Serialize(l.Profiles, AmlJson.Options),
-                newsModelVersion = l.NewsModelVersion,
-                pagesJson = l.Pages is null ? null : JsonSerializer.Serialize(l.Pages, AmlJson.Options),
-                nameFrequencyJson = l.NameFrequency is null ? null : JsonSerializer.Serialize(l.NameFrequency, AmlJson.Options),
-                matchWeightParameters = l.MatchWeightParameters,
-                scorePolicyVersion = l.ScorePolicyVersion,
-            }).ConfigureAwait(false);
+            await Run("Case.InsertLineage", LineageArgs(caseId, revision, l)).ConfigureAwait(false);
         if (a.Quality is { } q)
-            await Run("Case.InsertQuality", new
-            {
-                caseId,
-                revision,
-                hits = q.Hits,
-                comparisonCells = q.ComparisonCells,
-                missingCells = q.MissingCells,
-                uncertainCells = q.UncertainCells,
-                conflictCells = q.ConflictCells,
-                notEvaluated = q.NotEvaluatedProfiles,
-                findingsJson = JsonSerializer.Serialize(q.FindingCounts, AmlJson.Options),
-            }).ConfigureAwait(false);
+            await Run("Case.InsertQuality", QualityArgs(caseId, revision, q)).ConfigureAwait(false);
 
         var hits = a.Result.Hits.Select((h, i) => (Number: i + 1, Hit: h)).ToList();
-        await Run("Case.InsertHit", hits.Select(x => new
-        {
-            caseId,
-            revision,
-            hitNumber = x.Number,
-            profileId = x.Hit.Profile.ProfileKey.Id,
-            conditionTypes = string.Join(",", x.Hit.Conditions.Select(k => Code(k.Type))),
-            legalStage = Code(x.Hit.Conditions.Select(k => k.LegalStage).FirstOrDefault(s => s != LegalStage.Unknown)),
-            identityDecision = Code(x.Hit.Identity.Decision),
-            stage3Row = x.Hit.Identity.Stage3Row,
-            hardConflict = x.Hit.Identity.HardConflict,
-            pairResult = Code(x.Hit.PairResult),
-            reviewPriority = x.Hit.ReviewPriority is { } p ? Code(p) : null,
-        }).ToList()).ConfigureAwait(false);
-        await Run("Case.InsertEvidence", hits.SelectMany(x => x.Hit.Identity.Evidence.Values.Select(e => new
-        {
-            caseId,
-            revision,
-            hitNumber = x.Number,
-            evidenceGroup = Code(e.Group),
-            direction = Code(e.Direction),
-            comparisonStatus = Code(e.Status),
-            strength = Code(e.Strength),
-            detailCode = e.Detail is null ? null : CodeCatalog.Key(e.Detail),
-        })).ToList()).ConfigureAwait(false);
-        await Run("Case.InsertReason", hits.SelectMany(x =>
-            new (string Kind, IReadOnlyList<string> Codes)[] { ("IDENTITY", x.Hit.Identity.ReasonCodes), ("PAIR", x.Hit.PairReasonCodes), ("DISPOSITION", x.Hit.Disposition.ReasonCodes) }
-                .SelectMany(k => k.Codes.Select((code, seq) => new { caseId, revision, hitNumber = x.Number, reasonKind = k.Kind, seq, reasonCode = code })))
-            .ToList()).ConfigureAwait(false);
+        await Run("Case.InsertHit", hits.Select(x => HitArgs(caseId, revision, x.Number, x.Hit)).ToList()).ConfigureAwait(false);
+        await Run("Case.InsertEvidence", hits.SelectMany(x => x.Hit.Identity.Evidence.Values.Select(e => EvidenceArgs(caseId, revision, x.Number, e))).ToList()).ConfigureAwait(false);
+        await Run("Case.InsertReason", hits.SelectMany(x => ReasonArgs(caseId, revision, x.Number, x.Hit)).ToList()).ConfigureAwait(false);
     }
+
+    private static object LineageArgs(string caseId, int revision, AnalysisLineage l) => new
+    {
+        caseId,
+        revision,
+        schemaVersion = l.SchemaVersion,
+        sourcePolicyVersion = l.SourcePolicyVersion,
+        codeCatalogVersion = l.CodeCatalogVersion,
+        appVersion = l.AppVersion,
+        asOf = l.AsOf.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+        inputFilesJson = JsonSerializer.Serialize(l.InputFiles, AmlJson.Options),
+        profilesJson = JsonSerializer.Serialize(l.Profiles, AmlJson.Options),
+        newsModelVersion = l.NewsModelVersion,
+        pagesJson = l.Pages is null ? null : JsonSerializer.Serialize(l.Pages, AmlJson.Options),
+        nameFrequencyJson = l.NameFrequency is null ? null : JsonSerializer.Serialize(l.NameFrequency, AmlJson.Options),
+        matchWeightParameters = l.MatchWeightParameters,
+        scorePolicyVersion = l.ScorePolicyVersion,
+    };
+
+    private static object QualityArgs(string caseId, int revision, AnalysisQuality q) => new
+    {
+        caseId,
+        revision,
+        hits = q.Hits,
+        comparisonCells = q.ComparisonCells,
+        missingCells = q.MissingCells,
+        uncertainCells = q.UncertainCells,
+        conflictCells = q.ConflictCells,
+        notEvaluated = q.NotEvaluatedProfiles,
+        findingsJson = JsonSerializer.Serialize(q.FindingCounts, AmlJson.Options),
+    };
+
+    private static object HitArgs(string caseId, int revision, int hitNumber, HitResult hit) => new
+    {
+        caseId,
+        revision,
+        hitNumber,
+        profileId = hit.Profile.ProfileKey.Id.Value,
+        conditionTypes = string.Join(",", hit.Conditions.Select(k => Code(k.Type))),
+        legalStage = Code(hit.Conditions.Select(k => k.LegalStage).FirstOrDefault(s => s != LegalStage.Unknown)),
+        identityDecision = Code(hit.Identity.Decision),
+        stage3Row = hit.Identity.Stage3Row,
+        hardConflict = hit.Identity.HardConflict,
+        pairResult = Code(hit.PairResult),
+        reviewPriority = hit.ReviewPriority is { } p ? Code(p) : null,
+    };
+
+    private static object EvidenceArgs(string caseId, int revision, int hitNumber, Core.SharedKernel.Evidence e) => new
+    {
+        caseId,
+        revision,
+        hitNumber,
+        evidenceGroup = Code(e.Group),
+        direction = Code(e.Direction),
+        comparisonStatus = Code(e.Status),
+        strength = Code(e.Strength),
+        detailCode = e.Detail is null ? null : CodeCatalog.Key(e.Detail),
+    };
+
+    private static IEnumerable<object> ReasonArgs(string caseId, int revision, int hitNumber, HitResult hit) =>
+        new (string Kind, IReadOnlyList<string> Codes)[] { ("IDENTITY", hit.Identity.ReasonCodes), ("PAIR", hit.PairReasonCodes), ("DISPOSITION", hit.Disposition.ReasonCodes) }
+            .SelectMany(k => k.Codes.Select((code, seq) => (object)new { caseId, revision, hitNumber, reasonKind = k.Kind, seq, reasonCode = code }));
 
     public async Task<IReadOnlyDictionary<string, string>?> LatestInputAsync(CaseId caseId, CancellationToken ct)
     {

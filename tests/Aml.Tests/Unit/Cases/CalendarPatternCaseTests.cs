@@ -34,8 +34,8 @@ public class CalendarPatternCaseTests
         Assert.Equal((IdentityDecision.Review, (int?)6), (r.Decision, r.Stage3Row));
         Assert.Equal([ReasonCodes.NoNonPrerequisiteSupport, ReasonCodes.DobCalendarYearPattern], r.ReasonCodes);
 
-        var input = new CaseInput(s, [new CandidateRow("張文華", "1", null, false)], new Dictionary<string, SourceProfile> { ["1"] = p },
-            new Dictionary<string, IReadOnlyList<NewsItem>>(), []);
+        var input = new CaseInput(s, [new CandidateRow("張文華", new("1"), null, false)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = p },
+            new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), []);
         var h = Assert.Single(Aml.Core.Cases.Explanation.ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 12, 3))).Hits);
         Assert.StartsWith("客戶 1981-03-05、名單 1970-03-05，出生年恰相差 11 年而月日相同，符合紀年換算錯誤（民國紀年誤植）的樣態；未自動判定，請覆核（DOB_CALENDAR_YEAR_PATTERN）。相符：",
             h.Summary.AgreementsAndDifferences, StringComparison.Ordinal);

@@ -14,7 +14,7 @@ public sealed record InputFile(
     [property: Description("檔案內容的 SHA-256（multipart 為上傳位元組；JSON 輸入與重新分析為文字的 UTF-8）")] string Sha256);
 
 public sealed record ProfileUse(
-    [property: Description("名單編號（不含 DJ: 前綴）")] string ProfileId,
+    [property: Description("名單編號（不含 DJ: 前綴）")] ProfileId ProfileId,
     [property: Description("LIST_DATABASE：內容與名單庫某一版相同；CASE_FILES：只來自案件檔")] string Origin,
     [property: Description("相同內容的名單庫版本；只來自案件檔時為 null")] int? ListVersion,
     [property: Description("正規化匯出文字的 SHA-256，與名單庫的內容雜湊同一算法")] string? ContentHash);

@@ -49,7 +49,7 @@ public class PageFirmCandidateTests
             new DateTimeOffset(2026, 11, 20, 8, 0, 0, TimeSpan.Zero), "C0FFEE", Text, PageReadings.Read(PageId, Text, null, []).Persons, [], Judgment: judgment);
 
     private static CaseInput Input(PageRecord page, ScreenedSubject subject) =>
-        new(subject, [], new Dictionary<string, SourceProfile>(), new Dictionary<string, IReadOnlyList<NewsItem>>(), [], Pages: [page]);
+        new(subject, [], new Dictionary<ProfileId, SourceProfile>(), new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), [], Pages: [page]);
 
     private static ProfileKey Key(int n) => ProfileKey.Of($"WEB:{PageId}-F{n}");
 

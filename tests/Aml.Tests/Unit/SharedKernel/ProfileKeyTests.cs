@@ -15,14 +15,14 @@ public class ProfileKeyTests
         Assert.NotEqual(ProfileKey.PagePerson(Id, 1), ProfileKey.PageFirm(Id, 1));
         Assert.Equal((true, true, false, false, false), (ProfileKey.PageFirm(Id, 12).IsPageFirm, ProfileKey.PageFirm(Id, 1).IsWeb,
             ProfileKey.PagePerson(Id, 1).IsPageFirm, ProfileKey.PagePerson(Id, 12).IsPageFirm, ProfileKey.Of("DJ:1-F1").IsPageFirm));
-        Assert.Equal($"{Page}-F1", ProfileKey.PageFirm(Id, 1).Id);
+        Assert.Equal($"{Page}-F1", ProfileKey.PageFirm(Id, 1).Id.Value);
     }
 
     [Fact]
     public void A_profile_key_reads_back_the_key_a_page_person_was_written_with()
     {
         var key = ProfileKey.PagePerson(Id, 3);
-        Assert.Equal(($"WEB:{Page}-3", true, $"{Page}-3", key), (key.ToString(), key.IsWeb, key.Id, ProfileKey.Of(key.ToString())));
+        Assert.Equal(($"WEB:{Page}-3", true, $"{Page}-3", key), (key.ToString(), key.IsWeb, key.Id.Value, ProfileKey.Of(key.ToString())));
     }
 
     [Theory]
@@ -32,7 +32,7 @@ public class ProfileKeyTests
     [InlineData("WEB:" + Page + "-2", Page + "-2", "WEB:" + Page + "-2")]
     [InlineData("web:" + Page + "-2", Page + "-2", "WEB:" + Page + "-2")]
     public void A_web_key_keeps_its_namespace_where_a_list_key_takes_DJ(string value, string id, string key) =>
-        Assert.Equal((id, key), (ProfileKey.Of(value).Id, ProfileKey.Of(value).ToString()));
+        Assert.Equal((id, key), (ProfileKey.Of(value).Id.Value, ProfileKey.Of(value).ToString()));
 
     [Theory]
     [InlineData("DJ:123", false)]
@@ -53,7 +53,7 @@ public class ProfileKeyTests
 
     [Fact]
     public void A_page_firm_key_is_the_page_id_and_the_firm_number_in_WEB() =>
-        Assert.Equal(("WEB:" + Page + "-F7", Page + "-F7", true), (ProfileKey.PageFirm(Id, 7).ToString(), ProfileKey.PageFirm(Id, 7).Id, ProfileKey.PageFirm(Id, 7).IsPageFirm));
+        Assert.Equal(("WEB:" + Page + "-F7", Page + "-F7", true), (ProfileKey.PageFirm(Id, 7).ToString(), ProfileKey.PageFirm(Id, 7).Id.Value, ProfileKey.PageFirm(Id, 7).IsPageFirm));
 
     [Fact]
     public void A_key_read_in_any_case_equals_the_same_key() => Assert.Equal(ProfileKey.Of("DJ:123"), ProfileKey.Of("dj:123"));

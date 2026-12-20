@@ -27,7 +27,7 @@ public class StatedSourcesTests
     private static SourceProfile Profile(string name = "張文華", Gender? gender = null) =>
         new(ProfileKey.Of("DJ:1"), gender, [name], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
 
-    private static NewsItem Item(string text, string? documentId = null) => new("1", documentId, "標題", "某報", Reported, text);
+    private static NewsItem Item(string text, string? documentId = null) => new(new("1"), documentId, "標題", "某報", Reported, text);
 
     // Each stated evidence names the items whose value its outcome rests on: for an agreement the agreeing ones, for a
     // difference the differing ones; an item with a document id is named by it.

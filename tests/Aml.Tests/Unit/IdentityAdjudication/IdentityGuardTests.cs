@@ -32,7 +32,7 @@ public class IdentityGuardTests
         new(ProfileKey.Of("DJ:1"), Gender.Male, names.Length == 0 ? ["張文華"] : names, [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")],
             [], [], [], null, [], []);
 
-    private static NewsItem News(string id, string text, PartialDate on) => new("1", id, "標題", "某報", on, text);
+    private static NewsItem News(string id, string text, PartialDate on) => new(new("1"), id, "標題", "某報", on, text);
 
     // Stated-age bounds. An age lies from 1 to 120 (identity-adjudication.md#age-stated-in-a-source): both ends reach the decision as stated-age
     // evidence. Above 120 is no age (ExtractionRuleTests), missing with UNPARSEABLE:statedAge (NewsStatedCheckTests).

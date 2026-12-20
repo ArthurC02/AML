@@ -33,5 +33,5 @@ internal static class DirectDocumentBirthMatch
 
     /// <summary>Never the document number.</summary>
     internal static string DocumentNote(Document d) =>
-        $"證件類型 {d.Type?.Trim()}" + (d.ComparedCountry() is { } c ? $"（發證國 {c}）" : " ") + "號碼相符";
+        DirectMatchWords.DocumentAgrees(d.Type?.Trim(), d.ComparedCountry());
 }

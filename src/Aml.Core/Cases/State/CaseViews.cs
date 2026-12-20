@@ -13,7 +13,7 @@ namespace Aml.Core.Cases.State;
 
 public sealed record HitLine(
     [property: Description("hit 編號")] int HitNumber,
-    [property: Description("名單編號（/api/profiles 路由使用）")] string ProfileId,
+    [property: Description("名單編號（/api/profiles 路由使用）")] ProfileId ProfileId,
     [property: Description("名單鍵（DJ:<名單編號>）")] ProfileKey ProfileKey,
     [property: Description("名單主要姓名")][property: Sensitivity(Sensitivity.Personal)] string? ProfileName,
     [property: Description("此組合的對外結果")] ScreeningAssessment PairResult,
@@ -73,7 +73,7 @@ public sealed record EvidenceLine(
 public sealed record HitSummary(
     [property: Description("hit 編號")] int HitNumber,
     [property: Description("所屬 revision")] int Revision,
-    [property: Description("名單編號（/api/profiles 路由使用）")] string ProfileId,
+    [property: Description("名單編號（/api/profiles 路由使用）")] ProfileId ProfileId,
     [property: Description("名單鍵（DJ:<名單編號>）")] ProfileKey ProfileKey,
     [property: Description("名單主要姓名")][property: Sensitivity(Sensitivity.Personal)] string? ProfileName,
     [property: Description("成立（HIT）的名單條件類型")] IReadOnlyList<ListType>? SourceConditions,

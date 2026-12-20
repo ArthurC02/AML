@@ -12,8 +12,8 @@ namespace Aml.Infra.Cases.Txt;
 /// <summary>Each candidate's Profile file and news files in the Case's export, read by ProfileExportReader and ProfileNewsReader.</summary>
 internal static class CandidateFiles
 {
-    internal static (Dictionary<string, SourceProfile> Profiles, Dictionary<string, IReadOnlyList<NewsItem>> News, List<string> UnreadHeaders) Read(
-        CaseExport export, List<string> profileIds)
+    internal static (Dictionary<ProfileId, SourceProfile> Profiles, Dictionary<ProfileId, IReadOnlyList<NewsItem>> News, List<string> UnreadHeaders) Read(
+        CaseExport export, List<ProfileId> profileIds)
     {
         var profiles = ReadPerProfileFilesPresent(export, profileIds, "名單資料", (id, file) => OfItsFile(id, file, ProfileExportReader.ParseProfile(export.Text(file))));
         var read = profileIds
@@ -28,12 +28,12 @@ internal static class CandidateFiles
     }
 
     /// <summary>A Profile file describes the Profile its name gives (full-width digits read as half-width): one whose body declares another Profile_ID is an input error.</summary>
-    private static SourceProfile OfItsFile(string profileId, string file, SourceProfile profile) =>
-        ProfileKey.Of(CjkText.HalfWidth(profile.ProfileKey.ToString())) == ProfileKey.Of(CjkText.HalfWidth(profileId))
+    private static SourceProfile OfItsFile(ProfileId profileId, string file, SourceProfile profile) =>
+        ProfileKey.Of(CjkText.HalfWidth(profile.ProfileKey.ToString())) == ProfileKey.Of(CjkText.HalfWidth(profileId.Value))
             ? profile with { ProfileKey = ProfileKey.Of(profileId) }
             : throw new CaseInputException(file, null, TxtCaseReader.ProfileIdMismatch, $"{file} declares Profile_ID {profile.ProfileKey.Id}, not {profileId}.");
 
-    private static Dictionary<string, T> ReadPerProfileFilesPresent<T>(CaseExport export, IEnumerable<string> profileIds, string filePrefix, Func<string, string, T> read) =>
+    private static Dictionary<ProfileId, T> ReadPerProfileFilesPresent<T>(CaseExport export, IEnumerable<ProfileId> profileIds, string filePrefix, Func<ProfileId, string, T> read) =>
         profileIds
             .Select(id => (id, file: $"{filePrefix}_{id}.txt"))
             .Where(x => export.Contains(x.file))
@@ -41,7 +41,7 @@ internal static class CandidateFiles
 
     // 新聞資訊_<id>.txt first, then 新聞資訊1_<id>.txt, 新聞資訊2_<id>.txt … by number: one Profile's news items in a stable order.
     // Names as ProfileFileNames reads them (full-width digits as half-width; the number is at most six ASCII digits).
-    private static List<string> NewsFilesOf(CaseExport export, string profileId) =>
+    private static List<string> NewsFilesOf(CaseExport export, ProfileId profileId) =>
         export.Names
             .Select(n => (Name: n, File: ProfileFileNames.Parse(n)))
             .Where(x => x.File is { IsNews: true } f && f.ProfileId == profileId)

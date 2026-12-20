@@ -33,7 +33,7 @@ public class StageReaderCaseBudgetTests : ServiceTestBase
         files[News] = files[News].Replace("檢方已分案偵辦。", "檢方已起訴林美玲。", StringComparison.Ordinal);
         var one = TxtCaseReader.ReadFiles(files);
         var (id, news) = Assert.Single(one.NewsByProfileId);
-        string[] ids = [id, id + "1", id + "2"];
+        ProfileId[] ids = [id, new(id + "1"), new(id + "2")];
         return one with
         {
             Rows = [.. one.Rows.Where(r => r.ProfileId != id), .. ids.SelectMany(i => one.Rows.Where(r => r.ProfileId == id).Select(r => r with { ProfileId = i }))],

@@ -39,11 +39,11 @@ public static class IdentityDecisionPolicy
     private static IdentityResult Decide(CandidatePair pair, NameFrequencyPolicy nameFrequency, FellegiSunterParameters weights)
     {
         var (s, p, ids) = (pair.Subject, pair.Profile, pair.Ids);
-        var e = EvidenceBuilder.Build(s, p, pair.News, pair.Texts, ids, pair.Findings);
+        var e = EvidenceBuilder.Build(pair);
         if (!p.IsPersonRecord)
             return EntityDecision.Decide(pair, new Dictionary<EvidenceGroup, Evidence>(e));
         // A far birth date the notes state stays PROFILE_MISSING, so no rule reads it as a DOB; it blocks every automatic MATCH.
-        var gate = HardConflictGate.Check(s, p, e, pair.News, pair.Texts, ids, pair.AsOf);
+        var gate = HardConflictGate.Check(pair, e);
         if (gate is { } hard)
             return HardConflictGate.Decision(pair, TemporalConsistency.WithoutAgeHint(pair, e), hard);
         var notesBirth = HardConflictGate.NotesBirthFacts(pair, e);

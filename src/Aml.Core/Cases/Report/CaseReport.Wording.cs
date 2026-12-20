@@ -1,6 +1,7 @@
 using System.Globalization;
 using Aml.Core.Cases.Assessment;
 using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Ids;
 
 namespace Aml.Core.Cases.Report;
 
@@ -81,7 +82,7 @@ public sealed partial record CaseReport
 
         public static string InputFile(string name) => $"輸入檔 {name}";
 
-        public static string Profile(string profileId) => $"名單 {profileId}";
+        public static string Profile(ProfileId profileId) => $"名單 {profileId}";
 
         public static string ProfileSource(string origin, int? listVersion, string? contentHash) =>
             $"{origin}{(listVersion is { } v ? $" 第 {v} 版" : "")}{(contentHash is { } h ? $"，內容雜湊 {h}" : "")}";

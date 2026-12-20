@@ -12,7 +12,7 @@ public sealed record PairSnapshot(ProfileKey ProfileKey, ScreeningAssessment Pai
 public enum PairChangeKind { Added, Removed, ResultChanged, IdentityChanged, ReasonsChanged }
 
 public sealed record PairChange(
-    [property: Description("名單編號")] string ProfileId,
+    [property: Description("名單編號")] ProfileId ProfileId,
     [property: Description("名單鍵")] ProfileKey ProfileKey,
     [property: Description("變更種類")] PairChangeKind Kind,
     [property: Description("變更前")] string? From,

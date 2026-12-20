@@ -17,7 +17,7 @@ public class ProfileKeyJsonTests
     [Fact]
     public void A_profile_key_is_written_as_its_text_and_read_back()
     {
-        var change = new PairChange("90000011", List, PairChangeKind.Added, null, "HIT");
+        var change = new PairChange(new("90000011"), List, PairChangeKind.Added, null, "HIT");
         var json = JsonSerializer.Serialize(change, AmlJson.Options);
 
         Assert.Equal("""{"profileId":"90000011","profileKey":"DJ:90000011","kind":"ADDED","to":"HIT","fromLeansNoMatch":false,"toLeansNoMatch":false}""", json);

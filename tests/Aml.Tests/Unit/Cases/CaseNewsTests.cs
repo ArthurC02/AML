@@ -89,12 +89,12 @@ public sealed class CaseNewsTests
         var profile = new SourceProfile(ProfileKey.Of("DJ:9"), null, [Name], [], [], [], [], [], [], [], null, [],
             [new("P1", "Profile source 1", null, null, null), new("P2", "Profile source 2", null, null, null)],
             Notes: new("No additional facts.", "profile:1", []));
-        var news = new Dictionary<string, IReadOnlyList<NewsItem>>
+        var news = new Dictionary<ProfileId, IReadOnlyList<NewsItem>>
         {
-            ["9"] = [new("9", "N1", "First", "Test publisher", null, First), new("9", "N2", "Second", "Test publisher", null, Second)]
+            [new("9")] = [new(new("9"), "N1", "First", "Test publisher", null, First), new(new("9"), "N2", "Second", "Test publisher", null, Second)]
         };
-        var input = new CaseInput(subject, [new(Name, "9", null, false), new(Name, "1", null, false)],
-            new Dictionary<string, SourceProfile> { ["1"] = profile with { ProfileKey = ProfileKey.Of("DJ:1"), Sources = [], Notes = null }, ["9"] = profile },
+        var input = new CaseInput(subject, [new(Name, new("9"), null, false), new(Name, new("1"), null, false)],
+            new Dictionary<ProfileId, SourceProfile> { [new("1")] = profile with { ProfileKey = ProfileKey.Of("DJ:1"), Sources = [], Notes = null }, [new("9")] = profile },
             news, [], Pages: includePage ? [Page()] : null);
         return (input, CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 11, 27)));
     }

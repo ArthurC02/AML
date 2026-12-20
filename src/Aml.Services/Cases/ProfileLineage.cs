@@ -9,7 +9,7 @@ public sealed class ProfileLineage(IProfileExports exports, IListStore? lists = 
 {
     public async Task<IReadOnlyList<ProfileUse>> UsesAsync(CaseInput input, IReadOnlyDictionary<string, string>? files, CancellationToken ct)
     {
-        var hashes = input.Profiles.Keys.Order(StringComparer.Ordinal).Select(id =>
+        var hashes = input.Profiles.Keys.OrderBy(id => id.Value, StringComparer.Ordinal).Select(id =>
         {
             var content = files?.FirstOrDefault(f => ProfileFiles.IdOf(f.Key) == id).Value;
             return (Id: id, Hash: content is null ? null : ProfileFiles.Hash(content, exports));

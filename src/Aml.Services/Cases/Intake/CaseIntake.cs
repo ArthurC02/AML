@@ -13,9 +13,9 @@ public sealed class CaseIntake(CaseInputGathering gathering, CaseService cases, 
 {
     public async Task<IntakeOutcome<CaseTaken, PagesRefused>> CreateAsync(BatchItemRequest item, PageUrls urls, CancellationToken ct) =>
         await (await gathering.GatherAsync(item, urls, ct).ConfigureAwait(false))
-            .ThenAsync(g => TakeAsync(item.SubjectRef, item.TriggerEventId, g, urls, ct)).ConfigureAwait(false);
+            .ThenAsync(g => TakeAsync(item.SubjectRef, new(item.TriggerEventId), g, urls, ct)).ConfigureAwait(false);
 
-    public async Task<IntakeOutcome<CaseTaken, IntakeRefusal>> CreateAsync(string subjectRef, string triggerEventId, CaseUpload upload, CancellationToken ct) =>
+    public async Task<IntakeOutcome<CaseTaken, IntakeRefusal>> CreateAsync(string subjectRef, TriggerEventId triggerEventId, CaseUpload upload, CancellationToken ct) =>
         await (await gathering.GatherAsync(upload, ct).ConfigureAwait(false))
             .ThenAsync(g => TakeAsync(subjectRef, triggerEventId, g, upload.Urls, ct)).ConfigureAwait(false);
 
@@ -28,9 +28,9 @@ public sealed class CaseIntake(CaseInputGathering gathering, CaseService cases, 
     public async Task<IntakeOutcome<BatchSubmitted, PagesRefused>> SubmitAsync(IReadOnlyList<BatchItemRequest> items, IReadOnlyList<PageUrls> urls, CancellationToken ct) =>
         await (await gathering.GatherAsync(items, urls, ct).ConfigureAwait(false)).ThenAsync(gathered => batches.SubmitAsync(gathered, ct)).ConfigureAwait(false);
 
-    private async Task<CaseTaken> TakeAsync(string subjectRef, string triggerEventId, GatheredInput gathered, PageUrls urls, CancellationToken ct)
+    private async Task<CaseTaken> TakeAsync(string subjectRef, TriggerEventId triggerEventId, GatheredInput gathered, PageUrls urls, CancellationToken ct)
     {
-        var (c, inserted) = await cases.CreateOrGetAsync(subjectRef, new TriggerEventId(triggerEventId), gathered.Input, ct, gathered.Files).ConfigureAwait(false);
+        var (c, inserted) = await cases.CreateOrGetAsync(subjectRef, triggerEventId, gathered.Input, ct, gathered.Files).ConfigureAwait(false);
         // The pages still being read go to the Case's job; a Case that already existed is asked of its stored input.
         if (urls.Canonical.Count > 0) await casePages.QueueAsync(c.CaseId, inserted ? gathered.Files : null, ct).ConfigureAwait(false);
         var summary = (await stored.GetSummaryAsync(c.CaseId, ct).ConfigureAwait(false))! with

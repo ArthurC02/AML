@@ -273,7 +273,7 @@ public class NewsDigestTests
     [InlineData("王大明遭羈押2月。", null)]
     public void A_date_is_resolved_against_the_publication_date(string news, string? date)
     {
-        var d = NewsDigests.Build(new NewsItem("1", "d1", "測試新聞", "某報", new PartialDate(2026, 5, 7), news), ["王大明"], "S2")!;
+        var d = NewsDigests.Build(new NewsItem(new("1"), "d1", "測試新聞", "某報", new PartialDate(2026, 5, 7), news), ["王大明"], "S2")!;
         Assert.Equal(date, Assert.Single(d.Events).DateValue?.ToString());
     }
 
@@ -287,7 +287,7 @@ public class NewsDigestTests
     [InlineData("民國9999年1月1日", null, null)]
     public void Without_a_publication_date_a_written_year_is_bounded_by_the_analysis_date(string written, string? asOf, string? date)
     {
-        var d = NewsDigests.Build(new NewsItem("1", "d1", "測試新聞", "某報", null, $"王大明於{written}遭起訴。"), ["王大明"], "S2",
+        var d = NewsDigests.Build(new NewsItem(new("1"), "d1", "測試新聞", "某報", null, $"王大明於{written}遭起訴。"), ["王大明"], "S2",
             asOf: asOf is null ? null : DateOnly.Parse(asOf, System.Globalization.CultureInfo.InvariantCulture))!;
         Assert.Equal(date, Assert.Single(d.Events).DateValue?.ToString());
     }
@@ -299,14 +299,14 @@ public class NewsDigestTests
     [InlineData(2026, 1, 1, "王大明昨天遭起訴。", "2025-12-31")]
     public void A_date_at_a_month_or_year_edge_is_the_latest_that_exists(int year, int month, int day, string news, string date)
     {
-        var d = NewsDigests.Build(new NewsItem("1", "d1", "測試新聞", "某報", new PartialDate(year, month, day), news), ["王大明"], "S2")!;
+        var d = NewsDigests.Build(new NewsItem(new("1"), "d1", "測試新聞", "某報", new PartialDate(year, month, day), news), ["王大明"], "S2")!;
         Assert.Equal(date, Assert.Single(d.Events).DateValue?.ToString());
     }
 
     [Fact]
     public void Dated_events_of_one_person_are_told_in_date_order()
     {
-        var d = NewsDigests.Build(new NewsItem("1", "d1", "測試新聞", "某報", new PartialDate(2026, 5, 7),
+        var d = NewsDigests.Build(new NewsItem(new("1"), "d1", "測試新聞", "某報", new PartialDate(2026, 5, 7),
             "王大明於5月6日遭起訴。王大明於3月2日遭羈押。"), ["王大明"], "S2")!;
         Assert.Equal("王大明：2026-03-02 羈押；2026-05-06 起訴[S2]。", d.Summary[^1]);
     }

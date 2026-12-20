@@ -42,7 +42,7 @@ internal static partial class SearchMeasure
                 var input = TxtCaseReader.ReadFiles(item.Files);
                 foreach (var truth in item.Candidates)
                 {
-                    if (!input.Profiles.TryGetValue(truth.ProfileKey, out var p) && !input.Profiles.TryGetValue(truth.ProfileId, out p)) continue;
+                    if (!input.Profiles.TryGetValue(new(truth.ProfileKey), out var p) && !input.Profiles.TryGetValue(new(truth.ProfileId), out p)) continue;
                     var key = "DJ:" + prefix + p.ProfileKey.Id;
                     fixtures[key] = Profile(key, p.Names);
                     if (truth.SamePerson) pairs.TryAdd(key, [.. input.Subject.Names]);

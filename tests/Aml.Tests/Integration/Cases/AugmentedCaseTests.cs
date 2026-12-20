@@ -126,7 +126,7 @@ public class AugmentedCaseTests
         Assert.Equal((ReasonCodes.DeathBeforeCustomerBirth, IdentityDecision.Review), (hit.Identity.HardConflict, hit.Identity.Decision));
         Assert.Equal([ReasonCodes.DeathBeforeCustomerBirth, ReasonCodes.SourceQualityDowngrade], hit.Identity.ReasonCodes);
         Assert.Equal(CaseStatus.InReview, CaseLifecycle.AfterAnalysis(a, CaseStatus.Open));
-        Assert.Equal(new PartialDate(1970), input.Profiles["90000011"].DateOfDeath);
+        Assert.Equal(new PartialDate(1970), input.Profiles[new("90000011")].DateOfDeath);
     }
 
     [Fact]
@@ -774,7 +774,7 @@ public class AugmentedCaseTests
         Assert.Equal((es.Gender, es.DateOfBirth, es.Document, es.Occupation, es.PartyType), (s.Gender, s.DateOfBirth, s.Document, s.Occupation, s.PartyType));
         Assert.Equal(es.Nationalities, s.Nationalities);
         Assert.Equal(es.Findings, s.Findings);
-        var (p, ep) = (input.Profiles["90000031"], export.Profiles["90000031"]);
+        var (p, ep) = (input.Profiles[new("90000031")], export.Profiles[new("90000031")]);
         Assert.Equal((ep.ProfileKey, ep.Gender, ep.RecordType, ep.OfficialList), (p.ProfileKey, p.Gender, p.RecordType, p.OfficialList));
         Assert.Equal(ep.Names, p.Names);
         Assert.Equal(ep.DatesOfBirth, p.DatesOfBirth);

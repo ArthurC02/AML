@@ -191,7 +191,7 @@ if (args.Contains("stated"))
         foreach (var p in d.People.Where(p => p.Role.StartsWith("PER-") && p.Party == "Suspect"))
         {
             var profile = new SourceProfile(ProfileKey.Of("DJ:1"), null, p.Forms.ToList(), [], ["TW"], [], [], [], [], [], null, [], []);
-            var news = new NewsItem("1", null, "", null, null, d.Text);
+            var news = new NewsItem(new("1"), null, "", null, null, d.Text);
             string Show(Aml.Core.SharedKernel.Evidence? e) => e is null ? "no reading" : $"{e.Direction} {e.Detail ?? e.Status.ToString()} {e.Strength}";
             var births = (p.Descriptors ?? []).Where(x => x.Kind == "BIRTH_DATE").Select(x => NewsBirthDates.Parse(x.Text)).OfType<Aml.Core.SharedKernel.Dates.PartialDate>().OrderByDescending(x => x.Precision).ToList();
             if ((p.Descriptors ?? []).Any(x => x.Kind == "BIRTH_DATE") && births.Count == 0) Count("birth: gold text not parsed");
@@ -635,7 +635,7 @@ static IEnumerable<(string Name, string Role)> Merged(string text, IReadOnlyList
 
 static IEnumerable<(string Name, string Role)> Rules(Doc d)
 {
-    var digest = NewsDigests.Build(new NewsItem("p", null, "", null, null, d.Text), [], "S1");
+    var digest = NewsDigests.Build(new NewsItem(new("p"), null, "", null, null, d.Text), [], "S1");
     return digest!.People.Where(p => !p.Name.Contains('姓') && p.Name.Length > 1).Select(p => (p.Name, p.Party switch
     {
         NewsParty.Suspect => "PER-Suspect",

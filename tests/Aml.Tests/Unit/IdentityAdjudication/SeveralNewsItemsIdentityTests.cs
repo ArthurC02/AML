@@ -24,7 +24,7 @@ public class SeveralNewsItemsIdentityTests
     private static readonly SourceProfile Profile =
         new(ProfileKey.Of("DJ:1"), Gender.Male, ["張文華"], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
 
-    private static NewsItem Item(string text, PartialDate? on = null) => new("1", null, "標題", "某報", on ?? Reported, text);
+    private static NewsItem Item(string text, PartialDate? on = null) => new(new("1"), null, "標題", "某報", on ?? Reported, text);
 
     // ---- The stated-value veto across items: at least one compared and every compared one far ----
 

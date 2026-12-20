@@ -7,6 +7,7 @@ using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Ids;
 
 namespace Aml.MatchEval;
 
@@ -88,9 +89,9 @@ internal static partial class OpenData
             token.ThrowIfCancellationRequested();
             var candidates = ListSearch.Candidates(index, subject, IdentityDecisionPolicy.SearchDocuments(subject));
             var top = index.Search(query, 10);
-            string id = target.ProfileKey.Id;
-            var input = new CaseInput(subject, [new(query, id, null, false)], new Dictionary<string, SourceProfile> { [id] = target },
-                new Dictionary<string, IReadOnlyList<NewsItem>>(), []);
+            var id = target.ProfileKey.Id;
+            var input = new CaseInput(subject, [new(query, id, null, false)], new Dictionary<ProfileId, SourceProfile> { [id] = target },
+                new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), []);
             var identity = CaseAnalyzer.Analyze(input, asOf: data.Date ?? new DateOnly(2026, 12, 2)).Hits.Single().Identity;
             var decision = identity.Decision switch { IdentityDecision.NoMatch => "NO_MATCH", IdentityDecision.Match => "MATCH", _ => "REVIEW" };
             var score = ScoringRule.Identity(identity, false, ScoringPolicy.Proposed);

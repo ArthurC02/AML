@@ -1,4 +1,3 @@
-using System.Globalization;
 using Aml.Core.PartiesAndLists.NameStatistics;
 using Aml.Core.SharedKernel;
 
@@ -31,7 +30,7 @@ public sealed record NamesakeJudgement(NameEstimate Estimate, int Limit)
     public bool Common => Estimate.FullTableName is not null || Estimate.Namesakes > Limit;
 
     public string Detail() => Estimate.FullTableName is not null ? Estimate.Detail()
-        : string.Create(CultureInfo.InvariantCulture, $"{Estimate.Detail()}，上限 {Limit:N0}");
+        : DirectMatchWords.WithLimit(Estimate.Detail(), Limit);
 }
 
 /// <summary>A nationality without a profile is outside the direct name and birth match. Travels into the analysis as a value.</summary>

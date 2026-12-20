@@ -89,7 +89,7 @@ public static partial class ExplanationBuilder
             Summary: new ExplanationSummary(
                 InternalData: InternalData(real.Subject, subject),
                 ExternalData: ExternalData(h with { Profile = real.Profile }, categories, sources, news, PageCandidates.Find(input, p.ProfileKey)?.Judgment),
-                AgreementsAndDifferences: AgreementsAndDifferences(rows, unknown, h.Identity.Evidence, h.PairReasonCodes.Contains(AssessmentPolicy.AttachedNewsDisagreesWithProfile),
+                AgreementsAndDifferences: AgreementsAndDifferences(rows, unknown, h.Identity.Evidence, NewsItem.NotesSourceId(h.Profile.ProfileKey), h.PairReasonCodes.Contains(AssessmentPolicy.AttachedNewsDisagreesWithProfile),
                     DeathBeforeAccountOpening(h.Identity, real), h.Identity.ReasonCodes.Contains(DirectNameBirthMatch.CommonName)),
                 KeyEvidenceOrGaps: KeyEvidence(h, support, weights),
                 Conclusion: Conclusion(h)),

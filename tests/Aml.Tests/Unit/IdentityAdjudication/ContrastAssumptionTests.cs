@@ -46,7 +46,7 @@ public class ContrastAssumptionTests
     [Fact]
     public void A_Profile_year_alone_is_assumed_as_its_first_day()
     {
-        List<NewsItem> news = [new("1", "DOC1", "標題", "某報", new PartialDate(2005, 6, 1), "張文華（15歲）涉嫌詐欺。")];
+        List<NewsItem> news = [new(new("1"), "DOC1", "標題", "某報", new PartialDate(2005, 6, 1), "張文華（15歲）涉嫌詐欺。")];
         var agree = Only(EvidenceGroup.DateOfBirth, Assumption.Agree, Customer(), Profile(new PartialDate(1990)), news);
         Assert.Equal((4, IdentityDecision.ProbableMatch, ReasonCodes.ConsistentAtAvailablePrecision), (agree.Stage3Row, agree.Decision, agree.ReasonCode));
     }

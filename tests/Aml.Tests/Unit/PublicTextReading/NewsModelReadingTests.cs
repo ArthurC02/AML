@@ -681,7 +681,7 @@ public class NewsModelReadingTests
     [Fact]
     public void The_digest_carries_the_readout_only_when_a_model_is_given()
     {
-        var news = new NewsItem("1", "d1", "測試新聞", "某報", null, "王大明遭起訴。");
+        var news = new NewsItem(new("1"), "d1", "測試新聞", "某報", null, "王大明遭起訴。");
         var model = new FakeNewsModel(new Dictionary<string, string> { ["王大明"] = "PER-Suspect" });
 
         Assert.Null(NewsDigests.Build(news, ["王大明"], "S2")!.Model);

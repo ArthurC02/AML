@@ -27,7 +27,7 @@ public class EvidenceAgainstWithoutSupportTests
     private static SourceProfile Profile(string name = "張文華", params PartialDate[] dobs) =>
         new(ProfileKey.Of("DJ:1"), null, [name], dobs, ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
 
-    private static NewsItem Item(string text) => new("1", null, "標題", "某報", new PartialDate(2026, 11, 20), text);
+    private static NewsItem Item(string text) => new(new("1"), null, "標題", "某報", new PartialDate(2026, 11, 20), text);
 
     private static readonly NewsItem[] Female = [Item("張文華（女）涉嫌詐欺。")];
 

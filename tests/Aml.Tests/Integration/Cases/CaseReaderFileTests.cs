@@ -65,7 +65,7 @@ public class CaseReaderFileTests
     public void TW_and_Taiwan_Province_of_China_do_not_conflict()
     {
         var input = Read("GC-11", [(Profile11, "1\tCitizenship\tTaiwan", "1\tCitizenship\tTaiwan, Province of China")]);
-        Assert.Equal(["TW"], input.Profiles["90000011"].Citizenship);
+        Assert.Equal(["TW"], input.Profiles[new("90000011")].Citizenship);
         Assert.Equal(ComparisonStatus.Exact, Nationality(input).Status);
     }
 
@@ -77,7 +77,7 @@ public class CaseReaderFileTests
         Assert.Empty(input.Subject.Nationalities);
         Assert.Equal(ComparisonStatus.SubjectMissing, Nationality(input).Status);
 
-        var profile = Read("GC-11", [(Profile11, "1\tCitizenship\tTaiwan", "1\tCitizenship\tNarnia")]).Profiles["90000011"];
+        var profile = Read("GC-11", [(Profile11, "1\tCitizenship\tTaiwan", "1\tCitizenship\tNarnia")]).Profiles[new("90000011")];
         Assert.Empty(profile.Citizenship);
         Assert.Contains("AMBIGUOUS:Citizenship", profile.Findings);
     }
@@ -104,7 +104,7 @@ public class CaseReaderFileTests
     public void Full_width_profile_id_in_a_candidate_row_finds_the_profile()
     {
         var input = Read("GC-11", [(Case, Gc11Row1, Gc11Row1.Replace("90000011", "９０００００１１", StringComparison.Ordinal))]);
-        Assert.All(input.Rows, r => Assert.Equal("90000011", r.ProfileId));
+        Assert.All(input.Rows, r => Assert.Equal("90000011", r.ProfileId.Value));
         Assert.Empty(CaseAnalyzer.Analyze(input, TestDates.AsOf).NotEvaluatedProfiles);
     }
 
@@ -185,7 +185,7 @@ public class CaseReaderFileTests
             .ToDictionary(f => Path.GetFileName(f), f => (byte[])[.. Encoding.UTF8.Preamble, .. File.ReadAllBytes(f)]);
         var input = TxtCaseReader.ReadFiles(withBom);
         Assert.Equal(["鐘仁聲", "JONG JENN SHENG"], input.Subject.Names);
-        Assert.Equal("DJ:90000011", input.Profiles["90000011"].ProfileKey.ToString());
+        Assert.Equal("DJ:90000011", input.Profiles[new("90000011")].ProfileKey.ToString());
         Assert.Equal(2, input.Rows.Count);
         Assert.DoesNotContain(input.Subject.Findings, f => f.StartsWith("ENCODING_FALLBACK", StringComparison.Ordinal));
     }
@@ -237,7 +237,7 @@ public class CaseReaderFileTests
 
         var input = TxtCaseReader.ReadFiles(files);
 
-        Assert.Contains("A" + id, input.Profiles.Keys);
+        Assert.Contains(new ProfileId("A" + id), input.Profiles.Keys);
         Assert.Contains($"{CaseExport.UnsupportedAttachment}:名單資料_A{id}.txt", input.Subject.Findings);
     }
 
@@ -294,12 +294,12 @@ public class CaseReaderFileTests
     public void Short_profile_rows_are_unparseable_and_the_case_continues()
     {
         var input = Read("GC-11", [(Profile11, "2\tDate of Birth\t1972", "2\tDate of Birth\t1972\n3\tDate of Death\n1\tDate of Death")]);
-        var p = input.Profiles["90000011"];
+        var p = input.Profiles[new("90000011")];
         Assert.Contains("UNPARSEABLE:Date of Death", p.Findings);
         Assert.Null(p.DateOfDeath);
         Assert.Single(CaseAnalyzer.Analyze(input, TestDates.AsOf).Hits);
 
-        var shortCountry = Read("GC-11", [(Profile11, "3\tResident of\tTaiwan", "3\tResident of")]).Profiles["90000011"];
+        var shortCountry = Read("GC-11", [(Profile11, "3\tResident of\tTaiwan", "3\tResident of")]).Profiles[new("90000011")];
         Assert.Contains("UNPARSEABLE:國家資料", shortCountry.Findings);
     }
 
@@ -323,7 +323,7 @@ public class CaseReaderFileTests
     public void News_date_without_spaces_is_read()
     {
         var input = Read("GC-11", [("新聞資訊_90000011.txt", "2026 年 5 月 7 日", "2026年5月7日")]);
-        Assert.Equal(new PartialDate(2026, 5, 7), Assert.Single(input.NewsByProfileId["90000011"]).PublishedOn);
+        Assert.Equal(new PartialDate(2026, 5, 7), Assert.Single(input.NewsByProfileId[new("90000011")]).PublishedOn);
     }
 
     [Theory]
@@ -336,7 +336,7 @@ public class CaseReaderFileTests
     public void News_date_goes_through_the_date_parser(string date, int? year, int? month, int? day)
     {
         var input = Read("GC-11", [("新聞資訊_90000011.txt", "2026 年 5 月 7 日", date)]);
-        Assert.Equal(year is null ? null : new PartialDate(year.Value, month, day), Assert.Single(input.NewsByProfileId["90000011"]).PublishedOn);
+        Assert.Equal(year is null ? null : new PartialDate(year.Value, month, day), Assert.Single(input.NewsByProfileId[new("90000011")]).PublishedOn);
     }
 
     // Customer and related-party layouts.

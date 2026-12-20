@@ -65,11 +65,10 @@ internal static class DecisionContrast
         {
             if (Ids.SharesNumber) return null;
             if (!NationalIdComparison.NationalIdConflictWouldApply(Subject, Profile)) return AtStage3(a);
-            const string far = "若有效身分證字號至少三個字元不同且與名單性別不矛盾";
             var downgraded = HardConflictGate.SourceQualityConcern(Profile, EvidenceUnder(a), ReasonCodes.NationalIdConflict);
             return a.Says(null, downgraded ? IdentityDecision.Review : IdentityDecision.NoMatch, ReasonCodes.NationalIdConflict,
-                downgraded ? $"{far}：第一階段硬衝突 {ReasonCodes.NationalIdConflict}，因來源品質降級仍需覆核"
-                    : $"{far}：身分判斷為第一階段硬衝突 {ReasonCodes.NationalIdConflict}");
+                downgraded ? ContrastWords.NationalIdConflictDowngraded(ReasonCodes.NationalIdConflict)
+                    : ContrastWords.NationalIdConflict(ReasonCodes.NationalIdConflict));
         }
 
         // The assumed document is the customer's type: UNIQUE support only for a type issued to one natural person.
@@ -77,7 +76,7 @@ internal static class DecisionContrast
         {
             if (Subject.Document is { } held && !held.DocumentType.IsPersonUnique) return null;
             if (Subject.Document is { } own && NationalIdComparison.CompareNationalIds(Subject, Profile with { Documents = [.. Profile.Documents ?? [], own] }).Suspect)
-                return a.Says(null, IdentityDecision.Review, ReasonCodes.SourceQualityDowngrade, $"若{a.Label}：因來源品質降級仍需覆核 {ReasonCodes.SourceQualityDowngrade}");
+                return a.Says(null, IdentityDecision.Review, ReasonCodes.SourceQualityDowngrade, ContrastWords.SourceQualityDowngraded(a.Label, ReasonCodes.SourceQualityDowngrade));
             var e = EvidenceUnder(a);
             if (DirectMatchWould(Result, Subject, Profile, e)) return a.Gives(null, IdentityDecision.Match, DirectDocumentMatch.Reason);
             if (DirectDocumentBirthMatch.Holds(Subject, Profile, e, CodesWithRecorded(Result, Subject, Profile), SuppliedBirth.Of(SuppliedSubject, SuppliedProfile)))
@@ -117,16 +116,16 @@ internal static class DecisionContrast
     {
         IdentityDecision.Match => code switch
         {
-            DirectDocumentMatch.Reason => $"若{label}：身分判斷為證件直接相符 {code}（MATCH）",
-            DirectNameBirthMatch.Reason => $"若{label}：身分判斷為姓名與出生日期直接相符 {code}（MATCH）",
-            DirectDocumentBirthMatch.Reason => $"若{label}：身分判斷為證件與完整出生日期直接相符 {code}（MATCH）",
-            ReasonCodes.FsWeightMatch => $"若{label}：身分判斷依比對權重為同一人 {code}（MATCH）",
+            DirectDocumentMatch.Reason => ContrastWords.DirectDocument(label, code),
+            DirectNameBirthMatch.Reason => ContrastWords.DirectNameBirth(label, code),
+            DirectDocumentBirthMatch.Reason => ContrastWords.DirectDocumentBirth(label, code),
+            ReasonCodes.FsWeightMatch => ContrastWords.MatchByWeight(label, code),
             _ => throw new InvalidOperationException($"No MATCH rule is named {code}."),
         },
-        IdentityDecision.NoMatch when code == ReasonCodes.FsWeightNoMatch => $"若{label}：身分判斷依比對權重為不是同一人 {code}（NO_MATCH）",
-        _ when row is { } r => $"若{label}：身分判斷移至第三階段第 {r} 列 {code}",
-        IdentityDecision.NoMatch when hard is not null => $"若{label}：身分判斷為第一階段硬衝突 {hard}",
-        _ => $"若{label}：仍需覆核 {code}",
+        IdentityDecision.NoMatch when code == ReasonCodes.FsWeightNoMatch => ContrastWords.NoMatchByWeight(label, code),
+        _ when row is { } r => ContrastWords.Stage3Row(label, r, code),
+        IdentityDecision.NoMatch when hard is not null => ContrastWords.HardConflict(label, hard),
+        _ => ContrastWords.StillReview(label, code),
     };
 
     private static bool DirectMatchWould(IdentityResult r, ScreenedSubject s, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence> e) =>
@@ -142,14 +141,14 @@ internal static class DecisionContrast
     {
         var assumptions = new List<AssumedEvidence>
         {
-            new(new(EvidenceGroup.Document, Direction.Support, ComparisonStatus.Exact, Strength.Unique), Assumption.Agree, "同類證件相符"),
-            new(new(EvidenceGroup.Document, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.DocumentIdentityConflict), Assumption.Conflict, "同類證件不符"),
+            new(new(EvidenceGroup.Document, Direction.Support, ComparisonStatus.Exact, Strength.Unique), Assumption.Agree, ContrastWords.SameDocumentAgrees),
+            new(new(EvidenceGroup.Document, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.DocumentIdentityConflict), Assumption.Conflict, ContrastWords.SameDocumentDiffers),
         };
         if (dob?.Status != ComparisonStatus.Exact)
         {
-            assumptions.Add(new(new(EvidenceGroup.DateOfBirth, Direction.Support, ComparisonStatus.Exact, Strength.High), Assumption.Agree, "完整出生日期相符"));
+            assumptions.Add(new(new(EvidenceGroup.DateOfBirth, Direction.Support, ComparisonStatus.Exact, Strength.High), Assumption.Agree, ContrastWords.FullBirthDateAgrees));
             assumptions.Add(new(new(EvidenceGroup.DateOfBirth, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.FullDobConflict), Assumption.Conflict,
-                $"完整出生日期相差逾 {EvidenceBuilder.DobToleranceYears} 年"));
+                ContrastWords.FullBirthDateApart(EvidenceBuilder.DobToleranceYears)));
         }
         return assumptions;
     }

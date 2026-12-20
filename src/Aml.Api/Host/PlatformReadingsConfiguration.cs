@@ -17,14 +17,8 @@ internal static partial class PlatformReadingsConfiguration
     {
         var platform = configuration.GetSection("Platform");
         if (platform["Url"] is not { Length: > 0 } url) return false;
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var root) || root.Scheme is not ("http" or "https"))
-            throw new InvalidOperationException("Platform:Url must be an absolute http or https URL.");
-        // The operation's path is resolved under the root, so the root ends with '/'.
-        if (!root.AbsolutePath.EndsWith('/')) root = new Uri(root.GetLeftPart(UriPartial.Path) + "/");
-        // Batch:Timeout already bounds one analysis: the call takes no longer by default, and may be set shorter.
-        var timeout = TimeSpan.FromSeconds(platform.GetValue<double?>("TimeoutSeconds") ?? batchOptions.Timeout.TotalSeconds);
-        if (timeout <= TimeSpan.Zero || timeout > batchOptions.Timeout)
-            throw new InvalidOperationException("Platform:TimeoutSeconds must be above zero and at most Batch:Timeout.");
+        var root = PlatformRoot(url);
+        var timeout = CallTimeout(platform, batchOptions);
 
         // The factory's own request log lines are left out: the client logs counts, status and time only.
         services.AddHttpClient(PlatformNewsStageReadings.HttpClientName, c =>
@@ -61,6 +55,23 @@ internal static partial class PlatformReadingsConfiguration
                 sp.GetRequiredService<TimeProvider>(), (status, elapsed) => DocumentCalled(logger, PlatformWebSearch.SearchWeb, status, elapsed.TotalMilliseconds));
         });
         return true;
+    }
+
+    private static Uri PlatformRoot(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var root) || root.Scheme is not ("http" or "https"))
+            throw new InvalidOperationException("Platform:Url must be an absolute http or https URL.");
+        // The operation's path is resolved under the root, so the root ends with '/'.
+        return root.AbsolutePath.EndsWith('/') ? root : new Uri(root.GetLeftPart(UriPartial.Path) + "/");
+    }
+
+    // Batch:Timeout already bounds one analysis: the call takes no longer by default, and may be set shorter.
+    private static TimeSpan CallTimeout(IConfigurationSection platform, BatchOptions batchOptions)
+    {
+        var timeout = TimeSpan.FromSeconds(platform.GetValue<double?>("TimeoutSeconds") ?? batchOptions.Timeout.TotalSeconds);
+        if (timeout <= TimeSpan.Zero || timeout > batchOptions.Timeout)
+            throw new InvalidOperationException("Platform:TimeoutSeconds must be above zero and at most Batch:Timeout.");
+        return timeout;
     }
 
     // The bank's code catalog, given to the readers' answer checks: the clients name no catalog of the Case's.

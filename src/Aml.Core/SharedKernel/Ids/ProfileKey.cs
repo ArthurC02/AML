@@ -23,13 +23,15 @@ public readonly record struct ProfileKey : IComparable<ProfileKey>
         : keyOrId.StartsWith(List, StringComparison.OrdinalIgnoreCase) ? new(List + keyOrId[List.Length..])
         : new(List + keyOrId);
 
+    public static ProfileKey Of(ProfileId id) => Of(id.Value);
+
     /// <summary>The key of the n-th person a page's reading lists, n from 1 in the page's order.</summary>
     public static ProfileKey PagePerson(PageId pageId, int n) => new($"{Web}{pageId}-{n.ToString(CultureInfo.InvariantCulture)}");
 
     /// <summary>The key of the n-th FIRM party a page's judgment names.</summary>
     public static ProfileKey PageFirm(PageId pageId, int n) => new($"{Web}{pageId}{FirmMark}{n.ToString(CultureInfo.InvariantCulture)}");
 
-    public string Id => Text[(IsWeb ? Web : List).Length..];
+    public ProfileId Id => new(Text[(IsWeb ? Web : List).Length..]);
 
     public bool IsWeb => Text.StartsWith(Web, StringComparison.Ordinal);
 

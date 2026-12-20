@@ -41,7 +41,7 @@ public class ReadingFoldDirectCallTests
     public void The_news_digest() =>
         Same(Li + "小四涉嫌詐欺，" + Li + "小四遭起訴。", t =>
         {
-            var p = Assert.Single(NewsDigests.Build(new NewsItem("1", null, "", null, null, t), ["李小四"], "S1")!.People);
+            var p = Assert.Single(NewsDigests.Build(new NewsItem(new("1"), null, "", null, null, t), ["李小四"], "S1")!.People);
             return (p.Name, p.Match, p.Mentions);
         }, ("李小四", NewsMatch.ProfileName, 2));
 

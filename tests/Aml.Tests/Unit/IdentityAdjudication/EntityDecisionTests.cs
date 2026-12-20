@@ -351,7 +351,7 @@ public class EntityDecisionTests
             "chinese form against a latin form" => (s with { Names = ["Dingsheng Asset Management Co., Ltd."] }, p),
             "masked profile name" => (s, p with { Names = ["鼎盛○○管理股份有限公司"] }),
             "masked subject name" => (s with { Names = ["鼎盛○○管理股份有限公司"] }, p),
-            "senior manager and the same name" => (s with { Relatives = [new Relative("王大明", "負責人")] }, p with { Relationships = [new ProfileRelationship("1", "王大明", "Director")] }),
+            "senior manager and the same name" => (s with { Relatives = [new Relative("王大明", "負責人")] }, p with { Relationships = [new ProfileRelationship(new("1"), "王大明", "Director")] }),
             "vessel record, same name" => (s, p with { RecordType = "Vessel" }),
             "natural-person subject, same name" => (s with { PartyType = "個人" }, p),
             "person record, same name" => (s, p with { RecordType = "Person" }),

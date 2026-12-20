@@ -31,8 +31,8 @@ public class ScreeningPolicyTests
             roles ?? [], [], list, [], []);
 
     private static HitResult Analyze(SourceProfile p, ListFlags? flags = null, bool isRca = false, ScreenedSubject? subject = null, DateOnly? asOf = null) =>
-        CaseAnalyzer.Analyze(new CaseInput(subject ?? Subject(), [new CandidateRow("張文華", "1", null, isRca, flags)],
-            new Dictionary<string, SourceProfile> { ["1"] = p }, new Dictionary<string, IReadOnlyList<NewsItem>>(), []), asOf ?? TestDates.AsOf).Hits[0];
+        CaseAnalyzer.Analyze(new CaseInput(subject ?? Subject(), [new CandidateRow("張文華", new("1"), null, isRca, flags)],
+            new Dictionary<ProfileId, SourceProfile> { [new("1")] = p }, new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), []), asOf ?? TestDates.AsOf).Hits[0];
 
     private static ListFlags Flags(FlagValue pep = FlagValue.Missing, FlagValue blacklist = FlagValue.Missing, FlagValue adverse = FlagValue.Missing) =>
         new(pep, blacklist, adverse);
@@ -471,8 +471,8 @@ public class ScreeningPolicyTests
     {
         var p = isRca ? Profile("Politically Exposed Person")
             : Profile("Politically Exposed Person") with { Categories = [new("Politically Exposed Person", null), new("Relative or Close Associate (RCA)", "Cousin")] };
-        var input = new CaseInput(Subject(), [new CandidateRow("張文華", "1", null, isRca, Flags(pep: isRca ? FlagValue.Yes : FlagValue.No))],
-            new Dictionary<string, SourceProfile> { ["1"] = p }, new Dictionary<string, IReadOnlyList<NewsItem>>(), []);
+        var input = new CaseInput(Subject(), [new CandidateRow("張文華", new("1"), null, isRca, Flags(pep: isRca ? FlagValue.Yes : FlagValue.No))],
+            new Dictionary<ProfileId, SourceProfile> { [new("1")] = p }, new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), []);
         Assert.Contains(expected, ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, TestDates.AsOf)).Hits[0].Summary.ExternalData, StringComparison.Ordinal);
     }
 
@@ -480,8 +480,8 @@ public class ScreeningPolicyTests
     [Fact]
     public void the_summary_names_a_reason_code_that_is_the_stage_basis_once()
     {
-        var input = new CaseInput(Subject(), [new CandidateRow("張文華", "1", null, false, null)],
-            new Dictionary<string, SourceProfile> { ["1"] = Profile("Adverse Media") }, new Dictionary<string, IReadOnlyList<NewsItem>>(), []);
+        var input = new CaseInput(Subject(), [new CandidateRow("張文華", new("1"), null, false, null)],
+            new Dictionary<ProfileId, SourceProfile> { [new("1")] = Profile("Adverse Media") }, new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), []);
         var a = CaseAnalyzer.Analyze(input, TestDates.AsOf);
         var confirmed = Condition(ListType.AdverseMedia, stage: LegalStage.Convicted, codes: [StageVote.ReadersDisagree, StageBasis.SecondLookConfirmed]) with
         {

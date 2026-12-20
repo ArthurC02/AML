@@ -34,8 +34,8 @@ public class DirectNameBirthMatchCaseTests
 
     private static HitExplanation Explain(ScreenedSubject s, SourceProfile p, out HitResult hit)
     {
-        var input = new CaseInput(s, [new CandidateRow(Han, "1", null, false)], new Dictionary<string, SourceProfile> { ["1"] = p },
-            new Dictionary<string, IReadOnlyList<NewsItem>>(), []);
+        var input = new CaseInput(s, [new CandidateRow(Han, new("1"), null, false)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = p },
+            new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), []);
         var analysis = CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 12, 2));
         hit = Assert.Single(analysis.Hits);
         return Assert.Single(ExplanationBuilder.Build(input, analysis).Hits);

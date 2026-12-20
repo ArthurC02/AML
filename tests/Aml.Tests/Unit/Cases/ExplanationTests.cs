@@ -23,8 +23,8 @@ public class ExplanationTests
         var subject = new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], Gender.Male, new PartialDate(1980, 5, 20), ["TW"], null, null, null, null, [], []);
         var profile = new SourceProfile(ProfileKey.Of("DJ:1"), Gender.Male, ["張文華"], [], ["TW"], [],
             [new SourceCategory("Politically Exposed Person (PEP)", null)], [], [new ProfileRole("部長", "某部", new PartialDate(1990, 1))], [], null, [], []);
-        var input = new CaseInput(subject, [new CandidateRow("張文華", "1", null, false)], new Dictionary<string, SourceProfile> { ["1"] = profile },
-            new Dictionary<string, IReadOnlyList<NewsItem>>(), []);
+        var input = new CaseInput(subject, [new CandidateRow("張文華", new("1"), null, false)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = profile },
+            new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), []);
         var h = Assert.Single(ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 11, 4))).Hits);
 
         Assert.Equal(ReasonCodes.ImpossibleAgeAtReportedEvent, h.HardConflict);
@@ -39,8 +39,8 @@ public class ExplanationTests
         var subject = new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], Gender.Male, new PartialDate(1980, 5, 20), ["TW"], null, null, null, null, [], []);
         var profile = new SourceProfile(ProfileKey.Of("DJ:1"), Gender.Male, ["張文華"], [], ["TW"], [],
             [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [new ProfileRole("董事", "某公司", new PartialDate(1998, 1))], [], null, [], []);
-        var input = new CaseInput(subject, [new CandidateRow("張文華", "1", null, false)], new Dictionary<string, SourceProfile> { ["1"] = profile },
-            new Dictionary<string, IReadOnlyList<NewsItem>>(), []);
+        var input = new CaseInput(subject, [new CandidateRow("張文華", new("1"), null, false)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = profile },
+            new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), []);
         var h = Assert.Single(ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, TestDates.AsOf)).Hits);
 
         Assert.Equal((ReasonCodes.ImpossibleRoleAtReportedEvent, IdentityDecision.Review), (h.HardConflict, h.IdentityDecision));
@@ -53,8 +53,8 @@ public class ExplanationTests
         var subject = new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], Gender.Male, new PartialDate(1980, 5, 20), ["TW"], null, null, null, null, [], []);
         var profile = new SourceProfile(ProfileKey.Of("DJ:1"), Gender.Male, ["張文華"], [new PartialDate(1980)], ["TW"], [],
             [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
-        var input = new CaseInput(subject, [new CandidateRow("張文華", "1", null, false)], new Dictionary<string, SourceProfile> { ["1"] = profile },
-            new Dictionary<string, IReadOnlyList<NewsItem>> { ["1"] = [new("1", "DOC1", "標題", "某報", new PartialDate(2026, 3, 1), "張文華（45歲）涉案。")] }, []);
+        var input = new CaseInput(subject, [new CandidateRow("張文華", new("1"), null, false)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = profile },
+            new Dictionary<ProfileId, IReadOnlyList<NewsItem>> { [new("1")] = [new(new("1"), "DOC1", "標題", "某報", new PartialDate(2026, 3, 1), "張文華（45歲）涉案。")] }, []);
         var dob = Row(Assert.Single(ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, TestDates.AsOf)).Hits), "年齡（出生日期）");
 
         Assert.Equal($"{ReasonCodes.BirthYearMatchFullDateNotComparable}；{ReasonCodes.AgeCompatibleAtReport}", dob.Difference);
@@ -73,8 +73,8 @@ public class ExplanationTests
         PartialDate[] dates = [new(1980, 5, 20), new(second, 5, 20), .. third is { } t ? new[] { new PartialDate(t, 5, 20) } : []];
         var profile = new SourceProfile(ProfileKey.Of("DJ:1"), Gender.Male, ["張文華"], dates, ["TW"], [],
             [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [Findings.ProfileMultipleDob], []);
-        var input = new CaseInput(subject, [new CandidateRow("張文華", "1", null, false)], new Dictionary<string, SourceProfile> { ["1"] = profile },
-            new Dictionary<string, IReadOnlyList<NewsItem>>(), []);
+        var input = new CaseInput(subject, [new CandidateRow("張文華", new("1"), null, false)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = profile },
+            new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), []);
         var h = Assert.Single(ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, TestDates.AsOf)).Hits);
 
         Assert.Equal((Exact, difference), (Row(h, "年齡（出生日期）").Status, Row(h, "年齡（出生日期）").Difference));
@@ -90,9 +90,9 @@ public class ExplanationTests
             new FieldValue("12345678", ValueState.Present), null, [new Address("戶籍", "臺北市某路1號", null, "TW")], [])
         { Relatives = [new Relative("許雅婷", "配偶")] };
         var profile = new SourceProfile(ProfileKey.Of("DJ:1"), Gender.Male, ["張文華"], [new PartialDate(1980)], ["TW"], ["US"],
-            [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [new ProfileRelationship("2", "許雅婷", "Wife")], null, [], []);
-        var input = new CaseInput(subject, [new CandidateRow("張文華", "1", null, false)], new Dictionary<string, SourceProfile> { ["1"] = profile },
-            new Dictionary<string, IReadOnlyList<NewsItem>>(), []);
+            [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [new ProfileRelationship(new("2"), "許雅婷", "Wife")], null, [], []);
+        var input = new CaseInput(subject, [new CandidateRow("張文華", new("1"), null, false)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = profile },
+            new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), []);
         var h = Assert.Single(ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, TestDates.AsOf), asOf: new DateOnly(2026, 5, 19)).Hits);
 
         var country = Row(h, "國籍／所在地國家");
@@ -113,9 +113,9 @@ public class ExplanationTests
             new FieldValue("12345678", ValueState.Present), null, [], [], PartyType: "法人")
         { Relatives = [new Relative("張文華", "負責人")] };
         var record = new SourceProfile(ProfileKey.Of("DJ:1"), null, ["宏遠投資股份有限公司"], [], [], [], [new SourceCategory("Special Interest Entity (SIE)", "Fraud")],
-            [], [], [new ProfileRelationship("2", "張文華", "Director")], null, [], [], RecordType: "Entity");
-        var input = new CaseInput(company, [new CandidateRow("宏遠投資股份有限公司", "1", null, false)], new Dictionary<string, SourceProfile> { ["1"] = record },
-            new Dictionary<string, IReadOnlyList<NewsItem>>(), []);
+            [], [], [new ProfileRelationship(new("2"), "張文華", "Director")], null, [], [], RecordType: "Entity");
+        var input = new CaseInput(company, [new CandidateRow("宏遠投資股份有限公司", new("1"), null, false)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = record },
+            new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), []);
         var analysis = CaseAnalyzer.Analyze(input, TestDates.AsOf);
         var h = Assert.Single(ExplanationBuilder.Build(input, analysis).Hits);
 

@@ -28,7 +28,7 @@ public class StatedReadingDecisionTests
     [InlineData("張文華（46歲）涉嫌詐欺。", IdentityDecision.Review, null, ReasonCodes.AgeCompatibleAtReport)]
     public void A_carried_reading_decides_as_the_text(string text, IdentityDecision decision, string? hard, string age)
     {
-        List<NewsItem> news = [new("1", null, "標題", "某報", new PartialDate(2026, 5, 20), text)];
+        List<NewsItem> news = [new(new("1"), null, "標題", "某報", new PartialDate(2026, 5, 20), text)];
         var carried = JsonSerializer.Deserialize<List<NewsStated>>(
             JsonSerializer.Serialize(news.Select(n => NewsStated.Read(n.Text, Profile.Names)).ToList(), AmlJson.Options), AmlJson.Options)!;
 
@@ -42,7 +42,7 @@ public class StatedReadingDecisionTests
     [Fact]
     public void Readings_not_one_per_item_are_refused_at_the_entry()
     {
-        List<NewsItem> news = [new("1", null, "標題", "某報", new PartialDate(2026, 5, 20), ""), new("1", null, "標題", "某報", new PartialDate(2026, 5, 20), "")];
+        List<NewsItem> news = [new(new("1"), null, "標題", "某報", new PartialDate(2026, 5, 20), ""), new(new("1"), null, "標題", "某報", new PartialDate(2026, 5, 20), "")];
         List<NewsStated> one = [NewsStated.Read("張文華（46歲）涉嫌詐欺。", Profile.Names)];
 
         var e = Assert.Throws<ArgumentException>(() => IdentityDecisionPolicy.Decide(Customer, Profile, news, one));

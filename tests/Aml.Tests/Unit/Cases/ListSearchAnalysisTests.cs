@@ -21,16 +21,16 @@ public class ListSearchAnalysisTests
     private static SourceProfile Profile(string id) =>
         new(ProfileKey.Of("DJ:" + id), Gender.Male, ["張文華"], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
 
-    private static RetrievedProfile Found(string id) => new(id, ProfileKey.Of("DJ:" + id), "張文華", ProfileIndex.ExactAlias);
+    private static RetrievedProfile Found(string id) => new(new(id), ProfileKey.Of("DJ:" + id), "張文華", ProfileIndex.ExactAlias);
 
     private static CaseInput Input(IEnumerable<string> withFiles, IReadOnlyList<CandidateRow> rows, params string[] retrieved) =>
-        new(Customer, rows, withFiles.ToDictionary(id => id, Profile), new Dictionary<string, IReadOnlyList<NewsItem>>(), [],
+        new(Customer, rows, withFiles.ToDictionary(id => new ProfileId(id), Profile), new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), [],
             Retrieved: new ListSearchSnapshot(7, [.. retrieved.Select(Found)]));
 
     [Fact]
     public void A_retrieved_profile_is_its_table_hit_or_a_hit_with_no_rows_and_one_without_its_file_is_not_evaluated()
     {
-        var input = Input(["1", "2"], [new CandidateRow("張文華", "1", null, false), new CandidateRow("張文華", "1", null, false)], "2", "1", "3");
+        var input = Input(["1", "2"], [new CandidateRow("張文華", new("1"), null, false), new CandidateRow("張文華", new("1"), null, false)], "2", "1", "3");
         var a = CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 12, 2));
 
         Assert.Equal([("DJ:1", 2), ("DJ:2", 0)], a.Hits.Select(h => (h.Profile.ProfileKey.ToString(), h.CandidateRows)));
@@ -43,7 +43,7 @@ public class ListSearchAnalysisTests
     public void Past_the_limit_a_retrieved_profile_is_not_evaluated_unless_the_table_has_it()
     {
         var ids = Enumerable.Range(1, ProfileIndex.MaxCandidates + 2).Select(i => $"{i:D3}").ToArray();
-        var a = CaseAnalyzer.Analyze(Input(ids, [new CandidateRow("張文華", ids[^1], null, false)], ids), asOf: new DateOnly(2026, 12, 2));
+        var a = CaseAnalyzer.Analyze(Input(ids, [new CandidateRow("張文華", new(ids[^1]), null, false)], ids), asOf: new DateOnly(2026, 12, 2));
 
         Assert.Equal(100, ProfileIndex.MaxCandidates);
         Assert.Equal(ProfileIndex.MaxCandidates + 1, a.Hits.Count); // the first 100 and the table's
@@ -64,7 +64,7 @@ public class ListSearchAnalysisTests
     [Fact]
     public void A_case_without_a_list_search_lists_none()
     {
-        var input = new CaseInput(Customer, [], new Dictionary<string, SourceProfile>(), new Dictionary<string, IReadOnlyList<NewsItem>>(), []);
+        var input = new CaseInput(Customer, [], new Dictionary<ProfileId, SourceProfile>(), new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), []);
         Assert.Null(CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 12, 2)).Retrieved);
     }
 }

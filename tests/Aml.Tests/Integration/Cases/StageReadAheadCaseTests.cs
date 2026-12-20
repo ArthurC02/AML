@@ -45,13 +45,13 @@ public class StageReadAheadCaseTests : ServiceTestBase
         var (id, news) = Assert.Single(one.NewsByProfileId);
         if (shape == "one") return one;
         if (shape == "items")
-            return one with { NewsByProfileId = new Dictionary<string, IReadOnlyList<NewsItem>> { [id] = [.. news, news[0] with { Text = news[0].Text + "\n另案亦遭起訴。" }] } };
-        string[] ids = [id, id + "1", id + "2"];
+            return one with { NewsByProfileId = new Dictionary<ProfileId, IReadOnlyList<NewsItem>> { [id] = [.. news, news[0] with { Text = news[0].Text + "\n另案亦遭起訴。" }] } };
+        ProfileId[] ids = [id, new(id + "1"), new(id + "2")];
         return one with
         {
             Rows = [.. one.Rows.Where(r => r.ProfileId != id), .. ids.SelectMany(i => one.Rows.Where(r => r.ProfileId == id).Select(r => r with { ProfileId = i }))],
             Profiles = ids.ToDictionary(i => i, i => one.Profiles[id] with { ProfileKey = ProfileKey.Of("DJ:" + i) }),
-            NewsByProfileId = shape == "none" ? new Dictionary<string, IReadOnlyList<NewsItem>>()
+            NewsByProfileId = shape == "none" ? new Dictionary<ProfileId, IReadOnlyList<NewsItem>>()
                 : ids.ToDictionary(i => i, i => (IReadOnlyList<NewsItem>)[.. news.Select(n => n with { ProfileId = i })]),
         };
     }

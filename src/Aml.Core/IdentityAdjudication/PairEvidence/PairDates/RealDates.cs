@@ -35,25 +35,8 @@ internal static class RealDates
             return null;
         }
 
-        var subject = s with
-        {
-            DateOfBirth = Real(s.DateOfBirth, CustomerBirthField, subjectFindings),
-            AccountOpenedOn = Real(s.AccountOpenedOn, "accountOpenedOn", subjectFindings),
-            Employments = s.Employments is null ? null : [.. s.Employments.Select(e => e with { From = Real(e.From, "employments", subjectFindings), To = Real(e.To, "employments", subjectFindings) })],
-        };
-        var deaths = p.DeathDateCandidates?.Select(d => Real(d, "dateOfDeath", profileFindings)).OfType<PartialDate>().ToList();
-        // Two different death dates that are real dates are a suspect death table, even when one is after the analysis
-        // date; only a placeholder beside a real date is no second date.
-        var differingDeaths = p.DeathDateCandidates?.Where(d => d.IsRealDate()).Distinct().Count() > 1;
-        var profile = p with
-        {
-            DatesOfBirth = [.. p.DatesOfBirth.Select(d => Real(d, ProfileBirthField, profileFindings)).OfType<PartialDate>()],
-            DateOfDeath = deaths is null ? Real(p.DateOfDeath, "dateOfDeath", profileFindings) : deaths is [var death] && !differingDeaths ? death : null,
-            Findings = deaths is not null && !differingDeaths
-                ? [.. p.Findings.Where(f => f != $"{Findings.Ambiguous}:{Findings.DateOfDeathField}")]
-                : p.Findings,
-            Roles = [.. p.Roles.Select(r => r with { From = Real(r.From, "roles", profileFindings), To = Real(r.To, "roles", profileFindings) })],
-        };
+        var subject = SubjectWithRealDates(s, (d, field) => Real(d, field, subjectFindings));
+        var profile = ProfileWithRealDates(p, (d, field) => Real(d, field, profileFindings));
         var items = news.Select(n => n with { PublishedOn = Real(n.PublishedOn, "publishedOn", newsFindings, publication: true) }).ToList();
 
         var all = subjectFindings.Concat(profileFindings).Concat(newsFindings).Distinct().ToList();
@@ -63,6 +46,30 @@ internal static class RealDates
             profileFindings.Count == 0 ? p : profile with { Findings = [.. profile.Findings, .. profileFindings.Distinct()] },
             newsFindings.Count == 0 ? news : items,
             all);
+    }
+
+    private static ScreenedSubject SubjectWithRealDates(ScreenedSubject s, Func<PartialDate?, string, PartialDate?> real) => s with
+    {
+        DateOfBirth = real(s.DateOfBirth, CustomerBirthField),
+        AccountOpenedOn = real(s.AccountOpenedOn, "accountOpenedOn"),
+        Employments = s.Employments is null ? null : [.. s.Employments.Select(e => e with { From = real(e.From, "employments"), To = real(e.To, "employments") })],
+    };
+
+    private static SourceProfile ProfileWithRealDates(SourceProfile p, Func<PartialDate?, string, PartialDate?> real)
+    {
+        var deaths = p.DeathDateCandidates?.Select(d => real(d, "dateOfDeath")).OfType<PartialDate>().ToList();
+        // Two different death dates that are real dates are a suspect death table, even when one is after the analysis
+        // date; only a placeholder beside a real date is no second date.
+        var differingDeaths = p.DeathDateCandidates?.Where(d => d.IsRealDate()).Distinct().Count() > 1;
+        return p with
+        {
+            DatesOfBirth = [.. p.DatesOfBirth.Select(d => real(d, ProfileBirthField)).OfType<PartialDate>()],
+            DateOfDeath = deaths is null ? real(p.DateOfDeath, "dateOfDeath") : deaths is [var death] && !differingDeaths ? death : null,
+            Findings = deaths is not null && !differingDeaths
+                ? [.. p.Findings.Where(f => f != $"{Findings.Ambiguous}:{Findings.DateOfDeathField}")]
+                : p.Findings,
+            Roles = [.. p.Roles.Select(r => r with { From = real(r.From, "roles"), To = real(r.To, "roles") })],
+        };
     }
 
     internal static bool SuspectDeathChronology(SourceProfile p) =>

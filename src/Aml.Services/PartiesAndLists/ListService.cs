@@ -10,13 +10,13 @@ using Aml.Services.Ports;
 
 namespace Aml.Services.PartiesAndLists;
 
-public sealed record ProfileImport(string ProfileId, ProfileKey ProfileKey, int Version, bool Changed);
+public sealed record ProfileImport(ProfileId ProfileId, ProfileKey ProfileKey, int Version, bool Changed);
 
-public sealed record ProfileView(string ProfileId, ProfileKey ProfileKey, int Version, int LatestVersion, string ContentHash, DateTimeOffset CapturedAt, SourceProfile Profile);
+public sealed record ProfileView(ProfileId ProfileId, ProfileKey ProfileKey, int Version, int LatestVersion, string ContentHash, DateTimeOffset CapturedAt, SourceProfile Profile);
 
 /// <summary>No identifier values and, of personal data, only names (docs/decisions.md#business-api-data-and-case-report); the whole Profile is at the full link.</summary>
 public sealed record ProfileSummary(
-    [property: Description("名單編號（不含 DJ: 前綴）")] string ProfileId,
+    [property: Description("名單編號（不含 DJ: 前綴）")] ProfileId ProfileId,
     [property: Description("名單鍵（DJ:<名單編號>）")] ProfileKey ProfileKey,
     [property: Description("此版本")] int Version,
     [property: Description("最新版本")] int LatestVersion,
@@ -39,7 +39,7 @@ public sealed record ProfileSummary(
 }
 
 /// <param name="Texts">By Profile id, the texts of the candidates evaluated.</param>
-public sealed record SubjectSearch(ListSearchSnapshot Snapshot, IReadOnlyDictionary<string, string> Texts);
+public sealed record SubjectSearch(ListSearchSnapshot Snapshot, IReadOnlyDictionary<ProfileId, string> Texts);
 
 public sealed record ImportReport(IReadOnlyList<ProfileImport> Profiles, IReadOnlyList<string> Rejected);
 
@@ -49,7 +49,7 @@ public sealed class ListService(IListStore lists, IProfileExports exports, TimeP
 {
     // ponytail: the texts of the whole list are kept with the index so a search pins the version it searched; a store
     // read of one version's texts by id is the upgrade when list volumes make this too large.
-    private sealed record CachedIndex(long Version, ProfileIndex Index, FrozenDictionary<string, string> Texts);
+    private sealed record CachedIndex(long Version, ProfileIndex Index, FrozenDictionary<ProfileId, string> Texts);
 
     private CachedIndex? _index;
 
@@ -65,17 +65,17 @@ public sealed class ListService(IListStore lists, IProfileExports exports, TimeP
         return new ImportReport(imported, rejected);
     }
 
-    private (List<(string Id, string Content)> Accepted, List<string> Rejected) SplitImportable(IReadOnlyDictionary<string, string> files)
+    private (List<(ProfileId Id, string Content)> Accepted, List<string> Rejected) SplitImportable(IReadOnlyDictionary<string, string> files)
     {
         var byImportable = files.GroupBy(f => ProfileFiles.IdOf(f.Key)).ToLookup(IsOneFileDescribingItsProfile);
         return ([.. byImportable[true].Select(g => (g.Key!, g.First().Value))], [.. byImportable[false].SelectMany(g => g.Select(f => f.Key))]);
     }
 
-    private bool IsOneFileDescribingItsProfile(IGrouping<string?, KeyValuePair<string, string>> filesOfOneProfile) =>
+    private bool IsOneFileDescribingItsProfile(IGrouping<ProfileId?, KeyValuePair<string, string>> filesOfOneProfile) =>
         filesOfOneProfile.Key is { } profileId && filesOfOneProfile.Count() == 1 && Describes(profileId, filesOfOneProfile.First().Value);
 
-    public async Task<IReadOnlyList<ListProfileRecord>> HistoryAsync(string profileId, CancellationToken ct) =>
-        await lists.HistoryAsync(ProfileKey.Of(profileId).Id, ct).ConfigureAwait(false);
+    public async Task<IReadOnlyList<ListProfileRecord>> HistoryAsync(ProfileId profileId, CancellationToken ct) =>
+        await lists.HistoryAsync(profileId, ct).ConfigureAwait(false);
 
     public async Task<IReadOnlyList<RetrievedCandidate>> SearchAsync(string name, int top, CancellationToken ct) =>
         (await IndexForCurrentListVersionAsync(ct).ConfigureAwait(false)).Index.Search(name, top);
@@ -86,15 +86,15 @@ public sealed class ListService(IListStore lists, IProfileExports exports, TimeP
     {
         var (version, index, texts) = await IndexForCurrentListVersionAsync(ct).ConfigureAwait(false);
         var candidates = ListSearch.Candidates(index, subject, searchDocuments);
-        var evaluated = new Dictionary<string, string>(StringComparer.Ordinal);
+        var evaluated = new Dictionary<ProfileId, string>();
         foreach (var c in candidates.Take(ProfileIndex.MaxCandidates).Where(c => texts.ContainsKey(c.ProfileId)))
             evaluated[c.ProfileId] = texts[c.ProfileId];
         return new SubjectSearch(ListSearch.Of(version, candidates), evaluated);
     }
 
-    public async Task<ProfileView?> GetProfileAsync(string profileId, int? version, CancellationToken ct)
+    public async Task<ProfileView?> GetProfileAsync(ProfileId profileId, int? version, CancellationToken ct)
     {
-        var history = await lists.HistoryAsync(ProfileKey.Of(profileId).Id, ct).ConfigureAwait(false);
+        var history = await lists.HistoryAsync(profileId, ct).ConfigureAwait(false);
         var r = version is { } v ? history.FirstOrDefault(h => h.Version == v) : history.Count > 0 ? history[^1] : null;
         return r is null ? null : new ProfileView(r.ProfileId, ProfileKey.Of(r.ProfileId), r.Version, history[^1].Version, r.ContentHash, r.CapturedAt, exports.Read(r.SourceText));
     }
@@ -120,7 +120,7 @@ public sealed class ListService(IListStore lists, IProfileExports exports, TimeP
         var records = await lists.LatestAsync(ct).ConfigureAwait(false);
         if (await lists.VersionAsync(ct).ConfigureAwait(false) != version) return null;
         var index = new CachedIndex(version, new ProfileIndex(ParseInListOrder(records)),
-            records.ToFrozenDictionary(r => r.ProfileId, r => r.SourceText, StringComparer.Ordinal));
+            records.ToFrozenDictionary(r => r.ProfileId, r => r.SourceText));
         _index = index;
         return index;
     }
@@ -141,7 +141,7 @@ public sealed class ListService(IListStore lists, IProfileExports exports, TimeP
         }
     }
 
-    private bool Describes(string profileId, string content)
+    private bool Describes(ProfileId profileId, string content)
     {
         try
         {

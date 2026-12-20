@@ -23,8 +23,8 @@ public sealed class AnalysisDateCaseTests : ServiceTestBase
         var s = new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], Gender.Male, born, ["TW"], Passport, null, null, null, [], []) { AccountOpenedOn = opened };
         var p = new SourceProfile(ProfileKey.Of("DJ:1"), Gender.Male, ["張文華"], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], [],
             Documents: [Passport], DateOfDeath: death);
-        return new CaseInput(s, [new CandidateRow("張文華", "1", null, false)], new Dictionary<string, SourceProfile> { ["1"] = p },
-            new Dictionary<string, IReadOnlyList<NewsItem>>(), []);
+        return new CaseInput(s, [new CandidateRow("張文華", new("1"), null, false)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = p },
+            new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), []);
     }
 
     // 2026-12-07T18:00Z is 2026-12-08 02:00 in Taipei: an account opened that day is not after the analysis date, so a death

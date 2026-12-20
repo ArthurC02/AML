@@ -21,8 +21,8 @@ namespace Aml.Core.Cases;
 public sealed record CaseInput(
     ScreenedSubject Subject,
     IReadOnlyList<CandidateRow> Rows,
-    IReadOnlyDictionary<string, SourceProfile> Profiles,
-    IReadOnlyDictionary<string, IReadOnlyList<NewsItem>> NewsByProfileId,
+    IReadOnlyDictionary<ProfileId, SourceProfile> Profiles,
+    IReadOnlyDictionary<ProfileId, IReadOnlyList<NewsItem>> NewsByProfileId,
     IReadOnlyList<ImportedDecision> ImportedDecisions,
     IReadOnlyDictionary<string, string>? SourceHashes = null,
     IReadOnlyList<PageRecord>? Pages = null,
@@ -69,9 +69,9 @@ public static class CaseAnalyzer
 
     /// <summary>One request per list Profile id. A received page's persons are not asked: their stage is stored with the page.</summary>
     public static IReadOnlyList<NewsStageRequest> StageReadingRequests(CaseInput input) =>
-        [.. ListHits(input).Hits.DistinctBy(h => h.ProfileId, StringComparer.Ordinal).Select(h => (h.ProfileId, Profile: input.Profiles[h.ProfileId], News: input.NewsByProfileId.GetValueOrDefault(h.ProfileId) ?? [], h.Rows))
+        [.. ListHits(input).Hits.DistinctBy(h => h.ProfileId).Select(h => (h.ProfileId, Profile: input.Profiles[h.ProfileId], News: input.NewsByProfileId.GetValueOrDefault(h.ProfileId) ?? [], h.Rows))
             .Where(h => h.News.Count > 0 && SourceConditions.TakesNewsReading(h.Profile, IsRca(h.Rows), Flags(h.Rows)))
-            .Select(h => new NewsStageRequest(h.ProfileId, [.. h.News.Select(n => n.Text)], h.Profile.Names, [.. h.News.Select(n => n.PublishedOn)]))];
+            .Select(h => new NewsStageRequest(h.ProfileId.Value, [.. h.News.Select(n => n.Text)], h.Profile.Names, [.. h.News.Select(n => n.PublishedOn)]))];
 
     /// <remarks>
     /// Every pinned page and every person of it is asked, whether or not anyone resembled the customer, so which did is
@@ -108,13 +108,13 @@ public static class CaseAnalyzer
         return new CaseAnalysis(hits, notEvaluated, input.ImportedDecisions, pages, input.Retrieved?.Candidates, input.RequestedPages);
     }
 
-    private static (List<(string ProfileId, IReadOnlyList<CandidateRow> Rows)> Hits, List<ProfileKey> NotEvaluated) ListHits(CaseInput input)
+    private static (List<(ProfileId ProfileId, IReadOnlyList<CandidateRow> Rows)> Hits, List<ProfileKey> NotEvaluated) ListHits(CaseInput input)
     {
         var rowsByProfile = input.Rows.GroupBy(r => r.ProfileId).ToList();
         var hits = rowsByProfile.Where(g => input.Profiles.ContainsKey(g.Key)).Select(g => (g.Key, (IReadOnlyList<CandidateRow>)[.. g])).ToList();
         var notEvaluated = rowsByProfile.Where(g => !input.Profiles.ContainsKey(g.Key)).Select(g => ProfileKey.Of(g.Key)).ToList();
         // A list search candidate without its Profile file, or past the limit, is not evaluated, never dropped.
-        var inTable = rowsByProfile.Select(g => g.Key).ToHashSet(StringComparer.Ordinal);
+        var inTable = rowsByProfile.Select(g => g.Key).ToHashSet();
         var searched = (input.Retrieved?.Candidates ?? []).Select((c, i) => (Candidate: c, At: i))
             .Where(x => !inTable.Contains(x.Candidate.ProfileId))
             .Select(x => (x.Candidate, Evaluated: x.At < ProfileIndex.MaxCandidates && input.Profiles.ContainsKey(x.Candidate.ProfileId))).ToList();
@@ -145,13 +145,13 @@ public static class CaseAnalyzer
     private sealed record UndecidedHit(SourceProfile Profile, int Rows, IReadOnlyList<SourceCondition> Conditions, IReadOnlyList<NewsItem> News);
 
     /// <param name="rows">None for a Profile only the list search found (not RCA, no list flags).</param>
-    private static HitResult Hit(CaseInput input, string profileId, IReadOnlyList<CandidateRow> rows, DateOnly today, NewsReadings stageReadings,
+    private static HitResult Hit(CaseInput input, ProfileId profileId, IReadOnlyList<CandidateRow> rows, DateOnly today, NewsReadings stageReadings,
         IdentityRules rules)
     {
         var profile = input.Profiles[profileId];
         var news = input.NewsByProfileId.GetValueOrDefault(profileId) ?? [];
         var (isRca, flags) = (IsRca(rows), Flags(rows));
-        var reading = stageReadings.Made?.GetValueOrDefault(profileId);
+        var reading = stageReadings.Made?.GetValueOrDefault(profileId.Value);
         var conditions = stageReadings.Made is null
             ? SourceConditions.DetermineWithNews(profile, isRca, [.. news.Select(n => n.Text)], today, flags, stageReadings.StageReaders)
             : SourceConditions.DetermineFromReading(profile, isRca, news.Count == 0 ? null : reading, today, flags);

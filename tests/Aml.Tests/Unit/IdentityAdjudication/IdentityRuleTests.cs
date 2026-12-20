@@ -25,7 +25,7 @@ public class IdentityRuleTests
             [], [], [], null, [], []);
 
     private static NewsItem News(string text, PartialDate? on = null) =>
-        new("1", "DOC1", "標題", "某報", on ?? new PartialDate(2026, 3, 1), text);
+        new(new("1"), "DOC1", "標題", "某報", on ?? new PartialDate(2026, 3, 1), text);
 
     private static PartialDate? Date(string? value) => value is null ? null : PartialDate.Parse(value);
 
@@ -470,7 +470,7 @@ public class IdentityRuleTests
     {
         var profile = Profile("張文華") with
         {
-            Relationships = [new ProfileRelationship("2", "許雅婷", "Wife"), new ProfileRelationship("3", "宏遠投資股份有限公司", "Shareholder", IsEntity: true)],
+            Relationships = [new ProfileRelationship(new("2"), "許雅婷", "Wife"), new ProfileRelationship(new("3"), "宏遠投資股份有限公司", "Shareholder", IsEntity: true)],
         };
         var r = IdentityDecisionPolicy.Decide(Subject("張文華") with
         { Relatives = [new Relative("許雅婷", "配偶"), new Relative("宏遠投資股份有限公司", "Shareholder", IsEntity: true)] }, profile);

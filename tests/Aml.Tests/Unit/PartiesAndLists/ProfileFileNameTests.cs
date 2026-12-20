@@ -23,7 +23,7 @@ public class ProfileFileNameTests
     public void A_per_profile_file_name_reads_as_its_profile_id_and_news_number(string name, string? profileId, string? newsNumber)
     {
         var parsed = ProfileFileNames.Parse(name);
-        Assert.Equal((profileId, newsNumber), (parsed?.ProfileId, parsed?.NewsNumber));
+        Assert.Equal((profileId, newsNumber), (parsed?.ProfileId.Value, parsed?.NewsNumber));
     }
 
     // A Case file name's last segment is read the same on every operating system: / and \ both separate.
@@ -43,11 +43,11 @@ public class ProfileFileNameTests
     [Theory]
     [InlineData(@"in\名單資料_7.txt")]
     [InlineData("in/名單資料_7.txt")]
-    public void A_profile_file_in_a_folder_reads_its_id(string name) => Assert.Equal("7", ProfileFileNames.Parse(name)?.ProfileId);
+    public void A_profile_file_in_a_folder_reads_its_id(string name) => Assert.Equal(new ProfileId("7"), ProfileFileNames.Parse(name)?.ProfileId);
 
     [Theory]
     [InlineData("名單資料_１２３.txt", "123")]
     [InlineData("新聞資訊_123.txt", null)]
     public void A_profile_files_id_is_read_the_same_way_in_the_services(string name, string? id) =>
-        Assert.Equal(id, ProfileFiles.IdOf(name));
+        Assert.Equal(id, ProfileFiles.IdOf(name)?.Value);
 }

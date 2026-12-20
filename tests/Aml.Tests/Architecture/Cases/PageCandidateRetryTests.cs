@@ -34,7 +34,7 @@ public class PageCandidateRetryTests
             new DateTimeOffset(2026, 11, 20, 8, 0, 0, TimeSpan.Zero), "C0FFEE", text, PageReadings.Read(PageId, text, null, []).Persons, []);
 
     private static CaseInput Input(PageRecord page, ScreenedSubject? subject = null) =>
-        new(subject ?? Subject(), [], new Dictionary<string, SourceProfile>(), new Dictionary<string, IReadOnlyList<NewsItem>>(), [], Pages: [page]);
+        new(subject ?? Subject(), [], new Dictionary<ProfileId, SourceProfile>(), new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), [], Pages: [page]);
 
     [Fact]
     public void A_missing_stage_answer_on_a_page_person_is_no_reason_to_retry_the_case_but_one_on_a_list_profile_is()

@@ -18,5 +18,5 @@ internal static class DocumentAgeInputs
     internal static SourceProfile Profile(params string[] names) =>
         new(ProfileKey.Of("DJ:1"), Gender.Male, names.Length == 0 ? ["張文華"] : names, [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
 
-    internal static NewsItem Item(string text, PartialDate? on = null) => new("1", null, "標題", "某報", on ?? On, text);
+    internal static NewsItem Item(string text, PartialDate? on = null) => new(new("1"), null, "標題", "某報", on ?? On, text);
 }

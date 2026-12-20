@@ -48,12 +48,7 @@ internal static partial class CustomerBackgroundReader
         var names = new[] { Name("本地名稱", Value("本地名稱"), findings), Name("客戶名稱", Value("客戶名稱"), findings) }.OfType<string>().Concat(aliases).Distinct().ToList();
         var nationalities = ReadCountries("國籍 1", RawValue("國籍 1"), findings, strict: true)
             .Concat(ReadCountries("國籍 2", RawValue("國籍 2"), findings, strict: true)).Distinct().ToList();
-        var taxId = Value("稅號/統一編號") switch
-        {
-            null => null,
-            var t when t.Length < MinTaxIdLength => new FieldValue(t, ValueState.Ambiguous, Malformed),
-            var t => new FieldValue(t, ValueState.Present),
-        };
+        var taxId = TaxId(Value("稅號/統一編號"));
 
         var addresses = export.Contains(ContactAddressReader.FileName)
             ? CaseExport.ReadOrMalformed(ContactAddressReader.FileName, () => ContactAddressReader.Read(export.Lines(ContactAddressReader.FileName), findings))
@@ -76,6 +71,13 @@ internal static partial class CustomerBackgroundReader
             AccountOpenedOn = opened,
         };
     }
+
+    private static FieldValue? TaxId(string? value) => value switch
+    {
+        null => null,
+        var t when t.Length < MinTaxIdLength => new FieldValue(t, ValueState.Ambiguous, Malformed),
+        var t => new FieldValue(t, ValueState.Present),
+    };
 
     private static string? Occupation(string? raw) => raw is null ? null : TrailingCode().Replace(raw, "");
 

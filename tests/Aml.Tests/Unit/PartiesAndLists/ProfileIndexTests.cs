@@ -53,7 +53,7 @@ public class ProfileIndexTests
         var result = ProfileMerge.Resolve(
         [
             Profile("A", ["王建宏"], Gender.Male, docs: [Id]),
-            Profile("B", ["Wang Chien-Hung"], null, docs: [Id], links: [new ProfileRelationship("C", "王建宏", "Same As")]),
+            Profile("B", ["Wang Chien-Hung"], null, docs: [Id], links: [new ProfileRelationship(new("C"), "王建宏", "Same As")]),
             Profile("C", ["王建紅"], Gender.Female),
         ]);
         // A and C have opposite genders: neither merges, so B, the bridge, stays alone too, whatever the order.
@@ -74,13 +74,13 @@ public class ProfileIndexTests
 
         var merged = ProfileMerge.Group([Profile("1", ["甲"], docs: [Id], dobs: [new(1970)]), Profile("2", ["乙"], docs: [Id], dobs: [new(1970, 5, 1)])]);
         Assert.Equal(["DJ:1", "DJ:2"], Assert.Single(merged).ProfileKeys.Select(k => k.ToString()));
-        Assert.Equal(["1", "2"], merged[0].ProfileIds);
+        Assert.Equal([new ProfileId("1"), new ProfileId("2")], merged[0].ProfileIds);
     }
 
     [Fact]
     public void A_group_over_ten_members_merges_nothing_and_self_links_record_no_basis()
     {
-        Assert.Empty(ProfileMerge.Group([Profile("1", ["甲"], links: [new ProfileRelationship("1", "甲", "Same As")])]));
+        Assert.Empty(ProfileMerge.Group([Profile("1", ["甲"], links: [new ProfileRelationship(new("1"), "甲", "Same As")])]));
 
         var ten = Assert.Single(ProfileMerge.Group(Enumerable.Range(1, 10).Select(i => Profile($"{i:D2}", ["甲"], docs: [Id]))));
         Assert.Equal(9, ten.Edges.Count); // one per merge, none for a Profile with itself
@@ -512,7 +512,7 @@ public class ProfileIndexTests
     public void A_document_finds_the_profile_holding_the_same_type_country_and_number()
     {
         var hit = Assert.Single(DocumentIndex().ByDocument(Passport));
-        Assert.Equal(new RetrievedCandidate("P", ProfileKey.Of("DJ:P"), "Chang Wen-hua", ProfileIndex.Document, 1, RetrievalMode.IndexSearch), hit);
+        Assert.Equal(new RetrievedCandidate(new("P"), ProfileKey.Of("DJ:P"), "Chang Wen-hua", ProfileIndex.Document, 1, RetrievalMode.IndexSearch), hit);
     }
 
     [Fact]

@@ -29,8 +29,8 @@ public class DirectDocumentBirthMatchCaseTests
     [Fact]
     public void The_explanation_names_the_document_the_full_birth_date_and_the_differing_name()
     {
-        var input = new CaseInput(Customer(), [new CandidateRow("阮彥誠", "1", null, false)], new Dictionary<string, SourceProfile> { ["1"] = Profile() },
-            new Dictionary<string, IReadOnlyList<NewsItem>>(), []);
+        var input = new CaseInput(Customer(), [new CandidateRow("阮彥誠", new("1"), null, false)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = Profile() },
+            new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), []);
         var analysis = CaseAnalyzer.Analyze(input, asOf: AsOf);
         var hit = Assert.Single(ExplanationBuilder.Build(input, analysis).Hits);
 

@@ -41,8 +41,8 @@ public class StageVoteRetryTests
         var reader = new Reader("llm", null);
         var subject = new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], Core.SharedKernel.Gender.Male, new Core.SharedKernel.Dates.PartialDate(1980, 5, 20), ["TW"], null, null, null, null, [], []);
         var a = Core.Cases.CaseAnalyzer.Analyze(new CaseInput(subject,
-            [new CandidateRow("張文華", "1", null, false, new ListFlags(FlagValue.Missing, FlagValue.Missing, adverseNews))],
-            new Dictionary<string, SourceProfile> { ["1"] = Person }, new Dictionary<string, IReadOnlyList<NewsItem>> { ["1"] = [new("1", null, "t", null, null, News)] }, []),
+            [new CandidateRow("張文華", new("1"), null, false, new ListFlags(FlagValue.Missing, FlagValue.Missing, adverseNews))],
+            new Dictionary<ProfileId, SourceProfile> { [new("1")] = Person }, new Dictionary<ProfileId, IReadOnlyList<NewsItem>> { [new("1")] = [new(new("1"), null, "t", null, null, News)] }, []),
             TestDates.AsOf, stageReaders: [reader]);
 
         var c = Assert.Single(Assert.Single(a.Hits).Conditions);

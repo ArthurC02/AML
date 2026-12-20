@@ -55,12 +55,12 @@ public class NewsStageReadingCaseTests
 
     private static CaseInput TwoProfiles()
     {
-        NewsItem Item(string id, string text) => new(id, null, "標題", "某報", new PartialDate(2026, 5, 20), text);
+        NewsItem Item(string id, string text) => new(new(id), null, "標題", "某報", new PartialDate(2026, 5, 20), text);
         var subject = new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], null, null, ["TW"], null, null, null, null, [], []);
         var sanction = Fraud with { ProfileKey = ProfileKey.Of("DJ:2"), Categories = [new SourceCategory("Sanctions Lists", "")], OfficialList = new("OFAC", "SDN List", "Active", null) };
-        return new(subject, [new("張文華", "1", null, false), new("張文華", "2", null, false, new ListFlags(FlagValue.Missing, FlagValue.Missing, FlagValue.Yes))],
-            new Dictionary<string, SourceProfile> { ["1"] = Fraud, ["2"] = sanction },
-            new Dictionary<string, IReadOnlyList<NewsItem>> { ["1"] = [Item("1", Indicts), Item("1", Convicts)], ["2"] = [Item("2", Indicts)] }, []);
+        return new(subject, [new("張文華", new("1"), null, false), new("張文華", new("2"), null, false, new ListFlags(FlagValue.Missing, FlagValue.Missing, FlagValue.Yes))],
+            new Dictionary<ProfileId, SourceProfile> { [new("1")] = Fraud, [new("2")] = sanction },
+            new Dictionary<ProfileId, IReadOnlyList<NewsItem>> { [new("1")] = [Item("1", Indicts), Item("1", Convicts)], [new("2")] = [Item("2", Indicts)] }, []);
     }
 
     [Fact]
@@ -69,7 +69,7 @@ public class NewsStageReadingCaseTests
         var input = TwoProfiles();
         var byReaders = CaseAnalyzer.Analyze(input, TestDates.AsOf, [Classifier(AsRules), Llm(AsRules)]);
         var classifier = Classifier(AsRules);
-        var readings = input.NewsByProfileId.ToDictionary(kv => kv.Key,
+        var readings = input.NewsByProfileId.ToDictionary(kv => kv.Key.Value,
             kv => NewsStageReading.Read([.. kv.Value.Select(n => n.Text)], input.Profiles[kv.Key].Names, [classifier, Llm(AsRules)])!);
         var asked = classifier.Calls;
 

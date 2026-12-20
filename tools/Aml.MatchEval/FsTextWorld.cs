@@ -298,7 +298,7 @@ internal static class FsTextWorld
     {
         // A Court Profile with a stated gender and birth date, a News Profile with a stated age, a Sanction Profile with both
         // notes sentences: every written value must be read back, and the same seed must write the same text.
-        NewsItem Item(string id) => new(id, null, "刑事判決", null, new PartialDate(2025, 11, 1), "刑事判決\n張文華本院受理案件。");
+        NewsItem Item(string id) => new(new(id), null, "刑事判決", null, new PartialDate(2025, 11, 1), "刑事判決\n張文華本院受理案件。");
         SourceProfile Listed(string key, string[] names) => new(ProfileKey.Of(key), null, names, [], [], [], [], [], [], [], null, [], []);
         var sanction = Listed("DJ:000002", ["張文華", "Chang Wen-hua"]) with { Notes = new("Profile: 張文華列入名冊。", "DJ:000002", [new("Profile", "張文華列入名冊。")]) };
         var pop = new FunnelPopulation([Listed("DJ:000001", ["張文華"]), sanction, Listed("DJ:000003", ["張文華"])], [],

@@ -24,8 +24,8 @@ public class ScreeningTests
         new(ProfileKey.Of("DJ:1"), Gender.Male, ["張文華"], dobs ?? [], ["TW"], [], [new SourceCategory(category, sub)], [], roles ?? [], [], list, [], []);
 
     private static HitResult Analyze(SourceProfile p, bool isRca = false) =>
-        CaseAnalyzer.Analyze(new CaseInput(Subject(), [new CandidateRow("張文華", "1", null, isRca)],
-            new Dictionary<string, SourceProfile> { ["1"] = p }, new Dictionary<string, IReadOnlyList<NewsItem>>(), []), TestDates.AsOf).Hits[0];
+        CaseAnalyzer.Analyze(new CaseInput(Subject(), [new CandidateRow("張文華", new("1"), null, isRca)],
+            new Dictionary<ProfileId, SourceProfile> { [new("1")] = p }, new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), []), TestDates.AsOf).Hits[0];
 
     [Theory]
     [InlineData(ConditionStatus.Hit, IdentityDecision.NoMatch, ScreeningAssessment.NoHit)]
@@ -183,8 +183,8 @@ public class ScreeningTests
     [Fact]
     public void Missing_profile_makes_the_revision_not_evaluated()
     {
-        var input = new CaseInput(Subject(), [new CandidateRow("張文華", "1", null, false), new CandidateRow("張文華", "2", null, false)],
-            new Dictionary<string, SourceProfile> { ["1"] = Profile("Special Interest Person (SIP)", "Fraud") }, new Dictionary<string, IReadOnlyList<NewsItem>>(), []);
+        var input = new CaseInput(Subject(), [new CandidateRow("張文華", new("1"), null, false), new CandidateRow("張文華", new("2"), null, false)],
+            new Dictionary<ProfileId, SourceProfile> { [new("1")] = Profile("Special Interest Person (SIP)", "Fraud") }, new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), []);
         var a = CaseAnalyzer.Analyze(input, TestDates.AsOf);
 
         Assert.Equal(["DJ:2"], a.NotEvaluatedProfiles.Select(k => k.ToString()));
@@ -200,17 +200,17 @@ public class ScreeningTests
         IReadOnlyList<PairChange> Compare(params PairSnapshot[] now) => RevisionChanges.Compare([was], now);
 
         Assert.Empty(Compare(Pair(ScreeningAssessment.Review, IdentityDecision.Review, "A")));
-        Assert.Equal([new PairChange("2", ProfileKey.Of("DJ:2"), PairChangeKind.Added, null, "NO_HIT")],
+        Assert.Equal([new PairChange(new("2"), ProfileKey.Of("DJ:2"), PairChangeKind.Added, null, "NO_HIT")],
             Compare(was, new PairSnapshot(ProfileKey.Of("DJ:2"), ScreeningAssessment.NoHit, false, IdentityDecision.NoMatch, [])));
-        Assert.Equal([new PairChange("1", ProfileKey.Of("DJ:1"), PairChangeKind.Removed, "REVIEW", null)], Compare());
-        Assert.Equal([new PairChange("1", ProfileKey.Of("DJ:1"), PairChangeKind.ResultChanged, "REVIEW", "NOT_APPLICABLE")],
+        Assert.Equal([new PairChange(new("1"), ProfileKey.Of("DJ:1"), PairChangeKind.Removed, "REVIEW", null)], Compare());
+        Assert.Equal([new PairChange(new("1"), ProfileKey.Of("DJ:1"), PairChangeKind.ResultChanged, "REVIEW", "NOT_APPLICABLE")],
             Compare(Pair(ScreeningAssessment.NotApplicable, IdentityDecision.Review, "A")));
-        Assert.Equal([new PairChange("1", ProfileKey.Of("DJ:1"), PairChangeKind.IdentityChanged, "REVIEW", "PROBABLE_MATCH")],
+        Assert.Equal([new PairChange(new("1"), ProfileKey.Of("DJ:1"), PairChangeKind.IdentityChanged, "REVIEW", "PROBABLE_MATCH")],
             Compare(Pair(ScreeningAssessment.Review, IdentityDecision.ProbableMatch, "A")));
         // A result and identity that change together are both listed.
-        Assert.Equal([new PairChange("1", ProfileKey.Of("DJ:1"), PairChangeKind.ResultChanged, "REVIEW", "NO_HIT"), new PairChange("1", ProfileKey.Of("DJ:1"), PairChangeKind.IdentityChanged, "REVIEW", "NO_MATCH")],
+        Assert.Equal([new PairChange(new("1"), ProfileKey.Of("DJ:1"), PairChangeKind.ResultChanged, "REVIEW", "NO_HIT"), new PairChange(new("1"), ProfileKey.Of("DJ:1"), PairChangeKind.IdentityChanged, "REVIEW", "NO_MATCH")],
             Compare(Pair(ScreeningAssessment.NoHit, IdentityDecision.NoMatch, "A")));
-        Assert.Equal([new PairChange("1", ProfileKey.Of("DJ:1"), PairChangeKind.ReasonsChanged, "A", "A,B")],
+        Assert.Equal([new PairChange(new("1"), ProfileKey.Of("DJ:1"), PairChangeKind.ReasonsChanged, "A", "A,B")],
             Compare(Pair(ScreeningAssessment.Review, IdentityDecision.Review, "A", "B")));
     }
 
@@ -228,9 +228,9 @@ public class ScreeningTests
 
         Assert.Empty(RevisionChanges.Compare(RevisionChanges.Snapshot(Reviewed(leans: false)), leaning));
         Assert.Empty(RevisionChanges.Compare(leaning, RevisionChanges.Snapshot(Reviewed(leans: false))));
-        Assert.Equal([new PairChange("1", key, PairChangeKind.Added, null, "REVIEW", ToLeansNoMatch: true)], RevisionChanges.Compare([], leaning));
-        Assert.Equal([new PairChange("1", key, PairChangeKind.Removed, "REVIEW", null, FromLeansNoMatch: true)], RevisionChanges.Compare(leaning, []));
-        Assert.Equal([new PairChange("1", key, PairChangeKind.ResultChanged, "NO_HIT", "REVIEW", ToLeansNoMatch: true)],
+        Assert.Equal([new PairChange(new("1"), key, PairChangeKind.Added, null, "REVIEW", ToLeansNoMatch: true)], RevisionChanges.Compare([], leaning));
+        Assert.Equal([new PairChange(new("1"), key, PairChangeKind.Removed, "REVIEW", null, FromLeansNoMatch: true)], RevisionChanges.Compare(leaning, []));
+        Assert.Equal([new PairChange(new("1"), key, PairChangeKind.ResultChanged, "NO_HIT", "REVIEW", ToLeansNoMatch: true)],
             RevisionChanges.Compare([new PairSnapshot(key, ScreeningAssessment.NoHit, false, IdentityDecision.Review, [ReasonCodes.NoNonPrerequisiteSupport])], leaning));
     }
 

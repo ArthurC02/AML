@@ -30,7 +30,7 @@ public class StoredCasesTests
     {
         var hit = await Stored.GetHitAsync(new CaseId(caseId), hitNumber, revision, TestContext.Current.CancellationToken);
 
-        (int, string)? expected = read is { } r ? (r, $"P{r}") : null;
+        (int, ProfileId)? expected = read is { } r ? (r, new ProfileId($"P{r}")) : null;
         Assert.Equal(expected, hit is { } h ? (h.Revision, h.Hit.ProfileId) : null);
     }
 
@@ -45,7 +45,7 @@ public class StoredCasesTests
         Assert.Equal((found, effective), (detail is not null, detail?.Effective?.Revision));
     }
 
-    private static HitExplanation Hit(int revision) => new(1, "s", $"P{revision}", ProfileKey.Of($"DJ:{revision}"), null, [], false, [], [], false, [], [], [], [], [],
+    private static HitExplanation Hit(int revision) => new(1, "s", new($"P{revision}"), ProfileKey.Of($"DJ:{revision}"), null, [], false, [], [], false, [], [], [], [], [],
         null, null, [], IdentityDecision.Review, ScreeningAssessment.Review, null, [], false, null!, [], [], [], null!);
 
     private static AnalysisRecord Analysis(CaseId caseId, int revision) => new(caseId, revision, ScreeningAssessment.Review, new CaseAnalysis([], [], []),

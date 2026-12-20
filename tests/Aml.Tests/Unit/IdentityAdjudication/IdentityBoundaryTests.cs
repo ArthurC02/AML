@@ -80,7 +80,7 @@ public class IdentityBoundaryTests
     [InlineData("姊妹", "SIBLING")]
     public void Every_relation_label_names_its_relation(string label, string relation) =>
         Assert.Equal($"SAME_NAMED_RELATIVE:{relation}", EvidenceBuilder.RelativeEvidence(EvidenceGroup.Relationship,
-            [new Relative("許雅婷", label)], [new ProfileRelationship("2", "許雅婷", relation)], Strength.Medium)?.Detail);
+            [new Relative("許雅婷", label)], [new ProfileRelationship(new("2"), "許雅婷", relation)], Strength.Medium)?.Detail);
 
     // Born 1980-05-20: 19 on 1999-06-01, when adulthood was 20.
     [Theory]
@@ -101,7 +101,7 @@ public class IdentityBoundaryTests
     [Fact]
     public void The_gate_reads_the_stated_age_of_the_item_it_is_given()
     {
-        var item = new NewsItem("1", "DOC1", "標題", "某報", D(2026, 3, 1), "被告張文華（20歲）涉嫌詐欺。");
+        var item = new NewsItem(new("1"), "DOC1", "標題", "某報", D(2026, 3, 1), "被告張文華（20歲）涉嫌詐欺。");
         Assert.Equal(ReasonCodes.StatedDobConflict, HardConflictGate.Check(Subject(), Profile(), EvidenceBuilder.Build(Subject(), Profile(), item), item));
     }
 
@@ -142,7 +142,7 @@ public class IdentityBoundaryTests
         Assert.Equal((Exact, Strength.Unique), (document.Status, document.Strength));
 
         var relative = EvidenceBuilder.RelativeEvidence(EvidenceGroup.Relationship, [new Relative("許雅婷", "妻")],
-            [new ProfileRelationship("3", "王大同", "Father"), new ProfileRelationship("2", "許雅婷", "Wife")], Strength.Medium);
+            [new ProfileRelationship(new("3"), "王大同", "Father"), new ProfileRelationship(new("2"), "許雅婷", "Wife")], Strength.Medium);
         Assert.Equal(Exact, relative?.Status);
 
         var other = EvidenceBuilder.OtherIdentifierEvidence("X123", [new OtherIdentifier("Ref", "Y999"), new OtherIdentifier("Ref", "X123")]);
@@ -185,21 +185,21 @@ public class IdentityBoundaryTests
 
         // A related person on the Profile is not a related company.
         var company = EvidenceBuilder.Build(Subject() with { Relatives = [new Relative("宏遠投資", "Shareholder", IsEntity: true)] },
-            Profile() with { Relationships = [new ProfileRelationship("2", "宏遠投資", "Shareholder")] });
+            Profile() with { Relationships = [new ProfileRelationship(new("2"), "宏遠投資", "Shareholder")] });
         Assert.Equal(ProfileMissing, company[EvidenceGroup.CompanyAssociation].Status);
     }
 
     [Fact]
     public void An_event_before_the_minimum_role_age_is_uncertain_with_the_age()
     {
-        var e = EvidenceBuilder.TemporalEvidence(Subject(D(2015, 1, 1)), Profile(), new NewsItem("1", "DOC1", "標題", "某報", D(2026, 3, 1), "x"));
+        var e = EvidenceBuilder.TemporalEvidence(Subject(D(2015, 1, 1)), Profile(), new NewsItem(new("1"), "DOC1", "標題", "某報", D(2026, 3, 1), "x"));
         Assert.Equal((Uncertain, (string?)null, "最早事件時最多 11 歲"), (e?.Status, e?.Detail, e?.Note));
-        var adult = EvidenceBuilder.TemporalEvidence(Subject(D(2000, 1, 1)), Profile(), new NewsItem("1", "DOC1", "標題", "某報", D(2026, 3, 1), "x"));
+        var adult = EvidenceBuilder.TemporalEvidence(Subject(D(2000, 1, 1)), Profile(), new NewsItem(new("1"), "DOC1", "標題", "某報", D(2026, 3, 1), "x"));
         Assert.Equal((Exact, ReasonCodes.TemporallyPlausible, "最早事件時最多 26 歲"), (adult?.Status, adult?.Detail, adult?.Note));
         // No item and no dated role: no event. The evidence of a pair with one item reads the item's date.
         Assert.Null(EvidenceBuilder.TemporalEvidence(Subject(D(2000, 1, 1)), Profile(), (NewsItem?)null));
         Assert.Equal(ReasonCodes.TemporallyPlausible,
-            EvidenceBuilder.Build(Subject(D(2000, 1, 1)), Profile(), new NewsItem("1", "DOC1", "標題", "某報", D(2026, 3, 1), "x"))[EvidenceGroup.TemporalRole].Detail);
+            EvidenceBuilder.Build(Subject(D(2000, 1, 1)), Profile(), new NewsItem(new("1"), "DOC1", "標題", "某報", D(2026, 3, 1), "x"))[EvidenceGroup.TemporalRole].Detail);
     }
 
     // An uncertain span (40多歲: 40–49 on 2026-03-01) allows every birth of its ages and two years either side, so births
@@ -211,7 +211,7 @@ public class IdentityBoundaryTests
     [InlineData(1988, 4, 1, ReasonCodes.AgeDifferenceAtReport)]
     public void An_uncertain_span_is_far_only_outside_its_births(int year, int month, int day, string detail)
     {
-        var news = new NewsItem("1", "DOC1", "標題", "某報", D(2026, 3, 1), "張文華（40多歲）");
+        var news = new NewsItem(new("1"), "DOC1", "標題", "某報", D(2026, 3, 1), "張文華（40多歲）");
         var age = StatedAgeCheck.Check(Subject(D(year, month, day)), Profile(), news);
         Assert.Equal(detail, age?.Detail);
         Assert.StartsWith("報導年齡 40–49 歲；", age?.Note, StringComparison.Ordinal);
@@ -222,7 +222,7 @@ public class IdentityBoundaryTests
     {
         Assert.Null(StatedAges.FindStatedAge("某人45歲", ["", "張文華"])); // an empty name matches nothing
 
-        var news = new NewsItem("1", "DOC1", "標題", "某報", D(2026, 3, 1), "張文華（45歲）");
+        var news = new NewsItem(new("1"), "DOC1", "標題", "某報", D(2026, 3, 1), "張文華（45歲）");
         var age = StatedAgeCheck.Check(Subject(), Profile(), news);
         Assert.Equal((ReasonCodes.AgeCompatibleAtReport, "報導年齡 45 歲；依報導日期 2026-03-01 推算 45 歲"), (age?.Detail, age?.Note));
 
@@ -240,7 +240,7 @@ public class IdentityBoundaryTests
     public void A_count_of_unreadable_ages_of_zero_or_less_gives_no_finding(int invalidAges)
     {
         var stated = new NewsStated([], true, [], invalidAges, [], [], null);
-        var news = new NewsItem("1", "DOC1", "標題", "某報", D(2026, 3, 1), "張文華涉嫌詐欺。");
+        var news = new NewsItem(new("1"), "DOC1", "標題", "某報", D(2026, 3, 1), "張文華涉嫌詐欺。");
         var findings = new List<string>();
         Assert.Null(StatedAgeCheck.Check(Subject(), [news], [stated], findings));
         Assert.Empty(findings);
@@ -253,7 +253,7 @@ public class IdentityBoundaryTests
     [Fact]
     public void A_stated_age_read_without_item_ids_names_no_sources()
     {
-        var news = new NewsItem("1", "DOC1", "標題", "某報", D(2026, 3, 1), "張文華（45歲）涉嫌詐欺。");
+        var news = new NewsItem(new("1"), "DOC1", "標題", "某報", D(2026, 3, 1), "張文華（45歲）涉嫌詐欺。");
 
         var age = StatedAgeCheck.Check(Subject(), [news], [NewsStated.Read(news.Text, ["張文華"])], findings: null);
 
@@ -265,7 +265,7 @@ public class IdentityBoundaryTests
     [Fact]
     public void An_age_reaching_before_year_1_is_never_a_conflict()
     {
-        var news = new NewsItem("1", "DOC1", "標題", "某報", D(45, 3, 1), "張文華（44歲）涉嫌詐欺。");
+        var news = new NewsItem(new("1"), "DOC1", "標題", "某報", D(45, 3, 1), "張文華（44歲）涉嫌詐欺。");
         var age = StatedAgeCheck.Check(Subject(D(10, 1, 1)), Profile(), news);
         Assert.Equal((ReasonCodes.AgeCompatibleAtReport, Direction.Neutral), (age?.Detail, age?.Direction));
     }
@@ -275,7 +275,7 @@ public class IdentityBoundaryTests
     [Fact]
     public void A_partial_dob_in_the_report_year_gives_the_age_range_0_and_no_item_no_age()
     {
-        var news = new NewsItem("1", "DOC1", "標題", "某報", D(2026, 3, 1), "張文華（45歲）涉嫌詐欺。");
+        var news = new NewsItem(new("1"), "DOC1", "標題", "某報", D(2026, 3, 1), "張文華（45歲）涉嫌詐欺。");
 
         var age = StatedAgeCheck.Check(Subject(D(2026)), Profile(), news);
 

@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
+using Aml.Core.SharedKernel.Ids;
 using Aml.Core.SharedKernel.TextCleaning;
 
 namespace Aml.Infra.PartiesAndLists.Txt;
@@ -12,7 +13,7 @@ internal static partial class ProfileNotesReader
     private static partial Regex NoteLabel();
 
     // Compacted before the cap, so blank lines, indentation and padding cost nothing against it.
-    internal static ProfileNotes? Read(ProfileSections.NotesLines? lines, string profileId, List<string> findings)
+    internal static ProfileNotes? Read(ProfileSections.NotesLines? lines, ProfileId profileId, List<string> findings)
     {
         var raw = TextSpacing.CompactNotes(string.Join('\n', lines?.Lines ?? []));
         if (lines is null || raw.Length == 0) return null;

@@ -86,7 +86,7 @@ internal static partial class CaseLoad
                     if (list == "RCA" && truth != ConditionStatus.Hit)
                     {
                         p = p with { Categories = truth == ConditionStatus.NotHit ? [] : p.Categories, Relationships = [] };
-                        row = new("", key, null, false, ListFlags.None with { Rca = FlagValue.No });
+                        row = new("", new(key), null, false, ListFlags.None with { Rca = FlagValue.No });
                     }
                     if (truth == ConditionStatus.Unknown) p = p with { Roles = [], Relationships = [] };
                 }

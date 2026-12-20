@@ -74,7 +74,7 @@ public class RealShapeReaderTests
     [Fact]
     public void Notes_on_one_line_are_read_whole_and_split_by_their_labels()
     {
-        var p = Read().Profiles[Pid];
+        var p = Read().Profiles[new(Pid)];
         var notes = p.Notes!;
         Assert.Equal(NotesLine["Watchlist ProfileNotes: ".Length..], notes.Raw);
         Assert.Equal($"名單資料_{Pid}.txt:18", notes.Location);
@@ -95,7 +95,7 @@ public class RealShapeReaderTests
     {
         // A wrapped line opening on a label (Keywords:, Profile:) still belongs to the notes, not to the Profile's keys.
         var section = "ProfileNotes:\nLast Reviewed Date: 14-Sep-2026\nKeywords: breach of trust\nProfile: Chung Yu-lan was charged\non September 11, 2026.";
-        var notes = Read(Profile(section)).Profiles[Pid].Notes!;
+        var notes = Read(Profile(section)).Profiles[new(Pid)].Notes!;
         Assert.Equal("Last Reviewed Date: 14-Sep-2026\nKeywords: breach of trust\nProfile: Chung Yu-lan was charged\non September 11, 2026.", notes.Raw);
         Assert.Equal([("Last Reviewed Date", "14-Sep-2026"), ("Keywords", "breach of trust"), ("Profile", "Chung Yu-lan was charged on September 11, 2026.")],
             notes.Parts.Select(x => (x.Label!, x.Text)));
@@ -119,20 +119,20 @@ public class RealShapeReaderTests
         "Profile: Chung Yu-lan was born in 1950.")]
     public void A_wrapped_line_that_looks_like_a_key_continues_the_notes(string notes, string raw)
     {
-        Assert.Equal(raw, Read(Profile(notes)).Profiles[Pid].Notes!.Raw);
+        Assert.Equal(raw, Read(Profile(notes)).Profiles[new(Pid)].Notes!.Raw);
     }
 
     [Fact]
     public void Notes_end_at_the_next_key_of_the_profile_and_text_before_a_label_has_none()
     {
-        var notes = Read(Profile("Watchlist ProfileNotes: Reviewed by the vendor. Keywords: fraud\n名單資訊:")).Profiles[Pid].Notes!;
+        var notes = Read(Profile("Watchlist ProfileNotes: Reviewed by the vendor. Keywords: fraud\n名單資訊:")).Profiles[new(Pid)].Notes!;
         Assert.Equal([(null, "Reviewed by the vendor."), ("Keywords", "fraud")], notes.Parts.Select(x => (x.Label, x.Text)));
     }
 
     [Fact]
     public void Notes_over_the_cap_are_cut_with_a_finding()
     {
-        var p = Read(Profile("Watchlist ProfileNotes: Profile: " + new string('x', ProfileExportReader.MaxNotesCharacters))).Profiles[Pid];
+        var p = Read(Profile("Watchlist ProfileNotes: Profile: " + new string('x', ProfileExportReader.MaxNotesCharacters))).Profiles[new(Pid)];
         Assert.Equal(ProfileExportReader.MaxNotesCharacters, p.Notes!.Raw.Length);
         Assert.Equal(["FIELD_TRUNCATED:ProfileNotes"], p.Findings);
     }
@@ -143,7 +143,7 @@ public class RealShapeReaderTests
         var input = Read();
         var h = Assert.Single(ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, TestDates.AsOf)).Hits);
         Assert.Equal(($"DJ:{Pid}#notes", "PROFILE_RECORD"), (Assert.Single(h.Sources).Id, h.Sources[0].UsedFor));
-        Assert.Null(Read(Profile(notes: "")).Profiles[Pid].Notes);
+        Assert.Null(Read(Profile(notes: "")).Profiles[new(Pid)].Notes);
     }
 
     // ---- Resident of and 已故? ----
@@ -155,7 +155,7 @@ public class RealShapeReaderTests
     [InlineData("Unknown", null, "AMBIGUOUS:已故?")]
     public void Residence_and_the_deceased_flag_are_read_and_decide_nothing(string deceased, bool? read, string? finding)
     {
-        var p = Read(Profile(deceased: deceased)).Profiles[Pid];
+        var p = Read(Profile(deceased: deceased)).Profiles[new(Pid)];
         Assert.Equal(["JP"], p.ResidenceCountries!);
         Assert.Equal(["TW"], p.Citizenship); // residence is not nationality
         Assert.Equal(read, p.Deceased);
@@ -168,7 +168,7 @@ public class RealShapeReaderTests
     public void Every_news_file_of_a_profile_is_read_in_file_order()
     {
         var input = Read(news: new() { [$"新聞資訊2_{Pid}.txt"] = Release, [$"新聞資訊1_{Pid}.txt"] = Article, [$"新聞資訊10_{Pid}.txt"] = Article, [$"新聞資訊_{Pid}.txt"] = Release });
-        Assert.Equal(["RELEASE", "ARTICLE", "RELEASE", "ARTICLE"], input.NewsByProfileId[Pid].Select(n => n.Publisher == "臺灣高等法院" ? "RELEASE" : "ARTICLE"));
+        Assert.Equal(["RELEASE", "ARTICLE", "RELEASE", "ARTICLE"], input.NewsByProfileId[new(Pid)].Select(n => n.Publisher == "臺灣高等法院" ? "RELEASE" : "ARTICLE"));
         Assert.DoesNotContain(input.Subject.Findings, f => f.StartsWith("UNSUPPORTED_ATTACHMENT", StringComparison.Ordinal));
     }
 
@@ -179,7 +179,7 @@ public class RealShapeReaderTests
     public void A_news_text_is_its_reading_fold_and_a_byte_order_mark_is_dropped()
     {
         var input = Read(news: new() { [$"新聞資訊_{Pid}.txt"] = "\U0000FEFF檢察官對Ｃｈｕｎｇ Ｙｕ－ｌａｎ（５２歲）為\U0000F967起訴處分。\n" });
-        Assert.Equal("檢察官對Chung Yu－lan（52歲）為不起訴處分。", Assert.Single(input.NewsByProfileId[Pid]).Text);
+        Assert.Equal("檢察官對Chung Yu－lan（52歲）為不起訴處分。", Assert.Single(input.NewsByProfileId[new(Pid)]).Text);
     }
 
     // The stage of a Case: the name in the news and in the Profile meet in one form, whichever is written full-width or with
@@ -208,7 +208,7 @@ public class RealShapeReaderTests
     public void Full_width_digits_in_a_news_file_name_are_read_as_half_width()
     {
         var input = Read(news: new() { [$"新聞資訊１_{Pid}.txt"] = Article, [$"新聞資訊_{InDigits(Pid, '０')}.txt"] = Release });
-        Assert.Equal(["RELEASE", "ARTICLE"], input.NewsByProfileId[Pid].Select(n => n.Publisher == "臺灣高等法院" ? "RELEASE" : "ARTICLE"));
+        Assert.Equal(["RELEASE", "ARTICLE"], input.NewsByProfileId[new(Pid)].Select(n => n.Publisher == "臺灣高等法院" ? "RELEASE" : "ARTICLE"));
     }
 
     [Fact]
@@ -220,7 +220,7 @@ public class RealShapeReaderTests
             ["案件資訊.txt"] = CaseTable,
             [$"名單資料_{InDigits(Pid, '０')}.txt"] = Profile(),
         });
-        Assert.Equal("DJ:" + Pid, input.Profiles[Pid].ProfileKey.ToString());
+        Assert.Equal("DJ:" + Pid, input.Profiles[new(Pid)].ProfileKey.ToString());
         Assert.DoesNotContain(input.Subject.Findings, f => f.StartsWith("UNSUPPORTED_ATTACHMENT", StringComparison.Ordinal));
     }
 
@@ -230,7 +230,7 @@ public class RealShapeReaderTests
     {
         var name = $"新聞資訊_{InDigits(Pid, '٠')}.txt"; // Arabic-Indic
         var input = Read(news: new() { [name] = Release });
-        Assert.False(input.NewsByProfileId.ContainsKey(Pid));
+        Assert.False(input.NewsByProfileId.ContainsKey(new(Pid)));
         Assert.Contains($"UNSUPPORTED_ATTACHMENT:{name}", input.Subject.Findings);
     }
 
@@ -239,7 +239,7 @@ public class RealShapeReaderTests
     [Fact]
     public void A_court_press_release_header_gives_date_issuing_unit_and_title()
     {
-        var n = Assert.Single(Read(news: new() { [$"新聞資訊1_{Pid}.txt"] = Release }).NewsByProfileId[Pid]);
+        var n = Assert.Single(Read(news: new() { [$"新聞資訊1_{Pid}.txt"] = Release }).NewsByProfileId[new(Pid)]);
         Assert.Equal((new PartialDate(2017, 5, 9), "臺灣高等法院", $"臺灣高等法院有關105年度上訴字第1234號被告{Hant}等貪污案件之新聞稿。", (string?)null),
             (n.PublishedOn, n.Publisher, n.Title, n.DocumentId));
         // The readers see the title and the body, not the header labels or the file name.
@@ -253,7 +253,7 @@ public class RealShapeReaderTests
     [InlineData("公 告 日：78.05.09", null, null, null)] // 1989: before the earliest publication year
     public void A_release_date_is_read_only_in_its_labelled_place(string line, int? year, int? month, int? day)
     {
-        var n = Assert.Single(Read(news: new() { [$"新聞資訊_{Pid}.txt"] = Release.Replace("公 告 日：106.05.09", line, StringComparison.Ordinal) }).NewsByProfileId[Pid]);
+        var n = Assert.Single(Read(news: new() { [$"新聞資訊_{Pid}.txt"] = Release.Replace("公 告 日：106.05.09", line, StringComparison.Ordinal) }).NewsByProfileId[new(Pid)]);
         Assert.Equal(year is null ? null : new PartialDate(year.Value, month, day), n.PublishedOn);
         // Elsewhere a dotted date stays unparseable.
         Assert.Null(PartialDate.Parse("106.05.09"));
@@ -262,7 +262,7 @@ public class RealShapeReaderTests
     [Fact]
     public void A_media_article_header_and_trailer_stay_out_of_the_text()
     {
-        var n = Assert.Single(Read(news: new() { [$"新聞資訊_{Pid}.txt"] = Article }).NewsByProfileId[Pid]);
+        var n = Assert.Single(Read(news: new() { [$"新聞資訊_{Pid}.txt"] = Article }).NewsByProfileId[new(Pid)]);
         Assert.Equal(("前縣府官員二審改判無罪", "範例日報 (繁體)", new PartialDate(2017, 5, 9), "SMPL000001"), (n.Title, n.Publisher, n.PublishedOn, n.DocumentId));
         Assert.Equal("前縣府官員二審改判無罪\n〔記者王小明／新北報導〕前範例縣政府局長陳淑華被控收賄，高等法院今天二審改判陳淑華無罪。\n陳女表示感謝法官明察。", n.Text);
     }
@@ -271,7 +271,7 @@ public class RealShapeReaderTests
     public void Only_the_last_document_line_is_the_trailer()
     {
         var article = Article.Replace("陳女表示感謝法官明察。\n", "陳女表示感謝法官明察。\n文件 A123\n證物另案處理。\n", StringComparison.Ordinal);
-        var n = Assert.Single(Read(news: new() { [$"新聞資訊_{Pid}.txt"] = article }).NewsByProfileId[Pid]);
+        var n = Assert.Single(Read(news: new() { [$"新聞資訊_{Pid}.txt"] = article }).NewsByProfileId[new(Pid)]);
         Assert.Equal("SMPL000001", n.DocumentId);
         Assert.EndsWith("陳女表示感謝法官明察。\n文件 A123\n證物另案處理。", n.Text, StringComparison.Ordinal);
     }
@@ -282,7 +282,7 @@ public class RealShapeReaderTests
     [InlineData("名單資料編號：1\n範例日報-社會,\n標題\n王小明\n10 字\n2017 年 5 月 9 日\n範例日報 (繁體)\n\n文件 SMPL1\nUI 3.2.1")] // empty body
     public void A_truncated_article_is_read_with_its_date_and_no_body(string article)
     {
-        var n = Assert.Single(Read(news: new() { [$"新聞資訊_{Pid}.txt"] = article }).NewsByProfileId[Pid]);
+        var n = Assert.Single(Read(news: new() { [$"新聞資訊_{Pid}.txt"] = article }).NewsByProfileId[new(Pid)]);
         Assert.Equal((new PartialDate(2017, 5, 9), "標題"), (n.PublishedOn, n.Text));
     }
 
@@ -290,7 +290,7 @@ public class RealShapeReaderTests
     public void A_document_line_out_of_trailer_position_is_body()
     {
         var article = Article.Replace("Sample Provider Inc.\n文件 SMPL000001\nUI 3.2.1\n", "文件 A123\n證物另案處理。\n", StringComparison.Ordinal);
-        var n = Assert.Single(Read(news: new() { [$"新聞資訊_{Pid}.txt"] = article }).NewsByProfileId[Pid]);
+        var n = Assert.Single(Read(news: new() { [$"新聞資訊_{Pid}.txt"] = article }).NewsByProfileId[new(Pid)]);
         Assert.Null(n.DocumentId);
         Assert.EndsWith("陳女表示感謝法官明察。\n文件 A123\n證物另案處理。", n.Text, StringComparison.Ordinal);
     }
@@ -300,7 +300,7 @@ public class RealShapeReaderTests
     {
         var article = "名單資料編號：1\n範例日報-社會,\n標題\n王小明\n10 字\n範例日報 (繁體)\n第一段。\n第二段。\n第三段。\n2017 年 5 月 9 日\n第四段。\n";
         var input = Read(news: new() { [$"新聞資訊_{Pid}.txt"] = article });
-        Assert.Null(Assert.Single(input.NewsByProfileId[Pid]).PublishedOn);
+        Assert.Null(Assert.Single(input.NewsByProfileId[new(Pid)]).PublishedOn);
         Assert.Contains($"UNPARSEABLE:新聞資訊_{Pid}.txt:header", input.Subject.Findings);
     }
 
@@ -309,7 +309,7 @@ public class RealShapeReaderTests
     {
         var article = Article.Replace("前縣府官員二審改判無罪\n", "前縣府官員\n二審\n改判\n無罪\n", StringComparison.Ordinal);
         var input = Read(news: new() { [$"新聞資訊_{Pid}.txt"] = article });
-        Assert.Null(Assert.Single(input.NewsByProfileId[Pid]).PublishedOn);
+        Assert.Null(Assert.Single(input.NewsByProfileId[new(Pid)]).PublishedOn);
         Assert.Contains($"UNPARSEABLE:新聞資訊_{Pid}.txt:header", input.Subject.Findings);
         Assert.DoesNotContain(Read(news: new() { [$"新聞資訊_{Pid}.txt"] = Article }).Subject.Findings, f => f.EndsWith(":header", StringComparison.Ordinal));
     }
@@ -317,7 +317,7 @@ public class RealShapeReaderTests
     [Fact]
     public void Without_a_provider_line_the_last_body_line_stays()
     {
-        var n = Assert.Single(Read(news: new() { [$"新聞資訊_{Pid}.txt"] = Article.Replace("Sample Provider Inc.\n", "", StringComparison.Ordinal) }).NewsByProfileId[Pid]);
+        var n = Assert.Single(Read(news: new() { [$"新聞資訊_{Pid}.txt"] = Article.Replace("Sample Provider Inc.\n", "", StringComparison.Ordinal) }).NewsByProfileId[new(Pid)]);
         Assert.EndsWith("陳女表示感謝法官明察。", n.Text, StringComparison.Ordinal);
         Assert.Equal("SMPL000001", n.DocumentId);
     }
@@ -327,7 +327,7 @@ public class RealShapeReaderTests
     {
         // No source code or language line: the first body line "ETF" is not a source code by its shape alone.
         var article = Article.Replace("SMPL\n中文(繁體)\n(c) 2017 Sample Daily. All rights reserved.\n", "ETF\n", StringComparison.Ordinal);
-        var n = Assert.Single(Read(news: new() { [$"新聞資訊_{Pid}.txt"] = article }).NewsByProfileId[Pid]);
+        var n = Assert.Single(Read(news: new() { [$"新聞資訊_{Pid}.txt"] = article }).NewsByProfileId[new(Pid)]);
         Assert.StartsWith("前縣府官員二審改判無罪\nETF\n〔記者王小明", n.Text, StringComparison.Ordinal);
     }
 
@@ -335,7 +335,7 @@ public class RealShapeReaderTests
     public void A_release_label_in_an_article_body_does_not_make_it_a_release()
     {
         var article = Article.Replace("陳女表示感謝法官明察。\n", "公告日：106.05.09\n陳女表示感謝法官明察。\n", StringComparison.Ordinal);
-        var n = Assert.Single(Read(news: new() { [$"新聞資訊_{Pid}.txt"] = article }).NewsByProfileId[Pid]);
+        var n = Assert.Single(Read(news: new() { [$"新聞資訊_{Pid}.txt"] = article }).NewsByProfileId[new(Pid)]);
         Assert.Equal(("範例日報 (繁體)", new PartialDate(2017, 5, 9)), (n.Publisher, n.PublishedOn));
         Assert.Contains("公告日：106.05.09", n.Text, StringComparison.Ordinal);
     }
@@ -344,7 +344,7 @@ public class RealShapeReaderTests
     public void A_download_label_after_the_body_is_body()
     {
         var release = "名單資料編號：" + Pid + "\n公 告 日：106.05.09\n發布單位：臺灣高等法院\n標 題：新聞稿\n本院今日宣判。\n檔案下載：\n1060509新聞稿.pdf\n";
-        var n = Assert.Single(Read(news: new() { [$"新聞資訊_{Pid}.txt"] = release }).NewsByProfileId[Pid]);
+        var n = Assert.Single(Read(news: new() { [$"新聞資訊_{Pid}.txt"] = release }).NewsByProfileId[new(Pid)]);
         Assert.Equal("新聞稿\n本院今日宣判。\n檔案下載：\n1060509新聞稿.pdf", n.Text);
     }
 
@@ -352,7 +352,7 @@ public class RealShapeReaderTests
     public void A_release_without_a_date_is_read_as_plain_text_without_one()
     {
         var release = Release.Replace("公 告 日：106.05.09 分享至 Facebook 分享至 Line", "公 告 日：", StringComparison.Ordinal);
-        var n = Assert.Single(Read(news: new() { [$"新聞資訊_{Pid}.txt"] = release }).NewsByProfileId[Pid]);
+        var n = Assert.Single(Read(news: new() { [$"新聞資訊_{Pid}.txt"] = release }).NewsByProfileId[new(Pid)]);
         Assert.Null(n.PublishedOn);
         Assert.Contains("本院審理被告", n.Text, StringComparison.Ordinal);
     }
@@ -424,7 +424,7 @@ public class RealShapeReaderTests
     public void Profile_gender_is_normalized_or_missing_with_a_finding(string raw, Gender? gender, string? finding)
     {
         var input = Read(Profile().Replace("性別:\tFemale", $"性別:\t{raw}", StringComparison.Ordinal));
-        var profile = input.Profiles[Pid];
+        var profile = input.Profiles[new(Pid)];
         Assert.Equal(gender, profile.Gender);
         Assert.Equal(finding is null ? [] : [finding], profile.Findings.Where(f => f.EndsWith(":性別", StringComparison.Ordinal)));
         var identity = IdentityDecisionPolicy.Decide(input.Subject, profile);
@@ -447,7 +447,7 @@ public class RealShapeReaderTests
         var input = Read(Profile() + $"身分證明:\n編號\t類型\t號碼\t國家\n1\tPassport\tP00123456\t{listValue}\n", customer);
         Assert.Equal(country, input.Subject.Document!.Country);
         Assert.Equal(finding is null ? [] : [finding], input.Subject.Findings.Where(f => f.EndsWith(":發照地", StringComparison.Ordinal)));
-        var identity = IdentityDecisionPolicy.Decide(input.Subject, input.Profiles[Pid]);
+        var identity = IdentityDecisionPolicy.Decide(input.Subject, input.Profiles[new(Pid)]);
         Assert.Equal(decision, identity.Decision);
         Assert.Equal(country is null ? ComparisonStatus.SubjectMissing : ComparisonStatus.Exact, identity.Evidence[EvidenceGroup.Document].Status);
     }
@@ -474,7 +474,7 @@ public class RealShapeReaderTests
         Assert.Equal(IdentityDecision.Review, hit.Identity.Decision);
         Assert.Contains(ReasonCodes.SourceQualityDowngrade, hit.Identity.ReasonCodes);
         Assert.Equal(["DATE_AFTER_ANALYSIS_DATE:dateOfDeath"], hit.Identity.Findings);
-        Assert.Contains("AMBIGUOUS:Date of Death", input.Profiles[Pid].Findings);
+        Assert.Contains("AMBIGUOUS:Date of Death", input.Profiles[new(Pid)].Findings);
     }
 
     // ---- The bank's own decision per candidate row ----
@@ -483,7 +483,7 @@ public class RealShapeReaderTests
     public void Each_candidate_rows_decision_and_reason_are_imported_never_evidence()
     {
         var input = Read();
-        Assert.Equal([("是否符合名單", "未符合", Pid), ("理由", "年齡不符", Pid)], input.ImportedDecisions.Select(d => (d.Field, d.Value, d.ProfileId!)));
+        Assert.Equal([("是否符合名單", "未符合", Pid), ("理由", "年齡不符", Pid)], input.ImportedDecisions.Select(d => (d.Field, d.Value, d.ProfileId!.Value)));
         Assert.All(input.Rows, r => Assert.Equal(("未符合", "年齡不符"), (r.LegacyDecision!, r.LegacyReason!)));
         Assert.All(input.ImportedDecisions, d => Assert.False(d.IndependentlyVerified));
     }
@@ -516,7 +516,7 @@ public class RealShapeReaderTests
     [InlineData("1\tYu-lan\tChung\nOSN\t" + Hant + " / 林美玲", "Chung Yu-lan|" + Hant + " / 林美玲", "")]
     public void A_profile_name_cell_that_is_not_a_name_is_dropped_with_a_finding(string rows, string names, string finding)
     {
-        var p = Read(Profile().Replace($"1\tYu-lan\tChung\nOSN\t{Hant}", rows, StringComparison.Ordinal)).Profiles[Pid];
+        var p = Read(Profile().Replace($"1\tYu-lan\tChung\nOSN\t{Hant}", rows, StringComparison.Ordinal)).Profiles[new(Pid)];
         Assert.Equal((names, finding), (string.Join('|', p.Names), string.Join(',', p.Findings)));
     }
 
@@ -544,7 +544,7 @@ public class RealShapeReaderTests
     public void A_placeholder_role_organisation_is_read_as_none(string cell, string organization, string? finding)
     {
         var profile = Profile().Replace("類別:", $"職位:\n編號\t職稱\t機構\t起\t迄\n1\tDirector\t{cell}\t1990/01/01\t-\n類別:", StringComparison.Ordinal);
-        var parsed = Read(profile).Profiles[Pid];
+        var parsed = Read(profile).Profiles[new(Pid)];
         var role = Assert.Single(parsed.Roles);
         Assert.Equal(("Director", organization, new PartialDate(1990, 1, 1), (PartialDate?)null), (role.Title, role.Organization, role.From, role.To));
         Assert.Equal(finding is null ? [] : [finding], parsed.Findings.Where(f => f.EndsWith(":職位.機構", StringComparison.Ordinal)));

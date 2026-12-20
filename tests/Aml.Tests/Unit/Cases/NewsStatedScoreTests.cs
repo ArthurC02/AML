@@ -23,7 +23,7 @@ public class NewsStatedScoreTests
     private static SourceProfile Profile(Gender? gender = Gender.Male, params PartialDate[] dobs) =>
         new(ProfileKey.Of("DJ:1"), gender, ["張文華"], dobs, ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
 
-    private static NewsItem News(string text) => new("1", "DOC1", "標題", "某報", null, text);
+    private static NewsItem News(string text) => new(new("1"), "DOC1", "標題", "某報", null, text);
 
     // A person read from a received page, as PageCandidates.Profile maps it: names only.
     private static readonly SourceProfile PageProfile =

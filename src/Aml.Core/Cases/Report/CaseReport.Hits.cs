@@ -11,7 +11,7 @@ public sealed partial record CaseReport
 {
     private static ReportTable Hits(IReadOnlyList<HitExplanation> hits) => new(HitsTable.Name, HitsTable.Columns, hits.Select(h => (IReadOnlyList<object?>)
     [
-        h.HitNumber, h.ScreenedSubject, h.ProfileId, h.ProfileKey.ToString(), h.ProfileName, Joined(h.MatchedNames), Joined(h.SourceCategories),
+        h.HitNumber, h.ScreenedSubject, h.ProfileId.Value, h.ProfileKey.ToString(), h.ProfileName, Joined(h.MatchedNames), Joined(h.SourceCategories),
         YesNo(h.IsRca), YesNo(h.AttachedNews), Joined(h.SourceConditions.Where(s => s.Status == ConditionStatus.Hit).Select(s => Code(s.Type))),
         Code(h.IdentityDecision), h.Stage3Row, h.HardConflict, Joined(h.ReasonCodes), ResultLabels.Of(h.PairResult, h.LeansNoMatch), Code(h.PairResult), h.ReviewPriority is { } p ? Worded(p) : null,
         Joined(h.PairReasonCodes), h.Disposition.Recommendation is { } d ? Code(d) : null, Joined(h.Disposition.ReasonCodes), Joined(h.Disposition.PendingChecks),

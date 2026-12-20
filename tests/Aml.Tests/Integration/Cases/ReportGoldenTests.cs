@@ -122,11 +122,11 @@ public class ReportGoldenTests
                 Hits = [.. stored.Explanation.Hits.Select(h => h with { IdentityDecision = identity, PairResult = pair })],
                 ChangesFromPreviousRevision =
                 [
-                    new("1", ProfileKey.Of("DJ:1"), PairChangeKind.Added, null, Code(pair)),
-                    new("2", ProfileKey.Of("DJ:2"), PairChangeKind.Removed, Code(pair), null),
-                    new("3", ProfileKey.Of("DJ:3"), PairChangeKind.ResultChanged, "NO_HIT", Code(pair)),
-                    new("3", ProfileKey.Of("DJ:3"), PairChangeKind.IdentityChanged, "REVIEW", "MATCH"),
-                    new("4", ProfileKey.Of("DJ:4"), PairChangeKind.ResultChanged, "NOT_A_RESULT", null),
+                    new(new("1"), ProfileKey.Of("DJ:1"), PairChangeKind.Added, null, Code(pair)),
+                    new(new("2"), ProfileKey.Of("DJ:2"), PairChangeKind.Removed, Code(pair), null),
+                    new(new("3"), ProfileKey.Of("DJ:3"), PairChangeKind.ResultChanged, "NO_HIT", Code(pair)),
+                    new(new("3"), ProfileKey.Of("DJ:3"), PairChangeKind.IdentityChanged, "REVIEW", "MATCH"),
+                    new(new("4"), ProfileKey.Of("DJ:4"), PairChangeKind.ResultChanged, "NOT_A_RESULT", null),
                 ],
             },
         };

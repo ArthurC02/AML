@@ -25,7 +25,7 @@ public class CandidatePairTests
     private static SourceProfile Profile(params PartialDate[] dobs) =>
         new(ProfileKey.Of("DJ:1"), Gender.Male, ["張文華", "Chang Wen-hua"], dobs, ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
 
-    private static NewsItem News(PartialDate? on) => new("1", null, "標題", "某報", on, StatedAfter);
+    private static NewsItem News(PartialDate? on) => new(new("1"), null, "標題", "某報", on, StatedAfter);
 
     private static CandidatePair Of(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news) =>
         CandidatePair.Of(s, p, news, PairTexts.ReadNews(p, news), AsOf);

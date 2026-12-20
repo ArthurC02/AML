@@ -15,9 +15,9 @@ namespace Aml.Core.IdentityAdjudication.PairEvidence;
 
 public static class EvidenceBuilder
 {
-    internal static IReadOnlyDictionary<EvidenceGroup, Evidence> Build(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news,
-        PairTexts texts, NationalIds ids, List<string>? findings = null)
+    internal static IReadOnlyDictionary<EvidenceGroup, Evidence> Build(CandidatePair pair)
     {
+        var (s, p, news, texts, ids) = (pair.Subject, pair.Profile, pair.News, pair.Texts, pair.Ids);
         var e = new Dictionary<EvidenceGroup, Evidence>();
         void Add(Evidence? evidence)
         {
@@ -40,7 +40,7 @@ public static class EvidenceBuilder
         Add(AddressEvidence(s, p));
         // Evidence read from a text carries the items it rests on (Evidence.Sources): NegativesRestOnOneDocument reads them.
         var sources = NewsItem.SourceIds(p.ProfileKey, news);
-        Add(StatedAgeCheck.Check(s, news, texts.News, findings, sources));
+        Add(StatedAgeCheck.Check(s, news, texts.News, pair.Findings, sources));
         Add(NewsStatedCheck.CheckBirthDate(s, p, texts.Stated, e[EvidenceGroup.DateOfBirth], sources));
         Add(NewsStatedCheck.CheckGender(s, p, texts.Stated, sources));
         return e;
@@ -49,7 +49,7 @@ public static class EvidenceBuilder
     internal static Evidence WithNotesBirth(Evidence dob, ScreenedSubject s, NotesEvents.Event born) => dob with
     {
         Detail = ReasonCodes.NotesBirthDateConflict,
-        Note = $"{NotesHintPrefix}（{born.Location}）記載名單人物出生日期 {born.On}，附註所載出生日期都與客戶出生日期 {s.DateOfBirth} 相差逾 {DobToleranceYears} 年；未自動判定，請覆核",
+        Note = EvidenceNoteWords.NotesBirth(born, s.DateOfBirth, DobToleranceYears),
     };
 
     // Per script as well, for the explanation's two name rows.
@@ -73,7 +73,7 @@ public static class EvidenceBuilder
         [
             native is var (c, n)
                 ? new(EvidenceGroup.Name, Direction.Prerequisite, nameStatus, Strength.None, nameDetail is null ? ReasonCodes.NativeNameConflict : $"{nameDetail}；{ReasonCodes.NativeNameConflict}",
-                    $"羅馬拼音姓名相同，但中文姓名不同：客戶姓名「{c}」、名單 {p.ProfileKey} 姓名「{n}」；同音不同字可能是另一人，未自動判定，請覆核")
+                    EvidenceNoteWords.NativeNameDiffers(c, p.ProfileKey, n))
                 : Prerequisite(EvidenceGroup.Name, nameStatus, nameDetail) with { OrganisationNames = organisation },
             Prerequisite(EvidenceGroup.Gender, gender, gender == ComparisonStatus.Conflict ? ReasonCodes.GenderConflict : null),
             Prerequisite(EvidenceGroup.Nationality, nationality),
@@ -128,8 +128,6 @@ public static class EvidenceBuilder
             : new(g, Direction.Neutral, ComparisonStatus.Uncertain);
     }
 
-    public const string NotesHintPrefix = "名單附註";
-
     /// <summary>Age at every dated event against the role constraints; TEMPORALLY_PLAUSIBLE is never support.</summary>
     /// <param name="hint">False leaves out the advisory AGE_IMPLAUSIBLE_AT_DOCUMENT (a pair a hard conflict decides).</param>
     public static Evidence? TemporalEvidence(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, bool hint = true) =>
@@ -147,15 +145,15 @@ public static class EvidenceBuilder
         // Advisory: never concludes; stage 3 gives row 1, or records it beside row 2.
         if (hint && TemporalConsistency.ImplausibleAgeAtDocument(s, p, news, texts!) is { } d)
             return new(g, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.AgeImplausibleAtDocument,
-                $"第 {d.Item} 則附加新聞（報導日期 {d.On}）稱名單人物為「{d.Role}」，當日客戶最多 {d.MaxAge} 歲；未自動判定，請覆核",
+                EvidenceNoteWords.AgeAtNewsItem(d),
                 [news[d.Item - 1].SourceId(p.ProfileKey, d.Item - 1)]);
         if (hint && TemporalConsistency.ImplausibleAgeInNotes(s, p, texts!.Notes) is { } n)
             return new(g, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.AgeImplausibleAtDocument,
-                $"{NotesHintPrefix}（{n.Location}）記載名單人物「{n.Act}」於 {n.On}，" + (n.MaxAge < 0 ? "當時客戶尚未出生" : $"當時客戶最多 {n.MaxAge} 歲") + "；未自動判定，請覆核",
+                EvidenceNoteWords.AgeInNotes(n),
                 [NewsItem.NotesSourceId(p.ProfileKey)]);
         if (events.Count == 0) return null;
         var youngest = events.Min(d => dob.MaxAgeAt(d));
-        var note = $"最早事件時最多 {youngest} 歲";
+        var note = EvidenceNoteWords.YoungestAtEvent(youngest);
         return youngest >= TemporalConsistency.MinimumRoleAge
             ? new(g, Direction.Neutral, ComparisonStatus.Exact, Strength.None, ReasonCodes.TemporallyPlausible, note)
             : new(g, Direction.Neutral, ComparisonStatus.Uncertain, Strength.None, null, note);
@@ -300,10 +298,10 @@ public static class EvidenceBuilder
             return new(EvidenceGroup.DateOfBirth, Direction.Neutral, ComparisonStatus.Partial, Strength.None, Findings.ProfileMultipleDob);
         var d = near[0];
         var apart = dob.Precision == DatePrecision.Day && d.Precision == DatePrecision.Day
-            ? $"相差 {Math.Abs(dob.LatestDay.DayNumber - d.LatestDay.DayNumber)} 天"
-            : $"出生年相差 {Math.Abs(dob.Year - d.Year)} 年";
+            ? EvidenceNoteWords.DaysApart(Math.Abs(dob.LatestDay.DayNumber - d.LatestDay.DayNumber))
+            : EvidenceNoteWords.BirthYearsApart(Math.Abs(dob.Year - d.Year));
         return new(EvidenceGroup.DateOfBirth, Direction.Support, ComparisonStatus.Partial, Strength.Low, ReasonCodes.DobAgreesWithinTolerance,
-            $"客戶 {dob}、名單 {d}，{apart}，未逾 {DobToleranceYears} 年，依出生日期容許規則視為相符");
+            EvidenceNoteWords.WithinTolerance(dob, d, apart, DobToleranceYears));
     }
 
     private static Evidence? CalendarYearPatternEvidence(PartialDate dob, IReadOnlyList<PartialDate> profileDobs)
@@ -311,7 +309,7 @@ public static class EvidenceBuilder
         if (dob.Precision != DatePrecision.Day || profileDobs.Where(d => d.Precision == DatePrecision.Day && d.Month == dob.Month && d.Day == dob.Day
             && CalendarYearOffsets.Contains(Math.Abs(d.Year - dob.Year))).OrderBy(d => d.Year).ToList() is not [var d, ..]) return null; // the earliest names the note
         return new(EvidenceGroup.DateOfBirth, Direction.Neutral, ComparisonStatus.Uncertain, Strength.None, ReasonCodes.DobCalendarYearPattern,
-            $"客戶 {dob}、名單 {d}，出生年恰相差 {Math.Abs(d.Year - dob.Year)} 年而月日相同，符合紀年換算錯誤（民國紀年誤植）的樣態；未自動判定，請覆核");
+            EvidenceNoteWords.CalendarYearPattern(dob, d, Math.Abs(d.Year - dob.Year)));
     }
 
     private static Evidence DobConflictEvidence(PartialDate dob, IReadOnlyList<PartialDate> profileDobs)

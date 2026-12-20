@@ -50,8 +50,8 @@ public class DocumentAgeCaseTests
     [Fact]
     public void The_explanation_leads_with_the_hint_and_names_it_first_among_the_conflicts()
     {
-        var input = new CaseInput(Customer(Child), [new CandidateRow("張文華", "1", null, false)], new Dictionary<string, SourceProfile> { ["1"] = Profile() },
-            new Dictionary<string, IReadOnlyList<NewsItem>> { ["1"] = [Item(Director)] }, []);
+        var input = new CaseInput(Customer(Child), [new CandidateRow("張文華", new("1"), null, false)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = Profile() },
+            new Dictionary<ProfileId, IReadOnlyList<NewsItem>> { [new("1")] = [Item(Director)] }, []);
         var a = CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 11, 27));
         var h = Assert.Single(ExplanationBuilder.Build(input, a).Hits);
         Assert.StartsWith("第 1 則附加新聞（報導日期 2017-05-09）稱名單人物為「董事」，當日客戶最多 10 歲；未自動判定，請覆核。相符：", h.Summary.AgreementsAndDifferences, StringComparison.Ordinal);
@@ -64,8 +64,8 @@ public class DocumentAgeCaseTests
     public void A_pair_a_hard_conflict_decides_carries_no_hint()
     {
         var item = Item("被告張文華（45歲）涉嫌詐欺。"); // the stated age concludes STATED_DOB_CONFLICT for a customer of ten
-        var input = new CaseInput(Customer(Child), [new CandidateRow("張文華", "1", null, false)], new Dictionary<string, SourceProfile> { ["1"] = Profile() },
-            new Dictionary<string, IReadOnlyList<NewsItem>> { ["1"] = [item] }, []);
+        var input = new CaseInput(Customer(Child), [new CandidateRow("張文華", new("1"), null, false)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = Profile() },
+            new Dictionary<ProfileId, IReadOnlyList<NewsItem>> { [new("1")] = [item] }, []);
         var a = CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 11, 27));
         var hit = Assert.Single(a.Hits);
         Assert.Equal((IdentityDecision.NoMatch, ReasonCodes.StatedDobConflict), (hit.Identity.Decision, hit.Identity.HardConflict));
@@ -94,7 +94,7 @@ public class DocumentAgeCaseTests
     [InlineData(PublicationSource.UpdateDate, false)]
     public void A_page_counts_by_its_publication_date_only(PublicationSource source, bool hinted)
     {
-        var input = new CaseInput(Customer(Child), [], new Dictionary<string, SourceProfile>(), new Dictionary<string, IReadOnlyList<NewsItem>>(), [],
+        var input = new CaseInput(Customer(Child), [], new Dictionary<ProfileId, SourceProfile>(), new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), [],
             Pages: [Page(On, source)]);
         var hit = Assert.Single(CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 11, 27)).Hits);
         Assert.Equal((IdentityDecision.Review, hinted), (hit.Identity.Decision, Hints(hit.Identity)));

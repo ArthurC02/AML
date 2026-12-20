@@ -45,8 +45,8 @@ public sealed class UnitWarmUp
             "text/html", "詐欺案", DateTimeOffset.UnixEpoch, "C0FFEE", page.Text, PageReadings.Read(id, page.Text, null, []).Persons, []);
         _ = PageCandidates.Screen(subject, record);
 
-        var input = new CaseInput(subject, [new CandidateRow("王大明", "1", null, false)], new Dictionary<string, SourceProfile> { ["1"] = profile },
-            new Dictionary<string, IReadOnlyList<NewsItem>>(), [], Pages: [record]);
+        var input = new CaseInput(subject, [new CandidateRow("王大明", new("1"), null, false)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = profile },
+            new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), [], Pages: [record]);
         var analysis = CaseAnalyzer.Analyze(input, asOf);
         _ = System.Text.Json.JsonSerializer.Serialize(analysis, AmlJson.Options);
         _ = System.Text.Json.JsonSerializer.Serialize(ExplanationBuilder.Build(input, analysis), AmlJson.Options);

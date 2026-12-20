@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel.Dates;
+using Aml.Core.SharedKernel.Ids;
 using Aml.Core.SharedKernel.Normalization;
 using Aml.Core.SharedKernel.TextCleaning;
 
@@ -18,7 +19,7 @@ internal static partial class ProfileNewsReader
     // for a headline or section that wraps. Past it the text is body.
     private const int MediaHeaderLines = 8;
 
-    internal static NewsItem Read(string profileId, string[] rawLines)
+    internal static NewsItem Read(ProfileId profileId, string[] rawLines)
     {
         var lines = rawLines.Select(l => l.Trim()).ToArray();
         // The media date line is read in the header block only, so a body line that is just a date never becomes the
@@ -32,7 +33,7 @@ internal static partial class ProfileNewsReader
     // Media article: id line, section, headline, author, "522 字", "2017 年 5 月 9 日" (or "2017年5月9日"), publication,
     // then optionally a source code (only when a language line follows it), a language and a copyright line; the body; the
     // provider line, "文件 <id>" and a UI version line. The text the readers see is the headline and the body.
-    private static NewsItem ReadArticle(string profileId, string[] lines, int dateIndex)
+    private static NewsItem ReadArticle(ProfileId profileId, string[] lines, int dateIndex)
     {
         // The document line is the trailer only in trailer position: the last such line, followed by nothing but blank
         // lines and the UI version line. A body line such as "文件 A123" stays body.
@@ -64,7 +65,7 @@ internal static partial class ProfileNewsReader
     // Court press release: "公 告 日：106.05.09" (a dotted 民國 date; share-link text may follow), "發布單位：<court>",
     // "標 題：<title>", "檔案下載：" and the file name; then the body. The header is the leading block only: a label after
     // the body is body. Null when that block has no dated 公告日 label.
-    private static NewsItem? ReadCourtRelease(string profileId, string[] lines)
+    private static NewsItem? ReadCourtRelease(ProfileId profileId, string[] lines)
     {
         var headerEnd = -1;
         while (headerEnd + 1 < lines.Length && IsReleaseHeaderLine(lines, headerEnd + 1)) headerEnd++;

@@ -50,9 +50,9 @@ internal static class DirectNameBirthMatch
 
         // A full-name-table name counts as the most common, so the verdict never calls it uncommon. NameEstimateOf
         // takes the largest estimate instead, for the weight's u: each is the cautious choice for its use.
-        var source = $"依 {country.Profile.Country} 姓名統計，";
+        var source = DirectMatchWords.NameStatistics(country.Profile.Country);
         var judged = agreeing.Select(n => country.Judge(n, s.Gender)).ToList();
-        if (judged.Any(x => x is null)) return new(Verdict.Common, source + "姓名無法分出姓與名，無法估計");
+        if (judged.Any(x => x is null)) return new(Verdict.Common, source + DirectMatchWords.NameNotSplit);
         var worst = judged.OfType<NamesakeJudgement>().MaxBy(x => x.Estimate.FullTableName is null ? x.Estimate.Namesakes : double.MaxValue)!;
         return new(worst.Common ? Verdict.Common : Verdict.Match, source + worst.Detail());
     }

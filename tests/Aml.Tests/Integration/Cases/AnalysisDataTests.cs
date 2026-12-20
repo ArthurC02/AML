@@ -48,7 +48,7 @@ public sealed class AnalysisDataTests : ServiceTestBase
         Assert.Equal(legalStages, string.Join(",", hits.Select(h => h.LegalStage)));
         foreach (var (h, i) in result.Hits.Select((h, i) => (h, i + 1)))
         {
-            Assert.Equal(new HitRow(i, h.Profile.ProfileKey.Id, string.Join(",", h.Conditions.Select(k => E(k.Type))),
+            Assert.Equal(new HitRow(i, h.Profile.ProfileKey.Id.Value, string.Join(",", h.Conditions.Select(k => E(k.Type))),
                 E(h.Conditions.Select(k => k.LegalStage).FirstOrDefault(s => s != LegalStage.Unknown)), E(h.Identity.Decision), h.Identity.Stage3Row, h.Identity.HardConflict, E(h.PairResult),
                 h.ReviewPriority is { } p ? E(p) : null), hits[i - 1]);
             Assert.Equal(h.Identity.Evidence.Values.Select(e => new EvidenceRow(i, E(e.Group), E(e.Direction), E(e.Status), E(e.Strength),
@@ -77,7 +77,7 @@ public sealed class AnalysisDataTests : ServiceTestBase
         Assert.All(lineage.InputFiles, f => Assert.Matches("^[0-9A-F]{64}$", f.Sha256));
         Assert.Equal(("source-policy-0.3", CodeCatalog.Version, StoredFormat.Version),
             (lineage.SourcePolicyVersion, lineage.CodeCatalogVersion, lineage.SchemaVersion));
-        Assert.Equal(new ProfileUse("90000031", AnalysisLineage.CaseFiles, null, lineage.Profiles[0].ContentHash), Assert.Single(lineage.Profiles));
+        Assert.Equal(new ProfileUse(new("90000031"), AnalysisLineage.CaseFiles, null, lineage.Profiles[0].ContentHash), Assert.Single(lineage.Profiles));
         // The analysis date is the bank's local date of the instant it ran (Analysis:TimeZone), not the UTC day it was stored.
         Assert.Equal((new DateOnly(2026, 12, 8), at), (lineage.AsOf, first.CreatedAt));
         Assert.Equal(9, first.Quality!.ComparisonCells);
@@ -90,7 +90,7 @@ public sealed class AnalysisDataTests : ServiceTestBase
         await _caseService.ReanalyzeAsync(c.CaseId, TxtCaseReader.ReadFiles(files), ct, files);
 
         var use = Assert.Single((await _cases.GetAnalysisAsync(c.CaseId, 2, ct))!.Lineage!.Profiles);
-        Assert.Equal(("90000031", AnalysisLineage.ListDatabase, (int?)1), (use.ProfileId, use.Origin, use.ListVersion));
+        Assert.Equal(("90000031", AnalysisLineage.ListDatabase, (int?)1), (use.ProfileId.Value, use.Origin, use.ListVersion));
         Assert.NotEqual(lineage.Profiles[0].ContentHash, use.ContentHash);
     }
 
@@ -100,13 +100,13 @@ public sealed class AnalysisDataTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         var files = Files("GC-03");
         var input = TxtCaseReader.ReadFiles(files);
-        var news = new Core.PartiesAndLists.Profiles.NewsItem("90000031", "d1", "測試新聞", "某報", null, "王大明遭起訴。");
-        var withNews = input with { NewsByProfileId = new Dictionary<string, IReadOnlyList<Core.PartiesAndLists.Profiles.NewsItem>> { ["90000031"] = [news] } };
+        var news = new Core.PartiesAndLists.Profiles.NewsItem(new("90000031"), "d1", "測試新聞", "某報", null, "王大明遭起訴。");
+        var withNews = input with { NewsByProfileId = new Dictionary<ProfileId, IReadOnlyList<Core.PartiesAndLists.Profiles.NewsItem>> { [new("90000031")] = [news] } };
         var model = new FakeNewsModel(new Dictionary<string, string> { ["王大明"] = "PER-Suspect" });
         var service = new Services.Cases.CaseService(_cases, TimeProvider.System, TestDates.Taipei, "test", new Services.Cases.ProfileLineage(FakeProfileExports.AsIs), newsModel: model);
 
         var read = await service.CreateAsync("s-n", new TriggerEventId("e-n"), withNews, ct, files);
-        var none = await service.CreateAsync("s-0", new TriggerEventId("e-0"), input with { NewsByProfileId = new Dictionary<string, IReadOnlyList<Core.PartiesAndLists.Profiles.NewsItem>>() }, ct, files);
+        var none = await service.CreateAsync("s-0", new TriggerEventId("e-0"), input with { NewsByProfileId = new Dictionary<ProfileId, IReadOnlyList<Core.PartiesAndLists.Profiles.NewsItem>>() }, ct, files);
 
         var revision = (await _cases.GetAnalysisAsync(read.CaseId, 1, ct))!;
         Assert.Equal("ner:test ev:test", revision.Lineage!.NewsModelVersion);

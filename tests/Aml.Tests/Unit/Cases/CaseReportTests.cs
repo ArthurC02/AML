@@ -31,9 +31,9 @@ public class CaseReportTests
         var s = new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], Gender.Male, new PartialDate(1981, 3, 5), ["TW"], null, null, null, null, [], []);
         var p = new SourceProfile(ProfileKey.Of("DJ:1"), Gender.Male, ["Chang Wen-hua"], [profileBorn ?? new PartialDate(1970, 3, 5)], ["TW"], [],
             [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
-        var news = new Dictionary<string, IReadOnlyList<NewsItem>>();
-        if (newsText is not null) news["1"] = [new NewsItem("1", null, "詐欺案起訴", "news.example.test", new PartialDate(2026, 11, 1), newsText)];
-        var input = new CaseInput(s, [new CandidateRow("張文華", "1", null, false)], new Dictionary<string, SourceProfile> { ["1"] = p }, news, []);
+        var news = new Dictionary<ProfileId, IReadOnlyList<NewsItem>>();
+        if (newsText is not null) news[new("1")] = [new NewsItem(new("1"), null, "詐欺案起訴", "news.example.test", new PartialDate(2026, 11, 1), newsText)];
+        var input = new CaseInput(s, [new CandidateRow("張文華", new("1"), null, false)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = p }, news, []);
         var analysis = CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 12, 3));
         return new AnalysisRecord(new CaseId("c1"), 1, ScreeningAssessment.Review, analysis, ExplanationBuilder.Build(input, analysis), null, null, T0);
     }
@@ -180,7 +180,7 @@ public class CaseReportTests
     [Fact]
     public void Each_profile_origin_of_the_lineage_is_listed_under_its_kind()
     {
-        var lineage = new AnalysisLineage([], [new ProfileUse("1", AnalysisLineage.ListDatabase, 2, "h1"), new ProfileUse("2", AnalysisLineage.CaseFiles, null, "h2")],
+        var lineage = new AnalysisLineage([], [new ProfileUse(new("1"), AnalysisLineage.ListDatabase, 2, "h1"), new ProfileUse(new("2"), AnalysisLineage.CaseFiles, null, "h2")],
             "policy", "codes", StoredFormat.Version, "app", new DateOnly(2026, 12, 1));
         var revision = new AnalysisRecord(new CaseId("c1"), 1, ScreeningAssessment.NoHit, new CaseAnalysis([], [], []), null, lineage, null, T0);
         var codes = CaseReport.Of(new CaseRecord(new CaseId("c1"), "s1", new TriggerEventId("e1"), CaseStatus.Open, 1, 1, T0, T0), revision, ReportView.Summary).Tables
@@ -201,7 +201,7 @@ public class CaseReportTests
     [Fact]
     public void The_changes_table_lists_a_changed_identity_decision_under_its_kind()
     {
-        PairChange[] changes = [new("1", ProfileKey.Of("DJ:1"), PairChangeKind.IdentityChanged, "REVIEW", "NO_MATCH")];
+        PairChange[] changes = [new(new("1"), ProfileKey.Of("DJ:1"), PairChangeKind.IdentityChanged, "REVIEW", "NO_MATCH")];
         var revision = new AnalysisRecord(new CaseId("c1"), 2, ScreeningAssessment.NoHit, new CaseAnalysis([], [], []),
             new CaseExplanation(ScreeningAssessment.NoHit, [], [], [], changes), null, null, T0);
         var codes = CaseReport.Of(new CaseRecord(new CaseId("c1"), "s1", new TriggerEventId("e1"), CaseStatus.Open, 2, 1, T0, T0), revision, ReportView.Summary).Tables
@@ -216,8 +216,8 @@ public class CaseReportTests
     {
         PairChange[] changes =
         [
-            new("1", ProfileKey.Of("DJ:1"), PairChangeKind.ResultChanged, "NO_HIT", "REVIEW", ToLeansNoMatch: true),
-            new("2", ProfileKey.Of("DJ:2"), PairChangeKind.Added, null, "REVIEW", ToLeansNoMatch: true),
+            new(new("1"), ProfileKey.Of("DJ:1"), PairChangeKind.ResultChanged, "NO_HIT", "REVIEW", ToLeansNoMatch: true),
+            new(new("2"), ProfileKey.Of("DJ:2"), PairChangeKind.Added, null, "REVIEW", ToLeansNoMatch: true),
         ];
         var revision = new AnalysisRecord(new CaseId("c1"), 2, ScreeningAssessment.Review, new CaseAnalysis([], [], []),
             new CaseExplanation(ScreeningAssessment.Review, [], [], [], changes), null, null, T0);

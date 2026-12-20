@@ -4,6 +4,7 @@ using Aml.Contracts.PartiesAndLists;
 using Aml.Core.Cases;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Retrieval;
+using Aml.Core.SharedKernel.Ids;
 using Aml.Infra.PartiesAndLists.Txt;
 using Aml.Infra.SharedKernel.Html;
 using Aml.Services.Ports;
@@ -76,7 +77,7 @@ public sealed class TxtCaseReader : ICaseInputFiles
     /// (identity-adjudication.md#the-list-search-of-a-case).</summary>
     public static void RequireFilesOfTableRows(CaseInput input, IEnumerable<string> requestFileNames)
     {
-        var rows = input.Rows.Select(r => r.ProfileId).ToHashSet(StringComparer.Ordinal);
+        var rows = input.Rows.Select(r => r.ProfileId).ToHashSet();
         var (name, file) = requestFileNames.Select(Path.GetFileName).OfType<string>().Order(StringComparer.Ordinal)
             .Select(n => (Name: n, File: Core.PartiesAndLists.Retrieval.ProfileFileNames.Parse(n)))
             .FirstOrDefault(x => x.File is { } f && !rows.Contains(f.ProfileId));
@@ -96,7 +97,7 @@ public sealed class TxtCaseReader : ICaseInputFiles
     private static T ReadOrMalformed<T>(string file, Func<T> read) => CaseExport.ReadOrMalformed(file, read);
 
     /// <param name="retrievedProfileIds">The list search's candidates: their Profile and news files are read like a table row's.</param>
-    private static CaseInput ReadExport(CaseExport export, IEnumerable<string>? retrievedProfileIds = null)
+    private static CaseInput ReadExport(CaseExport export, IEnumerable<ProfileId>? retrievedProfileIds = null)
     {
         Require(export, null);
         var caseFile = export.Names.Single(CaseTable.IsFile);

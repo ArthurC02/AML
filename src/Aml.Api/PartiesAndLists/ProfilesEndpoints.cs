@@ -73,12 +73,12 @@ internal static class ProfilesEndpoints
     {
         if (view is not (null or "full" or "summary"))
             return Problems.Of(Problems.InvalidRequest, $"Unknown view '{view}'.", "Send view=full or view=summary.", new { parameter = "view" });
-        if (await service.GetProfileAsync(profileId, version, ct) is not { } p) return TypedResults.NotFound();
+        if (await service.GetProfileAsync(ProfileKey.Of(profileId).Id, version, ct) is not { } p) return TypedResults.NotFound();
         return view == "summary" ? TypedResults.Ok(ProfileSummary.Of(p)) : TypedResults.Ok(p);
     }
 
     private static async Task<Results<Ok<IReadOnlyList<ProfileVersionResponse>>, NotFound>> ListProfileVersionsAsync(string profileId, ListService service, CancellationToken ct) =>
-        await service.HistoryAsync(profileId, ct) is { Count: > 0 } history
+        await service.HistoryAsync(ProfileKey.Of(profileId).Id, ct) is { Count: > 0 } history
             ? TypedResults.Ok<IReadOnlyList<ProfileVersionResponse>>(history.Select(v => new ProfileVersionResponse(v.ProfileId, ProfileKey.Of(v.ProfileId), v.Version, v.ContentHash, v.CapturedAt)).ToList())
             : TypedResults.NotFound();
 
@@ -96,4 +96,4 @@ internal static class ProfilesEndpoints
         });
 }
 
-internal sealed record ProfileVersionResponse(string ProfileId, ProfileKey ProfileKey, int Version, string ContentHash, DateTimeOffset CapturedAt);
+internal sealed record ProfileVersionResponse(ProfileId ProfileId, ProfileKey ProfileKey, int Version, string ContentHash, DateTimeOffset CapturedAt);

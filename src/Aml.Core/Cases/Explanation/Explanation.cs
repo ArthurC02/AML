@@ -22,7 +22,7 @@ public sealed record RelatedParty(
     [property: Description("關係人姓名或公司名稱")][property: Sensitivity(Sensitivity.Personal)] string Name,
     [property: Description("關係，依來源原文")] string Relation,
     [property: Description("是否為公司或組織")] bool IsEntity,
-    [property: Description("名單記載的關係人名單編號")] string? ProfileId = null);
+    [property: Description("名單記載的關係人名單編號")] ProfileId? ProfileId = null);
 
 // Restates recorded facts only and adds none.
 public sealed record ExplanationSummary(
@@ -35,7 +35,7 @@ public sealed record ExplanationSummary(
 public sealed record HitExplanation(
     [property: Description("hit 編號，從 1 開始")] int HitNumber,
     [property: Description("受檢對象：客戶或關聯人（關係）與姓名")][property: Sensitivity(Sensitivity.Personal)] string ScreenedSubject,
-    [property: Description("名單編號（/api/profiles 路由使用）")] string ProfileId,
+    [property: Description("名單編號（/api/profiles 路由使用）")] ProfileId ProfileId,
     [property: Description("名單鍵（DJ:<名單編號>）")] ProfileKey ProfileKey,
     [property: Description("名單主要姓名")][property: Sensitivity(Sensitivity.Personal)] string? ProfileName,
     [property: Description("疑似名單表中命中的姓名")][property: Sensitivity(Sensitivity.Personal)] IReadOnlyList<string> MatchedNames,

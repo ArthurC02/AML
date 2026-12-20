@@ -41,17 +41,17 @@ public static partial class ExplanationBuilder
     private static readonly (EvidenceGroup Group, string Label)[] NewsStated =
         [.. new[] { EvidenceGroup.StatedAge, EvidenceGroup.StatedBirthDate, EvidenceGroup.StatedGender }.Select(g => (g, GroupWords(g)))];
 
-    private static string AgreementsAndDifferences(List<ComparisonRow> rows, List<string> unknown, IReadOnlyDictionary<EvidenceGroup, Evidence> e, bool newsDisagrees, string? deathFirst,
+    private static string AgreementsAndDifferences(List<ComparisonRow> rows, List<string> unknown, IReadOnlyDictionary<EvidenceGroup, Evidence> e, string notesSource, bool newsDisagrees, string? deathFirst,
         bool commonName = false)
     {
         // The signals said in full, each with its code, before the lists; the conflicts some of them also lead or join.
         var said = new List<string>();
         var conflicts = new List<string>();
         // The advisory age hint leads: nothing concluded on it, so it is the one thing a person must read.
-        if (e.GetValueOrDefault(EvidenceGroup.TemporalRole) is { Detail: ReasonCodes.AgeImplausibleAtDocument, Note: { } hint })
+        if (e.GetValueOrDefault(EvidenceGroup.TemporalRole) is { Detail: ReasonCodes.AgeImplausibleAtDocument, Note: { } hint } age)
         {
             said.Add(hint);
-            conflicts.Add(hint.StartsWith(EvidenceBuilder.NotesHintPrefix, StringComparison.Ordinal) ? SummarySentences.NotesAge : SummarySentences.NewsDateAge);
+            conflicts.Add(age.Sources?.Contains(notesSource) == true ? SummarySentences.NotesAge : SummarySentences.NewsDateAge);
         }
         conflicts.AddRange(rows.Where(r => r.Status == ComparisonStatus.Conflict).Select(r => r.Field));
         conflicts.AddRange(NewsStated.Where(n => e.GetValueOrDefault(n.Group)?.Status == ComparisonStatus.Conflict).Select(n => n.Label));

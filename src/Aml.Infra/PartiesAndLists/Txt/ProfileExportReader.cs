@@ -55,12 +55,13 @@ public sealed class ProfileExportReader : IProfileExports
         var otherIds = ProfileDocumentReader.OtherIdentifiers(tables);
         var residence = ProfileCountryReader.OfKind(countries, "Resident of", findings);
         var deceased = ProfileDateReader.DeceasedFlag(scalars.GetValueOrDefault(ProfileSections.DeceasedKey), findings);
-        var notes = ProfileNotesReader.Read(notesLines, scalars[ProfileSections.ProfileIdKey], findings);
+        var profileId = new ProfileId(scalars[ProfileSections.ProfileIdKey]);
+        var notes = ProfileNotesReader.Read(notesLines, profileId, findings);
         var gender = ExportValues.ReadGender(scalars.GetValueOrDefault("性別"), findings);
         if (scalars.TryGetValue("性別", out var genderCell)) findings.AddRange(ExportCells.MissingFieldFindings([("性別", true, genderCell)]));
 
         return new SourceProfile(
-            ProfileKey: ProfileKey.Of(scalars[ProfileSections.ProfileIdKey]),
+            ProfileKey: ProfileKey.Of(profileId),
             Gender: gender,
             Names: names.Distinct().ToList(),
             DatesOfBirth: datesOfBirth,

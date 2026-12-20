@@ -67,7 +67,7 @@ internal static class EntityDecision
         }
         var imo = !deciding.Exists(t => t.IsRegistration);
         e[g] = new(g, Direction.Support, ComparisonStatus.Exact, Strength.Unique, imo ? EvidenceDetails.SameImoNumber : null,
-            NamesDiffer(pair, e[EvidenceGroup.Name], imo ? "船舶 IMO 號碼" : "登記號碼"));
+            NamesDiffer(pair, e[EvidenceGroup.Name], imo ? EntityWords.ImoNumber : EntityWords.RegistrationNumber));
         return new IdentityResult(e, null, null, IdentityDecision.Match, [ReasonCodes.DirectEntityIdentifierMatch, ReasonCodes.EntityIdentifierAgreement]);
     }
 
@@ -75,10 +75,10 @@ internal static class EntityDecision
     private static string? NamesDiffer(CandidatePair pair, Evidence name, string identifier)
     {
         if (name.Status is not (ComparisonStatus.Partial or ComparisonStatus.Conflict) || name.Detail == EvidenceDetails.NotComparableCrossScript) return null;
-        static string Named(IEnumerable<string> names) => string.Join("、", names.Where(n => OrganisationNames.Key(n) is not null).Select(n => $"「{n}」"));
+        static string Named(IEnumerable<string> names) => EntityWords.Names(names.Where(n => OrganisationNames.Key(n) is not null));
         var (subject, profile) = (Named(pair.Subject.Names), Named(pair.Profile.Names));
         return subject.Length == 0 || profile.Length == 0 ? null
-            : $"{identifier}相同，但名稱不完全相同：受檢對象{subject}；名單 {pair.Profile.ProfileKey}{profile}；依{identifier}判定為同一實體，請留意名稱差異（更名、譯名或分支機構）";
+            : EntityWords.NamesDiffer(identifier, subject, pair.Profile.ProfileKey, profile);
     }
 
     /// <summary>
@@ -88,17 +88,17 @@ internal static class EntityDecision
     private static string? OtherNumberOfKind(DocumentType type, string key, string? country, List<Document> subject, List<Document> profile, SourceProfile p)
     {
         bool Other(Document d) => d.DocumentType == type && d.KeyCountry() == country && d.ComparableNumber(person: false) is { } other && other != key;
-        var side = subject.Exists(Other) ? "受檢對象" : profile.Exists(Other) ? $"名單 {p.ProfileKey}" : null;
+        var side = subject.Exists(Other) ? EntityWords.SubjectSide : profile.Exists(Other) ? EntityWords.ProfileSide(p.ProfileKey) : null;
         return side is null ? null
-            : type.IsImo ? $"船舶 IMO 號碼相同，但{side}另載其他 IMO 號碼，可能不是同一艘船；未自動判定，請覆核"
-            : $"登記號碼相同，但{side}另載同一登記處（{country}）的其他登記號碼，可能不是同一家公司；未自動判定，請覆核";
+            : type.IsImo ? EntityWords.OtherImoNumber(side)
+            : EntityWords.OtherRegistrationNumber(side, country);
     }
 
     private static string? OtherKindDiffers(DocumentType type, List<(Document a, Document b)> comparable) =>
         comparable.Where(x => x.a.DocumentType != type && x.a.ComparableNumber(person: false) != x.b.ComparableNumber(person: false))
             .Select(x => type.IsImo
-                ? $"船舶 IMO 號碼相同，但雙方同一登記處（{x.a.ComparedCountry()}）的登記號碼不同，可能不是同一實體；未自動判定，請覆核"
-                : "登記號碼相同，但雙方的船舶 IMO 號碼不同，可能不是同一實體；未自動判定，請覆核")
+                ? EntityWords.RegistrationDiffers(x.a.ComparedCountry())
+                : EntityWords.ImoDiffers)
             .FirstOrDefault();
 
     private static List<Document> SubjectEntityIdentifiers(ScreenedSubject s) =>

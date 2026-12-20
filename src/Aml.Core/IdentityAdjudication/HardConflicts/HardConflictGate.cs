@@ -55,18 +55,18 @@ public static class HardConflictGate
         || p.DatesOfBirth.Any(d => d.MaxAgeAt(from) < TemporalConsistency.MinimumRoleAge);
 
     /// <summary>The first rule that fires, in the gate's order; the pending impossible role last, so it never hides a validated one.</summary>
-    internal static string? Check(ScreenedSubject s, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence>? evidence, IReadOnlyList<NewsItem> news,
-        PairTexts texts, NationalIds ids, DateOnly? asOf = null)
+    internal static string? Check(CandidatePair pair, IReadOnlyDictionary<EvidenceGroup, Evidence>? evidence)
     {
-        var idConflict = ids.Conflict ? ReasonCodes.NationalIdConflict : null;
-        if (s.DateOfBirth is not { } dob) return GenderConflict(s, p) ?? idConflict;
+        var (s, p) = (pair.Subject, pair.Profile);
+        var idConflict = pair.Ids.Conflict ? ReasonCodes.NationalIdConflict : null;
+        if (s.DateOfBirth is not { } dob) return GenderConflict(pair) ?? idConflict;
         if (!s.IsEntity && p.IsPersonRecord && p.DateOfDeath is { } death
             && RealDates.Before(death, dob) && death.IsMoreThanYearsApart(dob, EvidenceBuilder.DobToleranceYears))
             return ReasonCodes.DeathBeforeCustomerBirth;
         var role = TemporalConsistency.RoleConflict(dob, p);
         if (role == ReasonCodes.ImpossibleAgeAtReportedEvent) return role;
         return EvidenceBuilder.DateOfBirthEvidence(s, p) is { Direction: Direction.Conflict, Detail: { } dobConflict } ? dobConflict
-            : StatedConflict(s, dob, p, evidence, news, texts, asOf) ?? GenderConflict(s, p) ?? idConflict ?? role;
+            : StatedConflict(pair, dob, evidence) ?? GenderConflict(pair) ?? idConflict ?? role;
     }
 
     internal static IdentityResult Decision(CandidatePair pair, IReadOnlyDictionary<EvidenceGroup, Evidence> e, string hard)
@@ -78,9 +78,9 @@ public static class HardConflictGate
     }
 
     /// <summary>docs/domain/identity-rules.md#opposite-genders (user, 2026-11-28).</summary>
-    private static string? GenderConflict(ScreenedSubject s, SourceProfile p) =>
-        SourceValues.ComparedGender(s.Gender) is { } g && SourceValues.ComparedGender(p.Gender) is { } h
-        && g != h && p.IsPersonRecord ? ReasonCodes.GenderConflict : null;
+    private static string? GenderConflict(CandidatePair pair) =>
+        SourceValues.ComparedGender(pair.Subject.Gender) is { } g && SourceValues.ComparedGender(pair.Profile.Gender) is { } h
+        && g != h && pair.Profile.IsPersonRecord ? ReasonCodes.GenderConflict : null;
 
     /// <summary>docs/domain/identity-rules.md#birth-date-stated-in-the-profile-notes; asked only once the gate found no rule.</summary>
     internal static NotesEvents.Event? NotesBirthFacts(CandidatePair pair, IReadOnlyDictionary<EvidenceGroup, Evidence> evidence)
@@ -103,9 +103,9 @@ public static class HardConflictGate
         && p.IsPersonRecord;
 
     /// <summary>docs/domain/identity-rules.md#two-year-conflict-on-stated-values (user, 2026-11-27): a short alias may stand inside another person's name.</summary>
-    private static string? StatedConflict(ScreenedSubject s, PartialDate dob, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence>? evidence, IReadOnlyList<NewsItem> news,
-        PairTexts texts, DateOnly? asOf)
+    private static string? StatedConflict(CandidatePair pair, PartialDate dob, IReadOnlyDictionary<EvidenceGroup, Evidence>? evidence)
     {
+        var (s, p, news, texts) = (pair.Subject, pair.Profile, pair.News, pair.Texts);
         // HIGH or UNIQUE support outranks what a text states next to a name (identity-rules.md#two-year-conflict-on-stated-values).
         if (evidence is null || p.DatesOfBirth.Count > 0 || HasStrongSupport(evidence)) return null;
         var compared = new[] { EvidenceGroup.StatedAge, EvidenceGroup.StatedBirthDate }.Select(evidence.GetValueOrDefault)
@@ -118,7 +118,7 @@ public static class HardConflictGate
         if (!StatedAges.SearchesEveryName(p.Names) || !texts.News.All(r => r.ReadsCompletely)) return null;
 
         if (StatedAgeCheck.HoldsOpen(s, news, texts.News)) return null;
-        return StatedAgeCheck.Concludes(s, p, news, texts.News) || FarDates(NewsStatedCheck.FullFormBirthDates(texts.News, asOf))
+        return StatedAgeCheck.Concludes(s, p, news, texts.News) || FarDates(NewsStatedCheck.FullFormBirthDates(texts.News, pair.AsOf))
             ? ReasonCodes.StatedDobConflict : null;
     }
 }

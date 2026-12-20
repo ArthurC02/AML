@@ -7,7 +7,7 @@ namespace Aml.Core.PartiesAndLists.Retrieval;
 public sealed record MergeEdge(ProfileKey A, ProfileKey B, string Basis, string? DocumentKey = null, string? Conflict = null);
 
 /// <summary>Each Profile keeps its own ID and sources; every merge edge is kept.</summary>
-public sealed record MergedProfile(IReadOnlyList<string> ProfileIds, IReadOnlyList<ProfileKey> ProfileKeys, IReadOnlyList<MergeEdge> Edges)
+public sealed record MergedProfile(IReadOnlyList<ProfileId> ProfileIds, IReadOnlyList<ProfileKey> ProfileKeys, IReadOnlyList<MergeEdge> Edges)
 {
     public IReadOnlyList<string> Basis => Edges.Select(e => e.Basis).Distinct().Order(StringComparer.Ordinal).ToList();
 }

@@ -29,9 +29,9 @@ public class StageReadingRequestsTests
 
     private static readonly ScreenedSubject Subject = new(SubjectRole.Customer, null, ["張文華"], null, null, ["TW"], null, null, null, null, [], []);
 
-    private static NewsItem Item(string id, string text) => new(id, null, "標題", "某報", new PartialDate(2026, 5, 20), text);
+    private static NewsItem Item(string id, string text) => new(new(id), null, "標題", "某報", new PartialDate(2026, 5, 20), text);
 
-    private static RetrievedProfile Found(string id) => new(id, ProfileKey.Of("DJ:" + id), "張文華", ProfileIndex.ExactAlias);
+    private static RetrievedProfile Found(string id) => new(new(id), ProfileKey.Of("DJ:" + id), "張文華", ProfileIndex.ExactAlias);
 
     // 2: Sanction only, with news; 3: an adverse-news flag NO (ADVERSE_MEDIA NOT_HIT still reads the stage), with news;
     // 1: an adverse category with two items; 4: an adverse category without news. Table order 2, 3, 1, 4.
@@ -40,14 +40,14 @@ public class StageReadingRequestsTests
         var sanction = Fraud with { ProfileKey = ProfileKey.Of("DJ:2"), Names = ["陳志明"], Categories = [new SourceCategory("Sanctions Lists", "")], OfficialList = new("OFAC", "SDN List", "Active", null) };
         var flaggedNo = Fraud with { ProfileKey = ProfileKey.Of("DJ:3"), Names = ["林美玲"] };
         return new(Subject,
-            [new("陳志明", "2", null, false), new("林美玲", "3", null, false, new ListFlags(FlagValue.Missing, FlagValue.Missing, FlagValue.No)),
-             new("張文華", "1", null, false), new("張文華", "4", null, false)],
-            new Dictionary<string, SourceProfile> { ["1"] = Fraud, ["2"] = sanction, ["3"] = flaggedNo, ["4"] = Fraud with { ProfileKey = ProfileKey.Of("DJ:4") } },
-            new Dictionary<string, IReadOnlyList<NewsItem>>
+            [new("陳志明", new("2"), null, false), new("林美玲", new("3"), null, false, new ListFlags(FlagValue.Missing, FlagValue.Missing, FlagValue.No)),
+             new("張文華", new("1"), null, false), new("張文華", new("4"), null, false)],
+            new Dictionary<ProfileId, SourceProfile> { [new("1")] = Fraud, [new("2")] = sanction, [new("3")] = flaggedNo, [new("4")] = Fraud with { ProfileKey = ProfileKey.Of("DJ:4") } },
+            new Dictionary<ProfileId, IReadOnlyList<NewsItem>>
             {
-                ["1"] = [Item("1", "檢方今日起訴張文華。"), Item("1", "臺北地方法院今天判處張文華有期徒刑一年。")],
-                ["2"] = [Item("2", "陳志明遭列入制裁名單。")],
-                ["3"] = [Item("3", "林美玲涉嫌詐欺遭搜索。")],
+                [new("1")] = [Item("1", "檢方今日起訴張文華。"), Item("1", "臺北地方法院今天判處張文華有期徒刑一年。")],
+                [new("2")] = [Item("2", "陳志明遭列入制裁名單。")],
+                [new("3")] = [Item("3", "林美玲涉嫌詐欺遭搜索。")],
             }, []);
     }
 
@@ -122,8 +122,8 @@ public class StageReadingRequestsTests
     {
         var table = CaseAnalyzer.NewsReadingRequests(Input());
         var candidates = CaseAnalyzer.NewsReadingRequests(CandidatesInput());
-        var twice = CaseAnalyzer.NewsReadingRequests(new CaseInput(Subject, [], new Dictionary<string, SourceProfile> { ["D"] = Fraud with { ProfileKey = ProfileKey.Of("DJ:D") } },
-            new Dictionary<string, IReadOnlyList<NewsItem>> { ["D"] = [Item("D", "陳志明遭列入制裁名單。")] }, [],
+        var twice = CaseAnalyzer.NewsReadingRequests(new CaseInput(Subject, [], new Dictionary<ProfileId, SourceProfile> { [new("D")] = Fraud with { ProfileKey = ProfileKey.Of("DJ:D") } },
+            new Dictionary<ProfileId, IReadOnlyList<NewsItem>> { [new("D")] = [Item("D", "陳志明遭列入制裁名單。")] }, [],
             Retrieved: new ListSearchSnapshot(7, [Found("D"), Found("D")])));
 
         Assert.Equal([("3", false, "林美玲涉嫌詐欺遭搜索。"), ("1", false, "檢方今日起訴張文華。|臺北地方法院今天判處張文華有期徒刑一年。"), ("2", true, "陳志明遭列入制裁名單。")],
@@ -163,24 +163,24 @@ public class StageReadingRequestsTests
         var noCategory = Fraud with { Categories = [] };
         var fillers = Enumerable.Range(3, ProfileIndex.MaxCandidates - 3).Select(i => $"F{i:D3}").ToList();
         string[] retrieved = ["T", "C1", "N", .. fillers, "P"];
-        var profiles = new Dictionary<string, SourceProfile>
+        var profiles = new Dictionary<ProfileId, SourceProfile>
         {
-            ["B"] = Fraud with { ProfileKey = ProfileKey.Of("DJ:B") },
-            ["U"] = noCategory with { ProfileKey = ProfileKey.Of("DJ:U") },
-            ["R"] = noCategory with { ProfileKey = ProfileKey.Of("DJ:R") },
-            ["T"] = Fraud with { ProfileKey = ProfileKey.Of("DJ:T") },
-            ["C1"] = Fraud with { ProfileKey = ProfileKey.Of("DJ:C1") },
-            ["P"] = Fraud with { ProfileKey = ProfileKey.Of("DJ:P") },
+            [new("B")] = Fraud with { ProfileKey = ProfileKey.Of("DJ:B") },
+            [new("U")] = noCategory with { ProfileKey = ProfileKey.Of("DJ:U") },
+            [new("R")] = noCategory with { ProfileKey = ProfileKey.Of("DJ:R") },
+            [new("T")] = Fraud with { ProfileKey = ProfileKey.Of("DJ:T") },
+            [new("C1")] = Fraud with { ProfileKey = ProfileKey.Of("DJ:C1") },
+            [new("P")] = Fraud with { ProfileKey = ProfileKey.Of("DJ:P") },
         };
-        foreach (var f in fillers) profiles[f] = Fraud with { ProfileKey = ProfileKey.Of("DJ:" + f) };
+        foreach (var f in fillers) profiles[new(f)] = Fraud with { ProfileKey = ProfileKey.Of("DJ:" + f) };
         const string Person = "張文華";
         var page = new PageRecord(PageId, "https://news.example.test/a/1", PageStatus.Read, new DateTimeOffset(2026, 11, 20, 0, 0, 0, TimeSpan.Zero), null,
             "https://news.example.test/a/1", "text/html", "詐欺案起訴", new DateTimeOffset(2026, 11, 20, 8, 0, 0, TimeSpan.Zero), "C0FFEE", "檢方今日起訴張文華。",
             [new(ProfileKey.Of($"WEB:{PageId}-1"), Person, [Person], [], null, [], [], null, [], null, LegalStage.Indicted, StageBasis.Keyword, null, [], [], PersonReadBy.RuleRead)], []);
         return new CaseInput(Subject,
-            [new(Person, "B", null, false, none), new(Person, "U", null, false, unparseable), new(Person, "R", null, true), new(Person, "T", null, false)],
+            [new(Person, new("B"), null, false, none), new(Person, new("U"), null, false, unparseable), new(Person, new("R"), null, true), new(Person, new("T"), null, false)],
             profiles,
-            WithNews.ToDictionary(id => id, id => (IReadOnlyList<NewsItem>)[Item(id, $"檢方今日起訴張文華（{id}）。")]),
+            WithNews.ToDictionary(id => new ProfileId(id), id => (IReadOnlyList<NewsItem>)[Item(id, $"檢方今日起訴張文華（{id}）。")]),
             [], Pages: [page], Retrieved: new ListSearchSnapshot(7, [.. retrieved.Select(Found)]));
     }
 
@@ -188,8 +188,8 @@ public class StageReadingRequestsTests
     public async Task A_candidate_the_list_search_gives_twice_is_read_once_and_both_hits_take_that_reading()
     {
         var ct = TestContext.Current.CancellationToken;
-        var input = new CaseInput(Subject, [], new Dictionary<string, SourceProfile> { ["D"] = Fraud with { ProfileKey = ProfileKey.Of("DJ:D") } },
-            new Dictionary<string, IReadOnlyList<NewsItem>> { ["D"] = [Item("D", "檢方今日起訴張文華。")] }, [],
+        var input = new CaseInput(Subject, [], new Dictionary<ProfileId, SourceProfile> { [new("D")] = Fraud with { ProfileKey = ProfileKey.Of("DJ:D") } },
+            new Dictionary<ProfileId, IReadOnlyList<NewsItem>> { [new("D")] = [Item("D", "檢方今日起訴張文華。")] }, [],
             Retrieved: new ListSearchSnapshot(7, [Found("D"), Found("D")]));
 
         var request = Assert.Single(CaseAnalyzer.StageReadingRequests(input));

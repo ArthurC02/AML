@@ -27,7 +27,7 @@ public class SeveralNewsItemsTests
     private static readonly SourceProfile Profile =
         new(ProfileKey.Of("DJ:1"), Gender.Male, ["張文華"], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
 
-    private static NewsItem Item(string text, PartialDate? on = null, string? doc = null) => new("1", doc, "標題", "某報", on ?? Reported, text);
+    private static NewsItem Item(string text, PartialDate? on = null, string? doc = null) => new(new("1"), doc, "標題", "某報", on ?? Reported, text);
 
     // ---- The legal stage across items ----
 
@@ -87,8 +87,8 @@ public class SeveralNewsItemsTests
     [Fact]
     public void The_explanation_cites_every_item_and_digests_each()
     {
-        var input = new CaseInput(Customer, [new CandidateRow("張文華", "1", null, false)], new Dictionary<string, SourceProfile> { ["1"] = Profile },
-            new Dictionary<string, IReadOnlyList<NewsItem>> { ["1"] = [Item(Indicts), Item(Convicts, new PartialDate(2026, 8, 1), doc: "DOC2")] }, []);
+        var input = new CaseInput(Customer, [new CandidateRow("張文華", new("1"), null, false)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = Profile },
+            new Dictionary<ProfileId, IReadOnlyList<NewsItem>> { [new("1")] = [Item(Indicts), Item(Convicts, new PartialDate(2026, 8, 1), doc: "DOC2")] }, []);
         var h = Assert.Single(ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 11, 27))).Hits);
 
         Assert.Equal([("S1", "DJ:1#news", "2026-05-20"), ("S2", "DOC2", "2026-08-01")], h.Sources.Select(s => (s.Ref, s.Id, s.PublishedOn)));

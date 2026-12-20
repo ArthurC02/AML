@@ -15,7 +15,8 @@ public static class AmlJson
 {
     /// <summary>Each id type written as its text, also as a map key; every options instance that can meet one carries these.</summary>
     public static readonly IReadOnlyList<JsonConverter> Ids = [new PageIdText(), new ProfileKeyText(), new Text<CaseId>(t => new(t)), new Text<SearchId>(t => new(t)),
-        new Text<TriggerEventId>(t => new(t)), new Text<JobId>(t => new(t)), new Text<BatchId>(t => new(t)), new Text<IdempotencyKey>(t => new(t))];
+        new Text<TriggerEventId>(t => new(t)), new Text<JobId>(t => new(t)), new Text<BatchId>(t => new(t)), new Text<IdempotencyKey>(t => new(t)),
+        new Text<ProfileId>(t => new(t))];
 
     public static readonly JsonSerializerOptions Options = Create();
 

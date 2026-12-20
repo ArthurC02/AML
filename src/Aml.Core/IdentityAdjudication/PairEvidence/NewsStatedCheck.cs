@@ -40,13 +40,13 @@ public static class NewsStatedCheck
         const EvidenceGroup g = EvidenceGroup.StatedBirthDate;
         var stated = StatedBirthDates(read);
         if (stated.Count == 0) return null;
-        var written = string.Join("、", stated);
+        var written = EvidenceNoteWords.Dates(stated);
         IReadOnlyList<string>? From(Func<PartialDate, bool> test) => ids is null ? null
             : [.. ids.Where((_, i) => Values([read[i]], NewsIdentifierKind.BirthDate).Select(NewsBirthDates.Parse).OfType<PartialDate>().Any(test)).Distinct(StringComparer.Ordinal)];
         if (s.DateOfBirth is not { } dob)
-            return new(g, Direction.Neutral, ComparisonStatus.SubjectMissing, Strength.None, null, $"新聞所載出生日期 {written}", From(_ => true));
+            return new(g, Direction.Neutral, ComparisonStatus.SubjectMissing, Strength.None, null, EvidenceNoteWords.NewsBirthDates(written), From(_ => true));
 
-        var note = $"新聞所載出生日期 {written}；客戶出生日期 {dob}";
+        var note = EvidenceNoteWords.NewsBirthDatesBeside(written, dob);
         // When the Profile's own date agrees, the news adds no second support, and its difference is between two sources.
         var profileAgrees = profileDateOfBirth?.IsSupport == true;
         // A received page's date within two years is neutral (user, 2026-11-27); attached news keeps its difference.
@@ -90,7 +90,7 @@ public static class NewsStatedCheck
         if (SourceValues.ComparedGender(s.Gender) is not { } gender) return null;
         var stated = Genders(read).Distinct().ToList();
         if (stated.Count != 1) return null; // none, or both next to one written name: no reading
-        var note = $"新聞所載性別 {stated[0]}";
+        var note = EvidenceNoteWords.NewsGender(stated[0]);
         IReadOnlyList<string>? sources = ids is null ? null : [.. ids.Where((_, i) => Genders([read[i]]).Any()).Distinct(StringComparer.Ordinal)];
         if ((stated[0] == '男' ? Gender.Male : Gender.Female) == gender)
             return new(g, Direction.Neutral, ComparisonStatus.Exact, Strength.None, ReasonCodes.NewsGenderAgrees, note, sources);

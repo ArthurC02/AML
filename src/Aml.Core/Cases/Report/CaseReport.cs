@@ -49,7 +49,7 @@ public sealed partial record CaseReport(IReadOnlyList<ReportTable> Tables, DateT
 
     private static ReportTable Changes(IReadOnlyList<PairChange>? changes) => new(ChangesTable.Name, ChangesTable.Columns,
         (changes ?? []).Select(ch => (IReadOnlyList<object?>)
-            [Code(ch.Kind), ch.ProfileId, ch.ProfileKey.ToString(), Changed(ch, ch.From, ch.FromLeansNoMatch), Changed(ch, ch.To, ch.ToLeansNoMatch)]),
+            [Code(ch.Kind), ch.ProfileId.Value, ch.ProfileKey.ToString(), Changed(ch, ch.From, ch.FromLeansNoMatch), Changed(ch, ch.To, ch.ToLeansNoMatch)]),
         (changes ?? []).SelectMany(ch => new[] { (Headers.Before, ChangedCode(ch, ch.From)), (Headers.After, ChangedCode(ch, ch.To)) }));
 
     private static CodeEntry? ChangedCode(PairChange ch, string? value) =>

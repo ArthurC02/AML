@@ -30,5 +30,5 @@ internal static class ProfileRoleReader
     internal static List<ProfileRelationship> Relationships(ProfileTables tables) =>
         tables.All.Where(t => t.Value.FirstOrDefault()?.Contains(ProfileSections.ProfileIdKey) == true)
             .SelectMany(t => tables.CompleteNumberedRows(t.Key, RelationshipRowCells, t.Value))
-            .Select(r => new ProfileRelationship(r[1], r[2], r[4], r[3] == "Entity")).ToList();
+            .Select(r => new ProfileRelationship(new(r[1]), r[2], r[4], r[3] == "Entity")).ToList();
 }

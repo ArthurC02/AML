@@ -27,7 +27,7 @@ public class NewsStatedCheckTests
     private static SourceProfile Profile(Gender? gender = Gender.Male, params PartialDate[] dobs) =>
         new(ProfileKey.Of("DJ:1"), gender, ["張文華"], dobs, ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
 
-    private static NewsItem News(string text) => new("1", "DOC1", "標題", "某報", null, text);
+    private static NewsItem News(string text) => new(new("1"), "DOC1", "標題", "某報", null, text);
 
     [Theory]
     [InlineData("2026年12月31日生", "DATE_AFTER_ANALYSIS_DATE:statedBirthDate")]
@@ -377,16 +377,16 @@ public class NewsStatedCheckTests
     // One item or none, as one item's reading: the gender written next to the name against the customer's (a man), the
     // Profile giving none; an occupation that starts with 女 is no gender. No item states nothing.
     [Theory]
-    [InlineData("張文華（男）涉嫌詐欺。", Direction.Neutral, Exact, ReasonCodes.NewsGenderAgrees)]
-    [InlineData("張文華（女）涉嫌詐欺。", Direction.Conflict, Conflict, ReasonCodes.NewsGenderDifference)]
-    [InlineData("張文華涉嫌詐欺。", null, null, null)]
-    [InlineData("張文華（女裝店店長）涉嫌詐欺。", null, null, null)]
-    [InlineData(null, null, null, null)]
-    public void One_item_s_gender_against_the_customer(string? text, Direction? direction, ComparisonStatus? status, string? detail)
+    [InlineData("張文華（男）涉嫌詐欺。", Direction.Neutral, Exact, ReasonCodes.NewsGenderAgrees, "新聞所載性別 男")]
+    [InlineData("張文華（女）涉嫌詐欺。", Direction.Conflict, Conflict, ReasonCodes.NewsGenderDifference, "新聞所載性別 女")]
+    [InlineData("張文華涉嫌詐欺。", null, null, null, null)]
+    [InlineData("張文華（女裝店店長）涉嫌詐欺。", null, null, null, null)]
+    [InlineData(null, null, null, null, null)]
+    public void One_item_s_gender_against_the_customer(string? text, Direction? direction, ComparisonStatus? status, string? detail, string? note)
     {
         var e = NewsStatedCheck.CheckGender(Subject(Born), Profile(null), text is null ? null : News(text));
 
-        Assert.Equal((direction, status, detail), (e?.Direction, e?.Status, e?.Detail));
+        Assert.Equal((direction, status, detail, note), (e?.Direction, e?.Status, e?.Detail, e?.Note));
     }
 
     [Fact]

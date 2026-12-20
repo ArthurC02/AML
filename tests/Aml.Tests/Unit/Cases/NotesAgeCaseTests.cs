@@ -39,8 +39,8 @@ public class NotesAgeCaseTests
     public void The_explanation_leads_with_the_notes_hint_and_names_its_source_among_the_conflicts()
     {
         var p = Profile("Chang Wen-hua was charged in 2005.");
-        var input = new CaseInput(Customer(), [new CandidateRow("張文華", "1", null, false)], new Dictionary<string, SourceProfile> { ["1"] = p },
-            new Dictionary<string, IReadOnlyList<NewsItem>>(), []);
+        var input = new CaseInput(Customer(), [new CandidateRow("張文華", new("1"), null, false)], new Dictionary<ProfileId, SourceProfile> { [new("1")] = p },
+            new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), []);
         var a = CaseAnalyzer.Analyze(input, asOf: new DateOnly(2026, 11, 27));
         var h = Assert.Single(ExplanationBuilder.Build(input, a).Hits);
         Assert.StartsWith("名單附註（名單資料_1.txt:20 Profile 第 1 句）記載名單人物「charged」於 2005，當時客戶最多 3 歲；未自動判定，請覆核。相符：", h.Summary.AgreementsAndDifferences, StringComparison.Ordinal);

@@ -16,7 +16,7 @@ internal static class IdentityShortcuts
         {
             IReadOnlyList<NewsItem> items = news is null ? [] : [news];
             var pair = CandidatePair.Of(s, p, items, PairTexts.ReadNews(p, items), asOf: null);
-            return EvidenceBuilder.Build(pair.Subject, pair.Profile, pair.News, pair.Texts, pair.Ids);
+            return EvidenceBuilder.Build(pair);
         }
 
         public static Evidence? TemporalEvidence(ScreenedSubject s, SourceProfile p, NewsItem? news) =>
@@ -25,10 +25,11 @@ internal static class IdentityShortcuts
 
     extension(HardConflictGate)
     {
+        /// <summary>Through the prepared pair, as the policy does: unreal dates are dropped and the notes read before the gate sees them.</summary>
         public static string? Check(ScreenedSubject s, SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence>? evidence = null, NewsItem? news = null)
         {
             IReadOnlyList<NewsItem> items = news is null ? [] : [news];
-            return HardConflictGate.Check(s, p, evidence, items, PairTexts.Of(PairTexts.ReadNews(p, items)), NationalIdComparison.CompareNationalIds(s, p));
+            return HardConflictGate.Check(CandidatePair.Of(s, p, items, PairTexts.ReadNews(p, items), asOf: null), evidence);
         }
     }
 

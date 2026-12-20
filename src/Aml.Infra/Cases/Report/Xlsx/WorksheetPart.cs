@@ -12,7 +12,18 @@ internal static class WorksheetPart
         x.WriteStartElement("dimension", Main);
         x.WriteAttributeString("ref", CellReference.Range(sheet));
         x.WriteEndElement();
+        FrozenHeaderView(x, selected);
+        Columns(x, sheet);
+        SheetData(x, sheet);
+        x.WriteStartElement("autoFilter", Main);
+        x.WriteAttributeString("ref", CellReference.Range(sheet));
+        x.WriteEndElement();
+        IgnoredNumbersAsText(x, sheet);
+        x.WriteEndElement();
+    }
 
+    private static void FrozenHeaderView(XmlWriter x, bool selected)
+    {
         x.WriteStartElement("sheetViews", Main);
         x.WriteStartElement("sheetView", Main);
         if (selected) x.WriteAttributeString("tabSelected", "1");
@@ -28,7 +39,10 @@ internal static class WorksheetPart
         x.WriteEndElement();
         x.WriteEndElement();
         x.WriteEndElement();
+    }
 
+    private static void Columns(XmlWriter x, Sheet sheet)
+    {
         x.WriteStartElement("cols", Main);
         for (var c = 0; c < sheet.Header.Count; c++)
         {
@@ -41,22 +55,23 @@ internal static class WorksheetPart
             x.WriteEndElement();
         }
         x.WriteEndElement();
+    }
 
+    private static void SheetData(XmlWriter x, Sheet sheet)
+    {
         x.WriteStartElement("sheetData", Main);
         Row(x, 1, [.. sheet.Header], StylesPart.HeaderStyle);
         for (var r = 0; r < sheet.Rows.Count; r++) Row(x, r + 2, sheet.Rows[r], null);
         x.WriteEndElement();
+    }
 
-        x.WriteStartElement("autoFilter", Main);
-        x.WriteAttributeString("ref", CellReference.Range(sheet));
-        x.WriteEndElement();
-
-        // Ids such as 90000031 are text on purpose; without this Excel flags each one as a number stored as text.
+    // Ids such as 90000031 are text on purpose; without this Excel flags each one as a number stored as text.
+    private static void IgnoredNumbersAsText(XmlWriter x, Sheet sheet)
+    {
         x.WriteStartElement("ignoredErrors", Main);
         x.WriteStartElement("ignoredError", Main);
         x.WriteAttributeString("sqref", CellReference.Range(sheet));
         x.WriteAttributeString("numberStoredAsText", "1");
-        x.WriteEndElement();
         x.WriteEndElement();
         x.WriteEndElement();
     }

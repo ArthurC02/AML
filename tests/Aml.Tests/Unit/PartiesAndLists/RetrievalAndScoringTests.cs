@@ -49,7 +49,7 @@ public class RetrievalAndScoringTests
             Profile("1", ["王建宏"], [id]),
             Profile("2", ["Wang Chien-Hung"], [id]),
             Profile("3", ["王建宏"]),                                                     // same name only: stays apart
-            Profile("4", ["林美玲"], links: [new ProfileRelationship("5", "林美玲", "Same As")]),
+            Profile("4", ["林美玲"], links: [new ProfileRelationship(new("5"),"林美玲", "Same As")]),
             Profile("5", ["Lin Mei-Ling"]),
         ]);
         Assert.Equal(2, groups.Count);

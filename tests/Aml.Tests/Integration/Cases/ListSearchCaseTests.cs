@@ -122,7 +122,7 @@ public sealed class ListSearchCaseTests : ServiceTestBase
         var fresh = await CreateWithSearchAsync(Case("張文華"), "s-new");
         Assert.Equal(changed, (await _cases.LatestInputAsync(fresh.CaseId, ct))![FileName("733")]);
         var use = Assert.Single((await _cases.GetAnalysisAsync(fresh.CaseId, 1, ct))!.Lineage!.Profiles);
-        Assert.Equal(("733", AnalysisLineage.ListDatabase, (int?)2), (use.ProfileId, use.Origin, use.ListVersion));
+        Assert.Equal(("733", AnalysisLineage.ListDatabase, (int?)2), (use.ProfileId.Value, use.Origin, use.ListVersion));
     }
 
     [Fact]
@@ -203,7 +203,7 @@ public sealed class ListSearchCaseTests : ServiceTestBase
         public Func<int, Task>? BeforeVersion { get; set; }
         private int _versionReads;
 
-        public Task<(Aml.Services.Ports.ListProfileRecord Current, bool Changed)> CaptureAsync(string profileId, string contentHash, string sourceText,
+        public Task<(Aml.Services.Ports.ListProfileRecord Current, bool Changed)> CaptureAsync(ProfileId profileId, string contentHash, string sourceText,
             DateTimeOffset now, CancellationToken ct) => inner.CaptureAsync(profileId, contentHash, sourceText, now, ct);
 
         public async Task<IReadOnlyList<Aml.Services.Ports.ListProfileRecord>> LatestAsync(CancellationToken ct)
@@ -212,9 +212,9 @@ public sealed class ListSearchCaseTests : ServiceTestBase
             return await inner.LatestAsync(ct);
         }
 
-        public Task<IReadOnlyList<Aml.Services.Ports.ListProfileRecord>> HistoryAsync(string profileId, CancellationToken ct) => inner.HistoryAsync(profileId, ct);
+        public Task<IReadOnlyList<Aml.Services.Ports.ListProfileRecord>> HistoryAsync(ProfileId profileId, CancellationToken ct) => inner.HistoryAsync(profileId, ct);
 
-        public Task<IReadOnlyList<Aml.Services.Ports.ListContentVersion>> ContentVersionsAsync(IReadOnlyCollection<string> profileIds, CancellationToken ct) =>
+        public Task<IReadOnlyList<Aml.Services.Ports.ListContentVersion>> ContentVersionsAsync(IReadOnlyCollection<ProfileId> profileIds, CancellationToken ct) =>
             inner.ContentVersionsAsync(profileIds, ct);
 
         public async Task<long> VersionAsync(CancellationToken ct)
@@ -239,7 +239,7 @@ public sealed class ListSearchCaseTests : ServiceTestBase
         var latest = (await _lists.LatestAsync(ct)).ToDictionary(r => r.ProfileId, r => r.SourceText);
         var expected = new ProfileIndex(latest.Values.Select(ProfileExportReader.ParseProfile)).Candidates(["張文華"], [new Aml.Core.PartiesAndLists.Document("TW_NATIONAL_ID", NationalId)]);
         Assert.Equal(expected.Select(c => c.ProfileKey.ToString()), snapshot.Candidates.Select(c => c.ProfileKey.ToString()));
-        foreach (var c in snapshot.Candidates) Assert.Equal(latest[c.ProfileId], added[FileName(c.ProfileId)]);
+        foreach (var c in snapshot.Candidates) Assert.Equal(latest[c.ProfileId], added[FileName(c.ProfileId.Value)]);
     }
 
     [Fact]

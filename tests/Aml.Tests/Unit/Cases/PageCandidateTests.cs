@@ -42,7 +42,7 @@ public class PageCandidateTests
             new DateTimeOffset(2026, 11, 20, 8, 0, 0, TimeSpan.Zero), "C0FFEE", text, PageReadings.Read(PageId, text, null, []).Persons, []);
 
     private static CaseInput Input(PageRecord page, ScreenedSubject? subject = null) =>
-        new(subject ?? Subject(), [], new Dictionary<string, SourceProfile>(), new Dictionary<string, IReadOnlyList<NewsItem>>(), [], Pages: [page]);
+        new(subject ?? Subject(), [], new Dictionary<ProfileId, SourceProfile>(), new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), [], Pages: [page]);
 
     [Theory]
     [InlineData("王大明", "王大明", "EXACT", null, true)]
@@ -78,7 +78,7 @@ public class PageCandidateTests
 
         var news = PageCandidates.News(page, person);
         Assert.Equal(($"{PageId}-1", PageId.ToString(), "詐欺案起訴", "news.example.test", (PartialDate?)new PartialDate(2026, 11, 19), (PartialDate?)null, page.Text, Url, "2026-11-20"),
-            (news.ProfileId, news.DocumentId, news.Title, news.Publisher, news.PublishedOn, news.UpdatedOn, news.Text, news.Url, news.RetrievedOn));
+            (news.ProfileId.Value, news.DocumentId, news.Title, news.Publisher, news.PublishedOn, news.UpdatedOn, news.Text, news.Url, news.RetrievedOn));
         var bare = PageCandidates.News(page with { Title = null, Text = null }, person);
         Assert.Equal(("", ""), (bare.Title, bare.Text));
         // The finding is the person's own readBy code, so it reads the same in the catalog.
@@ -227,7 +227,7 @@ public class PageCandidateTests
         Assert.Equal(code, evidence.Detail);
         // The same evidence and decision as attached news of a list Profile (no DOB) with that report date; the page's
         // evidence rests on the page, named by its id, the item's on the item (<key>#news).
-        var attached = new NewsItem("1", null, "詐欺案起訴", "news.example.test", on, text);
+        var attached = new NewsItem(new("1"), null, "詐欺案起訴", "news.example.test", on, text);
         Assert.Equal(StatedAgeCheck.Check(Subject(), hit.Profile, attached)! with { Sources = null }, evidence with { Sources = null });
         Assert.Equal(PageId.ToString(), Assert.Single(evidence.Sources!));
         Assert.Equal(decision, hit.Identity.Decision);
@@ -298,7 +298,7 @@ public class PageCandidateTests
 
         var source = Assert.Single(e.Sources);
         Assert.Equal(("S1", PageId.ToString(), "news.example.test：詐欺案起訴", Url, "2026-11-20", SourceUse.LegalStage), (source.Ref, source.Id, source.Name, source.Url, source.RetrievedOn, source.UsedFor));
-        Assert.Equal(($"{PageId}-1", $"WEB:{PageId}-1", true), (e.ProfileId, e.ProfileKey.ToString(), e.AttachedNews));
+        Assert.Equal(($"{PageId}-1", $"WEB:{PageId}-1", true), (e.ProfileId.Value, e.ProfileKey.ToString(), e.AttachedNews));
         Assert.StartsWith($"收到網頁的人物 WEB:{PageId}-1[S1]判定為 ", e.Summary.ExternalData, StringComparison.Ordinal);
         Assert.Equal("王大明", Assert.Single(e.NewsDigest!.People).Name);
     }

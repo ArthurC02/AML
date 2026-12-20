@@ -292,7 +292,7 @@ internal static class PopulationWorld
         var text = f.Names[0] + f.Narrative;
         ProfileNotes? notes = null;
         if (template.News is { } article)
-            news.Add(key, [article with { ProfileId = id, Text = article.Title + "\n" + text }]);
+            news.Add(key, [article with { ProfileId = new(id), Text = article.Title + "\n" + text }]);
         else if (f.Narrative is not null)
             notes = new("Profile: " + text, key, [new("Profile", text)]);
         const string missingEmployer = "PLACEHOLDER_DASH:職位.機構";

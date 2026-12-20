@@ -151,7 +151,7 @@ public class NotesBirthTests
     public void Attached_news_keeps_its_own_rule()
     {
         // A far news birth date concludes on its own rule; the notes record nothing beside it.
-        var far = new NewsItem("1", null, "標題", "某報", new PartialDate(2010, 5, 9), "張文華（男，民國39年3月12日生）涉嫌詐欺。");
+        var far = new NewsItem(new("1"), null, "標題", "某報", new PartialDate(2010, 5, 9), "張文華（男，民國39年3月12日生）涉嫌詐欺。");
         var r = IdentityDecisionPolicy.Decide(Customer(), Profile("Chang Wen-hua was born in 1950."), [far]);
         Assert.Equal((IdentityDecision.NoMatch, ReasonCodes.StatedDobConflict, false), (r.Decision, r.HardConflict, Signals(r)));
         Assert.Null(r.Evidence[EvidenceGroup.DateOfBirth].Note);
@@ -165,7 +165,7 @@ public class NotesBirthTests
     {
         // The short alias 文華 reads a far 1950 date (evidence, never concluding); the full name a date in 2041, after the
         // analysis date: missing, so STATED_DOB_CONFLICT does not fire and the notes give their review note.
-        var news = new NewsItem("1", null, "標題", "某報", new PartialDate(2026, 5, 9), "文華（男，民國39年3月12日生）涉嫌詐欺。張文華（男，民國130年1月1日生）遭通緝。");
+        var news = new NewsItem(new("1"), null, "標題", "某報", new PartialDate(2026, 5, 9), "文華（男，民國39年3月12日生）涉嫌詐欺。張文華（男，民國130年1月1日生）遭通緝。");
         var p = Profile("Chang Wen-hua was born in 1950.") with { Names = ["張文華", "Chang Wen-hua", "文華"] };
         var r = IdentityDecisionPolicy.Decide(Customer(), p, [news], asOf: new DateOnly(2026, 12, 3));
         Assert.Equal((IdentityDecision.Review, (string?)null, true), (r.Decision, r.HardConflict, Signals(r)));

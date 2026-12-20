@@ -90,7 +90,7 @@ public class GateOrderTests
             On(Dob) ? [new PartialDate(1950, 1, 1)] : [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], roles, [], null, [], [],
             Documents: documents, DateOfDeath: On(Death) ? new PartialDate(2001, 1, 1) : null);
         // 60 at the report date 2020-01-01, where the customer was 15.
-        IReadOnlyList<NewsItem> news = On(Stated) ? [new NewsItem("1", "DOC1", "標題", "某報", new PartialDate(2020, 1, 1), "張文華（60歲）涉嫌詐欺。")] : [];
+        IReadOnlyList<NewsItem> news = On(Stated) ? [new NewsItem(new("1"), "DOC1", "標題", "某報", new PartialDate(2020, 1, 1), "張文華（60歲）涉嫌詐欺。")] : [];
         return (s, p, news);
     }
 }

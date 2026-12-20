@@ -143,7 +143,7 @@ public class RealShapeSetTests
         {
             var input = TxtCaseReader.ReadFiles(c.Case.Files);
             var t = c.Case.Candidates[0];
-            return (t.SamePerson, Age: TemporalConsistency.ImplausibleAgeInNotes(input.Subject, input.Profiles[t.ProfileId])?.MaxAge);
+            return (t.SamePerson, Age: TemporalConsistency.ImplausibleAgeInNotes(input.Subject, input.Profiles[new(t.ProfileId)])?.MaxAge);
         }).ToList();
         (int Right, int Wrong) WhatIf(int under) => (ages.Count(a => !a.SamePerson && a.Age < under), ages.Count(a => a.SamePerson && a.Age < under));
         Assert.Equal((1, 0), WhatIf(0));  // not yet born at the earliest event
@@ -164,17 +164,17 @@ public class RealShapeSetTests
                 : ["PLACEHOLDER_DASH:國籍 2", "PLACEHOLDER_DASH:發照地"], s.Findings);
 
             var t = c.Case.Candidates[0];
-            var p = input.Profiles[t.ProfileId];
+            var p = input.Profiles[new(t.ProfileId)];
             Assert.Equal(c.NoteLabels, p.Notes!.Parts.Select(x => x.Label!));
             Assert.Equal((c.Deceased, "TW"), (p.Deceased, Assert.Single(p.ResidenceCountries!)));
             Assert.Empty(p.Findings);
 
-            var news = input.NewsByProfileId[t.ProfileId];
+            var news = input.NewsByProfileId[new(t.ProfileId)];
             Assert.Equal(c.News.Select(n => (n.Published, n.Publisher, n.Title)), news.Select(n => (n.PublishedOn!.Value, n.Publisher!, n.Title)));
             Assert.All(news, n => Assert.DoesNotContain("UI 3.2.1", n.Text, StringComparison.Ordinal));
 
             Assert.Equal([("是否符合名單", c.Decision), ("理由", c.Reason)], input.ImportedDecisions.Select(d => (d.Field, d.Value)));
-            Assert.All(input.ImportedDecisions, d => Assert.Equal(t.ProfileId, d.ProfileId));
+            Assert.All(input.ImportedDecisions, d => Assert.Equal(t.ProfileId, d.ProfileId?.Value));
         }
     }
 

@@ -21,7 +21,8 @@ public sealed partial record CaseReport
     // pipeline-api-and-batch.md#result-labels
     private static readonly string ResultMeaning = $"{ResultLabels.Match}、{ResultLabels.NoMatch}或{ResultLabels.Review}：系統的結果，由人員確認，不是處置；"
         + $"身分不符或沒有候選名單（NO_HIT）與名單條件不成立（NOT_APPLICABLE）都是「{ResultLabels.NoMatch}」，由結果代碼區分；"
-        + $"傾向不符合的待審核（{AssessmentPolicy.ReviewLeansNoMatch}）是「{ResultLabels.ReviewLeaningNoMatch}」，結果代碼仍為 REVIEW";
+        + $"傾向不符合的待審核（{AssessmentPolicy.ReviewLeansNoMatch}）是「{ResultLabels.ReviewLeaningNoMatch}」、"
+        + $"傾向符合的待審核（{AssessmentPolicy.ReviewLeansMatch}）是「{ResultLabels.ReviewLeaningMatch}」，結果代碼仍為 REVIEW";
 
     private static class Headers
     {

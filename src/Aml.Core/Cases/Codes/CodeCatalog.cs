@@ -23,7 +23,7 @@ public sealed record CodeEntry(string Code, string Kind, string Name, string Des
 /// <summary>The single source of every emitted code's meaning (GET /api/codes); values joined with "；" are looked up one by one.</summary>
 public static class CodeCatalog
 {
-    public const string Version = "codes-63";
+    public const string Version = "codes-65";
 
     private const string Sources = "docs/feature/external-sources.md";
     private const string Identity = "docs/feature/identity-adjudication.md";
@@ -37,6 +37,7 @@ public static class CodeCatalog
     private const string WouldChange = "docs/domain/case-and-explanation.md#what-would-change-the-decision";
     private const string Relevance = "docs/domain/screening-and-sources.md#aml-relevance-of-adverse-news";
     private const string DatesDoc = "docs/domain/identity-rules.md#dates";
+    private const string LeaningDoc = "docs/domain/screening-and-sources.md#leaning-of-a-review";
 
     /// <summary>Catalog key of an emitted value: SOFT_DIFFERENCE（Jaccard …） → SOFT_DIFFERENCE, ENCODING_FALLBACK:a.txt → ENCODING_FALLBACK.</summary>
     public static string Key(string value) => value.Split('（', ':')[0].Trim();
@@ -71,6 +72,7 @@ public static class CodeCatalog
         [typeof(Direction)] = "EVIDENCE_DIRECTION",
         [typeof(Strength)] = "EVIDENCE_STRENGTH",
         [typeof(ReviewPriority)] = "REVIEW_PRIORITY",
+        [typeof(Leaning)] = "REVIEW_LEANING",
         [typeof(ScreeningAssessment)] = "SCREENING_RESULT",
         [typeof(ListType)] = "LIST_TYPE",
         [typeof(ConditionStatus)] = "CONDITION_STATUS",
@@ -151,7 +153,7 @@ public static class CodeCatalog
         ("IDENTITY_REASON", ReasonCodes.FsWeightNegativesOneDocument, "不利證據只依據同一份文件，比對權重不判定", "比對權重已達下限門檻並通過其他防護條件，但姓名以外的不利證據都讀自文字（新聞或收到網頁所載的性別、年齡、出生日期，或依名單附註、附加新聞的年齡提示），且有同一份文件是每一項的依據（或其中一項未記錄依據的文件）：一則誤歸的同名者報導只是一項證據，不論記載幾項事實。比對權重不據以判定不是同一人，身分判斷照第三階段列號（要求者訂定的防護；預設參數集沒有下限門檻，只有另行提供設有下限門檻的參數集時才會出現此碼）。另有名單結構欄位（姓名以外）的不利證據，或各項不利證據沒有共同的依據文件時，不適用。", "IdentityDecisionPolicy.Decide", Identity + "#calibration-weight"),
         ("IDENTITY_REASON", ReasonCodes.EvidenceAgainstWithoutSupport, "有不利事實且無支持", "自然人受檢對象對人物記錄，第三階段維持 REVIEW（不含 PROBABLE_MATCH）：姓名以外至少一項事實的權重不高於參數集的不利門檻（不計權重為 0 的項目，也不計重述同一事實的項目；無資料不是差異），沒有任何強度的佐證（LOW 也算），沒有來源品質疑慮（含可疑的身分證字號），名單出生日期也不是紀年換算樣態或分散（使用者 2026-12-16）。只是註記，不判定：身分判斷、第三階段列號與比對權重都不變，不需門檻，也不讀比對權重的總和；永遠不是第一個理由碼。比對權重因不利證據只依據同一份文件而不判定時，仍可帶此碼。", "IdentityDecisionPolicy.Decide", "docs/domain/identity-rules.md#evidence-against-without-support"),
         ("IDENTITY_REASON", ReasonCodes.FsWeightMatch, "比對權重判定是同一人", "自然人受檢對象對人物記錄，沒有第一階段規則或直接相符成立時（第三階段）：參數集設有上限門檻（必須高於 0），比對權重（各證據群組一項權重的總和（每項為 log2(m/u)，表示相符的層級最低為 0），不是機率；姓名相同時 u 預設取自客戶國籍的姓名統計，沒有統計時取參數集）不低於門檻，至少一項佐證在參數集列為具區辨力的證據群組（預設為前提條件與新聞所載值以外的所有群組；姓名、性別、國籍與新聞所載值永遠不在其中）且達參數集所定強度（預設 HIGH，只能是 HIGH 或 UNIQUE：完整出生日期、證件或其他高強度佐證），且沒有任何反面證據：沒有不一致、沒有阻止證件直接相符的反面證據、沒有中文姓名不同、沒有權重不高於參數集不利門檻（必須低於 0）的項目、沒有來源品質疑慮或可疑的身分證字號，名單出生日期也不是紀年換算樣態或分散，且姓名與出生日期直接相符規則適用時沒有拒絕此組（常見姓名或其他條件未成立時不判定，使用者 2026-12-06）；判定是同一人（MATCH，使用者 2026-12-03），不經第三階段列號。門檻、群組與強度取自生效中的參數集（Identity:FellegiSunterParameters，預設為內建的 fs-synthetic-2-t1：由合成案件訓練的 fs-synthetic-2 加上依既有資料統計訂定的上限門檻 23.61，使用者 2026-12-06，沒有下限門檻），版本記在沿革；各參數的允許範圍見規格的參數表。", "IdentityDecisionPolicy.Decide", Identity + "#calibration-weight"),
-        ("IDENTITY_REASON", ReasonCodes.DirectEntityIdentifierMatch, "實體識別碼直接相符", "受檢對象是法人或其他非自然人，雙方的登記號碼或船舶 IMO 號碼完全相同；MATCH，決定的識別碼寫在結論句。登記號碼：名單是組織記錄（記錄類型 Entity、Organization 等；船舶、航空器等其他非自然人記錄不適用），類型與登記國皆相同（2026-12-08 使用者裁示：「法人統一編號完全相同就是MATCH」）。船舶 IMO 號碼：不看船旗國（2026-12-08 使用者裁示：「可以，他就是id」），識別碼證據的細節為 SAME_IMO_NUMBER；雙方都須是船舶（簡報方依第二模型家族審查所設）：名單記錄類型為 Vessel、Ship 或船舶，受檢對象的客戶類型也是其中之一（公司、航空器等記錄載有其營運船舶的 IMO 號碼時不適用）；銀行的客戶匯出目前只寫個人或法人，未標示船舶，因此在此之前沒有 IMO 號碼會自動判定。任一方另載同一登記處的其他登記號碼時不適用（2026-12-08 使用者裁示：「保守」）。以下限制為簡報方（briefing session）的解讀：「完全相同」指比對鍵相同（全形數字、IMO 字首與號碼內的分隔符號已統一；佔位值、遮罩、全為同一數字、連號或不含數字的值不比對）；登記號碼須符合該登記國的格式（台灣：8 位數字並通過統一編號檢查碼；未列格式的國家不適用）；IMO 號碼須為 7 位數字並通過 IMO 檢查碼；任一方另載其他 IMO 號碼，或雙方另一種識別碼可比對而不同（IMO 號碼相同而同一登記處的登記號碼不同，或反之）時不適用。受檢對象的稅號在其國籍未列台灣時不視為台灣統一編號。不設名稱條件：名稱不完全相同時仍為 MATCH，識別碼證據的附註寫出名稱差異。不適用時為 ENTITY_IDENTIFIER_AGREEMENT，第三階段第 2 列，PROBABLE_MATCH。", "EntityDecision.Decide", Identity + "#direct-entity-identifier-match"),
+        ("IDENTITY_REASON", ReasonCodes.DirectEntityIdentifierMatch, "實體識別碼直接相符", "受檢對象是法人或其他非自然人，雙方的登記號碼或船舶 IMO 號碼完全相同；MATCH，決定的識別碼寫在結論句。登記號碼：名單是組織記錄（記錄類型 Entity、Organization 等；船舶、航空器等其他非自然人記錄不適用），類型與登記國皆相同（2026-12-08 使用者裁示：「法人統一編號完全相同就是MATCH」）。船舶 IMO 號碼：不看船旗國（2026-12-08 使用者裁示：「可以，他就是id」），識別碼證據的細節為 SAME_IMO_NUMBER；雙方都須是船舶（簡報方依第二模型家族審查所設）：名單記錄類型為 Vessel、Ship 或船舶，受檢對象的客戶類型也是其中之一（公司、航空器等記錄載有其營運船舶的 IMO 號碼時不適用）；銀行的客戶匯出目前只寫個人或法人，未標示船舶，因此在此之前沒有 IMO 號碼會自動判定。任一方另載同一登記處的其他登記號碼時不適用（2026-12-08 使用者裁示：「保守」）。以下限制為簡報方（briefing session）的解讀：「完全相同」指比對鍵相同（全形數字、IMO 字首與號碼內的分隔符號已統一；佔位值、遮罩、全為同一數字、連號或不含數字的值不比對）；登記號碼須符合該登記國的格式（台灣：8 位數字並通過統一編號檢查碼；未列格式的國家不適用）；IMO 號碼須為 7 位數字並通過 IMO 檢查碼；任一方另載其他 IMO 號碼，或雙方另一種識別碼可比對而不同（IMO 號碼相同而同一登記處的登記號碼不同，或反之）時不適用。受檢對象的國籍列台灣、空白，或只有無法判讀為國家的值（佔位文字、不明確、無法辨識）時，稅號視為台灣統一編號（使用者 2026-12-21：「法人的統一編號是特例，它可以直接判定是它。」；無法判讀的值視為沒有填寫）；載明其他國家時（單一、多個，或與無法判讀的值並列），稅號不視為台灣統一編號（Claude 工作階段的解讀：客戶檔的稅號欄位不論國別都是同一個標籤，載明的外國國籍是唯一表示號碼屬於他國登記處的資訊）。不設名稱條件：名稱不完全相同時仍為 MATCH，識別碼證據的附註寫出名稱差異。不適用時為 ENTITY_IDENTIFIER_AGREEMENT，第三階段第 2 列，PROBABLE_MATCH。", "EntityDecision.Decide", Identity + "#direct-entity-identifier-match"),
         ("IDENTITY_REASON", "ENTITY_IDENTIFIER_AGREEMENT", "實體識別碼相符", "非自然人記錄：雙方登記號碼或 IMO 號碼相同。DIRECT_ENTITY_IDENTIFIER_MATCH 成立時接在其後（MATCH）；否則單獨出現（號碼不符合登記國格式或 IMO 檢查碼、登記號碼相同而名單不是組織記錄、任一方另載同類（同一登記處）的其他號碼，或雙方另一種識別碼不同，後兩者寫在識別碼證據的附註），第三階段第 2 列，PROBABLE_MATCH（對外 REVIEW）。", "EntityDecision.Decide", Identity + "#reason-code-registry"),
         ("IDENTITY_REASON", "ENTITY_IDENTIFIER_CONFLICT", "實體識別碼不符", "非自然人記錄：同一種識別碼號碼不同。", "EntityDecision.Decide", Identity + "#reason-code-registry"),
         ("IDENTITY_REASON", "ENTITY_SENIOR_MANAGER_AGREEMENT", "高階管理人同名", "非自然人記錄：沒有可比對的實體識別碼，但雙方記載同名的高階管理人；部分佐證，REVIEW。", "EntityDecision.Decide", Identity + "#reason-code-registry"),
@@ -181,7 +183,8 @@ public static class CodeCatalog
         ("SCORE_SUBJECT", "IDENTITY", "身分", "證據分數的問題欄：此列屬於身分（是否同一人）的證據；名單條件的列在此欄寫名單類型。", "CaseReport", Scoring + "#explanation"),
         ("PAIR_REASON", "SOURCE_CONDITION_UNKNOWN", "名單條件未知", "名單條件無法確定（UNKNOWN）；身分 NO_MATCH 時為 NO_HIT（各名單類型皆同），否則為 REVIEW。", "AssessmentPolicy.Assess", Api + "#combination-matrix"),
         ("PAIR_REASON", "ATTACHED_NEWS_DISAGREES_WITH_PROFILE", "附加新聞與名單記錄不一致", "附加新聞在名單人物姓名旁所載的出生日期或性別與客戶不同，而名單本身的欄位與客戶相符：兩個來源互相不一致，新聞可能不是這位名單人物的。身分判斷不變；PROBABLE_MATCH 的複核優先序由 HIGH 降為 NORMAL（Sanction 仍為 HIGH）。", "AssessmentPolicy.Assess", Identity + "#birth-date-and-gender-stated-in-a-source"),
-        ("PAIR_REASON", AssessmentPolicy.ReviewLeansNoMatch, "傾向不符合", $"對外結果為待審核（REVIEW）、寫成「{ResultLabels.ReviewLeaningNoMatch}」的組合：身分判斷為 REVIEW 並帶 EVIDENCE_AGAINST_WITHOUT_SUPPORT（有不利事實且無支持），且至少一項名單條件為 HIT 或 UNKNOWN、每一項這樣的條件都是負面新聞（使用者 2026-12-16）。結果仍為待審核，不是判定，不計入已判定率；複核優先序與 Case 結果不變，仍由人員複核。PROBABLE_MATCH、沒有可比對的事實，或有 Sanction、PEP、RCA 等其他名單類型的條件時，不帶此碼。只由規則給出，證據分數不給。", "AssessmentPolicy.Assess", "docs/domain/screening-and-sources.md#leaning-of-a-review"),
+        ("PAIR_REASON", AssessmentPolicy.ReviewLeansNoMatch, "傾向不符合", $"對外結果為待審核（REVIEW）、寫成「{ResultLabels.ReviewLeaningNoMatch}」的組合：身分判斷為 REVIEW 並帶 EVIDENCE_AGAINST_WITHOUT_SUPPORT（有不利事實且無支持），且至少一項名單條件為 HIT 或 UNKNOWN、每一項這樣的條件都是負面新聞（使用者 2026-12-16）。結果仍為待審核，不是判定，不計入已判定率；複核優先序與 Case 結果不變，仍由人員複核。PROBABLE_MATCH、沒有可比對的事實，或有 Sanction、PEP、RCA 等其他名單類型的條件時，不帶此碼。只由規則給出，證據分數不給。", "AssessmentPolicy.Assess", LeaningDoc),
+        ("PAIR_REASON", AssessmentPolicy.ReviewLeansMatch, "傾向符合", $"對外結果為待審核（REVIEW）、寫成「{ResultLabels.ReviewLeaningMatch}」的組合：身分判斷為 PROBABLE_MATCH，憑唯一識別碼或強力佐證（第三階段第 2、3 列，含實體識別碼相符），且沒有阻擋自動 MATCH 的強烈反證，至少一項名單條件為 HIT 或 UNKNOWN（使用者 2026-12-21：「如果提供的資訊足夠高，但沒有關鍵判定是MATCH，則為REVIEW(MATCH)」；以此讀「資訊足夠高」、第 4 列（只在可得精度內一致）不算、各名單類型皆同、此碼與「符合（待審核）」的寫法是 Claude 工作階段的解讀）。身分已為 MATCH 而名單條件 UNKNOWN 時不帶此碼：身分已判定，未定的是條件。結果仍為待審核，不是判定，不計入已判定率；複核優先序與 Case 結果不變，仍由人員複核。只由規則給出，證據分數不給。", "AssessmentPolicy.Assess", LeaningDoc),
 
         ("DISPOSITION", "ART22_FOREIGN_PEP_PRESUMPTION", "第 22 條①：外國 PEP 推定", "依第 22 條第 1 款推定；身分判斷不變。", "DispositionPolicy.Recommend", Watchlist + "#article-22-1-foreign-pep-presumption"),
         ("DISPOSITION", "ART22_ADVERSE_UNRELATED", "第 22 條②：負面新聞與洗錢無關", "依第 22 條第 2 款，ADVERSE_MEDIA 條件不採計。", "DispositionPolicy.Recommend", Watchlist + "#article-22-2-adverse-news-unrelated-to-mltfpf"),
@@ -310,6 +313,9 @@ public static class CodeCatalog
         ("REVIEW_PRIORITY", "HIGH", "高", "複核優先序：最先複核，例如 PROBABLE_MATCH，或名單條件為 HIT 或 UNKNOWN 的 Sanction。", "AssessmentPolicy.Assess", Api + "#explanation-contents"),
         ("REVIEW_PRIORITY", "NORMAL", "一般", "複核優先序：其次複核，例如只有部分佐證（第三階段第 5 列），或附加新聞與名單記錄不一致的 PROBABLE_MATCH。", "AssessmentPolicy.Assess", Api + "#explanation-contents"),
         ("REVIEW_PRIORITY", "LOW", "低", "複核優先序：最後複核，其餘待審核的組合。", "AssessmentPolicy.Assess", Api + "#explanation-contents"),
+        ("REVIEW_LEANING", "NONE", "無傾向", "待審核組合的傾向：沒有傾向，或結果不是待審核（REVIEW）。", "AssessmentPolicy.Assess", LeaningDoc),
+        ("REVIEW_LEANING", "TOWARD_NO_MATCH", ResultLabels.ReviewLeaningNoMatch, $"待審核組合傾向不符合（{AssessmentPolicy.ReviewLeansNoMatch}）；結果仍為 REVIEW。", "AssessmentPolicy.Assess", LeaningDoc),
+        ("REVIEW_LEANING", "TOWARD_MATCH", ResultLabels.ReviewLeaningMatch, $"待審核組合傾向符合（{AssessmentPolicy.ReviewLeansMatch}）；結果仍為 REVIEW。", "AssessmentPolicy.Assess", LeaningDoc),
         ("EVIDENCE_GROUP", "NAME", "姓名", "證據群組：姓名；別名、曾用名與各種拼音寫法都在此群組內比對。", "EvidenceBuilder", GroupDoc),
         ("EVIDENCE_GROUP", "GENDER", "性別", "證據群組：名單本身的性別欄位與受檢對象的性別。", "EvidenceBuilder", GroupDoc),
         ("EVIDENCE_GROUP", "NATIONALITY", "國籍", "證據群組：國籍或所在地國家。", "EvidenceBuilder", GroupDoc),
@@ -400,7 +406,7 @@ public static class CodeCatalog
         ("SCREENING_RESULT", "NOT_APPLICABLE", ResultLabels.Of(ScreeningAssessment.NotApplicable), "pairResult 或 caseResult：名單條件不成立，不論身分判斷。與 NO_HIT 同一用語，以代碼區分：NO_HIT 是身分不符，此處是條件不成立。", "AssessmentPolicy.Combine", Api + "#result-labels"),
         ("SCREENING_RESULT", "NOT_EVALUATED", ResultLabels.Of(ScreeningAssessment.NotEvaluated), "caseResult：分析不完整（有無法評估的名單），不成為生效結果。", "CaseLifecycle.Aggregate", Api + "#case-level-result"),
         ("IDENTITY_DECISION", "MATCH", "是同一人（法人、船舶為同一實體）", "受檢對象與名單記錄是同一人，法人或船舶則為同一實體：自然人為直接證件相符（DIRECT_DOCUMENT_MATCH）、少見姓名與完整出生日期相符（DIRECT_NAME_BIRTH_MATCH）、證件與完整出生日期相符而姓名不完全相同（DIRECT_DOCUMENT_BIRTH_MATCH），或比對權重達參數集的上門檻（FS_WEIGHT_MATCH）；法人為組織記錄的有效登記號碼相同，船舶為雙方都是船舶時有效的 IMO 號碼相同（DIRECT_ENTITY_IDENTIFIER_MATCH）；不表示已處置。", "IdentityDecisionPolicy.Decide", Identity + "#decision-policy"),
-        ("IDENTITY_DECISION", "PROBABLE_MATCH", "很可能是同一人", "內部的身分判斷：證據很可能指向同一人但不足以判定，在待審核的組合中最先複核；對外結果為待審核（REVIEW）。", "IdentityDecisionPolicy.Decide", Identity + "#decision-policy"),
+        ("IDENTITY_DECISION", "PROBABLE_MATCH", "很可能是同一人", $"內部的身分判斷：證據很可能指向同一人但不足以判定，在待審核的組合中最先複核；對外結果為待審核（REVIEW）；憑唯一識別碼或強力佐證且無強烈反證時帶 {AssessmentPolicy.ReviewLeansMatch}。", "IdentityDecisionPolicy.Decide", Identity + "#decision-policy"),
         ("IDENTITY_DECISION", "REVIEW", ResultLabels.Review, "證據不足以判定是否同一人，由人員審核；這是其餘規則都不成立時的結果，不是預設。", "IdentityDecisionPolicy.Decide", Identity + "#decision-policy"),
         ("IDENTITY_DECISION", "NO_MATCH", "不是同一人", "受檢對象與名單記錄不是同一人，法人或船舶則不是同一實體：只由已驗證且未降級的硬衝突規則，或第三階段比對權重的防護（FS_WEIGHT_NO_MATCH）判定。", "IdentityDecisionPolicy.Decide", Identity + "#decision-policy"),
         ("CONDITION_STATUS", "NOT_HIT", "條件不成立", "名單條件不成立。", "SourceConditions.Determine", Watchlist + "#list-type-determination"),

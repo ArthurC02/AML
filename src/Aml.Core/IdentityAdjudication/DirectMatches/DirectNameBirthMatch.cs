@@ -79,12 +79,9 @@ internal static class DirectNameBirthMatch
     /// <summary>Only when every country value on either side was read wholly as countries.</summary>
     private static NameFrequencyCountry? Country(ScreenedSubject s, SourceProfile p, NameFrequencyPolicy names) =>
         !Unreadable(s.Findings, FieldLabels.Nationality) && !Unreadable(p.Findings, ProfileCitizenshipField)
-        && s.Nationalities.All(Typed) && p.Citizenship.All(Typed)
+        && s.Nationalities.All(EvidenceBuilder.ReadAsCountries) && p.Citizenship.All(EvidenceBuilder.ReadAsCountries)
         && EvidenceBuilder.ComparedCountries(s.Nationalities) is { Count: 1 } own && names.For(own.Single()) is { } country
         && EvidenceBuilder.ComparedCountries(p.Citizenship).Contains(country.Profile.Country) ? country : null;
-
-    private static bool Typed(string value) =>
-        SourceValues.NullIfPlaceholder(value) is null || SourceValues.TypedCountries(value).Count > 0 && (Countries.IsAlpha2(value.Trim()) || !SourceValues.CountryValues(value).Ambiguous);
 
     private static bool Unreadable(IEnumerable<string> findings, string field) =>
         findings.Any(f => f.StartsWith($"{Findings.Ambiguous}:{field}", StringComparison.Ordinal) || f.StartsWith($"{Findings.Unparseable}:{field}", StringComparison.Ordinal));

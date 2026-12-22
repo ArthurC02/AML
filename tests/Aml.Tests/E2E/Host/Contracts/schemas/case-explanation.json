@@ -1,5 +1,5 @@
 {
-  "$id": "aml:CaseExplanation:v15",
+  "$id": "aml:CaseExplanation:v17",
   "type": [
     "object",
     "null"
@@ -650,9 +650,13 @@
               ]
             }
           },
-          "leansNoMatch": {
-            "description": "此組合待審核且傾向不符合（REVIEW_LEANS_NO_MATCH）：結果仍為 REVIEW，寫成不符合（待審核）",
-            "type": "boolean"
+          "leaning": {
+            "description": "待審核組合的傾向（只在 REVIEW 旁）：TOWARD_NO_MATCH 寫成不符合（待審核）、TOWARD_MATCH 寫成符合（待審核），結果仍為 REVIEW；其餘為 NONE",
+            "enum": [
+              "NONE",
+              "TOWARD_NO_MATCH",
+              "TOWARD_MATCH"
+            ]
           },
           "disposition": {
             "description": "第 22 條建議，僅供參考",
@@ -1578,7 +1582,7 @@
           "identityDecision",
           "pairResult",
           "pairReasonCodes",
-          "leansNoMatch",
+          "leaning",
           "disposition",
           "reasonCodes",
           "dataQualityFindings",
@@ -1676,15 +1680,23 @@
               "null"
             ]
           },
-          "fromLeansNoMatch": {
-            "description": "變更前的結果待審核且傾向不符合（REVIEW_LEANS_NO_MATCH），寫成不符合（待審核）",
-            "type": "boolean",
-            "default": false
+          "fromLeaning": {
+            "description": "變更前的結果的傾向（只在 REVIEW 旁，否則 NONE）",
+            "enum": [
+              "NONE",
+              "TOWARD_NO_MATCH",
+              "TOWARD_MATCH"
+            ],
+            "default": "NONE"
           },
-          "toLeansNoMatch": {
-            "description": "變更後的結果待審核且傾向不符合（REVIEW_LEANS_NO_MATCH），寫成不符合（待審核）",
-            "type": "boolean",
-            "default": false
+          "toLeaning": {
+            "description": "變更後的結果的傾向（只在 REVIEW 旁，否則 NONE）",
+            "enum": [
+              "NONE",
+              "TOWARD_NO_MATCH",
+              "TOWARD_MATCH"
+            ],
+            "default": "NONE"
           }
         },
         "required": [

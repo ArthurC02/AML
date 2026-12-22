@@ -8,8 +8,10 @@ public enum ScreeningAssessment { NotApplicable, NoHit, Review, Hit, NotEvaluate
 
 public enum ReviewPriority { High, Normal, Low }
 
-/// <param name="LeansNoMatch">docs/domain/screening-and-sources.md#leaning-of-a-review: only ever beside REVIEW.</param>
-public sealed record PairAssessment(ScreeningAssessment Result, ReviewPriority? Priority, IReadOnlyList<string> ReasonCodes, bool LeansNoMatch);
+/// <summary>docs/domain/screening-and-sources.md#leaning-of-a-review: only ever beside REVIEW.</summary>
+public enum Leaning { None, TowardNoMatch, TowardMatch }
+
+public sealed record PairAssessment(ScreeningAssessment Result, ReviewPriority? Priority, IReadOnlyList<string> ReasonCodes, Leaning Leaning);
 
 /// <summary>
 /// docs/feature/pipeline-api-and-batch.md#combination-matrix, the same for every list type: no blanket human review for
@@ -20,6 +22,7 @@ public static class AssessmentPolicy
     public const string SourceConditionUnknown = "SOURCE_CONDITION_UNKNOWN";
     public const string AttachedNewsDisagreesWithProfile = "ATTACHED_NEWS_DISAGREES_WITH_PROFILE";
     public const string ReviewLeansNoMatch = "REVIEW_LEANS_NO_MATCH";
+    public const string ReviewLeansMatch = "REVIEW_LEANS_MATCH";
 
     public static ScreeningAssessment Combine(ConditionStatus status, IdentityDecision identity) => status switch
     {
@@ -38,10 +41,17 @@ public static class AssessmentPolicy
 
         var newsDisagrees = NewsDisagreesWithProfile(identity);
         if (newsDisagrees) reasons.Add(AttachedNewsDisagreesWithProfile);
-        var leans = result == ScreeningAssessment.Review && LeansNoMatch(conditions, identity);
-        if (leans) reasons.Add(ReviewLeansNoMatch);
-        return new PairAssessment(result, result == ScreeningAssessment.Review ? Priority(identity, conditions, newsDisagrees) : null, reasons, leans);
+        var leaning = result == ScreeningAssessment.Review ? LeaningOf(conditions, identity) : Leaning.None;
+        if (LeaningCode(leaning) is { } code) reasons.Add(code);
+        return new PairAssessment(result, result == ScreeningAssessment.Review ? Priority(identity, conditions, newsDisagrees) : null, reasons, leaning);
     }
+
+    public static string? LeaningCode(Leaning leaning) => leaning switch
+    {
+        Leaning.TowardNoMatch => ReviewLeansNoMatch,
+        Leaning.TowardMatch => ReviewLeansMatch,
+        _ => null,
+    };
 
     /// <summary>The news may be about someone else: the decision stands on the Profile's fields, and the pair is not first in line.</summary>
     public static bool NewsDisagreesWithProfile(IdentityResult identity) =>
@@ -51,9 +61,12 @@ public static class AssessmentPolicy
     private static bool IsRaised(SourceCondition c) => c.Status != ConditionStatus.NotHit;
 
     /// <summary>docs/domain/screening-and-sources.md#leaning-of-a-review: concludes nothing; result and priority stay.</summary>
-    private static bool LeansNoMatch(IReadOnlyList<SourceCondition> conditions, IdentityResult identity) =>
-        identity.Decision == IdentityDecision.Review && identity.ReasonCodes.Contains(SharedKernel.ReasonCodes.EvidenceAgainstWithoutSupport)
-        && conditions.Any(IsRaised) && conditions.Where(IsRaised).All(c => c.Type == ListType.AdverseMedia);
+    private static Leaning LeaningOf(IReadOnlyList<SourceCondition> conditions, IdentityResult identity) =>
+        identity.StrongWithoutConcludingRule ? Leaning.TowardMatch
+        : identity.Decision != IdentityDecision.Review ? Leaning.None
+        : identity.ReasonCodes.Contains(SharedKernel.ReasonCodes.EvidenceAgainstWithoutSupport)
+            && conditions.Any(IsRaised) && conditions.Where(IsRaised).All(c => c.Type == ListType.AdverseMedia) ? Leaning.TowardNoMatch
+        : Leaning.None;
 
     private static ReviewPriority Priority(IdentityResult identity, IReadOnlyList<SourceCondition> conditions, bool newsDisagrees) =>
         identity.Decision == IdentityDecision.Match || conditions.Any(c => c.Type == ListType.Sanction && IsRaised(c)) ? ReviewPriority.High

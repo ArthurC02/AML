@@ -14,7 +14,7 @@ The rules by which the system decides whether a screened subject and a candidate
 | Outcome | Meaning |
 |---|---|
 | `MATCH` | the screened subject is identified as the Profile's person or party; an identification, not a disposition: humans dispose |
-| `PROBABLE_MATCH` | internal: ranks first among the pairs left to review; consumers receive REVIEW |
+| `PROBABLE_MATCH` | internal: ranks first among the pairs left to review; consumers receive REVIEW, which [leans toward MATCH](screening-and-sources.md#leaning-of-a-review) only on a unique identifier or strong support with no strong counter-evidence |
 | `REVIEW` | the evidence concludes neither way; the remainder, not the default |
 | `NO_MATCH` | the screened subject is not the Profile's person or party |
 
@@ -86,6 +86,7 @@ The rules by which the system decides whether a screened subject and a candidate
 - A value that cannot be a valid form of its field is ambiguous: neither a value nor missing.
 - Each kind of field has one test of whether a value is real (a name, an organisation, a date, an age, a gender), and every comparison of that field uses it.
 - A value that is not real (a placeholder, a mask, a sentinel date, a label) is missing with a finding: it never agrees, conflicts, supports or blocks.
+- **A value that cannot give its field correct and sufficient information is the field not filled in, unless other fields supply it** (user, 2026-12-21: 「只要輸入的內容，無法提供該欄位正確且足夠的資訊，都是採用相同邏輯：若其他欄位的資訊無法覆蓋或是提供，則視為該欄位沒有填寫。」): an empty field, a placeholder, an ambiguous value and an unrecognised word are one case (the Claude session's reading of the ruling's scope, 2026-12-21). The ruling is recorded for every field; today it is built for one only, the nationality where it gives [the tax field's jurisdiction](#direct-entity-identifier-match). Every other field keeps the behaviour these bullets describe until a change builds the ruling there: an ambiguous value is still neither a value nor missing.
 - Missing or unreadable data becomes a finding (missing, blank, placeholder, ambiguous, unparseable), never an invented value.
 - The causes of "no data" are kept apart: a field absent, a field blank, a dash, placeholder text, a format not supported, a value that could not be parsed.
 - A value missing on either side is shown as missing for that side; two valid values that cannot be compared (documents of another type or country) are not comparable, not missing.
@@ -475,7 +476,9 @@ A legal person's equal registration number concludes MATCH (user, 2026-12-08: �
 Registration number:
 
 - **Comparable**: the same type, a known and equal jurisdiction, and a comparable number on both sides.
-- **The tax field's jurisdiction**: Taiwan when the subject names Taiwan among its nationalities or gives none at all; otherwise the one country it names, or none when it names several without Taiwan or a value that is not read as a country.
+- **The tax field's jurisdiction**: Taiwan when the subject names Taiwan among its nationalities or names no real country: the field empty, or holding only values not read as a country (placeholder text, an ambiguous value, an unrecognised word, since [anything that names no one country unambiguously is ambiguous](#countries)). Such values are the field not filled in ([the ruling on such values](#missing-ambiguous-and-real-values)), and a legal person's uniform number decides directly (user, 2026-12-21: 「法人的統一編號是特例，它可以直接判定是它。」). Otherwise the one country it names, or none when it names several without Taiwan or names a country beside a value not read as one; no jurisdiction is presumed. The addresses play no part.
+  - A subject naming a real country other than Taiwan has a filled-in nationality, and its tax number never compares with a Taiwan record: named alone, the number is that country's registry's; named among several without Taiwan, or beside a value not read as a country (in another cell or in the same one, `HK / Atlantis`, whether or not the reader noted it), the number has no jurisdiction and compares with no record (the Claude session's reading, 2026-12-21). Reason: every customer file writes the tax field under the same label (稅號/統一編號) whatever the company's country, so the label tells nothing, and the stated foreign nationality is the only sign that the number belongs to another registry; the user's rulings cover a field not filled in, not one that names another country. So a Hong Kong record compares only with a subject naming Hong Kong alone, and an equal Hong Kong number stays PROBABLE_MATCH (no format).
+  - A document's place of issue does not tell a legal person's nationality (user, 2026-12-21: 「證件核發地點，無法用來說明該法人的國籍」).
 - **Exactly equal**: the comparable keys are equal (full-width digits and separators inside one number folded, letters upper-cased, leading zeros kept); nothing fuzzy. A placeholder, a mask, a run of one digit, one ascending or descending run, or a value without any digit has no key and never agrees.
 - **Valid in its jurisdiction**: the number passes its country's format (for Taiwan, the uniform number's eight digits and check); a jurisdiction without a format does not conclude.
 - **One number of the registry on each side**: neither side holds another comparable number of the same type and country beside the equal one (for the list Profile the user's ruling, 2026-12-08: 「保守」). A number of another registry does not count; the same number in another writing is not another number.
@@ -483,6 +486,7 @@ Registration number:
 - **An affirmative legal person**: the subject's party type is read in the legal-person vocabulary; a type neither vocabulary reads stays PROBABLE_MATCH, so a proprietor screened personally never matches a business record by its number.
 - **Labelled a uniform number**: a Taiwan number concludes only when both sides label it Taiwan's uniform number (the customer's tax field, or a document typed as the uniform number); a generic registration label compares but stays PROBABLE_MATCH, and so does a registration document without a label.
 - **No name condition** (the user set none): names that differ are noted beside the MATCH and block nothing.
+- **No address condition, and the nationality only through the jurisdiction** (user, 2026-12-21, the tax field's jurisdiction above): against a Taiwan record the conditions are an affirmative legal person, its tax field labelled a uniform number with a nationality naming Taiwan or no real country (or its registration document as above), an organisation record registered in Taiwan, the numbers exactly equal, valid in Taiwan's format, and one number of the registry on each side.
 
 IMO number:
 

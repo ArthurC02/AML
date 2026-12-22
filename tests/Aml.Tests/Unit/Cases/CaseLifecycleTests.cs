@@ -25,7 +25,7 @@ public sealed class CaseLifecycleTests
         new(new SourceProfile(ProfileKey.Of("DJ:1"), null, ["王大明"], [], [], [], [], [], [], [], null, [], []), 1, [],
             new IdentityResult(new Dictionary<EvidenceGroup, Evidence>(), hardConflict, null,
                 result == ScreeningAssessment.NoHit ? IdentityDecision.NoMatch : IdentityDecision.Review, reasons),
-            result, null, [], false, new DispositionRecommendation(null, [], []));
+            result, null, [], Leaning.None, new DispositionRecommendation(null, [], []));
 
     private static HitResult Validated() => Pair(ScreeningAssessment.NoHit, ReasonCodes.GenderConflict, ReasonCodes.GenderConflict);
 

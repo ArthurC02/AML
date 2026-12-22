@@ -60,11 +60,14 @@ public static class IdentityDecisionPolicy
         // Not handed to the two direct birth matches: they need a Profile DOB of its own, where the notes rules give no gap.
         var notesGaps = PairNotes.NotesGaps(pair);
         List<string> againstMatch = [.. recorded, .. notesGaps];
+        // identity-rules.md#strong-counter-evidence, and screening-and-sources.md#leaning-of-a-review: what refuses the document match and the leaning.
+        var againstAnyMatch = !DirectDocumentMatch.NothingAgainst(p, e, hardConflict: null, reasonCodes: []) || DirectDocumentMatch.Against(e, againstMatch).Count > 0
+            || EvidenceBuilder.IsUnsettled(e[EvidenceGroup.Document]) || HardConflictGate.DeathFlagContradictsDate(p);
 
         var documentMatch = !s.IsEntity && DirectDocumentMatch.Holds(p, e, hardConflict: null, reasonCodes: []);
         // Strong counter-evidence the rules record without a conflict status keeps the pair on stage 3, said in its codes.
         List<string> blockedBy = documentMatch ? DirectDocumentMatch.Against(e, againstMatch) : [];
-        if (documentMatch && blockedBy.Count == 0)
+        if (documentMatch && !againstAnyMatch)
             return new IdentityResult(e, null, null, IdentityDecision.Match, [DirectDocumentMatch.Reason, ReasonCodes.UniqueIdentifierAgreement]);
 
         var nameBirth = DirectNameBirthMatch.Read(pair, e, recorded, rules.NameFrequency);
@@ -80,9 +83,10 @@ public static class IdentityDecisionPolicy
 
         var deathFirst = deathBeforeOpening && !HardConflictGate.HasStrongSupport(e);
         var (row, decision, code) = Stage3Table.Row(e, deathFirst);
+        var strong = !againstAnyMatch && decision == IdentityDecision.ProbableMatch && row is Stage3Rows.UniqueIdentifier or Stage3Rows.StrongSupport;
         // Where the name and birth match applies, a death before the opening is read whatever the support (identity-rules.md#death-before-account-opening).
         var reasons = Stage3Table.Reasons(pair, e, row, code, deathFirst, [.. blockedBy, .. notesCode, .. nameBirth is null ? [] : recorded], nameBirth);
-        if (s.IsEntity) return new IdentityResult(e, null, row, decision, reasons);
+        if (s.IsEntity) return new IdentityResult(e, null, row, decision, reasons) { StrongWithoutConcludingRule = strong };
 
         var weight = FellegiSunter.Weigh(e, s, p, rules);
         var weightMatch = MatchByWeight.Holds(weight, e, p, ids.Suspect, weights, [.. reasons, .. againstMatch]);
@@ -98,7 +102,7 @@ public static class IdentityDecisionPolicy
         if (oneDocument) reasons.Add(ReasonCodes.FsWeightNegativesOneDocument);
         if (decision == IdentityDecision.Review && NoMatchByWeight.AgainstWithoutSupport(weight, e, p, ids.Suspect, weights))
             reasons.Add(ReasonCodes.EvidenceAgainstWithoutSupport);
-        return new IdentityResult(e, null, row, decision, reasons) { MatchWeight = weight };
+        return new IdentityResult(e, null, row, decision, reasons) { MatchWeight = weight, StrongWithoutConcludingRule = strong };
     }
 
     /// <summary>docs/feature/identity-adjudication.md#the-list-search-of-a-case.</summary>

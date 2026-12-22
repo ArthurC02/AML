@@ -216,14 +216,16 @@ public class CaseReportTests
     {
         PairChange[] changes =
         [
-            new(new("1"), ProfileKey.Of("DJ:1"), PairChangeKind.ResultChanged, "NO_HIT", "REVIEW", ToLeansNoMatch: true),
-            new(new("2"), ProfileKey.Of("DJ:2"), PairChangeKind.Added, null, "REVIEW", ToLeansNoMatch: true),
+            new(new("1"), ProfileKey.Of("DJ:1"), PairChangeKind.ResultChanged, "NO_HIT", "REVIEW", ToLeaning: Leaning.TowardNoMatch),
+            new(new("2"), ProfileKey.Of("DJ:2"), PairChangeKind.Added, null, "REVIEW", ToLeaning: Leaning.TowardNoMatch),
+            new(new("3"), ProfileKey.Of("DJ:3"), PairChangeKind.Removed, "REVIEW", null, FromLeaning: Leaning.TowardMatch),
         ];
         var revision = new AnalysisRecord(new CaseId("c1"), 2, ScreeningAssessment.Review, new CaseAnalysis([], [], []),
             new CaseExplanation(ScreeningAssessment.Review, [], [], [], changes), null, null, T0);
         var rows = CaseReport.Of(new CaseRecord(new CaseId("c1"), "s1", new TriggerEventId("e1"), CaseStatus.Open, 2, 1, T0, T0), revision, ReportView.Summary).Tables.Single(t => t.Name == "變更").Rows;
 
-        Assert.Equal([("不符合（NO_HIT）", "不符合（待審核）（REVIEW）"), (null, "不符合（待審核）（REVIEW）")], rows.Select(r => ((string?)r[3], (string?)r[4])));
+        Assert.Equal([("不符合（NO_HIT）", "不符合（待審核）（REVIEW）"), (null, "不符合（待審核）（REVIEW）"), ("符合（待審核）（REVIEW）", null)],
+            rows.Select(r => ((string?)r[3], (string?)r[4])));
     }
 
     // A pair whose note quotes both birth dates (the calendar-year pattern): no cell of the summary view holds a date or the

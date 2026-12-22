@@ -28,4 +28,7 @@ public sealed record IdentityResult(
 
     [Description("比對權重（Fellegi-Sunter）：每個比對到的證據群組一項權重（log2(m/u)，表示相符的層級最低為 0），總和不是機率；自然人受檢對象對人物記錄才有，其他為 null")]
     public MatchWeight? MatchWeight { get; init; }
+
+    [Description("很可能是同一人（PROBABLE_MATCH），憑唯一識別碼或強力佐證（第三階段第 2、3 列），且沒有任何阻擋自動 MATCH 的反證（組織記錄：沒有矛盾的其他識別碼）；只有此時待審核傾向符合")]
+    public bool StrongWithoutConcludingRule { get; init; }
 }

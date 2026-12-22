@@ -2736,7 +2736,7 @@
           "identityDecision",
           "pairResult",
           "pairReasonCodes",
-          "leansNoMatch",
+          "leaning",
           "disposition",
           "reasonCodes",
           "dataQualityFindings",
@@ -2887,9 +2887,9 @@
             },
             "description": "對外結果的理由碼"
           },
-          "leansNoMatch": {
-            "type": "boolean",
-            "description": "此組合待審核且傾向不符合（REVIEW_LEANS_NO_MATCH）：結果仍為 REVIEW，寫成不符合（待審核）"
+          "leaning": {
+            "description": "待審核組合的傾向（只在 REVIEW 旁）：TOWARD_NO_MATCH 寫成不符合（待審核）、TOWARD_MATCH 寫成符合（待審核），結果仍為 REVIEW；其餘為 NONE",
+            "$ref": "#/components/schemas/Leaning"
           },
           "disposition": {
             "description": "第 22 條建議，僅供參考",
@@ -3022,7 +3022,7 @@
           "identity",
           "pairResult",
           "pairReasonCodes",
-          "leansNoMatch",
+          "leaning",
           "disposition"
         ],
         "type": "object",
@@ -3073,9 +3073,9 @@
             },
             "description": "對外結果的理由碼"
           },
-          "leansNoMatch": {
-            "type": "boolean",
-            "description": "此組合待審核且傾向不符合（REVIEW_LEANS_NO_MATCH）：結果仍為 REVIEW，寫成不符合（待審核）"
+          "leaning": {
+            "description": "待審核組合的傾向（只在 REVIEW 旁）：TOWARD_NO_MATCH 寫成不符合（待審核）、TOWARD_MATCH 寫成符合（待審核），結果仍為 REVIEW；其餘為 NONE",
+            "$ref": "#/components/schemas/Leaning"
           },
           "disposition": {
             "description": "第 22 條建議，僅供參考",
@@ -3288,6 +3288,10 @@
                 "$ref": "#/components/schemas/MatchWeight"
               }
             ]
+          },
+          "strongWithoutConcludingRule": {
+            "type": "boolean",
+            "description": "很可能是同一人（PROBABLE_MATCH），憑唯一識別碼或強力佐證（第三階段第 2、3 列），且沒有任何阻擋自動 MATCH 的反證（組織記錄：沒有矛盾的其他識別碼）；只有此時待審核傾向符合"
           }
         }
       },
@@ -3470,6 +3474,13 @@
           "RUNNING",
           "SUCCEEDED",
           "DEAD_LETTER"
+        ]
+      },
+      "Leaning": {
+        "enum": [
+          "NONE",
+          "TOWARD_NO_MATCH",
+          "TOWARD_MATCH"
         ]
       },
       "LegalStage": {
@@ -4859,15 +4870,13 @@
             ],
             "description": "變更後"
           },
-          "fromLeansNoMatch": {
-            "type": "boolean",
-            "description": "變更前的結果待審核且傾向不符合（REVIEW_LEANS_NO_MATCH），寫成不符合（待審核）",
-            "default": false
+          "fromLeaning": {
+            "description": "變更前的結果的傾向（只在 REVIEW 旁，否則 NONE）",
+            "$ref": "#/components/schemas/Leaning"
           },
-          "toLeansNoMatch": {
-            "type": "boolean",
-            "description": "變更後的結果待審核且傾向不符合（REVIEW_LEANS_NO_MATCH），寫成不符合（待審核）",
-            "default": false
+          "toLeaning": {
+            "description": "變更後的結果的傾向（只在 REVIEW 旁，否則 NONE）",
+            "$ref": "#/components/schemas/Leaning"
           }
         }
       },

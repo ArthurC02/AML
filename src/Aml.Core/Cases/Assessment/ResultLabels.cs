@@ -8,14 +8,19 @@ public static class ResultLabels
     public const string NoMatch = "不符合";
     public const string Review = "待審核";
 
-    /// <summary>A REVIEW that leans toward NO_MATCH (user, 2026-12-18): still REVIEW, worded so; its code stays REVIEW.</summary>
+    /// <summary>A REVIEW that leans: still REVIEW, worded so (NO_MATCH: user, 2026-12-18; MATCH: the session's reading, 2026-12-21).</summary>
     public const string ReviewLeaningNoMatch = $"{NoMatch}（{Review}）";
+    public const string ReviewLeaningMatch = $"{Match}（{Review}）";
 
     public static readonly IReadOnlyList<string> InOrder = [Match, Review, NoMatch];
 
-    /// <summary>A pair's result: <see cref="ReviewLeaningNoMatch"/> for a REVIEW that leans, else <see cref="Of(ScreeningAssessment)"/>.</summary>
-    public static string Of(ScreeningAssessment result, bool leansNoMatch) =>
-        result == ScreeningAssessment.Review && leansNoMatch ? ReviewLeaningNoMatch : Of(result);
+    /// <summary>A pair's result: a REVIEW that leans worded by its leaning, else <see cref="Of(ScreeningAssessment)"/>.</summary>
+    public static string Of(ScreeningAssessment result, Leaning leaning) => (result, leaning) switch
+    {
+        (ScreeningAssessment.Review, Leaning.TowardNoMatch) => ReviewLeaningNoMatch,
+        (ScreeningAssessment.Review, Leaning.TowardMatch) => ReviewLeaningMatch,
+        _ => Of(result),
+    };
 
     // No discard arm: a new enum value fails the build (CS8509); a value outside the enum throws SwitchExpressionException.
 #pragma warning disable CS8524

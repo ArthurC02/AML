@@ -150,4 +150,4 @@ CREATE TABLE list_profile (
 );
 
 -- The format of this file; must equal StoredFormat.Version (checked at startup and by SqliteDatabaseTests).
-PRAGMA user_version = 15;
+PRAGMA user_version = 17;

@@ -55,7 +55,7 @@ public sealed record HitExplanation(
     [property: Description("此組合的對外結果")] ScreeningAssessment PairResult,
     [property: Description("複核優先序")] ReviewPriority? ReviewPriority,
     [property: Description("對外結果的理由碼")] IReadOnlyList<string> PairReasonCodes,
-    [property: Description("此組合待審核且傾向不符合（REVIEW_LEANS_NO_MATCH）：結果仍為 REVIEW，寫成不符合（待審核）")] bool LeansNoMatch,
+    [property: Description("待審核組合的傾向（只在 REVIEW 旁）：TOWARD_NO_MATCH 寫成不符合（待審核）、TOWARD_MATCH 寫成符合（待審核），結果仍為 REVIEW；其餘為 NONE")] Leaning Leaning,
     [property: Description("第 22 條建議，僅供參考")] DispositionRecommendation Disposition,
     [property: Description("身分判斷的理由碼")] IReadOnlyList<string> ReasonCodes,
     [property: Description("資料品質 finding，見 /api/codes")] IReadOnlyList<string> DataQualityFindings,

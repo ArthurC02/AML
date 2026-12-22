@@ -82,6 +82,9 @@ public static class EvidenceBuilder
     internal static HashSet<string> ComparedCountries(IEnumerable<string> values) =>
         values.SelectMany(SourceValues.TypedCountries).ToHashSet(StringComparer.Ordinal);
 
+    internal static bool ReadAsCountries(string value) =>
+        SourceValues.NullIfPlaceholder(value) is null || SourceValues.TypedCountries(value).Count > 0 && (Countries.IsAlpha2(value.Trim()) || !SourceValues.CountryValues(value).Ambiguous);
+
     private static Evidence Prerequisite(EvidenceGroup g, ComparisonStatus status, string? detail = null) =>
         new(g, Direction.Prerequisite, status, Strength.None, detail);
 

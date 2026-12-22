@@ -49,16 +49,22 @@ public class ScreeningTests
     public void Result_label_per_matrix_cell(ConditionStatus status, IdentityDecision identity, string expected) =>
         Assert.Equal(expected, ResultLabels.Of(AssessmentPolicy.Combine(status, identity)));
 
-    // screening-and-sources.md#result-labels: a leaning REVIEW reads 不符合（待審核） (user, 2026-12-18); the leaning words no
-    // other result, which keeps its own label.
+    // screening-and-sources.md#result-labels: a REVIEW leaning toward NO_MATCH reads 不符合（待審核） (user, 2026-12-18), toward
+    // MATCH 符合（待審核） (the Claude session's reading, 2026-12-21); the leaning words no other result, which keeps its own label.
     [Theory]
-    [InlineData(ScreeningAssessment.Review, "不符合（待審核）")]
-    [InlineData(ScreeningAssessment.Hit, "符合")]
-    [InlineData(ScreeningAssessment.NoHit, "不符合")]
-    [InlineData(ScreeningAssessment.NotApplicable, "不符合")]
-    [InlineData(ScreeningAssessment.NotEvaluated, "待審核")]
-    public void Only_a_REVIEW_is_worded_by_its_leaning(ScreeningAssessment result, string expected) =>
-        Assert.Equal(expected, ResultLabels.Of(result, leansNoMatch: true));
+    [InlineData(ScreeningAssessment.Review, Leaning.TowardNoMatch, "不符合（待審核）")]
+    [InlineData(ScreeningAssessment.Review, Leaning.TowardMatch, "符合（待審核）")]
+    [InlineData(ScreeningAssessment.Review, Leaning.None, "待審核")]
+    [InlineData(ScreeningAssessment.Hit, Leaning.TowardNoMatch, "符合")]
+    [InlineData(ScreeningAssessment.Hit, Leaning.TowardMatch, "符合")]
+    [InlineData(ScreeningAssessment.NoHit, Leaning.TowardNoMatch, "不符合")]
+    [InlineData(ScreeningAssessment.NoHit, Leaning.TowardMatch, "不符合")]
+    [InlineData(ScreeningAssessment.NotApplicable, Leaning.TowardNoMatch, "不符合")]
+    [InlineData(ScreeningAssessment.NotApplicable, Leaning.TowardMatch, "不符合")]
+    [InlineData(ScreeningAssessment.NotEvaluated, Leaning.TowardNoMatch, "待審核")]
+    [InlineData(ScreeningAssessment.NotEvaluated, Leaning.TowardMatch, "待審核")]
+    public void Only_a_REVIEW_is_worded_by_its_leaning(ScreeningAssessment result, Leaning leaning, string expected) =>
+        Assert.Equal(expected, ResultLabels.Of(result, leaning));
 
     // Every result has a label, NOT_EVALUATED (a partial analysis) included; a value outside the enum throws; counts run
     // 符合, 待審核, 不符合, exactly three (pipeline-api-and-batch.md#result-labels).
@@ -180,7 +186,7 @@ public class ScreeningTests
         Assert.Equal(ScreeningAssessment.NotEvaluated, CaseLifecycle.Aggregate(a));
     }
 
-    private static PairSnapshot Pair(ScreeningAssessment result, IdentityDecision identity, params string[] reasons) => new(ProfileKey.Of("DJ:1"), result, false, identity, reasons);
+    private static PairSnapshot Pair(ScreeningAssessment result, IdentityDecision identity, params string[] reasons) => new(ProfileKey.Of("DJ:1"), result, Leaning.None, identity, reasons);
 
     [Fact]
     public void Revision_changes_list_each_transition_of_a_pair()
@@ -190,7 +196,7 @@ public class ScreeningTests
 
         Assert.Empty(Compare(Pair(ScreeningAssessment.Review, IdentityDecision.Review, "A")));
         Assert.Equal([new PairChange(new("2"), ProfileKey.Of("DJ:2"), PairChangeKind.Added, null, "NO_HIT")],
-            Compare(was, new PairSnapshot(ProfileKey.Of("DJ:2"), ScreeningAssessment.NoHit, false, IdentityDecision.NoMatch, [])));
+            Compare(was, new PairSnapshot(ProfileKey.Of("DJ:2"), ScreeningAssessment.NoHit, Leaning.None, IdentityDecision.NoMatch, [])));
         Assert.Equal([new PairChange(new("1"), ProfileKey.Of("DJ:1"), PairChangeKind.Removed, "REVIEW", null)], Compare());
         Assert.Equal([new PairChange(new("1"), ProfileKey.Of("DJ:1"), PairChangeKind.ResultChanged, "REVIEW", "NOT_APPLICABLE")],
             Compare(Pair(ScreeningAssessment.NotApplicable, IdentityDecision.Review, "A")));
@@ -203,24 +209,26 @@ public class ScreeningTests
             Compare(Pair(ScreeningAssessment.Review, IdentityDecision.Review, "A", "B")));
     }
 
-    private static CaseAnalysis Reviewed(bool leans) => new([new HitResult(Profile("Special Interest Person (SIP)", "Fraud"), 1, [],
+    private static CaseAnalysis Reviewed(Leaning leaning) => new([new HitResult(Profile("Special Interest Person (SIP)", "Fraud"), 1, [],
         new IdentityResult(new Dictionary<EvidenceGroup, Evidence>(), null, 6, IdentityDecision.Review, [ReasonCodes.NoNonPrerequisiteSupport]),
-        ScreeningAssessment.Review, ReviewPriority.Low, leans ? [AssessmentPolicy.ReviewLeansNoMatch] : [], leans, new DispositionRecommendation(null, [], []))], [], []);
+        ScreeningAssessment.Review, ReviewPriority.Low, AssessmentPolicy.LeaningCode(leaning) is { } code ? [code] : [], leaning, new DispositionRecommendation(null, [], []))], [], []);
 
-    // screening-and-sources.md#leaning-of-a-review: the leaning changes only the wording, so a leaning that alone changes is
-    // no change; a change that words a result carries the leaning of each side.
-    [Fact]
-    public void A_leaning_alone_is_no_change_and_a_worded_result_keeps_its_leaning()
+    // pipeline-api-and-batch.md#explanation-contents: the leaning's own pair code changes only the wording, so it is no
+    // reason change; a change that words a result carries the leaning of each side.
+    [Theory]
+    [InlineData(Leaning.TowardNoMatch)]
+    [InlineData(Leaning.TowardMatch)]
+    public void The_leanings_own_pair_code_is_no_change_and_a_worded_result_keeps_its_leaning(Leaning leans)
     {
-        var leaning = RevisionChanges.Snapshot(Reviewed(leans: true));
+        var leaning = RevisionChanges.Snapshot(Reviewed(leans));
         var key = ProfileKey.Of("DJ:1");
 
-        Assert.Empty(RevisionChanges.Compare(RevisionChanges.Snapshot(Reviewed(leans: false)), leaning));
-        Assert.Empty(RevisionChanges.Compare(leaning, RevisionChanges.Snapshot(Reviewed(leans: false))));
-        Assert.Equal([new PairChange(new("1"), key, PairChangeKind.Added, null, "REVIEW", ToLeansNoMatch: true)], RevisionChanges.Compare([], leaning));
-        Assert.Equal([new PairChange(new("1"), key, PairChangeKind.Removed, "REVIEW", null, FromLeansNoMatch: true)], RevisionChanges.Compare(leaning, []));
-        Assert.Equal([new PairChange(new("1"), key, PairChangeKind.ResultChanged, "NO_HIT", "REVIEW", ToLeansNoMatch: true)],
-            RevisionChanges.Compare([new PairSnapshot(key, ScreeningAssessment.NoHit, false, IdentityDecision.Review, [ReasonCodes.NoNonPrerequisiteSupport])], leaning));
+        Assert.Empty(RevisionChanges.Compare(RevisionChanges.Snapshot(Reviewed(Leaning.None)), leaning));
+        Assert.Empty(RevisionChanges.Compare(leaning, RevisionChanges.Snapshot(Reviewed(Leaning.None))));
+        Assert.Equal([new PairChange(new("1"), key, PairChangeKind.Added, null, "REVIEW", ToLeaning: leans)], RevisionChanges.Compare([], leaning));
+        Assert.Equal([new PairChange(new("1"), key, PairChangeKind.Removed, "REVIEW", null, FromLeaning: leans)], RevisionChanges.Compare(leaning, []));
+        Assert.Equal([new PairChange(new("1"), key, PairChangeKind.ResultChanged, "NO_HIT", "REVIEW", ToLeaning: leans)],
+            RevisionChanges.Compare([new PairSnapshot(key, ScreeningAssessment.NoHit, Leaning.None, IdentityDecision.Review, [ReasonCodes.NoNonPrerequisiteSupport])], leaning));
     }
 
     private static DispositionRecommendation Recommend(string[] subjectNationality, string[] profileCitizenship, IdentityDecision decision,

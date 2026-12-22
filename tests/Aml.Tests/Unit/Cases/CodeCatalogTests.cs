@@ -119,7 +119,7 @@ public class CodeCatalogTests
     {
         Assert.Subset(CodeCatalog.EnumKinds.Keys.ToHashSet(), new HashSet<Type>
         {
-            typeof(Core.SharedKernel.Direction), typeof(Core.SharedKernel.Strength), typeof(Core.Cases.Assessment.ReviewPriority),
+            typeof(Core.SharedKernel.Direction), typeof(Core.SharedKernel.Strength), typeof(Core.Cases.Assessment.ReviewPriority), typeof(Core.Cases.Assessment.Leaning),
             typeof(Core.IdentityAdjudication.IdentityDecision), typeof(Core.SharedKernel.EvidenceGroup), typeof(Core.Cases.Assessment.Recommendation),
             typeof(Core.PublicTextReading.Pages.PageStatus), typeof(Core.PublicTextReading.Pages.PublicationSource), typeof(Core.Search.SearchRunStatus),
             typeof(Core.PublicTextReading.Identifiers.NewsIdentifierKind), typeof(Core.SharedKernel.Sensitivity),
@@ -190,7 +190,7 @@ public class CodeCatalogTests
     [Theory]
     [InlineData("CONFLICT", "ASSUMPTION", "COMPARISON_STATUS", "EVIDENCE_DIRECTION")]
     [InlineData("UNCERTAIN", "AML_RELEVANCE", "COMPARISON_STATUS")]
-    [InlineData("NONE", "EVIDENCE_STRENGTH", "PAGE_CATEGORY")]
+    [InlineData("NONE", "EVIDENCE_STRENGTH", "PAGE_CATEGORY", "REVIEW_LEANING")]
     [InlineData("HIGH", "EVIDENCE_STRENGTH", "REVIEW_PRIORITY")]
     [InlineData("LOW", "EVIDENCE_STRENGTH", "REVIEW_PRIORITY")]
     [InlineData("REVIEW", "IDENTITY_DECISION", "SCREENING_RESULT")]
@@ -216,7 +216,7 @@ public class CodeCatalogTests
         Assert.Equal(
             ["CONFLICT: ASSUMPTION, COMPARISON_STATUS, EVIDENCE_DIRECTION", "DOCUMENT: EVIDENCE_GROUP, RETRIEVAL_ROUTE", "FAILED: PAGE_STATUS, SEARCH_RUN_STATUS", "GENDER: EVIDENCE_GROUP, NEWS_IDENTIFIER_KIND",
                 "HIGH: EVIDENCE_STRENGTH, REVIEW_PRIORITY", "LOW: EVIDENCE_STRENGTH, REVIEW_PRIORITY", "MISSING: INPUT_PROBLEM, PUBLICATION_SOURCE",
-                "NATIONALITY: EVIDENCE_GROUP, NEWS_IDENTIFIER_KIND", "NONE: EVIDENCE_STRENGTH, PAGE_CATEGORY", "PENDING: JOB_STATUS, PAGE_STATUS",
+                "NATIONALITY: EVIDENCE_GROUP, NEWS_IDENTIFIER_KIND", "NONE: EVIDENCE_STRENGTH, PAGE_CATEGORY, REVIEW_LEANING", "PENDING: JOB_STATUS, PAGE_STATUS",
                 "REVIEW: IDENTITY_DECISION, SCREENING_RESULT", "UNCERTAIN: AML_RELEVANCE, COMPARISON_STATUS"],
             CodeCatalog.All.Values.GroupBy(e => e.Code).Where(g => g.Count() > 1)
                 .Select(g => $"{g.Key}: {string.Join(", ", g.Select(e => e.Kind).Order())}").Order());

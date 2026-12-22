@@ -106,7 +106,7 @@ public static partial class ExplanationBuilder
                 h.Identity.HardConflict is { } hc ? SummarySentences.HardConflictBasis(hc)
                     : h.Identity.ReasonCodes is [ReasonCodes.FsWeightNoMatch, ..] ? SummarySentences.WeightBasis(ReasonCodes.FsWeightNoMatch)
                     : h.Identity.Stage3Row is { } row ? SummarySentences.Stage3Basis(row) : h.Identity.ReasonCodes[0]))
-        + SummarySentences.PairResult(ResultLabels.Of(h.PairResult, h.LeansNoMatch), EnumCodes.Code(h.PairResult))
+        + SummarySentences.PairResult(ResultLabels.Of(h.PairResult, h.Leaning), EnumCodes.Code(h.PairResult))
         + (h.ReviewPriority is { } pr ? SummarySentences.ReviewPriority(CodeCatalog.Worded(pr)) : "")
         + SummarySentences.Reasons(Join(h.Identity.ReasonCodes.Concat(h.PairReasonCodes).Select(CodeCatalog.Worded)))
         + (h.Identity.Decision == IdentityDecision.Match ? SummarySentences.HumansDispose : "")

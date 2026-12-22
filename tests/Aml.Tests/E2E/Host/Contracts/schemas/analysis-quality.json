@@ -1,5 +1,5 @@
 {
-  "$id": "aml:AnalysisQuality:v15",
+  "$id": "aml:AnalysisQuality:v17",
   "type": [
     "object",
     "null"

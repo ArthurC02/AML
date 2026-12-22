@@ -38,6 +38,73 @@ public class EntityDecisionTests
     // No identifier compares, the same firm name on both sides (identity-adjudication.md#organisation-name-comparison).
     private const string NameAgreement = "ENTITY_NAME_AGREEMENT";
     private const int Row5 = Stage3Rows.PartialSupport;
+    private static readonly Address InTaiwan = new("永久地址", "臺北市中山區光明路220號", "臺北市中山區光明路220號", "TW");
+    private static readonly Address Abroad = new("通訊位址", "1 Queen's Road Central, Hong Kong", null, "HK");
+
+    // An ambiguous nationality: by R1 the same as none given (identity-rules.md#missing-ambiguous-and-real-values).
+    private static ScreenedSubject Unreadable(ScreenedSubject s) => s with { Nationalities = [], Findings = [$"{Findings.Ambiguous}:國籍 1"] };
+
+    public enum Nationality { Empty, Taiwan, HongKong, HongKongAndJapan, Placeholder, Ambiguous, Unrecognised, AmbiguousBesideHongKong }
+
+    public enum Addressed { None, Taiwan, Abroad }
+
+    private static (string[] Nationalities, string[] Findings) Written(Nationality nationality) => nationality switch
+    {
+        Nationality.Empty => (Array.Empty<string>(), Array.Empty<string>()),
+        Nationality.Taiwan => (["TW"], []),
+        Nationality.HongKong => (["HK"], []),
+        Nationality.HongKongAndJapan => (["HK", "JP"], []),
+        Nationality.Placeholder => ([], ["PLACEHOLDER_TEXT:國籍 1"]),
+        Nationality.Ambiguous => ([], [$"{Findings.Ambiguous}:國籍 1"]),
+        Nationality.AmbiguousBesideHongKong => (["HK"], [$"{Findings.Ambiguous}:國籍 2"]),
+        _ => (["Atlantis"], []),
+    };
+
+    // A legal person's uniform number decides directly (user, 2026-12-21), its nationality Taiwan or not filled in (empty, or no
+    // value read as a country): the addresses never change the MATCH on a Taiwan record.
+    [Theory]
+    [InlineData(Nationality.Empty, Addressed.None)]
+    [InlineData(Nationality.Empty, Addressed.Taiwan)]
+    [InlineData(Nationality.Empty, Addressed.Abroad)]
+    [InlineData(Nationality.Taiwan, Addressed.None)]
+    [InlineData(Nationality.Taiwan, Addressed.Taiwan)]
+    [InlineData(Nationality.Taiwan, Addressed.Abroad)]
+    [InlineData(Nationality.Placeholder, Addressed.None)]
+    [InlineData(Nationality.Placeholder, Addressed.Taiwan)]
+    [InlineData(Nationality.Placeholder, Addressed.Abroad)]
+    [InlineData(Nationality.Ambiguous, Addressed.None)]
+    [InlineData(Nationality.Ambiguous, Addressed.Taiwan)]
+    [InlineData(Nationality.Ambiguous, Addressed.Abroad)]
+    [InlineData(Nationality.Unrecognised, Addressed.None)]
+    [InlineData(Nationality.Unrecognised, Addressed.Taiwan)]
+    [InlineData(Nationality.Unrecognised, Addressed.Abroad)]
+    public void An_equal_valid_uniform_number_of_a_taiwan_record_concludes_match_whatever_the_nationality_and_addresses(Nationality nationality, Addressed addressed)
+    {
+        var (nationalities, findings) = Written(nationality);
+        Address[] addresses = addressed switch { Addressed.None => [], Addressed.Taiwan => [InTaiwan], _ => [Abroad] };
+        var r = IdentityDecisionPolicy.Decide(Company(Number) with { Nationalities = nationalities, Findings = findings, Addresses = addresses }, Entity(Registration(Number)));
+
+        Assert.Equal((IdentityDecision.Match, (int?)null, Match), (r.Decision, r.Stage3Row, string.Join(",", r.ReasonCodes)));
+        Assert.Equal(Exact, r.Evidence[EvidenceGroup.EntityIdentifier].Status);
+    }
+
+    // A nationality naming another country is filled in: the tax field is that registry's, so it never compares with a Taiwan
+    // record, equal or different (the Claude session's reading, 2026-12-21): REVIEW on the firm names as before the rulings.
+    [Theory]
+    [InlineData(Nationality.HongKong, true)]
+    [InlineData(Nationality.HongKong, false)]
+    [InlineData(Nationality.HongKongAndJapan, true)]
+    [InlineData(Nationality.HongKongAndJapan, false)]
+    [InlineData(Nationality.AmbiguousBesideHongKong, true)]
+    [InlineData(Nationality.AmbiguousBesideHongKong, false)]
+    public void A_tax_number_of_a_subject_naming_another_country_never_compares_with_a_taiwan_record(Nationality nationality, bool equal)
+    {
+        var (nationalities, findings) = Written(nationality);
+        var r = IdentityDecisionPolicy.Decide(Company(Number) with { Nationalities = nationalities, Findings = findings }, Entity(Registration(equal ? Number : "24536817")));
+
+        Assert.Equal((IdentityDecision.Review, (int?)Row5, NameAgreement), (r.Decision, r.Stage3Row, string.Join(",", r.ReasonCodes)));
+        Assert.Equal(Uncertain, r.Evidence[EvidenceGroup.EntityIdentifier].Status);
+    }
     private const IdentityDecision Probable = IdentityDecision.ProbableMatch;
     private const int Row2 = Stage3Rows.UniqueIdentifier;
 
@@ -79,8 +146,25 @@ public class EntityDecisionTests
     [InlineData("subject nationality written Taiwan", IdentityDecision.Match, null, Match, Exact, null)]
     [InlineData("subject nationality written 中華民國", IdentityDecision.Match, null, Match, Exact, null)]
     [InlineData("subject nationalities TW and HK", IdentityDecision.Match, null, Match, Exact, null)]
-    [InlineData("subject nationality given, not a country", IdentityDecision.Review, Row5, NameAgreement, Uncertain, null)]
-    [InlineData("subject nationality read as ambiguous", IdentityDecision.Review, Row5, NameAgreement, Uncertain, null)]
+    // A nationality not read as a country is the field not filled in (user, 2026-12-21), so the tax field is Taiwan's as with
+    // none given (identity-rules.md#direct-entity-identifier-match): each exclusion gives what it gives with a Taiwan nationality;
+    // beside a real other country (HK) the nationality is filled in and the Taiwan record is not compared.
+    [InlineData("subject nationality given, not a country", IdentityDecision.Match, null, Match, Exact, null)]
+    [InlineData("subject nationality read as ambiguous", IdentityDecision.Match, null, Match, Exact, null)]
+    [InlineData("subject nationality placeholder text", IdentityDecision.Match, null, Match, Exact, null)]
+    [InlineData("subject nationality ambiguous, names differ", IdentityDecision.Match, null, Match, Exact,
+        "登記號碼相同，但名稱不完全相同：受檢對象「鼎盛資產管理股份有限公司」；名單 DJ:9「宏遠投資股份有限公司」；依登記號碼判定為同一實體，請留意名稱差異（更名、譯名或分支機構）")]
+    [InlineData("subject nationality ambiguous, different number", IdentityDecision.Review, Stage3Rows.Conflict, Conflicting, Conflict, null)]
+    [InlineData("subject nationality ambiguous, profile registered in HK", IdentityDecision.Review, Row5, NameAgreement, Uncertain, null)]
+    [InlineData("subject nationality ambiguous, profile without a country", IdentityDecision.Review, Row5, NameAgreement, Uncertain, null)]
+    [InlineData("subject nationality ambiguous, equal number failing the check", Probable, Row2, Agreement, Exact, null)]
+    [InlineData("subject nationality ambiguous beside HK", IdentityDecision.Review, Row5, NameAgreement, Uncertain, null)]
+    [InlineData("subject nationality ambiguous, profile holds a second number of the registry", Probable, Row2, Agreement, Exact,
+        "登記號碼相同，但名單 DJ:9另載同一登記處（TW）的其他登記號碼，可能不是同一家公司；未自動判定，請覆核")]
+    [InlineData("subject nationality ambiguous, vessel record", Probable, Row2, Agreement, Exact, null)]
+    [InlineData("subject nationality ambiguous, sole proprietor", Probable, Row2, Agreement, Exact, null)]
+    [InlineData("subject nationality ambiguous, generic label on the profile", Probable, Row2, Agreement, Exact, null)]
+    [InlineData("subject nationality ambiguous, natural-person subject with a tax field", IdentityDecision.Review, null, NonPerson, null, null)]
     [InlineData("subject without a nationality, a finding on another field", IdentityDecision.Match, null, Match, Exact, null)]
     [InlineData("several IMO numbers on the profile, one equal", Probable, Row2, Agreement, Exact,
         "船舶 IMO 號碼相同，但名單 DJ:9另載其他 IMO 號碼，可能不是同一艘船；未自動判定，請覆核")]
@@ -183,8 +267,20 @@ public class EntityDecisionTests
             "subject nationality written Taiwan" => (s with { Nationalities = ["Taiwan"] }, p),
             "subject nationality written 中華民國" => (s with { Nationalities = ["中華民國"] }, p),
             "subject nationalities TW and HK" => (s with { Nationalities = ["TW", "HK"] }, p),
-            "subject nationality given, not a country" => (s with { Nationalities = ["Atlantis"] }, p),
-            "subject nationality read as ambiguous" => (s with { Nationalities = [], Findings = [$"{Findings.Ambiguous}:國籍 1"] }, p),
+            "subject nationality given, not a country" => (s with { Nationalities = ["Atlantis"], Addresses = [InTaiwan] }, p),
+            "subject nationality read as ambiguous" => (Unreadable(s), p),
+            "subject nationality placeholder text" => (s with { Nationalities = [], Findings = ["PLACEHOLDER_TEXT:國籍 1"], Addresses = [InTaiwan] }, p),
+            "subject nationality ambiguous, sole proprietor" => (Unreadable(s) with { PartyType = "Natural Person (sole proprietor)" }, p),
+            "subject nationality ambiguous, generic label on the profile" => (Unreadable(s), Entity(Registration(Number, label: "公司登記"))),
+            "subject nationality ambiguous, natural-person subject with a tax field" => (Unreadable(s) with { PartyType = "個人" }, p),
+            "subject nationality ambiguous, names differ" => (Unreadable(s), p with { Names = ["宏遠投資股份有限公司"] }),
+            "subject nationality ambiguous, different number" => (Unreadable(s), Entity(Registration("24536817"))),
+            "subject nationality ambiguous, profile registered in HK" => (Unreadable(s), Entity(Registration(Number, "HK"))),
+            "subject nationality ambiguous, profile without a country" => (Unreadable(s), Entity(Registration(Number, null))),
+            "subject nationality ambiguous, equal number failing the check" => (Unreadable(Company("53917463")), Entity(Registration("53917463"))),
+            "subject nationality ambiguous beside HK" => (s with { Nationalities = ["HK"], Findings = [$"{Findings.Ambiguous}:國籍 2"] }, p),
+            "subject nationality ambiguous, profile holds a second number of the registry" => (Unreadable(s), Entity(Registration("86427531"), Registration(Number))),
+            "subject nationality ambiguous, vessel record" => (Unreadable(s), p with { RecordType = "Vessel" }),
             "subject without a nationality, a finding on another field" => (s with { Nationalities = [], Findings = [$"{Findings.Ambiguous}:地址", "PLACEHOLDER_TEXT:電話"] }, p),
             "several IMO numbers on the profile, one equal" => (Vessel(), Ship(ImoNumber("IMO 9234563"), ImoNumber("IMO 9123453"))),
             "equal number, no pair of names the same" => (s with { Names = [Firm, "Dingsheng Asset Management Co."] },

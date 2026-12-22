@@ -19,13 +19,21 @@ internal static class EntityDecision
     /// <summary>docs/domain/identity-rules.md#direct-entity-identifier-match (user, 2026-12-08); nothing here is automatic NO_MATCH.</summary>
     internal static IdentityResult Decide(CandidatePair pair, Dictionary<EvidenceGroup, Evidence> e)
     {
-        const EvidenceGroup g = EvidenceGroup.EntityIdentifier;
         var (s, p) = (pair.Subject, pair.Profile);
         if (!s.IsEntity) return new IdentityResult(e, null, null, IdentityDecision.Review, [ReasonCodes.NonPersonSubjectReview]);
-        var subject = SubjectEntityIdentifiers(s);
+        var subject = new[] { s.Document, TaxRegistration(s) }.OfType<Document>().Where(d => d.DocumentType.IsEntity).ToList();
         var profile = (p.Documents ?? []).Where(d => d.DocumentType.IsEntity).ToList();
-        var comparable = subject.SelectMany(a => profile.Where(b => EvidenceBuilder.AreComparable(a, b)), (a, b) => (a, b)).ToList();
-        if (comparable.Count == 0) return NoComparableIdentifier(e, subject, profile);
+        var comparable = Comparable(subject, profile);
+        return comparable.Count == 0 ? NoComparableIdentifier(e, subject, profile) : Compared(pair, e, comparable, subject, profile);
+    }
+
+    private static List<(Document a, Document b)> Comparable(List<Document> subject, List<Document> profile) =>
+        subject.SelectMany(a => profile.Where(b => EvidenceBuilder.AreComparable(a, b)), (a, b) => (a, b)).ToList();
+
+    private static IdentityResult Compared(CandidatePair pair, Dictionary<EvidenceGroup, Evidence> e, List<(Document a, Document b)> comparable,
+        List<Document> subject, List<Document> profile)
+    {
+        const EvidenceGroup g = EvidenceGroup.EntityIdentifier;
         var equal = comparable.Where(x => x.a.ComparableNumber(person: false) == x.b.ComparableNumber(person: false)).ToList();
         if (equal.Count > 0) return EqualIdentifiers(pair, e, equal, comparable, subject, profile);
         e[g] = new(g, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.EntityIdentifierConflict);
@@ -63,7 +71,8 @@ internal static class EntityDecision
         if (deciding.Count == 0)
         {
             e[g] = new(g, Direction.Support, ComparisonStatus.Exact, Strength.Unique, Note: identifiers.Select(i => i.Other).FirstOrDefault(n => n is not null));
-            return new IdentityResult(e, null, Stage3Rows.UniqueIdentifier, IdentityDecision.ProbableMatch, [ReasonCodes.EntityIdentifierAgreement]);
+            return new IdentityResult(e, null, Stage3Rows.UniqueIdentifier, IdentityDecision.ProbableMatch, [ReasonCodes.EntityIdentifierAgreement])
+            { StrongWithoutConcludingRule = identifiers.TrueForAll(i => i.Other is null) };
         }
         var imo = !deciding.Exists(t => t.IsRegistration);
         e[g] = new(g, Direction.Support, ComparisonStatus.Exact, Strength.Unique, imo ? EvidenceDetails.SameImoNumber : null,
@@ -101,21 +110,19 @@ internal static class EntityDecision
                 : EntityWords.ImoDiffers)
             .FirstOrDefault();
 
-    private static List<Document> SubjectEntityIdentifiers(ScreenedSubject s) =>
-        new[] { s.Document, TaxRegistration(s) }.OfType<Document>().Where(d => d.DocumentType.IsEntity).ToList();
+    internal static Document? TaxRegistration(ScreenedSubject s) => s.TaxId is { State: ValueState.Present, Value: { } tax }
+        ? new Document(DocumentType.RegistrationNumber, tax, TaxJurisdiction(s)) { TypeAsWritten = TaxFieldLabel }
+        : null;
 
-    /// <summary>No country where the nationality cannot be read, so a Hong Kong company's number is never read as a 統一編號.</summary>
-    internal static Document? TaxRegistration(ScreenedSubject s)
+    /// <summary>identity-rules.md#direct-entity-identifier-match: a nationality naming no real country is not filled in (user, 2026-12-21).</summary>
+    private static string? TaxJurisdiction(ScreenedSubject s)
     {
-        if (s.TaxId is not { State: ValueState.Present, Value: { } tax }) return null;
         var countries = EvidenceBuilder.ComparedCountries(s.Nationalities);
-        var unread = s.Nationalities.Any(n => SourceValues.NullIfPlaceholder(n) is not null && SourceValues.TypedCountries(n).Count == 0)
+        var unread = !s.Nationalities.All(EvidenceBuilder.ReadAsCountries)
             || s.Findings.Any(f => NationalityUnread.Any(prefix => f.StartsWith(prefix, StringComparison.Ordinal)));
-        var country = countries.Contains(TaiwanIdentity.RegistrationCountry) ? TaiwanIdentity.RegistrationCountry
+        return countries.Contains(TaiwanIdentity.RegistrationCountry) || countries.Count == 0 ? TaiwanIdentity.RegistrationCountry
             : unread ? null
-            : countries.Count == 0 ? TaiwanIdentity.RegistrationCountry
             : countries.Count == 1 ? countries.First() : null;
-        return new Document(DocumentType.RegistrationNumber, tax, country) { TypeAsWritten = TaxFieldLabel };
     }
 
     private const string TaxFieldLabel = "稅號/統一編號";

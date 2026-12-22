@@ -282,7 +282,7 @@ The mapping applies to every mapped category whose flag is `MISSING`, and so to 
 - A pair with several conditions takes the highest result (NOT_APPLICABLE < NO_HIT < REVIEW < HIT); a pair with none is NOT_APPLICABLE.
 - The matrix is the same for every list type: an identity NO_MATCH on a HIT or UNKNOWN Sanction, PEP or RCA condition gives NO_HIT, as on adverse media (no blanket human review). MATCH with a HIT condition gives HIT for those list types too.
 - A candidate Profile without Profile data is not evaluated: it is listed as not evaluated, and the Case result is NOT_EVALUATED.
-- PROBABLE_MATCH is never exposed as the pair or Case result: the identity decision holds it, and the pair surfaces as REVIEW with high priority (normal when the attached news disagrees with the Profile).
+- PROBABLE_MATCH is never exposed as the pair or Case result: the identity decision holds it, and the pair surfaces as REVIEW with high priority (normal when the attached news disagrees with the Profile), [leaning toward MATCH](#leaning-of-a-review) where its evidence is high enough.
 
 ### Review priority
 
@@ -297,23 +297,37 @@ A pair whose result is REVIEW leans toward NO_MATCH, and carries `REVIEW_LEANS_N
 - the identity decision is REVIEW with [evidence against without support](identity-rules.md#evidence-against-without-support);
 - at least one condition is HIT or UNKNOWN, and every such condition is adverse media.
 
+A pair whose result is REVIEW leans toward MATCH, and carries `REVIEW_LEANS_MATCH`, when the information is high enough but no key determination concludes MATCH (user, 2026-12-21: 「如果提供的資訊足夠高，但沒有關鍵判定是MATCH，則為REVIEW(MATCH)」, the direction MATCH confirmed by the user), whatever the list type of the conditions HIT or UNKNOWN. "High enough" is read as (the Claude session's reading, 2026-12-21):
+
+- the identity decision is PROBABLE_MATCH resting on a unique identifier or strong support: [stage 3](identity-rules.md#stage-3-table) row 2 (an agreeing unique identifier, the [equal registration or IMO number](identity-rules.md#direct-entity-identifier-match) that does not conclude included) or row 3 (a strong support combination); a PROBABLE_MATCH on row 4, a name, gender, nationality and birth date agreeing only at the available precision, is not enough (a common name and a birth year may be anyone's);
+- and, against a person record, nothing of the [strong counter-evidence](identity-rules.md#strong-counter-evidence) that blocks every automatic MATCH stands beside it, whichever rule it would have blocked (one list for both: its listed codes, a death before the account opening, notes not read whole, attached news stating another birth date or gender, a source-quality downgrade, a native-name conflict, a model-read person, any conflict among the evidence); this holds for a subject screened as a legal person or sole proprietor against a person record too, a death date the deceased flag contradicts included (such a subject is not downgraded for it, so this bullet alone keeps its leaning away; the Claude session's reading, 2026-12-21);
+- and, against a person record, the document evidence is settled: a Profile holding a different national ID, with the customer's number written only elsewhere on it (the cancelled document conflict of the [hard conflict gate](identity-rules.md#hard-conflict-gate)), contradicts itself and does not lean (the Claude session's reading, 2026-12-21). What is [not counter-evidence](identity-rules.md#strong-counter-evidence) for a MATCH is none for the leaning either, though a rule that concludes MATCH may ask for more;
+- against an organisation or ship record, the pair does not contradict itself: no other identifier of another kind that differs (an equal IMO number beside differing registration numbers, or the reverse) and no second number of the same registry on either side, wherever on the subject the number is written (document or tax field). Differing names and a differing Profile country do not stop it, as they never change what the identifiers decide ([direct entity identifier match](identity-rules.md#direct-entity-identifier-match)).
+Its reaching every list type, its code, its label and the bullets below as they apply to it are the session's reading too: the adverse-media limit of the NO_MATCH leaning exists because a missed listed person costs the most, and a leaning toward MATCH hides no one. Any other PROBABLE_MATCH is a plain REVIEW, 待審核.
+
+A MATCH whose condition is UNKNOWN is REVIEW without a leaning: the identity is concluded, and what is open is the condition, which no leaning speaks to (the Claude session's reading, 2026-12-21).
+
 | Identity | Conditions HIT or UNKNOWN | Leaning |
 |---|---|---|
 | REVIEW, evidence against without support | adverse media only | toward NO_MATCH |
 | REVIEW, evidence against without support | a Sanction, PEP, RCA or any other list type among them | none |
-| REVIEW without that note | any | none |
-| PROBABLE_MATCH | any | none |
+| REVIEW without the note | any | none |
+| PROBABLE_MATCH on stage 3 row 2 or 3, no strong counter-evidence | any list type | toward MATCH |
+| PROBABLE_MATCH on row 4, or beside strong counter-evidence | any | none |
+| MATCH (REVIEW only through an UNKNOWN condition) | any | none |
 
 - The leaning concludes nothing. The result stays REVIEW, its review priority and the Case result unchanged; a person still reviews the pair. Only its wording changes: [result labels](#result-labels).
+- Only a REVIEW result leans: a pair whose conditions are all NOT_HIT (NOT_APPLICABLE) has none.
 - A pair that leans is not a decided pair: it never counts in the decided rate.
 - The rules give the leaning; the evidence score never does.
-- A pair with nothing to compare has no leaning: missing data is no evidence of a different person.
-- A list type other than adverse media has none, because a missed listed person costs the most there. It becomes a NO_MATCH only by a concluding rule with a measured error rate.
-- It reads 不符合（待審核）（REVIEW）, and its code is among the reasons: 傾向不符合（REVIEW_LEANS_NO_MATCH）.
+- A pair with nothing to compare has no leaning toward NO_MATCH: missing data is no evidence of a different person.
+- A list type other than adverse media has no leaning toward NO_MATCH, because a missed listed person costs the most there. It becomes a NO_MATCH only by a concluding rule with a measured error rate.
+- The two leanings never meet on one pair: the leaning toward NO_MATCH needs the identity decision REVIEW, the leaning toward MATCH PROBABLE_MATCH.
+- Toward NO_MATCH it reads 不符合（待審核）（REVIEW）, its code among the reasons: 傾向不符合（REVIEW_LEANS_NO_MATCH）. Toward MATCH it reads 符合（待審核）（REVIEW）, its code 傾向符合（REVIEW_LEANS_MATCH）.
 
 ### Result labels
 
-- A pair or Case result is worded for a person as exactly one of three labels: 符合 (the system concludes the same party with the source condition holding), 不符合 (it concludes not: a different party, or a source condition that does not hold) and 待審核 (everything not concluded). No fourth word. A REVIEW that [leans toward NO_MATCH](#leaning-of-a-review) is worded 不符合（待審核）: still 待審核, the result REVIEW (user, 2026-12-18); how it is counted is below.
+- A pair or Case result is worded for a person as exactly one of three labels: 符合 (the system concludes the same party with the source condition holding), 不符合 (it concludes not: a different party, or a source condition that does not hold) and 待審核 (everything not concluded). No fourth word. A REVIEW that [leans toward NO_MATCH](#leaning-of-a-review) is worded 不符合（待審核）: still 待審核, the result REVIEW (user, 2026-12-18); one that leans toward MATCH is worded 符合（待審核） (user, 2026-12-21: 「…則為REVIEW(MATCH)」; the wording the Claude session's, after the user's 不符合（待審核）); how they are counted is below.
 - A label is the system's result, not a disposition: a person confirms it.
 - The machine values stay the result codes, and every wording keeps the code beside it.
 - The label follows the matrix cell by cell:
@@ -323,16 +337,16 @@ A pair whose result is REVIEW leans toward NO_MATCH, and carries `REVIEW_LEANS_N
 | HIT | MATCH | HIT | 符合 |
 | HIT | NO_MATCH | NO_HIT | 不符合 |
 | HIT | REVIEW | REVIEW | 待審核; 不符合（待審核） when it [leans](#leaning-of-a-review) |
-| HIT | PROBABLE_MATCH | REVIEW | 待審核 |
+| HIT | PROBABLE_MATCH | REVIEW | 待審核; 符合（待審核） when it [leans](#leaning-of-a-review) |
 | UNKNOWN | MATCH | REVIEW | 待審核 |
 | UNKNOWN | NO_MATCH | NO_HIT | 不符合 |
 | UNKNOWN | REVIEW | REVIEW | 待審核; 不符合（待審核） when it [leans](#leaning-of-a-review) |
-| UNKNOWN | PROBABLE_MATCH | REVIEW | 待審核 |
+| UNKNOWN | PROBABLE_MATCH | REVIEW | 待審核; 符合（待審核） when it [leans](#leaning-of-a-review) |
 | NOT_HIT | any | NOT_APPLICABLE | 不符合 |
 
 - A Case result takes the label of the same result: HIT 符合, NO_HIT (a Case without candidates included) 不符合, REVIEW 待審核, NOT_EVALUATED (a partial analysis) 待審核, NOT_APPLICABLE 不符合.
 - NO_HIT and NOT_APPLICABLE share 不符合; the code beside the label tells them apart: 不符合（NO_HIT）, 不符合（NOT_APPLICABLE）.
-- Where results are counted, they are counted by label, each label once, in the order 符合, 待審核, 不符合; NO_HIT and NOT_APPLICABLE hits count together under 不符合; a leaning REVIEW counts under 待審核.
+- Where results are counted, they are counted by label, each label once, in the order 符合, 待審核, 不符合; NO_HIT and NOT_APPLICABLE hits count together under 不符合; a leaning REVIEW, either way, counts under 待審核.
 
 ## Disposition recommendation
 

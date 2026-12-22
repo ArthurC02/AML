@@ -1376,13 +1376,18 @@ public class IdentityRuleTests
     private static readonly Document Passport = new("PASSPORT", "P12345678", "TW");
 
     // The subject's search keys (identity-adjudication.md#the-list-search-of-a-case): its document, and only for a legal
-    // person its tax field as a TW REGISTRATION_NUMBER.
+    // person or other entity its tax field as one REGISTRATION_NUMBER of the jurisdiction its nationality gives: TW where it names
+    // Taiwan or no real country, else the one country it names (identity-rules.md#direct-entity-identifier-match).
     [Theory]
-    [InlineData("個人", "PASSPORT:P12345678:TW")]
-    [InlineData("公司", "PASSPORT:P12345678:TW;REGISTRATION_NUMBER:24536817:TW")]
-    public void The_subject_is_searched_by_its_document_and_a_legal_persons_tax_registration(string partyType, string documents)
+    [InlineData("個人", "", "PASSPORT:P12345678:TW")]
+    [InlineData("公司", "", "PASSPORT:P12345678:TW;REGISTRATION_NUMBER:24536817:TW")]
+    [InlineData("公司", "HK", "PASSPORT:P12345678:TW;REGISTRATION_NUMBER:24536817:HK")]
+    [InlineData("公司", "Atlantis", "PASSPORT:P12345678:TW;REGISTRATION_NUMBER:24536817:TW")]
+    [InlineData("Natural Person (sole proprietor)", "HK", "PASSPORT:P12345678:TW;REGISTRATION_NUMBER:24536817:HK")]
+    [InlineData("Natural Person (sole proprietor)", "Atlantis", "PASSPORT:P12345678:TW;REGISTRATION_NUMBER:24536817:TW")]
+    public void The_subject_is_searched_by_its_document_and_a_legal_persons_tax_registration(string partyType, string nationality, string documents)
     {
-        var s = new ScreenedSubject(SubjectRole.Customer, null, ["福爾摩沙貿易"], null, null, [], Passport, null,
+        var s = new ScreenedSubject(SubjectRole.Customer, null, ["福爾摩沙貿易"], null, null, nationality.Length == 0 ? [] : [nationality], Passport, null,
             new FieldValue("24536817", ValueState.Present), null, [], [], PartyType: partyType);
         Assert.Equal(documents, string.Join(";", Aml.Core.IdentityAdjudication.DecisionOrder.IdentityDecisionPolicy.SearchDocuments(s).Select(d => $"{d.Type}:{d.Number}:{d.Country}")));
     }

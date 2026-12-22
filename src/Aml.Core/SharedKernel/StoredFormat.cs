@@ -5,5 +5,5 @@ public static class StoredFormat
 {
     // Raised when an existing column or the stored JSON format changes; an added optional field leaves it
     // (pipeline-api-and-batch.md#persistence).
-    public const int Version = 15;
+    public const int Version = 17;
 }

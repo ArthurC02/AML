@@ -49,7 +49,7 @@ public sealed partial record CaseReport(IReadOnlyList<ReportTable> Tables, DateT
 
     private static ReportTable Changes(IReadOnlyList<PairChange>? changes) => new(ChangesTable.Name, ChangesTable.Columns,
         (changes ?? []).Select(ch => (IReadOnlyList<object?>)
-            [Code(ch.Kind), ch.ProfileId.Value, ch.ProfileKey.ToString(), Changed(ch, ch.From, ch.FromLeansNoMatch), Changed(ch, ch.To, ch.ToLeansNoMatch)]),
+            [Code(ch.Kind), ch.ProfileId.Value, ch.ProfileKey.ToString(), Changed(ch, ch.From, ch.FromLeaning), Changed(ch, ch.To, ch.ToLeaning)]),
         (changes ?? []).SelectMany(ch => new[] { (Headers.Before, ChangedCode(ch, ch.From)), (Headers.After, ChangedCode(ch, ch.To)) }));
 
     private static CodeEntry? ChangedCode(PairChange ch, string? value) =>
@@ -57,8 +57,8 @@ public sealed partial record CaseReport(IReadOnlyList<ReportTable> Tables, DateT
         : ch.Kind == PairChangeKind.IdentityChanged && value is not null && TryParseCode<IdentityDecision>(value, out var d) ? CodeCatalog.Find(d) : null;
 
     // A result is worded like every result (ResultLabels), its code kept in brackets; any other value as it is.
-    private static string? Changed(PairChange ch, string? value, bool leansNoMatch) =>
-        RevisionChanges.Result(ch, value) is { } result ? LabelledCode(ResultLabels.Of(result, leansNoMatch), value) : value;
+    private static string? Changed(PairChange ch, string? value, Leaning leaning) =>
+        RevisionChanges.Result(ch, value) is { } result ? LabelledCode(ResultLabels.Of(result, leaning), value) : value;
 
     private static string Worded<T>(T value) where T : struct, Enum => CodeCatalog.Worded(value);
 

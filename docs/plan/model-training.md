@@ -55,6 +55,17 @@ $env:AML_STAGE_PARITY_PRED = "$env:AML_TRAIN/downloads/aml47/out/pred-dev-e4.jso
 rtk proxy dotnet test --solution Aml.slnx
 ```
 
+Each variable switches on the tests named beside it; without it they skip:
+
+```bash
+AML_NEWS_MODELS=<dir with ner/ and ev/> dotnet test --solution Aml.slnx   # also runs the trained news models on a Case
+AML_NEWS_MODELS=<pair> AML_EVENT_EVIDENCE=<paired-evidence dir> dotnet test --solution Aml.slnx   # also loads the paired evidence beside the pair (OnnxEventEvidenceParityTests)
+AML_NEWS_MODELS=<pair> AML_EVENT_EVIDENCE=<dir> AML_EVENT_EVIDENCE_PARITY=<dir of exported answers> dotnet test --solution Aml.slnx   # also compares each evidence model with its exported answers
+AML_STAGE_MODEL=<classifier onnx dir> dotnet test --solution Aml.slnx      # also runs the stage classifier (StageReaderCaseTests; parity rows via AML_STAGE_PARITY_ROWS / _PRED, OnnxStageClassifierParityTests)
+AML_EMBEDDING_DIRECTORY=<embedding dir> AML_SECOND_LOOK_EMBED_PARITY=<rows> dotnet test --solution Aml.slnx   # embedding tokens and floats
+# SecondLookParityTests also accepts StageModels__EmbeddingDirectory; live parity needs AML_SECOND_LOOK_PARITY_ROWS, StageModels__LlmUrl and StageModels__LlmModel.
+```
+
 Check the model-backed cases in `StageReaderCaseTests`, `NewsModelCaseTests`, `SyntheticPageCaseTests`
 and `SyntheticPageTests` actually run and pass. The classifier parity test (`OnnxStageClassifierParityTests`) requires at least 99% agreement
 with its saved predictions. For an adoption involving the live LLM vote, also set `AML_STAGE_LLM_URL`

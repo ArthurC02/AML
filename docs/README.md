@@ -8,6 +8,7 @@
 | [Screening and sources](domain/screening-and-sources.md) | When a source condition holds for each list type, the combination matrix and result labels, the stage vote, the disposition recommendation, and which sources may enter a Case (a domain document the Registry cites) |
 | [Case and explanation](domain/case-and-explanation.md) | What a Case is and which states it takes, what starts an analysis, what the explanation and the evidence score must hold, and that the system identifies while humans dispose (a domain document the Registry cites) |
 | [Contexts and boundaries](domain/contexts-and-boundaries.md) | Which Contexts the domain is cut into, which side of the bank's boundary each runs on and how they relate, and what customer data may leave the bank (a domain document the Registry cites) |
+| [Code map](code-map.md) | Where each thing lives in the code, by project and by task: a folder's entry type, the port it serves, the spec that holds its rule |
 | [Decisions](decisions.md) | Why the system is shaped this way: the decisions in force, one section per subject |
 | [Identity adjudication](feature/identity-adjudication.md) | How candidates are retrieved and how the system decides whether a candidate is the same person |
 | [Extraction and normalization](feature/extraction-and-normalization.md) | How inputs become fields: [text cleaning](feature/extraction-and-normalization.md#text-cleaning) (width, Unicode forms, white space, mask and sentence-end sets), names, dates, ages, countries, documents, addresses, missing values and quality findings |

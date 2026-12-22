@@ -11,7 +11,7 @@ Pipeline: `tools/news-model/README.md`. What is learned, the gates and the curre
 ## Rules
 
 - Data first: fix confirmed label errors before training; stop a run as soon as an input or label error is found.
-- Training needs the user's yes for each run. No GPU here: train only on Colab, small models on T4.
+- Tell the user before a training run starts and after it ends; it needs no approval (user, 2026-11-26, 2026-12-22; skill `colab-job`). No GPU here: train only on Colab, small models on T4.
 - After every run, confirm yourself that `colab sessions` lists no `aml` session; stop any that remains and check again.
 - The news gate is end-to-end Profile-person F1 on both development sets at 0.40, each strictly above 0.95
   for the same pair (`2TP > 19(FP+FN)`). The all-person strict score and historical recall are reported alongside.

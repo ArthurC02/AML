@@ -13,7 +13,7 @@ container is missing or not signed in, stop and ask the user; never sign in for 
 
 ## Rules
 
-- Training needs the user's yes for each run. Gemma 4 tests may open Colab without asking.
+- Tell the user before a run starts; it needs no approval (user, 2026-11-26, 2026-12-22). After it ends, tell them again, with the session confirmed closed and the remaining compute units (`colab usage`).
 - GPU: small models (BERT-size classifiers) on T4; Gemma 4 on L4.
 - Never print, copy or move credentials or tokens; they stay in the container keyring.
 - After every run, personally confirm that `colab sessions` shows no session. If one remains, stop it and check again.

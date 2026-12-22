@@ -185,6 +185,7 @@
         "tests/Aml.Tests/Integration/Cases/CaseViewGoldenTests.cs",
         "tests/Aml.Tests/Integration/Cases/CaseViewsGoldenTests.cs",
         "tests/Aml.Tests/Integration/Cases/CodeCatalogFileTests.cs",
+        "tests/Aml.Tests/Integration/Cases/CombinationMatrixSweepTests.cs",
         "tests/Aml.Tests/Integration/Cases/EvidenceScoreTests.cs",
         "tests/Aml.Tests/Integration/Cases/ExplanationGoldenTests.cs",
         "tests/Aml.Tests/Integration/Cases/FellegiSunterWeightGoldenTests.cs",
@@ -217,8 +218,12 @@
         "tests/Aml.Tests/Integration/Host/JobPagingTests.cs",
         "tests/Aml.Tests/Integration/Host/SqliteDatabaseTests.cs",
         "tests/Aml.Tests/Integration/Host/StoredFormatTests.cs",
+        "tests/Aml.Tests/Integration/IdentityAdjudication/DecisionTotalityTests.cs",
+        "tests/Aml.Tests/Integration/IdentityAdjudication/EntityJurisdictionSweepTests.cs",
+        "tests/Aml.Tests/Integration/IdentityAdjudication/GateOrderTests.cs",
         "tests/Aml.Tests/Integration/IdentityAdjudication/MatchWeightFileTests.cs",
         "tests/Aml.Tests/Integration/IdentityAdjudication/NotesBirthLayoutTests.cs",
+        "tests/Aml.Tests/Integration/IdentityAdjudication/NotesBirthSweepTests.cs",
         "tests/Aml.Tests/Integration/PartiesAndLists/ListImportTests.cs",
         "tests/Aml.Tests/Integration/PartiesAndLists/ProfileExportGoldenTests.cs",
         "tests/Aml.Tests/Integration/PublicTextReading/EventEvidenceFilesTests.cs",
@@ -245,6 +250,7 @@
         "tests/Aml.Tests/Performance/SharedKernel/CaseReaderWallClockTests.cs",
         "tests/Aml.Tests/Performance/SharedKernel/NameComparisonWallClockTests.cs",
         "tests/Aml.Tests/Support/CodeCatalogAssert.cs",
+        "tests/Aml.Tests/Support/CombinationMatrix.cs",
         "tests/Aml.Tests/Support/DocumentAgeInputs.cs",
         "tests/Aml.Tests/Support/Embedding.cs",
         "tests/Aml.Tests/Support/EmittedCodes.cs",
@@ -346,7 +352,6 @@
         "tests/Aml.Tests/Unit/IdentityAdjudication/EntityDecisionTests.cs",
         "tests/Aml.Tests/Unit/IdentityAdjudication/EvidenceAgainstWithoutSupportTests.cs",
         "tests/Aml.Tests/Unit/IdentityAdjudication/FellegiSunterWeightTests.cs",
-        "tests/Aml.Tests/Unit/IdentityAdjudication/GateOrderTests.cs",
         "tests/Aml.Tests/Unit/IdentityAdjudication/IdentityBoundaryTests.cs",
         "tests/Aml.Tests/Unit/IdentityAdjudication/IdentityEvidenceTests.cs",
         "tests/Aml.Tests/Unit/IdentityAdjudication/IdentityGuardTests.cs",
@@ -467,7 +472,7 @@
   "missing_groups": [
     "contracts"
   ],
-  "selection_status": "developer-confirmed",
+  "selection_status": "agent-asserted",
   "governance_candidates": {
     "ci_tools": [
       "github-actions"
@@ -482,8 +487,8 @@
     "tests"
   ],
   "source_policy_report": {
-    "files": 1010,
-    "total_bytes": 8089550,
+    "files": 1016,
+    "total_bytes": 8194111,
     "oversized_files": [],
     "errors": []
   },
@@ -494,32 +499,30 @@
   },
   "git_state": {
     "tracked_objects": {
-      "docs": "158d54c5f59cff44d6dcf00fdc1a58952d5a1c8a",
-      "src": "62f18350ef30ad9cfbba5357e273e4c145b4a8f5",
-      "tests": "122f0064c2cd4854b4deb7399d416847eafbb7c9"
+      "docs": "369b9a59c63ef7a3b6dc136f0530170ca1c83e37",
+      "src": "bfb8e114ab1cc1170ca7e1ef49f8666460ac0769",
+      "tests": "0fcdb0dcef1fb4401d994c129637199ff9fecfd7"
     },
     "dirty_sources": []
   },
   "source_snapshots": [
     {
       "path": "docs",
-      "file_count": 21,
-      "digest": "sha256:ceab255a98cb3cb0b39f65d8e088afbb6ab37c5d07283e8330842b27c87b408f",
-      "listing_sha256": "sha256:02f79987f3cbb7ff8fe88d44efaad4bdbc1b829478ebd6faacf3c9e1f99f2eab"
+      "file_count": 22,
+      "digest": "sha256:441a8f412fc86e25450d4e6d5eeb6f50fc60b747dceaba7be0032613c67b231d",
+      "listing_sha256": "sha256:d3bfc4e54fb35bd9303556bc7b80cc0472467b3bde4a57dc94c8ac9af36ec4d5"
     },
     {
       "path": "src",
       "file_count": 590,
-      "digest": "sha256:737e35c378cc47d77ef1669c3f509c68cbd13064ecee3414fa3cd505b026974d",
+      "digest": "sha256:e21ea8658a356204ff8b2a27ea2b45f9b001b092ad8b69cae2b6a4a6c7284d28",
       "listing_sha256": "sha256:328b4d60e457782c8851b7dc9c2cc2b274d7b815a54012da5f0d4b7df16963dc"
     },
     {
       "path": "tests",
-      "file_count": 399,
-      "digest": "sha256:ec532bf2ea998fbe4f7e82bf1f4d02a54e13fe3950ad52d4b5a71ab6f74ebe0a",
-      "listing_sha256": "sha256:9bd5533edab3afd277c67a5f78ef500f75c15dc5ed716074d459d7d52c443d0a"
+      "file_count": 404,
+      "digest": "sha256:116417ce7894565325c4f714437be24197112c03ee8e74f70f1692bd91b1f54a",
+      "listing_sha256": "sha256:4638b1083f8548c241fb5e87d9dc74b7c6afc4e04c998f26d78d14a013f496c7"
     }
-  ],
-  "confirmed_by": "ArthurC",
-  "confirmed_at": "2026-12-20T15:04:10.587956Z"
+  ]
 }

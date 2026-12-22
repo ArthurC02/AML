@@ -28,18 +28,7 @@ public class ScreeningTests
             new Dictionary<ProfileId, SourceProfile> { [new("1")] = p }, new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), []), TestDates.AsOf).Hits[0];
 
     [Theory]
-    [InlineData(ConditionStatus.Hit, IdentityDecision.NoMatch, ScreeningAssessment.NoHit)]
-    [InlineData(ConditionStatus.Hit, IdentityDecision.Review, ScreeningAssessment.Review)]
-    [InlineData(ConditionStatus.Hit, IdentityDecision.ProbableMatch, ScreeningAssessment.Review)]
-    [InlineData(ConditionStatus.Hit, IdentityDecision.Match, ScreeningAssessment.Hit)]
-    [InlineData(ConditionStatus.NotHit, IdentityDecision.NoMatch, ScreeningAssessment.NotApplicable)]
-    [InlineData(ConditionStatus.NotHit, IdentityDecision.Review, ScreeningAssessment.NotApplicable)]
-    [InlineData(ConditionStatus.NotHit, IdentityDecision.ProbableMatch, ScreeningAssessment.NotApplicable)]
-    [InlineData(ConditionStatus.NotHit, IdentityDecision.Match, ScreeningAssessment.NotApplicable)]
-    [InlineData(ConditionStatus.Unknown, IdentityDecision.Review, ScreeningAssessment.Review)]
-    [InlineData(ConditionStatus.Unknown, IdentityDecision.ProbableMatch, ScreeningAssessment.Review)]
-    [InlineData(ConditionStatus.Unknown, IdentityDecision.NoMatch, ScreeningAssessment.NoHit)]
-    [InlineData(ConditionStatus.Unknown, IdentityDecision.Match, ScreeningAssessment.Review)]
+    [MemberData(nameof(CombinationMatrix.Cells), MemberType = typeof(CombinationMatrix))]
     public void Combination_matrix(ConditionStatus status, IdentityDecision identity, ScreeningAssessment expected) =>
         Assert.Equal(expected, AssessmentPolicy.Combine(status, identity));
 

@@ -23,6 +23,7 @@ public static class AssessmentPolicy
     public const string AttachedNewsDisagreesWithProfile = "ATTACHED_NEWS_DISAGREES_WITH_PROFILE";
     public const string ReviewLeansNoMatch = "REVIEW_LEANS_NO_MATCH";
     public const string ReviewLeansMatch = "REVIEW_LEANS_MATCH";
+    public const string SubjectKeyDataMissing = "SUBJECT_KEY_DATA_MISSING";
 
     public static ScreeningAssessment Combine(ConditionStatus status, IdentityDecision identity) => status switch
     {
@@ -43,6 +44,8 @@ public static class AssessmentPolicy
         if (newsDisagrees) reasons.Add(AttachedNewsDisagreesWithProfile);
         var leaning = result == ScreeningAssessment.Review ? LeaningOf(conditions, identity) : Leaning.None;
         if (LeaningCode(leaning) is { } code) reasons.Add(code);
+        // docs/domain/screening-and-sources.md#insufficient-data-of-a-review
+        if (result == ScreeningAssessment.Review && identity.Decision != IdentityDecision.Match && identity.MissingKeyFields is not null) reasons.Add(SubjectKeyDataMissing);
         return new PairAssessment(result, result == ScreeningAssessment.Review ? Priority(identity, conditions, newsDisagrees) : null, reasons, leaning);
     }
 

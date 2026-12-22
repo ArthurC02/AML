@@ -128,6 +128,8 @@ internal static class SummarySentences
 
     public const string NoBilateralDirectIdentifier = "雙方沒有可共同比對的直接識別資料（完整出生日期或證件）。";
 
+    public static string KeyDataMissing(string worded, string fields) => $"{worded}：受檢對象的{fields}未提供或無法使用，而名單有可比對的值；缺資料不表示是或不是同一人。";
+
     public static string Recommended(string name, string code, string reasons) => $"第 22 條建議：{name}（{code}；{reasons}），僅供參考。";
 
     public static string NoRecommendation(string reasons) => $"第 22 條無法給建議（{reasons}）。";

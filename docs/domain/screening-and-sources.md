@@ -325,6 +325,18 @@ A MATCH whose condition is UNKNOWN is REVIEW without a leaning: the identity is 
 - The two leanings never meet on one pair: the leaning toward NO_MATCH needs the identity decision REVIEW, the leaning toward MATCH PROBABLE_MATCH.
 - Toward NO_MATCH it reads 不符合（待審核）（REVIEW）, its code among the reasons: 傾向不符合（REVIEW_LEANS_NO_MATCH）. Toward MATCH it reads 符合（待審核）（REVIEW）, its code 傾向符合（REVIEW_LEANS_MATCH）.
 
+### Insufficient data of a REVIEW
+
+A pair whose result is REVIEW carries `SUBJECT_KEY_DATA_MISSING`, 資料不足, when a natural person is compared with a Person record, the identity is not concluded (REVIEW or PROBABLE_MATCH), and at least one key field (birth date, identity document, gender or nationality) has a comparable value on the record and no usable value on the screened subject (user, 2026-12-22).
+
+- It is neutral. A missing field says neither that the two are the same person nor that they are not: it changes neither the result, the leaning nor the review priority, and never leads to a NO_MATCH.
+- The hit's summary names the missing fields, so the reviewer knows what to ask for.
+- A field not filled in and a value that cannot be used (a placeholder, an unreadable date) count alike ([missing, ambiguous and real values](identity-rules.md#missing-ambiguous-and-real-values)).
+- A field the record lacks too is not named, and alone gives no label: supplying it would leave nothing to compare it with (user, 2026-12-22). The comparison table still shows it.
+- It stands beside a leaning where both hold (the Claude session's reading, 2026-12-22).
+- A legal person, a [party type not read as a person's](identity-rules.md#the-screened-subject) (a sole proprietor) and a record that is no person's carry none: the ruling was given on natural persons.
+- A pair that gains or loses it between revisions shows a change of its reasons.
+
 ### Result labels
 
 - A pair or Case result is worded for a person as exactly one of three labels: 符合 (the system concludes the same party with the source condition holding), 不符合 (it concludes not: a different party, or a source condition that does not hold) and 待審核 (everything not concluded). No fourth word. A REVIEW that [leans toward NO_MATCH](#leaning-of-a-review) is worded 不符合（待審核）: still 待審核, the result REVIEW (user, 2026-12-18); one that leans toward MATCH is worded 符合（待審核） (user, 2026-12-21: 「…則為REVIEW(MATCH)」; the wording the Claude session's, after the user's 不符合（待審核）); how they are counted is below.

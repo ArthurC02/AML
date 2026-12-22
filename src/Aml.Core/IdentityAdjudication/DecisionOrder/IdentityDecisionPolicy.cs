@@ -30,8 +30,12 @@ public static class IdentityDecisionPolicy
         var pair = CandidatePair.Of(s, p, news, stated, asOf);
         rules ??= IdentityRules.Default;
         var result = Decide(pair, rules);
-        if (result.MatchWeight is null && !s.IsEntity && p.IsPersonRecord)
-            result = result with { MatchWeight = FellegiSunter.Weigh(result.Evidence, pair.Subject, pair.Profile, rules) };
+        if (!s.IsEntity && p.IsPersonRecord)
+            result = result with
+            {
+                MatchWeight = result.MatchWeight ?? FellegiSunter.Weigh(result.Evidence, pair.Subject, pair.Profile, rules),
+                MissingKeyFields = EvidenceBuilder.MissingKeyFields(pair.Profile, result.Evidence),
+            };
         return pair.Findings.Count == 0 ? result : result with { Findings = pair.Findings.Distinct().ToList() };
     }
 

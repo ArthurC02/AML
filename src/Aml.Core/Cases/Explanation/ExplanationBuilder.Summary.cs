@@ -160,6 +160,8 @@ public static partial class ExplanationBuilder
                 v.Detail is null ? null : CodeCatalog.Worded(v.Detail))))));
         if (h.Identity.ReasonCodes.Contains(ReasonCodes.NoBilateralDirectIdentifier))
             sb.Append(SummarySentences.NoBilateralDirectIdentifier);
+        if (h.PairReasonCodes.Contains(AssessmentPolicy.SubjectKeyDataMissing))
+            sb.Append(SummarySentences.KeyDataMissing(CodeCatalog.Worded(AssessmentPolicy.SubjectKeyDataMissing), Join(h.Identity.MissingKeyFields!.Select(GroupWords))));
         return sb.ToString();
     }
 

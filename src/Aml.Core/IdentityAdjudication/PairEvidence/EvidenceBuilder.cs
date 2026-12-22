@@ -45,6 +45,20 @@ public static class EvidenceBuilder
         return e;
     }
 
+    /// <summary>The key fields the record holds a comparable value of and the subject none; null when there is none.</summary>
+    internal static IReadOnlyList<EvidenceGroup>? MissingKeyFields(SourceProfile p, IReadOnlyDictionary<EvidenceGroup, Evidence> e)
+    {
+        (EvidenceGroup Group, bool OnRecord)[] fields =
+        [
+            (EvidenceGroup.DateOfBirth, ProfileDatesOfBirth(p).Count > 0),
+            (EvidenceGroup.Document, p.Documents?.Any(d => d.ComparableNumber(person: true) is not null) == true),
+            (EvidenceGroup.Gender, SourceValues.ComparedGender(p.Gender) is not null),
+            (EvidenceGroup.Nationality, ComparedCountries(p.Citizenship).Count > 0),
+        ];
+        List<EvidenceGroup> missing = [.. fields.Where(f => f.OnRecord && e[f.Group].Status == ComparisonStatus.SubjectMissing).Select(f => f.Group)];
+        return missing.Count == 0 ? null : missing;
+    }
+
     internal static Evidence WithNotesBirth(Evidence dob, ScreenedSubject s, NotesEvents.Event born) => dob with
     {
         Detail = ReasonCodes.NotesBirthDateConflict,

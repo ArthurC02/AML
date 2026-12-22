@@ -102,10 +102,12 @@ public sealed class StageVoteApiTests(ApiHost api) : IClassFixture<ApiHost>
                 .Select(m => (LogLevel.Warning, (string?)m.Item1, (string?)(m.Item2 == "null" ? "no answer" : nameof(InvalidOperationException)))),
             log.Entries);
 
-        // Identity is decided apart from the stage: GC-12's expected.yaml, as without models.
-        Assert.Equal(("REVIEW", 6, "REVIEW", "LOW", 0),
+        // Identity is decided apart from the stage: GC-12's expected.yaml, as without models; the party has no gender and no document, the record a gender alone.
+        Assert.Equal(("REVIEW", 6, "REVIEW", "LOW", "SUBJECT_KEY_DATA_MISSING", "GENDER"),
             (hit.GetProperty("identity").GetProperty("decision").GetString(), hit.GetProperty("identity").GetProperty("stage3Row").GetInt32(),
-                hit.GetProperty("pairResult").GetString(), hit.GetProperty("reviewPriority").GetString(), hit.GetProperty("pairReasonCodes").GetArrayLength()));
+                hit.GetProperty("pairResult").GetString(), hit.GetProperty("reviewPriority").GetString(),
+                Joined(hit.GetProperty("pairReasonCodes")), Joined(hit.GetProperty("identity").GetProperty("missingKeyFields"))));
+        static string Joined(JsonElement codes) => string.Join(',', codes.EnumerateArray().Select(x => x.GetString()));
 
         // Every code the stored revision carries is in the catalog.
         var codes = Codes(revision).Select(Core.Cases.Codes.CodeCatalog.Key).Distinct().ToList();

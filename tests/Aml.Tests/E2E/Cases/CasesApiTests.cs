@@ -147,7 +147,7 @@ public sealed class CasesApiTests(ApiHost api) : IClassFixture<ApiHost>
     [InlineData("GC-11", null, null,
         "ADVERSE_MEDIA|HIT|CATEGORY_MAPPING|UNKNOWN|-|PROBABLE_MATCH|REVIEW|HIGH||CONSISTENT_AT_AVAILABLE_PRECISION,NO_BILATERAL_DIRECT_IDENTIFIER")]
     [InlineData("GC-12", "INDICTMENT:十八年", "CONVICTION", // indictment and the 18-year sentencing request asked of each; 求刑 is not a sentence
-        "ADVERSE_MEDIA|HIT|CATEGORY_MAPPING|INDICTED|STAGE_KEYWORD|REVIEW|REVIEW|LOW||NO_NON_PREREQUISITE_SUPPORT,NO_BILATERAL_DIRECT_IDENTIFIER")]
+        "ADVERSE_MEDIA|HIT|CATEGORY_MAPPING|INDICTED|STAGE_KEYWORD|REVIEW|REVIEW|LOW|SUBJECT_KEY_DATA_MISSING|NO_NON_PREREQUISITE_SUPPORT,NO_BILATERAL_DIRECT_IDENTIFIER")]
     public async Task Case_outputs_carry_conditions_pair_results_and_codes(string gc, string? profileEvent, string? absentEvent, params string[] expectedHits)
     {
         var ct = TestContext.Current.CancellationToken;

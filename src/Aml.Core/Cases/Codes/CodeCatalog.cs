@@ -23,7 +23,7 @@ public sealed record CodeEntry(string Code, string Kind, string Name, string Des
 /// <summary>The single source of every emitted code's meaning (GET /api/codes); values joined with "；" are looked up one by one.</summary>
 public static class CodeCatalog
 {
-    public const string Version = "codes-65";
+    public const string Version = "codes-66";
 
     private const string Sources = "docs/feature/external-sources.md";
     private const string Identity = "docs/feature/identity-adjudication.md";
@@ -185,6 +185,7 @@ public static class CodeCatalog
         ("PAIR_REASON", "ATTACHED_NEWS_DISAGREES_WITH_PROFILE", "附加新聞與名單記錄不一致", "附加新聞在名單人物姓名旁所載的出生日期或性別與客戶不同，而名單本身的欄位與客戶相符：兩個來源互相不一致，新聞可能不是這位名單人物的。身分判斷不變；PROBABLE_MATCH 的複核優先序由 HIGH 降為 NORMAL（Sanction 仍為 HIGH）。", "AssessmentPolicy.Assess", Identity + "#birth-date-and-gender-stated-in-a-source"),
         ("PAIR_REASON", AssessmentPolicy.ReviewLeansNoMatch, "傾向不符合", $"對外結果為待審核（REVIEW）、寫成「{ResultLabels.ReviewLeaningNoMatch}」的組合：身分判斷為 REVIEW 並帶 EVIDENCE_AGAINST_WITHOUT_SUPPORT（有不利事實且無支持），且至少一項名單條件為 HIT 或 UNKNOWN、每一項這樣的條件都是負面新聞（使用者 2026-12-16）。結果仍為待審核，不是判定，不計入已判定率；複核優先序與 Case 結果不變，仍由人員複核。PROBABLE_MATCH、沒有可比對的事實，或有 Sanction、PEP、RCA 等其他名單類型的條件時，不帶此碼。只由規則給出，證據分數不給。", "AssessmentPolicy.Assess", LeaningDoc),
         ("PAIR_REASON", AssessmentPolicy.ReviewLeansMatch, "傾向符合", $"對外結果為待審核（REVIEW）、寫成「{ResultLabels.ReviewLeaningMatch}」的組合：身分判斷為 PROBABLE_MATCH，憑唯一識別碼或強力佐證（第三階段第 2、3 列，含實體識別碼相符），且沒有阻擋自動 MATCH 的強烈反證，至少一項名單條件為 HIT 或 UNKNOWN（使用者 2026-12-21：「如果提供的資訊足夠高，但沒有關鍵判定是MATCH，則為REVIEW(MATCH)」；以此讀「資訊足夠高」、第 4 列（只在可得精度內一致）不算、各名單類型皆同、此碼與「符合（待審核）」的寫法是 Claude 工作階段的解讀）。身分已為 MATCH 而名單條件 UNKNOWN 時不帶此碼：身分已判定，未定的是條件。結果仍為待審核，不是判定，不計入已判定率；複核優先序與 Case 結果不變，仍由人員複核。只由規則給出，證據分數不給。", "AssessmentPolicy.Assess", LeaningDoc),
+        ("PAIR_REASON", AssessmentPolicy.SubjectKeyDataMissing, "資料不足", "待審核（REVIEW）且身分未判定的自然人組合：出生日期、證件、性別、國籍至少一項名單載有可比對的值，而受檢對象未提供或無法使用；缺哪幾項寫在摘要的關鍵證據（使用者 2026-12-22）。中性標示：不表示是或不是同一人，不改變結果、傾向與複核優先序。名單也沒有的欄位不計；法人與非自然人記錄不帶此碼。", "AssessmentPolicy.Assess", "docs/domain/screening-and-sources.md#insufficient-data-of-a-review"),
 
         ("DISPOSITION", "ART22_FOREIGN_PEP_PRESUMPTION", "第 22 條①：外國 PEP 推定", "依第 22 條第 1 款推定；身分判斷不變。", "DispositionPolicy.Recommend", Watchlist + "#article-22-1-foreign-pep-presumption"),
         ("DISPOSITION", "ART22_ADVERSE_UNRELATED", "第 22 條②：負面新聞與洗錢無關", "依第 22 條第 2 款，ADVERSE_MEDIA 條件不採計。", "DispositionPolicy.Recommend", Watchlist + "#article-22-2-adverse-news-unrelated-to-mltfpf"),

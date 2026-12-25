@@ -24,5 +24,7 @@ internal static class ExportCells
 
     internal static string[] Cells(string line) => line.Split('\t').Select(c => c.Trim()).ToArray();
 
-    internal static bool IsNumberedRow(string[] cells) => int.TryParse(CjkText.HalfWidth(cells[0]), NumberStyles.None, CultureInfo.InvariantCulture, out _);
+    internal static bool IsNumberedRow(string[] cells) => IsRowNumber(cells[0]);
+
+    internal static bool IsRowNumber(string? cell) => int.TryParse(CjkText.HalfWidth(cell ?? ""), NumberStyles.None, CultureInfo.InvariantCulture, out _);
 }

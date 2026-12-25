@@ -91,7 +91,9 @@ public sealed class JobDispatcher
         ReportReclaimed(reclaimed, deadLettered);
         await UpkeepAsync(ct).ConfigureAwait(false);
         // No token: a claim cancelled after its commit would leave jobs RUNNING with no task to run or release them.
-        return await _queue.ClaimAsync(NewLeaseOwner(), free, now, now + _options.Lease, CancellationToken.None).ConfigureAwait(false);
+        var jobs = await _queue.ClaimAsync(NewLeaseOwner(), free, now, now + _options.Lease, CancellationToken.None).ConfigureAwait(false);
+        foreach (var job in jobs) JobTelemetry.JobWait.Record((long)(now - job.DueAt).TotalSeconds);
+        return jobs;
     }
 
     private void ReportReclaimed(int reclaimed, int deadLettered)

@@ -83,7 +83,7 @@ public sealed class RevisionConcurrencyTests : ServiceTestBase
         var analysis = service.ReanalyzeAsync(c.CaseId, TxtCaseReader.ReadFiles(files), ct, files);
 
         if (written is { } revision) Assert.Equal(revision, (await analysis)!.CurrentRevision);
-        else Assert.Equal($"Case {c.CaseId}: revision {taken} was taken by another analysis {taken} times", (await Assert.ThrowsAsync<InvalidOperationException>(() => analysis)).Message);
+        else Assert.Equal($"Case {c.CaseId}: revision {taken} was taken by another analysis {taken} times", (await Assert.ThrowsAsync<Aml.Services.Cases.RevisionConflictException>(() => analysis)).Message);
         Assert.Equal((written ?? taken, written is null ? 0 : 1),
             ((await _cases.GetAsync(c.CaseId, ct))!.CurrentRevision, (await _cases.RevisionsAsync(c.CaseId, ct)).Count(r => r.CaseResult != Aml.Core.Cases.Assessment.ScreeningAssessment.NotEvaluated)));
     }

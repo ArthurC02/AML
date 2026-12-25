@@ -45,7 +45,7 @@ public sealed class ProfileExportReader : IProfileExports
         var relationships = ProfileRoleReader.Relationships(tables);
         var deathDates = ProfileDateReader.DeathDates(dates, findings);
         var documents = ProfileDocumentReader.Documents(tables);
-        var official = ProfileListingReader.OfficialList(tables);
+        var officialLists = ProfileListingReader.OfficialLists(tables);
         var addressRows = ProfileAddressReader.Rows(tables);
         var citizenship = ProfileCountryReader.OfKind(countries, "Citizenship", findings, strict: true);
         var addressCountries = ProfileAddressReader.Countries(addressRows, findings);
@@ -71,7 +71,7 @@ public sealed class ProfileExportReader : IProfileExports
             Keywords: scalars.TryGetValue("關鍵字", out var kw) ? kw.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries) : [],
             Roles: roles,
             Relationships: relationships,
-            OfficialList: official,
+            OfficialList: officialLists.FirstOrDefault(),
             Findings: findings.Distinct().ToList(),
             Sources: sources,
             Documents: documents,
@@ -85,6 +85,7 @@ public sealed class ProfileExportReader : IProfileExports
             Notes: notes)
         {
             DeathDateCandidates = deathDates.Count > 1 ? deathDates : null,
+            FurtherOfficialLists = officialLists.Count > 1 ? officialLists[1..] : null,
         };
     }
 }

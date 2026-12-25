@@ -58,6 +58,8 @@ public sealed partial record CaseReport
         public const string ResultCode = "結果代碼";
         public const string Conclusion = "結論";
         public const string NotEvaluated = "無法評估的名單";
+        public const string UnreadRows = "無法讀取的疑似名單列（案件資訊行號）";
+        public const string PagesNotRead = "案件網址中未讀入的網頁數";
         public const string Content = "內容";
         public const string FullContent = "完整：含識別值與比對值，依個人資料規定保管";
         public const string SummaryContent = "摘要：不含識別值與比對值，個人資料只含姓名";

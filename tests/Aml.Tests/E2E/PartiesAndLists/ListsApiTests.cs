@@ -68,7 +68,7 @@ public sealed class ListsApiTests(ApiHost api) : IClassFixture<ApiHost>
         Assert.Equal("/api/profiles/90000011?version=2&view=full", direct.GetProperty("full").GetString());
         Assert.Equal(
             ["profileId", "profileKey", "version", "latestVersion", "contentHash", "capturedAt", "recordType", "gender", "names",
-                "citizenship", "categories", "keywords", "roles", "officialList", "findings", "full"],
+                "citizenship", "categories", "keywords", "roles", "officialList", "furtherOfficialLists", "findings", "full"],
             direct.EnumerateObject().Select(p => p.Name));
         var full = await Json(await http.GetAsync(direct.GetProperty("full").GetString(), ct), ct);
         Assert.Equal(full.GetRawText(), (await Json(await http.GetAsync("/api/profiles/DJ:90000011", ct), ct)).GetRawText());

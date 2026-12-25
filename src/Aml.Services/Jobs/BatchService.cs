@@ -4,7 +4,10 @@ using Aml.Services.Ports;
 
 namespace Aml.Services.Jobs;
 
-public sealed record BatchSubmitted(BatchId BatchId, int Queued, IReadOnlyList<IdempotencyKey> Duplicates);
+public sealed record BatchSubmitted(BatchId BatchId, int Queued, IReadOnlyList<BatchDuplicate> Duplicates);
+
+/// <summary>An item not queued, and the job that holds its key.</summary>
+public sealed record BatchDuplicate(IdempotencyKey IdempotencyKey, BatchId? BatchId, JobId JobId, JobStatus Status);
 
 public enum BatchView { NotYetSucceeded, Every }
 
@@ -19,8 +22,16 @@ public sealed class BatchService(IJobStore queue, TimeProvider clock)
         var batchId = new BatchId(Guid.CreateVersion7().ToString());
         var jobs = jobsOfBatch(batchId);
         var queued = (await queue.EnqueueAsync(jobs, clock.GetUtcNow(), ct).ConfigureAwait(false)).ToHashSet();
-        var duplicates = jobs.Where(j => !queued.Contains(j.JobId)).Select(j => j.IdempotencyKey).ToList();
+        var duplicates = new List<BatchDuplicate>();
+        foreach (var job in jobs.Where(j => !queued.Contains(j.JobId))) duplicates.Add(await HolderAsync(job.IdempotencyKey, ct).ConfigureAwait(false));
         return new BatchSubmitted(batchId, jobs.Count - duplicates.Count, duplicates);
+    }
+
+    private async Task<BatchDuplicate> HolderAsync(IdempotencyKey key, CancellationToken ct)
+    {
+        var (batchId, job) = await queue.GetByKeyAsync(key, ct).ConfigureAwait(false)
+            ?? throw new InvalidOperationException("An item was refused as a duplicate, but no job holds its idempotency key.");
+        return new BatchDuplicate(key, batchId, job.JobId, job.Status);
     }
 
     public async Task<BatchStatus?> GetAsync(BatchId batchId, CancellationToken ct, BatchView view = BatchView.Every, JobStatus? status = null,

@@ -1706,6 +1706,16 @@
         ]
       }
     },
+    "requestedPagesNotRead": {
+      "description": "案件網址（pageUrls）中未讀入的網頁數，仍在讀取的也計入；大於 0 時案件不結案，沒有時省略；各頁見 result.requestedPages",
+      "type": [
+        "string",
+        "integer",
+        "null"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$",
+      "default": null
+    },
     "schemaVersion": {
       "description": "儲存格式版本",
       "type": [

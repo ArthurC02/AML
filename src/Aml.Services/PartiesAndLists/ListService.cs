@@ -30,12 +30,13 @@ public sealed record ProfileSummary(
     [property: Description("關鍵字")] IReadOnlyList<string> Keywords,
     [property: Description("職務")] IReadOnlyList<ProfileRole> Roles,
     [property: Description("官方名單記錄")] OfficialListEntry? OfficialList,
+    [property: Description("官方名單有多列時，第一列以外的各列")] IReadOnlyList<OfficialListEntry>? FurtherOfficialLists,
     [property: Description("資料品質 finding")] IReadOnlyList<string> Findings,
     [property: Description("完整 Profile 的連結（view=full）")] string Full)
 {
     public static ProfileSummary Of(ProfileView v) => new(v.ProfileId, v.ProfileKey, v.Version, v.LatestVersion, v.ContentHash, v.CapturedAt,
         v.Profile.RecordType, v.Profile.Gender, v.Profile.Names, v.Profile.Citizenship, v.Profile.Categories, v.Profile.Keywords,
-        v.Profile.Roles, v.Profile.OfficialList, v.Profile.Findings, $"/api/profiles/{v.ProfileId}?version={v.Version}&view=full");
+        v.Profile.Roles, v.Profile.OfficialList, v.Profile.FurtherOfficialLists, v.Profile.Findings, $"/api/profiles/{v.ProfileId}?version={v.Version}&view=full");
 }
 
 /// <param name="Texts">By Profile id, the texts of the candidates evaluated.</param>

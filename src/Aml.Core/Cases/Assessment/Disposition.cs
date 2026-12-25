@@ -55,7 +55,7 @@ public static class DispositionPolicy
             return new(Recommendation.NotOnList, [.. reasons, IdentityNoMatch], pending);
 
         // Default rows for a MATCH; ① is a presumption for insufficient data and never applies to one.
-        if (identity.Decision == IdentityDecision.Match) return MatchRecommendation(conditions, counted, reasons, pending);
+        if (identity.Decision == IdentityDecision.Match) return MatchRecommendation(counted, reasons, pending);
 
         // Article 22 ①, on nationality-labelled fields only.
         PepNationalities? nationalities = RaisesPossiblePep(conditions, counted) ? PepNationalities.Of(s, p) : null;
@@ -71,10 +71,9 @@ public static class DispositionPolicy
         return new(null, [.. reasons, NotDetermined], pending);
     }
 
-    private static DispositionRecommendation MatchRecommendation(IReadOnlyList<SourceCondition> conditions, List<SourceCondition> counted, List<string> reasons,
-        List<string> pending) =>
+    private static DispositionRecommendation MatchRecommendation(List<SourceCondition> counted, List<string> reasons, List<string> pending) =>
         counted.Any(c => c.Status == ConditionStatus.Hit) ? new(Recommendation.OnList, [.. reasons, IdentityMatch], pending)
-        : conditions.Count > 0 && counted.All(c => c.Status == ConditionStatus.NotHit) ? new(Recommendation.NotOnList, [.. reasons, NoConditionHit], pending)
+        : counted.All(c => c.Status == ConditionStatus.NotHit) ? new(Recommendation.NotOnList, [.. reasons, NoConditionHit], pending)
         : new(null, [.. reasons, NotDetermined], pending);
 
     private readonly record struct PepNationalities(Nationality Subject, Nationality Profile)

@@ -108,6 +108,7 @@ internal static class BankCaseCounts
             var result = AssessmentPolicy.Combine(condition.Status, hit.Identity.Decision);
             if (!results.TryGetValue(family, out var current) || result > current) results[family] = result;
         }
+        // Filtering flags merged across duplicate rows can leave this row without an attributable family.
         if (results.Count == 0) results["unknown"] = ScreeningAssessment.NotApplicable;
         return results;
     }

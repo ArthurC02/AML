@@ -5,7 +5,7 @@ namespace Aml.Services.Ports;
 public enum JobStatus { Pending, Running, Succeeded, DeadLetter }
 
 /// <summary><paramref name="LeaseOwner"/>: every later change of the job must give it.</summary>
-public sealed record ClaimedJob(JobId JobId, string JobType, int AttemptCount, string Payload, string LeaseOwner);
+public sealed record ClaimedJob(JobId JobId, string JobType, int AttemptCount, string Payload, string LeaseOwner, DateTimeOffset DueAt);
 
 /// <summary><paramref name="CaseId"/>: set from the start only by a job that works on one Case (PIN_CASE_PAGES).</summary>
 public sealed record NewJob(JobId JobId, string JobType, BatchId BatchId, IdempotencyKey IdempotencyKey, string Payload, CaseId? CaseId = null);
@@ -18,7 +18,7 @@ public sealed record JobItem(JobId JobId, IdempotencyKey? IdempotencyKey, JobSta
 /// SEARCH_WEB job stores its page or search run FAILED in the same transaction.</summary>
 public interface IJobStore
 {
-    /// <summary>One transaction; returns the ids queued, skipping keys already queued.</summary>
+    /// <summary>One transaction; the ids queued, skipping keys already queued (a dead-lettered ANALYZE_CASE gives its key up).</summary>
     Task<IReadOnlyList<JobId>> EnqueueAsync(IReadOnlyList<NewJob> jobs, DateTimeOffset now, CancellationToken ct);
 
     Task<IReadOnlyList<ClaimedJob>> ClaimAsync(string leaseOwner, int take, DateTimeOffset now, DateTimeOffset leaseExpiry, CancellationToken ct);
@@ -48,6 +48,6 @@ public interface IJobStore
 
     Task<(BatchId? BatchId, JobItem Item)?> GetByKeyAsync(IdempotencyKey idempotencyKey, CancellationToken ct);
 
-    /// <summary>Gives the batch's dead-lettered items a fresh retry budget.</summary>
+    /// <summary>Gives the batch's dead-lettered items a fresh retry budget, except one submitted again since.</summary>
     Task<int> RerunAsync(BatchId batchId, DateTimeOffset now, CancellationToken ct);
 }

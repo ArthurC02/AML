@@ -7,7 +7,7 @@ using static Aml.Infra.PartiesAndLists.Txt.ExportCells;
 
 namespace Aml.Infra.PartiesAndLists.Txt;
 
-/// <summary>What the list says of a Profile: its official list entry (名單資訊), its categories (類別) and its sources (來源).</summary>
+/// <summary>What the list says of a Profile: its official list entries (名單資訊), its categories (類別) and its sources (來源).</summary>
 internal static partial class ProfileListingReader
 {
     private const string OfficialListHeaderCell = "機關";
@@ -15,12 +15,12 @@ internal static partial class ProfileListingReader
     private const int CategoryRowCells = 2;
     private const int SourceRowCells = 2;
 
-    internal static OfficialListEntry? OfficialList(ProfileTables tables)
+    internal static List<OfficialListEntry> OfficialLists(ProfileTables tables)
     {
         var rows = tables.Table("名單資訊").Where(r => r[0] != OfficialListHeaderCell).ToList();
         if (rows.Any(r => r.Length < OfficialListRowCells)) tables.Findings.Add($"{Unparseable}:名單資訊");
-        return rows.Where(r => r.Length >= OfficialListRowCells)
-            .Select(r => new OfficialListEntry(r[0], r[1], r[2], SourceValues.NullIfPlaceholder(r[4]))).FirstOrDefault();
+        return [.. rows.Where(r => r.Length >= OfficialListRowCells)
+            .Select(r => new OfficialListEntry(r[0], r[1], r[2], SourceValues.NullIfPlaceholder(r[4])))];
     }
 
     internal static List<SourceCategory> Categories(ProfileTables tables) =>

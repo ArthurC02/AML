@@ -24,6 +24,9 @@ public static class RequestedPages
 
     public static IReadOnlyList<PageId> Pending(IReadOnlyList<RequestedPage> pages) => [.. pages.Where(p => p.Use is null).Select(p => p.PageId)];
 
+    /// <summary>A page still being read counts too.</summary>
+    public static int NotRead(IReadOnlyList<RequestedPage>? pages) => (pages ?? []).Count(p => p.Use != PageOutcome.Pinned);
+
     /// <summary>A settled page replaces its entry in place; a page not there is added at the end.</summary>
     public static IReadOnlyList<RequestedPage> Merge(IReadOnlyList<RequestedPage>? current, IReadOnlyList<RequestedPage> settled)
     {

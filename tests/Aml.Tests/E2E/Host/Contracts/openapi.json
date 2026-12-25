@@ -373,7 +373,7 @@
           "Cases"
         ],
         "summary": "Run a new analysis revision with updated input files; returns the Case summary",
-        "description": "Send the full set of export files again, as multipart, as for POST /api/cases, when the bank files of an existing Case changed, with pageIds again for every received page the revision is to use: a page is read as it is stored now, so a page fetched again since the last revision is used only here. searchList=true searches the list database again as it is now, as for POST /api/cases; without it the revision has no list search; a list still being imported answers 503 LIST_CHANGING with Retry-After. With Platform:Url set, a public-data platform that cannot read the attached news answers 503 PLATFORM_UNAVAILABLE and writes no revision. A revision that is not complete does not replace the effective result.",
+        "description": "Send the full set of export files again, as multipart, as for POST /api/cases, when the bank files of an existing Case changed, with pageIds again for every received page the revision is to use: a page is read as it is stored now, so a page fetched again since the last revision is used only here. searchList=true searches the list database again as it is now, as for POST /api/cases; without it the revision has no list search; a list still being imported answers 503 LIST_CHANGING with Retry-After. With Platform:Url set, a public-data platform that cannot read the attached news answers 503 PLATFORM_UNAVAILABLE and writes no revision. When other analyses of the Case take its revision number at every attempt, the answer is 409 REVISION_CONFLICT and no revision is written; the same request can be sent again. A revision that is not complete does not replace the effective result.",
         "operationId": "reanalyzeCase",
         "parameters": [
           {
@@ -854,7 +854,7 @@
           "Batches"
         ],
         "summary": "Queue many Cases for analysis",
-        "description": "Each item has subjectRef, triggerEventId and files (file name → text content) and optional pageIds, pageUrls and searchList, the same inputs as POST /api/cases; the list search runs at submission, every item's pageUrls are submitted at submission in one call (a URL that breaks a rule, or more than 500 for one item, refuses the whole batch with 400 INVALID_REQUEST, errors[] naming the item, the URL's index and the rule), each page already READ pinned into the item and those still being read pinned later by the Case's PIN_CASE_PAGES job, and each named page is taken as stored at submission (PAGE_NOT_READY 409 while one is PENDING, PAGE_UNUSABLE 400 for an unknown, REFUSED or FAILED one, and with Platform:Url set 503 PLATFORM_UNAVAILABLE when the public-data platform cannot answer for them, each for the whole batch). A searchList item carrying a 名單資料_<id> or 新聞資訊_<id> file whose id is no row of its candidate table refuses the whole batch with 400 INPUT_UNREADABLE (NOT_IN_CASE_TABLE); a list still being imported answers 503 LIST_CHANGING with Retry-After. Items already queued under the same triggerEventId and subjectRef are listed as duplicates and not queued again. Returns 202 with batchId; progress is at GET /api/batches/{batchId}.",
+        "description": "Each item has subjectRef, triggerEventId and files (file name → text content) and optional pageIds, pageUrls and searchList, the same inputs as POST /api/cases; the list search runs at submission, every item's pageUrls are submitted at submission in one call (a URL that breaks a rule, or more than 500 for one item, refuses the whole batch with 400 INVALID_REQUEST, errors[] naming the item, the URL's index and the rule), each page already READ pinned into the item and those still being read pinned later by the Case's PIN_CASE_PAGES job, and each named page is taken as stored at submission (PAGE_NOT_READY 409 while one is PENDING, PAGE_UNUSABLE 400 for an unknown, REFUSED or FAILED one, and with Platform:Url set 503 PLATFORM_UNAVAILABLE when the public-data platform cannot answer for them, each for the whole batch). A searchList item carrying a 名單資料_<id> or 新聞資訊_<id> file whose id is no row of its candidate table refuses the whole batch with 400 INPUT_UNREADABLE (NOT_IN_CASE_TABLE); a list still being imported answers 503 LIST_CHANGING with Retry-After. Items already queued under the same triggerEventId and subjectRef are not queued again; duplicates names, for each, the job that holds its key: idempotencyKey, batchId (the batch to read at GET /api/batches/{batchId}), jobId and status. An item whose earlier job is DEAD_LETTER is queued again as a new job, with the files sent now; when the Case already has a revision the job names it and does not analyse them (POST /api/cases/{caseId}/analyses does). Returns 202 with batchId; progress is at GET /api/batches/{batchId}.",
         "operationId": "submitBatch",
         "requestBody": {
           "content": {
@@ -957,7 +957,7 @@
           "Batches"
         ],
         "summary": "Operator re-run: dead-lettered items of the batch go back to the queue with a fresh retry budget",
-        "description": "For transient failures (TIMEOUT, LEASE_EXPIRED, RELEASE_LIMIT, EXCEPTION:<type>) after their cause is fixed. Every dead-lettered item is requeued; INVALID_INPUT and INVALID_PAYLOAD fail the same way again, so fixed files for INVALID_INPUT go to POST /api/cases. Returns how many items were requeued.",
+        "description": "For transient failures (TIMEOUT, LEASE_EXPIRED, RELEASE_LIMIT, EXCEPTION:<type>) after their cause is fixed. Every dead-lettered item is requeued, except one submitted again since (it has no idempotencyKey); INVALID_INPUT and INVALID_PAYLOAD fail the same way again, so fixed files for INVALID_INPUT are submitted again with POST /api/batches. Returns how many items were requeued.",
         "operationId": "rerunBatch",
         "parameters": [
           {
@@ -1706,6 +1706,31 @@
           "CONFLICT"
         ]
       },
+      "BatchDuplicate": {
+        "required": [
+          "idempotencyKey",
+          "jobId",
+          "status"
+        ],
+        "type": "object",
+        "properties": {
+          "idempotencyKey": {
+            "type": "string"
+          },
+          "batchId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "jobId": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus"
+          }
+        }
+      },
       "BatchItemRequest": {
         "required": [
           "subjectRef",
@@ -1835,7 +1860,7 @@
           "duplicates": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/BatchDuplicate"
             }
           }
         }
@@ -1898,6 +1923,21 @@
               "$ref": "#/components/schemas/RequestedPage"
             },
             "description": "案件收到的網址（pageUrls）：每頁的編號、狀態與用途，依收到的順序；案件未給網址時省略"
+          },
+          "unreadCandidateRows": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            },
+            "description": "疑似名單表中無法讀取的列（格數不足或編號不是數字）在案件資訊的行號，從 1 起算；有任何一列時 revision 不完整，沒有時省略"
           },
           "schemaVersion": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
@@ -1992,6 +2032,16 @@
               "$ref": "#/components/schemas/PairChange"
             },
             "description": "與前一個生效 revision 的差異；第一次分析為 null"
+          },
+          "requestedPagesNotRead": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "description": "案件網址（pageUrls）中未讀入的網頁數，仍在讀取的也計入；大於 0 時案件不結案，沒有時省略；各頁見 result.requestedPages",
+            "format": "int32"
           },
           "schemaVersion": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
@@ -5204,6 +5254,16 @@
               }
             ]
           },
+          "furtherOfficialLists": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/OfficialListEntry"
+            },
+            "description": "官方名單有多列時，第一列以外的各列"
+          },
           "findings": {
             "type": "array",
             "items": {
@@ -6419,6 +6479,16 @@
                 "$ref": "#/components/schemas/ProfileNotes"
               }
             ]
+          },
+          "furtherOfficialLists": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/OfficialListEntry"
+            },
+            "description": "官方名單有多列時，第一列以外的各列；名單條件取最嚴重的一列"
           }
         }
       },

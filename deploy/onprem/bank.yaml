@@ -44,6 +44,7 @@ spec:
         app: aml-bank
     spec:
       automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 180   # above Batch:ShutdownTimeout (150 s), the job worker's wait for its jobs to settle
       securityContext:            # as deploy/compose.yaml: non-root, read-only, no capabilities
         runAsNonRoot: true
         runAsUser: 1654           # the .NET image's APP_UID

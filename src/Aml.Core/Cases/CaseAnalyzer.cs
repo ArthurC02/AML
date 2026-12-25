@@ -17,6 +17,7 @@ namespace Aml.Core.Cases;
 
 /// <param name="NewsByProfileId">In file order (新聞資訊_, then 新聞資訊1_, 新聞資訊2_ …).</param>
 /// <param name="FoundPageIds">Pages the grounding search found: their persons are screened as SOURCE_SEARCH.</param>
+/// <param name="UnreadCandidateRows">1-based lines of the case table; null when every row was read.</param>
 public sealed record CaseInput(
     ScreenedSubject Subject,
     IReadOnlyList<CandidateRow> Rows,
@@ -27,7 +28,8 @@ public sealed record CaseInput(
     IReadOnlyList<PageRecord>? Pages = null,
     ListSearchSnapshot? Retrieved = null,
     IReadOnlyList<PageId>? FoundPageIds = null,
-    IReadOnlyList<RequestedPage>? RequestedPages = null);
+    IReadOnlyList<RequestedPage>? RequestedPages = null,
+    IReadOnlyList<int>? UnreadCandidateRows = null);
 
 public sealed record HitResult(
     [property: Description("名單（讀入時的結構化內容）")] SourceProfile Profile,
@@ -46,7 +48,8 @@ public sealed record CaseAnalysis(
     [property: Description("自輸入檔讀入的舊決定")] IReadOnlyList<ImportedDecision> ImportedDecisions,
     [property: Description("分析所用的收到網頁：每頁每個人與受檢對象姓名的比對，候選人與非候選人都列出；沒有網頁時省略")] IReadOnlyList<PageScreening>? Pages = null,
     [property: Description("名單搜尋（searchList）找到的候選名單與途徑；案件未要求搜尋時省略")] IReadOnlyList<RetrievedProfile>? Retrieved = null,
-    [property: Description("案件收到的網址（pageUrls）：每頁的編號、狀態與用途，依收到的順序；案件未給網址時省略")] IReadOnlyList<RequestedPage>? RequestedPages = null)
+    [property: Description("案件收到的網址（pageUrls）：每頁的編號、狀態與用途，依收到的順序；案件未給網址時省略")] IReadOnlyList<RequestedPage>? RequestedPages = null,
+    [property: Description("疑似名單表中無法讀取的列（格數不足或編號不是數字）在案件資訊的行號，從 1 起算；有任何一列時 revision 不完整，沒有時省略")] IReadOnlyList<int>? UnreadCandidateRows = null)
 {
     [property: Description("儲存格式版本")]
     public int SchemaVersion { get; init; } = StoredFormat.Version;
@@ -102,7 +105,7 @@ public static class CaseAnalyzer
         var pages = Screen(input);
         hits.AddRange(PageHits(input, pages).Select(x => PageHit(input, x.Page, x.Person, today, rules)));
         hits.AddRange(FirmHits(input, pages).Select(x => FirmHit(input, x.Page, x.Profile, today, rules)));
-        return new CaseAnalysis(hits, notEvaluated, input.ImportedDecisions, pages, input.Retrieved?.Candidates, input.RequestedPages);
+        return new CaseAnalysis(hits, notEvaluated, input.ImportedDecisions, pages, input.Retrieved?.Candidates, input.RequestedPages, input.UnreadCandidateRows);
     }
 
     private static (List<(ProfileId ProfileId, IReadOnlyList<CandidateRow> Rows)> Hits, List<ProfileKey> NotEvaluated) ListHits(CaseInput input)

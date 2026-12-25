@@ -36,7 +36,10 @@ public class PartialDateTests
     // Forms not read.
     [InlineData("69/05/20")]
     [InlineData("DOB: 1980-05-20")]
-    [InlineData("Mar 12, 1950")]
+    [InlineData("04 March. 1980")]    // a full stop only after a short month name
+    [InlineData("04 Marc 1980")]
+    [InlineData("04-Mar-1980")]
+    [InlineData("31 Feb 1980")]
     // A leading-zero ROC year is three parts with / only; a ROC year of 100 or more needs 民國.
     [InlineData("010.05")]
     [InlineData("069-05")]
@@ -88,6 +91,21 @@ public class PartialDateTests
     [InlineData("069/05/20", "1980-05-20", DatePrecision.Day)]   // a leading zero makes a three-digit ROC year
     [InlineData("12 March 1950", "1950-03-12", DatePrecision.Day)]
     [InlineData("March 12, 1950", "1950-03-12", DatePrecision.Day)]
+    [InlineData("04 Mar 1980", "1980-03-04", DatePrecision.Day)]
+    [InlineData("Mar 12, 1950", "1950-03-12", DatePrecision.Day)]
+    [InlineData("4 JAN 1980", "1980-01-04", DatePrecision.Day)]
+    [InlineData("4 feb. 1980", "1980-02-04", DatePrecision.Day)]
+    [InlineData("4 Apr 1980", "1980-04-04", DatePrecision.Day)]
+    [InlineData("4 May 1980", "1980-05-04", DatePrecision.Day)]
+    [InlineData("4 Jun 1980", "1980-06-04", DatePrecision.Day)]
+    [InlineData("4 Jul 1980", "1980-07-04", DatePrecision.Day)]
+    [InlineData("Aug. 4, 1980", "1980-08-04", DatePrecision.Day)]
+    [InlineData("4 Sep 1980", "1980-09-04", DatePrecision.Day)]
+    [InlineData("4 Sept 1980", "1980-09-04", DatePrecision.Day)]
+    [InlineData("Sept. 4, 1980", "1980-09-04", DatePrecision.Day)]
+    [InlineData("4 Oct 1980", "1980-10-04", DatePrecision.Day)]
+    [InlineData("4 Nov 1980", "1980-11-04", DatePrecision.Day)]
+    [InlineData("4 Dec 1980", "1980-12-04", DatePrecision.Day)]
     // A time after the date; a date after today is still a date here, the analysis date bounds it (IsRealDate).
     [InlineData("1980-05-20T10:00:00+08:00", "1980-05-20", DatePrecision.Day)]
     [InlineData("2026/9/10 下午 01:00:15", "2026-09-10", DatePrecision.Day)]

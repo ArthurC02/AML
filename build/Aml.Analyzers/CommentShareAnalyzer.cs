@@ -13,8 +13,7 @@ namespace Aml.Analyzers;
 public sealed class CommentShareAnalyzer : DiagnosticAnalyzer
 {
     public const string Id = "AML0001";
-    public const string LimitKey = "aml_max_comment_percent";
-    public const int DefaultLimit = 10;
+    private const int Limit = 10;
 
     private static readonly DiagnosticDescriptor Rule = new(Id, "Comments above 10% of lines",
         "{0}: {1} comment lines, {2} code lines, {3}% comments, over the limit of {4}%; most comment lines: {5}",
@@ -36,19 +35,17 @@ public sealed class CommentShareAnalyzer : DiagnosticAnalyzer
         if (!Repository.IsTestSubset(context.Options))
         {
             var sources = context.Compilation.SyntaxTrees.Where(t => !IsGenerated(t, ct));
-            Check(context, context.Compilation.AssemblyName, sources,
-                at => (Limit(context.Options.AnalyzerConfigOptionsProvider, at), Location.Create(at, new TextSpan(0, 0))));
+            Check(context, context.Compilation.AssemblyName, sources, at => Location.Create(at, new TextSpan(0, 0)));
         }
         // A project cannot load itself as an analyzer: this project's sources come to the test project as additional files
-        // (Directory.Build.props) and are counted there, at the default limit.
+        // (Directory.Build.props) and are counted there.
         var own = context.Options.AdditionalFiles.Where(f => f.Path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
             .Select(f => CSharpSyntaxTree.ParseText(f.GetText(ct)!, path: f.Path, cancellationToken: ct));
         Check(context, "Aml.Analyzers", own,
-            at => (DefaultLimit, Location.Create(at.FilePath, new TextSpan(0, 0), new LinePositionSpan(default, default))));
+            at => Location.Create(at.FilePath, new TextSpan(0, 0), new LinePositionSpan(default, default)));
     }
 
-    private static void Check(CompilationAnalysisContext context, string? project, IEnumerable<SyntaxTree> trees,
-        Func<SyntaxTree, (int Limit, Location At)> reportAt)
+    private static void Check(CompilationAnalysisContext context, string? project, IEnumerable<SyntaxTree> trees, Func<SyntaxTree, Location> reportAt)
     {
         var files = trees.Select(t => (Tree: t, Lines: CommentShare.Count(t, context.CancellationToken)))
             .OrderByDescending(f => f.Lines.Comment).ThenBy(f => f.Tree.FilePath, StringComparer.Ordinal)
@@ -56,19 +53,11 @@ public sealed class CommentShareAnalyzer : DiagnosticAnalyzer
         if (files.Count == 0) return;
         var code = files.Sum(f => f.Lines.Code);
         var comment = files.Sum(f => f.Lines.Comment);
-        // Reported on, and the limit read for, the file with the most comment lines.
-        var (limit, at) = reportAt(files[0].Tree);
-        if (!CommentShare.Exceeds(code, comment, limit)) return;
+        if (!CommentShare.Exceeds(code, comment, Limit)) return;
         var share = (100.0 * comment / (code + comment)).ToString("0.0", CultureInfo.InvariantCulture);
         var most = string.Join(", ", files.Take(5).Select(f => $"{Path.GetFileName(f.Tree.FilePath)} ({f.Lines.Comment})"));
-        context.ReportDiagnostic(Diagnostic.Create(Rule, at, project, comment, code, share, limit, most));
+        context.ReportDiagnostic(Diagnostic.Create(Rule, reportAt(files[0].Tree), project, comment, code, share, Limit, most));
     }
-
-    private static int Limit(AnalyzerConfigOptionsProvider options, SyntaxTree tree) =>
-        (options.GetOptions(tree).TryGetValue(LimitKey, out var value) || options.GlobalOptions.TryGetValue(LimitKey, out value))
-        && int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var limit)
-            ? limit
-            : DefaultLimit;
 
     // Every file the SDK adds from obj (AssemblyInfo, GlobalUsings.g, AssemblyAttributes, test entry points) carries one of
     // these headers; a path test would drop the whole project when the checkout lies under a folder named bin or obj.

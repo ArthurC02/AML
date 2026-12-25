@@ -23,7 +23,7 @@ public sealed record CodeEntry(string Code, string Kind, string Name, string Des
 /// <summary>The single source of every emitted code's meaning (GET /api/codes); values joined with "；" are looked up one by one.</summary>
 public static class CodeCatalog
 {
-    public const string Version = "codes-66";
+    public const string Version = "codes-69";
 
     private const string Sources = "docs/feature/external-sources.md";
     private const string Identity = "docs/feature/identity-adjudication.md";
@@ -129,9 +129,9 @@ public static class CodeCatalog
         ("IDENTITY_REASON", "NO_BILATERAL_DIRECT_IDENTIFIER", "雙方沒有共同直接識別資料", "雙方沒有同時具備完整出生日期或可比對的證件。", "Stage3Table.Reasons", Identity + "#hit-prerequisites-and-direct-identifiers"),
         ("IDENTITY_REASON", DirectDocumentMatch.Reason, "證件直接相符", "名單證件與客戶證件的號碼、類型、發證國家皆相符（類型須為核發給單一自然人的身分證、護照或居留證，號碼不得為佔位值），姓名相符，且無反面證據", "DirectDocumentMatch.Holds / DirectDocumentMatch.Against", Identity + "#direct-document-match"),
         ("IDENTITY_REASON", DirectDocumentBirthMatch.Reason, "證件與完整出生日期直接相符", "自然人受檢對象對人物記錄：證件直接相符的條件除姓名外都成立（同一唯一證件的號碼、類型、發證國家皆相符，且無反面證據、新聞所載差異或來源品質疑慮），雙方出生日期是同一完整日期且不是 1 月 1 日（名單只提供這一個出生日期，雙方都無出生日期相關紀錄），名單記錄本身無來源疑慮（死亡日期可疑或有無法解析的欄位時不適用），姓名不完全相同但仍可比對（部分相符，非跨文字無法比對）；MATCH（2026-12-06 依使用者裁示以既有資料統計決定未定數字，由請求方提出的方法）。只到年或月相符時不適用。證件證據的附註列出相符證件的類型與發證國。", "DirectDocumentBirthMatch.Holds", Identity + "#direct-document-and-birth-match"),
-        ("IDENTITY_REASON", DirectNameBirthMatch.Reason, "姓名與出生日期直接相符", "沒有相符證件的自然人：雙方姓名依該國姓名設定符合資格且相同，名單提供的出生日期只有一個且為完整日期，與客戶相同，雙方都無出生日期或國籍無法判讀的紀錄，雙方性別相同，客戶唯一國籍有姓名統計（目前只有 TW）且名單國籍包含該國，姓名在該國不常見（依該國姓名統計估計同名同姓不逾設定上限，TW 預設 100 人），且無阻止證件直接相符的反面證據或證件不符；MATCH（使用者 2026-12-02）。代碼不帶細節；姓名證據的附註列出決定的姓與名讀法、所用人數、估計值（四捨五入到一位小數後比較）與生效的上限。", "DirectNameBirthMatch.Read", Identity + "#direct-name-and-birth-match"),
+        ("IDENTITY_REASON", DirectNameBirthMatch.Reason, "姓名與出生日期直接相符", "沒有相符證件的自然人：雙方姓名依該國姓名設定符合資格且相同，名單提供的出生日期只有一個且為完整日期，不是 1 月 1 日（多為只知年份的填補值），與客戶相同，雙方都無出生日期或國籍無法判讀的紀錄，雙方性別相同，客戶唯一國籍有姓名統計（目前只有 TW）且名單國籍包含該國，姓名在該國不常見（依該國姓名統計估計同名同姓不逾設定上限，TW 預設 100 人），且無阻止證件直接相符的反面證據或證件不符；MATCH（使用者 2026-12-02）。代碼不帶細節；姓名證據的附註列出決定的姓與名讀法、所用人數、估計值（四捨五入到一位小數後比較）與生效的上限。", "DirectNameBirthMatch.Read", Identity + "#direct-name-and-birth-match"),
         ("IDENTITY_REASON", DirectNameBirthMatch.CommonName, "常見姓名，不直接認定", "姓名、完整出生日期、性別與有姓名統計的國籍（目前只有 TW）都相符，但姓名在該國常見（全名在同性別常見姓名表內，或估計同名同姓逾設定上限，或姓名無法分出姓與名而無法估計），不以姓名與出生日期直接認定 MATCH，比對權重也不據以判定同一人，身分判斷照其他規則；姓名證據的附註列出決定的讀法與所用人數。", "DirectNameBirthMatch.Read", Identity + "#direct-name-and-birth-match"),
-        ("IDENTITY_REASON", DirectNameBirthMatch.NotMet, "姓名與出生日期直接相符條件未成立，比對權重不判定", "自然人受檢對象對人物記錄：客戶提供的完整出生日期也在名單出生日期之中，姓名相同，但姓名與出生日期直接相符的其他條件不成立（名單只有這一筆出生日期且雙方都無出生日期相關紀錄、性別相同、客戶唯一國籍有姓名統計且名單國籍包含該國、姓名為該國統計可描述的形式、沒有阻止證件直接相符的反面證據），而比對權重已達上限門檻並通過其他防護條件；比對權重不據以判定同一人，身分判斷照第三階段列號（使用者 2026-12-06）。姓名常見時改以 COMMON_NAME_NO_DIRECT_MATCH 表示。", "IdentityDecisionPolicy.Decide", Identity + "#calibration-weight"),
+        ("IDENTITY_REASON", DirectNameBirthMatch.NotMet, "姓名與出生日期直接相符條件未成立，比對權重不判定", "自然人受檢對象對人物記錄：客戶提供的完整出生日期也在名單出生日期之中，姓名相同，但姓名與出生日期直接相符的其他條件不成立（名單只有這一筆出生日期、不是 1 月 1 日且雙方都無出生日期相關紀錄、性別相同、客戶唯一國籍有姓名統計且名單國籍包含該國、姓名為該國統計可描述的形式、沒有阻止證件直接相符的反面證據），或姓名不相同而雙方相符的完整出生日期是 1 月 1 日，而比對權重已達上限門檻並通過其他防護條件；比對權重不據以判定同一人，身分判斷照第三階段列號（使用者 2026-12-06）。姓名常見時改以 COMMON_NAME_NO_DIRECT_MATCH 表示。", "IdentityDecisionPolicy.Decide", Identity + "#calibration-weight"),
         ("IDENTITY_REASON", "UNIQUE_IDENTIFIER_AGREEMENT", "唯一識別碼相符", "同類型、同發證國的證件號碼相同；直接證件相符或證件與完整出生日期直接相符時佐證 MATCH，否則第三階段第 2 列為 PROBABLE_MATCH。", "IdentityDecisionPolicy.Decide", Identity + "#stage-3-table"),
         ("IDENTITY_REASON", "STRONG_SUPPORT_COMBINATION", "強佐證組合", "完整出生日期相符，另有至少一項非前提佐證；第三階段第 3 列。", "Stage3Table.Row", Identity + "#stage-3-table"),
         ("IDENTITY_REASON", "CONSISTENT_AT_AVAILABLE_PRECISION", "在可得精度內一致", "前提條件相符，出生日期在資料可得精度內相符，證件與職業沒有未決差異；第三階段第 4 列。", "Stage3Table.Row", Identity + "#stage-3-table"),
@@ -191,7 +191,7 @@ public static class CodeCatalog
         ("DISPOSITION", "ART22_ADVERSE_UNRELATED", "第 22 條②：負面新聞與洗錢無關", "依第 22 條第 2 款，ADVERSE_MEDIA 條件不採計。", "DispositionPolicy.Recommend", Watchlist + "#article-22-2-adverse-news-unrelated-to-mltfpf"),
         ("DISPOSITION", "ART22_IDENTITY_NO_MATCH", "第 22 條：身分不符", "預設：身分 NO_MATCH，建議 NOT_ON_LIST。", "DispositionPolicy.Recommend", Watchlist + "#default"),
         ("DISPOSITION", "ART22_IDENTITY_MATCH", "第 22 條：身分相符且條件成立", "預設：身分 MATCH 且至少一項採計條件為 HIT，建議 ON_LIST；不套用第 22 條第 1 款。", "DispositionPolicy.Recommend", Watchlist + "#default"),
-        ("DISPOSITION", "ART22_NO_CONDITION_HIT", "第 22 條：身分相符但無採計條件成立", "預設：身分 MATCH 且每項採計條件皆為 NOT_HIT，建議 NOT_ON_LIST；名單完全沒有條件時不給建議。", "DispositionPolicy.Recommend", Watchlist + "#default"),
+        ("DISPOSITION", "ART22_NO_CONDITION_HIT", "第 22 條：身分相符但無採計條件成立", "預設：身分 MATCH 且每項採計條件皆為 NOT_HIT，建議 NOT_ON_LIST。", "DispositionPolicy.Recommend", Watchlist + "#default"),
         ("DISPOSITION", "ART22_NOT_DETERMINED", "第 22 條③：無法判定", "依第 22 條第 3 款不給建議，列出待查核事項。", "DispositionPolicy.Recommend", Watchlist + "#article-22-3-cannot-be-determined"),
         ("DISPOSITION", "ART22_RULING_20261014_MAY_APPLY", "2026-10-14 函釋可能適用", "標示函釋可能適用；系統不套用。", "DispositionPolicy.Recommend", Watchlist + "#direct-identifiers-and-the-2026-10-14-ruling"),
         ("PENDING_CHECK", "CONFIRM_NATIONALITY", "確認國籍", "需確認受檢對象國籍。", "DispositionPolicy.Recommend", Watchlist + "#article-22-1-foreign-pep-presumption"),
@@ -209,7 +209,7 @@ public static class CodeCatalog
         ("CONDITION_REASON", SourceConditions.PageStageNotRead, "網頁未讀出法律階段", "收到網頁沒有讀出此人的法律階段，也沒有讀出被害人或公務人員的身分詞（證人亦同）；ADVERSE_MEDIA 條件為 UNKNOWN，待複核閱讀網頁。", "SourceConditions.FromPage", Sources + "#common-path"),
         ("CONDITION_REASON", SourceConditions.PageJudgedNotNegative, "網頁判斷為非負面", "收到網頁的判斷層級為 NOT_NEGATIVE；網頁所列公司的 ADVERSE_MEDIA 條件為 NOT_HIT（防護規則：依網頁判斷的規則，非負面網頁沒有當事人）。", "SourceConditions.FromPageJudgment", Sources + "#a-firm-named-on-a-received-page"),
         ("CONDITION_REASON", SourceConditions.PageFirmStageNotRead, "網頁公司未讀法律階段", "收到網頁判斷為負面，所列公司的程序階段沒有讀取，模型列出的當事人也只是候選、不是此事件屬於此公司的證據；ADVERSE_MEDIA 條件為 UNKNOWN，待複核閱讀網頁。不會是 HIT。", "SourceConditions.FromPageJudgment", Sources + "#a-firm-named-on-a-received-page"),
-        ("CONDITION_REASON", "UNMAPPED_CATEGORY", "未對應的類別", "名單類別沒有對應的名單類型；UNKNOWN，待複核。", "SourceConditions.Determine", Watchlist + "#reason-codes"),
+        ("CONDITION_REASON", "UNMAPPED_CATEGORY", "未對應的類別", "名單類別沒有對應的名單類型，或名單沒有類別也沒有其他可判定名單條件的資料（只有 Is RCA? = NO 亦同）；UNKNOWN，待複核。", "SourceConditions.Determine", Watchlist + "#reason-codes"),
         ("CONDITION_REASON", SourceConditions.OfficialListEntryNotActive, "官方名單紀錄非有效", "官方名單紀錄載有狀態且不是 Active（例如已除名）；OTHER_OFFICIAL_LIST 條件不因此為 HIT：依類別或黑名單＝YES 時為 UNKNOWN，待複核；黑名單＝NO 時為 NOT_HIT，仍標示此碼。", "SourceConditions.Determine", Watchlist + "#reason-codes"),
         ("CONDITION_REASON", "SANCTION_MEASURE_NOT_CONFIRMED", "制裁措施未確認", "制裁名單未確認現行措施；條件為 UNKNOWN，但黑名單旗標為否且名單狀態表示措施已不再有效（例如已除名）時為 NOT_HIT。", "SourceConditions.Determine", Watchlist + "#sanction-condition"),
         ("CONDITION_REASON", "RCA_OUTSIDE_STATUTORY_SCOPE", "RCA 超出法定範圍", "關係不在法定 RCA 範圍內。", "SourceConditions.Determine", Watchlist + "#rca-relationship-scope"),
@@ -340,8 +340,8 @@ public static class CodeCatalog
         ("PAIR_CHANGE", "IDENTITY_CHANGED", "身分判定變更", "此名單組合的身分判斷改變；變更前後為身分判斷代碼。", "RevisionChanges.Compare", Api + "#explanation-contents"),
         ("PAIR_CHANGE", "REASONS_CHANGED", "理由變更", "此名單組合的理由碼改變；變更前後為以逗號連接的理由碼。", "RevisionChanges.Compare", Api + "#explanation-contents"),
         ("CASE_STATUS", "OPEN", "開啟", "案件已建立，尚無被採用的分析。", "CaseLifecycle.AfterAnalysis", CaseStates),
-        ("CASE_STATUS", "IN_REVIEW", "審查中", "生效結果至少有一個結果為 REVIEW 或 HIT 的組合。", "CaseLifecycle.AfterAnalysis", CaseStates),
-        ("CASE_STATUS", "CLOSED", "已結案", "生效結果沒有 REVIEW 或 HIT 的組合，且每個 NO_HIT 都依已驗證的硬衝突規則或比對權重的 NO_MATCH 判定。", "CaseLifecycle.AfterAnalysis", CaseStates),
+        ("CASE_STATUS", "IN_REVIEW", "審查中", "生效結果至少有一個結果為 REVIEW 或 HIT 的組合，有 NO_HIT 不是依可自動排除的規則判定，或案件給的網址（pageUrls）有網頁未讀入（PAGE_NOT_READ、PAGE_NOT_SETTLED 或仍在讀取）。", "CaseLifecycle.AfterAnalysis", CaseStates),
+        ("CASE_STATUS", "CLOSED", "已結案", "生效結果沒有 REVIEW 或 HIT 的組合，每個 NO_HIT 都依已驗證的硬衝突規則或比對權重的 NO_MATCH 判定，且案件給的網址（pageUrls）每頁都已讀入（PINNED）。", "CaseLifecycle.AfterAnalysis", CaseStates),
         ("SENSITIVITY", "PUBLIC", "公開", "未標示 x-sensitivity 的欄位：公開資料。", "CaseSchemas", Api + "#published-schemas"),
         ("SENSITIVITY", "PERSONAL", "個人資料", "x-sensitivity：姓名、出生與死亡日期、地址，以及引用它們的文字。", "CaseSchemas", Api + "#published-schemas"),
         ("SENSITIVITY", "IDENTIFIER", "識別碼", "x-sensitivity：證件與識別碼號碼，不論是否遮罩；可能存放這類號碼的欄位亦同。", "CaseSchemas", Api + "#published-schemas"),
@@ -383,6 +383,7 @@ public static class CodeCatalog
         ProblemCodes.NotFoundEntry,
         ProblemCodes.HttpErrorEntry,
         ProblemCodes.InternalErrorEntry,
+        ("PROBLEM", "REVISION_CONFLICT", "案件版次衝突", "同一案件同時有多個分析，本次分析每次嘗試寫入的版次（revision）都已被其他分析取得（409）；未寫入 revision。不需修改請求，稍後重送。", "CaseService", Api + "#version-model"),
         ("PROBLEM", "PAGE_NOT_READY", "網頁尚未讀取", "pageIds 指名的網頁仍為 PENDING（409）；等 GET /api/pages/{pageId} 為 READ 後重送。", "PagePinning.PinAsync", Sources + "#received-url-source-2"),
         ("PROBLEM", "PLATFORM_UNAVAILABLE", "公開資料平台無法使用", "設定 Platform:Url 時，讀取附加新聞法律階段與摘要（digest）並保存收到網頁的公開資料平台連不上、逾時（Platform:TimeoutSeconds）、回應 5xx、408、429，或回應 200 卻不是 JSON（503）；平台上新聞模型失敗（平台回應 500）亦以此碼到達。未分析，不寫入 revision。POST /api/pages、GET /api/pages/{pageId}，以及以 pageIds 指名網頁的 Case 或批次送出（整批拒絕）亦以此回應。不需修改請求，稍後重送。批次工作以此為 errorCode，依重試預算重試，預算用盡後進入 DEAD_LETTER；但 Platform:TimeoutSeconds 為預設值（等於 Batch:Timeout）時，平台無回應的批次嘗試由工作自身期限先結束，記為 TIMEOUT，逾時的 PLATFORM_UNAVAILABLE 只見於同步的 POST /api/cases，或 Platform:TimeoutSeconds 短於工作剩餘時間時。", "PlatformNewsStageReadings", Api + "#errors"),
         ("PROBLEM", "LIST_CHANGING", "名單匯入中", "名單資料庫正在匯入，名單搜尋每次讀取都遇到變動（503，附 Retry-After）；不需修改請求，稍後重送。", "ListService.SearchAsync", Identity + "#the-list-search-of-a-case"),
@@ -405,7 +406,7 @@ public static class CodeCatalog
         ("SCREENING_RESULT", "REVIEW", ResultLabels.Of(ScreeningAssessment.Review),
             "pairResult 或 caseResult：未作成結論，由人員審核（含內部的 PROBABLE_MATCH）。", "AssessmentPolicy.Combine", Api + "#result-labels"),
         ("SCREENING_RESULT", "NOT_APPLICABLE", ResultLabels.Of(ScreeningAssessment.NotApplicable), "pairResult 或 caseResult：名單條件不成立，不論身分判斷。與 NO_HIT 同一用語，以代碼區分：NO_HIT 是身分不符，此處是條件不成立。", "AssessmentPolicy.Combine", Api + "#result-labels"),
-        ("SCREENING_RESULT", "NOT_EVALUATED", ResultLabels.Of(ScreeningAssessment.NotEvaluated), "caseResult：分析不完整（有無法評估的名單），不成為生效結果。", "CaseLifecycle.Aggregate", Api + "#case-level-result"),
+        ("SCREENING_RESULT", "NOT_EVALUATED", ResultLabels.Of(ScreeningAssessment.NotEvaluated), "caseResult：分析不完整（有無法評估的名單，或疑似名單表有無法讀取的列），不成為生效結果。", "CaseLifecycle.Aggregate", Api + "#case-level-result"),
         ("IDENTITY_DECISION", "MATCH", "是同一人（法人、船舶為同一實體）", "受檢對象與名單記錄是同一人，法人或船舶則為同一實體：自然人為直接證件相符（DIRECT_DOCUMENT_MATCH）、少見姓名與完整出生日期相符（DIRECT_NAME_BIRTH_MATCH）、證件與完整出生日期相符而姓名不完全相同（DIRECT_DOCUMENT_BIRTH_MATCH），或比對權重達參數集的上門檻（FS_WEIGHT_MATCH）；法人為組織記錄的有效登記號碼相同，船舶為雙方都是船舶時有效的 IMO 號碼相同（DIRECT_ENTITY_IDENTIFIER_MATCH）；不表示已處置。", "IdentityDecisionPolicy.Decide", Identity + "#decision-policy"),
         ("IDENTITY_DECISION", "PROBABLE_MATCH", "很可能是同一人", $"內部的身分判斷：證據很可能指向同一人但不足以判定，在待審核的組合中最先複核；對外結果為待審核（REVIEW）；憑唯一識別碼或強力佐證且無強烈反證時帶 {AssessmentPolicy.ReviewLeansMatch}。", "IdentityDecisionPolicy.Decide", Identity + "#decision-policy"),
         ("IDENTITY_DECISION", "REVIEW", ResultLabels.Review, "證據不足以判定是否同一人，由人員審核；這是其餘規則都不成立時的結果，不是預設。", "IdentityDecisionPolicy.Decide", Identity + "#decision-policy"),

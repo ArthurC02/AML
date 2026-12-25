@@ -25,7 +25,7 @@ public static class CaseLifecycle
     {
         ScreeningAssessment.NotEvaluated => current,
         ScreeningAssessment.Hit or ScreeningAssessment.Review => CaseStatus.InReview,
-        _ when EveryNoHitExcludedByARule(a) => CaseStatus.Closed,
+        _ when EveryNoHitExcludedByARule(a) && RequestedPages.NotRead(a.RequestedPages) == 0 => CaseStatus.Closed,
         _ => CaseStatus.InReview,
     };
 
@@ -34,7 +34,7 @@ public static class CaseLifecycle
         a.Hits.Any(h => h.Conditions.Any(c => c.Status != Cases.Conditions.ConditionStatus.NotHit && c.Basis != Cases.Conditions.ConditionBasis.PageReading
             && c.ReasonCodes.Contains(PublicTextReading.Stages.Vote.StageVote.ReaderNoAnswer)));
 
-    private static bool IsIncomplete(CaseAnalysis a) => a.NotEvaluatedProfiles.Count > 0;
+    private static bool IsIncomplete(CaseAnalysis a) => a.NotEvaluatedProfiles.Count > 0 || a.UnreadCandidateRows is { Count: > 0 };
 
     // A validated hard conflict, or the match weight's guarded NO_MATCH (FS_WEIGHT_NO_MATCH), excludes the person.
     private static bool EveryNoHitExcludedByARule(CaseAnalysis a) =>

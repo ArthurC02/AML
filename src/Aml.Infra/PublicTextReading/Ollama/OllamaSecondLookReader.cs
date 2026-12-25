@@ -1,13 +1,12 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Text.RegularExpressions;
 using Aml.Core.PublicTextReading.Stages.SecondLooks;
 
 namespace Aml.Infra.PublicTextReading.Ollama;
 
 /// <summary>The measured factual and verification questions, on the same Ollama endpoint as the stage reader.</summary>
-public sealed partial class OllamaSecondLookReader(HttpClient http, string model)
+public sealed class OllamaSecondLookReader(HttpClient http, string model)
 {
     internal static readonly string FactPrompt = OllamaChat.LoadPrompt("second-look-prompt.txt");
     internal static readonly string VerifyPrompt = OllamaChat.LoadPrompt("second-look-verify-prompt.txt");
@@ -17,16 +16,9 @@ public sealed partial class OllamaSecondLookReader(HttpClient http, string model
         Parse(await OllamaChat.PostAsync(http, Body(question), timeout,
             "The language model did not answer the second look in time", ct).ConfigureAwait(false), question.Verify);
 
-    internal JsonObject Body(SecondLookQuestion question)
-    {
-        var prompt = Placeholder().Replace(question.Verify ? VerifyPrompt : FactPrompt, m => m.Groups[1].Value switch
-        {
-            "PERSON" => question.Person,
-            "QUESTION" => question.Question,
-            _ => question.Passage,
-        });
-        return OllamaChat.Body(model, prompt, Schema(question.Verify));
-    }
+    internal JsonObject Body(SecondLookQuestion question) =>
+        OllamaChat.Body(model, OllamaChat.Fill(question.Verify ? VerifyPrompt : FactPrompt,
+            ("PERSON", question.Person), ("QUESTION", question.Question), ("PASSAGE", question.Passage)), Schema(question.Verify));
 
     private static JsonObject Schema(bool verify)
     {
@@ -73,7 +65,4 @@ public sealed partial class OllamaSecondLookReader(HttpClient http, string model
             ? item.GetString() : null;
         return value is not null;
     }
-
-    [GeneratedRegex(@"\{\{(PERSON|QUESTION|PASSAGE)\}\}")]
-    private static partial Regex Placeholder();
 }

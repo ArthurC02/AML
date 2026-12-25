@@ -1,16 +1,16 @@
 <#
   verify.ps1: verifies a change alone, in a temporary git worktree of HEAD, without the rest of
   the working tree: dotnet build (--no-incremental), dotnet format --verify-no-changes, dotnet test.
-  A failing test run is rerun once (FAILED or FLAKY, with the failing test names). A Unit case over the unit time
-  limit fails the run unless it passes within it on the warm rerun, and so does a run without an xunit XML report
-  (unit-time.ps1).
+  A failing test fails the run, named, and is not rerun: a test that passes only sometimes is a defect. A Unit case over
+  the unit time limit fails the run unless it passes within it on the warm rerun, and so does a run without an xunit XML
+  report (unit-time.ps1).
   Runs from anywhere inside the repository, under Windows PowerShell 5.1 or PowerShell 7.
 
     harness/verify.ps1          verify the staged change (git diff --cached) applied on HEAD
     harness/verify.ps1 -Head    verify the HEAD commit as it is
     harness/verify.ps1 -Keep    keep the temporary worktree afterwards (combines with -Head)
 
-  Exit: 0 verified (also FLAKY, printed loudly), 1 a step failed, 2 nothing staged / usage.
+  Exit: 0 verified, 1 a step failed, 2 nothing staged / usage.
 #>
 param([switch]$Head, [switch]$Keep)
 $ErrorActionPreference = 'Stop'
@@ -107,19 +107,11 @@ try {
       if (-not (Test-UnitTime (Get-XunitReports (Join-Path $logs 'test')) $dll $logs)) { Write-Host "Logs: $logs"; $failed = $true; break }
       continue
     }
-    Write-Host "  test failed (exit $rc, $($first.Failed) failing); rerunning once ..."
-    $rerun = $s.Args[0..($s.Args.Count - 2)] + (Join-Path $logs 'test-rerun')
-    $rc2 = Invoke-Logged 'test-rerun' $rerun
-    $second = Read-Trx (Join-Path $logs 'test-rerun')
-    if ($rc2 -eq 0) {
-      Write-Host '!!!!! FLAKY: tests failed, then passed on the rerun. Failing in the first run:' -ForegroundColor Yellow
-      if (-not (Test-UnitTime (Get-XunitReports (Join-Path $logs 'test-rerun')) $dll $logs)) { $failed = $true }
-    }
-    else { Write-Host "FAILED: tests failed twice ($($second.Failed) failing in the rerun). Failing in the first run:" -ForegroundColor Red; $failed = $true }
+    $failed = $true
+    Write-Host "FAILED: test (exit $rc, $($first.Failed) failing):" -ForegroundColor Red
     if ($first.Names.Count -eq 0) { Write-Host '  (no failing test in the TRX report: the run itself failed, see test.log)' }
     $first.Names | ForEach-Object { Write-Host "  $_" }
     Write-Host "Logs: $logs"
-    $lines += "$t  total $($first.Total), passed $($first.Passed), failed $($first.Failed)" + $(if ($rc2 -eq 0) { "  FLAKY (rerun: total $($second.Total), passed $($second.Passed), failed $($second.Failed), skipped $($second.Skipped))" } else { '' })
   }
   if (-not $failed) { $lines | ForEach-Object { Write-Host $_ }; Write-Host 'VERIFIED'; $code = 0 }
 } catch {

@@ -35,9 +35,7 @@ public static class AssessmentPolicy
     public static PairAssessment Assess(IReadOnlyList<SourceCondition> conditions, IdentityResult identity)
     {
         var reasons = new List<string>();
-        var result = conditions.Count == 0
-            ? ScreeningAssessment.NotApplicable
-            : conditions.Max(c => Combine(c.Status, identity.Decision));
+        var result = conditions.Max(c => Combine(c.Status, identity.Decision));
         if (conditions.Any(c => c.Status == ConditionStatus.Unknown)) reasons.Add(SourceConditionUnknown);
 
         var newsDisagrees = NewsDisagreesWithProfile(identity);

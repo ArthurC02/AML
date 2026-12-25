@@ -51,7 +51,7 @@ The conditions of a received page's person and of a firm its judgment names have
 | `OFFICIAL_LIST_ENTRY_NOT_ACTIVE` | see [other official list condition](../domain/screening-and-sources.md#other-official-list-condition) |
 | `BLACKLIST_TYPE_UNDECIDED` | 黑名單 = YES, but the source fields do not decide the list type |
 | `IS_RCA_FLAG` | the RCA condition comes from `Is RCA? = YES` |
-| `UNMAPPED_CATEGORY` | the category has no list type; UNKNOWN for review |
+| `UNMAPPED_CATEGORY` | the category has no list type, or [nothing the list gives decides a condition](../domain/screening-and-sources.md#flags-and-category); UNKNOWN for review |
 | `SANCTION_MEASURE_NOT_CONFIRMED` | see [Sanction condition](../domain/screening-and-sources.md#sanction-condition) |
 | `RCA_OUTSIDE_STATUTORY_SCOPE` | see [RCA relationship scope](../domain/screening-and-sources.md#rca-relationship-scope) |
 | `STAGE_READERS_DISAGREE` | the readers that answered read different stages; a reviewer reads the stage in the news ([three readers](#three-readers)) |
@@ -307,7 +307,7 @@ The embedding parity test takes the measured export and the house examples in `A
 
 **The language model's input** is the measured run's:
 
-- the fixed prompt (`Infra/PublicTextReading/Ollama/stage-prompt.txt`, which holds no name), with `{{PERSONS}}` the line `1：` and the Profile's names joined by `、`, and `{{TEXT}}` the news (over 16,000 characters: the first 10,000, a line `（中間省略）`, the last 6,000);
+- the fixed prompt (`Infra/PublicTextReading/Ollama/stage-prompt.txt`, which holds no name), with `{{PERSONS}}` the line `1：` and the Profile's names joined by `、`, and `{{TEXT}}` the news (over 16,000 characters: the first 10,000, a line `（中間省略）`, the last 6,000); both are untrusted and cannot write the prompt's fence, here and in the second look's prompts, though text inside it can still persuade the model ([how](external-sources.md#page-judgment));
 - `stream` false, `think` false, `format` the JSON schema `{persons: [{id, stage (the seven codes), quote}]}`, options temperature 0, seed 1, `num_ctx` 24576, `num_predict` 4096;
 - the first answer for id 1 with one of the seven codes counts.
 
@@ -391,7 +391,10 @@ What a hit's digest is, that it decides nothing and how its summary cites, have 
   - `certainty` (after NegEx / ConText and FactBank) is:
     - `NEGATED` after a negation or denial (尚未被起訴, 不予羈押, 不得上訴, 免予), or for a request the court refused (駁回, 未獲准, 無保請回)
     - `HEDGED` after a modal or plan (恐遭起訴, 擬起訴), a question or open possibility (是否遭起訴, 未必, 不排除), or under a condition: a clause opening with 若, 如果, 倘若, 假如 or 一旦 hedges itself and the clauses after it in its sentence, until one opens with 但, 然而, 不過, 卻, 惟 or 只是
-    - `REQUESTED` for a request to the court not yet decided (聲請羈押, 羈押王大明的聲請, 聲押); granted (獲准, 裁准, 准予) it is `STATED`. These words are looked for within 200 characters of the keyword in its clause.
+    - `REQUESTED` for a request to the court (聲請羈押, 羈押王大明的聲請, 聲押) unless a preceding certainty rule applies or a grant follows the keyword (獲准, 裁准, 准予, 裁定羈押). A following grant gives `STATED`. The reader looks up to 200 characters on each side of the keyword within the clause for 聲請, but only after the keyword for a grant. The indictment trigger 聲請簡易判決處刑 skips this request check even if another 聲請 occurs nearby.
+      - A grant before the keyword cannot settle a request. It might be negated (法院尚未裁准 …) or concern another measure (准予交保 …). This understates a clear grant in 法院裁准檢方羈押聲請. An unrelated 聲請 can also mark a granted search as `REQUESTED` in 法院准予搜索後檢方另聲請羈押.
+      - In 190 development articles, 5 of 215 detention triggers had 裁准 or 准予 before them in that window. None of the 28 detention triggers read as `REQUESTED` did. Of 87 search triggers, one was `REQUESTED` and it did not have both a preceding grant word and a following 聲請 and 羈押. These counts precede deduplication. Revisit the scope of the cues when either misreading occurs in a report.
+      - A decision about another step can also overstate the result. In 檢方聲請羈押後法院另准予搜索 the rule digest reports detention as `STATED` even though the court granted the search. In 法院駁回搜索聲請後檢方另聲請羈押 it reports detention as `NEGATED` even though the refusal concerned the search. The rule checks for decision words without resolving what they govern. This concerns the certainty of the step even when no actor is identified. Neither overstatement occurs in the 23 development places that hold a request and a grant or refusal, and the one repair measured lost more than it corrected ([scope of a grant or refusal](../plan/model-training.md#what-was-tried-and-left-out)).
     - `STATED` otherwise. 涉嫌 hedges nothing: it is how every report names a charge.
   - `source` is whose claim the event is: the nearest attribution cue before the keyword in its sentence, within 200 characters, unless a contrast (，但 …) follows the cue. A defence cue counts only in its own clause (王大明否認犯行，法院仍判處 … is the report's). The values: `INVESTIGATORS` (檢方指控, 起訴書指出, 警方調查 …), `COURT` (判決指出, 法院認定, 合議庭), `DEFENCE` (否認, 辯稱, 律師表示), `UNNAMED_SOURCE` (據了解, 據悉, 消息指出), else `MEDIA`.
 - **Who the event is about.**

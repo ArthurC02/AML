@@ -36,7 +36,6 @@ public class TextCleaningTests
         ["IsLetterMask"] = r => r.IsBmp && TextCharacters.IsLetterMask((char)r.Value),
         ["IsUnrenderable"] = TextCharacters.IsUnrenderable,
         ["IsNameSeparator"] = r => r.IsBmp && TextCharacters.IsNameSeparator((char)r.Value),
-        ["IsNameHyphen"] = TextCharacters.IsNameHyphen,
     };
 
     [Theory]
@@ -235,13 +234,7 @@ public class TextCleaningTests
     [InlineData("IsNameSeparator", 0xFF65, true)]            // ･
     [InlineData("IsNameSeparator", 0xFF0E, false)]           // ．
     [InlineData("IsNameSeparator", '-', false)]
-    [InlineData("IsNameHyphen", '-', true)]
-    [InlineData("IsNameHyphen", 0x2010, true)]               // ‐
-    [InlineData("IsNameHyphen", 0x2011, true)]               // ‑
-    [InlineData("IsNameHyphen", 0xFF0D, true)]               // －
-    [InlineData("IsNameHyphen", 0x2012, false)]              // ‒
-    [InlineData("IsNameHyphen", 0x2014, false)]              // —
-    public void Name_separators_and_hyphens(string member, int codePoint, bool expected) => Assert.Equal(expected, Classes[member](new Rune(codePoint)));
+    public void Name_separators(string member, int codePoint, bool expected) => Assert.Equal(expected, Classes[member](new Rune(codePoint)));
 
     // The sets that are strings, for SearchValues, Split and regex classes.
     [Theory]

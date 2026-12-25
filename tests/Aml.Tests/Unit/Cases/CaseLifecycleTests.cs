@@ -1,7 +1,11 @@
 using Aml.Core.Cases;
 using Aml.Core.Cases.Assessment;
+using Aml.Core.Cases.Conditions;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.PartiesAndLists.Profiles;
+using Aml.Core.PublicTextReading.Stages;
+using Aml.Core.PublicTextReading.Stages.Vote;
+using Aml.Core.Search;
 using Aml.Core.SharedKernel;
 
 namespace Aml.Tests.Unit.Cases;
@@ -61,5 +65,54 @@ public sealed class CaseLifecycleTests
         var analysis = new CaseAnalysis(hits, scenario == "not evaluated" ? [ProfileKey.Of("DJ:9")] : [], []);
 
         Assert.Equal(EnumCodes.ParseCode<CaseStatus>(expected), CaseLifecycle.AfterAnalysis(analysis, EnumCodes.ParseCode<CaseStatus>(current)));
+    }
+
+    // A candidate row that could not be read leaves the analysis incomplete, as a missing Profile file does, whatever the
+    // rows beside it gave; the current status and the effective revision stay (case-and-explanation.md#revisions).
+    [Theory]
+    [InlineData(new[] { 8 }, ScreeningAssessment.NotEvaluated, CaseStatus.Open, 2)]
+    [InlineData(new int[0], ScreeningAssessment.NoHit, CaseStatus.Closed, 4)]
+    [InlineData(null, ScreeningAssessment.NoHit, CaseStatus.Closed, 4)]
+    public void An_unread_candidate_row_leaves_the_analysis_incomplete(int[]? unread, ScreeningAssessment result, CaseStatus status, int effective)
+    {
+        var analysis = new CaseAnalysis([Validated()], [], [], UnreadCandidateRows: unread);
+
+        Assert.Equal((result, status), (CaseLifecycle.Aggregate(analysis), CaseLifecycle.AfterAnalysis(analysis, CaseStatus.Open)));
+        Assert.Equal(effective, CaseLifecycle.EffectiveRevision(result, 4, current: 2));
+    }
+
+    // A page the Case named by URL and did not get keeps it from closing; the result and the revision stay as they are
+    // (case-and-explanation.md#case-states). Null: still being read.
+    [Theory]
+    [InlineData(new[] { "PINNED" }, 0, CaseStatus.Closed)]
+    [InlineData(new[] { "PINNED", "PAGE_NOT_READ" }, 1, CaseStatus.InReview)]
+    [InlineData(new[] { "PAGE_NOT_SETTLED" }, 1, CaseStatus.InReview)]
+    [InlineData(new[] { null, "PAGE_NOT_READ", "PINNED" }, 2, CaseStatus.InReview)]
+    [InlineData(new string[0], 0, CaseStatus.Closed)]
+    public void A_named_page_that_was_not_read_keeps_the_case_from_closing(string?[] uses, int notRead, CaseStatus status)
+    {
+        var pages = uses.Select((use, i) => new RequestedPage(PageId.Of($"https://news.example.test/{i}"), null, use is null ? null : EnumCodes.ParseCode<PageOutcome>(use))).ToList();
+        var analysis = new CaseAnalysis([Validated()], [], [], RequestedPages: pages);
+
+        Assert.Equal(notRead, RequestedPages.NotRead(pages));
+        Assert.Equal((ScreeningAssessment.NoHit, status), (CaseLifecycle.Aggregate(analysis), CaseLifecycle.AfterAnalysis(analysis, CaseStatus.Open)));
+    }
+
+    // A batch job retries for a stage model's missing answer on a condition it could still change, one hit and one condition
+    // being enough; not for a NOT_HIT nor for a pinned page's stored reading (pipeline-api-and-batch.md#durable-batch-execution).
+    [Theory]
+    [InlineData(ConditionStatus.Unknown, ConditionBasis.CategoryMapping, StageVote.ReaderNoAnswer, true)]
+    [InlineData(ConditionStatus.Hit, ConditionBasis.Flag, StageVote.ReaderNoAnswer, true)]
+    [InlineData(ConditionStatus.NotHit, ConditionBasis.CategoryMapping, StageVote.ReaderNoAnswer, false)]
+    [InlineData(ConditionStatus.Unknown, ConditionBasis.PageReading, StageVote.ReaderNoAnswer, false)]
+    [InlineData(ConditionStatus.Unknown, ConditionBasis.CategoryMapping, SourceConditions.UnmappedCategory, false)]
+    public void A_missing_stage_answer_is_one_on_a_condition_that_is_not_a_page_reading(ConditionStatus status, ConditionBasis basis, string code, bool missing)
+    {
+        static SourceCondition Condition(ConditionStatus status, ConditionBasis basis, string code) =>
+            new(ListType.AdverseMedia, status, basis, [], LegalStage.Unknown, null, SourceConditions.PolicyVersion, [code]);
+        var answered = Condition(ConditionStatus.Hit, ConditionBasis.CategoryMapping, SourceConditions.UnmappedCategory);
+        var hit = Pair(ScreeningAssessment.Review) with { Conditions = [answered, Condition(status, basis, code)] };
+
+        Assert.Equal(missing, CaseLifecycle.StageAnswerMissing(new CaseAnalysis([Validated(), hit], [], [])));
     }
 }

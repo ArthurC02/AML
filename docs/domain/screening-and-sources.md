@@ -43,12 +43,19 @@ The rules by which a candidate Profile's source condition holds, how the conditi
 - No flag speaks for an unmapped category: whatever 黑名單 says (`YES`, `NO` or unparseable), the unmapped category keeps its own UNKNOWN condition with basis UNMAPPED and `UNMAPPED_CATEGORY`, beside the 黑名單 condition of undecided type; it is never NOT_HIT.
 - An entry's status is read trimmed and ignoring case (`ACTIVE ` is `Active`).
 - `Is RCA? = YES` → RCA HIT, whatever the other flags say: with `IS_RCA_FLAG` (basis FLAG) when no RCA category is mapped; with an RCA category the category's HIT stands (basis CATEGORY_MAPPING) and `IS_RCA_FLAG` is not added.
-- `Is RCA? = NO` never clears an RCA category: that RCA condition is UNKNOWN with `FLAG_CATEGORY_CONFLICT`. Without an RCA category it adds nothing.
+- `Is RCA? = NO` never clears an RCA category: that RCA condition is UNKNOWN with `FLAG_CATEGORY_CONFLICT`. Without an RCA category it adds nothing: it says the Profile is no relative or close associate, not that it is on no list.
+- A list Profile for which none of this decides a condition (no category, no PEP, 黑名單 or 負面新聞 flag with a value, not RCA; `Is RCA? = NO` alone, or an official-list entry without a category or flag, is such a Profile) has one UNKNOWN condition with basis UNMAPPED and `UNMAPPED_CATEGORY`, as an unmapped category has: every pair has at least one condition (user, 2026-12-23).
 - Otherwise a flag that contradicts the category wins.
 - The flag is never overwritten, and the conflict is recorded: when any of the PEP, 黑名單 or 負面新聞 flags has a value and a mapped category is left without a HIT condition, every condition of the Profile carries `FLAG_CATEGORY_CONFLICT`.
 - The flags are read per candidate row and merged per Profile: YES wins over UNPARSEABLE, which wins over NO.
 - UNPARSEABLE gives an UNKNOWN condition with `FLAG_UNPARSEABLE`.
 - `Is RCA?` is not one of the three list flags (PEP, 黑名單, 負面新聞): an unparseable `Is RCA?` adds nothing, no RCA condition of its own and no `FLAG_UNPARSEABLE`, and an RCA category keeps its HIT.
+
+### Several official-list rows
+
+- A Profile's official-list table can hold several rows. Each is read, and the most severe decides: one still in force counts, whatever another row says (user, 2026-12-24).
+- The conditions are determined with each row in turn as the Profile's entry, and the row giving the most severe official-list condition is taken: HIT before UNKNOWN before NOT_HIT, then SANCTION before OFFICIAL_WANTED_LIST before OTHER_OFFICIAL_LIST, then the first row (the Claude session's reading of "most severe").
+- So an entry of another list in force (HIT) is taken over a sanction entry not confirmed (UNKNOWN), and the condition does not name the sanction entry; the Profile shows every row.
 
 ### Category mapping
 
@@ -279,9 +286,9 @@ The mapping applies to every mapped category whose flag is `MISSING`, and so to 
 
 - MATCH settles identity, not the source condition. If the condition is UNKNOWN, the reviewer still needs to settle it.
 - A pair with an UNKNOWN condition carries `SOURCE_CONDITION_UNKNOWN`, whatever its result.
-- A pair with several conditions takes the highest result (NOT_APPLICABLE < NO_HIT < REVIEW < HIT); a pair with none is NOT_APPLICABLE.
+- A pair with several conditions takes the highest result (NOT_APPLICABLE < NO_HIT < REVIEW < HIT), so it is NOT_APPLICABLE only when every condition was decided NOT_HIT. Every pair has at least one condition ([flags and category](#flags-and-category)).
 - The matrix is the same for every list type: an identity NO_MATCH on a HIT or UNKNOWN Sanction, PEP or RCA condition gives NO_HIT, as on adverse media (no blanket human review). MATCH with a HIT condition gives HIT for those list types too.
-- A candidate Profile without Profile data is not evaluated: it is listed as not evaluated, and the Case result is NOT_EVALUATED.
+- A candidate Profile without Profile data is not evaluated: it is listed as not evaluated, and the Case result is NOT_EVALUATED. So is the Case result when a row of the candidate table could not be read ([revisions](case-and-explanation.md#revisions)).
 - PROBABLE_MATCH is never exposed as the pair or Case result: the identity decision holds it, and the pair surfaces as REVIEW with high priority (normal when the attached news disagrees with the Profile), [leaning toward MATCH](#leaning-of-a-review) where its evidence is high enough.
 
 ### Review priority
@@ -388,8 +395,8 @@ A pair whose result is REVIEW carries `SUBJECT_KEY_DATA_MISSING`, 資料不足, 
 - "Remaining" conditions are those [②](#article-22-2-adverse-news-unrelated-to-mltfpf) does not set aside; when it sets one aside, `ART22_ADVERSE_UNRELATED` comes first in the reason codes.
 - Identity NO_MATCH → NOT_ON_LIST, reason code `ART22_IDENTITY_NO_MATCH`.
 - Identity MATCH with at least one remaining HIT condition → ON_LIST, reason code `ART22_IDENTITY_MATCH`.
-- Identity MATCH on a Profile with at least one condition, and every remaining condition NOT_HIT (also when none remains, e.g. the only HIT was set aside by ②) → NOT_ON_LIST, reason code `ART22_NO_CONDITION_HIT`.
-- Identity MATCH with no HIT and at least one remaining UNKNOWN condition, or on a Profile with no condition at all (nothing was decided; missing is not NOT_HIT) → no recommendation, [③](#article-22-3-cannot-be-determined).
+- Identity MATCH and every remaining condition NOT_HIT (also when none remains, e.g. the only HIT was set aside by ②) → NOT_ON_LIST, reason code `ART22_NO_CONDITION_HIT`.
+- Identity MATCH with no HIT and at least one remaining UNKNOWN condition → no recommendation, [③](#article-22-3-cannot-be-determined).
 - A MATCH never takes ① and never gets `CONFIRM_NATIONALITY` or `ART22_RULING_20261014_MAY_APPLY`; its other pending checks are as for any pair.
 - A PROBABLE_MATCH or REVIEW pair that ① and ② do not resolve gets no recommendation (③).
 
@@ -397,7 +404,7 @@ A pair whose result is REVIEW carries `SUBJECT_KEY_DATA_MISSING`, 資料不足, 
 
 - Preconditions, all required:
   - both the screened subject and the Profile are confirmed non-Taiwanese, using nationality-labelled fields only (nationality, citizenship); residence and allegation countries do not count;
-  - the Profile has a PEP condition that is HIT or UNKNOWN, or an UNKNOWN condition whose category could not be mapped (`UNMAPPED_CATEGORY`) and might be PEP. An unmapped category does not count when the PEP flag is NO, and an undecided 黑名單 type (`BLACKLIST_TYPE_UNDECIDED`) never counts;
+  - the Profile has a PEP condition that is HIT or UNKNOWN, or an UNKNOWN condition whose category could not be mapped or is absent (`UNMAPPED_CATEGORY`) and might be PEP. An unmapped category does not count when the PEP flag is NO, and an undecided 黑名單 type (`BLACKLIST_TYPE_UNDECIDED`) never counts;
   - identity is REVIEW or PROBABLE_MATCH. ① is a presumption for insufficient data: a MATCH takes the [default](#default) rows instead.
 
 | Subject \ Profile nationality | Taiwan | Non-Taiwan | Missing or ambiguous |
@@ -422,7 +429,7 @@ A pair whose result is REVIEW carries `SUBJECT_KEY_DATA_MISSING`, 資料不足, 
 
 ### Article 22-3: cannot be determined
 
-- A REVIEW or PROBABLE_MATCH pair that no rule above resolves, or a MATCH pair with no HIT and an UNKNOWN condition or on a Profile with no condition at all, gets no recommendation, reason code `ART22_NOT_DETERMINED`.
+- A REVIEW or PROBABLE_MATCH pair that no rule above resolves, or a MATCH pair with no HIT and an UNKNOWN condition, gets no recommendation, reason code `ART22_NOT_DETERMINED`.
 - The explanation lists the checks still pending, following the [verification-record](#verification-records) triggers plus `CONFIRM_NATIONALITY` from ①, and never reports a pending check as done.
 
 ### The 2026-10-14 ruling

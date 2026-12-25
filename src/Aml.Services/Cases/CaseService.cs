@@ -102,7 +102,7 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, TimeZoneIn
             if (onTaken == RevisionTaken.Superseded)
                 throw new CaseInputSupersededException($"Case {basis.CaseId}: revision {record.Revision} was written by another analysis; this re-analysis's input may be older and was not written");
             if (attempt == MaxRevisionAttempts)
-                throw new InvalidOperationException($"Case {basis.CaseId}: revision {record.Revision} was taken by another analysis {attempt} times");
+                throw new RevisionConflictException($"Case {basis.CaseId}: revision {record.Revision} was taken by another analysis {attempt} times");
             var latest = await store.GetAsync(basis.CaseId, ct).ConfigureAwait(false) ?? throw new InvalidOperationException($"Case {basis.CaseId} not found");
             return (latest, onTaken == RevisionTaken.YieldToFirstRevision && latest.CurrentRevision > 0 ? false : null);
         }
@@ -185,4 +185,10 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, TimeZoneIn
 public sealed class CaseInputSupersededException : Exception
 {
     public CaseInputSupersededException(string message) : base(message) { }
+}
+
+/// <summary>Other analyses took the revision number at every attempt: nothing was written.</summary>
+public sealed class RevisionConflictException : Exception
+{
+    public RevisionConflictException(string message) : base(message) { }
 }

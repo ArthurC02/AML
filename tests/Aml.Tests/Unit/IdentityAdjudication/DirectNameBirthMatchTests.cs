@@ -39,6 +39,9 @@ public class DirectNameBirthMatchTests
     private static SourceProfile Profile() =>
         new(ProfileKey.Of("DJ:1"), Gender.Male, [Roman, Han], [Born], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
 
+    private static (ScreenedSubject, SourceProfile) BothBorn(ScreenedSubject s, SourceProfile p, PartialDate born) =>
+        (s with { DateOfBirth = born }, p with { DatesOfBirth = [born] });
+
     private static NewsItem News(string text) => new(new("1"), "DOC1", "標題", "某報", new PartialDate(2026, 3, 1), text);
 
     // The rule's own cells are decided without the match weight's thresholds, so that a pair the weight would conclude
@@ -55,6 +58,8 @@ public class DirectNameBirthMatchTests
     [InlineData("Profile birth year only", IdentityDecision.ProbableMatch, 4, null, "CONSISTENT_AT_AVAILABLE_PRECISION")]
     [InlineData("two Profile birth dates, one agrees", IdentityDecision.Review, 6, null, "NO_NON_PREREQUISITE_SUPPORT")]
     [InlineData("an unparseable Profile birth date beside the agreeing one", IdentityDecision.ProbableMatch, 4, null, "CONSISTENT_AT_AVAILABLE_PRECISION")]
+    [InlineData("born on 1 January on both sides", IdentityDecision.ProbableMatch, 4, null, "CONSISTENT_AT_AVAILABLE_PRECISION")] // the likely placeholder of a year
+    [InlineData("born on 2 January on both sides", IdentityDecision.Match, null, null, "DIRECT_NAME_BIRTH_MATCH", MatchNote)]
     [InlineData("birth dates differ by a day", IdentityDecision.ProbableMatch, 4, null, "CONSISTENT_AT_AVAILABLE_PRECISION")]
     [InlineData("Profile birth date 11 years off on the same day", IdentityDecision.Review, 6, null, "NO_NON_PREREQUISITE_SUPPORT")] // DOB_CALENDAR_YEAR_PATTERN: no support
     [InlineData("no customer gender", IdentityDecision.Review, 5, null, "PARTIAL_SUPPORT_ONLY")]
@@ -120,6 +125,8 @@ public class DirectNameBirthMatchTests
             "Profile birth year only" => (s, p with { DatesOfBirth = [new PartialDate(1980)] }),
             "two Profile birth dates, one agrees" => (s, p with { DatesOfBirth = [Born, new PartialDate(1955, 1, 2)] }),
             "an unparseable Profile birth date beside the agreeing one" => (s, p with { Findings = ["UNPARSEABLE:Date of Birth"] }),
+            "born on 1 January on both sides" => BothBorn(s, p, new(1980, 1, 1)),
+            "born on 2 January on both sides" => BothBorn(s, p, new(1980, 1, 2)),
             "birth dates differ by a day" => (s, p with { DatesOfBirth = [new PartialDate(1980, 5, 21)] }),
             "Profile birth date 11 years off on the same day" => (s, p with { DatesOfBirth = [new PartialDate(1969, 5, 20)] }),
             "no customer gender" => (s with { Gender = null }, p),
@@ -235,6 +242,7 @@ public class DirectNameBirthMatchTests
     [InlineData("no customer birth date", IdentityDecision.Review, Stage3Rows.NoSupport)]
     [InlineData("customer birth year only", IdentityDecision.ProbableMatch, Stage3Rows.ConsistentAtPrecision)]
     [InlineData("no birth date on either side", IdentityDecision.Review, Stage3Rows.NoSupport)]
+    [InlineData("the birth year only on both sides", IdentityDecision.ProbableMatch, Stage3Rows.ConsistentAtPrecision)]
     [InlineData("two full birth dates a day apart", IdentityDecision.ProbableMatch, Stage3Rows.ConsistentAtPrecision)]
     public void The_contrast_says_an_agreeing_full_birth_date_would_complete_the_rule_as_decide_does(string cell, IdentityDecision decision, int row)
     {
@@ -244,6 +252,7 @@ public class DirectNameBirthMatchTests
             "no Profile birth date" => (Customer(), Profile() with { DatesOfBirth = [] }),
             "no customer birth date" => (Customer() with { DateOfBirth = null }, Profile()),
             "customer birth year only" => (Customer() with { DateOfBirth = new PartialDate(1980) }, Profile()),
+            "the birth year only on both sides" => BothBorn(Customer(), Profile(), new(1980)),
             "no birth date on either side" => (Customer() with { DateOfBirth = null }, Profile() with { DatesOfBirth = [] }),
             _ => throw new ArgumentOutOfRangeException(nameof(cell), cell, null),
         };
@@ -309,6 +318,7 @@ public class DirectNameBirthMatchTests
     [InlineData("an unparseable customer birth date finding", 43.2, true, DirectNameBirthMatch.NotMet)]
     [InlineData("a Profile birth date after the analysis date beside the agreeing one", 43.2, true, DirectNameBirthMatch.NotMet)]
     [InlineData("a Profile with a birth year beside its full date", 43.2, true, DirectNameBirthMatch.NotMet)]
+    [InlineData("born on 1 January on both sides", 43.2, true, DirectNameBirthMatch.NotMet)]
     [InlineData("no Profile gender", 43.2, false, DirectNameBirthMatch.NotMet)]
     [InlineData("five characters, a married surname before a compound surname", 104.5, true, DirectNameBirthMatch.CommonName)]
     [InlineData("common name", 1_141.8, true, DirectNameBirthMatch.CommonName)]
@@ -320,6 +330,7 @@ public class DirectNameBirthMatchTests
             "an unparseable customer birth date finding" => (Customer() with { Findings = ["UNPARSEABLE:出生日期"] }, Profile(), null),
             "a Profile birth date after the analysis date beside the agreeing one" => (Customer(), Profile() with { DatesOfBirth = [Born, new PartialDate(2030, 5, 20)] }, null),
             "a Profile with a birth year beside its full date" => (Customer(), Profile() with { DatesOfBirth = [new PartialDate(1980), Born] }, null),
+            "born on 1 January on both sides" => (Customer() with { DateOfBirth = new(1980, 1, 1) }, Profile() with { DatesOfBirth = [new(1980, 1, 1)] }, null),
             "no Profile gender" => (Customer(), Profile() with { Gender = null }, null),
             "five characters, a married surname before a compound surname" =>
                 (Customer() with { Names = ["阮歐陽淑芬"], Gender = Gender.Female }, Profile() with { Names = ["阮歐陽淑芬"], Gender = Gender.Female }, (NameFrequencyPolicy?)null),
@@ -343,9 +354,13 @@ public class DirectNameBirthMatchTests
 
     // Where this rule does not apply (the Han names one character apart: no name agrees as written), the weight may still
     // conclude under its own guards: a set with the default thresholds that weighs only the birth date to the day, at 24
-    // bits (m 0.5, u 0.5 / 2^24), and the gender (0.205) concludes at 24.205.
-    [Fact]
-    public void Where_the_rule_does_not_apply_the_default_thresholds_conclude()
+    // bits (m 0.5, u 0.5 / 2^24), and the gender (0.205) concludes at 24.205. Never on a 1 January: the likely placeholder of a
+    // year closes the weight's MATCH here too, in the decision and in what an agreeing document would change.
+    [Theory]
+    [InlineData(5, 20, IdentityDecision.Match, ReasonCodes.FsWeightMatch, false)]
+    [InlineData(1, 2, IdentityDecision.Match, ReasonCodes.FsWeightMatch, false)]
+    [InlineData(1, 1, IdentityDecision.Review, ReasonCodes.PartialSupportOnly, true)]
+    public void Where_the_rule_does_not_apply_the_default_thresholds_conclude(int month, int day, IdentityDecision decision, string first, bool notMet)
     {
         var set = FellegiSunterParameters.Default with
         {
@@ -356,10 +371,12 @@ public class DirectNameBirthMatchTests
                 ["GENDER:EXACT"] = new(0.9954460774166839, 0.8634208030350933),
             },
         };
-        var r = IdentityDecisionPolicy.Decide(Customer() with { Names = [Han] }, Profile() with { Names = ["阮彥誠"] }, [], AsOf, new(matchWeight: set));
+        var (s, p) = BothBorn(Customer() with { Names = [Han] }, Profile() with { Names = ["阮彥誠"] }, new(1980, month, day));
+        var r = IdentityDecisionPolicy.Decide(s, p, [], AsOf, new(matchWeight: set));
         Assert.Equal(24 + Math.Log2(0.9954460774166839 / 0.8634208030350933), r.MatchWeight!.Total, 9);
-        Assert.Equal((IdentityDecision.Match, ReasonCodes.FsWeightMatch), (r.Decision, r.ReasonCodes[0]));
-        Assert.DoesNotContain(DirectNameBirthMatch.NotMet, r.ReasonCodes);
+        Assert.Equal((decision, first), (r.Decision, r.ReasonCodes[0]));
+        Assert.Equal(notMet, r.ReasonCodes.Contains(DirectNameBirthMatch.NotMet));
+        Assert.DoesNotContain(DecisionContrast.Of(r, s, p, [], AsOf, new(matchWeight: set)), c => c.Decision == IdentityDecision.Match);
     }
 
     [Fact]

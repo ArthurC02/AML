@@ -4,6 +4,7 @@ using Aml.Core.Cases.Conditions;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Profiles;
+using Aml.Core.SharedKernel.Ids;
 using Aml.Core.SharedKernel.Normalization;
 
 namespace Aml.MatchEval;
@@ -25,6 +26,17 @@ internal static partial class CaseLoad
     internal static void SelfCheck()
     {
         CheckCaseWorld();
+        var profile = new SourceProfile(ProfileKey.Of("DJ:1"), null, [], [], [], [], [], [], [], [], null, [], []);
+        var row = new CandidateRow("", new("1"), null, false, ListFlags.None with { Rca = FlagValue.No });
+        var conditions = SourceConditions.DetermineWithNews(profile, row.IsRca, [], new DateOnly(2026, 11, 26), row.Flags);
+        var unmapped = ReadCondition(conditions, ListType.Rca);
+        if (unmapped != ConditionStatus.Unknown || Result(unmapped, IdentityDecision.Review) != Verdict.Review ||
+            Result(unmapped, IdentityDecision.NoMatch) != Verdict.NoHit)
+            throw new InvalidDataException("An uncategorised Profile with RCA cleared must retain its unknown condition.");
+        var rca = conditions.Single() with { Type = ListType.Rca, Status = ConditionStatus.Hit };
+        if (ReadCondition([.. conditions, rca], ListType.Rca) != ConditionStatus.Hit ||
+            ReadCondition([rca], ListType.Pep) != ConditionStatus.NotHit)
+            throw new InvalidDataException("Incorrect source condition precedence.");
         var counts = new Table();
         foreach (var (read, identity, expected) in new[] {
             (ConditionStatus.Hit, IdentityDecision.NoMatch, Verdict.NoHit),
@@ -40,6 +52,10 @@ internal static partial class CaseLoad
         if (report.GetProperty("reviewCandidatesMedian").GetDouble() != 2.5 || report.GetProperty("reviewCandidatesP95").GetInt32() != 4)
             throw new InvalidDataException("Incorrect Case review burden.");
     }
+
+    private static ConditionStatus ReadCondition(IReadOnlyList<SourceCondition> conditions, ListType type) =>
+        conditions.FirstOrDefault(c => c.Type == type)?.Status ??
+        conditions.FirstOrDefault(c => c.Type == ListType.Unknown)?.Status ?? ConditionStatus.NotHit;
 
     private static Verdict Result(ConditionStatus status, IdentityDecision identity) => AssessmentPolicy.Combine(status, identity) switch
     { ScreeningAssessment.Hit => Verdict.Hit, ScreeningAssessment.Review => Verdict.Review, _ => Verdict.NoHit };
@@ -103,7 +119,7 @@ internal static partial class CaseLoad
                 var type = list switch { "PEP" => ListType.Pep, "RCA" => ListType.Rca, "Sanction" => ListType.Sanction, "Election" => ListType.OtherOfficialList, _ => ListType.AdverseMedia };
                 var conditions = SourceConditions.DetermineWithNews(p, row?.IsRca ?? list == "RCA",
                     news.GetValueOrDefault(key)?.Select(n => n.Text).ToArray() ?? [], date, row?.Flags);
-                var read = conditions.FirstOrDefault(c => c.Type == type)?.Status ?? ConditionStatus.NotHit;
+                var read = ReadCondition(conditions, type);
                 var expected = SourceTruth(list, truth);
                 Increment(sourceLabels, $"{list}/{truth}/{expected}/{read}");
                 sources.Add(key, new(list, expected, read));

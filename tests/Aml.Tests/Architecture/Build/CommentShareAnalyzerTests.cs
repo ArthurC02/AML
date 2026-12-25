@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Aml.Analyzers;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -28,19 +27,17 @@ public class CommentShareAnalyzerTests
 
     // 1 comment line beside 9 code lines is exactly 10% and passes; beside 8 it is 11.1% and is reported.
     [Theory]
-    [InlineData(9, null, "Sample.cs", false)]
-    [InlineData(8, null, "Sample.cs", true)]
-    [InlineData(8, "20", "Sample.cs", false)]
-    [InlineData(8, null, "/home/bin/obj/repo/src/Sample/Sample.cs", true)]
-    [InlineData(8, null, "Sample.g.cs", false)]
-    public async Task The_share_is_reported_only_above_the_limit(int codeLines, string? limit, string path, bool reported)
+    [InlineData(9, "Sample.cs", false)]
+    [InlineData(8, "Sample.cs", true)]
+    [InlineData(8, "/home/bin/obj/repo/src/Sample/Sample.cs", true)]
+    [InlineData(8, "Sample.g.cs", false)]
+    public async Task The_share_is_reported_only_above_the_limit(int codeLines, string path, bool reported)
     {
         var source = "// one comment\n" + string.Concat(Enumerable.Range(0, codeLines).Select(i => $"class C{i} {{ }}\n"));
         var ct = TestContext.Current.CancellationToken;
         var compilation = CSharpCompilation.Create("Sample", [CSharpSyntaxTree.ParseText(source, path: path, cancellationToken: ct)]);
-        var options = new AnalyzerOptions([], new Options(limit));
 
-        var diagnostics = await compilation.WithAnalyzers([new CommentShareAnalyzer()], options).GetAnalyzerDiagnosticsAsync(ct);
+        var diagnostics = await compilation.WithAnalyzers([new CommentShareAnalyzer()]).GetAnalyzerDiagnosticsAsync(ct);
 
         if (!reported) { Assert.Empty(diagnostics); return; }
         var d = Assert.Single(diagnostics);
@@ -49,7 +46,7 @@ public class CommentShareAnalyzerTests
     }
 
     // A project cannot load itself as an analyzer, so the analyzer's own sources, given as additional files, are counted as a
-    // project of their own at the default limit.
+    // project of their own.
     [Theory]
     [InlineData(9, false)]
     [InlineData(8, true)]
@@ -80,22 +77,5 @@ public class CommentShareAnalyzerTests
         Assert.Equal(projectJudged
             ? [.. analyzers, "AML0001 tests/Aml.Tests/T.cs:1: Sample: 1 comment lines, 8 code lines, 11.1% comments, over the limit of 10%; most comment lines: T.cs (1)"]
             : analyzers, diagnostics);
-    }
-
-    private sealed class Options(string? limit) : AnalyzerConfigOptionsProvider
-    {
-        private readonly Values _values = new(limit);
-        public override AnalyzerConfigOptions GlobalOptions => _values;
-        public override AnalyzerConfigOptions GetOptions(SyntaxTree tree) => _values;
-        public override AnalyzerConfigOptions GetOptions(AdditionalText textFile) => _values;
-    }
-
-    private sealed class Values(string? limit) : AnalyzerConfigOptions
-    {
-        public override bool TryGetValue(string key, [NotNullWhen(true)] out string? value)
-        {
-            value = key == CommentShareAnalyzer.LimitKey ? limit : null;
-            return value is not null;
-        }
     }
 }

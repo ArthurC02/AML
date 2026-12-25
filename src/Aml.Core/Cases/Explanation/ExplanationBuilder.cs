@@ -32,7 +32,8 @@ public static partial class ExplanationBuilder
             analysis.Hits.Select((h, i) => Hit(i + 1, h, digests[i], explained)).ToList(),
             analysis.NotEvaluatedProfiles,
             input.ImportedDecisions,
-            changes);
+            changes,
+            RequestedPages.NotRead(analysis.RequestedPages) is > 0 and var notRead ? notRead : null);
     }
 
     private sealed record ExplainedCase(CaseInput Input, ILookup<ProfileKey, CandidateRow> RowsByProfile, DateOnly? AsOf, IdentityRules Rules);

@@ -8,7 +8,7 @@ namespace Aml.Core.Cases.Conditions;
 /// <summary>List-type determination and source conditions (docs/decisions.md#sources-and-list-types).</summary>
 public static class SourceConditions
 {
-    public const string PolicyVersion = "source-policy-0.3";
+    public const string PolicyVersion = "source-policy-0.5";
     public const string SanctionMeasureNotConfirmed = "SANCTION_MEASURE_NOT_CONFIRMED";
     public const string UnmappedCategory = "UNMAPPED_CATEGORY";
     public const string OfficialListEntryNotActive = "OFFICIAL_LIST_ENTRY_NOT_ACTIVE";
@@ -25,6 +25,8 @@ public static class SourceConditions
 
     private readonly record struct Decision(ListType Type, ConditionStatus Status, ConditionBasis Basis, string? Code);
 
+    private static readonly Decision Unmapped = new(ListType.Unknown, ConditionStatus.Unknown, ConditionBasis.Unmapped, UnmappedCategory);
+
     /// <summary>
     /// A flag with a value (NO counts) wins over a contradicting category, recording the conflict, except that NO never
     /// clears a Sanction or RCA category: that condition is UNKNOWN.
@@ -39,6 +41,7 @@ public static class SourceConditions
         ListFlags? flags = null, IReadOnlyList<IStageReader>? stageReaders = null)
     {
         flags ??= ListFlags.None;
+        profile = WithMostSevereEntry(profile, isRca, flags, asOf);
         var (decided, conflict) = Decide(profile, isRca, flags);
         var reading = TakesReading(decided) ? NewsStageReading.Read(news, profile.Names, stageReaders ?? []) : null;
         return Conditions(decided, conflict, profile, reading, asOf);
@@ -53,8 +56,25 @@ public static class SourceConditions
     public static IReadOnlyList<SourceCondition> DetermineFromReading(SourceProfile profile, bool isRca, NewsStageReading? reading, DateOnly asOf,
         ListFlags? flags = null)
     {
-        var (decided, conflict) = Decide(profile, isRca, flags ?? ListFlags.None);
+        flags ??= ListFlags.None;
+        profile = WithMostSevereEntry(profile, isRca, flags, asOf);
+        var (decided, conflict) = Decide(profile, isRca, flags);
         return Conditions(decided, conflict, profile, reading, asOf);
+    }
+
+    // Of several official-list rows, the one whose conditions are the most severe; the first of equals.
+    private static SourceProfile WithMostSevereEntry(SourceProfile profile, bool isRca, ListFlags flags, DateOnly asOf) =>
+        profile is { OfficialList: { } first, FurtherOfficialLists: { } further }
+            ? further.Prepend(first).Select(e => profile with { OfficialList = e }).MinBy(p => ListSeverity(p, isRca, flags, asOf))!
+            : profile;
+
+    private static (int Status, ListType Type) ListSeverity(SourceProfile profile, bool isRca, ListFlags flags, DateOnly asOf)
+    {
+        var (decided, conflict) = Decide(profile, isRca, flags);
+        return Conditions(decided, conflict, profile, null, asOf)
+            .Where(c => c.Type is ListType.Sanction or ListType.OfficialWantedList or ListType.OtherOfficialList)
+            .Select(c => (c.Status switch { ConditionStatus.Hit => 0, ConditionStatus.Unknown => 1, _ => 2 }, c.Type))
+            .DefaultIfEmpty().Min();
     }
 
     private static (List<Decision> Decided, bool Conflict) Decide(SourceProfile profile, bool isRca, ListFlags flags)
@@ -64,6 +84,8 @@ public static class SourceConditions
         if (!flags.AllMissing) DecideFromFlags(decided, profile, mapped, flags);
         DecideFromUnflaggedCategories(decided, mapped, flags);
         DecideRca(decided, mapped, flags, isRca);
+        // Nothing the list gives says what the Profile is on it for: never "no condition", which would close the pair.
+        if (decided.Count == 0) decided.Add(Unmapped);
         return (decided, !flags.AllMissing && FlagsContradictCategories(decided, mapped));
     }
 
@@ -93,7 +115,7 @@ public static class SourceConditions
         foreach (var t in mapped.Where(t => FlagFor(t, flags) == FlagValue.Missing && (t == ListType.Unknown || !decided.Any(d => d.Type == t))
                      && !(t == ListType.Rca && flags.Rca == FlagValue.No)))
             decided.Add(t == ListType.Unknown
-                ? new(t, ConditionStatus.Unknown, ConditionBasis.Unmapped, UnmappedCategory)
+                ? Unmapped
                 : new(t, ConditionStatus.Hit, ConditionBasis.CategoryMapping, null));
     }
 

@@ -296,7 +296,6 @@ public class ScreeningTests
     [InlineData(IdentityDecision.Match, "TW", "TW", new[] { "AdverseMedia/Hit/Unrelated" }, Recommendation.NotOnList, new[] { "ART22_ADVERSE_UNRELATED", "ART22_NO_CONDITION_HIT" })]
     [InlineData(IdentityDecision.Match, "TW", "TW", new[] { "Pep/NotHit", "AdverseMedia/NotHit" }, Recommendation.NotOnList, new[] { "ART22_NO_CONDITION_HIT" })]
     [InlineData(IdentityDecision.Match, "VN", "VN", new[] { "Pep/Unknown" }, null, new[] { "ART22_NOT_DETERMINED" })]
-    [InlineData(IdentityDecision.Match, "TW", "TW", new string[0], null, new[] { "ART22_NOT_DETERMINED" })]
     [InlineData(IdentityDecision.Match, "TW", "TW", new[] { "Sanction/Hit", "Pep/Unknown" }, Recommendation.OnList, new[] { "ART22_IDENTITY_MATCH" })]
     [InlineData(IdentityDecision.ProbableMatch, "VN", "VN", new[] { "Pep/Hit" }, Recommendation.OnList, new[] { "ART22_FOREIGN_PEP_PRESUMPTION" })]
     [InlineData(IdentityDecision.Review, "VN", "VN", new[] { "Pep/Hit" }, Recommendation.OnList, new[] { "ART22_FOREIGN_PEP_PRESUMPTION" })]

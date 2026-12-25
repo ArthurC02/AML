@@ -107,6 +107,4 @@ public static class TextCharacters
     public const string NewsNameDots = "·．・‧•";
 
     public const string NameTermSeparators = " -,.·";
-
-    public static bool IsNameHyphen(Rune r) => r.Value is '-' or '‐' or '‑' or '－';
 }

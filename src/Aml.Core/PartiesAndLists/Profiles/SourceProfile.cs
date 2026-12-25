@@ -33,6 +33,9 @@ public sealed record SourceProfile(
 {
     public IReadOnlyList<PartialDate>? DeathDateCandidates { get; init; }
 
+    [Description("官方名單有多列時，第一列以外的各列；名單條件取最嚴重的一列")]
+    public IReadOnlyList<OfficialListEntry>? FurtherOfficialLists { get; init; }
+
     /// <summary>A blank type is not a person: the reader writes Person only when the field is absent, so an empty one says nothing.</summary>
     internal bool IsPersonRecord => !string.IsNullOrWhiteSpace(RecordType) && TypeWords.HoldsNaturalPerson(RecordType);
 

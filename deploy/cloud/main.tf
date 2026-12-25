@@ -120,6 +120,9 @@ resource "google_compute_firewall" "deny_other_egress" {
 # database is mounted to work around it. For the same reason it runs as exactly one instance: a second one would hold other
 # pages. Its writes to /data count against the instance's memory.
 #
+# Cloud Run kills a stopping instance 10 s after SIGTERM by default (a longer grace period is a preview), so Batch:ShutdownTimeout (150 s) cannot be
+# waited out here as in deploy/compose.yaml; an interrupted fetch job is lost with the file above in any case.
+#
 # Cloud Run has no read-only root file system setting, unlike deploy/compose.yaml: the image's unprivileged user and its
 # own /data directory are the assumptions kept; nothing else is written.
 #
@@ -181,7 +184,8 @@ resource "google_cloud_run_v2_service" "platform" {
           path = "/health"
         }
       }
-      # No env: deploy/compose.yaml gives the platform none; its database path is the image's (deploy/Dockerfile).
+      # No env: no models and no search provider yet (docs/feature/system-overview.md#infrastructure-definitions); the database
+      # path is the image's (deploy/Dockerfile).
     }
   }
 

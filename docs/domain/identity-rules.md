@@ -448,7 +448,7 @@ Not counter-evidence: a romanization variant, several Profile dates of birth of 
 The direct document match with its name condition relaxed, when the full date of birth also agrees. A natural-person subject against a Person record is MATCH when all of these hold:
 
 - **Document**: one valid document of the same number, type and issuing country on both sides, of a type issued to one natural person, as the direct document match requires.
-- **Full birth date**: the dates of birth as supplied are one full date on both sides, equal, with no birth-date finding on either side. A second Profile date (a sentinel or a date after the analysis date included), an unparseable customer date, a date to the year or month only, two dates within tolerance, a date fitting the calendar pattern, and a full date on 1 January (the likely placeholder of a year-only value) all decline.
+- **Full birth date**: the dates of birth as supplied are one full date on both sides, equal, with no birth-date finding on either side. A second Profile date (a sentinel or a date after the analysis date included), an unparseable customer date, a date to the year or month only, two dates within tolerance, a date fitting the calendar pattern, and a full date on 1 January ([the direct name and birth match](#direct-name-and-birth-match) says why) all decline.
 - **The names relate**: EXACT, or PARTIAL in a shared script, whatever the similarity; a name missing on either side, or names in no shared script, decline.
 - **Nothing against the pair**: everything that blocks the direct document match, and beyond it the record must not be suspect at all (a suspect date of death, a sentinel or unparseable Profile value).
 - **The direct document match did not conclude**: it comes first; this rule concludes only names that are PARTIAL.
@@ -461,6 +461,7 @@ A natural person without an agreeing document is identified by name and full bir
 - **The rule is per country**: the customer's one nationality selects a country's name statistics, and the rule applies only when such statistics exist and the Profile's citizenship includes that country. Nothing in the rule names a country by constant. A customer of any other nationality, or with more than one, stays REVIEW on name and birth date.
 - **Name**: a name the country's statistics describe, agreeing as written. For Taiwan: written in contiguous Han ideographs only, naming somebody, and the same characters in the same order after variant folding; a romanized agreement, a cross-script pair or any PARTIAL name does not count.
 - **Birth date, as supplied**: the customer's to the day, and the Profile's dates as supplied exactly one distinct date, to the day, the same; two or more distinct Profile dates, a partial date on either side, or any birth-date finding on either side keeps the pair out.
+- **Not a 1 January**: a full date on 1 January is most often the padded form of a year-only value, so agreeing on it says little more than the same year, and it concludes no MATCH on name and birth date (user, 2026-12-23; the numbers: [decisions](../decisions.md#identity-and-identification)). The pair keeps what the other rules give; the direct document match concludes as it does with any date, and the NO_MATCH rules read a 1 January as the full date it is written as.
 - **Gender**: present on both sides and the same.
 - **Nationality**: for Taiwan, the customer's only nationality is Taiwan and the Profile's citizenship includes it; an ambiguous, unparseable or unmapped country value on either side keeps the pair out.
 - **The name is not common**: the estimated number of namesakes of the gender does not exceed the country's limit, and the whole name, or any reading of it as surname and given name, is not among the country's published common full names. With several agreeing names the most common decides.
@@ -582,7 +583,8 @@ A person against a Person record is MATCH by the weight, at stage 3 only, when a
 - a MATCH threshold is set and the weight reaches it;
 - a discriminating group agrees at the set's MATCH strength, HIGH or UNIQUE; name, gender and nationality never count, so they alone never conclude, whatever their weight, and a value stated in a source never counts;
 - nothing stands against the pair: the [strong counter-evidence](#strong-counter-evidence), an unsettled document, any informative term against, a source-quality concern about the record or suspect national IDs, and an uncertain Profile date of birth;
-- the [direct name and birth match](#direct-name-and-birth-match) did not apply to the pair, or applied and gave MATCH.
+- the [direct name and birth match](#direct-name-and-birth-match) did not apply to the pair, or applied and gave MATCH;
+- the birth evidence is not a full date on 1 January agreeing on both sides, whether or not the direct name and birth match applied (user, 2026-12-23).
 
 The weight never concludes MATCH on a pair the direct name and birth match applied to and refused, for any of its conditions:
 
@@ -591,13 +593,14 @@ The weight never concludes MATCH on a pair the direct name and birth match appli
 | the name is common at the configured limit, or cannot be estimated | closed |
 | a birth-date finding on either side | closed |
 | the Profile supplies another date beside the agreeing one | closed |
+| the agreeing date is a 1 January | closed |
 | the genders do not both agree, one missing included | closed |
 | no name statistics for the customer's one nationality, the Profile without it, an unreadable country value | closed |
 | no agreeing name of the form the statistics describe | closed |
 | counter-evidence that blocks the direct document match, an unsettled document | closed |
 
 - The direct name and birth match applies to a pair when the customer supplies a full birth date that is kept, the Profile supplies that date among its own, and a name agrees.
-- A pair the direct name and birth match does not apply to (no full birth date on one side, the full dates apart, no agreeing name) may be concluded by the weight under its own guards.
+- A pair the direct name and birth match does not apply to (no full birth date on one side, the full dates apart, no agreeing name) may be concluded by the weight under its own guards, except on an agreeing 1 January.
 - The NO_MATCH side is not affected by this refusal.
 
 ### NO_MATCH by the weight

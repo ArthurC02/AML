@@ -37,10 +37,20 @@ public sealed partial record CaseReport
             // The case conclusion speaks of the effective revision; another revision only says which one is effective.
             Item(CaseWords.Group, CaseWords.Conclusion, r.Revision == c.EffectiveRevision ? CaseViews.Summary(c, r).Conclusion : CaseWords.NotEffective(c.EffectiveRevision)),
             Item(CaseWords.Group, CaseWords.NotEvaluated, Joined(r.Result.NotEvaluatedProfiles.Select(k => k.ToString()))),
+            .. UnseenItems(r.Result),
             Item(CaseWords.Group, CaseWords.Content, withIdentifierValues ? CaseWords.FullContent : CaseWords.SummaryContent),
             Item(CaseWords.Group, CaseWords.Changes,
                 r.Explanation?.ChangesFromPreviousRevision is { } changes ? CaseWords.ChangeCount(changes.Count) : CaseWords.FirstAnalysis),
         ];
+
+    // What keeps the Case from closing beside its hits; a revision that is not effective has no conclusion to say it.
+    private static IEnumerable<IReadOnlyList<object?>> UnseenItems(CaseAnalysis a)
+    {
+        if (a.UnreadCandidateRows is { Count: > 0 } rows)
+            yield return Item(CaseWords.Group, CaseWords.UnreadRows, Joined(rows.Select(line => line.ToString(CultureInfo.InvariantCulture))));
+        if (RequestedPages.NotRead(a.RequestedPages) is > 0 and var pages)
+            yield return Item(CaseWords.Group, CaseWords.PagesNotRead, pages);
+    }
 
     private static IEnumerable<IReadOnlyList<object?>> LineageItems(AnalysisLineage l)
     {

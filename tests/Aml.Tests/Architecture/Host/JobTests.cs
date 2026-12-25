@@ -283,6 +283,23 @@ public sealed class JobTests : ServiceTestBase
         Assert.Equal((maxReleases == 0 ? JobStatus.DeadLetter : JobStatus.Pending, errorCode), (item.Status, item.ErrorCode));
     }
 
+    // poc-delivery-plan.md#service: aml.job.wait is a claimed job's time since it was due, a retry's backoff left out.
+    [Fact]
+    public async Task A_claimed_job_s_wait_is_counted_from_when_it_was_due()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await _jobs.EnqueueAsync("j1", "T", "b1", "k1", "{}", T0, ct);
+        Assert.Single(await _jobs.ClaimAsync("w", 1, T0, T0.AddMinutes(5), ct));
+        Assert.True(await _jobs.FailAsync(new("j1"), "w", false, "ANALYSIS_FAILED", T0.AddMinutes(10), T0, ct));
+        await _jobs.EnqueueAsync("j2", "T", "b1", "k2", "{}", T0, ct);
+        var dispatcher = new JobDispatcher(_jobs, new BatchOptions(), new ManualTimeProvider(T0.AddMinutes(15)), new CaseAnalysisJob(_caseService, new TxtCaseReader()));
+        using var waits = new FlowMeasurements("aml.job.wait");
+
+        Assert.Equal(2, await dispatcher.RunOnceAsync(ct));
+
+        Assert.Equal([300L, 900L], waits.Seen.Select(m => m.Value).Order());
+    }
+
     [Fact]
     public async Task A_job_another_worker_claimed_after_the_list_was_read_is_not_claimed_again()
     {

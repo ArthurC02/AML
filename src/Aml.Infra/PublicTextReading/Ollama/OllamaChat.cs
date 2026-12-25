@@ -1,10 +1,11 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 
 namespace Aml.Infra.PublicTextReading.Ollama;
 
 /// <summary>What every Ollama reader shares: the chat request and its body, the reply's message, the prompts.</summary>
-internal static class OllamaChat
+internal static partial class OllamaChat
 {
     internal static async Task<string> PostAsync(HttpClient http, JsonObject body, TimeSpan timeout, string timeoutMessage, CancellationToken ct)
     {
@@ -56,6 +57,17 @@ internal static class OllamaChat
     };
 
     internal static JsonObject Choice(IEnumerable<string> choices) => new() { ["type"] = "string", ["enum"] = new JsonArray([.. choices.Select(s => (JsonNode)s)]) };
+
+    /// <summary>One pass, so a placeholder written in a value stays text; no value can form a prompt's &lt;&lt;&lt; or &gt;&gt;&gt; fence
+    /// (external-sources.md#page-judgment). Broken with a space, which the quote checks drop.</summary>
+    internal static string Fill(string prompt, params (string Placeholder, string Value)[] values) =>
+        Placeholder().Replace(prompt, m => FenceRun().Replace(values.Single(v => v.Placeholder == m.Groups[1].Value).Value, "$& "));
+
+    [GeneratedRegex(@"\{\{([A-Z]+)\}\}")]
+    private static partial Regex Placeholder();
+
+    [GeneratedRegex("<<(?=<)|>>(?=>)")]
+    private static partial Regex FenceRun();
 
     internal static string LoadPrompt(string file)
     {

@@ -56,7 +56,7 @@ public sealed class OllamaPageJudge(HttpClient http, string model, Action<string
     }
 
     internal JsonObject Body(string text) =>
-        OllamaChat.Body(model, Prompt.Replace("{{TEXT}}", text, StringComparison.Ordinal), Schema(), contextTokens: 16384, answerTokens: 1024);
+        OllamaChat.Body(model, OllamaChat.Fill(Prompt, ("TEXT", text)), Schema(), contextTokens: 16384, answerTokens: 1024);
 
     private static JsonObject Schema() => new()
     {

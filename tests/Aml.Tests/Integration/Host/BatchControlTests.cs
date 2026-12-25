@@ -94,6 +94,24 @@ public sealed class BatchControlTests : IDisposable
         }
     }
 
+    // pipeline-api-and-batch.md#durable-batch-execution: a succeeded ANALYZE_CASE keeps no second copy of the customer's input;
+    // a dead letter keeps its payload for the rerun, and a succeeded FETCH_PAGE its own, for the page store to queue it again.
+    [Theory]
+    [InlineData(JobTypes.AnalyzeCase, true, null)]
+    [InlineData(JobTypes.AnalyzeCase, false, "{}")]
+    [InlineData(JobTypes.FetchPage, true, "{}")]
+    public async Task Only_a_succeeded_ANALYZE_CASE_loses_its_payload(string jobType, bool succeeds, string? payload)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await _jobs.EnqueueAsync("j1", jobType, "b1", "k1", "{}", T0, ct);
+        await _jobs.ClaimAsync("a", 1, T0, T0.AddMinutes(5), ct);
+
+        Assert.True(succeeds ? await _jobs.CompleteAsync(new("j1"), "a", null, null, T0, ct) : await _jobs.FailAsync(new("j1"), "a", true, "X", T0, T0, ct));
+
+        await using var c = await _db.OpenAsync(ct);
+        Assert.Equal(payload, await c.QuerySingleAsync<string?>("SELECT payload FROM job WHERE job_id = 'j1'"));
+    }
+
     [Fact]
     public async Task Rerun_requeues_only_the_dead_lettered_items_of_the_batch()
     {

@@ -8,6 +8,8 @@
 # convention (UnderscoreEscapingWithSuffixes): dots become underscores, the unit is appended as a word, a counter gets _total.
 # So, assumed here:
 #   aml.job.attempts (counter, no unit)             -> aml_job_attempts_total{outcome, error_code}
+#   aml.job.rounds.failed (counter, no unit)        -> aml_job_rounds_failed_total
+#   aml.job.wait (histogram, s)                     -> aml_job_wait_seconds_bucket / _count / _sum
 #   aml.platform.unavailable (counter, no unit)     -> aml_platform_unavailable_total
 #   aml.stage.reader.calls (counter, no unit)       -> aml_stage_reader_calls_total{reader, outcome}
 #   aml.analysis.duration (histogram, ms)           -> aml_analysis_duration_milliseconds_bucket / _count / _sum
@@ -23,7 +25,7 @@
 # increase() over a series that first appears already at 1 is 0, so the first event of a series after a process start is
 # not counted by it. Each rule says below what it fires on; a window keeps a rule firing after the condition has passed.
 # A bucket bound is matched as both 10000 and 10000.0, since Prometheus 3 normalises le values to floats.
-# The SDK's default histogram buckets end at 10000 ms, so a duration rule can only tell "over 10 s" apart, not by how much.
+# The SDK's default histogram buckets end at 10000, so a rule on milliseconds can only tell "over 10 s" apart, not by how much.
 groups:
   - name: aml-bank
     rules:
@@ -93,3 +95,51 @@ groups:
           severity: ticket
         annotations:
           summary: Over 5% of Case analyses took longer than 10 s.
+
+      # 5. A job reclaimed after its lease expired and put back (src/Aml.Services/Jobs/JobDispatcher.cs, ReportReclaimed): its
+      # worker died, was killed or lost its lease. One whose attempts are spent is rule 2's instead (LEASE_EXPIRED). Fires on one,
+      # the first of a process included, by the two parts of rule 2. The process that reclaims is often the one started after
+      # the crash, so its count starts again: a crash within 15 minutes of an equal count before it can go unseen here.
+      - alert: AmlJobsReclaimed
+        expr: |
+          sum by (job) (increase(aml_job_attempts_total{outcome="RECLAIMED"}[15m])) > 0
+          or
+          sum by (job) (
+              aml_job_attempts_total{outcome="RECLAIMED"}
+            unless
+              aml_job_attempts_total{outcome="RECLAIMED"} offset 15m
+          )
+        labels:
+          severity: ticket
+        annotations:
+          summary: Jobs on {{ $labels.job }} were reclaimed after their worker died or lost its lease.
+
+      # 6. The job worker's rounds keep failing (src/Aml.Hosting/Host/JobWorker.cs, RoundAsync; a round claims the due jobs, and
+      # fails when the job table cannot be read or written, say): no job starts, and no job's own outcome shows it. A failed
+      # round is tried again after Batch:PollInterval (2 s), up to 150 in 5 minutes, fewer when each waits on a lock. Fires on at
+      # least 10 in 5 minutes (10: to be measured), held for 5 minutes, so one database hiccup does not.
+      - alert: AmlJobRoundsFailing
+        expr: sum by (job) (increase(aml_job_rounds_failed_total[5m])) >= 10
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: The job worker on {{ $labels.job }} keeps failing to claim jobs; no batch, page or search job starts.
+
+      # 7. The queue is behind: the share of claimed jobs that had been due for over 500 s (src/Aml.Services/Jobs/JobDispatcher.cs),
+      # over 5% of at least 20 in 15 minutes and held for 15 minutes (all three: to be measured). It fires on waiting, whatever
+      # the cause: a large batch waits by its own size, and so do the jobs left over from an outage while they drain. It sees
+      # only jobs that are claimed: a worker that claims none is rule 6's.
+      - alert: AmlJobsWaiting
+        expr: |
+          (
+            1 - sum by (job) (rate(aml_job_wait_seconds_bucket{le=~"500|500\\.0"}[15m]))
+                  / sum by (job) (rate(aml_job_wait_seconds_count[15m]))
+              > 0.05
+          )
+          and sum by (job) (increase(aml_job_wait_seconds_count[15m])) >= 20
+        for: 15m
+        labels:
+          severity: ticket
+        annotations:
+          summary: Over 5% of the jobs started on {{ $labels.job }} had waited longer than 500 s.

@@ -94,10 +94,11 @@ public static class IdentityDecisionPolicy
 
         var weight = FellegiSunter.Weigh(e, s, p, rules);
         var weightMatch = MatchByWeight.Holds(weight, e, p, ids.Suspect, weights, [.. reasons, .. againstMatch]);
-        if (weightMatch && nameBirth is null)
+        // The direct name and birth match applied and refused the pair, or its birth date is a 1 January: either closes the weight's MATCH; the row decides.
+        var birthRefused = DirectNameBirthMatch.RestsOnFirstOfJanuary(s, e.GetValueOrDefault(EvidenceGroup.DateOfBirth));
+        if (weightMatch && nameBirth is null && !birthRefused)
             return new IdentityResult(e, null, null, IdentityDecision.Match, [ReasonCodes.FsWeightMatch, .. reasons]) { MatchWeight = weight };
-        // The direct name and birth match applied and refused the pair: that closes the weight's MATCH; the row decides.
-        if (weightMatch && nameBirth is { Verdict: DirectNameBirthMatch.Verdict.Declined }) reasons.Add(DirectNameBirthMatch.NotMet);
+        if (weightMatch && (birthRefused || nameBirth is { Verdict: DirectNameBirthMatch.Verdict.Declined })) reasons.Add(DirectNameBirthMatch.NotMet);
         reasons.AddRange(notesGaps.Where(c => !reasons.Contains(c)));
         var weightNoMatch = NoMatchByWeight.Holds(weight, e, p, ids.Suspect, weights);
         var oneDocument = weightNoMatch && NoMatchByWeight.NegativesRestOnOneDocument(weight, e, weights);

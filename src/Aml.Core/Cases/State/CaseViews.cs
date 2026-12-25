@@ -145,6 +145,7 @@ public static class CaseViews
         var counts = hits.CountBy(h => ResultLabels.Of(h.PairResult)).ToDictionary();
         var byResult = ResultLabels.InOrder.Where(counts.ContainsKey).Select(label => CaseViewWords.LabelCount(label, counts[label]));
         return CaseViewWords.Conclusion(ResultLabels.Of(effective.CaseResult), EnumCodes.Code(effective.CaseResult), effective.Revision, hits.Count, string.Concat(byResult))
+            + (RequestedPages.NotRead(effective.Result.RequestedPages) is > 0 and var notRead ? CaseViewWords.PagesNotRead(effective.Result.RequestedPages!.Count, notRead) : "")
             + (newerRevisionIncomplete ? CaseViewWords.NewerIncomplete(c.CurrentRevision) : "");
     }
 

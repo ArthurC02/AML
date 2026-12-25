@@ -5,7 +5,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Aml.Tests.Architecture.Host;
 
-/// <summary>An empty queue is polled every Batch:PollInterval, 2 s (pipeline-api-and-batch.md#controls), on the host's clock.</summary>
+/// <summary>An empty queue is polled every Batch:PollInterval, 2 s (pipeline-api-and-batch.md#controls), on the host's clock; a round that fails is counted.</summary>
 [Architecture(typeof(JobWorker))]
 public sealed class JobWorkerPollTests
 {
@@ -29,17 +29,41 @@ public sealed class JobWorkerPollTests
         Assert.Equal(1, beforeTheInterval);
     }
 
+    // poc-delivery-plan.md#service: aml.job.rounds.failed counts each round that failed, and the worker tries the next.
+    [Fact]
+    public async Task Each_round_that_fails_is_counted_and_the_next_one_runs()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new ManualTimeProvider(new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero));
+        var queue = new EmptyQueue { FailingClaims = 2 };
+        var options = new BatchOptions();
+        using var failed = new FlowMeasurements("aml.job.rounds.failed");
+        using var worker = new JobWorker(new JobDispatcher(queue, options, clock), options, clock, NullLogger<JobWorker>.Instance);
+
+        await worker.StartAsync(ct);
+        for (var round = 1; round <= 2; round++)
+        {
+            await Wait.UntilAsync(() => Task.FromResult(clock.TimersPending), n => n > 0, "the worker's poll", ct);
+            clock.Advance(options.PollInterval);
+            await Wait.UntilAsync(() => Task.FromResult(queue.Claims), n => n > round, "the next round", ct);
+        }
+        await worker.StopAsync(ct);
+
+        Assert.Equal([1L, 1L], failed.Seen.Select(m => m.Value));
+    }
+
     private sealed class EmptyQueue : IJobStore
     {
         private int _claims;
 
         public int Claims => Volatile.Read(ref _claims);
 
-        public Task<IReadOnlyList<ClaimedJob>> ClaimAsync(string leaseOwner, int take, DateTimeOffset now, DateTimeOffset leaseExpiry, CancellationToken ct)
-        {
-            Interlocked.Increment(ref _claims);
-            return Task.FromResult<IReadOnlyList<ClaimedJob>>([]);
-        }
+        public int FailingClaims { get; init; }
+
+        public Task<IReadOnlyList<ClaimedJob>> ClaimAsync(string leaseOwner, int take, DateTimeOffset now, DateTimeOffset leaseExpiry, CancellationToken ct) =>
+            Interlocked.Increment(ref _claims) <= FailingClaims
+                ? Task.FromException<IReadOnlyList<ClaimedJob>>(new InvalidOperationException("the job table cannot be read"))
+                : Task.FromResult<IReadOnlyList<ClaimedJob>>([]);
 
         public Task<(int Reclaimed, int DeadLettered)> ReclaimExpiredAsync(int maxAttempts, DateTimeOffset now, DateTimeOffset retryAt, CancellationToken ct) =>
             Task.FromResult((0, 0));

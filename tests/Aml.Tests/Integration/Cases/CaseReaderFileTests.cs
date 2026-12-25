@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using Aml.Core.Cases;
+using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Explanation;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
@@ -84,12 +85,20 @@ public class CaseReaderFileTests
 
     // Candidate rows.
 
-    [Fact]
-    public void Short_candidate_row_is_unparseable_and_the_others_are_read()
+    [Theory]
+    [InlineData("1\t鐘仁聲\t100\tDJ ALT\t90000011\t未符合\t符合\t確認後符合")] // 8 cells
+    [InlineData("A1\t鐘仁聲\t100\tDJ ALT\t90000011\t未符合\t符合\t確認後符合\t不是")] // a 編號 that is no number, its other cells readable
+    public void Unreadable_candidate_row_is_named_by_its_line_and_the_others_are_read(string row)
     {
-        var input = Read("GC-11", [(Case, Gc11Row1, "1\t鐘仁聲\t100\tDJ ALT\t90000011\t未符合\t符合\t確認後符合")]); // 8 cells
+        var input = Read("GC-11", [(Case, Gc11Row1, row)]);
         Assert.Contains("UNPARSEABLE:candidate_row:8", input.Subject.Findings);
         Assert.Equal("钟仁声", Assert.Single(input.Rows).MatchedName);
+        Assert.Equal([8], input.UnreadCandidateRows);
+
+        var analysis = CaseAnalyzer.Analyze(input, TestDates.AsOf);
+        Assert.Equal([8], analysis.UnreadCandidateRows);
+        Assert.Equal((1, ScreeningAssessment.NotEvaluated), (analysis.Hits.Count, CaseLifecycle.Aggregate(analysis)));
+        Assert.Null(Read("GC-11", []).UnreadCandidateRows);
     }
 
     [Fact]
@@ -146,6 +155,7 @@ public class CaseReaderFileTests
         var input = Read("GC-11", [(Case, Gc11Row1, Gc11Row1 + "\t是\t否\t否\t否")]);
         Assert.Contains("UNPARSEABLE:candidate_row:8", input.Subject.Findings);
         Assert.Equal(new ListFlags(FlagValue.Unparseable, FlagValue.Unparseable, FlagValue.Unparseable, FlagValue.Unparseable), input.Rows[0].Flags);
+        Assert.Null(input.UnreadCandidateRows); // read, only its flags are not
     }
 
     [Fact]
@@ -154,6 +164,47 @@ public class CaseReaderFileTests
         var input = Read("GC-11", [(Case, "全不符合\t全符合\tPEP\t黑名單\t負面新聞", "全不符合\t全符合\tPEP\t負面新聞\t黑名單")]);
         Assert.Contains("UNPARSEABLE:candidate_header", input.Subject.Findings);
         Assert.All(input.Rows, r => Assert.Equal(FlagValue.Unparseable, r.Flags!.Pep));
+        Assert.Null(input.UnreadCandidateRows); // labels, though not in the expected order
+    }
+
+    [Fact]
+    public void A_bad_row_in_the_place_of_the_sub_labels_leaves_the_columns_unknown_and_every_row_unread()
+    {
+        var input = Read("GC-11", [(Case, "全不符合\t全符合\tPEP\t黑名單\t負面新聞", "A1\t鐘仁聲\t100\tDJ ALT\t90000011\t未符合\t符合\t確認後符合")]);
+        Assert.Equal([7, 8, 9], input.UnreadCandidateRows);
+        Assert.Empty(input.Rows);
+        Assert.Equal(ScreeningAssessment.NotEvaluated, CaseLifecycle.Aggregate(CaseAnalyzer.Analyze(input, TestDates.AsOf)));
+    }
+
+    // The line under the header is a second header only by its whole shape, and 編號 is read under its own label: a cell that
+    // happens to hold a label, a blank or the record's heading makes no row disappear (extraction-and-normalization.md#candidate-table).
+    private const string FlagHeader = "編號\t姓名/名稱\t名單資料編號\t理由\tIs RCA?\tPEP\n";
+    private const string NameFirstHeader = "姓名/名稱\t編號\t名單資料編號\t理由\tIs RCA?\n";
+
+    [Theory]
+    [InlineData(FlagHeader + "1\t張文華\t101\tPEP\tNO", 1, new int[0])]
+    [InlineData(FlagHeader + "X\t張文華\t101\tPEP\tNO", 0, new[] { 6 })] // its reason is a label
+    [InlineData(FlagHeader + "X\t張文華\t101\tother\tNO\tNO", 0, new[] { 6 })] // as wide as the header
+    [InlineData("編號\t姓名/名稱\t名單資料編號\t理由\tIs RCA?\t\nX\t張文華\t101\t\tNO", 0, new[] { 6 })] // a blank label and a blank cell
+    [InlineData(FlagHeader + "客戶檢核處理紀錄X\t張文華\t101\tother\tNO", 0, new[] { 6 })] // the record's heading stands alone
+    [InlineData(NameFirstHeader + "張文華\t1\t101\ttest\tNO", 1, new int[0])]
+    [InlineData(NameFirstHeader + "\n張文華\t1\t101\ttest\tNO", 1, new int[0])]
+    [InlineData(NameFirstHeader + "2\tX\t101\ttest\tNO", 0, new[] { 6 })]
+    [InlineData(FlagHeader + "1\t張文華\t101\tother\tNO\n客戶檢核處理紀錄\n日期\t人員\t結果\n2026/9/12\t專員甲\t確認後符合", 1, new int[0])]
+    [InlineData(FlagHeader + "客戶檢核處理紀錄\n1\t張文華\t101\tother\tNO", 0, new[] { 7 })] // the heading before the candidates
+    [InlineData("編號\t姓名/名稱\t名單資料編號\t理由\tIs RCA?\tName Property\nPEP\t黑名單\t負面新聞\n1\t張文華\t101\tother\tNO", 1, new int[0])]
+    [InlineData("編號\t姓名/名稱\t名單資料編號\tName Property\tName Property\tName Property\t理由\tIs RCA?\nPEP\t黑名單\t負面新聞\n1\t張文華\t101\t是\t否\t否\tother\tNO", 0, new[] { 6, 7 })] // a parent repeated: which column is which is not known
+    public void Every_line_of_the_candidate_table_is_read_or_named_as_unread(string table, int rows, int[] unread)
+    {
+        var files = ListSearchFiles.Case("張文華");
+        const string section = "疑似符合的名單資料\n";
+        files[Case] = files[Case][..(files[Case].IndexOf(section, StringComparison.Ordinal) + section.Length)] + table + "\n";
+
+        var input = TxtCaseReader.ReadFiles(files);
+
+        Assert.Equal((rows, unread.Length > 0), (input.Rows.Count, input.UnreadCandidateRows is not null));
+        Assert.Equal(unread, input.UnreadCandidateRows ?? []);
+        Assert.All(unread, line => Assert.Contains($"UNPARSEABLE:candidate_row:{line}", input.Subject.Findings));
     }
 
     // Encodings.

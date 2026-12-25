@@ -39,19 +39,20 @@ public sealed class JobControlTests : ServiceTestBase
         var ct = TestContext.Current.CancellationToken;
         var (batch, dispatcher) = (Batches(), Dispatcher());
         var b = await batch.SubmitAsync([new BatchItemRequest("subject-12", "event-12", CaseFiles())], ct);
+        await using var conn = await _db.OpenAsync(ct);
+        var payload = await conn.QuerySingleAsync<string>("SELECT payload FROM job");
         await dispatcher.RunOnceAsync(ct);
         var first = (await batch.GetAsync(b.BatchId, ct))!.Items[0];
         Assert.Equal((JobStatus.Succeeded, (CaseId?)new CaseId(first.JobId.Value)), (first.Status, first.CaseId));
 
-        // A power loss took the job's outcome but kept its Case: the job is due again and runs again.
-        await using (var conn = await _db.OpenAsync(ct))
-            await conn.ExecuteAsync("UPDATE job SET status = 'PENDING', case_id = NULL, analysis_revision = NULL, completed_at = NULL WHERE job_id = @id", new { id = first.JobId.ToString() });
+        // A power loss took the job's outcome, the clearing of its payload with it, but kept its Case: the job is due again and runs again.
+        await conn.ExecuteAsync("UPDATE job SET status = 'PENDING', case_id = NULL, analysis_revision = NULL, completed_at = NULL, payload = @payload WHERE job_id = @id",
+            new { id = first.JobId.ToString(), payload });
         await dispatcher.RunOnceAsync(ct);
 
         var replayed = (await batch.GetAsync(b.BatchId, ct))!.Items[0];
         Assert.Equal((JobStatus.Succeeded, (CaseId?)new CaseId(first.JobId.Value), 1), (replayed.Status, replayed.CaseId, replayed.AnalysisRevision));
-        await using var check = await _db.OpenAsync(ct);
-        Assert.Equal(1, await check.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM aml_case"));
+        Assert.Equal(1, await conn.ExecuteScalarAsync<long>("SELECT COUNT(*) FROM aml_case"));
     }
 
     [Fact]

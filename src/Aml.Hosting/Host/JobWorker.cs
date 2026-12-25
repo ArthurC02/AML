@@ -40,6 +40,7 @@ public sealed partial class JobWorker(JobDispatcher dispatcher, BatchOptions opt
         catch (Exception e) when (!stoppingToken.IsCancellationRequested)
 #pragma warning restore CA1031
         {
+            JobTelemetry.FailedRounds.Add(1);
             RoundFailed(log, e);
         }
         if (started == 0) await Task.Delay(options.PollInterval, clock, stoppingToken).ConfigureAwait(false);

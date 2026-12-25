@@ -84,7 +84,7 @@ internal static class DecisionContrast
             return AtStage3(a);
         }
 
-        // The direct name and birth match's refusal cannot arise here: an agreeing document is already the direct match.
+        // Of the direct name and birth match's refusals only the 1 January one can arise here: an agreeing document is already the direct match.
         // The outcome always differs from the result's: the contrast runs on rows 3 to 6, an assumed document makes row 1 or 2.
         private WouldChangeIf AtStage3(AssumedEvidence a)
         {
@@ -92,7 +92,8 @@ internal static class DecisionContrast
             var (row, decision, code) = Stage3Table.Row(e);
             var weights = Rules.MatchWeight;
             var weight = Subject.IsEntity ? null : FellegiSunter.Weigh(e, Subject, Profile, Rules);
-            if (weight is not null && MatchByWeight.Holds(weight, e, Profile, Ids.Suspect, weights, CodesWithRecorded(Result, Subject, Profile)))
+            var birthRefused = DirectNameBirthMatch.RestsOnFirstOfJanuary(Subject, e.GetValueOrDefault(EvidenceGroup.DateOfBirth));
+            if (weight is not null && !birthRefused && MatchByWeight.Holds(weight, e, Profile, Ids.Suspect, weights, CodesWithRecorded(Result, Subject, Profile)))
                 return a.Gives(null, IdentityDecision.Match, ReasonCodes.FsWeightMatch);
             if (weight is not null && NoMatchByWeight.Holds(weight, e, Profile, Ids.Suspect, weights) && !NoMatchByWeight.NegativesRestOnOneDocument(weight, e, weights))
                 return a.Gives(row, IdentityDecision.NoMatch, ReasonCodes.FsWeightNoMatch);
@@ -100,15 +101,16 @@ internal static class DecisionContrast
         }
     }
 
-    // Any real date will do where neither side gives a real one: the assumption is that both agree.
-    private static readonly PartialDate AnyFullBirthDate = new(1970, 1, 1);
+    // Any real date will do where neither side gives a real one, except a 1 January, on which no birth match concludes.
+    private const int AssumedDay = 2;
+    private static readonly PartialDate AnyFullBirthDate = new(1970, 1, AssumedDay);
 
     private static (ScreenedSubject Customer, SourceProfile Profile) AssumedBirth(ScreenedSubject s, SourceProfile p)
     {
         if (s.DateOfBirth is { Precision: DatePrecision.Day } own) return (s, p with { DatesOfBirth = [own] });
         if (p.DatesOfBirth.Where(d => d.Precision == DatePrecision.Day).Distinct().ToList() is [var one]) return (s with { DateOfBirth = one }, p);
         var stand = (s.DateOfBirth ?? (p.DatesOfBirth.Count > 0 ? p.DatesOfBirth[0] : null)) is { } partial && partial.IsRealDate()
-            ? new PartialDate(partial.Year, partial.Month ?? 1, 1) : AnyFullBirthDate;
+            ? new PartialDate(partial.Year, partial.Month ?? 1, AssumedDay) : AnyFullBirthDate;
         return (s with { DateOfBirth = stand }, p with { DatesOfBirth = [stand] });
     }
 

@@ -66,10 +66,17 @@ internal static class DirectNameBirthMatch
 
     /// <summary>Checks the dates as supplied too, so a date RealDates dropped cannot leave one agreeing date behind.</summary>
     internal static bool BirthAgrees(ScreenedSubject s, SourceProfile p, SuppliedBirth supplied) =>
-        s.DateOfBirth is { Precision: DatePrecision.Day } dob && supplied.Customer == dob
+        s.DateOfBirth is { Precision: DatePrecision.Day } dob && !FirstOfJanuary(dob) && supplied.Customer == dob
         && supplied.Profile.Distinct().ToList() is [{ Precision: DatePrecision.Day } only] && only == dob
         && p.DatesOfBirth.Distinct().ToList() is [var kept] && kept == dob
         && !s.Findings.Concat(p.Findings).Any(f => BirthDateFields.Contains(FieldOf(f)));
+
+    /// <summary>The likely placeholder of a year-only value (docs/domain/identity-rules.md#direct-name-and-birth-match).</summary>
+    private static bool FirstOfJanuary(PartialDate? d) => d is { Precision: DatePrecision.Day, Month: 1, Day: 1 };
+
+    /// <summary>The birth evidence is a full date on 1 January: it closes the weight's MATCH also where this rule does not apply.</summary>
+    internal static bool RestsOnFirstOfJanuary(ScreenedSubject s, Evidence? birth) =>
+        birth is { IsSupport: true, Strength: Strength.High } && FirstOfJanuary(s.DateOfBirth);
 
     private static bool FullBirthOnBothSides(CandidatePair pair) =>
         pair.Subject.DateOfBirth is { Precision: DatePrecision.Day } dob && pair.Supplied.Customer == dob && pair.Supplied.Profile.Contains(dob);

@@ -76,6 +76,18 @@ public class ProfileExportReaderTests
         Assert.Equal((dates, findings), (string.Join(",", read), string.Join(",", p.Findings.Where(f => f.Contains("Date of", StringComparison.Ordinal) || f == Findings.ProfileMultipleDob))));
     }
 
+    [Theory]
+    [InlineData("甲機關\t甲名單\tActive\t2025/11/01\t-", null, "")]
+    [InlineData("甲機關\t甲名單\tActive\t2025/11/01\t-|乙機關\t乙名單\tDelisted\t2025/11/01\t-", "乙名單", "")]
+    [InlineData("乙機關\t乙名單|甲機關\t甲名單\tActive\t2025/11/01\t-", null, "UNPARSEABLE:名單資訊")]
+    public void Every_readable_official_list_row_is_an_entry(string rows, string? further, string findings)
+    {
+        var p = ProfileExportReader.ParseProfile(string.Concat(ProfileHead.Concat(["名單資訊:", "機關\t名單\t狀態\t決定日期\t罪名", .. rows.Split('|')]).Select(l => l + "\n")));
+        Assert.Equal(new OfficialListEntry("甲機關", "甲名單", "Active", null), p.OfficialList);
+        Assert.Equal(further, p.FurtherOfficialLists?.Single().List);
+        Assert.Equal(findings, string.Join(",", p.Findings.Where(f => f.Contains("名單資訊", StringComparison.Ordinal))));
+    }
+
     // A row is numbered only by digits, half or full width; a sign is no row number.
     [Theory]
     [InlineData("1", "1980-05-20")]

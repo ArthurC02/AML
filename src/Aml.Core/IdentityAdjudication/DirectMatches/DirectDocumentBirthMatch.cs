@@ -4,7 +4,6 @@ using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.SharedKernel;
-using Aml.Core.SharedKernel.Dates;
 using Aml.Core.SharedKernel.Normalization.NameForms;
 
 namespace Aml.Core.IdentityAdjudication.DirectMatches;
@@ -18,14 +17,10 @@ internal static class DirectDocumentBirthMatch
         IReadOnlyList<string> recorded, SuppliedBirth supplied) =>
         !s.IsEntity && DirectDocumentMatch.DocumentAgrees(e) && NameRelates(e[EvidenceGroup.Name])
         && e.GetValueOrDefault(EvidenceGroup.DateOfBirth) is { Direction: Direction.Support, Status: ComparisonStatus.Exact, Strength: Strength.High }
-        && DirectNameBirthMatch.BirthAgrees(s, p, supplied) && !FirstOfJanuary(s.DateOfBirth)
+        && DirectNameBirthMatch.BirthAgrees(s, p, supplied)
         && !HardConflictGate.SuspectSourceRecord(p)
         && DirectDocumentMatch.NothingAgainst(p, e, hardConflict: null, reasonCodes: [])
         && DirectDocumentMatch.Against(e, recorded).Count == 0;
-
-    // A full date on 1 January is the likely placeholder of a year-only value; checking the customer's date suffices
-    // because BirthAgrees already requires the Profile's one date to equal it.
-    private static bool FirstOfJanuary(PartialDate? d) => d is { Precision: DatePrecision.Day, Month: 1, Day: 1 };
 
     internal static bool NameRelates(Evidence name) =>
         name.Status == ComparisonStatus.Exact

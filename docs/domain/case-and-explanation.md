@@ -26,6 +26,7 @@ What a Case is, how its analyses are kept, who may change it, and what its answe
 - Case state is append-only: a re-analysis creates a new revision.
 - A revision is written once, when its analysis has finished, so it is complete or incomplete; it has no execution status of its own.
 - A revision's Case result says which: `NOT_EVALUATED` exactly when the analysis is incomplete.
+- An analysis is incomplete when a candidate was not seen: one without Profile data, one past the list search's limit, or a row of the candidate table that could not be read (too few cells, or a 編號 that is no number), whatever its other cells show (user, 2026-12-23). The unread rows are recorded by their line numbers in the case table.
 - An analysis that fails stores no revision.
 - A complete analysis can still produce REVIEW.
 - Each revision is kept together with the input files it was run on.
@@ -42,9 +43,10 @@ What a Case is, how its analyses are kept, who may change it, and what its answe
 | Status | When |
 |---|---|
 | `OPEN` | created; no analysis accepted yet |
-| `IN_REVIEW` | the published result contains at least one REVIEW or HIT pair |
-| `CLOSED` | the published result has no REVIEW or HIT pair, and every NO_HIT relies on a validated automatic rule of the hard conflict gate or on the match weight's guarded NO_MATCH (`FS_WEIGHT_NO_MATCH`) |
+| `IN_REVIEW` | the published result contains at least one REVIEW or HIT pair, or lacks something else that `CLOSED` needs |
+| `CLOSED` | the published result has no REVIEW or HIT pair, and every NO_HIT relies on a validated automatic rule of the hard conflict gate or on the match weight's guarded NO_MATCH (`FS_WEIGHT_NO_MATCH`), and every page the Case named by URL was read into it |
 
+- A page the Case named by URL that was not read into it (refused, failed, not there, not settled in time, or still being read) keeps the Case `IN_REVIEW` (user, 2026-12-23): the results do not change and the revision is complete and effective, and the Case's conclusion, explanation and report say how many of the named pages were not read. A page found by the grounding search has no such effect.
 - A new analysis revision recomputes the status; an incomplete one leaves it as it was.
 - Every change of status records the analysis revision it is based on.
 

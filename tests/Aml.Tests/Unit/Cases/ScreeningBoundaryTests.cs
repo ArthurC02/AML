@@ -142,6 +142,29 @@ public class ScreeningBoundaryTests
         Assert.Equal((type, stage, basis), (c.Type, c.LegalStage, c.LegalStageBasis));
     }
 
+    // screening-and-sources.md#several-official-list-rows, in either order of the rows.
+    [Theory]
+    [InlineData(null, FlagValue.Yes, "Debarment/Delisted", "Debarment/Active", ListType.OtherOfficialList, Hit)]
+    [InlineData(null, FlagValue.Yes, "Sanctions List/Delisted", "Debarment/Active", ListType.OtherOfficialList, Hit)]
+    [InlineData(null, FlagValue.Yes, "Sanctions List/Active", "Debarment/Active", ListType.Sanction, Hit)]
+    [InlineData(null, FlagValue.Yes, "Sanctions List/Active", "Wanted Persons/Active", ListType.Sanction, Hit)]
+    [InlineData(null, FlagValue.Yes, "Debarment/Active", "Wanted Persons/Active", ListType.OfficialWantedList, Hit)]
+    [InlineData(null, FlagValue.Yes, "Sanctions List/Delisted", "Debarment/Delisted", ListType.Sanction, Unknown)]
+    [InlineData(null, FlagValue.No, "Debarment/Active", "Sanctions List/Listed", ListType.Sanction, Unknown)]
+    [InlineData(null, FlagValue.No, "Debarment/Active", "Sanctions List/Delisted", ListType.Sanction, NotHit)]
+    [InlineData("Sanctions Lists", FlagValue.Missing, "SDN List/Delisted", "SDN List/Active", ListType.Sanction, Hit)]
+    [InlineData("Official List", FlagValue.Missing, "Debarment/Delisted", "Debarment/Active", ListType.OtherOfficialList, Hit)]
+    public void Of_several_official_list_rows_the_most_severe_decides(string? category, FlagValue blacklist, string one, string other, ListType type, ConditionStatus status)
+    {
+        static OfficialListEntry Row(string row) => new("MJIB", row.Split('/')[0], row.Split('/')[1], null);
+        var p = category is null ? Profile() : Profile(new SourceCategory(category, null));
+        foreach (var (first, second) in new[] { (one, other), (other, one) })
+        {
+            var c = Assert.Single(Determine(p with { OfficialList = Row(first), FurtherOfficialLists = [Row(second)] }, Flags(blacklist: blacklist)));
+            Assert.Equal((type, status), (c.Type, c.Status));
+        }
+    }
+
     [Fact]
     public void Blacklist_yes_on_an_official_list_category_is_other_official_list() =>
         Assert.Equal(ListType.OtherOfficialList,
@@ -158,6 +181,40 @@ public class ScreeningBoundaryTests
         var c = Assert.Single(Determine(Profile(), isRca: true));
         Assert.Equal((ListType.Rca, Hit), (c.Type, c.Status));
         Assert.Equal([SourceConditions.FlagIsRca], c.ReasonCodes);
+    }
+
+    // A Profile the list says nothing of has one UNKNOWN condition, never none (screening-and-sources.md#flags-and-category):
+    // REVIEW, or NO_HIT where the identity is NO_MATCH; NOT_APPLICABLE only where a condition was decided NOT_HIT.
+    [Theory]
+    [InlineData("nothing given", ListType.Unknown, Unknown, ConditionBasis.Unmapped, SourceConditions.UnmappedCategory, ScreeningAssessment.Review, ScreeningAssessment.NoHit)]
+    [InlineData("Is RCA? = NO only", ListType.Unknown, Unknown, ConditionBasis.Unmapped, SourceConditions.UnmappedCategory, ScreeningAssessment.Review, ScreeningAssessment.NoHit)]
+    [InlineData("Is RCA? = NO beside an official entry without a category", ListType.Unknown, Unknown, ConditionBasis.Unmapped, SourceConditions.UnmappedCategory, ScreeningAssessment.Review, ScreeningAssessment.NoHit)]
+    [InlineData("Is RCA? = NO beside a readable category", ListType.Pep, Hit, ConditionBasis.CategoryMapping, "", ScreeningAssessment.Review, ScreeningAssessment.NoHit)]
+    [InlineData("PEP = NO only", ListType.Pep, NotHit, ConditionBasis.Flag, "", ScreeningAssessment.NotApplicable, ScreeningAssessment.NotApplicable)]
+    public void A_profile_without_any_decided_condition_is_unknown(string cell, ListType type, ConditionStatus status, ConditionBasis basis, string code,
+        ScreeningAssessment inReview, ScreeningAssessment noMatch)
+    {
+        var (p, flags) = cell switch
+        {
+            "nothing given" => (Profile(), Flags()),
+            "Is RCA? = NO only" => (Profile(), Flags(rca: FlagValue.No)),
+            "Is RCA? = NO beside an official entry without a category" => (Profile() with { OfficialList = new("OFAC", "SDN Sanctions List", "Active", null) }, Flags(rca: FlagValue.No)),
+            "Is RCA? = NO beside a readable category" => (Profile(Pep), Flags(rca: FlagValue.No)),
+            "PEP = NO only" => (Profile(), Flags(pep: FlagValue.No)),
+            _ => throw new ArgumentOutOfRangeException(nameof(cell), cell, null),
+        };
+        var conditions = Determine(p, flags);
+        var c = Assert.Single(conditions);
+        Assert.Equal((type, status, basis, code), (c.Type, c.Status, c.Basis, string.Join(",", c.ReasonCodes)));
+        Assert.Equal((inReview, noMatch), (AssessmentPolicy.Assess(conditions, Identity()).Result, AssessmentPolicy.Assess(conditions, Identity(IdentityDecision.NoMatch)).Result));
+    }
+
+    [Fact]
+    public void A_profile_with_every_list_flag_no_and_no_category_is_not_applicable()
+    {
+        var conditions = Determine(Profile(), Flags(FlagValue.No, FlagValue.No, FlagValue.No, FlagValue.No));
+        Assert.Equal([(ListType.Pep, NotHit), (ListType.Unknown, NotHit), (ListType.AdverseMedia, NotHit)], conditions.Select(c => (c.Type, c.Status)));
+        Assert.Equal(ScreeningAssessment.NotApplicable, AssessmentPolicy.Assess(conditions, Identity()).Result);
     }
 
     [Fact]
@@ -246,14 +303,6 @@ public class ScreeningBoundaryTests
             news: "張文華遭起訴後判處有期徒刑二年")).LegalStage);
 
     // ---- Assessment --------------------------------------------------------------------------------------------
-
-    [Fact]
-    public void No_conditions_are_not_applicable()
-    {
-        var a = AssessmentPolicy.Assess([], Identity());
-        Assert.Equal((ScreeningAssessment.NotApplicable, null), (a.Result, a.Priority));
-        Assert.Empty(a.ReasonCodes);
-    }
 
     [Fact]
     public void One_unknown_condition_among_hits_is_reported() =>

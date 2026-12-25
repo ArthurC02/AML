@@ -70,8 +70,7 @@ public sealed class OllamaStageReader(HttpClient http, string model, TimeProvide
     {
         if (text.Length > LongText) text = text[..Head] + CutMark + text[^Tail..];
         var persons = PersonId + "：" + string.Join("、", names.Where(n => n.Length > 0).Distinct(StringComparer.Ordinal));
-        var prompt = Prompt.Replace("{{PERSONS}}", persons, StringComparison.Ordinal).Replace("{{TEXT}}", text, StringComparison.Ordinal);
-        return OllamaChat.Body(model, prompt, Schema());
+        return OllamaChat.Body(model, OllamaChat.Fill(Prompt, ("PERSONS", persons), ("TEXT", text)), Schema());
     }
 
     private static JsonObject Schema() => new()

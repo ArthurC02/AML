@@ -242,6 +242,15 @@
       ]]></sql>
     </statement>
 
+    <statement id="Job.GiveUpKey" kind="Update">
+      <description>A dead-lettered ANALYZE_CASE gives its idempotency key to the same item submitted again. It stays DEAD_LETTER in its batch, without the key and the payload (the customer's input, replaced by the new item's), and Job.Rerun leaves it.</description>
+      <sql><![CDATA[
+        UPDATE job
+        SET idempotency_key = NULL, payload = NULL
+        WHERE idempotency_key = @idempotencyKey AND job_type = 'ANALYZE_CASE' AND status = 'DEAD_LETTER'
+      ]]></sql>
+    </statement>
+
     <statement id="Job.GetByKey" kind="Select">
       <description>The job queued under one idempotency key (unique index uq_job_idempotency) and its batch: a Case's PIN_CASE_PAGES job.</description>
       <sql><![CDATA[
@@ -252,9 +261,9 @@
     </statement>
 
     <statement id="Job.GetClaimed" kind="Select">
-      <description>A job this worker just claimed: retry count and durable input.</description>
+      <description>A job this worker just claimed: retry count, durable input and when it was due.</description>
       <sql><![CDATA[
-        SELECT job_id, job_type, attempt_count, payload FROM job WHERE job_id = @jobId
+        SELECT job_id, job_type, attempt_count, payload, next_attempt_at FROM job WHERE job_id = @jobId
       ]]></sql>
     </statement>
 
@@ -268,11 +277,12 @@
     </statement>
 
     <statement id="Job.Complete" kind="Update">
-      <description>Success, with lineage to the Case and revision. Only the lease owner may finish the job.</description>
+      <description>Success, with lineage to the Case and revision. Only the lease owner may finish the job. An ANALYZE_CASE's payload, the customer's whole input, is cleared: nothing reads it after success (the Case's input is in case_input). The other payloads hold no customer data and stay (Page.RequeueFetchJob runs a succeeded FETCH_PAGE again from its own).</description>
       <sql><![CDATA[
         UPDATE job
         SET status = 'SUCCEEDED', case_id = @caseId, analysis_revision = @revision, completed_at = @now,
-            lease_owner = NULL, lease_expiry = NULL, error_code = NULL
+            lease_owner = NULL, lease_expiry = NULL, error_code = NULL,
+            payload = CASE WHEN job_type = 'ANALYZE_CASE' THEN NULL ELSE payload END
         WHERE job_id = @jobId AND lease_owner = @leaseOwner AND status = 'RUNNING'
       ]]></sql>
     </statement>
@@ -347,11 +357,11 @@
     </statement>
 
     <statement id="Job.Rerun" kind="Update">
-      <description>Operator re-run: dead-lettered items get a fresh retry budget.</description>
+      <description>Operator re-run: dead-lettered items get a fresh retry budget; one that gave up its key (Job.GiveUpKey) has a newer job.</description>
       <sql><![CDATA[
         UPDATE job
         SET status = 'PENDING', attempt_count = 0, release_count = 0, next_attempt_at = @now, error_code = NULL, completed_at = NULL
-        WHERE batch_id = @batchId AND status = 'DEAD_LETTER'
+        WHERE batch_id = @batchId AND status = 'DEAD_LETTER' AND idempotency_key IS NOT NULL
       ]]></sql>
     </statement>
   </module>

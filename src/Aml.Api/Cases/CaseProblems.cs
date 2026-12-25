@@ -11,6 +11,11 @@ internal static class CaseProblems
     public const string InputUnreadable = "INPUT_UNREADABLE";
     public const string PageNotReady = "PAGE_NOT_READY";
     public const string PageUnusable = "PAGE_UNUSABLE";
+    public const string RevisionConflictCode = "REVISION_CONFLICT";
+
+    public static ProblemHttpResult RevisionConflict() =>
+        Of(StatusCodes.Status409Conflict, RevisionConflictCode, "Other analyses of this Case took the revision number at every attempt; this analysis was not written.",
+            "Send the same request again; the request need not change.", new { problem = RevisionConflictCode });
 
     /// <param name="upload">The problem the upload's own reading gave, for <see cref="Aml.Services.Cases.Intake.UploadRefused"/>.</param>
     public static ProblemHttpResult Refused(Aml.Services.Cases.Intake.IntakeRefusal refusal, ProblemHttpResult? upload) => refusal switch

@@ -6,6 +6,8 @@ using Aml.Core.Cases.Report;
 using Aml.Core.Cases.State;
 using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
+using Aml.Core.PublicTextReading.Pages;
+using Aml.Core.Search;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Dates;
 
@@ -99,6 +101,31 @@ public class CaseReportTests
         Assert.Null(revision.Explanation!.Hits[0].Comparison.Single(r => r.Field == "地址").SubjectValue);
         Assert.Contains(table.Single(t => t.Name == "代碼").Rows, r => (string)r[0]! == "UNCERTAIN");
     }
+
+    // What the Case was given and could not read: the rows by line, the named pages by count; neither row where all was read.
+    [Fact]
+    public void The_report_and_the_explanation_say_what_was_not_read()
+    {
+        IReadOnlyList<RequestedPage> pages = [new(PageId.Of("https://news.example.test/1"), PageStatus.Read, PageOutcome.Pinned),
+            new(PageId.Of("https://news.example.test/2"), PageStatus.Refused, PageOutcome.PageNotRead), new(PageId.Of("https://news.example.test/3"), PageStatus.Pending)];
+        var unseen = PairRevision().Result with { RequestedPages = pages, UnreadCandidateRows = [8, 11] };
+        var record = new CaseRecord(new CaseId("c1"), "s1", new TriggerEventId("e1"), CaseStatus.InReview, 1, 1, T0, T0);
+        Dictionary<string, object?> About(CaseAnalysis result) => CaseReport.Of(record, PairRevision() with { Result = result }, ReportView.Summary).Tables[0].Rows
+            .Where(r => (string?)r[0] == "案件").ToDictionary(r => (string)r[1]!, r => r[2]);
+
+        var about = About(unseen);
+        Assert.Equal(("8；11", 2), (about["無法讀取的疑似名單列（案件資訊行號）"], about["案件網址中未讀入的網頁數"]));
+        Assert.Equal("案件結果 待審核（REVIEW，revision 1）：1 個 hit，待審核 1 個；案件網址 3 頁中有 2 頁未讀入", about["結論"]);
+        var read = About(PairRevision().Result with { RequestedPages = [pages[0]] });
+        Assert.Equal("案件結果 待審核（REVIEW，revision 1）：1 個 hit，待審核 1 個", read["結論"]);
+        Assert.DoesNotContain(read.Keys, k => k is "無法讀取的疑似名單列（案件資訊行號）" or "案件網址中未讀入的網頁數");
+
+        int? Explained(IReadOnlyList<RequestedPage>? named) => ExplanationBuilder.Build(EmptyInput, new CaseAnalysis([], [], [], RequestedPages: named)).RequestedPagesNotRead;
+        Assert.Equal((2, null, null), (Explained(pages), Explained([pages[0]]), Explained(null)));
+    }
+
+    private static readonly CaseInput EmptyInput = new(new ScreenedSubject(SubjectRole.Customer, null, ["張文華"], null, null, [], null, null, null, null, [], []), [],
+        new Dictionary<ProfileId, SourceProfile>(), new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), []);
 
     // The 說明 quality rows count statuses in the statuses' words (user, 2026-12-18).
     [Fact]

@@ -111,7 +111,8 @@ public sealed class TxtCaseReader : ICaseInputFiles
         var profileIds = table.Rows.Select(r => r.ProfileId).Concat(retrievedProfileIds ?? []).Distinct().ToList();
         var (profiles, news, unreadHeaders) = CandidateFiles.Read(export, profileIds);
         if (unreadHeaders.Count > 0) subject = subject with { Findings = [.. subject.Findings, .. unreadHeaders] };
-        return new CaseInput(subject, table.Rows, profiles, news, table.ImportedDecisions()) { SourceHashes = export.SourceHashes };
+        return new CaseInput(subject, table.Rows, profiles, news, table.ImportedDecisions(), export.SourceHashes,
+            UnreadCandidateRows: table.UnreadRows.Count == 0 ? null : table.UnreadRows);
     }
 
     private static ScreenedSubject ReadSubject(CaseExport export, CaseTable.SubjectRow subjectRow) =>

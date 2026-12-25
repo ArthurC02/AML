@@ -94,6 +94,7 @@ builder.Services.AddSingleton<CaseIntake>();
 // The Case report's sinks, a format each (GET /api/cases/{caseId}/report?format=).
 builder.Services.AddSingleton<ICaseReportSink, XlsxReportSink>();
 builder.Services.AddExceptionHandler<CaseInputProblemHandler>();
+builder.Services.AddExceptionHandler<RevisionConflictProblemHandler>();
 builder.Services.AddExceptionHandler<ListChangingProblemHandler>();
 builder.Services.AddExceptionHandler<PlatformUnavailableProblemHandler>();
 // Per instance, not per user: a per-user limit needs authentication.

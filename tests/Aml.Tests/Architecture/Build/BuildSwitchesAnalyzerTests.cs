@@ -33,7 +33,7 @@ public class BuildSwitchesAnalyzerTests
     [InlineData(".editorconfig", "root = true\nbuild_property.AmlTestKind = Unit\n", 2, "AmlTestKind")]
     [InlineData("tests/Aml.Tests/subset.globalconfig", "is_global = true\n\nBuild_Property._AmlTestSubset = true\n", 3, "_AmlTestSubset")]
     [InlineData("src/Aml.Core/.editorconfig", "[*.cs]\nbuild_property.AmlTestModule=Cases\n", 2, "AmlTestModule")]
-    [InlineData(".editorconfig", "root = true\n[*.cs]\naml_max_comment_percent = 10\n", 0, null)]
+    [InlineData(".editorconfig", "root = true\n[*.cs]\nindent_size = 4\n", 0, null)]
     public void No_analyzer_config_names_a_subset_property(string path, string text, int line, string? name) =>
         Assert.Equal(name is null ? [] : [(line, $"{path}: names build_property.{name}{SubsetOnly}")], BuildSwitchesAnalyzer.Find(path, text, Switches));
 

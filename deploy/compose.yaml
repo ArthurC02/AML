@@ -7,9 +7,13 @@
 # a second, ordinary network that carries the 127.0.0.1 port: through it the bank also has a route to the internet. Compose
 # cannot give the bank both a published port and no egress; this file keeps the port. Denying the bank's egress is the
 # cluster's job (deploy/onprem/networkpolicy.yaml), not this local run's.
+#
+# Both hosts run the job worker, which on a stop waits up to Batch:ShutdownTimeout (150 s) for its jobs to settle: the stop
+# grace period is above it, or the process is killed first.
 services:
   platform:
     build: { context: .., dockerfile: deploy/Dockerfile, target: platform }
+    stop_grace_period: 180s
     volumes: [platform-data:/data]  # the received pages and their jobs: public data, nothing of a readText request
     read_only: true            # everything else
     tmpfs: [/tmp]
@@ -33,6 +37,7 @@ services:
       start_period: 30s
   bank:
     build: { context: .., dockerfile: deploy/Dockerfile, target: bank }
+    stop_grace_period: 180s
     # With Platform__Url the bank searches through the platform and reads no Search__Provider or Search__Gemini__*; the search
     # run's own settings stay here (Search__AllowedHosts__<n>, Search__MaxQueries, Search__MaxWaitMinutes, Search__PageWaitSeconds;
     # none set: an empty allowlist keeps no page).

@@ -81,7 +81,8 @@ public class PublishedDateTests
     [InlineData("", "<p>檢方於115-11-20發布新聞稿說明王大明涉嫌詐欺。</p>", null, "MISSING")]
     [InlineData("", "<p>發布日期：115-11-20</p><p>發布日期：115-11-19</p>", null, "MISSING")]
     // A metadata value present but unparseable (another format, a year after this one) is MISSING, the text not asked instead.
-    [InlineData("<meta property='article:published_time' content='Nov 20, 2026'>", "<p>2026年11月20日</p>", null, "MISSING")]
+    [InlineData("<meta property='article:published_time' content='20-Nov-2026'>", "<p>2026年11月20日</p>", null, "MISSING")]
+    [InlineData("<meta property='article:published_time' content='Nov 20, 2026'>", "<p>2026年11月20日</p>", "2026-11-20", "METADATA")]
     [InlineData("<meta property='article:published_time' content='2999-01-01'>", "<p>2026年11月20日</p>", null, "MISSING")]
     public void A_page_states_its_publication_date_in_metadata_or_at_the_head_of_its_text_and_disagreeing_or_none_is_missing(
         string head, string lead, string? on, string source)

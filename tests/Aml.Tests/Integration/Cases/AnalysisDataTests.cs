@@ -75,7 +75,7 @@ public sealed class AnalysisDataTests : ServiceTestBase
         var lineage = first.Lineage!;
         Assert.Equal(files.Keys.Order(StringComparer.Ordinal), lineage.InputFiles.Select(f => f.Name));
         Assert.All(lineage.InputFiles, f => Assert.Matches("^[0-9A-F]{64}$", f.Sha256));
-        Assert.Equal(("source-policy-0.3", CodeCatalog.Version, StoredFormat.Version),
+        Assert.Equal(("source-policy-0.5", CodeCatalog.Version, StoredFormat.Version),
             (lineage.SourcePolicyVersion, lineage.CodeCatalogVersion, lineage.SchemaVersion));
         Assert.Equal(new ProfileUse(new("90000031"), AnalysisLineage.CaseFiles, null, lineage.Profiles[0].ContentHash), Assert.Single(lineage.Profiles));
         // The analysis date is the bank's local date of the instant it ran (Analysis:TimeZone), not the UTC day it was stored.

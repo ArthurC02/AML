@@ -678,6 +678,45 @@
                       "parts"
                     ],
                     "default": null
+                  },
+                  "furtherOfficialLists": {
+                    "description": "官方名單有多列時，第一列以外的各列；名單條件取最嚴重的一列",
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "authority": {
+                          "description": "發布機關",
+                          "type": "string"
+                        },
+                        "list": {
+                          "description": "名單名稱",
+                          "type": "string"
+                        },
+                        "status": {
+                          "description": "狀態",
+                          "type": "string"
+                        },
+                        "offence": {
+                          "description": "罪名",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "authority",
+                        "list",
+                        "status"
+                      ]
+                    }
                   }
                 },
                 "required": [
@@ -1681,6 +1720,21 @@
             "required": [
               "pageId"
             ]
+          },
+          "default": null
+        },
+        "unreadCandidateRows": {
+          "description": "疑似名單表中無法讀取的列（格數不足或編號不是數字）在案件資訊的行號，從 1 起算；有任何一列時 revision 不完整，沒有時省略",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
           },
           "default": null
         },
@@ -3058,6 +3112,16 @@
               "kind"
             ]
           }
+        },
+        "requestedPagesNotRead": {
+          "description": "案件網址（pageUrls）中未讀入的網頁數，仍在讀取的也計入；大於 0 時案件不結案，沒有時省略；各頁見 result.requestedPages",
+          "type": [
+            "string",
+            "integer",
+            "null"
+          ],
+          "pattern": "^-?(?:0|[1-9]\\d*)$",
+          "default": null
         },
         "schemaVersion": {
           "description": "儲存格式版本",

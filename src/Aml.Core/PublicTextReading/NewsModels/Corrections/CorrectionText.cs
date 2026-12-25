@@ -1,6 +1,5 @@
 namespace Aml.Core.PublicTextReading.NewsModels.Corrections;
 
-/// <summary>The wording the checks on the model's answers share.</summary>
 internal static class CorrectionText
 {
     internal const string OtherCaseWords = "另案|另一起|另一案|另宗|前案|另件|另有一案";

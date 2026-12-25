@@ -6,22 +6,13 @@
 
 Extractors report what the source states. They do not decide identity or screening outcomes. Which facts are worth extracting, and the fields a real Case carries on each side: [what evidence is worth reading](system-overview.md#what-evidence-is-worth-reading).
 
-Source acquisition sits behind replaceable adapters ([decisions: sources and list types](../decisions.md#sources-and-list-types)). The PoC reads the bank's `.txt` exports and HTML pages of the same files with `Infra/PartiesAndLists/Txt/ProfileExportReader` (a list Profile, a reader for each section: `ProfileSections` the file's scalars, tables and notes, `ProfileTables` the tables as read, `ProfileNameReader` the names, `ProfileDateReader` the dates of birth and death and the 已故? flag, `ProfileRoleReader` the positions and related Profiles, `ProfileDocumentReader` the documents and other identifiers, `ProfileCountryReader` the countries by kind, `ProfileAddressReader` the addresses, `ProfileListingReader` the official list entry, categories and sources, `ProfileNotesReader` the notes; `ProfileNewsReader` an attached news file; `ExportCells` and `ExportValues` the cells and the country, gender and document values every file of the layout shares), `Infra/Cases/Txt/TxtCaseReader` (the Case's files, a reader for each: `CaseTable` the case table, `CustomerBackgroundReader` and `ContactAddressReader` the customer's files, `RelatedPartyReader` the related-party file, `SubjectFields` the values the subject files share, `CandidateFiles` each Profile and its news through the former) and `Infra/SharedKernel/Html/HtmlExport` (AngleSharp; the parse under its budget `HtmlParse`, the depth check `NestingDepth`, then a walk over the page, `ExportWalk`, with what is worked out once per page `PageSurvey`, an element's visible text and control values `VisibleText`, what is not read `HiddenContent`, a table's grid `TableGrid` and the lines in the file's layout `ExportLines`); normalization rules live in Core (`Aml.Core.SharedKernel.Normalization`: `NameComparison`, `Romanization`, `SourceValues`, `TaiwanAddresses`, `ChineseNumerals`).
+The bank's `.txt` exports and HTML pages of the same files are read by `Infra/PartiesAndLists/Txt/ProfileExportReader` (a list Profile, one reader a section beside it, and `ProfileNewsReader` for an attached news file), `Infra/Cases/Txt/TxtCaseReader` (the Case's files, one reader each) and `Infra/SharedKernel/Html/HtmlExport` (AngleSharp); normalization rules live in Core (`SharedKernel/Normalization`).
 
 ## Sources and refresh
 
-Steps 1 to 3 of the [operating architecture](system-overview.md#operating-architecture) process list and public data only, never customer data:
-
-| Source | Examples | Format |
-|---|---|---|
-| official lists | Sanction, PEP, RCA | PDF, HTML, API |
-| public news and court rulings | adverse media, indictments, judgments | PDF, HTML |
-| other public sources | registries, government sites | HTML, API |
-
-- Each source gets its own adapter. The PoC has the `.txt` export reader and the HTML conversion below; PDF and API adapters follow when a source needs them.
-- PDF text is read only from the text layer; scanned PDFs need OCR, which is out of scope ([system overview](system-overview.md#excluded-for-phase-1)).
-- Structured parsing extracts person, event, role and legal status, with evidence locations.
-- List data refreshes on a schedule or on an event (a source update). Each refresh keeps the previous snapshot; a changed Profile changes no Case, the bank raises a new Case for the event ([decisions: application, persistence and batch](../decisions.md#application-persistence-and-batch)). Schedule and triggers are [open](../plan/open-questions.md#technology-governance).
+- Each source of list or public data gets its own adapter. A list comes as the export files below, with a Case or through a [Profile import](pipeline-api-and-batch.md#profile-import); pages, PDFs and judgments are read by [external sources](external-sources.md).
+- PDF text is read only from the text layer; OCR is [out of scope](system-overview.md#excluded-for-phase-1).
+- When list data refreshes is [open](../plan/open-questions.md#technology-governance); what a list update does to Cases: [what starts an analysis](../domain/case-and-explanation.md#what-starts-an-analysis).
 
 ## Encoding
 
@@ -33,20 +24,7 @@ Input files are read as raw bytes, so the reader decides the encoding:
 
 ## HTML processing
 
-An HTML source is processed in this order:
-
-1. preserve raw source and content hash;
-2. identify page type and source template version;
-3. parse DOM, tables, rowspan/colspan and nested structures;
-4. read actual selected values for select/radio/checkbox controls;
-5. map source labels to canonical fields;
-6. normalize by field type;
-7. emit data-quality findings;
-8. return typed snapshots and evidence locations.
-
-Do not flatten the entire HTML to text before interpreting table and control relationships. Checkbox states, dropdown selections, input values, links and merged headers are all read.
-
-In the PoC, `Infra/SharedKernel/Html/HtmlExport` covers steps 3 and 4 by converting each page (`.html`/`.htm` in any letter case, or a `.txt` holding page source, under the export file names) into the export layout in memory, which the `.txt` reader then maps and normalizes (steps 5 to 8):
+`Infra/SharedKernel/Html/HtmlExport` converts each page (`.html`/`.htm` in any letter case, or a `.txt` holding page source, under the export file names) into the export layout in memory, which the `.txt` reader then reads. The page is never flattened to text before its tables and controls are interpreted:
 
 - a cell keeps its text and its control values in document order: a checkbox reads 是 or 否, a checked radio its label (else its value), a select its selected options, an input or textarea its value; the label text of a checkbox or radio is not repeated;
 - `<br>` and block elements (`p`, `div`, `li`, table cells …) break lines;
@@ -54,7 +32,7 @@ In the PoC, `Infra/SharedKernel/Html/HtmlExport` covers steps 3 and 4 by convert
 - a row with a visible table or description list in one of its cells lays out the page: its cells are read one after another and the inner table or list as one of its own; the rows around it are read as rows;
 - a description list gives a label and value for each term, wherever the list stands and whether or not its pairs are grouped in `div`s; a term's several definitions are joined with a space, and a list inside a definition is part of its text;
 - a two-cell label/value row is written in the layout of its export file, which the reader names, not the converter: a Profile writes `label:<tab>value` and each headed table as a section without the heading line (`PartiesAndLists/Txt/ProfileExportReader.ProfileDialect`), the related-party file writes `label ：` then the value, and the case table, customer and news files write label and value on two lines (`Cases/Txt/CaseExport.DialectOf`, by file name);
-- a page is refused as `MALFORMED` when its parse takes more than 5 s of processor time (`HtmlParse.ParseBudget`), nests elements deeper than 256 levels (the read recurses per level, and a stack overflow cannot be caught), or its tables spread into more than 200,000 cells or 20 million characters across the page. The parse budget is the parsing thread's own processor time, never the elapsed time, so a page reads the same on a busy machine as on an idle one, and pages parsed side by side do not share it. It stops what no counted limit bounds: deep nesting parses in time quadratic in its depth (40,000 levels took 6 s, 200,000 minutes), the parser counts no work a limit could be set on, and the depth limit is checked on the parsed tree. The 5 s are about four times the 1.3 s a 5 MB table page takes on one core, for a slower processor. The parse asks for its thread's time at most every 10 ms, so it stops within the budget and a few milliseconds more. Reading the parsed page costs linear time: which label names a control and which elements hold a table or heading are worked out once per page;
+- a page is refused as `MALFORMED` when its parse takes more than 5 s of processor time (`HtmlParse.ParseBudget`), nests elements deeper than 256 levels (the read recurses per level, and a stack overflow cannot be caught), or its tables spread into more than 200,000 cells or 20 million characters across the page. The parse budget is the parsing thread's own processor time, never the elapsed time, so a page reads the same on a busy machine as on an idle one. It stops what no counted limit bounds: deep nesting parses in time quadratic in its depth (40,000 levels took 6 s), and the depth limit is checked on the parsed tree. The 5 s are about four times what a 5 MB table page takes on one core. Reading the parsed page costs linear time;
 - hidden content is not read: the `hidden` attribute, an inline `display:none` or `visibility:hidden` style, `script`, `style`, `template`, `noscript`, buttons and hidden inputs, and the rows of a table section so hidden; hiding by stylesheet class is not detected;
 - a blank field is written blank, never as `-`, so it is recorded as `FIELD_BLANK`, not `PLACEHOLDER_DASH` ([missing values](#missing-values)).
 
@@ -97,7 +75,7 @@ Which input gets which today:
 | fetched page (received URL) | `CollapseLineSpaces` per line; no width or Unicode-form cleaning: `PageRecord.Text`, its hash and snapshot hold this text | the reading fold when the text is handed to the readers (`PageReadings.Read`, and `PageCandidates.News` for a Case), then as attached news |
 | name forms searched in news or page text (Profile names, a page person's forms) | none | the reading fold at the search, with the text (the readers listed for `ForReading`), so a name and the text meet in one form whichever side was written full-width or with a compatibility ideograph; name comparison (keys, NFKC) is a separate step and unchanged |
 
-Two folds, two purposes. Each reader that searches names in news or page text folds its own text and names at its entry, so a direct caller with unfolded text (a test, a measuring tool, any later caller) reads exactly what the Case reads, and a folded name never meets unfolded text. The boundary fold (the news reader, `PageReadings.Read`, `PageCandidates.News`) is what shown text and offsets rest on: every reader, digest and quote of one item sees the same folded characters at the same places. On text already folded the readers' folds find nothing to change and allocate nothing.
+Two folds, two purposes. A reader's own fold lets a direct caller with unfolded text (a test, a measuring tool) read exactly what the Case reads. The boundary fold (the news reader, `PageReadings.Read`, `PageCandidates.News`) is what shown text and offsets rest on: every reader, digest and quote of one item sees the same folded characters at the same places.
 
 Named sets that differ today. Where two readers use different characters for one notion, each set is its own member and none is unified; the differences are current behaviour, kept until they are measured ([phases](../plan/poc-delivery-plan.md#text-cleaning-phases)):
 
@@ -111,15 +89,11 @@ Named sets that differ today. Where two readers use different characters for one
 
 Digits in a pattern. A pattern whose digits `int.Parse` reads (a year, a date, an age) writes `[0-9]`, never `\d`: `\d` matches every Unicode decimal digit, full-width and other scripts' digits too, and `int.Parse` refuses those with an exception.
 
-Current limits:
-
-- The reading fold is the only width and Unicode-form cleaning of news and page text, and it keeps length; anything that changes length (full NFKC, white space) is still done by each reader on its own.
-- The notes field holds compacted text, not the text as written.
-- Offsets (evidence locations, a page person's mentions and identifiers, news model spans) are against the stored text: the reading fold keeps length, so an offset into the folded text is the same offset into the stored one. A cleaning that changes length would move them.
+Offsets (evidence locations, a page person's mentions and identifiers, news model spans) are against the stored text: the reading fold keeps length, so an offset into the folded text is the same offset into the stored one. A cleaning that changes length would move them, so it is done by each reader on its own.
 
 Shown text. A quotation, a digest value or a model quote taken from the read text keeps the source characters, except that full-width letters and digits and compatibility ideographs appear in their folded form (a full-width Ａ as A, U+F967 as 不); a page person's forms are written so. A model's quote may hold either form: the vote's quote check and the second look's grounding compare quote and text both through the reading fold, and the quote is kept as the model wrote it.
 
-Measured on 3,553 documents (11.1 M characters) of the project's text sets: full-width letters and digits occur in 285 documents, compatibility ideographs in 621 (8,581 occurrences, the compatibility form of 不 alone 749 in 204 documents, which hid 不起訴 and read INDICTED); folding the text and the searched names the same way reads 30 more legal stages and loses none. The input of the news models and the stage classifier (through `NfkcKeepingLength`) is the same on every document; the language-model stage reader, the second-look prompts and the embedding passages now receive the folded text and names, and that change of their input is not measured ([measurements](../plan/poc-delivery-plan.md#text-cleaning-phases)).
+What the fold gains, and what is not measured (the language model's input): [measurements](../plan/poc-delivery-plan.md#text-cleaning-phases).
 
 ## Input inventory
 
@@ -206,20 +180,7 @@ Earlier manual results in the input, such as "是否符合名單", "理由" and 
 
 ## Name normalization
 
-Preserve original name, language/script when known, components, source alias type and generated comparison variants.
-
-Processing includes:
-
-- Unicode NFKC;
-- case, full-width/half-width and whitespace normalization;
-- controlled Traditional/Simplified Chinese comparison variants;
-- Vietnamese diacritic-preserving and diacritic-free forms;
-- controlled given/family-name order variants;
-- romanization variants of Chinese names for retrieval and comparison: Hanyu Pinyin, Wade-Giles, Tongyong, Taiwanese passport spellings (e.g. JENN, JEN, REN for 仁; JONG, JHONG, CHUNG, ZHONG for 鍾/鐘); every syllable must share a Pinyin reading from a controlled table (`Romanization`), and a match is recorded as `ROMANIZATION_VARIANT` ([what it is worth](../domain/identity-rules.md#names));
-- variant characters with the same reading (鍾/鐘) as comparison variants;
-- hyphen and punctuation variants.
-
-In the PoC (`NameComparison`, `Romanization`):
+What a name agreement is worth, and that names keep their source characters and script: [identity rules: names](../domain/identity-rules.md#names). How names are read and compared (`NameComparison`, `Romanization`):
 
 - The comparison key is built per Unicode code point, so characters outside the Basic Multilingual Plane count as one character. After NFKC, diacritics and case are folded and spaces and punctuation removed; letters, digits and private-use (造字) characters are kept. A kana voicing mark (゛ U+3099, ゜ U+309A) is no diacritic: it makes another sound, so ゴウダ and コウダ are different names (and みすゞ and みすゝ: the voiced iteration marks ゞ ヾ keep theirs), and ゴ written as コ + U+3099 is ゴ. A character the source could not render or chose to hide is an unknown character, and a name holding one is never EXACT, not even against itself: `?`, `*` (and ？ ＊), U+FFFD, the masks ○ 〇 ◯ ● × (`TextCharacters.IsMaskSymbol`; the other mask sets are listed in [text cleaning](#text-cleaning); 〇 U+3007 is also the numeral zero, read as a mask in a name only, never in a numeral or date), and O, o, X or x (Ｏ ｏ Ｘ ｘ after NFKC), alone or in a run, standing next to a CJK character on one side with no Latin letter on the other (張O華, 張o華, 張XX華, 陳XX, 林OO, 張文華X, X文華); elsewhere they are letters (Oscar Xu, O'Connor, and a Latin word written beside the characters: 王大明Oscar, 張文華Xu, Max王大明). Repeated identical characters (張張張) are read as written. The equality test reads all of them so, and so do the test for a masked name (`NameComparison.HasMask`: a masked name is never a romanisation variant, nor a full form for [stated ages](identity-adjudication.md#age-stated-in-a-source)) and the list search's exact-alias and reading tiers, which are built on its keys (a masked name has no key there, [retrieval](identity-adjudication.md#the-list-search-of-a-case)), except 〇: there it stays a character the key drops, as it was before it became a mask, so a name holding it (臺北一〇一) is still found by the exact tier. The other retrieval keys (BM25 tokens, n-grams) and the document-number keys read none of them as masks.
 - `NameComparison.IsName` is the one validity check of a name field, used by the readers and by every name comparison: a value is not a name when the whole value is a placeholder ([missing values](#missing-values)), digits only (00000000, 1980/05/20) or has the form of a document number (one token, hyphens aside, of one or two ASCII letters, six or more digits, then at most one check letter or a bracketed check character: A123456789, P00123456, S1234567A, A123456(A)). Numbered romanisation (Ou1Yang2Wen2Hua2Ming2) and a placeholder word beside another name part (Na Wen-Hua, Hans Null) are names. Such a value is missing: the readers drop it with a finding, and the comparison ignores it, so a pair of them is `SUBJECT_MISSING` or `PROFILE_MISSING`, never EXACT. A label before a name (姓名：張文華) and two names in one cell (張文華 / 林美玲) are kept as written.
@@ -227,11 +188,7 @@ In the PoC (`NameComparison`, `Romanization`):
 - Name words come from NFKC and a split on any whitespace (including U+3000) and the middle dots · ‧ ・ ･; the order variants move the surname to either end.
 - Simplified/Traditional folding uses the one-to-one entries of the OpenCC character table (`Data/hans-hant.txt`; one-to-many entries are left out) plus a controlled list, which wins; a table entry that reaches a character of the controlled list goes on to its target (为 → 為, 麺 → 麵). The controlled list joins, besides 鍾/鐘/钟, the variant forms 傑/杰, 啟/啓/启, 眾/衆/众, 涂/凃, 真/眞, 衛/衞, 青/靑, 清/淸, 為/爲, 高/髙, 寶/寳, 柏/栢, 妍/姸, 嫻/嫺, 敘/敍, 珍/珎, 裏/裡, 麵/麪, 匯/滙, 產/産, 教/敎, 線/綫, 妙/玅, 柳/栁, 勳/勛, 坤/堃, 廣/广, 萬/万, 黨/党 and 須/须. Characters that are distinct surnames (涂/塗, 云/雲, 余/餘, 后/後) are never folded, nor are pairs that are also names or words of their own: 哲/喆, 梁/樑, 凌/淩, 岡/崗, 著/着, 妝/粧.
 - A native-script (Han) form, for the [native-script name conflict](identity-adjudication.md#native-script-name-conflict), is any name form holding a Chinese character (U+3400 to U+9FFF, or the supplementary ideograph planes U+20000 to U+3FFFF): on the customer side 客戶名稱, 本地名稱 or 客戶別名, on the Profile side any primary name or alias. It is complete when its comparison key holds Han characters only and it is neither masked nor anonymised; a form with kana, hangul or Latin letters beside the characters, an unknown character or a private-use (造字) character is not complete, and its presence silences the check. A form in kana or hangul alone is not a Han form. Characters that may be the same there (fold equal, or joined by the project's hand-curated `Data/possibly-same-characters.txt`, which is not a third-party table) only silence the check; name equality does not use them.
-- Romanization uses the Taiwan consular romanization table (`Data/romanization.txt`: Hanyu Pinyin, Wade-Giles passport form, Tongyong) plus a controlled list of passport spellings (LEE, JENN, JONG, SOONG); Chinese characters are read through the Unihan Mandarin readings (`Data/hanzi-pinyin.txt`) to give Pinyin retrieval keys across scripts. Each data file carries its attribution, source and license in its header lines ([third-party data](../plan/poc-delivery-plan.md#third-party-data)).
-
-Source aliases and generated search variants remain distinguishable.
-
-Names keep their source characters and script; the rules for it have their home in [identity rules: names](../domain/identity-rules.md#names).
+- Romanization uses the Taiwan consular romanization table (`Data/romanization.txt`: Hanyu Pinyin, Wade-Giles passport form, Tongyong) plus a controlled list of passport spellings (LEE, JENN, JONG, SOONG); every syllable must share a Pinyin reading, and a match is recorded as `ROMANIZATION_VARIANT`. Chinese characters are read through the Unihan Mandarin readings (`Data/hanzi-pinyin.txt`) to give Pinyin retrieval keys across scripts. Each data file carries its attribution, source and license in its header lines ([third-party data](../plan/poc-delivery-plan.md#third-party-data)).
 
 ## Missing values
 
@@ -295,9 +252,6 @@ What is read as an age, the closed forms, and what an unread expression gives ha
 - Numbers and chains (`NumberChains`), once per sentence with an age marker: `NumberChains.Classify` turns the sentence into numbers and what stands between each two, each with one kind (`NumberKind`: Number, Year, Duration, Link, Other); every exception of the [linking rule](../domain/identity-rules.md#age-stated-in-a-source) lives there and nowhere else, each as narrow as it can be: a four-digit group 1900–2100 touching no other digit is a Year by itself (a dotted run holding one is split into its groups, the dots Other), a number before a month, week or day unit after white space or one of `Hyphens` (`DurationUnit`) a Duration, a single `Weekdays` numeral directly after one of `WeekWords` or `FirstNumeral` directly after `PartWord` no number (`IsOrdinal`), unless that word lies in a mention or an age unit follows (`AgeUnitAfter`), a number inside a mention of any searched form no number (a Latin form touching a Latin letter on its Latin side, or a single word written entirely in lower case, is no mention, an occurrence that is no mention silences nothing, and of overlapping mentions the longer is one, two as long both: `SearchedNameForms.Mentions`; a Chinese character beside it leaves it one; the closed forms count the name their regex matched, the `name` group of `StatedAgeForms`, only where it is one of these mentions (`NumberChains.IsMention`), so 60歲的John Smith gives a full-form age), a gap of link material alone (`LinkMaterial`) a Link, whatever mentions it holds, any other gap Other. The chain rule reads the kinds only: Numbers joined by Links. A closed form's number in a chain of two or more, or inside a longer number, is not read (`NumberChains.IsLinked`), so its marker stays unread. A digit run touching another script's digit is a number that is no age.
 - Unread (`UnreadAges`), only in a sentence that names a searched form: each marker no closed form read leaves the item not read completely (`NewsStated.ReadsCompletely`). CJK: the expression's own numbers are those the walk from the unit leftwards passes, over digits, Chinese numerals, white space, range and choice marks, 、 . ．, 足周週 and the vague words, at most 16 characters, never into a mention (李四60歲 is 60) nor past a Year (`NumberChains.IsYearAt`), and never ending inside a number, which it then takes whole (`NumberChains.StartOf`), crossing another 歲 or 岁 only where a range or choice mark follows it (30歲至40歲, not 44歲、25歲). English: every Number on the marker's side starting within 24 characters and short of a mention (after age or aged; before the other markers; `NumberChains.Within`); a Year or a Duration there gives none, and a Duration nearest the marker, years aside, gives no age at all (aged 3 months, faced 5 counts). Each gives every age of its numbers' chains, each chain once a sentence, when the expression, measured from its chain's nearest number, is within reach of a mention (a gap under 12 characters; 24 for English). A widened span is cut at 120.
 - Cost: bounded by the name forms searched, the reaches above and the sentence's length (`StatedAgesWallClockTests`).
-- The stated age is preserved unchanged; names keep their source spelling.
-
-Comparison rules are in [identity adjudication](identity-adjudication.md#age-stated-in-a-source).
 
 ## Country roles
 
@@ -356,29 +310,11 @@ An address's country comes from its own block's country field (永久地址(國�
 
 ## Quality findings
 
-- missing field;
-- malformed date, a placeholder date or a day that does not exist (`UNPARSEABLE:<field>`);
-- date after the analysis date (`DATE_AFTER_ANALYSIS_DATE:<field>`, recorded in identity adjudication);
-- Profile dates of death that differ (`AMBIGUOUS:Date of Death`);
-- unknown code, or a country that maps to no country unambiguously (`AMBIGUOUS:<field>`);
-- a related party's block that cannot be bound to the case table's reference: none (`RELATED_PARTY_NOT_FOUND`) or more than one (`AMBIGUOUS:參考號碼`) ([file layouts](#file-layouts));
-- file not in UTF-8, read as CP950 (`ENCODING_FALLBACK:<file>`);
-- unreadable candidate row or header (`UNPARSEABLE:candidate_row:<line>`, `UNPARSEABLE:candidate_header`);
-- Profile table row too short to read (`UNPARSEABLE:<table>`);
-- duplicated address line;
-- country/address conflict;
-- unsupported source-template version;
-- ambiguous selected value;
-- source Profile with multiple conflicting attributes;
-- unsupported attachment;
-- unreadable flag;
-- unclear legacy-record boundary;
-- historical administrative division;
-- Profile notes cut at their cap (`FIELD_TRUNCATED:ProfileNotes`);
-- Profile with several DOB values (`PROFILE_MULTIPLE_DOB`).
+A finding is a `DATA_QUALITY` code of the code catalog, written `<code>:<field, table or file>`; the section that records it says when. The general ones:
 
-Quality findings must remain visible to adjudication and explanations.
+- `UNPARSEABLE`: a value, row, header or flag that is there and cannot be read;
+- `AMBIGUOUS`: a value that names no one thing (a country, differing dates of death, two blocks of one reference);
+- `UNSUPPORTED_ATTACHMENT`: a file not read ([input inventory](#input-inventory)); `MALFORMED`: a file refused ([HTML processing](#html-processing), [file layouts](#file-layouts));
+- `FIELD_CONFLICT` and `DUPLICATED_ADDRESS_LINE` ([addresses](#taiwan-address-normalization)); `FIELD_CONFLICT` also for a date of death before the birth date.
 
-## Source text preservation
-
-Pre-filled source text, career history, multiple birth years, relationships and notes are preserved even when not mapped to a field. "No related-party information" is shown only after confirming the source has none, never because parsing failed. Explanations may summarise, but names, compared values and quotations keep the source characters.
+Findings stay visible to the decision and the explanation, and "no related-party information" is shown only when the source has none, never because parsing failed.

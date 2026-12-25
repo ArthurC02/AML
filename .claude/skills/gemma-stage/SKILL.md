@@ -7,9 +7,7 @@ description: Use when running or changing the language-model stage reader (Gemma
 
 ## Rules
 
-- Gemma 4 tests (inference jobs) may open Colab without asking.
-- GPU: L4 for every Gemma 4 job.
-- After every run, read the final `colab sessions` yourself: no `aml` session may be listed. If one is, stop it and check again.
+- Colab runs (L4 for every Gemma 4 job) follow the rules of the skill `colab-job`: tell the user before and after, confirm the session closed.
 - Measure through `tools/Aml.StageEval` only, and adopt a change only by the rule in `docs/plan/model-training.md#stage-readers`
   (unanimous-vote precision not below the current one on each development set, coverage up where intended; held-back
   sets once, at the end).

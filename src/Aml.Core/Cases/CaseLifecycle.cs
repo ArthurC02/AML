@@ -20,7 +20,6 @@ public static class CaseLifecycle
     public static int? EffectiveRevision(ScreeningAssessment caseResult, int revision, int? current) =>
         IsComplete(caseResult) ? revision : current;
 
-    /// <summary>Status after a complete analysis (pipeline-api-and-batch.md#case-lifecycle).</summary>
     public static CaseStatus AfterAnalysis(CaseAnalysis a, CaseStatus current) => Aggregate(a) switch
     {
         ScreeningAssessment.NotEvaluated => current,

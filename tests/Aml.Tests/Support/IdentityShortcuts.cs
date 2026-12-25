@@ -1,3 +1,5 @@
+using Aml.Core.IdentityAdjudication;
+using Aml.Core.IdentityAdjudication.DecisionOrder;
 using Aml.Core.IdentityAdjudication.HardConflicts;
 using Aml.Core.IdentityAdjudication.MatchWeights;
 using Aml.Core.IdentityAdjudication.PairEvidence;
@@ -10,6 +12,12 @@ namespace Aml.Tests;
 /// <summary>One-news and no-text forms of the identity steps, each built on the overload the decision policy calls.</summary>
 internal static class IdentityShortcuts
 {
+    extension(IdentityDecisionPolicy)
+    {
+        public static IdentityResult Decide(ScreenedSubject s, SourceProfile p, NewsItem? news = null, DateOnly? asOf = null) =>
+            IdentityDecisionPolicy.Decide(s, p, news is null ? [] : [news], asOf);
+    }
+
     extension(EvidenceBuilder)
     {
         /// <summary>Through the prepared pair, as the policy does: unreal dates are dropped and the notes read before the evidence is built.</summary>
@@ -20,8 +28,8 @@ internal static class IdentityShortcuts
             return EvidenceBuilder.Build(pair);
         }
 
-        public static Evidence? TemporalEvidence(ScreenedSubject s, SourceProfile p, NewsItem? news) =>
-            EvidenceBuilder.TemporalEvidence(s, p, news is null ? [] : [news]);
+        public static Evidence? TemporalEvidence(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news) =>
+            EvidenceBuilder.TemporalEvidence(s, p, news, PairTexts.Of(PairTexts.ReadNews(p, news), PairNotes.ReadNotes(s, p)));
     }
 
     extension(HardConflictGate)

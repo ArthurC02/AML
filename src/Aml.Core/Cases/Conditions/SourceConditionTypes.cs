@@ -4,15 +4,15 @@ using Aml.Core.PublicTextReading.Stages;
 namespace Aml.Core.Cases.Conditions;
 
 /// <summary>Bank list types (docs/decisions.md#sources-and-list-types). UNKNOWN: an unmapped source category, left for the reviewer.</summary>
-public enum ListType { Sanction, Pep, Rca, Sie, OfficialWantedList, OtherOfficialList, AdverseMedia, BankInternalList, Unknown }
+public enum ListType { Sanction, Pep, Rca, Sie, OfficialWantedList, OtherOfficialList, AdverseMedia, Unknown }
 
 public enum ConditionStatus { Hit, NotHit, Unknown }
 
 public enum ConditionBasis { Flag, CategoryMapping, Unmapped, PageReading, PageJudgment }
 
-public enum AmlRelevance { Uncertain, Related, Unrelated }
+public enum AmlRelevance { Uncertain, Unrelated }
 
-/// <summary>SourceConditionResult (pipeline-api-and-batch.md#sourceconditionresult). Independent of identity.</summary>
+/// <summary>Independent of identity.</summary>
 public sealed record SourceCondition(
     [property: Description("名單類型")] ListType Type,
     [property: Description("條件狀態：HIT、NOT_HIT 或 UNKNOWN")] ConditionStatus Status,

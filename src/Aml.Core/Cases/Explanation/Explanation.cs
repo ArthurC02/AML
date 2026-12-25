@@ -66,8 +66,8 @@ public sealed record HitExplanation(
     [property: Description("第二則起每則附加新聞的摘要，依附加新聞順序；只有一則或沒有時省略")]
     public IReadOnlyList<NewsDigest>? MoreNewsDigests { get; init; }
 
-    [property: Description("證據分數：此組合全部證據的完整說明，每個證據群組與名單條件一列與其分數（評分規則提案版，未核准）；分數不判定，身分與名單條件由規則判定。此欄位加入前的 revision 為 null")]
-    public EvidenceScore? EvidenceScore { get; init; }
+    [property: Description("證據分數：此組合全部證據的完整說明，每個證據群組與名單條件一列與其分數（評分規則提案版，未核准）；分數不判定，身分與名單條件由規則判定")]
+    public required EvidenceScore EvidenceScore { get; init; }
 
     /// <summary>Every news digest of the hit, in item order.</summary>
     public IEnumerable<NewsDigest> AllNewsDigests() => new[] { NewsDigest }.OfType<NewsDigest>().Concat(MoreNewsDigests ?? []);

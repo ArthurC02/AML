@@ -1,5 +1,5 @@
 {
-  "$id": "aml:CaseDetail:v17",
+  "$id": "aml:CaseDetail:v18",
   "type": [
     "object",
     "null"
@@ -829,7 +829,6 @@
                             "OFFICIAL_WANTED_LIST",
                             "OTHER_OFFICIAL_LIST",
                             "ADVERSE_MEDIA",
-                            "BANK_INTERNAL_LIST",
                             "UNKNOWN"
                           ]
                         },
@@ -877,7 +876,6 @@
                           "description": "與洗錢資恐的關聯",
                           "enum": [
                             "UNCERTAIN",
-                            "RELATED",
                             "UNRELATED",
                             null
                           ]
@@ -1513,7 +1511,6 @@
                         "mode": {
                           "description": "檢索方式：SOURCE_PAGE（案件指名的收到網頁）、SOURCE_SEARCH（網路搜尋找到的網頁）或 SOURCE_JUDGMENT（法院裁判書）",
                           "enum": [
-                            "DIRECT_REFERENCE",
                             "CONTROLLED_SET",
                             "INDEX_SEARCH",
                             "SOURCE_PAGE",
@@ -1725,7 +1722,6 @@
                   "mode": {
                     "description": "檢索方式：INDEX_SEARCH（系統搜尋名單資料庫）",
                     "enum": [
-                      "DIRECT_REFERENCE",
                       "CONTROLLED_SET",
                       "INDEX_SEARCH",
                       "SOURCE_PAGE",
@@ -3023,11 +3019,8 @@
                     }
                   },
                   "evidenceScore": {
-                    "description": "證據分數：此組合全部證據的完整說明，每個證據群組與名單條件一列與其分數（評分規則提案版，未核准）；分數不判定，身分與名單條件由規則判定。此欄位加入前的 revision 為 null",
-                    "type": [
-                      "object",
-                      "null"
-                    ],
+                    "description": "證據分數：此組合全部證據的完整說明，每個證據群組與名單條件一列與其分數（評分規則提案版，未核准）；分數不判定，身分與名單條件由規則判定",
+                    "type": "object",
                     "properties": {
                       "note": {
                         "description": "說明：分數只說明證據，判定由規則作成",
@@ -3193,7 +3186,6 @@
                                 "OFFICIAL_WANTED_LIST",
                                 "OTHER_OFFICIAL_LIST",
                                 "ADVERSE_MEDIA",
-                                "BANK_INTERNAL_LIST",
                                 "UNKNOWN"
                               ]
                             },
@@ -3265,7 +3257,8 @@
                   "reasonCodes",
                   "dataQualityFindings",
                   "sources",
-                  "summary"
+                  "summary",
+                  "evidenceScore"
                 ]
               }
             },
@@ -3491,6 +3484,56 @@
               "type": "string",
               "format": "date"
             },
+            "nameFrequency": {
+              "description": "姓名與出生日期直接相符所用的各國姓名統計與當時生效的設定值",
+              "type": "array",
+              "items": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "country": {
+                    "description": "國家（ISO 3166-1 alpha-2）",
+                    "type": "string"
+                  },
+                  "source": {
+                    "description": "姓名統計資料檔",
+                    "type": "string"
+                  },
+                  "dependenceFactor": {
+                    "description": "姓與名不獨立的倍數（NameFrequency:<國家>:DependenceFactor）",
+                    "type": [
+                      "string",
+                      "number"
+                    ],
+                    "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$"
+                  },
+                  "maxNamesakes": {
+                    "description": "估計同名同姓人數上限（整數），超過即為常見姓名（NameFrequency:<國家>:MaxNamesakes）",
+                    "type": [
+                      "string",
+                      "integer"
+                    ],
+                    "pattern": "^-?(?:0|[1-9]\\d*)$"
+                  }
+                },
+                "required": [
+                  "country",
+                  "source",
+                  "dependenceFactor",
+                  "maxNamesakes"
+                ]
+              }
+            },
+            "matchWeightParameters": {
+              "description": "比對權重（Fellegi-Sunter）參數集版本（Identity:FellegiSunterParameters）",
+              "type": "string"
+            },
+            "scorePolicyVersion": {
+              "description": "說明中證據分數所用的評分規則版本（提案，未核准；只說明證據，不判定）",
+              "type": "string"
+            },
             "newsModelVersion": {
               "description": "讀了附加新聞的新聞模型版本；未設定模型或沒有命中附有新聞時為 null",
               "type": [
@@ -3546,68 +3589,6 @@
                 ]
               },
               "default": null
-            },
-            "nameFrequency": {
-              "description": "姓名與出生日期直接相符所用的各國姓名統計與當時生效的設定值；此欄位加入前的 revision 為 null",
-              "type": [
-                "array",
-                "null"
-              ],
-              "items": {
-                "type": [
-                  "object",
-                  "null"
-                ],
-                "properties": {
-                  "country": {
-                    "description": "國家（ISO 3166-1 alpha-2）",
-                    "type": "string"
-                  },
-                  "source": {
-                    "description": "姓名統計資料檔",
-                    "type": "string"
-                  },
-                  "dependenceFactor": {
-                    "description": "姓與名不獨立的倍數（NameFrequency:<國家>:DependenceFactor）",
-                    "type": [
-                      "string",
-                      "number"
-                    ],
-                    "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$"
-                  },
-                  "maxNamesakes": {
-                    "description": "估計同名同姓人數上限（整數），超過即為常見姓名（NameFrequency:<國家>:MaxNamesakes）",
-                    "type": [
-                      "string",
-                      "integer"
-                    ],
-                    "pattern": "^-?(?:0|[1-9]\\d*)$"
-                  }
-                },
-                "required": [
-                  "country",
-                  "source",
-                  "dependenceFactor",
-                  "maxNamesakes"
-                ]
-              },
-              "default": null
-            },
-            "matchWeightParameters": {
-              "description": "比對權重（Fellegi-Sunter）參數集版本（Identity:FellegiSunterParameters）；此欄位加入前的 revision 為 null",
-              "type": [
-                "string",
-                "null"
-              ],
-              "default": null
-            },
-            "scorePolicyVersion": {
-              "description": "說明中證據分數所用的評分規則版本（提案，未核准；只說明證據，不判定）；此欄位加入前的 revision 為 null",
-              "type": [
-                "string",
-                "null"
-              ],
-              "default": null
             }
           },
           "required": [
@@ -3617,7 +3598,10 @@
             "codeCatalogVersion",
             "schemaVersion",
             "appVersion",
-            "asOf"
+            "asOf",
+            "nameFrequency",
+            "matchWeightParameters",
+            "scorePolicyVersion"
           ]
         },
         "quality": {

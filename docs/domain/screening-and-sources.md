@@ -75,7 +75,7 @@ The mapping applies to every mapped category whose flag is `MISSING`, and so to 
 - The SIP crime subcategories: Financial Crime, Tax Crime, Trafficking, Human Trafficking, Narcotics, Drug Trafficking, Organised Crime, Terror / Terrorism, Corruption, Bribery & Corruption, Money Laundering, Fraud, War Crimes, Cybercrime, Environmental Crime, Corporate Crime.
 - Subcategories do not change non-SIP types.
 - An SIP subcategory not in the list, or no subcategory (e.g. Regulatory Enforcement List), is unmapped: `UNKNOWN` with `UNMAPPED_CATEGORY`, never assumed to be adverse media.
-- No mapping produces `BANK_INTERNAL_LIST`: a bank-internal category, an internal PEP list included, is unmapped (`UNKNOWN` with `UNMAPPED_CATEGORY`) and goes to review.
+- A bank-internal list has no list type: a bank-internal category, an internal PEP list included, is unmapped (`UNKNOWN` with `UNMAPPED_CATEGORY`) and goes to review.
 - SIP (Special Interest Person) is not SIE; Dow Jones Special Interest Entity is not SIE either.
 - Unmapped categories are copied verbatim into the explanation and left as UNKNOWN for review.
 - The list type RCA (a PEP's relative or close associate) is not the Case's related party; its scope: [RCA relationship scope](#rca-relationship-scope).
@@ -170,9 +170,8 @@ The mapping applies to every mapped category whose flag is `MISSING`, and so to 
 
 ## AML relevance of adverse news
 
-- The AML relevance of an ADVERSE_MEDIA condition is `RELATED`, `UNRELATED` or `UNCERTAIN`, judged from the concrete conduct and jurisdiction, never from offence keywords alone.
-- A predicate offence counts as RELATED even if the source does not mention money laundering.
-- The system sets only `UNCERTAIN` (the default) or `UNRELATED`. RELATED is never extracted: it is the reviewer's judgement.
+- The AML relevance of an ADVERSE_MEDIA condition is `UNCERTAIN` (the default) or `UNRELATED`, judged from the concrete conduct and jurisdiction, never from offence keywords alone.
+- A predicate offence is AML-related even if the source does not mention money laundering. That news is related is never extracted: it is the reviewer's judgement.
 - `Financial Crime` does not automatically mean `Fraud`.
 - The rule weighs the Profile's risk categories and allegation countries with three facts read from the news text with the Profile's names alone: a dateline, a predicate offence, and the person named in non-predicate conduct.
 - `UNRELATED` requires all of:
@@ -479,9 +478,9 @@ A pair whose result is REVIEW carries `SUBJECT_KEY_DATA_MISSING`, 資料不足, 
 ## Sources that may enter a Case
 
 - Besides the Sanction / PEP list Profiles, the customer is matched against three external sources:
-  - court judgments, collected on a schedule from the Judicial Yuan's open data and looked up by name;
-  - news, read on demand when its URL is submitted, and kept. No news is collected on a schedule;
-  - a grounding search, run on demand by its query, of which the platform keeps nothing.
+  - flow A: court judgments, collected on a schedule from the Judicial Yuan's open data and looked up by name;
+  - flow B: news, read on demand when its URL is submitted, and kept. No news is collected on a schedule;
+  - flow C: a grounding search, run on demand by its query, of which the platform keeps nothing.
 - Each external source ends as source Profiles matched like a list Profile, so identity, source condition, scoring rule and explanation do not change per source.
 - A judgment is not a web page: it is the court's own document, cited by the court's id. Its persons and firms enter a Case, are compared and raise a condition by the rules for a page's below.
 

@@ -466,7 +466,7 @@ public sealed class SearchRetryTests : ServiceTestBase
             (done.Status, done.Revision, (await _cases.GetAsync(caseId, ct))!.CurrentRevision, job.Status, job.AnalysisRevision));
     }
 
-    // A found file stored before the files named their run is never taken for this run's: its retry, the page held as it is,
+    // A found file naming no run (one given with a re-analysis's files) is never taken for this run's: its retry, the page held as it is,
     // writes nothing and records no revision.
     [Fact]
     public async Task A_found_file_naming_no_run_is_not_taken_for_the_retry_s_own()

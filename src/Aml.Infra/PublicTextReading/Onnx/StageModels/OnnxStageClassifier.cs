@@ -4,7 +4,6 @@ using System.Text.RegularExpressions;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel.TextCleaning;
 using Microsoft.ML.OnnxRuntime;
-using Microsoft.ML.OnnxRuntime.Tensors;
 
 namespace Aml.Infra.PublicTextReading.Onnx.StageModels;
 
@@ -46,16 +45,7 @@ public sealed partial class OnnxStageClassifier : IStageReader, IDisposable
     internal LegalStage Classify(string name, string evidence)
     {
         var (ids, types) = Ids(name, evidence);
-        var shape = new[] { 1, ids.Length };
-        var mask = new long[ids.Length];
-        Array.Fill(mask, 1L);
-        using var results = session.Run(
-        [
-            NamedOnnxValue.CreateFromTensor("input_ids", new DenseTensor<long>(ids, shape)),
-            NamedOnnxValue.CreateFromTensor("attention_mask", new DenseTensor<long>(mask, shape)),
-            NamedOnnxValue.CreateFromTensor("token_type_ids", new DenseTensor<long>(types, shape)),
-        ]);
-        var logits = results[0].AsEnumerable<float>().ToArray();
+        var logits = EncoderSession.Run(session, ids, types);
         if (logits.Length != labels.Length) throw new InvalidDataException("Stage logits differ from labels.json");
         var best = 0;
         for (var i = 1; i < logits.Length; i++) best = logits[i] > logits[best] ? i : best;
@@ -159,7 +149,6 @@ public sealed partial class OnnxStageClassifier : IStageReader, IDisposable
         forms.Any(f => sentence.Contains(f, StringComparison.Ordinal))
         || Accused().Matches(sentence).Any(m => Aml.Core.PublicTextReading.NamedPersons.Surnames.IsCommonSurname(m.Groups["surname"].Value[0]));
 
-    // prep_stage.py SENT.
     private static List<(int Start, int End)> Sentences(string text)
     {
         var sentences = new List<(int, int)>();
@@ -178,7 +167,6 @@ public sealed partial class OnnxStageClassifier : IStageReader, IDisposable
         return i;
     }
 
-    // prep_stage.py spans().
     private static List<(int Start, int End)> Marks(string text, IReadOnlyList<string> forms)
     {
         var candidates = new List<(int Start, int End)>();

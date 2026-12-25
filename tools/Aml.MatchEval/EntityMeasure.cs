@@ -66,7 +66,7 @@ internal static class EntityMeasure
             route = candidates.SingleOrDefault()?.Route;
             input = input with { Rows = [], Retrieved = ListSearch.Of(1, candidates) };
         }
-        var hits = CaseAnalyzer.Analyze(input, SyntheticAssumptions.Default.AsOf).Hits;
+        var hits = CaseAnalyzer.Analyze(input, SyntheticAssumptions.Default.AsOf, CaseLoad.Stages(input)).Hits;
         var identity = SearchesByStem(kind) ? hits.SingleOrDefault()?.Identity : hits.Single().Identity;
         return new(kind, same, identity?.Decision, identity?.ReasonCodes[0], route);
     }

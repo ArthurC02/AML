@@ -3,7 +3,7 @@ using Aml.Core.SharedKernel;
 
 namespace Aml.Core.IdentityAdjudication.DirectMatches;
 
-/// <summary>TW: the limit 100 is the user's (2026-12-06); the factor 5 awaits the user (docs/plan/open-questions.md#identity-policy).</summary>
+/// <summary>TW: the limit 100 is approved, the factor 5 not yet (docs/plan/open-questions.md#identity-policy).</summary>
 /// <param name="DependenceFactor">TW: surname share × given-name holders underestimate the published full names by a median 2.6 male, 1.0 female, up to 8.1.</param>
 public sealed record NameFrequencySettings(double DependenceFactor, int MaxNamesakes)
 {

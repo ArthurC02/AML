@@ -1,5 +1,5 @@
 {
-  "$id": "aml:HitSummary:v17",
+  "$id": "aml:HitSummary:v18",
   "type": [
     "object",
     "null"
@@ -52,7 +52,6 @@
           "OFFICIAL_WANTED_LIST",
           "OTHER_OFFICIAL_LIST",
           "ADVERSE_MEDIA",
-          "BANK_INTERNAL_LIST",
           "UNKNOWN"
         ]
       }

@@ -47,11 +47,11 @@ public sealed record AnalysisLineage(
     [property: Description("儲存格式（JSON Schema）版本")] int SchemaVersion,
     [property: Description("應用程式版本（組件 informational version）")] string AppVersion,
     [property: Description("分析基準日（銀行時區 Analysis:TimeZone 的當地日期，預設 Asia/Taipei）：PEP 職務是否都已結束、日期是否晚於分析日以此日判斷")] DateOnly AsOf,
+    [property: Description("姓名與出生日期直接相符所用的各國姓名統計與當時生效的設定值")] IReadOnlyList<NameFrequencyUse> NameFrequency,
+    [property: Description("比對權重（Fellegi-Sunter）參數集版本（Identity:FellegiSunterParameters）")] string MatchWeightParameters,
+    [property: Description("說明中證據分數所用的評分規則版本（提案，未核准；只說明證據，不判定）")] string ScorePolicyVersion,
     [property: Description("讀了附加新聞的新聞模型版本；未設定模型或沒有命中附有新聞時為 null")] string? NewsModelVersion = null,
-    [property: Description("分析所用的網頁與裁判書及其內文版本；固定在案件輸入檔中，重新分析讀同一版本；都沒有時省略")] IReadOnlyList<PageUse>? Pages = null,
-    [property: Description("姓名與出生日期直接相符所用的各國姓名統計與當時生效的設定值；此欄位加入前的 revision 為 null")] IReadOnlyList<NameFrequencyUse>? NameFrequency = null,
-    [property: Description("比對權重（Fellegi-Sunter）參數集版本（Identity:FellegiSunterParameters）；此欄位加入前的 revision 為 null")] string? MatchWeightParameters = null,
-    [property: Description("說明中證據分數所用的評分規則版本（提案，未核准；只說明證據，不判定）；此欄位加入前的 revision 為 null")] string? ScorePolicyVersion = null)
+    [property: Description("分析所用的網頁與裁判書及其內文版本；固定在案件輸入檔中，重新分析讀同一版本；都沒有時省略")] IReadOnlyList<PageUse>? Pages = null)
 {
     public const string ListDatabase = "LIST_DATABASE";
     public const string CaseFiles = "CASE_FILES";
@@ -60,10 +60,8 @@ public sealed record AnalysisLineage(
     public static AnalysisLineage Of(CaseInput input, IReadOnlyList<ProfileUse> profiles, DateOnly asOf, string appVersion,
         IdentityRules? rules = null) => new(
         InputFilesByName(input), profiles, SourceConditions.PolicyVersion, CodeCatalog.Version, StoredFormat.Version, appVersion, asOf,
-        Pages: input.Pages?.Select(p => new PageUse(p.PageId, p.Url, p.FetchedAt, p.ContentHash, PageSnapshots.TextHash(p.Text!))).ToList(),
-        NameFrequency: NameFrequencyUse.Of((rules ?? IdentityRules.Default).NameFrequency),
-        MatchWeightParameters: (rules ?? IdentityRules.Default).MatchWeight.Version,
-        ScorePolicyVersion: ScoringPolicy.Proposed.Version);
+        NameFrequencyUse.Of((rules ?? IdentityRules.Default).NameFrequency), (rules ?? IdentityRules.Default).MatchWeight.Version, ScoringPolicy.Proposed.Version,
+        Pages: input.Pages?.Select(p => new PageUse(p.PageId, p.Url, p.FetchedAt, p.ContentHash, PageSnapshots.TextHash(p.Text!))).ToList());
 
     private static List<InputFile> InputFilesByName(CaseInput input) =>
         (input.SourceHashes ?? new Dictionary<string, string>()).OrderBy(f => f.Key, StringComparer.Ordinal).Select(f => new InputFile(f.Key, f.Value)).ToList();

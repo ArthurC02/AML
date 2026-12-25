@@ -67,9 +67,9 @@ public sealed partial record CaseReport
         yield return Item(LineageWords.Group, LineageWords.AppVersion, l.AppVersion);
         yield return Item(LineageWords.Group, LineageWords.AsOf, l.AsOf.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
         if (l.NewsModelVersion is { } model) yield return Item(LineageWords.Group, LineageWords.NewsModelVersion, model);
-        if (l.ScorePolicyVersion is { } score) yield return Item(LineageWords.Group, LineageWords.ScorePolicyVersion, score);
+        yield return Item(LineageWords.Group, LineageWords.ScorePolicyVersion, l.ScorePolicyVersion);
         // Named by its statistics file, not by the country code: a country code is also a customer's value, kept out of the default view.
-        foreach (var n in l.NameFrequency ?? [])
+        foreach (var n in l.NameFrequency)
             yield return Item(LineageWords.Group, LineageWords.NameStatistics(n.Source), LineageWords.NameStatisticsSettings(n.DependenceFactor, n.MaxNamesakes));
     }
 

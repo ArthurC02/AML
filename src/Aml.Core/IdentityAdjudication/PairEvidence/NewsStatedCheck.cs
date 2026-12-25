@@ -11,11 +11,6 @@ namespace Aml.Core.IdentityAdjudication.PairEvidence;
 /// <summary>docs/domain/identity-rules.md#values-stated-in-a-source.</summary>
 public static class NewsStatedCheck
 {
-    public static Evidence? CheckBirthDate(ScreenedSubject s, SourceProfile p, NewsItem? news, Evidence? profileDateOfBirth) =>
-        CheckBirthDate(s, p, Items(news), profileDateOfBirth);
-
-    private static IReadOnlyList<NewsItem> Items(NewsItem? news) => news is null ? [] : [news];
-
     public static Evidence? CheckBirthDate(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, Evidence? profileDateOfBirth) =>
         CheckBirthDate(s, p, PairTexts.Of(PairTexts.ReadNews(p, news)).Stated, profileDateOfBirth, NewsItem.SourceIds(p.ProfileKey, news));
 
@@ -49,7 +44,7 @@ public static class NewsStatedCheck
         var note = EvidenceNoteWords.NewsBirthDatesBeside(written, dob);
         // When the Profile's own date agrees, the news adds no second support, and its difference is between two sources.
         var profileAgrees = profileDateOfBirth?.IsSupport == true;
-        // A web page's date within two years is neutral (user, 2026-11-27), a judgment's alike (briefing, 2026-12-25); attached news keeps its difference.
+        // A web page's or a judgment's date within two years is neutral; attached news keeps its difference.
         if (EvidenceBuilder.AgreedPrecision(dob, stated) is not { } precision)
         {
             var differing = From(d => !dob.AgreesWith(d));
@@ -78,8 +73,6 @@ public static class NewsStatedCheck
 
     private static List<PartialDate> MostPrecise(IEnumerable<string> texts, DateOnly? asOf = null) =>
         EvidenceBuilder.WithoutCovered(texts.Select(NewsBirthDates.Parse).OfType<PartialDate>().Where(d => d.IsRealDate(asOf)));
-
-    public static Evidence? CheckGender(ScreenedSubject s, SourceProfile p, NewsItem? news) => CheckGender(s, p, Items(news));
 
     public static Evidence? CheckGender(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news) =>
         CheckGender(s, p, PairTexts.Of(PairTexts.ReadNews(p, news)).Stated, NewsItem.SourceIds(p.ProfileKey, news));

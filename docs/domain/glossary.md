@@ -39,11 +39,11 @@ The words of the domain and the values its states take, one statement a line or 
 |---|---|
 | Identity | `NO_MATCH \| REVIEW \| PROBABLE_MATCH \| MATCH`; MATCH on direct document evidence, an uncommon name with its full birth date, the same document and full birth date, a legal person's equal registration or IMO number, or the guarded match weight at its parameter set's thresholds ([identity rules: outcomes](identity-rules.md#outcomes)) |
 | Source condition | `HIT \| NOT_HIT \| UNKNOWN` |
-| List type | `SANCTION \| PEP \| RCA \| SIE \| OFFICIAL_WANTED_LIST \| OTHER_OFFICIAL_LIST \| ADVERSE_MEDIA \| BANK_INTERNAL_LIST \| UNKNOWN` |
+| List type | `SANCTION \| PEP \| RCA \| SIE \| OFFICIAL_WANTED_LIST \| OTHER_OFFICIAL_LIST \| ADVERSE_MEDIA \| UNKNOWN` |
 | Comparison | `EXACT \| PARTIAL \| CONFLICT \| UNCERTAIN \| SUBJECT_MISSING \| PROFILE_MISSING` |
 | Source flag | `YES \| NO \| MISSING \| UNPARSEABLE` |
-| AML relevance | `RELATED \| UNRELATED \| UNCERTAIN` |
+| AML relevance | `UNRELATED \| UNCERTAIN` |
 | Disposition recommendation | `ON_LIST \| NOT_ON_LIST` |
 | Pair screening | `HIT \| NO_HIT \| REVIEW \| NOT_APPLICABLE \| NOT_EVALUATED`; a Case result `NOT_EVALUATED` marks an incomplete analysis ([revisions](case-and-explanation.md#revisions)); queued, running and failed work is the job's status ([job statuses](../feature/pipeline-api-and-batch.md#durable-batch-execution)) |
-| Value state | `PRESENT \| MISSING \| AMBIGUOUS`; an unreadable value is an `UNPARSEABLE` finding |
+| Value state | `PRESENT \| AMBIGUOUS`; an absent value is a missing field, an unreadable value is an `UNPARSEABLE` finding |
 | Case | `OPEN \| IN_REVIEW \| CLOSED` |

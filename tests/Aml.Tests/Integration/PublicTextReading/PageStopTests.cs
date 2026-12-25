@@ -1,6 +1,5 @@
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Infra.PublicTextReading.Persistence;
-using Aml.Services.Jobs;
 using Aml.Services.PublicTextReading.Pages;
 using Dapper;
 using Microsoft.Data.Sqlite;
@@ -78,36 +77,6 @@ public sealed class PageStopTests : IDisposable
 
         await stopped.SubmitAsync([Url], transient: false, ct);
         Assert.Equal(await StateAsync(_uninterrupted, ct), await StateAsync(_stopped, ct));
-    }
-
-    // Every column of the job rows a requeue could change.
-    private static async Task<string[]> JobRowsAsync(TestDatabase db, CancellationToken ct)
-    {
-        await using var c = await db.Db.OpenAsync(ct);
-        return [.. await c.QueryAsync<string>("SELECT job_id || '|' || status || '|' || attempt_count || '|' || release_count || '|' || IFNULL(lease_owner, '') || '|' || " +
-            "IFNULL(lease_expiry, '') || '|' || next_attempt_at || '|' || IFNULL(error_code, '') || '|' || IFNULL(completed_at, '') FROM job ORDER BY job_id")];
-    }
-
-    // Page.RequeueFetchJob queues a finished job again only where its page is PENDING under the id given: a page already
-    // READ under the finished job that holds its key leaves that job finished.
-    [Fact]
-    public async Task A_finished_job_holding_a_key_stays_finished_when_its_page_is_not_pending_under_the_id_given()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var clock = new ManualTimeProvider(T0);
-        var pages = Pages(_stopped, clock);
-        await pages.SubmitAsync([Url], transient: false, ct);
-        await new JobDispatcher(JobStoreExtensions.Jobs(_stopped.Db), new BatchOptions(), clock, pages.Fetcher).RunOnceAsync(ct);
-        var page = await pages.StoredAsync(PageId, ct);
-        var job = await JobRowsAsync(_stopped, ct);
-
-        await using var c = await _stopped.Db.OpenAsync(ct);
-        var requeued = await c.ExecuteAsync(_stopped.Db.Sql["Page.RequeueFetchJob"],
-            new { pageId = PageId.ToString(), jobId = "j-other", idempotencyKey = $"FETCH_PAGE:{PageId}:2026-11-04", now = "2026-11-04T00:01:00.0000000+00:00" });
-
-        Assert.Equal((PageStatus.Read, 0), (page.Page.Status, requeued));
-        Assert.StartsWith($"{page.JobId}|SUCCEEDED|1|0|", Assert.Single(job), StringComparison.Ordinal);
-        Assert.Equal(job, await JobRowsAsync(_stopped, ct));
     }
 
     // A page PENDING under its job, a page READ with its job, and a page READ whose jobs went (a removal stopped before the

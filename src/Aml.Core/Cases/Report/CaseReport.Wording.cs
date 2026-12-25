@@ -18,7 +18,6 @@ public sealed partial record CaseReport
     private static readonly string Directions =
         $"{string.Join("、", Enum.GetValues<Direction>().SkipLast(1).Select(CatalogName))}或{CatalogName(Enum.GetValues<Direction>()[^1])}";
 
-    // pipeline-api-and-batch.md#result-labels
     private static readonly string ResultMeaning = $"{ResultLabels.Match}、{ResultLabels.NoMatch}或{ResultLabels.Review}：系統的結果，由人員確認，不是處置；"
         + $"身分不符或沒有候選名單（NO_HIT）與名單條件不成立（NOT_APPLICABLE）都是「{ResultLabels.NoMatch}」，由結果代碼區分；"
         + $"傾向不符合的待審核（{AssessmentPolicy.ReviewLeansNoMatch}）是「{ResultLabels.ReviewLeaningNoMatch}」、"

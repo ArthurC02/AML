@@ -6,9 +6,6 @@ namespace Aml.Core.PublicTextReading.Stages.Wording;
 /// </summary>
 internal static class StageGlossary
 {
-    /// <summary>Change it with any entry, or with <c>SentenceWords.MaxNames</c>, which the stage rules read too.</summary>
-    public const string Version = "stage-glossary-6";
-
     /// <summary>Read before an indictment, so 不起訴 is never INDICTED.</summary>
     internal const string DismissalWords = "不起訴|緩起訴|撤回起訴|撤回公訴|不予起訴|免予起訴";
 

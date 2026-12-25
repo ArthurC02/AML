@@ -9,7 +9,7 @@ namespace Aml.Core.PublicTextReading;
 /// <summary>Article 22 ② facts (watchlist-and-adverse-information.md#aml-relevance-of-adverse-news), weighed by <c>Cases.Conditions.PredicateOffences</c>.</summary>
 public sealed partial record AmlRelevanceStated(bool DatelineStatesJurisdiction, bool MentionsPredicateOffence, bool NamedInNonPredicateConduct)
 {
-    // ponytail: controlled lists after 洗錢防制法第 3 條; only UNRELATED is extracted, RELATED never.
+    // ponytail: controlled lists after 洗錢防制法第 3 條; only UNRELATED is extracted.
     private static readonly string[] OtherPredicateConduct =
     [
         "詐取", "恐怖", "加重妨害自由", "加重剝奪", "擄人", "凌虐", "銀行法", "不實發票", "假發票", "偽造", "槍砲", "強制性交", "強制猥褻", "重傷害", "重傷罪", "縱火", "放火", "性侵",

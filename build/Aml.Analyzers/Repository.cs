@@ -174,7 +174,6 @@ public sealed class RuleFile
             throw Error(At(row), $"a row of no known key ({string.Join(", ", keys)}) or without a value: {row.Text}");
     }
 
-    /// <summary>Two rows with the same key text.</summary>
     public void Distinct(IEnumerable<RuleRow> rows, Func<RuleRow, string> key)
     {
         if (rows.GroupBy(key, StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1) is { } twice)

@@ -50,7 +50,7 @@ internal static class Sweep
                 token.ThrowIfCancellationRequested();
                 var input = TxtCaseReader.ReadFiles(fixture.Files);
                 Dictionary<string, IdentityResult> Decisions(FellegiSunterParameters policy) =>
-                    CaseAnalyzer.Analyze(input, SyntheticAssumptions.Default.AsOf, rules: new(matchWeight: policy)).Hits
+                    CaseAnalyzer.Analyze(input, SyntheticAssumptions.Default.AsOf, CaseLoad.Stages(input), new(matchWeight: policy)).Hits
                         .ToDictionary(h => h.Profile.ProfileKey.ToString(), h => h.Identity);
                 var baseline = Decisions(BeforeWeight);
                 var current = Decisions(Default);

@@ -14,9 +14,6 @@ public static class StatedAgeCheck
     public static Evidence? Check(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, bool fullFormsOnly = false) =>
         Check(s, news, PairTexts.ReadNews(p, news), findings: null, NewsItem.SourceIds(p.ProfileKey, news), fullFormsOnly);
 
-    public static Evidence? Check(ScreenedSubject s, SourceProfile p, NewsItem? news, bool fullFormsOnly = false) =>
-        news is null ? null : Check(s, p, [news], fullFormsOnly);
-
     internal static Evidence? Check(ScreenedSubject s, IReadOnlyList<NewsItem> news, IReadOnlyList<NewsStated> stated, List<string>? findings,
         IReadOnlyList<string>? ids = null, bool fullFormsOnly = false)
     {

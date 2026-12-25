@@ -10,8 +10,8 @@ using Microsoft.Data.Sqlite;
 namespace Aml.Tests;
 
 /// <summary>
-/// One SQLite file per test. The schema is migrated once into a template and copied, so a test pays for a file copy,
-/// not for the migrations. Every test still gets its own file.
+/// One SQLite file per test. The schema is created once in a template and copied, so a test pays for a file copy,
+/// not for the script. Every test still gets its own file.
 /// </summary>
 public sealed class TestDatabase : IDisposable
 {

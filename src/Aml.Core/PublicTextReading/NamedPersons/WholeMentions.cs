@@ -19,8 +19,7 @@ internal static class WholeMentions
     internal static bool IsWholeOnRight(string text, int end)
     {
         Rune next = default;
-        var used = 0;
-        while (end < text.Length && IsSkippedFirst(text.AsSpan(end), out next, out used)) end += used;
+        while (end < text.Length && IsSkippedFirst(text.AsSpan(end), out next, out var used)) end += used;
         if (end >= text.Length) return true;
         if (!IsNameCharacter(next)) return IsBoundary(next);
         return SafeFollowers.Any(f => text.AsSpan(end).StartsWith(f, StringComparison.Ordinal));
@@ -31,8 +30,7 @@ internal static class WholeMentions
     {
         var before = text.AsSpan(0, start);
         Rune previous = default;
-        var used = 0;
-        while (!before.IsEmpty && IsSkippedLast(before, out previous, out used)) before = before[..^used];
+        while (!before.IsEmpty && IsSkippedLast(before, out previous, out var used)) before = before[..^used];
         if (before.IsEmpty) return true;
         if (!IsNameCharacter(previous)) return IsBoundary(previous);
         if (start < text.Length && CjkText.IsCjk(text[start]) && previous.IsAscii) return true;

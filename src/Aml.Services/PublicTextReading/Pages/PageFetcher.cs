@@ -34,7 +34,7 @@ public sealed class PageFetcher(IPageStore store, IPublicPages pages, PageReader
     public Task<int> QueueStrandedAsync(CancellationToken ct) => store.QueueStrandedAsync(clock.GetUtcNow() - StrandedAfter, Job, ct);
 
     public async Task<string?> UpkeepAsync(CancellationToken ct) => await QueueStrandedAsync(ct).ConfigureAwait(false) is > 0 and var stranded
-        ? $"{stranded} page(s) left PENDING without their fetch job were repaired (the job queued, or the page put under the job holding its key)"
+        ? $"{stranded} page(s) left PENDING without their fetch job were queued"
         : null;
 
     public async Task<JobOutcome> RunAsync(JobAttempt attempt, CancellationToken ct)

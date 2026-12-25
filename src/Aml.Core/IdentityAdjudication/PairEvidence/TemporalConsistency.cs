@@ -8,7 +8,7 @@ using Aml.Core.SharedKernel.Dates;
 namespace Aml.Core.IdentityAdjudication.PairEvidence;
 
 // The ages TEMPORAL_ROLE reads; the gate also reads RoleConflict. AGE_IMPLAUSIBLE_AT_DOCUMENT (docs/domain/identity-rules.md#implausible-age-at-a-dated-document):
-// no gate rule, an advisory hint on the TEMPORAL_ROLE evidence (user, 2026-11-27: a hint until real labelled Cases measure it).
+// no gate rule, an advisory hint on the TEMPORAL_ROLE evidence until real labelled Cases measure it.
 public static class TemporalConsistency
 {
     public const int MinimumRoleAge = IdentityParameters.MinimumRoleAge;
@@ -46,7 +46,7 @@ public static class TemporalConsistency
     {
         if (e.GetValueOrDefault(EvidenceGroup.TemporalRole)?.Detail != ReasonCodes.AgeImplausibleAtDocument) return e;
         var without = new Dictionary<EvidenceGroup, Evidence>(e);
-        if (EvidenceBuilder.TemporalEvidence(pair.Subject, pair.Profile, pair.News, hint: false) is { } plain) without[EvidenceGroup.TemporalRole] = plain;
+        if (EvidenceBuilder.TemporalEvidence(pair.Subject, pair.Profile, pair.News, texts: null) is { } plain) without[EvidenceGroup.TemporalRole] = plain;
         else without.Remove(EvidenceGroup.TemporalRole);
         return without;
     }

@@ -51,6 +51,12 @@ public static class HostSetup
             return Task.CompletedTask;
         }).CreateSchemaReferenceId = t => AmlJson.WritesAsString(t.Type) ? null : OpenApiOptions.CreateDefaultSchemaReferenceId(t));
         builder.Services.AddCodedProblemDetails(codeTexts, echoRequestPath);
+        builder.Services.AddSingleton(TimeProvider.System);
+        builder.Services.ConfigureHttpJsonOptions(o =>
+        {
+            foreach (var c in AmlJson.Options.Converters) o.SerializerOptions.Converters.Add(c);
+            o.SerializerOptions.TypeInfoResolver = o.SerializerOptions.TypeInfoResolver?.WithAddedModifier(AmlJson.CoreMembers);
+        });
         AddTelemetry(builder, serviceName, echoRequestPath, recordRequestId);
     }
 

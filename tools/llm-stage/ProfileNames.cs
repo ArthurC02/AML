@@ -6,6 +6,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using Aml.Core.Cases.Conditions;
+using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Stages;
 using Aml.Infra.Cases.Txt;
 using Aml.Infra.PublicTextReading.Ollama;
@@ -114,7 +115,7 @@ foreach (var sample in cases)
             }
 
             // Both arms give the rules and classifier the actual Profile names.
-            var condition = SourceConditions.Determine(profile, false, item.Text, DateOnly.FromDateTime(DateTime.UtcNow), stageReaders: [classifier!, new Replay(answer.Stage)])
+            var condition = SourceConditions.Determine(profile, false, NewsStageReading.Read([item.Text], profile.Names, [classifier!, new Replay(answer.Stage)]), DateOnly.FromDateTime(DateTime.UtcNow))
                 .Single(result => result.Type == ListType.AdverseMedia);
             var readers = condition.StageReaders!;
             if (readers.Count != 3 || readers.Any(reader => reader.Stage == null))

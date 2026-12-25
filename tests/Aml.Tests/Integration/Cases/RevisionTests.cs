@@ -77,7 +77,7 @@ public sealed class RevisionTests : ServiceTestBase
     }
 
     [Fact]
-    public async Task Upgrading_a_migrated_database_again_changes_nothing()
+    public async Task Upgrading_a_database_again_changes_nothing()
     {
         var ct = TestContext.Current.CancellationToken;
         var files = CaseFiles();

@@ -241,7 +241,7 @@ public class CaseReportTests
     public void Each_profile_origin_of_the_lineage_is_listed_under_its_kind()
     {
         var lineage = new AnalysisLineage([], [new ProfileUse(new("1"), AnalysisLineage.ListDatabase, 2, "h1"), new ProfileUse(new("2"), AnalysisLineage.CaseFiles, null, "h2")],
-            "policy", "codes", StoredFormat.Version, "app", new DateOnly(2026, 12, 1));
+            "policy", "codes", StoredFormat.Version, "app", new DateOnly(2026, 12, 1), [], "weights", "score");
         var revision = new AnalysisRecord(new CaseId("c1"), 1, ScreeningAssessment.NoHit, new CaseAnalysis([], [], []), null, lineage, null, T0);
         var codes = CaseReport.Of(new CaseRecord(new CaseId("c1"), "s1", new TriggerEventId("e1"), CaseStatus.Open, 1, 1, T0, T0), revision, ReportView.Summary).Tables
             .Single(t => t.Name == "代碼").Rows.Select(r => ((string)r[0]!, (string)r[1]!, (string)r[2]!));

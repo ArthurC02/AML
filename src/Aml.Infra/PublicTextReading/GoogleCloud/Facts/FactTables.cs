@@ -13,8 +13,8 @@ internal abstract record FactTable(string Name, string? Partition, string RowKey
 
 internal sealed record FactTable<T>(string Name, string? Partition, string RowKey, IReadOnlyList<FactColumn<T>> Cells) : FactTable(Name, Partition, RowKey, Cells);
 
-/// <summary>The columns and what each holds: platform-contract.md#the-fact-store-bigquery. A column whose value no field of the
-/// code holds yet is written null, or empty when repeated.</summary>
+/// <summary>The rows of platform-contract.md#the-fact-store-bigquery. A column whose value no field of the code holds yet is
+/// written null, or empty when repeated.</summary>
 internal static class FactTables
 {
     /// <summary>The shape of these rows, not the wire's.</summary>

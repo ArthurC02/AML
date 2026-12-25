@@ -72,7 +72,7 @@ public sealed class OnnxNewsModel : INewsModel, IDisposable
     {
         var (tokens, probs, hidden) = reader.Read(text, documentRoles is not null);
         if (tokens.Count == 0) return [];
-        if (hidden is not null) DocumentRoles.Apply(documentRoles!, Normalize(text), tokens, probs, hidden, tags);
+        if (hidden is not null) DocumentRoles.Apply(documentRoles!, TextFolding.NfkcKeepingLength(text), tokens, probs, hidden, tags);
         return NerTags.Spans(NerTags.Decode(probs, tags))
             .Select(x => new TaggedSpan(tokens[x.From].Start, tokens[x.To - 1].End - tokens[x.From].Start, x.Role)).ToList();
     }
@@ -106,13 +106,13 @@ public sealed class OnnxNewsModel : INewsModel, IDisposable
         if (pairs.Count == 0) return [];
         // ponytail: the document is encoded again for every event batch; share one immutable encoding if latency matters.
         var (tokens, probabilities, hidden) = reader.Read(text, true);
-        var document = new EncodedDocument(Normalize(text), tokens, probabilities, hidden!);
+        var document = new EncodedDocument(TextFolding.NfkcKeepingLength(text), tokens, probabilities, hidden!);
         return pairs.Select(pair => (IReadOnlyDictionary<string, float>)EventInDocument(pair.Mention, pair.Sentence, document)).ToList();
     }
 
     private Dictionary<string, float> EventInDocument(string rawMention, string sentence, EncodedDocument document)
     {
-        var mention = Normalize(rawMention);
+        var mention = TextFolding.NfkcKeepingLength(rawMention);
         var values = QueryAnchors.Anchored(eventContextVersion, document.ContextsOf(mention), document.Normalized, mention, sentence);
         var (ids, types) = EventQuery.Input(tokenizer, rawMention, sentence);
         var logits = EncoderSession.Run(ev, ids, types, out var pooled, "pooled");
@@ -145,7 +145,4 @@ public sealed class OnnxNewsModel : INewsModel, IDisposable
     }
 
     internal List<BertWordPiece.Token> Tokens(string text) => reader.Tokens(text);
-
-    /// <inheritdoc cref="TextFolding.NfkcKeepingLength"/>
-    internal static string Normalize(string text, bool asciiLower = false) => TextFolding.NfkcKeepingLength(text, asciiLower);
 }

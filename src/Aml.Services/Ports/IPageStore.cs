@@ -18,13 +18,12 @@ public interface IPageStore
     /// pages kept, a transient one is the latest request, at <paramref name="now"/>, of those that are transient; then the receipts.</summary>
     Task<IReadOnlyList<StoredPage>> SubmittedAsync(IReadOnlyList<PageId> pageIds, bool transient, DateTimeOffset now, DateTimeOffset before, CancellationToken ct);
 
-    /// <summary>Each page PENDING under its job unless already under it, then its fetch queued unless it is (a job row, whose key
-    /// held under another id puts the page under that job, or a task, which needs none of the job but its ids). A page marked
-    /// here is answered as given, any other as stored; a kept submit makes the pages kept.</summary>
+    /// <summary>Each page PENDING under its job unless already under it, then its fetch queued unless it is (a job row,
+    /// or a task, which needs none of the job but its ids). A page marked here is answered as given, any other as stored; a kept submit makes the pages kept.</summary>
     Task<IReadOnlyList<PageReceipt>> QueueAsync(IReadOnlyList<(PageReceipt Page, NewJob Job)> pages, bool transient, CancellationToken ct);
 
     /// <summary>The fetch never queued of each page left so since at or before <paramref name="before"/>, queued as by
-    /// <see cref="QueueAsync"/>. Returns how many were queued or put under the job holding their key.</summary>
+    /// <see cref="QueueAsync"/>. Returns how many were queued.</summary>
     Task<int> QueueStrandedAsync(DateTimeOffset before, Func<PageReceipt, NewJob> job, CancellationToken ct);
 
     /// <summary>False (nothing changed) when the page has since been queued under another job, or, in a store that can tell, anew.</summary>

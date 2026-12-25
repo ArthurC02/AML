@@ -130,7 +130,6 @@ internal static class BankCaseCounts
         ListType.OfficialWantedList or ListType.OtherOfficialList => "official",
         ListType.AdverseMedia => "adverse-news",
         ListType.Sie => "sie",
-        ListType.BankInternalList => "bank-internal",
         _ => "unknown"
     };
 

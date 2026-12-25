@@ -82,7 +82,6 @@ public sealed class ProjectReferencesAnalyzer : DiagnosticAnalyzer
             .ToList();
     }
 
-    /// <summary>Every project file under src/, by its name.</summary>
     public static Dictionary<string, Project> Projects(Repository repo, CancellationToken cancellationToken) =>
         repo.Files("src/", ".csproj")
             .Select(f => (f.Path, f.File, Text: f.File.GetText(cancellationToken)))

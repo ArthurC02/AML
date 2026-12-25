@@ -1,3 +1,4 @@
+using Aml.Hosting.Host;
 using Aml.Hosting.PublicTextReading;
 using Aml.Platform.PublicTextReading;
 using Aml.Platform.Search;
@@ -10,7 +11,7 @@ internal static class EvidenceApiRole
 {
     public static void Compose(WebApplicationBuilder builder)
     {
-        var batchOptions = PlatformRole.Batch(builder.Configuration);
+        var batchOptions = builder.Configuration.ReadBatchOptions();
         builder.Services.AddCloudPages(builder.Configuration);
         builder.Services.AddSingleton<PageReceiver>();
         PlatformRole.Require(builder.Configuration, "StageModels:LlmUrl");

@@ -48,7 +48,7 @@ internal static class ProfilesEndpoints
         profiles.MapGet("/{profileId}", GetProfileAsync)
         .Produces<ProfileSummary>()
         .WithOkOneOfProfileViews()
-        .WithSummary("One captured Profile (DIRECT_REFERENCE): view=full (default) as read, view=summary without identifier values; the latest version, or ?version=; the ID may carry the DJ: prefix")
+        .WithSummary("One captured Profile:view=full (default) as read, view=summary without identifier values; the latest version, or ?version=; the ID may carry the DJ: prefix")
         .WithDescription("view=full returns the Profile as read, with dates of birth, documents, addresses and sources. view=summary gives who a Profile is and why it is listed: names, gender, citizenship, categories, roles and the official-list entry. Both carry the version, latest version and content hash.")
         .WithName("getProfile")
         .WithTags(Tags.Profiles)

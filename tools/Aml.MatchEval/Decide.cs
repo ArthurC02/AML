@@ -87,13 +87,14 @@ internal static class Decide
                 var unseen = admitted.Where(c => !evaluated.ContainsKey(c.ProfileKey.ToString())).ToArray();
                 if (unseen.Length > 0)
                 {
-                    var analysis = CaseAnalyzer.Analyze(input with
+                    var searched = input with
                     {
                         Rows = [],
                         Profiles = profiles,
                         NewsByProfileId = news,
                         Retrieved = ListSearch.Of(1, unseen)
-                    }, asOf: AsOf);
+                    };
+                    var analysis = CaseAnalyzer.Analyze(searched, AsOf, CaseLoad.Stages(searched));
                     foreach (var hit in analysis.Hits)
                     {
                         var key = hit.Profile.ProfileKey.ToString();
@@ -139,7 +140,7 @@ internal static class Decide
             var files = Directory.GetFiles(folder).Where(f => !string.Equals(Path.GetFileName(f), "truth.json", StringComparison.OrdinalIgnoreCase))
                 .ToDictionary(f => Path.GetFileName(f), File.ReadAllBytes, StringComparer.OrdinalIgnoreCase);
             var input = TxtCaseReader.ReadFiles(files);
-            var analysis = CaseAnalyzer.Analyze(input, asOf: date);
+            var analysis = CaseAnalyzer.Analyze(input, date, CaseLoad.Stages(input));
             var truthFile = Path.Combine(folder, "truth.json");
             Dictionary<string, bool>? truth = null;
             if (File.Exists(truthFile))
@@ -151,8 +152,7 @@ internal static class Decide
             }
             foreach (var hit in analysis.Hits)
             {
-                var score = ScoringRule.Identity(hit.Identity, !string.Equals(hit.Profile.RecordType, "Person", StringComparison.OrdinalIgnoreCase),
-                    ScoringPolicy.Proposed);
+                var score = ScoringRule.Identity(hit.Identity, !string.Equals(hit.Profile.RecordType, "Person", StringComparison.OrdinalIgnoreCase));
                 rows.Add(Observe(hit, truth?[hit.Profile.ProfileKey.ToString()], score.Total));
             }
             notEvaluated += analysis.NotEvaluatedProfiles.Count;

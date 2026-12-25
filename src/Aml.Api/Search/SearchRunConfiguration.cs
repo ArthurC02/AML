@@ -1,5 +1,7 @@
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.Search;
+using Aml.Infra.Jobs;
+using Aml.Infra.Search.Persistence;
 using Aml.Services.Jobs;
 using Aml.Services.Ports;
 using Aml.Services.Search;
@@ -19,6 +21,9 @@ internal static partial class SearchRunConfiguration
             PageWait = TimeSpan.FromSeconds(section.GetValue<double?>("PageWaitSeconds") ?? 30),
         };
         options.Validate(batchOptions, searches: configuration["Platform:Url"] is { Length: > 0 } || section["Provider"] is { Length: > 0 });
+        services.AddSingleton<SearchStore>();
+        services.AddSingleton<ISearchStore>(sp => sp.GetRequiredService<SearchStore>());
+        services.AddSingleton<IJobOwner>(sp => sp.GetRequiredService<SearchStore>());
         services.AddSingleton(sp => new KeptPages(sp.GetRequiredService<IReceivedPages>(), options, sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton(sp =>
         {

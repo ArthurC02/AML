@@ -10,7 +10,6 @@ using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PartiesAndLists.Retrieval;
 using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Pages;
-using Aml.Core.PublicTextReading.Stages;
 using Aml.Core.SharedKernel;
 using Aml.Core.SharedKernel.Ids;
 
@@ -63,14 +62,19 @@ public sealed record CaseAnalysis(
 public static class CaseAnalyzer
 {
     /// <param name="asOf">The analysis never reads the machine's clock.</param>
-    public static CaseAnalysis Analyze(CaseInput input, DateOnly asOf, IReadOnlyList<IStageReader>? stageReaders = null, IdentityRules? rules = null) =>
-        Analyze(input, asOf, new NewsReadings(stageReaders, null), rules ?? IdentityRules.Default);
-
-    /// <summary>From stage readings made elsewhere: no stage reader is asked.</summary>
     /// <param name="stageReadings">By Profile id; that each was read from that Profile's items is trusted, not checked.</param>
     /// <exception cref="ArgumentException">A Profile with attached news decides an ADVERSE_MEDIA condition and has no reading.</exception>
-    public static CaseAnalysis Analyze(CaseInput input, DateOnly asOf, IReadOnlyDictionary<string, NewsStageReading> stageReadings, IdentityRules? rules = null) =>
-        Analyze(input, asOf, new NewsReadings(null, stageReadings), rules ?? IdentityRules.Default);
+    public static CaseAnalysis Analyze(CaseInput input, DateOnly asOf, IReadOnlyDictionary<string, NewsStageReading> stageReadings, IdentityRules? rules = null)
+    {
+        rules ??= IdentityRules.Default;
+        var (listed, notEvaluated) = ListHits(input);
+        var hits = listed.Select(h => Hit(input, h.ProfileId, h.Rows, asOf, stageReadings, rules)).ToList();
+        var pages = Screen(input);
+        hits.AddRange(PageHits(input, pages).Select(x => PageHit(input, x.Page, x.Person, asOf, rules)));
+        hits.AddRange(FirmHits(input, pages).Select(x => FirmHit(input, x.Page, x.Profile, asOf, rules)));
+        return new CaseAnalysis(hits, notEvaluated, input.ImportedDecisions, pages, input.Retrieved?.Candidates, input.RequestedPages, input.UnreadCandidateRows,
+            input.JudgmentLookup, input.LatestSearch);
+    }
 
     /// <summary>One request per list Profile id. A received page's persons are not asked: their stage is stored with the page.</summary>
     public static IReadOnlyList<NewsStageRequest> StageReadingRequests(CaseInput input) =>
@@ -102,18 +106,6 @@ public static class CaseAnalyzer
         [.. ListHits(input).Hits.Select(h => input.Profiles[h.ProfileId]), .. PageHits(input, Screen(input)).Select(x => PageCandidates.Profile(x.Person)),
             .. FirmHits(input, Screen(input)).Select(x => x.Profile)];
 
-    private static CaseAnalysis Analyze(CaseInput input, DateOnly asOf, NewsReadings readings, IdentityRules rules)
-    {
-        var today = asOf;
-        var (listed, notEvaluated) = ListHits(input);
-        var hits = listed.Select(h => Hit(input, h.ProfileId, h.Rows, today, readings, rules)).ToList();
-        var pages = Screen(input);
-        hits.AddRange(PageHits(input, pages).Select(x => PageHit(input, x.Page, x.Person, today, rules)));
-        hits.AddRange(FirmHits(input, pages).Select(x => FirmHit(input, x.Page, x.Profile, today, rules)));
-        return new CaseAnalysis(hits, notEvaluated, input.ImportedDecisions, pages, input.Retrieved?.Candidates, input.RequestedPages, input.UnreadCandidateRows,
-            input.JudgmentLookup, input.LatestSearch);
-    }
-
     private static (List<(ProfileId ProfileId, IReadOnlyList<CandidateRow> Rows)> Hits, List<ProfileKey> NotEvaluated) ListHits(CaseInput input)
     {
         var rowsByProfile = input.Rows.GroupBy(r => r.ProfileId).ToList();
@@ -144,24 +136,19 @@ public static class CaseAnalyzer
 
     private static ListFlags Flags(IReadOnlyList<CandidateRow> rows) => ListFlags.Merge(rows.Select(r => r.Flags ?? ListFlags.None));
 
-    // Read here with these stage readers, or made elsewhere.
-    private sealed record NewsReadings(IReadOnlyList<IStageReader>? StageReaders, IReadOnlyDictionary<string, NewsStageReading>? Made);
-
     private sealed record UndecidedHit(SourceProfile Profile, int Rows, IReadOnlyList<SourceCondition> Conditions, IReadOnlyList<NewsItem> News);
 
     /// <param name="rows">None for a Profile only the list search found (not RCA, no list flags).</param>
-    private static HitResult Hit(CaseInput input, ProfileId profileId, IReadOnlyList<CandidateRow> rows, DateOnly today, NewsReadings stageReadings,
-        IdentityRules rules)
+    private static HitResult Hit(CaseInput input, ProfileId profileId, IReadOnlyList<CandidateRow> rows, DateOnly today,
+        IReadOnlyDictionary<string, NewsStageReading> stageReadings, IdentityRules rules)
     {
         var profile = input.Profiles[profileId];
         var news = input.NewsByProfileId.GetValueOrDefault(profileId) ?? [];
         var (isRca, flags) = (IsRca(rows), Flags(rows));
-        var reading = stageReadings.Made?.GetValueOrDefault(profileId.Value);
-        var conditions = stageReadings.Made is null
-            ? SourceConditions.DetermineWithNews(profile, isRca, [.. news.Select(n => n.Text)], today, flags, stageReadings.StageReaders)
-            : SourceConditions.DetermineFromReading(profile, isRca, news.Count == 0 ? null : reading, today, flags);
+        var reading = stageReadings.GetValueOrDefault(profileId.Value);
+        var conditions = SourceConditions.Determine(profile, isRca, news.Count == 0 ? null : reading, today, flags);
         // A reading is used only by an ADVERSE_MEDIA condition: required there, and only there.
-        if (stageReadings.Made is not null && news.Count > 0 && reading is null && conditions.Any(c => c.Type == ListType.AdverseMedia))
+        if (news.Count > 0 && reading is null && conditions.Any(c => c.Type == ListType.AdverseMedia))
             throw new ArgumentException($"A stage reading is needed for the attached news of {profile.ProfileKey}, which has an ADVERSE_MEDIA condition.", nameof(stageReadings));
         return Pair(input.Subject, new(profile, rows.Count, conditions, news), today, rules);
     }

@@ -49,11 +49,10 @@ public sealed class CaseService(ICaseStore store, TimeProvider clock, TimeZoneIn
         return await AnalyzeAsync(created, input, files, write ?? RevisionWrite.Unguarded, RevisionTaken.YieldToFirstRevision, ct).ConfigureAwait(false);
     }
 
-    public async Task<CaseRecord?> ReanalyzeAsync(CaseId caseId, CaseInput input, CancellationToken ct,
-        IReadOnlyDictionary<string, string>? files = null, RevisionWrite? write = null)
+    public async Task<CaseRecord?> ReanalyzeAsync(CaseId caseId, CaseInput input, CancellationToken ct, IReadOnlyDictionary<string, string>? files = null)
     {
         var existing = await store.GetAsync(caseId, ct).ConfigureAwait(false);
-        return existing is null ? null : (await AnalyzeAsync(existing, input, files, write ?? RevisionWrite.Unguarded, RevisionTaken.Retry, ct).ConfigureAwait(false)).Case;
+        return existing is null ? null : (await AnalyzeAsync(existing, input, files, RevisionWrite.Unguarded, RevisionTaken.Retry, ct).ConfigureAwait(false)).Case;
     }
 
     /// <summary>Another analysis that took <paramref name="basis"/>'s next revision may hold newer input: nothing is written.</summary>

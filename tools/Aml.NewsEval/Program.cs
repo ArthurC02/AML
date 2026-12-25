@@ -198,14 +198,14 @@ if (args.Contains("stated"))
             if (births.Count > 0)
             {
                 var b = births[0];
-                Count("birth, same person:  " + Show(Aml.Core.IdentityAdjudication.PairEvidence.NewsStatedCheck.CheckBirthDate(Subj(profile.Names, null, b), profile, news, null)));
-                Count("birth, other person: " + Show(Aml.Core.IdentityAdjudication.PairEvidence.NewsStatedCheck.CheckBirthDate(Subj(profile.Names, null, b with { Year = b.Year + 7 }), profile, news, null)));
+                Count("birth, same person:  " + Show(Aml.Core.IdentityAdjudication.PairEvidence.NewsStatedCheck.CheckBirthDate(Subj(profile.Names, null, b), profile, [news], null)));
+                Count("birth, other person: " + Show(Aml.Core.IdentityAdjudication.PairEvidence.NewsStatedCheck.CheckBirthDate(Subj(profile.Names, null, b with { Year = b.Year + 7 }), profile, [news], null)));
             }
             var gs = (p.Descriptors ?? []).Where(x => x.Kind == "GENDER").Select(x => x.Text.Contains('男') ? Aml.Core.SharedKernel.Gender.Male : x.Text.Contains('女') ? Aml.Core.SharedKernel.Gender.Female : (Aml.Core.SharedKernel.Gender?)null).OfType<Aml.Core.SharedKernel.Gender>().Distinct().ToList();
             if (gs.Count == 1)
             {
-                Count("gender, same person:  " + Show(Aml.Core.IdentityAdjudication.PairEvidence.NewsStatedCheck.CheckGender(Subj(profile.Names, gs[0], null), profile, news)));
-                Count("gender, other person: " + Show(Aml.Core.IdentityAdjudication.PairEvidence.NewsStatedCheck.CheckGender(Subj(profile.Names, gs[0] == Aml.Core.SharedKernel.Gender.Male ? Aml.Core.SharedKernel.Gender.Female : Aml.Core.SharedKernel.Gender.Male, null), profile, news)));
+                Count("gender, same person:  " + Show(Aml.Core.IdentityAdjudication.PairEvidence.NewsStatedCheck.CheckGender(Subj(profile.Names, gs[0], null), profile, [news])));
+                Count("gender, other person: " + Show(Aml.Core.IdentityAdjudication.PairEvidence.NewsStatedCheck.CheckGender(Subj(profile.Names, gs[0] == Aml.Core.SharedKernel.Gender.Male ? Aml.Core.SharedKernel.Gender.Female : Aml.Core.SharedKernel.Gender.Male, null), profile, [news])));
             }
         }
     foreach (var (k, v) in c) Console.WriteLine($"  {k}: {v}");
@@ -244,7 +244,7 @@ if (args.Contains("stage"))
             var mine = d.Events.Where(e => p.Mentions.Contains(e.Mention)).ToList();
             var gold = ReferenceStage.Of(mine.Where(e => !e.Labels.Contains("prior")).SelectMany(e => e.Labels));
             var profile = new SourceProfile(ProfileKey.Of("DJ:1"), null, p.Forms.ToList(), [], ["TW"], [], [new SourceCategory("Adverse Media", null)], [], [], [], null, [], []);
-            var condition = Aml.Core.Cases.Conditions.SourceConditions.Determine(profile, false, d.Text, DateOnly.FromDateTime(DateTime.UtcNow)).Single();
+            var condition = Aml.Core.Cases.Conditions.SourceConditions.Determine(profile, false, NewsStageReading.Read([d.Text], profile.Names, []), DateOnly.FromDateTime(DateTime.UtcNow)).Single();
             var rule = condition.LegalStage.ToString(); var basis = condition.LegalStageBasis ?? "(none)";
             c[(gold, rule)] = c.GetValueOrDefault((gold, rule)) + 1;
             var bc = basisCounts.GetValueOrDefault(basis); basisCounts[basis] = (bc.N + 1, bc.Correct + (gold == rule ? 1 : 0));

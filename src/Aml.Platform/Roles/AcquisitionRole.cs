@@ -1,3 +1,4 @@
+using Aml.Hosting.Host;
 using Aml.Hosting.PublicTextReading;
 using Aml.Platform.PublicTextReading;
 
@@ -8,7 +9,7 @@ internal static class AcquisitionRole
 {
     public static void Compose(WebApplicationBuilder builder)
     {
-        var batchOptions = PlatformRole.Batch(builder.Configuration);
+        var batchOptions = builder.Configuration.ReadBatchOptions();
         builder.Services.AddCloudPageWork(builder.Services.AddCloudPages(builder.Configuration), batchOptions);
         // Without the model a page would be kept READ with no judgment, and nothing reads it again.
         PlatformRole.Require(builder.Configuration, "StageModels:LlmUrl");

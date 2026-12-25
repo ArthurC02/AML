@@ -1,5 +1,4 @@
 using Aml.Core.IdentityAdjudication.PairEvidence.Notes;
-using Aml.Core.PartiesAndLists.Parties;
 using Aml.Core.PartiesAndLists.Profiles;
 using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.Identifiers;
@@ -12,9 +11,6 @@ namespace Aml.Core.IdentityAdjudication.PairEvidence;
 /// </summary>
 internal sealed record PairTexts(IReadOnlyList<NewsStated> News, IReadOnlyList<IReadOnlyList<NewsIdentifier>> Stated, NotesEvents.Reading? Notes)
 {
-    internal static PairTexts Read(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, DateOnly? asOf = null, List<string>? findings = null) =>
-        Of(ReadNews(p, news), PairNotes.ReadNotes(s, p, asOf), asOf, findings);
-
     internal static PairTexts Of(IReadOnlyList<NewsStated> news, NotesEvents.Reading? notes = null, DateOnly? asOf = null, List<string>? findings = null) =>
         new(news, NewsStatedCheck.Stated(news, asOf, findings), notes);
 

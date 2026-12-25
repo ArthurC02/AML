@@ -277,7 +277,7 @@
     </statement>
 
     <statement id="Job.Complete" kind="Update">
-      <description>Success, with lineage to the Case and revision. Only the lease owner may finish the job. An ANALYZE_CASE's payload, the customer's whole input, is cleared: nothing reads it after success (the Case's input is in case_input). The other payloads hold no customer data and stay (Page.RequeueFetchJob runs a succeeded FETCH_PAGE again from its own).</description>
+      <description>Success, with lineage to the Case and revision. Only the lease owner may finish the job. An ANALYZE_CASE's payload, the customer's whole input, is cleared: nothing reads it after success (the Case's input is in case_input). The other payloads hold no customer data and stay.</description>
       <sql><![CDATA[
         UPDATE job
         SET status = 'SUCCEEDED', case_id = @caseId, analysis_revision = @revision, completed_at = @now,
@@ -465,7 +465,7 @@
     </statement>
 
     <statement id="Page.ExpiredTransientPages" kind="Select">
-      <description>The transient bound: every transient page whose latest request is at or before @before, read through the partial index ix_web_page_last_request (transient pages only, 0013); never one still PENDING (its fetch job would find no page to store).</description>
+      <description>The transient bound: every transient page whose latest request is at or before @before, read through the partial index ix_web_page_last_request (transient pages only); never one still PENDING (its fetch job would find no page to store).</description>
       <sql><![CDATA[
         SELECT page_id FROM web_page
         WHERE transient = 1 AND last_requested_at <= @before AND status <> 'PENDING'
@@ -492,33 +492,12 @@
     </statement>
 
     <statement id="Page.StrandedPages" kind="Select">
-      <description>The ids of the pages PENDING since at or before @before whose job id names no job, from the partial index ix_web_page_pending alone (0011), which holds every column read here: no page row is read. A FETCH_PAGE job row is deleted only by Page.DeleteFetchJobs, never while its page is PENDING, and stays when its job finishes: a PENDING page with no row under its job id was never given its job.</description>
+      <description>The ids of the pages PENDING since at or before @before whose job id names no job, from the partial index ix_web_page_pending alone, which holds every column read here: no page row is read. A FETCH_PAGE job row is deleted only by Page.DeleteFetchJobs, never while its page is PENDING, and stays when its job finishes: a PENDING page with no row under its job id was never given its job.</description>
       <sql><![CDATA[
         SELECT p.page_id
         FROM web_page p
         WHERE p.status = 'PENDING' AND p.requested_at <= @before AND p.job_id IS NOT NULL
           AND NOT EXISTS (SELECT 1 FROM job j WHERE j.job_id = p.job_id)
-      ]]></sql>
-    </statement>
-
-    <statement id="Page.RequeueFetchJob" kind="Update">
-      <description>The page store's own FETCH_PAGE job, run before Page.PageUnderKeyJob, with its arguments and only where that statement will move the page: the job under another id holding @idempotencyKey, when it has finished (SUCCEEDED or DEAD_LETTER), back to PENDING with a fresh retry budget as Job.Rerun gives one, due at @now, so the page put under it is fetched. A job PENDING or RUNNING is left as it is: it stores the page's outcome itself.</description>
-      <sql><![CDATA[
-        UPDATE job
-        SET status = 'PENDING', attempt_count = 0, release_count = 0, next_attempt_at = @now, error_code = NULL, completed_at = NULL
-        WHERE idempotency_key = @idempotencyKey AND job_id <> @jobId AND status IN ('SUCCEEDED', 'DEAD_LETTER')
-          AND EXISTS (SELECT 1 FROM web_page p WHERE p.page_id = @pageId AND p.status = 'PENDING' AND p.job_id = @jobId)
-      ]]></sql>
-    </statement>
-
-    <statement id="Page.PageUnderKeyJob" kind="Update">
-      <description>A page PENDING under @jobId whose job could not be queued because a job under another id holds its key (a store written before job ids followed from the key) put under that job and its batch, which then stores the page's outcome (queued again first by Page.RequeueFetchJob when it had finished). No row when no other job holds the key.</description>
-      <sql><![CDATA[
-        UPDATE web_page
-        SET job_id = (SELECT j.job_id FROM job j WHERE j.idempotency_key = @idempotencyKey),
-            batch_id = (SELECT j.batch_id FROM job j WHERE j.idempotency_key = @idempotencyKey)
-        WHERE page_id = @pageId AND status = 'PENDING' AND job_id = @jobId
-          AND EXISTS (SELECT 1 FROM job j WHERE j.idempotency_key = @idempotencyKey AND j.job_id <> @jobId)
       ]]></sql>
     </statement>
 

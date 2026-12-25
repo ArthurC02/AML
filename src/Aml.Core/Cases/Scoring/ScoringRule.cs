@@ -86,9 +86,11 @@ public sealed record ScoringPolicy
     };
 }
 
-/// <summary>It decides nothing: no deciding code reads it (the build's AML0012; user, 2026-12-07).</summary>
+/// <summary>It decides nothing: no deciding code reads it (the build's AML0012).</summary>
 public static class ScoringRule
 {
+    private static readonly ScoringPolicy p = ScoringPolicy.Proposed;
+
     public const string DobDay = "SCORE_DOB_DAY";
     public const string DobMonth = "SCORE_DOB_MONTH";
     public const string DobYear = "SCORE_DOB_YEAR";
@@ -114,23 +116,17 @@ public static class ScoringRule
         + "身分與名單條件由規則判定，結論與理由碼見上方，分數不判定任何結果。評分權重為提案，未經核准。";
 
     /// <param name="fromPage">A person read from a received page: its own fields count at the news factor.</param>
-    public static EvidenceScore Account(IdentityResult identity, IReadOnlyList<SourceCondition> conditions, bool entityRecord, bool fromPage, ScoringPolicy? policy = null)
-    {
-        var p = policy ?? ScoringPolicy.Proposed;
-        var record = fromPage ? SourceKind.AllowlistedNews : SourceKind.OfficialList;
-        return new(Note, p.Version, p.Approval, Identity(identity, entityRecord, p, record), [.. conditions.Select(c => Condition(c, p))]);
-    }
+    public static EvidenceScore Account(IdentityResult identity, IReadOnlyList<SourceCondition> conditions, bool entityRecord, bool fromPage) =>
+        new(Note, p.Version, p.Approval, Identity(identity, entityRecord, fromPage ? SourceKind.AllowlistedNews : SourceKind.OfficialList), [.. conditions.Select(Condition)]);
 
     /// <summary>A validated hard conflict is listed alone; a pending or downgraded one with <see cref="HeldPendingValidation"/> and the caps.</summary>
-    public static IdentityScore Identity(IdentityResult r, bool entityRecord, ScoringPolicy? policy = null,
-        SourceKind record = SourceKind.OfficialList, SourceKind text = SourceKind.AllowlistedNews)
+    public static IdentityScore Identity(IdentityResult r, bool entityRecord, SourceKind record = SourceKind.OfficialList)
     {
-        var p = policy ?? ScoringPolicy.Proposed;
         var e = r.Evidence;
         var veto = r.Decision == IdentityDecision.NoMatch ? r.HardConflict : null;
         // A veto's own group, the one whose evidence carries its code, is a row at 0 (docs/feature/scoring-rule.md#how-todays-pieces-map).
         var items = e.Values.OrderBy(v => v.Group)
-            .Select(v => veto is not null && v.Detail == veto ? Item(v, p, record, text) with { Code = null, Points = 0m } : Item(v, p, record, text)).ToList();
+            .Select(v => veto is not null && v.Detail == veto ? Item(v, record) with { Code = null, Points = 0m } : Item(v, record)).ToList();
         if (veto is not null) return new(items, new List<string> { veto }, items.Sum(i => i.Points));
         // The concluding rule is named: its points alone may look small or large.
         IEnumerable<string> concluding = r.Decision is IdentityDecision.Match or IdentityDecision.NoMatch ? r.ReasonCodes.Where(Concluding.Contains) : [];
@@ -158,8 +154,9 @@ public static class ScoringRule
 
     // A DOB conflict is a veto outside the sum. AGE_IMPLAUSIBLE_AT_DOCUMENT gives 0: a weight for it would be a new
     // unapproved weight, and it is a hint for the reviewer, not evidence to sum.
-    private static ScoreItem Item(Evidence v, ScoringPolicy p, SourceKind field, SourceKind news)
+    private static ScoreItem Item(Evidence v, SourceKind field)
     {
+        const SourceKind news = SourceKind.AllowlistedNews;
         (decimal Points, string? Code, SourceKind Source) x = (v.Group, v.Direction, v.Strength) switch
         {
             (Document, Direction.Support, _) => (p.Document, ReasonCodes.UniqueIdentifierAgreement, field),
@@ -184,11 +181,10 @@ public static class ScoringRule
         return new(EnumCodes.Code(v.Group), x.Code, x.Points * reliability, x.Source, reliability, v.Status, v.Strength, v.Direction, v.Sources);
     }
 
-    public static ConditionScore Condition(SourceCondition c, ScoringPolicy? policy = null)
+    public static ConditionScore Condition(SourceCondition c)
     {
-        var p = policy ?? ScoringPolicy.Proposed;
         if (c.Basis == Cases.Conditions.ConditionBasis.PageReading)
-            return SourcePerson(c.LegalStage, !c.ReasonCodes.Contains(SourceConditions.PagePersonNotSuspect), SourceKind.AllowlistedNews, p, c.Type);
+            return SourcePerson(c.LegalStage, !c.ReasonCodes.Contains(SourceConditions.PagePersonNotSuspect), SourceKind.AllowlistedNews, c.Type);
         // A firm a page's judgment names: no stage is read, so no stage points; NOT_HIT (a page judged not negative) scores 0.
         if (c.Basis == Cases.Conditions.ConditionBasis.PageJudgment)
             return c.Status == ConditionStatus.NotHit
@@ -206,9 +202,8 @@ public static class ScoringRule
     }
 
     /// <summary>A stage UNKNOWN or no answer is UNKNOWN by rule, outside the sum.</summary>
-    public static ConditionScore SourcePerson(LegalStage? stage, bool suspect, SourceKind source, ScoringPolicy? policy = null, ListType type = ListType.AdverseMedia)
+    public static ConditionScore SourcePerson(LegalStage? stage, bool suspect, SourceKind source, ListType type = ListType.AdverseMedia)
     {
-        var p = policy ?? ScoringPolicy.Proposed;
         if (stage is not { } s || !p.Stage.TryGetValue(s, out var points))
             return new(type, [], [ConditionStageUnknown], 0);
         var reliability = p.Reliability[source];

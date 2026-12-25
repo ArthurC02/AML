@@ -1,6 +1,6 @@
 # The Platform on GCP
 
-How the public-data platform (`src/Aml.Platform`) becomes deployable in the three layers of the user's GCP picture (2026-12-24): collection and search, extraction and evidence, the bank's API, over a shared governance layer. The picture is the target and is not changed here. What the platform answers is [the platform contract](../feature/platform-contract.md); deciding about a customer is the bank's and no part of this. Nothing in this plan is applied to a cloud account: that needs the user's project and word.
+How the public-data platform (`src/Aml.Platform`) runs in the three layers of the user's GCP picture (2026-12-24), which is the target and is not changed here: collection and search, extraction and evidence, the bank's API, over a shared governance layer. What the platform answers is [the platform contract](../feature/platform-contract.md). Nothing here is applied to a cloud account: that needs the user's project and word.
 
 ## Services
 
@@ -71,28 +71,28 @@ A judgment is due when it is new, `FAILED`, or was fetched before the end of the
 
 ## Packages of work
 
-| # | Package | State |
-|---|---|---|
-| 1 | Google identity without keys: tokens from the metadata server on GCP, from workload identity federation on the bank's cluster; the bank's client sends an identity token ([identity of the caller](../feature/platform-contract.md#operating-it)); Gemini through Vertex AI ([on Vertex AI](../feature/external-sources.md#on-vertex-ai)) | built, never run in a real project |
-| 2 | Pages in Cloud Storage and their tasks in Cloud Tasks, behind `IPageStore`, with the task's work and the sweep | built (`CloudPageStore`, `PageWork`, `PageSweeper`, `CloudPagesConfiguration`); composed by each role |
-| 3 | The facts of a kept page as BigQuery rows, behind `IFactStore` ([how a reading is written](../feature/platform-contract.md#how-a-reading-is-written)) | built (`AddFactStore`, called by `acquisition`), not run against a real project |
-| 4 | [Infrastructure definitions](../feature/system-overview.md#infrastructure-definitions) of the whole picture | written; validated and planned against a mocked provider, applied to a [fake of Google's API](#rehearsed-offline), never to a real project |
-| 5 | The three roles composed; the task and sweep endpoints; health without a database | built (`Aml.Platform/Roles`), run as three hosts in one test over a fake of the cloud and as [three containers](#rehearsed-offline), never in a real project |
-| 6 | `lookupPersons`: `name_key` written with a reading, and looked up in memory (below) | the platform's side built, not run against a real project ([the operation](../feature/platform-contract.md#operations)); `evidence-api` serves it (`AddPersonLookup`, `MapLookups`); the bank's client is built for judgments ([a Case's judgment lookup](../feature/external-sources.md#the-judgment-lookup-of-a-case)), the two not yet run together |
-| 7 | The [collection](#collection) of [court judgments](../feature/external-sources.md#court-judgments-source-1), `POST /internal/collection` on `search` and their reading in `acquisition` | built (`JudgmentCollector`, `JudgmentApi`, `JudgmentProgressObject`, `AddJudgmentCollection`), run against invented answers only; no account exists |
-| 8 | A site's delay kept among the instances that fetch, so `acquisition` scales out ([among instances](../feature/external-sources.md#among-instances)) | built (`ISiteTurns`, `BucketSiteTurns`), registered by `AddCloudPages`; not run against a real bucket |
-| 9 | The stage classifier and news models on the platform, from a bucket mounted read-only (below) | defined, never applied; `models_version` unset by default, and then stages there are read by the rules and Gemma alone |
+All of it is built or written, and none has run in a real project.
+
+| Package | Where |
+|---|---|
+| Google identity without keys ([identity of the caller](../feature/platform-contract.md#operating-it)); Gemini through [Vertex AI](../feature/external-sources.md#on-vertex-ai) | `Infra/GoogleCloud` |
+| pages in Cloud Storage and their tasks in Cloud Tasks, behind `IPageStore`, with the task's work and the sweep | `CloudPageStore`, `PageWork`, `PageSweeper` |
+| the facts of a kept page as BigQuery rows, behind `IFactStore` ([how a reading is written](../feature/platform-contract.md#how-a-reading-is-written)) | `AddFactStore` |
+| the [infrastructure definitions](../feature/system-overview.md#infrastructure-definitions) of the whole picture | `deploy/cloud` |
+| the three roles composed; the task and sweep endpoints; health without a database | `Aml.Platform/Roles` |
+| `lookupPersons`: `name_key` written with a reading, and looked up in memory ([below](#choices)); not yet run together with the bank's [judgment lookup](../feature/external-sources.md#the-judgment-lookup-of-a-case) | `AddPersonLookup`, `MapLookups` |
+| the [collection](#collection) of court judgments | `JudgmentCollector`, `JudgmentApi`, `JudgmentProgressObject` |
+| a site's delay kept [among the instances](../feature/external-sources.md#among-instances) that fetch | `ISiteTurns`, `BucketSiteTurns` |
+| the stage classifier and news models from a bucket mounted read-only ([below](#choices)); `models_version` unset by default, and then the rules and Gemma alone read | `deploy/cloud/extraction.tf` |
 
 ## Rehearsed offline
 
-On 2026-12-24 the whole deployment was rehearsed with no account: real tools and real images against stand-ins for Google. What it shows is what the tools and our code do; what Google does is only as good as the stand-in.
+On 2026-12-24 the whole deployment was rehearsed with no account: real tools and real images against stand-ins for Google. It shows what the tools and our code do; what Google does is only as good as the stand-in.
 
-| Rehearsed | With | Found |
-|---|---|---|
-| Apply, apply again, interrupt, destroy | the real OpenTofu and provider against a fake of Google's API that checks each request against Google's published schema | all 116 resources in one apply when nothing fails. A service whose first start failed could not be replaced while protected, so [`deploy.sh`](../../deploy/README.md#apply-for-the-person-who-applies-it) protects the services once they have started. The provider does not retry a right that is not in force yet; applying again converges. A killed apply left 15 resources outside the state, an interrupted one none |
-| The two images and the three services | the images, emulators of Cloud Storage and BigQuery, a stand-in for Cloud Tasks and the identity services | the images did not build, because the build's own checks need the test project's file; CI builds them now. Address to read page to lookup works, also with two instances of each service, a restart in the middle and BigQuery away for 14 s, with nothing written twice; the SQL runs. Ready 1 to 2 s after the start |
-| Rights | each Google call the code makes against Google's lists of roles | none missing; `evidence-api` had one it did not use |
-| The bank's side | a local Kubernetes with Calico | one apply, ready in about 20 s; the network policy refuses everything it does not name, each refusal checked against the same connection without the policy. Deleting the pod started its successor before it had ended, so the host is a StatefulSet now |
+- **Apply, apply again, interrupt, destroy**, against a fake of Google's API that checks each request against Google's published schema: all 116 resources in one apply when nothing fails. The provider does not retry a right that is not in force yet; applying again converges. A killed apply left 15 resources outside the state, an interrupted one none.
+- **The images and the three services**, over emulators of Cloud Storage and BigQuery and a stand-in for Cloud Tasks and the identity services: address to read page to lookup works, also with two instances of each service, a restart in the middle and BigQuery away for 14 s, with nothing written twice; the SQL runs. Ready 1 to 2 s after the start.
+- **Rights**: each Google call the code makes against Google's lists of roles, none missing.
+- **The bank's side**, on a local Kubernetes with Calico: one apply, ready in about 20 s; the network policy refuses everything it does not name, each refusal checked against the same connection without the policy.
 
 Not shown by any of it: Google's own decisions on rights, keys and quota, the GPU instance's driver, the VPN, Cloud Tasks' real timing, and that BigQuery undoes a transaction that fails half way (the emulator does not).
 

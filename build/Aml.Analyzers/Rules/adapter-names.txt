@@ -1,4 +1,4 @@
-# AML0022. A technology meets the core through a port (ports and adapters, user 2026-12-13): its name appears only in its
+# AML0022. A technology meets the core through a port (ports and adapters): its name appears only in its
 # adapter and where an adapter is chosen. Read in every src/ project over the whole text, comments and literals included.
 # "composition <path>…": where every name may appear, the composition roots and the files that read settings and choose an adapter, each by name.
 # "<name> <path>…": a technology's or vendor's name and the adapters that hold it. A path ending in / is a folder, * one segment.

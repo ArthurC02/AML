@@ -12,7 +12,6 @@ Pipeline: `tools/news-model/README.md`. What is learned, the gates and the curre
 
 - Data first: fix confirmed label errors before training; stop a run as soon as an input or label error is found.
 - Tell the user before a training run starts and after it ends; it needs no approval (user, 2026-11-26, 2026-12-22; skill `colab-job`). No GPU here: train only on Colab, small models on T4.
-- After every run, confirm yourself that `colab sessions` lists no `aml` session; stop any that remains and check again.
 - The news gate is end-to-end Profile-person F1 on both development sets at 0.40, each strictly above 0.95
   for the same pair (`2TP > 19(FP+FN)`). The all-person strict score and historical recall are reported alongside.
   See the [scoring commands](../../../tools/news-model/README.md) and [news gate](../../../docs/plan/model-training.md#acceptance-has-three-gates).
@@ -23,18 +22,10 @@ Pipeline: `tools/news-model/README.md`. What is learned, the gates and the curre
 
 ## Locations
 
-Set the paths for this host in the environment:
-
-- `AML_DATA`: labelled material (`labels/` with the label round folders, `judgments/`, `press/`, `news/`).
-- `AML_TRAIN`: training workspace (`data-r*/` rounds, `data-dev2/`, `data-synth/`, `models/bert-base-chinese/`,
-  `downloads/`, `measurements/`, the Python venv).
-- `AML_COLAB_HOME`: the folder mounted at `/home/colab` in the colab container (job folders, packages).
-- `AML_EVAL`: the working folder of the .NET evaluator `tools/Aml.NewsEval` (which `e2e.sh` builds from the repo):
-  its documents `dev.jsonl` / `train.jsonl` come from the data bundle.
-- Arguments: `--out <dir>` (rows), `--rows <round dir>`, `--start <native model dir>`, `--parent <job dir>`, the
-  download dir of `run_job.sh`, the pair folder of `e2e.sh`.
-
-Check the configured directories against the inputs in the README.
+Set `AML_DATA`, `AML_TRAIN`, `AML_COLAB_HOME` and `AML_EVAL` for this host (what each holds:
+`docs/plan/model-training.md#data`) and check them against the inputs in the README. The rest are arguments:
+`--out <dir>` (rows), `--rows <round dir>`, `--start <native model dir>`, `--parent <job dir>`, the download dir of
+`run_job.sh`, the pair folder of `e2e.sh`.
 
 ## Steps
 
@@ -45,8 +36,7 @@ Check the configured directories against the inputs in the README.
 3. Job: `build_job.py ev|ner <name> --start ... --rows ...` (ev: `--parent` the previous job keeps dev rows
    comparable; `--add`/`--repeat` for extra rows). It must end with `ok job<name>`; read its counts (label edits vs
    parent, rows loaded, over 512).
-4. Ask the user for the run. Then `colabjob.py package` + `check` (`ALL OK`), `run_job.sh <name> T4 <download dir>`,
-   and confirm `colab sessions` shows no `aml` session.
+4. Run it by the skill `colab-job` on a T4; the files to require from the trainer are in the README ("Train, export, measure").
 5. Export the downloaded weights and assemble a new pair as in the README. From the repository root run
    `bash tools/news-model/e2e.sh <tag> <pair>` (prefix with `rtk proxy`).
 6. Decide on the end-to-end counts against the retained pair (same measure, same dev revision); update

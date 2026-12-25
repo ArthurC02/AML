@@ -1,5 +1,4 @@
 -- Portable DDL (see docs/feature/pipeline-api-and-batch.md#persistence): app-supplied text ids, UTC ISO-8601 text timestamps, enums as text.
--- The PoC has one schema script: when the schema or the stored JSON format changes, the database is deleted and rebuilt.
 CREATE TABLE aml_case (
     case_id            TEXT    NOT NULL PRIMARY KEY,
     subject_ref        TEXT    NOT NULL,
@@ -35,19 +34,22 @@ CREATE TABLE case_input (
     CONSTRAINT fk_input_case FOREIGN KEY (case_id) REFERENCES aml_case (case_id)
 );
 
--- What a revision was computed from: input file hashes, Profile versions and rule-set versions.
+-- What a revision was computed from: input file hashes, Profile versions, rule-set versions and the numbers in force.
 CREATE TABLE analysis_lineage (
-    case_id               TEXT    NOT NULL,
-    revision              INTEGER NOT NULL,
-    schema_version        INTEGER NOT NULL,
-    source_policy_version TEXT    NOT NULL,
-    code_catalog_version  TEXT    NOT NULL,
-    app_version           TEXT    NOT NULL,
-    as_of                 TEXT    NOT NULL, -- analysis date (the bank's local day in Analysis:TimeZone, yyyy-MM-dd) the time-dependent rules ran on
-    input_files_json      TEXT    NOT NULL,
-    profiles_json         TEXT    NOT NULL,
-    news_model_version    TEXT    NULL,     -- the news models that read an attached article; NULL when none ran
-    pages_json            TEXT    NULL,     -- the received pages used, each with its text hash; NULL when none (the text is in case_input)
+    case_id                 TEXT    NOT NULL,
+    revision                INTEGER NOT NULL,
+    schema_version          INTEGER NOT NULL,
+    source_policy_version   TEXT    NOT NULL,
+    code_catalog_version    TEXT    NOT NULL,
+    app_version             TEXT    NOT NULL,
+    as_of                   TEXT    NOT NULL, -- analysis date (the bank's local day in Analysis:TimeZone, yyyy-MM-dd) the time-dependent rules ran on
+    input_files_json        TEXT    NOT NULL,
+    profiles_json           TEXT    NOT NULL,
+    news_model_version      TEXT    NULL,     -- the news models that read an attached article; NULL when none ran
+    pages_json              TEXT    NULL,     -- the received pages used, each with its text hash; NULL when none (the text is in case_input)
+    name_frequency_json     TEXT    NOT NULL, -- the direct name and birth match's name statistics, one entry per country: country, source, factor, limit
+    match_weight_parameters TEXT    NOT NULL, -- the match weight's parameter set version
+    score_policy_version    TEXT    NOT NULL, -- the scoring rule's policy version
     CONSTRAINT pk_analysis_lineage PRIMARY KEY (case_id, revision),
     CONSTRAINT fk_lineage_analysis FOREIGN KEY (case_id, revision) REFERENCES case_analysis (case_id, revision)
 );
@@ -135,6 +137,8 @@ CREATE TABLE job (
 );
 CREATE UNIQUE INDEX uq_job_idempotency ON job (idempotency_key);
 CREATE INDEX ix_job_batch_status ON job (batch_id, status);
+-- A batch's items in page order, so a page (Job.ListItems) reads its rows from the index instead of sorting the whole batch.
+CREATE INDEX ix_job_batch_order ON job (batch_id, created_at, job_id);
 -- Claiming walks PENDING jobs in claim order and stops at the limit: no sort of the whole queue, and a job still waiting
 -- out a retry delay is skipped inside the index.
 CREATE INDEX ix_job_claim ON job (status, priority DESC, created_at, next_attempt_at);
@@ -149,5 +153,68 @@ CREATE TABLE list_profile (
     CONSTRAINT pk_list_profile PRIMARY KEY (profile_id, version)
 );
 
+-- Pages received by URL (docs/feature/external-sources.md#received-url-source-2): one row per canonical URL, its latest fetch.
+CREATE TABLE web_page (
+    page_id             TEXT    NOT NULL PRIMARY KEY, -- SHA-256 of canonical_url, 64 lower-case hex
+    canonical_url       TEXT    NOT NULL,
+    status              TEXT    NOT NULL,             -- PENDING, READ, REFUSED, FAILED
+    problem             TEXT    NULL,                 -- a PAGE_PROBLEM code when REFUSED or FAILED
+    requested_at        TEXT    NOT NULL,             -- the request its fetch belongs to
+    job_id              TEXT    NULL,                 -- the FETCH_PAGE job the page is queued under; an outcome of any other job is not stored
+    batch_id            TEXT    NULL,
+    final_url           TEXT    NULL,
+    media_type          TEXT    NULL,
+    title               TEXT    NULL,
+    fetched_at          TEXT    NULL,
+    content_hash        TEXT    NULL,                 -- SHA-256 of the body as received
+    published_on        TEXT    NULL,                 -- ISO at its precision (YYYY, YYYY-MM, YYYY-MM-DD); NULL when MISSING
+    published_on_source TEXT    NULL,                 -- METADATA, TEXT, UPDATE_DATE or MISSING for a READ page
+    transient           INTEGER NOT NULL DEFAULT 0,   -- 1: held only until the bank has taken it (platform-contract.md#transient-bound); 0: kept
+    last_requested_at   TEXT    NULL,                 -- a transient page's latest request, from which its bound counts; NULL on a kept page
+    -- Last, as in job: the long columns.
+    main_text           TEXT    NULL,
+    reading_json        TEXT    NULL
+);
+-- The transient bound (Page.ExpiredTransientPages) runs with every submit: over the transient pages alone, it reads no kept row.
+CREATE INDEX ix_web_page_last_request ON web_page (last_requested_at) WHERE transient = 1;
+-- The job worker's upkeep (Page.StrandedPages) runs every round: over the PENDING pages alone and holding every column it
+-- reads, so it reads no page row.
+CREATE INDEX ix_web_page_pending ON web_page (requested_at, job_id, page_id) WHERE status = 'PENDING';
+
+-- The grounding search's runs, stored with the Case (docs/feature/external-sources.md#grounding-search-source-3): the queries
+-- (the subject's name forms) and results as JSON. status, problem and completed_at are columns too, so the job store fails a
+-- run whose SEARCH_WEB job dead-letters in the same transaction.
+CREATE TABLE search_run (
+    search_id    TEXT NOT NULL PRIMARY KEY,
+    case_id      TEXT NOT NULL,
+    status       TEXT NOT NULL,             -- QUEUED, WAITING, COMPLETED, FAILED
+    problem      TEXT NULL,                 -- the dead job's error code when FAILED
+    job_id       TEXT NOT NULL,
+    requested_at TEXT NOT NULL,
+    completed_at TEXT NULL,
+    write_intent TEXT NULL,                 -- what its job set out to write before it wrote a Case revision, as JSON (pipeline-api-and-batch.md#controls, checkpoint); NULL when it never wrote
+    run_json     TEXT NOT NULL,
+    CONSTRAINT fk_search_case FOREIGN KEY (case_id) REFERENCES aml_case (case_id)
+);
+CREATE INDEX ix_search_job ON search_run (job_id);
+-- A Case summary reads the Case's latest search and judgment lookup (docs/feature/pipeline-api-and-batch.md#views).
+CREATE INDEX ix_search_case ON search_run (case_id, requested_at, search_id);
+
+-- A Case's judgment lookups, stored with it (docs/feature/external-sources.md#the-judgment-lookup-of-a-case): what each checked and
+-- could not check, as JSON, never a name or a birth year; the columns as in search_run, for its LOOK_UP_JUDGMENTS job.
+CREATE TABLE judgment_lookup_run (
+    lookup_id    TEXT NOT NULL PRIMARY KEY,
+    case_id      TEXT NOT NULL,
+    status       TEXT NOT NULL,             -- QUEUED, COMPLETED, NOT_SUPPORTED, FAILED
+    problem      TEXT NULL,                 -- the dead job's error code when FAILED
+    job_id       TEXT NOT NULL,
+    requested_at TEXT NOT NULL,
+    completed_at TEXT NULL,
+    run_json     TEXT NOT NULL,
+    CONSTRAINT fk_judgment_lookup_case FOREIGN KEY (case_id) REFERENCES aml_case (case_id)
+);
+CREATE INDEX ix_judgment_lookup_job ON judgment_lookup_run (job_id);
+CREATE INDEX ix_judgment_lookup_case ON judgment_lookup_run (case_id, requested_at, lookup_id);
+
 -- The format of this file; must equal StoredFormat.Version (checked at startup and by SqliteDatabaseTests).
-PRAGMA user_version = 17;
+PRAGMA user_version = 18;

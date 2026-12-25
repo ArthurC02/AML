@@ -30,9 +30,9 @@ public class StoredEnumTests
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<IdentityResult>(node.ToJsonString(), AmlJson.Options));
     }
 
-    // The stored and returned JSON: sources as an array of ids, left out when null; a result stored before the field reads as null.
+    // The stored and returned JSON: sources as an array of ids, left out when null.
     [Fact]
-    public void Sources_round_trip_and_a_stored_evidence_without_them_reads()
+    public void An_evidence_round_trips_with_and_without_its_sources()
     {
         var with = new Evidence(EvidenceGroup.StatedGender, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.NewsGenderDifference, "新聞所載性別 女", ["DJ:1#news", "PAGE-1"]);
         var json = JsonSerializer.Serialize(with, AmlJson.Options);
@@ -43,9 +43,5 @@ public class StoredEnumTests
         var plain = JsonSerializer.Serialize(without, AmlJson.Options);
         Assert.DoesNotContain("sources", plain, StringComparison.Ordinal);
         Assert.Equal(without, JsonSerializer.Deserialize<Evidence>(plain, AmlJson.Options));
-
-        const string stored = """{"group":"STATED_AGE","direction":"CONFLICT","status":"CONFLICT","strength":"NONE","detail":"AGE_DIFFERENCE_AT_REPORT","note":"x","isSupport":false}""";
-        var read = JsonSerializer.Deserialize<Evidence>(stored, AmlJson.Options)!;
-        Assert.Equal((EvidenceGroup.StatedAge, ReasonCodes.AgeDifferenceAtReport, (IReadOnlyList<string>?)null), (read.Group, read.Detail, read.Sources));
     }
 }

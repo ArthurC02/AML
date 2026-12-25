@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Aml.Core.Cases.Conditions;
+using Aml.Core.PublicTextReading;
 using Aml.Core.PublicTextReading.NamedPersons;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Core.SharedKernel.Ids;
@@ -114,7 +115,7 @@ internal static class FreshPool
             {
                 var profile = MeasurementProfile.For(person.Forms);
                 replay.Key = (doc.Doc, person.Id);
-                var readers = SourceConditions.Determine(profile, false, doc.Text, DateOnly.FromDateTime(DateTime.UtcNow), stageReaders: [stage, replay]).Single().StageReaders;
+                var readers = SourceConditions.Determine(profile, false, NewsStageReading.Read([doc.Text], profile.Names, [stage, replay]), DateOnly.FromDateTime(DateTime.UtcNow)).Single().StageReaders;
                 string Of(string name) => readers?.FirstOrDefault(r => r.Reader == name)?.Stage?.ToString() ?? "MISSING";
                 rows.Add(string.Join('\t', doc.Doc, person.Id, Of("rules"), Of("classifier"), Of("llm")));
             }

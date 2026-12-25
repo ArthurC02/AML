@@ -5,7 +5,6 @@ using Aml.Core.SharedKernel.Normalization;
 
 namespace Aml.Core.Cases.Conditions;
 
-/// <summary>List-type determination and source conditions (docs/decisions.md#sources-and-list-types).</summary>
 public static class SourceConditions
 {
     public const string PolicyVersion = "source-policy-0.5";
@@ -27,33 +26,16 @@ public static class SourceConditions
 
     private static readonly Decision Unmapped = new(ListType.Unknown, ConditionStatus.Unknown, ConditionBasis.Unmapped, UnmappedCategory);
 
+    public static bool TakesNewsReading(SourceProfile profile, bool isRca, ListFlags? flags = null) =>
+        Decide(profile, isRca, flags ?? ListFlags.None).Decided.Any(d => d.Type == ListType.AdverseMedia);
+
     /// <summary>
     /// A flag with a value (NO counts) wins over a contradicting category, recording the conflict, except that NO never
     /// clears a Sanction or RCA category: that condition is UNKNOWN.
     /// </summary>
+    /// <param name="reading">Null: no news. That it was read for the Profile's names is trusted, not checked.</param>
     /// <param name="asOf">A Case's is the bank's local date (Analysis:TimeZone).</param>
-    public static IReadOnlyList<SourceCondition> Determine(SourceProfile profile, bool isRca, string? news, DateOnly asOf, ListFlags? flags = null,
-        IReadOnlyList<IStageReader>? stageReaders = null) =>
-        DetermineWithNews(profile, isRca, news is null ? [] : [news], asOf, flags, stageReaders);
-
-    /// <summary>The news is read (and the models asked) only when an ADVERSE_MEDIA condition takes the reading.</summary>
-    public static IReadOnlyList<SourceCondition> DetermineWithNews(SourceProfile profile, bool isRca, IReadOnlyList<string> news, DateOnly asOf,
-        ListFlags? flags = null, IReadOnlyList<IStageReader>? stageReaders = null)
-    {
-        flags ??= ListFlags.None;
-        profile = WithMostSevereEntry(profile, isRca, flags, asOf);
-        var (decided, conflict) = Decide(profile, isRca, flags);
-        var reading = TakesReading(decided) ? NewsStageReading.Read(news, profile.Names, stageReaders ?? []) : null;
-        return Conditions(decided, conflict, profile, reading, asOf);
-    }
-
-    public static bool TakesNewsReading(SourceProfile profile, bool isRca, ListFlags? flags = null) =>
-        TakesReading(Decide(profile, isRca, flags ?? ListFlags.None).Decided);
-
-    private static bool TakesReading(List<Decision> decided) => decided.Any(d => d.Type == ListType.AdverseMedia);
-
-    /// <summary>From a reading made elsewhere (null: no news); that it was read for the Profile's names is trusted, not checked.</summary>
-    public static IReadOnlyList<SourceCondition> DetermineFromReading(SourceProfile profile, bool isRca, NewsStageReading? reading, DateOnly asOf,
+    public static IReadOnlyList<SourceCondition> Determine(SourceProfile profile, bool isRca, NewsStageReading? reading, DateOnly asOf,
         ListFlags? flags = null)
     {
         flags ??= ListFlags.None;

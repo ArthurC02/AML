@@ -1,20 +1,48 @@
 using System.Diagnostics;
+using System.Threading.RateLimiting;
 using Aml.Api.Host;
 using Aml.Core.Cases.Report;
 using Aml.Core.SharedKernel.Ids;
 using Aml.Hosting.Host;
+using Aml.Infra.Cases.Report.Xlsx;
 using Aml.Services.Cases;
 using Aml.Services.Host;
 using Aml.Services.Ports;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.OpenApi;
 
 namespace Aml.Api.Cases;
 
 internal static partial class CaseReportEndpoints
 {
-    /// <summary>The rate-limiting policy of the report endpoint: a concurrency limit with a queue.</summary>
-    public const string ReportLimit = "report";
+    private const string ReportLimit = "report";
+
+    public static void AddCaseReport(this IServiceCollection services, IConfiguration configuration)
+    {
+        var concurrency = configuration.GetValue<int?>("Api:ReportConcurrency") ?? 16;
+        var queue = configuration.GetValue<int?>("Api:ReportQueue") ?? 64;
+        // Checked at the start: a limit that cannot work would turn every report request into a 500.
+        if (concurrency < 1 || queue < 0)
+            throw new InvalidOperationException("Api:ReportConcurrency must be at least 1 and Api:ReportQueue at least 0.");
+        services.AddSingleton<ICaseReportSink, XlsxReportSink>();
+        // Per instance, not per user: a per-user limit needs authentication.
+        services.AddRateLimiter(o =>
+        {
+            o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            o.OnRejected = (ctx, _) =>
+            {
+                ctx.HttpContext.Response.Headers.RetryAfter = "1";
+                return ValueTask.CompletedTask;
+            };
+            o.AddConcurrencyLimiter(ReportLimit, l =>
+            {
+                l.PermitLimit = concurrency;
+                l.QueueLimit = queue;
+                l.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
+            });
+        });
+    }
 
     public static void MapCaseReport(this RouteGroupBuilder cases, IEndpointRouteBuilder app)
     {

@@ -15,7 +15,7 @@ public static class PageSnapshotJson
     {
         public static string Write(PageRecord page) => JsonSerializer.Serialize(page, AmlJson.Options);
 
-        /// <summary>A found page's file, naming the search run that pinned it; null names none, as a file stored before.</summary>
+        /// <summary>A found page's file, naming the search run that pinned it; null names none.</summary>
         public static string Write(PageRecord page, SearchId? searchId)
         {
             if (searchId is not { } run) return PageSnapshots.Write(page);

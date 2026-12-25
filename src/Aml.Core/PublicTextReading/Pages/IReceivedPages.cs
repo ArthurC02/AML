@@ -2,7 +2,7 @@ using Aml.Core.SharedKernel.Ids;
 
 namespace Aml.Core.PublicTextReading.Pages;
 
-/// <summary>News by URL: the pages submitted are kept (platform-contract.md#operations).</summary>
+/// <summary>Pages by URL: one received is held; one only a search submitted, for a bounded time (platform-contract.md#transient-bound).</summary>
 public interface IPageSubmission
 {
     Task<IReadOnlyList<PageReceipt>> SubmitAsync(IReadOnlyList<string> canonicalUrls, CancellationToken ct);

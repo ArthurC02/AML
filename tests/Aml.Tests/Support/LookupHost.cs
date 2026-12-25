@@ -3,7 +3,6 @@ extern alias platform;
 using System.Collections.Concurrent;
 using System.Net;
 using System.Text.Json.Serialization;
-using System.Text.Json.Serialization.Metadata;
 using Aml.Core.PublicTextReading.Pages;
 using Aml.Hosting.Host;
 using Aml.Hosting.PublicTextReading;
@@ -56,19 +55,13 @@ internal sealed class LookupHost : IAsyncDisposable
         if (log is not null) builder.Logging.AddProvider(log);
         foreach (var (key, value) in new[] { ("Project", "aml-public"), ("Dataset", "aml_public"), ("Location", "asia-east1"), ("Bucket", "bucket-1") })
             builder.Configuration[$"GoogleCloud:{key}"] = value;
-        builder.Services.AddSingleton(clock);
         // Registered, so that AddCloudPages composes no identity of its own.
         builder.Services.AddSingleton<IGoogleTokens>(tables);
         builder.Services.AddSingleton(new GoogleApi(new HttpClient(new Cloud(tables, objects, sent)), tables, clock));
         builder.Services.AddCloudPages(builder.Configuration);
         builder.Services.AddSingleton<IJudgmentCoverage>(new StoredCoverage(collected ? LookupPages.Collected with { NotRead = notRead } : null));
         builder.Services.AddPersonLookup(builder.Configuration);
-        builder.Services.ConfigureHttpJsonOptions(o =>
-        {
-            foreach (var c in AmlJson.Options.Converters) o.SerializerOptions.Converters.Add(c);
-            o.SerializerOptions.TypeInfoResolver = o.SerializerOptions.TypeInfoResolver?.WithAddedModifier(AmlJson.CoreMembers);
-            o.SerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
-        });
+        builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull);
         var app = builder.Build();
         app.UseRequestLine();
         app.UseProblemAnswers();

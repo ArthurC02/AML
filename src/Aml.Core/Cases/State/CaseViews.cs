@@ -80,7 +80,6 @@ public sealed record LatestLookupState(
         run is null ? null : new(run.LookupId, run.Status, run.Result is { Complete: true }, run.Result?.Incomplete, run.Result?.Coverage);
 }
 
-/// <summary>The Case's latest grounding search as its run stands.</summary>
 public sealed record LatestSearchState(
     [property: Description("搜尋編號（GET /api/v1/cases/{caseId}/searches/{searchId}）")] SearchId SearchId,
     [property: Description("QUEUED 尚未執行；WAITING 等待網頁讀完；COMPLETED 完成；FAILED 搜尋失敗")] SearchRunStatus Status,
@@ -197,8 +196,6 @@ public static class CaseViews
                 DirectDocumentMatch.Reason => SupportIn(h, EvidenceGroup.Document),
                 DirectDocumentBirthMatch.Reason => [.. SupportIn(h, EvidenceGroup.Document), .. SupportIn(h, EvidenceGroup.DateOfBirth)],
                 ReasonCodes.DirectEntityIdentifierMatch => SupportIn(h, EvidenceGroup.EntityIdentifier),
-                // This view also reads revisions stored by older builds, whose first code may be in another form (a code with
-                // its note attached): no decisive lines then, rather than a guess at the rule; the reason codes still show it.
                 _ => [],
             }
         : Stage3Rows.IsDecidedBySupport(h.Stage3Row) ? StrongestSupport(h) : ConflictsInReasonCodeOrder(h);

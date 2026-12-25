@@ -192,12 +192,12 @@ public class IdentityBoundaryTests
     [Fact]
     public void An_event_before_the_minimum_role_age_is_uncertain_with_the_age()
     {
-        var e = EvidenceBuilder.TemporalEvidence(Subject(D(2015, 1, 1)), Profile(), new NewsItem(new("1"), "DOC1", "標題", "某報", D(2026, 3, 1), "x"));
+        var e = EvidenceBuilder.TemporalEvidence(Subject(D(2015, 1, 1)), Profile(), [new NewsItem(new("1"), "DOC1", "標題", "某報", D(2026, 3, 1), "x")]);
         Assert.Equal((Uncertain, (string?)null, "最早事件時最多 11 歲"), (e?.Status, e?.Detail, e?.Note));
-        var adult = EvidenceBuilder.TemporalEvidence(Subject(D(2000, 1, 1)), Profile(), new NewsItem(new("1"), "DOC1", "標題", "某報", D(2026, 3, 1), "x"));
+        var adult = EvidenceBuilder.TemporalEvidence(Subject(D(2000, 1, 1)), Profile(), [new NewsItem(new("1"), "DOC1", "標題", "某報", D(2026, 3, 1), "x")]);
         Assert.Equal((Exact, ReasonCodes.TemporallyPlausible, "最早事件時最多 26 歲"), (adult?.Status, adult?.Detail, adult?.Note));
         // No item and no dated role: no event. The evidence of a pair with one item reads the item's date.
-        Assert.Null(EvidenceBuilder.TemporalEvidence(Subject(D(2000, 1, 1)), Profile(), (NewsItem?)null));
+        Assert.Null(EvidenceBuilder.TemporalEvidence(Subject(D(2000, 1, 1)), Profile(), []));
         Assert.Equal(ReasonCodes.TemporallyPlausible,
             EvidenceBuilder.Build(Subject(D(2000, 1, 1)), Profile(), new NewsItem(new("1"), "DOC1", "標題", "某報", D(2026, 3, 1), "x"))[EvidenceGroup.TemporalRole].Detail);
     }
@@ -212,7 +212,7 @@ public class IdentityBoundaryTests
     public void An_uncertain_span_is_far_only_outside_its_births(int year, int month, int day, string detail)
     {
         var news = new NewsItem(new("1"), "DOC1", "標題", "某報", D(2026, 3, 1), "張文華（40多歲）");
-        var age = StatedAgeCheck.Check(Subject(D(year, month, day)), Profile(), news);
+        var age = StatedAgeCheck.Check(Subject(D(year, month, day)), Profile(), [news]);
         Assert.Equal(detail, age?.Detail);
         Assert.StartsWith("報導年齡 40–49 歲；", age?.Note, StringComparison.Ordinal);
     }
@@ -223,13 +223,13 @@ public class IdentityBoundaryTests
         Assert.Null(StatedAges.FindStatedAge("某人45歲", ["", "張文華"])); // an empty name matches nothing
 
         var news = new NewsItem(new("1"), "DOC1", "標題", "某報", D(2026, 3, 1), "張文華（45歲）");
-        var age = StatedAgeCheck.Check(Subject(), Profile(), news);
+        var age = StatedAgeCheck.Check(Subject(), Profile(), [news]);
         Assert.Equal((ReasonCodes.AgeCompatibleAtReport, "報導年齡 45 歲；依報導日期 2026-03-01 推算 45 歲"), (age?.Detail, age?.Note));
 
-        var coarse = StatedAgeCheck.Check(Subject(D(1980)), Profile(), news);
+        var coarse = StatedAgeCheck.Check(Subject(D(1980)), Profile(), [news]);
         Assert.Equal((ReasonCodes.AgeNotComparable, "報導年齡 45 歲；缺少完整出生日期或報導日期，依報導日期 2026-03-01 可能為 45～46 歲，不比較"), (coarse?.Detail, coarse?.Note));
         Assert.Equal("報導年齡 45 歲；缺少完整出生日期或報導日期，無法換算",
-            StatedAgeCheck.Check(Subject(D(1980)), Profile(), news with { PublishedOn = null })?.Note);
+            StatedAgeCheck.Check(Subject(D(1980)), Profile(), [news with { PublishedOn = null }])?.Note);
     }
 
     // A supplied reading's count of unreadable ages of zero or less gives no UNPARSEABLE:statedAge, never an exception: the
@@ -266,7 +266,7 @@ public class IdentityBoundaryTests
     public void An_age_reaching_before_year_1_is_never_a_conflict()
     {
         var news = new NewsItem(new("1"), "DOC1", "標題", "某報", D(45, 3, 1), "張文華（44歲）涉嫌詐欺。");
-        var age = StatedAgeCheck.Check(Subject(D(10, 1, 1)), Profile(), news);
+        var age = StatedAgeCheck.Check(Subject(D(10, 1, 1)), Profile(), [news]);
         Assert.Equal((ReasonCodes.AgeCompatibleAtReport, Direction.Neutral), (age?.Detail, age?.Direction));
     }
 
@@ -277,10 +277,10 @@ public class IdentityBoundaryTests
     {
         var news = new NewsItem(new("1"), "DOC1", "標題", "某報", D(2026, 3, 1), "張文華（45歲）涉嫌詐欺。");
 
-        var age = StatedAgeCheck.Check(Subject(D(2026)), Profile(), news);
+        var age = StatedAgeCheck.Check(Subject(D(2026)), Profile(), [news]);
 
         Assert.Equal((ReasonCodes.AgeNotComparable, "報導年齡 45 歲；缺少完整出生日期或報導日期，依報導日期 2026-03-01 可能為 0 歲，不比較"), (age?.Detail, age?.Note));
-        Assert.Null(StatedAgeCheck.Check(Subject(), Profile(), (NewsItem?)null));
+        Assert.Null(StatedAgeCheck.Check(Subject(), Profile(), []));
     }
 
     // Every age a partial DOB allows at a partial time point; the youngest is the oldest less one unless the birthday has surely come.

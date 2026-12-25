@@ -75,7 +75,6 @@ public static class HardConflictGate
         return new IdentityResult(e, hard, null, IdentityDecision.NoMatch, [hard]);
     }
 
-    /// <summary>docs/domain/identity-rules.md#opposite-genders (user, 2026-11-28).</summary>
     private static string? GenderConflict(CandidatePair pair) =>
         SourceValues.ComparedGender(pair.Subject.Gender) is { } g && SourceValues.ComparedGender(pair.Profile.Gender) is { } h
         && g != h && pair.Profile.IsPersonRecord ? ReasonCodes.GenderConflict : null;
@@ -95,12 +94,12 @@ public static class HardConflictGate
         return r.BirthDates.All(Far) && r.PersonBirths.All(b => Far(b.On)) ? r.PersonBirths[0] : null;
     }
 
-    /// <summary>Recorded, never concluding (user, 2026-11-27: a note until real Cases measure it).</summary>
+    /// <summary>Recorded, never concluding: a note until real Cases measure it.</summary>
     internal static bool DeathBeforeAccountOpening(ScreenedSubject s, SourceProfile p) =>
         s is { Role: SubjectRole.Customer, IsEntity: false, AccountOpenedOn: { } opened } && p.DateOfDeath is { } death && RealDates.Before(death, opened)
         && p.IsPersonRecord;
 
-    /// <summary>docs/domain/identity-rules.md#two-year-conflict-on-stated-values (user, 2026-11-27): a short alias may stand inside another person's name.</summary>
+    /// <summary>docs/domain/identity-rules.md#two-year-conflict-on-stated-values: a short alias may stand inside another person's name.</summary>
     private static string? StatedConflict(CandidatePair pair, PartialDate dob, IReadOnlyDictionary<EvidenceGroup, Evidence>? evidence)
     {
         var (s, p, news, texts) = (pair.Subject, pair.Profile, pair.News, pair.Texts);

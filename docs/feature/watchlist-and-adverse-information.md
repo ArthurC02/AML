@@ -1,151 +1,71 @@
 # Watchlist and Adverse Information Screening
 
-> Module: Source Screening and Risk Assessment. The [disposition recommendation](#disposition-recommendation) follows the bank's operating procedure Article 22 and the legacy name-screening rules ([decisions: identity and identification](../decisions.md#identity-and-identification)).
+> Module: Source Screening and Risk Assessment.
 
-## Scope
-
-This document covers:
-
-- the list types, and how a Profile's list type is determined from its flags and category;
-- the source condition of each list type: Sanction, PEP/RCA, official lists and adverse news (including court rulings);
-- the legal stage read from attached news, and its three readers;
-- the news digest and the news models;
-- the advisory Article 22 recommendation and the verification records.
-
-The rules this document builds (the list types and their determination, the source condition of each list type, the legal stage and its vote, AML relevance, the combination with identity and the Article 22 recommendation) have their home in [screening and sources](../domain/screening-and-sources.md); this document says how they are built. Identity is decided separately ([identity adjudication](identity-adjudication.md)).
-
-## List types
-
-The list types and the rule that a Profile can carry several: [screening and sources: list types](../domain/screening-and-sources.md#list-types); their values: [glossary: states](../domain/glossary.md#states).
+The rules (list types and their determination, the source condition of each list type, the legal stage and its vote, AML relevance, the combination with identity, the Article 22 recommendation) have their home in [screening and sources](../domain/screening-and-sources.md); this document says how they are built, with the readers of attached news: the legal stage, the news digest and the news models. Identity is decided separately ([identity adjudication](identity-adjudication.md)).
 
 ## List-type determination
 
+The code is `Cases/Conditions/SourceConditions`; each condition is a [SourceConditionResult](pipeline-api-and-batch.md#sourceconditionresult).
+
 ### Flags and category
 
-The rule has its home in [screening and sources: flags and category](../domain/screening-and-sources.md#flags-and-category). How it is built: `SourceConditions` reads the flags per candidate row (`SourceValues.Flag`, [source flags](extraction-and-normalization.md#source-flags)) and merges them per Profile.
+`SourceConditions` reads the flags per candidate row (`SourceValues.Flag`, [source flags](extraction-and-normalization.md#source-flags)) and merges them per Profile ([the rule](../domain/screening-and-sources.md#flags-and-category)).
 
-The column order is assumed until the bank confirms it ([open questions](../plan/open-questions.md#data-and-source)): … 理由, Is RCA?, Name Property, PEP, 黑名單, 負面新聞. The samples stop at Is RCA?, so their PEP, 黑名單 and 負面新聞 flags are MISSING and the category mapping below applies.
-
-### Category mapping
-
-The mapping table and its rules have their home in [screening and sources: category mapping](../domain/screening-and-sources.md#category-mapping). `BANK_INTERNAL_LIST` is produced by no mapping because no export field marks a bank-internal list yet ([open questions](../plan/open-questions.md#data-and-source)).
-
-### RCA
-
-The list type RCA is not the Case's related party ([glossary](../domain/glossary.md#terms)); its scope: [screening and sources: RCA relationship scope](../domain/screening-and-sources.md#rca-relationship-scope).
+The column order is assumed until the bank confirms it ([open questions](../plan/open-questions.md#data-and-source)): … 理由, Is RCA?, Name Property, PEP, 黑名單, 負面新聞. The samples stop at Is RCA?, so their PEP, 黑名單 and 負面新聞 flags are MISSING and the [category mapping](../domain/screening-and-sources.md#category-mapping) applies.
 
 ### Received page
 
-The conditions of a received page's person and of a firm its judgment names have their home in [screening and sources: a received page's person](../domain/screening-and-sources.md#a-received-pages-person) and [a firm named on a received page](../domain/screening-and-sources.md#a-firm-named-on-a-received-page). How they are built: the person's condition has basis `PAGE_READING` (`SourceConditions.FromPage`, [external sources](external-sources.md#matched-against-the-customer), where 證人 is [measured](external-sources.md#matched-against-the-customer)); the firm's has basis `PAGE_JUDGMENT` (`SourceConditions.FromPageJudgment`, [a firm named on a received page](external-sources.md#a-firm-named-on-a-received-page)). The stored page person does not carry the three relevance facts, so they are still read from the pinned page text when the Case is analysed (`CaseAnalyzer.PageHit`), the one text read of a source condition at Case time.
+[A received page's person](../domain/screening-and-sources.md#a-received-pages-person) has a condition of basis `PAGE_READING` (`SourceConditions.FromPage`, [external sources](external-sources.md#matched-against-the-customer)); one with no stage read, and no stage code saying why, is UNKNOWN with `PAGE_STAGE_NOT_READ`. [A firm its judgment names](../domain/screening-and-sources.md#a-firm-named-on-a-received-page) has basis `PAGE_JUDGMENT` (`SourceConditions.FromPageJudgment`, [external sources](external-sources.md#a-firm-named-on-a-received-page)); `PAGE_JUDGED_NOT_NEGATIVE` is a guard there, since the judgment gives such a page no parties. The stored page person does not carry the three relevance facts, so they are read from the pinned page text when the Case is analysed (`CaseAnalyzer.PageHit`), the one text read of a source condition at Case time.
 
-### Reason codes
+## Conditions by list type
 
-| Code | Meaning |
-|---|---|
-| `PAGE_PERSON_NOT_SUSPECT` | a received page's person read as a victim or official (not a witness), with no suspect's word and no conviction read; NOT_HIT |
-| `PAGE_ROLE_AGAINST_CONVICTION` | a received page's person read as a victim or official for whom a conviction was read too; UNKNOWN |
-| `PAGE_STAGE_NOT_READ` | a received page's suspect with no stage read and no stage code saying why; UNKNOWN |
-| `PAGE_FIRM_STAGE_NOT_READ` | a firm a received page's judgment names, on a page judged negative; its stage is not read; UNKNOWN |
-| `PAGE_JUDGED_NOT_NEGATIVE` | a firm on a page judged `NOT_NEGATIVE` (a guard: the judgment gives such a page no parties); NOT_HIT |
-| `FLAG_UNPARSEABLE` | a flag value could not be read; UNKNOWN |
-| `FLAG_CATEGORY_CONFLICT` | a flag contradicts the category; the flag wins, except that 黑名單 = NO against a Sanction category or an entry naming a sanction not shown to be out of force, and `Is RCA? = NO` against an RCA category, give that condition UNKNOWN |
-| `OFFICIAL_LIST_ENTRY_NOT_ACTIVE` | see [other official list condition](../domain/screening-and-sources.md#other-official-list-condition) |
-| `BLACKLIST_TYPE_UNDECIDED` | 黑名單 = YES, but the source fields do not decide the list type |
-| `IS_RCA_FLAG` | the RCA condition comes from `Is RCA? = YES` |
-| `UNMAPPED_CATEGORY` | the category has no list type, or [nothing the list gives decides a condition](../domain/screening-and-sources.md#flags-and-category); UNKNOWN for review |
-| `SANCTION_MEASURE_NOT_CONFIRMED` | see [Sanction condition](../domain/screening-and-sources.md#sanction-condition) |
-| `RCA_OUTSIDE_STATUTORY_SCOPE` | see [RCA relationship scope](../domain/screening-and-sources.md#rca-relationship-scope) |
-| `STAGE_READERS_DISAGREE` | the readers that answered read different stages; a reviewer reads the stage in the news ([three readers](#three-readers)) |
-| `STAGE_READER_NO_ANSWER` | the missing-answer indicator: a configured stage model's answer is missing; stage UNKNOWN without a basis ([three readers](#three-readers)) |
-| `STAGE_NEWS_ITEMS_DIFFER` | the Profile's news items read different stages; stage UNKNOWN without a basis ([several news items](#several-news-items)) |
-| `STAGE_SECOND_LOOK_CONFIRMED` | the second look confirmed the stage the two stage models agreed on against the rules ([three readers](#three-readers)) |
+The rules: [screening and sources: conditions by list type](../domain/screening-and-sources.md#conditions-by-list-type). What the code adds:
 
-## Risk categories
+- **Official lists.** `SourceConditions.Shape` (`SourceConditions.Sanction` for a Sanction) reads the Profile's official-list entry (`OfficialListEntry`: issuing authority, list name, status, alleged offence) and carries the list name as `program` and the authority as `jurisdiction`; no measure identifier, date or decision number is read. The wanted list's stage has basis `STAGE_OFFICIAL_WANTED_LIST` (GC-03).
+- **PEP type.** `pepType` (`PepScope.PepType`) is read from the category's subcategory text, as the relation words below are: heuristics until GC-04 validates approved PEP role and relationship fields.
 
-The risk categories, and which of them only the [news digest](#news-digest) gives: [screening and sources: risk categories](../domain/screening-and-sources.md#risk-categories).
+### Former PEP
 
-## Policy responsibilities
+The [rule](../domain/screening-and-sources.md#former-pep)'s analysis date is the bank's local date (`Analysis:TimeZone`, default Asia/Taipei) of the analysing service's clock when the revision is made, kept in the revision's lineage as `asOf` ([real dates](identity-adjudication.md#real-dates)).
 
-Each condition is a [SourceConditionResult](pipeline-api-and-batch.md#sourceconditionresult); the rule of each has its home in [screening and sources: conditions by list type](../domain/screening-and-sources.md#conditions-by-list-type).
+### RCA relationship scope
 
-### Sanction condition
-
-The rule has its home in [screening and sources: Sanction condition](../domain/screening-and-sources.md#sanction-condition). The status is set by `SourceConditions.Sanction`, inside `SourceConditions.Shape`, from the Profile's official-list entry (`OfficialListEntry`), which holds the issuing authority, the list name, its status and the alleged offence. The condition (`SourceCondition`) carries the list name as `program` and the authority as `jurisdiction`. Not built: a list or measure identifier, the subject type, effective dates, addition, change, removal and expiry facts, the source version and evidence of the measure, `effectiveStatus` and `evidenceRefs`.
-
-### Other official list condition
-
-The rule has its home in [screening and sources: other official list condition](../domain/screening-and-sources.md#other-official-list-condition).
-
-### PEP and RCA condition
-
-The rule, the PEP types and what a PEP source describes have their home in [screening and sources: PEP and RCA condition](../domain/screening-and-sources.md#pep-and-rca-condition). The condition carries the PEP type as `pepType` (`PepScope.PepType`), read from the PEP or RCA category's subcategory text, a heuristic until GC-04 validates the approved PEP role and relationship fields.
-
-#### PEP source attributes
-
-What a PEP source describes: [screening and sources: PEP and RCA condition](../domain/screening-and-sources.md#pep-and-rca-condition).
-
-#### Former PEP
-
-The rule has its home in [screening and sources: former PEP](../domain/screening-and-sources.md#former-pep). The analysis date is the bank's local date (`Analysis:TimeZone`, default Asia/Taipei) of the analysing service's clock when the revision is made, kept in the revision's lineage as `asOf` ([real dates](identity-adjudication.md#real-dates)). The approved PEP role fields that would narrow the roles counted are to arrive with GC-04.
-
-#### RCA relationship scope
-
-The rule has its home in [screening and sources: RCA relationship scope](../domain/screening-and-sources.md#rca-relationship-scope). The relations read beyond the statutory scope: cousin, uncle, aunt, nephew, niece, grandparent or grandchild, and the Chinese terms for 堂/表 relatives (堂兄, 堂弟, 堂姊, 堂姐, 堂妹, 堂哥, 堂嫂, 堂伯, 表兄, 表弟, 表姊, 表姐, 表妹, 表哥, 表嫂, 表伯, 表親; 堂 or 表 alone is not read, since 代表 holds it), 叔, 伯父, 伯母, 姑, 舅, 姨, 姪, 甥, 祖父母, 孫, matched inside longer text (舅母, 堂叔, 姑婆 …). The forms that name, or can name, the spouse's sibling (小叔, 小姑, 大姑, 小舅, 大舅, 小姨, 大姨, so also 小舅子, 大姨子 …) are removed from the subcategory text first, unless 媽, 母, 父, 丈, 公 or 婆 follows (大舅媽, 大姑丈 stay flagged); a form that can also name a parent's sibling (大舅, 大姑) is removed with them ([the spouse's siblings rule](../domain/screening-and-sources.md#rca-relationship-scope)). Any other out-of-scope term in the same text still flags it. The relation words are a heuristic until approved relationship fields are validated by GC-04.
-
-### Official list condition
-
-The rule has its home in [screening and sources: official wanted list condition](../domain/screening-and-sources.md#official-wanted-list-condition). `SourceConditions.Shape` reads the Profile's official-list entry (authority, list name, status, alleged offence; a decision number or date is not read); the wanted list's stage has basis `STAGE_OFFICIAL_WANTED_LIST` (GC-03).
+The relations read beyond the statutory scope ([the rule](../domain/screening-and-sources.md#rca-relationship-scope)): cousin, uncle, aunt, nephew, niece, grandparent or grandchild, and the Chinese terms for 堂/表 relatives (堂兄, 堂弟, 堂姊, 堂姐, 堂妹, 堂哥, 堂嫂, 堂伯, 表兄, 表弟, 表姊, 表姐, 表妹, 表哥, 表嫂, 表伯, 表親; 堂 or 表 alone is not read, since 代表 holds it), 叔, 伯父, 伯母, 姑, 舅, 姨, 姪, 甥, 祖父母, 孫, matched inside longer text (舅母, 堂叔, 姑婆 …). The forms that name, or can name, the spouse's sibling (小叔, 小姑, 大姑, 小舅, 大舅, 小姨, 大姨, so also 小舅子, 大姨子 …) are removed from the subcategory text first, unless 媽, 母, 父, 丈, 公 or 婆 follows (大舅媽, 大姑丈 stay flagged); a form that can also name a parent's sibling (大舅, 大姑) is removed with them. Any other out-of-scope term in the same text still flags it.
 
 ### AML relevance of adverse news
 
-The rule, what UNRELATED requires and what predicate conduct is, has its home in [screening and sources: AML relevance of adverse news](../domain/screening-and-sources.md#aml-relevance-of-adverse-news). How it is read:
-
-`PredicateOffences.Relevance` weighs approved source classifications and keywords. `AmlRelevanceStated` reads the rule's three facts once, into the [stage reading](#several-news-items); `PredicateOffences.Relevance` reads no text. It sets `amlRelevance` (GC-02 and GC-11 stay UNCERTAIN). UNRELATED is a keyword heuristic on controlled conduct lists, pending an approved extraction validated by a Golden Case.
+`AmlRelevanceStated` reads the [rule](../domain/screening-and-sources.md#aml-relevance-of-adverse-news)'s three facts once, into the [stage reading](#several-news-items); `PredicateOffences.Relevance` weighs them with the source's classifications, reads no text and sets `amlRelevance`. UNRELATED is a keyword heuristic on controlled conduct lists until a Golden Case validates it.
 
 - A dateline is read in forms such as 〔記者…／台北報導〕 and 中央社台北6日電, or the Profile's `Country of Reported Allegation` stands for it.
 - The non-predicate conduct words: 酒駕, 酒後駕車, 交通事故, 過失傷害, 傷害罪, 妨害名譽, 誹謗, 公然侮辱, 性騷擾, 家暴, drunk driving, defamation, traffic accident.
-- The predicate words beside the controlled list: grievous bodily harm as 重傷害, 重傷罪 (so a 重傷害罪 is predicate conduct though it holds 傷害罪); arson as 縱火, 放火, arson; extortion of property as 恐嚇取財, 恐嚇得利, 勒索; sexual offences as 強制性交, 強制猥褻, 性侵, sexual assault, rape.
+- Predicate words of the controlled list: grievous bodily harm as 重傷害, 重傷罪 (so a 重傷害罪 is predicate conduct though it holds 傷害罪); arson as 縱火, 放火, arson; extortion of property as 恐嚇取財, 恐嚇得利, 勒索; sexual offences as 強制性交, 強制猥褻, 性侵, sexual assault, rape.
 
 The [one table](../domain/screening-and-sources.md#aml-relevance-of-adverse-news) with the [news digest](#news-digest) is built as `PublicTextReading/ProcedureEvents/OffenceWords.Table`, so a text whose digest reads, say, a CORRUPTION event for 圖利 is never UNRELATED; the list adds wider and English forms the digest does not read as offences (詐取, 恐怖, 加重妨害自由, 加重剝奪, 擄人, 凌虐, 銀行法, 不實發票, 偽造, 槍砲, 證交法, 著作權, 商標, fraud …). 恐嚇 followed in the same sentence, within 20 characters, by a property word (財, 款, 錢, 得利, 金, 元, 贖) is extortion of property (刑法 346) and so predicate conduct: 恐嚇取款, 恐嚇被害人交付財物, 以恐嚇手段取財. An offence word without a category (公共危險, 賭博, 傷害, 恐嚇, 妨害自由) is no predicate conduct otherwise. Words are matched inside longer text, so a short list of everyday words that hold an offence word but name no offence (企圖利用, 意圖利用, 自行車手, 賽車手, 情緒勒索, 道德綁架) is blanked out before both the digest and this list match: 企圖利用媒體 is no 圖利, 自行車手 no 車手. An English word of these lists (the predicate, consequence and non-predicate ones alike) must start a word, ignoring case, and may run on: skills holds no kills, scraped no rape, Carson no arson, while kidnapped and firearms count; a CJK character before it counts as a word start.
 
 The serious-consequence markers ([the rule](../domain/screening-and-sources.md#aml-relevance-of-adverse-news)) are read as 致死, 致人於死, 致重傷, 逃逸, 撞死, 撞斃, 輾斃, 身亡, 喪命, hit-and-run, death, killed, kills.
 
-### Review priority and what is not yet shown
+## Legal stage
 
-The review priority of Sanction, PEP and RCA pairs has its home in [screening and sources: review priority](../domain/screening-and-sources.md#review-priority).
-
-- A wrong automatic NO_MATCH on a sanctioned person is the most expensive error the system can make ([decisions: identity and identification](../decisions.md#identity-and-identification)). NO_MATCH comes only from the validated [hard conflicts](identity-adjudication.md#hard-conflict-gate), with the gate's downgrades, and from the guarded [match weight](identity-adjudication.md#calibration-weight) once its parameter set has a lower threshold (the default set has none).
-- Not yet shown: GC-05 (Sanction acceptance) and GC-04 (PEP acceptance) are not validated, so a NO_HIT on these list types rests on the hard-conflict rules alone (and, with a lower threshold, on the match weight's guards). What the rules are not checked on is [open](../plan/open-questions.md#identity-policy).
-- A foreign PEP hit on a non-Taiwanese subject may receive the [Article 22 ① presumption](../domain/screening-and-sources.md#article-22-1-foreign-pep-presumption).
-- The pending checks a PEP or RCA condition triggers are listed under [verification records](../domain/screening-and-sources.md#verification-records).
-
-## Subject attribution
-
-The rule has its home in [screening and sources: subject attribution](../domain/screening-and-sources.md#subject-attribution). That bank-internal list notes are not read stays an [open question](../plan/open-questions.md#data-and-source).
-
-## Legal/procedural stage
-
-The stage values and what a stage says have their home in [screening and sources: legal stage](../domain/screening-and-sources.md#legal-stage); delivered judgment in the [glossary](../domain/glossary.md#terms). The sections below say how the stage is read.
+What the stages are and say: [screening and sources: legal stage](../domain/screening-and-sources.md#legal-stage). The sections below say how the stage is read.
 
 ### Stage from attached news
 
 The ADVERSE_MEDIA stage is read from the attached news by a keyword heuristic, and from a judgment's order by its fixed form. Both await a judgment Golden Case; until then they are checked on augmented cases (AUG-02-22) and made-up reports.
 
-**How the stage reading is built.** The code is in `Core/PublicTextReading/Stages/`, one concern a file and a folder a layer (`Wording/`, `Forms/`, `Rules/`, each using only those before it), so a change of one kind touches one place. What a text's other readers share with it sits before it, in `Core/PublicTextReading/Sentences/`: `SentenceText` (sentences and clauses, names, the modal, negation, passive and relation mechanics), its words `SentenceWords` (negations, passives, modals, relation words, the name limit, which the stage rules read too) and its patterns `SentencePatterns` (quoted speech, a relation after 的 / 之); the news digest, the procedure events and the news models' reading use them.
+**How the stage reading is built.** The code is in `Core/PublicTextReading/Stages/`, a folder a layer, each using only those before it ([code map](../code-map.md)), so a change of one kind touches one place:
 
-- **Volatile parameters**, `Wording/StageGlossary`: penalty names, dismissal words, words of suspicion and investigation, a ruling's party lines and headings, and the line limits. The common surnames that the news digest's name readers, the news models' reading and the stage classifier check live with the name reading in `NamedPersons/Surnames`; the data tools' pseudonymiser (`tools/data/pseudonymise.py`) finds that one declaration under `src/Aml.Core/PublicTextReading/`. Each word list is plain words separated by `|`, no pattern syntax (a test keeps it so). Each entry says what the words mean, which pattern or rule uses them, and what a wrong word would do. Own version: `stage-glossary-6`. It stays in the code, so a pattern built from it is checked at build time and one commit fixes the words a decision was made with; it is shaped so it could be kept outside the code as a glossary.
-- **Patterns**, `Wording/StagePatterns`: every regular expression, named and grouped by what it recognises (the kind of text and its order, the parties, a sentence of the order and whose it is, guards for what looks like an outcome and is not, row numbers), composed from the glossary's lists. A pattern with structure of its own (判, a name, then a penalty; what may not stand before 稱) is a pattern, not a glossary entry.
-- **Technical logic**, reading form, never meaning, in `Forms/`: `RulingForm` (a ruling's kind, order block, defendants, wrapped lines, the clauses with the person as subject); `ReportForm` (whose a report's sentence and clause are), with the data they produce (`RulingText`, the parsed ruling; `SentenceScope`, `ClauseScope`).
-- **Structure**, data only: `StageTypes` at the root (the stage, a reading, a reader's result, the codes `StageBasis`); in `Rules/` a rule (`StageRule<T>`: a code and a function to a stage or nothing) and a ruling's result (`RulingResult`).
-- **Business logic**, what a found form means, in `Rules/`: `RulingRules` (the four readers of a ruling), `ReportRules` (the one transition of a report, the closing decision). A rule is named patterns and form readers giving a stage, with its legal reason in its comment.
-- **Orchestration**, `Rules/RulingReading` and `Rules/LegalStageReading`: the entry points, the ordered rule lists and the sentence and clause loop; no pattern and no word.
+- `Wording/StageGlossary`: the words and line limits, plain words separated by `|` with no pattern syntax (a test keeps it so), version `stage-glossary-6`. It stays in the code, so a pattern built from it is checked at build time and one commit fixes the words a decision was made with. The common surnames live with the name reading, `NamedPersons/Surnames`, where `tools/data/pseudonymise.py` reads them too.
+- `Wording/StagePatterns`: every regular expression, composed from the glossary; one with structure of its own (判, a name, then a penalty) belongs here, not in the glossary.
+- `Forms/`: reads form, never meaning (`RulingForm`, `ReportForm`).
+- `Rules/`: what a found form means (`RulingRules`, `ReportRules`), and the entry points with their ordered rule lists (`RulingReading`, `LegalStageReading`), which hold no pattern and no word.
 
-Both readings are decision lists: a text read once into a context value, then an ordered list of rules of which the first that speaks wins (`DecisionList.FirstOf`, with its code). `LegalStageReading.FromNews` reads a report and asks `RulingReading.Read` for a judgment's or release's order, which wins. The news digest uses the same glossary, patterns and text mechanics. `SourceConditions` holds only the list types and source conditions.
+Both readings are decision lists, of which the first rule that speaks wins (`DecisionList.FirstOf`, with its code). `LegalStageReading.FromNews` reads a report and asks `RulingReading.Read` for a judgment's or release's order, which wins.
 
-- *A ruling* (`RulingReading`): `RulingForm.Parse` reads the text once into what every rule needs: judgment or court's release, the lines under the order's heading, the whole text, the person's names (with 被告 when they are the only defendant), and whether they are a defendant. A text that is neither gives no reading. Then the readers in `Readers` order, each one way a ruling tells a person's outcome: the order under its heading, the whole release, proceeds confiscated, sentenced by row number. The first that speaks gives the stage; the readers do not know of each other.
-- *A report* (`LegalStageReading`) is read sentence by sentence (`SentenceScope`: does it name the person, may its steps be theirs) and clause by clause. In each clause the `Transitions` are the rules (one is left, the stage keyword); the last stage read stands. The closing decision puts the ruling's order first, then ALLEGED.
+- *A ruling* (`RulingReading`): `RulingForm.Parse` reads the text once: judgment or court's release, the lines under the order's heading, the whole text, the person's names (with 被告 when they are the only defendant), and whether they are a defendant. A text that is neither gives no reading. The rules in order: the order under its heading, the whole release, proceeds confiscated, sentenced by row number.
+- *A report* (`LegalStageReading`) is read sentence by sentence (`SentenceScope`: does it name the person, may its steps be theirs) and clause by clause; the last stage read stands. The closing decision puts the ruling's order first, then ALLEGED.
 
-**Which rule gave the stage.** Every rule has a code (kind `LEGAL_STAGE_BASIS` in `/api/v1/codes`, constants in `StageBasis`), and so do the closing decisions. The condition carries the code of the rule that gave its stage as `legalStageBasis`: the ruling reader that spoke first when the order wins, else the transition that last set the stage, else the closing decision. It is null exactly when the stage is UNKNOWN, save a vote of the [three readers](#three-readers). The explanation shows it beside the stage: `法律階段 CONVICTED（依據：主文沒收犯罪所得（STAGE_PROCEEDS_CONFISCATED））`. Decisions use only `DecisionList.FirstOf`.
+**Which rule gave the stage.** The condition carries the code of the rule that gave its stage as `legalStageBasis` (kind `LEGAL_STAGE_BASIS`, constants in `StageBasis`). It is null exactly when the stage is UNKNOWN, save a vote of the [three readers](#three-readers). The explanation shows it beside the stage: `法律階段 CONVICTED（依據：主文沒收犯罪所得（STAGE_PROCEEDS_CONFISCATED））`.
 
 | Code | The stage comes from |
 |---|---|
@@ -231,18 +151,16 @@ Both readings are decision lists: a text read once into a context value, then an
 
 #### Why the rules are few
 
-The rules are only those the [vote](#three-readers) needs. A rule is kept only if removing it lowers a measured set's precision under the vote, and may go when no set's precision falls ([what is judged](../plan/model-training.md#what-is-judged)).
+A rule is kept only if removing it lowers a measured set's precision under the [vote](#three-readers) ([what is judged](../plan/model-training.md#what-is-judged)).
 
-- By that criterion there are no rules for quotes, reported speech, a fraudster's story, asides, relatives and bystander roles, modals and negations, tables or probation; nor for the wanted notice in a report, so 通緝 in a report gives no stage.
-- Kept: the subjectless step being the person's, a judgment's bystander, the stage keywords, the investigation (ALLEGED), the whole release, proceeds confiscated and sentenced by row number. Also the order under its heading, which the vote does not need but a Golden Case does (AUG-02-22, a judgment's order giving the Profile person's own outcome).
-- The consequence: **without stage models the rules alone are weaker**, most of all on court releases. A deployment that configures neither model, or one model (whose stage never replaces the rules'), reads the stage less well than with all three ([stage model training](../plan/model-training.md#decisions-in-force-and-their-evidence)).
+- By that criterion there are no rules for quotes, reported speech, a fraudster's story, asides, relatives and bystander roles, modals and negations, tables or probation, nor for the wanted notice in a report.
+- The order under its heading is kept though the vote does not need it: a Golden Case does (AUG-02-22, a judgment's order giving the Profile person's own outcome).
+- The consequence: **without both stage models the stage is read less well**, most of all on court releases ([stage model training](../plan/model-training.md#decisions-in-force-and-their-evidence)).
 
 **Cost.**
 
-- One reading takes 1.4 ms on average and 13 ms at worst, 2.7 ms per 10,000 characters: 1,130 person-document pairs of the annotated sets (5,110 characters on average), a busy developer machine, through `SourceConditions.Determine`, with the fuller rule set the reduction started from (the current rules read less).
-- A new rule adds little: the ruling is parsed once for all rules, a decision list stops at the first rule that speaks, and the patterns are generated at compile time.
-- A document is read once per Profile person it is attached to, so a Case's cost grows with its candidates.
-- [LegalStageCostTests](../../tests/Aml.Tests/Performance/PublicTextReading/LegalStageCostTests.cs) is a tripwire far above the measure: on made-up texts of about 5,000 characters, a doubled body takes at most 3 times the work (each reading's least count of the thread's processor cycles, or processor time where no cycle count exists) and the reading under 25 ms of processor time per 10,000 characters; neither counts elapsed time, so load on the machine does not move them. It catches a reading turned mostly quadratic or several times slower, not a small quadratic part. No test reads hostile shapes (a million repeated names or keywords) through the stage reading; that bound in [NewsDigestTests](../../tests/Aml.Tests/Unit/PublicTextReading/NewsDigestTests.cs) covers the news digest only.
+- One reading takes about 1.4 ms (13 ms at worst, 2.7 ms per 10,000 characters; 1,130 person-document pairs of the annotated sets, with a fuller rule set than today's). A document is read once per Profile person it is attached to, so a Case's cost grows with its candidates.
+- [LegalStageCostTests](../../tests/Aml.Tests/Performance/PublicTextReading/LegalStageCostTests.cs) is a tripwire far above the measure: on made-up texts of about 5,000 characters, a doubled body takes at most 3 times the work (each reading's least count of the thread's processor cycles, or processor time where no cycle count exists) and the reading under 25 ms of processor time per 10,000 characters. It catches a reading turned mostly quadratic or several times slower, not a small quadratic part. No test reads hostile shapes (a million repeated names or keywords) through the stage reading; [NewsDigestTests](../../tests/Aml.Tests/Unit/PublicTextReading/NewsDigestTests.cs) covers the news digest only.
 
 #### Three readers
 
@@ -258,11 +176,9 @@ The rules above are one of up to three readers of the stage. Two models may read
 - `StageModels:LlmUrl` (the server's root) and `StageModels:LlmModel` (required with it); `StageModels:LlmTimeoutSeconds` (60, one call); `StageModels:LlmBudgetSeconds` (90, all calls of one analysis; see cost below).
 - `StageModels:PageJudgment` (default `true` with `StageModels:LlmUrl`): the [page judgment](external-sources.md#page-judgment) of every received page read, on the same server and model with the same per-call timeout; `false` turns it off.
 
-**The vote.** The vote table, what a missing answer does and when a second look may decide have their home in [screening and sources: the vote of three readers](../domain/screening-and-sources.md#the-vote-of-three-readers). `StageVote` applies it; the basis it gives is the condition's `legalStageBasis`.
+**The vote.** `StageVote` applies [the vote table](../domain/screening-and-sources.md#the-vote-of-three-readers) (why two alike are not enough: [evidence](../plan/model-training.md#decisions-in-force-and-their-evidence)); the basis it gives is the condition's `legalStageBasis`.
 
-**Why two votes alone are not enough.** Measured through `SourceConditions.Determine`, a unanimous stage is the reference stage for nearly every person on every measured set, held-back sets included; a stage two give alike is wrong far too often, and no reader reaches 0.90 alone on the hardest court releases ([evidence](../plan/model-training.md#decisions-in-force-and-their-evidence)).
-
-**Second look after the vote.** With both stage models and `StageModels:EmbeddingDirectory` configured, `StageModels:SecondLook` defaults to `true`. The directory holds the measured [EmbeddingGemma export](../../THIRD-PARTY-NOTICES.md#embeddinggemma-optional-not-bundled). When a second look is allowed and what it may decide: [screening and sources: the second look](../domain/screening-and-sources.md#the-second-look); the vote pattern it runs on is `CLASSIFIER_LLM`. Blank name forms are ignored; there must be a remaining name form and none may contain a line break.
+**Second look after the vote.** With both stage models and `StageModels:EmbeddingDirectory` configured, `StageModels:SecondLook` defaults to `true`. The directory holds the measured [EmbeddingGemma export](../../THIRD-PARTY-NOTICES.md#embeddinggemma-optional-not-bundled). It follows [the second look's rule](../domain/screening-and-sources.md#the-second-look); the vote pattern it runs on is `CLASSIFIER_LLM`. Blank name forms are ignored; there must be a remaining name form and none may contain a line break.
 
 The second look asks one factual question for the models' stage and, after a grounded yes, one for the rules' stage if it has a fact. Each uses a retrieved passage (up to 1,500 characters, ranked by sentence-neighborhood embeddings) and tries a non-overlapping passage once only after `not_stated`. The retry excludes all sentences selected for the first passage, even those cut from the displayed text, without changing how their neighbors are ranked. A yes must be grounded near a name at the quote's first occurrence in that passage.
 
@@ -270,21 +186,18 @@ Verification uses the winning round's quote and anchors on the first occurrence 
 
 `stageReaders` then includes `second-look`, the pattern, the verification quote when present and `outcome`: `CONFIRMED`, `NOT_CONFIRMED` or `NO_ANSWER`. A readable Ollama envelope with content that fails the reply schema is unconfirmed (`NOT_CONFIRMED`). An unreadable envelope, failed call or spent budget is `NO_ANSWER`: it adds `STAGE_READER_NO_ANSWER` and follows the same retry rule as a missing stage answer. Received pages store the same result with the person; a Case uses it as pinned without asking again.
 
-For several attached items the second look runs for eligible items in order; each entry has its `item`. The merge of [several news items](#several-news-items) applies to the resulting item stages and missing answers. The confirmation reason appears only when the second look gave the aggregate stage.
+For several attached items the second look runs for eligible items in order; each entry has its `item`. The confirmation reason appears only when the second look gave the aggregate stage.
 
-The embedding parity test takes the measured export and the house examples in `AML_SECOND_LOOK_EMBED_PARITY`. Live parity is opt-in on each development set with `AML_SECOND_LOOK_PARITY_ROWS` and the in-bank language-model settings. Its JSONL rows have `text`, `names`, `rules`, `classifier`, `llm`, `proposed` and `standing` (a stage not produced by the second look is `null`). Both tests are skipped without their inputs.
+The opt-in parity tests are `SecondLookParityTests` ([their variables](../plan/model-training.md#model-enabled-tests-before-adoption)); the live one's JSONL rows have `text`, `names`, `rules`, `classifier`, `llm`, `proposed` and `standing` (`null` for a stage the second look did not produce).
 
 **What the condition shows.**
 
-- What `STAGE_READERS_DISAGREE` records and changes: [the vote of three readers](../domain/screening-and-sources.md#the-vote-of-three-readers).
-- With a vote basis, the stage may be UNKNOWN and still carry a basis.
 - Whenever a model is configured, the condition carries `stageReaders`: the rules and each configured model (order rules, classifier, llm), each with its stage, the rules with their own basis, the language model with its quote and `quoteInText` (whether the quote, whitespace removed, is in the news text, whitespace removed). A missing answer is listed without a stage, an UNKNOWN answer with `UNKNOWN`; a model not configured is not listed.
 - The explanation shows it beside the stage: `法律階段 UNKNOWN（依據：兩方相同（STAGE_VOTE_MAJORITY））；各讀取者：rules INDICTED、classifier CONVICTED、llm CONVICTED（引文「…」，原文可查到）`.
-- With no model configured nothing of this appears, and every output is as the rules alone make it. Without attached news no model is asked.
+- With no model configured nothing of this appears. Without attached news no model is asked.
 
-**A missing answer.** The rule has its home in [screening and sources: a missing answer](../domain/screening-and-sources.md#a-missing-answer). How it is built:
+**A missing answer** ([the rule](../domain/screening-and-sources.md#a-missing-answer)).
 
-- A model not configured is not registered with the vote.
 - Failures, each its own exception, caught in one place by `StageVote` (as is a null a reader returns):
   - `TimeoutException`: the call's timeout or what was left of the budget;
   - `HttpRequestException`: an HTTP error status or a transport error;
@@ -302,9 +215,8 @@ The embedding parity test takes the measured export and the house examples in `A
 - The evidence, in text order: the first 60 characters; every sentence holding a Profile name (sentences end on 。！？；!?; and line breaks); after each, the next sentence when it names no person. Each occurrence of a name, longest first and not overlapping, is wrapped in `[unused1]` `[unused2]`.
 - Pieces are joined directly when adjacent, with one space across whitespace and "…" where text was skipped. Over the budget of 512 − 3 − the name's tokens: the head, then the pieces in order up to 60 % of the budget, then the last pieces that fit.
 - Tokens `[CLS] name [SEP] evidence [SEP]`: token types 0 to the first [SEP] and 1 after, the markers as ids 1 and 2, no lower-casing (the tokenizer was saved with `do_lower_case` false and a BertNormalizer without lower-casing), the name at most 32 tokens. The stage is the label of the highest logit.
-- One part differs, because at run time nobody is annotated. Training kept the next sentence when it held no form of any annotated person; here, when it holds no Profile name and no 被告, 嫌犯, 犯嫌, 嫌疑人 or 嫌疑犯 before a common surname (被告王大同).
-- On the 1,063 rows of the four report sets, the builder given the annotated persons gives the training evidence exactly; the run-time rule changes the evidence of 563 (mostly a following sentence kept that names a victim or witness). The classifier is right for 894 persons with the run-time evidence, 901 with the training evidence (dev 171 and 170, dev2 106 and 107, v9 300 and 305, v11 317 and 319); keeping no following sentence gives 899, so the rule matters little.
-- Given the training rows' own name and evidence, the .NET tokenizer and ONNX graph give the final epoch's label on all 185 dev rows (opt-in test: `AML_STAGE_MODEL`, `AML_STAGE_PARITY_ROWS`, `AML_STAGE_PARITY_PRED`).
+- One part differs, because at run time nobody is annotated. Training kept the next sentence when it held no form of any annotated person; here, when it holds no Profile name and no 被告, 嫌犯, 犯嫌, 嫌疑人 or 嫌疑犯 before a common surname (被告王大同). The difference matters little: on the 1,063 rows of the four report sets the classifier is right for 894 persons with the run-time evidence and 901 with the training evidence.
+- Given the training rows' own name and evidence, the .NET tokenizer and ONNX graph give the final epoch's label on all 185 dev rows (`OnnxStageClassifierParityTests`, opt-in).
 
 **The language model's input** is the measured run's:
 
@@ -342,12 +254,11 @@ A Profile may come with several news files (`新聞資訊_<id>`, `新聞資訊1_
 
 - `stageReaders` lists every item's readers in item order, each with `item` (1, 2 …). With one item, `item` is left out and the item is read as a single item.
 - All of this is read once per Profile into one plain record, the stage reading (`PublicTextReading/NewsStageReading.Read`: the texts and the Profile's names in; stage, basis, condition reasons, `stageReaders` and the relevance facts out), and only when the Profile has an ADVERSE_MEDIA condition. The deciding path, `SourceConditions.DetermineFromReading`, takes that record and neither reads a text nor asks a model; the overloads that take texts (`Determine`, `DetermineWithNews`) call the reader first and then decide the same way. A Case given readings made elsewhere needs one only for a Profile with news and an ADVERSE_MEDIA condition. So a reading made elsewhere ([platform contract](platform-contract.md#operations)) gives the same condition (held by the build's `AML0015`).
-- The digest (below) is one per item.
 - The combination across items is not measured: no labelled set has a Profile with several items.
 
 ### News digest
 
-What a hit's digest is, that it decides nothing and how its summary cites, have their home in [case and explanation: the news digest](../domain/case-and-explanation.md#the-news-digest) ([decisions: sources and list types](../decisions.md#sources-and-list-types)). It is the explanation's `newsDigest`: with several news items, `newsDigest` is the first item's and `moreNewsDigests` holds the others' in item order (`[S2]`, `[S3]` …); the Case report lists them all. `CaseNews.Digests` gives them to the explanation builder. A digest has two parts: what is read from the text (`NewsDigests.ReadDigest`: the people, the events and the [news models](#news-models)' readout when configured, from the text, the Profile's names, the item's publication date and the analysis date), and what the Case adds (`NewsDigests.Cite`: the citation `S#` and the summary, which also uses the item's title and publisher). In the one-application mode both are made on the bank host; with `Platform:Url` the first is read on the platform with its news model and comes back with the stage reading in the one `readText` call ([platform contract](platform-contract.md#operations)), and the bank host adds the second, so the digest is the same in both modes. In `Core/PublicTextReading`, `NewsDigests` assembles the people (`NewsDigest.People.cs`) from one type a concern: the names other than the Profile's (`NewsNames`, each run cut and checked by `NameCandidates`), every occurrence of a found name (`NameOccurrences`), the anonymised forms and the full name each stands for (`AnonymisedForms`), the role words and the party they give (`NewsRoles`); and it assembles the events (`NewsDigest.Events.cs`) from one type a concern: the sentences and clauses (`NewsSentence`, `NewsClause`), the event keywords (`EventTriggers`), certainty (`EventCertainty`), source (`EventAttribution`), actor (`EventActor`), slots (`EventSlots`, the dates resolved by `EventDates`, the offences by `OffenceWords`).
+What a digest is, and that it decides nothing: [case and explanation: the news digest](../domain/case-and-explanation.md#the-news-digest). It is the explanation's `newsDigest`; with several news items `moreNewsDigests` holds the others' in item order (`[S2]`, `[S3]` …). A digest has two parts: what is read from the text (`NewsDigests.ReadDigest`: the people, the events and the [news models](#news-models)' readout when configured, from the text, the Profile's names, the item's publication date and the analysis date), and what the Case adds (`NewsDigests.Cite`: the citation `S#` and the summary, which also uses the item's title and publisher). With `Platform:Url` the first comes from the platform with the stage reading in the one `readText` call ([platform contract](platform-contract.md#operations)); the second is always made on the bank host. The types, one a concern: [code map](../code-map.md).
 
 - **People.**
   - Which mentions count:
@@ -382,10 +293,7 @@ What a hit's digest is, that it decides nothing and how its summary cites, have 
     - the gender of an anonymised form: 王男, 甲女, 王姓男子
   - Not read: an approximate age or a threshold (約40歲, 未滿18歲), as for the stated age. An occupation that is one of the person's role words already listed in `roles` is not repeated.
   - The model's entities carry the same reading over all their forms.
-  - Measured against the descriptors of the annotated judgments and press releases (age, gender word, place, job or title, company and nationality, typed by rule), for the annotated people's own forms:
-    - for suspects, precision is 0.59 on the 58 dev documents and 0.77 on the 56 test documents, and recall 0.30 and 0.44; many of the items counted wrong are occupations or genders the annotation left out;
-    - residences are rare in this material: of 65 place-like descriptors of suspects in the 1,716 training documents 21 are read (the rest are mostly places of an office held or of the conduct, or a home written away from the name);
-    - published judgments are de-identified: no ID number and few birth dates are written in them, so those kinds are untested on real text.
+  - Measured for suspects against the annotated descriptors: precision 0.59 on the 58 dev documents and 0.77 on the 56 test documents (many items counted wrong are occupations or genders the annotation left out), recall 0.30 and 0.44. Published judgments are de-identified, so ID numbers and birth dates are untested on real text.
   - Known limits: a place before a title is read as the person's (高雄市長 gives 高雄); an employer is read only inside a bracket or after 任職 and the like, not before the name; a name that is a prefix of a longer one (王明 in 王明華) is read at the longer one's places too.
 - **Events.**
   - The event types (`/api/v1/codes`, kind `NEWS_EVENT`) follow the ACE / Rich ERE Justice events, narrowed to Taiwanese procedure: investigation, search, questioning, arrest, referral (移送, 函送), detention, bail or release (交保, 停止羈押, 釋放), asset restraint (扣押, 凍結, 警示帳戶), indictment (起訴, 提起公訴, 聲請簡易判決處刑), non-indictment, conviction, acquittal, appeal or retrial (上訴, 抗告, 更一審), confiscation (沒收, 追徵), the court's fine (罰金, not 易科罰金), a regulator's penalty (罰鍰, 裁罰, 停止買賣), wanted notice, and extradition or repatriation (引渡, 遣返).
@@ -394,9 +302,7 @@ What a hit's digest is, that it decides nothing and how its summary cites, have 
     - `NEGATED` after a negation or denial (尚未被起訴, 不予羈押, 不得上訴, 免予), or for a request the court refused (駁回, 未獲准, 無保請回)
     - `HEDGED` after a modal or plan (恐遭起訴, 擬起訴), a question or open possibility (是否遭起訴, 未必, 不排除), or under a condition: a clause opening with 若, 如果, 倘若, 假如 or 一旦 hedges itself and the clauses after it in its sentence, until one opens with 但, 然而, 不過, 卻, 惟 or 只是
     - `REQUESTED` for a request to the court (聲請羈押, 羈押王大明的聲請, 聲押) unless a preceding certainty rule applies or a grant follows the keyword (獲准, 裁准, 准予, 裁定羈押). A following grant gives `STATED`. The reader looks up to 200 characters on each side of the keyword within the clause for 聲請, but only after the keyword for a grant. The indictment trigger 聲請簡易判決處刑 skips this request check even if another 聲請 occurs nearby.
-      - A grant before the keyword cannot settle a request. It might be negated (法院尚未裁准 …) or concern another measure (准予交保 …). This understates a clear grant in 法院裁准檢方羈押聲請. An unrelated 聲請 can also mark a granted search as `REQUESTED` in 法院准予搜索後檢方另聲請羈押.
-      - In 190 development articles, 5 of 215 detention triggers had 裁准 or 准予 before them in that window. None of the 28 detention triggers read as `REQUESTED` did. Of 87 search triggers, one was `REQUESTED` and it did not have both a preceding grant word and a following 聲請 and 羈押. These counts precede deduplication. Revisit the scope of the cues when either misreading occurs in a report.
-      - A decision about another step can also overstate the result. In 檢方聲請羈押後法院另准予搜索 the rule digest reports detention as `STATED` even though the court granted the search. In 法院駁回搜索聲請後檢方另聲請羈押 it reports detention as `NEGATED` even though the refusal concerned the search. The rule checks for decision words without resolving what they govern. This concerns the certainty of the step even when no actor is identified. Neither overstatement occurs in the 23 development places that hold a request and a grant or refusal, and the one repair measured lost more than it corrected ([scope of a grant or refusal](../plan/model-training.md#what-was-tried-and-left-out)).
+      - Known limits: the rule checks for decision words without resolving what they govern. A grant before the keyword is not read, since it might be negated or concern another measure, so 法院裁准檢方羈押聲請 is understated; an unrelated 聲請 marks a granted search `REQUESTED` (法院准予搜索後檢方另聲請羈押); a decision on another step overstates (檢方聲請羈押後法院另准予搜索 gives detention `STATED`, 法院駁回搜索聲請後檢方另聲請羈押 `NEGATED`). None of these occurs in the 190 development articles, and the one repair measured lost more than it corrected ([scope of a grant or refusal](../plan/model-training.md#what-was-tried-and-left-out)).
     - `STATED` otherwise. 涉嫌 hedges nothing: it is how every report names a charge.
   - `source` is whose claim the event is: the nearest attribution cue before the keyword in its sentence, within 200 characters, unless a contrast (，但 …) follows the cue. A defence cue counts only in its own clause (王大明否認犯行，法院仍判處 … is the report's). The values: `INVESTIGATORS` (檢方指控, 起訴書指出, 警方調查 …), `COURT` (判決指出, 法院認定, 合議庭), `DEFENCE` (否認, 辯稱, 律師表示), `UNNAMED_SOURCE` (據了解, 據悉, 消息指出), else `MEDIA`.
 - **Who the event is about.**
@@ -447,10 +353,7 @@ The reading's entry is `Core/PublicTextReading/NewsModels/NewsModelReading`, and
   - The tagger reads windows of 510 tokens every 384, averages each token's label probabilities over its windows, and decodes the most probable valid BIO sequence (Viterbi: an `I-` only after a `B-` or `I-` of its role) into spans with a role (`PER-` or `ORG-` with `Suspect`, `Victim`, `Official` or `Other`).
   - `aml_ner_ascii_lower: true`, set explicitly in a NER config, lowercases ASCII letters after NFKC and before tokenization, keeping original offsets and uppercase party codes distinguishable. Only for a checkpoint trained with that feature mode. The default stays the cased tokenizer; event inputs keep their normalization. The lineage adds `:ascii-lower`, so identical weights with different features have different versions.
 - **Document roles** (used by the retained NER, [news model training](../plan/model-training.md#current-candidate-choice)): `aml_ner_document_roles` with `document-roles.onnx` and `aml_ner_document_role_labels` (O and the seven roles, in tag order). A first greedy pass groups predicted spans by exact normalised form; each mention contributes its mean encoder hidden state and role probabilities; a learned masked attention pools all mentions of a form (across windows) into additive biases on each role's B and I tags, which the BIO decoder reads. The role graph's hash joins the model version. Without the flag the original behaviour holds.
-- **Experimental event input modes**, supported by `OnnxNewsModel` but in no retained model ([why](../plan/model-training.md#from-a-diagnosis-to-a-reviewable-model-change)):
-  - `aml_event_document_context` (version1 to version3): the whole document, read through a frozen matching NER encoder, adds observations of every occurrence of the entity's form. Version2 adds three position flags per query; version3 classifies the pooled observations only (lineage `:context-only`). It needs the paired NER graph, config and vocabulary hashes, and a call without a document fails.
-  - `aml_event_caption_version` 1: whether the form is written before the first disposition heading, as one reserved token after the query when the 512-token budget has room. It needs the document and cannot be combined with the document context.
-  - Each mode has its own version and cache identity, must match the checkpoint's trained input, and fails on an unsupported version. Without the setting the original input holds.
+- **Experimental event input modes**, which `OnnxNewsModel` still reads from the config but no retained model uses ([why](../plan/model-training.md#from-a-diagnosis-to-a-reviewable-model-change)): `aml_event_document_context` (the whole document's occurrences of the form, through a frozen matching NER encoder) and `aml_event_caption_version` (whether the form stands before the first disposition heading). They exclude each other, need the document, and must match the checkpoint's trained input.
 - **Corrections** of the tagger's known errors (`Core/PublicTextReading/NewsModels/Corrections/TaggedEntities`, called by `NewsModelReading`), each kept only because it helped end to end ([what each gained](../plan/model-training.md#reader-rules)):
   - quote marks and brackets at either end of a span are not the name (「王大明」), nor is a role word before a person's name (被告王大明), when two characters or more remain
   - a one-character span is dropped, and so is an organisation ending in 戶 (帳戶, 人頭戶: an account, not an organisation)
@@ -480,8 +383,7 @@ The reading's entry is `Core/PublicTextReading/NewsModels/NewsModelReading`, and
     - which listed defendants it sentences (處有期徒刑, 拘役, 罰金 …, 免刑) or acquits (無罪), whom it fines (處 / 科 / 併科 … 罰金, not 易科罰金) and against whom it orders confiscation (沒收 or 追徵, not 不予 / 不 / 毋庸 / 無庸沒收);
     - the listed defendants are the suspects named before 主文; a sentence of the order naming no defendant goes on about those of the sentence before only (a confiscation written once for all after the last defendant's sentence is read as that defendant's);
     - a defendant the order sentences or acquits keeps a fine or a confiscation from the model only when the order states it for them: the reasons discuss the co-defendants' fines and confiscations and the law in general, and a whole-case question gives them to every defendant;
-    - an order that does not decide the defendant (上訴駁回), a text without 主文 or without the heading after it, and every other step are left to the model;
-    - against the training labels, of 383 defendants an order sentences or acquits, the labels hold one fine and nine confiscations (from earlier cases) that the order does not state, and the order states none the labels lack.
+    - an order that does not decide the defendant (上訴駁回), a text without 主文 or without the heading after it, and every other step are left to the model.
   - **An appeal filed and dismissed** is one event, the dismissal (the annotation guideline's rule). The filing sentence (被告不服提起上訴) does not say how it ended, so the model answers both; the filed appeal is dropped when the dismissal is at least 0.95 and no less likely than it (dropping it on any dismissal loses right ones). In a court's press release of its ruling the appeal is the one it rules on, so a dismissal of at least 0.95 drops the filing however sure.
   - **The ruling below.** A court's press release of an appeal ruling restates in its opening the ruling below of the same case (被告王○○…案件，前經某地方法院…判決). A sentence with 前經 and a court within a few characters gives no prior record (the model reads 前經 as an earlier case); a prior record from any other sentence (前因, 累犯 …) stays. Cost: such a sentence is dropped even when it states a real earlier case, which the rule cannot tell apart, so that prior record is left out. Designed and measured on the same 40 releases, so not validated on unseen court text.
   - **A judgment's closing formula** (a sentence ending 判決如主文 or 裁定如主文, after 據上論斷，依刑事訴訟法第…條) is not classified. It cites statutes and states no step, but the model reads them as a conviction, a fine, bail or an appeal, and would give them to the defendant before it and, as a whole-case sentence, to every defendant; the order itself is read under 主文 above. Cost: any sentence ending so is dropped, also one that states a step (a one-sentence summary of the ruling); a text whose only statement of a step were such a sentence would lose it (none on the three sets).
@@ -498,14 +400,11 @@ The reading's entry is `Core/PublicTextReading/NewsModels/NewsModelReading`, and
   - The asking rules above (whole-case and group sentences, sentences naming another suspect, the order) were chosen on the two dev sets; the held-out test documents have not confirmed them.
   - The labels are the `NEWS_EVENT` types with `NEGATED` or `REQUESTED` where the label says so, and `PRIOR_RECORD` for a prior case (前科, 累犯), which only the model reads.
   - An organisation gets only the steps an organisation can undergo: investigation, search, indictment, conviction, fine, regulatory penalty, asset restraint and confiscation; never arrest, questioning, detention or bail.
-  - In the ordinary reading over an entity's sentences a label's probability is that at least one says it (noisy-or, 1 − Π(1 − p)). A label is listed at 0.4 or more (the same bar makes a suspect "have an event" for the whole-case limit above), with that probability rounded to two places and the sentence most likely to say it, at most 200 characters and never cut inside a surrogate pair; ordered by probability. The bar was chosen end to end on the dev documents (0.35 to 0.50 score alike) and checked on the second dev set and the 40 court releases; the cost is the right events the model gives only 0.30 to 0.40. The limits set by a question's shape (an organisation's steps, the five-suspect and case-only limits) and the ruling-below rule are applied while the answers are aggregated, so an answer they exclude adds nothing to a label's probability.
-- **Time.** On the PoC machine (12 cores, under other load) tagging takes about 1 s per 1,000 characters and each event classification about 65 ms: 3 to 5 s for a 2,000-character article, up to about 30 s for a long judgment, within a batch job's `Batch:Timeout`. A text with many suspects can reach the 1,200-classification limit, about 80 s more, which with a long text comes close to the default timeout. Event pairs run one at a time: on a CPU, 64 pairs took 7.5 s in padded batches and 4.2 s one at a time. The models rerun on every re-analysis. The [paired evidence](#paired-evidence-opt-in), when set, adds its own calls (listed under its cost, with the bounds past which a document is read without it) within the same `Batch:Timeout`; its time per article has not been measured, and a document it cannot read is read a second time without it.
-- **Tried and left out** (reader rules and inference options, with the reason): [news model training](../plan/model-training.md#what-was-tried-and-left-out).
+  - In the ordinary reading over an entity's sentences a label's probability is that at least one says it (noisy-or, 1 − Π(1 − p)). A label is listed at 0.4 or more (the same bar makes a suspect "have an event" for the whole-case limit above), with that probability rounded to two places and the sentence most likely to say it, at most 200 characters and never cut inside a surrogate pair; ordered by probability. The bar is [measured](../plan/model-training.md#reader-rules) (0.35 to 0.50 score alike). The limits set by a question's shape (an organisation's steps, the five-suspect and case-only limits) and the ruling-below rule are applied while the answers are aggregated, so an answer they exclude adds nothing to a label's probability.
+- **Time.** On the PoC machine (12 cores, under other load) tagging takes about 1 s per 1,000 characters and each event classification about 65 ms: 3 to 5 s for a 2,000-character article, up to about 30 s for a long judgment, within a batch job's `Batch:Timeout`. A text with many suspects can reach the 1,200-classification limit, about 80 s more, which with a long text comes close to the default timeout. Event pairs run one at a time, which on a CPU is faster than padded batches. The models rerun on every re-analysis. The [paired evidence](#decision), when set, adds its own calls within the same `Batch:Timeout`.
+- **Tried and left out**: [news model training](../plan/model-training.md#what-was-tried-and-left-out).
 - **Lineage.** `newsModelVersion` in the revision's lineage names both model files by the first 12 hex digits of their SHA-256, each followed by the input options in force (such as `:ascii-lower`), when the models read an article of a hit; else it is null.
-- **On a Case.** The system owes the decision on one known Profile person and its explanation, so the models are judged there first ([NewsModelCaseTests](../../tests/Aml.Tests/Integration/Cases/NewsModelCaseTests.cs), through the service and the store):
-  - with and without the models, the same Case is equal in every stored value (results, conditions, legal stage, evidence, explanation, rule digest, quality, lineage) except the readout and `newsModelVersion`, even when the model says something the text does not;
-  - with the trained models (when `AML_NEWS_MODELS` names their directory, else skipped), the Profile person is the first entity, flagged with the Profile's name and read as a suspect; the step the news states for them is listed, no conviction or acquittal is, and the rules' stage agrees;
-  - made-up reports read the same way: a group arrest and referral (林○○等3人) and a decision not to indict (models and rules agree); the Profile person as victim of another's indicted fraud (models: a victim with no step; rules: no stage); a two-defendant judgment (models: the conviction to the Profile person, the acquittal to the co-defendant; rules: CONVICTED from the [order](#stage-from-attached-news)); a sentence in a report's own words (判林○○有期徒刑二年); an acquittal (判林○○無罪); a reversal on appeal; a wanted notice (the models state it; the rules give no stage); the Profile person's husband indicted (no step is the Profile person's).
+- **On a Case.** With and without the models the same Case is equal in every stored value except the readout and `newsModelVersion`, even when the model says something the text does not ([NewsModelCaseTests](../../tests/Aml.Tests/Integration/Cases/NewsModelCaseTests.cs), which also reads made-up reports with the trained models when `AML_NEWS_MODELS` is set).
 - **Measured.** The repository ships no news models and sets no `NewsModels:Directory`; a deployment supplies the pair. The retained pair against the three acceptance gates: [news model training](../plan/model-training.md#current-candidate-choice).
 
 #### Paired evidence (opt-in)
@@ -623,59 +522,8 @@ An optional second reading of the events, off by default: it runs only when the 
   - 200,000 occurrence rows (occurrences × persons): the participant models read 2,430 floats a row, 1.9 GB of input in all at the bound, in runs of 128 occurrences (62 MB for 50 persons);
   - 1,200 scope questions for the shared events (two a listed name), as many as the reading's own;
   - 2,000 reader inputs in one subject's bag: each is a run of a reader over up to 208 tokens, and at worst both readers score the bag.
-- **Time.** Tens of seconds a document on six cores, minutes for a long one. The worst case is a document the evidence cannot read (a shape not as expected, or a bound passed): it is read twice in full, pooled with the evidence and then unpooled without it, plus whatever the evidence asked before it stopped. The development sets' largest readings and the timing sample are in [model training](../plan/model-training.md#news-models).
-
-## Phase 1 constraint
-
-General free-news event understanding is out of scope. Structured Profile fields, bounded Notes sections and explicit citations are used. That no model makes a decision, and that the legal stage reaches a result only through the fixed vote rule, has its home in [screening and sources: the vote of three readers](../domain/screening-and-sources.md#the-vote-of-three-readers); the vote is built as the [three readers](#three-readers). The [news digest](#news-digest) reads people and events from the news by fixed rules, and the [news models](#news-models) beside it, for the reviewer only ([decisions: sources and list types](../decisions.md#sources-and-list-types)).
-
-How news content is used (every article listed, nothing generalised, nothing swapped, the event date kept apart, one event one piece of evidence): [screening and sources: using news content](../domain/screening-and-sources.md#using-news-content).
-
-## Source versus customer result
-
-The rule has its home in [screening and sources: source and customer result](../domain/screening-and-sources.md#source-and-customer-result). The category is recorded as `riskCategories` on the [SourceConditionResult](pipeline-api-and-batch.md#sourceconditionresult).
+- **Time.** Tens of seconds a document on six cores, minutes for a long one ([measured](../plan/model-training.md#news-models)). The worst case is a document the evidence cannot read: it is read twice in full, plus whatever the evidence asked before it stopped.
 
 ## Disposition recommendation
 
-The Article 22 recommendation, its rules ①, ② and ③, the 2026-10-14 ruling and the verification records have their home in [screening and sources: disposition recommendation](../domain/screening-and-sources.md#disposition-recommendation). The identity decision is made by `IdentityDecisionPolicy` ([identity adjudication](identity-adjudication.md)), the recommendation by `DispositionPolicy` (below).
-
-### Article 22 mapping
-
-The mapping table: [screening and sources: Article 22 mapping](../domain/screening-and-sources.md#article-22-mapping).
-
-### DispositionPolicy
-
-`Cases/Assessment/DispositionPolicy` makes the recommendation. Its result (`recommendation`, reason codes, pending checks) is on every hit and in the explanation's conclusion, with `advisory: true` ([DispositionRecommendation](pipeline-api-and-batch.md#dispositionrecommendation)).
-
-#### Default
-
-The default rows: [screening and sources: default](../domain/screening-and-sources.md#default).
-
-#### Article 22-1: foreign PEP presumption
-
-The rule and its nationality table: [screening and sources: Article 22-1](../domain/screening-and-sources.md#article-22-1-foreign-pep-presumption). A nationality value that did not map to a country is recorded as `AMBIGUOUS:<field>`.
-
-- ① is exercised by [AUG-03-01 and AUG-03-02](../plan/poc-delivery-plan.md#augmented-cases); GC-09 is in the validation backlog.
-
-#### Article 22-2: adverse news unrelated to ML/TF/PF
-
-The rule: [screening and sources: Article 22-2](../domain/screening-and-sources.md#article-22-2-adverse-news-unrelated-to-mltfpf); the relevance is read by the heuristic of [AML relevance of adverse news](#aml-relevance-of-adverse-news) and carried as `amlRelevance`.
-
-- The per-condition handling is implemented and pending business approval ([open question](../plan/open-questions.md#article-22)).
-- ② is exercised by [AUG-02-13](../plan/poc-delivery-plan.md#augmented-cases); GC-10 is in the validation backlog.
-
-#### Article 22-3: cannot be determined
-
-The rule: [screening and sources: Article 22-3](../domain/screening-and-sources.md#article-22-3-cannot-be-determined).
-
-### Direct identifiers and the 2026-10-14 ruling
-
-The direct identifier is defined in the [glossary](../domain/glossary.md#terms); the 2026-10-14 ruling and how it is flagged have their home in [screening and sources: the 2026-10-14 ruling](../domain/screening-and-sources.md#the-2026-10-14-ruling). How the ruling applies to REVIEW and PROBABLE_MATCH pairs is an [open question](../plan/open-questions.md#article-22); the flag is checked by GC-12.
-
-### Verification records
-
-The checks, their triggers, results and rules have their home in [screening and sources: verification records](../domain/screening-and-sources.md#verification-records). The system lists each triggered check as a code in `pendingChecks` ([VerificationRecord](pipeline-api-and-batch.md#verificationrecord)).
-
-### Prior manual decisions
-
-Earlier manual decisions found in the input ("是否符合名單", "理由", 客戶檢核處理紀錄) are stored as ImportedDecision and never used as evidence ([extraction](extraction-and-normalization.md#legacy-review-records)). Source flags are not decisions and remain usable.
+`Cases/Assessment/DispositionPolicy` makes the recommendation by [the Article 22 rules](../domain/screening-and-sources.md#disposition-recommendation). Its result (`recommendation`, reason codes, and each triggered check as a code in `pendingChecks`) is on every hit and in the explanation's conclusion, with `advisory: true` ([DispositionRecommendation](pipeline-api-and-batch.md#dispositionrecommendation)). ① is exercised by AUG-03-01 and AUG-03-02, ② by AUG-02-13 ([augmented cases](../plan/poc-delivery-plan.md#augmented-cases)), the 2026-10-14 flag by GC-12; what awaits the bank is [open](../plan/open-questions.md#article-22).

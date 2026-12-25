@@ -1,3 +1,4 @@
+using Aml.Core.SharedKernel.TextCleaning;
 using Aml.Infra.PublicTextReading.Onnx;
 using Aml.Infra.PublicTextReading.Onnx.NewsModels;
 using Aml.Infra.PublicTextReading.Onnx.NewsModels.Tagging;
@@ -68,14 +69,6 @@ public sealed class NewsModelTokensTests : IDisposable
         Assert.Equal([(8, 0, 3), (9, 3, 4)], Encode(text));
     }
 
-
-    [Fact]
-    public void Text_is_normalized_per_character_so_offsets_stay_valid()
-    {
-        Assert.Equal("AB1", OnnxNewsModel.Normalize("ＡＢ１"));
-        Assert.Equal("㈱", OnnxNewsModel.Normalize("㈱")); // NFKC gives (株): longer, so the character is kept
-    }
-
     [Theory]
     [InlineData("法院\n被告甲甲\n主 文\n甲甲與乙乙", "甲甲", 3)]
     [InlineData("法院\n被告甲甲\n主 文\n甲甲與乙乙", "乙乙", 4)]
@@ -115,10 +108,10 @@ public sealed class NewsModelTokensTests : IDisposable
     {
         File.WriteAllLines(vocab, ["[PAD]", "[UNK]", "[CLS]", "[SEP]", "a", "b", "##01", "##02"]);
         var codes = new BertWordPiece(vocab);
-        Assert.Equal([1, 1], codes.Encode(OnnxNewsModel.Normalize("A01 B02")).Select(t => t.Id));
+        Assert.Equal([1, 1], codes.Encode(TextFolding.NfkcKeepingLength("A01 B02")).Select(t => t.Id));
         Assert.Equal([(4, 0, 1), (6, 1, 3), (5, 4, 5), (7, 5, 7)],
-            codes.Encode(OnnxNewsModel.Normalize("A01 B02", true)).Select(t => (t.Id, t.Start, t.End)));
-        Assert.Equal("\U00020000a01 Éİ", OnnxNewsModel.Normalize("\U00020000\uFF2101 Éİ", true));
+            codes.Encode(TextFolding.NfkcKeepingLength("A01 B02", true)).Select(t => (t.Id, t.Start, t.End)));
+        Assert.Equal("\U00020000a01 Éİ", TextFolding.NfkcKeepingLength("\U00020000\uFF2101 Éİ", true));
     }
 
     [Fact]

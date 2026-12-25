@@ -122,7 +122,7 @@ public sealed class PageStore(SqliteDatabase db) : IPageStore, IJobOwner
     private Task<int> QueueJobsAsync(List<(PageReceipt Page, NewJob Job)> jobs, CancellationToken ct) =>
         db.WriteAsync(async (c, tx) =>
         {
-            foreach (var (page, job) in jobs) await QueueJobAsync(c, tx, page.PageId, job, FormatTime(page.RequestedAt), ct).ConfigureAwait(false);
+            foreach (var (page, job) in jobs) await QueueJobAsync(c, tx, job, page.RequestedAt, ct).ConfigureAwait(false);
             return jobs.Count;
         }, ct);
 
@@ -164,26 +164,19 @@ public sealed class PageStore(SqliteDatabase db) : IPageStore, IJobOwner
         {
             var p = s.Page;
             var built = job(new PageReceipt(p.PageId, p.Url, PageStatus.Pending, p.RequestedAt));
-            return (p.PageId, Job: built with { JobId = s.JobId!, BatchId = s.BatchId ?? built.BatchId }, Now: FormatTime(p.RequestedAt));
+            return (Job: built with { JobId = s.JobId!, BatchId = s.BatchId ?? built.BatchId }, p.RequestedAt);
         }).ToList();
         return await db.WriteAsync(async (c, tx) =>
         {
             var queued = 0;
-            foreach (var (pageId, built, now) in jobs) queued += await QueueJobAsync(c, tx, pageId, built, now, ct).ConfigureAwait(false) ? 1 : 0;
+            foreach (var (built, requestedAt) in jobs) queued += await QueueJobAsync(c, tx, built, requestedAt, ct).ConfigureAwait(false) ? 1 : 0;
             return queued;
         }, ct).ConfigureAwait(false);
     }
 
-    // The job inserted, else, when a job under another id holds its key (a store written before job ids followed from the key),
-    // the page put under that job, which, finished, would never run again: queued again in the same write. True when the job
-    // was inserted or the page moved.
-    private async Task<bool> QueueJobAsync(SqliteConnection c, SqliteTransaction tx, PageId pageId, NewJob job, string now, CancellationToken ct)
-    {
-        if (await JobStore.TryEnqueueAsync(db, c, tx, job with { CaseId = null }, now, ct).ConfigureAwait(false)) return true;
-        var args = new { pageId = pageId.ToString(), jobId = job.JobId.ToString(), idempotencyKey = job.IdempotencyKey.ToString(), now };
-        await c.ExecuteAsync(new CommandDefinition(db.Sql["Page.RequeueFetchJob"], args, tx, cancellationToken: ct)).ConfigureAwait(false);
-        return await c.ExecuteAsync(new CommandDefinition(db.Sql["Page.PageUnderKeyJob"], args, tx, cancellationToken: ct)).ConfigureAwait(false) == 1;
-    }
+    // False when the job is already there: its id follows from its key.
+    private Task<bool> QueueJobAsync(SqliteConnection c, SqliteTransaction tx, NewJob job, DateTimeOffset requestedAt, CancellationToken ct) =>
+        JobStore.TryEnqueueAsync(db, c, tx, job with { CaseId = null }, FormatTime(requestedAt), ct);
 
     Task IJobOwner.FailDeadLetteredAsync(SqliteConnection c, SqliteTransaction tx, CancellationToken ct) =>
         c.ExecuteAsync(new CommandDefinition(db.Sql["Page.FailDeadLettered"], null, tx, cancellationToken: ct));

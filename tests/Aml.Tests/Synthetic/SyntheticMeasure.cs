@@ -65,8 +65,8 @@ public static class SyntheticMeasure
     /// does not record whether an attached item is a press release or a court text, so every stated value counts at the news
     /// factor here too. The generated records are Person records.
     /// </summary>
-    public static IdentityScore Score(CandidateTruth t, IdentityResult identity, ScoringPolicy? policy = null) =>
-        ScoringRule.Account(identity, [], entityRecord: false, fromPage: Aml.Core.SharedKernel.Ids.ProfileKey.Of(t.ProfileKey).IsOfDocument, policy).Identity;
+    public static IdentityScore Score(CandidateTruth t, IdentityResult identity) =>
+        ScoringRule.Account(identity, [], entityRecord: false, fromPage: Aml.Core.SharedKernel.Ids.ProfileKey.Of(t.ProfileKey).IsOfDocument).Identity;
 
     public static bool IsAutomatic(ScreeningAssessment? r) => r is ScreeningAssessment.Hit or ScreeningAssessment.NoHit or ScreeningAssessment.NotApplicable;
 

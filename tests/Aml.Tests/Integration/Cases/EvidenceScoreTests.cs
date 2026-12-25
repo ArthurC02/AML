@@ -29,7 +29,7 @@ public class EvidenceScoreTests
     {
         var (a, e) = Build("GC-03");
         var hit = Assert.Single(e.Hits);
-        var score = hit.EvidenceScore!;
+        var score = hit.EvidenceScore;
 
         Assert.Equal(("score-proposal-0.4", "PROPOSED", 8m), (score.PolicyVersion, score.Approval, score.Identity.Total));
         Assert.Equal(a.Hits[0].Identity.Evidence.Count, score.Identity.Items.Count);
@@ -44,7 +44,7 @@ public class EvidenceScoreTests
     public void A_vetoed_golden_case_lists_the_veto()
     {
         var (_, e) = Build("GC-01");
-        Assert.All(e.Hits, h => Assert.Equal(["IMPOSSIBLE_AGE_AT_REPORTED_EVENT"], h.EvidenceScore!.Identity.Applied));
+        Assert.All(e.Hits, h => Assert.Equal(["IMPOSSIBLE_AGE_AT_REPORTED_EVENT"], h.EvidenceScore.Identity.Applied));
         Assert.All(e.Hits, h => Assert.Equal(IdentityDecision.NoMatch, h.IdentityDecision));
     }
 
@@ -59,21 +59,19 @@ public class EvidenceScoreTests
         Assert.Equal(["SCORE_CAPPED_ENTITY_RECORD"], Applied(entity));
 
         static IReadOnlyList<string> Applied(CaseInput input) =>
-            Assert.Single(ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, TestDates.AsOf), asOf: TestDates.AsOf).Hits).EvidenceScore!.Identity.Applied;
+            Assert.Single(ExplanationBuilder.Build(input, CaseAnalyzer.Analyze(input, TestDates.AsOf), asOf: TestDates.AsOf).Hits).EvidenceScore.Identity.Applied;
     }
 
     [Fact]
-    public void The_block_round_trips_and_a_stored_explanation_without_it_still_reads()
+    public void The_block_round_trips_and_a_stored_explanation_without_it_is_refused()
     {
         var (_, e) = Build("GC-03");
         var json = JsonSerializer.Serialize(e, AmlJson.Options);
         Assert.Contains("\"evidenceScore\":{", json, StringComparison.Ordinal);
         Assert.Equal(json, JsonSerializer.Serialize(JsonSerializer.Deserialize<CaseExplanation>(json, AmlJson.Options), AmlJson.Options));
 
-        var old = JsonNode.Parse(json)!;
-        foreach (var h in old["hits"]!.AsArray()) h!.AsObject().Remove("evidenceScore");
-        var read = JsonSerializer.Deserialize<CaseExplanation>(old.ToJsonString(), AmlJson.Options)!;
-        Assert.Null(Assert.Single(read.Hits).EvidenceScore);
-        Assert.Equal(e.Hits[0].Summary, read.Hits[0].Summary);
+        var without = JsonNode.Parse(json)!;
+        Assert.True(without["hits"]![0]!.AsObject().Remove("evidenceScore"));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<CaseExplanation>(without.ToJsonString(), AmlJson.Options));
     }
 }

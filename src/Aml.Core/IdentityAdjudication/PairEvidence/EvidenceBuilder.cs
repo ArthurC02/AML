@@ -30,7 +30,7 @@ public static class EvidenceBuilder
             : ids.SharesNumber ? new Evidence(EvidenceGroup.Document, Direction.Neutral, ComparisonStatus.Uncertain)
             : ids.Conflict ? document with { Detail = ReasonCodes.NationalIdConflict } : document);
         Add(OtherIdentifierEvidence(s.ReferenceNumber, p.OtherIdentifiers ?? []));
-        Add(TemporalEvidence(s, p, news, hint: true, texts));
+        Add(TemporalEvidence(s, p, news, texts));
         Add(EmploymentEvidence(s, p));
         Add(RelativeEvidence(EvidenceGroup.Relationship, SubjectRelatives(s, isEntity: false),
             p.Relationships.Where(r => !r.IsEntity).ToList(), Strength.Medium, seniorManagers: s.IsEntity && !p.IsPersonRecord));
@@ -145,12 +145,8 @@ public static class EvidenceBuilder
     }
 
     /// <summary>Age at every dated event against the role constraints; TEMPORALLY_PLAUSIBLE is never support.</summary>
-    /// <param name="hint">False leaves out the advisory AGE_IMPLAUSIBLE_AT_DOCUMENT (a pair a hard conflict decides).</param>
-    public static Evidence? TemporalEvidence(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, bool hint = true) =>
-        TemporalEvidence(s, p, news, hint, hint ? PairTexts.Read(s, p, news) : null);
-
-    /// <param name="texts">Needed only with <paramref name="hint"/>.</param>
-    internal static Evidence? TemporalEvidence(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, bool hint, PairTexts? texts)
+    /// <param name="texts">Null leaves out the advisory AGE_IMPLAUSIBLE_AT_DOCUMENT (a pair a hard conflict decides).</param>
+    internal static Evidence? TemporalEvidence(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, PairTexts? texts)
     {
         const EvidenceGroup g = EvidenceGroup.TemporalRole;
         if (s.DateOfBirth is not { Precision: DatePrecision.Day } dob) return null;
@@ -159,11 +155,11 @@ public static class EvidenceBuilder
         if (TemporalConsistency.RoleConflict(dob, p) is { } hard)
             return new(g, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, hard);
         // Advisory: never concludes; stage 3 gives row 1, or records it beside row 2.
-        if (hint && TemporalConsistency.ImplausibleAgeAtDocument(s, p, news, texts!) is { } d)
+        if (texts is not null && TemporalConsistency.ImplausibleAgeAtDocument(s, p, news, texts) is { } d)
             return new(g, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.AgeImplausibleAtDocument,
                 EvidenceNoteWords.AgeAtNewsItem(d),
                 [news[d.Item - 1].SourceId(p.ProfileKey, d.Item - 1)]);
-        if (hint && TemporalConsistency.ImplausibleAgeInNotes(s, p, texts!.Notes) is { } n)
+        if (texts is not null && TemporalConsistency.ImplausibleAgeInNotes(s, p, texts.Notes) is { } n)
             return new(g, Direction.Conflict, ComparisonStatus.Conflict, Strength.None, ReasonCodes.AgeImplausibleAtDocument,
                 EvidenceNoteWords.AgeInNotes(n),
                 [NewsItem.NotesSourceId(p.ProfileKey)]);
@@ -277,7 +273,7 @@ public static class EvidenceBuilder
     /// <inheritdoc cref="IdentityParameters.DobToleranceYears"/>
     public const int DobToleranceYears = IdentityParameters.DobToleranceYears;
 
-    /// <summary>Full birth dates this many years apart on the same month and day are no conflict (user, 2026-12-03).</summary>
+    /// <summary>Full birth dates this many years apart on the same month and day are no conflict.</summary>
     public static readonly IReadOnlyList<int> CalendarYearOffsets = [TaiwanIdentity.MinguoYearOffset];
 
     /// <summary>docs/domain/identity-rules.md#birth-date-tolerance.</summary>

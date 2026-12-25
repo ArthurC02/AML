@@ -68,19 +68,14 @@ public class ScoringRuleTests
     private static ScoreItem Row(IdentityScore s, EvidenceGroup g) => Assert.Single(s.Items, i => i.Of == EnumCodes.Code(g));
 
     [Theory]
-    // A list record's own fields count at the list's 1.0; a record read from a page or judgment at that source's factor.
-    [InlineData("DobYear", SourceKind.OfficialList, SourceKind.AllowlistedNews, "8", "1")]
+    // A list record's own fields count at the list's 1.0, a page person's at the news 0.6; a stated value always at the news factor.
+    [InlineData("DobYear", SourceKind.OfficialList, SourceKind.OfficialList, "8", "1")]
     [InlineData("DobYear", SourceKind.AllowlistedNews, SourceKind.AllowlistedNews, "4.8", "0.6")]
-    [InlineData("OtherId", SourceKind.CourtJudgment, SourceKind.CourtJudgment, "5", "1")]
-    // Stated values count at their text's factor: news 0.6, a press release 0.8, a court text 1.0.
     [InlineData("NewsDobFull", SourceKind.OfficialList, SourceKind.AllowlistedNews, "9.0", "0.6")]
-    [InlineData("NewsDobFull", SourceKind.OfficialList, SourceKind.PressRelease, "12.0", "0.8")]
-    [InlineData("NewsDobFull", SourceKind.OfficialList, SourceKind.CourtJudgment, "15", "1")]
-    [InlineData("NewsDobDiff", SourceKind.AllowlistedNews, SourceKind.PressRelease, "-6.4", "0.8")]
-    public void Each_item_counts_at_the_factor_of_the_source_its_value_comes_from(string evidence, SourceKind record, SourceKind text, string points, string reliability)
+    public void Each_item_counts_at_the_factor_of_the_source_its_value_comes_from(string evidence, SourceKind record, SourceKind source, string points, string reliability)
     {
-        var item = Row(ScoringRule.Identity(Pair([evidence]), entityRecord: false, record: record, text: text), Named[evidence].Group);
-        Assert.Equal((D(points), Named[evidence].Group is EvidenceGroup.StatedBirthDate ? text : record, D(reliability)), (item.Points, item.Source, item.Reliability));
+        var item = Row(ScoringRule.Identity(Pair([evidence]), entityRecord: false, record), Named[evidence].Group);
+        Assert.Equal((D(points), source, D(reliability)), (item.Points, item.Source, item.Reliability));
     }
 
     [Theory]

@@ -11,7 +11,7 @@ internal static class OneProcessRole
 {
     public static void Compose(WebApplicationBuilder builder)
     {
-        var batchOptions = PlatformRole.Batch(builder.Configuration);
+        var batchOptions = builder.Configuration.ReadBatchOptions();
         batchOptions.Validate();
         builder.Services.AddReadings(builder.Configuration, batchOptions);
         // The bank's schema, but only the page and job tables are ever written: no Case, list or customer reaches it.

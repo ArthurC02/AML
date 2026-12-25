@@ -151,7 +151,7 @@ public static partial class NotesEvents
         return tokens.Any(t => Whole(sentence, t, StringComparison.OrdinalIgnoreCase).Any(at => char.IsUpper(sentence[at])));
     }
 
-    private static IEnumerable<string> Sentences(string text, bool lineEnds = false) => SentenceSpans(text, lineEnds).Select(s => s.Text);
+    private static IEnumerable<string> Sentences(string text) => SentenceSpans(text).Select(s => s.Text);
 
     // "Sample Co. was" and "His father, Mr. Chang …" stay whole: a wrong split could drop a person reference.
     private static IEnumerable<(int From, string Text)> SentenceSpans(string text, bool lineEnds = false, bool cjkEnds = false)

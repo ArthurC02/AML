@@ -2,6 +2,7 @@
 // with the news attached), readers = [OnnxStageClassifier, replayed language model answers]. Prints counts only, never text.
 using System.Text.Json;
 using Aml.Core.Cases.Conditions;
+using Aml.Core.PublicTextReading;
 using Aml.Infra.PublicTextReading.Onnx.StageModels;
 using Aml.StageEval;
 
@@ -77,7 +78,7 @@ foreach (var (name, file, answersDir, held) in sets)
             var gold = ReferenceStage.Of(d.Events.Where(e => p.Mentions.Contains(e.Mention) && !e.Labels.Contains("prior")).SelectMany(e => e.Labels));
             var profile = MeasurementProfile.For(p.Mentions);
             llm.Key = (d.Name, p.Id);
-            var c = SourceConditions.Determine(profile, false, d.Text, DateOnly.FromDateTime(DateTime.UtcNow), stageReaders: [classifier, llm]).Single();
+            var c = SourceConditions.Determine(profile, false, NewsStageReading.Read([d.Text], profile.Names, [classifier, llm]), DateOnly.FromDateTime(DateTime.UtcNow)).Single();
             var readers = c.StageReaders ?? [];
             string Of(string r) => readers.FirstOrDefault(x => x.Reader == r)?.Stage?.ToString() ?? "-";
             string ru = Of("rules"), cl = Of("classifier"), ll = Of("llm"), vo = c.LegalStage.ToString();

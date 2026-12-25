@@ -1,6 +1,4 @@
 using System.Text.Json.Serialization;
-using System.Text.Json.Serialization.Metadata;
-using Aml.Contracts.Json;
 using Aml.Hosting.Host;
 using Aml.Platform.Host;
 using Aml.Platform.PublicTextReading;
@@ -11,17 +9,11 @@ var role = PlatformRole.Of(builder.Configuration);
 builder.AddHostDefaults("aml-platform", PlatformProblemTexts.Of, echoRequestPath: false, recordRequestId: true);
 DocumentStream.AddDocumentLinesSchema(builder.Services);
 builder.Services.AddProblemSchema();
-builder.Services.AddSingleton(TimeProvider.System);
 // Only the database adds a check: a service of the cloud answers whenever it can serve, its bucket not asked, since an outage of
 // the storage is not mended by restarting every instance.
 builder.Services.AddHealthChecks();
 role.Compose(builder);
-builder.Services.ConfigureHttpJsonOptions(o =>
-{
-    foreach (var c in AmlJson.Options.Converters) o.SerializerOptions.Converters.Add(c);
-    o.SerializerOptions.TypeInfoResolver = o.SerializerOptions.TypeInfoResolver?.WithAddedModifier(AmlJson.CoreMembers);
-    o.SerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
-});
+builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull);
 
 var app = builder.Build();
 RequestLineLogging.ThrowIfOn(app.Services.GetRequiredService<ILoggerFactory>());

@@ -62,14 +62,14 @@ So a technology's or vendor's name appears only in its adapter and at the compos
 
 ### Exits for customer data
 
-- **The keyword search** (the grounding search): the screened subject's name forms (as written, Traditional, romanized) with fixed keyword lists, to the search service ([queries](#queries)).
+- **The grounding search**: the screened subject's name forms (as written, Traditional, romanized) with fixed keyword lists, to the search service ([queries](#queries)).
 - **The lookup of the judgments and news the platform holds**: the name forms and the customer's birth year, the year only, and only for a customer whose full date of birth is known, and whether the customer is a natural or a legal person ([the lookup](../feature/system-overview.md#the-flow-a-lookup)). The name forms are the screened subject's own, as screened. A legal person is not looked up, so nothing of one leaves here.
 
 ### List data that leaves with a Case
 
 - Beside the two exits, list data that came with a Case leaves in one place (user, 2026-12-05): the news attached to a candidate Profile, with that Profile's names, sent to the platform to be read there.
 - It is the list vendor's public text and the list's names, no customer field.
-- A candidate is in the Case because its name is like the customer's, so the request shows the platform which list persons the bank is looking at, as a keyword search shows the name.
+- A candidate is in the Case because its name is like the customer's, so the request shows the platform which list persons the bank is looking at, as a grounding search shows the name.
 - The platform stores nothing of such a request that ties it to a Case.
 
 One request per analysis carries exactly:
@@ -102,7 +102,7 @@ What is sent and what it shows:
 
 ### Queries
 
-- A query uses only the name or company name (the customer's under D1; as written, Traditional, romanized) plus fixed keyword lists.
+- A query uses only the name or company name (as written, Traditional, romanized) plus fixed keyword lists.
 - Never in a query: dates of birth, document numbers, addresses, phone numbers, emails, accounts, employers, the caller's reference for the screened subject, Case ids, ID-like strings, a name form holding four or more digits in total, a name form holding a search operator.
 - A blocked query is recorded, not rewritten to get around the block.
 - Only the search service receives a query; where the platform is used, by way of the platform.
@@ -113,7 +113,7 @@ What is sent and what it shows:
 ### What the platform keeps
 
 - Of a page received by its URL: the page and what was read of it. It is public data, named by its URL alone.
-- Of a keyword search: nothing of the query and nothing of its results as an answer; it logs nothing of a query, its request line holding the operation, the status and the request id (keeping the results would be a new decision).
+- Of a grounding search: nothing of the query and nothing of its results as an answer; it logs nothing of a query, its request line holding the operation, the status and the request id (keeping the results would be a new decision).
 - Of the pages a search's results named and the allowlist kept: the page is held only as long as the run that searched for it can still need it, then removed by the platform itself. No caller says how long a page is held, and none can remove a page. Such a page carries no query and no name of the customer, and the platform never learns which of them, or which person or firm on them, resembled the customer.
 - A page both received by its URL and found by a search is kept as received.
 - Of a lookup: nothing.

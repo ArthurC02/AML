@@ -1,31 +1,5 @@
-# Prometheus alerting rules on the signals the hosts emit today (docs/feature/system-overview.md#infrastructure-definitions).
-# Every threshold and window is a placeholder, to be measured.
-#
-# How the names arrive. The hosts export OTLP over gRPC (port 4317) when OTEL_EXPORTER_OTLP_ENDPOINT is set, traces, metrics
-# and logs to that one endpoint (Aml.Hosting/Host/HostSetup.cs, UseOtlpExporter), with the .NET SDK's default cumulative
-# temporality. That endpoint is an OpenTelemetry Collector, not Prometheus: Prometheus's own OTLP receiver takes metrics only,
-# over OTLP/HTTP. The collector passes the metrics on to Prometheus, which names them by the OpenTelemetry-Prometheus
-# convention (UnderscoreEscapingWithSuffixes): dots become underscores, the unit is appended as a word, a counter gets _total.
-# So, assumed here:
-#   aml.job.attempts (counter, no unit)             -> aml_job_attempts_total{outcome, error_code}
-#   aml.job.rounds.failed (counter, no unit)        -> aml_job_rounds_failed_total
-#   aml.job.wait (histogram, s)                     -> aml_job_wait_seconds_bucket / _count / _sum
-#   aml.platform.unavailable (counter, no unit)     -> aml_platform_unavailable_total
-#   aml.stage.reader.calls (counter, no unit)       -> aml_stage_reader_calls_total{reader, outcome}
-#   aml.analysis.duration (histogram, ms)           -> aml_analysis_duration_milliseconds_bucket / _count / _sum
-#   service.name aml-api (src/Aml.Api/Program.cs)   -> job="aml-api"
-#   service.name aml-platform (src/Aml.Platform/Program.cs) -> job="aml-platform"
-# The job label holds service.name only if the collector and Prometheus are set up to put it there: the collector sends the
-# metrics to Prometheus's OTLP receiver over OTLP/HTTP (which sets job from service.name; other resource attributes need
-# its resource-attribute promotion), or Prometheus scrapes the collector's Prometheus exporter with honor_labels: true and
-# the exporter's resource-to-telemetry conversion or a relabeling that sets job from service.name. Otherwise the scrape's
-# own job name replaces it and every {job="aml-api"} selector below matches nothing.
-#
-# A counter appears only once it has been incremented, so a sum over one that may be absent is taken "or vector(0)".
-# increase() over a series that first appears already at 1 is 0, so the first event of a series after a process start is
-# not counted by it. Each rule says below what it fires on; a window keeps a rule firing after the condition has passed.
-# A bucket bound is matched as both 10000 and 10000.0, since Prometheus 3 normalises le values to floats.
-# The SDK's default histogram buckets end at 10000, so a rule on milliseconds can only tell "over 10 s" apart, not by how much.
+# Prometheus alerting rules on the signals the hosts emit; how the metric names and the job label arrive, and why the
+# expressions are written as they are: deploy/README.md#alerts. Every threshold and window is a placeholder, to be measured.
 groups:
   - name: aml-bank
     rules:

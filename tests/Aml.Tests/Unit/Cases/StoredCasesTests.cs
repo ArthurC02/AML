@@ -46,7 +46,10 @@ public class StoredCasesTests
     }
 
     private static HitExplanation Hit(int revision) => new(1, "s", new($"P{revision}"), ProfileKey.Of($"DJ:{revision}"), null, [], false, [], [], false, [], [], [], [], [],
-        null, null, [], IdentityDecision.Review, ScreeningAssessment.Review, null, [], Leaning.None, null!, [], [], [], null!);
+        null, null, [], IdentityDecision.Review, ScreeningAssessment.Review, null, [], Leaning.None, null!, [], [], [], null!)
+    {
+        EvidenceScore = null!,
+    };
 
     private static AnalysisRecord Analysis(CaseId caseId, int revision) => new(caseId, revision, ScreeningAssessment.Review, new CaseAnalysis([], [], []),
         new CaseExplanation(ScreeningAssessment.Review, [Hit(revision)], [], [], null), null, null, T0);

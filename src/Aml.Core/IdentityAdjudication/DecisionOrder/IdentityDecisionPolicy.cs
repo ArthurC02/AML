@@ -15,9 +15,6 @@ namespace Aml.Core.IdentityAdjudication.DecisionOrder;
 /// <summary>The identity decision, in the order of docs/domain/identity-rules.md#order-of-the-decision.</summary>
 public static class IdentityDecisionPolicy
 {
-    public static IdentityResult Decide(ScreenedSubject s, SourceProfile p, NewsItem? news = null, DateOnly? asOf = null) =>
-        Decide(s, p, news is null ? [] : [news], asOf);
-
     public static IdentityResult Decide(ScreenedSubject s, SourceProfile p, IReadOnlyList<NewsItem> news, DateOnly? asOf = null, IdentityRules? rules = null) =>
         Decide(s, p, news, PairTexts.ReadNews(p, news), asOf, rules);
 

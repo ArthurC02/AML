@@ -21,7 +21,6 @@ internal sealed class PageSurvey
 
     public bool HoldsStructure(IElement e) => _holdsHeading.Contains(e) || HoldsTableOrList(e);
 
-    /// <summary>A visible table or description list inside the element.</summary>
     public bool HoldsTableOrList(IElement e) => _holdsTableOrList.Contains(e);
 
     public IElement? ControlOf(IHtmlLabelElement label) => _controlOf.GetValueOrDefault(label);

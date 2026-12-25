@@ -254,7 +254,7 @@ public class PageCandidateTests
         // The same evidence and decision as attached news of a list Profile (no DOB) with that report date; the page's
         // evidence rests on the page, named by its id, the item's on the item (<key>#news).
         var attached = new NewsItem(new("1"), null, "詐欺案起訴", "news.example.test", on, text);
-        Assert.Equal(StatedAgeCheck.Check(Subject(), hit.Profile, attached)! with { Sources = null }, evidence with { Sources = null });
+        Assert.Equal(StatedAgeCheck.Check(Subject(), hit.Profile, [attached])! with { Sources = null }, evidence with { Sources = null });
         Assert.Equal(PageId.ToString(), Assert.Single(evidence.Sources!));
         Assert.Equal(decision, hit.Identity.Decision);
         Assert.Equal(decision == IdentityDecision.NoMatch ? ReasonCodes.StatedDobConflict : null, hit.Identity.HardConflict);

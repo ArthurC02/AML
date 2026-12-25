@@ -1522,7 +1522,7 @@
         "tags": [
           "Profiles"
         ],
-        "summary": "One captured Profile (DIRECT_REFERENCE): view=full (default) as read, view=summary without identifier values; the latest version, or ?version=; the ID may carry the DJ: prefix",
+        "summary": "One captured Profile:view=full (default) as read, view=summary without identifier values; the latest version, or ?version=; the ID may carry the DJ: prefix",
         "description": "view=full returns the Profile as read, with dates of birth, documents, addresses and sources. view=summary gives who a Profile is and why it is listed: names, gender, citizenship, categories, roles and the official-list entry. Both carry the version, latest version and content hash.",
         "operationId": "getProfile",
         "parameters": [
@@ -2380,7 +2380,6 @@
       "AmlRelevance": {
         "enum": [
           "UNCERTAIN",
-          "RELATED",
           "UNRELATED",
           null
         ]
@@ -2393,7 +2392,10 @@
           "codeCatalogVersion",
           "schemaVersion",
           "appVersion",
-          "asOf"
+          "asOf",
+          "nameFrequency",
+          "matchWeightParameters",
+          "scorePolicyVersion"
         ],
         "type": "object",
         "properties": {
@@ -2437,6 +2439,21 @@
             "description": "分析基準日（銀行時區 Analysis:TimeZone 的當地日期，預設 Asia/Taipei）：PEP 職務是否都已結束、日期是否晚於分析日以此日判斷",
             "format": "date"
           },
+          "nameFrequency": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NameFrequencyUse"
+            },
+            "description": "姓名與出生日期直接相符所用的各國姓名統計與當時生效的設定值"
+          },
+          "matchWeightParameters": {
+            "type": "string",
+            "description": "比對權重（Fellegi-Sunter）參數集版本（Identity:FellegiSunterParameters）"
+          },
+          "scorePolicyVersion": {
+            "type": "string",
+            "description": "說明中證據分數所用的評分規則版本（提案，未核准；只說明證據，不判定）"
+          },
           "newsModelVersion": {
             "type": [
               "null",
@@ -2453,30 +2470,6 @@
               "$ref": "#/components/schemas/PageUse"
             },
             "description": "分析所用的網頁與裁判書及其內文版本；固定在案件輸入檔中，重新分析讀同一版本；都沒有時省略"
-          },
-          "nameFrequency": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/NameFrequencyUse"
-            },
-            "description": "姓名與出生日期直接相符所用的各國姓名統計與當時生效的設定值；此欄位加入前的 revision 為 null"
-          },
-          "matchWeightParameters": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "比對權重（Fellegi-Sunter）參數集版本（Identity:FellegiSunterParameters）；此欄位加入前的 revision 為 null"
-          },
-          "scorePolicyVersion": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "說明中證據分數所用的評分規則版本（提案，未核准；只說明證據，不判定）；此欄位加入前的 revision 為 null"
           }
         }
       },
@@ -3850,7 +3843,8 @@
           "reasonCodes",
           "dataQualityFindings",
           "sources",
-          "summary"
+          "summary",
+          "evidenceScore"
         ],
         "type": "object",
         "properties": {
@@ -4051,15 +4045,8 @@
             "description": "第二則起每則附加新聞的摘要，依附加新聞順序；只有一則或沒有時省略"
           },
           "evidenceScore": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "description": "證據分數：此組合全部證據的完整說明，每個證據群組與名單條件一列與其分數（評分規則提案版，未核准）；分數不判定，身分與名單條件由規則判定。此欄位加入前的 revision 為 null",
-                "$ref": "#/components/schemas/EvidenceScore"
-              }
-            ]
+            "description": "證據分數：此組合全部證據的完整說明，每個證據群組與名單條件一列與其分數（評分規則提案版，未核准）；分數不判定，身分與名單條件由規則判定",
+            "$ref": "#/components/schemas/EvidenceScore"
           }
         }
       },
@@ -4905,7 +4892,6 @@
           "OFFICIAL_WANTED_LIST",
           "OTHER_OFFICIAL_LIST",
           "ADVERSE_MEDIA",
-          "BANK_INTERNAL_LIST",
           "UNKNOWN"
         ]
       },
@@ -7112,7 +7098,6 @@
       },
       "RetrievalMode": {
         "enum": [
-          "DIRECT_REFERENCE",
           "CONTROLLED_SET",
           "INDEX_SEARCH",
           "SOURCE_PAGE",

@@ -1,5 +1,4 @@
 using Aml.Hosting.PublicTextReading;
-using Aml.Services.Jobs;
 
 namespace Aml.Platform.Roles;
 
@@ -25,8 +24,6 @@ public sealed record PlatformRole(Action<WebApplicationBuilder> Compose, Action<
     {
         if (string.IsNullOrWhiteSpace(configuration[setting])) throw new InvalidOperationException($"{setting} is not set.");
     }
-
-    internal static BatchOptions Batch(IConfiguration configuration) => configuration.GetSection("Batch").Get<BatchOptions>() ?? new BatchOptions();
 
     private static PlatformRole OneProcess(IConfiguration configuration)
     {

@@ -18,8 +18,7 @@ public sealed partial record CaseReport
         Joined(h.DataQualityFindings), Joined(h.UnknownFields), Joined(h.WouldChangeIf.Select(w => w.Text)),
         h.Summary.InternalData, h.Summary.ExternalData, h.Summary.AgreementsAndDifferences, h.Summary.KeyEvidenceOrGaps, h.Summary.Conclusion,
         h.NewsDigest is null ? null : string.Join("\n", h.AllNewsDigests().SelectMany(n => n.Summary)),
-        h.EvidenceScore?.Identity.Total,
-        h.EvidenceScore is { } score ? Joined(score.Identity.Applied.Concat(score.Conditions.SelectMany(c => c.Applied)).Distinct()) : null,
+        h.EvidenceScore.Identity.Total, Joined(h.EvidenceScore.Identity.Applied.Concat(h.EvidenceScore.Conditions.SelectMany(c => c.Applied)).Distinct()),
     ]), hits.SelectMany(h => new[] { (Headers.IdentityDecision, CodeCatalog.Find(h.IdentityDecision)), (Headers.PairResultCode, CodeCatalog.Find(h.PairResult)),
         (Headers.ReviewPriority, h.ReviewPriority is { } p ? CodeCatalog.Find(p) : null), (Headers.Article22, h.Disposition.Recommendation is { } d ? CodeCatalog.Find(d) : null) }));
 
@@ -40,15 +39,14 @@ public sealed partial record CaseReport
 
     // The evidence score (scoring-rule.md#explanation): one row per item, identity then each condition; it decides nothing.
     private static ReportTable Score(IReadOnlyList<HitExplanation> hits) => new(ScoreTable.Name, ScoreTable.Columns,
-        hits.Where(h => h.EvidenceScore is not null).SelectMany(h =>
-        h.EvidenceScore!.Identity.Items.Select(i => (Of: IdentityRows, Item: i))
+        hits.SelectMany(h => h.EvidenceScore.Identity.Items.Select(i => (Of: IdentityRows, Item: i))
             .Concat(h.EvidenceScore.Conditions.SelectMany(c => c.Items.Select(i => (Of: Code(c.Type), Item: i))))
             .Select(x => (IReadOnlyList<object?>)
             [
                 h.HitNumber, x.Of, x.Item.Of, x.Item.Direction is { } d ? Worded(d) : null, x.Item.Status is { } s ? Worded(s) : null,
                 x.Item.Level is { } l ? Worded(l) : null, x.Item.Code, Code(x.Item.Source), x.Item.Reliability, x.Item.Points, Joined(x.Item.Sources ?? []),
             ])),
-        hits.SelectMany(h => h.EvidenceScore?.Identity.Items.Concat(h.EvidenceScore.Conditions.SelectMany(c => c.Items)) ?? [])
+        hits.SelectMany(h => h.EvidenceScore.Identity.Items.Concat(h.EvidenceScore.Conditions.SelectMany(c => c.Items)))
             .SelectMany(i => new[] { (Headers.Item, TryParseCode<EvidenceGroup>(i.Of, out var g) ? CodeCatalog.Find(g) : null),
                 (Headers.Direction, i.Direction is { } d ? CodeCatalog.Find(d) : null), (Headers.Status, i.Status is { } s ? CodeCatalog.Find(s) : null),
                 (Headers.Strength, i.Level is { } l ? CodeCatalog.Find(l) : null) }));

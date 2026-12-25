@@ -3,7 +3,7 @@ namespace Aml.Core.IdentityAdjudication.PairEvidence.Parameters;
 /// <summary>Generic thresholds; a country's own values are in its profile (<see cref="TaiwanIdentity"/>).</summary>
 internal static class IdentityParameters
 {
-    /// <summary>Birth dates more than this many calendar years apart conflict; closer is agreement within tolerance (user, 2026-11-27).</summary>
+    /// <summary>Birth dates more than this many calendar years apart conflict; closer is agreement within tolerance.</summary>
     public const int DobToleranceYears = 2;
 
     // ponytail: 3 values or a span over 2 years is a placeholder cut-off pending calibration.

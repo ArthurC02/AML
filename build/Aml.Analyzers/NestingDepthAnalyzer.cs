@@ -6,7 +6,7 @@ using Microsoft.CodeAnalysis.Diagnostics;
 namespace Aml.Analyzers;
 
 /// <summary>
-/// AML0010: nested if/for is a modelling failure (the user's rule): code under src/ nests no control statement deeper than
+/// AML0010: nested if/for is a modelling failure: code under src/ nests no control statement deeper than
 /// the limit (Rules/nesting-depth.txt). The files that nest deeper today are a ratchet of counts, methods one level over the
 /// limit and two or more over, that may only be lowered, row by row, as the code is remodelled: a count above its row fails
 /// at each deep method, a count below it or a row without its file fails at the row. Measured by <see cref="NestingDepth"/>.

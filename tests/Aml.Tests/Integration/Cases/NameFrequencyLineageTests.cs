@@ -68,27 +68,6 @@ public sealed class NameFrequencyLineageTests : ServiceTestBase
             && w.ReasonCode == DirectNameBirthMatch.Reason));
     }
 
-    [Fact]
-    public async Task A_revision_stored_before_the_name_statistics_column_reads_back_after_the_upgrade()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var old = await _caseService.CreateAsync("s", new TriggerEventId("evt-old"), Input(), ct);
-        // The database without script 0004: without its column and without 0004 in the journal.
-        await using (var db = await _db.OpenAsync(ct))
-        {
-            await db.ExecuteAsync("ALTER TABLE analysis_lineage DROP COLUMN name_frequency_json");
-            Assert.Equal(1, await db.ExecuteAsync("DELETE FROM SchemaVersions WHERE ScriptName LIKE '%.0004_lineage_name_frequency.sql'"));
-        }
-
-        _db.Upgrade();
-
-        var record = (await _cases.GetAnalysisAsync(old.CaseId, 1, ct))!;
-        Assert.Equal(IdentityDecision.Match, Assert.Single(record.Result.Hits).Identity.Decision);
-        Assert.Null(record.Lineage!.NameFrequency);
-        var fresh = await _caseService.CreateAsync("s", new TriggerEventId("evt-new"), Input(), ct);
-        Assert.Equal([new NameFrequencyUse("TW", "tw-name-statistics.txt", 5, 100)], (await _cases.GetAnalysisAsync(fresh.CaseId, 1, ct))!.Lineage!.NameFrequency);
-    }
-
     private CaseService Service(int? limit) => new(_cases, TimeProvider.System, TestDates.Taipei, "test", new ProfileLineage(FakeProfileExports.AsIs, _lists),
         nameFrequency: limit is { } l ? NameFrequencyPolicy.Default.With("TW", new NameFrequencySettings(5, l)) : null);
 }

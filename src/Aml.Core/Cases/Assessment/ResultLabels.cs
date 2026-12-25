@@ -1,14 +1,14 @@
 namespace Aml.Core.Cases.Assessment;
 
-/// <summary>The one wording of a result (docs/domain/screening-and-sources.md#result-labels): exactly three labels, the user's
-/// words (2026-12-09); NO_HIT and NOT_APPLICABLE share 不符合, the code beside it tells them apart.</summary>
+/// <summary>The one wording of a result (docs/domain/screening-and-sources.md#result-labels): exactly three labels;
+/// NO_HIT and NOT_APPLICABLE share 不符合, the code beside it tells them apart.</summary>
 public static class ResultLabels
 {
     public const string Match = "符合";
     public const string NoMatch = "不符合";
     public const string Review = "待審核";
 
-    /// <summary>A REVIEW that leans: still REVIEW, worded so (NO_MATCH: user, 2026-12-18; MATCH: the session's reading, 2026-12-21).</summary>
+    /// <summary>A REVIEW that leans is still REVIEW.</summary>
     public const string ReviewLeaningNoMatch = $"{NoMatch}（{Review}）";
     public const string ReviewLeaningMatch = $"{Match}（{Review}）";
 

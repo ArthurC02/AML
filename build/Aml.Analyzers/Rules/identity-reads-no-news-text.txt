@@ -19,4 +19,4 @@ allow NotesEvents.cs: var at = flat.IndexOf(p.Text, from, StringComparison.Ordin
 allow NotesEvents.cs: if (at < 0) return p.Text;
 allow NotesEvents.cs: from = at + p.Text.Length;
 allow NotesEvents.cs: return notes.Raw.Substring(at, p.Text.Length);
-allow NotesEvents.cs: SentenceSpans(text, lineEnds).Select(s => s.Text);
+allow NotesEvents.cs: SentenceSpans(text).Select(s => s.Text);

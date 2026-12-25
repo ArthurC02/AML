@@ -279,28 +279,6 @@ public sealed class PageTests : ServiceTestBase
             JsonSerializer.Serialize(new PageReading(page.Persons!, page.OtherEvents!, page.Model), AmlJson.Options));
     }
 
-    // A reading stored before the judgment existed (reading_json without the property) reads back with no judgment, and one
-    // stored with it reads it back: no schema script.
-    [Fact]
-    public async Task A_stored_reading_without_a_judgment_reads_back_with_none()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var pages = Judged(new PageJudge(new PageJudgeAnswer(PageCategory.Crime, false, [])));
-        var queued = (await pages.SubmittedPageAsync(Url, transient: false, ct));
-        await Worker(pages).RunOnceAsync(ct);
-        Assert.Equal(PageJudgmentStatus.Judged, (await pages.GetAsync(queued.PageId, ct))!.Judgment!.Status);
-
-        await using (var c = await _db.OpenAsync(ct))
-        {
-            var json = System.Text.Json.Nodes.JsonNode.Parse(await c.QuerySingleAsync<string>("SELECT reading_json FROM web_page WHERE page_id = @id", new { id = queued.PageId.ToString() }))!.AsObject();
-            Assert.True(json.Remove("judgment"));
-            await c.ExecuteAsync("UPDATE web_page SET reading_json = @json WHERE page_id = @id", new { json = json.ToJsonString(), id = queued.PageId.ToString() });
-        }
-
-        var page = (await pages.GetAsync(queued.PageId, ct))!;
-        Assert.Equal((PageStatus.Read, (PageJudgment?)null, "王大明"), (page.Status, page.Judgment, Assert.Single(page.Persons!).Name));
-    }
-
     // Submits the URL as given and reads it at once, as its FETCH_PAGE job would.
     private static async Task<PageId> ReadNowAsync(LocalPages pages, string url, bool transient, CancellationToken ct)
     {
@@ -337,9 +315,9 @@ public sealed class PageTests : ServiceTestBase
         Assert.Equal(["j-other"], await db.QueryAsync<string>("SELECT job_id FROM job WHERE job_type = 'FETCH_PAGE'"));
     }
 
-    // The bound reads only what it removes, through the partial index over the transient pages (0013), so a store with no transient
+    // The bound reads only what it removes, through the partial index over the transient pages, so a store with no transient
     // page reads no page row for it; the latest request is written by the primary key. The worker's upkeep likewise reads
-    // the PENDING pages alone (0011), from the index only (no page row), each job by its primary key.
+    // the PENDING pages alone, from the index only (no page row), each job by its primary key.
     private static readonly string[] TwoIds = ["a", "b"];
 
     [Theory]

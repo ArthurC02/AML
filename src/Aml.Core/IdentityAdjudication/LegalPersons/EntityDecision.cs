@@ -16,7 +16,7 @@ namespace Aml.Core.IdentityAdjudication.LegalPersons;
 /// </summary>
 internal static class EntityDecision
 {
-    /// <summary>docs/domain/identity-rules.md#direct-entity-identifier-match (user, 2026-12-08); nothing here is automatic NO_MATCH.</summary>
+    /// <summary>docs/domain/identity-rules.md#direct-entity-identifier-match; nothing here is automatic NO_MATCH.</summary>
     internal static IdentityResult Decide(CandidatePair pair, Dictionary<EvidenceGroup, Evidence> e)
     {
         var (s, p) = (pair.Subject, pair.Profile);
@@ -47,7 +47,7 @@ internal static class EntityDecision
         // A senior manager of the same name on both sides is partial support: a person still decides, but sooner.
         if (e.GetValueOrDefault(EvidenceGroup.Relationship)?.Detail == EvidenceDetails.SameNamedSeniorManager)
             return new IdentityResult(e, null, Stage3Rows.PartialSupport, IdentityDecision.Review, [ReasonCodes.EntitySeniorManagerAgreement]);
-        // A name alone concludes nothing (user: name-only agreement stays REVIEW until measured); differing names are no NO_MATCH.
+        // A name alone concludes nothing until measured; differing names are no NO_MATCH.
         return e[EvidenceGroup.Name].OrganisationNames?.Names is { Agrees: true } names
             ? new IdentityResult(e, null, names.Level == OrganisationNameLevel.ShortStem ? null : Stage3Rows.PartialSupport, IdentityDecision.Review,
                 [ReasonCodes.EntityNameAgreement])
@@ -90,10 +90,6 @@ internal static class EntityDecision
             : EntityWords.NamesDiffer(identifier, subject, pair.Profile.ProfileKey, profile);
     }
 
-    /// <summary>
-    /// Another number of the kind on one side (identity-rules.md#direct-entity-identifier-match): the user's ruling for a list
-    /// Profile's registration numbers (2026-12-08, 「保守」); the subject side and IMO numbers are the requester's, by analogy.
-    /// </summary>
     private static string? OtherNumberOfKind(DocumentType type, string key, string? country, List<Document> subject, List<Document> profile, SourceProfile p)
     {
         bool Other(Document d) => d.DocumentType == type && d.KeyCountry() == country && d.ComparableNumber(person: false) is { } other && other != key;
@@ -114,7 +110,7 @@ internal static class EntityDecision
         ? new Document(DocumentType.RegistrationNumber, tax, TaxJurisdiction(s)) { TypeAsWritten = TaxFieldLabel }
         : null;
 
-    /// <summary>identity-rules.md#direct-entity-identifier-match: a nationality naming no real country is not filled in (user, 2026-12-21).</summary>
+    /// <summary>A nationality naming no real country is not filled in.</summary>
     private static string? TaxJurisdiction(ScreenedSubject s)
     {
         var countries = EvidenceBuilder.ComparedCountries(s.Nationalities);

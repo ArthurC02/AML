@@ -207,7 +207,7 @@ internal sealed class FsFit
         ScreenedSubject customer = new(SubjectRole.Customer, null, ["Fixture"], null, dob, [], null, null, null, null, [], []);
         SourceProfile profile = new(ProfileKey.Of("1"), null, ["Fixture"], [dob, new(1980, 6, 20)], [], [], [], [], [], [], null, [], []);
         var date = new DateOnly(2026, 11, 26);
-        var identity = IdentityDecisionPolicy.Decide(customer, profile, asOf: date);
+        var identity = IdentityDecisionPolicy.Decide(customer, profile, [], date);
         var pair = new FsPair(profile, [], identity, 0, "PEP", ConditionStatus.Hit, ConditionStatus.Hit, default);
         var probabilities = new FellegiSunterLevel(0.6, 0.4);
         var set = new FellegiSunterParameters

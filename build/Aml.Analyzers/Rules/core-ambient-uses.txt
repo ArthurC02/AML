@@ -6,7 +6,6 @@
 
 # StreamReader over the assembly's embedded tables
 System.IO src/Aml.Core/SharedKernel/Normalization/EmbeddedTables.cs new StreamReader
-System.IO src/Aml.Core/SharedKernel/Normalization/EmbeddedTables.cs new StreamReader
 # IPAddress.TryParse: a found host that is an address
 System.Net src/Aml.Core/PublicTextReading/Pages/PageHosts.cs System.Net.IPAddress.TryParse
 System.Net src/Aml.Core/PublicTextReading/Pages/PageHosts.cs System.Net.IPAddress.TryParse

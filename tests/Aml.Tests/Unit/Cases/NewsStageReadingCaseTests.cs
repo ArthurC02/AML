@@ -23,13 +23,8 @@ public class NewsStageReadingCaseTests
 
     private sealed class Model(string name, Func<string, LegalStage?> stage) : IStageReader
     {
-        public int Calls { get; private set; }
         public string Name => name;
-        public StageAnswer? Read(string text, IReadOnlyList<string> names)
-        {
-            Calls++;
-            return stage(text) is { } s ? new(s) : null;
-        }
+        public StageAnswer? Read(string text, IReadOnlyList<string> names) => stage(text) is { } s ? new(s) : null;
     }
 
     private static Model Classifier(Func<string, LegalStage?> stage) => new(StageReaderNames.Classifier, stage);
@@ -42,15 +37,14 @@ public class NewsStageReadingCaseTests
         new(ProfileKey.Of("DJ:1"), null, ["張文華", "Chang Wen-hua"], [], ["TW"], [], [new SourceCategory("Special Interest Person (SIP)", "Fraud")], [], [], [], null, [], []);
 
     [Fact]
-    public void Conditions_from_a_reading_carried_as_json_are_the_conditions_from_the_texts()
+    public void Conditions_from_a_reading_carried_as_json_are_the_conditions_from_the_reading()
     {
-        string[] news = [Indicts, Convicts];
-        var fromTexts = SourceConditions.DetermineWithNews(Fraud, false, news, stageReaders: [Classifier(AsRules), Llm(AsRules)], asOf: TestDates.AsOf);
-        var json = JsonSerializer.Serialize(NewsStageReading.Read(news, Fraud.Names, [Classifier(AsRules), Llm(AsRules)]), AmlJson.Options);
-        var fromReading = SourceConditions.DetermineFromReading(Fraud, false, JsonSerializer.Deserialize<NewsStageReading>(json, AmlJson.Options), asOf: TestDates.AsOf);
+        var reading = NewsStageReading.Read([Indicts, Convicts], Fraud.Names, [Classifier(AsRules), Llm(AsRules)]);
+        var carried = JsonSerializer.Deserialize<NewsStageReading>(JsonSerializer.Serialize(reading, AmlJson.Options), AmlJson.Options);
+        var (from, fromCarried) = (SourceConditions.Determine(Fraud, false, reading, TestDates.AsOf), SourceConditions.Determine(Fraud, false, carried, TestDates.AsOf));
 
-        Assert.Equal(6, Assert.Single(fromTexts).StageReaders!.Count);
-        Assert.Equal(JsonSerializer.Serialize(fromTexts, AmlJson.Options), JsonSerializer.Serialize(fromReading, AmlJson.Options));
+        Assert.Equal(6, Assert.Single(from).StageReaders!.Count);
+        Assert.Equal(JsonSerializer.Serialize(from, AmlJson.Options), JsonSerializer.Serialize(fromCarried, AmlJson.Options));
     }
 
     private static CaseInput TwoProfiles()
@@ -61,24 +55,6 @@ public class NewsStageReadingCaseTests
         return new(subject, [new("張文華", new("1"), null, false), new("張文華", new("2"), null, false, new ListFlags(FlagValue.Missing, FlagValue.Missing, FlagValue.Yes))],
             new Dictionary<ProfileId, SourceProfile> { [new("1")] = Fraud, [new("2")] = sanction },
             new Dictionary<ProfileId, IReadOnlyList<NewsItem>> { [new("1")] = [Item("1", Indicts), Item("1", Convicts)], [new("2")] = [Item("2", Indicts)] }, []);
-    }
-
-    [Fact]
-    public void An_analysis_given_the_readings_is_the_analysis_given_the_readers_and_asks_no_model()
-    {
-        var input = TwoProfiles();
-        var byReaders = CaseAnalyzer.Analyze(input, TestDates.AsOf, [Classifier(AsRules), Llm(AsRules)]);
-        var classifier = Classifier(AsRules);
-        var readings = input.NewsByProfileId.ToDictionary(kv => kv.Key.Value,
-            kv => NewsStageReading.Read([.. kv.Value.Select(n => n.Text)], input.Profiles[kv.Key].Names, [classifier, Llm(AsRules)])!);
-        var asked = classifier.Calls;
-
-        var byReadings = CaseAnalyzer.Analyze(input, TestDates.AsOf, readings);
-
-        Assert.Equal(3, asked);
-        Assert.Equal(asked, classifier.Calls);
-        Assert.Equal(6, byReaders.Hits[0].Conditions.Single(c => c.Type == ListType.AdverseMedia).StageReaders!.Count);
-        Assert.Equal(JsonSerializer.Serialize(byReaders, AmlJson.Options), JsonSerializer.Serialize(byReadings, AmlJson.Options));
     }
 
     [Fact]

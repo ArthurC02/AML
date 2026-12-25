@@ -385,8 +385,8 @@ public class NewsStatedCheckTests
     [Fact]
     public void Both_genders_next_to_one_written_name_or_no_customer_gender_is_no_reading()
     {
-        Assert.Null(NewsStatedCheck.CheckGender(Subject(Born), Profile(null), News("張文華（男）涉嫌詐欺。另一名張文華（女）遭通緝。")));
-        Assert.Null(NewsStatedCheck.CheckGender(Subject(Born, gender: null), Profile(null), News("張文華（女）涉嫌詐欺。")));
+        Assert.Null(NewsStatedCheck.CheckGender(Subject(Born), Profile(null), [News("張文華（男）涉嫌詐欺。另一名張文華（女）遭通緝。")]));
+        Assert.Null(NewsStatedCheck.CheckGender(Subject(Born, gender: null), Profile(null), [News("張文華（女）涉嫌詐欺。")]));
     }
 
     // One item or none, as one item's reading: the gender written next to the name against the customer's (a man), the
@@ -399,7 +399,7 @@ public class NewsStatedCheckTests
     [InlineData(null, null, null, null, null)]
     public void One_item_s_gender_against_the_customer(string? text, Direction? direction, ComparisonStatus? status, string? detail, string? note)
     {
-        var e = NewsStatedCheck.CheckGender(Subject(Born), Profile(null), text is null ? null : News(text));
+        var e = NewsStatedCheck.CheckGender(Subject(Born), Profile(null), text is null ? [] : [News(text)]);
 
         Assert.Equal((direction, status, detail, note), (e?.Direction, e?.Status, e?.Detail, e?.Note));
     }
@@ -407,10 +407,10 @@ public class NewsStatedCheckTests
     [Fact]
     public void One_item_s_birth_date_is_read_and_no_item_states_none()
     {
-        var e = NewsStatedCheck.CheckBirthDate(Subject(Born), Profile(), News("張文華（男，民國69年5月20日生）涉嫌詐欺。"), null);
+        var e = NewsStatedCheck.CheckBirthDate(Subject(Born), Profile(), [News("張文華（男，民國69年5月20日生）涉嫌詐欺。")], null);
 
         Assert.Equal((Direction.Support, Exact, Strength.Medium, ReasonCodes.NewsBirthDateAgrees), (e?.Direction, e?.Status, e?.Strength, e?.Detail));
-        Assert.Null(NewsStatedCheck.CheckBirthDate(Subject(Born), Profile(), (NewsItem?)null, null));
+        Assert.Null(NewsStatedCheck.CheckBirthDate(Subject(Born), Profile(), [], null));
     }
 
     // Stated values conclude only from a complete read (identity-adjudication.md#two-year-conflict-on-stated-values): the age

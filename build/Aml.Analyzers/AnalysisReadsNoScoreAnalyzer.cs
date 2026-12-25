@@ -6,7 +6,7 @@ using Microsoft.CodeAnalysis.Diagnostics;
 namespace Aml.Analyzers;
 
 /// <summary>
-/// AML0012: the score explains and never decides (docs/decisions.md#identity-and-identification, user 2026-12-07): only the
+/// AML0012: the score explains and never decides (docs/decisions.md#identity-and-identification): only the
 /// files of Rules/analysis-reads-no-score.txt, which build, carry, store or print the account, name anything of the score,
 /// every other file under src/ names none, every listed file names it, and the analysis neither takes nor returns a score
 /// (its parameters, and its result's records through their public properties, down to the Core types they hold). The names

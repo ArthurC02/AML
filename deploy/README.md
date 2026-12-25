@@ -11,7 +11,7 @@ The images, a local run of both hosts, and the infrastructure definitions of the
 
 The runtime image must carry the time-zone database (tzdata): the bank host resolves `Analysis:TimeZone` (default Asia/Taipei) at its start and does not start without it.
 
-The grounding search in the split ([platform contract](../docs/feature/platform-contract.md#operations), `searchWeb`): the provider is the platform's, set on the platform by `Search__Provider` (`gemini`), `Search__Gemini__ApiKey`, `Search__Gemini__Model`, optionally `Search__Gemini__BaseUrl` and `Search__TimeoutSeconds` (the provider's own time limit, 10 s unset; the bank host's `Platform__TimeoutSeconds` must stay above it), and the allowlist beside it, `Search__AllowedHosts__<n>` (at least one where a provider is set, or the platform does not start; in the cloud the variable `search_allowed_hosts`, which has no default); `compose.yaml` passes each through from the shell only when it is set there, and none of them, the key least of all, is written in this repository (in the cloud there is no key: `search` is set to `vertex` and asks as its own service account). Unset, the platform searches nothing (`SEARCH_NOT_CONFIGURED`). The bank host with `Platform__Url` reads none of these, and does not start with a `Search__AllowedHosts__<n>` of its own; it keeps the search run's own settings, `Search__MaxQueries`, `Search__MaxWaitMinutes` and `Search__PageWaitSeconds` (how long one attempt waits for its kept pages on the platform's `getDocuments`, [grounding search](../docs/feature/external-sources.md#grounding-search-source-3); its bounds: [platform settings](../docs/feature/pipeline-api-and-batch.md#platform-settings)). The platform calls the provider from its own egress (`outbound` here; in the cloud Vertex AI is reached inside Google's network, and the reserved address is what the page fetches leave from).
+In the split the grounding search's provider and allowlist are the platform's settings ([the Gemini provider](../docs/feature/external-sources.md#the-gemini-provider)); the bank host keeps the search run's own ([platform settings](../docs/feature/pipeline-api-and-batch.md#platform-settings)), its `Platform__TimeoutSeconds` above the platform's `Search__TimeoutSeconds`. `compose.yaml` passes each `Search__*` setting through from the shell only when it is set there, and none of them, the key least of all, is written in this repository. In the cloud there is no key: `search` is set to `vertex` and asks as its own service account.
 
 ## Validate (offline, as CI does)
 
@@ -87,4 +87,17 @@ The volume holds the Cases and nothing here backs it up: choose a storage class 
 
 What the network policy does not cover (DNS queries, what lies behind the way to Google's token endpoints, the collector's onward export): [infrastructure definitions](../docs/feature/system-overview.md#infrastructure-definitions).
 
-Alerts: the hosts export OTLP over gRPC to port 4317, traces, metrics and logs together, so `OTEL_EXPORTER_OTLP_ENDPOINT` must be an OpenTelemetry Collector, not Prometheus (whose OTLP receiver takes metrics over HTTP only). Load `observability/alerts.yaml` as a Prometheus rule file once the collector passes the metrics on, and set the `job` label from `service.name` as the file's header says (the collector sending to Prometheus's OTLP receiver over HTTP, or Prometheus scraping the collector's Prometheus exporter with `honor_labels: true` and the resource attribute carried over); otherwise the `{job="aml-api"}` selectors match nothing. The stage-answer rule also reads the platform's calls once its endpoint does.
+## Alerts
+
+Load `observability/alerts.yaml` as a Prometheus rule file once the metrics reach Prometheus. The hosts export OTLP over gRPC to port 4317, traces, metrics and logs together (`Aml.Hosting/Host/HostSetup.cs`), so `OTEL_EXPORTER_OTLP_ENDPOINT` must be an OpenTelemetry Collector, not Prometheus, whose own OTLP receiver takes metrics only and over HTTP. The stage-answer rule also reads the platform's calls once the platform exports too.
+
+**Names.** Prometheus names the metrics by the OpenTelemetry-Prometheus convention (`UnderscoreEscapingWithSuffixes`): dots become underscores, the unit is appended as a word, a counter gets `_total`. So `aml.job.attempts` is `aml_job_attempts_total`, `aml.job.wait` (s) `aml_job_wait_seconds_bucket`, `aml.analysis.duration` (ms) `aml_analysis_duration_milliseconds_bucket`.
+
+**The `job` label** must hold `service.name` (`aml-api`, `aml-platform`), or every `{job="aml-api"}` selector matches nothing. Either the collector sends the metrics to Prometheus's OTLP receiver over HTTP, which sets `job` from `service.name`, or Prometheus scrapes the collector's Prometheus exporter with `honor_labels: true` and the exporter's resource-to-telemetry conversion, or a relabeling that sets `job`.
+
+**The expressions.**
+
+- A counter appears only once it has been incremented, so a sum over one that may be absent is taken `or vector(0)`.
+- `increase()` over a series that first appears already at 1 is 0, so the first event of a series after a process start is not counted by it. A window keeps a rule firing after the condition has passed.
+- A bucket bound is matched as both `10000` and `10000.0`, since Prometheus 3 normalises `le` values to floats.
+- The SDK's default histogram buckets end at 10000, so a rule on milliseconds can only tell "over 10 s" apart, not by how much.

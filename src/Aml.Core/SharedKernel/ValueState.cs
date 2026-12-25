@@ -1,3 +1,3 @@
 namespace Aml.Core.SharedKernel;
 
-public enum ValueState { Present, Missing, Ambiguous }
+public enum ValueState { Present, Ambiguous }

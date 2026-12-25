@@ -123,7 +123,6 @@ public class ScreeningTests
     [InlineData(ListType.OfficialWantedList, ConditionStatus.Hit, IdentityDecision.NoMatch, ScreeningAssessment.NoHit, null)]
     [InlineData(ListType.OtherOfficialList, ConditionStatus.Hit, IdentityDecision.NoMatch, ScreeningAssessment.NoHit, null)]
     [InlineData(ListType.AdverseMedia, ConditionStatus.Hit, IdentityDecision.NoMatch, ScreeningAssessment.NoHit, null)]
-    [InlineData(ListType.BankInternalList, ConditionStatus.Unknown, IdentityDecision.NoMatch, ScreeningAssessment.NoHit, null)]
     [InlineData(ListType.Unknown, ConditionStatus.Unknown, IdentityDecision.NoMatch, ScreeningAssessment.NoHit, null)]
     [InlineData(ListType.Sanction, ConditionStatus.NotHit, IdentityDecision.NoMatch, ScreeningAssessment.NotApplicable, null)]
     [InlineData(ListType.Sanction, ConditionStatus.Hit, IdentityDecision.Review, ScreeningAssessment.Review, ReviewPriority.High)]

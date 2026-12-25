@@ -92,9 +92,9 @@ internal static partial class OpenData
             var id = target.ProfileKey.Id;
             var input = new CaseInput(subject, [new(query, id, null, false)], new Dictionary<ProfileId, SourceProfile> { [id] = target },
                 new Dictionary<ProfileId, IReadOnlyList<NewsItem>>(), []);
-            var identity = CaseAnalyzer.Analyze(input, asOf: data.Date ?? new DateOnly(2026, 12, 2)).Hits.Single().Identity;
+            var identity = CaseAnalyzer.Analyze(input, data.Date ?? new DateOnly(2026, 12, 2), CaseLoad.Stages(input)).Hits.Single().Identity;
             var decision = identity.Decision switch { IdentityDecision.NoMatch => "NO_MATCH", IdentityDecision.Match => "MATCH", _ => "REVIEW" };
-            var score = ScoringRule.Identity(identity, false, ScoringPolicy.Proposed);
+            var score = ScoringRule.Identity(identity, false);
             results.Add(new(kind, candidates.Any(c => c.ProfileKey == target.ProfileKey), top.Any(c => c.ProfileKey == target.ProfileKey),
                 candidates.Count, new(same, decision, score.Total, identity.ReasonCodes.Count > 0 ? identity.ReasonCodes[0] : "MISSING",
                     identity.ReasonCodes.Contains(ReasonCodes.EvidenceAgainstWithoutSupport))));

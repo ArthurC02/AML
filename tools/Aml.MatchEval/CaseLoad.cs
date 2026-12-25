@@ -1,9 +1,11 @@
 using System.Text.Json;
+using Aml.Core.Cases;
 using Aml.Core.Cases.Assessment;
 using Aml.Core.Cases.Conditions;
 using Aml.Core.IdentityAdjudication;
 using Aml.Core.PartiesAndLists;
 using Aml.Core.PartiesAndLists.Profiles;
+using Aml.Core.PublicTextReading;
 using Aml.Core.SharedKernel.Ids;
 using Aml.Core.SharedKernel.Normalization;
 
@@ -23,12 +25,16 @@ internal static partial class CaseLoad
             IdentityTruth == 0 && Source.Truth == ConditionStatus.Hit ? Verdict.Hit : Verdict.Review;
     }
 
+    /// <summary>The rules' stage readings of a Case's attached news, no model asked.</summary>
+    internal static Dictionary<string, NewsStageReading> Stages(CaseInput input) =>
+        CaseAnalyzer.StageReadingRequests(input).ToDictionary(r => r.ReadingKey, r => NewsStageReading.Read(r.Texts, r.Names, [])!);
+
     internal static void SelfCheck()
     {
         CheckCaseWorld();
         var profile = new SourceProfile(ProfileKey.Of("DJ:1"), null, [], [], [], [], [], [], [], [], null, [], []);
         var row = new CandidateRow("", new("1"), null, false, ListFlags.None with { Rca = FlagValue.No });
-        var conditions = SourceConditions.DetermineWithNews(profile, row.IsRca, [], new DateOnly(2026, 11, 26), row.Flags);
+        var conditions = SourceConditions.Determine(profile, row.IsRca, null, new DateOnly(2026, 11, 26), row.Flags);
         var unmapped = ReadCondition(conditions, ListType.Rca);
         if (unmapped != ConditionStatus.Unknown || Result(unmapped, IdentityDecision.Review) != Verdict.Review ||
             Result(unmapped, IdentityDecision.NoMatch) != Verdict.NoHit)
@@ -117,8 +123,8 @@ internal static partial class CaseLoad
                     news[key] = [.. news[key].Select(n => n with { Text = n.Text + "\n" + (p.Names.Count > 0 ? p.Names[0] : "當事人") + story })];
                 }
                 var type = list switch { "PEP" => ListType.Pep, "RCA" => ListType.Rca, "Sanction" => ListType.Sanction, "Election" => ListType.OtherOfficialList, _ => ListType.AdverseMedia };
-                var conditions = SourceConditions.DetermineWithNews(p, row?.IsRca ?? list == "RCA",
-                    news.GetValueOrDefault(key)?.Select(n => n.Text).ToArray() ?? [], date, row?.Flags);
+                var conditions = SourceConditions.Determine(p, row?.IsRca ?? list == "RCA",
+                    NewsStageReading.Read(news.GetValueOrDefault(key)?.Select(n => n.Text).ToArray() ?? [], p.Names, []), date, row?.Flags);
                 var read = ReadCondition(conditions, type);
                 var expected = SourceTruth(list, truth);
                 Increment(sourceLabels, $"{list}/{truth}/{expected}/{read}");

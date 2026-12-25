@@ -18,7 +18,7 @@ internal static class DirectDocumentMatch
         // Notes not read whole: the unread part is unknown, so fail closed.
         Findings.NotesUnparseable, Findings.NotesTruncated,
         ReasonCodes.NewsGenderDifference, ReasonCodes.AgeDifferenceAtReport,
-        // A recycled document number's only brake (user, 2026-12-03).
+        // A recycled document number's only brake.
         ReasonCodes.DobCalendarYearPattern,
     ];
 

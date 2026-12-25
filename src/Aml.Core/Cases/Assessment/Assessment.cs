@@ -15,7 +15,7 @@ public sealed record PairAssessment(ScreeningAssessment Result, ReviewPriority? 
 
 /// <summary>
 /// docs/feature/pipeline-api-and-batch.md#combination-matrix, the same for every list type: no blanket human review for
-/// Sanction, PEP or RCA (user, 2026-11-27).
+/// Sanction, PEP or RCA.
 /// </summary>
 public static class AssessmentPolicy
 {
@@ -42,7 +42,6 @@ public static class AssessmentPolicy
         if (newsDisagrees) reasons.Add(AttachedNewsDisagreesWithProfile);
         var leaning = result == ScreeningAssessment.Review ? LeaningOf(conditions, identity) : Leaning.None;
         if (LeaningCode(leaning) is { } code) reasons.Add(code);
-        // docs/domain/screening-and-sources.md#insufficient-data-of-a-review
         if (result == ScreeningAssessment.Review && identity.Decision != IdentityDecision.Match && identity.MissingKeyFields is not null) reasons.Add(SubjectKeyDataMissing);
         return new PairAssessment(result, result == ScreeningAssessment.Review ? Priority(identity, conditions, newsDisagrees) : null, reasons, leaning);
     }

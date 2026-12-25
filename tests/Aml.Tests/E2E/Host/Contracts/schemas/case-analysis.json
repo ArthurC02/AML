@@ -1,5 +1,5 @@
 {
-  "$id": "aml:CaseAnalysis:v17",
+  "$id": "aml:CaseAnalysis:v18",
   "type": [
     "object",
     "null"
@@ -734,7 +734,6 @@
                     "OFFICIAL_WANTED_LIST",
                     "OTHER_OFFICIAL_LIST",
                     "ADVERSE_MEDIA",
-                    "BANK_INTERNAL_LIST",
                     "UNKNOWN"
                   ]
                 },
@@ -782,7 +781,6 @@
                   "description": "與洗錢資恐的關聯",
                   "enum": [
                     "UNCERTAIN",
-                    "RELATED",
                     "UNRELATED",
                     null
                   ]
@@ -1418,7 +1416,6 @@
                 "mode": {
                   "description": "檢索方式：SOURCE_PAGE（案件指名的收到網頁）、SOURCE_SEARCH（網路搜尋找到的網頁）或 SOURCE_JUDGMENT（法院裁判書）",
                   "enum": [
-                    "DIRECT_REFERENCE",
                     "CONTROLLED_SET",
                     "INDEX_SEARCH",
                     "SOURCE_PAGE",
@@ -1630,7 +1627,6 @@
           "mode": {
             "description": "檢索方式：INDEX_SEARCH（系統搜尋名單資料庫）",
             "enum": [
-              "DIRECT_REFERENCE",
               "CONTROLLED_SET",
               "INDEX_SEARCH",
               "SOURCE_PAGE",

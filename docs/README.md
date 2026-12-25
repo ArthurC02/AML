@@ -2,6 +2,14 @@
 
 Start with the [system overview](feature/system-overview.md), then the domain document that holds the rule, then the feature document that says how it is built.
 
+## Writing documents
+
+- **State what is so now**, around responsibilities, data flow, invariants, decisions and evidence, so that the reader builds a model of the system. Update a conclusion; never append a work log. Training and experiment logs stay with their artifacts.
+- **One home for each fact**, and every other place, overviews and this index included, links to it: a decision and its reason in `decisions.md` (edit the section of its subject; add one only for a subject none covers); a term, rule or invariant in `domain/`, in the domain's words, moved there from a feature spec, never copied ([Domain Memory adoption](plan/domain-memory.md)); its engineering in the feature spec; status, measurements and open questions in the plan doc.
+- **In the same change as the code.**
+
+## Which document answers what
+
 **Domain** (the authority for terms, rules and invariants, cited by the Registry of domain facts)
 
 | Document | Answers |

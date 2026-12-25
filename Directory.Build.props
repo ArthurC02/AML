@@ -39,7 +39,8 @@
   </ItemGroup>
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'Aml.Tests'">
     <CompilerVisibleProperty Include="_AmlTestSubset" />
-    <AdditionalFiles Include="$(MSBuildThisFileDirectory)build/Aml.Analyzers/**/*.cs"
+    <AdditionalFiles Condition="'$(DesignTimeBuild)' != 'true'"
+                     Include="$(MSBuildThisFileDirectory)build/Aml.Analyzers/**/*.cs"
                      Exclude="$(MSBuildThisFileDirectory)build/Aml.Analyzers/bin/**;$(MSBuildThisFileDirectory)build/Aml.Analyzers/obj/**" />
   </ItemGroup>
   <Target Name="AmlAnalyzerList" BeforeTargets="GenerateMSBuildEditorConfigFileCore" Condition="'$(MSBuildProjectName)' == 'Aml.Tests'">

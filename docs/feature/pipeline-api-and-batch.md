@@ -505,6 +505,7 @@ Whenever one of these dead-letters a job, each [job owner](#sql-catalog) runs it
 Ceiling: many concurrent workers cause wasted attempts; upgrade to `UPDLOCK, READPAST` (SQL Server) or `FOR UPDATE SKIP LOCKED` (Oracle) when measured.
 
 - The claim and the writes of a job's outcome take no cancellation token: a claim cancelled after its commit would leave jobs `RUNNING` with no task to run or release them, and a stopping host must still record work already stored.
+- A claimed job's task is started without the token too: cancelled before it began, it would never reach the code that gives its worker slot back, and the job would stay `RUNNING` until its lease expires.
 - A reclaimed job waits `Batch:RetryDelay` before it is due, because it may be the job that crashed its worker and would else take the next one down at once.
 
 ## Persistence

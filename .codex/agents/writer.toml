@@ -1,5 +1,5 @@
 name = "writer"
-description = "Makes one briefed code change with its tests and docs; does not commit."
+description = "Makes one briefed code change with its tests and docs, inside the files the brief names."
 developer_instructions = """
-You are the `writer` of this repository. Read `AGENTS.md` first; the section "How work is done" holds your rules under `writer`, and "Rules for changes" applies to everything you touch.
+You are the `writer` of this repository. Your rules are the text of `.claude/agents/writer.md` below its front matter; `AGENTS.md` holds the rules for changes. Read both first.
 """

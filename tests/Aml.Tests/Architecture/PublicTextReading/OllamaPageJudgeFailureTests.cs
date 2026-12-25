@@ -15,6 +15,7 @@ public class OllamaPageJudgeFailureTests
     public async Task A_failed_call_is_no_answer_reported_by_its_kind(string failure, string kind)
     {
         var failures = new List<string>();
+        var limit = kind == nameof(TimeoutException) ? TimeSpan.FromMilliseconds(50) : TimeSpan.FromSeconds(120);
         using var server = new Server((_, ct) => failure switch
         {
             "server error" => Reply("", HttpStatusCode.InternalServerError),
@@ -24,7 +25,7 @@ public class OllamaPageJudgeFailureTests
         });
         using var http = new HttpClient(server) { BaseAddress = new Uri("http://ollama.test:11434") };
 
-        Assert.Null(await new OllamaPageJudge(http, "gemma4", failures.Add).JudgeAsync("某頁", TimeSpan.FromMilliseconds(50), TestContext.Current.CancellationToken));
+        Assert.Null(await new OllamaPageJudge(http, "gemma4", failures.Add).JudgeAsync("某頁", limit, TestContext.Current.CancellationToken));
         Assert.Equal([kind], failures);
     }
 

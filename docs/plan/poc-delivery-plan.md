@@ -653,7 +653,19 @@ The technology choices and their reasons are in [decisions](../decisions.md#appl
 
 ### Solution structure
 
-The projects and their dependency rules are in [AGENTS.md](../../AGENTS.md#projects-and-dependency-rules). What follows from them, or is kept by review rather than by the compiler:
+The dependency rules are in [AGENTS.md](../../AGENTS.md#projects-and-dependency-rules). What each project holds:
+
+- `Aml.Core`: all decision logic, with no package. It names neither Services nor Infra (`AML0006`), nor `System.Text.Json` (`AML0009`).
+- `Aml.Contracts`: how Core's records are written as JSON, and the platform contract's wire types; nothing that decides about a customer (`AML0008`).
+- `Aml.Services`: orchestration, the job dispatcher, and the ports it asks (`Ports/`).
+- `Aml.Infra`: the ports' adapters and the readers. One technology is one folder inside its Context, and within a Context no technology folder names another. SQL only in `Persistence/Sql/Sql.sqlite.xml`, one schema script until the first production database and add-only ones from then on. Of Services it names only `Ports` (`AML0007`).
+- `Aml.Api`: the bank host's composition root (`Program.cs`) and endpoints; no business logic. With `Platform:Url` set, a Case's stage readings, news digests, received pages and search results come from the platform; unset, all are read in process.
+- `Aml.Platform`: the public-data platform's host, public data only, as one process on its SQLite file or, by `Platform:Role`, as one of [three cloud services](../feature/platform-contract.md#three-services). Neither host references the other.
+- `Aml.Hosting`: what both hosts compose alike: database, job worker, problem responses, telemetry, the models and the search provider.
+- `tools/`: measurement consoles, training pipelines, labels, data bundles and Colab jobs, built by CI and not checked by the analyzers. Data, labels and models stay outside the repo, found through `AML_*` environment variables or arguments; the tools print counts only, because the data is sensitive personal data.
+- `deploy/`: the images, both hosts on one machine, and the [infrastructure definitions](../feature/system-overview.md#infrastructure-definitions), never applied ([deploy/README.md](../../deploy/README.md)).
+
+What follows from the rules, or is kept by review rather than by the compiler:
 
 - Case state has no mutators: `CaseRecord` and `AnalysisRecord` are immutable records, and Case state is written only through the public `ICaseStore` writes (`CreateAsync`, `AcceptAnalysisAsync`). `CaseService` is the only caller of those writes; review keeps it so, the compiler does not.
 - The storage ports are the application layer's questions to storage, so they live in `Aml.Services` (`Ports/`), not in Core: no Core code calls them. A model or source port lives in Core with the domain that calls it.
@@ -661,6 +673,7 @@ The projects and their dependency rules are in [AGENTS.md](../../AGENTS.md#proje
 - The platform's worker runs `FETCH_PAGE` only, and the bank host with `Platform:Url` composes no `PageFetcher`, so its worker dead-letters a `FETCH_PAGE` (`JOB_NOT_ON_THIS_HOST`): one job runner for both hosts, no copy. The platform client's exceptions are in `Core/SharedKernel`, so Services and the API can classify them without Infra.
 - `Aml.Contracts` is a project because its users are Services, Infra and both hosts, and Infra may name nothing of Services but its ports. The members of Core's records left out of the JSON are named in `AmlJson.CoreMembers`.
 - The test project references `Aml.Platform` under the alias `platform` (`platform::Program`), beside the bank host's `Program`; and `Aml.Analyzers` privately, to test the rules, so that a tool referencing the test project does not take the analyzers.
+- Mutual exclusion is a `SemaphoreSlim`, not `lock`; another primitive only where it is necessary, with its reason in these documents (user, 2026-12-12). A gate is released on every path and is not re-entrant. One that guards state is not held across an `await`; one that puts work in turn (the database's writer, a site's requests) is.
 - `tools/Aml.MatchEval` compiles `MatchWeightConfiguration.cs` and `NameFrequencyConfiguration.cs` of `Aml.Api` as linked files without logging, so the logging of the match weight stays in its own file, `MatchWeightConfiguration.Log.cs`.
 
 ### Namespace order
@@ -682,17 +695,20 @@ Hard limits on both: full NFKC changes rule decisions (full-width punctuation su
 
 ### Testing
 
-The purpose of the tests is to find defects. A test that only replays a known example confirms that example; it says little about the cases next to it. The rules for changes (lowest layer, the pyramid ratios, expected values from the feature documents, exact assertions, one `[Theory]` per decision table, `ManualTimeProvider`, contract snapshots) are in [AGENTS.md](../../AGENTS.md#rules-for-changes); this section adds how they are applied.
+The purpose of the tests is to find defects. A test that only replays a known example confirms that example; it says little about the cases next to it. A test stands at the lowest layer that can show the behaviour; expected values come from the documents, not from running the code, and are asserted exactly; a decision table is one `[Theory]` with a row a cell; time is `ManualTimeProvider`, never a sleep; the snapshots in `E2E/Host/Contracts` guard the OpenAPI document and the JSON Schemas, where every operation has an `operationId`, a tag and a description.
 
-Which check runs when (the commands are in [AGENTS.md](../../AGENTS.md#commands)). Each runs for its reason and not otherwise; nothing larger is rerun to answer a smaller question:
+Which check runs when. Each runs for its reason and not otherwise; nothing larger is rerun to answer a smaller question:
 
 | When | Check |
 |---|---|
-| while editing | `test.ps1` on the changed type (`-Object`) or its module (`-Module`) |
-| once, before a commit | `verify.ps1`: build with the repository's rules, format, the whole suite |
-| a deciding file or its tests changed | `mutate.ps1` on that file ([measuring the tests](#measuring-the-tests)) |
-| the search job, the lease or the page store changed | the TLA+ model concerned: CI runs it by itself (`check-models.ps1 -Since`), and so does the gate where `AML_TLA_JAR` names `tla2tools.jar` |
-| `deploy/` changed | the OpenTofu, script and Kustomize checks CI runs |
+| while editing | `harness/test.ps1` on the changed type (`-Object`) or its module (`-Module`) |
+| once, before a commit | `harness/verify.ps1` (`-Head` for the last commit): build with 0 warnings, format, the whole suite, the unit time limit; in a temporary worktree, so what is not staged does not count, and with no rerun of a failing test |
+| a package changed | `packages.lock.json` goes with it: CI restores with `--locked-mode`; versions live only in `Directory.Packages.props` |
+| the user asks for it | `harness/mutate.ps1 -File <deciding file>[,…]`; mutation testing is stopped otherwise (user, 2026-12-25; [measuring the tests](#measuring-the-tests)) |
+| the search job, the lease or the page store changed | the TLA+ model concerned: `harness/check-models.ps1 [-Since <commit>] [-Model SearchRuns\|DocumentMarkers]`. CI runs it by itself, and so does the gate where `AML_TLA_JAR` names `tla2tools.jar` |
+| `deploy/cloud` changed | `tofu fmt -check -recursive deploy/cloud`, `tofu -chdir=deploy/cloud init -backend=false`, then `validate` and `test`; `deploy/cloud/tests/*.sh` |
+| `deploy/onprem` or an image changed | `kubectl kustomize deploy/onprem`; `docker compose -f deploy/compose.yaml up --build` runs both hosts, the bank API on 127.0.0.1:8080 |
+| a model is at hand | the opt-in model tests; no model is in CI, so they skip there ([variables](model-training.md#model-enabled-tests-before-adoption)) |
 | the stage rules, a model or a prompt changed | the measurement of its skill (`measure-stage`, `gemma-stage`, `news-models`) |
 | every push | CI: locked restore, Release build, format, the suite, both images, the deployment definitions |
 
@@ -741,7 +757,7 @@ A test that bounds a cost guards one known runaway cost, not speed. It counts wo
 
 #### Measuring the tests
 
-- **Mutation testing** measures whether the tests find defects; a surviving mutant is a fault no test detects. Stryker.NET is a local tool (`dotnet-tools.json`, `stryker-config.json`); run it on the files a change touches with `harness/mutate.ps1` ([commands](../../AGENTS.md#commands)). Keep the Microsoft.Testing.Platform runner: under vstest every mutant survives.
+- **Mutation testing** measures whether the tests find defects; a surviving mutant is a fault no test detects. Stryker.NET is a local tool (`dotnet-tools.json`, `stryker-config.json`); it runs only when the user asks (user, 2026-12-25), through `harness/mutate.ps1`, never by hand. Keep the Microsoft.Testing.Platform runner: under vstest every mutant survives.
 - **Against a subset of the tests.** Stryker's runner takes no test filter, so a run spends minutes on every test the project holds. `mutate.ps1` therefore builds only `Support`, `Synthetic` and the Unit folder of the files' modules (the MSBuild property `AmlTestModule`, set for Stryker's process alone). A subset never reaches a gate: `verify.ps1` and `test.ps1` clear the variable, the CI build fails on it, and no build file may set it (`AML0020`). In a subset build the analyzers skip what judges the whole test project.
 - **Why Unit of the module** (2026-12-12, eight files): 17 min in all against 3 h 02 min for the whole suite; Unit plus Integration took 22 min and detected 4 more of 979 mutants. What only the whole suite detected was mostly timeouts, or tests in the wrong module, since moved.
 - **Never rerun everything** (user, 2026-12-25). A run repeats the covering tests once per mutant, so its scope sets its cost. `mutate.ps1` holds the first three rules:
@@ -808,11 +824,11 @@ Core embeds every `*.txt` file of a `Data/` folder (`Aml.Core.csproj`), each und
 
 A rule about the source's structure is a check of the build, not a test (user, 2026-12-10): the repository's own analyzers, `build/Aml.Analyzers`, run in every project but `tools/` and fail a plain `dotnet build` with the file and line. What each rule `AML0001` to `AML0022` (`AML0018` is retired) holds, and what it does not see, is below; its data is one file in `build/Aml.Analyzers/Rules/`, so a list, an order or a limit changes by editing a line there. Such a file holds rows and blank lines only, no comments. A missing file, a malformed row, or a row naming what no longer exists is the rule's error at that line. The analyzer tests in `tests/Aml.Tests/Architecture/Build` test each rule's logic on invented sources. A rule that reads more than its own project's code is given it by `Directory.Build.props`, and answers in one project (mostly `Aml.Core`).
 
-These checks stop a change from dropping a rule by mistake or for convenience; a deliberate edit of the checks themselves is caught by review, which reads every change to `build/`, `Directory.Build.*` and the rule data. No rule can be silenced: each is an error the compiler may not configure (no `#pragma`, `.editorconfig` severity or `NoWarn`); no build file may switch the analyzers off (`AML0020`, `build-switches.txt`); and `RepositoryFilesTests` reads the same files from disk, because `Aml.Core`'s own project file could switch off the analyzer that reads it, and fails on any suppression attribute that is no row of `build-switches.txt`.
+These checks stop a change from dropping a rule by mistake or for convenience; a deliberate edit of the checks themselves is caught by review, which reads every change to `build/`, `Directory.Build.*` and the rule data. No rule can be silenced: each is an error the compiler may not configure (`WellKnownDiagnosticTags.NotConfigurable`: no `#pragma`, `.editorconfig` severity or `NoWarn`, though the compiler still honours a `[SuppressMessage]` attribute, so attributes need the check of their own below); no build file may switch the analyzers off (`AML0020`, `build-switches.txt`); and `RepositoryFilesTests` reads the same files from disk, because `Aml.Core`'s own project file could switch off the analyzer that reads it, and fails on any suppression attribute that is no row of `build-switches.txt`.
 
-Not closed: a property given on the command line, in the environment or in a `Directory.Build.rsp` above the repository; a build file outside `src/`, `tests/` and the root (an `Import` of another file is not read); a target that removes the analyzers after the test project's analyzer list is written; a `DiagnosticSuppressor` in a referenced analyzer package.
+Not closed: a property given on the command line, in the environment or in a `Directory.Build.rsp` above the repository; a build file outside `src/`, `tests/` and the root (an `Import` of another file is not read); a target that removes the analyzers after the test project's analyzer list is written; a `DiagnosticSuppressor` in a referenced analyzer package; a build file that sets `DesignTimeBuild`, under which `AML0001` does not read the analyzers' own sources (Roslyn's tools set it when they load the solution, and cannot open it with those files both compiled and given as additional files).
 
-Beside the repository's own rules, an unused `using` fails the build in every project but `tools/` (`IDE0005`), which needs `EnforceCodeStyleInBuild` and `GenerateDocumentationFile`; the sources hold no XML comments, so `CS1591` is off. The `IDE` rules stand in a section of `.editorconfig` for `src/`, `tests/` and `build/` alone, because `dotnet format` reads `.editorconfig`, not the condition in `Directory.Build.props`. The test project's list of its analyzers is joined by `|`, because an `.editorconfig` value ends at `;` or `#`.
+Beside the repository's own rules, an unused `using` fails the build in every project but `tools/` (`IDE0005`), which needs `EnforceCodeStyleInBuild` and `GenerateDocumentationFile`; the sources hold no XML comments, so `CS1591` is off. The documentation file stays in `obj/` (`CopyDocumentationFileToOutputDirectory` and `PublishDocumentationFiles` are false): beside a referenced assembly the OpenAPI generator would read it into the served document. The `IDE` rules stand in a section of `.editorconfig` for `src/`, `tests/` and `build/` alone, because `dotnet format` reads `.editorconfig`, not the condition in `Directory.Build.props`. The test project's list of its analyzers is joined by `|`, because an `.editorconfig` value ends at `;` or `#`.
 
 The rules with a data file, a path in a row ending in `/` being a folder:
 

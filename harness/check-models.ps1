@@ -2,7 +2,7 @@ param([string]$Jar = $env:AML_TLA_JAR, [ValidateSet('SearchRuns', 'DocumentMarke
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot
 $sources = @{
-    SearchRuns = 'src/Aml.Infra/Jobs', 'src/Aml.Services/Jobs', 'src/Aml.Services/Cases/CaseJobs', 'src/Aml.Infra/Search/Persistence', 'src/Aml.Infra/PublicTextReading/Persistence',
+    SearchRuns = 'src/Aml.Infra/Jobs', 'src/Aml.Services/Jobs', 'src/Aml.Services/Cases/CaseJobs', 'src/Aml.Services/Search', 'src/Aml.Infra/Search/Persistence', 'src/Aml.Infra/PublicTextReading/Persistence',
         'src/Aml.Infra/Persistence/Sql', 'harness/models/SearchRuns.tla', 'harness/check-models.ps1'
     DocumentMarkers = 'src/Aml.Infra/PublicTextReading/GoogleCloud/Documents', 'src/Aml.Services/PublicTextReading/Documents', 'src/Aml.Platform/PublicTextReading',
         'harness/models/DocumentMarkers.tla', 'harness/check-models.ps1'
